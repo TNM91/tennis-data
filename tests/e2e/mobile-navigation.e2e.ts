@@ -17,6 +17,7 @@ import '../fixtures/mobile-chat-catchup-cases'
 import '../fixtures/mobile-calendar-practices-cases'
 import '../fixtures/mobile-updates-finder-cases'
 import {registerInvitationRecoveryCases} from '../fixtures/mobile-invitation-recovery-cases'
+import {registerNotificationStatusCases} from '../fixtures/mobile-notification-status-cases'
 import {test,expect,type Page} from '@playwright/test'
 import '../fixtures/mobile-calendar-cases'
 import '../fixtures/mobile-chat-alert-cases'
@@ -57,6 +58,7 @@ async function useFirstPartyNavigation(page:Page) {
  await page.route(origin+'/app.js',route=>route.fulfill({contentType:'text/javascript',body:previewScript}))
 }
 registerInvitationRecoveryCases(useFirstPartyNavigation)
+registerNotificationStatusCases(useFirstPartyNavigation)
 
 test('Notification settings support first-party Android registration from the account menu',async({page})=>{
  await useFirstPartyNavigation(page)

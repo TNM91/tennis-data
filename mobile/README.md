@@ -1,6 +1,6 @@
 # TenAceIQ mobile app
 
-The current first-party app is available in TestFlight 353. Android preparation uses the same full app and backend; see [Android release preparation](android-release.md) for the developer build and remaining Google Play work. The protected GitHub Mac workflow signs iOS builds. Current scope and acceptance limits are tracked in [website-to-iPhone parity](../docs/mobile-website-parity.md). The early feasibility instructions below are historical setup notes, not the current store-release status.
+The current first-party app is available in TestFlight 354 and Android internal build 7. The existing iOS testing group and Android T1 remain assigned. Android uses the same full app and backend; see [Android release preparation](android-release.md) for release evidence and remaining Google Play work. The protected GitHub Mac workflow signs iOS builds. Public Apple review remains on build 324. Current scope and acceptance limits are tracked in [website-to-iPhone parity](../docs/mobile-website-parity.md). The early feasibility instructions below are historical setup notes, not the current store-release status.
 
 ## Bundled My Lab proof (October 23, 2026)
 

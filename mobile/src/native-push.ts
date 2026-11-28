@@ -47,7 +47,7 @@ export function createNativePush(client:SupabaseClient,onOpen:(scope:TeamChatDes
  const alertName=hitAlerts?'app notifications':'chat notifications'
  const plugin=deps.plugin || PushNotifications,storage=deps.storage || (supported?getNativeAuthStorage():undefined),request=deps.request || ((session:Session,data?:unknown)=>nativePushRequest(session,data,CapacitorHttp,hitAlerts,platform))
  const clearDelivered=deps.clearDelivered || (android?()=>plugin.removeAllDeliveredNotifications():()=>nativeNotificationCleanup.clearDelivered()),setBadge=deps.setBadge || (count=>nativeNotificationCleanup.setBadge({count}))
- let disposed=false,resumeHandle:PluginListenerHandle|null=null,initialized=false,current:Session|null=null,version=0,installation:Installation|null=null,available=false,busy=false,notice='Checking '+alertName+'…',actionHandle:PluginListenerHandle|null=null,receiptHandle:PluginListenerHandle|null=null
+ let disposed=false,resumeHandle:PluginListenerHandle|null=null,initialized=false,current:Session|null=null,version=0,installation:Installation|null=null,available=false,busy=false,statusRetry=false,notice='Checking '+alertName+'…',actionHandle:PluginListenerHandle|null=null,receiptHandle:PluginListenerHandle|null=null
  type View={host:HTMLElement;coach?:{dispose:()=>void}}
  // Settings and Chats share one registration queue; closing a view never revokes alerts.
  const views=new Map<HTMLElement,View>()
@@ -55,7 +55,7 @@ export function createNativePush(client:SupabaseClient,onOpen:(scope:TeamChatDes
  let pendingAction:unknown=null
  let chain:Promise<unknown>=Promise.resolve()
  const enqueue=<T>(task:()=>Promise<T>)=>{const result=chain.then(task,task);chain=result.catch(()=>{});return result}
- const valid=(user:string,epoch:number)=>current?.user.id===user && epoch===version
+ const valid=(user:string,epoch:number)=>!disposed && current?.user.id===user && epoch===version
  let badgeCount:number|null=null,badgeApplied:number|null=null,badgeQueued=false,badgeRevision=0,badgeStopped=false,badgeWarned=false
  // Share registration/logout's queue: an older badge write must finish before cleanup.
  const scheduleBadge=()=>{
@@ -85,9 +85,11 @@ export function createNativePush(client:SupabaseClient,onOpen:(scope:TeamChatDes
   const title=document.createElement('h2');title.textContent=hitAlerts?'Practice & coaching alerts':'Chat notifications'
   const text=document.createElement('p');text.textContent=hitAlerts?'Get reminders for upcoming hitting plans. Choose coaching activity alerts below. '+(android?'Android notification settings control':'iPhone Settings controls')+' banners and sounds.':'Allow chat notifications on this iPhone. iPhone Settings controls banners, sounds and badges. Team and room mute settings still apply. Coach & player alerts are a separate choice below. Message text stays private.'
   const status=document.createElement('p');status.setAttribute('role','status');status.textContent=notice
-  const button=document.createElement('button');button.type='button';button.className='secondary';button.disabled=busy;button.textContent=installation?.owner===current.user.id?'Turn off '+alertName:available?'Enable '+alertName:'Check '+alertName
-  button.onclick=()=>{if(disposed||busy||!host.isConnected||views.get(host)!==view||!valid(user,epoch))return;busy=true;render();void enqueue(async()=>{try{if(disposed||!current||!valid(user,epoch))return;if(installation?.owner===current.user.id)await disable(current);else await enable(true)}catch{if(valid(user,epoch))notice='Couldn’t save '+alertName+'. Check your connection and try again.'}finally{busy=false;render()}})}
+  const checking=installation?.owner!==user&&!available
+  const button=document.createElement('button');button.type='button';button.className='secondary';button.disabled=busy;button.textContent=installation?.owner===user?'Turn off '+alertName:checking?'Check '+alertName:'Enable '+alertName
+  button.onclick=()=>{if(disposed||busy||!host.isConnected||views.get(host)!==view||!valid(user,epoch))return;if(checking){checkStatus();return}busy=true;render();void enqueue(async()=>{try{if(!current||!valid(user,epoch))return;if(installation?.owner===user)await disable(current);else await enable(true)}catch{if(valid(user,epoch))notice='Couldn’t save '+alertName+'. Check your connection and try again.'}finally{if(valid(user,epoch)){busy=false;render()}}})}
   host.append(title,text,status,button)
+  if((statusRetry||!available)&&installation?.owner===user){const retry=document.createElement('button');retry.type='button';retry.className='secondary';retry.textContent='Check notification status';retry.disabled=busy;retry.onclick=()=>{if(host.isConnected&&views.get(host)===view&&valid(user,epoch))checkStatus()};host.append(retry)}
   if(deps.mountCoachAlerts){const coach=document.createElement('section');host.append(coach);const mounted=deps.mountCoachAlerts(coach);if(mounted)view.coach=mounted}
   }
  }
@@ -100,6 +102,31 @@ export function createNativePush(client:SupabaseClient,onOpen:(scope:TeamChatDes
   return installation
  }
  const save=async()=>{if(storage && installation)await storage.setItem(storageKey,JSON.stringify(installation))}
+ // Opening settings or checking availability never prompts, registers or revokes alerts.
+ const checkStatus=()=>{
+  if(disposed||!supported||!current||busy)return
+  const session=current,epoch=version
+  busy=true;statusRetry=false;notice='Checking '+alertName+'…';render()
+  void enqueue(async()=>{
+   try{
+    if(!valid(session.user.id,epoch))return
+    const device=await load()
+    if(!valid(session.user.id,epoch))return
+    const result=await request(session)
+    if(!valid(session.user.id,epoch))return
+    available=result.available===true
+    if(!available){statusRetry=true;notice=hitAlerts?'App notifications are unavailable right now.':'Chat notifications are being prepared. Check again soon.';return}
+    if(device.owner!==session.user.id){notice='Choose Enable '+alertName+' when you’re ready.';return}
+    const permission=await plugin.checkPermissions()
+    if(!valid(session.user.id,epoch))return
+    statusRetry=permission.receive!=='granted'
+    notice=permission.receive==='granted'
+     ?hitAlerts?'App notifications are on for this '+phone+'.':'Chat notifications are on for this iPhone. Mute, block and account choices still apply.'
+     :'Allow notifications for TenAceIQ in '+(android?'Android notification settings':'iPhone Settings')+', then check again.'
+   }catch{if(valid(session.user.id,epoch)){available=false;statusRetry=true;notice='Couldn’t check '+alertName+'. Check your connection and try again.'}}
+   finally{if(valid(session.user.id,epoch)){busy=false;render()}}
+  })
+ }
  const disable=async(session:Session)=>{
   const device=await load()
   await request(session,{installationId:device.id,secret:device.secret,enabled:false})
@@ -142,6 +169,7 @@ export function createNativePush(client:SupabaseClient,onOpen:(scope:TeamChatDes
   await request(session,{installationId:device.id,secret:device.secret,token,enabled:true})
   device.owner=session.user.id;await save()
   if(!valid(session.user.id,epoch)){await disable(session);return}
+  statusRetry=false
   notice=hitAlerts?'App notifications are on for this '+phone+'.':'Chat notifications are on for this iPhone. Mute, block and account choices still apply.'
   if(prompt)badgeStopped=false
   badgeApplied=null;scheduleBadge()
@@ -158,7 +186,8 @@ export function createNativePush(client:SupabaseClient,onOpen:(scope:TeamChatDes
   mount(element:HTMLElement){
    if(disposed||!supported){element.hidden=true;return {dispose:()=>{}}}
    const previous=views.get(element);if(previous)removeView(previous)
-   const view:View={host:element};views.set(element,view);render()
+   const view:View={host:element};views.set(element,view)
+   if(current&&!busy)checkStatus();else render()
    return {dispose:()=>removeView(view)}
   },
   setSession(session:Session|null){
@@ -169,6 +198,7 @@ export function createNativePush(client:SupabaseClient,onOpen:(scope:TeamChatDes
    const pending=pendingAction;pendingAction=null
    if(session && pending)openAlert(pending,session.user.id)
    const epoch=++version
+   statusRetry=false
    badgeCount=null;badgeApplied=null;badgeRevision++;badgeStopped=false;badgeWarned=false
    if(!supported)return
    void enqueue(async()=>{
@@ -180,7 +210,7 @@ export function createNativePush(client:SupabaseClient,onOpen:(scope:TeamChatDes
      busy=true;render()
      if(device.owner===session.user.id)await enable(false)
      else{if(!hitAlerts){await plugin.unregister();await clearAlerts()}const result=await request(session);if(valid(session.user.id,epoch)){available=result.available===true;notice=available?'Choose Enable '+alertName+' when you’re ready.':hitAlerts?'App notifications are unavailable right now.':'Chat notifications are being prepared. Check again soon.'}}
-    }catch{notice='Can’t check '+alertName+'. Try again when you’re connected.'}finally{busy=false;render()}
+    }catch{if(!disposed&&epoch===version){available=false;notice='Can’t check '+alertName+'. Try again when you’re connected.'}}finally{if(!disposed&&epoch===version){busy=false;render()}}
    })
   },
   syncBadge(value:ChatUnread|null){

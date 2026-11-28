@@ -6,10 +6,11 @@ export const nativeCoachAlertFixture={enabled:false,writes:[] as boolean[],appWr
 export function createNativePush(...[client,onOpen,deps={}]:Parameters<typeof actual>){
  const query=new URL(location.href).searchParams
  if(query.has('hit-alerts')){
-  let saved:string|null=null
+  let saved:string|null=query.has('registered-alerts')?JSON.stringify({id:'55555555-5555-4555-8555-555555555555',secret:'a'.repeat(64),owner:currentNavigationOwner()}):null
   let register:(event:{value:string})=>void=()=>{}
   let tap:(event:{notification:{data:{href:string;recipient:string}}})=>void=()=>{}
-  const state={writes:[] as boolean[],tap:(href:string,recipient=currentNavigationOwner())=>tap({notification:{data:{href,recipient}}})}
+  const pendingReads:(()=>void)[]=[]
+  const state={available:!query.has('unavailable-alerts'),failRead:false,holdReads:false,reads:0,readOwners:[] as string[],permission:(query.has('registered-alerts')?'granted':'prompt') as 'granted'|'prompt'|'denied',prompts:0,registrations:0,unregistrations:0,writes:[] as boolean[],releaseReads:()=>{for(const release of pendingReads.splice(0))release()},tap:(href:string,recipient=currentNavigationOwner())=>tap({notification:{data:{href,recipient}}})}
   Object.assign(window,{hitAlertsFixture:state})
   const plugin={
    addListener:async(name:string,handler:never)=>{
@@ -23,14 +24,18 @@ export function createNativePush(...[client,onOpen,deps={}]:Parameters<typeof ac
     }
     return {remove:async()=>{}}
    },
-   register:async()=>register({value:'b'.repeat(64)}),unregister:async()=>{},createChannel:async()=>{},
-   checkPermissions:async()=>({receive:'prompt'}),requestPermissions:async()=>({receive:'granted'}),
+   register:async()=>{state.registrations++;register({value:'b'.repeat(64)})},unregister:async()=>{state.unregistrations++},createChannel:async()=>{},
+   checkPermissions:async()=>({receive:state.permission}),requestPermissions:async()=>{state.prompts++;state.permission='granted';return {receive:state.permission}},
   } as unknown as PushNotificationsPlugin
   return actual(client,onOpen,{...deps,platform:query.get('hit-alerts')==='android'?'android':'ios',plugin,clearDelivered:async()=>{},
    storage:{getItem:async()=>saved,setItem:async(_key,value)=>{saved=value},removeItem:async()=>{}},
-   request:async(_session,data)=>{
-    if(data && typeof (data as {enabled?:boolean}).enabled==='boolean')state.writes.push((data as {enabled:boolean}).enabled)
-    return {ok:true,available:true}
+   request:async(session,data)=>{
+    if(data && typeof (data as {enabled?:boolean}).enabled==='boolean'){state.writes.push((data as {enabled:boolean}).enabled);return {ok:true,available:state.available}}
+    state.reads++;state.readOwners.push(session.user.id)
+    const available=state.available,failed=state.failRead
+    if(state.holdReads)await new Promise<void>(resolve=>pendingReads.push(resolve))
+    if(failed)throw Error('Synthetic notification status unavailable')
+    return {ok:true,available}
    },
   })
  }
