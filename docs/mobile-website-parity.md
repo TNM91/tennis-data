@@ -1450,3 +1450,10 @@ The saved rating shows its assessment date, including when the score receives fo
 The next candidate adds account-owned immutable assessment snapshots, earlier-page history with six-skill comparisons, explicit import of existing private device assessments, and player-selected sharing of individual snapshots with a current coach connection. Coach observations retain their existing separate history. Account writes preserve uncertain save operations across relaunch and require explicit review after a conflicting device save. A coach's unavailable read withholds previously loaded self-assessment answers. Sharing and account deletion use reviewed private-table grants, relationship/revision/block checks and deletion cascades.
 
 See [Your TiQ: account history and coach sharing](native-tiq-account-history.md) for the player and coach paths, cost bounds, migration and release ordering. This candidate is separate from the current TestFlight build and App Store review.
+
+## Return from a match update
+
+- Updates keeps the selected read-status view and loaded-title search while opening the authorized match action. When opening marks a row read and removes it from Unread, Back returns to the next matching update, or the preceding one if the opened row was last. If no matching rows remain, the selected read-status tab receives focus. Other unread updates remain unread.
+- The chosen return control stays visible on narrow phones. A remaining update without an app destination uses its Mark read control without activating it. All keeps the exact opened row after marking it read.
+- The existing score editor still protects unsent scores: Keep editing retains the draft; Discard edits and continue returns to the inbox. Opening, returning and focus changes do not submit scores or mark any other update read.
+- This is client navigation prepared after TestFlight 354 / Android 7, with no backend migration, new notification sends, polling, artwork or store-submission change. Physical-device acceptance follows a future testing release.

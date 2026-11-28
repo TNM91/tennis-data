@@ -69,7 +69,11 @@ export function openUpdates(client:SupabaseClient,owner:string,current:()=>boole
       notice=!ids.length?'':ids.length===1?'Update marked read.':ids.length+' updates marked read.'
       if(resolved&&action){
         busy=false;render()
-        const opener=dialog.querySelector<HTMLButtonElement>('[data-open-update="'+action.row.id+'"]')||dialog.querySelector<HTMLButtonElement>('[data-updates-close]')!
+        const next=shown()[Math.min(position,shown().length-1)]
+        const opener=dialog.querySelector<HTMLButtonElement>('[data-open-update="'+action.row.id+'"]')
+          ||(next?dialog.querySelector<HTMLButtonElement>('[data-update="'+next.id+'"] button'):null)
+          ||dialog.querySelector<HTMLButtonElement>('[data-updates-status="'+(filter.unread?'unread':'all')+'"]')!
+        opener.scrollIntoView({block:'nearest'})
         child=open(resolved,opener,active)
         if(!active()){child?.dispose();child=null}
         return
