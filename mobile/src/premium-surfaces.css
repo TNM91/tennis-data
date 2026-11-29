@@ -562,6 +562,27 @@ body[data-screen="lab"] .starter-tiq-form select {
 .tiq-account-dialog button { min-block-size:44px;max-inline-size:100%;white-space:normal;overflow-wrap:anywhere; }
 .tiq-account-dialog details.tiq-progress-comparison { border:1px solid var(--premium-line);border-radius:var(--premium-control-radius);padding:0 14px;background:transparent; }
 .tiq-progress-comparison>summary { font-weight:700; }
+.tiq-progress-trend { min-inline-size:0;margin-block:16px;padding:14px;border:1px solid var(--premium-line);border-radius:var(--premium-control-radius);background:transparent; }
+.tiq-progress-trend h3 { margin:0;color:var(--premium-white);font-size:1.125rem;line-height:1.4; }
+.coach-workspace-dialog.tiq-account-dialog p.tiq-trend-scope { background:transparent;border:0;padding:0;box-shadow:none;color:var(--premium-copy);font-size:.8125rem;line-height:1.6;overflow-wrap:anywhere; }
+.tiq-trend-totals { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-block:14px; }
+.tiq-trend-totals>div { min-inline-size:0; }
+.tiq-trend-totals small,.tiq-trend-dates small { display:block;color:var(--premium-copy);font-size:.75rem;line-height:1.5; }
+.tiq-trend-totals strong { display:flex;align-items:baseline;flex-wrap:wrap;gap:4px;color:var(--premium-white);font-size:2rem;line-height:1.3; }
+.tiq-trend-totals [data-tiq-trend-latest] { color:var(--premium-lime); }
+.tiq-trend-totals strong span { color:var(--premium-copy);font-size:.8125rem;white-space:nowrap; }
+.tiq-trend-chart { display:block;inline-size:100%;block-size:auto;margin-block:12px;overflow:visible; }
+.tiq-trend-chart text { fill:var(--premium-copy);font:12px system-ui,sans-serif; }
+.tiq-trend-grid { stroke:var(--premium-line);stroke-width:1; }
+.tiq-trend-line { fill:none;stroke:var(--premium-ice);stroke-width:2;stroke-linejoin:round; }
+.tiq-trend-point { fill:var(--premium-white);stroke:var(--premium-inset);stroke-width:1; }
+.tiq-trend-current { fill:var(--premium-lime);stroke:var(--premium-inset);stroke-width:2; }
+.tiq-trend-dates { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;color:var(--premium-copy);font-size:.75rem;line-height:1.5;overflow-wrap:anywhere; }
+.tiq-trend-dates>span:last-child { text-align:end; }
+.tiq-progress-trend [data-tiq-trend-compare] { inline-size:100%; }
+.tiq-trend-values summary { min-block-size:44px;padding-block:12px;color:var(--premium-white);font-weight:600;cursor:pointer; }
+.tiq-trend-values ol { margin:0;padding-inline-start:20px;color:var(--premium-copy);font-size:.8125rem;line-height:1.8;overflow-wrap:anywhere; }
+.tiq-progress-trend :focus-visible { outline:2px solid var(--premium-lime);outline-offset:3px; }
 .tiq-progress-comparison[open]>summary { border-block-end:1px solid var(--premium-line); }
 .tiq-account-dialog .tiq-progress-controls { display:grid;gap:12px;margin-block:16px; }
 .tiq-progress-controls>div { display:grid;gap:6px;min-inline-size:0; }

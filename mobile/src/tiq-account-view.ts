@@ -7,6 +7,7 @@ import {html} from './match-details'
 import {loadTiqAccount, writeTiqAccount, rememberPendingTiq, clearPendingTiq, readPendingTiq, deviceTiqId, TiqAccountError} from './tiq-account-data'
 import type {CoachSend} from './coach-workspace-data'
 import {mountTiqProgressComparison, tiqProgressComparison, tiqProgressSelection, type TiqProgressSelection} from './tiq-progress-comparison'
+import {tiqProgressTrend,tiqProgressTrendHtml} from './tiq-progress-trend'
 
 export type DeviceAssessment = {date: string; answers: unknown}
 const score = (entry: TiqAssessment) => estimateTiqScore(tiqSkills.map(skill => entry.answers[skill.id]))
@@ -133,6 +134,7 @@ export function openTiqAccountHistory(client: SupabaseClient, owner: string, cur
         : 'Saved to your account across devices. Choose a specific assessment to share with a connected coach.'}</p>
       <p role="status" data-tiq-status>${html(notice)}</p>
       ${operation ? '<button type="button" data-tiq-retry ' + (busy ? 'disabled' : '') + '>Retry same change</button>' : pending ? '<p>An account save needs confirmation before you start another.</p><button type="button" data-tiq-pending ' + (busy || (saveConflict && !conflictReviewed) ? 'disabled' : '') + '>' + (saveConflict ? 'Save kept assessment after review' : 'Check saved assessment') + '</button>' : ''}
+      ${historyConfirmed && !busy ? tiqProgressTrendHtml(entries,{shared:Boolean(options.student),more:Boolean(snapshot?.next),disabled:locked}) : ''}
       ${historyConfirmed && !busy && tiqProgressSelection(entries, comparisonSelection) ? `<details class="tiq-progress-comparison" ${comparisonOpen ? 'open' : ''}><summary>Compare assessments</summary><div data-tiq-progress></div></details>` : ''}
       <div class="tiq-account-history">${entries.map((entry, index) => {
         const ownShares = snapshot?.shares.filter(share => share.assessment === entry.id) ?? []
@@ -170,6 +172,14 @@ export function openTiqAccountHistory(client: SupabaseClient, owner: string, cur
       dispose()
       if (current()) action?.()
     })
+    const trendCompare=dialog.querySelector<HTMLButtonElement>('[data-tiq-trend-compare]')
+    if(trendCompare)trendCompare.onclick=()=>{
+      if(!active()||!trendCompare.isConnected||busy||!historyConfirmed||locked)return
+      const trend=tiqProgressTrend(entries)
+      if(!trend)return
+      comparisonSelection={earlier:trend.first.entry.id,later:trend.latest.entry.id};comparisonOpen=true
+      render();dialog.querySelector<HTMLElement>('.tiq-progress-comparison>summary')?.focus()
+    }
     const comparison = dialog.querySelector<HTMLDetailsElement>('.tiq-progress-comparison')
     const comparisonHost = comparison?.querySelector<HTMLElement>('[data-tiq-progress]')
     if (comparison && comparisonHost) {

@@ -33,6 +33,108 @@ async function install(page:Page,server:Server){
 test.beforeEach(async({page,server})=>{await install(page,server)})
 const card=(page:Page)=>page.getByRole('region',{name:'Your TiQ',exact:true})
 
+for(const width of [320,390])test(`TiQ trend shows loaded progress and opens its exact comparison at ${width}px`,async({page,server},info)=>{
+  await page.setViewportSize({width,height:844})
+  const latest=server.add(tiqPlayer,{serve:3,return:3,rally:3,movement:3,net:3,points:3},'2026-11-19')
+  const first=server.add(tiqPlayer,{serve:1,return:1,rally:1,movement:1,net:1,points:1},'2026-11-17')
+  server.add(tiqPlayer,tiqAnswers,'2026-11-18')
+  await open(page,width===320);const dialog=await history(page),trend=dialog.getByRole('region',{name:'TiQ progress',exact:true})
+  await expect(trend).toBeVisible();await expect(trend.locator('[data-tiq-trend-latest]')).toHaveText('10 / 10')
+  await expect(trend.locator('[data-tiq-trend-change]')).toHaveText('+6')
+  await expect(trend.locator('circle')).toHaveCount(3)
+  await expect(trend).toContainText('3 loaded self-assessments')
+  await trend.getByRole('button',{name:'Compare first and latest',exact:true}).scrollIntoViewIfNeeded()
+  expect(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true)
+  expect(await trend.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true)
+  await trend.evaluate(el=>el.scrollIntoView({block:'start'}))
+  await dialog.screenshot({path:info.outputPath('tiq-progress-trend.png'),scale:'css'})
+  const reads=server.reads
+  await trend.getByRole('button',{name:'Compare first and latest',exact:true}).click()
+  const comparison=dialog.locator('.tiq-progress-comparison')
+  await expect(comparison).toHaveAttribute('open','')
+  await expect(comparison.getByLabel('Earlier assessment',{exact:true})).toHaveValue(first.id)
+  await expect(comparison.getByLabel('Later assessment',{exact:true})).toHaveValue(latest.id)
+  expect(server.reads).toBe(reads);expect(server.shares).toHaveLength(0);expect(server.ordered(tiqPlayer)).toHaveLength(3)
+})
+
+test('TiQ trend extends with earlier loaded history without replacing the chosen comparison',async({page,server})=>{
+  const saved=[]
+  for(let day=1;day<=27;day++)saved.push(server.add(tiqPlayer,tiqAnswers,'2026-10-'+String(day).padStart(2,'0')))
+  await open(page);const dialog=await history(page),trend=dialog.getByRole('region',{name:'TiQ progress',exact:true})
+  await expect(trend.locator('circle')).toHaveCount(25)
+  await expect(trend).toContainText('Load earlier assessments below to extend this view.')
+  await trend.getByRole('button',{name:'Compare first and latest',exact:true}).click()
+  await expect(dialog.getByLabel('Earlier assessment',{exact:true})).toHaveValue(saved[2].id)
+  await dialog.getByRole('button',{name:'Load earlier assessments',exact:true}).click()
+  await expect(trend.locator('circle')).toHaveCount(27)
+  await expect(trend).not.toContainText('Load earlier assessments below')
+  await expect(dialog.getByLabel('Earlier assessment',{exact:true})).toHaveValue(saved[2].id)
+  await trend.getByRole('button',{name:'Compare first and latest',exact:true}).click()
+  await expect(dialog.getByLabel('Earlier assessment',{exact:true})).toHaveValue(saved[0].id)
+  expect(server.reads).toBe(3);expect(server.shares).toHaveLength(0)
+})
+
+test('TiQ trend clears during a failed refresh and ignores its disconnected shortcut',async({page,server})=>{
+  server.add(tiqPlayer,tiqAnswers,'2026-11-17');server.add(tiqPlayer,{...tiqAnswers,serve:3},'2026-11-19')
+  await open(page);const dialog=await history(page),trend=dialog.getByRole('region',{name:'TiQ progress',exact:true})
+  const old=await trend.getByRole('button',{name:'Compare first and latest',exact:true}).elementHandle()
+  server.holdRead=true
+  await dialog.getByRole('button',{name:'Refresh history',exact:true}).click()
+  await expect(trend).toHaveCount(0)
+  await old!.evaluate(el=>(el as HTMLButtonElement).click())
+  await expect(dialog.locator('.tiq-progress-comparison')).toHaveCount(0)
+  server.releaseRead();await expect(trend).toBeVisible()
+  expect(server.reads).toBe(3)
+  server.failRead=true
+  await dialog.getByRole('button',{name:'Refresh history',exact:true}).click()
+  await expect(dialog.getByRole('status')).toContainText('couldn’t be confirmed')
+  await expect(trend).toHaveCount(0)
+  await page.evaluate(()=>document.querySelector<HTMLButtonElement>('[data-preview-owner]')!.click())
+  await expect(dialog).toHaveCount(0);await expect(page.locator('.tiq-progress-trend')).toHaveCount(0)
+  expect(server.shares).toHaveLength(0)
+})
+
+test('TiQ trend includes only coach-shared assessments and clears after revocation',async({page,server})=>{
+  const first=server.add(tiqStudent,{...tiqAnswers,serve:1},'2026-11-17')
+  const latest=server.add(tiqStudent,tiqAnswers,'2026-11-18')
+  server.add(tiqStudent,{serve:3,return:3,rally:3,movement:3,net:3,points:3},'2026-11-19')
+  for(const selected of [first,latest])server.shares.push({assessment:selected.id,student:'student-one',name:'Coach Alex',operation:crypto.randomUUID(),shared:true,active:true})
+  await open(page);await page.getByRole('button',{name:'More',exact:true}).click();await page.locator('[data-app-destination="coach"]').click()
+  await page.getByRole('button',{name:'For coaches',exact:true}).click();await page.locator('[data-app-destination="coach-workspace"]').click()
+  const workspace=page.getByRole('dialog',{name:'Coach workspace',exact:true});await workspace.getByRole('button',{name:/Alex Rivera/}).click()
+  await workspace.getByRole('button',{name:'Coach assessments',exact:true}).click()
+  await page.getByRole('dialog',{name:'Coach assessments',exact:true}).getByRole('button',{name:'Player self-assessments'}).click()
+  const dialog=page.getByRole('dialog',{name:'Shared player TiQ',exact:true}),trend=dialog.getByRole('region',{name:'TiQ progress',exact:true})
+  await expect(trend.locator('circle')).toHaveCount(2);await expect(trend.locator('[data-tiq-trend-latest]')).toHaveText('7 / 10')
+  await expect(trend).toContainText('Only assessments shared with you are included.')
+  const reads=server.reads
+  await trend.getByRole('button',{name:'Compare first and latest',exact:true}).click()
+  await expect(dialog.getByLabel('Earlier assessment',{exact:true})).toHaveValue(first.id)
+  await expect(dialog.getByLabel('Later assessment',{exact:true})).toHaveValue(latest.id)
+  expect(server.reads).toBe(reads)
+  server.shares.find(share=>share.assessment===first.id)!.shared=false
+  await dialog.getByRole('button',{name:'Refresh history',exact:true}).click()
+  await expect(dialog.locator('.tiq-account-entry')).toHaveCount(1);await expect(trend).toHaveCount(0)
+  server.connected=false
+  await dialog.getByRole('button',{name:'Refresh history',exact:true}).click()
+  await expect(dialog.locator('.tiq-account-entry')).toHaveCount(0)
+})
+
+test('TiQ trend keeps same-day save order and omits ambiguous tied assessments',async({page,server})=>{
+  const first=server.add(tiqPlayer,{...tiqAnswers,serve:1},'2026-11-19')
+  const latest=server.add(tiqPlayer,tiqAnswers,'2026-11-19')
+  first.createdAt='2026-11-20T12:00:00.000001Z';latest.createdAt='2026-11-20T12:00:00.000002Z'
+  await open(page);const dialog=await history(page),trend=dialog.getByRole('region',{name:'TiQ progress',exact:true})
+  await expect(trend.locator('circle')).toHaveCount(2)
+  await trend.locator('summary').click()
+  await expect(trend.locator('ol li').first()).toContainText('1 of 2')
+  await trend.getByRole('button',{name:'Compare first and latest',exact:true}).click()
+  await expect(dialog.getByLabel('Earlier assessment',{exact:true})).toHaveValue(first.id)
+  latest.createdAt=first.createdAt
+  await dialog.getByRole('button',{name:'Refresh history',exact:true}).click()
+  await expect(trend).toHaveCount(0);await expect(dialog.locator('.tiq-account-entry')).toHaveCount(2)
+})
+
 test('assessment navigation keeps partial answers before leaving My Lab',async({page,server})=>{
   await page.setViewportSize({width:320,height:844});await open(page,true)
   const rating=card(page)
