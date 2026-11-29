@@ -57,6 +57,12 @@ if(assignmentFeedback){
  }}
  Object.assign(window,{trainingFeedbackFixture})
 }
+if(new URL(location.href).searchParams.has('training-single-assignment-focus')){
+ Object.assign(overdue.assignment,{detail:'Start with five crosscourt returns.\n'+('Recover behind the baseline before the next ball. ').repeat(6),reps:10,tracker:['Call the target before contact.','Recover before the next ball.'],playerPlusPrompt:'Name your first move after contact.'})
+ Object.assign(assignments[1].assignment,{detail:'From your earlier session: return deep, then recover.',sets:2,tracker:['Keep your first step balanced.'],expectedEvidence:'Record four deep returns.',playerPlusPrompt:'Name what felt repeatable.'})
+ assignments[1].focus='Recover with balance after the return.'
+ Object.assign(window,{trainingAssignmentFocusFixture:{assignments}})
+}
 const weekStart=getWeeklyLevelUpPlanWeekStart()
 const currentPlan:WeeklyLevelUpPlan={
  version:1,id:'training-week',identitySlug,weekStart,summary:'A better first step',strongestFocus:'Recovery',

@@ -26,6 +26,7 @@ import {registerFeedbackHistoryCases} from '../fixtures/mobile-feedback-history-
 import {registerCourtCoachCueCases} from '../fixtures/mobile-court-coach-cue-cases'
 import {registerPackPracticeFocusCases} from '../fixtures/mobile-pack-practice-focus-cases'
 import {registerWeekPracticeFocusCases} from '../fixtures/mobile-week-practice-focus-cases'
+import {registerAssignmentPracticeFocusCases} from '../fixtures/mobile-assignment-practice-focus-cases'
 import {test,expect,type Page} from '@playwright/test'
 import '../fixtures/mobile-calendar-cases'
 import '../fixtures/mobile-chat-alert-cases'
@@ -75,6 +76,7 @@ registerFeedbackHistoryCases(useFirstPartyNavigation)
 registerCourtCoachCueCases(useFirstPartyNavigation)
 registerPackPracticeFocusCases(useFirstPartyNavigation)
 registerWeekPracticeFocusCases(useFirstPartyNavigation)
+registerAssignmentPracticeFocusCases(useFirstPartyNavigation)
 
 test('Notification settings support first-party Android registration from the account menu',async({page})=>{
  await useFirstPartyNavigation(page)

@@ -1681,16 +1681,18 @@ dialog.roster-player-dialog:has(>[data-roster-player]) {
 }
 .training-coach-cue strong { color:var(--premium-lime);font-size:.75rem; }
 .training-dialog .training-coach-cue p { margin:3px 0 0;color:var(--premium-white);font-size:.8125rem;line-height:1.5;white-space:pre-wrap; }
-.training-dialog :is(.training-pack-focus,.training-week-focus) { margin:8px 0 12px;padding:12px;border:1px solid var(--premium-line);border-radius:var(--premium-control-radius);background:var(--premium-inset);overflow-wrap:anywhere; }
-.training-dialog :is(.training-pack-focus,.training-week-focus) h2 { margin:6px 0;font-size:1rem;line-height:1.35; }
-.training-dialog :is(.training-pack-focus,.training-week-focus) p { margin:4px 0 10px;font-size:.8125rem;line-height:1.5; }
+.training-dialog :is(.training-pack-focus,.training-week-focus,.training-assignment-focus) { margin:8px 0 12px;padding:12px;border:1px solid var(--premium-line);border-radius:var(--premium-control-radius);background:var(--premium-inset);overflow-wrap:anywhere; }
+.training-dialog :is(.training-pack-focus,.training-week-focus,.training-assignment-focus) h2 { margin:6px 0;font-size:1rem;line-height:1.35; }
+.training-dialog :is(.training-pack-focus,.training-week-focus,.training-assignment-focus) p { margin:4px 0 10px;font-size:.8125rem;line-height:1.5; }
 .training-dialog :is(.training-pack-origin,.training-week-origin) { color:var(--premium-copy); }
-.training-dialog :is(.training-pack-focus,.training-week-focus) strong { color:var(--premium-white);font-size:.8125rem; }
+.training-dialog :is(.training-pack-focus,.training-week-focus,.training-assignment-focus) strong { color:var(--premium-white);font-size:.8125rem; }
 .training-dialog :is([data-pack-rep-proof],[data-week-rep-detail]) { white-space:pre-wrap; }
-.training-dialog details:is(.training-court-coach-cue,.training-court-pack-focus,.training-court-week-focus) { margin:0 0 10px;padding:0 10px;border:1px solid var(--premium-line);border-radius:var(--premium-control-radius);background:var(--premium-inset); }
-.training-dialog :is(.training-court-coach-cue,.training-court-pack-focus,.training-court-week-focus) summary { display:list-item;min-block-size:44px;padding:9px 0;color:var(--premium-white);font-size:.8125rem;font-weight:650;line-height:1.45;cursor:pointer; }
-.training-dialog :is(.training-court-coach-cue,.training-court-pack-focus,.training-court-week-focus) summary span { display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:1;overflow:hidden;margin-block-start:3px;color:var(--premium-copy);font-weight:400;white-space:normal; }
-.training-dialog :is(.training-court-coach-cue,.training-court-pack-focus,.training-court-week-focus)[open] summary span { display:none; }
+.training-dialog details:is(.training-court-coach-cue,.training-court-pack-focus,.training-court-week-focus,.training-court-assignment-focus) { margin:0 0 10px;padding:0 10px;border:1px solid var(--premium-line);border-radius:var(--premium-control-radius);background:var(--premium-inset); }
+.training-dialog :is(.training-court-coach-cue,.training-court-pack-focus,.training-court-week-focus,.training-court-assignment-focus) summary { display:list-item;min-block-size:44px;padding:9px 0;color:var(--premium-white);font-size:.8125rem;font-weight:650;line-height:1.45;cursor:pointer; }
+.training-dialog :is(.training-court-coach-cue,.training-court-pack-focus,.training-court-week-focus,.training-court-assignment-focus) summary span { display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:1;overflow:hidden;margin-block-start:3px;color:var(--premium-copy);font-weight:400;white-space:normal; }
+.training-dialog :is(.training-court-coach-cue,.training-court-pack-focus,.training-court-week-focus,.training-court-assignment-focus)[open] summary span { display:none; }
+.training-dialog .training-assignment-focus :is(p,li) { white-space:pre-wrap; }
+.training-dialog .training-assignment-focus ul { margin:6px 0 10px;padding-inline-start:20px;color:var(--premium-copy);font-size:.8125rem;line-height:1.5; }
 .training-dialog .training-court-coach-cue p { padding-block-end:10px; }
 .training-coach-feedback button.secondary { min-block-size:44px;margin:4px 0 0;padding:8px 10px;font-size:.8125rem; }
 .training-feedback-drills .native-entry-list { padding-block-end:12px; }

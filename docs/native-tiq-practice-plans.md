@@ -206,6 +206,16 @@ The scrolling practice panels reserve 12px at each edge when returning focus to 
 
 Twenty affected coach-handoff checks and twelve calendar journeys passed in Chromium and mobile WebKit. Focused lint, the internal production bundle and unsigned iOS resource/privacy/icon checks passed, and the updated 320px larger-text return capture was inspected. Evidence is in `output/mobile-testing-release-360-20261129/` at the main workspace root. This clearance is available in TestFlight 360 after all fifteen release CI gates and signed-package verification passed. It adds no request, storage, sharing, API, migration, artwork or paid service. The public Apple review remains untouched.
 
+## Single-drill coach instructions — queued after TestFlight 360
+
+Single-drill coach assignments retain their exact title, focus, stored due date, complete instructions, assigned volume, tracker cues, proof request and check-in prompt in drill setup and the full log. Recorded work says **Recorded coach assignment** and **Originally due**, so its saved date is not presented as a new deadline. Missing extra instructions are stated explicitly; optional empty fields are omitted.
+
+Supported on-court drills show an expandable **Coach assignment** reminder from Steps, Rounds and Rest. It uses the same navy styling and compact title preview as pack targets and weekly reps. Disclosure state lasts through the current session, and a fresh session starts collapsed. Opening another assignment replaces the prior context; ordinary drills, other inbox sources and account cleanup do not inherit it. All content is escaped read-only text from the already-loaded assignment summary.
+
+Saving private practice keeps the existing session payload and note. It does not copy assignment instructions into a saved note, complete the assignment, change TiQ or send a check-in. This adds no request, API field, schema, durable record, background work, notification, artwork or paid service. The update is queued after TestFlight 360; the public Apple review remains untouched.
+
+Focused lint, the repository TypeScript check and all 28 training-inbox unit checks passed. Chromium and mobile WebKit passed 40 phone checks: eight new assignment-context cases and 32 existing feedback-history, coach-cue, pack-target and weekly-instruction regressions. They cover active and recorded assignments, 320px larger text, 390px, 844×390 landscape, exact source text and dates, reminders across panels, one private save, zero assignment writes, unchanged payload/note, switching assignments and owner cleanup. Setup and on-court captures at 320px and 390px in WebKit were inspected. The internal first-party-full bundle and unsigned iOS resource/privacy/icon checks passed. Evidence is in `output/assignment-practice-focus-20261129/` in the app worktree. Full repository/release CI, signed packaging and physical-device acceptance remain checks for the next beta.
+
 ## Verification and rollout
 
 Run the focused database/contract/route tests, `tests/playwright.tiq-growth.config.ts`, the affected native navigation and assessment suites, then the repository's full verification. The launch audit uses current native components, synthetic account/email services and isolated PostgreSQL migrations. It does not establish real email delivery, physical iPhone alerts, StoreKit acceptance or a live migration.
