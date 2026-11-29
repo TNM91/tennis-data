@@ -45,6 +45,9 @@ jobs:
       - name: Check conservative native-only website build exclusion
         run: node --test scripts/vercel-ignore-native-only.test.mjs
 
+      - name: Check browser dependency source selection
+        run: node --test scripts/ci-ubuntu-sources.test.mjs
+
       - name: Check native packaging guards
         run: |
           node --test mobile/scripts/android-project.test.mjs mobile/scripts/android-firebase.test.mjs
@@ -95,14 +98,7 @@ jobs:
         run: npm ci
 
       - name: Use the Ubuntu archive for browser dependencies
-        run: |
-          # Regional package mirrors can throttle font downloads until this job times out.
-          # Keep the same signed Ubuntu packages and existing test/time limit.
-          for apt_file in /etc/apt/apt-mirrors.txt /etc/apt/sources.list /etc/apt/sources.list.d/ubuntu.sources; do
-            if [ -f "$apt_file" ]; then
-              sudo sed -E -i 's#https?://(azure|([a-z0-9-]+\.)?ec2)\.archive\.ubuntu\.com/ubuntu#http://archive.ubuntu.com/ubuntu#g; s#https://(archive|security)\.ubuntu\.com/ubuntu#http://\1.ubuntu.com/ubuntu#g' "$apt_file"
-            fi
-          done
+        run: node scripts/ci-ubuntu-sources.mjs
 
       - name: Install browser engines
         run: npx playwright install --with-deps chromium webkit
@@ -241,14 +237,7 @@ jobs:
         run: npm ci
 
       - name: Use the Ubuntu archive for browser dependencies
-        run: |
-          # Regional package mirrors can throttle font downloads until this job times out.
-          # Keep the same signed Ubuntu packages and existing test/time limit.
-          for apt_file in /etc/apt/apt-mirrors.txt /etc/apt/sources.list /etc/apt/sources.list.d/ubuntu.sources; do
-            if [ -f "$apt_file" ]; then
-              sudo sed -E -i 's#https?://(azure|([a-z0-9-]+\.)?ec2)\.archive\.ubuntu\.com/ubuntu#http://archive.ubuntu.com/ubuntu#g; s#https://(archive|security)\.ubuntu\.com/ubuntu#http://\1.ubuntu.com/ubuntu#g' "$apt_file"
-            fi
-          done
+        run: node scripts/ci-ubuntu-sources.mjs
 
       - name: Install browser engines
         run: npx playwright install --with-deps chromium webkit
@@ -289,14 +278,7 @@ jobs:
         run: npm ci
 
       - name: Use the Ubuntu archive for browser dependencies
-        run: |
-          # Regional package mirrors can throttle font downloads until this job times out.
-          # Keep the same signed Ubuntu packages and existing test/time limit.
-          for apt_file in /etc/apt/apt-mirrors.txt /etc/apt/sources.list /etc/apt/sources.list.d/ubuntu.sources; do
-            if [ -f "$apt_file" ]; then
-              sudo sed -E -i 's#https?://(azure|([a-z0-9-]+\.)?ec2)\.archive\.ubuntu\.com/ubuntu#http://archive.ubuntu.com/ubuntu#g; s#https://(archive|security)\.ubuntu\.com/ubuntu#http://\1.ubuntu.com/ubuntu#g' "$apt_file"
-            fi
-          done
+        run: node scripts/ci-ubuntu-sources.mjs
 
       - name: Install browser engines
         run: npx playwright install --with-deps chromium webkit
@@ -378,13 +360,7 @@ jobs:
           node-version: 22
           cache: npm
       - name: Use the Ubuntu archive for browser dependencies
-        run: |
-          # Preserve signed Ubuntu packages while avoiding throttled regional mirrors.
-          for apt_file in /etc/apt/apt-mirrors.txt /etc/apt/sources.list /etc/apt/sources.list.d/ubuntu.sources; do
-            if [ -f "$apt_file" ]; then
-              sudo sed -E -i 's#https?://(azure|([a-z0-9-]+\.)?ec2)\.archive\.ubuntu\.com/ubuntu#http://archive.ubuntu.com/ubuntu#g; s#https://(archive|security)\.ubuntu\.com/ubuntu#http://\1.ubuntu.com/ubuntu#g' "$apt_file"
-            fi
-          done
+        run: node scripts/ci-ubuntu-sources.mjs
       - name: Install locked dependencies and browser engines
         run: |
           npm ci

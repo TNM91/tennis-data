@@ -1,0 +1,38 @@
+import fs from 'node:fs'
+import {execFileSync} from 'node:child_process'
+import {pathToFileURL} from 'node:url'
+
+export const ubuntuArchives=Object.freeze(['https://azure.archive.ubuntu.com/ubuntu','https://archive.ubuntu.com/ubuntu'])
+const sourceFiles=['/etc/apt/apt-mirrors.txt','/etc/apt/sources.list','/etc/apt/sources.list.d/ubuntu.sources']
+
+export function ubuntuSourceText(text,archive){
+ if(!ubuntuArchives.includes(archive))throw new Error('Use an allowlisted official Ubuntu archive')
+ return text.replace(/https?:\/\/(?:(?:azure|(?:[a-z0-9-]+\.)?ec2)\.archive|archive|security)\.ubuntu\.com\/ubuntu(?=[\s/]|$)/g,archive)
+}
+
+export async function reachableUbuntuArchive(probe){
+ for(const archive of ubuntuArchives){
+  try{if(await probe(archive+'/dists/noble/InRelease'))return archive}catch{/* Try the next official archive once. */}
+ }
+ throw new Error('Official Ubuntu archives are unreachable; browser checks cannot start')
+}
+
+async function main(){
+ const archive=await reachableUbuntuArchive(async url=>{
+  const response=await fetch(url,{redirect:'error',signal:AbortSignal.timeout(12000)})
+  if(!response.ok){await response.body?.cancel();return false}
+  return (await response.text()).startsWith('-----BEGIN PGP SIGNED MESSAGE-----')
+ })
+ let found=false
+ for(const file of sourceFiles){
+  if(!fs.existsSync(file))continue
+  const before=fs.readFileSync(file,'utf8'),after=ubuntuSourceText(before,archive)
+  if(before!==after){execFileSync('sudo',['tee',file],{input:after,stdio:['pipe','ignore','inherit']});found=true}
+  else if(after.includes(archive))found=true
+ }
+ if(!found)throw new Error('No supported Ubuntu package source was found')
+ // This checks connectivity only. APT still verifies the signed release and package hashes.
+ console.log('Browser dependencies use official Ubuntu archive: '+archive)
+}
+
+if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href)main().catch(error=>{console.error(error.message);process.exitCode=1})
