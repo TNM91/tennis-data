@@ -51,7 +51,9 @@ if(assignmentFeedback){
   finished.assignment=buildPlayerAssignmentCompletion({levelUpPack:overdue.assignment.levelUpPack},{recap:'Balanced on the first step.',evidence:'Four of five.'})
  }
  finished.assignment={...finished.assignment,cardId:'split-step-rhythm',coachReview:{
-  note:'Your first step stayed balanced under pressure.',nextFocus:'Recover toward the center after the return.',reviewedAt:'2026-11-06T18:00:00Z',
+  note:'Your first step stayed balanced under pressure.',nextFocus:new URL(location.href).searchParams.has('training-long-coach-cue')
+   ?('Recover behind the baseline, stay balanced, and call a clear target.\n').repeat(5).slice(0,298)+'🎾'
+   :'Recover toward the center after the return.',reviewedAt:'2026-11-06T18:00:00Z',
  }}
  Object.assign(window,{trainingFeedbackFixture})
 }

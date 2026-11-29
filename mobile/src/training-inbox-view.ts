@@ -188,8 +188,11 @@ function assignmentCard(a:CoachAssignment,work:TrainingCoachWork,now:Date,featur
  </section>`
 }
 
-export function trainingCoachCueHtml(cue:string){
- return cue?`<div class="training-coach-cue"><strong>Coach’s practice cue</strong><p>${html(cue)}</p></div>`:''
+export function trainingCoachCueHtml(cue:string,options:{onCourt?:boolean}={}){
+ if(!cue)return ''
+ return options.onCourt
+  ?`<details class="training-inbox-fold training-coach-cue training-court-coach-cue" data-inbox-fold="court-coach-cue"><summary data-session-control="coach-cue">Coach’s practice cue<span aria-hidden="true">${html(cue)}</span></summary><p>${html(cue)}</p></details>`
+  :`<div class="training-coach-cue"><strong>Coach’s practice cue</strong><p>${html(cue)}</p></div>`
 }
 
 function feedbackPracticeHtml(assignment:CoachAssignment){

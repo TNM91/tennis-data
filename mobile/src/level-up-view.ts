@@ -495,10 +495,10 @@ export function openLevelUp(client:SupabaseClient,owner:string,current:()=>boole
    <button type="button" class="secondary" data-court-pane="instructions" data-session-control="court-instructions" aria-controls="training-court-instructions" aria-pressed="${courtPane==='instructions'}">Steps</button>
    <button type="button" class="secondary" data-court-pane="rounds" data-session-control="court-rounds" aria-controls="training-court-rounds" aria-pressed="${courtPane==='rounds'}">Rounds</button>
    ${restTabHtml(rest.snapshot(),courtPane==='rest')}
-  </div><div class="training-court-body" data-court-body><div id="training-court-instructions" data-court-instructions ${courtPane==='instructions'?'':'hidden'}>${drillCourtGuideHtml(card,currentDrillPractice(),courtPosition)}`:''}
+  </div><div class="training-court-body" data-court-body>${cardFromInbox?trainingCoachCueHtml(coachPracticeCue,{onCourt:true}):''}<div id="training-court-instructions" data-court-instructions ${courtPane==='instructions'?'':'hidden'}>${drillCourtGuideHtml(card,currentDrillPractice(),courtPosition)}`:''}
   ${onCourt?'':trainingCueHtml(card)}
   ${onCourt?'':drillCoachingHtml(card,currentDrillPractice(),true,coachingOpen)}
-  ${cardFromInbox?trainingCoachCueHtml(coachPracticeCue):''}
+  ${cardFromInbox&&!onCourt?trainingCoachCueHtml(coachPracticeCue):''}
   ${trainingSafetyHtml(card)}
   ${matchPractice?`<p class="training-session-track"><strong>Practice target</strong> ${html(matchPractice.target)}</p>`:''}
   ${onCourt?'':`<p class="training-session-track"><strong>Track</strong> ${html(card.proof)}</p>`}
@@ -912,7 +912,7 @@ export function openLevelUp(client:SupabaseClient,owner:string,current:()=>boole
     matchPractice.target=matchPractice.target.trim()
     if(!matchPractice.target){notice='Enter a practice target before you start.';render();dialog.querySelector<HTMLInputElement>('[data-match-target]')?.focus();return}
    }
-   phase='session';instructionsOpen=false;pausedInBackground=false
+   phase='session';instructionsOpen=false;pausedInBackground=false;openInboxFolds.delete('court-coach-cue')
    const mode=selectedDrillVersion(selected,currentDrillPractice())
    drillPractice=newDrillPractice(selected,mode?.id);sessionField='note'
    onCourt=false;courtPane='instructions';courtPosition=0;sessionControl='';sessionBodyScroll=0;coachingOpen=false

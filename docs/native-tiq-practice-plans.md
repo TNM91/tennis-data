@@ -168,6 +168,16 @@ This uses assignments already loaded in the inbox, with no new request, endpoint
 
 Focused lint, the repository TypeScript check and all 21 training-inbox unit checks passed. Chromium and mobile WebKit passed 20 phone checks: eight new older-feedback history cases plus 12 existing coach-hub, latest-review, pack and interrupted-check-in regressions. The new cases cover 320px larger text and 390px, exact return focus, repeated pack slots, unchanged recorded check-ins, one explicit private save, zero assignment writes, old-button protection and clearing a previous cue. The 320px cue/pack return and 390px pack return were visually inspected. The internal first-party-full bundle and unsigned iOS resource/privacy/icon checks passed. Evidence is in `output/feedback-history-20261129/` in the app worktree. Full repository/release CI, signed packaging and physical-device acceptance remain checks for the next beta.
 
+## Coach cues during on-court practice — queued after TestFlight 359
+
+On-court practice keeps the recorded coach cue available in **Steps**, **Rounds** and **Rest**. A compact reminder previews one line; opening it shows the complete cue, including line breaks. It sits in the scrollable practice area, preserving space for the timer, panel controls and **Finish & log**. Drills without a coach cue show no empty reminder.
+
+The open/closed choice survives panel changes, Full log and Close → Keep training within the session. A fresh session starts collapsed. Full log retains its existing full-text cue. Round entries, private notes, timers, original assignments and check-ins keep their existing behavior. Disconnected reminders cannot reopen the screen after account changes.
+
+This uses the existing view-local disclosure state and already-loaded coach text. It adds no API request, storage record, background work, notification, artwork or paid service. It is queued with the other coaching improvements after build 359; the public review submission is untouched.
+
+Focused lint, the repository TypeScript check and all 22 training-inbox unit checks passed. Chromium and mobile WebKit passed 44 phone checks: eight new reminder cases and 36 existing on-court, rest-countdown and feedback-history regressions. The new cases cover short and 300-character cues, 320px larger text, 390px, 844×390 landscape, complete text, preserved rounds/rest, Full log, Close → Keep training, fresh-session reset, one explicit private save, zero assignment writes and owner cleanup. Final compact-reminder/rounds captures at 320px and 390px were inspected in both engines. The internal first-party-full bundle and unsigned iOS resource/privacy/icon checks passed. Evidence is in `output/court-coach-cue-20261129/` in the app worktree. Full repository/release CI, signed packaging and physical-device acceptance remain checks for the next beta.
+
 ## Verification and rollout
 
 Run the focused database/contract/route tests, `tests/playwright.tiq-growth.config.ts`, the affected native navigation and assessment suites, then the repository's full verification. The launch audit uses current native components, synthetic account/email services and isolated PostgreSQL migrations. It does not establish real email delivery, physical iPhone alerts, StoreKit acceptance or a live migration.

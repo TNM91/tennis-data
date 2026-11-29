@@ -1,7 +1,7 @@
 import {describe,it,expect,vi} from 'vitest'
 import type {SupabaseClient} from '@supabase/supabase-js'
 import {parseTrainingPlans,parseTrainingCoachWork,loadTrainingPlans,loadTrainingCoachWork,trainingCoachFeedback,type TrainingInboxSend} from '../../mobile/src/training-inbox-data'
-import {trainingInboxLaunches,trainingPlansHtml,trainingCoachWorkHtml} from '../../mobile/src/training-inbox-view'
+import {trainingInboxLaunches,trainingPlansHtml,trainingCoachWorkHtml,trainingCoachCueHtml} from '../../mobile/src/training-inbox-view'
 import {CALENDAR_WEEKLY_REP_CHANGED,clearCalendarWeeklyReps,readCalendarWeeklyReps,saveCalendarWeeklyRep,syncCalendarWeeklyRepProgress} from '../../mobile/src/calendar-weekly-reps'
 const owner='owner',date='2026-10-25T06:00:00Z',identity='relentless-competitor-4-0'
 const rep=(id='r1',focusId='split-step-rhythm')=>({id,kind:'repeat',focusId,identitySlug:identity,label:'Repeat',title:'Split-step rhythm',detail:'Recover after contact.',href:'/level-up/'+identity+'?focus='+focusId,completedAt:null})
@@ -10,6 +10,14 @@ const work=()=>({ok:true,coachLinks:[{id:'link',playerUserId:owner,identitySlug:
 const client=(id=owner)=>({auth:{getSession:async()=>({data:{session:{user:{id},access_token:'synthetic'}},error:null})}} as unknown as SupabaseClient)
 const response=(data:unknown,status=200)=>({data,status,headers:{},url:''})
 describe('native training inbox',()=>{
+ it('preserves the full cue as escaped text in ordinary and compact court views',()=>{
+  const cue='<img src=x onerror=alert(1)>\n'+('Recover before contact. ').repeat(20)+'🎾'
+  for(const markup of [trainingCoachCueHtml(cue),trainingCoachCueHtml(cue,{onCourt:true})]){
+   expect(markup).toContain('&lt;img src=x onerror=alert(1)&gt;\n'+('Recover before contact. ').repeat(20)+'🎾')
+   expect(markup).not.toContain('<img ')
+  }
+  expect(trainingCoachCueHtml('',{onCourt:true})).toBe('')
+ })
  it('keeps calendar drill links and confirmed progress scoped to the exact rep and owner',()=>{
   const values=new Map<string,string>()
   const dispatchEvent=vi.fn()
