@@ -8,7 +8,7 @@ import {html} from './match-details'
 import {openCoachInvitations} from './coach-invites-view'
 import {openCoachAssessments} from './coach-assessments-view'
 import {coachReviewQueue, coachReviewQueueHtml} from './coach-review-queue'
-import {coachFollowUpFields, coachFollowUpHtml} from './coach-follow-up'
+import {coachFollowUpFields, coachFollowUpHtml, coachFollowUpReferenceHtml} from './coach-follow-up'
 import {coachRosterStatuses, coachRosterConnections, emptyCoachRosterFilter, readCoachRosterFilter} from '../../lib/coach-roster-filter'
 import {emptyCoachPracticeFilter, mountCoachPracticeTracker} from './coach-practice-tracker'
 import {loadCoachGrowthOverview, coachGrowthOverviewHtml} from './coach-growth-overview'
@@ -64,15 +64,16 @@ export function openCoachWorkspace(client: SupabaseClient, owner: string, curren
   let invitations: ReturnType<typeof openCoachInvitations> | null = null
   let assessments: ReturnType<typeof openCoachAssessments> | null = null
   let followUpSourceId = ''
+  let followUpReferenceOpen=false
   let practiceDateError='',practiceFocus='instructions'
   let rosterFilter = emptyCoachRosterFilter(), rosterDraft = emptyCoachRosterFilter(), initialAssignment = initial?.assignment
   let practiceFilter = emptyCoachPracticeFilter()
   let growthOverview: CoachGrowthOverview | null = null, growthError = ''
   const active = () => !disposed && current(), focus = () => {
-    if (view === 'review' || view === 'confirm' && draft && !('kind' in draft)) dialog.scrollTop = 0
+    if (view === 'review' || view==='assign'&&followUpSourceId || view === 'confirm' && draft && (!('kind' in draft)||draft.kind==='assignment'&&followUpSourceId)) dialog.scrollTop = 0
     dialog.querySelector<HTMLElement>('h2')?.focus({preventScroll: true})
   }
-  const dispose = () => {if (disposed) return; disposed = true; invitations?.dispose(); invitations = null; assessments?.dispose(); assessments = null; version++; snapshot = null; draft = null; fields = {}; practiceDateError='';practiceFocus='instructions';rosterFilter = emptyCoachRosterFilter(); rosterDraft = emptyCoachRosterFilter(); practiceFilter = emptyCoachPracticeFilter(); initialAssignment = undefined; followUpSourceId = ''; leaveAction = null; document.removeEventListener('visibilitychange', visibility); dialog.close(); dialog.remove(); if (current() && previous?.isConnected) previous.focus({preventScroll: true})}
+  const dispose = () => {if (disposed) return; disposed = true; invitations?.dispose(); invitations = null; assessments?.dispose(); assessments = null; version++; snapshot = null; draft = null; fields = {}; practiceDateError='';practiceFocus='instructions';rosterFilter = emptyCoachRosterFilter(); rosterDraft = emptyCoachRosterFilter(); practiceFilter = emptyCoachPracticeFilter(); initialAssignment = undefined; followUpSourceId = ''; followUpReferenceOpen=false;leaveAction = null; document.removeEventListener('visibilitychange', visibility); dialog.close(); dialog.remove(); if (current() && previous?.isConnected) previous.focus({preventScroll: true})}
   // Keep edits in memory through app switching; account changes still dispose the workspace.
   const visibility = () => {if (!current()) dispose()}
   const isEditing = () => ['add', 'assign', 'review', 'confirm','edit-student','edit-assignment'].includes(view)
@@ -82,7 +83,7 @@ export function openCoachWorkspace(client: SupabaseClient, owner: string, curren
     if (busy) return
     if (isEditing()) {leaving = true; leaveAction = retain ? action ?? dispose : () => {dispose(); action?.()}; render(); focus()} else {dispose(); action?.()}
   }
-  const clearDraft = () => {draft = null; fields = {}; practiceDateError='';practiceFocus='instructions';attempted = uncertain = conflict = false; notice = ''; leaving = false; leaveAction = null}
+  const clearDraft = () => {draft = null; fields = {}; practiceDateError='';practiceFocus='instructions';attempted = uncertain = conflict = false; notice = ''; leaving = false; leaveAction = null;followUpReferenceOpen=false}
   const restoreEditingFocus=()=>{
     if(!active())return
     const form=dialog.querySelector('[data-coach-practice-edit]')
@@ -195,9 +196,9 @@ export function openCoachWorkspace(client: SupabaseClient, owner: string, curren
     let content = ''
     if (leaving) content = `<p>${attempted ? 'The update may already be saved. Check saved work before sending it again.' : 'Your unsaved edits will be discarded.'}</p><button type="button" data-coach-keep>Keep editing</button><button type="button" class="secondary" data-coach-discard>Discard edits</button>`
     else if (view === 'confirm' && draft) {
-      content = (!('kind' in draft) && s && a ? coachReviewContextHtml(s.name, a) : '') + confirmationHtml(draft, {linked: Boolean(s?.linked), busy, attempted, uncertain, conflict})
+      content = (!('kind' in draft) && s && a ? coachReviewContextHtml(s.name, a) : 'kind' in draft&&draft.kind==='assignment'&&s?coachFollowUpReferenceHtml(followUp,s.name):'') + confirmationHtml(draft, {linked: Boolean(s?.linked), busy, attempted, uncertain, conflict})
     } else if (view === 'add') content = `<p>Add a student to your private coach roster. Connecting their app account is a separate invitation step.</p><form data-coach-form>${field('name', 'Player name', 150, true)}${field('level', 'Tennis level', 80)}${field('notes', 'Private coaching notes', 2000, false, true)}<button type="submit">Review student record</button></form>`
-    else if (view === 'assign' && s) content = `<p>${followUp ? `Follow up on ${html(followUp.title)}. Adjust the practice and proof, then review it.` : `Plan the next rep for ${html(s.name)}.`}</p><form data-coach-form>${field('title', 'Assignment title', 180, true)}${field('focus', 'Tennis focus', 300)}${field('dueDate', 'Due date (optional)', 10, false, false, 'date')}${field('instructions', 'What to practise', 2000, true, true)}${field('evidence', 'Proof to bring back', 300, false, true)}<button type="submit" data-status="assigned">Review assignment</button><button type="submit" class="secondary" data-status="draft">Review as draft</button></form>`
+    else if (view === 'assign' && s) content = `${coachFollowUpReferenceHtml(followUp,s.name)}<p>${followUp ? 'Adjust the practice and proof, then review it.' : `Plan the next rep for ${html(s.name)}.`}</p><form data-coach-form>${field('title', 'Assignment title', 180, true)}${field('focus', 'Tennis focus', 300)}${field('dueDate', 'Due date (optional)', 10, false, false, 'date')}${field('instructions', 'What to practise', 2000, true, true)}${field('evidence', 'Proof to bring back', 300, false, true)}<button type="submit" data-status="assigned">Review assignment</button><button type="submit" class="secondary" data-status="draft">Review as draft</button></form>`
     else if(view==='edit-student'&&s)content=`<form data-coach-form>${field('name','Player name',300,true)}${field('level','Tennis level',160)}${field('notes','Private coaching notes',8000,false,true)}<label for="coach-identity">Development identity</label><select id="coach-identity" name="identity"><option value="">Choose a development identity</option>${PLAYER_DEVELOPMENT_IDENTITIES.map(i=>'<option value="'+i.slug+'" '+(fields.identity===i.slug?'selected':'')+'>'+html(i.title)+'</option>').join('')}<option value="__custom__" ${fields.identity==='__custom__'?'selected':''}>Custom identity</option></select>${fields.identity==='__custom__'?field('customIdentity','Custom development identity',240,true):''}${field('email','Contact email',320,false,false,'email')}${field('phone','Contact phone',80,false,false,'tel')}<label for="coach-contactPreference">Contact preference</label><select id="coach-contactPreference" name="contactPreference">${[['in_app','In app'],['text','Text'],['both','In app and text']].map(([id,label])=>'<option value="'+id+'" '+(fields.contactPreference===id?'selected':'')+'>'+label+'</option>').join('')}</select><label for="coach-status">Student status</label><select id="coach-status" name="status">${['active','needs_assignment','review_notes','paused'].map(status=>'<option value="'+status+'" '+((fields.status||s.status)===status?'selected':'')+'>'+statusLabel(status)+'</option>').join('')}</select><button type="submit">Review student changes</button></form>`
     else if(view==='edit-assignment'&&a&&block)content=`<p><strong>${html(tiqSkills.find(skill=>skill.id===block.skill)!.skill)}</strong> · ${html(a.title)}</p><p>Update the shared target, practice count and review date. Saved player plans and logs stay unchanged.</p><form data-coach-form data-coach-practice-edit>${field('instructions','Measurable target',240,true,true)}${field('sessions','Practices',2,true,false,'number')}${field('dueDate','Review date',10,true,false,'date')}<p id="coach-practice-edit-date-error" role="alert" ${practiceDateError?'':'hidden'}>${html(practiceDateError)}</p><button type="submit">Review practice changes</button></form>`
     else if(view==='edit-assignment'&&a)content=`<p>${html(statusLabel(a.status))} practice</p><form data-coach-form>${field('title','Assignment title',300,true)}${field('focus','Tennis focus',1000)}${field('dueDate','Due date (optional)',10,false,false,'date')}${field('instructions','What to practise',8000,false,true)}${field('evidence','Proof to bring back',2000,false,true)}<button type="submit">Review assignment changes</button>${a.status==='draft'?'<button type="submit" class="secondary" data-status="assigned">Review and assign practice</button>':''}</form>`
@@ -232,10 +233,15 @@ export function openCoachWorkspace(client: SupabaseClient, owner: string, curren
     dialog.querySelector('[data-coach-archive]')?.addEventListener('click',()=>{if(a&&s){draft=readCoachEdit({kind:'edit-assignment',id:a.id,student:s.id,expectedUpdatedAt:a.updatedAt,title:a.title,focus:a.focus,dueDate:a.dueDate,instructions:typeof a.assignment.detail==='string'?a.assignment.detail:'',evidence:typeof a.assignment.expectedEvidence==='string'?a.assignment.expectedEvidence:'',status:'archived'});formView='assignment';view='confirm';render();focus()}})
     dialog.querySelector('[data-coach-review]')?.addEventListener('click', () => {if (a) begin('review', a)})
     dialog.querySelectorAll<HTMLButtonElement>('[data-coach-follow-up]').forEach(button => {button.onclick = () => {
-      if (busy || !active() || !s || s.status === 'paused') return
+      if (busy || !active() || !s || s.status === 'paused'||leaving||!['student','assignment'].includes(view)||!button.isConnected||!dialog.contains(button)) return
       const source = detail?.assignments.find(assignment => assignment.id === button.dataset.coachFollowUp)
       if (source && coachFollowUpFields(source)) begin('assign', source)
     }})
+    const followUpReference=dialog.querySelector<HTMLDetailsElement>('[data-coach-follow-up-reference]')
+    if(followUpReference&&followUp){
+      followUpReference.open=followUpReferenceOpen
+      followUpReference.ontoggle=()=>{if(active()&&followUpReference.isConnected&&followUpSourceId===followUp.id)followUpReferenceOpen=followUpReference.open}
+    }
     dialog.querySelector<HTMLButtonElement>('[data-coach-review-next]')?.addEventListener('click', event => {
       if (busy || !active()) return
       const id = (event.currentTarget as HTMLButtonElement).dataset.coachReviewNext

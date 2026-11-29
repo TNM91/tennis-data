@@ -2,7 +2,7 @@ import {it, expect} from 'vitest'
 import {coachAssignmentHtml} from '../../mobile/src/coach-workspace-view'
 import {coachSnapshot} from '../../tests/fixtures/native-coach'
 import {coachReviewQueue, coachReviewQueueHtml} from '../../mobile/src/coach-review-queue'
-import {coachFollowUpFields, coachFollowUpHtml} from '../../mobile/src/coach-follow-up'
+import {coachFollowUpFields, coachFollowUpHtml, coachFollowUpReferenceHtml} from '../../mobile/src/coach-follow-up'
 import {readCoachCreate} from '../native-coach-contract'
 it('renders player evidence as text and omits unrelated assignment metadata', () => {
  const a = coachSnapshot('student-one').detail!.assignments[0]
@@ -105,4 +105,33 @@ it('renders a paused follow-up as unavailable and escapes the saved cue', () => 
  expect(markup).toContain('&lt;img'); expect(markup).toContain('&lt;script&gt;')
  expect(markup).not.toContain('<script>'); expect(markup).not.toContain('<img ')
  expect(markup).not.toContain('Not part of the planning card')
+})
+
+it('keeps complete shared proof and saved feedback available without copying other assignment data into the follow-up',()=>{
+ const source=coachSnapshot('student-one').detail!.assignments[0],recap='A'.repeat(700),evidence='Self-rated proof 4/5\nBuild control · 8/20 deep returns · 2 of 3 rounds logged.',nextFocus='Full saved cue '.repeat(80)
+ source.assignment.playerCheckIn={recap,evidence,completedAt:'2026-10-30T12:00:00Z'}
+ source.assignment.coachReview={note:'Good depth.\nRecover early.',nextFocus,reviewedAt:'2026-10-31T15:00:00Z'}
+ source.assignment.futurePrivateField='DO_NOT_COPY_PRIVATE_METADATA'
+ const before=JSON.stringify(source),markup=coachFollowUpReferenceHtml(source,'Alex Rivera')
+ expect(markup).toContain(recap);expect(markup).toContain(evidence);expect(markup).toContain(nextFocus.trim())
+ expect(markup).toContain('2026-10-30T12:00:00.000Z');expect(markup).toContain('2026-10-31T15:00:00.000Z');expect(markup).toContain('Follow-up for');expect(markup).toContain('Alex Rivera')
+ expect(markup).not.toContain('DO_NOT_COPY_PRIVATE_METADATA');expect(markup).not.toMatch(/<input|<textarea|<form/);expect(JSON.stringify(source)).toBe(before)
+ expect(coachFollowUpFields(source)?.evidence).toBe('');expect(coachFollowUpFields(source)?.dueDate).toBe('')
+})
+
+it('escapes every follow-up reference text and labels missing evidence and recorded dates honestly',()=>{
+ const source=coachSnapshot('student-one').detail!.assignments[0]
+ source.title='<img src=x>';source.assignment.playerCheckIn={recap:'<script>recap</script>',evidence:'',completedAt:'missing'}
+ source.assignment.coachReview={note:'<svg onload=bad()>',nextFocus:'<iframe>focus</iframe>',reviewedAt:'missing'}
+ const markup=coachFollowUpReferenceHtml(source,'<img> player')
+ expect(markup).toContain('&lt;img');expect(markup).toContain('&lt;script&gt;');expect(markup).toContain('&lt;svg');expect(markup).toContain('&lt;iframe&gt;')
+ expect(markup).not.toMatch(/<img|<script|<svg|<iframe|<time/);expect(markup).not.toContain('Invalid Date');expect(markup).toContain('Check-in date unavailable.');expect(markup).toContain('Feedback date unavailable.');expect(markup).toContain('No proof added.')
+})
+
+it('omits follow-up references for unrelated or ineligible work',()=>{
+ const source=coachSnapshot('student-one').detail!.assignments[0]
+ expect(coachFollowUpReferenceHtml(source,'Alex')).toBe('');expect(coachFollowUpReferenceHtml(undefined,'Alex')).toBe('')
+ source.assignment.coachReview={note:'Good.',nextFocus:'Recover first.'}
+ for(const status of ['assigned','draft','archived'] as const)expect(coachFollowUpReferenceHtml({...source,status},'Alex')).toBe('')
+ expect(coachFollowUpReferenceHtml({...source,assignment:{coachReview:source.assignment.coachReview}},'Alex')).toBe('')
 })

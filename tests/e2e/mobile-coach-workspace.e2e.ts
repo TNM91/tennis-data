@@ -293,8 +293,8 @@ test('updates the Coach hub after a check-in sent from Calendar without reopenin
  await expect(next).toContainText('Second-serve targets')
  await expect(next).not.toContainText('Return depth under pressure')
 })
-async function saveNextFocus(page: Page, large = false) {
- const d = await open(page, large)
+async function saveNextFocus(page: Page, large = false, reviewDetail = false) {
+ const d = await open(page, large, false, false, 'none', reviewDetail)
  await d.getByRole('button', {name: /Alex Rivera/}).click()
  await d.getByRole('button', {name: 'Review next check-in', exact: true}).click()
  await d.getByLabel('Your feedback', {exact: true}).fill('Good depth. Recover earlier.')
@@ -304,6 +304,44 @@ async function saveNextFocus(page: Page, large = false) {
  await expect(d.getByRole('region', {name: 'Next practice', exact: true})).toBeVisible()
  return d
 }
+for(const width of [320,390])test('follow-up reference: full shared work stays available through editing and confirmation at '+width+'px',async({page},info)=>{
+ await page.setViewportSize({width,height:844})
+ const d=await saveNextFocus(page,width===320,true),action=d.getByRole('button',{name:'Plan follow-up',exact:true}),old=await action.elementHandle()
+ await page.evaluate(()=>{
+  const calls:{method:string;body:string}[]=[];Object.assign(window,{followUpReferenceRequests:calls});const original=window.fetch.bind(window)
+  window.fetch=async(input,init)=>{const url=new URL(typeof input==='string'?input:input instanceof URL?input.href:input.url,location.href);if(url.pathname==='/api/mobile/coach')calls.push({method:init?.method??'GET',body:String(init?.body??'')});return original(input,init)}
+ })
+ await action.click();const context=d.getByRole('region',{name:'Follow-up for',exact:true}),reference=d.locator('[data-coach-follow-up-reference]'),summary=reference.locator('summary')
+ await expect(context).toContainText('Alex Rivera');await expect(context).toContainText('Deep return under pressure');await expect(context).toBeInViewport({ratio:1});await expect(reference).not.toHaveAttribute('open','')
+ await expect(summary).toBeVisible();expect((await summary.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+ await expect(d.getByLabel('Proof to bring back',{exact:true})).toHaveValue('');await expect(d.getByLabel('Due date (optional)',{exact:true})).toHaveValue('')
+ const title='Recover before the next ball',instructions='Recover behind the baseline after each return.',proof='8 of 10 balanced recoveries.'
+ await d.getByLabel('Assignment title',{exact:true}).fill(title);await d.getByLabel('What to practise',{exact:true}).fill(instructions);await d.getByLabel('Proof to bring back',{exact:true}).fill(proof);await d.getByLabel('Due date (optional)',{exact:true}).fill('2026-12-02')
+ await old!.evaluate(button=>(button as HTMLButtonElement).click());await expect(d.getByLabel('Assignment title',{exact:true})).toHaveValue(title)
+ await summary.click();const player=reference.getByRole('region',{name:'Previous player check-in',exact:true}),feedback=reference.getByRole('region',{name:'Previous coach feedback',exact:true})
+ const recap=await player.locator('[data-follow-up-recap]').textContent(),evidence=await player.locator('[data-follow-up-proof]').textContent()
+ expect(recap!.length).toBe(700);expect(evidence!.length).toBe(300);await expect(player.locator('time')).toHaveAttribute('datetime','2026-10-30T12:00:00.000Z');await expect(feedback).toContainText('Good depth. Recover earlier.');await expect(feedback).toContainText('Recover behind the baseline.')
+ await expect(reference).toHaveCSS('background-color','rgba(0, 0, 0, 0)');await expect(d).not.toContainText('NOT_SHARED_WITH_COACH_REVIEW');await fits(page);await summary.scrollIntoViewIfNeeded();await d.screenshot({path:info.outputPath('follow-up-source-reference.png'),scale:'css'})
+ await d.getByRole('button',{name:'Close Coach workspace',exact:true}).click();await d.getByRole('button',{name:'Keep editing',exact:true}).click();await expect(reference).toHaveAttribute('open','');await expect(d.getByLabel('Proof to bring back',{exact:true})).toHaveValue(proof)
+ await d.getByRole('button',{name:'Review assignment',exact:true}).click();await expect(context).toContainText('Alex Rivera');await expect(reference).toHaveAttribute('open','');await expect(player.locator('[data-follow-up-recap]')).toHaveText(recap!);await expect(player.locator('[data-follow-up-proof]')).toHaveText(evidence!)
+ await summary.click();await d.getByRole('heading',{name:'Confirm Coach update',exact:true}).scrollIntoViewIfNeeded();await fits(page);await d.screenshot({path:info.outputPath('follow-up-confirmation-context.png'),scale:'css'})
+ const calls=()=>page.evaluate(()=>(window as unknown as {followUpReferenceRequests:{method:string;body:string}[]}).followUpReferenceRequests)
+ expect(await calls()).toHaveLength(0)
+ await d.getByRole('button',{name:'Edit details',exact:true}).click();await expect(reference).not.toHaveAttribute('open','');await expect(d.getByLabel('What to practise',{exact:true})).toHaveValue(instructions);await expect(d.getByLabel('Due date (optional)',{exact:true})).toHaveValue('2026-12-02')
+ await d.getByRole('button',{name:'Review assignment',exact:true}).click();await page.evaluate(()=>document.querySelector<HTMLButtonElement>('[data-coach-lose]')!.click());await d.getByRole('button',{name:'Assign practice',exact:true}).click();await expect(d.getByRole('button',{name:'Retry same update',exact:true})).toBeDisabled();await expect(context).toContainText('Alex Rivera')
+ await d.getByRole('button',{name:'Check saved work',exact:true}).click();await expect(page.locator('[data-coach-writes]')).toHaveText('Coach writes: 2')
+ const writes=(await calls()).filter(row=>row.method==='POST');expect(writes).toHaveLength(1);expect(JSON.parse(writes[0].body)).toMatchObject({title,instructions,evidence:proof,dueDate:'2026-12-02'});expect(writes[0].body).not.toContain(evidence!);expect(JSON.parse(writes[0].body)).not.toHaveProperty('playerCheckIn')
+ await d.getByRole('button',{name:new RegExp(title)}).click();await expect(d).not.toContainText(recap!);await expect(d).not.toContainText(evidence!);await expect(d).toContainText('No player check-in is recorded.')
+ await d.getByRole('button',{name:'Back to student',exact:true}).click();await d.getByRole('button',{name:/Deep return under pressure/}).click();await expect(d.getByRole('region',{name:'Player check-in',exact:true}).locator('dd').nth(0)).toHaveText(recap!)
+ await d.getByRole('button',{name:'Back to student',exact:true}).click();await d.getByRole('button',{name:'Assign practice',exact:true}).click();await expect(reference).toHaveCount(0);await expect(context).toHaveCount(0)
+})
+test('follow-up reference: discard resets the disclosure and account changes clear unsent context',async({page})=>{
+ const d=await saveNextFocus(page),action=d.getByRole('button',{name:'Plan follow-up',exact:true});await action.click()
+ const reference=d.locator('[data-coach-follow-up-reference]');await reference.locator('summary').click();await d.getByLabel('What to practise',{exact:true}).fill('Private unsent next practice.')
+ await page.evaluate(()=>document.querySelector<HTMLButtonElement>('[data-preview-refresh]')!.click());await expect(reference).toHaveAttribute('open','');await expect(d.getByLabel('What to practise',{exact:true})).toHaveValue('Private unsent next practice.')
+ await d.getByRole('button',{name:'Back',exact:true}).click();await d.getByRole('button',{name:'Discard edits',exact:true}).click();await action.click();await expect(reference).not.toHaveAttribute('open','');await expect(d.getByLabel('What to practise',{exact:true})).toHaveValue('Recover behind the baseline.')
+ await reference.locator('summary').click();const old=await reference.locator('summary').elementHandle();await page.evaluate(()=>document.querySelector<HTMLButtonElement>('[data-preview-owner]')!.click());await expect(d).toHaveCount(0);await old!.evaluate(element=>(element as HTMLElement).click());await expect(page.locator('[data-coach-follow-up-reference]')).toHaveCount(0);await expect(page.locator('[data-coach-writes]')).toHaveText('Coach writes: 1')
+})
 for (const width of [320, 390]) test('plans follow-up practice from saved feedback with review and lost-save recovery at ' + width + 'px', async ({page}, info) => {
  const errors: string[] = []; page.on('pageerror', error => errors.push(error.message))
  await page.setViewportSize({width, height: 844})

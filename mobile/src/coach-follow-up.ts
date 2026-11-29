@@ -22,3 +22,21 @@ export function coachFollowUpHtml(source: CoachAssignment | undefined, paused = 
     ${paused ? '<p>Resume this connection in Edit student before assigning practice.</p>' : ''}
   </section>`
 }
+
+export function coachFollowUpReferenceHtml(source:CoachAssignment|undefined,player:string){
+ if(!source||!coachFollowUpFields(source))return ''
+ const check=getPlayerAssignmentCheckIn(source.assignment)!,review=getCoachAssignmentReview(source.assignment)!
+ const date=(label:string,value:string)=>{
+  const time=Date.parse(value)
+  return Number.isFinite(time)?`<p class="coach-check-in-date">${label} <time datetime="${new Date(time).toISOString()}">${html(new Date(time).toLocaleString(undefined,{dateStyle:'medium',timeStyle:'short'}))}</time></p>`:`<p class="coach-check-in-date">${label==='Checked in'?'Check-in':'Feedback'} date unavailable.</p>`
+ }
+ return `<section class="coach-review-context" aria-label="Follow-up for"><small class="stat-eyebrow">Follow-up for</small><h3>${html(player)}</h3><p>${html(source.title)}</p></section>
+  <details class="coach-review-reference" data-coach-follow-up-reference><summary>Previous check-in &amp; feedback</summary>
+   <section class="coach-check-in-detail" aria-label="Previous player check-in"><h3>Player check-in</h3>${date('Checked in',check.completedAt)}
+    <dl><div><dt>Player proof</dt><dd class="coach-written" data-follow-up-proof>${html(check.evidence||'No proof added.')}</dd></div><div><dt>Player recap</dt><dd class="coach-written" data-follow-up-recap>${html(check.recap||'No recap added.')}</dd></div></dl>
+   </section>
+   <section class="coach-check-in-detail" aria-label="Previous coach feedback"><h3>Your saved feedback</h3>${date('Reviewed',review.reviewedAt)}
+    <dl><div><dt>Your feedback</dt><dd class="coach-written">${html(review.note||'No feedback note added.')}</dd></div><div><dt>Next tennis focus</dt><dd class="coach-written">${html(review.nextFocus)}</dd></div></dl>
+   </section>
+  </details>`
+}
