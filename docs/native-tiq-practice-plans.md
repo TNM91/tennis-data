@@ -200,6 +200,12 @@ The instructions are read-only. Saving a private session keeps the existing payl
 
 Focused lint, the repository TypeScript check and all 26 training-inbox unit checks passed. Chromium and mobile WebKit passed 36 phone checks: eight new weekly-context cases and 28 existing saved-week, session-return, pack-target and coach-cue regressions. The new cases cover current and older weeks, effective coach replacements, 320px larger text, 390px and supported-card 844×390 landscape, context across views, one explicit private save, zero weekly completion writes, unchanged payload/note, exact return focus, another rep and owner cleanup. Setup/on-court captures at 390px in Chromium, 320px coach-replacement setup in WebKit and 390px on-court context in WebKit were inspected. The internal first-party-full bundle and unsigned iOS resource/privacy/icon checks passed. Evidence is in `output/week-practice-focus-20261129/` in the app worktree. Full repository/release CI, signed packaging and physical-device acceptance remain checks for the next beta.
 
+## Practice handoff focus clearance
+
+The scrolling practice panels reserve 12px at each edge when returning focus to a control. This keeps the complete focus outline visible above the fixed footer on narrow phones. The return check still requires full viewport visibility and now also verifies at least 8px of clearance inside the scroll panel. The calendar journeys still cover all six TiQ drills, both phone widths and the unchanged 45-second deadline; each test now exercises two drills to leave runner headroom.
+
+Twenty affected coach-handoff checks and twelve calendar journeys passed in Chromium and mobile WebKit. Focused lint, the internal production bundle and unsigned iOS resource/privacy/icon checks passed, and the updated 320px larger-text return capture was inspected. Evidence is in `output/mobile-testing-release-360-20261129/` at the main workspace root. This clearance is queued for the next native beta. It adds no request, storage, sharing, API, migration, artwork or paid service. The public Apple review remains untouched.
+
 ## Verification and rollout
 
 Run the focused database/contract/route tests, `tests/playwright.tiq-growth.config.ts`, the affected native navigation and assessment suites, then the repository's full verification. The launch audit uses current native components, synthetic account/email services and isolated PostgreSQL migrations. It does not establish real email delivery, physical iPhone alerts, StoreKit acceptance or a live migration.

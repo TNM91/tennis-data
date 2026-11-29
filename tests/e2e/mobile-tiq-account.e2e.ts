@@ -51,8 +51,8 @@ async function practiceFromTiq(page:Page,server:Server,large=false){
  return page.getByRole('dialog',{name:'Level Up training',exact:true})
 }
 
-// Keep the existing per-test deadline while checking all six drills in smaller journeys.
-for(const width of [320,390])for(const [batch,skills] of [tiqSkills.slice(0,3),tiqSkills.slice(3)].entries())test(`TiQ calendar schedules exact drills batch ${batch+1} privately at ${width}px`,async({page,server},info)=>{
+// Keep all six drills and the existing deadline, with two complete journeys per test.
+for(const width of [320,390])for(const [batch,skills] of [tiqSkills.slice(0,2),tiqSkills.slice(2,4),tiqSkills.slice(4)].entries())test(`TiQ calendar schedules exact drills batch ${batch+1} privately at ${width}px`,async({page,server},info)=>{
  await page.setViewportSize({width,height:844})
  const training=await practiceFromTiq(page,server,width===320)
  await training.getByRole('button',{name:'Back to TiQ history',exact:true}).click()

@@ -186,6 +186,11 @@ export function registerPracticeCompletionCases(firstParty:(page:Page)=>Promise<
   await editor.getByRole('button',{name:'Send check-in',exact:true}).click();await expect(handoff.getByRole('heading',{name:'Check-in saved',exact:true})).toBeVisible()
   await handoff.getByRole('button',{name:'Back',exact:true}).click();await expect(completion.getByRole('button',{name:'Prepare coach check-in',exact:true})).toBeFocused()
   await expect(completion.getByRole('button',{name:'Prepare coach check-in',exact:true})).toBeInViewport({ratio:1})
+  const clearance=await completion.getByRole('button',{name:'Prepare coach check-in',exact:true}).evaluate(element=>{
+   const button=element.getBoundingClientRect(),body=element.closest('.practice-completion-body')!.getBoundingClientRect()
+   return {above:button.top-body.top,below:body.bottom-button.bottom}
+  })
+  expect(clearance.above).toBeGreaterThanOrEqual(8);expect(clearance.below).toBeGreaterThanOrEqual(8)
   await completion.screenshot({path:info.outputPath('practice-coach-return.png'),scale:'css'})
   const record=await page.evaluate(()=>(window as unknown as Preview).practiceCoachFixture.assignments.find(row=>row.assignment.cardId==='serve-target-call'))
   expect(getPlayerAssignmentCheckIn(record!.assignment)?.recap).toContain('Eight of ten wide serves')

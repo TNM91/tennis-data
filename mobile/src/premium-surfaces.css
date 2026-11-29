@@ -1211,7 +1211,7 @@ dialog.roster-player-dialog:has(>[data-roster-player]) {
 .practice-completion-dialog .practice-completion-heading { display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:12px;max-inline-size:none;margin:0;padding:12px 16px;border-block-end:1px solid var(--premium-line); }
 .practice-completion-dialog .practice-completion-heading h2 { margin:0;min-inline-size:0;font-size:1.125rem;line-height:1.35;word-break:normal;overflow-wrap:normal; }
 .practice-completion-heading button.secondary { inline-size:auto;min-inline-size:60px;min-block-size:44px;margin:0;padding:8px 12px;font-size:.875rem;background:var(--premium-inset);border-color:var(--premium-line); }
-.practice-completion-body { min-block-size:0;flex:1 1 auto;overflow:auto;padding:0 16px;overscroll-behavior:contain; }
+.practice-completion-body { min-block-size:0;flex:1 1 auto;overflow:auto;padding:0 16px;scroll-padding-block:12px;overscroll-behavior:contain; }
 .practice-completion-heading,.practice-completion-actions { flex-shrink:0; }
 .practice-completion-body select { inline-size:100%;min-inline-size:0;max-inline-size:100%;background:var(--premium-inset);border-color:var(--premium-line);color:var(--premium-white); }
 .practice-completion-dialog .practice-completion-body section { margin:0;border:0;border-block-end:1px solid var(--premium-line);border-radius:0;background:transparent;padding:12px 0;box-shadow:none; }
