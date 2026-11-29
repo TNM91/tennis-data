@@ -1215,6 +1215,17 @@ dialog.roster-player-dialog:has(>[data-roster-player]) {
 .practice-session-notes { white-space:pre-wrap; }
 .practice-completion-actions { padding:12px 16px;display:flex;gap:8px;flex-wrap:wrap;border-block-start:1px solid var(--premium-line); }
 .practice-completion-actions>button { flex:1 1 160px;min-inline-size:0;white-space:normal; }
+.practice-completion-coach button.secondary { margin:8px 0 0;min-block-size:44px;padding:10px 12px;font-size:.875rem;background:var(--premium-inset);border-color:var(--premium-line); }
+.practice-coach-dialog [data-pch-notice]:empty { display:none; }
+.practice-coach-dialog fieldset { min-inline-size:0;margin:0;padding:12px 0;border:0;border-block-end:1px solid var(--premium-line);border-radius:0;background:transparent; }
+.practice-coach-dialog legend { max-inline-size:100%;padding:0;color:var(--premium-white);font-weight:700;font-size:.875rem; }
+.practice-coach-dialog :is(.practice-coach-choices,.practice-coach-options) label { display:flex;align-items:flex-start;gap:10px;min-block-size:44px;margin:8px 0;padding:10px 12px;border:1px solid var(--premium-line);border-radius:var(--premium-control-radius);background:var(--premium-inset); }
+.practice-coach-dialog :is(input[type=radio],input[type=checkbox]) { flex:none;inline-size:22px;block-size:22px;min-block-size:22px;margin:0;padding:0;accent-color:var(--premium-lime); }
+.practice-coach-dialog label>span { min-inline-size:0;overflow-wrap:anywhere; }
+.practice-coach-dialog label :is(strong,small) { display:block; }
+.practice-coach-dialog label small { color:var(--premium-copy);font-size:.8125rem;line-height:1.45; }
+.practice-coach-choices label:has(input:checked) { border-color:var(--premium-lime);background:var(--premium-court-inlay); }
+.practice-coach-dialog .practice-completion-actions>button { margin:0;min-block-size:44px;padding:10px 12px;font-size:.875rem; }
 .cal-practice-club { min-inline-size:0; }
 .cal-practice-club p { color:var(--premium-copy);font-size:.8125rem;line-height:1.5;overflow-wrap:anywhere; }
 .cal-practice-club select { max-inline-size:100%; }

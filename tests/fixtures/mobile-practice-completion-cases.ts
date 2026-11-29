@@ -3,12 +3,14 @@ import type {completionFixture,completionSnapshot,restoreCompletionSnapshot} fro
 import type {calendarFixture} from './mobile-calendar'
 import {practiceCourtLocation} from '../../mobile/src/practice-court'
 import {stLouisHittingClubs} from '../../lib/hitting-clubs'
+import type {practiceCoachFixture} from './mobile-training-inbox'
+import {getPlayerAssignmentCheckIn} from '../../lib/coach-storage'
 const origin='http://127.0.0.1:4283',eventId='player-calendar-aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',club=stLouisHittingClubs.find(row=>row.id==='vetta-west')!
-type Preview=Window&{calendarFixture:typeof calendarFixture;completionFixture:typeof completionFixture;completionSnapshot:typeof completionSnapshot;restoreCompletionSnapshot:typeof restoreCompletionSnapshot;navigationFixture:{trainingWrites:number};switchNavigationOwner:()=>void}
+type Preview=Window&{practiceCoachFixture:typeof practiceCoachFixture;calendarFixture:typeof calendarFixture;completionFixture:typeof completionFixture;completionSnapshot:typeof completionSnapshot;restoreCompletionSnapshot:typeof restoreCompletionSnapshot;navigationFixture:{trainingWrites:number};switchNavigationOwner:()=>void}
 export function registerPracticeCompletionCases(firstParty:(page:Page)=>Promise<void>){
- const boot=async(page:Page,width=390)=>{
+ const boot=async(page:Page,width=390,query='')=>{
   await firstParty(page);await page.clock.setFixedTime(new Date('2026-11-24T12:00:00Z'));await page.setViewportSize({width,height:844})
-  await page.goto(origin+'/?unlinked=1&training-inbox-review=1&practice-completion-review=1'+(width===320?'&large=1':''))
+  await page.goto(origin+'/?unlinked=1&training-inbox-review=1&practice-completion-review=1'+(width===320?'&large=1':'')+(query?'&'+query:''))
   await expect(page.locator('#app')).toHaveAttribute('data-state','ready')
   await page.evaluate(({id,location})=>{
    const fixture=(window as unknown as Preview).calendarFixture
@@ -21,8 +23,8 @@ export function registerPracticeCompletionCases(firstParty:(page:Page)=>Promise<
   await calendar.getByRole('button',{name:/Serve practice/}).first().click()
   return calendar
  }
- const train=async(page:Page,width=390)=>{
-  await boot(page,width);const calendar=await open(page)
+ const train=async(page:Page,width=390,query='')=>{
+  await boot(page,width,query);const calendar=await open(page)
   await calendar.getByRole('button',{name:'Open practice drill',exact:true}).click()
   const training=page.getByRole('dialog',{name:'Level Up training',exact:true})
   await training.getByRole('button',{name:'Start training',exact:true}).click()
@@ -156,5 +158,104 @@ export function registerPracticeCompletionCases(firstParty:(page:Page)=>Promise<
   await expect(completion.getByRole('button',{name:'Schedule again',exact:true})).toBeFocused()
   expect(await page.evaluate(()=>(window as unknown as Preview).calendarFixture.personal.length)).toBe(1)
   expect(await page.evaluate(()=>(window as unknown as Preview).completionFixture.receipts.size)).toBe(1)
+ })
+ const coach=async(page:Page,width=390,query='')=>{
+  const flow=await train(page,width,'progress-assigned=1&practice-coach-review=1'+(query?'&'+query:''));await confirm(page,flow.completion)
+  await flow.completion.getByRole('button',{name:'Prepare coach check-in',exact:true}).click()
+  const handoff=page.getByRole('dialog',{name:'Practice coach check-in',exact:true})
+  await expect(handoff.getByRole('radio',{name:/Serve Target Call/})).toBeVisible()
+  return {...flow,handoff}
+ }
+ const choose=async(handoff:ReturnType<Page['getByRole']>)=>{await handoff.getByRole('radio',{name:/Serve Target Call/}).check()}
+ for(const width of [320,390])test(`Practice coach: choose details, review and send the exact saved practice at ${width}px`,async({page},info)=>{
+  const {handoff,completion,training}=await coach(page,width)
+  await expect(handoff.getByRole('checkbox',{name:'Saved practice note',exact:true})).not.toBeChecked()
+  await expect(handoff.getByRole('checkbox',{name:/Session stats/})).not.toBeChecked()
+  await choose(handoff);await handoff.getByRole('checkbox',{name:'Saved practice note',exact:true}).check();await handoff.getByRole('checkbox',{name:/Session stats/}).check()
+  await expect(handoff.getByRole('checkbox',{name:/Session stats/})).toBeInViewport({ratio:1})
+  await expect(handoff.getByRole('checkbox',{name:/Session stats/})).toBeFocused()
+  expect(await handoff.evaluate(element=>element.scrollWidth<=element.clientWidth+1)).toBe(true)
+  await expect(handoff.getByRole('button',{name:'Continue to check-in',exact:true})).toBeInViewport()
+  await handoff.screenshot({path:info.outputPath('practice-coach-choices.png'),scale:'css'})
+  await handoff.getByRole('button',{name:'Continue to check-in',exact:true}).click()
+  const editor=page.getByRole('dialog',{name:'Coach assignment check-in',exact:true})
+  await expect(editor.getByRole('textbox',{name:'Your recap',exact:true})).toHaveValue(/Eight of ten wide serves/)
+  await expect(editor.getByRole('textbox',{name:'Proof or next-match cue',exact:true})).toHaveValue(/Self-rated proof 4\/5/)
+  expect(await page.evaluate(()=>(window as unknown as Preview).practiceCoachFixture.writes)).toBe(0)
+  await editor.getByRole('button',{name:'Review check-in',exact:true}).click();await expect(editor).toContainText('Sending shares this with your coach and marks the assignment complete.')
+  await editor.getByRole('button',{name:'Send check-in',exact:true}).click();await expect(handoff.getByRole('heading',{name:'Check-in saved',exact:true})).toBeVisible()
+  await handoff.getByRole('button',{name:'Back',exact:true}).click();await expect(completion.getByRole('button',{name:'Prepare coach check-in',exact:true})).toBeFocused()
+  await expect(completion.getByRole('button',{name:'Prepare coach check-in',exact:true})).toBeInViewport({ratio:1})
+  await completion.screenshot({path:info.outputPath('practice-coach-return.png'),scale:'css'})
+  const record=await page.evaluate(()=>(window as unknown as Preview).practiceCoachFixture.assignments.find(row=>row.assignment.cardId==='serve-target-call'))
+  expect(getPlayerAssignmentCheckIn(record!.assignment)?.recap).toContain('Eight of ten wide serves')
+  expect(await page.evaluate(()=>({writes:(window as unknown as Preview).practiceCoachFixture.writes,practice:(window as unknown as Preview).completionFixture.writes,training:(window as unknown as Preview).navigationFixture.trainingWrites}))).toEqual({writes:1,practice:1,training:1})
+  await completion.getByRole('button',{name:'Back',exact:true}).click();await training.getByRole('button',{name:'Open coach assignments',exact:true}).click()
+  await expect(training.locator('[data-inbox-region="coach"]')).toBeVisible()
+  await expect(training.locator('[data-coach-checkin="cccccccc-cccc-4ccc-8ccc-000000000003"]')).toHaveCount(0)
+ })
+ test('Practice coach: private note and stats stay out unless selected, and a draft can be discarded',async({page})=>{
+  const {handoff,completion}=await coach(page);await choose(handoff);await handoff.getByRole('button',{name:'Continue to check-in',exact:true}).click()
+  const editor=page.getByRole('dialog',{name:'Coach assignment check-in',exact:true})
+  await expect(editor.getByRole('textbox',{name:'Your recap',exact:true})).toHaveValue(/Practiced Serve Target Call/)
+  await expect(editor.getByRole('textbox',{name:'Your recap',exact:true})).not.toHaveValue(/Eight of ten/)
+  await expect(editor.getByRole('textbox',{name:'Proof or next-match cue',exact:true})).toHaveValue('')
+  await editor.getByRole('button',{name:'Close check-in',exact:true}).click();await editor.getByRole('button',{name:'Discard check-in draft',exact:true}).click()
+  await expect(handoff.getByRole('button',{name:'Continue to check-in',exact:true})).toBeFocused();await handoff.getByRole('button',{name:'Back',exact:true}).click()
+  await expect(completion).toContainText('Eight of ten wide serves');expect(await page.evaluate(()=>(window as unknown as Preview).practiceCoachFixture.writes)).toBe(0)
+ })
+ test('Practice coach: an assignment revision clears old choices before any check-in can open',async({page})=>{
+  const {handoff}=await coach(page);await choose(handoff);await handoff.getByRole('checkbox',{name:'Saved practice note',exact:true}).check()
+  await page.evaluate(()=>{const assignment=(window as unknown as Preview).practiceCoachFixture.assignments.find(row=>row.assignment.cardId==='serve-target-call')!;assignment.updatedAt='2026-11-24T12:00:01Z';assignment.focus='Use the new target.'})
+  await handoff.getByRole('button',{name:'Continue to check-in',exact:true}).click();await expect(handoff).toContainText('The practice or assignment changed.')
+  await expect(page.getByRole('dialog',{name:'Coach assignment check-in',exact:true})).toHaveCount(0)
+  expect(await page.evaluate(()=>(window as unknown as Preview).practiceCoachFixture.writes)).toBe(0)
+ })
+ test('Practice coach: a changed practice returns to its earlier result with sharing unavailable',async({page})=>{
+  const {handoff,completion}=await coach(page);await choose(handoff)
+  await page.evaluate(()=>{(window as unknown as Preview).calendarFixture.personal[0].location='A different court'})
+  await handoff.getByRole('button',{name:'Continue to check-in',exact:true}).click();await expect(handoff).toContainText('Return to the completed practice and review its current result')
+  await handoff.getByRole('button',{name:'Back',exact:true}).click();await expect(completion.getByRole('heading',{name:'Practice changed',exact:true})).toBeVisible()
+  await expect(completion.getByRole('button',{name:'Prepare coach check-in',exact:true})).toHaveCount(0)
+  expect(await page.evaluate(()=>(window as unknown as Preview).practiceCoachFixture.writes)).toBe(0)
+ })
+ test('Practice coach: a paused connection and failed reads never expose a send action',async({page})=>{
+  const {handoff}=await coach(page)
+  await page.evaluate(()=>{(window as unknown as Preview).practiceCoachFixture.failRead=true})
+  await handoff.getByRole('button',{name:'Refresh assignments',exact:true}).click();await expect(handoff).toContainText('could not be checked')
+  await expect(handoff.getByRole('button',{name:'Continue to check-in',exact:true})).toHaveCount(0)
+  await page.evaluate(()=>{(window as unknown as Preview).practiceCoachFixture.links[0].status='paused'})
+  await handoff.getByRole('button',{name:'Refresh assignments',exact:true}).click();await expect(handoff).toContainText('Your coaching connection is paused.')
+  await expect(handoff.getByRole('radio')).toHaveCount(0);expect(await page.evaluate(()=>(window as unknown as Preview).practiceCoachFixture.writes)).toBe(0)
+ })
+ test('Practice coach: a lost send is confirmed without sending a second check-in',async({page})=>{
+  const {handoff}=await coach(page,390,'training-check-in-lost-response=1');await choose(handoff);await handoff.getByRole('button',{name:'Continue to check-in',exact:true}).click()
+  const editor=page.getByRole('dialog',{name:'Coach assignment check-in',exact:true});await editor.getByRole('button',{name:'Review check-in',exact:true}).click();await editor.getByRole('button',{name:'Send check-in',exact:true}).click()
+  await expect(editor).toContainText('Check whether your check-in saved before trying again.');await editor.getByRole('button',{name:'Check saved check-in',exact:true}).click()
+  await expect(handoff.getByRole('heading',{name:'Check-in saved',exact:true})).toBeVisible();expect(await page.evaluate(()=>(window as unknown as Preview).practiceCoachFixture.writes)).toBe(1)
+ })
+ test('Practice coach: an account without a coach keeps the completed practice available',async({page})=>{
+  const {handoff,completion}=await coach(page)
+  await page.evaluate(()=>{const fixture=(window as unknown as Preview).practiceCoachFixture;fixture.links.splice(0);fixture.assignments.splice(0)})
+  await handoff.getByRole('button',{name:'Refresh assignments',exact:true}).click();await expect(handoff).toContainText('No coach connection yet.')
+  await expect(handoff.getByRole('button',{name:'Continue to check-in',exact:true})).toHaveCount(0)
+  await handoff.getByRole('button',{name:'Back',exact:true}).click();await expect(completion.getByRole('heading',{name:'Completed practice',exact:true})).toBeVisible()
+  expect(await page.evaluate(()=>(window as unknown as Preview).practiceCoachFixture.writes)).toBe(0)
+ })
+ test('Practice coach: discarding an uncertain send rechecks the completed assignment before another attempt',async({page})=>{
+  const {handoff}=await coach(page,390,'training-check-in-lost-response=1');await choose(handoff);await handoff.getByRole('button',{name:'Continue to check-in',exact:true}).click()
+  const editor=page.getByRole('dialog',{name:'Coach assignment check-in',exact:true});await editor.getByRole('button',{name:'Review check-in',exact:true}).click();await editor.getByRole('button',{name:'Send check-in',exact:true}).click()
+  await expect(editor).toContainText('Check whether your check-in saved');await editor.getByRole('button',{name:'Close check-in',exact:true}).click();await editor.getByRole('button',{name:'Discard check-in draft',exact:true}).click()
+  await handoff.getByRole('button',{name:'Continue to check-in',exact:true}).click();await expect(handoff).toContainText('The practice or assignment changed.')
+  expect(await page.evaluate(()=>(window as unknown as Preview).practiceCoachFixture.writes)).toBe(1)
+ })
+ test('Practice coach: account cleanup drops a late read and disables old controls',async({page})=>{
+  const {handoff,completion,training,calendar}=await coach(page);await choose(handoff)
+  const old=await handoff.getByRole('button',{name:'Continue to check-in',exact:true}).elementHandle()
+  await page.evaluate(()=>{(window as unknown as Preview).completionFixture.defer=true})
+  await handoff.getByRole('button',{name:'Refresh assignments',exact:true}).click();await expect(handoff).toContainText('Checking your saved practice')
+  await page.evaluate(()=>{(window as unknown as Preview).switchNavigationOwner();(window as unknown as Preview).completionFixture.release()})
+  await expect(handoff).toHaveCount(0);await expect(completion).toHaveCount(0);await expect(training).toHaveCount(0);await expect(calendar).toHaveCount(0)
+  await old!.evaluate(button=>(button as HTMLButtonElement).click());expect(await page.evaluate(()=>(window as unknown as Preview).practiceCoachFixture.writes)).toBe(0)
  })
 }

@@ -32,6 +32,10 @@ if(new URL(location.href).searchParams.has('progress-assigned'))assignments.push
  ...overdue,id:'cccccccc-cccc-4ccc-8ccc-000000000003',title:'Serve Target Call',
  assignment:{cardId:'serve-target-call',detail:'Call a target before each second serve.',expectedEvidence:'Count serves in out of ten.'},
 })
+const practiceCoachReview=new URL(location.href).searchParams.has('practice-coach-review')
+if(practiceCoachReview){const assigned=assignments.find(row=>row.assignment.cardId==='serve-target-call');if(assigned)assigned.focus='Choose the wide target before each serve.'}
+export const practiceCoachFixture={assignments,links:[link],reads:0,writes:0,failRead:false}
+if(practiceCoachReview)Object.assign(window,{practiceCoachFixture})
 export function trainingCoachCalendarPreview(){
  return buildCoachStudentCalendarEvents(assignments,{id:link.id,playerName:'you'}).map(event=>({
   id:event.id,title:event.title,date:event.date,time:event.time||'',location:event.location||'',detail:event.description||'',
@@ -139,13 +143,15 @@ export function trainingInboxPreview(url:URL,method:string,body?:BodyInit|null){
  }
  if(url.pathname!=='/api/player/coach-assignments')return null
  if(method==='GET'){
+  if(practiceCoachReview){practiceCoachFixture.reads++;if(practiceCoachFixture.failRead){practiceCoachFixture.failRead=false;return Response.json({ok:false},{status:503})}}
   const latest=assignmentFeedback&&trainingFeedbackFixture.newReview?[{...assignments[1],id:'training-new-review',title:'Serve placement review',assignment:{
    coachReview:{note:'Your toss is more consistent.',nextFocus:'Place the second serve to the backhand.',reviewedAt:'2026-11-07T18:00:00Z'},
   }}]:[]
-  return Response.json({ok:true,coachLinks:[link],assignments:[...assignments,...latest]})
+  return Response.json({ok:true,coachLinks:practiceCoachReview?practiceCoachFixture.links:[link],assignments:[...assignments,...latest]})
  }
  if(method!=='PATCH')return Response.json({ok:false},{status:405})
  trainingFeedbackFixture.assignmentWrites++
+ if(practiceCoachReview)practiceCoachFixture.writes++
  const input=JSON.parse(String(body))
  const found=assignments.find(a=>a.id===input.assignmentId&&a.status==='assigned'&&a.updatedAt===input.expectedUpdatedAt)
  if(!found)return Response.json({ok:false},{status:409})

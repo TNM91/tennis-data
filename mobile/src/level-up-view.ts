@@ -359,7 +359,7 @@ export function openLevelUp(client:SupabaseClient,owner:string,current:()=>boole
  </div>
  <p role="status" data-notice>${html(notice)}</p>
  ${scheduledContext&&matchPracticeSaved?scheduledPracticeContextHtml(scheduledContext,fromScheduledCalendar,true,{completed:scheduledCompleted,reviewCompletion:firstPartyBuild&&!!savedScheduledSessionId}):''}
- ${matchPracticeSaved?'<div class="training-scorecard-coach"><p>Use your practice result in a coach check-in when it relates to your assignment.</p><button type="button" class="secondary" data-inbox>Open coach assignments</button></div>':''}
+ ${matchPracticeSaved?'<div class="training-scorecard-coach"><p>Use your practice result in a coach check-in when it relates to your assignment.</p><button type="button" class="secondary" data-inbox data-inbox-coach>Open coach assignments</button></div>':''}
  ${historyBusy?`<p role="status">${history?'Refreshing your practice log…':'Loading your practice log…'}</p>`:''}
  ${historyError?`<p role="alert">${history?.length?'Showing your last loaded sessions. Refresh to try again.':'Training history is unavailable. Refresh to try again.'}</p>`:''}
  ${history&&(!historyError||history.length||historyCardId)?`${drillHistoryControlsHtml(history,historyCardId)}
@@ -606,7 +606,7 @@ export function openLevelUp(client:SupabaseClient,owner:string,current:()=>boole
   const completion=dialog.querySelector<HTMLButtonElement>('[data-scheduled-practice-completion]')
   if(completion)completion.onclick=()=>{
    if(!active()||phase!=='progress'||!completion.isConnected||!dialog.contains(completion)||!scheduledContext||!savedScheduledSessionId||saving||checking||practiceCompletion?.isOpen()||practiceCalendar?.isOpen()||practiceDirections?.isOpen())return
-   practiceCompletion=openPracticeCompletion(client,owner,active,scheduledContext.eventId,()=>dialog.querySelector('[data-scheduled-practice-completion]'),(_changed,completed)=>{practiceCompletion=null;if(active()){scheduledCompleted=completed;render();dialog.querySelector<HTMLElement>('[data-scheduled-practice-completion]')?.focus({preventScroll:true})}},savedScheduledSessionId)
+   practiceCompletion=openPracticeCompletion(client,owner,active,scheduledContext.eventId,()=>dialog.querySelector('[data-scheduled-practice-completion]'),(_changed,completed,coachWorkStale)=>{practiceCompletion=null;if(active()){if(coachWorkStale){coachVersion++;coachBusy=false;coachWork=undefined}scheduledCompleted=completed;render();dialog.querySelector<HTMLElement>('[data-scheduled-practice-completion]')?.focus({preventScroll:true})}},savedScheduledSessionId)
   }
   if(launch?.returnTo){
    close.textContent=launch.returnTo.label;close.setAttribute('aria-label',launch.returnTo.label)
@@ -764,9 +764,11 @@ export function openLevelUp(client:SupabaseClient,owner:string,current:()=>boole
   }
   dialog.querySelectorAll<HTMLButtonElement>('[data-inbox]').forEach(button=>{button.onclick=()=>{
    const returning=phase==='card'&&cardFromInbox
+   if(button.hasAttribute('data-inbox-coach'))inboxSection='coach'
    phase='inbox';practiceModule=null;notice='';render()
    if(returning)focusInboxReturn();else{inboxReturnCard='';coachPracticeCue='';focus()}
    if(!inboxLoaded){inboxLoaded=true;void readPlans();void readCoach()}
+   else if(inboxSection==='coach'&&coachWork===undefined&&!coachBusy)void readCoach()
   }})
   dialog.querySelector<HTMLButtonElement>('[data-plan-refresh]')?.addEventListener('click',()=>{void readPlans()})
   dialog.querySelector<HTMLButtonElement>('[data-coach-refresh]')?.addEventListener('click',()=>{void readCoach()})
