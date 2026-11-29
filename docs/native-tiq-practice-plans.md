@@ -30,6 +30,14 @@ Owner-level transaction locking enforces one active plan. Revision checks preven
 
 Plan, comparison, older-history and attention requests occur on opening or deliberate refresh. The roster overview uses one bounded RPC rather than a request per student. There is no background polling or automatic sharing.
 
+## TiQ practice calendar API
+
+The personal calendar accepts the exact drill and private target for each of the six TiQ skills. Apply `20261128000100_tiq_practice_calendar.sql` before releasing the calendar API. It expands the existing drill allowlist without adding columns, grants or policies; the account-erasure catalog must validate before and after the transaction.
+
+Calendar clients supporting these drills send `X-TenAceIQ-Practice-Focus: 2` and receive `practiceFocusVersion: 2`. Older clients receive the same calendar dates with newer drill IDs omitted from their response, while the stored private focus remains intact. Rescheduling from an older client preserves that focus. New-only drill writes require the capability header; authorization remains bound to the verified account.
+
+The matching native TiQ scheduling flow is released separately. Scheduling saves one private calendar event after review; it does not change TiQ, complete a training session, share an assessment, book a court or notify a team. Shared calendar exports omit the private target. No collector, polling job or paid service is added. Deploy through the existing Git production lane and keep the selected public Apple review unchanged.
+
 ## Verification and rollout
 
 Run the focused database/contract/route tests, `tests/playwright.tiq-growth.config.ts`, the affected native navigation and assessment suites, then the repository's full verification. The launch audit uses current native components, synthetic account/email services and isolated PostgreSQL migrations. It does not establish real email delivery, physical iPhone alerts, StoreKit acceptance or a live migration.
