@@ -8,6 +8,7 @@ import {loadTiqAccount, writeTiqAccount, rememberPendingTiq, clearPendingTiq, re
 import type {CoachSend} from './coach-workspace-data'
 import {mountTiqProgressComparison, tiqProgressComparison, tiqProgressSelection, type TiqProgressSelection} from './tiq-progress-comparison'
 import {tiqProgressTrend,tiqProgressTrendHtml} from './tiq-progress-trend'
+import {openLevelUp} from './level-up-view'
 
 export type DeviceAssessment = {date: string; answers: unknown}
 const score = (entry: TiqAssessment) => estimateTiqScore(tiqSkills.map(skill => entry.answers[skill.id]))
@@ -25,11 +26,13 @@ export function openTiqAccountHistory(client: SupabaseClient, owner: string, cur
   let historyConfirmed = false, comparisonOpen = false
   let comparisonSelection: TiqProgressSelection | null = null
   let leaveAction: (() => void) | undefined, leaveFocus: HTMLElement | null = null
+  let practice: ReturnType<typeof openLevelUp> | null = null
   const devices = (options.device ?? []).filter((entry, index, rows) => rows.findIndex(other => JSON.stringify(other) === JSON.stringify(entry)) === index)
   const active = () => !disposed && current() && trigger.isConnected
   function dispose() {
     if (disposed) return
-    disposed = true; entries = []; snapshot = null; pending = null; operation = null; comparisonSelection = null; leaveAction = undefined; leaveFocus = null
+    disposed = true; practice?.dispose(); practice = null
+    entries = []; snapshot = null; pending = null; operation = null; comparisonSelection = null; leaveAction = undefined; leaveFocus = null
     dialog.querySelector<HTMLDialogElement>('[data-tiq-leave-warning]')?.close()
     dialog.close(); dialog.remove()
     if (current() && trigger.isConnected) trigger.focus({preventScroll: true})
@@ -45,6 +48,11 @@ export function openTiqAccountHistory(client: SupabaseClient, owner: string, cur
   }
   function requestLeave(action?: () => void, origin?: HTMLElement) {
     if (!active()) return
+    if (practice?.isOpen()) {
+      const child = practice; child.back()
+      if (child.isOpen() || !active()) return
+      practice = null
+    }
     if (busy && operation) {
       const status = dialog.querySelector<HTMLElement>('[data-tiq-status]')!
       status.textContent = 'Your rating change is still saving. Try closing again when it finishes.'
@@ -64,7 +72,8 @@ export function openTiqAccountHistory(client: SupabaseClient, owner: string, cur
     if (current()) action?.()
   }
   function back() {
-    if (dialog.querySelector<HTMLDialogElement>('[data-tiq-leave-warning]')?.open) keepReviewing()
+    if (practice?.isOpen()) practice.back()
+    else if (dialog.querySelector<HTMLDialogElement>('[data-tiq-leave-warning]')?.open) keepReviewing()
     else requestLeave()
     return true
   }
@@ -186,7 +195,21 @@ export function openTiqAccountHistory(client: SupabaseClient, owner: string, cur
       comparison.ontoggle = () => {if (comparison.isConnected && active()) comparisonOpen = comparison.open}
       mountTiqProgressComparison(comparisonHost, entries, {selection: comparisonSelection, moreAvailable: Boolean(snapshot?.next),
         current: () => active() && historyConfirmed && !busy,
-        changed: selected => {comparisonSelection = selected}})
+        changed: selected => {comparisonSelection = selected},
+        practice: options.student || locked ? undefined : (skill, assessment, button) => {
+          if (!active() || !historyConfirmed || busy || pending || operation || !button.isConnected || practice?.isOpen()
+            || comparisonSelection?.later !== assessment.id || !tiqProgressComparison(entries, comparisonSelection)) return
+          const focus = tiqSkills.find(item => item.id === skill)!
+          practice = openLevelUp(client, owner, active, 'catalog', {cardId: focus.drill.id, identitySlug: '',
+            returnTo: {context: 'assessment', label: 'Back to TiQ history', target: focus.target, onReturn: () => {
+              practice = null
+              if (!active()) return
+              notice = 'Your comparison is kept. Refresh history to check for newer assessments.'
+              dialog.querySelector<HTMLElement>('[data-tiq-status]')!.textContent = notice
+              const target = button.isConnected ? button : dialog.querySelector<HTMLElement>('.tiq-progress-comparison>summary')
+              target?.focus({preventScroll: true}); target?.scrollIntoView({block: 'nearest'})
+            }}})
+        }})
     }
     dialog.querySelector('[data-tiq-refresh]')!.addEventListener('click', () => {void load()})
     dialog.querySelector('[data-tiq-more]')?.addEventListener('click', () => {void load(true)})

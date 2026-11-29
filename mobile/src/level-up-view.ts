@@ -156,7 +156,7 @@ type TrainingStart='catalog'|'progress'|'inbox'
  |{view:'scheduled-focus';focus:ScorecardPractice}
 
 type TrainingLaunch={cardId:string;identitySlug:string;onClose?:()=>void;starterWarmup?:{onFinish:(title:string,elapsedSeconds:number)=>void};
- returnTo?:{label:string;target:string;onReturn:(practice:TrainingSession|null)=>void}}
+ returnTo?:{context?:'assessment';label:string;target:string;onReturn:(practice:TrainingSession|null)=>void}}
 
 export function openLevelUp(client:SupabaseClient,owner:string,current:()=>boolean,initial:TrainingStart='catalog',launch?:TrainingLaunch){
  const previous=document.activeElement instanceof HTMLElement?document.activeElement:null,dialog=document.createElement('dialog');dialog.className='captain-lineup-dialog training-dialog';dialog.setAttribute('aria-label','Level Up training')
@@ -537,6 +537,7 @@ export function openLevelUp(client:SupabaseClient,owner:string,current:()=>boole
   dialog.classList.toggle('training-scorecard-screen',phase==='match-focus')
   dialog.classList.toggle('training-modules-screen',phase==='modules'||phase==='module')
   dialog.classList.toggle('training-direction-screen',phase==='plan'&&!weekPending)
+  dialog.classList.toggle('training-assessment-context',launch?.returnTo?.context==='assessment')
   if(weekPending){renderWeekChange();return}
   if(confirming){dialog.innerHTML=`<h1 tabindex="-1">Leave this session?</h1><p>${payload?'The save may already be recorded. Check account progress before starting it again.':'Your timer and unsaved training notes will be discarded.'}</p><button type="button" class="secondary" data-keep>Keep training</button><button type="button" data-discard>Discard and close</button>`;dialog.querySelector<HTMLButtonElement>('[data-keep]')!.onclick=()=>{confirming=false;render();restoreSession()};dialog.querySelector<HTMLButtonElement>('[data-discard]')!.onclick=returnToLaunch;return}
   const frozen=Boolean(payload),locked=frozen||saving||checking
@@ -564,7 +565,10 @@ export function openLevelUp(client:SupabaseClient,owner:string,current:()=>boole
   if(launch?.returnTo){
    close.textContent=launch.returnTo.label;close.setAttribute('aria-label',launch.returnTo.label)
    const context=document.createElement('div');context.className='training-session-track';context.dataset.growthPracticeReturn=''
-   context.innerHTML=`<p><strong>Plan target</strong> ${html(launch.returnTo.target)}</p>${returnPractice&&phase==='progress'?'<p>Your last completed session is saved privately. Review its date and note before adding it to your plan.</p><button type="button" data-return-practice>Review practice for plan</button>':''}`
+   const assessment=launch.returnTo.context==='assessment'
+   context.innerHTML=`<p><strong>${assessment?'Practice focus':'Plan target'}</strong> ${html(launch.returnTo.target)}</p>${returnPractice&&phase==='progress'?(assessment
+    ?'<p>Your completed session is saved privately. Practice does not change your TiQ; update your self-assessment when you are ready.</p>'
+    :'<p>Your last completed session is saved privately. Review its date and note before adding it to your plan.</p><button type="button" data-return-practice>Review practice for plan</button>'):''}`
    const courtBody=dialog.querySelector('[data-court-body]')
    if(courtBody)courtBody.prepend(context);else close.closest('header')?.after(context)
    context.querySelector('[data-return-practice]')?.addEventListener('click',requestClose)

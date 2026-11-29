@@ -3,6 +3,8 @@ import {build} from 'esbuild'
 import {readFile} from 'node:fs/promises'
 import path from 'node:path'
 import {tiqAccountServer,tiqAnswers,tiqPlayer,tiqStudent,type TiqFixtureRequest} from '../fixtures/tiq-account-server'
+import {tiqSkills} from '../../lib/tiq-assessment-skills'
+import {LEVEL_UP_CARDS} from '../../lib/level-up/level-up-cards'
 const origin='http://127.0.0.1:4285'
 let javascript='',stylesheet='',shell=''
 type Server=ReturnType<typeof tiqAccountServer>
@@ -32,6 +34,120 @@ async function install(page:Page,server:Server){
 }
 test.beforeEach(async({page,server})=>{await install(page,server)})
 const card=(page:Page)=>page.getByRole('region',{name:'Your TiQ',exact:true})
+
+for(const width of [320,390])test(`TiQ practice opens the matching drill and returns to the exact comparison at ${width}px`,async({page,server},info)=>{
+  await page.setViewportSize({width,height:844})
+  const first=server.add(tiqPlayer,tiqAnswers,'2026-11-17')
+  const latest=server.add(tiqPlayer,{...tiqAnswers,serve:3},'2026-11-19')
+  await open(page,width===320);const dialog=await history(page)
+  await dialog.locator('.tiq-progress-comparison>summary').click()
+  const skill=dialog.locator('[data-tiq-practice-skill="serve"]')
+  await skill.locator('summary').click()
+  await expect(skill).toContainText('Record how many of ten land in.')
+  const launch=skill.getByRole('button',{name:'Open Serve Target Call',exact:true}),reads=server.reads
+  await launch.click()
+  const training=page.getByRole('dialog',{name:'Level Up training',exact:true})
+  await expect(training.getByRole('heading',{name:'Serve Target Call',exact:true})).toBeVisible()
+  await expect(training).toContainText('Practice focus')
+  await expect(training.getByRole('button',{name:'Start training',exact:true})).toBeEnabled()
+  await expect(training.getByRole('button',{name:'Start training',exact:true})).toBeInViewport()
+  expect(await training.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true)
+  const title=training.locator('.training-drill-header h1')
+  expect(await title.evaluate(el=>el.getBoundingClientRect().width>=110)).toBe(true)
+  await training.screenshot({path:info.outputPath('tiq-practice-drill.png'),scale:'css'})
+  await training.getByRole('button',{name:'Back to TiQ history',exact:true}).click()
+  await expect(training).toHaveCount(0);await expect(launch).toBeFocused()
+  await expect(skill).toHaveAttribute('open','')
+  await expect(dialog.getByLabel('Earlier assessment',{exact:true})).toHaveValue(first.id)
+  await expect(dialog.getByLabel('Later assessment',{exact:true})).toHaveValue(latest.id)
+  await expect(dialog.locator('[data-tiq-status]')).toContainText('Your comparison is kept.')
+  expect(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true)
+  await dialog.screenshot({path:info.outputPath('tiq-practice-return.png'),scale:'css'})
+  expect(server.reads).toBe(reads);expect(server.shares).toHaveLength(0)
+  expect(server.ordered(tiqPlayer)).toEqual([latest,first])
+  expect(await page.evaluate(()=>(window as unknown as {navigationFixture:{trainingWrites:number}}).navigationFixture.trainingWrites)).toBe(0)
+})
+
+test('TiQ practice maps every skill to its drill without sending assessment answers',async({page,server})=>{
+  server.add(tiqPlayer,tiqAnswers,'2026-11-17');server.add(tiqPlayer,{...tiqAnswers,serve:3},'2026-11-19')
+  await open(page);const dialog=await history(page)
+  await dialog.locator('.tiq-progress-comparison>summary').click()
+  for(const focus of tiqSkills){
+    const skill=dialog.locator(`[data-tiq-practice-skill="${focus.id}"]`)
+    await skill.locator('summary').click();await expect(skill).toContainText(focus.target)
+    await skill.getByRole('button',{name:'Open '+focus.drill.title,exact:true}).click()
+    const training=page.getByRole('dialog',{name:'Level Up training',exact:true})
+    await expect(training.getByRole('heading',{name:LEVEL_UP_CARDS.find(card=>card.id===focus.drill.id)!.title,exact:true})).toBeVisible()
+    await page.keyboard.press('Escape');await expect(training).toHaveCount(0)
+    await expect(dialog).toBeVisible()
+  }
+  expect(server.reads).toBe(2);expect(server.shares).toHaveLength(0);expect(server.ordered(tiqPlayer)).toHaveLength(2)
+})
+
+test('TiQ practice ignores disconnected shortcuts after changing the comparison and on account change',async({page,server})=>{
+  const first=server.add(tiqPlayer,tiqAnswers,'2026-11-17')
+  server.add(tiqPlayer,tiqAnswers,'2026-11-18');server.add(tiqPlayer,{...tiqAnswers,serve:3},'2026-11-19')
+  await open(page);const dialog=await history(page)
+  await dialog.locator('.tiq-progress-comparison>summary').click()
+  const skill=dialog.locator('[data-tiq-practice-skill="serve"]');await skill.locator('summary').click()
+  const old=await skill.getByRole('button',{name:'Open Serve Target Call',exact:true}).elementHandle()
+  await dialog.getByLabel('Earlier assessment',{exact:true}).selectOption(first.id)
+  await old!.evaluate(el=>(el as HTMLButtonElement).click())
+  const training=page.getByRole('dialog',{name:'Level Up training',exact:true});await expect(training).toHaveCount(0)
+  await skill.locator('summary').click();await skill.getByRole('button',{name:'Open Serve Target Call',exact:true}).click()
+  await expect(training).toBeVisible()
+  await page.evaluate(()=>document.querySelector<HTMLButtonElement>('[data-preview-owner]')!.click())
+  await expect(dialog).toHaveCount(0);await expect(training).toHaveCount(0)
+  await old!.evaluate(el=>(el as HTMLButtonElement).click());await expect(training).toHaveCount(0)
+  expect(server.ordered(tiqPlayer)).toHaveLength(3);expect(server.shares).toHaveLength(0)
+})
+
+test('TiQ practice protects unfinished training from navigation and returns without inventing a result',async({page,server})=>{
+  server.add(tiqPlayer,tiqAnswers,'2026-11-17');server.add(tiqPlayer,{...tiqAnswers,serve:3},'2026-11-19')
+  await open(page);const dialog=await history(page)
+  await dialog.locator('.tiq-progress-comparison>summary').click()
+  const skill=dialog.locator('[data-tiq-practice-skill="serve"]');await skill.locator('summary').click()
+  await skill.getByRole('button',{name:'Open Serve Target Call',exact:true}).click()
+  const training=page.getByRole('dialog',{name:'Level Up training',exact:true})
+  await training.getByRole('button',{name:'Start training',exact:true}).click()
+  await training.getByLabel('Your training note',{exact:true}).fill('Unsaved second-serve practice')
+  await page.locator('.app-navigation [data-screen="teams"]').evaluate(el=>(el as HTMLButtonElement).click())
+  await expect(training.getByRole('heading',{name:'Leave this session?',exact:true})).toBeVisible()
+  await training.getByRole('button',{name:'Keep training',exact:true}).click()
+  await expect(training.getByLabel('Your training note',{exact:true})).toHaveValue('Unsaved second-serve practice')
+  await page.keyboard.press('Escape')
+  await training.getByRole('button',{name:'Discard and close',exact:true}).click()
+  await expect(training).toHaveCount(0);await expect(dialog).toBeVisible()
+  await expect(skill.getByRole('button',{name:'Open Serve Target Call',exact:true})).toBeFocused()
+  expect(await page.evaluate(()=>(window as unknown as {navigationFixture:{trainingWrites:number}}).navigationFixture.trainingWrites)).toBe(0)
+  expect(server.ordered(tiqPlayer)).toHaveLength(2);expect(server.shares).toHaveLength(0)
+})
+
+test('TiQ practice saves only an explicit private session and leaves the comparison and ratings unchanged',async({page,server})=>{
+  server.add(tiqPlayer,tiqAnswers,'2026-11-17');server.add(tiqPlayer,{...tiqAnswers,serve:3},'2026-11-19')
+  await page.goto(origin+'/?unlinked=1&tiq-account=1&training-inbox-review=1')
+  await expect(card(page)).toHaveAttribute('data-tiq-account','ready')
+  const before=server.ordered(tiqPlayer),dialog=await history(page)
+  await dialog.locator('.tiq-progress-comparison>summary').click()
+  const skill=dialog.locator('[data-tiq-practice-skill="serve"]');await skill.locator('summary').click()
+  await skill.getByRole('button',{name:'Open Serve Target Call',exact:true}).click()
+  const training=page.getByRole('dialog',{name:'Level Up training',exact:true})
+  await training.getByRole('button',{name:'Start training',exact:true}).click()
+  await training.getByRole('combobox',{name:'Self-rated proof (0–5)',exact:true}).selectOption('3')
+  await training.getByLabel('Your training note',{exact:true}).fill('7 of 10 second serves in')
+  await training.getByRole('button',{name:'Save completed session',exact:true}).click()
+  await expect(training).toContainText('Your completed session is saved privately.')
+  await expect(training).toContainText('Practice does not change your TiQ')
+  await expect(training.getByRole('button',{name:'Review practice for plan',exact:true})).toHaveCount(0)
+  await training.getByRole('button',{name:'Back to TiQ history',exact:true}).click()
+  await expect(skill.getByRole('button',{name:'Open Serve Target Call',exact:true})).toBeFocused()
+  expect(server.ordered(tiqPlayer)).toEqual(before);expect(server.shares).toHaveLength(0);expect(server.reads).toBe(2)
+  expect(await page.evaluate(()=>(window as unknown as {navigationFixture:{trainingWrites:number}}).navigationFixture.trainingWrites)).toBe(1)
+  const saved=await page.evaluate(async()=>(await (await fetch('https://www.tenaceiq.com/api/player/level-up-sessions')).json()).sessions)
+  expect(saved).toHaveLength(1)
+  expect(saved[0]).toMatchObject({playerUserId:tiqPlayer,sharedWithCoach:false,cardId:'serve-target-call'})
+  expect(saved[0]).not.toHaveProperty('answers');expect(saved[0]).not.toHaveProperty('assessment')
+})
 
 for(const width of [320,390])test(`TiQ trend shows loaded progress and opens its exact comparison at ${width}px`,async({page,server},info)=>{
   await page.setViewportSize({width,height:844})
@@ -111,6 +227,7 @@ test('TiQ trend includes only coach-shared assessments and clears after revocati
   await trend.getByRole('button',{name:'Compare first and latest',exact:true}).click()
   await expect(dialog.getByLabel('Earlier assessment',{exact:true})).toHaveValue(first.id)
   await expect(dialog.getByLabel('Later assessment',{exact:true})).toHaveValue(latest.id)
+  await expect(dialog.locator('[data-tiq-practice-skill]')).toHaveCount(0)
   expect(server.reads).toBe(reads)
   server.shares.find(share=>share.assessment===first.id)!.shared=false
   await dialog.getByRole('button',{name:'Refresh history',exact:true}).click()

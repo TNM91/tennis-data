@@ -608,6 +608,10 @@ body[data-screen="lab"] .starter-tiq-form select {
 .tiq-account-dialog .tiq-progress-skills dl>div { display:block;min-inline-size:0; }
 .tiq-progress-skills dt { color:var(--premium-copy);font-size:.75rem; }
 .tiq-progress-skills dd { margin:4px 0 0;color:var(--premium-white);font-size:.875rem;line-height:1.5; }
+.tiq-account-dialog details.tiq-progress-practice { margin-block-start:12px;padding:0;border:0;border-radius:0;background:transparent; }
+.tiq-progress-practice>summary { min-block-size:44px;align-content:center;color:var(--premium-ice);font-weight:600; }
+.tiq-progress-practice p { color:var(--premium-copy);font-size:.875rem;line-height:1.6; }
+.tiq-progress-practice button { inline-size:100%;min-block-size:44px;white-space:normal;overflow-wrap:anywhere; }
 .tiq-progress-comparison :focus-visible { outline:2px solid var(--premium-lime);outline-offset:3px; }
 .tiq-device-history { border-block-start:1px solid var(--premium-line);margin-block:16px; }
 .starter-tiq-breakdown ul { display:grid;gap:12px;list-style:none;margin:0;padding:0; }
@@ -1209,6 +1213,9 @@ dialog.roster-player-dialog:has(>[data-roster-player]) {
 }
 .training-inbox-header h1 { margin:0;font-size:1.2rem;line-height:1.2; }
 .training-inbox-header button.secondary { inline-size:auto;flex:none;min-block-size:44px;margin:0;padding:8px 12px;font-size:.8125rem; }
+.training-assessment-context :is(.training-drill-header,.training-inbox-header) { flex-wrap:wrap; }
+.training-assessment-context :is(.training-drill-header,.training-inbox-header) h1 { flex:1 1 9rem; }
+.training-assessment-context :is(.training-drill-header,.training-inbox-header) button.secondary { max-inline-size:100%;white-space:normal; }
 :is(.coach-check-in-screen,.training-week-change-screen) { scroll-padding-block:100px 12px;overscroll-behavior:contain; }
 :is(.coach-check-in-header,.week-change-header)>div { min-inline-size:0; }
 :is(.coach-check-in-header,.week-change-header) h1 { font-size:1.05rem;text-wrap:balance; }

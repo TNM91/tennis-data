@@ -1,5 +1,5 @@
 import {chatTimestamp} from '../../lib/chat-timestamp'
-import {tiqSkillLevels, tiqSkills} from '../../lib/tiq-assessment-skills'
+import {tiqSkillLevels, tiqSkills, type TiqSkillId} from '../../lib/tiq-assessment-skills'
 import {estimateTiqScore, type TiqAssessment} from '../../lib/tiq-self-assessment'
 import {html} from './match-details'
 import {tiqAssessmentChoiceLabel} from './tiq-assessment-label'
@@ -39,6 +39,7 @@ const savedDate = (entry: TiqAssessment) => new Date(entry.createdAt).toLocaleSt
 
 export function mountTiqProgressComparison(host: HTMLElement, rows: readonly TiqAssessment[], options: {
   selection: TiqProgressSelection | null; moreAvailable: boolean; current: () => boolean; changed: (selection: TiqProgressSelection) => void;
+  practice?: (skill: TiqSkillId, assessment: TiqAssessment, trigger: HTMLButtonElement) => void;
 }) {
   const records = orderedTiqProgress(rows)
   let selection = tiqProgressSelection(records, options.selection)
@@ -69,9 +70,19 @@ export function mountTiqProgressComparison(host: HTMLElement, rows: readonly Tiq
     host.querySelector('[data-tiq-progress-scores]')!.innerHTML = `<div><small>Earlier TiQ</small><strong>${comparison.before}<span> / 10</span></strong></div>
       <div><small>Later TiQ</small><strong>${comparison.after}<span> / 10</span></strong></div>`
     host.querySelector('[data-tiq-progress-summary]')!.textContent = `${comparison.higher} higher · ${comparison.same} same · ${comparison.lower} lower self-rated skills.`
-    host.querySelector('[data-tiq-progress-skills]')!.innerHTML = comparison.skills.map(skill => `<li data-tiq-change="${skill.direction}">
+    host.querySelector('[data-tiq-progress-skills]')!.innerHTML = comparison.skills.map(skill => {
+      const practice = tiqSkills.find(item => item.id === skill.id)!
+      return `<li data-tiq-change="${skill.direction}">
       <div class="tiq-progress-skill-heading"><h4>${skill.skill}</h4><span>${skill.direction === 'same' ? 'Same self-rating' : skill.direction === 'higher' ? 'Higher self-rating' : 'Lower self-rating'}</span></div>
-      <dl><div><dt>Earlier</dt><dd>${tiqSkillLevels[skill.before]}</dd></div><div><dt>Later</dt><dd>${tiqSkillLevels[skill.after]}</dd></div></dl></li>`).join('')
+      <dl><div><dt>Earlier</dt><dd>${tiqSkillLevels[skill.before]}</dd></div><div><dt>Later</dt><dd>${tiqSkillLevels[skill.after]}</dd></div></dl>
+      ${options.practice ? `<details class="tiq-progress-practice" data-tiq-practice-skill="${skill.id}"><summary>Practice ${html(skill.skill)}</summary>
+        <p>${html(practice.target)}</p><button type="button" class="secondary" data-tiq-drill="${skill.id}">Open ${html(practice.drill.title)}</button></details>` : ''}</li>`
+    }).join('')
+    host.querySelectorAll<HTMLButtonElement>('[data-tiq-drill]').forEach(button => button.onclick = () => {
+      if (!active() || !button.isConnected || selection?.later !== comparison.later.id || selection?.earlier !== comparison.earlier.id) return
+      const skill = tiqSkills.find(item => item.id === button.dataset.tiqDrill)
+      if (skill) options.practice?.(skill.id, comparison.later, button)
+    })
   }
   const active = () => host.isConnected && options.current()
   laterSelect.onchange = () => {
