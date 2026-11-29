@@ -5,11 +5,26 @@ import { CalendarFault, calendarPersonal, loadNativeCalendar, respondNativeCalen
 import { loadFirstPartyCalendarCompetitions } from './first-party-calendar'
 import { loadCalendarTeamMatches } from './first-party-team-schedule'
 import { chatHitsHeader, readCalendarChatHits } from './chat-hit-contract'
+import {calendarPracticeFocusHeader,calendarPracticeFocusVersion,scorecardFocusOptions} from './level-up/scorecard-practice'
+import type {PlayerCalendarItem} from './player-calendar-items'
 
 export async function handleNativeCalendar(request: Request, write: boolean, firstParty = false) {
-  const json = (body: object, status = 200) => accountResponse(
-    firstParty ? { ...body, releaseScope: 'first-party' } : body, status, { 'Referrer-Policy': 'no-referrer' },
-  )
+  const supportsTiqPractice = request.headers.get(calendarPracticeFocusHeader) === String(calendarPracticeFocusVersion)
+  const compatibleItem = (item:PlayerCalendarItem|null) => {
+    if (!item?.practiceFocus || supportsTiqPractice || scorecardFocusOptions.some(option=>option.cardId===item.practiceFocus!.cardId)) return item
+    // Older binaries reject unknown drill IDs. Keep the date usable while the server
+    // retains its private focus, including when an older client reschedules it.
+    const rest = {...item}
+    delete rest.practiceFocus
+    return rest
+  }
+  const json = (body:{item?:PlayerCalendarItem|null;personal?:PlayerCalendarItem[];[key:string]:unknown}, status = 200) => accountResponse({
+    ...body,
+    ...(body.item!==undefined?{item:compatibleItem(body.item)}:{}),
+    ...(body.personal?{personal:body.personal.map(item=>compatibleItem(item))}:{}),
+    ...(supportsTiqPractice&&status===200&&body.ok===true?{practiceFocusVersion:calendarPracticeFocusVersion}:{}),
+    ...(firstParty?{releaseScope:'first-party'}:{}),
+  }, status, { 'Referrer-Policy': 'no-referrer' })
   const account = await verifiedAccount(request)
   if (!account) return json({ ok: false }, 401)
   const owner = account.user.id
@@ -25,6 +40,10 @@ export async function handleNativeCalendar(request: Request, write: boolean, fir
     } else range = calendarRange(params.get('from'), params.get('to'))
   } catch {
     return json({ ok: false, message: 'Review the calendar date and change before trying again.' }, 400)
+  }
+  if (!supportsTiqPractice && intent && (intent.action==='create'||intent.action==='update') &&
+      intent.item.practiceFocus && !scorecardFocusOptions.some(option=>option.cardId===intent.item.practiceFocus!.cardId)) {
+    return json({ok:false,message:'Update TenAceIQ before scheduling this drill.'},400)
   }
   if (firstParty) {
     if (id && !firstPartyPersonalCalendarId(id)) return json({ ok: true, owner, item: null })
