@@ -1457,3 +1457,10 @@ See [Your TiQ: account history and coach sharing](native-tiq-account-history.md)
 - The chosen return control stays visible on narrow phones. A remaining update without an app destination uses its Mark read control without activating it. All keeps the exact opened row after marking it read.
 - The existing score editor still protects unsent scores: Keep editing retains the draft; Discard edits and continue returns to the inbox. Opening, returning and focus changes do not submit scores or mark any other update read.
 - This is client navigation prepared after TestFlight 354 / Android 7, with no backend migration, new notification sends, polling, artwork or store-submission change. Physical-device acceptance follows a future testing release.
+
+## Keep Next match while switching apps
+
+- The first-party match editor retains unsaved details, court assignments and pending save operations while the running app is temporarily hidden. Its existing Back/discard guard and a chat draft remain intact. Account changes and normal disposal still remove the private view and its visibility listener.
+- Returning adds a freshness note and marks the captain readiness summary unchecked. It preserves form nodes and the active input's selection instead of rebuilding the form. Recheck match readiness explicitly reloads current match details and replies; returning alone does not send a request or retry a write.
+- A submitted lineup save can finish while away and retain its confirmed result. An unconfirmed save keeps its original operation ID until the captain explicitly retries. Drafting after return still checks current availability before handing text to the chat composer; Send remains explicit.
+- This is in-memory recovery, with no new durable draft storage, migration, backend deployment, artwork or store upload. It is prepared after TestFlight 354 / Android 7; physical-device acceptance remains for the next testing release.

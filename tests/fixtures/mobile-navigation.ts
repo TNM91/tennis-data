@@ -227,7 +227,7 @@ const manualScheduleFixture={enabled:new URL(location.href).searchParams.has('ma
  savedLineup:null as {version:string;courts:{format:string;players:string[]}[];names:Record<string,string>;tactics?:SharedTacticsBoard}|null,
  publishedLineup:undefined as SavedTeamLineup|null|undefined,
  lineupReplies:{} as Record<string,TeamLineupReply>,loseNextConfirmation:true,confirmationWrites:[] as string[],afterReply:null as (()=>void)|null,
- loseNextLineupSave:true,lineupWrites:[] as string[]}
+ loseNextLineupSave:true,lineupWrites:[] as string[],holdNextLineupSave:false,releaseNextLineupSave:null as (()=>void)|null}
 const manualPublishedLineup=()=>manualScheduleFixture.publishedLineup===undefined
  ?manualScheduleFixture.savedLineup?.tactics?manualScheduleFixture.savedLineup:null:manualScheduleFixture.publishedLineup
 const manualLineupRoster=()=>[{id:'10000000-0000-4000-8000-000000000001',name:'Alex',choice:manualScheduleFixture.reply?.choice??null},
@@ -601,6 +601,7 @@ window.fetch=async(input,init)=>{
     if(!fixture.captain||owner!==navigationOwner||action.roomId!==chatRoomId)return Response.json({ok:false},{status:403})
     if(!fixture.nextMatch||action.revision!==fixture.revision)return Response.json({ok:false},{status:409})
     fixture.lineupWrites.push(action.version)
+    if(fixture.holdNextLineupSave){fixture.holdNextLineupSave=false;await new Promise<void>(resolve=>{fixture.releaseNextLineupSave=resolve})}
     if(action.version!==fixture.savedLineup?.version){
      const before=manualPublishedLineup()
      if(action.expected!==(fixture.savedLineup?.version??null))return Response.json({ok:false},{status:409})

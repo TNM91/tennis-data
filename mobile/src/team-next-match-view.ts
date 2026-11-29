@@ -85,6 +85,8 @@ export function openTeamNextMatch(client:SupabaseClient,owner:string,room:TeamMa
  document.body.append(dialog)
  const localZone=Intl.DateTimeFormat().resolvedOptions().timeZone
  let disposed=false,busy=false,changed=false,notice='',removing=false
+ let wasHidden=document.visibilityState!=='visible',needsRecheck=false
+ const returnNote='Match details and replies may have changed while you were away. Reload when you’re ready.'
  let schedule:TeamNextMatchSchedule|null=null,draft:ReviewedNextMatch|null=null,pending:TeamNextMatchChange|null=null
  let replies:TeamMatchReplies|null=null,pendingReply:TeamMatchReplyChange|null=null
  let lineup:MatchLineupCourt[]|null=null
@@ -108,7 +110,26 @@ export function openTeamNextMatch(client:SupabaseClient,owner:string,room:TeamMa
  let tacticsViewer:ReturnType<typeof openSharedTactics>|null=null
  let editingDirty=false,leavePrompt:HTMLDialogElement|null=null
  const active=()=>!disposed&&current()
- const dispose=()=>{disposed=true;leavePrompt?.remove();leavePrompt=null;tacticsViewer?.dispose();dialog.remove()}
+ const dispose=()=>{disposed=true;document.removeEventListener('visibilitychange',onVisibility);leavePrompt?.remove();leavePrompt=null;tacticsViewer?.dispose();dialog.remove()}
+ function onVisibility(){
+  if(!active())return
+  if(document.visibilityState!=='visible'){wasHidden=true;return}
+  if(!wasHidden)return
+  wasHidden=false;needsRecheck=true
+  // Keep form nodes and their caret; returning must not re-render unsaved inputs.
+  if(!dialog.querySelector('[data-match-return-note]')){
+   const note=document.createElement('p');note.className='rating-context';note.dataset.matchReturnNote='';note.setAttribute('role','note');note.setAttribute('aria-live','polite');note.textContent=returnNote
+   dialog.querySelector('.team-invite-heading')?.after(note)
+  }
+  const state=dialog.querySelector<HTMLElement>('[data-match-readiness-state]')
+  if(state){
+   state.dataset.matchReadinessState='unchecked'
+   const label=state.querySelector('strong');if(label)label.textContent='Recheck match readiness'
+   if(state.nextElementSibling)state.nextElementSibling.textContent=returnNote
+   const action=state.closest('section')?.querySelector<HTMLButtonElement>('.team-readiness-primary [data-readiness-action]')
+   if(action){action.dataset.readinessAction='reload';if(action.firstChild)action.firstChild.textContent='Recheck match readiness'}
+  }
+ }
  const returnToMatch=()=>{
   const source=readinessReturn
   draft=null;lineup=null;replacementTarget=null;swapReview=null;publicationReview=null;confirmationReview=null;editingDirty=false;reviewingPrivateCourt=null;readinessReturn=null;notice='';render()
@@ -190,6 +211,7 @@ export function openTeamNextMatch(client:SupabaseClient,owner:string,room:TeamMa
  }
  const load=async()=>{
   if(busy||!active())return
+  needsRecheck=false
   const before=schedule??calendarSchedule
   busy=true;pending=null;pendingReply=null;pendingLineup=null;lineupConflict=false;lineup=null;replacementTarget=null;swapReview=null;editingDirty=false;privateReviewExpanded=false;reviewingPrivateCourt=null
   publicationReview=null;confirmationReview=null;pendingConfirmation=null;assignmentUpdate=null;returnFromOwnAvailability=false
@@ -648,7 +670,7 @@ export function openTeamNextMatch(client:SupabaseClient,owner:string,room:TeamMa
   const savedCourts=replies?.savedLineup?.courts
   const readinessCourts=shared?.courts??savedCourts
   const readiness=teamMatchReadiness(readinessCourts,replies)
-  const matchStatus=captainMatchStatus(schedule,replies)
+  const matchStatus=needsRecheck?{...captainMatchStatus(schedule,replies),state:'unchecked' as const,label:'Recheck match readiness',detail:returnNote,next:{key:'reload' as const,label:'Recheck match readiness'}}:captainMatchStatus(schedule,replies)
   const matchScoresAvailable=!schedule?.nextMatch||!schedule.nextMatch.time&&
    schedule.nextMatch.date<=todayDateKey(new Date(),schedule.nextMatch.timeZone)
   const readinessActions:ReadinessAction[]=[]
@@ -667,6 +689,7 @@ export function openTeamNextMatch(client:SupabaseClient,owner:string,room:TeamMa
   const uniqueReadinessActions=readinessActions.filter((action,index)=>readinessActions.findIndex(other=>other.key===action.key)===index)
   if(reusableVenue&&!zones.includes(reusableVenue.timeZone))zones.push(reusableVenue.timeZone)
   dialog.innerHTML=`<header class="team-invite-heading"><h2 tabindex="-1">Next match</h2></header>
+   ${needsRecheck?'<p class="rating-context" data-match-return-note role="note" aria-live="polite">'+html(returnNote)+'</p>':''}
    <p>${html(room.teamName)} · ${html(teamLeagueLabel(room))}${room.flight?' · '+html(room.flight):''}</p>
    ${assignmentUpdate?playerAssignmentUpdateHtml(assignmentUpdate,nextMatchTime,!confirmationReview&&!busy):''}
    ${confirmationReview&&schedule?.nextMatch?`<h3 tabindex="-1" data-confirmation-heading>${confirmationReview.choice==='confirmed'?'Confirm your assignment':'Request an assignment change'}</h3>
@@ -998,8 +1021,9 @@ export function openTeamNextMatch(client:SupabaseClient,owner:string,room:TeamMa
   })
  }
  dialog.addEventListener('cancel',event=>{event.preventDefault();close()})
+ document.addEventListener('visibilitychange',onVisibility)
  void load()
  dialog.showModal()
  focus()
- return {isOpen:()=>!disposed,close,dispose}
+ return {isOpen:()=>!disposed,close,dispose,keepWhileHidden:true}
 }
