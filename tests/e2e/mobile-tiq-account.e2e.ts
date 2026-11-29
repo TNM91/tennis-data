@@ -34,6 +34,113 @@ async function install(page:Page,server:Server){
 }
 test.beforeEach(async({page,server})=>{await install(page,server)})
 const card=(page:Page)=>page.getByRole('region',{name:'Your TiQ',exact:true})
+type PracticeWindow=Window&{
+ calendarFixture:typeof import('../fixtures/mobile-calendar').calendarFixture
+ calendarPracticeFixture:typeof import('../fixtures/mobile-calendar').calendarPracticeFixture
+ navigationFixture:{trainingWrites:number}
+}
+async function practiceFromTiq(page:Page,server:Server,large=false){
+ server.add(tiqPlayer,tiqAnswers,'2026-11-17');server.add(tiqPlayer,{...tiqAnswers,serve:3},'2026-11-19')
+ await open(page,large)
+ await page.evaluate(()=>{const fixture=(window as unknown as PracticeWindow).calendarFixture;fixture.personal=[];fixture.competitions=[];fixture.coach=[];fixture.requests=[]})
+ const dialog=await history(page)
+ await dialog.locator('.tiq-progress-comparison>summary').click()
+ const skill=dialog.locator('[data-tiq-practice-skill="serve"]')
+ await skill.locator('summary').click()
+ await skill.getByRole('button',{name:'Open Serve Target Call',exact:true}).click()
+ return page.getByRole('dialog',{name:'Level Up training',exact:true})
+}
+
+for(const width of [320,390])test(`TiQ calendar schedules all six exact drills privately at ${width}px`,async({page,server},info)=>{
+ await page.setViewportSize({width,height:844})
+ const training=await practiceFromTiq(page,server,width===320)
+ await training.getByRole('button',{name:'Back to TiQ history',exact:true}).click()
+ const comparison=page.getByRole('dialog',{name:'Your TiQ history',exact:true})
+ const earlier=await comparison.getByLabel('Earlier assessment',{exact:true}).inputValue()
+ const later=await comparison.getByLabel('Later assessment',{exact:true}).inputValue()
+ for(const [index,focus] of tiqSkills.entries()){
+  const skill=comparison.locator(`[data-tiq-practice-skill="${focus.id}"]`)
+  if(!await skill.evaluate(el=>(el as HTMLDetailsElement).open))await skill.locator('summary').click()
+  await skill.getByRole('button',{name:'Open '+focus.drill.title,exact:true}).click()
+  const schedule=training.getByRole('button',{name:'Schedule practice',exact:true})
+  await expect(schedule).toBeVisible();await expect(schedule).toBeInViewport()
+  await schedule.click()
+  const calendar=page.getByRole('dialog',{name:'Your calendar',exact:true})
+  const title=LEVEL_UP_CARDS.find(card=>card.id===focus.drill.id)!.title
+  await expect(calendar.getByRole('heading',{name:'Schedule practice',exact:true})).toBeFocused()
+  await expect(calendar.getByLabel('Title',{exact:true})).toHaveValue(title)
+  await expect(calendar).toContainText(focus.target)
+  await calendar.locator('[name="time"]').fill('18:30')
+  await calendar.getByLabel('Location (optional)',{exact:true}).fill('Vetta West · Court 2')
+  const date=await calendar.locator('[name="date"]').inputValue()
+  expect(await calendar.locator('.cal-body').evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true)
+  if(index===0)await calendar.screenshot({path:info.outputPath('tiq-schedule-practice.png'),scale:'css'})
+  await calendar.getByRole('button',{name:'Review practice',exact:true}).click()
+  expect(await page.evaluate(()=>(window as unknown as PracticeWindow).calendarFixture.requests.filter(row=>row.method==='POST').length)).toBe(index)
+  if(index===0&&width===320)await page.evaluate(()=>{(window as unknown as PracticeWindow).calendarFixture.loseWrite=true})
+  await calendar.getByRole('button',{name:'Save private practice',exact:true}).click()
+  if(index===0&&width===320)await calendar.getByRole('button',{name:'Check saved entry',exact:true}).click()
+  await expect(calendar).toHaveCount(0)
+  await expect(schedule).toBeFocused()
+  await expect(training.locator('[data-notice]')).toHaveText('Practice added to Calendar.')
+  const state=await page.evaluate(()=>{const f=(window as unknown as PracticeWindow).calendarFixture;return {events:f.personal,writes:f.requests.filter(row=>row.method==='POST')}})
+  expect(state.events).toHaveLength(index+1);expect(state.writes).toHaveLength(index+1)
+  expect(state.events[index]).toMatchObject({title,date,time:'18:30',location:'Vetta West · Court 2',practiceFocus:{cardId:focus.drill.id,target:focus.target}})
+  expect(state.writes[index].body).toMatchObject({action:'create',item:{practiceFocus:{cardId:focus.drill.id,target:focus.target}}})
+  await training.getByRole('button',{name:'Back to TiQ history',exact:true}).click()
+  await expect(skill.getByRole('button',{name:'Open '+focus.drill.title,exact:true})).toBeFocused()
+  await expect(comparison.getByLabel('Earlier assessment',{exact:true})).toHaveValue(earlier)
+  await expect(comparison.getByLabel('Later assessment',{exact:true})).toHaveValue(later)
+ }
+ expect(server.ordered(tiqPlayer)).toHaveLength(2);expect(server.shares).toHaveLength(0)
+ expect(await page.evaluate(()=>(window as unknown as PracticeWindow).navigationFixture.trainingWrites)).toBe(0)
+ await page.keyboard.press('Escape')
+ await page.getByRole('button',{name:/Your calendar Open Calendar/}).click()
+ const calendar=page.getByRole('dialog',{name:'Your calendar',exact:true})
+ await calendar.getByRole('button',{name:/Serve Target Call/}).first().click()
+ await calendar.getByRole('button',{name:'Open practice drill',exact:true}).click()
+ await expect(training.getByRole('heading',{name:'Serve Target Call',exact:true})).toBeVisible()
+ await expect(training.getByLabel('Practice target',{exact:true})).toHaveValue(tiqSkills[0].target)
+})
+
+for(const failure of ['old API','failed read'] as const)test(`TiQ calendar handles ${failure} without opening an unsavable editor`,async({page,server})=>{
+ const training=await practiceFromTiq(page,server)
+ await page.evaluate(failure=>{const state=window as unknown as PracticeWindow;if(failure==='old API')state.calendarPracticeFixture.version=null;else state.calendarFixture.fail=true},failure)
+ const schedule=training.getByRole('button',{name:'Schedule practice',exact:true})
+ await schedule.click()
+ await expect(training.locator('[data-notice]')).toHaveText('Practice scheduling isn’t available right now. Try again later.')
+ await expect(schedule).toBeEnabled()
+ await expect(page.getByRole('dialog',{name:'Your calendar',exact:true})).toHaveCount(0)
+ expect(await page.evaluate(()=>(window as unknown as PracticeWindow).calendarFixture.requests.filter(row=>row.method==='POST'))).toHaveLength(0)
+ await page.evaluate(()=>{(window as unknown as PracticeWindow).calendarPracticeFixture.version=2})
+ await schedule.click()
+ const calendar=page.getByRole('dialog',{name:'Your calendar',exact:true})
+ await expect(calendar.getByRole('heading',{name:'Schedule practice',exact:true})).toBeVisible()
+ await page.keyboard.press('Escape')
+ await calendar.getByRole('button',{name:'Discard and close',exact:true}).click()
+ await expect(calendar).toHaveCount(0);await expect(schedule).toBeFocused()
+ expect(await page.evaluate(()=>(window as unknown as PracticeWindow).calendarFixture.personal)).toHaveLength(0)
+})
+
+for(const action of ['close','start training','switch account'] as const)test(`TiQ calendar ignores a late capability read after ${action}`,async({page,server})=>{
+ const training=await practiceFromTiq(page,server)
+ await page.evaluate(()=>{(window as unknown as PracticeWindow).calendarFixture.defer=true})
+ await training.getByRole('button',{name:'Schedule practice',exact:true}).click()
+ await expect(training.locator('[data-notice]')).toHaveText('Checking your calendar…')
+ await expect.poll(()=>page.evaluate(()=>(window as unknown as PracticeWindow).calendarFixture.defer)).toBe(false)
+ if(action==='close'){
+  await training.getByRole('button',{name:'Back to TiQ history',exact:true}).click()
+  await expect(training).toHaveCount(0)
+ }
+ else if(action==='start training')await training.getByRole('button',{name:'Start training',exact:true}).click()
+ else await page.evaluate(()=>document.querySelector<HTMLButtonElement>('[data-preview-owner]')!.click())
+ await page.evaluate(()=>{(window as unknown as PracticeWindow).calendarFixture.release()})
+ // Let the held request and its owner re-check settle before asserting no child opened.
+ await page.waitForTimeout(150)
+ await expect(page.getByRole('dialog',{name:'Your calendar',exact:true})).toHaveCount(0)
+ expect(await page.evaluate(()=>(window as unknown as PracticeWindow).calendarFixture.personal)).toHaveLength(0)
+ if(action==='start training')await expect(training.getByLabel('Your training note',{exact:true})).toBeVisible()
+})
 
 for(const width of [320,390])test(`TiQ practice opens the matching drill and returns to the exact comparison at ${width}px`,async({page,server},info)=>{
   await page.setViewportSize({width,height:844})

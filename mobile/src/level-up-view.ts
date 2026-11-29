@@ -9,7 +9,9 @@ import {openSharedTactics} from './shared-tactics-view'
 import {trainingPlansHtml,trainingCoachWorkHtml,trainingCoachCueHtml,trainingInboxLaunches,trainingWeekPracticeReceiptHtml,weeklyDrillKey,type SavedWeekPractice} from './training-inbox-view'
 import {getWeeklyLevelUpPlanProgress,getWeeklyLevelUpPlanReps,type WeeklyLevelUpPlan} from '../../lib/level-up/weekly-plan'
 import {calendarWeeklyRepKey,notifyCalendarWeeklyRepChange,readScheduledPracticeLinks,syncCalendarWeeklyRepProgress,type CalendarWeeklyRep} from './calendar-weekly-reps'
-import {matchTargetLimit,readScorecardPractice,scorecardFocusOptions,type ScorecardPractice} from '../../lib/level-up/scorecard-practice'
+import {matchTargetLimit,readScorecardPractice,scorecardFocusOptions,calendarPracticeFocusVersion,type ScorecardPractice} from '../../lib/level-up/scorecard-practice'
+import {tiqSkills} from '../../lib/tiq-assessment-skills'
+import {calendarRequest,localCalendarDate} from './calendar-data'
 import {formatWeekdayDate} from '../../lib/captain-formatters'
 import {openCalendar} from './calendar-view'
 import {loadTrainingChoices,saveTrainingChoices,chooseTrainingIdentity,emptyTrainingChoices,trainingPlanHtml,trainingIdentity} from './training-identity'
@@ -198,6 +200,7 @@ export function openLevelUp(client:SupabaseClient,owner:string,current:()=>boole
  let coachEditor:ReturnType<typeof openCoachCheckIn>|null=null
  let tacticsViewer:ReturnType<typeof openSharedTactics>|null=null
  let practiceCalendar:ReturnType<typeof openCalendar>|null=null
+ let checkingPracticeCalendar=false
  let weekPending:WeeklyChange|null=null,weekBusy=false,weekAttempted=false,weekConflict=false,weekLeaving=false,weekNotice='',plansVersion=0,coachVersion=0
  let reviewingScheduledPractice=false
  let pausedInBackground=false
@@ -380,9 +383,11 @@ export function openLevelUp(client:SupabaseClient,owner:string,current:()=>boole
  </li>`).join('')}</ul>`
  const targetNote=()=>matchPractice?`Practice target: ${matchPractice.target.trim()}`:''
  const canWarmUp=(card:LevelUpCard)=>Boolean(launch?.starterWarmup&&launch.cardId===card.id&&!cardFromInbox&&!cardFromPlan&&!cardFromProgress&&!practiceModule)
+ const assessmentPractice=(card:LevelUpCard)=>launch?.returnTo?.context==='assessment'&&launch.cardId===card.id&&tiqSkills.some(skill=>skill.drill.id===card.id)
+  ?{cardId:card.id,target:launch.returnTo.target}:null
  const drillScreenHtml=(card:LevelUpCard)=>{
   const warmup=canWarmUp(card)
-  const canSchedule=Boolean(scorecardStart&&matchPractice)
+  const canSchedule=Boolean(scorecardStart&&matchPractice||assessmentPractice(card))
   const feedback=`<p role="status" data-notice>${html(notice)}</p>`
   const footerNote=warmup
    ?`<p id="training-warmup-help">Use the timer for this visit.${allowed===true?'':` Save practice to your history with ${MEMBERSHIP_TIERS.player_plus.name}.`}</p>${accessError?trainingAccessHtml():''}`
@@ -409,7 +414,7 @@ export function openLevelUp(client:SupabaseClient,owner:string,current:()=>boole
     ${canSchedule?feedback:''}
     ${footerNote}
     ${allowed===true||!warmup?`<button type="button" data-start ${allowed!==true?'disabled':''}>Start training</button>`:''}
-    ${canSchedule?'<button type="button" class="secondary" data-schedule-match-practice aria-haspopup="dialog">Schedule practice</button>':''}
+    ${canSchedule?`<button type="button" class="secondary" data-schedule-match-practice aria-haspopup="dialog"${checkingPracticeCalendar?' disabled':''}>Schedule practice</button>`:''}
     ${warmup?`<button type="button" ${allowed===true?'class="secondary" ':''}data-start-warmup aria-describedby="training-warmup-help">Start warm-up</button>`:''}
    </footer>`
  }
@@ -611,13 +616,39 @@ export function openLevelUp(client:SupabaseClient,owner:string,current:()=>boole
    if(button)button.focus();else focus()
   })
   const scheduleMatchPractice=dialog.querySelector<HTMLButtonElement>('[data-schedule-match-practice]')
-  if(scheduleMatchPractice)scheduleMatchPractice.onclick=()=>{
-   if(!active()||!selected||!matchPractice||practiceCalendar?.isOpen())return
+  if(scheduleMatchPractice)scheduleMatchPractice.onclick=async()=>{
+   if(!active()||!selected||checkingPracticeCalendar||scheduleMatchPractice.disabled||practiceCalendar?.isOpen())return
+   const card=selected,assessment=assessmentPractice(card)
+   if(!matchPractice&&!assessment)return
    let practiceFocus:ScorecardPractice
-   try{practiceFocus=readScorecardPractice(matchPractice)}
+   try{practiceFocus=readScorecardPractice(matchPractice??assessment)}
    catch{notice='Enter a practice target before scheduling.';render();dialog.querySelector<HTMLInputElement>('[data-match-target]')?.focus();return}
+   if(assessment){
+    checkingPracticeCalendar=true
+    scheduleMatchPractice.disabled=true
+    notice='Checking your calendar…'
+    const paintNotice=()=>{const status=dialog.querySelector('[data-notice]');if(status)status.textContent=notice}
+    paintNotice()
+    try{
+     const today=localCalendarDate()
+     const result=await calendarRequest(client,owner,active,{from:today,to:today})
+     if(result.practiceFocusVersion!==calendarPracticeFocusVersion)throw Error()
+    }catch{
+     if(active()&&phase==='card'&&selected===card){notice='Practice scheduling isn’t available right now. Try again later.';paintNotice()}
+     return
+    }finally{
+     checkingPracticeCalendar=false
+     if(active()){
+      const button=dialog.querySelector<HTMLButtonElement>('[data-schedule-match-practice]')
+      if(button)button.disabled=false
+      if(notice==='Checking your calendar…'){notice='';paintNotice()}
+     }
+    }
+    if(!active()||!scheduleMatchPractice.isConnected||phase!=='card'||selected!==card)return
+    notice='';paintNotice()
+   }
    practiceCalendar=openCalendar(client,owner,active,scheduleMatchPractice,{
-    practiceTitle:selected.title,practiceFocus,
+    practiceTitle:card.title,practiceFocus,
     onClose:changed=>{
      practiceCalendar=null
      if(!active())return

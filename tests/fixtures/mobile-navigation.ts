@@ -2,7 +2,7 @@ import {coachUnreadFixture,coachUnreadCounts,coachUnreadMessages} from './mobile
 import {coachAlertFixture} from './mobile-coach-alerts'
 import {nativeCoachAlertFixture} from './mobile-native-coach-alerts'
 import {coachChatFixture,coachChatPreview} from './mobile-coach-chats'
-import {calendarFixture,calendarPreview} from './mobile-calendar'
+import {calendarFixture,calendarPreview,calendarPracticeFixture} from './mobile-calendar'
 import {openSyntheticLink} from './mobile-navigation-app'
 import {calendarTeamFixture,calendarTeamPreview} from './mobile-calendar-practices'
 import {practiceRsvpPath} from '../../lib/captain-practice-rsvp'
@@ -268,7 +268,7 @@ const chatSafetyFixture={actions:[] as Record<string,string>[],failNextReport:fa
 Object.assign(window,{chatSafetyFixture})
 Object.assign(window,{firstPartyTeamFixture,setupFixture,manualScheduleFixture,teamResultFixture})
 Object.assign(window,{chatUnreadFixture,matchDayFixture,calendarTeamFixture,coachChatFixture,coachUnreadFixture,coachAlertFixture,nativeCoachAlertFixture})
-Object.assign(window,{navigationFixture:fixtureState,calendarFixture,calendarPaths,clearSyntheticCoachCache:clearCoachDeviceData,openSyntheticLink,updatesFixture,firstPartyUpdatesFixture,refreshNavigationSession,switchNavigationOwner,labProfileFixture,labDataReads,personalMatchFixture})
+Object.assign(window,{navigationFixture:fixtureState,calendarFixture,calendarPracticeFixture,calendarPaths,clearSyntheticCoachCache:clearCoachDeviceData,openSyntheticLink,updatesFixture,firstPartyUpdatesFixture,refreshNavigationSession,switchNavigationOwner,labProfileFixture,labDataReads,personalMatchFixture})
 window.fetch=async(input,init)=>{
  const tiqUrl=new URL(typeof input==='string'?input:input instanceof URL?input.href:input.url,location.href)
  if(tiqUrl.pathname==='/api/mobile/email'&&new URL(location.href).searchParams.has('launch-audit'))return Response.json({ok:true},{status:202})
@@ -875,7 +875,7 @@ window.fetch=async(input,init)=>{
   const match=readReviewedNextMatch(nextMatch)
   const include=new Headers(init?.headers).get(calendarTeamMatchesHeader)==='1'
   const teamMatches=include&&enabled&&revision&&match?[{roomId:chatRoomId,revision,match,scope:chatTeam}]:undefined
-  const response=await calendarPreview(init?.method||'GET',url,init?.body,teamMatches)
+  const response=await calendarPreview(init?.method||'GET',url,init?.body,teamMatches,init?.headers)
   const hit=playerChatFixture.confirmedHit??playerChatFixture.hit,from=url.searchParams.get('from'),to=url.searchParams.get('to')
   if(response.ok&&hit?.status==='accepted'&&from&&to&&hit.date>=from&&hit.date<=to&&new Headers(init?.headers).get(chatHitsHeader)==='1'){
    return Response.json({...await response.json(),chatHits:[{...hit,partner:'Jamie'}]})

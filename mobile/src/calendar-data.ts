@@ -16,7 +16,7 @@ import {hittingPlanCourt} from './explore-court-catalog'
 import {chatHitsHeader,readCalendarChatHits,type CalendarChatHit} from '../../lib/chat-hit-contract'
 import {listedHittingClub} from '../../lib/hitting-clubs'
 import {coachId} from '../../lib/native-coach-contract'
-import type {ScorecardPractice} from '../../lib/level-up/scorecard-practice'
+import {calendarPracticeFocusHeader,calendarPracticeFocusVersion,type ScorecardPractice} from '../../lib/level-up/scorecard-practice'
 import type {CalendarWeeklyRep} from './calendar-weekly-reps'
 
 export function readCalendarItem(raw:unknown):PlayerCalendarItem|null{
@@ -62,7 +62,7 @@ export async function calendarRequest(client:SupabaseClient,owner:string,current
  const own=async()=>{const {data,error}=await client.auth.getSession();if(error||!current()||data.session?.user.id!==owner||!data.session.access_token)throw Error('Sign in again to open your calendar.');return data.session}
  const session=await own()
  const endpoint=firstPartyBuild?'https://www.tenaceiq.com/api/mobile/first-party/calendar':'https://www.tenaceiq.com/api/mobile/calendar'
- const headers:Record<string,string>={Authorization:'Bearer '+session.access_token,'Cache-Control':'no-store'}
+ const headers:Record<string,string>={Authorization:'Bearer '+session.access_token,'Cache-Control':'no-store',[calendarPracticeFocusHeader]:String(calendarPracticeFocusVersion)}
  if(intent)headers['Content-Type']='application/json'
  else if(firstPartyBuild&&query.from&&query.to){headers[calendarTeamMatchesHeader]='1';headers[chatHitsHeader]='1'}
  const result=await send({url:endpoint+(Object.keys(query).length?'?'+new URLSearchParams(query):''),headers,...(intent?{data:intent}:{}),webFetchExtra:{cache:'no-store'},disableRedirects:true,responseType:'json',connectTimeout:12000,readTimeout:30000})

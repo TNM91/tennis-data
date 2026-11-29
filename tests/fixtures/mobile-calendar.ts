@@ -2,11 +2,14 @@ import {localCalendarDate,shiftCalendarDay} from '../../mobile/src/calendar-data
 import {personalDraft,calendarIntent,firstPartyPersonalCalendarId,type CalendarDraft,type CalendarTeamMatch} from '../../lib/native-calendar-contract'
 import type {PlayerCalendarItem} from '../../lib/player-calendar-items'
 import {trainingCoachCalendarPreview} from './mobile-training-inbox'
+import {calendarPracticeFocusHeader} from '../../lib/level-up/scorecard-practice'
+export const calendarPracticeFixture={version:2 as number|null}
 const owner='11111111-1111-4111-8111-111111111111',today=localCalendarDate(),updated='2026-10-31T10:00:00.123456+00:00'
 export const calendarFixture={fail:false,failAgendaReads:0,failRangeEnd:'',loseWrite:false,defer:false,release:()=>{},requests:[] as {method:string;query:string;body:unknown}[],personal:[{id:'player-calendar-aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',title:'Serve + first ball',date:shiftCalendarDay(today,-7),time:'18:00',location:'Northside courts',kind:'practice',recurrenceRule:'FREQ=WEEKLY',availabilityStatus:'',createdAt:updated,updatedAt:updated,venueDirectoryId:'',venuePreferenceId:''}] as PlayerCalendarItem[],competitions:[{id:'league:city-league:match-one',kind:'league',eventType:'match',competitionId:'city-league',competitionName:'City League',title:'City League: vs Riverside Rally — doubles under the lights',date:today,time:'19:30',location:'Northside Tennis Center · Court 3',opponent:'Riverside Rally',detail:'Week 4',href:'',status:'Confirmed',responseStatus:'',responseUpdatedAt:'',responseIsStale:false}],coach:[{id:'coach-lesson-one',title:'Lesson: Jordan Lee',date:today,time:'08:30',location:'Court 2',detail:'Focus: return position',kind:'lesson'}]}
-export async function calendarPreview(method:string,url:URL,body:unknown,teamMatches?:CalendarTeamMatch[]){
+export async function calendarPreview(method:string,url:URL,body:unknown,teamMatches?:CalendarTeamMatch[],headers?:HeadersInit){
  const intent=body?JSON.parse(String(body)):null;calendarFixture.requests.push({method,query:url.search,body:intent})
- const scoped=url.pathname==='/api/mobile/first-party/calendar',scope=scoped?{releaseScope:'first-party'}:{}
+ const scoped=url.pathname==='/api/mobile/first-party/calendar',scope={...(scoped?{releaseScope:'first-party'}:{}),
+  ...(new Headers(headers).get(calendarPracticeFocusHeader)==='2'&&calendarPracticeFixture.version===2?{practiceFocusVersion:2}:{})}
  if(calendarFixture.defer){calendarFixture.defer=false;await new Promise<void>(resolve=>{calendarFixture.release=resolve})}
  if(calendarFixture.fail){calendarFixture.fail=false;return Response.json({ok:false},{status:503})}
  if(method==='POST'){

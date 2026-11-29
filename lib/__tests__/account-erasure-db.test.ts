@@ -3,6 +3,7 @@ import {PGlite} from '@electric-sql/pglite'
 import {readFile} from 'node:fs/promises'
 import {teamResultScorecardKey} from '../team-results-contract'
 import {hittingPlanStart} from '../hitting-plan'
+import {tiqSkills} from '../tiq-assessment-skills'
 type Result={ok:boolean;blocked?:string;job:{id:string;account_id:string;lease_token:string}|null;objects?:unknown[];request?:{id:string}}
 const a='11111111-1111-4111-8111-111111111111',b='22222222-2222-4222-8222-222222222222',room='33333333-3333-4333-8333-333333333333',message='44444444-4444-4444-8444-444444444444'
 it.each(['LF','CRLF'] as const)('automates only consented exact-owner erasure across the audited FK graph (%s checkout)',async newline=>{
@@ -37,6 +38,8 @@ it.each(['LF','CRLF'] as const)('automates only consented exact-owner erasure ac
   await db.exec(await readSql(new URL('../../supabase/migrations/20261119000200_native_lineup_publication.sql',import.meta.url)))
   await db.exec(await readSql(new URL('../../supabase/migrations/20261120000100_native_tiq_account_history.sql',import.meta.url)))
   await db.exec(await readSql(new URL('../../supabase/migrations/20261120000200_native_tiq_growth.sql',import.meta.url)))
+  await db.exec(await readSql(new URL('../../supabase/migrations/20261128000100_tiq_practice_calendar.sql',import.meta.url)))
+  expect((await db.query('select account_erasure_catalog_ready() ok')).rows).toEqual([{ok:true}])
   await db.exec(`insert into auth.users values('${a}','a@example.test',now()),('${b}','b@example.test',now());insert into profiles(id,email,role) values('${a}','a@example.test','member'),('${b}','b@example.test','admin');insert into auth.sessions(user_id) values('${a}');insert into internal_conversations(id,created_by_user_id,metadata) values('${room}','${a}','{"teamName":"Aces"}');insert into internal_messages(id,conversation_id,sender_user_id,body) values('${message}','${room}','${b}','Keep my message');insert into internal_messages(conversation_id,sender_user_id,body) values('${room}','${a}','Erase my message');insert into internal_conversations(id,created_by_user_id) values('66666666-6666-4666-8666-666666666666','${a}');insert into team_chat_rooms(conversation_id,parent_conversation_id,created_by) values('66666666-6666-4666-8666-666666666666','${room}','${a}');insert into clubs(id,owner_user_id) values('55555555-5555-4555-8555-555555555555','${b}');insert into club_groups(club_id,created_by_user_id) values('55555555-5555-4555-8555-555555555555','${a}');insert into product_usage_events(user_id) values('${a}');`)
 
   await db.query('insert into internal_notification_preferences(profile_id,native_coach_alerts_enabled) values($1,true),($2,false)',[a,b])
@@ -121,6 +124,16 @@ it.each(['LF','CRLF'] as const)('automates only consented exact-owner erasure ac
   await db.query(`insert into player_calendar_items(id,player_user_id,title,kind,practice_focus)
     values ($1,$2,'Return Depth Lane','practice','{"cardId":"return-depth-lane","target":"Land six deep returns"}')`,[practiceId,a])
   await expect(db.query("update player_calendar_items set practice_focus='{}' where id=$1",[practiceId])).rejects.toMatchObject({code:'23514'})
+  for(const skill of tiqSkills){
+   const focus={cardId:skill.drill.id,target:skill.target}
+   await db.query('update player_calendar_items set practice_focus=$2 where id=$1',[practiceId,JSON.stringify(focus)])
+   expect((await db.query('select practice_focus from player_calendar_items where id=$1',[practiceId])).rows).toEqual([{practice_focus:focus}])
+  }
+  for(const invalid of [[],{cardId:'unknown',target:'Practice'},{cardId:'serve-target-call'},
+   {cardId:'serve-target-call',target:' '},{cardId:'serve-target-call',target:'x'.repeat(161)},
+   {cardId:'serve-target-call',target:'Private\nnotes'},{cardId:'serve-target-call',target:'Practice',answers:{serve:3}}]){
+   await expect(db.query('update player_calendar_items set practice_focus=$2 where id=$1',[practiceId,JSON.stringify(invalid)])).rejects.toMatchObject({code:'23514'})
+  }
 
   const direct='87777777-7777-4777-8777-777777777771',playedHit='87777777-7777-4777-8777-777777777772'
   const cancelledHit='87777777-7777-4777-8777-777777777773',futureHit='87777777-7777-4777-8777-777777777774'

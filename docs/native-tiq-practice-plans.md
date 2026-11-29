@@ -72,6 +72,20 @@ Owner-level transaction locking enforces one active plan. Revision checks preven
 
 Plan, comparison, older-history and attention requests occur on opening or deliberate refresh. The roster overview uses one bounded RPC rather than a request per student. There is no background polling or automatic sharing.
 
+## Scheduling from a TiQ comparison
+
+Open a skill in the player's assessment comparison, open its drill, then choose **Schedule practice**. All six skills retain their exact drill and court target. The existing calendar editor offers a date, optional time and location, followed by review and **Save private practice**. Cancel uses the calendar's discard confirmation. Returning keeps the original comparison; opening the saved calendar event reopens its drill and target.
+
+Scheduling creates a private calendar entry only. It does not record a completed session, change TiQ, share an assessment, book a court or message a team. Saved-entry recovery reuses the existing operation ID. Closing training, starting a session or changing accounts during the capability read prevents a late editor from opening.
+
+Apply `20261128000100_tiq_practice_calendar.sql` before deploying the calendar API changes, then distribute the native candidate. The migration expands the existing private drill allowlist without adding columns, policies, grants or account-erasure catalog markers. The API preserves all stored focus data, while omitting newer drill IDs from responses to older binaries so their calendars remain readable. Older clients can reschedule these entries without losing the server-held focus.
+
+New clients send `X-TenAceIQ-Practice-Focus: 2`. A deliberate TiQ scheduling tap makes one bounded authenticated calendar read to confirm backend support before opening the editor. An older or unavailable backend leaves the drill open with a retry message and makes no write. Existing scorecard scheduling keeps its four focus choices and existing request flow. There is no polling or new service.
+
+This follow-up is queued for a subsequent beta. Local verification does not establish a live migration, API deployment, store upload or physical-device acceptance; the submitted Apple review stays unchanged.
+
+Local verification passed lint, TypeScript, 6,643 unit checks across 1,129 files, extension syntax, the production build, and both prepared native packages' source/resource checks. The 142-case TiQ phone run passed 140 cases and exposed two test selectors that still expected Close instead of Back to TiQ history. After correcting the selector and waiting for the held request, all six late-response cases passed in Chromium and mobile WebKit. Four existing scorecard-practice regressions also passed. The 320px larger-text drill footer and calendar form were visually inspected. Evidence is in `output/tiq-practice-calendar-20261128/`; release CI and device acceptance remain separate.
+
 ## Verification and rollout
 
 Run the focused database/contract/route tests, `tests/playwright.tiq-growth.config.ts`, the affected native navigation and assessment suites, then the repository's full verification. The launch audit uses current native components, synthetic account/email services and isolated PostgreSQL migrations. It does not establish real email delivery, physical iPhone alerts, StoreKit acceptance or a live migration.

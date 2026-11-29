@@ -4,6 +4,8 @@ import {calendarDraft,calendarIntent,calendarRange,personalDraft,type NativeCale
 import {calendarWindow,calendarOccurrences,calendarExport,readCalendar,calendarRequest,isCurrentCalendarOccurrence,calendarCoachAssignmentId} from '../../mobile/src/calendar-data'
 import {writeCalendarPersonal,loadNativeCalendar,respondNativeCalendar} from '../native-calendar'
 import {hittingPlanConfirmed} from '../hitting-plan'
+import {tiqSkills} from '../tiq-assessment-skills'
+import {calendarPracticeFocusHeader} from '../level-up/scorecard-practice'
 const owner='11111111-1111-4111-8111-111111111111',other='22222222-2222-4222-8222-222222222222',stamp='2026-10-31T10:00:00.123456+00:00'
 const draft=()=>({id:'player-calendar-aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',title:'Serve + first ball',date:'2026-10-31',time:'18:00',location:'Court 2',kind:'practice' as const,recurrenceRule:'' as const,availabilityStatus:'' as const,venueDirectoryId:'',venuePreferenceId:''})
 const item=()=>({...draft(),createdAt:stamp,updatedAt:stamp})
@@ -67,7 +69,7 @@ describe('calendar transport and owned writes',()=>{
  it('pins the original token, disables redirects, and rejects an account switch after transport',async()=>{
   const c=db(()=>json([]));const session=vi.spyOn(c.client.auth,'getSession').mockResolvedValue({data:{session:{user:{id:owner},access_token:'token-A'}},error:null} as never)
   const send=vi.fn(async(options:import('@capacitor/core').HttpOptions)=>({status:200,data:{ok:true,...snapshot()},headers:{},url:options.url}));await calendarRequest(c.client,owner,()=>true,snapshot().range,undefined,send)
-  expect(send.mock.calls[0][0]).toMatchObject({disableRedirects:true,headers:{Authorization:'Bearer token-A','Cache-Control':'no-store'},readTimeout:30000})
+  expect(send.mock.calls[0][0]).toMatchObject({disableRedirects:true,headers:{Authorization:'Bearer token-A','Cache-Control':'no-store',[calendarPracticeFocusHeader]:'2'},readTimeout:30000})
   send.mockImplementation(async()=>{session.mockResolvedValue({data:{session:{user:{id:other},access_token:'token-B'}},error:null} as never);return {status:200,data:{ok:true,...snapshot()},headers:{},url:''}})
   await expect(calendarRequest(c.client,owner,()=>true,{},undefined,send)).rejects.toThrow('Sign in again')
  })
@@ -104,8 +106,8 @@ describe('calendar transport and owned writes',()=>{
   expect(h.calls.every(call=>call.url.searchParams.get('player_user_id')==='eq.'+owner)).toBe(true)
   expect(()=>calendarDraft({...plan,date:'2027-03-14',time:'02:30'})).toThrow('valid Central start time')
  })
- it('keeps the drill and private target when rescheduling an account practice',async()=>{
-  const practiceFocus={cardId:'return-depth-lane',target:'Land six deep returns'}
+ it.each(tiqSkills)('keeps the $skill drill and private target when an older app reschedules practice',async skill=>{
+  const practiceFocus={cardId:skill.drill.id,target:skill.target}
   const entry=calendarDraft({...draft(),title:'Return Depth Lane',practiceFocus})
   let saved={...row(),title:entry.title,practice_focus:entry.practiceFocus}
   const h=db(call=>{

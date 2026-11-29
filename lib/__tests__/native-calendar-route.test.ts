@@ -10,11 +10,61 @@ import {CalendarFault,loadNativeCalendar,calendarPersonal,writeCalendarPersonal,
 import {loadFirstPartyCalendarCompetitions} from '../first-party-calendar'
 import {loadCalendarTeamMatches} from '../first-party-team-schedule'
 import {calendarTeamMatchesHeader,TEAM_MATCH_DATES_UNAVAILABLE} from '../native-calendar-contract'
+import {calendarPracticeFocusHeader,scorecardFocusOptions} from '../level-up/scorecard-practice'
+import {tiqSkills} from '../tiq-assessment-skills'
+import type {PlayerCalendarItem} from '../player-calendar-items'
 const base='https://synthetic.invalid/api/mobile/calendar',window='?from=2026-10-26&to=2026-11-01'
 const draft={id:'player-calendar-aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',title:'Practice',date:'2026-10-31',time:'',location:'',kind:'practice',recurrenceRule:'',availabilityStatus:'',venueDirectoryId:'',venuePreferenceId:''}
 const post=(body:unknown,query='',type='application/json')=>new Request(base+query,{method:'POST',headers:{'Content-Type':type},body:JSON.stringify(body)})
 beforeEach(()=>{state.verified=true;vi.clearAllMocks();vi.mocked(loadNativeCalendar).mockResolvedValue({owner:state.owner,range:{from:'2026-10-26',to:'2026-11-01'},personal:[],competitions:[],coach:[],warnings:[]});vi.mocked(calendarPersonal).mockResolvedValue(null);vi.mocked(writeCalendarPersonal).mockResolvedValue({item:null})})
 afterEach(()=>vi.unstubAllEnvs())
+
+describe.each([{name:'standard',get:GET,post:POST},{name:'first-party',get:scopedGet,post:scopedPost}])('$name practice calendar compatibility',api=>{
+ const headers={[calendarPracticeFocusHeader]:'2'}
+ const stamp='2026-10-31T12:00:00Z'
+ it.each(tiqSkills)('keeps $skill practice usable on older builds without discarding its stored focus',async skill=>{
+  const focus={cardId:skill.drill.id,target:skill.target}
+  const item={...draft,kind:'practice',recurrenceRule:'',availabilityStatus:'',createdAt:stamp,updatedAt:stamp,practiceFocus:focus} as PlayerCalendarItem
+  const original={owner:state.owner,range:{from:'2026-10-26',to:'2026-11-01'},personal:[item],competitions:[],coach:[],warnings:[]}
+  vi.mocked(loadNativeCalendar).mockResolvedValue(original)
+  vi.mocked(calendarPersonal).mockResolvedValue(item)
+  vi.mocked(writeCalendarPersonal).mockResolvedValue({item})
+  const legacyHasFocus=scorecardFocusOptions.some(option=>option.cardId===focus.cardId)
+  for(const modern of [false,true]){
+   const init=modern?{headers}:undefined
+   const rangeReply=await api.get(new Request(base+window,init))
+   expect(rangeReply.headers.get('Cache-Control')).toBe('private, no-store')
+   const range=await rangeReply.json()
+   const exact=await (await api.get(new Request(base+'?item='+draft.id,init))).json()
+   const reschedule=post({action:'update',item:{...draft,date:'2026-11-01'},expectedUpdatedAt:stamp})
+   if(modern)reschedule.headers.set(calendarPracticeFocusHeader,'2')
+   const written=await (await api.post(reschedule)).json()
+   for(const entry of [range.personal[0],exact.item,written.item]){
+    expect(entry.title).toBe(draft.title)
+    if(modern||legacyHasFocus)expect(entry.practiceFocus).toEqual(focus)
+    else expect(entry).not.toHaveProperty('practiceFocus')
+   }
+   if(modern)expect(range.practiceFocusVersion).toBe(2)
+   else expect(range).not.toHaveProperty('practiceFocusVersion')
+  }
+  expect(item.practiceFocus).toEqual(focus)
+  expect(original.personal[0]).toBe(item)
+ })
+ it('requires the capability for new drill writes and rejects forged focus data before storage',async()=>{
+  const item={...draft,practiceFocus:{cardId:'serve-target-call',target:'Call ten serve targets.'}}
+  expect((await api.post(post({action:'create',item}))).status).toBe(400)
+  expect(writeCalendarPersonal).not.toHaveBeenCalled()
+  const request=post({action:'create',item});request.headers.set(calendarPracticeFocusHeader,'2')
+  expect((await api.post(request)).status).toBe(200)
+  expect(writeCalendarPersonal).toHaveBeenCalledWith(state.client,state.owner,expect.objectContaining({item}))
+  vi.mocked(writeCalendarPersonal).mockClear()
+  for(const practiceFocus of [{...item.practiceFocus,cardId:'unknown'},{...item.practiceFocus,target:' '},{...item.practiceFocus,owner:'other'}]){
+   const invalid=post({action:'create',item:{...item,practiceFocus}});invalid.headers.set(calendarPracticeFocusHeader,'2')
+   expect((await api.post(invalid)).status).toBe(400)
+  }
+  expect(writeCalendarPersonal).not.toHaveBeenCalled()
+ })
+})
 describe('native calendar API boundaries',()=>{
  it('requires a verified account for reads and writes and makes private responses non-cacheable',async()=>{
   state.verified=false
