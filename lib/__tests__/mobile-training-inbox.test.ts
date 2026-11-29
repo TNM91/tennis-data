@@ -1,7 +1,7 @@
 import {describe,it,expect,vi} from 'vitest'
 import type {SupabaseClient} from '@supabase/supabase-js'
 import {parseTrainingPlans,parseTrainingCoachWork,loadTrainingPlans,loadTrainingCoachWork,trainingCoachFeedback,type TrainingInboxSend} from '../../mobile/src/training-inbox-data'
-import {trainingInboxLaunches,trainingPlansHtml,trainingCoachWorkHtml,trainingCoachCueHtml,trainingPackRepHtml} from '../../mobile/src/training-inbox-view'
+import {trainingInboxLaunches,trainingPlansHtml,trainingCoachWorkHtml,trainingCoachCueHtml,trainingPackRepHtml,trainingWeekRepHtml} from '../../mobile/src/training-inbox-view'
 import {CALENDAR_WEEKLY_REP_CHANGED,clearCalendarWeeklyReps,readCalendarWeeklyReps,saveCalendarWeeklyRep,syncCalendarWeeklyRepProgress} from '../../mobile/src/calendar-weekly-reps'
 const owner='owner',date='2026-10-25T06:00:00Z',identity='relentless-competitor-4-0'
 const rep=(id='r1',focusId='split-step-rhythm')=>({id,kind:'repeat',focusId,identitySlug:identity,label:'Repeat',title:'Split-step rhythm',detail:'Recover after contact.',href:'/level-up/'+identity+'?focus='+focusId,completedAt:null})
@@ -10,6 +10,30 @@ const work=()=>({ok:true,coachLinks:[{id:'link',playerUserId:owner,identitySlug:
 const client=(id=owner)=>({auth:{getSession:async()=>({data:{session:{user:{id},access_token:'synthetic'}},error:null})}} as unknown as SupabaseClient)
 const response=(data:unknown,status=200)=>({data,status,headers:{},url:''})
 describe('native training inbox',()=>{
+ it('carries the exact resolved weekly title and instructions, retaining original positions without guessing unsupported cards',()=>{
+  const raw={...plan(),reps:[rep('written','retired-card'),{...rep(),title:'Forehand recovery',detail:'Recover to the right.'},{...rep('r2'),title:'Backhand recovery',detail:'Recover to the left.'}]}
+  const parsed=parseTrainingPlans({ok:true,plans:[raw]}),before=JSON.stringify(parsed)
+  const launches=trainingInboxLaunches(parsed,null)
+  expect(launches.map(row=>row.weekRep)).toEqual([
+   {title:'Forehand recovery',detail:'Recover to the right.',weekStart:raw.weekStart,position:2,total:3},
+   {title:'Backhand recovery',detail:'Recover to the left.',weekStart:raw.weekStart,position:3,total:3},
+  ])
+  expect(launches.every(row=>!row.packRep)).toBe(true);expect(JSON.stringify(parsed)).toBe(before)
+  const replacement={...raw,sharedWithCoach:true,studentLinkId:'link',coachUserId:'coach',coachResponse:{action:'replaced',targetRepId:'r1',replacementRep:{...rep('replacement','return-depth-lane'),title:'Wide return',detail:'Return deep, then recover behind the baseline.'},note:'Recover first.',coachUserId:'coach',updatedAt:date,playerReply:null}}
+  const replaced=parseTrainingPlans({ok:true,plans:[replacement]}),snapshot=JSON.stringify(replaced)
+  expect(trainingInboxLaunches(replaced,null)[0]).toMatchObject({key:JSON.stringify(['plan','week','r1']),cardId:'return-depth-lane',weekRep:{title:'Wide return',detail:'Return deep, then recover behind the baseline.',position:2,total:3}})
+  expect(JSON.stringify(replaced)).toBe(snapshot)
+  expect(trainingInboxLaunches([],parseTrainingCoachWork(work(),owner)).every(row=>!row.weekRep)).toBe(true)
+ })
+ it('keeps complete weekly instructions as escaped text, with the saved date and explicit empty-instruction copy',()=>{
+  const value={title:'<script>Recovery</script>',detail:'Line one\n'+('Keep your first move balanced. ').repeat(20),weekStart:'2026-10-19',position:2,total:3}
+  for(const markup of [trainingWeekRepHtml(value),trainingWeekRepHtml(value,{onCourt:true})]){
+   expect(markup).toContain('&lt;script&gt;');expect(markup).not.toContain('<script>')
+   expect(markup).toContain(value.detail);expect(markup).toContain('datetime="2026-10-19"');expect(markup).toContain('Weekly rep · 2 of 3')
+  }
+  expect(trainingWeekRepHtml({...value,detail:''})).toContain('No extra instructions were set for this rep.')
+  expect(trainingWeekRepHtml(null)).toBe('')
+ })
  it('keeps each repeated pack slot’s full target in active and feedback launches without changing source records',()=>{
   const raw=work(),source=raw.assignments[0]
   Object.assign(source.assignment,{levelUpPack:{id:'pack',title:'Return positions',focus:'Spacing',items:[

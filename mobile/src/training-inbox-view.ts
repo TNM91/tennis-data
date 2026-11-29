@@ -10,7 +10,8 @@ import type {TrainingSession} from './level-up-data'
 import {calendarWeeklyRepKey,type ScheduledPracticeLinks} from './calendar-weekly-reps'
 import {assignmentBoardReference} from '../../lib/shared-tactics'
 export type TrainingPackRep={assignment:string;title:string;proof:string;position:number;total:number}
-export type TrainingInboxLaunch={key:string;cardId:string;identitySlug:string;label:string;checkInAssignmentId?:string;coachCue?:string;packRep?:TrainingPackRep}
+export type TrainingWeekRep={title:string;detail:string;weekStart:string;position:number;total:number}
+export type TrainingInboxLaunch={key:string;cardId:string;identitySlug:string;label:string;checkInAssignmentId?:string;coachCue?:string;packRep?:TrainingPackRep;weekRep?:TrainingWeekRep}
 export type SavedWeekPractice=Pick<TrainingSession,'cardId'|'rating'|'elapsedSeconds'>&{key:string}
 const packDrillLimit=30
 const hasDrillCard=(cardId:string)=>LEVEL_UP_CARDS.some(card=>card.id===cardId)
@@ -39,10 +40,14 @@ function weeklyCoachCue(plan:WeeklyLevelUpPlan,repId:string){
 
 export function trainingInboxLaunches(plans:WeeklyLevelUpPlan[],work:TrainingCoachWork|null,feedbackId?:string){
  const launches:TrainingInboxLaunch[]=[]
- for(const plan of plans)for(const rep of getWeeklyLevelUpPlanReps(plan)){
-  if(!hasDrillCard(rep.focusId))continue
-  const coachCue=weeklyCoachCue(plan,rep.id)
-  launches.push({key:weeklyDrillKey(plan.id,rep.id),cardId:rep.focusId,identitySlug:rep.identitySlug,label:rep.title,...(coachCue?{coachCue}:{})})
+ for(const plan of plans){
+  const reps=getWeeklyLevelUpPlanReps(plan)
+  reps.forEach((rep,position)=>{
+   if(!hasDrillCard(rep.focusId))return
+   const coachCue=weeklyCoachCue(plan,rep.id)
+   launches.push({key:weeklyDrillKey(plan.id,rep.id),cardId:rep.focusId,identitySlug:rep.identitySlug,label:rep.title,
+    weekRep:{title:rep.title,detail:rep.detail,weekStart:plan.weekStart,position:position+1,total:reps.length},...(coachCue?{coachCue}:{})})
+  })
  }
  for(const assignment of work?.assignments??[]){
   const {cardId}=assignment.assignment
@@ -192,6 +197,15 @@ function assignmentCard(a:CoachAssignment,work:TrainingCoachWork,now:Date,featur
   ${checkIn?`<h3>Your recorded check-in</h3><p>${html(checkIn.recap)}</p><p>${html(checkIn.evidence)}</p>`:''}
   ${drillButton||checkInButton||tacticsButton?`<div class="training-assignment-actions">${tacticsButton}${drillButton}${checkInButton}</div>`:''}
  </section>`
+}
+
+export function trainingWeekRepHtml(rep:TrainingWeekRep|null,options:{onCourt?:boolean}={}){
+ if(!rep)return ''
+ const label=`Weekly rep · ${rep.position} of ${rep.total}`
+ const content=`<h2 data-week-rep-title>${html(rep.title)}</h2><p class="training-week-origin"><time datetime="${html(rep.weekStart)}">Week of ${html(formatWeekdayDate(rep.weekStart))}</time></p><strong>Rep instructions</strong><p data-week-rep-detail>${html(rep.detail||'No extra instructions were set for this rep.')}</p>`
+ return options.onCourt
+  ?`<details class="training-inbox-fold training-week-focus training-court-week-focus" aria-label="Weekly practice rep" data-inbox-fold="court-week-focus"><summary data-session-control="week-focus">${html(label)}<span aria-hidden="true">${html(rep.title)}</span></summary><div>${content}</div></details>`
+  :`<section class="training-week-focus" aria-label="Weekly practice rep"><small class="stat-eyebrow">${html(label)}</small>${content}</section>`
 }
 
 export function trainingPackRepHtml(rep:TrainingPackRep|null,options:{onCourt?:boolean}={}){
