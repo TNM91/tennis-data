@@ -7,8 +7,12 @@ import { loadCalendarTeamMatches } from './first-party-team-schedule'
 import { chatHitsHeader, readCalendarChatHits } from './chat-hit-contract'
 import {calendarPracticeFocusHeader,calendarPracticeFocusVersion,scorecardFocusOptions} from './level-up/scorecard-practice'
 import type {PlayerCalendarItem} from './player-calendar-items'
+import {practiceCompletionHeader} from './practice-completion-contract'
+import {enrichPracticeCompletions} from './practice-completion'
 
 export async function handleNativeCalendar(request: Request, write: boolean, firstParty = false) {
+  const supportsCompletion=firstParty&&request.headers.get(practiceCompletionHeader)==='1'
+  let completionClient:ReturnType<typeof accountClient>|undefined
   const supportsTiqPractice = request.headers.get(calendarPracticeFocusHeader) === String(calendarPracticeFocusVersion)
   const compatibleItem = (item:PlayerCalendarItem|null) => {
     if (!item?.practiceFocus || supportsTiqPractice || scorecardFocusOptions.some(option=>option.cardId===item.practiceFocus!.cardId)) return item
@@ -18,13 +22,20 @@ export async function handleNativeCalendar(request: Request, write: boolean, fir
     delete rest.practiceFocus
     return rest
   }
-  const json = (body:{item?:PlayerCalendarItem|null;personal?:PlayerCalendarItem[];[key:string]:unknown}, status = 200) => accountResponse({
+  const json = async (body:{item?:PlayerCalendarItem|null;personal?:PlayerCalendarItem[];[key:string]:unknown}, status = 200) => {
+   if(supportsCompletion&&completionClient&&status===200&&body.ok===true&&typeof body.owner==='string'){
+    const completionOwner=body.owner
+    if(body.personal)body={...body,personal:await enrichPracticeCompletions(completionClient,completionOwner,body.personal)}
+    if(body.item)body={...body,item:(await enrichPracticeCompletions(completionClient,completionOwner,[body.item]))[0]}
+   }
+   return accountResponse({
     ...body,
     ...(body.item!==undefined?{item:compatibleItem(body.item)}:{}),
     ...(body.personal?{personal:body.personal.map(item=>compatibleItem(item))}:{}),
     ...(supportsTiqPractice&&status===200&&body.ok===true?{practiceFocusVersion:calendarPracticeFocusVersion}:{}),
     ...(firstParty?{releaseScope:'first-party'}:{}),
   }, status, { 'Referrer-Policy': 'no-referrer' })
+  }
   const account = await verifiedAccount(request)
   if (!account) return json({ ok: false }, 401)
   const owner = account.user.id
@@ -53,6 +64,7 @@ export async function handleNativeCalendar(request: Request, write: boolean, fir
   }
   try {
     const client = accountClient(supabaseKey, account.token)
+    completionClient=client
     if (intent?.action === 'respond') {
       const result = firstParty
         ? await respondNativeCalendar(client, owner, intent, loadFirstPartyCalendarCompetitions)

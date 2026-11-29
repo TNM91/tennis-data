@@ -2,6 +2,7 @@ import { isValidCalendarDate } from './calendar-date'
 import { resolveCalendarLocation } from './calendar-location'
 import { hittingPlanStart, isHittingPlanEntry, readHittingPlan, type HittingPlan } from './hitting-plan'
 import { isScorecardPracticeEntry, readScorecardPractice, type ScorecardPractice } from './level-up/scorecard-practice'
+import type {PracticeCompletionSummary} from './practice-completion-contract'
 
 export type PlayerCalendarKind = 'practice' | 'match' | 'lesson' | 'reminder' | 'availability'
 export type PlayerAvailabilityStatus = '' | 'available' | 'unavailable'
@@ -22,6 +23,7 @@ export type PlayerCalendarItem = {
   venuePreferenceId?: string
   hittingPlan?: HittingPlan
   practiceFocus?: ScorecardPractice
+  practiceCompletion?: PracticeCompletionSummary
 }
 
 export type PlayerCalendarItemRow = {
