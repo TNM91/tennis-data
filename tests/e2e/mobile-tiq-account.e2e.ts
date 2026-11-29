@@ -51,14 +51,15 @@ async function practiceFromTiq(page:Page,server:Server,large=false){
  return page.getByRole('dialog',{name:'Level Up training',exact:true})
 }
 
-for(const width of [320,390])test(`TiQ calendar schedules all six exact drills privately at ${width}px`,async({page,server},info)=>{
+// Keep the existing per-test deadline while checking all six drills in smaller journeys.
+for(const width of [320,390])for(const [batch,skills] of [tiqSkills.slice(0,3),tiqSkills.slice(3)].entries())test(`TiQ calendar schedules exact drills batch ${batch+1} privately at ${width}px`,async({page,server},info)=>{
  await page.setViewportSize({width,height:844})
  const training=await practiceFromTiq(page,server,width===320)
  await training.getByRole('button',{name:'Back to TiQ history',exact:true}).click()
  const comparison=page.getByRole('dialog',{name:'Your TiQ history',exact:true})
  const earlier=await comparison.getByLabel('Earlier assessment',{exact:true}).inputValue()
  const later=await comparison.getByLabel('Later assessment',{exact:true}).inputValue()
- for(const [index,focus] of tiqSkills.entries()){
+ for(const [index,focus] of skills.entries()){
   const skill=comparison.locator(`[data-tiq-practice-skill="${focus.id}"]`)
   if(!await skill.evaluate(el=>(el as HTMLDetailsElement).open))await skill.locator('summary').click()
   await skill.getByRole('button',{name:'Open '+focus.drill.title,exact:true}).click()
@@ -98,10 +99,11 @@ for(const width of [320,390])test(`TiQ calendar schedules all six exact drills p
  await page.getByRole('button',{name:'More',exact:true}).click()
  await page.locator('[data-app-destination="calendar"]').click()
  const calendar=page.getByRole('dialog',{name:'Your calendar',exact:true})
- await calendar.getByRole('button',{name:/Serve Target Call/}).first().click()
+ const firstTitle=LEVEL_UP_CARDS.find(card=>card.id===skills[0].drill.id)!.title
+ await calendar.getByRole('button',{name:new RegExp(firstTitle)}).first().click()
  await calendar.getByRole('button',{name:'Open practice drill',exact:true}).click()
- await expect(training.getByRole('heading',{name:'Serve Target Call',exact:true})).toBeVisible()
- await expect(training.getByLabel('Practice target',{exact:true})).toHaveValue(tiqSkills[0].target)
+ await expect(training.getByRole('heading',{name:firstTitle,exact:true})).toBeVisible()
+ await expect(training.getByLabel('Practice target',{exact:true})).toHaveValue(skills[0].target)
 })
 
 for(const failure of ['old API','failed read'] as const)test(`TiQ calendar handles ${failure} without opening an unsavable editor`,async({page,server})=>{
