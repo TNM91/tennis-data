@@ -201,10 +201,21 @@ export function openTiqAccountHistory(client: SupabaseClient, owner: string, cur
             || comparisonSelection?.later !== assessment.id || !tiqProgressComparison(entries, comparisonSelection)) return
           const focus = tiqSkills.find(item => item.id === skill)!
           practice = openLevelUp(client, owner, active, 'catalog', {cardId: focus.drill.id, identitySlug: '',
-            returnTo: {context: 'assessment', label: 'Back to TiQ history', target: focus.target, onReturn: () => {
+            returnTo: {context: 'assessment', label: 'Back to TiQ history', target: focus.target, onReturn: saved => {
               practice = null
               if (!active()) return
-              notice = 'Your comparison is kept. Refresh history to check for newer assessments.'
+              const confirmed = saved?.playerUserId === owner && saved.cardId === focus.drill.id && saved.sharedWithCoach === false
+              const skillHost = button.isConnected ? button.closest<HTMLElement>('[data-tiq-practice-skill]') : null
+              if (confirmed && skillHost && dialog.contains(skillHost)) {
+                const receipt = skillHost.querySelector<HTMLElement>('[data-tiq-practice-receipt]') ?? document.createElement('div')
+                receipt.dataset.tiqPracticeReceipt = ''; receipt.setAttribute('role', 'region'); receipt.setAttribute('aria-label', 'Saved private practice')
+                const date = new Date(saved.completedAt).toLocaleString(undefined, {month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit'})
+                receipt.innerHTML = `<p class="tiq-progress-note"><strong>Practice saved privately</strong><br>${html(focus.drill.title)}<br>
+                  <time datetime="${html(saved.completedAt)}">${html(date)}</time><br>Your TiQ is unchanged.</p>`
+                skillHost.append(receipt)
+              }
+              notice = confirmed ? focus.drill.title + ' saved privately. Your comparison is kept.'
+                : 'Your comparison is kept. Refresh history to check for newer assessments.'
               dialog.querySelector<HTMLElement>('[data-tiq-status]')!.textContent = notice
               const target = button.isConnected ? button : dialog.querySelector<HTMLElement>('.tiq-progress-comparison>summary')
               target?.focus({preventScroll: true}); target?.scrollIntoView({block: 'nearest'})
