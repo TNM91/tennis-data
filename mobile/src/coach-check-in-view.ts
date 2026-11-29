@@ -1,10 +1,9 @@
 import type {SupabaseClient} from '@supabase/supabase-js'
 import {getCoachAssignmentPack,getCoachAssignmentSummary,type CoachAssignment} from '../../lib/coach-storage'
 import type {TrainingCoachLink} from './training-inbox-data'
-import {coachCheckInDraft,submitCoachCheckIn,CoachCheckInError,type CoachCheckIn,type CoachPracticeStats} from './coach-check-in'
-import {trainingTime} from './level-up-model'
+import {coachCheckInDraft,submitCoachCheckIn,CoachCheckInError,coachPracticeStatsText,appendCoachPracticeEvidence,coachCheckInEvidenceLimit,type CoachCheckIn,type CoachPracticeStats} from './coach-check-in'
 import {html} from './match-details'
-const evidenceLimit=300
+const evidenceLimit=coachCheckInEvidenceLimit
 export function openCoachCheckIn(client:SupabaseClient,owner:string,current:()=>boolean,assignment:CoachAssignment,link:TrainingCoachLink,refresh:(saved:boolean)=>void,practice?:CoachPracticeStats,prefill?:{recap:string;evidence:string},discardLabel='Discard and refresh'){
  const dialog=document.createElement('dialog')
  dialog.className='captain-lineup-dialog training-dialog coach-check-in-screen'
@@ -13,10 +12,9 @@ export function openCoachCheckIn(client:SupabaseClient,owner:string,current:()=>
  const proofTarget=getCoachAssignmentSummary(assignment.assignment).expectedEvidence
  const packDrills=getCoachAssignmentPack(assignment.assignment)?.items.filter(item=>item.status!=='skipped').length??0
  const practiceDate=practice?new Date(practice.completedAt).toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'}):''
- const practiceStats=practice?`Self-rated proof ${practice.rating}/5${practice.elapsedSeconds?` · ${trainingTime(practice.elapsedSeconds)} timed`:''}`:''
- const practiceEvidence=practice?`${practice.drillTitle} · ${practiceStats}`:''
+ const practiceStats=practice?coachPracticeStatsText(practice):''
  let disposed=false,busy=false,attempted=false,conflict=false,leaving=false
- let recap=prefill?.recap.slice(0,700)??'',evidence=prefill?.evidence.slice(0,300)??'',notice='',draft:CoachCheckIn|null=null
+ let recap=prefill?.recap.slice(0,700)??'',evidence=prefill?.evidence.slice(0,evidenceLimit)??'',notice='',draft:CoachCheckIn|null=null
  const active=()=>!disposed&&current()
  const dispose=()=>{
   if(disposed)return
@@ -57,7 +55,8 @@ export function openCoachCheckIn(client:SupabaseClient,owner:string,current:()=>
   ${practice?`<div class="coach-check-in-practice">
    <small class="stat-eyebrow">Saved practice · ${html(practiceDate)}</small>
    <div id="coach-practice-stats"><strong>${html(practice.drillTitle)}</strong><p>${html(practiceStats)}</p></div>
-   <button type="button" class="secondary" data-add-practice aria-describedby="coach-practice-stats">Add practice stats</button>
+   ${practice.roundResult?`<p id="coach-practice-rounds" data-coach-practice-rounds><strong>Logged rounds</strong>${html(practice.roundResult)}</p>`:''}
+   <button type="button" class="secondary" data-add-practice aria-describedby="coach-practice-stats${practice.roundResult?' coach-practice-rounds':''}">Add practice stats</button>
   </div>`:''}
   ${statusHtml()}
   <button type="submit">Review check-in</button>
@@ -103,8 +102,9 @@ export function openCoachCheckIn(client:SupabaseClient,owner:string,current:()=>
    evidenceInput.value=evidence
    evidenceInput.oninput=()=>{evidence=evidenceInput.value;notice='';status.textContent=''}
    dialog.querySelector<HTMLButtonElement>('[data-add-practice]')?.addEventListener('click',()=>{
-    const next=evidence.split('\n').includes(practiceEvidence)?evidence:[evidence.trimEnd(),practiceEvidence].filter(Boolean).join('\n')
-    if(next.length<=evidenceLimit){evidence=next;evidenceInput.value=next;notice='Practice stats added to your proof.'}
+    if(!practice||!active()||!evidenceInput.isConnected||!dialog.contains(evidenceInput))return
+    const next=appendCoachPracticeEvidence(evidence,practice)
+    if(next!==null){evidence=next;evidenceInput.value=next;notice='Practice stats added to your proof.'}
     else notice='Make space in your proof to add the practice stats.'
     status.textContent=notice
     evidenceInput.focus()

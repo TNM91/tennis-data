@@ -1,8 +1,10 @@
 import {describe,it,expect,vi} from 'vitest'
 import type {SupabaseClient} from '@supabase/supabase-js'
 import {buildPlayerAssignmentCompletion,type CoachAssignment} from '../coach-storage'
-import {coachCheckInDraft,coachCheckInMatches,findCoachPracticeStats,submitCoachCheckIn,type CoachCheckInSend} from '../../mobile/src/coach-check-in'
+import {coachCheckInDraft,coachCheckInMatches,findCoachPracticeStats,submitCoachCheckIn,appendCoachPracticeEvidence,coachPracticeStatsText,coachCheckInEvidenceLimit,type CoachCheckInSend} from '../../mobile/src/coach-check-in'
 import type {TrainingSession} from '../../mobile/src/level-up-data'
+import {LEVEL_UP_CARDS} from '../level-up/level-up-cards'
+import {drillSessionNote,newDrillPractice} from '../../mobile/src/drill-playbook'
 const a:CoachAssignment={id:'a',studentLinkId:'link',title:'Return depth',focus:'Recover first',dueDate:null,status:'assigned',assignment:{detail:'Keep it deep',coachReview:{note:'Protect this'},futureField:'keep'},updatedAt:'2026-10-25T00:00:00.123456+00:00'},link={id:'link',identitySlug:'pressure-closer-4-0',status:'active'},draft=()=>coachCheckInDraft(a,link,'  Recovered before contact  ','3 deep returns'),saved=()=>({...a,status:'completed' as const,assignment:buildPlayerAssignmentCompletion(a.assignment,draft())}),client=(owner='owner')=>({auth:{getSession:async()=>({data:{session:{user:{id:owner},access_token:'synthetic'}},error:null})}} as unknown as SupabaseClient),response=(data:unknown,status=200)=>({status,data,headers:{},url:''})
 describe('native coach check-in',()=>{
  it('offers only current private stats for the exact single drill and account',()=>{
@@ -15,6 +17,38 @@ describe('native coach check-in',()=>{
   expect(findCoachPracticeStats({...assignment,status:'completed'},[practice],'owner')).toBeUndefined()
   const pack={id:'pack',title:'Return block',focus:'Depth',items:[{cardId:practice.cardId,title:'Footwork',proof:'Recover first',status:'assigned'}]}
   expect(findCoachPracticeStats({...assignment,assignment:{...assignment.assignment,levelUpPack:pack}},[practice],'owner')).toBeUndefined()
+ })
+ it('offers the exact logged version, zero counts and partial-round denominator without copying private text',()=>{
+  for(const card of LEVEL_UP_CARDS.filter(card=>card.playbook))for(const mode of card.playbook!.versions){
+   const practice=newDrillPractice(card,mode.id)!;practice.results[0]='0';practice.results[mode.rounds-1]=String(Math.min(8,mode.reps))
+   const session:TrainingSession={id:'private',playerUserId:'owner',cardId:card.id,focusId:card.id,focusTitle:card.title,drillTitle:'Private renamed drill',rating:4,note:drillSessionNote(card,practice,'A private note never shared.','Practice target: A private calendar target.'),elapsedSeconds:7200,completedAt:'2026-10-26T00:00:00Z',context:'alone',feeling:'ready',accessMode:'player_plus',sharedWithCoach:false,workType:'court'},before=structuredClone(session)
+   const stats=findCoachPracticeStats({...a,assignment:{cardId:card.id}},[session],'owner')!
+   expect(stats.roundResult).toContain(mode.label);expect(stats.roundResult).toContain(card.playbook!.countLabel.toLowerCase());expect(stats.roundResult).toContain(`2 of ${mode.rounds} rounds logged`)
+   expect(JSON.stringify(stats)).not.toMatch(/private note|private calendar|Private renamed/);expect(stats).not.toHaveProperty('note');expect(session).toEqual(before)
+   const evidence=appendCoachPracticeEvidence('',stats)!;expect(evidence).not.toBeNull();expect(evidence.length).toBeLessThanOrEqual(coachCheckInEvidenceLimit)
+  }
+  const card=LEVEL_UP_CARDS.find(card=>card.id==='return-depth-lane')!,practice=newDrillPractice(card,'pressure')!;practice.results[0]='0';practice.results[2]='8'
+  const session={id:'counted',playerUserId:'owner',cardId:card.id,focusId:card.id,rating:0,note:drillSessionNote(card,practice,''),elapsedSeconds:0,completedAt:'2026-10-26T00:00:00Z',sharedWithCoach:false} as TrainingSession
+  expect(findCoachPracticeStats({...a,assignment:{cardId:card.id}},[session],'owner')?.roundResult).toContain('8/20 deep returns · 2 of 3 rounds logged')
+ })
+ it('keeps legacy, missing or inconsistent results out and never substitutes older counts for the latest session',()=>{
+  const card=LEVEL_UP_CARDS.find(card=>card.id==='return-depth-lane')!,practice=newDrillPractice(card,'pressure')!;practice.results[0]='8'
+  const old={id:'old',playerUserId:'owner',cardId:card.id,focusId:card.id,rating:4,note:drillSessionNote(card,practice,'Private.'),elapsedSeconds:75,completedAt:'2026-10-26T00:00:00Z',sharedWithCoach:false} as TrainingSession
+  for(const note of ['Private note only.','8/10 today',old.note.replace('Total 8/10','Total 9/10'),'']){
+   const latest={...old,id:'latest',note,completedAt:'2026-10-27T00:00:00Z'},stats=findCoachPracticeStats({...a,assignment:{cardId:card.id}},[latest,old],'owner')!
+   expect(stats.completedAt).toBe(latest.completedAt);expect(stats).not.toHaveProperty('roundResult')
+  }
+ })
+ it('adds complete stats atomically, preserves proof and avoids duplicates even when only one line is already present',()=>{
+  const practice={drillTitle:'Split-Step Rhythm',rating:0,elapsedSeconds:0,completedAt:'2026-10-26T00:00:00Z',roundResult:'Control · 0/10 clean reps · 1 of 3 rounds logged.'},line=`${practice.drillTitle} · ${coachPracticeStatsText(practice)}`
+  expect(coachPracticeStatsText(practice)).toBe('Self-rated proof 0/5')
+  const expected=`My own cue.\n${line}\n${practice.roundResult}`
+  expect(appendCoachPracticeEvidence('My own cue.',practice)).toBe(expected);expect(appendCoachPracticeEvidence(expected,practice)).toBe(expected)
+  expect(appendCoachPracticeEvidence(`My own cue.\n${line}`,practice)).toBe(expected)
+  expect(appendCoachPracticeEvidence(practice.roundResult,practice)).toBe(`${practice.roundResult}\n${line}`)
+  const alone=appendCoachPracticeEvidence('',practice)!,space=coachCheckInEvidenceLimit-alone.length-1
+  expect(appendCoachPracticeEvidence('x'.repeat(space),practice)?.length).toBe(coachCheckInEvidenceLimit)
+  expect(appendCoachPracticeEvidence('x'.repeat(space+1),practice)).toBeNull();expect(appendCoachPracticeEvidence('x'.repeat(coachCheckInEvidenceLimit),practice)).toBeNull()
  })
  it('freezes a trimmed recap and exact revision, rejecting completed or mismatched work',()=>{const d=draft();expect(d.recap).toBe('Recovered before contact');expect(Object.isFrozen(d.assignment.assignment)).toBe(true);expect(d.assignment.updatedAt).toBe(a.updatedAt);for(const value of [{...a,status:'completed' as const},{...a,studentLinkId:'other'},{...a,assignment:{playerCheckIn:{recap:'Old',evidence:'',completedAt:new Date().toISOString()}}}])expect(()=>coachCheckInDraft(value,link,'Recap','')).toThrow();expect(()=>coachCheckInDraft(a,link,' ','')).toThrow();expect(()=>coachCheckInDraft(a,link,'x'.repeat(701),'')).toThrow()})
  it('confirms the exact check-in and retained assignment/coach fields',()=>{expect(coachCheckInMatches(draft(),saved())).toBe(true);expect(coachCheckInMatches(draft(),{...saved(),title:'New instructions'})).toBe(false);expect(coachCheckInMatches(draft(),{...saved(),assignment:{...saved().assignment,coachReview:{note:'Changed'}}})).toBe(false);expect(coachCheckInMatches(draft(),{...saved(),studentLinkId:'other'})).toBe(false)})
