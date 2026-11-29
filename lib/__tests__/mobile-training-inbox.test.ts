@@ -1,7 +1,7 @@
 import {describe,it,expect,vi} from 'vitest'
 import type {SupabaseClient} from '@supabase/supabase-js'
 import {parseTrainingPlans,parseTrainingCoachWork,loadTrainingPlans,loadTrainingCoachWork,trainingCoachFeedback,type TrainingInboxSend} from '../../mobile/src/training-inbox-data'
-import {trainingInboxLaunches,trainingPlansHtml,trainingCoachWorkHtml,trainingCoachCueHtml} from '../../mobile/src/training-inbox-view'
+import {trainingInboxLaunches,trainingPlansHtml,trainingCoachWorkHtml,trainingCoachCueHtml,trainingPackRepHtml} from '../../mobile/src/training-inbox-view'
 import {CALENDAR_WEEKLY_REP_CHANGED,clearCalendarWeeklyReps,readCalendarWeeklyReps,saveCalendarWeeklyRep,syncCalendarWeeklyRepProgress} from '../../mobile/src/calendar-weekly-reps'
 const owner='owner',date='2026-10-25T06:00:00Z',identity='relentless-competitor-4-0'
 const rep=(id='r1',focusId='split-step-rhythm')=>({id,kind:'repeat',focusId,identitySlug:identity,label:'Repeat',title:'Split-step rhythm',detail:'Recover after contact.',href:'/level-up/'+identity+'?focus='+focusId,completedAt:null})
@@ -10,6 +10,35 @@ const work=()=>({ok:true,coachLinks:[{id:'link',playerUserId:owner,identitySlug:
 const client=(id=owner)=>({auth:{getSession:async()=>({data:{session:{user:{id},access_token:'synthetic'}},error:null})}} as unknown as SupabaseClient)
 const response=(data:unknown,status=200)=>({data,status,headers:{},url:''})
 describe('native training inbox',()=>{
+ it('keeps each repeated pack slot’s full target in active and feedback launches without changing source records',()=>{
+  const raw=work(),source=raw.assignments[0]
+  Object.assign(source.assignment,{levelUpPack:{id:'pack',title:'Return positions',focus:'Spacing',items:[
+   {cardId:'split-step-rhythm',title:'Wide return',proof:'Recover to the center.',status:'completed'},
+   {cardId:'split-step-rhythm',title:'Body return',proof:'Create space first.',status:'started'},
+   {cardId:'legacy-card',title:'Written rep',proof:'Follow the written plan.',status:'assigned'},
+  ]}})
+  const active=parseTrainingCoachWork(raw,owner),before=JSON.stringify(active)
+  expect(trainingInboxLaunches([],active).map(row=>row.packRep)).toEqual([
+   {assignment:source.title,title:'Wide return',proof:'Recover to the center.',position:1,total:3},
+   {assignment:source.title,title:'Body return',proof:'Create space first.',position:2,total:3},
+  ])
+  expect(JSON.stringify(active)).toBe(before)
+  Object.assign(source.assignment,{coachReview:{note:'Good balance.',nextFocus:'Land first.',reviewedAt:date}});source.status='completed'
+  const recorded=parseTrainingCoachWork(raw,owner),snapshot=JSON.stringify(recorded),launches=trainingInboxLaunches([],recorded)
+  expect(launches.filter(row=>JSON.parse(row.key)[0]==='feedback').map(row=>row.packRep)).toEqual(trainingInboxLaunches([],active).map(row=>row.packRep))
+  expect(JSON.stringify(recorded)).toBe(snapshot)
+  expect(trainingInboxLaunches(parseTrainingPlans({ok:true,plans:[plan()]}),parseTrainingCoachWork(work(),owner)).every(row=>!row.packRep)).toBe(true)
+ })
+ it('renders complete pack targets as escaped read-only text and states when no extra target was set',()=>{
+  const rep={assignment:'<img src=x>',title:'<script>Body return</script>',proof:'Line one\n'+('Keep room for the return. ').repeat(20),position:2,total:3}
+  for(const markup of [trainingPackRepHtml(rep),trainingPackRepHtml(rep,{onCourt:true})]){
+   expect(markup).toContain('&lt;img');expect(markup).toContain('&lt;script&gt;')
+   expect(markup).not.toContain('<img ');expect(markup).not.toContain('<script>')
+   expect(markup).toContain(rep.proof);expect(markup).toContain('Pack drill · 2 of 3')
+  }
+  expect(trainingPackRepHtml({...rep,proof:''})).toContain('No extra target was set for this drill.')
+  expect(trainingPackRepHtml(null)).toBe('')
+ })
  it('preserves the full cue as escaped text in ordinary and compact court views',()=>{
   const cue='<img src=x onerror=alert(1)>\n'+('Recover before contact. ').repeat(20)+'🎾'
   for(const markup of [trainingCoachCueHtml(cue),trainingCoachCueHtml(cue,{onCourt:true})]){

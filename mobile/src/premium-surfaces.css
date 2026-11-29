@@ -1681,10 +1681,16 @@ dialog.roster-player-dialog:has(>[data-roster-player]) {
 }
 .training-coach-cue strong { color:var(--premium-lime);font-size:.75rem; }
 .training-dialog .training-coach-cue p { margin:3px 0 0;color:var(--premium-white);font-size:.8125rem;line-height:1.5;white-space:pre-wrap; }
-.training-dialog details.training-court-coach-cue { margin:0 0 10px;padding:0 10px;border:1px solid var(--premium-line);border-radius:var(--premium-control-radius);background:var(--premium-inset); }
-.training-dialog .training-court-coach-cue summary { display:list-item;min-block-size:44px;padding:9px 0;color:var(--premium-white);font-size:.8125rem;font-weight:650;line-height:1.45;cursor:pointer; }
-.training-dialog .training-court-coach-cue summary span { display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:1;overflow:hidden;margin-block-start:3px;color:var(--premium-copy);font-weight:400;white-space:normal; }
-.training-dialog .training-court-coach-cue[open] summary span { display:none; }
+.training-dialog .training-pack-focus { margin:8px 0 12px;padding:12px;border:1px solid var(--premium-line);border-radius:var(--premium-control-radius);background:var(--premium-inset);overflow-wrap:anywhere; }
+.training-dialog .training-pack-focus h2 { margin:6px 0;font-size:1rem;line-height:1.35; }
+.training-dialog .training-pack-focus p { margin:4px 0 10px;font-size:.8125rem;line-height:1.5; }
+.training-dialog .training-pack-focus .training-pack-origin { color:var(--premium-copy); }
+.training-dialog .training-pack-focus strong { color:var(--premium-white);font-size:.8125rem; }
+.training-dialog [data-pack-rep-proof] { white-space:pre-wrap; }
+.training-dialog details:is(.training-court-coach-cue,.training-court-pack-focus) { margin:0 0 10px;padding:0 10px;border:1px solid var(--premium-line);border-radius:var(--premium-control-radius);background:var(--premium-inset); }
+.training-dialog :is(.training-court-coach-cue,.training-court-pack-focus) summary { display:list-item;min-block-size:44px;padding:9px 0;color:var(--premium-white);font-size:.8125rem;font-weight:650;line-height:1.45;cursor:pointer; }
+.training-dialog :is(.training-court-coach-cue,.training-court-pack-focus) summary span { display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:1;overflow:hidden;margin-block-start:3px;color:var(--premium-copy);font-weight:400;white-space:normal; }
+.training-dialog :is(.training-court-coach-cue,.training-court-pack-focus)[open] summary span { display:none; }
 .training-dialog .training-court-coach-cue p { padding-block-end:10px; }
 .training-coach-feedback button.secondary { min-block-size:44px;margin:4px 0 0;padding:8px 10px;font-size:.8125rem; }
 .training-feedback-drills .native-entry-list { padding-block-end:12px; }

@@ -9,7 +9,8 @@ import {trainingTime} from './level-up-model'
 import type {TrainingSession} from './level-up-data'
 import {calendarWeeklyRepKey,type ScheduledPracticeLinks} from './calendar-weekly-reps'
 import {assignmentBoardReference} from '../../lib/shared-tactics'
-export type TrainingInboxLaunch={key:string;cardId:string;identitySlug:string;label:string;checkInAssignmentId?:string;coachCue?:string}
+export type TrainingPackRep={assignment:string;title:string;proof:string;position:number;total:number}
+export type TrainingInboxLaunch={key:string;cardId:string;identitySlug:string;label:string;checkInAssignmentId?:string;coachCue?:string;packRep?:TrainingPackRep}
 export type SavedWeekPractice=Pick<TrainingSession,'cardId'|'rating'|'elapsedSeconds'>&{key:string}
 const packDrillLimit=30
 const hasDrillCard=(cardId:string)=>LEVEL_UP_CARDS.some(card=>card.id===cardId)
@@ -19,6 +20,9 @@ const coachDrillKey=(assignmentId:string,cardId:string,slot?:number)=>
 const feedbackDrillKey=(assignmentId:string,cardId:string,slot?:number)=>
  JSON.stringify(slot===undefined?['feedback',assignmentId,cardId]:['feedback',assignmentId,cardId,slot])
 const privateDrillButton=(key:string,title:string)=>`<button type="button" class="secondary" data-inbox-card="${html(key)}">Practice privately<span class="sr-only"> ${html(title)}</span></button>`
+const packRepContext=(assignment:CoachAssignment,pack:CoachAssignmentPack,slot:number):TrainingPackRep=>({
+ assignment:assignment.title,title:pack.items[slot].title,proof:pack.items[slot].proof,position:slot+1,total:pack.items.length,
+})
 
 function feedbackPractice(assignment:CoachAssignment){
  const pack=getCoachAssignmentPack(assignment.assignment)
@@ -47,7 +51,7 @@ export function trainingInboxLaunches(plans:WeeklyLevelUpPlan[],work:TrainingCoa
   const review=assignment.status==='completed'||getPlayerAssignmentCheckIn(assignment.assignment)?getCoachAssignmentReview(assignment.assignment):null
   const addDrill=(id:string,slot?:number)=>{
    if(hasDrillCard(id))launches.push({key:coachDrillKey(assignment.id,id,slot),cardId:id,identitySlug,label:assignment.title,
-    ...(!pack?{checkInAssignmentId:assignment.id}:{}),...(review?.nextFocus?{coachCue:review.nextFocus}:{})})
+    ...(!pack?{checkInAssignmentId:assignment.id}:slot===undefined?{}:{packRep:packRepContext(assignment,pack,slot)}),...(review?.nextFocus?{coachCue:review.nextFocus}:{})})
   }
   if(pack)pack.items.slice(0,packDrillLimit).forEach((item,slot)=>addDrill(item.cardId,slot))
   else if(typeof cardId==='string')addDrill(cardId)
@@ -55,8 +59,10 @@ export function trainingInboxLaunches(plans:WeeklyLevelUpPlan[],work:TrainingCoa
  const feedback=work?trainingCoachFeedback(work,feedbackId):undefined
  if(feedback){
   const link=work?.links.find(link=>link.id===feedback.assignment.studentLinkId)
-  for(const {key,cardId} of feedbackPractice(feedback.assignment).drills){
-   launches.push({key,cardId,identitySlug:link?.identitySlug??'',label:feedback.assignment.title,coachCue:feedback.review.nextFocus})
+  const pack=getCoachAssignmentPack(feedback.assignment.assignment)
+  for(const {key,cardId,slot} of feedbackPractice(feedback.assignment).drills){
+   launches.push({key,cardId,identitySlug:link?.identitySlug??'',label:feedback.assignment.title,coachCue:feedback.review.nextFocus,
+    ...(pack?{packRep:packRepContext(feedback.assignment,pack,slot)}:{})})
   }
  }
  return launches
@@ -186,6 +192,15 @@ function assignmentCard(a:CoachAssignment,work:TrainingCoachWork,now:Date,featur
   ${checkIn?`<h3>Your recorded check-in</h3><p>${html(checkIn.recap)}</p><p>${html(checkIn.evidence)}</p>`:''}
   ${drillButton||checkInButton||tacticsButton?`<div class="training-assignment-actions">${tacticsButton}${drillButton}${checkInButton}</div>`:''}
  </section>`
+}
+
+export function trainingPackRepHtml(rep:TrainingPackRep|null,options:{onCourt?:boolean}={}){
+ if(!rep)return ''
+ const label=`Pack drill · ${rep.position} of ${rep.total}`
+ const content=`<h2 data-pack-rep-title>${html(rep.title)}</h2><p class="training-pack-origin">From ${html(rep.assignment)}</p><strong>Pack target</strong><p data-pack-rep-proof>${html(rep.proof||'No extra target was set for this drill.')}</p>`
+ return options.onCourt
+  ?`<details class="training-inbox-fold training-pack-focus training-court-pack-focus" aria-label="Pack drill" data-inbox-fold="court-pack-focus"><summary data-session-control="pack-target">${html(label)}<span aria-hidden="true">${html(rep.title)}</span></summary><div>${content}</div></details>`
+  :`<section class="training-pack-focus" aria-label="Pack drill"><small class="stat-eyebrow">${html(label)}</small>${content}</section>`
 }
 
 export function trainingCoachCueHtml(cue:string,options:{onCourt?:boolean}={}){
