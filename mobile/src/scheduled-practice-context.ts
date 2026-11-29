@@ -3,6 +3,7 @@ import type {ScorecardPractice} from '../../lib/level-up/scorecard-practice'
 import {formatWeekdayDate} from '../../lib/captain-formatters'
 import {formatCaptainPracticeTimeRange} from '../../lib/captain-practice-invite'
 import {html} from './match-details'
+import {practiceCourtDisplayLocation} from './practice-court'
 
 export type ScheduledPracticeContext={eventId:string;date:string;time:string;location:string}
 
@@ -15,7 +16,7 @@ export function scheduledPracticeContextHtml(context:ScheduledPracticeContext,fr
  return `<section class="training-scheduled-practice" aria-label="Scheduled practice">
   <small class="stat-eyebrow">Scheduled practice</small>
   <p class="training-scheduled-date">${html(formatWeekdayDate(context.date))} · ${html(formatCaptainPracticeTimeRange(context.time)||'All day')}</p>
-  <p>${html(context.location||'Location not set')}</p>
+  <p>${html(practiceCourtDisplayLocation(context.location)||'Location not set')}</p>
   ${saved?'<p>Your session is saved privately. Your TiQ and calendar entry are unchanged.</p>':''}
   <button type="button" class="secondary" data-scheduled-practice-date>${fromCalendar?'Back to Calendar':'Edit practice date'}</button>
  </section>`

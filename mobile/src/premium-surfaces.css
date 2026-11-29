@@ -1192,6 +1192,18 @@ dialog.roster-player-dialog:has(>[data-roster-player]) {
 .training-scheduled-practice p { margin:5px 0;color:var(--premium-copy);overflow-wrap:anywhere; }
 .training-scheduled-practice p.training-scheduled-date { color:var(--premium-white);font-weight:650; }
 .training-scheduled-practice button.secondary { inline-size:100%;max-inline-size:100%;min-block-size:44px;margin-block:8px 0;white-space:normal; }
+.cal-practice-club { min-inline-size:0; }
+.cal-practice-club p { color:var(--premium-copy);font-size:.8125rem;line-height:1.5;overflow-wrap:anywhere; }
+.cal-practice-club select { max-inline-size:100%; }
+.native-calendar-screen:has([data-cal-practice-focus]) { background:var(--premium-page);color:var(--premium-white); }
+.native-calendar-screen :is(.cal-form,.cal-event-panel)[data-cal-practice-focus] {
+ padding:8px 0 16px;border:0;border-radius:0;background:transparent;box-shadow:none;
+}
+.native-calendar-screen:has([data-cal-practice-focus]) .cal-heading { border-color:var(--premium-line); }
+.native-calendar-screen [data-cal-practice-focus] :is(input,select,button.secondary) {
+ background:var(--premium-inset);border-color:var(--premium-line);color:var(--premium-white);
+}
+.native-calendar-screen [data-cal-practice-focus] :is(label,p,dd) { color:var(--premium-copy); }
 .training-dialog .training-drill-overview h2 { margin:4px 0 8px;font-size:1.2rem;line-height:1.25; }
 .training-drill-facts { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:0; }
 .training-drill-facts>div:last-child { grid-column:1/-1; }

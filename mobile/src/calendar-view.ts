@@ -27,6 +27,7 @@ import {listedHittingClub} from '../../lib/hitting-clubs'
 import {courtCancellationMessage,courtInviteMessage} from './court-invite-message'
 import {hittingClubOptions} from './hitting-club-picker'
 import {readSavedCourts} from './explore-saved-courts'
+import {practiceCourtFromLocation,practiceCourtLocation,practiceCourtLabelLimit} from './practice-court'
 import websiteUi from '../generated/website-ui.json'
 
 const label=(day:string)=>new Date(day+'T12:00:00').toLocaleDateString(undefined,{weekday:'short',month:'short',day:'numeric',year:'numeric'})
@@ -96,6 +97,7 @@ export function openCalendar(client:SupabaseClient,owner:string,current:()=>bool
  let discardDestination:'agenda'|'close'='close'
  let schedulingRep=false
  let scheduledPracticeId=''
+ let practiceClubSelection:string|undefined
  let weeklyReps=readCalendarWeeklyReps(owner)
  const isPersonalPractice=(event:CalendarOccurrence)=>event.source==='personal'&&event.kind==='practice'&&!event.recurring
  const canOpenPractice=(event:CalendarOccurrence)=>isPersonalPractice(event)&&(event.id===scheduledPracticeId||Boolean(openPractice&&(event.practiceFocus||weeklyReps.has(event.id))))
@@ -185,7 +187,7 @@ export function openCalendar(client:SupabaseClient,owner:string,current:()=>bool
   courtDirections?.dispose()
   hitConversation?.dispose()
   void cancelCoachFile(owner).catch(()=>{})
-  calendar=null;finder=null;finderSource=null;query='';draft=null;draftStart=null;pending=null;initialEvent=undefined;initialTournamentMatch=undefined
+  calendar=null;finder=null;finderSource=null;query='';draft=null;draftStart=null;pending=null;initialEvent=undefined;initialTournamentMatch=undefined;practiceClubSelection=undefined
   dialog.close()
   dialog.remove()
   if(!current())return
@@ -495,6 +497,7 @@ export function openCalendar(client:SupabaseClient,owner:string,current:()=>bool
     }
    if(linkedPractice&&(!saved||saved.kind!=='practice'||saved.recurrenceRule)){missingLinkedPractice(id);return}
    if(linkedPractice&&saved)selected=personalCalendarOccurrence(saved)
+    practiceClubSelection=undefined
     if(saved){draft=personalDraft(saved);draftStart=draft;baseline=saved.updatedAt;schedulingRep=false;panel='editor';notice='The saved entry differs. Review this latest version before making a change.'}
     else if(intent.action!=='delete'){draft=intent.action==='update'?{...intent.item,id:'player-calendar-'+crypto.randomUUID()}:intent.item;baseline='';panel='editor';notice=intent.action==='update'?'That event is no longer saved. Review a new personal copy.':'No saved entry was found. Review this event before saving it.'}
     else{panel='agenda';notice='Refresh to check your calendar.'}
@@ -503,6 +506,7 @@ export function openCalendar(client:SupabaseClient,owner:string,current:()=>bool
   finally{if(active()&&busy){busy=false;render();focus()}}
  }
  const setDraft=(item?:CalendarDraft,stamp='',practiceTitle='')=>{
+  practiceClubSelection=undefined
   draft=item||{id:'player-calendar-'+crypto.randomUUID(),title:practiceTitle.trim().slice(0,160).trim(),date:day||anchor,time:'',location:'',kind:'practice',recurrenceRule:'',availabilityStatus:'',venueDirectoryId:'',venuePreferenceId:'',
    ...(practice?.practiceFocus?{practiceFocus:practice.practiceFocus}:{})}
   draftStart=draft
@@ -511,6 +515,19 @@ export function openCalendar(client:SupabaseClient,owner:string,current:()=>bool
   else dialog.querySelector<HTMLInputElement>('[name="title"]')?.focus()
  }
  const field=(name:string,title:string,value:string,type='text',max=160)=>`<label>${title}<input name="${name}" type="${type}" value="${html(value)}" ${type==='date'?'min="1900-01-01" max="2199-12-31"':''} ${type==='text'?'maxlength="'+max+'"':''}></label>`
+ const practiceDirections=(event:CalendarDraft|CalendarOccurrence)=>event.practiceFocus&&practiceCourtFromLocation(event.location)
+  ?'<button type="button" class="secondary" data-cal-practice-directions>Directions</button>':''
+ const practiceCourtFields=(item:CalendarDraft)=>{
+  const current=practiceCourtFromLocation(item.location)
+  const club=listedHittingClub(practiceClubSelection??current?.club.id)
+  return `<div class="cal-practice-club">
+   <label class="cal-type"><span>Tennis club (optional)</span><select name="practiceClub" aria-describedby="cal-practice-address"><option value=""${club?'':' selected'}>Other location</option>${hittingClubOptions(readSavedCourts(owner),club?.id??'')}</select></label>
+   <p id="cal-practice-address">${html(club?.destination??'Choose a club, or enter your location below.')}</p>
+   ${club?field('practiceCourt','Court (optional)',current?.club.id===club.id?current.label:'','text',practiceCourtLabelLimit):field('location','Location (optional)',item.location)}
+   ${club?practiceDirections(item):''}
+   <p class="cal-practice-booking">Saving a practice does not reserve a court.</p>
+  </div>`
+ }
  const details=(event:CalendarOccurrence|CalendarDraft,missingTime:string,showVenueSearch=false,venueTime='')=>{
   const time=venueTime||formatCaptainPracticeTimeRange(event.time.slice(0,5),'endTime' in event?event.endTime?.slice(0,5):undefined)
   const club='chatHit' in event&&event.chatHit?listedHittingClub(event.chatHit.clubId):hittingPlanCourt(event)
@@ -622,7 +639,7 @@ export function openCalendar(client:SupabaseClient,owner:string,current:()=>bool
    <div class="cal-form-pair">${field('date','Date',draft.date,'date')}${field('time',draft.hittingPlan?'Central time':schedulingRep&&!draft.practiceFocus?'Time':'Time (optional)',draft.time,'time')}</div>
    ${draft.hittingPlan?`<label class="cal-type"><span>Tennis club</span><select name="club" required aria-describedby="cal-hit-address">${hittingClubOptions(readSavedCourts(owner),draft.hittingPlan.clubId)}</select></label>
     <p id="cal-hit-address" aria-live="polite">${html(hittingPlanCourt(draft)?.destination??draft.location)}</p>
-    <p>Changing the club, date or time returns the plan to Proposed.</p>`:draft.practiceFocus?`${field('location','Location (optional)',draft.location)}<p><strong>Practice target</strong><br>${html(draft.practiceFocus.target)}</p>`:schedulingRep?'<p>Save a private practice on your calendar. Leave the time blank for an all-day entry.</p>':`
+    <p>Changing the club, date or time returns the plan to Proposed.</p>`:draft.practiceFocus?`${practiceCourtFields(draft)}<p><strong>Practice target</strong><br>${html(draft.practiceFocus.target)}</p>`:schedulingRep?'<p>Save a private practice on your calendar. Leave the time blank for an all-day entry.</p>':`
     ${field('location','Location (optional)',draft.location)}
     <label>Type<select name="kind">${['practice','match','lesson','reminder','availability'].map(k=>'<option value="'+k+'" '+(draft!.kind===k?'selected':'')+'>'+k[0].toUpperCase()+k.slice(1)+'</option>').join('')}</select></label>
     <label>Repeat<select name="recurrenceRule">${Object.entries(repeatNames).map(([k,v])=>'<option value="'+k+'" '+(draft!.recurrenceRule===k?'selected':'')+'>'+v+'</option>').join('')}</select></label>
@@ -640,7 +657,7 @@ export function openCalendar(client:SupabaseClient,owner:string,current:()=>bool
     <button type="button" data-cal-save ${busy?'disabled':''}>${baseline?'Save changes':'Save plan'}</button>
     <button type="button" class="secondary" data-cal-edit ${busy?'disabled':''}>Keep editing</button></section>`
   }
-  if(panel==='review'&&draft)return `<section class="cal-panel cal-event-panel"><h2 tabindex="-1">${schedulingRep||draft.practiceFocus?'Review practice':'Review personal event'}</h2>${details(draft,'All day')}${draft.practiceFocus?`<p><strong>Practice target</strong><br>${html(draft.practiceFocus.target)}</p>`:`<p>${html(draft.kind)} · ${html(repeatNames[draft.recurrenceRule])}</p>`}${draft.kind==='availability'?'<p>Personal note: '+html(draft.availabilityStatus)+'. No competition reply is sent.</p>':''}${draft.recurrenceRule?'<p>This saves the whole repeating series.</p>':''}<button data-cal-save ${busy?'disabled':''}>${schedulingRep?'Save private practice':baseline?'Save changes':'Save personal event'}</button><button class="secondary" data-cal-edit ${busy?'disabled':''}>Keep editing</button></section>`
+  if(panel==='review'&&draft)return `<section class="cal-panel cal-event-panel"${draft.practiceFocus?' data-cal-practice-focus':''}><h2 tabindex="-1">${schedulingRep||draft.practiceFocus?'Review practice':'Review personal event'}</h2>${details(draft,'All day')}${practiceDirections(draft)}${draft.practiceFocus?`<p><strong>Practice target</strong><br>${html(draft.practiceFocus.target)}</p>`:`<p>${html(draft.kind)} · ${html(repeatNames[draft.recurrenceRule])}</p>`}${draft.kind==='availability'?'<p>Personal note: '+html(draft.availabilityStatus)+'. No competition reply is sent.</p>':''}${draft.recurrenceRule?'<p>This saves the whole repeating series.</p>':''}<button data-cal-save ${busy?'disabled':''}>${schedulingRep?'Save private practice':baseline?'Save changes':'Save personal event'}</button><button class="secondary" data-cal-edit ${busy?'disabled':''}>Keep editing</button></section>`
   if(panel==='delete'&&selected?.hittingPlan){
    const message=hitMessage()
    return `<section class="cal-panel cal-event-panel"><h2 tabindex="-1">Cancel hitting plan?</h2>
@@ -694,7 +711,7 @@ export function openCalendar(client:SupabaseClient,owner:string,current:()=>bool
     <button type="button" class="secondary" data-cal-hit-back ${busy?'disabled':''}>Back to hitting plan</button></section>`
   }
   if(panel==='respond'&&selected?.practiceFocus){
-   return `<section class="cal-panel cal-event-panel"><h2 tabindex="-1">Scheduled practice</h2>${details({...selected,detail:''},'All day')}
+   return `<section class="cal-panel cal-event-panel" data-cal-practice-focus><h2 tabindex="-1">Scheduled practice</h2>${details({...selected,detail:''},'All day')}${practiceDirections(selected)}
     <p><strong>Practice target</strong><br>${html(selected.practiceFocus.target)}</p>
     ${openPractice?'<button type="button" data-cal-start-practice>Open practice drill</button>':''}
     <button type="button" class="secondary" data-cal-edit-personal>Edit practice date</button>
@@ -953,6 +970,11 @@ export function openCalendar(client:SupabaseClient,owner:string,current:()=>bool
    const court=selected?.chatHit?listedHittingClub(selected.chatHit.clubId):selected&&hittingPlanCourt(selected)
    if(court&&!courtDirections?.isOpen())courtDirections=openCourtDirections(court,button,active)
   })
+  on('[data-cal-practice-directions]',button=>{
+   const item=panel==='editor'||panel==='review'?draft:panel==='respond'?selected:null
+   const court=item?.practiceFocus&&practiceCourtFromLocation(item.location)?.club
+   if(court&&!courtDirections?.isOpen())courtDirections=openCourtDirections(court,button,active)
+  })
   on('[data-cal-hit-chat]',()=>{
    const hit=selected?.chatHit
    if(!hit||hitConversation?.isOpen())return
@@ -1017,14 +1039,20 @@ export function openCalendar(client:SupabaseClient,owner:string,current:()=>bool
   if(form&&draft){
    const titleField=form.querySelector<HTMLInputElement>('[name="title"]')!
    const address=form.querySelector<HTMLElement>('#cal-hit-address')
+   const editable=()=>active()&&!busy&&!pending&&panel==='editor'&&form.isConnected
    const sync=()=>{
+    if(!editable())return
     const current=draft!,data=new FormData(form)
     const date=String(data.get('date')||''),time=String(data.get('time')||'')
     const kind=String(data.get('kind')??current.kind) as CalendarDraft['kind']
     const recurrenceRule=String(data.get('recurrenceRule')??current.recurrenceRule) as CalendarDraft['recurrenceRule']
     const availabilityStatus=kind==='availability'?String(data.get('availabilityStatus')||'available') as CalendarDraft['availabilityStatus']:''
     const clubId=data.get('club'),club=clubId?stLouisHittingClubs.find(club=>club.id===clubId):undefined
-    const location=club?hittingPlanLocation(club):String(data.get('location')??current.location)
+    const previousPracticeClub=practiceClubSelection??practiceCourtFromLocation(current.location)?.club.id??''
+    const practiceClub=current.practiceFocus?listedHittingClub(String(data.get('practiceClub')||'')):undefined
+    const courtLabel=previousPracticeClub===practiceClub?.id?String(data.get('practiceCourt')||''):''
+    const location=club?hittingPlanLocation(club):practiceClub?practiceCourtLocation(practiceClub,courtLabel):String(data.get('location')??current.location)
+    if(current.practiceFocus)practiceClubSelection=practiceClub?.id??''
     let hittingPlan=current.hittingPlan
     if(club){
      const previous=hittingPlanCourt(current)
@@ -1039,8 +1067,16 @@ export function openCalendar(client:SupabaseClient,owner:string,current:()=>bool
     const availability=form.querySelector<HTMLElement>('[data-cal-availability]')
     if(availability)availability.hidden=kind!=='availability'
    }
-   form.oninput=sync;form.onchange=sync;form.onsubmit=e=>{
-    e.preventDefault();sync()
+   form.oninput=e=>{if(!(e.target instanceof HTMLSelectElement&&e.target.name==='practiceClub'))sync()}
+   form.onchange=e=>{
+    if(!editable())return
+    const choosingClub=e.target instanceof HTMLSelectElement&&e.target.name==='practiceClub'
+    const scroll=dialog.querySelector('.cal-body')?.scrollTop??0
+    sync()
+    if(choosingClub){render();const body=dialog.querySelector('.cal-body');if(body)body.scrollTop=scroll;dialog.querySelector<HTMLSelectElement>('[name="practiceClub"]')?.focus({preventScroll:true})}
+   }
+   form.onsubmit=e=>{
+    e.preventDefault();if(!editable())return;sync()
     try{draft=calendarDraft(draft);panel='review';notice='';render();focus()}
     catch(error){notice=error instanceof Error?error.message:'Review this event.';status()}
    }
