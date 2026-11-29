@@ -1692,10 +1692,11 @@ dialog.roster-player-dialog:has(>[data-roster-player]) {
 .training-dialog :is(.training-pack-origin,.training-week-origin) { color:var(--premium-copy); }
 .training-dialog :is(.training-pack-focus,.training-week-focus,.training-assignment-focus) strong { color:var(--premium-white);font-size:.8125rem; }
 .training-dialog :is([data-pack-rep-proof],[data-week-rep-detail]) { white-space:pre-wrap; }
-.training-dialog details:is(.training-court-coach-cue,.training-court-pack-focus,.training-court-week-focus,.training-court-assignment-focus) { margin:0 0 10px;padding:0 10px;border:1px solid var(--premium-line);border-radius:var(--premium-control-radius);background:var(--premium-inset); }
-.training-dialog :is(.training-court-coach-cue,.training-court-pack-focus,.training-court-week-focus,.training-court-assignment-focus) summary { display:list-item;min-block-size:44px;padding:9px 0;color:var(--premium-white);font-size:.8125rem;font-weight:650;line-height:1.45;cursor:pointer; }
-.training-dialog :is(.training-court-coach-cue,.training-court-pack-focus,.training-court-week-focus,.training-court-assignment-focus) summary span { display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:1;overflow:hidden;margin-block-start:3px;color:var(--premium-copy);font-weight:400;white-space:normal; }
-.training-dialog :is(.training-court-coach-cue,.training-court-pack-focus,.training-court-week-focus,.training-court-assignment-focus)[open] summary span { display:none; }
+.training-dialog details:is(.training-court-coach-cue,.training-court-pack-focus,.training-court-week-focus,.training-court-assignment-focus,.training-court-assignment-schedule) { margin:0 0 10px;padding:0 10px;border:1px solid var(--premium-line);border-radius:var(--premium-control-radius);background:var(--premium-inset); }
+.training-dialog :is(.training-court-coach-cue,.training-court-pack-focus,.training-court-week-focus,.training-court-assignment-focus,.training-court-assignment-schedule) summary { display:list-item;min-block-size:44px;padding:9px 0;color:var(--premium-white);font-size:.8125rem;font-weight:650;line-height:1.45;cursor:pointer; }
+.training-dialog :is(.training-court-coach-cue,.training-court-pack-focus,.training-court-week-focus,.training-court-assignment-focus,.training-court-assignment-schedule) summary span { display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:1;overflow:hidden;margin-block-start:3px;color:var(--premium-copy);font-weight:400;white-space:normal; }
+.training-dialog :is(.training-court-coach-cue,.training-court-pack-focus,.training-court-week-focus,.training-court-assignment-focus,.training-court-assignment-schedule)[open] summary span { display:none; }
+.training-dialog .training-court-assignment-schedule :is(p,strong) { font-size:.8125rem;line-height:1.5;overflow-wrap:anywhere; }
 .training-dialog .training-assignment-focus :is(p,li) { white-space:pre-wrap; }
 .training-dialog .training-assignment-focus ul { margin:6px 0 10px;padding-inline-start:20px;color:var(--premium-copy);font-size:.8125rem;line-height:1.5; }
 .training-dialog .training-court-coach-cue p { padding-block-end:10px; }

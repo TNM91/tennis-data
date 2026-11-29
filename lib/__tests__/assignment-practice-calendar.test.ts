@@ -1,5 +1,8 @@
 import {describe,expect,it} from 'vitest'
-import {assignmentPracticeCalendar} from '../../mobile/src/assignment-practice-calendar'
+import {assignmentPracticeCalendar,assignmentPracticeReceipt,assignmentPracticeReceiptHtml} from '../../mobile/src/assignment-practice-calendar'
+import type {PlayerCalendarItem} from '../player-calendar-items'
+import {stLouisHittingClubs} from '../hitting-clubs'
+import {practiceCourtLocation} from '../../mobile/src/practice-court'
 import {readScorecardPractice,scorecardFocusOptions,matchTargetLimit} from '../level-up/scorecard-practice'
 import {tiqSkills} from '../tiq-assessment-skills'
 const assignment={title:'Return depth under pressure',focus:'Recover before the next shot.',dueDate:'2026-11-28',recorded:false,detail:'Five returns, then recover.',volume:'10 reps',tracker:['Call the target.'],prompt:'Name your first move.',expectedEvidence:'Count returns beyond the service line.'}
@@ -31,5 +34,31 @@ describe('coach assignment calendar seed',()=>{
   expect(assignmentPracticeCalendar('unknown-card',assignment,'')).toBeNull()
   expect(assignmentPracticeCalendar('double-fault-reset',assignment,'')).toBeNull()
   expect(assignmentPracticeCalendar('serve-target-call',null,'')).toBeNull()
+ })
+})
+
+describe('confirmed coach practice context',()=>{
+ const saved:PlayerCalendarItem={id:'practice-1',title:'Return practice',date:'2026-12-16',time:'19:00',location:'',kind:'practice',recurrenceRule:'',availabilityStatus:'',createdAt:'2026-11-29T20:00:00Z',updatedAt:'2026-11-29T20:00:00Z',practiceFocus:{cardId:'split-step-rhythm',target:'Recover after six returns.'}}
+ it('keeps a detached snapshot only for the same nonrecurring practice drill',()=>{
+  const item=structuredClone(saved),receipt=assignmentPracticeReceipt(item,'split-step-rhythm')!
+  item.practiceFocus!.target='A changed target.';item.date='2026-12-20'
+  expect(receipt.practiceFocus.target).toBe(saved.practiceFocus!.target);expect(receipt.date).toBe(saved.date)
+  expect(receipt).not.toHaveProperty('updatedAt');expect(receipt).not.toHaveProperty('practiceCompletion')
+  for(const item of [{...saved,kind:'match' as const},{...saved,recurrenceRule:'FREQ=WEEKLY' as const},{...saved,practiceFocus:undefined}])expect(assignmentPracticeReceipt(item,'split-step-rhythm')).toBeNull()
+  expect(assignmentPracticeReceipt(saved,'serve-target-call')).toBeNull()
+ })
+ it('escapes the saved title, target and location without interpreting them as markup',()=>{
+  const receipt=assignmentPracticeReceipt({...saved,title:'<img src=x>',location:'<script>bad()</script>',practiceFocus:{cardId:'split-step-rhythm',target:'<svg onload=bad()>'}},'split-step-rhythm')!
+  const text=assignmentPracticeReceiptHtml(receipt)
+  expect(text).toContain('&lt;img src=x&gt;');expect(text).toContain('&lt;svg onload=bad()&gt;');expect(text).not.toContain('<script>');expect(text).not.toContain('data-assignment-practice-directions')
+ })
+ it('offers directions only for listed courts and only when requested, with clear unscheduled-location and all-day labels',()=>{
+  const receipt=assignmentPracticeReceipt({...saved,time:''},'split-step-rhythm')!
+  expect(assignmentPracticeReceiptHtml(receipt)).toContain('All day');expect(assignmentPracticeReceiptHtml(receipt)).toContain('Location not set')
+  receipt.location=practiceCourtLocation(stLouisHittingClubs.find(club=>club.id==='vetta-west')!,'Court 4')
+  expect(assignmentPracticeReceiptHtml(receipt,{directions:true})).toContain('data-assignment-practice-directions')
+  expect(assignmentPracticeReceiptHtml(receipt)).not.toContain('data-assignment-practice-directions')
+  expect(assignmentPracticeReceiptHtml(receipt,{onCourt:true})).toContain('Your scheduled target')
+  expect(assignmentPracticeReceiptHtml(undefined)).toBe('')
  })
 })

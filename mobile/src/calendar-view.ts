@@ -65,7 +65,7 @@ type AvailabilityChoice=NonNullable<MatchAvailability['responseStatus']>
 const savedReply=(match?:MatchAvailability):AvailabilityChoice=>match?.responseIsStale?'':match?.responseStatus??''
 export type TournamentCalendarMatch=Pick<CalendarOccurrence,'id'|'date'|'time'>
 export type CalendarStart='all'|'coach'|{practiceTitle:string;practiceSeed?:{date:string;time:string;location:string};weeklyRep?:CalendarWeeklyRep;practiceFocus?:CalendarDraft['practiceFocus'];editPracticeTarget?:boolean;practiceTargetSource?:{label:string;text:string};openDrill?:()=>void;onPracticeSaved?:(item:PlayerCalendarItem)=>void;onClose:(changed:boolean)=>void}
- |{practiceEventId:string;focusPractice?:boolean;expectedPracticeCardId?:string;onPracticeClose:(changed:boolean,message:string,removed?:boolean)=>void}
+ |{practiceEventId:string;focusPractice?:boolean;expectedPracticeCardId?:string;onPracticeItem?:(item:PlayerCalendarItem)=>void;onPracticeClose:(changed:boolean,message:string,removed?:boolean)=>void}
  |{tournamentMatch:TournamentCalendarMatch;onClose:(changed:boolean)=>void}
  |{event?:CalendarOccurrence;filter?:'coach'|'competition'|'needs-reply';followMovedMatch?:boolean;onClose:(changed:boolean)=>void}
 type OpenCalendarPractice=(practice:CalendarPractice,button:HTMLButtonElement,current:()=>boolean,review:boolean,event:CalendarOccurrence,onClose?:()=>void)=>{isOpen:()=>boolean;dispose:()=>void;back:()=>void}
@@ -379,6 +379,7 @@ export function openCalendar(client:SupabaseClient,owner:string,current:()=>bool
    const saved=readCalendarItem(result.item)
    if(saved&&saved.id!==id)throw Error()
    if(!saved||saved.kind!=='practice'||saved.recurrenceRule||linkedPractice.expectedPracticeCardId&&saved.practiceFocus?.cardId!==linkedPractice.expectedPracticeCardId){missingLinkedPractice(id);return}
+   linkedPractice.onPracticeItem?.(saved)
    selected=personalCalendarOccurrence(saved)
    busy=false;setDraft(personalDraft(saved),saved.updatedAt);focus()
   }catch{
@@ -404,7 +405,7 @@ export function openCalendar(client:SupabaseClient,owner:string,current:()=>bool
   }
   const unlinkedId=pending?.action==='delete'?pending.id:saved&&(saved.kind!=='practice'||saved.recurrenceRule)?saved.id:''
   if(unlinkedId)unlinkPractice(unlinkedId)
-  if(linkedPractice){if(pending?.action==='delete')linkedPracticeRemoved=true;notice=context.message??'';dispose();return}
+  if(linkedPractice){if(pending?.action==='delete')linkedPracticeRemoved=true;else if(saved)linkedPractice.onPracticeItem?.(saved);notice=context.message??'';dispose();return}
   pending=null
   draft=null
   draftStart=null
