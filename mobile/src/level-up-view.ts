@@ -15,6 +15,8 @@ import {calendarRequest,localCalendarDate} from './calendar-data'
 import {scheduledPracticeContextHtml,type ScheduledPracticeContext} from './scheduled-practice-context'
 import {practiceCourtFromLocation} from './practice-court'
 import {openCourtDirections} from './explore-court-directions'
+import {openPracticeCompletion} from './practice-completion-view'
+import {firstPartyBuild} from './build-scope'
 import {formatWeekdayDate} from '../../lib/captain-formatters'
 import {openCalendar} from './calendar-view'
 import {loadTrainingChoices,saveTrainingChoices,chooseTrainingIdentity,emptyTrainingChoices,trainingPlanHtml,trainingIdentity} from './training-identity'
@@ -158,7 +160,7 @@ type TrainingStart='catalog'|'progress'|'inbox'
  |{view:'weeks';planId?:string;calendarRep?:CalendarWeeklyRep;reviewRep?:boolean;fromCalendar?:boolean}
  |{view:'coach';assignmentId?:string;feedbackId?:string;onClose:(work:TrainingCoachWork|null)=>void}
  |{view:'scorecard';matchDate:string|null;doubles:boolean}
- |{view:'scheduled-focus';focus:ScorecardPractice;scheduled?:ScheduledPracticeContext;fromCalendar?:boolean;editDate?:()=>void}
+ |{view:'scheduled-focus';focus:ScorecardPractice;scheduled?:ScheduledPracticeContext;fromCalendar?:boolean;editDate?:()=>void;onClose?:()=>void}
 
 type TrainingLaunch={cardId:string;identitySlug:string;onClose?:()=>void;starterWarmup?:{onFinish:(title:string,elapsedSeconds:number)=>void};
  returnTo?:{context?:'assessment';label:string;target:string;onReturn:(practice:TrainingSession|null)=>void}}
@@ -172,6 +174,8 @@ export function openLevelUp(client:SupabaseClient,owner:string,current:()=>boole
  const coachStart=typeof initial==='object'&&initial.view==='coach'?initial:undefined
  const scorecardStart=typeof initial==='object'&&initial.view==='scorecard'?initial:undefined
  const scheduledFocus=typeof initial==='object'&&initial.view==='scheduled-focus'?initial.focus:undefined
+ const scheduledStart=typeof initial==='object'&&initial.view==='scheduled-focus'?initial:undefined
+ let savedScheduledSessionId='',scheduledCompleted=false
  let scheduledContext=typeof initial==='object'&&initial.view==='scheduled-focus'?initial.scheduled:undefined
  const fromScheduledCalendar=typeof initial==='object'&&initial.view==='scheduled-focus'&&initial.fromCalendar===true
  let editScheduledDate=typeof initial==='object'&&initial.view==='scheduled-focus'?initial.editDate:undefined
@@ -207,6 +211,7 @@ export function openLevelUp(client:SupabaseClient,owner:string,current:()=>boole
  let tacticsViewer:ReturnType<typeof openSharedTactics>|null=null
  let practiceCalendar:ReturnType<typeof openCalendar>|null=null
  let practiceDirections:ReturnType<typeof openCourtDirections>|null=null
+ let practiceCompletion:ReturnType<typeof openPracticeCompletion>|null=null
  let checkingPracticeCalendar=false
  let weekPending:WeeklyChange|null=null,weekBusy=false,weekAttempted=false,weekConflict=false,weekLeaving=false,weekNotice='',plansVersion=0,coachVersion=0
  let reviewingScheduledPractice=false
@@ -234,6 +239,7 @@ export function openLevelUp(client:SupabaseClient,owner:string,current:()=>boole
  const dispose=()=>{
   if(disposed)return
   disposed=true;replyEditor?.dispose();replyEditor=null;coachEditor?.dispose();coachEditor=null;tacticsViewer?.dispose();tacticsViewer=null;practiceCalendar?.dispose();practiceCalendar=null;practiceDirections?.dispose();practiceDirections=null
+  practiceCompletion?.dispose();practiceCompletion=null;savedScheduledSessionId=''
   version++;plansVersion++;coachVersion++;weekPending=null;clock.pause();rest.setDuration(60);payload=null;selected=null;drillPractice=null;sessionField='note';practiceModule=null;choices=emptyTrainingChoices()
   onCourt=false;courtPane='instructions';courtPosition=0;sessionControl='';coachingOpen=false
   historyCardId='';scheduledContext=undefined;editScheduledDate=undefined
@@ -244,11 +250,13 @@ export function openLevelUp(client:SupabaseClient,owner:string,current:()=>boole
    if(previous?.isConnected)previous.focus({preventScroll:true})
    if(lastCoachWork!==undefined)coachStart?.onClose(lastCoachWork)
    launch?.onClose?.()
+   scheduledStart?.onClose?.()
   }
  }
  const returnToLaunch=()=>{if(disposed)return;const practice=returnPractice;dispose();if(current())launch?.returnTo?.onReturn(practice)}
  const restoreSession=()=>{dialog.scrollTop=sessionScroll;const body=dialog.querySelector('[data-court-body]');if(body)body.scrollTop=sessionBodyScroll;restoreSessionField()}
  const requestClose=()=>{
+  if(practiceCompletion?.isOpen()){practiceCompletion.back();return}
   if(practiceDirections?.isOpen()){practiceDirections.dispose();return}
   if(tacticsViewer?.isOpen()){tacticsViewer.dispose();return}if(replyEditor?.isOpen()){replyEditor.back();return}if(coachEditor?.isOpen()){coachEditor.back();return}if(practiceCalendar?.isOpen()){practiceCalendar.back();return}if(weekBusy){weekNotice='Wait for this request to finish before closing.';render();return}if(weekPending&&weekAttempted){weekLeaving=true;render();return}if(saving||checking){notice='Wait for this request to finish before closing.';render();return}if(phase==='session'){sessionScroll=dialog.scrollTop;sessionBodyScroll=dialog.querySelector('[data-court-body]')?.scrollTop??0;clock.pause();rest.pause();confirming=true;render();dialog.querySelector<HTMLElement>('[data-keep]')?.focus();return}returnToLaunch()
  }
@@ -350,7 +358,7 @@ export function openLevelUp(client:SupabaseClient,owner:string,current:()=>boole
   <button type="button" class="secondary" data-history data-progress-control="refresh" aria-label="Refresh account progress" aria-disabled="${historyBusy}">Refresh</button>
  </div>
  <p role="status" data-notice>${html(notice)}</p>
- ${scheduledContext&&matchPracticeSaved?scheduledPracticeContextHtml(scheduledContext,fromScheduledCalendar,true):''}
+ ${scheduledContext&&matchPracticeSaved?scheduledPracticeContextHtml(scheduledContext,fromScheduledCalendar,true,{completed:scheduledCompleted,reviewCompletion:firstPartyBuild&&!!savedScheduledSessionId}):''}
  ${matchPracticeSaved?'<div class="training-scorecard-coach"><p>Use your practice result in a coach check-in when it relates to your assignment.</p><button type="button" class="secondary" data-inbox>Open coach assignments</button></div>':''}
  ${historyBusy?`<p role="status">${history?'Refreshing your practice log…':'Loading your practice log…'}</p>`:''}
  ${historyError?`<p role="alert">${history?.length?'Showing your last loaded sessions. Refresh to try again.':'Training history is unavailable. Refresh to try again.'}</p>`:''}
@@ -582,7 +590,7 @@ export function openLevelUp(client:SupabaseClient,owner:string,current:()=>boole
   close.onclick=requestClose
   const scheduledDate=dialog.querySelector<HTMLButtonElement>('[data-scheduled-practice-date]')
   if(scheduledDate)scheduledDate.onclick=()=>{
-   if(!active()||!scheduledDate.isConnected||!dialog.contains(scheduledDate)||!scheduledContext||!['card','progress'].includes(phase)||saving||checking||practiceCalendar?.isOpen()||practiceDirections?.isOpen())return
+   if(!active()||!scheduledDate.isConnected||!dialog.contains(scheduledDate)||!scheduledContext||!['card','progress'].includes(phase)||saving||checking||practiceCalendar?.isOpen()||practiceDirections?.isOpen()||practiceCompletion?.isOpen())return
    if(fromScheduledCalendar){requestClose();return}
    const openDate=editScheduledDate
    if(!openDate)return
@@ -591,9 +599,14 @@ export function openLevelUp(client:SupabaseClient,owner:string,current:()=>boole
   }
   const directions=dialog.querySelector<HTMLButtonElement>('[data-scheduled-practice-directions]')
   if(directions)directions.onclick=()=>{
-   if(!active()||!directions.isConnected||!dialog.contains(directions)||!scheduledContext||!['card','progress'].includes(phase)||saving||checking||practiceCalendar?.isOpen()||practiceDirections?.isOpen())return
+   if(!active()||!directions.isConnected||!dialog.contains(directions)||!scheduledContext||!['card','progress'].includes(phase)||saving||checking||practiceCalendar?.isOpen()||practiceDirections?.isOpen()||practiceCompletion?.isOpen())return
    const scheduled=scheduledContext,court=practiceCourtFromLocation(scheduled.location)?.club
    if(court)practiceDirections=openCourtDirections(court,()=>dialog.querySelector<HTMLElement>('[data-scheduled-practice-directions]'),()=>active()&&scheduledContext===scheduled&&['card','progress'].includes(phase))
+  }
+  const completion=dialog.querySelector<HTMLButtonElement>('[data-scheduled-practice-completion]')
+  if(completion)completion.onclick=()=>{
+   if(!active()||phase!=='progress'||!completion.isConnected||!dialog.contains(completion)||!scheduledContext||!savedScheduledSessionId||saving||checking||practiceCompletion?.isOpen()||practiceCalendar?.isOpen()||practiceDirections?.isOpen())return
+   practiceCompletion=openPracticeCompletion(client,owner,active,scheduledContext.eventId,()=>dialog.querySelector('[data-scheduled-practice-completion]'),(_changed,completed)=>{practiceCompletion=null;if(active()){scheduledCompleted=completed;render();dialog.querySelector<HTMLElement>('[data-scheduled-practice-completion]')?.focus({preventScroll:true})}},savedScheduledSessionId)
   }
   if(launch?.returnTo){
    close.textContent=launch.returnTo.label;close.setAttribute('aria-label',launch.returnTo.label)
@@ -1034,6 +1047,7 @@ export function openLevelUp(client:SupabaseClient,owner:string,current:()=>boole
   dialog.querySelector<HTMLButtonElement>('[data-check]')?.addEventListener('click',()=>{void checkSaved()})
  }
  const accepted=(row:TrainingSession)=>{
+  if(scheduledContext&&row.cardId===scheduledFocus?.cardId)savedScheduledSessionId=row.id
   if(launch?.returnTo&&row.cardId===launch.cardId&&row.playerUserId===owner)returnPractice=row
   if(practiceModule&&selected&&practiceModule.cardIds.includes(selected.id))completed.add(selected.id)
   historyVersion++;historyBusy=false;historyError=false

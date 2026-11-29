@@ -388,11 +388,11 @@ function launchTournaments(trigger:HTMLElement,id?:string,entries=false){
   ?openMyTournamentEntries(client,owner,current,onClose,trigger)
   :openTournaments(client,owner,current,onClose,undefined,trigger,'Close',id)
 }
-function openScheduledPractice(owner:string,current:()=>boolean,button:HTMLElement,practice:CalendarPractice,options?:{reviewRep?:boolean;fromCalendar?:boolean;event?:CalendarOccurrence}){
+function openScheduledPractice(owner:string,current:()=>boolean,button:HTMLElement,practice:CalendarPractice,options?:{reviewRep?:boolean;fromCalendar?:boolean;event?:CalendarOccurrence;onClose?:()=>void}){
  button.focus({preventScroll:true})
  if(!('cardId' in practice))return openLevelUp(client,owner,current,{view:'weeks',calendarRep:practice,reviewRep:options?.reviewRep,fromCalendar:options?.fromCalendar})
  const scheduled=scheduledPracticeContext(options?.event,practice)
- return openLevelUp(client,owner,current,{view:'scheduled-focus',focus:practice,scheduled,fromCalendar:options?.fromCalendar,
+ return openLevelUp(client,owner,current,{view:'scheduled-focus',focus:practice,scheduled,fromCalendar:options?.fromCalendar,onClose:options?.onClose,
   editDate:scheduled&&!options?.fromCalendar?()=>{
    if(!current()||agenda?.isOpen()||document.querySelector('dialog[open]'))return
    agenda=openPlayerCalendar(owner,current,button,{practiceEventId:scheduled.eventId,focusPractice:true,onPracticeClose:changed=>{
@@ -411,7 +411,7 @@ function openPlayerCalendar(owner:string,current:()=>boolean,trigger:HTMLElement
   ...(initial==='coach'?{filter:'coach' as const}:{}),
   onClose:(changed:boolean)=>{if(changed)calendarHighlights.refreshPractice(true)},
  }
- return openCalendar(client,owner,current,trigger,start,(practice,button,active,reviewRep,event)=>openScheduledPractice(owner,active,button,practice,{reviewRep,fromCalendar:true,event}),
+ return openCalendar(client,owner,current,trigger,start,(practice,button,active,reviewRep,event,onClose)=>openScheduledPractice(owner,active,button,practice,{reviewRep,fromCalendar:true,event,onClose}),
   firstPartyBuild?scorecard=>guardNavigation(()=>{if(current())void lab({scorecard})}):undefined,
   (assignmentId,button,active,onReturn)=>{
    button.focus({preventScroll:true})

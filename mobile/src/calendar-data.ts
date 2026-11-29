@@ -1,4 +1,5 @@
 import type {SupabaseClient} from '@supabase/supabase-js'
+import {practiceCompletionHeader,readPracticeCompletionSummary,type PracticeCompletionSummary} from '../../lib/practice-completion-contract'
 import {CapacitorHttp,type HttpOptions,type HttpResponse} from '@capacitor/core'
 import {calendarObject as obj,calendarText as text,calendarId as id,calendarDate as date,calendarRevision as revision,calendarRange,calendarDraft,readCalendarCompetitionView,readCalendarTeamMatches,calendarTeamMatchesHeader,TEAM_MATCH_DATES_UNAVAILABLE,CHAT_HIT_DATES_UNAVAILABLE,type CalendarRange,type NativeCalendar,type CalendarIntent} from '../../lib/native-calendar-contract'
 import type {PlayerCalendarItem} from '../../lib/player-calendar-items'
@@ -23,7 +24,7 @@ export function readCalendarItem(raw:unknown):PlayerCalendarItem|null{
  if(raw===null)return null
  const r=obj(raw),draft=calendarDraft({id:r.id,title:r.title,date:r.date,time:r.time,location:r.location,kind:r.kind,recurrenceRule:r.recurrenceRule,availabilityStatus:r.availabilityStatus,venueDirectoryId:r.venueDirectoryId||'',venuePreferenceId:r.venuePreferenceId||'',hittingPlan:r.hittingPlan,practiceFocus:r.practiceFocus})
  if(draft.hittingPlan&&!hittingPlanCourt(draft))delete draft.hittingPlan
- return {...draft,createdAt:revision(r.createdAt),updatedAt:revision(r.updatedAt)}
+ return {...draft,createdAt:revision(r.createdAt),updatedAt:revision(r.updatedAt),...(r.practiceCompletion!==undefined&&draft.practiceFocus?{practiceCompletion:readPracticeCompletionSummary(r.practiceCompletion)}:{})}
 }
 const time=(v:unknown)=>{const s=text(v,20);if(s&&!/^([01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?$/.test(s))throw Error('Calendar time unavailable.');return s}
 const unique=<T extends {id:string}>(list:T[])=>{if(new Set(list.map(e=>e.id)).size!==list.length)throw Error('Refresh the calendar.');return list}
@@ -63,6 +64,7 @@ export async function calendarRequest(client:SupabaseClient,owner:string,current
  const session=await own()
  const endpoint=firstPartyBuild?'https://www.tenaceiq.com/api/mobile/first-party/calendar':'https://www.tenaceiq.com/api/mobile/calendar'
  const headers:Record<string,string>={Authorization:'Bearer '+session.access_token,'Cache-Control':'no-store',[calendarPracticeFocusHeader]:String(calendarPracticeFocusVersion)}
+ if(firstPartyBuild)headers[practiceCompletionHeader]='1'
  if(intent)headers['Content-Type']='application/json'
  else if(firstPartyBuild&&query.from&&query.to){headers[calendarTeamMatchesHeader]='1';headers[chatHitsHeader]='1'}
  const result=await send({url:endpoint+(Object.keys(query).length?'?'+new URLSearchParams(query):''),headers,...(intent?{data:intent}:{}),webFetchExtra:{cache:'no-store'},disableRedirects:true,responseType:'json',connectTimeout:12000,readTimeout:30000})
@@ -84,7 +86,7 @@ export function shiftCalendarPeriod(day:string,mode:'week'|'month',direction:num
  const d=new Date(day.slice(0,7)+'-01T12:00:00Z');d.setUTCMonth(d.getUTCMonth()+direction);return d.toISOString().slice(0,10)
 }
 export type CalendarPractice=CalendarWeeklyRep|ScorecardPractice
-export type CalendarOccurrence={key:string;id:string;source:'personal'|'competition'|'coach'|'team'|'chat';endTime?:string;timeZone?:string;teamStatus?:CalendarTeamPractice['status'];title:string;date:string;time:string;location:string;detail:string;kind:string;recurring:boolean;readiness:string;matchNeedsReply?:boolean;hittingPlan?:HittingPlan;practiceFocus?:ScorecardPractice;chatHit?:CalendarChatHit}
+export type CalendarOccurrence={key:string;id:string;source:'personal'|'competition'|'coach'|'team'|'chat';endTime?:string;timeZone?:string;teamStatus?:CalendarTeamPractice['status'];title:string;date:string;time:string;location:string;detail:string;kind:string;recurring:boolean;readiness:string;matchNeedsReply?:boolean;hittingPlan?:HittingPlan;practiceFocus?:ScorecardPractice;practiceCompletion?:PracticeCompletionSummary;chatHit?:CalendarChatHit}
 export function calendarCoachAssignmentId(event:Pick<CalendarOccurrence,'id'|'kind'|'source'>){
  if(event.source!=='coach')return
  const prefix=event.kind==='lesson'?'coach-lesson-':event.kind==='reminder'?'coach-assignment-':''
@@ -106,7 +108,7 @@ export function personalCalendarOccurrence(p:PlayerCalendarItem,day=p.date):Cale
   detail:p.kind==='availability'?(p.availabilityStatus==='available'?'Personal note · Available':'Personal note · Unavailable'):'Personal '+p.kind,
   kind:p.kind,recurring:!!p.recurrenceRule,readiness:hittingPlan?(hittingPlanConfirmed(p)?'Confirmed':'Proposed'):'',
   ...(hittingPlan?{hittingPlan,timeZone:hittingPlanTimeZone,detail:'Hitting plan'}:{}),
-  ...(p.practiceFocus?{practiceFocus:p.practiceFocus}:{})}
+  ...(p.practiceFocus?{practiceFocus:p.practiceFocus}:{}),...(p.practiceCompletion?{practiceCompletion:p.practiceCompletion}:{})}
 }
 export function calendarOccurrences(calendar:NativeCalendar):CalendarOccurrence[]{
  const entries:CalendarOccurrence[]=[]
@@ -148,6 +150,7 @@ export function isPracticeInProgress(event:CalendarOccurrence,now:Date){
 }
 
 export function isCurrentCalendarOccurrence(event:CalendarOccurrence,calendar:NativeCalendar,now:Date){
+ if(event.practiceCompletion?.state==='completed')return false
  if(event.source==='competition'&&calendar.competitions.some(match=>match.id===event.id&&match.status==='Completed'))return false
  if(event.chatHit)return Date.parse(event.chatHit.startsAt)>=now.getTime()
  if(event.timeZone){

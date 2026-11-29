@@ -28,6 +28,7 @@ import {courtCancellationMessage,courtInviteMessage} from './court-invite-messag
 import {hittingClubOptions} from './hitting-club-picker'
 import {readSavedCourts} from './explore-saved-courts'
 import {practiceCourtFromLocation,practiceCourtLocation,practiceCourtLabelLimit} from './practice-court'
+import {openPracticeCompletion} from './practice-completion-view'
 import websiteUi from '../generated/website-ui.json'
 
 const label=(day:string)=>new Date(day+'T12:00:00').toLocaleDateString(undefined,{weekday:'short',month:'short',day:'numeric',year:'numeric'})
@@ -61,11 +62,11 @@ type MatchAvailability=NativeCalendar['competitions'][number]
 type AvailabilityChoice=NonNullable<MatchAvailability['responseStatus']>
 const savedReply=(match?:MatchAvailability):AvailabilityChoice=>match?.responseIsStale?'':match?.responseStatus??''
 export type TournamentCalendarMatch=Pick<CalendarOccurrence,'id'|'date'|'time'>
-export type CalendarStart='all'|'coach'|{practiceTitle:string;weeklyRep?:CalendarWeeklyRep;practiceFocus?:CalendarDraft['practiceFocus'];openDrill?:()=>void;onClose:(changed:boolean)=>void}
+export type CalendarStart='all'|'coach'|{practiceTitle:string;practiceSeed?:{date:string;time:string;location:string};weeklyRep?:CalendarWeeklyRep;practiceFocus?:CalendarDraft['practiceFocus'];openDrill?:()=>void;onClose:(changed:boolean)=>void}
  |{practiceEventId:string;focusPractice?:boolean;onPracticeClose:(changed:boolean,message:string)=>void}
  |{tournamentMatch:TournamentCalendarMatch;onClose:(changed:boolean)=>void}
  |{event?:CalendarOccurrence;filter?:'coach'|'competition'|'needs-reply';followMovedMatch?:boolean;onClose:(changed:boolean)=>void}
-type OpenCalendarPractice=(practice:CalendarPractice,button:HTMLButtonElement,current:()=>boolean,review:boolean,event:CalendarOccurrence)=>{isOpen:()=>boolean;dispose:()=>void;back:()=>void}
+type OpenCalendarPractice=(practice:CalendarPractice,button:HTMLButtonElement,current:()=>boolean,review:boolean,event:CalendarOccurrence,onClose?:()=>void)=>{isOpen:()=>boolean;dispose:()=>void;back:()=>void}
 type OpenCalendarCoach=(assignmentId:string,button:HTMLButtonElement,current:()=>boolean,onReturn:()=>void)=>ReturnType<OpenCalendarPractice>
 export function openCalendar(client:SupabaseClient,owner:string,current:()=>boolean,trigger?:HTMLElement,initial:CalendarStart='all',openPractice?:OpenCalendarPractice,openScorecard?:(seed:CalendarScorecardSeed)=>void,openCoachAssignment?:OpenCalendarCoach){
  const practice=typeof initial==='object'&&'practiceTitle' in initial?initial:null
@@ -85,6 +86,7 @@ export function openCalendar(client:SupabaseClient,owner:string,current:()=>bool
  let teamMatchView:ReturnType<typeof openTeamNextMatch>|null=null
  let competitionView:ReturnType<typeof openCompetitions>|null=null
  let practiceDrillView:ReturnType<OpenCalendarPractice>|null=null
+ let completionView:ReturnType<typeof openPracticeCompletion>|null=null,practiceNeedsRefresh=false
  let coachAssignmentView:ReturnType<OpenCalendarCoach>|null=null
  let courtDirections:ReturnType<typeof openCourtDirections>|undefined
  let hitConversation:ReturnType<typeof openPlayerChats>|undefined
@@ -106,8 +108,10 @@ export function openCalendar(client:SupabaseClient,owner:string,current:()=>bool
  const practiceStatus=(id:string)=>`<span class="cal-rep-status" data-cal-rep-status="${html(id)}"${repDone(id)?'':' hidden'}><span aria-hidden="true">✓</span><span>Rep done</span></span>`
  const practiceButton=(event:CalendarOccurrence,titleId:string)=>{
   const done=repDone(event.id)
-  return `<button type="button" class="secondary cal-open-rep" data-cal-open-rep="${html(event.key)}" data-cal-rep-id="${html(event.id)}" ${done?'data-rep-done':''} aria-describedby="${titleId}"><span data-cal-rep-label>${practiceAction(done)}</span><span aria-hidden="true">›</span></button>`
+  const completed=event.practiceCompletion?.state==='completed'
+  return `<button type="button" class="secondary cal-open-rep" data-cal-open-rep="${html(event.key)}" ${completed?'':`data-cal-rep-id="${html(event.id)}"`} ${done?'data-rep-done':''} aria-describedby="${titleId}"><span data-cal-rep-label>${completed?'View saved session':practiceAction(done)}</span><span aria-hidden="true">›</span></button>`
  }
+ const completionBadge=(event:CalendarOccurrence)=>event.practiceCompletion?`<span class="cal-practice-completion" data-state="${event.practiceCompletion.state}">${event.practiceCompletion.state==='completed'?'Completed':event.practiceCompletion.state==='changed'?'Earlier completion saved':'Completion unavailable'}</span>`:''
  let agendaOpener:AgendaOpener|null=null
  let query='',agendaScroll=0,finderSource:NativeCalendar|null=null,finder:ReturnType<typeof createCalendarFinder>|null=null
  const active=()=>!disposed&&current()
@@ -182,6 +186,7 @@ export function openCalendar(client:SupabaseClient,owner:string,current:()=>bool
   competitionView=null
   practiceDrillView?.dispose()
   practiceDrillView=null
+  completionView?.dispose();completionView=null
   coachAssignmentView?.dispose()
   coachAssignmentView=null
   courtDirections?.dispose()
@@ -229,6 +234,7 @@ export function openCalendar(client:SupabaseClient,owner:string,current:()=>bool
  const returnToHit=()=>returnToMatch('[data-cal-hit-share-review]')
  const keepHit=()=>returnToMatch('[data-cal-hit-cancel-review]')
  const back=()=>{
+  if(completionView?.isOpen()){completionView.back();return true}
   if(courtDirections?.isOpen()){courtDirections.dispose();return true}
   if(hitConversation?.isOpen())return hitConversation.close()
   if(practiceDrillView?.isOpen()){practiceDrillView.back();return true}
@@ -507,7 +513,7 @@ export function openCalendar(client:SupabaseClient,owner:string,current:()=>bool
  }
  const setDraft=(item?:CalendarDraft,stamp='',practiceTitle='')=>{
   practiceClubSelection=undefined
-  draft=item||{id:'player-calendar-'+crypto.randomUUID(),title:practiceTitle.trim().slice(0,160).trim(),date:day||anchor,time:'',location:'',kind:'practice',recurrenceRule:'',availabilityStatus:'',venueDirectoryId:'',venuePreferenceId:'',
+  draft=item||{id:'player-calendar-'+crypto.randomUUID(),title:practiceTitle.trim().slice(0,160).trim(),date:practice?.practiceSeed?.date||day||anchor,time:practice?.practiceSeed?.time??'',location:practice?.practiceSeed?.location??'',kind:'practice',recurrenceRule:'',availabilityStatus:'',venueDirectoryId:'',venuePreferenceId:'',
    ...(practice?.practiceFocus?{practiceFocus:practice.practiceFocus}:{})}
   draftStart=draft
   baseline=stamp;schedulingRep=Boolean(practiceTitle);panel='editor';notice='';render()
@@ -594,7 +600,7 @@ export function openCalendar(client:SupabaseClient,owner:string,current:()=>bool
    const hit=e.hittingPlan||e.chatHit
    const time=hit?formatCaptainPracticeTimeRange(e.time):e.time?e.time.slice(0,5):e.source==='team'?'TBD':'All day'
    const type=hit?'Hitting plan':e.practiceFocus?'Practice':e.source==='competition'?e.kind:e.source==='coach'?'Coach':e.source==='team'?(e.kind==='match'?'Team match':'Team practice · '+(calendar?.practices?.find(p=>p.id===e.id)?.scope.teamName||'')):'Personal'
-   const readiness=e.readiness?`<span${needsMatchReply(e,now)?' data-cal-reply-needed':''}>${html(e.readiness)}</span>`:''
+   const readiness=(e.readiness?`<span${needsMatchReply(e,now)?' data-cal-reply-needed':''}>${html(e.readiness)}</span>`:'')+completionBadge(e)
    const scheduled=canOpenPractice(e)
    const titleId='cal-scheduled-rep-'+html(e.id)
    const row=`<button type="button" class="cal-event ${e.source==='chat'?'personal':e.source}" data-cal-event="${html(e.key)}"><span class="cal-event-time"${hit?' data-cal-hit-time':''}>${html(time)}${hit?' <small>CT</small>':''}</span><span class="cal-event-copy"><small>${html(type)}${e.recurring?' · Repeats':''}</small><strong${scheduled?` id="${titleId}"`:''}>${html(e.title)}</strong>${e.location?'<span>'+html(e.location)+'</span>':''}${readiness}${scheduled?practiceStatus(e.id):''}</span><span aria-hidden="true">›</span></button>`
@@ -712,8 +718,10 @@ export function openCalendar(client:SupabaseClient,owner:string,current:()=>bool
   }
   if(panel==='respond'&&selected?.practiceFocus){
    return `<section class="cal-panel cal-event-panel" data-cal-practice-focus><h2 tabindex="-1">Scheduled practice</h2>${details({...selected,detail:''},'All day')}${practiceDirections(selected)}
+    ${completionBadge(selected)}
     <p><strong>Practice target</strong><br>${html(selected.practiceFocus.target)}</p>
-    ${openPractice?'<button type="button" data-cal-start-practice>Open practice drill</button>':''}
+    ${openPractice&&selected.practiceCompletion?.state!=='completed'?'<button type="button" data-cal-start-practice>Open practice drill</button>':''}
+    ${firstPartyBuild?`<button type="button" class="secondary" data-cal-completion>${selected.practiceCompletion?.state==='completed'?'View saved session':'Review completion'}</button>`:''}
     <button type="button" class="secondary" data-cal-edit-personal>Edit practice date</button>
     <button type="button" class="secondary" data-cal-agenda>Back to calendar</button></section>`
   }
@@ -829,17 +837,23 @@ export function openCalendar(client:SupabaseClient,owner:string,current:()=>bool
   rememberAgenda({kind,key})
   openEvent(event)
  }
+ const showCompletion=(button:HTMLButtonElement,event:CalendarOccurrence)=>{
+  if(completionView?.isOpen()||!active())return
+  completionView=openPracticeCompletion(client,owner,active,event.id,button,updated=>{completionView=null;if(updated&&active())void refresh({reviewReply:event,focusControl:'[data-cal-completion]'})})
+ }
  const openPracticeDrill=(button:HTMLButtonElement,event?:CalendarOccurrence)=>{
   if(practiceDrillView?.isOpen())return
   const saved=event??visible().find(e=>e.key===button.dataset.calOpenRep)
   if(!saved||!canOpenPractice(saved))return
+  if(saved.practiceCompletion?.state==='completed'){showCompletion(button,saved);return}
   if(saved.id===scheduledPracticeId&&practice?.openDrill){dispose();if(current())practice.openDrill();return}
   const drill=saved.practiceFocus??weeklyReps.get(saved.id)
-  if(drill&&openPractice)practiceDrillView=openPractice(drill,button,()=>active()&&button.isConnected,repDone(saved.id),saved)
+  if(drill&&openPractice)practiceDrillView=openPractice(drill,button,()=>active()&&button.isConnected,repDone(saved.id),saved,()=>{practiceDrillView=null;if(practiceNeedsRefresh&&active()){practiceNeedsRefresh=false;void refresh({reviewReply:saved,focusControl:'[data-cal-completion]'})}})
  }
  const updatePracticeStatus=(event:Event)=>{
   const change=(event as CustomEvent<CalendarWeeklyRepChange>).detail
-  if(!change||change.owner!==owner||change.calendarChanged||!active())return
+  if(!change||change.owner!==owner||!active())return
+  if(change.calendarChanged){if(practiceDrillView?.isOpen())practiceNeedsRefresh=true;return}
   weeklyReps=readCalendarWeeklyReps(owner)
   // Keep the launch button mounted while the saved week is open above Calendar.
   dialog.querySelectorAll<HTMLElement>('[data-cal-rep-status]').forEach(badge=>{
@@ -1029,6 +1043,7 @@ export function openCalendar(client:SupabaseClient,owner:string,current:()=>bool
    if(plan)setDraft(personalDraft(plan),plan.updatedAt)
   })
   on('[data-cal-start-practice]',button=>{if(selected?.practiceFocus)openPracticeDrill(button,selected)})
+  on('[data-cal-completion]',button=>{if(selected?.practiceFocus)showCompletion(button,selected)})
   on('[data-cal-confirm-hit]',()=>{
    const plan=selectedPersonal()
    if(!plan?.hittingPlan||hittingPlanConfirmed(plan))return

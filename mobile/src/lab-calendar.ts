@@ -109,6 +109,9 @@ export function createCalendarHighlights(client:SupabaseClient,currentOwner:()=>
   calendarButton.type='button'
   calendarButton.className='secondary lab-next-calendar'
   calendarButton.textContent='View in Calendar'
+  const completedButton=document.createElement('button')
+  completedButton.type='button';completedButton.className='secondary lab-next-calendar';completedButton.dataset.labPracticeCompletion=''
+  let completedPractice:CalendarOccurrence|undefined
   const active=()=>host.isConnected&&current()
   let event:CalendarOccurrence|undefined
   let scheduledPractice:CalendarPractice|undefined
@@ -122,6 +125,9 @@ export function createCalendarHighlights(client:SupabaseClient,currentOwner:()=>
    const now=new Date()
    const incomplete=!calendar||calendar.warnings.length>0
    const events=calendar?calendarOccurrences(calendar):[]
+   completedPractice=practice?events.filter(item=>item.practiceCompletion?.state==='completed').sort((a,b)=>a.practiceCompletion?.state==='completed'&&b.practiceCompletion?.state==='completed'?b.practiceCompletion.completedAt.localeCompare(a.practiceCompletion.completedAt):0)[0]:undefined
+   if(completedPractice){completedButton.textContent='Completed practice: '+completedPractice.title+' · View saved session';if(!completedButton.isConnected)host.append(completedButton)}
+   else completedButton.remove()
    if(scorecardButton){
     const today=localCalendarDate(now)
     const completed=incomplete?[]:calendar.competitions.flatMap(match=>{
@@ -227,6 +233,7 @@ export function createCalendarHighlights(client:SupabaseClient,currentOwner:()=>
     afterClose(changed)
    })
   }
+  completedButton.onclick=()=>{if(active()&&completedPractice){completedButton.focus({preventScroll:true});open(completedButton,completedPractice,afterClose)}}
   if(replies)replies.button.onclick=()=>{
    if(!active()||!replyEvent)return
    replies.button.focus({preventScroll:true})

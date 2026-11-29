@@ -1,0 +1,160 @@
+import {test,expect,type Page} from '@playwright/test'
+import type {completionFixture,completionSnapshot,restoreCompletionSnapshot} from './mobile-practice-completion'
+import type {calendarFixture} from './mobile-calendar'
+import {practiceCourtLocation} from '../../mobile/src/practice-court'
+import {stLouisHittingClubs} from '../../lib/hitting-clubs'
+const origin='http://127.0.0.1:4283',eventId='player-calendar-aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',club=stLouisHittingClubs.find(row=>row.id==='vetta-west')!
+type Preview=Window&{calendarFixture:typeof calendarFixture;completionFixture:typeof completionFixture;completionSnapshot:typeof completionSnapshot;restoreCompletionSnapshot:typeof restoreCompletionSnapshot;navigationFixture:{trainingWrites:number};switchNavigationOwner:()=>void}
+export function registerPracticeCompletionCases(firstParty:(page:Page)=>Promise<void>){
+ const boot=async(page:Page,width=390)=>{
+  await firstParty(page);await page.clock.setFixedTime(new Date('2026-11-24T12:00:00Z'));await page.setViewportSize({width,height:844})
+  await page.goto(origin+'/?unlinked=1&training-inbox-review=1&practice-completion-review=1'+(width===320?'&large=1':''))
+  await expect(page.locator('#app')).toHaveAttribute('data-state','ready')
+  await page.evaluate(({id,location})=>{
+   const fixture=(window as unknown as Preview).calendarFixture
+   fixture.personal=[{id,title:'Serve practice',date:'2026-11-25',time:'18:30',location,kind:'practice',recurrenceRule:'',availabilityStatus:'',createdAt:'2026-11-20T12:00:00Z',updatedAt:'2026-11-20T12:00:00Z',practiceFocus:{cardId:'serve-target-call',target:'Seven of ten serves to the wide target.'}}];fixture.competitions=[];fixture.coach=[];fixture.requests=[]
+  },{id:eventId,location:practiceCourtLocation(club,'Court 2')})
+ }
+ const open=async(page:Page)=>{
+  await page.getByRole('button',{name:'More',exact:true}).click();await page.locator('[data-app-destination="calendar"]').click()
+  const calendar=page.getByRole('dialog',{name:'Your calendar',exact:true})
+  await calendar.getByRole('button',{name:/Serve practice/}).first().click()
+  return calendar
+ }
+ const train=async(page:Page,width=390)=>{
+  await boot(page,width);const calendar=await open(page)
+  await calendar.getByRole('button',{name:'Open practice drill',exact:true}).click()
+  const training=page.getByRole('dialog',{name:'Level Up training',exact:true})
+  await training.getByRole('button',{name:'Start training',exact:true}).click()
+  await training.getByRole('combobox',{name:'Self-rated proof (0–5)',exact:true}).selectOption('4')
+  await training.getByRole('textbox',{name:'How did you do against your target?',exact:true}).fill('Eight of ten wide serves landed in. Keep the same target next time.')
+  await training.getByRole('button',{name:'Save completed session',exact:true}).click()
+  await training.getByRole('button',{name:'Review completion',exact:true}).click()
+  const completion=page.getByRole('dialog',{name:'Practice completion',exact:true})
+  await expect(completion.getByRole('button',{name:'Review completion',exact:true})).toBeVisible()
+  return {calendar,training,completion}
+ }
+ const confirm=async(page:Page,completion:ReturnType<Page['getByRole']>)=>{
+  await completion.getByRole('button',{name:'Review completion',exact:true}).click()
+  expect(await page.evaluate(()=>(window as unknown as Preview).completionFixture.writes)).toBe(0)
+  await completion.getByRole('button',{name:'Confirm completed practice',exact:true}).click()
+  await expect(completion.getByRole('heading',{name:'Completed practice',exact:true})).toBeVisible()
+ }
+ for(const width of [320,390])test(`Practice completion: explicit review, result reopening and My Lab status at ${width}px`,async({page},info)=>{
+  const {training,calendar,completion}=await train(page,width)
+  await expect(completion).toContainText('Seven of ten serves to the wide target.')
+  await expect(completion).toContainText('Eight of ten wide serves landed in.')
+  await completion.getByRole('button',{name:'Review completion',exact:true}).click()
+  await completion.screenshot({path:info.outputPath('practice-completion-review.png'),scale:'css'})
+  expect(await completion.evaluate(element=>element.scrollWidth<=element.clientWidth+1)).toBe(true)
+  await expect(completion.getByRole('button',{name:'Confirm completed practice',exact:true})).toBeInViewport()
+  await completion.getByRole('button',{name:'Keep reviewing',exact:true}).click();await confirm(page,completion)
+  await completion.screenshot({path:info.outputPath('practice-completion-result.png'),scale:'css'})
+  await completion.getByRole('button',{name:'Back',exact:true}).click()
+  await expect(training).toContainText('Practice marked completed. Your TiQ is unchanged.')
+  await training.getByRole('button',{name:'Back to Calendar',exact:true}).click()
+  await expect(calendar.getByRole('button',{name:'View saved session',exact:true})).toBeVisible()
+  await expect(calendar.locator('[data-state="completed"]')).toHaveText('Completed')
+  await calendar.getByRole('button',{name:'View saved session',exact:true}).click()
+  await expect(completion.getByRole('region',{name:'Saved session',exact:true})).toContainText('Eight of ten wide serves')
+  await completion.getByRole('button',{name:'Back',exact:true}).click();await calendar.getByRole('button',{name:'Close',exact:true}).click()
+  await page.getByRole('button',{name:'My Lab',exact:true}).click()
+  await expect(page.locator('[data-lab-practice-completion]')).toContainText('Completed practice: Serve practice')
+  const counters=await page.evaluate(()=>({writes:(window as unknown as Preview).completionFixture.writes,receipts:(window as unknown as Preview).completionFixture.receipts.size,training:(window as unknown as Preview).navigationFixture.trainingWrites,calendar:(window as unknown as Preview).calendarFixture.requests.filter(row=>row.method==='POST').length}))
+  expect(counters).toEqual({writes:1,receipts:1,training:1,calendar:0})
+ })
+ test('Practice completion: a lost confirmation is recovered and reopening makes no extra write',async({page})=>{
+  const {completion,training,calendar}=await train(page)
+  await completion.getByRole('button',{name:'Review completion',exact:true}).click()
+  await page.evaluate(()=>{(window as unknown as Preview).completionFixture.loseWrite=true})
+  await completion.getByRole('button',{name:'Confirm completed practice',exact:true}).click()
+  await expect(completion).toContainText('Check the saved completion before trying again.')
+  await expect(completion.getByRole('button',{name:'Retry same confirmation',exact:true})).toHaveCount(0)
+  await completion.getByRole('button',{name:'Check saved completion',exact:true}).click()
+  await expect(completion.getByRole('heading',{name:'Completed practice',exact:true})).toBeVisible()
+  await completion.getByRole('button',{name:'Back',exact:true}).click();await training.getByRole('button',{name:'Back to Calendar',exact:true}).click()
+  await calendar.getByRole('button',{name:'View saved session',exact:true}).click()
+  expect(await page.evaluate(()=>(window as unknown as Preview).completionFixture.writes)).toBe(1)
+  const snapshot=await page.evaluate(()=>(window as unknown as Preview).completionSnapshot())
+  await page.reload();await expect(page.locator('#app')).toHaveAttribute('data-state','ready')
+  await page.evaluate(value=>(window as unknown as Preview).restoreCompletionSnapshot(value),snapshot)
+  const reopened=await open(page);await reopened.getByRole('button',{name:'View saved session',exact:true}).click()
+  await expect(completion).toContainText('Eight of ten wide serves')
+  expect(await page.evaluate(()=>(window as unknown as Preview).completionFixture.writes)).toBe(0)
+  expect(await page.evaluate(()=>(window as unknown as Preview).completionFixture.receipts.size)).toBe(1)
+ })
+ test('Practice completion: Schedule again reviews a new date while retaining the drill and court',async({page})=>{
+  const {completion}=await train(page);await confirm(page,completion)
+  await completion.getByRole('button',{name:'Schedule again',exact:true}).click()
+  const next=page.getByRole('dialog',{name:'Your calendar',exact:true}).last()
+  await expect(next.locator('[name="time"]')).toHaveValue('18:30');await expect(next.getByLabel('Court (optional)',{exact:true})).toHaveValue('Court 2')
+  await expect(next).toContainText('Seven of ten serves to the wide target.')
+  await next.locator('[name="date"]').fill('2026-11-27');await next.getByRole('button',{name:'Review practice',exact:true}).click()
+  expect(await page.evaluate(()=>(window as unknown as Preview).calendarFixture.personal.length)).toBe(1)
+  await next.getByRole('button',{name:'Save private practice',exact:true}).click()
+  await expect(completion).toContainText('New practice saved. The completed practice is unchanged.')
+  const records=await page.evaluate(()=>(window as unknown as Preview).calendarFixture.personal)
+  const copy=records.find(row=>row.id!==eventId)!
+  expect(copy).toMatchObject({date:'2026-11-27',time:'18:30',location:practiceCourtLocation(club,'Court 2'),practiceFocus:{cardId:'serve-target-call',target:'Seven of ten serves to the wide target.'}})
+  expect(copy).not.toHaveProperty('practiceCompletion');expect(await page.evaluate(()=>(window as unknown as Preview).completionFixture.receipts.size)).toBe(1)
+ })
+ test('Practice completion: a failed confirmation must be checked before retrying the same session',async({page})=>{
+  const {completion}=await train(page)
+  await completion.getByRole('button',{name:'Review completion',exact:true}).click()
+  await page.evaluate(()=>{(window as unknown as Preview).completionFixture.failRead=true})
+  await completion.getByRole('button',{name:'Confirm completed practice',exact:true}).click()
+  await expect(completion).toContainText('Check the saved completion before trying again.')
+  await expect(completion.getByRole('button',{name:'Retry same confirmation',exact:true})).toHaveCount(0)
+  await completion.getByRole('button',{name:'Check saved completion',exact:true}).click()
+  await expect(completion).toContainText('No saved completion was found.')
+  await completion.getByRole('button',{name:'Retry same confirmation',exact:true}).click()
+  await expect(completion.getByRole('heading',{name:'Completed practice',exact:true})).toBeVisible()
+  expect(await page.evaluate(()=>(window as unknown as Preview).completionFixture.receipts.size)).toBe(1)
+  expect(await page.evaluate(()=>(window as unknown as Preview).navigationFixture.trainingWrites)).toBe(1)
+ })
+ test('Practice completion: an edited schedule shows its earlier result rather than a new completion',async({page})=>{
+  const {completion,training,calendar}=await train(page);await confirm(page,completion)
+  await completion.getByRole('button',{name:'Back',exact:true}).click();await training.getByRole('button',{name:'Back to Calendar',exact:true}).click()
+  await page.evaluate(()=>{const item=(window as unknown as Preview).calendarFixture.personal[0];item.date='2026-11-26';item.updatedAt='2026-11-24T13:00:00Z'})
+  await calendar.getByRole('button',{name:'View saved session',exact:true}).click()
+  await expect(completion).toContainText('This schedule changed after completion.')
+  await expect(completion.getByRole('heading',{name:'Completed practice',exact:true})).toHaveCount(0)
+  await expect(completion).toContainText('Eight of ten wide serves')
+ })
+ test('Practice completion: failed reads, discarded reviews and account changes never confirm a practice',async({page})=>{
+  const {completion,training,calendar}=await train(page)
+  await completion.getByRole('button',{name:'Review completion',exact:true}).click()
+  const old=await completion.getByRole('button',{name:'Confirm completed practice',exact:true}).elementHandle()
+  await completion.getByRole('button',{name:'Keep reviewing',exact:true}).click()
+  await old!.evaluate(button=>(button as HTMLButtonElement).click());expect(await page.evaluate(()=>(window as unknown as Preview).completionFixture.writes)).toBe(0)
+  await completion.getByRole('button',{name:'Back',exact:true}).click()
+  await page.evaluate(()=>{(window as unknown as Preview).completionFixture.failRead=true})
+  await training.getByRole('button',{name:'Review completion',exact:true}).click();await expect(completion).toContainText('Practice completion is unavailable.')
+  await expect(completion.getByRole('button',{name:'Confirm completed practice',exact:true})).toHaveCount(0)
+  await completion.getByRole('button',{name:'Retry',exact:true}).click();await expect(completion.getByRole('button',{name:'Review completion',exact:true})).toBeVisible()
+  await page.evaluate(()=>(window as unknown as Preview).switchNavigationOwner())
+  await expect(completion).toHaveCount(0);await expect(training).toHaveCount(0);await expect(calendar).toHaveCount(0)
+  await old!.evaluate(button=>(button as HTMLButtonElement).click());expect(await page.evaluate(()=>(window as unknown as Preview).completionFixture.writes)).toBe(0)
+ })
+ test('Practice completion: an empty session list cannot mark a practice completed',async({page})=>{
+  await boot(page);const calendar=await open(page)
+  await calendar.getByRole('button',{name:'Review completion',exact:true}).click()
+  const completion=page.getByRole('dialog',{name:'Practice completion',exact:true})
+  await expect(completion).toContainText('No saved session for this drill is available yet.')
+  await expect(completion.getByRole('button',{name:'Confirm completed practice',exact:true})).toHaveCount(0)
+  await completion.getByRole('button',{name:'Back',exact:true}).click()
+  await expect(calendar.getByRole('button',{name:'Review completion',exact:true})).toBeFocused()
+  expect(await page.evaluate(()=>(window as unknown as Preview).completionFixture.writes)).toBe(0)
+ })
+ test('Practice completion: cancelling a repeated practice leaves the completed entry intact',async({page})=>{
+  const {completion}=await train(page);await confirm(page,completion)
+  await completion.getByRole('button',{name:'Schedule again',exact:true}).click()
+  const next=page.getByRole('dialog',{name:'Your calendar',exact:true}).last()
+  await next.locator('[name="date"]').fill('2026-11-28');await next.getByRole('button',{name:'Review practice',exact:true}).click()
+  await next.getByRole('button',{name:'Keep editing',exact:true}).click();await next.getByRole('button',{name:'Cancel',exact:true}).click()
+  await next.getByRole('button',{name:'Discard and close',exact:true}).click()
+  await expect(completion.getByRole('button',{name:'Schedule again',exact:true})).toBeFocused()
+  expect(await page.evaluate(()=>(window as unknown as Preview).calendarFixture.personal.length)).toBe(1)
+  expect(await page.evaluate(()=>(window as unknown as Preview).completionFixture.receipts.size)).toBe(1)
+ })
+}

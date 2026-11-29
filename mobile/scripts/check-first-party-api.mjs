@@ -15,6 +15,7 @@ const checks = [
   ['leagues/publish', 'GET', 401], ['leagues/publish', 'POST', 401],
   ['team-rooms', 'GET', 401], ['team-invites', 'POST', 401],
   ['calendar', 'GET', 401], ['updates', 'GET', 401], ['court-results', 'GET', 401], ['setup', 'GET', 401],
+  ['practice-completion', 'GET', 401], ['practice-completion', 'POST', 401],
 ]
 const failures = (await Promise.all(checks.map(async ([path, method, status]) => {
   try {
@@ -24,7 +25,7 @@ const failures = (await Promise.all(checks.map(async ([path, method, status]) =>
     if (/^(tournaments|leagues)\//.test(path) && data.scope !== 'first-party') return `${path} is missing its release scope`
     if (status === 200 && (data.ok !== true || data.releaseScope !== 'first-party') ||
         status === 401 && data.ok === true) return `${path} returned an unexpected response`
-    if (['team-rooms', 'team-invites', 'calendar', 'updates', 'court-results', 'setup'].includes(path) && data.releaseScope !== 'first-party') {
+    if (['team-rooms', 'team-invites', 'calendar', 'updates', 'court-results', 'setup', 'practice-completion'].includes(path) && data.releaseScope !== 'first-party') {
       return `${path} is missing its release scope`
     }
     return null

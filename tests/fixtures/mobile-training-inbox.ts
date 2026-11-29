@@ -77,6 +77,7 @@ if(new URL(location.href).searchParams.has('training-coach-update')){
  plans[1]={...previous,sharedWithCoach:true,coachUserId,studentLinkId:link.id,coachResponse:{action:'adjusted',note:'Recover toward the center after the return.',targetRepId:previous.reps[0].id,replacementRep:null,coachUserId,updatedAt,playerReply:{action:'acknowledged',message:'',playerUserId:navigationOwner,updatedAt}}}
 }
 const sessions:(TrainingSave&{playerUserId:string;sessionJson:{cardId:string}})[]=[]
+export const privateTrainingSessions=()=>sessions
 const historyPreview=new URL(location.href).searchParams.has('training-history-review')
 let historyReads=0
 if(historyPreview){

@@ -3,6 +3,7 @@ import {coachAlertFixture} from './mobile-coach-alerts'
 import {nativeCoachAlertFixture} from './mobile-native-coach-alerts'
 import {coachChatFixture,coachChatPreview} from './mobile-coach-chats'
 import {calendarFixture,calendarPreview,calendarPracticeFixture} from './mobile-calendar'
+import {completionFixture,completionPreview,completionCalendarItem,completionSnapshot,restoreCompletionSnapshot} from './mobile-practice-completion'
 import {openSyntheticLink} from './mobile-navigation-app'
 import {calendarTeamFixture,calendarTeamPreview} from './mobile-calendar-practices'
 import {practiceRsvpPath} from '../../lib/captain-practice-rsvp'
@@ -269,6 +270,7 @@ Object.assign(window,{chatSafetyFixture})
 Object.assign(window,{firstPartyTeamFixture,setupFixture,manualScheduleFixture,teamResultFixture})
 Object.assign(window,{chatUnreadFixture,matchDayFixture,calendarTeamFixture,coachChatFixture,coachUnreadFixture,coachAlertFixture,nativeCoachAlertFixture})
 Object.assign(window,{navigationFixture:fixtureState,calendarFixture,calendarPracticeFixture,calendarPaths,clearSyntheticCoachCache:clearCoachDeviceData,openSyntheticLink,updatesFixture,firstPartyUpdatesFixture,refreshNavigationSession,switchNavigationOwner,labProfileFixture,labDataReads,personalMatchFixture})
+Object.assign(window,{completionFixture,completionSnapshot,restoreCompletionSnapshot})
 window.fetch=async(input,init)=>{
  const tiqUrl=new URL(typeof input==='string'?input:input instanceof URL?input.href:input.url,location.href)
  if(tiqUrl.pathname==='/api/mobile/email'&&new URL(location.href).searchParams.has('launch-audit'))return Response.json({ok:true},{status:202})
@@ -283,6 +285,8 @@ window.fetch=async(input,init)=>{
   return Response.json(result.body,{status:result.status})
  }
  const url=new URL(typeof input==='string'?input:input instanceof URL?input.href:input.url,location.href)
+ const completionReply=await completionPreview(currentNavigationOwner(),url,init?.method||'GET',init?.body)
+ if(completionReply)return completionReply
  if(url.origin===location.origin)return originalFetch(input,init)
  if(url.pathname==='/api/mobile/first-party/leagues/draft'){
   const owner=currentNavigationOwner()
@@ -879,6 +883,10 @@ window.fetch=async(input,init)=>{
   const hit=playerChatFixture.confirmedHit??playerChatFixture.hit,from=url.searchParams.get('from'),to=url.searchParams.get('to')
   if(response.ok&&hit?.status==='accepted'&&from&&to&&hit.date>=from&&hit.date<=to&&new Headers(init?.headers).get(chatHitsHeader)==='1'){
    return Response.json({...await response.json(),chatHits:[{...hit,partner:'Jamie'}]})
+  }
+  if(response.ok&&new URL(location.href).searchParams.has('practice-completion-review')){
+   const data=await response.json()
+   return Response.json({...data,...(data.item?{item:completionCalendarItem(data.item)}:{}),...(data.personal?{personal:data.personal.map(completionCalendarItem)}:{})})
   }
   return response
  }
