@@ -9,10 +9,20 @@ it('renders player evidence as text and omits unrelated assignment metadata', ()
  a.title = '<img src=x onerror=alert(1)>'
  a.assignment.futurePrivateField = 'not-for-display'
  a.assignment.playerCheckIn = {recap: '<script>attack</script>', evidence: '4/5', completedAt: '2026-10-30T12:00:00Z'}
- const markup = coachAssignmentHtml(a)
- expect(markup).toContain('&lt;img'); expect(markup).toContain('&lt;script&gt;')
- expect(markup).not.toContain('<script>'); expect(markup).not.toContain('<img '); expect(markup).not.toContain('not-for-display')
- expect(markup).toContain('4/5')
+ for (const markup of [coachAssignmentHtml(a), coachAssignmentHtml(a, {review: true})]) {
+  expect(markup).toContain('&lt;img'); expect(markup).toContain('&lt;script&gt;')
+  expect(markup).not.toContain('<script>'); expect(markup).not.toContain('<img '); expect(markup).not.toContain('not-for-display')
+  expect(markup).toContain('4/5')
+ }
+})
+
+it('labels missing proof and an invalid check-in date without inventing evidence or changing the record', () => {
+ const a = coachSnapshot('student-one').detail!.assignments[0]
+ a.assignment.playerCheckIn = {recap: 'Practised the deep return.', evidence: '', completedAt: 'unavailable'}
+ const before = JSON.stringify(a), markup = coachAssignmentHtml(a, {review: true})
+ expect(markup).toContain('No proof added.'); expect(markup).toContain('Check-in date unavailable.')
+ expect(markup).not.toContain('<time'); expect(markup).not.toContain('Invalid Date')
+ expect(JSON.stringify(a)).toBe(before)
 })
 
 it('reviews the oldest check-in first even when its assignment was edited later', () => {

@@ -14,6 +14,13 @@ if (new URL(location.href).searchParams.has('coach-roster')) {
 }
 const assignments = new Map<string, CoachAssignment[]>([['student-one', seed.detail!.assignments]])
 const practiceParams = new URL(location.href).searchParams
+if (practiceParams.has('coach-review-detail')) {
+ const row = seed.detail!.assignments[0]
+ row.assignment = {...row.assignment, detail: ('Split step before contact, then recover behind the baseline. ').repeat(36).slice(0, 2000),
+  futurePrivateField: 'NOT_SHARED_WITH_COACH_REVIEW',
+  playerCheckIn: {recap: ('Kept the return deep and recovered before the next ball. ').repeat(14).slice(0, 699) + '!',
+   evidence: ('Self-rated proof 4/5. Eight of ten returns passed the service line. ').repeat(5).slice(0, 299) + '!', completedAt: '2026-10-30T12:00:00Z'}}
+}
 const practiceTracker = practiceParams.has('coach-practice')
 const practiceFixture = {reads: 0}
 if (practiceTracker) {
