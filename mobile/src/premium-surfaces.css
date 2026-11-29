@@ -1248,6 +1248,10 @@ dialog.roster-player-dialog:has(>[data-roster-player]) {
  background:var(--premium-inset);border-color:var(--premium-line);color:var(--premium-white);
 }
 .native-calendar-screen [data-cal-practice-focus] :is(label,p,dd) { color:var(--premium-copy); }
+.native-calendar-screen .cal-practice-target-source { margin:4px 0 12px;border:0;background:transparent;overflow-wrap:anywhere; }
+.native-calendar-screen .cal-practice-target-source summary { min-block-size:44px;padding:10px 0;color:var(--premium-white);cursor:pointer; }
+.native-calendar-screen .cal-practice-target-source p { white-space:pre-wrap;line-height:1.5; }
+.native-calendar-screen .cal-practice-target-field { scroll-margin-block:12px; }
 .training-dialog .training-drill-overview h2 { margin:4px 0 8px;font-size:1.2rem;line-height:1.25; }
 .training-drill-facts { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:0; }
 .training-drill-facts>div:last-child { grid-column:1/-1; }
