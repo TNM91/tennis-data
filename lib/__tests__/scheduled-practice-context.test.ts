@@ -1,6 +1,8 @@
 import {describe,it,expect} from 'vitest'
 import {scheduledPracticeContext,scheduledPracticeContextHtml} from '../../mobile/src/scheduled-practice-context'
 import type {CalendarOccurrence} from '../../mobile/src/calendar-data'
+import {stLouisHittingClubs} from '../hitting-clubs'
+import {practiceCourtLocation} from '../../mobile/src/practice-court'
 
 const focus={cardId:'serve-target-call' as const,target:'Call the wide target.'}
 const event:CalendarOccurrence={key:'personal:one:2026-12-03',id:'one',source:'personal',title:'Serve practice',date:'2026-12-03',time:'18:30',location:'Vetta West',detail:'',kind:'practice',recurring:false,readiness:'Personal calendar',practiceFocus:focus}
@@ -16,6 +18,16 @@ describe('scheduled drill context',()=>{
   expect(markup).toContain('Dec 3');expect(markup).toContain('6:30 PM')
   expect(markup).toContain('&lt;img');expect(markup).toContain('&amp; Court 2');expect(markup).not.toContain('<img')
   expect(markup).toContain('Edit practice date')
+  expect(markup).not.toContain('data-scheduled-practice-directions')
+ })
+ it('offers directions only for an exact listed club, before or after a private save',()=>{
+  const context={...scheduledPracticeContext(event,focus)!,location:practiceCourtLocation(stLouisHittingClubs[0],'Court 2')}
+  for(const fromCalendar of [false,true])for(const saved of [false,true]){
+   const markup=scheduledPracticeContextHtml(context,fromCalendar,saved)
+   expect(markup).toContain('data-scheduled-practice-directions aria-haspopup="dialog"')
+   expect(markup).toContain(fromCalendar?'Back to Calendar':'Edit practice date')
+  }
+  for(const location of ['',stLouisHittingClubs[0].name,context.location+'\nDifferent place'])expect(scheduledPracticeContextHtml({...context,location},true,false)).not.toContain('data-scheduled-practice-directions')
  })
  it('keeps all-day and missing-location entries honest after a private session save',()=>{
   const markup=scheduledPracticeContextHtml({...scheduledPracticeContext(event,focus)!,time:'',location:''},true,true)

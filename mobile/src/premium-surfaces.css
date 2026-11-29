@@ -1191,7 +1191,9 @@ dialog.roster-player-dialog:has(>[data-roster-player]) {
 .training-scheduled-practice .stat-eyebrow { color:var(--premium-ice);font-size:.6875rem; }
 .training-scheduled-practice p { margin:5px 0;color:var(--premium-copy);overflow-wrap:anywhere; }
 .training-scheduled-practice p.training-scheduled-date { color:var(--premium-white);font-weight:650; }
+.training-scheduled-actions { display:flex;flex-wrap:wrap;gap:8px;min-inline-size:0;margin-block-start:8px; }
 .training-scheduled-practice button.secondary { inline-size:100%;max-inline-size:100%;min-block-size:44px;margin-block:8px 0;white-space:normal; }
+.training-scheduled-actions>button.secondary { flex:1 1 140px;inline-size:auto;min-inline-size:0;margin-block:0; }
 .cal-practice-club { min-inline-size:0; }
 .cal-practice-club p { color:var(--premium-copy);font-size:.8125rem;line-height:1.5;overflow-wrap:anywhere; }
 .cal-practice-club select { max-inline-size:100%; }

@@ -32,8 +32,8 @@ export function registerPracticeCourtCases(firstParty:(page:Page)=>Promise<void>
   await training.getByRole('button',{name:'Schedule practice',exact:true}).click()
   return page.getByRole('dialog',{name:'Your calendar',exact:true})
  }
- const edit=async(page:Page,location=practiceCourtLocation(club,'Court 2'))=>{
-  await setup(page)
+ const edit=async(page:Page,location=practiceCourtLocation(club,'Court 2'),width=390)=>{
+  await setup(page,width)
   await page.evaluate(location=>{
    const fixture=(window as unknown as Preview).calendarFixture
    fixture.personal=[{id:'player-calendar-aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',title:'Private serve practice',date:'2026-11-25',time:'18:30',location,kind:'practice',recurrenceRule:'',availabilityStatus:'',createdAt:'2026-11-20T12:00:00Z',updatedAt:'2026-11-20T12:00:00Z',practiceFocus:{cardId:'serve-target-call',target:'Call the wide target.'}}]
@@ -46,6 +46,100 @@ export function registerPracticeCourtCases(firstParty:(page:Page)=>Promise<void>
   return calendar
  }
  const writes=(page:Page)=>page.evaluate(()=>(window as unknown as Preview).calendarFixture.requests.filter(row=>row.method==='POST'))
+ const scheduledDrill=async(page:Page,width=390,location=practiceCourtLocation(club,'Court 2'))=>{
+  const calendar=await edit(page,location,width)
+  await calendar.getByRole('button',{name:'Cancel',exact:true}).click()
+  const openDrill=calendar.getByRole('button',{name:'Open practice drill',exact:true})
+  await openDrill.click()
+  const training=page.getByRole('dialog',{name:'Level Up training',exact:true})
+  await expect(training.getByRole('button',{name:'Start training',exact:true})).toBeEnabled()
+  return {calendar,training,openDrill,context:training.getByRole('region',{name:'Scheduled practice',exact:true})}
+ }
+
+ for(const width of [320,390])test(`Scheduled drill maps: preserve the target, version and Calendar return at ${width}px`,async({page},info)=>{
+  const {training,context,openDrill}=await scheduledDrill(page,width)
+  const target=training.getByRole('textbox',{name:'Practice target',exact:true})
+  await target.fill('Seven of ten serves to the wide target.')
+  await training.locator('[data-drill-version]').selectOption('pressure')
+  const directions=context.getByRole('button',{name:'Directions',exact:true}),old=await directions.elementHandle()
+  await expect(context).toContainText(club.name+' · Court 2')
+  await context.screenshot({path:info.outputPath('scheduled-drill-map-actions.png'),scale:'css'})
+  expect(await context.evaluate(element=>element.scrollWidth<=element.clientWidth+1)).toBe(true)
+  const reads=await page.evaluate(()=>(window as unknown as Preview).calendarFixture.requests.length)
+  await directions.click()
+  const maps=page.getByRole('dialog',{name:'Directions',exact:true})
+  await maps.getByRole('button',{name:'Apple Maps',exact:true}).click()
+  let url=new URL((await page.locator('body').getAttribute('data-practice-map-url'))!)
+  expect([...url.searchParams]).toEqual([['daddr',club.destination]])
+  await expect(directions).toBeFocused();await expect(target).toHaveValue('Seven of ten serves to the wide target.')
+  await expect(training.locator('[data-drill-version]')).toHaveValue('pressure')
+  await directions.click()
+  // A late access repaint can replace the trigger while the map sheet is open.
+  await training.locator('[data-drill-version]').evaluate(select=>select.dispatchEvent(new Event('change',{bubbles:true})))
+  await expect(maps).toBeVisible()
+  await maps.getByRole('button',{name:'Google Maps',exact:true}).click()
+  url=new URL((await page.locator('body').getAttribute('data-practice-map-url'))!)
+  expect(url.searchParams.get('destination')).toBe(club.destination);expect(url.searchParams.has('origin')).toBe(false)
+  await expect(directions).toBeFocused()
+  await old!.evaluate(button=>(button as HTMLButtonElement).click());await expect(maps).toHaveCount(0)
+  await directions.click();await page.keyboard.press('Escape');await expect(directions).toBeFocused()
+  await context.getByRole('button',{name:'Back to Calendar',exact:true}).click();await expect(openDrill).toBeFocused()
+  expect(await writes(page)).toHaveLength(0)
+  expect(await page.evaluate(()=>(window as unknown as Preview).calendarFixture.requests.length)).toBe(reads)
+  expect(await page.evaluate(()=>(window as unknown as Preview).navigationFixture.trainingWrites)).toBe(0)
+ })
+
+ test('Scheduled drill maps: failure, retry and Back leave the drill available',async({page})=>{
+  const {training,context}=await scheduledDrill(page)
+  const directions=context.getByRole('button',{name:'Directions',exact:true})
+  await directions.click();const maps=page.getByRole('dialog',{name:'Directions',exact:true})
+  await page.evaluate(()=>{document.body.dataset.failPracticeMaps='1'})
+  const google=maps.getByRole('button',{name:'Google Maps',exact:true});await google.click()
+  await expect(maps.getByRole('status')).toContainText('Couldn’t open Google Maps');await expect(google).toBeFocused()
+  await training.locator('[data-start]').evaluate(button=>(button as HTMLButtonElement).click())
+  await context.locator('[data-scheduled-practice-date]').evaluate(button=>(button as HTMLButtonElement).click())
+  await expect(maps).toBeVisible()
+  await training.locator('[data-close]').evaluate(button=>(button as HTMLButtonElement).click())
+  await expect(maps).toHaveCount(0);await expect(directions).toBeFocused()
+  await expect(training.getByRole('textbox',{name:'Practice target',exact:true})).toHaveValue('Call the wide target.')
+  await page.evaluate(()=>{delete document.body.dataset.failPracticeMaps});await directions.click();await google.click()
+  await expect(maps).toHaveCount(0);await expect(directions).toBeFocused();expect(await writes(page)).toHaveLength(0)
+ })
+
+ test('Scheduled drill maps: hide during training, return after a confirmed save and clear for a repeat',async({page})=>{
+  const {training,context}=await scheduledDrill(page),old=await context.getByRole('button',{name:'Directions',exact:true}).elementHandle()
+  await training.getByRole('button',{name:'Start training',exact:true}).click()
+  await old!.evaluate(button=>(button as HTMLButtonElement).click())
+  await expect(page.getByRole('dialog',{name:'Directions',exact:true})).toHaveCount(0)
+  await expect(training.getByRole('region',{name:'Scheduled practice',exact:true})).toHaveCount(0)
+  await training.getByRole('combobox',{name:'Self-rated proof (0–5)',exact:true}).selectOption('4')
+  await training.getByRole('button',{name:'Save completed session',exact:true}).click()
+  await expect(context).toContainText('Your TiQ and calendar entry are unchanged.')
+  await context.getByRole('button',{name:'Directions',exact:true}).click()
+  await page.getByRole('dialog',{name:'Directions',exact:true}).getByRole('button',{name:'Close',exact:true}).click()
+  await training.getByRole('button',{name:'Practice this drill again',exact:true}).first().click()
+  await expect(training.getByRole('region',{name:'Scheduled practice',exact:true})).toHaveCount(0)
+  expect(await writes(page)).toHaveLength(0)
+  expect(await page.evaluate(()=>(window as unknown as Preview).navigationFixture.trainingWrites)).toBe(1)
+ })
+
+ test('Scheduled drill maps: manual locations do not receive guessed directions',async({page})=>{
+  const {context}=await scheduledDrill(page,390,'Vetta West')
+  await expect(context).toContainText('Vetta West')
+  await expect(context.getByRole('button',{name:'Directions',exact:true})).toHaveCount(0)
+  expect(await writes(page)).toHaveLength(0)
+ })
+
+ test('Scheduled drill maps: account cleanup invalidates the sheet and disconnected controls',async({page})=>{
+  const {training,context,calendar}=await scheduledDrill(page)
+  const old=await context.getByRole('button',{name:'Directions',exact:true}).elementHandle()
+  await old!.click();const maps=page.getByRole('dialog',{name:'Directions',exact:true}),provider=await maps.getByRole('button',{name:'Google Maps',exact:true}).elementHandle()
+  await page.evaluate(()=>(window as unknown as Preview).switchNavigationOwner())
+  await expect(training).toHaveCount(0);await expect(calendar).toHaveCount(0);await expect(maps).toHaveCount(0)
+  await old!.evaluate(button=>(button as HTMLButtonElement).click());await provider!.evaluate(button=>(button as HTMLButtonElement).click())
+  await expect(maps).toHaveCount(0);await expect(page.locator('body')).not.toHaveAttribute('data-practice-map-url')
+  expect(await writes(page)).toHaveLength(0)
+ })
 
  for(const width of [320,390])test(`Practice clubs: home and favorites stay optional and preserve the reviewed date at ${width}px`,async({page},info)=>{
   const calendar=await create(page,width),picker=calendar.getByRole('combobox',{name:'Tennis club (optional)',exact:true})

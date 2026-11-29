@@ -9,7 +9,7 @@ export function courtDirections(court:ExploreCourt){
  }
 }
 
-export function openCourtDirections(court:ExploreCourt,trigger:HTMLElement,current:()=>boolean){
+export function openCourtDirections(court:ExploreCourt,trigger:HTMLElement|(()=>HTMLElement|null),current:()=>boolean){
  const dialog=document.createElement('dialog')
  dialog.className='captain-lineup-dialog scorecard-share-dialog court-directions-dialog'
  dialog.setAttribute('aria-labelledby','court-directions-title')
@@ -34,7 +34,8 @@ export function openCourtDirections(court:ExploreCourt,trigger:HTMLElement,curre
  const dispose=()=>{
   if(!dialog.open)return
   dialog.close();dialog.remove()
-  if(current()&&trigger.isConnected)trigger.focus({preventScroll:true})
+  const target=current()?(typeof trigger==='function'?trigger():trigger):null
+  if(target?.isConnected)target.focus({preventScroll:true})
  }
 
  options.forEach(button=>{
