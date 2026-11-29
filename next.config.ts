@@ -103,9 +103,9 @@ const nextConfig: NextConfig = {
           { key: 'Permissions-Policy', value: 'camera=(), microphone=(), geolocation=()' },
         ],
       })),
-      // Personal short links must not inherit the broader site's referrer
+      // Private practice/calendar responses and short links must not inherit the site's referrer
       // policy. Keep this after the shared headers so it wins in production.
-      ...['/a/:path*', '/pr/:path*', '/s', '/chats/:path*'].map(source => ({
+      ...['/a/:path*', '/pr/:path*', '/s', '/chats/:path*', '/api/mobile/first-party/calendar', '/api/mobile/first-party/practice-completion'].map(source => ({
         source,
         headers: [{ key: 'Referrer-Policy', value: 'no-referrer' }],
       })),
