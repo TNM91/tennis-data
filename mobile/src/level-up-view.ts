@@ -573,6 +573,12 @@ export function openLevelUp(client:SupabaseClient,owner:string,current:()=>boole
   </div>
   <details class="training-inbox-fold" data-inbox-fold="tools"><summary>Training tools</summary>${trainingAccessHtml()}${trainingViews()}</details>`
  const render=()=>{if(!active())return
+  // Native toggle events can arrive after a close or panel change removes the details.
+  // Capture on-court choices before replacing the view, including leave confirmation.
+  dialog.querySelectorAll<HTMLDetailsElement>('[data-court-body] details[data-inbox-fold]').forEach(fold=>{
+   const key=fold.dataset.inboxFold!
+   if(fold.open)openInboxFolds.add(key);else openInboxFolds.delete(key)
+  })
   if(!(scheduledContext&&['card','progress'].includes(phase)||assignedSchedule()&&phase==='card')||saving||checking){practiceDirections?.dispose();practiceDirections=null}
   const previousCoaching=dialog.querySelector<HTMLDetailsElement>('[data-session-coaching]')
   if(previousCoaching)coachingOpen=previousCoaching.open

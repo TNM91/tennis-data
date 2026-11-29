@@ -52,7 +52,15 @@ export function registerCourtCoachCueCases(firstParty:(page:Page)=>Promise<void>
   await expect(reminder).toHaveAttribute('open','');await summary.focus();await summary.press('Escape')
   await training.getByRole('button',{name:'Keep training',exact:true}).click()
   await expect(summary).toBeFocused();await expect(reminder).toHaveAttribute('open','')
+  // Toggle and request native close in one task, before the queued toggle event.
+  // Cover both choices so a stale remembered value cannot win on Keep training.
+  for(const open of [false,true]){
+   await summary.evaluate(element=>{(element as HTMLElement).focus();(element as HTMLElement).click();element.closest('dialog')!.dispatchEvent(new Event('cancel',{cancelable:true}))})
+   await training.getByRole('button',{name:'Keep training',exact:true}).click();await expect(summary).toBeFocused()
+   if(open)await expect(reminder).toHaveAttribute('open','');else await expect(reminder).not.toHaveAttribute('open','')
+  }
   expect(await reminder.locator('p').textContent()).toBe(cue)
+  await training.screenshot({path:info.outputPath('court-coach-cue-close-return.png'),scale:'css'})
   const stale=await summary.elementHandle()
   await training.getByRole('button',{name:'Finish & log',exact:true}).click()
   await training.getByRole('combobox',{name:'Self-rated proof (0–5)',exact:true}).selectOption('4')
