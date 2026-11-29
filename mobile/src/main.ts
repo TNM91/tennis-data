@@ -54,7 +54,8 @@ import {openLeagueOffice} from './league-office-view'
 import {openLeagueDraft} from './league-draft-view'
 import {createCalendarHighlights} from './lab-calendar'
 import {CALENDAR_WEEKLY_REP_CHANGED,type CalendarWeeklyRepChange} from './calendar-weekly-reps'
-import {personalCalendarOccurrence,type CalendarPractice} from './calendar-data'
+import {personalCalendarOccurrence,type CalendarPractice,type CalendarOccurrence} from './calendar-data'
+import {scheduledPracticeContext} from './scheduled-practice-context'
 import {openCourtInvite} from './explore-court-invite'
 import {createCoachNextAssignment} from './coach-next-assignment'
 import {createCoachActivityHandoff} from './coach-activity-handoff'
@@ -387,9 +388,18 @@ function launchTournaments(trigger:HTMLElement,id?:string,entries=false){
   ?openMyTournamentEntries(client,owner,current,onClose,trigger)
   :openTournaments(client,owner,current,onClose,undefined,trigger,'Close',id)
 }
-function openScheduledPractice(owner:string,current:()=>boolean,button:HTMLElement,practice:CalendarPractice,options?:{reviewRep:boolean;fromCalendar:true}){
+function openScheduledPractice(owner:string,current:()=>boolean,button:HTMLElement,practice:CalendarPractice,options?:{reviewRep?:boolean;fromCalendar?:boolean;event?:CalendarOccurrence}){
  button.focus({preventScroll:true})
- return openLevelUp(client,owner,current,'cardId' in practice?{view:'scheduled-focus',focus:practice}:{view:'weeks',calendarRep:practice,...options})
+ if(!('cardId' in practice))return openLevelUp(client,owner,current,{view:'weeks',calendarRep:practice,reviewRep:options?.reviewRep,fromCalendar:options?.fromCalendar})
+ const scheduled=scheduledPracticeContext(options?.event,practice)
+ return openLevelUp(client,owner,current,{view:'scheduled-focus',focus:practice,scheduled,fromCalendar:options?.fromCalendar,
+  editDate:scheduled&&!options?.fromCalendar?()=>{
+   if(!current()||agenda?.isOpen()||document.querySelector('dialog[open]'))return
+   agenda=openPlayerCalendar(owner,current,button,{practiceEventId:scheduled.eventId,focusPractice:true,onPracticeClose:changed=>{
+    if(changed)calendarHighlights.refreshPractice(true)
+   }})
+  }:undefined,
+ })
 }
 function openScorecardPractice(owner:string,current:()=>boolean,matchDate:string|null,doubles:boolean){
  if(!current()||training?.isOpen()||document.querySelector('dialog[open]'))return
@@ -401,7 +411,7 @@ function openPlayerCalendar(owner:string,current:()=>boolean,trigger:HTMLElement
   ...(initial==='coach'?{filter:'coach' as const}:{}),
   onClose:(changed:boolean)=>{if(changed)calendarHighlights.refreshPractice(true)},
  }
- return openCalendar(client,owner,current,trigger,start,(practice,button,active,reviewRep)=>openScheduledPractice(owner,active,button,practice,{reviewRep,fromCalendar:true}),
+ return openCalendar(client,owner,current,trigger,start,(practice,button,active,reviewRep,event)=>openScheduledPractice(owner,active,button,practice,{reviewRep,fromCalendar:true,event}),
   firstPartyBuild?scorecard=>guardNavigation(()=>{if(current())void lab({scorecard})}):undefined,
   (assignmentId,button,active,onReturn)=>{
    button.focus({preventScroll:true})
@@ -883,9 +893,9 @@ async function lab(entry?:'coach'|'trophies'|PlayerLink|{scorecard:CalendarScore
     calendarHighlights.mount(calendar,current.user.id,active,Boolean(scoreboard),
       (button,event,onClose)=>launchCalendar(button,{event,onClose}),'up-next',{
        scorecard:firstPartyBuild&&!scorecard?seed=>guardNavigation(()=>{if(active())void lab({scorecard:seed})}):undefined,
-       practice:(button,practice)=>{
+       practice:(button,practice,event)=>{
         if(connection?.isSaving()||document.querySelector('dialog[open]'))return
-        training=openScheduledPractice(current.user.id,active,button,practice)
+        training=openScheduledPractice(current.user.id,active,button,practice,{event})
        },
       })
   }

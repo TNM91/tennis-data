@@ -88,6 +88,18 @@ The native scheduling UI is available in TestFlight 357 for TenAceIQ Internal, w
 
 Local verification passed lint, TypeScript, 6,643 unit checks across 1,129 files, extension syntax, the production build, and both prepared native packages' source/resource checks. The 142-case TiQ phone run passed 140 cases and exposed two test selectors that still expected Close instead of Back to TiQ history. After correcting the selector and waiting for the held request, all six late-response cases passed in Chromium and mobile WebKit. Four existing scorecard-practice regressions also passed. The 320px larger-text drill footer and calendar form were visually inspected. Evidence is in `output/tiq-practice-calendar-20261128/`; release CI and device acceptance remain separate.
 
+## Scheduled drill context — next native candidate
+
+A saved TiQ or scorecard practice keeps its date, time and location visible above the drill, using a compact transparent section and the shared navy palette. All-day entries and missing locations are labelled explicitly. The context is available only for the exact private, non-repeating drill and target that were opened.
+
+From Calendar, **Back to Calendar** returns to the same practice details and restores the launch button's focus. From My Lab's Up next, **Edit practice date** leaves the drill and opens the existing calendar editor. It rereads the exact saved entry before editing, including dates moved beyond the loaded week. Review, save, cancellation and uncertain-write recovery retain their existing behavior. A removed entry offers no replacement save.
+
+A confirmed training save retains the schedule context and explains that the private session does not change TiQ or the calendar entry. The return/date action is absent during an unfinished session or uncertain save. Disconnected buttons and account changes cannot reopen it. Choosing a separate repeat session clears the schedule association. Weekly-plan rep tracking keeps its existing behavior.
+
+Opening a drill uses the schedule already loaded; it makes no extra calendar request. Editing its date uses the existing authenticated item lookup and mutation route, with one bounded summary refresh after a confirmed change. No new API, database migration, background polling, automatic sharing, paid service or artwork is introduced. This is queued after TestFlight 357; the selected public Apple submission is unchanged. Local evidence is in `output/scheduled-tiq-context-20261129/` in the app worktree. Release CI and physical-device acceptance remain separate.
+
+Local verification passed full lint, final focused lint, TypeScript, 6,646 unit tests across 1,130 files, extension syntax and the production build. Chromium and mobile WebKit covered 16 new scenarios plus 16 existing TiQ, scorecard, weekly-rep and coached-practice regressions. The private-save return was additionally rechecked after the repeat-session guard. Visual review covered 320px larger text, 390px and the private-save context. The explicit internal iOS bundle, privacy/resource and approved-icon checks passed. Test-only corrections fixed the fixture date, configured the existing training-save fixture and clarified browser-helper types; the final phone scenarios pass.
+
 ## Verification and rollout
 
 Run the focused database/contract/route tests, `tests/playwright.tiq-growth.config.ts`, the affected native navigation and assessment suites, then the repository's full verification. The launch audit uses current native components, synthetic account/email services and isolated PostgreSQL migrations. It does not establish real email delivery, physical iPhone alerts, StoreKit acceptance or a live migration.

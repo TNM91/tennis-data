@@ -58,7 +58,7 @@ type OpenCalendarHighlight=(button:HTMLButtonElement,event:CalendarOccurrence|un
 type CalendarHighlightShortcuts={
  replies?:{button:HTMLButtonElement;open:OpenCalendarHighlight}
  tournament?:{button:HTMLButtonElement;open:(button:HTMLButtonElement,entry:CalendarTournamentEntry,onClose:(changed:boolean)=>void)=>void}
- practice?:(button:HTMLButtonElement,practice:CalendarPractice)=>void
+ practice?:(button:HTMLButtonElement,practice:CalendarPractice,event:CalendarOccurrence)=>void
  scorecard?:(seed:CalendarScorecardSeed)=>void
 }
 export function createCalendarHighlights(client:SupabaseClient,currentOwner:()=>string|undefined){
@@ -216,7 +216,7 @@ export function createCalendarHighlights(client:SupabaseClient,currentOwner:()=>
   button.onclick=()=>{
    if(!active())return
    button.focus({preventScroll:true})
-   if(scheduledPractice&&practice)practice(button,scheduledPractice)
+   if(scheduledPractice&&practice&&event)practice(button,scheduledPractice,event)
    else open(button,event,afterClose)
   }
   calendarButton.onclick=()=>{

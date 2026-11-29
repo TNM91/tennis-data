@@ -61,10 +61,10 @@ type AvailabilityChoice=NonNullable<MatchAvailability['responseStatus']>
 const savedReply=(match?:MatchAvailability):AvailabilityChoice=>match?.responseIsStale?'':match?.responseStatus??''
 export type TournamentCalendarMatch=Pick<CalendarOccurrence,'id'|'date'|'time'>
 export type CalendarStart='all'|'coach'|{practiceTitle:string;weeklyRep?:CalendarWeeklyRep;practiceFocus?:CalendarDraft['practiceFocus'];openDrill?:()=>void;onClose:(changed:boolean)=>void}
- |{practiceEventId:string;onPracticeClose:(changed:boolean,message:string)=>void}
+ |{practiceEventId:string;focusPractice?:boolean;onPracticeClose:(changed:boolean,message:string)=>void}
  |{tournamentMatch:TournamentCalendarMatch;onClose:(changed:boolean)=>void}
  |{event?:CalendarOccurrence;filter?:'coach'|'competition'|'needs-reply';followMovedMatch?:boolean;onClose:(changed:boolean)=>void}
-type OpenCalendarPractice=(practice:CalendarPractice,button:HTMLButtonElement,current:()=>boolean,review:boolean)=>{isOpen:()=>boolean;dispose:()=>void;back:()=>void}
+type OpenCalendarPractice=(practice:CalendarPractice,button:HTMLButtonElement,current:()=>boolean,review:boolean,event:CalendarOccurrence)=>{isOpen:()=>boolean;dispose:()=>void;back:()=>void}
 type OpenCalendarCoach=(assignmentId:string,button:HTMLButtonElement,current:()=>boolean,onReturn:()=>void)=>ReturnType<OpenCalendarPractice>
 export function openCalendar(client:SupabaseClient,owner:string,current:()=>boolean,trigger?:HTMLElement,initial:CalendarStart='all',openPractice?:OpenCalendarPractice,openScorecard?:(seed:CalendarScorecardSeed)=>void,openCoachAssignment?:OpenCalendarCoach){
  const practice=typeof initial==='object'&&'practiceTitle' in initial?initial:null
@@ -354,7 +354,7 @@ export function openCalendar(client:SupabaseClient,owner:string,current:()=>bool
  const missingLinkedPractice=(id:string)=>{
   unlinkPractice(id)
   changed=true;pending=null;draft=null;draftStart=null;selected=null;baseline='';panel='linked-practice'
-  notice='This practice is no longer linked to this rep.'
+  notice=linkedPractice?.focusPractice?'This scheduled practice is no longer available.':'This practice is no longer linked to this rep.'
  }
  const readLinkedPractice=async()=>{
   if(!linkedPractice||busy||!active())return
@@ -818,7 +818,7 @@ export function openCalendar(client:SupabaseClient,owner:string,current:()=>bool
   if(!saved||!canOpenPractice(saved))return
   if(saved.id===scheduledPracticeId&&practice?.openDrill){dispose();if(current())practice.openDrill();return}
   const drill=saved.practiceFocus??weeklyReps.get(saved.id)
-  if(drill&&openPractice)practiceDrillView=openPractice(drill,button,()=>active()&&button.isConnected,repDone(saved.id))
+  if(drill&&openPractice)practiceDrillView=openPractice(drill,button,()=>active()&&button.isConnected,repDone(saved.id),saved)
  }
  const updatePracticeStatus=(event:Event)=>{
   const change=(event as CustomEvent<CalendarWeeklyRepChange>).detail

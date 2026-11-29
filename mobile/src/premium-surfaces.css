@@ -1184,6 +1184,14 @@ dialog.roster-player-dialog:has(>[data-roster-player]) {
 .training-scorecard-target label { display:block;color:var(--premium-white);font-weight:700; }
 .training-scorecard-target input { min-block-size:44px;max-inline-size:100%; }
 .training-scorecard-target p,.training-scorecard-coach p { margin:4px 0;color:var(--premium-copy); }
+.training-dialog .training-scheduled-practice {
+ margin-block:8px 14px;padding:8px 0 14px;border:0;border-block-end:1px solid var(--premium-line);
+ border-radius:0;background:transparent;box-shadow:none;min-inline-size:0;
+}
+.training-scheduled-practice .stat-eyebrow { color:var(--premium-ice);font-size:.6875rem; }
+.training-scheduled-practice p { margin:5px 0;color:var(--premium-copy);overflow-wrap:anywhere; }
+.training-scheduled-practice p.training-scheduled-date { color:var(--premium-white);font-weight:650; }
+.training-scheduled-practice button.secondary { inline-size:100%;max-inline-size:100%;min-block-size:44px;margin-block:8px 0;white-space:normal; }
 .training-dialog .training-drill-overview h2 { margin:4px 0 8px;font-size:1.2rem;line-height:1.25; }
 .training-drill-facts { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:0; }
 .training-drill-facts>div:last-child { grid-column:1/-1; }
