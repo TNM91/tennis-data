@@ -22,7 +22,7 @@ export function registerAssignmentPracticeCalendarCases(firstParty:(page:Page)=>
   const training=page.getByRole('dialog',{name:'Level Up training',exact:true})
   const source=recorded?training.locator('.training-coach-feedback'):training.locator('.training-assignment-next')
   await source.getByRole('button',{name:recorded?'Revisit Split-Step Rhythm':'Practice privately Split-Step Rhythm',exact:true}).click()
-  return {training,before,schedule:training.getByRole('button',{name:'Schedule practice',exact:true}),calendar:page.getByRole('dialog',{name:'Your calendar',exact:true})}
+  return {training,before,schedule:training.locator('[data-schedule-match-practice]'),calendar:page.getByRole('dialog',{name:'Your calendar',exact:true})}
  }
  const writes=async(page:Page)=>page.evaluate(()=>{const state=window as unknown as Preview;return {calendar:state.calendarFixture.requests.filter(row=>row.method==='POST'),sessions:state.trainingFeedbackFixture.practiceSaves,assignments:state.trainingFeedbackFixture.assignmentWrites,source:JSON.stringify(state.trainingAssignmentFocusFixture.assignments)}})
  for(const width of [320,390])for(const recorded of [false,true])test(`Coach practice calendar: ${recorded?'feedback cue':'assigned proof'} reviews the exact private drill at ${width}px`,async({page},info)=>{
@@ -50,6 +50,7 @@ export function registerAssignmentPracticeCalendarCases(firstParty:(page:Page)=>
   await calendar.getByRole('button',{name:'Save private practice',exact:true}).click()
   if(width===320&&!recorded)await calendar.getByRole('button',{name:'Check saved entry',exact:true}).click()
   await expect(calendar).toHaveCount(0);await expect(schedule).toBeFocused();await expect(training.locator('[data-notice]')).toHaveText('Practice added to Calendar.')
+  await expect(schedule).toHaveText('Edit practice date')
   const saved=await writes(page);expect(saved.calendar).toHaveLength(1);expect(saved.sessions).toBe(0);expect(saved.assignments).toBe(0);expect(saved.source).toBe(before)
   const body=saved.calendar[0].body as {action:string;item:Record<string,unknown>}
   expect(body).toMatchObject({action:'create',item:{title:source.title,date,time:'18:30',location:practiceCourtLocation(club,'Court 2'),practiceFocus:{cardId:'split-step-rhythm',target}}})

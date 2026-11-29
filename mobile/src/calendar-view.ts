@@ -29,7 +29,7 @@ import {hittingClubOptions} from './hitting-club-picker'
 import {readSavedCourts} from './explore-saved-courts'
 import {practiceCourtFromLocation,practiceCourtLocation,practiceCourtLabelLimit} from './practice-court'
 import {openPracticeCompletion} from './practice-completion-view'
-import {matchTargetLimit,readScorecardPractice} from '../../lib/level-up/scorecard-practice'
+import {matchTargetLimit,readScorecardPractice,calendarPracticeFocusVersion} from '../../lib/level-up/scorecard-practice'
 import websiteUi from '../generated/website-ui.json'
 
 const label=(day:string)=>new Date(day+'T12:00:00').toLocaleDateString(undefined,{weekday:'short',month:'short',day:'numeric',year:'numeric'})
@@ -64,8 +64,8 @@ type MatchAvailability=NativeCalendar['competitions'][number]
 type AvailabilityChoice=NonNullable<MatchAvailability['responseStatus']>
 const savedReply=(match?:MatchAvailability):AvailabilityChoice=>match?.responseIsStale?'':match?.responseStatus??''
 export type TournamentCalendarMatch=Pick<CalendarOccurrence,'id'|'date'|'time'>
-export type CalendarStart='all'|'coach'|{practiceTitle:string;practiceSeed?:{date:string;time:string;location:string};weeklyRep?:CalendarWeeklyRep;practiceFocus?:CalendarDraft['practiceFocus'];editPracticeTarget?:boolean;practiceTargetSource?:{label:string;text:string};openDrill?:()=>void;onClose:(changed:boolean)=>void}
- |{practiceEventId:string;focusPractice?:boolean;onPracticeClose:(changed:boolean,message:string)=>void}
+export type CalendarStart='all'|'coach'|{practiceTitle:string;practiceSeed?:{date:string;time:string;location:string};weeklyRep?:CalendarWeeklyRep;practiceFocus?:CalendarDraft['practiceFocus'];editPracticeTarget?:boolean;practiceTargetSource?:{label:string;text:string};openDrill?:()=>void;onPracticeSaved?:(item:PlayerCalendarItem)=>void;onClose:(changed:boolean)=>void}
+ |{practiceEventId:string;focusPractice?:boolean;expectedPracticeCardId?:string;onPracticeClose:(changed:boolean,message:string,removed?:boolean)=>void}
  |{tournamentMatch:TournamentCalendarMatch;onClose:(changed:boolean)=>void}
  |{event?:CalendarOccurrence;filter?:'coach'|'competition'|'needs-reply';followMovedMatch?:boolean;onClose:(changed:boolean)=>void}
 type OpenCalendarPractice=(practice:CalendarPractice,button:HTMLButtonElement,current:()=>boolean,review:boolean,event:CalendarOccurrence,onClose?:()=>void)=>{isOpen:()=>boolean;dispose:()=>void;back:()=>void}
@@ -101,6 +101,7 @@ export function openCalendar(client:SupabaseClient,owner:string,current:()=>bool
  let discardDestination:'agenda'|'close'='close'
  let schedulingRep=false
  let scheduledPracticeId=''
+ let linkedPracticeRemoved=false
  let practiceClubSelection:string|undefined
  let weeklyReps=readCalendarWeeklyReps(owner)
  const isPersonalPractice=(event:CalendarOccurrence)=>event.source==='personal'&&event.kind==='practice'&&!event.recurring
@@ -199,7 +200,7 @@ export function openCalendar(client:SupabaseClient,owner:string,current:()=>bool
   dialog.remove()
   if(!current())return
   if(!practice&&trigger?.isConnected)trigger.focus({preventScroll:true})
-  if(linkedPractice)linkedPractice.onPracticeClose(changed,notice)
+  if(linkedPractice)linkedPractice.onPracticeClose(changed,notice,linkedPracticeRemoved)
   else if(typeof initial==='object'&&!('practiceEventId' in initial))initial.onClose(changed)
  }
  const dirty=()=>!!draft&&panel!=='agenda'||Boolean(pending)||hasReplyChanges()||Boolean(practiceView?.isOpen())
@@ -362,6 +363,7 @@ export function openCalendar(client:SupabaseClient,owner:string,current:()=>bool
   if(weeklyReps.delete(id))saveCalendarWeeklyRep(owner,id,null)
  }
  const missingLinkedPractice=(id:string)=>{
+  linkedPracticeRemoved=true
   unlinkPractice(id)
   changed=true;pending=null;draft=null;draftStart=null;selected=null;baseline='';panel='linked-practice'
   notice=linkedPractice?.focusPractice?'This scheduled practice is no longer available.':'This practice is no longer linked to this rep.'
@@ -373,9 +375,10 @@ export function openCalendar(client:SupabaseClient,owner:string,current:()=>bool
   try{
    const result=await calendarRequest(client,owner,active,{item:id})
    if(!active())return
+   if(linkedPractice.expectedPracticeCardId&&result.practiceFocusVersion!==calendarPracticeFocusVersion)throw Error()
    const saved=readCalendarItem(result.item)
    if(saved&&saved.id!==id)throw Error()
-   if(!saved||saved.kind!=='practice'||saved.recurrenceRule){missingLinkedPractice(id);return}
+   if(!saved||saved.kind!=='practice'||saved.recurrenceRule||linkedPractice.expectedPracticeCardId&&saved.practiceFocus?.cardId!==linkedPractice.expectedPracticeCardId){missingLinkedPractice(id);return}
    selected=personalCalendarOccurrence(saved)
    busy=false;setDraft(personalDraft(saved),saved.updatedAt);focus()
   }catch{
@@ -387,6 +390,7 @@ export function openCalendar(client:SupabaseClient,owner:string,current:()=>bool
  const confirmed=async(context:RefreshContext,{saved,loaded}:{saved?:PlayerCalendarItem|null;loaded?:NativeCalendar}={})=>{
   changed=true
   if(schedulingRep&&practice?.practiceFocus&&saved?.practiceFocus){
+   practice.onPracticeSaved?.(saved)
    notifyCalendarWeeklyRepChange(owner,true)
    dispose();return
   }
@@ -400,7 +404,7 @@ export function openCalendar(client:SupabaseClient,owner:string,current:()=>bool
   }
   const unlinkedId=pending?.action==='delete'?pending.id:saved&&(saved.kind!=='practice'||saved.recurrenceRule)?saved.id:''
   if(unlinkedId)unlinkPractice(unlinkedId)
-  if(linkedPractice){notice=context.message??'';dispose();return}
+  if(linkedPractice){if(pending?.action==='delete')linkedPracticeRemoved=true;notice=context.message??'';dispose();return}
   pending=null
   draft=null
   draftStart=null

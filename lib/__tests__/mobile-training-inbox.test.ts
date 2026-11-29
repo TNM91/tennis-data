@@ -10,6 +10,19 @@ const work=()=>({ok:true,coachLinks:[{id:'link',playerUserId:owner,identitySlug:
 const client=(id=owner)=>({auth:{getSession:async()=>({data:{session:{user:{id},access_token:'synthetic'}},error:null})}} as unknown as SupabaseClient)
 const response=(data:unknown,status=200)=>({data,status,headers:{},url:''})
 describe('native training inbox',()=>{
+ it('shares a saved-practice source across feedback and history while keeping assignments, revisions and drills separate',()=>{
+  const raw=work(),assignment=raw.assignments[0]
+  assignment.status='completed';Object.assign(assignment.assignment,{coachReview:{note:'Good balance.',nextFocus:'Recover first.',reviewedAt:date}})
+  const read=()=>trainingInboxLaunches([],parseTrainingCoachWork(raw,owner)),before=JSON.stringify(raw),launches=read()
+  expect(launches).toHaveLength(2)
+  expect(launches.map(row=>row.practiceSourceKey)).toEqual([JSON.stringify([assignment.id,date,'split-step-rhythm']),JSON.stringify([assignment.id,date,'split-step-rhythm'])])
+  expect(JSON.stringify(raw)).toBe(before)
+  const original=launches[0].practiceSourceKey
+  assignment.updatedAt='2026-10-26T06:00:00Z';expect(read()[0].practiceSourceKey).not.toBe(original)
+  assignment.updatedAt=date;assignment.id='another-assignment';expect(read()[0].practiceSourceKey).not.toBe(original)
+  assignment.id='assignment';assignment.assignment.cardId='serve-target-call';expect(read()[0].practiceSourceKey).not.toBe(original)
+  expect(trainingInboxLaunches(parseTrainingPlans({ok:true,plans:[plan()]}),null).every(row=>!row.practiceSourceKey)).toBe(true)
+ })
  it('keeps each single assignment’s instructions, proof and recorded state in its own launch without changing the source',()=>{
   const raw=work(),assignment=raw.assignments[0]
   Object.assign(assignment.assignment,{reps:12,tracker:['Recover after contact.'],playerPlusPrompt:'Name the first move.'})
