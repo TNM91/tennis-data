@@ -311,16 +311,28 @@ jobs:
           - name: Native Coach experience
             suite: coach
             browsers: chromium webkit
-          # The 322 assessment cases exceed one job's 25-minute window.
-          # Keep every case, one worker and the same deadlines in one job per engine.
+          # The 204 WebKit assessment cases exceed one job's 25-minute window.
+          # Keep every case, one worker and the same deadlines in three Safari shards.
           - name: Native Coach assessments (Chromium)
             suite: coach-assessment
             browsers: chromium
             project: mobile-chrome
-          - name: Native Coach assessments (WebKit)
+            shard: 1/1
+          - name: Native Coach assessments (WebKit 1/3)
             suite: coach-assessment
             browsers: webkit
             project: mobile-webkit
+            shard: 1/3
+          - name: Native Coach assessments (WebKit 2/3)
+            suite: coach-assessment
+            browsers: webkit
+            project: mobile-webkit
+            shard: 2/3
+          - name: Native Coach assessments (WebKit 3/3)
+            suite: coach-assessment
+            browsers: webkit
+            project: mobile-webkit
+            shard: 3/3
           - name: Native navigation (Chromium)
             suite: navigation
             browsers: chromium
@@ -379,7 +391,10 @@ jobs:
         if: matrix.suite == 'coach-assessment'
         env:
           PLAYWRIGHT_BASE_URL: http://127.0.0.1:4285
-        run: npx playwright test --config=tests/playwright.coach-assessment.config.ts --project=${{ matrix.project }} --workers=1 --output=.next/coach-assessment-results
+        run: >-
+          npx playwright test --config=tests/playwright.coach-assessment.config.ts
+          --project=${{ matrix.project }} --workers=1 --shard=${{ matrix.shard }}
+          --output=.next/coach-assessment-results --reporter=list,github
       - name: Verify opening preferences and native visual states
         if: matrix.suite == 'coach'
         env:
@@ -423,7 +438,7 @@ jobs:
         if: always() && matrix.suite == 'coach-assessment'
         uses: actions/upload-artifact@v6
         with:
-          name: coach-assessment-ui-fixtures-${{ matrix.project }}-${{ github.sha }}
+          name: coach-assessment-ui-fixtures-${{ matrix.project }}-${{ strategy.job-index }}-${{ github.sha }}
           path: .next/coach-assessment-results/**/*.png
           if-no-files-found: ignore
           retention-days: 3
