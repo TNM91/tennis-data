@@ -140,6 +140,35 @@ describe('native training inbox',()=>{
   expect(view).not.toContain('Practice privately<span class="sr-only"> Split step 3</span>')
   expect(view).not.toContain('Split step 31')
  })
+ it('keeps each recorded assignment’s own cue when revisiting history rather than borrowing the latest feedback',()=>{
+  const raw=work(),source=raw.assignments[0]
+  Object.assign(source.assignment,{coachReview:{note:'Not checked in',nextFocus:'Do not carry this yet.',reviewedAt:date}})
+  raw.assignments.push(...['older','latest'].map((id,index)=>({...source,id,status:'completed',assignment:{...source.assignment,
+   coachReview:{note:'Review '+id,nextFocus:index?'Recover deeper.':'Split before contact.',reviewedAt:index?date:'2026-10-23T00:00:00Z'},
+  }})))
+  const parsed=parseTrainingCoachWork(raw,owner),before=JSON.stringify(parsed)
+  const launches=trainingInboxLaunches([],parsed).filter(row=>JSON.parse(row.key)[0]==='coach')
+  expect(launches.map(row=>[JSON.parse(row.key)[1],row.coachCue])).toEqual([
+   ['assignment',undefined],['older','Split before contact.'],['latest','Recover deeper.'],
+  ])
+  expect(JSON.stringify(parsed)).toBe(before)
+ })
+ it('keeps repeated pack slots distinct and carries recorded feedback without preparing another pack check-in',()=>{
+  const raw=work(),source=raw.assignments[0]
+  Object.assign(source.assignment,{playerCheckIn:{recap:'Practised both returns.',evidence:'4/5',completedAt:date},
+   coachReview:{note:'Good balance.',nextFocus:'Land before contact.',reviewedAt:date},
+   levelUpPack:{id:'returns',title:'Return positions',focus:'Balance',items:[
+    {cardId:'split-step-rhythm',title:'Wide return',proof:'Recover to the center.',status:'completed'},
+    {cardId:'split-step-rhythm',title:'Body return',proof:'Create space first.',status:'completed'},
+   ]}})
+  const parsed=parseTrainingCoachWork(raw,owner),before=JSON.stringify(parsed)
+  const launches=trainingInboxLaunches([],parsed).filter(row=>JSON.parse(row.key)[0]==='coach')
+  expect(launches.map(row=>JSON.parse(row.key))).toEqual([
+   ['coach','assignment','split-step-rhythm',0],['coach','assignment','split-step-rhythm',1],
+  ])
+  expect(launches.every(row=>row.coachCue==='Land before contact.'&&!row.checkInAssignmentId)).toBe(true)
+  expect(JSON.stringify(parsed)).toBe(before)
+ })
  it('does not mark historical weekly reps complete or expose arbitrary navigation links',()=>{const plans=parseTrainingPlans({ok:true,plans:[{...plan(),reps:[{...rep(),title:'<img src=x>',href:'/level-up/unknown?redirect=https://example.com'}]}]});const view=trainingPlansHtml(plans);expect(view).toContain('0 of 1 rep complete');expect(view).toContain('&lt;img');expect(view).not.toContain('href=');expect(view).not.toContain('https://example.com');expect(plans[0].reps[0].completedAt).toBeNull()})
  it('shows confirmed practice on the exact rep even when two reps use the same drill',()=>{
   const first={...rep('r1'),title:'First split'},second={...rep('r2'),title:'Second split'}

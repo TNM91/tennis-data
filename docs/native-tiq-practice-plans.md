@@ -158,6 +158,16 @@ This is a presentation change using the existing snapshot, feedback validation, 
 
 Focused lint, the repository TypeScript check and 17 unit checks across the rendering and coach write-protocol files passed. The broader Chromium/WebKit run passed 94 workspace and notification-opening scenarios. Visual review then corrected inherited bold recap text and confirmation scroll retention; all ten final layout, interrupted-save and changed-proof rechecks passed. Final 320px larger-text and 390px captures were inspected. The internal first-party-full bundle and unsigned iOS resource/privacy/icon checks passed. Evidence is in `output/coach-review-clarity-20261129/` in the app worktree. Full repository/release CI, signed packaging and physical-device acceptance remain checks for the next beta; this focused iteration does not repeat the preceding handoff's complete unit suite or website production build.
 
+## Revisiting recorded coach feedback — queued after TestFlight 359
+
+In **Completed work and check-ins**, **Practice privately** keeps that recorded assignment's own next-focus cue visible in the drill and training session. It works for older feedback as well as the featured latest review. Repeated drill cards in a completed pack keep their separate slots and proof targets; returning restores the exact button and expanded history/pack sections.
+
+A confirmed private session returns to the same recorded item. The previous check-in and assignment remain unchanged, and no new check-in is sent. Opening another active assignment clears the previous feedback cue. Unfinished assignments do not inherit review metadata that was not attached to recorded work. Disconnected, hidden or out-of-context inbox buttons cannot interrupt an active session or reopen work after an account change.
+
+This uses assignments already loaded in the inbox, with no new request, endpoint, schema, polling, notification, artwork or paid service. It is queued with the other coaching handoffs after build 359. The public review submission is untouched.
+
+Focused lint, the repository TypeScript check and all 21 training-inbox unit checks passed. Chromium and mobile WebKit passed 20 phone checks: eight new older-feedback history cases plus 12 existing coach-hub, latest-review, pack and interrupted-check-in regressions. The new cases cover 320px larger text and 390px, exact return focus, repeated pack slots, unchanged recorded check-ins, one explicit private save, zero assignment writes, old-button protection and clearing a previous cue. The 320px cue/pack return and 390px pack return were visually inspected. The internal first-party-full bundle and unsigned iOS resource/privacy/icon checks passed. Evidence is in `output/feedback-history-20261129/` in the app worktree. Full repository/release CI, signed packaging and physical-device acceptance remain checks for the next beta.
+
 ## Verification and rollout
 
 Run the focused database/contract/route tests, `tests/playwright.tiq-growth.config.ts`, the affected native navigation and assessment suites, then the repository's full verification. The launch audit uses current native components, synthetic account/email services and isolated PostgreSQL migrations. It does not establish real email delivery, physical iPhone alerts, StoreKit acceptance or a live migration.

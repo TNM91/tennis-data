@@ -806,6 +806,7 @@ export function openLevelUp(client:SupabaseClient,owner:string,current:()=>boole
    })
   }})
   dialog.querySelectorAll<HTMLButtonElement>('[data-inbox-card]').forEach(button=>{button.onclick=()=>{
+   if(!active()||phase!=='inbox'||!button.isConnected||!dialog.contains(button)||!button.getClientRects().length)return
    if(button.dataset.inboxCard)openInboxDrill(button.dataset.inboxCard)
   }})
   dialog.querySelectorAll<HTMLButtonElement>('[data-training-web]').forEach(b=>{b.onclick=async()=>{if(!active())return;const path=b.dataset.trainingWeb==='weekly'?'/level-up/my-quest':b.dataset.trainingWeb==='coach'?'/mylab#coach-assignments':null;if(!path)return;b.disabled=true;try{await Browser.open({url:'https://www.tenaceiq.com'+path})}catch{if(active()){notice='The website could not be opened. Try again when your connection is ready.';render()}}finally{if(active()&&b.isConnected)b.disabled=false}}})

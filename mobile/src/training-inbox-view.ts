@@ -44,9 +44,10 @@ export function trainingInboxLaunches(plans:WeeklyLevelUpPlan[],work:TrainingCoa
   const {cardId}=assignment.assignment
   const pack=getCoachAssignmentPack(assignment.assignment)
   const identitySlug=work?.links.find(link=>link.id===assignment.studentLinkId)?.identitySlug??''
+  const review=assignment.status==='completed'||getPlayerAssignmentCheckIn(assignment.assignment)?getCoachAssignmentReview(assignment.assignment):null
   const addDrill=(id:string,slot?:number)=>{
    if(hasDrillCard(id))launches.push({key:coachDrillKey(assignment.id,id,slot),cardId:id,identitySlug,label:assignment.title,
-    ...(!pack?{checkInAssignmentId:assignment.id}:{})})
+    ...(!pack?{checkInAssignmentId:assignment.id}:{}),...(review?.nextFocus?{coachCue:review.nextFocus}:{})})
   }
   if(pack)pack.items.slice(0,packDrillLimit).forEach((item,slot)=>addDrill(item.cardId,slot))
   else if(typeof cardId==='string')addDrill(cardId)
