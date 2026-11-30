@@ -1,5 +1,5 @@
 import {describe,expect,it} from 'vitest'
-import {assignmentPracticeCalendar,assignmentPracticeReceipt,assignmentPracticeReceiptHtml} from '../../mobile/src/assignment-practice-calendar'
+import {assignmentPracticeCalendar,assignmentPracticeReceipt,assignmentPracticeReceiptHtml,assignmentPracticeCompletionHtml,sameAssignmentPractice} from '../../mobile/src/assignment-practice-calendar'
 import type {PlayerCalendarItem} from '../player-calendar-items'
 import {stLouisHittingClubs} from '../hitting-clubs'
 import {practiceCourtLocation} from '../../mobile/src/practice-court'
@@ -39,6 +39,22 @@ describe('coach assignment calendar seed',()=>{
 
 describe('confirmed coach practice context',()=>{
  const saved:PlayerCalendarItem={id:'practice-1',title:'Return practice',date:'2026-12-16',time:'19:00',location:'',kind:'practice',recurrenceRule:'',availabilityStatus:'',createdAt:'2026-11-29T20:00:00Z',updatedAt:'2026-11-29T20:00:00Z',practiceFocus:{cardId:'split-step-rhythm',target:'Recover after six returns.'}}
+ it('retains a saved-session shortcut through a title change and drops it for a different schedule or target',()=>{
+  const receipt=assignmentPracticeReceipt(saved,'split-step-rhythm')!
+  expect(sameAssignmentPractice(receipt,{...receipt,title:'Renamed practice'})).toBe(true)
+  for(const changed of [{...receipt,id:'practice-2'},{...receipt,date:'2026-12-17'},{...receipt,time:'20:00'},{...receipt,location:'Court 5'},{...receipt,practiceFocus:{...receipt.practiceFocus,target:'A different target.'}},{...receipt,practiceFocus:{...receipt.practiceFocus,cardId:'serve-target-call' as const}}])expect(sameAssignmentPractice(receipt,changed)).toBe(false)
+ })
+ it('offers explicit completion review only for a saved session and keeps the on-court reminder read-only',()=>{
+  const receipt=assignmentPracticeReceipt(saved,'split-step-rhythm')!
+  expect(assignmentPracticeReceiptHtml(receipt)).not.toContain('data-assignment-practice-completion')
+  const review=assignmentPracticeReceiptHtml(receipt,{reviewCompletion:true})
+  expect(review).toContain('Review completion');expect(review).toContain('Your session is saved privately.');expect(review).not.toContain('Practice marked completed.')
+  expect(assignmentPracticeReceiptHtml(receipt,{reviewCompletion:true,completed:true})).toContain('View saved session')
+  expect(assignmentPracticeReceiptHtml(receipt,{onCourt:true,reviewCompletion:true})).not.toContain('data-assignment-practice-completion')
+  expect(assignmentPracticeCompletionHtml({...receipt,title:'<script>bad()</script>'})).toContain('&lt;script&gt;bad()&lt;/script&gt;')
+  expect(assignmentPracticeCompletionHtml(receipt)).not.toContain('Practice marked completed.')
+  expect(assignmentPracticeCompletionHtml(receipt,true)).toContain('View saved session')
+ })
  it('keeps a detached snapshot only for the same nonrecurring practice drill',()=>{
   const item=structuredClone(saved),receipt=assignmentPracticeReceipt(item,'split-step-rhythm')!
   item.practiceFocus!.target='A changed target.';item.date='2026-12-20'

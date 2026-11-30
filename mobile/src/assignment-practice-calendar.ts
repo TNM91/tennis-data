@@ -16,7 +16,15 @@ export function assignmentPracticeReceipt(item:PlayerCalendarItem,cardId:string)
  return {id,title,date,time,location,practiceFocus:{...item.practiceFocus}}
 }
 
-export function assignmentPracticeReceiptHtml(receipt:AssignmentPracticeReceipt|undefined,options:{onCourt?:boolean;directions?:boolean}={}){
+export function sameAssignmentPractice(a:AssignmentPracticeReceipt,b:AssignmentPracticeReceipt){
+ return JSON.stringify([a.id,a.date,a.time,a.location,a.practiceFocus.cardId,a.practiceFocus.target])===JSON.stringify([b.id,b.date,b.time,b.location,b.practiceFocus.cardId,b.practiceFocus.target])
+}
+
+export function assignmentPracticeCompletionHtml(receipt:AssignmentPracticeReceipt,completed=false){
+ return `<section class="training-week-practice-receipt" aria-label="Saved coach practice"><strong>Practice saved privately</strong><p>${html(receipt.title)}<br>${html(formatWeekdayDate(receipt.date))} · ${html(formatCaptainPracticeTimeRange(receipt.time)||'All day')}</p><p>${completed?'Practice marked completed. Your TiQ is unchanged.':'Review your session and schedule before confirming completion.'}</p><button type="button" class="secondary" data-assignment-practice-completion aria-haspopup="dialog">${completed?'View saved session':'Review completion'}</button></section>`
+}
+
+export function assignmentPracticeReceiptHtml(receipt:AssignmentPracticeReceipt|undefined,options:{onCourt?:boolean;directions?:boolean;reviewCompletion?:boolean;completed?:boolean}={}){
  if(!receipt)return ''
  const content=`<small class="stat-eyebrow">Last confirmed schedule</small>
   <p>${html(receipt.title)}</p>
@@ -25,7 +33,7 @@ export function assignmentPracticeReceiptHtml(receipt:AssignmentPracticeReceipt|
   <strong>Your practice target</strong><p data-assignment-schedule-target>${html(receipt.practiceFocus.target)}</p>`
  return options.onCourt
   ?`<details class="training-inbox-fold training-court-assignment-schedule" aria-label="Last confirmed practice plan" data-inbox-fold="court-assignment-schedule"><summary data-session-control="assignment-schedule">Your scheduled target<span aria-hidden="true">${html(receipt.practiceFocus.target)}</span></summary><div>${content}</div></details>`
-  :`<section class="training-scheduled-practice" aria-label="Last confirmed practice plan">${content}${options.directions&&practiceCourtFromLocation(receipt.location)?'<button type="button" class="secondary" data-assignment-practice-directions aria-haspopup="dialog">Directions</button>':''}</section>`
+  :`<section class="training-scheduled-practice" aria-label="Last confirmed practice plan">${content}${options.reviewCompletion?`<p>${options.completed?'Practice marked completed. Your TiQ is unchanged.':'Your session is saved privately. Review it before marking this practice complete.'}</p><button type="button" class="secondary" data-assignment-practice-completion aria-haspopup="dialog">${options.completed?'View saved session':'Review completion'}</button>`:''}${options.directions&&practiceCourtFromLocation(receipt.location)?'<button type="button" class="secondary" data-assignment-practice-directions aria-haspopup="dialog">Directions</button>':''}</section>`
 }
 
 export function assignmentPracticeCalendar(cardId:string,assignment:TrainingAssignmentRep|null,cue:string):AssignmentPracticeCalendar|null{
