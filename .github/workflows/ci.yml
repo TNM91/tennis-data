@@ -339,32 +339,38 @@ jobs:
             project: mobile-chrome
             workers: 2
             shard: 1/1
-          # With two Safari shards, one hit the 25-minute limit at ~238 cases.
-          # Keep every case and the same worker/time limits in four smaller shards.
-          - name: Native navigation (WebKit 1/4)
+          # Four Safari shards reached 25 minutes with 189/193 cases passing.
+          # Keep every case and the same worker/time limits in five smaller shards.
+          - name: Native navigation (WebKit 1/5)
             suite: navigation
             browsers: webkit
             project: mobile-webkit
             workers: 1
-            shard: 1/4
-          - name: Native navigation (WebKit 2/4)
+            shard: 1/5
+          - name: Native navigation (WebKit 2/5)
             suite: navigation
             browsers: webkit
             project: mobile-webkit
             workers: 1
-            shard: 2/4
-          - name: Native navigation (WebKit 3/4)
+            shard: 2/5
+          - name: Native navigation (WebKit 3/5)
             suite: navigation
             browsers: webkit
             project: mobile-webkit
             workers: 1
-            shard: 3/4
-          - name: Native navigation (WebKit 4/4)
+            shard: 3/5
+          - name: Native navigation (WebKit 4/5)
             suite: navigation
             browsers: webkit
             project: mobile-webkit
             workers: 1
-            shard: 4/4
+            shard: 4/5
+          - name: Native navigation (WebKit 5/5)
+            suite: navigation
+            browsers: webkit
+            project: mobile-webkit
+            workers: 1
+            shard: 5/5
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v6
