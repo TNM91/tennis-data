@@ -1,9 +1,14 @@
 import type {SupabaseClient} from '@supabase/supabase-js'
 import {getCoachAssignmentPack,getCoachAssignmentSummary,type CoachAssignment} from '../../lib/coach-storage'
 import type {TrainingCoachLink} from './training-inbox-data'
-import {coachCheckInDraft,submitCoachCheckIn,CoachCheckInError,coachPracticeStatsText,appendCoachPracticeEvidence,coachCheckInEvidenceLimit,type CoachCheckIn,type CoachPracticeStats} from './coach-check-in'
+import {coachCheckInDraft,submitCoachCheckIn,CoachCheckInError,coachPracticeStatsText,coachPracticeEvidencePreview,coachCheckInEvidenceLimit,coachCheckInRecapLimit,type CoachCheckIn,type CoachPracticeStats} from './coach-check-in'
 import {html} from './match-details'
 const evidenceLimit=coachCheckInEvidenceLimit
+const characterHelp=(value:string,limit:number)=>{
+ const remaining=limit-value.length,count=Math.abs(remaining)
+ return `${count} ${count===1?'character':'characters'} ${remaining<0?'over the limit':'left'}.`
+}
+const practiceSpaceHelp=(overBy:number)=>`Shorten your proof by ${overBy} ${overBy===1?'character':'characters'} to add these stats.`
 export function openCoachCheckIn(client:SupabaseClient,owner:string,current:()=>boolean,assignment:CoachAssignment,link:TrainingCoachLink,refresh:(saved:boolean)=>void,practice?:CoachPracticeStats,prefill?:{recap:string;evidence:string},discardLabel='Discard and refresh'){
  const dialog=document.createElement('dialog')
  dialog.className='captain-lineup-dialog training-dialog coach-check-in-screen'
@@ -14,7 +19,7 @@ export function openCoachCheckIn(client:SupabaseClient,owner:string,current:()=>
  const practiceDate=practice?new Date(practice.completedAt).toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'}):''
  const practiceStats=practice?coachPracticeStatsText(practice):''
  let disposed=false,busy=false,attempted=false,conflict=false,leaving=false
- let recap=prefill?.recap.slice(0,700)??'',evidence=prefill?.evidence.slice(0,evidenceLimit)??'',notice='',draft:CoachCheckIn|null=null
+ let recap=prefill?.recap.slice(0,coachCheckInRecapLimit)??'',evidence=prefill?.evidence.slice(0,evidenceLimit)??'',notice='',draft:CoachCheckIn|null=null
  let practiceUndo:{before:string;after:string}|null=null
  const active=()=>!disposed&&current()
  const editable=(element:Element)=>active()&&!busy&&!draft&&!attempted&&element.isConnected&&dialog.contains(element)
@@ -51,15 +56,17 @@ export function openCoachCheckIn(client:SupabaseClient,owner:string,current:()=>
  }
  const statusHtml=()=>`<p class="coach-check-in-status" data-check-in-status tabindex="-1" role="status">${html(notice)}</p>`
  const writeHtml=()=>`<form data-form>
-  <label>Your recap<textarea name="recap" rows="3" maxlength="700" required placeholder="What did you work on?"></textarea></label>
+  <label>Your recap<textarea name="recap" rows="3" maxlength="${coachCheckInRecapLimit}" required aria-describedby="coach-check-in-recap-count" placeholder="What did you work on?"></textarea></label>
+  <p id="coach-check-in-recap-count" data-recap-count>${characterHelp(recap,coachCheckInRecapLimit)}</p>
   <label>Proof or next-match cue<textarea name="evidence" rows="2" maxlength="${evidenceLimit}" aria-describedby="coach-check-in-proof" placeholder="Add a result or cue"></textarea></label>
-  <p id="coach-check-in-proof">Optional.${proofTarget?` <strong>Coach’s proof target</strong> ${html(proofTarget)}`:''}</p>
+  <p id="coach-check-in-proof">Optional. <span data-evidence-count>${characterHelp(evidence,evidenceLimit)}</span>${proofTarget?` <strong>Coach’s proof target</strong> ${html(proofTarget)}`:''}</p>
   ${practice?`<div class="coach-check-in-practice">
    <small class="stat-eyebrow">Saved practice · ${html(practiceDate)}</small>
    <div id="coach-practice-stats"><strong>${html(practice.drillTitle)}</strong><p>${html(practiceStats)}</p></div>
    ${practice.roundResult?`<p id="coach-practice-rounds" data-coach-practice-rounds><strong>Logged rounds</strong>${html(practice.roundResult)}</p>`:''}
+   <p id="coach-practice-space" data-practice-space hidden></p>
    <div class="coach-check-in-actions">
-    <button type="button" class="secondary" data-add-practice aria-describedby="coach-practice-stats${practice.roundResult?' coach-practice-rounds':''}">Add practice stats</button>
+    <button type="button" class="secondary" data-add-practice aria-describedby="coach-practice-stats${practice.roundResult?' coach-practice-rounds':''} coach-practice-space">Add practice stats</button>
     <button type="button" class="secondary" data-undo-practice ${practiceUndo&&evidence===practiceUndo.after?'':'hidden'}>Undo added stats</button>
    </div>
   </div>`:''}
@@ -98,34 +105,40 @@ export function openCoachCheckIn(client:SupabaseClient,owner:string,current:()=>
    ${draft?reviewHtml(draft):writeHtml()}`}`
   const recapInput=dialog.querySelector<HTMLTextAreaElement>('[name=recap]')
   const evidenceInput=dialog.querySelector<HTMLTextAreaElement>('[name=evidence]')
+  const paintBudget=()=>{
+   const recapCount=dialog.querySelector('[data-recap-count]'),evidenceCount=dialog.querySelector('[data-evidence-count]'),space=dialog.querySelector<HTMLElement>('[data-practice-space]')
+   if(recapCount)recapCount.textContent=characterHelp(recap,coachCheckInRecapLimit)
+   if(evidenceCount)evidenceCount.textContent=characterHelp(evidence,evidenceLimit)
+   if(space&&practice){const overBy=coachPracticeEvidencePreview(evidence,practice).overBy;space.hidden=overBy===0||notice===practiceSpaceHelp(overBy);space.textContent=overBy?practiceSpaceHelp(overBy):''}
+  }
   if(recapInput){
    recapInput.value=recap
-   recapInput.oninput=()=>{if(editable(recapInput))recap=recapInput.value}
+   recapInput.oninput=()=>{if(!editable(recapInput))return;recap=recapInput.value;paintBudget()}
   }
   if(evidenceInput){
    const status=dialog.querySelector<HTMLElement>('[data-check-in-status]')!
    const undo=dialog.querySelector<HTMLButtonElement>('[data-undo-practice]')
    const paintUndo=()=>{if(undo)undo.hidden=!practiceUndo||evidence!==practiceUndo.after}
    evidenceInput.value=evidence
-   evidenceInput.oninput=()=>{if(!editable(evidenceInput))return;evidence=evidenceInput.value;practiceUndo=null;paintUndo();notice='';status.textContent=''}
+   evidenceInput.oninput=()=>{if(!editable(evidenceInput))return;evidence=evidenceInput.value;practiceUndo=null;notice='';status.textContent='';paintUndo();paintBudget()}
    dialog.querySelector<HTMLButtonElement>('[data-add-practice]')?.addEventListener('click',()=>{
     if(!practice||!editable(evidenceInput))return
-    const next=appendCoachPracticeEvidence(evidence,practice)
-    if(next!==null){
-     const changed=next!==evidence
-     if(changed)practiceUndo={before:evidence,after:next}
-     evidence=next;evidenceInput.value=next
+    const preview=coachPracticeEvidencePreview(evidence,practice)
+    if(!preview.overBy){
+     const changed=preview.text!==evidence
+     if(changed)practiceUndo={before:evidence,after:preview.text}
+     evidence=preview.text;evidenceInput.value=evidence
      notice=changed?'Practice stats added to your proof.':'These practice stats are already in your proof.'
     }
-    else notice='Make space in your proof to add the practice stats.'
-    paintUndo()
+    else notice=practiceSpaceHelp(preview.overBy)
+    paintUndo();paintBudget()
     status.textContent=notice
     evidenceInput.focus()
     evidenceInput.setSelectionRange(evidence.length,evidence.length)
    })
    undo?.addEventListener('click',()=>{
     if(!undo||!editable(undo)||!editable(evidenceInput)||!practiceUndo||evidence!==practiceUndo.after)return
-    evidence=practiceUndo.before;practiceUndo=null;evidenceInput.value=evidence;paintUndo()
+    evidence=practiceUndo.before;practiceUndo=null;evidenceInput.value=evidence;paintUndo();paintBudget()
     notice='Stats addition undone. Your earlier proof is restored.';status.textContent=notice
     evidenceInput.focus();evidenceInput.setSelectionRange(evidence.length,evidence.length)
    })
@@ -136,9 +149,11 @@ export function openCoachCheckIn(client:SupabaseClient,owner:string,current:()=>
    if(!editable(form))return
    try{draft=coachCheckInDraft(assignment,link,recap,evidence)}
    catch{
-    notice=recap.trim()?'Refresh this assignment before sending a check-in.':'Add your recap, then review your check-in.'
+    const recapTooLong=recap.length>coachCheckInRecapLimit,proofTooLong=evidence.length>evidenceLimit
+    notice=!recap.trim()?'Add your recap, then review your check-in.':recapTooLong?`Keep your recap to ${coachCheckInRecapLimit} characters.`:proofTooLong?`Keep your proof to ${evidenceLimit} characters.`:'Refresh this assignment before sending a check-in.'
     dialog.querySelector<HTMLElement>('[data-check-in-status]')!.textContent=notice
-    recapInput?.focus()
+    const target=recap.trim()&&!recapTooLong&&proofTooLong?evidenceInput:recapInput
+    target?.focus()
     return
    }
    notice='';render()
@@ -149,6 +164,7 @@ export function openCoachCheckIn(client:SupabaseClient,owner:string,current:()=>
   dialog.querySelector('[data-edit]')?.addEventListener('click',()=>{draft=null;render('[name=recap]')})
   dialog.querySelector('[data-keep]')?.addEventListener('click',()=>{leaving=false;render(draft?'h1':'[name=recap]')})
   dialog.querySelector('[data-discard]')?.addEventListener('click',()=>finish(false))
+  paintBudget()
   if(dialog.open){
    if(focusTarget==='h1')dialog.scrollTop=0
    dialog.querySelector<HTMLElement>(focusTarget)?.focus()

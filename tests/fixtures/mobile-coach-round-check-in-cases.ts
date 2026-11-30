@@ -24,6 +24,39 @@ export function registerCoachRoundCheckInCases(firstParty:(page:Page)=>Promise<v
   return {training,editor,proof,recap,add}
  }
  const writes=async(page:Page)=>page.evaluate(()=>(window as unknown as Preview).coachRoundWrites)
+ for(const width of [320,390])test(`Coach proof budget: live counts preserve typing and track Add, Undo and draft returns at ${width}px`,async({page},info)=>{
+  const {editor,proof,recap,add}=await open(page,width),recapCount=editor.locator('[data-recap-count]'),proofCount=editor.locator('[data-evidence-count]'),space=editor.locator('[data-practice-space]')
+  await expect(recapCount).toHaveText('700 characters left.');await expect(proofCount).toHaveText('300 characters left.');await expect(space).toBeHidden();await expect(recap).toHaveAccessibleDescription('700 characters left.');await expect(proof).toHaveAccessibleDescription(/300 characters left/)
+  await recap.fill('My recap.');await expect(recapCount).toHaveText('691 characters left.');await proof.fill(ownProof)
+  await proof.evaluate(input=>(input as HTMLTextAreaElement).setSelectionRange(3,3));await proof.press('x');const typed=ownProof.slice(0,3)+'x'+ownProof.slice(3)
+  await expect(proof).toHaveValue(typed);expect(await proof.evaluate(input=>(input as HTMLTextAreaElement).selectionStart)).toBe(4);await expect(proof).toBeFocused();await expect(proofCount).toHaveText(`${300-typed.length} characters left.`)
+  await add.click();const added=await proof.inputValue();await expect(proofCount).toHaveText(`${300-added.length} characters left.`);await editor.locator('[data-undo-practice]').click();await expect(proof).toHaveValue(typed);await expect(proofCount).toHaveText(`${300-typed.length} characters left.`)
+  await editor.getByRole('button',{name:'Review check-in',exact:true}).click();await editor.getByRole('button',{name:'Edit recap',exact:true}).click();await expect(recapCount).toHaveText('691 characters left.');await expect(proofCount).toHaveText(`${300-typed.length} characters left.`)
+  await editor.getByRole('button',{name:'Close check-in',exact:true}).click();await editor.getByRole('button',{name:'Keep check-in',exact:true}).click();await expect(proof).toHaveValue(typed);await expect(proofCount).toHaveText(`${300-typed.length} characters left.`)
+  expect(await editor.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true);await proof.scrollIntoViewIfNeeded();await editor.screenshot({path:info.outputPath('coach-check-in-character-guidance.png'),scale:'css'});expect((await writes(page)).filter(row=>row.method==='PATCH')).toHaveLength(0)
+ })
+ test('Coach proof budget: exact space guidance counts only missing stats and clears at the limit',async({page},info)=>{
+  const {editor,proof,add}=await open(page,320),space=editor.locator('[data-practice-space]'),proofCount=editor.locator('[data-evidence-count]'),stats=`Split-Step Rhythm · ${await editor.locator('#coach-practice-stats p').textContent()}`,rounds=(await editor.locator('[data-coach-practice-rounds]').textContent())!.replace('Logged rounds',''),needed=rounds.length+1,before=stats+'\n'+'x'.repeat(300-stats.length-1)
+  await proof.fill(before);const help=`Shorten your proof by ${needed} characters to add these stats.`;await expect(space).toHaveText(help);await expect(add).toHaveAccessibleDescription(new RegExp(help.replace('.','\\.')));await expect(proofCount).toHaveText('0 characters left.')
+  await space.scrollIntoViewIfNeeded();await editor.screenshot({path:info.outputPath('coach-proof-space-guidance.png'),scale:'css'})
+  await add.click();await expect(proof).toHaveValue(before);await expect(editor.getByRole('status')).toHaveText(help);await expect(proof).toBeFocused();await expect(space).toBeHidden()
+  await proof.fill(before.slice(0,301-needed));await expect(space).toHaveText('Shorten your proof by 1 character to add these stats.');await add.click();await expect(editor.getByRole('status')).toHaveText('Shorten your proof by 1 character to add these stats.')
+  const fitting=before.slice(0,300-needed);await proof.fill(fitting);await expect(space).toBeHidden();await expect(editor.locator('[data-check-in-status]')).toBeEmpty();await add.click();await expect(proof).toHaveValue(fitting+'\n'+rounds);await expect(proofCount).toHaveText('0 characters left.');await expect(space).toBeHidden()
+  await editor.locator('[data-undo-practice]').click();await expect(proof).toHaveValue(fitting);await expect(proofCount).toHaveText(`${needed} characters left.`);await expect(space).toBeHidden();expect(await editor.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true)
+  await proof.scrollIntoViewIfNeeded();await editor.screenshot({path:info.outputPath('coach-proof-space-at-limit.png'),scale:'css'});expect((await writes(page)).filter(row=>row.method==='PATCH')).toHaveLength(0)
+ })
+ test('Coach proof budget: field limits and over-limit messages identify the correct field',async({page})=>{
+  const {editor,proof,recap}=await open(page);await expect(recap).toHaveAttribute('maxlength','700');await expect(proof).toHaveAttribute('maxlength','300')
+  await recap.fill('x'.repeat(699));await expect(editor.locator('[data-recap-count]')).toHaveText('1 character left.');await proof.fill('🎾'+'x'.repeat(297));await expect(editor.locator('[data-evidence-count]')).toHaveText('1 character left.')
+  await recap.fill('x'.repeat(700));await expect(editor.locator('[data-recap-count]')).toHaveText('0 characters left.');await proof.fill('x'.repeat(300));await expect(editor.locator('[data-evidence-count]')).toHaveText('0 characters left.')
+  await editor.getByRole('button',{name:'Review check-in',exact:true}).click();await expect(editor.getByRole('heading',{name:'Review check-in',exact:true})).toBeVisible();await editor.getByRole('button',{name:'Edit recap',exact:true}).click();await expect(editor.locator('[data-evidence-count]')).toHaveText('0 characters left.')
+  await proof.evaluate(input=>{(input as HTMLTextAreaElement).value='x'.repeat(301);input.dispatchEvent(new Event('input',{bubbles:true}))});await expect(editor.locator('[data-evidence-count]')).toHaveText('1 character over the limit.')
+  await editor.locator('[data-form]').evaluate(form=>form.dispatchEvent(new Event('submit',{bubbles:true,cancelable:true})));await expect(editor.getByRole('status')).toHaveText('Keep your proof to 300 characters.');await expect(proof).toBeFocused()
+  await recap.evaluate(input=>{(input as HTMLTextAreaElement).value='x'.repeat(701);input.dispatchEvent(new Event('input',{bubbles:true}))});await expect(editor.locator('[data-recap-count]')).toHaveText('1 character over the limit.')
+  await editor.locator('[data-form]').evaluate(form=>form.dispatchEvent(new Event('submit',{bubbles:true,cancelable:true})));await expect(editor.getByRole('status')).toHaveText('Keep your recap to 700 characters.');await expect(recap).toBeFocused();expect((await writes(page)).filter(row=>row.method==='PATCH')).toHaveLength(0)
+  await recap.fill('My completed practice recap.');await proof.fill('x'.repeat(300));await editor.getByRole('button',{name:'Review check-in',exact:true}).click();await editor.getByRole('button',{name:'Send check-in',exact:true}).click();await expect(editor).toHaveCount(0)
+  const sent=(await writes(page)).filter(row=>row.method==='PATCH');expect(sent).toHaveLength(1);expect(JSON.parse(sent[0].body).evidence).toBe('x'.repeat(300));expect(sent[0].body).not.toContain(privateNote)
+ })
  for(const width of [320,390])test(`Coach stats undo: restores earlier proof without removing pre-existing lines at ${width}px`,async({page},info)=>{
   const {editor,proof,recap,add}=await open(page,width),undo=editor.locator('[data-undo-practice]')
   await expect(undo).toBeHidden();const stats=`Split-Step Rhythm · ${await editor.locator('#coach-practice-stats p').textContent()}`,before=width===320?ownProof+'\n \n':ownProof+'\n'+stats
@@ -86,7 +119,7 @@ export function registerCoachRoundCheckInCases(firstParty:(page:Page)=>Promise<v
   await expect(rounds).toContainText(/8\/20.*2 of 3 rounds logged/);await expect(add).toHaveAccessibleDescription(/8\/20/);await expect(editor).not.toContainText(privateNote)
   expect((await writes(page)).filter(row=>row.method==='PATCH')).toHaveLength(0)
   const stats=`Split-Step Rhythm · ${await editor.locator('#coach-practice-stats p').textContent()}`,roundText=(await rounds.textContent())!.replace('Logged rounds','')
-  await proof.fill('x'.repeat(300));await add.click();await expect(proof).toHaveValue('x'.repeat(300));await expect(editor.getByRole('status')).toHaveText('Make space in your proof to add the practice stats.')
+  await proof.fill('x'.repeat(300));await add.click();await expect(proof).toHaveValue('x'.repeat(300));await expect(editor.getByRole('status')).toHaveText(`Shorten your proof by ${stats.length+roundText.length+2} characters to add these stats.`)
   await proof.fill(`${ownProof}\n${stats}`);await add.click();await expect(proof).toBeFocused();await expect(proof).toHaveValue(`${ownProof}\n${stats}\n${roundText}`);await add.click();await expect(proof).toHaveValue(`${ownProof}\n${stats}\n${roundText}`)
   expect(await editor.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true);await add.scrollIntoViewIfNeeded();await editor.screenshot({path:info.outputPath('coach-logged-rounds.png'),scale:'css'})
   await recap.fill('I recovered with balance after each return.');await editor.getByRole('button',{name:'Review check-in',exact:true}).click()

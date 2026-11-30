@@ -9771,7 +9771,7 @@ test('Coach check-in can add confirmed drill stats while leaving the private not
  await proof.fill('x'.repeat(300))
  await add.click()
  await expect(proof).toHaveValue('x'.repeat(300))
- await expect(editor.getByRole('status')).toHaveText('Make space in your proof to add the practice stats.')
+ await expect(editor.getByRole('status')).toHaveText(`Shorten your proof by ${stats.length+1} characters to add these stats.`)
  await recap.fill('I recovered earlier on deep returns.')
  await proof.fill('Seven of eight returns landed deep.')
  await expect(editor.locator('[data-check-in-status]')).toBeEmpty()

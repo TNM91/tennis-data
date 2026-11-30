@@ -1,12 +1,30 @@
 import {describe,it,expect,vi} from 'vitest'
 import type {SupabaseClient} from '@supabase/supabase-js'
 import {buildPlayerAssignmentCompletion,type CoachAssignment} from '../coach-storage'
-import {coachCheckInDraft,coachCheckInMatches,findCoachPracticeStats,submitCoachCheckIn,appendCoachPracticeEvidence,coachPracticeStatsText,coachCheckInEvidenceLimit,type CoachCheckInSend} from '../../mobile/src/coach-check-in'
+import {coachCheckInDraft,coachCheckInMatches,findCoachPracticeStats,submitCoachCheckIn,appendCoachPracticeEvidence,coachPracticeEvidencePreview,coachPracticeStatsText,coachCheckInEvidenceLimit,type CoachCheckInSend} from '../../mobile/src/coach-check-in'
 import type {TrainingSession} from '../../mobile/src/level-up-data'
 import {LEVEL_UP_CARDS} from '../level-up/level-up-cards'
 import {drillSessionNote,newDrillPractice} from '../../mobile/src/drill-playbook'
 const a:CoachAssignment={id:'a',studentLinkId:'link',title:'Return depth',focus:'Recover first',dueDate:null,status:'assigned',assignment:{detail:'Keep it deep',coachReview:{note:'Protect this'},futureField:'keep'},updatedAt:'2026-10-25T00:00:00.123456+00:00'},link={id:'link',identitySlug:'pressure-closer-4-0',status:'active'},draft=()=>coachCheckInDraft(a,link,'  Recovered before contact  ','3 deep returns'),saved=()=>({...a,status:'completed' as const,assignment:buildPlayerAssignmentCompletion(a.assignment,draft())}),client=(owner='owner')=>({auth:{getSession:async()=>({data:{session:{user:{id:owner},access_token:'synthetic'}},error:null})}} as unknown as SupabaseClient),response=(data:unknown,status=200)=>({status,data,headers:{},url:''})
 describe('native coach check-in',()=>{
+ it('previews the exact missing stats and shortfall using the same bounded addition',()=>{
+  const stats={drillTitle:'Split-Step Rhythm',rating:4,elapsedSeconds:0,completedAt:'2026-10-26T00:00:00Z',context:'partner',roundResult:'Control · 8/20 clean reps · 2 of 3 rounds logged.'},line=`${stats.drillTitle} · ${coachPracticeStatsText(stats)}`,all=`${line}\n${stats.roundResult}`
+  for(const evidence of ['', 'My cue.\n  ',line,stats.roundResult,all]){
+   const preview=coachPracticeEvidencePreview(evidence,stats)
+   expect(preview.overBy).toBe(0);expect(appendCoachPracticeEvidence(evidence,stats)).toBe(preview.text)
+  }
+  expect(coachPracticeEvidencePreview(line,stats).text).toBe(all)
+  const full=line+'\n'+'x'.repeat(300-line.length-1),preview=coachPracticeEvidencePreview(full,stats)
+  expect(preview.overBy).toBe(stats.roundResult.length+1);expect(appendCoachPracticeEvidence(full,stats)).toBeNull();expect(full).toHaveLength(300)
+  const fitting=full.slice(0,full.length-preview.overBy),fit=coachPracticeEvidencePreview(fitting,stats)
+  expect(fit.overBy).toBe(0);expect(fit.text).toHaveLength(300);expect(appendCoachPracticeEvidence(fitting,stats)).toBe(fit.text)
+ })
+ it('reports one-character shortfalls and never accepts existing proof beyond the contract limit',()=>{
+  const stats={drillTitle:'Split-Step Rhythm',rating:0,elapsedSeconds:0,completedAt:'2026-10-26T00:00:00Z'},line=coachPracticeEvidencePreview('',stats).text
+  const evidence='x'.repeat(300-line.length),preview=coachPracticeEvidencePreview(evidence,stats)
+  expect(preview.overBy).toBe(1);expect(appendCoachPracticeEvidence(evidence,stats)).toBeNull()
+  expect(coachPracticeEvidencePreview(line+'\n'+'x'.repeat(301),stats).overBy).toBeGreaterThan(0);expect(appendCoachPracticeEvidence(line+'\n'+'x'.repeat(301),stats)).toBeNull()
+ })
  it('offers only current private stats for the exact single drill and account',()=>{
   const assignment={...a,assignment:{cardId:'split-step-rhythm'}}
   const practice:TrainingSession={id:'session',playerUserId:'owner',cardId:'split-step-rhythm',focusId:'split-step-rhythm',focusTitle:'Split step',drillTitle:'Private title',rating:4,note:'Keep private',elapsedSeconds:75,completedAt:'2026-10-26T00:00:00Z',context:'alone',feeling:'ready',accessMode:'player_plus',sharedWithCoach:false,workType:'court'}
