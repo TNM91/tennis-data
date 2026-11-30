@@ -3,12 +3,24 @@ import {getCoachAssignmentPack,getCoachAssignmentSummary,type CoachAssignment} f
 import type {TrainingCoachLink} from './training-inbox-data'
 import {coachCheckInDraft,submitCoachCheckIn,CoachCheckInError,coachPracticeStatsText,coachPracticeEvidencePreview,coachCheckInEvidenceLimit,coachCheckInRecapLimit,type CoachCheckIn,type CoachPracticeStats} from './coach-check-in'
 import {html} from './match-details'
+import {formatCalendarDay,isValidCalendarDate} from '../../lib/calendar-date'
 const evidenceLimit=coachCheckInEvidenceLimit
 const characterHelp=(value:string,limit:number)=>{
  const remaining=limit-value.length,count=Math.abs(remaining)
  return `${count} ${count===1?'character':'characters'} ${remaining<0?'over the limit':'left'}.`
 }
 const practiceSpaceHelp=(overBy:number)=>`Shorten your proof by ${overBy} ${overBy===1?'character':'characters'} to add these stats.`
+export function coachCheckInReferenceHtml(assignment:CoachAssignment,open=false){
+ const summary=getCoachAssignmentSummary(assignment.assignment)
+ const date=assignment.dueDate?isValidCalendarDate(assignment.dueDate)?`Due <time datetime="${html(assignment.dueDate)}">${html(formatCalendarDay(assignment.dueDate))}</time>`:'Due date unavailable.':'No due date.'
+ return `<details class="coach-check-in-reference" data-check-in-reference${open?' open':''}><summary>Assignment details</summary><div>
+  <p>${date}</p>${assignment.focus?`<p><strong>Tennis focus</strong>${html(assignment.focus)}</p>`:''}
+  <p><strong>Coach’s instructions</strong>${html(summary.detail||'No extra practice instructions.')}</p>
+  ${summary.volume?`<p>${html(summary.volume)}</p>`:''}${summary.tracker.length?`<ul>${summary.tracker.map(cue=>`<li>${html(cue)}</li>`).join('')}</ul>`:''}
+  <p><strong>Proof to bring</strong>${html(summary.expectedEvidence||'No extra proof requested.')}</p>
+  ${summary.prompt?`<p><strong>After practice</strong>${html(summary.prompt)}</p>`:''}
+ </div></details>`
+}
 export function openCoachCheckIn(client:SupabaseClient,owner:string,current:()=>boolean,assignment:CoachAssignment,link:TrainingCoachLink,refresh:(saved:boolean)=>void,practice?:CoachPracticeStats,prefill?:{recap:string;evidence:string},discardLabel='Discard and refresh'){
  const dialog=document.createElement('dialog')
  dialog.className='captain-lineup-dialog training-dialog coach-check-in-screen'
@@ -21,6 +33,7 @@ export function openCoachCheckIn(client:SupabaseClient,owner:string,current:()=>
  let disposed=false,busy=false,attempted=false,conflict=false,leaving=false
  let recap=prefill?.recap.slice(0,coachCheckInRecapLimit)??'',evidence=prefill?.evidence.slice(0,evidenceLimit)??'',notice='',draft:CoachCheckIn|null=null
  let practiceUndo:{before:string;after:string}|null=null
+ let referenceOpen=false
  let writingPlace:{name:'recap'|'evidence';start:number;end:number;direction:'forward'|'backward'|'none';scrollTop:number}|null=null
  const active=()=>!disposed&&current()
  const editable=(element:Element)=>active()&&!busy&&!draft&&!attempted&&element.isConnected&&dialog.contains(element)
@@ -30,7 +43,7 @@ export function openCoachCheckIn(client:SupabaseClient,owner:string,current:()=>
  }
  const dispose=()=>{
   if(disposed)return
-  disposed=true;draft=null;recap='';evidence='';practiceUndo=null;writingPlace=null
+  disposed=true;draft=null;recap='';evidence='';practiceUndo=null;writingPlace=null;referenceOpen=false
   dialog.remove()
   if(current()&&previous?.isConnected)previous.focus()
  }
@@ -93,6 +106,8 @@ export function openCoachCheckIn(client:SupabaseClient,owner:string,current:()=>
   </div>`
  const render=(focusTarget='h1',resumeWriting=false)=>{
   if(!active())return
+  const reference=dialog.querySelector<HTMLDetailsElement>('[data-check-in-reference]')
+  if(reference)referenceOpen=reference.open
   dialog.innerHTML=`<header class="training-inbox-header coach-check-in-header">
    <div>
     ${leaving?'':`<small class="stat-eyebrow">Step ${draft?'2':'1'} of 2</small>`}
@@ -108,6 +123,7 @@ export function openCoachCheckIn(client:SupabaseClient,owner:string,current:()=>
     <h2>${html(assignment.title)}</h2>
     ${assignment.focus&&!draft?`<p>${html(assignment.focus)}</p>`:''}
    </div>
+   ${coachCheckInReferenceHtml(assignment,referenceOpen)}
    ${draft?reviewHtml(draft):writeHtml()}`}`
   const recapInput=dialog.querySelector<HTMLTextAreaElement>('[name=recap]')
   const evidenceInput=dialog.querySelector<HTMLTextAreaElement>('[name=evidence]')

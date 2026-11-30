@@ -5,8 +5,19 @@ import {coachCheckInDraft,coachCheckInMatches,findCoachPracticeStats,submitCoach
 import type {TrainingSession} from '../../mobile/src/level-up-data'
 import {LEVEL_UP_CARDS} from '../level-up/level-up-cards'
 import {drillSessionNote,newDrillPractice} from '../../mobile/src/drill-playbook'
+import {coachCheckInReferenceHtml} from '../../mobile/src/coach-check-in-view'
 const a:CoachAssignment={id:'a',studentLinkId:'link',title:'Return depth',focus:'Recover first',dueDate:null,status:'assigned',assignment:{detail:'Keep it deep',coachReview:{note:'Protect this'},futureField:'keep'},updatedAt:'2026-10-25T00:00:00.123456+00:00'},link={id:'link',identitySlug:'pressure-closer-4-0',status:'active'},draft=()=>coachCheckInDraft(a,link,'  Recovered before contact  ','3 deep returns'),saved=()=>({...a,status:'completed' as const,assignment:buildPlayerAssignmentCompletion(a.assignment,draft())}),client=(owner='owner')=>({auth:{getSession:async()=>({data:{session:{user:{id:owner},access_token:'synthetic'}},error:null})}} as unknown as SupabaseClient),response=(data:unknown,status=200)=>({status,data,headers:{},url:''})
 describe('native coach check-in',()=>{
+ it('keeps complete assignment instructions and proof available without showing unrelated metadata or mutating saved work',()=>{
+  const source={...a,dueDate:'2026-11-30',assignment:{detail:'Recover first.\n'+'Long instruction. '.repeat(110),reps:12,tracker:['Call the target.','Stay balanced.'],expectedEvidence:'Eight of ten deep returns.',playerPlusPrompt:'Name the next-match cue.',coachReview:{note:'UNRELATED_COACH_REVIEW'},privateNotes:'PRIVATE_NOTES',playerCheckIn:{recap:'OLD_RECAP'}}},before=JSON.stringify(source),markup=coachCheckInReferenceHtml(source,true)
+  for(const value of [source.assignment.detail.trim(),'12 reps','Call the target.','Stay balanced.','Eight of ten deep returns.','Name the next-match cue.','Recover first','Monday, November 30, 2026'])expect(markup).toContain(value)
+  expect(markup).toContain('data-check-in-reference open');expect(markup).toContain('datetime="2026-11-30"');expect(markup).not.toMatch(/PRIVATE_NOTES|UNRELATED_COACH_REVIEW|OLD_RECAP|<input|<textarea|<button/);expect(JSON.stringify(source)).toBe(before)
+ })
+ it('escapes assignment reference text and gives honest fallbacks for missing or invalid dates and instructions',()=>{
+  const source={...a,focus:'<img src=x>',assignment:{detail:'<script>instructions</script>',tracker:['<svg>cue</svg>'],expectedEvidence:'<iframe>proof</iframe>',playerPlusPrompt:'<img>prompt'}},markup=coachCheckInReferenceHtml(source)
+  expect(markup).toContain('&lt;img');expect(markup).toContain('&lt;script&gt;');expect(markup).toContain('&lt;svg&gt;');expect(markup).toContain('&lt;iframe&gt;');expect(markup).not.toMatch(/<img|<script|<svg|<iframe/);expect(markup).toContain('No due date.');expect(markup).not.toContain('data-check-in-reference open')
+  const empty=coachCheckInReferenceHtml({...a,dueDate:'2026-02-30',assignment:{}});expect(empty).toContain('Due date unavailable.');expect(empty).toContain('No extra practice instructions.');expect(empty).toContain('No extra proof requested.');expect(empty).not.toMatch(/Invalid Date|<time/)
+ })
  it('previews the exact missing stats and shortfall using the same bounded addition',()=>{
   const stats={drillTitle:'Split-Step Rhythm',rating:4,elapsedSeconds:0,completedAt:'2026-10-26T00:00:00Z',context:'partner',roundResult:'Control · 8/20 clean reps · 2 of 3 rounds logged.'},line=`${stats.drillTitle} · ${coachPracticeStatsText(stats)}`,all=`${line}\n${stats.roundResult}`
   for(const evidence of ['', 'My cue.\n  ',line,stats.roundResult,all]){

@@ -1313,6 +1313,12 @@ dialog.roster-player-dialog:has(>[data-roster-player]) {
 }
 .coach-check-in-screen textarea::placeholder { color:var(--premium-placeholder); }
 .coach-check-in-screen #coach-check-in-proof { margin-block:6px 12px; }
+.coach-check-in-screen details.coach-check-in-reference { margin:12px 0;padding:0;border:0;border-block-end:1px solid var(--premium-line);border-radius:0;background:transparent;overflow-wrap:anywhere; }
+.coach-check-in-screen .coach-check-in-reference summary { min-block-size:44px;padding:12px 0;color:var(--premium-white);font-size:.875rem;font-weight:650;cursor:pointer; }
+.coach-check-in-screen .coach-check-in-reference>div { padding-block-end:12px; }
+.coach-check-in-screen .coach-check-in-reference strong { display:block;color:var(--premium-white); }
+.coach-check-in-screen .coach-check-in-reference :is(p,li) { white-space:pre-wrap; }
+.coach-check-in-screen .coach-check-in-reference ul { margin:8px 0;padding-inline-start:1.3em;color:var(--premium-copy);font-size:.8125rem;line-height:1.5; }
 #coach-check-in-proof strong { display:block;margin-block-start:4px;color:var(--premium-white); }
 .coach-check-in-practice {
  padding:12px 14px;border:1px solid #6d8849;border-radius:var(--premium-control-radius);
