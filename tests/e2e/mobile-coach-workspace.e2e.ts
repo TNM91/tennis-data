@@ -38,6 +38,28 @@ async function fits(page: Page) {
  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
  expect(await page.getByRole('dialog', {name: 'Coach workspace', exact: true}).evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true)
 }
+for (const width of [320, 390]) test('coach feedback confirmation can recheck shared proof before one explicit save at ' + width + 'px', async ({page}, info) => {
+ await page.setViewportSize({width, height:844})
+ const d=await open(page,width===320,false,false,'none',true)
+ await d.getByRole('button',{name:/Alex Rivera/}).click();await d.getByRole('button',{name:/Deep return under pressure/}).click();await d.getByRole('button',{name:'Review player check-in',exact:true}).click()
+ const original=await d.getByRole('region',{name:'Player check-in',exact:true}).locator('dd').allTextContents(),note='Good depth.\nRecover before the next return.',focus='Split step before contact.'
+ await d.getByLabel('Your feedback',{exact:true}).fill(note);await d.getByLabel('Next tennis focus',{exact:true}).fill(focus);await d.getByRole('button',{name:'Review feedback',exact:true}).click()
+ const reference=d.locator('[data-coach-feedback-reference]'),summary=reference.locator('summary'),proof=reference.locator('.coach-check-in-detail')
+ await expect(d.getByRole('region',{name:'Feedback for',exact:true})).toContainText('Alex Rivera');await expect(d.getByRole('region',{name:'Feedback for',exact:true})).toContainText('Deep return under pressure')
+ await expect(proof).toBeHidden();expect(await summary.evaluate(el=>el.getBoundingClientRect().height)).toBeGreaterThanOrEqual(44);await expect(reference).toHaveCSS('background-color','rgba(0, 0, 0, 0)')
+ await fits(page);await d.screenshot({path:info.outputPath('coach-feedback-confirm-reference-closed.png'),scale:'css'})
+ await summary.focus();await summary.press('Space');await expect(proof).toBeVisible();expect(await proof.locator('dd').allTextContents()).toEqual(original);expect(original.map(text=>text.length)).toEqual([700,300]);await expect(proof.locator('time')).toHaveAttribute('datetime','2026-10-30T12:00:00.000Z');await expect(proof.locator('dd').first()).toHaveCSS('font-weight','400')
+ await expect(d).not.toContainText('NOT_SHARED_WITH_COACH_REVIEW');await expect(page.locator('[data-coach-writes]')).toHaveText('Coach writes: 0');await proof.locator('dd').last().scrollIntoViewIfNeeded();await fits(page);await d.screenshot({path:info.outputPath('coach-feedback-confirm-reference-open.png'),scale:'css'})
+ await d.getByRole('button',{name:'Edit details',exact:true}).click();await expect(d.getByLabel('Your feedback',{exact:true})).toHaveValue(note);await expect(d.getByLabel('Next tennis focus',{exact:true})).toHaveValue(focus);await expect(reference).toHaveCount(0)
+ await d.getByRole('button',{name:'Review feedback',exact:true}).click();await expect(reference.locator('.coach-check-in-detail')).toBeHidden();await reference.locator('summary').click();expect(await reference.locator('dd').allTextContents()).toEqual(original)
+ await d.getByRole('button',{name:'Save feedback',exact:true}).click();await expect(d).toContainText('Saved to your Coach workspace.');await expect(page.locator('[data-coach-writes]')).toHaveText('Coach writes: 1')
+ await d.getByRole('button',{name:/Deep return under pressure/}).click();await expect(d).toContainText(note);await expect(d).toContainText(focus);expect(await d.getByRole('region',{name:'Player check-in',exact:true}).locator('dd').allTextContents()).toEqual(original)
+})
+test('coach feedback confirmation removes its shared-proof reference on account cleanup',async({page})=>{
+ const d=await open(page);await d.getByRole('button',{name:/Alex Rivera/}).click();await d.getByRole('button',{name:/Deep return under pressure/}).click();await d.getByRole('button',{name:'Review player check-in',exact:true}).click();await d.getByLabel('Your feedback',{exact:true}).fill('Keep the first move early.');await d.getByRole('button',{name:'Review feedback',exact:true}).click()
+ await d.locator('[data-coach-feedback-reference] summary').click();await expect(d.locator('[data-coach-feedback-reference]')).toContainText('Four of five returns stayed deep.')
+ await page.evaluate(()=>document.querySelector<HTMLButtonElement>('[data-preview-owner]')!.click());await expect(d).toHaveCount(0);await expect(page.locator('[data-coach-feedback-reference]')).toHaveCount(0);await expect(page.locator('body')).not.toContainText('Four of five returns stayed deep.');await expect(page.locator('body')).not.toContainText('Keep the first move early.');await expect(page.locator('[data-coach-writes]')).toHaveText('Coach writes: 0')
+})
 for (const width of [320, 390]) test('coach feedback keeps the exact player, full proof and editable recap clear at ' + width + 'px', async ({page}, info) => {
  const errors: string[] = []; page.on('pageerror', error => errors.push(error.message))
  await page.setViewportSize({width, height: 844})
