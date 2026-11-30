@@ -555,8 +555,8 @@ body[data-screen="lab"] .starter-tiq-form select {
 .coach-workspace-dialog p:is(.coach-feedback-saved,.coach-practice-saved)[role=status] { margin:0 0 16px;padding:0 0 16px;border:0;border-block-end:1px solid var(--premium-line);border-radius:0;background:transparent;color:var(--premium-copy);font-size:.8125rem;line-height:1.5; }
 .coach-workspace-dialog :is(.coach-feedback-saved,.coach-practice-saved) strong { display:block;margin-block:4px;color:var(--premium-white);font-size:.9375rem; }
 .coach-workspace-dialog :is(.coach-feedback-saved,.coach-practice-saved) span { display:block; }
-.coach-workspace-dialog p.coach-feedback-count { margin:6px 0 14px;padding:0;border:0;background:transparent;color:var(--premium-copy);font-size:.8125rem;line-height:1.5; }
-.coach-workspace-dialog p.coach-feedback-status[role=status] { margin:12px 0;padding:0;border:0;background:transparent;color:var(--premium-copy);font-size:.8125rem;line-height:1.5; }
+.coach-workspace-dialog p:is(.coach-feedback-count,.coach-assignment-count) { margin:6px 0 14px;padding:0;border:0;background:transparent;color:var(--premium-copy);font-size:.8125rem;line-height:1.5; }
+.coach-workspace-dialog p:is(.coach-feedback-status,.coach-assignment-status)[role=status] { margin:12px 0;padding:0;border:0;background:transparent;color:var(--premium-copy);font-size:.8125rem;line-height:1.5; }
 .tiq-account-dialog .tiq-account-history { display:grid;gap:14px;margin-block:16px; }
 .tiq-account-entry { min-inline-size:0;border:1px solid var(--premium-line);border-radius:var(--premium-control-radius);padding:14px;background:transparent; }
 .tiq-account-entry>header { display:flex;justify-content:space-between;align-items:start;gap:12px; }

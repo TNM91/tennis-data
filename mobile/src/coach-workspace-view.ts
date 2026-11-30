@@ -16,15 +16,27 @@ import type {CoachGrowthOverview} from '../../lib/coach-growth-overview'
 import {coachPracticeBlock,editableCoachPracticeBlock} from '../../lib/coach-practice-block'
 import {practiceBlockTiming,readPracticeBlock,type PracticeBlock} from '../../lib/tiq-growth'
 import {tiqSkills} from '../../lib/tiq-assessment-skills'
-import {formatCalendarDay} from '../../lib/calendar-date'
+import {formatCalendarDay,isValidCalendarDate} from '../../lib/calendar-date'
 
 type View = 'students' | 'student' | 'assignment' | 'add' | 'assign' | 'review' | 'confirm' | 'edit-student' | 'edit-assignment'
 const statusLabel = (s: string) => ({active: 'Active', needs_assignment: 'Needs assignment', review_notes: 'Review notes', paused: 'Paused', draft: 'Draft', assigned: 'Assigned', completed: 'Completed', archived: 'Archived'})[s] || s
 const feedbackLimits={note:700,nextFocus:300} as const
 type FeedbackField=keyof typeof feedbackLimits
-const feedbackCount=(value:string,limit:number)=>{
+const writingCount=(value:string,limit:number)=>{
   const remaining=limit-value.length,count=Math.abs(remaining)
   return `${count} ${count===1?'character':'characters'} ${remaining<0?'over the limit':'left'}.`
+}
+const assignmentLimits={title:180,focus:300,dueDate:10,instructions:2000,evidence:300} as const
+type AssignmentField=keyof typeof assignmentLimits
+const assignmentIssue=(fields:Record<string,string>,badDate=false):{name:AssignmentField;message:string}|null=>{
+  if(!fields.title?.trim())return {name:'title',message:'Add a title for this practice.'}
+  if(fields.title.length>assignmentLimits.title)return {name:'title',message:'Keep the practice title to 180 characters.'}
+  if((fields.focus||'').length>assignmentLimits.focus)return {name:'focus',message:'Keep the tennis focus to 300 characters.'}
+  if(badDate||fields.dueDate&&!isValidCalendarDate(fields.dueDate))return {name:'dueDate',message:'Choose a valid due date or leave it blank.'}
+  if(!fields.instructions?.trim())return {name:'instructions',message:'Add what your player should practise.'}
+  if(fields.instructions.length>assignmentLimits.instructions)return {name:'instructions',message:'Keep the practice instructions to 2000 characters.'}
+  if((fields.evidence||'').length>assignmentLimits.evidence)return {name:'evidence',message:'Keep the proof target to 300 characters.'}
+  return null
 }
 const feedbackIssue=(fields:Record<string,string>):{name:FeedbackField;message:string}|null=>{
   if((fields.note||'').length>feedbackLimits.note)return {name:'note',message:'Keep your feedback to 700 characters.'}
@@ -173,16 +185,29 @@ export function openCoachWorkspace(client: SupabaseClient, owner: string, curren
     }})
   }
   const field = (name: string, label: string, max: number, required = false, multiline = false, type = 'text') => `<label for="coach-${name}">${label}</label>${multiline ? `<textarea id="coach-${name}" name="${name}" maxlength="${max}" ${required ? 'required' : ''}>${html(fields[name] || '')}</textarea>` : `<input id="coach-${name}" name="${name}" type="${type}" maxlength="${max}" value="${html(fields[name] || '')}" ${name==='sessions'?'min="1" max="12" step="1"':''} ${required ? 'required' : ''}>`}`
-  const feedbackField=(name:FeedbackField,label:string)=>field(name,label,feedbackLimits[name],false,true)+`<p class="coach-feedback-count" id="coach-feedback-${name}-count" data-coach-feedback-count="${name}">${feedbackCount(fields[name]||'',feedbackLimits[name])}</p>`
+  const feedbackField=(name:FeedbackField,label:string)=>field(name,label,feedbackLimits[name],false,true)+`<p class="coach-feedback-count" id="coach-feedback-${name}-count" data-coach-feedback-count="${name}">${writingCount(fields[name]||'',feedbackLimits[name])}</p>`
+  const assignmentField=(name:'instructions'|'evidence',label:string,required=false)=>field(name,label,assignmentLimits[name],required,true)+`<p class="coach-assignment-count" id="coach-assignment-${name}-count" data-coach-assignment-count="${name}">${writingCount(fields[name]||'',assignmentLimits[name])}</p>`
   const paintFeedback=()=>{
     if(view!=='review'||leaving)return
     for(const name of ['note','nextFocus'] as const){const input=dialog.querySelector<HTMLTextAreaElement>(`[name=${name}]`);if(input)fields[name]=input.value}
     const issue=feedbackIssue(fields)
     for(const name of ['note','nextFocus'] as const){
       const input=dialog.querySelector<HTMLTextAreaElement>(`[name=${name}]`),count=dialog.querySelector(`[data-coach-feedback-count=${name}]`),invalid=issue?.name===name&&notice===issue.message
-      if(count)count.textContent=feedbackCount(fields[name]||'',feedbackLimits[name])
+      if(count)count.textContent=writingCount(fields[name]||'',feedbackLimits[name])
       if(input){input.setAttribute('aria-describedby',`coach-feedback-${name}-count${invalid?' coach-workspace-status':''}`);if(invalid)input.setAttribute('aria-invalid','true');else input.removeAttribute('aria-invalid')}
     }
+  }
+  const currentAssignmentIssue=()=>assignmentIssue(fields,dialog.querySelector<HTMLInputElement>('[data-coach-form] [name=dueDate]')?.validity.badInput)
+  const paintAssignment=()=>{
+    if(view!=='assign'||leaving)return
+    for(const name of Object.keys(assignmentLimits) as AssignmentField[]){const input=dialog.querySelector<HTMLInputElement|HTMLTextAreaElement>(`[data-coach-form] [name=${name}]`);if(input)fields[name]=input.value}
+    const issue=currentAssignmentIssue()
+    for(const name of Object.keys(assignmentLimits) as AssignmentField[]){
+      const input=dialog.querySelector<HTMLInputElement|HTMLTextAreaElement>(`[data-coach-form] [name=${name}]`),count=dialog.querySelector(`[data-coach-assignment-count=${name}]`),invalid=issue?.name===name&&notice===issue.message,description=[...(count?[`coach-assignment-${name}-count`]:[]),...(invalid?['coach-workspace-status']:[])].join(' ')
+      if(count)count.textContent=writingCount(fields[name]||'',assignmentLimits[name])
+      if(input){if(description)input.setAttribute('aria-describedby',description);else input.removeAttribute('aria-describedby');if(invalid)input.setAttribute('aria-invalid','true');else input.removeAttribute('aria-invalid')}
+    }
+    if(issue&&notice===issue.message){const input=dialog.querySelector(`[data-coach-form] [name=${issue.name}]`),status=dialog.querySelector('#coach-workspace-status');if(input&&status&&status.nextElementSibling!==input)input.before(status)}
   }
   const submit = (event: SubmitEvent) => {
     event.preventDefault(); if (!active() || busy) return
@@ -208,6 +233,16 @@ export function openCoachWorkspace(client: SupabaseClient, owner: string, curren
       else return
       formView = view; view = 'confirm'; notice = ''; render(); focus()
     } catch {
+      if(view==='assign'){
+        const issue=currentAssignmentIssue()
+        notice=issue?.message||'Refresh this player’s work before reviewing practice.'
+        const status=dialog.querySelector<HTMLElement>('#coach-workspace-status')
+        if(status)status.textContent=notice
+        paintAssignment()
+        const target=dialog.querySelector<HTMLElement>(`[data-coach-form] [name=${issue?.name??'title'}]`)
+        target?.focus();target?.scrollIntoView({block:'center'})
+        return
+      }
       if(view==='review'){
         const issue=feedbackIssue(fields)
         notice=issue?.message||'Refresh this player’s work before reviewing feedback.'
@@ -258,8 +293,10 @@ export function openCoachWorkspace(client: SupabaseClient, owner: string, curren
     const savedFeedback=view==='student'&&followUp&&getCoachAssignmentReview(followUp.assignment)&&notice==='Saved to your Coach workspace.'?followUp:null
     const waiting=savedFeedback?coachReviewQueue(detail!.assignments).length:0
     const reviewingFeedback=view==='review'&&Boolean(a&&s)&&!leaving
+    const writingAssignment=view==='assign'&&Boolean(s)&&!leaving
     const feedbackStatus=view==='review'||view==='confirm'&&draft&&!('kind' in draft)
-    const status=`<p id="coach-workspace-status" role="status" tabindex="-1"${savedFeedback?' class="coach-feedback-saved" data-coach-feedback-saved':feedbackStatus?' class="coach-feedback-status"':''}>${html(notice)}${savedFeedback?`<strong>Feedback for ${html(savedFeedback.title)}</strong><span>${waiting?`${waiting} ${waiting===1?'check-in in this list still needs':'check-ins in this list still need'} feedback.`:'No more check-ins awaiting feedback in this list.'}</span>`:''}</p>`
+    const assignmentStatus=view==='assign'||view==='confirm'&&draft&&'kind' in draft&&draft.kind==='assignment'
+    const status=`<p id="coach-workspace-status" role="status" tabindex="-1"${savedFeedback?' class="coach-feedback-saved" data-coach-feedback-saved':feedbackStatus?' class="coach-feedback-status"':assignmentStatus?' class="coach-assignment-status"':''}>${html(notice)}${savedFeedback?`<strong>Feedback for ${html(savedFeedback.title)}</strong><span>${waiting?`${waiting} ${waiting===1?'check-in in this list still needs':'check-ins in this list still need'} feedback.`:'No more check-ins awaiting feedback in this list.'}</span>`:''}</p>`
     const receipt=practiceReceipt||(savedFeedback?status:'')
     const heading = leaving ? 'Leave these edits?' : view === 'students' ? 'Your students' : view === 'student' ? s?.name || 'Student' : view === 'assignment' ? 'Assignment' : view === 'add' ? 'Add a student' : view === 'assign' ? 'Assign practice' : view==='edit-student'?'Edit student':view==='edit-assignment'?(block?'Edit practice block':'Edit assignment'):view === 'review' ? 'Review check-in' : draft&&!('kind' in draft)?'Confirm feedback':draft&&'kind' in draft&&draft.kind==='edit-assignment'&&draft.tiqGrowth?'Review practice changes':'Confirm Coach update'
     let content = ''
@@ -267,7 +304,7 @@ export function openCoachWorkspace(client: SupabaseClient, owner: string, curren
     else if (view === 'confirm' && draft) {
       content = (!('kind' in draft) && s && a ? coachReviewContextHtml(s.name, a) + coachFeedbackReferenceHtml(a) : 'kind' in draft&&draft.kind==='assignment'&&s?coachFollowUpReferenceHtml(followUp,s.name):'') + confirmationHtml(draft, {linked: Boolean(s?.linked), busy, attempted, uncertain, conflict})
     } else if (view === 'add') content = `<p>Add a student to your private coach roster. Connecting their app account is a separate invitation step.</p><form data-coach-form>${field('name', 'Player name', 150, true)}${field('level', 'Tennis level', 80)}${field('notes', 'Private coaching notes', 2000, false, true)}<button type="submit">Review student record</button></form>`
-    else if (view === 'assign' && s) content = `${coachFollowUpReferenceHtml(followUp,s.name)}<p>${followUp ? 'Adjust the practice and proof, then review it.' : `Plan the next rep for ${html(s.name)}.`}</p><form data-coach-form>${field('title', 'Assignment title', 180, true)}${field('focus', 'Tennis focus', 300)}${field('dueDate', 'Due date (optional)', 10, false, false, 'date')}${field('instructions', 'What to practise', 2000, true, true)}${field('evidence', 'Proof to bring back', 300, false, true)}<button type="submit" data-status="assigned">Review assignment</button><button type="submit" class="secondary" data-status="draft">Review as draft</button></form>`
+    else if (view === 'assign' && s) content = `${coachFollowUpReferenceHtml(followUp,s.name)}<p>${followUp ? 'Adjust the practice and proof, then review it.' : `Plan the next rep for ${html(s.name)}.`}</p>${status}<form data-coach-form>${field('title', 'Assignment title', assignmentLimits.title, true)}${field('focus', 'Tennis focus', assignmentLimits.focus)}${field('dueDate', 'Due date (optional)', assignmentLimits.dueDate, false, false, 'date')}${assignmentField('instructions','What to practise',true)}${assignmentField('evidence','Proof to bring back')}<button type="submit" data-status="assigned">Review assignment</button><button type="submit" class="secondary" data-status="draft">Review as draft</button></form>`
     else if(view==='edit-student'&&s)content=`<form data-coach-form>${field('name','Player name',300,true)}${field('level','Tennis level',160)}${field('notes','Private coaching notes',8000,false,true)}<label for="coach-identity">Development identity</label><select id="coach-identity" name="identity"><option value="">Choose a development identity</option>${PLAYER_DEVELOPMENT_IDENTITIES.map(i=>'<option value="'+i.slug+'" '+(fields.identity===i.slug?'selected':'')+'>'+html(i.title)+'</option>').join('')}<option value="__custom__" ${fields.identity==='__custom__'?'selected':''}>Custom identity</option></select>${fields.identity==='__custom__'?field('customIdentity','Custom development identity',240,true):''}${field('email','Contact email',320,false,false,'email')}${field('phone','Contact phone',80,false,false,'tel')}<label for="coach-contactPreference">Contact preference</label><select id="coach-contactPreference" name="contactPreference">${[['in_app','In app'],['text','Text'],['both','In app and text']].map(([id,label])=>'<option value="'+id+'" '+(fields.contactPreference===id?'selected':'')+'>'+label+'</option>').join('')}</select><label for="coach-status">Student status</label><select id="coach-status" name="status">${['active','needs_assignment','review_notes','paused'].map(status=>'<option value="'+status+'" '+((fields.status||s.status)===status?'selected':'')+'>'+statusLabel(status)+'</option>').join('')}</select><button type="submit">Review student changes</button></form>`
     else if(view==='edit-assignment'&&a&&block)content=`<p><strong>${html(tiqSkills.find(skill=>skill.id===block.skill)!.skill)}</strong> · ${html(a.title)}</p><p>Update the shared target, practice count and review date. Saved player plans and logs stay unchanged.</p><form data-coach-form data-coach-practice-edit>${field('instructions','Measurable target',240,true,true)}${field('sessions','Practices',2,true,false,'number')}${field('dueDate','Review date',10,true,false,'date')}<p id="coach-practice-edit-date-error" role="alert" ${practiceDateError?'':'hidden'}>${html(practiceDateError)}</p><button type="submit">Review practice changes</button></form>`
     else if(view==='edit-assignment'&&a)content=`<p>${html(statusLabel(a.status))} practice</p><form data-coach-form>${field('title','Assignment title',300,true)}${field('focus','Tennis focus',1000)}${field('dueDate','Due date (optional)',10,false,false,'date')}${field('instructions','What to practise',8000,false,true)}${field('evidence','Proof to bring back',2000,false,true)}<button type="submit">Review assignment changes</button>${a.status==='draft'?'<button type="submit" class="secondary" data-status="assigned">Review and assign practice</button>':''}</form>`
@@ -284,7 +321,7 @@ export function openCoachWorkspace(client: SupabaseClient, owner: string, curren
       <div><label for="coach-roster-connection">Connection</label><select id="coach-roster-connection" name="connection" ${busy ? 'disabled' : ''}>${coachRosterConnections.map(connection => `<option value="${connection}" ${rosterDraft.connection === connection ? 'selected' : ''}>${({all: 'All players', connected: 'Connected', roster: 'Roster only'})[connection]}</option>`).join('')}</select></div></div>
       <div class="coach-roster-actions"><button type="submit" class="secondary" ${busy ? 'disabled' : ''}>Find players</button><button type="button" class="secondary" data-coach-roster-clear ${busy ? 'disabled' : ''}>Clear filters</button></div>
       <small>Search and filters cover your whole roster.</small></form>` + content
-    dialog.innerHTML = `<header class="coach-workspace-header"><small>Coach workspace</small><h2 tabindex="-1">${html(heading)}</h2><button type="button" class="secondary" data-coach-close ${busy ? 'disabled' : ''} aria-label="Close Coach workspace">Close</button></header>${receipt}${content}${receipt||reviewingFeedback?'':status}${!leaving && !isEditing() ? `<div class="coach-footer"><button type="button" class="secondary" data-coach-refresh ${busy ? 'disabled' : ''}>Refresh records</button>${view !== 'students' || selected ? `<button type="button" class="secondary" data-coach-back ${busy ? 'disabled' : ''}>${view === 'assignment' ? 'Back to student' : 'All students'}</button>` : ''}</div>` : !leaving ? `<button type="button" class="secondary" data-coach-back ${busy ? 'disabled' : ''}>Back</button>` : ''}`
+    dialog.innerHTML = `<header class="coach-workspace-header"><small>Coach workspace</small><h2 tabindex="-1">${html(heading)}</h2><button type="button" class="secondary" data-coach-close ${busy ? 'disabled' : ''} aria-label="Close Coach workspace">Close</button></header>${receipt}${content}${receipt||reviewingFeedback||writingAssignment?'':status}${!leaving && !isEditing() ? `<div class="coach-footer"><button type="button" class="secondary" data-coach-refresh ${busy ? 'disabled' : ''}>Refresh records</button>${view !== 'students' || selected ? `<button type="button" class="secondary" data-coach-back ${busy ? 'disabled' : ''}>${view === 'assignment' ? 'Back to student' : 'All students'}</button>` : ''}</div>` : !leaving ? `<button type="button" class="secondary" data-coach-back ${busy ? 'disabled' : ''}>Back</button>` : ''}`
     const bind=(selector:string,action:()=>void)=>{
       const button=dialog.querySelector<HTMLButtonElement>(selector)
       button?.addEventListener('click',()=>{if(active()&&dialog.open&&!busy&&button.isConnected&&dialog.contains(button))action()})
@@ -362,11 +399,12 @@ export function openCoachWorkspace(client: SupabaseClient, owner: string, curren
     dialog.querySelectorAll<HTMLInputElement | HTMLTextAreaElement|HTMLSelectElement>('[data-coach-form] [name]').forEach(el => {
       el.onfocus=()=>{if(active()&&el.isConnected&&el.closest('[data-coach-practice-edit]'))practiceFocus=el.name;if(el instanceof HTMLTextAreaElement)rememberFeedbackField(el)}
       if(el instanceof HTMLTextAreaElement){el.addEventListener('select',()=>rememberFeedbackField(el));el.addEventListener('blur',()=>rememberFeedbackField(el))}
-      const capture=()=>{if(!active()||busy||leaving||!el.isConnected||!dialog.contains(el))return;fields[el.name]=el.value;if(view==='review'){notice='';const status=dialog.querySelector<HTMLElement>('#coach-workspace-status');if(status)status.textContent='';paintFeedback()}if(el.name==='dueDate'&&practiceDateError){practiceDateError='';showPracticeDateError()}if(el.name==='identity'){render();dialog.querySelector<HTMLElement>('[name=customIdentity]')?.focus({preventScroll:true})}}
+      const capture=()=>{if(!active()||busy||leaving||!el.isConnected||!dialog.contains(el))return;fields[el.name]=el.value;if(view==='review'||view==='assign'){notice='';const status=dialog.querySelector<HTMLElement>('#coach-workspace-status');if(status)status.textContent='';if(view==='review')paintFeedback();else paintAssignment()}if(el.name==='dueDate'&&practiceDateError){practiceDateError='';showPracticeDateError()}if(el.name==='identity'){render();dialog.querySelector<HTMLElement>('[name=customIdentity]')?.focus({preventScroll:true})}}
       el.oninput=capture;el.onchange=capture
     })
     showPracticeDateError()
     paintFeedback()
+    paintAssignment()
     bind('[data-coach-save]',()=>{void write(false)})
     bind('[data-coach-check]',()=>{void write(true)})
     bind('[data-coach-edit]',()=>{if (!attempted&&view==='confirm'&&draft&&!leaving) {draft = null; view = formView; render(); restoreEditingFocus()}})
