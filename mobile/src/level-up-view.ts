@@ -4,7 +4,7 @@ import {findCoachPracticeStats} from './coach-check-in'
 import {getCoachAssignmentSummary,getPlayerAssignmentCheckIn} from '../../lib/coach-storage'
 import {newWeeklyChange,completionWeeklyChange,saveWeeklyChange,checkWeeklyChange,findSavedWeeklyPlan,weeklyChangeMatches,WeeklyChangeError,type WeeklyChange} from './weekly-plan-actions'
 import {Browser} from './native-browser'
-import {SAVED_WEEK_LIST_LIMIT,loadTrainingPlans,loadTrainingWeek,loadTrainingCoachWork,loadAssignmentTactics,type TrainingCoachWork} from './training-inbox-data'
+import {SAVED_WEEK_LIST_LIMIT,loadTrainingPlans,loadTrainingWeek,loadTrainingCoachWork,loadAssignmentTactics,trainingCoachFeedback,type TrainingCoachWork} from './training-inbox-data'
 import {openSharedTactics} from './shared-tactics-view'
 import {trainingPlansHtml,trainingCoachWorkHtml,trainingCoachCueHtml,trainingPackRepHtml,trainingWeekRepHtml,trainingAssignmentRepHtml,trainingInboxLaunches,trainingWeekPracticeReceiptHtml,weeklyDrillKey,type SavedWeekPractice,type TrainingPackRep,type TrainingWeekRep,type TrainingAssignmentRep} from './training-inbox-view'
 import {getWeeklyLevelUpPlanProgress,getWeeklyLevelUpPlanReps,type WeeklyLevelUpPlan} from '../../lib/level-up/weekly-plan'
@@ -189,7 +189,8 @@ export function openLevelUp(client:SupabaseClient,owner:string,current:()=>boole
  let matchPractice:ScorecardPractice|null=null
  let matchPracticeSaved=false
  let requestedAssignmentId=coachStart?.assignmentId
- const requestedFeedbackId=coachStart?.feedbackId
+ let requestedFeedbackId=coachStart?.feedbackId
+ let feedbackHistoryReturn:{assignmentId:string;feedbackId:string|undefined}|null=null
  let focusRequestedFeedback=Boolean(requestedFeedbackId),coachPracticeCue=''
  let assignmentPracticeRep:TrainingAssignmentRep|null=null
  let assignmentCalendarDraft:AssignmentPracticeCalendar|null=null
@@ -251,6 +252,7 @@ export function openLevelUp(client:SupabaseClient,owner:string,current:()=>boole
   version++;plansVersion++;coachVersion++;weekPending=null;clock.pause();rest.setDuration(60);payload=null;selected=null;drillPractice=null;sessionField='note';practiceModule=null;choices=emptyTrainingChoices();assignmentCalendarLinks.clear()
   onCourt=false;courtPane='instructions';courtPosition=0;sessionControl='';coachingOpen=false
   historyCardId='';scheduledContext=undefined;editScheduledDate=undefined
+  requestedFeedbackId=undefined;feedbackHistoryReturn=null;openInboxFolds.clear()
   const lastCoachWork=coachWork
   plans=null;coachWork=null;sessionOrigin='';sessionDirection='';completed.clear();history=null;note='';savedWeekPractice=undefined;matchPractice=null;coachPracticeCue='';assignmentPracticeRep=null;assignmentCalendarDraft=null;assignmentCalendarKey='';packPracticeRep=null;weekPracticeRep=null;returnPractice=null;query='';setting='';maxMinutes=Infinity;catalogFormat='';catalogTracked=false;catalogReturnCard=''
   clearInterval(tick);document.removeEventListener('visibilitychange',visibility);dialog.remove()
@@ -566,6 +568,7 @@ export function openLevelUp(client:SupabaseClient,owner:string,current:()=>boole
   <p role="status" data-notice>${html(notice)}</p>
   <div role="region" aria-label="Coach assignments" tabindex="-1" id="training-inbox-coach" data-inbox-region="coach" ${inboxSection==='coach'?'':'hidden'}>
    ${firstPartyBuild&&savedAssignmentPractice?assignmentPracticeCompletionHtml(savedAssignmentPractice.receipt,savedAssignmentPractice.completed):''}
+   ${feedbackHistoryReturn?'<button type="button" class="secondary" data-feedback-history-back>Back to completed work</button>':''}
    ${coachBusy?'<p role="status">Loading coach assignments…</p>':coachError?'<p role="alert">Coach assignments couldn’t load. Try refreshing.</p>':coachWork?trainingCoachWorkHtml(coachWork,new Date(),requestedAssignmentId,requestedFeedbackId):''}
    <button type="button" class="secondary" data-coach-refresh ${coachBusy?'disabled':''}>Refresh coach work</button>
    <button type="button" class="secondary" data-training-web="coach">Coach check-ins on website</button>
@@ -889,6 +892,26 @@ export function openLevelUp(client:SupabaseClient,owner:string,current:()=>boole
    if(!active()||phase!=='inbox'||!button.isConnected||!dialog.contains(button)||!button.getClientRects().length)return
    if(button.dataset.inboxCard)openInboxDrill(button.dataset.inboxCard)
   }})
+  dialog.querySelectorAll<HTMLButtonElement>('[data-coach-feedback]').forEach(button=>{button.onclick=()=>{
+   if(!active()||phase!=='inbox'||coachBusy||!button.isConnected||!dialog.contains(button)||!button.getClientRects().length)return
+   const id=button.dataset.coachFeedback
+   if(!id||!coachWork||!trainingCoachFeedback(coachWork,id))return
+   // Capture the history disclosure before its deferred toggle event can be lost to rendering.
+   if(dialog.querySelector<HTMLDetailsElement>('[data-inbox-fold="completed"]')?.open)openInboxFolds.add('completed')
+   feedbackHistoryReturn={assignmentId:id,feedbackId:feedbackHistoryReturn?feedbackHistoryReturn.feedbackId:requestedFeedbackId}
+   requestedFeedbackId=id;focusRequestedFeedback=false;render()
+   const target=dialog.querySelector<HTMLElement>('[data-coach-feedback-focus]')
+   target?.scrollIntoView({block:'nearest'});target?.focus({preventScroll:true})
+  }})
+  const feedbackBack=dialog.querySelector<HTMLButtonElement>('[data-feedback-history-back]')
+  if(feedbackBack)feedbackBack.onclick=()=>{
+   if(!active()||phase!=='inbox'||!feedbackBack.isConnected||!dialog.contains(feedbackBack)||!feedbackBack.getClientRects().length||!feedbackHistoryReturn)return
+   const returning=feedbackHistoryReturn
+   requestedFeedbackId=returning.feedbackId;feedbackHistoryReturn=null;openInboxFolds.add('completed');render()
+   const button=Array.from(dialog.querySelectorAll<HTMLButtonElement>('[data-coach-feedback]')).find(item=>item.dataset.coachFeedback===returning.assignmentId&&item.getClientRects().length>0)
+   const target=button??dialog.querySelector<HTMLElement>('[data-inbox-fold="completed"] summary,[data-coach-refresh]:not(:disabled)')??dialog.querySelector<HTMLElement>('[data-inbox-region="coach"]')
+   target?.scrollIntoView({block:'center'});target?.focus({preventScroll:true})
+  }
   dialog.querySelectorAll<HTMLButtonElement>('[data-training-web]').forEach(b=>{b.onclick=async()=>{if(!active())return;const path=b.dataset.trainingWeb==='weekly'?'/level-up/my-quest':b.dataset.trainingWeb==='coach'?'/mylab#coach-assignments':null;if(!path)return;b.disabled=true;try{await Browser.open({url:'https://www.tenaceiq.com'+path})}catch{if(active()){notice='The website could not be opened. Try again when your connection is ready.';render()}}finally{if(active()&&b.isConnected)b.disabled=false}}})
   const sections=dialog.querySelectorAll<HTMLButtonElement>('[data-inbox-section]')
   const regions=dialog.querySelectorAll<HTMLElement>('[data-inbox-region]')

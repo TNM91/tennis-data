@@ -10,6 +10,21 @@ const work=()=>({ok:true,coachLinks:[{id:'link',playerUserId:owner,identitySlug:
 const client=(id=owner)=>({auth:{getSession:async()=>({data:{session:{user:{id},access_token:'synthetic'}},error:null})}} as unknown as SupabaseClient)
 const response=(data:unknown,status=200)=>({data,status,headers:{},url:''})
 describe('native training inbox',()=>{
+ it('opens only saved reviews from their exact recorded assignment without adding a check-in action',()=>{
+  const raw=work(),source=raw.assignments[0],review={note:'Stay balanced.',nextFocus:'Recover early.',reviewedAt:date}
+  Object.assign(source.assignment,{coachReview:review})
+  raw.assignments.push(...[
+   {id:'old"review',title:'Return <review>',status:'completed',assignment:{coachReview:review}},
+   {id:'checked-in',status:'assigned',assignment:{coachReview:review,playerCheckIn:{recap:'Done.',evidence:'4/5',completedAt:date}}},
+   {id:'pending',status:'completed',assignment:{playerCheckIn:{recap:'Done.',evidence:'4/5',completedAt:date}}},
+   {id:'no-review',status:'completed',assignment:{}},
+  ].map(row=>({...source,...row,assignment:{...source.assignment,...row.assignment,coachReview:row.assignment.coachReview}})))
+  const parsed=parseTrainingCoachWork(raw,owner),before=JSON.stringify(parsed),markup=trainingCoachWorkHtml(parsed)
+  expect(markup.match(/data-coach-feedback=/g)).toHaveLength(2)
+  expect(markup).toContain('data-coach-feedback="old&quot;review"');expect(markup).toContain('Read feedback<span class="sr-only"> Return &lt;review&gt;</span>')
+  expect(markup).toContain('data-coach-feedback="checked-in"');expect(markup).not.toMatch(/data-coach-feedback="(?:assignment|pending|no-review)"|data-coach-checkin="(?:old|checked-in|pending|no-review)/)
+  expect(trainingCoachFeedback(parsed,'old"review')?.assignment.title).toBe('Return <review>');expect(JSON.stringify(parsed)).toBe(before)
+ })
  it('distinguishes submitted check-ins awaiting feedback from reviewed and merely completed work',()=>{
   const raw=work(),source=raw.assignments[0]
   raw.assignments.push(...[
