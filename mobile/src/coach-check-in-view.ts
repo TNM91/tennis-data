@@ -15,10 +15,12 @@ export function openCoachCheckIn(client:SupabaseClient,owner:string,current:()=>
  const practiceStats=practice?coachPracticeStatsText(practice):''
  let disposed=false,busy=false,attempted=false,conflict=false,leaving=false
  let recap=prefill?.recap.slice(0,700)??'',evidence=prefill?.evidence.slice(0,evidenceLimit)??'',notice='',draft:CoachCheckIn|null=null
+ let practiceUndo:{before:string;after:string}|null=null
  const active=()=>!disposed&&current()
+ const editable=(element:Element)=>active()&&!busy&&!draft&&!attempted&&element.isConnected&&dialog.contains(element)
  const dispose=()=>{
   if(disposed)return
-  disposed=true;draft=null;recap='';evidence=''
+  disposed=true;draft=null;recap='';evidence='';practiceUndo=null
   dialog.remove()
   if(current()&&previous?.isConnected)previous.focus()
  }
@@ -56,7 +58,10 @@ export function openCoachCheckIn(client:SupabaseClient,owner:string,current:()=>
    <small class="stat-eyebrow">Saved practice · ${html(practiceDate)}</small>
    <div id="coach-practice-stats"><strong>${html(practice.drillTitle)}</strong><p>${html(practiceStats)}</p></div>
    ${practice.roundResult?`<p id="coach-practice-rounds" data-coach-practice-rounds><strong>Logged rounds</strong>${html(practice.roundResult)}</p>`:''}
-   <button type="button" class="secondary" data-add-practice aria-describedby="coach-practice-stats${practice.roundResult?' coach-practice-rounds':''}">Add practice stats</button>
+   <div class="coach-check-in-actions">
+    <button type="button" class="secondary" data-add-practice aria-describedby="coach-practice-stats${practice.roundResult?' coach-practice-rounds':''}">Add practice stats</button>
+    <button type="button" class="secondary" data-undo-practice ${practiceUndo&&evidence===practiceUndo.after?'':'hidden'}>Undo added stats</button>
+   </div>
   </div>`:''}
   ${statusHtml()}
   <button type="submit">Review check-in</button>
@@ -95,25 +100,40 @@ export function openCoachCheckIn(client:SupabaseClient,owner:string,current:()=>
   const evidenceInput=dialog.querySelector<HTMLTextAreaElement>('[name=evidence]')
   if(recapInput){
    recapInput.value=recap
-   recapInput.oninput=()=>{recap=recapInput.value}
+   recapInput.oninput=()=>{if(editable(recapInput))recap=recapInput.value}
   }
   if(evidenceInput){
    const status=dialog.querySelector<HTMLElement>('[data-check-in-status]')!
+   const undo=dialog.querySelector<HTMLButtonElement>('[data-undo-practice]')
+   const paintUndo=()=>{if(undo)undo.hidden=!practiceUndo||evidence!==practiceUndo.after}
    evidenceInput.value=evidence
-   evidenceInput.oninput=()=>{evidence=evidenceInput.value;notice='';status.textContent=''}
+   evidenceInput.oninput=()=>{if(!editable(evidenceInput))return;evidence=evidenceInput.value;practiceUndo=null;paintUndo();notice='';status.textContent=''}
    dialog.querySelector<HTMLButtonElement>('[data-add-practice]')?.addEventListener('click',()=>{
-    if(!practice||!active()||!evidenceInput.isConnected||!dialog.contains(evidenceInput))return
+    if(!practice||!editable(evidenceInput))return
     const next=appendCoachPracticeEvidence(evidence,practice)
-    if(next!==null){evidence=next;evidenceInput.value=next;notice='Practice stats added to your proof.'}
+    if(next!==null){
+     const changed=next!==evidence
+     if(changed)practiceUndo={before:evidence,after:next}
+     evidence=next;evidenceInput.value=next
+     notice=changed?'Practice stats added to your proof.':'These practice stats are already in your proof.'
+    }
     else notice='Make space in your proof to add the practice stats.'
+    paintUndo()
     status.textContent=notice
     evidenceInput.focus()
     evidenceInput.setSelectionRange(evidence.length,evidence.length)
+   })
+   undo?.addEventListener('click',()=>{
+    if(!undo||!editable(undo)||!editable(evidenceInput)||!practiceUndo||evidence!==practiceUndo.after)return
+    evidence=practiceUndo.before;practiceUndo=null;evidenceInput.value=evidence;paintUndo()
+    notice='Stats addition undone. Your earlier proof is restored.';status.textContent=notice
+    evidenceInput.focus();evidenceInput.setSelectionRange(evidence.length,evidence.length)
    })
   }
   const form=dialog.querySelector<HTMLFormElement>('[data-form]')
   if(form)form.onsubmit=event=>{
    event.preventDefault()
+   if(!editable(form))return
    try{draft=coachCheckInDraft(assignment,link,recap,evidence)}
    catch{
     notice=recap.trim()?'Refresh this assignment before sending a check-in.':'Add your recap, then review your check-in.'

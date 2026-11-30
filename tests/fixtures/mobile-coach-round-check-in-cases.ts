@@ -24,6 +24,44 @@ export function registerCoachRoundCheckInCases(firstParty:(page:Page)=>Promise<v
   return {training,editor,proof,recap,add}
  }
  const writes=async(page:Page)=>page.evaluate(()=>(window as unknown as Preview).coachRoundWrites)
+ for(const width of [320,390])test(`Coach stats undo: restores earlier proof without removing pre-existing lines at ${width}px`,async({page},info)=>{
+  const {editor,proof,recap,add}=await open(page,width),undo=editor.locator('[data-undo-practice]')
+  await expect(undo).toBeHidden();const stats=`Split-Step Rhythm · ${await editor.locator('#coach-practice-stats p').textContent()}`,before=width===320?ownProof+'\n \n':ownProof+'\n'+stats
+  await proof.fill(before);await recap.fill('My first recap.');await add.click();const added=await proof.inputValue();expect(added).not.toBe(before);await expect(undo).toBeVisible()
+  await add.click();await expect(proof).toHaveValue(added);await expect(editor.getByRole('status')).toHaveText('These practice stats are already in your proof.')
+  await recap.fill('My revised recap.');await undo.scrollIntoViewIfNeeded();await editor.screenshot({path:info.outputPath('coach-stats-undo.png'),scale:'css'});expect(await editor.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true)
+  await undo.click();await expect(proof).toHaveValue(before);await expect(proof).toBeFocused();await expect(proof).toBeInViewport({ratio:1});await expect(recap).toHaveValue('My revised recap.');await expect(undo).toBeHidden()
+  await expect(editor.getByRole('status')).toHaveText('Stats addition undone. Your earlier proof is restored.');expect((await writes(page)).filter(row=>row.method==='PATCH')).toHaveLength(0)
+  await add.click();await undo.click();await expect(proof).toHaveValue(before)
+ })
+ test('Coach stats undo: editing proof invalidates undo and hidden old controls cannot replace the new text',async({page})=>{
+  const {editor,proof,add}=await open(page),undo=editor.locator('[data-undo-practice]');await proof.fill(ownProof);await add.click();const added=await proof.inputValue(),old=await undo.elementHandle()
+  await proof.fill('My new proof after editing the stats.');await expect(undo).toBeHidden();await old!.evaluate(button=>(button as HTMLButtonElement).click());await expect(proof).toHaveValue('My new proof after editing the stats.')
+  await proof.fill(added);await expect(undo).toBeHidden();await add.click();await expect(undo).toBeHidden();await expect(proof).toHaveValue(added)
+  expect((await writes(page)).filter(row=>row.method==='PATCH')).toHaveLength(0)
+ })
+ test('Coach stats undo: matching stats already in the player’s proof create no undo action',async({page})=>{
+  const {editor,proof,add}=await open(page),undo=editor.locator('[data-undo-practice]'),stats=`Split-Step Rhythm · ${await editor.locator('#coach-practice-stats p').textContent()}`,rounds=(await editor.locator('[data-coach-practice-rounds]').textContent())!.replace('Logged rounds',''),before=`${ownProof}\n${stats}\n${rounds}`
+  await proof.fill(before);await add.click();await expect(proof).toHaveValue(before);await expect(undo).toBeHidden();await expect(editor.getByRole('status')).toHaveText('These practice stats are already in your proof.')
+  expect((await writes(page)).filter(row=>row.method==='PATCH')).toHaveLength(0)
+ })
+ test('Coach stats undo: Keep and Edit retain undo while detached inputs cannot alter a reviewed draft',async({page})=>{
+  const {editor,proof,recap,add}=await open(page),undo=editor.locator('[data-undo-practice]');await proof.fill(ownProof);await recap.fill('My own recap.');await add.click()
+  await editor.getByRole('button',{name:'Close check-in',exact:true}).click();await editor.getByRole('button',{name:'Keep check-in',exact:true}).click();await expect(undo).toBeVisible()
+  const added=await proof.inputValue(),oldUndo=await undo.elementHandle(),oldProof=await proof.elementHandle(),oldRecap=await recap.elementHandle(),oldForm=await editor.locator('[data-form]').elementHandle()
+  await editor.getByRole('button',{name:'Review check-in',exact:true}).click();await oldUndo!.evaluate(button=>(button as HTMLButtonElement).click())
+  for(const input of [oldProof,oldRecap])await input!.evaluate(element=>{(element as HTMLTextAreaElement).value='A detached edit.';element.dispatchEvent(new Event('input',{bubbles:true}))})
+  await oldForm!.evaluate(form=>form.dispatchEvent(new Event('submit',{cancelable:true,bubbles:true})));await expect(editor.locator('.coach-check-in-preview')).toContainText(added);await expect(editor.locator('.coach-check-in-preview')).toContainText('My own recap.')
+  await editor.getByRole('button',{name:'Edit recap',exact:true}).click();await expect(proof).toHaveValue(added);await expect(recap).toHaveValue('My own recap.');await expect(undo).toBeVisible();await undo.click();await expect(proof).toHaveValue(ownProof)
+  await editor.getByRole('button',{name:'Review check-in',exact:true}).click();await editor.getByRole('button',{name:'Send check-in',exact:true}).click();await expect(editor).toHaveCount(0)
+  const checks=(await writes(page)).filter(row=>row.method==='PATCH');expect(checks).toHaveLength(1);expect(JSON.parse(checks[0].body)).toMatchObject({recap:'My own recap.',evidence:ownProof});expect(checks[0].body).not.toContain(privateNote)
+ })
+ test('Coach stats undo: account cleanup disables retained undo and proof controls',async({page})=>{
+  const {editor,proof,add}=await open(page);await proof.fill(ownProof);await add.click();const undo=await editor.locator('[data-undo-practice]').elementHandle(),oldProof=await proof.elementHandle()
+  await page.evaluate(()=>document.querySelector<HTMLButtonElement>('[data-preview-owner]')!.click());await expect(editor).toHaveCount(0)
+  await undo!.evaluate(button=>(button as HTMLButtonElement).click());await oldProof!.evaluate(element=>{(element as HTMLTextAreaElement).value='A stale proof.';element.dispatchEvent(new Event('input',{bubbles:true}))});await expect(editor).toHaveCount(0)
+  expect((await writes(page)).filter(row=>row.method==='PATCH')).toHaveLength(0)
+ })
  for(const [context,label,width] of [['alone','Solo',320],['partner','With a partner',390],['singles','Singles',320],['doubles','Doubles',390]] as const)test(`Coach practice context: ${context} is previewed and explicitly included at ${width}px`,async({page},info)=>{
   const {editor,proof,recap,add}=await open(page,width,true,false,context),stats=editor.locator('#coach-practice-stats p')
   await expect(stats).toContainText(`Self-rated proof 4/5 · ${label}`);await expect(add).toHaveAccessibleDescription(new RegExp(label));await expect(proof).toBeEmpty();await expect(editor).not.toContainText(privateNote)
