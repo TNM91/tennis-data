@@ -1,9 +1,23 @@
 import {it, expect} from 'vitest'
-import {coachAssignmentHtml, coachFeedbackReferenceHtml, coachPracticeSavedHtml} from '../../mobile/src/coach-workspace-view'
+import {coachAssignmentHtml, coachFeedbackReferenceHtml, coachPracticeSavedHtml, coachDraftPublishIntent} from '../../mobile/src/coach-workspace-view'
 import {coachSnapshot} from '../../tests/fixtures/native-coach'
 import {coachReviewQueue, coachReviewQueueHtml} from '../../mobile/src/coach-review-queue'
 import {coachFollowUpFields, coachFollowUpHtml, coachFollowUpReferenceHtml} from '../../mobile/src/coach-follow-up'
 import {readCoachCreate} from '../native-coach-contract'
+it('assigns the same saved draft and revision without copying private metadata or mutating the source',()=>{
+ const detail=coachSnapshot('student-one').detail!,student=detail.student,assignment={...detail.assignments[0],status:'draft' as const,assignment:{detail:'Five wide serves.',expectedEvidence:'3 of 5 wide.',privateMetadata:'DO_NOT_COPY'}},before=JSON.stringify({assignment,student})
+ const intent=coachDraftPublishIntent(assignment,student)!
+ expect(intent).toEqual({kind:'edit-assignment',id:assignment.id,student:student.id,expectedUpdatedAt:assignment.updatedAt,title:assignment.title,focus:assignment.focus,dueDate:assignment.dueDate,instructions:'Five wide serves.',evidence:'3 of 5 wide.',status:'assigned'})
+ expect(Object.isFrozen(intent)).toBe(true);expect(JSON.stringify(intent)).not.toContain('DO_NOT_COPY');expect(JSON.stringify({assignment,student})).toBe(before)
+ expect(coachDraftPublishIntent({...assignment,dueDate:null,assignment:{}},student)).toMatchObject({dueDate:null,instructions:'',evidence:''})
+})
+it('keeps draft publication unavailable for paused, mismatched, recorded, malformed and shared-block work',()=>{
+ const detail=coachSnapshot('student-one').detail!,student=detail.student,assignment={...detail.assignments[0],status:'draft' as const,assignment:{}}
+ expect(coachDraftPublishIntent(assignment,{...student,status:'paused'})).toBeNull();expect(coachDraftPublishIntent(assignment,{...student,id:'other-player'})).toBeNull()
+ for(const status of ['assigned','completed','archived'] as const)expect(coachDraftPublishIntent({...assignment,status},student)).toBeNull()
+ for(const key of ['tiqGrowth','playerCheckIn','coachReview'])expect(coachDraftPublishIntent({...assignment,assignment:{[key]:{}}},student)).toBeNull()
+ expect(coachDraftPublishIntent({...assignment,title:' '},student)).toBeNull();expect(coachDraftPublishIntent({...assignment,dueDate:'2026-02-30'},student)).toBeNull()
+})
 it('keeps a saved draft private and escapes its exact recipient and title without copying old proof',()=>{
  const detail=coachSnapshot('student-one').detail!,student={...detail.student,name:'<img src=x>'},assignment={...detail.assignments[0],status:'draft' as const,title:'<script>Next practice</script>'},before=JSON.stringify({assignment,student})
  const markup=coachPracticeSavedHtml(assignment,student,'Saved to your Coach workspace.')
