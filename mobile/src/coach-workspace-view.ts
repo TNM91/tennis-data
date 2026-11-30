@@ -74,6 +74,8 @@ export function openCoachWorkspace(client: SupabaseClient, owner: string, curren
   let practiceFilter = emptyCoachPracticeFilter()
   let growthOverview: CoachGrowthOverview | null = null, growthError = ''
   const active = () => !disposed && current(), focus = () => {
+    const receipt=view==='student'?dialog.querySelector<HTMLElement>('[data-coach-feedback-saved]'):null
+    if(receipt){dialog.scrollTop=0;receipt.focus({preventScroll:true});return}
     if (view === 'review' || view==='assign'&&followUpSourceId || view === 'confirm' && draft && (!('kind' in draft)||draft.kind==='assignment'&&followUpSourceId)) dialog.scrollTop = 0
     dialog.querySelector<HTMLElement>('h2')?.focus({preventScroll: true})
   }
@@ -196,6 +198,9 @@ export function openCoachWorkspace(client: SupabaseClient, owner: string, curren
     const detail = snapshot?.detail, s = detail?.student, a = detail?.assignments.find(a => a.id === assignmentId)
     const block=a?coachPracticeBlock(a):null,editableBlock=a&&s?editableCoachPracticeBlock(a,s):null,hasBlock=Boolean(a&&Object.hasOwn(a.assignment,'tiqGrowth'))
     const followUp = detail?.assignments.find(assignment => assignment.id === followUpSourceId)
+    const savedFeedback=view==='student'&&followUp&&getCoachAssignmentReview(followUp.assignment)&&notice==='Saved to your Coach workspace.'?followUp:null
+    const waiting=savedFeedback?coachReviewQueue(detail!.assignments).length:0
+    const status=`<p role="status" tabindex="-1"${savedFeedback?' class="coach-feedback-saved" data-coach-feedback-saved':''}>${html(notice)}${savedFeedback?`<strong>Feedback for ${html(savedFeedback.title)}</strong><span>${waiting?`${waiting} ${waiting===1?'check-in in this list still needs':'check-ins in this list still need'} feedback.`:'No more check-ins awaiting feedback in this list.'}</span>`:''}</p>`
     const heading = leaving ? 'Leave these edits?' : view === 'students' ? 'Your students' : view === 'student' ? s?.name || 'Student' : view === 'assignment' ? 'Assignment' : view === 'add' ? 'Add a student' : view === 'assign' ? 'Assign practice' : view==='edit-student'?'Edit student':view==='edit-assignment'?(block?'Edit practice block':'Edit assignment'):view === 'review' ? 'Review check-in' : draft&&!('kind' in draft)?'Confirm feedback':draft&&'kind' in draft&&draft.kind==='edit-assignment'&&draft.tiqGrowth?'Review practice changes':'Confirm Coach update'
     let content = ''
     if (leaving) content = `<p>${attempted ? 'The update may already be saved. Check saved work before sending it again.' : 'Your unsaved edits will be discarded.'}</p><button type="button" data-coach-keep>Keep editing</button><button type="button" class="secondary" data-coach-discard>Discard edits</button>`
@@ -219,7 +224,7 @@ export function openCoachWorkspace(client: SupabaseClient, owner: string, curren
       <div><label for="coach-roster-connection">Connection</label><select id="coach-roster-connection" name="connection" ${busy ? 'disabled' : ''}>${coachRosterConnections.map(connection => `<option value="${connection}" ${rosterDraft.connection === connection ? 'selected' : ''}>${({all: 'All players', connected: 'Connected', roster: 'Roster only'})[connection]}</option>`).join('')}</select></div></div>
       <div class="coach-roster-actions"><button type="submit" class="secondary" ${busy ? 'disabled' : ''}>Find players</button><button type="button" class="secondary" data-coach-roster-clear ${busy ? 'disabled' : ''}>Clear filters</button></div>
       <small>Search and filters cover your whole roster.</small></form>` + content
-    dialog.innerHTML = `<header class="coach-workspace-header"><small>Coach workspace</small><h2 tabindex="-1">${html(heading)}</h2><button type="button" class="secondary" data-coach-close ${busy ? 'disabled' : ''} aria-label="Close Coach workspace">Close</button></header>${content}<p role="status" tabindex="-1">${html(notice)}</p>${!leaving && !isEditing() ? `<div class="coach-footer"><button type="button" class="secondary" data-coach-refresh ${busy ? 'disabled' : ''}>Refresh records</button>${view !== 'students' || selected ? `<button type="button" class="secondary" data-coach-back ${busy ? 'disabled' : ''}>${view === 'assignment' ? 'Back to student' : 'All students'}</button>` : ''}</div>` : !leaving ? `<button type="button" class="secondary" data-coach-back ${busy ? 'disabled' : ''}>Back</button>` : ''}`
+    dialog.innerHTML = `<header class="coach-workspace-header"><small>Coach workspace</small><h2 tabindex="-1">${html(heading)}</h2><button type="button" class="secondary" data-coach-close ${busy ? 'disabled' : ''} aria-label="Close Coach workspace">Close</button></header>${savedFeedback?status:''}${content}${savedFeedback?'':status}${!leaving && !isEditing() ? `<div class="coach-footer"><button type="button" class="secondary" data-coach-refresh ${busy ? 'disabled' : ''}>Refresh records</button>${view !== 'students' || selected ? `<button type="button" class="secondary" data-coach-back ${busy ? 'disabled' : ''}>${view === 'assignment' ? 'Back to student' : 'All students'}</button>` : ''}</div>` : !leaving ? `<button type="button" class="secondary" data-coach-back ${busy ? 'disabled' : ''}>Back</button>` : ''}`
     dialog.querySelector('[data-coach-close]')?.addEventListener('click', () => requestLeave())
     if(view==='students'&&!leaving){
       const host=document.createElement('div');host.dataset.growthAttentionHost=''
@@ -247,8 +252,9 @@ export function openCoachWorkspace(client: SupabaseClient, owner: string, curren
       followUpReference.ontoggle=()=>{if(active()&&followUpReference.isConnected&&followUpSourceId===followUp.id)followUpReferenceOpen=followUpReference.open}
     }
     dialog.querySelector<HTMLButtonElement>('[data-coach-review-next]')?.addEventListener('click', event => {
-      if (busy || !active()) return
-      const id = (event.currentTarget as HTMLButtonElement).dataset.coachReviewNext
+      const button=event.currentTarget as HTMLButtonElement
+      if (busy || !active() || leaving || view!=='student' || !button.isConnected || !dialog.contains(button) || snapshot?.detail!==detail) return
+      const id = button.dataset.coachReviewNext
       const next = detail && coachReviewQueue(detail.assignments).find(assignment => assignment.id === id)
       if (next) begin('review', next)
     })

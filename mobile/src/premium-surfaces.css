@@ -552,6 +552,9 @@ body[data-screen="lab"] .starter-tiq-form select {
 .coach-workspace-dialog details.coach-review-reference { margin:0;padding:0;border:0;border-block-end:1px solid var(--premium-line);border-radius:0;background:transparent; }
 .coach-workspace-dialog .coach-review-reference summary { min-block-size:44px;padding:12px 0;color:var(--premium-white);font-size:.875rem;font-weight:700;cursor:pointer; }
 .coach-workspace-dialog .coach-review-reference section { margin:0;padding:8px 0 12px;border:0;border-radius:0;background:transparent; }
+.coach-workspace-dialog p.coach-feedback-saved[role=status] { margin:0 0 16px;padding:0 0 16px;border:0;border-block-end:1px solid var(--premium-line);border-radius:0;background:transparent;color:var(--premium-copy);font-size:.8125rem;line-height:1.5; }
+.coach-workspace-dialog .coach-feedback-saved strong { display:block;margin-block:4px;color:var(--premium-white);font-size:.9375rem; }
+.coach-workspace-dialog .coach-feedback-saved span { display:block; }
 .tiq-account-dialog .tiq-account-history { display:grid;gap:14px;margin-block:16px; }
 .tiq-account-entry { min-inline-size:0;border:1px solid var(--premium-line);border-radius:var(--premium-control-radius);padding:14px;background:transparent; }
 .tiq-account-entry>header { display:flex;justify-content:space-between;align-items:start;gap:12px; }
