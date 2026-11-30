@@ -1691,6 +1691,14 @@ dialog.roster-player-dialog:has(>[data-roster-player]) {
 .training-coach-feedback time { color:var(--premium-copy);font-size:.6875rem; }
 .training-inbox-screen .training-coach-feedback h2 { margin:8px 0 6px;font-size:1.0625rem;line-height:1.3;scroll-margin-block-start:110px; }
 .training-coach-feedback-note { margin:6px 0;color:var(--premium-copy);font-size:.8125rem;line-height:1.5;white-space:pre-wrap; }
+.training-inbox-screen .training-coach-feedback details.training-feedback-check-in { margin:10px 0;padding:0;border:0;border-block-end:1px solid var(--premium-line);border-radius:0;background:transparent;overflow-wrap:anywhere; }
+.training-coach-feedback .training-feedback-check-in>summary { min-block-size:44px;padding:10px 0;color:var(--premium-white);font-size:.8125rem;font-weight:700;cursor:pointer; }
+.training-feedback-check-in>p { margin:8px 0;color:var(--premium-copy);font-size:.75rem;line-height:1.5; }
+.training-feedback-check-in>p time { font-size:inherit; }
+.training-feedback-check-in dl { margin:8px 0 12px; }
+.training-feedback-check-in dl>div+div { margin-block-start:10px; }
+.training-feedback-check-in dt { color:var(--premium-ice);font-size:.75rem;font-weight:650; }
+.training-feedback-check-in dd { margin:4px 0 0;color:var(--premium-white);font-size:.8125rem;line-height:1.5;white-space:pre-wrap; }
 .training-coach-cue {
  margin-block:8px;padding:9px 12px;border-inline-start:2px solid var(--premium-lime);border-radius:8px;
  background:var(--premium-inset);overflow-wrap:anywhere;

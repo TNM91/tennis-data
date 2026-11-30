@@ -264,6 +264,17 @@ function feedbackPracticeHtml(assignment:CoachAssignment){
  </details>`
 }
 
+function feedbackCheckInHtml(assignment:CoachAssignment){
+ const checkIn=getPlayerAssignmentCheckIn(assignment.assignment)
+ if(!checkIn)return ''
+ const checkedAt=Date.parse(checkIn.completedAt)
+ return `<details class="training-inbox-fold training-feedback-check-in" data-inbox-fold="${html(JSON.stringify(['feedback-check-in',assignment.id]))}">
+  <summary>Your check-in</summary>
+  <p>${Number.isFinite(checkedAt)?`Checked in <time datetime="${new Date(checkedAt).toISOString()}">${html(new Date(checkedAt).toLocaleString(undefined,{dateStyle:'medium',timeStyle:'short'}))}</time>`:'Check-in date unavailable.'}</p>
+  <dl><div><dt>Your recap</dt><dd>${html(checkIn.recap||'No recap added.')}</dd></div><div><dt>Your proof</dt><dd>${html(checkIn.evidence||'No proof added.')}</dd></div></dl>
+ </details>`
+}
+
 function coachFeedbackHtml(feedback:NonNullable<ReturnType<typeof trainingCoachFeedback>>,requested:boolean){
  const {assignment,review}=feedback
  const date=new Date(review.reviewedAt)
@@ -274,6 +285,7 @@ function coachFeedbackHtml(feedback:NonNullable<ReturnType<typeof trainingCoachF
   <h2 id="training-coach-feedback-title" tabindex="-1" data-coach-feedback-focus>${html(assignment.title)}</h2>
   ${review.note?`<p class="training-coach-feedback-note">${html(review.note)}</p>`:''}
   ${trainingCoachCueHtml(review.nextFocus)}
+  ${feedbackCheckInHtml(assignment)}
   ${feedbackPracticeHtml(assignment)}
  </section>`
 }

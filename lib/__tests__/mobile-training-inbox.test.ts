@@ -10,6 +10,17 @@ const work=()=>({ok:true,coachLinks:[{id:'link',playerUserId:owner,identitySlug:
 const client=(id=owner)=>({auth:{getSession:async()=>({data:{session:{user:{id},access_token:'synthetic'}},error:null})}} as unknown as SupabaseClient)
 const response=(data:unknown,status=200)=>({data,status,headers:{},url:''})
 describe('native training inbox',()=>{
+ it('pairs requested feedback with its complete original check-in without showing unrelated metadata or another assignment’s proof',()=>{
+  const raw=work(),source=raw.assignments[0],recap='My original recap.\n'+'Recovered before contact. '.repeat(20)
+  raw.assignments.push({...source,id:'reviewed',status:'completed',assignment:Object.assign({...source.assignment},{playerCheckIn:{recap,evidence:'Eight of ten deep returns.',completedAt:date,privateField:'PRIVATE_CHECK_IN'},coachReview:{note:'Good balance.',nextFocus:'Land early.',reviewedAt:date},privateNotes:'PRIVATE_ASSIGNMENT'})},{...source,id:'newer',status:'completed',assignment:Object.assign({...source.assignment},{playerCheckIn:{recap:'OTHER_RECAP',evidence:'OTHER_PROOF',completedAt:date},coachReview:{note:'Newer feedback.',nextFocus:'Serve wide.',reviewedAt:'2026-11-01T00:00:00Z'}})})
+  const parsed=parseTrainingCoachWork(raw,owner),before=JSON.stringify(parsed),markup=trainingCoachWorkHtml(parsed,new Date(),undefined,'reviewed'),start=markup.indexOf('<details class="training-inbox-fold training-feedback-check-in"'),reference=markup.slice(start,markup.indexOf('</details>',start)+10)
+  expect(reference).toContain(recap.trim());expect(reference).toContain('Eight of ten deep returns.');expect(reference).toContain('datetime="2026-10-25T06:00:00.000Z"');expect(reference).toContain('[&quot;feedback-check-in&quot;,&quot;reviewed&quot;]');expect(reference).not.toMatch(/PRIVATE_CHECK_IN|PRIVATE_ASSIGNMENT|OTHER_RECAP|OTHER_PROOF|<input|<button|<textarea/);expect(reference).not.toMatch(/\sopen[\s>]/);expect(JSON.stringify(parsed)).toBe(before)
+ })
+ it('escapes recorded feedback references and omits a missing check-in without inventing a date or proof',()=>{
+  const raw=work(),source=raw.assignments[0];source.status='completed';Object.assign(source.assignment,{playerCheckIn:{recap:'<script>My recap</script>',evidence:'',completedAt:'unavailable'},coachReview:{note:'Good balance.',nextFocus:'Recover.',reviewedAt:date}})
+  const markup=trainingCoachWorkHtml(parseTrainingCoachWork(raw,owner));expect(markup).toContain('&lt;script&gt;My recap&lt;/script&gt;');expect(markup).not.toContain('<script>');expect(markup).toContain('Check-in date unavailable.');expect(markup).toContain('No proof added.');expect(markup).not.toContain('Invalid Date')
+  delete (source.assignment as Record<string,unknown>).playerCheckIn;expect(trainingCoachWorkHtml(parseTrainingCoachWork(raw,owner))).not.toContain('training-feedback-check-in')
+ })
  it('shares a saved-practice source across feedback and history while keeping assignments, revisions and drills separate',()=>{
   const raw=work(),assignment=raw.assignments[0]
   assignment.status='completed';Object.assign(assignment.assignment,{coachReview:{note:'Good balance.',nextFocus:'Recover first.',reviewedAt:date}})
