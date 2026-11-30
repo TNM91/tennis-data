@@ -21,16 +21,22 @@ export function openCoachCheckIn(client:SupabaseClient,owner:string,current:()=>
  let disposed=false,busy=false,attempted=false,conflict=false,leaving=false
  let recap=prefill?.recap.slice(0,coachCheckInRecapLimit)??'',evidence=prefill?.evidence.slice(0,evidenceLimit)??'',notice='',draft:CoachCheckIn|null=null
  let practiceUndo:{before:string;after:string}|null=null
+ let writingPlace:{name:'recap'|'evidence';start:number;end:number;direction:'forward'|'backward'|'none';scrollTop:number}|null=null
  const active=()=>!disposed&&current()
  const editable=(element:Element)=>active()&&!busy&&!draft&&!attempted&&element.isConnected&&dialog.contains(element)
+ const rememberWriting=()=>{
+  const input=dialog.querySelector<HTMLTextAreaElement>(`[name=${writingPlace?.name??'recap'}]`)
+  if(input&&editable(input))writingPlace={name:input.name as 'recap'|'evidence',start:input.selectionStart,end:input.selectionEnd,direction:input.selectionDirection,scrollTop:input.scrollTop}
+ }
  const dispose=()=>{
   if(disposed)return
-  disposed=true;draft=null;recap='';evidence='';practiceUndo=null
+  disposed=true;draft=null;recap='';evidence='';practiceUndo=null;writingPlace=null
   dialog.remove()
   if(current()&&previous?.isConnected)previous.focus()
  }
  const close=()=>{
-  if(busy)return
+  if(!active()||busy||leaving)return
+  rememberWriting()
   if(recap||evidence||attempted){leaving=true;render()}
   else dispose()
  }
@@ -85,7 +91,7 @@ export function openCoachCheckIn(client:SupabaseClient,owner:string,current:()=>
    <button type="button" data-send ${attempted?'class="secondary"':''} ${busy||conflict?'disabled':''}>${busy?'Working…':attempted?'Retry same check-in':'Send check-in'}</button>
    ${attempted?'':'<button type="button" class="secondary" data-edit>Edit recap</button>'}
   </div>`
- const render=(focusTarget='h1')=>{
+ const render=(focusTarget='h1',resumeWriting=false)=>{
   if(!active())return
   dialog.innerHTML=`<header class="training-inbox-header coach-check-in-header">
    <div>
@@ -105,6 +111,10 @@ export function openCoachCheckIn(client:SupabaseClient,owner:string,current:()=>
    ${draft?reviewHtml(draft):writeHtml()}`}`
   const recapInput=dialog.querySelector<HTMLTextAreaElement>('[name=recap]')
   const evidenceInput=dialog.querySelector<HTMLTextAreaElement>('[name=evidence]')
+  for(const input of [recapInput,evidenceInput])if(input){
+   const remember=()=>{if(editable(input))writingPlace={name:input.name as 'recap'|'evidence',start:input.selectionStart,end:input.selectionEnd,direction:input.selectionDirection,scrollTop:input.scrollTop}}
+   input.addEventListener('focus',remember);input.addEventListener('select',remember);input.addEventListener('blur',remember)
+  }
   const paintBudget=()=>{
    const recapCount=dialog.querySelector('[data-recap-count]'),evidenceCount=dialog.querySelector('[data-evidence-count]'),space=dialog.querySelector<HTMLElement>('[data-practice-space]')
    if(recapCount)recapCount.textContent=characterHelp(recap,coachCheckInRecapLimit)
@@ -147,6 +157,7 @@ export function openCoachCheckIn(client:SupabaseClient,owner:string,current:()=>
   if(form)form.onsubmit=event=>{
    event.preventDefault()
    if(!editable(form))return
+   rememberWriting()
    try{draft=coachCheckInDraft(assignment,link,recap,evidence)}
    catch{
     const recapTooLong=recap.length>coachCheckInRecapLimit,proofTooLong=evidence.length>evidenceLimit
@@ -158,14 +169,27 @@ export function openCoachCheckIn(client:SupabaseClient,owner:string,current:()=>
    }
    notice='';render()
   }
-  dialog.querySelector('[data-send]')?.addEventListener('click',()=>{void request(false)})
-  dialog.querySelector('[data-check]')?.addEventListener('click',()=>{void request(true)})
-  dialog.querySelector('[data-close]')?.addEventListener('click',close)
-  dialog.querySelector('[data-edit]')?.addEventListener('click',()=>{draft=null;render('[name=recap]')})
-  dialog.querySelector('[data-keep]')?.addEventListener('click',()=>{leaving=false;render(draft?'h1':'[name=recap]')})
-  dialog.querySelector('[data-discard]')?.addEventListener('click',()=>finish(false))
+  const bind=(selector:string,action:()=>void)=>{
+   const button=dialog.querySelector<HTMLButtonElement>(selector)
+   button?.addEventListener('click',()=>{if(active()&&!busy&&button.isConnected&&dialog.contains(button))action()})
+  }
+  bind('[data-send]',()=>{void request(false)})
+  bind('[data-check]',()=>{void request(true)})
+  bind('[data-close]',close)
+  bind('[data-edit]',()=>{if(!draft||attempted||leaving)return;draft=null;render('h1',true)})
+  bind('[data-keep]',()=>{if(!leaving)return;leaving=false;render('h1',!draft)})
+  bind('[data-discard]',()=>{if(leaving)finish(false)})
   paintBudget()
   if(dialog.open){
+   if(resumeWriting){
+    const place=writingPlace,input=place?.name==='evidence'?evidenceInput:recapInput
+    if(input){
+     if(place)input.setSelectionRange(place.start,place.end,place.direction)
+     input.focus({preventScroll:true});input.scrollIntoView({block:'nearest'})
+     if(place)input.scrollTop=place.scrollTop
+     return
+    }
+   }
    if(focusTarget==='h1')dialog.scrollTop=0
    dialog.querySelector<HTMLElement>(focusTarget)?.focus()
   }

@@ -24,6 +24,45 @@ export function registerCoachRoundCheckInCases(firstParty:(page:Page)=>Promise<v
   return {training,editor,proof,recap,add}
  }
  const writes=async(page:Page)=>page.evaluate(()=>(window as unknown as Preview).coachRoundWrites)
+ for(const width of [320,390])test(`Coach writing return: Review and Keep restore the selected field and cursor at ${width}px`,async({page},info)=>{
+  const {editor,proof,recap,add}=await open(page,width),undo=editor.locator('[data-undo-practice]')
+  await recap.fill('Worked on balanced recovery.');await proof.fill(ownProof);await add.click();const added=await proof.inputValue()
+  await proof.evaluate(input=>{const field=input as HTMLTextAreaElement;field.focus();field.setSelectionRange(0,7,'backward')})
+  await editor.getByRole('button',{name:'Review check-in',exact:true}).click();await editor.getByRole('button',{name:'Edit recap',exact:true}).click()
+  await expect(proof).toBeFocused();await expect(proof).toBeInViewport({ratio:1});await expect(proof).toHaveValue(added);await expect(undo).toBeVisible()
+  expect(await proof.evaluate(input=>{const field=input as HTMLTextAreaElement;return [field.selectionStart,field.selectionEnd,field.selectionDirection]})).toEqual([0,7,'backward'])
+  await proof.press('R');await expect(proof).toHaveValue('R'+added.slice(7));await expect(undo).toBeHidden()
+  await recap.evaluate(input=>{const field=input as HTMLTextAreaElement;field.focus();field.setSelectionRange(10,18)})
+  await editor.getByRole('button',{name:'Close check-in',exact:true}).click();await expect(editor.getByRole('heading',{name:'Leave check-in?',exact:true})).toBeFocused();await editor.getByRole('button',{name:'Keep check-in',exact:true}).click()
+  await expect(recap).toBeFocused();await expect(recap).toBeInViewport({ratio:1});expect(await recap.evaluate(input=>{const field=input as HTMLTextAreaElement;return [field.selectionStart,field.selectionEnd]})).toEqual([10,18])
+  await recap.press('B');await expect(recap).toHaveValue('Worked on B recovery.');await expect(proof).toHaveValue('R'+added.slice(7));expect((await writes(page)).filter(row=>row.method==='PATCH')).toHaveLength(0)
+  expect(await editor.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true);await editor.screenshot({path:info.outputPath('coach-check-in-resumed-writing.png'),scale:'css'})
+ })
+ for(const width of [320,390])test(`Coach writing return: Escape preserves multiline proof selection and review stays frozen at ${width}px`,async({page})=>{
+  const {editor,proof,recap}=await open(page,width),lines='First move\nBalanced recovery\nDeep return\nRecover early\nWatch the toss\nMove together\nStay ready'
+  await recap.fill('My finished practice.');await proof.fill(lines)
+  const before=await proof.evaluate(input=>{const field=input as HTMLTextAreaElement;field.focus();field.setSelectionRange(75,79,'backward');field.scrollTop=field.scrollHeight;return field.scrollTop})
+  await page.keyboard.press('Escape');await editor.getByRole('button',{name:'Keep check-in',exact:true}).click();await expect(proof).toBeFocused();await expect(proof).toHaveValue(lines)
+  expect(await proof.evaluate(input=>{const field=input as HTMLTextAreaElement;return [field.selectionStart,field.selectionEnd,field.selectionDirection]})).toEqual([75,79,'backward']);expect(await proof.evaluate(input=>input.scrollTop)).toBe(before)
+  await editor.getByRole('button',{name:'Review check-in',exact:true}).click();await editor.getByRole('button',{name:'Close check-in',exact:true}).click();await editor.getByRole('button',{name:'Keep check-in',exact:true}).click()
+  await expect(editor.getByRole('heading',{name:'Review check-in',exact:true})).toBeFocused();await expect(proof).toHaveCount(0);await expect(editor.locator('.coach-check-in-preview')).toContainText(lines);expect((await writes(page)).filter(row=>row.method==='PATCH')).toHaveLength(0)
+  await editor.getByRole('button',{name:'Send check-in',exact:true}).click();await expect(editor).toHaveCount(0);const sent=(await writes(page)).filter(row=>row.method==='PATCH');expect(sent).toHaveLength(1);expect(JSON.parse(sent[0].body)).toMatchObject({recap:'My finished practice.',evidence:lines});expect(sent[0].body).not.toContain(privateNote)
+ })
+ test('Coach writing return: detached transition controls cannot send, reopen or discard a newer draft',async({page})=>{
+  const {editor,proof,recap}=await open(page);await recap.fill('My finished practice.');await proof.fill(ownProof)
+  await editor.getByRole('button',{name:'Review check-in',exact:true}).click();const oldEdit=await editor.locator('[data-edit]').elementHandle(),oldSend=await editor.locator('[data-send]').elementHandle(),oldClose=await editor.locator('[data-close]').elementHandle()
+  await editor.getByRole('button',{name:'Edit recap',exact:true}).click();await proof.fill('My corrected proof.');await oldClose!.evaluate(button=>(button as HTMLButtonElement).click());await expect(proof).toBeVisible()
+  await editor.getByRole('button',{name:'Close check-in',exact:true}).click();const oldKeep=await editor.locator('[data-keep]').elementHandle(),oldDiscard=await editor.locator('[data-discard]').elementHandle()
+  await editor.getByRole('button',{name:'Keep check-in',exact:true}).click();await editor.getByRole('button',{name:'Review check-in',exact:true}).click()
+  for(const control of [oldEdit,oldKeep,oldDiscard,oldSend])await control!.evaluate(button=>(button as HTMLButtonElement).click())
+  await expect(editor.getByRole('heading',{name:'Review check-in',exact:true})).toBeVisible();await expect(proof).toHaveCount(0);await expect(editor.locator('.coach-check-in-preview')).toContainText('My corrected proof.');expect((await writes(page)).filter(row=>row.method==='PATCH')).toHaveLength(0)
+  await editor.getByRole('button',{name:'Send check-in',exact:true}).click();await expect(editor).toHaveCount(0);const sent=(await writes(page)).filter(row=>row.method==='PATCH');expect(sent).toHaveLength(1);expect(JSON.parse(sent[0].body).evidence).toBe('My corrected proof.')
+ })
+ test('Coach writing return: account cleanup clears writing and disables retained Keep and discard controls',async({page})=>{
+  const {editor,proof,recap}=await open(page);await recap.fill('My finished practice.');await proof.fill(ownProof);await editor.getByRole('button',{name:'Close check-in',exact:true}).click()
+  const keep=await editor.locator('[data-keep]').elementHandle(),discard=await editor.locator('[data-discard]').elementHandle();await page.evaluate(()=>document.querySelector<HTMLButtonElement>('[data-preview-owner]')!.click());await expect(editor).toHaveCount(0)
+  for(const control of [keep,discard])await control!.evaluate(button=>(button as HTMLButtonElement).click());await expect(editor).toHaveCount(0);expect((await writes(page)).filter(row=>row.method==='PATCH')).toHaveLength(0);expect(await page.locator('body').textContent()).not.toContain(ownProof)
+ })
  for(const width of [320,390])test(`Coach proof budget: live counts preserve typing and track Add, Undo and draft returns at ${width}px`,async({page},info)=>{
   const {editor,proof,recap,add}=await open(page,width),recapCount=editor.locator('[data-recap-count]'),proofCount=editor.locator('[data-evidence-count]'),space=editor.locator('[data-practice-space]')
   await expect(recapCount).toHaveText('700 characters left.');await expect(proofCount).toHaveText('300 characters left.');await expect(space).toBeHidden();await expect(recap).toHaveAccessibleDescription('700 characters left.');await expect(proof).toHaveAccessibleDescription(/300 characters left/)
