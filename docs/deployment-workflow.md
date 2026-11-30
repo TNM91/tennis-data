@@ -37,6 +37,16 @@ The earlier combined captain job reached its 30-minute limit during the tourname
 
 `Verify`, `TIQ Schema Audit`, the remaining native browser matrix and the signed iOS workflow keep their existing definitions. An internal TestFlight release still needs its full verification, a verified signed package and assignment to the established internal group. A CI-only change does not require a new iPhone upload or an App Store review change.
 
+## Safari navigation release checks
+
+Native navigation runs all Chromium cases in one job and all WebKit cases across seven jobs, with one worker per WebKit job and the existing 25-minute job cap. Per-test deadlines, browser assertions, test selection and artifact retention stay unchanged.
+
+The five-group run on `fad8653c` completed fifteen release gates, but WebKit group 3 reached the 25-minute cap after 156 of 162 cases passed. Its recorded test time was 1,395.2 seconds, plus approximately 105 seconds of setup; no assertion failure was reported before cancellation. Seven groups reduce the cases per job by about 29% compared with five. A proportional estimate puts that workload near 19 minutes including setup, with actual distribution verified by the next full run.
+
+The split adds two runner/browser setup sequences and two small native bundle builds, roughly four additional runner-minutes at the measured setup time. Total test coverage and test execution remain the same. This leaves the app and Apple review unchanged and avoids repeating an overfull group with the same allocation. Before dispatching, inspect existing runs for the candidate; use one complete verification run for the revised matrix.
+
+Local verification parsed both workflow revisions and confirmed that every non-Safari job and step is unchanged. Playwright listing found the same 810 unique Safari cases across all seven groups (116 cases each in groups 1–6 and 114 in group 7), with no omissions or duplicates. All seven existing CI-source and conservative-build guards passed. The first local guard attempt was denied temporary `.git/config` access by the sandbox; rerunning the unchanged isolated fixture with the required local permission passed. The prior run, annotations, logs and matrix evidence are in `output/release-readiness-20261130/` in the app worktree.
+
 ## Production Rule
 
 Use `master` as the only production branch. Treat `staging` as a rehearsal lane, not the source of truth.
