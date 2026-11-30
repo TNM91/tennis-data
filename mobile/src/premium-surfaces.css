@@ -1734,6 +1734,9 @@ dialog.roster-player-dialog:has(>[data-roster-player]) {
 .training-inbox-screen .training-assignment h3 { margin:12px 0 4px;font-size:.875rem; }
 .training-assignment p,.training-assignment li { margin:5px 0;color:var(--premium-copy);font-size:.8125rem;line-height:1.45; }
 .training-assignment .training-assignment-date { font-size:.75rem;color:var(--premium-ice); }
+.training-assignment .training-assignment-feedback-status { margin:6px 0;color:var(--premium-ice);font-size:.75rem;line-height:1.5; }
+.training-assignment .training-assignment-feedback-status[data-coach-review="reviewed"] { color:var(--premium-lime); }
+.training-feedback-waiting { color:var(--premium-copy);font-size:.75rem;line-height:1.5; }
 .training-assignment .training-assignment-proof {
  margin:12px 0;padding:10px 12px;background:var(--premium-inset);border-inline-start:2px solid var(--premium-royal-line);border-radius:8px;
 }

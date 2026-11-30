@@ -10,6 +10,25 @@ const work=()=>({ok:true,coachLinks:[{id:'link',playerUserId:owner,identitySlug:
 const client=(id=owner)=>({auth:{getSession:async()=>({data:{session:{user:{id},access_token:'synthetic'}},error:null})}} as unknown as SupabaseClient)
 const response=(data:unknown,status=200)=>({data,status,headers:{},url:''})
 describe('native training inbox',()=>{
+ it('distinguishes submitted check-ins awaiting feedback from reviewed and merely completed work',()=>{
+  const raw=work(),source=raw.assignments[0]
+  raw.assignments.push(...[
+   {id:'waiting',status:'completed',assignment:{playerCheckIn:{recap:'Finished my return practice.',evidence:'4/5',completedAt:date}}},
+   {id:'also-waiting',status:'assigned',assignment:{playerCheckIn:{recap:'Sent my serve practice.',evidence:'',completedAt:date}}},
+   {id:'reviewed',status:'completed',assignment:{playerCheckIn:{recap:'My earlier session.',evidence:'',completedAt:date},coachReview:{note:'Good recovery.',nextFocus:'Split first.',reviewedAt:date}}},
+   {id:'completed-only',status:'completed',assignment:{}},
+  ].map(row=>({...source,...row,assignment:{...source.assignment,...row.assignment}})))
+  const parsed=parseTrainingCoachWork(raw,owner),before=JSON.stringify(parsed),markup=trainingCoachWorkHtml(parsed)
+  expect(markup.match(/data-coach-review="waiting"/g)).toHaveLength(2);expect(markup.match(/data-coach-review="reviewed"/g)).toHaveLength(1);expect(markup).toContain('2 check-ins are awaiting coach feedback.');expect(markup).toContain('Coach feedback available');expect(JSON.stringify(parsed)).toBe(before)
+  const selected=trainingCoachWorkHtml(parsed,new Date(),'waiting');expect(selected).toContain('1 check-in is awaiting coach feedback.');expect(selected.indexOf('Awaiting coach feedback')).toBeLessThan(selected.indexOf('Finished my return practice.'))
+ })
+ it('clears waiting status after feedback and never treats private practice, an empty check-in or an unfinished assignment as a submitted check-in',()=>{
+  const raw=work(),source=raw.assignments[0]
+  Object.assign(source.assignment,{coachReview:{note:'An early note.',nextFocus:'',reviewedAt:date},playerCheckIn:{recap:'',evidence:'',completedAt:date}})
+  const active=trainingCoachWorkHtml(parseTrainingCoachWork(raw,owner));expect(active).not.toContain('data-coach-review');expect(active).not.toContain('training-feedback-waiting')
+  source.status='completed';source.assignment=Object.assign({...source.assignment},{playerCheckIn:{recap:'My completed practice.',evidence:'',completedAt:date}})
+  const reviewed=trainingCoachWorkHtml(parseTrainingCoachWork(raw,owner));expect(reviewed).toContain('data-coach-review="reviewed"');expect(reviewed).not.toContain('Awaiting coach feedback');expect(reviewed).not.toContain('training-feedback-waiting')
+ })
  it('pairs requested feedback with its complete original check-in without showing unrelated metadata or another assignment’s proof',()=>{
   const raw=work(),source=raw.assignments[0],recap='My original recap.\n'+'Recovered before contact. '.repeat(20)
   raw.assignments.push({...source,id:'reviewed',status:'completed',assignment:Object.assign({...source.assignment},{playerCheckIn:{recap,evidence:'Eight of ten deep returns.',completedAt:date,privateField:'PRIVATE_CHECK_IN'},coachReview:{note:'Good balance.',nextFocus:'Land early.',reviewedAt:date},privateNotes:'PRIVATE_ASSIGNMENT'})},{...source,id:'newer',status:'completed',assignment:Object.assign({...source.assignment},{playerCheckIn:{recap:'OTHER_RECAP',evidence:'OTHER_PROOF',completedAt:date},coachReview:{note:'Newer feedback.',nextFocus:'Serve wide.',reviewedAt:'2026-11-01T00:00:00Z'}})})

@@ -180,6 +180,7 @@ function assignmentCard(a:CoachAssignment,work:TrainingCoachWork,now:Date,featur
  const summary=getCoachAssignmentSummary(a.assignment),pack=getCoachAssignmentPack(a.assignment)
  const review=getCoachAssignmentReview(a.assignment),checkIn=getPlayerAssignmentCheckIn(a.assignment)
  const due=getCoachAssignmentDueState(a.dueDate,now),done=a.status==='completed'||Boolean(checkIn)
+ const feedbackState=done&&review?'reviewed':checkIn?'waiting':''
  const dueLabel=due.tone==='future'?'Due later':due.label
  const link=work.links.find(l=>l.id===a.studentLinkId)
  const card=pack?undefined:LEVEL_UP_CARDS.find(card=>card.id===a.assignment.cardId)
@@ -191,6 +192,7 @@ function assignmentCard(a:CoachAssignment,work:TrainingCoachWork,now:Date,featur
  return `<section class="training-assignment${featured?' training-assignment-next':''}">
   <div class="training-assignment-meta">${featured?`<small>${done?'Saved work':'Up next'}</small>`:''}<span data-due-tone="${done?'done':due.tone}">${done?(a.status==='completed'?'Completed':'Checked in'):html(dueLabel)}</span></div>
   <h2${featured?' tabindex="-1" data-coach-assignment-focus':''}>${html(a.title)}</h2>
+  ${feedbackState?`<p class="training-assignment-feedback-status" data-coach-review="${feedbackState}">${feedbackState==='reviewed'?'Coach feedback available':'Awaiting coach feedback'}</p>`:''}
   ${a.dueDate||link?.status==='paused'?`<p class="training-assignment-date">${a.dueDate?`<time datetime="${html(a.dueDate)}">${html(formatWeekdayDate(a.dueDate))}</time>`:''}${link?.status==='paused'?`${a.dueDate?' · ':''}Coach connection paused`:''}</p>`:''}
   ${a.focus?`<p>${html(a.focus)}</p>`:''}
   ${pack?assignmentPackHtml(a,pack,done):''}
@@ -300,10 +302,11 @@ export function trainingCoachWorkHtml(work:TrainingCoachWork,now=new Date(),requ
  if(!work.assignments.length)return unavailable+'<p>Coach assignments will appear here when they’re shared with you.</p>'
  const next=requested??active[0],remaining=active.filter(a=>a!==next)
  const history=recorded.filter(a=>a!==next)
+ const awaitingFeedback=history.filter(a=>getPlayerAssignmentCheckIn(a.assignment)&&!getCoachAssignmentReview(a.assignment)).length
  const feedbackCard=feedback&&(feedbackId||feedback.assignment.id!==next?.id)?coachFeedbackHtml(feedback,Boolean(feedbackId)):''
  return `${unavailable}${feedbackId?feedbackCard:''}${next?assignmentCard(next,work,now,true):'<p>You’re caught up on the assignments shown here.</p>'}
   ${feedbackId?'':feedbackCard}
   ${remaining.length?`<details class="training-inbox-fold" data-inbox-fold="more"><summary>More assigned work (${remaining.length})</summary>${remaining.map(a=>assignmentCard(a,work,now)).join('')}</details>`:''}
-  ${history.length?`<details class="training-inbox-fold" data-inbox-fold="completed"><summary>Completed work and check-ins (${history.length})</summary>${history.map(a=>assignmentCard(a,work,now)).join('')}</details>`:''}
+  ${history.length?`<details class="training-inbox-fold" data-inbox-fold="completed"><summary>Completed work and check-ins (${history.length})</summary>${awaitingFeedback?`<p class="training-feedback-waiting">${awaitingFeedback} ${awaitingFeedback===1?'check-in is':'check-ins are'} awaiting coach feedback.</p>`:''}${history.map(a=>assignmentCard(a,work,now)).join('')}</details>`:''}
   <p class="training-inbox-note">Private practice does not complete an assignment or send a check-in.${work.assignments.length===100?' Showing the latest 100 assignments.':''}</p>`
 }
