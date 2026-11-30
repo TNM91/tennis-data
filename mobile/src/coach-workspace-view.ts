@@ -81,6 +81,7 @@ export function openCoachWorkspace(client: SupabaseClient, owner: string, curren
   let followUpSourceId = ''
   let followUpReferenceOpen=false
   let practiceDateError='',practiceFocus='instructions'
+  let feedbackPlace:{name:FeedbackField;start:number;end:number;direction:'forward'|'backward'|'none';scrollTop:number}|null=null
   let rosterFilter = emptyCoachRosterFilter(), rosterDraft = emptyCoachRosterFilter(), initialAssignment = initial?.assignment
   let practiceFilter = emptyCoachPracticeFilter()
   let growthOverview: CoachGrowthOverview | null = null, growthError = ''
@@ -90,19 +91,30 @@ export function openCoachWorkspace(client: SupabaseClient, owner: string, curren
     if (view === 'review' || view==='assign'&&followUpSourceId || view === 'confirm' && draft && (!('kind' in draft)||draft.kind==='assignment'&&followUpSourceId)) dialog.scrollTop = 0
     dialog.querySelector<HTMLElement>('h2')?.focus({preventScroll: true})
   }
-  const dispose = () => {if (disposed) return; disposed = true; invitations?.dispose(); invitations = null; assessments?.dispose(); assessments = null; version++; snapshot = null; draft = null; fields = {}; practiceDateError='';practiceFocus='instructions';rosterFilter = emptyCoachRosterFilter(); rosterDraft = emptyCoachRosterFilter(); practiceFilter = emptyCoachPracticeFilter(); initialAssignment = undefined; followUpSourceId = ''; followUpReferenceOpen=false;leaveAction = null; document.removeEventListener('visibilitychange', visibility); dialog.close(); dialog.remove(); if (current() && previous?.isConnected) previous.focus({preventScroll: true})}
+  const dispose = () => {if (disposed) return; disposed = true; invitations?.dispose(); invitations = null; assessments?.dispose(); assessments = null; version++; snapshot = null; draft = null; fields = {}; practiceDateError='';practiceFocus='instructions';feedbackPlace=null;rosterFilter = emptyCoachRosterFilter(); rosterDraft = emptyCoachRosterFilter(); practiceFilter = emptyCoachPracticeFilter(); initialAssignment = undefined; followUpSourceId = ''; followUpReferenceOpen=false;leaveAction = null; document.removeEventListener('visibilitychange', visibility); dialog.close(); dialog.remove(); if (current() && previous?.isConnected) previous.focus({preventScroll: true})}
+  const rememberFeedbackField=(input:HTMLTextAreaElement)=>{
+    if(!active()||busy||leaving||view!=='review'||draft||attempted||!input.isConnected||!dialog.contains(input)||!['note','nextFocus'].includes(input.name))return
+    feedbackPlace={name:input.name as FeedbackField,start:input.selectionStart,end:input.selectionEnd,direction:input.selectionDirection,scrollTop:input.scrollTop}
+  }
+  const rememberFeedback=()=>{const input=dialog.querySelector<HTMLTextAreaElement>(`[data-coach-form] [name=${feedbackPlace?.name??'note'}]`);if(input&&view==='review')rememberFeedbackField(input)}
   // Keep edits in memory through app switching; account changes still dispose the workspace.
   const visibility = () => {if (!current()) dispose()}
   const isEditing = () => ['add', 'assign', 'review', 'confirm','edit-student','edit-assignment'].includes(view)
   const requestLeave = (action?: () => void, retain = false) => {
+    if(!active())return
     if (invitations?.isOpen()) {invitations.back(); return}
     if (assessments?.isOpen()) {assessments.back(); return}
-    if (busy) return
+    if (busy||leaving) return
+    rememberFeedback()
     if (isEditing()) {leaving = true; leaveAction = retain ? action ?? dispose : () => {dispose(); action?.()}; render(); focus()} else {dispose(); action?.()}
   }
-  const clearDraft = () => {draft = null; fields = {}; practiceDateError='';practiceFocus='instructions';attempted = uncertain = conflict = false; notice = ''; leaving = false; leaveAction = null;followUpReferenceOpen=false}
+  const clearDraft = () => {draft = null; fields = {}; practiceDateError='';practiceFocus='instructions';feedbackPlace=null;attempted = uncertain = conflict = false; notice = ''; leaving = false; leaveAction = null;followUpReferenceOpen=false}
   const restoreEditingFocus=()=>{
     if(!active())return
+    if(view==='review'&&!draft&&!attempted){
+      const place=feedbackPlace,input=dialog.querySelector<HTMLTextAreaElement>(`[data-coach-form] [name=${place?.name??'note'}]`)
+      if(input){if(place)input.setSelectionRange(place.start,place.end,place.direction);input.focus({preventScroll:true});input.scrollIntoView({block:'center'});if(place)input.scrollTop=place.scrollTop;rememberFeedbackField(input);return}
+    }
     const form=dialog.querySelector('[data-coach-practice-edit]')
     const target=form?.querySelector<HTMLElement>('[name="'+practiceFocus+'"]')??(draft&&'kind' in draft&&draft.kind==='edit-assignment'&&draft.tiqGrowth?dialog.querySelector<HTMLElement>(attempted&&(uncertain||conflict)?'[data-coach-check]':'[data-coach-save]'):null)
     if(target){target.focus({preventScroll:true});target.scrollIntoView({block:practiceDateError?'center':'nearest'})}else focus()
@@ -128,7 +140,7 @@ export function openCoachWorkspace(client: SupabaseClient, owner: string, curren
   const load = async (id = '') => {
     if (!active() || busy) return
     if (id !== selected) practiceFilter = emptyCoachPracticeFilter()
-    const visit = ++version; busy = true; notice = 'Loading your Coach records…'; selected = id; view = id ? 'student' : 'students'; snapshot = null; followUpSourceId = ''; growthOverview = null; growthError = ''; render()
+    const visit = ++version; busy = true; notice = 'Loading your Coach records…'; selected = id; view = id ? 'student' : 'students'; snapshot = null; followUpSourceId = ''; feedbackPlace=null; growthOverview = null; growthError = ''; render()
     if (!id) void loadCoachGrowthOverview(client, owner, () => active() && visit === version, send).then(data => {
       if(active() && visit === version){growthOverview=data;paintGrowthOverview()}
     }).catch(() => {if(active() && visit === version){growthOverview=null;growthError='Coaching attention couldn’t load. Refresh records to try again.';paintGrowthOverview()}})
@@ -169,6 +181,7 @@ export function openCoachWorkspace(client: SupabaseClient, owner: string, curren
     event.preventDefault(); if (!active() || busy) return
     const form=event.currentTarget;if(!(form instanceof HTMLFormElement)||!form.isConnected||!dialog.contains(form))return
     for(const control of form.querySelectorAll<HTMLInputElement|HTMLTextAreaElement|HTMLSelectElement>('[name]'))fields[control.name]=control.value
+    rememberFeedback()
     const s = snapshot?.detail?.student, a = snapshot?.detail?.assignments.find(a => a.id === assignmentId)
     try {
       if (view === 'add') draft = Object.freeze(readCoachCreate({kind: 'student', id: crypto.randomUUID(), name: fields.name || '', level: fields.level || '', notes: fields.notes || ''}))
@@ -212,12 +225,13 @@ export function openCoachWorkspace(client: SupabaseClient, owner: string, curren
       else {snapshot = result.snapshot; uncertain = false;conflict=conflict||!result.retryable; notice = conflict ? 'The saved record differs. Discard these edits and refresh before making another change.' : 'This exact update was not found. You can retry the same update or discard it and refresh.'}
     } catch (error) {
       if (!active()) return
-      if (error instanceof CoachWorkspaceError && (error.status === 401 || error.status === 403)) {snapshot = null; draft = null; fields = {}; followUpSourceId = ''; view = 'students'; selected = ''; notice = error.message}
+      if (error instanceof CoachWorkspaceError && (error.status === 401 || error.status === 403)) {snapshot = null; draft = null; fields = {}; followUpSourceId = ''; feedbackPlace=null; view = 'students'; selected = ''; notice = error.message}
       else if (lookup && error instanceof CoachWorkspaceError && error.status === 404 && 'kind' in pending && pending.kind === 'student') {uncertain = false; notice = 'This student record was not found. You can retry this same record.'}
       else {if (error instanceof CoachWorkspaceError && error.status === 409) conflict = true; notice = error instanceof CoachWorkspaceError ? error.message : 'Save not confirmed. Check saved work before retrying.'}
     } finally {if (active()) {busy = false; render(); focus()}}
   }
   const back = () => {
+    if(!active())return false
     if (invitations?.isOpen()) {invitations.back(); return true}
     if (assessments?.isOpen()) {assessments.back(); return true}
     if (busy) return true
@@ -261,14 +275,18 @@ export function openCoachWorkspace(client: SupabaseClient, owner: string, curren
       <div class="coach-roster-actions"><button type="submit" class="secondary" ${busy ? 'disabled' : ''}>Find players</button><button type="button" class="secondary" data-coach-roster-clear ${busy ? 'disabled' : ''}>Clear filters</button></div>
       <small>Search and filters cover your whole roster.</small></form>` + content
     dialog.innerHTML = `<header class="coach-workspace-header"><small>Coach workspace</small><h2 tabindex="-1">${html(heading)}</h2><button type="button" class="secondary" data-coach-close ${busy ? 'disabled' : ''} aria-label="Close Coach workspace">Close</button></header>${savedFeedback?status:''}${content}${savedFeedback||reviewingFeedback?'':status}${!leaving && !isEditing() ? `<div class="coach-footer"><button type="button" class="secondary" data-coach-refresh ${busy ? 'disabled' : ''}>Refresh records</button>${view !== 'students' || selected ? `<button type="button" class="secondary" data-coach-back ${busy ? 'disabled' : ''}>${view === 'assignment' ? 'Back to student' : 'All students'}</button>` : ''}</div>` : !leaving ? `<button type="button" class="secondary" data-coach-back ${busy ? 'disabled' : ''}>Back</button>` : ''}`
-    dialog.querySelector('[data-coach-close]')?.addEventListener('click', () => requestLeave())
+    const bind=(selector:string,action:()=>void)=>{
+      const button=dialog.querySelector<HTMLButtonElement>(selector)
+      button?.addEventListener('click',()=>{if(active()&&dialog.open&&!busy&&button.isConnected&&dialog.contains(button))action()})
+    }
+    bind('[data-coach-close]',()=>requestLeave())
     if(view==='students'&&!leaving){
       const host=document.createElement('div');host.dataset.growthAttentionHost=''
       dialog.querySelector('.coach-workspace-header')?.after(host)
       paintGrowthOverview()
     }
-    dialog.querySelector('[data-coach-back]')?.addEventListener('click', back)
-    dialog.querySelector('[data-coach-refresh]')?.addEventListener('click', () => {void load(selected)})
+    bind('[data-coach-back]',()=>{back()})
+    bind('[data-coach-refresh]',()=>{void load(selected)})
     const rosterForm = dialog.querySelector<HTMLFormElement>('[data-coach-roster]')
     rosterForm?.addEventListener('input', () => {rosterDraft = readCoachRosterFilter(new URLSearchParams(Array.from(new FormData(rosterForm), ([key,value]) => [key,String(value)])))})
     rosterForm?.addEventListener('submit', event => {event.preventDefault(); if (!active() || busy) return; rosterFilter = {...rosterDraft}; void load('')})
@@ -328,19 +346,21 @@ export function openCoachWorkspace(client: SupabaseClient, owner: string, curren
     dialog.querySelectorAll<HTMLButtonElement>('[data-coach-student]').forEach(b => {b.onclick = () => {const s = snapshot?.students[Number(b.dataset.coachStudent)]; if (s) void load(s.id)}})
     dialog.querySelector<HTMLFormElement>('[data-coach-form]')?.addEventListener('submit', submit)
     dialog.querySelectorAll<HTMLInputElement | HTMLTextAreaElement|HTMLSelectElement>('[data-coach-form] [name]').forEach(el => {
-      el.onfocus=()=>{if(active()&&el.isConnected&&el.closest('[data-coach-practice-edit]'))practiceFocus=el.name}
+      el.onfocus=()=>{if(active()&&el.isConnected&&el.closest('[data-coach-practice-edit]'))practiceFocus=el.name;if(el instanceof HTMLTextAreaElement)rememberFeedbackField(el)}
+      if(el instanceof HTMLTextAreaElement){el.addEventListener('select',()=>rememberFeedbackField(el));el.addEventListener('blur',()=>rememberFeedbackField(el))}
       const capture=()=>{if(!active()||busy||leaving||!el.isConnected||!dialog.contains(el))return;fields[el.name]=el.value;if(view==='review'){notice='';const status=dialog.querySelector<HTMLElement>('#coach-workspace-status');if(status)status.textContent='';paintFeedback()}if(el.name==='dueDate'&&practiceDateError){practiceDateError='';showPracticeDateError()}if(el.name==='identity'){render();dialog.querySelector<HTMLElement>('[name=customIdentity]')?.focus({preventScroll:true})}}
       el.oninput=capture;el.onchange=capture
     })
     showPracticeDateError()
     paintFeedback()
-    dialog.querySelector('[data-coach-save]')?.addEventListener('click', () => {void write(false)})
-    dialog.querySelector('[data-coach-check]')?.addEventListener('click', () => {void write(true)})
-    dialog.querySelector('[data-coach-edit]')?.addEventListener('click', () => {if (!attempted) {draft = null; view = formView; render(); restoreEditingFocus()}})
-    dialog.querySelector('[data-coach-keep]')?.addEventListener('click', () => {leaving = false; leaveAction = null; render(); restoreEditingFocus()})
-    dialog.querySelector('[data-coach-discard]')?.addEventListener('click', () => {const action = leaveAction; clearDraft(); action?.()})
+    bind('[data-coach-save]',()=>{void write(false)})
+    bind('[data-coach-check]',()=>{void write(true)})
+    bind('[data-coach-edit]',()=>{if (!attempted&&view==='confirm'&&draft&&!leaving) {draft = null; view = formView; render(); restoreEditingFocus()}})
+    bind('[data-coach-keep]',()=>{if(!leaving)return;leaving = false; leaveAction = null; render(); restoreEditingFocus()})
+    bind('[data-coach-discard]',()=>{if(!leaving)return;const action = leaveAction; clearDraft(); action?.()})
   }
   dialog.oncancel = e => {e.preventDefault(); back()}
+  dialog.onclose=dispose
   document.addEventListener('visibilitychange', visibility); document.body.append(dialog); render(); dialog.showModal(); void load(initial?.student)
   return {dispose, back, requestLeave, isOpen: () => !disposed}
 }
