@@ -13,10 +13,32 @@ describe('native coach check-in',()=>{
   const unsuitable=[{...practice,completedAt:'2026-10-24T00:00:00Z'},{...practice,playerUserId:'other'},
    {...practice,cardId:'double-fault-reset'},{...practice,sharedWithCoach:true}]
   expect(findCoachPracticeStats(assignment,unsuitable,'owner')).toBeUndefined()
-  expect(findCoachPracticeStats(assignment,[...unsuitable,practice],'owner')).toEqual({drillTitle:'Split-Step Rhythm',rating:4,elapsedSeconds:75,completedAt:practice.completedAt})
+  expect(findCoachPracticeStats(assignment,[...unsuitable,practice],'owner')).toEqual({drillTitle:'Split-Step Rhythm',rating:4,elapsedSeconds:75,completedAt:practice.completedAt,context:'alone'})
   expect(findCoachPracticeStats({...assignment,status:'completed'},[practice],'owner')).toBeUndefined()
   const pack={id:'pack',title:'Return block',focus:'Depth',items:[{cardId:practice.cardId,title:'Footwork',proof:'Recover first',status:'assigned'}]}
   expect(findCoachPracticeStats({...assignment,assignment:{...assignment.assignment,levelUpPack:pack}},[practice],'owner')).toBeUndefined()
+ })
+ it('uses the latest eligible session’s recorded setup without inferring it from the drill or an older session',()=>{
+  const assignment={...a,assignment:{cardId:'split-step-rhythm'}},session={id:'latest',playerUserId:'owner',cardId:'split-step-rhythm',rating:0,note:'Private note.',elapsedSeconds:0,completedAt:'2026-10-27T00:00:00Z',sharedWithCoach:false} as TrainingSession
+  for(const [context,label] of [['alone','Solo'],['partner','With a partner'],['singles','Singles'],['doubles','Doubles'],['coach','With a coach']]){
+   const stats=findCoachPracticeStats(assignment,[{...session,context}],'owner')!
+   expect(stats.context).toBe(context);expect(coachPracticeStatsText(stats)).toBe(`Self-rated proof 0/5 · ${label}`)
+   expect(appendCoachPracticeEvidence('',stats)).toBe(`Split-Step Rhythm · Self-rated proof 0/5 · ${label}`)
+  }
+  for(const context of ['',undefined,'unknown','A private court name','<img src=x>']){
+   const stats=findCoachPracticeStats(assignment,[{...session,context} as TrainingSession,{...session,id:'older',completedAt:'2026-10-26T00:00:00Z',context:'doubles'}],'owner')!
+   expect(stats).not.toHaveProperty('context');expect(coachPracticeStatsText(stats)).toBe('Self-rated proof 0/5')
+   expect(coachPracticeStatsText({...stats,context})).toBe('Self-rated proof 0/5')
+  }
+ })
+ it('keeps context-aware evidence atomic, bounded and duplicate-free without changing the player’s existing proof',()=>{
+  const stats={drillTitle:'Split-Step Rhythm',rating:4,elapsedSeconds:75,completedAt:'2026-10-26T00:00:00Z',context:'partner',roundResult:'Control · 0/10 clean reps · 1 of 3 rounds logged.'}
+  const line=`${stats.drillTitle} · ${coachPracticeStatsText(stats)}`,expected=`My cue.\n${line}\n${stats.roundResult}`
+  expect(appendCoachPracticeEvidence('My cue.',stats)).toBe(expected);expect(appendCoachPracticeEvidence(expected,stats)).toBe(expected)
+  expect(appendCoachPracticeEvidence(`My cue.\n${line}`,stats)).toBe(expected)
+  const text=appendCoachPracticeEvidence('',stats)!,space=coachCheckInEvidenceLimit-text.length-1
+  expect(appendCoachPracticeEvidence('x'.repeat(space),stats)).toHaveLength(coachCheckInEvidenceLimit)
+  expect(appendCoachPracticeEvidence('x'.repeat(space+1),stats)).toBeNull()
  })
  it('offers the exact logged version, zero counts and partial-round denominator without copying private text',()=>{
   for(const card of LEVEL_UP_CARDS.filter(card=>card.playbook))for(const mode of card.playbook!.versions){

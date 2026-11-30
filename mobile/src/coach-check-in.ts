@@ -6,12 +6,19 @@ import {parseTrainingCoachWork,type TrainingCoachLink} from './training-inbox-da
 import type {TrainingSession} from './level-up-data'
 import {readDrillEvidence} from './drill-progress'
 import {trainingTime} from './level-up-model'
+import {trainingContextLabel} from '../../lib/level-up/training-context'
 export type CoachCheckIn={assignment:CoachAssignment;link:TrainingCoachLink;recap:string;evidence:string}
 export type CoachCheckInSend=(method:'GET'|'PATCH',options:HttpOptions)=>Promise<HttpResponse>
-export type CoachPracticeStats=Pick<TrainingSession,'drillTitle'|'rating'|'elapsedSeconds'|'completedAt'>&{roundResult?:string}
+export type CoachPracticeStats=Pick<TrainingSession,'drillTitle'|'rating'|'elapsedSeconds'|'completedAt'>&{roundResult?:string;context?:string}
 export const coachCheckInEvidenceLimit=300
 
-export const coachPracticeStatsText=(practice:CoachPracticeStats)=>`Self-rated proof ${practice.rating}/5${practice.elapsedSeconds?` · ${trainingTime(practice.elapsedSeconds)} timed`:''}`
+function recordedPracticeContext(value:unknown){
+ if(value==='alone'||value==='partner'||value==='singles'||value==='doubles'||value==='coach')return value
+}
+export function coachPracticeStatsText(practice:CoachPracticeStats){
+ const context=recordedPracticeContext(practice.context)
+ return `Self-rated proof ${practice.rating}/5${context?` · ${trainingContextLabel(context)}`:''}${practice.elapsedSeconds?` · ${trainingTime(practice.elapsedSeconds)} timed`:''}`
+}
 export function appendCoachPracticeEvidence(evidence:string,practice:CoachPracticeStats):string|null{
  const lines=[`${practice.drillTitle} · ${coachPracticeStatsText(practice)}`,...(practice.roundResult?[practice.roundResult]:[])]
  const existing=new Set(evidence.split('\n')),missing=lines.filter(line=>!existing.has(line))
@@ -29,7 +36,9 @@ export function findCoachPracticeStats(assignment:CoachAssignment,history:Traini
  const row=history.find(session=>session.playerUserId===owner&&!session.sharedWithCoach&&session.cardId===card.id&&Date.parse(session.completedAt)>=updated)
  if(row){
   const result=readDrillEvidence(card,row)
+  const context=recordedPracticeContext(row.context)
   return {drillTitle:card.title,rating:row.rating,elapsedSeconds:row.elapsedSeconds,completedAt:row.completedAt,
+   ...(context?{context}:{}),
    ...(result?{roundResult:`${result.label} · ${result.clean}/${result.attempts} ${card.playbook!.countLabel.toLowerCase()} · ${result.recorded} of ${result.rounds} rounds logged.`}:{})}
  }
 }
