@@ -1,9 +1,23 @@
 import {it, expect} from 'vitest'
-import {coachAssignmentHtml, coachFeedbackReferenceHtml} from '../../mobile/src/coach-workspace-view'
+import {coachAssignmentHtml, coachFeedbackReferenceHtml, coachPracticeSavedHtml} from '../../mobile/src/coach-workspace-view'
 import {coachSnapshot} from '../../tests/fixtures/native-coach'
 import {coachReviewQueue, coachReviewQueueHtml} from '../../mobile/src/coach-review-queue'
 import {coachFollowUpFields, coachFollowUpHtml, coachFollowUpReferenceHtml} from '../../mobile/src/coach-follow-up'
 import {readCoachCreate} from '../native-coach-contract'
+it('keeps a saved draft private and escapes its exact recipient and title without copying old proof',()=>{
+ const detail=coachSnapshot('student-one').detail!,student={...detail.student,name:'<img src=x>'},assignment={...detail.assignments[0],status:'draft' as const,title:'<script>Next practice</script>'},before=JSON.stringify({assignment,student})
+ const markup=coachPracticeSavedHtml(assignment,student,'Saved to your Coach workspace.')
+ expect(markup).toContain('Draft saved: &lt;script&gt;');expect(markup).toContain('For &lt;img');expect(markup).toContain('This draft stays in your Coach workspace.');expect(markup).toContain('Open draft');expect(markup).not.toContain('<script>');expect(markup).not.toContain('<img ');expect(markup).not.toContain('4/5');expect(markup).not.toContain('Four of five returns');expect(markup).not.toContain(student.notes);expect(markup).not.toContain('Available in');expect(JSON.stringify({assignment,student})).toBe(before)
+})
+it('describes confirmed practice availability honestly and omits another student or archived record',()=>{
+ const detail=coachSnapshot('student-one').detail!,student=detail.student,assignment={...detail.assignments[0],status:'assigned' as const}
+ expect(coachPracticeSavedHtml(assignment,student,'Saved.')).toContain('Available in the connected player’s app.')
+ expect(coachPracticeSavedHtml(assignment,{...student,linked:false},'Saved.')).toContain('Connect their account to share this practice.')
+ expect(coachPracticeSavedHtml(assignment,{...student,status:'paused'},'Saved.')).toContain('Resume this coaching connection')
+ const completed=coachPracticeSavedHtml({...assignment,status:'completed',assignment:{}},student,'Saved.')
+ expect(completed).toContain('This practice is marked completed.');expect(completed).not.toContain('has a player check-in')
+ expect(coachPracticeSavedHtml(assignment,{...student,id:'another-student'},'Saved.')).toBe('');expect(coachPracticeSavedHtml({...assignment,status:'archived'},student,'Saved.')).toBe('')
+})
 it('renders player evidence as text and omits unrelated assignment metadata', () => {
  const a = coachSnapshot('student-one').detail!.assignments[0]
  a.title = '<img src=x onerror=alert(1)>'

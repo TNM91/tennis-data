@@ -447,12 +447,15 @@ for (const width of [320, 390]) test('plans follow-up practice from saved feedba
  await page.evaluate(() => document.querySelector<HTMLButtonElement>('[data-coach-lose]')!.click())
  await d.getByRole('button', {name: 'Assign practice', exact: true}).click()
  await expect(d.getByRole('button', {name: 'Retry same update', exact: true})).toBeDisabled()
+ await expect(d.locator('[data-coach-practice-saved]')).toHaveCount(0)
  await d.getByRole('button', {name: 'Check saved work', exact: true}).click()
  await expect(page.locator('[data-coach-writes]')).toHaveText('Coach writes: 2')
  await expect(d.getByRole('region', {name: 'Next practice', exact: true})).toHaveCount(0)
+ const receipt=d.locator('[data-coach-practice-saved]'),openSaved=d.getByRole('button',{name:'Open practice',exact:true})
+ await expect(receipt).toBeFocused();await expect(receipt).toBeInViewport({ratio:1});await expect(receipt).toContainText('Practice assigned: Recover before the next ball');await expect(receipt).toContainText('For Alex Rivera. Available in the connected player’s app.');await expect(receipt).toHaveCSS('background-color','rgba(0, 0, 0, 0)');await expect(openSaved).toBeInViewport({ratio:1});await fits(page);await d.screenshot({path:info.outputPath('coach-follow-up-saved-handoff.png'),scale:'css'})
  const saved = d.getByRole('button', {name: /Recover before the next ball/})
  await expect(saved).toHaveCount(1)
- await saved.click()
+ await openSaved.click()
  await expect(d).toContainText('Assigned')
  await expect(d).toContainText('8 of 10 ready positions.')
  await expect(d).toContainText('No player check-in is recorded.')
@@ -463,6 +466,17 @@ for (const width of [320, 390]) test('plans follow-up practice from saved feedba
  await expect(d).toContainText('Good depth. Recover earlier.')
  await expect(d.getByRole('button', {name: 'Plan follow-up', exact: true})).toBeVisible()
  expect(errors).toEqual([])
+})
+for(const width of [320,390])test('practice save handoff: a confirmed draft opens the exact record at '+width+'px',async({page},info)=>{
+ await page.setViewportSize({width,height:844});const d=await saveNextFocus(page,width===320);await d.getByRole('button',{name:'Plan follow-up',exact:true}).click();const title='First move draft '+width;await d.getByLabel('Assignment title',{exact:true}).fill(title);await d.getByLabel('Proof to bring back',{exact:true}).fill('8 of 10 balanced recoveries.');await d.getByRole('button',{name:'Review as draft',exact:true}).click()
+ if(width===320)await page.evaluate(()=>document.querySelector<HTMLButtonElement>('[data-coach-lose]')!.click());await d.getByRole('button',{name:'Save draft',exact:true}).click();if(width===320){await expect(d.locator('[data-coach-practice-saved]')).toHaveCount(0);await expect(d.getByRole('button',{name:'Retry same update',exact:true})).toBeDisabled();await d.getByRole('button',{name:'Check saved work',exact:true}).click()}
+ const receipt=d.locator('[data-coach-practice-saved]'),openSaved=d.getByRole('button',{name:'Open draft',exact:true});await expect(receipt).toBeFocused();await expect(receipt).toBeInViewport({ratio:1});await expect(receipt).toContainText('Draft saved: '+title);await expect(receipt).toContainText('For Alex Rivera. This draft stays in your Coach workspace.');await expect(receipt).not.toContainText('Available in');await expect(openSaved).toBeInViewport({ratio:1});expect((await openSaved.boundingBox())!.height).toBeGreaterThanOrEqual(44);await expect(d.getByRole('status').filter({hasText:'Saved to your Coach workspace.'})).toHaveCount(1);await expect(page.locator('[data-coach-writes]')).toHaveText('Coach writes: 2');await fits(page);await d.screenshot({path:info.outputPath('coach-draft-saved-handoff.png'),scale:'css'})
+ const old=await openSaved.elementHandle();await openSaved.click();await expect(d.locator('.coach-plan h3')).toHaveText(title);await expect(d.locator('.coach-plan small')).toHaveText('Draft');await expect(d).toContainText('8 of 10 balanced recoveries.');await expect(d).toContainText('No player check-in is recorded.');await expect(d).not.toContainText('Four of five returns stayed deep.');await d.getByRole('button',{name:'Back to student',exact:true}).click()
+ if(width===320){await d.getByRole('button',{name:'Refresh records',exact:true}).click();await expect(receipt).toHaveCount(0);await old!.evaluate(button=>(button as HTMLButtonElement).click());await expect(d.getByRole('heading',{name:'Alex Rivera',exact:true})).toBeFocused();await expect(d.getByRole('button',{name:new RegExp(title)})).toHaveCount(1)}else{await page.evaluate(()=>document.querySelector<HTMLButtonElement>('[data-preview-owner]')!.click());await old!.evaluate(button=>(button as HTMLButtonElement).click());await expect(d).toHaveCount(0);await expect(page.locator('[data-coach-practice-saved]')).toHaveCount(0);await expect(page.locator('body')).not.toContainText(title)}
+ await expect(page.locator('[data-coach-writes]')).toHaveText('Coach writes: 2')
+})
+test('practice save handoff: a rejected assignment shows no success receipt or open shortcut',async({page})=>{
+ const d=await saveNextFocus(page);await d.getByRole('button',{name:'Plan follow-up',exact:true}).click();await d.getByLabel('Assignment title',{exact:true}).fill('Unconfirmed next practice.');await d.getByRole('button',{name:'Review assignment',exact:true}).click();await page.evaluate(()=>document.querySelector<HTMLButtonElement>('[data-coach-deny]')!.click());await d.getByRole('button',{name:'Assign practice',exact:true}).click();await expect(d).toContainText('Coach access is required');await expect(d.locator('[data-coach-practice-saved]')).toHaveCount(0);await expect(d.locator('[data-coach-open-saved]')).toHaveCount(0);await expect(d).not.toContainText('Unconfirmed next practice.');await expect(page.locator('[data-coach-writes]')).toHaveText('Coach writes: 1')
 })
 test('clears an unsent follow-up on account change while preserving it on token refresh', async ({page}) => {
  const d = await saveNextFocus(page)
