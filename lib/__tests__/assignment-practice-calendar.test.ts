@@ -1,5 +1,5 @@
 import {describe,expect,it} from 'vitest'
-import {assignmentPracticeCalendar,assignmentPracticeReceipt,assignmentPracticeReceiptHtml,assignmentPracticeCompletionHtml,sameAssignmentPractice} from '../../mobile/src/assignment-practice-calendar'
+import {assignmentPracticeCalendar,packPracticeCalendar,assignmentPracticeReceipt,assignmentPracticeReceiptHtml,assignmentPracticeCompletionHtml,sameAssignmentPractice} from '../../mobile/src/assignment-practice-calendar'
 import type {PlayerCalendarItem} from '../player-calendar-items'
 import {stLouisHittingClubs} from '../hitting-clubs'
 import {practiceCourtLocation} from '../../mobile/src/practice-court'
@@ -7,6 +7,20 @@ import {readScorecardPractice,scorecardFocusOptions,matchTargetLimit} from '../l
 import {tiqSkills} from '../tiq-assessment-skills'
 const assignment={title:'Return depth under pressure',focus:'Recover before the next shot.',dueDate:'2026-11-28',recorded:false,detail:'Five returns, then recover.',volume:'10 reps',tracker:['Call the target.'],prompt:'Name your first move.',expectedEvidence:'Count returns beyond the service line.'}
 describe('coach assignment calendar seed',()=>{
+ const pack={assignment:'Return and recover',title:'Split before the return',proof:'Land as the opponent makes contact.',position:2,total:4}
+ it('seeds the exact pack drill and proof without substituting the pack-wide coach cue or copying unrelated context',()=>{
+  const before=JSON.stringify(pack),seed=packPracticeCalendar('split-step-rhythm',pack,'Recover toward the center.')
+  expect(seed).toEqual({cardId:'split-step-rhythm',title:pack.title,target:pack.proof,sourceLabel:'Pack drill target',sourceText:pack.proof})
+  expect(JSON.stringify(pack)).toBe(before);expect(seed).not.toHaveProperty('assignment');expect(seed).not.toHaveProperty('position')
+ })
+ it('keeps full pack proof for the player to shorten and falls back to the cue only when that drill has no proof',()=>{
+  for(const proof of ['Long target '.repeat(20),'First target\nSecond target'])expect(packPracticeCalendar('split-step-rhythm',{...pack,proof},'Short cue.')).toMatchObject({target:'',sourceLabel:'Pack drill target',sourceText:proof})
+  expect(packPracticeCalendar('split-step-rhythm',{...pack,proof:' '},'Recover early.')).toMatchObject({target:'Recover early.',sourceLabel:'Coach’s practice cue'})
+  expect(packPracticeCalendar('split-step-rhythm',{...pack,proof:''},'')).toMatchObject({target:'',sourceText:'',sourceLabel:'Your practice target'})
+ })
+ it('does not schedule a pack drill outside the calendar contract or invent missing pack context',()=>{
+  expect(packPracticeCalendar('double-fault-reset',pack,'Cue.')).toBeNull();expect(packPracticeCalendar('retired-card',pack,'Cue.')).toBeNull();expect(packPracticeCalendar('split-step-rhythm',null,'Cue.')).toBeNull()
+ })
  it('uses the active assignment’s proof target and keeps its title without changing source records',()=>{
   const before=JSON.stringify(assignment),seed=assignmentPracticeCalendar('split-step-rhythm',assignment,'Old feedback.')
   expect(seed).toEqual({cardId:'split-step-rhythm',title:assignment.title,target:assignment.expectedEvidence,sourceLabel:'Coach’s proof target',sourceText:assignment.expectedEvidence})

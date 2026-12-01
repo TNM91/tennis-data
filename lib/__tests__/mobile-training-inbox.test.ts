@@ -10,6 +10,14 @@ const work=()=>({ok:true,coachLinks:[{id:'link',playerUserId:owner,identitySlug:
 const client=(id=owner)=>({auth:{getSession:async()=>({data:{session:{user:{id},access_token:'synthetic'}},error:null})}} as unknown as SupabaseClient)
 const response=(data:unknown,status=200)=>({data,status,headers:{},url:''})
 describe('native training inbox',()=>{
+ it('shares pack calendar shortcuts across feedback and history while separating repeated slots, assignments and revisions',()=>{
+  const raw=work(),assignment=raw.assignments[0];assignment.status='completed'
+  Object.assign(assignment.assignment,{levelUpPack:{id:'pack',title:'Return pack',focus:'Recovery',items:[{cardId:'split-step-rhythm',title:'First split',proof:'Land quietly.',status:'completed'},{cardId:'split-step-rhythm',title:'Second split',proof:'Recover to center.',status:'assigned'}]},coachReview:{note:'Balanced.',nextFocus:'Land early.',reviewedAt:date}})
+  const read=()=>trainingInboxLaunches([],parseTrainingCoachWork(raw,owner)),before=JSON.stringify(raw),launches=read(),history=launches.filter(row=>JSON.parse(row.key)[0]==='coach'),feedback=launches.filter(row=>JSON.parse(row.key)[0]==='feedback')
+  expect(history.map(row=>row.practiceSourceKey)).toEqual([JSON.stringify([assignment.id,date,'split-step-rhythm',0]),JSON.stringify([assignment.id,date,'split-step-rhythm',1])]);expect(feedback.map(row=>row.practiceSourceKey)).toEqual(history.map(row=>row.practiceSourceKey))
+  expect(launches.every(row=>!row.checkInAssignmentId&&!row.assignmentRep)).toBe(true);expect(feedback.map(row=>row.packRep?.proof)).toEqual(['Land quietly.','Recover to center.']);expect(JSON.stringify(raw)).toBe(before)
+  const original=history[0].practiceSourceKey;assignment.updatedAt='2026-11-01T00:00:00Z';expect(read()[0].practiceSourceKey).not.toBe(original);assignment.updatedAt=date;assignment.id='another-pack-assignment';expect(read()[0].practiceSourceKey).not.toBe(original)
+ })
  it('opens only saved reviews from their exact recorded assignment without adding a check-in action',()=>{
   const raw=work(),source=raw.assignments[0],review={note:'Stay balanced.',nextFocus:'Recover early.',reviewedAt:date}
   Object.assign(source.assignment,{coachReview:review})

@@ -16,7 +16,7 @@ import {scheduledPracticeContextHtml,type ScheduledPracticeContext} from './sche
 import {practiceCourtFromLocation} from './practice-court'
 import {openCourtDirections} from './explore-court-directions'
 import {openPracticeCompletion} from './practice-completion-view'
-import {assignmentPracticeCalendar,assignmentPracticeReceipt,assignmentPracticeReceiptHtml,assignmentPracticeCompletionHtml,sameAssignmentPractice,type AssignmentPracticeCalendar,type AssignmentPracticeReceipt} from './assignment-practice-calendar'
+import {assignmentPracticeCalendar,packPracticeCalendar,assignmentPracticeReceipt,assignmentPracticeReceiptHtml,assignmentPracticeCompletionHtml,sameAssignmentPractice,type AssignmentPracticeCalendar,type AssignmentPracticeReceipt} from './assignment-practice-calendar'
 import {firstPartyBuild} from './build-scope'
 import {formatWeekdayDate} from '../../lib/captain-formatters'
 import {openCalendar} from './calendar-view'
@@ -292,10 +292,10 @@ export function openLevelUp(client:SupabaseClient,owner:string,current:()=>boole
   selected=card;inboxReturnCard=launch.key;practiceModule=null;cardFromPlan=false;cardFromInbox=true;cardFromProgress=false
   coachPracticeCue=launch.coachCue??''
   assignmentPracticeRep=launch.assignmentRep??null
-  assignmentCalendarDraft=assignmentPracticeCalendar(card.id,assignmentPracticeRep,coachPracticeCue)
+  packPracticeRep=launch.packRep??null
+  assignmentCalendarDraft=packPracticeRep?packPracticeCalendar(card.id,packPracticeRep,coachPracticeCue):assignmentPracticeCalendar(card.id,assignmentPracticeRep,coachPracticeCue)
   assignmentCalendarKey=launch.practiceSourceKey??''
   if(savedAssignmentPractice?.sourceKey!==assignmentCalendarKey)savedAssignmentPractice=null
-  packPracticeRep=launch.packRep??null
   weekPracticeRep=launch.weekRep??null
   sessionDirection=trainingIdentity(launch.identitySlug)?launch.identitySlug:choices.active
   sessionOrigin=launch.label;phase='card';notice='This is private self-guided practice. Your plan and assignment status stay unchanged.';render();focus()

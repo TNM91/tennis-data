@@ -21,6 +21,8 @@ const coachDrillKey=(assignmentId:string,cardId:string,slot?:number)=>
  JSON.stringify(slot===undefined?['coach',assignmentId,cardId]:['coach',assignmentId,cardId,slot])
 const feedbackDrillKey=(assignmentId:string,cardId:string,slot?:number)=>
  JSON.stringify(slot===undefined?['feedback',assignmentId,cardId]:['feedback',assignmentId,cardId,slot])
+const practiceSourceKey=(assignment:CoachAssignment,cardId:string,slot?:number)=>
+ JSON.stringify(slot===undefined?[assignment.id,assignment.updatedAt,cardId]:[assignment.id,assignment.updatedAt,cardId,slot])
 const privateDrillButton=(key:string,title:string)=>`<button type="button" class="secondary" data-inbox-card="${html(key)}">Practice privately<span class="sr-only"> ${html(title)}</span></button>`
 const packRepContext=(assignment:CoachAssignment,pack:CoachAssignmentPack,slot:number):TrainingPackRep=>({
  assignment:assignment.title,title:pack.items[slot].title,proof:pack.items[slot].proof,position:slot+1,total:pack.items.length,
@@ -61,7 +63,7 @@ export function trainingInboxLaunches(plans:WeeklyLevelUpPlan[],work:TrainingCoa
   const review=assignment.status==='completed'||getPlayerAssignmentCheckIn(assignment.assignment)?getCoachAssignmentReview(assignment.assignment):null
   const addDrill=(id:string,slot?:number)=>{
    if(hasDrillCard(id))launches.push({key:coachDrillKey(assignment.id,id,slot),cardId:id,identitySlug,label:assignment.title,
-    ...(!pack?{checkInAssignmentId:assignment.id,assignmentRep:assignmentRepContext(assignment),practiceSourceKey:JSON.stringify([assignment.id,assignment.updatedAt,id])}:slot===undefined?{}:{packRep:packRepContext(assignment,pack,slot)}),...(review?.nextFocus?{coachCue:review.nextFocus}:{})})
+    ...(!pack?{checkInAssignmentId:assignment.id,assignmentRep:assignmentRepContext(assignment),practiceSourceKey:practiceSourceKey(assignment,id)}:slot===undefined?{}:{packRep:packRepContext(assignment,pack,slot),practiceSourceKey:practiceSourceKey(assignment,id,slot)}),...(review?.nextFocus?{coachCue:review.nextFocus}:{})})
   }
   if(pack)pack.items.slice(0,packDrillLimit).forEach((item,slot)=>addDrill(item.cardId,slot))
   else if(typeof cardId==='string')addDrill(cardId)
@@ -72,7 +74,7 @@ export function trainingInboxLaunches(plans:WeeklyLevelUpPlan[],work:TrainingCoa
   const pack=getCoachAssignmentPack(feedback.assignment.assignment)
   for(const {key,cardId,slot} of feedbackPractice(feedback.assignment).drills){
    launches.push({key,cardId,identitySlug:link?.identitySlug??'',label:feedback.assignment.title,coachCue:feedback.review.nextFocus,
-    ...(pack?{packRep:packRepContext(feedback.assignment,pack,slot)}:{assignmentRep:assignmentRepContext(feedback.assignment),practiceSourceKey:JSON.stringify([feedback.assignment.id,feedback.assignment.updatedAt,cardId])})})
+    ...(pack?{packRep:packRepContext(feedback.assignment,pack,slot),practiceSourceKey:practiceSourceKey(feedback.assignment,cardId,slot)}:{assignmentRep:assignmentRepContext(feedback.assignment),practiceSourceKey:practiceSourceKey(feedback.assignment,cardId)})})
   }
  }
  return launches

@@ -1,6 +1,6 @@
 import {readScorecardPractice,scorecardFocusOptions,type ScorecardPractice} from '../../lib/level-up/scorecard-practice'
 import {tiqSkills} from '../../lib/tiq-assessment-skills'
-import type {TrainingAssignmentRep} from './training-inbox-view'
+import type {TrainingAssignmentRep,TrainingPackRep} from './training-inbox-view'
 import type {PlayerCalendarItem} from '../../lib/player-calendar-items'
 import {formatWeekdayDate} from '../../lib/captain-formatters'
 import {formatCaptainPracticeTimeRange} from '../../lib/captain-practice-invite'
@@ -36,14 +36,26 @@ export function assignmentPracticeReceiptHtml(receipt:AssignmentPracticeReceipt|
   :`<section class="training-scheduled-practice" aria-label="Last confirmed practice plan">${content}${options.reviewCompletion?`<p>${options.completed?'Practice marked completed. Your TiQ is unchanged.':'Your session is saved privately. Review it before marking this practice complete.'}</p><button type="button" class="secondary" data-assignment-practice-completion aria-haspopup="dialog">${options.completed?'View saved session':'Review completion'}</button>`:''}${options.directions&&practiceCourtFromLocation(receipt.location)?'<button type="button" class="secondary" data-assignment-practice-directions aria-haspopup="dialog">Directions</button>':''}</section>`
 }
 
-export function assignmentPracticeCalendar(cardId:string,assignment:TrainingAssignmentRep|null,cue:string):AssignmentPracticeCalendar|null{
+function practiceCalendarSeed(cardId:string,title:string,sourceLabel:string,sourceText:string):AssignmentPracticeCalendar|null{
  const card=scorecardFocusOptions.find(option=>option.cardId===cardId)??tiqSkills.map(skill=>({cardId:skill.drill.id})).find(option=>option.cardId===cardId)
- if(!assignment||!card)return null
+ if(!card)return null
+ let target=''
+ try{target=readScorecardPractice({cardId:card.cardId,target:sourceText}).target}catch{/* Keep the complete source; the player writes a calendar-sized target. */}
+ return {cardId:card.cardId,title,target,sourceLabel,sourceText}
+}
+
+export function assignmentPracticeCalendar(cardId:string,assignment:TrainingAssignmentRep|null,cue:string):AssignmentPracticeCalendar|null{
+ if(!assignment)return null
  const [sourceLabel,sourceText]=assignment.recorded&&cue.trim()?['Coach’s practice cue',cue]
   :assignment.expectedEvidence?['Coach’s proof target',assignment.expectedEvidence]
   :assignment.focus?['Coach focus',assignment.focus]
   :assignment.detail?['Coach’s instructions',assignment.detail]:['Your practice target','']
- let target=''
- try{target=readScorecardPractice({cardId:card.cardId,target:sourceText}).target}catch{/* Keep the complete source; the player writes a calendar-sized target. */}
- return {cardId:card.cardId,title:assignment.title,target,sourceLabel,sourceText}
+ return practiceCalendarSeed(cardId,assignment.title,sourceLabel,sourceText)
+}
+
+export function packPracticeCalendar(cardId:string,pack:TrainingPackRep|null,cue:string):AssignmentPracticeCalendar|null{
+ if(!pack)return null
+ const [sourceLabel,sourceText]=pack.proof.trim()?['Pack drill target',pack.proof]
+  :cue.trim()?['Coach’s practice cue',cue]:['Your practice target','']
+ return practiceCalendarSeed(cardId,pack.title,sourceLabel,sourceText)
 }

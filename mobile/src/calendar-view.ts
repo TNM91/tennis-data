@@ -175,6 +175,8 @@ export function openCalendar(client:SupabaseClient,owner:string,current:()=>bool
  const focus=()=>{
   const step=schedulingRep||linkedPractice||draft?.hittingPlan?dialog.querySelector<HTMLElement>('.cal-body h2[tabindex]'):null
   const heading=step??dialog.querySelector<HTMLElement>('h2, h1')
+  const body=step?.closest('.cal-body')
+  if(body&&panel==='review'&&draft?.practiceFocus)body.scrollTop=0
   heading?.focus({preventScroll:true})
  }
  const dispose=()=>{
