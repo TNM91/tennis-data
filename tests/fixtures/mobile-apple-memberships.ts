@@ -6,6 +6,7 @@ import {firstPartyBuild} from '../../mobile/src/build-scope'
 import type {SupabaseClient} from '@supabase/supabase-js'
 const owner='11111111-1111-4111-8111-111111111111',accountToken='33333333-3333-4333-8333-333333333333'
 const mode=new URL(location.href).searchParams.get('mode')
+const environment=mode==='pro-production'?'Production':'Sandbox'
 const state={active:true,productCalls:0,buyCalls:0,restoreCalls:0,manageCalls:0,pendingCalls:0,prepareCalls:0,reconcileCalls:0,finishCalls:0,releasePurchase:undefined as ((result:string)=>void)|undefined}
 Object.assign(window,{membershipFixture:state})
 const client={auth:{getSession:async()=>({data:{session:{user:{id:owner},access_token:'synthetic-only'}},error:null})}} as unknown as SupabaseClient
@@ -16,7 +17,7 @@ const store:AppleStore={
  restore:async()=>{state.restoreCalls++;if(mode==='restore-failure'&&state.restoreCalls===1)throw {code:'restore_unavailable',data:{supportCode:'restore/StoreKit.StoreKitError:2',build:'171'},message:'Private Apple account text'};return {transactions:mode?.startsWith('restore-')?[{transactionId:'1002',accountToken,signedTransaction:'signed.receipt.sig'}]:[]}},finish:async()=>{state.finishCalls++;return {finished:true}},manage:async()=>{state.manageCalls++},addListener:async()=>({remove:async()=>{}})
 }
 const products=appleMembershipOffers(firstPartyBuild).map(p=>({id:p.productId,name:p.name}))
-const http={get:async()=>({status:200,data:{ok:true,applePurchases:1,enabled:true,environment:'Sandbox',canPurchase:!mode?.startsWith('restore-'),webAccess:false,activeProductId:mode?.startsWith('restore-')?'com.tenaceiq.app.player.monthly':null,products},headers:{},url:''}),post:async(options:{data?:unknown})=>{const body=options.data as {action:string;productId:string};if(body.action==='prepare')state.prepareCalls++;else state.reconcileCalls++;return {status:200,data:body.action==='prepare'?{ok:true,applePurchases:1,productId:body.productId,accountToken,environment:'Sandbox'}:{ok:true,applePurchases:1,receipt:{transactionId:'1002',accountToken,environment:'Sandbox'}},headers:{},url:''}}}
+const http={get:async()=>({status:200,data:{ok:true,applePurchases:1,enabled:true,environment,canPurchase:!mode?.startsWith('restore-'),webAccess:false,activeProductId:mode?.startsWith('restore-')?'com.tenaceiq.app.player.monthly':null,products},headers:{},url:''}),post:async(options:{data?:unknown})=>{const body=options.data as {action:string;productId:string};if(body.action==='prepare')state.prepareCalls++;else state.reconcileCalls++;return {status:200,data:body.action==='prepare'?{ok:true,applePurchases:1,productId:body.productId,accountToken,environment}:{ok:true,applePurchases:1,receipt:{transactionId:'1002',accountToken,environment}},headers:{},url:''}}}
 const service=createApplePurchases(client,{store,http,available:true,platform:'ios'})
 const host=document.querySelector<HTMLElement>('#membership')!,main=document.querySelector('main')!
 main.insertAdjacentHTML('afterbegin','<button type="button" data-fixture-close>Close account settings</button><button type="button" data-fixture-reopen hidden>Reopen account settings</button>')

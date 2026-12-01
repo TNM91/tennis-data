@@ -35,11 +35,18 @@ test.beforeEach(async({page})=>{
   return route.fulfill({contentType:'text/html',body:'<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="./style.css"></head><body'+(url.searchParams.get('mode')?.startsWith('account-')?' data-screen="lab"':'')+'><main><p>QA fixture · no account or live purchase</p><section id="membership" class="apple-membership-panel"></section></main><script type="module" src="./'+(url.searchParams.get('mode')?.startsWith('account-')?'account.js':url.searchParams.get('mode')?.startsWith('pro')?'pro.js':'app.js')+'"></script></body></html>'})
  })
 })
-test('the first-party app offers a single Pro subscription with Captain and Coach tools',async({page})=>{
+for(const environment of ['Sandbox','Production'] as const)test(`the first-party app offers a single Pro subscription with Captain and Coach tools in ${environment}`,async({page})=>{
  await page.setViewportSize({width:320,height:720})
- await page.goto(origin+prefix+'?mode=pro')
+ await page.goto(origin+prefix+'?mode='+(environment==='Production'?'pro-production':'pro'))
  await expect(page.getByRole('heading',{name:'TenAceIQ Pro',exact:true})).toBeVisible()
  await expect(page.getByText('Run your team with Captain tools and guide your players with Coach tools.')).toBeVisible()
+ if(environment==='Sandbox'){
+  await expect(page.locator('.apple-test-label')).toHaveText('Apple sandbox purchase test · no live charge')
+  await expect(page.locator('main')).not.toContainText('TestFlight')
+ }else{
+  await expect(page.locator('.apple-test-label')).toHaveCount(0)
+  await expect(page.getByText('Monthly subscription. Payment is charged to your Apple Account.',{exact:false})).toBeVisible()
+ }
  const subscribe=page.getByRole('button',{name:'Subscribe · $4.99/month',exact:true})
  await expect(subscribe).toBeVisible()
  await expect(page.getByRole('button',{name:/^Subscribe/})).toHaveCount(1)
