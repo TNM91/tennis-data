@@ -1789,6 +1789,7 @@ dialog.roster-player-dialog:has(>[data-roster-player]) {
 }
 .training-week-practice-receipt strong { color:var(--premium-lime);font-size:.8125rem; }
 .training-dialog .training-week-practice-receipt p { margin:3px 0 0;font-size:.75rem; }
+.training-assignment-practice-receipt { overflow-wrap:anywhere; }
 .training-inbox-screen :is([data-inbox-card],[data-week-mark],[data-week-rep],.training-week h2,.training-week-rep-ready) { scroll-margin-block:72px 12px; }
 .training-inbox-fold {
  margin-block:8px;padding:0 12px;border:1px solid var(--premium-line);border-radius:var(--premium-control-radius);background:var(--premium-surface);

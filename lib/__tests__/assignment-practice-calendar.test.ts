@@ -53,6 +53,16 @@ describe('coach assignment calendar seed',()=>{
 
 describe('confirmed coach practice context',()=>{
  const saved:PlayerCalendarItem={id:'practice-1',title:'Return practice',date:'2026-12-16',time:'19:00',location:'',kind:'practice',recurrenceRule:'',availabilityStatus:'',createdAt:'2026-11-29T20:00:00Z',updatedAt:'2026-11-29T20:00:00Z',practiceFocus:{cardId:'split-step-rhythm',target:'Recover after six returns.'}}
+ it('shows the exact saved session proof and scheduled target without exposing private notes or claiming completion',()=>{
+  const receipt=assignmentPracticeReceipt({...saved,practiceFocus:{...saved.practiceFocus!,target:'Recover <balanced>.'}},'split-step-rhythm')!,session={drillTitle:'Split <step>',rating:4,elapsedSeconds:90,note:'PRIVATE_NOTES',playerUserId:'PRIVATE_OWNER'},before=JSON.stringify({receipt,session})
+  const markup=assignmentPracticeCompletionHtml(receipt,false,session)
+  expect(markup).toContain('Session saved privately');expect(markup).toContain('Split &lt;step&gt;');expect(markup).toContain('Self-rated proof 4 / 5 · 1m 30s timed');expect(markup).toContain('Scheduled target<br>Recover &lt;balanced&gt;.');expect(markup).toContain('before marking the scheduled practice complete.');expect(markup).not.toMatch(/PRIVATE_NOTES|PRIVATE_OWNER|<step>|<balanced>|Practice marked completed\./)
+  const completed=assignmentPracticeCompletionHtml(receipt,true,session);expect(completed).toContain('<strong>Practice completed</strong>');expect(completed).toContain('View saved session');expect(completed).toContain('Self-rated proof 4 / 5');expect(JSON.stringify({receipt,session})).toBe(before)
+ })
+ it('never invents session proof when no summary is available and keeps a full long target',()=>{
+  const target='x'.repeat(160),receipt=assignmentPracticeReceipt({...saved,practiceFocus:{...saved.practiceFocus!,target}},'split-step-rhythm')!,markup=assignmentPracticeCompletionHtml(receipt)
+  expect(markup).toContain(target);expect(markup).not.toMatch(/data-saved-practice-session|Self-rated proof|timed/);expect(markup).toContain('Review completion')
+ })
  it('retains a saved-session shortcut through a title change and drops it for a different schedule or target',()=>{
   const receipt=assignmentPracticeReceipt(saved,'split-step-rhythm')!
   expect(sameAssignmentPractice(receipt,{...receipt,title:'Renamed practice'})).toBe(true)

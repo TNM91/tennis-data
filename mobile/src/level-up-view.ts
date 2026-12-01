@@ -196,7 +196,7 @@ export function openLevelUp(client:SupabaseClient,owner:string,current:()=>boole
  let assignmentCalendarDraft:AssignmentPracticeCalendar|null=null
  let assignmentCalendarKey=''
  const assignmentCalendarLinks=new Map<string,AssignmentPracticeReceipt>()
- let savedAssignmentPractice:{sourceKey:string;receipt:AssignmentPracticeReceipt;sessionId:string;completed:boolean}|null=null
+ let savedAssignmentPractice:{sourceKey:string;receipt:AssignmentPracticeReceipt;sessionId:string;sessionSummary:Pick<TrainingSession,'drillTitle'|'rating'|'elapsedSeconds'>;completed:boolean}|null=null
  let packPracticeRep:TrainingPackRep|null=null
  let weekPracticeRep:TrainingWeekRep|null=null
  let disposed=false,version=0,historyVersion=0,phase:'match-focus'|'inbox'|'plan'|'catalog'|'modules'|'module'|'card'|'session'|'warmup'|'progress'=scorecardStart?'match-focus':typeof initial==='object'?'inbox':initial,practiceModule:LevelUpModule|null=null,selected:LevelUpCard|null=null,allowed:boolean|null=null,accessError=false,history:TrainingSession[]|null=null,historyError=false,historyComplete=false,historyBusy=false,accessBusy=false,saving=false,checking=false,confirming=false,notice='',instructionsOpen=false,sessionScroll=0,rating='',note='',context='alone',feeling='ready',payload:Readonly<TrainingSave>|null=null
@@ -301,6 +301,13 @@ export function openLevelUp(client:SupabaseClient,owner:string,current:()=>boole
   sessionOrigin=launch.label;phase='card';notice='This is private self-guided practice. Your plan and assignment status stay unchanged.';render();focus()
   return true
  }
+ const focusSavedPracticeAction=(button:HTMLElement)=>{
+  const receipt=button.closest<HTMLElement>('.training-assignment-practice-receipt')?.getBoundingClientRect()
+  const bounds=dialog.getBoundingClientRect(),top=dialog.querySelector('.training-inbox-header')?.getBoundingClientRect().bottom??bounds.top
+  if(receipt&&receipt.height<=bounds.bottom-top-24)dialog.scrollTop+=receipt.top-top-12
+  else button.scrollIntoView({block:'center'})
+  button.focus({preventScroll:true})
+ }
  const focusInboxReturn=(practiceSaved=false,checkInReady=false,reviewPractice=false)=>{
   const button=inboxReturnCard?findInboxCard(inboxReturnCard):undefined
   inboxReturnCard=''
@@ -312,11 +319,12 @@ export function openLevelUp(client:SupabaseClient,owner:string,current:()=>boole
   const checkIn=checkInReady?button?.closest('.training-assignment')?.querySelector<HTMLButtonElement>('[data-coach-checkin]'):undefined
   const target=(reviewPractice?dialog.querySelector<HTMLButtonElement>('[data-assignment-practice-completion]'):null)??mark??checkIn??button
   if(!target){focus();return}
+  if(reviewPractice&&target.matches('[data-assignment-practice-completion]')){focusSavedPracticeAction(target);return}
   if(mark)rep?.scrollIntoView({block:'start'})
   target.scrollIntoView({block:reviewPractice?'center':'nearest'})
   target.focus({preventScroll:true})
  }
- const focusAssignmentCompletion=()=>{const button=dialog.querySelector<HTMLButtonElement>('[data-assignment-practice-completion]');button?.scrollIntoView({block:'center'});button?.focus({preventScroll:true})}
+ const focusAssignmentCompletion=()=>{const button=dialog.querySelector<HTMLButtonElement>('[data-assignment-practice-completion]');if(button)focusSavedPracticeAction(button)}
  const weekFocusTarget=(id:string,markKey?:string,repId?:string)=>{
   const week=Array.from(dialog.querySelectorAll<HTMLElement>('[data-week-plan]')).find(section=>section.dataset.weekPlan===id)
   const target=markKey
@@ -567,7 +575,7 @@ export function openLevelUp(client:SupabaseClient,owner:string,current:()=>boole
   </div>
   <p role="status" data-notice>${html(notice)}</p>
   <div role="region" aria-label="Coach assignments" tabindex="-1" id="training-inbox-coach" data-inbox-region="coach" ${inboxSection==='coach'?'':'hidden'}>
-   ${firstPartyBuild&&savedAssignmentPractice?assignmentPracticeCompletionHtml(savedAssignmentPractice.receipt,savedAssignmentPractice.completed):''}
+   ${firstPartyBuild&&savedAssignmentPractice?assignmentPracticeCompletionHtml(savedAssignmentPractice.receipt,savedAssignmentPractice.completed,savedAssignmentPractice.sessionSummary):''}
    ${feedbackHistoryReturn?'<button type="button" class="secondary" data-feedback-history-back>Back to completed work</button>':''}
    ${coachBusy?'<p role="status">Loading coach assignments…</p>':coachError?'<p role="alert">Coach assignments couldn’t load. Try refreshing.</p>':coachWork?trainingCoachWorkHtml(coachWork,new Date(),requestedAssignmentId,requestedFeedbackId):''}
    <button type="button" class="secondary" data-coach-refresh ${coachBusy?'disabled':''}>Refresh coach work</button>
@@ -1154,7 +1162,7 @@ export function openLevelUp(client:SupabaseClient,owner:string,current:()=>boole
  }
  const accepted=(row:TrainingSession)=>{
   const assignmentSchedule=assignedSchedule()
-  if(cardFromInbox)savedAssignmentPractice=assignmentSchedule&&assignmentCalendarKey&&selected?.id===row.cardId&&row.playerUserId===owner?{sourceKey:assignmentCalendarKey,receipt:assignmentSchedule,sessionId:row.id,completed:false}:null
+  if(cardFromInbox)savedAssignmentPractice=assignmentSchedule&&assignmentCalendarKey&&selected?.id===row.cardId&&row.playerUserId===owner?{sourceKey:assignmentCalendarKey,receipt:assignmentSchedule,sessionId:row.id,sessionSummary:{drillTitle:row.drillTitle,rating:row.rating,elapsedSeconds:row.elapsedSeconds},completed:false}:null
   if(scheduledContext&&row.cardId===scheduledFocus?.cardId)savedScheduledSessionId=row.id
   if(launch?.returnTo&&row.cardId===launch.cardId&&row.playerUserId===owner)returnPractice=row
   if(practiceModule&&selected&&practiceModule.cardIds.includes(selected.id))completed.add(selected.id)
