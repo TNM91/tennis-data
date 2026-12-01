@@ -1,9 +1,9 @@
 import { Capacitor } from '@capacitor/core'
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { appleUuid, type AppleEnvironment } from '../../lib/apple-purchase-contract'
+import { APPLE_ENVIRONMENT_HEADER, appleUuid, type AppleEnvironment } from '../../lib/apple-purchase-contract'
 import { FIRST_PARTY_COMPETITION_FEES } from '../../lib/first-party-competition-prices'
 import { nativeLeaguePublicationId } from '../../lib/native-league-publication'
-import { NativeApple, transaction, type AppleTransaction } from './apple-purchases'
+import { NativeApple, appleStoreEnvironment, transaction, type AppleTransaction } from './apple-purchases'
 import { appleNativePurchaseError } from './apple-purchase-progress'
 import type { ScenarioSend } from './captain-scenarios-data'
 import { html } from './match-details'
@@ -57,9 +57,12 @@ export function mountCompetitionPublish(
 
   async function request(body?: object, receipt?: AppleTransaction): Promise<Publication | null> {
     const account = await session()
+    const environment = await appleStoreEnvironment()
+    await session()
     const response = await send({
       url, method: body ? 'POST' : 'GET',
       headers: { Authorization: 'Bearer ' + account.access_token, 'Cache-Control': 'no-store',
+        ...(environment ? { [APPLE_ENVIRONMENT_HEADER]: environment } : {}),
         ...(body ? { 'Content-Type': 'application/json' } : {}) },
       ...(body ? { data: body } : {}),
       responseType: 'json', disableRedirects: true, webFetchExtra: { cache: 'no-store' },
@@ -73,6 +76,7 @@ export function mountCompetitionPublish(
     if (!body && data.available === false) return null
     const checkout = data.checkout as Checkout | undefined
     if (data.available !== true || data.productId !== productId || !['Sandbox', 'Production'].includes(data.environment) ||
+        (environment !== null && data.environment !== environment) ||
         !checkout || !['setup', 'ready', 'pending', 'paid', 'refunded'].includes(checkout.state) ||
         (['pending', 'paid', 'refunded'].includes(checkout.state) && !appleUuid(checkout.token)) ||
         (checkout.publicId != null && (data.environment !== 'Production' ||

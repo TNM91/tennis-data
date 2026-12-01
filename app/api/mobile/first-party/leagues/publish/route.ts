@@ -1,7 +1,7 @@
 import { accountClient, accountResponse, readAccountJson, verifiedAccount } from '@/lib/mobile-account-auth'
 import { applyLeagueApplePurchase } from '@/lib/apple-league-publication'
 import { applePurchaseConfiguration } from '@/lib/apple-purchase-server'
-import { appleUuid } from '@/lib/apple-purchase-contract'
+import { appleUuid, requestedAppleEnvironment } from '@/lib/apple-purchase-contract'
 import { FIRST_PARTY_COMPETITION_FEES } from '@/lib/first-party-competition-prices'
 import { isLeagueDraftRevision } from '@/lib/native-league-draft-contract'
 
@@ -16,6 +16,8 @@ async function handle(request: Request) {
   try {
     const account = await verifiedAccount(request)
     if (!account) return json({ ok: false }, 401)
+    const requested = requestedAppleEnvironment(request)
+    if (!requested.valid) return json({ ok: false }, 400)
     const params = new URL(request.url).searchParams
     const draft = params.get('draft')
     if (params.size !== 1 || !isLeagueDraftRevision(draft)) return json({ ok: false }, 400)
@@ -27,9 +29,10 @@ async function handle(request: Request) {
     const db = accountClient(key)
     const eligibility = await db.rpc('apple_purchase_account', { p_owner: owner })
     if (eligibility.error) return json({ ok: false }, 503)
-    const sandbox = eligibility.data?.ownerId === owner && eligibility.data.sandboxEnabled === true
+    if (eligibility.data && eligibility.data.ownerId !== owner) return json({ ok: false }, 503)
+    const environment = requested.environment ?? (eligibility.data?.sandboxEnabled === true ? 'Sandbox' : 'Production')
+    const sandbox = environment === 'Sandbox'
     if (!sandbox && config.mode !== 'production') return unavailable()
-    const environment = sandbox ? 'Sandbox' : 'Production'
     const canStart = sandbox
       ? config.mode !== 'off' && process.env.APPLE_LEAGUE_SANDBOX_CHECKOUT_ENABLED === 'true'
       : process.env.APPLE_LEAGUE_PURCHASES_ENABLED === 'true'

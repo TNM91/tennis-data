@@ -234,8 +234,9 @@ for(const environment of ['Sandbox','Production'] as const)test('League checkout
   let pending:{transactionId:string;accountToken:string;signedTransaction:string;environment:string}|null=null
   Object.assign(window,{
    Capacitor:{
-    PluginHeaders:[{name:'TiqPurchases',methods:['products','purchase','pending','finish','addListener','removeListener'].map(name=>({name,rtype:'promise'}))}],
+    PluginHeaders:[{name:'TiqPurchases',methods:['environment','products','purchase','pending','finish','addListener','removeListener'].map(name=>({name,rtype:'promise'}))}],
     nativePromise:async(_plugin:string,method:string,args:Record<string,string>)=>{
+     if(method==='environment')return {environment}
      if(method==='addListener')return 'fixture-listener'
      if(method==='removeListener')return {}
      if(method==='pending')return {transactions:args.productId===productId&&pending?[pending]:[]}

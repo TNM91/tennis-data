@@ -276,8 +276,9 @@ test(`organizer retries ${failure} loading without starting a purchase at ${widt
   Object.assign(window,{
    CapacitorCustomPlatform:{name:'ios'},
    Capacitor:{
-    PluginHeaders:[{name:'TiqPurchases',methods:['products','purchase','pending','finish'].map(name=>({name,rtype:'promise'}))}],
+    PluginHeaders:[{name:'TiqPurchases',methods:['environment','products','purchase','pending','finish'].map(name=>({name,rtype:'promise'}))}],
     nativePromise:async(_plugin:string,method:string,args:Record<string,string>)=>{
+     if(method==='environment')return {environment:'Sandbox'}
      if(args.productId!==productId)throw Error('Unexpected product')
      if(method==='products'){
       state.products++
@@ -340,8 +341,9 @@ test('publish checkout recovers a verified sandbox purchase after a lost reply',
   Object.assign(window, {
    CapacitorCustomPlatform:{name:'ios'},
    Capacitor:{
-    PluginHeaders:[{name:'TiqPurchases',methods:['products','purchase','pending','finish'].map(name=>({name,rtype:'promise'}))}],
+    PluginHeaders:[{name:'TiqPurchases',methods:['environment','products','purchase','pending','finish'].map(name=>({name,rtype:'promise'}))}],
     nativePromise:async (_plugin:string, method:string, args:Record<string,string>) => {
+     if(method==='environment')return {environment:'Sandbox'}
      if(method==='products' && args.productId===productId)return {available:true,products:[{id:productId,price:'$5.00'}]}
      if(method==='purchase' && args.productId===productId){
       if(++state.purchases===1)return {state:'cancelled'}

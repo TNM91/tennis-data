@@ -1,6 +1,6 @@
 import { accountClient, accountResponse, readAccountJson, verifiedAccount } from '@/lib/mobile-account-auth'
 import { applyTournamentApplePurchase, tournamentAppleConfiguration } from '@/lib/apple-tournament-publication'
-import { appleUuid } from '@/lib/apple-purchase-contract'
+import { appleUuid, requestedAppleEnvironment } from '@/lib/apple-purchase-contract'
 import { tournamentDraftRevision } from '@/lib/native-tournament-draft-contract'
 import { FIRST_PARTY_COMPETITION_FEES } from '@/lib/first-party-competition-prices'
 
@@ -12,6 +12,8 @@ async function handle(request: Request) {
   try {
     const account = await verifiedAccount(request)
     if (!account) return json({ ok: false }, 401)
+    const requested = requestedAppleEnvironment(request)
+    if (!requested.valid) return json({ ok: false }, 400)
     const params = new URL(request.url).searchParams
     const event = params.get('event')
     if (params.size !== 1 || !tournamentDraftRevision(event)) return json({ ok: false }, 400)
@@ -22,9 +24,10 @@ async function handle(request: Request) {
     const db = accountClient(key)
     const accountResult = await db.rpc('apple_purchase_account', { p_owner: owner })
     if (accountResult.error) return json({ ok: false }, 503)
-    const sandbox = accountResult.data?.ownerId === owner && accountResult.data.sandboxEnabled === true
+    if (accountResult.data && accountResult.data.ownerId !== owner) return json({ ok: false }, 503)
+    const environment = requested.environment ?? (accountResult.data?.sandboxEnabled === true ? 'Sandbox' : 'Production')
+    const sandbox = environment === 'Sandbox'
     if (config.mode === 'sandbox' && !sandbox) return json({ ok: true, owner, event, available: false })
-    const environment = sandbox ? 'Sandbox' : 'Production'
     const common = { ok: true, owner, event, available: true, environment, productId: FIRST_PARTY_COMPETITION_FEES.tournament.productId }
     if (request.method === 'GET') {
       const result = await db.rpc('native_tournament_checkout', {

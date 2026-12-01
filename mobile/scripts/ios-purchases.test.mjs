@@ -17,6 +17,18 @@ const project=`/* Begin PBXBuildFile section */
 };`
 const storyboard='<viewController customClass="CAPBridgeViewController" customModule="Capacitor"/>'
 
+test('purchase environment comes from a bounded verified AppTransaction read on the purchases plugin',()=>{
+ const swift=readFileSync(new URL('../native/TenAceIQPurchases.swift',import.meta.url),'utf8')
+ const purchases=swift.slice(swift.indexOf('@objc(TenAceIQPurchases)'))
+ assert.match(purchases,/CAPPluginMethod\(name: "environment", returnType: CAPPluginReturnPromise\)/)
+ const environment=purchases.slice(purchases.indexOf('@objc func environment'),purchases.indexOf('@objc func products'))
+ assert.match(environment,/TiqStoreRead\(call, nanoseconds: 20_000_000_000/)
+ assert.match(environment,/case \.verified\(let app\) = try await AppTransaction\.shared/)
+ assert.match(environment,/app\.bundleID == Bundle\.main\.bundleIdentifier/)
+ assert.match(environment,/TiqPurchaseChannel\.matches/)
+ assert.doesNotMatch(environment,/appAccountToken|product\.purchase|sandbox_enabled|reviewer/)
+})
+
 test('the compiled bridge provides notification cleanup independently of APNs registration',()=>{
  const swift=readFileSync(new URL('../native/TenAceIQPurchases.swift',import.meta.url),'utf8')
  assert.match(swift,/registerPluginInstance\(TenAceIQNotifications\(\)\)/)

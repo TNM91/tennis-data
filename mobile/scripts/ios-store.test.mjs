@@ -21,7 +21,7 @@ test('store preparation updates generated app identity and rejects unsafe input'
     const config = {appId:'com.tenaceiq.prototype', webDir:'bundled', loggingBehavior:'none'}
     const configPath = join(root, 'ios/App/App/capacitor.config.json')
     await writeFile(configPath, JSON.stringify(config))
-    const project = 'CODE_SIGN_STYLE = Automatic; PRODUCT_BUNDLE_IDENTIFIER = com.tenaceiq.prototype; CURRENT_PROJECT_VERSION = 1; MARKETING_VERSION = 1.0;\n'.repeat(2)
+    const project = 'CODE_SIGN_STYLE = Automatic; PRODUCT_BUNDLE_IDENTIFIER = com.tenaceiq.prototype; CURRENT_PROJECT_VERSION = 1; MARKETING_VERSION = 1.0; IPHONEOS_DEPLOYMENT_TARGET = 15.0;\n'.repeat(2)
     await writeFile(join(root, 'ios/App/App.xcodeproj/project.pbxproj'), project)
     await writeFile(join(root, 'ios/App/App/Info.plist'), '<key>CFBundleDisplayName</key><string>TenAceIQ Prototype</string>')
     const run = (number, distribution = 'internal') => spawnSync(process.execPath, [join(root,'scripts/prepare-ios-store.mjs')], {env:{...process.env, TIQ_BUILD_NUMBER:number,TIQ_IOS_DISTRIBUTION:distribution}, encoding:'utf8'})
@@ -36,6 +36,7 @@ test('store preparation updates generated app identity and rejects unsafe input'
     assert.equal(JSON.parse(await readFile(configPath,'utf8')).appId, 'com.tenaceiq.app')
     assert.equal((await readFile(join(root,'ios/App/App.xcodeproj/project.pbxproj'),'utf8')).includes('CURRENT_PROJECT_VERSION = 12;'), true)
     const storeProject=await readFile(join(root,'ios/App/App.xcodeproj/project.pbxproj'),'utf8')
+    assert.equal((storeProject.match(/IPHONEOS_DEPLOYMENT_TARGET = 16\.0;/g)||[]).length,2)
     assert.equal((storeProject.match(/PROVISIONING_PROFILE_SPECIFIER = \"\$\(TIQ_APP_PROFILE\)\";/g) || []).length,2)
     assert.equal((storeProject.match(/DEVELOPMENT_TEAM = \"\$\(TIQ_APP_TEAM\)\";/g) || []).length,2)
     assert.match(await readFile(join(root, 'ios/App/App/Info.plist'),'utf8'), /<key>ITSAppUsesNonExemptEncryption<\/key>\s*<false\/>/)

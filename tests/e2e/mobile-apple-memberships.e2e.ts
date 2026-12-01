@@ -125,11 +125,12 @@ async function installAccountIosBridge(page:import('@playwright/test').Page){
  await page.addInitScript(()=>{
   const calls:string[]=[]
   const methods=(name:string,names:string[])=>({name,methods:names.map(name=>({name,rtype:'promise'}))})
-  Object.assign(window,{accountNativeCalls:calls,CapacitorCustomPlatform:{name:'ios'},Capacitor:{PluginHeaders:[methods('TiqBiometricSignIn',['status','forget','cancel']),methods('TiqPurchases',['addListener','removeListener','pending','restore','manage']),methods('CapacitorHttp',['get','post']),methods('SecureStorage',['setSynchronizeKeychain','internalGetItem','internalSetItem','internalRemoveItem','internalClearItemsWithPrefix','internalGetPrefixedKeys'])],nativePromise:async(plugin:string,method:string,options:{url?:string;headers?:Record<string,string>})=>{
+  Object.assign(window,{accountNativeCalls:calls,CapacitorCustomPlatform:{name:'ios'},Capacitor:{PluginHeaders:[methods('TiqBiometricSignIn',['status','forget','cancel']),methods('TiqPurchases',['environment','addListener','removeListener','pending','restore','manage']),methods('CapacitorHttp',['get','post']),methods('SecureStorage',['setSynchronizeKeychain','internalGetItem','internalSetItem','internalRemoveItem','internalClearItemsWithPrefix','internalGetPrefixedKeys'])],nativePromise:async(plugin:string,method:string,options:{url?:string;headers?:Record<string,string>})=>{
    calls.push(plugin+'.'+method)
    if(plugin==='SecureStorage')return method==='internalGetItem'?{data:''}:method==='internalGetPrefixedKeys'?{keys:[]}:{success:true}
    if(plugin==='TiqBiometricSignIn'&&method==='status')return {available:true,saved:false,forCurrentOwner:false,biometry:'faceID'}
    if(plugin==='TiqBiometricSignIn')return {}
+   if(plugin==='TiqPurchases'&&method==='environment')return {environment:'Sandbox'}
    if(plugin==='TiqPurchases'&&method==='addListener')return 'synthetic-listener'
    if(plugin==='TiqPurchases'&&['removeListener','manage'].includes(method))return {}
    if(plugin==='TiqPurchases'&&['pending','restore'].includes(method))return {transactions:[]}

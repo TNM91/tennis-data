@@ -2,13 +2,24 @@ import {Capacitor,CapacitorHttp,registerPlugin,type HttpOptions,type HttpRespons
 import type {SupabaseClient} from '@supabase/supabase-js'
 import {APPLE_MEMBERSHIP_SCOPE_HEADER,APPLE_PRO_SCOPE,appleMembershipOffers,appleMembershipProduct} from '../../lib/apple-membership-products'
 import {firstPartyBuild} from './build-scope'
-import {appleUuid,appleTransactionId,type AppleEnvironment} from '../../lib/apple-purchase-contract'
+import {APPLE_ENVIRONMENT_HEADER,isAppleEnvironment,appleUuid,appleTransactionId,type AppleEnvironment} from '../../lib/apple-purchase-contract'
 import {ApplePurchaseError,appleNativePurchaseError,appleNativeRestoreError,type ApplePurchasePhase} from './apple-purchase-progress'
 import {appleProductError,parseAppleProducts} from './apple-product-catalog'
 export type AppleTransaction={transactionId:string;accountToken:string;signedTransaction:string;environment?:AppleEnvironment}
-export type AppleStore={products:(options:{environment:AppleEnvironment;productId?:string})=>Promise<{available:boolean;products:{id:string;price:string}[]}>;purchase:(options:{productId:string;accountToken:string;environment:AppleEnvironment})=>Promise<{state:'purchased'|'cancelled'|'pending'}&Partial<AppleTransaction>>;pending:(options?:{productId:string})=>Promise<{transactions:AppleTransaction[]}>;restore:(options:{environment:AppleEnvironment})=>Promise<{transactions:AppleTransaction[]}>;finish:(options:AppleTransaction)=>Promise<{finished:boolean}>;manage:()=>Promise<void>;addListener:(event:'transactionsChanged',listener:()=>void)=>Promise<PluginListenerHandle>}
+export type AppleStore={environment?:()=>Promise<{environment:AppleEnvironment}>;products:(options:{environment:AppleEnvironment;productId?:string})=>Promise<{available:boolean;products:{id:string;price:string}[]}>;purchase:(options:{productId:string;accountToken:string;environment:AppleEnvironment})=>Promise<{state:'purchased'|'cancelled'|'pending'}&Partial<AppleTransaction>>;pending:(options?:{productId:string})=>Promise<{transactions:AppleTransaction[]}>;restore:(options:{environment:AppleEnvironment})=>Promise<{transactions:AppleTransaction[]}>;finish:(options:AppleTransaction)=>Promise<{finished:boolean}>;manage:()=>Promise<void>;addListener:(event:'transactionsChanged',listener:()=>void)=>Promise<PluginListenerHandle>}
 export type AppleContext={enabled:false}|{enabled:true;environment:AppleEnvironment;canPurchase:boolean;webAccess:boolean;activeProductId:string|null}
 export const NativeApple=registerPlugin<AppleStore>('TiqPurchases')
+const storeEnvironments=new WeakMap<AppleStore,Promise<AppleEnvironment>>()
+export async function appleStoreEnvironment(store:AppleStore=NativeApple):Promise<AppleEnvironment|null>{
+ const read=store.environment
+ if(!read)return null
+ let pending=storeEnvironments.get(store)
+ if(!pending){
+  pending=(async()=>{try{const result=await read.call(store);if(!isAppleEnvironment(result?.environment))throw Error('Invalid StoreKit environment');return result.environment}catch{throw new ApplePurchaseError('purchase_environment_unavailable',true)}})()
+  storeEnvironments.set(store,pending)
+ }
+ try{return await pending}catch(error){if(storeEnvironments.get(store)===pending)storeEnvironments.delete(store);throw error}
+}
 export function transaction(value:unknown):value is AppleTransaction{
  if(!value||typeof value!=='object')return false
  const {transactionId,accountToken,signedTransaction,environment}=value as AppleTransaction
@@ -36,10 +47,14 @@ export function createApplePurchases(client:SupabaseClient,options:{store?:Apple
  const operations=new Map<string,{jws:string;id:string}>(),inflight=new Map<string,Promise<void>>(),listeners=new Set<()=>void>()
  async function session(expected:string){const s=await client.auth.getSession();if(s.error||s.data.session?.user.id!==expected)throw Error('owner_changed');return s.data.session}
  async function request(expected:string,body?:Record<string,unknown>){
-  const before=await session(expected),settings={url:'https://www.tenaceiq.com/api/mobile/apple-purchases',headers:{Authorization:'Bearer '+before.access_token,...(firstPartyBuild?{[APPLE_MEMBERSHIP_SCOPE_HEADER]:APPLE_PRO_SCOPE}:{}),...(body?{'Content-Type':'application/json'}:{})},responseType:'json' as const,disableRedirects:true,connectTimeout:12000,readTimeout:body?55000:12000}
+  const before=await session(expected),environment=await appleStoreEnvironment(store)
+  await session(expected)
+  const settings={url:'https://www.tenaceiq.com/api/mobile/apple-purchases',headers:{Authorization:'Bearer '+before.access_token,...(environment?{[APPLE_ENVIRONMENT_HEADER]:environment}:{}),...(firstPartyBuild?{[APPLE_MEMBERSHIP_SCOPE_HEADER]:APPLE_PRO_SCOPE}:{}),...(body?{'Content-Type':'application/json'}:{})},responseType:'json' as const,disableRedirects:true,connectTimeout:12000,readTimeout:body?55000:12000}
   const response=body?await http.post({...settings,data:body}):await http.get(settings)
   await session(expected)
   if(response.status!==200||response.data?.ok!==true)throw Error(['purchase_account_mismatch','existing_access','purchase_sync_pending','try_later','sign_in_required'].includes(response.data?.code)?response.data.code:'apple_unavailable')
+  const returnedEnvironment=response.data.environment??response.data.receipt?.environment
+  if(environment&&returnedEnvironment!==undefined&&returnedEnvironment!==environment)throw Error('apple_unavailable')
   return response.data
  }
  const context=async(expected:string)=>parseAppleContext(await request(expected))

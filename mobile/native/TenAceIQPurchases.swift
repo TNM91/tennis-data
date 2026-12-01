@@ -542,6 +542,7 @@ public final class TenAceIQPurchases: CAPPlugin, CAPBridgedPlugin {
     public let identifier = "TenAceIQPurchases"
     public let jsName = "TiqPurchases"
     public let pluginMethods: [CAPPluginMethod] = [
+        CAPPluginMethod(name: "environment", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "products", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "purchase", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "pending", returnType: CAPPluginReturnPromise),
@@ -614,6 +615,32 @@ public final class TenAceIQPurchases: CAPPlugin, CAPBridgedPlugin {
         guard purchaseChannel == "AppStore" else { return true }
         guard case .verified(let app) = try await AppTransaction.shared else { return false }
         return app.bundleID == Bundle.main.bundleIdentifier && TiqPurchaseChannel.name(app.environment) == expected
+    }
+    @objc func environment(_ call: CAPPluginCall) {
+        Task { @MainActor in
+            guard #available(iOS 16.0, *) else {
+                call.reject("Update iOS before using Apple purchases.", "purchase_environment_unavailable"); return
+            }
+            let gate = TiqStoreRead(call, nanoseconds: 20_000_000_000, code: "purchase_environment_unavailable")
+            gate.start { [weak self] gate in
+                guard let self else { gate.reject("Apple purchase setup unavailable.", "purchase_environment_unavailable"); return }
+                do {
+                    guard case .verified(let app) = try await AppTransaction.shared else {
+                        gate.reject("Apple could not verify this app.", "purchase_environment_unavailable"); return
+                    }
+                    guard gate.active else { return }
+                    guard app.bundleID == Bundle.main.bundleIdentifier,
+                          let environment = TiqPurchaseChannel.name(app.environment),
+                          TiqPurchaseChannel.matches(bundleID: Bundle.main.bundleIdentifier,
+                            channel: self.purchaseChannel, expected: environment) else {
+                        gate.reject("Apple purchase setup does not match this app.", "environment_mismatch"); return
+                    }
+                    gate.resolve(["environment": environment])
+                } catch {
+                    gate.reject("Apple purchase setup unavailable. Try again.", "purchase_environment_unavailable")
+                }
+            }
+        }
     }
     @objc func products(_ call: CAPPluginCall) {
         Task { @MainActor in

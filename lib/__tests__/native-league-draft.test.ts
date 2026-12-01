@@ -5,6 +5,7 @@ import { GET, POST } from '../../app/api/mobile/first-party/leagues/draft/route'
 import { GET as getCheckout, POST as postCheckout } from '../../app/api/mobile/first-party/leagues/publish/route'
 import { calculateTiqLeagueEndsOn } from '../tiq-league-limits'
 import type { LeagueDraft } from '../native-league-draft-contract'
+import { APPLE_ENVIRONMENT_HEADER } from '../apple-purchase-contract'
 
 const mocks = vi.hoisted(() => ({ verifiedAccount: vi.fn(), rpc: vi.fn() }))
 vi.mock('server-only', () => ({}))
@@ -54,7 +55,7 @@ it('uses the verified account and enforces the season limit before calling the s
   expect(calculateTiqLeagueEndsOn(draft.startsOn, draft.weeks)).toBe('2027-01-23')
 })
 
-it('offers test checkout only to an approved sandbox account and respects the purchase switch', async () => {
+it('retains legacy checkout routing and respects the purchase switch', async () => {
   vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY', 'test-only')
   vi.stubEnv('APPLE_LEAGUE_SANDBOX_CHECKOUT_ENABLED', 'true')
   vi.stubEnv('APPLE_LEAGUE_PURCHASES_ENABLED', 'false')
@@ -83,6 +84,20 @@ it('offers test checkout only to an approved sandbox account and respects the pu
   const response = await prepare()
   expect(response.status).toBe(403)
   expect(mocks.rpc).toHaveBeenCalledExactlyOnceWith('apple_purchase_account', { p_owner: owner })
+})
+
+it('prepares a sandbox league for a new owner using StoreKit environment, without granting or publishing',async()=>{
+  vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY','test-only')
+  vi.stubEnv('APPLE_LEAGUE_SANDBOX_CHECKOUT_ENABLED','true')
+  mocks.verifiedAccount.mockResolvedValue({user:{id:owner}})
+  mocks.rpc.mockReset().mockResolvedValueOnce({data:{ownerId:owner,sandboxEnabled:false}})
+    .mockResolvedValueOnce({data:{state:'pending',token:next,start:true}})
+  const endpoint='https://example.test/api/mobile/first-party/leagues/publish?draft='+first
+  const response=await postCheckout(new Request(endpoint,{method:'POST',headers:{'Content-Type':'application/json',[APPLE_ENVIRONMENT_HEADER]:'Sandbox'},body:JSON.stringify({action:'prepare',expected:first,token:next,cancelKey:owner})}))
+  expect(response.status).toBe(200)
+  expect(await response.json()).toMatchObject({environment:'Sandbox',canStart:true,checkout:{state:'pending'}})
+  expect(mocks.rpc.mock.calls.map(call=>call[0])).toEqual(['apple_purchase_account','native_league_checkout'])
+  expect(mocks.rpc).toHaveBeenLastCalledWith('native_league_checkout',expect.objectContaining({p_owner:owner,p_environment:'Sandbox'}))
 })
 
 it('publishes verified production seasons once and scopes registration, refunds and account erasure', async () => {
@@ -241,6 +256,17 @@ it('publishes verified production seasons once and scopes registration, refunds 
     expect(await save(owner, next, first)).toEqual({ draft, revision: first })
     await expect(save(owner, first, next)).rejects.toThrow('native_league_checkout_revision_used')
     await db.exec('reset role')
+    await db.exec(`create or replace function public.apple_purchase_account(p_owner uuid) returns jsonb language sql as $$select jsonb_build_object('sandboxEnabled',false)$$`)
+    await db.exec('set role service_role')
+    const newSandboxToken='99999999-9999-4999-8999-999999999999'
+    const prepareNewSandbox=async()=>(await db.query<{r:unknown}>("select public.native_league_checkout($1,$2,'Sandbox','prepare',$3,$4) r",[owner,first,newSandboxToken,next])).rows[0].r
+    expect(await prepareNewSandbox()).toEqual({code:'forbidden'})
+    await db.exec('reset role')
+    await db.exec(await readFile('supabase/migrations/20261201000200_apple_sandbox_league_preparation.sql','utf8'))
+    await db.exec('set role service_role')
+    expect(await prepareNewSandbox()).toMatchObject({state:'pending',start:true})
+    await db.exec('reset role')
+    expect((await db.query('select id from public.tiq_leagues')).rows).toHaveLength(2)
     await db.query("insert into public.account_deletion_requests(account_id,verified_email,automatic_consent) values ($1,'organizer@example.test',true)", [owner])
     expect(await save(owner, first, next)).toEqual({ code: 'forbidden' })
     expect(await settle()).toEqual({ code: 'forbidden' })

@@ -1,6 +1,7 @@
 import {describe,expect,it,vi} from 'vitest'
 import type {SupabaseClient} from '@supabase/supabase-js'
-import {createApplePurchases,parseAppleContext,type AppleStore} from '../../mobile/src/apple-purchases'
+import {appleStoreEnvironment,createApplePurchases,parseAppleContext,type AppleStore} from '../../mobile/src/apple-purchases'
+import {APPLE_ENVIRONMENT_HEADER} from '../apple-purchase-contract'
 const owner='11111111-1111-4111-8111-111111111111',token='33333333-3333-4333-8333-333333333333',sku='com.tenaceiq.app.player.monthly'
 const tx={transactionId:'1002',accountToken:token,signedTransaction:'signed.receipt.sig'}
 function fixture(){
@@ -12,6 +13,35 @@ function fixture(){
  const service=createApplePurchases(client,{store,http:{get,post} as never,available:true})
  return {service,store,get,post,switchOwner(){who='22222222-2222-4222-8222-222222222222'},fail(){status=503},wrongReceipt(){receiptToken='44444444-4444-4444-8444-444444444444'}}
 }
+
+describe('native StoreKit environment routing',()=>{
+ it('uses and caches the verified app environment independently of the signed-in account',async()=>{
+  for(const environment of ['Sandbox','Production'] as const){
+   const f=fixture(),read=vi.fn(async()=>({environment}))
+   Object.assign(f.store,{environment:read})
+   await f.service.context(owner);await f.service.context(owner)
+   expect(read).toHaveBeenCalledOnce()
+   expect(f.get).toHaveBeenCalledWith(expect.objectContaining({headers:expect.objectContaining({[APPLE_ENVIRONMENT_HEADER]:environment})}))
+   expect(f.store.purchase).not.toHaveBeenCalled();expect(f.store.finish).not.toHaveBeenCalled()
+  }
+ })
+ it('fails closed before HTTP when the native environment is unavailable, and permits an explicit retry',async()=>{
+  const f=fixture(),read=vi.fn().mockRejectedValueOnce(Error('private Apple details')).mockResolvedValue({environment:'Sandbox'})
+  Object.assign(f.store,{environment:read})
+  await expect(f.service.context(owner)).rejects.toMatchObject({message:'purchase_environment_unavailable',beforeConfirmation:true})
+  expect(f.get).not.toHaveBeenCalled()
+  expect(await f.service.context(owner)).toEqual({enabled:false});expect(read).toHaveBeenCalledTimes(2)
+  const invalid={environment:async()=>({environment:'Xcode'})} as unknown as AppleStore
+  await expect(appleStoreEnvironment(invalid)).rejects.toThrow('purchase_environment_unavailable')
+ })
+ it('rechecks account ownership after reading StoreKit and refuses a mismatched server environment',async()=>{
+  const changed=fixture();Object.assign(changed.store,{environment:async()=>{changed.switchOwner();return {environment:'Sandbox'}}})
+  await expect(changed.service.context(owner)).rejects.toThrow('owner_changed');expect(changed.get).not.toHaveBeenCalled()
+  const f=fixture();Object.assign(f.store,{environment:async()=>({environment:'Production'})})
+  await expect(f.service.purchase(owner,sku)).rejects.toThrow('purchase_prepare_failed')
+  expect(f.store.purchase).not.toHaveBeenCalled();expect(f.store.finish).not.toHaveBeenCalled()
+ })
+})
 describe('native Apple purchase delivery',()=>{
  it('finishes only after a durable server receipt for the same account and transaction',async()=>{
   const f=fixture();expect(await f.service.purchase(owner,sku)).toBe('purchased');expect(f.post).toHaveBeenCalledTimes(2);expect(f.store.finish).toHaveBeenCalledExactlyOnceWith(expect.objectContaining(tx))

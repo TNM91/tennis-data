@@ -27,6 +27,7 @@ assert.ok(!firstParty || distribution === 'internal', 'The offline device candid
 const purchaseChannel = distribution === 'app-store' ? 'AppStore' : 'TestFlightInternalSandbox'
 const projectPath = new URL('App.xcodeproj/project.pbxproj', ios)
 const project = await readFile(projectPath, 'utf8')
+if(!firstParty)assert.ok((project.match(/IPHONEOS_DEPLOYMENT_TARGET = [0-9.]+;/g)||[]).length>=2,'Expected explicit iOS deployment targets for StoreKit')
 assert.equal((project.match(/CODE_SIGN_STYLE = Automatic;/g) || []).length, 2, 'Expected only the two app signing configurations')
 assert.equal((project.match(/PRODUCT_BUNDLE_IDENTIFIER = com\.tenaceiq\.prototype;/g) || []).length, 2)
 const infoPath = new URL('App/Info.plist', ios)
@@ -40,6 +41,7 @@ if(firstParty){
 await writeFile(projectPath, project.replaceAll('PRODUCT_BUNDLE_IDENTIFIER = com.tenaceiq.prototype;', 'PRODUCT_BUNDLE_IDENTIFIER = com.tenaceiq.app;')
   .replaceAll('CODE_SIGN_STYLE = Automatic;', 'CODE_SIGN_STYLE = Manual;\n\t\t\t\tDEVELOPMENT_TEAM = "$(TIQ_APP_TEAM)";\n\t\t\t\tPROVISIONING_PROFILE_SPECIFIER = "$(TIQ_APP_PROFILE)";\n\t\t\t\tCODE_SIGN_IDENTITY = "Apple Distribution";')
   .replace(/CURRENT_PROJECT_VERSION = [^;]+;/g, `CURRENT_PROJECT_VERSION = ${build};`)
+  .replace(/IPHONEOS_DEPLOYMENT_TARGET = ([0-9.]+);/g,(_,version)=>`IPHONEOS_DEPLOYMENT_TARGET = ${!firstParty&&Number.parseFloat(version)<16?'16.0':version};`)
   .replace(/MARKETING_VERSION = [^;]+;/g, 'MARKETING_VERSION = 1.0;'))
 // The standard beta uses exempt OS encryption. The offline build has no custom encryption.
 // https://developer.apple.com/documentation/bundleresources/information-property-list/itsappusesnonexemptencryption
