@@ -8,17 +8,19 @@ import {practiceCompletionRequest} from './practice-completion-data'
 import type {PracticeCompletionWrite,PracticeSession} from '../../lib/practice-completion-contract'
 import {notifyCalendarWeeklyRepChange} from './calendar-weekly-reps'
 import {openPracticeCoachCheckIn} from './practice-coach-view'
+import type {PlayerCalendarItem} from '../../lib/player-calendar-items'
 type Snapshot=Awaited<ReturnType<typeof practiceCompletionRequest>>
-export function openPracticeCompletion(client:SupabaseClient,owner:string,current:()=>boolean,eventId:string,trigger:HTMLElement|(()=>HTMLElement|null),onClose:(changed:boolean,completed:boolean,coachWorkStale:boolean)=>void,preferred=''){
+export function openPracticeCompletion(client:SupabaseClient,owner:string,current:()=>boolean,eventId:string,trigger:HTMLElement|(()=>HTMLElement|null),onClose:(changed:boolean,completed:boolean,coachWorkStale:boolean,nextPractice?:PlayerCalendarItem)=>void,preferred=''){
  const dialog=document.createElement('dialog');dialog.className='captain-lineup-dialog practice-completion-dialog';dialog.setAttribute('aria-label','Practice completion')
  let disposed=false,busy=false,changed=false,calendarChanged=false,coachWorkStale=false,checkedMissing=false,notice='',value:Snapshot|null=null,choice=preferred,step:'choose'|'review'|'receipt'|'uncertain'='choose',intent:PracticeCompletionWrite|null=null
  let nextCalendar:ReturnType<typeof openCalendar>|null=null
  let coachView:ReturnType<typeof openPracticeCoachCheckIn>|null=null
+ let nextPractice:PlayerCalendarItem|undefined
  const active=()=>!disposed&&current(),selected=()=>value?.candidates.find(row=>row.id===choice)
  const dispose=()=>{
   if(disposed)return
-  const complete=value?.completion?.state==='completed';disposed=true;nextCalendar?.dispose();nextCalendar=null;coachView?.dispose();coachView=null;value=null;intent=null;choice='';dialog.close();dialog.remove()
-  if(current()){const target=typeof trigger==='function'?trigger():trigger;if(target?.isConnected)target.focus({preventScroll:true});onClose(changed,complete,coachWorkStale);if(calendarChanged)notifyCalendarWeeklyRepChange(owner,true)}
+  const complete=value?.completion?.state==='completed',next=nextPractice;nextPractice=undefined;disposed=true;nextCalendar?.dispose();nextCalendar=null;coachView?.dispose();coachView=null;value=null;intent=null;choice='';dialog.close();dialog.remove()
+  if(current()){const target=typeof trigger==='function'?trigger():trigger;if(target?.isConnected)target.focus({preventScroll:true});onClose(changed,complete,coachWorkStale,next);if(calendarChanged)notifyCalendarWeeklyRepChange(owner,true)}
  }
  const back=()=>{if(coachView?.isOpen()){coachView.back();return}if(nextCalendar?.isOpen()){nextCalendar.back();return}if(!busy)dispose()}
  const savedHtml=(row:PracticeSession)=>`<section class="practice-session-result" aria-label="Saved session"><h3>${html(row.drillTitle)}</h3><p>${html(new Date(row.completedAt).toLocaleString(undefined,{dateStyle:'medium',timeStyle:'short'}))}</p><dl><div><dt>Self-rated session proof</dt><dd>${row.rating} / 5</dd></div><div><dt>Timed practice</dt><dd>${Math.floor(row.elapsedSeconds/60)}m ${row.elapsedSeconds%60}s</dd></div></dl>${row.note?`<p class="practice-session-notes">${html(row.note)}</p>`:'<p>No session notes saved.</p>'}</section>`
@@ -61,7 +63,7 @@ export function openPracticeCompletion(client:SupabaseClient,owner:string,curren
   on('[data-pc-again]',()=>{
    if(!active()||busy||!value?.completion||nextCalendar?.isOpen())return
    const item=value.item,button=dialog.querySelector<HTMLButtonElement>('[data-pc-again]')!
-   nextCalendar=openCalendar(client,owner,active,button,{practiceTitle:item.title,practiceFocus:item.practiceFocus,practiceSeed:{date:shiftCalendarDay(localCalendarDate(),1),time:item.time,location:item.location},onClose:saved=>{nextCalendar=null;if(!active())return;if(saved){changed=true;notice='New practice saved. The completed practice is unchanged.'}render();dialog.querySelector<HTMLElement>('[data-pc-again]')?.focus({preventScroll:true})}})
+   nextCalendar=openCalendar(client,owner,active,button,{practiceTitle:item.title,practiceFocus:item.practiceFocus,practiceSeed:{date:shiftCalendarDay(localCalendarDate(),1),time:item.time,location:item.location},onPracticeSaved:item=>{if(active())nextPractice=item},onClose:saved=>{nextCalendar=null;if(!active())return;if(saved){changed=true;notice='New practice saved. The completed practice is unchanged.'}render();dialog.querySelector<HTMLElement>('[data-pc-again]')?.focus({preventScroll:true})}})
   })
  }
  const focus=()=>dialog.querySelector<HTMLElement>('h2')?.focus({preventScroll:true})

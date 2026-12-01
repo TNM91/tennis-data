@@ -22,12 +22,14 @@ export function sameAssignmentPractice(a:AssignmentPracticeReceipt,b:AssignmentP
  return JSON.stringify([a.id,a.date,a.time,a.location,a.practiceFocus.cardId,a.practiceFocus.target])===JSON.stringify([b.id,b.date,b.time,b.location,b.practiceFocus.cardId,b.practiceFocus.target])
 }
 
-export function assignmentPracticeCompletionHtml(receipt:AssignmentPracticeReceipt,completed=false,session?:Pick<TrainingSession,'drillTitle'|'rating'|'elapsedSeconds'>){
+export function assignmentPracticeCompletionHtml(receipt:AssignmentPracticeReceipt,completed=false,session?:Pick<TrainingSession,'drillTitle'|'rating'|'elapsedSeconds'>,nextPractice?:AssignmentPracticeReceipt){
+ const next=nextPractice&&nextPractice.id!==receipt.id&&nextPractice.practiceFocus.cardId===receipt.practiceFocus.cardId?nextPractice:undefined
  return `<section class="training-week-practice-receipt training-assignment-practice-receipt" aria-label="Saved coach practice"><strong>${completed?'Practice completed':'Session saved privately'}</strong>
   ${session?`<p data-saved-practice-session>${html(session.drillTitle)}<br>Self-rated proof ${session.rating} / 5 · ${trainingTime(session.elapsedSeconds)} timed</p>`:''}
   <p>${html(receipt.title)}<br>${html(formatWeekdayDate(receipt.date))} · ${html(formatCaptainPracticeTimeRange(receipt.time)||'All day')}</p>
   <p data-saved-practice-target>Scheduled target<br>${html(receipt.practiceFocus.target)}</p>
-  <p>${completed?'Practice marked completed. Your TiQ is unchanged.':'Review this session before marking the scheduled practice complete.'}</p><button type="button" class="secondary" data-assignment-practice-completion aria-haspopup="dialog">${completed?'View saved session':'Review completion'}</button></section>`
+  <p>${completed?'Practice marked completed. Your TiQ is unchanged.':'Review this session before marking the scheduled practice complete.'}</p><button type="button" class="secondary" data-assignment-practice-completion aria-haspopup="dialog">${completed?'View saved session':'Review completion'}</button>
+  ${next?`<p data-next-coach-practice>Next practice<br>${html(next.title)}<br>${html(formatWeekdayDate(next.date))} · ${html(formatCaptainPracticeTimeRange(next.time)||'All day')}</p><button type="button" class="secondary" data-next-coach-practice-open>Open next practice</button>`:''}</section>`
 }
 
 export function assignmentPracticeReceiptHtml(receipt:AssignmentPracticeReceipt|undefined,options:{onCourt?:boolean;directions?:boolean;reviewCompletion?:boolean;completed?:boolean}={}){

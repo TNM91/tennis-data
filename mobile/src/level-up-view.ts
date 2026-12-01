@@ -196,7 +196,7 @@ export function openLevelUp(client:SupabaseClient,owner:string,current:()=>boole
  let assignmentCalendarDraft:AssignmentPracticeCalendar|null=null
  let assignmentCalendarKey=''
  const assignmentCalendarLinks=new Map<string,AssignmentPracticeReceipt>()
- let savedAssignmentPractice:{sourceKey:string;receipt:AssignmentPracticeReceipt;sessionId:string;sessionSummary:Pick<TrainingSession,'drillTitle'|'rating'|'elapsedSeconds'>;completed:boolean}|null=null
+ let savedAssignmentPractice:{sourceKey:string;receipt:AssignmentPracticeReceipt;sessionId:string;sessionSummary:Pick<TrainingSession,'drillTitle'|'rating'|'elapsedSeconds'>;completed:boolean;nextPractice?:AssignmentPracticeReceipt}|null=null
  let packPracticeRep:TrainingPackRep|null=null
  let weekPracticeRep:TrainingWeekRep|null=null
  let disposed=false,version=0,historyVersion=0,phase:'match-focus'|'inbox'|'plan'|'catalog'|'modules'|'module'|'card'|'session'|'warmup'|'progress'=scorecardStart?'match-focus':typeof initial==='object'?'inbox':initial,practiceModule:LevelUpModule|null=null,selected:LevelUpCard|null=null,allowed:boolean|null=null,accessError=false,history:TrainingSession[]|null=null,historyError=false,historyComplete=false,historyBusy=false,accessBusy=false,saving=false,checking=false,confirming=false,notice='',instructionsOpen=false,sessionScroll=0,rating='',note='',context='alone',feeling='ready',payload:Readonly<TrainingSave>|null=null
@@ -433,9 +433,17 @@ export function openLevelUp(client:SupabaseClient,owner:string,current:()=>boole
   ?{cardId:card.id,target:launch.returnTo.target}:null
  const assignedPractice=(card:LevelUpCard)=>cardFromInbox&&assignmentCalendarDraft?.cardId===card.id?assignmentCalendarDraft:null
  const assignedSchedule=()=>selected&&assignedPractice(selected)&&assignmentCalendarKey?assignmentCalendarLinks.get(assignmentCalendarKey):undefined
+ const nextCoachPractice=()=>{
+  const saved=savedAssignmentPractice,next=saved?.nextPractice
+  if(!saved||!next||assignmentCalendarLinks.get(saved.sourceKey)?.id!==next.id)return null
+  const launch=trainingInboxLaunches([],coachWork??null,requestedFeedbackId).find(row=>row.practiceSourceKey===saved.sourceKey&&row.cardId===next.practiceFocus.cardId)
+  return launch?{receipt:next,key:launch.key}:null
+ }
  const drillScreenHtml=(card:LevelUpCard)=>{
   const warmup=canWarmUp(card)
   const assigned=assignedPractice(card)
+  const schedule=assignedSchedule()
+  const canReviewSavedPractice=firstPartyBuild&&savedAssignmentPractice?.sourceKey===assignmentCalendarKey&&Boolean(schedule&&sameAssignmentPractice(savedAssignmentPractice.receipt,schedule))
   const hasSavedPractice=Boolean(assigned&&assignmentCalendarKey&&assignmentCalendarLinks.has(assignmentCalendarKey))
   const canSchedule=Boolean(scorecardStart&&matchPractice||assessmentPractice(card)||assigned)
   const feedback=`<p role="status" data-notice>${html(notice)}</p>`
@@ -448,7 +456,7 @@ export function openLevelUp(client:SupabaseClient,owner:string,current:()=>boole
     ${scheduledContext&&matchPractice?.cardId===scheduledFocus?.cardId?scheduledPracticeContextHtml(scheduledContext,fromScheduledCalendar,false):''}
     ${back?`<button type="button" class="secondary" data-${back[0]}>${back[1]}</button>`:''}
     ${cardFromInbox?trainingAssignmentRepHtml(assignmentPracticeRep)+trainingPackRepHtml(packPracticeRep)+trainingWeekRepHtml(weekPracticeRep):''}
-    ${assignmentPracticeReceiptHtml(assignedSchedule(),{directions:true,reviewCompletion:firstPartyBuild&&savedAssignmentPractice?.sourceKey===assignmentCalendarKey,completed:savedAssignmentPractice?.completed})}
+    ${assignmentPracticeReceiptHtml(schedule,{directions:true,reviewCompletion:canReviewSavedPractice,completed:savedAssignmentPractice?.completed})}
     ${trainingDrillOverviewHtml(card)}
     ${cardFromInbox?trainingCoachCueHtml(coachPracticeCue):''}
     ${drillSetupHtml(card,currentDrillPractice(),true)}
@@ -575,7 +583,7 @@ export function openLevelUp(client:SupabaseClient,owner:string,current:()=>boole
   </div>
   <p role="status" data-notice>${html(notice)}</p>
   <div role="region" aria-label="Coach assignments" tabindex="-1" id="training-inbox-coach" data-inbox-region="coach" ${inboxSection==='coach'?'':'hidden'}>
-   ${firstPartyBuild&&savedAssignmentPractice?assignmentPracticeCompletionHtml(savedAssignmentPractice.receipt,savedAssignmentPractice.completed,savedAssignmentPractice.sessionSummary):''}
+   ${firstPartyBuild&&savedAssignmentPractice?assignmentPracticeCompletionHtml(savedAssignmentPractice.receipt,savedAssignmentPractice.completed,savedAssignmentPractice.sessionSummary,nextCoachPractice()?.receipt):''}
    ${feedbackHistoryReturn?'<button type="button" class="secondary" data-feedback-history-back>Back to completed work</button>':''}
    ${coachBusy?'<p role="status">Loading coach assignments…</p>':coachError?'<p role="alert">Coach assignments couldn’t load. Try refreshing.</p>':coachWork?trainingCoachWorkHtml(coachWork,new Date(),requestedAssignmentId,requestedFeedbackId):''}
    <button type="button" class="secondary" data-coach-refresh ${coachBusy?'disabled':''}>Refresh coach work</button>
@@ -662,13 +670,27 @@ export function openLevelUp(client:SupabaseClient,owner:string,current:()=>boole
   if(assignmentCompletion)assignmentCompletion.onclick=()=>{
    const saved=savedAssignmentPractice
    if(!active()||!firstPartyBuild||!saved||!assignmentCompletion.isConnected||!dialog.contains(assignmentCompletion)||!['card','inbox'].includes(phase)||phase==='inbox'&&inboxSection!=='coach'||phase==='card'&&assignmentCalendarKey!==saved.sourceKey||saving||checking||checkingPracticeCalendar||practiceCompletion?.isOpen()||practiceCalendar?.isOpen()||practiceDirections?.isOpen()||coachEditor?.isOpen())return
-   practiceCompletion=openPracticeCompletion(client,owner,active,saved.receipt.id,()=>dialog.querySelector('[data-assignment-practice-completion]'),(_changed,completed,coachWorkStale)=>{
+   practiceCompletion=openPracticeCompletion(client,owner,active,saved.receipt.id,()=>dialog.querySelector('[data-assignment-practice-completion]'),(_changed,completed,coachWorkStale,nextItem)=>{
     practiceCompletion=null;if(!active())return
     if(coachWorkStale){coachVersion++;coachBusy=false;coachWork=undefined;notice=''}
-    if(savedAssignmentPractice===saved)savedAssignmentPractice={...saved,completed}
-    render();focusAssignmentCompletion()
+    let next:AssignmentPracticeReceipt|null=null
+    if(savedAssignmentPractice===saved){
+     const candidate=nextItem&&assignmentPracticeReceipt(nextItem,saved.receipt.practiceFocus.cardId)
+     if(candidate&&candidate.id!==saved.receipt.id&&assignmentCalendarLinks.get(saved.sourceKey)?.id===(saved.nextPractice?.id??saved.receipt.id)){
+      next=candidate;assignmentCalendarLinks.delete(saved.sourceKey);assignmentCalendarLinks.set(saved.sourceKey,candidate)
+     }
+     savedAssignmentPractice={...saved,completed,...(next?{nextPractice:next}:{})}
+    }
+    if(next)notice='Next practice saved to Calendar.'
+    render();const nextButton=next?dialog.querySelector<HTMLElement>('[data-next-coach-practice-open]'):null
+    if(nextButton)focusSavedPracticeAction(nextButton);else focusAssignmentCompletion()
     if(coachWorkStale&&phase==='inbox')void readCoach(true)
    },saved.sessionId)
+  }
+  const nextPracticeOpen=dialog.querySelector<HTMLButtonElement>('[data-next-coach-practice-open]')
+  if(nextPracticeOpen)nextPracticeOpen.onclick=()=>{
+   if(!active()||phase!=='inbox'||inboxSection!=='coach'||!nextPracticeOpen.isConnected||!dialog.contains(nextPracticeOpen)||!nextPracticeOpen.getClientRects().length||practiceCompletion?.isOpen()||practiceCalendar?.isOpen())return
+   const next=nextCoachPractice();if(next)openInboxDrill(next.key)
   }
   if(launch?.returnTo){
    close.textContent=launch.returnTo.label;close.setAttribute('aria-label',launch.returnTo.label)
@@ -729,7 +751,10 @@ export function openLevelUp(client:SupabaseClient,owner:string,current:()=>boole
     if(!active()||!assigned||!sourceKey)return
     const receipt=assignmentPracticeReceipt(item,assigned.cardId)
     if(!receipt)return
-    if(savedAssignmentPractice?.sourceKey===sourceKey)savedAssignmentPractice=sameAssignmentPractice(savedAssignmentPractice.receipt,receipt)?{...savedAssignmentPractice,receipt}:null
+    if(savedAssignmentPractice?.sourceKey===sourceKey){
+     if(savedAssignmentPractice.nextPractice?.id===receipt.id)savedAssignmentPractice={...savedAssignmentPractice,nextPractice:receipt}
+     else savedAssignmentPractice=sameAssignmentPractice(savedAssignmentPractice.receipt,receipt)?{...savedAssignmentPractice,receipt}:null
+    }
     assignmentCalendarLinks.delete(sourceKey);assignmentCalendarLinks.set(sourceKey,receipt)
     if(assignmentCalendarLinks.size>50){const oldest=assignmentCalendarLinks.keys().next().value;if(oldest){assignmentCalendarLinks.delete(oldest);if(savedAssignmentPractice?.sourceKey===oldest)savedAssignmentPractice=null}}
    }
@@ -740,7 +765,7 @@ export function openLevelUp(client:SupabaseClient,owner:string,current:()=>boole
      onPracticeClose:(changed,message,removed)=>{
       practiceCalendar=null;if(!active())return
       if(removed&&assignmentCalendarLinks.get(sourceKey)?.id===savedPracticeId)assignmentCalendarLinks.delete(sourceKey)
-      if(removed&&savedAssignmentPractice?.sourceKey===sourceKey)savedAssignmentPractice=null
+      if(removed&&savedAssignmentPractice?.sourceKey===sourceKey)savedAssignmentPractice=savedAssignmentPractice.nextPractice?.id===savedPracticeId?{...savedAssignmentPractice,nextPractice:undefined}:null
       if(phase!=='card'||selected!==card||assignmentCalendarKey!==sourceKey)return
       notice=message||(changed?(removed?'Saved practice is no longer available.':'Practice date updated.'):'')
       render();dialog.querySelector<HTMLButtonElement>('[data-schedule-match-practice]')?.focus({preventScroll:true})

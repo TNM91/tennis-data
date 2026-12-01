@@ -53,6 +53,12 @@ describe('coach assignment calendar seed',()=>{
 
 describe('confirmed coach practice context',()=>{
  const saved:PlayerCalendarItem={id:'practice-1',title:'Return practice',date:'2026-12-16',time:'19:00',location:'',kind:'practice',recurrenceRule:'',availabilityStatus:'',createdAt:'2026-11-29T20:00:00Z',updatedAt:'2026-11-29T20:00:00Z',practiceFocus:{cardId:'split-step-rhythm',target:'Recover after six returns.'}}
+ it('shows a separate next practice without changing the completed session or labeling the same or another drill as next',()=>{
+  const receipt=assignmentPracticeReceipt(saved,'split-step-rhythm')!,next={...receipt,id:'practice-2',title:'Next <practice>',date:'2026-12-18'},session={drillTitle:'Split-Step Rhythm',rating:4,elapsedSeconds:90},before=JSON.stringify({receipt,next,session})
+  const markup=assignmentPracticeCompletionHtml(receipt,true,session,next)
+  expect(markup).toContain('View saved session');expect(markup).toContain('data-next-coach-practice-open');expect(markup).toContain('Open next practice');expect(markup).toContain('Next &lt;practice&gt;');expect(markup).toContain('Self-rated proof 4 / 5');expect(markup).toContain('Recover after six returns.');expect(markup).not.toContain('<practice>');expect(JSON.stringify({receipt,next,session})).toBe(before)
+  for(const other of [receipt,{...next,practiceFocus:{...next.practiceFocus,cardId:'serve-target-call' as const}}])expect(assignmentPracticeCompletionHtml(receipt,true,session,other)).not.toContain('data-next-coach-practice-open')
+ })
  it('shows the exact saved session proof and scheduled target without exposing private notes or claiming completion',()=>{
   const receipt=assignmentPracticeReceipt({...saved,practiceFocus:{...saved.practiceFocus!,target:'Recover <balanced>.'}},'split-step-rhythm')!,session={drillTitle:'Split <step>',rating:4,elapsedSeconds:90,note:'PRIVATE_NOTES',playerUserId:'PRIVATE_OWNER'},before=JSON.stringify({receipt,session})
   const markup=assignmentPracticeCompletionHtml(receipt,false,session)
