@@ -286,6 +286,17 @@ it('publishes verified production seasons once and scopes registration, refunds 
     expect(await save(owner, next, first)).toEqual({ draft, revision: first })
     await expect(save(owner, first, next)).rejects.toThrow('native_league_checkout_revision_used')
     await db.exec('reset role')
+    const beforeSandboxPreparation=(await db.query('select id from public.tiq_leagues')).rows.length
+    await db.exec(`create or replace function public.apple_purchase_account(p_owner uuid) returns jsonb language sql as $$select jsonb_build_object('sandboxEnabled',false)$$`)
+    await db.exec('set role service_role')
+    const prepareNewSandbox=async()=>(await db.query<{r:unknown}>("select public.native_league_checkout($1,$2,'Sandbox','prepare',$3,$4) r",[owner,first,'99999999-9999-4999-8999-999999999999',next])).rows[0].r
+    expect(await prepareNewSandbox()).toEqual({code:'forbidden'})
+    await db.exec('reset role')
+    await db.exec(await readFile('supabase/migrations/20261201000200_apple_sandbox_league_preparation.sql','utf8'))
+    await db.exec('set role service_role')
+    expect(await prepareNewSandbox()).toMatchObject({state:'pending',start:true})
+    await db.exec('reset role')
+    expect((await db.query('select id from public.tiq_leagues')).rows).toHaveLength(beforeSandboxPreparation)
     await db.query("insert into public.account_deletion_requests(account_id,verified_email,automatic_consent) values ($1,'organizer@example.test',true)", [owner])
     expect(await save(owner, first, next)).toEqual({ code: 'forbidden' })
     expect(await settle()).toEqual({ code: 'forbidden' })

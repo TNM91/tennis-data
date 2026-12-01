@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { GET as getLeague, POST as postLeague } from '../../app/api/mobile/first-party/leagues/publish/route'
 import { GET as getTournament, POST as postTournament } from '../../app/api/mobile/first-party/tournaments/publish/route'
+import { APPLE_ENVIRONMENT_HEADER } from '../apple-purchase-contract'
 
 const mocks = vi.hoisted(() => ({ configuration: vi.fn(), rpc: vi.fn() }))
 
@@ -39,15 +40,16 @@ function endpoint(publish: typeof publishing[number]) {
     's/publish?' + new URLSearchParams({ [publish.query]: draft }))
 }
 
-function prepare(url: URL) {
+function prepare(url: URL, environment?:string) {
   return new Request(url, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json',...(environment?{[APPLE_ENVIRONMENT_HEADER]:environment}:{}) },
     body: JSON.stringify({ action: 'prepare', expected: draft, token, cancelKey }),
   })
 }
 
 it.each(publishing)('allows $name checkout in sandbox mode for an allowlisted owner without live flags', async publish => {
+  vi.stubEnv('APPLE_LEAGUE_SANDBOX_CHECKOUT_ENABLED','true')
   mocks.rpc
     .mockResolvedValueOnce({ data: { ownerId: owner, sandboxEnabled: true } })
     .mockResolvedValueOnce({ data: { state: 'ready' } })
@@ -73,12 +75,31 @@ it.each(publishing)('denies $name checkout when the sandbox grant belongs to ano
   const status = await publish.get(new Request(url))
   const start = await publish.post(prepare(url))
 
-  expect(await status.json()).toMatchObject({ available: false })
-  expect(await start.json()).toMatchObject({ available: false })
+  expect(status.status).toBe(503)
+  expect(start.status).toBe(503)
   expect(mocks.rpc.mock.calls).toEqual([
     ['apple_purchase_account', { p_owner: owner }],
     ['apple_purchase_account', { p_owner: owner }],
   ])
+})
+
+it.each(publishing)('offers $name checkout to an ordinary new account in its native store environment',async publish=>{
+  mocks.configuration.mockReturnValue({mode:'production',environment:'Production'})
+  vi.stubEnv('APPLE_LEAGUE_SANDBOX_CHECKOUT_ENABLED','true')
+  vi.stubEnv('APPLE_LEAGUE_PURCHASES_ENABLED','true')
+  vi.stubEnv('APPLE_TOURNAMENT_PURCHASES_ENABLED','true')
+  for(const environment of ['Sandbox','Production']){
+    mocks.rpc.mockReset().mockResolvedValueOnce({data:{ownerId:owner,sandboxEnabled:false}})
+      .mockResolvedValueOnce({data:{state:'pending',token,start:true}})
+    const result=await publish.post(prepare(endpoint(publish),environment))
+    expect(result.status).toBe(200)
+    expect(await result.json()).toMatchObject({environment,available:true,checkout:{state:'pending',token}})
+    expect(mocks.rpc).toHaveBeenLastCalledWith('native_'+publish.name+'_checkout',expect.objectContaining({p_owner:owner,p_environment:environment}))
+    expect(mocks.rpc.mock.calls).toHaveLength(2)
+  }
+  mocks.rpc.mockClear()
+  expect((await publish.post(prepare(endpoint(publish),'Unknown'))).status).toBe(400)
+  expect(mocks.rpc).not.toHaveBeenCalled()
 })
 
 it.each(publishing)('does not start a live $name checkout when its production flag is unset', async publish => {
