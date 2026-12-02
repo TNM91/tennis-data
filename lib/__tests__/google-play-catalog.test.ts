@@ -56,6 +56,18 @@ describe('approved U.S. Google Play catalog', () => {
       expect(inspectGoogleCatalogProduct(GOOGLE_PLAY_PRODUCTS[1], data).issues).toContain('unsupported_plan')
     }
   })
+  it.each([undefined, ''])('accepts Google\'s no-offer representation %s without changing draft activation checks', legacyCompatibleSubscriptionOfferId => {
+    const product = GOOGLE_PLAY_PRODUCTS[0], data = fixture(product)
+    plan(data).autoRenewingBasePlanType = {billingPeriodDuration: 'P1M', legacyCompatible: true, legacyCompatibleSubscriptionOfferId}
+    expect(inspectGoogleCatalogProduct(product, data).ready).toBe(true)
+    plan(data).state = 'DRAFT'
+    expect(inspectGoogleCatalogProduct(product, data).issues).toEqual(['plan_inactive'])
+  })
+  it.each(['introductory-offer', null, false, 0])('rejects a real or malformed legacy offer %s', legacyCompatibleSubscriptionOfferId => {
+    const product = GOOGLE_PLAY_PRODUCTS[0], data = fixture(product)
+    plan(data).autoRenewingBasePlanType = {billingPeriodDuration: 'P1M', legacyCompatibleSubscriptionOfferId}
+    expect(inspectGoogleCatalogProduct(product, data).issues).toContain('unsupported_plan')
+  })
 })
 
 describe('bounded read-only catalog inspection', () => {

@@ -36,7 +36,9 @@ export function inspectGoogleCatalogProduct(product: GooglePlayProduct, value: u
   if (plan.state !== 'ACTIVE') issues.add('plan_inactive')
   if (subscription) {
     const renewing = record(plan.autoRenewingBasePlanType)
-    if (!renewing || renewing.billingPeriodDuration !== 'P1M' || renewing.legacyCompatibleSubscriptionOfferId !== undefined || plan.prepaidBasePlanType !== undefined || plan.installmentsBasePlanType !== undefined || plan.transitionTargetConfig !== undefined) issues.add('unsupported_plan')
+    // Google returns an empty string when no legacy-compatible offer exists.
+    const noLegacyOffer = renewing?.legacyCompatibleSubscriptionOfferId === undefined || renewing.legacyCompatibleSubscriptionOfferId === ''
+    if (!renewing || renewing.billingPeriodDuration !== 'P1M' || !noLegacyOffer || plan.prepaidBasePlanType !== undefined || plan.installmentsBasePlanType !== undefined || plan.transitionTargetConfig !== undefined) issues.add('unsupported_plan')
   } else {
     const buy = record(plan.buyOption)
     if (!buy || buy.multiQuantityEnabled !== undefined && buy.multiQuantityEnabled !== false || plan.rentOption !== undefined) issues.add('unsupported_plan')
