@@ -11,6 +11,27 @@ import {eventTarget as target} from './fixtures/google-event-ledger'
 const owner='11111111-1111-4111-8111-111111111111',other='22222222-2222-4222-8222-222222222222',product='com.tenaceiq.app.pro.monthly'
 const token='synthetic-production-google-pro-token',hash=createHash('sha256').update(token).digest('hex')
 afterEach(()=>vi.unstubAllEnvs())
+it('unblocks expired legacy license tests without weakening production renewal safeguards',async()=>{
+ const f=await googleLifecycleLedgerFixture()
+ try{
+  const account=await f.rpc<{accountId:string}>('google_purchase_account',[owner]),now=Date.now()
+  async function save(environment:'Test'|'Production',tokenHash:string){
+   const operation=crypto.randomUUID(),claim=await f.rpc<{lease:string}>('google_purchase_claim',[owner,operation,'e'.repeat(64),tokenHash])
+   expect(await f.rpc('google_purchase_save',[owner,operation,claim.lease,{productId:product,kind:'pro',subscriptionState:'SUBSCRIPTION_STATE_ACTIVE',tokenHash,accountId:account.accountId,profileId:null,environment,active:true,acknowledged:true,consumed:false,expiresAt:now+60000,purchasedAt:now-60000,linkedTokenHash:null}])).toMatchObject({ok:true})
+   expect(await f.rpc('google_purchase_settle',[owner,operation,claim.lease,true])).toMatchObject({ok:true})
+   await f.rpc('google_purchase_release',[owner,operation,claim.lease])
+  }
+  await save('Test','a'.repeat(64))
+  expect(await f.rpc('google_purchase_access',[owner])).toMatchObject({purchaseBlocked:true})
+  await f.db.exec("reset role;update tenaceiq_google.purchases set expires_at=now()-interval '1 second';set role service_role")
+  expect(await f.rpc('google_purchase_access',[owner])).toMatchObject({proExpiresAt:null,purchaseBlocked:false})
+  await f.db.exec('reset role');await f.db.query('update tenaceiq_google.accounts set test_enabled=false,production_enabled=true where owner_id=$1',[owner]);await f.db.exec('set role service_role')
+  await save('Production','b'.repeat(64))
+  await f.db.exec("reset role;update tenaceiq_google.purchases set expires_at=now()-interval '1 second';set role service_role")
+  expect(await f.rpc('google_purchase_access',[owner])).toMatchObject({proExpiresAt:null,purchaseBlocked:true})
+  expect(await f.rpc('account_erasure_catalog_ready')).toBe(true)
+ }finally{await f.db.close()}
+},30000)
 it('keeps lifecycle tokens private, preserves all existing audits and cascades encrypted records on deletion',async()=>{
  const f=await googleLifecycleLedgerFixture()
  try{
