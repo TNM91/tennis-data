@@ -24,7 +24,7 @@ async function handle(request: Request) {
     const product = googlePlayProduct(body ? body.productId : params.get('productId'))
     const targetId = body ? body.targetId : params.get('targetId')
     if (!product || product.type !== 'inapp' || !appleUuid(targetId)) return accountResponse({ ok: false, code: 'invalid_request' }, 400)
-    const common = { googleEvents: 1, ownerId: ctx.owner, productId: product.id, targetId, environment: 'Test' }
+    const common = { googleEvents: 1, ownerId: ctx.owner, accountId: ctx.accountId, productId: product.id, targetId, environment: 'Test' }
     if (body?.action === 'reconcile' && Object.keys(body).length === 5) {
       if (!appleUuid(body.operationId) || !googlePurchaseToken(body.purchaseToken)) return accountResponse({ ok: false, code: 'invalid_request' }, 400)
       const receipt = await fulfillGoogleEvent({ ownerId: ctx.owner, accountId: ctx.accountId, config: ctx.config }, {
@@ -48,10 +48,10 @@ async function handle(request: Request) {
     if (!['ready', 'setup', 'pending', 'paid', 'refunded'].includes(value.state)) return unavailable()
     if (['pending', 'paid', 'refunded'].includes(value.state) && (value.ownerId !== ctx.owner || value.targetId !== targetId ||
       value.productId !== product.id || value.accountId !== ctx.accountId || value.environment !== 'Test' ||
-      !googleBinding(value.profileId) || !appleUuid(value.attemptId) || typeof value.start !== 'boolean')) return unavailable()
+      !googleBinding(value.profileId) || !appleUuid(value.attemptId) || typeof value.start !== 'boolean' || typeof value.settled !== 'boolean')) return unavailable()
     return accountResponse({ ...common, ok: true, enabled: true, checkout: {
       state: value.state, ...(['pending', 'paid', 'refunded'].includes(value.state) ? {
-        attemptId: value.attemptId, accountId: value.accountId, profileId: value.profileId, start: value.start,
+        attemptId: value.attemptId, accountId: value.accountId, profileId: value.profileId, start: value.start, settled: value.settled,
       } : {}),
     } })
   } catch (error) {

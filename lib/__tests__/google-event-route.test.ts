@@ -22,7 +22,7 @@ const request = (body?: unknown) => new Request(body ? url : url + '?' + new URL
   ...(body ? { body: JSON.stringify(body) } : {}),
 })
 function fixture() {
-  let value: Record<string, unknown> = { ok: true, state: 'pending', ownerId: owner, targetId: target, productId, accountId, profileId, attemptId, environment: 'Test', start: true,
+  let value: Record<string, unknown> = { ok: true, state: 'pending', ownerId: owner, targetId: target, productId, accountId, profileId, attemptId, environment: 'Test', start: true, settled: false,
     snapshot: { privateOrganizerDetails: 'never forwarded' } }
   const rpc = vi.fn<(name: string, args: Record<string, unknown>) => Promise<{ data: Record<string, unknown>; error: null }>>(async () => ({ data: value, error: null }))
   const config = { mode: 'test', key: 'synthetic-server-only-key', email: 'synthetic-server-only-account' }

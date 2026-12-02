@@ -30,7 +30,7 @@ const nativeError=(value:unknown)=>{
 const uuid=(value:unknown):value is string=>typeof value==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value)
 const tokenHash=async(token:string)=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(token))),b=>b.toString(16).padStart(2,'0')).join('')
 
-export function createGooglePlayPurchases(client:SupabaseClient,fulfillment:GooglePlayFulfillment,options:{store?:GooglePlayStore;platform?:string;available?:boolean;autoRecover?:boolean}={}){
+export function createGooglePlayPurchases(client:SupabaseClient,fulfillment:GooglePlayFulfillment,options:{store?:GooglePlayStore;platform?:string;available?:boolean;autoRecover?:boolean;productIds?:readonly string[]}={}){
  const platform=options.platform??Capacitor.getPlatform(),store=options.store??NativeGooglePlay
  const available=platform==='android'&&(options.available??Capacitor.isPluginAvailable('TiqGooglePurchases'))
  let owner:string|null=null,epoch=0,disposed=false,busy=false,refreshRequested=false,handle:PluginListenerHandle|undefined
@@ -72,6 +72,7 @@ export function createGooglePlayPurchases(client:SupabaseClient,fulfillment:Goog
   const rows=data.transactions as GooglePlayTransaction[],seen=new Set<string>();let restored=0,pending=0,foreign=0
   for(const tx of rows){if(seen.has(tx.purchaseToken))fail();seen.add(tx.purchaseToken)}
   for(const tx of rows){
+   if(options.productIds&&!options.productIds.includes(tx.productId))continue
    if(tx.accountId!==account.accountId){foreign++;continue}
    if(tx.state==='pending'){pending++;continue}
    if(await deliver(expected,visit,tx))restored++
@@ -102,7 +103,7 @@ export function createGooglePlayPurchases(client:SupabaseClient,fulfillment:Goog
   },
   recover,
   async product(expected:string,productId:string){
-   const product=googlePlayProduct(productId);if(!product)fail()
+   const product=googlePlayProduct(productId);if(!product||options.productIds&&!options.productIds.includes(productId))fail()
    return exclusive(expected,async visit=>{
     const account=await context(expected,visit);if(!account.canPurchase)fail('google_existing_access')
     const data=record(await native(()=>store.products({productId}),expected,visit))
@@ -114,7 +115,7 @@ export function createGooglePlayPurchases(client:SupabaseClient,fulfillment:Goog
   },
   async purchase(expected:string,productId:string,targetId:string|null=null){
    const product=googlePlayProduct(productId)
-   if(!product||(product.kind==='pro'?targetId!==null:!uuid(targetId)))fail()
+   if(!product||options.productIds&&!options.productIds.includes(productId)||(product.kind==='pro'?targetId!==null:!uuid(targetId)))fail()
    return exclusive(expected,async visit=>{
     const recovered=await recoverInside(expected,visit)
     if(recovered.transactions.some(tx=>tx.productId===productId&&tx.state==='pending'))return 'pending' as const

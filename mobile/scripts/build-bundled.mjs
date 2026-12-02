@@ -6,6 +6,7 @@ import { mkdir, copyFile, writeFile, readFile, rm } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import {nativeBundleTarget} from './native-bundle-target.mjs'
 import {nativeMembershipAdapter} from './native-membership-adapter.mjs'
+import {nativeCompetitionPublishAdapter} from './native-competition-publish-adapter.mjs'
 
 const root = new URL('../', import.meta.url)
 const {preview,fullApp,firstParty,tournamentPractice,android,distribution,capacitorConfig} = nativeBundleTarget(process.argv.slice(2))
@@ -18,7 +19,7 @@ const result = await build({
   define:{TIQ_FIRST_PARTY_BUILD:String(firstParty),TIQ_TOURNAMENT_PRACTICE:String(tournamentPractice)},
   metafile:firstParty,
   write:!firstParty,
-  plugins:[nativeMembershipAdapter(android),nativeWebsiteAdapters()],
+  plugins:[nativeMembershipAdapter(android),nativeCompetitionPublishAdapter(android),nativeWebsiteAdapters()],
 })
 if (firstParty) {
   const inputs = Object.values(result.metafile.outputs).flatMap(file => Object.entries(file.inputs))
@@ -31,6 +32,9 @@ if (firstParty) {
   const hasGoogleMembership = inputs.some(([name,input])=>/(?:^|\/)google-memberships\.ts$/.test(name)&&input.bytesInOutput>0)
   const hasAppleMembership = inputs.some(([name,input])=>/(?:^|\/)apple-memberships\.ts$/.test(name)&&input.bytesInOutput>0)
   if(hasGoogleMembership!==android||hasAppleMembership===android)throw Error('The membership screen does not match the native platform.')
+  const googleEvents=inputs.some(([name,input])=>/(?:^|\/)competition-publish-google\.ts$/.test(name)&&input.bytesInOutput>0)
+  const appleEvents=inputs.some(([name,input])=>/(?:^|\/)competition-publish\.ts$/.test(name)&&input.bytesInOutput>0)
+  if(googleEvents!==android||appleEvents===android)throw Error('Event checkout does not match the native platform.')
   await mkdir(output,{recursive:true})
   for(const file of result.outputFiles)await writeFile(file.path,file.contents)
 }

@@ -17,7 +17,7 @@ export function parseGoogleMembershipContext(value:unknown,owner:string):GoogleM
 type Controller=ReturnType<typeof createGooglePlayPurchases>
 type AppEvents=Pick<typeof App,'addListener'>
 export function createGoogleMembershipService(client:SupabaseClient,options:{fulfillment?:GooglePlayFulfillment;controller?:Controller;app?:AppEvents}={}){
- const fulfillment=options.fulfillment??googlePlayFulfillment(client),controller=options.controller??createGooglePlayPurchases(client,fulfillment),events=options.app??App
+ const fulfillment=options.fulfillment??googlePlayFulfillment(client),controller=options.controller??createGooglePlayPurchases(client,fulfillment,{productIds:[GOOGLE_PLAY_PRODUCTS[0].id]}),events=options.app??App
  let owner:string|null=null,epoch=0,disposed=false,handle:PluginListenerHandle|undefined
  if(controller.available)void events.addListener('appStateChange',({isActive})=>{if(isActive&&owner&&!disposed&&!controller.isBusy())void controller.recover(owner).catch(()=>{})}).then(listener=>{if(disposed)void listener.remove();else handle=listener}).catch(()=>{})
  return {...controller,

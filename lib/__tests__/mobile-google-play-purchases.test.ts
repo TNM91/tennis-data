@@ -19,6 +19,15 @@ function setup(){
 }
 
 describe('Google native purchase delivery',()=>{
+ it('lets a Pro-only controller restore membership while leaving event transactions to their own checkout',async()=>{
+  const f=setup();f.service.dispose();const proTx=transaction(),eventTx={...transaction(league.id),purchaseToken:'synthetic-event-token-separate'}
+  f.store.pending.mockResolvedValue({transactions:[proTx,eventTx]})
+  const service=createGooglePlayPurchases(f.client,f.fulfillment,{store:f.store,platform:'android',available:true,autoRecover:false,productIds:[pro.id]});service.setOwner(a)
+  expect(await service.recover(a)).toMatchObject({restored:1})
+  expect(f.fulfillment.reconcile).toHaveBeenCalledExactlyOnceWith(a,proTx,expect.any(String))
+  await expect(service.purchase(a,league.id,target)).rejects.toThrow()
+  service.dispose()
+ })
  it('does not install listeners or call Android billing on iOS even when available is incorrectly requested',async()=>{
   const f=setup();f.service.dispose();const store={...f.store,addListener:vi.fn()}
   const ios=createGooglePlayPurchases(f.client,f.fulfillment,{store,platform:'ios',available:true});ios.setOwner(a)

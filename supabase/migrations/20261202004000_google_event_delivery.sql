@@ -92,7 +92,8 @@ begin
    return jsonb_build_object('ok',true,'state','ready');
   end if;
   return jsonb_build_object('ok',true,'state',c.state,'attemptId',c.id,'profileId',c.profile_id,'accountId',c.account_id,
-   'ownerId',c.owner_id,'productId',c.product_id,'targetId',c.target_id,'environment',c.environment,'start',false);
+   'ownerId',c.owner_id,'productId',c.product_id,'targetId',c.target_id,'environment',c.environment,'start',false,
+   'settled',coalesce((select p.settled from tenaceiq_google_events.purchases p where p.checkout_id=c.id),false));
  end if;
  -- Lock the same validated organizer records that the website and iOS use.
  if p_product='com.tenaceiq.app.league.publish' then
@@ -122,7 +123,7 @@ begin
   return jsonb_build_object('ok',false,'status',409);
  end if;
  return jsonb_build_object('ok',true,'state',c.state,'attemptId',c.id,'profileId',c.profile_id,'accountId',c.account_id,
-  'ownerId',c.owner_id,'productId',c.product_id,'targetId',c.target_id,'environment',c.environment,'start',true);
+  'ownerId',c.owner_id,'productId',c.product_id,'targetId',c.target_id,'environment',c.environment,'start',true,'settled',false);
 end $$;
 
 create function public.google_event_claim(p_owner uuid,p_account text,p_product text,p_target uuid,p_operation uuid,p_token_hash text,p_fingerprint text) returns jsonb
