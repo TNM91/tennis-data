@@ -63,7 +63,7 @@ export function mountGoogleMemberships(host:HTMLElement,client:SupabaseClient,ow
    let offer='',priceError:unknown
    if(context.active){pendingApproval=false;needsSync=false;offer='<p class="google-pro-active">Pro is active</p><p>Captain and Coach tools are available.</p>'}
    else if(context.otherAccess)offer='<p>Your current membership already includes paid tools. Manage it before starting another subscription.</p>'
-   else if(context.manageRequired)offer='<p>Review your Google Play subscription to check payment or resume Pro.</p>'
+   else if(context.manageRequired)offer='<p>Review or restore your Google Play purchase to check your access.</p>'
    else if(pendingApproval||needsSync)offer='<p>Restore your existing purchase before starting another subscription.</p>'
    else if(context.canPurchase){
     if(service.isBusy()){needsReload=true;offer='<p>Checking earlier Google Play purchases…</p>'}
