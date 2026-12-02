@@ -9,6 +9,8 @@ export const ACCOUNT_DELETION_SUMMARY = 'Open Account → Delete account. Verify
 
 export const APPLE_PURCHASE_PRIVACY_SUMMARY = 'Apple handles payment for iPhone memberships. We keep purchase identifiers, the selected plan, and subscription status linked to your TenAceIQ account to verify access and restore purchases. We do not receive your payment card number from Apple. You can manage or cancel an Apple membership in your Apple subscription settings.'
 
+export const GOOGLE_PURCHASE_PRIVACY_SUMMARY = 'Google Play handles payment for Android memberships and event purchases. We keep purchase identifiers, the selected product, and purchase or subscription status linked to your TenAceIQ account to verify access and restore purchases. We do not receive your payment card number from Google Play. You can manage or cancel a Google Play membership in your Google Play subscription settings.'
+
 export const ACCOUNT_PRIVACY_SECTIONS = [
   {
     title: 'Your tennis account',
