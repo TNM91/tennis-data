@@ -5,6 +5,7 @@ Android purchases use Google Play's canonical purchase API, the existing Vercel 
 ## Activation
 
 1. Apply `20261202005000_google_purchase_lifecycle.sql` after the existing Google event migration. Its transaction checks the Google event and account-erasure catalogs before and after the change.
+   Apply `20261202006000_google_legacy_test_recovery.sql` as well when upgrading earlier license-test accounts. Expired Test receipts without retained tokens can start checkout again; Production, retained, held, and paused subscriptions keep their canonical recovery safeguards.
 2. Save a cryptographically random 32-byte key as the sensitive, server-only `GOOGLE_PLAY_TOKEN_ENCRYPTION_KEY` (64 lowercase hex characters). Preserve an encrypted recovery copy. Never put the key in Git, a public environment variable, the app, or logs.
 3. Set `GOOGLE_PLAY_LIFECYCLE_ENABLED=true` on the backend. Deploy once through the normal verified `master` release.
 4. Test purchase, restore, cancellation, expiry, renewal with the app closed, and refund/revocation using Google license-test purchases. Keep `GOOGLE_PLAY_PURCHASE_MODE=test` until acceptance checks pass.

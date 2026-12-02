@@ -10,6 +10,7 @@ export async function googleLifecycleLedgerFixture(){
    create table private.native_tournament_purchases(token uuid primary key,owner_id uuid,event_id uuid,environment text,status text);
   `)
   await f.db.exec(await readFile(new URL('../../../supabase/migrations/20261202005000_google_purchase_lifecycle.sql',import.meta.url),'utf8'))
+  await f.db.exec(await readFile(new URL('../../../supabase/migrations/20261202006000_google_legacy_test_recovery.sql',import.meta.url),'utf8'))
   await f.db.exec('set role service_role')
   const failures:string[]=[]
   const service={async rpc(name:string,args:Record<string,unknown>={}){
