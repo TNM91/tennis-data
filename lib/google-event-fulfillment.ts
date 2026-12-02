@@ -5,6 +5,7 @@ import { googleBinding, googlePlayProduct, googlePurchaseToken } from './google-
 import { googlePurchaseReader, type GooglePlayConfiguration } from './google-play-server'
 import { googleEventSettlement, type GoogleSavedEventPermit } from './google-event-settlement'
 import type { GooglePurchaseExpectation, VerifiedGooglePurchase } from './google-play-verification'
+import {googleLifecycleConfiguration,rememberGooglePurchase} from './google-purchase-tokens'
 
 type EventIdentity = {
   ownerId: string
@@ -13,7 +14,7 @@ type EventIdentity = {
   accountId: string
   profileId: string
   tokenHash: string
-  environment: 'Test'
+  environment: 'Test'|'Production'
 }
 export type GoogleEventLease = EventIdentity & { lease: string; delivered: boolean }
 export type GoogleEventReceipt = EventIdentity & {
@@ -21,6 +22,7 @@ export type GoogleEventReceipt = EventIdentity & {
   active: boolean
   consumed: boolean
   settled: boolean
+  publicId?:string|null
 }
 export type GoogleEventClaim = {
   ownerId: string
@@ -46,7 +48,7 @@ type Delivery = {
   verify: (expected: GooglePurchaseExpectation) => Promise<VerifiedGooglePurchase>
   consume: (token: string, permit: GoogleSavedEventPermit) => Promise<void>
 }
-export type GoogleEventContext = { ownerId: string; accountId: string; config: GooglePlayConfiguration }
+export type GoogleEventContext = { ownerId: string; accountId: string; config: GooglePlayConfiguration;environment?:'Test'|'Production';service?:import('@supabase/supabase-js').SupabaseClient }
 export type GoogleEventRequest = { targetId: string; productId: string; operationId: string; purchaseToken: string }
 export class GoogleEventStoreError extends Error {
   constructor(readonly status: 403 | 409 | 429 | 503) {
@@ -64,14 +66,15 @@ function receiptMatches(value: GoogleEventReceipt, lease: GoogleEventLease, acti
     typeof value.consumed === 'boolean' && typeof value.settled === 'boolean'
 }
 
-// Only server-approved license-test accounts can enter this path. Production
-// remains closed until public event delivery and refund notifications are ready.
+// Canonical environment and account bindings must match the durable checkout.
+// Persist encrypted recovery before provider settlement or public delivery.
 export async function fulfillGoogleEvent(
   context: GoogleEventContext, request: GoogleEventRequest, store: GoogleEventStore,
   delivery: Delivery = { verify: googlePurchaseReader(context.config).verify, consume: googleEventSettlement(context.config).consume },
 ): Promise<GoogleEventReceipt> {
   const product = googlePlayProduct(request?.productId)
-  if (context.config.mode !== 'test' || !appleUuid(context.ownerId) || !googleBinding(context.accountId) ||
+  const environment=context.environment??(context.config.mode==='test'?'Test':'Production')
+  if (context.config.mode==='production'&&!googleLifecycleConfiguration() || !appleUuid(context.ownerId) || !googleBinding(context.accountId) ||
       !product || product.type !== 'inapp' || !appleUuid(request.targetId) || !appleUuid(request.operationId) ||
       !googlePurchaseToken(request.purchaseToken)) throw Error('google_event_unavailable')
 
@@ -84,17 +87,17 @@ export async function fulfillGoogleEvent(
   let lease: GoogleEventLease | null = null
   try {
     const claimed = await store.claim(claim)
-    if (!sameIdentity(claimed, { ...claim, profileId: claimed?.profileId, environment: 'Test' }) ||
+    if (!sameIdentity(claimed, { ...claim, profileId: claimed?.profileId, environment }) ||
         !googleBinding(claimed.profileId) || !appleUuid(claimed.lease) || typeof claimed.delivered !== 'boolean') {
       throw Error('google_event_unavailable')
     }
     lease = claimed
     const verified = await delivery.verify({
       productId: product.id, purchaseToken: request.purchaseToken, accountId: context.accountId,
-      profileId: lease.profileId, allowTest: true,
+      profileId: lease.profileId, allowTest: environment==='Test',
     })
     if (verified.productId !== product.id || verified.kind !== product.kind || verified.tokenHash !== tokenHash ||
-        verified.accountId !== context.accountId || verified.profileId !== lease.profileId || verified.environment !== 'Test' ||
+        verified.accountId !== context.accountId || verified.profileId !== lease.profileId || verified.environment !== environment ||
         verified.subscriptionState !== null || verified.expiresAt !== null || verified.linkedTokenHash !== null ||
         typeof verified.active !== 'boolean' || typeof verified.consumed !== 'boolean' ||
         verified.consumed && !verified.acknowledged) throw Error('google_purchase_mismatch')
@@ -105,6 +108,8 @@ export async function fulfillGoogleEvent(
     const saved = await store.save({ claim, lease, evidence: verified })
     if (!receiptMatches(saved, lease, verified.active) || verified.consumed && !saved.consumed ||
         saved.consumed && !verified.consumed && !lease.delivered) throw Error('google_event_unavailable')
+    if(context.service)await rememberGooglePurchase(context.service,{...lease},request.purchaseToken,claim.operationId,lease.lease)
+    else if(environment==='Production')throw Error('google_event_unavailable')
     let consumed = saved.consumed || verified.consumed
     if (saved.active && !consumed) {
       await delivery.consume(request.purchaseToken, { ...lease, saved: true, active: true })
