@@ -48,11 +48,20 @@ describe('Google canonical purchase verification',()=>{
   expect(()=>verifiedGooglePurchase(subscription(patch),expected(),now)).toThrow('google_purchase_mismatch')
  })
  it('rejects unapproved subscription plans, trials, mixed products and malformed linked tokens',()=>{
-  for(const patch of [{productId:league.id},{offerDetails:{basePlanId:'annual'}},{offerDetails:{basePlanId:'monthly',offerId:'trial'}},{autoRenewingPlan:{autoRenewEnabled:'true'}},{expiryTime:'invalid'}]){
+  for(const patch of [{productId:league.id},{offerDetails:{basePlanId:'annual'}},{offerDetails:{basePlanId:'monthly',offerId:'trial'}},{autoRenewingPlan:{autoRenewEnabled:'true'}},{autoRenewingPlan:{autoRenewEnabled:null}},{expiryTime:'invalid'}]){
    const data=subscription();Object.assign(data.lineItems[0],patch);expect(()=>verifiedGooglePurchase(data,expected(),now)).toThrow('google_purchase_mismatch')
   }
   expect(()=>verifiedGooglePurchase(subscription({linkedPurchaseToken:purchaseToken}),expected(),now)).toThrow('google_purchase_mismatch')
   expect(verifiedGooglePurchase(subscription({linkedPurchaseToken:'fake-linked-purchase-token'}),expected(),now).linkedTokenHash).toMatch(/^[a-f0-9]{64}$/)
+ })
+ it('accepts Google omitted-false auto-renew without reviving an expired or refunded subscription',()=>{
+  const cancelled=subscription({subscriptionState:'SUBSCRIPTION_STATE_CANCELED'})
+  Object.assign(cancelled.lineItems[0],{autoRenewingPlan:{}})
+  expect(verifiedGooglePurchase(cancelled,expected(),now).active).toBe(true)
+  const expired=subscription({subscriptionState:'SUBSCRIPTION_STATE_EXPIRED',testPurchase:{}})
+  Object.assign(expired.lineItems[0],{autoRenewingPlan:{},expiryTime:new Date(now-1000).toISOString()})
+  expect(verifiedGooglePurchase(expired,{...expected(),allowTest:true},now)).toMatchObject({active:false,environment:'Test',acknowledged:false})
+  expect(()=>verifiedGooglePurchase({...expired,externalAccountIdentifiers:{obfuscatedExternalAccountId:'c'.repeat(64)}},{...expected(),allowTest:true},now)).toThrow('google_purchase_mismatch')
  })
  it('requires a single non-rental, released, single-quantity event with the correct product and purchase option',()=>{
   for(const patch of [{quantity:2},{quantity:'1'},{refundableQuantity:2},{refundableQuantity:'1'},{purchaseOptionId:'other'},{rentOfferDetails:{}},{preorderOfferDetails:{}},{offerId:'sale'},{consumptionState:'unknown'}]){
