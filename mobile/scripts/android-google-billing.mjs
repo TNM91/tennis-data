@@ -5,9 +5,11 @@ import {fileURLToPath} from 'node:url'
 export const googleBillingVersion='9.1.0'
 export function googleBillingGradle(source){
  const dependency=`implementation "com.android.billingclient:billing:${googleBillingVersion}"`
- if(source.includes(dependency))return source
- if(source.includes('com.android.billingclient:billing:')||!source.includes('dependencies {'))throw Error('Review the Android billing dependency before preparing.')
- return source.replace('dependencies {','dependencies {\n    '+dependency)
+ const testDependency='testImplementation "org.json:json:20250517"'
+ if(!source.includes('dependencies {')||!source.includes(dependency)&&source.includes('com.android.billingclient:billing:')||!source.includes(testDependency)&&source.includes('org.json:json:'))throw Error('Review the Android billing dependency before preparing.')
+ let result=source.includes(dependency)?source:source.replace('dependencies {','dependencies {\n    '+dependency)
+ if(!result.includes(testDependency))result=result.replace('dependencies {','dependencies {\n    '+testDependency)
+ return result
 }
 export async function googleBillingJava(){
  const compiled=await build({entryPoints:[fileURLToPath(new URL('../../lib/google-play-products.ts',import.meta.url))],bundle:true,platform:'node',format:'esm',write:false})

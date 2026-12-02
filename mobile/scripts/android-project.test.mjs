@@ -42,10 +42,11 @@ test('Gradle preparation preserves unknown projects rather than patching an unre
 })
 
 test('Google billing has one pinned SDK dependency and refuses an unexpected dependency version',()=>{
- const expected='dependencies {\n    implementation "com.android.billingclient:billing:'+googleBillingVersion+'"\n}'
+ const expected='dependencies {\n    testImplementation "org.json:json:20250517"\n    implementation "com.android.billingclient:billing:'+googleBillingVersion+'"\n}'
  assert.equal(googleBillingGradle('dependencies {\n}'),expected)
  assert.equal(googleBillingGradle(expected),expected)
  assert.throws(()=>googleBillingGradle('dependencies {implementation "com.android.billingclient:billing:1.0.0"}'))
+ assert.throws(()=>googleBillingGradle('dependencies {testImplementation "org.json:json:other"}'))
 })
 
 test('the native Google catalog derives approved prices and exposes no client acknowledgement or consumption',async()=>{

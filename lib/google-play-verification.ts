@@ -39,7 +39,8 @@ export function verifiedGooglePurchase(value:unknown,expected:GooglePurchaseExpe
  if(subscription){
   if(!Array.isArray(data.lineItems)||data.lineItems.length!==1)return mismatch()
   const line=object(data.lineItems[0]),offer=object(line.offerDetails),plan=object(line.autoRenewingPlan)
-  if(line.productId!==product.id||offer.basePlanId!==product.basePlanId||offer.offerId!==undefined||typeof plan.autoRenewEnabled!=='boolean'||line.prepaidPlan!==undefined)return mismatch()
+  // Google omits the protobuf boolean when auto-renew is false.
+  if(line.productId!==product.id||offer.basePlanId!==product.basePlanId||offer.offerId!==undefined||plan.autoRenewEnabled!==undefined&&typeof plan.autoRenewEnabled!=='boolean'||line.prepaidPlan!==undefined)return mismatch()
   if(!GOOGLE_SUBSCRIPTION_STATES.some(state=>state===data.subscriptionState))return mismatch()
   subscriptionState=data.subscriptionState as GoogleSubscriptionState
   if(data.subscriptionState==='SUBSCRIPTION_STATE_PENDING')throw new GooglePurchaseVerificationError('google_purchase_pending')

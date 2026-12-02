@@ -20,6 +20,8 @@ assert.equal(hash(await readFile(new URL('../../public/brand/approved/TiQ_AppIco
 assert.match(await read('app/src/main/java/com/tenaceiq/app/MainActivity.java'),/setWebContentsDebuggingEnabled\(BuildConfig\.DEBUG\)/)
 assert.ok(gradle.includes(`implementation "com.android.billingclient:billing:${googleBillingVersion}"`))
 assert.equal(await read('app/src/main/java/com/tenaceiq/app/TiqGooglePurchases.java'),await googleBillingJava())
+assert.ok(gradle.includes('testImplementation "org.json:json:20250517"'))
+assert.deepEqual(await readFile(resolve(project,'app/src/test/java/com/tenaceiq/app/TiqGooglePurchasesTest.java')),await readFile(new URL('../android-native/TiqGooglePurchasesTest.java',import.meta.url)))
 const activity=await read('app/src/main/java/com/tenaceiq/app/MainActivity.java')
 let firebase=null
 try { firebase=await readFile(resolve(project,'app/google-services.json')) } catch(error) { if(error?.code!=='ENOENT')throw error }

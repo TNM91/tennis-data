@@ -30,6 +30,7 @@ const files={
   'app/src/main/AndroidManifest.xml':androidManifest,
   'app/src/main/java/com/tenaceiq/app/MainActivity.java':androidMainActivity,
   'app/src/main/java/com/tenaceiq/app/TiqGooglePurchases.java':await googleBillingJava(),
+  'app/src/test/java/com/tenaceiq/app/TiqGooglePurchasesTest.java':await readFile(new URL('../android-native/TiqGooglePurchasesTest.java',import.meta.url)),
   'app/src/main/res/xml/data_extraction_rules.xml':androidDataExtraction,
   'app/src/main/res/values/tenaceiq_launcher.xml':'<resources><color name="tenaceiq_launcher_background">#061326</color><color name="tenaceiq_accent">#b5eb46</color></resources>\n',
   'app/src/main/res/values/styles.xml':androidStyles,

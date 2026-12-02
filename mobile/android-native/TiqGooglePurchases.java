@@ -38,6 +38,12 @@ public class TiqGooglePurchases extends Plugin {
         /* TIQ_PRODUCT_SPECS */
     }
     private static boolean binding(String value) { return value!=null && value.matches("[0-9a-f]{64}"); }
+    static String profileIdentity(AccountIdentifiers account, boolean subscription) {
+        String profile=account==null?null:account.getObfuscatedProfileId();
+        // Billing 9.1 uses JSONObject.optString: an absent profile becomes "".
+        // Only Pro has no profile. Events must keep their required binding.
+        return subscription && "".equals(profile)?null:profile;
+    }
     private static String failure(int code) {
         if(code==BillingClient.BillingResponseCode.ITEM_ALREADY_OWNED) return "google_existing_purchase";
         if(code==BillingClient.BillingResponseCode.BILLING_UNAVAILABLE || code==BillingClient.BillingResponseCode.FEATURE_NOT_SUPPORTED) return "google_store_unavailable";
@@ -144,8 +150,8 @@ public class TiqGooglePurchases extends Plugin {
         List<String> products=purchase.getProducts();
         if(products.size()!=1 || !specs.containsKey(products.get(0)) || purchase.getQuantity()!=1) return null;
         AccountIdentifiers account=purchase.getAccountIdentifiers();
-        String owner=account==null?null:account.getObfuscatedAccountId(),profile=account==null?null:account.getObfuscatedProfileId();
         Spec spec=specs.get(products.get(0));
+        String owner=account==null?null:account.getObfuscatedAccountId(),profile=profileIdentity(account,BillingClient.ProductType.SUBS.equals(spec.type));
         if(!binding(owner) || (BillingClient.ProductType.INAPP.equals(spec.type)?!binding(profile):profile!=null)) return null;
         String state=purchase.getPurchaseState()==Purchase.PurchaseState.PURCHASED?"purchased":purchase.getPurchaseState()==Purchase.PurchaseState.PENDING?"pending":null;
         if(state==null || purchase.getPurchaseToken()==null || !purchase.getPurchaseToken().matches("[\\x21-\\x7e]{16,4096}")) return null;
