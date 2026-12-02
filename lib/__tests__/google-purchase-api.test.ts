@@ -28,6 +28,16 @@ it('exposes only the Pro license-test catalog and no credentials',async()=>{
  expect(response.headers.get('cache-control')).toContain('no-store');expect(data).toMatchObject({enabled:true,ownerId:owner,accountId,environment:'Test',canPurchase:true,products:[{id:sku,name:'TenAceIQ Pro'}]})
  expect(JSON.stringify(data)).not.toContain('synthetic');expect(data.products).toHaveLength(1)
 })
+it('opens ordinary production accounts only when lifecycle verification is configured, preserving the trusted license-test cohort',async()=>{
+ const f=fixture();vi.stubEnv('GOOGLE_PLAY_LIFECYCLE_ENABLED','true');vi.stubEnv('GOOGLE_PLAY_TOKEN_ENCRYPTION_KEY','1'.repeat(64))
+ m.config.mockReturnValue({mode:'production',email:'synthetic',key:'synthetic'})
+ f.values.google_lifecycle_open={data:{ownerId:owner,accountId,testEnabled:false,productionEnabled:true},error:null}
+ expect(await (await GET(request())).json()).toMatchObject({enabled:true,environment:'Production',canPurchase:true})
+ expect(f.rpc).toHaveBeenCalledWith('google_lifecycle_open',{p_owner:owner})
+ f.values.google_lifecycle_open.data={ownerId:owner,accountId,testEnabled:true,productionEnabled:true}
+ expect(await (await GET(request())).json()).toMatchObject({enabled:true,environment:'Test'})
+ vi.stubEnv('GOOGLE_PLAY_TOKEN_ENCRYPTION_KEY','invalid');expect(await (await GET(request())).json()).toMatchObject({enabled:false})
+})
 it('fails closed on schema/identity/date mismatches and requires a server-approved license-test account',async()=>{
  const f=fixture();f.values.google_purchase_catalog_ready.data=false;expect((await GET(request())).status).toBe(503)
  f.values.google_purchase_catalog_ready.data=true;f.values.google_purchase_account.data={ownerId:owner,accountId,testEnabled:false};expect(await (await GET(request())).json()).toMatchObject({enabled:false})

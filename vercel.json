@@ -9,6 +9,10 @@
   },
   "crons": [
     {
+      "path": "/api/cron/google-purchases",
+      "schedule": "*/15 * * * *"
+    },
+    {
       "path": "/api/team-rooms/reminders",
       "schedule": "0 14 * * *"
     },

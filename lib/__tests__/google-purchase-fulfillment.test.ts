@@ -100,7 +100,7 @@ it('rechecks ownership and deletion at the database boundary and closes inactive
  }finally{await f.db.close()}
 },30000)
 
-it('restricts the Google write operation to saved test-mode Pro grants and fixed no-cache endpoints',async()=>{
+it('restricts Google writes to saved account-bound Pro grants and fixed no-cache endpoints',async()=>{
  const digest=createHash('sha256').update(token).digest('hex'),permit={saved:true as const,active:true as const,productId:sku,tokenHash:digest,accountId:'a'.repeat(64),environment:'Test' as const,lease:operation}
  const send=vi.fn(async(input:RequestInfo|URL,init?:RequestInit)=>{expect(init?.cache).toBe('no-store');return String(input).includes('oauth2')?Response.json({access_token:'synthetic-access-token-1234',token_type:'Bearer',expires_in:3600}):new Response(null,{status:204})})
  await googleProSettlement(config,send).acknowledge(token,permit)
@@ -108,5 +108,7 @@ it('restricts the Google write operation to saved test-mode Pro grants and fixed
  for(const call of send.mock.calls){const init=call[1] as RequestInit;expect(init.cache).toBe('no-store');expect(init.redirect).toBe('error');expect(init.method).toBe('POST')}
  send.mockClear()
  for(const patch of [{saved:false},{active:false},{tokenHash:'c'.repeat(64)},{productId:GOOGLE_PLAY_PRODUCTS[1].id},{environment:'Production'}])await expect(googleProSettlement(config,send).acknowledge(token,{...permit,...patch} as typeof permit)).rejects.toThrow('google_settlement_unavailable')
- await expect(googleProSettlement({...config,mode:'production'},send).acknowledge(token,permit)).rejects.toThrow('google_settlement_unavailable');expect(send).not.toHaveBeenCalled()
+ expect(send).not.toHaveBeenCalled()
+ await googleProSettlement({...config,mode:'production'},send).acknowledge(token,{...permit,environment:'Production'})
+ expect(send).toHaveBeenCalledTimes(2)
 })

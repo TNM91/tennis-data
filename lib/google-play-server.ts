@@ -1,5 +1,5 @@
 import 'server-only'
-import {createPrivateKey,sign} from 'node:crypto'
+import {createPrivateKey,createHash,sign} from 'node:crypto'
 import {GOOGLE_PLAY_PACKAGE,GOOGLE_PLAY_PRODUCTS,googleBinding,googlePlayProduct,googlePurchaseToken} from './google-play-products'
 import {GooglePurchaseVerificationError,verifiedGooglePurchase,type GooglePurchaseExpectation} from './google-play-verification'
 
@@ -25,6 +25,24 @@ export async function googlePublisherAuthorization(config:GooglePlayConfiguratio
   if(auth.token_type!=='Bearer'||typeof auth.access_token!=='string'||!/^[-._~+\/=A-Za-z0-9]{16,4096}$/.test(auth.access_token)||typeof auth.expires_in!=='number'||auth.expires_in<=0||auth.expires_in>3600)throw Error('google_verification_unavailable')
   return 'Bearer '+auth.access_token
 }
+export async function googleVoidedPurchasePage(config:GooglePlayConfiguration,window:{start:number;end:number;pageToken:string|null},send:typeof fetch=fetch,now=Date.now()){
+ if(!Number.isSafeInteger(window.start)||!Number.isSafeInteger(window.end)||window.pageToken===null&&window.start<now-2592000000||window.end>now||window.start>=window.end||window.pageToken!==null&&(typeof window.pageToken!=='string'||!window.pageToken||window.pageToken.length>8192))throw Error('google_verification_unavailable')
+ const authorization=await googlePublisherAuthorization(config,send,now)
+ const params=new URLSearchParams({maxResults:'100',type:'1',includeQuantityBasedPartialRefund:'false',...(window.pageToken?{token:window.pageToken}:{startTime:String(window.start),endTime:String(window.end)})})
+ const url=`https://androidpublisher.googleapis.com/androidpublisher/v3/applications/${GOOGLE_PLAY_PACKAGE}/purchases/voidedpurchases?${params}`
+ const data=await boundedJson(await send(url,{method:'GET',cache:'no-store',redirect:'error',signal:AbortSignal.timeout(10000),headers:{Authorization:authorization}}),262144)
+ const rows=data.voidedPurchases??[]
+ if(!Array.isArray(rows)||rows.length>100)throw Error('google_verification_unavailable')
+ const hashes=new Set<string>()
+ for(const item of rows){
+  if(!item||typeof item!=='object'||!googlePurchaseToken(item.purchaseToken)||typeof item.orderId!=='string'||!/^GPA\.[0-9.-]{8,100}$/.test(item.orderId)||typeof item.voidedTimeMillis!=='string'||!/^\d{1,16}$/.test(item.voidedTimeMillis))throw Error('google_verification_unavailable')
+  hashes.add(createHash('sha256').update(item.purchaseToken).digest('hex'))
+ }
+ if(data.tokenPagination!==undefined&&(!data.tokenPagination||typeof data.tokenPagination!=='object'||Array.isArray(data.tokenPagination)))throw Error('google_verification_unavailable')
+ const next=(data.tokenPagination as Record<string,unknown>|undefined)?.nextPageToken??null
+ if(next!==null&&(typeof next!=='string'||!next||next.length>8192||next===window.pageToken))throw Error('google_verification_unavailable')
+ return {tokenHashes:[...hashes],nextPageToken:next as string|null}
+}
 // This reader cannot acknowledge, consume, refund, or grant access. Durable fulfillment must come first.
 export function googlePurchaseReader(config:GooglePlayConfiguration,send:typeof fetch=fetch){
  return {async verify(expected:GooglePurchaseExpectation,now=Date.now()){
@@ -34,7 +52,7 @@ export function googlePurchaseReader(config:GooglePlayConfiguration,send:typeof 
   const authorization=await googlePublisherAuthorization(config,send,now)
   const resource=product.type==='subs'?'subscriptionsv2':'productsv2',url=`https://androidpublisher.googleapis.com/androidpublisher/v3/applications/${GOOGLE_PLAY_PACKAGE}/purchases/${resource}/tokens/${encodeURIComponent(expected.purchaseToken)}`
   const data=await boundedJson(await send(url,{method:'GET',cache:'no-store',redirect:'error',signal:AbortSignal.timeout(10000),headers:{Authorization:authorization}}))
-  const verified=verifiedGooglePurchase(data,{...expected,allowTest:config.mode==='test'&&expected.allowTest},now)
+  const verified=verifiedGooglePurchase(data,expected,now)
   if(config.mode==='test'&&verified.environment!=='Test')throw Error('google_purchase_mismatch')
   return verified
   }catch(error){
