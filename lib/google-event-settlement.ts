@@ -7,7 +7,7 @@ import { googlePublisherAuthorization, type GooglePlayConfiguration } from './go
 export type GoogleSavedEventPermit = {
   saved: true
   active: true
-  environment: 'Test'
+  environment: 'Test'|'Production'
   ownerId: string
   targetId: string
   productId: string
@@ -19,14 +19,14 @@ export type GoogleSavedEventPermit = {
 
 // Event purchases are consumable: one purchase publishes one event. Consuming
 // also acknowledges delivery and permits a later purchase for a different event.
-// Production remains closed until the durable store and refund notifications
-// have been connected and verified. This module is never called by iOS.
+// The coordinator persists owned delivery and encrypted recovery first.
+// This module is never called by iOS.
 export function googleEventSettlement(config: GooglePlayConfiguration, send: typeof fetch = fetch) {
   return {
     async consume(token: string, permit: GoogleSavedEventPermit) {
       const product = googlePlayProduct(permit?.productId)
-      if (config.mode !== 'test' || !googlePurchaseToken(token) || !product || product.type !== 'inapp' ||
-          permit.saved !== true || permit.active !== true || permit.environment !== 'Test' ||
+      if (!googlePurchaseToken(token) || !product || product.type !== 'inapp' ||
+          permit.saved !== true || permit.active !== true || !['Test','Production'].includes(permit.environment) || config.mode==='test'&&permit.environment!=='Test' ||
           !appleUuid(permit.ownerId) || !appleUuid(permit.targetId) || !appleUuid(permit.lease) ||
           !googleBinding(permit.accountId) || !googleBinding(permit.profileId) || !googleBinding(permit.tokenHash) ||
           createHash('sha256').update(token).digest('hex') !== permit.tokenHash) {

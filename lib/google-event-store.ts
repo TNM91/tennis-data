@@ -8,8 +8,9 @@ function receipt(value: Record<string, unknown>): GoogleEventReceipt {
   return {
     ownerId: value.ownerId as string, targetId: value.targetId as string, productId: value.productId as string,
     accountId: value.accountId as string, profileId: value.profileId as string, tokenHash: value.tokenHash as string,
-    environment: value.environment as 'Test', delivered: value.delivered as true, active: value.active as boolean,
+    environment: value.environment as 'Test'|'Production', delivered: value.delivered as true, active: value.active as boolean,
     consumed: value.consumed as boolean, settled: value.settled as boolean,
+    ...(value.environment==='Production'?{publicId:value.publicId as string|null}:{}),
   }
 }
 export function googleEventStore(service: SupabaseClient): GoogleEventStore {

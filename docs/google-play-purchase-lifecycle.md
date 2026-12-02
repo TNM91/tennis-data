@@ -1,0 +1,40 @@
+# Google Play purchase lifecycle
+
+Android purchases use Google Play's canonical purchase API, the existing Vercel cron, and private Supabase ledgers. This path does not require Google Cloud Billing, Pub/Sub, or an RTDN subscription. `GOOGLE_PLAY_RTDN_ENABLED` remains false. Apple purchase settings and the submitted iOS binary are independent.
+
+## Activation
+
+1. Apply `20261202005000_google_purchase_lifecycle.sql` after the existing Google event migration. Its transaction checks the Google event and account-erasure catalogs before and after the change.
+2. Save a cryptographically random 32-byte key as the sensitive, server-only `GOOGLE_PLAY_TOKEN_ENCRYPTION_KEY` (64 lowercase hex characters). Preserve an encrypted recovery copy. Never put the key in Git, a public environment variable, the app, or logs.
+3. Set `GOOGLE_PLAY_LIFECYCLE_ENABLED=true` on the backend. Deploy once through the normal verified `master` release.
+4. Test purchase, restore, cancellation, expiry, renewal with the app closed, and refund/revocation using Google license-test purchases. Keep `GOOGLE_PLAY_PURCHASE_MODE=test` until acceptance checks pass.
+5. Set `GOOGLE_PLAY_PURCHASE_MODE=production` for public checkout only after acceptance. Existing approved license-test accounts continue to require Test receipts; ordinary accounts require Production receipts. No receipt crosses environments or owners.
+
+The required existing flags are `GOOGLE_PLAY_ENABLED`, `GOOGLE_PLAY_FULFILLMENT_ENABLED`, and `GOOGLE_PLAY_ENTITLEMENTS_ENABLED`. The existing scoped Play Publisher credential verifies purchases. No new Cloud role or billing account is needed.
+
+## Purchase and access rules
+
+- Canonical receipts must match the authenticated owner, account binding, catalog product, environment, and event binding. Save the receipt and encrypted recovery token before acknowledging or consuming a purchase.
+- A Pro cancellation keeps access through Google's actual expiry. Renewals update that expiry. Hold, pause, expiration, and revocation follow the canonical resource; a failed read never extends access.
+- Production Pro also requires a settled receipt, retained recovery token, and a successful verification within seven hours. Foreground access checks request a refresh after one hour. Existing active/held/paused subscriptions block another checkout while access is uncertain.
+- League/tournament publication follows successful Google consumption and durable settlement. A restore returns the same public event. Refund/revocation withdraws public listings and preserves their history; it cannot publish a second event. Test events remain private.
+- The refund feed only queues known token hashes. Re-read the current canonical resource before changing access: an older refunded renewal must not cancel a newer valid subscription.
+- Raw recovery tokens are AES-256-GCM encrypted with owner, account, product, event, environment, and hash as authenticated data. The private schema is inaccessible to anonymous, member, and direct service-role table access. Only narrow server RPCs can use it. Account deletion cascades to recovery data.
+
+## Bounds and cost
+
+`/api/cron/google-purchases` runs every 15 minutes (96 invocations/day) with the existing `CRON_SECRET`. One invocation reads at most two refund-feed pages of 100 entries and verifies at most 64 due purchases within a 90-second soft budget (180-second route limit). Persisted leases, pagination, and a watermark prevent duplicate workers and skipped pages.
+
+Pro is normally checked every six hours, or shortly after the known expiry if earlier; event receipts every 24 hours. Foreground refresh is limited to three owned due receipts. Provider failures back off from 15 minutes to six hours. Terminal event refunds and expired subscriptions stop routine polling; expired Pro recovery ciphertext is removed after 60 days.
+
+At 1,000 active Pro subscriptions plus 1,000 settled event purchases, the nominal schedule is about 5,000 canonical reads/day plus foreground checks. Each currently needs an OAuth request and a Publisher GET; first-delivery settlement adds an acknowledgement or consumption call. Refund pagination adds up to 192 feed reads/day at this schedule. Batch capacity is 6,144 purchase checks/day before runtime limits and failures. Reassess measured backlog and existing Vercel/Supabase usage before changing cadence or capacity.
+
+This avoids a new Google Cloud billing plan; existing hosting/database usage still applies. Refund detection is periodic, not instant. Backlog, provider outages, or paused hosting can delay processing beyond 15 minutes.
+
+## Release proof and recovery
+
+Use the real-SQL lifecycle tests for renewal, cancellation, expiry, refunds, private access, deletion, and event idempotency. Then verify a Play-installed T1 build using $0 license-test purchases. Never fabricate a Production purchase in the live database.
+
+Live smoke: check the service-only catalog audit, unauthorized cron rejection, one authorized bounded lifecycle pass, and a short error-log window. Responses/logs contain aggregate counts only. No receipt tokens, ciphertext, service keys, or customer identifiers belong in diagnostics.
+
+If the worker fails, preserve its key and encrypted records, inspect aggregate failures and provider availability, and retry through the existing backoff. Disabling the lifecycle flag stops background processing and blocks new Production checkout; it is not an entitlement repair. Do not delete durable purchases or overwrite expiry to make a test pass. Key replacement needs a separate re-encryption/recovery plan.

@@ -256,7 +256,7 @@ describe('Google event consumption boundary', () => {
       expect(send).toHaveBeenCalledTimes(2)
     }
     const send = transport()
-    await expect(googleEventSettlement({ ...config, mode: 'production' }, send).consume(token, permit)).rejects.toThrow('google_event_settlement_unavailable')
-    expect(send).not.toHaveBeenCalled()
+    await googleEventSettlement({ ...config, mode: 'production' }, send).consume(token,{...permit,environment:'Production'})
+    expect(send).toHaveBeenCalledTimes(2)
   })
 })

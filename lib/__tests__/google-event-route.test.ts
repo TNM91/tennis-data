@@ -97,7 +97,7 @@ it('reconciles only for the authenticated owner and preserves rate-limit and pen
   m.fulfill.mockResolvedValueOnce({ ownerId: owner, targetId: target, productId, active: true, settled: true })
   const response = await POST(request(body))
   expect(response.status).toBe(200)
-  expect(m.fulfill).toHaveBeenCalledWith({ ownerId: owner, accountId, config: f.config }, { productId, targetId: target, operationId: attemptId, purchaseToken: body.purchaseToken }, { syntheticStore: true })
+  expect(m.fulfill).toHaveBeenCalledWith({ ownerId: owner, accountId, config: f.config,environment:'Test',service:{rpc:f.rpc} }, { productId, targetId: target, operationId: attemptId, purchaseToken: body.purchaseToken }, { syntheticStore: true })
   expect(JSON.stringify(await response.json())).not.toContain(body.purchaseToken)
   m.fulfill.mockRejectedValueOnce(new GoogleEventStoreError(429))
   const limited = await POST(request(body))

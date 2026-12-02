@@ -101,7 +101,8 @@ describe('Google Publisher read boundary',()=>{
  })
  it('pins event verification to productsv2 and refuses test/production crossover',async()=>{
   const send=vi.fn(async(input:RequestInfo|URL)=>String(input).includes('oauth2')?Response.json({access_token:'synthetic-access-token-1234',token_type:'Bearer',expires_in:3600}):Response.json(event(tournament.id,{testPurchaseContext:{fopType:'TEST'}})))
-  await expect(googlePurchaseReader(config,send).verify({...expected(tournament.id),allowTest:true},now)).rejects.toThrow('google_test_purchase')
+  await expect(googlePurchaseReader(config,send).verify({...expected(tournament.id),allowTest:false},now)).rejects.toThrow('google_test_purchase')
+  expect((await googlePurchaseReader(config,send).verify({...expected(tournament.id),allowTest:true},now)).environment).toBe('Test')
   expect(send.mock.calls[1][0]).toContain('/purchases/productsv2/tokens/')
   expect((await googlePurchaseReader({...config,mode:'test'},send).verify({...expected(tournament.id),allowTest:true},now)).environment).toBe('Test')
   const production=vi.fn(async(input:RequestInfo|URL)=>String(input).includes('oauth2')?Response.json({access_token:'synthetic-access-token-1234',token_type:'Bearer',expires_in:3600}):Response.json(subscription()))
