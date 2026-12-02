@@ -5,6 +5,7 @@ vi.mock('../mobile-account-auth',()=>({verifiedAccount:m.identity,accountClient:
 vi.mock('../apple-purchase-server',()=>({applePurchaseConfiguration:m.config,appleVerification:m.verify,currentAppleMembership:m.canonical,appleVerifier:()=>({verifyAndDecodeNotification:m.notification,verifyAndDecodeTransaction:m.transaction}),APPLE_APP_ID:6826324431}))
 import {applePurchaseContext,applePurchasePublicContext,prepareApplePurchase,reconcileApplePurchase,type ApplePurchaseContext} from '../apple-purchase-api'
 import {APPLE_MEMBERSHIP_SCOPE_HEADER,APPLE_PRO_PRODUCT,APPLE_PRO_SCOPE} from '../apple-membership-products'
+import {APPLE_ENVIRONMENT_HEADER} from '../apple-purchase-contract'
 import {POST as notification} from '../../app/api/apple/notifications/[environment]/route'
 const owner='11111111-1111-4111-8111-111111111111',token='22222222-2222-4222-8222-222222222222',operation='33333333-3333-4333-8333-333333333333',sku='com.tenaceiq.app.player.monthly'
 const request=()=>new Request('https://www.tenaceiq.com/api/mobile/apple-purchases',{headers:{Authorization:'Bearer synthetic'}})
@@ -68,6 +69,59 @@ describe('Apple purchase server account boundary',()=>{
   f.values.apple_purchase_commit.error={code:'unavailable'};expect((await reconcileApplePurchase(f.ctx,operation,'signed.receipt.sig')).status).toBe(503)
  })
 })
+describe('StoreKit environment routing',()=>{
+ const scoped=(environment:string)=>new Request(request(),{headers:{Authorization:'Bearer synthetic',[APPLE_MEMBERSHIP_SCOPE_HEADER]:APPLE_PRO_SCOPE,[APPLE_ENVIRONMENT_HEADER]:environment}})
+ it('offers the same Pro catalog to a new account in either genuine store environment without a sandbox allowlist',async()=>{
+  const f=fixture();m.config.mockReturnValue({...config,mode:'production',environment:'Production'})
+  f.values.apple_purchase_account.data={ownerId:owner,accountToken:token,sandboxEnabled:false}
+  f.values.apple_purchase_access_for_environment={data:{ownerId:owner,playerExpiresAt:null,captainExpiresAt:null,proExpiresAt:null},error:null}
+  for(const environment of ['Sandbox','Production']){
+   const loaded=await applePurchaseContext(scoped(environment));if('response'in loaded||!loaded.context)throw Error('Context unavailable')
+   expect(applePurchasePublicContext(loaded.context)).toMatchObject({enabled:true,canPurchase:true,environment,products:[{id:APPLE_PRO_PRODUCT.productId,name:'TenAceIQ Pro'}]})
+   expect(f.rpc).toHaveBeenCalledWith('apple_purchase_access_for_environment',{p_owner:owner,p_environment:environment})
+   expect((await prepareApplePurchase(loaded.context,APPLE_PRO_PRODUCT.productId)).status).toBe(200)
+  }
+  expect(f.rpc).not.toHaveBeenCalledWith('apple_purchase_confirm_sandbox',expect.anything())
+ })
+ it('routes an earlier sandbox tester to Production and ignores test entitlements when managing a live subscription',async()=>{
+  const f=fixture();m.config.mockReturnValue({...config,mode:'production',environment:'Production'})
+  f.values.apple_purchase_access.data={ownerId:owner,playerExpiresAt:'2099-01-01T00:00:00Z',captainExpiresAt:'2099-01-01T00:00:00Z',proExpiresAt:'2099-01-01T00:00:00Z'}
+  f.values.apple_purchase_access_for_environment={data:{ownerId:owner,playerExpiresAt:null,captainExpiresAt:null,proExpiresAt:null},error:null}
+  const result=await applePurchaseContext(scoped('Production'))
+  expect('context'in result&&applePurchasePublicContext(result.context)).toMatchObject({environment:'Production',activeProductId:null,canPurchase:true})
+ })
+ it('fails closed for invalid environments, unavailable scope data and disabled live sales',async()=>{
+  const f=fixture();const invalid=await applePurchaseContext(scoped('Sandbox, Production'))
+  expect('response'in invalid&&invalid.response.status).toBe(400);expect(f.rpc).not.toHaveBeenCalled()
+  f.values.apple_purchase_access_for_environment={data:null,error:{code:'missing migration'}}
+  const unavailable=await applePurchaseContext(scoped('Sandbox'));expect('response'in unavailable&&unavailable.response.status).toBe(503)
+  f.values.apple_purchase_access_for_environment={data:{ownerId:owner,playerExpiresAt:null,captainExpiresAt:null,proExpiresAt:null},error:null}
+  const closed=await applePurchaseContext(scoped('Production'))
+  expect('context'in closed&&applePurchasePublicContext(closed.context)).toMatchObject({enabled:true,environment:'Production',canPurchase:false})
+ })
+ it('keeps legacy products available for restoration while refusing new legacy subscriptions',async()=>{
+  const f=fixture();m.config.mockReturnValue({...config,mode:'production',environment:'Production'})
+  const result=await applePurchaseContext(request());if('response'in result||!result.context)throw Error('Context unavailable')
+  expect(result.context.canPurchase).toBe(false)
+  expect((await prepareApplePurchase(result.context,sku)).status).toBe(409)
+  expect(f.rpc).not.toHaveBeenCalledWith('apple_purchase_confirm_sandbox',expect.anything())
+ })
+ it('confirms sandbox delivery only after Apple verification and before the durable membership commit',async()=>{
+  const f=fixture(),ctx={...f.ctx,explicitEnvironment:true,confirmSandbox:true}
+  f.values.apple_purchase_confirm_sandbox={data:true,error:null}
+  m.canonical.mockRejectedValueOnce(Error('Invalid Apple signature'))
+  expect((await reconcileApplePurchase(ctx,operation,'signed.receipt.sig')).status).toBe(503)
+  expect(f.rpc).not.toHaveBeenCalledWith('apple_purchase_confirm_sandbox',expect.anything())
+  f.rpc.mockClear()
+  expect((await reconcileApplePurchase(ctx,operation,'signed.receipt.sig')).status).toBe(200)
+  expect(f.rpc.mock.calls.map(call=>call[0])).toEqual(['apple_purchase_claim','apple_purchase_confirm_sandbox','apple_purchase_commit'])
+  expect(f.rpc).toHaveBeenCalledWith('apple_purchase_confirm_sandbox',{p_owner:owner,p_token:token})
+  f.rpc.mockClear();f.values.apple_purchase_confirm_sandbox={data:false,error:null}
+  expect((await reconcileApplePurchase(ctx,operation,'signed.receipt.sig')).status).toBe(503)
+  expect(f.rpc).not.toHaveBeenCalledWith('apple_purchase_commit',expect.anything())
+ })
+})
+
 describe('Apple signed notification boundary',()=>{
  const send=()=>notification(new Request('https://www.tenaceiq.com/api/apple/notifications/sandbox',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({signedPayload:'signed.notification.sig'})}),{params:Promise.resolve({environment:'sandbox'})})
  const payload=()=>({version:'2.0',notificationUUID:operation,data:{environment:'Sandbox',bundleId:'com.tenaceiq.app',signedTransactionInfo:'signed.receipt.sig'}})
