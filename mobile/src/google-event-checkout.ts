@@ -6,9 +6,9 @@ import { getNativeAuthStorage } from '../../lib/native-auth-storage'
 import type { SupportedStorage } from '@supabase/auth-js'
 import type { ScenarioSend } from './captain-scenarios-data'
 
-type Checkout = { state: 'ready' | 'setup' | 'pending' | 'paid' | 'refunded'; attemptId?: string; accountId?: string; profileId?: string; start?: boolean; settled?: boolean }
+type Checkout = { state: 'ready' | 'setup' | 'pending' | 'paid' | 'refunded'; attemptId?: string; accountId?: string; profileId?: string; start?: boolean; settled?: boolean;publicId?:string|null }
 type Intent = { attemptId: string; cancelKey: string; phase: 'unstarted' | 'may_open' }
-export type GoogleEventView = { enabled: boolean | null; busy: boolean; checkout: Checkout | null; price: string; notice: string; stale: boolean; otherPurchase: boolean }
+export type GoogleEventView = { enabled: boolean | null; busy: boolean; checkout: Checkout | null; price: string; notice: string; stale: boolean; otherPurchase: boolean;environment:'Test'|'Production'|null }
 const errorCode = (error: unknown) => {
   const value = error as { code?: unknown; message?: unknown } | null
   return typeof value?.code === 'string' ? value.code : typeof value?.message === 'string' ? value.message : 'google_unavailable'
@@ -29,10 +29,11 @@ export function createGoogleEventCheckout(
   const storage = options.storage ?? localStorage
   const proofStorage = options.proofStorage ?? getNativeAuthStorage()
   const endpoint = 'https://www.tenaceiq.com/api/mobile/google-events'
-  const key = `google-event:Test:${owner}:${product.id}:${targetId}`
-  const proofKey = `purchase-proof:${key}`
+  let key = `google-event:Test:${owner}:${product.id}:${targetId}`
+  let proofKey = `purchase-proof:${key}`
   let disposed = false, accountId: string | null = null
-  let view: GoogleEventView = { enabled: null, busy: false, checkout: null, price: '', notice: '', stale: false, otherPurchase: false }
+  let view: GoogleEventView = { enabled: null, busy: false, checkout: null, price: '', notice: '', stale: false, otherPurchase: false,environment:null }
+  const publicId=(value:unknown)=>typeof value==='string'&&value.startsWith(kind==='league'?'tiq-native-league-':'tiq-native-event-')&&appleUuid(value.slice((kind==='league'?'tiq-native-league-':'tiq-native-event-').length))
   const observers = new Set<() => void>(), operations = new Map<string, string>()
   function update(patch: Partial<GoogleEventView>) {
     view = { ...view, ...patch }
@@ -68,12 +69,15 @@ export function createGoogleEventCheckout(
       ['google_account_mismatch', 'google_purchase_pending', 'google_event_delivery_missing', 'try_later'].includes(String(data.code)) ? String(data.code) : 'google_unavailable')
     if (data.googleEvents !== 1 || data.ownerId !== owner) throw Error('google_unavailable')
     if (data.enabled === false && !body) { update({ enabled: false, checkout: null }); return data }
-    if (data.enabled !== true || data.productId !== product.id || data.targetId !== targetId || data.environment !== 'Test' || !googleBinding(data.accountId) || accountId !== null && data.accountId !== accountId) throw Error('google_account_mismatch')
+    if (data.enabled !== true || data.productId !== product.id || data.targetId !== targetId || data.environment !== 'Test'&&data.environment!=='Production' || view.environment!==null&&data.environment!==view.environment || !googleBinding(data.accountId) || accountId !== null && data.accountId !== accountId) throw Error('google_account_mismatch')
     accountId = data.accountId
+    view={...view,environment:data.environment as 'Test'|'Production'}
+    key=`google-event:${view.environment}:${owner}:${product.id}:${targetId}`;proofKey=`purchase-proof:${key}`
     if (body?.action !== 'reconcile') {
       const checkout = object(data.checkout)
       if (!['ready', 'setup', 'pending', 'paid', 'refunded'].includes(String(checkout.state)) ||
           ['pending', 'paid', 'refunded'].includes(String(checkout.state)) && (!appleUuid(checkout.attemptId) || checkout.accountId !== accountId || !googleBinding(checkout.profileId) || typeof checkout.start !== 'boolean' || typeof checkout.settled !== 'boolean')) throw Error('google_unavailable')
+      if(checkout.publicId!=null&&(!publicId(checkout.publicId)||view.environment!=='Production'||!['paid','refunded'].includes(String(checkout.state))))throw Error('google_unavailable')
       update({ enabled: true, checkout: checkout as Checkout })
     }
     return data
@@ -102,7 +106,7 @@ export function createGoogleEventCheckout(
     if (!operationId) { operationId = crypto.randomUUID(); operations.set(digest, operationId) }
     const result = await request({ action: 'reconcile', operationId, purchaseToken: tx.purchaseToken })
     const receipt = object(result.receipt)
-    if (receipt.ownerId !== owner || receipt.targetId !== targetId || receipt.productId !== product.id || receipt.accountId !== accountId || receipt.profileId !== tx.profileId || receipt.tokenHash !== digest || receipt.environment !== 'Test' || receipt.delivered !== true || receipt.settled !== true || typeof receipt.active !== 'boolean' || typeof receipt.consumed !== 'boolean' || receipt.active && !receipt.consumed) throw Error('google_purchase_sync_pending')
+    if (receipt.ownerId !== owner || receipt.targetId !== targetId || receipt.productId !== product.id || receipt.accountId !== accountId || receipt.profileId !== tx.profileId || receipt.tokenHash !== digest || receipt.environment !== view.environment || receipt.delivered !== true || receipt.settled !== true || typeof receipt.active !== 'boolean' || typeof receipt.consumed !== 'boolean' || receipt.active && !receipt.consumed || view.environment==='Production'&&receipt.active&&!publicId(receipt.publicId)) throw Error('google_purchase_sync_pending')
     operations.delete(digest)
     await proofStorage.removeItem(proofKey)
     remember(null)
@@ -198,7 +202,7 @@ export function createGoogleEventCheckout(
     update({ busy: true, notice: '' })
     try {
       await action()
-      if (restoring && view.checkout?.state === 'paid' && view.checkout.settled) update({ notice: 'Purchase restored. This test event stays private.' })
+      if (restoring && view.checkout?.state === 'paid' && view.checkout.settled) update({ notice: view.environment==='Test'?'Purchase restored. This test event stays private.':'Purchase restored. Your event is ready.' })
     } catch (error) {
       const code = errorCode(error)
       if (code === 'owner_changed') return

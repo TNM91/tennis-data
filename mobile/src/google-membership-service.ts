@@ -5,14 +5,14 @@ import {GOOGLE_PLAY_PRODUCTS,googleBinding} from '../../lib/google-play-products
 import {createGooglePlayPurchases,GooglePlayPurchaseError,type GooglePlayFulfillment} from './google-play-purchases'
 import {googlePlayFulfillment} from './google-play-fulfillment'
 
-export type GoogleMembershipContext={enabled:false}|{enabled:true;environment:'Test';canPurchase:boolean;active:boolean;otherAccess:boolean;manageRequired:boolean}
+export type GoogleMembershipContext={enabled:false}|{enabled:true;environment:'Test'|'Production';canPurchase:boolean;active:boolean;otherAccess:boolean;manageRequired:boolean}
 export function parseGoogleMembershipContext(value:unknown,owner:string):GoogleMembershipContext{
  if(!value||typeof value!=='object')throw new GooglePlayPurchaseError('google_unavailable')
  const data=value as Record<string,unknown>
  if(data.ok!==true||data.googlePurchases!==1||data.ownerId!==owner||typeof data.enabled!=='boolean')throw new GooglePlayPurchaseError('google_unavailable')
  if(!data.enabled)return {enabled:false}
- if(data.environment!=='Test'||!googleBinding(data.accountId)||!['canPurchase','active','otherAccess','manageRequired'].every(key=>typeof data[key]==='boolean')||!Array.isArray(data.products)||data.products.length!==1||(data.products[0] as {id?:unknown})?.id!==GOOGLE_PLAY_PRODUCTS[0].id||data.canPurchase&&(data.active||data.otherAccess||data.manageRequired)||data.active&&data.manageRequired)throw new GooglePlayPurchaseError('google_unavailable')
- return {enabled:true,environment:'Test',canPurchase:data.canPurchase as boolean,active:data.active as boolean,otherAccess:data.otherAccess as boolean,manageRequired:data.manageRequired as boolean}
+ if(data.environment!=='Test'&&data.environment!=='Production'||!googleBinding(data.accountId)||!['canPurchase','active','otherAccess','manageRequired'].every(key=>typeof data[key]==='boolean')||!Array.isArray(data.products)||data.products.length!==1||(data.products[0] as {id?:unknown})?.id!==GOOGLE_PLAY_PRODUCTS[0].id||data.canPurchase&&(data.active||data.otherAccess||data.manageRequired)||data.active&&data.manageRequired)throw new GooglePlayPurchaseError('google_unavailable')
+ return {enabled:true,environment:data.environment,canPurchase:data.canPurchase as boolean,active:data.active as boolean,otherAccess:data.otherAccess as boolean,manageRequired:data.manageRequired as boolean}
 }
 type Controller=ReturnType<typeof createGooglePlayPurchases>
 type AppEvents=Pick<typeof App,'addListener'>

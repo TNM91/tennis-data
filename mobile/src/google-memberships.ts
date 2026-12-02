@@ -77,7 +77,7 @@ export function mountGoogleMemberships(host:HTMLElement,client:SupabaseClient,ow
     }
    }else offer='<p>New Google Play subscriptions are temporarily unavailable.</p>'
    if(!current()||visit!==version)return
-   content.innerHTML='<p class="google-pro-test">Google Play test access · use a test payment method</p>'+offer+recovery();status.textContent=message;bind()
+   content.innerHTML=(context.environment==='Test'?'<p class="google-pro-test">Google Play test access · use a test payment method</p>':'')+offer+recovery();status.textContent=message;bind()
    content.querySelector<HTMLButtonElement>('[data-google-buy]')?.addEventListener('click',()=>{void action(async()=>{
     needsSync=true
     const result=await service.purchase(owner,GOOGLE_PLAY_PRODUCTS[0].id)

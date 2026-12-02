@@ -7,11 +7,10 @@ import { html } from './match-details'
 
 export function mountCompetitionPublish(
   kind: 'league' | 'tournament', host: HTMLElement, client: SupabaseClient, owner: string, id: string, revision: string | null,
-  active: () => boolean, send: ScenarioSend, _onOpen: (id: string) => void,
+  active: () => boolean, send: ScenarioSend, onOpen: (id: string) => void,
   setLocked: (locked: boolean, published: boolean, canStartAnother: boolean) => void,
 ) {
   if (!revision || Capacitor.getPlatform() !== 'android' || !Capacitor.isPluginAvailable('TiqGooglePurchases')) return
-  void _onOpen
   let disposed = false
   let pendingRefresh = false
   const current = () => !disposed && active() && host.isConnected
@@ -20,22 +19,25 @@ export function mountCompetitionPublish(
   function render() {
     if (!current()) return
     const view = service.state(), state = view.checkout?.state
-    setLocked(view.busy || state === 'pending', false, false)
+    const test=view.environment==='Test',published=state==='paid'&&view.checkout?.settled===true&&!!view.checkout.publicId
+    setLocked(view.busy || state === 'pending'||published, published, published)
     if (view.enabled === false) { host.replaceChildren(); return }
     const status = view.busy ? 'Checking Google Play…' : view.notice || (view.otherPurchase ? 'An earlier Google Play purchase is unfinished. Open its draft to finish it.' : {
       setup: `Update your ${label} dates before checkout.`,
-      ready: `Try Google Play checkout. This ${label} stays private.`,
+      ready: test?`Try Google Play checkout. This ${label} stays private.`:`Publish your ${label} and open registration.`,
       pending: 'Waiting for Google Play to confirm this purchase.',
-      paid: view.checkout?.settled ? `Test purchase verified. This ${label} stays private.` : 'Finalizing Google Play confirmation. Restore the purchase to continue.',
-      refunded: `Google Play refunded this test purchase.`,
+      paid: view.checkout?.settled ? test?`Test purchase verified. This ${label} stays private.`:`Your ${label} is published.` : 'Finalizing Google Play confirmation. Restore the purchase to continue.',
+      refunded: test?'Google Play refunded this test purchase.':`Google Play refunded this purchase. Your ${label} is no longer listed.`,
     }[state ?? 'ready'])
     host.innerHTML = `<section class="entry-receipts" aria-label="Google Play ${kind} checkout"><article>
-      <strong>Test ${kind} checkout</strong><p role="status">${html(status)}</p>
-      ${!view.busy && state === 'ready' && !view.stale && !view.otherPurchase && view.price ? `<button type="button" data-google-event-buy>Test checkout · ${html(view.price)}</button>` : ''}
+      <strong>${test?'Test checkout':`Publish ${label}`}</strong><p role="status">${html(status)}</p>
+      ${!view.busy && state === 'ready' && !view.stale && !view.otherPurchase && view.price ? `<button type="button" data-google-event-buy>${test?'Test checkout':'Publish'} · ${html(view.price)}</button>` : ''}
+      ${published?`<button type="button" data-google-event-open>Open ${label}</button>`:''}
       ${!view.busy ? `<button type="button" class="secondary" data-google-event-restore>${state === 'ready' ? 'Check purchases' : 'Restore purchase'}</button>` : ''}
     </article></section>`
     host.querySelector('[data-google-event-buy]')?.addEventListener('click', () => { void service.buy() })
     host.querySelector('[data-google-event-restore]')?.addEventListener('click', () => { void service.restore() })
+    host.querySelector('[data-google-event-open]')?.addEventListener('click',()=>{const id=service.state().checkout?.publicId;if(id)onOpen(id)})
   }
   const unsubscribe = service.subscribe(() => {
     render()

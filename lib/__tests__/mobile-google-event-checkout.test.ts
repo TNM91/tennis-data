@@ -8,7 +8,7 @@ import type { ScenarioSend } from '../../mobile/src/captain-scenarios-data'
 
 const owner = '11111111-1111-4111-8111-111111111111', other = '22222222-2222-4222-8222-222222222222', target = '33333333-3333-4333-8333-333333333333'
 const accountId = 'a'.repeat(64), profileId = 'b'.repeat(64), token = 'synthetic-google-event-private-token'
-function fixture(kind: 'league' | 'tournament' = 'league') {
+function fixture(kind: 'league' | 'tournament' = 'league',environment:'Test'|'Production'='Test') {
   const product = GOOGLE_PLAY_PRODUCTS.find(row => row.kind === kind)!
   let sessionOwner = owner, live = true, enabled = true, state = 'ready', attemptId = '', settled = false
   const local = new Map<string, string>(), encrypted = new Map<string, string>()
@@ -17,8 +17,9 @@ function fixture(kind: 'league' | 'tournament' = 'league') {
   const client = { auth: { getSession: vi.fn(async () => ({ data: { session: { user: { id: sessionOwner }, access_token: 'synthetic-session' } }, error: null })) } } as unknown as SupabaseClient
   const tx: GooglePlayTransaction = { productId: product.id, accountId, profileId, purchaseToken: token, state: 'purchased', quantity: 1, suspended: false, acknowledged: false }
   const store = { products: vi.fn(async () => ({ available: true, products: [{ id: product.id, type: 'inapp', currency: 'USD', micros: product.amountCents * 10000, price: kind === 'league' ? '$25.00' : '$5.00' }] })), purchase: vi.fn(async (): Promise<unknown> => tx), pending: vi.fn(async () => ({ transactions: [] as GooglePlayTransaction[] })), manage: vi.fn(async () => {}), addListener: vi.fn(async () => ({ remove: async () => {} })) }
-  const common = () => ({ ok: true, googleEvents: 1, ownerId: owner, accountId, targetId: target, productId: product.id, environment: 'Test', enabled })
-  const checkout = (start = false) => ({ ...common(), checkout: { state, ...(['pending', 'paid', 'refunded'].includes(state) ? { attemptId, accountId, profileId, start, settled } : {}) } })
+  const publicId=`${kind==='league'?'tiq-native-league-':'tiq-native-event-'}${target}`
+  const common = () => ({ ok: true, googleEvents: 1, ownerId: owner, accountId, targetId: target, productId: product.id, environment, enabled })
+  const checkout = (start = false) => ({ ...common(), checkout: { state, ...(['pending', 'paid', 'refunded'].includes(state) ? { attemptId, accountId, profileId, start, settled,...(environment==='Production'?{publicId:state==='paid'?publicId:null}:{}) } : {}) } })
   const send = vi.fn<ScenarioSend>(async options => {
     expect(options.disableRedirects).toBe(true)
     const body = options.data as Record<string, unknown> | undefined
@@ -26,7 +27,7 @@ function fixture(kind: 'league' | 'tournament' = 'league') {
     if (body?.action === 'cancel') state = 'ready'
     if (body?.action === 'reconcile') {
       state = 'paid'; settled = true
-      return { status: 200, headers: {}, url: options.url, data: { ...common(), receipt: { ownerId: owner, targetId: target, productId: product.id, accountId, profileId, environment: 'Test', delivered: true, active: true, consumed: true, settled: true, tokenHash: createHash('sha256').update(token).digest('hex') } } }
+      return { status: 200, headers: {}, url: options.url, data: { ...common(), receipt: { ownerId: owner, targetId: target, productId: product.id, accountId, profileId, environment, delivered: true, active: true, consumed: true, settled: true, tokenHash: createHash('sha256').update(token).digest('hex'),...(environment==='Production'?{publicId}:{}) } } }
     }
     return { status: 200, headers: {}, url: options.url, data: enabled ? checkout(body?.action === 'prepare') : { ok: true, googleEvents: 1, ownerId: owner, enabled: false } }
   })
@@ -50,6 +51,14 @@ it.each(['league', 'tournament'] as const)('uses Google pricing and an owned ser
   expect(f.encrypted.size).toBe(0)
   expect(f.send.mock.calls.every(([options]) => options.url.startsWith('https://www.tenaceiq.com/api/mobile/google-events'))).toBe(true)
   expect(f.send.mock.calls.every(([options]) => options.headers?.Authorization === 'Bearer synthetic-session')).toBe(true)
+})
+
+it.each(['league','tournament'] as const)('restores the same published production %s without another payment',async kind=>{
+ const f=fixture(kind,'Production');await f.service.buy();await f.service.restore()
+ expect(f.store.purchase).toHaveBeenCalledOnce()
+ expect(f.service.state()).toMatchObject({environment:'Production',checkout:{state:'paid',settled:true,publicId:`${kind==='league'?'tiq-native-league-':'tiq-native-event-'}${target}`},notice:'Purchase restored. Your event is ready.'})
+ expect(f.proofStorage.setItem.mock.calls.every(([key])=>key.includes('google-event:Production:'))).toBe(true)
+ expect(f.encrypted.size).toBe(0)
 })
 
 it('restores an interrupted consumed purchase from encrypted proof after a cold launch with no device pending transaction', async () => {

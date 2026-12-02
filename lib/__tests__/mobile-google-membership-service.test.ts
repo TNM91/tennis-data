@@ -17,10 +17,11 @@ function fixture(){
  const service=createGoogleMembershipService(client,{controller,fulfillment,app:app as never});service.setOwner(owner)
  return {service,fulfillment,store,remove,app,resume:(isActive=true)=>resume?.({isActive}),switchOwner(next:string|null){sessionOwner=next??'';service.setOwner(next)}}
 }
-it('accepts only the authenticated Pro test catalog and rejects contradictory or malformed readiness',()=>{
+it('accepts authenticated Pro catalogs in both store environments and rejects contradictory readiness',()=>{
  expect(parseGoogleMembershipContext(context,owner)).toMatchObject({enabled:true,canPurchase:true})
+ expect(parseGoogleMembershipContext({...context,environment:'Production'},owner)).toMatchObject({enabled:true,environment:'Production',canPurchase:true})
  expect(parseGoogleMembershipContext({ok:true,googlePurchases:1,ownerId:owner,enabled:false},owner)).toEqual({enabled:false})
- for(const patch of [{ownerId:other},{googlePurchases:2},{environment:'Production'},{active:true},{otherAccess:true},{manageRequired:true},{products:[]},{products:[{id:'com.tenaceiq.app.league.publish'}]},{accountId:'bad'},{active:false,canPurchase:false,manageRequired:'yes'}])expect(()=>parseGoogleMembershipContext({...context,...patch},owner)).toThrow()
+ for(const patch of [{ownerId:other},{googlePurchases:2},{environment:'Unknown'},{active:true},{otherAccess:true},{manageRequired:true},{products:[]},{products:[{id:'com.tenaceiq.app.league.publish'}]},{accountId:'bad'},{active:false,canPurchase:false,manageRequired:'yes'}])expect(()=>parseGoogleMembershipContext({...context,...patch},owner)).toThrow()
 })
 it('discards readiness after an account switches away and back, or the service is disposed',async()=>{
  const f=fixture()
