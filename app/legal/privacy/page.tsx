@@ -6,7 +6,7 @@ import LegalPage from '@/app/components/legal-page'
 import { buildSupportMessageHref } from '@/lib/message-links'
 import { buildRouteMetadata } from '@/lib/route-metadata'
 import { buildPublicSectionBreadcrumbJsonLd } from '@/lib/structured-data'
-import { APPLE_PURCHASE_PRIVACY_SUMMARY, ACCOUNT_BACKUP_RETENTION, ACCOUNT_DELETION_DETAILS, ACCOUNT_DELETION_SUMMARY, ACCOUNT_PRIVACY_SECTIONS } from '@/lib/account-privacy'
+import { APPLE_PURCHASE_PRIVACY_SUMMARY, GOOGLE_PURCHASE_PRIVACY_SUMMARY, ACCOUNT_BACKUP_RETENTION, ACCOUNT_DELETION_DETAILS, ACCOUNT_DELETION_SUMMARY, ACCOUNT_PRIVACY_SECTIONS } from '@/lib/account-privacy'
 import { CONTACT_EMAILS, PUBLIC_EMAIL_CONTACTS } from '@/lib/contact-details'
 import { OFFLINE_IOS_PRIVACY_PARAGRAPHS } from '@/lib/offline-ios-privacy'
 
@@ -33,12 +33,12 @@ export default function PrivacyPage() {
   return (
     <SiteShell active="/legal/privacy">
       <JsonLd id="privacy-breadcrumb-jsonld" data={buildPublicSectionBreadcrumbJsonLd('Privacy Policy', '/legal/privacy')} />
-      <LegalPage title="Privacy Policy" effectiveDate="October 28, 2026">
+      <LegalPage title="Privacy Policy" effectiveDate="December 1, 2026">
         <p>
           TenAceIQ (&quot;TenAceIQ,&quot; &quot;we,&quot; &quot;our,&quot; or &quot;us&quot;) respects your privacy and is
           committed to protecting your information. This Privacy Policy explains what
           information we collect, how we use it, and what choices you have on our website
-          and in the TenAceIQ iPhone app.
+          and in the TenAceIQ iPhone and Android apps.
         </p>
 
         <div>
@@ -57,10 +57,16 @@ export default function PrivacyPage() {
             information, lineup details, availability inputs, team messages, league
             context, and similar platform data.
           </p>
-          <h3 className="section-title" style={{ fontSize: '1.05rem' }}>Using the iPhone app</h3>
-          {ACCOUNT_PRIVACY_SECTIONS.slice(0, 3).map(section => (
+          <h3 className="section-title" style={{ fontSize: '1.05rem' }}>Using the mobile app</h3>
+          {ACCOUNT_PRIVACY_SECTIONS.slice(0, 4).map(section => (
             <p key={section.title}>{section.body}</p>
           ))}
+          <p>
+            If you choose Use my location to find courts, your device uses your location
+            to sort the listed courts nearby. The court finder does not send your coordinates
+            to TenAceIQ or share your live location with other players. Directions open in
+            the map app you choose, under that provider&apos;s privacy practices.
+          </p>
         </div>
 
         <div id="offline-ios">
@@ -103,10 +109,12 @@ export default function PrivacyPage() {
           <p>
             These services include Supabase for accounts, database and file services;
             Vercel for hosting; Resend for account emails; Apple for iPhone notification
-            delivery and iPhone purchases; and Stripe for existing web billing. They process
+            delivery and iPhone purchases; Google Play for Android purchases; Firebase
+            Cloud Messaging for Android notification delivery; and Stripe for existing web billing. They process
             information needed to provide those services.
           </p>
           <p>{APPLE_PURCHASE_PRIVACY_SUMMARY}</p>
+          <p>{GOOGLE_PURCHASE_PRIVACY_SUMMARY}</p>
           <p>
             We may also disclose information if required by law, to protect our rights, or to
             respond to valid legal requests.
@@ -155,7 +163,7 @@ export default function PrivacyPage() {
             or restrict certain personal information. To make a request, contact us through
             the contact information provided on the site.
           </p>
-          <h3 className="section-title" style={{ fontSize: '1.05rem' }}>Delete your TenAceIQ account</h3>
+          <h3 id="account-deletion" className="section-title" style={{ fontSize: '1.05rem' }}>Delete your TenAceIQ account</h3>
           <p>{ACCOUNT_DELETION_SUMMARY}</p>
           {ACCOUNT_DELETION_DETAILS.map(text => <p key={text}>{text}</p>)}
           <p>

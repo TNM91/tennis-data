@@ -1,5 +1,6 @@
 import { Browser } from './native-browser'
-import { ACCOUNT_BACKUP_RETENTION, ACCOUNT_DELETION_DETAILS, ACCOUNT_HELP_LINKS, ACCOUNT_PRIVACY_SECTIONS } from '../../lib/account-privacy'
+import { Capacitor } from '@capacitor/core'
+import { ACCOUNT_BACKUP_RETENTION, ACCOUNT_DELETION_DETAILS, ACCOUNT_HELP_LINKS, accountPrivacySections } from '../../lib/account-privacy'
 import { html } from './match-details'
 
 /** Public, account-neutral help. Removing the owning view removes its sheet too. */
@@ -12,7 +13,7 @@ export function openAccountPrivacy(container: HTMLElement) {
   dialog.className = 'account-settings-dialog account-privacy-dialog'
   dialog.dataset.accountPrivacy = ''
   dialog.setAttribute('aria-labelledby', 'account-privacy-title')
-  dialog.innerHTML = `<button type="button" class="secondary account-dialog-close" data-privacy-close>Close privacy information</button><small>Your account</small><h1 id="account-privacy-title" tabindex="-1">Your data, your choices.</h1><p class="privacy-intro">Know what you share and how to manage it.</p>${ACCOUNT_PRIVACY_SECTIONS.map(section => `<section><h2>${html(section.title)}</h2><p>${html(section.body)}</p></section>`).join('')}<details><summary>What remains after deletion?</summary>${[...ACCOUNT_DELETION_DETAILS, ACCOUNT_BACKUP_RETENTION].map(text => `<p>${html(text)}</p>`).join('')}</details><div class="account-action-list"><button type="button" class="secondary" data-privacy-policy>Read full Privacy policy</button><button type="button" class="secondary" data-privacy-support>Get privacy or account help</button></div><p class="privacy-contact">You can also contact support@tenaceiq.com.</p><p role="alert" data-privacy-error></p>`
+  dialog.innerHTML = `<button type="button" class="secondary account-dialog-close" data-privacy-close>Close privacy information</button><small>Your account</small><h1 id="account-privacy-title" tabindex="-1">Your data, your choices.</h1><p class="privacy-intro">Know what you share and how to manage it.</p>${accountPrivacySections(Capacitor.getPlatform()).map(section => `<section><h2>${html(section.title)}</h2><p>${html(section.body)}</p></section>`).join('')}<details><summary>What remains after deletion?</summary>${[...ACCOUNT_DELETION_DETAILS, ACCOUNT_BACKUP_RETENTION].map(text => `<p>${html(text)}</p>`).join('')}</details><div class="account-action-list"><button type="button" class="secondary" data-privacy-policy>Read full Privacy policy</button><button type="button" class="secondary" data-privacy-support>Get privacy or account help</button></div><p class="privacy-contact">You can also contact support@tenaceiq.com.</p><p role="alert" data-privacy-error></p>`
   const dispose = () => {
     dialog.remove()
     if (previous?.isConnected) previous.focus({preventScroll: true})
