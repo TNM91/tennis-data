@@ -48,6 +48,11 @@ type Delivery = {
 }
 export type GoogleEventContext = { ownerId: string; accountId: string; config: GooglePlayConfiguration }
 export type GoogleEventRequest = { targetId: string; productId: string; operationId: string; purchaseToken: string }
+export class GoogleEventStoreError extends Error {
+  constructor(readonly status: 403 | 409 | 429 | 503) {
+    super(status === 429 ? 'try_later' : 'google_event_unavailable')
+  }
+}
 
 function sameIdentity(value: EventIdentity, expected: EventIdentity) {
   return value?.ownerId === expected.ownerId && value.targetId === expected.targetId &&
@@ -59,8 +64,8 @@ function receiptMatches(value: GoogleEventReceipt, lease: GoogleEventLease, acti
     typeof value.consumed === 'boolean' && typeof value.settled === 'boolean'
 }
 
-// This prepares the Android event-delivery path while the database adapter and
-// notification rollout are pending. It is not exposed by a public checkout route.
+// Only server-approved license-test accounts can enter this path. Production
+// remains closed until public event delivery and refund notifications are ready.
 export async function fulfillGoogleEvent(
   context: GoogleEventContext, request: GoogleEventRequest, store: GoogleEventStore,
   delivery: Delivery = { verify: googlePurchaseReader(context.config).verify, consume: googleEventSettlement(context.config).consume },
@@ -111,6 +116,7 @@ export async function fulfillGoogleEvent(
     }
     return settled
   } catch (error) {
+    if (error instanceof GoogleEventStoreError) throw error
     if (error instanceof Error && ['google_purchase_mismatch', 'google_test_purchase'].includes(error.message)) {
       throw Error('google_account_mismatch')
     }
