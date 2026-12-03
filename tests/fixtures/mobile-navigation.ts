@@ -252,6 +252,11 @@ let captainInvite:{id:string;token:string;expiresAt:string;revokedAt:string|null
 let firstPartyTeamJoined=false
 const firstPartyTeamMessages=[{id:'66666666-6666-4666-8666-666666666666',senderUserId:'77777777-7777-4777-8777-777777770E4A',senderName:'Teammate 0E4A',body:'Anyone up for a hit on Friday?',kind:'message',createdAt:'2026-11-06T10:00:00.000Z',isMine:false}]
 const practiceReminderScenario=new URL(location.href).searchParams.has('practice-reminder')
+const practiceReminderFixture={
+ requests:[] as {method:string;body:unknown}[],loseNextSend:false,
+ reply:()=>{if(privatePractice?.roster[1]){privateReply='in';const person=privatePractice.roster[1];privatePractice.roster[1]={...person,response:'in',displayStatus:'in',respondedAt:privatePractice.updatedAt}}},
+}
+Object.assign(window,{practiceReminderFixture})
 if(privateTeam&&(new URL(location.href).searchParams.has('posted-practice')||practiceReminderScenario)){
  const updatedAt='2026-11-13T00:00:00.000Z'
  privateReply=practiceReminderScenario?'unanswered':'in'
@@ -261,7 +266,7 @@ if(privateTeam&&(new URL(location.href).searchParams.has('posted-practice')||pra
   status:'confirmed',updatedAt,capacity:2,inviteId:'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
   roster:privateRoster.map((person,index)=>{
    const response=index===1?privateReply:'unanswered'
-   return {...person,response,displayStatus:response,respondedAt:response==='in'?updatedAt:null,confirmedAt:null,updatedAt}
+   return {...person,...(practiceReminderScenario?{id:index===0?'88888888-8888-4888-8888-888888888881':'88888888-8888-4888-8888-888888888882'}:{}),response,displayStatus:response,respondedAt:response==='in'?updatedAt:null,confirmedAt:null,updatedAt}
   }),
  }
  if(practiceCopyScenario){
@@ -500,9 +505,11 @@ window.fetch=async(input,init)=>{
   }
   if(privateTools!=='captain'||owner!==navigationOwner)return Response.json({ok:false},{status:403})
   if(url.pathname.endsWith('/reminder')){
+   practiceReminderFixture.requests.push({method:init?.method||'GET',body:init?.body?JSON.parse(String(init.body)):null})
    if(!privatePractice||url.searchParams.get('eventId')!==privatePractice.id)return Response.json({ok:false},{status:404})
    const eventId=privatePractice.id,updatedAt=privatePractice.updatedAt
-   const recipients=privatePractice.roster.filter(person=>person.id!==owner&&person.response==='unanswered')
+   const captainInviteeId=privatePractice.roster[0]?.id
+   const recipients=privatePractice.roster.filter(person=>person.id!==captainInviteeId&&person.response==='unanswered')
     .map(({id,name})=>({id,name}))
    const saved=firstPartyUpdatesFixture.practiceReminders[0]
    if(init?.method!=='POST')return Response.json({...base,eventId,updatedAt,date:privatePractice.date,recipients,alreadySent:Boolean(saved)})
@@ -516,6 +523,7 @@ window.fetch=async(input,init)=>{
     title:'Practice RSVP reminder',body:'Open practice to mark In, Out, or Maybe.',href,
     conversation_id:scope.id,schedule_event_id:eventId,read_at:null,created_at:updatedAt,
    })
+   if(practiceReminderFixture.loseNextSend){practiceReminderFixture.loseNextSend=false;return Response.json({ok:false},{status:503})}
    return Response.json({...base,eventId,count:1})
   }
   if(url.pathname.endsWith('/share')){

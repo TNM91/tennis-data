@@ -9,7 +9,7 @@ import type {NativePractice} from './captain-practices-data'
 import {html} from './match-details'
 import type {TeamScope} from './team-room-data'
 
-export function openPracticeReminder(client:SupabaseClient,owner:string,scope:TeamScope,practice:NativePractice,current:()=>boolean){
+export function openPracticeReminder(client:SupabaseClient,owner:string,scope:TeamScope,practice:NativePractice,current:()=>boolean,onBack?:()=>void){
  const dialog=document.createElement('dialog')
  const previous=document.activeElement as HTMLElement|null
  dialog.className='captain-lineup-dialog training-dialog'
@@ -24,7 +24,7 @@ export function openPracticeReminder(client:SupabaseClient,owner:string,scope:Te
   dialog.remove()
   if(current()&&previous?.isConnected)previous.focus({preventScroll:true})
  }
- const close=()=>{if(!busy)dispose()}
+ const close=()=>{if(!busy&&active()){dispose();onBack?.()}}
  const request=async(body?:PracticeReminderSend)=>{
   const {data,error}=await client.auth.getSession()
   if(error||data.session?.user.id!==owner||!data.session.access_token||!active())throw Error('Sign in again to view the reminder.')
@@ -82,7 +82,7 @@ export function openPracticeReminder(client:SupabaseClient,owner:string,scope:Te
   <p>${html(practice.title)}${review?' · '+html(formatCaptainPracticeDate(review.date)):''}</p>
   ${count!==null?`<p>${count?`Reminder added to Updates for ${count} ${count===1?'player':'players'}.`:'Nobody on this list still needs a reminder.'}</p>`:
    review?.alreadySent?'<p>A reminder has already been sent for this practice.</p>':
-   review?.recipients.length?`<p>These players will get a reminder in Updates if they still haven’t replied.</p>
+   review?.recipients.length?`<h2>${review.recipients.length} ${review.recipients.length===1?'teammate':'teammates'} to remind</h2><p>These players will get a reminder in Updates if they still haven’t replied. Your player search doesn't limit recipients.</p>
     <ul>${review.recipients.map(r=>`<li>${html(r.name)}</li>`).join('')}</ul>`:
    review?'<p>No players are eligible for a reminder.</p>':''}
   <p role="status">${html(busy?(pending?'Rechecking replies and sending…':'Checking practice replies…'):notice)}</p>
