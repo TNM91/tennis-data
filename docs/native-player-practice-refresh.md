@@ -1,0 +1,15 @@
+# Player practice refresh
+
+When an unfinished note would be discarded by Refresh practices, players can choose **Refresh details, keep note**. This performs the existing read only. An RSVP is still sent through its separate review and Save RSVP action. Pending or uncertain replies keep their existing recovery controls; the new draft-preserving read is unavailable while a reply intent is pending.
+
+Changes observed while the practice is open have a compact notice and an optional Was/Now comparison. Date/time, venue, shared focus, title and status are compared explicitly. Timestamps, counts and a changed reply do not invent schedule changes. The first observed baseline survives subsequent refreshes, clears when details revert, and cannot cross an event or invitation identity. It contains no player name or private RSVP note. A first load shows current details without inventing a change history.
+
+The notice distinguishes the saved reply from reviewing a changed schedule and reminds players to update an external calendar event. Existing RSVP and captain-confirmation rules stay authoritative. A matched Save clears the comparison in this open view; no new persistent reconfirmation record or captain acknowledgement is claimed.
+
+A changed saved reply or spot is called out when a draft is retained. Returning from Directions & calendar also replaces an obsolete save-success message if the saved reply changed, even without a draft. Cancelled/completed practices keep an unfinished note read-only and accept no reply. Failed or missing reads clear the stale practice display and keep only the player's note draft for retry or copying. A missing selected practice is removed from the loaded list. Account changes and disposal clear the view and ignore late results.
+
+The captain and player comparisons share the same escaped rows and compact canonical venue display. No endpoint, schema, permission, device storage, dependency, cron or background polling is added. Reads occur only through the existing navigation and explicit actions. Tests use synthetic accounts and intercept external traffic; no production RSVP, message or notification is sent.
+
+This is a local follow-up to the captain practice-change review, saved for a future TestFlight batch. Build 366, the deployed calendar API and Apple's current review selection remain untouched. Full release gates and real iPhone acceptance are required before claiming the next release ready.
+
+Local verification on December 3, 2026: 63 related unit tests in 11 files passed, as did focused lint, scoped TypeScript and the native production-bundle build. Twenty comparison/refresh browser cases passed across mobile Chromium and WebKit at 320/390 px; six additional RSVP/travel handoff cases passed after the final message correction. The existing captain comparison assertion now expects its compact club/court label, while full street-address checks remain in the picker and saved/copy payloads. This is focused local verification, not a full release or physical-device acceptance.

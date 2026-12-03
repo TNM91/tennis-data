@@ -2,7 +2,7 @@ import {test,expect,type Page} from '@playwright/test'
 import {stLouisHittingClubs} from '../../lib/hitting-clubs'
 import {practiceCourtLocation} from '../../mobile/src/practice-court'
 const west=stLouisHittingClubs.find(club=>club.id==='vetta-west')!,sunset=stLouisHittingClubs.find(club=>club.id==='vetta-sunset')!
-type Preview=Window&{practiceTravelFixture:{opened:string[];failOpen:boolean;failNextCalendar:boolean;holdRead:boolean;readWaiting:boolean;releaseRead:()=>void;holdCalendar:boolean;calendarWaiting:boolean;releaseCalendar:()=>void;club:(id:string,label:string)=>void;patch:(p:{facility?:string;time?:string;status?:'cancelled'})=>void;requests:{path:string;method:string;body:{draft?:{fields:{facility:string}};fields?:{facility:string};eventId?:string;eventUpdatedAt?:string}|null}[]};switchNavigationOwner:(restore?:boolean)=>void;chatUnreadFixture:{emit:()=>void}}
+type Preview=Window&{practiceTravelFixture:{opened:string[];failOpen:boolean;failNextCalendar:boolean;failNextRead:boolean;missingPractice:boolean;holdRead:boolean;readWaiting:boolean;releaseRead:()=>void;holdCalendar:boolean;calendarWaiting:boolean;releaseCalendar:()=>void;club:(id:string,label:string)=>void;patch:(p:{facility?:string;time?:string;endTime?:string;status?:'cancelled'})=>void;requests:{path:string;method:string;body:{draft?:{fields:{facility:string}};fields?:{facility:string};eventId?:string;eventUpdatedAt?:string}|null}[]};switchNavigationOwner:(restore?:boolean)=>void;chatUnreadFixture:{emit:()=>void}}
 
 export function registerPracticeLocationCases(firstParty:(page:Page)=>Promise<void>){
  const setup=async(page:Page,width:number,player=false)=>{
@@ -48,7 +48,7 @@ export function registerPracticeLocationCases(firstParty:(page:Page)=>Promise<vo
   await edit.screenshot({path:info.outputPath('captain-club-picker.png'),scale:'css'})
   await edit.getByRole('button',{name:'Review changes',exact:true}).click()
   expect(await writes(page)).toHaveLength(0)
-  await expect(edit).toContainText(practiceCourtLocation(sunset,'Court 2'))
+  await expect(edit.locator('[data-practice-change="facility"] .practice-change-after')).toHaveText('Now: '+sunset.name+' · Court 2')
   await edit.getByRole('button',{name:'Edit details',exact:true}).click()
   await expect(edit.getByLabel('Court (optional)',{exact:true})).toHaveValue('Court 2')
   await edit.getByRole('button',{name:'Review changes',exact:true}).click()
@@ -143,6 +143,106 @@ export function registerPracticeLocationCases(firstParty:(page:Page)=>Promise<vo
   await expect(share).toContainText('Rescheduled again · Court 6')
   await expect(share).not.toContainText('Changed: Time:')
   expect(await writes(page)).toHaveLength(1)
+ })
+
+ for(const width of [320,390])test('Player practice refresh keeps a draft and explains changed details before an explicit reply at '+width+'px',async({page},info)=>{
+  const {view}=await player(page,width)
+  const saved=await view.locator('.player-practice-reply-status').textContent()
+  await view.getByText('Note for your captain (optional)',{exact:true}).click()
+  await view.getByRole('textbox',{name:'Note for your captain',exact:true}).fill('I can bring the practice basket.')
+  await page.evaluate(()=>{const f=(window as unknown as Preview).practiceTravelFixture;f.club('vetta-sunset','Court 2');f.patch({time:'19:00',endTime:'20:00'})})
+  const refresh=async()=>{await view.getByRole('button',{name:'Refresh practices',exact:true}).click();await view.getByRole('button',{name:'Refresh details, keep note',exact:true}).click()}
+  await refresh()
+  await expect(view.getByRole('textbox',{name:'Note for your captain',exact:true})).toHaveValue('I can bring the practice basket.')
+  await expect(view.locator('.player-practice-reply-status')).toHaveText(saved!)
+  const changed=view.getByRole('region',{name:'Practice details changed',exact:true})
+  await expect(changed).toContainText('Your saved reply is In.')
+  await changed.getByText('See changes',{exact:true}).click()
+  await expect(changed.locator('[data-practice-change="time"]')).toContainText('Was: 6:00 PM–7:00 PM')
+  await expect(changed.locator('[data-practice-change="time"]')).toContainText('Now: 7:00 PM–8:00 PM')
+  await expect(changed.locator('[data-practice-change="facility"]')).toContainText(sunset.name)
+  expect(await writes(page)).toHaveLength(0)
+  expect(await view.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true)
+  await changed.screenshot({path:info.outputPath('player-practice-changes.png'),scale:'css'})
+  await refresh()
+  await expect(view.getByRole('region',{name:'Practice details changed',exact:true})).toBeVisible()
+  await expect(view.getByRole('textbox',{name:'Note for your captain',exact:true})).toHaveValue('I can bring the practice basket.')
+  expect(await writes(page)).toHaveLength(0)
+  await view.getByRole('button',{name:'Out',exact:true}).click()
+  await expect(view.getByRole('heading',{name:'Review your RSVP',exact:true})).toBeFocused()
+  await expect(view.locator('.player-practice-brief')).toContainText('7:00 PM–8:00 PM')
+  expect(await writes(page)).toHaveLength(0)
+  await view.getByRole('button',{name:'Save RSVP',exact:true}).click()
+  await expect(view.locator('[role="status"]')).toContainText('Your RSVP is saved. Out.')
+  await expect(view.getByRole('region',{name:'Practice details changed',exact:true})).toHaveCount(0)
+  expect(await writes(page)).toHaveLength(1)
+ })
+
+ test('Player practice travel replaces an old save message when the saved reply changes',async({page})=>{
+  const {view}=await player(page,390)
+  await view.getByRole('button',{name:'Out',exact:true}).click()
+  await view.getByRole('button',{name:'Save RSVP',exact:true}).click()
+  await expect(view.locator('[role="status"]')).toContainText('Your RSVP is saved. Out.')
+  await view.getByRole('button',{name:'Directions & calendar',exact:true}).click()
+  await page.evaluate(()=>(window as unknown as Preview&{practiceReminderFixture:{reply:()=>void}}).practiceReminderFixture.reply())
+  const details=travel(page)
+  await details.getByRole('button',{name:'Refresh practice',exact:true}).click()
+  await details.getByRole('button',{name:'Back to RSVP',exact:true}).click()
+  await expect(view.locator('.player-practice-reply-status')).toHaveText('In')
+  await expect(view.locator('[role="status"]')).toHaveText('Your saved reply or spot changed. Review its current status.')
+  await expect(view.getByRole('region',{name:'Practice details changed',exact:true})).toHaveCount(0)
+  expect(await writes(page)).toHaveLength(1)
+ })
+
+ test('Player practice refresh retains a draft read-only when the captain cancels',async({page})=>{
+  const {view}=await player(page,390)
+  await view.getByText('Note for your captain (optional)',{exact:true}).click()
+  await view.getByRole('textbox',{name:'Note for your captain',exact:true}).fill('Keep my unfinished note')
+  await page.evaluate(()=>(window as unknown as Preview).practiceTravelFixture.patch({status:'cancelled'}))
+  await view.getByRole('button',{name:'Refresh practices',exact:true}).click()
+  await view.getByRole('button',{name:'Refresh details, keep note',exact:true}).click()
+  await expect(view.getByRole('region',{name:'Practice details changed',exact:true})).toContainText('This practice is cancelled.')
+  await expect(view.getByRole('textbox',{name:'Your unsaved note',exact:true})).toHaveValue('Keep my unfinished note')
+  await expect(view.getByRole('textbox',{name:'Your unsaved note',exact:true})).toHaveAttribute('readonly','')
+  await expect(view.getByRole('button',{name:'In',exact:true})).toHaveCount(0)
+  await expect(view.getByRole('button',{name:'Directions & calendar',exact:true})).toHaveCount(0)
+  expect(await writes(page)).toHaveLength(0)
+ })
+
+ test('Player practice refresh keeps only the note draft after a failed or missing practice read',async({page})=>{
+  const {view}=await player(page,390)
+  await view.getByText('Note for your captain (optional)',{exact:true}).click()
+  await view.getByRole('textbox',{name:'Note for your captain',exact:true}).fill('Keep this note through a failed read')
+  const refresh=async()=>{await view.getByRole('button',{name:'Refresh practices',exact:true}).click();await view.getByRole('button',{name:'Refresh details, keep note',exact:true}).click()}
+  await page.evaluate(()=>(window as unknown as Preview).practiceTravelFixture.failNextRead=true)
+  await refresh()
+  await expect(view.getByRole('textbox',{name:'Your note draft',exact:true})).toHaveValue('Keep this note through a failed read')
+  await expect(view.getByRole('textbox',{name:'Your note draft',exact:true})).toHaveAttribute('readonly','')
+  await expect(view.locator('.player-practice-brief')).toHaveCount(0)
+  await expect(view.getByRole('button',{name:'In',exact:true})).toHaveCount(0)
+  await refresh()
+  await expect(view.getByRole('textbox',{name:'Note for your captain',exact:true})).toHaveValue('Keep this note through a failed read')
+  await page.evaluate(()=>(window as unknown as Preview).practiceTravelFixture.missingPractice=true)
+  await refresh()
+  await expect(view).toContainText('This practice is no longer available.')
+  await expect(view.getByRole('textbox',{name:'Your note draft',exact:true})).toHaveValue('Keep this note through a failed read')
+  await expect(view.locator('.player-practice-brief')).toHaveCount(0)
+  await expect(view.getByRole('button',{name:/^Open practice/})).toHaveCount(0)
+  expect(await writes(page)).toHaveLength(0)
+ })
+
+ test('Player practice refresh drops a late read and private draft after an account switch',async({page})=>{
+  const {view}=await player(page,390)
+  await view.getByText('Note for your captain (optional)',{exact:true}).click()
+  await view.getByRole('textbox',{name:'Note for your captain',exact:true}).fill('Private note for this account only')
+  await page.evaluate(()=>(window as unknown as Preview).practiceTravelFixture.holdRead=true)
+  await view.getByRole('button',{name:'Refresh practices',exact:true}).click()
+  await view.getByRole('button',{name:'Refresh details, keep note',exact:true}).click()
+  await expect.poll(()=>page.evaluate(()=>(window as unknown as Preview).practiceTravelFixture.readWaiting)).toBe(true)
+  await page.evaluate(()=>{const w=window as unknown as Preview;w.switchNavigationOwner(true);w.practiceTravelFixture.releaseRead()})
+  await expect(page.getByRole('dialog',{name:'Team practices',exact:true})).toHaveCount(0)
+  await expect(page.locator('body')).not.toContainText('Private note for this account only')
+  expect(await writes(page)).toHaveLength(0)
  })
 
  for(const width of [320,390])test('Player practice travel uses fresh club directions and private calendar export at '+width+'px',async({page},info)=>{
