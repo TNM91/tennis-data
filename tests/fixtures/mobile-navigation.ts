@@ -217,6 +217,9 @@ let privateTeam:(typeof chatTeam&{id:string;leagueLabel:string})|null=privateToo
 }:null
 const privateTeammate='22222222-2222-4222-8222-222222222222'
 const privateRoster=[{id:navigationOwner,playerId:'',name:'Sam'},{id:privateTeammate,playerId:'',name:'Alex'}]
+const practiceCopyScenario=new URL(location.href).searchParams.get('practice-copy')
+const practiceCopyFixture={roster:privateRoster,requests:[] as {path:string;method:string;body:unknown}[]}
+Object.assign(window,{practiceCopyFixture})
 let privatePractice:NativePractice|null=null
 let privateReply:PlayerPractice['mine']['response']='unanswered'
 const privateRsvpPath=practiceRsvpPath('44444444-4444-4444-8444-444444444444')
@@ -261,11 +264,18 @@ if(privateTeam&&(new URL(location.href).searchParams.has('posted-practice')||pra
    return {...person,response,displayStatus:response,respondedAt:response==='in'?updatedAt:null,confirmedAt:null,updatedAt}
   }),
  }
+ if(practiceCopyScenario){
+  privatePractice.focus='Practice focus: Backhand returns\nPlease mark In, Out, or Maybe for the original practice.'
+  privatePractice.recurrence=practiceCopyScenario==='completed'?'':'weekly'
+  if(practiceCopyScenario==='completed')privatePractice.date='2026-12-02'
+  privatePractice.roster[0]={...privatePractice.roster[0],response:'in',displayStatus:'in',respondedAt:updatedAt,confirmedAt:updatedAt}
+ }
  firstPartyTeamMessages.push({
   id:'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',senderUserId:navigationOwner,senderName:'Sam',kind:'message',
   body:practiceAnnouncementText({practice:privatePractice,rsvpPath:privateRsvpPath},privateTeam,'invitation','',true),
   createdAt:'2026-11-13T00:01:00.000Z',isMine:true,
  })
+ if(practiceCopyScenario==='completed')privatePractice.status='completed'
 }
 const chatNamesEnabled=new URL(location.href).searchParams.has('chat-display-name')
 const chatNames=new Map([[firstPartyTeamMessages[0].senderUserId,'Sam']])
@@ -465,6 +475,7 @@ window.fetch=async(input,init)=>{
  if(url.pathname.includes('/calendar'))calendarPaths.push(url.pathname)
  if(/^\/api\/(team-rooms(?:\/|$)|mobile\/(team-invites|captain\/invites|chats\/unread)$)/.test(url.pathname))firstPartyTeamFixture.integratedReads++
  if(privateTools&&privateTeam&&['/api/mobile/captain/practices','/api/mobile/captain/practices/create','/api/mobile/captain/practices/share','/api/mobile/captain/practices/reminder','/api/mobile/practices'].includes(url.pathname)){
+  if(practiceCopyScenario)practiceCopyFixture.requests.push({path:url.pathname,method:init?.method||'GET',body:init?.body?JSON.parse(String(init.body)):null})
   const owner=currentNavigationOwner(),scope=privateTeam
   if(url.searchParams.get('team')!==scope.teamName||url.searchParams.get('league')!==scope.leagueName||
      url.searchParams.get('flight')!==scope.flight)return Response.json({ok:false},{status:403})
@@ -525,12 +536,12 @@ window.fetch=async(input,init)=>{
    return Response.json({...base,eventId:privatePractice.id,announcementId:clientMessageId,body,...(chatRoomId?{chatRoomId}:{})})
   }
   if(url.pathname.endsWith('/create')){
-   if(init?.method!=='POST')return Response.json({...base,roster:privateRoster})
+   if(init?.method!=='POST')return Response.json({...base,roster:practiceCopyFixture.roster})
    const {draft}=JSON.parse(String(init.body))
    const stamp='2026-11-13T00:00:00.000Z'
    privatePractice={...draft.fields,id:draft.requestId,owner,title:scope.teamName+' practice',status:'proposed',
     updatedAt:stamp,capacity:draft.capacity,inviteId:'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
-    roster:privateRoster.map(person=>({...person,response:'unanswered',displayStatus:'unanswered',respondedAt:null,confirmedAt:null,updatedAt:stamp}))}
+    roster:practiceCopyFixture.roster.map(person=>({...person,response:'unanswered',displayStatus:'unanswered',respondedAt:null,confirmedAt:null,updatedAt:stamp}))}
    return Response.json({...base,practice:privatePractice,requestId:draft.requestId,
     rsvpPath:privateRsvpPath})
   }
