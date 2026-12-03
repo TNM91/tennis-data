@@ -2352,7 +2352,7 @@ for(const width of [320,390])test(`first-party captain can create and post a pra
  if(!await page.locator('.chat-room-options').evaluate(element=>(element as HTMLDetailsElement).open))await tools.click()
  await page.locator('#chat-practices').click()
  await practices.getByRole('button',{name:/^Open practice/}).click()
- await expect(practices.getByText(/Court 3/)).toBeVisible()
+ await expect(practices.getByText('Court 3 · Proposed',{exact:true})).toBeVisible()
  await practices.getByRole('button',{name:'Back to practices',exact:true}).click()
  const nextPractice=practices.getByRole('listitem').filter({hasText:'Next practice'})
  await expect(nextPractice).toContainText('Court 3')

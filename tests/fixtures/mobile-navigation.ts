@@ -218,7 +218,7 @@ let privateTeam:(typeof chatTeam&{id:string;leagueLabel:string})|null=privateToo
 const privateTeammate='22222222-2222-4222-8222-222222222222'
 const privateRoster=[{id:navigationOwner,playerId:'',name:'Sam'},{id:privateTeammate,playerId:'',name:'Alex'}]
 const practiceCopyScenario=new URL(location.href).searchParams.get('practice-copy')
-const practiceCopyFixture={roster:privateRoster,requests:[] as {path:string;method:string;body:unknown}[]}
+const practiceCopyFixture={roster:privateRoster,loseNextAnnouncement:false,replyOnAnnouncement:false,announcements:0,requests:[] as {path:string;method:string;body:unknown}[]}
 Object.assign(window,{practiceCopyFixture})
 let privatePractice:NativePractice|null=null
 let privateReply:PlayerPractice['mine']['response']='unanswered'
@@ -531,8 +531,21 @@ window.fetch=async(input,init)=>{
    const existing=messages.find(message=>message.id===clientMessageId)
    if(existing?existing.body!==body:action!=='announce'||expectedUpdatedAt!==privatePractice.updatedAt)
     return Response.json({ok:false},{status:409})
-   if(!existing)messages.push({id:clientMessageId,senderUserId:owner,senderName:'Sam',body,kind:'message',
-    createdAt:new Date(Date.UTC(2026,10,13,0,1,messages.length)).toISOString(),isMine:true})
+   if(!existing){
+    messages.push({id:clientMessageId,senderUserId:owner,senderName:'Sam',body,kind:'message',
+     createdAt:new Date(Date.UTC(2026,10,13,0,1,messages.length)).toISOString(),isMine:true})
+    if(practiceCopyScenario){
+     practiceCopyFixture.announcements++
+     if(practiceCopyFixture.replyOnAnnouncement&&privatePractice.roster[1]){
+      const repliedAt='2026-11-13T00:00:01.000Z'
+      privatePractice.roster[1]={...privatePractice.roster[1],response:'in',displayStatus:'in',respondedAt:repliedAt,updatedAt:repliedAt}
+     }
+    }
+   }
+   if(practiceCopyScenario&&practiceCopyFixture.loseNextAnnouncement&&action==='announce'){
+    practiceCopyFixture.loseNextAnnouncement=false
+    return Response.json({ok:false},{status:503})
+   }
    return Response.json({...base,eventId:privatePractice.id,announcementId:clientMessageId,body,...(chatRoomId?{chatRoomId}:{})})
   }
   if(url.pathname.endsWith('/create')){
