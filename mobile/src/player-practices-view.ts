@@ -17,7 +17,7 @@ function practiceBrief(p:PlayerPractice){
   <p class="stat-eyebrow">${practiceStatus[p.status]}</p>
   <h2>${html(p.title)}</h2>
   <dl>
-   <div><dt>When</dt><dd>${html(date)} · ${html(time)}</dd></div>
+   <div><dt>When</dt><dd>${html(date)}<br>${html(time)}</dd></div>
    <div><dt>Where</dt><dd>${html(p.facility||'Location not set')}</dd></div>
   </dl>
  </section>`
@@ -26,14 +26,19 @@ function practiceBrief(p:PlayerPractice){
 function practiceReplyPanel(p:PlayerPractice,note:string,busy:boolean){
  const capacity=p.capacity===null?'Capacity not set':p.capacity+(p.capacity===1?' spot':' spots')
  const open=p.status==='proposed'||p.status==='confirmed'
+ const replyContext=p.mine.displayStatus==='waitlist'?"You're on the waitlist. Your captain can confirm a spot."
+  :p.mine.response==='in'?p.mine.confirmedAt?'Your captain has confirmed your spot.':'Your RSVP is In. Your captain confirms your spot separately.'
+  :p.mine.response==='out'?"You've marked Out. Change your reply if your plans change."
+  :p.mine.response==='maybe'?"You've marked Maybe. Update your reply when you know."
+  :'Choose In, Out or Maybe, then review and save your reply.'
  return `<section class="player-practice-reply">
   <h3>Your RSVP · ${html(p.mine.name)}</h3>
   <p class="player-practice-reply-status">${html(playerPracticeStatus(p))}</p>
   <p>${capacity} · ${p.inCount} In · ${p.waitlistCount} waitlisted</p>
-  ${open?`<div class="player-practice-responses" role="group" aria-label="Your practice response">
-    ${(['in','out','maybe'] as const).map(r=>`<button type="button" class="secondary" data-response="${r}" ${busy?'disabled':''}>${label[r]}</button>`).join('')}
+  ${open?`<div class="player-practice-responses match-filters" role="group" aria-label="Your practice response">
+    ${(['in','out','maybe'] as const).map(r=>`<button type="button" class="secondary" data-response="${r}" aria-pressed="${p.mine.response===r}" ${busy?'disabled':''}>${label[r]}</button>`).join('')}
    </div>
-   <p>Review before saving. Your captain confirms spots separately.</p>
+   <p data-practice-reply-context>${html(replyContext)}</p>
    <details class="player-practice-note" ${note||note!==p.mine.note?'open':''}>
     <summary>Note for your captain (optional)</summary>
     <textarea aria-label="Note for your captain" data-note maxlength="300" ${busy?'disabled':''}>${html(note)}</textarea>

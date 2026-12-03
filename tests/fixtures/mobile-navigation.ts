@@ -251,6 +251,8 @@ const teamResultFixture={
 let captainInvite:{id:string;token:string;expiresAt:string;revokedAt:string|null;acceptedCount:number;active:boolean}|null=null
 let firstPartyTeamJoined=false
 const firstPartyTeamMessages=[{id:'66666666-6666-4666-8666-666666666666',senderUserId:'77777777-7777-4777-8777-777777770E4A',senderName:'Teammate 0E4A',body:'Anyone up for a hit on Friday?',kind:'message',createdAt:'2026-11-06T10:00:00.000Z',isMine:false}]
+const practicePlayerFixture={mode:new URL(location.href).searchParams.get('practice-player'),loseNextReply:false,requests:[] as {method:string;body:unknown}[]}
+Object.assign(window,{practicePlayerFixture})
 const practiceReminderScenario=new URL(location.href).searchParams.has('practice-reminder')
 const practiceReminderFixture={
  requests:[] as {method:string;body:unknown}[],loseNextSend:false,
@@ -268,6 +270,14 @@ if(privateTeam&&(new URL(location.href).searchParams.has('posted-practice')||pra
    const response=index===1?privateReply:'unanswered'
    return {...person,...(practiceReminderScenario?{id:index===0?'88888888-8888-4888-8888-888888888881':'88888888-8888-4888-8888-888888888882'}:{}),response,displayStatus:response,respondedAt:response==='in'?updatedAt:null,confirmedAt:null,updatedAt}
   }),
+ }
+ if(practicePlayerFixture.mode){
+  if(practicePlayerFixture.mode==='waitlist'){
+   privatePractice.capacity=1
+   privatePractice.roster[0]={...privatePractice.roster[0],response:'in',displayStatus:'in',respondedAt:updatedAt,confirmedAt:updatedAt}
+  }
+  const person=privatePractice.roster[1]
+  privatePractice.roster[1]={...person,displayStatus:practicePlayerFixture.mode==='waitlist'?'waitlist':'in',confirmedAt:practicePlayerFixture.mode==='confirmed'?updatedAt:null}
  }
  if(practiceCopyScenario){
   privatePractice.focus='Practice focus: Backhand returns\nPlease mark In, Out, or Maybe for the original practice.'
@@ -486,21 +496,24 @@ window.fetch=async(input,init)=>{
      url.searchParams.get('flight')!==scope.flight)return Response.json({ok:false},{status:403})
   const base={ok:true,owner,scope,more:false}
   if(url.pathname==='/api/mobile/practices'){
+   if(practicePlayerFixture.mode)practicePlayerFixture.requests.push({method:init?.method||'GET',body:init?.body?JSON.parse(String(init.body)):null})
    if(!privatePractice||owner!==privateTeammate)return Response.json({...base,practices:[]})
    const requestedEvent=url.searchParams.get('eventId')
    if(url.searchParams.has('invite')||requestedEvent&&requestedEvent!==privatePractice.id)return Response.json({ok:false},{status:404})
    const {id,title,date,time,endTime,facility,focus,status,updatedAt,capacity}=privatePractice
-   const person=privatePractice.roster[1]
+   let person=privatePractice.roster[1]
    if(init?.method==='PATCH'){
     const reply=JSON.parse(String(init.body))
     if(reply.eventId!==id||reply.personId!==person.id||status==='cancelled'||reply.eventUpdatedAt!==updatedAt)
      return Response.json({ok:false},{status:409})
     privateReply=reply.response
-    privatePractice.roster[1]={...person,response:privateReply,displayStatus:privateReply,respondedAt:updatedAt}
+    person={...person,response:privateReply,displayStatus:privateReply,respondedAt:updatedAt,confirmedAt:null}
+    privatePractice.roster[1]=person
+    if(practicePlayerFixture.loseNextReply){practicePlayerFixture.loseNextReply=false;return Response.json({ok:false},{status:503})}
    }
    const practice:PlayerPractice={id,title,date,time,endTime,facility,focus,status,updatedAt,capacity,
-    inCount:Number(privateReply==='in'),waitlistCount:0,mine:{id:person.id,name:person.name,response:privateReply,
-     displayStatus:privateReply,note:'',confirmedAt:null,updatedAt}}
+    inCount:privatePractice.roster.filter(p=>p.displayStatus==='in').length,waitlistCount:privatePractice.roster.filter(p=>p.displayStatus==='waitlist').length,mine:{id:person.id,name:person.name,response:privateReply,
+     displayStatus:person.displayStatus,note:'',confirmedAt:person.confirmedAt,updatedAt}}
    return Response.json({...base,practices:[practice]})
   }
   if(privateTools!=='captain'||owner!==navigationOwner)return Response.json({ok:false},{status:403})
