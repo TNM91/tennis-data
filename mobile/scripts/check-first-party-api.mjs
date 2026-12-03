@@ -16,6 +16,7 @@ const checks = [
   ['team-rooms', 'GET', 401], ['team-invites', 'POST', 401],
   ['calendar', 'GET', 401], ['updates', 'GET', 401], ['court-results', 'GET', 401], ['setup', 'GET', 401],
   ['practice-completion', 'GET', 401], ['practice-completion', 'POST', 401],
+  ['../practices/calendar.ics', 'POST', 401],
 ]
 const failures = (await Promise.all(checks.map(async ([path, method, status]) => {
   try {

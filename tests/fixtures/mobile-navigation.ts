@@ -9,6 +9,8 @@ import {calendarTeamFixture,calendarTeamPreview} from './mobile-calendar-practic
 import {practiceRsvpPath} from '../../lib/captain-practice-rsvp'
 import {practiceAnnouncementText,privatePracticeChatPath} from '../../lib/native-practice-share-contract'
 import {practiceReminderHref} from '../../lib/native-practice-reminder-contract'
+import {stLouisHittingClubs} from '../../lib/hitting-clubs'
+import {practiceCourtLocation} from '../../mobile/src/practice-court'
 import type {NativePractice} from '../../lib/native-captain-practices'
 import type {PlayerPractice} from '../../lib/native-player-practice-contract'
 import {firstPartyUpdatesFixture,firstPartyUpdatesPreview,updatesFixture,updateCoachStudent} from './mobile-updates-client'
@@ -251,6 +253,13 @@ const teamResultFixture={
 let captainInvite:{id:string;token:string;expiresAt:string;revokedAt:string|null;acceptedCount:number;active:boolean}|null=null
 let firstPartyTeamJoined=false
 const firstPartyTeamMessages=[{id:'66666666-6666-4666-8666-666666666666',senderUserId:'77777777-7777-4777-8777-777777770E4A',senderName:'Teammate 0E4A',body:'Anyone up for a hit on Friday?',kind:'message',createdAt:'2026-11-06T10:00:00.000Z',isMine:false}]
+const practiceTravelFixture={
+ enabled:new URL(location.href).searchParams.has('practice-location'),opened:[] as string[],requests:[] as {path:string;method:string;body:unknown}[],
+ failOpen:false,failNextCalendar:false,holdRead:false,readWaiting:false,releaseRead:()=>{},holdCalendar:false,calendarWaiting:false,releaseCalendar:()=>{},
+ patch:(fields:Partial<Pick<NativePractice,'facility'|'time'|'endTime'|'status'>>)=>{if(privatePractice)privatePractice={...privatePractice,...fields,updatedAt:new Date(Date.parse(privatePractice.updatedAt)+1000).toISOString()}},
+ club:(id:string,label:string)=>{const club=stLouisHittingClubs.find(club=>club.id===id);if(club&&privatePractice)privatePractice={...privatePractice,facility:practiceCourtLocation(club,label),updatedAt:new Date(Date.parse(privatePractice.updatedAt)+1000).toISOString()}},
+}
+Object.assign(window,{practiceTravelFixture})
 const practicePlayerFixture={mode:new URL(location.href).searchParams.get('practice-player'),loseNextReply:false,requests:[] as {method:string;body:unknown}[]}
 Object.assign(window,{practicePlayerFixture})
 const practiceReminderScenario=new URL(location.href).searchParams.has('practice-reminder')
@@ -271,6 +280,7 @@ if(privateTeam&&(new URL(location.href).searchParams.has('posted-practice')||pra
    return {...person,...(practiceReminderScenario?{id:index===0?'88888888-8888-4888-8888-888888888881':'88888888-8888-4888-8888-888888888882'}:{}),response,displayStatus:response,respondedAt:response==='in'?updatedAt:null,confirmedAt:null,updatedAt}
   }),
  }
+ if(practiceTravelFixture.enabled)privatePractice.facility=practiceCourtLocation(stLouisHittingClubs.find(club=>club.id==='vetta-west')!,'Court 3')
  if(practicePlayerFixture.mode){
   if(practicePlayerFixture.mode==='waitlist'){
    privatePractice.capacity=1
@@ -489,13 +499,23 @@ window.fetch=async(input,init)=>{
  })
  if(url.pathname.includes('/calendar'))calendarPaths.push(url.pathname)
  if(/^\/api\/(team-rooms(?:\/|$)|mobile\/(team-invites|captain\/invites|chats\/unread)$)/.test(url.pathname))firstPartyTeamFixture.integratedReads++
- if(privateTools&&privateTeam&&['/api/mobile/captain/practices','/api/mobile/captain/practices/create','/api/mobile/captain/practices/share','/api/mobile/captain/practices/reminder','/api/mobile/practices'].includes(url.pathname)){
+ if(privateTools&&privateTeam&&['/api/mobile/captain/practices','/api/mobile/captain/practices/create','/api/mobile/captain/practices/share','/api/mobile/captain/practices/reminder','/api/mobile/practices','/api/mobile/practices/calendar.ics'].includes(url.pathname)){
+  if(practiceTravelFixture.enabled)practiceTravelFixture.requests.push({path:url.pathname,method:init?.method||'GET',body:init?.body?JSON.parse(String(init.body)):null})
   if(practiceCopyScenario)practiceCopyFixture.requests.push({path:url.pathname,method:init?.method||'GET',body:init?.body?JSON.parse(String(init.body)):null})
   const owner=currentNavigationOwner(),scope=privateTeam
   if(url.searchParams.get('team')!==scope.teamName||url.searchParams.get('league')!==scope.leagueName||
      url.searchParams.get('flight')!==scope.flight)return Response.json({ok:false},{status:403})
   const base={ok:true,owner,scope,more:false}
+  if(url.pathname==='/api/mobile/practices/calendar.ics'){
+   if(!privatePractice||owner!==privateTeammate||init?.method!=='POST')return Response.json({ok:false},{status:403})
+   if(practiceTravelFixture.holdCalendar){practiceTravelFixture.holdCalendar=false;practiceTravelFixture.calendarWaiting=true;await new Promise<void>(resolve=>{practiceTravelFixture.releaseCalendar=()=>{practiceTravelFixture.calendarWaiting=false;resolve()}})}
+   const intent=JSON.parse(String(init.body))
+   if(intent.eventId!==privatePractice.id||intent.eventUpdatedAt!==privatePractice.updatedAt||privatePractice.status==='cancelled')return Response.json({ok:false},{status:409})
+   if(practiceTravelFixture.failNextCalendar){practiceTravelFixture.failNextCalendar=false;return Response.json({ok:false},{status:503})}
+   return Response.json({ok:true,owner,eventId:privatePractice.id,eventUpdatedAt:privatePractice.updatedAt,expiresAt:new Date(Date.now()+120000).toISOString(),icsUrl:'https://www.tenaceiq.com/api/mobile/practices/calendar.ics?ticket=1.'+'I'.repeat(16)+'.'+'A'.repeat(64)+'.'+'T'.repeat(22)})
+  }
   if(url.pathname==='/api/mobile/practices'){
+   if(practiceTravelFixture.holdRead){practiceTravelFixture.holdRead=false;practiceTravelFixture.readWaiting=true;await new Promise<void>(resolve=>{practiceTravelFixture.releaseRead=()=>{practiceTravelFixture.readWaiting=false;resolve()}})}
    if(practicePlayerFixture.mode)practicePlayerFixture.requests.push({method:init?.method||'GET',body:init?.body?JSON.parse(String(init.body)):null})
    if(!privatePractice||owner!==privateTeammate)return Response.json({...base,practices:[]})
    const requestedEvent=url.searchParams.get('eventId')

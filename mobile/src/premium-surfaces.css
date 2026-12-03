@@ -1895,6 +1895,10 @@ button.secondary[data-cal-all][aria-pressed="true"] {
 .player-practice-dialog .player-practice-responses button {
  flex:1 1 auto;inline-size:auto;min-block-size:44px;margin:0;padding:8px;
 }
+.practice-form-dialog .practice-time-fields { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px; }
+.practice-form-dialog .practice-time-fields>label,.practice-form-dialog .practice-time-fields input { min-inline-size:0; }
+.practice-form-dialog form select { inline-size:100%;min-inline-size:0;min-block-size:44px;padding:10px 12px;border:1px solid var(--premium-line);border-radius:var(--premium-control-radius);background:var(--premium-inset);color:var(--premium-white);font:inherit; }
+.practice-travel-dialog>.practice-travel-note { margin:8px 0;font-size:.875rem;line-height:1.45;color:var(--premium-copy); }
 .player-practice-note { margin-top:10px;border-top:1px solid var(--premium-line); }
 .player-practice-note summary { color:var(--premium-ice);font-size:.875rem;line-height:1.35; }
 .player-practice-note textarea { margin-top:0; }
