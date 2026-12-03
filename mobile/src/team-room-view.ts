@@ -234,9 +234,11 @@ export function showTeamRoom(app:HTMLElement,client:SupabaseClient,userId:string
   const epoch=reactionEpoch,{teamName,leagueName,leagueLabel,flight}=room
   const current=()=>valid()&&epoch===reactionEpoch&&document.visibilityState==='visible'
   const messageId=trigger?.closest<HTMLElement>('[data-chat-message]')?.dataset.chatMessage
+  const joinedPractice=trigger?.hasAttribute('data-join-practices')
   const restoreCard=()=>{
-   if(!messageId||!current()||tab!=='Conversation')return
-   app.querySelector<HTMLElement>(`[data-chat-message="${CSS.escape(messageId)}"] [data-chat-practice-event]`)?.focus({preventScroll:true})
+   if(!current()||tab!=='Conversation')return
+   if(messageId)app.querySelector<HTMLElement>(`[data-chat-message="${CSS.escape(messageId)}"] [data-chat-practice-event]`)?.focus({preventScroll:true})
+   else if(joinedPractice&&snapshot?.room?.id===room.id)app.querySelector<HTMLElement>('[data-join-practices]')?.focus({preventScroll:true})
   }
   trigger?.focus({preventScroll:true})
   practicesView=openPlayerPractices(client,userId,{teamName,leagueName,leagueLabel,flight},current,restore=>{
@@ -902,8 +904,9 @@ export function showTeamRoom(app:HTMLElement,client:SupabaseClient,userId:string
      welcome.className='chat-join-welcome'
      welcome.setAttribute('aria-labelledby','chat-join-title')
      welcome.innerHTML=`<div><h2 id="chat-join-title" tabindex="-1">You joined the team</h2>
-      <p>Say hello and ask your captain about the next match.</p></div>
+      <p>Say hello and check your team’s practices.</p></div>
       <div class="chat-join-actions"><button type="button" class="secondary" data-join-hello>Say hello</button>
+      <button type="button" class="secondary" data-join-practices>Team practices</button>
       <button type="button" class="secondary" data-join-dismiss>Dismiss</button></div>`
      app.querySelector('#chat-composer')!.before(welcome)
      const finish=(target:HTMLElement)=>{
@@ -913,6 +916,11 @@ export function showTeamRoom(app:HTMLElement,client:SupabaseClient,userId:string
       target.focus({preventScroll:true})
      }
      welcome.querySelector<HTMLButtonElement>('[data-join-hello]')!.onclick=()=>{if(!textarea.disabled)finish(textarea)}
+     const practices=welcome.querySelector<HTMLButtonElement>('[data-join-practices]')!
+     practices.onclick=()=>{
+      if(!valid()||!welcome.isConnected||joinWelcome!==joined||snapshot?.room?.id!==room.id)return
+      openPractices('','',practices)
+     }
      welcome.querySelector<HTMLButtonElement>('[data-join-dismiss]')!.onclick=()=>finish(app.querySelector<HTMLElement>('.chat-room-heading h1')!)
      if(joined.focus){
       joined.focus=false
@@ -934,7 +942,7 @@ export function showTeamRoom(app:HTMLElement,client:SupabaseClient,userId:string
         reply.onclick=()=>openNextMatch(room,reply)
         details.querySelector('div')!.append(reply)
        }
-       welcome.querySelector('p')!.textContent='Say hello to your teammates.'
+       welcome.querySelector('p')!.textContent='Say hello, RSVP to practice or check your next match.'
        welcome.querySelector('.chat-join-actions')!.before(details)
       })
      }

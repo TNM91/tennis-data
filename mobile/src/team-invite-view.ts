@@ -25,7 +25,7 @@ export function openTeamInvite(client:SupabaseClient,owner:string,current:()=>bo
     <p class="rating-context">Invite expires ${html(new Date(review.expiresAt).toLocaleDateString(undefined,{dateStyle:'medium'}))}.</p>
    </section>
    <p>${review.alreadyJoined?'You’re already connected to this team.':'Your first team becomes your default. Teammates will see a join notice.'}</p>
-   ${review.alreadyJoined?'':'<p class="rating-context">Alerts use your iPhone and email settings.</p>'}
+   ${review.alreadyJoined?'':'<p class="rating-context">Alerts use your app and email settings.</p>'}
    <button type="button" id="team-invite-join" ${busy?'disabled':''}>${busy?'Joining…':uncertain?'Retry same join':review.alreadyJoined?'Open team':'Join as player'}</button>
    ${busy||uncertain?'':'<button type="button" class="secondary" data-invite-change>Use a different invite</button>'}`
    :`<p>Paste the invite link or code your captain shared. You’ll see the team before you join.</p>

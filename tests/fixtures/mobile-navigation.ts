@@ -50,6 +50,8 @@ const originalFetch=window.fetch.bind(window)
 const leagueDraftFixture={saved:null as SavedLeagueDraft|null,writes:[] as LeagueDraftWrite[]}
 const organizerShortcutsFixture={requests:[] as {path:string;method:string}[]}
 Object.assign(window,{organizerShortcutsFixture})
+const signupJourneyFixture={codeRequests:[] as {email:string;acceptedTerms:boolean}[]}
+Object.assign(window,{signupJourneyFixture})
 const leagueCheckoutFixture={enabled:new URL(location.href).searchParams.has('league-checkout'),token:'',state:'ready',loseReceipt:true}
 const leagueCheckoutEnvironment=new URL(location.href).searchParams.get('league-checkout')==='production'?'Production':'Sandbox'
 const leagueCheckoutPublication='tiq-native-league-12345678-1234-4234-8234-123456789012'
@@ -451,6 +453,11 @@ window.fetch=async(input,init)=>{
   return Response.json({ok:true,owner:currentNavigationOwner(),releaseScope:'first-party',
    tracks:[{tier:'free',done:['account']},{tier:'captain',done:setupFixture.done}],
    competitionProfileLinked:setupFixture.competitionProfileLinked,competitionTrophies:setupFixture.competitionTrophies})
+ }
+ if(url.pathname==='/api/mobile/email'){
+  const body=JSON.parse(String(init?.body)) as {email:string;acceptedTerms:boolean}
+  signupJourneyFixture.codeRequests.push(body)
+  return Response.json({ok:body.acceptedTerms===true},{status:body.acceptedTerms===true?202:400})
  }
  if(url.pathname==='/api/mobile/account'&&(!init?.method||init.method==='GET'))return Response.json({
   ok:true,email:'captain@example.test',fulfillment:'automated',reviewDays:7,verificationRequired:false,request:null,
