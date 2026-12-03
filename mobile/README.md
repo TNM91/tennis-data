@@ -1,6 +1,6 @@
 # TenAceIQ mobile app
 
-The current first-party app is available in TestFlight 361 and Android internal build 8. Android 9 is signed and accepted into the internal draft, pending explicit approval for its T1 rollout. The existing iOS testing group and Android T1 remain assigned. Android uses the same full app and backend; see [Android release preparation](android-release.md) for release evidence and remaining Google Play work. The protected GitHub Mac workflow signs iOS builds. Public Apple review remains on build 324. Current scope and acceptance limits are tracked in [website-to-iPhone parity](../docs/mobile-website-parity.md). The early feasibility instructions below are historical setup notes, not the current store-release status.
+The current first-party app is available in TestFlight 364 and Android internal build 13. Build 364 is assigned to TenAceIQ Internal with the usual tester enrolled and beta notes saved; Android T1 retains its existing testers. Android uses the same full app and backend; see [Android release preparation](android-release.md) for release evidence. The protected GitHub Mac workflow signs iOS builds. Public Apple review remains on build 363, and this internal upload leaves both production submissions unchanged. Current scope and acceptance limits are tracked in [website-to-iPhone parity](../docs/mobile-website-parity.md). The early feasibility instructions below are historical setup notes.
 
 ## Bundled My Lab proof (October 23, 2026)
 
