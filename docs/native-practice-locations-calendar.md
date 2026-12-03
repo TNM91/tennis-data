@@ -18,6 +18,8 @@ The user completes saving in the calendar app. Times are local/floating, so the 
 
 `GET` accepts only that ticket, validates its integrity and expiry, and repeats the current account/team/practice access and revision checks before returning one escaped calendar event. Changed, closed or revoked practices fail closed. Responses are private and non-cacheable. The file URL carries a short-lived bearer grant, not a session token, and is not saved in app storage. No new polling, cron, paid service or native calendar permission is introduced.
 
+The endpoint also has an exact-path exception in the existing ordered Next.js referrer-header rules. The production smoke check caught the site-wide policy overriding the handler's header; the exception preserves `no-referrer` on the real compiled response while leaving the public default and other security headers intact.
+
 ## Verification and release
 
 Synthetic units and API checks cover access, revisions, expiry, malformed inputs, ticket tampering, Unicode scope limits, private-field exclusion and cross-account responses. The production native bundle is exercised in Chromium and WebKit at 320 and 390 pixels with enlarged text. Scenarios include create/edit/copy, Home and Favorites, manual addresses, changed venues, calendar handoffs, late responses, Back, cancelled practices and draft retention. External services are stubbed; these checks do not send real messages, save calendar events or create production practices.
