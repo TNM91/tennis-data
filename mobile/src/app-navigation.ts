@@ -4,7 +4,7 @@ import {html} from './match-details'
 import {firstPartyBuild} from './build-scope'
 
 export type AppScreen='lab'|'explore'|'following'|'matchup'|'teams'|'compete'|'more'|'coach'
-export type AppDestination=AppScreen|'leagues'|'browse-leagues'|'tournaments'|'tournament-entries'|'league-office'|'league-draft'|'imports'|'account'|'training'|'training-inbox'|'training-progress'|'coach-workspace'|'coach-connection'|'coach-tactics'|'coach-lessons'|'coach-calendar'|'coach-weeks'|'coach-proof'|'coach-video'|'coach-messages'|'coach-dates'|'updates'|'calendar'|'competition-calendar'
+export type AppDestination=AppScreen|'leagues'|'browse-leagues'|'tournaments'|'tournament-entries'|'tournament-desk'|'league-office'|'league-draft'|'imports'|'account'|'training'|'training-inbox'|'training-progress'|'coach-workspace'|'coach-connection'|'coach-tactics'|'coach-lessons'|'coach-calendar'|'coach-weeks'|'coach-proof'|'coach-video'|'coach-messages'|'coach-dates'|'updates'|'calendar'|'competition-calendar'
 export type AppHub='compete'|'more'|'coach'
 export const mainTabs=[{screen:'lab',label:'My Lab',icon:'lab'},{screen:'explore',label:'Explore',icon:'explore'},{screen:'teams',label:'Chats',icon:'teams'},{screen:'compete',label:'Compete',icon:'compete'},{screen:'more',label:'More',icon:'more'}] as const
 export function currentTab(screen:AppScreen){return screen==='following'||screen==='matchup'||screen==='coach'?'more':screen}
@@ -20,6 +20,7 @@ const tools:Record<string,Tool>={
  tournamentEntries:{destination:'tournament-entries',title:'My Tournament Entries',detail:'Check your entry status and open match details.',icon:'inbox'},
  tournaments:{destination:'tournaments',title:'Tournaments',detail:'Events, entries and draws.',icon:'tournaments',keywords:'enter a division'},
  tournamentDiscovery:{destination:'tournaments',title:'Browse tournaments',detail:'Find events, divisions and draws.',icon:'tournaments'},
+ tournamentDesk:{destination:'tournament-desk',title:'Tournament Desk',detail:'Set up events, manage entries and plan courts.',icon:'tournaments',keywords:'organize organizer director create tournament schedule draw results'},
  coach:{destination:'coach',title:'Coach & training',detail:'Lessons, drills and check-ins.',icon:'coach',keywords:'coaching students assignments weekly plans practice accept invitation invite'},
  following:{destination:'following',title:'Following',detail:'Players, teams and leagues you follow.',icon:'following',keywords:'saved favorites'},
  matchup:{destination:'matchup',title:'Matchup',detail:'Compare players before you play.',icon:'matchup',keywords:'prepare opponent'},
@@ -67,10 +68,10 @@ export function homeShortcutsHtml(){
 export function appHubHtml(hub:AppHub,{fromLab=false,browseFirst=false}={}){
  const discoveryFirst=hub==='compete'&&browseFirst
  const groups:{title:string;keys:string[];lane?:'player'|'studio'}[]=hub==='compete'
-  ?[{title:'Browse competitions',keys:['leagueDiscovery','tournamentDiscovery']},{title:'Your season',keys:['competitionCalendar','leagueEntries','tournamentEntries',firstPartyBuild?'leagueDraft':'office']}]
+  ?[{title:'Browse competitions',keys:['leagueDiscovery','tournamentDiscovery']},{title:'Your season',keys:['competitionCalendar','leagueEntries','tournamentEntries']},{title:'Organize',keys:firstPartyBuild?['leagueDraft','tournamentDesk']:['office']}]
   :hub==='coach'
    ?[{title:'Your game plan',keys:['lessonDates','inbox','connection','training','progress'],lane:'player'},{title:'Coach studio',keys:['tactics','coachDesk','lessons','calendar','weeks','proof','video'],lane:'studio'}]
-   :[{title:'Your game',keys:['personalCalendar','following','matchup','coach']},{title:'Your competitions',keys:['leagues','tournaments','office','teams']},{title:'Your account',keys:['updates','imports','account']}]
+   :[{title:'Your game',keys:['personalCalendar','following','matchup','coach']},{title:'Your competitions',keys:['leagues','tournaments',...(firstPartyBuild?['leagueDraft','tournamentDesk']:['office']),'teams']},{title:'Your account',keys:['updates','imports','account']}]
  const title=hub==='compete'?'Compete':hub==='coach'?'Coach & training':'More'
  const note=discoveryFirst?'Find a league or tournament to play.':hub==='compete'?'Find events and follow your season.':'Lessons, practice and conversations.'
  if (firstPartyBuild) {

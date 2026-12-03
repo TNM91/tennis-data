@@ -52,6 +52,7 @@ import {mountLabRatingTrends} from './lab-rating-trends'
 import {firstPartyBuild} from './build-scope'
 import {openLeagueOffice} from './league-office-view'
 import {openLeagueDraft} from './league-draft-view'
+import {openTournamentDraft} from './tournament-draft'
 import {createCalendarHighlights} from './lab-calendar'
 import {CALENDAR_WEEKLY_REP_CHANGED,type CalendarWeeklyRepChange} from './calendar-weekly-reps'
 import {personalCalendarOccurrence,type CalendarPractice,type CalendarOccurrence} from './calendar-data'
@@ -380,11 +381,14 @@ function launchCompetitions(scope:'mine'|'discover'='mine',trigger?:HTMLElement,
  competitions=openCompetitions(client,owner,current,scope,()=>navigation.querySelector<HTMLButtonElement>('[data-screen="teams"]')?.click(),undefined,trigger,id,undefined,query,
   firstPartyBuild?scorecard=>guardNavigation(()=>{if(current())void lab({scorecard})}):undefined)
 }
-function launchTournaments(trigger:HTMLElement,id?:string,entries=false){
+function launchTournaments(trigger:HTMLElement,id?:string,entries=false,desk=false){
  if(!session||tournaments?.isOpen()||competitions?.isOpen()||accountSettings?.isOpen())return
+ if(desk&&!firstPartyBuild)return
  const owner=session.user.id,visit=revision,current=()=>visit===revision&&owner===session?.user.id
  const onClose=()=>{tournaments=null}
- tournaments=entries
+ tournaments=desk
+  ?openTournamentDraft(client,owner,current,onClose,trigger,undefined,published=>launchTournaments(trigger,published),hub==='more'?'Back to More':'Back to Compete')
+  :entries
   ?openMyTournamentEntries(client,owner,current,onClose,trigger)
   :openTournaments(client,owner,current,onClose,undefined,trigger,'Close',id)
 }
@@ -608,8 +612,8 @@ function openDestination(destination:AppDestination,trigger:HTMLButtonElement){
   guardNavigation(()=>showHub('compete',{browseFirst:true}));return
  }
  if(destination==='leagues'||destination==='browse-leagues'){launchCompetitions(destination==='browse-leagues'?'discover':'mine',trigger);return}
- if(destination==='tournaments'||destination==='tournament-entries'){
-  launchTournaments(trigger,undefined,destination==='tournament-entries')
+ if(destination==='tournaments'||destination==='tournament-entries'||destination==='tournament-desk'){
+  launchTournaments(trigger,undefined,destination==='tournament-entries',destination==='tournament-desk')
   return
  }
  if(destination==='following'){openFollowing();return}

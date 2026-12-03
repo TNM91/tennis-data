@@ -48,6 +48,8 @@ import {readTeamCourtScore,teamCourtScorecard,teamResultOutcome,teamScorecardLim
 const previewAssessments = new Map<string, CoachAssessment>(coachAssessmentHistoryFixture.enabled ? coachAssessmentHistoryFixture.assessments.map(row => [row.id, row]) : [])
 const originalFetch=window.fetch.bind(window)
 const leagueDraftFixture={saved:null as SavedLeagueDraft|null,writes:[] as LeagueDraftWrite[]}
+const organizerShortcutsFixture={requests:[] as {path:string;method:string}[]}
+Object.assign(window,{organizerShortcutsFixture})
 const leagueCheckoutFixture={enabled:new URL(location.href).searchParams.has('league-checkout'),token:'',state:'ready',loseReceipt:true}
 const leagueCheckoutEnvironment=new URL(location.href).searchParams.get('league-checkout')==='production'?'Production':'Sandbox'
 const leagueCheckoutPublication='tiq-native-league-12345678-1234-4234-8234-123456789012'
@@ -1260,6 +1262,12 @@ window.fetch=async(input,init)=>{
   snapshot.context.owner=navigationOwner
   snapshot.receipt=tournamentShortcutFixture.approved?{...tournamentReceipt(),status:'approved',inDraw:true}:null
   return Response.json({ok:true,...snapshot})
+ }
+ if(['/api/mobile/first-party/tournaments/desk','/api/mobile/first-party/tournaments/draft'].includes(url.pathname)){
+  const method=init?.method??'GET'
+  organizerShortcutsFixture.requests.push({path:url.pathname,method})
+  if(method!=='GET')return Response.json({ok:false},{status:503})
+  return Response.json({ok:true,scope:'first-party',owner:navigationOwner,...(url.pathname.endsWith('/desk')?{events:[],next:null}:{saved:null,expected:null})})
  }
  if(url.pathname==='/api/mobile/tournaments'||url.pathname==='/api/mobile/first-party/tournaments'){
   fixtureState.tournamentReads.push(url.pathname)

@@ -36,6 +36,7 @@ export function openTournamentDraft(
   client: SupabaseClient, owner: string, current: () => boolean, onClose: () => void, trigger: HTMLElement,
   send: ScenarioSend = options => CapacitorHttp.request(options),
   onPublished: (id: string) => void = () => {},
+  backLabel = 'Back to tournaments',
 ) {
   const dialog = document.createElement('dialog')
   dialog.className = 'captain-lineup-dialog competitions-dialog league-entry-dialog tournament-entry-dialog'
@@ -300,7 +301,7 @@ export function openTournamentDraft(
     const options = Object.entries(tournamentDraftFormats).map(([value, label]) =>
       `<option value="${value}"${draft.format === value ? ' selected' : ''}>${label}</option>`).join('')
     const readOnly = busy || pending !== null || stale
-    dialog.innerHTML = `<header class="competition-header"><button type="button" class="secondary" data-draft-back${busy ? ' disabled' : ''}>${state === 'desk' ? 'Back to tournaments' : state === 'settings' ? 'Back to tournament' : 'Back to Tournament Desk'}</button></header>
+    dialog.innerHTML = `<header class="competition-header"><button type="button" class="secondary" data-draft-back${busy ? ' disabled' : ''}>${state === 'desk' ? html(backLabel) : state === 'settings' ? 'Back to tournament' : 'Back to Tournament Desk'}</button></header>
       <div class="competition-hero entry-hero"><h2 tabindex="-1" id="tournament-draft-title">${html(title ?? '')}</h2>
         <p data-draft-subtitle>${state === 'event' ? rehearsal ? 'Private demo tournament' : selected?.publicId ? 'Published tournament' : 'Private tournament' : state === 'settings' ? html(selected?.draft.name ?? '') :
           `Save a draft for free. Publishing a tournament costs ${competitionFeeLabel('tournament')} per event.`}</p></div>
