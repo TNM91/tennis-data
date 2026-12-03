@@ -29,6 +29,12 @@ TenAceIQ uses Vercel Git deployments and GitHub Actions checks.
   - Logged-in member header and portal navigation.
   - Tablet or narrow web around the compact-header breakpoint.
 
+### Verify job runtime
+
+Verify has a 20-minute job limit. Candidate run `47130612524` completed lint, full TypeScript and all 6,842 tests in 1,147 files, then reached the previous 15-minute limit as Next.js began generating 390 static pages. Unit execution took 414.58 seconds; lint and standalone TypeScript took about 259 seconds, and the production build had already spent about 162 seconds compiling and checking types. The equivalent local production build completed successfully. Allow roughly 16–17 minutes for the full cold-cache job and its remaining ownership, permissions and packaging checks, with a 20-minute cap for variation.
+
+The limit change preserves the same commands, test selection, per-test deadlines, runner, permissions, retries and other job definitions. It adds no routine work or infrastructure traffic. The worst-case allowance increases by five runner-minutes for this one job; successful runs still stop when their existing checks finish. Run one new verification candidate for the workflow change rather than repeating the already cancelled job under the known 15-minute limit.
+
 ## Native iPhone browser checks
 
 Captain tools, league competitions and tournaments run in three independent browser jobs. Each keeps its existing test commands, both phone engines and the same single-worker CI behavior. League and tournament jobs build their own local app bundle before reading its styles. Their synthetic fixtures intercept external services; the split adds no production test traffic.

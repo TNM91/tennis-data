@@ -425,7 +425,7 @@ test('Tournament Desk publishes a draw and recovers a court assignment after a l
  await plan.getByRole('button',{name:'Back to tournament'}).click()
  await expect(setup.getByRole('button',{name:'Draw & courts',exact:true})).toBeFocused()
 })
-test('Tournament Desk identifies the private TestFlight event', async ({ page }) => {
+test('Tournament Desk identifies the private demo tournament', async ({ page }) => {
  const directory = await open(page, 'plan')
  await page.evaluate(() => {
   const fixture = (window as unknown as {tournamentFixture:{tournamentDraft:{events:{publicId:string}[]}}}).tournamentFixture
@@ -434,7 +434,7 @@ test('Tournament Desk identifies the private TestFlight event', async ({ page })
  await directory.getByRole('button', {name:'Tournament Desk',exact:true}).click()
  await page.getByRole('button', {name:'Open tournament Winter Open',exact:true}).click()
  const event = page.getByRole('dialog', {name:'Winter Open',exact:true})
- await expect(event.getByText('Private TestFlight event', {exact:true})).toBeVisible()
+ await expect(event.getByText('Private demo tournament', {exact:true})).toBeVisible()
  await expect(event.getByRole('button', {name:'Draw & courts',exact:true})).toBeVisible()
 })
 test('Tournament Desk records scores and advances played, walkover and retirement winners', async ({page})=>{
