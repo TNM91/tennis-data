@@ -1899,6 +1899,13 @@ button.secondary[data-cal-all][aria-pressed="true"] {
 .practice-form-dialog .practice-time-fields>label,.practice-form-dialog .practice-time-fields input { min-inline-size:0; }
 .practice-form-dialog form select { inline-size:100%;min-inline-size:0;min-block-size:44px;padding:10px 12px;border:1px solid var(--premium-line);border-radius:var(--premium-control-radius);background:var(--premium-inset);color:var(--premium-white);font:inherit; }
 .practice-travel-dialog>.practice-travel-note { margin:8px 0;font-size:.875rem;line-height:1.45;color:var(--premium-copy); }
+.practice-form-dialog section.practice-change-review { margin:16px 0;padding:0;border:0;background:transparent;box-shadow:none; }
+.practice-form-dialog .practice-change-list { display:grid;grid-template-columns:minmax(0,1fr);gap:12px;margin:12px 0; }
+.practice-form-dialog .practice-change-list>div { min-inline-size:0;padding:0 0 12px;border-bottom:1px solid var(--premium-line); }
+.practice-form-dialog .practice-change-list dt { margin:0 0 6px;color:var(--premium-white);font-weight:700; }
+.practice-form-dialog .practice-change-list dd { display:grid;gap:6px;margin:0;overflow-wrap:anywhere;white-space:pre-wrap;font-size:.875rem;line-height:1.45;font-weight:400; }
+.practice-form-dialog .practice-change-before { color:var(--premium-copy);font-weight:400; }
+.practice-form-dialog .practice-change-after { color:var(--premium-white);font-weight:700; }
 .player-practice-note { margin-top:10px;border-top:1px solid var(--premium-line); }
 .player-practice-note summary { color:var(--premium-ice);font-size:.875rem;line-height:1.35; }
 .player-practice-note textarea { margin-top:0; }

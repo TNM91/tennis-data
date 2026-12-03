@@ -11,14 +11,15 @@ import {readPracticeShare,reviewedPracticeShare,sendPracticeAnnouncement,practic
 import {freezePracticeAnnouncement,type PracticeAnnouncementKind} from '../../lib/native-practice-share-contract'
 import {formatCaptainPracticeDate,formatCaptainPracticeTimeRange} from '../../lib/captain-practice-invite'
 import {html} from './match-details'
-type PracticeShareActions={onOpenPractice?:(p:NativePractice)=>void;onPosted?:(id:string)=>void}
+import {matchingPracticeUpdateNote,type PracticeUpdateSeed} from './practice-change-review'
+type PracticeShareActions={onOpenPractice?:(p:NativePractice)=>void;onPosted?:(id:string)=>void;initialUpdate?:PracticeUpdateSeed}
 export function openPracticeSharing(client:SupabaseClient,owner:string,scope:TeamScope,p:NativePractice,current:()=>boolean,onChanged:(p:NativePractice)=>void,onChatPosted?:(id:string)=>void,initialAnnouncement?:PracticeAnnouncementKind,actions:PracticeShareActions={}){
  const privateChat=Boolean(privateTeamRoomId(scope.leagueName))
  const chatDestination=scope.chatRoomId?'this chat':'team chat'
  const dialog=document.createElement('dialog'),previous=document.activeElement as HTMLElement|null;dialog.className='captain-lineup-dialog training-dialog';dialog.style.overflowWrap='anywhere';dialog.setAttribute('aria-label','Share practice')
  let disposed=false,busy=false,share:PracticeShare|null=null,kind:PracticeAnnouncementKind=p.status==='cancelled'?'cancelled':'invitation',note='',pending:PracticeAnnouncement|null=null,posted:PracticeAnnouncement|null=null,attempted=false,conflict=false,leaving=false,notice='',calendar=false
  const active=()=>!disposed&&current(),focus=()=>dialog.querySelector<HTMLElement>('h1')?.focus(),dispose=()=>{disposed=true;share=null;pending=null;posted=null;note='';dialog.remove();if(current()){if(previous?.isConnected)previous.focus({preventScroll:true});else document.querySelector('dialog[aria-label="Captain practices"]')?.querySelector<HTMLElement>('h1')?.focus({preventScroll:true})}},close=()=>{if(busy)return;if(pending||note.trim()){leaving=true;render();focus()}else dispose()}
- const update=(fresh:PracticeShare)=>{share=fresh;kind=fresh.practice.status==='cancelled'?'cancelled':'invitation';note='';onChanged(fresh.practice)}
+ const update=(fresh:PracticeShare)=>{share=fresh;kind=fresh.practice.status==='cancelled'?'cancelled':initialAnnouncement==='update'?'update':'invitation';note='';onChanged(fresh.practice)}
  const preparePost=()=>{if(!share)return;pending=freezePracticeAnnouncement(share,scope,kind,note,crypto.randomUUID(),privateChat);attempted=false;conflict=false;notice=''}
  const load=async(reviewKind?:PracticeAnnouncementKind)=>{
   if(busy||!active())return
@@ -33,6 +34,11 @@ export function openPracticeSharing(client:SupabaseClient,owner:string,scope:Tea
      return
     }
     kind=reviewKind
+    if(reviewKind==='update'&&actions.initialUpdate){
+     const suggested=matchingPracticeUpdateNote(actions.initialUpdate,fresh.practice)
+     if(suggested===null){notice='The practice changed again. Review the current details before preparing an update.';return}
+     note=suggested
+    }
     preparePost()
    }
   }catch{if(active())notice='Practice sharing is unavailable. Check your team access and connection, then refresh.'}
