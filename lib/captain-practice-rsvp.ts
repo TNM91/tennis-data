@@ -54,6 +54,7 @@ export function assignPracticeDisplayStatuses<T extends {
 }
 
 export function buildPracticeGoogleCalendarHref(input: {
+  title?: string
   teamName: string
   scheduledDate: string
   scheduledTime: string
@@ -65,7 +66,7 @@ export function buildPracticeGoogleCalendarHref(input: {
   if (!range) return ''
   const params = new URLSearchParams({
     action: 'TEMPLATE',
-    text: `${input.teamName || 'Team'} practice`,
+    text: input.title?.trim() || `${input.teamName || 'Team'} practice`,
     dates: `${range.start}/${range.end}`,
     location: input.facility.trim(),
     details: input.notes?.trim() || 'Team practice coordinated in TenAceIQ.',
@@ -74,6 +75,7 @@ export function buildPracticeGoogleCalendarHref(input: {
 }
 
 export function buildPracticeIcs(input: {
+  title?: string
   uid: string
   teamName: string
   scheduledDate: string
@@ -94,7 +96,7 @@ export function buildPracticeIcs(input: {
     `DTSTAMP:${stamp}`,
     `DTSTART:${range.start}`,
     `DTEND:${range.end}`,
-    `SUMMARY:${escapeIcs(`${input.teamName || 'Team'} practice`)}`,
+    `SUMMARY:${escapeIcs(input.title?.trim() || `${input.teamName || 'Team'} practice`)}`,
     `LOCATION:${escapeIcs(input.facility)}`,
     `DESCRIPTION:${escapeIcs(input.notes?.trim() || 'Team practice coordinated in TenAceIQ.')}`,
     'END:VEVENT',
