@@ -1,0 +1,123 @@
+import {afterEach,it,expect,vi} from 'vitest'
+import nextConfig from '../../next.config'
+import {GET as deskGet,POST as deskPost} from '../../app/api/mobile/first-party/tournaments/operations/route'
+import {GET as ackGet,POST as ackPost} from '../../app/api/mobile/first-party/competitions/acknowledgement/route'
+import {GET as delayGet,POST as delayPost} from '../../app/api/mobile/first-party/competitions/delay/route'
+
+const {verified,auth,reviewed,rpc,from}=vi.hoisted(()=>({verified:vi.fn(),auth:vi.fn(),reviewed:vi.fn(),rpc:vi.fn(),from:vi.fn()}))
+vi.mock('../mobile-account-auth',async original=>({...await original<typeof import('../mobile-account-auth')>(),verifiedAccount:verified,accountClient:()=>({rpc,from})}))
+vi.mock('../player-api-auth',()=>({getSignedInPlayerApiAuth:auth,loadPlayerAccess:vi.fn()}))
+vi.mock('../native-competitions',()=>({reviewedSchedulingLeague:reviewed}))
+const owner='10000000-0000-4000-8000-000000000001',event='10000000-0000-4000-8000-000000000002',request='10000000-0000-4000-8000-000000000003'
+const division='tiq-native-division-'+owner,league='tiq-native-league-'+event,revision='1'.repeat(32)
+const matchA='20000000-0000-4000-8000-000000000001',matchB='20000000-0000-4000-8000-000000000002',venue='20000000-0000-4000-8000-000000000005'
+const actorA='20000000-0000-4000-8000-000000000011',actorB='20000000-0000-4000-8000-000000000012',actorC='20000000-0000-4000-8000-000000000013',actorD='20000000-0000-4000-8000-000000000014'
+const deskUrl='https://example.test/api/mobile/first-party/tournaments/operations?event='+event
+const ackUrl='https://example.test/api/mobile/first-party/competitions/acknowledgement?source=practice&resource='+event
+const delayUrl='https://example.test/api/mobile/first-party/competitions/delay?source=league&id='+league
+const post=(url:string,body:unknown)=>new Request(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})
+const result=(data:unknown)=>({retry:()=>Promise.resolve({data,error:null})})
+const raw=()=>({revision,delayRevision:revision,receipt:null,plan:{id:'tiq-native-event-'+event,name:'City Open',date:'2099-06-06',zone:'America/Chicago',revision,
+ divisions:[{id:division,name:'Singles',status:'scheduled',format:'round_robin',entrants:['A','B'],pending:0,results:{},schedule:{'r1-m1':{date:'2099-06-06',time:'10:00',court:'1'}}}]},arrivals:[],calls:[],entries:[]})
+const confirmation=()=>({owner,source:'practice',resource:event,title:'Team practice',revision,snapshot:{date:'2099-06-06',time:'10:00',endTime:'11:00',facility:'City Courts',status:'confirmed'},open:true,canAcknowledge:true,manager:false,acknowledged:false,previouslyAcknowledged:false,acknowledgedAt:null,groups:[]})
+const review=()=>({revision,receipt:null,review:{name:'City League',format:'team',zone:'America/Chicago',startsOn:'2099-06-01',endsOn:'2099-07-01',defaultTime:'10:00',defaultVenueId:venue,
+ entries:[{id:actorA,name:'A'},{id:actorB,name:'B'},{id:actorC,name:'C'},{id:actorD,name:'D'}],venues:[{id:venue,name:'City Courts',detail:'Club'}],matches:[
+  {id:matchA,date:'2099-06-06',time:'10:00',facility:'City Courts · Court 1',court:'1',a:'A',b:'B',aId:actorA,bId:actorB,status:'coordinator_set',duration:60,version:'2099-05-01T00:00:00Z',venueId:venue},
+  {id:matchB,date:'2099-06-06',time:'11:00',facility:'City Courts · Court 1',court:'1',a:'C',b:'D',aId:actorC,bId:actorD,status:'coordinator_set',duration:60,version:'2099-05-01T00:00:00Z',venueId:venue},
+ ]}})
+function signedIn(){vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY','synthetic');verified.mockResolvedValue({user:{id:owner}});auth.mockResolvedValue({ok:true,userId:owner,emailVerified:true,supabase:{}});reviewed.mockResolvedValue({id:league,updatedAt:'2099-05-01T00:00:00Z'})}
+afterEach(()=>{vi.unstubAllEnvs();vi.resetAllMocks();vi.restoreAllMocks()})
+
+it('requires authentication and exact selections without reaching the privileged RPC',async()=>{
+ verified.mockResolvedValue(null)
+ expect((await deskGet(new Request(deskUrl))).status).toBe(401)
+ expect((await ackGet(new Request(ackUrl))).status).toBe(401)
+ signedIn()
+ expect((await deskGet(new Request(deskUrl+'&owner=other'))).status).toBe(400)
+ expect((await ackGet(new Request(ackUrl+'&owner=other'))).status).toBe(400)
+ expect((await delayGet(new Request(delayUrl+'&owner=other'))).status).toBe(400)
+ expect(rpc).not.toHaveBeenCalled()
+})
+it('binds a reviewed arrival to the remotely verified event owner and keeps responses private',async()=>{
+ signedIn();rpc.mockReturnValueOnce(result(raw())).mockReturnValueOnce(result({...raw(),receipt:request,arrivals:[{division,name:'A',checkedIn:true}]}))
+ const write={request,revision,division,action:'arrival',name:'A',checkedIn:true}
+ const response=await deskPost(post(deskUrl,write))
+ expect(response.status).toBe(200)
+ expect(response.headers.get('Cache-Control')).toBe('private, no-store')
+ expect(response.headers.get('Referrer-Policy')).toBe('no-referrer')
+ expect(rpc).toHaveBeenLastCalledWith('native_tournament_operations',expect.objectContaining({p_owner:owner,p_event:event,p_action:'arrival',p_request:request,p_expected:revision,p_data:expect.objectContaining({intent:write})}))
+})
+it('rejects forged action fields, unknown entrants and stale desk revisions before writing',async()=>{
+ signedIn()
+ const write={request,revision,division,action:'arrival',name:'A',checkedIn:true}
+ expect((await deskPost(post(deskUrl,{...write,owner:'other'}))).status).toBe(400)
+ expect((await deskPost(post(deskUrl+'&division=tiq-native-division-'+request,write))).status).toBe(400)
+ expect(rpc).not.toHaveBeenCalled()
+ rpc.mockReturnValueOnce(result(raw()))
+ expect((await deskPost(post(deskUrl,{...write,name:'Not entered'}))).status).toBe(400)
+ rpc.mockReturnValueOnce(result(raw()))
+ expect((await deskPost(post(deskUrl,{...write,revision:'2'.repeat(32)}))).status).toBe(409)
+ expect(rpc).toHaveBeenCalledTimes(2)
+})
+it('checks a prior receipt with the identical client intent instead of reapplying a desk action',async()=>{
+ signedIn();rpc.mockReturnValue(result({...raw(),receipt:request,revision:'2'.repeat(32)}))
+ const write={request,revision,division,action:'arrival',name:'A',checkedIn:true}
+ expect((await deskPost(post(deskUrl,write))).status).toBe(200)
+ expect(rpc).toHaveBeenLastCalledWith('native_tournament_operations',expect.objectContaining({p_data:{intent:write}}))
+})
+it('does not allow actor or scope overrides in a schedule acknowledgement',async()=>{
+ signedIn()
+ expect((await ackPost(post(ackUrl,{revision,owner:'other'}))).status).toBe(400)
+ expect(rpc).not.toHaveBeenCalled()
+ rpc.mockReturnValue(result({...confirmation(),acknowledged:true,previouslyAcknowledged:true,acknowledgedAt:'2099-06-01T12:00:00Z'}))
+ const response=await ackPost(post(ackUrl,{revision}))
+ expect(response.status).toBe(200)
+ expect(rpc).toHaveBeenCalledWith('native_schedule_acknowledgement',{p_actor:owner,p_source:'practice',p_resource:event,p_action:'ack',p_expected:revision,p_scope:{}})
+})
+it('keeps manager-only confirmation groups out of a member response if the backend shape is inconsistent',async()=>{
+ signedIn();vi.spyOn(console,'error').mockImplementation(()=>{})
+ rpc.mockReturnValue(result({...confirmation(),groups:[{name:'Private roster name',linked:true,acknowledged:true}]}))
+ const response=await ackGet(new Request(ackUrl))
+ expect(response.status).toBe(503)
+ expect(await response.text()).not.toContain('Private roster name')
+})
+it('resolves tournament sides from the actual draw and refuses client-provided sides',async()=>{
+ signedIn()
+ const url='https://example.test/api/mobile/first-party/competitions/acknowledgement?source=tournament&resource='+division+':r1-m1'
+ expect((await ackGet(new Request(url+'&sides=forged'))).status).toBe(400)
+ const data={...raw().plan.divisions[0],event_id:'tiq-native-event-'+event,is_public:true,updated_at:'2099-06-01T12:00:00Z'}
+ const query={select:vi.fn().mockReturnThis(),eq:vi.fn().mockReturnThis(),maybeSingle:()=>result(data)}
+ from.mockReturnValue(query)
+ rpc.mockReturnValue(result({...confirmation(),source:'tournament',resource:division+':r1-m1'}))
+ expect((await ackGet(new Request(url))).status).toBe(200)
+ expect(rpc).toHaveBeenLastCalledWith('native_schedule_acknowledgement',expect.objectContaining({p_actor:owner,p_scope:{version:data.updated_at,sides:['A','B']}}))
+})
+it('allows paid native league owners without requiring a Pro subscription, while checking actual ownership',async()=>{
+ signedIn();reviewed.mockResolvedValueOnce(null)
+ expect((await delayGet(new Request(delayUrl))).status).toBe(403)
+ expect(rpc).not.toHaveBeenCalled()
+ reviewed.mockResolvedValue({id:league,updatedAt:'2099-05-01T00:00:00Z'});rpc.mockReturnValue(result(review()))
+ expect((await delayGet(new Request(delayUrl))).status).toBe(200)
+})
+it('reviews all selected league moves against the final schedule and sends one atomic delay intent',async()=>{
+ signedIn();const before=review(),after=review();after.review.matches[0].time='10:30';after.review.matches[1].time='11:30'
+ rpc.mockReturnValueOnce(result(before)).mockReturnValueOnce(result({...after,revision:'2'.repeat(32),receipt:request}))
+ const write={source:'league',id:league,revision,request,minutes:30,matches:[matchA,matchB],notify:true}
+ const response=await delayPost(post(delayUrl,write))
+ expect(response.status).toBe(200)
+ expect(rpc).toHaveBeenLastCalledWith('native_league_weather_delay',expect.objectContaining({p_actor:owner,p_league:league,p_action:'delay',p_request:request,p_data:{intent:write}}))
+})
+it('blocks an overlapping delay before any mutation RPC is called',async()=>{
+ signedIn();rpc.mockReturnValue(result(review()))
+ const response=await delayPost(post(delayUrl,{source:'league',id:league,revision,request,minutes:30,matches:[matchA],notify:true}))
+ expect(response.status).toBe(409)
+ expect(rpc).toHaveBeenCalledTimes(1)
+ expect(await response.text()).toContain('court')
+})
+
+for(const source of ['/api/mobile/first-party/tournaments/operations','/api/mobile/first-party/competitions/delay','/api/mobile/first-party/competitions/acknowledgement'])it('preserves private referrer policy through production headers: '+source,async()=>{
+ const rules=await nextConfig.headers!()
+ const privacyRule=rules.findLast(rule=>rule.source===source)
+ expect(privacyRule?.headers).toContainEqual({key:'Referrer-Policy',value:'no-referrer'})
+ expect(rules.indexOf(privacyRule!)).toBeGreaterThan(rules.findIndex(rule=>rule.source==='/:path*'))
+})
