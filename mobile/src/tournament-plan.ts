@@ -1,3 +1,5 @@
+import {openWeatherDelay} from './weather-delay-view'
+import {openTournamentOperations} from './tournament-operations-view'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { formatCalendarDay } from '../../lib/calendar-date'
 import { tournamentDraftFormats } from '../../lib/native-tournament-draft-contract'
@@ -38,6 +40,8 @@ export function openTournamentPlan(
   let editor: TournamentMatch | null = null
   let resultEditor: ResultEditor | null = null
   let review: ReturnType<typeof openTournamentEntry> | null = null
+  let delay:ReturnType<typeof openWeatherDelay>|null=null
+  let operations:ReturnType<typeof openTournamentOperations>|null=null
   let trophy: ReturnType<typeof openTournamentTrophy> | null = null
   let busy = false
   let disposed = false
@@ -53,6 +57,10 @@ export function openTournamentPlan(
   function dispose() {
     if (disposed) return
     disposed = true
+    delay?.dispose()
+    delay=null
+    operations?.dispose()
+    operations=null
     review?.dispose()
     trophy?.dispose()
     review = null
@@ -62,6 +70,8 @@ export function openTournamentPlan(
   }
 
   function back() {
+    if (delay?.isOpen())return delay.back()
+    if (operations?.isOpen())return operations.back()
     if (review?.isOpen()) return review.back()
     if (trophy?.isOpen()) return trophy.back()
     if (busy) return true
@@ -191,6 +201,7 @@ export function openTournamentPlan(
         <button type="button" data-plan-publish ${locked ? 'disabled' : ''}>Publish draw</button>
       </article></section>` : resultEditor ? resultForm(resultEditor, locked) :
       editor ? matchForm(editor, plan, locked, matches.some(match => match.id === editor?.id && !!match.court)) : `
+${!practice?'<button type="button" class="secondary" data-plan-operations>Event day & entries</button><button type="button" class="secondary" data-plan-delay>Weather delay</button>':''}
       <fieldset class="entry-fields"><legend>Division</legend><label>Choose division<select data-plan-division ${locked ? 'disabled' : ''}>
         ${plan.divisions.map(item => `<option value="${html(item.id)}"${division.id === item.id ? ' selected' : ''}>${html(item.name)}</option>`).join('')}
       </select></label></fieldset>
@@ -222,6 +233,8 @@ export function openTournamentPlan(
     ` : ''}`
 
     dialog.querySelector('[data-plan-back]')?.addEventListener('click', back)
+    dialog.querySelector<HTMLButtonElement>('[data-plan-delay]')?.addEventListener('click',click=>{if(!plan||busy||delay?.isOpen())return;delay=openWeatherDelay(client,owner,'tournament',event,active,send,click.currentTarget as HTMLButtonElement,changed=>{delay=null;if(active()&&changed)void run(plan?.division,undefined,true)})})
+    dialog.querySelector<HTMLButtonElement>('[data-plan-operations]')?.addEventListener('click',click=>{if(!plan||busy||operations?.isOpen())return;operations=openTournamentOperations(client,owner,event,active,send,click.currentTarget as HTMLButtonElement,changed=>{operations=null;if(active()&&changed)void run(plan?.division,undefined,true)},plan.division)})
     dialog.querySelector('[data-plan-refresh]')?.addEventListener('click', () => { void run(plan?.division, undefined, true) })
     if (!plan || !division) return
     const base = { division: division.id, revision: plan.revision }

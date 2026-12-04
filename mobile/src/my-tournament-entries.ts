@@ -15,7 +15,7 @@ function entryCard(entry: MyTournamentEntry, index: number) {
  const name = entry.eventName || 'Tournament details unavailable'
  return `<article class="competition-card tournament-division-card">
   <div class="competition-card-meta">
-   <span class="competition-state competition-entry-status" data-entry-status="${entry.status}">${statusLabels[entry.status]}</span>
+   <span class="competition-state competition-entry-status" data-entry-status="${entry.status}">${entry.deskStatus==='waitlisted'?'Waitlisted':entry.deskStatus==='withdrawn'?'Withdrawn':statusLabels[entry.status]}</span>
   </div>
   <h3>${html(name)}</h3>
   ${entry.divisionName ? `<p class="competition-card-detail">${html(entry.divisionName)}</p>` : ''}

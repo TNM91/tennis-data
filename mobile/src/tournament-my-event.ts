@@ -61,6 +61,7 @@ export function tournamentMyEvent(detail: TournamentDetail, entrant: string, all
     ${next && hasPassed(next) ? '<p class="tournament-pass-note">The published start has passed. Check with the event desk for a new time or result.</p>' : ''}
     ${venueName || address ? `<p class="tournament-pass-venue">${html(venueName || address)}${venueName && address && address !== venueName ? `<br>${html(address)}` : ''}</p>` : ''}
     ${calendarMatch ? '<button type="button" class="secondary tournament-pass-action" data-event-calendar>View in Calendar<span aria-hidden="true">›</span></button>' : ''}
+    ${next&&!next.winner&&!waitingForOpponent&&time&&court&&division.id.startsWith('tiq-native-division-')?`<button type="button" class="secondary tournament-pass-action" data-event-ack="${html(division.id+':'+next.id)}">Confirm schedule details</button>`:''}
     ${venueHref ? '<button type="button" class="secondary tournament-pass-action" data-event-venue>Find venue in Apple Maps<span aria-hidden="true">↗</span></button><p role="status" class="tournament-pass-note" data-event-venue-status></p>' : ''}
   </section>
   ${!requested || results.length ? `<div class="tournament-pass-results" aria-labelledby="tournament-my-results" role="region">

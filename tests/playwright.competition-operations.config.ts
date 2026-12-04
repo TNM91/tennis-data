@@ -1,0 +1,2 @@
+import {defineConfig,devices} from '@playwright/test'
+export default defineConfig({testDir:'./e2e',testMatch:['mobile-tournaments.e2e.ts','mobile-competitions.e2e.ts','mobile-competition-readiness.e2e.ts'],outputDir:'../tmp/competition-operations-browser',workers:1,retries:0,reporter:'list',use:{trace:'retain-on-failure'},projects:[{name:'mobile-chrome',use:{...devices['Pixel 7']}},{name:'mobile-webkit',use:{...devices['iPhone 13']}}]})

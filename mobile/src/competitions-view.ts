@@ -1,3 +1,6 @@
+import {operationsSend} from './native-operations-transport'
+import {openScheduleAcknowledgement} from './schedule-acknowledgement-view'
+import {openWeatherDelay} from './weather-delay-view'
 import type {ScenarioSend} from './captain-scenarios-data'
 import type {SupabaseClient} from '@supabase/supabase-js'
 import {publicCompetitionOwner,type CompetitionSnapshot,type CompetitionScope} from '../../lib/native-competitions-contract'
@@ -8,6 +11,7 @@ import {competitionEntryActionHtml} from './competition-entry-action'
 import {openTournaments} from './tournaments-view'
 import {entryStatusLabel,openLeagueEntry} from './league-entry-view'
 import {openLeagueDecisions} from './league-decisions-view'
+import {leagueRoundReadinessHtml} from './league-round-readiness'
 import {openLeagueSchedule} from './league-schedule-view'
 import {openLeagueScores} from './league-score-view'
 import {leagueAttentionHtml,leagueScoreReminderHtml,remindLeagueCaptains,showLeagueReminderCooldown} from './league-attention-view'
@@ -71,6 +75,8 @@ export function openCompetitions(client:SupabaseClient,owner:string,current:()=>
  let teamEvidence:ReturnType<typeof openLeagueTeamEvidence>|null=null
  let entry:ReturnType<typeof openLeagueEntry>|null=null
  let decisions:ReturnType<typeof openLeagueDecisions>|null=null
+ let acknowledgement:ReturnType<typeof openScheduleAcknowledgement>|null=null
+ let delay:ReturnType<typeof openWeatherDelay>|null=null
  let scheduler:ReturnType<typeof openLeagueSchedule>|null=null
  let scores:ReturnType<typeof openLeagueScores>|null=null
  let official:HTMLDialogElement|null=null
@@ -78,10 +84,12 @@ export function openCompetitions(client:SupabaseClient,owner:string,current:()=>
  let tournaments:ReturnType<typeof openTournaments>|null=null
  let courtDesk:ReturnType<typeof openCaptainCourtScores>|null=null
  const active=()=>!disposed&&current()
- const dispose=()=>{if(disposed)return;disposed=true;version++;resultPractice?.dispose();resultPractice=null;official?.remove();official=null;scores?.dispose();scores=null;scheduler?.dispose();scheduler=null;courtDesk?.dispose();courtDesk=null;teamEvidence?.dispose();teamEvidence=null;tournaments?.dispose();tournaments=null;entry?.dispose();entry=null;decisions?.dispose();decisions=null;snapshot=null;dialog.remove();if(current()&&previous?.isConnected)previous.focus({preventScroll:true})}
+ const dispose=()=>{if(disposed)return;disposed=true;version++;acknowledgement?.dispose();acknowledgement=null;delay?.dispose();delay=null;resultPractice?.dispose();resultPractice=null;official?.remove();official=null;scores?.dispose();scores=null;scheduler?.dispose();scheduler=null;courtDesk?.dispose();courtDesk=null;teamEvidence?.dispose();teamEvidence=null;tournaments?.dispose();tournaments=null;entry?.dispose();entry=null;decisions?.dispose();decisions=null;snapshot=null;dialog.remove();if(current()&&previous?.isConnected)previous.focus({preventScroll:true})}
  const focus=()=>((selected?dialog.querySelector<HTMLElement>('[data-competition-content] h3'):null)??dialog.querySelector<HTMLElement>('h2'))?.focus({preventScroll:true})
  const back=()=>{
   if(!active()){dispose();return true}
+  if(acknowledgement?.isOpen())return acknowledgement.back()
+  if(delay?.isOpen())return delay.back()
   if(resultPractice?.isOpen()){resultPractice.back();return true}
   if(official){official.close();return true}
   if(scores?.isOpen())return scores.back()
@@ -161,11 +169,13 @@ export function openCompetitions(client:SupabaseClient,owner:string,current:()=>
    (scoreDemo&&view==='home'?'<p class="entry-note">Private TestFlight practice league. Submit from Schedule, then review the scorecard on this same account.</p>':'')+
    (!entryAvailable||compactDetail?'':competitionEntryActionHtml('league'))+
    (canReviewEntries?'<button type="button" class="secondary competition-entry-open" data-competition-decisions>Review entry requests</button>':'')+
-   (canSchedule&&view==='fixtures'?'<div class="league-scheduler-actions"><button type="button" data-competition-schedule-add>Schedule match</button><button type="button" class="secondary" data-competition-schedule-manage>Manage schedule</button></div>':'')+
+   (canSchedule&&view==='fixtures'?'<div class="league-scheduler-actions"><button type="button" data-competition-schedule-add>Schedule match</button><button type="button" class="secondary" data-competition-schedule-manage>Manage schedule</button><button type="button" class="secondary" data-competition-delay>Weather delay</button></div>':'')+
    (canReviewScores&&view==='home'&&pendingReviews!==undefined?'<section class="competition-match-day-review" aria-label="Score review"><div><h3>Score review</h3><p>'+
     (pendingReviews===0?'You’re caught up.':pendingReviews===1?'1 scorecard waiting for approval.':pendingReviews+' scorecards waiting for approval.')+
     '</p></div>'+(pendingReviews>0?'<button type="button" data-competition-score-queue>Review scores ('+pendingReviews+')</button>':'')+'</section>':'')+
    (attention&&view==='home'?leagueAttentionHtml(attention,attentionFixtures,d.league.timeZone,d.moreFixtures,canPostpone):'')+
+   (canSchedule&&view==='home'&&scheduleDetail?leagueRoundReadinessHtml(scheduleDetail,competitionScheduleClock(d.league.timeZone).day):'')+
+   (canSchedule&&view==='home'&&selected.startsWith('tiq-native-league-')?'<button type="button" class="secondary" data-competition-round-ack>Review round readiness</button>':'')+
    (canReviewScores&&view==='results'?'<div class="league-scheduler-actions"><button type="button" data-competition-score-queue>Review scores</button></div>':'')+
    '<div data-competition-content>'+(
     detailsUnderReview&&view==='fixtures'&&scheduleAvailable&&scheduleDetail
@@ -218,6 +228,11 @@ export function openCompetitions(client:SupabaseClient,owner:string,current:()=>
   }
   dialog.querySelector<HTMLButtonElement>('[data-competition-schedule-add]')?.addEventListener('click',event=>openSchedule(event.currentTarget as HTMLButtonElement))
   dialog.querySelector<HTMLButtonElement>('[data-competition-schedule-manage]')?.addEventListener('click',event=>openSchedule(event.currentTarget as HTMLButtonElement,'',true))
+  dialog.querySelectorAll<HTMLButtonElement>('[data-readiness-schedule]').forEach(button=>{button.onclick=()=>openSchedule(button,button.dataset.readinessSchedule!,false)})
+  dialog.querySelector<HTMLButtonElement>('[data-competition-delay]')?.addEventListener('click',click=>{if(!canSchedule||busy||delay?.isOpen()||!selected)return;delay=openWeatherDelay(client,owner,'league',selected,active,send??operationsSend,click.currentTarget as HTMLButtonElement,changed=>{delay=null;if(active()&&changed)void load()})})
+  const openAcknowledgement=(button:HTMLButtonElement,resource:string)=>{if(!active()||busy||acknowledgement?.isOpen())return;acknowledgement=openScheduleAcknowledgement(client,owner,'league',resource,active,send??operationsSend,button,id=>{acknowledgement=null;if(active()&&canSchedule)openSchedule(button,id)})}
+  dialog.querySelector<HTMLButtonElement>('[data-competition-round-ack]')?.addEventListener('click',click=>openAcknowledgement(click.currentTarget as HTMLButtonElement,'round:'+selected))
+  if(!guest&&selected.startsWith('tiq-native-league-')&&(canOpenScores||canSchedule)&&view==='fixtures')dialog.querySelectorAll<HTMLElement>('[data-competition-schedule-match]').forEach(card=>{const id=card.dataset.competitionScheduleMatch;if(!id)return;const button=document.createElement('button');button.type='button';button.className='secondary';button.textContent='Schedule confirmations';button.dataset.scheduleAcknowledgement=id;button.onclick=()=>openAcknowledgement(button,id);card.append(button)})
   const openScore=(button:HTMLButtonElement,id='',fromAttention=false)=>{
    if(!canOpenScores||!active()||busy||!selected||scores?.isOpen())return
    const scroll=dialog.scrollTop

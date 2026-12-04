@@ -47,7 +47,7 @@ export async function getNativeTournamentEntries(request: Request, firstParty = 
   }
   const limit = division ? 1 : MY_TOURNAMENT_ENTRY_LIMIT
   const query = auth.supabase.from('tiq_tournament_entries')
-   .select('id,tournament_id,status,submitted_by_user_id')
+   .select('id,tournament_id,status,submitted_by_user_id,desk_status:native_registration->>deskStatus')
    .eq('submitted_by_user_id', auth.userId)
   if (allowed && !division)query.or(`tournament_id.in.(${[...allowed].join(',')}),tournament_id.like.tiq-native-division-*`)
   const {data, error} = await (division ? query.eq('tournament_id', division) : query)
@@ -66,11 +66,11 @@ export async function getNativeTournamentEntries(request: Request, firstParty = 
   const parentIds = [...new Set(Array.from(divisions.values()).flatMap(row => row.event_id ? [row.event_id] : []))]
   const events = await names(parentIds)
 
-  const entries = recent.flatMap<{id:string;status:string;eventName:string;divisionName:string;selection:{parent:string;division:string}|null}>(row => {
+  const entries = recent.flatMap<{id:string;status:string;eventName:string;divisionName:string;selection:{parent:string;division:string}|null;deskStatus?:unknown}>(row => {
    const division = divisions.get(row.tournament_id)
    const parent = division?.event_id ?? ''
    const event = events.get(parent)
-   const base = {id: row.id, status: row.status}
+   const base = {id: row.id, status: row.status, ...(row.desk_status!==undefined?{deskStatus:row.desk_status}:{})}
    if(!division || division.is_event || (parent && (!event?.is_event || event.event_id))){
     return firstParty ? [] : [{...base, eventName: '', divisionName: '', selection: null}]
    }

@@ -1,3 +1,4 @@
+import {competitionOperationsFixture} from './competition-operations-data'
 import type {SupabaseClient} from '@supabase/supabase-js'
 import type {ScenarioSend} from '../../mobile/src/captain-scenarios-data'
 import {openCompetitions} from '../../mobile/src/competitions-view'
@@ -50,11 +51,11 @@ if(mode==='plan-results'||mode==='plan-trophy'){
  }
  refreshScorePlan()
 }
-if(['settings','publish','plan','plan-results','plan-trophy'].includes(mode))tournamentDraft.events.push({
+if(['settings','publish','plan','plan-results','plan-trophy','plan-operations'].includes(mode))tournamentDraft.events.push({
  revision:'99999999-9999-4999-8999-999999999999', settings:null, settingsRevision:null,
  draft:{ name:'Winter Open', date:'2026-12-12', venue:'Northside Tennis', division:'Open Singles', discipline:'singles', format:'single_elimination' },
 })
-if(['publish','plan','plan-results','plan-trophy'].includes(mode))Object.assign(tournamentDraft.events[0], {
+if(['publish','plan','plan-results','plan-trophy','plan-operations'].includes(mode))Object.assign(tournamentDraft.events[0], {
  ...(mode.startsWith('plan')?{publicId:plan.id}:{}),
  settingsRevision:'99999999-9999-4999-8999-999999999998',
  settings:{registrationClosesOn:'2026-12-11',timeZone:'America/Chicago',
@@ -88,10 +89,12 @@ window.fetch=async(input,init)=>{
  const competitions=[...(pass.calendarMissing?[]:[match]),other].filter(item=>item.date>=range.from&&item.date<=range.to)
  return Response.json({ok:true,owner:state.owner,range,personal:[],competitions,coach:[],warnings:[]})
 }
+const operations=competitionOperationsFixture(owner,plan,'99999999-9999-4999-8999-999999999999',new URL(location.href).searchParams.has('entry'))
 const client={auth:{getSession:async()=>({data:{session:{user:{id:state.owner},access_token:'fixture-only'}}})}} as unknown as SupabaseClient
 const send:ScenarioSend=async o=>{
  state.calls++;if(state.delay)await new Promise<void>(resolve=>{state.release=resolve});if(state.offline)throw Error('Offline')
  const u=new URL(o.url);let data:unknown
+ if(mode==='plan-operations'){const response=await operations.send(o);if(response)return response}
  if(u.pathname.endsWith('/tournaments/trophy')){
   const write=o.data as TournamentTrophyWrite|undefined
   const base={ok:true,scope:'first-party',owner:state.owner,event:tournamentDraft.events[0].revision,division:plan.division}
@@ -265,4 +268,4 @@ if(mode==='claim-trophy'){
  document.querySelector('#app')!.append(host)
  mountSetupTrophyCase(host,client,owner,()=>state.active,()=>{},true)
 }
-Object.assign(window,{tournamentFixture:{state,pass,tournamentDraft,publish,back:()=>panel?.back(),dispose:()=>panel?.dispose()}})
+Object.assign(window,{tournamentFixture:{operations,state,pass,tournamentDraft,publish,back:()=>panel?.back(),dispose:()=>panel?.dispose()}})

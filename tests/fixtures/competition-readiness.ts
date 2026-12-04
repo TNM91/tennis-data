@@ -1,0 +1,47 @@
+import type {SupabaseClient} from '@supabase/supabase-js'
+import {openCompetitions} from '../../mobile/src/competitions-view'
+import {openPlayerPractices} from '../../mobile/src/player-practices-view'
+import type {ScheduleAcknowledgement} from '../../lib/native-schedule-acknowledgement'
+import type {LeagueScheduleReview} from '../../lib/native-league-schedule-contract'
+import {competitionOwner as owner,competitionSnapshot,competitionDetail} from './competitions-data'
+import type {ScenarioSend} from '../../mobile/src/captain-scenarios-data'
+const id=(n:number)=>'20000000-0000-4000-8000-'+String(n).padStart(12,'0')
+const leagueId='tiq-native-league-'+id(1),practiceId=id(8),scope={teamName:'Baseline Aces',leagueName:'Private team '+id(9),flight:'4.0'}
+const state={active:true,owner,writes:0,confirmation:'',time:'18:30',release:()=>{},hold:false}
+const client={auth:{getSession:async()=>({data:{session:{user:{id:state.owner},access_token:'fixture-only'}}})}} as unknown as SupabaseClient
+const match={id:id(2),date:'2099-12-12',time:'18:30',facility:'Northside Tennis Club',court:'',a:'Baseline Aces',b:'Rally Crew',status:'coordinator_set',duration:120,aId:id(3),bId:id(4),venueId:id(5),version:'2026-12-04T10:00:00Z'}
+const schedule:LeagueScheduleReview={owner,leagueId,name:'Northside Winter League',format:'team',zone:'America/Chicago',startsOn:'2099-12-01',endsOn:'2099-12-31',defaultTime:'18:30',defaultVenueId:id(5),entries:[{id:id(3),name:match.a},{id:id(4),name:match.b}],venues:[{id:id(5),name:'Northside Tennis Club',detail:'123 Court Drive'}],matches:[match]}
+function acknowledgement(source:'league'|'practice',resource:string):ScheduleAcknowledgement{
+ const practice=source==='practice',confirmed=state.confirmation===state.time
+ return {owner,source,resource,title:practice?'Friday practice':match.a+' vs '+match.b,revision:'1'.repeat(32),snapshot:{date:'2099-12-12',time:state.time,endTime:'20:00',facility:match.facility,status:'coordinator_set',...(!practice?{court:''}:{})},open:practice,canAcknowledge:practice,manager:!practice,acknowledged:practice&&confirmed,previouslyAcknowledged:practice&&!!state.confirmation,acknowledgedAt:practice&&confirmed?'2026-12-04T12:00:00Z':null,groups:practice?[]:[{name:match.a,linked:true,acknowledged:false},{name:match.b,linked:false,acknowledged:false}]}
+}
+const send:ScenarioSend=async options=>{
+ const u=new URL(options.url),p=u.searchParams;let data:unknown
+ if(u.pathname.endsWith('/acknowledgement')){
+  if(state.hold)await new Promise<void>(resolve=>state.release=resolve)
+  if(options.method==='POST'){state.writes++;state.confirmation=state.time}
+  const source=p.get('source') as 'league'|'practice',resource=p.get('resource')!
+  data={ok:true,scope:'first-party',confirmation:resource.startsWith('round:')?{owner,source,resource,title:schedule.name,round:[acknowledgement('league',match.id)],more:false}:acknowledgement(source,resource)}
+ }else if(u.pathname.endsWith('/schedule'))data={ok:true,...schedule,releaseScope:'first-party'}
+ else if(u.pathname.endsWith('/practices')){
+  if(options.method!=='GET')throw Error('Unexpected RSVP write')
+  data={ok:true,owner,scope,more:false,practices:[{id:practiceId,title:'Friday practice',date:'2099-12-12',time:state.time,endTime:'20:00',facility:match.facility,focus:'Return depth',status:'confirmed',updatedAt:'2026-12-04T10:00:00Z',capacity:8,inCount:1,waitlistCount:0,mine:{id:id(10),name:'Morgan Serve',response:'unanswered',displayStatus:'unanswered',note:'',confirmedAt:null,updatedAt:'2026-12-04T10:00:00Z'}}]}
+ }else{
+  const snapshot=competitionSnapshot(),league={...snapshot.leagues[0],id:leagueId,name:schedule.name,startsOn:schedule.startsOn,endsOn:schedule.endsOn}
+  snapshot.leagues=[league];snapshot.scope=p.get('scope')==='discover'?'discover':'mine';snapshot.connections=[{leagueId,kind:'organizer',status:'active'}]
+  if(p.get('league')){snapshot.detail={...competitionDetail(),league,fixtures:[match],results:[],standings:[]};snapshot.canScheduleMatches=true}
+  data={ok:true,...snapshot,releaseScope:'first-party'}
+ }
+ return {status:200,data,headers:{},url:options.url}
+}
+// Capacitor's web transport is replaced at its fetch boundary; no production URL is reached.
+window.fetch=async(input,init)=>{
+ const url=typeof input==='string'?input:input instanceof URL?input.href:input.url
+ const result=await send({url,method:init?.method??'GET',...(init?.body?{data:JSON.parse(String(init.body))}:{})})
+ return Response.json(result.data,{status:result.status})
+}
+document.querySelector('#app')!.innerHTML='<h1>My tennis</h1><button id="league">League</button><button id="practice">Practice</button>'
+let panel:{back:()=>unknown;dispose:()=>void}|null=null
+document.querySelector<HTMLButtonElement>('#league')!.onclick=()=>panel=openCompetitions(client,owner,()=>state.active,'mine',undefined,send)
+document.querySelector<HTMLButtonElement>('#practice')!.onclick=()=>panel=openPlayerPractices(client,owner,scope,()=>state.active,()=>{},'','Back to team',practiceId)
+Object.assign(window,{readinessFixture:{state,back:()=>panel?.back(),dispose:()=>panel?.dispose()}})

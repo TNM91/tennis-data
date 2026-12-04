@@ -1,3 +1,5 @@
+import {openScheduleAcknowledgement} from './schedule-acknowledgement-view'
+import {operationsSend} from './native-operations-transport'
 import type {SupabaseClient} from '@supabase/supabase-js'
 import {Clipboard} from '@capacitor/clipboard'
 import type {ScenarioSend} from './captain-scenarios-data'
@@ -11,9 +13,9 @@ import {openCalendar} from './calendar-view'
 import {Browser} from './native-browser'
 import {html} from './match-details'
 import {firstPartyBuild} from './build-scope'
-const label=(e:TournamentEntryReceipt)=>e.status==='pending'?'Awaiting organizer approval':e.status==='declined'?'Not approved':e.inDraw?'Approved · in the draw':'Approved · awaiting draw placement'
+const label=(e:TournamentEntryReceipt)=>e.deskStatus==='waitlisted'?'Waitlisted':e.deskStatus==='withdrawn'?'Withdrawn':e.status==='pending'?'Awaiting organizer approval':e.status==='declined'?'Not approved':e.inDraw?'Approved · in the draw':'Approved · awaiting draw placement'
 const levels=(name:string,value:number|null,disabled:boolean)=>'<select name="'+name+'" aria-label="'+(name==='rating'?'Your self-rated level':'Partner self-rated level')+'" required '+(disabled?'disabled':'')+'><option value="">Choose a level</option>'+Array.from({length:13},(_,i)=>1+i*.5).map(n=>'<option value="'+n+'" '+(value===n?'selected':'')+'>'+n.toFixed(1)+'</option>').join('')+'</select>'
-function receiptHtml(e:TournamentEntryReceipt){return '<section class="entry-receipts" aria-label="Your entry"><article data-entry-state="'+e.status+'"><small>Saved entry</small><strong>'+html(e.name)+'</strong><span class="entry-state">'+html(label(e))+'</span>'+(e.note?'<p>Organizer: '+html(e.note)+'</p>':'')+(e.legacy?'<p>Contact the organizer to change this existing entry.</p>':'')+'</article></section>'}
+function receiptHtml(e:TournamentEntryReceipt){return '<section class="entry-receipts" aria-label="Your entry"><article data-entry-state="'+e.status+'"><small>Saved entry</small><strong>'+html(e.name)+'</strong><span class="entry-state">'+html(label(e))+'</span>'+(e.note?'<p>Organizer: '+html(e.note)+'</p>':'')+(e.deskAdjusted?'<p>Entry updated by the organizer. Check the current partner and organizer note.</p>':'')+(e.legacy?'<p>Contact the organizer to change this existing entry.</p>':'')+'</article></section>'}
 export function tournamentEntryHtml(s:TournamentEntrySnapshot,d:TournamentEntryDraft,busy:boolean,organizer=false,selected=''){
  const c=s.context
  const deadline=isValidCalendarDate(c.deadline)?`<p class="entry-note tournament-entry-deadline">Entry deadline <time datetime="${html(c.deadline)}">${html(formatTournamentEventDate(c.deadline))}</time>${c.zone?` · ${html(c.zone)}`:''}</p>`:''
@@ -45,9 +47,10 @@ type TournamentEntryOptions={allowCalendar?:boolean;backLabel?:string;existingEn
 export function openTournamentEntry(client:SupabaseClient,owner:string,current:()=>boolean,parent:string,division:string,onClose:(changed:boolean)=>void,send?:ScenarioSend,trigger?:HTMLElement,{allowCalendar=true,backLabel='← Division',existingEntry=false,receiptId,organizerOnly=false,matchId}:TournamentEntryOptions={}){
  const previous=trigger||(document.activeElement instanceof HTMLElement?document.activeElement:null),dialog=document.createElement('dialog');dialog.className='captain-lineup-dialog competitions-dialog league-entry-dialog tournament-entry-dialog';dialog.setAttribute('aria-label','Tournament entry')
  let disposed=false,version=0,busy=false,uncertain=false,organizer=organizerOnly,selected='',snapshot:TournamentEntrySnapshot|null=null,notice='',revision='',draft:TournamentEntryDraft={one:'',two:'',rating:null,partnerRating:null,attested:false,partnerAttested:false}
+ let acknowledgement:ReturnType<typeof openScheduleAcknowledgement>|null=null
  let calendar:ReturnType<typeof openCalendar>|null=null
  let needsScheduleRefresh=false
- const active=()=>!disposed&&current(),dispose=()=>{if(disposed)return;disposed=true;version++;calendar?.dispose();calendar=null;snapshot=null;document.removeEventListener('visibilitychange',hidden);dialog.remove();onClose(needsScheduleRefresh);if(current()&&previous?.isConnected)previous.focus({preventScroll:true})},hidden=()=>{if(document.visibilityState==='hidden')dispose()},focus=()=>dialog.querySelector<HTMLElement>('[data-registration-notice]')?.focus({preventScroll:true})
+ const active=()=>!disposed&&current(),dispose=()=>{if(disposed)return;disposed=true;version++;acknowledgement?.dispose();acknowledgement=null;calendar?.dispose();calendar=null;snapshot=null;document.removeEventListener('visibilitychange',hidden);dialog.remove();onClose(needsScheduleRefresh);if(current()&&previous?.isConnected)previous.focus({preventScroll:true})},hidden=()=>{if(document.visibilityState==='hidden')dispose()},focus=()=>dialog.querySelector<HTMLElement>('[data-registration-notice]')?.focus({preventScroll:true})
  const approvedEntry=()=>!organizer&&snapshot?.receipt?.status==='approved'&&snapshot.receipt.inDraw?snapshot.receipt:null
  const render=()=>{
   if(!active())return
@@ -107,6 +110,7 @@ export function openTournamentEntry(client:SupabaseClient,owner:string,current:(
    ? '<p role="status">Your entry is confirmed. Check back for the published draw and court time.</p>'
    : '<p role="status">Your draw details are unavailable. Refresh or check with the event desk.</p>')
   host.setAttribute('aria-busy','false')
+  host.querySelector<HTMLButtonElement>('[data-event-ack]')?.addEventListener('click',click=>{const button=click.currentTarget as HTMLButtonElement;if(!active()||attempt!==version||acknowledgement?.isOpen()||!button.dataset.eventAck)return;acknowledgement=openScheduleAcknowledgement(client,owner,'tournament',button.dataset.eventAck,()=>active()&&attempt===version,send??operationsSend,button)})
   const button=host.querySelector<HTMLButtonElement>('[data-event-calendar]'),match=pass?.calendarMatch
   if(button&&match)button.onclick=()=>{
    if(!currentPass()||calendar?.isOpen())return
@@ -161,6 +165,7 @@ export function openTournamentEntry(client:SupabaseClient,owner:string,current:(
  }
  const write=async(action:ReturnType<typeof tournamentEntryAction>)=>{if(!active()||busy||uncertain||!snapshot)return;const attempt=++version;busy=true;notice='Saving entry…';render();let reload=false;try{const s=await tournamentEntryRequest(client,owner,()=>active()&&attempt===version,parent,division,organizer,action,send);if(active()&&attempt===version){if(organizer){snapshot=null;reload=true}else snapshot=s;notice=organizer?'Decision saved.':s.receipt?.status==='pending'?'Request saved. The organizer will review your entry.':'Your saved entry is shown above.'}}catch(e){if(active()&&attempt===version){snapshot=null;uncertain=true;notice=e instanceof Error?e.message:'The change could not be confirmed. Refresh entry status.'}}finally{if(active()&&attempt===version){busy=false;if(reload)void load();else showEntry(attempt)}}}
  const back=()=>{
+  if(acknowledgement?.isOpen())return acknowledgement.back()
   if(calendar?.isOpen()){calendar.back();return true}
   if(organizer&&!organizerOnly){version++;busy=false;organizer=false;selected='';void load()}
   else dispose()

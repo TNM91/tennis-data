@@ -1,0 +1,95 @@
+import {openScheduleAcknowledgement} from './schedule-acknowledgement-view'
+import type {SupabaseClient} from '@supabase/supabase-js'
+import {scenarioOwner,type ScenarioSend} from './captain-scenarios-data'
+import {html} from './html'
+import {readEventDaySnapshot,readEventDayWrite,eventMatchPhase,type EventDay,type EventDayWrite,type DeskEntry} from '../../lib/native-tournament-operations'
+import {formatCalendarDay} from '../../lib/calendar-date'
+import {formatTournamentEventTime} from '../../lib/tournament-event-presentation'
+
+type DeskAction<T=EventDayWrite>=T extends unknown?Omit<T,'request'|'revision'|'division'>:never
+type EntryFields={partner:string;partnerRating:string;state:string;note:string;confirmed:boolean}
+export function openTournamentOperations(client:SupabaseClient,owner:string,event:string,current:()=>boolean,send:ScenarioSend,trigger:HTMLElement,onClose:(changed:boolean)=>void,initialDivision=''){
+ const dialog=document.createElement('dialog');dialog.className='captain-lineup-dialog competitions-dialog event-day-dialog';dialog.setAttribute('aria-label','Tournament event day')
+ let acknowledgement:ReturnType<typeof openScheduleAcknowledgement>|null=null
+ let disposed=false,busy=false,changed=false,day:EventDay|null=null,division=initialDivision,view:'courts'|'arrivals'|'entries'='courts',query='',notice='',failed=false
+ let pending:EventDayWrite|null=null,retryAllowed=false,blocked=false,attempted=false,leaving=false,editing:DeskEntry|null=null,fields:EntryFields|null=null,original='',draft=''
+ const active=()=>!disposed&&current(),focus=()=>dialog.querySelector<HTMLElement>('h2')?.focus({preventScroll:true})
+ const dispose=()=>{if(disposed)return;disposed=true;acknowledgement?.dispose();acknowledgement=null;day=null;pending=null;fields=null;editing=null;dialog.remove();onClose(changed||attempted);if(current()&&trigger.isConnected)trigger.focus({preventScroll:true})}
+ const back=()=>{
+  if(acknowledgement?.isOpen())return acknowledgement.back()
+  if(!active()){dispose();return true}if(busy)return true
+  if(leaving){leaving=false;render();focus();return true}
+  if(pending){if(attempted)leaving=true;else pending=null;render();focus();return true}
+  if(editing){if(JSON.stringify(fields)!==original)leaving=true;else{editing=null;fields=null}render();focus();return true}
+  dispose();return true
+ }
+ async function load(write?:EventDayWrite,check=false){
+  if(!active()||busy)return
+  busy=true;failed=false;notice=write?'Saving the reviewed change…':check?'Checking the saved change…':'Checking the event desk…';render()
+  if(write){attempted=true;retryAllowed=false}
+  try{
+   const session=await scenarioOwner(client,owner,active)
+   const params=new URLSearchParams({event,...(division?{division}:{}),...(check&&pending?{request:pending.request}:{})})
+   const response=await send({url:'https://www.tenaceiq.com/api/mobile/first-party/tournaments/operations?'+params,method:write?'POST':'GET',
+    headers:{Authorization:'Bearer '+session.access_token,'Cache-Control':'no-store',...(write?{'Content-Type':'application/json'}:{})},
+    ...(write?{data:write}:{}),responseType:'json',disableRedirects:true,webFetchExtra:{cache:'no-store'},connectTimeout:12000,readTimeout:30000})
+   await scenarioOwner(client,owner,active)
+   if(!active())return
+   if(response.status===409)blocked=true
+   if(response.status!==200||response.data?.ok!==true||response.data.scope!=='first-party')throw Error(['active','closed','stale','eligibility'].includes(response.data?.code)?'The desk or draw changed. Check the saved change, or discard it and review current details.':'The desk could not be checked. Try again when connected.')
+   const fresh=readEventDaySnapshot(response.data.day,owner,event)
+   day=fresh;division=fresh.plan.division
+   if(pending&&(write||check)){
+    if(fresh.receipt===pending.request){changed=true;pending=null;editing=null;fields=null;attempted=false;notice='Change saved. The current event desk is shown.'}
+    else{retryAllowed=!blocked&&fresh.revision===pending.revision;notice=retryAllowed?'No saved receipt was found. You can retry this same reviewed change.':'No saved receipt was found. Discard this change and review the current desk.'}
+   }else notice=''
+  }catch(error){if(active()){failed=true;notice=error instanceof Error?error.message:'Event desk unavailable.';if(!pending)day=null}}
+  finally{if(active()){busy=false;render();focus()}}
+ }
+ const review=(action:DeskAction)=>{
+  if(!day||busy||!active())return
+  pending=readEventDayWrite({...action,request:crypto.randomUUID(),revision:day.revision,division:day.plan.division});attempted=false;retryAllowed=false;blocked=false;failed=false;notice='';render();focus()
+ }
+ function entryForm(){
+  if(!editing||!fields)return ''
+  return `<form data-desk-entry-form><h3>${html(editing.one)}</h3><p>Changes are available before this division’s draw is published. Fees and payments stay unchanged.</p>${editing.paired?`<label>Current partner<input name="partner" maxlength="90" required value="${html(fields.partner)}"></label><label>Partner level (if changed)<select name="partnerRating"><option value="">Choose a level</option>${Array.from({length:13},(_,i)=>1+i*.5).map(level=>`<option value="${level}" ${fields!.partnerRating===String(level)?'selected':''}>${level.toFixed(1)}</option>`).join('')}</select></label>`:''}<label>Entry status<select name="state">${Object.entries({confirmed:'Confirmed',waitlisted:'Waitlisted',withdrawn:'Withdrawn'}).map(([value,label])=>`<option value="${value}" ${fields!.state===value?'selected':''}>${label}</option>`).join('')}</select></label><label>Note to player<textarea name="note" maxlength="300" required>${html(fields.note)}</textarea></label><label class="event-day-check"><input type="checkbox" name="confirmed" ${fields.confirmed?'checked':''}>I have checked division eligibility and any partner’s permission.</label><p>Partner changes are recorded as an organizer update. They do not verify a skill rating.</p><button type="submit" ${busy?'disabled':''}>Review entry change</button></form>`
+ }
+ function body(){
+  if(!day)return ''
+  const locked=busy||!!pending
+  if(view==='arrivals')return `<p>For doubles, check in the entry only when both players are here.</p><ul class="event-day-list">${day.entrants.map((name,index)=>{const checked=day!.arrivals.some(a=>a.name===name&&a.checkedIn);return `<li data-desk-row data-desk-name="${html(name.toLocaleLowerCase())}"><strong>${html(name)}</strong><span>${checked?'Checked in':'Not checked in'}</span><button type="button" class="secondary" data-desk-arrival="${index}" ${locked?'disabled':''}>${checked?'Undo check-in':'Check in'}<span class="sr-only"> ${html(name)}</span></button></li>`}).join('')}</ul>`
+  if(view==='entries')return `<p>Review withdrawals, waitlists and partner changes before publishing the draw.</p><ul class="event-day-list">${day.entries.map((entry,index)=>`<li data-desk-row data-desk-name="${html(entry.name.toLocaleLowerCase())}"><strong>${html(entry.name)}</strong><span>${html(entry.status)}</span>${day!.plan.divisions.find(d=>d.id===day!.plan.division)?.status==='open'?`<button type="button" class="secondary" data-desk-entry="${index}" ${locked?'disabled':''}>Manage entry<span class="sr-only"> ${html(entry.name)}</span></button>`:'<p>The published field is locked.</p>'}</li>`).join('')}</ul>${!day.entries.length?'<p>No entry records are available for this division.</p>':''}`
+  const phases={waiting:'Waiting',ready:'Ready to call',called:'Called',on_court:'On court',finished:'Finished'}
+  const matches=[...day.plan.matches].sort((a,b)=>['on_court','called','ready','waiting','finished'].indexOf(eventMatchPhase(day!,a))-['on_court','called','ready','waiting','finished'].indexOf(eventMatchPhase(day!,b))||a.date.localeCompare(b.date)||a.time.localeCompare(b.time)||a.id.localeCompare(b.id))
+  return `<p>${matches.filter(m=>eventMatchPhase(day!,m)==='ready').length} ready · ${matches.filter(m=>eventMatchPhase(day!,m)==='on_court').length} on court</p><ul class="event-day-list">${matches.map(match=>{const phase=eventMatchPhase(day!,match);return `<li data-desk-row data-desk-name="${html((match.a+' '+match.b+' '+match.court).toLocaleLowerCase())}"><small>${html(phases[phase])} · ${html(match.label)}</small><strong>${html(match.a)} vs ${html(match.b)}</strong><p>${html([match.date?formatCalendarDay(match.date):'Date needed',match.time?formatTournamentEventTime(match.time):'Time needed',match.court||'Court needed'].join(' · '))}</p>${phase==='ready'||phase==='called'?`<button type="button" class="secondary" data-desk-call="${html(match.id)}" data-state="${phase==='ready'?'called':'on_court'}" ${locked?'disabled':''}>${phase==='ready'?'Call match':'Start match'}</button>`:''}${phase==='called'||phase==='on_court'?`<button type="button" class="secondary" data-desk-call="${html(match.id)}" data-state="queued" ${locked?'disabled':''}>Return to queue</button>`:''}<button type="button" class="secondary" data-desk-ack="${html(match.id)}" ${locked?'disabled':''}>Schedule confirmations</button>${phase==='waiting'?'<p>Both entries must be checked in and have a complete court assignment.</p>':''}</li>`}).join('')}</ul>${!matches.length?'<p>Publish a reviewed draw to create the match queue.</p>':''}`
+ }
+ function pendingSummary(){
+  if(!pending)return ''
+  if(pending.action==='arrival')return (pending.checkedIn?'Check in: ':'Undo check-in: ')+pending.name
+  if(pending.action==='registration')return draft
+  const id=pending.match,match=day?.plan.matches.find(match=>match.id===id)
+  return (pending.status==='called'?'Call match':pending.status==='on_court'?'Start match':'Return to queue')+': '+(match?.label??pending.match)
+ }
+ function render(){
+  if(!active())return
+  dialog.innerHTML=`<header class="competition-header"><button type="button" class="secondary" data-desk-back ${busy?'disabled':''}>${pending||editing?'Back':'Back to draw'}</button>${!pending&&!editing?`<button type="button" class="secondary" data-desk-refresh ${busy?'disabled':''}>Refresh</button>`:''}</header><div class="competition-hero"><small>Tournament operations</small><h2 tabindex="-1">${leaving?'Leave this change?':pending?'Review desk change':editing?'Manage entry':'Event day'}</h2>${day?`<p>${html(day.plan.name)}</p>`:''}</div><p role="${failed?'alert':'status'}">${html(notice)}</p>${leaving?`<p>${attempted?'This change may already be saved. Check it before making another change.':'Your unfinished entry change will be discarded.'}</p><button type="button" data-desk-keep>Keep change</button><button type="button" class="secondary" data-desk-discard>Discard and refresh desk</button>`:pending?`<p class="training-note">${html(pendingSummary())}</p><p>No change is sent until you save. Calling a match requires both entries checked in and an available court.</p>${attempted?'<button type="button" class="secondary" data-desk-check>Check saved change</button>':''}<button type="button" data-desk-save ${busy||attempted&&!retryAllowed?'disabled':''}>${attempted?'Retry same change':'Save reviewed change'}</button>`:editing?entryForm():day?`<label>Division<select data-desk-division ${busy?'disabled':''}>${day.plan.divisions.map(d=>`<option value="${html(d.id)}" ${d.id===day!.plan.division?'selected':''}>${html(d.name)}</option>`).join('')}</select></label><nav class="competition-tabs" aria-label="Event desk views">${Object.entries({courts:'Courts',arrivals:'Check-in',entries:'Entries'}).map(([value,label])=>`<button type="button" class="secondary" data-desk-view="${value}" aria-pressed="${view===value}" ${busy?'disabled':''}>${label}</button>`).join('')}</nav><label>Find an entry or court<input type="search" data-desk-search value="${html(query)}" maxlength="120"></label><p data-desk-empty hidden>No matching entries or matches.</p>${body()}`:''}`
+  dialog.querySelectorAll<HTMLButtonElement>('[data-desk-ack]').forEach(button=>{button.onclick=()=>{if(!day||busy||acknowledgement?.isOpen())return;acknowledgement=openScheduleAcknowledgement(client,owner,'tournament',day.plan.division+':'+button.dataset.deskAck,active,send,button)}})
+  dialog.querySelector('[data-desk-back]')?.addEventListener('click',back)
+  dialog.querySelector('[data-desk-refresh]')?.addEventListener('click',()=>{void load()})
+  dialog.querySelector('[data-desk-save]')?.addEventListener('click',()=>{if(pending)void load(pending)})
+  dialog.querySelector('[data-desk-check]')?.addEventListener('click',()=>{void load(undefined,true)})
+  dialog.querySelector('[data-desk-keep]')?.addEventListener('click',()=>{leaving=false;render();focus()})
+  dialog.querySelector('[data-desk-discard]')?.addEventListener('click',()=>{leaving=false;pending=null;editing=null;fields=null;attempted=false;void load()})
+  dialog.querySelector<HTMLSelectElement>('[data-desk-division]')?.addEventListener('change',e=>{division=(e.target as HTMLSelectElement).value;query='';void load()})
+  dialog.querySelectorAll<HTMLButtonElement>('[data-desk-view]').forEach(button=>{button.onclick=()=>{view=button.dataset.deskView as typeof view;query='';render();focus()}})
+  dialog.querySelectorAll<HTMLButtonElement>('[data-desk-arrival]').forEach(button=>{button.onclick=()=>{const name=day?.entrants[Number(button.dataset.deskArrival)];if(name&&day){draft='';review({action:'arrival',name,checkedIn:!day.arrivals.some(a=>a.name===name&&a.checkedIn)} as DeskAction)}}})
+  dialog.querySelectorAll<HTMLButtonElement>('[data-desk-call]').forEach(button=>{button.onclick=()=>{draft='';review({action:'court',match:button.dataset.deskCall!,status:button.dataset.state} as DeskAction)}})
+  dialog.querySelectorAll<HTMLButtonElement>('[data-desk-entry]').forEach(button=>{button.onclick=()=>{editing=day?.entries[Number(button.dataset.deskEntry)]??null;if(!editing)return;fields={partner:editing.two,partnerRating:'',state:editing.status==='pending'?'waitlisted':editing.status,note:'',confirmed:false};original=JSON.stringify(fields);render();focus()}})
+  dialog.querySelector('form')?.addEventListener('input',e=>{const el=e.target as HTMLInputElement;if(fields&&el.name in fields)fields={...fields,[el.name]:el.type==='checkbox'?el.checked:el.value}})
+  dialog.querySelector('form')?.addEventListener('change',e=>{const el=e.target as HTMLInputElement;if(fields&&el.name in fields)fields={...fields,[el.name]:el.type==='checkbox'?el.checked:el.value}})
+  dialog.querySelector('form')?.addEventListener('submit',e=>{e.preventDefault();if(!editing||!fields)return;try{if(fields.state==='confirmed'&&!fields.confirmed||editing.paired&&fields.partner!==editing.two&&(!fields.confirmed||!fields.partnerRating))throw Error('Confirm partner permission, eligibility and the new partner’s level.');draft=`${editing.one}${fields.partner?' / '+fields.partner:''} · ${fields.state}. ${fields.note}`;review({action:'registration',id:editing.id,state:fields.state,partner:fields.partner,partnerRating:fields.partnerRating?Number(fields.partnerRating):null,note:fields.note,confirmed:fields.confirmed} as DeskAction)}catch(error){notice=error instanceof Error?error.message:'Check entry details.';failed=true;render()}})
+  const filter=()=>{let count=0;dialog.querySelectorAll<HTMLElement>('[data-desk-row]').forEach(row=>{row.hidden=!row.dataset.deskName?.includes(query.trim().toLocaleLowerCase());if(!row.hidden)count++});const empty=dialog.querySelector<HTMLElement>('[data-desk-empty]');if(empty)empty.hidden=count>0||!query}
+  dialog.querySelector<HTMLInputElement>('[data-desk-search]')?.addEventListener('input',e=>{query=(e.target as HTMLInputElement).value;filter()});filter()
+ }
+ dialog.oncancel=e=>{e.preventDefault();back()};document.body.append(dialog);dialog.showModal();void load();return {dispose,back,isOpen:()=>!disposed}
+}

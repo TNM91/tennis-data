@@ -1,0 +1,139 @@
+import type {ScheduleAcknowledgement} from '../native-schedule-acknowledgement'
+import {PGlite} from '@electric-sql/pglite'
+import {readFile} from 'node:fs/promises'
+import {it,expect} from 'vitest'
+const uuid = (n: number) => '11111111-1111-4111-8111-' + String(n).padStart(12, '0')
+const [coordinator, captain, player, contact, unrelated, a, b, c, d, venue] = Array.from({length:10},(_,i)=>uuid(i+1))
+const version = '2026-11-12T16:00:00Z'
+
+it('retains exact schedule confirmations across reads, detects reschedules and keeps RSVP and private access separate',async()=>{
+ const db=new PGlite()
+ try{
+    await db.exec(await readFile('lib/__tests__/fixtures/account-erasure-audited-schema.sql', 'utf8'))
+    await db.exec(`
+      create schema private;
+      grant usage on schema private to authenticated;
+      create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$;
+      create table public.account_deletion_requests(account_id uuid, status text);
+      create table public.native_captain_court_results(fixture_id uuid);
+      create view public.native_first_party_updates with (security_invoker=true) as
+        select id,recipient_profile_id,notification_type,title,body,href,conversation_id,schedule_event_id,read_at,created_at
+        from public.internal_notifications where false;
+      grant select on public.native_first_party_updates, public.internal_notifications to authenticated;
+    `)
+    await db.exec(await readFile('supabase/migrations/20261113000400_native_first_party_league_schedule.sql', 'utf8'))
+    // Keep dollar-quoted comparison strings consistent on Windows.
+    for (const migration of [
+      '20261113000600_native_league_score_review', '20261113000700_native_league_score_outcomes',
+      '20261113000900_native_league_score_attention', '20261113001000_native_league_postponement',
+    ]) await db.exec((await readFile('supabase/migrations/'+migration+'.sql', 'utf8')).replaceAll('\r\n', '\n'))
+    await db.exec(`
+      create function public.fixture_clock() returns trigger language plpgsql as $$begin new.updated_at=clock_timestamp();return new;end$$;
+      create trigger fixture_clock before update on public.tiq_league_schedule_items for each row execute function public.fixture_clock();
+    `)
+    for (const id of [coordinator,captain,player,contact,unrelated]) {
+      await db.query("insert into auth.users(id,email) values($1,$2)",[id,id+'@example.test'])
+      await db.query("insert into profiles(id,email,role) values($1,$2,$3)",[id,id+'@example.test',id===coordinator?'admin':'member'])
+    }
+    await db.query(`insert into tiq_leagues (id,created_by_user_id,is_public,league_name,league_format,
+      season_status,starts_on,ends_on,max_match_events,default_facility,default_match_time,updated_at)
+      values ('tiq-native-league-11111111-1111-4111-8111-000000000090',$1,true,'City League','team','active',current_date,current_date+10,20,'Court Club','18:00',$2),
+      ('singles',$1,true,'Singles League','individual','active',current_date,current_date+10,20,'Court Club','18:00',$2)`, [coordinator,version])
+    await db.query(`insert into tiq_team_league_entries(id,league_id,team_name,entry_status,created_by_user_id) values
+      ($1,'tiq-native-league-11111111-1111-4111-8111-000000000090','Aces','active',$5),($2,'tiq-native-league-11111111-1111-4111-8111-000000000090','Rallies','active',$6),($3,'tiq-native-league-11111111-1111-4111-8111-000000000090','Servers','active',$7),($4,'tiq-native-league-11111111-1111-4111-8111-000000000090','Returners','active',$7)`,
+      [a,b,c,d,contact,player,unrelated])
+    await db.query(`insert into team_profile_links(profile_user_id,team_name,league_name,source_type,source_record_id,status,team_roles) values
+      ($1,'Aces','City League','tiq_entry',$2,'accepted',array['captain']),
+      ($3,'Aces','Other League','tiq_entry',$2,'accepted',array['captain'])`, [captain,a,unrelated])
+    await db.query("insert into calendar_venue_directory(id,facility_name,name_keys,street_address,city,state_code) values($1,'Court Club',array['court club'],'123 Main St','St. Louis','MO')",[venue])
+    const date = (await db.query<{date:string}>('select (current_date+3)::text as date')).rows[0].date
+
+    await db.exec('alter table public.account_deletion_requests add column automatic_consent boolean not null default false')
+    await db.exec((await readFile('supabase/migrations/20261204000200_native_league_weather_delay.sql','utf8')).replaceAll('\r\n','\n'))
+    const rpc=async(fn:string,args:unknown[])=>(await db.query<{result:Record<string,unknown>}>('select public.'+fn+' as result',args)).rows[0].result
+
+    await db.exec('create table private.native_tournament_purchases(public_id text,environment text,status text,owner_id uuid)')
+    await db.exec('alter table public.tiq_tournament_entries add column if not exists native_registration jsonb not null default '+"'{}'::jsonb")
+    await db.exec((await readFile('supabase/migrations/20261204000300_native_schedule_acknowledgements.sql','utf8')).replaceAll('\r\n','\n'))
+    const ack=(actor:string,source:string,resource:string,action='read',expected:string|null=null,scope:object={})=>rpc('native_schedule_acknowledgement($1,$2,$3,$4,$5,$6)',[actor,source,resource,action,expected,JSON.stringify(scope)]).then(value=>value as unknown as ScheduleAcknowledgement&{code?:string;round:ScheduleAcknowledgement[]})
+    const league='tiq-native-league-'+uuid(90)
+    await db.exec('set role service_role')
+    const match=await rpc('native_first_party_save_league_match($1,$2,$3,$4,null,null,$5,$6,$7,$8,$9,$10,90,false)',[coordinator,league,version,uuid(50),a,b,date,'18:00',venue,'3']) as unknown as {code:string;match:{id:string}}
+    expect(match.code).toBe('saved')
+    let state=await ack(captain,'league',match.match.id)
+    expect(state).toMatchObject({canAcknowledge:true,acknowledged:false,manager:false,groups:[]})
+    const original=await ack(captain,'league',match.match.id,'ack',state.revision)
+    expect(original.acknowledged).toBe(true)
+    expect((await ack(captain,'league',match.match.id,'ack',state.revision)).acknowledgedAt).toBe(original.acknowledgedAt)
+    const managed=await ack(coordinator,'league',match.match.id)
+    expect(managed.groups.find(g=>g.name==='Aces')?.acknowledged).toBe(true)
+    expect(JSON.stringify(managed.groups)).not.toContain(captain)
+    expect((await ack(coordinator,'league','round:'+league)).round).toHaveLength(1)
+    expect((await ack(unrelated,'league',match.match.id)).code).toBe('forbidden')
+    await db.exec('reset role')
+    const room=uuid(91),practice=uuid(92),invite=uuid(93),person=uuid(94),privateLeague='Private team '+room
+    await db.query("insert into internal_conversations(id,related_entity_type,related_entity_id,status,created_by_user_id) values($1,'team_room',concat_ws('__','practice aces',btrim(regexp_replace(lower($2),'[^a-z0-9]+',' ','g')),'4 5'),'open',$3)",[room,privateLeague,coordinator])
+    for(const actor of [coordinator,player]){
+      await db.query("insert into team_profile_links(profile_user_id,team_name,normalized_team_name,league_name,flight,source_type,source_record_id,status,team_roles) values($1,'Practice Aces','practice aces',$2,'4.5','tiq_entry',$3,'accepted',$4)",[actor,privateLeague,uuid(actor===coordinator?95:96),[actor===coordinator?'captain':'player']])
+      await db.query("insert into internal_conversation_participants(conversation_id,profile_id) values($1,$2)",[room,actor])
+    }
+    await db.query("insert into internal_schedule_events(id,conversation_id,event_type,title,scheduled_date,scheduled_time,facility,status,created_by_user_id,metadata) values($1,$2,'captain_practice','Friday practice',$3,'18:00','City Courts','confirmed',$4,$5)",[practice,room,date,coordinator,JSON.stringify({teamName:'Practice Aces',leagueName:privateLeague,flight:'4.5',practiceEndTime:'19:00'})])
+    await db.query('insert into captain_practice_invites(id,event_id,created_by_user_id) values($1,$2,$3)',[invite,practice,coordinator])
+    await db.query("insert into captain_practice_invitees(id,invite_id,event_id,profile_id,player_name,normalized_name,response_status) values($1,$2,$3,$4,'Player','player','unanswered')",[person,invite,practice,player])
+    await db.query("insert into captain_practice_invitees(invite_id,event_id,profile_id,player_name,normalized_name,response_status) values($1,$2,null,'Guest','guest','unanswered')",[invite,practice])
+    await db.exec('set role service_role')
+    state=await ack(player,'practice',practice)
+    expect(state).toMatchObject({canAcknowledge:true})
+    expect((await ack(player,'practice',practice,'ack',state.revision)).acknowledged).toBe(true)
+    await db.exec('reset role')
+    await db.query("update captain_practice_invitees set response_status='maybe',note='Private note' where id=$1",[person])
+    await db.query("update internal_schedule_events set metadata=jsonb_set(metadata,'{practiceNotes}','\"New drills\"'),updated_at=clock_timestamp() where id=$1",[practice])
+    await db.exec('set role service_role')
+    expect((await ack(player,'practice',practice)).acknowledged).toBe(true)
+    const staff=await ack(coordinator,'practice',practice)
+    expect(staff.groups).toEqual([{name:'Guest',linked:false,acknowledged:false},{name:'Player',linked:true,acknowledged:true}])
+    await db.exec('reset role')
+    await db.query("update internal_schedule_events set scheduled_time='19:00',updated_at=clock_timestamp() where id=$1",[practice])
+    await db.exec('set role service_role')
+    expect(await ack(player,'practice',practice,'ack',state.revision)).toEqual({code:'stale'})
+    state=await ack(player,'practice',practice)
+    expect(state).toMatchObject({acknowledged:false,previouslyAcknowledged:true})
+    expect((await ack(player,'practice',practice,'ack',state.revision)).acknowledged).toBe(true)
+    await db.exec('reset role')
+    const response=(await db.query<{response_status:string;note:string}>('select response_status,note from captain_practice_invitees where id=$1',[person])).rows[0]
+    expect(response).toEqual({response_status:'maybe',note:'Private note'})
+    await db.query('update team_profile_links set archived_at=clock_timestamp() where profile_user_id=$1 and league_name=$2',[player,privateLeague])
+    await db.exec('set role service_role')
+    expect(await ack(player,'practice',practice)).toEqual({code:'forbidden'})
+
+    await db.exec('reset role')
+    const rootId='tiq-native-event-'+uuid(110),divisionId='tiq-native-division-'+uuid(111),resource=divisionId+':r1-m1'
+    await db.query("insert into tiq_tournaments(id,name,format,status,entrant_type,entrants,is_event,is_public,created_by_user_id,starts_on,results,schedule) values($1,'City Open','single_elimination','scheduled','players',array[]::text[],true,true,$2,$3,'{}','{}')",[rootId,coordinator,date])
+    await db.query("insert into tiq_tournaments(id,name,format,status,entrant_type,entrants,is_event,event_id,is_public,created_by_user_id,starts_on,results,schedule) values($1,'Singles','single_elimination','scheduled','players',array['Player','Rival'],false,$2,true,$3,$4,'{}',$5)",[divisionId,rootId,coordinator,date,JSON.stringify({'r1-m1':{date,time:'10:00',court:'1'}})])
+    await db.query("insert into private.native_tournament_purchases(public_id,environment,status,owner_id) values($1,'Production','paid',$2)",[rootId,coordinator])
+    await db.query("insert into tiq_tournament_entries(id,tournament_id,submitted_by_user_id,player_name,status,native_registration) values($1,$2,$3,'Player','approved',$4)",[uuid(112),divisionId,player,JSON.stringify({version:'1',one:'Player',two:'',attested:true})])
+    const scope=async()=>({version:(await db.query<{version:string}>('select updated_at::text as version from tiq_tournaments where id=$1',[divisionId])).rows[0].version,sides:['Player','Rival']})
+    await db.exec('set role service_role')
+    let currentScope=await scope(),tournament=await ack(player,'tournament',resource,'read',null,currentScope)
+    expect(tournament.canAcknowledge).toBe(true)
+    expect((await ack(player,'tournament',resource,'ack',tournament.revision,currentScope)).acknowledged).toBe(true)
+    expect((await ack(contact,'tournament',resource,'read',null,currentScope)).code).toBe('forbidden')
+    await db.exec('reset role')
+    await db.query("update tiq_tournaments set results=jsonb_build_object('another-match',jsonb_build_object('winner','Rival')),updated_at=clock_timestamp() where id=$1",[divisionId])
+    await db.exec('set role service_role')
+    currentScope=await scope()
+    expect((await ack(player,'tournament',resource,'read',null,currentScope)).acknowledged).toBe(true)
+    await db.exec('reset role')
+    await db.query("update tiq_tournaments set schedule=jsonb_set(schedule,'{r1-m1,time}','\"11:00\"'),updated_at=clock_timestamp() where id=$1",[divisionId])
+    await db.exec('set role service_role')
+    currentScope=await scope()
+    expect((await ack(player,'tournament',resource,'ack',tournament.revision,currentScope)).code).toBe('stale')
+    tournament=await ack(player,'tournament',resource,'read',null,currentScope)
+    expect(tournament).toMatchObject({acknowledged:false,previouslyAcknowledged:true})
+    expect((await ack(coordinator,'tournament',resource,'read',null,currentScope)).groups).toEqual([{name:'Player',linked:true,acknowledged:false},{name:'Rival',linked:false,acknowledged:false}])
+
+    await db.exec('reset role;set role authenticated')
+    await expect(ack(player,'practice',practice)).rejects.toMatchObject({code:'42501'})
+    await expect(db.query('select * from private.native_schedule_acknowledgements')).rejects.toMatchObject({code:'42501'})
+  }finally{await db.close()}
+},30000)
