@@ -3387,3 +3387,7 @@ body[data-screen] :is(.captain-home>select,.match-center-players select):focus-v
 .player-practice-change-notice p { font-size:.875rem;line-height:1.45; }
 .player-practice-change-notice details.player-practice-change-review { margin:8px 0 0;padding:0;border:0;background:transparent;box-shadow:none; }
 .player-practice-change-notice summary { min-block-size:44px;padding:10px 0;color:var(--premium-ice); }
+
+.captain-practice-dialog section.practice-update-followup { margin:16px 0;padding:12px 0;border:0;border-block:1px solid var(--premium-line);border-radius:0;background:transparent;box-shadow:none; }
+.practice-update-followup h3 { margin:0 0 8px;font-size:1rem;line-height:1.3; }
+.practice-update-followup p { font-size:.875rem;line-height:1.45; }

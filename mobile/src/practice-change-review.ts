@@ -42,3 +42,7 @@ export function matchingPracticeUpdateNote(seed:PracticeUpdateSeed,p:Pick<Practi
  return seed.owner===p.owner&&seed.eventId===p.id&&seed.expectedUpdatedAt===p.updatedAt&&['proposed','confirmed'].includes(p.status)&&
   Boolean(seed.note.trim())&&seed.note===seed.note.trim()&&seed.note.length<=300?seed.note:null
 }
+export function practiceUpdateFollowupHtml(seed:PracticeUpdateSeed|undefined,p:Pick<PracticeDetails,'owner'|'id'|'updatedAt'|'status'>){
+ if(!seed||matchingPracticeUpdateNote(seed,p)===null)return ''
+ return '<section class="practice-update-followup" aria-label="Practice update follow-up"><h3>Practice change saved</h3><p>Review a team update so players can check their RSVP and calendar.</p><button type="button" class="secondary" data-review-practice-update>Review team update</button></section>'
+}

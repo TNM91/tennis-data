@@ -1,0 +1,13 @@
+# Captain practice update follow-up
+
+After a successful practice edit, the captain can return to the practice and use **Review team update** to resume the existing announcement review. The shortcut survives moving between the practice list, sign-ups and a cancelled announcement while the captain screen remains open. It appears only where the existing team-chat announcement handoff is available.
+
+The shortcut holds an account/event/revision-bound suggestion in memory. Sharing reloads current details before preparing the announcement. A changed revision, closed practice or missing loaded occurrence invalidates the suggestion. A failed load shows the existing error state and no actionable practice. Closing the captain screen or changing accounts clears the local follow-ups. No persistent delivery status or player reconfirmation is inferred.
+
+Only a confirmed announcement receipt for an **update** to that event and revision clears the shortcut. Merely opening sharing, abandoning the review, posting an invitation or receiving an uncertain write response does not clear it. The existing receipt check and idempotent retry remain the recovery path. Players keep their existing RSVPs and captain-confirmed spots.
+
+The follow-up uses the existing navy surface and thin dividers, without an extra filled card. Every post still requires explicit review and submission. There is no endpoint, schema, storage, polling, permission, dependency or paid service change. Browser checks use synthetic fixtures and intercept external requests; they send no production announcements or reminders.
+
+This is local work for the next release batch. TestFlight build 366 and Apple's current review selection are unchanged. Full release gates, signed-package verification and device acceptance remain required before shipping the batch.
+
+Local verification on December 3, 2026: 34 related unit tests passed, along with focused lint, scoped mobile TypeScript and the native production-bundle build. All 14 follow-up browser cases and 14 existing edit/copy/reminder regression cases passed across mobile Chromium and WebKit. Phone checks include 320/390 px with enlarged text, an uncertain announcement response recovered through its receipt, explicit posting, invitation-versus-update receipts, stale revisions, cancellation, navigation, session closure and account changes. The first run passed 12 cases and exposed two test-locator failures for a prefilled note; both passed after using the textbox's accessible name, alongside the 14 regression cases. These are local synthetic checks, not release CI or physical-device acceptance.

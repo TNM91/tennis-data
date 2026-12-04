@@ -37,6 +37,7 @@ import {registerPracticeCopyCases} from '../fixtures/mobile-practice-copy-cases'
 import {registerPracticeReminderCases} from '../fixtures/mobile-practice-reminder-cases'
 import {registerPlayerPracticeClarityCases} from '../fixtures/mobile-player-practice-clarity-cases'
 import {registerPracticeLocationCases} from '../fixtures/mobile-practice-location-cases'
+import {registerPracticeFollowupCases} from '../fixtures/mobile-practice-followup-cases'
 import {test,expect,type Page} from '@playwright/test'
 import '../fixtures/mobile-calendar-cases'
 import '../fixtures/mobile-chat-alert-cases'
@@ -97,6 +98,7 @@ registerPracticeCopyCases(useFirstPartyNavigation)
 registerPracticeReminderCases(useFirstPartyNavigation)
 registerPlayerPracticeClarityCases(useFirstPartyNavigation)
 registerPracticeLocationCases(useFirstPartyNavigation)
+registerPracticeFollowupCases(useFirstPartyNavigation)
 
 for(const width of [320,390])test(`Organizer shortcuts open directly and preserve unsaved tournament work at ${width}px`,async({page},info)=>{
  await useFirstPartyNavigation(page)
