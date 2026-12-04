@@ -1,0 +1,43 @@
+# Competition operations
+
+The first-party native app adds five connected workflows to existing paid league and tournament tools. Player access remains free; no tier or store product changes are part of this work.
+
+## League readiness
+
+The league overview flags upcoming fixtures with missing dates, start times or venues, unconfirmed proposals, and postponements awaiting a new date. Score review and overdue-score attention retain priority. Each issue opens the existing match scheduler.
+
+For a published native league, **Review round readiness** loads the next 25 attested scheduled fixtures and current confirmations from linked captains or entry contacts. It distinguishes missing court assignments and unlinked contacts. An incomplete match opens its exact scheduler; confirmations do not stand in for RSVP, availability or a lineup. Later rounds remain accessible through Schedule.
+
+## Tournament event day and entry desk
+
+From Tournament Desk → an owned published event → Draw & courts, **Event day & entries** opens:
+
+- Courts: waiting, ready to call, called, on court and finished. Both entries must be checked in and a court slot assigned before a call; doubles check-in means both partners are present. A call is bound to the current sides and slot. Results continue through the existing score workflow.
+- Check-in: explicit review before saving an arrival or undo. An active court prevents an entry being checked out.
+- Entries: withdraw, waitlist, confirm/promote and change a doubles partner before draw publication. A note goes to the linked applicant. Partner changes require eligibility, permission and the new partner's level. Original applicant attestations and payment records remain intact. A published field cannot be silently rewritten.
+
+## Weather delays
+
+League Schedule and tournament Draw & courts provide the same review flow. Select up to 50 unfinished eligible matches, choose a uniform delay of 1–1440 minutes, and review old and new start times before saving. Courts stay unchanged. Called or active tournament matches must first return to the queue.
+
+The server checks the final collective schedule, including season dates, existing court/player bookings and tournament round rest intervals. The database locks the affected competition and saves the batch atomically. A failure rolls back the entire batch. The original request UUID and intent digest prevent a lost reply from duplicating a saved batch. The app requires checking the saved receipt before offering the same retry.
+
+When selected, one current schedule update is added per eligible linked account using the existing Updates channel. Notification preferences, blocks and account deletion are respected. There is no new email/SMS service, polling job or guarantee of device push delivery. Unlinked people need separate follow-up.
+
+## Durable schedule confirmations
+
+**Schedule confirmations** is available on private-team practices, native league matches and a player's tournament My Event match; organizers can also open it from the event-day queue. Confirmation records live in a private account-owned table. Time, time zone, venue/court, status and participant binding form the canonical digest. A meaningful schedule change requires a fresh confirmation. RSVP notes, unrelated results and refreshes do not reset it. The practice screen preserves an unsaved RSVP note while a confirmation sheet is open.
+
+Captains and owners can see grouped coverage only within their authorized resource. Ordinary players receive only their own confirmation. Unlinked groups are identified as separate follow-up, rather than counted as people who ignored a request. Repeating the same confirmation keeps its original timestamp. Account deletion cascades to its stored confirmations and operation receipts.
+
+## Deployment and verification
+
+Apply these migrations in order after existing native publication/scheduling migrations:
+
+1. `20261204000100_native_tournament_event_operations.sql`
+2. `20261204000200_native_league_weather_delay.sql`
+3. `20261204000300_native_schedule_acknowledgements.sql`
+
+Then deploy the three account-verified API routes before distributing the native bundle. All RPC writes are service-only, authorize current account/role/publication ownership, reject stale reviews, and use no automatic HTTP retries. No external-data import is introduced. The database tests exercise actual SQL in isolated PGlite; API tests verify actor binding and request contracts; phone fixtures block external services and exercise the real native views and parent handoffs. These local tests do not prove physical-device push or a production migration.
+
+The current Apple review and existing TestFlight build remain unchanged until a separately authorized release. No migration or production API deployment is implied by local verification.

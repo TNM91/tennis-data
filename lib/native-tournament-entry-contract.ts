@@ -1,6 +1,6 @@
 import {lineupRecord} from './native-captain-lineup-contract'
 export type TournamentEntryDraft={one:string;two:string;rating:number|null;partnerRating:number|null;attested:boolean;partnerAttested:boolean}
-export type TournamentEntryReceipt={id:string;name:string;status:'pending'|'approved'|'declined';updatedAt:string;one:string;two:string;rating:number|null;partnerRating:number|null;note:string;legacy:boolean;inDraw:boolean}
+export type TournamentEntryReceipt={id:string;name:string;status:'pending'|'approved'|'declined';updatedAt:string;one:string;two:string;rating:number|null;partnerRating:number|null;note:string;legacy:boolean;inDraw:boolean;deskStatus?:'pending'|'confirmed'|'waitlisted'|'withdrawn'|null;deskAdjusted?:boolean}
 export type TournamentEntryContext={owner:string;parent:string;division:string;name:string;eventName:string;paired:boolean;playerName:string;playerLocked:boolean;canManage:boolean;mode:'native'|'director'|'unsupported'|'closed';director:string;locked:boolean;canApprove:boolean;date:string;deadline:string;zone:string;revision:string}
 export type TournamentEntrySnapshot={context:TournamentEntryContext;receipt:TournamentEntryReceipt|null;queue:TournamentEntryReceipt[];more:boolean;alreadySubmitted?:boolean}
 export const MY_TOURNAMENT_ENTRY_LIMIT = 30
@@ -10,6 +10,7 @@ export type MyTournamentEntry = {
  eventName: string
  divisionName: string
  selection: {parent: string; division: string} | null
+ deskStatus?:TournamentEntryReceipt['deskStatus']
 }
 const text=(v:unknown,max=240)=>{if(typeof v!=='string'||v.length>max)throw Error('Registration details changed. Refresh to try again.');return v}
 const bool=(v:unknown)=>{if(typeof v!=='boolean')throw Error('Registration details changed.');return v}
@@ -30,6 +31,8 @@ export function readMyTournamentEntries(value: unknown, owner: string) {
   const id = text(row.id, 36)
   if(!/^[a-f0-9-]{36}$/i.test(id))throw Error('Entry ID unavailable.')
   const status = entryStatus(row.status)
+  if(row.deskStatus!==undefined&&row.deskStatus!==null&&!['pending','confirmed','waitlisted','withdrawn'].includes(String(row.deskStatus)))throw Error('Entry status unavailable.')
+  const deskStatus=row.deskStatus as MyTournamentEntry['deskStatus']
   const eventName = text(row.eventName, 500)
   const divisionName = text(row.divisionName, 500)
   if(row.selection === null)return {id, status, eventName: '', divisionName: '', selection: null}
@@ -37,7 +40,7 @@ export function readMyTournamentEntries(value: unknown, owner: string) {
   const parent = tournamentEntryId(target.parent, true)
   const division = tournamentEntryId(target.division)
   if(!eventName.trim() || parent === division || Boolean(parent) !== Boolean(divisionName.trim()))throw Error('Tournament entry context changed.')
-  return {id, status, eventName, divisionName, selection: {parent, division}}
+  return {id, status, eventName, divisionName, selection: {parent, division},...(deskStatus!==undefined?{deskStatus}:{})}
  })
  if(new Set(entries.map(entry => entry.id)).size !== entries.length)throw Error('Duplicate entry records.')
  return {entries, more: payload.more}
@@ -54,7 +57,9 @@ export function tournamentEntryCanSend(c:TournamentEntryContext,d:TournamentEntr
 export function readTournamentEntryReceipt(v:unknown):TournamentEntryReceipt{
  const r=lineupRecord(v),id=text(r.id,80),updatedAt=text(r.updatedAt,80)
  if(!/^[a-f0-9-]{36}$/i.test(id)||!Number.isFinite(Date.parse(updatedAt)))throw Error('Entry receipt unavailable.')
- return {id,name:text(r.name,200),status:entryStatus(r.status),updatedAt,one:text(r.one,200),two:text(r.two,90),rating:rating(r.rating),partnerRating:rating(r.partnerRating),note:text(r.note,600),legacy:bool(r.legacy),inDraw:bool(r.inDraw)}
+ if(r.deskStatus!==undefined&&r.deskStatus!==null&&!['pending','confirmed','waitlisted','withdrawn'].includes(String(r.deskStatus)))throw Error('Entry status unavailable.')
+ if(r.deskAdjusted!==undefined&&typeof r.deskAdjusted!=='boolean')throw Error('Entry source unavailable.')
+ return {id,name:text(r.name,200),status:entryStatus(r.status),updatedAt,one:text(r.one,200),two:text(r.two,90),rating:rating(r.rating),partnerRating:rating(r.partnerRating),note:text(r.note,600),legacy:bool(r.legacy),inDraw:bool(r.inDraw),...(r.deskStatus!==undefined?{deskStatus:r.deskStatus as TournamentEntryReceipt['deskStatus']}:{}),...(r.deskAdjusted!==undefined?{deskAdjusted:r.deskAdjusted}:{})}
 }
 export function readTournamentEntrySnapshot(v:unknown,owner:string,parent:string,division:string,organizer=false):TournamentEntrySnapshot{
  const r=lineupRecord(v),c=lineupRecord(r.context)
