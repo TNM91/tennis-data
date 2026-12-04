@@ -30,6 +30,14 @@ When selected, one current schedule update is added per eligible linked account 
 
 Captains and owners can see grouped coverage only within their authorized resource. Ordinary players receive only their own confirmation. Unlinked groups are identified as separate follow-up, rather than counted as people who ignored a request. Repeating the same confirmation keeps its original timestamp. Account deletion cascades to its stored confirmations and operation receipts.
 
+## Confirmation follow-up
+
+Captains and organizers can filter confirmation coverage by **Needs confirmation**, **Unlinked**, or **Confirmed**. The full list places outstanding confirmations first. The assigned court appears with the saved time, time zone and venue.
+
+For an open, complete schedule, **Review reminder** prepares a message for one linked player or entry contact. **Review details to share** gives unlinked contacts separate reply instructions. Review the message, then copy it or choose a recipient in the native share sheet. Other contacts' confirmation states are not included in the message. Replies outside the app do not alter its confirmation counts.
+
+Before copying or sharing, the app rechecks the signed-in account, current manager access, recipient status and exact schedule. Changed details or a new confirmation require reviewing the current list again. Incomplete or closed schedules, confirmed contacts and ambiguous duplicate names do not offer a reminder. This uses the existing read API; it adds no migration, automatic messages or recurring job.
+
 ## Deployment and verification
 
 Apply these migrations in order after existing native publication/scheduling migrations:
