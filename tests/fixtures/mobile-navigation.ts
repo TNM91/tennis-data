@@ -236,7 +236,7 @@ const manualScheduleFixture={enabled:new URL(location.href).searchParams.has('ma
  holdNextReplies:false,releaseNextReplies:null as (()=>void)|null,
  savedLineup:null as {version:string;courts:{format:string;players:string[]}[];names:Record<string,string>;tactics?:SharedTacticsBoard}|null,
  publishedLineup:undefined as SavedTeamLineup|null|undefined,
- lineupReplies:{} as Record<string,TeamLineupReply>,loseNextConfirmation:true,confirmationWrites:[] as string[],afterReply:null as (()=>void)|null,
+ lineupReplies:{} as Record<string,TeamLineupReply>,loseNextConfirmation:true,confirmationWrites:[] as string[],afterReply:null as (()=>void)|null,afterConfirmation:null as (()=>void)|null,
  loseNextLineupSave:true,lineupWrites:[] as string[],holdNextLineupSave:false,releaseNextLineupSave:null as (()=>void)|null}
 const manualPublishedLineup=()=>manualScheduleFixture.publishedLineup===undefined
  ?manualScheduleFixture.savedLineup?.tactics?manualScheduleFixture.savedLineup:null:manualScheduleFixture.publishedLineup
@@ -711,7 +711,9 @@ window.fetch=async(input,init)=>{
      fixture.lineupReplies[owner]={id:action.id,version:action.version,choice:action.choice}
      if(fixture.loseNextConfirmation){fixture.loseNextConfirmation=false;return Response.json({ok:false},{status:503})}
     }
-    return Response.json({...base,roomId:chatRoomId,revision:fixture.revision,lineupReply:fixture.lineupReplies[owner]})
+    const result={...base,roomId:chatRoomId,revision:fixture.revision,lineupReply:{...fixture.lineupReplies[owner]}},after=fixture.afterConfirmation
+    fixture.afterConfirmation=null;after?.()
+    return Response.json(result)
    }
    if(action.action==='save_team_result'){
     const fixture=teamResultFixture

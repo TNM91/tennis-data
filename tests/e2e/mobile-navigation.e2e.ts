@@ -3340,6 +3340,7 @@ for(const width of [320,390])test(`first-party lineup publication, confirmations
  await expect(match.getByRole('status')).toHaveText('Your assignment is confirmed.')
  const writes=await page.evaluate(()=>(window as unknown as {manualScheduleFixture:{confirmationWrites:string[]}}).manualScheduleFixture.confirmationWrites)
  expect(writes).toHaveLength(2);expect(writes[0]).toBe(writes[1])
+ await match.getByRole('button',{name:'Review match',exact:true}).click()
  await match.getByRole('button',{name:'Request a change',exact:true}).click()
  await match.getByRole('button',{name:'Send change request',exact:true}).click()
  await expect(match.getByRole('status')).toHaveText('Your captain can see your change request.')
@@ -4278,7 +4279,7 @@ test('player match brief shows only their published assignment and returns with 
  await match.getByRole('button',{name:'Confirm my assignment',exact:true}).click()
  await match.getByRole('button',{name:'Confirm assignment',exact:true}).click()
  await expect(match.getByRole('status')).toHaveText('Your assignment is confirmed.')
- await match.getByRole('button',{name:'Close',exact:true}).click()
+ await match.getByRole('button',{name:'Back to team chat',exact:true}).click()
  await expect(brief).toContainText('Confirmed')
  await expect(brief).not.toContainText('To confirm')
 })
@@ -4557,8 +4558,162 @@ for(const width of [320,390])test(`player reviews changed match details, court a
  await expect(updates).toHaveCount(0)
  const writes=await page.evaluate(()=>(window as unknown as {manualScheduleFixture:{confirmationWrites:string[];reply:unknown}}).manualScheduleFixture)
  expect(writes.confirmationWrites).toHaveLength(1);expect(writes.reply).toBeNull()
- await match.getByRole('button',{name:'Close',exact:true}).click()
+ await match.getByRole('button',{name:'Back to team chat',exact:true}).click()
  await expect(page.getByRole('textbox',{name:'Message your team',exact:true})).toHaveValue('I can bring tennis balls.')
+})
+
+for(const width of [320,390])for(const choice of ['confirmed','needs_change'] as const)test(`player saved ${choice} handoff stays clear and preserves the chat at ${width}px`,async({page},info)=>{
+ const match=await openPlayerAssignmentReview(page,width,choice==='confirmed'?'in':'maybe')
+ await match.getByRole('button',{name:choice==='confirmed'?'Confirm my assignment':'Request a change',exact:true}).click()
+ await expect(match.locator('[data-confirmation-heading]')).toBeFocused()
+ const before=await page.evaluate(()=>(window as unknown as {manualScheduleFixture:{matchReads:{schedule:number;replies:number}}}).manualScheduleFixture.matchReads)
+ await match.getByRole('button',{name:choice==='confirmed'?'Confirm assignment':'Send change request',exact:true}).click()
+ const receipt=match.getByRole('region',{name:'Saved lineup response',exact:true})
+ const heading=receipt.getByRole('heading',{name:choice==='confirmed'?'Assignment confirmed':'Change requested',exact:true})
+ await expect(heading).toBeFocused();await expect(heading).toBeInViewport()
+ if(width===320)await page.screenshot({path:info.outputPath(`saved-${choice}-heading-320.png`)})
+ await expect(receipt).toContainText('Topspin Club');await expect(receipt).toContainText('Partner · Casey')
+ await expect(receipt).toContainText(choice==='confirmed'?'Your availability · In':'Your availability · Maybe')
+ await expect(receipt).not.toContainText('Private Player')
+ await expect(receipt.getByRole('button',{name:'Back to team chat',exact:true})).toBeEnabled()
+ expect(await page.evaluate(()=>(window as unknown as {manualScheduleFixture:{matchReads:{schedule:number;replies:number}}}).manualScheduleFixture.matchReads))
+  .toEqual({schedule:before.schedule+1,replies:before.replies+1})
+ expect(await match.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true)
+ await receipt.getByRole('button',{name:'Back to team chat',exact:true}).scrollIntoViewIfNeeded()
+ if(width===320)await page.screenshot({path:info.outputPath(`saved-${choice}-320.png`)})
+ if(choice==='needs_change'){
+  await receipt.getByRole('button',{name:'Review match',exact:true}).click()
+  await expect(match.getByRole('heading',{name:'Published lineup',exact:true})).toBeFocused()
+  await expect(match.locator('[data-lineup-own-state]')).toHaveText('Needs a change')
+  await match.getByRole('button',{name:'Close',exact:true}).click()
+ }else await receipt.getByRole('button',{name:'Back to team chat',exact:true}).click()
+ await expect(match).toHaveCount(0)
+ await expect(page.getByRole('textbox',{name:'Message your team',exact:true})).toHaveValue('I can bring tennis balls.')
+ const writes=await page.evaluate(()=>(window as unknown as {manualScheduleFixture:{confirmationWrites:string[];replyWrites:string[];reply:{choice:string}}}).manualScheduleFixture)
+ expect(writes.confirmationWrites).toHaveLength(1);expect(writes.replyWrites).toHaveLength(0)
+ expect(writes.reply.choice).toBe(choice==='confirmed'?'in':'maybe')
+})
+
+for(const change of ['schedule','lineup','availability','cancellation'])test(`player saved confirmation checks a subsequent ${change} change before showing success`,async({page})=>{
+ const match=await openPlayerAssignmentReview(page)
+ await match.getByRole('button',{name:'Confirm my assignment',exact:true}).click()
+ await page.evaluate(change=>{
+  const fixture=(window as unknown as {manualScheduleFixture:{afterConfirmation:(()=>void)|null;revision:string|null;nextMatch:{time:string}|null;reply:{choice:string}|null;lineupReplies:object;publishedLineup:{version:string;courts:{format:string;players:string[]}[];names:Record<string,string>}|null}}).manualScheduleFixture
+  fixture.afterConfirmation=()=>{
+   if(change==='schedule'){
+    fixture.revision='bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';fixture.nextMatch!.time='20:00';fixture.reply=null
+   }else if(change==='lineup'){
+    const owner='11111111-1111-4111-8111-111111111111',partner='77777777-7777-4777-8777-777777777777'
+    fixture.publishedLineup={version:'55555555-5555-4555-8555-555555555555',courts:[{format:'doubles',players:[owner,partner]}],names:{[owner]:'You',[partner]:'Morgan'}}
+    fixture.lineupReplies={}
+   }else if(change==='availability')fixture.reply!.choice='out'
+   else{fixture.revision=null;fixture.nextMatch=null;fixture.publishedLineup=null;fixture.reply=null}
+  }
+ },change)
+ await match.getByRole('button',{name:'Confirm assignment',exact:true}).click()
+ const updates=match.getByRole('region',{name:'Match updates',exact:true})
+ await expect(updates.getByRole('heading',{name:'Review match updates',exact:true})).toBeFocused()
+ await expect(updates).toContainText(change==='schedule'?'Start time':change==='lineup'?'Now · Morgan':change==='availability'?'Now · Out':'No upcoming match')
+ await expect(match.getByRole('status')).toHaveText('Your response was saved. The match or your assignment changed afterward. Review the latest details.')
+ await expect(match.getByRole('region',{name:'Saved lineup response',exact:true})).toHaveCount(0)
+ await expect(match.getByRole('button',{name:'Retry same confirmation',exact:true})).toHaveCount(0)
+ expect(await page.evaluate(()=>(window as unknown as {manualScheduleFixture:{confirmationWrites:string[]}}).manualScheduleFixture.confirmationWrites)).toHaveLength(1)
+})
+
+test('player saved confirmation stays settled when the current assignment cannot be checked',async({page})=>{
+ const match=await openPlayerAssignmentReview(page)
+ await match.getByRole('button',{name:'Confirm my assignment',exact:true}).click()
+ await page.evaluate(()=>{
+  const fixture=(window as unknown as {manualScheduleFixture:{afterConfirmation:(()=>void)|null;failReplies:boolean}}).manualScheduleFixture
+  fixture.afterConfirmation=()=>{fixture.failReplies=true}
+ })
+ await match.getByRole('button',{name:'Confirm assignment',exact:true}).click()
+ await expect(match.getByRole('status')).toHaveText('Your response was saved. Reload the match to check your current assignment.')
+ await expect(match.getByRole('status')).toBeFocused()
+ await expect(match.getByRole('button',{name:'Retry same confirmation',exact:true})).toHaveCount(0)
+ await expect(match.getByRole('region',{name:'Saved lineup response',exact:true})).toHaveCount(0)
+ await expect(match.getByRole('region',{name:'Published lineup',exact:true})).toHaveCount(0)
+ await page.evaluate(()=>{(window as unknown as {manualScheduleFixture:{failReplies:boolean}}).manualScheduleFixture.failReplies=false})
+ await match.getByRole('button',{name:'Reload match',exact:true}).click()
+ await expect(match.locator('[data-lineup-own-state]')).toHaveText('Confirmed')
+ expect(await page.evaluate(()=>(window as unknown as {manualScheduleFixture:{confirmationWrites:string[]}}).manualScheduleFixture.confirmationWrites)).toHaveLength(1)
+})
+
+test('player confirmation returns to its trigger and ignores detached or disabled handoff controls',async({page})=>{
+ const match=await openPlayerAssignmentReview(page)
+ await match.getByRole('button',{name:'Confirm my assignment',exact:true}).click()
+ await expect(match.getByRole('heading',{name:'Confirm your assignment',exact:true})).toBeFocused()
+ await page.evaluate(()=>{
+  Object.assign(window,{oldAssignmentConfirm:document.querySelector('[data-confirm-assignment]'),oldAssignmentCancel:document.querySelector('[data-cancel-confirmation]')})
+ })
+ await match.getByRole('button',{name:'Back to match',exact:true}).click()
+ await expect(match.getByRole('button',{name:'Confirm my assignment',exact:true})).toBeFocused()
+ await expect(match.getByRole('button',{name:'Confirm my assignment',exact:true})).toBeInViewport()
+ await match.getByRole('button',{name:'Request a change',exact:true}).click()
+ await expect(match.getByRole('heading',{name:'Request an assignment change',exact:true})).toBeFocused()
+ await page.evaluate(()=>{
+  const old=window as unknown as {oldAssignmentConfirm:HTMLButtonElement;oldAssignmentCancel:HTMLButtonElement}
+  old.oldAssignmentConfirm.click();old.oldAssignmentCancel.click()
+  const button=document.querySelector<HTMLButtonElement>('[data-confirm-assignment]')!
+  button.disabled=true;button.dispatchEvent(new MouseEvent('click'));button.disabled=false
+ })
+ await expect(match.getByRole('heading',{name:'Request an assignment change',exact:true})).toBeFocused()
+ expect(await page.evaluate(()=>(window as unknown as {manualScheduleFixture:{confirmationWrites:string[]}}).manualScheduleFixture.confirmationWrites)).toHaveLength(0)
+ await page.keyboard.press('Escape')
+ await expect(match.getByRole('button',{name:'Request a change',exact:true})).toBeFocused()
+ await match.getByRole('button',{name:'Request a change',exact:true}).click()
+ await match.getByRole('button',{name:'Send change request',exact:true}).click()
+ await expect(match.getByRole('region',{name:'Saved lineup response',exact:true})).toBeVisible()
+ await page.evaluate(()=>Object.assign(window,{oldReceiptChat:document.querySelector('[data-confirmation-chat]'),oldReceiptMatch:document.querySelector('[data-confirmation-match]')}))
+ await match.getByRole('button',{name:'Review match',exact:true}).click()
+ await match.getByRole('button',{name:'Confirm my assignment',exact:true}).click()
+ await expect(match.getByRole('heading',{name:'Confirm your assignment',exact:true})).toBeFocused()
+ await page.evaluate(()=>{
+  const old=window as unknown as {oldReceiptChat:HTMLButtonElement;oldReceiptMatch:HTMLButtonElement}
+  old.oldReceiptChat.click();old.oldReceiptMatch.click()
+ })
+ await expect(match.getByRole('heading',{name:'Confirm your assignment',exact:true})).toBeFocused()
+ expect(await page.evaluate(()=>(window as unknown as {manualScheduleFixture:{confirmationWrites:string[]}}).manualScheduleFixture.confirmationWrites)).toHaveLength(1)
+})
+
+test('player saved-confirmation recheck cannot reopen a match after an account change',async({page})=>{
+ const match=await openPlayerAssignmentReview(page)
+ await match.getByRole('button',{name:'Confirm my assignment',exact:true}).click()
+ await page.evaluate(()=>{
+  const fixture=(window as unknown as {manualScheduleFixture:{afterConfirmation:(()=>void)|null;holdNextMatch:boolean}}).manualScheduleFixture
+  fixture.afterConfirmation=()=>{fixture.holdNextMatch=true}
+ })
+ await match.getByRole('button',{name:'Confirm assignment',exact:true}).click()
+ await expect.poll(()=>page.evaluate(()=>(window as unknown as {manualScheduleFixture:{releaseNextMatch:unknown}}).manualScheduleFixture.releaseNextMatch!==null)).toBe(true)
+ await page.evaluate(()=>(window as unknown as {switchNavigationOwner:()=>void}).switchNavigationOwner())
+ await expect(match).toHaveCount(0)
+ await page.evaluate(()=>{
+  const fixture=(window as unknown as {manualScheduleFixture:{holdNextMatch:boolean;releaseNextMatch:(()=>void)|null}}).manualScheduleFixture
+  fixture.holdNextMatch=false;fixture.releaseNextMatch?.()
+ })
+ await expect(page.getByRole('region',{name:'Saved lineup response',exact:true})).toHaveCount(0)
+ expect(await page.evaluate(()=>(window as unknown as {manualScheduleFixture:{confirmationWrites:string[]}}).manualScheduleFixture.confirmationWrites)).toHaveLength(1)
+})
+
+test('player saved confirmation leaves the receipt on return from the background',async({page})=>{
+ const match=await openPlayerAssignmentReview(page)
+ const resume=()=>page.evaluate(()=>{
+  Object.defineProperty(document,'visibilityState',{configurable:true,get:()=>'hidden'});document.dispatchEvent(new Event('visibilitychange'))
+  Object.defineProperty(document,'visibilityState',{configurable:true,get:()=>'visible'});document.dispatchEvent(new Event('visibilitychange'))
+ })
+ await resume()
+ await expect(match.locator('[data-match-return-note]')).toBeVisible()
+ await match.getByRole('button',{name:'Confirm my assignment',exact:true}).click()
+ await match.getByRole('button',{name:'Confirm assignment',exact:true}).click()
+ await expect(match.getByRole('region',{name:'Saved lineup response',exact:true})).toBeVisible()
+ await expect(match.locator('[data-match-return-note]')).toHaveCount(0)
+ await resume()
+ await expect(match.getByRole('region',{name:'Saved lineup response',exact:true})).toHaveCount(0)
+ await expect(match.locator('[data-match-return-note]')).toBeFocused()
+ await expect(match.locator('[data-match-return-note]')).toBeInViewport()
+ await expect(match.getByRole('status')).toBeEmpty()
+ await expect(match.getByRole('button',{name:'Reload match',exact:true})).toBeVisible()
+ expect(await page.evaluate(()=>(window as unknown as {manualScheduleFixture:{confirmationWrites:string[]}}).manualScheduleFixture.confirmationWrites)).toHaveLength(1)
 })
 
 test('player recovers a changed match after confirming an older review without posting a response to the new plan',async({page})=>{
@@ -4638,7 +4793,7 @@ for(const width of [320,390])test(`player replies In and continues to their curr
  await expect(match.getByRole('status')).toHaveText('Your assignment is confirmed.')
  const writes=await page.evaluate(()=>(window as unknown as {manualScheduleFixture:{replyWrites:string[];confirmationWrites:string[]}}).manualScheduleFixture)
  expect(writes.replyWrites).toHaveLength(1);expect(writes.confirmationWrites).toHaveLength(1)
- await match.getByRole('button',{name:'Close',exact:true}).click()
+ await match.getByRole('button',{name:'Back to team chat',exact:true}).click()
  await expect(page.getByRole('textbox',{name:'Message your team',exact:true})).toHaveValue('I can bring tennis balls.')
  await page.getByRole('button',{name:'Close team tools',exact:true}).click()
  const brief=page.locator('.chat-match-brief');await brief.locator('summary').click()

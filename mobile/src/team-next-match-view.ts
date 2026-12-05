@@ -95,6 +95,7 @@ export function openTeamNextMatch(client:SupabaseClient,owner:string,room:TeamMa
  let pendingLineup:TeamLineupChange|null=null,lineupConflict=false
  let publicationReview:TeamLineupChange|null=null,confirmationReview:TeamLineupReplyChange|null=null,pendingConfirmation:TeamLineupReplyChange|null=null
  let assignmentUpdate:PlayerAssignmentUpdate|null=null
+ let confirmationReceipt:LineupReplyChoice|null=null
  let returnFromOwnAvailability=false
  let previousSlot:ReviewedNextMatch|null=null
  let scheduleAnnouncement:{revision:string;previous:ReviewedNextMatch}|null=null
@@ -116,6 +117,11 @@ export function openTeamNextMatch(client:SupabaseClient,owner:string,room:TeamMa
   if(document.visibilityState!=='visible'){wasHidden=true;return}
   if(!wasHidden)return
   wasHidden=false;needsRecheck=true
+  if(confirmationReceipt){
+   confirmationReceipt=null;notice='';render()
+   const note=dialog.querySelector<HTMLElement>('[data-match-return-note]')
+   note?.setAttribute('tabindex','-1');note?.focus();note?.scrollIntoView({block:'start'});return
+  }
   // Keep form nodes and their caret; returning must not re-render unsaved inputs.
   if(!dialog.querySelector('[data-match-return-note]')){
    const note=document.createElement('p');note.className='rating-context';note.dataset.matchReturnNote='';note.setAttribute('role','note');note.setAttribute('aria-live','polite');note.textContent=returnNote
@@ -143,7 +149,7 @@ export function openTeamNextMatch(client:SupabaseClient,owner:string,room:TeamMa
   if(pending||pendingReply||pendingLineup||pendingConfirmation){notice='Retry the same change or reload the match to check whether it saved.';render();focusFeedback();return}
   if(swapReview){cancelSwapReview();return}
   if(replacementTarget){cancelReplacement();return}
-  if(confirmationReview){confirmationReview=null;notice='';render();focus('.team-lineup-publication h3');return}
+  if(confirmationReview){cancelConfirmation();return}
   if(publicationReview){publicationReview=null;notice='';render();focus('[data-review-publication]');return}
   if((draft||lineup)&&editingDirty){
    const previous=document.activeElement instanceof HTMLElement?document.activeElement:null
@@ -161,6 +167,13 @@ export function openTeamNextMatch(client:SupabaseClient,owner:string,room:TeamMa
  }
  const focus=(target='h2')=>(dialog.querySelector<HTMLElement>(target)??dialog.querySelector<HTMLElement>('h2'))?.focus({preventScroll:true})
  const focusFeedback=()=>dialog.querySelector<HTMLElement>('[role="status"]')?.focus()
+ const cancelConfirmation=()=>{
+  if(!active()||busy||pendingConfirmation||!confirmationReview)return
+  const choice=confirmationReview.choice
+  confirmationReview=null;notice='';render()
+  const target=`[data-lineup-reply="${choice}"]`
+  focus(target);dialog.querySelector<HTMLElement>(target)?.scrollIntoView({block:'center'})
+ }
  const cancelReplacement=()=>{
   const target=replacementTarget
   replacementTarget=null;swapReview=null;notice='';render()
@@ -214,7 +227,7 @@ export function openTeamNextMatch(client:SupabaseClient,owner:string,room:TeamMa
   needsRecheck=false
   const before=schedule??calendarSchedule
   busy=true;pending=null;pendingReply=null;pendingLineup=null;lineupConflict=false;lineup=null;replacementTarget=null;swapReview=null;editingDirty=false;privateReviewExpanded=false;reviewingPrivateCourt=null
-  publicationReview=null;confirmationReview=null;pendingConfirmation=null;assignmentUpdate=null;returnFromOwnAvailability=false
+  publicationReview=null;confirmationReview=null;pendingConfirmation=null;assignmentUpdate=null;confirmationReceipt=null;returnFromOwnAvailability=false
   tacticsChoice=undefined;boardOptions=undefined
   replies=null;draft=null;removing=false;schedule=null;notice='Loading your next match…';render()
   try{
@@ -440,9 +453,26 @@ export function openTeamNextMatch(client:SupabaseClient,owner:string,room:TeamMa
   try{
    await saveTeamLineupReplyRequest(client,owner,active,room,change)
    if(!active())return
-   changed=true;pendingConfirmation=null;confirmationReview=null;assignmentUpdate=null
+   changed=true;pendingConfirmation=null;confirmationReview=null;assignmentUpdate=null;confirmationReceipt=null
    notice=change.choice==='confirmed'?'Your assignment is confirmed.':'Your captain can see your change request.'
-   await refreshReplies(schedule)
+   // The write is settled. A failed or changed read must never retry that write.
+   try{
+    const latestSchedule=await teamNextMatchRequest(client,owner,active,room)
+    if(!active())return
+    const latest=latestSchedule.nextMatch&&latestSchedule.revision?await teamMatchRepliesRequest(client,owner,active,room,latestSchedule.revision):null
+    if(!active())return
+    schedule=latestSchedule;replies=latest
+    const after=playerAssignmentSnapshot(schedule,replies,owner)
+    const detailsChanged=playerAssignmentChanges({before:{...before,response:after.response},after},nextMatchTime).length>0
+    if(before.revision!==after.revision||change.version!==after.version||detailsChanged||latest?.lineupReply?.version!==change.version||latest.lineupReply.choice!==change.choice){
+     assignmentUpdate={before,after}
+     notice='Your response was saved. The match or your assignment changed afterward. Review the latest details.'
+    }else{needsRecheck=false;confirmationReceipt=change.choice}
+   }catch{
+    if(!active())return
+    schedule=null;replies=null
+    notice='Your response was saved. Reload the match to check your current assignment.'
+   }
   }catch(cause){
    notice=cause instanceof TeamNextMatchError?cause.message:'Your confirmation could not be confirmed. Retry the same confirmation.'
    if(cause instanceof TeamNextMatchError&&!cause.uncertain){
@@ -460,8 +490,10 @@ export function openTeamNextMatch(client:SupabaseClient,owner:string,room:TeamMa
     }else if(cause.status===403)schedule=null
    }
   }finally{if(active()){
-   busy=false;render();if(assignmentUpdate)focus('.team-assignment-updates h3');else focusFeedback()
-   if(assignmentUpdate)dialog.querySelector<HTMLElement>('.team-assignment-updates')?.scrollIntoView({block:'start'})
+   busy=false;render()
+   const target=assignmentUpdate?'.team-assignment-updates h3':confirmationReceipt?'[data-confirmation-receipt] h3':null
+   if(target){focus(target);dialog.querySelector<HTMLElement>(target)?.scrollIntoView({block:'start'})}
+   else focusFeedback()
   }}
  }
  const draftPublishedLineup=async()=>{
@@ -692,7 +724,14 @@ export function openTeamNextMatch(client:SupabaseClient,owner:string,room:TeamMa
    ${needsRecheck?'<p class="rating-context" data-match-return-note role="note" aria-live="polite">'+html(returnNote)+'</p>':''}
    <p>${html(room.teamName)} · ${html(teamLeagueLabel(room))}${room.flight?' · '+html(room.flight):''}</p>
    ${assignmentUpdate?playerAssignmentUpdateHtml(assignmentUpdate,nextMatchTime,!confirmationReview&&!busy):''}
-   ${confirmationReview&&schedule?.nextMatch?`<h3 tabindex="-1" data-confirmation-heading>${confirmationReview.choice==='confirmed'?'Confirm your assignment':'Request an assignment change'}</h3>
+   ${confirmationReceipt&&schedule?.nextMatch?`<div data-confirmation-receipt role="region" aria-label="Saved lineup response"><h3 tabindex="-1">${confirmationReceipt==='confirmed'?'Assignment confirmed':'Change requested'}</h3>
+    <p>${confirmationReceipt==='confirmed'?'Your captain can see that you have checked this assignment.':'Your captain can see that you need a different court or partner.'}</p>
+    <div class="team-invite-preview">${teamNextMatchHtml(schedule.nextMatch)}</div>${ownSharedCourtHtml(shared,owner)}
+    <p>Your availability · ${replies?.own?teamReplyLabels[replies.own.choice]:'Not replied'}</p>
+    <p>${replies?.own?.choice==='in'?'Your match availability is unchanged.':'This response does not say whether you can play. Review the match to update your availability.'}</p>
+    <button type="button" data-confirmation-chat>Back to team chat</button>
+    <button type="button" class="secondary" data-confirmation-match>Review match</button></div>`
+    :confirmationReview&&schedule?.nextMatch?`<h3 tabindex="-1" data-confirmation-heading>${confirmationReview.choice==='confirmed'?'Confirm your assignment':'Request an assignment change'}</h3>
     <div class="team-invite-preview">${teamNextMatchHtml(schedule.nextMatch)}</div>${ownSharedCourtHtml(shared,owner)}
     <p>Your availability · ${replies?.own?teamReplyLabels[replies.own.choice]:'Not replied'}</p>
     <p>${confirmationReview.choice==='confirmed'?'Confirm that you have checked this court, partner and match time. Your availability stays as shown above.':'Your captain will see that you need a different assignment. Use Can you play? to change match availability.'}</p>
@@ -772,13 +811,14 @@ export function openTeamNextMatch(client:SupabaseClient,owner:string,room:TeamMa
     ${removing?`<p>Remove this match from the team schedule?</p><button type="button" data-match-remove-confirm>Remove from schedule</button><button type="button" class="secondary" data-match-cancel>Keep match</button>`
      :captain&&!busy&&!pendingReply?`<button type="button" data-match-edit>${schedule.nextMatch?'Edit match':'Add match'}</button>
       ${schedule.nextMatch?'<button type="button" class="secondary" data-match-remove>Remove match</button>':''}`:''}`:''}
-   <p role="status" tabindex="-1">${html(notice)}</p>
+   <p role="status" tabindex="-1" ${confirmationReceipt?'class="sr-only"':''}>${html(notice)}</p>
    ${!busy&&pending?'<button type="button" data-match-retry>Retry same change</button>':''}
    ${!busy&&pendingReply?'<button type="button" data-match-reply-retry>Retry same reply</button>':''}
    ${!busy&&pendingLineup?'<button type="button" data-match-lineup-retry>Retry same lineup</button>':''}
    ${!busy&&pendingConfirmation?'<button type="button" data-confirmation-retry>Retry same confirmation</button>':''}
-   ${!busy&&!draft&&(!lineup||pendingLineup||lineupConflict)&&(!confirmationReview||pendingConfirmation)&&(!publicationReview||pendingLineup)?'<button type="button" class="secondary" data-match-load>Reload match</button>':''}
-   ${!lineup&&!confirmationReview?`<button type="button" class="secondary" data-match-close ${busy?'disabled':''}>${draft?'Back to match':'Close'}</button>`:''}`
+   ${!confirmationReceipt&&!busy&&!draft&&(!lineup||pendingLineup||lineupConflict)&&(!confirmationReview||pendingConfirmation)&&(!publicationReview||pendingLineup)?'<button type="button" class="secondary" data-match-load>Reload match</button>':''}
+   ${!lineup&&!confirmationReview&&!confirmationReceipt?`<button type="button" class="secondary" data-match-close ${busy?'disabled':''}>${draft?'Back to match':'Close'}</button>`:''}`
+  const liveButton=(button:HTMLButtonElement)=>active()&&!busy&&button.isConnected&&dialog.contains(button)&&!button.disabled
   dialog.querySelector('[data-match-close]')?.addEventListener('click',close)
   dialog.querySelector('[data-match-open-results]')?.addEventListener('click',()=>{
    if(!active()||busy||!openResults)return
@@ -791,8 +831,13 @@ export function openTeamNextMatch(client:SupabaseClient,owner:string,room:TeamMa
   dialog.querySelector('[data-match-lineup-retry]')?.addEventListener('click',()=>{if(pendingLineup)void saveLineup()})
   dialog.querySelector('[data-publish-lineup]')?.addEventListener('click',()=>{void saveLineup(true)})
   dialog.querySelector('[data-back-publication]')?.addEventListener('click',()=>{publicationReview=null;render();focus('[data-review-publication]')})
-  dialog.querySelector('[data-confirm-assignment]')?.addEventListener('click',()=>{void confirmAssignment()})
-  dialog.querySelector('[data-confirmation-retry]')?.addEventListener('click',()=>{void confirmAssignment()})
+  dialog.querySelectorAll<HTMLButtonElement>('[data-confirm-assignment],[data-confirmation-retry]').forEach(button=>button.onclick=()=>{if(liveButton(button))void confirmAssignment()})
+  dialog.querySelector<HTMLButtonElement>('[data-confirmation-chat]')?.addEventListener('click',event=>{if(liveButton(event.currentTarget as HTMLButtonElement))close()})
+  dialog.querySelector<HTMLButtonElement>('[data-confirmation-match]')?.addEventListener('click',event=>{
+   if(!liveButton(event.currentTarget as HTMLButtonElement)||!confirmationReceipt)return
+   confirmationReceipt=null;notice='';render();focus('.team-lineup-publication h3')
+   dialog.querySelector<HTMLElement>('.team-lineup-publication')?.scrollIntoView({block:'start'})
+  })
   dialog.querySelector('[data-draft-published-lineup]')?.addEventListener('click',()=>{void draftPublishedLineup()})
   dialog.querySelector('[data-draft-confirmation-reminder]')?.addEventListener('click',()=>{void draftConfirmationReminder()})
   dialog.querySelectorAll<HTMLButtonElement>('[data-draft-availability-followup]').forEach(button=>{button.onclick=()=>{void draftAssignmentAvailability(button.dataset.draftAvailabilityFollowup!)}})
@@ -804,8 +849,8 @@ export function openTeamNextMatch(client:SupabaseClient,owner:string,room:TeamMa
    const host=dialog.querySelector<HTMLElement>('[data-lineup-followups]')
    if(host)setLineupResponseView(host,responseView)
   }})
-  dialog.querySelector('[data-cancel-confirmation]')?.addEventListener('click',()=>{confirmationReview=null;render();focus('.team-lineup-publication h3')})
-  dialog.querySelectorAll<HTMLButtonElement>('[data-lineup-reply]').forEach(button=>{button.onclick=()=>{void reviewConfirmation(button.dataset.lineupReply as LineupReplyChoice)}})
+  dialog.querySelector<HTMLButtonElement>('[data-cancel-confirmation]')?.addEventListener('click',event=>{if(liveButton(event.currentTarget as HTMLButtonElement))cancelConfirmation()})
+  dialog.querySelectorAll<HTMLButtonElement>('[data-lineup-reply]').forEach(button=>{button.onclick=()=>{if(liveButton(button))void reviewConfirmation(button.dataset.lineupReply as LineupReplyChoice)}})
   dialog.querySelectorAll<HTMLButtonElement>('[data-open-own-availability],[data-open-assignment-availability]').forEach(button=>button.addEventListener('click',()=>{
    if(!active()||busy||pendingReply||pendingConfirmation)return
    returnFromOwnAvailability=true
