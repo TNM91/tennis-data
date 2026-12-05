@@ -47,6 +47,10 @@ The earlier combined captain job reached its 30-minute limit during the tourname
 
 `Verify`, `TIQ Schema Audit`, the remaining native browser matrix and the signed iOS workflow keep their existing definitions. An internal TestFlight release still needs its full verification, a verified signed package and assignment to the established internal group. A CI-only change does not require a new iPhone upload or an App Store review change.
 
+TestFlight 370's expanded Match Day batch passed all 18 release gates on [run 47546531704](https://github.com/TNM91/tennis-data/actions/runs/47546531704). The league job took **19m32s**, leaving **28 seconds** under its unchanged 20-minute cap. Split or redistribute the league workload before adding another substantial browser batch; do not rely on that narrow margin. One tournament-job rerun was needed after two Safari scenarios exceeded their existing per-test deadlines. Both focused engine checks and the job rerun passed with unchanged source, limits and in-test retry settings. The other 17 passed gates were preserved. Evidence: `output/mobile-testing-release-370-20261205/ci-runtime-proof.json`.
+
+For signed-package comparisons, use the same root and `mobile/` dependency layout as the signing workflow, which installs both lockfiles. Build 370's isolated worktree initially lacked `mobile/node_modules`, causing different JavaScript module deduplication despite identical source and locked versions. Rebuilding with both existing dependency directories reproduced the signed JavaScript byte for byte; 22 targeted Chromium/WebKit checks passed in that layout. The original 122-flow evidence and isolated bundle hash were preserved separately. Evidence: `output/mobile-testing-release-370-20261205/bundle-layout-verification.json`.
+
 ## Safari navigation release checks
 
 Native navigation runs all Chromium cases in one job and all WebKit cases across seven jobs, with one worker per WebKit job and the existing 25-minute job cap. Per-test deadlines, browser assertions, test selection and artifact retention stay unchanged.
