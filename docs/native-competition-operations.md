@@ -112,6 +112,16 @@ A declined scheduling save with a `409` response offers **Load latest schedule**
 
 Failed or revoked reads withhold the previous match details and offer an explicit retry for the same target. A removed or no-longer-editable match returns to Manage schedule. Back stays available during the read, and late results cannot reopen the scheduler. Returning to the league after a requested reload refreshes its current data and preserves the existing round context. Overlap errors can still be corrected directly. Lost or uncertain save replies retain their existing same-request retry, without offering a reload that could abandon the pending save. No API, schema, notification, recurring work or artwork changes are added; the work is included in TestFlight 370 with Apple's submission unchanged. Evidence: `output/schedule-conflict-reload-20261205`.
 
+## Reminder return context
+
+Leaving a reviewed reminder now says **Back to confirmations** and returns focus to the same contact, preserving the selected confirmation filter and list position. Native Back and Escape use the same return path. Copying or sharing still requires a fresh account, recipient and schedule check; returning to the list performs no read, save or send. The saved-match receipt and round remain the next destinations after leaving confirmations.
+
+Controls from an earlier rendering cannot switch the selected recipient, replace a current preview, copy/share another message or confirm a newly loaded schedule. Disabled controls and inactive views are ignored. Return context stays in memory for the current schedule and clears on refresh, failed verification or disposal. Existing stale-schedule, uncertain-save and in-flight export protections remain in place.
+
+This follow-up is queued after TestFlight 370. The shared confirmation view also supplies the browser fallback; carry it with the next scoped web parity release rather than deploying the native branch. No API, schema, notification producer, saved preference or artwork change is required. Apple's public submission remains unchanged.
+
+Focused verification passed 64 unique Chromium/WebKit phone scenarios, including real API handlers against isolated SQL, plus 15 unit tests, the full project typecheck, focused lint and the internal first-party bundle. One WebKit integration case initially timed out before clicking; the complete six-case WebKit lane passed separately with unchanged source and deadlines. Evidence: `output/confirmation-followup-return-20261205/verification-proof.json`. Redistribute the nearly full native league CI job before the next release candidate; these checks do not replace its full release gates or physical-device acceptance.
+
 ## Deployment and verification
 
 Apply these migrations in order after existing native publication/scheduling migrations:

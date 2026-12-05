@@ -37,6 +37,7 @@ for(const [source,resource] of cases){
   await page.goto(origin+(source==='practice'?'/native?link='+encodeURIComponent(scheduleConfirmationUrl(source,resource)):scheduleConfirmationHref(source,resource)))
   const details=ack(page).locator('.schedule-ack-details')
   await expect(details).toContainText('Northside Tennis Club');await expect(details.locator('.schedule-ack-updated')).toHaveCount(0)
+  const oldConfirmation=await ack(page).getByRole('button',{name:'Confirm these details',exact:true}).elementHandle()
   await expect(ack(page)).toHaveCSS('font-family',/system-ui|sans-serif/)
   await page.evaluate(()=>{
    const state=(window as unknown as Fixture).scheduleFixture.state
@@ -47,6 +48,9 @@ for(const [source,resource] of cases){
   await expect(details.locator('dt')).toHaveText(['When Updated','Where Updated','Court Updated'])
   await expect(details).toContainText('7:30 PM');await expect(details).toContainText('Southside Tennis Club');await expect(details).toContainText('Court 7')
   await expect(details).not.toContainText('Northside Tennis Club');expect(await page.evaluate(()=>(window as unknown as Fixture).scheduleFixture.state.writes)).toHaveLength(0)
+  await oldConfirmation!.evaluate(button=>button.dispatchEvent(new MouseEvent('click',{bubbles:true})))
+  await expect(ack(page).getByRole('button',{name:'Confirm these details',exact:true})).toBeEnabled()
+  expect(await page.evaluate(()=>(window as unknown as Fixture).scheduleFixture.state.writes)).toHaveLength(0)
   expect(await ack(page).evaluate(element=>element.scrollWidth<=element.clientWidth)).toBe(true)
   await details.scrollIntoViewIfNeeded();await ack(page).screenshot({path:info.outputPath('updated-'+source+'-320.png')})
   await ack(page).getByRole('button',{name:'Refresh',exact:true}).click()

@@ -29,13 +29,20 @@ export function openScheduleAcknowledgement(client:SupabaseClient,owner:string,s
  const returning=initialResource.startsWith('round:')&&options.roundReturn?.resource===initialResource?options.roundReturn:undefined
  let roundFilter:'all'|'attention'=returning?.filter==='attention'?'attention':'all',roundReturn:string|null=returning?.match||null
  let filter:'all'|'needed'|'unlinked'|'confirmed'='all',draft:ConfirmationFollowup|null=null
+ let followupReturn:{resource:string;name:string;scroll:number}|null=null
  const active=()=>!disposed&&current(),focus=()=>{dialog.scrollTop=0;dialog.querySelector<HTMLElement>('h2')?.focus({preventScroll:true})}
- const dispose=()=>{if(disposed)return;disposed=true;operation++;busy=false;blocking=false;data=null;updatedDetails=[];draft=null;roundReturn=null;dialog.remove();if(current()&&trigger.isConnected)trigger.focus({preventScroll:true})}
+ const liveControl=(control:EventTarget|null)=>active()&&control instanceof HTMLButtonElement&&control.isConnected&&dialog.contains(control)&&!control.disabled
+ const dispose=()=>{if(disposed)return;disposed=true;operation++;busy=false;blocking=false;data=null;updatedDetails=[];draft=null;followupReturn=null;roundReturn=null;dialog.remove();if(current()&&trigger.isConnected)trigger.focus({preventScroll:true})}
  const back=()=>{
   if(!active()){dispose();return true}
   if(blocking)return true
-  if(busy){operation++;busy=false;data=null;updatedDetails=[];draft=null}
-  if(draft){draft=null;notice='';render();focus()}else if(initialResource.startsWith('round:')&&resource!==initialResource){roundReturn=resource;resource=initialResource;uncertain=false;void load()}else dispose()
+  if(busy){operation++;busy=false;data=null;updatedDetails=[];draft=null;followupReturn=null}
+  if(draft){
+   const returning=followupReturn;draft=null;followupReturn=null;notice='';render()
+   const contact=returning?.resource===resource?Array.from(dialog.querySelectorAll<HTMLButtonElement>('[data-ack-followup]')).find(button=>button.dataset.ackFollowup===returning.name):undefined
+   const target=contact||dialog.querySelector<HTMLButtonElement>('[data-ack-filter="'+filter+'"]')
+   if(target){if(returning?.resource===resource)dialog.scrollTop=returning.scroll;target.focus({preventScroll:true});target.scrollIntoView({block:'nearest'})}else focus()
+  }else if(initialResource.startsWith('round:')&&resource!==initialResource){roundReturn=resource;resource=initialResource;uncertain=false;void load()}else dispose()
   return true
  }
  function reviewSchedule(match:string){
@@ -67,7 +74,7 @@ export function openScheduleAcknowledgement(client:SupabaseClient,owner:string,s
  async function load(expected?:string){
   if(!active()||busy)return
   const previous=data,readResource=resource,attempt=++operation,valid=()=>active()&&operation===attempt&&resource===readResource
-  busy=true;blocking=!!expected;failed=false;draft=null;notice=expected?'Saving your confirmation…':'Checking the current schedule…';render()
+  busy=true;blocking=!!expected;failed=false;draft=null;followupReturn=null;notice=expected?'Saving your confirmation…':'Checking the current schedule…';render()
   try{
    let fresh:ScheduleAcknowledgement|RoundAcknowledgements,changed=false
    try{fresh=await readCurrent(expected,readResource,valid)}catch(error){
@@ -94,9 +101,9 @@ export function openScheduleAcknowledgement(client:SupabaseClient,owner:string,s
    })
    if(!valid())return
    updatedDetails=scheduleDetailUpdates(data,result.item);data=result.item
-   if(!result.done){draft=null;notice='The schedule or confirmation status changed. Review the current details before preparing another message.'}
+   if(!result.done){draft=null;followupReturn=null;notice='The schedule or confirmation status changed. Review the current details before preparing another message.'}
    else notice=copy?'Message copied. Choose the recipient before sending.':'Share sheet closed. Check your chosen conversation for delivery.'
-  }catch{if(valid()){draft=null;data=null;updatedDetails=[];failed=true;notice='The current details could not be verified or sharing did not finish. Refresh before trying again.'}}
+  }catch{if(valid()){draft=null;followupReturn=null;data=null;updatedDetails=[];failed=true;notice='The current details could not be verified or sharing did not finish. Refresh before trying again.'}}
   finally{if(valid()){busy=false;blocking=false;render();focus()}}
  }
  function groups(item:ScheduleAcknowledgement){
@@ -141,7 +148,7 @@ export function openScheduleAcknowledgement(client:SupabaseClient,owner:string,s
  function render(){
   if(!active())return
   const body=draft?followupPreview():data?'round' in data?round(data):single(data):''
-  dialog.innerHTML=`<header class="competition-header"><button type="button" class="secondary" data-ack-back ${blocking?'disabled':''}>${html(draft?'Back':initialResource.startsWith('round:')&&resource!==initialResource?'Back to round':options.returnLabel||'Back')}</button><button type="button" class="secondary" data-ack-refresh ${busy?'disabled':''}>${uncertain?'Check saved confirmation':'Refresh'}</button></header><div class="competition-hero"><small>Schedule readiness</small><h2 tabindex="-1">${draft?(draft.linked?'Review reminder':'Review schedule details'):data&&'round' in data?'Upcoming round readiness':'Schedule confirmations'}</h2></div><p role="${failed?'alert':'status'}">${html(notice)}</p>${body}`
+  dialog.innerHTML=`<header class="competition-header"><button type="button" class="secondary" data-ack-back ${blocking?'disabled':''}>${html(draft?'Back to confirmations':initialResource.startsWith('round:')&&resource!==initialResource?'Back to round':options.returnLabel||'Back')}</button><button type="button" class="secondary" data-ack-refresh ${busy?'disabled':''}>${uncertain?'Check saved confirmation':'Refresh'}</button></header><div class="competition-hero"><small>Schedule readiness</small><h2 tabindex="-1">${draft?(draft.linked?'Review reminder':'Review schedule details'):data&&'round' in data?'Upcoming round readiness':'Schedule confirmations'}</h2></div><p role="${failed?'alert':'status'}">${html(notice)}</p>${body}`
   dialog.querySelector<HTMLButtonElement>('[data-ack-back]')?.addEventListener('click',event=>{const button=event.currentTarget as HTMLButtonElement;if(button.isConnected&&dialog.contains(button))back()})
   dialog.querySelector<HTMLButtonElement>('[data-ack-refresh]')?.addEventListener('click',event=>{const button=event.currentTarget as HTMLButtonElement;if(button.isConnected&&dialog.contains(button))void load()})
   dialog.querySelector<HTMLButtonElement>('[data-ack-schedule]')?.addEventListener('click',event=>{const button=event.currentTarget as HTMLButtonElement;if(button.isConnected&&dialog.contains(button)&&data&&!('round' in data)&&data.manager)reviewSchedule(data.resource)})
@@ -159,11 +166,15 @@ export function openScheduleAcknowledgement(client:SupabaseClient,owner:string,s
    const target=dialog.querySelector<HTMLButtonElement>('[data-ack-round-filter="'+roundFilter+'"]')
    target?.focus({preventScroll:true});target?.scrollIntoView({block:'nearest'})
   }})
-  dialog.querySelector('[data-ack-copy]')?.addEventListener('click',()=>{void shareFollowup(true)})
-  dialog.querySelector('[data-ack-share]')?.addEventListener('click',()=>{void shareFollowup(false)})
-  dialog.querySelectorAll<HTMLButtonElement>('[data-ack-filter]').forEach(button=>{button.onclick=()=>{if(busy)return;const selected=button.dataset.ackFilter;if(selected==='all'||selected==='needed'||selected==='unlinked'||selected==='confirmed'){filter=selected;render();dialog.querySelector<HTMLElement>('[data-ack-filter="'+filter+'"]')?.focus({preventScroll:true})}}})
-  dialog.querySelectorAll<HTMLButtonElement>('[data-ack-followup]').forEach(button=>{button.onclick=()=>{if(busy||!data||'round' in data)return;draft=confirmationFollowup(data,button.dataset.ackFollowup||'');notice='';render();focus()}})
-  dialog.querySelector('[data-ack-confirm]')?.addEventListener('click',()=>{if(data&&!('round' in data)&&!busy&&!uncertain)void load(data.revision)})
+  dialog.querySelector('[data-ack-copy]')?.addEventListener('click',event=>{if(liveControl(event.currentTarget))void shareFollowup(true)})
+  dialog.querySelector('[data-ack-share]')?.addEventListener('click',event=>{if(liveControl(event.currentTarget))void shareFollowup(false)})
+  dialog.querySelectorAll<HTMLButtonElement>('[data-ack-filter]').forEach(button=>{button.onclick=()=>{if(!liveControl(button)||busy)return;const selected=button.dataset.ackFilter;if(selected==='all'||selected==='needed'||selected==='unlinked'||selected==='confirmed'){filter=selected;render();dialog.querySelector<HTMLElement>('[data-ack-filter="'+filter+'"]')?.focus({preventScroll:true})}}})
+  dialog.querySelectorAll<HTMLButtonElement>('[data-ack-followup]').forEach(button=>{button.onclick=()=>{
+   if(!liveControl(button)||busy||!data||'round' in data)return
+   const prepared=confirmationFollowup(data,button.dataset.ackFollowup||'');if(!prepared)return
+   followupReturn={resource,name:prepared.name,scroll:dialog.scrollTop};draft=prepared;notice='';render();focus()
+  }})
+  dialog.querySelector('[data-ack-confirm]')?.addEventListener('click',event=>{if(liveControl(event.currentTarget)&&data&&!('round' in data)&&!busy&&!uncertain)void load(data.revision)})
   dialog.querySelectorAll<HTMLButtonElement>('[data-ack-match]').forEach(button=>{button.disabled=busy;button.onclick=()=>{
    if(!active()||busy||!button.isConnected||!dialog.contains(button)||!data||!('round' in data))return
    const match=data.round[Number(button.dataset.ackMatch)];if(!match)return

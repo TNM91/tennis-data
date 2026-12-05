@@ -58,7 +58,8 @@ async function copiedLink(page:Page){
  await ack(page).getByRole('button',{name:'Review details to share for Guest',exact:true}).click()
  await expect(ack(page).locator('.schedule-followup-preview')).toContainText('Please reply')
  await expect(ack(page).locator('.schedule-followup-preview')).not.toContainText('/schedule/confirm')
- await ack(page).getByRole('button',{name:'Back',exact:true}).click()
+ await ack(page).getByRole('button',{name:'Back to confirmations',exact:true}).click()
+ await expect(ack(page).getByRole('button',{name:'Review details to share for Guest',exact:true})).toBeFocused()
  await ack(page).getByRole('button',{name:'Needs confirmation (1)',exact:true}).click()
  await ack(page).getByRole('button',{name:'Review reminder for Morgan Serve',exact:true}).click()
  await expect(ack(page).locator('.schedule-followup-preview')).not.toContainText('Guest')
@@ -67,7 +68,8 @@ async function copiedLink(page:Page){
  const text=await page.evaluate(()=>(window as unknown as FixtureWindow).roundtripFixture.copies[0])
  const url=new URL(text.match(/https:\/\/www\.tenaceiq\.com\/schedule\/confirm\?\S+/)![0])
  expect([...url.searchParams.keys()]).toEqual(['source','resource']);expect(url.searchParams.get('resource')).toBe(roundtripIds.practice)
- await ack(page).getByRole('button',{name:'Back',exact:true}).click()
+ await ack(page).getByRole('button',{name:'Back to confirmations',exact:true}).click()
+ await expect(ack(page).getByRole('button',{name:'Review reminder for Morgan Serve',exact:true})).toBeFocused()
  return url.pathname+url.search
 }
 async function closeContexts(...contexts:BrowserContext[]){for(const context of contexts)await context.close()}
