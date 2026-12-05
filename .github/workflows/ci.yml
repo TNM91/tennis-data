@@ -248,14 +248,7 @@ jobs:
       - name: Verify native competition discovery and season review
         env:
           PLAYWRIGHT_BASE_URL: http://127.0.0.1:4265
-        run: npx playwright test tests/e2e/mobile-competitions.e2e.ts tests/e2e/mobile-competition-readiness.e2e.ts --project=mobile-chrome --project=mobile-webkit --output=.next/competitions-results
-
-      # Reuse installed browsers; these isolated fixtures block external requests.
-      - name: Verify schedule confirmation links and account handoffs
-        run: npx playwright test --config=tests/playwright.schedule-confirmation.config.ts --output=.next/schedule-confirmation-results --reporter=list,github
-
-      - name: Verify captain and player confirmations against isolated SQL
-        run: npx playwright test --config=tests/playwright.schedule-roundtrip.config.ts --output=.next/schedule-roundtrip-results --reporter=list,github
+        run: npx playwright test tests/e2e/mobile-competitions.e2e.ts --project=mobile-chrome --project=mobile-webkit --output=.next/competitions-results
 
       - name: Save competition UI fixtures
         if: always()
@@ -265,6 +258,46 @@ jobs:
           path: .next/competitions-results/**/competitions-*.png
           if-no-files-found: ignore
           retention-days: 3
+
+  native-match-readiness-browser:
+    name: Native Match Day readiness
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Use the Ubuntu archive for browser dependencies
+        run: node scripts/ci-ubuntu-sources.mjs
+
+      - name: Install browser engines
+        run: npx playwright install --with-deps chromium webkit
+
+      - name: Bundle the installed app
+        run: npm run build:bundled --prefix mobile
+
+      # Keep both phone engines and every readiness scenario outside the nearly full league job.
+      - name: Verify native Match Day readiness and scheduling handoffs
+        env:
+          PLAYWRIGHT_BASE_URL: http://127.0.0.1:4265
+        run: npx playwright test tests/e2e/mobile-competition-readiness.e2e.ts --project=mobile-chrome --project=mobile-webkit --output=.next/competitions-results
+
+      # Reuse installed browsers; these isolated fixtures block external requests.
+      - name: Verify schedule confirmation links and account handoffs
+        run: npx playwright test --config=tests/playwright.schedule-confirmation.config.ts --output=.next/schedule-confirmation-results --reporter=list,github
+
+      - name: Verify captain and player confirmations against isolated SQL
+        run: npx playwright test --config=tests/playwright.schedule-roundtrip.config.ts --output=.next/schedule-roundtrip-results --reporter=list,github
 
       - name: Save schedule confirmation UI fixtures
         if: always()
