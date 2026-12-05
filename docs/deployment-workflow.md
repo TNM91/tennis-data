@@ -59,6 +59,8 @@ The prior combined job spent 986 seconds in discovery/readiness tests and 71 sec
 
 Local lane guards, packaging/source guards, the conservative website-build guard, focused lint and the full project typecheck verify the configuration change. Playwright listing proves selection, not execution; app checks still need the full release run before the next beta upload. Evidence: `output/match-readiness-ci-split-20261205/verification-proof.json`. No new cloud run, website deployment, native upload or App Store review change is needed for this local CI preparation.
 
+The first complete split candidate, [run 47559366057](https://github.com/TNM91/tennis-data/actions/runs/47559366057), passed all **19 release gates** and shipped in TestFlight **371**. League browsing completed in **10m21s** and Match Day readiness, links and connected SQL in **7m44s**, each under its unchanged 20-minute cap. The previous combined job took 19m32s. These are observed runtimes from different candidates, not a controlled benchmark; the split preserves all test selection and limits with the additional setup described above. Evidence: `output/mobile-testing-release-371-20261205/release-proof.json`.
+
 ## Safari navigation release checks
 
 Native navigation runs all Chromium cases in one job and all WebKit cases across seven jobs, with one worker per WebKit job and the existing 25-minute job cap. Per-test deadlines, browser assertions, test selection and artifact retention stay unchanged.
