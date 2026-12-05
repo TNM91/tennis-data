@@ -22,8 +22,8 @@ npx playwright test --config tests/playwright.schedule-confirmation.config.ts --
 npx playwright test --config tests/playwright.competition-operations.config.ts mobile-competition-readiness.e2e.ts --grep "private practice confirmation preserves"
 ```
 
-This verifies API/SQL integration and app/browser behavior, not a physical iPhone, real Supabase sign-in, native share-sheet delivery, or OS link association. External links use the existing browser fallback. The shipped build 368 package was separately verified against its tested JavaScript. No production code or data change, deployment, migration, or TestFlight upload is needed to add this verification.
+This verifies API/SQL integration and app/browser behavior, not a physical iPhone, real Supabase sign-in, native share-sheet delivery, or OS link association. External links use the existing browser fallback. Build 369 passed these checks in CI before signing, and its final package was separately compared with the tested JavaScript. Adding this verification requires no production data change, deployment or migration.
 
 ## Readability follow-up
 
-The 320px enlarged-text screenshot exposed mid-word breaks in the browser confirmation filters. A separate local CSS fix gives the filters enough width and wraps between whole words. The connected test checks actual text ranges for "confirmation", "Unlinked" and "Confirmed", including horizontal overflow, in both browser engines. This browser styling fix is queued for a later web release; it was not deployed during this verification pass. TestFlight build 368 and Apple's submission remain untouched.
+The 320px enlarged-text screenshot exposed mid-word breaks in the browser confirmation filters. A separate local CSS fix gives the filters enough width and wraps between whole words. The connected test checks actual text ranges for "confirmation", "Unlinked" and "Confirmed", including horizontal overflow, in both browser engines. The native view shares this readable layout in TestFlight 369. Matching browser styling is queued for a later web release. Apple's submission remains on build 363.

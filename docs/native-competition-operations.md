@@ -62,7 +62,7 @@ Successive verified reads of the same account and event mark changed **When**, *
 
 The shared view's optional ninth argument is now `{className?, returnLabel?}`. Migrate the browser component and shared module together when preparing a web release; the default remains **Back** for standalone app links. This is a client-only change with no new API, schema, notification producer or recurring work.
 
-These handoff updates are locally verified and pending a separate release. TestFlight build 368 and Apple's selected review build remain unchanged. Complete the normal full release gates before distributing a new candidate.
+The native handoff, readability and round-view updates are available in TestFlight **369**, verified and assigned to the established T1 group after all 18 release gates passed. The browser fallback's matching UI changes remain queued for a separate web release; its existing route and API remain compatible. Apple's selected review build is still **363**. Physical iPhone acceptance of 369 remains separate from browser and package verification.
 
 ## Deployment and verification
 
@@ -74,4 +74,4 @@ Apply these migrations in order after existing native publication/scheduling mig
 
 Then deploy the three account-verified API routes before distributing the native bundle. All RPC writes are service-only, authorize current account/role/publication ownership, reject stale reviews, and use no automatic HTTP retries. No external-data import is introduced. The database tests exercise actual SQL in isolated PGlite; API tests verify actor binding and request contracts; phone fixtures block external services and exercise the real native views and parent handoffs. These local tests do not prove physical-device push or a production migration.
 
-The current Apple review and existing TestFlight build remain unchanged until a separately authorized release. No migration or production API deployment is implied by local verification.
+TestFlight 369 is an internal UI release with no new migration or production API deployment. The current Apple review and Android submission remain unchanged. Future candidates still require the normal full release checks.
