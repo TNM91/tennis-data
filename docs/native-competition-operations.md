@@ -98,6 +98,12 @@ Before saving a league reschedule, **What will change** compares the current and
 
 New matches and postponed matches show their new slot without presenting a previous slot as current. A lost save reply withholds the comparison because the previously loaded slot may already have changed. Reviewing never saves or sends an update; the existing explicit save, notification choice, stale-version protection and uncertain-save handling remain in place. This native-only follow-up reuses the navy schedule controls and existing detail-list styles, without new artwork, API, schema, extra reads or recurring work. It is queued after TestFlight 369, with Apple's review unchanged. Evidence: `output/reschedule-comparison-20261205`.
 
+### Unfinished schedule changes
+
+Leaving an edited match schedule asks whether to **Keep editing** or **Discard changes**. Returning to the draft preserves participants, date, time, venue, court, match length, notification choice and the last focused field, including incomplete values that cannot yet be submitted. Native Back or Escape cancels the discard choice. Native Back from a reviewed schedule first returns to its form, retaining the existing editing flow.
+
+Untouched forms leave immediately, including a match whose former venue is no longer selectable. Explicit discard keeps the existing return destination and round filter. Saved receipts, read-only loads, uncertain-save recovery and postponement keep their existing behavior; active writes remain protected. Detached forms and controls cannot submit or resurrect a discarded view. Drafts remain in memory only and are cleared on disposal. This native-only change adds no API, schema, extra reads, automatic saves, messages or persisted preference. It is queued after TestFlight 369; Apple's submission remains unchanged. Evidence: `output/schedule-draft-protection-20261205`.
+
 ## Deployment and verification
 
 Apply these migrations in order after existing native publication/scheduling migrations:

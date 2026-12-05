@@ -25,14 +25,20 @@ export function openLeagueSchedule(
   const dialog = document.createElement('dialog')
   dialog.className = 'captain-lineup-dialog competitions-dialog league-entry-dialog league-scheduler'
   dialog.setAttribute('aria-labelledby', 'league-scheduler-title')
-  let disposed = false, busy = false, uncertain = false
+  let disposed = false, busy = false, uncertain = false, discarding = false
   let review: LeagueScheduleReview | null = null, selected: EditableMatch | undefined
   let mode: 'list' | 'edit' | 'review' | 'postpone' | 'saved' = manage ? 'list' : 'edit'
   let fields: Fields | null = null, change: LeagueScheduleChange | LeaguePostponement | null = null, receipt: Receipt | null = null
+  let initialFields: Fields | null = null, lastDraftField = '', discardNotice = ''
   let notice = 'Loading the league schedule…'
   let followup: ReturnType<typeof openScheduleAcknowledgement> | null = null
   const active = () => !disposed && current()
-  const dispose = () => { if (disposed) return; disposed = true; followup?.dispose(); followup = null; dialog.remove() }
+  const dispose = () => {
+    if (disposed) return
+    disposed = true; followup?.dispose(); followup = null; fields = initialFields = null; change = null; review = null
+    selected = undefined; receipt = null; discarding = false; lastDraftField = discardNotice = ''; dialog.remove()
+  }
+  const liveControl = (control: EventTarget | null) => active() && control instanceof HTMLElement && control.isConnected && dialog.contains(control)
   const exit = () => {
     if (!active() || followup?.isOpen() || busy && (mode === 'review' || mode === 'postpone')) return
     const id = receipt?.match.id
@@ -40,11 +46,43 @@ export function openLeagueSchedule(
     if (current()) close(id, uncertain)
   }
   const back = () => {
+    if (!active()) { dispose(); return true }
     if (followup?.isOpen()) return followup.back()
+    if (discarding) { keepEditing(); return true }
     if (busy) { exit(); return true }
     if (mode === 'review' && !uncertain) { mode = 'edit'; notice = ''; render(true) }
-    else exit()
+    else requestExit()
     return true
+  }
+
+  function formFields(form: HTMLFormElement): Fields {
+    const data = new FormData(form), get = (name: string) => String(data.get(name) ?? '')
+    return { a: selected?.aId || get('a'), b: selected?.bId || get('b'), date: get('date'), time: get('time'),
+      venueId: get('venueId'), court: get('court'), duration: Number(get('duration')), notify: selected?.status === 'postponed' || data.has('notify') }
+  }
+
+  function requestExit() {
+    if (!active() || discarding || followup?.isOpen() || busy && (mode === 'review' || mode === 'postpone')) return
+    if (!busy && !uncertain && initialFields && (mode === 'edit' || mode === 'review')) {
+      const form = dialog.querySelector<HTMLFormElement>('[data-schedule-form]')
+      if (form) fields = formFields(form)
+      const baseline = initialFields, draft = fields
+      if (draft && (Object.keys(baseline) as (keyof Fields)[]).some(key => draft[key] !== baseline[key])) {
+        discarding = true; discardNotice = notice; notice = ''; render(true)
+        return
+      }
+    }
+    exit()
+  }
+
+  function keepEditing() {
+    if (!active() || !discarding) return
+    discarding = false; notice = discardNotice; discardNotice = ''; render(true)
+    if (mode === 'edit') {
+      const control = Array.from(dialog.querySelectorAll<HTMLInputElement | HTMLSelectElement>('[data-schedule-form] [name]'))
+        .find(control => control.name === lastDraftField)
+      control?.focus()
+    }
   }
 
   async function request(input?: LeagueScheduleChange | LeaguePostponement) {
@@ -64,7 +102,7 @@ export function openLeagueSchedule(
   }
 
   function edit(match?: EditableMatch) {
-    if (!review) return
+    if (!active() || busy || discarding || !review) return
     selected = match
     const day = competitionScheduleClock(review.zone).day
     const duration = match?.duration ?? defaultLeagueMatchDuration(review.format)
@@ -76,9 +114,12 @@ export function openLeagueSchedule(
       time: match?.time || review.defaultTime, venueId: venueId || (match ? '' : review.defaultVenueId),
       court: match?.court || '', duration, notify: true,
     }
+    initialFields = { ...fields }; lastDraftField = ''
     mode = 'edit'
     notice = ''
     render(true)
+    const form = dialog.querySelector<HTMLFormElement>('[data-schedule-form]')
+    if (form) initialFields = formFields(form)
   }
 
   function preparePostponement(match: EditableMatch) {
@@ -97,7 +138,7 @@ export function openLeagueSchedule(
   }
 
   async function load() {
-    if (!active() || busy) return
+    if (!active() || busy || discarding) return
     busy = true
     notice = 'Loading the league schedule…'
     render()
@@ -128,7 +169,7 @@ export function openLeagueSchedule(
   }
 
   async function save() {
-    if (!active() || busy || !change) return
+    if (!active() || busy || discarding || !change || mode !== 'review' && mode !== 'postpone') return
     busy = true
     const postponing = 'action' in change
     notice = postponing ? 'Postponing the match…' : 'Saving the match…'
@@ -164,11 +205,8 @@ export function openLeagueSchedule(
   }
 
   function reviewForm(form: HTMLFormElement) {
-    if (!review || !fields) return
-    const data = new FormData(form)
-    const get = (name: string) => String(data.get(name) ?? '')
-    fields = { a: selected?.aId || get('a'), b: selected?.bId || get('b'), date: get('date'), time: get('time'),
-      venueId: get('venueId'), court: get('court'), duration: Number(get('duration')), notify: selected?.status === 'postponed' || data.has('notify') }
+    if (!active() || busy || discarding || !form.isConnected || !dialog.contains(form) || !review || !fields) return
+    fields = formFields(form)
     try {
       change = leagueScheduleChange({ ...fields, leagueId, requestId: crypto.randomUUID(),
         matchId: selected?.id ?? null, version: selected?.version ?? '' })
@@ -206,7 +244,7 @@ export function openLeagueSchedule(
     const noun = review?.format === 'team' ? 'team' : 'player'
     const recipient = review?.format === 'team' ? 'captains or team contacts' : 'players'
     const postponing = change && 'action' in change
-    const title = mode === 'postpone' ? 'Postpone match' : mode === 'saved' ? postponing ? 'Match postponed' : selected ? 'Match rescheduled' : 'Match scheduled' :
+    const title = discarding ? 'Discard changes?' : mode === 'postpone' ? 'Postpone match' : mode === 'saved' ? postponing ? 'Match postponed' : selected ? 'Match rescheduled' : 'Match scheduled' :
       mode === 'review' ? 'Review match' : mode === 'list' ? 'Manage schedule' : selected ? 'Reschedule match' : 'Schedule match'
     const f = fields
     const option = (id: string, label: string, value: string) =>
@@ -279,26 +317,33 @@ export function openLeagueSchedule(
         ${unreachable ? ` ${unreachable === 1 ? 'One side needs' : 'Both sides need'} a separate heads-up.` : ''}</p>`
       if (!postponing) content += '<button type="button" class="secondary" data-schedule-followup>Review follow-up</button>'
     }
-    dialog.innerHTML = `<header class="competition-header"><button type="button" class="secondary" data-schedule-close${busy && (mode === 'review' || mode === 'postpone') ? ' disabled' : ''}>${html(options.returnLabel || (postpone && mode !== 'saved' ? 'Back to league' : 'Back to schedule'))}</button></header>
+    if (discarding) content = '<p>Your match details haven’t been saved.</p><div class="schedule-followup-actions"><button type="button" data-schedule-keep>Keep editing</button><button type="button" class="secondary" data-schedule-discard>Discard changes</button></div>'
+    dialog.innerHTML = `${discarding ? '' : `<header class="competition-header"><button type="button" class="secondary" data-schedule-close${busy && (mode === 'review' || mode === 'postpone') ? ' disabled' : ''}>${html(options.returnLabel || (postpone && mode !== 'saved' ? 'Back to league' : 'Back to schedule'))}</button></header>`}
       <div class="entry-hero"><h2 id="league-scheduler-title" tabindex="-1">${title}</h2>${review ? `<p>${html(review.name)}</p>` : ''}</div>
       ${content}<p role="status" tabindex="-1" data-schedule-status>${html(notice)}</p>`
     dialog.querySelector<HTMLButtonElement>('[data-schedule-close]')?.addEventListener('click', event => {
       const button = event.currentTarget as HTMLButtonElement
-      if (button.isConnected && dialog.contains(button)) exit()
+      if (liveControl(button)) requestExit()
     })
+    dialog.querySelector<HTMLButtonElement>('[data-schedule-keep]')?.addEventListener('click', event => { if (liveControl(event.currentTarget)) keepEditing() })
+    dialog.querySelector<HTMLButtonElement>('[data-schedule-discard]')?.addEventListener('click', event => { if (liveControl(event.currentTarget) && discarding) exit() })
     dialog.querySelector<HTMLButtonElement>('[data-schedule-followup]')?.addEventListener('click', event => {
       const button = event.currentTarget as HTMLButtonElement
       if (!active() || busy || mode !== 'saved' || !receipt || !button.isConnected || !dialog.contains(button) || followup?.isOpen()) return
       followup = openScheduleAcknowledgement(client, owner, 'league', receipt.match.id, active, send, button, undefined, {returnLabel: 'Back to saved match'})
     })
-    dialog.querySelector('[data-schedule-load]')?.addEventListener('click', () => { void load() })
-    dialog.querySelector('[data-schedule-add]')?.addEventListener('click', () => edit())
+    dialog.querySelector('[data-schedule-load]')?.addEventListener('click', event => { if (liveControl(event.currentTarget)) void load() })
+    dialog.querySelector('[data-schedule-add]')?.addEventListener('click', event => { if (liveControl(event.currentTarget)) edit() })
     dialog.querySelectorAll<HTMLButtonElement>('[data-schedule-edit]').forEach(button => {
-      button.onclick = () => edit(review?.matches.find(match => match.id === button.dataset.scheduleEdit))
+      button.onclick = () => { if (liveControl(button)) edit(review?.matches.find(match => match.id === button.dataset.scheduleEdit)) }
     })
     dialog.querySelector<HTMLFormElement>('[data-schedule-form]')?.addEventListener('submit', event => {
       event.preventDefault()
       reviewForm(event.currentTarget as HTMLFormElement)
+    })
+    dialog.querySelector<HTMLFormElement>('[data-schedule-form]')?.addEventListener('focusin', event => {
+      const control = event.target
+      if (liveControl(control) && (control instanceof HTMLInputElement || control instanceof HTMLSelectElement)) lastDraftField = control.name
     })
     const venue = dialog.querySelector<HTMLSelectElement>('[name="venueId"]')
     const address = dialog.querySelector<HTMLElement>('[data-schedule-address]')
@@ -306,8 +351,8 @@ export function openLeagueSchedule(
       address.textContent = review?.venues.find(item => item.id === venue.value)?.detail || ''
       address.hidden = !address.textContent
     }
-    dialog.querySelector('[data-schedule-save]')?.addEventListener('click', () => { void save() })
-    dialog.querySelector('[data-schedule-back]')?.addEventListener('click', back)
+    dialog.querySelector('[data-schedule-save]')?.addEventListener('click', event => { if (liveControl(event.currentTarget)) void save() })
+    dialog.querySelector('[data-schedule-back]')?.addEventListener('click', event => { if (liveControl(event.currentTarget)) back() })
     if (focus) {
       dialog.scrollTop = 0
       dialog.querySelector<HTMLElement>(notice ? '[data-schedule-status]' : 'h2')?.focus()
