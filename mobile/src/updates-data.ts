@@ -150,7 +150,7 @@ export function updateAction(row:InternalNotification):UpdateAction|null{
       return {kind:'tool',destination:'tournament-entries',label:'Open tournament entries'}
     }
     if(link?.kind==='player-chat'&&link.hit)return null
-    if(link)return {kind:'link',link,label:link.kind==='chat'?'Open team chat':link.kind==='league'?'Open league':link.kind==='tournament'?'Open tournament':link.kind==='match'?'Open scorecard':'Review invitation'}
+    if(link)return {kind:'link',link,label:link.kind==='chat'?'Open team chat':link.kind==='league'?'Open league':link.kind==='tournament'?'Open tournament':link.kind==='match'?'Open scorecard':link.kind==='schedule-confirmation'?'Review schedule':'Review invitation'}
     if(u.pathname==='/messages'&&only(['thread'])&&!u.hash){const id=u.searchParams.get('thread');if(updateId(id)&&(!row.conversationId||row.conversationId===id))return {kind:'conversation',id,label:'Open conversation'}}
     if(u.pathname==='/coach'&&only([])&&!u.hash)return {kind:'tool',destination:'coach',label:'Open Coach & training'}
     if(u.pathname==='/mylab'&&only([])&&u.hash==='#my-calendar')return {kind:'tool',destination:'calendar',label:'Open calendar'}

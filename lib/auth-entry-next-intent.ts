@@ -1,3 +1,5 @@
+import {scheduleConfirmationPath,scheduleConfirmationQuery} from './schedule-confirmation-link'
+
 export type AuthEntryNextIntent = {
   label: string
   title: string
@@ -6,6 +8,16 @@ export type AuthEntryNextIntent = {
 
 export function getAuthEntryNextIntent(nextHref: string | null | undefined): AuthEntryNextIntent | null {
   const readableHref = decodeNextHref(nextHref)
+  try {
+    const url=new URL(readableHref,'https://tenaceiq.invalid')
+    const params:Record<string,string|string[]>=Object.create(null)
+    for(const key of new Set(url.searchParams.keys()))params[key]=url.searchParams.getAll(key).length===1?url.searchParams.get(key)!:url.searchParams.getAll(key)
+    if(url.origin==='https://tenaceiq.invalid'&&url.pathname===scheduleConfirmationPath&&!url.hash&&scheduleConfirmationQuery(params))return {
+      label:'Shared schedule',
+      title:'Review your tennis schedule.',
+      body:'After sign-in, open the shared practice or match and confirm the latest time and court.',
+    }
+  } catch { /* Other destinations retain their existing sign-in copy. */ }
 
   if (
     readableHref.includes('/tactics')

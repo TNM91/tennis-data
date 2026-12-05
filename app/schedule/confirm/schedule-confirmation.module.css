@@ -1,0 +1,18 @@
+.card,.dialog { overflow-wrap:anywhere;min-width:0;font-family:ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif; }
+.dialog button { font:inherit;border:1px solid #587c9a;background:#07182e;color:#f4f8fc; }
+.dialog button:not(:global(.secondary)) { background:#a9ed44;color:#07182e;border-color:transparent;font-weight:700; }
+.dialog button:disabled { opacity:.6;cursor:wait; }
+.dialog :global(.competition-header) { display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:16px; }
+.dialog :global(.competition-hero) { background:transparent;border:0;padding:0; }
+.dialog :global(.competition-hero) h2 { margin:8px 0 16px;font-size:1.5rem;line-height:1.2; }
+.dialog :global(.competition-hero) small { color:#b9dcfb;letter-spacing:.1em;text-transform:uppercase; }
+.dialog :global(.schedule-ack-details) { padding:12px 0;border-block:1px solid #365b79; }
+.dialog :global(.schedule-ack-details)>div { display:grid;gap:4px;margin-bottom:12px; }
+.dialog :global(.schedule-ack-details) dt { color:#b8cce2; }
+.dialog :global(.schedule-ack-details) dd { margin:0; }
+.dialog :global(.schedule-ack-filters) { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px; }
+.dialog :global(.schedule-ack-filters) button { margin:0;min-width:0;white-space:normal; }
+.dialog :global(.schedule-ack-filters) button[aria-pressed=true] { color:#a9ed44;border-color:#a9ed44; }
+.dialog :global(.event-day-list)>li { display:grid;gap:8px;padding:16px 0;border-bottom:1px solid #365b79; }
+.dialog :global(.schedule-followup-preview) { white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;padding:16px 0;border-block:1px solid #365b79; }
+.dialog :global(.schedule-followup-actions) { display:grid;gap:8px; }

@@ -7,8 +7,9 @@ import {createUpdatesCounter} from './updates-counter'
 import {createChatUnreadCounter,paintChatsBadge,combinedChatUnread} from './chat-unread'
 import {createChatReceiptRefresh} from './chat-receipt-refresh'
 import {publishCoachMessageCounts} from './coach-message-catchup'
-import {createAppLinkHandoff,appLinkTitle} from './app-links'
+import {createAppLinkHandoff,appLinkTitle,type AppLink} from './app-links'
 import {openSharedMatch} from './shared-match-view'
+import {openScheduleAcknowledgement} from './schedule-acknowledgement-view'
 import {openTeamInvite} from './team-invite-view'
 import {openPlayerChats,refreshOpenPlayerChatHit} from './player-chats-view'
 import {playerSetupHtml} from './player-setup'
@@ -78,7 +79,7 @@ import { showComparison } from './comparison-view'
 import { showFollowing } from './follows-view'
 import { showPlayerRatings } from './player-ratings-view'
 import { createClient, type Session } from '@supabase/supabase-js'
-import { Capacitor } from '@capacitor/core'
+import { Capacitor,CapacitorHttp } from '@capacitor/core'
 import { App } from '@capacitor/app'
 import { supabaseUrl, supabaseKey } from '../../lib/supabase-public-config'
 import { getNativeAuthStorage } from '../../lib/native-auth-storage'
@@ -159,6 +160,7 @@ let details: ReturnType<typeof createMatchDetails> | null = null
 let recovery: ReturnType<typeof showPasswordRecovery> | null = null
 let biometricLogin:ReturnType<typeof mountBiometricSignIn>|null=null
 let sharedMatch:ReturnType<typeof openSharedMatch>|null=null
+let sharedSchedule:ReturnType<typeof openScheduleAcknowledgement>|null=null
 let teamInvite:ReturnType<typeof openTeamInvite>|null=null
 let playerChats:ReturnType<typeof openPlayerChats>|null=null
 let updates:ReturnType<typeof openUpdates>|null=null
@@ -197,6 +199,14 @@ document.addEventListener('tenaceiq:open-shared-link',event=>{
  if(typeof e.detail?.href!=='string'||!session)return
  if(appLinks.receive(e.detail.href)){event.preventDefault();resumeAppLink()}
 })
+function openLinkedSchedule(link:Extract<AppLink,{kind:'schedule-confirmation'}>,owner:string){
+ if(session?.user.id!==owner)return
+ const visit=revision,current=()=>visit===revision&&owner===session?.user.id
+ const focused=document.activeElement
+ const trigger=focused instanceof HTMLElement&&app.contains(focused)?focused:app.querySelector<HTMLElement>('h1,h2')||app
+ if(trigger.tabIndex<0)trigger.tabIndex=-1
+ sharedSchedule=openScheduleAcknowledgement(client,owner,link.source,link.resource,current,o=>CapacitorHttp.request(o),trigger)
+}
 function resumeAppLink(){
  const pending=appLinks.peek()
  if(!session||!pending)return
@@ -207,9 +217,15 @@ function resumeAppLink(){
   incoming.querySelector('p span')!.textContent='Close your current form to open this link.';return
  }
  const owner=session.user.id
+ if(pending.kind==='schedule-confirmation'){
+  const link=appLinks.take(owner)
+  if(link?.kind==='schedule-confirmation')openLinkedSchedule(link,owner)
+  return
+ }
  guardNavigation(()=>{
   if(session?.user.id!==owner)return
   const link=appLinks.take(owner);if(!link)return
+  if(link.kind==='schedule-confirmation'){openLinkedSchedule(link,owner);return}
   if(link.kind==='chat'){openTeamRoom(link.scope);return}
   showHub(link.kind==='league'||link.kind==='tournament'?'compete':'more')
   const visit=revision,current=()=>visit===revision&&owner===session?.user.id
@@ -231,6 +247,7 @@ if (Capacitor.getPlatform() === 'android') {
     if(playerChats?.isOpen()){playerChats.close();return}
     if(agenda?.isOpen()){agenda.back();return}
     if(courtInvite?.isOpen()){courtInvite.dispose();courtInvite=null;return}
+    if(sharedSchedule?.isOpen()){sharedSchedule.back();return}
     if(sharedMatch?.isOpen()){sharedMatch.dispose();sharedMatch=null;return}
   if(teamInvite?.isOpen()){teamInvite.dispose();teamInvite=null;return}
   if(accountSettings?.isOpen()){accountSettings.back()}
@@ -266,7 +283,7 @@ function login(entry:'welcome'|'account'='welcome',message='',email='') {
   agenda?.dispose();agenda=null
   courtInvite?.dispose();courtInvite=null
   updates?.dispose();updates=null
-  sharedMatch?.dispose();sharedMatch=null;teamInvite?.dispose();teamInvite=null
+  sharedMatch?.dispose();sharedMatch=null;sharedSchedule?.dispose();sharedSchedule=null;teamInvite?.dispose();teamInvite=null
   biometricLogin?.dispose();biometricLogin=null
   const visit=++revision
   emailAuth?.dispose();emailAuth=null
@@ -356,7 +373,7 @@ function selectNavigation(screen:AppScreen,activeTab=currentTab(screen)) {
   agenda?.dispose();agenda=null
   courtInvite?.dispose();courtInvite=null
   updates?.dispose();updates=null
-  sharedMatch?.dispose();sharedMatch=null;teamInvite?.dispose();teamInvite=null
+  sharedMatch?.dispose();sharedMatch=null;sharedSchedule?.dispose();sharedSchedule=null;teamInvite?.dispose();teamInvite=null
   labRatingTrends?.dispose();labRatingTrends=null
   dataImports?.dispose();dataImports=null
   competitions?.dispose();competitions=null
@@ -499,6 +516,7 @@ function launchUpdates(trigger:HTMLElement){
    link.kind==='player-invite'?{token:link.token,closeToSource:true}:{room:link.id,hit:link.hit,closeToSource:!!link.hit})
   if(link.kind==='league')return openCompetitions(client,owner,active,'discover',()=>{leave();guardNavigation(()=>{if(current())openTeamRoom()})},undefined,button,link.id)
   if(link.kind==='tournament')return openTournaments(client,owner,active,()=>{},undefined,button,'Back to updates',link.id)
+  if(link.kind==='schedule-confirmation')return openScheduleAcknowledgement(client,owner,link.source,link.resource,active,o=>CapacitorHttp.request(o),button)
   return openSharedMatch(client,owner,active,link.id,button)
  },trigger)
 }
@@ -783,7 +801,7 @@ async function lab(entry?:'coach'|'trophies'|PlayerLink|{scorecard:CalendarScore
   tiqAssessment=undefined
   agenda?.dispose();agenda=null
   updates?.dispose();updates=null
-  sharedMatch?.dispose();sharedMatch=null;teamInvite?.dispose();teamInvite=null;playerChats?.dispose();playerChats=null
+  sharedMatch?.dispose();sharedMatch=null;sharedSchedule?.dispose();sharedSchedule=null;teamInvite?.dispose();teamInvite=null;playerChats?.dispose();playerChats=null
   emailAuth?.dispose();emailAuth=null
   accountSettings?.dispose();accountSettings=null
   goals?.dispose();goals=null
@@ -1069,7 +1087,7 @@ function clearAccountEntryViews(){
  personalMatchLog=undefined
  tiqAssessment=undefined
  agenda?.dispose();agenda=null;courtInvite?.dispose();courtInvite=null;updates?.dispose();updates=null
- sharedMatch?.dispose();sharedMatch=null;teamInvite?.dispose();teamInvite=null;playerChats?.dispose();playerChats=null
+ sharedMatch?.dispose();sharedMatch=null;sharedSchedule?.dispose();sharedSchedule=null;teamInvite?.dispose();teamInvite=null;playerChats?.dispose();playerChats=null
  accountSettings?.dispose();accountSettings=null;emailAuth?.dispose();emailAuth=null;biometricLogin?.dispose();biometricLogin=null
  labRatingTrends?.dispose();labRatingTrends=null;dataImports?.dispose();dataImports=null;competitions?.dispose();competitions=null
  tournaments?.dispose();tournaments=null;coachWorkspace?.dispose();coachWorkspace=null;leagueOffice?.dispose();leagueOffice=null

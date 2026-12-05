@@ -1,12 +1,15 @@
 import {describe,it,expect,vi} from 'vitest'
 import type {ScheduleAcknowledgement,AckSource} from '../native-schedule-acknowledgement'
 import {confirmationFollowup,reviewedConfirmationFollowup} from '../../mobile/src/schedule-confirmation-followup'
-const item=(source:AckSource='league'):ScheduleAcknowledgement=>({owner:'owner',source,resource:'match',title:'Friday tennis',revision:'1'.repeat(32),snapshot:{date:'2099-12-12',time:'18:30',endTime:'20:00',facility:'Northside Tennis',court:'Court 3',zone:'America/Chicago',status:'scheduled'},open:true,manager:true,canAcknowledge:false,acknowledged:false,previouslyAcknowledged:false,acknowledgedAt:null,groups:[{name:'Morgan Serve',linked:true,acknowledged:false},{name:'Rally Crew',linked:false,acknowledged:false},{name:'Casey Court',linked:true,acknowledged:true}]})
+const resource='10000000-0000-4000-8000-000000000001'
+const item=(source:AckSource='league'):ScheduleAcknowledgement=>({owner:'owner',source,resource:source==='tournament'?'tiq-native-division-'+resource+':r1-m1':resource,title:'Friday tennis',revision:'1'.repeat(32),snapshot:{date:'2099-12-12',time:'18:30',endTime:'20:00',facility:'Northside Tennis',court:'Court 3',zone:'America/Chicago',status:'scheduled'},open:true,manager:true,canAcknowledge:false,acknowledged:false,previouslyAcknowledged:false,acknowledgedAt:null,groups:[{name:'Morgan Serve',linked:true,acknowledged:false},{name:'Rally Crew',linked:false,acknowledged:false},{name:'Casey Court',linked:true,acknowledged:true}]})
 describe('reviewed schedule follow-up',()=>{
  it.each(['practice','league','tournament'] as const)('shares only the selected %s recipient and complete schedule',async source=>{
   const current=item(source),draft=confirmationFollowup(current,'Morgan Serve')!,deliver=vi.fn()
   expect(draft.text).toContain('Court: Court 3');expect(draft.text).toContain('America/Chicago');expect(draft.text).toContain('RSVP separately')
   expect(draft.text).not.toContain('Rally Crew');expect(draft.text).not.toContain('Casey Court')
+  const link=draft.text.match(/https:\/\/www\.tenaceiq\.com\/schedule\/confirm\?\S+/)?.[0]
+  expect(link).toBeTruthy();expect(new URL(link!).searchParams.get('source')).toBe(source);expect(new URL(link!).searchParams.get('resource')).toBe(current.resource)
   expect((await reviewedConfirmationFollowup(draft,async()=>current,()=>true,deliver)).done).toBe(true);expect(deliver).toHaveBeenCalledExactlyOnceWith(draft)
  })
  it('gives unlinked contacts reply instructions without claiming an app confirmation',()=>{

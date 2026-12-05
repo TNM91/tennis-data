@@ -6,8 +6,9 @@ import {namedChatRoomId} from '../../lib/named-team-chat-rooms'
 import {teamChatMessageId} from '../../lib/team-chat-cursor'
 import type {TeamChatDestination} from './team-room-data'
 import {playerChatInvitePath,playerChatInviteToken,playerChatPath} from '../../lib/player-chats-contract'
+import {scheduleConfirmationPath,scheduleConfirmationSelection,type ScheduleConfirmationSelection} from '../../lib/schedule-confirmation-link'
 
-export type AppLink = {kind:'coach-invite';href:string}|{kind:'team-invite';href:string}|{kind:'player-invite';token:string}|{kind:'player-chat';id:string;hit?:string}|{kind:'chat';scope:TeamChatDestination}|{kind:'league';id:string}|{kind:'tournament';id:string}|{kind:'match';id:string}
+export type AppLink = {kind:'coach-invite';href:string}|{kind:'team-invite';href:string}|{kind:'player-invite';token:string}|{kind:'player-chat';id:string;hit?:string}|{kind:'chat';scope:TeamChatDestination}|{kind:'league';id:string}|{kind:'tournament';id:string}|{kind:'match';id:string}|({kind:'schedule-confirmation'}&ScheduleConfirmationSelection)
 const key=/^[a-zA-Z0-9_-]{1,80}$/
 // Only content routes owned by TenAceIQ. Auth callbacks, billing, arbitrary next
 // parameters and API URLs must never become app navigation or auth operations.
@@ -17,6 +18,7 @@ export function readAppLink(value:unknown):AppLink|null {
   const u=new URL(value)
   if(u.protocol!=='https:'||!['www.tenaceiq.com','tenaceiq.com'].includes(u.hostname)||u.port||u.username||u.password||u.hash)return null
   const only=(keys:string[])=>Array.from(u.searchParams.keys()).every(k=>keys.includes(k)&&u.searchParams.getAll(k).length===1)
+  if(u.pathname===scheduleConfirmationPath&&only(['source','resource','tiq_app'])&&(!u.searchParams.has('tiq_app')||u.searchParams.get('tiq_app')==='ios'))return {kind:'schedule-confirmation',...scheduleConfirmationSelection(u.searchParams.get('source'),u.searchParams.get('resource'))}
   if(/^\/coach\/invite\/[^/]+\/?$/.test(u.pathname)&&only([])){coachInvitationToken(u.href);return {kind:'coach-invite',href:u.href}}
   if(u.pathname==='/team-room/join'&&only(['token'])&&nativeInviteToken(u.href))return {kind:'team-invite',href:u.href}
   if(u.pathname===playerChatInvitePath){
@@ -37,7 +39,7 @@ export function readAppLink(value:unknown):AppLink|null {
   return {kind:match[1]==='explore/leagues/tiq'?'league':match[1]==='tournaments'?'tournament':'match',id:match[2]}
  }catch{return null}
 }
-export const appLinkTitle=(link:AppLink)=>({'coach-invite':'Coach invitation','team-invite':'Team invitation','player-invite':'Chat invitation','player-chat':'Player conversation',chat:'Team conversation',league:'TiQ league',tournament:'Tournament',match:'Match scorecard'})[link.kind]
+export const appLinkTitle=(link:AppLink)=>({'coach-invite':'Coach invitation','team-invite':'Team invitation','player-invite':'Chat invitation','player-chat':'Player conversation',chat:'Team conversation',league:'TiQ league',tournament:'Tournament',match:'Match scorecard','schedule-confirmation':'Schedule confirmation'})[link.kind]
 
 // One short-lived, memory-only handoff. Invitation tokens never reach device
 // storage, history, telemetry, or logs. A sign-out/account switch clears it.

@@ -8,21 +8,23 @@ import {Clipboard} from '@capacitor/clipboard'
 import {Share} from '@capacitor/share'
 import {confirmationFollowup,reviewedConfirmationFollowup,type ConfirmationFollowup} from './schedule-confirmation-followup'
 
-export function openScheduleAcknowledgement(client:SupabaseClient,owner:string,source:AckSource,initialResource:string,current:()=>boolean,send:ScenarioSend,trigger:HTMLElement,onReviewMatch?:(match:string)=>void){
+export function openScheduleAcknowledgement(client:SupabaseClient,owner:string,source:AckSource,initialResource:string,current:()=>boolean,send:ScenarioSend,trigger:HTMLElement,onReviewMatch?:(match:string)=>void,className=''){
  const dialog=document.createElement('dialog');dialog.className='captain-lineup-dialog competitions-dialog schedule-ack-dialog';dialog.setAttribute('aria-label','Schedule confirmations')
+ if(className)dialog.className+=' '+className
  let disposed=false,busy=false,resource=initialResource,data:ScheduleAcknowledgement|RoundAcknowledgements|null=null,uncertain=false,failed=false,notice=''
  let filter:'all'|'needed'|'unlinked'|'confirmed'='all',draft:ConfirmationFollowup|null=null
  const active=()=>!disposed&&current(),focus=()=>{dialog.scrollTop=0;dialog.querySelector<HTMLElement>('h2')?.focus({preventScroll:true})}
  const dispose=()=>{if(disposed)return;disposed=true;data=null;draft=null;dialog.remove();if(current()&&trigger.isConnected)trigger.focus({preventScroll:true})}
  const back=()=>{if(busy)return true;if(draft){draft=null;notice='';render();focus()}else if(initialResource.startsWith('round:')&&resource!==initialResource){resource=initialResource;uncertain=false;void load()}else dispose();return true}
+ async function scheduleSession(){try{return await scenarioOwner(client,owner,active)}catch{throw Error('Sign in again to open this schedule.')}}
  async function readCurrent(expected?:string){
-  const session=await scenarioOwner(client,owner,active)
+  const session=await scheduleSession()
   const response=await send({url:'https://www.tenaceiq.com/api/mobile/first-party/competitions/acknowledgement?'+new URLSearchParams({source,resource}),method:expected?'POST':'GET',
    headers:{Authorization:'Bearer '+session.access_token,'Cache-Control':'no-store',...(expected?{'Content-Type':'application/json'}:{})},...(expected?{data:{revision:expected}}:{}),
    responseType:'json',disableRedirects:true,webFetchExtra:{cache:'no-store'},connectTimeout:12000,readTimeout:30000})
-  await scenarioOwner(client,owner,active)
+  await scheduleSession()
   if(!active())throw Error('Your account changed. Reopen this schedule.')
-  if(response.status!==200||response.data?.ok!==true||response.data.scope!=='first-party')throw Error(response.data?.code==='stale'?'The schedule changed. Check the current details before confirming.':'The confirmation could not be checked. Refresh to verify current access and details.')
+  if(response.status!==200||response.data?.ok!==true||response.data.scope!=='first-party')throw Error(response.status===403||response.status===404?'This schedule is not available to this account. Ask your captain or organizer to check your connection.':response.status===401?'Sign in again to open this schedule.':response.data?.code==='stale'?'The schedule changed. Check the current details before confirming.':'The confirmation could not be checked. Refresh to verify current access and details.')
   return readScheduleAcknowledgement(response.data.confirmation,owner,source,resource)
  }
  async function load(expected?:string){
@@ -41,7 +43,7 @@ export function openScheduleAcknowledgement(client:SupabaseClient,owner:string,s
   const reviewed=draft;busy=true;failed=false;notice='Checking the current details and confirmation…';render()
   try{
    const result=await reviewedConfirmationFollowup(reviewed,async()=>{const fresh=await readCurrent();if('round' in fresh)throw Error('Reopen the match.');return fresh},active,async message=>{
-    await scenarioOwner(client,owner,active)
+    await scheduleSession()
     if(copy)await Clipboard.write({string:message.text})
     else await Share.share({title:'Tennis schedule details',text:message.text,dialogTitle:'Choose who to follow up with'})
    })

@@ -38,6 +38,16 @@ For an open, complete schedule, **Review reminder** prepares a message for one l
 
 Before copying or sharing, the app rechecks the signed-in account, current manager access, recipient status and exact schedule. Changed details or a new confirmation require reviewing the current list again. Incomplete or closed schedules, confirmed contacts and ambiguous duplicate names do not offer a reminder. This uses the existing read API; it adds no migration, automatic messages or recurring job.
 
+### Exact schedule links
+
+Linked-contact reminders include `/schedule/confirm?source=…&resource=…` for one practice, league match or tournament match. The URL contains no player names, account ID, roster or access token and grants no access. The existing confirmation API verifies the recipient's own account and membership before returning details. Opening a link only reads; confirming the current revision still requires an explicit tap.
+
+Supported native builds open these links directly from in-app chats, keep an unfinished form in place, and clear an open confirmation on sign-out or account changes. The existing short-lived, memory-only app-link handoff supports sign-in continuity. External links have a complete browser fallback with sign-in/free-account return paths, private metadata, no-referrer headers, and no advertising or analytics. Unlinked contacts continue to receive separate reply instructions.
+
+OS-level website associations and the Android manifest are deliberately unchanged. External email/SMS links therefore use the browser fallback; the synthetic cold-link tests verify the app handler, not OS association delivery. Any future automatic external-to-app activation must be coordinated with a public app version that supports the route. Do not expand those associations while the older public-review build remains selected.
+
+Deploy the browser route, its shared view dependencies and privacy rules before distributing reminders containing these URLs. No schema or API-contract migration is needed. Keep the current Apple review unchanged.
+
 ## Deployment and verification
 
 Apply these migrations in order after existing native publication/scheduling migrations:
