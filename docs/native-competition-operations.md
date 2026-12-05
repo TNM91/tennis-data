@@ -80,6 +80,12 @@ If the league refresh fails, the old readiness sheet stays closed. An explicit R
 
 This follow-up remains in the next beta batch after build 369. It reuses existing scheduling, notification, stale-version and purchase rules, with no API, schema, artwork or store-submission change. Evidence: `output/round-scheduler-return-20261205`.
 
+### Follow up from a saved match
+
+A confirmed scheduling receipt now shows its saved court and offers **Review follow-up**. That action opens current confirmations for the exact match, with the existing linked/unlinked contacts, per-contact message review and freshness checks before copying or sharing. Notification preferences remain separate: opening follow-up sends nothing, and an external reply never becomes an app confirmation automatically. Postponement receipts do not offer schedule-confirmation follow-up.
+
+**Back to saved match** restores the receipt and its opener. Native Back first leaves a message preview, then the follow-up sheet, before leaving the scheduler. A disposed scheduler removes its child sheet; late reads and detached controls cannot reopen it. Failed or revoked reads withhold contact details. This uses the existing navy controls, permission checks and transport, without new API, schema, notification or artwork changes. It remains queued after TestFlight 369. Evidence: `output/saved-match-followup-20261205`.
+
 ## Deployment and verification
 
 Apply these migrations in order after existing native publication/scheduling migrations:

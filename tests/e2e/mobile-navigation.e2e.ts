@@ -7197,6 +7197,7 @@ test('a coordinator postpones a missing score and publishes a new match date',as
  await expect(scheduler.getByRole('heading',{name:'Postpone match'})).toBeVisible()
  await scheduler.getByRole('button',{name:'Confirm postponement',exact:true}).click()
  await expect(scheduler.getByText('Sent to 2 accounts in Updates.')).toBeVisible()
+ await expect(scheduler.getByRole('button',{name:'Review follow-up',exact:true})).toHaveCount(0)
  await scheduler.getByRole('button',{name:'Back to schedule',exact:true}).click()
  const match=league.locator('[data-competition-schedule-match="20000000-0000-4000-8000-000000000013"]')
  await expect(match.getByText('New date pending')).toBeVisible()

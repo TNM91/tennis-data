@@ -10,6 +10,7 @@ import { formatCaptainPracticeTime } from '../../lib/captain-practice-invite'
 import { scenarioOwner, type ScenarioSend } from './captain-scenarios-data'
 import { competitionScheduleClock } from './competition-match-card'
 import { html } from './match-details'
+import { openScheduleAcknowledgement } from './schedule-acknowledgement-view'
 
 type EditableMatch = LeagueScheduleReview['matches'][number]
 type Fields = LeagueScheduleSlot & { a: string; b: string; notify: boolean }
@@ -29,15 +30,17 @@ export function openLeagueSchedule(
   let mode: 'list' | 'edit' | 'review' | 'postpone' | 'saved' = manage ? 'list' : 'edit'
   let fields: Fields | null = null, change: LeagueScheduleChange | LeaguePostponement | null = null, receipt: Receipt | null = null
   let notice = 'Loading the league schedule…'
+  let followup: ReturnType<typeof openScheduleAcknowledgement> | null = null
   const active = () => !disposed && current()
-  const dispose = () => { disposed = true; dialog.remove() }
+  const dispose = () => { if (disposed) return; disposed = true; followup?.dispose(); followup = null; dialog.remove() }
   const exit = () => {
-    if (!active() || busy && (mode === 'review' || mode === 'postpone')) return
+    if (!active() || followup?.isOpen() || busy && (mode === 'review' || mode === 'postpone')) return
     const id = receipt?.match.id
     dispose()
     if (current()) close(id, uncertain)
   }
   const back = () => {
+    if (followup?.isOpen()) return followup.back()
     if (busy) return true
     if (mode === 'review' && !uncertain) { mode = 'edit'; notice = ''; render(true) }
     else exit()
@@ -253,8 +256,10 @@ export function openLeagueSchedule(
       const { match, notified, unreachable } = receipt
       content = postponing ? `<div class="lineup-court league-scheduler-summary">${pair(match.a,match.b)}<p>New date pending</p></div>` :
         summary(match.a, match.b, match.date, match.time, match.facility, match.duration ?? 0)
+      if (!postponing) content += `<p>${match.court ? 'Court: ' + html(match.court) : 'Court not assigned'}</p>`
       if (change && ('action' in change || change.notify)) content += `<p>${notified ? `Sent to ${notified} ${notified === 1 ? 'account' : 'accounts'} in Updates.` : 'No in-app updates were sent.'}
         ${unreachable ? ` ${unreachable === 1 ? 'One side needs' : 'Both sides need'} a separate heads-up.` : ''}</p>`
+      if (!postponing) content += '<button type="button" class="secondary" data-schedule-followup>Review follow-up</button>'
     }
     dialog.innerHTML = `<header class="competition-header"><button type="button" class="secondary" data-schedule-close${busy && (mode === 'review' || mode === 'postpone') ? ' disabled' : ''}>${html(options.returnLabel || (postpone && mode !== 'saved' ? 'Back to league' : 'Back to schedule'))}</button></header>
       <div class="entry-hero"><h2 id="league-scheduler-title" tabindex="-1">${title}</h2>${review ? `<p>${html(review.name)}</p>` : ''}</div>
@@ -262,6 +267,11 @@ export function openLeagueSchedule(
     dialog.querySelector<HTMLButtonElement>('[data-schedule-close]')?.addEventListener('click', event => {
       const button = event.currentTarget as HTMLButtonElement
       if (button.isConnected && dialog.contains(button)) exit()
+    })
+    dialog.querySelector<HTMLButtonElement>('[data-schedule-followup]')?.addEventListener('click', event => {
+      const button = event.currentTarget as HTMLButtonElement
+      if (!active() || busy || mode !== 'saved' || !receipt || !button.isConnected || !dialog.contains(button) || followup?.isOpen()) return
+      followup = openScheduleAcknowledgement(client, owner, 'league', receipt.match.id, active, send, button, undefined, {returnLabel: 'Back to saved match'})
     })
     dialog.querySelector('[data-schedule-load]')?.addEventListener('click', () => { void load() })
     dialog.querySelector('[data-schedule-add]')?.addEventListener('click', () => edit())

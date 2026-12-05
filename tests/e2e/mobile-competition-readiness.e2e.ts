@@ -85,10 +85,11 @@ async function openRoundScheduler(page:Page,throughDetails=false){
  await expect(scheduler.getByRole('button',{name:'Back to round',exact:true})).toBeVisible()
  return scheduler
 }
-async function prepareRoundChange(page:Page){
+async function prepareRoundChange(page:Page,notify=true){
  const scheduler=await openRoundScheduler(page)
  await scheduler.getByLabel('Start time',{exact:true}).fill('19:30')
  await scheduler.getByLabel(/^Court/).fill('Indoor 2')
+ if(!notify)await scheduler.getByLabel(/^Notify/).uncheck()
  await scheduler.getByRole('button',{name:'Review match',exact:true}).click()
  await expect(scheduler.getByRole('button',{name:'Save reschedule',exact:true})).toBeEnabled()
  return scheduler
@@ -200,6 +201,98 @@ test('busy scheduler exits and late replies cannot reopen a disposed league',asy
  await expect.poll(()=>page.evaluate(()=>Number((window as unknown as FollowupFixture).readinessFixture.state.scheduleSettled))).toBe(1)
  await expect(page.getByRole('dialog')).toHaveCount(0)
  expect(await roundTraffic(page)).toEqual({...before,writes:1})
+})
+
+async function saveForFollowup(page:Page,notify=true){
+ const scheduler=await prepareRoundChange(page,notify)
+ await scheduler.getByRole('button',{name:'Save reschedule',exact:true}).click()
+ await expect(scheduler.getByRole('heading',{name:'Match rescheduled',exact:true})).toBeVisible()
+ await expect(scheduler).toContainText('Court: Indoor 2')
+ return scheduler
+}
+
+test('saved match follow-up reviews one current contact and returns to the receipt',async({page},info)=>{
+ const scheduler=await saveForFollowup(page),before=await roundTraffic(page)
+ await captureFollowupDelivery(page)
+ await expect(scheduler).toContainText('One side needs a separate heads-up.')
+ const opener=scheduler.getByRole('button',{name:'Review follow-up',exact:true})
+ await opener.click()
+ const sheet=page.getByRole('dialog',{name:'Schedule confirmations',exact:true})
+ await expect(sheet).toContainText('Baseline Aces vs Rally Crew');await expect(sheet).toContainText('Indoor 2')
+ await sheet.getByRole('button',{name:'Unlinked (1)',exact:true}).click()
+ await sheet.getByRole('button',{name:'Review details to share for Rally Crew',exact:true}).click()
+ const draft=sheet.locator('.schedule-followup-preview')
+ await expect(draft).toContainText('Hi Rally Crew,');await expect(draft).toContainText('7:30 PM');await expect(draft).toContainText('Court: Indoor 2')
+ await expect(draft).not.toContainText('/schedule/confirm')
+ await sheet.getByRole('button',{name:'Copy message',exact:true}).click()
+ await expect(sheet).toContainText('Message copied. Choose the recipient before sending.')
+ const copies=await page.evaluate(()=>(window as unknown as FollowupFixture).followupDelivery.copies)
+ expect(copies).toHaveLength(1);expect(copies[0]).toContain('Reply to your captain or organizer.')
+ expect(await roundTraffic(page)).toEqual({...before,ack:before.ack+2})
+ await sheet.screenshot({path:info.outputPath('saved-match-followup-320.png')})
+ await page.evaluate(()=>(window as unknown as FollowupFixture).readinessFixture.back())
+ await expect(sheet.getByRole('button',{name:'Back to saved match',exact:true})).toBeVisible()
+ await page.evaluate(()=>(window as unknown as FollowupFixture).readinessFixture.back())
+ await expect(sheet).toHaveCount(0);await expect(opener).toBeFocused()
+ await expect(scheduler).toContainText('Court: Indoor 2')
+ expect(await writes(page)).toBe(1)
+})
+
+test('saved match follow-up reads changed logistics and rejects a stale message before copying',async({page})=>{
+ const scheduler=await saveForFollowup(page)
+ await captureFollowupDelivery(page)
+ await followupState(page,{time:'20:15',court:'Outdoor 6'})
+ await scheduler.getByRole('button',{name:'Review follow-up',exact:true}).click()
+ const sheet=page.getByRole('dialog',{name:'Schedule confirmations',exact:true})
+ await expect(sheet).toContainText('8:15 PM');await expect(sheet).toContainText('Outdoor 6');await expect(sheet).not.toContainText('Indoor 2')
+ await sheet.getByRole('button',{name:'Review details to share for Rally Crew',exact:true}).click()
+ await expect(sheet.locator('.schedule-followup-preview')).toContainText('Outdoor 6')
+ await followupState(page,{time:'21:00'})
+ await sheet.getByRole('button',{name:'Copy message',exact:true}).click()
+ await expect(sheet).toContainText('The schedule or confirmation status changed.')
+ await expect(sheet).toContainText('9:00 PM');await expect(sheet.locator('.schedule-followup-preview')).toHaveCount(0)
+ expect(await page.evaluate(()=>(window as unknown as FollowupFixture).followupDelivery.copies)).toHaveLength(0)
+ expect(await writes(page)).toBe(1)
+})
+
+test('saved match follow-up withholds contacts after access is removed',async({page})=>{
+ const scheduler=await saveForFollowup(page),opener=scheduler.getByRole('button',{name:'Review follow-up',exact:true})
+ await followupState(page,{ackDenied:true})
+ await opener.click()
+ const sheet=page.getByRole('dialog',{name:'Schedule confirmations',exact:true})
+ await expect(sheet).toContainText('This schedule is not available to this account.')
+ await expect(sheet).not.toContainText('Rally Crew');await expect(sheet.locator('[data-ack-followup]')).toHaveCount(0)
+ await sheet.getByRole('button',{name:'Back to saved match',exact:true}).click()
+ await expect(opener).toBeFocused()
+ await followupState(page,{ackDenied:false})
+ await opener.click();await expect(sheet).toContainText('Baseline Aces vs Rally Crew')
+ expect(await writes(page)).toBe(1)
+})
+
+test('saved match follow-up remains a manual choice when in-app notifications were off',async({page})=>{
+ const scheduler=await saveForFollowup(page,false),before=await roundTraffic(page)
+ const notifications=await page.evaluate(()=>((window as unknown as FollowupFixture).readinessFixture.state.scheduleWrites as {notify:boolean}[]).map(write=>write.notify))
+ expect(notifications).toEqual([false])
+ await expect(scheduler).not.toContainText('Sent to')
+ await scheduler.getByRole('button',{name:'Review follow-up',exact:true}).click()
+ const sheet=page.getByRole('dialog',{name:'Schedule confirmations',exact:true})
+ await expect(sheet).toContainText('Entry confirmations')
+ await sheet.getByRole('button',{name:'Back to saved match',exact:true}).click()
+ expect(await roundTraffic(page)).toEqual({...before,ack:before.ack+1})
+})
+
+test('saved match follow-up ignores late reads and detached controls after disposal',async({page})=>{
+ const scheduler=await saveForFollowup(page),before=await roundTraffic(page)
+ const opener=await scheduler.getByRole('button',{name:'Review follow-up',exact:true}).elementHandle()
+ await followupState(page,{hold:true})
+ await opener!.click()
+ await expect.poll(async()=>(await roundTraffic(page)).ack).toBe(before.ack+1)
+ await page.evaluate(()=>(window as unknown as FollowupFixture).readinessFixture.back())
+ await expect(page.getByRole('dialog',{name:'Schedule confirmations',exact:true})).toHaveCount(1)
+ await page.evaluate(()=>{const fixture=(window as unknown as FollowupFixture).readinessFixture;fixture.dispose();fixture.state.hold=false;(fixture.state.release as ()=>void)()})
+ await opener!.evaluate(button=>button.dispatchEvent(new MouseEvent('click',{bubbles:true})))
+ await expect(page.getByRole('dialog')).toHaveCount(0)
+ expect(await roundTraffic(page)).toEqual({...before,ack:before.ack+1})
 })
 
 test('round readiness separates schedule gaps, pending replies, unlinked contacts and confirmed details',async({page},info)=>{
@@ -407,13 +500,16 @@ test('closed practice returns to practice details without offering an RSVP or co
  await expect(practice).toBeVisible();await expect(opener).toBeFocused();expect(await writes(page)).toBe(0)
 })
 
-async function openFollowup(page:Page){
- await followupState(page,{court:'Court 3',extraConfirmed:true})
+async function captureFollowupDelivery(page:Page){
  await page.evaluate(()=>{
   const delivered={copies:[] as string[],shares:[] as {text:string}[]};Object.assign(window,{followupDelivery:delivered})
   Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async(text:string)=>{delivered.copies.push(text)}}})
   Object.defineProperty(navigator,'share',{configurable:true,value:async(message:{text:string})=>{delivered.shares.push(message)}})
  })
+}
+async function openFollowup(page:Page){
+ await followupState(page,{court:'Court 3',extraConfirmed:true})
+ await captureFollowupDelivery(page)
  await page.getByRole('button',{name:'League',exact:true}).click()
  const league=page.getByRole('dialog',{name:'Competitions',exact:true})
  await league.getByRole('button',{name:/^Open league/}).click()
