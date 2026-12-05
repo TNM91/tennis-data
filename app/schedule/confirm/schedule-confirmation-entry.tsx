@@ -26,7 +26,7 @@ export default function ScheduleConfirmationEntry({selection}:{selection:Schedul
   if(!owner||!source||!resource||!trigger.current)return
   let active=true,controller:ReturnType<typeof openScheduleAcknowledgement>|null=null
   const button=trigger.current
-  const open=()=>{if(controller?.isOpen())return;controller=openScheduleAcknowledgement(supabase,owner,source,resource,()=>active,browserSend,button,undefined,shared.dialog+' '+styles.dialog)}
+  const open=()=>{if(controller?.isOpen())return;controller=openScheduleAcknowledgement(supabase,owner,source,resource,()=>active,browserSend,button,undefined,{className:shared.dialog+' '+styles.dialog,returnLabel:'Close details'})}
   button.addEventListener('click',open);open()
   return ()=>{active=false;button.removeEventListener('click',open);controller?.dispose()}
  },[owner,source,resource])

@@ -110,7 +110,7 @@ export function openTournamentEntry(client:SupabaseClient,owner:string,current:(
    ? '<p role="status">Your entry is confirmed. Check back for the published draw and court time.</p>'
    : '<p role="status">Your draw details are unavailable. Refresh or check with the event desk.</p>')
   host.setAttribute('aria-busy','false')
-  host.querySelector<HTMLButtonElement>('[data-event-ack]')?.addEventListener('click',click=>{const button=click.currentTarget as HTMLButtonElement;if(!active()||attempt!==version||acknowledgement?.isOpen()||!button.dataset.eventAck)return;acknowledgement=openScheduleAcknowledgement(client,owner,'tournament',button.dataset.eventAck,()=>active()&&attempt===version,send??operationsSend,button)})
+  host.querySelector<HTMLButtonElement>('[data-event-ack]')?.addEventListener('click',click=>{const button=click.currentTarget as HTMLButtonElement;if(!active()||attempt!==version||acknowledgement?.isOpen()||!button.dataset.eventAck)return;acknowledgement=openScheduleAcknowledgement(client,owner,'tournament',button.dataset.eventAck,()=>active()&&attempt===version,send??operationsSend,button,undefined,{returnLabel:'Back to My Event'})})
   const button=host.querySelector<HTMLButtonElement>('[data-event-calendar]'),match=pass?.calendarMatch
   if(button&&match)button.onclick=()=>{
    if(!currentPass()||calendar?.isOpen())return

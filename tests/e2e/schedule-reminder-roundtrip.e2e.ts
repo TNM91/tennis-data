@@ -85,6 +85,10 @@ test('captain reminder → player → real API/SQL → captain coverage, includi
   await expect(ack(player.page)).toContainText('7:30 PM');await expect(ack(player.page)).toContainText('Southside Tennis Club')
   await ack(player.page).getByRole('button',{name:'Confirm these details',exact:true}).click()
   await expect(ack(player.page)).toContainText('Your confirmation is saved')
+  await ack(player.page).getByRole('button',{name:'Close details',exact:true}).click()
+  const reopen=player.page.getByRole('button',{name:'Open schedule details',exact:true})
+  await expect(reopen).toBeFocused();await reopen.click()
+  await expect(ack(player.page)).toContainText('You have confirmed these schedule details.')
   expect(await fixture.records()).toMatchObject([{owner_id:roundtripIds.player,source:'practice',resource:roundtripIds.practice}])
   expect(await fixture.rsvp()).toEqual({response_status:'maybe',note:'Bring two cans'})
   await ack(captain.page).getByRole('button',{name:'Refresh',exact:true}).click()
@@ -108,6 +112,8 @@ test('captain reminder → player → real API/SQL → captain coverage, includi
   await ack(captain.page).getByRole('button',{name:'Refresh',exact:true}).click()
   await expect(ack(captain.page)).toContainText('0 of 1 linked players confirmed')
   expect(await fixture.rsvp()).toEqual({response_status:'maybe',note:'Bring two cans'})
+  await ack(captain.page).getByRole('button',{name:'Back to practice',exact:true}).click()
+  await expect(captain.page.getByRole('button',{name:'Schedule confirmations',exact:true})).toBeFocused()
  }finally{await closeContexts(player.context,captain.context)}
 })
 

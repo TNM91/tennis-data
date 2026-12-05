@@ -123,7 +123,7 @@ export function openCaptainPractices(client:SupabaseClient,owner:string,scope:Te
      ?'<button type="button" data-remind-players>Remind players</button>':''}
   ${practiceRosterHtml(p)}
  </div>`:data?practiceList(practices,view,data.more):''}<p role="status">${html(notice)}</p>${p?`<button type="button" data-create ${busy?'disabled':''}>Create practice</button>`:''}<button type="button" class="secondary" data-refresh ${busy?'disabled':''}>Refresh practices</button><button type="button" class="secondary" data-web ${busy?'disabled':''}>More practice tools on website</button><button type="button" class="secondary" data-close ${busy?'disabled':''}>${html(backLabel)}</button>`;
- dialog.querySelector<HTMLButtonElement>('[data-captain-schedule-ack]')?.addEventListener('click',click=>{if(!p||busy||!active()||acknowledgement?.isOpen())return;acknowledgement=openScheduleAcknowledgement(client,owner,'practice',p.id,active,operationsSend,click.currentTarget as HTMLButtonElement)})
+ dialog.querySelector<HTMLButtonElement>('[data-captain-schedule-ack]')?.addEventListener('click',click=>{if(!p||busy||!active()||acknowledgement?.isOpen())return;acknowledgement=openScheduleAcknowledgement(client,owner,'practice',p.id,active,operationsSend,click.currentTarget as HTMLButtonElement,undefined,{returnLabel:'Back to practice'})})
  dialog.querySelector('[data-review-practice-update]')?.addEventListener('click',()=>{
   if(!p||busy||!active()||editor?.isOpen())return
   const seed=updateFollowups.get(p.id),note=seed?matchingPracticeUpdateNote(seed,p):null

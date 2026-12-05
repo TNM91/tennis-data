@@ -110,7 +110,7 @@ export function openPlayerPractices(client:SupabaseClient,owner:string,scope:Tea
   ${!p&&selected&&note?'<label>Your note draft<textarea aria-label="Your note draft" data-note readonly>'+html(note)+'</textarea></label>':''}
   <button type="button" class="secondary" data-refresh ${busy?'disabled':''}>Refresh practices</button>`
  }
- dialog.querySelector<HTMLButtonElement>('[data-practice-ack]')?.addEventListener('click',click=>{if(!p||busy||!active()||acknowledgement?.isOpen())return;acknowledgement=openScheduleAcknowledgement(client,owner,'practice',p.id,active,operationsSend,click.currentTarget as HTMLButtonElement)})
+ dialog.querySelector<HTMLButtonElement>('[data-practice-ack]')?.addEventListener('click',click=>{if(!p||busy||!active()||acknowledgement?.isOpen())return;acknowledgement=openScheduleAcknowledgement(client,owner,'practice',p.id,active,operationsSend,click.currentTarget as HTMLButtonElement,undefined,{returnLabel:p.status==='proposed'||p.status==='confirmed'?'Back to RSVP':'Back to practice'})})
  dialog.querySelector('[data-practice-travel]')?.addEventListener('click',()=>{
   if(!p||busy||pending||!active())return
   const dirty=noteChanged(),original=p

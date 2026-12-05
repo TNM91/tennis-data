@@ -7,13 +7,13 @@ import {competitionOwner as owner,competitionSnapshot,competitionDetail} from '.
 import type {ScenarioSend} from '../../mobile/src/captain-scenarios-data'
 const id=(n:number)=>'20000000-0000-4000-8000-'+String(n).padStart(12,'0')
 const leagueId='tiq-native-league-'+id(1),practiceId=id(8),scope={teamName:'Baseline Aces',leagueName:'Private team '+id(9),flight:'4.0'}
-const state={active:true,owner,writes:0,confirmation:'',time:'18:30',release:()=>{},hold:false,court:'',extraConfirmed:false,contactConfirmed:false,ackReads:0}
+const state={active:true,owner,writes:0,confirmation:'',time:'18:30',release:()=>{},hold:false,court:'',extraConfirmed:false,contactConfirmed:false,ackReads:0,practiceStatus:'confirmed' as 'confirmed'|'cancelled'}
 const client={auth:{getSession:async()=>({data:{session:{user:{id:state.owner},access_token:'fixture-only'}}})}} as unknown as SupabaseClient
 const match={id:id(2),date:'2099-12-12',time:'18:30',facility:'Northside Tennis Club',court:'',a:'Baseline Aces',b:'Rally Crew',status:'coordinator_set',duration:120,aId:id(3),bId:id(4),venueId:id(5),version:'2026-12-04T10:00:00Z'}
 const schedule:LeagueScheduleReview={owner,leagueId,name:'Northside Winter League',format:'team',zone:'America/Chicago',startsOn:'2099-12-01',endsOn:'2099-12-31',defaultTime:'18:30',defaultVenueId:id(5),entries:[{id:id(3),name:match.a},{id:id(4),name:match.b}],venues:[{id:id(5),name:'Northside Tennis Club',detail:'123 Court Drive'}],matches:[match]}
 function acknowledgement(source:'league'|'practice',resource:string):ScheduleAcknowledgement{
  const practice=source==='practice',confirmed=state.confirmation===state.time
- return {owner,source,resource,title:practice?'Friday practice':match.a+' vs '+match.b,revision:'1'.repeat(32),snapshot:{date:'2099-12-12',time:state.time,endTime:'20:00',facility:match.facility,zone:'America/Chicago',status:'coordinator_set',...(!practice?{court:state.court}:{})},open:practice||!!state.court,canAcknowledge:practice,manager:!practice,acknowledged:practice&&confirmed,previouslyAcknowledged:practice&&!!state.confirmation,acknowledgedAt:practice&&confirmed?'2026-12-04T12:00:00Z':null,groups:practice?[]:[{name:match.a,linked:true,acknowledged:state.contactConfirmed},{name:match.b,linked:false,acknowledged:false},...(state.extraConfirmed?[{name:'Topspin Crew',linked:true,acknowledged:true}]:[])]}
+ return {owner,source,resource,title:practice?'Friday practice':match.a+' vs '+match.b,revision:'1'.repeat(32),snapshot:{date:'2099-12-12',time:state.time,endTime:'20:00',facility:match.facility,zone:'America/Chicago',status:practice?state.practiceStatus:'coordinator_set',...(!practice?{court:state.court}:{})},open:practice?state.practiceStatus!=='cancelled':!!state.court,canAcknowledge:practice,manager:!practice,acknowledged:practice&&confirmed,previouslyAcknowledged:practice&&!!state.confirmation,acknowledgedAt:practice&&confirmed?'2026-12-04T12:00:00Z':null,groups:practice?[]:[{name:match.a,linked:true,acknowledged:state.contactConfirmed},{name:match.b,linked:false,acknowledged:false},...(state.extraConfirmed?[{name:'Topspin Crew',linked:true,acknowledged:true}]:[])]}
 }
 const send:ScenarioSend=async options=>{
  const u=new URL(options.url),p=u.searchParams;let data:unknown
@@ -26,7 +26,7 @@ const send:ScenarioSend=async options=>{
  }else if(u.pathname.endsWith('/schedule'))data={ok:true,...schedule,releaseScope:'first-party'}
  else if(u.pathname.endsWith('/practices')){
   if(options.method!=='GET')throw Error('Unexpected RSVP write')
-  data={ok:true,owner,scope,more:false,practices:[{id:practiceId,title:'Friday practice',date:'2099-12-12',time:state.time,endTime:'20:00',facility:match.facility,focus:'Return depth',status:'confirmed',updatedAt:'2026-12-04T10:00:00Z',capacity:8,inCount:1,waitlistCount:0,mine:{id:id(10),name:'Morgan Serve',response:'unanswered',displayStatus:'unanswered',note:'',confirmedAt:null,updatedAt:'2026-12-04T10:00:00Z'}}]}
+  data={ok:true,owner,scope,more:false,practices:[{id:practiceId,title:'Friday practice',date:'2099-12-12',time:state.time,endTime:'20:00',facility:match.facility,focus:'Return depth',status:state.practiceStatus,updatedAt:'2026-12-04T10:00:00Z',capacity:8,inCount:1,waitlistCount:0,mine:{id:id(10),name:'Morgan Serve',response:'unanswered',displayStatus:'unanswered',note:'',confirmedAt:null,updatedAt:'2026-12-04T10:00:00Z'}}]}
  }else{
   const snapshot=competitionSnapshot(),league={...snapshot.leagues[0],id:leagueId,name:schedule.name,startsOn:schedule.startsOn,endsOn:schedule.endsOn}
   snapshot.leagues=[league];snapshot.scope=p.get('scope')==='discover'?'discover':'mine';snapshot.connections=[{leagueId,kind:'organizer',status:'active'}]

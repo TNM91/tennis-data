@@ -48,6 +48,16 @@ OS-level website associations and the Android manifest are deliberately unchange
 
 Deploy the browser route, its shared view dependencies and privacy rules before distributing reminders containing these URLs. No schema or API-contract migration is needed. Keep the current Apple review unchanged.
 
+## Confirmation return destinations
+
+The shared confirmation sheet names the task it returns to: an open player's practice returns to **RSVP**, a closed practice to **practice**, captain management to **practice**, league coverage to **league**, event-day coverage to **event day**, and a tournament entry to **My Event**. Moving into a match from round coverage provides **Back to round** before leaving for the league. The browser fallback uses **Close details** and restores focus to **Open schedule details**.
+
+These controls use the existing close/back behavior. They preserve the underlying task, notes and original opener, and do not save an RSVP, mark another player's confirmation, or change the schedule. Filters now share an adaptive layout in native and browser views: compact normal-text rows, whole-word labels at enlarged text, and a maximum of two columns.
+
+The shared view's optional ninth argument is now `{className?, returnLabel?}`. Migrate the browser component and shared module together when preparing a web release; the default remains **Back** for standalone app links. This is a client-only change with no new API, schema, notification producer or recurring work.
+
+These handoff updates are locally verified and pending a separate release. TestFlight build 368 and Apple's selected review build remain unchanged. Complete the normal full release gates before distributing a new candidate.
+
 ## Deployment and verification
 
 Apply these migrations in order after existing native publication/scheduling migrations:

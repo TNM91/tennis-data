@@ -16,6 +16,6 @@ const send:ScenarioSend=async options=>{
 if(setup.captain){
  document.querySelector('#app')!.innerHTML='<h1>Team practice</h1><button id="confirmations">Schedule confirmations</button>'
  const trigger=document.querySelector<HTMLButtonElement>('#confirmations')!
- trigger.onclick=()=>{const actor=roundtripActor()!;openScheduleAcknowledgement(supabase,actor,'practice',setup.resource,()=>actor===roundtripActor(),send,trigger,undefined,shared.dialog+' '+styles.dialog)}
+ trigger.onclick=()=>{const actor=roundtripActor()!;openScheduleAcknowledgement(supabase,actor,'practice',setup.resource,()=>actor===roundtripActor(),send,trigger,undefined,{className:shared.dialog+' '+styles.dialog,returnLabel:'Back to practice'})}
 }else createRoot(document.querySelector('#app')!).render(<ScheduleConfirmationEntry selection={{source:'practice',resource:setup.resource}}/>)
 Object.assign(window,{roundtripFixture:{copies,setActor:setRoundtripActor}})

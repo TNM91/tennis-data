@@ -40,6 +40,7 @@ test('competition operations: private practice confirmation preserves unsaved RS
  await note.fill('I will bring the practice balls.')
  await practice.getByRole('button',{name:'Schedule confirmations'}).click()
  const ack=page.getByRole('dialog',{name:'Schedule confirmations',exact:true})
+ await expect(ack.getByRole('button',{name:'Back to RSVP',exact:true})).toBeVisible()
  await expect(ack).not.toContainText('Entry confirmations')
  await ack.getByRole('button',{name:'Confirm these details'}).click()
  await expect(ack).toContainText('Your confirmation is saved')
@@ -49,7 +50,9 @@ test('competition operations: private practice confirmation preserves unsaved RS
  expect(await writes(page)).toBe(1)
  await practice.getByRole('button',{name:'Schedule confirmations'}).click()
  await expect(ack).toContainText('You have confirmed these schedule details.')
- await ack.getByRole('button',{name:'Back',exact:true}).click()
+ await ack.getByRole('button',{name:'Back to RSVP',exact:true}).click()
+ await expect(practice.getByRole('button',{name:'Schedule confirmations'})).toBeFocused()
+ await expect(note).toHaveValue('I will bring the practice balls.')
  await page.evaluate(()=>(window as unknown as {readinessFixture:{state:{time:string}}}).readinessFixture.state.time='19:00')
  await practice.getByRole('button',{name:'Schedule confirmations'}).click()
  await expect(ack).toContainText('These details changed since your last confirmation.')
@@ -58,6 +61,36 @@ test('competition operations: private practice confirmation preserves unsaved RS
 
 type FollowupFixture={readinessFixture:{state:Record<string,unknown>};followupDelivery:{copies:string[];shares:{text:string}[]}}
 async function followupState(page:Page,values:Record<string,unknown>){await page.evaluate(values=>Object.assign((window as unknown as FollowupFixture).readinessFixture.state,values),values)}
+
+test('competition return handoffs keep the round, league and original opener intact',async({page})=>{
+ await page.getByRole('button',{name:'League',exact:true}).click()
+ const league=page.getByRole('dialog',{name:'Competitions',exact:true})
+ await league.getByRole('button',{name:/^Open league/}).click()
+ const opener=league.getByRole('button',{name:'Review round readiness',exact:true})
+ await opener.click()
+ const sheet=page.getByRole('dialog',{name:'Schedule confirmations',exact:true})
+ await expect(sheet.getByRole('button',{name:'Back to league',exact:true})).toBeVisible()
+ await sheet.getByRole('button',{name:/^Review confirmations/}).click()
+ await sheet.getByRole('button',{name:'Back to round',exact:true}).click()
+ await expect(sheet.getByRole('heading',{name:'Upcoming round readiness',exact:true})).toBeVisible()
+ await sheet.getByRole('button',{name:'Back to league',exact:true}).click()
+ await expect(sheet).toHaveCount(0);await expect(league).toBeVisible();await expect(opener).toBeFocused()
+ expect(await writes(page)).toBe(0)
+})
+
+test('closed practice returns to practice details without offering an RSVP or confirmation',async({page})=>{
+ await followupState(page,{practiceStatus:'cancelled'})
+ await page.getByRole('button',{name:'Practice',exact:true}).click()
+ const practice=page.getByRole('dialog',{name:'Team practices',exact:true}),opener=practice.getByRole('button',{name:'Schedule confirmations',exact:true})
+ await expect(practice.getByRole('button',{name:'In',exact:true})).toHaveCount(0)
+ await opener.click()
+ const sheet=page.getByRole('dialog',{name:'Schedule confirmations',exact:true})
+ await expect(sheet.getByRole('button',{name:'Confirm these details',exact:true})).toHaveCount(0)
+ await expect(sheet.getByRole('button',{name:'Back to RSVP',exact:true})).toHaveCount(0)
+ await sheet.getByRole('button',{name:'Back to practice',exact:true}).click()
+ await expect(practice).toBeVisible();await expect(opener).toBeFocused();expect(await writes(page)).toBe(0)
+})
+
 async function openFollowup(page:Page){
  await followupState(page,{court:'Court 3',extraConfirmed:true})
  await page.evaluate(()=>{
@@ -73,6 +106,30 @@ async function openFollowup(page:Page){
  await ack.getByRole('button',{name:/^Review confirmations/}).click()
  return ack
 }
+test('native confirmation filters keep whole words readable at enlarged phone text',async({page},info)=>{
+ const ack=await openFollowup(page)
+ for(const [width,size] of [[320,22],[390,16],[768,22]]){
+  await page.setViewportSize({width,height:720})
+  await page.addStyleTag({content:`:root{font-size:${size}px!important}`})
+  expect(await page.evaluate(()=>getComputedStyle(document.documentElement).fontSize)).toBe(`${size}px`)
+  for(const [label,word] of [['Needs confirmation (1)','confirmation'],['Unlinked (1)','Unlinked'],['Confirmed (1)','Confirmed']]){
+   const intact=await ack.getByRole('button',{name:label,exact:true}).evaluate((button,word)=>{
+    const text=button.firstChild!,start=text.textContent!.indexOf(word),range=document.createRange()
+    range.setStart(text,start);range.setEnd(text,start+word.length)
+    return range.getClientRects().length===1&&button.scrollWidth<=button.clientWidth
+   },word)
+   expect(intact,`Native filter word must stay intact at ${width}px: `+word).toBe(true)
+  }
+  expect(await ack.evaluate(element=>element.scrollWidth<=element.clientWidth)).toBe(true)
+  if(size===16){
+   const tops=await ack.locator('.schedule-ack-filters button').evaluateAll(buttons=>buttons.slice(0,2).map(button=>button.getBoundingClientRect().top))
+   expect(Math.abs(tops[0]-tops[1]),'Normal phone text keeps a compact filter row').toBeLessThan(1)
+  }
+  await ack.locator('.schedule-ack-filters').scrollIntoViewIfNeeded()
+  await ack.screenshot({path:info.outputPath(`native-confirmation-filters-${width}-${size}.png`)})
+ }
+})
+
 test('competition follow-up: filters contacts, reviews one reminder and rechecks before copying',async({page},info)=>{
  const ack=await openFollowup(page),filters=ack.getByRole('group',{name:'Filter confirmations'})
  await expect(ack.locator('.schedule-ack-details')).toContainText('Court 3')

@@ -10,7 +10,7 @@
 .dialog :global(.schedule-ack-details)>div { display:grid;gap:4px;margin-bottom:12px; }
 .dialog :global(.schedule-ack-details) dt { color:#b8cce2; }
 .dialog :global(.schedule-ack-details) dd { margin:0; }
-.dialog :global(.schedule-ack-filters) { display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,14rem),1fr));gap:8px; }
+.dialog :global(.schedule-ack-filters) { display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,max(9em,calc((100% - 8px)/2))),1fr));gap:8px; }
 .dialog :global(.schedule-ack-filters) button { margin:0;min-width:0;white-space:normal;overflow-wrap:normal;word-break:normal; }
 .dialog :global(.schedule-ack-filters) button[aria-pressed=true] { color:#a9ed44;border-color:#a9ed44; }
 .dialog :global(.event-day-list)>li { display:grid;gap:8px;padding:16px 0;border-bottom:1px solid #365b79; }
