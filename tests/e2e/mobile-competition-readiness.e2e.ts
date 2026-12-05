@@ -78,13 +78,15 @@ test('competition return handoffs keep the round, league and original opener int
  expect(await writes(page)).toBe(0)
 })
 
-test('closed practice returns to practice details without offering an RSVP or confirmation',async({page})=>{
+test('closed practice returns to practice details without offering an RSVP or confirmation',async({page},info)=>{
  await followupState(page,{practiceStatus:'cancelled'})
  await page.getByRole('button',{name:'Practice',exact:true}).click()
  const practice=page.getByRole('dialog',{name:'Team practices',exact:true}),opener=practice.getByRole('button',{name:'Schedule confirmations',exact:true})
  await expect(practice.getByRole('button',{name:'In',exact:true})).toHaveCount(0)
  await opener.click()
  const sheet=page.getByRole('dialog',{name:'Schedule confirmations',exact:true})
+ await expect(sheet.locator('.schedule-ack-state')).toContainText('Practice cancelled')
+ await sheet.screenshot({path:info.outputPath('native-cancelled-practice-320.png')})
  await expect(sheet.getByRole('button',{name:'Confirm these details',exact:true})).toHaveCount(0)
  await expect(sheet.getByRole('button',{name:'Back to RSVP',exact:true})).toHaveCount(0)
  await sheet.getByRole('button',{name:'Back to practice',exact:true}).click()

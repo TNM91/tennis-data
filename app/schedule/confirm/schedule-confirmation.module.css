@@ -8,8 +8,11 @@
 .dialog :global(.competition-hero) small { color:#b9dcfb;letter-spacing:.1em;text-transform:uppercase; }
 .dialog :global(.schedule-ack-details) { padding:12px 0;border-block:1px solid #365b79; }
 .dialog :global(.schedule-ack-details)>div { display:grid;gap:4px;margin-bottom:12px; }
-.dialog :global(.schedule-ack-details) dt { color:#b8cce2; }
+.dialog :global(.schedule-ack-details) dt { display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 8px;color:#b8cce2; }
 .dialog :global(.schedule-ack-details) dd { margin:0; }
+.dialog :global(.schedule-ack-updated) { color:#a9ed44;font:inherit;font-weight:700; }
+.dialog :global(.schedule-ack-state) { display:grid;gap:4px;margin:0 0 12px;padding-block:12px;border-block:1px solid #365b79;background:transparent;color:#b8cce2; }
+.dialog :global(.schedule-ack-state) strong { color:#f4f8fc; }
 .dialog :global(.schedule-ack-filters) { display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,max(9em,calc((100% - 8px)/2))),1fr));gap:8px; }
 .dialog :global(.schedule-ack-filters) button { margin:0;min-width:0;white-space:normal;overflow-wrap:normal;word-break:normal; }
 .dialog :global(.schedule-ack-filters) button[aria-pressed=true] { color:#a9ed44;border-color:#a9ed44; }

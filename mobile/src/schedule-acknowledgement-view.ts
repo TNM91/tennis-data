@@ -10,14 +10,24 @@ import {confirmationFollowup,reviewedConfirmationFollowup,type ConfirmationFollo
 
 export type ScheduleAcknowledgementOptions={className?:string;returnLabel?:string}
 class ScheduleChangedError extends Error {}
+type UpdatedDetail='when'|'where'|'court'
+function scheduleDetailUpdates(previous:ScheduleAcknowledgement|RoundAcknowledgements|null,next:ScheduleAcknowledgement|RoundAcknowledgements):UpdatedDetail[]{
+ if(!previous||'round' in previous||'round' in next||previous.owner!==next.owner||previous.source!==next.source||previous.resource!==next.resource)return []
+ const before=previous.snapshot,after=next.snapshot,updated:UpdatedDetail[]=[]
+ if((['date','time','endTime','zone'] as const).some(field=>(before[field]||'')!==(after[field]||'')))updated.push('when')
+ if(before.facility!==after.facility)updated.push('where')
+ if((before.court||'')!==(after.court||''))updated.push('court')
+ return updated
+}
 
 export function openScheduleAcknowledgement(client:SupabaseClient,owner:string,source:AckSource,initialResource:string,current:()=>boolean,send:ScenarioSend,trigger:HTMLElement,onReviewMatch?:(match:string)=>void,options:ScheduleAcknowledgementOptions={}){
  const dialog=document.createElement('dialog');dialog.className='captain-lineup-dialog competitions-dialog schedule-ack-dialog';dialog.setAttribute('aria-label','Schedule confirmations')
  if(options.className)dialog.className+=' '+options.className
  let disposed=false,busy=false,resource=initialResource,data:ScheduleAcknowledgement|RoundAcknowledgements|null=null,uncertain=false,failed=false,notice=''
+ let updatedDetails:UpdatedDetail[]=[]
  let filter:'all'|'needed'|'unlinked'|'confirmed'='all',draft:ConfirmationFollowup|null=null
  const active=()=>!disposed&&current(),focus=()=>{dialog.scrollTop=0;dialog.querySelector<HTMLElement>('h2')?.focus({preventScroll:true})}
- const dispose=()=>{if(disposed)return;disposed=true;data=null;draft=null;dialog.remove();if(current()&&trigger.isConnected)trigger.focus({preventScroll:true})}
+ const dispose=()=>{if(disposed)return;disposed=true;data=null;updatedDetails=[];draft=null;dialog.remove();if(current()&&trigger.isConnected)trigger.focus({preventScroll:true})}
  const back=()=>{if(busy)return true;if(draft){draft=null;notice='';render();focus()}else if(initialResource.startsWith('round:')&&resource!==initialResource){resource=initialResource;uncertain=false;void load()}else dispose();return true}
  async function scheduleSession(){try{return await scenarioOwner(client,owner,active)}catch{throw Error('Sign in again to open this schedule.')}}
  async function readCurrent(expected?:string){
@@ -33,6 +43,7 @@ export function openScheduleAcknowledgement(client:SupabaseClient,owner:string,s
  }
  async function load(expected?:string){
   if(!active()||busy)return
+  const previous=data
   busy=true;failed=false;draft=null;notice=expected?'Saving your confirmation…':'Checking the current schedule…';render()
   try{
    let fresh:ScheduleAcknowledgement|RoundAcknowledgements,changed=false
@@ -42,9 +53,9 @@ export function openScheduleAcknowledgement(client:SupabaseClient,owner:string,s
     fresh=await readCurrent()
    }
    if(!active())return
-   data=fresh;uncertain=false
+   updatedDetails=scheduleDetailUpdates(previous,fresh);data=fresh;uncertain=false
    notice=changed?'The schedule changed. Review the latest details below.':expected?'round' in fresh||!fresh.acknowledged?'Your confirmation was not verified. Check the current details.':'Your confirmation is saved for these details.'+(source==='practice'?' Your RSVP is unchanged.':''):''
-  }catch(error){if(active()){failed=true;uncertain=!!expected||uncertain;data=null;notice=error instanceof Error?error.message:'Schedule unavailable.'}}
+  }catch(error){if(active()){failed=true;uncertain=!!expected||uncertain;data=null;updatedDetails=[];notice=error instanceof Error?error.message:'Schedule unavailable.'}}
   finally{if(active()){busy=false;render();focus()}}
  }
  async function shareFollowup(copy:boolean){
@@ -57,10 +68,10 @@ export function openScheduleAcknowledgement(client:SupabaseClient,owner:string,s
     else await Share.share({title:'Tennis schedule details',text:message.text,dialogTitle:'Choose who to follow up with'})
    })
    if(!active())return
-   data=result.item
+   updatedDetails=scheduleDetailUpdates(data,result.item);data=result.item
    if(!result.done){draft=null;notice='The schedule or confirmation status changed. Review the current details before preparing another message.'}
    else notice=copy?'Message copied. Choose the recipient before sending.':'Share sheet closed. Check your chosen conversation for delivery.'
-  }catch{if(active()){draft=null;data=null;failed=true;notice='The current details could not be verified or sharing did not finish. Refresh before trying again.'}}
+  }catch{if(active()){draft=null;data=null;updatedDetails=[];failed=true;notice='The current details could not be verified or sharing did not finish. Refresh before trying again.'}}
   finally{if(active()){busy=false;render();focus()}}
  }
  function groups(item:ScheduleAcknowledgement){
@@ -71,7 +82,15 @@ export function openScheduleAcknowledgement(client:SupabaseClient,owner:string,s
  }
  function single(item:ScheduleAcknowledgement){
   const s=item.snapshot,when=[isValidCalendarDate(s.date)?formatCalendarDay(s.date):'Date not set',s.time?formatTournamentEventTime(s.time):'Time not set',s.endTime?'ends '+formatTournamentEventTime(s.endTime):''].filter(Boolean).join(' · ')
-  return `<p>${html(item.title)}</p><dl class="schedule-ack-details"><div><dt>When</dt><dd>${html(when)}${s.zone?`<small> · ${html(s.zone)}</small>`:''}</dd></div><div><dt>Where</dt><dd>${html(s.facility||'Location not set')}</dd></div>${s.court?`<div><dt>Court</dt><dd>${html(s.court)}</dd></div>`:''}</dl>${s.court===''?'<p>Court assignment needed. Review the schedule before asking for confirmations.</p>':''}<p>${!item.open?'Confirmation is unavailable while the schedule is incomplete or closed.':!item.canAcknowledge?'Review the confirmations from your linked players or entry contacts.':item.acknowledged?'You have confirmed these schedule details.':item.previouslyAcknowledged?'These details changed since your last confirmation. Review the current time and location.':'Review the time and location, then confirm that you have seen these details.'}</p><p>This confirms the schedule only. Your RSVP, availability, lineup and score stay unchanged. Update any saved external calendar event separately.</p>${item.canAcknowledge&&item.open&&!item.acknowledged?`<button type="button" data-ack-confirm ${busy||uncertain?'disabled':''}>Confirm these details</button>`:''}${item.manager&&source==='league'&&!item.open&&!['completed','cancelled'].includes(s.status)&&onReviewMatch?'<button type="button" class="secondary" data-ack-schedule>Review match schedule</button>':''}${item.manager?groups(item):''}`
+  const terminal=!item.open&&['completed','cancelled'].includes(s.status)
+  const stateTitle=(source==='practice'?'Practice':'Match')+(s.status==='cancelled'?' cancelled':' complete')
+  const updated=(field:UpdatedDetail)=>updatedDetails.includes(field)?'<small class="schedule-ack-updated">Updated</small>':''
+  return `${terminal?`<p class="schedule-ack-state"><strong>${stateTitle}</strong><span>No schedule confirmation is needed.</span></p>`:''}<p>${html(item.title)}</p>
+   <dl class="schedule-ack-details"><div><dt>When ${updated('when')}</dt><dd>${html(when)}${s.zone?`<small> · ${html(s.zone)}</small>`:''}</dd></div><div><dt>Where ${updated('where')}</dt><dd>${html(s.facility||'Location not set')}</dd></div>${s.court!==undefined?`<div><dt>Court ${updated('court')}</dt><dd>${html(s.court||'Not assigned')}</dd></div>`:''}</dl>
+   ${s.court===''&&!terminal?'<p>Court assignment needed. Review the schedule before asking for confirmations.</p>':''}
+   ${!terminal?`<p>${!item.open?'Confirmation is unavailable while the schedule is incomplete or closed.':!item.canAcknowledge?'Review the confirmations from your linked players or entry contacts.':item.acknowledged?'You have confirmed these schedule details.':item.previouslyAcknowledged?'These details changed since your last confirmation. Review the current time and location.':'Review the time and location, then confirm that you have seen these details.'}</p>`:''}
+   <p>${terminal?'Update any saved external calendar event separately.':'This confirms the schedule only. Your RSVP, availability, lineup and score stay unchanged. Update any saved external calendar event separately.'}</p>
+   ${item.canAcknowledge&&item.open&&!item.acknowledged?`<button type="button" data-ack-confirm ${busy||uncertain?'disabled':''}>Confirm these details</button>`:''}${item.manager&&source==='league'&&!item.open&&!terminal&&onReviewMatch?'<button type="button" class="secondary" data-ack-schedule>Review match schedule</button>':''}${item.manager&&!terminal?groups(item):''}`
  }
  function followupPreview(){
   if(!draft)return ''
