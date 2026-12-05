@@ -8,9 +8,12 @@ The suite checks:
 
 - Linked-player reminders contain only the exact schedule URL; unlinked contacts receive separate reply instructions.
 - A player opens the copied link, sees their own schedule and explicitly confirms it. The captain's next refresh reflects the stored confirmation.
-- A schedule change between opening and confirming returns stale without saving. Refreshing shows current details and permits a fresh confirmation.
+- A schedule change between opening and confirming rejects the old details without saving. One authenticated read shows the current time and venue, marks changes and waits for a fresh explicit confirmation.
 - Another schedule change invalidates the previous confirmation. RSVP status and notes remain unchanged.
 - Players receive no manager roster. Account changes remove private details. Anonymous callers, unrelated accounts, forged actor fields and a captain trying to confirm for an uninvited self are rejected.
+- Cancelled practices offer no confirmation action or captain follow-up list. Lost save replies require a read-only check; failed conflict recovery and removed access clear the previous private details.
+
+The existing native league CI job now runs both this suite and `playwright.schedule-confirmation.config.ts` with both phone engines. It reuses installed browsers and keeps its current timeout; synthetic screenshots are retained for three days. These checks are required for the next internal candidate, without changing Apple's selected public-review build.
 
 For unsaved UI drafts, run the existing focused cases:
 
