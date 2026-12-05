@@ -25,10 +25,20 @@ export function openScheduleAcknowledgement(client:SupabaseClient,owner:string,s
  if(options.className)dialog.className+=' '+options.className
  let disposed=false,busy=false,resource=initialResource,data:ScheduleAcknowledgement|RoundAcknowledgements|null=null,uncertain=false,failed=false,notice=''
  let updatedDetails:UpdatedDetail[]=[]
+ let roundFilter:'all'|'attention'='all',roundReturn:string|null=null
  let filter:'all'|'needed'|'unlinked'|'confirmed'='all',draft:ConfirmationFollowup|null=null
  const active=()=>!disposed&&current(),focus=()=>{dialog.scrollTop=0;dialog.querySelector<HTMLElement>('h2')?.focus({preventScroll:true})}
- const dispose=()=>{if(disposed)return;disposed=true;data=null;updatedDetails=[];draft=null;dialog.remove();if(current()&&trigger.isConnected)trigger.focus({preventScroll:true})}
- const back=()=>{if(busy)return true;if(draft){draft=null;notice='';render();focus()}else if(initialResource.startsWith('round:')&&resource!==initialResource){resource=initialResource;uncertain=false;void load()}else dispose();return true}
+ const dispose=()=>{if(disposed)return;disposed=true;data=null;updatedDetails=[];draft=null;roundReturn=null;dialog.remove();if(current()&&trigger.isConnected)trigger.focus({preventScroll:true})}
+ const back=()=>{if(busy)return true;if(draft){draft=null;notice='';render();focus()}else if(initialResource.startsWith('round:')&&resource!==initialResource){roundReturn=resource;resource=initialResource;uncertain=false;void load()}else dispose();return true}
+ function focusLoaded(){
+  if(roundReturn&&data&&'round' in data){
+   const match=Array.from(dialog.querySelectorAll<HTMLElement>('[data-round-match]')).find(row=>row.dataset.roundMatch===roundReturn)
+   const target=match?.querySelector<HTMLButtonElement>('[data-ack-match]')||dialog.querySelector<HTMLButtonElement>('[data-ack-round-filter="'+roundFilter+'"]')
+   roundReturn=null
+   if(target){target.focus({preventScroll:true});target.scrollIntoView({block:'nearest'});return}
+  }
+  focus()
+ }
  async function scheduleSession(){try{return await scenarioOwner(client,owner,active)}catch{throw Error('Sign in again to open this schedule.')}}
  async function readCurrent(expected?:string){
   const session=await scheduleSession()
@@ -56,7 +66,7 @@ export function openScheduleAcknowledgement(client:SupabaseClient,owner:string,s
    updatedDetails=scheduleDetailUpdates(previous,fresh);data=fresh;uncertain=false
    notice=changed?'The schedule changed. Review the latest details below.':expected?'round' in fresh||!fresh.acknowledged?'Your confirmation was not verified. Check the current details.':'Your confirmation is saved for these details.'+(source==='practice'?' Your RSVP is unchanged.':''):''
   }catch(error){if(active()){failed=true;uncertain=!!expected||uncertain;data=null;updatedDetails=[];notice=error instanceof Error?error.message:'Schedule unavailable.'}}
-  finally{if(active()){busy=false;render();focus()}}
+  finally{if(active()){busy=false;render();focusLoaded()}}
  }
  async function shareFollowup(copy:boolean){
   if(!draft||busy||!active())return
@@ -102,11 +112,12 @@ export function openScheduleAcknowledgement(client:SupabaseClient,owner:string,s
    const status=terminal?s.status==='cancelled'?'Match cancelled':'Match complete':incomplete?'Schedule details needed':!match.groups.length?'Connect entry contacts':confirmed<linked.length?'Waiting for confirmations':unlinked?'Separate follow-up needed':'Linked contacts confirmed'
    return {match,index,s,terminal,incomplete,linked,confirmed,unlinked,attention,status}
   })
-  return `<div class="schedule-round-summary"><strong>${html(item.title)}</strong><p>Needs attention: ${rows.filter(row=>row.attention).length} of ${rows.length} ${rows.length===1?'match':'matches'}.</p><small>Schedule details only; check availability and lineups separately.</small></div><ul class="event-day-list">${rows.map(({match,index,s,terminal,incomplete,linked,confirmed,unlinked,status})=>{
+  const attention=rows.filter(row=>row.attention),shown=roundFilter==='attention'?attention:rows
+  return `<div class="schedule-round-summary"><strong>${html(item.title)}</strong><p>Needs attention: ${attention.length} of ${rows.length} ${rows.length===1?'match':'matches'}.</p><small>Schedule details only; check availability and lineups separately.</small></div><div class="schedule-ack-filters" role="group" aria-label="Filter round matches"><button type="button" class="secondary" data-ack-round-filter="all" aria-pressed="${roundFilter==='all'}" ${busy?'disabled':''}>All matches (${rows.length})</button><button type="button" class="secondary" data-ack-round-filter="attention" aria-pressed="${roundFilter==='attention'}" ${busy?'disabled':''}>Needs attention (${attention.length})</button></div>${!shown.length?'<p>No matches in this list need schedule attention.</p>':''}<ul class="event-day-list">${shown.map(({match,index,s,terminal,incomplete,linked,confirmed,unlinked,status})=>{
    const when=[isValidCalendarDate(s.date)?formatCalendarDay(s.date):terminal?'Date not set':'Date needed',s.time?formatTournamentEventTime(s.time):terminal?'Time not set':'Time needed',s.zone||''].filter(Boolean).join(' · ')
    const coverage=terminal?'No schedule confirmation is needed.':incomplete?'':!match.groups.length?'Connect the captains or entry contacts in your league.':`${linked.length?confirmed+' of '+linked.length+' linked '+(linked.length===1?'contact':'contacts')+' confirmed.':''}${unlinked?' '+unlinked+' '+(unlinked===1?'contact needs':'contacts need')+' separate follow-up.':''}`.trim()
    return `<li data-round-match="${html(match.resource)}"><strong>${html(match.title)}</strong><span>${status}</span><small>${html(when)}</small><small>${html(s.facility.trim()||(terminal?'Venue not set':'Venue needed'))} · ${html(s.court?.trim()||(terminal?'Court not assigned':'Court needed'))}</small>${coverage?`<p>${coverage}</p>`:''}${!terminal&&incomplete&&match.manager&&onReviewMatch?`<button type="button" data-ack-round-schedule="${index}">Complete schedule<span class="sr-only"> ${html(match.title)}</span></button>`:''}<button type="button" class="secondary" data-ack-match="${index}">${terminal||incomplete?'Review details':'Review confirmations'}<span class="sr-only"> ${html(match.title)}</span></button></li>`
-  }).join('')}</ul>${item.more?'<p>Showing the next 25 matches. Open Schedule for later rounds.</p>':''}`
+  }).join('')}</ul>${item.more?'<p>'+(roundFilter==='all'?'Showing':'Filtering')+' the next 25 matches. Open Schedule for later rounds.</p>':''}`
  }
  function followupPreview(){
   if(!draft)return ''
@@ -120,17 +131,29 @@ export function openScheduleAcknowledgement(client:SupabaseClient,owner:string,s
   dialog.querySelector('[data-ack-refresh]')?.addEventListener('click',()=>{void load()})
   dialog.querySelector('[data-ack-schedule]')?.addEventListener('click',()=>{if(!busy&&data&&!('round' in data)&&data.manager&&onReviewMatch){const match=data.resource;dispose();onReviewMatch(match)}})
   dialog.querySelectorAll<HTMLButtonElement>('[data-ack-round-schedule]').forEach(button=>{button.disabled=busy;button.onclick=()=>{
-   if(!active()||busy||!data||!('round' in data)||!onReviewMatch)return
+   if(!active()||busy||!button.isConnected||!dialog.contains(button)||!data||!('round' in data)||!onReviewMatch)return
    const match=data.round[Number(button.dataset.ackRoundSchedule)]
    if(!match?.manager||['completed','cancelled'].includes(match.snapshot.status))return
    dispose();onReviewMatch(match.resource)
+  }})
+  dialog.querySelectorAll<HTMLButtonElement>('[data-ack-round-filter]').forEach(button=>{button.onclick=()=>{
+   if(!active()||busy||!button.isConnected||!dialog.contains(button)||!data||!('round' in data))return
+   const selected=button.dataset.ackRoundFilter
+   if(selected!=='all'&&selected!=='attention')return
+   roundFilter=selected;render()
+   const target=dialog.querySelector<HTMLButtonElement>('[data-ack-round-filter="'+roundFilter+'"]')
+   target?.focus({preventScroll:true});target?.scrollIntoView({block:'nearest'})
   }})
   dialog.querySelector('[data-ack-copy]')?.addEventListener('click',()=>{void shareFollowup(true)})
   dialog.querySelector('[data-ack-share]')?.addEventListener('click',()=>{void shareFollowup(false)})
   dialog.querySelectorAll<HTMLButtonElement>('[data-ack-filter]').forEach(button=>{button.onclick=()=>{if(busy)return;const selected=button.dataset.ackFilter;if(selected==='all'||selected==='needed'||selected==='unlinked'||selected==='confirmed'){filter=selected;render();dialog.querySelector<HTMLElement>('[data-ack-filter="'+filter+'"]')?.focus({preventScroll:true})}}})
   dialog.querySelectorAll<HTMLButtonElement>('[data-ack-followup]').forEach(button=>{button.onclick=()=>{if(busy||!data||'round' in data)return;draft=confirmationFollowup(data,button.dataset.ackFollowup||'');notice='';render();focus()}})
   dialog.querySelector('[data-ack-confirm]')?.addEventListener('click',()=>{if(data&&!('round' in data)&&!busy&&!uncertain)void load(data.revision)})
-  dialog.querySelectorAll<HTMLButtonElement>('[data-ack-match]').forEach(button=>{button.disabled=busy;button.onclick=()=>{if(!busy&&data&&'round' in data){resource=data.round[Number(button.dataset.ackMatch)].resource;void load()}}})
+  dialog.querySelectorAll<HTMLButtonElement>('[data-ack-match]').forEach(button=>{button.disabled=busy;button.onclick=()=>{
+   if(!active()||busy||!button.isConnected||!dialog.contains(button)||!data||!('round' in data))return
+   const match=data.round[Number(button.dataset.ackMatch)];if(!match)return
+   resource=match.resource;void load()
+  }})
  }
  dialog.oncancel=e=>{e.preventDefault();back()};document.body.append(dialog);dialog.showModal();void load();return {dispose,back,isOpen:()=>!disposed}
 }

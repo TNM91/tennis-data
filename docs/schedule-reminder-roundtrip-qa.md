@@ -26,4 +26,4 @@ This verifies API/SQL integration and app/browser behavior, not a physical iPhon
 
 ## Readability follow-up
 
-The 320px enlarged-text screenshot exposed mid-word breaks in the browser confirmation filters. A separate local CSS fix gives the filters enough width and wraps between whole words. The connected test checks actual text ranges for "confirmation", "Unlinked" and "Confirmed", including horizontal overflow, in both browser engines. The native view shares this readable layout in TestFlight 369. Matching browser styling is queued for a later web release. Apple's submission remains on build 363.
+The 320px enlarged-text screenshot exposed mid-word breaks in the browser confirmation filters. The matching browser fix shipped through PR 1888, alongside TestFlight 369's shared confirmation view. The connected test checks actual text ranges for "confirmation", "Unlinked" and "Confirmed", including horizontal overflow, in both browser engines. All six web release gates and the bounded live Safari/Chrome smoke passed on December 5. Apple's submitted build 363 was left unchanged.

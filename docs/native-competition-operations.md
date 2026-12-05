@@ -62,7 +62,15 @@ Successive verified reads of the same account and event mark changed **When**, *
 
 The shared view's optional ninth argument is now `{className?, returnLabel?}`. Migrate the browser component and shared module together when preparing a web release; the default remains **Back** for standalone app links. This is a client-only change with no new API, schema, notification producer or recurring work.
 
-The native handoff, readability and round-view updates are available in TestFlight **369**, verified and assigned to the established T1 group after all 18 release gates passed. The browser fallback's matching UI changes remain queued for a separate web release; its existing route and API remain compatible. Apple's selected review build is still **363**. Physical iPhone acceptance of 369 remains separate from browser and package verification.
+The native handoff, readability and round-view updates are available in TestFlight **369**, verified and assigned to the established T1 group after all 18 release gates passed. The matching browser fallback shipped through PR **1888**, production commit `735b04a8491cae8624f957de10665c369cde71cf`, after its six release gates and bounded live Safari/Chrome smoke passed. Apple's selected review build was left on **363**. Physical iPhone acceptance of 369 remains separate from browser and package verification.
+
+## Local round attention follow-up
+
+Round readiness now offers **All matches** and **Needs attention**, with counts for the loaded round. The attention list includes missing logistics, pending linked confirmations and contacts needing separate follow-up. Confirmed, cancelled and completed matches stay available in All matches. The 25-match boundary remains explicit; a clear attention list does not imply that availability or lineups are complete.
+
+Switching filters makes no request or write. Opening a filtered match retains its original identity. Back to round reloads the current round, keeps the selected filter and focuses the same match even if rows move. If that match no longer needs attention, focus returns to the selected filter and the empty state explains the loaded scope. Detached match actions and busy or inactive filter controls are ignored. The filters reuse the existing adaptive navy controls and lime selected state, without new artwork or surfaces.
+
+This follow-up is local work for the next release batch, after TestFlight 369. It adds no API, migration, polling, notification or saved preference. Focused phone-engine regressions cover mixed, resolved, closed, empty and next-25 lists, exact scheduler handoffs and return focus. Full release gates and physical iPhone/VoiceOver acceptance remain separate. Evidence: `output/round-readiness-attention-20261205`.
 
 ## Deployment and verification
 

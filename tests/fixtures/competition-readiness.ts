@@ -7,7 +7,7 @@ import {competitionOwner as owner,competitionSnapshot,competitionDetail} from '.
 import type {ScenarioSend} from '../../mobile/src/captain-scenarios-data'
 const id=(n:number)=>'20000000-0000-4000-8000-'+String(n).padStart(12,'0')
 const leagueId='tiq-native-league-'+id(1),practiceId=id(8),scope={teamName:'Baseline Aces',leagueName:'Private team '+id(9),flight:'4.0'}
-const state={active:true,owner,writes:0,confirmation:'',time:'18:30',release:()=>{},hold:false,court:'',extraConfirmed:false,contactConfirmed:false,ackReads:0,practiceStatus:'confirmed' as 'confirmed'|'cancelled',roundMode:'single' as 'single'|'mixed'|'later'|'empty'|'full'|'confirmed',roundMore:false}
+const state={active:true,owner,writes:0,confirmation:'',time:'18:30',release:()=>{},hold:false,court:'',extraConfirmed:false,contactConfirmed:false,ackReads:0,practiceStatus:'confirmed' as 'confirmed'|'cancelled',roundMode:'single' as 'single'|'mixed'|'later'|'empty'|'full'|'confirmed'|'closed',roundMore:false,roundReversed:false}
 const client={auth:{getSession:async()=>({data:{session:{user:{id:state.owner},access_token:'fixture-only'}}})}} as unknown as SupabaseClient
 const match={id:id(2),date:'2099-12-12',time:'18:30',facility:'Northside Tennis Club',court:'',a:'Baseline Aces',b:'Rally Crew',status:'coordinator_set',duration:120,aId:id(3),bId:id(4),venueId:id(5),version:'2026-12-04T10:00:00Z'}
 const schedule:LeagueScheduleReview={owner,leagueId,name:'Northside Winter League',format:'team',zone:'America/Chicago',startsOn:'2099-12-01',endsOn:'2099-12-31',defaultTime:'18:30',defaultVenueId:id(5),entries:[{id:id(3),name:match.a},{id:id(4),name:match.b}],venues:[{id:id(5),name:'Northside Tennis Club',detail:'123 Court Drive'}],matches:[match]}
@@ -20,14 +20,16 @@ function roundMatches():ScheduleAcknowledgement[]{
  const settled={...complete,groups:complete.groups.map(group=>({...group,linked:true,acknowledged:true}))}
  if(state.roundMode==='empty')return []
  if(state.roundMode==='confirmed')return [settled]
+ if(state.roundMode==='closed')return [{...base,open:false,snapshot:{...base.snapshot,status:'cancelled'}},{...base,resource:id(11),title:'Northside vs Southside',open:false,snapshot:{...base.snapshot,status:'completed'}}]
  if(state.roundMode==='later')return [{...settled,resource:id(11),title:'Court Kings vs Baseline Crew'},base]
  if(state.roundMode==='full')return Array.from({length:25},(_,index)=>({...base,resource:id(100+index),title:'Match '+(index+1)}))
  if(state.roundMode!=='mixed')return [base]
- return [base,
+ const mixed=[base,
   {...complete,resource:id(11),title:'Northside vs Southside',groups:[{name:'Northside',linked:true,acknowledged:false},{name:'Southside',linked:true,acknowledged:true}]},
   {...complete,resource:id(12),title:'Spin Crew vs Net Set',groups:[{name:'Spin Crew',linked:false,acknowledged:false},{name:'Net Set',linked:false,acknowledged:false}]},
   {...settled,resource:id(13),title:'Court Kings vs Baseline Crew'},
   {...complete,resource:id(14),title:'Topspin vs Rally',groups:[]}]
+ return state.roundReversed?mixed.reverse():mixed
 }
 const send:ScenarioSend=async options=>{
  const u=new URL(options.url),p=u.searchParams;let data:unknown
