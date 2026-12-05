@@ -41,7 +41,7 @@ export function openLeagueSchedule(
   }
   const back = () => {
     if (followup?.isOpen()) return followup.back()
-    if (busy) return true
+    if (busy) { exit(); return true }
     if (mode === 'review' && !uncertain) { mode = 'edit'; notice = ''; render(true) }
     else exit()
     return true

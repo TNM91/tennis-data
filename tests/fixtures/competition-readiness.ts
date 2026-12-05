@@ -7,7 +7,9 @@ import {competitionOwner as owner,competitionSnapshot,competitionDetail} from '.
 import type {ScenarioSend} from '../../mobile/src/captain-scenarios-data'
 const id=(n:number)=>'20000000-0000-4000-8000-'+String(n).padStart(12,'0')
 const leagueId='tiq-native-league-'+id(1),practiceId=id(8),scope={teamName:'Baseline Aces',leagueName:'Private team '+id(9),flight:'4.0'}
-const state={active:true,owner,writes:0,confirmation:'',time:'18:30',release:()=>{},hold:false,court:'',extraConfirmed:false,contactConfirmed:false,ackReads:0,practiceStatus:'confirmed' as 'confirmed'|'cancelled',roundMode:'single' as 'single'|'mixed'|'later'|'empty'|'full'|'confirmed'|'closed',roundMore:false,roundReversed:false,scheduleReads:0,competitionReads:0,scheduleWrites:[] as LeagueScheduleChange[],loseScheduleReply:false,failCompetition:false,canSchedule:true,holdSchedule:false,releaseSchedule:()=>{},scheduleSettled:0,ackDenied:false}
+const state={active:true,owner,writes:0,confirmation:'',time:'18:30',release:()=>{},hold:false,court:'',extraConfirmed:false,contactConfirmed:false,ackReads:0,practiceStatus:'confirmed' as 'confirmed'|'cancelled',roundMode:'single' as 'single'|'mixed'|'later'|'empty'|'full'|'confirmed'|'closed',roundMore:false,roundReversed:false,scheduleReads:0,competitionReads:0,scheduleWrites:[] as LeagueScheduleChange[],loseScheduleReply:false,failCompetition:false,canSchedule:true,holdSchedule:false,releaseSchedule:()=>{},scheduleSettled:0,ackDenied:false,
+ holdAckResponse:false,heldAckResponses:[] as (()=>void)[],releasedAckResponses:0,ackConflict:'' as ''|'stale'|'closed',ackPosts:0,
+ holdScheduleRead:false,heldScheduleReads:[] as (()=>void)[],releasedScheduleReads:0}
 const client={auth:{getSession:async()=>({data:{session:{user:{id:state.owner},access_token:'fixture-only'}}})}} as unknown as SupabaseClient
 const match={id:id(2),date:'2099-12-12',time:'18:30',facility:'Northside Tennis Club',court:'',a:'Baseline Aces',b:'Rally Crew',status:'coordinator_set',duration:120,aId:id(3),bId:id(4),venueId:id(5),version:'2026-12-04T10:00:00Z'}
 const schedule:LeagueScheduleReview={owner,leagueId,name:'Northside Winter League',format:'team',zone:'America/Chicago',startsOn:'2099-12-01',endsOn:'2099-12-31',defaultTime:'18:30',defaultVenueId:id(5),entries:[{id:id(3),name:match.a},{id:id(4),name:match.b}],venues:[{id:id(5),name:'Northside Tennis Club',detail:'123 Court Drive'}],matches:[match]}
@@ -35,11 +37,20 @@ const send:ScenarioSend=async options=>{
  const u=new URL(options.url),p=u.searchParams;let data:unknown
  if(u.pathname.endsWith('/acknowledgement')){
   if(options.method==='GET')state.ackReads++
+  if(options.method==='POST')state.ackPosts++
   if(state.hold)await new Promise<void>(resolve=>state.release=resolve)
   if(state.ackDenied)return {status:403,data:{ok:false,scope:'first-party',code:'forbidden'},headers:{},url:options.url}
-  if(options.method==='POST'){state.writes++;state.confirmation=state.time}
+  if(options.method==='POST'){
+   state.writes++
+   if(state.ackConflict)return {status:409,data:{ok:false,scope:'first-party',code:state.ackConflict},headers:{},url:options.url}
+   state.confirmation=state.time
+  }
   const source=p.get('source') as 'league'|'practice',resource=p.get('resource')!
   data={ok:true,scope:'first-party',confirmation:resource.startsWith('round:')?{owner,source,resource,title:schedule.name,round:roundMatches(),more:state.roundMore}:source==='league'?roundMatches().find(item=>item.resource===resource)??acknowledgement(source,resource):acknowledgement(source,resource)}
+  if(options.method==='GET'&&state.holdAckResponse){
+   data=JSON.parse(JSON.stringify(data))
+   await new Promise<void>(resolve=>state.heldAckResponses.push(resolve));state.releasedAckResponses++
+  }
  }else if(u.pathname.endsWith('/schedule')){
   if(options.method==='POST'){
    const input=options.data as LeagueScheduleChange
@@ -52,7 +63,10 @@ const send:ScenarioSend=async options=>{
    state.scheduleSettled++
    if(state.loseScheduleReply)throw Error('The committed save reply was lost')
    data={ok:true,owner,leagueId,requestId:input.requestId,match,notified:input.notify?1:0,unreachable:1,releaseScope:'first-party'}
-  }else{state.scheduleReads++;data={ok:true,...schedule,releaseScope:'first-party'}}
+  }else{
+   state.scheduleReads++;data={ok:true,...schedule,releaseScope:'first-party'}
+   if(state.holdScheduleRead){data=JSON.parse(JSON.stringify(data));await new Promise<void>(resolve=>state.heldScheduleReads.push(resolve));state.releasedScheduleReads++}
+  }
  }
  else if(u.pathname.endsWith('/practices')){
   if(options.method!=='GET')throw Error('Unexpected RSVP write')

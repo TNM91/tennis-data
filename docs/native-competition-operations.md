@@ -86,6 +86,12 @@ A confirmed scheduling receipt now shows its saved court and offers **Review fol
 
 **Back to saved match** restores the receipt and its opener. Native Back first leaves a message preview, then the follow-up sheet, before leaving the scheduler. A disposed scheduler removes its child sheet; late reads and detached controls cannot reopen it. Failed or revoked reads withhold contact details. This uses the existing navy controls, permission checks and transport, without new API, schema, notification or artwork changes. It remains queued after TestFlight 369. Evidence: `output/saved-match-followup-20261205`.
 
+### Back while schedule details load
+
+Back now leaves a read-only confirmation load immediately, through either the on-screen control or native navigation. Leaving a loading match inside a round restores the selected round/filter and performs its normal fresh read. Request generations and captured resource IDs prevent a late result from replacing that view, moving focus or changing its busy state. Already-started network requests may finish; their results are ignored after navigation, with no retry or polling.
+
+Confirmation writes and copy/share verification remain protected until their operation settles. A definitively rejected stale/closed confirmation becomes a read-only recovery check and allows Back during that check. Native Back in the league scheduler also matches the existing on-screen exit during a read, while writes remain protected. Detached Back and Refresh controls are ignored. No API, schema, permission, notification or visual-style change is introduced. This remains queued after build 369; Apple's submission is unchanged. Evidence: `output/schedule-loading-back-20261205`.
+
 ## Deployment and verification
 
 Apply these migrations in order after existing native publication/scheduling migrations:

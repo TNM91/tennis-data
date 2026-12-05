@@ -24,14 +24,20 @@ function scheduleDetailUpdates(previous:ScheduleAcknowledgement|RoundAcknowledge
 export function openScheduleAcknowledgement(client:SupabaseClient,owner:string,source:AckSource,initialResource:string,current:()=>boolean,send:ScenarioSend,trigger:HTMLElement,onReviewMatch?:(match:string,returning?:ScheduleRoundReturn)=>void,options:ScheduleAcknowledgementOptions={}){
  const dialog=document.createElement('dialog');dialog.className='captain-lineup-dialog competitions-dialog schedule-ack-dialog';dialog.setAttribute('aria-label','Schedule confirmations')
  if(options.className)dialog.className+=' '+options.className
- let disposed=false,busy=false,resource=initialResource,data:ScheduleAcknowledgement|RoundAcknowledgements|null=null,uncertain=false,failed=false,notice=''
+ let disposed=false,busy=false,blocking=false,operation=0,resource=initialResource,data:ScheduleAcknowledgement|RoundAcknowledgements|null=null,uncertain=false,failed=false,notice=''
  let updatedDetails:UpdatedDetail[]=[]
  const returning=initialResource.startsWith('round:')&&options.roundReturn?.resource===initialResource?options.roundReturn:undefined
  let roundFilter:'all'|'attention'=returning?.filter==='attention'?'attention':'all',roundReturn:string|null=returning?.match||null
  let filter:'all'|'needed'|'unlinked'|'confirmed'='all',draft:ConfirmationFollowup|null=null
  const active=()=>!disposed&&current(),focus=()=>{dialog.scrollTop=0;dialog.querySelector<HTMLElement>('h2')?.focus({preventScroll:true})}
- const dispose=()=>{if(disposed)return;disposed=true;data=null;updatedDetails=[];draft=null;roundReturn=null;dialog.remove();if(current()&&trigger.isConnected)trigger.focus({preventScroll:true})}
- const back=()=>{if(busy)return true;if(draft){draft=null;notice='';render();focus()}else if(initialResource.startsWith('round:')&&resource!==initialResource){roundReturn=resource;resource=initialResource;uncertain=false;void load()}else dispose();return true}
+ const dispose=()=>{if(disposed)return;disposed=true;operation++;busy=false;blocking=false;data=null;updatedDetails=[];draft=null;roundReturn=null;dialog.remove();if(current()&&trigger.isConnected)trigger.focus({preventScroll:true})}
+ const back=()=>{
+  if(!active()){dispose();return true}
+  if(blocking)return true
+  if(busy){operation++;busy=false;data=null;updatedDetails=[];draft=null}
+  if(draft){draft=null;notice='';render();focus()}else if(initialResource.startsWith('round:')&&resource!==initialResource){roundReturn=resource;resource=initialResource;uncertain=false;void load()}else dispose()
+  return true
+ }
  function reviewSchedule(match:string){
   if(!active()||busy||!onReviewMatch)return
   const returning=initialResource.startsWith('round:')?{resource:initialResource,filter:roundFilter,match}:undefined
@@ -46,50 +52,52 @@ export function openScheduleAcknowledgement(client:SupabaseClient,owner:string,s
   }
   focus()
  }
- async function scheduleSession(){try{return await scenarioOwner(client,owner,active)}catch{throw Error('Sign in again to open this schedule.')}}
- async function readCurrent(expected?:string){
-  const session=await scheduleSession()
-  const response=await send({url:'https://www.tenaceiq.com/api/mobile/first-party/competitions/acknowledgement?'+new URLSearchParams({source,resource}),method:expected?'POST':'GET',
+ async function scheduleSession(valid=active){try{if(!valid())throw Error();return await scenarioOwner(client,owner,valid)}catch{throw Error('Sign in again to open this schedule.')}}
+ async function readCurrent(expected?:string,readResource=resource,valid=active){
+  const session=await scheduleSession(valid)
+  const response=await send({url:'https://www.tenaceiq.com/api/mobile/first-party/competitions/acknowledgement?'+new URLSearchParams({source,resource:readResource}),method:expected?'POST':'GET',
    headers:{Authorization:'Bearer '+session.access_token,'Cache-Control':'no-store',...(expected?{'Content-Type':'application/json'}:{})},...(expected?{data:{revision:expected}}:{}),
    responseType:'json',disableRedirects:true,webFetchExtra:{cache:'no-store'},connectTimeout:12000,readTimeout:30000})
-  await scheduleSession()
-  if(!active())throw Error('Your account changed. Reopen this schedule.')
+  await scheduleSession(valid)
+  if(!valid())throw Error('Your account changed. Reopen this schedule.')
   if(expected&&response.status===409&&response.data?.ok===false&&response.data.scope==='first-party'&&['stale','closed'].includes(response.data.code))throw new ScheduleChangedError()
   if(response.status!==200||response.data?.ok!==true||response.data.scope!=='first-party')throw Error(response.status===403||response.status===404?'This schedule is not available to this account. Ask your captain or organizer to check your connection.':response.status===401?'Sign in again to open this schedule.':response.data?.code==='stale'?'The schedule changed. Check the current details before confirming.':'The confirmation could not be checked. Refresh to verify current access and details.')
-  return readScheduleAcknowledgement(response.data.confirmation,owner,source,resource)
+  return readScheduleAcknowledgement(response.data.confirmation,owner,source,readResource)
  }
  async function load(expected?:string){
   if(!active()||busy)return
-  const previous=data
-  busy=true;failed=false;draft=null;notice=expected?'Saving your confirmation…':'Checking the current schedule…';render()
+  const previous=data,readResource=resource,attempt=++operation,valid=()=>active()&&operation===attempt&&resource===readResource
+  busy=true;blocking=!!expected;failed=false;draft=null;notice=expected?'Saving your confirmation…':'Checking the current schedule…';render()
   try{
    let fresh:ScheduleAcknowledgement|RoundAcknowledgements,changed=false
-   try{fresh=await readCurrent(expected)}catch(error){
+   try{fresh=await readCurrent(expected,readResource,valid)}catch(error){
     if(!(error instanceof ScheduleChangedError))throw error
-    changed=true;data=null;notice='The schedule changed. Checking the latest details…';render()
-    fresh=await readCurrent()
+    if(!valid())return
+    changed=true;blocking=false;data=null;notice='The schedule changed. Checking the latest details…';render()
+    fresh=await readCurrent(undefined,readResource,valid)
    }
-   if(!active())return
+   if(!valid())return
    updatedDetails=scheduleDetailUpdates(previous,fresh);data=fresh;uncertain=false
    notice=changed?'The schedule changed. Review the latest details below.':expected?'round' in fresh||!fresh.acknowledged?'Your confirmation was not verified. Check the current details.':'Your confirmation is saved for these details.'+(source==='practice'?' Your RSVP is unchanged.':''):''
-  }catch(error){if(active()){failed=true;uncertain=!!expected||uncertain;data=null;updatedDetails=[];notice=error instanceof Error?error.message:'Schedule unavailable.'}}
-  finally{if(active()){busy=false;render();focusLoaded()}}
+  }catch(error){if(valid()){failed=true;uncertain=!!expected||uncertain;data=null;updatedDetails=[];notice=error instanceof Error?error.message:'Schedule unavailable.'}}
+  finally{if(valid()){busy=false;blocking=false;render();focusLoaded()}}
  }
  async function shareFollowup(copy:boolean){
   if(!draft||busy||!active())return
-  const reviewed=draft;busy=true;failed=false;notice='Checking the current details and confirmation…';render()
+  const reviewed=draft,readResource=resource,attempt=++operation,valid=()=>active()&&operation===attempt&&resource===readResource
+  busy=true;blocking=true;failed=false;notice='Checking the current details and confirmation…';render()
   try{
-   const result=await reviewedConfirmationFollowup(reviewed,async()=>{const fresh=await readCurrent();if('round' in fresh)throw Error('Reopen the match.');return fresh},active,async message=>{
-    await scheduleSession()
+   const result=await reviewedConfirmationFollowup(reviewed,async()=>{const fresh=await readCurrent(undefined,readResource,valid);if('round' in fresh)throw Error('Reopen the match.');return fresh},valid,async message=>{
+    await scheduleSession(valid)
     if(copy)await Clipboard.write({string:message.text})
     else await Share.share({title:'Tennis schedule details',text:message.text,dialogTitle:'Choose who to follow up with'})
    })
-   if(!active())return
+   if(!valid())return
    updatedDetails=scheduleDetailUpdates(data,result.item);data=result.item
    if(!result.done){draft=null;notice='The schedule or confirmation status changed. Review the current details before preparing another message.'}
    else notice=copy?'Message copied. Choose the recipient before sending.':'Share sheet closed. Check your chosen conversation for delivery.'
-  }catch{if(active()){draft=null;data=null;updatedDetails=[];failed=true;notice='The current details could not be verified or sharing did not finish. Refresh before trying again.'}}
-  finally{if(active()){busy=false;render();focus()}}
+  }catch{if(valid()){draft=null;data=null;updatedDetails=[];failed=true;notice='The current details could not be verified or sharing did not finish. Refresh before trying again.'}}
+  finally{if(valid()){busy=false;blocking=false;render();focus()}}
  }
  function groups(item:ScheduleAcknowledgement){
   const needed=item.groups.filter(g=>g.linked&&!g.acknowledged),unlinked=item.groups.filter(g=>!g.linked),confirmed=item.groups.filter(g=>g.linked&&g.acknowledged)
@@ -133,9 +141,9 @@ export function openScheduleAcknowledgement(client:SupabaseClient,owner:string,s
  function render(){
   if(!active())return
   const body=draft?followupPreview():data?'round' in data?round(data):single(data):''
-  dialog.innerHTML=`<header class="competition-header"><button type="button" class="secondary" data-ack-back ${busy?'disabled':''}>${html(draft?'Back':initialResource.startsWith('round:')&&resource!==initialResource?'Back to round':options.returnLabel||'Back')}</button><button type="button" class="secondary" data-ack-refresh ${busy?'disabled':''}>${uncertain?'Check saved confirmation':'Refresh'}</button></header><div class="competition-hero"><small>Schedule readiness</small><h2 tabindex="-1">${draft?(draft.linked?'Review reminder':'Review schedule details'):data&&'round' in data?'Upcoming round readiness':'Schedule confirmations'}</h2></div><p role="${failed?'alert':'status'}">${html(notice)}</p>${body}`
-  dialog.querySelector('[data-ack-back]')?.addEventListener('click',back)
-  dialog.querySelector('[data-ack-refresh]')?.addEventListener('click',()=>{void load()})
+  dialog.innerHTML=`<header class="competition-header"><button type="button" class="secondary" data-ack-back ${blocking?'disabled':''}>${html(draft?'Back':initialResource.startsWith('round:')&&resource!==initialResource?'Back to round':options.returnLabel||'Back')}</button><button type="button" class="secondary" data-ack-refresh ${busy?'disabled':''}>${uncertain?'Check saved confirmation':'Refresh'}</button></header><div class="competition-hero"><small>Schedule readiness</small><h2 tabindex="-1">${draft?(draft.linked?'Review reminder':'Review schedule details'):data&&'round' in data?'Upcoming round readiness':'Schedule confirmations'}</h2></div><p role="${failed?'alert':'status'}">${html(notice)}</p>${body}`
+  dialog.querySelector<HTMLButtonElement>('[data-ack-back]')?.addEventListener('click',event=>{const button=event.currentTarget as HTMLButtonElement;if(button.isConnected&&dialog.contains(button))back()})
+  dialog.querySelector<HTMLButtonElement>('[data-ack-refresh]')?.addEventListener('click',event=>{const button=event.currentTarget as HTMLButtonElement;if(button.isConnected&&dialog.contains(button))void load()})
   dialog.querySelector<HTMLButtonElement>('[data-ack-schedule]')?.addEventListener('click',event=>{const button=event.currentTarget as HTMLButtonElement;if(button.isConnected&&dialog.contains(button)&&data&&!('round' in data)&&data.manager)reviewSchedule(data.resource)})
   dialog.querySelectorAll<HTMLButtonElement>('[data-ack-round-schedule]').forEach(button=>{button.disabled=busy;button.onclick=()=>{
    if(!active()||busy||!button.isConnected||!dialog.contains(button)||!data||!('round' in data)||!onReviewMatch)return
