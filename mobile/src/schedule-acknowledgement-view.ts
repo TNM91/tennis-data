@@ -92,16 +92,39 @@ export function openScheduleAcknowledgement(client:SupabaseClient,owner:string,s
    <p>${terminal?'Update any saved external calendar event separately.':'This confirms the schedule only. Your RSVP, availability, lineup and score stay unchanged. Update any saved external calendar event separately.'}</p>
    ${item.canAcknowledge&&item.open&&!item.acknowledged?`<button type="button" data-ack-confirm ${busy||uncertain?'disabled':''}>Confirm these details</button>`:''}${item.manager&&source==='league'&&!item.open&&!terminal&&onReviewMatch?'<button type="button" class="secondary" data-ack-schedule>Review match schedule</button>':''}${item.manager&&!terminal?groups(item):''}`
  }
+ function round(item:RoundAcknowledgements){
+  if(!item.round.length)return `<p>${html(item.title)}</p><p>No upcoming published matches were found.</p>`
+  const rows=item.round.map((match,index)=>{
+   const s=match.snapshot,terminal=!match.open&&['completed','cancelled'].includes(s.status)
+   const incomplete=!match.open||!isValidCalendarDate(s.date)||!s.time||!s.facility.trim()||!s.court?.trim()
+   const linked=match.groups.filter(group=>group.linked),confirmed=linked.filter(group=>group.acknowledged).length,unlinked=match.groups.length-linked.length
+   const attention=!terminal&&(incomplete||!linked.length||confirmed<linked.length||unlinked>0)
+   const status=terminal?s.status==='cancelled'?'Match cancelled':'Match complete':incomplete?'Schedule details needed':!match.groups.length?'Connect entry contacts':confirmed<linked.length?'Waiting for confirmations':unlinked?'Separate follow-up needed':'Linked contacts confirmed'
+   return {match,index,s,terminal,incomplete,linked,confirmed,unlinked,attention,status}
+  })
+  return `<div class="schedule-round-summary"><strong>${html(item.title)}</strong><p>Needs attention: ${rows.filter(row=>row.attention).length} of ${rows.length} ${rows.length===1?'match':'matches'}.</p><small>Schedule details only; check availability and lineups separately.</small></div><ul class="event-day-list">${rows.map(({match,index,s,terminal,incomplete,linked,confirmed,unlinked,status})=>{
+   const when=[isValidCalendarDate(s.date)?formatCalendarDay(s.date):terminal?'Date not set':'Date needed',s.time?formatTournamentEventTime(s.time):terminal?'Time not set':'Time needed',s.zone||''].filter(Boolean).join(' · ')
+   const coverage=terminal?'No schedule confirmation is needed.':incomplete?'':!match.groups.length?'Connect the captains or entry contacts in your league.':`${linked.length?confirmed+' of '+linked.length+' linked '+(linked.length===1?'contact':'contacts')+' confirmed.':''}${unlinked?' '+unlinked+' '+(unlinked===1?'contact needs':'contacts need')+' separate follow-up.':''}`.trim()
+   return `<li data-round-match="${html(match.resource)}"><strong>${html(match.title)}</strong><span>${status}</span><small>${html(when)}</small><small>${html(s.facility.trim()||(terminal?'Venue not set':'Venue needed'))} · ${html(s.court?.trim()||(terminal?'Court not assigned':'Court needed'))}</small>${coverage?`<p>${coverage}</p>`:''}${!terminal&&incomplete&&match.manager&&onReviewMatch?`<button type="button" data-ack-round-schedule="${index}">Complete schedule<span class="sr-only"> ${html(match.title)}</span></button>`:''}<button type="button" class="secondary" data-ack-match="${index}">${terminal||incomplete?'Review details':'Review confirmations'}<span class="sr-only"> ${html(match.title)}</span></button></li>`
+  }).join('')}</ul>${item.more?'<p>Showing the next 25 matches. Open Schedule for later rounds.</p>':''}`
+ }
  function followupPreview(){
   if(!draft)return ''
   return `<p>For <strong>${html(draft.name)}</strong></p><pre class="schedule-followup-preview">${html(draft.text)}</pre><p>${draft.linked?'Choose this player or entry contact when you share. Only this message is included.':'This contact has no linked app account. Ask for a reply separately; app confirmation counts will not change.'}</p><div class="schedule-followup-actions"><button type="button" data-ack-copy ${busy?'disabled':''}>Copy message</button><button type="button" class="secondary" data-ack-share ${busy?'disabled':''}>Share message</button></div>`
  }
  function render(){
   if(!active())return
-  dialog.innerHTML=`<header class="competition-header"><button type="button" class="secondary" data-ack-back ${busy?'disabled':''}>${html(draft?'Back':initialResource.startsWith('round:')&&resource!==initialResource?'Back to round':options.returnLabel||'Back')}</button><button type="button" class="secondary" data-ack-refresh ${busy?'disabled':''}>${uncertain?'Check saved confirmation':'Refresh'}</button></header><div class="competition-hero"><small>Schedule readiness</small><h2 tabindex="-1">${draft?(draft.linked?'Review reminder':'Review schedule details'):data&&'round' in data?'Upcoming round readiness':'Schedule confirmations'}</h2></div><p role="${failed?'alert':'status'}">${html(notice)}</p>${draft?followupPreview():data?'round' in data?`<p>${html(data.title)}</p><ul class="event-day-list">${data.round.map((match,index)=>`<li><strong>${html(match.title)}</strong><p>${html(isValidCalendarDate(match.snapshot.date)?formatCalendarDay(match.snapshot.date):'Date needed')} · ${!match.open?'Schedule details need attention':match.groups.filter(g=>g.acknowledged).length+'/'+match.groups.filter(g=>g.linked).length+' linked contacts confirmed'}${match.groups.some(g=>!g.linked)?' · Separate follow-up needed':''}</p><button type="button" class="secondary" data-ack-match="${index}">Review confirmations<span class="sr-only"> ${html(match.title)}</span></button></li>`).join('')}</ul>${!data.round.length?'<p>No upcoming published matches were found.</p>':''}${data.more?'<p>Showing the next 25 matches. Open Schedule for later rounds.</p>':''}`:single(data):''}`
+  const body=draft?followupPreview():data?'round' in data?round(data):single(data):''
+  dialog.innerHTML=`<header class="competition-header"><button type="button" class="secondary" data-ack-back ${busy?'disabled':''}>${html(draft?'Back':initialResource.startsWith('round:')&&resource!==initialResource?'Back to round':options.returnLabel||'Back')}</button><button type="button" class="secondary" data-ack-refresh ${busy?'disabled':''}>${uncertain?'Check saved confirmation':'Refresh'}</button></header><div class="competition-hero"><small>Schedule readiness</small><h2 tabindex="-1">${draft?(draft.linked?'Review reminder':'Review schedule details'):data&&'round' in data?'Upcoming round readiness':'Schedule confirmations'}</h2></div><p role="${failed?'alert':'status'}">${html(notice)}</p>${body}`
   dialog.querySelector('[data-ack-back]')?.addEventListener('click',back)
   dialog.querySelector('[data-ack-refresh]')?.addEventListener('click',()=>{void load()})
   dialog.querySelector('[data-ack-schedule]')?.addEventListener('click',()=>{if(!busy&&data&&!('round' in data)&&data.manager&&onReviewMatch){const match=data.resource;dispose();onReviewMatch(match)}})
+  dialog.querySelectorAll<HTMLButtonElement>('[data-ack-round-schedule]').forEach(button=>{button.disabled=busy;button.onclick=()=>{
+   if(!active()||busy||!data||!('round' in data)||!onReviewMatch)return
+   const match=data.round[Number(button.dataset.ackRoundSchedule)]
+   if(!match?.manager||['completed','cancelled'].includes(match.snapshot.status))return
+   dispose();onReviewMatch(match.resource)
+  }})
   dialog.querySelector('[data-ack-copy]')?.addEventListener('click',()=>{void shareFollowup(true)})
   dialog.querySelector('[data-ack-share]')?.addEventListener('click',()=>{void shareFollowup(false)})
   dialog.querySelectorAll<HTMLButtonElement>('[data-ack-filter]').forEach(button=>{button.onclick=()=>{if(busy)return;const selected=button.dataset.ackFilter;if(selected==='all'||selected==='needed'||selected==='unlinked'||selected==='confirmed'){filter=selected;render();dialog.querySelector<HTMLElement>('[data-ack-filter="'+filter+'"]')?.focus({preventScroll:true})}}})

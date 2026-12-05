@@ -7,13 +7,27 @@ import {competitionOwner as owner,competitionSnapshot,competitionDetail} from '.
 import type {ScenarioSend} from '../../mobile/src/captain-scenarios-data'
 const id=(n:number)=>'20000000-0000-4000-8000-'+String(n).padStart(12,'0')
 const leagueId='tiq-native-league-'+id(1),practiceId=id(8),scope={teamName:'Baseline Aces',leagueName:'Private team '+id(9),flight:'4.0'}
-const state={active:true,owner,writes:0,confirmation:'',time:'18:30',release:()=>{},hold:false,court:'',extraConfirmed:false,contactConfirmed:false,ackReads:0,practiceStatus:'confirmed' as 'confirmed'|'cancelled'}
+const state={active:true,owner,writes:0,confirmation:'',time:'18:30',release:()=>{},hold:false,court:'',extraConfirmed:false,contactConfirmed:false,ackReads:0,practiceStatus:'confirmed' as 'confirmed'|'cancelled',roundMode:'single' as 'single'|'mixed'|'later'|'empty'|'full'|'confirmed',roundMore:false}
 const client={auth:{getSession:async()=>({data:{session:{user:{id:state.owner},access_token:'fixture-only'}}})}} as unknown as SupabaseClient
 const match={id:id(2),date:'2099-12-12',time:'18:30',facility:'Northside Tennis Club',court:'',a:'Baseline Aces',b:'Rally Crew',status:'coordinator_set',duration:120,aId:id(3),bId:id(4),venueId:id(5),version:'2026-12-04T10:00:00Z'}
 const schedule:LeagueScheduleReview={owner,leagueId,name:'Northside Winter League',format:'team',zone:'America/Chicago',startsOn:'2099-12-01',endsOn:'2099-12-31',defaultTime:'18:30',defaultVenueId:id(5),entries:[{id:id(3),name:match.a},{id:id(4),name:match.b}],venues:[{id:id(5),name:'Northside Tennis Club',detail:'123 Court Drive'}],matches:[match]}
 function acknowledgement(source:'league'|'practice',resource:string):ScheduleAcknowledgement{
  const practice=source==='practice',confirmed=state.confirmation===state.time
  return {owner,source,resource,title:practice?'Friday practice':match.a+' vs '+match.b,revision:'1'.repeat(32),snapshot:{date:'2099-12-12',time:state.time,endTime:'20:00',facility:match.facility,zone:'America/Chicago',status:practice?state.practiceStatus:'coordinator_set',...(!practice?{court:state.court}:{})},open:practice?state.practiceStatus!=='cancelled':!!state.court,canAcknowledge:practice,manager:!practice,acknowledged:practice&&confirmed,previouslyAcknowledged:practice&&!!state.confirmation,acknowledgedAt:practice&&confirmed?'2026-12-04T12:00:00Z':null,groups:practice?[]:[{name:match.a,linked:true,acknowledged:state.contactConfirmed},{name:match.b,linked:false,acknowledged:false},...(state.extraConfirmed?[{name:'Topspin Crew',linked:true,acknowledged:true}]:[])]}
+}
+function roundMatches():ScheduleAcknowledgement[]{
+ const base=acknowledgement('league',match.id),complete={...base,open:true,snapshot:{...base.snapshot,court:'Court 3'}}
+ const settled={...complete,groups:complete.groups.map(group=>({...group,linked:true,acknowledged:true}))}
+ if(state.roundMode==='empty')return []
+ if(state.roundMode==='confirmed')return [settled]
+ if(state.roundMode==='later')return [{...settled,resource:id(11),title:'Court Kings vs Baseline Crew'},base]
+ if(state.roundMode==='full')return Array.from({length:25},(_,index)=>({...base,resource:id(100+index),title:'Match '+(index+1)}))
+ if(state.roundMode!=='mixed')return [base]
+ return [base,
+  {...complete,resource:id(11),title:'Northside vs Southside',groups:[{name:'Northside',linked:true,acknowledged:false},{name:'Southside',linked:true,acknowledged:true}]},
+  {...complete,resource:id(12),title:'Spin Crew vs Net Set',groups:[{name:'Spin Crew',linked:false,acknowledged:false},{name:'Net Set',linked:false,acknowledged:false}]},
+  {...settled,resource:id(13),title:'Court Kings vs Baseline Crew'},
+  {...complete,resource:id(14),title:'Topspin vs Rally',groups:[]}]
 }
 const send:ScenarioSend=async options=>{
  const u=new URL(options.url),p=u.searchParams;let data:unknown
@@ -22,7 +36,7 @@ const send:ScenarioSend=async options=>{
   if(state.hold)await new Promise<void>(resolve=>state.release=resolve)
   if(options.method==='POST'){state.writes++;state.confirmation=state.time}
   const source=p.get('source') as 'league'|'practice',resource=p.get('resource')!
-  data={ok:true,scope:'first-party',confirmation:resource.startsWith('round:')?{owner,source,resource,title:schedule.name,round:[acknowledgement('league',match.id)],more:false}:acknowledgement(source,resource)}
+  data={ok:true,scope:'first-party',confirmation:resource.startsWith('round:')?{owner,source,resource,title:schedule.name,round:roundMatches(),more:state.roundMore}:source==='league'?roundMatches().find(item=>item.resource===resource)??acknowledgement(source,resource):acknowledgement(source,resource)}
  }else if(u.pathname.endsWith('/schedule'))data={ok:true,...schedule,releaseScope:'first-party'}
  else if(u.pathname.endsWith('/practices')){
   if(options.method!=='GET')throw Error('Unexpected RSVP write')

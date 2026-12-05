@@ -8,6 +8,8 @@ The league overview flags upcoming fixtures with missing dates, start times or v
 
 For a published native league, **Review round readiness** loads the next 25 attested scheduled fixtures and current confirmations from linked captains or entry contacts. It distinguishes missing court assignments and unlinked contacts. An incomplete match opens its exact scheduler; confirmations do not stand in for RSVP, availability or a lineup. Later rounds remain accessible through Schedule.
 
+The league owner's round view shows each match's time, time zone, venue and court, with a count of the displayed matches needing attention. It distinguishes incomplete schedules, pending confirmations, separate follow-up for unlinked contacts, missing entry contacts and confirmed linked contacts. It never treats zero linked contacts as a confirmed schedule. **Complete schedule** opens the existing scheduler for that exact match directly, without an intermediate confirmation read or a save. **Review details** and **Review confirmations** keep the existing nested return to the round. Chronological order and the next-25 limit stay unchanged. The API already excludes cancelled and completed fixtures from this upcoming list; match-level links continue to explain their closed state. No API, schema, notification or recurring work changes are needed.
+
 ## Tournament event day and entry desk
 
 From Tournament Desk → an owned published event → Draw & courts, **Event day & entries** opens:

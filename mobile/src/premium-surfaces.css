@@ -3408,6 +3408,9 @@ body[data-screen] :is(.captain-home>select,.match-center-players select):focus-v
 :is(.event-day-dialog,.weather-delay-dialog) label.event-day-check { display:grid;grid-template-columns:24px minmax(0,1fr);align-items:start;gap:12px;min-block-size:44px; }
 .event-day-check input[type=checkbox] { inline-size:22px;block-size:22px;min-inline-size:22px;margin:3px 0 0;accent-color:var(--premium-lime); }
 .schedule-ack-dialog { font-family:var(--font-geist-sans,system-ui,sans-serif); }
+.schedule-round-summary { display:grid;gap:6px;margin:12px 0; }
+.schedule-round-summary p { margin:0; }
+.schedule-round-summary small { color:var(--premium-copy);font-size:.8rem;line-height:1.4; }
 .schedule-ack-details { margin:16px 0;padding:12px 0;border-block:1px solid var(--premium-line); }
 .schedule-ack-details>div { display:grid;gap:6px;margin:0 0 12px; }
 .schedule-ack-details dt { display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 8px;color:var(--premium-copy);font-size:.875rem; }
