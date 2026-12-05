@@ -19,6 +19,12 @@ TenAceIQ uses Vercel Git deployments and GitHub Actions checks.
 6. Merge to `master` for one Git production deployment. Do not manually deploy the same change before merging. Wait for the existing build instead of starting another.
 7. Run one bounded live smoke of affected behavior and review recent errors. Repeat only when a failure or new evidence warrants it.
 
+## Browser schedule confirmations
+
+The browser fallback for shared reminders uses the same confirmation view as TestFlight 369. Ship `schedule-confirmation-entry.tsx`, its CSS module and `mobile/src/schedule-acknowledgement-view.ts` together: the shared view's optional ninth argument is now `{className?, returnLabel?}`. The web entry closes back to **Open schedule details**, preserving focus. Current time, venue and court changes are marked while the sheet is open; cancelled and completed events stop requesting confirmations. A stale save performs one authenticated read and waits for a fresh explicit confirmation, while lost replies are checked without repeating the save. RSVP, availability, lineup and score records remain separate.
+
+Both phone engines run the browser-only link suite and the connected captain/player API/SQL suite in the existing browser CI lane. They use synthetic accounts, local PGlite and blocked external requests; screenshots retain the existing three-day limit. The added SQL step reuses installed browsers and keeps the lane's 30-minute cap. Production smoke uses the signed-out route and anonymous API boundary, with no customer writes. This web release requires no new API, migration, store build or App Review selection change.
+
 ## Required Checks
 
 - GitHub CI: `Verify` and `TIQ Schema Audit`.
