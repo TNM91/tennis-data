@@ -92,6 +92,14 @@ test('captain reminder → player → real API/SQL → captain coverage, includi
   await ack(captain.page).getByRole('button',{name:'Confirmed (1)',exact:true}).click()
   await expect(ack(captain.page).locator('.event-day-list')).toContainText('Morgan Serve')
   await expect(ack(captain.page).locator('[data-ack-followup]')).toHaveCount(0)
+  for(const [label,word] of [['Needs confirmation (0)','confirmation'],['Unlinked (1)','Unlinked'],['Confirmed (1)','Confirmed']]){
+   const readable=await ack(captain.page).getByRole('button',{name:label,exact:true}).evaluate((element,word)=>{
+    const text=element.firstChild!,start=text.textContent!.indexOf(word),range=document.createRange()
+    range.setStart(text,start);range.setEnd(text,start+word.length)
+    return range.getClientRects().length===1&&element.scrollWidth<=element.clientWidth
+   },word)
+   expect(readable,'Filter words must stay intact at enlarged text: '+label).toBe(true)
+  }
   expect(await ack(player.page).evaluate(element=>element.scrollWidth<=element.clientWidth)).toBe(true)
   await ack(captain.page).screenshot({path:info.outputPath('captain-confirmed-320.png')})
   await fixture.reschedule('20:00')

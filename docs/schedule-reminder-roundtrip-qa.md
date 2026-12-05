@@ -20,3 +20,7 @@ npx playwright test --config tests/playwright.competition-operations.config.ts m
 ```
 
 This verifies API/SQL integration and app/browser behavior, not a physical iPhone, real Supabase sign-in, native share-sheet delivery, or OS link association. External links use the existing browser fallback. The shipped build 368 package was separately verified against its tested JavaScript. No production code or data change, deployment, migration, or TestFlight upload is needed to add this verification.
+
+## Readability follow-up
+
+The 320px enlarged-text screenshot exposed mid-word breaks in the browser confirmation filters. A separate local CSS fix gives the filters enough width and wraps between whole words. The connected test checks actual text ranges for "confirmation", "Unlinked" and "Confirmed", including horizontal overflow, in both browser engines. This browser styling fix is queued for a later web release; it was not deployed during this verification pass. TestFlight build 368 and Apple's submission remain untouched.
