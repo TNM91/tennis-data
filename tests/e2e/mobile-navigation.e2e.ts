@@ -3636,6 +3636,98 @@ for(const width of [320,390])test(`captain assignment follow-ups target the righ
  expect(await page.evaluate(()=>(window as unknown as {firstPartyTeamFixture:{posts:string[]}}).firstPartyTeamFixture.posts)).toEqual([])
 })
 
+for(const change of ['resolved request','resolved availability','publication','private lineup','match','cancellation','captain access','failed replies'] as const)test(`captain court handoff rechecks ${change} before editing`,async({page})=>{
+ const {match}=await openCaptainAssignmentFollowups(page)
+ const player=change==='resolved availability'?'Casey':'Alex'
+ await page.evaluate(change=>{
+  const fixture=(window as unknown as {manualScheduleFixture:AvailabilityFollowupFixture}).manualScheduleFixture
+  const alex='10000000-0000-4000-8000-000000000001',casey='10000000-0000-4000-8000-000000000002',riley='22222222-2222-4222-8222-222222222222',morgan='77777777-7777-4777-8777-777777777777'
+  if(change==='resolved request')fixture.lineupReplies[alex]={id:'99999999-9999-4999-8999-999999999999',version:fixture.publishedLineup!.version,choice:'confirmed'}
+  else if(change==='resolved availability')fixture.caseyChoice='in'
+  else if(change==='publication'){
+   fixture.publishedLineup={version:'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',courts:[{format:'singles',players:[alex]},{format:'doubles',players:[casey,riley]}],names:{[alex]:'Alex',[casey]:'Casey',[riley]:'Riley'}}
+   fixture.savedLineup=structuredClone(fixture.publishedLineup)
+   fixture.lineupReplies={[alex]:{id:'99999999-9999-4999-8999-999999999999',version:fixture.publishedLineup.version,choice:'needs_change'}}
+  }else if(change==='private lineup'){
+   fixture.savedLineup={version:'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',courts:[{format:'doubles',players:[alex,morgan]},{format:'singles',players:[riley]}],names:{[alex]:'Alex',[morgan]:'Morgan',[riley]:'Riley'}}
+  }else if(change==='match'){
+   fixture.revision='bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';fixture.nextMatch!.time='20:00';fixture.lineupReplies={}
+  }else if(change==='cancellation'){
+   fixture.nextMatch=null;fixture.revision=null;fixture.publishedLineup=null;fixture.savedLineup=null;fixture.lineupReplies={}
+  }else if(change==='captain access')fixture.captain=false
+  else fixture.failReplies=true
+ },change)
+ await match.getByRole('button',{name:`Review court for ${player}`,exact:true}).click()
+ const feedback=match.getByRole('status')
+ await expect(feedback).toHaveText(change==='resolved request'||change==='resolved availability'
+  ?'This assignment no longer needs a court review. Check the latest responses.'
+  :change==='publication'?'The published lineup changed. Review the latest assignments before changing a court.'
+  :change==='private lineup'?'The private lineup changed. Review your saved edits before changing this court.'
+  :change==='match'||change==='cancellation'?'The match changed. Reload to review the latest details before changing a court.'
+  :change==='captain access'?'Captain access could not be confirmed. Reload the match.':'Availability couldn’t load. Reload the match.')
+ await expect(feedback).toBeFocused();await expect(feedback).toBeInViewport()
+ await expect(match.getByRole('region',{name:'Available replacements',exact:true})).toHaveCount(0)
+ await expect(match.locator('[data-match-lineup]')).toHaveCount(0)
+ await expectNoAvailabilityFollowupWrites(page)
+ if(change==='resolved request'||change==='resolved availability'){
+  await expect(match.getByRole('button',{name:`Review court for ${player}`,exact:true})).toHaveCount(0)
+  await expect(match.getByRole('group',{name:'Assignment response view',exact:true})).toContainText('Needs attention (2)')
+ }else if(change==='publication'||change==='private lineup'){
+  await match.getByRole('button',{name:'Review court for Alex',exact:true}).click()
+  const picker=match.getByRole('region',{name:'Available replacements',exact:true})
+  await expect(picker.getByRole('heading',{name:change==='publication'?'Singles 1 · Player 1':'Doubles 1 · Player 1',exact:true})).toBeFocused()
+  if(change==='private lineup')await expect(picker).toContainText('Partner stays · Morgan')
+  await expectNoAvailabilityFollowupWrites(page)
+ }else if(change==='match'||change==='cancellation'){
+  await match.getByRole('button',{name:'Reload match',exact:true}).click()
+  await expect(match).toContainText(change==='cancellation'?'No upcoming match is scheduled.':'Topspin Club')
+  await expectNoAvailabilityFollowupWrites(page)
+ }else if(change==='failed replies'){
+  await page.evaluate(()=>{(window as unknown as {manualScheduleFixture:AvailabilityFollowupFixture}).manualScheduleFixture.failReplies=false})
+  await match.getByRole('button',{name:'Reload match',exact:true}).click()
+  await match.getByRole('button',{name:'Review court for Alex',exact:true}).click()
+  await expect(match.getByRole('region',{name:'Available replacements',exact:true})).toBeVisible()
+  await expectNoAvailabilityFollowupWrites(page)
+ }
+})
+
+test('captain court handoff ignores detached and disabled controls and makes one bounded check',async({page})=>{
+ const {match}=await openCaptainAssignmentFollowups(page)
+ await page.evaluate(()=>Object.assign(window,{oldCourtReview:document.querySelector('[data-review-lineup-player="10000000-0000-4000-8000-000000000001"]')}))
+ await match.getByRole('button',{name:'Reload match',exact:true}).click()
+ const current=match.getByRole('button',{name:'Review court for Alex',exact:true})
+ await expect(current).toBeEnabled()
+ const before=await page.evaluate(()=>(window as unknown as {manualScheduleFixture:{matchReads:{schedule:number;replies:number}}}).manualScheduleFixture.matchReads)
+ await page.evaluate(()=>{
+  (window as unknown as {oldCourtReview:HTMLButtonElement}).oldCourtReview.click()
+  const button=document.querySelector<HTMLButtonElement>('[data-review-lineup-player="10000000-0000-4000-8000-000000000001"]')!
+  button.disabled=true;button.dispatchEvent(new MouseEvent('click'));button.disabled=false
+ })
+ await expect(current).toBeEnabled()
+ await expect(match.getByRole('region',{name:'Available replacements',exact:true})).toHaveCount(0)
+ expect(await page.evaluate(()=>(window as unknown as {manualScheduleFixture:{matchReads:object}}).manualScheduleFixture.matchReads)).toEqual(before)
+ await current.click()
+ await expect(match.getByRole('region',{name:'Available replacements',exact:true}).getByRole('heading',{name:'Doubles 1 · Player 1',exact:true})).toBeFocused()
+ expect(await page.evaluate(()=>(window as unknown as {manualScheduleFixture:{matchReads:object}}).manualScheduleFixture.matchReads)).toEqual({schedule:before.schedule,replies:before.replies+1})
+ await expectNoAvailabilityFollowupWrites(page)
+})
+
+test('captain court handoff discards a delayed check after the account changes',async({page})=>{
+ const {match}=await openCaptainAssignmentFollowups(page)
+ await page.evaluate(()=>{(window as unknown as {manualScheduleFixture:{holdNextReplies:boolean}}).manualScheduleFixture.holdNextReplies=true})
+ await match.getByRole('button',{name:'Review court for Alex',exact:true}).click()
+ await expect.poll(()=>page.evaluate(()=>(window as unknown as {manualScheduleFixture:{releaseNextReplies:unknown}}).manualScheduleFixture.releaseNextReplies!==null)).toBe(true)
+ await page.evaluate(()=>(window as unknown as {switchNavigationOwner:()=>void}).switchNavigationOwner())
+ await expect(match).toHaveCount(0)
+ await page.evaluate(()=>{
+  const fixture=(window as unknown as {manualScheduleFixture:{holdNextReplies:boolean;releaseNextReplies:(()=>void)|null}}).manualScheduleFixture
+  fixture.holdNextReplies=false;fixture.releaseNextReplies?.()
+ })
+ await expect.poll(()=>page.evaluate(()=>(window as unknown as {manualScheduleFixture:{releaseNextReplies:unknown}}).manualScheduleFixture.releaseNextReplies===null)).toBe(true)
+ await expect(page.getByRole('region',{name:'Available replacements',exact:true})).toHaveCount(0)
+ await expectNoAvailabilityFollowupWrites(page)
+})
+
 async function openCaptainCourtSwap(page:Page,width=390){
  const {match,open}=await openCaptainAssignmentFollowups(page,width,false)
  await page.evaluate(()=>{(window as unknown as {manualScheduleFixture:{caseyChoice:string}}).manualScheduleFixture.caseyChoice='in'})
@@ -3643,7 +3735,9 @@ async function openCaptainCourtSwap(page:Page,width=390){
  await open()
  if(width===390)await page.setViewportSize({width,height:568})
  await match.getByRole('button',{name:'Review court for Alex',exact:true}).click()
- return {match,picker:match.getByRole('region',{name:'Available replacements',exact:true}),preview:match.getByRole('region',{name:'Court swap review',exact:true})}
+ const picker=match.getByRole('region',{name:'Available replacements',exact:true})
+ await expect(picker).toBeVisible()
+ return {match,picker,preview:match.getByRole('region',{name:'Court swap review',exact:true})}
 }
 
 for(const width of [320,390])test(`captain court review navigation moves between flagged courts and returns with private edits at ${width}px`,async({page},info)=>{

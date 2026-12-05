@@ -16,7 +16,7 @@ import type {TacticalBoardReference} from '../../lib/tactical/board-reference'
 import {TacticsLibrary} from './coach-tactics-data'
 import {openSharedTactics} from './shared-tactics-view'
 import {ownSharedCourtHtml, teamMatchReadiness, teamReadinessHtml, type ReadinessAction, type TeamMatchSection} from './team-match-readiness'
-import {availableLineupReserves,lineupAvailabilityFollowup,lineupConfirmationReminder,lineupPublicationHtml,lineupPublishPreviewHtml,setLineupResponseView,type LineupResponseView} from './team-lineup-publication'
+import {availableLineupReserves,lineupAvailabilityFollowup,lineupConfirmationReminder,lineupConfirmationSummary,lineupPublicationHtml,lineupPublishPreviewHtml,setLineupResponseView,type LineupResponseView} from './team-lineup-publication'
 import {lineupReplacementContext,lineupReplacementHtml,lineupReplacementTarget,replaceLineupPlayer,type LineupReplacementTarget} from './team-lineup-replacement'
 import {lineupSwapContext,lineupSwapReviewHtml,swapLineupPlayers,type LineupSwapReview} from './team-lineup-swap'
 import {privateCourtReviewNavigationHtml,privateLineupReview,privateLineupReviewHtml} from './team-lineup-private-review'
@@ -875,9 +875,43 @@ export function openTeamNextMatch(client:SupabaseClient,owner:string,room:TeamMa
     }
    }
   }
+  const reviewAssignmentCourt=async(profileId:string)=>{
+   if(!active()||!captain||busy||pending||pendingReply||pendingLineup||pendingConfirmation||!schedule?.revision||!schedule.nextMatch||!replies?.sharedLineup)return
+   if(!lineupConfirmationSummary(replies).rows.some(row=>row.id===profileId&&row.status==='review'))return
+   const revision=schedule.revision,version=replies.sharedLineup.version,privateVersion=replies.savedLineup?.version??null
+   let ready=false
+   busy=true;notice='Checking this court and the latest replies…';render()
+   try{
+    // This endpoint checks the current schedule revision before returning replies.
+    const latest=await teamMatchRepliesRequest(client,owner,active,room,revision)
+    if(!active())return
+    replies=latest;needsRecheck=false
+    if(!latest?.lineupRoster){schedule=null;replies=null;notice='Captain access could not be confirmed. Reload the match.';return}
+    if(latest.sharedLineup?.version!==version){changed=true;notice='The published lineup changed. Review the latest assignments before changing a court.';return}
+    if(latest.lineupReplies===undefined){replies=null;notice='Assignment responses could not be checked. Reload the match.';return}
+    if((latest.savedLineup?.version??null)!==privateVersion){changed=true;notice='The private lineup changed. Review your saved edits before changing this court.';return}
+    const assignment=lineupConfirmationSummary(latest).rows.find(row=>row.id===profileId)
+    if(assignment?.status==='unknown'){notice='This player’s assignment could not be checked. Reload the match.';return}
+    if(assignment?.status!=='review'){changed=true;notice='This assignment no longer needs a court review. Check the latest responses.';return}
+    ready=true
+   }catch(cause){
+    if(!active())return
+    replies=null
+    if(cause instanceof TeamNextMatchError&&cause.status===409){
+     changed=true;schedule=null;notice='The match changed. Reload to review the latest details before changing a court.'
+    }else{
+     if(cause instanceof TeamNextMatchError&&cause.status===403)schedule=null
+     notice=cause instanceof TeamNextMatchError?cause.message:'Couldn’t check this court. Reload the match.'
+    }
+   }finally{if(active()){
+    busy=false
+    if(ready){readinessReturn='confirmations';startLineup(profileId)}
+    else{render();focusFeedback()}
+   }}
+  }
   dialog.querySelector('[data-review-private-lineup]')?.addEventListener('click',()=>{readinessReturn='confirmations';startLineup()})
   dialog.querySelectorAll<HTMLButtonElement>('[data-review-lineup-player]').forEach(button=>{button.onclick=()=>{
-   readinessReturn='confirmations';startLineup(button.dataset.reviewLineupPlayer)
+   if(liveButton(button))void reviewAssignmentCourt(button.dataset.reviewLineupPlayer!)
   }})
   dialog.querySelectorAll<HTMLButtonElement>('[data-find-lineup-replacement]').forEach(button=>{button.onclick=()=>{
    if(!active()||!captain||busy||pendingLineup||lineupConflict||!lineup)return
