@@ -8,13 +8,26 @@ import {Clipboard} from '@capacitor/clipboard'
 import {Share} from '@capacitor/share'
 import {confirmationFollowup,reviewedConfirmationFollowup,type ConfirmationFollowup} from './schedule-confirmation-followup'
 
-export function openScheduleAcknowledgement(client:SupabaseClient,owner:string,source:AckSource,initialResource:string,current:()=>boolean,send:ScenarioSend,trigger:HTMLElement,onReviewMatch?:(match:string)=>void,className=''){
+export type ScheduleAcknowledgementOptions={className?:string;returnLabel?:string}
+class ScheduleChangedError extends Error {}
+type UpdatedDetail='when'|'where'|'court'
+function scheduleDetailUpdates(previous:ScheduleAcknowledgement|RoundAcknowledgements|null,next:ScheduleAcknowledgement|RoundAcknowledgements):UpdatedDetail[]{
+ if(!previous||'round' in previous||'round' in next||previous.owner!==next.owner||previous.source!==next.source||previous.resource!==next.resource)return []
+ const before=previous.snapshot,after=next.snapshot,updated:UpdatedDetail[]=[]
+ if((['date','time','endTime','zone'] as const).some(field=>(before[field]||'')!==(after[field]||'')))updated.push('when')
+ if(before.facility!==after.facility)updated.push('where')
+ if((before.court||'')!==(after.court||''))updated.push('court')
+ return updated
+}
+
+export function openScheduleAcknowledgement(client:SupabaseClient,owner:string,source:AckSource,initialResource:string,current:()=>boolean,send:ScenarioSend,trigger:HTMLElement,onReviewMatch?:(match:string)=>void,options:ScheduleAcknowledgementOptions={}){
  const dialog=document.createElement('dialog');dialog.className='captain-lineup-dialog competitions-dialog schedule-ack-dialog';dialog.setAttribute('aria-label','Schedule confirmations')
- if(className)dialog.className+=' '+className
+ if(options.className)dialog.className+=' '+options.className
  let disposed=false,busy=false,resource=initialResource,data:ScheduleAcknowledgement|RoundAcknowledgements|null=null,uncertain=false,failed=false,notice=''
+ let updatedDetails:UpdatedDetail[]=[]
  let filter:'all'|'needed'|'unlinked'|'confirmed'='all',draft:ConfirmationFollowup|null=null
  const active=()=>!disposed&&current(),focus=()=>{dialog.scrollTop=0;dialog.querySelector<HTMLElement>('h2')?.focus({preventScroll:true})}
- const dispose=()=>{if(disposed)return;disposed=true;data=null;draft=null;dialog.remove();if(current()&&trigger.isConnected)trigger.focus({preventScroll:true})}
+ const dispose=()=>{if(disposed)return;disposed=true;data=null;updatedDetails=[];draft=null;dialog.remove();if(current()&&trigger.isConnected)trigger.focus({preventScroll:true})}
  const back=()=>{if(busy)return true;if(draft){draft=null;notice='';render();focus()}else if(initialResource.startsWith('round:')&&resource!==initialResource){resource=initialResource;uncertain=false;void load()}else dispose();return true}
  async function scheduleSession(){try{return await scenarioOwner(client,owner,active)}catch{throw Error('Sign in again to open this schedule.')}}
  async function readCurrent(expected?:string){
@@ -24,18 +37,25 @@ export function openScheduleAcknowledgement(client:SupabaseClient,owner:string,s
    responseType:'json',disableRedirects:true,webFetchExtra:{cache:'no-store'},connectTimeout:12000,readTimeout:30000})
   await scheduleSession()
   if(!active())throw Error('Your account changed. Reopen this schedule.')
+  if(expected&&response.status===409&&response.data?.ok===false&&response.data.scope==='first-party'&&['stale','closed'].includes(response.data.code))throw new ScheduleChangedError()
   if(response.status!==200||response.data?.ok!==true||response.data.scope!=='first-party')throw Error(response.status===403||response.status===404?'This schedule is not available to this account. Ask your captain or organizer to check your connection.':response.status===401?'Sign in again to open this schedule.':response.data?.code==='stale'?'The schedule changed. Check the current details before confirming.':'The confirmation could not be checked. Refresh to verify current access and details.')
   return readScheduleAcknowledgement(response.data.confirmation,owner,source,resource)
  }
  async function load(expected?:string){
   if(!active()||busy)return
+  const previous=data
   busy=true;failed=false;draft=null;notice=expected?'Saving your confirmation…':'Checking the current schedule…';render()
   try{
-   const fresh=await readCurrent(expected)
+   let fresh:ScheduleAcknowledgement|RoundAcknowledgements,changed=false
+   try{fresh=await readCurrent(expected)}catch(error){
+    if(!(error instanceof ScheduleChangedError))throw error
+    changed=true;data=null;notice='The schedule changed. Checking the latest details…';render()
+    fresh=await readCurrent()
+   }
    if(!active())return
-   data=fresh;uncertain=false
-   notice=expected?'round' in fresh||!fresh.acknowledged?'Your confirmation was not verified. Check the current details.':'Your confirmation is saved for these details.':''
-  }catch(error){if(active()){failed=true;uncertain=!!expected||uncertain;data=null;notice=error instanceof Error?error.message:'Schedule unavailable.'}}
+   updatedDetails=scheduleDetailUpdates(previous,fresh);data=fresh;uncertain=false
+   notice=changed?'The schedule changed. Review the latest details below.':expected?'round' in fresh||!fresh.acknowledged?'Your confirmation was not verified. Check the current details.':'Your confirmation is saved for these details.'+(source==='practice'?' Your RSVP is unchanged.':''):''
+  }catch(error){if(active()){failed=true;uncertain=!!expected||uncertain;data=null;updatedDetails=[];notice=error instanceof Error?error.message:'Schedule unavailable.'}}
   finally{if(active()){busy=false;render();focus()}}
  }
  async function shareFollowup(copy:boolean){
@@ -48,10 +68,10 @@ export function openScheduleAcknowledgement(client:SupabaseClient,owner:string,s
     else await Share.share({title:'Tennis schedule details',text:message.text,dialogTitle:'Choose who to follow up with'})
    })
    if(!active())return
-   data=result.item
+   updatedDetails=scheduleDetailUpdates(data,result.item);data=result.item
    if(!result.done){draft=null;notice='The schedule or confirmation status changed. Review the current details before preparing another message.'}
    else notice=copy?'Message copied. Choose the recipient before sending.':'Share sheet closed. Check your chosen conversation for delivery.'
-  }catch{if(active()){draft=null;data=null;failed=true;notice='The current details could not be verified or sharing did not finish. Refresh before trying again.'}}
+  }catch{if(active()){draft=null;data=null;updatedDetails=[];failed=true;notice='The current details could not be verified or sharing did not finish. Refresh before trying again.'}}
   finally{if(active()){busy=false;render();focus()}}
  }
  function groups(item:ScheduleAcknowledgement){
@@ -62,7 +82,31 @@ export function openScheduleAcknowledgement(client:SupabaseClient,owner:string,s
  }
  function single(item:ScheduleAcknowledgement){
   const s=item.snapshot,when=[isValidCalendarDate(s.date)?formatCalendarDay(s.date):'Date not set',s.time?formatTournamentEventTime(s.time):'Time not set',s.endTime?'ends '+formatTournamentEventTime(s.endTime):''].filter(Boolean).join(' · ')
-  return `<p>${html(item.title)}</p><dl class="schedule-ack-details"><div><dt>When</dt><dd>${html(when)}${s.zone?`<small> · ${html(s.zone)}</small>`:''}</dd></div><div><dt>Where</dt><dd>${html(s.facility||'Location not set')}</dd></div>${s.court?`<div><dt>Court</dt><dd>${html(s.court)}</dd></div>`:''}</dl>${s.court===''?'<p>Court assignment needed. Review the schedule before asking for confirmations.</p>':''}<p>${!item.open?'Confirmation is unavailable while the schedule is incomplete or closed.':!item.canAcknowledge?'Review the confirmations from your linked players or entry contacts.':item.acknowledged?'You have confirmed these schedule details.':item.previouslyAcknowledged?'These details changed since your last confirmation. Review the current time and location.':'Review the time and location, then confirm that you have seen these details.'}</p><p>This confirms the schedule only. Your RSVP, availability, lineup and score stay unchanged. Update any saved external calendar event separately.</p>${item.canAcknowledge&&item.open&&!item.acknowledged?`<button type="button" data-ack-confirm ${busy||uncertain?'disabled':''}>Confirm these details</button>`:''}${item.manager&&source==='league'&&!item.open&&!['completed','cancelled'].includes(s.status)&&onReviewMatch?'<button type="button" class="secondary" data-ack-schedule>Review match schedule</button>':''}${item.manager?groups(item):''}`
+  const terminal=!item.open&&['completed','cancelled'].includes(s.status)
+  const stateTitle=(source==='practice'?'Practice':'Match')+(s.status==='cancelled'?' cancelled':' complete')
+  const updated=(field:UpdatedDetail)=>updatedDetails.includes(field)?'<small class="schedule-ack-updated">Updated</small>':''
+  return `${terminal?`<p class="schedule-ack-state"><strong>${stateTitle}</strong><span>No schedule confirmation is needed.</span></p>`:''}<p>${html(item.title)}</p>
+   <dl class="schedule-ack-details"><div><dt>When ${updated('when')}</dt><dd>${html(when)}${s.zone?`<small> · ${html(s.zone)}</small>`:''}</dd></div><div><dt>Where ${updated('where')}</dt><dd>${html(s.facility||'Location not set')}</dd></div>${s.court!==undefined?`<div><dt>Court ${updated('court')}</dt><dd>${html(s.court||'Not assigned')}</dd></div>`:''}</dl>
+   ${s.court===''&&!terminal?'<p>Court assignment needed. Review the schedule before asking for confirmations.</p>':''}
+   ${!terminal?`<p>${!item.open?'Confirmation is unavailable while the schedule is incomplete or closed.':!item.canAcknowledge?'Review the confirmations from your linked players or entry contacts.':item.acknowledged?'You have confirmed these schedule details.':item.previouslyAcknowledged?'These details changed since your last confirmation. Review the current time and location.':'Review the time and location, then confirm that you have seen these details.'}</p>`:''}
+   <p>${terminal?'Update any saved external calendar event separately.':'This confirms the schedule only. Your RSVP, availability, lineup and score stay unchanged. Update any saved external calendar event separately.'}</p>
+   ${item.canAcknowledge&&item.open&&!item.acknowledged?`<button type="button" data-ack-confirm ${busy||uncertain?'disabled':''}>Confirm these details</button>`:''}${item.manager&&source==='league'&&!item.open&&!terminal&&onReviewMatch?'<button type="button" class="secondary" data-ack-schedule>Review match schedule</button>':''}${item.manager&&!terminal?groups(item):''}`
+ }
+ function round(item:RoundAcknowledgements){
+  if(!item.round.length)return `<p>${html(item.title)}</p><p>No upcoming published matches were found.</p>`
+  const rows=item.round.map((match,index)=>{
+   const s=match.snapshot,terminal=!match.open&&['completed','cancelled'].includes(s.status)
+   const incomplete=!match.open||!isValidCalendarDate(s.date)||!s.time||!s.facility.trim()||!s.court?.trim()
+   const linked=match.groups.filter(group=>group.linked),confirmed=linked.filter(group=>group.acknowledged).length,unlinked=match.groups.length-linked.length
+   const attention=!terminal&&(incomplete||!linked.length||confirmed<linked.length||unlinked>0)
+   const status=terminal?s.status==='cancelled'?'Match cancelled':'Match complete':incomplete?'Schedule details needed':!match.groups.length?'Connect entry contacts':confirmed<linked.length?'Waiting for confirmations':unlinked?'Separate follow-up needed':'Linked contacts confirmed'
+   return {match,index,s,terminal,incomplete,linked,confirmed,unlinked,attention,status}
+  })
+  return `<div class="schedule-round-summary"><strong>${html(item.title)}</strong><p>Needs attention: ${rows.filter(row=>row.attention).length} of ${rows.length} ${rows.length===1?'match':'matches'}.</p><small>Schedule details only; check availability and lineups separately.</small></div><ul class="event-day-list">${rows.map(({match,index,s,terminal,incomplete,linked,confirmed,unlinked,status})=>{
+   const when=[isValidCalendarDate(s.date)?formatCalendarDay(s.date):terminal?'Date not set':'Date needed',s.time?formatTournamentEventTime(s.time):terminal?'Time not set':'Time needed',s.zone||''].filter(Boolean).join(' · ')
+   const coverage=terminal?'No schedule confirmation is needed.':incomplete?'':!match.groups.length?'Connect the captains or entry contacts in your league.':`${linked.length?confirmed+' of '+linked.length+' linked '+(linked.length===1?'contact':'contacts')+' confirmed.':''}${unlinked?' '+unlinked+' '+(unlinked===1?'contact needs':'contacts need')+' separate follow-up.':''}`.trim()
+   return `<li data-round-match="${html(match.resource)}"><strong>${html(match.title)}</strong><span>${status}</span><small>${html(when)}</small><small>${html(s.facility.trim()||(terminal?'Venue not set':'Venue needed'))} · ${html(s.court?.trim()||(terminal?'Court not assigned':'Court needed'))}</small>${coverage?`<p>${coverage}</p>`:''}${!terminal&&incomplete&&match.manager&&onReviewMatch?`<button type="button" data-ack-round-schedule="${index}">Complete schedule<span class="sr-only"> ${html(match.title)}</span></button>`:''}<button type="button" class="secondary" data-ack-match="${index}">${terminal||incomplete?'Review details':'Review confirmations'}<span class="sr-only"> ${html(match.title)}</span></button></li>`
+  }).join('')}</ul>${item.more?'<p>Showing the next 25 matches. Open Schedule for later rounds.</p>':''}`
  }
  function followupPreview(){
   if(!draft)return ''
@@ -70,10 +114,17 @@ export function openScheduleAcknowledgement(client:SupabaseClient,owner:string,s
  }
  function render(){
   if(!active())return
-  dialog.innerHTML=`<header class="competition-header"><button type="button" class="secondary" data-ack-back ${busy?'disabled':''}>Back</button><button type="button" class="secondary" data-ack-refresh ${busy?'disabled':''}>${uncertain?'Check saved confirmation':'Refresh'}</button></header><div class="competition-hero"><small>Schedule readiness</small><h2 tabindex="-1">${draft?(draft.linked?'Review reminder':'Review schedule details'):data&&'round' in data?'Upcoming round readiness':'Schedule confirmations'}</h2></div><p role="${failed?'alert':'status'}">${html(notice)}</p>${draft?followupPreview():data?'round' in data?`<p>${html(data.title)}</p><ul class="event-day-list">${data.round.map((match,index)=>`<li><strong>${html(match.title)}</strong><p>${html(isValidCalendarDate(match.snapshot.date)?formatCalendarDay(match.snapshot.date):'Date needed')} · ${!match.open?'Schedule details need attention':match.groups.filter(g=>g.acknowledged).length+'/'+match.groups.filter(g=>g.linked).length+' linked contacts confirmed'}${match.groups.some(g=>!g.linked)?' · Separate follow-up needed':''}</p><button type="button" class="secondary" data-ack-match="${index}">Review confirmations<span class="sr-only"> ${html(match.title)}</span></button></li>`).join('')}</ul>${!data.round.length?'<p>No upcoming published matches were found.</p>':''}${data.more?'<p>Showing the next 25 matches. Open Schedule for later rounds.</p>':''}`:single(data):''}`
+  const body=draft?followupPreview():data?'round' in data?round(data):single(data):''
+  dialog.innerHTML=`<header class="competition-header"><button type="button" class="secondary" data-ack-back ${busy?'disabled':''}>${html(draft?'Back':initialResource.startsWith('round:')&&resource!==initialResource?'Back to round':options.returnLabel||'Back')}</button><button type="button" class="secondary" data-ack-refresh ${busy?'disabled':''}>${uncertain?'Check saved confirmation':'Refresh'}</button></header><div class="competition-hero"><small>Schedule readiness</small><h2 tabindex="-1">${draft?(draft.linked?'Review reminder':'Review schedule details'):data&&'round' in data?'Upcoming round readiness':'Schedule confirmations'}</h2></div><p role="${failed?'alert':'status'}">${html(notice)}</p>${body}`
   dialog.querySelector('[data-ack-back]')?.addEventListener('click',back)
   dialog.querySelector('[data-ack-refresh]')?.addEventListener('click',()=>{void load()})
   dialog.querySelector('[data-ack-schedule]')?.addEventListener('click',()=>{if(!busy&&data&&!('round' in data)&&data.manager&&onReviewMatch){const match=data.resource;dispose();onReviewMatch(match)}})
+  dialog.querySelectorAll<HTMLButtonElement>('[data-ack-round-schedule]').forEach(button=>{button.disabled=busy;button.onclick=()=>{
+   if(!active()||busy||!data||!('round' in data)||!onReviewMatch)return
+   const match=data.round[Number(button.dataset.ackRoundSchedule)]
+   if(!match?.manager||['completed','cancelled'].includes(match.snapshot.status))return
+   dispose();onReviewMatch(match.resource)
+  }})
   dialog.querySelector('[data-ack-copy]')?.addEventListener('click',()=>{void shareFollowup(true)})
   dialog.querySelector('[data-ack-share]')?.addEventListener('click',()=>{void shareFollowup(false)})
   dialog.querySelectorAll<HTMLButtonElement>('[data-ack-filter]').forEach(button=>{button.onclick=()=>{if(busy)return;const selected=button.dataset.ackFilter;if(selected==='all'||selected==='needed'||selected==='unlinked'||selected==='confirmed'){filter=selected;render();dialog.querySelector<HTMLElement>('[data-ack-filter="'+filter+'"]')?.focus({preventScroll:true})}}})

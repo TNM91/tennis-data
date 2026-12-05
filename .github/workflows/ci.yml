@@ -112,6 +112,20 @@ jobs:
       - name: Verify private schedule links and account changes
         run: npx playwright test --config tests/playwright.schedule-confirmation.config.ts --output=.next/schedule-confirmation-results
 
+      - name: Verify browser captain and player confirmations against isolated SQL
+        run: npx playwright test --config tests/playwright.schedule-roundtrip.config.ts --output=.next/schedule-roundtrip-results --reporter=list,github
+
+      - name: Save synthetic browser schedule fixtures
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: browser-schedule-ui-fixtures-${{ github.sha }}
+          path: |
+            .next/schedule-confirmation-results/**/*.png
+            .next/schedule-roundtrip-results/**/*.png
+          if-no-files-found: ignore
+          retention-days: 3
+
       - name: Verify Apple membership loading and recovery
         env:
           PLAYWRIGHT_BASE_URL: http://127.0.0.1:4259
