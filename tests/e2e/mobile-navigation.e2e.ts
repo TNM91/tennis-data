@@ -2995,6 +2995,7 @@ for(const width of [320,390])test(`captain readiness checks published players in
  await expect(match.getByRole('heading',{name:'Published lineup',exact:true})).toBeFocused()
  await match.evaluate(el=>{el.scrollTop=0})
  await expect(ready.locator('[data-match-readiness-state="review"]')).toHaveText('Published lineup needs attention')
+ await expect(ready.locator('[data-match-readiness-state] + p')).toHaveText('1 assigned player is Out.')
  await expect(ready.locator('dl>div').filter({has:page.locator('dt',{hasText:'Published players In'})})).toContainText('1 of 2')
  await expect(ready.getByRole('list',{name:'Assigned players to review'})).toContainText('Casey')
  await expect(ready.getByRole('list',{name:'Assigned players to review'})).not.toContainText('Riley')
@@ -3007,6 +3008,52 @@ for(const width of [320,390])test(`captain readiness checks published players in
  await match.getByRole('button',{name:'Cancel edit',exact:true}).click()
  await expect(ready.getByRole('button',{name:'Review private lineup',exact:true})).toBeFocused()
  expect(await page.evaluate(()=>(window as unknown as {manualScheduleFixture:{lineupWrites:string[]}}).manualScheduleFixture.lineupWrites)).toEqual([])
+})
+
+for(const width of [320,390])test(`captain readiness names current published blockers and clears resolved issues at ${width}px`,async({page},info)=>{
+ await useFirstPartyNavigation(page)
+ await page.setViewportSize({width,height:844})
+ await page.goto(origin+'/?manual-team-schedule=1'+(width===320?'&large=1':''))
+ await page.evaluate(()=>{
+  const alex='10000000-0000-4000-8000-000000000001',casey='10000000-0000-4000-8000-000000000002',riley='22222222-2222-4222-8222-222222222222',morgan='33333333-3333-4333-8333-333333333333',jordan='44444444-4444-4444-8444-444444444444',reserve='66666666-6666-4666-8666-666666666666',version='55555555-5555-4555-8555-555555555555'
+  const names={[alex]:'Alex',[casey]:'Casey',[riley]:'Riley',[morgan]:'Morgan',[jordan]:'Jordan'}
+  Object.assign((window as unknown as {manualScheduleFixture:object}).manualScheduleFixture,{
+   revision:'dddddddd-dddd-4ddd-8ddd-dddddddddddd',caseyChoice:'out',reply:{id:alex,choice:'in'},
+   nextMatch:{opponent:'Topspin Club',date:'2030-06-09',time:'18:00',facility:'Court 2',timeZone:'America/Chicago'},
+   extraPlayers:[{id:morgan,name:'Morgan',choice:'maybe'},{id:jordan,name:'Jordan',choice:null},{id:riley,name:'Riley',choice:'in'},{id:reserve,name:'Private reserve',choice:'out'}],
+   publishedLineup:{version,courts:[{format:'doubles',players:[alex,casey]},{format:'doubles',players:[morgan,jordan]},{format:'singles',players:[riley]}],names},
+   savedLineup:{version:'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',courts:[{format:'doubles',players:[alex,reserve]}],names:{[alex]:'Alex',[reserve]:'Private reserve'}},
+   lineupReplies:Object.fromEntries(Object.keys(names).map(id=>[id,{id,version,choice:id===riley?'needs_change':'confirmed'}])),
+  })
+ })
+ await page.getByRole('navigation',{name:'Main navigation'}).getByRole('button',{name:/^Chats/}).click()
+ await page.getByRole('button',{name:/^Baseline Aces/}).click()
+ await page.locator('.chat-room-options > summary').click();await page.locator('#chat-next-match').click()
+ const match=page.getByRole('dialog',{name:'Next match',exact:true}),ready=match.getByRole('region',{name:'Match readiness',exact:true}),detail=ready.locator('[data-match-readiness-state] + p')
+ await expect(detail).toHaveText('1 assigned player is Out. 1 assigned player is Maybe. Awaiting availability from 1 assigned player. 1 assignment change requested.')
+ await expect(ready).not.toContainText('Private reserve')
+ expect(await ready.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true)
+ await ready.scrollIntoViewIfNeeded()
+ await page.screenshot({path:info.outputPath('captain-published-blockers-'+width+'.png')})
+ await ready.getByRole('button',{name:'Review published assignments',exact:true}).click()
+ await expect(match.getByRole('heading',{name:'Published lineup',exact:true})).toBeFocused()
+ await expect(match.getByRole('list',{name:'Assignment responses',exact:true}).getByRole('listitem').filter({hasText:'Riley'})).toContainText('Needs a change')
+ await page.evaluate(()=>{
+  const fixture=(window as unknown as {manualScheduleFixture:{rosterComplete:boolean;caseyChoice:string;extraPlayers:{choice:string|null}[];savedLineup:unknown;publishedLineup:unknown;lineupReplies:Record<string,{choice:string}>}}).manualScheduleFixture
+  fixture.caseyChoice='in';fixture.extraPlayers.slice(0,3).forEach(player=>player.choice='in')
+  fixture.savedLineup=fixture.publishedLineup;Object.values(fixture.lineupReplies).forEach(reply=>reply.choice='confirmed')
+ })
+ await match.getByRole('button',{name:'Reload match',exact:true}).click()
+ await expect(ready.locator('[data-match-readiness-state="ready"]')).toHaveText('Ready for match day')
+ await expect(detail).not.toContainText('Out');await expect(detail).not.toContainText('change requested')
+ await page.evaluate(()=>{
+  const fixture=(window as unknown as {manualScheduleFixture:{rosterComplete:boolean;caseyChoice:string}}).manualScheduleFixture
+  fixture.rosterComplete=false;fixture.caseyChoice='out'
+ })
+ await match.getByRole('button',{name:'Reload match',exact:true}).click()
+ await expect(ready.locator('[data-match-readiness-state="unchecked"]')).toHaveText('Recheck assignment responses')
+ await expect(detail).not.toContainText('1 assigned player is Out')
+ expect(await page.evaluate(()=>(window as unknown as {manualScheduleFixture:{lineupWrites:string[];confirmationWrites:string[]}}).manualScheduleFixture)).toMatchObject({lineupWrites:[],confirmationWrites:[]})
 })
 
 test('captain readiness distinguishes a ready published team, private edits and responses that need rechecking',async({page},info)=>{

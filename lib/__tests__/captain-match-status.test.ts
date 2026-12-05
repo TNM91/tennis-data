@@ -34,7 +34,39 @@ describe('captain published match readiness',()=>{
  })
  it.each(['out','maybe',null] as const)('reviews a published player who is %s even if their assignment was confirmed',choice=>{
   const data=replies();data.lineupRoster![1].choice=choice
-  expect(captainMatchStatus(schedule(),data).state).toBe('review')
+  const result=captainMatchStatus(schedule(),data)
+  expect(result.state).toBe('review')
+  expect(result.detail).toBe(choice==='out'?'1 assigned player is Out.':choice==='maybe'?'1 assigned player is Maybe.':'Awaiting availability from 1 assigned player.')
+ })
+ it('names overlapping published blockers without adding private players or obsolete change requests',()=>{
+  const data=replies();data.lineupRoster![1].choice='out'
+  data.lineupRoster!.push({id:'private',name:'Private reserve',choice:'maybe'})
+  data.savedLineup={version:'private',courts:[{format:'doubles',players:['alex','private']}],names:{alex:'Alex',private:'Private reserve'}}
+  data.lineupReplies=[{profileId:'blair',id:'blair',version,choice:'needs_change'},
+   {profileId:'alex',id:'alex',version:'old',choice:'needs_change'},
+   {profileId:'reserve',id:'reserve',version,choice:'needs_change'}]
+  const result=captainMatchStatus(schedule(),data)
+  expect(result).toMatchObject({state:'review',detail:'1 assigned player is Out. 1 assignment change requested.',next:{key:'publication'}})
+  expect(result.detail).not.toMatch(/Maybe|Private reserve|2 assignment/)
+  expect(teamMatchBriefAction(schedule(),data,'alex',true)).toEqual({label:'Review lineup changes',section:'publication'})
+ })
+ it('counts each assigned player once and uses plural descriptions for multiple blockers',()=>{
+  const data=replies();data.lineupRoster![0].choice='out';data.lineupRoster![1].choice='out'
+  data.lineupReplies=data.lineupReplies!.map(reply=>({...reply,choice:'needs_change'}))
+  expect(captainMatchStatus(schedule(),data).detail).toBe('2 assigned players are Out. 2 assignment changes requested.')
+  data.sharedLineup!.courts.push({format:'singles',players:['alex']})
+  expect(captainMatchStatus(schedule(),data).detail).toBe('1 repeated player assignment. 2 assigned players are Out. 2 assignment changes requested.')
+ })
+ it('explains a departed player only after the full roster has been checked',()=>{
+  const data=replies();data.lineupRoster!.splice(1,1)
+  expect(captainMatchStatus(schedule(),data).detail).toBe('1 assigned player is no longer on the roster.')
+  data.rosterComplete=false
+  expect(captainMatchStatus(schedule(),data)).toMatchObject({state:'unchecked',next:{key:'reload'}})
+  expect(captainMatchStatus(schedule(),data).detail).not.toContain('no longer on the roster')
+ })
+ it('makes an unfilled published playing spot explicit without inventing another availability issue',()=>{
+  const data=replies();data.sharedLineup!.courts[0].players=['alex']
+  expect(captainMatchStatus(schedule(),data)).toMatchObject({state:'review',detail:'1 playing spot is unfilled.',next:{key:'publication'}})
  })
  it('keeps change requests and departed players visible even when a private plan has already replaced them',()=>{
   const data=replies();data.lineupReplies![1].choice='needs_change'
