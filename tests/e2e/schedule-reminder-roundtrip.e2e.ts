@@ -1,4 +1,4 @@
-import {test,expect,devices,type Browser,type BrowserContext,type Page} from '@playwright/test'
+import {test,expect,devices,type Browser,type BrowserContext,type Page,type Route as BrowserRoute} from '@playwright/test'
 import {build} from 'esbuild'
 import {createRequire} from 'node:module'
 import path from 'node:path'
@@ -71,6 +71,74 @@ async function copiedLink(page:Page){
  return url.pathname+url.search
 }
 async function closeContexts(...contexts:BrowserContext[]){for(const context of contexts)await context.close()}
+const scheduleRequests='**/api/mobile/first-party/competitions/acknowledgement?*'
+const playerCalls=()=>globalThis.scheduleRoundtripBackend!.calls.filter(call=>call.actor===roundtripIds.player)
+
+test('a practice closed during confirmation shows its current state without saving attendance',async({browser})=>{
+ const player=await openActor(browser,roundtripIds.player)
+ await fixture.db.query("update internal_schedule_events set status='cancelled',updated_at=clock_timestamp() where id=$1",[roundtripIds.practice])
+ await ack(player.page).getByRole('button',{name:'Confirm these details',exact:true}).click()
+ await expect(ack(player.page)).toContainText('The schedule changed. Review the latest details below.')
+ await expect(ack(player.page)).toContainText('Confirmation is unavailable while the schedule is incomplete or closed.')
+ await expect(ack(player.page).getByRole('button',{name:'Confirm these details',exact:true})).toHaveCount(0)
+ expect(playerCalls().map(call=>call.action)).toEqual(['read','ack','read'])
+ expect(await fixture.records()).toHaveLength(0);expect(await fixture.rsvp()).toEqual({response_status:'maybe',note:'Bring two cans'})
+})
+
+test('an unavailable conflict refresh clears old details and waits for an explicit read',async({browser})=>{
+ const player=await openActor(browser,roundtripIds.player)
+ await fixture.reschedule('19:30')
+ let reads=0
+ const unavailable=async(intercepted:BrowserRoute)=>{
+  if(intercepted.request().method()!=='GET')return intercepted.fallback()
+  reads++;return intercepted.fulfill({status:503,contentType:'application/json',body:JSON.stringify({ok:false,scope:'first-party',code:'unavailable'})})
+ }
+ await player.page.route(scheduleRequests,unavailable)
+ await ack(player.page).getByRole('button',{name:'Confirm these details',exact:true}).click()
+ await expect(ack(player.page).getByRole('button',{name:'Check saved confirmation',exact:true})).toBeEnabled()
+ await expect(ack(player.page)).not.toContainText('Northside Tennis Club')
+ await expect(ack(player.page).getByRole('button',{name:'Confirm these details',exact:true})).toHaveCount(0)
+ expect(reads).toBe(1);expect(await fixture.records()).toHaveLength(0)
+ await player.page.unroute(scheduleRequests,unavailable)
+ await ack(player.page).getByRole('button',{name:'Check saved confirmation',exact:true}).click()
+ await expect(ack(player.page)).toContainText('7:30 PM')
+ expect(playerCalls().filter(call=>call.action==='ack')).toHaveLength(1);expect(await fixture.records()).toHaveLength(0)
+})
+
+test('a lost save reply is checked without repeating the confirmation or changing RSVP',async({browser})=>{
+ const player=await openActor(browser,roundtripIds.player)
+ const loseReply=async(intercepted:BrowserRoute)=>{
+  const request=intercepted.request()
+  if(request.method()!=='POST')return intercepted.fallback()
+  const saved=await route.POST(new Request(request.url(),{method:'POST',headers:request.headers(),body:request.postData()}))
+  expect(saved.status).toBe(200);await intercepted.abort()
+ }
+ await player.page.route(scheduleRequests,loseReply)
+ await ack(player.page).getByRole('button',{name:'Confirm these details',exact:true}).click()
+ await expect(ack(player.page).getByRole('button',{name:'Check saved confirmation',exact:true})).toBeEnabled()
+ await expect(ack(player.page).getByRole('button',{name:'Confirm these details',exact:true})).toHaveCount(0)
+ expect(playerCalls().map(call=>call.action)).toEqual(['read','ack']);expect(await fixture.records()).toHaveLength(1)
+ await player.page.unroute(scheduleRequests,loseReply)
+ await ack(player.page).getByRole('button',{name:'Check saved confirmation',exact:true}).click()
+ await expect(ack(player.page)).toContainText('You have confirmed these schedule details.')
+ expect(playerCalls().map(call=>call.action)).toEqual(['read','ack','read']);expect(await fixture.records()).toHaveLength(1)
+ expect(await fixture.rsvp()).toEqual({response_status:'maybe',note:'Bring two cans'})
+})
+
+test('removed access during conflict recovery never restores the old private schedule',async({browser})=>{
+ const player=await openActor(browser,roundtripIds.player)
+ await fixture.reschedule('19:30')
+ const revoke=async(intercepted:BrowserRoute)=>{
+  if(intercepted.request().method()==='GET')await fixture.db.query('delete from internal_conversation_participants where conversation_id=$1 and profile_id=$2',[roundtripIds.room,roundtripIds.player])
+  return intercepted.fallback()
+ }
+ await player.page.route(scheduleRequests,revoke)
+ await ack(player.page).getByRole('button',{name:'Confirm these details',exact:true}).click()
+ await expect(ack(player.page)).toContainText('This schedule is not available to this account.')
+ await expect(ack(player.page)).not.toContainText('Friday practice')
+ await expect(ack(player.page).getByRole('button',{name:'Confirm these details',exact:true})).toHaveCount(0)
+ expect(playerCalls().map(call=>call.action)).toEqual(['read','ack','read']);expect(await fixture.records()).toHaveLength(0)
+})
 
 test('captain reminder → player → real API/SQL → captain coverage, including stale-schedule recovery',async({browser},info)=>{
  const captain=await openActor(browser,roundtripIds.captain,true),link=await copiedLink(captain.page)
@@ -80,11 +148,14 @@ test('captain reminder → player → real API/SQL → captain coverage, includi
   expect(await fixture.records()).toHaveLength(0)
   await fixture.reschedule('19:30')
   await ack(player.page).getByRole('button',{name:'Confirm these details',exact:true}).click()
-  await expect(ack(player.page)).toContainText('The schedule changed.');expect(await fixture.records()).toHaveLength(0)
-  await ack(player.page).getByRole('button',{name:'Check saved confirmation',exact:true}).click()
+  await expect(ack(player.page)).toContainText('The schedule changed. Review the latest details below.');expect(await fixture.records()).toHaveLength(0)
+  expect(globalThis.scheduleRoundtripBackend!.calls.filter(call=>call.action==='ack')).toHaveLength(1)
   await expect(ack(player.page)).toContainText('7:30 PM');await expect(ack(player.page)).toContainText('Southside Tennis Club')
+  await expect(ack(player.page)).not.toContainText('6:30 PM')
+  await ack(player.page).screenshot({path:info.outputPath('player-current-schedule-320.png')})
   await ack(player.page).getByRole('button',{name:'Confirm these details',exact:true}).click()
-  await expect(ack(player.page)).toContainText('Your confirmation is saved')
+  await expect(ack(player.page)).toContainText('Your confirmation is saved for these details. Your RSVP is unchanged.')
+  expect(globalThis.scheduleRoundtripBackend!.calls.filter(call=>call.action==='ack')).toHaveLength(2)
   await ack(player.page).getByRole('button',{name:'Close details',exact:true}).click()
   const reopen=player.page.getByRole('button',{name:'Open schedule details',exact:true})
   await expect(reopen).toBeFocused();await reopen.click()

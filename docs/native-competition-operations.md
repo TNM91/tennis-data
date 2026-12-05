@@ -54,6 +54,8 @@ The shared confirmation sheet names the task it returns to: an open player's pra
 
 These controls use the existing close/back behavior. They preserve the underlying task, notes and original opener, and do not save an RSVP, mark another player's confirmation, or change the schedule. Filters now share an adaptive layout in native and browser views: compact normal-text rows, whole-word labels at enlarged text, and a maximum of two columns.
 
+If a confirmation receives a first-party `409 stale` or `409 closed` response, the sheet makes one authenticated read of the latest schedule and asks the player to review it. It never repeats the save. Closed practices offer no confirmation action; failed recovery or removed access clears the old details and requires an explicit check. A lost save reply also requires a read-only check. Saving a practice confirmation explicitly states that the RSVP is unchanged. The connected API/SQL browser tests cover these cases without production traffic. The additional read occurs only after an explicit rejected confirmation, with no polling or recurring work.
+
 The shared view's optional ninth argument is now `{className?, returnLabel?}`. Migrate the browser component and shared module together when preparing a web release; the default remains **Back** for standalone app links. This is a client-only change with no new API, schema, notification producer or recurring work.
 
 These handoff updates are locally verified and pending a separate release. TestFlight build 368 and Apple's selected review build remain unchanged. Complete the normal full release gates before distributing a new candidate.

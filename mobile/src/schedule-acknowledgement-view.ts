@@ -9,6 +9,7 @@ import {Share} from '@capacitor/share'
 import {confirmationFollowup,reviewedConfirmationFollowup,type ConfirmationFollowup} from './schedule-confirmation-followup'
 
 export type ScheduleAcknowledgementOptions={className?:string;returnLabel?:string}
+class ScheduleChangedError extends Error {}
 
 export function openScheduleAcknowledgement(client:SupabaseClient,owner:string,source:AckSource,initialResource:string,current:()=>boolean,send:ScenarioSend,trigger:HTMLElement,onReviewMatch?:(match:string)=>void,options:ScheduleAcknowledgementOptions={}){
  const dialog=document.createElement('dialog');dialog.className='captain-lineup-dialog competitions-dialog schedule-ack-dialog';dialog.setAttribute('aria-label','Schedule confirmations')
@@ -26,6 +27,7 @@ export function openScheduleAcknowledgement(client:SupabaseClient,owner:string,s
    responseType:'json',disableRedirects:true,webFetchExtra:{cache:'no-store'},connectTimeout:12000,readTimeout:30000})
   await scheduleSession()
   if(!active())throw Error('Your account changed. Reopen this schedule.')
+  if(expected&&response.status===409&&response.data?.ok===false&&response.data.scope==='first-party'&&['stale','closed'].includes(response.data.code))throw new ScheduleChangedError()
   if(response.status!==200||response.data?.ok!==true||response.data.scope!=='first-party')throw Error(response.status===403||response.status===404?'This schedule is not available to this account. Ask your captain or organizer to check your connection.':response.status===401?'Sign in again to open this schedule.':response.data?.code==='stale'?'The schedule changed. Check the current details before confirming.':'The confirmation could not be checked. Refresh to verify current access and details.')
   return readScheduleAcknowledgement(response.data.confirmation,owner,source,resource)
  }
@@ -33,10 +35,15 @@ export function openScheduleAcknowledgement(client:SupabaseClient,owner:string,s
   if(!active()||busy)return
   busy=true;failed=false;draft=null;notice=expected?'Saving your confirmation…':'Checking the current schedule…';render()
   try{
-   const fresh=await readCurrent(expected)
+   let fresh:ScheduleAcknowledgement|RoundAcknowledgements,changed=false
+   try{fresh=await readCurrent(expected)}catch(error){
+    if(!(error instanceof ScheduleChangedError))throw error
+    changed=true;data=null;notice='The schedule changed. Checking the latest details…';render()
+    fresh=await readCurrent()
+   }
    if(!active())return
    data=fresh;uncertain=false
-   notice=expected?'round' in fresh||!fresh.acknowledged?'Your confirmation was not verified. Check the current details.':'Your confirmation is saved for these details.':''
+   notice=changed?'The schedule changed. Review the latest details below.':expected?'round' in fresh||!fresh.acknowledged?'Your confirmation was not verified. Check the current details.':'Your confirmation is saved for these details.'+(source==='practice'?' Your RSVP is unchanged.':''):''
   }catch(error){if(active()){failed=true;uncertain=!!expected||uncertain;data=null;notice=error instanceof Error?error.message:'Schedule unavailable.'}}
   finally{if(active()){busy=false;render();focus()}}
  }
