@@ -90,4 +90,4 @@ document.querySelector('#app')!.innerHTML='<h1>My tennis</h1><button id="league"
 let panel:{back:()=>unknown;dispose:()=>void}|null=null
 document.querySelector<HTMLButtonElement>('#league')!.onclick=()=>panel=openCompetitions(client,owner,()=>state.active,'mine',undefined,send)
 document.querySelector<HTMLButtonElement>('#practice')!.onclick=()=>panel=openPlayerPractices(client,owner,scope,()=>state.active,()=>{},'','Back to team',practiceId)
-Object.assign(window,{readinessFixture:{state,back:()=>panel?.back(),dispose:()=>panel?.dispose()}})
+Object.assign(window,{readinessFixture:{state,schedule,back:()=>panel?.back(),dispose:()=>panel?.dispose()}})

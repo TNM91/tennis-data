@@ -2,6 +2,7 @@ import {test,expect,type Page} from '@playwright/test'
 import {build} from 'esbuild'
 import {readFile} from 'node:fs/promises'
 import path from 'node:path'
+import type {LeagueScheduleReview} from '../../lib/native-league-schedule-contract'
 const origin='http://127.0.0.1:4269'
 let javascript='',css=''
 test.beforeAll(async()=>{
@@ -58,7 +59,7 @@ test('competition operations: private practice confirmation preserves unsaved RS
  expect(await ack.evaluate(e=>e.scrollWidth<=e.clientWidth)).toBe(true)
 })
 
-type FollowupFixture={readinessFixture:{state:Record<string,unknown>;back:()=>void;dispose:()=>void};followupDelivery:{copies:string[];shares:{text:string}[]}}
+type FollowupFixture={readinessFixture:{state:Record<string,unknown>;schedule:LeagueScheduleReview;back:()=>void;dispose:()=>void};followupDelivery:{copies:string[];shares:{text:string}[]}}
 async function followupState(page:Page,values:Record<string,unknown>){await page.evaluate(values=>Object.assign((window as unknown as FollowupFixture).readinessFixture.state,values),values)}
 async function openRound(page:Page){
  await page.getByRole('button',{name:'League',exact:true}).click()
@@ -94,6 +95,138 @@ async function prepareRoundChange(page:Page,notify=true){
  await expect(scheduler.getByRole('button',{name:'Save reschedule',exact:true})).toBeEnabled()
  return scheduler
 }
+async function openScheduleManager(page:Page,create=false){
+ await page.getByRole('button',{name:'League',exact:true}).click()
+ const league=page.getByRole('dialog',{name:'Competitions',exact:true})
+ await league.getByRole('button',{name:/^Open league/}).click()
+ await league.getByRole('button',{name:'Schedule',exact:true}).click()
+ await league.getByRole('button',{name:create?'Schedule match':'Manage schedule',exact:true}).click()
+ const scheduler=page.locator('dialog.league-scheduler')
+ if(!create)await scheduler.getByRole('button',{name:/^Reschedule /}).click()
+ await expect(scheduler.getByRole('button',{name:'Review match',exact:true})).toBeVisible()
+ return scheduler
+}
+
+test('reschedule comparison shows every changed detail before the single save',async({page},info)=>{
+ const venueId='20000000-0000-4000-8000-000000000006'
+ await page.evaluate(id=>(window as unknown as FollowupFixture).readinessFixture.schedule.venues.push({id,name:'Westside Tennis Club',detail:'456 Rally Lane'}),venueId)
+ const scheduler=await openRoundScheduler(page)
+ await scheduler.getByLabel('Date',{exact:true}).fill('2099-12-13')
+ await scheduler.getByLabel('Start time',{exact:true}).fill('19:30')
+ await scheduler.getByRole('combobox',{name:'Venue',exact:true}).selectOption(venueId)
+ await scheduler.getByLabel(/^Court/).fill('Indoor 2')
+ await scheduler.getByRole('combobox',{name:'Match length',exact:true}).selectOption('90')
+ await scheduler.getByRole('button',{name:'Review match',exact:true}).click()
+ const changes=scheduler.getByRole('region',{name:'Schedule changes',exact:true})
+ await expect(changes.locator('dt')).toHaveText(['Date','Start time','Venue','Court','Match length'])
+ await expect(changes.locator('dd').nth(0)).toContainText('December 12')
+ await expect(changes.locator('dd').nth(0)).toContainText('December 13')
+ await expect(changes.locator('dd').nth(1)).toHaveText('Current: 6:30 PMNew: 7:30 PM')
+ await expect(changes.locator('dd').nth(2)).toHaveText('Current: Northside Tennis ClubNew: Westside Tennis Club — 456 Rally Lane')
+ await expect(changes.locator('dd').nth(3)).toHaveText('Current: Not assignedNew: Indoor 2')
+ await expect(changes.locator('dd').nth(4)).toHaveText('Current: 120 minNew: 90 min')
+ await expect(scheduler).toContainText('Times use America/Chicago.')
+ await expect(scheduler).toContainText('with alerts on will get an in-app update.')
+ expect(await scheduler.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true)
+ expect(await writes(page)).toBe(0)
+ await scheduler.screenshot({path:info.outputPath('reschedule-changes-320.png')})
+ await expect(changes).toHaveCSS('background-color','rgba(0, 0, 0, 0)')
+ await expect(changes).toHaveCSS('border-top-width','0px')
+ await expect(changes.locator('dd').first()).toHaveCSS('font-weight','400')
+ await changes.getByRole('heading').scrollIntoViewIfNeeded()
+ await scheduler.screenshot({path:info.outputPath('reschedule-change-details-320.png')})
+ await changes.locator('dd').last().scrollIntoViewIfNeeded()
+ await scheduler.screenshot({path:info.outputPath('reschedule-change-details-end-320.png')})
+ await scheduler.getByRole('button',{name:'Save reschedule',exact:true}).click()
+ await expect(scheduler.getByRole('heading',{name:'Match rescheduled',exact:true})).toBeVisible()
+ await expect(changes).toHaveCount(0);await expect(scheduler).toContainText('Court: Indoor 2')
+ await expect(scheduler).toContainText('Times use America/Chicago.')
+ expect(await writes(page)).toBe(1)
+ const saved=await page.evaluate(()=>(window as unknown as FollowupFixture).readinessFixture.state.scheduleWrites)
+ expect(saved).toEqual([expect.objectContaining({date:'2099-12-13',time:'19:30',venueId,court:'Indoor 2',duration:90,notify:true})])
+})
+
+test('reschedule comparison is recalculated after editing and makes court removal explicit',async({page})=>{
+ await page.evaluate(()=>{
+  const fixture=(window as unknown as FollowupFixture).readinessFixture
+  fixture.schedule.matches[0].court='Court 3';fixture.state.court='Court 3'
+ })
+ const scheduler=await openScheduleManager(page)
+ await scheduler.getByLabel('Start time',{exact:true}).fill('19:30')
+ await scheduler.getByLabel(/^Court/).fill('')
+ await scheduler.getByRole('button',{name:'Review match',exact:true}).click()
+ const changes=scheduler.getByRole('region',{name:'Schedule changes',exact:true})
+ await expect(changes.locator('dt')).toHaveText(['Start time','Court'])
+ await expect(changes.locator('dd').nth(1)).toHaveText('Current: Court 3New: Not assigned')
+ await scheduler.getByRole('button',{name:'Edit details',exact:true}).click()
+ await expect(scheduler.getByLabel('Start time',{exact:true})).toHaveValue('19:30')
+ await scheduler.getByLabel('Start time',{exact:true}).fill('18:30')
+ await scheduler.getByLabel(/^Court/).fill('3')
+ await scheduler.getByRole('button',{name:'Review match',exact:true}).click()
+ await expect(changes.locator('dt')).toHaveCount(0)
+ await expect(changes).toContainText('Date, time, venue, court and match length are unchanged.')
+ await expect(changes).not.toContainText('7:30 PM')
+ expect(await writes(page)).toBe(0)
+})
+
+test('reschedule comparison recognizes the current venue when its saved identifier is missing',async({page})=>{
+ await page.evaluate(()=>{
+  const match=(window as unknown as FollowupFixture).readinessFixture.schedule.matches[0]
+  match.venueId='';match.facility='Northside Tennis Club — 123 Court Drive'
+ })
+ const scheduler=await openRoundScheduler(page)
+ await scheduler.getByRole('button',{name:'Review match',exact:true}).click()
+ await expect(scheduler.getByRole('region',{name:'Schedule changes',exact:true})).toContainText('Date, time, venue, court and match length are unchanged.')
+ expect(await writes(page)).toBe(0)
+})
+
+test('reschedule comparison keeps long venue details readable on phone and tablet',async({page},info)=>{
+ const venueId='20000000-0000-4000-8000-000000000006'
+ await page.evaluate(id=>(window as unknown as FollowupFixture).readinessFixture.schedule.venues.push({id,name:'West <Indoor> & Training Tennis Club — North Campus',detail:'Use the indoor entrance by the practice courts and check in at the front desk before play.'}),venueId)
+ const scheduler=await openRoundScheduler(page)
+ await scheduler.getByRole('combobox',{name:'Venue',exact:true}).selectOption(venueId)
+ await scheduler.getByRole('button',{name:'Review match',exact:true}).click()
+ const changes=scheduler.getByRole('region',{name:'Schedule changes',exact:true})
+ await expect(changes.locator('dt')).toHaveText(['Venue'])
+ await expect(changes).toContainText('West <Indoor> & Training Tennis Club')
+ expect(await changes.locator('indoor').count()).toBe(0)
+ for(const width of [320,390,768]){
+  await page.setViewportSize({width,height:844})
+  expect(await scheduler.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true)
+  expect(await changes.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true)
+ }
+ await page.setViewportSize({width:390,height:844})
+ await scheduler.screenshot({path:info.outputPath('reschedule-long-venue-390.png')})
+ expect(await writes(page)).toBe(0)
+})
+
+test('reschedule comparison treats a postponed match as a new slot without presenting the old slot as current',async({page})=>{
+ await page.evaluate(()=>(window as unknown as FollowupFixture).readinessFixture.schedule.matches[0].status='postponed')
+ const scheduler=await openScheduleManager(page)
+ await expect(scheduler).toContainText('New date pending')
+ await scheduler.getByLabel('Date',{exact:true}).fill('2099-12-13')
+ await scheduler.getByLabel('Start time',{exact:true}).fill('19:30')
+ await scheduler.getByRole('button',{name:'Review match',exact:true}).click()
+ await expect(scheduler.getByRole('heading',{name:'New schedule',exact:true})).toBeVisible()
+ await expect(scheduler.getByRole('region',{name:'Schedule changes',exact:true})).toHaveCount(0)
+ await expect(scheduler).toContainText('December 13');await expect(scheduler).toContainText('7:30 PM')
+ await expect(scheduler).toContainText('Times use America/Chicago.')
+ expect(await writes(page)).toBe(0)
+})
+
+test('reschedule comparison leaves new-match publishing with its complete review and no invented previous slot',async({page})=>{
+ const scheduler=await openScheduleManager(page,true)
+ await scheduler.getByRole('combobox',{name:'Side A',exact:true}).selectOption('20000000-0000-4000-8000-000000000003')
+ await scheduler.getByRole('combobox',{name:'Side B',exact:true}).selectOption('20000000-0000-4000-8000-000000000004')
+ await scheduler.getByLabel('Date',{exact:true}).fill('2099-12-13')
+ await scheduler.getByRole('button',{name:'Review match',exact:true}).click()
+ await expect(scheduler.getByRole('region',{name:'Schedule changes',exact:true})).toHaveCount(0)
+ await expect(scheduler).toContainText('Baseline Aces');await expect(scheduler).toContainText('Rally Crew')
+ await expect(scheduler).toContainText('Times use America/Chicago.')
+ await expect(scheduler.getByRole('button',{name:'Publish match',exact:true})).toBeEnabled()
+ expect(await writes(page)).toBe(0)
+})
+
 const roundTraffic=(page:Page)=>page.evaluate(()=>{
  const state=(window as unknown as FollowupFixture).readinessFixture.state
  return {ack:Number(state.ackReads),competitions:Number(state.competitionReads),writes:Number(state.writes)}
@@ -150,6 +283,7 @@ test('a lost scheduler save reply returns through fresh reads without repeating 
  await followupState(page,{loseScheduleReply:true})
  await scheduler.getByRole('button',{name:'Save reschedule',exact:true}).click()
  await expect(scheduler.getByRole('button',{name:'Retry same save',exact:true})).toBeEnabled()
+ await expect(scheduler.getByRole('region',{name:'Schedule changes',exact:true})).toHaveCount(0)
  await scheduler.getByRole('button',{name:'Back to round',exact:true}).click()
  const sheet=page.getByRole('dialog',{name:'Schedule confirmations',exact:true})
  await expect(sheet.locator('[data-round-match]')).toContainText('Indoor 2')

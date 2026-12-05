@@ -183,6 +183,24 @@ export function openLeagueSchedule(
     }
   }
 
+  function changesToReview(input: LeagueScheduleChange) {
+    if (!selected || !review || uncertain || selected.status === 'postponed') return ''
+    const beforeVenue = selected.venueId || review.venues.find(venue =>
+      selected?.facility === venue.name || selected?.facility === venue.name + ' — ' + venue.detail)?.id || ''
+    const afterVenue = review.venues.find(venue => venue.id === input.venueId)
+    const venueDescription = afterVenue ? [afterVenue.name, afterVenue.id === 'league-venue' ? '' : afterVenue.detail].filter(Boolean).join(' — ') : ''
+    const rows = [
+      { label: 'Date', changed: selected.date !== input.date, before: formatCalendarDay(selected.date), after: formatCalendarDay(input.date) },
+      { label: 'Start time', changed: selected.time !== input.time, before: selected.time ? formatCaptainPracticeTime(selected.time) : 'Not set', after: formatCaptainPracticeTime(input.time) },
+      { label: 'Venue', changed: beforeVenue !== input.venueId, before: selected.facility || 'Not set', after: venueDescription },
+      { label: 'Court', changed: selected.court.replace(/^court\s+/i, '').trim() !== input.court, before: selected.court || 'Not assigned', after: input.court || 'Not assigned' },
+      { label: 'Match length', changed: selected.duration !== input.duration, before: selected.duration === null ? 'Not set' : selected.duration + ' min', after: input.duration + ' min' },
+    ].filter(row => row.changed)
+    return `<div class="league-schedule-changes" role="region" aria-label="Schedule changes"><h3>What will change</h3>${rows.length ?
+      `<dl class="schedule-ack-details">${rows.map(row => `<div><dt>${row.label}</dt><dd>Current: ${html(row.before)}<br><strong>New: ${html(row.after)}</strong></dd></div>`).join('')}</dl>` :
+      '<p>Date, time, venue, court and match length are unchanged.</p>'}</div>`
+  }
+
   function render(focus = false) {
     if (!active()) return
     const noun = review?.format === 'team' ? 'team' : 'player'
@@ -199,7 +217,7 @@ export function openLeagueSchedule(
     const pair = (a: string, b: string) => `<strong>${html(a)} <span class="fixture-versus">vs</span> ${html(b)}</strong>`
     const summary = (a: string, b: string, date: string, time: string, location: string, duration: number) =>
       `<div class="lineup-court league-scheduler-summary">${pair(a, b)}<p>${html(formatCalendarDay(date, false))} · ${html(formatCaptainPracticeTime(time))} · ${duration} min</p>
-      <p>${html(location)}</p></div>`
+      <p>${html(location)}</p><p class="rating-context">Times use ${html(review?.zone.replaceAll('_', ' ') || '')}.</p></div>`
     let content = ''
     if (!review && !busy) content = '<button type="button" data-schedule-load>Try again</button>'
     if (review && mode === 'list') {
@@ -247,7 +265,7 @@ export function openLeagueSchedule(
       const venue = review.venues.find(venue => venue.id === venueId)
       const location = [venue?.name, change.court ? 'Court ' + change.court : '', venue?.id === 'league-venue' ? '' : venue?.detail].filter(Boolean).join(' · ')
       const name = (id: string) => review?.entries.find(entry => entry.id === id)?.name || ''
-      content = summary(name(change.a), name(change.b), change.date, change.time, location, change.duration) +
+      content = '<h3>New schedule</h3>' + summary(name(change.a), name(change.b), change.date, change.time, location, change.duration) + changesToReview(change) +
         `<p>${change.notify ? `The affected ${recipient} with alerts on will get an in-app update.` : 'Save to the league schedule without sending an update.'}</p>
           <button type="button" data-schedule-save${busy ? ' disabled' : ''}>${busy ? 'Saving…' : uncertain ? 'Retry same save' : selected ? 'Save reschedule' : 'Publish match'}</button>
           ${!uncertain ? `<button type="button" class="secondary" data-schedule-back${busy ? ' disabled' : ''}>Edit details</button>` : ''}`

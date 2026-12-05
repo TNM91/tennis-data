@@ -92,6 +92,12 @@ Back now leaves a read-only confirmation load immediately, through either the on
 
 Confirmation writes and copy/share verification remain protected until their operation settles. A definitively rejected stale/closed confirmation becomes a read-only recovery check and allows Back during that check. Native Back in the league scheduler also matches the existing on-screen exit during a read, while writes remain protected. Detached Back and Refresh controls are ignored. No API, schema, permission, notification or visual-style change is introduced. This remains queued after build 369; Apple's submission is unchanged. Evidence: `output/schedule-loading-back-20261205`.
 
+### Review what a reschedule changes
+
+Before saving a league reschedule, **What will change** compares the current and proposed date, start time, venue, court and match length. Only changed details appear in that list; removing a court explicitly shows **Not assigned**. The full new schedule stays visible, and both its review and saved receipt name the league time zone. Returning to Edit details recalculates the comparison from the original loaded match. Court prefixes and an exact venue-name/address match do not create false changes.
+
+New matches and postponed matches show their new slot without presenting a previous slot as current. A lost save reply withholds the comparison because the previously loaded slot may already have changed. Reviewing never saves or sends an update; the existing explicit save, notification choice, stale-version protection and uncertain-save handling remain in place. This native-only follow-up reuses the navy schedule controls and existing detail-list styles, without new artwork, API, schema, extra reads or recurring work. It is queued after TestFlight 369, with Apple's review unchanged. Evidence: `output/reschedule-comparison-20261205`.
+
 ## Deployment and verification
 
 Apply these migrations in order after existing native publication/scheduling migrations:
