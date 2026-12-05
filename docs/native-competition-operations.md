@@ -72,6 +72,14 @@ Switching filters makes no request or write. Opening a filtered match retains it
 
 This follow-up is local work for the next release batch, after TestFlight 369. It adds no API, migration, polling, notification or saved preference. Focused phone-engine regressions cover mixed, resolved, closed, empty and next-25 lists, exact scheduler handoffs and return focus. Full release gates and physical iPhone/VoiceOver acceptance remain separate. Evidence: `output/round-readiness-attention-20261205`.
 
+### Return from scheduling to the round
+
+Completing schedule details from a round, including a match opened inside the round, now labels the scheduler's exit **Back to round**. Cancelling returns to a freshly read round with the same filter and match. A saved or uncertain change first refreshes the parent league through its existing authorized read, then reopens round readiness with the original context. The returned view uses current logistics and confirmation counts; it does not replay a save or mark a player confirmed.
+
+If the league refresh fails, the old readiness sheet stays closed. An explicit Refresh retries the read and retains the round context. Lost scheduling access, a different league/account, or a disposed parent prevents automatic reopening. Scheduler exits during an in-flight write are ignored. Standalone scheduling and postponement keep their existing destinations. The context is session-local and contains only the round ID, selected filter and match ID, with no persistent preference or background polling.
+
+This follow-up remains in the next beta batch after build 369. It reuses existing scheduling, notification, stale-version and purchase rules, with no API, schema, artwork or store-submission change. Evidence: `output/round-scheduler-return-20261205`.
+
 ## Deployment and verification
 
 Apply these migrations in order after existing native publication/scheduling migrations:

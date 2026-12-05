@@ -8,7 +8,8 @@ import {Clipboard} from '@capacitor/clipboard'
 import {Share} from '@capacitor/share'
 import {confirmationFollowup,reviewedConfirmationFollowup,type ConfirmationFollowup} from './schedule-confirmation-followup'
 
-export type ScheduleAcknowledgementOptions={className?:string;returnLabel?:string}
+export type ScheduleRoundReturn={resource:string;filter:'all'|'attention';match:string}
+export type ScheduleAcknowledgementOptions={className?:string;returnLabel?:string;roundReturn?:ScheduleRoundReturn}
 class ScheduleChangedError extends Error {}
 type UpdatedDetail='when'|'where'|'court'
 function scheduleDetailUpdates(previous:ScheduleAcknowledgement|RoundAcknowledgements|null,next:ScheduleAcknowledgement|RoundAcknowledgements):UpdatedDetail[]{
@@ -20,16 +21,22 @@ function scheduleDetailUpdates(previous:ScheduleAcknowledgement|RoundAcknowledge
  return updated
 }
 
-export function openScheduleAcknowledgement(client:SupabaseClient,owner:string,source:AckSource,initialResource:string,current:()=>boolean,send:ScenarioSend,trigger:HTMLElement,onReviewMatch?:(match:string)=>void,options:ScheduleAcknowledgementOptions={}){
+export function openScheduleAcknowledgement(client:SupabaseClient,owner:string,source:AckSource,initialResource:string,current:()=>boolean,send:ScenarioSend,trigger:HTMLElement,onReviewMatch?:(match:string,returning?:ScheduleRoundReturn)=>void,options:ScheduleAcknowledgementOptions={}){
  const dialog=document.createElement('dialog');dialog.className='captain-lineup-dialog competitions-dialog schedule-ack-dialog';dialog.setAttribute('aria-label','Schedule confirmations')
  if(options.className)dialog.className+=' '+options.className
  let disposed=false,busy=false,resource=initialResource,data:ScheduleAcknowledgement|RoundAcknowledgements|null=null,uncertain=false,failed=false,notice=''
  let updatedDetails:UpdatedDetail[]=[]
- let roundFilter:'all'|'attention'='all',roundReturn:string|null=null
+ const returning=initialResource.startsWith('round:')&&options.roundReturn?.resource===initialResource?options.roundReturn:undefined
+ let roundFilter:'all'|'attention'=returning?.filter==='attention'?'attention':'all',roundReturn:string|null=returning?.match||null
  let filter:'all'|'needed'|'unlinked'|'confirmed'='all',draft:ConfirmationFollowup|null=null
  const active=()=>!disposed&&current(),focus=()=>{dialog.scrollTop=0;dialog.querySelector<HTMLElement>('h2')?.focus({preventScroll:true})}
  const dispose=()=>{if(disposed)return;disposed=true;data=null;updatedDetails=[];draft=null;roundReturn=null;dialog.remove();if(current()&&trigger.isConnected)trigger.focus({preventScroll:true})}
  const back=()=>{if(busy)return true;if(draft){draft=null;notice='';render();focus()}else if(initialResource.startsWith('round:')&&resource!==initialResource){roundReturn=resource;resource=initialResource;uncertain=false;void load()}else dispose();return true}
+ function reviewSchedule(match:string){
+  if(!active()||busy||!onReviewMatch)return
+  const returning=initialResource.startsWith('round:')?{resource:initialResource,filter:roundFilter,match}:undefined
+  dispose();onReviewMatch(match,returning)
+ }
  function focusLoaded(){
   if(roundReturn&&data&&'round' in data){
    const match=Array.from(dialog.querySelectorAll<HTMLElement>('[data-round-match]')).find(row=>row.dataset.roundMatch===roundReturn)
@@ -129,12 +136,12 @@ export function openScheduleAcknowledgement(client:SupabaseClient,owner:string,s
   dialog.innerHTML=`<header class="competition-header"><button type="button" class="secondary" data-ack-back ${busy?'disabled':''}>${html(draft?'Back':initialResource.startsWith('round:')&&resource!==initialResource?'Back to round':options.returnLabel||'Back')}</button><button type="button" class="secondary" data-ack-refresh ${busy?'disabled':''}>${uncertain?'Check saved confirmation':'Refresh'}</button></header><div class="competition-hero"><small>Schedule readiness</small><h2 tabindex="-1">${draft?(draft.linked?'Review reminder':'Review schedule details'):data&&'round' in data?'Upcoming round readiness':'Schedule confirmations'}</h2></div><p role="${failed?'alert':'status'}">${html(notice)}</p>${body}`
   dialog.querySelector('[data-ack-back]')?.addEventListener('click',back)
   dialog.querySelector('[data-ack-refresh]')?.addEventListener('click',()=>{void load()})
-  dialog.querySelector('[data-ack-schedule]')?.addEventListener('click',()=>{if(!busy&&data&&!('round' in data)&&data.manager&&onReviewMatch){const match=data.resource;dispose();onReviewMatch(match)}})
+  dialog.querySelector<HTMLButtonElement>('[data-ack-schedule]')?.addEventListener('click',event=>{const button=event.currentTarget as HTMLButtonElement;if(button.isConnected&&dialog.contains(button)&&data&&!('round' in data)&&data.manager)reviewSchedule(data.resource)})
   dialog.querySelectorAll<HTMLButtonElement>('[data-ack-round-schedule]').forEach(button=>{button.disabled=busy;button.onclick=()=>{
    if(!active()||busy||!button.isConnected||!dialog.contains(button)||!data||!('round' in data)||!onReviewMatch)return
    const match=data.round[Number(button.dataset.ackRoundSchedule)]
    if(!match?.manager||['completed','cancelled'].includes(match.snapshot.status))return
-   dispose();onReviewMatch(match.resource)
+   reviewSchedule(match.resource)
   }})
   dialog.querySelectorAll<HTMLButtonElement>('[data-ack-round-filter]').forEach(button=>{button.onclick=()=>{
    if(!active()||busy||!button.isConnected||!dialog.contains(button)||!data||!('round' in data))return

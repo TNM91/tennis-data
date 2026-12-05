@@ -2,12 +2,12 @@ import type {SupabaseClient} from '@supabase/supabase-js'
 import {openCompetitions} from '../../mobile/src/competitions-view'
 import {openPlayerPractices} from '../../mobile/src/player-practices-view'
 import type {ScheduleAcknowledgement} from '../../lib/native-schedule-acknowledgement'
-import type {LeagueScheduleReview} from '../../lib/native-league-schedule-contract'
+import type {LeagueScheduleChange,LeagueScheduleReview} from '../../lib/native-league-schedule-contract'
 import {competitionOwner as owner,competitionSnapshot,competitionDetail} from './competitions-data'
 import type {ScenarioSend} from '../../mobile/src/captain-scenarios-data'
 const id=(n:number)=>'20000000-0000-4000-8000-'+String(n).padStart(12,'0')
 const leagueId='tiq-native-league-'+id(1),practiceId=id(8),scope={teamName:'Baseline Aces',leagueName:'Private team '+id(9),flight:'4.0'}
-const state={active:true,owner,writes:0,confirmation:'',time:'18:30',release:()=>{},hold:false,court:'',extraConfirmed:false,contactConfirmed:false,ackReads:0,practiceStatus:'confirmed' as 'confirmed'|'cancelled',roundMode:'single' as 'single'|'mixed'|'later'|'empty'|'full'|'confirmed'|'closed',roundMore:false,roundReversed:false}
+const state={active:true,owner,writes:0,confirmation:'',time:'18:30',release:()=>{},hold:false,court:'',extraConfirmed:false,contactConfirmed:false,ackReads:0,practiceStatus:'confirmed' as 'confirmed'|'cancelled',roundMode:'single' as 'single'|'mixed'|'later'|'empty'|'full'|'confirmed'|'closed',roundMore:false,roundReversed:false,scheduleReads:0,competitionReads:0,scheduleWrites:[] as LeagueScheduleChange[],loseScheduleReply:false,failCompetition:false,canSchedule:true,holdSchedule:false,releaseSchedule:()=>{},scheduleSettled:0}
 const client={auth:{getSession:async()=>({data:{session:{user:{id:state.owner},access_token:'fixture-only'}}})}} as unknown as SupabaseClient
 const match={id:id(2),date:'2099-12-12',time:'18:30',facility:'Northside Tennis Club',court:'',a:'Baseline Aces',b:'Rally Crew',status:'coordinator_set',duration:120,aId:id(3),bId:id(4),venueId:id(5),version:'2026-12-04T10:00:00Z'}
 const schedule:LeagueScheduleReview={owner,leagueId,name:'Northside Winter League',format:'team',zone:'America/Chicago',startsOn:'2099-12-01',endsOn:'2099-12-31',defaultTime:'18:30',defaultVenueId:id(5),entries:[{id:id(3),name:match.a},{id:id(4),name:match.b}],venues:[{id:id(5),name:'Northside Tennis Club',detail:'123 Court Drive'}],matches:[match]}
@@ -39,14 +39,28 @@ const send:ScenarioSend=async options=>{
   if(options.method==='POST'){state.writes++;state.confirmation=state.time}
   const source=p.get('source') as 'league'|'practice',resource=p.get('resource')!
   data={ok:true,scope:'first-party',confirmation:resource.startsWith('round:')?{owner,source,resource,title:schedule.name,round:roundMatches(),more:state.roundMore}:source==='league'?roundMatches().find(item=>item.resource===resource)??acknowledgement(source,resource):acknowledgement(source,resource)}
- }else if(u.pathname.endsWith('/schedule'))data={ok:true,...schedule,releaseScope:'first-party'}
+ }else if(u.pathname.endsWith('/schedule')){
+  if(options.method==='POST'){
+   const input=options.data as LeagueScheduleChange
+   if(input.matchId!==match.id||input.leagueId!==leagueId)throw Error('Unexpected match write')
+   state.writes++;state.scheduleWrites.push(input)
+   const venue=schedule.venues.find(venue=>venue.id===input.venueId);if(!venue)throw Error('Unexpected venue')
+   Object.assign(match,{date:input.date,time:input.time,court:input.court,duration:input.duration,venueId:input.venueId,facility:venue.name,status:'coordinator_set',version:'2026-12-05T15:00:00Z'})
+   state.time=input.time;state.court=input.court;state.confirmation=''
+   if(state.holdSchedule)await new Promise<void>(resolve=>state.releaseSchedule=resolve)
+   state.scheduleSettled++
+   if(state.loseScheduleReply)throw Error('The committed save reply was lost')
+   data={ok:true,owner,leagueId,requestId:input.requestId,match,notified:input.notify?1:0,unreachable:1,releaseScope:'first-party'}
+  }else{state.scheduleReads++;data={ok:true,...schedule,releaseScope:'first-party'}}
+ }
  else if(u.pathname.endsWith('/practices')){
   if(options.method!=='GET')throw Error('Unexpected RSVP write')
   data={ok:true,owner,scope,more:false,practices:[{id:practiceId,title:'Friday practice',date:'2099-12-12',time:state.time,endTime:'20:00',facility:match.facility,focus:'Return depth',status:state.practiceStatus,updatedAt:'2026-12-04T10:00:00Z',capacity:8,inCount:1,waitlistCount:0,mine:{id:id(10),name:'Morgan Serve',response:'unanswered',displayStatus:'unanswered',note:'',confirmedAt:null,updatedAt:'2026-12-04T10:00:00Z'}}]}
  }else{
+  state.competitionReads++;if(state.failCompetition)throw Error('Competition read unavailable')
   const snapshot=competitionSnapshot(),league={...snapshot.leagues[0],id:leagueId,name:schedule.name,startsOn:schedule.startsOn,endsOn:schedule.endsOn}
   snapshot.leagues=[league];snapshot.scope=p.get('scope')==='discover'?'discover':'mine';snapshot.connections=[{leagueId,kind:'organizer',status:'active'}]
-  if(p.get('league')){snapshot.detail={...competitionDetail(),league,fixtures:[match],results:[],standings:[]};snapshot.canScheduleMatches=true}
+  if(p.get('league')){snapshot.detail={...competitionDetail(),league,fixtures:[match],results:[],standings:[]};snapshot.canScheduleMatches=state.canSchedule}
   data={ok:true,...snapshot,releaseScope:'first-party'}
  }
  return {status:200,data,headers:{},url:options.url}

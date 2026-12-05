@@ -58,7 +58,7 @@ test('competition operations: private practice confirmation preserves unsaved RS
  expect(await ack.evaluate(e=>e.scrollWidth<=e.clientWidth)).toBe(true)
 })
 
-type FollowupFixture={readinessFixture:{state:Record<string,unknown>};followupDelivery:{copies:string[];shares:{text:string}[]}}
+type FollowupFixture={readinessFixture:{state:Record<string,unknown>;back:()=>void;dispose:()=>void};followupDelivery:{copies:string[];shares:{text:string}[]}}
 async function followupState(page:Page,values:Record<string,unknown>){await page.evaluate(values=>Object.assign((window as unknown as FollowupFixture).readinessFixture.state,values),values)}
 async function openRound(page:Page){
  await page.getByRole('button',{name:'League',exact:true}).click()
@@ -69,6 +69,138 @@ async function openRound(page:Page){
  await expect(sheet.getByRole('heading',{name:'Upcoming round readiness',exact:true})).toBeVisible()
  return sheet
 }
+
+async function openRoundScheduler(page:Page,throughDetails=false){
+ await followupState(page,{roundMode:'later'})
+ const sheet=await openRound(page)
+ await sheet.getByRole('button',{name:'Needs attention (1)',exact:true}).click()
+ const row=sheet.locator('[data-round-match]').filter({hasText:'Baseline Aces vs Rally Crew'})
+ if(throughDetails){
+  await row.getByRole('button',{name:/^Review details/}).click()
+  await sheet.getByRole('button',{name:'Review match schedule',exact:true}).click()
+ }else await row.getByRole('button',{name:/^Complete schedule/}).click()
+ const scheduler=page.locator('dialog.league-scheduler')
+ await expect(scheduler.getByRole('heading',{name:'Reschedule match',exact:true})).toBeVisible()
+ await expect(scheduler.getByLabel('Start time',{exact:true})).toHaveValue('18:30')
+ await expect(scheduler.getByRole('button',{name:'Back to round',exact:true})).toBeVisible()
+ return scheduler
+}
+async function prepareRoundChange(page:Page){
+ const scheduler=await openRoundScheduler(page)
+ await scheduler.getByLabel('Start time',{exact:true}).fill('19:30')
+ await scheduler.getByLabel(/^Court/).fill('Indoor 2')
+ await scheduler.getByRole('button',{name:'Review match',exact:true}).click()
+ await expect(scheduler.getByRole('button',{name:'Save reschedule',exact:true})).toBeEnabled()
+ return scheduler
+}
+const roundTraffic=(page:Page)=>page.evaluate(()=>{
+ const state=(window as unknown as FollowupFixture).readinessFixture.state
+ return {ack:Number(state.ackReads),competitions:Number(state.competitionReads),writes:Number(state.writes)}
+})
+
+for(const method of ['button','native'] as const){
+ test(`round scheduler ${method} return keeps the filter and match without saving a draft`,async({page})=>{
+  const scheduler=await openRoundScheduler(page),before=await roundTraffic(page)
+  await scheduler.getByLabel('Start time',{exact:true}).fill('19:45')
+  await scheduler.getByLabel(/^Court/).fill('Unsaved court')
+  if(method==='button')await scheduler.getByRole('button',{name:'Back to round',exact:true}).click()
+  else await page.evaluate(()=>(window as unknown as FollowupFixture).readinessFixture.back())
+  const sheet=page.getByRole('dialog',{name:'Schedule confirmations',exact:true}),row=sheet.locator('[data-round-match]')
+  await expect(sheet.getByRole('button',{name:'Needs attention (1)',exact:true})).toHaveAttribute('aria-pressed','true')
+  await expect(row).toHaveCount(1);await expect(row).toContainText('Baseline Aces vs Rally Crew')
+  await expect(row).toContainText('6:30 PM');await expect(row).toContainText('Court needed')
+  await expect(row.getByRole('button',{name:/^Review details/})).toBeFocused()
+  expect(await roundTraffic(page)).toEqual({...before,ack:before.ack+1})
+ })
+}
+
+test('round scheduler reached from match details returns to the original round',async({page})=>{
+ const scheduler=await openRoundScheduler(page,true)
+ await scheduler.getByRole('button',{name:'Back to round',exact:true}).click()
+ const sheet=page.getByRole('dialog',{name:'Schedule confirmations',exact:true})
+ await expect(sheet.getByRole('heading',{name:'Upcoming round readiness',exact:true})).toBeVisible()
+ await expect(sheet.getByRole('button',{name:'Needs attention (1)',exact:true})).toHaveAttribute('aria-pressed','true')
+ await expect(sheet.locator('[data-round-match]')).toHaveCount(1)
+ expect(await writes(page)).toBe(0)
+})
+
+test('saved round logistics refresh both readiness and the league without repeating the save',async({page},info)=>{
+ const scheduler=await prepareRoundChange(page),before=await roundTraffic(page)
+ expect(before.writes).toBe(0)
+ await scheduler.getByRole('button',{name:'Save reschedule',exact:true}).click()
+ await expect(scheduler.getByRole('heading',{name:'Match rescheduled',exact:true})).toBeVisible()
+ await scheduler.getByRole('button',{name:'Back to round',exact:true}).click()
+ const sheet=page.getByRole('dialog',{name:'Schedule confirmations',exact:true}),row=sheet.locator('[data-round-match]')
+ await expect(sheet.getByRole('button',{name:'Needs attention (1)',exact:true})).toHaveAttribute('aria-pressed','true')
+ await expect(row).toHaveCount(1);await expect(row).toContainText('7:30 PM');await expect(row).toContainText('Indoor 2')
+ await expect(row).not.toContainText('Court needed')
+ await expect(row.getByRole('button',{name:/^Review confirmations/})).toBeFocused()
+ const after=await roundTraffic(page)
+ expect(after.writes).toBe(1);expect(after.ack).toBe(before.ack+1);expect(after.competitions).toBeGreaterThan(before.competitions)
+ await sheet.screenshot({path:info.outputPath('round-after-scheduling-320.png')})
+ await sheet.getByRole('button',{name:'Back to league',exact:true}).click()
+ const league=page.getByRole('dialog',{name:'Competitions',exact:true})
+ await expect(league).toContainText('7:30 PM');await expect(league).not.toContainText('6:30 PM')
+ expect(await writes(page)).toBe(1)
+})
+
+test('a lost scheduler save reply returns through fresh reads without repeating the write',async({page})=>{
+ const scheduler=await prepareRoundChange(page)
+ await followupState(page,{loseScheduleReply:true})
+ await scheduler.getByRole('button',{name:'Save reschedule',exact:true}).click()
+ await expect(scheduler.getByRole('button',{name:'Retry same save',exact:true})).toBeEnabled()
+ await scheduler.getByRole('button',{name:'Back to round',exact:true}).click()
+ const sheet=page.getByRole('dialog',{name:'Schedule confirmations',exact:true})
+ await expect(sheet.locator('[data-round-match]')).toContainText('Indoor 2')
+ await expect(sheet.locator('[data-round-match]')).toContainText('7:30 PM')
+ await expect(sheet.getByRole('button',{name:'Needs attention (1)',exact:true})).toHaveAttribute('aria-pressed','true')
+ expect(await writes(page)).toBe(1)
+})
+
+test('a failed league return withholds readiness and explicit refresh restores its context',async({page})=>{
+ const scheduler=await prepareRoundChange(page)
+ await scheduler.getByRole('button',{name:'Save reschedule',exact:true}).click()
+ await expect(scheduler.getByRole('heading',{name:'Match rescheduled',exact:true})).toBeVisible()
+ await followupState(page,{failCompetition:true})
+ await scheduler.getByRole('button',{name:'Back to round',exact:true}).click()
+ const league=page.getByRole('dialog',{name:'Competitions',exact:true})
+ await expect(league).toContainText('Couldn’t load these competitions.')
+ await expect(page.getByRole('dialog',{name:'Schedule confirmations',exact:true})).toHaveCount(0)
+ await expect(league).not.toContainText('Indoor 2')
+ await followupState(page,{failCompetition:false})
+ await league.getByRole('button',{name:'Refresh',exact:true}).click()
+ const sheet=page.getByRole('dialog',{name:'Schedule confirmations',exact:true})
+ await expect(sheet.getByRole('button',{name:'Needs attention (1)',exact:true})).toHaveAttribute('aria-pressed','true')
+ await expect(sheet.locator('[data-round-match]')).toContainText('Indoor 2')
+ expect(await writes(page)).toBe(1)
+})
+
+test('lost coordinator access does not reopen a round after scheduling',async({page})=>{
+ const scheduler=await prepareRoundChange(page)
+ await scheduler.getByRole('button',{name:'Save reschedule',exact:true}).click()
+ await expect(scheduler.getByRole('heading',{name:'Match rescheduled',exact:true})).toBeVisible()
+ await followupState(page,{canSchedule:false})
+ await scheduler.getByRole('button',{name:'Back to round',exact:true}).click()
+ const league=page.getByRole('dialog',{name:'Competitions',exact:true})
+ await expect(league).toContainText('Northside Winter League')
+ await expect(league.getByRole('button',{name:'Review round readiness',exact:true})).toHaveCount(0)
+ await expect(page.getByRole('dialog',{name:'Schedule confirmations',exact:true})).toHaveCount(0)
+ expect(await writes(page)).toBe(1)
+})
+
+test('busy scheduler exits and late replies cannot reopen a disposed league',async({page})=>{
+ const scheduler=await prepareRoundChange(page),before=await roundTraffic(page)
+ await followupState(page,{holdSchedule:true})
+ await scheduler.getByRole('button',{name:'Save reschedule',exact:true}).click()
+ await expect(scheduler.getByRole('button',{name:'Back to round',exact:true})).toBeDisabled()
+ await scheduler.getByRole('button',{name:'Back to round',exact:true}).dispatchEvent('click')
+ await page.evaluate(()=>(window as unknown as FollowupFixture).readinessFixture.back())
+ await expect(scheduler).toHaveCount(1)
+ await page.evaluate(()=>{const fixture=(window as unknown as FollowupFixture).readinessFixture;fixture.dispose();fixture.state.holdSchedule=false;(fixture.state.releaseSchedule as ()=>void)()})
+ await expect.poll(()=>page.evaluate(()=>Number((window as unknown as FollowupFixture).readinessFixture.state.scheduleSettled))).toBe(1)
+ await expect(page.getByRole('dialog')).toHaveCount(0)
+ expect(await roundTraffic(page)).toEqual({...before,writes:1})
+})
 
 test('round readiness separates schedule gaps, pending replies, unlinked contacts and confirmed details',async({page},info)=>{
  await followupState(page,{roundMode:'mixed'})

@@ -19,7 +19,7 @@ const durations = [30, 60, 75, 90, 105, 120, 150, 180, 240, 300, 360]
 export function openLeagueSchedule(
   client: SupabaseClient, owner: string, current: () => boolean, leagueId: string,
   close: (matchId?: string, refresh?: boolean) => void, send: ScenarioSend = options => CapacitorHttp.request(options),
-  matchId = '', manage = false, postpone = false,
+  matchId = '', manage = false, postpone = false, options: { returnLabel?: string } = {},
 ) {
   const dialog = document.createElement('dialog')
   dialog.className = 'captain-lineup-dialog competitions-dialog league-entry-dialog league-scheduler'
@@ -32,6 +32,7 @@ export function openLeagueSchedule(
   const active = () => !disposed && current()
   const dispose = () => { disposed = true; dialog.remove() }
   const exit = () => {
+    if (!active() || busy && (mode === 'review' || mode === 'postpone')) return
     const id = receipt?.match.id
     dispose()
     if (current()) close(id, uncertain)
@@ -255,10 +256,13 @@ export function openLeagueSchedule(
       if (change && ('action' in change || change.notify)) content += `<p>${notified ? `Sent to ${notified} ${notified === 1 ? 'account' : 'accounts'} in Updates.` : 'No in-app updates were sent.'}
         ${unreachable ? ` ${unreachable === 1 ? 'One side needs' : 'Both sides need'} a separate heads-up.` : ''}</p>`
     }
-    dialog.innerHTML = `<header class="competition-header"><button type="button" class="secondary" data-schedule-close${busy && (mode === 'review' || mode === 'postpone') ? ' disabled' : ''}>${postpone && mode !== 'saved' ? 'Back to league' : 'Back to schedule'}</button></header>
+    dialog.innerHTML = `<header class="competition-header"><button type="button" class="secondary" data-schedule-close${busy && (mode === 'review' || mode === 'postpone') ? ' disabled' : ''}>${html(options.returnLabel || (postpone && mode !== 'saved' ? 'Back to league' : 'Back to schedule'))}</button></header>
       <div class="entry-hero"><h2 id="league-scheduler-title" tabindex="-1">${title}</h2>${review ? `<p>${html(review.name)}</p>` : ''}</div>
       ${content}<p role="status" tabindex="-1" data-schedule-status>${html(notice)}</p>`
-    dialog.querySelector('[data-schedule-close]')?.addEventListener('click', exit)
+    dialog.querySelector<HTMLButtonElement>('[data-schedule-close]')?.addEventListener('click', event => {
+      const button = event.currentTarget as HTMLButtonElement
+      if (button.isConnected && dialog.contains(button)) exit()
+    })
     dialog.querySelector('[data-schedule-load]')?.addEventListener('click', () => { void load() })
     dialog.querySelector('[data-schedule-add]')?.addEventListener('click', () => edit())
     dialog.querySelectorAll<HTMLButtonElement>('[data-schedule-edit]').forEach(button => {
