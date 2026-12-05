@@ -109,6 +109,9 @@ jobs:
       - name: Verify the captain-to-player match week
         run: npm run test:e2e:captain-week
 
+      - name: Verify private schedule links and account changes
+        run: npx playwright test --config tests/playwright.schedule-confirmation.config.ts --output=.next/schedule-confirmation-results
+
       - name: Verify Apple membership loading and recovery
         env:
           PLAYWRIGHT_BASE_URL: http://127.0.0.1:4259

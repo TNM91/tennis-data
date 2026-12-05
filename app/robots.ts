@@ -27,6 +27,7 @@ export default async function robots(): Promise<MetadataRoute.Robots> {
         '/forget-password',
         '/reset-password',
         '/tournaments/*/preferences',
+        '/schedule/confirm',
         '/upgrade',
       ],
     }, {
