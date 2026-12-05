@@ -60,7 +60,7 @@ const send:ScenarioSend=async options=>{
   state.competitionReads++;if(state.failCompetition)throw Error('Competition read unavailable')
   const snapshot=competitionSnapshot(),league={...snapshot.leagues[0],id:leagueId,name:schedule.name,startsOn:schedule.startsOn,endsOn:schedule.endsOn}
   snapshot.leagues=[league];snapshot.scope=p.get('scope')==='discover'?'discover':'mine';snapshot.connections=[{leagueId,kind:'organizer',status:'active'}]
-  if(p.get('league')){snapshot.detail={...competitionDetail(),league,fixtures:[match],results:[],standings:[]};snapshot.canScheduleMatches=state.canSchedule}
+  if(p.get('league')){snapshot.detail={...competitionDetail(),league,fixtures:[match],results:[],standings:[]};if(state.canSchedule)snapshot.canScheduleMatches=true;else delete snapshot.canScheduleMatches}
   data={ok:true,...snapshot,releaseScope:'first-party'}
  }
  return {status:200,data,headers:{},url:options.url}
