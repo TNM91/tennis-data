@@ -34,18 +34,22 @@ export function teamMatchBriefAction(schedule:TeamNextMatchSchedule|null,replies
  return {label:'Open match'}
 }
 
-export function teamMatchBriefLineupHtml(replies:TeamMatchReplies|null,owner:string,captain:boolean){
+export function teamMatchBriefLineupHtml(replies:TeamMatchReplies|null,owner:string,captain:boolean,schedule?:TeamNextMatchSchedule|null){
  if(!replies)return '<p>Open Next match to check the team’s plan.</p>'
  const shared=replies.sharedLineup
  if(captain){
   if(!replies.lineupRoster)return '<p>Open Next match to check lineup access.</p>'
-  if(!shared)return `<p>${replies.savedLineup?'Your private lineup is saved. Publish it when ready for your teammates.':'No court assignments published yet.'}</p>`
+  const readiness=schedule?.nextMatch&&schedule.revision?captainMatchStatus(schedule,replies):null
+  const state=readiness?`<p class="chat-match-brief-readiness" data-match-brief-readiness="${readiness.state}"><strong>${html(readiness.label)}</strong><span>${html(readiness.detail)}</span></p>`:''
+  const privateEdits=replies.savedLineup&&replies.savedLineup.version!==shared?.version&&readiness?.state!=='unpublished'?'<p>Private edits are not published yet.</p>':''
+  if(!shared)return state||`<p>${replies.savedLineup?'Your private lineup is saved. Publish it when ready for your teammates.':'No court assignments published yet.'}</p>`
+  if(readiness?.state==='unchecked')return state+privateEdits
   const summary=lineupConfirmationSummary(replies)
-  return `${summary.checked?`<p>${summary.confirmed} of ${summary.rows.length} assignments confirmed.</p>
+  return `${state}${summary.checked?`<p>${summary.confirmed} of ${summary.rows.length} assignments confirmed.</p>
    <dl class="chat-match-brief-counts"><div><dt>To confirm</dt><dd>${summary.awaiting}</dd></div><div><dt>Needs review</dt><dd>${summary.review}</dd></div></dl>`:
    '<p>Assignment confirmations could not be checked.</p>'}
    ${summary.unknown?`<p>${summary.unknown} ${summary.unknown===1?'assignment needs':'assignments need'} rechecking.</p>`:''}
-   ${replies.savedLineup&&replies.savedLineup.version!==shared.version?'<p>Private edits are not published yet.</p>':''}`
+   ${privateEdits}`
  }
  const availability=replies.own?teamReplyLabels[replies.own.choice]:'Not replied'
  if(!shared)return `<p>Your availability · ${availability}</p><p>Your captain hasn’t published court assignments yet.</p>`
@@ -72,7 +76,7 @@ export function createTeamMatchBrief(client:SupabaseClient,owner:string,current:
   const detail=root.querySelector<HTMLElement>('summary small')!
   detail.textContent=schedule?.nextMatch?'vs '+schedule.nextMatch.opponent:'Time, court & lineup'
   body.innerHTML=state==='loading'?'<p role="status">Checking your next match…</p>':state==='error'?`<p role="status">${html(notice)}</p>`:
-   state==='ready'?schedule?.nextMatch?`${matchHtml(schedule.nextMatch)}${teamMatchBriefLineupHtml(replies,owner,Boolean(room?.canScheduleMatch))}`:
+   state==='ready'?schedule?.nextMatch?`${matchHtml(schedule.nextMatch)}${teamMatchBriefLineupHtml(replies,owner,Boolean(room?.canScheduleMatch),schedule)}`:
     '<p>No upcoming match is scheduled.</p>':'<p>Check your next match and court assignments.</p>'
   const opener=root.querySelector<HTMLButtonElement>('[data-match-brief-open]')!
   opener.disabled=locked;opener.textContent=action().label
@@ -121,20 +125,21 @@ export function createTeamMatchBrief(client:SupabaseClient,owner:string,current:
    if(nextKey!==key)reset()
    key=nextKey;room={...selected};locked=isLocked;openMatch=onOpen
    host.innerHTML=`<details class="chat-match-brief"><summary><span>Match brief</span><small>Time, court &amp; lineup</small><span aria-hidden="true">⌄</span></summary>
-    <div class="chat-match-brief-content" role="region" aria-label="Team match brief"><div data-match-brief-body></div><div class="chat-match-brief-actions">
+    <div class="chat-match-brief-content" role="region" aria-label="Team match brief"><div data-match-brief-body role="group" aria-label="Match details" tabindex="0"></div><div class="chat-match-brief-actions">
      <button type="button" class="secondary" data-match-brief-open aria-haspopup="dialog">Open match</button>
      <button type="button" class="secondary" data-match-brief-recheck>Recheck</button></div><p class="chat-match-brief-checked" data-match-brief-checked></p></div></details>`
    const details=host.querySelector<HTMLDetailsElement>('details')!
    root=details;details.open=opened;paint()
+   const liveButton=(button:EventTarget|null)=>active()&&!locked&&root===details&&details.isConnected&&button instanceof HTMLButtonElement&&button.isConnected&&details.contains(button)&&!button.disabled
    details.ontoggle=()=>{
     if(!active()||root!==details||!details.isConnected)return
     opened=details.open
     if(opened&&state==='idle')void load()
    }
    details.querySelector<HTMLButtonElement>('[data-match-brief-open]')!.onclick=event=>{
-    if(active()&&!locked)openMatch?.(event.currentTarget as HTMLButtonElement,action().section)
+    if(liveButton(event.currentTarget))openMatch?.(event.currentTarget as HTMLButtonElement,action().section)
    }
-   details.querySelector<HTMLButtonElement>('[data-match-brief-recheck]')!.onclick=()=>{if(!locked)void load()}
+   details.querySelector<HTMLButtonElement>('[data-match-brief-recheck]')!.onclick=event=>{if(liveButton(event.currentTarget))void load()}
   },
   reset,invalidate,
   dispose(){disposed=true;epoch++;schedule=null;replies=null;room=null;root=null;openMatch=null;document.removeEventListener('visibilitychange',onVisibility)},

@@ -23,6 +23,37 @@ it('summarizes published confirmations and unavailable players without counting 
  expect(markup).not.toContain('Private Player')
 })
 
+it('uses the current captain readiness and published blockers when the checked match is available',()=>{
+ const replies=fixture(),markup=teamMatchBriefLineupHtml(replies,owner,true,schedule())
+ expect(markup).toContain('data-match-brief-readiness="review"')
+ expect(markup).toContain('Published lineup needs attention');expect(markup).toContain('1 assigned player is Out.')
+ expect(markup).toContain('1 of 2 assignments confirmed');expect(markup).not.toContain('Private Player')
+ replies.lineupRoster![1].choice='in';replies.savedLineup=replies.sharedLineup
+ const ready=teamMatchBriefLineupHtml(replies,owner,true,schedule())
+ expect(ready).toContain('data-match-brief-readiness="ready"');expect(ready).toContain('Ready for match day')
+ expect(ready).not.toContain('is Out')
+})
+
+it('withholds confirmation totals when the checked match needs a roster or response recheck',()=>{
+ const replies=fixture();replies.rosterComplete=false
+ const partial=teamMatchBriefLineupHtml(replies,owner,true,schedule())
+ expect(partial).toContain('Recheck assignment responses');expect(partial).not.toContain('assignments confirmed')
+ expect(partial).not.toContain('<dl');expect(partial).not.toContain('1 assigned player is Out')
+ replies.rosterComplete=true;replies.lineupReplies=undefined
+ const unchecked=teamMatchBriefLineupHtml(replies,owner,true,schedule())
+ expect(unchecked).toContain('data-match-brief-readiness="unchecked"');expect(unchecked).not.toContain('<dl')
+})
+
+it('shows missing logistics or unpublished work without inventing a checked ready state',()=>{
+ const replies=fixture(),match=schedule();match.nextMatch!.time=''
+ expect(teamMatchBriefLineupHtml(replies,owner,true,match)).toContain('Set the start time')
+ match.nextMatch!.time='18:00';replies.lineupRoster![1].choice='in'
+ const privateEdits=teamMatchBriefLineupHtml(replies,owner,true,match)
+ expect(privateEdits).toContain('Private edits to review');expect(privateEdits).not.toContain('Ready for match day')
+ expect(teamMatchBriefLineupHtml(replies,owner,true)).not.toContain('data-match-brief-readiness')
+ expect(teamMatchBriefLineupHtml(replies,owner,false,match)).not.toContain('data-match-brief-readiness')
+})
+
 it('shows a player only their own published court, escaped partner and current confirmation',()=>{
  const markup=teamMatchBriefLineupHtml(fixture(),owner,false)
  expect(markup).toContain('Your court · Doubles 1')

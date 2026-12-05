@@ -4128,6 +4128,8 @@ for(const width of [320,390])test(`team match brief caches an explicit check and
  await composer.fill('Lineup question for tonight')
  await summary.click()
  await expect(brief).toContainText('0 of 3 assignments confirmed')
+ await expect(brief.locator('[data-match-brief-readiness="review"]')).toContainText('Published lineup needs attention')
+ await expect(brief.locator('[data-match-brief-readiness="review"]')).toContainText('1 assigned player is Out.')
  await expect(brief.locator('dl')).toContainText('To confirm1Needs review2')
  expect(await reads()).toEqual({schedule:1,replies:1})
  await summary.click();await expect(brief).not.toHaveAttribute('open')
@@ -4135,7 +4137,13 @@ for(const width of [320,390])test(`team match brief caches an explicit check and
  expect(await reads()).toEqual({schedule:1,replies:1})
  if(width===390)await page.setViewportSize({width,height:568})
  expect(await composer.evaluate(el=>{const box=el.getBoundingClientRect();return box.top>=0&&box.bottom<=innerHeight})).toBe(true)
+ const body=brief.getByRole('group',{name:'Match details',exact:true})
+ await body.focus();await body.evaluate(element=>element.scrollTop=0)
+ await page.keyboard.press('PageDown')
+ await expect.poll(()=>body.evaluate(element=>element.scrollTop)).toBeGreaterThan(0)
+ await brief.locator('dd').nth(1).scrollIntoViewIfNeeded()
  await expect(brief.locator('dd').nth(1)).toBeInViewport({ratio:0.95})
+ expect(await composer.evaluate(el=>{const box=el.getBoundingClientRect();return box.top>=0&&box.bottom<=innerHeight})).toBe(true)
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true)
  await page.screenshot({path:info.outputPath('team-match-brief.png')})
  const opener=brief.locator('[data-match-brief-open]')
@@ -4155,6 +4163,68 @@ for(const width of [320,390])test(`team match brief caches an explicit check and
  expect(await reads()).toEqual({schedule:3,replies:3})
 })
 
+for(const width of [320,390])test(`match brief keeps captain readiness aligned through rechecks at ${width}px`,async({page},info)=>{
+ const {match}=await openCaptainAssignmentFollowups(page,width,false)
+ await page.evaluate(()=>{
+  const fixture=(window as unknown as {manualScheduleFixture:{caseyChoice:string;publishedLineup:{version:string;names:Record<string,string>};savedLineup:unknown;lineupReplies:Record<string,{id:string;version:string;choice:string}>}}).manualScheduleFixture
+  fixture.caseyChoice='maybe';fixture.savedLineup=fixture.publishedLineup
+  fixture.lineupReplies=Object.fromEntries(Object.keys(fixture.publishedLineup.names).map(profileId=>[profileId,{id:profileId,version:fixture.publishedLineup.version,choice:'confirmed'}]))
+ })
+ const brief=page.locator('.chat-match-brief')
+ await brief.locator('summary').click()
+ await expect(brief.locator('[data-match-brief-readiness="review"]')).toContainText('1 assigned player is Maybe.')
+ await expect(brief).toContainText('3 of 3 assignments confirmed')
+ await expect(brief.getByRole('button',{name:'Review lineup changes',exact:true})).toBeEnabled()
+ await page.screenshot({path:info.outputPath('chat-brief-readiness-'+width+'.png')})
+ await page.evaluate(()=>{(window as unknown as {manualScheduleFixture:{rosterComplete:boolean}}).manualScheduleFixture.rosterComplete=false})
+ await brief.getByRole('button',{name:'Recheck',exact:true}).click()
+ await expect(brief.locator('[data-match-brief-readiness="unchecked"]')).toContainText('Recheck assignment responses')
+ await expect(brief).not.toContainText('assignments confirmed');await expect(brief.locator('dl')).toHaveCount(0)
+ await expect(brief.getByRole('button',{name:'Check lineup responses',exact:true})).toBeEnabled()
+ await page.evaluate(()=>{
+  const fixture=(window as unknown as {manualScheduleFixture:{rosterComplete:boolean;caseyChoice:string}}).manualScheduleFixture
+  fixture.rosterComplete=true;fixture.caseyChoice='in'
+ })
+ await brief.getByRole('button',{name:'Recheck',exact:true}).click()
+ await expect(brief.locator('[data-match-brief-readiness="ready"]')).toContainText('Ready for match day')
+ await expect(brief.getByRole('button',{name:'Open published lineup',exact:true})).toBeEnabled()
+ await page.evaluate(()=>{
+  const fixture=(window as unknown as {manualScheduleFixture:{savedLineup:{version:string}}}).manualScheduleFixture
+  fixture.savedLineup={...fixture.savedLineup,version:'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'}
+ })
+ await brief.getByRole('button',{name:'Recheck',exact:true}).click()
+ await expect(brief.locator('[data-match-brief-readiness="unpublished"]')).toContainText('Private edits to review')
+ await expect(brief.locator('[data-match-brief-readiness="ready"]')).toHaveCount(0)
+ await brief.getByRole('button',{name:'Review private lineup',exact:true}).click()
+ await expect(match.getByRole('heading',{name:'Plan lineup',exact:true})).toBeFocused()
+ expect(await page.evaluate(()=>(window as unknown as {manualScheduleFixture:{lineupWrites:string[];confirmationWrites:string[]}}).manualScheduleFixture)).toMatchObject({lineupWrites:[],confirmationWrites:[]})
+})
+
+test('match brief ignores controls from an earlier chat rendering',async({page})=>{
+ const {match}=await openCaptainAssignmentFollowups(page,390,false)
+ const brief=page.locator('.chat-match-brief')
+ await brief.locator('summary').click()
+ await expect(brief.locator('[data-match-brief-readiness="review"]')).toBeVisible()
+ const composer=page.getByRole('textbox',{name:'Message your team',exact:true})
+ await composer.fill('Keep this captain note')
+ const oldOpen=await brief.locator('[data-match-brief-open]').elementHandle(),oldRecheck=await brief.locator('[data-match-brief-recheck]').elementHandle()
+ await page.getByRole('button',{name:'Refresh messages',exact:true}).click()
+ await expect.poll(()=>oldOpen!.evaluate(button=>button.isConnected)).toBe(false)
+ await expect(page.getByRole('button',{name:'Refresh messages',exact:true})).toBeEnabled()
+ await brief.locator('summary').click()
+ await expect(brief.locator('[data-match-brief-readiness="review"]')).toBeVisible()
+ await expect(brief.getByRole('button',{name:'Recheck',exact:true})).toBeEnabled()
+ const reads=()=>page.evaluate(()=>(window as unknown as {manualScheduleFixture:{matchReads:{schedule:number;replies:number}}}).manualScheduleFixture.matchReads)
+ const before=await reads()
+ for(const button of [oldOpen,oldRecheck])await button!.evaluate(button=>button.dispatchEvent(new MouseEvent('click',{bubbles:true})))
+ await expect(match).toHaveCount(0)
+ await expect(brief.getByRole('button',{name:'Recheck',exact:true})).toBeEnabled()
+ expect(await reads()).toEqual(before);await expect(composer).toHaveValue('Keep this captain note')
+ await brief.getByRole('button',{name:'Review lineup changes',exact:true}).click()
+ await expect(match.getByRole('heading',{name:'Published lineup',exact:true})).toBeFocused()
+ expect(await page.evaluate(()=>(window as unknown as {manualScheduleFixture:{lineupWrites:string[];confirmationWrites:string[]}}).manualScheduleFixture)).toMatchObject({lineupWrites:[],confirmationWrites:[]})
+})
+
 test('team match brief drops stale counts on failure and a late response cannot replace the chat inbox',async({page})=>{
  await openCaptainAssignmentFollowups(page,390,false)
  const brief=page.locator('.chat-match-brief')
@@ -4164,6 +4234,7 @@ test('team match brief drops stale counts on failure and a late response cannot 
  await brief.getByRole('button',{name:'Recheck',exact:true}).click()
  await expect(brief.getByRole('status')).toContainText('Couldn’t check the match brief')
  await expect(brief).not.toContainText('0 of 3')
+ await expect(brief.locator('[data-match-brief-readiness]')).toHaveCount(0)
  await page.evaluate(()=>{
   const fixture=(window as unknown as {manualScheduleFixture:{failReplies:boolean;holdNextMatch:boolean}}).manualScheduleFixture
   fixture.failReplies=false;fixture.holdNextMatch=true
@@ -4199,6 +4270,7 @@ test('player match brief shows only their published assignment and returns with 
  await brief.locator('summary').click()
  await expect(brief).toContainText('Your court · Singles 1')
  await expect(brief).toContainText('Confirm your assignment')
+ await expect(brief.locator('[data-match-brief-readiness]')).toHaveCount(0)
  for(const text of ['Needs review','To confirm','Private edits'])await expect(brief).not.toContainText(text)
  await brief.getByRole('button',{name:'Review your assignment',exact:true}).click()
  const match=page.getByRole('dialog',{name:'Next match',exact:true})
