@@ -232,6 +232,162 @@ const roundTraffic=(page:Page)=>page.evaluate(()=>{
  return {ack:Number(state.ackReads),competitions:Number(state.competitionReads),writes:Number(state.writes)}
 })
 
+const reloadTraffic=(page:Page)=>page.evaluate(()=>{
+ const state=(window as unknown as FollowupFixture).readinessFixture.state
+ return {reads:Number(state.scheduleReads),requests:state.scheduleRequests as {requestId:string;version:string;matchId:string|null}[],writes:Number(state.writes)}
+})
+async function openScheduleConflict(page:Page,from:'round'|'manager'='round'){
+ const scheduler=from==='round'?await prepareRoundChange(page):await openScheduleManager(page)
+ if(from==='manager'){
+  await scheduler.getByLabel('Start time',{exact:true}).fill('19:30')
+  await scheduler.getByLabel(/^Court/).fill('Indoor 2')
+  await scheduler.getByRole('button',{name:'Review match',exact:true}).click()
+ }
+ await followupState(page,{scheduleConflict:'stale'})
+ await scheduler.getByRole('button',{name:'Save reschedule',exact:true}).click()
+ await expect(scheduler.getByRole('button',{name:'Load latest schedule',exact:true})).toBeVisible()
+ return scheduler
+}
+async function loadLatest(scheduler:ReturnType<Page['locator']>){
+ await scheduler.getByRole('button',{name:'Load latest schedule',exact:true}).click()
+ await expect(scheduler.getByRole('heading',{name:'Load latest schedule?',exact:true})).toBeVisible()
+ await scheduler.getByRole('button',{name:'Load latest schedule',exact:true}).click()
+}
+
+for(const from of ['round','manager'] as const){
+ test(`schedule reload from ${from} reviews replacement and uses the current match version only after another save`,async({page},info)=>{
+  const scheduler=await openScheduleConflict(page,from),before=await reloadTraffic(page)
+  expect(before.requests).toHaveLength(1);expect(before.writes).toBe(0)
+  await expect(scheduler.getByRole('button',{name:'Load latest schedule',exact:true})).toBeFocused()
+  await expect(scheduler.getByRole('button',{name:'Load latest schedule',exact:true})).toHaveAccessibleDescription(/This match or season changed.*Loading replaces your unsaved edits/)
+  await scheduler.screenshot({path:info.outputPath('schedule-conflict-action-320.png')})
+  await scheduler.getByRole('button',{name:'Load latest schedule',exact:true}).click()
+  await expect(scheduler.getByRole('heading',{name:'Load latest schedule?',exact:true})).toBeFocused()
+  await expect(scheduler).toContainText('Your unsaved edits will be replaced by the current schedule.')
+  expect(await scheduler.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true)
+  await scheduler.screenshot({path:info.outputPath('schedule-reload-review-320.png')})
+  expect(await reloadTraffic(page)).toEqual(before)
+  await scheduler.getByRole('button',{name:'Keep editing',exact:true}).click()
+  await expect(scheduler.getByLabel('Start time',{exact:true})).toHaveValue('19:30')
+  await expect(scheduler.getByLabel(/^Court/)).toHaveValue('Indoor 2')
+  expect(await reloadTraffic(page)).toEqual(before)
+  await page.evaluate(()=>{
+   const fixture=(window as unknown as FollowupFixture).readinessFixture
+   Object.assign(fixture.schedule.matches[0],{time:'20:15',court:'5',duration:90,version:'2026-12-05T14:00:00Z'})
+   fixture.state.time='20:15';fixture.state.court='5';fixture.state.scheduleConflict=''
+  })
+  await loadLatest(scheduler)
+  await expect(scheduler.getByLabel('Start time',{exact:true})).toHaveValue('20:15')
+  await expect(scheduler.getByLabel(/^Court/)).toHaveValue('5')
+  await expect(scheduler.getByRole('combobox',{name:'Match length',exact:true})).toHaveValue('90')
+  expect(await reloadTraffic(page)).toEqual({...before,reads:before.reads+1})
+  await scheduler.getByLabel('Start time',{exact:true}).fill('21:30')
+  await scheduler.getByLabel(/^Court/).fill('7')
+  await scheduler.getByRole('button',{name:'Review match',exact:true}).click()
+  await scheduler.getByRole('button',{name:'Save reschedule',exact:true}).click()
+  await expect(scheduler.getByRole('heading',{name:'Match rescheduled',exact:true})).toBeVisible()
+  const after=await reloadTraffic(page)
+  expect(after.writes).toBe(1);expect(after.requests).toHaveLength(2)
+  expect(after.requests[1]).toMatchObject({matchId:'20000000-0000-4000-8000-000000000002',version:'2026-12-05T14:00:00Z'})
+  expect(after.requests[1].requestId).not.toBe(after.requests[0].requestId)
+ })
+}
+
+test('schedule reload retry retains the exact selected match in Manage schedule',async({page})=>{
+ const scheduler=await openScheduleConflict(page,'manager')
+ await followupState(page,{failScheduleRead:true})
+ await loadLatest(scheduler)
+ await expect(scheduler).toContainText('The schedule couldn’t load. Try again.')
+ await expect(scheduler.locator('[data-schedule-form]')).toHaveCount(0)
+ await expect(scheduler).not.toContainText('Baseline Aces')
+ await page.evaluate(()=>{
+  const fixture=(window as unknown as FollowupFixture).readinessFixture,match=fixture.schedule.matches[0]
+  match.time='20:15';match.court='5';match.version='2026-12-05T14:00:00Z'
+  fixture.schedule.matches.unshift({...match,id:'20000000-0000-4000-8000-000000000011',time:'22:00'})
+  fixture.state.failScheduleRead=false
+ })
+ const before=await reloadTraffic(page)
+ await scheduler.getByRole('button',{name:'Try again',exact:true}).click()
+ await expect(scheduler.getByLabel('Start time',{exact:true})).toHaveValue('20:15')
+ await expect(scheduler.getByLabel(/^Court/)).toHaveValue('5')
+ expect(await reloadTraffic(page)).toEqual({...before,reads:before.reads+1})
+})
+
+test('schedule reload withholds previous details after scheduling access is removed',async({page})=>{
+ const scheduler=await openScheduleConflict(page),before=await reloadTraffic(page)
+ const oldReload=await scheduler.getByRole('button',{name:'Load latest schedule',exact:true}).elementHandle()
+ await followupState(page,{denyScheduleRead:true})
+ await loadLatest(scheduler)
+ await expect(scheduler).toContainText('Only the coordinator of this active league can schedule matches.')
+ await expect(scheduler.locator('[data-schedule-form]')).toHaveCount(0)
+ await expect(scheduler).not.toContainText('Baseline Aces')
+ await expect(scheduler.getByRole('button',{name:'Save reschedule',exact:true})).toHaveCount(0)
+ await oldReload!.evaluate(button=>(button as HTMLButtonElement).click())
+ expect(await reloadTraffic(page)).toEqual({...before,reads:before.reads+1})
+})
+
+test('schedule reload leaves an unavailable match on the schedule instead of creating another match',async({page})=>{
+ const scheduler=await openScheduleConflict(page),before=await reloadTraffic(page)
+ await page.evaluate(()=>(window as unknown as FollowupFixture).readinessFixture.schedule.matches=[])
+ await loadLatest(scheduler)
+ await expect(scheduler).toContainText('This match can no longer be rescheduled.')
+ await expect(scheduler.getByRole('heading',{name:'Manage schedule',exact:true})).toBeVisible()
+ await expect(scheduler.locator('[data-schedule-form]')).toHaveCount(0)
+ await expect(scheduler.getByRole('button',{name:'Publish match',exact:true})).toHaveCount(0)
+ expect(await reloadTraffic(page)).toEqual({...before,reads:before.reads+1})
+})
+
+test('schedule reload allows Back during its read and ignores the late response',async({page})=>{
+ const scheduler=await openScheduleConflict(page)
+ await followupState(page,{holdScheduleRead:true})
+ await loadLatest(scheduler)
+ await expect(scheduler).toContainText('Loading the league schedule…')
+ await expect.poll(()=>page.evaluate(()=>((window as unknown as FollowupFixture).readinessFixture.state.heldScheduleReads as unknown[]).length)).toBe(1)
+ await page.evaluate(()=>(window as unknown as FollowupFixture).readinessFixture.back())
+ const sheet=page.getByRole('dialog',{name:'Schedule confirmations',exact:true})
+ await expect(sheet.getByRole('button',{name:'Needs attention (1)',exact:true})).toHaveAttribute('aria-pressed','true')
+ await page.evaluate(()=>{
+  const state=(window as unknown as FollowupFixture).readinessFixture.state
+  state.holdScheduleRead=false;(state.heldScheduleReads as (()=>void)[]).shift()!()
+ })
+ await expect.poll(()=>page.evaluate(()=>(window as unknown as FollowupFixture).readinessFixture.state.releasedScheduleReads)).toBe(1)
+ await expect(scheduler).toHaveCount(0);await expect(page.locator('dialog[open]')).toHaveCount(2)
+ expect((await reloadTraffic(page)).requests).toHaveLength(1);expect(await writes(page)).toBe(0)
+})
+
+test('schedule reload keeps a new match as a new match after a declined publication',async({page})=>{
+ const scheduler=await openScheduleManager(page,true)
+ await scheduler.getByRole('combobox',{name:'Side A',exact:true}).selectOption('20000000-0000-4000-8000-000000000003')
+ await scheduler.getByRole('combobox',{name:'Side B',exact:true}).selectOption('20000000-0000-4000-8000-000000000004')
+ await scheduler.getByLabel('Date',{exact:true}).fill('2099-12-13')
+ await scheduler.getByRole('button',{name:'Review match',exact:true}).click()
+ await followupState(page,{scheduleConflict:'stale'})
+ await scheduler.getByRole('button',{name:'Publish match',exact:true}).click()
+ const before=await reloadTraffic(page)
+ await page.evaluate(()=>(window as unknown as FollowupFixture).readinessFixture.schedule.defaultTime='19:00')
+ await loadLatest(scheduler)
+ await expect(scheduler.getByRole('heading',{name:'Schedule match',exact:true})).toBeVisible()
+ await expect(scheduler.getByRole('combobox',{name:'Side A',exact:true})).toHaveValue('')
+ await expect(scheduler.getByRole('combobox',{name:'Side B',exact:true})).toHaveValue('')
+ await expect(scheduler.getByLabel('Start time',{exact:true})).toHaveValue('19:00')
+ expect(await reloadTraffic(page)).toEqual({...before,reads:before.reads+1})
+})
+
+test('schedule reload remains optional for an overlap that can be corrected without reloading',async({page})=>{
+ const scheduler=await prepareRoundChange(page)
+ await followupState(page,{scheduleConflict:'overlap'})
+ await scheduler.getByRole('button',{name:'Save reschedule',exact:true}).click()
+ await expect(scheduler).toContainText('A participant or court is already booked')
+ const before=await reloadTraffic(page)
+ await scheduler.getByLabel('Start time',{exact:true}).fill('22:00')
+ await scheduler.getByRole('button',{name:'Review match',exact:true}).click()
+ await followupState(page,{scheduleConflict:''})
+ await scheduler.getByRole('button',{name:'Save reschedule',exact:true}).click()
+ await expect(scheduler.getByRole('heading',{name:'Match rescheduled',exact:true})).toBeVisible()
+ const after=await reloadTraffic(page)
+ expect(after.reads).toBe(before.reads);expect(after.requests).toHaveLength(2);expect(after.writes).toBe(1)
+})
+
 test('schedule draft keeps incomplete form values and focus when leaving is cancelled',async({page},info)=>{
  const scheduler=await openRoundScheduler(page)
  await scheduler.getByLabel('Date',{exact:true}).fill('')
@@ -417,6 +573,7 @@ test('a lost scheduler save reply returns through fresh reads without repeating 
  await followupState(page,{loseScheduleReply:true})
  await scheduler.getByRole('button',{name:'Save reschedule',exact:true}).click()
  await expect(scheduler.getByRole('button',{name:'Retry same save',exact:true})).toBeEnabled()
+ await expect(scheduler.getByRole('button',{name:'Load latest schedule',exact:true})).toHaveCount(0)
  await expect(scheduler.getByRole('region',{name:'Schedule changes',exact:true})).toHaveCount(0)
  await scheduler.getByRole('button',{name:'Back to round',exact:true}).click()
  const sheet=page.getByRole('dialog',{name:'Schedule confirmations',exact:true})

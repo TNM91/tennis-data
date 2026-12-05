@@ -30,20 +30,22 @@ export function openLeagueSchedule(
   let mode: 'list' | 'edit' | 'review' | 'postpone' | 'saved' = manage ? 'list' : 'edit'
   let fields: Fields | null = null, change: LeagueScheduleChange | LeaguePostponement | null = null, receipt: Receipt | null = null
   let initialFields: Fields | null = null, lastDraftField = '', discardNotice = ''
+  let reloadAvailable = false, refreshParent = false, reloadTarget: string | null = null
+  let discardAction: 'exit' | 'reload' = 'exit'
   let notice = 'Loading the league schedule…'
   let followup: ReturnType<typeof openScheduleAcknowledgement> | null = null
   const active = () => !disposed && current()
   const dispose = () => {
     if (disposed) return
     disposed = true; followup?.dispose(); followup = null; fields = initialFields = null; change = null; review = null
-    selected = undefined; receipt = null; discarding = false; lastDraftField = discardNotice = ''; dialog.remove()
+    selected = undefined; receipt = null; reloadTarget = null; reloadAvailable = false; discarding = false; lastDraftField = discardNotice = ''; dialog.remove()
   }
   const liveControl = (control: EventTarget | null) => active() && control instanceof HTMLElement && control.isConnected && dialog.contains(control)
   const exit = () => {
     if (!active() || followup?.isOpen() || busy && (mode === 'review' || mode === 'postpone')) return
     const id = receipt?.match.id
     dispose()
-    if (current()) close(id, uncertain)
+    if (current()) close(id, uncertain || refreshParent)
   }
   const back = () => {
     if (!active()) { dispose(); return true }
@@ -61,18 +63,34 @@ export function openLeagueSchedule(
       venueId: get('venueId'), court: get('court'), duration: Number(get('duration')), notify: selected?.status === 'postponed' || data.has('notify') }
   }
 
+  function hasDraftChanges() {
+    const form = dialog.querySelector<HTMLFormElement>('[data-schedule-form]')
+    if (form) fields = formFields(form)
+    const baseline = initialFields, draft = fields
+    return !!baseline && !!draft && (Object.keys(baseline) as (keyof Fields)[]).some(key => draft[key] !== baseline[key])
+  }
+
+  function reviewDiscard(action: 'exit' | 'reload') {
+    discardAction = action; discarding = true; discardNotice = notice; notice = ''; render(true)
+  }
+
   function requestExit() {
     if (!active() || discarding || followup?.isOpen() || busy && (mode === 'review' || mode === 'postpone')) return
-    if (!busy && !uncertain && initialFields && (mode === 'edit' || mode === 'review')) {
-      const form = dialog.querySelector<HTMLFormElement>('[data-schedule-form]')
-      if (form) fields = formFields(form)
-      const baseline = initialFields, draft = fields
-      if (draft && (Object.keys(baseline) as (keyof Fields)[]).some(key => draft[key] !== baseline[key])) {
-        discarding = true; discardNotice = notice; notice = ''; render(true)
-        return
-      }
-    }
+    if (!busy && !uncertain && (mode === 'edit' || mode === 'review') && hasDraftChanges()) { reviewDiscard('exit'); return }
     exit()
+  }
+
+  function requestReload() {
+    if (!active() || busy || discarding || !reloadAvailable || !review || mode !== 'edit') return
+    if (hasDraftChanges()) reviewDiscard('reload')
+    else reloadCurrent()
+  }
+
+  function reloadCurrent() {
+    if (!active() || busy || !reloadAvailable || !review || uncertain) return
+    reloadTarget = selected?.id || ''; refreshParent = true; reloadAvailable = false; discarding = false
+    review = null; selected = undefined; fields = initialFields = null; change = null; receipt = null
+    lastDraftField = discardNotice = ''; mode = 'edit'; void load()
   }
 
   function keepEditing() {
@@ -115,6 +133,7 @@ export function openLeagueSchedule(
       court: match?.court || '', duration, notify: true,
     }
     initialFields = { ...fields }; lastDraftField = ''
+    reloadAvailable = false
     mode = 'edit'
     notice = ''
     render(true)
@@ -139,6 +158,7 @@ export function openLeagueSchedule(
 
   async function load() {
     if (!active() || busy || discarding) return
+    const target = reloadTarget === null ? { id: matchId, manage, postpone } : { id: reloadTarget, manage: false, postpone: false }
     busy = true
     notice = 'Loading the league schedule…'
     render()
@@ -152,16 +172,17 @@ export function openLeagueSchedule(
     } finally {
       if (active()) {
         busy = false
-        if (review && !manage) {
-          const match = matchId ? review.matches.find(match => match.id === matchId) : undefined
-          if (matchId && (!match || (postpone && !match.canPostpone) ||
-              (!postpone && match.status !== 'postponed' && !upcoming(match)))) {
+        if (review) reloadTarget = null
+        if (review && !target.manage) {
+          const match = target.id ? review.matches.find(match => match.id === target.id) : undefined
+          if (target.id && (!match || (target.postpone && !match.canPostpone) ||
+              (!target.postpone && match.status !== 'postponed' && !upcoming(match)))) {
             mode = 'list'
-            notice = postpone ? 'This match can no longer be postponed. Check the schedule and any recorded scores.' :
+            notice = target.postpone ? 'This match can no longer be postponed. Check the schedule and any recorded scores.' :
               'This match can no longer be rescheduled.'
             render(true)
           }
-          else if (postpone && match) preparePostponement(match)
+          else if (target.postpone && match) preparePostponement(match)
           else edit(match)
         } else render(true)
       }
@@ -178,10 +199,10 @@ export function openLeagueSchedule(
       const { status, data } = await request(change)
       if (status !== 200 && status < 500) {
         uncertain = false
+        reloadAvailable = status === 409 && !postponing
         mode = postponing ? 'list' : 'edit'
         if (postponing) review = null
         notice = data.message || 'Check the match details and try again.'
-        if (status === 409 && /refresh/i.test(notice)) notice += ' Reopen the match to load the latest records.'
         return
       }
       if (status !== 200 || data.ok !== true || data.owner !== owner || data.leagueId !== leagueId || data.requestId !== change.requestId ||
@@ -193,6 +214,7 @@ export function openLeagueSchedule(
           ('action' in change ? match.status !== 'postponed' : match.status !== 'coordinator_set' || match.date !== change.date ||
           match.time !== change.time || match.court !== change.court || match.duration !== change.duration)) throw Error('Match receipt changed')
       receipt = { match, notified: data.notified, unreachable: data.unreachable }
+      reloadAvailable = false
       uncertain = false
       mode = 'saved'
       notice = ''
@@ -244,8 +266,8 @@ export function openLeagueSchedule(
     const noun = review?.format === 'team' ? 'team' : 'player'
     const recipient = review?.format === 'team' ? 'captains or team contacts' : 'players'
     const postponing = change && 'action' in change
-    const title = discarding ? 'Discard changes?' : mode === 'postpone' ? 'Postpone match' : mode === 'saved' ? postponing ? 'Match postponed' : selected ? 'Match rescheduled' : 'Match scheduled' :
-      mode === 'review' ? 'Review match' : mode === 'list' ? 'Manage schedule' : selected ? 'Reschedule match' : 'Schedule match'
+    const title = discarding ? discardAction === 'reload' ? 'Load latest schedule?' : 'Discard changes?' : mode === 'postpone' ? 'Postpone match' : mode === 'saved' ? postponing ? 'Match postponed' : selected ? 'Match rescheduled' : 'Match scheduled' :
+      mode === 'review' ? 'Review match' : mode === 'list' ? 'Manage schedule' : selected || reloadTarget ? 'Reschedule match' : 'Schedule match'
     const f = fields
     const option = (id: string, label: string, value: string) =>
       `<option value="${html(id)}"${id === value ? ' selected' : ''}>${html(label)}</option>`
@@ -317,16 +339,22 @@ export function openLeagueSchedule(
         ${unreachable ? ` ${unreachable === 1 ? 'One side needs' : 'Both sides need'} a separate heads-up.` : ''}</p>`
       if (!postponing) content += '<button type="button" class="secondary" data-schedule-followup>Review follow-up</button>'
     }
-    if (discarding) content = '<p>Your match details haven’t been saved.</p><div class="schedule-followup-actions"><button type="button" data-schedule-keep>Keep editing</button><button type="button" class="secondary" data-schedule-discard>Discard changes</button></div>'
+    if (discarding) content = `<p>${discardAction === 'reload' ? 'Your unsaved edits will be replaced by the current schedule. Review the latest details before making another change.' : 'Your match details haven’t been saved.'}</p><div class="schedule-followup-actions"><button type="button" data-schedule-keep>Keep editing</button><button type="button" class="secondary" data-schedule-discard>${discardAction === 'reload' ? 'Load latest schedule' : 'Discard changes'}</button></div>`
+    const reloadAction = !discarding && reloadAvailable && mode === 'edit' ? '<p id="league-scheduler-reload-help">Load the current schedule to check for changed details. Loading replaces your unsaved edits.</p><button type="button" class="secondary" data-schedule-reload aria-describedby="league-scheduler-status league-scheduler-reload-help">Load latest schedule</button>' : ''
     dialog.innerHTML = `${discarding ? '' : `<header class="competition-header"><button type="button" class="secondary" data-schedule-close${busy && (mode === 'review' || mode === 'postpone') ? ' disabled' : ''}>${html(options.returnLabel || (postpone && mode !== 'saved' ? 'Back to league' : 'Back to schedule'))}</button></header>`}
       <div class="entry-hero"><h2 id="league-scheduler-title" tabindex="-1">${title}</h2>${review ? `<p>${html(review.name)}</p>` : ''}</div>
-      ${content}<p role="status" tabindex="-1" data-schedule-status>${html(notice)}</p>`
+      ${content}<p id="league-scheduler-status" role="status" tabindex="-1" data-schedule-status>${html(notice)}</p>${reloadAction}`
     dialog.querySelector<HTMLButtonElement>('[data-schedule-close]')?.addEventListener('click', event => {
       const button = event.currentTarget as HTMLButtonElement
       if (liveControl(button)) requestExit()
     })
     dialog.querySelector<HTMLButtonElement>('[data-schedule-keep]')?.addEventListener('click', event => { if (liveControl(event.currentTarget)) keepEditing() })
-    dialog.querySelector<HTMLButtonElement>('[data-schedule-discard]')?.addEventListener('click', event => { if (liveControl(event.currentTarget) && discarding) exit() })
+    dialog.querySelector<HTMLButtonElement>('[data-schedule-discard]')?.addEventListener('click', event => {
+      if (!liveControl(event.currentTarget) || !discarding) return
+      if (discardAction === 'reload') reloadCurrent()
+      else exit()
+    })
+    dialog.querySelector<HTMLButtonElement>('[data-schedule-reload]')?.addEventListener('click', event => { if (liveControl(event.currentTarget)) requestReload() })
     dialog.querySelector<HTMLButtonElement>('[data-schedule-followup]')?.addEventListener('click', event => {
       const button = event.currentTarget as HTMLButtonElement
       if (!active() || busy || mode !== 'saved' || !receipt || !button.isConnected || !dialog.contains(button) || followup?.isOpen()) return
@@ -355,7 +383,7 @@ export function openLeagueSchedule(
     dialog.querySelector('[data-schedule-back]')?.addEventListener('click', event => { if (liveControl(event.currentTarget)) back() })
     if (focus) {
       dialog.scrollTop = 0
-      dialog.querySelector<HTMLElement>(notice ? '[data-schedule-status]' : 'h2')?.focus()
+      dialog.querySelector<HTMLElement>(reloadAction ? '[data-schedule-reload]' : notice ? '[data-schedule-status]' : 'h2')?.focus()
     }
   }
 

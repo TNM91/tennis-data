@@ -104,6 +104,12 @@ Leaving an edited match schedule asks whether to **Keep editing** or **Discard c
 
 Untouched forms leave immediately, including a match whose former venue is no longer selectable. Explicit discard keeps the existing return destination and round filter. Saved receipts, read-only loads, uncertain-save recovery and postponement keep their existing behavior; active writes remain protected. Detached forms and controls cannot submit or resurrect a discarded view. Drafts remain in memory only and are cleared on disposal. This native-only change adds no API, schema, extra reads, automatic saves, messages or persisted preference. It is queued after TestFlight 369; Apple's submission remains unchanged. Evidence: `output/schedule-draft-protection-20261205`.
 
+### Load the current schedule after a declined save
+
+A declined scheduling save with a `409` response offers **Load latest schedule** directly in the editor. The app keeps the draft until that action is chosen. Changed drafts require an explicit replacement review, with **Keep editing** available; unchanged drafts can load immediately. This action performs one authorized schedule read, clears the old proposal and reopens the exact selected match with its current version. A new match remains a new match. Reviewing and saving again are separate actions with a new request ID.
+
+Failed or revoked reads withhold the previous match details and offer an explicit retry for the same target. A removed or no-longer-editable match returns to Manage schedule. Back stays available during the read, and late results cannot reopen the scheduler. Returning to the league after a requested reload refreshes its current data and preserves the existing round context. Overlap errors can still be corrected directly. Lost or uncertain save replies retain their existing same-request retry, without offering a reload that could abandon the pending save. No API, schema, notification, recurring work or artwork changes are added; the work remains queued after TestFlight 369 with Apple's submission unchanged. Evidence: `output/schedule-conflict-reload-20261205`.
+
 ## Deployment and verification
 
 Apply these migrations in order after existing native publication/scheduling migrations:
