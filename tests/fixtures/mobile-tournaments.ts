@@ -15,7 +15,7 @@ import {buildSingleEliminationPreview} from '../../lib/tournament-draw'
 import type {TiqTournamentMatchResult} from '../../lib/tiq-tournament-registry'
 import type {TournamentTrophy, TournamentTrophyWrite} from '../../lib/native-tournament-trophy-contract'
 const mode=new URL(location.href).searchParams.get('view')||''
-const state={owner,active:true,offline:false,delay:false,calls:0,planWrites:[] as TournamentPlanWrite[],planReads:[] as (string|null)[],losePlanReply:true,entryPosts:0,entrySaved:false,entryLostReply:false,entryConflict:false,decisionSaved:false,declined:false,removeEntrant:false,prependStanding:false,removeGroup:false,withholdDraw:false,reorderCards:false,release:()=>{}}
+const state={owner,active:true,offline:false,delay:false,calls:0,planWrites:[] as TournamentPlanWrite[],planReads:[] as (string|null)[],losePlanReply:true,operationsEnabled:false,entryPosts:0,entrySaved:false,entryLostReply:false,entryConflict:false,decisionSaved:false,declined:false,removeEntrant:false,prependStanding:false,removeGroup:false,withholdDraw:false,reorderCards:false,release:()=>{}}
 const pass={entry:'approved',court:'1',date:'2026-11-15',time:'10:00',drawUnavailable:false,knockout:false,calendarMissing:false,calendarReads:0,calendarWrites:0,divisionVenue:'',divisionAddress:''}
 const tournamentDraft = {
  saved: null as SavedTournamentDraft | null, prepared: null as string | null, writes: [] as string[], loseReply: false,
@@ -36,9 +36,10 @@ const awardId='10000000-0000-4000-8000-000000000004', partnerCode='10000000-0000
 let award: TournamentTrophy|null=null
 let claimedTrophy=false
 function refreshScorePlan() {
+ const previous=new Map(plan.matches.map(match=>[match.id,match]))
  plan.matches=buildSingleEliminationPreview(bracketEntrants,bracketResults).map(match=>({
   id:match.id,label:match.label,round:match.round,a:match.sideA,b:match.sideB,winner:match.result?.winner??'',
-  score:match.result?.score??'',date:'',time:'',court:'',...(match.ready===false?{ready:false as const}:{}),
+  score:match.result?.score??'',date:previous.get(match.id)?.date??'',time:previous.get(match.id)?.time??'',court:previous.get(match.id)?.court??'',...(match.ready===false?{ready:false as const}:{}),
   ...(match.result?.outcome?{outcome:match.result.outcome}:{}),
  }))
  plan.divisions[0].status=plan.matches.every(match=>match.winner)?'completed':'scheduled'
@@ -93,7 +94,7 @@ const client={auth:{getSession:async()=>({data:{session:{user:{id:state.owner},a
 const send:ScenarioSend=async o=>{
  state.calls++;if(state.delay)await new Promise<void>(resolve=>{state.release=resolve});if(state.offline)throw Error('Offline')
  const u=new URL(o.url);let data:unknown
- if(mode==='plan-operations'){const response=await operations.send(o);if(response)return response}
+ if(mode==='plan-operations'||state.operationsEnabled){const response=await operations.send(o);if(response)return response}
  if(u.pathname.endsWith('/tournaments/trophy')){
   const write=o.data as TournamentTrophyWrite|undefined
   const base={ok:true,scope:'first-party',owner:state.owner,event:tournamentDraft.events[0].revision,division:plan.division}

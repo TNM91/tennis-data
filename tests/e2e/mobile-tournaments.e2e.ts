@@ -244,6 +244,91 @@ test('queue scheduling: a failed fresh read withholds the form until an explicit
  await change(page,{offline:false});await editor.getByRole('button',{name:'Refresh',exact:true}).click();await expect(editor.locator('legend')).toHaveText('Riley Ace vs Drew Return');expect((await queueScheduleTraffic(page)).writes).toEqual([])
 })
 
+async function openEventDayResult(page:Page,width=390){
+ await page.setViewportSize({width,height:720});const directory=await open(page,'plan-results',true)
+ if(width===390)await page.addStyleTag({content:':root{font-size:16px!important}'})
+ await directory.getByRole('button',{name:'Tournament Desk',exact:true}).click();await page.getByRole('button',{name:'Open tournament Winter Open',exact:true}).click();await page.getByRole('button',{name:'Draw & courts',exact:true}).click()
+ const plan=page.getByRole('dialog',{name:'Draw & courts',exact:true})
+ const target=await page.evaluate(()=>{
+  const fixture=(window as unknown as {tournamentFixture:{state:{operationsEnabled:boolean;losePlanReply:boolean};operations:{day:EventDay}}}).tournamentFixture,day=fixture.operations.day
+  fixture.state.operationsEnabled=true;fixture.state.losePlanReply=false
+  day.entrants=[...new Set(day.plan.matches.filter(match=>match.round===1).flatMap(match=>[match.a,match.b]))];day.arrivals=day.entrants.map(name=>({name,checkedIn:true}))
+  day.plan.matches.forEach((match,index)=>Object.assign(match,{date:day.plan.date,time:'10:00',court:'Court '+(index+1)}))
+  const match=day.plan.matches.find(match=>match.id==='r1-m2')!
+  day.calls=[{match:match.id,a:match.a,b:match.b,slot:[match.date,match.time,match.court].join('|'),status:'on_court',version:'v1'}]
+  return {id:match.id,a:match.a,b:match.b,division:day.plan.division}
+ })
+ await plan.getByRole('button',{name:'Event day & entries',exact:true}).click()
+ const desk=page.getByRole('dialog',{name:'Tournament event day',exact:true}),filter=desk.getByLabel('Match status'),search=desk.getByLabel('Find an entry or court'),row=desk.locator('[data-desk-match="r1-m2"]')
+ await filter.selectOption('on_court');await search.fill(target.a)
+ return {plan,desk,filter,search,row,target,button:row.getByRole('button',{name:'Record result',exact:true}),editor:page.getByRole('dialog',{name:'Record result',exact:true})}
+}
+
+for(const width of [320,390])test(`event day result: the current on-court match opens without saving and returns to its card at ${width}px`,async({page},info)=>{
+ const {desk,filter,search,target,button,editor}=await openEventDayResult(page,width),before=await queueScheduleTraffic(page)
+ await button.click();await expect(editor.locator('legend')).toHaveText(target.a+' vs '+target.b);await expect(editor.getByLabel('Set scores')).toBeEmpty();await expect(editor).toContainText(target.a+'’s games first')
+ const opened=await queueScheduleTraffic(page);expect(opened.calls).toBe(before.calls+1);expect(opened.reads.at(-1)).toBe(target.division);expect(opened.writes).toEqual([])
+ expect(await editor.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true);await editor.screenshot({path:info.outputPath(`event-day-result-${width}.png`)})
+ await editor.getByRole('button',{name:'Back to event day',exact:true}).click();await expect(button).toBeFocused();await expect(button).toBeInViewport({ratio:1});await expect(filter).toHaveValue('on_court');await expect(search).toHaveValue(target.a);await expect(desk).toBeVisible();expect((await queueScheduleTraffic(page)).calls).toBe(before.calls+2);expect((await queueScheduleTraffic(page)).writes).toEqual([])
+})
+
+test('event day result: a played result updates the selected court, advances its winner and refreshes the queue',async({page})=>{
+ const {desk,row,target,filter,search,button,editor}=await openEventDayResult(page);await button.click();await editor.getByLabel('Set scores').fill('6-4, 6-3');await editor.getByRole('button',{name:'Save result',exact:true}).click()
+ await expect(editor).toHaveCount(0);await expect(filter).toBeFocused();await expect(filter).toHaveValue('on_court');await expect(search).toHaveValue(target.a);await expect(desk.locator('[data-desk-empty]')).toBeVisible()
+ const traffic=await queueScheduleTraffic(page);expect(traffic.writes).toHaveLength(1);expect(traffic.writes[0]).toMatchObject({action:'result',match:target.id,sides:[target.a,target.b],result:{outcome:'played',side:'A',score:'6-4, 6-3'}});expect(traffic.deskWrites).toEqual([])
+ await desk.getByRole('button',{name:'Clear filters',exact:true}).click();await expect(row).toContainText(target.a+' won · 6-4, 6-3');await expect(row.getByRole('button',{name:'Record result',exact:true})).toHaveCount(0)
+ const matches=await page.evaluate(()=>(window as unknown as {tournamentFixture:{operations:{day:EventDay}}}).tournamentFixture.operations.day.plan.matches)
+ expect(matches.find(match=>match.id==='r1-m1')?.winner).toBe('');expect([matches.find(match=>match.id==='r2-m1')?.a,matches.find(match=>match.id==='r2-m1')?.b]).toContain(target.a)
+})
+
+test('event day result: an unfiltered queue focuses the saved result even when its winner appears in the next round',async({page})=>{
+ const {row,filter,search,target,button,editor}=await openEventDayResult(page);await filter.selectOption('all');await button.click();await editor.getByLabel('Set scores').fill('6-4, 6-3');await editor.getByRole('button',{name:'Save result',exact:true}).click();await expect(editor).toHaveCount(0)
+ const summary=row.locator('[data-desk-result-summary]');await expect(summary).toBeFocused();await expect(summary).toBeInViewport({ratio:1});await expect(summary).toHaveText(target.a+' won · 6-4, 6-3');await expect(filter).toHaveValue('all');await expect(search).toHaveValue(target.a);expect((await queueScheduleTraffic(page)).writes).toHaveLength(1)
+})
+
+for(const outcome of ['walkover','retirement'] as const)test(`event day result: ${outcome} records a winner without a fabricated completed score`,async({page})=>{
+ const {desk,row,target,button,editor}=await openEventDayResult(page);await button.click();await editor.getByRole('combobox',{name:'Outcome',exact:true}).selectOption(outcome);await editor.getByRole('combobox',{name:'Winner',exact:true}).selectOption('B')
+ if(outcome==='walkover')await expect(editor.locator('[name="score"]')).toHaveCount(0);else await editor.locator('[name="score"]').fill('6-4, 2-1')
+ await editor.getByRole('button',{name:'Save result',exact:true}).click();await expect(editor).toHaveCount(0);await expect(desk.getByRole('button',{name:'Clear filters',exact:true})).toBeEnabled();await desk.getByRole('button',{name:'Clear filters',exact:true}).click();await expect(row).toContainText(target.b+' won · '+(outcome==='walkover'?'Walkover':'Retired · 6-4, 2-1'))
+ const writes=(await queueScheduleTraffic(page)).writes;expect(writes).toHaveLength(1);expect(writes[0]).toMatchObject({action:'result',match:target.id,result:{outcome,side:'B',score:outcome==='walkover'?'':'6-4, 2-1'}})
+})
+
+for(const location of ['event day','draw'])test(`event day result: unfinished scores keep their fields, focus and discard choices from ${location}`,async({page})=>{
+ const {desk,plan,target,button,editor}=await openEventDayResult(page),prompt=page.getByRole('dialog',{name:'Unsaved result',exact:true})
+ const opener=location==='event day'?button:plan.locator('[data-plan-score="r1-m2"]')
+ if(location==='draw'){await desk.getByRole('button',{name:'Back to draw',exact:true}).click();await expect(opener).toBeEnabled()}
+ await opener.click();const score=editor.locator('[name="score"]');await score.fill('6-');await score.evaluate(el=>(el as HTMLInputElement).setSelectionRange(0,1));await editor.getByRole('button',{name:location==='event day'?'Back to event day':'Back to draw',exact:true}).click();await expect(prompt).toBeVisible();await prompt.getByRole('button',{name:'Keep editing',exact:true}).click();await expect(score).toHaveValue('6-');await expect(score).toBeFocused();expect(await score.evaluate(el=>[(el as HTMLInputElement).selectionStart,(el as HTMLInputElement).selectionEnd])).toEqual([0,1])
+ await editor.getByRole('combobox',{name:'Outcome',exact:true}).selectOption('retirement');await editor.getByRole('combobox',{name:'Winner',exact:true}).selectOption('B');await page.keyboard.press('Escape');await expect(prompt).toBeVisible();await page.keyboard.press('Escape');await expect(prompt).toHaveCount(0);await expect(editor.getByRole('combobox',{name:'Outcome',exact:true})).toHaveValue('retirement');await expect(editor.getByRole('combobox',{name:'Winner',exact:true})).toHaveValue('B');await expect(score).toHaveValue('6-')
+ await editor.getByRole('button',{name:'Refresh',exact:true}).click();await prompt.getByRole('button',{name:'Discard and refresh',exact:true}).click()
+ if(location==='event day'){await expect(editor.getByRole('combobox',{name:'Outcome',exact:true})).toHaveValue('played');await expect(score).toBeEmpty();await editor.getByRole('button',{name:'Back to event day',exact:true}).click();await expect(button).toBeFocused()}
+ else{await expect(editor).toHaveCount(0);await opener.click();await editor.getByRole('button',{name:'Back to draw',exact:true}).click();await expect(opener).toBeFocused()}
+ expect((await queueScheduleTraffic(page)).writes).toEqual([]);expect(target.id).toBe('r1-m2')
+})
+
+for(const changed of ['players','slot','result'])test(`event day result: changed ${changed} withhold the stale form and cannot overwrite another result`,async({page})=>{
+ const {button,editor}=await openEventDayResult(page)
+ await page.evaluate(changed=>{const day=(window as unknown as {tournamentFixture:{operations:{day:EventDay}}}).tournamentFixture.operations.day,match=day.plan.matches.find(match=>match.id==='r1-m2')!;if(changed==='players')match.a='Different Player';else if(changed==='slot')match.time='12:00';else Object.assign(match,{winner:match.a,score:'6-1, 6-2'});day.plan.revision='8'.repeat(32)},changed)
+ await button.click();await expect(editor.getByText(changed==='result'?'A result is already recorded. Return to event day to review the current result.':'Match details changed. Return to event day and review the current match before recording a result.',{exact:true})).toBeVisible();await expect(editor.locator('form')).toHaveCount(0);await expect(editor.getByRole('button',{name:'Save result',exact:true})).toHaveCount(0);expect((await queueScheduleTraffic(page)).writes).toEqual([])
+})
+
+test('event day result: an uncertain reply keeps the same save and ignores a detached score form',async({page})=>{
+ const {desk,row,target,button,editor}=await openEventDayResult(page);await change(page,{losePlanReply:true});await button.click();await editor.getByLabel('Set scores').fill('6-4, 6-3');const old=await editor.locator('form').elementHandle();await editor.getByRole('button',{name:'Save result',exact:true}).click();await expect(editor.getByRole('alert')).toContainText('Couldn’t confirm the save');await expect(editor.getByRole('button',{name:'Refresh',exact:true})).toBeDisabled()
+ await old!.evaluate(el=>el.dispatchEvent(new Event('submit',{bubbles:true,cancelable:true})));expect((await queueScheduleTraffic(page)).writes).toHaveLength(1);await editor.getByRole('button',{name:'Retry save',exact:true}).click();await expect(editor).toHaveCount(0);await desk.getByRole('button',{name:'Clear filters',exact:true}).click();await expect(row).toContainText(target.a+' won · 6-4, 6-3');const writes=(await queueScheduleTraffic(page)).writes;expect(writes).toHaveLength(2);expect(writes[0]).toEqual(writes[1])
+})
+
+test('event day result: failed reads can retry and Back ignores a late read after restoring the queue',async({page})=>{
+ const {button,editor,filter,search,target}=await openEventDayResult(page);await change(page,{offline:true});await button.click();await expect(editor.getByRole('alert')).toContainText('Couldn’t load the draw');await expect(editor.locator('form')).toHaveCount(0);await change(page,{offline:false});await editor.getByRole('button',{name:'Refresh',exact:true}).click();await expect(editor.locator('legend')).toHaveText(target.a+' vs '+target.b)
+ const before=await queueScheduleTraffic(page);await change(page,{delay:true});await editor.getByRole('button',{name:'Refresh',exact:true}).click();await expect.poll(async()=>(await queueScheduleTraffic(page)).calls).toBe(before.calls+1)
+ await page.evaluate(()=>{const fixture=(window as unknown as {tournamentFixture:{state:{delay:boolean;release:()=>void};back:()=>void}}).tournamentFixture;fixture.state.delay=false;fixture.back();fixture.state.release()});await expect(editor).toHaveCount(0);await expect(button).toBeFocused();await expect(filter).toHaveValue('on_court');await expect(search).toHaveValue(target.a);expect((await queueScheduleTraffic(page)).writes).toEqual([])
+})
+
+test('event day result: inactive parent controls and disposed score forms cannot send a result',async({page})=>{
+ const {desk,button,editor}=await openEventDayResult(page),oldButton=await button.elementHandle(),queue=await desk.getByRole('button',{name:'Return to queue',exact:true}).elementHandle();await button.click();const oldForm=await editor.locator('form').elementHandle(),before=await queueScheduleTraffic(page)
+ await queue!.evaluate(el=>(el as HTMLButtonElement).click());await oldButton!.evaluate(el=>(el as HTMLButtonElement).click());expect(await queueScheduleTraffic(page)).toEqual(before)
+ await editor.getByRole('combobox',{name:'Outcome',exact:true}).selectOption('retirement');await oldForm!.evaluate(el=>el.dispatchEvent(new Event('submit',{bubbles:true,cancelable:true})));expect((await queueScheduleTraffic(page)).writes).toEqual([])
+ await page.evaluate(()=>(window as unknown as {tournamentFixture:{dispose:()=>void}}).tournamentFixture.dispose());await oldForm!.evaluate(el=>el.dispatchEvent(new Event('submit',{bubbles:true,cancelable:true})));await expect(editor).toHaveCount(0);await expect(desk).toHaveCount(0);expect((await queueScheduleTraffic(page)).writes).toEqual([])
+})
+
 test('competition operations: check-in, reviewed calls, durable confirmations and native Back at 320px',async({page},info)=>{
  test.setTimeout(45000);await page.setViewportSize({width:320,height:720})
  const plan=await operationsPlan(page)

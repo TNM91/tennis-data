@@ -95,6 +95,16 @@ The slowest build 375 Safari lane leaves **111 seconds** under the cap. Reassess
 
 For historical context, the earlier five-group run on `fad8653c` reached the 25-minute cap after 156 of 162 cases passed in one group. Its seven-group replacement preserved the then-current 810 unique Safari cases (116 each in groups 1–6 and 114 in group 7). That earlier run, annotations, logs and matrix evidence remain in `output/release-readiness-20261130/` in the app worktree.
 
+## Tournament draw and Event day allocation (queued after TestFlight 375)
+
+Tournament browser checks now use complementary **draw** and **event-day** groups from `tests/playwright.native-tournaments.config.ts`. The tournament job retains discovery, entries, draws, scheduling and player-event checks. The existing Match Day readiness job runs check-in, court queues, scheduling handoffs and on-court result entry after its unchanged readiness, link and isolated-SQL checks. Both groups retain Chromium and WebKit, their original isolated origin, per-test deadlines, retry settings and one CI worker. The unset local group runs all tournament cases; unknown or blank groups fail configuration.
+
+The same **20 release gates**, job names, runners, browser installations and 20-minute job caps remain. This reuses the readiness runner’s existing native bundle and browser install. It adds one Playwright process and one fixture-bundle setup, while selecting the same current tournament tests exactly once per engine. Event day screenshots use the existing readiness artifact with the same three-day retention; original tournament screenshot patterns stay intact. Synthetic fixtures continue to block external services, with no new production traffic or paid service.
+
+Local selection listings, parsed-workflow comparison and lane/group guards must verify coverage and unchanged controls before the next full release candidate. Record the new jobs’ measured hosted timings after all 20 gates pass; planning estimates do not establish a speedup or guarantee headroom. This allocation does not dispatch a cloud run, upload a new binary or edit the public App Store submission. Evidence: `output/tournament-event-day-results-20261206/verification-proof.json` and `ci-allocation-proof.json`.
+
+The current local listing contains **230 cases**, 115 per engine. The draw group selects **152** and Event day selects **78**, with no omissions or duplicates. Parsed YAML comparison confirms only the two declared test-step changes and the added Event day screenshot path; all other controls remain unchanged. Using build 375's measured 919-second tournament job, 835.394 seconds of test time and 514-second readiness job, scaling by case count estimates **1,214 seconds** without redistribution, **831 seconds** for draw and **906 seconds** for readiness plus Event day. The last estimate includes an unmeasured eight-second allowance for the additional process/setup. Case complexity and runner variation are not modeled. The next complete hosted candidate must establish actual runtime under both unchanged 1,200-second caps before signing.
+
 ## Production Rule
 
 Use `master` as the only production branch. Treat `staging` as a rehearsal lane, not the source of truth.

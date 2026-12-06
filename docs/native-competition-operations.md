@@ -168,6 +168,18 @@ Opening makes one plan read; returning makes one event-desk read. Only an explic
 
 Focused verification covers exact-match binding, 320px enlarged text, 390px layouts, retained filters, fresh already-assigned or removed matches, read failures, read-only Back, conflicts, lost save replies, inactive parent controls and disposal. Original check-in, entry-management, draw-publication, score/result and draft-refresh flows are included as regressions. Initial duplicate heading IDs were corrected for nested dialogs; failure evidence and passing checks retain the same assertions and deadlines. Evidence: `output/tournament-queue-scheduling-20261206/verification-proof.json`.
 
+## Results from the on-court match card (queued after TestFlight 375)
+
+An organizer can choose **Record result** on an on-court Event day match. The existing result editor loads the exact current division and match, checking the players and saved date/time/court against the card. A changed match or an already-recorded result offers no stale form. Corrections remain available through Draw & courts.
+
+Played matches, walkovers and retirements retain the existing result validation and explicit save. A walkover needs a winner without an invented score; a retirement can keep an unfinished score. Confirmed results return to a fresh Event day queue with the same search and match-status filter. A visible finished match receives focus on its saved winner/score summary, even when the winner also appears in the next round. If it leaves the filtered list, focus returns to Match status. Draw advancement stays with the existing server operation.
+
+Both the Event day shortcut and the original draw editor protect unfinished result fields on Back or Refresh. **Keep editing** preserves outcome, winner, incomplete score, focus and text selection; native Back or Escape cancels the discard choice. Unchanged forms leave directly. Returning to the draw restores the exact result opener. Uncertain saves retain the existing same-intent retry, with Refresh disabled in the targeted editor. Detached forms, inactive parent controls, disposal and late reads cannot save or replace another match.
+
+Opening makes one authenticated plan read; returning makes one event-desk read. Only an explicit save posts a result. There is no new API, schema, entitlement, notification producer, polling, artwork or CSS. The fixture uses the real knockout preview, preserves court slots during advancement and enables the existing isolated event desk for result scenarios. Full release gates and signed packaging remain required before the next beta. TestFlight 375 and Apple’s public submission are unchanged.
+
+Focused verification passes **54 unique phone-browser checks** in Chromium and WebKit: 28 result-entry cases and 26 scheduling, check-in, entries, draw, result, trophy and draft regressions. Coverage includes 320px enlarged text, 390px layouts, played/walkover/retirement outcomes, raw draft and caret retention, stale match details, uncertain replies, inactive controls and disposal. Initial dropdown selectors were corrected to use their accessible combobox roles; a finished result summary now scrolls to the center when focused so it is fully visible. The original failures and final passing checks retain the same assertions and deadlines. Lane/group guards, full-project typechecking, focused lint and the internal first-party bundle are recorded with the local evidence. Physical-device acceptance remains separate. Evidence: `output/tournament-event-day-results-20261206/verification-proof.json`.
+
 ## Deployment and verification
 
 Apply these migrations in order after existing native publication/scheduling migrations:

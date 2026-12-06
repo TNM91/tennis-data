@@ -299,6 +299,13 @@ jobs:
       - name: Verify captain and player confirmations against isolated SQL
         run: npx playwright test --config=tests/playwright.schedule-roundtrip.config.ts --output=.next/schedule-roundtrip-results --reporter=list,github
 
+      # Reuse this runner's browsers and bundle for the reviewed tournament match-day handoffs.
+      - name: Verify tournament event-day operations and match handoffs
+        env:
+          PLAYWRIGHT_BASE_URL: http://127.0.0.1:4266
+          PLAYWRIGHT_TOURNAMENT_GROUP: event-day
+        run: npx playwright test --config=tests/playwright.native-tournaments.config.ts --project=mobile-chrome --project=mobile-webkit --output=.next/tournament-event-day-results
+
       - name: Save schedule confirmation UI fixtures
         if: always()
         uses: actions/upload-artifact@v6
@@ -310,6 +317,7 @@ jobs:
             .next/competitions-results/**/native-confirmation-*.png
             .next/schedule-confirmation-results/**/*.png
             .next/schedule-roundtrip-results/**/*.png
+            .next/tournament-event-day-results/**/*.png
           if-no-files-found: ignore
           retention-days: 3
 
@@ -343,7 +351,8 @@ jobs:
       - name: Verify native tournament discovery, draws and published schedules
         env:
           PLAYWRIGHT_BASE_URL: http://127.0.0.1:4266
-        run: npx playwright test tests/e2e/mobile-tournaments.e2e.ts --project=mobile-chrome --project=mobile-webkit --output=.next/tournaments-results
+          PLAYWRIGHT_TOURNAMENT_GROUP: draw
+        run: npx playwright test --config=tests/playwright.native-tournaments.config.ts --project=mobile-chrome --project=mobile-webkit --output=.next/tournaments-results
 
       - name: Save tournament UI fixtures
         if: always()

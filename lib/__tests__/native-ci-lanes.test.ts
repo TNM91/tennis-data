@@ -20,7 +20,6 @@ const suites=[
  ['mobile-import-corrections.e2e.ts','captain-weekly-continuity','4264'],
  ['mobile-competitions.e2e.ts','native-league-browser','4265'],
  ['mobile-competition-readiness.e2e.ts','native-match-readiness-browser','4265'],
- ['mobile-tournaments.e2e.ts','native-tournament-browser','4266'],
 ] as const
 
 describe('independent native browser CI lanes',()=>{
@@ -42,7 +41,7 @@ describe('independent native browser CI lanes',()=>{
   for(const step of job.steps)expect(step['continue-on-error']).toBeUndefined()
  })
 
- it('keeps every existing phone suite exactly once with both engines and its original isolated origin',()=>{
+ it('keeps every ungrouped phone suite exactly once with both engines and its original isolated origin',()=>{
   for(const [file,lane,port]of suites){
    const matching=steps.filter(step=>step.run?.includes('tests/e2e/'+file))
    expect(matching,file).toHaveLength(1)
@@ -54,6 +53,19 @@ describe('independent native browser CI lanes',()=>{
   }
   expect(steps.filter(step=>step.run==='npm run test:e2e:captain-week')).toHaveLength(1)
   expect(steps.filter(step=>step.run?.includes('node mobile/scripts/app-lock-ui-smoke.mjs'))).toHaveLength(1)
+ })
+
+ it('keeps complete tournament coverage in complementary existing jobs without adding a release gate',()=>{
+  const config='--config=tests/playwright.native-tournaments.config.ts',matching=steps.filter(step=>step.run?.includes(config))
+  expect(matching).toHaveLength(2)
+  for(const [lane,group]of [['native-match-readiness-browser','event-day'],['native-tournament-browser','draw']]){
+   const step=jobs[lane].steps.find(step=>step.run?.includes(config))!
+   expect(step).toBeDefined();expect(step.env).toEqual({PLAYWRIGHT_BASE_URL:'http://127.0.0.1:4266',PLAYWRIGHT_TOURNAMENT_GROUP:group})
+   expect(step.run).toContain('--project=mobile-chrome');expect(step.run).toContain('--project=mobile-webkit')
+   expect(step.run).not.toMatch(/--(?:grep|grep-invert|shard|workers|retries|timeout)\b/)
+   expect(step.if).toBeUndefined();expect(step['continue-on-error']).toBeUndefined();expect(jobs[lane]['timeout-minutes']).toBe(20)
+  }
+  expect(Object.values(jobs).reduce((count,job)=>count+(job.strategy?.matrix.include.length??1),0)).toBe(20)
  })
 
  it('prepares each fresh runner and bundles styles before its isolated league, readiness or tournament checks',()=>{
@@ -89,7 +101,7 @@ describe('independent native browser CI lanes',()=>{
   expect(league.steps.some(step=>step.run?.includes('mobile-competition-readiness.e2e.ts'))).toBe(false)
   const artifacts=readiness.steps.filter(step=>step.uses==='actions/upload-artifact@v6')
   expect(artifacts).toHaveLength(1)
-  expect(artifacts[0].with).toEqual({name:'schedule-confirmation-ui-fixtures-${{ github.sha }}',path:'.next/competitions-results/**/round-*.png\n.next/competitions-results/**/practice-confirmation-*.png\n.next/competitions-results/**/native-confirmation-*.png\n.next/schedule-confirmation-results/**/*.png\n.next/schedule-roundtrip-results/**/*.png\n','if-no-files-found':'ignore','retention-days':3})
+  expect(artifacts[0].with).toEqual({name:'schedule-confirmation-ui-fixtures-${{ github.sha }}',path:'.next/competitions-results/**/round-*.png\n.next/competitions-results/**/practice-confirmation-*.png\n.next/competitions-results/**/native-confirmation-*.png\n.next/schedule-confirmation-results/**/*.png\n.next/schedule-roundtrip-results/**/*.png\n.next/tournament-event-day-results/**/*.png\n','if-no-files-found':'ignore','retention-days':3})
   expect(artifacts[0].if).toBe('always()')
  })
 
