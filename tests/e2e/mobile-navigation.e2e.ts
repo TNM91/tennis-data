@@ -32,6 +32,7 @@ import {registerAssignmentPracticeReturnCases} from '../fixtures/mobile-assignme
 import {registerAssignmentPracticePlanCases} from '../fixtures/mobile-assignment-practice-plan-cases'
 import {registerAssignmentPracticeCompletionCases} from '../fixtures/mobile-assignment-practice-completion-cases'
 import {registerCoachRoundCheckInCases} from '../fixtures/mobile-coach-round-check-in-cases'
+import {coachPracticeNavigationTag} from '../fixtures/mobile-navigation-groups'
 import {registerFirstPracticeCases} from '../fixtures/mobile-first-practice-cases'
 import {registerPracticeCopyCases} from '../fixtures/mobile-practice-copy-cases'
 import {registerPracticeReminderCases} from '../fixtures/mobile-practice-reminder-cases'
@@ -91,8 +92,10 @@ registerAssignmentPracticeFocusCases(useFirstPartyNavigation)
 registerAssignmentPracticeCalendarCases(useFirstPartyNavigation)
 registerAssignmentPracticeReturnCases(useFirstPartyNavigation)
 registerAssignmentPracticePlanCases(useFirstPartyNavigation)
-registerAssignmentPracticeCompletionCases(useFirstPartyNavigation)
-registerCoachRoundCheckInCases(useFirstPartyNavigation)
+test.describe('Coach practice handoffs',{tag:coachPracticeNavigationTag},()=>{
+ registerAssignmentPracticeCompletionCases(useFirstPartyNavigation)
+ registerCoachRoundCheckInCases(useFirstPartyNavigation)
+})
 registerFirstPracticeCases(useFirstPartyNavigation)
 registerPracticeCopyCases(useFirstPartyNavigation)
 registerPracticeReminderCases(useFirstPartyNavigation)
@@ -4751,6 +4754,7 @@ test('playing captain assignment shortcut rejects disabled and detached controls
  await shortcut!.evaluate(el=>{(el as HTMLButtonElement).disabled=true;el.dispatchEvent(new MouseEvent('click',{bubbles:true}))})
  await expect(match.getByRole('heading',{name:'Your court',exact:true})).not.toBeFocused()
  await match.getByRole('button',{name:'Reload match',exact:true}).click()
+ await expect(match.getByRole('region',{name:'Published lineup',exact:true})).toBeVisible()
  const reads=await page.evaluate(()=>(window as unknown as {manualScheduleFixture:PlayingCaptainFixture}).manualScheduleFixture.matchReads)
  await shortcut!.evaluate(el=>el.dispatchEvent(new MouseEvent('click',{bubbles:true})))
  await expect(match.getByRole('heading',{name:'Next match',exact:true})).toBeFocused()

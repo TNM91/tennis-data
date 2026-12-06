@@ -3,7 +3,7 @@ import {readFileSync} from 'node:fs'
 import {createRequire} from 'node:module'
 
 type Step={name?:string;run?:string;uses?:string;if?:string;env?:Record<string,string>;with?:Record<string,string|number>;'continue-on-error'?:boolean}
-type MatrixRow={name:string;suite:string;browsers:string;project?:string;workers?:number;shard?:string}
+type MatrixRow={name:string;suite:string;browsers:string;project?:string;workers?:number;shard?:string;navigation_group?:string}
 type Job={name:string;steps:Step[];'runs-on':string;'timeout-minutes':number;if?:string;needs?:unknown;'continue-on-error'?:boolean;strategy?:{'fail-fast':boolean;matrix:{include:MatrixRow[]}}}
 const {load}=createRequire(import.meta.url)('js-yaml') as {load:(text:string)=>{jobs:Record<string,Job>}}
 const jobs=load(readFileSync('.github/workflows/ci.yml','utf8')).jobs
@@ -24,12 +24,13 @@ const suites=[
 ] as const
 
 describe('independent native browser CI lanes',()=>{
- it('runs complete navigation coverage in one Chromium lane and eight bounded Safari lanes',()=>{
+ it('keeps complete Chromium coverage and balances general and coach/practice work across eight Safari lanes',()=>{
   const job=jobs['native-mobile-browser']
   const navigation=job.strategy?.matrix.include.filter(row=>row.suite==='navigation')
   expect(navigation).toEqual([
-   {name:'Native navigation (Chromium)',suite:'navigation',browsers:'chromium',project:'mobile-chrome',workers:2,shard:'1/1'},
-   ...Array.from({length:8},(_,i)=>({name:`Native navigation (WebKit ${i+1}/8)`,suite:'navigation',browsers:'webkit',project:'mobile-webkit',workers:1,shard:`${i+1}/8`})),
+   {name:'Native navigation (Chromium)',suite:'navigation',browsers:'chromium',project:'mobile-chrome',workers:2,shard:'1/1',navigation_group:'all'},
+   ...Array.from({length:7},(_,i)=>({name:`Native navigation (WebKit ${i+1}/8)`,suite:'navigation',browsers:'webkit',project:'mobile-webkit',workers:1,shard:`${i+1}/7`,navigation_group:'general'})),
+   {name:'Native navigation (WebKit 8/8)',suite:'navigation',browsers:'webkit',project:'mobile-webkit',workers:1,shard:'1/1',navigation_group:'coach-practice'},
   ])
   expect(job['runs-on']).toBe('ubuntu-24.04');expect(job['timeout-minutes']).toBe(25)
   expect(job.strategy?.['fail-fast']).toBe(false)
@@ -37,7 +38,7 @@ describe('independent native browser CI lanes',()=>{
   const checks=job.steps.filter(step=>step.if==="matrix.suite == 'navigation'"&&step.run)
   expect(checks).toHaveLength(1)
   expect(checks[0].run).toBe('npx playwright test --config=tests/playwright.native-navigation.config.ts --project="$PLAYWRIGHT_PROJECT" --workers="$PLAYWRIGHT_WORKERS" --shard="$PLAYWRIGHT_SHARD" --output=.next/navigation-results --reporter=list,github')
-  expect(checks[0].env).toEqual({PLAYWRIGHT_BASE_URL:'http://127.0.0.1:4283',PLAYWRIGHT_PROJECT:'${{ matrix.project }}',PLAYWRIGHT_WORKERS:'${{ matrix.workers }}',PLAYWRIGHT_SHARD:'${{ matrix.shard }}'})
+  expect(checks[0].env).toEqual({PLAYWRIGHT_BASE_URL:'http://127.0.0.1:4283',PLAYWRIGHT_PROJECT:'${{ matrix.project }}',PLAYWRIGHT_WORKERS:'${{ matrix.workers }}',PLAYWRIGHT_SHARD:'${{ matrix.shard }}',PLAYWRIGHT_NAVIGATION_GROUP:'${{ matrix.navigation_group }}'})
   for(const step of job.steps)expect(step['continue-on-error']).toBeUndefined()
  })
 

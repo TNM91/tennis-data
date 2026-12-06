@@ -393,56 +393,65 @@ jobs:
             project: mobile-chrome
             workers: 2
             shard: 1/1
-          # Seven Safari shards left only 44 seconds under the 25-minute job cap.
-          # Keep every test, one worker and the same deadlines in eight smaller groups.
+            navigation_group: all
+          # Keep the same eight Safari lanes, one worker and 25-minute job cap.
+          # Lanes 1-7 share general coverage; lane 8 isolates long coach/practice flows.
           - name: Native navigation (WebKit 1/8)
             suite: navigation
             browsers: webkit
             project: mobile-webkit
             workers: 1
-            shard: 1/8
+            shard: 1/7
+            navigation_group: general
           - name: Native navigation (WebKit 2/8)
             suite: navigation
             browsers: webkit
             project: mobile-webkit
             workers: 1
-            shard: 2/8
+            shard: 2/7
+            navigation_group: general
           - name: Native navigation (WebKit 3/8)
             suite: navigation
             browsers: webkit
             project: mobile-webkit
             workers: 1
-            shard: 3/8
+            shard: 3/7
+            navigation_group: general
           - name: Native navigation (WebKit 4/8)
             suite: navigation
             browsers: webkit
             project: mobile-webkit
             workers: 1
-            shard: 4/8
+            shard: 4/7
+            navigation_group: general
           - name: Native navigation (WebKit 5/8)
             suite: navigation
             browsers: webkit
             project: mobile-webkit
             workers: 1
-            shard: 5/8
+            shard: 5/7
+            navigation_group: general
           - name: Native navigation (WebKit 6/8)
             suite: navigation
             browsers: webkit
             project: mobile-webkit
             workers: 1
-            shard: 6/8
+            shard: 6/7
+            navigation_group: general
           - name: Native navigation (WebKit 7/8)
             suite: navigation
             browsers: webkit
             project: mobile-webkit
             workers: 1
-            shard: 7/8
+            shard: 7/7
+            navigation_group: general
           - name: Native navigation (WebKit 8/8)
             suite: navigation
             browsers: webkit
             project: mobile-webkit
             workers: 1
-            shard: 8/8
+            shard: 1/1
+            navigation_group: coach-practice
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v6
@@ -495,6 +504,7 @@ jobs:
           PLAYWRIGHT_PROJECT: ${{ matrix.project }}
           PLAYWRIGHT_WORKERS: ${{ matrix.workers }}
           PLAYWRIGHT_SHARD: ${{ matrix.shard }}
+          PLAYWRIGHT_NAVIGATION_GROUP: ${{ matrix.navigation_group }}
         # These fixtures isolate every browser/account and block external services.
         run: >-
           npx playwright test --config=tests/playwright.native-navigation.config.ts
