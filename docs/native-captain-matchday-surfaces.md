@@ -1,6 +1,6 @@
 # Native captain match preparation
 
-**TestFlight 374 status:** Playing captains can review their own court and confirm their assignment separately from teammate reminders. The assignment row identifies **You**, and group reminders include only waiting teammates. All earlier Match Day improvements remain included. All 20 release gates passed, the signed package matches source `dcdba9b613566d258889b75f34101bedb287260e`, and T1 has access. Earlier queued notes record the work before release. Apple's selected public build remains 363. Release evidence: `output/mobile-testing-release-374-20261206/release-proof.json`.
+**TestFlight 375 status:** All earlier captain Match Day improvements remain included, including **Your court**, the **You** marker and teammate-only reminders. This release adds league follow-up filters and tournament court queues with unfinished time/court draft protection. All 20 release gates passed, the signed package matches source `fcb633456d97f5b2368ed442384bcc67d344274d`, and T1 has access. Earlier queued notes record the work before release. Apple's selected public build remains 363. Release evidence: `output/mobile-testing-release-375-20261206/release-proof.json`.
 
 Captain home and Match Center share a fixture card with opponent, date, start time and courts. Missing logistics remain explicit. Selected-player availability stays separate from shared court confirmations, and readiness remains unchecked until the captain requests a current snapshot.
 

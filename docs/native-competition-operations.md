@@ -1,5 +1,7 @@
 # Competition operations
 
+**TestFlight 375 status:** League follow-up filters, tournament court-status search and unfinished time/court draft protection are verified and assigned to T1. All 20 release gates and signed-package checks passed. No API or database deployment was needed for this batch. Apple’s selected public build stayed on 363. Physical iPhone acceptance remains separate. Release evidence: `output/mobile-testing-release-375-20261206/release-proof.json`.
+
 The first-party native app adds five connected workflows to existing paid league and tournament tools. Player access remains free; no tier or store product changes are part of this work.
 
 ## League readiness
@@ -122,7 +124,7 @@ This follow-up is included in **TestFlight 371**, verified and assigned to T1 af
 
 Focused verification passed 64 unique Chromium/WebKit phone scenarios, including real API handlers against isolated SQL, plus 15 unit tests, the full project typecheck, focused lint and the internal first-party bundle. One WebKit integration case initially timed out before clicking; the complete six-case WebKit lane passed separately with unchanged source and deadlines. Evidence: `output/confirmation-followup-return-20261205/verification-proof.json`. The league and Match Day readiness CI workloads were subsequently separated for the full 19-gate release run. Physical-device acceptance remains separate.
 
-## Organizer work queues (queued after TestFlight 374)
+## Organizer work queues (TestFlight 375)
 
 League coordinators can narrow **Needs attention** to **All follow-ups**, **Missing scores**, or **Corrections**. Counts cover the loaded matches. The original oldest-first order, reminder cooldowns and scorecard actions stay intact. Switching the filter keeps the existing cards and feedback in place without a request. The chosen filter survives refreshes and scorecard returns, including a correction that has since been resolved; an empty filtered queue offers a clear path back to all follow-ups. Leaving the league resets the filter.
 
@@ -130,19 +132,19 @@ Tournament organizers can combine entry/court search with **Waiting**, **Ready t
 
 Both views use the existing navy field colors, readable count summaries and 44px controls. Filters add no API, database write, notification, polling or paid service. Existing role checks, review/save steps and receipt recovery are unchanged. The multi-court test fixture now retains other courts’ calls when one match changes, matching the real desk behavior.
 
-Focused local verification covers both phone engines, enlarged 320px and normal 390px layouts, combined search/status filters, zero-result recovery, disabled/detached controls, removed coordinator access, reminder feedback, refreshes, scorecard return and reviewed/lost-reply court calls. Full release verification and signed packaging remain required before the next beta; these changes are queued after build 374. Apple’s public review was not edited. Evidence: `output/organizer-work-queues-20261206/verification-proof.json`.
+Focused local verification covers both phone engines, enlarged 320px and normal 390px layouts, combined search/status filters, zero-result recovery, disabled/detached controls, removed coordinator access, reminder feedback, refreshes, scorecard return and reviewed/lost-reply court calls. These changes shipped in TestFlight 375 after all 20 release gates and signed-package checks passed. Apple’s public review was not edited. Evidence: `output/organizer-work-queues-20261206/verification-proof.json`.
 
-## Protect unfinished tournament court assignments (queued after TestFlight 374)
+## Protect unfinished tournament court assignments (TestFlight 375)
 
 Tournament scheduling now follows the league editor’s **Keep editing** / **Discard changes** pattern. Back asks before leaving changed date, time or court fields. Refresh offers **Discard and refresh** before replacing edits with the current draw. Untouched or fully reverted forms leave immediately.
 
 Keeping edits preserves incomplete values, the last focused field, text selection and the editor’s scroll position. Native Back or Escape cancels an open discard choice and returns to editing. Returning to the draw restores the same assignment action. Drafts stay in memory and clear when the tournament closes; old forms and discard controls cannot submit or replace a later edit.
 
-Existing explicit save, deterministic error handling, same-write retry after a lost reply and result editing remain in place. Keeping, discarding or returning from a draft adds no save or message. An explicitly confirmed refresh uses the existing single draw read. This change reuses existing navy/lime dialog controls without new artwork, styles, API, schema, permissions, polling or paid services. It is queued with the organizer filters after TestFlight 374; full release gates and signed packaging are still required before the next beta. Apple’s public review was not edited.
+Existing explicit save, deterministic error handling, same-write retry after a lost reply and result editing remain in place. Keeping, discarding or returning from a draft adds no save or message. An explicitly confirmed refresh uses the existing single draw read. This change reuses existing navy/lime dialog controls without new artwork, styles, API, schema, permissions, polling or paid services. It shipped with the organizer filters in TestFlight 375 after all 20 release gates and signed-package checks passed. Apple’s public review was not edited.
 
 Focused Chromium/WebKit checks cover enlarged 320px and normal 390px prompts, incomplete values, caret/focus return, untouched/reverted forms, refresh, native Back/Escape, deterministic save rejection, lost replies, disposal and detached controls. The existing draw-publication and played/walkover/retirement result flows are included as regressions. Evidence: `output/tournament-slot-drafts-20261206/verification-proof.json`.
 
-All 20 unique phone-browser checks pass, alongside full-project typechecking, focused lint and the internal first-party bundle. Two initial focus assertions expected Court even though Start time was edited last; the corrected last-field assertions passed in both engines, with both reports retained. The complete tournament selection is now 170 cases, including both queued batches. Build 374’s tournament job took 780 seconds under its unchanged 1,200-second cap. Scaling its measured test time by case count estimates 904 seconds for the queued selection, but does not account for case complexity or runner variation; measure the complete candidate before signing. No runner, timeout, worker, coverage or retry setting was changed. Planning evidence: `output/tournament-slot-drafts-20261206/capacity-note.json`.
+All 20 unique phone-browser checks pass, alongside full-project typechecking, focused lint and the internal first-party bundle. Two initial focus assertions expected Court even though Start time was edited last; the corrected last-field assertions passed in both engines, with both reports retained. The complete tournament selection is now 170 cases, including both feature batches. Build 374’s tournament job took 780 seconds under its unchanged 1,200-second cap. The planning estimate for the expanded selection was 904 seconds, scaling measured test time by case count without modeling case complexity or runner variation. No runner, timeout, worker, coverage or retry setting was changed. Planning evidence: `output/tournament-slot-drafts-20261206/capacity-note.json`. Before signing build 375, the complete tournament job passed all 170 cases in **15m19s**, leaving **281 seconds** under the same cap. This is an observed candidate runtime, not a controlled comparison with the planning estimate. Release evidence: `output/mobile-testing-release-375-20261206/tournament-runtime-note.json`.
 
 ## Deployment and verification
 
