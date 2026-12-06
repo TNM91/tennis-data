@@ -109,6 +109,69 @@ test('organizer tournament queue: refresh disables filters and retains the chose
  await expect(filter).toBeEnabled();await expect(filter).toHaveValue('called');await expect(search).toHaveValue('Riley');await expect(filter.getByRole('option',{name:'Ready to call (2)',exact:true})).toHaveCount(1);await expect(desk.locator('[data-desk-row]:visible')).toHaveCount(0);await expect(desk.locator('[data-desk-empty]')).toBeVisible();expect(await operationWrites(page)).toBe(0)
 })
 
+async function openMatchCheckIn(page:Page,width=390,mode:'single'|'blockers'|'doubles'='single'){
+ await page.setViewportSize({width,height:720});const plan=await operationsPlan(page)
+ if(width===390)await page.addStyleTag({content:':root{font-size:16px!important}'})
+ await page.evaluate(mode=>{
+  const day=(window as unknown as {tournamentFixture:{operations:{day:EventDay}}}).tournamentFixture.operations.day
+  if(mode==='blockers'){
+   const match=day.plan.matches[0];Object.assign(match,{date:'',time:'',court:''});day.arrivals=[{name:match.a,checkedIn:true}]
+   day.plan.matches.push({...match,id:'r2-m1',label:'Final',round:2,ready:false},{...match,id:'r1-m2',b:'Winner of qualifier',label:'Qualifier'})
+  }else if(mode==='doubles'){
+   day.entrants=['Morgan Serve / Casey Court','Riley Ace / Drew Return'];Object.assign(day.plan.matches[0],{a:day.entrants[0],b:day.entrants[1]})
+  }
+ },mode)
+ await plan.getByRole('button',{name:'Event day & entries',exact:true}).click()
+ const desk=page.getByRole('dialog',{name:'Tournament event day',exact:true})
+ return {plan,desk,match:desk.locator('[data-desk-match="r1-m1"]'),filter:desk.getByLabel('Match status'),search:desk.getByLabel('Find an entry or court')}
+}
+
+for(const width of [320,390])test(`match check-in: exact blockers and safe entry actions fit at ${width}px`,async({page},info)=>{
+ const {desk,match}=await openMatchCheckIn(page,width,'blockers'),before=await organizerTournamentQueueTraffic(page)
+ await expect(match.getByText('Schedule needed: date, start time, court.',{exact:true})).toBeVisible();await expect(match.getByText('Check-in needed: Casey Court.',{exact:true})).toBeVisible()
+ await expect(match.getByRole('button',{name:'Check in Casey Court',exact:true})).toBeVisible();await expect(match.getByRole('button',{name:'Check in Morgan Serve',exact:true})).toHaveCount(0);await expect(match.getByRole('button',{name:'Call match',exact:true})).toHaveCount(0)
+ const earlier=desk.locator('[data-desk-match="r2-m1"]'),unknown=desk.locator('[data-desk-match="r1-m2"]')
+ await expect(earlier.getByText('Waiting for earlier results.',{exact:true})).toBeVisible();await expect(earlier.locator('[data-desk-match-arrival]')).toHaveCount(0)
+ await expect(unknown.getByText('Entry details need review.',{exact:true})).toBeVisible();await expect(unknown.locator('[data-desk-match-arrival]')).toHaveCount(0)
+ expect(await desk.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true);expect(await match.getByRole('button',{name:'Check in Casey Court',exact:true}).evaluate(el=>el.getBoundingClientRect().height)).toBeGreaterThanOrEqual(44)
+ await desk.screenshot({path:info.outputPath(`match-check-in-blockers-${width}.png`)});await match.scrollIntoViewIfNeeded();await match.screenshot({path:info.outputPath(`match-check-in-card-${width}.png`)});expect(await organizerTournamentQueueTraffic(page)).toEqual(before)
+})
+
+test('match check-in: review, cancel and saved arrivals retain the court queue and focus its next action',async({page})=>{
+ const {desk,match,filter,search}=await openMatchCheckIn(page);await filter.selectOption('waiting');await search.fill('Morgan')
+ const morgan=match.getByRole('button',{name:'Check in Morgan Serve',exact:true}),casey=match.getByRole('button',{name:'Check in Casey Court',exact:true}),before=await organizerTournamentQueueTraffic(page)
+ await morgan.click();await expect(desk.getByRole('heading',{name:'Review desk change',exact:true})).toBeVisible();await expect(desk).toContainText('Check in: Morgan Serve');expect(await organizerTournamentQueueTraffic(page)).toEqual(before)
+ await desk.getByRole('button',{name:'Back',exact:true}).click();await expect(morgan).toBeFocused();await expect(filter).toHaveValue('waiting');await expect(search).toHaveValue('Morgan');expect(await organizerTournamentQueueTraffic(page)).toEqual(before)
+ await morgan.click();await desk.getByRole('button',{name:'Save reviewed change',exact:true}).click();await expect(casey).toBeFocused();await expect(match.getByText('Check-in needed: Casey Court.',{exact:true})).toBeVisible();expect(await operationWrites(page)).toBe(1)
+ await casey.click();await operationControl(page,{loseReply:true});await desk.getByRole('button',{name:'Save reviewed change',exact:true}).click();await expect(desk.getByRole('alert')).toContainText('Lost response');expect(await operationWrites(page)).toBe(2)
+ await desk.getByRole('button',{name:'Check saved change',exact:true}).click();await expect(filter).toBeFocused();await expect(filter).toHaveValue('waiting');await expect(search).toHaveValue('Morgan');await expect(desk.locator('[data-desk-empty]')).toBeVisible();expect(await operationWrites(page)).toBe(2)
+ await desk.getByRole('button',{name:'Clear filters',exact:true}).click();await expect(match.getByRole('button',{name:'Call match',exact:true})).toBeVisible();await expect(match.locator('[data-desk-match-arrival]')).toHaveCount(0)
+})
+
+test('match check-in: a match that moves in the queue keeps its next action visible',async({page})=>{
+ const {desk}=await openOrganizerTournamentQueue(page,320),match=desk.locator('[data-desk-match="r1-m5"]')
+ for(const name of ['Jamie Drop','Quinn Lob']){await match.getByRole('button',{name:'Check in '+name,exact:true}).click();await desk.getByRole('button',{name:'Save reviewed change',exact:true}).click();await expect(desk.getByRole('status')).toContainText('Change saved')}
+ const call=match.getByRole('button',{name:'Call match',exact:true});await expect(call).toBeFocused();await expect(call).toBeInViewport({ratio:1});expect(await operationWrites(page)).toBe(2)
+})
+
+test('match check-in: native Back cancels the review and doubles remain one explicitly reviewed entry',async({page})=>{
+ const {desk,match}=await openMatchCheckIn(page,320,'doubles'),name='Morgan Serve / Casey Court',button=match.getByRole('button',{name:'Check in '+name,exact:true})
+ await button.click();await expect(desk.getByText('For doubles, check in only when both players are here.',{exact:true})).toBeVisible();expect(await operationWrites(page)).toBe(0)
+ await page.evaluate(()=>(window as unknown as {tournamentFixture:{back:()=>void}}).tournamentFixture.back());await expect(button).toBeFocused();expect(await operationWrites(page)).toBe(0)
+ await button.click();await desk.getByRole('button',{name:'Save reviewed change',exact:true}).click();await expect(match.getByRole('button',{name:'Check in Riley Ace / Drew Return',exact:true})).toBeFocused()
+ const writes=await page.evaluate(()=>(window as unknown as {tournamentFixture:{operations:{control:{writes:{action:string;name:string;checkedIn:boolean}[]}}}}).tournamentFixture.operations.control.writes)
+ expect(writes).toHaveLength(1);expect(writes[0]).toMatchObject({action:'arrival',name,checkedIn:true});await expect(match.getByText('Check-in needed: Riley Ace / Drew Return.',{exact:true})).toBeVisible()
+})
+
+test('match check-in: busy, detached and disposed shortcuts cannot reopen reviews or write arrivals',async({page})=>{
+ const {desk,match}=await openMatchCheckIn(page),button=match.getByRole('button',{name:'Check in Morgan Serve',exact:true}),old=await button.elementHandle()
+ await operationControl(page,{hold:true});await desk.getByRole('button',{name:'Refresh',exact:true}).click();await expect(button).toBeDisabled();await old!.evaluate(el=>(el as HTMLButtonElement).click());await expect(desk.getByRole('heading',{name:'Review desk change',exact:true})).toHaveCount(0);expect(await operationWrites(page)).toBe(0)
+ const busy=await button.elementHandle();await page.evaluate(()=>{const control=(window as unknown as {tournamentFixture:{operations:{control:{hold:boolean;release:()=>void}}}}).tournamentFixture.operations.control;control.hold=false;control.release()});await expect(button).toBeEnabled()
+ await busy!.evaluate(el=>{(el as HTMLButtonElement).disabled=false;(el as HTMLButtonElement).click()});await expect(desk.getByRole('heading',{name:'Review desk change',exact:true})).toHaveCount(0);expect(await operationWrites(page)).toBe(0)
+ await button.click();await old!.evaluate(el=>(el as HTMLButtonElement).click());await expect(desk).toContainText('Check in: Morgan Serve');expect(await operationWrites(page)).toBe(0)
+ await page.evaluate(()=>(window as unknown as {tournamentFixture:{dispose:()=>void}}).tournamentFixture.dispose());await old!.evaluate(el=>(el as HTMLButtonElement).click());await expect(desk).toHaveCount(0);expect(await operationWrites(page)).toBe(0)
+})
+
 test('competition operations: check-in, reviewed calls, durable confirmations and native Back at 320px',async({page},info)=>{
  test.setTimeout(45000);await page.setViewportSize({width:320,height:720})
  const plan=await operationsPlan(page)

@@ -146,6 +146,16 @@ Focused Chromium/WebKit checks cover enlarged 320px and normal 390px prompts, in
 
 All 20 unique phone-browser checks pass, alongside full-project typechecking, focused lint and the internal first-party bundle. Two initial focus assertions expected Court even though Start time was edited last; the corrected last-field assertions passed in both engines, with both reports retained. The complete tournament selection is now 170 cases, including both feature batches. Build 374’s tournament job took 780 seconds under its unchanged 1,200-second cap. The planning estimate for the expanded selection was 904 seconds, scaling measured test time by case count without modeling case complexity or runner variation. No runner, timeout, worker, coverage or retry setting was changed. Planning evidence: `output/tournament-slot-drafts-20261206/capacity-note.json`. Before signing build 375, the complete tournament job passed all 170 cases in **15m19s**, leaving **281 seconds** under the same cap. This is an observed candidate runtime, not a controlled comparison with the planning estimate. Release evidence: `output/mobile-testing-release-375-20261206/tournament-runtime-note.json`.
 
+## Match check-in from the court queue (queued after TestFlight 375)
+
+Waiting tournament matches now identify missing dates, start times, courts and entry check-ins separately. A match awaiting earlier results does not offer check-in for provisional participants. Unrecognized entry details require review rather than creating an arrival for an unknown name.
+
+Organizers can choose **Check in [entry]** directly from the match card. The existing review and explicit save remain required, with a reminder to check in a doubles entry only when both partners are present. Cancelling returns to the same entry action. A saved arrival returns to the next check-in or court-call action on that match, retaining the selected status, search and list position unless scrolling is needed to keep the next action visible. If the updated match leaves the filtered queue, focus returns to Match status and the existing empty-result recovery remains available.
+
+Lost replies still require **Check saved change** before the same reviewed write can be retried. Busy, detached and disposed shortcuts cannot open a new review or save an arrival. Return context stays in memory and clears on completion or disposal. This reuses existing permissions, revision checks, receipt recovery and navy controls; it adds no API, schema, automatic messages, polling, artwork or saved preference. Full release gates and signed packaging remain required for the next beta. TestFlight 375 and Apple’s public review remain unchanged.
+
+Focused phone-browser verification covers exact blockers, 320px enlarged text, 390px layouts, review cancellation, doubles, lost receipts, retained filters, queue reordering, visible focus, inactive controls and disposal. Existing court-call, confirmation, entry-management and account-change flows are included as regressions. Earlier parallel Safari timeouts and subsequent passing serial runs are retained with unchanged assertions and deadlines. Evidence: `output/tournament-match-check-in-20261206/verification-proof.json`.
+
 ## Deployment and verification
 
 Apply these migrations in order after existing native publication/scheduling migrations:

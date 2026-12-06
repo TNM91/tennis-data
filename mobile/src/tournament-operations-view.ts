@@ -14,14 +14,25 @@ export function openTournamentOperations(client:SupabaseClient,owner:string,even
  let acknowledgement:ReturnType<typeof openScheduleAcknowledgement>|null=null
  let disposed=false,busy=false,changed=false,day:EventDay|null=null,division=initialDivision,view:'courts'|'arrivals'|'entries'='courts',query='',notice='',failed=false
  let queueFilter:'all'|keyof typeof deskMatchPhases='all'
+ let arrivalReturn:{match:string;name:string;scroll:number}|null=null
  let pending:EventDayWrite|null=null,retryAllowed=false,blocked=false,attempted=false,leaving=false,editing:DeskEntry|null=null,fields:EntryFields|null=null,original='',draft=''
  const active=()=>!disposed&&current(),focus=()=>dialog.querySelector<HTMLElement>('h2')?.focus({preventScroll:true})
- const dispose=()=>{if(disposed)return;disposed=true;acknowledgement?.dispose();acknowledgement=null;day=null;pending=null;fields=null;editing=null;dialog.remove();onClose(changed||attempted);if(current()&&trigger.isConnected)trigger.focus({preventScroll:true})}
+ const dispose=()=>{if(disposed)return;disposed=true;acknowledgement?.dispose();acknowledgement=null;day=null;pending=null;fields=null;editing=null;arrivalReturn=null;dialog.remove();onClose(changed||attempted);if(current()&&trigger.isConnected)trigger.focus({preventScroll:true})}
+ const restoreArrival=()=>{
+  if(!arrivalReturn)return false
+  const saved=arrivalReturn;arrivalReturn=null
+  const row=dialog.querySelector<HTMLElement>(`[data-desk-match="${CSS.escape(saved.match)}"]`)
+  const target=row&&!row.hidden?(Array.from(row.querySelectorAll<HTMLButtonElement>('[data-desk-match-arrival]')).find(button=>button.dataset.name===saved.name)??row.querySelector<HTMLButtonElement>('[data-desk-match-arrival],[data-desk-call]')):null
+  dialog.scrollTop=saved.scroll
+  const destination=target??dialog.querySelector<HTMLElement>('[data-desk-phase]')??dialog.querySelector<HTMLElement>('h2')
+  destination?.focus({preventScroll:true});destination?.scrollIntoView({block:'nearest'})
+  return true
+ }
  const back=()=>{
   if(acknowledgement?.isOpen())return acknowledgement.back()
   if(!active()){dispose();return true}if(busy)return true
   if(leaving){leaving=false;render();focus();return true}
-  if(pending){if(attempted)leaving=true;else pending=null;render();focus();return true}
+  if(pending){if(attempted)leaving=true;else pending=null;render();if(pending||!restoreArrival())focus();return true}
   if(editing){if(JSON.stringify(fields)!==original)leaving=true;else{editing=null;fields=null}render();focus();return true}
   dispose();return true
  }
@@ -46,7 +57,7 @@ export function openTournamentOperations(client:SupabaseClient,owner:string,even
     else{retryAllowed=!blocked&&fresh.revision===pending.revision;notice=retryAllowed?'No saved receipt was found. You can retry this same reviewed change.':'No saved receipt was found. Discard this change and review the current desk.'}
    }else notice=''
   }catch(error){if(active()){failed=true;notice=error instanceof Error?error.message:'Event desk unavailable.';if(!pending)day=null}}
-  finally{if(active()){busy=false;render();focus()}}
+  finally{if(active()){busy=false;render();if(pending||editing||leaving||!restoreArrival())focus()}}
  }
  const review=(action:DeskAction)=>{
   if(!day||busy||!active())return
@@ -62,6 +73,13 @@ export function openTournamentOperations(client:SupabaseClient,owner:string,even
   for(const match of day.plan.matches)counts[eventMatchPhase(day,match)]++
   return `<label>Match status<select data-desk-phase ${busy?'disabled':''}><option value="all">All matches (${day.plan.matches.length})</option>${Object.entries(deskMatchPhases).map(([value,label])=>`<option value="${value}" ${queueFilter===value?'selected':''}>${label} (${counts[value as keyof typeof counts]})</option>`).join('')}</select></label>`
  }
+ function waitingDetails(match:EventDay['plan']['matches'][number],locked:boolean){
+  if(!day)return ''
+  const known=match.ready!==false&&[match.a,match.b].every(name=>day!.entrants.includes(name))
+  const missing=[!match.date?'date':'',!match.time?'start time':'',!match.court?'court':''].filter(Boolean)
+  const arrivals=known?[...new Set([match.a,match.b])].filter(name=>!day!.arrivals.some(arrival=>arrival.name===name&&arrival.checkedIn)):[]
+  return `${!known?`<p>${match.ready===false?'Waiting for earlier results.':'Entry details need review.'}</p>`:''}${missing.length?`<p>Schedule needed: ${missing.join(', ')}.</p>`:''}${arrivals.length?`<p>Check-in needed: ${html(arrivals.join(' · '))}.</p>${arrivals.map(name=>`<button type="button" class="secondary" data-desk-match-arrival="${html(match.id)}" data-name="${html(name)}" ${locked?'disabled':''}>Check in ${html(name)}</button>`).join('')}`:''}`
+ }
  function body(){
   if(!day)return ''
   const locked=busy||!!pending
@@ -69,7 +87,7 @@ export function openTournamentOperations(client:SupabaseClient,owner:string,even
   if(view==='entries')return `<p>Review withdrawals, waitlists and partner changes before publishing the draw.</p><ul class="event-day-list">${day.entries.map((entry,index)=>`<li data-desk-row data-desk-name="${html(entry.name.toLocaleLowerCase())}"><strong>${html(entry.name)}</strong><span>${html(entry.status)}</span>${day!.plan.divisions.find(d=>d.id===day!.plan.division)?.status==='open'?`<button type="button" class="secondary" data-desk-entry="${index}" ${locked?'disabled':''}>Manage entry<span class="sr-only"> ${html(entry.name)}</span></button>`:'<p>The published field is locked.</p>'}</li>`).join('')}</ul>${!day.entries.length?'<p>No entry records are available for this division.</p>':''}`
   const phases=deskMatchPhases
   const matches=[...day.plan.matches].sort((a,b)=>['on_court','called','ready','waiting','finished'].indexOf(eventMatchPhase(day!,a))-['on_court','called','ready','waiting','finished'].indexOf(eventMatchPhase(day!,b))||a.date.localeCompare(b.date)||a.time.localeCompare(b.time)||a.id.localeCompare(b.id))
-  return `<p>Division totals: ${matches.filter(m=>eventMatchPhase(day!,m)==='ready').length} ready · ${matches.filter(m=>eventMatchPhase(day!,m)==='on_court').length} on court</p><ul class="event-day-list">${matches.map(match=>{const phase=eventMatchPhase(day!,match);return `<li data-desk-row data-desk-phase="${phase}" data-desk-name="${html((match.a+' '+match.b+' '+match.court).toLocaleLowerCase())}"><small>${html(phases[phase])} · ${html(match.label)}</small><strong>${html(match.a)} vs ${html(match.b)}</strong><p>${html([match.date?formatCalendarDay(match.date):'Date needed',match.time?formatTournamentEventTime(match.time):'Time needed',match.court||'Court needed'].join(' · '))}</p>${phase==='ready'||phase==='called'?`<button type="button" class="secondary" data-desk-call="${html(match.id)}" data-state="${phase==='ready'?'called':'on_court'}" ${locked?'disabled':''}>${phase==='ready'?'Call match':'Start match'}</button>`:''}${phase==='called'||phase==='on_court'?`<button type="button" class="secondary" data-desk-call="${html(match.id)}" data-state="queued" ${locked?'disabled':''}>Return to queue</button>`:''}<button type="button" class="secondary" data-desk-ack="${html(match.id)}" ${locked?'disabled':''}>Schedule confirmations</button>${phase==='waiting'?'<p>Both entries must be checked in and have a complete court assignment.</p>':''}</li>`}).join('')}</ul>${!matches.length?'<p>Publish a reviewed draw to create the match queue.</p>':''}`
+  return `<p>Division totals: ${matches.filter(m=>eventMatchPhase(day!,m)==='ready').length} ready · ${matches.filter(m=>eventMatchPhase(day!,m)==='on_court').length} on court</p><ul class="event-day-list">${matches.map(match=>{const phase=eventMatchPhase(day!,match),schedule=(phase==='waiting'?[match.date?formatCalendarDay(match.date):'',match.time?formatTournamentEventTime(match.time):'',match.court]:[match.date?formatCalendarDay(match.date):'Date needed',match.time?formatTournamentEventTime(match.time):'Time needed',match.court||'Court needed']).filter(Boolean).join(' · ');return `<li data-desk-row data-desk-match="${html(match.id)}" data-desk-phase="${phase}" data-desk-name="${html((match.a+' '+match.b+' '+match.court).toLocaleLowerCase())}"><small>${html(phases[phase])} · ${html(match.label)}</small><strong>${html(match.a)} vs ${html(match.b)}</strong>${schedule?`<p>${html(schedule)}</p>`:''}${phase==='waiting'?waitingDetails(match,locked):''}${phase==='ready'||phase==='called'?`<button type="button" class="secondary" data-desk-call="${html(match.id)}" data-state="${phase==='ready'?'called':'on_court'}" ${locked?'disabled':''}>${phase==='ready'?'Call match':'Start match'}</button>`:''}${phase==='called'||phase==='on_court'?`<button type="button" class="secondary" data-desk-call="${html(match.id)}" data-state="queued" ${locked?'disabled':''}>Return to queue</button>`:''}<button type="button" class="secondary" data-desk-ack="${html(match.id)}" ${locked?'disabled':''}>Schedule confirmations</button></li>`}).join('')}</ul>${!matches.length?'<p>Publish a reviewed draw to create the match queue.</p>':''}`
  }
  function pendingSummary(){
   if(!pending)return ''
@@ -81,6 +99,13 @@ export function openTournamentOperations(client:SupabaseClient,owner:string,even
  function render(){
   if(!active())return
   dialog.innerHTML=`<header class="competition-header"><button type="button" class="secondary" data-desk-back ${busy?'disabled':''}>${pending||editing?'Back':'Back to draw'}</button>${!pending&&!editing?`<button type="button" class="secondary" data-desk-refresh ${busy?'disabled':''}>Refresh</button>`:''}</header><div class="competition-hero"><small>Tournament operations</small><h2 tabindex="-1">${leaving?'Leave this change?':pending?'Review desk change':editing?'Manage entry':'Event day'}</h2>${day?`<p>${html(day.plan.name)}</p>`:''}</div><p role="${failed?'alert':'status'}">${html(notice)}</p>${leaving?`<p>${attempted?'This change may already be saved. Check it before making another change.':'Your unfinished entry change will be discarded.'}</p><button type="button" data-desk-keep>Keep change</button><button type="button" class="secondary" data-desk-discard>Discard and refresh desk</button>`:pending?`<p class="training-note">${html(pendingSummary())}</p><p>No change is sent until you save. Calling a match requires both entries checked in and an available court.</p>${attempted?'<button type="button" class="secondary" data-desk-check>Check saved change</button>':''}<button type="button" data-desk-save ${busy||attempted&&!retryAllowed?'disabled':''}>${attempted?'Retry same change':'Save reviewed change'}</button>`:editing?entryForm():day?`<label>Division<select data-desk-division ${busy?'disabled':''}>${day.plan.divisions.map(d=>`<option value="${html(d.id)}" ${d.id===day!.plan.division?'selected':''}>${html(d.name)}</option>`).join('')}</select></label><nav class="competition-tabs" aria-label="Event desk views">${Object.entries({courts:'Courts',arrivals:'Check-in',entries:'Entries'}).map(([value,label])=>`<button type="button" class="secondary" data-desk-view="${value}" aria-pressed="${view===value}" ${busy?'disabled':''}>${label}</button>`).join('')}</nav><label>Find an entry or court<input type="search" data-desk-search value="${html(query)}" maxlength="120" ${busy?'disabled':''}></label>${courtFilters()}<button type="button" class="secondary" data-desk-clear hidden ${busy?'disabled':''}>Clear filters</button><p data-desk-filter-summary aria-live="polite" aria-atomic="true"></p><p data-desk-empty hidden>No entries or matches match these filters.</p>${body()}`:''}`
+  if(pending?.action==='arrival'&&pending.checkedIn)dialog.querySelector('.training-note')?.insertAdjacentHTML('afterend','<p>For doubles, check in only when both players are here.</p>')
+  dialog.querySelectorAll<HTMLButtonElement>('[data-desk-match-arrival]').forEach(button=>{button.onclick=()=>{
+   if(!active()||busy||pending||editing||leaving||acknowledgement?.isOpen()||button.disabled||!button.isConnected||!dialog.contains(button)||view!=='courts'||!day)return
+   const match=day.plan.matches.find(match=>match.id===button.dataset.deskMatchArrival),name=button.dataset.name
+   if(!match||!name||eventMatchPhase(day,match)!=='waiting'||match.ready===false||![match.a,match.b].every(name=>day!.entrants.includes(name))||![match.a,match.b].includes(name)||day.arrivals.some(arrival=>arrival.name===name&&arrival.checkedIn))return
+   arrivalReturn={match:match.id,name,scroll:dialog.scrollTop};draft='';review({action:'arrival',name,checkedIn:true})
+  }})
   dialog.querySelectorAll<HTMLButtonElement>('[data-desk-ack]').forEach(button=>{button.onclick=()=>{if(!day||busy||acknowledgement?.isOpen())return;acknowledgement=openScheduleAcknowledgement(client,owner,'tournament',day.plan.division+':'+button.dataset.deskAck,active,send,button,undefined,{returnLabel:'Back to event day'})}})
   dialog.querySelector('[data-desk-back]')?.addEventListener('click',back)
   dialog.querySelector('[data-desk-refresh]')?.addEventListener('click',()=>{void load()})
