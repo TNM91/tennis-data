@@ -299,12 +299,12 @@ jobs:
       - name: Verify captain and player confirmations against isolated SQL
         run: npx playwright test --config=tests/playwright.schedule-roundtrip.config.ts --output=.next/schedule-roundtrip-results --reporter=list,github
 
-      # Reuse this runner's browsers and bundle for the reviewed tournament match-day handoffs.
+      # Keep Chromium here; Safari runs in the existing assessment 3/3 job to avoid this job's 20-minute limit.
       - name: Verify tournament event-day operations and match handoffs
         env:
           PLAYWRIGHT_BASE_URL: http://127.0.0.1:4266
           PLAYWRIGHT_TOURNAMENT_GROUP: event-day
-        run: npx playwright test --config=tests/playwright.native-tournaments.config.ts --project=mobile-chrome --project=mobile-webkit --output=.next/tournament-event-day-results
+        run: npx playwright test --config=tests/playwright.native-tournaments.config.ts --project=mobile-chrome --workers=1 --output=.next/tournament-event-day-results --reporter=list,github
 
       - name: Save schedule confirmation UI fixtures
         if: always()
@@ -396,6 +396,7 @@ jobs:
             browsers: webkit
             project: mobile-webkit
             shard: 3/3
+            tournament_event_day: true
           - name: Native navigation (Chromium)
             suite: navigation
             browsers: chromium
@@ -496,6 +497,12 @@ jobs:
         env:
           PLAYWRIGHT_BASE_URL: http://127.0.0.1:4285
         run: npx playwright test --config=tests/playwright.opening-screen.config.ts --output=.next/opening-screen-results
+      - name: Verify tournament Event Day on Safari
+        if: matrix.tournament_event_day == true
+        env:
+          PLAYWRIGHT_BASE_URL: http://127.0.0.1:4266
+          PLAYWRIGHT_TOURNAMENT_GROUP: event-day
+        run: npx playwright test --config=tests/playwright.native-tournaments.config.ts --project=mobile-webkit --workers=1 --output=.next/tournament-event-day-results --reporter=list,github
       - name: Verify player progress and practice handoffs
         if: matrix.suite == 'coach'
         env:
@@ -536,6 +543,8 @@ jobs:
         uses: actions/upload-artifact@v6
         with:
           name: coach-assessment-ui-fixtures-${{ matrix.project }}-${{ strategy.job-index }}-${{ github.sha }}
-          path: .next/coach-assessment-results/**/*.png
+          path: |
+            .next/coach-assessment-results/**/*.png
+            .next/tournament-event-day-results/**/*.png
           if-no-files-found: ignore
           retention-days: 3

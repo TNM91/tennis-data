@@ -115,6 +115,16 @@ The combined league review candidate shipped in **TestFlight 377** after all **2
 
 All 230 tournament checks passed across the existing draw and Event day groups. Match Day readiness including Event day, links and connected SQL took **15m40s**, leaving **260 seconds** under its unchanged 20-minute cap. Reassess measured allocation before another substantial browser-test batch; preserve coverage, assertions and limits. CI configuration, worker counts and release gates were unchanged by this app release. An earlier candidate hit the same Safari chat-invitation timeout twice despite six isolated diagnostics passing. The test now waits for the handled cancel event before releasing the pending join and adds assertions that Close remains disabled and the join remains pending. All original assertions and limits remain, and the earlier failures are retained in the release evidence. The current candidate's Match Day job reached its global 20-minute limit on its first attempt; only that job was rerun with every original suite and limit retained. Its partial synthetic fixture artifact remains in GitHub and has a digest-verified local archive. The signed internal package matches source, T1 has access and Apple’s selected public build stayed on 363. Evidence: `output/mobile-testing-release-377-20261206/release-proof.json`, `navigation-runtime-note.json` and `tournament-runtime-note.json` in that release directory.
 
+## Next candidate: Event Day checks by phone engine
+
+Build 377 exposed the Match Day job's 20-minute limit: its original 122 readiness, 30 link and 12 connected-SQL checks passed, but Event Day was incomplete. A bounded retry passed, with both attempts retained. Before adding check-in regressions, the next source candidate splits Event Day by engine across existing jobs.
+
+- `Native Match Day readiness` retains all its original suites and runs the 45 Event Day Chromium cases with one worker and its unchanged 20-minute cap.
+- `Native Coach assessments (WebKit 3/3)` retains its original assessment shard and runs the 45 Event Day Safari cases using its already-installed WebKit engine, one worker and unchanged 25-minute cap.
+- The draw job retains 152 cases. The complete selection is 242 cases, preserving all 230 previous cases and adding 12 check-in checks. There remain 20 release gates, with no additional runners or browser installs. Both Event Day steps must pass before distribution.
+
+The planning estimate uses the observed 609 seconds before Event Day in the cancelled job and 291 seconds for the assessment shard, plus engine allowances of 200 seconds for Chromium and 700 seconds for Safari and 45 seconds for each of six new cases per engine. Estimates are **1,079/1,200 seconds** for Match Day and **1,261/1,500 seconds** for the assessment/Safari job. These are estimates, not hosted performance guarantees; the cancelled suite has no complete runtime. The next signed candidate still requires all full gates and measured timings. No cloud run is dispatched for this source batch. Evidence: `output/tournament-check-in-20261206/allocation-proof.json`.
+
 ## Production Rule
 
 Use `master` as the only production branch. Treat `staging` as a rehearsal lane, not the source of truth.

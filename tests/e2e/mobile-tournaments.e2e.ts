@@ -73,6 +73,83 @@ const organizerTournamentQueueTraffic=(page:Page)=>page.evaluate(()=>{
  return {reads:fixture.state.calls,writes:fixture.operations.control.writes.length}
 })
 
+async function openCheckInDesk(page:Page,width=390,doubles=false){
+ await page.setViewportSize({width,height:720});const plan=await operationsPlan(page)
+ if(width===390)await page.addStyleTag({content:':root{font-size:16px!important}'})
+ await page.evaluate(doubles=>{
+  const day=(window as unknown as {tournamentFixture:{operations:{day:EventDay}}}).tournamentFixture.operations.day
+  day.entrants=doubles?['Morgan Serve / Casey Court','Riley Ace / Drew Return']:['Morgan Serve','Casey Court','Riley Ace','Drew Return']
+  day.arrivals=(doubles?day.entrants.slice(0,1):[day.entrants[0],day.entrants[2]]).map(name=>({name,checkedIn:true}))
+  day.plan.divisions[0].entries=day.entrants.length
+ },doubles)
+ await plan.getByRole('button',{name:'Event day & entries',exact:true}).click()
+ const desk=page.getByRole('dialog',{name:'Tournament event day',exact:true})
+ await desk.getByRole('button',{name:'Check-in',exact:true}).click()
+ return {plan,desk,filter:desk.getByLabel('Check-in status'),search:desk.getByLabel('Find an entry or court'),rows:desk.locator('[data-desk-arrival-row]:visible')}
+}
+
+for(const width of [320,390])test(`competition operations: check-in desk filters and counts fit at ${width}px`,async({page},info)=>{
+ const {desk,filter,search,rows}=await openCheckInDesk(page,width),before=await organizerTournamentQueueTraffic(page)
+ await expect(desk.locator('[data-desk-arrival-totals]')).toHaveText('Checked in 2 of 4 entries.')
+ await expect(filter.getByRole('option')).toHaveText(['All entries (4)','Not checked in (2)','Checked in (2)'])
+ await filter.selectOption('outstanding');await expect(rows).toHaveCount(2);await expect(desk.locator('[data-desk-filter-summary]')).toHaveText('Showing 2 of 4 entries.')
+ await search.fill('  CASEY   Court  ');await expect(rows).toHaveCount(1);await expect(rows).toContainText('Casey Court')
+ await filter.selectOption('checked_in');await expect(rows).toHaveCount(0);await expect(desk.locator('[data-desk-empty]')).toHaveText('No entries match these filters.')
+ await desk.getByRole('button',{name:'Clear filters',exact:true}).click();await expect(filter).toBeFocused();await expect(search).toBeEmpty();await expect(rows).toHaveCount(4)
+ expect(await desk.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true);expect(await filter.evaluate(el=>el.getBoundingClientRect().height)).toBeGreaterThanOrEqual(44)
+ await desk.screenshot({path:info.outputPath(`tournament-check-in-${width}.png`)});expect(await organizerTournamentQueueTraffic(page)).toEqual(before)
+})
+
+test('competition operations: check-in desk returns to the exact entry after cancel, save and reordered rows',async({page})=>{
+ test.setTimeout(45000)
+ const {desk,filter,search}=await openCheckInDesk(page),casey=desk.getByRole('button',{name:'Check in Casey Court',exact:true})
+ await filter.selectOption('outstanding');await search.fill('Casey');const before=await organizerTournamentQueueTraffic(page)
+ await casey.click();await desk.getByRole('button',{name:'Back',exact:true}).click();await expect(casey).toBeFocused();expect(await organizerTournamentQueueTraffic(page)).toEqual(before)
+ await casey.click();await desk.getByRole('button',{name:'Save reviewed change',exact:true}).click();await expect(filter).toBeFocused();await expect(filter).toHaveValue('outstanding');await expect(search).toHaveValue('Casey');await expect(desk.locator('[data-desk-arrival-totals]')).toHaveText('Checked in 3 of 4 entries.');await expect(desk.locator('[data-desk-arrival-row]:visible')).toHaveCount(0)
+ await desk.getByRole('button',{name:'Clear filters',exact:true}).click();const undo=desk.getByRole('button',{name:'Undo check-in Casey Court',exact:true});await undo.click()
+ await page.evaluate(()=>(window as unknown as {tournamentFixture:{operations:{day:EventDay}}}).tournamentFixture.operations.day.entrants.reverse())
+ await desk.getByRole('button',{name:'Save reviewed change',exact:true}).click();await expect(casey).toBeFocused();await expect(desk.locator('[data-desk-arrival-totals]')).toHaveText('Checked in 2 of 4 entries.')
+ const writes=await page.evaluate(()=>(window as unknown as {tournamentFixture:{operations:{control:{writes:unknown[]}}}}).tournamentFixture.operations.control.writes)
+ expect(writes).toMatchObject([{action:'arrival',name:'Casey Court',checkedIn:true},{action:'arrival',name:'Casey Court',checkedIn:false}])
+})
+
+test('competition operations: check-in desk distinguishes completed doubles arrivals from an empty division',async({page})=>{
+ const {desk,filter,search,rows}=await openCheckInDesk(page,390,true)
+ await expect(desk.locator('[data-desk-arrival-totals]')).toHaveText('Checked in 1 of 2 entries.');await filter.selectOption('outstanding')
+ await desk.getByRole('button',{name:'Check in Riley Ace / Drew Return',exact:true}).click();await expect(desk).toContainText('check in only when both players are here');await desk.getByRole('button',{name:'Save reviewed change',exact:true}).click()
+ await expect(filter).toBeFocused();await expect(rows).toHaveCount(0);await expect(desk.locator('[data-desk-empty]')).toHaveText('All entries are checked in. Clear filters to review them.');await expect(desk.locator('[data-desk-arrival-totals]')).toHaveText('Checked in 2 of 2 entries.')
+ await search.fill('missing');await expect(desk.locator('[data-desk-empty]')).toHaveText('No entries match these filters.')
+ await page.evaluate(()=>{const day=(window as unknown as {tournamentFixture:{operations:{day:EventDay}}}).tournamentFixture.operations.day;day.entrants=[];day.arrivals=[]})
+ await desk.getByRole('button',{name:'Refresh',exact:true}).click();await expect(desk.getByText('No entries are listed for this division.',{exact:true})).toBeVisible();await expect(desk.locator('[data-desk-arrival-totals]')).toHaveText('Checked in 0 of 0 entries.');await expect(desk.locator('[data-desk-empty]')).toBeHidden()
+})
+
+test('competition operations: check-in desk ignores hidden, detached and busy controls and late disposed reads',async({page})=>{
+ const {desk,filter,search,plan}=await openCheckInDesk(page),hidden=await desk.getByRole('button',{name:'Undo check-in Morgan Serve',exact:true}).elementHandle()
+ await filter.selectOption('outstanding');const before=await organizerTournamentQueueTraffic(page);await hidden!.evaluate(el=>(el as HTMLButtonElement).click());await expect(desk.getByRole('heading',{name:'Review desk change',exact:true})).toHaveCount(0);expect(await organizerTournamentQueueTraffic(page)).toEqual(before)
+ const old=await filter.elementHandle();await desk.getByRole('button',{name:'Check in Casey Court',exact:true}).click();await old!.evaluate(el=>{(el as HTMLSelectElement).value='checked_in';el.dispatchEvent(new Event('change',{bubbles:true}))});await desk.getByRole('button',{name:'Back',exact:true}).click();await expect(filter).toHaveValue('outstanding')
+ await desk.getByRole('button',{name:'Courts',exact:true}).click();await desk.getByRole('button',{name:'Check-in',exact:true}).click();await expect(filter).toHaveValue('outstanding')
+ await desk.getByRole('button',{name:'Back to draw',exact:true}).click();await plan.getByRole('button',{name:'Event day & entries',exact:true}).click();await desk.getByRole('button',{name:'Check-in',exact:true}).click();await expect(filter).toHaveValue('all');await filter.selectOption('outstanding')
+ await page.evaluate(()=>(window as unknown as {tournamentFixture:{operations:{day:EventDay}}}).tournamentFixture.operations.day.owner='different-account')
+ await desk.getByRole('button',{name:'Refresh',exact:true}).click();await expect(desk.getByRole('alert')).toContainText('account changed');await expect(desk.locator('[data-desk-arrival-row]')).toHaveCount(0);await expect(filter).toHaveCount(0)
+ await page.evaluate(owner=>(window as unknown as {tournamentFixture:{operations:{day:EventDay}}}).tournamentFixture.operations.day.owner=owner,tournamentOwner)
+ await desk.getByRole('button',{name:'Refresh',exact:true}).click();await expect(filter).toHaveValue('outstanding')
+ await operationControl(page,{hold:true});await desk.getByRole('button',{name:'Refresh',exact:true}).click();await expect(filter).toBeDisabled();await expect(search).toBeDisabled();await filter.evaluate(el=>{(el as HTMLSelectElement).value='checked_in';el.dispatchEvent(new Event('change',{bubbles:true}))})
+ await page.evaluate(()=>{const c=(window as unknown as {tournamentFixture:{operations:{control:{hold:boolean;release:()=>void}}}}).tournamentFixture.operations.control;c.hold=false;c.release()});await expect(filter).toBeEnabled();await expect(filter).toHaveValue('outstanding')
+ await operationControl(page,{hold:true});await desk.getByRole('button',{name:'Refresh',exact:true}).click();await expect(filter).toBeDisabled()
+ await page.evaluate(()=>(window as unknown as {tournamentFixture:{dispose:()=>void}}).tournamentFixture.dispose());await expect(desk).toHaveCount(0)
+ await page.evaluate(()=>{const c=(window as unknown as {tournamentFixture:{operations:{control:{hold:boolean;release:()=>void}}}}).tournamentFixture.operations.control;c.hold=false;c.release()});await expect(plan).toHaveCount(0);await expect(desk).toHaveCount(0);expect(await operationWrites(page)).toBe(0)
+})
+
+test('competition operations: check-in desk checks a lost receipt without repeating the write or restoring an invalid read',async({page})=>{
+ test.setTimeout(45000)
+ const {desk,filter,search}=await openCheckInDesk(page);await filter.selectOption('outstanding');await search.fill('Casey')
+ await desk.getByRole('button',{name:'Check in Casey Court',exact:true}).click();await operationControl(page,{loseReply:true});await desk.getByRole('button',{name:'Save reviewed change',exact:true}).click();await expect(desk.getByRole('alert')).toContainText('Lost response');expect(await operationWrites(page)).toBe(1)
+ await page.evaluate(()=>(window as unknown as {tournamentFixture:{operations:{day:EventDay}}}).tournamentFixture.operations.day.owner='different-account')
+ await desk.getByRole('button',{name:'Check saved change',exact:true}).click();await expect(desk.getByRole('alert')).toContainText('account changed');await expect(desk.locator('[data-desk-arrival-row]')).toHaveCount(0)
+ await page.evaluate(owner=>(window as unknown as {tournamentFixture:{operations:{day:EventDay}}}).tournamentFixture.operations.day.owner=owner,tournamentOwner)
+ await desk.getByRole('button',{name:'Check saved change',exact:true}).click();await expect(filter).toBeFocused();await expect(filter).toHaveValue('outstanding');await expect(search).toHaveValue('Casey');await expect(desk.locator('[data-desk-arrival-totals]')).toHaveText('Checked in 3 of 4 entries.');expect(await operationWrites(page)).toBe(1)
+})
+
 for(const width of [320,390])test(`organizer tournament queue: status and search work together without requests at ${width}px`,async({page},info)=>{
  const {desk,filter,search}=await openOrganizerTournamentQueue(page,width),before=await organizerTournamentQueueTraffic(page)
  await expect(filter.getByRole('option')).toHaveText(['All matches (5)','Waiting (1)','Ready to call (1)','Called (1)','On court (1)','Finished (1)'])
