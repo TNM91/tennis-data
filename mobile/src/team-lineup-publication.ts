@@ -177,8 +177,9 @@ export function lineupPublicationHtml(replies:TeamMatchReplies|null,owner:string
   ${summary.checked?`<dl class="team-lineup-confirmation-counts"><div><dt>To confirm</dt><dd>${summary.awaiting}</dd></div><div><dt>Needs review</dt><dd>${summary.review}</dd></div></dl>`:''}
   ${summary.unknown?`<p>${summary.unknown} ${summary.unknown===1?'assignment could':'assignments could'} not be checked. Reload the match before following up.</p>`:''}
   ${privateLineupNotice(replies,busy)}
+  ${summary.awaiting?'<p>Reminders open in team chat for review before you send.</p>':''}
   ${lineupFollowupsHtml(replies,owner,busy,responseView)}
-  ${summary.awaiting?`<button type="button" class="secondary" data-draft-confirmation-reminder ${busy?'disabled':''}>Draft confirmation reminder</button><p>Review the reminder in team chat before sending.</p>`:''}`:''}
+  ${summary.awaiting?`<button type="button" class="secondary" data-draft-confirmation-reminder ${busy?'disabled':''}>Remind all waiting (${summary.awaiting})</button>`:''}`:''}
   ${!captain||assigned?ownSharedCourtHtml(shared,owner):''}
   ${assigned?`<p class="team-lineup-own-status" data-lineup-own-state="${replies.own?.choice==='out'?'out':own?.choice??'awaiting'}">${replies?.own?.choice==='out'?'You’re marked Out for this match.':ownStatus}</p>
   <p>Your availability · ${replies.own?teamReplyLabels[replies.own.choice]:'Not replied'}</p>

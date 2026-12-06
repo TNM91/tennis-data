@@ -118,6 +118,19 @@ it('offers individual confirmation reminders only for another player awaiting a 
  expect(lineupPublicationHtml(fixture,captain,true,true)).toContain('aria-label="Draft confirmation reminder for Casey" disabled')
 })
 
+it('labels the whole-team reminder with the current waiting count and explains the chat draft before the actions',()=>{
+ const fixture=confirmationFixture()
+ const markup=lineupPublicationHtml(fixture,captain,true,false)
+ expect(markup).toContain('Remind all waiting (1)')
+ expect(markup.indexOf('Reminders open in team chat for review before you send.')).toBeLessThan(markup.indexOf('data-lineup-followups'))
+ fixture.lineupReplies=[]
+ expect(lineupPublicationHtml(fixture,captain,true,false)).toContain('Remind all waiting (2)')
+ expect(lineupPublicationHtml(fixture,captain,true,true)).toContain('data-draft-confirmation-reminder disabled>Remind all waiting (2)')
+ expect(lineupPublicationHtml(fixture,player,false,false)).not.toContain('Remind all waiting')
+ fixture.lineupReplies=[{profileId:player,id:captain,version,choice:'confirmed'},{profileId:'reserve',id:version,version,choice:'confirmed'}]
+ expect(lineupPublicationHtml(fixture,captain,true,false)).not.toContain('data-draft-confirmation-reminder')
+})
+
 it.each(['maybe',null] as const)('keeps a confirmed assignment in follow-ups when availability is %s',choice=>{
  const fixture=confirmationFixture()
  fixture.lineupRoster![0].choice=choice

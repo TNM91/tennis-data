@@ -104,6 +104,7 @@ export function openTeamNextMatch(client:SupabaseClient,owner:string,room:TeamMa
  let reviewingPrivateCourt:number|null=null
  let responseView:LineupResponseView='attention'
  let responseViewRevision:string|null=null
+ let reminderReloadNotice=''
  let entrySection=focusSection
  let readinessReturn: 'time'|'venue'|'lineup'|'confirmations'|null=null
  type AssignmentReviewReturn={revision:string;version:string;profileId:string;court:string;view:LineupResponseView;scroll:number;offset:number}
@@ -251,6 +252,9 @@ export function openTeamNextMatch(client:SupabaseClient,owner:string,room:TeamMa
  }
  const load=async()=>{
   if(busy||!active())return
+  const recheckAssignments=Boolean(reminderReloadNotice)
+  reminderReloadNotice=''
+  if(recheckAssignments)entrySection='publication'
   needsRecheck=false
   const before=schedule??calendarSchedule
   busy=true;pending=null;pendingReply=null;pendingLineup=null;lineupConflict=false;lineup=null;replacementTarget=null;swapReview=null;editingDirty=false;privateReviewExpanded=false;reviewingPrivateCourt=null
@@ -265,13 +269,18 @@ export function openTeamNextMatch(client:SupabaseClient,owner:string,room:TeamMa
     if(schedule.nextMatch)notice='Your next match is already scheduled.'
     else draft=blankMatch()
    }
-   await refreshReplies(schedule)
+   const repliesError=await refreshReplies(schedule)
+   if(recheckAssignments&&repliesError)reminderReloadNotice=notice
   }
-  catch(cause){notice=cause instanceof TeamNextMatchError?cause.message:'Couldn’t load the next match. Try again.'}
+  catch(cause){
+   notice=cause instanceof TeamNextMatchError?cause.message:'Couldn’t load the next match. Try again.'
+   if(recheckAssignments)reminderReloadNotice=notice
+  }
   finally{if(active()){
    busy=false
    const fromBrief=Boolean(entrySection)
    const target=draft?'[name="opponent"]':notice?'[role="status"]':enterFromBrief()
+   if(recheckAssignments&&!reminderReloadNotice)entrySection=undefined
    render()
    focus(target)
    if(fromBrief)dialog.querySelector<HTMLElement>(target)?.scrollIntoView({block:'start'})
@@ -567,6 +576,7 @@ export function openTeamNextMatch(client:SupabaseClient,owner:string,room:TeamMa
    if(cause instanceof TeamNextMatchError&&(cause.status===403||cause.status===409))schedule=null
    notice=cause instanceof TeamNextMatchError&&cause.status===409?'The match changed. Reload to review the latest details before drafting a reminder.':
     cause instanceof Error?cause.message:'Couldn’t check the assignment responses. Reload the match.'
+   reminderReloadNotice=cause instanceof TeamNextMatchError?notice:''
   }
   finally{if(active()){busy=false;render();focusFeedback()}}
  }
@@ -721,6 +731,10 @@ export function openTeamNextMatch(client:SupabaseClient,owner:string,room:TeamMa
  }
  const render=()=>{
   if(!active())return
+  if(reminderReloadNotice&&(notice!==reminderReloadNotice||draft||lineup||confirmationReview||publicationReview||removing)){
+   reminderReloadNotice=''
+   if(entrySection==='publication')entrySection=undefined
+  }
   const priorReview=dialog.querySelector<HTMLDetailsElement>('[data-private-lineup-review]')
   if(priorReview&&lineup)privateReviewExpanded=priorReview.open
   if(schedule?.revision&&schedule.revision!==responseViewRevision){responseView='attention';responseViewRevision=schedule.revision}
@@ -851,7 +865,7 @@ export function openTeamNextMatch(client:SupabaseClient,owner:string,room:TeamMa
    ${!busy&&pendingReply?'<button type="button" data-match-reply-retry>Retry same reply</button>':''}
    ${!busy&&pendingLineup?'<button type="button" data-match-lineup-retry>Retry same lineup</button>':''}
    ${!busy&&pendingConfirmation?'<button type="button" data-confirmation-retry>Retry same confirmation</button>':''}
-   ${!confirmationReceipt&&!busy&&!draft&&(!lineup||pendingLineup||lineupConflict)&&(!confirmationReview||pendingConfirmation)&&(!publicationReview||pendingLineup)?'<button type="button" class="secondary" data-match-load>Reload match</button>':''}
+   ${!confirmationReceipt&&!busy&&!draft&&(!lineup||pendingLineup||lineupConflict)&&(!confirmationReview||pendingConfirmation)&&(!publicationReview||pendingLineup)?`<button type="button" class="secondary" data-match-load>${reminderReloadNotice?'Recheck assignments':'Reload match'}</button>`:''}
    ${!lineup&&!confirmationReview&&!confirmationReceipt?`<button type="button" class="secondary" data-match-close ${busy?'disabled':''}>${draft?'Back to match':'Close'}</button>`:''}`
   const liveButton=(button:HTMLButtonElement)=>active()&&!busy&&button.isConnected&&dialog.contains(button)&&!button.disabled
   dialog.querySelector('[data-match-close]')?.addEventListener('click',close)
@@ -860,7 +874,9 @@ export function openTeamNextMatch(client:SupabaseClient,owner:string,room:TeamMa
    close()
    openResults(schedule?.revision??undefined)
   })
-  dialog.querySelector<HTMLButtonElement>('[data-match-load]')?.addEventListener('click',()=>{void load()})
+  dialog.querySelector<HTMLButtonElement>('[data-match-load]')?.addEventListener('click',event=>{
+   if(liveButton(event.currentTarget as HTMLButtonElement))void load()
+  })
   dialog.querySelector<HTMLButtonElement>('[data-match-retry]')?.addEventListener('click',()=>{if(pending)void save(pending)})
   dialog.querySelector<HTMLButtonElement>('[data-match-reply-retry]')?.addEventListener('click',()=>{if(pendingReply)void reply(pendingReply)})
   dialog.querySelector('[data-match-lineup-retry]')?.addEventListener('click',()=>{if(pendingLineup)void saveLineup()})

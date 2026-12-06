@@ -32,6 +32,16 @@ describe('first-party team match readiness', () => {
   expect(teamReadinessHtml(replies(), undefined)).not.toContain('0 of 0')
   expect(teamReadinessHtml(replies(), [{format: 'singles', players: ['d']}])).toContain('0 of 1')
  })
+ it('distinguishes an unchecked court plan from a checked empty plan after replies cannot load',()=>{
+  for(const snapshot of [null,{own:null}]){
+   const markup=teamReadinessHtml(snapshot,undefined)
+   expect(markup).toContain('Court assignments haven’t been checked.')
+   expect(markup).not.toContain('No court assignments saved yet.')
+   expect(markup).not.toContain('Not planned')
+   expect(markup).toContain('Not checked')
+  }
+  expect(teamReadinessHtml(replies(),undefined)).toContain('No court assignments saved yet.')
+ })
  it('escapes roster text and action labels, and renders only captain-supplied shared assignments', () => {
   const data = replies(); data.lineupRoster![0].choice = 'maybe'
   const markup = teamReadinessHtml(data, [{format: 'singles', players: ['a']}], false, [{key: 'lineup', label: '<Review>'}])

@@ -26,7 +26,7 @@ export function teamMatchReadiness(courts: MatchLineupCourt[] | undefined, repli
 export type ReadinessAction = {key: 'time' | 'venue' | 'availability' | 'lineup' | 'publication' | 'reload'; label: string}
 export function teamReadinessHtml(replies: TeamMatchReplies | null, courts: MatchLineupCourt[] | undefined, editing = false, actions: ReadinessAction[] = [], status?:CaptainMatchStatus) {
  const ready = teamMatchReadiness(courts, replies)
- const selected = ready.hasLineup ? ready.confirmed === null ? 'Not checked' : `${ready.confirmed} of ${ready.seats}` : 'Not planned'
+ const selected = ready.confirmed === null ? 'Not checked' : ready.hasLineup ? `${ready.confirmed} of ${ready.seats}` : 'Not planned'
  const actionHtml=(items:ReadinessAction[],primary=false)=>items.length?`<div class="team-readiness-actions${primary?' team-readiness-primary':''}">${items.map(action=>`<button type="button" class="secondary" data-readiness-action="${action.key}">${html(action.label)}<span aria-hidden="true">›</span></button>`).join('')}</div>`:''
  return `<section class="team-readiness" aria-label="${editing ? 'Lineup readiness' : 'Match readiness'}">
   <h3>${editing ? 'Check your court plan' : 'Match readiness'}</h3>
@@ -35,7 +35,7 @@ export function teamReadinessHtml(replies: TeamMatchReplies | null, courts: Matc
   <dl><div><dt>${status?status.published?'Published players In':'Private players In':'Assigned players in'}</dt><dd>${selected}</dd></div><div><dt>${status?'Assignment confirmations':'Awaiting replies'}</dt><dd>${status?html(status.confirmations):ready.awaiting ?? 'Not checked'}</dd></div></dl>
   ${status&&ready.awaiting!==0?`<p>Awaiting team availability replies · ${ready.awaiting ?? 'Not checked'}</p>`:''}
   ${ready.complete ? '' : `<p class="team-readiness-caveat">${replies ? 'Availability covers the teammates loaded here.' : 'Reload the match to check availability.'}</p>`}
-  ${ready.hasLineup ? `<p>${ready.seats} playing ${ready.seats === 1 ? 'spot' : 'spots'} in ${editing ? 'this court plan' : status?status.published?'the published lineup':'your private lineup':'the saved lineup'}. Availability can change.</p>` : '<p>No court assignments saved yet.</p>'}
+  ${ready.hasLineup ? `<p>${ready.seats} playing ${ready.seats === 1 ? 'spot' : 'spots'} in ${editing ? 'this court plan' : status?status.published?'the published lineup':'your private lineup':'the saved lineup'}. Availability can change.</p>` : ready.confirmed === null ? '<p>Court assignments haven’t been checked.</p>' : '<p>No court assignments saved yet.</p>'}
   ${ready.open ? `<p class="team-readiness-warning">${ready.open} playing ${ready.open === 1 ? 'spot needs' : 'spots need'} a teammate.</p>` : ''}
   ${ready.duplicates ? '<p class="team-readiness-warning">A teammate is assigned more than once. Use each player once.</p>' : ''}
   ${ready.attention.length ? `<ul class="team-readiness-attention" aria-label="Assigned players to review">${ready.attention.map(player =>
