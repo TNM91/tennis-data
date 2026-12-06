@@ -1,6 +1,6 @@
 # Native captain match preparation
 
-**TestFlight 372 status:** The readiness summaries, chat Match brief, player response handoff, checked captain court reviews and follow-up return behavior documented below are included in this build. All 19 release gates passed, the signed package matches source `92537a4a0bb1877a05626f9816b7705b0dc47ecf`, and the usual T1 group is assigned. Earlier queued notes record the work before this release. Apple's selected public build remains 363. Release evidence: `output/mobile-testing-release-372-20261205/release-proof.json`.
+**TestFlight 373 status:** The individual assignment reminders, counted group action, failed-check recovery and truthful unchecked readiness documented below are included in this build, together with the previously released Match Day improvements. All 20 release gates passed, the signed package matches source `c50aca4f62e95b46d4693dc4d953066fccfdf67a`, and the usual T1 group is assigned. Earlier queued notes record the work before release. Apple's selected public build remains 363. Release evidence: `output/mobile-testing-release-373-20261205/release-proof.json`.
 
 Captain home and Match Center share a fixture card with opponent, date, start time and courts. Missing logistics remain explicit. Selected-player availability stays separate from shared court confirmations, and readiness remains unchecked until the captain requests a current snapshot.
 
