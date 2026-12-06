@@ -7947,6 +7947,67 @@ test('individual Match Day approves a singles score and shows both player record
  await expect(page.getByRole('dialog',{name:'Official result'}).getByText('Walkover',{exact:true})).toBeVisible()
 })
 
+async function openOrganizerLeagueQueue(page:Page,prepare:(page:Page)=>Promise<void>,width=390){
+ await prepare(page);await page.setViewportSize({width,height:720})
+ await page.clock.setFixedTime(new Date('2026-11-13T15:00:00Z'))
+ await page.goto(origin+'/?league-score-review=match-day'+(width===320?'&large=1':''))
+ await page.evaluate(()=>{
+  const fixture=(window as unknown as {scopedLeagueScore:{coordinator:boolean;card:unknown}}).scopedLeagueScore
+  fixture.coordinator=true;fixture.card={revision:'30000000-0000-4000-8000-000000000001',state:'changes_requested',note:'Check the second set.',lines:[{format:'doubles',score:'6-4, 6-3',winner:'A'}]}
+ })
+ await page.getByRole('button',{name:'Compete',exact:true}).click()
+ const league=page.getByRole('dialog',{name:'Competitions',exact:true})
+ await page.getByRole('button',{name:/^Browse leagues/}).click();await league.getByRole('button',{name:/^Open league Northside Night League/}).click()
+ const queue=league.getByRole('region',{name:'Needs attention',exact:true})
+ await expect(queue.getByLabel('Follow-up status')).toBeVisible()
+ return {league,queue,filter:queue.getByLabel('Follow-up status')}
+}
+const organizerLeagueQueueTraffic=(page:Page)=>page.evaluate(()=>{
+ const state=window as unknown as {navigationFixture:{competitionReads:unknown[]};scopedLeagueScore:{reminderRequests:number;scoreRequests:unknown[]}}
+ return {reads:state.navigationFixture.competitionReads.length,reminders:state.scopedLeagueScore.reminderRequests,scores:state.scopedLeagueScore.scoreRequests.length}
+})
+
+for(const width of [320,390])test(`organizer league queue: counted filters preserve the ordered matches without requests at ${width}px`,async({page},info)=>{
+ const {queue,filter}=await openOrganizerLeagueQueue(page,useFirstPartyNavigation,width),before=await organizerLeagueQueueTraffic(page)
+ await expect(filter.getByRole('option')).toHaveText(['All follow-ups (2)','Missing scores (1)','Corrections (1)'])
+ await expect(queue.getByRole('listitem').nth(0)).toContainText('Topspin Club');await expect(queue.getByRole('listitem').nth(1)).toContainText('Baseline Aces')
+ await filter.focus();await filter.selectOption('missing');await expect(queue.getByRole('listitem')).toHaveCount(1);await expect(queue.getByRole('listitem')).toContainText('Score missing')
+ await filter.selectOption('corrections');await expect(queue.getByRole('listitem')).toHaveCount(1);await expect(queue.getByRole('listitem')).toContainText('Check the second set.')
+ await expect(queue.locator('[data-attention-filter-summary]')).toHaveText('Showing 1 of 2 loaded follow-ups.');await expect(filter).toBeFocused()
+ expect(await queue.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true);expect(await filter.evaluate(el=>el.getBoundingClientRect().height)).toBeGreaterThanOrEqual(44)
+ await queue.screenshot({path:info.outputPath(`organizer-league-queue-${width}.png`)})
+ await filter.selectOption('all');await expect(queue.getByRole('listitem')).toHaveCount(2);expect(await organizerLeagueQueueTraffic(page)).toEqual(before)
+})
+
+test('organizer league queue: correction handoffs, refresh and reminder cooldown retain the selected queue',async({page})=>{
+ const {league,queue,filter}=await openOrganizerLeagueQueue(page,useFirstPartyNavigation)
+ await filter.selectOption('corrections');const card=queue.getByRole('listitem')
+ await card.getByRole('button',{name:/^Open scorecard/}).click()
+ const score=page.locator('[aria-labelledby="league-scores-title"]');await expect(score).toContainText('Check the second set.')
+ await score.getByRole('button',{name:'Back to follow-ups',exact:true}).click();await expect(filter).toHaveValue('corrections');await expect(card.getByRole('button',{name:/^Open scorecard/})).toBeFocused()
+ await league.getByRole('button',{name:'Refresh',exact:true}).click();await expect(filter).toHaveValue('corrections')
+ const remind=card.getByRole('button',{name:/^Remind captain/});await remind.click();await expect(card.getByRole('status')).toHaveText('Reminder sent to 1 captain.')
+ await filter.selectOption('missing');await filter.selectOption('corrections');await expect(remind).toBeDisabled();await expect(card.getByRole('status')).toHaveText('Reminder sent to 1 captain.')
+ expect((await organizerLeagueQueueTraffic(page)).reminders).toBe(1);expect((await organizerLeagueQueueTraffic(page)).scores).toBe(0)
+})
+
+test('organizer league queue: resolved corrections stay empty until another filter is chosen and re-entry resets the queue',async({page})=>{
+ const {league,queue,filter}=await openOrganizerLeagueQueue(page,useFirstPartyNavigation);await filter.selectOption('corrections')
+ await page.evaluate(()=>{(window as unknown as {scopedLeagueScore:{card:{state:string}}}).scopedLeagueScore.card.state='pending'})
+ await league.getByRole('button',{name:'Refresh',exact:true}).click();await expect(filter).toHaveValue('corrections');await expect(filter.getByRole('option',{name:'Corrections (0)',exact:true})).toHaveCount(1)
+ await expect(queue.getByRole('listitem')).toHaveCount(0);await expect(queue.locator('[data-attention-filter-empty]')).toBeVisible()
+ const before=await organizerLeagueQueueTraffic(page);await filter.selectOption('all');await expect(queue.getByRole('listitem')).toHaveCount(1);expect(await organizerLeagueQueueTraffic(page)).toEqual(before)
+ await filter.selectOption('corrections');await league.locator('[data-competition-back]').click();await league.getByRole('button',{name:/^Open league Northside Night League/}).click();await expect(filter).toHaveValue('all')
+})
+
+test('organizer league queue: detached filters cannot change a refreshed queue or restore removed coordinator access',async({page})=>{
+ const {league,queue,filter}=await openOrganizerLeagueQueue(page,useFirstPartyNavigation),old=await filter.elementHandle()
+ await league.getByRole('button',{name:'Refresh',exact:true}).click();await expect(filter).toBeVisible();const before=await organizerLeagueQueueTraffic(page)
+ await old!.evaluate(el=>{(el as HTMLSelectElement).value='missing';el.dispatchEvent(new Event('change',{bubbles:true}))});await expect(filter).toHaveValue('all');expect(await organizerLeagueQueueTraffic(page)).toEqual(before)
+ await page.evaluate(()=>{(window as unknown as {scopedLeagueScore:{coordinator:boolean}}).scopedLeagueScore.coordinator=false});await league.getByRole('button',{name:'Refresh',exact:true}).click();await expect(queue).toHaveCount(0)
+ const after=await organizerLeagueQueueTraffic(page);await old!.evaluate(el=>el.dispatchEvent(new Event('change',{bubbles:true})));await expect(queue).toHaveCount(0);expect(await organizerLeagueQueueTraffic(page)).toEqual(after)
+})
+
 test('first-party Match Day shows only the action available for the scheduled match and role',async({page})=>{
  test.setTimeout(85000)
  await useFirstPartyNavigation(page)

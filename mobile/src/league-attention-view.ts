@@ -10,6 +10,25 @@ import { html } from './match-details'
 
 const needsCorrection = (row: LeagueAttentionRow) => row.revision !== null
 const reasonLabel = (row: LeagueAttentionRow) => needsCorrection(row) ? 'Correction outstanding' : 'Score missing'
+export type LeagueAttentionFilter = 'all' | 'missing' | 'corrections'
+const attentionFilters: Record<LeagueAttentionFilter, string> = { all: 'All follow-ups', missing: 'Missing scores', corrections: 'Corrections' }
+
+export function bindLeagueAttentionFilter(host: HTMLElement, current: () => boolean, apply: (filter: LeagueAttentionFilter) => void) {
+  const select = host.querySelector<HTMLSelectElement>('[data-league-attention-filter]')
+  if (!select) return
+  select.addEventListener('change', () => {
+    if (!current() || select.disabled || !select.isConnected || !host.contains(select) || !Object.hasOwn(attentionFilters, select.value)) return
+    const filter = select.value as LeagueAttentionFilter
+    const rows = Array.from(host.querySelectorAll<HTMLElement>('[data-attention-kind]'))
+    let shown = 0
+    for (const row of rows) { row.hidden = filter !== 'all' && row.dataset.attentionKind !== filter; if (!row.hidden) shown++ }
+    const summary = host.querySelector<HTMLElement>('[data-attention-filter-summary]')
+    if (summary) summary.textContent = `Showing ${shown} of ${rows.length} loaded follow-ups.`
+    const empty = host.querySelector<HTMLElement>('[data-attention-filter-empty]')
+    if (empty) empty.hidden = shown > 0
+    apply(filter)
+  })
+}
 
 function reminderTime(value: string, timeZone: string) {
   return new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short', timeZone }).format(new Date(value))
@@ -31,12 +50,15 @@ export function leagueScoreReminderHtml(row: LeagueAttentionRow, fixture: Office
   </div>`
 }
 
-export function leagueAttentionHtml(rows: LeagueAttentionRow[], fixtures: ReadonlyMap<string, OfficeFixture>, timeZone: string, moreFixtures: boolean, canPostpone = false) {
-  const cards = rows.flatMap(row => {
+export function leagueAttentionHtml(rows: LeagueAttentionRow[], fixtures: ReadonlyMap<string, OfficeFixture>, timeZone: string, moreFixtures: boolean, canPostpone = false, filter: LeagueAttentionFilter = 'all') {
+  const available = rows.filter(row => fixtures.has(row.id))
+  const count = (value: LeagueAttentionFilter) => available.filter(row => value === 'all' || (needsCorrection(row) ? 'corrections' : 'missing') === value).length
+  const cards = available.flatMap(row => {
     const fixture = fixtures.get(row.id)
     if (!fixture) return []
     const match = [formatCalendarDay(fixture.date), formatCaptainPracticeTime(fixture.time.slice(0, 5)), fixture.facility].filter(Boolean).join(' · ')
-    return [`<li><article class="competition-fixture competition-attention-card">
+    const kind = needsCorrection(row) ? 'corrections' : 'missing'
+    return [`<li data-attention-kind="${kind}" ${filter !== 'all' && filter !== kind ? 'hidden' : ''}><article class="competition-fixture competition-attention-card">
       <p class="competition-attention-reason">${reasonLabel(row)}</p>
       ${competitionOpponentsHtml(fixture.a, fixture.b)}
       <p class="fixture-schedule-date">${html(match)}</p>
@@ -51,7 +73,8 @@ export function leagueAttentionHtml(rows: LeagueAttentionRow[], fixtures: Readon
   })
   return `<section class="competition-attention" aria-label="Needs attention">
     <h3>Needs attention</h3>
-    ${cards.length ? `<ol role="list">${cards.join('')}</ol>` :
+    ${cards.length || filter !== 'all' ? `<label>Follow-up status<select data-league-attention-filter>${Object.entries(attentionFilters).map(([value, label]) => `<option value="${value}" ${filter === value ? 'selected' : ''}>${label} (${count(value as LeagueAttentionFilter)})</option>`).join('')}</select></label><p aria-live="polite" aria-atomic="true" data-attention-filter-summary>Showing ${count(filter)} of ${available.length} loaded follow-ups.</p><p data-attention-filter-empty ${count(filter) ? 'hidden' : ''}>No follow-ups match this status. Choose All follow-ups to see the current list.</p>` : ''}
+    ${cards.length ? `<ol role="list">${cards.join('')}</ol>` : filter !== 'all' ? '' :
       `<p>No missing scores or open corrections${moreFixtures ? ' in the loaded matches' : ''}.</p>`}
     ${cards.length && moreFixtures ? '<p class="rating-context">Showing follow-ups from the loaded schedule.</p>' : ''}
   </section>`

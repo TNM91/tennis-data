@@ -122,6 +122,16 @@ This follow-up is included in **TestFlight 371**, verified and assigned to T1 af
 
 Focused verification passed 64 unique Chromium/WebKit phone scenarios, including real API handlers against isolated SQL, plus 15 unit tests, the full project typecheck, focused lint and the internal first-party bundle. One WebKit integration case initially timed out before clicking; the complete six-case WebKit lane passed separately with unchanged source and deadlines. Evidence: `output/confirmation-followup-return-20261205/verification-proof.json`. The league and Match Day readiness CI workloads were subsequently separated for the full 19-gate release run. Physical-device acceptance remains separate.
 
+## Organizer work queues (queued after TestFlight 374)
+
+League coordinators can narrow **Needs attention** to **All follow-ups**, **Missing scores**, or **Corrections**. Counts cover the loaded matches. The original oldest-first order, reminder cooldowns and scorecard actions stay intact. Switching the filter keeps the existing cards and feedback in place without a request. The chosen filter survives refreshes and scorecard returns, including a correction that has since been resolved; an empty filtered queue offers a clear path back to all follow-ups. Leaving the league resets the filter.
+
+Tournament organizers can combine entry/court search with **Waiting**, **Ready to call**, **Called**, **On court**, or **Finished** on Event day’s Courts view. Each option shows its division count, and the visible-match summary reflects both filters. **Clear filters** restores all matches and returns focus to the status field. Queue selection survives Check-in/Entries view changes, refreshes, reviewed changes and lost-reply recovery; a division change or a newly opened desk starts with all matches. Fresh counts use the existing court-call identity and schedule checks, so a call for an old time is not treated as current.
+
+Both views use the existing navy field colors, readable count summaries and 44px controls. Filters add no API, database write, notification, polling or paid service. Existing role checks, review/save steps and receipt recovery are unchanged. The multi-court test fixture now retains other courts’ calls when one match changes, matching the real desk behavior.
+
+Focused local verification covers both phone engines, enlarged 320px and normal 390px layouts, combined search/status filters, zero-result recovery, disabled/detached controls, removed coordinator access, reminder feedback, refreshes, scorecard return and reviewed/lost-reply court calls. Full release verification and signed packaging remain required before the next beta; these changes are queued after build 374. Apple’s public review was not edited. Evidence: `output/organizer-work-queues-20261206/verification-proof.json`.
+
 ## Deployment and verification
 
 Apply these migrations in order after existing native publication/scheduling migrations:

@@ -3035,6 +3035,9 @@ dialog .competition-filter-disclosure>:is(.league-match-finder,.tournament-match
 .competition-schedule-match .competition-attention-action { margin-block-start:8px; }
 .competition-attention-action [data-reminder-status] { margin:6px 0 0;color:var(--premium-copy);font-size:.8125rem; }
 .competition-attention-action [data-reminder-status]:empty { margin:0; }
+.competition-attention > label { display:grid;gap:8px;margin:14px 0; }
+.competitions-dialog .competition-attention > label select { appearance:none;-webkit-appearance:none;inline-size:100%;min-inline-size:0;min-block-size:44px;padding:10px 32px 10px 12px;border:1px solid var(--premium-line);border-radius:var(--premium-control-radius);background:var(--premium-inset);color:var(--premium-white);font:inherit;background-image:linear-gradient(45deg,transparent 50%,var(--premium-copy) 50%),linear-gradient(135deg,var(--premium-copy) 50%,transparent 50%);background-position:calc(100% - 19px) 50%,calc(100% - 14px) 50%;background-size:5px 5px;background-repeat:no-repeat; }
+.competition-attention > [data-attention-filter-summary],.event-day-dialog [data-desk-filter-summary] { margin:8px 0 12px;color:var(--premium-copy);font-size:.8125rem; }
 .league-scheduler-fields { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px; }
 .league-scheduler-fields > label { min-width:0; }
 .league-scheduler [data-schedule-form] :is(input:not([type="checkbox"]),select) {

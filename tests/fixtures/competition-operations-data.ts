@@ -30,7 +30,7 @@ export function competitionOperationsFixture(owner:string,plan:TournamentPlan,ev
    if(write){const intent=write as EventDayWrite;control.writes.push(intent)
     if(!receipts.has(intent.request)){
      if(intent.action==='arrival'){day.arrivals=day.arrivals.filter(a=>a.name!==intent.name);day.arrivals.push({name:intent.name,checkedIn:intent.checkedIn})}
-     if(intent.action==='court'){const m=plan.matches.find(m=>m.id===intent.match)!;day.calls=[{match:m.id,status:intent.status,a:m.a,b:m.b,slot:[m.date,m.time,m.court].join('|'),version:'v1'}]}
+     if(intent.action==='court'){const m=plan.matches.find(m=>m.id===intent.match)!;day.calls=[...day.calls.filter(call=>call.match!==m.id),{match:m.id,status:intent.status,a:m.a,b:m.b,slot:[m.date,m.time,m.court].join('|'),version:'v1'}]}
      if(intent.action==='registration')Object.assign(day.entries[0],{status:intent.state,two:intent.partner,note:intent.note})
      receipts.add(intent.request);revision()
     }

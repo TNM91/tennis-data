@@ -4,6 +4,7 @@ import {readFile} from 'node:fs/promises'
 import path from 'node:path'
 import type {SavedTournamentDraft} from '../../lib/native-tournament-draft-contract'
 import {tournamentOwner} from '../fixtures/native-tournaments'
+import type {EventDay} from '../../lib/native-tournament-operations'
 test.describe.configure({retries:0,timeout:25000})
 const origin='http://127.0.0.1:4266',prefix='/__tournaments/'
 let javascript='',firstPartyJavascript='',practiceJavascript='',stylesheet=''
@@ -52,6 +53,61 @@ async function operationsPlan(page:Page,entry=false){
 }
 async function operationControl(page:Page,value:Record<string,unknown>){await page.evaluate(v=>Object.assign((window as unknown as {tournamentFixture:{operations:{control:Record<string,unknown>}}}).tournamentFixture.operations.control,v),value)}
 async function operationWrites(page:Page){return page.evaluate(()=>(window as unknown as {tournamentFixture:{operations:{control:{writes:unknown[]}}}}).tournamentFixture.operations.control.writes.length)}
+
+async function openOrganizerTournamentQueue(page:Page,width=390){
+ await page.setViewportSize({width,height:720});const plan=await operationsPlan(page)
+ if(width===390)await page.addStyleTag({content:':root{font-size:16px!important}'})
+ await page.evaluate(()=>{
+  const day=(window as unknown as {tournamentFixture:{operations:{day:EventDay}}}).tournamentFixture.operations.day
+  const pairs=[['Morgan Serve','Casey Court'],['Riley Ace','Drew Return'],['Sam Volley','Taylor Net'],['Alex Rally','Devon Spin'],['Jamie Drop','Quinn Lob']]
+  day.entrants=pairs.flat();day.arrivals=day.entrants.slice(0,8).map(name=>({name,checkedIn:true}));day.plan.divisions[0].entries=10
+  day.plan.matches=pairs.map(([a,b],index)=>({id:`r1-m${index+1}`,label:'Round 1',round:1,a,b,winner:index===3?a:'',score:index===3?'6-4, 6-3':'',date:'2099-12-12',time:'10:00',court:`Court ${index+1}`}))
+  day.calls=[{...day.plan.matches[1],match:day.plan.matches[1].id,status:'called',slot:'2099-12-12|10:00|Court 2',version:'v1'},{...day.plan.matches[2],match:day.plan.matches[2].id,status:'on_court',slot:'2099-12-12|10:00|Court 3',version:'v1'}]
+ })
+ await plan.getByRole('button',{name:'Event day & entries',exact:true}).click()
+ const desk=page.getByRole('dialog',{name:'Tournament event day',exact:true}),filter=desk.getByLabel('Match status')
+ await expect(filter).toBeVisible();return {plan,desk,filter,search:desk.getByLabel('Find an entry or court')}
+}
+const organizerTournamentQueueTraffic=(page:Page)=>page.evaluate(()=>{
+ const fixture=(window as unknown as {tournamentFixture:{state:{calls:number};operations:{control:{writes:unknown[]}}}}).tournamentFixture
+ return {reads:fixture.state.calls,writes:fixture.operations.control.writes.length}
+})
+
+for(const width of [320,390])test(`organizer tournament queue: status and search work together without requests at ${width}px`,async({page},info)=>{
+ const {desk,filter,search}=await openOrganizerTournamentQueue(page,width),before=await organizerTournamentQueueTraffic(page)
+ await expect(filter.getByRole('option')).toHaveText(['All matches (5)','Waiting (1)','Ready to call (1)','Called (1)','On court (1)','Finished (1)'])
+ for(const phase of ['waiting','ready','called','on_court','finished']){await filter.selectOption(phase);await expect(desk.locator('[data-desk-row]:visible')).toHaveCount(1)}
+ await filter.selectOption('ready');await search.fill('Morgan');await expect(desk.locator('[data-desk-row]:visible')).toHaveCount(1)
+ await filter.selectOption('called');await expect(desk.locator('[data-desk-row]:visible')).toHaveCount(0);await expect(desk.locator('[data-desk-empty]')).toBeVisible();await expect(desk.locator('[data-desk-filter-summary]')).toHaveText('Showing 0 of 5 matches.')
+ await expect(desk.getByText('Division totals: 1 ready · 1 on court',{exact:true})).toBeVisible()
+ expect(await desk.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true);expect(await filter.evaluate(el=>el.getBoundingClientRect().height)).toBeGreaterThanOrEqual(44)
+ await desk.screenshot({path:info.outputPath(`organizer-tournament-queue-${width}.png`)})
+ await desk.getByRole('button',{name:'Clear filters',exact:true}).click();await expect(filter).toHaveValue('all');await expect(search).toBeEmpty();await expect(filter).toBeFocused();await expect(desk.locator('[data-desk-row]:visible')).toHaveCount(5);expect(await organizerTournamentQueueTraffic(page)).toEqual(before)
+})
+
+test('organizer tournament queue: a reviewed call and lost receipt preserve filters and show the updated queue',async({page})=>{
+ const {desk,filter,search}=await openOrganizerTournamentQueue(page);await filter.selectOption('ready');await search.fill('Morgan')
+ await desk.getByRole('button',{name:'Call match',exact:true}).click();await desk.getByRole('button',{name:'Back',exact:true}).click();await expect(filter).toHaveValue('ready');await expect(search).toHaveValue('Morgan');expect(await operationWrites(page)).toBe(0)
+ await desk.getByRole('button',{name:'Call match',exact:true}).click();await operationControl(page,{loseReply:true});await desk.getByRole('button',{name:'Save reviewed change',exact:true}).click();await desk.getByRole('button',{name:'Check saved change',exact:true}).click()
+ await expect(filter).toHaveValue('ready');await expect(search).toHaveValue('Morgan');await expect(filter.getByRole('option',{name:'Ready to call (0)',exact:true})).toHaveCount(1);await expect(desk.locator('[data-desk-row]:visible')).toHaveCount(0);await expect(desk.locator('[data-desk-empty]')).toBeVisible();expect(await operationWrites(page)).toBe(1)
+ await desk.getByRole('button',{name:'Clear filters',exact:true}).click();await filter.selectOption('called');await expect(desk.locator('[data-desk-row]:visible')).toHaveCount(2);await expect(desk.locator('[data-desk-row]:visible').filter({hasText:'Morgan Serve'}).getByRole('button',{name:'Start match',exact:true})).toBeVisible()
+})
+
+test('organizer tournament queue: queue selection survives view changes and refresh while old controls cannot affect re-entry',async({page})=>{
+ const {plan,desk,filter}=await openOrganizerTournamentQueue(page);await filter.selectOption('called')
+ await desk.getByRole('button',{name:'Check-in',exact:true}).click();await expect(filter).toHaveCount(0);await desk.getByRole('button',{name:'Courts',exact:true}).click();await expect(filter).toHaveValue('called')
+ const old=await filter.elementHandle();await desk.getByRole('button',{name:'Refresh',exact:true}).click();await expect(filter).toHaveValue('called');const before=await organizerTournamentQueueTraffic(page)
+ await old!.evaluate(el=>{(el as HTMLSelectElement).value='finished';el.dispatchEvent(new Event('change',{bubbles:true}))});await expect(filter).toHaveValue('called');expect(await organizerTournamentQueueTraffic(page)).toEqual(before)
+ await desk.getByRole('button',{name:'Back to draw',exact:true}).click();await plan.getByRole('button',{name:'Event day & entries',exact:true}).click();await expect(filter).toHaveValue('all');const after=await organizerTournamentQueueTraffic(page)
+ await old!.evaluate(el=>el.dispatchEvent(new Event('change',{bubbles:true})));await expect(filter).toHaveValue('all');expect(await organizerTournamentQueueTraffic(page)).toEqual(after)
+})
+
+test('organizer tournament queue: refresh disables filters and retains the chosen status after the checked response',async({page})=>{
+ const {desk,filter,search}=await openOrganizerTournamentQueue(page);await filter.selectOption('called');await search.fill('Riley')
+ await operationControl(page,{hold:true});await desk.getByRole('button',{name:'Refresh',exact:true}).click();await expect(filter).toBeDisabled();await expect(search).toBeDisabled();await expect(desk.getByRole('button',{name:'Clear filters',exact:true})).toBeDisabled()
+ await page.evaluate(()=>{const operations=(window as unknown as {tournamentFixture:{operations:{day:EventDay;control:{hold:boolean;release:()=>void}}}}).tournamentFixture.operations;operations.day.plan.matches[1].time='11:00';operations.control.hold=false;operations.control.release()})
+ await expect(filter).toBeEnabled();await expect(filter).toHaveValue('called');await expect(search).toHaveValue('Riley');await expect(filter.getByRole('option',{name:'Ready to call (2)',exact:true})).toHaveCount(1);await expect(desk.locator('[data-desk-row]:visible')).toHaveCount(0);await expect(desk.locator('[data-desk-empty]')).toBeVisible();expect(await operationWrites(page)).toBe(0)
+})
 
 test('competition operations: check-in, reviewed calls, durable confirmations and native Back at 320px',async({page},info)=>{
  test.setTimeout(45000);await page.setViewportSize({width:320,height:720})
