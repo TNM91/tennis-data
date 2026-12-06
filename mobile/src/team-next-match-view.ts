@@ -106,6 +106,8 @@ export function openTeamNextMatch(client:SupabaseClient,owner:string,room:TeamMa
  let responseViewRevision:string|null=null
  let entrySection=focusSection
  let readinessReturn: 'time'|'venue'|'lineup'|'confirmations'|null=null
+ type AssignmentReviewReturn={revision:string;version:string;profileId:string;court:string;view:LineupResponseView;scroll:number;offset:number}
+ let assignmentReviewReturn:AssignmentReviewReturn|null=null
  let tacticsChoice:TacticalBoardReference|null|undefined
  let boardOptions:{name:string;reference:TacticalBoardReference}[]|undefined
  let tacticsViewer:ReturnType<typeof openSharedTactics>|null=null
@@ -139,6 +141,7 @@ export function openTeamNextMatch(client:SupabaseClient,owner:string,room:TeamMa
  const returnToMatch=()=>{
   const source=readinessReturn
   draft=null;lineup=null;replacementTarget=null;swapReview=null;publicationReview=null;confirmationReview=null;editingDirty=false;reviewingPrivateCourt=null;readinessReturn=null;notice='';render()
+  if(restoreAssignmentReviewReturn())return
   focus(source==='confirmations'?'.team-lineup-publication h3':source?`[data-readiness-action="${source}"]`:'h2')
  }
  const close=()=>{
@@ -156,9 +159,9 @@ export function openTeamNextMatch(client:SupabaseClient,owner:string,room:TeamMa
    const prompt=document.createElement('dialog');leavePrompt=prompt
    prompt.className='team-invite-dialog team-readiness-discard';prompt.setAttribute('aria-label','Keep match edits')
    prompt.innerHTML='<h2>Keep your edits?</h2><p>Your unsaved match details or court assignments will be discarded.</p><button type="button" data-keep>Keep editing</button><button type="button" class="secondary" data-discard>Discard edits and return to match</button>'
-   const keep=()=>{prompt.remove();leavePrompt=null;if(active()&&previous?.isConnected)previous.focus({preventScroll:true})}
+   const keep=()=>{if(leavePrompt!==prompt||!prompt.isConnected)return;prompt.remove();leavePrompt=null;if(active()&&previous?.isConnected)previous.focus({preventScroll:true})}
    prompt.querySelector<HTMLButtonElement>('[data-keep]')!.onclick=keep
-   prompt.querySelector<HTMLButtonElement>('[data-discard]')!.onclick=()=>{prompt.remove();leavePrompt=null;if(active())returnToMatch()}
+   prompt.querySelector<HTMLButtonElement>('[data-discard]')!.onclick=()=>{if(leavePrompt!==prompt||!prompt.isConnected||!active())return;prompt.remove();leavePrompt=null;returnToMatch()}
    prompt.oncancel=event=>{event.preventDefault();keep()}
    dialog.append(prompt);prompt.showModal();prompt.querySelector<HTMLButtonElement>('[data-keep]')!.focus();return
   }
@@ -167,6 +170,30 @@ export function openTeamNextMatch(client:SupabaseClient,owner:string,room:TeamMa
  }
  const focus=(target='h2')=>(dialog.querySelector<HTMLElement>(target)??dialog.querySelector<HTMLElement>('h2'))?.focus({preventScroll:true})
  const focusFeedback=()=>dialog.querySelector<HTMLElement>('[role="status"]')?.focus()
+ const restoreAssignmentReviewReturn=()=>{
+  const origin=assignmentReviewReturn;assignmentReviewReturn=null
+  if(!origin||!active())return false
+  const checked=!needsRecheck&&!lineupConflict&&replies?.lineupRoster!==undefined&&replies?.lineupReplies!==undefined
+  if(checked&&schedule?.revision===origin.revision&&replies?.sharedLineup?.version===origin.version){
+   responseView=origin.view
+   const host=dialog.querySelector<HTMLElement>('[data-lineup-followups]')
+   if(host)setLineupResponseView(host,responseView)
+   const row=Array.from(dialog.querySelectorAll<HTMLElement>('[data-assignment-player]'))
+    .find(row=>row.dataset.assignmentPlayer===origin.profileId&&row.dataset.assignmentCourt===origin.court&&!row.hidden)
+   if(row){
+    const target=row.querySelector<HTMLButtonElement>('[data-review-lineup-player]:not(:disabled)')??row
+    dialog.scrollTop=origin.scroll
+    dialog.scrollTop+=row.getBoundingClientRect().top-dialog.getBoundingClientRect().top-origin.offset
+    target.focus({preventScroll:true})
+    const rect=target.getBoundingClientRect(),bounds=dialog.getBoundingClientRect()
+    if(rect.top<bounds.top||rect.bottom>bounds.bottom)target.scrollIntoView({block:'nearest'})
+    return true
+   }
+  }
+  const selector=!checked||!schedule?.nextMatch||!replies?.sharedLineup?'[data-match-load]':'.team-lineup-publication h3'
+  focus(selector);dialog.querySelector<HTMLElement>(selector)?.scrollIntoView({block:'start'})
+  return true
+ }
  const cancelConfirmation=()=>{
   if(!active()||busy||pendingConfirmation||!confirmationReview)return
   const choice=confirmationReview.choice
@@ -227,7 +254,7 @@ export function openTeamNextMatch(client:SupabaseClient,owner:string,room:TeamMa
   needsRecheck=false
   const before=schedule??calendarSchedule
   busy=true;pending=null;pendingReply=null;pendingLineup=null;lineupConflict=false;lineup=null;replacementTarget=null;swapReview=null;editingDirty=false;privateReviewExpanded=false;reviewingPrivateCourt=null
-  publicationReview=null;confirmationReview=null;pendingConfirmation=null;assignmentUpdate=null;confirmationReceipt=null;returnFromOwnAvailability=false
+  publicationReview=null;confirmationReview=null;pendingConfirmation=null;assignmentUpdate=null;confirmationReceipt=null;assignmentReviewReturn=null;returnFromOwnAvailability=false
   tacticsChoice=undefined;boardOptions=undefined
   replies=null;draft=null;removing=false;schedule=null;notice='Loading your next match…';render()
   try{
@@ -577,7 +604,7 @@ export function openTeamNextMatch(client:SupabaseClient,owner:string,room:TeamMa
   try{
    const result=await saveTeamMatchLineupRequest(client,owner,active,room,change)
    if(!active()||!replies)return
-   replies={...replies,...result};changed=true;pendingLineup=null;lineup=null;swapReview=null;publicationReview=null;editingDirty=false;readinessReturn=null
+   replies={...replies,...result};changed=true;pendingLineup=null;lineup=null;swapReview=null;publicationReview=null;editingDirty=false;readinessReturn=null;assignmentReviewReturn=null
    notice=change.publish?'Lineup published. Assigned players can confirm in Next match.':'Private lineup saved. Your published lineup is unchanged.'
    if(schedule)await refreshReplies(schedule)
   }catch(cause){
@@ -860,8 +887,9 @@ export function openTeamNextMatch(client:SupabaseClient,owner:string,room:TeamMa
   dialog.querySelector<HTMLButtonElement>('[data-draft-match-change]')?.addEventListener('click',()=>{void draftAvailabilityMessage('schedule')})
   dialog.querySelector<HTMLButtonElement>('[data-open-match-maps]')?.addEventListener('click',()=>{void openMatchAction('maps')})
   dialog.querySelector<HTMLButtonElement>('[data-share-match-calendar]')?.addEventListener('click',()=>{void openMatchAction('calendar')})
-  const startLineup=(player?:string)=>{
+  const startLineup=(player?:string,origin:AssignmentReviewReturn|null=null)=>{
    if(!active()||!captain||busy||pendingReply||pendingLineup)return
+   assignmentReviewReturn=origin
    lineup=structuredClone(replies?.savedLineup?.courts??[]);replacementTarget=null;swapReview=null;tacticsChoice=undefined;editingDirty=false;privateReviewExpanded=false;reviewingPrivateCourt=null;notice='';render();dialog.scrollTop=0;focus('[data-match-lineup] h3')
    if(player){
     const court=lineup.findIndex(court=>court.players.includes(player))
@@ -875,10 +903,13 @@ export function openTeamNextMatch(client:SupabaseClient,owner:string,room:TeamMa
     }
    }
   }
-  const reviewAssignmentCourt=async(profileId:string)=>{
+  const reviewAssignmentCourt=async(profileId:string,button:HTMLButtonElement)=>{
    if(!active()||!captain||busy||pending||pendingReply||pendingLineup||pendingConfirmation||!schedule?.revision||!schedule.nextMatch||!replies?.sharedLineup)return
    if(!lineupConfirmationSummary(replies).rows.some(row=>row.id===profileId&&row.status==='review'))return
    const revision=schedule.revision,version=replies.sharedLineup.version,privateVersion=replies.savedLineup?.version??null
+   const row=button.closest<HTMLElement>('[data-assignment-player]')
+   const origin:AssignmentReviewReturn|null=row?.dataset.assignmentCourt?{revision,version,profileId,court:row.dataset.assignmentCourt,view:responseView,
+    scroll:dialog.scrollTop,offset:row.getBoundingClientRect().top-dialog.getBoundingClientRect().top}:null
    let ready=false
    busy=true;notice='Checking this court and the latest replies…';render()
    try{
@@ -905,13 +936,13 @@ export function openTeamNextMatch(client:SupabaseClient,owner:string,room:TeamMa
     }
    }finally{if(active()){
     busy=false
-    if(ready){readinessReturn='confirmations';startLineup(profileId)}
+    if(ready){readinessReturn='confirmations';startLineup(profileId,origin)}
     else{render();focusFeedback()}
    }}
   }
   dialog.querySelector('[data-review-private-lineup]')?.addEventListener('click',()=>{readinessReturn='confirmations';startLineup()})
   dialog.querySelectorAll<HTMLButtonElement>('[data-review-lineup-player]').forEach(button=>{button.onclick=()=>{
-   if(liveButton(button))void reviewAssignmentCourt(button.dataset.reviewLineupPlayer!)
+   if(liveButton(button))void reviewAssignmentCourt(button.dataset.reviewLineupPlayer!,button)
   }})
   dialog.querySelectorAll<HTMLButtonElement>('[data-find-lineup-replacement]').forEach(button=>{button.onclick=()=>{
    if(!active()||!captain||busy||pendingLineup||lineupConflict||!lineup)return
@@ -947,8 +978,11 @@ export function openTeamNextMatch(client:SupabaseClient,owner:string,room:TeamMa
   dialog.querySelector('[data-plan-lineup]')?.addEventListener('click',()=>{
    readinessReturn=null;startLineup()
   })
-  dialog.querySelector('[data-discard-lineup]')?.addEventListener('click',()=>{
-   lineup=null;editingDirty=false;notice='';render();focus(readinessReturn==='confirmations'?'.team-lineup-publication h3':readinessReturn==='lineup'?'[data-readiness-action="lineup"]':'[data-plan-lineup]');readinessReturn=null
+  dialog.querySelector<HTMLButtonElement>('[data-discard-lineup]')?.addEventListener('click',event=>{
+   if(!liveButton(event.currentTarget as HTMLButtonElement))return
+   const source=readinessReturn
+   lineup=null;editingDirty=false;notice='';readinessReturn=null;render()
+   if(!restoreAssignmentReviewReturn())focus(source==='confirmations'?'.team-lineup-publication h3':source==='lineup'?'[data-readiness-action="lineup"]':'[data-plan-lineup]')
   })
   dialog.querySelector('[data-load-tactics]')?.addEventListener('click',()=>{void chooseTactics()})
   dialog.querySelector('[data-detach-tactics]')?.addEventListener('click',()=>{tacticsChoice=null;editingDirty=true;render();focus('[data-load-tactics]')})

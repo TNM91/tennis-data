@@ -3563,7 +3563,7 @@ for(const width of [320,390])test(`captain assignment follow-up view separates a
  await expect(match.getByRole('region',{name:'Available replacements',exact:true})).toBeVisible()
  await page.keyboard.press('Escape')
  await match.getByRole('button',{name:'Cancel edit',exact:true}).click()
- await expect(publication.getByRole('heading',{name:'Published lineup',exact:true})).toBeFocused()
+ await expect(publication.getByRole('button',{name:'Review court for Alex',exact:true})).toBeFocused()
  await expect(all).toHaveAttribute('aria-pressed','true')
  await expect(morgan).toBeVisible()
  await page.evaluate(()=>{
@@ -3627,7 +3627,7 @@ for(const width of [320,390])test(`captain assignment follow-ups target the righ
  await publication.getByRole('button',{name:'Review court for Casey',exact:true}).click()
  await expect(match.getByRole('status')).toContainText('already outside your private lineup')
  await match.getByRole('button',{name:'Cancel edit',exact:true}).click()
- await expect(publication.getByRole('heading',{name:'Published lineup',exact:true})).toBeFocused()
+ await expect(publication.getByRole('button',{name:'Review court for Casey',exact:true})).toBeFocused()
  await publication.getByRole('button',{name:'Draft confirmation reminder',exact:true}).click()
  await expect(match).toHaveCount(0)
  const composer=page.getByRole('textbox',{name:'Message your team',exact:true})
@@ -3725,6 +3725,148 @@ test('captain court handoff discards a delayed check after the account changes',
  })
  await expect.poll(()=>page.evaluate(()=>(window as unknown as {manualScheduleFixture:{releaseNextReplies:unknown}}).manualScheduleFixture.releaseNextReplies===null)).toBe(true)
  await expect(page.getByRole('region',{name:'Available replacements',exact:true})).toHaveCount(0)
+ await expectNoAvailabilityFollowupWrites(page)
+})
+
+async function openCaptainCourtReturn(page:Page,width=390,view:'attention'|'all'='all',sameNames=false){
+ const {match,open}=await openCaptainAssignmentFollowups(page,width,false)
+ await page.evaluate(sameNames=>{
+  const fixture=(window as unknown as {manualScheduleFixture:AvailabilityFollowupFixture}).manualScheduleFixture
+  const morgan='77777777-7777-4777-8777-777777777777',alex='10000000-0000-4000-8000-000000000001',casey='10000000-0000-4000-8000-000000000002'
+  fixture.publishedLineup!.courts.push({format:'singles',players:[morgan]});fixture.publishedLineup!.names[morgan]='Morgan'
+  fixture.lineupReplies[morgan]={id:morgan,version:fixture.publishedLineup!.version,choice:'confirmed'}
+  fixture.extraPlayers.push({id:'99999999-9999-4999-8999-999999999999',name:'Taylor',choice:'in'})
+  if(sameNames){fixture.publishedLineup!.names[alex]='Alex';fixture.publishedLineup!.names[casey]='Alex'}
+  fixture.savedLineup=structuredClone(fixture.publishedLineup)
+ },sameNames)
+ await page.getByRole('textbox',{name:'Message your team',exact:true}).fill('Keep this court note')
+ await open()
+ if(width===390)await page.setViewportSize({width,height:568})
+ const publication=match.getByRole('region',{name:'Published lineup',exact:true})
+ if(view==='all')await publication.getByRole('button',{name:'All assignments (4)',exact:true}).click()
+ const row=publication.locator('[data-assignment-player="10000000-0000-4000-8000-000000000002"]')
+ const review=row.locator('[data-review-lineup-player]')
+ await review.focus();await review.scrollIntoViewIfNeeded()
+ const position=await row.evaluate(row=>row.getBoundingClientRect().top-row.closest('dialog')!.getBoundingClientRect().top)
+ await review.click()
+ const picker=match.getByRole('region',{name:'Available replacements',exact:true})
+ await expect(picker.getByRole('heading',{name:'Doubles 1 · Player 2',exact:true})).toBeFocused()
+ return {match,publication,row,review,picker,position}
+}
+
+for(const width of [320,390])for(const view of ['attention','all'] as const)test(`captain court return restores the ${view} player row and position at ${width}px`,async({page},info)=>{
+ const {match,publication,row,review,picker,position}=await openCaptainCourtReturn(page,width,view)
+ const before=await page.evaluate(()=>(window as unknown as {manualScheduleFixture:{matchReads:object}}).manualScheduleFixture.matchReads)
+ await picker.getByRole('button',{name:'Back to lineup',exact:true}).click()
+ if(view==='all')await match.getByRole('button',{name:'Cancel edit',exact:true}).click()
+ else await page.keyboard.press('Escape')
+ await expect(review).toBeFocused();await expect(review).toBeInViewport()
+ const returned=await row.evaluate(row=>row.getBoundingClientRect().top-row.closest('dialog')!.getBoundingClientRect().top)
+ expect(Math.abs(returned-position)).toBeLessThanOrEqual(3)
+ await expect(publication.locator(`[data-assignment-view="${view}"]`)).toHaveAttribute('aria-pressed','true')
+ const morgan=publication.locator('[data-assignment-player="77777777-7777-4777-8777-777777777777"]')
+ if(view==='all')await expect(morgan).toBeVisible();else await expect(morgan).toBeHidden()
+ expect(await match.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true)
+ expect(await page.evaluate(()=>(window as unknown as {manualScheduleFixture:{matchReads:object}}).manualScheduleFixture.matchReads)).toEqual(before)
+ await expectNoAvailabilityFollowupWrites(page)
+ await page.screenshot({path:info.outputPath(`captain-return-${view}-${width}.png`)})
+ await match.getByRole('button',{name:'Close',exact:true}).click()
+ await expect(page.getByRole('textbox',{name:'Message your team',exact:true})).toHaveValue('Keep this court note')
+})
+
+for(const width of [320,390])test(`captain court return keeps edits until discard and ignores an old discard prompt at ${width}px`,async({page})=>{
+ const {match,row,review,picker}=await openCaptainCourtReturn(page,width)
+ await picker.getByRole('button',{name:'Choose Taylor for Doubles 1',exact:true}).click()
+ await expect(match.locator('[data-match-lineup-player="0:1"]')).toHaveValue('99999999-9999-4999-8999-999999999999')
+ await page.keyboard.press('Escape')
+ const prompt=page.getByRole('dialog',{name:'Keep match edits',exact:true})
+ const oldDiscard=await prompt.getByRole('button',{name:'Discard edits and return to match',exact:true}).elementHandle()
+ await prompt.getByRole('button',{name:'Keep editing',exact:true}).click()
+ await oldDiscard!.evaluate(button=>(button as HTMLButtonElement).click())
+ await expect(match.locator('[data-match-lineup-player="0:1"]')).toHaveValue('99999999-9999-4999-8999-999999999999')
+ await expect(prompt).toHaveCount(0)
+ await page.keyboard.press('Escape')
+ await prompt.getByRole('button',{name:'Discard edits and return to match',exact:true}).click()
+ await expect(review).toBeFocused();await expect(row).toContainText('Doubles 1 · Can’t play')
+ await expectNoAvailabilityFollowupWrites(page)
+})
+
+for(const view of ['attention','all'] as const)test(`captain court return uses current responses when the player is resolved in ${view}`,async({page})=>{
+ const {match,publication,row,picker}=await openCaptainCourtReturn(page,390,view)
+ await page.evaluate(()=>{(window as unknown as {manualScheduleFixture:AvailabilityFollowupFixture}).manualScheduleFixture.caseyChoice='in'})
+ await picker.getByRole('button',{name:'Choose Taylor for Doubles 1',exact:true}).click()
+ await expect(match.getByRole('status')).toContainText('Taylor selected')
+ await page.keyboard.press('Escape')
+ await page.getByRole('dialog',{name:'Keep match edits',exact:true}).getByRole('button',{name:'Discard edits and return to match',exact:true}).click()
+ await expect(row.locator('[data-review-lineup-player]')).toHaveCount(0)
+ if(view==='all'){await expect(row).toBeFocused();await expect(row).toBeInViewport();await expect(row).toContainText('Availability · In')}
+ else{await expect(row).toBeHidden();await expect(publication.getByRole('heading',{name:'Published lineup',exact:true})).toBeFocused()}
+ await expect(publication.locator('[data-assignment-view="attention"]')).toHaveText('Needs attention (2)')
+ await expectNoAvailabilityFollowupWrites(page)
+})
+
+test('captain court return ignores a detached Cancel edit while another court is open',async({page})=>{
+ const {match,publication,picker}=await openCaptainCourtReturn(page)
+ await picker.getByRole('button',{name:'Back to lineup',exact:true}).click()
+ const oldCancel=await match.getByRole('button',{name:'Cancel edit',exact:true}).elementHandle()
+ await match.getByRole('button',{name:'Cancel edit',exact:true}).click()
+ await publication.getByRole('button',{name:'Review court for Alex',exact:true}).click()
+ await expect(picker.getByRole('heading',{name:'Doubles 1 · Player 1',exact:true})).toBeFocused()
+ await oldCancel!.evaluate(button=>(button as HTMLButtonElement).click())
+ await expect(picker.getByRole('heading',{name:'Doubles 1 · Player 1',exact:true})).toBeFocused()
+ await picker.getByRole('button',{name:'Back to lineup',exact:true}).click()
+ await match.getByRole('button',{name:'Cancel edit',exact:true}).evaluate(button=>{(button as HTMLButtonElement).disabled=true;button.dispatchEvent(new MouseEvent('click'));(button as HTMLButtonElement).disabled=false})
+ await expect(match.locator('[data-match-lineup]')).toBeVisible()
+ await expectNoAvailabilityFollowupWrites(page)
+})
+
+test('captain court return clears the old player context after saving a private lineup',async({page})=>{
+ const {match,picker}=await openCaptainCourtReturn(page)
+ await picker.getByRole('button',{name:'Choose Taylor for Doubles 1',exact:true}).click()
+ await match.getByRole('button',{name:'Save lineup',exact:true}).click()
+ await expect(match.getByRole('status')).toHaveText('Private lineup saved. Your published lineup is unchanged.')
+ await match.getByRole('button',{name:'Edit saved lineup',exact:true}).click()
+ await match.getByRole('button',{name:'Cancel edit',exact:true}).click()
+ await expect(match.getByRole('button',{name:'Edit saved lineup',exact:true})).toBeFocused()
+ const fixture=await page.evaluate(()=>(window as unknown as {manualScheduleFixture:{lineupWrites:string[];confirmationWrites:string[];replyWrites:string[];publishedLineup:{names:Record<string,string>}}}).manualScheduleFixture)
+ expect(fixture.lineupWrites).toHaveLength(1);expect(fixture.confirmationWrites).toHaveLength(0);expect(fixture.replyWrites).toHaveLength(0)
+ expect(Object.values(fixture.publishedLineup.names)).toContain('Casey');expect(Object.values(fixture.publishedLineup.names)).not.toContain('Taylor')
+})
+
+for(const change of ['match','private lineup'])test(`captain court return points to Reload after a ${change} conflict`,async({page})=>{
+ const {match,picker}=await openCaptainCourtReturn(page)
+ await page.evaluate(change=>{
+  const fixture=(window as unknown as {manualScheduleFixture:AvailabilityFollowupFixture}).manualScheduleFixture
+  if(change==='match')fixture.revision='bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'
+  else fixture.savedLineup={...fixture.publishedLineup!,version:'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'}
+ },change)
+ await picker.getByRole('button',{name:'Choose Taylor for Doubles 1',exact:true}).click()
+ await expect(picker).toHaveCount(0)
+ await page.keyboard.press('Escape')
+ await expect(match.getByRole('button',{name:'Reload match',exact:true})).toBeFocused()
+ await expect(match.getByRole('button',{name:'Reload match',exact:true})).toBeInViewport()
+ await expectNoAvailabilityFollowupWrites(page)
+})
+
+test('captain court return points to Reload after backgrounding without a new read',async({page})=>{
+ const {match,picker}=await openCaptainCourtReturn(page)
+ await picker.getByRole('button',{name:'Back to lineup',exact:true}).click()
+ const before=await page.evaluate(()=>(window as unknown as {manualScheduleFixture:{matchReads:object}}).manualScheduleFixture.matchReads)
+ await page.evaluate(()=>{
+  Object.defineProperty(document,'visibilityState',{configurable:true,get:()=>'hidden'});document.dispatchEvent(new Event('visibilitychange'))
+  Object.defineProperty(document,'visibilityState',{configurable:true,get:()=>'visible'});document.dispatchEvent(new Event('visibilitychange'))
+ })
+ await page.keyboard.press('Escape')
+ await expect(match.getByRole('button',{name:'Reload match',exact:true})).toBeFocused()
+ expect(await page.evaluate(()=>(window as unknown as {manualScheduleFixture:{matchReads:object}}).manualScheduleFixture.matchReads)).toEqual(before)
+ await expectNoAvailabilityFollowupWrites(page)
+})
+
+test('captain court return distinguishes two players with the same displayed name',async({page})=>{
+ const {match,row,review,picker}=await openCaptainCourtReturn(page,390,'all',true)
+ await picker.getByRole('button',{name:'Back to lineup',exact:true}).click()
+ await match.getByRole('button',{name:'Cancel edit',exact:true}).click()
+ await expect(review).toBeFocused();await expect(row).toContainText('Alex (0002)')
  await expectNoAvailabilityFollowupWrites(page)
 })
 
@@ -4011,7 +4153,7 @@ for(const width of [320,390])test(`captain court swap reviews both courts and re
  await match.getByRole('button',{name:'Back to editing',exact:true}).click()
  await match.getByRole('button',{name:'Cancel edit',exact:true}).click()
  const published=match.getByRole('region',{name:'Published lineup',exact:true})
- await expect(published.getByRole('heading',{name:'Published lineup',exact:true})).toBeFocused()
+ await expect(published.getByRole('button',{name:'Review court for Alex',exact:true})).toBeFocused()
  await expect(published.getByText('Doubles 1 · Needs a change',{exact:true})).toBeVisible()
  const stored=await page.evaluate(()=>(window as unknown as {manualScheduleFixture:{savedLineup:{courts:{players:string[]}[]};publishedLineup:{courts:{players:string[]}[]}}}).manualScheduleFixture)
  expect(stored.savedLineup.courts.map(c=>c.players)).toEqual([['10000000-0000-4000-8000-000000000001','10000000-0000-4000-8000-000000000002'],['22222222-2222-4222-8222-222222222222']])

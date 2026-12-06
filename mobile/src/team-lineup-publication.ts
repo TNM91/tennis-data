@@ -121,7 +121,7 @@ function lineupFollowupsHtml(replies:TeamMatchReplies,owner:string,busy:boolean,
    <button type="button" class="secondary" data-assignment-view="all" aria-label="All assignments (${rows.length})" aria-pressed="${view==='all'}" ${busy?'disabled':''}>All (${rows.length})</button>
   </div>
   <p data-assignment-view-note aria-live="polite" aria-atomic="true">Showing ${shown} of ${rows.length} assignments.</p>
-  <ul class="team-lineup-confirmations" aria-label="Assignment responses">${rows.map(row=>`<li data-assignment-status="${row.status}" data-assignment-attention="${row.needsAttention}" ${view==='attention'&&!row.needsAttention?'hidden':''}><div><strong>${html(row.name)}</strong><span>${html(row.court)} · ${row.reason}</span><small>Availability · ${row.availability}</small></div>
+  <ul class="team-lineup-confirmations" aria-label="Assignment responses">${rows.map(row=>`<li tabindex="-1" data-assignment-player="${html(row.id)}" data-assignment-court="${html(row.court)}" data-assignment-status="${row.status}" data-assignment-attention="${row.needsAttention}" ${view==='attention'&&!row.needsAttention?'hidden':''}><div><strong>${html(row.name)}</strong><span>${html(row.court)} · ${row.reason}</span><small>Availability · ${row.availability}</small></div>
    ${row.status==='review'||row.needsAvailabilityReply?`<div class="team-lineup-followup-actions">
     ${row.status==='review'?`<button type="button" class="secondary" data-review-lineup-player="${html(row.id)}" aria-label="Review court for ${html(row.name)}" ${busy?'disabled':''}>Review court</button>`:''}
     ${row.needsAvailabilityReply?row.id===owner?`<button type="button" class="secondary" data-open-assignment-availability ${busy?'disabled':''}>Update your reply</button>`:
