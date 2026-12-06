@@ -16,7 +16,7 @@ import type {TacticalBoardReference} from '../../lib/tactical/board-reference'
 import {TacticsLibrary} from './coach-tactics-data'
 import {openSharedTactics} from './shared-tactics-view'
 import {ownSharedCourtHtml, teamMatchReadiness, teamReadinessHtml, type ReadinessAction, type TeamMatchSection} from './team-match-readiness'
-import {availableLineupReserves,lineupAvailabilityFollowup,lineupConfirmationReminder,lineupConfirmationSummary,lineupPublicationHtml,lineupPublishPreviewHtml,setLineupResponseView,type LineupResponseView} from './team-lineup-publication'
+import {availableLineupReserves,lineupAvailabilityFollowup,lineupConfirmationReminder,lineupPlayerConfirmationReminder,lineupConfirmationSummary,lineupPublicationHtml,lineupPublishPreviewHtml,setLineupResponseView,type LineupResponseView} from './team-lineup-publication'
 import {lineupReplacementContext,lineupReplacementHtml,lineupReplacementTarget,replaceLineupPlayer,type LineupReplacementTarget} from './team-lineup-replacement'
 import {lineupSwapContext,lineupSwapReviewHtml,swapLineupPlayers,type LineupSwapReview} from './team-lineup-swap'
 import {privateCourtReviewNavigationHtml,privateLineupReview,privateLineupReviewHtml} from './team-lineup-private-review'
@@ -543,8 +543,9 @@ export function openTeamNextMatch(client:SupabaseClient,owner:string,room:TeamMa
   }catch(cause){notice=cause instanceof Error?cause.message:'Couldn’t check the published lineup. Reload the match.'}
   finally{if(active()){busy=false;render();focusFeedback()}}
  }
- const draftConfirmationReminder=async()=>{
+ const draftConfirmationReminder=async(profileId?:string)=>{
   if(!active()||!captain||busy||pending||pendingReply||pendingLineup||pendingConfirmation||!schedule?.revision||!schedule.nextMatch||!replies?.sharedLineup)return
+  if(profileId&&(profileId===owner||!lineupConfirmationSummary(replies).rows.some(row=>row.id===profileId&&row.status==='awaiting')))return
   const draftNotice='Finish your current chat draft before drafting a confirmation reminder.'
   if(!canDraftUpdate()){notice=draftNotice;render();focusFeedback();return}
   const version=replies.sharedLineup.version,{revision,nextMatch:match}=schedule
@@ -555,11 +556,18 @@ export function openTeamNextMatch(client:SupabaseClient,owner:string,room:TeamMa
    replies=latest
    if(latest.sharedLineup?.version!==version){notice='The published lineup changed. Review the latest assignments before reminding your team.';return}
    const time=nextMatchTime(match)
-   const message=lineupConfirmationReminder(latest,`our match vs ${match.opponent} on ${formatCalendarDay(match.date,false)}${time?' at '+time:''}${match.facility?' ('+match.facility+')':''}`)
-   if(!message){notice='No checked assignments are awaiting confirmation. Review any remaining changes.';return}
+   const matchLabel=`our match vs ${match.opponent} on ${formatCalendarDay(match.date,false)}${time?' at '+time:''}${match.facility?' ('+match.facility+')':''}`
+   const message=profileId?lineupPlayerConfirmationReminder(latest,profileId,matchLabel):lineupConfirmationReminder(latest,matchLabel)
+   if(!message){notice=profileId?'That player no longer needs a confirmation reminder. Review the latest replies.':'No checked assignments are awaiting confirmation. Review any remaining changes.';return}
    if(!canDraftUpdate()){notice=draftNotice;return}
    dispose();onClose(changed,message,'lineup')
-  }catch(cause){notice=cause instanceof Error?cause.message:'Couldn’t check the assignment responses. Reload the match.'}
+  }catch(cause){
+   if(!active())return
+   replies=null
+   if(cause instanceof TeamNextMatchError&&(cause.status===403||cause.status===409))schedule=null
+   notice=cause instanceof TeamNextMatchError&&cause.status===409?'The match changed. Reload to review the latest details before drafting a reminder.':
+    cause instanceof Error?cause.message:'Couldn’t check the assignment responses. Reload the match.'
+  }
   finally{if(active()){busy=false;render();focusFeedback()}}
  }
  const draftAssignmentAvailability=async(profileId:string)=>{
@@ -866,7 +874,9 @@ export function openTeamNextMatch(client:SupabaseClient,owner:string,room:TeamMa
    dialog.querySelector<HTMLElement>('.team-lineup-publication')?.scrollIntoView({block:'start'})
   })
   dialog.querySelector('[data-draft-published-lineup]')?.addEventListener('click',()=>{void draftPublishedLineup()})
-  dialog.querySelector('[data-draft-confirmation-reminder]')?.addEventListener('click',()=>{void draftConfirmationReminder()})
+  dialog.querySelectorAll<HTMLButtonElement>('[data-draft-confirmation-reminder],[data-draft-player-confirmation]').forEach(button=>button.onclick=()=>{
+   if(liveButton(button))void draftConfirmationReminder(button.dataset.draftPlayerConfirmation)
+  })
   dialog.querySelectorAll<HTMLButtonElement>('[data-draft-availability-followup]').forEach(button=>{button.onclick=()=>{void draftAssignmentAvailability(button.dataset.draftAvailabilityFollowup!)}})
   dialog.querySelectorAll<HTMLButtonElement>('[data-assignment-view]').forEach(button=>{button.onclick=()=>{
    if(!active()||!captain||busy||pendingReply||pendingLineup||pendingConfirmation)return

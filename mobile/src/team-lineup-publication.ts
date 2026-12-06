@@ -99,6 +99,18 @@ export function lineupAvailabilityFollowup(replies:TeamMatchReplies,profileId:st
  return message
 }
 
+export function lineupPlayerConfirmationReminder(replies:TeamMatchReplies,profileId:string,matchLabel:string){
+ if(!replies.sharedLineup||replies.lineupRoster===undefined||replies.lineupReplies===undefined)throw Error('Captain access could not be confirmed. Reload the match.')
+ const assignments=lineupAssignmentFollowups(replies).rows.filter(row=>row.id===profileId)
+ if(!assignments.length)throw Error('This player is no longer in the published lineup. Review the latest assignments.')
+ if(assignments.length!==1||assignments[0].status==='unknown')throw Error('This player’s court could not be checked. Reload the match.')
+ const assignment=assignments[0]
+ if(assignment.status!=='awaiting')return null
+ const message=`Assignment check for ${matchLabel}\n\n${assignment.name} · ${assignment.court}\nPlease open Team → Next match to confirm your published court assignment or request a change.\n\nIf you can’t play, update Can you play? too. Your availability reply is separate.`
+ if(message.length>2400)throw Error('This reminder is too long for one chat message. Review the assignment responses instead.')
+ return message
+}
+
 export function setLineupResponseView(host:HTMLElement,view:LineupResponseView){
  host.querySelectorAll<HTMLButtonElement>('[data-assignment-view]').forEach(button=>{
   button.setAttribute('aria-pressed',String(button.dataset.assignmentView===view))
@@ -122,8 +134,9 @@ function lineupFollowupsHtml(replies:TeamMatchReplies,owner:string,busy:boolean,
   </div>
   <p data-assignment-view-note aria-live="polite" aria-atomic="true">Showing ${shown} of ${rows.length} assignments.</p>
   <ul class="team-lineup-confirmations" aria-label="Assignment responses">${rows.map(row=>`<li tabindex="-1" data-assignment-player="${html(row.id)}" data-assignment-court="${html(row.court)}" data-assignment-status="${row.status}" data-assignment-attention="${row.needsAttention}" ${view==='attention'&&!row.needsAttention?'hidden':''}><div><strong>${html(row.name)}</strong><span>${html(row.court)} · ${row.reason}</span><small>Availability · ${row.availability}</small></div>
-   ${row.status==='review'||row.needsAvailabilityReply?`<div class="team-lineup-followup-actions">
+   ${row.status==='review'||row.needsAvailabilityReply||(row.status==='awaiting'&&row.id!==owner)?`<div class="team-lineup-followup-actions">
     ${row.status==='review'?`<button type="button" class="secondary" data-review-lineup-player="${html(row.id)}" aria-label="Review court for ${html(row.name)}" ${busy?'disabled':''}>Review court</button>`:''}
+    ${row.status==='awaiting'&&row.id!==owner?`<button type="button" class="secondary" data-draft-player-confirmation="${html(row.id)}" aria-label="Draft confirmation reminder for ${html(row.name)}" ${busy?'disabled':''}>Ask to confirm</button>`:''}
     ${row.needsAvailabilityReply?row.id===owner?`<button type="button" class="secondary" data-open-assignment-availability ${busy?'disabled':''}>Update your reply</button>`:
      `<button type="button" class="secondary" data-draft-availability-followup="${html(row.id)}" aria-label="Draft follow-up for ${html(row.name)}" ${busy?'disabled':''}>Draft follow-up</button>`:''}
    </div>`:''}</li>`).join('')}</ul>
