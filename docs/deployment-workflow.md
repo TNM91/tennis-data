@@ -61,7 +61,11 @@ Local lane guards, packaging/source guards, the conservative website-build guard
 
 The first complete split candidate, [run 47559366057](https://github.com/TNM91/tennis-data/actions/runs/47559366057), passed all **19 release gates** and shipped in TestFlight **371**. League browsing completed in **10m21s** and Match Day readiness, links and connected SQL in **7m44s**, each under its unchanged 20-minute cap. The previous combined job took 19m32s. These are observed runtimes from different candidates, not a controlled benchmark; the split preserves all test selection and limits with the additional setup described above. Evidence: `output/mobile-testing-release-371-20261205/release-proof.json`.
 
+The consolidated captain/player update shipped in **TestFlight 372** after all 19 gates passed on [run 47589682130](https://github.com/TNM91/tennis-data/actions/runs/47589682130). League browsing took **12m19s**, and Match Day readiness with links and connected SQL took **7m11s**, under their unchanged 20-minute caps. The package matches the tested native bundle and is assigned to T1. This was a native release with no API migration or website deployment. Evidence: `output/mobile-testing-release-372-20261205/release-proof.json`.
+
 ## Safari navigation release checks
+
+TestFlight 372's candidate includes **909 WebKit navigation cases**. Its first run completed 128 of 130 scenarios in one lane without an assertion failure before the existing 25-minute job limit stopped it. Both unfinished scenarios passed locally; only that job was rerun, preserving the other 18 passed gates. The source, worker count, assertions, per-test deadlines and retry settings stayed unchanged. Redistribute navigation coverage before another substantial browser batch. An eight-way local selection probe found 114 cases in that lane; that is a capacity estimate, not verified complete eight-way coverage or a measured hosted runtime. Evidence: `output/mobile-testing-release-372-20261205/navigation-capacity-note.json` and `ci-targeted-retry.json`.
 
 Native navigation runs all Chromium cases in one job and all WebKit cases across seven jobs, with one worker per WebKit job and the existing 25-minute job cap. Per-test deadlines, browser assertions, test selection and artifact retention stay unchanged.
 

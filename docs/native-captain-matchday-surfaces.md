@@ -1,5 +1,7 @@
 # Native captain match preparation
 
+**TestFlight 372 status:** The readiness summaries, chat Match brief, player response handoff, checked captain court reviews and follow-up return behavior documented below are included in this build. All 19 release gates passed, the signed package matches source `92537a4a0bb1877a05626f9816b7705b0dc47ecf`, and the usual T1 group is assigned. Earlier queued notes record the work before this release. Apple's selected public build remains 363. Release evidence: `output/mobile-testing-release-372-20261205/release-proof.json`.
+
 Captain home and Match Center share a fixture card with opponent, date, start time and courts. Missing logistics remain explicit. Selected-player availability stays separate from shared court confirmations, and readiness remains unchecked until the captain requests a current snapshot.
 
 Readiness metrics, the next decision and supporting tools use the native navy, ice and lime surfaces. Team planning actions sit in a responsive group. Match cards separate the date from the opponent, while private, shared and final lineup progress keeps its existing text with supporting state accents. Match-day counts show only explicit arrival updates.
