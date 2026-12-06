@@ -8,6 +8,7 @@ import {
 } from '../../lib/native-league-score-contract'
 import { scenarioOwner, type ScenarioSend } from './captain-scenarios-data'
 import { html } from './match-details'
+import { restoreLeagueEvidenceFocus } from './league-evidence-dialog'
 import './match-day.css'
 
 type DraftLine = { format: LeagueScoreDiscipline; score: string; outcome: LeagueCourtOutcome; winner: string }
@@ -26,24 +27,29 @@ export function openLeagueScores(
   let desk: LeagueScoreDesk | null = null, matches: LeagueScoreFixture[] | null = null
   let draft: DraftLine[] = [], note = '', returning = false
   let pending: LeagueScoreChange | null = null
+  let queueQuery = '', queueReturn: { id: string; scroll: number } | null = null
   let edited = false, leavePrompt: HTMLDialogElement | null = null
   let status = 'Loading league scores…'
   const active = () => !disposed && current()
-  const dispose = () => {disposed = true; leavePrompt?.remove(); leavePrompt = null; desk = null; matches = null; draft = []; note = ''; pending = null; dialog.remove()}
+  const live = (control: HTMLElement) => active() && !busy && !leavePrompt && control.isConnected && dialog.contains(control) && !(control as HTMLButtonElement).disabled && !control.closest('[hidden]')
+  const queueSearch = () => queueQuery.trim().replace(/\s+/g, ' ').toLocaleLowerCase()
+  const matchesSearch = (match: LeagueScoreFixture) => (match.a+' '+match.b).replace(/\s+/g, ' ').toLocaleLowerCase().includes(queueSearch())
+  const dispose = () => {disposed = true; leavePrompt?.remove(); leavePrompt = null; desk = null; matches = null; draft = []; note = ''; pending = null; queueQuery = ''; queueReturn = null; dialog.remove()}
   function confirmDiscard(action: () => void) {
     if (!active() || leavePrompt) return
     const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null
     const prompt = document.createElement('dialog'); leavePrompt = prompt
+    const currentPrompt = () => active() && leavePrompt === prompt && prompt.isConnected && dialog.contains(prompt)
     prompt.className = 'captain-lineup-dialog league-score-discard'; prompt.setAttribute('aria-label', 'Keep unsent scores')
     prompt.innerHTML = '<h2>Keep your edits?</h2><p>Your unsent score or correction note will be discarded if you leave or reload.</p><button type="button" data-keep>Keep editing</button><button type="button" class="secondary" data-discard>Discard edits and continue</button>'
-    const keep = () => {prompt.remove(); leavePrompt = null; if (active() && previous?.isConnected) previous.focus({preventScroll: true})}
+    const keep = () => {if (!currentPrompt()) return; prompt.remove(); leavePrompt = null; if (active() && previous?.isConnected) previous.focus({preventScroll: true})}
     prompt.querySelector<HTMLButtonElement>('[data-keep]')!.onclick = keep
-    prompt.querySelector<HTMLButtonElement>('[data-discard]')!.onclick = () => {prompt.remove(); leavePrompt = null; edited = false; if (active()) action()}
+    prompt.querySelector<HTMLButtonElement>('[data-discard]')!.onclick = () => {if (!currentPrompt()) return; prompt.remove(); leavePrompt = null; edited = false; action()}
     prompt.oncancel = event => {event.preventDefault(); keep()}
     dialog.append(prompt); prompt.showModal(); prompt.querySelector<HTMLButtonElement>('[data-keep]')!.focus()
   }
   function back() {
-    if (disposed) return true
+    if (!active()) {dispose(); return true}
     if (leavePrompt) {leavePrompt.querySelector<HTMLButtonElement>('[data-keep]')?.click(); return true}
     if (busy) return true
     if (pending) {
@@ -72,7 +78,7 @@ export function openLeagueScores(
     const data = response.data
     if (data?.releaseScope !== 'first-party') throw Error('League scores couldn’t be confirmed.')
     if (response.status !== 200) {
-      if (response.status >= 500) throw Error('The change couldn’t be confirmed. Retry or reload the scorecard.')
+      if (response.status >= 500) throw Error(change ? 'The change couldn’t be confirmed. Retry or reload the scorecard.' : 'League scores couldn’t load. Reload to try again.')
       return { error: typeof data.message === 'string' ? data.message : 'This scorecard is unavailable.' }
     }
     if (data.ok !== true || data.owner !== owner || data.leagueId !== leagueId) throw Error('League score access changed.')
@@ -101,13 +107,23 @@ export function openLeagueScores(
         if (!draft.length) draft = [blankLine('doubles')]
       } else {
         if (!Array.isArray(data.matches) || data.matches.length > 100) throw Error('Score review queue is unavailable.')
-        matches = data.matches.map(readLeagueScoreFixture)
+        const pendingMatches: LeagueScoreFixture[] = data.matches.map(readLeagueScoreFixture)
+        if (new Set(pendingMatches.map(match => match.id)).size !== pendingMatches.length) throw Error('The score review queue changed. Reload to try again.')
+        matches = pendingMatches
       }
       status = ''
     } catch (error) {
       status = error instanceof Error ? error.message : 'League scores couldn’t load.'
     } finally {
-      if (active()) { busy = false; render(true) }
+      if (active()) {
+        busy = false; render(true)
+        if (!selected && matches && queueReturn) {
+          const saved = queueReturn; queueReturn = null
+          const row = dialog.querySelector<HTMLElement>(`[data-score-queue-row="${CSS.escape(saved.id)}"]`)
+          const target = row && !row.hidden ? row.querySelector<HTMLElement>('[data-score-match]') : null
+          restoreLeagueEvidenceFocus(dialog, target ?? dialog.querySelector<HTMLElement>('[data-score-search]') ?? dialog.querySelector<HTMLElement>('[data-score-queue-status]') ?? dialog.querySelector<HTMLElement>('h2'), saved.scroll)
+        }
+      }
     }
   }
 
@@ -136,7 +152,7 @@ export function openLeagueScores(
   }
 
   function commit(action: LeagueScoreChange['action']) {
-    if (!desk || busy || pending) return
+    if (!active() || leavePrompt || !desk || busy || pending) return
     try {
       const lines = action === 'submit' ? draft.map(line => leagueScoreLine(
         line.format, line.outcome==='walkover'?'':line.score, line.outcome, line.winner,
@@ -162,10 +178,15 @@ export function openLeagueScores(
     const slot = (i: number) => desk?.slots[i]?.label || 'Court ' + (i + 1)
     let content = ''
     if (!selected && matches) {
-      content = matches.length ? matches.map(match => `<article class="lineup-court league-scheduler-summary">
+      const shown = matches.filter(matchesSearch).length
+      content = `<section aria-label="Pending scorecards">${matches.length || queueQuery ? `<label>Find a team or player<input type="search" data-score-search maxlength="120" autocomplete="off" value="${html(queueQuery)}"></label>
+        <button type="button" class="secondary" data-score-clear ${queueQuery ? '' : 'hidden'}>Clear search</button>
+        <p role="status" aria-live="polite" aria-atomic="true" data-score-queue-summary>Showing ${shown} of ${matches.length} loaded scorecards.</p>` : ''}`+
+        matches.map(match => `<article class="lineup-court league-scheduler-summary" data-score-queue-row="${html(match.id)}" ${matchesSearch(match) ? '' : 'hidden'}>
         <strong>${html(match.a)} vs ${html(match.b)}</strong><p>${html(date(match))}</p>
         <button type="button" class="secondary" data-score-match="${html(match.id)}">Review<span class="sr-only"> ${html(match.a)} vs ${html(match.b)}</span></button>
-      </article>`).join('') : '<p>No scorecards are waiting for review.</p>'
+      </article>`).join('')+`<p data-score-queue-empty ${!shown && matches.length ? '' : 'hidden'}>No scorecards match this search. Clear it to see the current queue.</p>`+
+        (!matches.length ? '<p tabindex="-1" data-score-queue-status>No scorecards are waiting for review.</p>' : '')+'</section>'
     }
     if (desk) {
       const { match } = desk
@@ -225,19 +246,32 @@ export function openLeagueScores(
       next.innerHTML = (offerStandings && card.state === 'approved' ? '<button type="button" data-score-standings>View updated standings</button>' : '') +
         `<button type="button" ${card.state === 'approved' ? 'class="secondary" ' : ''}data-score-done>${queue && selected ? 'Return to score review' : backLabel === 'Back to match' ? 'Return to match' : backLabel === 'Back to follow-ups' ? 'Return to follow-ups' : 'Done'}</button>`
       dialog.append(next)
-      next.querySelector<HTMLButtonElement>('[data-score-done]')!.onclick = back
-      next.querySelector<HTMLButtonElement>('[data-score-standings]')?.addEventListener('click', () => {
-        if (!active() || busy || pending) return
+      next.querySelector<HTMLButtonElement>('[data-score-done]')!.onclick = event => {if (live(event.currentTarget as HTMLButtonElement)) back()}
+      next.querySelector<HTMLButtonElement>('[data-score-standings]')?.addEventListener('click', event => {
+        if (!live(event.currentTarget as HTMLButtonElement) || pending) return
         dispose(); if (current()) closed(true, changed, 'standings')
       })
     }
-    dialog.querySelector('[data-score-close]')?.addEventListener('click', back)
-    dialog.querySelector('[data-score-refresh]')?.addEventListener('click', () => {if (edited && !pending) confirmDiscard(() => {void load()}); else void load()})
+    dialog.querySelector('[data-score-close]')?.addEventListener('click', event => {if (live(event.currentTarget as HTMLElement)) back()})
+    dialog.querySelector('[data-score-refresh]')?.addEventListener('click', event => {if (!live(event.currentTarget as HTMLElement)) return; if (edited && !pending) confirmDiscard(() => {void load()}); else void load()})
+    const filterQueue = () => {
+      if (!matches) return
+      const included = new Set(matches.filter(matchesSearch).map(match => match.id))
+      dialog.querySelectorAll<HTMLElement>('[data-score-queue-row]').forEach(row => {row.hidden = !included.has(row.dataset.scoreQueueRow!)})
+      const summary = dialog.querySelector<HTMLElement>('[data-score-queue-summary]'); if (summary) summary.textContent = `Showing ${included.size} of ${matches.length} loaded scorecards.`
+      const empty = dialog.querySelector<HTMLElement>('[data-score-queue-empty]'); if (empty) empty.hidden = included.size > 0 || matches.length === 0
+      const clear = dialog.querySelector<HTMLButtonElement>('[data-score-clear]'); if (clear) clear.hidden = !queueQuery
+    }
+    dialog.querySelector<HTMLInputElement>('[data-score-search]')?.addEventListener('input', event => {const input=event.currentTarget as HTMLInputElement;if (live(input)) {queueQuery=input.value;filterQueue()}})
+    dialog.querySelector<HTMLButtonElement>('[data-score-clear]')?.addEventListener('click', event => {
+      if (!live(event.currentTarget as HTMLButtonElement)) return
+      queueQuery='';const input=dialog.querySelector<HTMLInputElement>('[data-score-search]');if(input)input.value='';filterQueue();input?.focus({preventScroll:true})
+    })
     dialog.querySelectorAll<HTMLButtonElement>('[data-score-match]').forEach(button => {
-      button.onclick = () => { selected = button.dataset.scoreMatch!; void load() }
+      button.onclick = () => { if (!live(button) || selected || !matches?.some(match=>match.id===button.dataset.scoreMatch)) return; queueReturn={id:button.dataset.scoreMatch!,scroll:dialog.scrollTop};selected=button.dataset.scoreMatch!;void load() }
     })
     const fields = dialog.querySelector<HTMLFormElement>('[data-score-form]')
-    fields?.addEventListener('input', () => {edited = true})
+    fields?.addEventListener('input', () => {if (fields && live(fields)) edited = true})
     const remember = () => {
       if (!fields) return
       const values = new FormData(fields)
@@ -249,30 +283,32 @@ export function openLeagueScores(
           score: outcome==='walkover'?'':String(values.get('score-'+i)??'') }
       })
     }
-    fields?.addEventListener('submit', event => { event.preventDefault(); remember(); commit('submit') })
+    fields?.addEventListener('submit', event => { event.preventDefault(); if (!fields || !live(fields)) return; remember(); commit('submit') })
     fields?.addEventListener('change', event => {
-      if (!(event.target instanceof HTMLSelectElement)||!event.target.hasAttribute('data-court-outcome')) return
+      if (!fields || !live(fields) || !(event.target instanceof HTMLSelectElement)||!event.target.hasAttribute('data-court-outcome')) return
       const name=event.target.name
       edited = true
       remember(); render(); dialog.querySelector<HTMLElement>('[name="'+name+'"]')?.focus({preventScroll:true})
     })
-    dialog.querySelector('[data-score-add]')?.addEventListener('click', () => {
+    dialog.querySelector('[data-score-add]')?.addEventListener('click', event => {
+      if (!live(event.currentTarget as HTMLElement)) return
       remember(); draft.push(blankLine('doubles')); edited = true; render()
       dialog.querySelector<HTMLElement>('[name="format-'+(draft.length-1)+'"]')?.focus()
     })
     dialog.querySelectorAll<HTMLButtonElement>('[data-score-remove]').forEach(button => {
-      button.onclick = () => { remember(); draft.splice(Number(button.dataset.scoreRemove), 1); edited = true; render(true) }
+      button.onclick = () => { if (!live(button)) return; remember(); draft.splice(Number(button.dataset.scoreRemove), 1); edited = true; render(true) }
     })
-    dialog.querySelector('[data-score-approve]')?.addEventListener('click', () => commit('approve'))
-    dialog.querySelector('[data-score-return]')?.addEventListener('click', () => {
+    dialog.querySelector('[data-score-approve]')?.addEventListener('click', event => {if (live(event.currentTarget as HTMLElement)) commit('approve')})
+    dialog.querySelector('[data-score-return]')?.addEventListener('click', event => {
+      if (!live(event.currentTarget as HTMLElement)) return
       returning = true; render(); dialog.querySelector<HTMLElement>('[name="note"]')?.focus()
     })
-    dialog.querySelector('[data-score-keep]')?.addEventListener('click', () => { returning = false; render(true) })
+    dialog.querySelector('[data-score-keep]')?.addEventListener('click', event => { if (!live(event.currentTarget as HTMLElement)) return; returning = false; render(true) })
     dialog.querySelector<HTMLFormElement>('[data-score-return-form]')?.addEventListener('submit', event => {
-      event.preventDefault(); note = String(new FormData(event.currentTarget as HTMLFormElement).get('note') ?? ''); commit('return')
+      event.preventDefault(); if (!live(event.currentTarget as HTMLFormElement)) return; note = String(new FormData(event.currentTarget as HTMLFormElement).get('note') ?? ''); commit('return')
     })
-    dialog.querySelector<HTMLTextAreaElement>('[name="note"]')?.addEventListener('input', event => {note = (event.currentTarget as HTMLTextAreaElement).value; edited = true})
-    dialog.querySelector('[data-score-retry]')?.addEventListener('click', () => { if (pending) void save(pending) })
+    dialog.querySelector<HTMLTextAreaElement>('[name="note"]')?.addEventListener('input', event => {if (!live(event.currentTarget as HTMLTextAreaElement)) return; note = (event.currentTarget as HTMLTextAreaElement).value; edited = true})
+    dialog.querySelector('[data-score-retry]')?.addEventListener('click', event => { if (live(event.currentTarget as HTMLElement) && pending) void save(pending) })
     if (focus) dialog.querySelector<HTMLElement>(status ? '[data-score-status]' : 'h2')?.focus()
   }
 

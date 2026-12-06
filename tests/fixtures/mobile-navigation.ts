@@ -26,6 +26,7 @@ import {decisionReviewFixture} from './league-decisions-data'
 import type {LeaguePostponement,LeagueScheduleChange,LeagueScheduleReview} from '../../lib/native-league-schedule-contract'
 import {leagueCourtResultText,type LeagueScoreCard,type LeagueScoreChange} from '../../lib/native-league-score-contract'
 import {readScoreReminder} from '../../lib/native-league-attention-contract'
+import {createLeagueScoreQueue} from './mobile-league-score-queue'
 import type {EntryReceipt} from '../../lib/native-league-entry-contract'
 import {publicCompetitionOwner} from '../../lib/native-competitions-contract'
 import {tournamentSnapshot} from './native-tournaments'
@@ -156,6 +157,8 @@ const scopedLeagueScore={
  card:null as LeagueScoreCard|null,
 }
 Object.assign(window,{scopedRegistration,scopedLeagueEntry,scopedLeagueSchedule,scopedLeagueScore})
+const leagueScoreQueue=createLeagueScoreQueue(currentNavigationOwner,()=>scopedLeagueScore.coordinator)
+Object.assign(window,{leagueScoreQueue})
 const myEntriesFixture={
  enabled:new URL(location.href).searchParams.has('my-tournament-entries'),
  fail:true,
@@ -1205,6 +1208,7 @@ window.fetch=async(input,init)=>{
    match:scopedLeagueSchedule.match,notified:body.notify?2:0,unreachable:0})
  }
  if(scopedLeagueScore.enabled&&url.pathname==='/api/mobile/first-party/competitions/scores'){
+  if(leagueScoreMode==='queue')return leagueScoreQueue.handle(url,init)
   const {match,card,coordinator,demo}=scopedLeagueScore
   const owner=currentNavigationOwner(),leagueId=demo?'tiq-testflight-scores-'+owner:individualLeagueScore?individualScoreLeagueId:'league-one'
   const base={ok:true,releaseScope:'first-party',owner,leagueId}
