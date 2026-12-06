@@ -393,50 +393,56 @@ jobs:
             project: mobile-chrome
             workers: 2
             shard: 1/1
-          # Five Safari shards hit 25 minutes with 156/162 cases passing in one group.
-          # Keep every test, one worker and the same deadlines in seven smaller groups.
-          - name: Native navigation (WebKit 1/7)
+          # Seven Safari shards left only 44 seconds under the 25-minute job cap.
+          # Keep every test, one worker and the same deadlines in eight smaller groups.
+          - name: Native navigation (WebKit 1/8)
             suite: navigation
             browsers: webkit
             project: mobile-webkit
             workers: 1
-            shard: 1/7
-          - name: Native navigation (WebKit 2/7)
+            shard: 1/8
+          - name: Native navigation (WebKit 2/8)
             suite: navigation
             browsers: webkit
             project: mobile-webkit
             workers: 1
-            shard: 2/7
-          - name: Native navigation (WebKit 3/7)
+            shard: 2/8
+          - name: Native navigation (WebKit 3/8)
             suite: navigation
             browsers: webkit
             project: mobile-webkit
             workers: 1
-            shard: 3/7
-          - name: Native navigation (WebKit 4/7)
+            shard: 3/8
+          - name: Native navigation (WebKit 4/8)
             suite: navigation
             browsers: webkit
             project: mobile-webkit
             workers: 1
-            shard: 4/7
-          - name: Native navigation (WebKit 5/7)
+            shard: 4/8
+          - name: Native navigation (WebKit 5/8)
             suite: navigation
             browsers: webkit
             project: mobile-webkit
             workers: 1
-            shard: 5/7
-          - name: Native navigation (WebKit 6/7)
+            shard: 5/8
+          - name: Native navigation (WebKit 6/8)
             suite: navigation
             browsers: webkit
             project: mobile-webkit
             workers: 1
-            shard: 6/7
-          - name: Native navigation (WebKit 7/7)
+            shard: 6/8
+          - name: Native navigation (WebKit 7/8)
             suite: navigation
             browsers: webkit
             project: mobile-webkit
             workers: 1
-            shard: 7/7
+            shard: 7/8
+          - name: Native navigation (WebKit 8/8)
+            suite: navigation
+            browsers: webkit
+            project: mobile-webkit
+            workers: 1
+            shard: 8/8
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v6
