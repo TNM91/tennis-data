@@ -172,6 +172,78 @@ test('match check-in: busy, detached and disposed shortcuts cannot reopen review
  await page.evaluate(()=>(window as unknown as {tournamentFixture:{dispose:()=>void}}).tournamentFixture.dispose());await old!.evaluate(el=>(el as HTMLButtonElement).click());await expect(desk).toHaveCount(0);expect(await operationWrites(page)).toBe(0)
 })
 
+async function openQueueSchedule(page:Page,width=390,arrived=false){
+ await page.setViewportSize({width,height:720});const plan=await operationsPlan(page)
+ if(width===390)await page.addStyleTag({content:':root{font-size:16px!important}'})
+ await page.evaluate(arrived=>{
+  const fixture=(window as unknown as {tournamentFixture:{state:{losePlanReply:boolean};operations:{day:EventDay}}}).tournamentFixture,day=fixture.operations.day
+  fixture.state.losePlanReply=false;day.entrants.push('Riley Ace','Drew Return');day.plan.divisions[0].entries=4
+  day.plan.matches.push({...day.plan.matches[0],id:'r1-m2',a:'Riley Ace',b:'Drew Return',date:'',time:'',court:''})
+  if(arrived)day.arrivals=['Riley Ace','Drew Return'].map(name=>({name,checkedIn:true}))
+ },arrived)
+ await plan.getByRole('button',{name:'Event day & entries',exact:true}).click()
+ const desk=page.getByRole('dialog',{name:'Tournament event day',exact:true}),filter=desk.getByLabel('Match status'),search=desk.getByLabel('Find an entry or court'),row=desk.locator('[data-desk-match="r1-m2"]')
+ await filter.selectOption('waiting');await search.fill('Riley')
+ return {plan,desk,filter,search,row,button:row.getByRole('button',{name:'Set time & court',exact:true}),editor:page.getByRole('dialog',{name:'Assign match',exact:true})}
+}
+const queueScheduleTraffic=(page:Page)=>page.evaluate(()=>{
+ const fixture=(window as unknown as {tournamentFixture:{state:{calls:number;planReads:(string|null)[];planWrites:unknown[]};operations:{control:{writes:unknown[]}}}}).tournamentFixture
+ return {calls:fixture.state.calls,reads:fixture.state.planReads,writes:fixture.state.planWrites,deskWrites:fixture.operations.control.writes}
+})
+
+for(const width of [320,390])test(`queue scheduling: fresh exact-match editor returns to its filtered card at ${width}px`,async({page},info)=>{
+ const {desk,filter,search,button,editor}=await openQueueSchedule(page,width),before=await queueScheduleTraffic(page)
+ await button.click();await expect(editor.locator('legend')).toHaveText('Riley Ace vs Drew Return');await expect(editor.getByLabel('Date',{exact:true})).toHaveValue('2099-12-12');await expect(editor.getByLabel('Start time')).toBeEmpty();await expect(editor.getByLabel('Court',{exact:true})).toBeEmpty()
+ const opened=await queueScheduleTraffic(page);expect(opened.calls).toBe(before.calls+1);expect(opened.reads.at(-1)).toBe('tiq-native-division-10000000-0000-4000-8000-000000000002');expect(opened.writes).toEqual([]);expect(opened.deskWrites).toEqual([])
+ expect(await editor.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true);await editor.screenshot({path:info.outputPath(`queue-schedule-editor-${width}.png`)})
+ await editor.getByRole('button',{name:'Back to event day',exact:true}).click();await expect(button).toBeFocused();await expect(button).toBeInViewport({ratio:1});await expect(filter).toHaveValue('waiting');await expect(search).toHaveValue('Riley');await expect(desk).toBeVisible()
+ const returned=await queueScheduleTraffic(page);expect(returned.calls).toBe(before.calls+2);expect(returned.writes).toEqual([]);expect(returned.deskWrites).toEqual([])
+})
+
+test('queue scheduling: a confirmed save updates only the selected match and refreshes the waiting queue',async({page})=>{
+ const {desk,row,filter,search,button,editor}=await openQueueSchedule(page,390,true);await button.click();await editor.getByLabel('Start time').fill('11:00');await editor.getByLabel('Court',{exact:true}).fill('Court 2');await editor.getByRole('button',{name:'Save time and court',exact:true}).click()
+ await expect(editor).toHaveCount(0);await expect(filter).toBeFocused();await expect(filter).toHaveValue('waiting');await expect(search).toHaveValue('Riley');await expect(desk.locator('[data-desk-empty]')).toBeVisible()
+ const traffic=await queueScheduleTraffic(page);expect(traffic.writes).toHaveLength(1);expect(traffic.writes[0]).toMatchObject({action:'slot',match:'r1-m2',slot:{date:'2099-12-12',time:'11:00',court:'Court 2'}});expect(traffic.deskWrites).toEqual([])
+ await desk.getByRole('button',{name:'Clear filters',exact:true}).click();await expect(row.getByRole('button',{name:'Call match',exact:true})).toBeVisible();await expect(row).toContainText('11:00 AM · Court 2');await expect(row.locator('[data-desk-schedule]')).toHaveCount(0);await expect(desk.locator('[data-desk-match="r1-m1"]')).toContainText('10:00 AM · Court 1')
+})
+
+test('queue scheduling: unfinished fields retain the existing Back and refresh discard protection',async({page})=>{
+ const {button,editor,filter,search}=await openQueueSchedule(page);await button.click();const court=editor.getByLabel('Court',{exact:true}),prompt=page.getByRole('dialog',{name:'Unsaved time and court',exact:true})
+ await court.fill('Court draft');await editor.getByRole('button',{name:'Back to event day',exact:true}).click();await expect(prompt).toBeVisible();await page.evaluate(()=>(window as unknown as {tournamentFixture:{back:()=>void}}).tournamentFixture.back());await expect(prompt).toHaveCount(0);await expect(court).toHaveValue('Court draft');await expect(court).toBeFocused()
+ const before=await queueScheduleTraffic(page);await editor.getByRole('button',{name:'Refresh',exact:true}).click();await prompt.getByRole('button',{name:'Discard and refresh',exact:true}).click();await expect(court).toBeEmpty();expect((await queueScheduleTraffic(page)).calls).toBe(before.calls+1)
+ await editor.getByRole('button',{name:'Back to event day',exact:true}).click();await expect(button).toBeFocused();await expect(filter).toHaveValue('waiting');await expect(search).toHaveValue('Riley');expect((await queueScheduleTraffic(page)).writes).toEqual([])
+})
+
+for(const change of ['assigned','removed'])test(`queue scheduling: a ${change} match cannot open a stale editor or fall back to another match`,async({page})=>{
+ const {button,editor,desk}=await openQueueSchedule(page)
+ await page.evaluate(change=>{const day=(window as unknown as {tournamentFixture:{operations:{day:EventDay}}}).tournamentFixture.operations.day;if(change==='removed')day.plan.matches=day.plan.matches.filter(match=>match.id!=='r1-m2');else Object.assign(day.plan.matches[1],{date:day.plan.date,time:'12:00',court:'Court 4'});day.plan.revision='4'.repeat(32)},change)
+ await button.click();await expect(editor.getByText(change==='assigned'?'Time and court are already assigned. Return to event day to review the current match.':'This match is no longer available to schedule. Return to event day to review the current draw.',{exact:true})).toBeVisible();await expect(editor.locator('form')).toHaveCount(0);await expect(editor.getByRole('button',{name:'Record result',exact:true})).toHaveCount(0)
+ await editor.getByRole('button',{name:'Back to event day',exact:true}).click();await expect(desk.getByRole('button',{name:'Refresh',exact:true})).toBeEnabled();expect((await queueScheduleTraffic(page)).writes).toEqual([])
+})
+
+test('queue scheduling: conflicts preserve the draft and an uncertain save retries only the same intent',async({page})=>{
+ const {button,editor,row}=await openQueueSchedule(page);await change(page,{losePlanReply:true});await button.click();await editor.getByLabel('Start time').fill('11:00');await editor.getByLabel('Court',{exact:true}).fill('Court 9');await editor.getByRole('button',{name:'Save time and court',exact:true}).click();await expect(editor.getByRole('alert')).toContainText('already booked');await expect(editor.getByLabel('Court',{exact:true})).toHaveValue('Court 9')
+ await editor.getByLabel('Court',{exact:true}).fill('Court 2');await editor.getByRole('button',{name:'Save time and court',exact:true}).click();await expect(editor.getByRole('alert')).toContainText('Couldn’t confirm the save');await expect(editor.getByRole('button',{name:'Refresh',exact:true})).toBeDisabled();await editor.getByRole('button',{name:'Retry save',exact:true}).click();await expect(editor).toHaveCount(0);await expect(row).toContainText('11:00 AM · Court 2')
+ const writes=(await queueScheduleTraffic(page)).writes;expect(writes).toHaveLength(3);expect(writes[1]).toEqual(writes[2]);expect(writes[1]).toMatchObject({match:'r1-m2'})
+})
+
+test('queue scheduling: parent controls stay inactive and late reads cannot reopen a disposed tournament',async({page})=>{
+ const {desk,button,editor}=await openQueueSchedule(page),refresh=await desk.getByRole('button',{name:'Refresh',exact:true}).elementHandle(),arrival=await desk.getByRole('button',{name:'Check in Riley Ace',exact:true}).elementHandle(),view=await desk.getByRole('button',{name:'Entries',exact:true}).elementHandle()
+ const initial=await queueScheduleTraffic(page);await change(page,{delay:true});await button.click();await expect(editor).toContainText('Loading draw and courts');await expect.poll(async()=>(await queueScheduleTraffic(page)).calls).toBe(initial.calls+1);const before=await queueScheduleTraffic(page)
+ for(const control of [refresh,arrival,view])await control!.evaluate(el=>(el as HTMLButtonElement).click());expect(await queueScheduleTraffic(page)).toEqual(before);await expect(desk.getByRole('heading',{name:'Review desk change',exact:true})).toHaveCount(0)
+ await page.evaluate(()=>{const fixture=(window as unknown as {tournamentFixture:{state:{delay:boolean;active:boolean;release:()=>void};dispose:()=>void}}).tournamentFixture;fixture.state.active=false;fixture.dispose();fixture.state.delay=false;fixture.state.release()});await expect(editor).toHaveCount(0);await expect(desk).toHaveCount(0);expect((await queueScheduleTraffic(page)).writes).toEqual([])
+})
+
+test('queue scheduling: Back can leave a read-only load without letting its late response replace the queue',async({page})=>{
+ const {button,editor,filter,search}=await openQueueSchedule(page),initial=await queueScheduleTraffic(page);await change(page,{delay:true});await button.click();await expect.poll(async()=>(await queueScheduleTraffic(page)).calls).toBe(initial.calls+1);await expect(editor.getByRole('button',{name:'Back to event day',exact:true})).toBeEnabled()
+ await page.evaluate(()=>{const fixture=(window as unknown as {tournamentFixture:{state:{delay:boolean;release:()=>void};back:()=>void}}).tournamentFixture;fixture.state.delay=false;fixture.back();fixture.state.release()});await expect(editor).toHaveCount(0);await expect(button).toBeFocused();await expect(filter).toHaveValue('waiting');await expect(search).toHaveValue('Riley');expect((await queueScheduleTraffic(page)).writes).toEqual([])
+})
+
+test('queue scheduling: a failed fresh read withholds the form until an explicit retry succeeds',async({page})=>{
+ const {button,editor}=await openQueueSchedule(page);await change(page,{offline:true});await button.click();await expect(editor.getByRole('alert')).toContainText('Couldn’t load the draw');await expect(editor.locator('form')).toHaveCount(0)
+ await change(page,{offline:false});await editor.getByRole('button',{name:'Refresh',exact:true}).click();await expect(editor.locator('legend')).toHaveText('Riley Ace vs Drew Return');expect((await queueScheduleTraffic(page)).writes).toEqual([])
+})
+
 test('competition operations: check-in, reviewed calls, durable confirmations and native Back at 320px',async({page},info)=>{
  test.setTimeout(45000);await page.setViewportSize({width:320,height:720})
  const plan=await operationsPlan(page)

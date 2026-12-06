@@ -32,11 +32,13 @@ type SlotDraft = { date: string; time: string; court: string }
 
 export function openTournamentPlan(
   client: SupabaseClient, owner: string, event: string, current: () => boolean, send: ScenarioSend,
-  trigger: HTMLElement, close: () => void, practice?: ReturnType<typeof createTournamentPractice>,
+  trigger: HTMLElement, close: (changed: boolean) => void, practice?: ReturnType<typeof createTournamentPractice>,
+  target?: { division: string; match: string },
 ) {
   const dialog = document.createElement('dialog')
-  dialog.className = 'captain-lineup-dialog competitions-dialog league-entry-dialog tournament-entry-dialog'
-  dialog.setAttribute('aria-labelledby', 'tournament-plan-title')
+  const titleId = 'tournament-plan-' + crypto.randomUUID()
+  dialog.className = 'captain-lineup-dialog competitions-dialog league-entry-dialog tournament-entry-dialog' + (target ? ' event-day-dialog' : '')
+  dialog.setAttribute('aria-labelledby', titleId)
   let plan: TournamentPlan | null = null
   let editor: TournamentMatch | null = null
   let slotDraft: SlotDraft | null = null, slotOriginal: SlotDraft | null = null
@@ -54,6 +56,7 @@ export function openTournamentPlan(
   let notice = ''
   let error = false
   let refreshRequired = false
+  let changed = false, targetNotice = ''
   const active = () => !disposed && current()
   const focus = (selector: string) => dialog.querySelector<HTMLElement>(selector)?.focus({ preventScroll: true })
   const top = () => { dialog.scrollTop = 0 }
@@ -104,7 +107,7 @@ export function openTournamentPlan(
     trophy?.dispose()
     review = null
     dialog.remove()
-    close()
+    close(changed)
     if (current() && trigger.isConnected) trigger.focus({ preventScroll: true })
   }
 
@@ -115,8 +118,9 @@ export function openTournamentPlan(
     if (operations?.isOpen())return operations.back()
     if (review?.isOpen()) return review.back()
     if (trophy?.isOpen()) return trophy.back()
-    if (busy) return true
+    if (busy) { if (target && !pending) dispose(); return true }
     if (editor && requestSlotExit('back')) return true
+    if (target) { dispose(); return true }
     if (editor || resultEditor || confirm) {
       const match = editor?.id
       editor = null
@@ -177,7 +181,7 @@ export function openTournamentPlan(
     busy = true
     notice = write ? 'Saving…' : 'Loading draw and courts…'
     error = false
-    if (write) pending = write
+    if (write) { pending = write; changed = true }
     render()
     try {
       plan = await request(division, write)
@@ -188,9 +192,23 @@ export function openTournamentPlan(
       confirm = false
       pending = null
       refreshRequired = false
+      targetNotice = ''
+      if (target && !write) {
+        const match = plan.matches.find(match => match.id === target.match)
+        if (plan.division !== target.division || !match || match.winner || plan.divisions.find(division => division.id === target.division)?.status !== 'scheduled') {
+          targetNotice = 'This match is no longer available to schedule. Return to event day to review the current draw.'
+        } else if (match.date && match.time && match.court) {
+          targetNotice = 'Time and court are already assigned. Return to event day to review the current match.'
+        } else {
+          editor = match
+          slotDraft = { date: match.date || plan.date, time: match.time, court: match.court }
+          slotOriginal = { ...slotDraft }
+        }
+      }
       notice = write?.action === 'publish' ? (practice ? 'Practice draw published.' : 'Draw published. Entries are closed for this division.') :
         write?.action === 'slot' ? (write.slot ? 'Court assignment saved to the tournament schedule.' : 'Court assignment cleared.') :
         write?.action === 'result' ? 'Result saved. The draw is up to date.' : ''
+      if (target && write?.action === 'slot') { dispose(); return }
     } catch (failure) {
       if (!active()) return
       const code = failure instanceof Error ? failure.message : ''
@@ -198,6 +216,7 @@ export function openTournamentPlan(
       notice = errors[code] ?? (write ? 'Couldn’t confirm the save. Retry to check the same change.' : 'Couldn’t load the draw and courts. Refresh to try again.')
       if (Object.hasOwn(errors, code)) pending = null
       refreshRequired ||= ['stale', 'closed', 'review', 'not_ready'].includes(code)
+      if (target && !write) { plan = null; editor = null; clearSlotDraft(); targetNotice = '' }
     } finally {
       busy = false
       if (active()) {
@@ -206,7 +225,7 @@ export function openTournamentPlan(
           top()
           focus('[data-plan-notice]')
         }
-        else if (!division || reload) focus('h2')
+        else if (target || !division || reload) focus('h2')
         else focus('[data-plan-division]')
       }
     }
@@ -227,20 +246,20 @@ export function openTournamentPlan(
     const division = plan?.divisions.find(item => item.id === plan?.division)
     const locked = busy || refreshRequired || !!pending
     const view = resultEditor ? resultEditor.match.winner ? 'Edit result' : 'Record result' :
-      editor ? 'Assign match' : confirm ? 'Publish draw' : 'Draw & courts'
+      editor || target ? 'Assign match' : confirm ? 'Publish draw' : 'Draw & courts'
     const matches = plan?.matches ?? []
     const assigned = matches.filter(match => match.court && match.time && match.date).length
     dialog.innerHTML = `<header class="competition-header">
-      <button type="button" class="secondary" data-plan-back ${busy ? 'disabled' : ''}>${editor || resultEditor || confirm ? 'Back to draw' : practice ? 'End practice' : 'Back to tournament'}</button>
-      <button type="button" class="secondary" data-plan-refresh ${busy ? 'disabled' : ''}>Refresh</button>
+      <button type="button" class="secondary" data-plan-back ${busy && (!target || pending) ? 'disabled' : ''}>${target ? 'Back to event day' : editor || resultEditor || confirm ? 'Back to draw' : practice ? 'End practice' : 'Back to tournament'}</button>
+      <button type="button" class="secondary" data-plan-refresh ${busy || target && pending ? 'disabled' : ''}>Refresh</button>
     </header>
-    <div class="competition-hero entry-hero"><h2 id="tournament-plan-title" tabindex="-1">${view}</h2>
+    <div class="competition-hero entry-hero"><h2 id="${titleId}" tabindex="-1">${view}</h2>
       ${plan ? `<p>${html(plan.name)} · ${html(plan.zone.replaceAll('_', ' '))}</p>` : ''}
       ${practice ? '<p>Sample players only. Changes are cleared when you end practice.</p>' : ''}
     </div>
     <p role="${error ? 'alert' : 'status'}" tabindex="-1" data-plan-notice${notice ? '' : ' hidden'}>${html(notice)}</p>
     ${pending && !busy ? '<button type="button" data-plan-retry>Retry save</button>' : ''}
-    ${plan && division ? confirm ? `
+    ${target && !editor ? targetNotice ? `<p>${html(targetNotice)}</p>` : '' : plan && division ? confirm ? `
       <section class="entry-receipts" aria-label="Publish draw"><article>
         <strong>${html(division.name)}</strong><p>${practice ? 'Publish these sample pairings to start scheduling matches.' :
           'Players will see these pairings. Publishing closes entries for this division and locks its approved field.'}</p>
@@ -278,10 +297,10 @@ ${!practice?'<button type="button" class="secondary" data-plan-operations>Event 
       </article>`).join('')}</section>` : ''}
     ` : ''}`
 
-    dialog.querySelector<HTMLButtonElement>('[data-plan-back]')?.addEventListener('click', event => { if (liveControl(event.currentTarget as HTMLButtonElement)) back() })
+    dialog.querySelector<HTMLButtonElement>('[data-plan-back]')?.addEventListener('click', event => { const button=event.currentTarget as HTMLButtonElement;if(liveControl(button)||target&&busy&&!pending&&active()&&button.isConnected&&dialog.contains(button))back() })
     dialog.querySelector<HTMLButtonElement>('[data-plan-delay]')?.addEventListener('click',click=>{if(!plan||busy||delay?.isOpen())return;delay=openWeatherDelay(client,owner,'tournament',event,active,send,click.currentTarget as HTMLButtonElement,changed=>{delay=null;if(active()&&changed)void run(plan?.division,undefined,true)})})
-    dialog.querySelector<HTMLButtonElement>('[data-plan-operations]')?.addEventListener('click',click=>{if(!plan||busy||operations?.isOpen())return;operations=openTournamentOperations(client,owner,event,active,send,click.currentTarget as HTMLButtonElement,changed=>{operations=null;if(active()&&changed)void run(plan?.division,undefined,true)},plan.division)})
-    dialog.querySelector<HTMLButtonElement>('[data-plan-refresh]')?.addEventListener('click', event => { if (liveControl(event.currentTarget as HTMLButtonElement) && !requestSlotExit('refresh')) void run(plan?.division, undefined, true) })
+    dialog.querySelector<HTMLButtonElement>('[data-plan-operations]')?.addEventListener('click',click=>{if(!plan||busy||operations?.isOpen())return;operations=openTournamentOperations(client,owner,event,active,send,click.currentTarget as HTMLButtonElement,changed=>{operations=null;if(active()&&changed)void run(plan?.division,undefined,true)},plan.division,(division,match,trigger,closed)=>active()&&operations?.isOpen()?openTournamentPlan(client,owner,event,()=>active()&&!!operations?.isOpen(),send,trigger,closed,undefined,{division,match}):null)})
+    dialog.querySelector<HTMLButtonElement>('[data-plan-refresh]')?.addEventListener('click', event => { if (liveControl(event.currentTarget as HTMLButtonElement) && !(target && pending) && !requestSlotExit('refresh')) void run(target?.division ?? plan?.division, undefined, true) })
     if (!plan || !division) return
     const base = { division: division.id, revision: plan.revision }
     dialog.querySelector<HTMLSelectElement>('[data-plan-division]')?.addEventListener('change', event => {
@@ -406,7 +425,7 @@ ${!practice?'<button type="button" class="secondary" data-plan-operations>Event 
   dialog.oncancel = event => { event.preventDefault(); back() }
   document.body.append(dialog)
   dialog.showModal()
-  void run()
+  void run(target?.division)
   return { dispose, back, isOpen: () => !disposed }
 }
 

@@ -156,6 +156,18 @@ Lost replies still require **Check saved change** before the same reviewed write
 
 Focused phone-browser verification covers exact blockers, 320px enlarged text, 390px layouts, review cancellation, doubles, lost receipts, retained filters, queue reordering, visible focus, inactive controls and disposal. Existing court-call, confirmation, entry-management and account-change flows are included as regressions. Earlier parallel Safari timeouts and subsequent passing serial runs are retained with unchanged assertions and deadlines. Evidence: `output/tournament-match-check-in-20261206/verification-proof.json`.
 
+## Complete tournament assignments from Event day (queued after TestFlight 375)
+
+An eligible waiting match with missing date, start time or court offers **Set time & court**. It opens the existing assignment editor after a fresh read of the exact division and match. A removed, completed or already-assigned match offers no stale form and never falls back to another match. Rescheduling a complete assignment stays in Draw & courts.
+
+The editor retains the existing explicit save, conflict checks, unsaved-draft choices and same-intent retry after an uncertain save. Back returns to **event day**, including during a read-only load; late replies cannot replace the queue. A failed fresh read withholds the form until an explicit retry. An uncertain write keeps Refresh disabled while the existing Retry save action is available. Each editor has its own accessible heading target when opened above another draw editor.
+
+A confirmed save returns to a fresh Event day read with the same search and match-status filter. Cancelling also returns through one desk refresh and restores the original scheduling action when still available. If an assignment makes the match ready, the next check-in or court-call action receives visible focus; a match leaving the filtered list returns focus to Match status. Parent desk controls stay inactive while the editor is open. Current division, match identity and access are checked again through the existing authenticated APIs. Changed draw revisions also refresh the parent draw on return.
+
+Opening makes one plan read; returning makes one event-desk read. Only an explicit save writes an assignment, using the existing schedule-update behavior. The targeted editor reuses compact Event day styling, with no new CSS or artwork. No API, schema, billing, notification producer or polling changes are introduced. The synthetic fixture now applies slot writes to their requested match rather than always changing the first match. Full release gates and signed packaging remain required before the next beta; TestFlight 375 and Apple’s public submission are unchanged.
+
+Focused verification covers exact-match binding, 320px enlarged text, 390px layouts, retained filters, fresh already-assigned or removed matches, read failures, read-only Back, conflicts, lost save replies, inactive parent controls and disposal. Original check-in, entry-management, draw-publication, score/result and draft-refresh flows are included as regressions. Initial duplicate heading IDs were corrected for nested dialogs; failure evidence and passing checks retain the same assertions and deadlines. Evidence: `output/tournament-queue-scheduling-20261206/verification-proof.json`.
+
 ## Deployment and verification
 
 Apply these migrations in order after existing native publication/scheduling migrations:

@@ -15,7 +15,7 @@ import {buildSingleEliminationPreview} from '../../lib/tournament-draw'
 import type {TiqTournamentMatchResult} from '../../lib/tiq-tournament-registry'
 import type {TournamentTrophy, TournamentTrophyWrite} from '../../lib/native-tournament-trophy-contract'
 const mode=new URL(location.href).searchParams.get('view')||''
-const state={owner,active:true,offline:false,delay:false,calls:0,planWrites:[] as TournamentPlanWrite[],entryPosts:0,entrySaved:false,entryLostReply:false,entryConflict:false,decisionSaved:false,declined:false,removeEntrant:false,prependStanding:false,removeGroup:false,withholdDraw:false,reorderCards:false,release:()=>{}}
+const state={owner,active:true,offline:false,delay:false,calls:0,planWrites:[] as TournamentPlanWrite[],planReads:[] as (string|null)[],losePlanReply:true,entryPosts:0,entrySaved:false,entryLostReply:false,entryConflict:false,decisionSaved:false,declined:false,removeEntrant:false,prependStanding:false,removeGroup:false,withholdDraw:false,reorderCards:false,release:()=>{}}
 const pass={entry:'approved',court:'1',date:'2026-11-15',time:'10:00',drawUnavailable:false,knockout:false,calendarMissing:false,calendarReads:0,calendarWrites:0,divisionVenue:'',divisionAddress:''}
 const tournamentDraft = {
  saved: null as SavedTournamentDraft | null, prepared: null as string | null, writes: [] as string[], loseReply: false,
@@ -30,7 +30,6 @@ const plan: TournamentPlan = {
  divisions:[],matches:[{id:'r1-m1',label:'Round 1',round:1,a:'Morgan Serve',b:'Casey Court',winner:'',score:'',date:'',time:'',court:''}],
 }
 plan.divisions=[{id:plan.division,name:'Open Singles',format:'single_elimination',status:'open',entries:2,pending:0,drawNotice:''}]
-let losePlanReply = true
 const bracketEntrants=['Morgan Serve','Casey Court','Sam Spin','Riley Return']
 const bracketResults: Record<string,TiqTournamentMatchResult> = {}
 const awardId='10000000-0000-4000-8000-000000000004', partnerCode='10000000-0000-4000-8000-000000000005'
@@ -106,19 +105,22 @@ const send:ScenarioSend=async o=>{
  }else if(u.pathname.endsWith('/tournaments/plan')){
   const write=o.data as TournamentPlanWrite|undefined
   if(write)state.planWrites.push(structuredClone(write))
+  else state.planReads.push(u.searchParams.get('division'))
   if(write?.action==='publish'){
    plan.divisions[0].status='scheduled';plan.revision='2'.repeat(32)
   }else if(write?.action==='slot'){
    if(write.slot?.court==='Court 9')return {status:409,data:{ok:false,scope:'first-party',code:'court'},headers:{},url:o.url}
-   Object.assign(plan.matches[0],write.slot??{date:'',time:'',court:''})
+   const match=plan.matches.find(match=>match.id===write.match)
+   if(!match)return {status:409,data:{ok:false,scope:'first-party',code:'closed'},headers:{},url:o.url}
+   Object.assign(match,write.slot??{date:'',time:'',court:''})
    plan.revision='3'.repeat(32)
-   if(losePlanReply){losePlanReply=false;throw Error('Lost reply')}
+   if(state.losePlanReply){state.losePlanReply=false;throw Error('Lost reply')}
   }else if(write?.action==='result'){
    const {outcome,score,side}=write.result
    bracketResults[write.match]={winner:write.sides[side==='A'?0:1],score,updatedAt:'',...(outcome!=='played'?{outcome}:{})}
    refreshScorePlan()
    plan.revision=String(Object.keys(bracketResults).length+3).repeat(32)
-   if(losePlanReply){losePlanReply=false;throw Error('Lost result reply')}
+   if(state.losePlanReply){state.losePlanReply=false;throw Error('Lost result reply')}
   }
   data={ok:true,scope:'first-party',owner:state.owner,event:tournamentDraft.events[0].revision,plan}
  }else if(u.pathname.endsWith('/tournaments/publish')){
