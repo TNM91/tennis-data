@@ -155,7 +155,15 @@ export function registerInvitationRecoveryCases(firstParty:(page:Page)=>Promise<
   await view.getByRole('button',{name:'Join group',exact:true}).click()
   await expect.poll(()=>page.evaluate(()=>(window as unknown as Preview).playerChatFixture.inviteJoinPending)).toBe(true)
   await expect(view.getByRole('button',{name:'Close',exact:true})).toBeDisabled()
-  await page.keyboard.press('Escape');await expect(view).toBeVisible()
+  // Observe cancellation while the join is held, before allowing its confirmation.
+  await view.evaluate(el=>el.addEventListener('cancel',event=>{
+   el.setAttribute('data-test-invite-cancel-handled',String(event.defaultPrevented))
+  },{once:true}))
+  await page.keyboard.press('Escape')
+  await expect(view).toHaveAttribute('data-test-invite-cancel-handled','true')
+  await expect(view).toBeVisible()
+  await expect(view.getByRole('button',{name:'Close',exact:true})).toBeDisabled()
+  expect(await page.evaluate(()=>(window as unknown as Preview).playerChatFixture.inviteJoinPending)).toBe(true)
   await page.evaluate(()=>(window as unknown as Preview).playerChatFixture.releaseInviteJoin())
   await expect(view.getByRole('heading',{name:'Friday practice',exact:true})).toBeVisible()
   await view.getByRole('button',{name:'Close',exact:true}).click()
