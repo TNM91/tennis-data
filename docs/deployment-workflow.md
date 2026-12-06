@@ -109,6 +109,12 @@ The first complete candidate using this allocation shipped as **TestFlight 376**
 
 The readiness job now leaves **100 seconds** under its cap. Reassess the measured allocation before another substantial readiness or Event day test batch. Preserve coverage, assertions and test limits; the draw job's 440-second margin does not transfer automatically to readiness.
 
+## League score-review release (TestFlight 377)
+
+The combined league review candidate shipped in **TestFlight 377** after all **20 gates** passed on [run 47707340733](https://github.com/TNM91/tennis-data/actions/runs/47707340733). All 958 Safari navigation cases are selected exactly once across the same eight jobs: **957 passed** and the existing Training Inbox skip remains. Chromium retains the complete selection. The slowest Safari lane took **18m04s**, leaving **416 seconds** under its unchanged 25-minute cap. These are observed candidate timings, not a controlled comparison or a guarantee based on the earlier 1,323-second planning estimate.
+
+All 230 tournament checks passed across the existing draw and Event day groups. Match Day readiness including Event day, links and connected SQL took **15m40s**, leaving **260 seconds** under its unchanged 20-minute cap. Reassess measured allocation before another substantial browser-test batch; preserve coverage, assertions and limits. CI configuration, worker counts and release gates were unchanged by this app release. An earlier candidate hit the same Safari chat-invitation timeout twice despite six isolated diagnostics passing. The test now waits for the handled cancel event before releasing the pending join and adds assertions that Close remains disabled and the join remains pending. All original assertions and limits remain, and the earlier failures are retained in the release evidence. The current candidate's Match Day job reached its global 20-minute limit on its first attempt; only that job was rerun with every original suite and limit retained. Its partial synthetic fixture artifact remains in GitHub and has a digest-verified local archive. The signed internal package matches source, T1 has access and Apple’s selected public build stayed on 363. Evidence: `output/mobile-testing-release-377-20261206/release-proof.json`, `navigation-runtime-note.json` and `tournament-runtime-note.json` in that release directory.
+
 ## Production Rule
 
 Use `master` as the only production branch. Treat `staging` as a rehearsal lane, not the source of truth.
