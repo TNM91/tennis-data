@@ -1,5 +1,5 @@
 import {expect,it} from 'vitest'
-import {availableLineupReserves,lineupAssignmentFollowups,lineupAvailabilityFollowup,lineupConfirmationReminder,lineupPlayerConfirmationReminder,lineupConfirmationSummary,lineupPublicationHtml,lineupPublishPreviewHtml} from '../../mobile/src/team-lineup-publication'
+import {availableLineupReserves,lineupAssignmentFollowups,lineupAvailabilityFollowup,lineupConfirmationReminder,lineupConfirmationRecipients,lineupPlayerConfirmationReminder,lineupConfirmationSummary,lineupPublicationHtml,lineupPublishPreviewHtml} from '../../mobile/src/team-lineup-publication'
 import type {TeamMatchReplies} from '../team-match-replies-contract'
 
 const player='22222222-2222-4222-8222-222222222222',captain='11111111-1111-4111-8111-111111111111',
@@ -48,16 +48,16 @@ it('does not invent pending confirmations when confirmation data or part of the 
  const fixture=confirmationFixture()
  fixture.lineupReplies=undefined
  expect(lineupConfirmationSummary(fixture)).toMatchObject({checked:false,confirmed:0,awaiting:0,review:1,unknown:2})
- expect(()=>lineupConfirmationReminder(fixture,'Saturday')).toThrow('Reload the match')
+ expect(()=>lineupConfirmationReminder(fixture,'Saturday',captain)).toThrow('Reload the match')
  fixture.lineupReplies=[];fixture.rosterComplete=false;fixture.lineupRoster=[]
  expect(lineupConfirmationSummary(fixture)).toMatchObject({awaiting:0,review:0,unknown:3})
- expect(lineupConfirmationReminder(fixture,'Saturday')).toBeNull()
+ expect(lineupConfirmationReminder(fixture,'Saturday',captain)).toBeNull()
 })
 
 it('drafts only unanswered published assignments without including unavailable, confirmed or private-only players',()=>{
  const fixture=confirmationFixture()
  fixture.savedLineup={version:'private',courts:[{format:'singles',players:['private-player']}],names:{'private-player':'Private Player'}}
- const message=lineupConfirmationReminder(fixture,'our match vs Topspin')!
+ const message=lineupConfirmationReminder(fixture,'our match vs Topspin',captain)!
  expect(message).toContain('Casey — please open Team → Next match')
  for(const name of ['Alex','Blair','Private Player'])expect(message).not.toContain(name)
  expect(lineupPublicationHtml(fixture,captain,true,false)).toContain('Your private lineup has unpublished edits')
@@ -65,12 +65,12 @@ it('drafts only unanswered published assignments without including unavailable, 
  expect(lineupPublicationHtml(fixture,'unassigned',true,false)).not.toContain('aria-label="Your shared court"')
  expect(lineupPublicationHtml(fixture,'unassigned',false,false)).toContain('You don’t have a court assignment')
  fixture.lineupReplies!.push({profileId:'reserve',id:version,version,choice:'confirmed'})
- expect(lineupConfirmationReminder(fixture,'Saturday')).toBeNull()
+ expect(lineupConfirmationReminder(fixture,'Saturday',captain)).toBeNull()
 })
 
 it('keeps reminder drafts within the team composer limit',()=>{
  const fixture=confirmationFixture()
- expect(()=>lineupConfirmationReminder(fixture,'x'.repeat(2400))).toThrow('too long')
+ expect(()=>lineupConfirmationReminder(fixture,'x'.repeat(2400),captain)).toThrow('too long')
 })
 
 it('drafts a reminder for one current published assignment with court context and distinct names',()=>{
@@ -121,14 +121,51 @@ it('offers individual confirmation reminders only for another player awaiting a 
 it('labels the whole-team reminder with the current waiting count and explains the chat draft before the actions',()=>{
  const fixture=confirmationFixture()
  const markup=lineupPublicationHtml(fixture,captain,true,false)
- expect(markup).toContain('Remind all waiting (1)')
- expect(markup.indexOf('Reminders open in team chat for review before you send.')).toBeLessThan(markup.indexOf('data-lineup-followups'))
+ expect(markup).toContain('Remind teammates (1)')
+ expect(markup.indexOf('Draft a team-chat reminder for teammates who haven’t confirmed.')).toBeLessThan(markup.indexOf('data-lineup-followups'))
  fixture.lineupReplies=[]
- expect(lineupPublicationHtml(fixture,captain,true,false)).toContain('Remind all waiting (2)')
- expect(lineupPublicationHtml(fixture,captain,true,true)).toContain('data-draft-confirmation-reminder disabled>Remind all waiting (2)')
- expect(lineupPublicationHtml(fixture,player,false,false)).not.toContain('Remind all waiting')
+ expect(lineupPublicationHtml(fixture,captain,true,false)).toContain('Remind teammates (2)')
+ expect(lineupPublicationHtml(fixture,captain,true,true)).toContain('data-draft-confirmation-reminder disabled>Remind teammates (2)')
+ expect(lineupPublicationHtml(fixture,player,false,false)).not.toContain('Remind teammates')
  fixture.lineupReplies=[{profileId:player,id:captain,version,choice:'confirmed'},{profileId:'reserve',id:version,version,choice:'confirmed'}]
  expect(lineupPublicationHtml(fixture,captain,true,false)).not.toContain('data-draft-confirmation-reminder')
+})
+
+it('counts and reminds teammates separately from the captain’s own awaiting assignment',()=>{
+ const fixture=confirmationFixture();fixture.lineupRoster![1].choice='in';fixture.lineupReplies=[]
+ fixture.own={id:player,choice:'in'}
+ expect(lineupConfirmationRecipients(fixture,captain).map(row=>row.id)).toEqual([player,'reserve'])
+ const message=lineupConfirmationReminder(fixture,'Saturday',captain)!
+ expect(message).toContain('<Alex>, Casey — please open')
+ expect(message).not.toContain('Blair')
+ const markup=lineupPublicationHtml(fixture,captain,true,false)
+ expect(markup).toContain('Blair · You')
+ expect(markup).toContain('Remind teammates (2)')
+ expect(markup).toContain('aria-label="Review your assignment"')
+ expect(markup).toContain('>Your court</button>')
+ expect(markup).not.toContain(`data-draft-player-confirmation="${captain}"`)
+})
+
+it('keeps the captain’s assignment shortcut without offering a reminder when only the captain is waiting',()=>{
+ const fixture=confirmationFixture();fixture.lineupRoster![1].choice='in';fixture.own={id:player,choice:'in'}
+ fixture.lineupReplies=[{profileId:player,id:captain,version,choice:'confirmed'},{profileId:'reserve',id:version,version,choice:'confirmed'}]
+ expect(lineupConfirmationSummary(fixture).awaiting).toBe(1)
+ expect(lineupConfirmationReminder(fixture,'Saturday',captain)).toBeNull()
+ const markup=lineupPublicationHtml(fixture,captain,true,false)
+ expect(markup).toContain('data-open-own-assignment')
+ expect(markup).not.toContain('data-draft-confirmation-reminder')
+ expect(lineupPublicationHtml(fixture,captain,true,true)).toContain('aria-label="Review your assignment" disabled')
+ expect(lineupPublicationHtml(fixture,player,false,false)).not.toContain('data-open-own-assignment')
+})
+
+it('uses the same disambiguated teammate names in the group draft and assignment rows',()=>{
+ const fixture=confirmationFixture();fixture.lineupRoster![1].choice='in';fixture.lineupReplies=[]
+ fixture.sharedLineup!.names[player]='Alex';fixture.sharedLineup!.names.reserve='Alex'
+ const message=lineupConfirmationReminder(fixture,'Saturday',captain)!
+ expect(message).toContain('Alex (2222), Alex (ERVE) — please open')
+ expect(message).not.toContain('Blair')
+ const markup=lineupPublicationHtml(fixture,captain,true,false)
+ expect(markup).toContain('Alex (2222)');expect(markup).toContain('Alex (ERVE)')
 })
 
 it.each(['maybe',null] as const)('keeps a confirmed assignment in follow-ups when availability is %s',choice=>{
@@ -140,7 +177,7 @@ it.each(['maybe',null] as const)('keeps a confirmed assignment in follow-ups whe
  expect(followups.rows.find(row=>row.id===player)).toMatchObject({status:'confirmed',needsAttention:true,
   availability:choice==='maybe'?'Maybe':'Not replied'})
  // An availability follow-up must not draft another assignment-confirmation reminder for this player.
- expect(lineupConfirmationReminder(fixture,'Saturday')).not.toContain('Alex')
+ expect(lineupConfirmationReminder(fixture,'Saturday',captain)).not.toContain('Alex')
 })
 
 it('keeps unchecked and removed assignments in follow-ups and excludes private-only players',()=>{

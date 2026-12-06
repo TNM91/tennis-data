@@ -63,10 +63,10 @@ export function lineupConfirmationSummary(replies:TeamMatchReplies){
   unknown:rows.filter(row=>row.status==='unknown').length}
 }
 
-export function lineupConfirmationReminder(replies:TeamMatchReplies,matchLabel:string){
+export function lineupConfirmationReminder(replies:TeamMatchReplies,matchLabel:string,owner:string){
  const summary=lineupConfirmationSummary(replies)
  if(!replies.sharedLineup||!summary.checked)throw Error('Reload the match to check assignment confirmations.')
- const waiting=summary.rows.filter(row=>row.status==='awaiting')
+ const waiting=lineupConfirmationRecipients(replies,owner)
  if(!waiting.length)return null
  const message=`Assignment check for ${matchLabel}\n\n${waiting.map(row=>row.name).join(', ')} — please open Team → Next match to confirm your published court assignment or request a change.\n\nIf you can’t play, update Can you play? too.`
  if(message.length>2400)throw Error('This reminder is too long for one chat message. Review the assignment responses instead.')
@@ -84,6 +84,10 @@ export function lineupAssignmentFollowups(replies:TeamMatchReplies){
  })
  rows.sort((a,b)=>Number(b.needsAttention)-Number(a.needsAttention))
  return {rows,attention:rows.filter(row=>row.needsAttention).length}
+}
+
+export function lineupConfirmationRecipients(replies:TeamMatchReplies,owner:string){
+ return lineupAssignmentFollowups(replies).rows.filter(row=>row.status==='awaiting'&&row.id!==owner)
 }
 
 export function lineupAvailabilityFollowup(replies:TeamMatchReplies,profileId:string,matchLabel:string){
@@ -133,10 +137,11 @@ function lineupFollowupsHtml(replies:TeamMatchReplies,owner:string,busy:boolean,
    <button type="button" class="secondary" data-assignment-view="all" aria-label="All assignments (${rows.length})" aria-pressed="${view==='all'}" ${busy?'disabled':''}>All (${rows.length})</button>
   </div>
   <p data-assignment-view-note aria-live="polite" aria-atomic="true">Showing ${shown} of ${rows.length} assignments.</p>
-  <ul class="team-lineup-confirmations" aria-label="Assignment responses">${rows.map(row=>`<li tabindex="-1" data-assignment-player="${html(row.id)}" data-assignment-court="${html(row.court)}" data-assignment-status="${row.status}" data-assignment-attention="${row.needsAttention}" ${view==='attention'&&!row.needsAttention?'hidden':''}><div><strong>${html(row.name)}</strong><span>${html(row.court)} · ${row.reason}</span><small>Availability · ${row.availability}</small></div>
-   ${row.status==='review'||row.needsAvailabilityReply||(row.status==='awaiting'&&row.id!==owner)?`<div class="team-lineup-followup-actions">
+  <ul class="team-lineup-confirmations" aria-label="Assignment responses">${rows.map(row=>`<li tabindex="-1" data-assignment-player="${html(row.id)}" data-assignment-court="${html(row.court)}" data-assignment-status="${row.status}" data-assignment-attention="${row.needsAttention}" ${view==='attention'&&!row.needsAttention?'hidden':''}><div><strong>${html(row.name)}${row.id===owner?' · You':''}</strong><span>${html(row.court)} · ${row.reason}</span><small>Availability · ${row.availability}</small></div>
+   ${row.status==='review'||row.needsAvailabilityReply||row.status==='awaiting'?`<div class="team-lineup-followup-actions">
     ${row.status==='review'?`<button type="button" class="secondary" data-review-lineup-player="${html(row.id)}" aria-label="Review court for ${html(row.name)}" ${busy?'disabled':''}>Review court</button>`:''}
-    ${row.status==='awaiting'&&row.id!==owner?`<button type="button" class="secondary" data-draft-player-confirmation="${html(row.id)}" aria-label="Draft confirmation reminder for ${html(row.name)}" ${busy?'disabled':''}>Ask to confirm</button>`:''}
+    ${row.status==='awaiting'?row.id===owner?`<button type="button" class="secondary" data-open-own-assignment aria-label="Review your assignment" ${busy?'disabled':''}>Your court</button>`:
+     `<button type="button" class="secondary" data-draft-player-confirmation="${html(row.id)}" aria-label="Draft confirmation reminder for ${html(row.name)}" ${busy?'disabled':''}>Ask to confirm</button>`:''}
     ${row.needsAvailabilityReply?row.id===owner?`<button type="button" class="secondary" data-open-assignment-availability ${busy?'disabled':''}>Update your reply</button>`:
      `<button type="button" class="secondary" data-draft-availability-followup="${html(row.id)}" aria-label="Draft follow-up for ${html(row.name)}" ${busy?'disabled':''}>Draft follow-up</button>`:''}
    </div>`:''}</li>`).join('')}</ul>
@@ -172,14 +177,15 @@ export function lineupPublicationHtml(replies:TeamMatchReplies|null,owner:string
  const assigned=Object.hasOwn(shared.names,owner),own=replies.lineupReply?.version===shared.version?replies.lineupReply:null
  const ownStatus=own?lineupReplyLabels[own.choice]:'Awaiting your confirmation'
  const summary=lineupConfirmationSummary(replies)
+ const waitingTeammates=captain?lineupConfirmationRecipients(replies,owner).length:0
  return `<section class="team-lineup-publication" aria-label="Published lineup"><h3 tabindex="-1">Published lineup</h3>
   ${captain?`<p>${summary.checked?`${summary.confirmed} of ${summary.rows.length} assignments confirmed`:'Reload the match to check confirmations.'}</p>
   ${summary.checked?`<dl class="team-lineup-confirmation-counts"><div><dt>To confirm</dt><dd>${summary.awaiting}</dd></div><div><dt>Needs review</dt><dd>${summary.review}</dd></div></dl>`:''}
   ${summary.unknown?`<p>${summary.unknown} ${summary.unknown===1?'assignment could':'assignments could'} not be checked. Reload the match before following up.</p>`:''}
   ${privateLineupNotice(replies,busy)}
-  ${summary.awaiting?'<p>Reminders open in team chat for review before you send.</p>':''}
+  ${waitingTeammates?'<p>Draft a team-chat reminder for teammates who haven’t confirmed.</p>':''}
   ${lineupFollowupsHtml(replies,owner,busy,responseView)}
-  ${summary.awaiting?`<button type="button" class="secondary" data-draft-confirmation-reminder ${busy?'disabled':''}>Remind all waiting (${summary.awaiting})</button>`:''}`:''}
+  ${waitingTeammates?`<button type="button" class="secondary" data-draft-confirmation-reminder ${busy?'disabled':''}>Remind teammates (${waitingTeammates})</button>`:''}`:''}
   ${!captain||assigned?ownSharedCourtHtml(shared,owner):''}
   ${assigned?`<p class="team-lineup-own-status" data-lineup-own-state="${replies.own?.choice==='out'?'out':own?.choice??'awaiting'}">${replies?.own?.choice==='out'?'You’re marked Out for this match.':ownStatus}</p>
   <p>Your availability · ${replies.own?teamReplyLabels[replies.own.choice]:'Not replied'}</p>

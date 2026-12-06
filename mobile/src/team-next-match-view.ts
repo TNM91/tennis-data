@@ -566,8 +566,8 @@ export function openTeamNextMatch(client:SupabaseClient,owner:string,room:TeamMa
    if(latest.sharedLineup?.version!==version){notice='The published lineup changed. Review the latest assignments before reminding your team.';return}
    const time=nextMatchTime(match)
    const matchLabel=`our match vs ${match.opponent} on ${formatCalendarDay(match.date,false)}${time?' at '+time:''}${match.facility?' ('+match.facility+')':''}`
-   const message=profileId?lineupPlayerConfirmationReminder(latest,profileId,matchLabel):lineupConfirmationReminder(latest,matchLabel)
-   if(!message){notice=profileId?'That player no longer needs a confirmation reminder. Review the latest replies.':'No checked assignments are awaiting confirmation. Review any remaining changes.';return}
+   const message=profileId?lineupPlayerConfirmationReminder(latest,profileId,matchLabel):lineupConfirmationReminder(latest,matchLabel,owner)
+   if(!message){notice=profileId?'That player no longer needs a confirmation reminder. Review the latest replies.':'No teammates are awaiting confirmation. Review any remaining changes.';return}
    if(!canDraftUpdate()){notice=draftNotice;return}
    dispose();onClose(changed,message,'lineup')
   }catch(cause){
@@ -904,6 +904,11 @@ export function openTeamNextMatch(client:SupabaseClient,owner:string,room:TeamMa
   }})
   dialog.querySelector<HTMLButtonElement>('[data-cancel-confirmation]')?.addEventListener('click',event=>{if(liveButton(event.currentTarget as HTMLButtonElement))cancelConfirmation()})
   dialog.querySelectorAll<HTMLButtonElement>('[data-lineup-reply]').forEach(button=>{button.onclick=()=>{if(liveButton(button))void reviewConfirmation(button.dataset.lineupReply as LineupReplyChoice)}})
+  dialog.querySelector<HTMLButtonElement>('[data-open-own-assignment]')?.addEventListener('click',event=>{
+   if(!liveButton(event.currentTarget as HTMLButtonElement)||!captain||!replies?.sharedLineup?.courts.some(court=>court.players.includes(owner)))return
+   const heading=dialog.querySelector<HTMLElement>('.team-own-court h3')
+   heading?.focus({preventScroll:true});heading?.scrollIntoView({block:'start'})
+  })
   dialog.querySelectorAll<HTMLButtonElement>('[data-open-own-availability],[data-open-assignment-availability]').forEach(button=>button.addEventListener('click',()=>{
    if(!active()||busy||pendingReply||pendingConfirmation)return
    returnFromOwnAvailability=true

@@ -3577,7 +3577,7 @@ for(const width of [320,390])test(`captain assignment follow-up view separates a
  await publication.getByRole('button',{name:'Needs attention (0)',exact:true}).click()
  await expect(rows.locator('li:visible')).toHaveCount(0)
  await expect(publication.locator('[data-assignment-empty]')).toHaveText('No follow-ups among the assignments shown.')
- await expect(publication.getByRole('button',{name:/^Remind all waiting \(\d+\)$/})).toHaveCount(0)
+ await expect(publication.getByRole('button',{name:/^Remind teammates \(\d+\)$/})).toHaveCount(0)
  await all.click()
  await page.evaluate(()=>{
   const fixture=(window as unknown as {manualScheduleFixture:{revision:string;publishedLineup:{version:string};savedLineup:unknown;lineupReplies:object}}).manualScheduleFixture
@@ -3628,7 +3628,7 @@ for(const width of [320,390])test(`captain assignment follow-ups target the righ
  await expect(match.getByRole('status')).toContainText('already outside your private lineup')
  await match.getByRole('button',{name:'Cancel edit',exact:true}).click()
  await expect(publication.getByRole('button',{name:'Review court for Casey',exact:true})).toBeFocused()
- await publication.getByRole('button',{name:/^Remind all waiting \(\d+\)$/}).click()
+ await publication.getByRole('button',{name:/^Remind teammates \(\d+\)$/}).click()
  await expect(match).toHaveCount(0)
  const composer=page.getByRole('textbox',{name:'Message your team',exact:true})
  await expect(composer).toHaveValue(/Assignment check[\s\S]*Riley — please open Team → Next match/)
@@ -4656,12 +4656,129 @@ type PlayerConfirmationFollowupFixture=AvailabilityFollowupFixture&{
  matchReads:{schedule:number;replies:number};holdNextReplies:boolean;releaseNextReplies:(()=>void)|null
 }
 
+type PlayingCaptainFixture=PlayerConfirmationFollowupFixture&{loseNextConfirmation:boolean;confirmationWrites:string[]}
+async function openPlayingCaptainAssignments(page:Page,width=390,{onlyCaptainWaiting=false,sameName=false}={}){
+ const result=await openCaptainAssignmentFollowups(page,width,false)
+ await page.evaluate(({onlyCaptainWaiting,sameName})=>{
+  const fixture=(window as unknown as {manualScheduleFixture:PlayingCaptainFixture}).manualScheduleFixture
+  const owner='11111111-1111-4111-8111-111111111111',riley='22222222-2222-4222-8222-222222222222'
+  fixture.extraPlayers.push({id:owner,name:sameName?'Riley':'Captain Quinn',choice:'in'})
+  fixture.publishedLineup!.courts.push({format:'singles',players:[owner]})
+  fixture.publishedLineup!.names[owner]=sameName?'Riley':'Captain Quinn'
+  fixture.savedLineup=structuredClone(fixture.publishedLineup);fixture.loseNextConfirmation=false
+  if(onlyCaptainWaiting)fixture.lineupReplies[riley]={id:'99999999-9999-4999-8999-999999999999',version:fixture.publishedLineup!.version,choice:'confirmed'}
+ },{onlyCaptainWaiting,sameName})
+ await result.open()
+ return result
+}
+
+for(const width of [320,390])test(`playing captain reviews and confirms their own assignment without a reminder at ${width}px`,async({page},info)=>{
+ const {match}=await openPlayingCaptainAssignments(page,width)
+ if(width===390)await page.setViewportSize({width,height:568})
+ const publication=match.getByRole('region',{name:'Published lineup',exact:true})
+ const ownRow=publication.locator('[data-assignment-player="11111111-1111-4111-8111-111111111111"]')
+ await expect(ownRow).toContainText('Captain Quinn · You')
+ await expect(publication.getByRole('button',{name:'Remind teammates (1)',exact:true})).toHaveCount(1)
+ await expect(ownRow.getByRole('button',{name:/Draft confirmation reminder/})).toHaveCount(0)
+ const shortcut=ownRow.getByRole('button',{name:'Review your assignment',exact:true})
+ await shortcut.scrollIntoViewIfNeeded()
+ expect(await shortcut.evaluate(el=>el.getBoundingClientRect().height>=44&&el.scrollWidth<=el.clientWidth)).toBe(true)
+ expect(await match.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true)
+ await page.screenshot({path:info.outputPath(`playing-captain-assignment-${width}.png`)})
+ const reads=await page.evaluate(()=>(window as unknown as {manualScheduleFixture:PlayingCaptainFixture}).manualScheduleFixture.matchReads)
+ await shortcut.click()
+ const ownCourt=publication.getByRole('region',{name:'Your shared court',exact:true})
+ await expect(ownCourt.getByRole('heading',{name:'Your court',exact:true})).toBeFocused()
+ await expect(ownCourt.getByRole('heading',{name:'Your court',exact:true})).toBeInViewport()
+ await expect(ownCourt).toContainText('Singles 2')
+ expect(await page.evaluate(()=>(window as unknown as {manualScheduleFixture:PlayingCaptainFixture}).manualScheduleFixture.matchReads)).toEqual(reads)
+ await expectNoAvailabilityFollowupWrites(page)
+ await match.getByRole('button',{name:'Confirm my assignment',exact:true}).click()
+ await expect(match.getByRole('heading',{name:'Confirm your assignment',exact:true})).toBeFocused()
+ await match.getByRole('button',{name:'Back to match',exact:true}).click()
+ await expect(match.getByRole('button',{name:'Confirm my assignment',exact:true})).toBeFocused()
+ await expectNoAvailabilityFollowupWrites(page)
+ await match.getByRole('button',{name:'Confirm my assignment',exact:true}).click()
+ await match.getByRole('button',{name:'Confirm assignment',exact:true}).click()
+ await expect(match.getByRole('heading',{name:'Assignment confirmed',exact:true})).toBeFocused()
+ await match.getByRole('button',{name:'Review match',exact:true}).click()
+ await expect(publication.getByRole('button',{name:'Review your assignment',exact:true})).toHaveCount(0)
+ expect(await page.evaluate(()=>(window as unknown as {manualScheduleFixture:PlayingCaptainFixture}).manualScheduleFixture.confirmationWrites)).toHaveLength(1)
+ expect(await page.evaluate(()=>(window as unknown as {firstPartyTeamFixture:{posts:string[]}}).firstPartyTeamFixture.posts)).toEqual([])
+})
+
+test('playing captain has no team reminder when only their own assignment is awaiting confirmation',async({page})=>{
+ const {match}=await openPlayingCaptainAssignments(page,390,{onlyCaptainWaiting:true})
+ const publication=match.getByRole('region',{name:'Published lineup',exact:true})
+ await expect(publication.getByRole('button',{name:/^Remind teammates/})).toHaveCount(0)
+ await expect(publication.getByRole('button',{name:'Review your assignment',exact:true})).toHaveCount(1)
+ await expect(publication.getByText('Draft a team-chat reminder for teammates who haven’t confirmed.',{exact:true})).toHaveCount(0)
+ await publication.getByRole('button',{name:'Review your assignment',exact:true}).click()
+ await expect(publication.getByRole('heading',{name:'Your court',exact:true})).toBeFocused()
+ await expectNoAvailabilityFollowupWrites(page)
+})
+
+test('playing captain group reminder names the same waiting teammate as the row and excludes the captain',async({page})=>{
+ const {match}=await openPlayingCaptainAssignments(page,390,{sameName:true})
+ const publication=match.getByRole('region',{name:'Published lineup',exact:true})
+ await expect(publication.locator('[data-assignment-player="11111111-1111-4111-8111-111111111111"]')).toContainText('Riley (1111) · You')
+ await expect(publication.locator('[data-assignment-player="22222222-2222-4222-8222-222222222222"]')).toContainText('Riley (2222)')
+ await publication.getByRole('button',{name:'Remind teammates (1)',exact:true}).click()
+ await expect(match).toHaveCount(0)
+ const composer=page.getByRole('textbox',{name:'Message your team',exact:true})
+ await expect(composer).toHaveValue(/Riley \(2222\) — please open Team → Next match/)
+ await expect(composer).not.toHaveValue(/Riley \(1111\)|Alex|Casey|Morgan/)
+ await expectNoAvailabilityFollowupWrites(page)
+})
+
+test('playing captain group reminder rechecks waiting teammates while keeping their own pending reply separate',async({page})=>{
+ const {match}=await openPlayingCaptainAssignments(page)
+ await page.evaluate(()=>{
+  const fixture=(window as unknown as {manualScheduleFixture:PlayingCaptainFixture}).manualScheduleFixture
+  const riley='22222222-2222-4222-8222-222222222222'
+  fixture.lineupReplies[riley]={id:'99999999-9999-4999-8999-999999999999',version:fixture.publishedLineup!.version,choice:'confirmed'}
+ })
+ await match.getByRole('button',{name:'Remind teammates (1)',exact:true}).click()
+ await expect(match.getByRole('status')).toContainText('No teammates are awaiting confirmation')
+ await expect(match.getByRole('button',{name:/^Remind teammates/})).toHaveCount(0)
+ await expect(match.getByRole('button',{name:'Review your assignment',exact:true})).toHaveCount(1)
+ await expectNoAvailabilityFollowupWrites(page)
+})
+
+test('playing captain assignment shortcut rejects disabled and detached controls',async({page})=>{
+ const {match}=await openPlayingCaptainAssignments(page)
+ const shortcut=await match.getByRole('button',{name:'Review your assignment',exact:true}).elementHandle()
+ await shortcut!.evaluate(el=>{(el as HTMLButtonElement).disabled=true;el.dispatchEvent(new MouseEvent('click',{bubbles:true}))})
+ await expect(match.getByRole('heading',{name:'Your court',exact:true})).not.toBeFocused()
+ await match.getByRole('button',{name:'Reload match',exact:true}).click()
+ const reads=await page.evaluate(()=>(window as unknown as {manualScheduleFixture:PlayingCaptainFixture}).manualScheduleFixture.matchReads)
+ await shortcut!.evaluate(el=>el.dispatchEvent(new MouseEvent('click',{bubbles:true})))
+ await expect(match.getByRole('heading',{name:'Next match',exact:true})).toBeFocused()
+ expect(await page.evaluate(()=>(window as unknown as {manualScheduleFixture:PlayingCaptainFixture}).manualScheduleFixture.matchReads)).toEqual(reads)
+ await match.getByRole('button',{name:'Review your assignment',exact:true}).click()
+ await expect(match.getByRole('heading',{name:'Your court',exact:true})).toBeFocused()
+ await expectNoAvailabilityFollowupWrites(page)
+})
+
+test('playing captain confirmation still reviews a reschedule after the local court shortcut',async({page})=>{
+ const {match}=await openPlayingCaptainAssignments(page)
+ await match.getByRole('button',{name:'Review your assignment',exact:true}).click()
+ await page.evaluate(()=>{
+  const fixture=(window as unknown as {manualScheduleFixture:PlayingCaptainFixture}).manualScheduleFixture
+  fixture.revision='88888888-8888-4888-8888-888888888888';fixture.nextMatch!.time='20:00'
+ })
+ await match.getByRole('button',{name:'Confirm my assignment',exact:true}).click()
+ await expect(match.getByRole('status')).toContainText('The match or your assignment changed')
+ await expect(match.getByRole('heading',{name:'Confirm your assignment',exact:true})).toHaveCount(0)
+ await expectNoAvailabilityFollowupWrites(page)
+})
+
 async function openFailedConfirmationReminder(page:Page,width=390,wholeTeam=false){
  const result=await openCaptainAssignmentFollowups(page,width)
  await result.match.getByRole('button',{name:'All assignments (3)',exact:true}).click()
  const oldReload=await result.match.getByRole('button',{name:'Reload match',exact:true}).elementHandle()
  await page.evaluate(()=>{(window as unknown as {manualScheduleFixture:PlayerConfirmationFollowupFixture}).manualScheduleFixture.failReplies=true})
- if(wholeTeam)await result.match.getByRole('button',{name:'Remind all waiting (1)',exact:true}).click()
+ if(wholeTeam)await result.match.getByRole('button',{name:'Remind teammates (1)',exact:true}).click()
  else await result.match.getByRole('button',{name:'Draft confirmation reminder for Riley',exact:true}).click()
  await expect(result.match.getByRole('status')).toContainText('Availability couldn’t load')
  const readiness=result.match.getByRole('region',{name:'Match readiness',exact:true})
@@ -4700,14 +4817,14 @@ for(const width of [320,390])test(`captain reminder recovery returns to checked 
   .toEqual({schedule:reads.schedule+1,replies:reads.replies+1})
  await expectNoAvailabilityFollowupWrites(page)
  if(width===320){
-  await expect(publication.getByText('Reminders open in team chat for review before you send.',{exact:true})).toBeVisible()
-  await expect(publication.getByRole('button',{name:'Remind all waiting (1)',exact:true})).toHaveCount(1)
+  await expect(publication.getByText('Draft a team-chat reminder for teammates who haven’t confirmed.',{exact:true})).toBeVisible()
+  await expect(publication.getByRole('button',{name:'Remind teammates (1)',exact:true})).toHaveCount(1)
   await publication.getByRole('button',{name:'Draft confirmation reminder for Riley',exact:true}).click()
   await expect(match).toHaveCount(0)
   await expect(page.getByRole('textbox',{name:'Message your team',exact:true})).toHaveValue(/Riley · Singles 1/)
  }else{
   await expect(publication.locator('[data-assignment-player="22222222-2222-4222-8222-222222222222"]')).toHaveAttribute('data-assignment-status','confirmed')
-  await expect(publication.getByRole('button',{name:/^Remind all waiting/})).toHaveCount(0)
+  await expect(publication.getByRole('button',{name:/^Remind teammates/})).toHaveCount(0)
   await expect(publication.getByRole('button',{name:'Draft confirmation reminder for Riley',exact:true})).toHaveCount(0)
   await match.getByRole('button',{name:'Close',exact:true}).click()
   await expect(page.getByRole('textbox',{name:'Message your team',exact:true})).toHaveValue('')
@@ -4749,7 +4866,7 @@ for(const change of ['reschedule','cancellation'] as const)test(`captain reminde
  await expect(match.getByRole('status')).toContainText(change==='reschedule'?'The team schedule changed':'This match is no longer upcoming')
  await expect(match.getByRole('status')).toBeFocused()
  await expect(match.getByRole('button',{name:'Recheck assignments',exact:true})).toHaveCount(0)
- await expect(match.getByRole('button',{name:/Draft confirmation reminder for|^Remind all waiting/})).toHaveCount(0)
+ await expect(match.getByRole('button',{name:/Draft confirmation reminder for|^Remind teammates/})).toHaveCount(0)
  await match.getByRole('button',{name:'Close',exact:true}).click()
  await expect(page.getByRole('textbox',{name:'Message your team',exact:true})).toHaveValue('')
  await expectNoAvailabilityFollowupWrites(page)
@@ -4895,7 +5012,7 @@ test('captain confirmation reminders protect chat drafts and recheck publication
  const composer=page.getByRole('textbox',{name:'Message your team',exact:true})
  await composer.fill('Keep my draft')
  await open()
- await match.getByRole('button',{name:/^Remind all waiting \(\d+\)$/}).click()
+ await match.getByRole('button',{name:/^Remind teammates \(\d+\)$/}).click()
  await expect(match.getByRole('status')).toContainText('Finish your current chat draft')
  await match.getByRole('button',{name:'Close',exact:true}).click()
  await expect(composer).toHaveValue('Keep my draft');await composer.fill('')
@@ -4904,16 +5021,16 @@ test('captain confirmation reminders protect chat drafts and recheck publication
   const fixture=(window as unknown as {manualScheduleFixture:{publishedLineup:{version:string};lineupReplies:object}}).manualScheduleFixture
   fixture.publishedLineup.version='66666666-6666-4666-8666-666666666666';fixture.lineupReplies={}
  })
- await match.getByRole('button',{name:/^Remind all waiting \(\d+\)$/}).click()
+ await match.getByRole('button',{name:/^Remind teammates \(\d+\)$/}).click()
  await expect(match.getByRole('status')).toContainText('The published lineup changed')
  await page.evaluate(()=>{
   const fixture=(window as unknown as {manualScheduleFixture:{publishedLineup:{version:string};lineupReplies:object}}).manualScheduleFixture
   fixture.lineupReplies=Object.fromEntries(['10000000-0000-4000-8000-000000000001','22222222-2222-4222-8222-222222222222']
    .map(profile=>[profile,{id:profile,version:fixture.publishedLineup.version,choice:'confirmed'}]))
  })
- await match.getByRole('button',{name:/^Remind all waiting \(\d+\)$/}).click()
- await expect(match.getByRole('status')).toContainText('No checked assignments are awaiting confirmation')
- await expect(match.getByRole('button',{name:/^Remind all waiting \(\d+\)$/})).toHaveCount(0)
+ await match.getByRole('button',{name:/^Remind teammates \(\d+\)$/}).click()
+ await expect(match.getByRole('status')).toContainText('No teammates are awaiting confirmation')
+ await expect(match.getByRole('button',{name:/^Remind teammates \(\d+\)$/})).toHaveCount(0)
  await match.getByRole('button',{name:'Close',exact:true}).click()
  await expect(composer).toHaveValue('')
  expect(await page.evaluate(()=>(window as unknown as {firstPartyTeamFixture:{posts:string[]}}).firstPartyTeamFixture.posts)).toEqual([])

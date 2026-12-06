@@ -49,7 +49,7 @@ export function ownSharedCourtHtml(lineup: SavedTeamLineup | undefined, owner: s
  let singles = 0, doubles = 0
  const assignment = lineup.courts.map(court => ({court, label: court.format === 'singles' ? `Singles ${++singles}` : `Doubles ${++doubles}`}))
   .find(({court}) => court.players.includes(owner))
- return `<section class="team-own-court" aria-label="Your shared court"><h3>Your court</h3>${assignment ?
+ return `<section class="team-own-court" aria-label="Your shared court"><h3 tabindex="-1">Your court</h3>${assignment ?
   `<p><strong>${assignment.label}</strong>${assignment.court.format === 'doubles' ? `<span>Partner · ${assignment.court.players.filter(id => id !== owner).map(id => html(lineup.names[id] || 'Teammate')).join(' &amp; ')}</span>` : '<span>Singles</span>'}</p>` :
   '<p>You don’t have a court assignment in this shared plan. Check with your captain.</p>'}<p>From your captain’s shared lineup.</p></section>`
 }
