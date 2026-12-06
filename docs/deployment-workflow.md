@@ -117,13 +117,13 @@ All 230 tournament checks passed across the existing draw and Event day groups. 
 
 ## Next candidate: Event Day checks by phone engine
 
-Build 377 exposed the Match Day job's 20-minute limit: its original 122 readiness, 30 link and 12 connected-SQL checks passed, but Event Day was incomplete. A bounded retry passed, with both attempts retained. Before adding check-in regressions, the next source candidate splits Event Day by engine across existing jobs.
+Build 377 exposed the Match Day job's 20-minute limit: its original 122 readiness, 30 link and 12 connected-SQL checks passed, but Event Day was incomplete. A bounded retry passed, with both attempts retained. The queued check-in batch split Event Day by engine across existing jobs; the subsequent entry-management batch retains that split.
 
-- `Native Match Day readiness` retains all its original suites and runs the 45 Event Day Chromium cases with one worker and its unchanged 20-minute cap.
-- `Native Coach assessments (WebKit 3/3)` retains its original assessment shard and runs the 45 Event Day Safari cases using its already-installed WebKit engine, one worker and unchanged 25-minute cap.
-- The draw job retains 152 cases. The complete selection is 242 cases, preserving all 230 previous cases and adding 12 check-in checks. There remain 20 release gates, with no additional runners or browser installs. Both Event Day steps must pass before distribution.
+- `Native Match Day readiness` retains all its original suites and runs the **51 Event Day Chromium cases**, one worker and unchanged 20-minute cap.
+- `Native Coach assessments (WebKit 3/3)` retains its assessment shard and runs the **51 Event Day Safari cases** using its already-installed WebKit engine, one worker and unchanged 25-minute cap.
+- The draw job retains 152 cases. The complete selection is **254 cases**, including all 242 prior source cases and 12 new entry checks. There remain **20 release gates**, with no additional runners or browser installs. Both Event Day steps must pass before distribution.
 
-The planning estimate uses the observed 609 seconds before Event Day in the cancelled job and 291 seconds for the assessment shard, plus engine allowances of 200 seconds for Chromium and 700 seconds for Safari and 45 seconds for each of six new cases per engine. Estimates are **1,079/1,200 seconds** for Match Day and **1,261/1,500 seconds** for the assessment/Safari job. These are estimates, not hosted performance guarantees; the cancelled suite has no complete runtime. The next signed candidate still requires all full gates and measured timings. No cloud run is dispatched for this source batch. Evidence: `output/tournament-check-in-20261206/allocation-proof.json`.
+Reassessment includes all 12 queued check-in/entry cases per engine. Observed local runtime totals are 24.6 seconds in Chromium and 157.1 seconds in Safari. Allow twice those durations plus 60 seconds, with a 270-second floor; retain the original 609/291-second job baselines and 200/700-second original-engine allowances. Planning estimates are **1079/1200 seconds** for Match Day and **1366/1500 seconds** for the assessment/Safari job. These are local observations and planning allowances, not controlled hosted comparisons or guarantees; the earlier cancelled suite has no complete runtime. All full gates and current hosted timings are required before signing. No cloud run is dispatched for these source batches. Evidence: `output/tournament-entry-followup-20261206/allocation-proof.json`.
 
 ## Production Rule
 

@@ -222,6 +222,18 @@ Focused verification passes **42 unique phone-browser checks** across Chromium a
 
 Tournament browser selection retains all **230 previous cases** and adds 12, for **242** total. The draw job keeps 152 cases. Event Day runs 45 Chromium cases in the original Match Day job and 45 Safari cases in the existing Coach assessment 3/3 job. Every case is selected once, both phone engines are retained and all original readiness/assessment commands remain. There are still 20 gates, with unchanged workers/time limits and no additional runners or browser installs. The next release must verify both Event Day steps, not just the Match Day job. Evidence: `output/tournament-check-in-20261206/allocation-proof.json`.
 
+## Tournament entry follow-up (queued after TestFlight 377)
+
+Event day → Entries provides **All entries**, **Pending**, **Confirmed**, **Waitlisted** and **Withdrawn**, with counts for the selected division. Status and case/whitespace-insensitive search combine without another request. Status labels use readable names. Registration actions identify the exact registration UUID instead of its list position.
+
+Back from an unchanged form returns to that registration. Back from review keeps the edited fields, while a dirty-form exit still asks whether to keep or discard them. A discard performs the existing current-desk read, then returns to the entry or retained status filter. A confirmed promotion, withdrawal or partner change preserves search/status and returns to the current entry when visible; if the changed status/name removes it from the filtered list, focus returns to Entry status. A newly locked draw offers its current registration details without restoring an old edit action.
+
+Partner permission, eligibility/level checks, required organizer notes and draw-publication locks remain required. Lost replies use the existing receipt check without another POST. Hidden, detached, busy and obsolete controls cannot open another registration or bypass a lock; owner changes/disposal ignore late replies. The status survives view changes and resets on division change or desk close; the existing search reset on view changes remains. No API, schema, notification, polling, CSS or artwork changes are introduced.
+
+The synthetic desk validates writes with the production contract and updates the requested registration ID, including its derived partner display name. This makes reorder and multiple-registration checks meaningful. **54 unique phone-browser checks** pass in Chromium and WebKit: 12 new entry flows plus 42 prior checks. Full-project typechecking, focused lint and the internal first-party bundle pass; narrow-phone screenshots at 320px enlarged text and 390px were inspected. The first selector failure is retained; the corrected tests use the dropdown's exact accessible combobox role without changing assertions or deadlines. Physical-device acceptance and all hosted release gates remain required. Evidence: `output/tournament-entry-followup-20261206/verification-proof.json`.
+
+Tournament selection retains all 242 earlier source cases and adds 12, for **254** total: 152 draw cases, 51 Event Day Chromium cases and 51 Event Day Safari cases. The existing engine split, 20 jobs, workers and test limits remain unchanged. Both Event Day steps must pass before distribution. Evidence: `output/tournament-entry-followup-20261206/allocation-proof.json`.
+
 ## Deployment and verification
 
 Apply these migrations in order after existing native publication/scheduling migrations:

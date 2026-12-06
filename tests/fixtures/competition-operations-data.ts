@@ -1,6 +1,6 @@
 import type {ScenarioSend} from '../../mobile/src/captain-scenarios-data'
 import type {TournamentPlan} from '../../lib/native-tournament-plan-contract'
-import type {EventDay,EventDayWrite} from '../../lib/native-tournament-operations'
+import {readEventDayWrite,type EventDay} from '../../lib/native-tournament-operations'
 import type {ScheduleAcknowledgement} from '../../lib/native-schedule-acknowledgement'
 import {reviewedWeatherDelay,type WeatherContext,type WeatherWrite} from '../../lib/native-weather-delay'
 
@@ -27,11 +27,15 @@ export function competitionOperationsFixture(owner:string,plan:TournamentPlan,ev
   const base={ok:true,scope:'first-party',owner}
   let data:unknown
   if(u.pathname.endsWith('/tournaments/operations')){
-   if(write){const intent=write as EventDayWrite;control.writes.push(intent)
+   if(write){const intent=readEventDayWrite(write);control.writes.push(intent)
     if(!receipts.has(intent.request)){
      if(intent.action==='arrival'){day.arrivals=day.arrivals.filter(a=>a.name!==intent.name);day.arrivals.push({name:intent.name,checkedIn:intent.checkedIn})}
      if(intent.action==='court'){const m=plan.matches.find(m=>m.id===intent.match)!;day.calls=[...day.calls.filter(call=>call.match!==m.id),{match:m.id,status:intent.status,a:m.a,b:m.b,slot:[m.date,m.time,m.court].join('|'),version:'v1'}]}
-     if(intent.action==='registration')Object.assign(day.entries[0],{status:intent.state,two:intent.partner,note:intent.note})
+     if(intent.action==='registration'){
+      const entry=day.entries.find(entry=>entry.id===intent.id)
+      if(!entry)throw Error('Synthetic registration target not found.')
+      Object.assign(entry,{status:intent.state,two:intent.partner,note:intent.note,name:[entry.one,intent.partner].filter(Boolean).join(' / ')})
+     }
      receipts.add(intent.request);revision()
     }
     day.receipt=intent.request

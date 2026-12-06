@@ -73,6 +73,78 @@ const organizerTournamentQueueTraffic=(page:Page)=>page.evaluate(()=>{
  return {reads:fixture.state.calls,writes:fixture.operations.control.writes.length}
 })
 
+const deskEntryIds={morgan:'10000000-0000-4000-8000-000000000008',casey:'10000000-0000-4000-8000-000000000012',riley:'10000000-0000-4000-8000-000000000014',sam:'10000000-0000-4000-8000-000000000016'}
+async function openEntryDesk(page:Page,width=390){
+ await page.setViewportSize({width,height:720});const plan=await operationsPlan(page)
+ if(width===390)await page.addStyleTag({content:':root{font-size:16px!important}'})
+ await page.evaluate(ids=>{
+  const day=(window as unknown as {tournamentFixture:{operations:{day:EventDay}}}).tournamentFixture.operations.day,base=day.entries[0]
+  day.plan.divisions[0].status='open';day.plan.divisions[0].entries=4
+  day.entries=[{...base,id:ids.morgan},{...base,id:ids.casey,entryId:null,one:'Casey Court',name:'Casey Court',status:'pending'},{...base,id:ids.riley,entryId:null,one:'Riley Ace',two:'Drew Return',name:'Riley Ace / Drew Return',paired:true,status:'waitlisted'},{...base,id:ids.sam,entryId:null,one:'Sam Volley',name:'Sam Volley',status:'withdrawn'}]
+ },deskEntryIds)
+ await plan.getByRole('button',{name:'Event day & entries',exact:true}).click()
+ const desk=page.getByRole('dialog',{name:'Tournament event day',exact:true});await desk.getByRole('button',{name:'Entries',exact:true}).click()
+ return {plan,desk,filter:desk.getByRole('combobox',{name:'Entry status',exact:true}),search:desk.getByLabel('Find an entry or court'),rows:desk.locator('[data-desk-entry-row]:visible')}
+}
+
+for(const width of [320,390])test(`competition operations: entry desk status counts and search fit at ${width}px`,async({page},info)=>{
+ const {desk,filter,search,rows}=await openEntryDesk(page,width),before=await organizerTournamentQueueTraffic(page)
+ await expect(filter.getByRole('option')).toHaveText(['All entries (4)','Pending (1)','Confirmed (1)','Waitlisted (1)','Withdrawn (1)'])
+ for(const state of ['pending','confirmed','waitlisted','withdrawn']){await filter.selectOption(state);await expect(rows).toHaveCount(1)}
+ await filter.selectOption('waitlisted');await search.fill('  DREW   Return  ');await expect(rows).toHaveCount(1);await expect(rows).toContainText('Riley Ace / Drew Return')
+ await filter.selectOption('pending');await expect(rows).toHaveCount(0);await expect(desk.locator('[data-desk-empty]')).toHaveText('No entries match these filters.');await expect(desk.locator('[data-desk-filter-summary]')).toHaveText('Showing 0 of 4 entries.')
+ await desk.getByRole('button',{name:'Clear filters',exact:true}).click();await expect(filter).toBeFocused();await expect(search).toBeEmpty();await expect(rows).toHaveCount(4)
+ expect(await desk.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true);expect(await filter.evaluate(el=>el.getBoundingClientRect().height)).toBeGreaterThanOrEqual(44)
+ await desk.screenshot({path:info.outputPath(`tournament-entry-desk-${width}.png`)});expect(await organizerTournamentQueueTraffic(page)).toEqual(before)
+})
+
+test('competition operations: entry desk cancels to the same registration and keeps reviewed drafts until discard',async({page})=>{
+ test.setTimeout(45000)
+ const {desk,filter,search}=await openEntryDesk(page),manage=desk.getByRole('button',{name:'Manage entry Casey Court',exact:true})
+ await filter.selectOption('pending');await search.fill('Casey');const before=await organizerTournamentQueueTraffic(page)
+ await manage.click();await page.evaluate(()=>(window as unknown as {tournamentFixture:{back:()=>void}}).tournamentFixture.back());await expect(manage).toBeFocused();expect(await organizerTournamentQueueTraffic(page)).toEqual(before)
+ await manage.click();await desk.getByRole('combobox',{name:'Entry status',exact:true}).selectOption('confirmed');await desk.getByLabel('Note to player').fill('Eligibility checked for this division.');await desk.getByRole('checkbox').check();await desk.getByRole('button',{name:'Review entry change',exact:true}).click()
+ await desk.getByRole('button',{name:'Back',exact:true}).click();await expect(desk.getByLabel('Note to player')).toHaveValue('Eligibility checked for this division.');await expect(desk.getByRole('checkbox')).toBeChecked()
+ await desk.getByRole('button',{name:'Back',exact:true}).click();await expect(desk.getByRole('heading',{name:'Leave this change?',exact:true})).toBeVisible();await desk.getByRole('button',{name:'Keep change',exact:true}).click();await expect(desk.getByLabel('Note to player')).toHaveValue('Eligibility checked for this division.')
+ await desk.getByRole('button',{name:'Back',exact:true}).click();await desk.getByRole('button',{name:'Discard and refresh desk',exact:true}).click();await expect(manage).toBeFocused();await expect(filter).toHaveValue('pending');await expect(search).toHaveValue('Casey');expect(await operationWrites(page)).toBe(0)
+})
+
+test('competition operations: entry desk applies promotion and partner changes by ID through reordered registrations',async({page})=>{
+ test.setTimeout(45000)
+ const {desk,filter,search}=await openEntryDesk(page);await filter.selectOption('waitlisted');await search.fill('Riley')
+ await desk.getByRole('button',{name:'Manage entry Riley Ace / Drew Return',exact:true}).click();await desk.getByRole('combobox',{name:'Entry status',exact:true}).selectOption('confirmed');await desk.getByLabel('Note to player').fill('A place is available and eligibility is checked.');await desk.getByRole('checkbox').check();await desk.getByRole('button',{name:'Review entry change',exact:true}).click()
+ await page.evaluate(()=>(window as unknown as {tournamentFixture:{operations:{day:EventDay}}}).tournamentFixture.operations.day.entries.reverse());await desk.getByRole('button',{name:'Save reviewed change',exact:true}).click()
+ await expect(filter).toBeFocused();await expect(filter).toHaveValue('waitlisted');await expect(search).toHaveValue('Riley');await expect(desk.locator('[data-desk-entry-row]:visible')).toHaveCount(0);await expect(filter.getByRole('option',{name:'Confirmed (2)',exact:true})).toHaveCount(1)
+ await desk.getByRole('button',{name:'Clear filters',exact:true}).click();await search.fill('Drew');await desk.getByRole('button',{name:'Manage entry Riley Ace / Drew Return',exact:true}).click();await desk.getByLabel('Current partner').fill('Casey Court');await desk.getByLabel('Note to player').fill('Partner update requested and permitted.')
+ await desk.getByRole('button',{name:'Review entry change',exact:true}).click();await expect(desk.getByRole('alert')).toContainText('Confirm partner permission');expect(await operationWrites(page)).toBe(1)
+ await desk.getByLabel('Partner level (if changed)').selectOption('4.5');await desk.getByRole('checkbox').check();await desk.getByRole('button',{name:'Review entry change',exact:true}).click();await desk.getByRole('button',{name:'Save reviewed change',exact:true}).click()
+ await expect(filter).toBeFocused();await expect(search).toHaveValue('Drew');await expect(desk.locator('[data-desk-entry-row]:visible')).toHaveCount(0)
+ await desk.getByRole('button',{name:'Clear filters',exact:true}).click();await expect(desk.locator(`[data-desk-entry-row="${deskEntryIds.riley}"]`)).toContainText('Riley Ace / Casey Court');await expect(desk.locator(`[data-desk-entry-row="${deskEntryIds.casey}"] > span`)).toHaveText('Pending')
+ const writes=await page.evaluate(()=>(window as unknown as {tournamentFixture:{operations:{control:{writes:unknown[]}}}}).tournamentFixture.operations.control.writes)
+ expect(writes).toMatchObject([{action:'registration',id:deskEntryIds.riley,state:'confirmed',partner:'Drew Return',partnerRating:null},{action:'registration',id:deskEntryIds.riley,state:'confirmed',partner:'Casey Court',partnerRating:4.5,confirmed:true}])
+})
+
+test('competition operations: entry desk recovers a lost withdrawal receipt without writing twice',async({page})=>{
+ test.setTimeout(45000)
+ const {desk,filter,search}=await openEntryDesk(page);await filter.selectOption('pending');await search.fill('Casey');await desk.getByRole('button',{name:'Manage entry Casey Court',exact:true}).click();await desk.getByRole('combobox',{name:'Entry status',exact:true}).selectOption('withdrawn');await desk.getByLabel('Note to player').fill('Withdrawal requested by the player.');await desk.getByRole('button',{name:'Review entry change',exact:true}).click();await operationControl(page,{loseReply:true});await desk.getByRole('button',{name:'Save reviewed change',exact:true}).click()
+ await expect(desk.getByRole('alert')).toContainText('Lost response');expect(await operationWrites(page)).toBe(1);await expect(desk.getByRole('button',{name:'Retry same change',exact:true})).toBeDisabled()
+ await page.evaluate(()=>(window as unknown as {tournamentFixture:{operations:{day:EventDay}}}).tournamentFixture.operations.day.owner='different-account');await desk.getByRole('button',{name:'Check saved change',exact:true}).click();await expect(desk.getByRole('alert')).toContainText('account changed');await expect(desk.locator('[data-desk-entry-row]')).toHaveCount(0)
+ await page.evaluate(owner=>(window as unknown as {tournamentFixture:{operations:{day:EventDay}}}).tournamentFixture.operations.day.owner=owner,tournamentOwner);await desk.getByRole('button',{name:'Check saved change',exact:true}).click();await expect(filter).toBeFocused();await expect(filter).toHaveValue('pending');await expect(search).toHaveValue('Casey');await expect(filter.getByRole('option',{name:'Withdrawn (2)',exact:true})).toHaveCount(1);expect(await operationWrites(page)).toBe(1)
+})
+
+test('competition operations: entry desk ignores obsolete controls and returns to the current locked registration',async({page})=>{
+ test.setTimeout(45000)
+ const {plan,desk,filter,search}=await openEntryDesk(page),manage=desk.getByRole('button',{name:'Manage entry Casey Court',exact:true}),hidden=await manage.elementHandle();await filter.selectOption('confirmed');const before=await organizerTournamentQueueTraffic(page)
+ await hidden!.evaluate(el=>(el as HTMLButtonElement).click());await expect(desk.getByRole('heading',{name:'Manage entry',exact:true})).toHaveCount(0);expect(await organizerTournamentQueueTraffic(page)).toEqual(before)
+ await filter.selectOption('pending');await search.fill('Casey');const old=await filter.elementHandle();await manage.click();await old!.evaluate(el=>{(el as HTMLSelectElement).value='withdrawn';el.dispatchEvent(new Event('change',{bubbles:true}))});await desk.getByRole('button',{name:'Back',exact:true}).click();await expect(filter).toHaveValue('pending')
+ await desk.getByRole('button',{name:'Check-in',exact:true}).click();await desk.getByRole('button',{name:'Entries',exact:true}).click();await expect(filter).toHaveValue('pending')
+ await desk.getByRole('button',{name:'Back to draw',exact:true}).click();await plan.getByRole('button',{name:'Event day & entries',exact:true}).click();await desk.getByRole('button',{name:'Entries',exact:true}).click();await expect(filter).toHaveValue('all');await filter.selectOption('pending')
+ await operationControl(page,{hold:true});await desk.getByRole('button',{name:'Refresh',exact:true}).click();await expect(filter).toBeDisabled();await filter.evaluate(el=>{(el as HTMLSelectElement).value='withdrawn';el.dispatchEvent(new Event('change',{bubbles:true}))});await page.evaluate(()=>{const c=(window as unknown as {tournamentFixture:{operations:{control:{hold:boolean;release:()=>void}}}}).tournamentFixture.operations.control;c.hold=false;c.release()});await expect(filter).toBeEnabled();await expect(filter).toHaveValue('pending')
+ const stale=await manage.elementHandle();await manage.click();await desk.getByLabel('Note to player').fill('Unfinished organizer note.');await desk.getByRole('button',{name:'Back',exact:true}).click();await page.evaluate(()=>(window as unknown as {tournamentFixture:{operations:{day:EventDay}}}).tournamentFixture.operations.day.plan.divisions[0].status='scheduled');await desk.getByRole('button',{name:'Discard and refresh desk',exact:true}).click()
+ const row=desk.locator(`[data-desk-entry-row="${deskEntryIds.casey}"]`);await expect(row).toBeFocused();await expect(row).toContainText('The published field is locked.');await expect(desk.locator('[data-desk-entry]')).toHaveCount(0);await stale!.evaluate(el=>(el as HTMLButtonElement).click());await expect(desk.getByRole('heading',{name:'Manage entry',exact:true})).toHaveCount(0)
+ await operationControl(page,{hold:true});await desk.getByRole('button',{name:'Refresh',exact:true}).click();await expect(filter).toBeDisabled();await page.evaluate(()=>{const f=(window as unknown as {tournamentFixture:{state:{active:boolean};dispose:()=>void;operations:{control:{hold:boolean;release:()=>void}}}}).tournamentFixture;f.state.active=false;f.dispose();f.operations.control.hold=false;f.operations.control.release()});await expect(desk).toHaveCount(0);expect(await operationWrites(page)).toBe(0)
+})
+
 async function openCheckInDesk(page:Page,width=390,doubles=false){
  await page.setViewportSize({width,height:720});const plan=await operationsPlan(page)
  if(width===390)await page.addStyleTag({content:':root{font-size:16px!important}'})
@@ -499,7 +571,7 @@ test('competition operations: entry changes require review, preserve form on Bac
  await desk.getByRole('button',{name:'Save reviewed change'}).click()
  await expect(desk.getByRole('button',{name:'Retry same change'})).toBeDisabled()
  await desk.getByRole('button',{name:'Check saved change'}).click()
- await expect(desk).toContainText('waitlisted')
+ await expect(desk.locator('[data-desk-entry-row="10000000-0000-4000-8000-000000000008"] > span')).toHaveText('Waitlisted')
  expect(await operationWrites(page)).toBe(1)
  await page.evaluate(()=>{(window as unknown as {tournamentFixture:{operations:{day:{plan:{divisions:{status:string}[]}}}}}).tournamentFixture.operations.day.plan.divisions[0].status='scheduled'})
  await desk.getByRole('button',{name:'Refresh',exact:true}).click()
