@@ -28,6 +28,7 @@ const errors: Record<string, string> = {
 }
 
 type ResultEditor = { match: TournamentMatch; draft: Omit<TournamentScore, 'side'> & { side: TournamentScore['side'] | '' } }
+type SlotDraft = { date: string; time: string; court: string }
 
 export function openTournamentPlan(
   client: SupabaseClient, owner: string, event: string, current: () => boolean, send: ScenarioSend,
@@ -38,6 +39,9 @@ export function openTournamentPlan(
   dialog.setAttribute('aria-labelledby', 'tournament-plan-title')
   let plan: TournamentPlan | null = null
   let editor: TournamentMatch | null = null
+  let slotDraft: SlotDraft | null = null, slotOriginal: SlotDraft | null = null
+  let lastSlotField: HTMLInputElement | null = null, slotReturnScroll = 0
+  let slotExit: { dialog: HTMLDialogElement; keep: () => void } | null = null
   let resultEditor: ResultEditor | null = null
   let review: ReturnType<typeof openTournamentEntry> | null = null
   let delay:ReturnType<typeof openWeatherDelay>|null=null
@@ -53,10 +57,45 @@ export function openTournamentPlan(
   const active = () => !disposed && current()
   const focus = (selector: string) => dialog.querySelector<HTMLElement>(selector)?.focus({ preventScroll: true })
   const top = () => { dialog.scrollTop = 0 }
+  const liveControl = (control: HTMLElement) => active() && !busy && !slotExit && control.isConnected && dialog.contains(control)
+  const clearSlotDraft = () => { slotDraft = null; slotOriginal = null; lastSlotField = null }
+  const slotChanged = () => Boolean(slotDraft && slotOriginal && (['date', 'time', 'court'] as const).some(key => slotDraft![key] !== slotOriginal![key]))
+
+  function requestSlotExit(action: 'back' | 'refresh') {
+    if (!editor || pending || !slotChanged()) return false
+    if (!active() || busy || slotExit) return true
+    const prompt = document.createElement('dialog'), scroll = dialog.scrollTop
+    const field = lastSlotField?.isConnected ? lastSlotField : dialog.querySelector<HTMLInputElement>(`[data-plan-form] [name="${CSS.escape(lastSlotField?.name || 'court')}"]`)
+    const start = lastSlotField?.selectionStart ?? field?.selectionStart ?? null, end = lastSlotField?.selectionEnd ?? field?.selectionEnd ?? null
+    prompt.className = 'captain-lineup-dialog competitions-dialog tournament-slot-discard'
+    prompt.setAttribute('aria-label', 'Unsaved time and court')
+    prompt.innerHTML = `<h2>${action === 'refresh' ? 'Refresh the draw?' : 'Discard changes?'}</h2><p>Your time and court edits haven’t been saved.${action === 'refresh' ? ' Discard them and load the current draw?' : ''}</p><button type="button" data-slot-keep>Keep editing</button><button type="button" class="secondary" data-slot-discard>${action === 'refresh' ? 'Discard and refresh' : 'Discard changes'}</button>`
+    const currentPrompt = () => active() && slotExit?.dialog === prompt && prompt.isConnected && dialog.contains(prompt)
+    const keep = () => {
+      if (!currentPrompt()) return
+      prompt.remove(); slotExit = null; dialog.scrollTop = scroll
+      if (field?.isConnected && !field.disabled) {
+        field.focus({ preventScroll: true })
+        if (field.type === 'text' && start !== null && end !== null) field.setSelectionRange(start, end)
+      } else focus('[data-plan-refresh]')
+    }
+    slotExit = { dialog: prompt, keep }
+    prompt.querySelector<HTMLButtonElement>('[data-slot-keep]')!.onclick = keep
+    prompt.querySelector<HTMLButtonElement>('[data-slot-discard]')!.onclick = () => {
+      if (!currentPrompt()) return
+      prompt.remove(); slotExit = null; clearSlotDraft()
+      if (action === 'back') back()
+      else { editor = null; void run(plan?.division, undefined, true) }
+    }
+    prompt.oncancel = event => { event.preventDefault(); keep() }
+    dialog.append(prompt); prompt.showModal(); prompt.querySelector<HTMLButtonElement>('[data-slot-keep]')!.focus()
+    return true
+  }
 
   function dispose() {
     if (disposed) return
     disposed = true
+    slotExit?.dialog.remove(); slotExit = null; clearSlotDraft()
     delay?.dispose()
     delay=null
     operations?.dispose()
@@ -70,20 +109,26 @@ export function openTournamentPlan(
   }
 
   function back() {
+    if (!active()) { dispose(); return true }
+    if (slotExit) { slotExit.keep(); return true }
     if (delay?.isOpen())return delay.back()
     if (operations?.isOpen())return operations.back()
     if (review?.isOpen()) return review.back()
     if (trophy?.isOpen()) return trophy.back()
     if (busy) return true
+    if (editor && requestSlotExit('back')) return true
     if (editor || resultEditor || confirm) {
+      const match = editor?.id
       editor = null
+      clearSlotDraft()
       resultEditor = null
       confirm = false
       pending = null
       notice = ''
       render()
-      top()
-      focus('h2')
+      const opener = match ? dialog.querySelector<HTMLButtonElement>(`[data-plan-edit="${CSS.escape(match)}"]`) : null
+      if (opener) { dialog.scrollTop = slotReturnScroll; opener.focus({ preventScroll: true }); opener.scrollIntoView({ block: 'nearest' }) }
+      else { top(); focus('h2') }
     } else dispose()
     return true
   }
@@ -128,7 +173,7 @@ export function openTournamentPlan(
   }
 
   async function run(division?: string, write?: TournamentPlanWrite, reload = false) {
-    if (!active() || busy) return
+    if (!active() || busy || slotExit) return
     busy = true
     notice = write ? 'Saving…' : 'Loading draw and courts…'
     error = false
@@ -138,6 +183,7 @@ export function openTournamentPlan(
       plan = await request(division, write)
       if (!active()) return
       editor = null
+      clearSlotDraft()
       resultEditor = null
       confirm = false
       pending = null
@@ -200,7 +246,7 @@ export function openTournamentPlan(
           'Players will see these pairings. Publishing closes entries for this division and locks its approved field.'}</p>
         <button type="button" data-plan-publish ${locked ? 'disabled' : ''}>Publish draw</button>
       </article></section>` : resultEditor ? resultForm(resultEditor, locked) :
-      editor ? matchForm(editor, plan, locked, matches.some(match => match.id === editor?.id && !!match.court)) : `
+      editor ? matchForm(editor, plan, locked, matches.some(match => match.id === editor?.id && !!match.court), slotDraft ?? undefined) : `
 ${!practice?'<button type="button" class="secondary" data-plan-operations>Event day & entries</button><button type="button" class="secondary" data-plan-delay>Weather delay</button>':''}
       <fieldset class="entry-fields"><legend>Division</legend><label>Choose division<select data-plan-division ${locked ? 'disabled' : ''}>
         ${plan.divisions.map(item => `<option value="${html(item.id)}"${division.id === item.id ? ' selected' : ''}>${html(item.name)}</option>`).join('')}
@@ -232,10 +278,10 @@ ${!practice?'<button type="button" class="secondary" data-plan-operations>Event 
       </article>`).join('')}</section>` : ''}
     ` : ''}`
 
-    dialog.querySelector('[data-plan-back]')?.addEventListener('click', back)
+    dialog.querySelector<HTMLButtonElement>('[data-plan-back]')?.addEventListener('click', event => { if (liveControl(event.currentTarget as HTMLButtonElement)) back() })
     dialog.querySelector<HTMLButtonElement>('[data-plan-delay]')?.addEventListener('click',click=>{if(!plan||busy||delay?.isOpen())return;delay=openWeatherDelay(client,owner,'tournament',event,active,send,click.currentTarget as HTMLButtonElement,changed=>{delay=null;if(active()&&changed)void run(plan?.division,undefined,true)})})
     dialog.querySelector<HTMLButtonElement>('[data-plan-operations]')?.addEventListener('click',click=>{if(!plan||busy||operations?.isOpen())return;operations=openTournamentOperations(client,owner,event,active,send,click.currentTarget as HTMLButtonElement,changed=>{operations=null;if(active()&&changed)void run(plan?.division,undefined,true)},plan.division)})
-    dialog.querySelector('[data-plan-refresh]')?.addEventListener('click', () => { void run(plan?.division, undefined, true) })
+    dialog.querySelector<HTMLButtonElement>('[data-plan-refresh]')?.addEventListener('click', event => { if (liveControl(event.currentTarget as HTMLButtonElement) && !requestSlotExit('refresh')) void run(plan?.division, undefined, true) })
     if (!plan || !division) return
     const base = { division: division.id, revision: plan.revision }
     dialog.querySelector<HTMLSelectElement>('[data-plan-division]')?.addEventListener('change', event => {
@@ -264,7 +310,11 @@ ${!practice?'<button type="button" class="secondary" data-plan-operations>Event 
     })
     dialog.querySelectorAll<HTMLButtonElement>('[data-plan-edit]').forEach(button => {
       button.onclick = () => {
+        if (!liveControl(button) || locked) return
         editor = matches.find(match => match.id === button.dataset.planEdit) ?? null
+        slotDraft = editor ? { date: editor.date || plan!.date, time: editor.time, court: editor.court } : null
+        slotOriginal = slotDraft ? { ...slotDraft } : null
+        lastSlotField = null; slotReturnScroll = dialog.scrollTop
         render()
         top()
         focus('h2')
@@ -319,10 +369,22 @@ ${!practice?'<button type="button" class="secondary" data-plan-operations>Event 
     }
     const form = dialog.querySelector<HTMLFormElement>('[data-plan-form]')
     if (form && editor) {
+      const matchId = editor.id
+      const currentForm = () => liveControl(form) && !locked && editor?.id === matchId && dialog.querySelector('[data-plan-form]') === form
+      const readDraft = () => {
+        const fields = new FormData(form)
+        slotDraft = { date: String(fields.get('date') ?? ''), time: String(fields.get('time') ?? ''), court: String(fields.get('court') ?? '') }
+      }
+      for (const name of ['input', 'change', 'focusin']) form.addEventListener(name, event => {
+        if (!currentForm()) return
+        const field = event.target
+        if (field instanceof HTMLInputElement && ['date', 'time', 'court'].includes(field.name)) { lastSlotField = field; readDraft() }
+      })
       const currentMatch = matches.find(match => match.id === editor?.id)
       form.onsubmit = event => {
         event.preventDefault()
-        if (!editor || locked) return
+        if (!editor || !currentForm()) return
+        readDraft()
         const fields = Object.fromEntries(new FormData(form))
         try {
           const slot = readTournamentSlot(fields)
@@ -332,8 +394,8 @@ ${!practice?'<button type="button" class="secondary" data-plan-operations>Event 
           formAlert('Choose a valid date, start time and court.')
         }
       }
-      if (currentMatch?.court) dialog.querySelector('[data-plan-clear]')?.addEventListener('click', () => {
-        void run(division.id, { ...base, action: 'slot', match: currentMatch.id, slot: null })
+      if (currentMatch?.court) dialog.querySelector<HTMLButtonElement>('[data-plan-clear]')?.addEventListener('click', event => {
+        if (liveControl(event.currentTarget as HTMLButtonElement) && !locked) void run(division.id, { ...base, action: 'slot', match: currentMatch.id, slot: null })
       })
     }
     dialog.querySelector('[data-plan-retry]')?.addEventListener('click', () => {
@@ -348,12 +410,12 @@ ${!practice?'<button type="button" class="secondary" data-plan-operations>Event 
   return { dispose, back, isOpen: () => !disposed }
 }
 
-function matchForm(match: TournamentMatch, plan: TournamentPlan, locked: boolean, canClear: boolean) {
+function matchForm(match: TournamentMatch, plan: TournamentPlan, locked: boolean, canClear: boolean, draft: SlotDraft = { date: match.date || plan.date, time: match.time, court: match.court }) {
   return `<form data-plan-form>
     <fieldset class="entry-fields" ${locked ? 'disabled' : ''}><legend>${html(match.a)} vs ${html(match.b)}</legend>
-      <label>Date<input type="date" name="date" min="${html(plan.date)}" value="${html(match.date || plan.date)}" required></label>
-      <label>Start time<input type="time" name="time" value="${html(match.time)}" required></label>
-      <label>Court<input type="text" name="court" value="${html(match.court)}" maxlength="40" placeholder="Court 1" required></label>
+      <label>Date<input type="date" name="date" min="${html(plan.date)}" value="${html(draft.date)}" required></label>
+      <label>Start time<input type="time" name="time" value="${html(draft.time)}" required></label>
+      <label>Court<input type="text" name="court" value="${html(draft.court)}" maxlength="40" placeholder="Court 1" required></label>
     </fieldset>
     <button type="submit" ${locked ? 'disabled' : ''}>Save time and court</button>
     ${canClear ? `<button type="button" class="secondary" data-plan-clear ${locked ? 'disabled' : ''}>Clear assignment</button>` : ''}

@@ -565,6 +565,70 @@ test('publish checkout recovers a verified sandbox purchase after a lost reply',
  await expect(publish.getByRole('button',{name:'View tournament'})).toHaveCount(0)
  expect(await read()).toEqual({purchases:2,finishes:1})
 })
+async function openTournamentSlotDraft(page:Page,width=390){
+ await page.setViewportSize({width,height:720});const plan=await operationsPlan(page)
+ if(width===390)await page.addStyleTag({content:':root{font-size:16px!important}'})
+ const opener=plan.locator('[data-plan-edit]').first();await opener.click()
+ const editor=page.getByRole('dialog',{name:'Assign match',exact:true})
+ await expect(editor.getByLabel('Court',{exact:true})).toHaveValue('Court 1')
+ return {editor,plan,opener,prompt:page.getByRole('dialog',{name:'Unsaved time and court',exact:true})}
+}
+const tournamentSlotTraffic=(page:Page)=>page.evaluate(()=>{
+ const state=(window as unknown as {tournamentFixture:{state:{calls:number;planWrites:unknown[]}}}).tournamentFixture.state
+ return {readsAndWrites:state.calls,writes:state.planWrites}
+})
+
+for(const width of [320,390])test(`tournament schedule draft: Back keeps incomplete fields, focus and cursor at ${width}px`,async({page},info)=>{
+ const {editor,prompt}=await openTournamentSlotDraft(page,width),court=editor.getByLabel('Court',{exact:true})
+ await editor.getByLabel('Date',{exact:true}).fill('');await editor.getByLabel('Start time').fill('');await court.fill('Court 2 draft')
+ await court.evaluate(el=>{(el as HTMLInputElement).setSelectionRange(6,11)})
+ const before=await tournamentSlotTraffic(page);await editor.getByRole('button',{name:'Back to draw',exact:true}).click()
+ await expect(prompt.getByRole('button',{name:'Keep editing',exact:true})).toBeFocused();expect(await prompt.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true)
+ await prompt.screenshot({path:info.outputPath(`tournament-slot-discard-${width}.png`)})
+ await prompt.getByRole('button',{name:'Keep editing',exact:true}).click();await expect(court).toHaveValue('Court 2 draft');await expect(court).toBeFocused();await expect(editor.getByLabel('Date',{exact:true})).toBeEmpty();await expect(editor.getByLabel('Start time')).toBeEmpty()
+ expect(await court.evaluate(el=>[(el as HTMLInputElement).selectionStart,(el as HTMLInputElement).selectionEnd])).toEqual([6,11]);expect(await tournamentSlotTraffic(page)).toEqual(before)
+})
+
+test('tournament schedule draft: untouched and reverted forms return directly to the same assignment',async({page})=>{
+ const {editor,plan,opener,prompt}=await openTournamentSlotDraft(page)
+ const before=await tournamentSlotTraffic(page);await editor.getByRole('button',{name:'Back to draw',exact:true}).click();await expect(prompt).toHaveCount(0);await expect(opener).toBeFocused()
+ await opener.click();await editor.getByLabel('Court',{exact:true}).fill('Court 2');await editor.getByLabel('Court',{exact:true}).fill('Court 1');await editor.getByRole('button',{name:'Back to draw',exact:true}).click();await expect(prompt).toHaveCount(0);await expect(opener).toBeFocused();expect(await tournamentSlotTraffic(page)).toEqual(before);await expect(plan).toBeVisible()
+})
+
+test('tournament schedule draft: Refresh keeps edits until explicit discard and makes one read without a save',async({page})=>{
+ const {editor,plan,opener,prompt}=await openTournamentSlotDraft(page);await editor.getByLabel('Court',{exact:true}).fill('Court 2');await editor.getByLabel('Start time').fill('11:00')
+ const before=await tournamentSlotTraffic(page);await editor.getByRole('button',{name:'Refresh',exact:true}).click();await expect(prompt).toContainText('load the current draw');await prompt.getByRole('button',{name:'Keep editing',exact:true}).click();await expect(editor.getByLabel('Court',{exact:true})).toHaveValue('Court 2');expect(await tournamentSlotTraffic(page)).toEqual(before)
+ await editor.getByRole('button',{name:'Refresh',exact:true}).click();await prompt.getByRole('button',{name:'Discard and refresh',exact:true}).click();await expect(opener).toBeEnabled();await expect(plan).toBeVisible()
+ expect(await tournamentSlotTraffic(page)).toEqual({readsAndWrites:before.readsAndWrites+1,writes:[]});await opener.click();await expect(editor.getByLabel('Court',{exact:true})).toHaveValue('Court 1');await expect(editor.getByLabel('Start time')).toHaveValue('10:00')
+})
+
+test('tournament schedule draft: native Back and Escape keep the edited assignment while a discard choice is open',async({page})=>{
+ const {editor,prompt}=await openTournamentSlotDraft(page);await editor.getByLabel('Court',{exact:true}).fill('Court 2')
+ const before=await tournamentSlotTraffic(page);await editor.getByRole('button',{name:'Back to draw',exact:true}).click();await expect(prompt).toBeVisible();await page.evaluate(()=>(window as unknown as {tournamentFixture:{back:()=>void}}).tournamentFixture.back());await expect(prompt).toHaveCount(0);await expect(editor.getByLabel('Court',{exact:true})).toBeFocused()
+ await page.keyboard.press('Escape');await expect(prompt).toBeVisible();await page.keyboard.press('Escape');await expect(prompt).toHaveCount(0);await expect(editor.getByLabel('Court',{exact:true})).toHaveValue('Court 2');expect(await tournamentSlotTraffic(page)).toEqual(before)
+})
+
+test('tournament schedule draft: detached forms and old discard controls cannot change or submit a later edit',async({page})=>{
+ const {editor,opener,prompt}=await openTournamentSlotDraft(page),oldForm=await editor.locator('[data-plan-form]').elementHandle()
+ await editor.getByLabel('Court',{exact:true}).fill('Court 2');await editor.getByRole('button',{name:'Back to draw',exact:true}).click();const oldDiscard=await prompt.locator('[data-slot-discard]').elementHandle();await prompt.getByRole('button',{name:'Discard changes',exact:true}).click();await expect(opener).toBeFocused()
+ await opener.click();await editor.getByLabel('Court',{exact:true}).fill('Court 3');const before=await tournamentSlotTraffic(page)
+ await oldForm!.evaluate(el=>el.dispatchEvent(new Event('submit',{bubbles:true,cancelable:true})));await expect(editor.getByLabel('Court',{exact:true})).toHaveValue('Court 3');expect(await tournamentSlotTraffic(page)).toEqual(before)
+ await editor.getByRole('button',{name:'Back to draw',exact:true}).click();await oldDiscard!.evaluate(el=>(el as HTMLButtonElement).click());await expect(prompt).toBeVisible();await prompt.getByRole('button',{name:'Keep editing',exact:true}).click();await expect(editor.getByLabel('Court',{exact:true})).toHaveValue('Court 3');expect(await tournamentSlotTraffic(page)).toEqual(before)
+})
+
+test('tournament schedule draft: declined saves keep fields and the unchanged same-write retry still recovers a lost reply',async({page})=>{
+ const {editor,plan,prompt}=await openTournamentSlotDraft(page),court=editor.getByLabel('Court',{exact:true})
+ await court.fill('Court 9');await editor.getByLabel('Start time').fill('11:00');await editor.getByRole('button',{name:'Save time and court',exact:true}).click();await expect(editor.getByRole('alert')).toContainText('already booked')
+ await editor.getByRole('button',{name:'Back to draw',exact:true}).click();await prompt.getByRole('button',{name:'Keep editing',exact:true}).click();await expect(court).toHaveValue('Court 9');await expect(editor.getByLabel('Start time')).toBeFocused();await expect(editor.getByLabel('Start time')).toHaveValue('11:00')
+ await court.fill('Court 2');await editor.getByRole('button',{name:'Save time and court',exact:true}).click();await expect(editor.getByRole('alert')).toContainText('Couldn’t confirm the save');await expect(prompt).toHaveCount(0);await editor.getByRole('button',{name:'Retry save',exact:true}).click();await expect(plan.getByRole('status')).toContainText('Court assignment saved')
+ const traffic=await tournamentSlotTraffic(page);expect(traffic.writes).toHaveLength(3);expect(traffic.writes[1]).toEqual(traffic.writes[2]);await expect(plan.locator('[data-plan-form]')).toHaveCount(0)
+})
+
+test('tournament schedule draft: disposing the tournament clears the prompt and old actions cannot reopen or save it',async({page})=>{
+ const {editor,prompt}=await openTournamentSlotDraft(page);await editor.getByLabel('Court',{exact:true}).fill('Court 2');await editor.getByRole('button',{name:'Back to draw',exact:true}).click();const old=await prompt.locator('[data-slot-discard]').elementHandle(),before=await tournamentSlotTraffic(page)
+ await page.evaluate(()=>(window as unknown as {tournamentFixture:{dispose:()=>void}}).tournamentFixture.dispose());await expect(prompt).toHaveCount(0);await old!.evaluate(el=>(el as HTMLButtonElement).click());await expect(prompt).toHaveCount(0);await expect(page.locator('[data-plan-form]')).toHaveCount(0);expect(await tournamentSlotTraffic(page)).toEqual(before)
+})
+
 test('Tournament Desk publishes a draw and recovers a court assignment after a lost reply', async ({ page }) => {
  await page.setViewportSize({ width: 320, height: 720 })
  const directory = await open(page, 'plan')

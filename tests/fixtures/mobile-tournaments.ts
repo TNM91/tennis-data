@@ -15,7 +15,7 @@ import {buildSingleEliminationPreview} from '../../lib/tournament-draw'
 import type {TiqTournamentMatchResult} from '../../lib/tiq-tournament-registry'
 import type {TournamentTrophy, TournamentTrophyWrite} from '../../lib/native-tournament-trophy-contract'
 const mode=new URL(location.href).searchParams.get('view')||''
-const state={owner,active:true,offline:false,delay:false,calls:0,entryPosts:0,entrySaved:false,entryLostReply:false,entryConflict:false,decisionSaved:false,declined:false,removeEntrant:false,prependStanding:false,removeGroup:false,withholdDraw:false,reorderCards:false,release:()=>{}}
+const state={owner,active:true,offline:false,delay:false,calls:0,planWrites:[] as TournamentPlanWrite[],entryPosts:0,entrySaved:false,entryLostReply:false,entryConflict:false,decisionSaved:false,declined:false,removeEntrant:false,prependStanding:false,removeGroup:false,withholdDraw:false,reorderCards:false,release:()=>{}}
 const pass={entry:'approved',court:'1',date:'2026-11-15',time:'10:00',drawUnavailable:false,knockout:false,calendarMissing:false,calendarReads:0,calendarWrites:0,divisionVenue:'',divisionAddress:''}
 const tournamentDraft = {
  saved: null as SavedTournamentDraft | null, prepared: null as string | null, writes: [] as string[], loseReply: false,
@@ -105,6 +105,7 @@ const send:ScenarioSend=async o=>{
    contenders:champion?[champion]:[],tied:false,revision:plan.revision,award}}
  }else if(u.pathname.endsWith('/tournaments/plan')){
   const write=o.data as TournamentPlanWrite|undefined
+  if(write)state.planWrites.push(structuredClone(write))
   if(write?.action==='publish'){
    plan.divisions[0].status='scheduled';plan.revision='2'.repeat(32)
   }else if(write?.action==='slot'){

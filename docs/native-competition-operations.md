@@ -132,6 +132,18 @@ Both views use the existing navy field colors, readable count summaries and 44px
 
 Focused local verification covers both phone engines, enlarged 320px and normal 390px layouts, combined search/status filters, zero-result recovery, disabled/detached controls, removed coordinator access, reminder feedback, refreshes, scorecard return and reviewed/lost-reply court calls. Full release verification and signed packaging remain required before the next beta; these changes are queued after build 374. Apple’s public review was not edited. Evidence: `output/organizer-work-queues-20261206/verification-proof.json`.
 
+## Protect unfinished tournament court assignments (queued after TestFlight 374)
+
+Tournament scheduling now follows the league editor’s **Keep editing** / **Discard changes** pattern. Back asks before leaving changed date, time or court fields. Refresh offers **Discard and refresh** before replacing edits with the current draw. Untouched or fully reverted forms leave immediately.
+
+Keeping edits preserves incomplete values, the last focused field, text selection and the editor’s scroll position. Native Back or Escape cancels an open discard choice and returns to editing. Returning to the draw restores the same assignment action. Drafts stay in memory and clear when the tournament closes; old forms and discard controls cannot submit or replace a later edit.
+
+Existing explicit save, deterministic error handling, same-write retry after a lost reply and result editing remain in place. Keeping, discarding or returning from a draft adds no save or message. An explicitly confirmed refresh uses the existing single draw read. This change reuses existing navy/lime dialog controls without new artwork, styles, API, schema, permissions, polling or paid services. It is queued with the organizer filters after TestFlight 374; full release gates and signed packaging are still required before the next beta. Apple’s public review was not edited.
+
+Focused Chromium/WebKit checks cover enlarged 320px and normal 390px prompts, incomplete values, caret/focus return, untouched/reverted forms, refresh, native Back/Escape, deterministic save rejection, lost replies, disposal and detached controls. The existing draw-publication and played/walkover/retirement result flows are included as regressions. Evidence: `output/tournament-slot-drafts-20261206/verification-proof.json`.
+
+All 20 unique phone-browser checks pass, alongside full-project typechecking, focused lint and the internal first-party bundle. Two initial focus assertions expected Court even though Start time was edited last; the corrected last-field assertions passed in both engines, with both reports retained. The complete tournament selection is now 170 cases, including both queued batches. Build 374’s tournament job took 780 seconds under its unchanged 1,200-second cap. Scaling its measured test time by case count estimates 904 seconds for the queued selection, but does not account for case complexity or runner variation; measure the complete candidate before signing. No runner, timeout, worker, coverage or retry setting was changed. Planning evidence: `output/tournament-slot-drafts-20261206/capacity-note.json`.
+
 ## Deployment and verification
 
 Apply these migrations in order after existing native publication/scheduling migrations:
