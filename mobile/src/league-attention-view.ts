@@ -13,6 +13,14 @@ const reasonLabel = (row: LeagueAttentionRow) => needsCorrection(row) ? 'Correct
 export type LeagueAttentionFilter = 'all' | 'missing' | 'corrections'
 const attentionFilters: Record<LeagueAttentionFilter, string> = { all: 'All follow-ups', missing: 'Missing scores', corrections: 'Corrections' }
 
+export function leagueAttentionReturnTarget(host: HTMLElement, matchId: string) {
+  const section = host.querySelector<HTMLElement>('.competition-attention')
+  if (!section) return null
+  const button = section.querySelector<HTMLButtonElement>(`[data-attention-scorecard="${CSS.escape(matchId)}"]`)
+  if (button && !button.disabled && !button.closest('[hidden]')) return button
+  return section.querySelector<HTMLElement>('[data-league-attention-filter]') ?? section.querySelector<HTMLElement>('h3')
+}
+
 export function bindLeagueAttentionFilter(host: HTMLElement, current: () => boolean, apply: (filter: LeagueAttentionFilter) => void) {
   const select = host.querySelector<HTMLSelectElement>('[data-league-attention-filter]')
   if (!select) return
@@ -72,7 +80,7 @@ export function leagueAttentionHtml(rows: LeagueAttentionRow[], fixtures: Readon
     </article></li>`]
   })
   return `<section class="competition-attention" aria-label="Needs attention">
-    <h3>Needs attention</h3>
+    <h3 tabindex="-1">Needs attention</h3>
     ${cards.length || filter !== 'all' ? `<label>Follow-up status<select data-league-attention-filter>${Object.entries(attentionFilters).map(([value, label]) => `<option value="${value}" ${filter === value ? 'selected' : ''}>${label} (${count(value as LeagueAttentionFilter)})</option>`).join('')}</select></label><p aria-live="polite" aria-atomic="true" data-attention-filter-summary>Showing ${count(filter)} of ${available.length} loaded follow-ups.</p><p data-attention-filter-empty ${count(filter) ? 'hidden' : ''}>No follow-ups match this status. Choose All follow-ups to see the current list.</p>` : ''}
     ${cards.length ? `<ol role="list">${cards.join('')}</ol>` : filter !== 'all' ? '' :
       `<p>No missing scores or open corrections${moreFixtures ? ' in the loaded matches' : ''}.</p>`}
@@ -84,7 +92,7 @@ export async function remindLeagueCaptains(client: SupabaseClient, owner: string
   leagueId: string, row: LeagueAttentionRow, button: HTMLButtonElement, timeZone: string,
   saveCooldown: (nextReminderAt: string) => void, send: ScenarioSend = request => CapacitorHttp.request(request)) {
   const feedback = button.parentElement?.querySelector('[data-reminder-status]')
-  if (button.disabled || !feedback || !current()) return
+  if (button.disabled || !button.isConnected || button.closest('[hidden]') || !feedback || !current()) return
   button.disabled = true
   feedback.textContent = 'Sending reminder…'
   let keepDisabled = false

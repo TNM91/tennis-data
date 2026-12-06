@@ -7892,8 +7892,7 @@ test('first-party league score review returns corrections and updates standings 
  await review()
  await score.getByRole('button',{name:'Approve score',exact:true}).click()
  await expect(score.getByText('Score approved. League standings are updated.',{exact:true})).toBeVisible()
- await score.getByRole('button',{name:'Back to score review',exact:true}).click()
- await score.getByRole('button',{name:'Back to league',exact:true}).click()
+ await score.getByRole('button',{name:'View updated standings',exact:true}).click()
  await expect(league.getByRole('button',{name:'Standings',exact:true})).toHaveAttribute('aria-pressed','true')
  await expect(league.locator('.competition-standings li').first()).toContainText('Rally Crew')
  await league.getByRole('button',{name:'Results',exact:true}).click()
@@ -7934,8 +7933,7 @@ test('individual Match Day approves a singles score and shows both player record
  await expect(scores.getByText('Walkover · Morgan Return')).toBeVisible()
  await scores.getByRole('button',{name:'Approve score'}).click()
  await expect(scores.getByText('Score approved. League standings are updated.')).toBeVisible()
- await scores.getByRole('button',{name:'Back to score review'}).click()
- await scores.getByRole('button',{name:'Back to league'}).click()
+ await scores.getByRole('button',{name:'View updated standings',exact:true}).click()
  await expect(tab('Standings')).toHaveAttribute('aria-pressed','true')
  const records=league.locator('.competition-standings .standing-row')
  await expect(records.nth(0)).toContainText('Morgan Return')
@@ -8006,6 +8004,50 @@ test('organizer league queue: detached filters cannot change a refreshed queue o
  await old!.evaluate(el=>{(el as HTMLSelectElement).value='missing';el.dispatchEvent(new Event('change',{bubbles:true}))});await expect(filter).toHaveValue('all');expect(await organizerLeagueQueueTraffic(page)).toEqual(before)
  await page.evaluate(()=>{(window as unknown as {scopedLeagueScore:{coordinator:boolean}}).scopedLeagueScore.coordinator=false});await league.getByRole('button',{name:'Refresh',exact:true}).click();await expect(queue).toHaveCount(0)
  const after=await organizerLeagueQueueTraffic(page);await old!.evaluate(el=>el.dispatchEvent(new Event('change',{bubbles:true})));await expect(queue).toHaveCount(0);expect(await organizerLeagueQueueTraffic(page)).toEqual(after)
+})
+
+for(const width of [320,390])test(`league review return: unchanged correction returns to its visible action without a read at ${width}px`,async({page})=>{
+ const {league,queue,filter}=await openOrganizerLeagueQueue(page,useFirstPartyNavigation,width)
+ await filter.selectOption('corrections');const opener=queue.getByRole('button',{name:/^Open scorecard/});await opener.click()
+ const score=page.locator('[aria-labelledby="league-scores-title"]');await expect(score.getByText('Corrections requested',{exact:true})).toBeVisible();const before=await organizerLeagueQueueTraffic(page)
+ await score.getByRole('button',{name:'Back to follow-ups',exact:true}).click();await expect(opener).toBeFocused();await expect(opener).toBeInViewport({ratio:1});await expect(filter).toHaveValue('corrections');await expect(league.getByRole('button',{name:'Overview',exact:true})).toHaveAttribute('aria-pressed','true');expect(await organizerLeagueQueueTraffic(page)).toEqual(before)
+})
+
+for(const width of [320,390])test(`league review return: a resolved correction focuses its retained empty filter at ${width}px`,async({page},info)=>{
+ const {league,queue,filter}=await openOrganizerLeagueQueue(page,useFirstPartyNavigation,width);await filter.selectOption('corrections');await queue.getByRole('button',{name:/^Open scorecard/}).click()
+ const score=page.locator('[aria-labelledby="league-scores-title"]');await expect(score.getByText('Corrections requested',{exact:true})).toBeVisible()
+ await page.evaluate(()=>{Object.assign((window as unknown as {scopedLeagueScore:{card:{state:string;note:string}}}).scopedLeagueScore.card,{state:'pending',note:''})});await score.getByRole('button',{name:'Reload',exact:true}).click();await score.getByRole('button',{name:'Approve score',exact:true}).click();await expect(score.getByText('Score approved. League standings are updated.',{exact:true})).toBeVisible()
+ const before=await organizerLeagueQueueTraffic(page);await score.getByRole('button',{name:'Return to follow-ups',exact:true}).click();await expect(filter).toBeFocused();await expect(filter).toBeInViewport({ratio:1});await expect(filter).toHaveValue('corrections');await expect(queue.locator('[data-attention-filter-empty]')).toBeVisible();await expect(queue.getByRole('listitem')).toHaveCount(0);await expect(league.getByRole('button',{name:'Overview',exact:true})).toHaveAttribute('aria-pressed','true')
+ const after=await organizerLeagueQueueTraffic(page);expect(after.reads).toBe(before.reads+1);expect(after.scores).toBe(1);expect(after.reminders).toBe(0);expect(await queue.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true);await queue.screenshot({path:info.outputPath(`league-correction-return-${width}.png`)})
+ await filter.selectOption('all');await expect(queue.getByRole('listitem')).toHaveCount(1);expect(await organizerLeagueQueueTraffic(page)).toEqual(after)
+})
+
+for(const lost of [false,true])test(`league review return: completed approvals return to the overview receipt${lost?' after an uncertain reply':''}`,async({page},info)=>{
+ const {league}=await openOrganizerLeagueQueue(page,useFirstPartyNavigation)
+ await page.evaluate(()=>{Object.assign((window as unknown as {scopedLeagueScore:{card:{state:string;note:string}}}).scopedLeagueScore.card,{state:'pending',note:''})});await league.getByRole('button',{name:'Refresh',exact:true}).click();await league.getByRole('button',{name:'Review scores (1)',exact:true}).click()
+ const score=page.locator('[aria-labelledby="league-scores-title"]');await score.getByRole('button',{name:'Review Baseline Aces vs Rally Crew',exact:true}).click()
+ if(lost)await page.evaluate(()=>{(window as unknown as {scopedLeagueScore:{lostScoreReply:boolean}}).scopedLeagueScore.lostScoreReply=true})
+ await score.getByRole('button',{name:'Approve score',exact:true}).click()
+ if(lost){await expect(score.getByRole('button',{name:'Retry same change',exact:true})).toBeVisible();await score.getByRole('button',{name:'Retry same change',exact:true}).click()}
+ await expect(score.getByText('Score approved. League standings are updated.',{exact:true})).toBeVisible();await score.getByRole('button',{name:'Return to score review',exact:true}).click();await expect(score.getByText('No scorecards are waiting for review.',{exact:true})).toBeVisible()
+ const before=await organizerLeagueQueueTraffic(page);await score.getByRole('button',{name:'Back to league',exact:true}).click();const summary=league.locator('[data-score-review-summary]');await expect(summary).toBeFocused();await expect(summary).toBeInViewport({ratio:1});await expect(summary).toHaveText('You’re caught up.');await expect(league.getByRole('button',{name:'Overview',exact:true})).toHaveAttribute('aria-pressed','true');await expect(league.getByRole('button',{name:'Review scores (1)',exact:true})).toHaveCount(0)
+ const after=await organizerLeagueQueueTraffic(page);expect(after.reads).toBe(before.reads+1);expect(after.scores).toBe(lost?2:1);expect(after.reminders).toBe(0)
+ if(lost){const writes=await page.evaluate(()=>(window as unknown as {scopedLeagueScore:{scoreRequests:unknown[]}}).scopedLeagueScore.scoreRequests);expect(writes[0]).toEqual(writes[1])}else await league.getByRole('region',{name:'Score review',exact:true}).screenshot({path:info.outputPath('league-review-complete-390.png')})
+})
+
+test('league review return: cancelling an unchanged queue restores its review action without refreshing',async({page})=>{
+ const {league}=await openOrganizerLeagueQueue(page,useFirstPartyNavigation);await page.evaluate(()=>{Object.assign((window as unknown as {scopedLeagueScore:{card:{state:string;note:string}}}).scopedLeagueScore.card,{state:'pending',note:''})});await league.getByRole('button',{name:'Refresh',exact:true}).click()
+ const button=league.getByRole('button',{name:'Review scores (1)',exact:true});await button.click();const score=page.locator('[aria-labelledby="league-scores-title"]');await expect(score.getByRole('button',{name:'Review Baseline Aces vs Rally Crew',exact:true})).toBeVisible();const before=await organizerLeagueQueueTraffic(page)
+ await score.getByRole('button',{name:'Back to league',exact:true}).click();await expect(button).toBeFocused();await expect(button).toBeInViewport({ratio:1});expect(await organizerLeagueQueueTraffic(page)).toEqual(before)
+})
+
+test('league review return: inactive and detached follow-up actions cannot open scores or send reminders',async({page})=>{
+ const {league,queue,filter}=await openOrganizerLeagueQueue(page,useFirstPartyNavigation),opener=queue.getByRole('button',{name:/^Open scorecard/}),oldOpener=await opener.elementHandle(),oldReminder=await queue.getByRole('button',{name:/^Remind captains for Topspin/}).elementHandle(),oldFilter=await filter.elementHandle()
+ await opener.click();const score=page.locator('[aria-labelledby="league-scores-title"]');await expect(score.getByText('Corrections requested',{exact:true})).toBeVisible();const before=await organizerLeagueQueueTraffic(page)
+ await oldReminder!.evaluate(el=>(el as HTMLButtonElement).click());await oldFilter!.evaluate(el=>{(el as HTMLSelectElement).value='missing';el.dispatchEvent(new Event('change',{bubbles:true}))});expect(await organizerLeagueQueueTraffic(page)).toEqual(before)
+ await score.getByRole('button',{name:'Back to follow-ups',exact:true}).click();await league.getByRole('button',{name:'Refresh',exact:true}).click();await expect(filter).toHaveValue('all');const refreshed=await organizerLeagueQueueTraffic(page)
+ await oldOpener!.evaluate(el=>(el as HTMLButtonElement).click());await oldReminder!.evaluate(el=>(el as HTMLButtonElement).click());await expect(score).toHaveCount(0);expect(await organizerLeagueQueueTraffic(page)).toEqual(refreshed)
+ await page.evaluate(()=>{(window as unknown as {scopedLeagueScore:{coordinator:boolean}}).scopedLeagueScore.coordinator=false});await league.getByRole('button',{name:'Refresh',exact:true}).click();await expect(queue).toHaveCount(0);const removed=await organizerLeagueQueueTraffic(page);await oldOpener!.evaluate(el=>(el as HTMLButtonElement).click());await oldReminder!.evaluate(el=>(el as HTMLButtonElement).click());await expect(score).toHaveCount(0);expect(await organizerLeagueQueueTraffic(page)).toEqual(removed)
 })
 
 test('first-party Match Day shows only the action available for the scheduled match and role',async({page})=>{
