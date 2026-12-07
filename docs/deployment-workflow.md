@@ -35,6 +35,20 @@ Both phone engines run the browser-only link suite and the connected captain/pla
   - Logged-in member header and portal navigation.
   - Tablet or narrow web around the compact-header breakpoint.
 
+## Full verification runtime
+
+The Verify job keeps its existing lint, TypeScript, complete unit suite, production build, ownership, permission and packaging checks, with a 20-minute cap. The native release branch already uses this cap. Earlier candidate [47130612524](https://github.com/TNM91/tennis-data/actions/runs/47130612524) passed lint, TypeScript and 6,842 tests, but reached the former 15-minute cap as Next.js generated its static pages. Unit execution took 414.58 seconds, lint and standalone TypeScript about 259 seconds, and compilation/typechecking had already used about 162 seconds. Allow room for the remaining build and packaging steps instead of dispatching a candidate under the known insufficient limit.
+
+Only this job's cap increases by five runner-minutes; commands, test selection, per-test limits, runners, retries and other jobs remain unchanged. Successful jobs stop when their checks finish. Record the actual candidate runtime before merging; the allowance is not a measured result or a guarantee. This adjustment adds no production requests or scheduled work.
+
+## Private Sandbox organizer activation
+
+Apply migrations `20261207000100` through `20261207000500` together in one reviewed transaction, including their migration-history records. The fifth migration advances the account-deletion schema digest for only the two reviewed environment columns. It preserves the existing audit function, privileges, foreign-key graph and delete-trigger checks; unrelated schema changes fail closed. Private sample receipts cascade when their account is deleted.
+
+The prepared package has separate read-only preflight, rollback-only dry run, atomic apply and read-only postflight scripts. Before applying, confirm the existing account-deletion audit passes, check purchase counts and duplicate-workspace guards, and verify the migration ledger. After applying, confirm all five history records, the account-deletion audit, service-only sample creation and zero public Sandbox competitions. Review any unrecovered receipts rather than forcing publication. The API and updated client follow only after these checks and their normal release gates pass. A successful local rehearsal does not establish that the live migration ran.
+
+The integration fixture installs the existing schedule-notification guard, paired league rehearsals and tournament walkthrough migrations before the new Sandbox changes. Its 23 affected routine bodies have been reconciled against read-only live source evidence. Preserve those existing access and notification paths, including per-fixture player visibility and multi-division event completion. Keep the source guards strict and investigate any mismatch before applying.
+
 ## Production Rule
 
 Use `master` as the only production branch. Treat `staging` as a rehearsal lane, not the source of truth.

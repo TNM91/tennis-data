@@ -4,7 +4,7 @@ import { readTournamentPlan, tournamentSlotMinutes, type TournamentPlanWrite, ty
 import { isCompleteEventSlot, normalizeEventCourt } from './tournament-event-desk'
 
 type DrawRow = Record<string, unknown> & { id: string; name: string; status: string; entrants: string[]; pending: number; format: string }
-type EventRow = { id: string; name: string; date: string; zone: string; revision: string; divisions: DrawRow[] }
+type EventRow = { id: string; name: string; date: string; zone: string; revision: string; divisions: DrawRow[]; testMode?:true }
 type DivisionDraw = { row: DrawRow; draw: ReturnType<typeof nativeTournamentDraw> }
 const minute = ({ date, time }: TournamentSlot) => Date.parse(date + 'T' + time + ':00Z') / 60000
 const names = (side: string) => side.split(' / ').map(name => name.trim().toLowerCase())
@@ -17,6 +17,7 @@ export function nativeTournamentPlan(data: EventRow, selection?: string, write?:
   const playerOverlaps = scheduledPlayerOverlaps(divisions)
   const summary = {
     id: data.id, name: data.name, date: data.date, zone: data.zone, revision: data.revision,
+    ...(data.testMode===true?{testMode:true as const}:{}),
     divisions: divisions.map(({ row, draw }) => ({ id: row.id, name: row.name, format: row.format, status: row.status,
       entries: row.entrants.length, pending: row.pending, drawNotice: draw.drawNotice })),
     division: row.id, matches: draw.matches.map(match => playerOverlaps.has(row.id + ':' + match.id)

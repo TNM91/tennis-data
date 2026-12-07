@@ -1,5 +1,6 @@
 import { readReviewedRevisions, reviewedRevisionDigest } from './first-party-revisions'
 import { nativeTournamentPublicationId } from './native-tournament-draft-contract'
+import { isOwnedSandboxWorkspace } from './native-sandbox-workspaces'
 
 export const nativeTournamentSummaryColumns = 'id,event_id,is_event,name,format,entrant_type,status,starts_on,location_label,event_details,updated_at,is_public'
 export const nativeTournamentDrawColumns = nativeTournamentSummaryColumns + ',entrants,results,schedule'
@@ -15,6 +16,13 @@ export function isPublishedNativeTournament(row: Record<string, unknown>) {
     ? nativeTournamentPublicationId(row.id, 'event') && row.event_id === null
     : row.is_event === false && nativeTournamentPublicationId(row.id, 'division') &&
       nativeTournamentPublicationId(row.event_id, 'event')
+}
+
+export function isUsableNativeTournament(row: Record<string, unknown>, owner: string) {
+  return isPublishedNativeTournament(row) || isOwnedSandboxWorkspace(row, owner) && (row.is_event === true
+    ? nativeTournamentPublicationId(row.id, 'event') && row.event_id === null
+    : row.is_event === false && nativeTournamentPublicationId(row.id, 'division') &&
+      nativeTournamentPublicationId(row.event_id, 'event'))
 }
 
 export function tournamentEntryPublication(row: Record<string, unknown>) {

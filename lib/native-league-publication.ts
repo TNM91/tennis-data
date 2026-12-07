@@ -1,4 +1,5 @@
 import { isLeagueDraftRevision } from './native-league-draft-contract'
+import { isOwnedSandboxWorkspace } from './native-sandbox-workspaces'
 
 export const nativeLeaguePrefix = 'tiq-native-league-'
 export function nativeLeaguePublicationId(value: unknown): value is string {
@@ -8,6 +9,11 @@ export function nativeLeaguePublicationId(value: unknown): value is string {
 
 export function isPublishedNativeLeague(row: Record<string, unknown>) {
   return nativeLeaguePublicationId(row.id) && row.is_public === true &&
+    ['active', 'completed', 'archived'].includes(String(row.season_status))
+}
+
+export function isUsableNativeLeague(row: Record<string, unknown>, owner: string) {
+  return isPublishedNativeLeague(row) || nativeLeaguePublicationId(row.id) && isOwnedSandboxWorkspace(row, owner) &&
     ['active', 'completed', 'archived'].includes(String(row.season_status))
 }
 

@@ -6,10 +6,11 @@ import {nativeLeagueColumns,readNativeLeagueSeason,readNativeLeagueRegistration}
 import {attestedLeagueSchedule,mergeAttestedLeagueMatches,readAttestedLeagueSchedule} from './native-league-schedule'
 import {beforeApprovedLeagueScores,loadApprovedLeagueScores,standingsFromLeagueScores,standingsFromIndividualScores} from './native-league-score-public'
 import {readTestflightScoreLeague,testflightLeagueScoreId} from './testflight-league-scores'
-import {isPublishedNativeLeague,nativeLeaguePrefix,nativeLeaguePublicationId} from './native-league-publication'
+import {isUsableNativeLeague,nativeLeaguePrefix,nativeLeaguePublicationId} from './native-league-publication'
 import {nativeLeagueEntryRehearsalId,readNativeLeagueEntryRehearsal} from './native-league-entry-rehearsal'
+import {includeOwnedSandboxWorkspace,isOwnedSandboxWorkspace} from './native-sandbox-workspaces'
 type Row=Record<string,unknown>
-const columns=nativeLeagueColumns+',is_public'
+const columns=nativeLeagueColumns+',is_public,native_purchase_environment'
 const text=(v:unknown)=>typeof v==='string'?v.trim():''
 const rows=(r:{data:unknown;error:unknown},max:number):Row[]=>{if(r.error||!Array.isArray(r.data)||r.data.length>max)throw Error('Competition records unavailable');return r.data as Row[]}
 const timeout=()=>AbortSignal.timeout(12000)
@@ -20,6 +21,10 @@ function leagueSummary(r:Row):OfficeLeague{
 export function publicLeague(r:Row):OfficeLeague{
  if(r.is_public!==true)throw Error('League visibility changed')
  return leagueSummary(r)
+}
+function accessibleLeague(r:Row,owner:string):OfficeLeague{
+ if(isOwnedSandboxWorkspace(r,owner)&&isUsableNativeLeague(r,owner))return {...leagueSummary(r),testMode:true}
+ return publicLeague(r)
 }
 
 export async function loadTestflightLeagueScores(db:SupabaseClient,owner:string,input:ReturnType<typeof competitionInput>) {
@@ -76,14 +81,15 @@ export async function reviewedSchedulingLeague(db: SupabaseClient, owner: string
  const native=nativeLeaguePublicationId(id)
  const approval=native?undefined:readReviewedRevisions(process.env.TIQ_FIRST_PARTY_LEAGUE_APPROVALS,'detail').get(id)
  if(!native&&!approval)return null
- const {data,error}=await db.from('tiq_leagues').select(columns).eq('id',id).eq('created_by_user_id',owner)
-  .eq('is_public',true).eq('season_status','active').abortSignal(timeout()).maybeSingle()
+ const query=db.from('tiq_leagues').select(columns).eq('id',id).eq('created_by_user_id',owner).eq('season_status','active')
+ if(native)includeOwnedSandboxWorkspace(query,owner);else query.eq('is_public',true)
+ const {data,error}=await query.abortSignal(timeout()).maybeSingle()
  if(error)throw Error('League scheduling unavailable')
  if(!data)return null
  const source=data as unknown as Row
  if(source.id!==id||source.created_by_user_id!==owner||source.season_status!=='active')return null
- const league=publicLeague(source)
- return (native?isPublishedNativeLeague(source):approval?.summary===reviewedRevisionDigest(league))?league:null
+ const league=accessibleLeague(source,owner)
+ return (native?isUsableNativeLeague(source,owner):approval?.summary===reviewedRevisionDigest(league))?league:null
 }
 
 export function loadFirstPartyNativeCompetitions(db: SupabaseClient, owner: string, input: ReturnType<typeof competitionInput>, allowReviewedOverview = false, allowPublishedSchedule = false) {
@@ -97,15 +103,15 @@ export async function loadNativeCompetitions(db:SupabaseClient,owner:string,scop
  const base:CompetitionSnapshot={owner,checkedAt:new Date().toISOString(),scope,query,leagues:[],moreLeagues:false,detail:null,connections:[],moreConnections:false}
  if(!owner||owner===publicCompetitionOwner&&(!approvals||scope!=='discover'))throw Error('Account required')
  const approvedIds = approvals && [...approvals.keys()]
- const published = (row:Row) => nativePublication && isPublishedNativeLeague(row)
+ const published = (row:Row) => nativePublication && isUsableNativeLeague(row,owner)
  const summaryApproved = (row:Row) =>
   !approvals || published(row) || approvals.get(text(row.id))?.summary === reviewedRevisionDigest(publicLeague(row))
  if (approvals && selected && !approvals.has(selected) && !(nativePublication&&nativeLeaguePublicationId(selected))) throw Error('League unavailable')
  if (approvedIds?.length === 0 && !nativePublication) return base
  if(selected){
-  const get=async()=>{const r=await db.from('tiq_leagues').select(columns).eq('id',selected).eq('is_public',true).neq('season_status','draft').abortSignal(timeout()).maybeSingle();if(r.error)throw Error('League unavailable');return r.data as Row|null}
+  const get=async()=>{const q=db.from('tiq_leagues').select(columns).eq('id',selected).neq('season_status','draft');if(nativePublication&&nativeLeaguePublicationId(selected))includeOwnedSandboxWorkspace(q,owner);else q.eq('is_public',true);const r=await q.abortSignal(timeout()).maybeSingle();if(r.error)throw Error('League unavailable');return r.data as Row|null}
   const source=await get();if(!source||source.id!==selected)throw Error('League unavailable')
-  const league=publicLeague(source)
+  const league=accessibleLeague(source,owner)
   if(!summaryApproved(source))throw Error('League unavailable')
   if(published(source)){
    const [attestations,results]=await Promise.all([
@@ -146,7 +152,8 @@ export async function loadNativeCompetitions(db:SupabaseClient,owner:string,scop
   return {...base,leagues:[league],detail:approvals ? detail : {...detail,fixtures:detail.fixtures.filter(fixture=>fixture.status!=='postponed')},connections}
  }
  const listLimit = approvedIds?.length ?? 21
- const publicQuery=(native=false)=>{let q=db.from('tiq_leagues').select(columns).eq('is_public',true).neq('season_status','draft')
+ const publicQuery=(native=false)=>{let q=db.from('tiq_leagues').select(columns).neq('season_status','draft')
+  if(native&&scope==='mine')includeOwnedSandboxWorkspace(q,owner);else q.eq('is_public',true)
   if(query)q=q.ilike('league_name','%'+query.replace(/[\\%_]/g,'\\$&')+'%')
   if(native)q=q.like('id',nativeLeaguePrefix+'%')
   else if(approvedIds)q=q.in('id',approvedIds)
@@ -200,8 +207,8 @@ export async function loadNativeCompetitions(db:SupabaseClient,owner:string,scop
  const ids=[...new Set(connections.map(c=>c.leagueId))]
  const joined=ids.length?await getList('id',ids):[]
  const owned=created;if(owned.some(r=>r.created_by_user_id!==owner))throw Error('Season ownership changed')
- const unique=new Map<string,Row>();for(const r of [...owned,...joined]){publicLeague(r);unique.set(text(r.id),r)}
- const source=[...unique.values()].sort((a,b)=>text(b.updated_at).localeCompare(text(a.updated_at))||text(a.id).localeCompare(text(b.id))),leagues=source.slice(0,20).map(publicLeague),visible=new Set(leagues.map(l=>l.id))
+ const unique=new Map<string,Row>();for(const r of [...owned,...joined]){accessibleLeague(r,owner);unique.set(text(r.id),r)}
+ const source=[...unique.values()].sort((a,b)=>text(b.updated_at).localeCompare(text(a.updated_at))||text(a.id).localeCompare(text(b.id))),leagues=source.slice(0,20).map(row=>accessibleLeague(row,owner)),visible=new Set(leagues.map(l=>l.id))
  for(const r of owned)connections.push({leagueId:text(r.id),kind:'organizer',status:'active'})
  if(!approvals&&await linkedPlayer()!==player)throw Error('Linked player changed')
  const visibleConnections=connections.filter(c=>visible.has(c.leagueId))

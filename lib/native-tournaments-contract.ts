@@ -1,6 +1,6 @@
 import {normalizeTournamentEventDetails,type TournamentEventDetails} from './tournament-event-presentation'
 import type {TennisMatchOutcome} from './tennis-match-result'
-export type TournamentSummary={id:string;parentId:string;isEvent:boolean;name:string;format:string;formatLabel:string;entrantType:'players'|'teams';status:'open'|'scheduled'|'completed';date:string;location:string;updatedAt:string;details:TournamentEventDetails;registrationClosed:boolean}
+export type TournamentSummary={id:string;parentId:string;isEvent:boolean;name:string;format:string;formatLabel:string;entrantType:'players'|'teams';status:'open'|'scheduled'|'completed';date:string;location:string;updatedAt:string;details:TournamentEventDetails;registrationClosed:boolean;testMode?:true}
 export type TournamentMatch={id:string;label:string;round:number;a:string;b:string;winner:string;score:string;date:string;time:string;court:string;ready?:false;outcome?:Exclude<TennisMatchOutcome,'played'>}
 export type TournamentStanding={name:string;group:string;played:number;wins:number;losses:number;gamesWon:number;gamesLost:number;gameDiff:number;winPct:number}
 export type TournamentDetail={root:TournamentSummary;divisions:TournamentSummary[];moreDivisions:boolean;active:TournamentSummary|null;entrants:number;drawNotice:string;matches:TournamentMatch[];standings:TournamentStanding[];entryAvailable?:boolean}
@@ -18,8 +18,8 @@ const unique=<T,>(rows:T[],key:(r:T)=>string)=>{if(new Set(rows.map(key)).size!=
 function summary(v:unknown):TournamentSummary{
  const r=object(v),id=str(r.id,80),parentId=str(r.parentId,80),entrantType=str(r.entrantType),status=str(r.status)
  if(!/^[a-zA-Z0-9_-]+$/.test(id)||parentId&&!/^[a-zA-Z0-9_-]+$/.test(parentId)||!['players','teams'].includes(entrantType)||!['open','scheduled','completed'].includes(status))throw Error('Invalid tournament context')
- const isEvent=bool(r.isEvent);if(isEvent&&parentId)throw Error('Invalid event nesting')
- return {id,parentId,isEvent,name:str(r.name),format:str(r.format,80),formatLabel:str(r.formatLabel),entrantType:entrantType as TournamentSummary['entrantType'],status:status as TournamentSummary['status'],date:str(r.date,10),location:str(r.location),updatedAt:str(r.updatedAt,80),details:normalizeTournamentEventDetails(object(r.details)),registrationClosed:bool(r.registrationClosed)}
+ const isEvent=bool(r.isEvent);if(isEvent&&parentId||r.testMode!==undefined&&r.testMode!==true)throw Error('Invalid event nesting')
+ return {id,parentId,isEvent,name:str(r.name),format:str(r.format,80),formatLabel:str(r.formatLabel),entrantType:entrantType as TournamentSummary['entrantType'],status:status as TournamentSummary['status'],date:str(r.date,10),location:str(r.location),updatedAt:str(r.updatedAt,80),details:normalizeTournamentEventDetails(object(r.details)),registrationClosed:bool(r.registrationClosed),...(r.testMode===true?{testMode:true as const}:{})}
 }
 export function readTournamentMatch(value:unknown):TournamentMatch{
  const m=object(value),a=str(m.a,256),b=str(m.b,256),winner=str(m.winner,256)

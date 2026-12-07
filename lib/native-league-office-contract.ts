@@ -1,6 +1,6 @@
 import {lineupRecord} from './native-captain-lineup-contract'
 import type {TiqTeamStandingRow} from './tiq-team-standings'
-export type OfficeLeague={id:string;name:string;format:'team'|'individual';season:string;status:string;flight:string;location:string;startsOn:string;endsOn:string;timeZone:string;updatedAt:string}
+export type OfficeLeague={id:string;name:string;format:'team'|'individual';season:string;status:string;flight:string;location:string;startsOn:string;endsOn:string;timeZone:string;updatedAt:string;testMode?:true}
 export type OfficeParticipant={name:string;status:string}
 export type OfficeFixture={id:string;date:string;time:string;facility:string;a:string;b:string;status:string}
 export type OfficeResult={id:string;date:string;a:string;b:string;winner:string;score:string;courts:{label:string;a:string;b:string;winner:string;score:string}[]}
@@ -17,7 +17,7 @@ export function readOfficeResult(v:unknown):OfficeResult{
   return {label:text(c.label),a:text(c.a),b:text(c.b),winner:text(c.winner),score:text(c.score)}
  })}
 }
-function league(v:unknown):OfficeLeague{const r=lineupRecord(v);if(r.format!=='team'&&r.format!=='individual')throw Error('Invalid league format');const fields=Object.fromEntries(['id','name','season','status','flight','location','startsOn','endsOn','timeZone','updatedAt'].map(k=>[k,text(r[k])])) as Omit<OfficeLeague,'format'>;if(!fields.id||!fields.name)throw Error('Missing league');return {...fields,format:r.format}}
+function league(v:unknown):OfficeLeague{const r=lineupRecord(v);if(r.format!=='team'&&r.format!=='individual'||r.testMode!==undefined&&r.testMode!==true)throw Error('Invalid league format');const fields=Object.fromEntries(['id','name','season','status','flight','location','startsOn','endsOn','timeZone','updatedAt'].map(k=>[k,text(r[k])])) as Omit<OfficeLeague,'format'|'testMode'>;if(!fields.id||!fields.name)throw Error('Missing league');return {...fields,format:r.format,...(r.testMode===true?{testMode:true as const}:{})}}
 function unique<T extends {id:string}>(rows:T[]){if(new Set(rows.map(x=>x.id)).size!==rows.length||rows.some(x=>!x.id))throw Error('Ambiguous league records');return rows}
 export function readOfficeSnapshot(v:unknown,owner:string,selected:string):OfficeSnapshot{
  const r=lineupRecord(v);if(r.ok!==true||r.owner!==owner||!owner)throw Error('League account changed');const checkedAt=text(r.checkedAt,80);if(!Number.isFinite(Date.parse(checkedAt)))throw Error('Invalid league check time')
