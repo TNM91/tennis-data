@@ -1,6 +1,6 @@
 # Native captain match preparation
 
-**TestFlight 377 status:** Earlier captain and tournament Match Day improvements remain included. League score review now keeps its return context, offers an explicit standings choice, and supports team/player search with retained queue position after approval or corrections. All 20 release gates passed, the signed package matches source `00e0e3f0751b5bd1cf2911b72d718e147d88fd24`, and T1 has access. Earlier queued notes record work before release. Apple's selected public build remains 363. Release evidence: `output/mobile-testing-release-377-20261206/release-proof.json`.
+**TestFlight 378 status:** Earlier captain and Match Day tools remain included. The release adds tournament desk filters, explicit entry reviews and league court tallies/winner labels. All 20 gates passed, the signed package matches source `f63ab7f9eec0dd62121dea5701dab949dcc5bc9f`, and T1 has access. Earlier source notes remain as implementation history. Apple's selected public build stays on 363. Evidence: `output/mobile-testing-release-378-20261206/release-proof.json`.
 
 Captain home and Match Center share a fixture card with opponent, date, start time and courts. Missing logistics remain explicit. Selected-player availability stays separate from shared court confirmations, and readiness remains unchecked until the captain requests a current snapshot.
 

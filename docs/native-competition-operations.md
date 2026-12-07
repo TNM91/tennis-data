@@ -1,6 +1,6 @@
 # Competition operations
 
-**Current release: TestFlight 377 (T1).** League scorecard search and review return, plus earlier league/tournament follow-up and Event Day improvements, are verified and assigned to the usual testing group. All 20 release gates and signed-package checks passed. Apple’s selected public build stayed on 363. Queued sections below describe later source work. Physical iPhone acceptance remains separate. Release evidence: `output/mobile-testing-release-377-20261206/release-proof.json`.
+**Current release: TestFlight 378 (T1).** The tournament check-in, entry follow-up, explicit-decision and league scorecard-tally batches are verified and assigned to the usual group. All 20 gates, signed-package identity and beta notes passed. Apple's selected public build stays on 363. Local source checks below were recorded before this release; physical iPhone acceptance remains separate. Evidence: `output/mobile-testing-release-378-20261206/release-proof.json`.
 
 The first-party native app adds five connected workflows to existing paid league and tournament tools. Player access remains free; no tier or store product changes are part of this work.
 
@@ -210,7 +210,9 @@ Navigation selection now contains **958 cases per engine**, retaining all 948 pr
 
 The two league score-review batches shipped together in **TestFlight 377** after all **20 release gates** passed on [run 47707340733](https://github.com/TNM91/tennis-data/actions/runs/47707340733). The signed package matches tested source, T1 is assigned, the usual tester remains enrolled and beta notes are saved. Full verification passed 6,933 unit tests in 1,162 files, lint, typechecking and the production build. Navigation retains all 958 Safari cases (957 passed and the existing Training Inbox skip), with Chromium coverage intact; all 230 tournament checks passed. No API, schema, website or Android deployment was needed. Apple’s selected public build stayed on 363. Physical-device acceptance remains separate. Evidence: `output/mobile-testing-release-377-20261206/release-proof.json`.
 
-## Tournament check-in follow-up (queued after TestFlight 377)
+## Tournament check-in follow-up (TestFlight 378)
+
+Released in 378 after full verification. The local source-check details below describe implementation work before this release.
 
 In Event day → Check-in, organizers can choose **All entries**, **Not checked in** or **Checked in** with counts for the selected division. Totals count doubles pairs as entries, rather than claiming both players checked in separately. Search ignores case and extra spaces and combines with the status filter without another request. Completed check-in and an empty division have distinct messages.
 
@@ -222,7 +224,9 @@ Focused verification passes **42 unique phone-browser checks** across Chromium a
 
 Tournament browser selection retains all **230 previous cases** and adds 12, for **242** total. The draw job keeps 152 cases. Event Day runs 45 Chromium cases in the original Match Day job and 45 Safari cases in the existing Coach assessment 3/3 job. Every case is selected once, both phone engines are retained and all original readiness/assessment commands remain. There are still 20 gates, with unchanged workers/time limits and no additional runners or browser installs. The next release must verify both Event Day steps, not just the Match Day job. Evidence: `output/tournament-check-in-20261206/allocation-proof.json`.
 
-## Tournament entry follow-up (queued after TestFlight 377)
+## Tournament entry follow-up (TestFlight 378)
+
+Released in 378 after full verification. The local source-check details below describe implementation work before this release.
 
 Event day → Entries provides **All entries**, **Pending**, **Confirmed**, **Waitlisted** and **Withdrawn**, with counts for the selected division. Status and case/whitespace-insensitive search combine without another request. Status labels use readable names. Registration actions identify the exact registration UUID instead of its list position.
 
@@ -234,7 +238,9 @@ The synthetic desk validates writes with the production contract and updates the
 
 Tournament selection retains all 242 earlier source cases and adds 12, for **254** total: 152 draw cases, 51 Event Day Chromium cases and 51 Event Day Safari cases. The existing engine split, 20 jobs, workers and test limits remain unchanged. Both Event Day steps must pass before distribution. Evidence: `output/tournament-entry-followup-20261206/allocation-proof.json`.
 
-## Tournament entry decisions (queued after TestFlight 377)
+## Tournament entry decisions (TestFlight 378)
+
+Released in 378 after full verification. The local source-check details below describe implementation work before this release.
 
 A pending registration now starts with **Choose an entry decision**, rather than silently selecting Waitlisted. An explicit Confirmed, Waitlisted or Withdrawn decision is required before review; both browser validation and the submit guard reject an empty decision without a request. Existing registrations retain their current status. Back from an untouched pending form remains a clean exit.
 
@@ -242,9 +248,11 @@ Entry review shows the intended player/pair, the readable status transition, any
 
 Existing partner permission, eligibility checks, draft protection, exact-registration return, status/search, draw locks and same-intent receipt recovery remain required. **56 unique phone-browser checks** pass across Chromium and WebKit, including explicit decisions at 320px enlarged text, confirmation eligibility, review/Back, safe notes, single writes, promotions, partner changes, withdrawals, arrivals, court handoffs and stale controls. After the screenshot-driven review-scroll fix, 26 affected checks were repeated on the final source with new in-viewport heading and Back assertions; all pass. The 56-check regression run from immediately before that one-line fix is retained separately. Full-project typechecking, focused lint and the internal first-party bundle pass on the final source. Final narrow-phone review screenshots were inspected. The initial six selector failures remain in the evidence; test locators were corrected to match labeled paragraphs and the option's native disabled property, with existing assertions and deadlines retained. A new unfiltered-list case checks return to the still-visible registration, while prior filtered-list checks retain their status-filter return. Physical-device acceptance and all hosted gates remain required. Evidence: `output/tournament-entry-decisions-20261206/verification-proof.json`.
 
-All 254 prior tournament cases remain, with two new executions for **256** total: 152 draw, 52 Event Day Chromium and 52 Event Day Safari. No API, database, CSS, artwork, production deployment, TestFlight upload or public-review change is included. The current TestFlight build stays 377.
+All 254 prior tournament cases remain, with two new executions for **256** total: 152 draw, 52 Event Day Chromium and 52 Event Day Safari. The entry-decision implementation introduced no API, database, CSS, artwork, website deployment or public-review change. It is included in TestFlight 378.
 
-## League scorecard tally (queued after TestFlight 377)
+## League scorecard tally (TestFlight 378)
+
+Released in 378 after full verification. The local source-check details below describe implementation work before this release.
 
 Team scorecards show **Submitted court tally**, **Court tally to correct**, or **Official court tally** within the existing match header. Each side's count comes from the validated court winners, including walkovers and retirements. A tied count remains a tally; it does not invent a match winner or change league points. The summary identifies special outcomes and stays hidden while a captain edits a returned scorecard. Individual leagues retain their match result without a team-court tally.
 
@@ -254,7 +262,13 @@ The tally uses the existing navy context and premium tokens, with one divider in
 
 Verification covers **34 unique phone-browser scenarios** across Chromium and WebKit. The initial 32-check regression passed. After the surface correction, six affected checks passed; the two walkover/retirement checks passed after scoping their new winner assertions to the exact court row. Both selector failures and the initial nested-panel screenshot remain in the evidence; no product logic, assertion or deadline was weakened to clear them. Final typechecking, lint and the internal first-party native bundle pass. Chrome 320px and Safari 390px header screenshots were inspected; physical-device acceptance and all hosted release gates remain required. Evidence: `output/league-court-tally-20261206/verification-proof.json`.
 
-All 958 prior navigation cases per engine remain, plus two new cases per engine, for **960** each. The eight Safari lanes still select every case once, alongside Chromium, with the existing 20 gates and workers/time limits. The busiest planning estimate is 1401/1500 seconds, using the historical per-case model; it is not a hosted measurement or guarantee. No cloud run, website/API deployment, TestFlight upload or Apple review change is part of this source batch. TestFlight 377 remains current.
+All 958 prior navigation cases per engine remain, plus two new cases per engine, for **960** each. The eight Safari lanes still select every case once, alongside Chromium, with the existing 20 gates and workers/time limits. The busiest planning estimate is 1401/1500 seconds, using the historical per-case model; it is not a hosted measurement or guarantee. The local source checks above preceded this release. The app changes are now included in TestFlight 378 after full CI and signing; the website/API and Apple review are unchanged.
+
+## Combined league and tournament release (TestFlight 378)
+
+All **20 gates** passed on [CI 47739054443](https://github.com/TNM91/tennis-data/actions/runs/47739054443); the [signed internal build](https://github.com/TNM91/tennis-data/actions/runs/47741353348) matches source `f63ab7f9eec0dd62121dea5701dab949dcc5bc9f`. Full verification passed 6,933 unit tests in 1,162 files, lint, typechecking and the production build. The first candidate exposed a stale CI guard that expected Event Day's old combined command. The guard now verifies both engines across the existing jobs, retained assessment shards, workers, caps and 20 gates. Ten focused guard/group checks and the complete new candidate pass; the earlier failure is retained. App bundle bytes were unchanged by that guard correction.
+
+All **960 Safari navigation cases** were selected once: **959 passed**, with the existing Training Inbox skip retained. Chromium kept all 960 cases. All **256 tournament checks** passed: 152 draw, 52 Event Day Chromium and 52 Event Day Safari. Original Match Day readiness, schedule links, connected SQL and Safari assessment work remain required and passed. T1 assignment, tester membership, installability and saved notes are verified. No API, migration, website or Android deployment was needed. Apple's selected public build remains 363. Physical-device acceptance is not claimed. Evidence: `output/mobile-testing-release-378-20261206/release-proof.json`.
 
 ## Deployment and verification
 
