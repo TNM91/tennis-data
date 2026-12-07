@@ -159,7 +159,9 @@ Native browser jobs prefer the main official Ubuntu archive after an Azure mirro
 
 ## Production Rule
 
-The Safari assessment lane that also runs tournament Event Day has a 28-minute job cap; other lanes in that matrix keep 25 minutes. In candidate `0970443b`, setup took 1m43s, all 39 assessments passed in 5m48s, and 54 of 55 Event Day cases passed before the combined job reached 25 minutes. The interrupted case did not receive a result. Allow three more runner-minutes for that one combined lane, preserving every case, one worker, individual test deadlines and retry settings. This changes only the CI ceiling, with no production requests or scheduled work; a new candidate must still pass the complete release gates.
+The Safari assessment lane that also runs tournament Event Day has a 30-minute job cap; other lanes in that matrix keep 25 minutes. Candidate `0970443b` passed all 39 assessments and 54 of 55 Event Day cases before its former 25-minute cap interrupted the last case. A 28-minute allowance let candidate `e726ee00` finish both suites in 27m13s, exposing six whole-test deadlines rather than a job cancellation. All six passed twice locally under their original 25-second limits, with 15–21 interactions per journey and no recorded interaction longer than 1.6 seconds.
+
+Seven cases covering those long check-in, scheduling, result and discard journeys now use a 45-second whole-journey budget and a five-second limit per interaction. Visibility, focus, viewport, data-isolation and write-count assertions remain unchanged; no forced clicks or retries are added. Allow two more runner-minutes in only the combined job for these complete sequences. Successful jobs still stop when finished. This changes test capacity and action bounds, with no production requests or scheduled work; the complete release gates must pass on the final candidate.
 
 Use `master` as the only production branch. Treat `staging` as a rehearsal lane, not the source of truth.
 

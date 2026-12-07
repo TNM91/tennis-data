@@ -8,6 +8,13 @@ import type {EventDay} from '../../lib/native-tournament-operations'
 test.describe.configure({retries:0,timeout:25000})
 const origin='http://127.0.0.1:4266',prefix='/__tournaments/'
 let javascript='',firstPartyJavascript='',practiceJavascript='',stylesheet=''
+
+function multiStepJourney(page:Page){
+ // These journeys exercise 15–21 actual interactions. Bound each interaction
+ // independently while allowing the complete sequence on slower CI runners.
+ test.setTimeout(45000)
+ page.setDefaultTimeout(5000)
+}
 test.beforeAll(async()=>{
  const bundle=async(firstParty:boolean, practice=false)=>(await build({
   entryPoints:['tests/fixtures/mobile-tournaments.ts'],bundle:true,platform:'browser',format:'esm',outfile:'tournaments.js',write:false,
@@ -217,6 +224,7 @@ test('competition operations: check-in desk distinguishes completed doubles arri
 })
 
 test('competition operations: check-in desk ignores hidden, detached and busy controls and late disposed reads',async({page})=>{
+ multiStepJourney(page)
  const {desk,filter,search,plan}=await openCheckInDesk(page),hidden=await desk.getByRole('button',{name:'Undo check-in Morgan Serve',exact:true}).elementHandle()
  await filter.selectOption('outstanding');const before=await organizerTournamentQueueTraffic(page);await hidden!.evaluate(el=>(el as HTMLButtonElement).click());await expect(desk.getByRole('heading',{name:'Review desk change',exact:true})).toHaveCount(0);expect(await organizerTournamentQueueTraffic(page)).toEqual(before)
  const old=await filter.elementHandle();await desk.getByRole('button',{name:'Check in Casey Court',exact:true}).click();await old!.evaluate(el=>{(el as HTMLSelectElement).value='checked_in';el.dispatchEvent(new Event('change',{bubbles:true}))});await desk.getByRole('button',{name:'Back',exact:true}).click();await expect(filter).toHaveValue('outstanding')
@@ -308,6 +316,7 @@ for(const width of [320,390])test(`match check-in: exact blockers and safe entry
 })
 
 test('match check-in: review, cancel and saved arrivals retain the court queue and focus its next action',async({page})=>{
+ multiStepJourney(page)
  const {desk,match,filter,search}=await openMatchCheckIn(page);await filter.selectOption('waiting');await search.fill('Morgan')
  const morgan=match.getByRole('button',{name:'Check in Morgan Serve',exact:true}),casey=match.getByRole('button',{name:'Check in Casey Court',exact:true}),before=await organizerTournamentQueueTraffic(page)
  await morgan.click();await expect(desk.getByRole('heading',{name:'Review desk change',exact:true})).toBeVisible();await expect(desk).toContainText('Check in: Morgan Serve');expect(await organizerTournamentQueueTraffic(page)).toEqual(before)
@@ -378,6 +387,7 @@ test('queue scheduling: a confirmed save updates only the selected match and ref
 })
 
 test('queue scheduling: unfinished fields retain the existing Back and refresh discard protection',async({page})=>{
+ multiStepJourney(page)
  const {button,editor,filter,search}=await openQueueSchedule(page);await button.click();const court=editor.getByLabel('Court',{exact:true}),prompt=page.getByRole('dialog',{name:'Unsaved time and court',exact:true})
  await court.fill('Court draft');await editor.getByRole('button',{name:'Back to event day',exact:true}).click();await expect(prompt).toBeVisible();await page.evaluate(()=>(window as unknown as {tournamentFixture:{back:()=>void}}).tournamentFixture.back());await expect(prompt).toHaveCount(0);await expect(court).toHaveValue('Court draft');await expect(court).toBeFocused()
  const before=await queueScheduleTraffic(page);await editor.getByRole('button',{name:'Refresh',exact:true}).click();await prompt.getByRole('button',{name:'Discard and refresh',exact:true}).click();await expect(court).toBeEmpty();expect((await queueScheduleTraffic(page)).calls).toBe(before.calls+1)
@@ -457,6 +467,7 @@ test('event day result: an unfiltered queue focuses the saved result even when i
 })
 
 for(const width of [320,390])test(`event day result: recorded-result confirmation opens the exact finished match locally at ${width}px`,async({page},info)=>{
+ multiStepJourney(page)
  const {desk,row,target,filter,search,button,editor}=await openEventDayResult(page,width)
  await button.click();await editor.getByLabel('Set scores').fill('6-4, 6-3');await editor.getByRole('button',{name:'Save result',exact:true}).click();await expect(editor).toHaveCount(0)
  const receipt=desk.locator('[data-desk-result-receipt]'),show=desk.getByRole('button',{name:'Show finished match',exact:true})
@@ -487,6 +498,7 @@ for(const outcome of ['walkover','retirement'] as const)test(`event day result: 
 })
 
 for(const location of ['event day','draw'])test(`event day result: unfinished scores keep their fields, focus and discard choices from ${location}`,async({page})=>{
+ multiStepJourney(page)
  const {desk,plan,target,button,editor}=await openEventDayResult(page),prompt=page.getByRole('dialog',{name:'Unsaved result',exact:true})
  const opener=location==='event day'?button:plan.locator('[data-plan-score="r1-m2"]')
  if(location==='draw'){await desk.getByRole('button',{name:'Back to draw',exact:true}).click();await expect(opener).toBeEnabled()}

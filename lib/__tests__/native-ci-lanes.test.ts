@@ -4,7 +4,7 @@ import {createRequire} from 'node:module'
 
 type Step={name?:string;run?:string;uses?:string;if?:string;env?:Record<string,string>;with?:Record<string,string|number>;'continue-on-error'?:boolean}
 type MatrixRow={name:string;suite:string;browsers:string;project?:string;workers?:number;shard?:string;navigation_group?:string;tournament_event_day?:boolean}
-type Job={name:string;steps:Step[];'runs-on':string;'timeout-minutes':number;if?:string;needs?:unknown;'continue-on-error'?:boolean;strategy?:{'fail-fast':boolean;matrix:{include:MatrixRow[]}}}
+type Job={name:string;steps:Step[];'runs-on':string;'timeout-minutes':number|string;if?:string;needs?:unknown;'continue-on-error'?:boolean;strategy?:{'fail-fast':boolean;matrix:{include:MatrixRow[]}}}
 const {load}=createRequire(import.meta.url)('js-yaml') as {load:(text:string)=>{jobs:Record<string,Job>}}
 const jobs=load(readFileSync('.github/workflows/ci.yml','utf8')).jobs
 const lanes=['captain-weekly-continuity','native-league-browser','native-match-readiness-browser','native-tournament-browser'] as const
@@ -31,7 +31,7 @@ describe('independent native browser CI lanes',()=>{
    ...Array.from({length:7},(_,i)=>({name:`Native navigation (WebKit ${i+1}/8)`,suite:'navigation',browsers:'webkit',project:'mobile-webkit',workers:1,shard:`${i+1}/7`,navigation_group:'general'})),
    {name:'Native navigation (WebKit 8/8)',suite:'navigation',browsers:'webkit',project:'mobile-webkit',workers:1,shard:'1/1',navigation_group:'coach-practice'},
   ])
-  expect(job['runs-on']).toBe('ubuntu-24.04');expect(job['timeout-minutes']).toBe(25)
+  expect(job['runs-on']).toBe('ubuntu-24.04');expect(job['timeout-minutes']).toBe('${{ matrix.tournament_event_day == true && 30 || 25 }}')
   expect(job.strategy?.['fail-fast']).toBe(false)
   expect(job.if).toBeUndefined();expect(job['continue-on-error']).toBeUndefined()
   const checks=job.steps.filter(step=>step.if==="matrix.suite == 'navigation'"&&step.run)
@@ -80,7 +80,7 @@ describe('independent native browser CI lanes',()=>{
   expect(mobile.strategy?.matrix.include.filter(row=>row.tournament_event_day)).toEqual([
    {name:'Native Coach assessments (WebKit 3/3)',suite:'coach-assessment',browsers:'webkit',project:'mobile-webkit',shard:'3/3',tournament_event_day:true},
   ])
-  expect(mobile['runs-on']).toBe('ubuntu-24.04');expect(mobile['timeout-minutes']).toBe(25)
+  expect(mobile['runs-on']).toBe('ubuntu-24.04');expect(mobile['timeout-minutes']).toBe('${{ matrix.tournament_event_day == true && 30 || 25 }}')
   expect(mobile.strategy?.matrix.include.filter(row=>row.suite==='coach-assessment'&&row.project==='mobile-webkit').map(row=>row.shard)).toEqual(['1/3','2/3','3/3'])
   const assessment=mobile.steps.filter(step=>step.run?.includes('--config=tests/playwright.coach-assessment.config.ts'))
   expect(assessment).toHaveLength(1);expect(assessment[0].if).toBe("matrix.suite == 'coach-assessment'")
