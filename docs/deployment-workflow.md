@@ -47,6 +47,8 @@ Apply migrations `20261207000100` through `20261207000500` together in one revie
 
 The prepared package has separate read-only preflight, rollback-only dry run, atomic apply and read-only postflight scripts. Before applying, confirm the existing account-deletion audit passes, check purchase counts and duplicate-workspace guards, and verify the migration ledger. After applying, confirm all five history records, the account-deletion audit, service-only sample creation and zero public Sandbox competitions. Review any unrecovered receipts rather than forcing publication. The API and updated client follow only after these checks and their normal release gates pass. A successful local rehearsal does not establish that the live migration ran.
 
+The integration fixture installs the existing schedule-notification guard, paired league rehearsals and tournament walkthrough migrations before the new Sandbox changes. Its 23 affected routine bodies have been reconciled against read-only live source evidence. Preserve those existing access and notification paths, including per-fixture player visibility and multi-division event completion. Keep the source guards strict and investigate any mismatch before applying.
+
 ## Production Rule
 
 Use `master` as the only production branch. Treat `staging` as a rehearsal lane, not the source of truth.

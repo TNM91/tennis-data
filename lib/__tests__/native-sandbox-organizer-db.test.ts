@@ -103,6 +103,10 @@ it('opens the paid private tournament, approves an entry and saves its draw, cou
     raw=await rpc<RawPlan>('native_tournament_save_result($1,$2,$3,$4,$5,$6,$7)',
       [owner,event,raw.revision,division.id,remaining.id,JSON.stringify(next.result),next.complete])
   }
+  await fixture.db.exec('reset role')
+  expect((await fixture.db.query('select status from public.tiq_tournaments where id=$1',[resource])).rows)
+    .toEqual([{status:'open'}]) // The other private division still accepts entries.
+  await fixture.db.exec('set role service_role')
   expect(await rpc('native_tournament_title($1,$2,$3,$4,$5,$6)',[owner,event,division.id,'award',raw.revision,'Sample Jordan']))
     .toMatchObject({award:{id:expect.any(String),champion:'Sample Jordan'}})
   expect(await rpc('native_tournament_account_trophies($1)',[owner])).toEqual([])
@@ -161,6 +165,12 @@ for(const format of ['team','individual'])it('schedules a paid private '+format+
   const results=await rpc<unknown[]>((format==='team'?'native_league_approved_results':'native_individual_league_approved_results')+'($1,$2)',[season.id,season.version])
   expect(results).toHaveLength(1)
   expect(results[0]).toMatchObject({a:format==='team'?'Sample Your Team':'Sample Your Player',winner:format==='team'?'Sample Your Team':'Sample Your Player'})
+  if(format==='individual'){
+    expect(await rpc('native_individual_league_match_day($1,$2,array[$3]::uuid[],$4,true)',[season.id,season.version,match.id,owner]))
+      .toMatchObject({matches:[{id:match.id,official:{winner:'Sample Your Player'}}],canReview:true})
+    expect(await rpc('native_individual_league_match_day($1,$2,array[$3]::uuid[],$4,true)',[season.id,season.version,match.id,other]))
+      .toEqual({matches:[],canReview:false})
+  }
   await fixture.db.exec('reset role')
   expect((await fixture.db.query('select id from public.tiq_leagues where is_public')).rows).toEqual([])
   expect((await fixture.db.query('select id from public.matches')).rows).toEqual([])
@@ -193,6 +203,54 @@ for(const format of ['team','individual'])it('schedules a paid private '+format+
   }
   await fixture.db.exec("select set_config('request.jwt.claim.sub','',false);set role anon")
   expect((await fixture.db.query('select id from public.tiq_leagues')).rows).toEqual([])
+})
+
+it('preserves paired rehearsal entry decisions, player scores and coordinator review after Sandbox activation',async()=>{
+  const resource='tiq-native-league-e79ec308-8b38-4bf8-aac9-000000000001',a=id(80),b=id(81),stranger=id(82)
+  await fixture.db.exec('reset role')
+  await fixture.db.query("insert into auth.users(id,email,email_confirmed_at) values($1,'outsider@example.test',now());",[stranger])
+  await fixture.db.query("insert into profiles(id,email,role) values($1,'outsider@example.test','member')",[stranger])
+  const season=(await fixture.db.query<{version:string}>(`insert into tiq_leagues(id,created_by_user_id,league_name,league_format,season_status,is_public,
+    max_match_events,starts_on,ends_on,schedule_time_zone,players)
+    values($1,$2,'Private paired practice','individual','active',false,8,current_date-2,current_date+7,'UTC',array['Avery','Blair'])
+    returning updated_at::text as version`,[resource,owner])).rows[0]
+  await fixture.db.query("insert into private.native_league_entry_rehearsals(league_id,owner_id,expires_at,player_id) values($1,$2,now()+interval '1 day',$3)",[resource,owner,other])
+  await fixture.db.query("insert into calendar_venue_directory(id,facility_name,name_keys,city,state_code,street_address) values($1,'Sample Tennis Club',array['sample tennis club'],'St. Louis','MO','100 Sample Court')",[venue])
+  await fixture.db.query(`insert into tiq_player_league_entries(id,league_id,player_name,entry_status,created_by_user_id,
+    eligibility_rating_source,eligibility_age_division_source,eligibility_mixed_pair_role_source)
+    values($1,$2,'Avery','active',$3,'self','unknown','unknown')`,[a,resource,owner])
+  await fixture.db.exec('set role service_role')
+  const entry={id:b,player_name:'Blair',eligibility_status:'needs_confirmation',eligibility_review_note:'For organizer review.',eligibility_mixed_pair_role:'unknown'}
+  expect(await rpc('native_first_party_league_entry($1,$2,$3,$4,$5)',[other,resource,'individual',season.version,JSON.stringify(entry)])).toBe(true)
+  await fixture.db.exec('reset role')
+  const entryVersion=(await fixture.db.query<{version:string}>('select updated_at::text as version from tiq_player_league_entries where id=$1',[b])).rows[0].version
+  await fixture.db.exec('set role service_role')
+  expect(await rpc('native_first_party_league_decision($1,$2,$3,$4,$5,$6,$7,$8,$9)',[owner,resource,'individual',season.version,b,entryVersion,'active','','verified']))
+    .toMatchObject({entry_status:'active',notified:true})
+  const saved=await rpc<{match:{id:string}}>('native_first_party_save_league_match($1,$2,$3,$4,null,null,$5,$6,current_date+2,time \'10:00\',$7,\'1\',60,true)',
+    [owner,resource,season.version,id(83),a,b,venue])
+  expect(saved).toMatchObject({code:'saved',notified:1})
+  const match=saved.match.id
+  const matchDay=(actor:string)=>rpc('native_individual_league_match_day($1,$2,array[$3]::uuid[],$4,true)',[resource,season.version,match,actor])
+  expect(await matchDay(other)).toMatchObject({matches:[{id:match,action:'enter'}],canReview:false})
+  expect(await matchDay(stranger)).toEqual({matches:[],canReview:false})
+  const desk=await rpc<{fixtureVersion:string}>('native_league_score_review($1,$2,$3,$4,true,null,null)',[other,resource,season.version,match])
+  const lines=[leagueScoreLine('singles','6-4, 6-3')]
+  const score=(actor:string,action:string,card:string|null,attempt:string)=>rpc('native_league_save_score($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,true,null,null)',
+    [actor,resource,season.version,match,desk.fixtureVersion,card,attempt,action,JSON.stringify(lines),''])
+  const submitted=await score(other,'submit',null,id(84))
+  expect(submitted).toMatchObject({code:'saved',card:{state:'pending'}})
+  expect(await score(other,'approve',id(84),id(85))).toEqual({code:'forbidden'})
+  expect(await score(owner,'approve',id(84),id(86))).toMatchObject({code:'saved',card:{state:'approved'}})
+  expect(await matchDay(other)).toMatchObject({matches:[{id:match,official:{winner:'Avery'}}],canReview:false})
+  expect(await rpc('native_individual_league_approved_results($1,$2)',[resource,season.version])).toEqual([])
+  await fixture.db.exec('reset role')
+  const notices=(await fixture.db.query<{recipient_profile_id:string}>('select recipient_profile_id from internal_notifications')).rows
+  expect(notices.some(row=>row.recipient_profile_id===other)).toBe(true)
+  expect(notices.every(row=>[owner,other].includes(row.recipient_profile_id))).toBe(true)
+  await fixture.db.query('update private.native_league_entry_rehearsals set player_id=null where league_id=$1',[resource])
+  await fixture.db.exec('set role service_role')
+  expect(await matchDay(other)).toEqual({matches:[],canReview:false})
 })
 
 for(const kind of ['league','tournament'])it('refuses sample entries in Production '+kind+' competitions',async()=>{
