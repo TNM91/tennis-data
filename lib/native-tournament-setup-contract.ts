@@ -18,6 +18,7 @@ export type NativeTournamentSetup = SavedTournamentDraft & {
   settings: TournamentSettings | null
   settingsRevision: string | null
   publicId?: string
+  testMode?:true
 }
 export type TournamentSettingsWrite = {
   event: string
@@ -62,11 +63,12 @@ export function readTournamentSettings(input: unknown): TournamentSettings {
 
 export function readNativeTournamentSetup(input: unknown): NativeTournamentSetup {
   const event = readSavedTournamentDraft(input)
-  const { settings, settingsRevision, publicId } = input as Partial<NativeTournamentSetup>
+  const { settings, settingsRevision, publicId,testMode } = input as Partial<NativeTournamentSetup>
   if (publicId !== undefined && !nativeTournamentPublicationId(publicId, 'event')) throw Error('Invalid public tournament')
+  if(testMode!==undefined&&(testMode!==true||!publicId))throw Error('Invalid private test tournament')
   if (settings === null && settingsRevision === null) return { ...event, settings, settingsRevision }
   if (!tournamentDraftRevision(settingsRevision)) throw Error('Invalid tournament settings revision')
   const valid = readTournamentSettings(settings)
   if (valid.registrationClosesOn > event.draft.date) throw Error('Registration must close by the tournament date.')
-  return { ...event, settings: valid, settingsRevision, ...(publicId ? { publicId } : {}) }
+  return { ...event, settings: valid, settingsRevision, ...(publicId ? { publicId } : {}),...(testMode===true?{testMode:true as const}:{}) }
 }

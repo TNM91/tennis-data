@@ -36,6 +36,7 @@ export type TournamentPlanDivision = {
 }
 export type TournamentPlanMatch = TournamentMatch & { playerOverlap?: true }
 export type TournamentPlan = {
+  testMode?:true
   id: string
   name: string
   date: string
@@ -94,7 +95,8 @@ export function readTournamentPlan(value: unknown): TournamentPlan {
       typeof value.date !== 'string' || !isValidCalendarDate(value.date) || typeof value.name !== 'string' ||
       typeof value.zone !== 'string' || !Array.isArray(value.divisions) || !value.divisions.length ||
       value.divisions.length > maxTournamentDivisions || !nativeTournamentPublicationId(value.division, 'division') ||
-      !Array.isArray(value.matches) || value.matches.length > 500) throw Error('Draw unavailable')
+      !Array.isArray(value.matches) || value.matches.length > 500 ||
+      value.testMode!==undefined && value.testMode!==true) throw Error('Draw unavailable')
   const divisions = value.divisions.map((division): TournamentPlanDivision => {
     if (!isRecord(division) || !nativeTournamentPublicationId(division.id, 'division') || typeof division.name !== 'string' ||
         (division.format !== 'round_robin' && division.format !== 'single_elimination') ||
@@ -114,5 +116,5 @@ export function readTournamentPlan(value: unknown): TournamentPlan {
   if (matches.some(match => !tournamentMatchId(match.id)) ||
       new Set(matches.map(match => match.id)).size !== matches.length) throw Error('Invalid match list')
   return { id: value.id, name: value.name, date: value.date, zone: value.zone, revision: value.revision,
-    divisions, division: value.division, matches }
+    divisions, division: value.division, matches,...(value.testMode===true?{testMode:true as const}:{}) }
 }

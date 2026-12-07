@@ -1,4 +1,5 @@
 import { accountClient, accountResponse, readAccountJson, verifiedAccount } from '@/lib/mobile-account-auth'
+import { appleCompetitionCheckout } from '@/lib/apple-competition-checkout'
 import { applyTournamentApplePurchase, tournamentAppleConfiguration } from '@/lib/apple-tournament-publication'
 import { appleUuid, requestedAppleEnvironment } from '@/lib/apple-purchase-contract'
 import { tournamentDraftRevision } from '@/lib/native-tournament-draft-contract'
@@ -35,13 +36,13 @@ async function handle(request: Request) {
       })
       if (result.error) return json({ ok: false }, 503)
       if (!result.data?.state) return json({ ok: false }, result.data?.code === 'missing' ? 404 : 403)
-      return json({ ...common, checkout: result.data })
+      return json({ ...common, checkout: appleCompetitionCheckout(result.data, environment) })
     }
     const body = await readAccountJson(request, 26000)
     if (body?.action === 'reconcile' && typeof body.signedTransaction === 'string' && Object.keys(body).length === 2) {
       const result = await applyTournamentApplePurchase(db, { ...config, environment }, body.signedTransaction, owner, event)
       if (!result.outcome.state) return json({ ok: false }, result.outcome.code === 'missing' ? 404 : 409)
-      return json({ ...common, checkout: result.outcome, transactionId: result.transactionId })
+      return json({ ...common, checkout: appleCompetitionCheckout(result.outcome, environment), transactionId: result.transactionId })
     }
     const expected = body?.expected
     const action = body?.action
@@ -55,7 +56,7 @@ async function handle(request: Request) {
     if (result.error) return json({ ok: false }, 503)
     if (!result.data?.state) return json({ ok: false, code: result.data?.code },
       result.data?.code === 'stale' ? 409 : result.data?.code === 'missing' ? 404 : 403)
-    return json({ ...common, checkout: result.data })
+    return json({ ...common, checkout: appleCompetitionCheckout(result.data, environment) })
   } catch {
     return json({ ok: false }, 503)
   }

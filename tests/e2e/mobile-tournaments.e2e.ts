@@ -923,7 +923,7 @@ test(`organizer retries ${failure} loading without starting a purchase at ${widt
  expect(new Set(requests.lookups)).toEqual(new Set([eventId]))
 })
 
-test('publish checkout recovers a verified sandbox purchase after a lost reply', async ({page}) => {
+for(const privateWorkspace of [false,true])test('publish checkout recovers a verified sandbox purchase after a lost reply'+(privateWorkspace?' and opens private organizer tools':''), async ({page}) => {
  const productId = 'com.tenaceiq.app.tournament.publish'
  const storageKey = `tournament-checkout:Sandbox:${tournamentOwner}:99999999-9999-4999-8999-999999999999`
  const unstarted = '20000000-0000-4000-8000-000000000001'
@@ -958,6 +958,9 @@ test('publish checkout recovers a verified sandbox purchase after a lost reply',
   })
  },productId)
  const directory=await open(page,'publish')
+ await page.evaluate(privateWorkspace=>{
+  (window as unknown as {tournamentFixture:{publish:{privateWorkspace:boolean}}}).tournamentFixture.publish.privateWorkspace=privateWorkspace
+ },privateWorkspace)
  await directory.getByRole('button',{name:'Tournament Desk',exact:true}).click()
  await page.getByRole('button',{name:'Open tournament Winter Open',exact:true}).click()
  const event=page.getByRole('dialog',{name:'Winter Open',exact:true})
@@ -976,9 +979,16 @@ test('publish checkout recovers a verified sandbox purchase after a lost reply',
  expect(await read()).toEqual({purchases:2,finishes:0})
  await expect(publish.getByRole('button',{name:'Check purchase'})).toBeVisible()
  await page.evaluate(()=>window.dispatchEvent(new Event('online')))
- await expect(publish.getByRole('status')).toHaveText('Test purchase complete. Your tournament is private.')
+ await expect(publish.getByRole('status')).toHaveText(privateWorkspace?'Your private test tournament is ready. Try the organizer tools here.':'Test purchase complete. Your tournament is private.')
  await expect(publish.getByRole('button',{name:'View tournament'})).toHaveCount(0)
  expect(await read()).toEqual({purchases:2,finishes:1})
+ if(privateWorkspace){
+  await publish.getByRole('button',{name:'Open organizer tools',exact:true}).click()
+  const planner=page.getByRole('dialog',{name:'Draw & courts',exact:true})
+  await expect(planner).toContainText('Private test · Only you can open this tournament.')
+  await expect(planner.getByRole('combobox',{name:'Choose division',exact:true})).toBeVisible()
+  expect(await planner.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true)
+ }
 })
 async function openTournamentSlotDraft(page:Page,width=390){
  await page.setViewportSize({width,height:720});const plan=await operationsPlan(page)

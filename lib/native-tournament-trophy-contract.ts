@@ -3,6 +3,7 @@ import { tournamentPlanRevision } from './native-tournament-plan-contract'
 
 export type TournamentTrophy = { id: string; champion: string; paired: boolean; partnerClaimed: boolean; partnerCode: string | null }
 export type TournamentTrophyPreview = {
+  testMode?:true
   eventName: string
   division: string
   divisionName: string
@@ -37,9 +38,11 @@ export function readTournamentTrophyPreview(value: unknown): TournamentTrophyPre
   if (!name(row.eventName) || !nativeTournamentPublicationId(row.division, 'division') ||
       !name(row.divisionName) || !tournamentPlanRevision(row.revision) || !Array.isArray(row.contenders) ||
       row.contenders.length > 64 || !row.contenders.every(name) || new Set(row.contenders).size !== row.contenders.length ||
-      typeof row.tied !== 'boolean' || row.tied !== (row.contenders.length > 1)) throw Error('Trophy unavailable')
+      typeof row.tied !== 'boolean' || row.tied !== (row.contenders.length > 1) ||
+      row.testMode!==undefined && row.testMode!==true) throw Error('Trophy unavailable')
   return { eventName: row.eventName, division: row.division, divisionName: row.divisionName, revision: row.revision,
-    contenders: row.contenders, tied: row.tied, award: readTournamentTrophy(row.award) }
+    contenders: row.contenders, tied: row.tied, award: readTournamentTrophy(row.award),
+    ...(row.testMode===true?{testMode:true as const}:{}) }
 }
 
 export function readTournamentTrophyWrite(value: unknown): TournamentTrophyWrite {

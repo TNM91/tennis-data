@@ -1,4 +1,6 @@
 import {coachUnreadFixture,coachUnreadCounts,coachUnreadMessages} from './mobile-coach-unread'
+import {sandboxWorkspaceFixture} from './mobile-sandbox-workspaces'
+Object.assign(window,{sandboxWorkspaceFixture})
 import {coachAlertFixture} from './mobile-coach-alerts'
 import {nativeCoachAlertFixture} from './mobile-native-coach-alerts'
 import {coachChatFixture,coachChatPreview} from './mobile-coach-chats'
@@ -57,6 +59,7 @@ const signupJourneyFixture={codeRequests:[] as {email:string;acceptedTerms:boole
 Object.assign(window,{signupJourneyFixture})
 const leagueCheckoutFixture={enabled:new URL(location.href).searchParams.has('league-checkout'),token:'',state:'ready',loseReceipt:true}
 const leagueCheckoutEnvironment=new URL(location.href).searchParams.get('league-checkout')==='production'?'Production':'Sandbox'
+const leaguePrivateWorkspace=new URL(location.href).searchParams.has('private-workspace')
 const leagueCheckoutPublication='tiq-native-league-12345678-1234-4234-8234-123456789012'
 Object.assign(window,{leagueDraftFixture})
 const inboxSearchFixture=new URL(location.href).searchParams.has('chat-inbox-search')
@@ -372,7 +375,8 @@ window.fetch=async(input,init)=>{
   }
   return Response.json({...common,available:true,canStart:true,environment:leagueCheckoutEnvironment,productId:'com.tenaceiq.app.league.publish',
    checkout:{state:state.state,...(state.token?{token:state.token}:{}),...(start?{start:true}:{}),
-    ...(leagueCheckoutEnvironment==='Production'&&state.state==='paid'?{publicId:leagueCheckoutPublication}:{})},transactionId})
+    ...(state.state==='paid'?(leagueCheckoutEnvironment==='Production'?{publicId:leagueCheckoutPublication}:
+      leaguePrivateWorkspace?{publicId:null,privateId:leagueCheckoutPublication}:{}):{})},transactionId})
  }
  if(playerChatFixture.enabled&&url.pathname==='/api/mobile/first-party/player-chats/branding'){
   const {room,preset}=JSON.parse(String(init?.body))
@@ -1058,7 +1062,8 @@ window.fetch=async(input,init)=>{
   if(scoped&&(snapshot.scope==='discover'||snapshot.detail))snapshot.connections=[]
   const publication=leagueDraftFixture.saved?.draft
   if(scoped&&publication&&leagueCheckoutFixture.state==='paid'&&url.searchParams.get('league')===leagueCheckoutPublication){
-   const league={...snapshot.leagues[0],id:leagueCheckoutPublication,name:publication.name,format:publication.format}
+   const league={...snapshot.leagues[0],id:leagueCheckoutPublication,name:publication.name,format:publication.format,
+    ...(leaguePrivateWorkspace?{testMode:true as const}:{})}
    snapshot.leagues=[league]
    snapshot.detail={...competitionDetail(),league,fixtures:[],results:[],participants:[],standings:[],standingsAvailable:false}
    snapshot.connections=[{leagueId:league.id,kind:'organizer',status:'active'}]

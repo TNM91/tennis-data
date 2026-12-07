@@ -1,6 +1,7 @@
 import '../fixtures/mobile-coach-unread-cases'
 import {registerLeagueScoreQueueCases} from '../fixtures/mobile-league-score-queue-cases'
 import {registerLeagueFollowupSearchCases} from '../fixtures/mobile-league-followup-search-cases'
+import {registerSandboxWorkspaceCases} from '../fixtures/mobile-sandbox-workspace-cases'
 import '../fixtures/mobile-return-drill-cases'
 import '../fixtures/mobile-partner-context-cases'
 import '../fixtures/mobile-conditioning-drill-cases'
@@ -106,6 +107,7 @@ registerPracticeLocationCases(useFirstPartyNavigation)
 registerPracticeFollowupCases(useFirstPartyNavigation)
 registerLeagueScoreQueueCases(useFirstPartyNavigation)
 registerLeagueFollowupSearchCases(useFirstPartyNavigation)
+registerSandboxWorkspaceCases(useFirstPartyNavigation)
 
 for(const width of [320,390])test(`Organizer shortcuts open directly and preserve unsaved tournament work at ${width}px`,async({page},info)=>{
  await useFirstPartyNavigation(page)
@@ -285,7 +287,8 @@ test(`League setup discards only edits and allows reverted details to close at $
 })
 }
 
-for(const environment of ['Sandbox','Production'] as const)test('League checkout '+environment+' cancels safely and finishes only after receipt recovery',async({page})=>{
+for(const variant of ['Sandbox','Production','Private Sandbox'] as const)test('League checkout '+variant+' cancels safely and finishes only after receipt recovery',async({page})=>{
+ const environment=variant==='Private Sandbox'?'Sandbox':variant,privateTest=variant==='Private Sandbox'
  const productId='com.tenaceiq.app.league.publish'
  await useFirstPartyNavigation(page)
  await page.setViewportSize({width:320,height:720})
@@ -319,7 +322,7 @@ for(const environment of ['Sandbox','Production'] as const)test('League checkout
   })
  },{productId,environment})
  const sandbox=environment==='Sandbox'
- await page.goto(origin+'/?large=1&league-checkout='+environment.toLowerCase())
+ await page.goto(origin+'/?large=1&league-checkout='+environment.toLowerCase()+(privateTest?'&private-workspace=1':''))
  await page.getByRole('navigation',{name:'Main navigation'}).getByRole('button',{name:'Compete',exact:true}).click()
  await page.evaluate(()=>{
   const {Capacitor}=window as unknown as {Capacitor:{getPlatform:()=>string}}
@@ -343,16 +346,17 @@ for(const environment of ['Sandbox','Production'] as const)test('League checkout
  expect(await read()).toEqual({purchases:2,finishes:0})
  await dialog.getByRole('button',{name:'Back to Compete'}).click()
  await entry.click()
- await expect(checkout.getByRole('status')).toHaveText(sandbox?'Test purchase complete. Your league draft is private.':
+ await expect(checkout.getByRole('status')).toHaveText(privateTest?'Your private test league is ready. Try the organizer tools here.':sandbox?'Test purchase complete. Your league draft is private.':
   'Your season is published. Open it to review entry requests.')
  await expect(buy).toHaveCount(0)
  expect(await read()).toEqual({purchases:2,finishes:1})
  expect(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true)
- if(sandbox)await expect(dialog.getByRole('button',{name:'Edit draft'})).toBeEnabled()
+ if(sandbox&&!privateTest)await expect(dialog.getByRole('button',{name:'Edit draft'})).toBeEnabled()
  else {
   await expect(dialog.getByRole('button',{name:'Set up another season'})).toBeEnabled()
-  await checkout.getByRole('button',{name:'View league'}).click()
+  await checkout.getByRole('button',{name:privateTest?'Open organizer tools':'View league'}).click()
   await expect(dialog.getByRole('heading',{name:'Winter Doubles',exact:true})).toBeVisible()
+  if(privateTest)await expect(dialog).toContainText('Private test · Only you can open this league.')
   await expect(dialog.getByRole('button',{name:'Review entry requests'})).toBeVisible()
   await dialog.getByRole('button',{name:'Schedule',exact:true}).click()
   await expect(dialog.getByRole('button',{name:'Schedule match',exact:true})).toBeVisible()

@@ -9,14 +9,14 @@ import type { ScenarioSend } from './captain-scenarios-data'
 import { html } from './match-details'
 
 const canUseStore = () => Capacitor.getPlatform() === 'ios' && Capacitor.isPluginAvailable('TiqPurchases')
-type Checkout = { state: 'setup' | 'ready' | 'pending' | 'paid' | 'refunded'; token?: string; publicId?: string; start?: true }
+type Checkout = { state: 'setup' | 'ready' | 'pending' | 'paid' | 'refunded'; token?: string; publicId?: string; privateId?: string; start?: true }
 type Publication = { environment: AppleEnvironment; checkout: Checkout; canStart: boolean }
 type Attempt = { token: string; cancelKey: string }
 
 export function mountCompetitionPublish(
   kind: 'tournament' | 'league', host: HTMLElement, client: SupabaseClient, owner: string, id: string, revision: string | null,
-  active: () => boolean, send: ScenarioSend, onOpen: (id: string) => void,
-  setLocked: (locked: boolean, published: boolean, canStartAnother: boolean) => void,
+  active: () => boolean, send: ScenarioSend, onOpen: (id: string, privateTest?:true) => void,
+  setLocked: (locked: boolean, published: boolean, canStartAnother: boolean,privateTest?:true) => void,
 ) {
   if (!revision || !canUseStore()) return
   const { productId } = FIRST_PARTY_COMPETITION_FEES[kind]
@@ -81,6 +81,8 @@ export function mountCompetitionPublish(
         (['pending', 'paid', 'refunded'].includes(checkout.state) && !appleUuid(checkout.token)) ||
         (checkout.publicId != null && (data.environment !== 'Production' ||
           !(league ? nativeLeaguePublicationId(checkout.publicId) : /^tiq-native-event-[a-f0-9-]{36}$/.test(checkout.publicId)))) ||
+        (checkout.privateId != null && (data.environment !== 'Sandbox' ||
+          !(league ? nativeLeaguePublicationId(checkout.privateId) : /^tiq-native-event-[a-f0-9-]{36}$/.test(checkout.privateId)))) ||
         (data.environment === 'Production' && checkout.state === 'paid' && !checkout.publicId) ||
         (receipt && (data.transactionId !== receipt.transactionId || data.environment !== receipt.environment ||
           checkout.token !== receipt.accountToken || !['paid', 'refunded'].includes(checkout.state)))) {
@@ -202,11 +204,12 @@ export function mountCompetitionPublish(
   function render() {
     const context = publication
     const state = context?.checkout.state
-    const publicId = state === 'paid' ? context?.checkout.publicId : undefined
-    const finished = context?.environment === 'Production' && (state === 'paid' || state === 'refunded')
+    const workspaceId = context?.environment === 'Sandbox' ? context.checkout.privateId : context?.checkout.publicId
+    const publicId = state === 'paid' ? workspaceId : undefined
+    const finished = (context?.environment === 'Production' || !!workspaceId) && (state === 'paid' || state === 'refunded')
     const checkLabel = retryCancel || state === 'pending' || state === 'paid' || state === 'refunded' ? 'Check purchase' :
       state === 'ready' && !price ? 'Retry loading price' : 'Retry checkout'
-    setLocked(busy || state === 'pending' || finished, !!publicId, finished && !busy && !notice)
+    setLocked(busy || state === 'pending' || finished, !!publicId, finished && !busy && !notice,context?.environment==='Sandbox'?true:undefined)
     if (unavailable || (busy && !context)) { host.replaceChildren(); return }
     const sandbox = context?.environment === 'Sandbox'
     const heading = league ? sandbox ? 'Test league checkout' : 'Publish league' : 'Publish tournament'
@@ -216,20 +219,23 @@ export function mountCompetitionPublish(
         sandbox ? 'Try Apple’s sandbox checkout. Your league stays private.' : 'Publish this season to start accepting entry requests.' :
         sandbox ? 'Test checkout keeps the tournament private.' : 'Publishing opens all divisions for player entries.',
       pending: 'Waiting for Apple to confirm this purchase.',
-      paid: sandbox ? `Test purchase complete. Your ${league ? 'league draft' : 'tournament'} is private.` :
+      paid: sandbox ? publicId ? `Your private test ${league ? 'league' : 'tournament'} is ready. Try the organizer tools here.` : `Test purchase complete. Your ${league ? 'league draft' : 'tournament'} is private.` :
         league ? 'Your season is published. Open it to review entry requests.' : 'Published. View your divisions and entry deadline.',
       refunded: sandbox ? 'Apple refunded this test purchase.' : `Apple refunded the purchase. The ${subject} is closed to new entries.`,
     }[state ?? 'ready']
     host.innerHTML = `<section class="entry-receipts" aria-label="${heading}"><article>
       <strong>${heading}</strong><p role="status">${html(status)}</p>
-      ${busy ? '' : publicId ? `<button type="button" data-publish-open>View ${league ? 'league' : 'tournament'}</button>` :
+      ${busy ? '' : publicId ? `<button type="button" data-publish-open>${sandbox ? 'Open organizer tools' : `View ${league ? 'league' : 'tournament'}`}</button>` :
         state === 'ready' && context?.canStart && price && !retryCancel && !stale ? `<button type="button" data-publish-buy>${sandbox ? league ? 'Test checkout' : 'Test publish' : heading} · ${html(price)}</button>` : ''}
       ${!busy && needsCheck()
         ? `<button type="button" class="secondary" data-publish-check>${checkLabel}</button>` : ''}
     </article></section>`
     host.querySelector('[data-publish-buy]')?.addEventListener('click', () => { void run(buy) })
     host.querySelector('[data-publish-check]')?.addEventListener('click', () => { void run(check) })
-    if (publicId) host.querySelector('[data-publish-open]')?.addEventListener('click', () => onOpen(publicId))
+    const opener=host.querySelector<HTMLButtonElement>('[data-publish-open]')
+    if(publicId&&opener)opener.addEventListener('click',()=>{
+      if(current()&&!busy&&opener.isConnected&&host.contains(opener))onOpen(publicId,sandbox?true:undefined)
+    })
   }
 
   const recover = () => { if (needsCheck()) void run(check) }

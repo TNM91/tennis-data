@@ -8,7 +8,8 @@ import {accountClient} from './mobile-account-auth'
 import {publicLeague} from './native-competitions'
 import {readReviewedRevisions,reviewedRevisionDigest} from './first-party-revisions'
 import {nativeLeagueColumns} from './native-league-season'
-import {isPublishedNativeLeague,nativeLeaguePublicationId,publishedLeagueRegistrationOpen} from './native-league-publication'
+import {isUsableNativeLeague,nativeLeaguePublicationId,publishedLeagueRegistrationOpen} from './native-league-publication'
+import {includeOwnedSandboxWorkspace,isOwnedSandboxWorkspace} from './native-sandbox-workspaces'
 type Row=Record<string,unknown>
 const text=(v:unknown)=>typeof v==='string'?v.trim():''
 const digest=(v:unknown)=>createHash('sha256').update(JSON.stringify(v)).digest('hex')
@@ -19,11 +20,11 @@ async function reviewLeagueEntry(db:SupabaseClient,owner:string,leagueId:string,
  entryLeague(leagueId);if(!owner)throw Error('Sign in required')
  const approvals=firstParty?readReviewedRevisions(process.env.TIQ_FIRST_PARTY_LEAGUE_APPROVALS,'detail'):null
  if(approvals&&!approvals.has(leagueId)&&!nativeLeaguePublicationId(leagueId))throw Error('League unavailable')
- const fieldsForLeague=firstParty?nativeLeagueColumns+',is_public':'id,league_name,league_format,season_status,flight,notes,is_public,updated_at'
- const getLeague=()=>db.from('tiq_leagues').select(fieldsForLeague).eq('id',leagueId).eq('is_public',true).neq('season_status','draft').abortSignal(timeout()).maybeSingle()
+ const fieldsForLeague=firstParty?nativeLeagueColumns+',is_public,native_purchase_environment':'id,league_name,league_format,season_status,flight,notes,is_public,updated_at'
+ const getLeague=()=>{const q=db.from('tiq_leagues').select(fieldsForLeague).eq('id',leagueId).neq('season_status','draft');if(firstParty&&nativeLeaguePublicationId(leagueId))includeOwnedSandboxWorkspace(q,owner);else q.eq('is_public',true);return q.abortSignal(timeout()).maybeSingle()}
  const initial=await getLeague(),l=initial.data as Row|null
- if(initial.error||!l||l.id!==leagueId||l.is_public!==true||!['team','individual'].includes(text(l.league_format)))throw Error('League unavailable')
- const published=Boolean(firstParty&&isPublishedNativeLeague(l))
+ if(initial.error||!l||l.id!==leagueId||l.is_public!==true&&!(firstParty&&isOwnedSandboxWorkspace(l,owner))||!['team','individual'].includes(text(l.league_format)))throw Error('League unavailable')
+ const published=Boolean(firstParty&&isUsableNativeLeague(l,owner))
  if(approvals&&!published&&approvals.get(leagueId)?.summary!==reviewedRevisionDigest(publicLeague(l)))throw Error('League unavailable')
  const team=l.league_format==='team',requirement=buildPlayerEligibilityRequirement(text(l.league_name),text(l.flight),firstParty?'':text(l.notes))
  const getProfile=()=>db.from('profiles').select('id,linked_player_id').eq('id',owner).abortSignal(timeout()).maybeSingle()

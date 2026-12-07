@@ -81,7 +81,7 @@ export function openTournamentTrophy(
       if (!active()) return
       if (write && (write.action === 'award' ? latest.award?.champion !== write.champion : latest.award !== null)) throw Error('unavailable')
       preview = latest
-      notice = !write ? '' : latest.award ? (practice ? 'Practice champion trophy awarded.' : 'Champion trophy added to the winner’s Trophy Case.') : 'Champion trophy withdrawn.'
+      notice = !write ? '' : latest.award ? (practice ? 'Practice champion trophy awarded.' : latest.testMode ? 'Test trophy saved in this private event.' : 'Champion trophy added to the winner’s Trophy Case.') : 'Champion trophy withdrawn.'
       choice = preview.contenders.length === 1 ? preview.contenders[0] : ''
       withdraw = false
       refreshRequired = false
@@ -112,13 +112,14 @@ export function openTournamentTrophy(
       ${preview ? `<p>${html(preview.eventName)} · ${html(preview.divisionName)}</p>` : ''}
     </div>
     <p role="${error ? 'alert' : 'status'}" data-trophy-status tabindex="-1"${notice ? '' : ' hidden'}>${html(notice)}</p>
+    ${preview?.testMode ? '<p class="entry-note">Private test · Test trophies stay in this event and do not appear on player profiles.</p>' : ''}
     ${award && withdraw ? `<section class="entry-receipts" aria-label="Withdraw trophy"><article>
       <strong>Withdraw ${html(award.champion)}’s trophy?</strong>
-      <p>${practice ? 'This clears the award from this practice tournament.' : 'This removes the trophy from each winner’s Trophy Case and disables any partner code.'}</p>
+      <p>${practice ? 'This clears the award from this practice tournament.' : preview?.testMode ? 'This clears the trophy from this private test event.' : 'This removes the trophy from each winner’s Trophy Case and disables any partner code.'}</p>
       <button type="button" data-trophy-confirm-withdraw${disabled}>Confirm withdrawal</button>
     </article></section>` : award ? `<section class="entry-receipts" aria-label="Awarded trophy"><article>
-      <small>Champion · Awarded</small><strong>${html(award.champion)}</strong>
-      ${award.paired ? award.partnerClaimed ? '<p>The doubles partner claimed their trophy.</p>' :
+      <small>Champion · ${preview?.testMode ? 'Test award' : 'Awarded'}</small><strong>${html(award.champion)}</strong>
+      ${award.paired && !preview?.testMode ? award.partnerClaimed ? '<p>The doubles partner claimed their trophy.</p>' :
         '<p>Share the one-time code with the doubles partner. They can claim their trophy in My Lab.</p><button type="button" class="secondary" data-trophy-copy>Copy partner code</button>' : ''}
       <button type="button" class="secondary" data-trophy-withdraw${disabled}>Withdraw trophy</button>
     </article></section>` : preview?.contenders.length ? `<form data-trophy-award>
@@ -127,9 +128,9 @@ export function openTournamentTrophy(
           <label>Choose champion<select name="champion" required><option value="">Choose the champion</option>
           ${preview.contenders.map((contender, index) => `<option value="${index}"${contender === choice ? ' selected' : ''}>${html(contender)}</option>`).join('')}
           </select></label>` : `<strong>${html(preview.contenders[0])}</strong>`}
-        <p>${practice ? 'This award is saved for this practice session only.' : 'The trophy goes to the winner’s TenAceIQ account.'}</p>
+        <p>${practice ? 'This award is saved for this practice session only.' : preview?.testMode ? 'This trophy stays in the private test event.' : 'The trophy goes to the winner’s TenAceIQ account.'}</p>
       </fieldset>
-      <button type="submit"${disabled}>Award champion trophy</button>
+      <button type="submit"${disabled}>${preview?.testMode ? 'Award test trophy' : 'Award champion trophy'}</button>
     </form>` : preview ? '<p>Complete the division’s results to award the trophy.</p>' : ''}`
     dialog.querySelector('[data-trophy-back]')?.addEventListener('click', back)
     dialog.querySelector('[data-trophy-refresh]')?.addEventListener('click', () => { void run() })

@@ -1,4 +1,5 @@
 import {operationsSend} from './native-operations-transport'
+import {openSandboxEntries} from './sandbox-entries-view'
 import {openScheduleAcknowledgement,type ScheduleRoundReturn} from './schedule-acknowledgement-view'
 import {openWeatherDelay} from './weather-delay-view'
 import type {ScenarioSend} from './captain-scenarios-data'
@@ -79,6 +80,7 @@ export function openCompetitions(client:SupabaseClient,owner:string,current:()=>
  let decisions:ReturnType<typeof openLeagueDecisions>|null=null
  let acknowledgement:ReturnType<typeof openScheduleAcknowledgement>|null=null
  let delay:ReturnType<typeof openWeatherDelay>|null=null
+ let samples:ReturnType<typeof openSandboxEntries>|null=null
  let scheduler:ReturnType<typeof openLeagueSchedule>|null=null
  let scores:ReturnType<typeof openLeagueScores>|null=null
  let official:HTMLDialogElement|null=null
@@ -86,11 +88,12 @@ export function openCompetitions(client:SupabaseClient,owner:string,current:()=>
  let tournaments:ReturnType<typeof openTournaments>|null=null
  let courtDesk:ReturnType<typeof openCaptainCourtScores>|null=null
  const active=()=>!disposed&&current()
- const scoreActionsActive=()=>active()&&!busy&&!official&&![scores,scheduler,acknowledgement,delay,teamEvidence,entry,decisions,tournaments,courtDesk].some(tool=>tool?.isOpen())
- const dispose=()=>{if(disposed)return;disposed=true;version++;acknowledgement?.dispose();acknowledgement=null;delay?.dispose();delay=null;resultPractice?.dispose();resultPractice=null;official?.remove();official=null;scores?.dispose();scores=null;scheduler?.dispose();scheduler=null;courtDesk?.dispose();courtDesk=null;teamEvidence?.dispose();teamEvidence=null;tournaments?.dispose();tournaments=null;entry?.dispose();entry=null;decisions?.dispose();decisions=null;snapshot=null;dialog.remove();if(current()&&previous?.isConnected)previous.focus({preventScroll:true})}
+ const scoreActionsActive=()=>active()&&!busy&&!official&&![samples,scores,scheduler,acknowledgement,delay,teamEvidence,entry,decisions,tournaments,courtDesk].some(tool=>tool?.isOpen())
+ const dispose=()=>{if(disposed)return;disposed=true;version++;samples?.dispose();samples=null;acknowledgement?.dispose();acknowledgement=null;delay?.dispose();delay=null;resultPractice?.dispose();resultPractice=null;official?.remove();official=null;scores?.dispose();scores=null;scheduler?.dispose();scheduler=null;courtDesk?.dispose();courtDesk=null;teamEvidence?.dispose();teamEvidence=null;tournaments?.dispose();tournaments=null;entry?.dispose();entry=null;decisions?.dispose();decisions=null;snapshot=null;dialog.remove();if(current()&&previous?.isConnected)previous.focus({preventScroll:true})}
  const focus=()=>((selected?dialog.querySelector<HTMLElement>('[data-competition-content] h3'):null)??dialog.querySelector<HTMLElement>('h2'))?.focus({preventScroll:true})
  const back=()=>{
   if(!active()){dispose();return true}
+  if(samples?.isOpen())return samples.back()
   if(acknowledgement?.isOpen())return acknowledgement.back()
   if(delay?.isOpen())return delay.back()
   if(resultPractice?.isOpen()){resultPractice.back();return true}
@@ -171,6 +174,7 @@ export function openCompetitions(client:SupabaseClient,owner:string,current:()=>
    (selected?d?'<div class="competition-hero'+(compactDetail?' competition-hero-compact':'')+'"><small>'+html(d.league.format==='team'?'TiQ team league':'TiQ player league')+'</small><h2 tabindex="-1">'+html(d.league.name)+'</h2><p>'+html([d.league.season,d.league.flight,stateLabel(d.league.status)].filter(Boolean).join(' · '))+'</p><p>'+html(d.league.location||'Location to be confirmed')+'</p></div>'+
    (tabs.length>1?'<nav class="competition-tabs" aria-label="League views">'+tabs.map(v=>'<button type="button" class="secondary" data-competition-view="'+v+'" aria-pressed="'+(v===view)+'">'+({home:'Overview',fixtures:'Schedule',results:'Results',standings:'Standings',participants:d.league.format==='team'?'Teams':'Players'})[v]+'</button>').join('')+'</nav>':'')+
    (scoreDemo&&view==='home'?'<p class="entry-note">Private TestFlight practice league. Submit from Schedule, then review the scorecard on this same account.</p>':'')+
+   (d.league.testMode?'<p class="entry-note">Private test · Only you can open this league.</p>'+(!d.participants.length&&canReviewEntries&&!busy?'<button type="button" class="secondary" data-competition-samples>Load sample participants</button>':''):'')+
    (!entryAvailable||compactDetail?'':competitionEntryActionHtml('league'))+
    (canReviewEntries?'<button type="button" class="secondary competition-entry-open" data-competition-decisions>Review entry requests</button>':'')+
    (canSchedule&&view==='fixtures'?'<div class="league-scheduler-actions"><button type="button" data-competition-schedule-add>Schedule match</button><button type="button" class="secondary" data-competition-schedule-manage>Manage schedule</button><button type="button" class="secondary" data-competition-delay>Weather delay</button></div>':'')+
@@ -204,6 +208,14 @@ export function openCompetitions(client:SupabaseClient,owner:string,current:()=>
   if(tournamentLink)tournamentLink.onclick=()=>{if(tournaments?.isOpen())return;tournaments=openTournaments(client,owner,active,()=>{tournaments=null},send,tournamentLink)}
   dialog.querySelector('[data-competition-back]')?.addEventListener('click',back)
   dialog.querySelector('[data-competition-refresh]')?.addEventListener('click',()=>{void load(pendingRound?{target:'round-readiness',round:pendingRound,scroll:0}:undefined)})
+  dialog.querySelector<HTMLButtonElement>('[data-competition-samples]')?.addEventListener('click',event=>{
+   const button=event.currentTarget as HTMLButtonElement,resource=snapshot?.detail?.league.id
+   if(!scoreActionsActive()||!resource||!snapshot?.detail?.league.testMode||!button.isConnected||!dialog.contains(button))return
+   samples=openSandboxEntries(client,owner,'league',resource,()=>active()&&selected===resource,button,refresh=>{
+    samples=null
+    if(active()&&selected===resource&&refresh)void load()
+   },send)
+  })
   dialog.querySelectorAll<HTMLButtonElement>('[data-competition-scope]').forEach(b=>{b.onclick=()=>{scope=b.dataset.competitionScope as CompetitionScope;void load()}})
   dialog.querySelector('[data-competition-discover]')?.addEventListener('click',()=>{scope='discover';void load()})
   bindCompetitionSearch(dialog,value=>{query=value;void load(undefined,true)})

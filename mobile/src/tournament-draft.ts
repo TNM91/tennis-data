@@ -303,7 +303,7 @@ export function openTournamentDraft(
     const readOnly = busy || pending !== null || stale
     dialog.innerHTML = `<header class="competition-header"><button type="button" class="secondary" data-draft-back${busy ? ' disabled' : ''}>${state === 'desk' ? html(backLabel) : state === 'settings' ? 'Back to tournament' : 'Back to Tournament Desk'}</button></header>
       <div class="competition-hero entry-hero"><h2 tabindex="-1" id="tournament-draft-title">${html(title ?? '')}</h2>
-        <p data-draft-subtitle>${state === 'event' ? rehearsal ? 'Private demo tournament' : selected?.publicId ? 'Published tournament' : 'Private tournament' : state === 'settings' ? html(selected?.draft.name ?? '') :
+        <p data-draft-subtitle>${state === 'event' ? rehearsal ? 'Private demo tournament' : selected?.testMode ? 'Private test tournament' : selected?.publicId ? 'Published tournament' : 'Private tournament' : state === 'settings' ? html(selected?.draft.name ?? '') :
           `Save a draft for free. Publishing a tournament costs ${competitionFeeLabel('tournament')} per event.`}</p></div>
       ${state === 'desk' ? `<button type="button" data-draft-start${busy ? ' disabled' : ''}>Set up a tournament</button>
         ${typeof TIQ_TOURNAMENT_PRACTICE !== 'undefined' && TIQ_TOURNAMENT_PRACTICE ?
@@ -393,13 +393,17 @@ export function openTournamentDraft(
         if (!selected || !active() || planner?.isOpen()) return
         planner = openTournamentPlan(client, owner, selected.revision, active, send, planButton, () => { planner = null })
       }
-      if (!rehearsal) disposePublish = mountCompetitionPublish('tournament', publish, client, owner, selected.revision, selected.settingsRevision, active, send, id => {
+      if (!rehearsal) disposePublish = mountCompetitionPublish('tournament', publish, client, owner, selected.revision, selected.settingsRevision, active, send, (id,privateTest) => {
+        if(privateTest && selected && planButton){
+          planner=openTournamentPlan(client,owner,selected.revision,active,send,planButton,()=>{planner=null})
+          return
+        }
         dispose()
         onClose()
         onPublished(id)
-      }, (locked, published) => {
+      }, (locked, published,_canStartAnother,privateTest) => {
         if (edit) { edit.disabled = locked; edit.hidden = published || !!selected?.publicId }
-        if (subtitle && published) subtitle.textContent = 'Published tournament'
+        if (subtitle && published) subtitle.textContent = privateTest ? 'Private test tournament' : 'Published tournament'
         if (planButton && published) planButton.hidden = false
       })
     }

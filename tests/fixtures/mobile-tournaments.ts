@@ -23,7 +23,7 @@ const tournamentDraft = {
  settingsWrites: [] as string[], loseSettingsReply: false,
 }
 const publish = { token: '', state: 'ready', cancelKey: '', prepares: 0, reconciles: 0, loseReceipt: true, canceledTokens: [] as string[],
- readFailures: 0, lookups: [] as string[] }
+ readFailures: 0, lookups: [] as string[],privateWorkspace:false }
 const plan: TournamentPlan = {
  id:'tiq-native-event-10000000-0000-4000-8000-000000000001',name:'Winter Open',date:'2026-12-12',zone:'America/Chicago',
  revision:'1'.repeat(32),division:'tiq-native-division-10000000-0000-4000-8000-000000000002',
@@ -123,7 +123,8 @@ const send:ScenarioSend=async o=>{
    plan.revision=String(Object.keys(bracketResults).length+3).repeat(32)
    if(state.losePlanReply){state.losePlanReply=false;throw Error('Lost result reply')}
   }
-  data={ok:true,scope:'first-party',owner:state.owner,event:tournamentDraft.events[0].revision,plan}
+  data={ok:true,scope:'first-party',owner:state.owner,event:tournamentDraft.events[0].revision,
+   plan:{...plan,...(publish.privateWorkspace?{testMode:true as const}:{})}}
  }else if(u.pathname.endsWith('/tournaments/publish')){
   publish.lookups.push(u.searchParams.get('event')??'')
   if(!o.data && publish.readFailures>0){publish.readFailures--;throw Error('Checkout temporarily unavailable')}
@@ -145,7 +146,8 @@ const send:ScenarioSend=async o=>{
    if(publish.loseReceipt){publish.loseReceipt=false;throw Error('Lost receipt acknowledgment')}
   }
   data={ok:true,scope:'first-party',owner:state.owner,event:setup.revision,available:true,environment:'Sandbox',
-   productId:'com.tenaceiq.app.tournament.publish',checkout:{state:publish.state,token:publish.token,...(start?{start:true}:{})},
+   productId:'com.tenaceiq.app.tournament.publish',checkout:{state:publish.state,token:publish.token,...(start?{start:true}:{}),
+    ...(publish.privateWorkspace&&publish.state==='paid'?{publicId:null,privateId:plan.id}:{})},
    ...(transactionId?{transactionId}:{})}
  }else if(u.pathname.endsWith('/tournaments/desk')){
   if(o.method==='POST'){
