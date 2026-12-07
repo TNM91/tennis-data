@@ -366,7 +366,9 @@ jobs:
   native-mobile-browser:
     name: ${{ matrix.name }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    # The combined Safari assessment/Event Day lane reached 54/55 Event Day
+    # cases at its former cap. Preserve all cases and their individual limits.
+    timeout-minutes: ${{ matrix.tournament_event_day == true && 28 || 25 }}
     strategy:
       fail-fast: false
       matrix:

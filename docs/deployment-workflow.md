@@ -159,6 +159,8 @@ Native browser jobs prefer the main official Ubuntu archive after an Azure mirro
 
 ## Production Rule
 
+The Safari assessment lane that also runs tournament Event Day has a 28-minute job cap; other lanes in that matrix keep 25 minutes. In candidate `0970443b`, setup took 1m43s, all 39 assessments passed in 5m48s, and 54 of 55 Event Day cases passed before the combined job reached 25 minutes. The interrupted case did not receive a result. Allow three more runner-minutes for that one combined lane, preserving every case, one worker, individual test deadlines and retry settings. This changes only the CI ceiling, with no production requests or scheduled work; a new candidate must still pass the complete release gates.
+
 Use `master` as the only production branch. Treat `staging` as a rehearsal lane, not the source of truth.
 
 An emergency manual release or rollback must have a concrete reason and a verified artifact. Prefer promoting an existing ready artifact to rebuilding it. Inspect the current commit/environment first, and account for any subsequent Git deployment so it does not duplicate the release. Never force a fresh cloud build solely to repeat a smoke check.
