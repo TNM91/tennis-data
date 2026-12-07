@@ -7,8 +7,9 @@ import {accountClient} from './mobile-account-auth'
 import {publicLeague} from './native-competitions'
 import {readReviewedRevisions,reviewedRevisionDigest} from './first-party-revisions'
 import {nativeLeagueColumns} from './native-league-season'
-import {isPublishedNativeLeague,nativeLeaguePublicationId,publishedLeagueRegistrationOpen} from './native-league-publication'
+import {isUsableNativeLeague,nativeLeaguePublicationId,publishedLeagueRegistrationOpen} from './native-league-publication'
 import {nativeLeagueEntryRehearsalId,readNativeLeagueEntryRehearsal} from './native-league-entry-rehearsal'
+import {includeOwnedSandboxWorkspace} from './native-sandbox-workspaces'
 type Row=Record<string,unknown>
 const text=(v:unknown)=>typeof v==='string'?v.trim():''
 const hash=(v:unknown)=>createHash('sha256').update(JSON.stringify(v)).digest('hex')
@@ -25,12 +26,12 @@ async function owned(db:SupabaseClient,owner:string,id:string,firstParty:boolean
   if(!rehearsal||rehearsal.created_by_user_id!==owner)throw Error('League ownership unavailable')
   return rehearsal
  }
- const query=db.from('tiq_leagues').select(firstParty?nativeLeagueColumns+',is_public':leagueFields).eq('id',id).eq('created_by_user_id',owner)
- if(firstParty)query.eq('is_public',true).eq('season_status','active')
+ const query=db.from('tiq_leagues').select(firstParty?nativeLeagueColumns+',is_public,native_purchase_environment':leagueFields).eq('id',id).eq('created_by_user_id',owner)
+ if(firstParty){if(nativeLeaguePublicationId(id))includeOwnedSandboxWorkspace(query,owner);else query.eq('is_public',true);query.eq('season_status','active')}
  const {data,error}=await query.abortSignal(timeout()).maybeSingle()
  const league=data as Row|null
  if(error||!league||league.id!==id||league.created_by_user_id!==owner||!['team','individual'].includes(text(league.league_format)))throw Error('League ownership unavailable')
- if(firstParty&&!isPublishedNativeLeague(league)&&(!approval||approval.summary!==reviewedRevisionDigest(publicLeague(league))))throw Error('League ownership unavailable')
+ if(firstParty&&!isUsableNativeLeague(league,owner)&&(!approval||approval.summary!==reviewedRevisionDigest(publicLeague(league))))throw Error('League ownership unavailable')
  return league
 }
 const table=(l:Row)=>l.league_format==='team'?'tiq_team_league_entries':'tiq_player_league_entries'

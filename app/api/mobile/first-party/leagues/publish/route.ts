@@ -4,6 +4,7 @@ import { applePurchaseConfiguration } from '@/lib/apple-purchase-server'
 import { appleUuid, requestedAppleEnvironment } from '@/lib/apple-purchase-contract'
 import { FIRST_PARTY_COMPETITION_FEES } from '@/lib/first-party-competition-prices'
 import { isLeagueDraftRevision } from '@/lib/native-league-draft-contract'
+import { appleCompetitionCheckout } from '@/lib/apple-competition-checkout'
 
 export const runtime = 'nodejs'
 export const maxDuration = 60
@@ -47,7 +48,7 @@ async function handle(request: Request) {
       if (body?.action === 'reconcile' && typeof body.signedTransaction === 'string' && Object.keys(body).length === 2) {
         const result = await applyLeagueApplePurchase(db, { ...config, environment }, body.signedTransaction, owner, draft)
         return result.outcome.state
-          ? json({ ...common, checkout: result.outcome, transactionId: result.transactionId })
+          ? json({ ...common, checkout: appleCompetitionCheckout(result.outcome, environment), transactionId: result.transactionId })
           : json({ ok: false }, result.outcome.code === 'missing' ? 404 : 409)
       }
       if (!appleUuid(body?.token) || !appleUuid(body?.cancelKey) ||
@@ -65,7 +66,7 @@ async function handle(request: Request) {
     const checkout = result.data
     if (!checkout?.state) return json({ ok: false, code: checkout?.code }, checkout?.code === 'stale' ? 409 : 403)
     if (action === 'status' && !canStart && ['ready', 'setup'].includes(checkout.state)) return unavailable()
-    return json({ ...common, checkout, canStart })
+    return json({ ...common, checkout: appleCompetitionCheckout(checkout, environment), canStart })
   } catch {
     return json({ ok: false }, 503)
   }

@@ -57,7 +57,8 @@ async function handle(request: Request) {
     if (result.data.code) return failed(result.data.code)
     if (result.data.revision !== loaded.data.revision) return failed('stale')
     const preview = readTournamentTrophyPreview({ eventName: loaded.data.name, division, divisionName: row.name,
-      revision: result.data.revision, contenders, tied: contenders.length > 1, award: result.data.award })
+      revision: result.data.revision, contenders, tied: contenders.length > 1, award: result.data.award,
+      ...(loaded.data.testMode===true?{testMode:true as const}:{}) })
     return json({ ...reply, preview })
   } catch {
     return failed('unavailable')
