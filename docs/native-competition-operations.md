@@ -2,6 +2,8 @@
 
 **Current release: TestFlight 378 (T1).** The tournament check-in, entry follow-up, explicit-decision and league scorecard-tally batches are verified and assigned to the usual group. All 20 gates, signed-package identity and beta notes passed. Apple's selected public build stays on 363. Local source checks below were recorded before this release; physical iPhone acceptance remains separate. Evidence: `output/mobile-testing-release-378-20261206/release-proof.json`.
 
+**Queued after 378:** League follow-up search is locally verified source, not a distributed update. See the follow-up search section below. No public-review action is part of this batch.
+
 The first-party native app adds five connected workflows to existing paid league and tournament tools. Player access remains free; no tier or store product changes are part of this work.
 
 ## League readiness
@@ -269,6 +271,16 @@ All 958 prior navigation cases per engine remain, plus two new cases per engine,
 All **20 gates** passed on [CI 47739054443](https://github.com/TNM91/tennis-data/actions/runs/47739054443); the [signed internal build](https://github.com/TNM91/tennis-data/actions/runs/47741353348) matches source `f63ab7f9eec0dd62121dea5701dab949dcc5bc9f`. Full verification passed 6,933 unit tests in 1,162 files, lint, typechecking and the production build. The first candidate exposed a stale CI guard that expected Event Day's old combined command. The guard now verifies both engines across the existing jobs, retained assessment shards, workers, caps and 20 gates. Ten focused guard/group checks and the complete new candidate pass; the earlier failure is retained. App bundle bytes were unchanged by that guard correction.
 
 All **960 Safari navigation cases** were selected once: **959 passed**, with the existing Training Inbox skip retained. Chromium kept all 960 cases. All **256 tournament checks** passed: 152 draw, 52 Event Day Chromium and 52 Event Day Safari. Original Match Day readiness, schedule links, connected SQL and Safari assessment work remain required and passed. T1 assignment, tester membership, installability and saved notes are verified. No API, migration, website or Android deployment was needed. Apple's selected public build remains 363. Physical-device acceptance is not claimed. Evidence: `output/mobile-testing-release-378-20261206/release-proof.json`.
+
+## League follow-up search (queued after TestFlight 378)
+
+Coordinators can find a team or player in **Needs attention** and combine the search with **Missing scores** or **Corrections**. Matching ignores case and repeated whitespace, keeps the server's original order, and reports the number shown from loaded follow-ups. Status-option counts continue to describe the complete loaded queue. Clear search removes only the query and returns focus to the input. Typing, clearing and filtering make no network request or write.
+
+Search and status survive an unchanged scorecard return, an approval and its receipt recovery, Refresh, and Schedule/Overview handoffs within the league. Returning from a resolved searched correction focuses the retained search; returns without a query retain the existing status-filter fallback. Leaving the league or changing accounts resets the context. Inactive, detached and hidden controls cannot change saved context or restore removed coordinator access. Existing reminder cooldowns, score permissions, revision/digest checks and approval writes remain unchanged.
+
+All **36 phone-browser checks** pass across Chromium and WebKit, including 320px enlarged text and 390px, correction returns, lost approval receipts, exact retry bodies, reminder cooldowns, removed roles and account changes. Full-project typechecking, focused lint and the internal first-party native bundle pass. Final phone screenshots were inspected against current production styles. The initial typecheck found three missing DOM element types in the test fixture; those types were corrected, and the affected case passed again in both engines. Older generated validation CSS was refreshed from unchanged production styles before the final complete 36-check run. Initial evidence is preserved. Evidence: `output/league-followup-search-20261206/verification-proof.json`.
+
+Selection retains all 960 previous navigation cases per engine and adds five, for **965 Chromium and 965 Safari cases**. The same eight Safari jobs cover every case once, and all 20 release gates, workers, deadlines and retries remain unchanged. Build 378 per-case timings, the largest measured 121-second overhead and 45 seconds per new case estimate the busiest job at **1025/1500 seconds**; this is planning evidence, not a hosted measurement or guarantee. Full hosted checks, signed-package verification and device acceptance remain required before distribution. No cloud run, native upload, API, database, CSS, artwork, website or Android change is included. TestFlight remains 378; Apple's public review is untouched.
 
 ## Deployment and verification
 

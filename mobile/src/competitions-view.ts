@@ -72,6 +72,7 @@ export function openCompetitions(client:SupabaseClient,owner:string,current:()=>
  let filters=emptyLeagueFinder(),lists=emptyLeagueListFinder()
  let showFullSchedule=false
  let attentionFilter:LeagueAttentionFilter='all'
+ let attentionQuery=''
  let leagueListScroll:number|null=null
  let teamEvidence:ReturnType<typeof openLeagueTeamEvidence>|null=null
  let entry:ReturnType<typeof openLeagueEntry>|null=null
@@ -104,7 +105,7 @@ export function openCompetitions(client:SupabaseClient,owner:string,current:()=>
   if(calendarEntry){dispose();return true}
   if(selected){
    const returning:ReturnPosition|undefined=leagueListScroll===null?undefined:{target:'league',id:selected,scroll:leagueListScroll}
-   selected='';view='home';leagueListScroll=null;showFullSchedule=false;attentionFilter='all'
+   selected='';view='home';leagueListScroll=null;showFullSchedule=false;attentionFilter='all';attentionQuery=''
    void load(returning)
   }else dispose()
   return true
@@ -176,7 +177,7 @@ export function openCompetitions(client:SupabaseClient,owner:string,current:()=>
    (canReviewScores&&view==='home'&&pendingReviews!==undefined?'<section class="competition-match-day-review" aria-label="Score review"><div><h3>Score review</h3><p tabindex="-1" data-score-review-summary>'+
     (pendingReviews===0?'You’re caught up.':pendingReviews===1?'1 scorecard waiting for approval.':pendingReviews+' scorecards waiting for approval.')+
     '</p></div>'+(pendingReviews>0?'<button type="button" data-competition-score-queue>Review scores ('+pendingReviews+')</button>':'')+'</section>':'')+
-   (attention&&view==='home'?leagueAttentionHtml(attention,attentionFixtures,d.league.timeZone,d.moreFixtures,canPostpone,attentionFilter):'')+
+   (attention&&view==='home'?leagueAttentionHtml(attention,attentionFixtures,d.league.timeZone,d.moreFixtures,canPostpone,attentionFilter,attentionQuery):'')+
    (canSchedule&&view==='home'&&scheduleDetail?leagueRoundReadinessHtml(scheduleDetail,competitionScheduleClock(d.league.timeZone).day):'')+
    (canSchedule&&view==='home'&&selected.startsWith('tiq-native-league-')?'<button type="button" class="secondary" data-competition-round-ack>Review round readiness</button>':'')+
    (canReviewScores&&view==='results'?'<div class="league-scheduler-actions"><button type="button" data-competition-score-queue>Review scores</button></div>':'')+
@@ -210,7 +211,7 @@ export function openCompetitions(client:SupabaseClient,owner:string,current:()=>
    const league=snapshot?.leagues[Number(b.dataset.competitionLeague)]
    if(!league)return
    leagueListScroll=dialog.scrollTop
-   selected=league.id;view='home';filters=emptyLeagueFinder();lists=emptyLeagueListFinder();attentionFilter='all'
+   selected=league.id;view='home';filters=emptyLeagueFinder();lists=emptyLeagueListFinder();attentionFilter='all';attentionQuery=''
    dialog.scrollTop=0
    void load()
   }})
@@ -262,7 +263,7 @@ export function openCompetitions(client:SupabaseClient,owner:string,current:()=>
   }
   dialog.querySelector<HTMLButtonElement>('[data-competition-score-queue]')?.addEventListener('click',event=>openScore(event.currentTarget as HTMLButtonElement))
   if(attention && d){
-   bindLeagueAttentionFilter(dialog,scoreActionsActive,filter=>{attentionFilter=filter})
+   bindLeagueAttentionFilter(dialog,scoreActionsActive,(filter,query)=>{attentionFilter=filter;attentionQuery=query})
    const rows=new Map(attention.map(row=>[row.id,row]))
    if(view==='fixtures')dialog.querySelectorAll<HTMLElement>('[data-competition-schedule-match]').forEach(card=>{
     const id=card.dataset.competitionScheduleMatch??'', row=rows.get(id), fixture=attentionFixtures.get(id)

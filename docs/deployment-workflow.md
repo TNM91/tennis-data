@@ -137,6 +137,12 @@ Navigation selected all 960 Safari cases exactly once (959 passed, one existing 
 
 These are observed candidate timings, not controlled comparisons or guarantees. Reassess before adding substantial browser work. The internal package uses iphoneos27.2, matches tested JavaScript and canonical assets, and has T1 access and saved beta notes. Apple's selected public build remains 363. No API, database, website or Android release was required. Evidence: `output/mobile-testing-release-378-20261206/release-proof.json`, `navigation-runtime-note.json` and `tournament-runtime-note.json` in that release directory.
 
+## Queued after TestFlight 378: league follow-up search
+
+The locally verified **Needs attention** search adds five navigation cases per engine while retaining all previous 960. Listing confirms **965 Chromium and 965 Safari cases**, with every Safari case selected once across the same eight jobs. Workflow configuration, 20 gates, browser installations, workers, per-test deadlines, retries and job limits are unchanged.
+
+Using build 378's measured per-case durations, the largest measured setup/reporting overhead (121 seconds), and 45 seconds for each new case estimates the busiest job at **1025/1500 seconds**. This does not model runner variation or changes to existing paths; complete hosted verification and measured runtimes remain required before signing a new release. No cloud run or distribution is triggered by this source-only batch. Final 36-check phone regression, typechecking, lint, native bundle and current-style identity checks pass. Evidence: `output/league-followup-search-20261206/verification-proof.json` and `navigation-allocation-proof.json`. TestFlight 378 and Apple's public review are unchanged.
+
 ## Production Rule
 
 Use `master` as the only production branch. Treat `staging` as a rehearsal lane, not the source of truth.
