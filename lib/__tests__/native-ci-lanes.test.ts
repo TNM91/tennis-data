@@ -3,7 +3,7 @@ import {readFileSync} from 'node:fs'
 import {createRequire} from 'node:module'
 
 type Step={name?:string;run?:string;uses?:string;if?:string;env?:Record<string,string>;with?:Record<string,string|number>;'continue-on-error'?:boolean}
-type MatrixRow={name:string;suite:string;browsers:string;project?:string;workers?:number;shard?:string;navigation_group?:string}
+type MatrixRow={name:string;suite:string;browsers:string;project?:string;workers?:number;shard?:string;navigation_group?:string;tournament_event_day?:boolean}
 type Job={name:string;steps:Step[];'runs-on':string;'timeout-minutes':number;if?:string;needs?:unknown;'continue-on-error'?:boolean;strategy?:{'fail-fast':boolean;matrix:{include:MatrixRow[]}}}
 const {load}=createRequire(import.meta.url)('js-yaml') as {load:(text:string)=>{jobs:Record<string,Job>}}
 const jobs=load(readFileSync('.github/workflows/ci.yml','utf8')).jobs
@@ -56,15 +56,41 @@ describe('independent native browser CI lanes',()=>{
  })
 
  it('keeps complete tournament coverage in complementary existing jobs without adding a release gate',()=>{
-  const config='--config=tests/playwright.native-tournaments.config.ts',matching=steps.filter(step=>step.run?.includes(config))
-  expect(matching).toHaveLength(2)
-  for(const [lane,group]of [['native-match-readiness-browser','event-day'],['native-tournament-browser','draw']]){
-   const step=jobs[lane].steps.find(step=>step.run?.includes(config))!
-   expect(step).toBeDefined();expect(step.env).toEqual({PLAYWRIGHT_BASE_URL:'http://127.0.0.1:4266',PLAYWRIGHT_TOURNAMENT_GROUP:group})
-   expect(step.run).toContain('--project=mobile-chrome');expect(step.run).toContain('--project=mobile-webkit')
-   expect(step.run).not.toMatch(/--(?:grep|grep-invert|shard|workers|retries|timeout)\b/)
-   expect(step.if).toBeUndefined();expect(step['continue-on-error']).toBeUndefined();expect(jobs[lane]['timeout-minutes']).toBe(20)
+  const config='--config=tests/playwright.native-tournaments.config.ts',mobile=jobs['native-mobile-browser']
+  const matching=Object.values(jobs).flatMap(job=>job.steps.filter(step=>step.run?.includes(config)))
+  expect(matching).toHaveLength(3)
+  const draw=jobs['native-tournament-browser'].steps.filter(step=>step.run?.includes(config))
+  expect(draw).toHaveLength(1)
+  expect(draw[0].env).toEqual({PLAYWRIGHT_BASE_URL:'http://127.0.0.1:4266',PLAYWRIGHT_TOURNAMENT_GROUP:'draw'})
+  expect(draw[0].run).toContain('--project=mobile-chrome');expect(draw[0].run).toContain('--project=mobile-webkit')
+  expect(draw[0].run).not.toMatch(/--(?:grep|grep-invert|shard|workers|retries|timeout)\b/)
+  expect(draw[0].if).toBeUndefined();expect(jobs['native-tournament-browser']['timeout-minutes']).toBe(20)
+
+  const chromium=jobs['native-match-readiness-browser'].steps.filter(step=>step.run?.includes(config))
+  const safari=mobile.steps.filter(step=>step.run?.includes(config))
+  expect(chromium).toHaveLength(1);expect(safari).toHaveLength(1)
+  for(const [checks,project]of [[chromium,'mobile-chrome'],[safari,'mobile-webkit']] as const){
+   const step=checks[0]
+   expect(step.env).toEqual({PLAYWRIGHT_BASE_URL:'http://127.0.0.1:4266',PLAYWRIGHT_TOURNAMENT_GROUP:'event-day'})
+   expect(step.run).toBe(`npx playwright test ${config} --project=${project} --workers=1 --output=.next/tournament-event-day-results --reporter=list,github`)
+   expect(step.run).not.toMatch(/--(?:grep|grep-invert|shard|retries|timeout)\b/)
   }
+  expect(chromium[0].if).toBeUndefined();expect(jobs['native-match-readiness-browser']['timeout-minutes']).toBe(20)
+  expect(safari[0].if).toBe('matrix.tournament_event_day == true')
+  expect(mobile.strategy?.matrix.include.filter(row=>row.tournament_event_day)).toEqual([
+   {name:'Native Coach assessments (WebKit 3/3)',suite:'coach-assessment',browsers:'webkit',project:'mobile-webkit',shard:'3/3',tournament_event_day:true},
+  ])
+  expect(mobile['runs-on']).toBe('ubuntu-24.04');expect(mobile['timeout-minutes']).toBe(25)
+  expect(mobile.strategy?.matrix.include.filter(row=>row.suite==='coach-assessment'&&row.project==='mobile-webkit').map(row=>row.shard)).toEqual(['1/3','2/3','3/3'])
+  const assessment=mobile.steps.filter(step=>step.run?.includes('--config=tests/playwright.coach-assessment.config.ts'))
+  expect(assessment).toHaveLength(1);expect(assessment[0].if).toBe("matrix.suite == 'coach-assessment'")
+  expect(assessment[0].run).toContain('--project=${{ matrix.project }} --workers=1 --shard=${{ matrix.shard }}')
+  const install=mobile.steps.findIndex(step=>step.run?.includes('npx playwright install --with-deps ${{ matrix.browsers }}'))
+  const bundle=mobile.steps.findIndex(step=>step.run==='npm run build:bundled --prefix mobile')
+  expect(install).toBeGreaterThan(-1);expect(bundle).toBeGreaterThan(install)
+  expect(mobile.steps.indexOf(assessment[0])).toBeGreaterThan(bundle);expect(mobile.steps.indexOf(safari[0])).toBeGreaterThan(bundle)
+  expect(mobile.steps.filter(step=>step.run?.includes('npx playwright install'))).toHaveLength(1)
+  for(const step of matching)expect(step['continue-on-error']).toBeUndefined()
   expect(Object.values(jobs).reduce((count,job)=>count+(job.strategy?.matrix.include.length??1),0)).toBe(20)
  })
 
