@@ -35,6 +35,12 @@ Both phone engines run the browser-only link suite and the connected captain/pla
   - Logged-in member header and portal navigation.
   - Tablet or narrow web around the compact-header breakpoint.
 
+## Full verification runtime
+
+The Verify job keeps its existing lint, TypeScript, complete unit suite, production build, ownership, permission and packaging checks, with a 20-minute cap. The native release branch already uses this cap. Earlier candidate [47130612524](https://github.com/TNM91/tennis-data/actions/runs/47130612524) passed lint, TypeScript and 6,842 tests, but reached the former 15-minute cap as Next.js generated its static pages. Unit execution took 414.58 seconds, lint and standalone TypeScript about 259 seconds, and compilation/typechecking had already used about 162 seconds. Allow room for the remaining build and packaging steps instead of dispatching a candidate under the known insufficient limit.
+
+Only this job's cap increases by five runner-minutes; commands, test selection, per-test limits, runners, retries and other jobs remain unchanged. Successful jobs stop when their checks finish. Record the actual candidate runtime before merging; the allowance is not a measured result or a guarantee. This adjustment adds no production requests or scheduled work.
+
 ## Production Rule
 
 Use `master` as the only production branch. Treat `staging` as a rehearsal lane, not the source of truth.
