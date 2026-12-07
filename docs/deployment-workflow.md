@@ -41,6 +41,12 @@ The Verify job keeps its existing lint, TypeScript, complete unit suite, product
 
 Only this job's cap increases by five runner-minutes; commands, test selection, per-test limits, runners, retries and other jobs remain unchanged. Successful jobs stop when their checks finish. Record the actual candidate runtime before merging; the allowance is not a measured result or a guarantee. This adjustment adds no production requests or scheduled work.
 
+## Private Sandbox organizer activation
+
+Apply migrations `20261207000100` through `20261207000500` together in one reviewed transaction, including their migration-history records. The fifth migration advances the account-deletion schema digest for only the two reviewed environment columns. It preserves the existing audit function, privileges, foreign-key graph and delete-trigger checks; unrelated schema changes fail closed. Private sample receipts cascade when their account is deleted.
+
+The prepared package has separate read-only preflight, rollback-only dry run, atomic apply and read-only postflight scripts. Before applying, confirm the existing account-deletion audit passes, check purchase counts and duplicate-workspace guards, and verify the migration ledger. After applying, confirm all five history records, the account-deletion audit, service-only sample creation and zero public Sandbox competitions. Review any unrecovered receipts rather than forcing publication. The API and updated client follow only after these checks and their normal release gates pass. A successful local rehearsal does not establish that the live migration ran.
+
 ## Production Rule
 
 Use `master` as the only production branch. Treat `staging` as a rehearsal lane, not the source of truth.
