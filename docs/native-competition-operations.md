@@ -4,6 +4,8 @@
 
 **Queued after 378:** League follow-up search and the tournament recorded-result handoff are locally verified source, not distributed updates. See their sections below. No public-review action is part of these batches.
 
+**App Review access finding — December 7:** Apple's selected build 363 is now rejected under Guideline 5.6. The private review league covers scores/results but not scheduling or entry approvals. A successful Apple Sandbox publishing checkout currently leaves both league and tournament unactivated; checkout readiness is not a complete organizer walkthrough. See [the current access findings and resubmission gate](ios-subscription-readiness.md#app-review-organizer-access--december-7-2026). No purchase, permissions, event records, API or schema changes have been made by this investigation.
+
 The first-party native app adds five connected workflows to existing paid league and tournament tools. Player access remains free; no tier or store product changes are part of this work.
 
 ## League readiness
