@@ -149,6 +149,14 @@ Local selection retains all 256 tournament cases and adds six for **262** total:
 
 Planning adds the full 25-second deadline for each of three new and six assertion-changed cases per engine, plus 60 seconds for variation, to build 378's measured job times. This deliberately double-counts the original time of changed cases and estimates **993/1200 seconds** for Match Day/Chromium and **1296/1500 seconds** for assessment 3/3/Safari. These are planning estimates; complete hosted verification and measured runtimes remain required before signing. No new cloud run or distribution is triggered. Evidence: `output/tournament-result-receipt-20261206/verification-proof.json` and `allocation-proof.json`. TestFlight 378, the production branch and Apple's public review remain unchanged.
 
+## Private Sandbox organizer rollout
+
+Apply migrations `20261207000100` through `20261207000500` atomically with their history records. Verify the existing account-deletion audit before and after the rollout. The fixture includes the installed schedule-notification guard, paired league rehearsals and tournament walkthroughs; its 23 affected routine bodies have been reconciled against the live read-only source audit. Keep the strict source guards and review any mismatch before applying. The backend PR and App Store-eligible client retain their normal release gates.
+
+## Browser dependency downloads
+
+Native browser jobs prefer the main official Ubuntu archive after an Azure mirror dependency install consumed about 23 minutes of a 25-minute job. Azure remains the bounded fallback if the main archive is unreachable. The existing signed-release probe, APT signature checks, test selection, workers, retries, per-test deadlines and job caps are unchanged. Verify actual setup time on the next candidate; this ordering is not a runtime guarantee.
+
 ## Production Rule
 
 Use `master` as the only production branch. Treat `staging` as a rehearsal lane, not the source of truth.

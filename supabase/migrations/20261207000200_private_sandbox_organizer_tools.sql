@@ -34,7 +34,8 @@ returns text language plpgsql as $$
 begin
   source:=replace(source,chr(13),'');marker:=replace(marker,chr(13),'');replacement:=replace(replacement,chr(13),'');
   if marker='' or length(source)-length(replace(source,marker,''))<>length(marker)*expected then
-    raise exception 'Sandbox organizer source changed; review: %',marker;
+    raise exception 'Sandbox organizer source changed (%; expected % matches); review: %',
+      split_part(source,E'\n',1),expected,marker;
   end if;
   return replace(source,marker,replacement);
 end;
@@ -47,16 +48,21 @@ begin
     'private.native_published_league_fixture(public.tiq_leagues,public.tiq_league_schedule_items)',
     'public.native_first_party_league_matches(text,timestamptz)',
     'public.native_league_approved_results(text,timestamptz)',
-    'public.native_individual_league_approved_results(text,timestamptz)',
-    'public.native_individual_league_match_day(text,timestamptz,uuid[],uuid,boolean)'
+    'public.native_individual_league_approved_results(text,timestamptz)'
   ] loop
     source:=pg_get_functiondef(signature::regprocedure);
     execute pg_temp.patch_sandbox_tools(source,'l.is_public', 'private.native_competition_available(''league'',l.id)');
   end loop;
+  -- Paired rehearsals also check public visibility for each individual fixture.
+  -- Extend only the league lookup; keep that per-fixture player scope intact.
+  source:=pg_get_functiondef('public.native_individual_league_match_day(text,timestamptz,uuid[],uuid,boolean)'::regprocedure);
+  execute pg_temp.patch_sandbox_tools(source,
+    '(l.is_public or private.native_league_entry_rehearsal_open(p_league,p_actor) or private.native_league_rehearsal_player(p_league,p_actor))',
+    '(private.native_competition_available(''league'',l.id) or private.native_league_entry_rehearsal_open(p_league,p_actor) or private.native_league_rehearsal_player(p_league,p_actor))');
   source:=pg_get_functiondef('public.native_first_party_save_league_match(uuid,text,timestamptz,uuid,uuid,timestamptz,uuid,uuid,date,time,text,text,integer,boolean)'::regprocedure);
   source:=pg_temp.patch_sandbox_tools(source,
-    '(is_public or (p_match is not null and private.native_testflight_score_league(tiq_leagues,p_actor)))',
-    '(is_public or private.native_published_league_owner(tiq_leagues,p_actor) or (p_match is not null and private.native_testflight_score_league(tiq_leagues,p_actor)))');
+    '(is_public or private.native_league_entry_rehearsal_open(p_league,p_actor) or (p_match is not null and private.native_testflight_score_league(tiq_leagues,p_actor)))',
+    '(is_public or private.native_league_entry_rehearsal_open(p_league,p_actor) or private.native_published_league_owner(tiq_leagues,p_actor) or (p_match is not null and private.native_testflight_score_league(tiq_leagues,p_actor)))');
   execute pg_temp.patch_sandbox_tools(source,'(not l.is_public and previous.status',
     '(not l.is_public and not private.native_published_league_owner(l,p_actor) and previous.status');
   foreach signature in array array[
@@ -64,8 +70,8 @@ begin
     'public.native_league_save_score(uuid,text,timestamptz,uuid,timestamptz,uuid,uuid,text,jsonb,text,boolean,uuid,uuid)'
   ] loop
     source:=pg_get_functiondef(signature::regprocedure);
-    execute pg_temp.patch_sandbox_tools(source,'and is_public and private.native_published_league_id(id)',
-      'and private.native_competition_available(''league'',id) and private.native_published_league_id(id)');
+    execute pg_temp.patch_sandbox_tools(source,'(is_public and private.native_published_league_id(id))',
+      '(private.native_competition_available(''league'',id) and private.native_published_league_id(id))');
   end loop;
   source:=pg_get_functiondef('public.native_league_weather_delay(uuid,text,timestamptz,text,text,uuid,jsonb)'::regprocedure);
   execute pg_temp.patch_sandbox_tools(source,'and is_public and season_status',
@@ -79,14 +85,16 @@ begin
       and not private.native_sandbox_competition_owner('league',l.id,p_actor)
   ) then return false; end if;
   if p_format is null$sql$);
-  execute pg_temp.patch_sandbox_tools(source,'and is_public and season_status',
-    'and private.native_competition_available(''league'',id) and season_status');
+  execute pg_temp.patch_sandbox_tools(source,
+    '(is_public and (id not like ''tiq-native-league-%'' or private.native_league_registration_open(id)))',
+    '(private.native_competition_available(''league'',id) and (id not like ''tiq-native-league-%'' or private.native_league_registration_open(id)))');
   source:=pg_get_functiondef('private.native_first_party_league_decision(uuid,text,text,timestamptz,uuid,timestamptz,text,text,text)'::regprocedure);
-  execute pg_temp.patch_sandbox_tools(source,'and created_by_user_id = p_actor and is_public',
-    'and created_by_user_id = p_actor and private.native_competition_available(''league'',id)');
+  execute pg_temp.patch_sandbox_tools(source,
+    '(is_public and (id not like ''tiq-native-league-%'' or private.native_league_registration_open(id)))',
+    '(private.native_competition_available(''league'',id) and (id not like ''tiq-native-league-%'' or private.native_league_registration_open(id)))');
   source:=pg_get_functiondef('public.native_first_party_league_decision(uuid,text,text,timestamptz,uuid,timestamptz,text,text,text)'::regprocedure);
-  execute pg_temp.patch_sandbox_tools(source,'where league.id = p_league and recipient <> p_actor',
-    'where league.id = p_league and league.native_purchase_environment = ''Production'' and recipient <> p_actor');
+  execute pg_temp.patch_sandbox_tools(source,'where league.id = p_league and (recipient <> p_actor',
+    'where league.id = p_league and league.native_purchase_environment = ''Production'' and (recipient <> p_actor');
   source:=pg_get_functiondef('public.native_schedule_acknowledgement(uuid,text,text,text,text,jsonb)'::regprocedure);
   source:=pg_temp.patch_sandbox_tools(source,'created_by_user_id=p_actor and is_public',
     'created_by_user_id=p_actor and (is_public or private.native_sandbox_competition_owner(''league'',id,p_actor))');
@@ -120,30 +128,34 @@ begin
   source:=pg_temp.patch_sandbox_tools(source,'environment = ''Production'' and status = ''paid''',
     'public_id is not null and status = ''paid''',2);
   source:=pg_temp.patch_sandbox_tools(source,'id = event_key and is_public and is_event',
-    'id = event_key and private.native_competition_available(''tournament'',id) and is_event',2);
-  source:=pg_temp.patch_sandbox_tools(source,'and is_public and not is_event',
-    'and private.native_competition_available(''tournament'',id) and not is_event');
-  execute pg_temp.patch_sandbox_tools(source,'item.event_id = root.id and item.is_public',
-    'item.event_id = root.id and private.native_competition_available(''tournament'',item.id)');
+    'id = event_key and private.native_competition_available(''tournament'',id) and is_event');
+  source:=pg_temp.patch_sandbox_tools(source,'id = event_key and is_public = (not alert_rehearsal) and is_event',
+    'id = event_key and (is_public = (not alert_rehearsal) or (not alert_rehearsal and private.native_competition_available(''tournament'',id))) and is_event');
+  source:=pg_temp.patch_sandbox_tools(source,'and is_public = (not alert_rehearsal) and not is_event',
+    'and (is_public = (not alert_rehearsal) or (not alert_rehearsal and private.native_competition_available(''tournament'',id))) and not is_event');
+  -- The existing parent/child visibility comparison already includes every
+  -- division of a private Sandbox event. Preserve the walkthrough boundary.
+  execute pg_temp.patch_sandbox_tools(source,'item.event_id = root.id and item.is_public = root.is_public',
+    'item.event_id = root.id and item.is_public = root.is_public');
   source:=pg_get_functiondef('public.native_tournament_save_result(uuid,uuid,text,text,text,jsonb,boolean)'::regprocedure);
   source:=pg_temp.patch_sandbox_tools(source,'environment = ''Production'' and status = ''paid''',
     'public_id is not null and status = ''paid''');
-  source:=pg_temp.patch_sandbox_tools(source,'and is_public and is_event',
-    'and private.native_competition_available(''tournament'',id) and is_event');
-  source:=pg_temp.patch_sandbox_tools(source,'and is_public and not is_event',
-    'and private.native_competition_available(''tournament'',id) and not is_event');
-  execute pg_temp.patch_sandbox_tools(source,'item.event_id = event_key and item.is_public',
-    'item.event_id = event_key and private.native_competition_available(''tournament'',item.id)');
+  source:=pg_temp.patch_sandbox_tools(source,'and is_public = (not walkthrough) and is_event',
+    'and (is_public = (not walkthrough) or (not walkthrough and private.native_competition_available(''tournament'',id))) and is_event');
+  source:=pg_temp.patch_sandbox_tools(source,'and is_public = (not walkthrough) and not is_event',
+    'and (is_public = (not walkthrough) or (not walkthrough and private.native_competition_available(''tournament'',id))) and not is_event');
+  execute pg_temp.patch_sandbox_tools(source,'item.event_id = event_key and item.is_public = (not walkthrough)',
+    'item.event_id = event_key and (item.is_public = (not walkthrough) or (not walkthrough and private.native_competition_available(''tournament'',item.id)))');
   -- Slot writes reuse the draw planner; its existing private-event branch skips
   -- all account alerts. Keep that branch intact.
   source:=pg_get_functiondef('private.guard_native_tournament_entry()'::regprocedure);
-  execute pg_temp.patch_sandbox_tools(source,'id = new.tournament_id and is_public and status',
-    'id = new.tournament_id and (is_public or private.native_sandbox_competition_owner(''tournament'',id,auth.uid())) and status');
+  execute pg_temp.patch_sandbox_tools(source,'status = ''open'' and (is_public or (',
+    'status = ''open'' and (is_public or private.native_sandbox_competition_owner(''tournament'',id,auth.uid()) or (');
   source:=pg_get_functiondef('public.native_tournament_entry_context(text,text)'::regprocedure);
-  source:=pg_temp.patch_sandbox_tools(source,'and (is_public or (first_party',
-    'and (is_public or (first_party and private.native_sandbox_competition_owner(''tournament'',id,auth.uid())) or (first_party');
-  execute pg_temp.patch_sandbox_tools(source,'id=p_parent and is_public and is_event',
-    'id=p_parent and (is_public or (first_party and private.native_sandbox_competition_owner(''tournament'',id,auth.uid()))) and is_event');
+  source:=pg_temp.patch_sandbox_tools(source,'and (is_public or walkthrough or (first_party',
+    'and (is_public or walkthrough or (first_party and private.native_sandbox_competition_owner(''tournament'',id,auth.uid())) or (first_party');
+  execute pg_temp.patch_sandbox_tools(source,'id=p_parent and (is_public or walkthrough) and is_event',
+    'id=p_parent and (is_public or walkthrough or (first_party and private.native_sandbox_competition_owner(''tournament'',id,auth.uid()))) and is_event');
   source:=pg_get_functiondef('private.native_event_operations_data(text)'::regprocedure);
   execute pg_temp.patch_sandbox_tools(source,'d.is_public','private.native_competition_available(''tournament'',d.id)',3);
   source:=pg_get_functiondef('public.native_tournament_operations(uuid,uuid,text,text,uuid,jsonb)'::regprocedure);

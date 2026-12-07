@@ -2,7 +2,7 @@ import fs from 'node:fs'
 import {execFileSync} from 'node:child_process'
 import {pathToFileURL} from 'node:url'
 
-export const ubuntuArchives=Object.freeze(['https://azure.archive.ubuntu.com/ubuntu','https://archive.ubuntu.com/ubuntu'])
+export const ubuntuArchives=Object.freeze(['https://archive.ubuntu.com/ubuntu','https://azure.archive.ubuntu.com/ubuntu'])
 const sourceFiles=['/etc/apt/apt-mirrors.txt','/etc/apt/sources.list','/etc/apt/sources.list.d/ubuntu.sources']
 
 export function ubuntuSourceText(text,archive){

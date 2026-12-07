@@ -1,10 +1,22 @@
 import { readFile } from 'node:fs/promises'
+import { createHash } from 'node:crypto'
 import { PGlite } from '@electric-sql/pglite'
 
 /** Schema-only fixture plus real migrations; no production credentials or data. */
 export async function sandboxCompetitionDb(options:{recover?:boolean}={}) {
   const db = new PGlite()
-  const source = async (name: string) => (await readFile('supabase/migrations/' + name + '.sql', 'utf8')).replaceAll('\r\n','\n')
+  const installed=JSON.parse(await readFile('tests/fixtures/deployed-organizer-migrations.json','utf8')) as {
+    migrations:Record<string,{sha256:string;sql:string}>
+  }
+  const source = async (name: string) => {
+    const archived=installed.migrations[name]
+    let sql:string
+    try{sql=await readFile('supabase/migrations/'+name+'.sql','utf8')}
+    catch(error){if((error as NodeJS.ErrnoException).code!=='ENOENT'||!archived)throw error;sql=archived.sql}
+    sql=sql.replaceAll('\r\n','\n')
+    if(archived&&createHash('sha256').update(sql).digest('hex')!==archived.sha256)throw Error('Installed organizer fixture source changed: '+name)
+    return sql
+  }
   const migration = async (name: string) => {
     try { await db.exec(await source(name)) }
     catch (error) { throw new Error('Migration: ' + name + ': ' + (error instanceof Error ? error.message : String(error))) }
@@ -25,13 +37,16 @@ export async function sandboxCompetitionDb(options:{recover?:boolean}={}) {
     for (const name of [
       '20260507174500_link_tiq_schedule_items_to_results',
       '20261113000200_native_first_party_league_entry','20261113000300_native_first_party_league_decisions',
-      '20261113000400_native_first_party_league_schedule','20261113000600_native_league_score_review',
+      '20261113000400_native_first_party_league_schedule','20261113000500_native_league_schedule_notification_guard',
+      '20261113000600_native_league_score_review',
       '20261113000700_native_league_score_outcomes','20261113000800_native_league_match_day',
       '20261113000900_native_league_score_attention','20261113001000_native_league_postponement',
       '20260902190000_archive_finished_team_seasons','20260902191500_reopen_tiq_league_when_schedule_changes',
       '20261115000800_native_published_league_operations','20261115000900_native_individual_league_scores',
       '20261115000500_native_league_drafts','20261115000600_native_league_checkout',
       '20261115000700_native_league_registration','20261115001000_native_league_entry_updates',
+      '20261115001100_native_league_entry_rehearsals','20261115001200_native_league_match_day_rehearsals',
+      '20261115001300_native_league_paired_match_day',
       '20261201000200_apple_sandbox_league_preparation',
       '20260524000100_create_tiq_tournaments','20260525000100_add_tiq_tournament_schedule',
       '20261007000100_tournament_event_divisions','20260525000500_create_tiq_tournament_entries',
@@ -41,7 +56,9 @@ export async function sandboxCompetitionDb(options:{recover?:boolean}={}) {
       '20261114001500_native_tournament_publication','20261114001600_native_tournament_draw_plan',
       '20261114001700_native_tournament_results','20261114001800_native_tournament_trophies',
       '20261115000100_private_tournament_trophy_rehearsal','20261115000200_tournament_checkout_cancellation',
-      '20261115000300_native_tournament_schedule_updates',
+      '20261115000300_native_tournament_schedule_updates','20261115000400_private_tournament_alert_rehearsal',
+      '20261115001400_private_tournament_walkthrough','20261115001500_native_tournament_walkthrough_entry_names',
+      '20261203000100_private_competition_demo_window',
     ]) await migration(name)
     const desk=await source('20261008000100_tournament_event_registration_desk')
     await db.exec('begin;'+desk.slice(desk.indexOf('create function public.save_')))
