@@ -143,6 +143,12 @@ The locally verified **Needs attention** search adds five navigation cases per e
 
 Using build 378's measured per-case durations, the largest measured setup/reporting overhead (121 seconds), and 45 seconds for each new case estimates the busiest job at **1025/1500 seconds**. This does not model runner variation or changes to existing paths; complete hosted verification and measured runtimes remain required before signing a new release. No cloud run or distribution is triggered by this source-only batch. Final 36-check phone regression, typechecking, lint, native bundle and current-style identity checks pass. Evidence: `output/league-followup-search-20261206/verification-proof.json` and `navigation-allocation-proof.json`. TestFlight 378 and Apple's public review are unchanged.
 
+## Queued after TestFlight 378: tournament recorded-result handoff
+
+Local selection retains all 256 tournament cases and adds six for **262** total: 152 draw, 55 Event Day Chromium and 55 Event Day Safari. The existing engine split selects each case exactly once; CI configuration, 20 gates, workers, browser installs, retries and deadlines are unchanged. The 44-check focused phone run, full-project typecheck, lint and internal native bundle pass. Current production styles are identical in the phone fixture.
+
+Planning adds the full 25-second deadline for each of three new and six assertion-changed cases per engine, plus 60 seconds for variation, to build 378's measured job times. This deliberately double-counts the original time of changed cases and estimates **993/1200 seconds** for Match Day/Chromium and **1296/1500 seconds** for assessment 3/3/Safari. These are planning estimates; complete hosted verification and measured runtimes remain required before signing. No new cloud run or distribution is triggered. Evidence: `output/tournament-result-receipt-20261206/verification-proof.json` and `allocation-proof.json`. TestFlight 378, the production branch and Apple's public review remain unchanged.
+
 ## Production Rule
 
 Use `master` as the only production branch. Treat `staging` as a rehearsal lane, not the source of truth.

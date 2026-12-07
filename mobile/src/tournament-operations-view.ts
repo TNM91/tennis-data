@@ -24,10 +24,12 @@ export function openTournamentOperations(client:SupabaseClient,owner:string,even
  let arrivalFilter:'all'|'outstanding'|'checked_in'='all',arrivalReturn:{name:string;scroll:number}|null=null
  let entryFilter:'all'|DeskEntry['status']='all',entryReturn:{id:string;division:string;scroll:number}|null=null
  let matchReturn:{match:string;name?:string;prefer?:'schedule'|'result';scroll:number}|null=null
+ let resultReceipt:{division:string;match:string}|null=null
  let pending:EventDayWrite|null=null,retryAllowed=false,blocked=false,attempted=false,leaving=false,editing:DeskEntry|null=null,fields:EntryFields|null=null,original=''
  const currentDesk=()=>!disposed&&current(),active=()=>currentDesk()&&!matchTool?.isOpen(),focus=()=>dialog.querySelector<HTMLElement>('h2')?.focus({preventScroll:true})
  const live=(control:HTMLElement)=>active()&&!acknowledgement?.isOpen()&&!busy&&control.isConnected&&dialog.contains(control)&&!(control as HTMLButtonElement).disabled&&!control.closest<HTMLElement>('[data-desk-row]')?.hidden
- const dispose=()=>{if(disposed)return;disposed=true;matchTool?.dispose();matchTool=null;acknowledgement?.dispose();acknowledgement=null;day=null;pending=null;fields=null;editing=null;matchReturn=null;arrivalReturn=null;entryReturn=null;dialog.remove();onClose(changed||attempted);if(current()&&trigger.isConnected)trigger.focus({preventScroll:true})}
+ const dispose=()=>{if(disposed)return;disposed=true;matchTool?.dispose();matchTool=null;acknowledgement?.dispose();acknowledgement=null;day=null;pending=null;fields=null;editing=null;matchReturn=null;resultReceipt=null;arrivalReturn=null;entryReturn=null;dialog.remove();onClose(changed||attempted);if(current()&&trigger.isConnected)trigger.focus({preventScroll:true})}
+ const recordedMatch=()=>!busy&&!pending&&!editing&&!leaving&&view==='courts'&&day&&resultReceipt?.division===day.plan.division?day.plan.matches.find(match=>match.id===resultReceipt!.match&&match.winner):undefined
  const restoreEntry=()=>{
   if(!entryReturn||!day||view!=='entries'||pending||editing||leaving)return false
   const saved=entryReturn;entryReturn=null
@@ -53,8 +55,9 @@ export function openTournamentOperations(client:SupabaseClient,owner:string,even
   const preferred=row&&!row.hidden?(saved.prefer?row.querySelector<HTMLButtonElement>(`[data-desk-${saved.prefer}]`):Array.from(row.querySelectorAll<HTMLButtonElement>('[data-desk-match-arrival]')).find(button=>button.dataset.name===saved.name)):null
   const target=preferred??(row&&!row.hidden?row.querySelector<HTMLElement>('[data-desk-match-arrival],[data-desk-result],[data-desk-call],[data-desk-schedule],[data-desk-result-summary]'):null)
   dialog.scrollTop=saved.scroll
-  const destination=target??dialog.querySelector<HTMLElement>('[data-desk-phase]')??dialog.querySelector<HTMLElement>('h2')
-  if(destination){destination.focus({preventScroll:true});destination.scrollIntoView({block:destination.hasAttribute('data-desk-result-summary')?'center':'nearest'})}
+  const receipt=recordedMatch()?.id===saved.match?dialog.querySelector<HTMLElement>('[data-desk-result-receipt]'):null
+  const destination=target??receipt??dialog.querySelector<HTMLElement>('[data-desk-phase]')??dialog.querySelector<HTMLElement>('h2')
+  if(destination){destination.focus({preventScroll:true});destination.scrollIntoView({block:destination.matches('[data-desk-result-summary],[data-desk-result-receipt]')?'center':'nearest'})}
   return true
  }
  const back=()=>{
@@ -92,6 +95,7 @@ export function openTournamentOperations(client:SupabaseClient,owner:string,even
  }
  const review=(action:DeskAction)=>{
   if(!day||busy||!active())return
+  resultReceipt=null
   pending=readEventDayWrite({...action,request:crypto.randomUUID(),revision:day.revision,division:day.plan.division});attempted=false;retryAllowed=false;blocked=false;failed=false;notice='';render();dialog.scrollTop=0;focus()
  }
  function entryForm(){
@@ -126,6 +130,10 @@ export function openTournamentOperations(client:SupabaseClient,owner:string,even
   if(match.winner)return `<p tabindex="-1" data-desk-result-summary>${html([match.winner+' won',tennisMatchScoreText(match.score,match.outcome)].filter(Boolean).join(' · '))}</p>`
   return openMatch&&day&&match.ready!==false&&eventMatchPhase(day,match)==='on_court'&&day.plan.divisions.find(division=>division.id===day!.plan.division)?.status==='scheduled'?`<button type="button" class="secondary" data-desk-result="${html(match.id)}" ${locked?'disabled':''}>Record result</button>`:''
  }
+ function recordedResultHtml(){
+  const match=recordedMatch()
+  return match?`<p tabindex="-1" role="status" data-desk-result-receipt><strong>Result recorded</strong><br>${html(match.a+' vs '+match.b)}<br>${html([match.winner+' won',tennisMatchScoreText(match.score,match.outcome)].filter(Boolean).join(' · '))}</p><button type="button" class="secondary" data-desk-show-result="${html(match.id)}">Show finished match</button>`:''
+ }
  function body(){
   if(!day)return ''
   const locked=busy||!!pending
@@ -153,7 +161,7 @@ export function openTournamentOperations(client:SupabaseClient,owner:string,even
  }
  function render(){
   if(!active())return
-  dialog.innerHTML=`<header class="competition-header"><button type="button" class="secondary" data-desk-back ${busy?'disabled':''}>${pending||editing?'Back':'Back to draw'}</button>${!pending&&!editing?`<button type="button" class="secondary" data-desk-refresh ${busy?'disabled':''}>Refresh</button>`:''}</header><div class="competition-hero"><small>Tournament operations</small><h2 tabindex="-1">${leaving?'Leave this change?':pending?'Review desk change':editing?'Manage entry':'Event day'}</h2>${day?`<p>${html(day.plan.name)}</p>`:''}</div><p role="${failed?'alert':'status'}">${html(notice)}</p>${leaving?`<p>${attempted?'This change may already be saved. Check it before making another change.':'Your unfinished entry change will be discarded.'}</p><button type="button" data-desk-keep>Keep change</button><button type="button" class="secondary" data-desk-discard>Discard and refresh desk</button>`:pending?`<p class="training-note">${html(pendingSummary())}</p>${pendingDetails()}<p>${attempted?'This change may already be saved. Check the saved change before retrying.':'Nothing is saved until you choose Save reviewed change.'}</p>${attempted?'<button type="button" class="secondary" data-desk-check>Check saved change</button>':''}<button type="button" data-desk-save ${busy||attempted&&!retryAllowed?'disabled':''}>${attempted?'Retry same change':'Save reviewed change'}</button>`:editing?entryForm():day?`<label>Division<select data-desk-division ${busy?'disabled':''}>${day.plan.divisions.map(d=>`<option value="${html(d.id)}" ${d.id===day!.plan.division?'selected':''}>${html(d.name)}</option>`).join('')}</select></label><nav class="competition-tabs" aria-label="Event desk views">${Object.entries({courts:'Courts',arrivals:'Check-in',entries:'Entries'}).map(([value,label])=>`<button type="button" class="secondary" data-desk-view="${value}" aria-pressed="${view===value}" ${busy?'disabled':''}>${label}</button>`).join('')}</nav><label>Find an entry or court<input type="search" data-desk-search value="${html(query)}" maxlength="120" ${busy?'disabled':''}></label>${courtFilters()}${arrivalFilters()}${entryFilters()}<button type="button" class="secondary" data-desk-clear hidden ${busy?'disabled':''}>Clear filters</button><p data-desk-filter-summary aria-live="polite" aria-atomic="true"></p><p data-desk-empty hidden>${view!=='courts'?'No entries match these filters.':'No entries or matches match these filters.'}</p>${body()}`:''}`
+  dialog.innerHTML=`<header class="competition-header"><button type="button" class="secondary" data-desk-back ${busy?'disabled':''}>${pending||editing?'Back':'Back to draw'}</button>${!pending&&!editing?`<button type="button" class="secondary" data-desk-refresh ${busy?'disabled':''}>Refresh</button>`:''}</header><div class="competition-hero"><small>Tournament operations</small><h2 tabindex="-1">${leaving?'Leave this change?':pending?'Review desk change':editing?'Manage entry':'Event day'}</h2>${day?`<p>${html(day.plan.name)}</p>`:''}</div><p role="${failed?'alert':'status'}">${html(notice)}</p>${recordedResultHtml()}${leaving?`<p>${attempted?'This change may already be saved. Check it before making another change.':'Your unfinished entry change will be discarded.'}</p><button type="button" data-desk-keep>Keep change</button><button type="button" class="secondary" data-desk-discard>Discard and refresh desk</button>`:pending?`<p class="training-note">${html(pendingSummary())}</p>${pendingDetails()}<p>${attempted?'This change may already be saved. Check the saved change before retrying.':'Nothing is saved until you choose Save reviewed change.'}</p>${attempted?'<button type="button" class="secondary" data-desk-check>Check saved change</button>':''}<button type="button" data-desk-save ${busy||attempted&&!retryAllowed?'disabled':''}>${attempted?'Retry same change':'Save reviewed change'}</button>`:editing?entryForm():day?`<label>Division<select data-desk-division ${busy?'disabled':''}>${day.plan.divisions.map(d=>`<option value="${html(d.id)}" ${d.id===day!.plan.division?'selected':''}>${html(d.name)}</option>`).join('')}</select></label><nav class="competition-tabs" aria-label="Event desk views">${Object.entries({courts:'Courts',arrivals:'Check-in',entries:'Entries'}).map(([value,label])=>`<button type="button" class="secondary" data-desk-view="${value}" aria-pressed="${view===value}" ${busy?'disabled':''}>${label}</button>`).join('')}</nav><label>Find an entry or court<input type="search" data-desk-search value="${html(query)}" maxlength="120" ${busy?'disabled':''}></label>${courtFilters()}${arrivalFilters()}${entryFilters()}<button type="button" class="secondary" data-desk-clear hidden ${busy?'disabled':''}>Clear filters</button><p data-desk-filter-summary aria-live="polite" aria-atomic="true"></p><p data-desk-empty hidden>${view!=='courts'?'No entries match these filters.':'No entries or matches match these filters.'}</p>${body()}`:''}`
   dialog.querySelectorAll<HTMLButtonElement>('[data-desk-schedule],[data-desk-result]').forEach(button=>{button.onclick=()=>{
    if(!live(button)||!day||pending||editing||leaving||acknowledgement?.isOpen()||!openMatch)return
    const result=button.hasAttribute('data-desk-result'),match=day.plan.matches.find(match=>match.id===(result?button.dataset.deskResult:button.dataset.deskSchedule))
@@ -164,11 +172,18 @@ export function openTournamentOperations(client:SupabaseClient,owner:string,even
    const selection:TournamentDeskMatchTarget=result?{division:day.plan.division,match:match.id,action:'result',sides:[match.a,match.b],slot:[match.date,match.time,match.court]}:{division:day.plan.division,match:match.id}
    matchTool=openMatch(selection,button,didChange=>{
     matchTool=null;if(!currentDesk())return
+    resultReceipt=didChange&&result?{division:selection.division,match:selection.match}:null
     changed ||=didChange;if(matchReturn)matchReturn.prefer=didChange?undefined:action
     void load()
    })
-   if(!matchTool)matchReturn=null
+   if(!matchTool)matchReturn=null;else resultReceipt=null
   }})
+  dialog.querySelector<HTMLButtonElement>('[data-desk-show-result]')?.addEventListener('click',event=>{
+   const button=event.currentTarget as HTMLButtonElement,match=recordedMatch()
+   if(!live(button)||button.closest('[hidden]')||!match||button.dataset.deskShowResult!==match.id)return
+   if(!deskSearchKey(match.a+' '+match.b+' '+match.court).includes(deskSearchKey(query)))query=''
+   queueFilter='finished';matchReturn={match:match.id,scroll:dialog.scrollTop};resultReceipt=null;render();restoreMatch()
+  })
   dialog.querySelectorAll<HTMLButtonElement>('[data-desk-match-arrival]').forEach(button=>{button.onclick=()=>{
    if(!active()||busy||pending||editing||leaving||acknowledgement?.isOpen()||button.disabled||!button.isConnected||!dialog.contains(button)||view!=='courts'||!day)return
    const match=day.plan.matches.find(match=>match.id===button.dataset.deskMatchArrival),name=button.dataset.name
@@ -182,8 +197,8 @@ export function openTournamentOperations(client:SupabaseClient,owner:string,even
   dialog.querySelector('[data-desk-check]')?.addEventListener('click',event=>{if(live(event.currentTarget as HTMLElement))void load(undefined,true)})
   dialog.querySelector('[data-desk-keep]')?.addEventListener('click',event=>{if(!live(event.currentTarget as HTMLElement))return;leaving=false;render();focus()})
   dialog.querySelector('[data-desk-discard]')?.addEventListener('click',event=>{if(!live(event.currentTarget as HTMLElement))return;leaving=false;pending=null;editing=null;fields=null;attempted=false;void load()})
-  dialog.querySelector<HTMLSelectElement>('[data-desk-division]')?.addEventListener('change',e=>{const select=e.currentTarget as HTMLSelectElement;if(!live(select)||!day?.plan.divisions.some(division=>division.id===select.value))return;division=select.value;query='';queueFilter='all';arrivalFilter='all';entryFilter='all';arrivalReturn=null;entryReturn=null;matchReturn=null;void load()})
-  dialog.querySelectorAll<HTMLButtonElement>('[data-desk-view]').forEach(button=>{button.onclick=()=>{if(!live(button)||pending||editing||leaving||!['courts','arrivals','entries'].includes(button.dataset.deskView??''))return;view=button.dataset.deskView as typeof view;query='';arrivalReturn=null;entryReturn=null;matchReturn=null;render();focus()}})
+  dialog.querySelector<HTMLSelectElement>('[data-desk-division]')?.addEventListener('change',e=>{const select=e.currentTarget as HTMLSelectElement;if(!live(select)||!day?.plan.divisions.some(division=>division.id===select.value))return;division=select.value;query='';queueFilter='all';arrivalFilter='all';entryFilter='all';arrivalReturn=null;entryReturn=null;matchReturn=null;resultReceipt=null;void load()})
+  dialog.querySelectorAll<HTMLButtonElement>('[data-desk-view]').forEach(button=>{button.onclick=()=>{if(!live(button)||pending||editing||leaving||!['courts','arrivals','entries'].includes(button.dataset.deskView??''))return;view=button.dataset.deskView as typeof view;query='';arrivalReturn=null;entryReturn=null;matchReturn=null;resultReceipt=null;render();focus()}})
   dialog.querySelectorAll<HTMLButtonElement>('[data-desk-arrival]').forEach(button=>{button.onclick=()=>{
    if(!live(button)||pending||editing||leaving||view!=='arrivals'||!day)return
    const name=button.dataset.deskArrival
