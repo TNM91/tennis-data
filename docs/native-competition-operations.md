@@ -244,6 +244,18 @@ Existing partner permission, eligibility checks, draft protection, exact-registr
 
 All 254 prior tournament cases remain, with two new executions for **256** total: 152 draw, 52 Event Day Chromium and 52 Event Day Safari. No API, database, CSS, artwork, production deployment, TestFlight upload or public-review change is included. The current TestFlight build stays 377.
 
+## League scorecard tally (queued after TestFlight 377)
+
+Team scorecards show **Submitted court tally**, **Court tally to correct**, or **Official court tally** within the existing match header. Each side's count comes from the validated court winners, including walkovers and retirements. A tied count remains a tally; it does not invent a match winner or change league points. The summary identifies special outcomes and stays hidden while a captain edits a returned scorecard. Individual leagues retain their match result without a team-court tally.
+
+Every recorded court now labels **Winner**, separately from the score or outcome. The scorecard names the order of the two sides for reading set scores, so a retirement winner is clear even if trailing when play stopped. Existing approval, correction, draft, receipt, return and standings operations remain unchanged. No additional request, notification, API, database, rating or pricing change is introduced.
+
+The tally uses the existing navy context and premium tokens, with one divider instead of a nested panel. New phone checks cover 320px enlarged text and 390px, played/walkover/retirement totals, a 2–2 tie, one exact-match approval, invalid-winner refreshes, and transparent/no-side-border/no-shadow styling. The fixture derives court labels/formats for its multi-court cards.
+
+Verification covers **34 unique phone-browser scenarios** across Chromium and WebKit. The initial 32-check regression passed. After the surface correction, six affected checks passed; the two walkover/retirement checks passed after scoping their new winner assertions to the exact court row. Both selector failures and the initial nested-panel screenshot remain in the evidence; no product logic, assertion or deadline was weakened to clear them. Final typechecking, lint and the internal first-party native bundle pass. Chrome 320px and Safari 390px header screenshots were inspected; physical-device acceptance and all hosted release gates remain required. Evidence: `output/league-court-tally-20261206/verification-proof.json`.
+
+All 958 prior navigation cases per engine remain, plus two new cases per engine, for **960** each. The eight Safari lanes still select every case once, alongside Chromium, with the existing 20 gates and workers/time limits. The busiest planning estimate is 1401/1500 seconds, using the historical per-case model; it is not a hosted measurement or guarantee. No cloud run, website/API deployment, TestFlight upload or Apple review change is part of this source batch. TestFlight 377 remains current.
+
 ## Deployment and verification
 
 Apply these migrations in order after existing native publication/scheduling migrations:

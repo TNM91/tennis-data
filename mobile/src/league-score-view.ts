@@ -14,6 +14,21 @@ import './match-day.css'
 type DraftLine = { format: LeagueScoreDiscipline; score: string; outcome: LeagueCourtOutcome; winner: string }
 const blankLine=(format:LeagueScoreDiscipline):DraftLine=>({format,score:'',outcome:'played',winner:''})
 
+function courtTallyHtml(desk: LeagueScoreDesk) {
+  const {card,match}=desk
+  if (!card || desk.leagueFormat==='individual') return ''
+  const wins=(side:'A'|'B')=>card.lines.filter(line=>line.winner===side).length
+  const special=(['walkover','retirement'] as const).flatMap(outcome=>{
+    const count=card.lines.filter(line=>line.outcome===outcome).length
+    return count?[`${count} ${outcome}${count===1?'':'s'}`]:[]
+  })
+  const title={pending:'Submitted court tally',changes_requested:'Court tally to correct',approved:'Official court tally'}[card.state]
+  return `<section class="league-score-tally" aria-label="Court tally"><h3>${title}</h3>
+    <p class="league-score-tally-side"><span>${html(match.a)}</span><strong>${wins('A')}</strong></p>
+    <p class="league-score-tally-side"><span>${html(match.b)}</span><strong>${wins('B')}</strong></p>
+    ${special.length?`<p>Includes ${html(special.join(' · '))}.</p>`:''}</section>`
+}
+
 export function openLeagueScores(
   client: SupabaseClient, owner: string, current: () => boolean, leagueId: string, matchId: string,
   closed: (approved: boolean, changed: boolean, destination?: 'standings') => void, send: ScenarioSend = request => CapacitorHttp.request(request),
@@ -192,7 +207,7 @@ export function openLeagueScores(
       const { match } = desk
       const individual = desk.leagueFormat === 'individual'
       content = `<div class="lineup-court league-scheduler-summary league-score-context"><strong>${html(match.a)} vs ${html(match.b)}</strong>
-        <p>${html(date(match))}</p></div>`
+        <p>${html(date(match))}</p>${card&&!editable?courtTallyHtml(desk):''}</div>`
       if (card) {
         const labels = { pending: 'Awaiting coordinator review', changes_requested: 'Corrections requested', approved: 'Official score' }
         content += `<p class="competition-status">${labels[card.state]}</p>`
@@ -222,8 +237,8 @@ export function openLeagueScores(
           ${controls ? `<button type="submit">${card ? 'Resubmit scorecard' : 'Submit for review'}</button>` : ''}
         </form>`
       } else if (card) {
-        content += `<ol class="competition-standings league-score-lines">${card.lines.map((line, i) => `<li class="lineup-court">
-          <strong>${html(slot(i))}</strong><p>${html(leagueCourtResultText(line))} · ${html(line.winner === 'A' ? match.a : match.b)}</p></li>`).join('')}</ol>`
+        content += `<p class="rating-context" data-score-order>Set scores are shown in ${html(match.a)}–${html(match.b)} order.</p><ol class="competition-standings league-score-lines">${card.lines.map((line, i) => `<li class="lineup-court">
+          <strong>${html(slot(i))}</strong><p>${html(leagueCourtResultText(line))}</p><p>Winner: ${html(line.winner === 'A' ? match.a : match.b)}</p></li>`).join('')}</ol>`
       } else {
         content += desk.canReview ? individual ? '<p>The players haven’t submitted a score yet.</p>' : '<p>The captains haven’t submitted a scorecard yet.</p>' :
           '<p>Scores open when the match starts. If the result is already recorded, look in Results.</p>'

@@ -17,7 +17,7 @@ export function createLeagueScoreQueue(owner:()=>string,coordinator:()=>boolean)
    let response:Response
    if(state.failNextRead){state.failNextRead=false;response=Response.json({...base,ok:false},{status:503})}
    else if(!state.allowed||!coordinator())response=unavailable()
-   else if(selected){const match=matches.find(match=>match.id===selected);response=match?Response.json({...base,desk:{match,card:cards.get(selected),fixtureVersion:version,canSubmit:false,canReview:true,thirdSetRule:'either',slots:[{label:'Singles 1',format:'singles'}]}}):Response.json({...base,ok:false,message:'This scorecard is unavailable.'},{status:404})}
+   else if(selected){const match=matches.find(match=>match.id===selected);response=match?Response.json({...base,desk:{match,card:cards.get(selected),fixtureVersion:version,canSubmit:false,canReview:true,thirdSetRule:'either',slots:cards.get(selected)!.lines.map((line,index)=>({label:(line.format==='singles'?'Singles ':'Doubles ')+(index+1),format:line.format}))}}):Response.json({...base,ok:false,message:'This scorecard is unavailable.'},{status:404})}
    else {const waiting=state.order.flatMap(id=>cards.get(id)?.state==='pending'?matches.filter(match=>match.id===id):[]);response=Response.json({...base,matches:state.duplicate&&waiting.length?[...waiting,waiting[0]]:waiting})}
    if(state.holdNextRead){state.holdNextRead=false;await new Promise<void>(resolve=>{state.release=resolve})}
    return response

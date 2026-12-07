@@ -3,6 +3,11 @@
 .league-score-screen .league-score-context{padding:14px;margin-block:12px 18px}
 .league-score-screen .league-score-context strong{color:var(--premium-white);font-size:1rem;line-height:1.4}
 .league-score-screen .league-score-context p{margin-block:6px 0;color:var(--premium-copy);font-size:.8125rem}
+.league-score-screen .league-score-context .league-score-tally{margin:12px 0 0;padding:12px 0 0;border:0;border-block-start:1px solid var(--premium-line);border-radius:0;background:transparent;box-shadow:none}
+.league-score-screen .league-score-tally h3{margin:0 0 8px;font-size:.875rem;color:var(--premium-copy)}
+.league-score-screen .league-score-tally-side{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:12px}
+.league-score-screen .league-score-tally-side span{overflow-wrap:anywhere}
+.league-score-screen .league-score-tally-side strong{font-size:1.25rem;font-variant-numeric:tabular-nums}
 .league-score-screen ol.league-score-lines{display:grid;gap:10px;margin:14px 0;padding:0;border:0;border-radius:0;background:transparent;list-style:none;box-shadow:none}
 .league-score-screen .league-score-lines>li{margin:0;padding:14px}
 .league-score-screen .league-score-next-step{color:var(--premium-copy);font-size:.8125rem;line-height:1.55;margin-block:12px}
