@@ -2,6 +2,18 @@
 
 Android purchases use Google Play's canonical purchase API, the existing Vercel cron, and private Supabase ledgers. This path does not require Google Cloud Billing, Pub/Sub, or an RTDN subscription. `GOOGLE_PLAY_RTDN_ENABLED` remains false. Apple purchase settings and the submitted iOS binary are independent.
 
+## Android organizer parity — December 7, 2026
+
+The last recorded Play candidate is **build 13**, source `6b68f1de875400442c3e53059998a1032d6b00d1`. Its December 3 proof records T1 availability, a Play-installed emulator smoke and Changes in review. This is a dated record, not a fresh Play Console status check. Pro purchase/restore, closed-app renewal and refund acceptance were recorded on build 12; build 13's restore smoke found no active purchase and retained complimentary Pro. Do not describe that smoke as a new Pro purchase test.
+
+**Confirmed source gap:** Google Test league/tournament purchases can settle without creating an organizer workspace. `tenaceiq_google_lifecycle.publish_event` exits for non-Production receipts; the Google event API and store adapter expose publication IDs only for Production. The Android checkout client also rejects a public ID in Test. The private reviewer fixtures recorded for build 13 exercise organizer tools but do not prove that an ordinary Google test purchase unlocks them. Apple's build 379 fix does not change Google's separate receipt or publication flow.
+
+The next Android candidate should carry the existing organizer experience through an ordinary, canonically verified and settled Google Test purchase. Reuse private organizer tools and optional fictional samples where their provider and ownership guards permit it. Keep public IDs null for old Test clients and add an explicit private-workspace handoff for the new client. Do not manufacture an Apple receipt, relabel a Google Test receipt as Production, grant a reviewer-only role or make a test competition public.
+
+Before shipping that change, prove both event types through verification/settlement, idempotent reopen and recovery, refund/revocation, immutable environment, cross-account denial and account deletion. Private results and awards must stay out of public discovery and real player history. Preserve Production publication and the existing encrypted-token lifecycle. Then verify a signed, Play-installed candidate in T1 using Google's $0 license-test purchases. Determine the next available build number from Play before upload.
+
+This audit changes no purchase flags, receipts, grants, cron cadence, billing account or active store submission. No Google Cloud Billing or RTDN setup is needed for the existing polling lifecycle or for this parity work. Apple's queued build 379 stays unchanged.
+
 ## Activation
 
 1. Apply `20261202005000_google_purchase_lifecycle.sql` after the existing Google event migration. Its transaction checks the Google event and account-erasure catalogs before and after the change.

@@ -1,6 +1,8 @@
 # Launch Owner Next Steps
 
-For the current iOS candidate and remaining device checks, use [Current iPhone acceptance](mobile-app-readiness.md#current-iphone-acceptance--november-20-2026). Earlier website billing, import-reset and migration instructions below are historical operational notes, not authorization to rerun them for the first-party iOS launch. Do not reset first-party teams, matches or player records using an imported-data reset plan.
+For the current iOS submission, use [build 379 release status](ios-subscription-readiness.md#current-submission--build-379-december-7-2026) and the [device follow-up](mobile-app-readiness.md#build-379-device-follow-up--december-7-2026). Build 379 was resubmitted on December 7 with automated-check authorization and is Waiting for Review; a fresh physical-iPhone checkout result is not claimed. Earlier website billing, import-reset and migration instructions below are historical operational notes, not authorization to rerun them for the first-party iOS launch. Do not reset first-party teams, matches or player records using an imported-data reset plan.
+
+Next Android work is [test-purchase organizer parity](google-play-purchase-lifecycle.md#android-organizer-parity--december-7-2026). The last recorded Play build is 13; its December 3 review snapshot is historical until checked in Play Console. Do not change either store's active review merely to update this handoff.
 
 This is an operational checklist, not legal, tax, or accounting advice. Confirm entity, tax, and legal decisions with a qualified professional before filing or charging customers.
 

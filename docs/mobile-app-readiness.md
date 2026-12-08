@@ -1,5 +1,19 @@
 # TenAceIQ mobile readiness — 2026-10-23
 
+## Build 379 device follow-up — December 7, 2026
+
+Build **379** is installable in the usual T1 group and the selected App Store version is **Waiting for Review**. The owner authorized submission using automated checks only. The items below are **unverified on a physical iPhone**, not blockers to repeating that already-authorized submission and not evidence of a failure. Preserve the queued review while collecting results. See [current submission and automated proof](ios-subscription-readiness.md#current-submission--build-379-december-7-2026).
+
+Use Apple's Sandbox purchase sheet from TestFlight. Record each result as passed, failed or not tested, with the build and device model. Never share Apple sign-in details, app passwords or receipt tokens in test notes.
+
+1. **League checkout:** Compete → Leagues. Save a season and cancel the system checkout once; confirm the saved setup remains. Complete the Sandbox purchase and confirm the organizer overview opens without another charge. Close and reopen the app, then reopen the same private league.
+2. **League tools:** explicitly load fictional sample participants in the test league, review an entry, schedule a match, submit a result and approve it. Confirm standings reflect the approved result. Confirm the test league is absent from public Browse leagues.
+3. **Tournament checkout:** Compete → Tournaments. Save an event, cancel checkout once, then complete a Sandbox purchase. Confirm Draw & courts opens for the same saved event, including after reopening the app. A failed connection uses Check purchase rather than starting another checkout.
+4. **Tournament tools:** explicitly load fictional participants, review entries, publish the draw, schedule a court and record a result. Confirm the winner advances or standings update. Test awards stay within the private event and do not appear in a real player Trophy Case. The event stays out of public discovery.
+5. **Free and Pro access:** using an ordinary Free app account, check Pro purchase and Restore Purchases. The supplied primary review account has disclosed complimentary Pro and is unsuitable for proving a new subscription purchase. Confirm Captain and Coach tools open with the expected access.
+
+Browser/API/SQL automation covers cancellation, lost-response recovery, ownership, sample isolation and organizer actions. It does not prove Apple's physical-device purchase sheet, native keyboard, VoiceOver or device notification behavior. A device failure needs its own reproduction and fix; do not mark an automated case as the missing device result.
+
 ## Round corrections — local follow-up after build 352
 
 Invalid round counts now name the first round needing a correction and the selected version's allowed range. The same shared validator supplies this message while typing and after view changes. Its text is linked to the affected field through an accessible description and `aria-invalid`; correcting or clearing the count removes that association and restores the totals. With several invalid counts, feedback advances to the next correction in round order. Focus, raw values, zero and unfinished rounds stay intact.
