@@ -19,7 +19,7 @@ function fixture(kind: 'league' | 'tournament' = 'league',environment:'Test'|'Pr
   const store = { products: vi.fn(async () => ({ available: true, products: [{ id: product.id, type: 'inapp', currency: 'USD', micros: product.amountCents * 10000, price: kind === 'league' ? '$25.00' : '$5.00' }] })), purchase: vi.fn(async (): Promise<unknown> => tx), pending: vi.fn(async () => ({ transactions: [] as GooglePlayTransaction[] })), manage: vi.fn(async () => {}), addListener: vi.fn(async () => ({ remove: async () => {} })) }
   const publicId=`${kind==='league'?'tiq-native-league-':'tiq-native-event-'}${target}`
   const common = () => ({ ok: true, googleEvents: 1, ownerId: owner, accountId, targetId: target, productId: product.id, environment, enabled })
-  const checkout = (start = false) => ({ ...common(), checkout: { state, ...(['pending', 'paid', 'refunded'].includes(state) ? { attemptId, accountId, profileId, start, settled,...(environment==='Production'?{publicId:state==='paid'?publicId:null}:{}) } : {}) } })
+  const checkout = (start = false) => ({ ...common(), checkout: { state, ...(['pending', 'paid', 'refunded'].includes(state) ? { attemptId, accountId, profileId, start, settled,...(environment==='Production'?{publicId:state==='paid'?publicId:null}:{privateId:state==='paid'?publicId:null}) } : {}) } })
   const send = vi.fn<ScenarioSend>(async options => {
     expect(options.disableRedirects).toBe(true)
     const body = options.data as Record<string, unknown> | undefined
@@ -27,7 +27,7 @@ function fixture(kind: 'league' | 'tournament' = 'league',environment:'Test'|'Pr
     if (body?.action === 'cancel') state = 'ready'
     if (body?.action === 'reconcile') {
       state = 'paid'; settled = true
-      return { status: 200, headers: {}, url: options.url, data: { ...common(), receipt: { ownerId: owner, targetId: target, productId: product.id, accountId, profileId, environment, delivered: true, active: true, consumed: true, settled: true, tokenHash: createHash('sha256').update(token).digest('hex'),...(environment==='Production'?{publicId}:{}) } } }
+      return { status: 200, headers: {}, url: options.url, data: { ...common(), receipt: { ownerId: owner, targetId: target, productId: product.id, accountId, profileId, environment, delivered: true, active: true, consumed: true, settled: true, tokenHash: createHash('sha256').update(token).digest('hex'),...(environment==='Production'?{publicId}:{privateId:publicId}) } } }
     }
     return { status: 200, headers: {}, url: options.url, data: enabled ? checkout(body?.action === 'prepare') : { ok: true, googleEvents: 1, ownerId: owner, enabled: false } }
   })
@@ -59,6 +59,27 @@ it.each(['league','tournament'] as const)('restores the same published productio
  expect(f.service.state()).toMatchObject({environment:'Production',checkout:{state:'paid',settled:true,publicId:`${kind==='league'?'tiq-native-league-':'tiq-native-event-'}${target}`},notice:'Purchase restored. Your event is ready.'})
  expect(f.proofStorage.setItem.mock.calls.every(([key])=>key.includes('google-event:Production:'))).toBe(true)
  expect(f.encrypted.size).toBe(0)
+})
+
+it.each(['league','tournament'] as const)('opens the same private Test %s after consumption and restore',async kind=>{
+  const f=fixture(kind);await f.service.buy();await f.service.restore()
+  expect(f.store.purchase).toHaveBeenCalledOnce()
+  expect(f.service.state()).toMatchObject({environment:'Test',checkout:{state:'paid',settled:true,privateId:`${kind==='league'?'tiq-native-league-':'tiq-native-event-'}${target}`}})
+  expect(f.service.state().checkout?.publicId).toBeUndefined()
+  expect(f.encrypted.size).toBe(0)
+})
+
+it('retains encrypted purchase recovery when a settled Test reply has no usable workspace',async()=>{
+  const f=fixture(),send=f.send.getMockImplementation()!
+  f.send.mockImplementation(async options=>{
+    const reply=await send(options)
+    if((options.data as Record<string,unknown>)?.action==='reconcile')delete (reply.data as {receipt:{privateId?:string}}).receipt.privateId
+    return reply
+  })
+  await f.service.buy()
+  expect(f.encrypted.size).toBe(1)
+  expect(f.service.state().notice).not.toContain('ready')
+  expect(f.store.purchase).toHaveBeenCalledOnce()
 })
 
 it('restores an interrupted consumed purchase from encrypted proof after a cold launch with no device pending transaction', async () => {

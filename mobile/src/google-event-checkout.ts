@@ -5,8 +5,9 @@ import { NativeGooglePlay, type GooglePlayStore } from './google-play-purchases'
 import { getNativeAuthStorage } from '../../lib/native-auth-storage'
 import type { SupportedStorage } from '@supabase/auth-js'
 import type { ScenarioSend } from './captain-scenarios-data'
+import { googleEventWorkspace } from '../../lib/google-event-workspace'
 
-type Checkout = { state: 'ready' | 'setup' | 'pending' | 'paid' | 'refunded'; attemptId?: string; accountId?: string; profileId?: string; start?: boolean; settled?: boolean;publicId?:string|null }
+type Checkout = { state: 'ready' | 'setup' | 'pending' | 'paid' | 'refunded'; attemptId?: string; accountId?: string; profileId?: string; start?: boolean; settled?: boolean;publicId?:string|null;privateId?:string|null }
 type Intent = { attemptId: string; cancelKey: string; phase: 'unstarted' | 'may_open' }
 export type GoogleEventView = { enabled: boolean | null; busy: boolean; checkout: Checkout | null; price: string; notice: string; stale: boolean; otherPurchase: boolean;environment:'Test'|'Production'|null }
 const errorCode = (error: unknown) => {
@@ -33,7 +34,6 @@ export function createGoogleEventCheckout(
   let proofKey = `purchase-proof:${key}`
   let disposed = false, accountId: string | null = null
   let view: GoogleEventView = { enabled: null, busy: false, checkout: null, price: '', notice: '', stale: false, otherPurchase: false,environment:null }
-  const publicId=(value:unknown)=>typeof value==='string'&&value.startsWith(kind==='league'?'tiq-native-league-':'tiq-native-event-')&&appleUuid(value.slice((kind==='league'?'tiq-native-league-':'tiq-native-event-').length))
   const observers = new Set<() => void>(), operations = new Map<string, string>()
   function update(patch: Partial<GoogleEventView>) {
     view = { ...view, ...patch }
@@ -77,7 +77,8 @@ export function createGoogleEventCheckout(
       const checkout = object(data.checkout)
       if (!['ready', 'setup', 'pending', 'paid', 'refunded'].includes(String(checkout.state)) ||
           ['pending', 'paid', 'refunded'].includes(String(checkout.state)) && (!appleUuid(checkout.attemptId) || checkout.accountId !== accountId || !googleBinding(checkout.profileId) || typeof checkout.start !== 'boolean' || typeof checkout.settled !== 'boolean')) throw Error('google_unavailable')
-      if(checkout.publicId!=null&&(!publicId(checkout.publicId)||view.environment!=='Production'||!['paid','refunded'].includes(String(checkout.state))))throw Error('google_unavailable')
+      const workspace = googleEventWorkspace(checkout, view.environment!, kind)
+      if(workspace&&!['paid','refunded'].includes(String(checkout.state)))throw Error('google_unavailable')
       update({ enabled: true, checkout: checkout as Checkout })
     }
     return data
@@ -106,7 +107,7 @@ export function createGoogleEventCheckout(
     if (!operationId) { operationId = crypto.randomUUID(); operations.set(digest, operationId) }
     const result = await request({ action: 'reconcile', operationId, purchaseToken: tx.purchaseToken })
     const receipt = object(result.receipt)
-    if (receipt.ownerId !== owner || receipt.targetId !== targetId || receipt.productId !== product.id || receipt.accountId !== accountId || receipt.profileId !== tx.profileId || receipt.tokenHash !== digest || receipt.environment !== view.environment || receipt.delivered !== true || receipt.settled !== true || typeof receipt.active !== 'boolean' || typeof receipt.consumed !== 'boolean' || receipt.active && !receipt.consumed || view.environment==='Production'&&receipt.active&&!publicId(receipt.publicId)) throw Error('google_purchase_sync_pending')
+    if (receipt.ownerId !== owner || receipt.targetId !== targetId || receipt.productId !== product.id || receipt.accountId !== accountId || receipt.profileId !== tx.profileId || receipt.tokenHash !== digest || receipt.environment !== view.environment || receipt.delivered !== true || receipt.settled !== true || typeof receipt.active !== 'boolean' || typeof receipt.consumed !== 'boolean' || receipt.active && !receipt.consumed || receipt.active&&!googleEventWorkspace(receipt,view.environment!,kind)) throw Error('google_purchase_sync_pending')
     operations.delete(digest)
     await proofStorage.removeItem(proofKey)
     remember(null)

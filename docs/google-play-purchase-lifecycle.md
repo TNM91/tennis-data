@@ -2,7 +2,19 @@
 
 Android purchases use Google Play's canonical purchase API, the existing Vercel cron, and private Supabase ledgers. This path does not require Google Cloud Billing, Pub/Sub, or an RTDN subscription. `GOOGLE_PLAY_RTDN_ENABLED` remains false. Apple purchase settings and the submitted iOS binary are independent.
 
-## Android organizer parity — December 7, 2026
+## Private Google Test organizers — candidate, December 7, 2026
+
+The candidate completes the normal Google Test purchase path for leagues and tournaments. After canonical receipt verification, retained encrypted recovery and provider consumption, settlement creates one owner-only workspace. The receipt remains `Test`; the shared database `Sandbox` marker only controls private-workspace isolation. No Apple receipt is created. Production publishing retains its public path.
+
+Test responses keep `publicId` empty and add `privateId` for the new client. The Android checkout offers **Open test league season** or **Open test tournament** only after settlement. Tournament navigation carries the private-test context into Draw & courts. A stale button rechecks the signed-in owner before opening. Completed/refunded setups stay locked; starting another setup is separate from restoring the existing purchase.
+
+The existing organizer tools support entry decisions, league scheduling and score review, tournament draws/courts/results and private awards. Fictional samples remain an explicit, repeatable action with no invitations. Private results and awards stay out of public discovery, real match history and real player Trophy Cases. Canonical refunds close workspace access, and account deletion cascades through Google's private recovery records. Workspace environment and private visibility remain immutable.
+
+Apply `20261208000100_google_private_organizers.sql` before the API/client rollout. It checks lifecycle and erasure readiness before and after the atomic change, preserves the verified Google ledger and serializes organizer mutations with settlement/refunds. It recovers settled legacy Test purchases only with retained proof and an unchanged saved setup. Changed/deleted setups are skipped for follow-up rather than overwritten. Installed clients keep their earlier public-ID contract.
+
+Local integrated coverage includes ordinary-member team/individual league scheduling and score approval, tournament entry/draw/court/result/trophy actions, both receipt environments, restore/refund, cross-account and anonymous reads, deletion, legacy recovery and an Apple Sandbox regression. Phone-browser coverage exercises Test and Production handoffs, restores, refunds and account switching with synthetic native purchase responses. Those checks do not establish a new Play-installed purchase result. The migration, API release and next Android T1 package remain pending release verification; Apple's selected build 379 is unchanged.
+
+## Android organizer parity baseline — December 7, 2026
 
 The last recorded Play candidate is **build 13**, source `6b68f1de875400442c3e53059998a1032d6b00d1`. Its December 3 proof records T1 availability, a Play-installed emulator smoke and Changes in review. This is a dated record, not a fresh Play Console status check. Pro purchase/restore, closed-app renewal and refund acceptance were recorded on build 12; build 13's restore smoke found no active purchase and retained complimentary Pro. Do not describe that smoke as a new Pro purchase test.
 

@@ -5,6 +5,7 @@ import { googleContextEnvironment } from '@/lib/google-pro-fulfillment'
 import { googleBinding, googlePlayProduct, googlePurchaseToken } from '@/lib/google-play-products'
 import { fulfillGoogleEvent, GoogleEventStoreError } from '@/lib/google-event-fulfillment'
 import { googleEventStore } from '@/lib/google-event-store'
+import { googleEventWorkspace } from '@/lib/google-event-workspace'
 
 export const runtime = 'nodejs'
 export const maxDuration = 60
@@ -47,6 +48,8 @@ async function handle(request: Request) {
       return accountResponse({ ok: false, code: value?.code === 'settings_changed' ? 'settings_changed' : 'google_event_unavailable' }, status)
     }
     if (!['ready', 'setup', 'pending', 'paid', 'refunded'].includes(value.state)) return unavailable()
+    const workspace = googleEventWorkspace(value, common.environment, product.kind as 'league' | 'tournament')
+    if (workspace && !['paid','refunded'].includes(value.state)) return unavailable()
     if (['pending', 'paid', 'refunded'].includes(value.state) && (value.ownerId !== ctx.owner || value.targetId !== targetId ||
       value.productId !== product.id || value.accountId !== ctx.accountId || value.environment !== common.environment ||
       !googleBinding(value.profileId) || !appleUuid(value.attemptId) || typeof value.start !== 'boolean' || typeof value.settled !== 'boolean')) return unavailable()
@@ -54,6 +57,7 @@ async function handle(request: Request) {
       state: value.state, ...(['pending', 'paid', 'refunded'].includes(value.state) ? {
         attemptId: value.attemptId, accountId: value.accountId, profileId: value.profileId, start: value.start, settled: value.settled,
         ...(common.environment==='Production'?{publicId:value.publicId??null}:{}),
+        ...(common.environment==='Test'?{privateId:value.privateId??null}:{}),
       } : {}),
     } })
   } catch (error) {

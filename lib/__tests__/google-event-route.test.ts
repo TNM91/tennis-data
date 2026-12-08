@@ -81,6 +81,19 @@ it('supports status and cancellation tombstones without implying that another pa
   expect(f.rpc.mock.calls[1][1]).toMatchObject({ p_action: 'cancel', p_attempt: attemptId, p_cancel_key: cancelKey })
 })
 
+it('returns an owned paid Test workspace without claiming public publication',async()=>{
+  const f=fixture(),privateId='tiq-native-league-'+target
+  f.set({...f.initial,state:'paid',settled:true,start:false,publicId:null,privateId})
+  const response=await GET(request())
+  expect(response.status).toBe(200)
+  expect((await response.json()).checkout).toMatchObject({state:'paid',settled:true,privateId})
+})
+
+it.each(['https://example.test','tiq-native-event-'+target,'tiq-native-league-invalid'])('refuses malformed Test workspace %s',async privateId=>{
+  const f=fixture();f.set({...f.initial,state:'paid',settled:true,privateId})
+  expect((await GET(request())).status).toBe(503)
+})
+
 it('returns a settings correction before payment and redacts unexpected database errors', async () => {
   const f = fixture()
   f.set({ ok: false, status: 409, code: 'settings_changed' })

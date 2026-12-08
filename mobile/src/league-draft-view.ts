@@ -213,14 +213,14 @@ export function openLeagueDraft(client: SupabaseClient, owner: string, current: 
         active, options => CapacitorHttp.request(options), id => {
           dispose()
           if (current()) onPublished(id)
-        }, (locked, published, canStartAnother) => {
+        }, (locked, published, canStartAnother,privateTest) => {
           if (edit) { edit.disabled = locked; edit.hidden = published || canStartAnother }
           if (newSeason) newSeason.hidden = !canStartAnother
           const label = dialog.querySelector('[data-league-status]')
           const heading = dialog.querySelector('#league-draft-title')
-          if (label) label.textContent = published ? 'Published season' : canStartAnother ? 'Closed season' : 'Private draft'
-          if (heading && published) heading.textContent = 'League published'
-          dialog.querySelector('section.entry-receipts')?.setAttribute('aria-label', published ? 'Published season' : 'Private season')
+          if (label) label.textContent = published ? privateTest ? 'Private test season' : 'Published season' : canStartAnother ? 'Closed season' : 'Private draft'
+          if (heading && published) heading.textContent = privateTest ? 'Test league ready' : 'League published'
+          dialog.querySelector('section.entry-receipts')?.setAttribute('aria-label', published ? privateTest ? 'Private test season' : 'Published season' : 'Private season')
         })
     }
     const form = dialog.querySelector<HTMLFormElement>('[data-league-draft-form]')
