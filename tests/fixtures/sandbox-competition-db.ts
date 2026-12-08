@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto'
 import { PGlite } from '@electric-sql/pglite'
 
 /** Schema-only fixture plus real migrations; no production credentials or data. */
-export async function sandboxCompetitionDb(options:{recover?:boolean}={}) {
+export async function sandboxCompetitionDb(options:{recover?:boolean;parentEnvironment?:boolean}={}) {
   const db = new PGlite()
   const installed=JSON.parse(await readFile('tests/fixtures/deployed-organizer-migrations.json','utf8')) as {
     migrations:Record<string,{sha256:string;sql:string}>
@@ -49,7 +49,8 @@ export async function sandboxCompetitionDb(options:{recover?:boolean}={}) {
       '20261115001300_native_league_paired_match_day',
       '20261201000200_apple_sandbox_league_preparation',
       '20260524000100_create_tiq_tournaments','20260525000100_add_tiq_tournament_schedule',
-      '20261007000100_tournament_event_divisions','20260525000500_create_tiq_tournament_entries',
+      '20261007000100_tournament_event_divisions','20261007000300_fix_event_division_metadata_trigger',
+      '20260525000500_create_tiq_tournament_entries',
       '20261112000800_native_first_party_tournament_entry',
       '20261113000100_native_testflight_tournament','20261114001200_native_tournament_drafts',
       '20261114001300_native_tournament_desk','20261114001400_native_tournament_setup_settings',
@@ -89,6 +90,7 @@ export async function sandboxCompetitionDb(options:{recover?:boolean}={}) {
       }
     }
     if(options.recover!==false)await migration('20261207000400_private_sandbox_recovery')
+    if(options.parentEnvironment!==false)await migration('20261208000200_tournament_parent_purchase_environment')
     await db.exec('grant select on public.tiq_tournaments to anon,authenticated')
     return { db, migration, close:()=>db.close() }
   } catch (error) {
