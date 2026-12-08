@@ -4,6 +4,14 @@ Android purchases use Google Play's canonical purchase API, the existing Vercel 
 
 ## Activation
 
+### Private Google Test organizer candidate — December 7, 2026
+
+`20261208000100_google_private_organizers.sql` completes the normal Test league/tournament purchase path after canonical verification, encrypted recovery, Google consumption and settlement. Receipts remain `Test`; the existing `Sandbox` workspace marker enforces private visibility. No Apple receipt, reviewer-only entitlement or public test event is introduced. Production publishing retains its existing path.
+
+The API keeps Test `publicId` empty and adds `privateId`. The Android client must carry that ID into the existing league organizer or private tournament Draw & courts. Existing entry review, scheduling, score approval, results and private awards are reused. Fictional samples are explicit and send no invitations. Private results never enter real match history or Trophy Cases.
+
+The migration checks Google lifecycle and account-erasure readiness before/after the atomic update. Organizer mutations serialize with Google settlement/refund processing. Settled legacy Test purchases recover only with retained proof and an unchanged saved setup; changed/deleted setups require follow-up. Apply before deploying the API and distributing the new client. Verify the signed, Play-installed T1 candidate afterward. The existing polling lifecycle needs no Google Cloud Billing or RTDN change. Apple's selected build 379 stays unchanged.
+
 1. Apply `20261202005000_google_purchase_lifecycle.sql` after the existing Google event migration. Its transaction checks the Google event and account-erasure catalogs before and after the change.
    Apply `20261202006000_google_legacy_test_recovery.sql` as well when upgrading earlier license-test accounts. Expired Test receipts without retained tokens can start checkout again; Production, retained, held, and paused subscriptions keep their canonical recovery safeguards.
 2. Save a cryptographically random 32-byte key as the sensitive, server-only `GOOGLE_PLAY_TOKEN_ENCRYPTION_KEY` (64 lowercase hex characters). Preserve an encrypted recovery copy. Never put the key in Git, a public environment variable, the app, or logs.

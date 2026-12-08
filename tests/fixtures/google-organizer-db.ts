@@ -1,0 +1,16 @@
+import { sandboxCompetitionDb } from './sandbox-competition-db'
+
+export async function googleOrganizerDb(activate=true){
+  const fixture=await sandboxCompetitionDb()
+  try{
+    // The organizer snapshot deliberately omits legacy columns. Existing
+    // audited-schema tests cover the full erasure catalog; retain Google's
+    // actual catalog wrapper and the actual organizer policies in this fixture.
+    await fixture.db.exec(`create or replace function public.account_erasure_catalog_ready() returns boolean language sql stable security definer set search_path='' as $$with legacy_checks as (select true ready) select ready from legacy_checks;$$`)
+    for(const name of ['20261114001100_apple_pro_membership','20261123000100_google_pro_purchase_fulfillment',
+      '20261123000200_google_pro_notifications','20261202004000_google_event_delivery',
+      '20261202005000_google_purchase_lifecycle','20261202006000_google_legacy_test_recovery'])await fixture.migration(name)
+    if(activate)await fixture.migration('20261208000100_google_private_organizers')
+    return fixture
+  }catch(error){await fixture.close();throw error}
+}

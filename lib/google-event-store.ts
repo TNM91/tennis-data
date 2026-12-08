@@ -1,8 +1,13 @@
 import 'server-only'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { GoogleEventStoreError, type GoogleEventLease, type GoogleEventReceipt, type GoogleEventStore } from './google-event-fulfillment'
+import { googleEventWorkspace } from './google-event-workspace'
+import { googlePlayProduct } from './google-play-products'
 
 function receipt(value: Record<string, unknown>): GoogleEventReceipt {
+  const kind = googlePlayProduct(value.productId)?.kind
+  if ((kind !== 'league' && kind !== 'tournament') || (value.environment !== 'Test' && value.environment !== 'Production')) throw new GoogleEventStoreError(503)
+  googleEventWorkspace(value, value.environment, kind)
   // The coordinator validates every field before consuming or returning it.
   // Select the public proof fields rather than forwarding database internals.
   return {
@@ -11,6 +16,7 @@ function receipt(value: Record<string, unknown>): GoogleEventReceipt {
     environment: value.environment as 'Test'|'Production', delivered: value.delivered as true, active: value.active as boolean,
     consumed: value.consumed as boolean, settled: value.settled as boolean,
     ...(value.environment==='Production'?{publicId:value.publicId as string|null}:{}),
+    ...(value.environment==='Test'?{privateId:value.privateId as string|null}:{}),
   }
 }
 export function googleEventStore(service: SupabaseClient): GoogleEventStore {

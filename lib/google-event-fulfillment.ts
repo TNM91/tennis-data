@@ -6,6 +6,7 @@ import { googlePurchaseReader, type GooglePlayConfiguration } from './google-pla
 import { googleEventSettlement, type GoogleSavedEventPermit } from './google-event-settlement'
 import type { GooglePurchaseExpectation, VerifiedGooglePurchase } from './google-play-verification'
 import {googleLifecycleConfiguration,rememberGooglePurchase} from './google-purchase-tokens'
+import { googleEventWorkspace } from './google-event-workspace'
 
 type EventIdentity = {
   ownerId: string
@@ -23,6 +24,7 @@ export type GoogleEventReceipt = EventIdentity & {
   consumed: boolean
   settled: boolean
   publicId?:string|null
+  privateId?:string|null
 }
 export type GoogleEventClaim = {
   ownerId: string
@@ -62,6 +64,9 @@ function sameIdentity(value: EventIdentity, expected: EventIdentity) {
     value.profileId === expected.profileId && value.tokenHash === expected.tokenHash && value.environment === expected.environment
 }
 function receiptMatches(value: GoogleEventReceipt, lease: GoogleEventLease, active: boolean) {
+  const kind = googlePlayProduct(lease.productId)?.kind
+  if (kind !== 'league' && kind !== 'tournament') return false
+  googleEventWorkspace(value, lease.environment, kind)
   return sameIdentity(value, lease) && value.delivered === true && value.active === active &&
     typeof value.consumed === 'boolean' && typeof value.settled === 'boolean'
 }
