@@ -1,7 +1,7 @@
 import { sandboxCompetitionDb } from './sandbox-competition-db'
 
-export async function googleOrganizerDb(activate=true){
-  const fixture=await sandboxCompetitionDb()
+export async function googleOrganizerDb(activate=true,options:{parentEnvironment?:boolean}={}){
+  const fixture=await sandboxCompetitionDb({parentEnvironment:false})
   try{
     // The organizer snapshot deliberately omits legacy columns. Existing
     // audited-schema tests cover the full erasure catalog; retain Google's
@@ -11,6 +11,7 @@ export async function googleOrganizerDb(activate=true){
       '20261123000200_google_pro_notifications','20261202004000_google_event_delivery',
       '20261202005000_google_purchase_lifecycle','20261202006000_google_legacy_test_recovery'])await fixture.migration(name)
     if(activate)await fixture.migration('20261208000100_google_private_organizers')
+    if(options.parentEnvironment!==false)await fixture.migration('20261208000200_tournament_parent_purchase_environment')
     return fixture
   }catch(error){await fixture.close();throw error}
 }
