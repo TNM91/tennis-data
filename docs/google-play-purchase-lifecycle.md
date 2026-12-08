@@ -24,6 +24,14 @@ The correction merged in PR #1891 as `a8c013ff70d5d13ce055a4d125e994d0305d154c`;
 
 These checks establish league/tournament purchase recovery and organizer handoffs; they do not represent a new build-14 Pro purchase or the complete physical-device score flow. The Android binary remains the signed `a333903a` artifact. Apple's selected build 379 and Google's current public launch review were left unchanged; no Cloud billing, credential or cron change was made.
 
+## Android Match Day acceptance — December 7, 2026
+
+On Play-installed build 14, the purchased private team season accepted a fixture for Sample Your Team vs Sample Aces on January 4 at 6:00 PM Central, Vetta West, Indoor 2, for 120 minutes. The review summary, saved receipt and schedule card agreed, with notifications disabled. Its future team fixture correctly offered scheduling actions without score entry.
+
+The existing private December player-league demo then completed the device score flow: submit `6-4, 6-2`, see one pending review on the overview, open it from the review queue, request correction with a note, edit the second set to `6-3`, resubmit and approve. The official scorecard opened updated standings showing Demo Captain 2–0 and Demo Player 0–2; the overview returned to zero pending reviews and two results. This used the ordinary organizer account that is also a participant, rather than a separate captain/coordinator device pair.
+
+A read-only check using the existing Free demo player's account confirmed the corrected official result, Match Day result link and updated standings. Coordinator scheduling/review controls were absent and the coordinator score queue returned 403. This is API access evidence for the second account, not a second device sign-in. The January setup draft was backed up and left unchanged; the additional current-date season was unnecessary. No new purchase, binary, role grant, credential change or store submission was needed.
+
 ## Android organizer parity baseline — December 7, 2026
 
 The last recorded Play candidate is **build 13**, source `6b68f1de875400442c3e53059998a1032d6b00d1`. Its December 3 proof records T1 availability, a Play-installed emulator smoke and Changes in review. This is a dated record, not a fresh Play Console status check. Pro purchase/restore, closed-app renewal and refund acceptance were recorded on build 12; build 13's restore smoke found no active purchase and retained complimentary Pro. Do not describe that smoke as a new Pro purchase test.
