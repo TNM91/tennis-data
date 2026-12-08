@@ -2,7 +2,7 @@
 
 Android purchases use Google Play's canonical purchase API, the existing Vercel cron, and private Supabase ledgers. This path does not require Google Cloud Billing, Pub/Sub, or an RTDN subscription. `GOOGLE_PLAY_RTDN_ENABLED` remains false. Apple purchase settings and the submitted iOS binary are independent.
 
-## Private Google Test organizers — candidate, December 7, 2026
+## Private Google Test organizers — Android 14, December 7, 2026
 
 The candidate completes the normal Google Test purchase path for leagues and tournaments. After canonical receipt verification, retained encrypted recovery and provider consumption, settlement creates one owner-only workspace. The receipt remains `Test`; the shared database `Sandbox` marker only controls private-workspace isolation. No Apple receipt is created. Production publishing retains its public path.
 
@@ -12,7 +12,11 @@ The existing organizer tools support entry decisions, league scheduling and scor
 
 Apply `20261208000100_google_private_organizers.sql` before the API/client rollout. It checks lifecycle and erasure readiness before and after the atomic change, preserves the verified Google ledger and serializes organizer mutations with settlement/refunds. It recovers settled legacy Test purchases only with retained proof and an unchanged saved setup. Changed/deleted setups are skipped for follow-up rather than overwritten. Installed clients keep their earlier public-ID contract.
 
-Local integrated coverage includes ordinary-member team/individual league scheduling and score approval, tournament entry/draw/court/result/trophy actions, both receipt environments, restore/refund, cross-account and anonymous reads, deletion, legacy recovery and an Apple Sandbox regression. Phone-browser coverage exercises Test and Production handoffs, restores, refunds and account switching with synthetic native purchase responses. Those checks do not establish a new Play-installed purchase result. The migration, API release and next Android T1 package remain pending release verification; Apple's selected build 379 is unchanged.
+Local integrated coverage includes ordinary-member team/individual league scheduling and score approval, tournament entry/draw/court/result/trophy actions, both receipt environments, restore/refund, cross-account and anonymous reads, deletion, legacy recovery and an Apple Sandbox regression. Phone-browser coverage exercises Test and Production handoffs, restores, refunds and account switching with synthetic native purchase responses. Those checks do not establish a new Play-installed purchase result.
+
+Released to the existing **T1** internal track as **Android 14 - Private organizer workspaces** (both existing testers selected). The signed artifact comes from `a333903a354f0959e1d0d047f059fea2be8fcd90`; strict signing, all 1,078 unsigned payload entries and all 18 bundled source files matched. Local lint, TypeScript, 6,995 tests, the production build and Android native checks passed, as did all 20 native CI gates and all six backend gates. The guarded live rollback rehearsal passed; migration `20261208000100` was then committed with five passing postflight checks and an independently verified history record. Browser-upload history checks normalize Windows line endings while retaining exact source-content checks.
+
+Backend PR #1890 merged as `9046c7c5169dbfbe3439faa643c1682eb0ba822b`; its single Git production deployment is `dpl_78Wm9X6TGyoMWiqLMQ6eQc7r17U2`. Six bounded live API checks passed, including anonymous rejection and owned draft reads using the existing ordinary review account; the short deployment error-log window was empty. Google reports build 14 available to internal testers, while the emulator still offers Play-installed build 13 during propagation. Build 14 device purchase/restore and private-workspace acceptance remain pending delivery. Apple's selected build 379 and Google's current public launch review were left unchanged; no Cloud billing, credential or cron change was made.
 
 ## Android organizer parity baseline — December 7, 2026
 
