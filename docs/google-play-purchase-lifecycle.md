@@ -2,7 +2,17 @@
 
 Android purchases use Google Play's canonical purchase API, the existing Vercel cron, and private Supabase ledgers. This path does not require Google Cloud Billing, Pub/Sub, or an RTDN subscription. `GOOGLE_PLAY_RTDN_ENABLED` remains false. Apple purchase settings and the submitted iOS binary are independent.
 
-## Queued after Android 15: organizer setup recovery
+## Released to T1: Android 16 — December 9, 2026
+
+**Android 16 - Organizer match-day polish** is available to internal testers, with the existing **T1** list and both testers selected. Source `88a769bd3c224483d76a74a1b50ed50c0b82753c` passed all **20 release gates** on [run 48316840380](https://github.com/TNM91/tennis-data/actions/runs/48316840380), including lint, TypeScript, **7,006 unit tests in 1,169 files**, the production build and the complete native browser jobs. Native compilation, lint and billing tests passed. Strict verification reused the existing upload key; all **1,078 unsigned payload entries** and **18 bundled source files** matched the signed package.
+
+The emulator updated through Google Play without clearing its sign-in. Read-only package inspection confirmed version code **16** and installer `com.android.vending`. In **T1 Event Day Rehearsal**, the final retained Sample Avery vs Sample Jordan, January 17, 2027 at 11:00 AM Central, Court 1. Canceling its call review made no change. Call, Start and Return to queue each repeated the players, division, local date/time and court before saving, then showed the expected ready/called/on-court state. Returning to the queue retained arrivals and schedule. The earlier first-round retirement remained visible, and the final was left ready to call with no result or championship award.
+
+Explicit **Restore purchase** displayed **Purchase restored. This test event stays private.** and reopened the same owner-only Draw & courts workspace without a new checkout. This bounded native acceptance used an existing Test purchase; it does not establish a new build-16 purchase, a new Pro purchase/restore, physical Android hardware or a positive linked-player trophy award. Fresh-purchase wording and league recovery are covered by the automated checks below.
+
+Google Play's production **build 13** was observed as **Available on Google Play**, at 100% rollout, before publishing this internal release. It was not edited or replaced. Apple's selected public build **379** was untouched. This release required no backend deployment, migration, new credential, role, paid service or Cloud Billing setup. Evidence: `output/android-organizer-beta-20261209/release-proof.json`, `native-acceptance-proof.json` and `play-release-proof.json`.
+
+## Included in Android 16: organizer setup recovery
 
 The league setup heading and summary now clear an earlier ready/published claim when checkout reports that the workspace needs recovery. A completed purchase with no current workspace shows **League purchase** and **Purchase details**, rather than describing the season as closed. The checkout card retains its verified-payment recovery or refund explanation.
 
@@ -10,9 +20,9 @@ Tournament setup now keeps its separate **Draw & courts** shortcut in step with 
 
 The full setup dialogs are exercised through the actual Android checkout adapter and synthetic owner-bound purchase/restore responses. All **18 phone checks** passed across Chromium and Safari, including eight new Test/Production league/tournament handoffs, missing-workspace recovery, refunds and stale shortcut taps. The original ten checkout checks remain. Eight existing iOS league draft/checkout regressions and six existing tournament checkout/draw regressions also passed, for **32 phone checks** without retries or skips. These are isolated browser checks, not new native-store orders. The source typecheck, focused lint and Android store bundle passed; all seventeen non-JavaScript bundled assets still match signed Android 15. Evidence: `output/organizer-checkout-handoff-20261209/verification-proof.json`.
 
-This batch is queued for the next beta with the checkout messages and court-action confirmations. Android 15, T1 assignment and both public review selections remain unchanged. All twenty release gates and signed-package verification are still required before uploading the next candidate. No backend deployment, migration, cloud build, paid service or credential change is required.
+This batch shipped with the checkout messages and court-action confirmations in Android 16 after the complete release verification above. The local evidence below records its preparation; no backend deployment or migration was required.
 
-## Queued after Android 15: Google checkout messages
+## Included in Android 16: Google checkout messages
 
 A fresh league or tournament purchase now says **Purchase confirmed**. **Purchase restored** is reserved for the organizer's explicit Restore purchase action. Automatic native-transaction, online and resume checks still run the complete existing recovery path, preserving the last explicit action instead of relabeling a fresh purchase as a restore. A cold reopen uses the neutral workspace status.
 
@@ -20,9 +30,9 @@ Success requires the same settled, owner-bound workspace used by the Open action
 
 Local verification passed **25 checkout/workspace unit checks** and **10 phone-browser checks**, five each in Chromium and Safari, without retries or skips. The phone journeys cover both event types in Test and Production, a native transaction callback during checkout, automatic online/resume checks, explicit restore, temporary workspace recovery, refunds and a stale cross-account Open button. Each purchase/restore/recovery journey opens only one synthetic checkout. The release-source typecheck, focused lint and first-party Android store bundle passed; all seventeen non-JavaScript bundled assets match signed Android 15. Evidence: `output/google-event-copy-20261209/verification-proof.json`.
 
-These changes are queued with the court-action confirmations for the next beta. They do not establish a new Play-installed purchase result. Android 15 and its T1 assignment, Apple's public build 379 selection and Google's public build 13 submission remain unchanged. Complete all twenty release gates and signed-package checks before the next upload. No cloud build, backend deployment, schema change, credential or paid service was needed.
+These changes shipped in Android 16. The local synthetic purchase checks do not establish a new Play-installed purchase; the existing native Test purchase was restored successfully as recorded above. Apple's public build 379 selection and Google's production build 13 were unchanged.
 
-## Queued after Android 15: court-action confirmations
+## Included in Android 16: court-action confirmations
 
 Call match, Start match and Return to queue now repeat the players, division, local date, start time, event time zone and court before Save reviewed change. The details use the existing navy review sheet and shared court/time formatting, with no new panel or stylesheet.
 
@@ -30,7 +40,7 @@ The review captures its original match details separately from a later desk snap
 
 Local verification passed all **122 Event Day phone checks** across Chromium and Safari: six new confirmation/recovery checks plus 116 existing regressions, with no retries or skips. The new layout checks cover 320px with larger text and 390px, correct players/court selection for all three actions, reachable Save controls and zero writes on cancellation. Eleven model/presentation checks, the release-source typecheck, focused lint and the first-party Android store bundle passed. All seventeen non-JavaScript bundled style, brand and metadata assets match signed Android 15 byte for byte. Evidence: `output/tournament-court-confirmations-20261208/verification-proof.json`.
 
-This is source preparation for the next beta. Android 15, both public store selections and the existing testing groups are unchanged. The next signed candidate still requires its complete twenty release gates and package verification; this batch starts no cloud build, migration, API deployment or upload. The separate fresh-checkout “Purchase restored” observation is addressed by the queued Google checkout messages above.
+These confirmations shipped in Android 16 and passed the native rehearsal recorded above. The separate fresh-checkout “Purchase restored” observation is addressed by the Google checkout messages in the same release. The source-preparation evidence remains separate from the completed release evidence.
 
 ## Android 15 active Event Day acceptance — December 8, 2026
 
