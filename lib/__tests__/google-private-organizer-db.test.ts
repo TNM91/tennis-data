@@ -1,6 +1,13 @@
 import { afterAll,afterEach,beforeAll,beforeEach,expect,it,vi } from 'vitest'
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { readFile } from 'node:fs/promises'
+const entryRoute=vi.hoisted(()=>({auth:vi.fn(),service:vi.fn(),registration:vi.fn()}))
 vi.mock('server-only',()=>({}))
+vi.mock('../player-api-auth',()=>({getSignedInPlayerApiAuth:entryRoute.auth}))
+vi.mock('../mobile-account-auth',async original=>({
+  ...await original<typeof import('../mobile-account-auth')>(),accountClient:entryRoute.service,
+}))
+import {GET as reviewEntries,POST as decideEntry} from '../../app/api/mobile/first-party/tournaments/entry/route'
 import { googleOrganizerDb } from '../../tests/fixtures/google-organizer-db'
 import { nativeTournamentPlan } from '../native-tournament-draw-plan'
 import { tournamentEntryPublication } from '../native-tournament-approvals'
@@ -19,11 +26,11 @@ type RawPlan=Parameters<typeof nativeTournamentPlan>[0]
 const plan=()=>rpc<RawPlan>('native_tournament_draw_plan($1,$2)',[owner,event])
 
 beforeAll(async () => {
-  vi.stubEnv('GOOGLE_PLAY_LIFECYCLE_ENABLED','true')
-  vi.stubEnv('GOOGLE_PLAY_TOKEN_ENCRYPTION_KEY','1'.repeat(64))
   fixture = await googleOrganizerDb()
 }, 30000)
 async function setupOwners(){
+  vi.stubEnv('GOOGLE_PLAY_LIFECYCLE_ENABLED','true')
+  vi.stubEnv('GOOGLE_PLAY_TOKEN_ENCRYPTION_KEY','1'.repeat(64))
   await fixture.db.exec('begin')
   for(const actor of [owner,other]){
     await fixture.db.query('insert into auth.users(id,email,email_confirmed_at) values($1,$2,now())',[actor,actor+'@example.test'])
@@ -32,7 +39,7 @@ async function setupOwners(){
   await fixture.db.exec('set role service_role')
 }
 beforeEach(setupOwners)
-afterEach(async()=>{await fixture.db.exec('rollback;reset role')})
+afterEach(async()=>{await fixture.db.exec('rollback;reset role');vi.unstubAllEnvs()})
 afterAll(async()=>{await fixture.close();vi.unstubAllEnvs()})
 
 
@@ -103,6 +110,105 @@ async function league(format:string,environment='Sandbox'){
   await fixture.db.exec('set role service_role')
   return { ...row,date }
 }
+
+/** Execute the route's selected columns as the real caller role, including RLS. */
+function registrationCaller(actor:string){
+  const from=vi.fn((table:string)=>{
+    expect(table).toBe('tiq_tournaments')
+    let fields='',ids:string[]=[],statuses:string[]=[],owned=false
+    const query={
+      select(value:string){expect(value).toMatch(/^[a-z_,]+$/);fields=value;return query},
+      in(column:string,value:string[]){if(column==='id')ids=value;else if(column==='status')statuses=value;else throw Error('Unexpected registration filter');return query},
+      eq(column:string,value:boolean){expect([column,value]).toEqual(['is_public',true]);return query},
+      or(filter:string){expect(filter).toBe('is_public.eq.true,and(native_purchase_environment.eq.Sandbox,created_by_user_id.eq.'+actor+')');owned=true;return query},
+      async abortSignal(){
+        await fixture.db.exec('savepoint caller_read')
+        try{
+          await fixture.db.query("select set_config('request.jwt.claim.sub',$1,true)",[actor])
+          await fixture.db.exec('set local role authenticated')
+          const result=await fixture.db.query('select '+fields+' from public.tiq_tournaments where id=any($1) and status=any($2) and '+
+            (owned?"(is_public or native_purchase_environment='Sandbox' and created_by_user_id=$3)":'is_public'),owned?[ids,statuses,actor]:[ids,statuses])
+          return {data:result.rows,error:null}
+        }catch(error){
+          await fixture.db.exec('rollback to savepoint caller_read')
+          return {data:null,error}
+        }finally{await fixture.db.exec('set local role service_role;release savepoint caller_read')}
+      },
+    }
+    return query
+  })
+  entryRoute.auth.mockResolvedValue({ok:true,userId:actor,emailVerified:true,supabase:{from}})
+  entryRoute.registration.mockImplementation((_name:string,args:Record<string,unknown>)=>({retry:async()=>({
+    data:await rpc('native_first_party_tournament_registration($1,$2,$3,$4,$5,$6)',[
+      args.p_actor,args.p_action,args.p_parent,args.p_division,JSON.stringify(args.p_publication),JSON.stringify(args.p_data),
+    ]),error:null,
+  })}))
+  entryRoute.service.mockReturnValue({rpc:entryRoute.registration})
+  vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY','synthetic-route-key')
+  return from
+}
+
+function entrySelection(raw:RawPlan){
+  const parent=raw.id,division=raw.divisions.find(item=>item.name==='Singles')!.id
+  return {parent,division,url:'https://example.test/api/mobile/first-party/tournaments/entry?'+new URLSearchParams({parent,division,organizer:'1'})}
+}
+
+it('reproduces missing metadata grants and reviews/approves a paid Google Test entry through the HTTP route',async()=>{
+  entryRoute.registration.mockClear()
+  await tournament();await seed('tournament',(await plan()).id)
+  const selection=entrySelection(await plan())
+  registrationCaller(owner)
+  await fixture.db.exec('reset role;revoke select(native_purchase_environment) on public.tiq_tournaments from anon,authenticated;set local role service_role')
+  expect((await reviewEntries(new Request(selection.url))).status).toBe(503)
+  expect(entryRoute.registration).not.toHaveBeenCalled()
+  const fix=(await readFile('supabase/migrations/20261208000300_native_tournament_environment_read.sql','utf8'))
+    .replaceAll('\r\n','\n').replace('begin;\n','').replace(/\ncommit;\n$/,'\n')
+  await fixture.db.exec('reset role');await fixture.db.exec(fix);await fixture.db.exec('set local role service_role')
+  const response=await reviewEntries(new Request(selection.url)),body=await response.json()
+  expect(response.status).toBe(200)
+  expect(body).toMatchObject({ok:true,scope:'first-party',context:{owner,canManage:true},queue:[{name:'Sample Jordan',status:'pending'}]})
+  const args=entryRoute.registration.mock.calls[0][1]
+  for(const publication of Object.values(args.p_publication) as Record<string,unknown>[]){
+    expect(publication).not.toHaveProperty('native_purchase_environment')
+    expect(publication).not.toHaveProperty('created_by_user_id')
+    expect(publication).not.toHaveProperty('contacts')
+  }
+  const request=body.queue[0]
+  const decision=await decideEntry(new Request(selection.url.split('?')[0],{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
+    parent:selection.parent,division:selection.division,action:'decide',data:{revision:body.context.revision,entryId:request.id,updatedAt:request.updatedAt,
+      decision:'approve',note:'Confirmed fictional test entry.',confirmed:true},
+  })}))
+  expect(decision.status).toBe(200)
+  expect(await decision.json()).toMatchObject({ok:true,receipt:{status:'approved',inDraw:true}})
+  expect((await plan()).divisions.find(item=>item.id===selection.division)).toMatchObject({pending:0,entrants:['Sample Avery','Sample Casey','Sample Jordan']})
+  await fixture.db.exec('reset role')
+  expect((await fixture.db.query("select has_table_privilege('authenticated','public.tiq_tournaments','SELECT') as table_read,has_column_privilege('authenticated','public.tiq_tournaments','contacts','SELECT') as contacts,has_column_privilege('authenticated','public.tiq_tournaments','native_purchase_environment','SELECT') as metadata")).rows)
+    .toEqual([{table_read:false,contacts:false,metadata:true}])
+})
+
+it('keeps another account and a refunded owner out of private tournament entry review',async()=>{
+  await tournament();await seed('tournament',(await plan()).id)
+  const selection=entrySelection(await plan())
+  entryRoute.registration.mockClear();registrationCaller(other)
+  expect((await reviewEntries(new Request(selection.url))).status).toBe(404)
+  expect(entryRoute.registration).not.toHaveBeenCalled()
+  deliveries.get('tournament')!.refund();await deliveries.get('tournament')!.run()
+  registrationCaller(owner)
+  expect((await reviewEntries(new Request(selection.url))).status).toBe(404)
+})
+
+it('keeps Production registration and its exact snapshot working with column-restricted reads',async()=>{
+  await tournament('Production')
+  const selection=entrySelection(await plan())
+  entryRoute.registration.mockClear();registrationCaller(owner)
+  const response=await reviewEntries(new Request(selection.url))
+  expect(response.status).toBe(200)
+  expect(await response.json()).toMatchObject({ok:true,context:{canManage:true},queue:[]})
+  for(const publication of Object.values(entryRoute.registration.mock.calls[0][1].p_publication) as Record<string,unknown>[]){
+    expect(publication.is_public).toBe(true)
+    expect(publication).not.toHaveProperty('native_purchase_environment')
+  }
+})
 
 it('opens the paid private tournament, approves an entry and saves its draw, court, results and private trophy',async()=>{
   const paid=await tournament()
