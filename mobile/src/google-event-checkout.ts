@@ -33,6 +33,7 @@ export function createGoogleEventCheckout(
   let key = `google-event:Test:${owner}:${product.id}:${targetId}`
   let proofKey = `purchase-proof:${key}`
   let disposed = false, accountId: string | null = null
+  let confirmationAction: 'purchase' | 'restore' | null = null
   let view: GoogleEventView = { enabled: null, busy: false, checkout: null, price: '', notice: '', stale: false, otherPurchase: false,environment:null }
   const observers = new Set<() => void>(), operations = new Map<string, string>()
   function update(patch: Partial<GoogleEventView>) {
@@ -198,15 +199,20 @@ export function createGoogleEventCheckout(
     await deliver(value)
     await request()
   }
-  async function run(action: () => Promise<void>, restoring = false) {
+  async function run(action: () => Promise<void>, confirmation?: 'purchase' | 'restore') {
     if (view.busy || disposed || !current()) return
+    if (confirmation) confirmationAction = confirmation
     update({ busy: true, notice: '' })
     try {
       await action()
-      if (restoring && view.checkout?.state === 'paid' && view.checkout.settled) update({ notice: view.environment==='Test'?'Purchase restored. This test event stays private.':'Purchase restored. Your event is ready.' })
+      const workspace = view.environment && view.checkout ? googleEventWorkspace(view.checkout, view.environment, kind) : null
+      if (!view.stale && view.checkout?.state === 'paid' && view.checkout.settled && workspace && confirmationAction) {
+        update({ notice: (confirmationAction === 'restore' ? 'Purchase restored. ' : 'Purchase confirmed. ') +
+          (view.environment === 'Test' ? 'This test event stays private.' : 'Your event is ready.') })
+      } else if (view.enabled === false || view.checkout?.state === 'ready' || view.checkout?.state === 'setup' || view.checkout?.state === 'refunded') confirmationAction = null
     } catch (error) {
       const code = errorCode(error)
-      if (code === 'owner_changed') return
+      if (code === 'owner_changed') { confirmationAction = null; return }
       update({ stale: view.stale || code === 'settings_changed', notice:
         code === 'settings_changed' ? 'Your draft changed. Reopen it before continuing.' :
         code === 'try_later' ? 'Too many checks. Try again in 15 minutes.' :
@@ -218,8 +224,8 @@ export function createGoogleEventCheckout(
     } finally { update({ busy: false }) }
   }
   return {
-    state: () => ({ ...view }), load: () => run(load), buy: () => run(buy), restore: () => run(load, true),
+    state: () => ({ ...view }), load: () => run(load), buy: () => run(buy, 'purchase'), restore: () => run(load, 'restore'),
     subscribe(observer: () => void) { observers.add(observer); return () => observers.delete(observer) },
-    dispose() { disposed = true; operations.clear(); observers.clear() },
+    dispose() { disposed = true; confirmationAction = null; operations.clear(); observers.clear() },
   }
 }

@@ -2,6 +2,16 @@
 
 Android purchases use Google Play's canonical purchase API, the existing Vercel cron, and private Supabase ledgers. This path does not require Google Cloud Billing, Pub/Sub, or an RTDN subscription. `GOOGLE_PLAY_RTDN_ENABLED` remains false. Apple purchase settings and the submitted iOS binary are independent.
 
+## Queued after Android 15: Google checkout messages
+
+A fresh league or tournament purchase now says **Purchase confirmed**. **Purchase restored** is reserved for the organizer's explicit Restore purchase action. Automatic native-transaction, online and resume checks still run the complete existing recovery path, preserving the last explicit action instead of relabeling a fresh purchase as a restore. A cold reopen uses the neutral workspace status.
+
+Success requires the same settled, owner-bound workspace used by the Open action. When payment is verified but its workspace is unavailable, the organizer sees a Restore purchase instruction instead of a published/ready claim; another payment stays blocked. Pending, canceled and refunded purchases retain their existing states. Receipt verification, encrypted proof recovery, consumption, prices, authorization and private Test isolation are unchanged.
+
+Local verification passed **25 checkout/workspace unit checks** and **10 phone-browser checks**, five each in Chromium and Safari, without retries or skips. The phone journeys cover both event types in Test and Production, a native transaction callback during checkout, automatic online/resume checks, explicit restore, temporary workspace recovery, refunds and a stale cross-account Open button. Each purchase/restore/recovery journey opens only one synthetic checkout. The release-source typecheck, focused lint and first-party Android store bundle passed; all seventeen non-JavaScript bundled assets match signed Android 15. Evidence: `output/google-event-copy-20261209/verification-proof.json`.
+
+These changes are queued with the court-action confirmations for the next beta. They do not establish a new Play-installed purchase result. Android 15 and its T1 assignment, Apple's public build 379 selection and Google's public build 13 submission remain unchanged. Complete all twenty release gates and signed-package checks before the next upload. No cloud build, backend deployment, schema change, credential or paid service was needed.
+
 ## Queued after Android 15: court-action confirmations
 
 Call match, Start match and Return to queue now repeat the players, division, local date, start time, event time zone and court before Save reviewed change. The details use the existing navy review sheet and shared court/time formatting, with no new panel or stylesheet.
@@ -10,7 +20,7 @@ The review captures its original match details separately from a later desk snap
 
 Local verification passed all **122 Event Day phone checks** across Chromium and Safari: six new confirmation/recovery checks plus 116 existing regressions, with no retries or skips. The new layout checks cover 320px with larger text and 390px, correct players/court selection for all three actions, reachable Save controls and zero writes on cancellation. Eleven model/presentation checks, the release-source typecheck, focused lint and the first-party Android store bundle passed. All seventeen non-JavaScript bundled style, brand and metadata assets match signed Android 15 byte for byte. Evidence: `output/tournament-court-confirmations-20261208/verification-proof.json`.
 
-This is source preparation for the next beta. Android 15, both public store selections and the existing testing groups are unchanged. The next signed candidate still requires its complete twenty release gates and package verification; this batch starts no cloud build, migration, API deployment or upload. The separate fresh-checkout “Purchase restored” wording observation remains for a later copy pass.
+This is source preparation for the next beta. Android 15, both public store selections and the existing testing groups are unchanged. The next signed candidate still requires its complete twenty release gates and package verification; this batch starts no cloud build, migration, API deployment or upload. The separate fresh-checkout “Purchase restored” observation is addressed by the queued Google checkout messages above.
 
 ## Android 15 active Event Day acceptance — December 8, 2026
 

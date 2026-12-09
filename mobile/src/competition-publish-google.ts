@@ -30,7 +30,10 @@ export function mountCompetitionPublish(
       setup: `Update your ${label} dates before checkout.`,
       ready: test?`Try Google Play checkout. This ${label} stays private.`:`Publish your ${label} and open registration.`,
       pending: 'Waiting for Google Play to confirm this purchase.',
-      paid: view.checkout?.settled ? test?workspace?`Your private test ${label} is ready.`:`Test purchase verified. Check purchase to finish opening your ${label}.`:`Your ${label} is published.` : 'Finalizing Google Play confirmation. Restore the purchase to continue.',
+      paid: view.checkout?.settled ? workspace
+        ? test ? `Your private test ${label} is ready.` : `Your ${label} is published.`
+        : `${test ? 'Test purchase' : 'Purchase'} verified. Restore purchase to finish opening your ${label}.`
+        : 'Finalizing Google Play confirmation. Restore the purchase to continue.',
       refunded: test?'Google Play refunded this test purchase.':`Google Play refunded this purchase. Your ${label} is no longer listed.`,
     }[state ?? 'ready'])
     host.innerHTML = `<section class="entry-receipts" aria-label="Google Play ${kind} checkout"><article>
@@ -58,7 +61,7 @@ export function mountCompetitionPublish(
     render()
     if (!service.state().busy && pendingRefresh) { pendingRefresh = false; queueMicrotask(recover) }
   })
-  const recover = () => { if (current()) { if (service.state().busy) pendingRefresh = true; else void service.restore() } }
+  const recover = () => { if (current()) { if (service.state().busy) pendingRefresh = true; else void service.load() } }
   const resume = () => { if (document.visibilityState === 'visible') recover() }
   let listener: Awaited<ReturnType<typeof NativeGooglePlay.addListener>> | undefined
   void NativeGooglePlay.addListener('transactionsChanged', recover).then(value => { if (disposed) void value.remove(); else listener = value }).catch(() => {})

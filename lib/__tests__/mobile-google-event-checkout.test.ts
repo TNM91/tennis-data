@@ -53,6 +53,48 @@ it.each(['league', 'tournament'] as const)('uses Google pricing and an owned ser
   expect(f.send.mock.calls.every(([options]) => options.headers?.Authorization === 'Bearer synthetic-session')).toBe(true)
 })
 
+it.each(['Test','Production'] as const)('labels confirmed purchases separately from manual restores in %s',async environment=>{
+ for(const kind of ['league','tournament'] as const){
+  const f=fixture(kind,environment),suffix=environment==='Test'?'This test event stays private.':'Your event is ready.'
+  await f.service.load();expect(f.service.state().notice).toBe('')
+  await f.service.buy();expect(f.service.state().notice).toBe('Purchase confirmed. '+suffix)
+  await f.service.load();expect(f.service.state().notice).toBe('Purchase confirmed. '+suffix)
+  await f.service.restore();expect(f.service.state().notice).toBe('Purchase restored. '+suffix)
+  await f.service.load();expect(f.service.state().notice).toBe('Purchase restored. '+suffix)
+  expect(f.store.purchase).toHaveBeenCalledOnce();expect(f.encrypted.size).toBe(0)
+  f.service.dispose();const reopened=f.create();await reopened.load()
+  expect(reopened.state()).toMatchObject({checkout:{state:'paid',settled:true},notice:''})
+  f.setState('refunded');await reopened.load();expect(reopened.state()).toMatchObject({checkout:{state:'refunded'},notice:''})
+ }
+})
+
+it('confirms a pending purchase completed by an automatic check without another checkout',async()=>{
+ const f=fixture();f.store.purchase.mockResolvedValueOnce({state:'pending'})
+ await f.service.buy();expect(f.service.state()).toMatchObject({checkout:{state:'pending'},notice:''})
+ f.store.pending.mockResolvedValueOnce({transactions:[f.tx]});await f.service.load()
+ expect(f.service.state()).toMatchObject({checkout:{state:'paid',settled:true},notice:'Purchase confirmed. This test event stays private.'})
+ expect(f.store.purchase).toHaveBeenCalledOnce();expect(f.encrypted.size).toBe(0)
+})
+
+it.each(['Test','Production'] as const)('withholds success when the settled %s workspace is unavailable',async environment=>{
+ for(const kind of ['league','tournament'] as const){
+  const f=fixture(kind,environment);await f.service.buy()
+  const send=f.send.getMockImplementation()!,workspaceKey=environment==='Test'?'privateId':'publicId'
+  let missing=true
+  f.send.mockImplementation(async options=>{
+   const reply=await send(options)
+   if(!options.data&&missing)delete (reply.data as {checkout:Record<string,unknown>}).checkout[workspaceKey]
+   return reply
+  })
+  await f.service.load();expect(f.service.state()).toMatchObject({checkout:{state:'paid',settled:true},notice:''})
+  await f.service.restore();expect(f.service.state().notice).toBe('')
+  expect(f.store.purchase).toHaveBeenCalledOnce();expect(f.encrypted.size).toBe(0)
+  missing=false;await f.service.load()
+  expect(f.service.state().notice).toBe('Purchase restored. '+(environment==='Test'?'This test event stays private.':'Your event is ready.'))
+  expect(f.store.purchase).toHaveBeenCalledOnce()
+ }
+})
+
 it.each(['league','tournament'] as const)('restores the same published production %s without another payment',async kind=>{
  const f=fixture(kind,'Production');await f.service.buy();await f.service.restore()
  expect(f.store.purchase).toHaveBeenCalledOnce()
@@ -119,6 +161,7 @@ it.each(['cancelled', 'pending'])('keeps %s payments separate from verified acce
   f.store.purchase.mockResolvedValueOnce({ state })
   await f.service.buy()
   expect(f.service.state().checkout?.state).toBe(state === 'cancelled' ? 'ready' : 'pending')
+  expect(f.service.state().notice).not.toMatch(/Purchase (?:confirmed|restored)\./)
   expect(f.send.mock.calls.some(([options]) => (options.data as Record<string, unknown>)?.action === 'reconcile')).toBe(false)
   expect([...f.local.values()].join('')).not.toContain(token)
 })
