@@ -6,14 +6,14 @@ import {nativeTournamentPublicationId} from './native-tournament-draft-contract'
 
 export const tournamentPhases={waiting:'Waiting',ready:'Ready to call',called:'Called',on_court:'On court',finished:'Finished'}
 export type TournamentPhase=keyof typeof tournamentPhases
-export type TournamentOverview={owner:string;event:string;revision:string;name:string;zone:string;checkedAt:string;divisions:{id:string;name:string;status:string;notice:string;matches:(TournamentMatch&{phase:TournamentPhase;missing:string[]})[]}[]}
+export type TournamentOverview={owner:string;event:string;revision:string;name:string;zone:string;checkedAt:string;divisions:{id:string;name:string;status:string;notice:string;pendingEntries:number|null;matches:(TournamentMatch&{phase:TournamentPhase;missing:string[]})[]}[]}
 
 /** Project one owner-authorized RPC snapshot. Never expose registration notes or contacts. */
 export function tournamentOverviewFromRaw(value:unknown,owner:string,event:string):TournamentOverview{
  const first=eventDayFromRaw(value,owner,event)
  const divisions=first.plan.divisions.map(division=>{
   const day=division.id===first.plan.division?first:eventDayFromRaw(value,owner,event,division.id)
-  return {id:division.id,name:division.name,status:division.status,notice:division.drawNotice,
+  return {id:division.id,name:division.name,status:division.status,notice:division.drawNotice,pendingEntries:division.pending,
    matches:division.status==='open'||division.drawNotice?[]:day.plan.matches.map(match=>{
     const known=match.ready!==false&&[match.a,match.b].every(name=>day.entrants.includes(name))
     const missing=match.winner?[]:[...(!known?['Waiting for earlier results']:[]),...(!match.date||!match.time||!match.court?['Time or court needed']:[]),
@@ -39,7 +39,9 @@ export function readTournamentOverview(value:unknown,owner:string,event:string):
    return {...match,phase:row.phase as TournamentPhase,missing:row.missing.map(value=>text(value,300))}
   })
   if(new Set(matches.map(match=>match.id)).size!==matches.length||d.status==='open'&&matches.length)throw Error('Ambiguous division.')
-  return {id:d.id,name:text(d.name),status:String(d.status),notice:text(d.notice),matches}
+  const pendingEntries=d.pendingEntries===undefined||d.pendingEntries===null?null:d.pendingEntries
+  if(pendingEntries!==null&&(typeof pendingEntries!=='number'||!Number.isSafeInteger(pendingEntries)||pendingEntries<0))throw Error('Entry count unavailable.')
+  return {id:d.id,name:text(d.name),status:String(d.status),notice:text(d.notice),pendingEntries:pendingEntries as number|null,matches}
  })
  if(new Set(divisions.map(d=>d.id)).size!==divisions.length)throw Error('Ambiguous divisions.')
  return {owner,event,revision:r.revision,name:text(r.name),zone:text(r.zone,80),checkedAt:r.checkedAt,divisions}

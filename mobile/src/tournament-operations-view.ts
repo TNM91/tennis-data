@@ -8,6 +8,7 @@ import {formatCalendarDay} from '../../lib/calendar-date'
 import {formatTournamentEventTime,tournamentCourtLabel} from '../../lib/tournament-event-presentation'
 import {nativeCompetitionTimeZones} from '../../lib/native-competition-time-zones'
 import {tennisMatchScoreText} from '../../lib/tennis-match-result'
+import type {TournamentOverviewTarget} from '../../lib/native-tournament-attention'
 
 type DeskAction<T=EventDayWrite>=T extends unknown?Omit<T,'request'|'revision'|'division'>:never
 type EntryFields={partner:string;partnerRating:string;state:string;note:string;confirmed:boolean}
@@ -18,7 +19,7 @@ type OpenMatch=(target:TournamentDeskMatchTarget,trigger:HTMLElement,closed:(cha
 const deskMatchPhases={waiting:'Waiting',ready:'Ready to call',called:'Called',on_court:'On court',finished:'Finished'}
 const deskEntryStates={pending:'Pending',confirmed:'Confirmed',waitlisted:'Waitlisted',withdrawn:'Withdrawn'}
 const deskSearchKey=(value:string)=>value.trim().replace(/\s+/g,' ').toLocaleLowerCase()
-export function openTournamentOperations(client:SupabaseClient,owner:string,event:string,current:()=>boolean,send:ScenarioSend,trigger:HTMLElement,onClose:(changed:boolean)=>void,initialDivision='',openMatch?:OpenMatch){
+export function openTournamentOperations(client:SupabaseClient,owner:string,event:string,current:()=>boolean,send:ScenarioSend,trigger:HTMLElement,onClose:(changed:boolean,drawDivision?:string)=>void,initialDivision='',openMatch?:OpenMatch){
  const dialog=document.createElement('dialog');dialog.className='captain-lineup-dialog competitions-dialog event-day-dialog';dialog.setAttribute('aria-label','Tournament event day')
  let acknowledgement:ReturnType<typeof openScheduleAcknowledgement>|null=null
  let matchTool:MatchController|null=null
@@ -29,12 +30,13 @@ export function openTournamentOperations(client:SupabaseClient,owner:string,even
  let entryFilter:'all'|DeskEntry['status']='all',entryReturn:{id:string;division:string;scroll:number}|null=null
  let matchReturn:{match:string;name?:string;prefer?:'schedule'|'result';scroll:number}|null=null
  let resultReceipt:{division:string;match:string}|null=null
+ let overviewReturn:TournamentOverviewTarget|null=null
  let pending:EventDayWrite|null=null,retryAllowed=false,blocked=false,attempted=false,leaving=false,editing:DeskEntry|null=null,fields:EntryFields|null=null,original=''
  let courtReview:CourtReview|null=null
  const divisionComplete=()=>day?.plan.divisions.find(item=>item.id===day!.plan.division)?.status==='completed'
  const currentDesk=()=>!disposed&&current(),active=()=>currentDesk()&&!matchTool?.isOpen()&&!overview?.isOpen(),focus=()=>dialog.querySelector<HTMLElement>('h2')?.focus({preventScroll:true})
  const live=(control:HTMLElement)=>active()&&!overview?.isOpen()&&!acknowledgement?.isOpen()&&!busy&&control.isConnected&&dialog.contains(control)&&!(control as HTMLButtonElement).disabled&&!control.closest<HTMLElement>('[data-desk-row]')?.hidden
- const dispose=()=>{if(disposed)return;disposed=true;overview?.dispose();overview=null;matchTool?.dispose();matchTool=null;acknowledgement?.dispose();acknowledgement=null;day=null;pending=null;courtReview=null;fields=null;editing=null;matchReturn=null;resultReceipt=null;arrivalReturn=null;entryReturn=null;dialog.remove();onClose(changed||attempted);if(current()&&trigger.isConnected)trigger.focus({preventScroll:true})}
+ const dispose=(drawDivision?:string)=>{if(disposed)return;disposed=true;overview?.dispose();overview=null;matchTool?.dispose();matchTool=null;acknowledgement?.dispose();acknowledgement=null;day=null;pending=null;courtReview=null;fields=null;editing=null;matchReturn=null;resultReceipt=null;arrivalReturn=null;entryReturn=null;overviewReturn=null;dialog.remove();onClose(changed||attempted,drawDivision);if(!drawDivision&&current()&&trigger.isConnected)trigger.focus({preventScroll:true})}
  const recordedMatch=()=>!busy&&!pending&&!editing&&!leaving&&view==='courts'&&day&&resultReceipt?.division===day.plan.division?day.plan.matches.find(match=>match.id===resultReceipt!.match&&match.winner):undefined
  const restoreEntry=()=>{
   if(!entryReturn||!day||view!=='entries'||pending||editing||leaving)return false
@@ -78,6 +80,7 @@ export function openTournamentOperations(client:SupabaseClient,owner:string,even
  }
  async function load(write?:EventDayWrite,check=false){
   if(!active()||busy)return
+  const incoming=overviewReturn;overviewReturn=null
   busy=true;failed=false;notice=write?'Saving the reviewed change…':check?'Checking the saved change…':'Checking the event desk…';render()
   if(write){attempted=true;retryAllowed=false}
   try{
@@ -97,9 +100,10 @@ export function openTournamentOperations(client:SupabaseClient,owner:string,even
    if(pending&&(write||check)){
     if(fresh.receipt===pending.request){changed=true;pending=null;courtReview=null;editing=null;fields=null;attempted=false;notice='Change saved. The current event desk is shown.'}
     else{retryAllowed=!blocked&&fresh.revision===pending.revision;notice=retryAllowed?'No saved receipt was found. You can retry this same reviewed change.':'No saved receipt was found. Discard this change and review the current desk.'}
-   }else notice=''
+   }else notice=incoming&&incoming.revision!==fresh.revision?'The event changed. Current division details are shown.':''
+   if(incoming&&incoming.revision!==fresh.revision)changed=true
   }catch(error){if(active()){failed=true;notice=error instanceof Error?error.message:'Event desk unavailable.';if(!pending)day=null}}
-  finally{if(active()){busy=false;render();if(pending||editing||leaving||!(restoreEntry()||restoreArrival()||restoreMatch()))focus()}}
+  finally{if(active()){busy=false;render();if(incoming?.kind==='entries'&&day&&!pending&&!editing&&!leaving){const filter=dialog.querySelector<HTMLElement>('[data-desk-entry-filter]');filter?.focus({preventScroll:true});filter?.scrollIntoView({block:'nearest'})}else if(pending||editing||leaving||!(restoreEntry()||restoreArrival()||restoreMatch()))focus()}}
  }
  const review=(action:DeskAction)=>{
   if(!day||busy||!active()||divisionComplete())return
@@ -180,8 +184,10 @@ export function openTournamentOperations(client:SupabaseClient,owner:string,even
    if(!live(button)||pending||editing||leaving||!day)return
    overview=openTournamentOverview(client,owner,event,currentDesk,send,button,target=>{
     overview=null;if(!currentDesk()||!target)return
-    division=target.division;view='courts';query='';queueFilter='all';arrivalReturn=null;entryReturn=null;resultReceipt=null
-    matchReturn={match:target.match,scroll:0};void load()
+    if(target.kind==='draw'){dispose(target.division);return}
+    division=target.division;view=target.kind==='entries'?'entries':'courts';query='';queueFilter='all';arrivalFilter='all';entryFilter=target.kind==='entries'?'pending':'all';arrivalReturn=null;entryReturn=null;resultReceipt=null
+    matchReturn='match'in target?{match:target.match,prefer:target.kind==='schedule'?'schedule':undefined,scroll:0}:null
+    overviewReturn=target;day=null;void load()
    })
   })
   dialog.querySelectorAll<HTMLButtonElement>('[data-desk-schedule],[data-desk-result]').forEach(button=>{button.onclick=()=>{

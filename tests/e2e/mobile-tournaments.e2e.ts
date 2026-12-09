@@ -137,6 +137,88 @@ test('competition operations: failed overview refresh clears stale matches',asyn
  await overview.getByRole('button',{name:'Back to event day',exact:true}).click();await expect(desk.getByRole('button',{name:'All divisions',exact:true})).toBeFocused()
  expect(await operationWrites(page)).toBe(0)
 })
+async function openTournamentAttention(page:Page,width=390){
+ const setup=await openOrganizerTournamentQueue(page,width)
+ await page.evaluate(()=>{
+  const f=(window as unknown as {tournamentFixture:{operations:{day:EventDay;extraDays:EventDay[]}}}).tournamentFixture.operations,day=f.day
+  const second='tiq-native-division-10000000-0000-4000-8000-000000000099',base=day.plan.matches[0]
+  day.plan.divisions[0].name='Adult singles';day.plan.divisions[0].pending=0;day.calls=[];day.arrivals=[]
+  day.plan.matches=[{...base,date:'',time:'',court:''},{...base,id:'r1-m2',a:'Riley Ace',b:'Drew Return',court:'Court 2'}]
+  day.entrants=['Morgan Serve','Casey Court','Riley Ace','Drew Return']
+  const extra=structuredClone(day);extra.plan.division=second;extra.plan.divisions=[{...day.plan.divisions[0],id:second,name:'Mixed doubles',status:'open',pending:1}];extra.plan.matches=[]
+  extra.entries=[{...day.entries[0],division:second,status:'pending',note:'Private entry note'}]
+  const divisions=[day.plan.divisions[0],extra.plan.divisions[0]];day.plan.divisions=divisions;extra.plan.divisions=divisions;f.extraDays.push(extra)
+ })
+ await setup.desk.getByRole('button',{name:'All divisions',exact:true}).click()
+ const overview=page.getByRole('dialog',{name:'All divisions',exact:true}),attention=overview.getByRole('region',{name:'Tournament needs attention'})
+ await expect(attention).toContainText('4 items')
+ return {...setup,overview,attention}
+}
+for(const width of [320,390])test(`competition operations: needs attention opens pending entries and the current unpublished division at ${width}px`,async({page},info)=>{
+ multiStepJourney(page)
+ const {desk,plan,overview,attention}=await openTournamentAttention(page,width)
+ const second='tiq-native-division-10000000-0000-4000-8000-000000000099'
+ await expect(attention).toContainText('Mixed doubles');await expect(attention).not.toContainText('Private entry note')
+ await attention.screenshot({path:info.outputPath(`tournament-needs-attention-${width}.png`)})
+ expect(await attention.evaluate(e=>e.scrollWidth<=e.clientWidth)).toBe(true)
+ expect(await attention.evaluate(e=>getComputedStyle(e).backgroundColor)).toBe('rgba(0, 0, 0, 0)')
+ await attention.getByRole('button',{name:/Review 1 pending entry/}).click()
+ await expect(desk.getByLabel('Division')).toHaveValue(second);await expect(desk.getByLabel('Entry status')).toHaveValue('pending');await expect(desk.getByLabel('Entry status')).toBeFocused()
+ await expect(desk.locator('[data-desk-entry-row]')).toHaveCount(1);await expect(desk.getByRole('heading',{name:'Manage entry'})).toHaveCount(0)
+ await desk.getByRole('button',{name:'All divisions',exact:true}).click();await overview.getByRole('button',{name:/Review unpublished draw/}).click()
+ await expect(desk).toHaveCount(0);await expect(plan.getByLabel('Choose division')).toHaveValue(second);await expect(plan.getByRole('heading',{name:'Draw & courts'})).toBeFocused()
+ expect(await operationWrites(page)).toBe(0)
+ expect(await page.evaluate(()=>(window as unknown as {tournamentFixture:{state:{planWrites:unknown[]}}}).tournamentFixture.state.planWrites)).toEqual([])
+})
+for(const width of [320,390])test(`competition operations: needs attention focuses current schedule and check-in controls at ${width}px`,async({page})=>{
+ multiStepJourney(page)
+ const {desk,attention}=await openTournamentAttention(page,width)
+ await attention.getByRole('button',{name:/Set time & court/}).click()
+ await expect(desk.locator('[data-desk-match="r1-m1"] [data-desk-schedule]')).toBeFocused()
+ await expect(desk.getByRole('heading',{name:'Review desk change'})).toHaveCount(0)
+ await desk.getByRole('button',{name:'All divisions',exact:true}).click();await page.getByRole('dialog',{name:'All divisions',exact:true}).getByRole('button',{name:/Review missing check-in/}).click()
+ await expect(desk.locator('[data-desk-match="r1-m2"] [data-desk-match-arrival]').first()).toBeFocused()
+ await expect(desk.locator('[data-desk-match="r1-m2"]')).toContainText('Riley Ace')
+ expect(await operationWrites(page)).toBe(0)
+})
+test('competition operations: needs attention refresh removes stale actions and ignores detached shortcuts',async({page})=>{
+ const {overview,attention}=await openTournamentAttention(page)
+ await attention.getByRole('button',{name:/Review 1 pending entry/}).evaluate(button=>Object.assign(window,{oldAttentionButton:button}))
+ await operationControl(page,{overviewFail:true});await overview.getByRole('button',{name:'Refresh',exact:true}).click()
+ await expect(overview).toContainText('Couldn’t check all divisions');await expect(attention).toHaveCount(0)
+ await page.evaluate(()=>(window as unknown as {oldAttentionButton:HTMLButtonElement}).oldAttentionButton.click())
+ await expect(overview).toBeVisible();expect(await operationWrites(page)).toBe(0)
+})
+test('competition operations: needs attention reloads a changed pending queue without reopening a resolved entry',async({page})=>{
+ const {desk,attention}=await openTournamentAttention(page)
+ await page.evaluate(()=>{const day=(window as unknown as {tournamentFixture:{operations:{extraDays:EventDay[]}}}).tournamentFixture.operations.extraDays[0];day.revision='2'.repeat(32);day.plan.divisions[1].pending=0;day.entries[0].status='confirmed'})
+ await attention.getByRole('button',{name:/Review 1 pending entry/}).click()
+ await expect(desk).toContainText('The event changed. Current division details are shown.')
+ await expect(desk.getByLabel('Entry status')).toHaveValue('pending');await expect(desk.locator('[data-desk-entry-row]:visible')).toHaveCount(0);await expect(desk).toContainText('No entries match these filters.')
+ expect(await operationWrites(page)).toBe(0)
+})
+test('competition operations: needs attention distinguishes missing entry counts from zero pending registrations',async({page})=>{
+ const {overview,attention}=await openTournamentAttention(page)
+ await operationControl(page,{legacyOverview:true});await overview.getByRole('button',{name:'Refresh',exact:true}).click()
+ await expect(attention).toContainText('Entry review counts unavailable.');await expect(attention).toContainText('3 items')
+ await expect(attention.getByRole('button',{name:/pending entry/})).toHaveCount(0)
+ await expect(attention.getByRole('button',{name:/Review unpublished draw/})).toHaveCount(1)
+ expect(await operationWrites(page)).toBe(0)
+})
+test('competition operations: needs attention expands all divisions locally and restores focus to the next priority',async({page})=>{
+ const {desk}=await openOrganizerTournamentQueue(page)
+ await page.evaluate(()=>{
+  const f=(window as unknown as {tournamentFixture:{operations:{day:EventDay;extraDays:EventDay[]}}}).tournamentFixture.operations,day=f.day
+  day.plan.divisions[0].status='open';day.plan.divisions[0].pending=1
+  const divisions=[day.plan.divisions[0],...Array.from({length:6},(_,i)=>({...day.plan.divisions[0],id:'tiq-native-division-10000000-0000-4000-8000-'+String(i+90).padStart(12,'0'),name:'Division '+(i+2)}))];day.plan.divisions=divisions
+  for(const division of divisions.slice(1)){const extra=structuredClone(day);extra.plan.division=division.id;f.extraDays.push(extra)}
+ })
+ await desk.getByRole('button',{name:'All divisions',exact:true}).click()
+ const attention=page.getByRole('region',{name:'Tournament needs attention'})
+ await expect(attention).toContainText('14 items');await expect(attention.locator('[data-tournament-attention-open]')).toHaveCount(6)
+ await attention.getByRole('button',{name:'Show more priorities'}).click();await expect(attention.locator('[data-tournament-attention-open]')).toHaveCount(14);await expect(attention.locator('[data-tournament-attention-open]').nth(6)).toBeFocused()
+ expect(await page.evaluate(()=>(window as unknown as {tournamentFixture:{operations:{control:{overviewReads:number}}}}).tournamentFixture.operations.control.overviewReads)).toBe(1);expect(await operationWrites(page)).toBe(0)
+})
 async function openEntryDesk(page:Page,width=390){
  await page.setViewportSize({width,height:720});const plan=await operationsPlan(page)
  if(width===390)await page.addStyleTag({content:':root{font-size:16px!important}'})

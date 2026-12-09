@@ -20,3 +20,10 @@ it('divides tournament cases into complementary draw and event-day groups',()=>{
 it('rejects unknown or blank groups instead of silently dropping coverage',()=>{
  for(const group of ['','event-day ','other'])expect(()=>tournamentGroupFilters(group)).toThrow('Unknown native tournament test group')
 })
+it('assigns entry, court and result/attention journeys exactly once across the existing Safari jobs',()=>{
+ const groups=['event-day-entries','event-day-courts','event-day-results'].map(tournamentGroupFilters)
+ for(const title of ['competition operations: reviewed call','competition operations: needs attention at 320px','organizer tournament queue: filter','match check-in: doubles','queue scheduling: exact match','event day result: retirement','Tournament Desk publishes a draw','a player enters a tournament']){
+  const full='mobile-webkit mobile-tournaments.e2e.ts '+title,selected=groups.filter(group=>group.grep!.test(full))
+  expect(selected.length,title).toBe(tournamentGroupFilters('event-day').grep!.test(full)?1:0)
+ }
+})

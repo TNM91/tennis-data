@@ -124,7 +124,7 @@ const send:ScenarioSend=async o=>{
    if(state.losePlanReply){state.losePlanReply=false;throw Error('Lost result reply')}
   }
   data={ok:true,scope:'first-party',owner:state.owner,event:tournamentDraft.events[0].revision,
-   plan:{...plan,...(publish.privateWorkspace?{testMode:true as const}:{})}}
+   plan:{...(!write?operations.extraDays.find(day=>day.plan.division===u.searchParams.get('division'))?.plan:undefined)??plan,...(publish.privateWorkspace?{testMode:true as const}:{})}}
  }else if(u.pathname.endsWith('/tournaments/publish')){
   publish.lookups.push(u.searchParams.get('event')??'')
   if(!o.data && publish.readFailures>0){publish.readFailures--;throw Error('Checkout temporarily unavailable')}

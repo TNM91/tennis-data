@@ -4,12 +4,13 @@ import {readTournamentOverview,tournamentPhases,type TournamentOverview,type Tou
 import {formatCalendarDay} from '../../lib/calendar-date'
 import {formatTournamentEventTime,tournamentCourtLabel} from '../../lib/tournament-event-presentation'
 import {html} from './html'
+import {tournamentAttention,type TournamentOverviewTarget} from '../../lib/native-tournament-attention'
 
-export function openTournamentOverview(client:SupabaseClient,owner:string,event:string,current:()=>boolean,send:ScenarioSend,trigger:HTMLElement,closed:(target?:{division:string;match:string})=>void){
+export function openTournamentOverview(client:SupabaseClient,owner:string,event:string,current:()=>boolean,send:ScenarioSend,trigger:HTMLElement,closed:(target?:TournamentOverviewTarget)=>void){
  const dialog=document.createElement('dialog');dialog.className='captain-lineup-dialog competitions-dialog event-day-dialog tournament-overview-dialog';dialog.setAttribute('aria-label','All divisions')
- let disposed=false,busy=false,snapshot:TournamentOverview|null=null,notice='',phase='all',query='',division='all',visibleLimit=50
+ let disposed=false,busy=false,snapshot:TournamentOverview|null=null,notice='',phase='all',query='',division='all',visibleLimit=50,attentionLimit=6
  const active=()=>!disposed&&current()
- const dispose=(target?:{division:string;match:string})=>{if(disposed)return;disposed=true;snapshot=null;dialog.remove();closed(target);if(!target&&current()&&trigger.isConnected)trigger.focus({preventScroll:true})}
+ const dispose=(target?:TournamentOverviewTarget)=>{if(disposed)return;disposed=true;snapshot=null;dialog.remove();closed(target);if(!target&&current()&&trigger.isConnected)trigger.focus({preventScroll:true})}
  const live=(button:HTMLElement)=>active()&&!busy&&button.isConnected&&dialog.contains(button)&&!(button as HTMLButtonElement).disabled&&!button.closest<HTMLElement>('[data-overview-row]')?.hidden
  function filter(){
   const needle=query.trim().toLocaleLowerCase(),order=['on_court','called','ready','waiting','finished']
@@ -18,7 +19,7 @@ export function openTournamentOverview(client:SupabaseClient,owner:string,event:
    .sort((a,b)=>order.indexOf(a.match.phase)-order.indexOf(b.match.phase)||a.match.date.localeCompare(b.match.date)||a.match.time.localeCompare(b.match.time)||a.division.name.localeCompare(b.division.name)||a.match.id.localeCompare(b.match.id))
   const list=dialog.querySelector('[data-overview-list]')
   if(list)list.innerHTML=rows.slice(0,visibleLimit).map(({division:d,match:m})=>`<li data-overview-row><small>${html(d.name)} · ${html(m.label)}</small><strong>${html(m.a)} vs ${html(m.b)}</strong><span>${tournamentPhases[m.phase]}</span><p>${html([m.date?formatCalendarDay(m.date):'Date needed',m.time?formatTournamentEventTime(m.time):'Time needed',tournamentCourtLabel(m.court)||'Court needed'].join(' · '))}</p>${m.phase==='waiting'?m.missing.map(reason=>`<p>${html(reason)}</p>`).join(''):''}<button type="button" class="secondary" data-overview-open="${html(m.id)}" data-division="${html(d.id)}" ${busy?'disabled':''}>Open match<span class="sr-only"> ${html(d.name+' · '+m.a+' vs '+m.b)}</span></button></li>`).join('')
-  dialog.querySelectorAll<HTMLButtonElement>('[data-overview-open]').forEach(button=>{button.onclick=()=>{if(!live(button))return;const d=snapshot?.divisions.find(d=>d.id===button.dataset.division),match=d?.matches.find(m=>m.id===button.dataset.overviewOpen);if(d&&match)dispose({division:d.id,match:match.id})}})
+  dialog.querySelectorAll<HTMLButtonElement>('[data-overview-open]').forEach(button=>{button.onclick=()=>{if(!live(button))return;const d=snapshot?.divisions.find(d=>d.id===button.dataset.division),match=d?.matches.find(m=>m.id===button.dataset.overviewOpen);if(d&&match&&snapshot)dispose({kind:'match',division:d.id,match:match.id,revision:snapshot.revision})}})
   const status=dialog.querySelector('[data-overview-summary]');if(status)status.textContent=`${Math.min(rows.length,visibleLimit)} of ${rows.length} matching matches shown · ${all.length} total.`
   const activeFilters=Number(phase!=='all')+Number(division!=='all')+Number(Boolean(needle)),badge=dialog.querySelector<HTMLElement>('[data-overview-active]');if(badge){badge.hidden=!activeFilters;badge.textContent=activeFilters+' active'}
   const empty=dialog.querySelector<HTMLElement>('[data-overview-empty]');if(empty){empty.hidden=rows.length>0;empty.textContent=all.length?'No matches match these filters. Choose All matches or clear your search.':'No published matches yet. Review the divisions in Draw & courts.'}
@@ -37,7 +38,17 @@ export function openTournamentOverview(client:SupabaseClient,owner:string,event:
   dialog.querySelector<HTMLSelectElement>('[data-overview-division]')?.addEventListener('change',event=>{const input=event.currentTarget as HTMLSelectElement;if(live(input)&&(input.value==='all'||snapshot?.divisions.some(d=>d.id===input.value))){division=input.value;visibleLimit=50;filter()}})
   dialog.querySelector<HTMLSelectElement>('[data-overview-phase]')?.addEventListener('change',event=>{const input=event.currentTarget as HTMLSelectElement;if(live(input)&&(input.value==='all'||Object.hasOwn(tournamentPhases,input.value))){phase=input.value;visibleLimit=50;filter()}})
   dialog.querySelector<HTMLInputElement>('[data-overview-search]')?.addEventListener('input',event=>{const input=event.currentTarget as HTMLInputElement;if(live(input)){query=input.value;visibleLimit=50;filter()}})
-  filter()
+  renderAttention();filter()
+ }
+ function renderAttention(){
+  dialog.querySelector('[data-tournament-attention]')?.remove()
+  if(!snapshot)return
+  const items=tournamentAttention(snapshot),unknown=snapshot.divisions.some(d=>d.pendingEntries===null),section=document.createElement('section')
+  section.className='tournament-attention';section.dataset.tournamentAttention='';section.setAttribute('aria-label','Tournament needs attention')
+  section.innerHTML=`<h3 tabindex="-1">Needs attention</h3><p class="rating-context">Across all divisions · ${items.length} ${items.length===1?'item':'items'}</p>${unknown?'<p>Entry review counts unavailable. Refresh to check pending registrations.</p>':''}${items.length?`<ul class="competition-attention-list">${items.slice(0,attentionLimit).map(item=>`<li><button type="button" class="secondary" data-tournament-attention-open="${html(item.key)}" ${busy?'disabled':''}><span><strong>${html(item.label)}</strong><small>${html(item.context)}</small></span><span aria-hidden="true">›</span></button></li>`).join('')}</ul>${items.length>attentionLimit?'<button type="button" class="secondary" data-attention-more>Show more priorities</button>':''}`:`<p>${unknown?'No draw, scheduling or check-in issues in the records checked.':'No items need attention in the records checked.'}</p>`}`
+  dialog.querySelector('.overview-totals')?.insertAdjacentElement('beforebegin',section)
+  section.querySelectorAll<HTMLButtonElement>('[data-tournament-attention-open]').forEach(button=>{button.onclick=()=>{if(!live(button)||!snapshot)return;const item=tournamentAttention(snapshot).find(item=>item.key===button.dataset.tournamentAttentionOpen);if(item)dispose(item.target)}})
+  section.querySelector<HTMLButtonElement>('[data-attention-more]')?.addEventListener('click',event=>{if(!live(event.currentTarget as HTMLElement))return;const next=attentionLimit;attentionLimit+=10;renderAttention();const control=dialog.querySelectorAll<HTMLElement>('[data-tournament-attention-open]')[next];control?.focus({preventScroll:true});control?.scrollIntoView({block:'nearest'})})
  }
  async function load(){
   if(!active()||busy)return;busy=true;snapshot=null;notice='Checking all divisions…';render()
@@ -46,7 +57,7 @@ export function openTournamentOverview(client:SupabaseClient,owner:string,event:
    const response=await send({url:'https://www.tenaceiq.com/api/mobile/first-party/tournaments/operations?'+new URLSearchParams({event,overview:'1'}),method:'GET',headers:{Authorization:'Bearer '+session.access_token,'Cache-Control':'no-store'},responseType:'json',disableRedirects:true,webFetchExtra:{cache:'no-store'},connectTimeout:12000,readTimeout:30000})
    await scenarioOwner(client,owner,active);if(!active())return
    if(response.status!==200||response.data?.ok!==true||response.data.scope!=='first-party')throw Error('Couldn’t check all divisions. Refresh to try again.')
-   snapshot=readTournamentOverview(response.data.overview,owner,event);visibleLimit=50;notice=''
+   snapshot=readTournamentOverview(response.data.overview,owner,event);visibleLimit=50;attentionLimit=6;notice=''
    if(division!=='all'&&!snapshot.divisions.some(d=>d.id===division))division='all'
   }catch(error){if(active()){snapshot=null;notice=error instanceof Error?error.message:'Tournament overview unavailable.'}}
   finally{if(active()){busy=false;render();dialog.querySelector<HTMLElement>('h2')?.focus({preventScroll:true})}}

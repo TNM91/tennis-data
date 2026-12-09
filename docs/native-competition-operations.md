@@ -1,5 +1,15 @@
 # Competition operations
 
+## Queued after TestFlight 380: Tournament Needs attention
+
+**All divisions → Needs attention** lists pending entry reviews, unpublished/unavailable draws, matches missing a date/time/court, and scheduled matches awaiting check-in. Priorities cover the whole event independently of the match queue's filters. Entry review and draw issues appear first; scheduling and check-in follow. Six rows appear initially, with an explicit local expansion and focus moving to the next priority. The surface uses the existing navy background, dividers and lime action accents without a nested blue panel.
+
+The owner-authorized overview projects each division's pending-entry count from the same existing operations RPC. No registration notes, contacts or raw records are added. Older responses without that field remain readable and explicitly say that entry counts are unavailable; they do not claim zero pending registrations. Unfinished scheduled matches can flag missing logistics; check-in priorities require known players and a complete slot, and exclude called, on-court, completed and unpublished matches.
+
+An entry shortcut reloads its exact division, clears old search and opens Pending entries. A draw shortcut closes Event day and reloads the selected division in Draw & courts. Schedule/check-in shortcuts reload the division and focus the current match's relevant control. A changed revision is explained; resolved queues remain empty rather than reopening an old entry. No shortcut writes, publishes or checks anyone in. Existing reviews, eligibility/draw locks, revision and receipt checks still apply. Failed overview refreshes remove stale actions; disconnected controls cannot act. No polling, notification, migration, grant, pricing or artwork change is required.
+
+This is a source candidate. TestFlight 380 and Apple's selected build 379 are unchanged. The additive overview API must be deployed before the next native release to supply pending-entry counts. Local verification and the Safari workload reassessment are recorded in `output/tournament-needs-attention-20261209/`; the normal hosted release gates and signed-package checks remain required before distribution.
+
 ## TestFlight 380: event overview, league priorities and player court status
 
 Build **380** is installable in the usual T1 group with saved beta notes and Nathan still enrolled. The API update is deployed to production. Android 16 and Apple's selected public build **379** are unchanged. The earlier build and review notes below are dated history, not the current store status.
