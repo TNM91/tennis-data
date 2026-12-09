@@ -1,5 +1,9 @@
 # TenAceIQ mobile readiness — 2026-10-23
 
+## Build 380 competition update — December 9, 2026
+
+Build **380** is installable in the usual T1 group. Tournament **All divisions**, league **Your priorities** and player called/on-court status are included. The production APIs, all 20 native gates, all six backend gates and signed-package comparison passed. Beta notes are saved and Nathan remains enrolled. Apple's public version 1.0 still selects **379**; no review submission or product-page metadata was changed. The 379 physical-device purchase follow-up below remains open and can be recorded against 380; this release did not perform a new physical iPhone check. Evidence: `output/competition-testflight-20261209/release-proof.json`.
+
 ## Build 379 device follow-up — December 7, 2026
 
 Build **379** is installable in the usual T1 group and the selected App Store version is **Waiting for Review**. The owner authorized submission using automated checks only. The items below are **unverified on a physical iPhone**, not blockers to repeating that already-authorized submission and not evidence of a failure. Preserve the queued review while collecting results. See [current submission and automated proof](ios-subscription-readiness.md#current-submission--build-379-december-7-2026).
