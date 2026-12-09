@@ -29,6 +29,7 @@ export function competitionOperationsFixture(owner:string,plan:TournamentPlan,ev
   if(u.pathname.endsWith('/tournaments/operations')){
    if(write){const intent=readEventDayWrite(write);control.writes.push(intent)
     if(!receipts.has(intent.request)){
+     if(day.plan.divisions.find(division=>division.id===intent.division)?.status==='completed')return {status:409,data:{ok:false,scope:'first-party',code:'closed'},headers:{},url:options.url}
      if(intent.action==='arrival'){day.arrivals=day.arrivals.filter(a=>a.name!==intent.name);day.arrivals.push({name:intent.name,checkedIn:intent.checkedIn})}
      if(intent.action==='court'){const m=plan.matches.find(m=>m.id===intent.match)!;day.calls=[...day.calls.filter(call=>call.match!==m.id),{match:m.id,status:intent.status,a:m.a,b:m.b,slot:[m.date,m.time,m.court].join('|'),version:'v1'}]}
      if(intent.action==='registration'){

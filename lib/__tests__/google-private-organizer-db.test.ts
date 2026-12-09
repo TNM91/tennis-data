@@ -11,6 +11,7 @@ import {GET as reviewEntries,POST as decideEntry} from '../../app/api/mobile/fir
 import { googleOrganizerDb } from '../../tests/fixtures/google-organizer-db'
 import { nativeTournamentPlan } from '../native-tournament-draw-plan'
 import { tournamentEntryPublication } from '../native-tournament-approvals'
+import { eventDayFromRaw, eventMatchPhase, readEventDayWrite, type EventDayWrite } from '../native-tournament-operations'
 import { leagueScoreLine } from '../native-league-score-contract'
 import { fulfillGoogleEvent } from '../google-event-fulfillment'
 import { googleEventStore } from '../google-event-store'
@@ -244,6 +245,27 @@ it('opens the paid private tournament, approves an entry and saves its draw, cou
   raw=await rpc<RawPlan>('native_tournament_save_slot($1,$2,$3,$4,$5,$6,$7,false)',
     [owner,event,raw.revision,division.id,match.id,JSON.stringify(slot),[match.a,match.b]])
   expect(nativeTournamentPlan(raw,division.id).plan?.matches[0]).toMatchObject(slot)
+  let desk=eventDayFromRaw(await rpc('native_tournament_operations($1,$2)',[owner,event]),owner,event,division.id)
+  const deskWrite=async(action:Omit<Extract<EventDayWrite,{action:'arrival'}>,'request'|'revision'|'division'>|Omit<Extract<EventDayWrite,{action:'court'}>,'request'|'revision'|'division'>)=>{
+    const intent=readEventDayWrite({...action,request:crypto.randomUUID(),revision:desk.revision,division:division.id})
+    const current=desk.plan.matches.find(row=>intent.action==='court'&&row.id===intent.match)
+    const data={...intent,intent,...(current?{a:current.a,b:current.b,slot:[current.date,current.time,current.court].join('|'),version:desk.calls.find(call=>call.match===current.id)?.version??null}:{})}
+    const saved=await rpc('native_tournament_operations($1,$2,$3,$4,$5,$6)',[owner,event,intent.action,intent.revision,intent.request,JSON.stringify(data)])
+    expect(saved.code).toBeUndefined();desk=eventDayFromRaw(saved,owner,event,division.id)
+    expect(desk.receipt).toBe(intent.request)
+    const replay=await rpc('native_tournament_operations($1,$2,$3,$4,$5,$6)',[owner,event,intent.action,intent.revision,intent.request,JSON.stringify({intent})])
+    expect(replay).toEqual(saved)
+  }
+  for(const name of [match.a,match.b])await deskWrite({action:'arrival',name,checkedIn:true})
+  expect(eventMatchPhase(desk,desk.plan.matches[0])).toBe('ready')
+  await deskWrite({action:'court',match:match.id,status:'called'})
+  expect(eventMatchPhase(desk,desk.plan.matches[0])).toBe('called')
+  await deskWrite({action:'court',match:match.id,status:'on_court'})
+  expect(eventMatchPhase(desk,desk.plan.matches[0])).toBe('on_court')
+  await deskWrite({action:'court',match:match.id,status:'queued'})
+  expect(eventMatchPhase(desk,desk.plan.matches[0])).toBe('ready')
+  await deskWrite({action:'court',match:match.id,status:'called'})
+  await deskWrite({action:'court',match:match.id,status:'on_court'})
   const write={action:'result' as const,division:division.id,revision:raw.revision,match:match.id,
     sides:[match.a,match.b] as [string,string],result:{outcome:'played' as const,score:'6-4, 6-3',side:'A' as const}}
   const change=nativeTournamentPlan(raw,division.id,write).change!
@@ -266,6 +288,10 @@ it('opens the paid private tournament, approves an entry and saves its draw, cou
     .toMatchObject({award:{id:expect.any(String),champion:'Sample Jordan'}})
   expect(await rpc('native_tournament_account_trophies($1)',[owner])).toEqual([])
   expect(await rpc('native_tournament_operations($1,$2)',[owner,event])).toMatchObject({plan:{testMode:true}})
+  desk=eventDayFromRaw(await rpc('native_tournament_operations($1,$2)',[owner,event]),owner,event,division.id)
+  expect(desk.plan.divisions.find(row=>row.id===division.id)?.status).toBe('completed')
+  const closed=readEventDayWrite({action:'arrival',request:crypto.randomUUID(),revision:desk.revision,division:division.id,name:match.a,checkedIn:false})
+  expect(await rpc('native_tournament_operations($1,$2,$3,$4,$5,$6)',[owner,event,closed.action,closed.revision,closed.request,JSON.stringify({...closed,intent:closed})])).toEqual({code:'closed'})
   await fixture.db.exec('reset role')
   expect((await fixture.db.query('select id from public.tiq_tournaments where is_public')).rows).toEqual([])
   expect((await fixture.db.query('select id from public.matches')).rows).toEqual([])

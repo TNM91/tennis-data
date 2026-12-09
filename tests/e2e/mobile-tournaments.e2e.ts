@@ -188,6 +188,48 @@ async function openCheckInDesk(page:Page,width=390,doubles=false){
  return {plan,desk,filter:desk.getByLabel('Check-in status'),search:desk.getByLabel('Find an entry or court'),rows:desk.locator('[data-desk-arrival-row]:visible')}
 }
 
+for(const width of [320,390])test(`competition operations: completed divisions keep arrival records without offering closed actions at ${width}px`,async({page},info)=>{
+ const {desk,filter,rows}=await openCheckInDesk(page,width)
+ const staleArrival=await desk.locator('[data-desk-arrival]').first().elementHandle()
+ await page.evaluate(()=>{
+  const day=(window as unknown as {tournamentFixture:{operations:{day:EventDay}}}).tournamentFixture.operations.day
+  day.plan.divisions.find(division=>division.id===day.plan.division)!.status='completed'
+  for(const match of day.plan.matches){match.winner=match.a;match.score='6-4, 6-3'}
+ })
+ await desk.getByRole('button',{name:'Refresh',exact:true}).click()
+ await expect(desk.locator('[data-desk-complete]')).toContainText('This division is complete. Check-in and court calls are closed.')
+ await expect(desk.locator('[data-desk-arrival]')).toHaveCount(0)
+ await expect(desk.locator('[data-desk-arrival-totals]')).toHaveText('Checked in 2 of 4 entries.')
+ await filter.selectOption('checked_in');await expect(rows).toHaveCount(2)
+ expect(await desk.evaluate(element=>element.scrollWidth<=element.clientWidth)).toBe(true)
+ await desk.screenshot({path:info.outputPath('completed-arrivals.png')})
+ await staleArrival?.evaluate(element=>(element as HTMLButtonElement).click());expect(await operationWrites(page)).toBe(0)
+ await desk.getByRole('button',{name:'Courts',exact:true}).click()
+ await expect(desk.locator('[data-desk-call],[data-desk-match-arrival]')).toHaveCount(0)
+ await expect(desk.locator('[data-desk-result-summary]').first()).toContainText('won')
+ expect(await operationWrites(page)).toBe(0)
+})
+
+test('competition operations: a division completing during review explains closure and refreshes without saving an arrival',async({page})=>{
+ const {desk}=await openCheckInDesk(page)
+ await desk.getByRole('button',{name:'Check in Casey Court',exact:true}).click()
+ await page.evaluate(()=>{
+  const day=(window as unknown as {tournamentFixture:{operations:{day:EventDay}}}).tournamentFixture.operations.day
+  day.plan.divisions.find(division=>division.id===day.plan.division)!.status='completed'
+ })
+ await desk.getByRole('button',{name:'Save reviewed change',exact:true}).click()
+ await expect(desk.getByRole('alert')).toHaveText('This match or division is closed. Discard this change and refresh the desk.')
+ await expect(desk.getByRole('button',{name:'Retry same change',exact:true})).toBeDisabled()
+ await desk.getByRole('button',{name:'Check saved change',exact:true}).click()
+ await expect(desk.getByRole('status')).toContainText('No saved receipt was found.')
+ await desk.getByRole('button',{name:'Back',exact:true}).click()
+ await desk.getByRole('button',{name:'Discard and refresh desk',exact:true}).click()
+ await expect(desk.locator('[data-desk-complete]')).toBeVisible()
+ await expect(desk.locator('[data-desk-arrival]')).toHaveCount(0)
+ await expect(desk.locator('[data-desk-arrival-totals]')).toHaveText('Checked in 2 of 4 entries.')
+ expect(await operationWrites(page)).toBe(1)
+})
+
 for(const width of [320,390])test(`competition operations: check-in desk filters and counts fit at ${width}px`,async({page},info)=>{
  const {desk,filter,search,rows}=await openCheckInDesk(page,width),before=await organizerTournamentQueueTraffic(page)
  await expect(desk.locator('[data-desk-arrival-totals]')).toHaveText('Checked in 2 of 4 entries.')
