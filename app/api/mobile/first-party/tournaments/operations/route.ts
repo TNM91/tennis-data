@@ -1,6 +1,7 @@
 import {accountClient,accountResponse,readAccountJson,verifiedAccount} from '@/lib/mobile-account-auth'
 import {nativeTournamentPublicationId,tournamentDraftRevision} from '@/lib/native-tournament-draft-contract'
 import {eventDayFromRaw,readEventDayWrite} from '@/lib/native-tournament-operations'
+import {tournamentOverviewFromRaw} from '@/lib/native-tournament-overview'
 
 export const runtime='nodejs'
 export const maxDuration=30
@@ -10,8 +11,9 @@ async function handle(request:Request){
  try{
   const account=await verifiedAccount(request)
   if(!account)return response({ok:false},401)
-  const params=new URL(request.url).searchParams,event=params.get('event'),selection=params.get('division'),receipt=params.get('request')
-  if(!tournamentDraftRevision(event)||[...params.keys()].some(key=>!['event','division','request'].includes(key))||
+  const params=new URL(request.url).searchParams,event=params.get('event'),selection=params.get('division'),receipt=params.get('request'),overview=params.get('overview')
+  if(!tournamentDraftRevision(event)||[...params.keys()].some(key=>!['event','division','request','overview'].includes(key))||
+   overview!==null&&(overview!=='1'||request.method!=='GET'||selection!==null||receipt!==null)||
    [...params.keys()].some(key=>params.getAll(key).length!==1)||selection!==null&&!nativeTournamentPublicationId(selection,'division')||
    receipt!==null&&!tournamentDraftRevision(receipt))return failed('invalid')
   const key=process.env.SUPABASE_SERVICE_ROLE_KEY?.trim()
@@ -26,6 +28,7 @@ async function handle(request:Request){
   const loaded=await db.rpc('native_tournament_operations',{...scope,p_request:write?.request??receipt}).retry(false)
   if(loaded.error||!loaded.data)return failed('unavailable')
   if(loaded.data.code)return failed(loaded.data.code)
+  if(overview==='1')return response({ok:true,overview:tournamentOverviewFromRaw(loaded.data,account.user.id,event)})
   const day=eventDayFromRaw(loaded.data,account.user.id,event,write?.division??selection??undefined)
   if(!write)return response({ok:true,day})
   if(loaded.data.receipt===write.request){
