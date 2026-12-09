@@ -3,10 +3,11 @@ import {eventDayFromRaw,eventMatchPhase} from './native-tournament-operations'
 import {readTournamentMatch,type TournamentMatch} from './native-tournaments-contract'
 import {maxTournamentDivisions} from './native-tournament-setup-contract'
 import {nativeTournamentPublicationId} from './native-tournament-draft-contract'
+import {readTournamentEntryReadiness,type TournamentEntryReadiness} from './native-tournament-entry-readiness'
 
 export const tournamentPhases={waiting:'Waiting',ready:'Ready to call',called:'Called',on_court:'On court',finished:'Finished'}
 export type TournamentPhase=keyof typeof tournamentPhases
-export type TournamentOverview={owner:string;event:string;revision:string;name:string;zone:string;checkedAt:string;divisions:{id:string;name:string;status:string;notice:string;pendingEntries:number|null;matches:(TournamentMatch&{phase:TournamentPhase;missing:string[]})[]}[]}
+export type TournamentOverview={owner:string;event:string;revision:string;name:string;zone:string;checkedAt:string;entryReadiness?:TournamentEntryReadiness;divisions:{id:string;name:string;status:string;notice:string;pendingEntries:number|null;matches:(TournamentMatch&{phase:TournamentPhase;missing:string[]})[]}[]}
 
 /** Project one owner-authorized RPC snapshot. Never expose registration notes or contacts. */
 export function tournamentOverviewFromRaw(value:unknown,owner:string,event:string):TournamentOverview{
@@ -44,5 +45,6 @@ export function readTournamentOverview(value:unknown,owner:string,event:string):
   return {id:d.id,name:text(d.name),status:String(d.status),notice:text(d.notice),pendingEntries:pendingEntries as number|null,matches}
  })
  if(new Set(divisions.map(d=>d.id)).size!==divisions.length)throw Error('Ambiguous divisions.')
- return {owner,event,revision:r.revision,name:text(r.name),zone:text(r.zone,80),checkedAt:r.checkedAt,divisions}
+ const entryReadiness=r.entryReadiness===undefined?undefined:readTournamentEntryReadiness(r.entryReadiness,divisions.filter(d=>d.status!=='completed').map(d=>d.id))
+ return {owner,event,revision:r.revision,name:text(r.name),zone:text(r.zone,80),checkedAt:r.checkedAt,divisions,...(entryReadiness?{entryReadiness}:{})}
 }

@@ -2,6 +2,8 @@ import {accountClient,accountResponse,readAccountJson,verifiedAccount} from '@/l
 import {nativeTournamentPublicationId,tournamentDraftRevision} from '@/lib/native-tournament-draft-contract'
 import {eventDayFromRaw,readEventDayWrite} from '@/lib/native-tournament-operations'
 import {tournamentOverviewFromRaw} from '@/lib/native-tournament-overview'
+import {tournamentEntryReadinessFromRaw} from '@/lib/native-tournament-entry-readiness'
+import {loadTournamentEntryContacts} from '@/lib/native-tournament-entry-contacts'
 
 export const runtime='nodejs'
 export const maxDuration=30
@@ -28,7 +30,19 @@ async function handle(request:Request){
   const loaded=await db.rpc('native_tournament_operations',{...scope,p_request:write?.request??receipt}).retry(false)
   if(loaded.error||!loaded.data)return failed('unavailable')
   if(loaded.data.code)return failed(loaded.data.code)
-  if(overview==='1')return response({ok:true,overview:tournamentOverviewFromRaw(loaded.data,account.user.id,event)})
+  if(overview==='1'){
+   const summary=tournamentOverviewFromRaw(loaded.data,account.user.id,event)
+   if(request.headers.get('X-TenAceIQ-Tournament-Entries')==='1'){
+    const signal=AbortSignal.timeout(8000)
+    let contacts:Map<string,boolean>|undefined
+    try{contacts=await loadTournamentEntryContacts(db,loaded.data,account.user.id,event,signal)}catch{/* Unknown remains unknown; draw and waitlist follow-ups remain usable. */}
+    const fresh=await db.rpc('native_tournament_operations',{...scope,p_request:null}).abortSignal(AbortSignal.timeout(2000)).retry(false)
+    if(fresh.error||!fresh.data||fresh.data.code)return failed('unavailable')
+    if(fresh.data.revision!==loaded.data.revision)return failed('stale')
+    summary.entryReadiness=tournamentEntryReadinessFromRaw(loaded.data,account.user.id,event,contacts)
+   }
+   return response({ok:true,overview:summary})
+  }
   const day=eventDayFromRaw(loaded.data,account.user.id,event,write?.division??selection??undefined)
   if(!write)return response({ok:true,day})
   if(loaded.data.receipt===write.request){
