@@ -50,11 +50,13 @@ it('binds a reviewed arrival to the remotely verified event owner and keeps resp
 it('loads every division from one authorized read and projects no private entry notes',async()=>{
  signedIn();const data=raw(),second='tiq-native-division-'+event
  data.plan.divisions.push({...data.plan.divisions[0],id:second,name:'Doubles'})
+ data.plan.divisions[0].pending=2
  rpc.mockReturnValue(result(data))
  const response=await deskGet(new Request(deskUrl+'&overview=1'))
  expect(response.status).toBe(200)
  const body=await response.json()
  expect(body.overview.divisions.map((d:{id:string})=>d.id)).toEqual([division,second])
+ expect(body.overview.divisions[0].pendingEntries).toBe(2)
  expect(body).not.toHaveProperty('day');expect(rpc).toHaveBeenCalledTimes(1)
  expect(rpc).toHaveBeenCalledWith('native_tournament_operations',expect.objectContaining({p_owner:owner,p_event:event}))
  expect(response.headers.get('Cache-Control')).toBe('private, no-store')
