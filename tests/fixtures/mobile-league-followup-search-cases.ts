@@ -20,6 +20,17 @@ export function registerLeagueFollowupSearchCases(prepare:(page:Page)=>Promise<v
   await page.evaluate(()=>{const fixture=(window as unknown as FollowupWindow).scopedLeagueScore;fixture.coordinator=true;fixture.card={revision:'30000000-0000-4000-8000-000000000001',state:'changes_requested',note:'Check the second set.',lines:[{format:'doubles',score:'6-4, 6-3',winner:'A'}]}})
   return enterLeague(page)
  }
+ for(const width of [320,390])test(`league priorities: opens the requested follow-up without extra reads at ${width}px`,async({page},info)=>{
+  const {league,queue,search,filter}=await open(page,width),before=await traffic(page)
+  const priorities=league.getByRole('region',{name:'League priorities',exact:true})
+  await expect(priorities.getByRole('heading',{name:'Your priorities',exact:true})).toBeVisible()
+  await search.fill('Baseline');await priorities.locator('[data-league-priority="missing"]').click()
+  await expect(search).toBeEmpty();await expect(filter).toHaveValue('missing');await expect(queue.getByRole('listitem')).toHaveCount(1)
+  await priorities.locator('[data-league-priority="corrections"]').click();await expect(filter).toHaveValue('corrections');await expect(queue.getByRole('listitem')).toHaveCount(1)
+  expect(await traffic(page)).toEqual(before)
+  expect(await priorities.evaluate(e=>e.scrollWidth<=e.clientWidth)).toBe(true)
+  await priorities.screenshot({path:info.outputPath(`league-priorities-${width}.png`)})
+ })
  for(const width of [320,390])test(`league follow-up search: combined filters preserve order without requests at ${width}px`,async({page},info)=>{
   const {league,queue,search,filter,clear}=await open(page,width),before=await traffic(page),rows=queue.getByRole('listitem')
   await expect(filter.getByRole('option')).toHaveText(['All follow-ups (2)','Missing scores (1)','Corrections (1)']);await expect(rows).toHaveCount(2);await expect(rows.nth(0)).toContainText('Topspin Club');await expect(rows.nth(1)).toContainText('Baseline Aces')

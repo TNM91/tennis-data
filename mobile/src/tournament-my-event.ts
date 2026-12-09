@@ -10,7 +10,7 @@ import {tournamentCourtLabel, tournamentDrawRoundLabel, tournamentEntrantMatches
 
 const opponent = (match: TournamentMatch, entrant: string) => match.a === entrant ? match.b : match.a
 
-export function tournamentMyEvent(detail: TournamentDetail, entrant: string, allowCalendar: boolean, matchId?: string): {content: string; calendarMatch?: TournamentCalendarMatch; venueHref?: string} {
+export function tournamentMyEvent(detail: TournamentDetail, entrant: string, allowCalendar: boolean, matchId?: string, checkedAt?:string): {content: string; calendarMatch?: TournamentCalendarMatch; venueHref?: string} {
   const division = detail.active
   if (!division || detail.drawNotice) return {content:'<p role="status">Your draw details are unavailable. Refresh or check with the event desk.</p>'}
 
@@ -33,7 +33,7 @@ export function tournamentMyEvent(detail: TournamentDetail, entrant: string, all
   const nextOpponent = next ? opponent(next, entrant) : ''
   const waitingForOpponent = next && (!nextOpponent || (/^Winner (?:R\d+\.\d+|Group [A-Z](?: \(pending\))*)$/.test(nextOpponent)
     && !detail.standings.some(row => row.name === nextOpponent)))
-  const canShowSlot = next && (requested || !waitingForOpponent && !hasPassed(next))
+  const canShowSlot = next && (requested || next.courtStatus==='called' || next.courtStatus==='on_court' || !waitingForOpponent && !hasPassed(next))
   const date = canShowSlot ? tournamentScheduleDay(next) : ''
   const time = canShowSlot ? tournamentScheduleTime(next.time) : ''
   const court = canShowSlot ? tournamentCourtLabel(next.court) : ''
@@ -52,13 +52,17 @@ export function tournamentMyEvent(detail: TournamentDetail, entrant: string, all
     ? {id:tournamentCalendarMatchId(division.id,next.id), date, time}
     : undefined
 
+  const progress=next&&(division.id.startsWith('tiq-native-division-')||detail.courtStatusAvailable!==undefined)
+    ? next.winner?'Finished':detail.courtStatusAvailable!==true?'Court status unavailable':next.courtStatus==='on_court'?'On court':next.courtStatus==='called'?'Called to court':waitingForOpponent?'Waiting for opponent':date&&time&&court?'Scheduled · waiting for court call':'Awaiting time or court'
+    : ''
   const content = `<section class="competition-fixture tournament-pass-ticket" aria-labelledby="tournament-next-match">
     <h3 id="tournament-next-match">${requested ? 'Match details' : 'Next match'}</h3>
+    ${progress?`<p class="entry-state" role="status" data-player-court-status>${html(progress)}</p>${checkedAt&&Number.isFinite(Date.parse(checkedAt))?`<p class="rating-context">Checked ${html(new Date(checkedAt).toLocaleTimeString())} · refresh for changes.</p>`:''}`:''}
     ${next ? `<p class="competition-date">${html(tournamentDrawRoundLabel(next))}</p>` : ''}
     <p class="tournament-pass-opponent">${next ? waitingForOpponent ? 'Opponent to be confirmed' : `vs ${html(nextOpponent)}` : 'No upcoming match posted'}</p>
     ${canShowSlot ? competitionScheduleHtml(date ? formatTournamentEventDate(date) : 'Date to be confirmed', formatTournamentEventTime(time), court || 'Court to be confirmed') : ''}
     ${time ? `<p class="tournament-pass-note">${zone ? `Event time · ${html(zone)}` : 'Event time zone to be confirmed'}</p>` : ''}
-    ${next && hasPassed(next) ? '<p class="tournament-pass-note">The published start has passed. Check with the event desk for a new time or result.</p>' : ''}
+    ${next && !next.winner && !next.courtStatus && hasPassed(next) ? '<p class="tournament-pass-note">The published start has passed. Check with the event desk for a new time or result.</p>' : ''}
     ${venueName || address ? `<p class="tournament-pass-venue">${html(venueName || address)}${venueName && address && address !== venueName ? `<br>${html(address)}` : ''}</p>` : ''}
     ${calendarMatch ? '<button type="button" class="secondary tournament-pass-action" data-event-calendar>View in Calendar<span aria-hidden="true">›</span></button>' : ''}
     ${next&&!next.winner&&!waitingForOpponent&&time&&court&&division.id.startsWith('tiq-native-division-')?`<button type="button" class="secondary tournament-pass-action" data-event-ack="${html(division.id+':'+next.id)}">Confirm schedule details</button>`:''}

@@ -1,3 +1,5 @@
+import {accountClient} from '@/lib/mobile-account-auth'
+import {loadTournamentProgress} from '@/lib/native-tournament-progress'
 import { loadFirstPartyNativeTournaments } from '@/lib/native-tournaments'
 import { tournamentInput } from '@/lib/native-tournaments-contract'
 import { getSignedInPlayerApiAuth } from '@/lib/player-api-auth'
@@ -31,13 +33,21 @@ export async function GET(request: Request) {
 
     const snapshot = await loadFirstPartyNativeTournaments(auth.supabase, auth.userId, input)
     const active = snapshot.detail?.active
+    let detail=snapshot.detail
+    if(detail&&active?.id.startsWith('tiq-native-division-')&&!detail.drawNotice){
+      try{
+        const key=process.env.SUPABASE_SERVICE_ROLE_KEY?.trim()
+        if(!key)throw Error('Court status unavailable')
+        detail=await loadTournamentProgress(accountClient(key),detail)
+      }catch{detail={...detail,courtStatusAvailable:false}}
+    }
     if (active) {
       const publications = await loadTournamentEntryPublications(auth.supabase, [active.parentId, active.id].filter(Boolean), undefined, undefined, auth.userId)
       const division = publications.get(active.id)
       const entryAvailable = !!division && (division.event_id ?? '') === active.parentId &&
         (!active.parentId || publications.has(active.parentId))
       return Response.json({ ok: true, scope: 'first-party', ...snapshot,
-        detail: { ...snapshot.detail, entryAvailable } }, { headers })
+        detail: { ...detail, entryAvailable } }, { headers })
     }
     return Response.json({ ok: true, scope: 'first-party', ...snapshot }, { headers })
   } catch {

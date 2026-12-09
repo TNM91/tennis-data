@@ -101,7 +101,7 @@ export function openTournamentEntry(client:SupabaseClient,owner:string,current:(
   let pass:ReturnType<typeof tournamentMyEvent>|undefined
   try{
    const result=await loadTournaments(client,owner,currentPass,'',parent||division,parent?division:'',send)
-   if(result.detail)pass=tournamentMyEvent(result.detail,entry.name,allowCalendar,matchId)
+   if(result.detail)pass=tournamentMyEvent(result.detail,entry.name,allowCalendar,matchId,result.checkedAt)
   }catch{ /* The entry receipt is still available if the public draw can't be loaded. */ }
   if(!currentPass())return
   host.innerHTML=pass?.content??(matchId

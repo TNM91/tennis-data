@@ -3411,6 +3411,10 @@ body[data-screen] :is(.captain-home>select,.match-center-players select):focus-v
 .event-day-list :is(strong,small) { display:block;overflow-wrap:anywhere; }
 .event-day-list small { color:var(--premium-copy); }
 .event-day-list>li>button { min-block-size:44px;margin:0; }
+.tournament-overview-dialog .competition-hero h2 { margin-block:6px!important;font-size:1.5rem!important;line-height:1.25; }
+.tournament-overview-dialog .competition-hero { margin-block:8px 12px; }
+.tournament-overview-dialog .overview-totals { padding-block:10px;border-block:1px solid var(--premium-line);line-height:1.5; }
+.tournament-overview-dialog>p[role=status]:empty { display:none; }
 :is(.event-day-dialog,.weather-delay-dialog) label.event-day-check { display:grid;grid-template-columns:24px minmax(0,1fr);align-items:start;gap:12px;min-block-size:44px; }
 .event-day-check input[type=checkbox] { inline-size:22px;block-size:22px;min-inline-size:22px;margin:3px 0 0;accent-color:var(--premium-lime); }
 .schedule-ack-dialog { font-family:var(--font-geist-sans,system-ui,sans-serif); }

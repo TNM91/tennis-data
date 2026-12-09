@@ -81,6 +81,62 @@ const organizerTournamentQueueTraffic=(page:Page)=>page.evaluate(()=>{
 })
 
 const deskEntryIds={morgan:'10000000-0000-4000-8000-000000000008',casey:'10000000-0000-4000-8000-000000000012',riley:'10000000-0000-4000-8000-000000000014',sam:'10000000-0000-4000-8000-000000000016'}
+for(const width of [320,390])test(`competition operations: all divisions opens the correct match at ${width}px`,async({page},info)=>{
+ multiStepJourney(page)
+ const {desk}=await openOrganizerTournamentQueue(page,width)
+ const second='tiq-native-division-10000000-0000-4000-8000-000000000099'
+ await page.evaluate(second=>{
+  const fixture=(window as unknown as {tournamentFixture:{operations:{day:EventDay;extraDays:EventDay[]}}}).tournamentFixture.operations
+  const extra=structuredClone(fixture.day),division={...extra.plan.divisions[0],id:second,name:'Mixed doubles'}
+  fixture.day.plan.divisions.push(division);extra.plan.divisions=structuredClone(fixture.day.plan.divisions);extra.plan.division=second
+  extra.entrants=['Avery Volley / Casey Lob','Jordan Serve / Riley Ace'];extra.arrivals=extra.entrants.map(name=>({name,checkedIn:true}));extra.entries=[]
+  extra.plan.matches=[{...extra.plan.matches[0],a:extra.entrants[0],b:extra.entrants[1],date:'2099-12-12',time:'14:00',court:'Court 9'}]
+  const m=extra.plan.matches[0];extra.calls=[{match:m.id,a:m.a,b:m.b,status:'on_court',slot:[m.date,m.time,m.court].join('|'),version:'v1'}]
+  fixture.extraDays.push(extra)
+ },second)
+ await desk.getByRole('button',{name:'All divisions',exact:true}).click()
+ const overview=page.getByRole('dialog',{name:'All divisions',exact:true})
+ await expect(overview.locator('[data-overview-row]')).toHaveCount(6)
+ await overview.getByText('Filter matches',{exact:true}).click();await overview.getByLabel('Match status').selectOption('on_court');await expect(overview.locator('[data-overview-row]')).toHaveCount(2)
+ await overview.getByLabel('Find a player or court').fill('Avery');await expect(overview.locator('[data-overview-row]')).toHaveCount(1)
+ await expect(overview.locator('[data-overview-active]')).toHaveText('2 active')
+ await expect(overview.locator('[data-overview-row]')).toContainText('Mixed doubles');await expect(overview.locator('[data-overview-row]')).toContainText('Court 9')
+ expect(await overview.evaluate(e=>e.scrollWidth<=e.clientWidth)).toBe(true)
+ await overview.getByText('Filter matches',{exact:true}).click();await overview.screenshot({path:info.outputPath(`all-divisions-${width}.png`)})
+ await overview.getByRole('button',{name:/^Open match/}).click()
+ await expect(desk.getByLabel('Division')).toHaveValue(second)
+ await expect(desk.locator('[data-desk-match="r1-m1"]')).toContainText('Avery Volley / Casey Lob')
+ await desk.getByRole('button',{name:'Return to queue',exact:true}).click()
+ await expect(desk).toContainText('Mixed doubles');await expect(desk).toContainText('Court 9');await expect(desk).toContainText('2:00 PM')
+ await desk.getByRole('button',{name:'Back',exact:true}).click()
+ expect(await operationWrites(page)).toBe(0)
+ expect(await page.evaluate(()=>(window as unknown as {tournamentFixture:{operations:{control:{overviewReads:number}}}}).tournamentFixture.operations.control.overviewReads)).toBe(1)
+})
+test('competition operations: overview searches beyond the first fifty matches without another read',async({page})=>{
+ const {desk}=await openOrganizerTournamentQueue(page)
+ await page.evaluate(()=>{
+  const day=(window as unknown as {tournamentFixture:{operations:{day:EventDay}}}).tournamentFixture.operations.day,base=day.plan.matches[0]
+  day.plan.matches=Array.from({length:60},(_,index)=>({...base,id:'r1-m'+(index+1),a:'Player '+(index+1),b:'Opponent '+(index+1),court:'Court '+(index+1),winner:'',score:''}));day.calls=[]
+ })
+ await desk.getByRole('button',{name:'All divisions',exact:true}).click()
+ const overview=page.getByRole('dialog',{name:'All divisions',exact:true})
+ await expect(overview.locator('[data-overview-row]')).toHaveCount(50)
+ await overview.getByRole('button',{name:'Show next 50 matches',exact:true}).click();await expect(overview.locator('[data-overview-row]')).toHaveCount(60);await expect(overview.locator('[data-overview-open]').nth(50)).toBeFocused()
+ await overview.getByText('Filter matches',{exact:true}).click();await overview.getByLabel('Find a player or court').fill('Player 60')
+ await expect(overview.locator('[data-overview-row]')).toHaveCount(1);await expect(overview.locator('[data-overview-row]')).toContainText('Court 60')
+ expect(await page.evaluate(()=>(window as unknown as {tournamentFixture:{operations:{control:{overviewReads:number}}}}).tournamentFixture.operations.control.overviewReads)).toBe(1)
+ expect(await operationWrites(page)).toBe(0)
+})
+test('competition operations: failed overview refresh clears stale matches',async({page})=>{
+ const {desk}=await openOrganizerTournamentQueue(page)
+ await desk.getByRole('button',{name:'All divisions',exact:true}).click()
+ const overview=page.getByRole('dialog',{name:'All divisions',exact:true})
+ await expect(overview.locator('[data-overview-row]')).toHaveCount(5)
+ await operationControl(page,{overviewFail:true});await overview.getByRole('button',{name:'Refresh',exact:true}).click()
+ await expect(overview).toContainText('Couldn’t check all divisions');await expect(overview.locator('[data-overview-row]')).toHaveCount(0)
+ await overview.getByRole('button',{name:'Back to event day',exact:true}).click();await expect(desk.getByRole('button',{name:'All divisions',exact:true})).toBeFocused()
+ expect(await operationWrites(page)).toBe(0)
+})
 async function openEntryDesk(page:Page,width=390){
  await page.setViewportSize({width,height:720});const plan=await operationsPlan(page)
  if(width===390)await page.addStyleTag({content:':root{font-size:16px!important}'})
@@ -1608,6 +1664,22 @@ test('standings refresh errors clear controls and recover without losing filters
 async function entry(page:Page,mode='entry'){const d=await division(page,mode);await d.getByRole('button',{name:'Entry & registration',exact:true}).click();const e=page.getByRole('dialog',{name:'Tournament entry',exact:true});await expect(e.getByRole('heading',{name:'Tournament entry',exact:true})).toBeVisible();await expect(e.getByRole('status')).toBeEmpty();return e}
 async function fillEntry(page:Page){const e=await entry(page);await e.getByLabel('Your self-rated level',{exact:true}).selectOption('4');await e.getByLabel('Partner name',{exact:true}).fill('Sam Return');await e.getByLabel('Partner self-rated level',{exact:true}).selectOption('3.5');await e.getByRole('checkbox').nth(0).check();await e.getByRole('checkbox').nth(1).check();return e}
 const changePass=(page:Page,values:Record<string,unknown>)=>page.evaluate(values=>Object.assign((window as unknown as {tournamentFixture:{pass:Record<string,unknown>}}).tournamentFixture.pass,values),values)
+test('My event court status refreshes from called to on court and explains unavailable reads',async({page},info)=>{
+ await page.setViewportSize({width:320,height:844})
+ await page.clock.setFixedTime(new Date('2026-11-14T14:00:00Z'))
+ const divisionView=await division(page,'event-pass')
+ await page.evaluate(()=>Object.assign((window as unknown as {tournamentFixture:{pass:Record<string,unknown>}}).tournamentFixture.pass,{courtStatusAvailable:true,courtStatus:'called'}))
+ await divisionView.getByRole('button',{name:'Entry & registration',exact:true}).click()
+ const pass=page.getByRole('dialog',{name:'My event',exact:true}),status=pass.locator('[data-player-court-status]')
+ await expect(status).toHaveText('Called to court')
+ await page.evaluate(()=>{(window as unknown as {tournamentFixture:{pass:{courtStatus:string}}}).tournamentFixture.pass.courtStatus='on_court'})
+ await pass.getByRole('button',{name:'Refresh entry and match details',exact:true}).click();await expect(status).toHaveText('On court')
+ expect(await pass.evaluate(e=>e.scrollWidth<=e.clientWidth)).toBe(true)
+ await pass.screenshot({path:info.outputPath('player-on-court.png')})
+ await page.evaluate(()=>{(window as unknown as {tournamentFixture:{pass:{courtStatusAvailable:boolean}}}).tournamentFixture.pass.courtStatusAvailable=false})
+ await pass.getByRole('button',{name:'Refresh entry and match details',exact:true}).click();await expect(status).toHaveText('Court status unavailable')
+ await expect(pass.getByRole('region',{name:'Next match',exact:true})).toContainText('Court 1')
+})
 test('My event shows the confirmed team’s next match and refreshes the exact assignment',async({page},info)=>{
  await page.setViewportSize({width:320,height:844})
  await page.clock.setFixedTime(new Date('2026-11-14T14:00:00Z'))

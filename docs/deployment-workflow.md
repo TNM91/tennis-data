@@ -37,6 +37,12 @@ The limit change preserves the same commands, test selection, per-test deadlines
 
 ## Native iPhone browser checks
 
+### Competition overview candidate — December 9
+
+The all-division overview, league priorities and player court-status candidate retains the existing twenty release gates and all prior browser selections. Discovery lists **286 tournament cases**: 65 Event Day and 78 draw cases per engine. Navigation lists **972 cases per engine**. The four new Event Day journeys, one new player-status journey and two new league-priority journeys per engine use existing jobs, workers, retries and deadlines. Selection evidence is `output/competition-overview-selection-proof.json`; listing proves selection, not hosted execution.
+
+Using Android 16's observed times and the added journey budgets plus sixty seconds of variation estimates **751/1200 seconds** for Match Day, **1363/1800** for assessment plus Safari Event Day, and **925/1200** for tournament draw. Applying both new 45-second navigation journeys and the same allowance to the previous slowest navigation job estimates **1521/1500 seconds**. These are conservative planning totals, not observed runtimes or proof that the new shard assignment exceeds its limit. Reassess the actual retained/new case allocation before dispatching a signed beta candidate; preserve coverage, assertions and limits. The separate 192-case league job is unchanged and still needs its earlier setup/headroom review before expansion. No cloud run or store action is part of this source candidate.
+
 ### Practice navigation balance
 
 Android Event Day candidate `47c2c40f` passed nineteen release gates. Its third general Safari shard reached the unchanged 25-minute cap twice, after 128/132 and 130/132 passing cases, with no assertion failures. The first run spent roughly six minutes in nineteen practice-completion/share journeys; the existing practice lane finished in 10m27s. Those nineteen cases now use the existing practice tag and lane. Keep the same eight Safari lanes, one worker per lane, all test cases and individual deadlines, the 25-minute navigation cap, and unfiltered Chromium coverage. This adds no job, runner tier, deployment or production traffic. Verify the discovered all/general/practice sets before the next complete candidate run; listing proves selection, while the release run proves execution.

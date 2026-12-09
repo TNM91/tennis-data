@@ -1,13 +1,14 @@
 import type {ScenarioSend} from '../../mobile/src/captain-scenarios-data'
 import type {TournamentPlan} from '../../lib/native-tournament-plan-contract'
-import {readEventDayWrite,type EventDay} from '../../lib/native-tournament-operations'
+import {eventMatchPhase,readEventDayWrite,type EventDay} from '../../lib/native-tournament-operations'
 import type {ScheduleAcknowledgement} from '../../lib/native-schedule-acknowledgement'
 import {reviewedWeatherDelay,type WeatherContext,type WeatherWrite} from '../../lib/native-weather-delay'
 
 // Synthetic account-owned state. Every network boundary in the browser harness is blocked.
 // SQL integration tests separately exercise the real authorization and transaction paths.
 export function competitionOperationsFixture(owner:string,plan:TournamentPlan,event:string,entriesOpen=false){
- const control={writes:[] as unknown[],loseReply:false,loseBeforeCommit:false,release:()=>{},hold:false,closed:0,acknowledged:'',ackWrites:0,epoch:1}
+ const control={writes:[] as unknown[],loseReply:false,loseBeforeCommit:false,release:()=>{},hold:false,closed:0,acknowledged:'',ackWrites:0,epoch:1,overviewReads:0,overviewFail:false}
+ const extraDays:EventDay[]=[]
  if(new URL(location.href).searchParams.get('view')==='plan-operations'){
   plan.date='2099-12-12';plan.divisions[0].status=entriesOpen?'open':'scheduled'
   Object.assign(plan.matches[0],entriesOpen?{}:{date:plan.date,time:'10:00',court:'Court 1'})
@@ -27,6 +28,15 @@ export function competitionOperationsFixture(owner:string,plan:TournamentPlan,ev
   const base={ok:true,scope:'first-party',owner}
   let data:unknown
   if(u.pathname.endsWith('/tournaments/operations')){
+   if(u.searchParams.get('overview')==='1'){
+    control.overviewReads++
+    if(control.overviewFail)return {status:503,data:{ok:false,scope:'first-party'},headers:{},url:options.url}
+    const overview={owner,event,revision:day.revision,name:day.plan.name,zone:day.plan.zone,checkedAt:'2026-12-09T12:00:00Z',divisions:[day,...extraDays].map(item=>{
+     const division=item.plan.divisions.find(d=>d.id===item.plan.division)!
+     return {id:division.id,name:division.name,status:division.status,notice:division.drawNotice,matches:item.plan.matches.map(match=>({...match,phase:eventMatchPhase(item,match),missing:[]}))}
+    })}
+    return {status:200,data:{...base,overview},headers:{},url:options.url}
+   }
    if(write){const intent=readEventDayWrite(write);control.writes.push(intent)
     if(control.loseBeforeCommit){control.loseBeforeCommit=false;throw Error('Lost response before commit')}
     if(!receipts.has(intent.request)){
@@ -42,7 +52,7 @@ export function competitionOperationsFixture(owner:string,plan:TournamentPlan,ev
     }
     day.receipt=intent.request
    }else{const request=u.searchParams.get('request');day.receipt=request&&receipts.has(request)?request:null}
-   data={...base,day}
+   data={...base,day:extraDays.find(item=>item.plan.division===u.searchParams.get('division'))??day}
   }else if(u.pathname.endsWith('/competitions/delay')){
    if(write){const intent=write as WeatherWrite;control.writes.push(intent)
     if(!receipts.has(intent.request)){
@@ -58,5 +68,5 @@ export function competitionOperationsFixture(owner:string,plan:TournamentPlan,ev
   if(write&&control.loseReply){control.loseReply=false;throw Error('Lost response after commit')}
   return {status:200,data:structuredClone(data),headers:{},url:options.url}
  }
- return {control,day,send}
+ return {control,day,extraDays,send}
 }

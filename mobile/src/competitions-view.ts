@@ -12,6 +12,7 @@ import {competitionEntryActionHtml} from './competition-entry-action'
 import {openTournaments} from './tournaments-view'
 import {entryStatusLabel,openLeagueEntry} from './league-entry-view'
 import {openLeagueDecisions} from './league-decisions-view'
+import {leaguePrioritiesHtml,bindLeaguePriorities} from './league-priorities'
 import {leagueRoundReadinessHtml} from './league-round-readiness'
 import {openLeagueSchedule} from './league-schedule-view'
 import {openLeagueScores} from './league-score-view'
@@ -178,12 +179,12 @@ export function openCompetitions(client:SupabaseClient,owner:string,current:()=>
    (!entryAvailable||compactDetail?'':competitionEntryActionHtml('league'))+
    (canReviewEntries?'<button type="button" class="secondary competition-entry-open" data-competition-decisions>Review entry requests</button>':'')+
    (canSchedule&&view==='fixtures'?'<div class="league-scheduler-actions"><button type="button" data-competition-schedule-add>Schedule match</button><button type="button" class="secondary" data-competition-schedule-manage>Manage schedule</button><button type="button" class="secondary" data-competition-delay>Weather delay</button></div>':'')+
+   (view==='home'&&scheduleDetail&&(canReviewScores||canSchedule)?leaguePrioritiesHtml(scheduleDetail,competitionScheduleClock(d.league.timeZone).day,{reviews:canReviewScores?pendingReviews:undefined,attention,canSchedule,canConfirm:canSchedule&&selected.startsWith('tiq-native-league-')}):'')+
    (canReviewScores&&view==='home'&&pendingReviews!==undefined?'<section class="competition-match-day-review" aria-label="Score review"><div><h3>Score review</h3><p tabindex="-1" data-score-review-summary>'+
     (pendingReviews===0?'You’re caught up.':pendingReviews===1?'1 scorecard waiting for approval.':pendingReviews+' scorecards waiting for approval.')+
     '</p></div>'+(pendingReviews>0?'<button type="button" data-competition-score-queue>Review scores ('+pendingReviews+')</button>':'')+'</section>':'')+
    (attention&&view==='home'?leagueAttentionHtml(attention,attentionFixtures,d.league.timeZone,d.moreFixtures,canPostpone,attentionFilter,attentionQuery):'')+
    (canSchedule&&view==='home'&&scheduleDetail?leagueRoundReadinessHtml(scheduleDetail,competitionScheduleClock(d.league.timeZone).day):'')+
-   (canSchedule&&view==='home'&&selected.startsWith('tiq-native-league-')?'<button type="button" class="secondary" data-competition-round-ack>Review round readiness</button>':'')+
    (canReviewScores&&view==='results'?'<div class="league-scheduler-actions"><button type="button" data-competition-score-queue>Review scores</button></div>':'')+
    '<div data-competition-content>'+(
     detailsUnderReview&&view==='fixtures'&&scheduleAvailable&&scheduleDetail
@@ -274,6 +275,7 @@ export function openCompetitions(client:SupabaseClient,owner:string,current:()=>
    },send,fromAttention?'Back to follow-ups':id?'Back to match':'Back to league',true)
   }
   dialog.querySelector<HTMLButtonElement>('[data-competition-score-queue]')?.addEventListener('click',event=>openScore(event.currentTarget as HTMLButtonElement))
+  bindLeaguePriorities(dialog,scoreActionsActive)
   if(attention && d){
    bindLeagueAttentionFilter(dialog,scoreActionsActive,(filter,query)=>{attentionFilter=filter;attentionQuery=query})
    const rows=new Map(attention.map(row=>[row.id,row]))

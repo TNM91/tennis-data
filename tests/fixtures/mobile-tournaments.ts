@@ -16,7 +16,7 @@ import type {TiqTournamentMatchResult} from '../../lib/tiq-tournament-registry'
 import type {TournamentTrophy, TournamentTrophyWrite} from '../../lib/native-tournament-trophy-contract'
 const mode=new URL(location.href).searchParams.get('view')||''
 const state={owner,active:true,offline:false,delay:false,calls:0,planWrites:[] as TournamentPlanWrite[],planReads:[] as (string|null)[],losePlanReply:true,operationsEnabled:false,entryPosts:0,entrySaved:false,entryLostReply:false,entryConflict:false,decisionSaved:false,declined:false,removeEntrant:false,prependStanding:false,removeGroup:false,withholdDraw:false,reorderCards:false,release:()=>{}}
-const pass={entry:'approved',court:'1',date:'2026-11-15',time:'10:00',drawUnavailable:false,knockout:false,calendarMissing:false,calendarReads:0,calendarWrites:0,divisionVenue:'',divisionAddress:''}
+const pass={entry:'approved',court:'1',date:'2026-11-15',time:'10:00',drawUnavailable:false,knockout:false,calendarMissing:false,calendarReads:0,calendarWrites:0,divisionVenue:'',divisionAddress:'',courtStatus:'' as ''|'called'|'on_court',courtStatusAvailable:undefined as boolean|undefined}
 const tournamentDraft = {
  saved: null as SavedTournamentDraft | null, prepared: null as string | null, writes: [] as string[], loseReply: false,
  events: [] as NativeTournamentSetup[], prepares: [] as string[], losePrepareReply: false,
@@ -237,6 +237,7 @@ const send:ScenarioSend=async o=>{
    const [result,next]=d.matches
    d.matches=[{...result,a:entrant,winner:entrant},{...next,a:entrant,date:pass.time?pass.date:'',court:pass.court,time:pass.time},
     {...next,id:'other-player',a:entrant+' Jr',b:'Unrelated Player'}]
+   if(pass.courtStatusAvailable!==undefined){d.courtStatusAvailable=pass.courtStatusAvailable;if(pass.courtStatusAvailable&&pass.courtStatus)d.matches[1].courtStatus=pass.courtStatus}
    if(pass.knockout){
     d.active!.format='single_elimination'
     d.matches.push({...next,id:'r3-m1',a:entrant,b:'Winner R2.2',label:'Final',round:3,date:'2026-11-16',court:'9'})
