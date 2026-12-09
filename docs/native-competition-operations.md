@@ -1,6 +1,6 @@
 # Competition operations
 
-## Queued after TestFlight 380: Tournament Needs attention
+## TestFlight 381: Tournament Needs attention
 
 **All divisions → Needs attention** lists pending entry reviews, unpublished/unavailable draws, matches missing a date/time/court, and scheduled matches awaiting check-in. Priorities cover the whole event independently of the match queue's filters. Entry review and draw issues appear first; scheduling and check-in follow. Six rows appear initially, with an explicit local expansion and focus moving to the next priority. The surface uses the existing navy background, dividers and lime action accents without a nested blue panel.
 
@@ -8,7 +8,7 @@ The owner-authorized overview projects each division's pending-entry count from 
 
 An entry shortcut reloads its exact division, clears old search and opens Pending entries. A draw shortcut closes Event day and reloads the selected division in Draw & courts. Schedule/check-in shortcuts reload the division and focus the current match's relevant control. A changed revision is explained; resolved queues remain empty rather than reopening an old entry. No shortcut writes, publishes or checks anyone in. Existing reviews, eligibility/draw locks, revision and receipt checks still apply. Failed overview refreshes remove stale actions; disconnected controls cannot act. No polling, notification, migration, grant, pricing or artwork change is required.
 
-This is a source candidate. TestFlight 380 and Apple's selected build 379 are unchanged. The additive overview API must be deployed before the next native release to supply pending-entry counts. Local verification and the Safari workload reassessment are recorded in `output/tournament-needs-attention-20261209/`; the normal hosted release gates and signed-package checks remain required before distribution.
+Build **381** is installable in the usual T1 group with saved beta notes and Nathan still enrolled. All **20 native gates**, including **7,028 tests in 1,172 files**, passed on [run 48375265882](https://github.com/TNM91/tennis-data/actions/runs/48375265882); this release reuses that exact verified source. All **six backend gates** passed for [PR 1894](https://github.com/TNM91/tennis-data/pull/1894) before its single Git production deployment. The bounded live smoke confirms counts for every private-fixture division, equality with the current division snapshot, preserved entry availability and owner/anonymous access boundaries. The short post-deployment error window is recorded separately. The signed **iphoneos27.2** App Store-eligible package matches all **17 reference files** and the canonical brand assets. No migration was required. Apple's selected public build remains **379**; no submission or product-page metadata was changed. Physical iPhone acceptance remains separate. Source and Safari reassessment evidence is in `output/tournament-needs-attention-20261209/`; delivery evidence is `output/tournament-attention-testflight-20261209/release-proof.json`, `package-proof.json`, `live-api-smoke-proof.json` and `testflight-result.json`.
 
 ## TestFlight 380: event overview, league priorities and player court status
 

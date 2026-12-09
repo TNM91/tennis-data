@@ -1,5 +1,9 @@
 # TenAceIQ mobile readiness — 2026-10-23
 
+## Build 381 Tournament Needs attention — December 9, 2026
+
+Build **381** is installable in the usual T1 group. **All divisions → Needs attention** links to current pending entries, unpublished draws, missing match schedules and check-in needs. The additive count API is deployed, all 20 native/six backend gates passed, and the signed package matches its tested reference. Beta notes are saved and Nathan remains enrolled. Apple's public version 1.0 still selects **379**; the current review and product-page metadata were not edited. The 379 physical-device follow-up below remains open and can be recorded against 381. Evidence: `output/tournament-attention-testflight-20261209/release-proof.json`.
+
 ## Build 380 competition update — December 9, 2026
 
 Build **380** is installable in the usual T1 group. Tournament **All divisions**, league **Your priorities** and player called/on-court status are included. The production APIs, all 20 native gates, all six backend gates and signed-package comparison passed. Beta notes are saved and Nathan remains enrolled. Apple's public version 1.0 still selects **379**; no review submission or product-page metadata was changed. The 379 physical-device purchase follow-up below remains open and can be recorded against 380; this release did not perform a new physical iPhone check. Evidence: `output/competition-testflight-20261209/release-proof.json`.
