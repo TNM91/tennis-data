@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto'
 import { PGlite } from '@electric-sql/pglite'
 
 /** Schema-only fixture plus real migrations; no production credentials or data. */
-export async function sandboxCompetitionDb(options:{recover?:boolean;parentEnvironment?:boolean}={}) {
+export async function sandboxCompetitionDb(options:{recover?:boolean;parentEnvironment?:boolean;metadataRead?:boolean}={}) {
   const db = new PGlite()
   const installed=JSON.parse(await readFile('tests/fixtures/deployed-organizer-migrations.json','utf8')) as {
     migrations:Record<string,{sha256:string;sql:string}>
@@ -91,7 +91,14 @@ export async function sandboxCompetitionDb(options:{recover?:boolean;parentEnvir
     }
     if(options.recover!==false)await migration('20261207000400_private_sandbox_recovery')
     if(options.parentEnvironment!==false)await migration('20261208000200_tournament_parent_purchase_environment')
-    await db.exec('grant select on public.tiq_tournaments to anon,authenticated')
+    // Match deployed column permissions; a table-wide fixture grant concealed
+    // the missing environment read permission and bypassed contact privacy.
+    const grantsStart=permissions.indexOf('revoke select on table public.tiq_tournaments')
+    const grantsEnd=permissions.indexOf('\nalter table public.profiles',grantsStart)
+    if(grantsStart<0||grantsEnd<grantsStart)throw Error('Tournament column-grant baseline changed')
+    await db.exec(permissions.slice(grantsStart,grantsEnd))
+    await db.exec('grant select(event_id,is_event,event_details,registration_email) on public.tiq_tournaments to anon,authenticated')
+    if(options.metadataRead!==false)await migration('20261208000300_native_tournament_environment_read')
     return { db, migration, close:()=>db.close() }
   } catch (error) {
     await db.close()

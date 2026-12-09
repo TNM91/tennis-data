@@ -49,6 +49,12 @@ The prepared package has separate read-only preflight, rollback-only dry run, at
 
 The integration fixture installs the existing schedule-notification guard, paired league rehearsals and tournament walkthrough migrations before the new Sandbox changes. Its 23 affected routine bodies have been reconciled against read-only live source evidence. Preserve those existing access and notification paths, including per-fixture player visibility and multi-division event completion. Keep the source guards strict and investigate any mismatch before applying.
 
+## Tournament metadata reads
+
+Apply `20261208000300_native_tournament_environment_read` before releasing the registration snapshot projection fix. Tournament readers have column-level grants; the new immutable environment column needs its own read grant. The migration permits only that column and stops if table-wide reads or legacy contact-JSON reads are already enabled. Keep RLS, paid-owner Sandbox access and all existing column permissions unchanged. Verify the read grant, contact restrictions, Google lifecycle, account-erasure readiness and migration history after the atomic change.
+
+The entry loader needs environment and creator fields for access checks, then passes only `tournamentEntryPublication` to the strict registration RPC. Those internal lookup fields are outside the reviewed publication snapshot. SQL fixtures must preserve deployed column grants so a table-wide test grant cannot conceal this failure. This server correction needs no replacement Android/iOS binary or store-review change.
+
 ## Production Rule
 
 Use `master` as the only production branch. Treat `staging` as a rehearsal lane, not the source of truth.
