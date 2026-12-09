@@ -47,6 +47,25 @@ it('binds a reviewed arrival to the remotely verified event owner and keeps resp
  expect(response.headers.get('Referrer-Policy')).toBe('no-referrer')
  expect(rpc).toHaveBeenLastCalledWith('native_tournament_operations',expect.objectContaining({p_owner:owner,p_event:event,p_action:'arrival',p_request:request,p_expected:revision,p_data:expect.objectContaining({intent:write})}))
 })
+it('loads every division from one authorized read and projects no private entry notes',async()=>{
+ signedIn();const data=raw(),second='tiq-native-division-'+event
+ data.plan.divisions.push({...data.plan.divisions[0],id:second,name:'Doubles'})
+ rpc.mockReturnValue(result(data))
+ const response=await deskGet(new Request(deskUrl+'&overview=1'))
+ expect(response.status).toBe(200)
+ const body=await response.json()
+ expect(body.overview.divisions.map((d:{id:string})=>d.id)).toEqual([division,second])
+ expect(body).not.toHaveProperty('day');expect(rpc).toHaveBeenCalledTimes(1)
+ expect(rpc).toHaveBeenCalledWith('native_tournament_operations',expect.objectContaining({p_owner:owner,p_event:event}))
+ expect(response.headers.get('Cache-Control')).toBe('private, no-store')
+})
+it.each(['&overview=0','&overview=1&division='+division,'&overview=1&request='+request,'&overview=1&overview=1'])('rejects ambiguous overview reads %s',async suffix=>{
+ signedIn();expect((await deskGet(new Request(deskUrl+suffix))).status).toBe(400);expect(rpc).not.toHaveBeenCalled()
+})
+it('does not allow overview writes or bypass an owner rejection',async()=>{
+ signedIn();expect((await deskPost(post(deskUrl+'&overview=1',{}))).status).toBe(400);expect(rpc).not.toHaveBeenCalled()
+ rpc.mockReturnValue(result({code:'missing'}));expect((await deskGet(new Request(deskUrl+'&overview=1'))).status).toBe(404)
+})
 it('rejects forged action fields, unknown entrants and stale desk revisions before writing',async()=>{
  signedIn()
  const write={request,revision,division,action:'arrival',name:'A',checkedIn:true}
