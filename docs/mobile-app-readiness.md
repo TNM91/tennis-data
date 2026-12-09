@@ -1,5 +1,9 @@
 # TenAceIQ mobile readiness — 2026-10-23
 
+## Build 382 league entry readiness — December 9, 2026
+
+Build **382** is installable in **TenAceIQ Internal**, the usual T1 group, with Nathan enrolled and beta notes saved. **Your priorities** links directly to pending entry approvals and captain/contact setup follow-ups. The owner-only API is live; all twenty native and six backend gates, seven bounded live reads, and the signed seventeen-file package comparison passed. Only the two unsuccessful native jobs were rerun on unchanged source, with their original failures retained. Apple's public version 1.0 still selects **379** in **WAITING_FOR_REVIEW**; no submission or product-page metadata was edited. Physical iPhone acceptance remains separate, including the earlier 379 follow-up. Evidence: `output/league-entry-readiness-testflight-20261209/release-proof.json`.
+
 ## Build 381 Tournament Needs attention — December 9, 2026
 
 Build **381** is installable in the usual T1 group. **All divisions → Needs attention** links to current pending entries, unpublished draws, missing match schedules and check-in needs. The additive count API is deployed, all 20 native/six backend gates passed, and the signed package matches its tested reference. Beta notes are saved and Nathan remains enrolled. Apple's public version 1.0 still selects **379**; the current review and product-page metadata were not edited. The 379 physical-device follow-up below remains open and can be recorded against 381. Evidence: `output/tournament-attention-testflight-20261209/release-proof.json`.
