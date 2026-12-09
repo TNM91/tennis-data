@@ -218,9 +218,9 @@ export function openLeagueDraft(client: SupabaseClient, owner: string, current: 
           if (newSeason) newSeason.hidden = !canStartAnother
           const label = dialog.querySelector('[data-league-status]')
           const heading = dialog.querySelector('#league-draft-title')
-          if (label) label.textContent = published ? privateTest ? 'Private test season' : 'Published season' : canStartAnother ? 'Closed season' : 'Private draft'
-          if (heading && published) heading.textContent = privateTest ? 'Test league ready' : 'League published'
-          dialog.querySelector('section.entry-receipts')?.setAttribute('aria-label', published ? privateTest ? 'Private test season' : 'Published season' : 'Private season')
+          if (label) label.textContent = published ? privateTest ? 'Private test season' : 'Published season' : canStartAnother ? 'Purchase details' : 'Private draft'
+          if (heading) heading.textContent = published ? privateTest ? 'Test league ready' : 'League published' : canStartAnother ? 'League purchase' : 'League draft saved'
+          dialog.querySelector('section.entry-receipts')?.setAttribute('aria-label', published ? privateTest ? 'Private test season' : 'Published season' : canStartAnother ? 'League purchase' : 'Private season')
         })
     }
     const form = dialog.querySelector<HTMLFormElement>('[data-league-draft-form]')

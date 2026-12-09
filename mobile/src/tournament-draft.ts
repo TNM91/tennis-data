@@ -388,9 +388,10 @@ export function openTournamentDraft(
       const edit = dialog.querySelector<HTMLButtonElement>('[data-setup-edit]')
       const subtitle = dialog.querySelector<HTMLElement>('[data-draft-subtitle]')
       const planButton = dialog.querySelector<HTMLButtonElement>('[data-tournament-plan]')
+      let organizerReady = !!selected.publicId, verifiedOrganizer = false
       if (edit && selected.publicId) edit.hidden = true
       if (planButton) planButton.onclick = () => {
-        if (!selected || !active() || planner?.isOpen()) return
+        if (!selected || !organizerReady || !active() || !planButton.isConnected || !dialog.contains(planButton) || planner?.isOpen()) return
         planner = openTournamentPlan(client, owner, selected.revision, active, send, planButton, () => { planner = null })
       }
       if (!rehearsal) disposePublish = mountCompetitionPublish('tournament', publish, client, owner, selected.revision, selected.settingsRevision, active, send, (id,privateTest) => {
@@ -401,10 +402,16 @@ export function openTournamentDraft(
         dispose()
         onClose()
         onPublished(id)
-      }, (locked, published,_canStartAnother,privateTest) => {
+      }, (locked, published,canStartAnother,privateTest) => {
         if (edit) { edit.disabled = locked; edit.hidden = published || !!selected?.publicId }
-        if (subtitle && published) subtitle.textContent = privateTest ? 'Private test tournament' : 'Published tournament'
-        if (planButton && published) planButton.hidden = false
+        if (published) verifiedOrganizer = true
+        // Keep the saved setup path when checkout is unavailable. Once verified,
+        // both organizer entry points follow the latest workspace confirmation.
+        if (published || canStartAnother || verifiedOrganizer) {
+          organizerReady = published
+          if (subtitle) subtitle.textContent = published ? privateTest ? 'Private test tournament' : 'Published tournament' : 'Tournament purchase'
+          if (planButton) planButton.hidden = !organizerReady
+        }
       })
     }
     dialog.querySelector('[data-setup-reload]')?.addEventListener('click', () => {

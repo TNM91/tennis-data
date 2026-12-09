@@ -2,6 +2,16 @@
 
 Android purchases use Google Play's canonical purchase API, the existing Vercel cron, and private Supabase ledgers. This path does not require Google Cloud Billing, Pub/Sub, or an RTDN subscription. `GOOGLE_PLAY_RTDN_ENABLED` remains false. Apple purchase settings and the submitted iOS binary are independent.
 
+## Queued after Android 15: organizer setup recovery
+
+The league setup heading and summary now clear an earlier ready/published claim when checkout reports that the workspace needs recovery. A completed purchase with no current workspace shows **League purchase** and **Purchase details**, rather than describing the season as closed. The checkout card retains its verified-payment recovery or refund explanation.
+
+Tournament setup now keeps its separate **Draw & courts** shortcut in step with a previously verified workspace. If access is no longer confirmed, the shortcut is hidden, its retained click handler rejects stale taps and the subtitle changes to **Tournament purchase**. Restoring the workspace makes the normal organizer shortcut available again. Existing saved-setup access remains available when checkout is unavailable; the backend still checks every organizer read and write.
+
+The full setup dialogs are exercised through the actual Android checkout adapter and synthetic owner-bound purchase/restore responses. All **18 phone checks** passed across Chromium and Safari, including eight new Test/Production league/tournament handoffs, missing-workspace recovery, refunds and stale shortcut taps. The original ten checkout checks remain. Eight existing iOS league draft/checkout regressions and six existing tournament checkout/draw regressions also passed, for **32 phone checks** without retries or skips. These are isolated browser checks, not new native-store orders. The source typecheck, focused lint and Android store bundle passed; all seventeen non-JavaScript bundled assets still match signed Android 15. Evidence: `output/organizer-checkout-handoff-20261209/verification-proof.json`.
+
+This batch is queued for the next beta with the checkout messages and court-action confirmations. Android 15, T1 assignment and both public review selections remain unchanged. All twenty release gates and signed-package verification are still required before uploading the next candidate. No backend deployment, migration, cloud build, paid service or credential change is required.
+
 ## Queued after Android 15: Google checkout messages
 
 A fresh league or tournament purchase now says **Purchase confirmed**. **Purchase restored** is reserved for the organizer's explicit Restore purchase action. Automatic native-transaction, online and resume checks still run the complete existing recovery path, preserving the last explicit action instead of relabeling a fresh purchase as a restore. A cold reopen uses the neutral workspace status.
