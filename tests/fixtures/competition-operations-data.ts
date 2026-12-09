@@ -7,7 +7,7 @@ import {reviewedWeatherDelay,type WeatherContext,type WeatherWrite} from '../../
 // Synthetic account-owned state. Every network boundary in the browser harness is blocked.
 // SQL integration tests separately exercise the real authorization and transaction paths.
 export function competitionOperationsFixture(owner:string,plan:TournamentPlan,event:string,entriesOpen=false){
- const control={writes:[] as unknown[],loseReply:false,release:()=>{},hold:false,closed:0,acknowledged:'',ackWrites:0,epoch:1}
+ const control={writes:[] as unknown[],loseReply:false,loseBeforeCommit:false,release:()=>{},hold:false,closed:0,acknowledged:'',ackWrites:0,epoch:1}
  if(new URL(location.href).searchParams.get('view')==='plan-operations'){
   plan.date='2099-12-12';plan.divisions[0].status=entriesOpen?'open':'scheduled'
   Object.assign(plan.matches[0],entriesOpen?{}:{date:plan.date,time:'10:00',court:'Court 1'})
@@ -28,6 +28,7 @@ export function competitionOperationsFixture(owner:string,plan:TournamentPlan,ev
   let data:unknown
   if(u.pathname.endsWith('/tournaments/operations')){
    if(write){const intent=readEventDayWrite(write);control.writes.push(intent)
+    if(control.loseBeforeCommit){control.loseBeforeCommit=false;throw Error('Lost response before commit')}
     if(!receipts.has(intent.request)){
      if(day.plan.divisions.find(division=>division.id===intent.division)?.status==='completed')return {status:409,data:{ok:false,scope:'first-party',code:'closed'},headers:{},url:options.url}
      if(intent.action==='arrival'){day.arrivals=day.arrivals.filter(a=>a.name!==intent.name);day.arrivals.push({name:intent.name,checkedIn:intent.checkedIn})}

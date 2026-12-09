@@ -2,6 +2,16 @@
 
 Android purchases use Google Play's canonical purchase API, the existing Vercel cron, and private Supabase ledgers. This path does not require Google Cloud Billing, Pub/Sub, or an RTDN subscription. `GOOGLE_PLAY_RTDN_ENABLED` remains false. Apple purchase settings and the submitted iOS binary are independent.
 
+## Queued after Android 15: court-action confirmations
+
+Call match, Start match and Return to queue now repeat the players, division, local date, start time, event time zone and court before Save reviewed change. The details use the existing navy review sheet and shared court/time formatting, with no new panel or stylesheet.
+
+The review captures its original match details separately from a later desk snapshot. An interrupted save followed by a reschedule keeps the original court/time visible, leaves an uncertain retry disabled when the revision changed, and requires an explicit discard before reviewing the current schedule. Cancel, saved-receipt confirmation, discard and disposal clear that captured context. Purchase flows, API payloads and server authorization are unchanged.
+
+Local verification passed all **122 Event Day phone checks** across Chromium and Safari: six new confirmation/recovery checks plus 116 existing regressions, with no retries or skips. The new layout checks cover 320px with larger text and 390px, correct players/court selection for all three actions, reachable Save controls and zero writes on cancellation. Eleven model/presentation checks, the release-source typecheck, focused lint and the first-party Android store bundle passed. All seventeen non-JavaScript bundled style, brand and metadata assets match signed Android 15 byte for byte. Evidence: `output/tournament-court-confirmations-20261208/verification-proof.json`.
+
+This is source preparation for the next beta. Android 15, both public store selections and the existing testing groups are unchanged. The next signed candidate still requires its complete twenty release gates and package verification; this batch starts no cloud build, migration, API deployment or upload. The separate fresh-checkout “Purchase restored” wording observation remains for a later copy pass.
+
 ## Android 15 active Event Day acceptance — December 8, 2026
 
 Android **15** is available to the existing **T1** list with both testers selected. Its signed source is `20662864cffe78e0ff334f38f79bbad8e1b65015`; all twenty release gates passed on [run 48231326029](https://github.com/TNM91/tennis-data/actions/runs/48231326029). Native compilation, lint and billing tests passed. Strict signature verification reused the existing upload key, and all 1,078 unsigned payload entries and eighteen bundled source files matched. The emulator updated through Google Play without uninstalling or clearing its signed-in session.

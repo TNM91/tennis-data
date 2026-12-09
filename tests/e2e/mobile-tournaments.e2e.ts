@@ -305,6 +305,59 @@ for(const width of [320,390])test(`organizer tournament queue: status and search
  await desk.getByRole('button',{name:'Clear filters',exact:true}).click();await expect(filter).toHaveValue('all');await expect(search).toBeEmpty();await expect(filter).toBeFocused();await expect(desk.locator('[data-desk-row]:visible')).toHaveCount(5);expect(await organizerTournamentQueueTraffic(page)).toEqual(before)
 })
 
+for(const width of [320,390])test(`organizer tournament queue: reviews identify the players and schedule before each court action at ${width}px`,async({page},info)=>{
+ multiStepJourney(page)
+ const {desk}=await openOrganizerTournamentQueue(page,width)
+ const before=await organizerTournamentQueueTraffic(page)
+ const actions=[
+  {match:'r1-m1',action:'Call match',players:'Morgan Serve vs Casey Court',court:'Court 1'},
+  {match:'r1-m2',action:'Start match',players:'Riley Ace vs Drew Return',court:'Court 2'},
+  {match:'r1-m3',action:'Return to queue',players:'Sam Volley vs Taylor Net',court:'Court 3'},
+ ]
+ for(const item of actions){
+  await desk.locator(`[data-desk-match="${item.match}"]`).getByRole('button',{name:item.action,exact:true}).click()
+  const review=desk.getByRole('group',{name:'Match being reviewed',exact:true})
+  await expect(review.getByText(item.players,{exact:true})).toBeVisible()
+  await expect(review).toContainText('Open Singles');await expect(review).toContainText('December 12, 2099');await expect(review).toContainText('10:00 AM · Central time')
+  await expect(review.getByText(item.court,{exact:true})).toBeVisible()
+  expect(await desk.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true)
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true)
+  const save=desk.getByRole('button',{name:'Save reviewed change',exact:true})
+  await save.scrollIntoViewIfNeeded();await expect(save).toBeInViewport()
+  expect(await save.evaluate(el=>el.getBoundingClientRect().height)).toBeGreaterThanOrEqual(44)
+  if(item.action==='Call match')await desk.screenshot({path:info.outputPath(`court-review-${width}.png`)})
+  await desk.getByRole('button',{name:'Back',exact:true}).click();await expect(review).toHaveCount(0)
+ }
+ expect(await organizerTournamentQueueTraffic(page)).toEqual(before)
+})
+
+test('organizer tournament queue: an uncertain court save retains its reviewed schedule until discard',async({page})=>{
+ multiStepJourney(page)
+ const {desk}=await openOrganizerTournamentQueue(page)
+ const match=desk.locator('[data-desk-match="r1-m1"]')
+ await match.getByRole('button',{name:'Call match',exact:true}).click()
+ const review=desk.getByRole('group',{name:'Match being reviewed',exact:true})
+ await expect(review).toContainText('Court 1')
+ await operationControl(page,{loseBeforeCommit:true});await desk.getByRole('button',{name:'Save reviewed change',exact:true}).click()
+ await expect(desk.getByRole('alert')).toContainText('Lost response before commit');expect(await operationWrites(page)).toBe(1)
+ await page.evaluate(()=>{
+  const day=(window as unknown as {tournamentFixture:{operations:{day:EventDay}}}).tournamentFixture.operations.day
+  Object.assign(day.plan.matches[0],{date:'2099-12-13',time:'12:30',court:'Court 9'})
+  day.revision='f'.repeat(32);day.plan.revision=day.revision
+ })
+ await desk.getByRole('button',{name:'Check saved change',exact:true}).click()
+ await expect(desk).toContainText('No saved receipt was found. Discard this change and review the current desk.')
+ await expect(review).toContainText('Morgan Serve vs Casey Court');await expect(review).toContainText('December 12, 2099');await expect(review).toContainText('10:00 AM · Central time');await expect(review).toContainText('Court 1')
+ await expect(review).not.toContainText('December 13');await expect(review).not.toContainText('12:30 PM');await expect(review).not.toContainText('Court 9')
+ await expect(desk.getByRole('button',{name:'Retry same change',exact:true})).toBeDisabled()
+ await desk.getByRole('button',{name:'Back',exact:true}).click();await desk.getByRole('button',{name:'Keep change',exact:true}).click();await expect(review).toContainText('Court 1')
+ await desk.getByRole('button',{name:'Back',exact:true}).click();await desk.getByRole('button',{name:'Discard and refresh desk',exact:true}).click()
+ await expect(review).toHaveCount(0);await expect(match).toContainText('Court 9')
+ await match.getByRole('button',{name:'Call match',exact:true}).click()
+ await expect(review).toContainText('December 13, 2099');await expect(review).toContainText('12:30 PM · Central time');await expect(review).toContainText('Court 9')
+ expect(await operationWrites(page)).toBe(1)
+})
+
 test('organizer tournament queue: a reviewed call and lost receipt preserve filters and show the updated queue',async({page})=>{
  const {desk,filter,search}=await openOrganizerTournamentQueue(page);await filter.selectOption('ready');await search.fill('Morgan')
  await desk.getByRole('button',{name:'Call match',exact:true}).click();await desk.getByRole('button',{name:'Back',exact:true}).click();await expect(filter).toHaveValue('ready');await expect(search).toHaveValue('Morgan');expect(await operationWrites(page)).toBe(0)
