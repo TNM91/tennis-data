@@ -6,11 +6,12 @@ import {testflightLeagueScoreId} from './testflight-league-scores'
 import {courtAccountId} from './native-court-result-contract'
 import {readLeagueAttention,type LeagueAttentionRow} from './native-league-attention-contract'
 import {nativeLeaguePublicationId} from './native-league-publication'
+import {readLeagueEntryReadiness,type LeagueEntryReadiness} from './native-league-entry-readiness-contract'
 export type CompetitionScope='discover'|'mine'
 export const publicCompetitionOwner='public-competitions'
 export type CompetitionConnection={leagueId:string;kind:'player'|'team'|'organizer';status:'active'|'pending'|'rejected'|'removed'}
 export type LeagueMatchDayRow={id:string;action:'enter'|'fix'|'pending'|'review'}|{id:string;action:'result';resultId:string}
-export type CompetitionSnapshot=OfficeSnapshot&{scope:CompetitionScope;query:string;connections:CompetitionConnection[];moreConnections:boolean;detailsUnderReview?:true;canReviewEntries?:true;canScheduleMatches?:true;canPostponeMatches?:true;publishedSchedule?:OfficeFixture[];canOpenLeagueScores?:true;scoreReviewDemo?:true;approvedScores?:{results:OfficeResult[];standings:TiqTeamStandingRow[]};matchDay?:{matches:LeagueMatchDayRow[];pendingReviews?:number};attention?:LeagueAttentionRow[]}
+export type CompetitionSnapshot=OfficeSnapshot&{scope:CompetitionScope;query:string;connections:CompetitionConnection[];moreConnections:boolean;detailsUnderReview?:true;canReviewEntries?:true;entryReadiness?:LeagueEntryReadiness;canScheduleMatches?:true;canPostponeMatches?:true;publishedSchedule?:OfficeFixture[];canOpenLeagueScores?:true;scoreReviewDemo?:true;approvedScores?:{results:OfficeResult[];standings:TiqTeamStandingRow[]};matchDay?:{matches:LeagueMatchDayRow[];pendingReviews?:number};attention?:LeagueAttentionRow[]}
 export function competitionInput(scope:string,query:string,selected:string){
  if(!['discover','mine'].includes(scope)||query.length>80||selected.length>80||selected&&!/^[a-zA-Z0-9_-]+$/.test(selected))throw Error('Invalid competition selection')
  return {scope:scope as CompetitionScope,query:query.trim().replace(/\s+/g,' '),selected}
@@ -81,7 +82,13 @@ export function readCompetitionSnapshot(value:unknown,owner:string,scope:Competi
     r.canReviewEntries!==true&&r.scoreReviewDemo!==true)throw Error('League follow-up access changed')
   attention=readLeagueAttention(r.attention,new Map((publishedSchedule??base.detail.fixtures).map(f=>[f.id,f])))
  }
+ let entryReadiness:LeagueEntryReadiness|undefined
+ if(r.entryReadiness!==undefined){
+  if(!base.detail||r.canReviewEntries!==true||r.scoreReviewDemo===true)throw Error('Entry readiness access changed')
+  entryReadiness=readLeagueEntryReadiness(r.entryReadiness,base.detail.league.format)
+ }
  return {...base,scope,query,connections,moreConnections:r.moreConnections,
+  ...(entryReadiness?{entryReadiness}:{}),
   ...(approvedScores?{approvedScores}:{}),
   ...(r.canOpenLeagueScores===true?{canOpenLeagueScores:true as const}:{}),
   ...(r.scoreReviewDemo===true?{scoreReviewDemo:true as const}:{}),

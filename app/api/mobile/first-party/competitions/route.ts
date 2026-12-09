@@ -6,6 +6,7 @@ import { loadNativeLeagueAttention } from '@/lib/native-league-attention'
 import { getSignedInPlayerApiAuth, loadPlayerAccess } from '@/lib/player-api-auth'
 import { supabaseKey, supabaseUrl } from '@/lib/supabase-public-config'
 import { nativeLeaguePublicationId } from '@/lib/native-league-publication'
+import { loadNativeLeagueEntryReadiness } from '@/lib/native-league-decisions'
 
 export const runtime = 'nodejs'
 export const maxDuration = 30
@@ -113,18 +114,20 @@ export async function GET(request: Request) {
     const access = !native && (organizer || team) ? await loadPlayerAccess(auth.supabase, auth.userId) : null
     const canReviewEntries = organizer && (native ? auth.emailVerified === true : access?.canUseLeagueTools)
     const matchDayActor = auth.emailVerified === true ? auth.userId : null
-    const [matchDay, attention] = await Promise.all([
+    const [matchDay, attention, entryReadiness] = await Promise.all([
       matchDayRequested && input.selected ? loadNativeLeagueMatchDay(snapshot,
         matchDayActor, !!matchDayActor && (native || access?.canUseCaptainWorkflow === true),
         !!matchDayActor && canReviewEntries === true,
       ).catch(()=>({matches:[]})) : undefined,
       attentionRequested && canReviewEntries === true ? loadNativeLeagueAttention(snapshot,auth.userId).catch(()=>undefined) : undefined,
+      request.headers.get('X-TenAceIQ-League-Entries') === '1' && canReviewEntries === true && auth.emailVerified === true
+        ? loadNativeLeagueEntryReadiness(auth.supabase,auth.userId,input.selected).catch(()=>undefined) : undefined,
     ])
     const canOpenLeagueScores = active && (team || native) && (canReviewEntries || (native
       ? matchDay?.matches.some(row=>row.action==='enter'||row.action==='fix'||row.action==='pending')
       : access?.canUseCaptainWorkflow))
     return Response.json({ ok: true, releaseScope: 'first-party', ...readableSchedule(snapshot, showPostponed),
-      matchDay, attention,
+      matchDay, attention, entryReadiness,
       ...(canOpenLeagueScores ? { canOpenLeagueScores: true } : {}),
       ...(canReviewEntries ? { canReviewEntries, canScheduleMatches:true } : {}),
       ...(showPostponed && matchDayActor && team && canReviewEntries ? { canPostponeMatches: true } : {}) }, { headers })
