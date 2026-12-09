@@ -1,17 +1,22 @@
 import type {OfficeDetail} from '../../lib/native-league-office-contract'
 import type {LeagueAttentionRow} from '../../lib/native-league-attention-contract'
 import {leagueRoundReadiness} from './league-round-readiness'
+import {missingLeagueEntryContacts,type LeagueEntryReadiness} from '../../lib/native-league-entry-readiness-contract'
 
-export function leaguePrioritiesHtml(detail:OfficeDetail,today:string,{reviews,attention,canSchedule,canConfirm=false}:{reviews?:number;attention?:LeagueAttentionRow[];canSchedule:boolean;canConfirm?:boolean}){
+export function leaguePrioritiesHtml(detail:OfficeDetail,today:string,{reviews,attention,canSchedule,canConfirm=false,canReviewEntries=false,entryReadiness}:{reviews?:number;attention?:LeagueAttentionRow[];canSchedule:boolean;canConfirm?:boolean;canReviewEntries?:boolean;entryReadiness?:LeagueEntryReadiness}){
  const corrections=attention?.filter(row=>row.revision!==null).length??0,missing=(attention?.length??0)-corrections
  const scheduling=canSchedule?leagueRoundReadiness(detail.fixtures,today).length:0
+ const entries=canReviewEntries?entryReadiness:undefined,contacts=entries?missingLeagueEntryContacts(entries):[]
  const priorities=[
+  ...(entries?.pending?[[`${entries.morePending?'At least ':''}${entries.pending} entr${entries.pending===1?'y':'ies'} awaiting approval`,'entries']]:[]),
+  ...(contacts.length?[[`${entries?.moreContacts?'At least ':''}${contacts.length} ${entries?.format==='team'?(contacts.length===1?'team needs':'teams need')+' a captain link':(contacts.length===1?'entry needs':'entries need')+' a contact link'}`,'entry-contacts']]:[]),
+  ...(canReviewEntries&&!entries?[[`Check entry approvals`,'entries'],['Check captain / contact links','entry-contacts']]:[]),
   ...(reviews?[[String(reviews)+' scorecard'+(reviews===1?'':'s')+' awaiting approval','reviews']]:[]),
   ...(corrections?[[String(corrections)+' outstanding correction'+(corrections===1?'':'s'),'corrections']]:[]),
   ...(missing?[[String(missing)+' missing score'+(missing===1?'':'s'),'missing']]:[]),
   ...(scheduling?[[String(scheduling)+' match'+(scheduling===1?'':'es')+' needing a schedule update','schedule']]:[]),
  ]
- return `<section class="competition-round-readiness" aria-label="League priorities"><h3 tabindex="-1">Your priorities</h3><p>${priorities.length?'Start with approvals and overdue follow-ups, then prepare the next matches.':reviews!==undefined&&attention!==undefined?'No score or scheduling issues in the records checked.':'Check score follow-ups and upcoming match details below.'}${detail.moreFixtures?' More matches are available in Schedule.':''}</p>${priorities.length?`<ol class="competition-attention-list">${priorities.map(([label,target])=>`<li><button type="button" class="secondary" data-league-priority="${target}">${label}<span aria-hidden="true"> ›</span></button></li>`).join('')}</ol>`:''}${canConfirm?'<button type="button" class="secondary" data-competition-round-ack>Review round readiness</button><p class="rating-context">Check schedule confirmations separately from player availability.</p>':''}</section>`
+ return `<section class="competition-round-readiness" aria-label="League priorities"><h3 tabindex="-1">Your priorities</h3><p>${priorities.length?'Approve entries and connect contacts, then review scores and match details.':reviews!==undefined&&attention!==undefined?'No score or scheduling issues in the records checked.':'Check score follow-ups and upcoming match details below.'}${canReviewEntries&&!entries?' Entry readiness could not be checked. Refresh or open the tools below.':entries?`${entries.moreContacts?' Contact checks cover the first 100 approved entries.':''}${entries.morePending?' More entry requests are available in the approval queue.':''}`:''}${detail.moreFixtures?' More matches are available in Schedule.':''}</p>${priorities.length?`<ol class="competition-attention-list">${priorities.map(([label,target])=>`<li><button type="button" class="secondary" data-league-priority="${target}">${label}<span aria-hidden="true"> ›</span></button></li>`).join('')}</ol>`:''}${canConfirm?'<button type="button" class="secondary" data-competition-round-ack>Review round readiness</button><p class="rating-context">Check schedule confirmations separately from player availability.</p>':''}</section>`
 }
 
 export function bindLeaguePriorities(host:HTMLElement,current:()=>boolean){
@@ -24,7 +29,7 @@ export function bindLeaguePriorities(host:HTMLElement,current:()=>boolean){
    if(select){select.value=target;select.dispatchEvent(new Event('change'));select.focus({preventScroll:true});select.scrollIntoView({block:'center'})}
    return
   }
-  const selector=({reviews:'[data-competition-score-queue]',schedule:'[data-readiness-schedule]',confirmations:'[data-competition-round-ack]',entries:'[data-competition-decisions]'} as Record<string,string>)[target??'']
+  const selector=({reviews:'[data-competition-score-queue]',schedule:'[data-readiness-schedule]',confirmations:'[data-competition-round-ack]',entries:'[data-competition-decisions]','entry-contacts':'[data-competition-entry-contacts]'} as Record<string,string>)[target??'']
   const control=selector?host.querySelector<HTMLButtonElement>(selector):null
   if(control&&!control.disabled){control.focus({preventScroll:true});control.click()}
  }})

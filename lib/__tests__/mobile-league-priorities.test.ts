@@ -17,3 +17,20 @@ it('does not claim an unknown queue is empty or show a native-only shortcut on a
  expect(content).not.toContain('No score or scheduling issues')
  expect(content).not.toContain('data-competition-round-ack')
 })
+it('puts entry approvals and missing captain links first and distinguishes limited or unavailable checks',()=>{
+ const r={format:'team' as const,checkedAt:'2026-12-09T12:00:00Z',pending:2,morePending:false,moreContacts:false,contacts:[
+  {id:'10000000-0000-4000-8000-000000000001',name:'Team A',link:'captain' as const,self:false},
+  {id:'10000000-0000-4000-8000-000000000002',name:'Team B',link:'entrant' as const,self:false},
+  {id:'10000000-0000-4000-8000-000000000003',name:'Team C',link:'missing' as const,self:false},
+ ]}
+ const content=leaguePrioritiesHtml(competitionDetail(),'2026-12-09',{canReviewEntries:true,entryReadiness:r,canSchedule:false,reviews:3})
+ expect(content).toContain('2 entries awaiting approval');expect(content).toContain('2 teams need a captain link')
+ expect(content.indexOf('data-league-priority="entries"')).toBeLessThan(content.indexOf('data-league-priority="entry-contacts"'))
+ expect(content.indexOf('data-league-priority="entry-contacts"')).toBeLessThan(content.indexOf('data-league-priority="reviews"'))
+ const limited=leaguePrioritiesHtml(competitionDetail(),'2026-12-09',{canReviewEntries:true,entryReadiness:{...r,pending:100,morePending:true,moreContacts:true},canSchedule:false})
+ expect(limited).toContain('At least 100 entries');expect(limited).toContain('Contact checks cover the first 100')
+ const unknown=leaguePrioritiesHtml(competitionDetail(),'2026-12-09',{canReviewEntries:true,canSchedule:false,reviews:0,attention:[]})
+ expect(unknown).toContain('Entry readiness could not be checked');expect(unknown).toContain('data-league-priority="entries"');expect(unknown).not.toContain('No score or scheduling issues')
+ const hidden=leaguePrioritiesHtml(competitionDetail(),'2026-12-09',{entryReadiness:r,canSchedule:false})
+ expect(hidden).not.toContain('data-league-priority="entries"');expect(hidden).not.toContain('Team B')
+})

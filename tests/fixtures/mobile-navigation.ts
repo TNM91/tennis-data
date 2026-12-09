@@ -25,6 +25,7 @@ import {coachAssessmentHistoryFixture} from './mobile-coach-assessment-history'
 import {competitionSnapshot,competitionDetail} from './competitions-data'
 import {entryReviewFixture} from './league-entry-data'
 import {decisionReviewFixture} from './league-decisions-data'
+import {addEntryReadiness,entryReadinessFixture} from './mobile-league-entry-readiness'
 import type {LeaguePostponement,LeagueScheduleChange,LeagueScheduleReview} from '../../lib/native-league-schedule-contract'
 import {leagueCourtResultText,type LeagueScoreCard,type LeagueScoreChange} from '../../lib/native-league-score-contract'
 import {readScoreReminder} from '../../lib/native-league-attention-contract'
@@ -1152,6 +1153,7 @@ window.fetch=async(input,init)=>{
     }
    }
   }
+  if(scoped&&audience!=='public'&&new Headers(init?.headers).get('X-TenAceIQ-League-Entries')==='1')addEntryReadiness(snapshot)
   fixtureState.competitionReads.push({
    path:url.pathname,query:snapshot.query,audience,authenticated:new Headers(init?.headers).has('Authorization'),
   })
@@ -1251,6 +1253,18 @@ window.fetch=async(input,init)=>{
   }]:[]
   if(scopedLeagueScore.lostScoreReply){scopedLeagueScore.lostScoreReply=false;throw Error('Synthetic lost score receipt')}
   return Response.json({...base,matchId:match.id,card:scopedLeagueScore.card})
+ }
+ if(entryReadinessFixture.enabled&&url.pathname.endsWith('/competitions/decisions')){
+  const review={...decisionReviewFixture(),owner:currentNavigationOwner(),format:'team',leagueName:'Northside Night League'}
+  const entries=Array.from({length:entryReadinessFixture.pending},(_,i)=>({...review.entries[0],id:`10000000-0000-4000-8000-${String(i+4).padStart(12,'0')}`,name:'New Team '+(i+1)}))
+  if(entryReadinessFixture.removed)return Response.json({ok:false,releaseScope:'first-party'},{status:403})
+  if(init?.method==='POST'){
+   const body=JSON.parse(String(init.body)),entry=entries.find(e=>e.id===body.entryId)
+   if(!entry||body.leagueId!==review.leagueId||body.decision!=='active'||body.confirmed!==true||!body.note)return Response.json({ok:false,releaseScope:'first-party'},{status:400})
+   entryReadinessFixture.pending--
+   return Response.json({ok:true,releaseScope:'first-party',owner:review.owner,leagueId:review.leagueId,receipt:{...entry,status:'active'},notified:false})
+  }
+  return Response.json({ok:true,releaseScope:'first-party',...review,entries})
  }
  if(scopedLeagueEntry.enabled&&url.pathname.endsWith('/competitions/decisions')){
   scopedLeagueEntry.decisionRequests.push(url.pathname)

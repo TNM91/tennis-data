@@ -1,6 +1,7 @@
 import '../fixtures/mobile-coach-unread-cases'
 import {registerLeagueScoreQueueCases} from '../fixtures/mobile-league-score-queue-cases'
 import {registerLeagueFollowupSearchCases} from '../fixtures/mobile-league-followup-search-cases'
+import {registerLeagueEntryReadinessCases} from '../fixtures/mobile-league-entry-readiness-cases'
 import {registerSandboxWorkspaceCases} from '../fixtures/mobile-sandbox-workspace-cases'
 import '../fixtures/mobile-return-drill-cases'
 import '../fixtures/mobile-partner-context-cases'
@@ -110,6 +111,7 @@ registerPracticeLocationCases(useFirstPartyNavigation)
 registerPracticeFollowupCases(useFirstPartyNavigation)
 registerLeagueScoreQueueCases(useFirstPartyNavigation)
 registerLeagueFollowupSearchCases(useFirstPartyNavigation)
+registerLeagueEntryReadinessCases(useFirstPartyNavigation)
 registerSandboxWorkspaceCases(useFirstPartyNavigation)
 
 for(const width of [320,390])test(`Organizer shortcuts open directly and preserve unsaved tournament work at ${width}px`,async({page},info)=>{
