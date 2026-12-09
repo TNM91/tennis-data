@@ -7,7 +7,7 @@ import {reviewedWeatherDelay,type WeatherContext,type WeatherWrite} from '../../
 // Synthetic account-owned state. Every network boundary in the browser harness is blocked.
 // SQL integration tests separately exercise the real authorization and transaction paths.
 export function competitionOperationsFixture(owner:string,plan:TournamentPlan,event:string,entriesOpen=false){
- const control={writes:[] as unknown[],reads:[] as (string|null)[],loseReply:false,loseBeforeCommit:false,release:()=>{},hold:false,closed:0,acknowledged:'',ackWrites:0,epoch:1,overviewReads:0,overviewFail:false,legacyOverview:false}
+ const control={writes:[] as unknown[],reads:[] as (string|null)[],loseReply:false,loseBeforeCommit:false,release:()=>{},hold:false,closed:0,acknowledged:'',ackWrites:0,epoch:1,overviewReads:0,overviewFail:false,legacyOverview:false,entryReadiness:false,contactsAvailable:true,contacts:{} as Record<string,boolean>}
  const extraDays:EventDay[]=[]
  if(new URL(location.href).searchParams.get('view')==='plan-operations'){
   plan.date='2099-12-12';plan.divisions[0].status=entriesOpen?'open':'scheduled'
@@ -31,7 +31,7 @@ export function competitionOperationsFixture(owner:string,plan:TournamentPlan,ev
    if(u.searchParams.get('overview')==='1'){
     control.overviewReads++
     if(control.overviewFail)return {status:503,data:{ok:false,scope:'first-party'},headers:{},url:options.url}
-    const overview={owner,event,revision:day.revision,name:day.plan.name,zone:day.plan.zone,checkedAt:'2026-12-09T12:00:00Z',divisions:[day,...extraDays].map(item=>{
+    const overview={owner,event,revision:day.revision,name:day.plan.name,zone:day.plan.zone,checkedAt:'2026-12-09T12:00:00Z',...(control.entryReadiness?{entryReadiness:{checkedAt:'2026-12-09T12:00:00Z',contactsAvailable:control.contactsAvailable,entries:[day,...extraDays].flatMap(item=>item.plan.divisions.find(d=>d.id===item.plan.division)?.status==='completed'?[]:item.entries.map(e=>({id:e.id,division:e.division,name:e.name,one:e.one,two:e.two,paired:e.paired,status:e.status,version:e.version,inDraw:item.entrants.includes(e.name),contact:!control.contactsAvailable?'unknown':control.contacts[e.id]?'entry-account':'missing'})))}}:{}),divisions:[day,...extraDays].map(item=>{
      const division=item.plan.divisions.find(d=>d.id===item.plan.division)!
      return {id:division.id,name:division.name,status:division.status,notice:division.drawNotice,...(control.legacyOverview?{}:{pendingEntries:division.pending}),matches:division.status==='open'||division.drawNotice?[]:item.plan.matches.map(match=>({...match,phase:eventMatchPhase(item,match),missing:match.winner||match.ready===false?[]:[...(!match.date||!match.time||!match.court?['Time or court needed']:[]),...[...new Set([match.a,match.b])].filter(name=>item.entrants.includes(name)&&!item.arrivals.some(a=>a.name===name&&a.checkedIn)).map(name=>'Check-in needed: '+name)]}))}
     })}

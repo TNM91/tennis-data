@@ -97,10 +97,16 @@ export function openTournamentOperations(client:SupabaseClient,owner:string,even
    if(division&&fresh.plan.division!==division)throw Error('The selected division changed. Refresh the event desk.')
    changed ||=!!day&&day.plan.revision!==fresh.plan.revision
    day=fresh;division=fresh.plan.division
+   if(incoming?.kind==='entry'){
+    const entry=fresh.entries.find(e=>e.id===incoming.entry)
+    if(entry&&entry.name===incoming.name&&entry.version===incoming.entryVersion&&fresh.revision===incoming.revision&&fresh.plan.divisions.find(d=>d.id===division)?.status==='open'){
+     notice='';entryReturn={id:entry.id,division,scroll:0};editing=entry;fields={partner:entry.two,partnerRating:'',state:entry.status==='pending'?'':entry.status,note:'',confirmed:false};original=JSON.stringify(fields)
+    }else{query=entry?.name??'';notice=entry?'The entry changed or the published field is locked. Review the current entry before changing the draw.':'This entry is no longer available. Review the current entries.'}
+   }
    if(pending&&(write||check)){
     if(fresh.receipt===pending.request){changed=true;pending=null;courtReview=null;editing=null;fields=null;attempted=false;notice='Change saved. The current event desk is shown.'}
     else{retryAllowed=!blocked&&fresh.revision===pending.revision;notice=retryAllowed?'No saved receipt was found. You can retry this same reviewed change.':'No saved receipt was found. Discard this change and review the current desk.'}
-   }else notice=incoming&&incoming.revision!==fresh.revision?'The event changed. Current division details are shown.':''
+   }else if(incoming?.kind!=='entry')notice=incoming&&incoming.revision!==fresh.revision?'The event changed. Current division details are shown.':''
    if(incoming&&incoming.revision!==fresh.revision)changed=true
   }catch(error){if(active()){failed=true;notice=error instanceof Error?error.message:'Event desk unavailable.';if(!pending)day=null}}
   finally{if(active()){busy=false;render();if(incoming?.kind==='entries'&&day&&!pending&&!editing&&!leaving){const filter=dialog.querySelector<HTMLElement>('[data-desk-entry-filter]');filter?.focus({preventScroll:true});filter?.scrollIntoView({block:'nearest'})}else if(pending||editing||leaving||!(restoreEntry()||restoreArrival()||restoreMatch()))focus()}}
@@ -115,7 +121,7 @@ export function openTournamentOperations(client:SupabaseClient,owner:string,even
  }
  function entryForm(){
   if(!editing||!fields)return ''
-  return `<form data-desk-entry-form><h3>${html(editing.one)}</h3><p>Changes are available before this division’s draw is published. Fees and payments stay unchanged.</p>${editing.paired?`<label>Current partner<input name="partner" maxlength="90" required value="${html(fields.partner)}"></label><label>Partner level (if changed)<select name="partnerRating"><option value="">Choose a level</option>${Array.from({length:13},(_,i)=>1+i*.5).map(level=>`<option value="${level}" ${fields!.partnerRating===String(level)?'selected':''}>${level.toFixed(1)}</option>`).join('')}</select></label>`:''}<label>Entry status<select name="state" required><option value="" disabled ${fields.state===''?'selected':''}>Choose an entry decision</option>${Object.entries({confirmed:'Confirmed',waitlisted:'Waitlisted',withdrawn:'Withdrawn'}).map(([value,label])=>`<option value="${value}" ${fields!.state===value?'selected':''}>${label}</option>`).join('')}</select></label><label>Note to player<textarea name="note" maxlength="300" required>${html(fields.note)}</textarea></label><label class="event-day-check"><input type="checkbox" name="confirmed" ${fields.confirmed?'checked':''}>I have checked division eligibility and any partner’s permission.</label><p>Partner changes are recorded as an organizer update. They do not verify a skill rating.</p><button type="submit" ${busy?'disabled':''}>Review entry change</button></form>`
+  return `<form data-desk-entry-form><h3>${html(editing.name)}</h3><p>Changes are available before this division’s draw is published. Fees and payments stay unchanged.</p>${editing.paired?`<label>Current partner<input name="partner" maxlength="90" required value="${html(fields.partner)}"></label><label>Partner level (if changed)<select name="partnerRating"><option value="">Choose a level</option>${Array.from({length:13},(_,i)=>1+i*.5).map(level=>`<option value="${level}" ${fields!.partnerRating===String(level)?'selected':''}>${level.toFixed(1)}</option>`).join('')}</select></label>`:''}<label>Entry status<select name="state" required><option value="" disabled ${fields.state===''?'selected':''}>Choose an entry decision</option>${Object.entries({confirmed:'Confirmed',waitlisted:'Waitlisted',withdrawn:'Withdrawn'}).map(([value,label])=>`<option value="${value}" ${fields!.state===value?'selected':''}>${label}</option>`).join('')}</select></label><label>Note to player<textarea name="note" maxlength="300" required>${html(fields.note)}</textarea></label><label class="event-day-check"><input type="checkbox" name="confirmed" ${fields.confirmed?'checked':''}>I have checked division eligibility and any partner’s permission.</label><p>Partner changes are recorded as an organizer update. They do not verify a skill rating.</p><button type="submit" ${busy?'disabled':''}>Review entry change</button></form>`
  }
  function courtFilters(){
   if(!day||view!=='courts')return ''
@@ -185,7 +191,7 @@ export function openTournamentOperations(client:SupabaseClient,owner:string,even
    overview=openTournamentOverview(client,owner,event,currentDesk,send,button,target=>{
     overview=null;if(!currentDesk()||!target)return
     if(target.kind==='draw'){dispose(target.division);return}
-    division=target.division;view=target.kind==='entries'?'entries':'courts';query='';queueFilter='all';arrivalFilter='all';entryFilter=target.kind==='entries'?'pending':'all';arrivalReturn=null;entryReturn=null;resultReceipt=null
+    division=target.division;view=target.kind==='entries'||target.kind==='entry'?'entries':'courts';query='';queueFilter='all';arrivalFilter='all';entryFilter=target.kind==='entries'?'pending':'all';arrivalReturn=null;entryReturn=null;resultReceipt=null
     matchReturn='match'in target?{match:target.match,prefer:target.kind==='schedule'?'schedule':undefined,scroll:0}:null
     overviewReturn=target;day=null;void load()
    })

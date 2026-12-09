@@ -219,6 +219,108 @@ test('competition operations: needs attention expands all divisions locally and 
  await attention.getByRole('button',{name:'Show more priorities'}).click();await expect(attention.locator('[data-tournament-attention-open]')).toHaveCount(14);await expect(attention.locator('[data-tournament-attention-open]').nth(6)).toBeFocused()
  expect(await page.evaluate(()=>(window as unknown as {tournamentFixture:{operations:{control:{overviewReads:number}}}}).tournamentFixture.operations.control.overviewReads)).toBe(1);expect(await operationWrites(page)).toBe(0)
 })
+async function openEntryReadiness(page:Page,width=390){
+ const setup=await openOrganizerTournamentQueue(page,width)
+ await page.evaluate(()=>{
+  const f=(window as unknown as {tournamentFixture:{operations:{day:EventDay;extraDays:EventDay[];control:{entryReadiness:boolean;contacts:Record<string,boolean>}}}}).tournamentFixture.operations,day=f.day
+  day.plan.divisions[0].status='open';day.entrants=['Casey Court','Drew Return'];day.arrivals=[];day.calls=[];f.control.entryReadiness=true
+  const second='tiq-native-division-10000000-0000-4000-8000-000000000099',extra=structuredClone(day)
+  extra.plan.division=second;extra.entries=[{...day.entries[0],id:'10000000-0000-4000-8000-000000000021',division:second,one:'Alex',two:'Sam',name:'Alex / Sam',paired:true,status:'waitlisted',version:'v2',note:'Private eligibility note'}]
+  extra.entrants=['Alex / Sam','Other pair']
+  const divisions=[day.plan.divisions[0],{...day.plan.divisions[0],id:second,name:'Mixed doubles',status:'open' as const}]
+  day.plan.divisions=divisions;extra.plan.divisions=divisions;f.extraDays.push(extra);f.control.contacts[day.entries[0].id]=true
+ })
+ await setup.desk.getByRole('button',{name:'All divisions',exact:true}).click()
+ const overview=page.getByRole('dialog',{name:'All divisions',exact:true})
+ await overview.getByRole('button',{name:'Entry readiness',exact:true}).click()
+ const readiness=page.getByRole('dialog',{name:'Tournament entry readiness',exact:true})
+ await expect(readiness.getByRole('heading',{name:'Entry readiness',exact:true})).toBeVisible()
+ return {...setup,overview,readiness}
+}
+for(const width of [320,390])test(`competition operations: needs attention entry readiness opens exact waitlist and placement entries at ${width}px`,async({page},info)=>{
+ multiStepJourney(page)
+ const {readiness,desk}=await openEntryReadiness(page,width)
+ await expect(readiness).toContainText('2 checked across all divisions');await expect(readiness).not.toContainText('Private eligibility note')
+ expect(await readiness.evaluate(e=>e.scrollWidth<=e.clientWidth)).toBe(true)
+ await page.screenshot({path:info.outputPath(`entry-readiness-${width}.png`),animations:'disabled'})
+ await readiness.getByText('Filter entries',{exact:false}).click();await readiness.getByLabel('Entry follow-up').selectOption('waitlist')
+ await expect(readiness.locator('[data-entry-ready-row]')).toHaveCount(1)
+ await expect(readiness).toContainText('Mixed doubles')
+ await readiness.getByRole('button',{name:'Review waitlist entry',exact:true}).click()
+ await expect(readiness).toHaveCount(0);await expect(desk.getByRole('heading',{name:'Manage entry',exact:true})).toBeVisible()
+ await expect(desk).toContainText('Alex / Sam');await expect(desk.getByLabel('Entry status')).toHaveValue('waitlisted')
+ await expect(desk.getByRole('button',{name:'Review entry change'})).toBeVisible();expect(await operationWrites(page)).toBe(0)
+ await desk.getByRole('button',{name:'Back',exact:true}).click()
+ await desk.getByRole('button',{name:'All divisions',exact:true}).click()
+ await page.getByRole('dialog',{name:'All divisions',exact:true}).getByRole('button',{name:'Entry readiness',exact:true}).click()
+ await readiness.getByText('Filter entries',{exact:false}).click();await readiness.getByLabel('Division',{exact:true}).selectOption('tiq-native-division-10000000-0000-4000-8000-000000000002')
+ await readiness.getByRole('button',{name:'Review draw placement',exact:true}).click()
+ await expect(desk.getByRole('heading',{name:'Manage entry',exact:true})).toBeVisible();await expect(desk).toContainText('Morgan Serve')
+ expect(await operationWrites(page)).toBe(0)
+})
+test('competition operations: needs attention entry readiness reviews and shares partner follow-up without claiming a connection',async({page})=>{
+ multiStepJourney(page)
+ const {readiness,overview}=await openEntryReadiness(page)
+ await page.evaluate(()=>{
+  const state={copies:[] as string[],shares:[] as string[]};Object.assign(window,{entryContactDelivery:state})
+  Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async(text:string)=>{state.copies.push(text)}}})
+  Object.defineProperty(navigator,'share',{configurable:true,value:async(value:{text:string})=>{state.shares.push(value.text)}})
+ })
+ await readiness.getByRole('button',{name:'Review player & partner contacts',exact:true}).click()
+ await expect(readiness).toContainText('A named partner is not a separate app connection')
+ await readiness.getByRole('button',{name:'Copy contact request',exact:true}).click();await expect(readiness).toContainText('No account connection has changed')
+ await readiness.getByRole('button',{name:'Share contact request',exact:true}).click();await expect(readiness).toContainText('Share sheet closed')
+ const delivery=await page.evaluate(()=>(window as unknown as {entryContactDelivery:{copies:string[];shares:string[]}}).entryContactDelivery)
+ expect(delivery.copies).toHaveLength(1);expect(delivery.shares).toHaveLength(1);expect(delivery.copies[0]).toContain('Mixed doubles');expect(delivery.copies[0]).toContain('Alex / Sam');expect(delivery.copies[0]).toContain('No reachable entry account is recorded')
+ await readiness.getByRole('button',{name:'Back to entry readiness',exact:true}).click();await expect(readiness.getByRole('button',{name:'Review player & partner contacts',exact:true})).toBeFocused()
+ await page.evaluate(()=>(window as unknown as {tournamentFixture:{back:()=>void}}).tournamentFixture.back())
+ await expect(readiness).toHaveCount(0);await expect(overview.getByRole('heading',{name:'All divisions',exact:true})).toBeVisible();expect(await operationWrites(page)).toBe(0)
+})
+test('competition operations: needs attention entry readiness withholds actions after a changed entry, lost access or detached control',async({page})=>{
+ const {readiness}=await openEntryReadiness(page)
+ await page.evaluate(()=>{const f=(window as unknown as {tournamentFixture:{operations:{extraDays:EventDay[]}}}).tournamentFixture;f.operations.extraDays[0].entries[0].version='changed'})
+ await readiness.getByRole('button',{name:'Review player & partner contacts',exact:true}).click()
+ await expect(readiness).toContainText('entry or event changed');await expect(readiness.getByRole('button',{name:'Copy contact request',exact:true})).toHaveCount(0)
+ await readiness.getByRole('button',{name:'Review player & partner contacts',exact:true}).click();await expect(readiness.getByRole('button',{name:'Copy contact request',exact:true})).toBeVisible()
+ await page.evaluate(()=>{Object.assign(window,{staleEntryContact:document.querySelector('[data-entry-ready-copy]')});(window as unknown as {tournamentFixture:{state:{owner:string}}}).tournamentFixture.state.owner='different-account'})
+ await readiness.getByRole('button',{name:'Refresh entries',exact:true}).click();await expect(readiness).toContainText('could not be checked')
+ await expect(readiness.locator('[data-entry-ready-row]')).toHaveCount(0)
+ await page.evaluate(()=>(window as unknown as {staleEntryContact:HTMLButtonElement}).staleEntryContact.click())
+ await expect(readiness.getByRole('button',{name:'Copy contact request',exact:true})).toHaveCount(0);expect(await operationWrites(page)).toBe(0)
+})
+test('competition operations: needs attention entry readiness respects a published field and keeps unknown contacts actionable',async({page})=>{
+ const {readiness,desk}=await openEntryReadiness(page)
+ await operationControl(page,{contactsAvailable:false})
+ await readiness.getByRole('button',{name:'Refresh entries',exact:true}).click();await expect(readiness).toContainText('Unknown contacts are not counted as connected')
+ await expect(readiness).toContainText('App contact not checked')
+ await page.evaluate(()=>{const f=(window as unknown as {tournamentFixture:{operations:{day:EventDay;extraDays:EventDay[]}}}).tournamentFixture.operations;f.day.plan.divisions[1].status='scheduled';f.extraDays[0].plan.divisions[1].status='scheduled'})
+ await readiness.getByRole('button',{name:'Refresh entries',exact:true}).click()
+ await readiness.getByRole('button',{name:'Review waitlist entry',exact:true}).click()
+ await expect(desk).toContainText('published field is locked');await expect(desk.getByRole('heading',{name:'Manage entry',exact:true})).toHaveCount(0)
+ expect(await operationWrites(page)).toBe(0)
+})
+test('competition operations: needs attention entry readiness expands and filters the full entry set locally',async({page})=>{
+ const {readiness}=await openEntryReadiness(page)
+ await page.evaluate(()=>{
+  const f=(window as unknown as {tournamentFixture:{operations:{day:EventDay}}}).tournamentFixture.operations,base=f.day.entries[0]
+  f.day.entries=Array.from({length:40},(_,i)=>({...base,id:'20000000-0000-4000-8000-'+String(i).padStart(12,'0'),name:'Player '+i,one:'Player '+i,status:'waitlisted'}))
+ })
+ await readiness.getByRole('button',{name:'Refresh entries',exact:true}).click();await expect(readiness.locator('[data-entry-ready-row]')).toHaveCount(25)
+ await readiness.getByRole('button',{name:'Show next 25 entries',exact:true}).click();await expect(readiness.locator('[data-entry-ready-row]')).toHaveCount(41);await expect(readiness.locator('[data-entry-ready-row]').nth(25)).toBeFocused()
+ await readiness.getByText('Filter entries',{exact:false}).click();await readiness.getByLabel('Division',{exact:true}).selectOption('tiq-native-division-10000000-0000-4000-8000-000000000099')
+ await expect(readiness.locator('[data-entry-ready-row]')).toHaveCount(1);await expect(readiness).toContainText('Alex / Sam');expect(await operationWrites(page)).toBe(0)
+})
+test('competition operations: needs attention entry readiness shortcut retains its exact division and issue',async({page})=>{
+ const {readiness,overview}=await openEntryReadiness(page)
+ await readiness.getByRole('button',{name:'Back to all divisions',exact:true}).click()
+ const attention=overview.getByRole('region',{name:'Tournament needs attention'})
+ await expect(attention.getByRole('button',{name:/Review waitlist \(1\)/})).toBeVisible()
+ await attention.getByRole('button',{name:/Review waitlist \(1\)/}).click()
+ await expect(readiness.getByLabel('Division',{exact:true})).toHaveValue('tiq-native-division-10000000-0000-4000-8000-000000000099')
+ await expect(readiness.getByLabel('Entry follow-up',{exact:true})).toHaveValue('waitlist')
+ await expect(readiness.locator('[data-entry-ready-row]')).toHaveCount(1);await expect(readiness).toContainText('Alex / Sam')
+ expect(await operationWrites(page)).toBe(0)
+})
 async function openEntryDesk(page:Page,width=390){
  await page.setViewportSize({width,height:720});const plan=await operationsPlan(page)
  if(width===390)await page.addStyleTag({content:':root{font-size:16px!important}'})
