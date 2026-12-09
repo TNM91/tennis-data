@@ -86,7 +86,10 @@ registerNotificationStatusCases(useFirstPartyNavigation)
 registerMatchUpdateReturnCases(useFirstPartyNavigation)
 registerMatchResumeCases(useFirstPartyNavigation)
 registerPracticeCourtCases(useFirstPartyNavigation)
-registerPracticeCompletionCases(useFirstPartyNavigation)
+// Keep the long completion/share journeys in the existing practice lane.
+test.describe('Practice completion and coach sharing',{tag:coachPracticeNavigationTag},()=>{
+ registerPracticeCompletionCases(useFirstPartyNavigation)
+})
 registerFeedbackHistoryCases(useFirstPartyNavigation)
 registerCourtCoachCueCases(useFirstPartyNavigation)
 registerPackPracticeFocusCases(useFirstPartyNavigation)

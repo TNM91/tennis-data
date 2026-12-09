@@ -37,6 +37,10 @@ The limit change preserves the same commands, test selection, per-test deadlines
 
 ## Native iPhone browser checks
 
+### Practice navigation balance
+
+Android Event Day candidate `47c2c40f` passed nineteen release gates. Its third general Safari shard reached the unchanged 25-minute cap twice, after 128/132 and 130/132 passing cases, with no assertion failures. The first run spent roughly six minutes in nineteen practice-completion/share journeys; the existing practice lane finished in 10m27s. Those nineteen cases now use the existing practice tag and lane. Keep the same eight Safari lanes, one worker per lane, all test cases and individual deadlines, the 25-minute navigation cap, and unfiltered Chromium coverage. This adds no job, runner tier, deployment or production traffic. Verify the discovered all/general/practice sets before the next complete candidate run; listing proves selection, while the release run proves execution.
+
 Captain tools, league competition browsing, Match Day readiness and tournaments run in four independent browser jobs. Each keeps both phone engines and the same CI worker settings. League, readiness and tournament jobs build their own local app bundle before reading its styles. Their synthetic fixtures intercept external services; the split adds no production test traffic.
 
 The Match Day readiness job also runs the schedule-confirmation link and connected captain/player API/SQL suites. Both reuse its browser install, synthetic identities and blocked external requests. Those two suites add no further runner setup, production requests or recurring work. They originally ran with league browsing: its earlier 11m44s runtime left room for the additional 30 link cases and 12 connected cases. Keep the existing 20-minute job caps and inspect each complete candidate's measured runtime. Synthetic screenshots retain the existing three-day retention and image patterns; the original competition image artifact stays intact.
