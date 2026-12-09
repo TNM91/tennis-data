@@ -2,6 +2,7 @@ import { test,expect } from '@playwright/test'
 import { build } from 'esbuild'
 import { readFile } from 'node:fs/promises'
 import path from 'node:path'
+import {scopeNativeStyles} from '../../mobile/scripts/style-scope.mjs'
 
 const origin='http://127.0.0.1:4259',prefix='/__google-events/'
 let javascript='',stylesheet=''
@@ -17,7 +18,8 @@ test.beforeAll(async()=>{
     },
   }]})
   javascript=result.outputFiles.find(file=>file.path.endsWith('.js'))!.text
-  stylesheet=(await Promise.all(['style.css','website-ui.css','app.css','website-parity.css','app-atmosphere.css','premium-surfaces.css'].map(file=>readFile('mobile/bundled/'+file,'utf8')))).join('\n')
+  const styles=await Promise.all(['mobile/src/style.css','mobile/generated/website-ui.css','mobile/src/website-parity.css','mobile/src/app-atmosphere.css','mobile/src/premium-surfaces.css','mobile/src/google-memberships.css'].map(file=>readFile(file,'utf8')))
+  stylesheet=[scopeNativeStyles(styles[0]),styles[1],result.outputFiles.find(file=>file.path.endsWith('.css'))?.text??'',...styles.slice(2)].join('\n')
 })
 test.beforeEach(async({page})=>{
   await page.route('**/*',route=>{
