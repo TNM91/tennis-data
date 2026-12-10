@@ -156,6 +156,25 @@ it('resolves tournament sides from the actual draw and refuses client-provided s
  expect((await ackGet(new Request(url))).status).toBe(200)
  expect(rpc).toHaveBeenLastCalledWith('native_schedule_acknowledgement',expect.objectContaining({p_actor:owner,p_scope:{version:data.updated_at,sides:['A','B']}}))
 })
+it('opens the verified owner private Sandbox confirmation and preserves the SQL access decision',async()=>{
+ signedIn()
+ const url='https://example.test/api/mobile/first-party/competitions/acknowledgement?source=tournament&resource='+division+':r1-m1'
+ const data={...raw().plan.divisions[0],event_id:'tiq-native-event-'+event,is_public:false,native_purchase_environment:'Sandbox',created_by_user_id:owner,updated_at:'2099-06-01T12:00:00Z'}
+ const query={select:vi.fn().mockReturnThis(),eq:vi.fn().mockReturnThis(),maybeSingle:()=>result(data)}
+ from.mockReturnValue(query)
+ rpc.mockReturnValueOnce(result({...confirmation(),source:'tournament',resource:division+':r1-m1',manager:true,canAcknowledge:false}))
+ expect((await ackGet(new Request(url))).status).toBe(200)
+ expect(rpc).toHaveBeenLastCalledWith('native_schedule_acknowledgement',expect.objectContaining({p_actor:owner,p_scope:{version:data.updated_at,sides:['A','B']}}))
+ rpc.mockReturnValueOnce(result({code:'missing'}))
+ const denied=await ackGet(new Request(url));expect(denied.status).toBe(404);expect(await denied.text()).not.toContain('groups')
+})
+for(const [environment,actor] of [['Sandbox',event],['Production',owner]])it('keeps inaccessible private tournament confirmations closed: '+environment,async()=>{
+ signedIn()
+ const url='https://example.test/api/mobile/first-party/competitions/acknowledgement?source=tournament&resource='+division+':r1-m1'
+ const data={...raw().plan.divisions[0],event_id:'tiq-native-event-'+event,is_public:false,native_purchase_environment:environment,created_by_user_id:actor,updated_at:'2099-06-01T12:00:00Z'}
+ from.mockReturnValue({select:vi.fn().mockReturnThis(),eq:vi.fn().mockReturnThis(),maybeSingle:()=>result(data)})
+ expect((await ackGet(new Request(url))).status).toBe(404);expect(rpc).not.toHaveBeenCalled()
+})
 it('allows paid native league owners without requiring a Pro subscription, while checking actual ownership',async()=>{
  signedIn();reviewed.mockResolvedValueOnce(null)
  expect((await delayGet(new Request(delayUrl))).status).toBe(403)
