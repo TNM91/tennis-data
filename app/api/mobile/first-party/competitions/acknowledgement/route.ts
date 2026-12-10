@@ -24,9 +24,10 @@ async function handle(request:Request){
   const db=accountClient(key),scope:Record<string,unknown>={}
   if(selection.source==='tournament'){
    const [division,match]=selection.resource.split(':')
-   const row=await db.from('tiq_tournaments').select('id,event_id,is_public,status,format,entrants,results,schedule,updated_at,name').eq('id',division).eq('is_public',true).maybeSingle().retry(false)
+   const row=await db.from('tiq_tournaments').select('id,event_id,is_public,native_purchase_environment,created_by_user_id,status,format,entrants,results,schedule,updated_at,name').eq('id',division).maybeSingle().retry(false)
    if(row.error)return fail('unavailable')
-   if(!row.data||!row.data.event_id)return fail('missing')
+   if(!row.data||!row.data.event_id||row.data.is_public!==true&&
+    !(row.data.is_public===false&&row.data.native_purchase_environment==='Sandbox'&&row.data.created_by_user_id===account.user.id))return fail('missing')
    const resolved=nativeTournamentDraw(row.data).matches.find(item=>item.id===match)
    if(!resolved)return fail('missing')
    scope.version=row.data.updated_at;scope.sides=[resolved.a,resolved.b]
