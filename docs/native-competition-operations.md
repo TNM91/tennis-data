@@ -1,5 +1,17 @@
 # Competition operations
 
+## League confirmation priorities
+
+League coordinators can review schedule confirmations directly in **League overview → Your priorities**. The compact navy summary shows confirmed and unconfirmed contacts, unlinked contacts, and incomplete schedules. Confirmation counts cover complete schedules only; availability, lineups, and scores remain separate. The bounded read covers the next 25 published matches and explicitly labels additional rounds or an unavailable check.
+
+**Needs attention** and **All matches** retain their selection and expanded match count through confirmation review and rescheduling. Each match can open its current confirmations, complete an unfinished schedule, or jump to its loaded match card. Returning with the visible Back action or native Back preserves the overview position and existing schedule filters, including after editing the opened match. A match that leaves the filtered list returns focus to the confirmation heading.
+
+Reminders use the existing recipient review and Copy/Share flow. The current account, schedule revision, contact, and confirmation status are checked again before export. Opening priorities or reviewing a reminder sends nothing and records no availability or confirmation. Late responses, detached controls, changed accounts, and revoked coordinator access cannot restore an old action.
+
+The client reuses the existing authorized round-confirmation endpoint. It adds one bounded read when checking a coordinator's league, skips that duplicate read when immediately reopening the round sheet, and adds no polling, migration, backend deployment, or service. Brand artwork and Apple’s current review are unchanged. This implementation is prepared locally for the next TestFlight release; it has not been uploaded.
+
+Local verification passed full lint and typechecking, **7,098 unit tests in 1,179 files**, the final **15 focused unit tests**, and the first-party native production bundle. The broader phone regression passed **341 checks** and exposed a duplicate confirmation read in two round-return checks. That request was removed; all **30 final Safari/Chromium checks** passed with the original strict traffic assertions, including both round returns and the additional account-change check. The normal 390px and enlarged-text 320px captures were inspected. Evidence and the original failure logs are retained in `.next/league-confirmation-qa/`, `.next/league-confirmation-regression/`, and `.next/league-confirmation-final/`.
+
 ## TestFlight 385: court rescheduling and reviewed queue return
 
 Build **385** is installable in the usual **T1 / TenAceIQ Internal** group, with Nathan enrolled and beta notes saved. All **20 native release gates** passed on [run 48565959064](https://github.com/TNM91/tennis-data/actions/runs/48565959064) (attempt 1), including **7,067 unit tests in 1,176 files**, lint, complete typechecking and the production build. Completed logs match all **358 tournament executions**, preserving all 334 shipped cases and adding 24. The signed **iphoneos27.2** App Store package matches all **17 tested reference files** and canonical brand assets. The unchanged production API is reused; no API deployment or migration was required. Apple's selected public build remains **379**, with no submission, review or product-page edits. Physical iPhone acceptance remains separate. Evidence: `output/tournament-court-controls-testflight-20261210/release-proof.json` and its package, execution, runtime and TestFlight proofs.

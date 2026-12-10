@@ -2,7 +2,7 @@ import {operationsSend} from './native-operations-transport'
 import {openSandboxEntries} from './sandbox-entries-view'
 import {openScheduleAcknowledgement,type ScheduleRoundReturn} from './schedule-acknowledgement-view'
 import {openWeatherDelay} from './weather-delay-view'
-import type {ScenarioSend} from './captain-scenarios-data'
+import {scenarioOwner,type ScenarioSend} from './captain-scenarios-data'
 import type {SupabaseClient} from '@supabase/supabase-js'
 import {publicCompetitionOwner,type CompetitionSnapshot,type CompetitionScope} from '../../lib/native-competitions-contract'
 import type {OfficeDetail,OfficeResult} from '../../lib/native-league-office-contract'
@@ -14,6 +14,8 @@ import {entryStatusLabel,openLeagueEntry} from './league-entry-view'
 import {openLeagueDecisions} from './league-decisions-view'
 import {openLeagueEntryContacts} from './league-entry-contacts-view'
 import {leaguePrioritiesHtml,bindLeaguePriorities} from './league-priorities'
+import {loadLeagueConfirmations,emptyLeagueConfirmationView,type LeagueConfirmationView} from './league-confirmations'
+import type {RoundAcknowledgements} from '../../lib/native-schedule-acknowledgement'
 import {leagueRoundReadinessHtml} from './league-round-readiness'
 import {openLeagueSchedule} from './league-schedule-view'
 import {openLeagueScores} from './league-score-view'
@@ -33,7 +35,7 @@ import type {CalendarScorecardSeed} from './personal-match-data'
 import {openLevelUp} from './level-up-view'
 import './match-day.css'
 type View='home'|'fixtures'|'results'|'standings'|'participants'
-type ReturnPosition={scroll:number}&({target:'league'|'league-entry'|'match-day'|'attention-scorecard';id:string}|{target:'registration'|'entry-requests'|'entry-contacts'|'score-queue'}|{target:'round-readiness';round:ScheduleRoundReturn})
+type ReturnPosition={scroll:number}&({target:'league'|'league-entry'|'match-day'|'attention-scorecard'|'confirmation';id:string}|{target:'registration'|'entry-requests'|'entry-contacts'|'score-queue'}|{target:'round-readiness';round:ScheduleRoundReturn})
 const stateLabel=(v:string)=>(({draft:'Draft',registration_open:'Registration open',active:'In season',completed:'Completed',archived:'Past season'} as Record<string,string>)[v]||v.replaceAll('_',' '))
 export function competitionCardsHtml(snapshot:CompetitionSnapshot){
  return snapshot.leagues.length?'<div class="competition-cards">'+snapshot.leagues.map((l,i)=>{
@@ -74,8 +76,10 @@ export function openCompetitions(client:SupabaseClient,owner:string,current:()=>
  let calendarMatchId=calendarEntry?.matchId
  let filters=emptyLeagueFinder(),lists=emptyLeagueListFinder()
  let showFullSchedule=false
+ let priorityMatchReturn:{id:string;scroll:number}|null=null
  let attentionFilter:LeagueAttentionFilter='all'
  let attentionQuery=''
+ let confirmations:RoundAcknowledgements|null=null,confirmationView:LeagueConfirmationView=emptyLeagueConfirmationView()
  let leagueListScroll:number|null=null
  let teamEvidence:ReturnType<typeof openLeagueTeamEvidence>|null=null
  let entry:ReturnType<typeof openLeagueEntry>|null=null
@@ -94,6 +98,12 @@ export function openCompetitions(client:SupabaseClient,owner:string,current:()=>
  const scoreActionsActive=()=>active()&&!busy&&!official&&![samples,scores,scheduler,acknowledgement,delay,teamEvidence,entry,decisions,entryContacts,tournaments,courtDesk].some(tool=>tool?.isOpen())
  const dispose=()=>{if(disposed)return;disposed=true;version++;entryContacts?.dispose();entryContacts=null;samples?.dispose();samples=null;acknowledgement?.dispose();acknowledgement=null;delay?.dispose();delay=null;resultPractice?.dispose();resultPractice=null;official?.remove();official=null;scores?.dispose();scores=null;scheduler?.dispose();scheduler=null;courtDesk?.dispose();courtDesk=null;teamEvidence?.dispose();teamEvidence=null;tournaments?.dispose();tournaments=null;entry?.dispose();entry=null;decisions?.dispose();decisions=null;snapshot=null;dialog.remove();if(current()&&previous?.isConnected)previous.focus({preventScroll:true})}
  const focus=()=>((selected?dialog.querySelector<HTMLElement>('[data-competition-content] h3'):null)??dialog.querySelector<HTMLElement>('h2'))?.focus({preventScroll:true})
+ function returnToPriorities(){
+  if(!scoreActionsActive()||!priorityMatchReturn)return
+  const returning=priorityMatchReturn
+  priorityMatchReturn=null;showFullSchedule=false;view='home';render()
+  restoreListFocus(dialog,dialog.querySelector('[data-league-confirmation-match="'+CSS.escape(returning.id)+'"] [data-competition-schedule-jump]')??dialog.querySelector('[data-league-confirmations-heading]'),returning.scroll)
+ }
  const back=()=>{
   if(!active()){dispose();return true}
   if(samples?.isOpen())return samples.back()
@@ -109,10 +119,11 @@ export function openCompetitions(client:SupabaseClient,owner:string,current:()=>
   if(entry?.isOpen())return entry.back()
   if(decisions?.isOpen())return decisions.back()
   if(entryContacts?.isOpen())return entryContacts.back()
+  if(priorityMatchReturn&&view==='fixtures'){returnToPriorities();return true}
   if(calendarEntry){dispose();return true}
   if(selected){
    const returning:ReturnPosition|undefined=leagueListScroll===null?undefined:{target:'league',id:selected,scroll:leagueListScroll}
-   selected='';view='home';leagueListScroll=null;showFullSchedule=false;attentionFilter='all';attentionQuery=''
+   selected='';view='home';leagueListScroll=null;showFullSchedule=false;priorityMatchReturn=null;attentionFilter='all';attentionQuery='';confirmations=null;confirmationView=emptyLeagueConfirmationView()
    void load(returning)
   }else dispose()
   return true
@@ -183,7 +194,7 @@ export function openCompetitions(client:SupabaseClient,owner:string,current:()=>
    (canReviewEntries?'<button type="button" class="secondary competition-entry-open" data-competition-decisions>Review entry requests</button>':'')+
    (canReviewEntries?'<button type="button" class="secondary competition-entry-open" data-competition-entry-contacts>Review entry contacts</button>':'')+
    (canSchedule&&view==='fixtures'?'<div class="league-scheduler-actions"><button type="button" data-competition-schedule-add>Schedule match</button><button type="button" class="secondary" data-competition-schedule-manage>Manage schedule</button><button type="button" class="secondary" data-competition-delay>Weather delay</button></div>':'')+
-   (view==='home'&&scheduleDetail&&(canReviewScores||canSchedule||canReviewEntries)?leaguePrioritiesHtml(scheduleDetail,competitionScheduleClock(d.league.timeZone).day,{reviews:canReviewScores?pendingReviews:undefined,attention,canSchedule,canReviewEntries,entryReadiness:snapshot?.entryReadiness,canConfirm:canSchedule&&selected.startsWith('tiq-native-league-')}):'')+
+   (view==='home'&&scheduleDetail&&(canReviewScores||canSchedule||canReviewEntries)?leaguePrioritiesHtml(scheduleDetail,competitionScheduleClock(d.league.timeZone).day,{reviews:canReviewScores?pendingReviews:undefined,attention,canSchedule,canReviewEntries,entryReadiness:snapshot?.entryReadiness,canConfirm:canSchedule&&selected.startsWith('tiq-native-league-'),confirmations,confirmationView}):'')+
    (canReviewScores&&view==='home'&&pendingReviews!==undefined?'<section class="competition-match-day-review" aria-label="Score review"><div><h3>Score review</h3><p tabindex="-1" data-score-review-summary>'+
     (pendingReviews===0?'You’re caught up.':pendingReviews===1?'1 scorecard waiting for approval.':pendingReviews+' scorecards waiting for approval.')+
     '</p></div>'+(pendingReviews>0?'<button type="button" data-competition-score-queue>Review scores ('+pendingReviews+')</button>':'')+'</section>':'')+
@@ -212,7 +223,7 @@ export function openCompetitions(client:SupabaseClient,owner:string,current:()=>
   const tournamentLink=dialog.querySelector<HTMLButtonElement>('[data-competition-tournaments]')
   if(tournamentLink)tournamentLink.onclick=()=>{if(tournaments?.isOpen())return;tournaments=openTournaments(client,owner,active,()=>{tournaments=null},send,tournamentLink)}
   dialog.querySelector('[data-competition-back]')?.addEventListener('click',back)
-  dialog.querySelector('[data-competition-refresh]')?.addEventListener('click',()=>{void load(pendingRound?{target:'round-readiness',round:pendingRound,scroll:0}:undefined)})
+  dialog.querySelector('[data-competition-refresh]')?.addEventListener('click',event=>{const button=event.currentTarget as HTMLButtonElement;if(scoreActionsActive()&&button.isConnected&&dialog.contains(button)&&!button.disabled)void load(pendingRound?{target:'round-readiness',round:pendingRound,scroll:0}:undefined)})
   dialog.querySelector<HTMLButtonElement>('[data-competition-samples]')?.addEventListener('click',event=>{
    const button=event.currentTarget as HTMLButtonElement,resource=snapshot?.detail?.league.id
    if(!scoreActionsActive()||!resource||!snapshot?.detail?.league.testMode||!button.isConnected||!dialog.contains(button))return
@@ -228,43 +239,74 @@ export function openCompetitions(client:SupabaseClient,owner:string,current:()=>
    const league=snapshot?.leagues[Number(b.dataset.competitionLeague)]
    if(!league)return
    leagueListScroll=dialog.scrollTop
-   selected=league.id;view='home';filters=emptyLeagueFinder();lists=emptyLeagueListFinder();attentionFilter='all';attentionQuery=''
+   selected=league.id;view='home';filters=emptyLeagueFinder();lists=emptyLeagueListFinder();attentionFilter='all';attentionQuery='';confirmations=null;confirmationView=emptyLeagueConfirmationView()
    dialog.scrollTop=0
    void load()
   }})
   dialog.querySelectorAll<HTMLButtonElement>('[data-competition-view]').forEach(b=>{b.onclick=()=>{
-   showFullSchedule=false
+   showFullSchedule=false;priorityMatchReturn=null
    view=b.dataset.competitionView as View
    render();focus()
   }})
-  const openSchedule=(button:HTMLButtonElement,id='',manage=false,postpone=false,round?:ScheduleRoundReturn)=>{
+  const openSchedule=(button:HTMLButtonElement,id='',manage=false,postpone=false,round?:ScheduleRoundReturn,priority?:ReturnPosition)=>{
    if((!canSchedule&&!(id&&canPostpone))||!active()||busy||!selected||scheduler?.isOpen())return
    const leagueId=selected,openedVersion=version
    scheduler=openLeagueSchedule(client,owner,active,selected,(saved,refresh)=>{
     scheduler=null
     if(!active()||selected!==leagueId||version!==openedVersion)return
-    if(round){
+    if(priority){
+     if(saved||refresh)void load(priority)
+     else restoreListFocus(dialog,button,priority.scroll)
+    }else if(round){
      if(saved||refresh){view='home';void load({target:'round-readiness',round,scroll:0})}
      else openAcknowledgement(button,round.resource,round)
-    }else if(saved){view='fixtures';filters.fixtures=emptyLeagueMatchFilters();showFullSchedule=true;calendarMatchId=saved;void load()}
+    }else if(saved){view='fixtures';if(!priorityMatchReturn)filters.fixtures=emptyLeagueMatchFilters();showFullSchedule=true;calendarMatchId=saved;void load()}
     else if(refresh)void load()
     else button.focus({preventScroll:true})
-   },send,id,manage,postpone,{returnLabel:round?'Back to round':undefined})
+   },send,id,manage,postpone,{returnLabel:priority?'Back to priorities':round?'Back to round':undefined})
   }
   dialog.querySelector<HTMLButtonElement>('[data-competition-schedule-add]')?.addEventListener('click',event=>openSchedule(event.currentTarget as HTMLButtonElement))
   dialog.querySelector<HTMLButtonElement>('[data-competition-schedule-manage]')?.addEventListener('click',event=>openSchedule(event.currentTarget as HTMLButtonElement,'',true))
   dialog.querySelectorAll<HTMLButtonElement>('[data-readiness-schedule]').forEach(button=>{button.onclick=()=>openSchedule(button,button.dataset.readinessSchedule!,false)})
   dialog.querySelector<HTMLButtonElement>('[data-competition-delay]')?.addEventListener('click',click=>{if(!canSchedule||busy||delay?.isOpen()||!selected)return;delay=openWeatherDelay(client,owner,'league',selected,active,send??operationsSend,click.currentTarget as HTMLButtonElement,changed=>{delay=null;if(active()&&changed)void load()})})
-  const openAcknowledgement=(button:HTMLButtonElement,resource:string,position?:ScheduleRoundReturn)=>{
-   if(!active()||busy||!button.isConnected||!dialog.contains(button)||acknowledgement?.isOpen())return
+  const openAcknowledgement=(button:HTMLButtonElement,resource:string,position?:ScheduleRoundReturn,priority?:ReturnPosition)=>{
+   if(!scoreActionsActive()||!button.isConnected||!dialog.contains(button)||button.disabled)return
    const round=position??(pendingRound?.resource===resource?pendingRound:undefined)
    pendingRound=undefined
-   acknowledgement=openScheduleAcknowledgement(client,owner,'league',resource,active,send??operationsSend,button,(id,returning)=>{
+   const leagueId=selected,openedVersion=version,valid=()=>active()&&selected===leagueId&&version===openedVersion
+   const summaryReturn:ReturnPosition|undefined=priority??(view==='home'?{target:'confirmation',id:resource,scroll:dialog.scrollTop}:priorityMatchReturn?{target:'match-day',id:priorityMatchReturn.id,scroll:dialog.scrollTop}:undefined)
+   let scheduling=false
+   acknowledgement=openScheduleAcknowledgement(client,owner,'league',resource,valid,send??operationsSend,button,(id,returning)=>{
+    scheduling=true
     acknowledgement=null
-    if(active()&&canSchedule)openSchedule(button,id,false,false,returning)
-   },{returnLabel:'Back to league',roundReturn:round})
+    if(valid()&&canSchedule)openSchedule(button,id,false,false,returning,priority)
+   },{returnLabel:priority?'Back to priorities':'Back to league',roundReturn:round,onClose:()=>{queueMicrotask(()=>{
+    if(!valid()||scheduling)return
+    acknowledgement=null
+    if(summaryReturn)void load(summaryReturn)
+   })}})
   }
   dialog.querySelector<HTMLButtonElement>('[data-competition-round-ack]')?.addEventListener('click',click=>openAcknowledgement(click.currentTarget as HTMLButtonElement,'round:'+selected))
+  dialog.querySelectorAll<HTMLButtonElement>('[data-league-confirmation]').forEach(button=>{button.onclick=()=>{
+   const id=button.dataset.leagueConfirmation
+   if(id&&confirmations?.round.some(match=>match.resource===id))openAcknowledgement(button,id,undefined,{target:'confirmation',id,scroll:dialog.scrollTop})
+  }})
+  dialog.querySelectorAll<HTMLButtonElement>('[data-league-confirmation-schedule]').forEach(button=>{button.onclick=()=>{
+   const id=button.dataset.leagueConfirmationSchedule
+   if(scoreActionsActive()&&button.isConnected&&dialog.contains(button)&&!button.disabled&&id&&confirmations?.round.some(match=>match.resource===id))openSchedule(button,id,false,false,undefined,{target:'confirmation',id,scroll:dialog.scrollTop})
+  }})
+  dialog.querySelectorAll<HTMLButtonElement>('[data-league-confirmation-filter]').forEach(button=>{button.onclick=()=>{
+   const next=button.dataset.leagueConfirmationFilter
+   if(!scoreActionsActive()||!button.isConnected||!dialog.contains(button)||button.disabled||next!=='all'&&next!=='attention')return
+   const scroll=dialog.scrollTop;confirmationView={filter:next,limit:5};render()
+   restoreListFocus(dialog,dialog.querySelector('[data-league-confirmation-filter="'+next+'"]'),scroll)
+  }})
+  dialog.querySelector<HTMLButtonElement>('[data-league-confirmation-more]')?.addEventListener('click',event=>{
+   const button=event.currentTarget as HTMLButtonElement
+   if(!scoreActionsActive()||!button.isConnected||!dialog.contains(button)||button.disabled)return
+   const scroll=dialog.scrollTop;confirmationView.limit+=5;render()
+   restoreListFocus(dialog,dialog.querySelector('[data-league-confirmation-more]')??dialog.querySelector('[data-league-confirmations-heading]'),scroll)
+  })
   if(!guest&&selected.startsWith('tiq-native-league-')&&(canOpenScores||canSchedule)&&view==='fixtures')dialog.querySelectorAll<HTMLElement>('[data-competition-schedule-match]').forEach(card=>{const id=card.dataset.competitionScheduleMatch;if(!id)return;const button=document.createElement('button');button.type='button';button.className='secondary';button.textContent='Schedule confirmations';button.dataset.scheduleAcknowledgement=id;button.onclick=()=>openAcknowledgement(button,id);card.append(button)})
   const openScore=(button:HTMLButtonElement,id='',fromAttention=false)=>{
    if(!canOpenScores||!scoreActionsActive()||!selected||!button.isConnected||!dialog.contains(button)||button.disabled||button.closest('[hidden]'))return
@@ -369,6 +411,9 @@ export function openCompetitions(client:SupabaseClient,owner:string,current:()=>
    const resultId=sourceResult?.dataset.leagueResultId
    const scoresOpen=sourceResult?.querySelector('details')?.open
    showFullSchedule=!filterLeagueFixtures(scheduleDetail?.fixtures??d.fixtures,filters.fixtures).some(fixture=>fixture.id===id)
+   if(source==='home'&&trigger.closest('[data-league-confirmation-match]')){
+    priorityMatchReturn={id,scroll:sourceScroll};view='fixtures';render();return
+   }
    view='fixtures'
    render()
    if(!focusCompetitionMatch(dialog,id,()=>{
@@ -440,19 +485,36 @@ export function openCompetitions(client:SupabaseClient,owner:string,current:()=>
    filters[view]=next
    render();dialog.querySelector<HTMLElement>('[data-league-filter-summary]')?.focus()
   })
+  if(priorityMatchReturn&&view==='fixtures'){
+   const returning=priorityMatchReturn
+   if(!focusCompetitionMatch(dialog,returning.id,returnToPriorities,'Back to priorities')){
+    const back=document.createElement('button');back.type='button';back.className='secondary';back.textContent='Back to priorities';back.onclick=returnToPriorities
+    dialog.querySelector('[data-competition-content]')?.prepend(back)
+   }
+  }
   dialog.querySelector('[data-competition-chats]')?.addEventListener('click',()=>{dispose();onChats?.()})
  }
  const load=async(returning?:ReturnPosition,fromSearch=false)=>{
   if(!active())return
-  const attempt=++version;busy=true;snapshot=null;notice='Loading your competition records…';render()
-  try{const result=await loadCompetitions(client,owner,()=>active()&&version===attempt,scope,query,selected,send);if(active()&&version===attempt){snapshot=result;notice=''}}
-  catch{if(active()&&version===attempt)notice='Couldn’t load these competitions. Refresh to try again.'}
+  const attempt=++version,valid=()=>active()&&version===attempt;busy=true;snapshot=null;confirmations=null;notice='Loading your competition records…';render()
+  try{
+   const result=await loadCompetitions(client,owner,valid,scope,query,selected,send)
+   if(valid()){
+    snapshot=result;notice=''
+    if(firstPartyBuild&&!guest&&result.canScheduleMatches===true&&result.detail?.league.id===selected&&selected.startsWith('tiq-native-league-')&&returning?.target!=='round-readiness'){
+     try{const round=await loadLeagueConfirmations(client,owner,selected,valid,send??operationsSend);if(valid())confirmations=round}catch{/* Keep the league usable when the independent confirmation check fails. */}
+     if(valid())await scenarioOwner(client,owner,valid)
+    }
+   }
+  }
+  catch{if(valid()){snapshot=null;confirmations=null;notice='Couldn’t load these competitions. Refresh to try again.'}}
   finally{if(active()&&version===attempt){
    const returningRound=returning?.target==='round-readiness'?returning.round:undefined
    busy=false;render(returningRound)
    const index=returning&&'id' in returning?snapshot?.leagues.findIndex(league=>league.id===returning.id)??-1:-1
    const leagueOpener=index>=0?dialog.querySelector<HTMLElement>('[data-competition-league="'+index+'"]'):null
    const opener=returningRound?dialog.querySelector<HTMLButtonElement>('[data-competition-round-ack]'):
+    returning?.target==='confirmation'?(returning.id.startsWith('round:')?dialog.querySelector<HTMLElement>('[data-competition-round-ack]'):dialog.querySelector<HTMLElement>('[data-league-confirmation="'+CSS.escape(returning.id)+'"]'))??dialog.querySelector<HTMLElement>('[data-league-confirmations-heading]'):
     returning?.target==='attention-scorecard'?leagueAttentionReturnTarget(dialog,returning.id):
     returning?.target==='match-day'?dialog.querySelector<HTMLElement>('[data-competition-match-day="'+CSS.escape(returning.id)+'"]')??dialog.querySelector<HTMLElement>('[data-competition-schedule-match="'+CSS.escape(returning.id)+'"]'):
     returning?.target==='score-queue'?dialog.querySelector<HTMLElement>('[data-competition-score-queue]')??dialog.querySelector<HTMLElement>('[data-score-review-summary]'):
