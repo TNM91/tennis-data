@@ -43,7 +43,13 @@ The limit change preserves the same commands, test selection, per-test deadlines
 
 ## Native iPhone browser checks
 
-### Court view across divisions — source candidate
+### TestFlight 384: court view delivery
+
+The exact candidate passed all **20 native gates** on [run 48449884829](https://github.com/TNM91/tennis-data/actions/runs/48449884829) (attempt 1), including **7,064 tests in 1,176 files**, full lint/typechecking and the production build. Completed tournament logs match the **334** selected executions and the Safari groups of **24 entry**, **24 court** and **41 result/attention** cases. The three Safari assessment/Event Day jobs took **1031/1500 seconds**, **1028/1500 seconds**, **908/1800 seconds**, with the same cases, assertions, workers, retries and limits. These are candidate observations, not controlled benchmarks or guarantees.
+
+No new API or Vercel deployment was required; the unchanged verified production dependency was confirmed and reused. TestFlight **384** is assigned to T1 with beta notes saved. The signed seventeen-file App Store payload matches the tested reference. Apple's selected build remains **379**, with no review or metadata edits. Evidence: `output/tournament-courts-testflight-20261209/release-proof.json`, `tournament-execution-proof.json` and `ci-runtime-note.json`.
+
+### Court view coverage and source planning
 
 The complete tournament listing retains all **316** previous executions and adds eighteen for Court view, for **334** total: **78 draw** and **89 Event Day** cases per engine. The three Safari Event Day groups are **24 entry**, **24 court** and **41 result/attention** cases. Retention and partition checks prove the selected sets complete and disjoint. The nine new journeys per engine use the existing result/attention lane, with all twenty gates, workers, retries, assertions and deadlines retained.
 

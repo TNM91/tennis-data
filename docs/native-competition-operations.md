@@ -1,6 +1,10 @@
 # Competition operations
 
-## Source candidate: court view across divisions
+## TestFlight 384: court view across divisions
+
+Build **384** is installable in the usual **T1 / TenAceIQ Internal** group, with Nathan enrolled and beta notes saved. All **20 native release gates** passed on [run 48449884829](https://github.com/TNM91/tennis-data/actions/runs/48449884829) (attempt 1), including **7,064 unit tests in 1,176 files**, lint, typechecking and the production build. Completed logs match all **334 tournament executions**, retaining all 316 previous cases and eighteen new ones. The signed **iphoneos27.2** App Store package matches all **17 tested reference files** and the canonical brand assets. The existing verified API is reused; no API deployment, migration, permission or service change was needed. Apple's selected public build remains **379**, with no review or product-page edits. Physical iPhone acceptance remains separate. Evidence: `output/tournament-courts-testflight-20261209/release-proof.json`, plus its package, execution, runtime and TestFlight proofs.
+
+
 
 **Tournament Desk → Draw & courts → Event day & entries → All divisions → Courts** groups recorded court activity and the next assigned matches across published divisions. Each court uses a rounded navy surface, the shared royal-blue lines, white player names, and lime accents for recorded activity and primary reviewed actions. Compact dates, complete doubles names and 44px minimum controls keep the view usable on small phones. Matches and Courts share the same compact navigation rather than introducing a separate dashboard theme.
 
@@ -12,7 +16,7 @@ Court calls and starts open the existing explicit review. Results and incomplete
 
 This native-only addition reuses the deployed owner-authorized overview API. Switching views, searching and expanding add no requests. Refreshing or returning directly to Courts uses the existing operations read without requesting the optional entry-contact lookup. There is no API change, migration, polling, notification producer, new service, purchase or access grant. The current public App Store review remains separate from beta distribution.
 
-Local verification passed **25 focused unit tests**, focused lint/typechecking and the explicit iOS App Store bundle. All **18 new phone workflows** passed on Chromium and Safari; **six final layout/expansion checks** verified compact 390px controls, enlarged 320px text, mixed court names, complete local filtering and aligned control baselines. Actual captures were inspected. The initial browser-cache setup error and subsequent mixed-name fixture assumption are preserved. All original workers, retries, assertions and deadlines remain. Full hosted release gates are still required before distribution. Evidence: `output/tournament-courts-20261209/`.
+Local verification passed **25 focused unit tests**, focused lint/typechecking and the explicit iOS App Store bundle. All **18 new phone workflows** passed on Chromium and Safari; **six final layout/expansion checks** verified compact 390px controls, enlarged 320px text, mixed court names, complete local filtering and aligned control baselines. Actual captures were inspected. The initial browser-cache setup error and subsequent mixed-name fixture assumption are preserved. All original workers, retries, assertions and deadlines remain. Those local checks preceded the complete hosted gates and TestFlight 384 delivery recorded above. Evidence: `output/tournament-courts-20261209/`.
 
 ## TestFlight 383: Tournament entry readiness
 
