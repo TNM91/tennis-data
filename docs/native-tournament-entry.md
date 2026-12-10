@@ -52,7 +52,13 @@ Coverage includes 320px enlarged text and 390px layouts in Chromium/WebKit, expl
 
 Local verification covered **24 phone-browser cases** in Chromium/WebKit: 22 player/My Event journeys and two explicit tournament-alert journeys. The first hosted candidate caught a removed-match alert message regression; the corrected source preserves the specific unavailable-match message and passed the same assertions in both engines, followed by the complete release gates. No assertions, retries, workers or deadlines were relaxed. Earlier local scan timeouts and the superseded CI run are retained in the evidence archive; the final hosted unit run is fully green.
 
-## Unreleased: tournament schedule confirmations
+## TestFlight 387: tournament schedule confirmations
+
+Build **387** is installable in the usual **T1 / TenAceIQ Internal** group, with Nathan enrolled and beta notes saved. Client source `e65bda2f93435acadc82668bcef1c31d75366352` passed all **20 native release gates**, including **7,086 unit tests in 1,178 files**, lint/typechecking and the production build. Completed logs match **382 tournament executions**, retaining all 370 shipped cases and adding 12. The signed **iphoneos27.2** App Store package matches all **17 tested reference files** and canonical brand assets.
+
+Migrations `20261210000100` and `20261210000200` were applied atomically with exact source/history verification and service-only grants. The bounded live smoke used an existing private fixture, with no customer writes. It caught the older individual-confirmation lookup excluding private divisions and an Apple-only payment guard. The repair preserves owner, participant, schedule and refund checks, reuses the desk's verified Google workspace lookup, and passed **55 focused checks** plus all **six backend gates** on [run 48628832728](https://github.com/TNM91/tennis-data/actions/runs/48628832728). Two related commits shipped through normal Git production deployments; no preview or manual duplicate was created. Apple's selected review build remains **379**, with no submission or product-page edits. Physical iPhone acceptance remains separate. Evidence: `output/tournament-confirmations-testflight-20261210/release-proof.json`.
+
+### Tournament schedule confirmations
 
 All divisions → Needs attention now includes schedule-confirmation counts and match follow-ups. The four states are **Confirmed**, **Not confirmed**, **Needs reconfirmation**, and **No linked contact**. Counts are per player or pair in complete, resolved schedules awaiting play; called, on-court, finished and unresolved matches are excluded. Confirmation means the current schedule was seen, independently of availability and check-in. An unavailable or incomplete lookup never becomes a zero count.
 
@@ -66,4 +72,4 @@ Local evidence is under `output/tournament-confirmations-20261210/`. The isolate
 
 Local verification passed **7,086 unit tests in 1,178 files**, full lint/typechecking, the first-party App Store bundle, and **40 focused browser executions**: 12 new confirmation journeys and 28 tournament/player-schedule regressions across Chromium and WebKit. Four layout journeys were repeated after the final alignment refinement. A Safari journey hit its unchanged time limit during concurrent broad checks; the isolated acceptance run passed all 12 cases without adding retries or raising deadlines. No live database or member data was used.
 
-This batch is **not deployed**. Release requires applying `20261210000100_native_tournament_confirmations.sql`, shipping the API through the normal verified Git deployment path, then running required native gates and signing/assigning a new TestFlight build to T1. Keep Apple's selected build and current review unchanged. Build 386 remains the delivered testing build until that release is completed.
+This batch is delivered in TestFlight **387** after both migrations, API deployment and live confirmation-handoff checks. The usual T1 group is assigned; Apple's current review remains unchanged.
