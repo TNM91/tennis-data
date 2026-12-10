@@ -287,3 +287,12 @@ From October 30, 2026, new tables in `public` do not inherit Data API grants aut
 - Keep private and service-only tables private. Do not copy a blanket `anon` or `authenticated` CRUD grant across the schema.
 - Check `service_role` access explicitly for server APIs and collectors, and sequence permissions when a caller inserts through an identity/serial sequence.
 - Validate newly created tables with their actual API role after a reset or migration. Legacy migrations relying on inherited grants need a role-by-role audit before a fresh environment is treated as ready.
+
+
+### TestFlight 386: player schedule confirmations
+
+The final corrected source passed all **20 release gates** on [run 48593526213](https://github.com/TNM91/tennis-data/actions/runs/48593526213), including **7,080 unit tests in 1,177 files**, full lint/typechecking and the production build. Completed tournament logs match **370 executions**: 156 draw cases across both engines, 107 Chromium Event Day cases, and Safari groups of **24 entry**, **30 court/player-schedule**, and **53 result/attention** cases. The six new journeys use the existing court lane; the full selection remains complete and disjoint. All cases, assertions, workers, retries and deadlines remain.
+
+Safari assessment/Event Day job runtimes were **1011/1500 seconds**, **1479/1500 seconds**, **1052/1800 seconds**. The court/player-schedule lane used **1479/1500 seconds**, leaving **21 seconds**. Rebalance the semantic groups before adding more coverage there; reuse the passing release artifact for this delivery. These are observations, not controlled benchmarks.
+
+The signed **iphoneos27.2** package matches all seventeen tested reference files and canonical brand assets. Build **386** is assigned to the usual T1 group, with Nathan enrolled and beta notes saved. No API deployment or migration was needed. Apple's selected public build remains **379**, with no review or product-page edits. The superseded candidate and its explicit-alert fix are retained separately from the passing final-source evidence. Evidence: `output/player-schedule-testflight-20261210/release-proof.json`, `tournament-execution-proof.json` and `ci-runtime-note.json`.
