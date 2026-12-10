@@ -340,6 +340,92 @@ for(const lost of ['before','after'] as const)test(`competition operations: need
  expect(writes.operations.control.writes).toHaveLength(lost==='before'?2:1);expect(new Set(writes.operations.control.writes.map(w=>w.request)).size).toBe(1);expect(writes.operations.control.writes.every(w=>w.action==='court'&&w.status==='queued'&&w.match==='r1-m2')).toBe(true);expect(writes.state.planWrites).toHaveLength(0)
 })
 
+async function openTournamentConfirmations(page:Page,width=390){
+ const setup=await openOrganizerTournamentQueue(page,width)
+ await page.evaluate(()=>{
+  const f=(window as unknown as {tournamentFixture:{operations:{day:EventDay;extraDays:EventDay[];control:Record<string,unknown>}}}).tournamentFixture.operations,day=f.day
+  day.plan.divisions[0].name='Adult singles';day.plan.divisions[0].pending=0;day.calls=[];day.plan.matches=[day.plan.matches[0]]
+  const extra=structuredClone(day),id='tiq-native-division-10000000-0000-4000-8000-000000000099'
+  extra.plan.division=id;extra.plan.divisions=[{...day.plan.divisions[0],id,name:'Mixed doubles'}]
+  extra.plan.matches=[{...day.plan.matches[0],a:'Riley Ace / Sam Volley',b:'Drew Return / Taylor Net',court:'Court 6'}]
+  extra.entrants=extra.plan.matches.flatMap(m=>[m.a,m.b]);extra.arrivals=extra.entrants.map(name=>({name,checkedIn:true}));extra.entries=[]
+  const divisions=[day.plan.divisions[0],extra.plan.divisions[0]];day.plan.divisions=divisions;extra.plan.divisions=divisions;f.extraDays.push(extra)
+  Object.assign(f.control,{confirmationOverview:true,confirmationStates:{[day.plan.division+':r1-m1']:['changed','unlinked'],[id+':r1-m1']:['confirmed','pending']}})
+ })
+ await setup.desk.getByRole('button',{name:'All divisions',exact:true}).click()
+ const overview=page.getByRole('dialog',{name:'All divisions',exact:true}),attention=overview.getByRole('region',{name:'Tournament needs attention'})
+ await expect(attention).toContainText('2 items')
+ return {...setup,overview,attention,summary:overview.getByRole('group',{name:'Schedule confirmation summary',exact:true})}
+}
+
+for(const width of [320,390])test(`tournament confirmations: current counts, reviewed reminders and return focus at ${width}px`,async({page},info)=>{
+ const {overview,attention,summary}=await openTournamentConfirmations(page,width)
+ for(const label of ['Confirmed','Not confirmed','Needs reconfirmation','No linked contact'])await expect(summary.locator('dl>div').filter({has:page.getByText(label,{exact:true})}).locator('dd')).toHaveText('1')
+ expect(await summary.evaluate(e=>({background:getComputedStyle(e).backgroundColor,border:getComputedStyle(e).borderRadius}))).toEqual({background:'rgba(0, 0, 0, 0)',border:'0px'})
+ await overview.evaluate(e=>{e.scrollTop=0});await info.attach('confirmation-overview-top-'+width,{body:await page.screenshot({fullPage:true}),contentType:'image/png'})
+ await overview.getByText('Filter matches',{exact:true}).click();await overview.getByLabel('Find a player or court').fill('Court 6')
+ const shortcut=attention.getByRole('button',{name:/Review schedule reconfirmation/});await shortcut.click()
+ const detail=page.getByRole('dialog',{name:'Schedule confirmations',exact:true})
+ await expect(detail).toContainText('Morgan Serve vs Casey Court');await expect(detail).toContainText('Northside Tennis · Court 1')
+ await detail.getByRole('button',{name:/Review reminder for Morgan Serve/}).click()
+ await expect(detail.locator('pre')).toContainText('Court: Court 1');await expect(detail.locator('pre')).toContainText('Open and confirm in TenAceIQ')
+ await detail.getByRole('button',{name:'Back to confirmations',exact:true}).click()
+ await detail.getByRole('button',{name:'Back to all divisions',exact:true}).click()
+ await expect(overview.getByLabel('Find a player or court')).toHaveValue('Court 6');await expect(shortcut).toBeFocused()
+ await expect(overview).toHaveJSProperty('scrollWidth',await overview.evaluate(e=>e.clientWidth))
+ await info.attach('confirmation-overview-'+width,{body:await page.screenshot({fullPage:true}),contentType:'image/png'})
+ expect(await operationWrites(page)).toBe(0);expect(await page.evaluate(()=>(window as unknown as {tournamentFixture:{operations:{control:{ackWrites:number}}}}).tournamentFixture.operations.control.ackWrites)).toBe(0)
+})
+
+test('tournament confirmations: unknown lookup and revoked overview clear counts and detached actions',async({page})=>{
+ const {overview,attention,summary}=await openTournamentConfirmations(page)
+ await attention.getByRole('button',{name:/Review schedule reconfirmation/}).evaluate(button=>Object.assign(window,{oldConfirmationShortcut:button}))
+ await operationControl(page,{confirmationAvailable:false});await overview.getByRole('button',{name:'Refresh',exact:true}).click()
+ await expect(summary).toContainText('Confirmations unavailable');await expect(summary.locator('dd')).toHaveCount(0)
+ await expect(attention.getByRole('button',{name:/Review schedule/})).toHaveCount(0)
+ await page.evaluate(()=>(window as unknown as {oldConfirmationShortcut:HTMLButtonElement}).oldConfirmationShortcut.click())
+ await expect(page.getByRole('dialog',{name:'Schedule confirmations',exact:true})).toHaveCount(0)
+ await operationControl(page,{overviewFail:true});await overview.getByRole('button',{name:'Refresh',exact:true}).click()
+ await expect(attention).toHaveCount(0);await expect(overview).toContainText('Couldn’t check all divisions');expect(await operationWrites(page)).toBe(0)
+})
+
+test('tournament confirmations: exact cross-division match opens without writing or confirming',async({page})=>{
+ const {desk,attention}=await openTournamentConfirmations(page)
+ await attention.getByRole('button',{name:/Review schedule confirmations \(1\).*Mixed doubles/}).click()
+ const detail=page.getByRole('dialog',{name:'Schedule confirmations',exact:true})
+ await expect(detail).toContainText('Riley Ace / Sam Volley vs Drew Return / Taylor Net');await expect(detail).toContainText('Court 6')
+ await detail.getByRole('button',{name:'Open match',exact:true}).click()
+ await expect(detail).toHaveCount(0);await expect(desk.locator('[data-desk-match="r1-m1"]')).toContainText('Riley Ace / Sam Volley')
+ await expect(desk.locator('[data-desk-match="r1-m1"] [data-desk-match-arrival],[data-desk-match="r1-m1"] [data-desk-result],[data-desk-match="r1-m1"] [data-desk-call],[data-desk-match="r1-m1"] [data-desk-schedule]').first()).toBeFocused()
+ expect(await operationWrites(page)).toBe(0)
+})
+
+test('tournament confirmations: reminders recheck a reschedule before copying and refresh on return',async({page})=>{
+ const {overview,attention}=await openTournamentConfirmations(page)
+ await page.evaluate(()=>{Object.assign(window,{confirmationCopies:[] as string[]});Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async(text:string)=>(window as unknown as {confirmationCopies:string[]}).confirmationCopies.push(text)}})})
+ await attention.getByRole('button',{name:/Review schedule reconfirmation/}).click()
+ const detail=page.getByRole('dialog',{name:'Schedule confirmations',exact:true})
+ await detail.getByRole('button',{name:/Review reminder for Morgan Serve/}).click()
+ await page.evaluate(()=>{const day=(window as unknown as {tournamentFixture:{operations:{day:EventDay}}}).tournamentFixture.operations.day;day.plan.matches[0].time='14:30';day.plan.matches[0].court='Court 8';day.plan.revision='2'.repeat(32);day.revision=day.plan.revision})
+ await detail.getByRole('button',{name:'Copy message',exact:true}).click()
+ expect(await page.evaluate(()=>(window as unknown as {confirmationCopies:string[]}).confirmationCopies)).toEqual([])
+ await expect(detail).toContainText('Court 8');await expect(detail.locator('pre')).toHaveCount(0)
+ await detail.getByRole('button',{name:'Back to all divisions',exact:true}).click()
+ await expect(overview).toContainText('Needs reconfirmation');expect(await operationWrites(page)).toBe(0)
+})
+
+test('tournament confirmations: Back ignores a late confirmation read without losing the overview',async({page})=>{
+ const {overview,attention}=await openTournamentConfirmations(page)
+ await operationControl(page,{hold:true});await attention.getByRole('button',{name:/Review schedule reconfirmation/}).click()
+ await expect.poll(()=>page.evaluate(()=>(window as unknown as {tournamentFixture:{operations:{control:{waiting:number}}}}).tournamentFixture.operations.control.waiting)).toBe(1)
+ await operationControl(page,{hold:false})
+ await page.evaluate(()=>(window as unknown as {tournamentFixture:{back:()=>void}}).tournamentFixture.back())
+ await page.evaluate(()=>(window as unknown as {tournamentFixture:{operations:{control:{release:()=>void}}}}).tournamentFixture.operations.control.release())
+ await expect(page.getByRole('dialog',{name:'Schedule confirmations',exact:true})).toHaveCount(0)
+ await expect(overview).toBeVisible();await expect(attention.getByRole('button',{name:/Review schedule reconfirmation/})).toBeFocused()
+ expect(await operationWrites(page)).toBe(0)
+})
+
 async function openTournamentAttention(page:Page,width=390){
  const setup=await openOrganizerTournamentQueue(page,width)
  await page.evaluate(()=>{

@@ -3431,6 +3431,15 @@ body[data-screen] :is(.captain-home>select,.match-center-players select):focus-v
 .event-day-list>li>button { min-block-size:44px;margin:0; }
 .tournament-overview-dialog .competition-hero h2 { margin-block:6px!important;font-size:1.5rem!important;line-height:1.25; }
 .tournament-overview-dialog .competition-hero { margin-block:8px 12px; }
+.tournament-confirmation-progress { margin-block:12px 16px;padding-block:12px;border-block:1px solid var(--premium-line);background:transparent; }
+.tournament-confirmation-progress h4 { margin:0 0 6px;font-size:1rem; }
+.tournament-confirmation-progress dl { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 16px;margin:12px 0; }
+.tournament-confirmation-progress dl>div { display:flex;align-items:baseline;justify-content:space-between;gap:8px;min-inline-size:0; }
+.tournament-confirmation-progress dt { margin:0;color:var(--premium-copy);font-size:.8125rem;line-height:1.4;overflow-wrap:anywhere; }
+.tournament-confirmation-progress dd { flex:none;margin:0;font-size:1.05rem;line-height:1.2;font-weight:700;font-variant-numeric:tabular-nums;color:var(--premium-white); }
+.tournament-confirmation-progress dl>div:first-child dd { color:var(--premium-lime); }
+.tournament-confirmation-progress p { margin-block:6px; }
+@media(max-width:360px) { .tournament-confirmation-progress dl { grid-template-columns:minmax(0,1fr); } }
 .tournament-overview-dialog .tournament-overview-switch { display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:4px;margin-block:12px;border:1px solid var(--premium-line);border-radius:var(--premium-control-radius);background:var(--premium-inset); }
 .tournament-overview-switch button.secondary { min-block-size:44px;margin:0!important;padding:8px!important;border:0!important;background:transparent;font-size:.875rem!important; }
 .tournament-overview-dialog section.tournament-courts { display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,9rem),1fr));column-gap:10px;row-gap:12px;align-items:end;min-inline-size:0;margin:0;padding:0;border:0;border-radius:0;background:transparent;box-shadow:none;color:var(--premium-white); }

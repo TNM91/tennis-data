@@ -10,7 +10,7 @@ it('divides tournament cases into complementary draw and event-day groups',()=>{
  const draw=tournamentGroupFilters('draw'),day=tournamentGroupFilters('event-day')
  expect(draw.grep).toBeUndefined();expect(day.grepInvert).toBeUndefined()
  for(const title of ['competition operations: reviewed call','organizer tournament queue: filter','match check-in: doubles','queue scheduling: exact match','event day result: retirement','Tournament Desk publishes a draw','a player enters a tournament']){
-  const eventDay=/^(competition operations|organizer tournament queue|match check-in|queue scheduling|player match schedule|event day result):/.test(title)
+  const eventDay=/^(competition operations|organizer tournament queue|match check-in|queue scheduling|player match schedule|tournament confirmations|event day result):/.test(title)
   const full='mobile-webkit mobile-tournaments.e2e.ts '+title
   expect(day.grep!.test(full),title).toBe(eventDay)
   expect(draw.grepInvert!.test(full),title).toBe(eventDay)
@@ -19,6 +19,14 @@ it('divides tournament cases into complementary draw and event-day groups',()=>{
 
 it('rejects unknown or blank groups instead of silently dropping coverage',()=>{
  for(const group of ['','event-day ','other'])expect(()=>tournamentGroupFilters(group)).toThrow('Unknown native tournament test group')
+})
+it('moves player schedule cases off the full court lane and places confirmation journeys in the existing results lane',()=>{
+ for(const title of ['player match schedule: current court','tournament confirmations: reminder review']){
+  expect(tournamentGroupFilters('event-day').grep!.test(title)).toBe(true)
+  expect(tournamentGroupFilters('event-day-results').grep!.test(title)).toBe(true)
+  expect(tournamentGroupFilters('event-day-courts').grep!.test(title)).toBe(false)
+  expect(tournamentGroupFilters('event-day-entries').grep!.test(title)).toBe(false)
+ }
 })
 it('assigns entry, court and result/attention journeys exactly once across the existing Safari jobs',()=>{
  const groups=['event-day-entries','event-day-courts','event-day-results'].map(tournamentGroupFilters)

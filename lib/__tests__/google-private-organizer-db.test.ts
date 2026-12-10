@@ -28,6 +28,7 @@ const plan=()=>rpc<RawPlan>('native_tournament_draw_plan($1,$2)',[owner,event])
 
 beforeAll(async () => {
   fixture = await googleOrganizerDb()
+  await fixture.migration('20261210000100_native_tournament_confirmations')
 }, 30000)
 async function setupOwners(){
   vi.stubEnv('GOOGLE_PLAY_LIFECYCLE_ENABLED','true')
@@ -246,6 +247,10 @@ it('opens the paid private tournament, approves an entry and saves its draw, cou
     [owner,event,raw.revision,division.id,match.id,JSON.stringify(slot),[match.a,match.b]])
   expect(nativeTournamentPlan(raw,division.id).plan?.matches[0]).toMatchObject(slot)
   let desk=eventDayFromRaw(await rpc('native_tournament_operations($1,$2)',[owner,event]),owner,event,division.id)
+  const selection=JSON.stringify([{division:division.id,match:match.id,sides:[match.a,match.b]}])
+  expect(await rpc('native_tournament_confirmations($1,$2,$3,$4)',[owner,event,desk.revision,selection]))
+    .toMatchObject({revision:desk.revision,matches:[{division:division.id,match:match.id,groups:[{name:match.a},{name:match.b}]}]})
+  expect(await rpc('native_tournament_confirmations($1,$2,$3,$4)',[other,event,desk.revision,selection])).toEqual({code:'missing'})
   const deskWrite=async(action:Omit<Extract<EventDayWrite,{action:'arrival'}>,'request'|'revision'|'division'>|Omit<Extract<EventDayWrite,{action:'court'}>,'request'|'revision'|'division'>)=>{
     const intent=readEventDayWrite({...action,request:crypto.randomUUID(),revision:desk.revision,division:division.id})
     const current=desk.plan.matches.find(row=>intent.action==='court'&&row.id===intent.match)
