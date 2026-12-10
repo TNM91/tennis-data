@@ -8,7 +8,8 @@ export type TournamentCourtMatch={key:string;division:TournamentOverview['divisi
 export type TournamentCourt={key:string;label:string;active:TournamentCourtMatch[];scheduled:TournamentCourtMatch[];finished:TournamentCourtMatch[];attention:boolean}
 export type TournamentCourtState={date:string;query:string;filter:'all'|'active'|'attention';limit:number;unassignedLimit:number;expanded:Record<string,number>}
 export type TournamentCourtReturn=TournamentCourtState&{court:string;scroll:number}
-export type TournamentCourtAction='review'|'schedule'|'check-in'|'call'|'start'|'result'
+export type TournamentCourtAction='review'|'schedule'|'reschedule'|'queue'|'check-in'|'call'|'start'|'result'
+export type TournamentRescheduleTarget={division:string;match:string;action:'reschedule';revision:string;sides:[string,string];slot:[string,string,string]}
 export type TournamentCourtTarget={kind:'court-match';division:string;revision:string;match:string;action:TournamentCourtAction;expected:{a:string;b:string;date:string;time:string;court:string;phase:string};returnTo:TournamentCourtReturn}
 export const newTournamentCourtState=():TournamentCourtState=>({date:'',query:'',filter:'all',limit:12,unassignedLimit:10,expanded:{}})
 const minute=(m:{date:string;time:string})=>Date.parse(m.date+'T'+m.time+':00Z')/60000
@@ -54,6 +55,27 @@ export function tournamentCourtAction(row:TournamentCourtMatch,court?:Tournament
  return 'review'
 }
 
+export function canRescheduleTournamentCourt(row:TournamentCourtMatch){
+ return row.division.status==='scheduled'&&!row.match.winner&&isCompleteEventSlot(row.match)&&!['called','on_court','finished'].includes(row.match.phase)
+}
+
+export function canReturnTournamentCourtToQueue(row:TournamentCourtMatch){
+ return row.division.status==='scheduled'&&!row.match.winner&&['called','on_court'].includes(row.match.phase)
+}
+
+/** Recheck calls before a move; the database assignment trigger also serializes racing calls. */
+export function tournamentRescheduleGuard(day:EventDay,target:TournamentRescheduleTarget,write?:{revision:string;slot:{date:string;time:string;court:string}|null}){
+ const m=day.plan.matches.find(m=>m.id===target.match)
+ if(day.plan.division!==target.division||!m||m.winner||day.plan.divisions.find(d=>d.id===target.division)?.status!=='scheduled')return 'closed'
+ if(m.a!==target.sides[0]||m.b!==target.sides[1])return 'stale'
+ const slot=[m.date,m.time,m.court]
+ // A lost reply may have applied the exact change already. Confirm it without another write.
+ if(write&&slot.every((value,i)=>value===(write.slot?[write.slot.date,write.slot.time,write.slot.court][i]:'')))return 'saved'
+ if(['called','on_court'].includes(eventMatchPhase(day,m)))return 'active'
+ if(day.plan.revision!==(write?.revision??target.revision)||slot.some((value,i)=>value!==target.slot[i]))return 'stale'
+ return 'ready'
+}
+
 /** A shortcut may open a review/tool only after the exact event, sides, slot and phase are rechecked. */
 export function currentTournamentCourtTarget(day:EventDay,target:TournamentCourtTarget){
  if(day.plan.division!==target.division||day.revision!==target.revision)return false
@@ -61,7 +83,9 @@ export function currentTournamentCourtTarget(day:EventDay,target:TournamentCourt
  if(!m||![m.a===e.a,m.b===e.b,m.date===e.date,m.time===e.time,m.court===e.court,eventMatchPhase(day,m)===e.phase].every(Boolean))return false
  if(target.action==='review')return true
  if(day.plan.divisions.find(d=>d.id===target.division)?.status!=='scheduled'||m.winner)return false
+ if(target.action==='queue')return ['called','on_court'].includes(eventMatchPhase(day,m))
  if(target.action==='schedule')return !isCompleteEventSlot(m)
+ if(target.action==='reschedule')return isCompleteEventSlot(m)&&!['called','on_court'].includes(eventMatchPhase(day,m))
  if(target.action==='check-in')return eventMatchPhase(day,m)==='waiting'&&m.ready!==false&&[m.a,m.b].every(n=>day.entrants.includes(n))&&[m.a,m.b].some(n=>!day.arrivals.some(a=>a.name===n&&a.checkedIn))
  return eventMatchPhase(day,m)===(target.action==='call'?'ready':target.action==='start'?'called':'on_court')
 }

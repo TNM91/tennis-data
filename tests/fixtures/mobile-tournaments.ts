@@ -15,7 +15,7 @@ import {buildSingleEliminationPreview} from '../../lib/tournament-draw'
 import type {TiqTournamentMatchResult} from '../../lib/tiq-tournament-registry'
 import type {TournamentTrophy, TournamentTrophyWrite} from '../../lib/native-tournament-trophy-contract'
 const mode=new URL(location.href).searchParams.get('view')||''
-const state={owner,active:true,offline:false,delay:false,calls:0,planWrites:[] as TournamentPlanWrite[],planReads:[] as (string|null)[],losePlanReply:true,operationsEnabled:false,entryPosts:0,entrySaved:false,entryLostReply:false,entryConflict:false,decisionSaved:false,declined:false,removeEntrant:false,prependStanding:false,removeGroup:false,withholdDraw:false,reorderCards:false,release:()=>{}}
+const state={owner,active:true,offline:false,delay:false,calls:0,planCallRace:false,planWrites:[] as TournamentPlanWrite[],planReads:[] as (string|null)[],losePlanReply:true,operationsEnabled:false,entryPosts:0,entrySaved:false,entryLostReply:false,entryConflict:false,decisionSaved:false,declined:false,removeEntrant:false,prependStanding:false,removeGroup:false,withholdDraw:false,reorderCards:false,release:()=>{}}
 const pass={entry:'approved',court:'1',date:'2026-11-15',time:'10:00',drawUnavailable:false,knockout:false,calendarMissing:false,calendarReads:0,calendarWrites:0,divisionVenue:'',divisionAddress:'',courtStatus:'' as ''|'called'|'on_court',courtStatusAvailable:undefined as boolean|undefined}
 const tournamentDraft = {
  saved: null as SavedTournamentDraft | null, prepared: null as string | null, writes: [] as string[], loseReply: false,
@@ -111,10 +111,16 @@ const send:ScenarioSend=async o=>{
    plan.divisions[0].status='scheduled';plan.revision='2'.repeat(32)
   }else if(write?.action==='slot'){
    if(write.slot?.court==='Court 9')return {status:409,data:{ok:false,scope:'first-party',code:'court'},headers:{},url:o.url}
-   const match=plan.matches.find(match=>match.id===write.match)
-   if(!match)return {status:409,data:{ok:false,scope:'first-party',code:'closed'},headers:{},url:o.url}
-   Object.assign(match,write.slot??{date:'',time:'',court:''})
-   plan.revision='3'.repeat(32)
+   const selected=operations.extraDays.find(day=>day.plan.division===write.division)??operations.day,selectedPlan=selected.plan
+   const match=selectedPlan.matches.find(match=>match.id===write.match)
+   if(!match||match.winner||selectedPlan.divisions.find(d=>d.id===write.division)?.status!=='scheduled')return {status:409,data:{ok:false,scope:'first-party',code:'closed'},headers:{},url:o.url}
+   const same=[match.date,match.time,match.court].every((v,i)=>v===(write.slot?[write.slot.date,write.slot.time,write.slot.court][i]:''))
+   if(!same){
+    if(state.planCallRace){state.planCallRace=false;selected.calls.push({match:match.id,status:'called',a:match.a,b:match.b,slot:[match.date,match.time,match.court].join('|'),version:'race'})}
+    if(selected.calls.some(c=>c.match===match.id&&c.a===match.a&&c.b===match.b&&c.slot===[match.date,match.time,match.court].join('|')&&c.status!=='queued'))return {status:503,data:{ok:false,scope:'first-party',code:'unavailable'},headers:{},url:o.url}
+    if(write.revision!==selectedPlan.revision)return {status:409,data:{ok:false,scope:'first-party',code:'stale'},headers:{},url:o.url}
+    Object.assign(match,write.slot??{date:'',time:'',court:''});selectedPlan.revision='3'.repeat(32)
+   }
    if(state.losePlanReply){state.losePlanReply=false;throw Error('Lost reply')}
   }else if(write?.action==='result'){
    const {outcome,score,side}=write.result
@@ -124,7 +130,7 @@ const send:ScenarioSend=async o=>{
    if(state.losePlanReply){state.losePlanReply=false;throw Error('Lost result reply')}
   }
   data={ok:true,scope:'first-party',owner:state.owner,event:tournamentDraft.events[0].revision,
-   plan:{...(!write?operations.extraDays.find(day=>day.plan.division===u.searchParams.get('division'))?.plan:undefined)??plan,...(publish.privateWorkspace?{testMode:true as const}:{})}}
+   plan:{...operations.extraDays.find(day=>day.plan.division===(write?.division??u.searchParams.get('division')))?.plan??plan,...(publish.privateWorkspace?{testMode:true as const}:{})}}
  }else if(u.pathname.endsWith('/tournaments/publish')){
   publish.lookups.push(u.searchParams.get('event')??'')
   if(!o.data && publish.readFailures>0){publish.readFailures--;throw Error('Checkout temporarily unavailable')}

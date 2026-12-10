@@ -1,5 +1,5 @@
 import type {TournamentOverview} from '../../lib/native-tournament-overview'
-import {newTournamentCourtState,tournamentCourts,tournamentCourtAction,type TournamentCourt,type TournamentCourtMatch,type TournamentCourtReturn,type TournamentCourtState,type TournamentCourtAction} from '../../lib/native-tournament-courts'
+import {newTournamentCourtState,tournamentCourts,tournamentCourtAction,canRescheduleTournamentCourt,canReturnTournamentCourtToQueue,type TournamentCourt,type TournamentCourtMatch,type TournamentCourtReturn,type TournamentCourtState,type TournamentCourtAction} from '../../lib/native-tournament-courts'
 import {tournamentSlotMinutes} from '../../lib/native-tournament-plan-contract'
 import {formatCalendarDay,isValidCalendarDate} from '../../lib/calendar-date'
 import {formatTournamentEventTime,tournamentCourtLabel} from '../../lib/tournament-event-presentation'
@@ -7,7 +7,7 @@ import {tennisMatchScoreText} from '../../lib/tennis-match-result'
 import {html} from './html'
 
 const compactDate=(date:string)=>isValidCalendarDate(date)?new Intl.DateTimeFormat('en-US',{timeZone:'UTC',weekday:'short',month:'short',day:'numeric',year:'numeric'}).format(new Date(date+'T12:00:00Z')):'Check date'
-const labels:Record<TournamentCourtAction,string>={review:'Open match',schedule:'Set time & court','check-in':'Review check-in',call:'Review court call',start:'Review start',result:'Record result'}
+const labels:Record<TournamentCourtAction,string>={review:'Open match',schedule:'Set time & court',reschedule:'Change time & court',queue:'Review return to queue','check-in':'Review check-in',call:'Review court call',start:'Review start',result:'Record result'}
 export function mountTournamentCourts(root:HTMLElement,snapshot:TournamentOverview,state:TournamentCourtState,current:()=>boolean,open:(row:TournamentCourtMatch,action:TournamentCourtAction,back:TournamentCourtReturn)=>void){
  let model=tournamentCourts(snapshot,state.date);state.date=model.date
  const live=(control:HTMLElement)=>current()&&root.isConnected&&root.contains(control)&&control.isConnected&&!(control as HTMLButtonElement).disabled
@@ -17,7 +17,7 @@ export function mountTournamentCourts(root:HTMLElement,snapshot:TournamentOvervi
  function matchHtml(row:TournamentCourtMatch,court?:TournamentCourt){
   const m=row.match,action=tournamentCourtAction(row,court),occupied=court?.active.some(r=>r.key!==row.key)&&!court.active.some(r=>r.key===row.key)
   const slot=[m.date?compactDate(m.date):'Date needed',m.time?formatTournamentEventTime(m.time):'Time needed'].join(' · ')
-  return `<div class="tournament-court-match" data-court-match-key="${html(row.key)}" tabindex="-1"><p class="tournament-court-division">${html(row.division.name)} · ${html(m.label)}</p><div class="tournament-court-players"><strong>${html(m.a)}</strong><span aria-hidden="true">vs</span><strong>${html(m.b)}</strong></div><p class="tournament-court-time" title="${html(m.date?formatCalendarDay(m.date):'Date needed')}">${html(slot)}</p>${m.winner?`<p>${html(m.winner)} won · ${html(tennisMatchScoreText(m.score,m.outcome))}</p>`:m.phase==='waiting'?m.missing.map(reason=>`<p class="tournament-court-followup">${html(reason)}</p>`).join(''):''}${row.overlap?'<p class="tournament-court-warning">Scheduled slots overlap.</p>':''}${occupied&&!m.winner?'<p class="tournament-court-followup">Another match is called or on court here.</p>':''}<button type="button" class="secondary tournament-court-action" data-court-action="${html(row.key)}" data-court-intent="${action}">${m.winner?'View result':labels[action]}<span class="sr-only"> ${html(row.division.name+' · '+m.a+' vs '+m.b)}</span></button></div>`
+  return `<div class="tournament-court-match" data-court-match-key="${html(row.key)}" tabindex="-1"><p class="tournament-court-division">${html(row.division.name)} · ${html(m.label)}</p><div class="tournament-court-players"><strong>${html(m.a)}</strong><span aria-hidden="true">vs</span><strong>${html(m.b)}</strong></div><p class="tournament-court-time" title="${html(m.date?formatCalendarDay(m.date):'Date needed')}">${html(slot)}</p>${m.winner?`<p>${html(m.winner)} won · ${html(tennisMatchScoreText(m.score,m.outcome))}</p>`:m.phase==='waiting'?m.missing.map(reason=>`<p class="tournament-court-followup">${html(reason)}</p>`).join(''):''}${row.overlap?'<p class="tournament-court-warning">Scheduled slots overlap.</p>':''}${occupied&&!m.winner?'<p class="tournament-court-followup">Another match is called or on court here.</p>':''}<button type="button" class="secondary tournament-court-action" data-court-action="${html(row.key)}" data-court-intent="${action}">${m.winner?'View result':labels[action]}<span class="sr-only"> ${html(row.division.name+' · '+m.a+' vs '+m.b)}</span></button>${canRescheduleTournamentCourt(row)?`<button type="button" class="secondary tournament-court-action" data-court-action="${html(row.key)}" data-court-intent="reschedule">Change time &amp; court<span class="sr-only"> ${html(row.division.name+' · '+m.a+' vs '+m.b)}</span></button>`:canReturnTournamentCourtToQueue(row)?`<p class="tournament-court-followup">Return this match to the queue before changing its time or court.</p><button type="button" class="secondary tournament-court-action" data-court-action="${html(row.key)}" data-court-intent="queue">Review return to queue<span class="sr-only"> ${html(row.division.name+' · '+m.a+' vs '+m.b)}</span></button>`:''}</div>`
  }
  function cardHtml(court:TournamentCourt){
   const amount=amountFor(court.key),active=court.active.slice(0,Math.max(3,amount)),scheduled=court.scheduled.slice(0,amount)
@@ -36,8 +36,10 @@ export function mountTournamentCourts(root:HTMLElement,snapshot:TournamentOvervi
    if(!live(button))return
    const court=model.courts.find(c=>[...c.active,...c.scheduled,...c.finished].some(r=>r.key===button.dataset.courtAction))
    const row=court?[...court.active,...court.scheduled,...court.finished].find(r=>r.key===button.dataset.courtAction):model.incomplete.find(r=>r.key===button.dataset.courtAction)
-   if(!row||tournamentCourtAction(row,court)!==button.dataset.courtIntent)return
-   open(row,tournamentCourtAction(row,court),{...state,expanded:{...state.expanded},court:court?.key??'unassigned:'+row.key,scroll:root.closest('dialog')?.scrollTop??0})
+   if(!row)return
+   const intent=button.dataset.courtIntent
+   if(intent==='reschedule'?!canRescheduleTournamentCourt(row):intent==='queue'?!canReturnTournamentCourtToQueue(row):tournamentCourtAction(row,court)!==intent)return
+   open(row,intent as TournamentCourtAction,{...state,expanded:{...state.expanded},court:court?.key??'unassigned:'+row.key,scroll:root.closest('dialog')?.scrollTop??0})
   }})
   result.querySelectorAll<HTMLButtonElement>('[data-court-expand]').forEach(button=>{button.onclick=()=>{if(!live(button)||!model.courts.some(c=>c.key===button.dataset.courtExpand))return;const key=button.dataset.courtExpand!;state.expanded={...state.expanded,[key]:amountFor(key)+5};render();result.querySelector<HTMLElement>(`[data-court-key="${CSS.escape(key)}"] h3`)?.focus({preventScroll:true})}})
   result.querySelector<HTMLButtonElement>('[data-court-more]')?.addEventListener('click',e=>{if(!live(e.currentTarget as HTMLElement))return;const next=state.limit;state.limit+=12;render();const heading=result.querySelectorAll<HTMLElement>('.tournament-court-card h3')[next];heading?.focus({preventScroll:true});heading?.scrollIntoView({block:'nearest'})})
@@ -53,6 +55,6 @@ export function mountTournamentCourts(root:HTMLElement,snapshot:TournamentOvervi
 export function restoreTournamentCourt(root:HTMLElement,back:TournamentCourtReturn){
  const dialog=root.closest('dialog');if(dialog)dialog.scrollTop=back.scroll
  const target=back.court.startsWith('unassigned:')?root.querySelector<HTMLElement>(`[data-court-match-key="${CSS.escape(back.court.slice(11))}"]`):root.querySelector<HTMLElement>(`[data-court-key="${CSS.escape(back.court)}"] h3`)
- const destination=target??root.querySelector<HTMLElement>('[data-court-date]');destination?.focus({preventScroll:true});destination?.scrollIntoView({block:'nearest'})
+ const destination=target??root.querySelector<HTMLElement>('[data-court-date]:not(:disabled)')??root.querySelector<HTMLElement>('.tournament-court-incomplete>h3')??dialog?.querySelector<HTMLElement>('h2');destination?.focus({preventScroll:true});destination?.scrollIntoView({block:'nearest'})
 }
 export {newTournamentCourtState}

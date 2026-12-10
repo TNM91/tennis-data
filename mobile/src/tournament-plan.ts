@@ -10,12 +10,15 @@ import { formatTournamentEventTime } from '../../lib/tournament-event-presentati
 import type { TournamentMatch } from '../../lib/native-tournaments-contract'
 import { scenarioOwner, type ScenarioSend } from './captain-scenarios-data'
 import { html } from './match-details'
+import {readEventDaySnapshot} from '../../lib/native-tournament-operations'
+import {tournamentRescheduleGuard} from '../../lib/native-tournament-courts'
 import { openTournamentEntry } from './tournament-entry-view'
 import type { createTournamentPractice } from './tournament-practice'
 import { openTournamentTrophy } from './tournament-trophy'
 import { tournamentCourtLabel } from './tournament-match-filters'
 
 const errors: Record<string, string> = {
+  active: 'This match is called or on court. Return to event day and return it to the queue before changing its time or court.',
   stale: 'The draw or schedule changed. Refresh it before saving again.',
   review: 'Review pending requests and confirm at least two entries before publishing.',
   court: 'That court is already booked during this slot. Choose a different time or court.',
@@ -149,8 +152,26 @@ export function openTournamentPlan(
     return true
   }
 
+  async function checkReschedule(write?: Extract<TournamentPlanWrite,{action:'slot'}>) {
+    if(target?.action!=='reschedule')return null
+    const session=await scenarioOwner(client,owner,active)
+    const query=new URLSearchParams({event,division:target.division})
+    const response=await send({url:'https://www.tenaceiq.com/api/mobile/first-party/tournaments/operations?'+query,method:'GET',headers:{Authorization:'Bearer '+session.access_token,'Cache-Control':'no-store'},responseType:'json',disableRedirects:true,webFetchExtra:{cache:'no-store'},connectTimeout:12000,readTimeout:30000})
+    await scenarioOwner(client,owner,active)
+    if(response.status!==200||response.data?.ok!==true||response.data.scope!=='first-party')throw Error('unavailable')
+    const day=readEventDaySnapshot(response.data.day,owner,event)
+    if(plan&&day.plan.id!==plan.id)throw Error('unavailable')
+    const state=tournamentRescheduleGuard(day,target,write)
+    if(state!=='ready'&&state!=='saved')throw Error(state)
+    return {state,plan:day.plan}
+  }
+
   async function request(division?: string, write?: TournamentPlanWrite) {
     if (practice) return practice.plan(division, write)
+    if(target?.action==='reschedule'&&write?.action==='slot') {
+      const checked=await checkReschedule(write)
+      if(checked?.state==='saved')return checked.plan
+    }
     const session = await scenarioOwner(client, owner, active)
     const query = new URLSearchParams({ event, ...(division && !write ? { division } : {}) })
     const response = await send({
@@ -184,6 +205,10 @@ export function openTournamentPlan(
       if (!match || match.a !== write.sides[0] || match.b !== write.sides[1] ||
           match.winner !== (side === 'A' ? match.a : match.b) || match.score !== score ||
           (match.outcome ?? 'played') !== outcome) throw Error('unavailable')
+    }
+    if(target?.action==='reschedule'&&!write){
+      const checked=await checkReschedule()
+      if(checked?.plan.revision!==result.revision||checked.plan.id!==result.id)throw Error('stale')
     }
     return result
   }
@@ -219,7 +244,7 @@ export function openTournamentPlan(
             resultEditor = { match, draft: { outcome: 'played', score: '', side: '' } }
             resultOriginal = { ...resultEditor.draft }
           }
-        } else if (match.date && match.time && match.court) {
+        } else if (target.action!=='reschedule' && match.date && match.time && match.court) {
           targetNotice = 'Time and court are already assigned. Return to event day to review the current match.'
         } else {
           editor = match
@@ -237,7 +262,7 @@ export function openTournamentPlan(
       error = true
       notice = errors[code] ?? (write ? 'Couldn’t confirm the save. Retry to check the same change.' : 'Couldn’t load the draw and courts. Refresh to try again.')
       if (Object.hasOwn(errors, code)) pending = null
-      refreshRequired ||= ['stale', 'closed', 'review', 'not_ready'].includes(code)
+      refreshRequired ||= ['stale', 'closed', 'review', 'not_ready', 'active'].includes(code)
       if (target && !write) { plan = null; editor = null; resultEditor = null; clearSlotDraft(); clearResultDraft(); targetNotice = '' }
     } finally {
       busy = false
@@ -268,7 +293,7 @@ export function openTournamentPlan(
     const division = plan?.divisions.find(item => item.id === plan?.division)
     const locked = busy || refreshRequired || !!pending
     const view = resultEditor ? resultEditor.match.winner ? 'Edit result' : 'Record result' :
-      target?.action === 'result' ? 'Record result' : editor || target ? 'Assign match' : confirm ? 'Publish draw' : 'Draw & courts'
+      target?.action === 'result' ? 'Record result' : target?.action==='reschedule' ? 'Change time & court' : editor || target ? 'Assign match' : confirm ? 'Publish draw' : 'Draw & courts'
     const matches = plan?.matches ?? []
     const assigned = matches.filter(match => match.court && match.time && match.date).length
     dialog.innerHTML = `<header class="competition-header">
@@ -288,7 +313,7 @@ export function openTournamentPlan(
           'Players will see these pairings. Publishing closes entries for this division and locks its approved field.'}</p>
         <button type="button" data-plan-publish ${locked ? 'disabled' : ''}>Publish draw</button>
       </article></section>` : resultEditor ? resultForm(resultEditor, locked) :
-      editor ? matchForm(editor, plan, locked, matches.some(match => match.id === editor?.id && !!match.court), slotDraft ?? undefined) : `
+      editor ? matchForm(editor, plan, locked, matches.some(match => match.id === editor?.id && !!match.court), slotDraft ?? undefined, target?.action==='reschedule') : `
 ${!practice?'<button type="button" class="secondary" data-plan-operations>Event day & entries</button><button type="button" class="secondary" data-plan-delay>Weather delay</button>':''}
       ${plan.testMode && plan.divisions.every(item=>item.entries===0&&item.pending===0) ? `<button type="button" class="secondary" data-plan-samples ${locked?'disabled':''}>Load sample participants</button>` : ''}
       <fieldset class="entry-fields"><legend>Division</legend><label>Choose division<select data-plan-division ${locked ? 'disabled' : ''}>
@@ -450,7 +475,6 @@ ${!practice?'<button type="button" class="secondary" data-plan-operations>Event 
         const fields = Object.fromEntries(new FormData(form))
         try {
           const slot = readTournamentSlot(fields)
-          editor = { ...editor, ...slot }
           void run(division.id, { ...base, action: 'slot', match: editor.id, slot })
         } catch {
           formAlert('Choose a valid date, start time and court.')
@@ -472,8 +496,8 @@ ${!practice?'<button type="button" class="secondary" data-plan-operations>Event 
   return { dispose, back, isOpen: () => !disposed }
 }
 
-function matchForm(match: TournamentMatch, plan: TournamentPlan, locked: boolean, canClear: boolean, draft: SlotDraft = { date: match.date || plan.date, time: match.time, court: match.court }) {
-  return `<form data-plan-form>
+function matchForm(match: TournamentMatch, plan: TournamentPlan, locked: boolean, canClear: boolean, draft: SlotDraft = { date: match.date || plan.date, time: match.time, court: match.court }, reschedule=false) {
+  return `${reschedule?`<div class="tournament-slot-current"><small>Current assignment</small><p title="${html(formatCalendarDay(match.date))}">${html([new Intl.DateTimeFormat('en-US',{timeZone:'UTC',weekday:'short',month:'short',day:'numeric',year:'numeric'}).format(new Date(match.date+'T12:00:00Z')),formatTournamentEventTime(match.time),tournamentCourtLabel(match.court)].join(' · '))}</p></div>`:''}<form data-plan-form>
     <fieldset class="entry-fields" ${locked ? 'disabled' : ''}><legend>${html(match.a)} vs ${html(match.b)}</legend>
       <label>Date<input type="date" name="date" min="${html(plan.date)}" value="${html(draft.date)}" required></label>
       <label>Start time<input type="time" name="time" value="${html(draft.time)}" required></label>

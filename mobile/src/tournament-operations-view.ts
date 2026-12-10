@@ -14,7 +14,7 @@ import {currentTournamentCourtTarget,type TournamentCourtReturn,type TournamentC
 type DeskAction<T=EventDayWrite>=T extends unknown?Omit<T,'request'|'revision'|'division'>:never
 type EntryFields={partner:string;partnerRating:string;state:string;note:string;confirmed:boolean}
 type CourtReview={match:Pick<EventDay['plan']['matches'][number],'a'|'b'|'label'|'date'|'time'|'court'>;divisionName:string;zone:string}
-export type TournamentDeskMatchTarget={division:string;match:string}&({action?:'schedule'}|{action:'result';sides:[string,string];slot:[string,string,string]})
+export type TournamentDeskMatchTarget=({division:string;match:string}&({action?:'schedule'}|{action:'result';sides:[string,string];slot:[string,string,string]}))|import('../../lib/native-tournament-courts').TournamentRescheduleTarget
 type MatchController={dispose:()=>void;back:()=>boolean;isOpen:()=>boolean}
 type OpenMatch=(target:TournamentDeskMatchTarget,trigger:HTMLElement,closed:(changed:boolean)=>void)=>MatchController|null
 const deskMatchPhases={waiting:'Waiting',ready:'Ready to call',called:'Called',on_court:'On court',finished:'Finished'}
@@ -29,7 +29,7 @@ export function openTournamentOperations(client:SupabaseClient,owner:string,even
  let queueFilter:'all'|keyof typeof deskMatchPhases='all'
  let arrivalFilter:'all'|'outstanding'|'checked_in'='all',arrivalReturn:{name:string;scroll:number}|null=null
  let entryFilter:'all'|DeskEntry['status']='all',entryReturn:{id:string;division:string;scroll:number}|null=null
- let matchReturn:{match:string;name?:string;prefer?:'schedule'|'result';scroll:number}|null=null
+ let matchReturn:{match:string;name?:string;prefer?:'schedule'|'result'|'queue';scroll:number}|null=null
  let resultReceipt:{division:string;match:string}|null=null
  let overviewReturn:TournamentOverviewTarget|null=null
  let courtOverviewReturn:TournamentCourtReturn|null=null,loadEpoch=0
@@ -62,7 +62,7 @@ export function openTournamentOperations(client:SupabaseClient,owner:string,even
   if(!matchReturn)return false
   const saved=matchReturn;matchReturn=null
   const row=dialog.querySelector<HTMLElement>(`[data-desk-match="${CSS.escape(saved.match)}"]`)
-  const preferred=row&&!row.hidden?(saved.prefer?row.querySelector<HTMLButtonElement>(`[data-desk-${saved.prefer}]`):Array.from(row.querySelectorAll<HTMLButtonElement>('[data-desk-match-arrival]')).find(button=>button.dataset.name===saved.name)):null
+  const preferred=row&&!row.hidden?(saved.prefer?row.querySelector<HTMLButtonElement>(saved.prefer==='queue'?'[data-desk-call][data-state="queued"]':`[data-desk-${saved.prefer}]`):Array.from(row.querySelectorAll<HTMLButtonElement>('[data-desk-match-arrival]')).find(button=>button.dataset.name===saved.name)):null
   const target=preferred??(row&&!row.hidden?row.querySelector<HTMLElement>('[data-desk-match-arrival],[data-desk-result],[data-desk-call],[data-desk-schedule],[data-desk-result-summary]'):null)
   dialog.scrollTop=saved.scroll
   const receipt=recordedMatch()?.id===saved.match?dialog.querySelector<HTMLElement>('[data-desk-result-receipt]'):null
@@ -90,7 +90,7 @@ export function openTournamentOperations(client:SupabaseClient,owner:string,even
    if(target.kind==='draw'){courtOverviewReturn=null;dispose(target.division);return}
    courtOverviewReturn=target.kind==='court-match'?target.returnTo:null
    division=target.division;view=target.kind==='entries'||target.kind==='entry'?'entries':'courts';query='';queueFilter='all';arrivalFilter='all';entryFilter=target.kind==='entries'?'pending':'all';arrivalReturn=null;entryReturn=null;resultReceipt=null
-   matchReturn='match'in target?{match:target.match,prefer:target.kind==='schedule'||target.kind==='court-match'&&target.action==='schedule'?'schedule':target.kind==='court-match'&&target.action==='result'?'result':undefined,scroll:0}:null
+   matchReturn='match'in target?{match:target.match,prefer:target.kind==='court-match'&&target.action==='queue'?'queue':target.kind==='schedule'||target.kind==='court-match'&&target.action==='schedule'?'schedule':target.kind==='court-match'&&target.action==='result'?'result':undefined,scroll:0}:null
    overviewReturn=target;day=null;void load()
   },initial)
  }
@@ -134,7 +134,7 @@ export function openTournamentOperations(client:SupabaseClient,owner:string,even
   if(!same){notice='This match changed. Review the current match before taking an action.';render()}
   const row=dialog.querySelector<HTMLElement>(`[data-desk-match="${CSS.escape(target.match)}"]`)
   if(!row){notice='This match is no longer in the division. Return to courts to check the current schedule.';render();focus();return}
-  const selector=target.action==='call'?'[data-desk-call][data-state="called"]':target.action==='start'?'[data-desk-call][data-state="on_court"]':target.action==='result'?'[data-desk-result]':target.action==='schedule'?'[data-desk-schedule]':target.action==='check-in'?'[data-desk-match-arrival]':''
+  const selector=target.action==='queue'?'[data-desk-call][data-state="queued"]':target.action==='call'?'[data-desk-call][data-state="called"]':target.action==='start'?'[data-desk-call][data-state="on_court"]':target.action==='result'?'[data-desk-result]':target.action==='reschedule'?'[data-desk-reschedule]':target.action==='schedule'?'[data-desk-schedule]':target.action==='check-in'?'[data-desk-match-arrival]':''
   const button=same&&selector?row.querySelector<HTMLButtonElement>(selector):null
   if(button&&target.action!=='check-in'){button.click();return}
   row.tabIndex=-1;const destination=button??row;destination.focus({preventScroll:true});destination.scrollIntoView({block:'nearest'});matchReturn=null
@@ -190,7 +190,7 @@ export function openTournamentOperations(client:SupabaseClient,owner:string,even
   if(view==='entries')return `<p>Review withdrawals, waitlists and partner changes before publishing the draw.</p><ul class="event-day-list">${day.entries.map(entry=>`<li data-desk-row tabindex="-1" data-desk-entry-row="${html(entry.id)}" data-desk-entry-status="${entry.status}" data-desk-name="${html(deskSearchKey(entry.name))}"><strong>${html(entry.name)}</strong><span>${deskEntryStates[entry.status]}</span>${day!.plan.divisions.find(d=>d.id===day!.plan.division)?.status==='open'?`<button type="button" class="secondary" data-desk-entry="${html(entry.id)}" ${locked?'disabled':''}>Manage entry<span class="sr-only"> ${html(entry.name)}</span></button>`:'<p>The published field is locked.</p>'}</li>`).join('')}</ul>${!day.entries.length?'<p>No entry records are available for this division.</p>':''}`
   const phases=deskMatchPhases
   const matches=[...day.plan.matches].sort((a,b)=>['on_court','called','ready','waiting','finished'].indexOf(eventMatchPhase(day!,a))-['on_court','called','ready','waiting','finished'].indexOf(eventMatchPhase(day!,b))||a.date.localeCompare(b.date)||a.time.localeCompare(b.time)||a.id.localeCompare(b.id))
-  return `<p>Division totals: ${matches.filter(m=>eventMatchPhase(day!,m)==='ready').length} ready · ${matches.filter(m=>eventMatchPhase(day!,m)==='on_court').length} on court</p><ul class="event-day-list">${matches.map(match=>{const phase=eventMatchPhase(day!,match),schedule=(phase==='waiting'?[match.date?formatCalendarDay(match.date):'',match.time?formatTournamentEventTime(match.time):'',match.court]:[match.date?formatCalendarDay(match.date):'Date needed',match.time?formatTournamentEventTime(match.time):'Time needed',match.court||'Court needed']).filter(Boolean).join(' · ');return `<li data-desk-row data-desk-match="${html(match.id)}" data-desk-phase="${phase}" data-desk-name="${html(deskSearchKey(match.a+' '+match.b+' '+match.court))}"><small>${html(phases[phase])} · ${html(match.label)}</small><strong>${html(match.a)} vs ${html(match.b)}</strong>${schedule?`<p>${html(schedule)}</p>`:''}${phase==='waiting'?waitingDetails(match,locked):''}${resultActions(match,locked)}${!divisionComplete()&&(phase==='ready'||phase==='called')?`<button type="button" class="secondary" data-desk-call="${html(match.id)}" data-state="${phase==='ready'?'called':'on_court'}" ${locked?'disabled':''}>${phase==='ready'?'Call match':'Start match'}</button>`:''}${!divisionComplete()&&(phase==='called'||phase==='on_court')?`<button type="button" class="secondary" data-desk-call="${html(match.id)}" data-state="queued" ${locked?'disabled':''}>Return to queue</button>`:''}<button type="button" class="secondary" data-desk-ack="${html(match.id)}" ${locked?'disabled':''}>Schedule confirmations</button></li>`}).join('')}</ul>${!matches.length?'<p>Publish a reviewed draw to create the match queue.</p>':''}`
+  return `<p>Division totals: ${matches.filter(m=>eventMatchPhase(day!,m)==='ready').length} ready · ${matches.filter(m=>eventMatchPhase(day!,m)==='on_court').length} on court</p><ul class="event-day-list">${matches.map(match=>{const phase=eventMatchPhase(day!,match),schedule=(phase==='waiting'?[match.date?formatCalendarDay(match.date):'',match.time?formatTournamentEventTime(match.time):'',match.court]:[match.date?formatCalendarDay(match.date):'Date needed',match.time?formatTournamentEventTime(match.time):'Time needed',match.court||'Court needed']).filter(Boolean).join(' · ');return `<li data-desk-row data-desk-match="${html(match.id)}" data-desk-phase="${phase}" data-desk-name="${html(deskSearchKey(match.a+' '+match.b+' '+match.court))}"><small>${html(phases[phase])} · ${html(match.label)}</small><strong>${html(match.a)} vs ${html(match.b)}</strong>${schedule?`<p>${html(schedule)}</p>`:''}${phase==='waiting'?waitingDetails(match,locked):''}${resultActions(match,locked)}${openMatch&&!divisionComplete()&&!match.winner&&match.date&&match.time&&match.court&&(phase==='ready'||phase==='waiting')?`<button type="button" class="secondary" data-desk-reschedule="${html(match.id)}" ${locked?'disabled':''}>Change time &amp; court</button>`:''}${!divisionComplete()&&(phase==='ready'||phase==='called')?`<button type="button" class="secondary" data-desk-call="${html(match.id)}" data-state="${phase==='ready'?'called':'on_court'}" ${locked?'disabled':''}>${phase==='ready'?'Call match':'Start match'}</button>`:''}${!divisionComplete()&&(phase==='called'||phase==='on_court')?`<button type="button" class="secondary" data-desk-call="${html(match.id)}" data-state="queued" ${locked?'disabled':''}>Return to queue</button>`:''}<button type="button" class="secondary" data-desk-ack="${html(match.id)}" ${locked?'disabled':''}>Schedule confirmations</button></li>`}).join('')}</ul>${!matches.length?'<p>Publish a reviewed draw to create the match queue.</p>':''}`
  }
  function pendingSummary(){
   if(!pending)return ''
@@ -216,14 +216,14 @@ export function openTournamentOperations(client:SupabaseClient,owner:string,even
   const backButton=dialog.querySelector<HTMLButtonElement>('[data-desk-back]')
   if(backButton&&courtOverviewReturn&&!pending&&!editing&&!leaving){backButton.textContent='Back to courts';if(busy&&!attempted)backButton.disabled=false}
   dialog.querySelector<HTMLButtonElement>('[data-desk-overview]')?.addEventListener('click',click=>{const button=click.currentTarget as HTMLButtonElement;if(live(button))openOverview(button)})
-  dialog.querySelectorAll<HTMLButtonElement>('[data-desk-schedule],[data-desk-result]').forEach(button=>{button.onclick=()=>{
+  dialog.querySelectorAll<HTMLButtonElement>('[data-desk-schedule],[data-desk-result],[data-desk-reschedule]').forEach(button=>{button.onclick=()=>{
    if(!live(button)||!day||pending||editing||leaving||acknowledgement?.isOpen()||!openMatch)return
-   const result=button.hasAttribute('data-desk-result'),match=day.plan.matches.find(match=>match.id===(result?button.dataset.deskResult:button.dataset.deskSchedule))
+   const result=button.hasAttribute('data-desk-result'),reschedule=button.hasAttribute('data-desk-reschedule'),match=day.plan.matches.find(match=>match.id===(result?button.dataset.deskResult:reschedule?button.dataset.deskReschedule:button.dataset.deskSchedule))
    if(!match||match.winner||day.plan.divisions.find(division=>division.id===day!.plan.division)?.status!=='scheduled')return
-   if(result?(match.ready===false||eventMatchPhase(day,match)!=='on_court'):(eventMatchPhase(day,match)!=='waiting'||match.date&&match.time&&match.court))return
+   if(result?(match.ready===false||eventMatchPhase(day,match)!=='on_court'):reschedule?(!match.date||!match.time||!match.court||!['ready','waiting'].includes(eventMatchPhase(day,match))):(eventMatchPhase(day,match)!=='waiting'||match.date&&match.time&&match.court))return
    const action=result?'result':'schedule'
    matchReturn={match:match.id,prefer:action,scroll:dialog.scrollTop}
-   const selection:TournamentDeskMatchTarget=result?{division:day.plan.division,match:match.id,action:'result',sides:[match.a,match.b],slot:[match.date,match.time,match.court]}:{division:day.plan.division,match:match.id}
+   const selection:TournamentDeskMatchTarget=result?{division:day.plan.division,match:match.id,action:'result',sides:[match.a,match.b],slot:[match.date,match.time,match.court]}:reschedule?{division:day.plan.division,match:match.id,action:'reschedule',revision:day.plan.revision,sides:[match.a,match.b],slot:[match.date,match.time,match.court]}:{division:day.plan.division,match:match.id}
    matchTool=openMatch(selection,button,didChange=>{
     matchTool=null;if(!currentDesk())return
     resultReceipt=didChange&&result?{division:selection.division,match:selection.match}:null

@@ -1,5 +1,5 @@
 import {describe,it,expect} from 'vitest'
-import {tournamentCourts,tournamentCourtAction,currentTournamentCourtTarget,newTournamentCourtState,type TournamentCourtTarget} from '../native-tournament-courts'
+import {tournamentCourts,tournamentCourtAction,currentTournamentCourtTarget,newTournamentCourtState,canRescheduleTournamentCourt,canReturnTournamentCourtToQueue,tournamentRescheduleGuard,type TournamentCourtTarget} from '../native-tournament-courts'
 import type {TournamentOverview} from '../native-tournament-overview'
 import type {EventDay} from '../native-tournament-operations'
 
@@ -8,6 +8,45 @@ const snapshot=():TournamentOverview=>({owner:'owner',event:'event',name:'City O
 const other=(s:TournamentOverview)=>({...s.divisions[0],id:'doubles',name:'Doubles',matches:[{...match('r1-m1','01','10:30'),a:'Casey / Jordan',b:'Riley / Drew'}]})
 
 describe('tournament court view',()=>{
+ it('opens queue reviews only for the exact current active match in an unfinished division',()=>{
+  const row=tournamentCourts(snapshot()).courts[0].scheduled[0],m=row.match
+  const day:EventDay={owner:'owner',event:'event',revision:'1'.repeat(32),plan:{id:'event',name:'City Open',date:m.date,zone:'America/Chicago',revision:'1'.repeat(32),division:'singles',divisions:[{id:'singles',name:'Singles',format:'round_robin',status:'scheduled',entries:2,pending:0,drawNotice:''}],matches:[m]},entrants:[m.a,m.b],arrivals:[m.a,m.b].map(name=>({name,checkedIn:true})),calls:[],entries:[],receipt:null}
+  for(const phase of ['called','on_court'] as const){
+   row.match.phase=phase;expect(canReturnTournamentCourtToQueue(row)).toBe(true)
+   day.calls=[{match:m.id,status:phase,a:m.a,b:m.b,slot:[m.date,m.time,m.court].join('|'),version:'1'}]
+   const target:TournamentCourtTarget={kind:'court-match',division:'singles',revision:day.revision,match:m.id,action:'queue',expected:{a:m.a,b:m.b,date:m.date,time:m.time,court:m.court,phase},returnTo:{...newTournamentCourtState(),court:'1',scroll:0}}
+   expect(currentTournamentCourtTarget(day,target)).toBe(true)
+   expect(currentTournamentCourtTarget({...day,revision:'2'.repeat(32)},target)).toBe(false)
+   expect(currentTournamentCourtTarget({...day,plan:{...day.plan,division:'doubles'}},target)).toBe(false)
+   expect(currentTournamentCourtTarget({...day,calls:[]},target)).toBe(false)
+   expect(currentTournamentCourtTarget({...day,plan:{...day.plan,matches:[{...m,time:'11:00'}]}},target)).toBe(false)
+   expect(currentTournamentCourtTarget({...day,plan:{...day.plan,matches:[{...m,a:m.b,b:m.a}]}},target)).toBe(false)
+   expect(currentTournamentCourtTarget({...day,plan:{...day.plan,divisions:[{...day.plan.divisions[0],status:'completed'}]}},target)).toBe(false)
+  }
+  for(const phase of ['ready','waiting','finished'] as const)expect(canReturnTournamentCourtToQueue({...row,match:{...m,phase}})).toBe(false)
+  expect(canReturnTournamentCourtToQueue({...row,division:{...row.division,status:'completed'}})).toBe(false)
+  expect(canReturnTournamentCourtToQueue({...row,match:{...m,winner:m.a}})).toBe(false)
+ })
+ it('offers moves for assigned queued matches even with overlaps, but not active, finished, incomplete or closed matches',()=>{
+  const s=snapshot(),row=tournamentCourts(s).courts[0].scheduled[0]
+  expect(canRescheduleTournamentCourt({...row,overlap:true})).toBe(true)
+  for(const phase of ['called','on_court','finished'] as const)expect(canRescheduleTournamentCourt({...row,match:{...row.match,phase}})).toBe(false)
+  expect(canRescheduleTournamentCourt({...row,match:{...row.match,court:''}})).toBe(false)
+  expect(canRescheduleTournamentCourt({...row,division:{...row.division,status:'completed'}})).toBe(false)
+ })
+ it('binds a move to the exact plan, sides and assignment and confirms a lost reply without moving a newly called match',()=>{
+  const m=match(),day:EventDay={owner:'owner',event:'event',revision:'2'.repeat(32),plan:{id:'event',name:'City Open',date:m.date,zone:'America/Chicago',revision:'1'.repeat(32),division:'singles',divisions:[{id:'singles',name:'Singles',format:'round_robin',status:'scheduled',entries:2,pending:0,drawNotice:''}],matches:[m]},entrants:[m.a,m.b],arrivals:[],calls:[],entries:[],receipt:null}
+  const target={division:'singles',match:m.id,action:'reschedule' as const,revision:day.plan.revision,sides:[m.a,m.b] as [string,string],slot:[m.date,m.time,m.court] as [string,string,string]}
+  expect(tournamentRescheduleGuard(day,target)).toBe('ready') // desk revisions can change independently of the draw
+  day.calls=[{match:m.id,a:m.a,b:m.b,slot:target.slot.join('|'),status:'called',version:'1'}]
+  expect(tournamentRescheduleGuard(day,target)).toBe('active')
+  day.calls=[];day.plan.revision='3'.repeat(32);expect(tournamentRescheduleGuard(day,target)).toBe('stale')
+  day.plan.revision=target.revision;m.a='New player';expect(tournamentRescheduleGuard(day,target)).toBe('stale');m.a=target.sides[0]
+  m.court='Court 2';expect(tournamentRescheduleGuard(day,target)).toBe('stale')
+  day.plan.revision='3'.repeat(32);day.calls=[{match:m.id,a:m.a,b:m.b,slot:[m.date,m.time,m.court].join('|'),status:'on_court',version:'2'}]
+  expect(tournamentRescheduleGuard(day,target,{revision:target.revision,slot:{date:m.date,time:m.time,court:m.court}})).toBe('saved')
+  m.winner=m.a;expect(tournamentRescheduleGuard(day,target)).toBe('closed')
+ })
  it('groups court aliases across divisions, keeps division-qualified match identity and flags intersecting scheduled windows',()=>{
   const s=snapshot();s.divisions.push(other(s));const model=tournamentCourts(s)
   expect(model.date).toBe('2026-12-09');expect(model.courts).toHaveLength(1)

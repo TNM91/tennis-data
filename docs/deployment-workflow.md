@@ -23,6 +23,12 @@ TenAceIQ uses Vercel Git deployments and GitHub Actions checks.
 
 Treat the visual finish as part of each enhancement. Use the shared navy, royal blue, white and lime tokens, approved feature icons and canonical brand assets. Reuse the established surface, radius, spacing, control and court-inlay treatments. Lime identifies selected or recorded active states and important next actions; ordinary containers use the shared muted border. New tools must fit the existing app theme.
 
+### Court operations candidate allocation
+
+The combined unreleased court-rescheduling and reviewed queue-return candidate selects **358 tournament executions**: 179 per engine, retaining all 346 cases from the rescheduling candidate and all 334 shipped court-view executions. The Safari Event Day groups remain complete and disjoint at **24 entry, 24 court and 53 result/attention** cases; draw coverage remains 78 per engine. The queue-return addition contributes six journeys per engine for called/on-court rescheduling, cross-division review/cancel, stale status and lost replies before/after commit. The earlier six rescheduling journeys per engine remain selected.
+
+Both batches use the existing results lane. Its last shipped whole-job runtime was 908 seconds; allowing the full 45-second deadline for each of the twelve new journeys plus 60 seconds of variation estimates **1508/1800 seconds**. This is a planning allowance, not an observed candidate runtime. All workers, retries, assertions, per-case deadlines, job caps and twenty release gates remain unchanged. Full hosted gates and package checks remain required before signing or distributing this candidate. Current evidence: `output/tournament-queue-20261209/selection-proof.json` and `case-listings.json`; the prior rescheduling allocation remains in `output/tournament-reschedule-20261209/`.
+
 Inspect actual captures at 320px with enlarged text and 390px with normal text. Check full player/partner names, aligned controls, at least 44px touch targets, useful information density and clear primary actions. Include loading, empty, error, stale and closed states, along with return focus and unfinished work. A passing DOM assertion alone does not establish a premium visual result. Visual changes must preserve permissions, review steps and truthful distinctions between missing information and confirmed status.
 
 ## Required Checks
