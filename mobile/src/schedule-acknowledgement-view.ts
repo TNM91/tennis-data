@@ -9,7 +9,7 @@ import {Share} from '@capacitor/share'
 import {confirmationFollowup,reviewedConfirmationFollowup,type ConfirmationFollowup} from './schedule-confirmation-followup'
 
 export type ScheduleRoundReturn={resource:string;filter:'all'|'attention';match:string}
-export type ScheduleAcknowledgementOptions={className?:string;returnLabel?:string;roundReturn?:ScheduleRoundReturn}
+export type ScheduleAcknowledgementOptions={className?:string;returnLabel?:string;roundReturn?:ScheduleRoundReturn;onClose?:()=>void}
 class ScheduleChangedError extends Error {}
 type UpdatedDetail='when'|'where'|'court'
 function scheduleDetailUpdates(previous:ScheduleAcknowledgement|RoundAcknowledgements|null,next:ScheduleAcknowledgement|RoundAcknowledgements):UpdatedDetail[]{
@@ -32,7 +32,7 @@ export function openScheduleAcknowledgement(client:SupabaseClient,owner:string,s
  let followupReturn:{resource:string;name:string;scroll:number}|null=null
  const active=()=>!disposed&&current(),focus=()=>{dialog.scrollTop=0;dialog.querySelector<HTMLElement>('h2')?.focus({preventScroll:true})}
  const liveControl=(control:EventTarget|null)=>active()&&control instanceof HTMLButtonElement&&control.isConnected&&dialog.contains(control)&&!control.disabled
- const dispose=()=>{if(disposed)return;disposed=true;operation++;busy=false;blocking=false;data=null;updatedDetails=[];draft=null;followupReturn=null;roundReturn=null;dialog.remove();if(current()&&trigger.isConnected)trigger.focus({preventScroll:true})}
+ const dispose=()=>{if(disposed)return;disposed=true;operation++;busy=false;blocking=false;data=null;updatedDetails=[];draft=null;followupReturn=null;roundReturn=null;dialog.remove();if(current()&&trigger.isConnected)trigger.focus({preventScroll:true});options.onClose?.()}
  const back=()=>{
   if(!active()){dispose();return true}
   if(blocking)return true

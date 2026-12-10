@@ -6,11 +6,12 @@ import type {TournamentCalendarMatch} from './calendar-view'
 import {appleMapsVenueHref} from './calendar-data'
 import {competitionScheduleClock, competitionScheduleHtml} from './competition-match-card'
 import {html} from './match-details'
+import type {TournamentPlayerSchedule,TournamentPlayerScheduleState} from '../../lib/tournament-player-schedule'
 import {tournamentCourtLabel, tournamentDrawRoundLabel, tournamentEntrantMatches, tournamentScheduleDay, tournamentScheduleTime, tournamentViewMatches} from './tournament-match-filters'
 
 const opponent = (match: TournamentMatch, entrant: string) => match.a === entrant ? match.b : match.a
 
-export function tournamentMyEvent(detail: TournamentDetail, entrant: string, allowCalendar: boolean, matchId?: string, checkedAt?:string): {content: string; calendarMatch?: TournamentCalendarMatch; venueHref?: string} {
+export function tournamentMyEvent(detail: TournamentDetail, entrant: string, allowCalendar: boolean, matchId?: string, checkedAt?:string,confirmation?:TournamentPlayerScheduleState): {content: string; calendarMatch?: TournamentCalendarMatch; venueHref?: string; matchId?:string; playerSchedule?:TournamentPlayerSchedule} {
   const division = detail.active
   if (!division || detail.drawNotice) return {content:'<p role="status">Your draw details are unavailable. Refresh or check with the event desk.</p>'}
 
@@ -51,6 +52,8 @@ export function tournamentMyEvent(detail: TournamentDetail, entrant: string, all
   const calendarMatch = allowCalendar && next?.id && !next.winner && date >= '1900-01-01' && date <= '2199-12-31'
     ? {id:tournamentCalendarMatchId(division.id,next.id), date, time}
     : undefined
+  const playerSchedule:TournamentPlayerSchedule|undefined=next&&!next.winner&&!waitingForOpponent&&date&&time&&court&&division.status!=='completed'&&detail.root.status!=='completed'&&/^tiq-native-division-[a-f0-9-]{36}$/.test(division.id)
+    ?{resource:division.id+':'+next.id,match:next.id,sides:[next.a,next.b],date,time,court:next.court,zone:zone||'America/Chicago'}:undefined
 
   const progress=next&&(division.id.startsWith('tiq-native-division-')||detail.courtStatusAvailable!==undefined)
     ? next.winner?'Finished':detail.courtStatusAvailable!==true?'Court status unavailable':next.courtStatus==='on_court'?'On court':next.courtStatus==='called'?'Called to court':waitingForOpponent?'Waiting for opponent':date&&time&&court?'Scheduled · waiting for court call':'Awaiting time or court'
@@ -60,17 +63,21 @@ export function tournamentMyEvent(detail: TournamentDetail, entrant: string, all
     ${progress?`<p class="entry-state" role="status" data-player-court-status>${html(progress)}</p>${checkedAt&&Number.isFinite(Date.parse(checkedAt))?`<p class="rating-context">Checked ${html(new Date(checkedAt).toLocaleTimeString())} · refresh for changes.</p>`:''}`:''}
     ${next ? `<p class="competition-date">${html(tournamentDrawRoundLabel(next))}</p>` : ''}
     <p class="tournament-pass-opponent">${next ? waitingForOpponent ? 'Opponent to be confirmed' : `vs ${html(nextOpponent)}` : 'No upcoming match posted'}</p>
+    ${playerSchedule&&confirmation==='changed'?'<div class="tournament-schedule-notice" role="status" data-player-schedule-changed><strong>Schedule changed</strong><p>These details changed since your last confirmation. Review the current schedule below.</p></div>':''}
+    ${playerSchedule&&confirmation==='confirmed'?'<p class="tournament-schedule-confirmed" role="status" data-player-schedule-confirmed>Current schedule confirmed.</p>':''}
+    ${playerSchedule&&confirmation==='unavailable'?'<p class="tournament-pass-note" role="status" data-player-confirmation-unavailable>Schedule confirmation unavailable. Refresh to check changes.</p>':''}
     ${canShowSlot ? competitionScheduleHtml(date ? formatTournamentEventDate(date) : 'Date to be confirmed', formatTournamentEventTime(time), court || 'Court to be confirmed') : ''}
     ${time ? `<p class="tournament-pass-note">${zone ? `Event time · ${html(zone)}` : 'Event time zone to be confirmed'}</p>` : ''}
     ${next && !next.winner && !next.courtStatus && hasPassed(next) ? '<p class="tournament-pass-note">The published start has passed. Check with the event desk for a new time or result.</p>' : ''}
     ${venueName || address ? `<p class="tournament-pass-venue">${html(venueName || address)}${venueName && address && address !== venueName ? `<br>${html(address)}` : ''}</p>` : ''}
+    ${playerSchedule?`<button type="button" class="secondary tournament-pass-action${confirmation==='changed'?' tournament-schedule-review':''}" data-event-ack="${html(playerSchedule.resource)}">${confirmation==='changed'?'Review &amp; confirm':confirmation==='confirmed'?'Review confirmed schedule':confirmation==='unavailable'?'Check confirmation':'Confirm schedule details'}</button>`:''}
     ${calendarMatch ? '<button type="button" class="secondary tournament-pass-action" data-event-calendar>View in Calendar<span aria-hidden="true">›</span></button>' : ''}
-    ${next&&!next.winner&&!waitingForOpponent&&time&&court&&division.id.startsWith('tiq-native-division-')?`<button type="button" class="secondary tournament-pass-action" data-event-ack="${html(division.id+':'+next.id)}">Confirm schedule details</button>`:''}
-    ${venueHref ? '<button type="button" class="secondary tournament-pass-action" data-event-venue>Find venue in Apple Maps<span aria-hidden="true">↗</span></button><p role="status" class="tournament-pass-note" data-event-venue-status></p>' : ''}
+    ${venueHref ? '<button type="button" class="secondary tournament-pass-action" data-event-venue>Find venue in Apple Maps<span aria-hidden="true">↗</span></button>' : ''}
+    <p role="status" class="tournament-pass-note" data-event-action-status></p>
   </section>
   ${!requested || results.length ? `<div class="tournament-pass-results" aria-labelledby="tournament-my-results" role="region">
     <h3 id="tournament-my-results">Your results</h3>
     ${results.length ? `<ol role="list">${results.map(match => `<li><p><small>${html(tournamentDrawRoundLabel(match))}</small><strong>vs ${html(opponent(match, entrant))}</strong></p><p><small data-won="${match.winner === entrant}">${match.winner === entrant ? 'Win' : 'Loss'}</small><strong>${html(tennisMatchScoreText(match.score, match.outcome) || 'Score pending')}</strong></p></li>`).join('')}</ol>` : '<p>No results posted yet.</p>'}
   </div>` : ''}`
-  return {content, calendarMatch, venueHref}
+  return {content, calendarMatch, venueHref,matchId:next?.id,playerSchedule}
 }

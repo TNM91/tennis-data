@@ -2,13 +2,15 @@ import {openScheduleAcknowledgement} from './schedule-acknowledgement-view'
 import {operationsSend} from './native-operations-transport'
 import type {SupabaseClient} from '@supabase/supabase-js'
 import {Clipboard} from '@capacitor/clipboard'
-import type {ScenarioSend} from './captain-scenarios-data'
+import {scenarioOwner,type ScenarioSend} from './captain-scenarios-data'
 import {tournamentEntryCanSend,tournamentEntryAction,type TournamentEntrySnapshot,type TournamentEntryDraft,type TournamentEntryReceipt} from '../../lib/native-tournament-entry-contract'
 import {isValidCalendarDate} from '../../lib/calendar-date'
 import {formatTournamentEventDate} from '../../lib/tournament-event-presentation'
 import {tournamentEntryRequest} from './tournament-entry-data'
 import {loadTournaments} from './tournaments-data'
 import {tournamentMyEvent} from './tournament-my-event'
+import {readTournamentPlayerConfirmation} from './tournament-player-confirmation'
+import {matchesTournamentPlayerSchedule,tournamentPlayerScheduleState} from '../../lib/tournament-player-schedule'
 import {openCalendar} from './calendar-view'
 import {Browser} from './native-browser'
 import {html} from './match-details'
@@ -99,35 +101,101 @@ export function openTournamentEntry(client:SupabaseClient,owner:string,current:(
  const loadPass=async(attempt:number,entry:TournamentEntryReceipt,host:HTMLElement)=>{
   const currentPass=()=>active()&&attempt===version&&host.isConnected
   let pass:ReturnType<typeof tournamentMyEvent>|undefined
-  try{
-   const result=await loadTournaments(client,owner,currentPass,'',parent||division,parent?division:'',send)
-   if(result.detail)pass=tournamentMyEvent(result.detail,entry.name,allowCalendar,matchId,result.checkedAt)
-  }catch{ /* The entry receipt is still available if the public draw can't be loaded. */ }
-  if(!currentPass())return
-  host.innerHTML=pass?.content??(matchId
+  let checking=false,operation=0
+  const controlsLive=(button:HTMLButtonElement)=>currentPass()&&!busy&&!checking&&!acknowledgement?.isOpen()&&!calendar?.isOpen()&&button.isConnected&&host.contains(button)&&!button.disabled
+  const readPass=async(requested=matchId):Promise<ReturnType<typeof tournamentMyEvent>|undefined>=>{
+   // A schedule can move between the draw and receipt reads. Retry that race once.
+   for(let read=0;read<2;read++){
+    const result=await loadTournaments(client,owner,currentPass,'',parent||division,parent?division:'',send)
+    if(!result.detail)return undefined
+    const loaded=tournamentMyEvent(result.detail,entry.name,allowCalendar,matchId,result.checkedAt)
+    if(requested&&loaded.matchId!==requested)return {content:'<p role="status">Your next match changed. Refresh to review the current assignment.</p>'}
+    if(!loaded.playerSchedule)return loaded
+    try{
+     const confirmation=await readTournamentPlayerConfirmation(client,owner,currentPass,loaded.playerSchedule.resource,send??operationsSend)
+     if(!matchesTournamentPlayerSchedule(loaded.playerSchedule,confirmation)&&read===0)continue
+     return tournamentMyEvent(result.detail,entry.name,allowCalendar,matchId,result.checkedAt,tournamentPlayerScheduleState(loaded.playerSchedule,confirmation))
+    }catch{
+     // A missing receipt can degrade gracefully; a changed account cannot.
+     await scenarioOwner(client,owner,currentPass)
+     return tournamentMyEvent(result.detail,entry.name,allowCalendar,matchId,result.checkedAt,'unavailable')
+    }
+   }
+  }
+  const status=(message:string)=>{const target=host.querySelector<HTMLElement>('[data-event-action-status]');if(target)target.textContent=message}
+  const paint=()=>{
+   if(!currentPass())return
+   host.innerHTML=(pass?.content??(matchId
    ? '<p role="status">Couldn’t load this tournament match. Refresh to try again.</p>'
    :firstPartyBuild
    ? '<p role="status">Your entry is confirmed. Check back for the published draw and court time.</p>'
-   : '<p role="status">Your draw details are unavailable. Refresh or check with the event desk.</p>')
-  host.setAttribute('aria-busy','false')
-  host.querySelector<HTMLButtonElement>('[data-event-ack]')?.addEventListener('click',click=>{const button=click.currentTarget as HTMLButtonElement;if(!active()||attempt!==version||acknowledgement?.isOpen()||!button.dataset.eventAck)return;acknowledgement=openScheduleAcknowledgement(client,owner,'tournament',button.dataset.eventAck,()=>active()&&attempt===version,send??operationsSend,button,undefined,{returnLabel:'Back to My Event'})})
-  const button=host.querySelector<HTMLButtonElement>('[data-event-calendar]'),match=pass?.calendarMatch
-  if(button&&match)button.onclick=()=>{
-   if(!currentPass()||calendar?.isOpen())return
-   calendar=openCalendar(client,owner,currentPass,button,{tournamentMatch:match,onClose:changed=>{
-    calendar=null
-    if(changed&&currentPass()){needsScheduleRefresh=true;void load()}
-   }})
+   : '<p role="status">Your draw details are unavailable. Refresh or check with the event desk.</p>'))
+   if(!host.querySelector('[data-event-action-status]'))host.insertAdjacentHTML('beforeend','<p role="status" class="tournament-pass-note" data-event-action-status></p>')
+   host.setAttribute('aria-busy','false')
+   const review=host.querySelector<HTMLButtonElement>('[data-event-ack]')
+   if(review)review.onclick=()=>{
+    if(!controlsLive(review)||!review.dataset.eventAck)return
+    acknowledgement=openScheduleAcknowledgement(client,owner,'tournament',review.dataset.eventAck,currentPass,send??operationsSend,review,undefined,{returnLabel:'Back to My Event',onClose:()=>{
+     acknowledgement=null
+     if(currentPass())void refreshSelected(pass?.matchId,'[data-event-ack]')
+    }})
+   }
+   const calendarButton=host.querySelector<HTMLButtonElement>('[data-event-calendar]')
+   if(calendarButton)calendarButton.onclick=async()=>{
+    if(!controlsLive(calendarButton)||!pass?.matchId)return
+    const previousMatch=pass.calendarMatch,fresh=await refreshSelected(pass.matchId,'[data-event-calendar]')
+    if(!currentPass()||!fresh?.calendarMatch)return
+    const trigger=host.querySelector<HTMLButtonElement>('[data-event-calendar]')
+    if(!trigger)return
+    calendar=openCalendar(client,owner,currentPass,trigger,{tournamentMatch:fresh.calendarMatch,previousTournamentMatch:previousMatch,onClose:changed=>{
+     calendar=null
+     if(changed&&currentPass()){needsScheduleRefresh=true;void load()}
+    }})
+   }
+   const venueButton=host.querySelector<HTMLButtonElement>('[data-event-venue]')
+   if(venueButton)venueButton.onclick=async()=>{
+    if(!controlsLive(venueButton)||!pass?.matchId)return
+    const fresh=await refreshSelected(pass.matchId,'[data-event-venue]')
+    if(!currentPass()||!fresh)return
+    if(!fresh.venueHref){status('A current venue address is not available. Check with the event desk.');return}
+    checking=true
+    const button=host.querySelector<HTMLButtonElement>('[data-event-venue]')
+    if(button)button.disabled=true
+    try{await Browser.open({url:fresh.venueHref})}
+    catch{if(currentPass())status('Couldn’t open Apple Maps. Try again.')}
+    finally{checking=false;if(currentPass()&&button?.isConnected)button.disabled=false}
+   }
   }
-  const venueButton=host.querySelector<HTMLButtonElement>('[data-event-venue]'),url=pass?.venueHref
-  const venueStatus=host.querySelector<HTMLElement>('[data-event-venue-status]')
-  if(venueButton&&url&&venueStatus)venueButton.onclick=async()=>{
-   if(!currentPass()||venueButton.disabled||calendar?.isOpen())return
-   venueStatus.textContent='';venueButton.disabled=true
-   try{await Browser.open({url})}
-   catch{if(currentPass())venueStatus.textContent='Couldn’t open Apple Maps. Try again.'}
-   finally{if(currentPass())venueButton.disabled=false}
+  const refreshSelected=async(requested:string|undefined,focusSelector:string)=>{
+   if(!currentPass()||checking||acknowledgement?.isOpen()||calendar?.isOpen())return undefined
+   const check=++operation,scroll=dialog.scrollTop
+   checking=true;host.setAttribute('aria-busy','true');host.querySelectorAll<HTMLButtonElement>('button').forEach(button=>button.disabled=true);status('Checking the latest match details…')
+   try{
+    const receipt=await tournamentEntryRequest(client,owner,currentPass,parent,division,false,undefined,send)
+    if(!currentPass()||check!==operation)return undefined
+    if(receipt.receipt?.id!==entry.id||receipt.receipt.name!==entry.name||receipt.receipt.status!=='approved'||!receipt.receipt.inDraw){
+     snapshot=receipt;needsScheduleRefresh=true;showEntry(attempt);return undefined
+    }
+    const fresh=await readPass(requested)
+    if(!currentPass()||check!==operation)return undefined
+    if(!fresh)throw Error('Current match details unavailable')
+    pass=fresh;paint();dialog.scrollTop=scroll;host.querySelector<HTMLElement>(focusSelector)?.focus({preventScroll:true})
+    return fresh
+   }catch{
+    if(currentPass()){
+     host.querySelectorAll('[data-player-schedule-confirmed],[data-player-schedule-changed]').forEach(notice=>notice.remove())
+     const review=host.querySelector<HTMLButtonElement>('[data-event-ack]')
+     if(review){review.textContent='Check confirmation';review.classList.remove('tournament-schedule-review')}
+     status('Couldn’t verify the latest match details. Refresh before trying again.')
+    }
+    return undefined
+   }finally{
+    checking=false
+    if(currentPass()){host.setAttribute('aria-busy','false');host.querySelectorAll<HTMLButtonElement>('button').forEach(button=>button.disabled=false)}
+   }
   }
+  try{pass=await readPass()}catch{ /* Keep the entry receipt available when the draw cannot be loaded. */ }
+  paint()
  }
  const showEntry=(attempt:number)=>{
   render()

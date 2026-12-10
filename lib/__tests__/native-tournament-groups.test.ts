@@ -10,7 +10,7 @@ it('divides tournament cases into complementary draw and event-day groups',()=>{
  const draw=tournamentGroupFilters('draw'),day=tournamentGroupFilters('event-day')
  expect(draw.grep).toBeUndefined();expect(day.grepInvert).toBeUndefined()
  for(const title of ['competition operations: reviewed call','organizer tournament queue: filter','match check-in: doubles','queue scheduling: exact match','event day result: retirement','Tournament Desk publishes a draw','a player enters a tournament']){
-  const eventDay=/^(competition operations|organizer tournament queue|match check-in|queue scheduling|event day result):/.test(title)
+  const eventDay=/^(competition operations|organizer tournament queue|match check-in|queue scheduling|player match schedule|event day result):/.test(title)
   const full='mobile-webkit mobile-tournaments.e2e.ts '+title
   expect(day.grep!.test(full),title).toBe(eventDay)
   expect(draw.grepInvert!.test(full),title).toBe(eventDay)
@@ -22,7 +22,7 @@ it('rejects unknown or blank groups instead of silently dropping coverage',()=>{
 })
 it('assigns entry, court and result/attention journeys exactly once across the existing Safari jobs',()=>{
  const groups=['event-day-entries','event-day-courts','event-day-results'].map(tournamentGroupFilters)
- for(const title of ['competition operations: reviewed call','competition operations: needs attention at 320px','organizer tournament queue: filter','match check-in: doubles','queue scheduling: exact match','event day result: retirement','Tournament Desk publishes a draw','a player enters a tournament']){
+ for(const title of ['competition operations: reviewed call','competition operations: needs attention at 320px','organizer tournament queue: filter','match check-in: doubles','queue scheduling: exact match','player match schedule: latest venue','event day result: retirement','Tournament Desk publishes a draw','a player enters a tournament']){
   const full='mobile-webkit mobile-tournaments.e2e.ts '+title,selected=groups.filter(group=>group.grep!.test(full))
   expect(selected.length,title).toBe(tournamentGroupFilters('event-day').grep!.test(full)?1:0)
  }

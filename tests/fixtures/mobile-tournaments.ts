@@ -15,8 +15,12 @@ import {buildSingleEliminationPreview} from '../../lib/tournament-draw'
 import type {TiqTournamentMatchResult} from '../../lib/tiq-tournament-registry'
 import type {TournamentTrophy, TournamentTrophyWrite} from '../../lib/native-tournament-trophy-contract'
 const mode=new URL(location.href).searchParams.get('view')||''
+const nativePass=mode==='event-pass-native'
+const nativeEvent='tiq-native-event-10000000-0000-4000-8000-000000000001',nativeDivision='tiq-native-division-10000000-0000-4000-8000-000000000002'
 const state={owner,active:true,offline:false,delay:false,calls:0,planCallRace:false,planWrites:[] as TournamentPlanWrite[],planReads:[] as (string|null)[],losePlanReply:true,operationsEnabled:false,entryPosts:0,entrySaved:false,entryLostReply:false,entryConflict:false,decisionSaved:false,declined:false,removeEntrant:false,prependStanding:false,removeGroup:false,withholdDraw:false,reorderCards:false,release:()=>{}}
-const pass={entry:'approved',court:'1',date:'2026-11-15',time:'10:00',drawUnavailable:false,knockout:false,calendarMissing:false,calendarReads:0,calendarWrites:0,divisionVenue:'',divisionAddress:'',courtStatus:'' as ''|'called'|'on_court',courtStatusAvailable:undefined as boolean|undefined}
+const pass={entry:'approved',court:'1',date:'2026-11-15',time:'10:00',drawUnavailable:false,knockout:false,calendarMissing:false,calendarReads:0,calendarWrites:0,divisionVenue:'',divisionAddress:'',courtStatus:'' as ''|'called'|'on_court',courtStatusAvailable:nativePass?true:undefined as boolean|undefined,
+ ackSaved:'earlier',ackReads:0,ackWrites:[] as string[],ackFailure:false,ackMismatch:false,ackDelay:false,ackRelease:()=>{},ackRace:false}
+const passRevision=()=>((pass.court==='1'&&pass.date==='2026-11-15'&&pass.time==='10:00')?'a':'b').repeat(32)
 const tournamentDraft = {
  saved: null as SavedTournamentDraft | null, prepared: null as string | null, writes: [] as string[], loseReply: false,
  events: [] as NativeTournamentSetup[], prepares: [] as string[], losePrepareReply: false,
@@ -76,18 +80,18 @@ window.fetch=async(input,init)=>{
    competitionTrophies:claimedTrophy?[{id:'tiq-title-'+awardId,kind:'tournament',placement:'first',
     name:'Winter Open',division:'Open Doubles',awardedOn:'2026-12-12'}]:[]})
  }
- if(url.origin!=='https://www.tenaceiq.com'||!['/api/mobile/calendar','/api/mobile/calendar/practices'].includes(url.pathname))return originalFetch(input,init)
+ if(url.origin!=='https://www.tenaceiq.com'||!['/api/mobile/calendar','/api/mobile/calendar/practices','/api/mobile/first-party/calendar','/api/mobile/first-party/calendar/practices'].includes(url.pathname))return originalFetch(input,init)
  if(init?.method&&init.method!=='GET'){pass.calendarWrites++;return Response.json({ok:false},{status:405})}
  const range={from:url.searchParams.get('from')!,to:url.searchParams.get('to')!}
- if(url.pathname.endsWith('/practices'))return Response.json({ok:true,owner:state.owner,range,practices:[]})
+ if(url.pathname.endsWith('/practices'))return Response.json({ok:true,owner:state.owner,releaseScope:'first-party',range,practices:[]})
  pass.calendarReads++
- const match={id:'tournament:division-one:r2-m1',kind:'tournament',eventType:'match',competitionId:'division-one',competitionName:'4.0 Doubles',title:'4.0 Doubles: vs Jordan Serve',date:pass.date,time:pass.time,
+ const match={id:`tournament:${nativePass?nativeDivision:'division-one'}:r2-m1`,kind:'tournament',eventType:'match',competitionId:nativePass?nativeDivision:'division-one',competitionName:'4.0 Doubles',title:'4.0 Doubles: vs Jordan Serve',date:pass.date,time:pass.time,
   location:`Northside Tennis Center · Court ${pass.court}`,opponent:'Jordan Serve',detail:`Round 2 · Court ${pass.court}`,href:'',status:'Scheduled',responseStatus:'',responseUpdatedAt:'',responseIsStale:false,
-  publishedView:{id:'event-one',divisionId:'division-one'},
+  publishedView:{id:nativePass?nativeEvent:'event-one',divisionId:nativePass?nativeDivision:'division-one'},
  }
  const other={...match,id:'tournament:division-one:r3-m3',opponent:'Someone Else',title:'4.0 Doubles: vs Someone Else'}
  const competitions=[...(pass.calendarMissing?[]:[match]),other].filter(item=>item.date>=range.from&&item.date<=range.to)
- return Response.json({ok:true,owner:state.owner,range,personal:[],competitions,coach:[],warnings:[]})
+ return Response.json({ok:true,owner:state.owner,releaseScope:'first-party',range,personal:[],competitions,coach:[],warnings:[]})
 }
 const operations=competitionOperationsFixture(owner,plan,'99999999-9999-4999-8999-999999999999',new URL(location.href).searchParams.has('entry'))
 const client={auth:{getSession:async()=>({data:{session:{user:{id:state.owner},access_token:'fixture-only'}}})}} as unknown as SupabaseClient
@@ -95,7 +99,22 @@ const send:ScenarioSend=async o=>{
  state.calls++;if(state.delay)await new Promise<void>(resolve=>{state.release=resolve});if(state.offline)throw Error('Offline')
  const u=new URL(o.url);let data:unknown
  if(mode==='plan-operations'||state.operationsEnabled){const response=await operations.send(o);if(response)return response}
- if(u.pathname.endsWith('/tournaments/trophy')){
+ if(nativePass&&u.pathname.endsWith('/competitions/acknowledgement')){
+  pass.ackReads++
+  if(pass.ackDelay)await new Promise<void>(resolve=>{pass.ackRelease=resolve})
+  if(pass.ackFailure)throw Error('Confirmation unavailable')
+  const resource=nativeDivision+':r2-m1'
+  if(u.searchParams.get('resource')!==resource||u.searchParams.get('source')!=='tournament')return {status:404,data:{ok:false,scope:'first-party'},headers:{},url:o.url}
+  if(o.method==='POST'){
+   const revision=(o.data as {revision:string}).revision;pass.ackWrites.push(revision)
+   if(pass.ackRace){pass.ackRace=false;pass.court='7'}
+   if(revision!==passRevision())return {status:409,data:{ok:false,scope:'first-party',code:'stale'},headers:{},url:o.url}
+   pass.ackSaved=revision
+  }
+  data={ok:true,scope:'first-party',confirmation:{owner:state.owner,source:'tournament',resource,title:tournamentReceipt().name+' vs Jordan Serve',revision:passRevision(),
+   snapshot:{date:pass.date,time:pass.time,endTime:'',facility:'Northside Tennis Center',status:'scheduled',court:pass.ackMismatch?'Other court':pass.court,zone:'America/Chicago'},
+   open:pass.entry==='approved',canAcknowledge:pass.entry==='approved',manager:false,acknowledged:pass.ackSaved===passRevision(),previouslyAcknowledged:!!pass.ackSaved,acknowledgedAt:pass.ackSaved?'2026-11-14T14:00:00Z':null,groups:[]}}
+ }else if(u.pathname.endsWith('/tournaments/trophy')){
   const write=o.data as TournamentTrophyWrite|undefined
   const base={ok:true,scope:'first-party',owner:state.owner,event:tournamentDraft.events[0].revision,division:plan.division}
   const champion=plan.matches.at(-1)?.winner??''
@@ -197,6 +216,7 @@ const send:ScenarioSend=async o=>{
   data={ok:true,scope:'first-party',owner:state.owner,saved:tournamentDraft.saved,expected:tournamentDraft.prepared}
  }else if(u.pathname.endsWith('/tournaments/entry')){
   const s=tournamentEntrySnapshot();if(mode==='entry-manager'||mode==='entry-manager-long')s.context.canManage=true
+  if(nativePass){s.context.parent=nativeEvent;s.context.division=nativeDivision}
   if(mode==='entry-manager-long'){s.context.name='ChampionshipDivision'.repeat(10);s.context.playerName='AlexServer'.repeat(8)}
   if(mode==='entry-director'){s.context.mode='director';s.context.director='director@example.test'}
   if(mode==='entry-closed')s.context.mode='closed'
@@ -204,11 +224,12 @@ const send:ScenarioSend=async o=>{
   const receipt:TournamentEntryReceipt=tournamentReceipt()
   if(o.method==='POST'){state.entryPosts++;if(state.entryConflict)return {status:409,data:{message:'The division changed. Refresh registration.'},headers:{},url:o.url};const a=o.data as {action:string;data:{decision?:string}};if(a.action==='decide'){state.decisionSaved=true;state.declined=a.data.decision==='decline';receipt.status=(state.declined?'declined':'approved');receipt.inDraw=!state.declined}else state.entrySaved=true;s.receipt=receipt;if(state.entryLostReply)throw Error('Lost reply');return {status:200,data:{ok:true,...s,alreadySubmitted:false},headers:{},url:o.url}}
   if(u.searchParams.get('organizer')==='1'){s.queue=state.decisionSaved?[]:[receipt];if(mode==='entry-manager-long')s.queue[0].name='AlexServer'.repeat(8)+' / '+'SamReturn'.repeat(8)}
-  else if(mode==='event-pass')s.receipt={...receipt,status:pass.entry==='pending'?'pending':'approved',inDraw:pass.entry==='approved'}
+  else if(mode==='event-pass'||nativePass)s.receipt={...receipt,status:pass.entry==='pending'?'pending':'approved',inDraw:pass.entry==='approved'}
   else if(state.entrySaved)s.receipt=receipt
   data={ok:true,...s,...(firstPartyBuild?{scope:'first-party'}:{})}
  }else if(u.pathname.endsWith('/tournaments')){
-  const s=tournamentSnapshot(u.searchParams.get('tournament')||'',u.searchParams.get('division')||'');s.query=u.searchParams.get('q')||''
+  const selected=u.searchParams.get('tournament')||'',selectedDivision=u.searchParams.get('division')||''
+  const s=tournamentSnapshot(nativePass&&selected===nativeEvent?'event-one':selected,nativePass&&selectedDivision===nativeDivision?'division-one':selectedDivision);s.query=u.searchParams.get('q')||''
   if(mode==='registration-deadlines'){
    const event=s.tournaments[0]
    event.status='open'
@@ -232,7 +253,7 @@ const send:ScenarioSend=async o=>{
    s.detail.divisions.push(singles)
    if(s.detail.active)s.detail.active=s.division===singles.id?singles:doubles
   }
-  if(mode==='event-pass'&&s.detail?.active){
+  if((mode==='event-pass'||nativePass)&&s.detail?.active){
    if(pass.drawUnavailable)throw Error('Draw unavailable')
    const d=s.detail,entrant=tournamentReceipt().name
    d.root.details.venueName='Northside Tennis Center'
@@ -269,6 +290,11 @@ const send:ScenarioSend=async o=>{
   if(s.detail?.active){if(state.removeEntrant)s.detail.standings=[];else if(state.prependStanding&&!mode.includes('history'))s.detail.standings.unshift({...s.detail.standings[0],name:'Casey Court',wins:0,losses:1,winPct:0,gamesWon:7,gamesLost:12,gameDiff:-5})}
   if((mode==='limited'||state.withholdDraw)&&s.detail?.active){s.detail.drawNotice='This draw exceeds the app’s current display limit. No partial standings are shown.';s.detail.matches=[];s.detail.standings=[];s.detail.entrants=0}
   if(mode==='empty'||!s.selected&&s.query==='nothing')s.tournaments=[]
+  if(nativePass){
+   s.selected=selected;s.division=selectedDivision
+   s.tournaments.forEach(item=>{item.id=nativeEvent})
+   if(s.detail){s.detail.entryAvailable=true;s.detail.root.id=nativeEvent;s.detail.divisions.forEach(item=>{item.id=nativeDivision;item.parentId=nativeEvent});if(s.detail.active){s.detail.active.id=nativeDivision;s.detail.active.parentId=nativeEvent}}
+  }
   data={ok:true,...s,...(firstPartyBuild?{scope:'first-party'}:{})}
  }else{const s=competitionSnapshot();s.owner=owner;data={ok:true,...s}}
  return {status:200,data,headers:{},url:o.url}

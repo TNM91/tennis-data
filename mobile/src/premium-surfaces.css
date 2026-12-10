@@ -3129,7 +3129,15 @@ dialog .competition-filter-disclosure>:is(.league-match-finder,.tournament-match
  margin:10px 0 0;padding:8px 12px;border-color:var(--premium-line);background:var(--premium-inset);font-size:.8125rem;text-align:start;
 }
 .tournament-pass-action span { color:var(--premium-lime);font-size:1.125rem; }
-.tournament-pass-ticket [data-event-venue-status]:empty { margin:0; }
+.tournament-schedule-notice {
+ margin-block:14px;padding:4px 0 4px 12px;border-inline-start:3px solid var(--premium-lime);
+ background:transparent;overflow-wrap:anywhere;
+}
+.tournament-schedule-notice strong { color:var(--premium-white);font-size:1rem; }
+.tournament-schedule-notice p { margin:5px 0 0;color:var(--premium-copy);font-size:.875rem;line-height:1.5; }
+.tournament-pass-ticket button.tournament-schedule-review.secondary { border-color:var(--premium-lime);color:var(--premium-white); }
+.tournament-schedule-confirmed { color:var(--premium-lime);font-size:.875rem; }
+[data-event-action-status]:empty { margin:0; }
 .tournament-pass-results { margin-block:18px; }
 .tournament-pass-results h3 { margin:0 0 8px;font-size:1rem; }
 .tournament-pass-results ol { display:grid;gap:8px;margin:0;padding:0;list-style:none; }

@@ -66,7 +66,7 @@ const savedReply=(match?:MatchAvailability):AvailabilityChoice=>match?.responseI
 export type TournamentCalendarMatch=Pick<CalendarOccurrence,'id'|'date'|'time'>
 export type CalendarStart='all'|'coach'|{practiceTitle:string;practiceSeed?:{date:string;time:string;location:string};weeklyRep?:CalendarWeeklyRep;practiceFocus?:CalendarDraft['practiceFocus'];editPracticeTarget?:boolean;practiceTargetSource?:{label:string;text:string};openDrill?:()=>void;onPracticeSaved?:(item:PlayerCalendarItem)=>void;onClose:(changed:boolean)=>void}
  |{practiceEventId:string;focusPractice?:boolean;expectedPracticeCardId?:string;onPracticeItem?:(item:PlayerCalendarItem)=>void;onPracticeClose:(changed:boolean,message:string,removed?:boolean)=>void}
- |{tournamentMatch:TournamentCalendarMatch;onClose:(changed:boolean)=>void}
+ |{tournamentMatch:TournamentCalendarMatch;previousTournamentMatch?:TournamentCalendarMatch;onClose:(changed:boolean)=>void}
  |{event?:CalendarOccurrence;filter?:'coach'|'competition'|'needs-reply';followMovedMatch?:boolean;onClose:(changed:boolean)=>void}
 type OpenCalendarPractice=(practice:CalendarPractice,button:HTMLButtonElement,current:()=>boolean,review:boolean,event:CalendarOccurrence,onClose?:()=>void)=>{isOpen:()=>boolean;dispose:()=>void;back:()=>void}
 type OpenCalendarCoach=(assignmentId:string,button:HTMLButtonElement,current:()=>boolean,onReturn:()=>void)=>ReturnType<OpenCalendarPractice>
@@ -275,7 +275,8 @@ export function openCalendar(client:SupabaseClient,owner:string,current:()=>bool
     const match=calendar.competitions.find(item=>item.id===requested.id&&item.kind==='tournament'&&item.eventType==='match')
     const event=match&&(isScheduledCompetitionMatch(match)||match.status==='Completed')?findEvents('').find(item=>item.key==='competition:'+match.id):undefined
     if(event){
-     const previous=previousMatchSchedule(requested,event)
+     const earlier=tournamentShortcut&&initial.previousTournamentMatch?.id===requested.id?initial.previousTournamentMatch:requested
+     const previous=previousMatchSchedule(earlier,event)
      changed=changed||Boolean(previous)||match?.status==='Completed'
      rememberAgenda({kind:'row',key:event.key})
      openEvent(event,previous)
