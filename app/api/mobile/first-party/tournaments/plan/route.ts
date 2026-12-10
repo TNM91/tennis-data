@@ -48,9 +48,10 @@ async function handle(request: Request) {
       if (write.action === 'publish') return db.rpc('native_tournament_draw_plan', { ...version, p_action: write.action })
 
       const match = preview.plan.matches.find(match => match.id === write.match)!
-      return db.rpc('native_tournament_save_slot', {
+      return db.rpc(write.reason===undefined?'native_tournament_save_slot':'native_tournament_save_slot_with_reason', {
         ...version, p_match: write.match, p_slot: write.slot, p_sides: match.ready === false ? [] : [match.a, match.b],
         p_rescheduled: Boolean(match.date && match.time && match.court),
+        ...(write.reason===undefined?{}:{p_reason:write.reason}),
       })
     })()
     const saved = await operation.retry(false)

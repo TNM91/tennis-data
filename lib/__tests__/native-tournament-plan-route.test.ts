@@ -98,3 +98,12 @@ it('writes an organizer’s score to the same contestants and completes their di
   expect((await POST(request())).status).toBe(200)
   expect(rpc).toHaveBeenCalledTimes(3)
 })
+it('saves the reviewed optional reason with a tournament move and rejects overlong notes before reading',async()=>{
+ signedIn();const before=row('scheduled'),slot={date:'2099-06-06',time:'14:30',court:'Court 4'},after={...row('scheduled'),revision:'2'.repeat(32)}
+ before.divisions[0].schedule={'r1-m1':{...slot,time:'13:00'}};after.divisions[0].schedule={'r1-m1':slot}
+ const request=(reason:string)=>new Request(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'slot',division,revision,match:'r1-m1',slot,reason})})
+ rpc.mockResolvedValueOnce({data:before}).mockReturnValueOnce({retry:async()=>({data:after})})
+ expect((await POST(request('Court closure'))).status).toBe(200)
+ expect(rpc).toHaveBeenLastCalledWith('native_tournament_save_slot_with_reason',expect.objectContaining({p_owner:owner,p_event:event,p_expected:revision,p_sides:['Morgan Serve','Casey Court'],p_reason:'Court closure',p_slot:slot}))
+ rpc.mockClear();expect((await POST(request('x'.repeat(201)))).status).toBe(400);expect(rpc).not.toHaveBeenCalled()
+})
