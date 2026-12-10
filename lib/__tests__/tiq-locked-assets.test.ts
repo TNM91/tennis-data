@@ -1,4 +1,5 @@
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
+import { readFile } from 'node:fs/promises'
 import { join, relative } from 'node:path'
 import { describe, expect, it } from 'vitest'
 
@@ -58,13 +59,18 @@ function textFiles(dir: string): string[] {
   return files
 }
 
-function readSourceFiles() {
-  return sourceRoots.flatMap((dir) => textFiles(join(root, dir)))
+async function readSourceFiles() {
+  const paths = sourceRoots.flatMap((dir) => textFiles(join(root, dir)))
     .filter((path) => !path.endsWith('tiq-locked-assets.test.ts'))
-    .map((path) => ({
+  const files: {path: string; source: string}[] = []
+  // Preserve the complete scan while bounding open files and avoiding serial disk waits.
+  for (let start = 0; start < paths.length; start += 16) {
+    files.push(...await Promise.all(paths.slice(start, start + 16).map(async (path) => ({
       path: relative(root, path).replaceAll('\\', '/'),
-      source: readFileSync(path, 'utf8'),
-    }))
+      source: await readFile(path, 'utf8'),
+    }))))
+  }
+  return files
 }
 
 describe('TenAceIQ locked brand assets', () => {
@@ -84,11 +90,11 @@ describe('TenAceIQ locked brand assets', () => {
     expect(boardSource).toContain('fill priority')
   })
 
-  it('keeps obsolete TenAceIQ logo references out of source', () => {
+  it('keeps obsolete TenAceIQ logo references out of source', async () => {
     const offenders: string[] = []
     const retiredLogoPattern = /\/(?:tenaceiq\/logos|tiq\/logo)\/[^"'`\s),]+/g
 
-    for (const file of readSourceFiles()) {
+    for (const file of await readSourceFiles()) {
       const matches = file.source.match(retiredLogoPattern) ?? []
       for (const match of matches) {
         offenders.push(`${file.path}: ${match}`)
