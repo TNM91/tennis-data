@@ -109,7 +109,7 @@ export function openTournamentEntry(client:SupabaseClient,owner:string,current:(
     const result=await loadTournaments(client,owner,currentPass,'',parent||division,parent?division:'',send)
     if(!result.detail)return undefined
     const loaded=tournamentMyEvent(result.detail,entry.name,allowCalendar,matchId,result.checkedAt)
-    if(requested&&loaded.matchId!==requested)return {content:'<p role="status">Your next match changed. Refresh to review the current assignment.</p>'}
+    if(requested&&requested!==matchId&&loaded.matchId!==requested)return {content:'<p role="status">Your next match changed. Refresh to review the current assignment.</p>'}
     if(!loaded.playerSchedule)return loaded
     try{
      const confirmation=await readTournamentPlayerConfirmation(client,owner,currentPass,loaded.playerSchedule.resource,send??operationsSend)
