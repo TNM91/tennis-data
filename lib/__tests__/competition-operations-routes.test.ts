@@ -4,7 +4,8 @@ import {GET as deskGet,POST as deskPost} from '../../app/api/mobile/first-party/
 import {GET as ackGet,POST as ackPost} from '../../app/api/mobile/first-party/competitions/acknowledgement/route'
 import {GET as delayGet,POST as delayPost} from '../../app/api/mobile/first-party/competitions/delay/route'
 
-const {verified,auth,reviewed,rpc,from}=vi.hoisted(()=>({verified:vi.fn(),auth:vi.fn(),reviewed:vi.fn(),rpc:vi.fn(),from:vi.fn()}))
+const {verified,auth,reviewed,rpc,from,contacts}=vi.hoisted(()=>({verified:vi.fn(),auth:vi.fn(),reviewed:vi.fn(),rpc:vi.fn(),from:vi.fn(),contacts:vi.fn()}))
+vi.mock('../native-tournament-entry-contacts',()=>({loadTournamentEntryContacts:contacts}))
 vi.mock('../mobile-account-auth',async original=>({...await original<typeof import('../mobile-account-auth')>(),verifiedAccount:verified,accountClient:()=>({rpc,from})}))
 vi.mock('../player-api-auth',()=>({getSignedInPlayerApiAuth:auth,loadPlayerAccess:vi.fn()}))
 vi.mock('../native-competitions',()=>({reviewedSchedulingLeague:reviewed}))
@@ -16,7 +17,7 @@ const deskUrl='https://example.test/api/mobile/first-party/tournaments/operation
 const ackUrl='https://example.test/api/mobile/first-party/competitions/acknowledgement?source=practice&resource='+event
 const delayUrl='https://example.test/api/mobile/first-party/competitions/delay?source=league&id='+league
 const post=(url:string,body:unknown)=>new Request(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})
-const result=(data:unknown)=>({retry:()=>Promise.resolve({data,error:null})})
+const result=(data:unknown)=>{const query={retry:()=>Promise.resolve({data,error:null}),abortSignal:()=>query};return query}
 const raw=()=>({revision,delayRevision:revision,receipt:null,plan:{id:'tiq-native-event-'+event,name:'City Open',date:'2099-06-06',zone:'America/Chicago',revision,
  divisions:[{id:division,name:'Singles',status:'scheduled',format:'round_robin',entrants:['A','B'],pending:0,results:{},schedule:{'r1-m1':{date:'2099-06-06',time:'10:00',court:'1'}}}]},arrivals:[],calls:[],entries:[]})
 const confirmation=()=>({owner,source:'practice',resource:event,title:'Team practice',revision,snapshot:{date:'2099-06-06',time:'10:00',endTime:'11:00',facility:'City Courts',status:'confirmed'},open:true,canAcknowledge:true,manager:false,acknowledged:false,previouslyAcknowledged:false,acknowledgedAt:null,groups:[]})
@@ -67,6 +68,28 @@ it.each(['&overview=0','&overview=1&division='+division,'&overview=1&request='+r
 it('does not allow overview writes or bypass an owner rejection',async()=>{
  signedIn();expect((await deskPost(post(deskUrl+'&overview=1',{}))).status).toBe(400);expect(rpc).not.toHaveBeenCalled()
  rpc.mockReturnValue(result({code:'missing'}));expect((await deskGet(new Request(deskUrl+'&overview=1'))).status).toBe(404)
+})
+it('adds entry readiness only to opted-in authorized overview reads and rechecks the event after contacts',async()=>{
+ signedIn();const data=raw();rpc.mockReturnValue(result(data));contacts.mockResolvedValue(new Map())
+ const legacy=await (await deskGet(new Request(deskUrl+'&overview=1'))).json()
+ expect(legacy.overview).not.toHaveProperty('entryReadiness');expect(contacts).not.toHaveBeenCalled();expect(rpc).toHaveBeenCalledTimes(1)
+ rpc.mockClear()
+ const response=await deskGet(new Request(deskUrl+'&overview=1',{headers:{'X-TenAceIQ-Tournament-Entries':'1'}}))
+ expect(response.status).toBe(200);expect((await response.json()).overview.entryReadiness).toMatchObject({contactsAvailable:true,entries:[]})
+ expect(contacts).toHaveBeenCalledWith(expect.anything(),data,owner,event,expect.any(AbortSignal));expect(rpc).toHaveBeenCalledTimes(2)
+ expect(response.headers.get('Cache-Control')).toBe('private, no-store')
+})
+it('withholds stale or revoked entry readiness and preserves unknown contacts on a failed contact lookup',async()=>{
+ signedIn();const url=()=>new Request(deskUrl+'&overview=1',{headers:{'X-TenAceIQ-Tournament-Entries':'1'}})
+ contacts.mockRejectedValue(Error('Unavailable'));rpc.mockReturnValue(result(raw()))
+ const response=await deskGet(url());expect(response.status).toBe(200)
+ expect((await response.json()).overview.entryReadiness.contactsAvailable).toBe(false)
+ rpc.mockReset();rpc.mockReturnValueOnce(result(raw())).mockReturnValueOnce(result({...raw(),revision:'2'.repeat(32)}))
+ expect((await deskGet(url())).status).toBe(409)
+ rpc.mockReset();rpc.mockReturnValueOnce(result(raw())).mockReturnValueOnce(result({code:'missing'}))
+ const denied=await deskGet(url());expect(denied.status).toBe(503);expect(await denied.text()).not.toContain('entryReadiness')
+ rpc.mockReset();contacts.mockClear();rpc.mockReturnValueOnce(result({code:'missing'}))
+ expect((await deskGet(url())).status).toBe(404);expect(contacts).not.toHaveBeenCalled()
 })
 it('rejects forged action fields, unknown entrants and stale desk revisions before writing',async()=>{
  signedIn()
