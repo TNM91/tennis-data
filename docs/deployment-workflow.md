@@ -19,6 +19,12 @@ TenAceIQ uses Vercel Git deployments and GitHub Actions checks.
 6. Merge to `master` for one Git production deployment. Do not manually deploy the same change before merging. Wait for the existing build instead of starting another.
 7. Run one bounded live smoke of affected behavior and review recent errors. Repeat only when a failure or new evidence warrants it.
 
+## Native visual and usability quality
+
+Treat the visual finish as part of each enhancement. Use the shared navy, royal blue, white and lime tokens, approved feature icons and canonical brand assets. Reuse the established surface, radius, spacing, control and court-inlay treatments. Lime identifies selected or recorded active states and important next actions; ordinary containers use the shared muted border. New tools must fit the existing app theme.
+
+Inspect actual captures at 320px with enlarged text and 390px with normal text. Check full player/partner names, aligned controls, at least 44px touch targets, useful information density and clear primary actions. Include loading, empty, error, stale and closed states, along with return focus and unfinished work. A passing DOM assertion alone does not establish a premium visual result. Visual changes must preserve permissions, review steps and truthful distinctions between missing information and confirmed status.
+
 ## Required Checks
 
 - GitHub CI: `Verify` and `TIQ Schema Audit`.
@@ -36,6 +42,12 @@ Verify has a 20-minute job limit. Candidate run `47130612524` completed lint, fu
 The limit change preserves the same commands, test selection, per-test deadlines, runner, permissions, retries and other job definitions. It adds no routine work or infrastructure traffic. The worst-case allowance increases by five runner-minutes for this one job; successful runs still stop when their existing checks finish. Run one new verification candidate for the workflow change rather than repeating the already cancelled job under the known 15-minute limit.
 
 ## Native iPhone browser checks
+
+### Court view across divisions — source candidate
+
+The complete tournament listing retains all **316** previous executions and adds eighteen for Court view, for **334** total: **78 draw** and **89 Event Day** cases per engine. The three Safari Event Day groups are **24 entry**, **24 court** and **41 result/attention** cases. Retention and partition checks prove the selected sets complete and disjoint. The nine new journeys per engine use the existing result/attention lane, with all twenty gates, workers, retries, assertions and deadlines retained.
+
+TestFlight 383's results lane took **952/1800 seconds**. Budgeting the full 45-second allowance for each of nine new journeys plus sixty seconds of variation estimates **1417/1800 seconds**. This is a conservative planning allowance, not a hosted measurement or guarantee. Record the complete hosted gates and actual runtimes before signing the next beta. This native-only candidate requires no new API deployment or database migration. Evidence: `output/tournament-courts-20261209/selection-proof.json` and its retained case listings.
 
 ### TestFlight 383: Tournament entry readiness delivery
 

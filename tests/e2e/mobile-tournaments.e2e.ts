@@ -137,6 +137,97 @@ test('competition operations: failed overview refresh clears stale matches',asyn
  await overview.getByRole('button',{name:'Back to event day',exact:true}).click();await expect(desk.getByRole('button',{name:'All divisions',exact:true})).toBeFocused()
  expect(await operationWrites(page)).toBe(0)
 })
+async function openCourtView(page:Page,width=390,mixed=false){
+ const setup=await openOrganizerTournamentQueue(page,width)
+ if(mixed)await page.evaluate(()=>{
+  const f=(window as unknown as {tournamentFixture:{operations:{day:EventDay;extraDays:EventDay[]}}}).tournamentFixture.operations,day=f.day
+  const extra=structuredClone(day),id='tiq-native-division-10000000-0000-4000-8000-000000000098'
+  const division={...day.plan.divisions[0],id,name:'Mixed doubles'};day.plan.divisions.push(division);extra.plan.divisions=structuredClone(day.plan.divisions);extra.plan.division=id
+  extra.entrants=['Avery Volley / Casey Lob','Jordan Serve / Riley Ace'];extra.arrivals=extra.entrants.map(name=>({name,checkedIn:true}));extra.calls=[];extra.entries=[]
+  extra.plan.matches=[{...day.plan.matches[0],a:extra.entrants[0],b:extra.entrants[1],court:'003',time:'10:30'}];f.extraDays.push(extra)
+ })
+ await setup.desk.getByRole('button',{name:'All divisions',exact:true}).click()
+ const overview=page.getByRole('dialog',{name:'All divisions',exact:true});await overview.getByRole('button',{name:'Courts',exact:true}).click()
+ const courts=overview.getByRole('region',{name:'Courts across all divisions'});await expect(courts.getByLabel('Play date')).toBeVisible()
+ return {...setup,overview,courts}
+}
+for(const width of [320,390])test(`competition operations: needs attention court view groups divisions and recorded activity at ${width}px`,async({page},info)=>{
+ multiStepJourney(page)
+ const {overview,courts,desk}=await openCourtView(page,width,true),card=courts.locator('[data-court-key="3"]')
+ await expect(courts.locator('.tournament-court-card')).toHaveCount(5);await expect(card).toContainText('Sam Volley');await expect(card).toContainText('Mixed doubles');await expect(card).toContainText('Scheduled slots overlap')
+ if(width===390)expect(await courts.evaluate(e=>Math.abs(e.querySelector('[data-court-date]')!.getBoundingClientRect().bottom-e.querySelector('[data-court-filters]>summary')!.getBoundingClientRect().bottom))).toBeLessThanOrEqual(1)
+ await overview.evaluate(e=>{e.scrollTop=0});await page.screenshot({path:info.outputPath(`court-overview-${width}.png`)})
+ await expect(card).toContainText('Another match is called or on court');await expect(card.getByRole('button',{name:/^Review court call/})).toHaveCount(0)
+ await courts.getByText('Filter courts',{exact:false}).click();await courts.getByLabel('Find a court').fill('Court 3');await expect(courts.locator('.tournament-court-card')).toHaveCount(1)
+ expect(await overview.evaluate(e=>e.scrollWidth<=e.clientWidth)).toBe(true);expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true)
+ expect(await courts.locator('button').evaluateAll(elements=>elements.every(e=>e.getBoundingClientRect().height>=44))).toBe(true)
+ await courts.getByText('Filter courts',{exact:false}).click();await card.evaluate(e=>e.scrollIntoView({block:'start'}));await page.screenshot({path:info.outputPath(`court-view-${width}.png`)})
+ await card.getByRole('button',{name:/^Open match/}).click();await expect(desk.getByLabel('Division')).toHaveValue('tiq-native-division-10000000-0000-4000-8000-000000000098')
+ await expect(desk.locator('[data-desk-match="r1-m1"]')).toContainText('Avery Volley / Casey Lob')
+ await desk.getByRole('button',{name:'Back to courts',exact:true}).click();await expect(courts.locator('[data-court-key="3"] h3')).toBeFocused();await expect(courts.getByLabel('Find a court')).toHaveValue('Court 3');expect(await operationWrites(page)).toBe(0)
+})
+test('competition operations: needs attention court view reviews a start and restores the same court after saving',async({page})=>{
+ multiStepJourney(page)
+ const {courts,desk}=await openCourtView(page),card=courts.locator('[data-court-key="2"]')
+ await card.getByRole('button',{name:/^Review start/}).click();await expect(desk.getByRole('heading',{name:'Review desk change',exact:true})).toBeVisible();expect(await operationWrites(page)).toBe(0)
+ await desk.getByRole('button',{name:'Save reviewed change',exact:true}).click();await expect(desk.getByRole('heading',{name:'Event day',exact:true})).toBeVisible()
+ await desk.getByRole('button',{name:'Back to courts',exact:true}).click();await expect(courts.locator('[data-court-key="2"] h3')).toBeFocused();await expect(card).toContainText('On court')
+ await expect(card.getByRole('button',{name:/^Record result/})).toBeVisible();expect(await operationWrites(page)).toBe(1)
+ const traffic=await page.evaluate(()=>(window as unknown as {tournamentFixture:{operations:{control:{overviewReads:number;overviewContactReads:number}}}}).tournamentFixture.operations.control)
+ expect(traffic.overviewReads).toBe(2);expect(traffic.overviewContactReads).toBe(1)
+})
+test('competition operations: needs attention court view rejects a changed shortcut before opening its old review',async({page})=>{
+ const {courts,desk}=await openCourtView(page)
+ await page.evaluate(()=>{const day=(window as unknown as {tournamentFixture:{operations:{day:EventDay}}}).tournamentFixture.operations.day;day.revision='2'.repeat(32);day.plan.matches[1].time='16:00'})
+ await courts.locator('[data-court-key="2"]').getByRole('button',{name:/^Review start/}).click()
+ await expect(desk).toContainText('This match changed');await expect(desk.getByRole('button',{name:'Save reviewed change',exact:true})).toHaveCount(0);await expect(desk.locator('[data-desk-match="r1-m2"]')).toContainText('4:00 PM')
+ await desk.getByRole('button',{name:'Back to courts',exact:true}).click();await expect(courts.locator('[data-court-key="2"] h3')).toBeFocused();expect(await operationWrites(page)).toBe(0)
+})
+test('competition operations: needs attention court view opens the exact result tool and returns without a write',async({page})=>{
+ multiStepJourney(page)
+ const {courts,desk}=await openCourtView(page),card=courts.locator('[data-court-key="3"]')
+ await card.getByRole('button',{name:/^Record result/}).click();const editor=page.getByRole('dialog',{name:'Record result',exact:true});await expect(editor).toContainText('Sam Volley');await expect(editor).toContainText('Taylor Net')
+ await editor.getByRole('button',{name:'Back to event day',exact:true}).click();await expect(desk.getByRole('button',{name:'Back to courts',exact:true})).toBeEnabled()
+ await desk.getByRole('button',{name:'Back to courts',exact:true}).click();await expect(courts.locator('[data-court-key="3"] h3')).toBeFocused();expect(await operationWrites(page)).toBe(0)
+})
+test('competition operations: needs attention court view exposes missing check-in without selecting a player or saving',async({page})=>{
+ multiStepJourney(page)
+ const {courts,desk}=await openCourtView(page),card=courts.locator('[data-court-key="5"]')
+ await card.getByRole('button',{name:/^Review check-in/}).click();const row=desk.locator('[data-desk-match="r1-m5"]')
+ await expect(row.getByRole('button',{name:'Check in Jamie Drop',exact:true})).toBeFocused();await expect(row).toContainText('Quinn Lob');await expect(desk.getByRole('button',{name:'Save reviewed change',exact:true})).toHaveCount(0)
+ await row.getByRole('button',{name:'Check in Jamie Drop',exact:true}).click();await expect(desk).toContainText('Check in: Jamie Drop');await desk.getByRole('button',{name:'Back',exact:true}).click()
+ await desk.getByRole('button',{name:'Back to courts',exact:true}).click();await expect(courts.locator('[data-court-key="5"] h3')).toBeFocused();expect(await operationWrites(page)).toBe(0)
+})
+test('competition operations: needs attention court view filters complete court records and expands schedules locally',async({page})=>{
+ multiStepJourney(page)
+ const {overview,courts}=await openCourtView(page)
+ await page.evaluate(()=>{const day=(window as unknown as {tournamentFixture:{operations:{day:EventDay}}}).tournamentFixture.operations.day,base=day.plan.matches[0];day.calls=[];day.plan.matches=[...Array.from({length:60},(_,i)=>({...base,id:'r1-m'+(i+1),court:'Court '+(i+1)})),...Array.from({length:7},(_,i)=>({...base,id:'r2-m'+(i+1),court:'Court 1',time:String(i+11).padStart(2,'0')+':00'})),...['10:00','12:00'].map((time,i)=>({...base,id:'r3-m'+(i+1),court:'__proto__',time}))]})
+ await overview.getByRole('button',{name:'Refresh',exact:true}).click();await expect(courts.locator('.tournament-court-card')).toHaveCount(12)
+ const before=await page.evaluate(()=>(window as unknown as {tournamentFixture:{operations:{control:{overviewReads:number}}}}).tournamentFixture.operations.control.overviewReads)
+ await courts.getByRole('button',{name:'Show next 12 courts',exact:true}).click();await expect(courts.locator('.tournament-court-card')).toHaveCount(24);await expect(courts.locator('.tournament-court-card h3').nth(12)).toBeFocused()
+ const first=courts.locator('[data-court-key="1"]');await first.getByRole('button',{name:/^Show more on this court/}).click();await expect(first.locator('[data-court-match-key]')).toHaveCount(6)
+ await courts.getByText('Filter courts',{exact:false}).click();await courts.getByLabel('Find a court').fill('Court 60');await expect(courts.locator('.tournament-court-card')).toHaveCount(1);await expect(courts).toContainText('Court 60')
+ await courts.getByLabel('Find a court').fill('__proto__');const named=courts.locator('[data-court-key="__proto__"]');await expect(named.locator('[data-court-match-key]')).toHaveCount(1);await named.getByRole('button',{name:/^Show more on this court/}).click();await expect(named.locator('[data-court-match-key]')).toHaveCount(2)
+ expect(await page.evaluate(()=>(window as unknown as {tournamentFixture:{operations:{control:{overviewReads:number}}}}).tournamentFixture.operations.control.overviewReads)).toBe(before);expect(await operationWrites(page)).toBe(0)
+})
+test('competition operations: needs attention court view clears failed and revoked data and ignores detached actions',async({page})=>{
+ const {overview,courts}=await openCourtView(page)
+ await page.evaluate(()=>Object.assign(window,{oldCourtAction:document.querySelector('[data-court-key="2"] [data-court-action]')}))
+ await operationControl(page,{overviewFail:true});await overview.getByRole('button',{name:'Refresh',exact:true}).click();await expect(overview).toContainText('Couldn’t check all divisions');await expect(courts).toHaveCount(0)
+ await page.evaluate(()=>(window as unknown as {oldCourtAction:HTMLButtonElement}).oldCourtAction.click());expect(await operationWrites(page)).toBe(0)
+ await operationControl(page,{overviewFail:false});await change(page,{owner:'different-account'});await overview.getByRole('button',{name:'Refresh',exact:true}).click();await expect(courts).toHaveCount(0);await page.evaluate(()=>(window as unknown as {oldCourtAction:HTMLButtonElement}).oldCourtAction.click());expect(await operationWrites(page)).toBe(0)
+})
+test('competition operations: needs attention court view Back cancels a read-only handoff and ignores its late reply',async({page})=>{
+ multiStepJourney(page)
+ const {overview,courts,desk}=await openCourtView(page)
+ await operationControl(page,{hold:true});await courts.locator('[data-court-key="2"]').getByRole('button',{name:/^Review start/}).click();await expect(desk.getByRole('button',{name:'Back to courts',exact:true})).toBeEnabled()
+ await expect.poll(()=>page.evaluate(()=>(window as unknown as {tournamentFixture:{operations:{control:{waiting:number}}}}).tournamentFixture.operations.control.waiting)).toBe(1)
+ await operationControl(page,{hold:false});await desk.getByRole('button',{name:'Back to courts',exact:true}).click();await expect(courts.locator('[data-court-key="2"] h3')).toBeFocused()
+ await overview.getByRole('button',{name:'Back to event day',exact:true}).click();await expect(desk.getByRole('heading',{name:'Event day',exact:true})).toBeVisible()
+ await page.evaluate(()=>(window as unknown as {tournamentFixture:{operations:{control:{release:()=>void}}}}).tournamentFixture.operations.control.release())
+ await expect(desk.getByRole('button',{name:'Refresh',exact:true})).toBeEnabled();await expect(desk.getByRole('heading',{name:'Review desk change',exact:true})).toHaveCount(0);expect(await operationWrites(page)).toBe(0)
+})
+
 async function openTournamentAttention(page:Page,width=390){
  const setup=await openOrganizerTournamentQueue(page,width)
  await page.evaluate(()=>{

@@ -1,8 +1,9 @@
 import type {TournamentOverview} from './native-tournament-overview'
 import {tournamentEntryIssues,type TournamentEntryIssue} from './native-tournament-entry-readiness'
+import type {TournamentCourtTarget} from './native-tournament-courts'
 
 export type TournamentAttentionKind='entries'|'draw'|'schedule'|'check-in'|'entry-readiness'
-export type TournamentOverviewTarget={division:string;revision:string}&({kind:'entries'|'draw'}|{kind:'entry-readiness';issue:TournamentEntryIssue}|{kind:'entry';entry:string;entryVersion:string;name:string;issue:'placement'|'waitlist'}|{kind:'schedule'|'check-in'|'match';match:string})
+export type TournamentOverviewTarget=TournamentCourtTarget|({division:string;revision:string}&({kind:'entries'|'draw'}|{kind:'entry-readiness';issue:TournamentEntryIssue}|{kind:'entry';entry:string;entryVersion:string;name:string;issue:'placement'|'waitlist'}|{kind:'schedule'|'check-in'|'match';match:string}))
 export type TournamentAttention={key:string;label:string;context:string;target:TournamentOverviewTarget}
 
 /** Read-only priorities from the same validated event snapshot; never infer absent entry counts. */

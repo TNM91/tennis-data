@@ -7,7 +7,7 @@ import {reviewedWeatherDelay,type WeatherContext,type WeatherWrite} from '../../
 // Synthetic account-owned state. Every network boundary in the browser harness is blocked.
 // SQL integration tests separately exercise the real authorization and transaction paths.
 export function competitionOperationsFixture(owner:string,plan:TournamentPlan,event:string,entriesOpen=false){
- const control={writes:[] as unknown[],reads:[] as (string|null)[],loseReply:false,loseBeforeCommit:false,release:()=>{},hold:false,closed:0,acknowledged:'',ackWrites:0,epoch:1,overviewReads:0,overviewFail:false,legacyOverview:false,entryReadiness:false,contactsAvailable:true,contacts:{} as Record<string,boolean>}
+ const control={writes:[] as unknown[],reads:[] as (string|null)[],loseReply:false,loseBeforeCommit:false,release:()=>{},hold:false,waiting:0,closed:0,acknowledged:'',ackWrites:0,epoch:1,overviewReads:0,overviewContactReads:0,overviewFail:false,legacyOverview:false,entryReadiness:false,contactsAvailable:true,contacts:{} as Record<string,boolean>}
  const extraDays:EventDay[]=[]
  if(new URL(location.href).searchParams.get('view')==='plan-operations'){
   plan.date='2099-12-12';plan.divisions[0].status=entriesOpen?'open':'scheduled'
@@ -24,12 +24,13 @@ export function competitionOperationsFixture(owner:string,plan:TournamentPlan,ev
  const send=async(options:Parameters<ScenarioSend>[0]):Promise<Awaited<ReturnType<ScenarioSend>>|undefined>=>{
   const u=new URL(options.url),write=options.data
   if(!u.pathname.endsWith('/tournaments/operations')&&!u.pathname.endsWith('/competitions/delay')&&!u.pathname.endsWith('/competitions/acknowledgement'))return undefined
-  if(control.hold)await new Promise<void>(resolve=>{control.release=resolve})
+  if(control.hold){control.waiting++;await new Promise<void>(resolve=>{control.release=resolve})}
   const base={ok:true,scope:'first-party',owner}
   let data:unknown
   if(u.pathname.endsWith('/tournaments/operations')){
    if(u.searchParams.get('overview')==='1'){
     control.overviewReads++
+    if(options.headers?.['X-TenAceIQ-Tournament-Entries']==='1')control.overviewContactReads++
     if(control.overviewFail)return {status:503,data:{ok:false,scope:'first-party'},headers:{},url:options.url}
     const overview={owner,event,revision:day.revision,name:day.plan.name,zone:day.plan.zone,checkedAt:'2026-12-09T12:00:00Z',...(control.entryReadiness?{entryReadiness:{checkedAt:'2026-12-09T12:00:00Z',contactsAvailable:control.contactsAvailable,entries:[day,...extraDays].flatMap(item=>item.plan.divisions.find(d=>d.id===item.plan.division)?.status==='completed'?[]:item.entries.map(e=>({id:e.id,division:e.division,name:e.name,one:e.one,two:e.two,paired:e.paired,status:e.status,version:e.version,inDraw:item.entrants.includes(e.name),contact:!control.contactsAvailable?'unknown':control.contacts[e.id]?'entry-account':'missing'})))}}:{}),divisions:[day,...extraDays].map(item=>{
      const division=item.plan.divisions.find(d=>d.id===item.plan.division)!
