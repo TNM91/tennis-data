@@ -23,6 +23,12 @@ TenAceIQ uses Vercel Git deployments and GitHub Actions checks.
 
 Treat the visual finish as part of each enhancement. Use the shared navy, royal blue, white and lime tokens, approved feature icons and canonical brand assets. Reuse the established surface, radius, spacing, control and court-inlay treatments. Lime identifies selected or recorded active states and important next actions; ordinary containers use the shared muted border. New tools must fit the existing app theme.
 
+### TestFlight 388: league confirmation priorities
+
+The candidate passed all **20 gates** on [run 48647304570](https://github.com/TNM91/tennis-data/actions/runs/48647304570) (attempt 1), including **7,098 tests in 1,179 files**, full lint/typechecking and the production build. Completed logs retain all **382 tournament executions** and verify **138 league readiness executions**, adding sixteen to the unchanged 122-case baseline. Native Match Day readiness used **862/1200 seconds**; preserve its coverage and reassess capacity before adding more scenarios. Safari assessment/Event Day **2/3** used **1403/1500 seconds**, leaving **97 seconds**; retain the passing run and review that allocation before adding more coverage. All retained cases, assertions, workers, retries and limits were unchanged. These are observations for this candidate, not a controlled benchmark.
+
+The signed **iphoneos27.2** package matches all seventeen reference files and is installable in the usual **T1** group, with Nathan enrolled and notes saved. The existing API was verified against a private fixture without customer writes; no backend deployment or migration was needed. Apple's selected public build remains **379**, with no submission or metadata changes. Evidence: `output/league-confirmations-testflight-20261210/release-proof.json`.
+
 ### TestFlight 385: court controls delivery
 
 The combined rescheduling and reviewed queue-return candidate passed all **20 gates** on [run 48565959064](https://github.com/TNM91/tennis-data/actions/runs/48565959064) (attempt 1), including **7,067 tests in 1,176 files**, full lint/typechecking and the production build. Completed tournament logs match **358 executions**, with Safari Event Day groups of **24 entry**, **24 court** and **53 result/attention** cases. The three Safari assessment/Event Day jobs took **982/1500 seconds**, **975/1500 seconds**, **1660/1800 seconds**; original cases, assertions, workers, retries and limits remain. These are observations for this candidate, not controlled benchmarks.
