@@ -52,9 +52,16 @@ it('retains exact schedule confirmations across reads, detects reschedules and k
     await db.exec((await readFile('supabase/migrations/20261204000200_native_league_weather_delay.sql','utf8')).replaceAll('\r\n','\n'))
     const rpc=async(fn:string,args:unknown[])=>(await db.query<{result:Record<string,unknown>}>('select public.'+fn+' as result',args)).rows[0].result
 
-    await db.exec('create table private.native_tournament_purchases(public_id text,environment text,status text,owner_id uuid)')
+    await db.exec('create table private.native_tournament_purchases(public_id text,environment text,status text,owner_id uuid,event_id uuid)')
     await db.exec('alter table public.tiq_tournament_entries add column if not exists native_registration jsonb not null default '+"'{}'::jsonb")
     await db.exec((await readFile('supabase/migrations/20261204000300_native_schedule_acknowledgements.sql','utf8')).replaceAll('\r\n','\n'))
+    // The operations snapshot is tested with its full schema in the event-desk suite.
+    await db.exec("create function private.native_event_operations_data(text) returns jsonb language sql stable as $$select jsonb_build_object('revision',md5('confirmation-test'))$$")
+    await db.exec(`create function public.native_tournament_operations(p_owner uuid,p_event uuid) returns jsonb language sql security definer set search_path='' as $$
+     select coalesce((select jsonb_build_object('revision',md5('confirmation-test'),'plan',jsonb_build_object('id',t.id,'divisions',
+      (select jsonb_agg(jsonb_build_object('id',d.id)) from public.tiq_tournaments d where d.event_id=t.id)))
+     from private.native_tournament_purchases p join public.tiq_tournaments t on t.id=p.public_id where p.owner_id=p_owner and p.event_id=p_event and p.status='paid' and t.created_by_user_id=p_owner),jsonb_build_object('code','missing'))$$`)
+    await db.exec(await readFile('supabase/migrations/20261210000100_native_tournament_confirmations.sql','utf8'))
     const ack=(actor:string,source:string,resource:string,action='read',expected:string|null=null,scope:object={})=>rpc('native_schedule_acknowledgement($1,$2,$3,$4,$5,$6)',[actor,source,resource,action,expected,JSON.stringify(scope)]).then(value=>value as unknown as ScheduleAcknowledgement&{code?:string;round:ScheduleAcknowledgement[]})
     const league='tiq-native-league-'+uuid(90)
     await db.exec('set role service_role')
@@ -113,10 +120,23 @@ it('retains exact schedule confirmations across reads, detects reschedules and k
     await db.query("insert into private.native_tournament_purchases(public_id,environment,status,owner_id) values($1,'Production','paid',$2)",[rootId,coordinator])
     await db.query("insert into tiq_tournament_entries(id,tournament_id,submitted_by_user_id,player_name,status,native_registration) values($1,$2,$3,'Player','approved',$4)",[uuid(112),divisionId,player,JSON.stringify({version:'1',one:'Player',two:'',attested:true})])
     const scope=async()=>({version:(await db.query<{version:string}>('select updated_at::text as version from tiq_tournaments where id=$1',[divisionId])).rows[0].version,sides:['Player','Rival']})
+    await db.query('update private.native_tournament_purchases set event_id=$1 where public_id=$2',[uuid(110),rootId])
+    await db.query("update tiq_tournaments set event_details='{}',location_label='City Courts' where id=$1",[rootId])
+    const batch=async(actor=coordinator,revision:string|null=null,selected:unknown=[{division:divisionId,match:'r1-m1',sides:['Player','Rival']}])=>{
+     const expected=revision??(await db.query<{digest:string}>("select md5('confirmation-test') as digest")).rows[0].digest
+     return rpc('native_tournament_confirmations($1,$2,$3,$4)',[actor,uuid(110),expected,JSON.stringify(selected)])
+    }
     await db.exec('set role service_role')
+    expect(await batch()).toMatchObject({matches:[{division:divisionId,match:'r1-m1',groups:[{name:'Player',state:'pending'},{name:'Rival',state:'unlinked'}]}]})
+    expect(await batch(unrelated)).toEqual({code:'missing'})
+    expect(await batch(coordinator,'0'.repeat(32))).toEqual({code:'stale'})
+    expect(await batch(coordinator,null,[{division:divisionId,match:'r1-m1',sides:['Player','Other']}])).toEqual({code:'stale'})
+    const duplicate={division:divisionId,match:'r1-m1',sides:['Player','Rival']}
+    expect(await batch(coordinator,null,[duplicate,duplicate])).toEqual({code:'invalid'})
     let currentScope=await scope(),tournament=await ack(player,'tournament',resource,'read',null,currentScope)
     expect(tournament.canAcknowledge).toBe(true)
     expect((await ack(player,'tournament',resource,'ack',tournament.revision,currentScope)).acknowledged).toBe(true)
+    expect(await batch()).toMatchObject({matches:[{groups:[{name:'Player',state:'confirmed'},{name:'Rival',state:'unlinked'}]}]})
     expect((await ack(contact,'tournament',resource,'read',null,currentScope)).code).toBe('forbidden')
     await db.exec('reset role')
     await db.query("update tiq_tournaments set results=jsonb_build_object('another-match',jsonb_build_object('winner','Rival')),updated_at=clock_timestamp() where id=$1",[divisionId])
@@ -131,8 +151,27 @@ it('retains exact schedule confirmations across reads, detects reschedules and k
     tournament=await ack(player,'tournament',resource,'read',null,currentScope)
     expect(tournament).toMatchObject({acknowledged:false,previouslyAcknowledged:true})
     expect((await ack(coordinator,'tournament',resource,'read',null,currentScope)).groups).toEqual([{name:'Player',linked:true,acknowledged:false},{name:'Rival',linked:false,acknowledged:false}])
+    const changed=await batch()
+    expect(changed).toMatchObject({matches:[{groups:[{name:'Player',state:'changed'},{name:'Rival',state:'unlinked'}]}]})
+    expect(JSON.stringify(changed)).not.toContain(player)
+    expect(JSON.stringify(changed)).not.toContain('example.test')
+    await db.exec('reset role')
+    const before=(await db.query<{count:number}>('select count(*)::int as count from private.native_schedule_acknowledgements')).rows[0].count
+    await db.query("update tiq_tournaments set event_details=jsonb_build_object('venueName','','timeZone','') where id=$1",[rootId])
+    await db.exec('set role service_role')
+    // Empty venue/time-zone fields use the same fallback and canonical digest as a player confirmation.
+    currentScope=await scope();tournament=await ack(player,'tournament',resource,'read',null,currentScope)
+    await ack(player,'tournament',resource,'ack',tournament.revision,currentScope)
+    expect(await batch()).toMatchObject({matches:[{groups:[{state:'confirmed'},{state:'unlinked'}]}]})
+    await batch();await batch()
+    await db.exec('reset role')
+    expect((await db.query<{count:number}>('select count(*)::int as count from private.native_schedule_acknowledgements')).rows[0].count).toBe(before)
+    await db.query('insert into account_deletion_requests(account_id,automatic_consent) values($1,true)',[player])
+    await db.exec('set role service_role')
+    expect(await batch()).toMatchObject({matches:[{groups:[{state:'unlinked'},{state:'unlinked'}]}]})
 
     await db.exec('reset role;set role authenticated')
+    await expect(batch()).rejects.toMatchObject({code:'42501'})
     await expect(ack(player,'practice',practice)).rejects.toMatchObject({code:'42501'})
     await expect(db.query('select * from private.native_schedule_acknowledgements')).rejects.toMatchObject({code:'42501'})
   }finally{await db.close()}

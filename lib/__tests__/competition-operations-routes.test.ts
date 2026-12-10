@@ -91,6 +91,26 @@ it('withholds stale or revoked entry readiness and preserves unknown contacts on
  rpc.mockReset();contacts.mockClear();rpc.mockReturnValueOnce(result({code:'missing'}))
  expect((await deskGet(url())).status).toBe(404);expect(contacts).not.toHaveBeenCalled()
 })
+it('adds confirmations only on an opted-in owner overview, in one batch, with a shared freshness check',async()=>{
+ signedIn();contacts.mockResolvedValue(new Map())
+ const matches=[{division,match:'r1-m1',groups:[{name:'A',state:'changed'},{name:'B',state:'unlinked'}]}]
+ rpc.mockImplementation((name:string)=>result(name==='native_tournament_confirmations'?{revision,matches}:raw()))
+ const response=await deskGet(new Request(deskUrl+'&overview=1',{headers:{'X-TenAceIQ-Tournament-Entries':'1','X-TenAceIQ-Tournament-Confirmations':'1'}}))
+ expect(response.status).toBe(200);expect((await response.json()).overview.confirmations).toEqual({available:true,matches})
+ expect(rpc).toHaveBeenCalledTimes(3)
+ expect(rpc).toHaveBeenCalledWith('native_tournament_confirmations',{p_owner:owner,p_event:event,p_expected:revision,p_matches:[{division,match:'r1-m1',sides:['A','B']}]})
+ expect(response.headers.get('Cache-Control')).toBe('private, no-store')
+ rpc.mockClear();await deskGet(new Request(deskUrl+'&overview=1'));expect(rpc).toHaveBeenCalledTimes(1)
+})
+it('keeps failed confirmations unknown and withholds the complete overview after changes or access loss',async()=>{
+ signedIn();const read=()=>deskGet(new Request(deskUrl+'&overview=1',{headers:{'X-TenAceIQ-Tournament-Confirmations':'1'}}))
+ rpc.mockImplementation((name:string)=>result(name==='native_tournament_confirmations'?{code:'unavailable'}:raw()))
+ const response=await read();expect(response.status).toBe(200);expect((await response.json()).overview.confirmations).toEqual({available:false,matches:[]})
+ rpc.mockReset();rpc.mockReturnValueOnce(result(raw())).mockReturnValueOnce(result({code:'stale'})).mockReturnValueOnce(result({...raw(),revision:'2'.repeat(32)}))
+ expect((await read()).status).toBe(409)
+ rpc.mockReset();rpc.mockReturnValueOnce(result(raw())).mockReturnValueOnce(result({code:'missing'})).mockReturnValueOnce(result({code:'missing'}))
+ const denied=await read();expect(denied.status).toBe(503);expect(await denied.text()).not.toContain('confirmations')
+})
 it('rejects forged action fields, unknown entrants and stale desk revisions before writing',async()=>{
  signedIn()
  const write={request,revision,division,action:'arrival',name:'A',checkedIn:true}

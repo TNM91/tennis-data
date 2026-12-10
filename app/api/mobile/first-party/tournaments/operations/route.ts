@@ -4,6 +4,7 @@ import {eventDayFromRaw,readEventDayWrite} from '@/lib/native-tournament-operati
 import {tournamentOverviewFromRaw} from '@/lib/native-tournament-overview'
 import {tournamentEntryReadinessFromRaw} from '@/lib/native-tournament-entry-readiness'
 import {loadTournamentEntryContacts} from '@/lib/native-tournament-entry-contacts'
+import {loadTournamentConfirmations} from '@/lib/native-tournament-confirmations'
 
 export const runtime='nodejs'
 export const maxDuration=30
@@ -32,14 +33,18 @@ async function handle(request:Request){
   if(loaded.data.code)return failed(loaded.data.code)
   if(overview==='1'){
    const summary=tournamentOverviewFromRaw(loaded.data,account.user.id,event)
-   if(request.headers.get('X-TenAceIQ-Tournament-Entries')==='1'){
+   const entries=request.headers.get('X-TenAceIQ-Tournament-Entries')==='1',confirmations=request.headers.get('X-TenAceIQ-Tournament-Confirmations')==='1'
+   if(entries||confirmations){
     const signal=AbortSignal.timeout(8000)
-    let contacts:Map<string,boolean>|undefined
-    try{contacts=await loadTournamentEntryContacts(db,loaded.data,account.user.id,event,signal)}catch{/* Unknown remains unknown; draw and waitlist follow-ups remain usable. */}
+    const [contacts,checked]=await Promise.all([
+     entries?loadTournamentEntryContacts(db,loaded.data,account.user.id,event,signal).catch(()=>undefined):undefined,
+     confirmations?loadTournamentConfirmations(db,summary,signal).catch(()=>({available:false,matches:[]})):undefined,
+    ])
     const fresh=await db.rpc('native_tournament_operations',{...scope,p_request:null}).abortSignal(AbortSignal.timeout(2000)).retry(false)
     if(fresh.error||!fresh.data||fresh.data.code)return failed('unavailable')
     if(fresh.data.revision!==loaded.data.revision)return failed('stale')
-    summary.entryReadiness=tournamentEntryReadinessFromRaw(loaded.data,account.user.id,event,contacts)
+    if(entries)summary.entryReadiness=tournamentEntryReadinessFromRaw(loaded.data,account.user.id,event,contacts)
+    if(checked)summary.confirmations=checked
    }
    return response({ok:true,overview:summary})
   }
