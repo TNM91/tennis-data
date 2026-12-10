@@ -1,9 +1,10 @@
 import {lineupRecord} from './native-captain-lineup-contract'
 import {tournamentDraftRevision} from './native-tournament-draft-contract'
 import {tournamentMatchId} from './native-tournament-plan-contract'
+import {readScheduleChanges,type ScheduleChanges,type ScheduleSnapshot} from './native-schedule-change-contract'
 export type AckSource='practice'|'league'|'tournament'
 export type AckGroup={name:string;linked:boolean;acknowledged:boolean}
-export type ScheduleAcknowledgement={owner:string;source:AckSource;resource:string;title:string;revision:string;snapshot:{date:string;time:string;endTime:string;facility:string;status:string;court?:string;zone?:string};open:boolean;canAcknowledge:boolean;manager:boolean;acknowledged:boolean;previouslyAcknowledged:boolean;acknowledgedAt:string|null;groups:AckGroup[]}
+export type ScheduleAcknowledgement={owner:string;source:AckSource;resource:string;title:string;revision:string;snapshot:ScheduleSnapshot;open:boolean;canAcknowledge:boolean;manager:boolean;acknowledged:boolean;previouslyAcknowledged:boolean;acknowledgedAt:string|null;groups:AckGroup[];changes?:ScheduleChanges}
 export type RoundAcknowledgements={owner:string;source:'league';resource:string;title:string;round:ScheduleAcknowledgement[];more:boolean}
 export function ackSelection(source:unknown,resource:unknown){
  if(!['practice','league','tournament'].includes(String(source))||typeof resource!=='string'||resource.length>160)throw Error('Choose a schedule.')
@@ -26,5 +27,8 @@ export function readScheduleAcknowledgement(value:unknown,owner:string,source:Ac
  if(typeof r.revision!=='string'||!/^[a-f0-9]{32}$/.test(r.revision)||r.acknowledgedAt!==null&&(typeof r.acknowledgedAt!=='string'||!Number.isFinite(Date.parse(r.acknowledgedAt)))||!Array.isArray(r.groups)||r.groups.length>250)throw Error('Schedule confirmation unavailable.')
  const snapshot=lineupRecord(r.snapshot),groups=r.groups.map(value=>{const g=lineupRecord(value);return {name:text(g.name,200),linked:boolean(g.linked),acknowledged:boolean(g.acknowledged)}})
  if(r.manager!==true&&groups.length)throw Error('Schedule group access changed.')
- return {owner,source,resource,title:text(r.title,500),revision:r.revision,snapshot:{date:text(snapshot.date,10),time:text(snapshot.time,5),endTime:text(snapshot.endTime,5),facility:text(snapshot.facility,500),status:text(snapshot.status,40),...(snapshot.court!==undefined?{court:text(snapshot.court,40)}:{}),...(snapshot.zone!==undefined?{zone:text(snapshot.zone,100)}:{})},open:boolean(r.open),canAcknowledge:boolean(r.canAcknowledge),manager:boolean(r.manager),acknowledged:boolean(r.acknowledged),previouslyAcknowledged:boolean(r.previouslyAcknowledged),acknowledgedAt:r.acknowledgedAt as string|null,groups}
+ const details={date:text(snapshot.date,10),time:text(snapshot.time,5),endTime:text(snapshot.endTime,5),facility:text(snapshot.facility,500),status:text(snapshot.status,40),...(snapshot.court!==undefined?{court:text(snapshot.court,40)}:{}),...(snapshot.zone!==undefined?{zone:text(snapshot.zone,100)}:{})}
+ let changes:ScheduleChanges|undefined
+ if(r.changes!==undefined){try{changes=readScheduleChanges(r.changes,r.revision,details)}catch{changes={available:false}}}
+ return {owner,source,resource,title:text(r.title,500),revision:r.revision,snapshot:details,open:boolean(r.open),canAcknowledge:boolean(r.canAcknowledge),manager:boolean(r.manager),acknowledged:boolean(r.acknowledged),previouslyAcknowledged:boolean(r.previouslyAcknowledged),acknowledgedAt:r.acknowledgedAt as string|null,groups,...(changes?{changes}:{})}
 }

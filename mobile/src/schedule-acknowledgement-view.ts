@@ -7,6 +7,7 @@ import {html} from './html'
 import {Clipboard} from '@capacitor/clipboard'
 import {Share} from '@capacitor/share'
 import {confirmationFollowup,reviewedConfirmationFollowup,type ConfirmationFollowup} from './schedule-confirmation-followup'
+import {scheduleChangesHtml} from './schedule-changes'
 
 export type ScheduleRoundReturn={resource:string;filter:'all'|'attention';match:string}
 export type ScheduleAcknowledgementOptions={className?:string;returnLabel?:string;roundReturn?:ScheduleRoundReturn;onClose?:()=>void}
@@ -30,6 +31,7 @@ export function openScheduleAcknowledgement(client:SupabaseClient,owner:string,s
  let roundFilter:'all'|'attention'=returning?.filter==='attention'?'attention':'all',roundReturn:string|null=returning?.match||null
  let filter:'all'|'needed'|'unlinked'|'confirmed'='all',draft:ConfirmationFollowup|null=null
  let followupReturn:{resource:string;name:string;scroll:number}|null=null
+ let historyOpen=false,historyResource=''
  const active=()=>!disposed&&current(),focus=()=>{dialog.scrollTop=0;dialog.querySelector<HTMLElement>('h2')?.focus({preventScroll:true})}
  const liveControl=(control:EventTarget|null)=>active()&&control instanceof HTMLButtonElement&&control.isConnected&&dialog.contains(control)&&!control.disabled
  const dispose=()=>{if(disposed)return;disposed=true;operation++;busy=false;blocking=false;data=null;updatedDetails=[];draft=null;followupReturn=null;roundReturn=null;dialog.remove();if(current()&&trigger.isConnected)trigger.focus({preventScroll:true});options.onClose?.()}
@@ -63,7 +65,7 @@ export function openScheduleAcknowledgement(client:SupabaseClient,owner:string,s
  async function readCurrent(expected?:string,readResource=resource,valid=active){
   const session=await scheduleSession(valid)
   const response=await send({url:'https://www.tenaceiq.com/api/mobile/first-party/competitions/acknowledgement?'+new URLSearchParams({source,resource:readResource}),method:expected?'POST':'GET',
-   headers:{Authorization:'Bearer '+session.access_token,'Cache-Control':'no-store',...(expected?{'Content-Type':'application/json'}:{})},...(expected?{data:{revision:expected}}:{}),
+   headers:{Authorization:'Bearer '+session.access_token,'Cache-Control':'no-store',...(source!=='practice'&&!readResource.startsWith('round:')?{'X-TenAceIQ-Schedule-Changes':'1'}:{}),...(expected?{'Content-Type':'application/json'}:{})},...(expected?{data:{revision:expected}}:{}),
    responseType:'json',disableRedirects:true,webFetchExtra:{cache:'no-store'},connectTimeout:12000,readTimeout:30000})
   await scheduleSession(valid)
   if(!valid())throw Error('Your account changed. Reopen this schedule.')
@@ -120,7 +122,7 @@ export function openScheduleAcknowledgement(client:SupabaseClient,owner:string,s
   return `${terminal?`<p class="schedule-ack-state"><strong>${stateTitle}</strong><span>No schedule confirmation is needed.</span></p>`:''}<p>${html(item.title)}</p>
    <dl class="schedule-ack-details"><div><dt>When ${updated('when')}</dt><dd>${html(when)}${s.zone?`<small> · ${html(s.zone)}</small>`:''}</dd></div><div><dt>Where ${updated('where')}</dt><dd>${html(s.facility||'Location not set')}</dd></div>${s.court!==undefined?`<div><dt>Court ${updated('court')}</dt><dd>${html(s.court||'Not assigned')}</dd></div>`:''}</dl>
    ${s.court===''&&!terminal?'<p>Court assignment needed. Review the schedule before asking for confirmations.</p>':''}
-   ${!terminal?`<p>${!item.open?'Confirmation is unavailable while the schedule is incomplete or closed.':!item.canAcknowledge?'Review the confirmations from your linked players or entry contacts.':item.acknowledged?'You have confirmed these schedule details.':item.previouslyAcknowledged?'These details changed since your last confirmation. Review the current time and location.':'Review the time and location, then confirm that you have seen these details.'}</p>`:''}
+   ${scheduleChangesHtml(item.changes)}${!terminal?`<p>${!item.open?'Confirmation is unavailable while the schedule is incomplete or closed.':!item.canAcknowledge?'Review the confirmations from your linked players or entry contacts.':item.acknowledged?'You have confirmed these schedule details.':item.previouslyAcknowledged?'These details changed since your last confirmation. Review the current time and location.':'Review the time and location, then confirm that you have seen these details.'}</p>`:''}
    <p>${terminal?'Update any saved external calendar event separately.':'This confirms the schedule only. Your RSVP, availability, lineup and score stay unchanged. Update any saved external calendar event separately.'}</p>
    ${item.canAcknowledge&&item.open&&!item.acknowledged?`<button type="button" data-ack-confirm ${busy||uncertain?'disabled':''}>Confirm these details</button>`:''}${item.manager&&source==='league'&&!item.open&&!terminal&&onReviewMatch?'<button type="button" class="secondary" data-ack-schedule>Review match schedule</button>':''}${item.manager&&source==='tournament'&&!terminal&&onReviewMatch?'<button type="button" class="secondary" data-ack-schedule>Open match</button>':''}${item.manager&&!terminal?groups(item):''}`
  }
@@ -147,8 +149,10 @@ export function openScheduleAcknowledgement(client:SupabaseClient,owner:string,s
  }
  function render(){
   if(!active())return
+  historyOpen=historyResource===resource?(dialog.querySelector<HTMLDetailsElement>('[data-schedule-change-history]')?.open??historyOpen):false;historyResource=resource
   const body=draft?followupPreview():data?'round' in data?round(data):single(data):''
   dialog.innerHTML=`<header class="competition-header"><button type="button" class="secondary" data-ack-back ${blocking?'disabled':''}>${html(draft?'Back to confirmations':initialResource.startsWith('round:')&&resource!==initialResource?'Back to round':options.returnLabel||'Back')}</button><button type="button" class="secondary" data-ack-refresh ${busy?'disabled':''}>${uncertain?'Check saved confirmation':'Refresh'}</button></header><div class="competition-hero"><small>Schedule readiness</small><h2 tabindex="-1">${draft?(draft.linked?'Review reminder':'Review schedule details'):data&&'round' in data?'Upcoming round readiness':'Schedule confirmations'}</h2></div><p role="${failed?'alert':'status'}">${html(notice)}</p>${body}`
+  const history=dialog.querySelector<HTMLDetailsElement>('[data-schedule-change-history]');if(history)history.open=historyOpen
   dialog.querySelector<HTMLButtonElement>('[data-ack-back]')?.addEventListener('click',event=>{const button=event.currentTarget as HTMLButtonElement;if(button.isConnected&&dialog.contains(button))back()})
   dialog.querySelector<HTMLButtonElement>('[data-ack-refresh]')?.addEventListener('click',event=>{const button=event.currentTarget as HTMLButtonElement;if(button.isConnected&&dialog.contains(button))void load()})
   dialog.querySelector<HTMLButtonElement>('[data-ack-schedule]')?.addEventListener('click',event=>{const button=event.currentTarget as HTMLButtonElement;if(button.isConnected&&dialog.contains(button)&&data&&!('round' in data)&&data.manager)reviewSchedule(data.resource)})

@@ -15,6 +15,9 @@ import {openLeagueDecisions} from './league-decisions-view'
 import {openLeagueEntryContacts} from './league-entry-contacts-view'
 import {leaguePrioritiesHtml,bindLeaguePriorities} from './league-priorities'
 import {loadLeagueConfirmations,emptyLeagueConfirmationView,type LeagueConfirmationView} from './league-confirmations'
+import {readLeaguePlayerConfirmation} from './tournament-player-confirmation'
+import {scheduleChangesHtml} from './schedule-changes'
+import type {ScheduleAcknowledgement} from '../../lib/native-schedule-acknowledgement'
 import type {RoundAcknowledgements} from '../../lib/native-schedule-acknowledgement'
 import {leagueRoundReadinessHtml} from './league-round-readiness'
 import {openLeagueSchedule} from './league-schedule-view'
@@ -74,6 +77,7 @@ export function openCompetitions(client:SupabaseClient,owner:string,current:()=>
  const guest=firstPartyBuild&&owner===publicCompetitionOwner
  let disposed=false,version=0,busy=false,scope=initial,query=initialQuery,selected=/^[a-zA-Z0-9_-]{1,80}$/.test(initialLeague)?initialLeague:'',view:View=calendarEntry?'fixtures':'home',snapshot:CompetitionSnapshot|null=null,notice=''
  let calendarMatchId=calendarEntry?.matchId
+ let previewMatchId=calendarEntry?.matchId||'',previewCache:{version:number;id:string;data:ScheduleAcknowledgement}|null=null
  let filters=emptyLeagueFinder(),lists=emptyLeagueListFinder()
  let showFullSchedule=false
  let priorityMatchReturn:{id:string;scroll:number}|null=null
@@ -123,7 +127,7 @@ export function openCompetitions(client:SupabaseClient,owner:string,current:()=>
   if(calendarEntry){dispose();return true}
   if(selected){
    const returning:ReturnPosition|undefined=leagueListScroll===null?undefined:{target:'league',id:selected,scroll:leagueListScroll}
-   selected='';view='home';leagueListScroll=null;showFullSchedule=false;priorityMatchReturn=null;attentionFilter='all';attentionQuery='';confirmations=null;confirmationView=emptyLeagueConfirmationView()
+   selected='';view='home';leagueListScroll=null;showFullSchedule=false;priorityMatchReturn=null;previewMatchId='';previewCache=null;attentionFilter='all';attentionQuery='';confirmations=null;confirmationView=emptyLeagueConfirmationView()
    void load(returning)
   }else dispose()
   return true
@@ -239,12 +243,12 @@ export function openCompetitions(client:SupabaseClient,owner:string,current:()=>
    const league=snapshot?.leagues[Number(b.dataset.competitionLeague)]
    if(!league)return
    leagueListScroll=dialog.scrollTop
-   selected=league.id;view='home';filters=emptyLeagueFinder();lists=emptyLeagueListFinder();attentionFilter='all';attentionQuery='';confirmations=null;confirmationView=emptyLeagueConfirmationView()
+   selected=league.id;view='home';previewMatchId='';previewCache=null;filters=emptyLeagueFinder();lists=emptyLeagueListFinder();attentionFilter='all';attentionQuery='';confirmations=null;confirmationView=emptyLeagueConfirmationView()
    dialog.scrollTop=0
    void load()
   }})
   dialog.querySelectorAll<HTMLButtonElement>('[data-competition-view]').forEach(b=>{b.onclick=()=>{
-   showFullSchedule=false;priorityMatchReturn=null
+   showFullSchedule=false;priorityMatchReturn=null;previewMatchId=''
    view=b.dataset.competitionView as View
    render();focus()
   }})
@@ -407,6 +411,7 @@ export function openCompetitions(client:SupabaseClient,owner:string,current:()=>
   if(d)bindCompetitionScheduleJumps(dialog,(id,trigger)=>{
    if(!active()||busy||(view!=='home'&&view!=='results'))return
    const source=view,sourceScroll=dialog.scrollTop
+   previewMatchId=id
    const sourceResult=trigger.closest<HTMLElement>('[data-league-result-id]')
    const resultId=sourceResult?.dataset.leagueResultId
    const scoresOpen=sourceResult?.querySelector('details')?.open
@@ -492,11 +497,25 @@ export function openCompetitions(client:SupabaseClient,owner:string,current:()=>
     dialog.querySelector('[data-competition-content]')?.prepend(back)
    }
   }
+  if(view==='fixtures'&&previewMatchId&&selected.startsWith('tiq-native-league-')&&!guest&&(canSchedule||canOpenScores||calendarEntry)&&!busy){
+   const id=previewMatchId,card=dialog.querySelector<HTMLElement>('[data-competition-schedule-match="'+CSS.escape(id)+'"]'),fixture=scheduleDetail?.fixtures.find(match=>match.id===id)
+   if(card&&fixture){
+    const holder=document.createElement('div');holder.dataset.leagueScheduleChanges='';card.querySelector('.competition-opponents')?.after(holder)
+    const openedVersion=version,valid=()=>scoreActionsActive()&&version===openedVersion&&view==='fixtures'&&previewMatchId===id&&holder.isConnected&&dialog.contains(holder)
+    const present=(item:ScheduleAcknowledgement)=>{
+     if(!valid())return
+     if(item.title!==fixture.a+' vs '+fixture.b||item.snapshot.date!==fixture.date||item.snapshot.time!==fixture.time.slice(0,5)||item.snapshot.facility!==fixture.facility||item.snapshot.status!==fixture.status||item.snapshot.zone!==d?.league.timeZone){holder.innerHTML='<p class="rating-context" role="status">The schedule changed. Refresh the league to see the current details.</p>';return}
+     holder.innerHTML=item.acknowledged?'':scheduleChangesHtml(item.changes,true)
+    }
+    if(previewCache?.version===version&&previewCache.id===id)present(previewCache.data)
+    else void readLeaguePlayerConfirmation(client,owner,valid,id,send??operationsSend).then(item=>{if(valid()){previewCache={version:openedVersion,id,data:item};present(item)}}).catch(()=>{if(valid())holder.innerHTML='<p class="rating-context">Schedule change details could not be checked. Open Schedule confirmations to retry.</p>'})
+   }
+  }
   dialog.querySelector('[data-competition-chats]')?.addEventListener('click',()=>{dispose();onChats?.()})
  }
  const load=async(returning?:ReturnPosition,fromSearch=false)=>{
   if(!active())return
-  const attempt=++version,valid=()=>active()&&version===attempt;busy=true;snapshot=null;confirmations=null;notice='Loading your competition records…';render()
+  const attempt=++version,valid=()=>active()&&version===attempt;busy=true;snapshot=null;confirmations=null;previewCache=null;notice='Loading your competition records…';render()
   try{
    const result=await loadCompetitions(client,owner,valid,scope,query,selected,send)
    if(valid()){

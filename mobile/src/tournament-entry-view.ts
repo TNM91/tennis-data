@@ -114,7 +114,7 @@ export function openTournamentEntry(client:SupabaseClient,owner:string,current:(
     try{
      const confirmation=await readTournamentPlayerConfirmation(client,owner,currentPass,loaded.playerSchedule.resource,send??operationsSend)
      if(!matchesTournamentPlayerSchedule(loaded.playerSchedule,confirmation)&&read===0)continue
-     return tournamentMyEvent(result.detail,entry.name,allowCalendar,matchId,result.checkedAt,tournamentPlayerScheduleState(loaded.playerSchedule,confirmation))
+     return tournamentMyEvent(result.detail,entry.name,allowCalendar,matchId,result.checkedAt,tournamentPlayerScheduleState(loaded.playerSchedule,confirmation),confirmation.changes)
     }catch{
      // A missing receipt can degrade gracefully; a changed account cannot.
      await scenarioOwner(client,owner,currentPass)

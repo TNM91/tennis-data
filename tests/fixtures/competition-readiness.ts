@@ -2,6 +2,7 @@ import type {SupabaseClient} from '@supabase/supabase-js'
 import {openCompetitions} from '../../mobile/src/competitions-view'
 import {openPlayerPractices} from '../../mobile/src/player-practices-view'
 import type {ScheduleAcknowledgement} from '../../lib/native-schedule-acknowledgement'
+import type {ScheduleChanges} from '../../lib/native-schedule-change-contract'
 import type {LeagueScheduleChange,LeagueScheduleReview} from '../../lib/native-league-schedule-contract'
 import {competitionOwner as owner,competitionSnapshot,competitionDetail} from './competitions-data'
 import type {ScenarioSend} from '../../mobile/src/captain-scenarios-data'
@@ -11,6 +12,7 @@ const state={active:true,owner,writes:0,confirmation:'',time:'18:30',release:()=
  holdAckResponse:false,heldAckResponses:[] as (()=>void)[],releasedAckResponses:0,ackConflict:'' as ''|'stale'|'closed',ackPosts:0,
  holdScheduleRead:false,heldScheduleReads:[] as (()=>void)[],releasedScheduleReads:0,
  scheduleConflict:'' as ''|'stale'|'overlap',scheduleRequests:[] as LeagueScheduleChange[],failScheduleRead:false,denyScheduleRead:false}
+const historyState={changes:undefined as ScheduleChanges|undefined}
 const client={auth:{getSession:async()=>({data:{session:{user:{id:state.owner},access_token:'fixture-only'}}})}} as unknown as SupabaseClient
 const match={id:id(2),date:'2099-12-12',time:'18:30',facility:'Northside Tennis Club',court:'',a:'Baseline Aces',b:'Rally Crew',status:'coordinator_set',duration:120,aId:id(3),bId:id(4),venueId:id(5),version:'2026-12-04T10:00:00Z'}
 const schedule:LeagueScheduleReview={owner,leagueId,name:'Northside Winter League',format:'team',zone:'America/Chicago',startsOn:'2099-12-01',endsOn:'2099-12-31',defaultTime:'18:30',defaultVenueId:id(5),entries:[{id:id(3),name:match.a},{id:id(4),name:match.b}],venues:[{id:id(5),name:'Northside Tennis Club',detail:'123 Court Drive'}],matches:[match]}
@@ -48,6 +50,7 @@ const send:ScenarioSend=async options=>{
   }
   const source=p.get('source') as 'league'|'practice',resource=p.get('resource')!
   data={ok:true,scope:'first-party',confirmation:resource.startsWith('round:')?{owner,source,resource,title:schedule.name,round:roundMatches(),more:state.roundMore}:source==='league'?roundMatches().find(item=>item.resource===resource)??acknowledgement(source,resource):acknowledgement(source,resource)}
+  if(source==='league'&&!resource.startsWith('round:')&&historyState.changes)(data as {confirmation:ScheduleAcknowledgement}).confirmation.changes=historyState.changes
   if(options.method==='GET'&&state.holdAckResponse){
    data=JSON.parse(JSON.stringify(data))
    await new Promise<void>(resolve=>state.heldAckResponses.push(resolve));state.releasedAckResponses++
@@ -96,4 +99,4 @@ document.querySelector('#app')!.innerHTML='<h1>My tennis</h1><button id="league"
 let panel:{back:()=>unknown;dispose:()=>void}|null=null
 document.querySelector<HTMLButtonElement>('#league')!.onclick=()=>panel=openCompetitions(client,owner,()=>state.active,'mine',undefined,send)
 document.querySelector<HTMLButtonElement>('#practice')!.onclick=()=>panel=openPlayerPractices(client,owner,scope,()=>state.active,()=>{},'','Back to team',practiceId)
-Object.assign(window,{readinessFixture:{state,schedule,back:()=>panel?.back(),dispose:()=>panel?.dispose()}})
+Object.assign(window,{readinessFixture:{state,schedule,historyState,back:()=>panel?.back(),dispose:()=>panel?.dispose()}})

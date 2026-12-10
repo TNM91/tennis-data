@@ -4,6 +4,7 @@ import { entryLeague } from './native-league-entry-contract'
 import { updateId, updateTimestamp } from './native-updates-contract'
 import { leagueAttentionFixture } from './native-league-attention-contract'
 import { readLeagueScoreFixture } from './native-league-score-contract'
+import {scheduleChangeReason} from './native-schedule-change-contract'
 
 export type ScheduledLeagueMatch = {
   id: string; date: string; time: string; facility: string; court: string
@@ -14,7 +15,7 @@ export type LeagueScheduleSlot = {
 }
 export type LeagueScheduleChange = LeagueScheduleSlot & {
   leagueId: string; requestId: string; matchId: string | null; version: string
-  a: string; b: string; notify: boolean
+  a: string; b: string; notify: boolean; reason?:string
 }
 export type LeaguePostponement = {
   action: 'postpone'; leagueId: string; requestId: string; matchId: string; version: string
@@ -56,6 +57,7 @@ export const defaultLeagueMatchDuration = (format: 'team' | 'individual') => for
 export function leagueScheduleChange(value: unknown): LeagueScheduleChange {
   const row = lineupRecord(value)
   const keys = ['leagueId', 'requestId', 'matchId', 'version', 'a', 'b', 'date', 'time', 'venueId', 'court', 'duration', 'notify']
+  if(Object.hasOwn(row,'reason'))keys.push('reason')
   if (Object.keys(row).length !== keys.length || !keys.every(key => Object.hasOwn(row, key))) throw Error('Check the match details.')
   const a = uuid(row.a), b = uuid(row.b), matchId = row.matchId === null ? null : uuid(row.matchId)
   if (a === b || typeof row.notify !== 'boolean' || (matchId ? !updateTimestamp(row.version) : row.version !== '')) {
@@ -64,7 +66,8 @@ export function leagueScheduleChange(value: unknown): LeagueScheduleChange {
   const court = text(row.court, 20).replace(/^court\s+/i, '')
   if (court && !/^[\p{L}\p{N}][\p{L}\p{N} &/-]*$/u.test(court)) throw Error('Enter a short court label, such as 3 or Indoor 2.')
   return { leagueId: entryLeague(row.leagueId), requestId: uuid(row.requestId), matchId, version: row.version as string,
-    a, b, date: day(row.date), time: clock(row.time), venueId: venue(row.venueId), court, duration: duration(row.duration), notify: row.notify }
+    a, b, date: day(row.date), time: clock(row.time), venueId: venue(row.venueId), court, duration: duration(row.duration), notify: row.notify,
+    ...(Object.hasOwn(row,'reason')?{reason:scheduleChangeReason(row.reason)}:{}) }
 }
 
 export function leaguePostponement(value: unknown): LeaguePostponement {

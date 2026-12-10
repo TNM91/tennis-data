@@ -23,7 +23,7 @@ test.beforeAll(async()=>{
   define:{TIQ_FIRST_PARTY_BUILD:String(firstParty),TIQ_TOURNAMENT_PRACTICE:String(practice)},
  })).outputFiles.find(file=>file.path.endsWith('.js'))!.text
  ;[javascript,firstPartyJavascript,practiceJavascript]=await Promise.all([bundle(false),bundle(true),bundle(true,true)])
- stylesheet=(await Promise.all(['style.css','website-ui.css','app.css','website-parity.css','app-atmosphere.css','premium-surfaces.css'].map(file=>readFile('mobile/bundled/'+file,'utf8')))).join('\n')
+ stylesheet=(await Promise.all(['style.css','website-ui.css','app.css','website-parity.css','app-atmosphere.css','premium-surfaces.css'].map(file=>readFile((file==='premium-surfaces.css'?'mobile/src/':'mobile/bundled/')+file,'utf8')))).join('\n')
 })
 test.beforeEach(async ({page}) => {
  await page.route('**/*', async route => {
@@ -2149,6 +2149,25 @@ async function playerMatchCard(page:Page){
  await expect(card.getByRole('button',{name:'Review & confirm',exact:true})).toBeVisible()
  return {d,card,refresh:card.getByRole('button',{name:'Refresh entry and match details',exact:true})}
 }
+test('saved schedule changes: tournament player sees the recorded move on My Event and confirms from the same details',async({page},info)=>{
+ await page.setViewportSize({width:320,height:844});const {card,refresh}=await playerMatchCard(page)
+ const after={date:'2026-11-15',time:'10:00',endTime:'',facility:'Northside Tennis Center',status:'scheduled',court:'1',zone:'America/Chicago'}
+ const entry={id:'8',changedAt:'2026-11-14T13:00:00Z',reason:'Indoor courts now available',before:{...after,time:'09:00',court:'3'},after}
+ await changePass(page,{changes:{available:true,revision:'a'.repeat(32),baseline:'confirmed',comparison:entry,entries:[entry],limited:false}})
+ await refresh.click();await page.addStyleTag({content:':root{font-size:22px!important}'})
+ const comparison=card.locator('[data-schedule-change-comparison]')
+ await expect(comparison).toContainText('9:00 AM');await expect(comparison).toContainText('10:00 AM');await expect(comparison).toContainText('Indoor courts now available')
+ expect(await card.evaluate(e=>e.scrollWidth<=e.clientWidth)).toBe(true)
+ await expect(comparison).toHaveCSS('background-color','rgba(0, 0, 0, 0)')
+ await comparison.scrollIntoViewIfNeeded();await card.screenshot({path:info.outputPath('tournament-saved-changes-320.png')})
+ expect((await playerScheduleTraffic(page)).writes).toBe(0)
+ await card.getByRole('button',{name:'Review & confirm',exact:true}).click()
+ const ack=page.getByRole('dialog',{name:'Schedule confirmations',exact:true})
+ await expect(ack.locator('[data-schedule-change-comparison]')).toContainText('Indoor courts now available')
+ await ack.locator('[data-ack-confirm]').click();await ack.getByRole('button',{name:'Back to My Event',exact:true}).click()
+ await expect(card.locator('[data-player-schedule-confirmed]')).toBeVisible();await expect(comparison).toHaveCount(0)
+ expect((await playerScheduleTraffic(page)).writes).toBe(1)
+})
 
 for(const width of [320,390])test(`player match schedule: review and confirm current details at ${width}px`,async({page},info)=>{
  multiStepJourney(page);await page.setViewportSize({width,height:844})

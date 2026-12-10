@@ -13,7 +13,7 @@ import { html } from './match-details'
 import { openScheduleAcknowledgement } from './schedule-acknowledgement-view'
 
 type EditableMatch = LeagueScheduleReview['matches'][number]
-type Fields = LeagueScheduleSlot & { a: string; b: string; notify: boolean }
+type Fields = LeagueScheduleSlot & { a: string; b: string; notify: boolean;reason:string }
 type Receipt = { match: ReturnType<typeof readScheduledLeagueMatch>; notified: number; unreachable: number }
 const durations = [30, 60, 75, 90, 105, 120, 150, 180, 240, 300, 360]
 
@@ -60,7 +60,7 @@ export function openLeagueSchedule(
   function formFields(form: HTMLFormElement): Fields {
     const data = new FormData(form), get = (name: string) => String(data.get(name) ?? '')
     return { a: selected?.aId || get('a'), b: selected?.bId || get('b'), date: get('date'), time: get('time'),
-      venueId: get('venueId'), court: get('court'), duration: Number(get('duration')), notify: selected?.status === 'postponed' || data.has('notify') }
+      venueId: get('venueId'), court: get('court'), duration: Number(get('duration')), notify: selected?.status === 'postponed' || data.has('notify'),reason:get('reason') }
   }
 
   function hasDraftChanges() {
@@ -130,7 +130,7 @@ export function openLeagueSchedule(
     fields = {
       a: match?.aId || '', b: match?.bId || '', date: match?.status === 'postponed' ? '' : match?.date || defaultDay,
       time: match?.time || review.defaultTime, venueId: venueId || (match ? '' : review.defaultVenueId),
-      court: match?.court || '', duration, notify: true,
+      court: match?.court || '', duration, notify: true,reason:'',
     }
     initialFields = { ...fields }; lastDraftField = ''
     reloadAvailable = false
@@ -230,7 +230,8 @@ export function openLeagueSchedule(
     if (!active() || busy || discarding || !form.isConnected || !dialog.contains(form) || !review || !fields) return
     fields = formFields(form)
     try {
-      change = leagueScheduleChange({ ...fields, leagueId, requestId: crypto.randomUUID(),
+      const {reason,...slot}=fields
+      change = leagueScheduleChange({ ...slot,...(reason.trim()?{reason}:{}), leagueId, requestId: crypto.randomUUID(),
         matchId: selected?.id ?? null, version: selected?.version ?? '' })
       validateLeagueScheduleSlot(change, review)
       mode = 'review'
@@ -309,6 +310,7 @@ export function openLeagueSchedule(
           <label>Match length<select name="duration">${[...new Set([...durations, f.duration])].sort((a,b) => a-b)
             .map(duration => option(String(duration), duration + ' min', String(f.duration))).join('')}</select></label>
         </div>
+        ${selected?`<label>Reason for the change <span class="rating-context">Optional</span><input name="reason" type="text" maxlength="200" value="${html(f.reason)}" placeholder="e.g. Rain delay or court closure"></label>`:''}
         ${selected?.status === 'postponed' ? '<p class="rating-context">Both teams’ captains with schedule alerts on will get the new date in Updates.</p>' :
           `<label class="entry-check"><input type="checkbox" name="notify"${f.notify ? ' checked' : ''}><span>Notify affected ${recipient} in Updates</span></label>`}
         <button type="submit">Review match</button>
@@ -326,7 +328,7 @@ export function openLeagueSchedule(
       const location = [venue?.name, change.court ? 'Court ' + change.court : '', venue?.id === 'league-venue' ? '' : venue?.detail].filter(Boolean).join(' · ')
       const name = (id: string) => review?.entries.find(entry => entry.id === id)?.name || ''
       content = '<h3>New schedule</h3>' + summary(name(change.a), name(change.b), change.date, change.time, location, change.duration) + changesToReview(change) +
-        `<p>${change.notify ? `The affected ${recipient} with alerts on will get an in-app update.` : 'Save to the league schedule without sending an update.'}</p>
+        `${change.reason?`<p class="schedule-change-note"><strong>Reason for the change</strong><br>${html(change.reason)}</p>`:''}<p>${change.notify ? `The affected ${recipient} with alerts on will get an in-app update.` : 'Save to the league schedule without sending an update.'}</p>
           <button type="button" data-schedule-save${busy ? ' disabled' : ''}>${busy ? 'Saving…' : uncertain ? 'Retry same save' : selected ? 'Save reschedule' : 'Publish match'}</button>
           ${!uncertain ? `<button type="button" class="secondary" data-schedule-back${busy ? ' disabled' : ''}>Edit details</button>` : ''}`
     }

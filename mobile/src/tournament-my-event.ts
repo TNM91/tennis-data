@@ -7,11 +7,13 @@ import {appleMapsVenueHref} from './calendar-data'
 import {competitionScheduleClock, competitionScheduleHtml} from './competition-match-card'
 import {html} from './match-details'
 import type {TournamentPlayerSchedule,TournamentPlayerScheduleState} from '../../lib/tournament-player-schedule'
+import type {ScheduleChanges} from '../../lib/native-schedule-change-contract'
+import {scheduleChangesHtml} from './schedule-changes'
 import {tournamentCourtLabel, tournamentDrawRoundLabel, tournamentEntrantMatches, tournamentScheduleDay, tournamentScheduleTime, tournamentViewMatches} from './tournament-match-filters'
 
 const opponent = (match: TournamentMatch, entrant: string) => match.a === entrant ? match.b : match.a
 
-export function tournamentMyEvent(detail: TournamentDetail, entrant: string, allowCalendar: boolean, matchId?: string, checkedAt?:string,confirmation?:TournamentPlayerScheduleState): {content: string; calendarMatch?: TournamentCalendarMatch; venueHref?: string; matchId?:string; playerSchedule?:TournamentPlayerSchedule} {
+export function tournamentMyEvent(detail: TournamentDetail, entrant: string, allowCalendar: boolean, matchId?: string, checkedAt?:string,confirmation?:TournamentPlayerScheduleState,changes?:ScheduleChanges): {content: string; calendarMatch?: TournamentCalendarMatch; venueHref?: string; matchId?:string; playerSchedule?:TournamentPlayerSchedule} {
   const division = detail.active
   if (!division || detail.drawNotice) return {content:'<p role="status">Your draw details are unavailable. Refresh or check with the event desk.</p>'}
 
@@ -64,6 +66,7 @@ export function tournamentMyEvent(detail: TournamentDetail, entrant: string, all
     ${next ? `<p class="competition-date">${html(tournamentDrawRoundLabel(next))}</p>` : ''}
     <p class="tournament-pass-opponent">${next ? waitingForOpponent ? 'Opponent to be confirmed' : `vs ${html(nextOpponent)}` : 'No upcoming match posted'}</p>
     ${playerSchedule&&confirmation==='changed'?'<div class="tournament-schedule-notice" role="status" data-player-schedule-changed><strong>Schedule changed</strong><p>These details changed since your last confirmation. Review the current schedule below.</p></div>':''}
+    ${playerSchedule&&confirmation!=='confirmed'&&confirmation!=='unavailable'?scheduleChangesHtml(changes,true):''}
     ${playerSchedule&&confirmation==='confirmed'?'<p class="tournament-schedule-confirmed" role="status" data-player-schedule-confirmed>Current schedule confirmed.</p>':''}
     ${playerSchedule&&confirmation==='unavailable'?'<p class="tournament-pass-note" role="status" data-player-confirmation-unavailable>Schedule confirmation unavailable. Refresh to check changes.</p>':''}
     ${canShowSlot ? competitionScheduleHtml(date ? formatTournamentEventDate(date) : 'Date to be confirmed', formatTournamentEventTime(time), court || 'Court to be confirmed') : ''}

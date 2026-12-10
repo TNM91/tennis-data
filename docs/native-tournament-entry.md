@@ -1,5 +1,7 @@
 # Native tournament entry
 
+The next, not-yet-deployed schedule-history candidate adds a compact **What changed** comparison on My Event, showing only recorded date/time, venue and court changes. **Review & confirm** opens the same current details and expandable recent history. Optional organizer notes are reviewed with a court move or weather delay. Old draw assignments do not expose history for different players. Calendar and directions retain their existing fresh-detail checks. See `docs/native-competition-operations.md` for the required migration/API rollout; Apple’s current review remains unchanged.
+
 My Lab → Your competitions → Browse tournaments → open a division → Entry and registration.
 
 Signed-in members can request singles entry or enter with a doubles partner. Linked player names are fixed to the account; other names and both levels are explicitly self-reported. The member confirms division eligibility and their partner's permission. Requests remain pending until the organizer approves them. Members see only their own account-linked receipt and the organizer's player-visible decision note. Existing anonymous website requests are not claimed by matching a name or email.

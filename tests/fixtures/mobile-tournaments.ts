@@ -11,6 +11,7 @@ import {firstPartyBuild} from '../../mobile/src/build-scope'
 import type {SavedTournamentDraft, TournamentDraft} from '../../lib/native-tournament-draft-contract'
 import type {NativeTournamentSetup, TournamentSettingsWrite} from '../../lib/native-tournament-setup-contract'
 import type {TournamentPlan, TournamentPlanWrite} from '../../lib/native-tournament-plan-contract'
+import type {ScheduleChanges} from '../../lib/native-schedule-change-contract'
 import {buildSingleEliminationPreview} from '../../lib/tournament-draw'
 import type {TiqTournamentMatchResult} from '../../lib/tiq-tournament-registry'
 import type {TournamentTrophy, TournamentTrophyWrite} from '../../lib/native-tournament-trophy-contract'
@@ -19,7 +20,7 @@ const nativePass=mode==='event-pass-native'
 const nativeEvent='tiq-native-event-10000000-0000-4000-8000-000000000001',nativeDivision='tiq-native-division-10000000-0000-4000-8000-000000000002'
 const state={owner,active:true,offline:false,delay:false,calls:0,planCallRace:false,planWrites:[] as TournamentPlanWrite[],planReads:[] as (string|null)[],losePlanReply:true,operationsEnabled:false,entryPosts:0,entrySaved:false,entryLostReply:false,entryConflict:false,decisionSaved:false,declined:false,removeEntrant:false,prependStanding:false,removeGroup:false,withholdDraw:false,reorderCards:false,release:()=>{}}
 const pass={entry:'approved',court:'1',date:'2026-11-15',time:'10:00',drawUnavailable:false,knockout:false,calendarMissing:false,calendarReads:0,calendarWrites:0,divisionVenue:'',divisionAddress:'',courtStatus:'' as ''|'called'|'on_court',courtStatusAvailable:nativePass?true:undefined as boolean|undefined,
- ackSaved:'earlier',ackReads:0,ackWrites:[] as string[],ackFailure:false,ackMismatch:false,ackDelay:false,ackRelease:()=>{},ackRace:false}
+ ackSaved:'earlier',ackReads:0,ackWrites:[] as string[],ackFailure:false,ackMismatch:false,ackDelay:false,ackRelease:()=>{},ackRace:false,changes:undefined as ScheduleChanges|undefined}
 const passRevision=()=>((pass.court==='1'&&pass.date==='2026-11-15'&&pass.time==='10:00')?'a':'b').repeat(32)
 const tournamentDraft = {
  saved: null as SavedTournamentDraft | null, prepared: null as string | null, writes: [] as string[], loseReply: false,
@@ -113,7 +114,7 @@ const send:ScenarioSend=async o=>{
   }
   data={ok:true,scope:'first-party',confirmation:{owner:state.owner,source:'tournament',resource,title:tournamentReceipt().name+' vs Jordan Serve',revision:passRevision(),
    snapshot:{date:pass.date,time:pass.time,endTime:'',facility:'Northside Tennis Center',status:'scheduled',court:pass.ackMismatch?'Other court':pass.court,zone:'America/Chicago'},
-   open:pass.entry==='approved',canAcknowledge:pass.entry==='approved',manager:false,acknowledged:pass.ackSaved===passRevision(),previouslyAcknowledged:!!pass.ackSaved,acknowledgedAt:pass.ackSaved?'2026-11-14T14:00:00Z':null,groups:[]}}
+   open:pass.entry==='approved',canAcknowledge:pass.entry==='approved',manager:false,acknowledged:pass.ackSaved===passRevision(),previouslyAcknowledged:!!pass.ackSaved,acknowledgedAt:pass.ackSaved?'2026-11-14T14:00:00Z':null,groups:[],...(pass.changes?{changes:pass.changes}:{})}}
  }else if(u.pathname.endsWith('/tournaments/trophy')){
   const write=o.data as TournamentTrophyWrite|undefined
   const base={ok:true,scope:'first-party',owner:state.owner,event:tournamentDraft.events[0].revision,division:plan.division}

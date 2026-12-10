@@ -3,19 +3,20 @@ import {isValidCalendarDate,eventCalendarStart} from './calendar-date'
 import {tournamentDraftRevision} from './native-tournament-draft-contract'
 import {entryLeague} from './native-league-entry-contract'
 import {normalizeEventCourt} from './tournament-event-desk'
+import {scheduleChangeReason} from './native-schedule-change-contract'
 
 export type DelayMatch={id:string;date:string;time:string;court:string;venue:string;a:string;b:string;players:string[];duration:number;canDelay:boolean}
 export type WeatherContext={owner:string;source:'league'|'tournament';id:string;name:string;zone:string;revision:string;matches:DelayMatch[];receipt:string|null;startsOn?:string;endsOn?:string}
-export type WeatherWrite=Pick<WeatherContext,'source'|'id'|'revision'>&{request:string;minutes:number;matches:string[];notify:boolean}
+export type WeatherWrite=Pick<WeatherContext,'source'|'id'|'revision'>&{request:string;minutes:number;matches:string[];notify:boolean;reason?:string}
 export function readWeatherWrite(value:unknown):WeatherWrite{
  const r=lineupRecord(value)
- if(Object.keys(r).sort().join('|')!==['source','id','revision','request','minutes','matches','notify'].sort().join('|')||
+ if(Object.keys(r).sort().join('|')!==['source','id','revision','request','minutes','matches','notify',...(Object.hasOwn(r,'reason')?['reason']:[])].sort().join('|')||
   !['league','tournament'].includes(String(r.source))||!tournamentDraftRevision(r.request)||typeof r.revision!=='string'||!/^[a-f0-9]{32}$/.test(r.revision)||
   !Number.isSafeInteger(r.minutes)||Number(r.minutes)<1||Number(r.minutes)>1440||typeof r.notify!=='boolean'||!Array.isArray(r.matches)||r.matches.length<1||r.matches.length>50||
   r.matches.some(id=>typeof id!=='string'||!id||id.length>160)||new Set(r.matches).size!==r.matches.length)throw Error('Choose up to 50 matches and a delay of 1–1440 minutes.')
  const id=r.source==='league'?entryLeague(r.id):tournamentDraftRevision(r.id)?r.id:null
  if(!id)throw Error('Choose a competition.')
- return {source:r.source as WeatherWrite['source'],id,revision:r.revision,request:r.request,minutes:r.minutes as number,matches:[...r.matches].sort(),notify:r.notify}
+ return {source:r.source as WeatherWrite['source'],id,revision:r.revision,request:r.request,minutes:r.minutes as number,matches:[...r.matches].sort(),notify:r.notify,...(Object.hasOwn(r,'reason')?{reason:scheduleChangeReason(r.reason)}:{})}
 }
 export function shiftedMatch(match:DelayMatch,minutes:number):DelayMatch{
  if(!isValidCalendarDate(match.date)||!/^([01]\d|2[0-3]):[0-5]\d$/.test(match.time))throw Error('Every selected match needs a saved start time.')

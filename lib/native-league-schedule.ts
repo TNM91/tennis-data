@@ -19,11 +19,11 @@ export async function loadLeagueScheduling(owner: string, league: OfficeLeague) 
 }
 
 export async function saveLeagueScheduling(owner: string, league: OfficeLeague, input: LeagueScheduleChange) {
-  const { data, error } = await leagueScheduleService().rpc('native_first_party_save_league_match', {
+  const { data, error } = await leagueScheduleService().rpc(input.reason===undefined?'native_first_party_save_league_match':'native_league_save_match_with_reason', {
     p_actor: owner, p_league: league.id, p_league_version: league.updatedAt, p_request: input.requestId,
     p_match: input.matchId, p_match_version: input.version || null, p_a: input.a, p_b: input.b,
     p_date: input.date, p_time: input.time, p_venue: input.venueId, p_court: input.court,
-    p_duration: input.duration, p_notify: input.notify,
+    p_duration: input.duration, p_notify: input.notify,...(input.reason===undefined?{}:{p_reason:input.reason}),
   }).retry(false)
   if (error) throw Error('Match save could not be confirmed')
   return lineupRecord(data)

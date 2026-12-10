@@ -7,7 +7,7 @@ const origin='http://127.0.0.1:4269'
 let javascript='',css=''
 test.beforeAll(async()=>{
  javascript=(await build({entryPoints:['tests/fixtures/competition-readiness.ts'],bundle:true,platform:'browser',format:'esm',outfile:'readiness.js',write:false,jsx:'automatic',loader:{'.module.css':'local-css'},alias:{'next/image':path.resolve('mobile/src/native-website-image.tsx'),'next/link':path.resolve('mobile/src/native-website-link.tsx')},define:{TIQ_FIRST_PARTY_BUILD:'true'}})).outputFiles.find(f=>f.path.endsWith('.js'))!.text
- css=(await Promise.all(['style.css','website-ui.css','app.css','website-parity.css','app-atmosphere.css','premium-surfaces.css'].map(f=>readFile('mobile/bundled/'+f,'utf8')))).join('\n')
+ css=(await Promise.all(['style.css','website-ui.css','app.css','website-parity.css','app-atmosphere.css','premium-surfaces.css'].map(f=>readFile((f==='premium-surfaces.css'?'mobile/src/':'mobile/bundled/')+f,'utf8')))).join('\n')
 })
 test.beforeEach(async({page})=>{
  await page.route('**/*',async route=>{const u=new URL(route.request().url());if(u.origin!==origin)return route.abort();if(u.pathname==='/app.js')return route.fulfill({contentType:'text/javascript',body:javascript});if(u.pathname==='/style.css')return route.fulfill({contentType:'text/css',body:css+'\n:root{font-size:22px!important}'});return route.fulfill({contentType:'text/html',body:'<!doctype html><html lang="en"><head><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/style.css"></head><body data-screen="lab"><main id="app"></main><script type="module" src="/app.js"></script></body></html>'})})
@@ -219,6 +219,72 @@ test('competition operations: private practice confirmation preserves unsaved RS
 })
 
 type FollowupFixture={readinessFixture:{state:Record<string,unknown>;schedule:LeagueScheduleReview;back:()=>void;dispose:()=>void};followupDelivery:{copies:string[];shares:{text:string}[]}}
+async function savedHistory(page:Page,reason='Rain delay'){
+ await page.evaluate(reason=>{
+  const after={date:'2099-12-12',time:'18:30',endTime:'20:00',facility:'Northside Tennis Club',zone:'America/Chicago',status:'coordinator_set',court:'Court 3'}
+  const entry={id:'1',changedAt:'2026-12-10T20:00:00Z',reason,before:{...after,time:'17:30'},after}
+  const f=window as unknown as {readinessFixture:{historyState:{changes:unknown}}}
+  f.readinessFixture.historyState.changes={available:true,revision:'1'.repeat(32),baseline:'previous',comparison:entry,entries:[entry],limited:false}
+ },reason)
+}
+test('saved schedule changes: phone comparison stays transparent, readable and retained through reminders',async({page},info)=>{
+ await savedHistory(page);const ack=await openFollowup(page),history=ack.locator('[data-schedule-change-history]')
+ await expect(ack.locator('[data-schedule-change-comparison]')).toContainText('5:30 PM')
+ await expect(ack.locator('[data-schedule-change-comparison]')).toContainText('6:30 PM')
+ await history.locator('summary').click()
+ for(const [width,size] of [[320,22],[390,16]]){
+  await page.setViewportSize({width,height:844});await page.addStyleTag({content:`:root{font-size:${size}px!important}`})
+  expect(await ack.evaluate(e=>e.scrollWidth<=e.clientWidth)).toBe(true)
+  await expect(ack.locator('.schedule-change-comparison')).toHaveCSS('background-color','rgba(0, 0, 0, 0)')
+  await expect(history).toHaveCSS('background-color','rgba(0, 0, 0, 0)')
+  expect((await history.locator('summary').boundingBox())!.height).toBeGreaterThanOrEqual(44)
+  await ack.locator('[data-schedule-change-comparison]').scrollIntoViewIfNeeded();await ack.screenshot({path:info.outputPath(`saved-schedule-changes-${width}-${size}.png`)})
+ }
+ await ack.getByRole('button',{name:'Refresh',exact:true}).click();await expect(history).toHaveAttribute('open','')
+ await ack.getByRole('button',{name:'Review reminder for Baseline Aces',exact:true}).click()
+ await expect(ack.locator('.schedule-followup-preview')).toContainText('Rain delay')
+ await ack.getByRole('button',{name:'Back to confirmations',exact:true}).click();await expect(history).toHaveAttribute('open','')
+ expect(await writes(page)).toBe(0)
+})
+test('saved schedule changes: a revised note blocks a previously reviewed reminder without sending',async({page})=>{
+ await savedHistory(page);const ack=await openFollowup(page)
+ await ack.getByRole('button',{name:'Review reminder for Baseline Aces',exact:true}).click()
+ await savedHistory(page,'Indoor courts now available')
+ await ack.getByRole('button',{name:'Copy message',exact:true}).click()
+ await expect(ack).toContainText('The schedule or confirmation status changed.')
+ expect(await page.evaluate(()=>(window as unknown as FollowupFixture).followupDelivery.copies)).toHaveLength(0)
+ expect(await writes(page)).toBe(0)
+})
+test('saved schedule changes: reschedule reason survives editing and is included only in the reviewed save',async({page})=>{
+ const scheduler=await openRoundScheduler(page)
+ await scheduler.getByLabel(/^Court/).fill('Indoor 2')
+ await scheduler.getByLabel(/^Reason for the change/).fill('Indoor courts now available')
+ await scheduler.getByRole('button',{name:'Review match',exact:true}).click()
+ await expect(scheduler).toContainText('Indoor courts now available')
+ await scheduler.getByRole('button',{name:'Edit details',exact:true}).click()
+ await expect(scheduler.getByLabel(/^Reason for the change/)).toHaveValue('Indoor courts now available')
+ expect(await writes(page)).toBe(0)
+ await scheduler.getByRole('button',{name:'Review match',exact:true}).click();await scheduler.getByRole('button',{name:'Save reschedule',exact:true}).click()
+ await expect(scheduler.getByRole('heading',{name:'Match rescheduled',exact:true})).toBeVisible()
+ expect(await page.evaluate(()=>(window as unknown as FollowupFixture).readinessFixture.state.scheduleWrites)).toMatchObject([{reason:'Indoor courts now available',court:'Indoor 2'}])
+})
+test('saved schedule changes: only the explicitly opened league card loads a comparison and late replies stay closed',async({page})=>{
+ await savedHistory(page);await followupState(page,{court:'Court 3'})
+ const league=await openLeaguePriorities(page),summary=league.locator('[data-league-confirmations]'),before=(await roundTraffic(page)).ack
+ await expect(league.locator('[data-league-schedule-changes]')).toHaveCount(0)
+ await summary.getByRole('button',{name:/^Open match/}).click()
+ const comparison=league.locator('[data-league-schedule-changes]')
+ await expect(comparison).toContainText('Rain delay');expect((await roundTraffic(page)).ack).toBe(before+1)
+ await league.getByRole('button',{name:'Back to priorities',exact:true}).click()
+ // An explicit refresh invalidates the preview cache; the next card read can finish late.
+ await league.getByRole('button',{name:'Refresh',exact:true}).click();await expect(summary).toContainText('Court 3')
+ await followupState(page,{holdAckResponse:true});await summary.getByRole('button',{name:/^Open match/}).click()
+ await expect.poll(()=>page.evaluate(()=>(window as unknown as {readinessFixture:{state:{heldAckResponses:unknown[]}}}).readinessFixture.state.heldAckResponses.length)).toBe(1)
+ await league.getByRole('button',{name:'Back to priorities',exact:true}).click()
+ await page.evaluate(()=>{const s=(window as unknown as {readinessFixture:{state:{heldAckResponses:(()=>void)[]}}}).readinessFixture.state;s.heldAckResponses.shift()?.()})
+ await expect(summary).toBeVisible();await expect(league.locator('[data-league-schedule-changes]')).toHaveCount(0)
+ expect(await writes(page)).toBe(0)
+})
 async function followupState(page:Page,values:Record<string,unknown>){await page.evaluate(values=>Object.assign((window as unknown as FollowupFixture).readinessFixture.state,values),values)}
 async function openRound(page:Page){
  await page.getByRole('button',{name:'League',exact:true}).click()

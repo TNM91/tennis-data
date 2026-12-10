@@ -1,4 +1,5 @@
 import type {ScheduleAcknowledgement} from '../native-schedule-acknowledgement'
+import {projectScheduleChanges} from '../native-schedule-change-history'
 import {PGlite} from '@electric-sql/pglite'
 import {readFile} from 'node:fs/promises'
 import {it,expect} from 'vitest'
@@ -54,6 +55,10 @@ it('retains exact schedule confirmations across reads, detects reschedules and k
 
     await db.exec('create table private.native_tournament_purchases(public_id text,environment text,status text,owner_id uuid,event_id uuid)')
     await db.exec('alter table public.tiq_tournament_entries add column if not exists native_registration jsonb not null default '+"'{}'::jsonb")
+    // Load the real authorized plan reader/writer, without unrelated setup or entry-context migrations.
+    const planSql=await readFile('supabase/migrations/20261114001600_native_tournament_draw_plan.sql','utf8')
+    await db.exec('begin;'+planSql.slice(planSql.indexOf('create function private.native_tournament_plan_data')))
+    await db.exec(await readFile('supabase/migrations/20261115000300_native_tournament_schedule_updates.sql','utf8'))
     await db.exec((await readFile('supabase/migrations/20261204000300_native_schedule_acknowledgements.sql','utf8')).replaceAll('\r\n','\n'))
     // The operations snapshot is tested with its full schema in the event-desk suite.
     await db.exec("create function private.native_event_operations_data(text) returns jsonb language sql stable as $$select jsonb_build_object('revision',md5('confirmation-test'))$$")
@@ -62,6 +67,7 @@ it('retains exact schedule confirmations across reads, detects reschedules and k
       (select jsonb_agg(jsonb_build_object('id',d.id)) from public.tiq_tournaments d where d.event_id=t.id)))
      from private.native_tournament_purchases p join public.tiq_tournaments t on t.id=p.public_id where p.owner_id=p_owner and p.event_id=p_event and p.status='paid' and t.created_by_user_id=p_owner),jsonb_build_object('code','missing'))$$`)
     await db.exec(await readFile('supabase/migrations/20261210000100_native_tournament_confirmations.sql','utf8'))
+    await db.exec(await readFile('supabase/migrations/20261210000300_native_schedule_change_history.sql','utf8'))
     const ack=(actor:string,source:string,resource:string,action='read',expected:string|null=null,scope:object={})=>rpc('native_schedule_acknowledgement($1,$2,$3,$4,$5,$6)',[actor,source,resource,action,expected,JSON.stringify(scope)]).then(value=>value as unknown as ScheduleAcknowledgement&{code?:string;round:ScheduleAcknowledgement[]})
     const league='tiq-native-league-'+uuid(90)
     await db.exec('set role service_role')
@@ -75,6 +81,33 @@ it('retains exact schedule confirmations across reads, detects reschedules and k
     const managed=await ack(coordinator,'league',match.match.id)
     expect(managed.groups.find(g=>g.name==='Aces')?.acknowledged).toBe(true)
     expect(JSON.stringify(managed.groups)).not.toContain(captain)
+    const historyRead=(actor:string,source:string,resource:string,scope:object={})=>rpc('native_schedule_acknowledgement_changes($1,$2,$3,$4,$5,$6)',[actor,source,resource,'read',null,JSON.stringify(scope)])
+    expect((await historyRead(captain,'league',match.match.id))._changes).toMatchObject({records:[]})
+    const oldVersion=(await db.query<{version:string}>('select updated_at::text as version from public.tiq_league_schedule_items where id=$1',[match.match.id])).rows[0].version
+    const moveArgs=[coordinator,league,version,uuid(51),match.match.id,oldVersion,a,b,date,'19:00',venue,'5','Rain delay']
+    const move=()=>rpc('native_league_save_match_with_reason($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,90,false,$13)',moveArgs)
+    expect(await move()).toMatchObject({code:'saved'})
+    const moved=await historyRead(captain,'league',match.match.id)
+    expect(projectScheduleChanges(moved._changes,moved as unknown as ScheduleAcknowledgement)).toMatchObject({available:true,baseline:'confirmed',comparison:{reason:'Rain delay',before:{time:'18:00',court:'3'},after:{time:'19:00',court:'5'}}})
+    expect(await move()).toMatchObject({code:'saved'})
+    expect((await historyRead(captain,'league',match.match.id))._changes).toMatchObject({records:[{reason:'Rain delay'}]})
+    moveArgs[12]='Changed retry note';expect(await move()).toEqual({code:'stale'});moveArgs[12]='Rain delay'
+    await db.exec('reset role')
+    expect((await db.query<{value:string}>("select coalesce(current_setting('tenaceiq.schedule_change',true),'') as value")).rows[0].value).toBe('')
+    // A failed transaction must not leave a pending predecessor or a phantom change.
+    await db.exec('begin')
+    await db.query("update tiq_league_schedule_items set scheduled_time='20:00' where id=$1",[match.match.id])
+    await db.exec('rollback')
+    expect((await db.query<{count:number}>('select count(*)::int as count from private.native_schedule_change_pending')).rows[0].count).toBe(0)
+    expect((await db.query<{count:number}>("select count(*)::int as count from private.native_schedule_changes where source='league'")).rows[0].count).toBe(1)
+    await db.exec('set role service_role')
+    expect(await historyRead(unrelated,'league',match.match.id)).toEqual({code:'forbidden'})
+    const delayContext=await rpc('native_league_weather_delay($1,$2,$3)',[coordinator,league,version])
+    const delayIntent={source:'league',id:league,revision:delayContext.revision,request:uuid(52),minutes:30,matches:[match.match.id],notify:false,reason:'Courts drying'}
+    const delay=()=>rpc('native_schedule_delay_with_reason($1,$2,$3,$4,$5,$6,$7,$8)',[coordinator,'league',league,version,delayContext.revision,uuid(52),JSON.stringify({intent:delayIntent}),'Courts drying'])
+    expect(await delay()).toMatchObject({receipt:uuid(52)});expect(await delay()).toMatchObject({receipt:uuid(52)})
+    const delayed=await historyRead(captain,'league',match.match.id)
+    expect(delayed._changes).toMatchObject({records:[{reason:'Courts drying',before:{time:'19:00'},after:{time:'19:30'}},{reason:'Rain delay'}]})
     expect((await ack(coordinator,'league','round:'+league)).round).toHaveLength(1)
     expect((await ack(unrelated,'league',match.match.id)).code).toBe('forbidden')
     await db.exec('reset role')
@@ -155,6 +188,19 @@ it('retains exact schedule confirmations across reads, detects reschedules and k
     expect(changed).toMatchObject({matches:[{groups:[{name:'Player',state:'changed'},{name:'Rival',state:'unlinked'}]}]})
     expect(JSON.stringify(changed)).not.toContain(player)
     expect(JSON.stringify(changed)).not.toContain('example.test')
+    const history=await rpc('native_schedule_acknowledgement_changes($1,$2,$3,$4,$5,$6)',[player,'tournament',resource,'read',null,JSON.stringify(currentScope)])
+    expect(history).toMatchObject({owner:player,source:'tournament',revision:tournament.revision,_changes:{available:true,owner:player,resource}})
+    const evidence=history._changes as {records:{before:unknown;after:unknown}[]}
+    expect(evidence.records.some(row=>JSON.stringify(row.before).includes('10:00')&&JSON.stringify(row.after).includes('11:00'))).toBe(true)
+    expect(await rpc('native_schedule_acknowledgement_changes($1,$2,$3,$4,$5,$6)',[contact,'tournament',resource,'read',null,JSON.stringify(currentScope)])).toEqual({code:'forbidden'})
+    const plan=await rpc('native_tournament_draw_plan($1,$2)',[coordinator,uuid(110)])
+    const slotArgs=[coordinator,uuid(110),plan.revision,divisionId,'r1-m1',JSON.stringify({date,time:'11:30',court:'2'}),['Player','Rival'],'Courts drying']
+    const savedSlot=await rpc('native_tournament_save_slot_with_reason($1,$2,$3,$4,$5,$6,$7,true,$8)',slotArgs)
+    expect(savedSlot).not.toHaveProperty('code')
+    currentScope=await scope()
+    const annotated=await historyRead(player,'tournament',resource,currentScope)
+    expect(projectScheduleChanges(annotated._changes,annotated as unknown as ScheduleAcknowledgement)).toMatchObject({available:true,comparison:{reason:'Courts drying',before:{time:'10:00'},after:{time:'11:30',court:'2'}}})
+    expect(await rpc('native_tournament_save_slot_with_reason($1,$2,$3,$4,$5,$6,$7,true,$8)',[contact,...slotArgs.slice(1)])).toEqual({code:'missing'})
     await db.exec('reset role')
     const before=(await db.query<{count:number}>('select count(*)::int as count from private.native_schedule_acknowledgements')).rows[0].count
     await db.query("update tiq_tournaments set event_details=jsonb_build_object('venueName','','timeZone','') where id=$1",[rootId])
@@ -170,9 +216,27 @@ it('retains exact schedule confirmations across reads, detects reschedules and k
     await db.exec('set role service_role')
     expect(await batch()).toMatchObject({matches:[{groups:[{state:'unlinked'},{state:'unlinked'}]}]})
 
+    // Retention removes the oldest revisions without changing current access or inventing a baseline.
+    await db.exec('reset role')
+    for(let index=0;index<22;index++){
+      const matchVersion=(await db.query<{v:string}>('select updated_at::text as v from tiq_league_schedule_items where id=$1',[match.match.id])).rows[0].v
+      await db.exec('set role service_role')
+      expect(await rpc('native_first_party_save_league_match($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,90,false)',[coordinator,league,version,uuid(200+index),match.match.id,matchVersion,a,b,date,'19:30',venue,String(index+1)])).toMatchObject({code:'saved'})
+      await db.exec('reset role')
+    }
+    expect((await db.query<{count:number}>("select count(*)::int as count from private.native_schedule_changes where source='league'")).rows[0].count).toBe(20)
+    await db.exec('set role service_role')
+    expect((await historyRead(captain,'league',match.match.id))._changes).toMatchObject({limited:true})
+    await db.exec('reset role')
+    await db.query('delete from tiq_league_schedule_items where id=$1',[match.match.id])
+    expect((await db.query<{count:number}>("select count(*)::int as count from private.native_schedule_changes where source='league'")).rows[0].count).toBe(0)
+
     await db.exec('reset role;set role authenticated')
     await expect(batch()).rejects.toMatchObject({code:'42501'})
     await expect(ack(player,'practice',practice)).rejects.toMatchObject({code:'42501'})
     await expect(db.query('select * from private.native_schedule_acknowledgements')).rejects.toMatchObject({code:'42501'})
+    await expect(historyRead(player,'tournament',resource,currentScope)).rejects.toMatchObject({code:'42501'})
+    await expect(move()).rejects.toMatchObject({code:'42501'})
+    for(const table of ['native_schedule_changes','native_schedule_change_contexts','native_schedule_change_pending'])await expect(db.query('select * from private.'+table)).rejects.toMatchObject({code:'42501'})
   }finally{await db.close()}
 },30000)

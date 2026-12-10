@@ -1,5 +1,21 @@
 # Competition operations
 
+## Next candidate: recorded schedule changes (not deployed)
+
+League and tournament match confirmations can show real before/after date, start/end time, venue, court and time-zone changes, plus an optional organizer note. Only changed fields appear in the compact comparison; the current schedule stays separate. The expandable history uses committed database revisions, survives reopening and devices, and stops at a participant/draw reassignment. No old details are reconstructed from a confirmation digest. Matches without recorded history say so.
+
+An optional reason (200 characters) is reviewed with a league reschedule, tournament slot edit or weather delay. It is saved in the same transaction as the move. Retries retain the exact reviewed intent; a reused league request cannot silently replace its note. Reminders include the recorded change and recheck the account, revision, recipient, confirmation and message before Copy/Share. Opening a comparison records no confirmation and sends nothing.
+
+The migration `20261210000300_native_schedule_change_history.sql` adds private history, deferred league capture, tournament draw-context boundaries and service-only wrappers. History is bounded to 20 revisions per league fixture and 128 events per tournament division; unreferenced draw contexts are removed. Raw draw evidence is projected on the server and never returned to the phone. Existing writers and unopted API requests retain their interfaces. A missing history RPC can fall back on a read, but an uncertain confirmation POST is never repeated automatically.
+
+The new `X-TenAceIQ-Schedule-Changes: 1` header opts a single league/tournament confirmation into the history response. League cards load history only for the explicitly opened match, not for every fixture. Practice and round confirmation requests keep their current behavior. Existing calendar/directions freshness checks are preserved.
+
+This source candidate requires the migration and API deployment before its next TestFlight release. No production schema, API release, TestFlight build or Apple review change is included in this implementation step.
+
+Local verification completed full lint/typechecking and the App Store first-party production bundle. The full unit run covered **7,108 tests in 1,180 files**: 7,106 passed, and two existing five-second checks (practice receipt storage and the retired-logo source scan) timed out under the combined workload. Both files then passed all six tests unchanged in 3.28 seconds. The final focused set passed **51 tests**, followed by the final database/projection checks after adding fixture-deletion cleanup. These exercise the real league and tournament writers, transactional reasons, stale/repeated saves, denied access, rollback, bounded retention and deletion.
+
+Phone verification passed **144 league readiness executions** in Safari/Chromium plus **two final selected-card/late-response checks**. Tournament checks passed 33 of 34 executions initially; the existing Safari uncertain-save case exceeded its original 25-second deadline at a scheduler click. The unchanged case and new comparison journey passed all four final executions on both engines (the Safari case took 21.1 seconds), without relaxing assertions, retries or deadlines. Keep that timing evidence for the next release gate. Normal 390px and enlarged-text 320px captures were inspected. Logs and selected captures are retained in `output/schedule-change-history-20261210/`.
+
 ## TestFlight 388: league confirmation priorities
 
 Build **388** is installable in the usual **T1 / TenAceIQ Internal** group, with Nathan enrolled and beta notes saved. Source `2f162e953bfecb7890006ab26b21af63ee3e14dd` passed all **20 native release gates** on [run 48647304570](https://github.com/TNM91/tennis-data/actions/runs/48647304570), including **7,098 unit tests in 1,179 files**, full lint/typechecking and the production build. Completed logs match all **138 league readiness executions** (122 retained plus 16 new) and all **382 retained tournament executions**. The signed **iphoneos27.2** App Store package matches all **17 tested reference files** and canonical brand assets.

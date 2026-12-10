@@ -4,6 +4,7 @@ import { isCompleteEventSlot } from './tournament-event-desk'
 import { maxTournamentDivisions } from './native-tournament-setup-contract'
 import { readTournamentMatch, type TournamentMatch, type TournamentSummary } from './native-tournaments-contract'
 import { readPlayedTennisScore, readRetirementScore, type TennisMatchOutcome } from './tennis-match-result'
+import {scheduleChangeReason} from './native-schedule-change-contract'
 
 export const tournamentSlotMinutes = 60
 export const tournamentMatchId = (id: unknown): id is string => typeof id === 'string' && /^r[1-9][0-9]?-m[1-9][0-9]?$/.test(id)
@@ -22,7 +23,7 @@ const isRecord = (v: unknown): v is Record<string, unknown> => !!v && typeof v =
 export type TournamentSlot = { date: string; time: string; court: string }
 export type TournamentScore = { outcome: TennisMatchOutcome; score: string; side: 'A' | 'B' }
 export type TournamentPlanWrite = { division: string; revision: string } & (
-  { action: 'publish' } | { action: 'slot'; match: string; slot: TournamentSlot | null } |
+  { action: 'publish' } | { action: 'slot'; match: string; slot: TournamentSlot | null; reason?:string } |
   { action: 'result'; match: string; sides: [string, string]; result: TournamentScore }
 )
 export type TournamentPlanDivision = {
@@ -78,8 +79,8 @@ export function readTournamentPlanWrite(value: unknown): TournamentPlanWrite {
   }
   const base = { division: value.division, revision: value.revision }
   if (value.action === 'publish' && Object.keys(value).length === 3) return { ...base, action: 'publish' }
-  if (value.action === 'slot' && Object.keys(value).length === 5 && tournamentMatchId(value.match)) {
-    return { ...base, action: 'slot', match: value.match, slot: value.slot === null ? null : readTournamentSlot(value.slot) }
+  if (value.action === 'slot' && Object.keys(value).length === (Object.hasOwn(value,'reason')?6:5) && tournamentMatchId(value.match)) {
+    return { ...base, action: 'slot', match: value.match, slot: value.slot === null ? null : readTournamentSlot(value.slot),...(Object.hasOwn(value,'reason')?{reason:scheduleChangeReason(value.reason)}:{}) }
   }
   if (value.action === 'result' && Object.keys(value).length === 6 && tournamentMatchId(value.match) &&
       Array.isArray(value.sides) && value.sides.length === 2 &&

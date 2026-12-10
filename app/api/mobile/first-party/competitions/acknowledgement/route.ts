@@ -1,6 +1,7 @@
 import {accountClient,accountResponse,readAccountJson,verifiedAccount} from '@/lib/mobile-account-auth'
 import {ackSelection,readScheduleAcknowledgement} from '@/lib/native-schedule-acknowledgement'
 import {nativeTournamentDraw} from '@/lib/native-tournament-draw'
+import {projectScheduleChanges} from '@/lib/native-schedule-change-history'
 
 export const runtime='nodejs'
 export const maxDuration=30
@@ -32,10 +33,16 @@ async function handle(request:Request){
    if(!resolved)return fail('missing')
    scope.version=row.data.updated_at;scope.sides=[resolved.a,resolved.b]
   }
-  const loaded=await db.rpc('native_schedule_acknowledgement',{p_actor:account.user.id,p_source:selection.source,p_resource:selection.resource,p_action:expected?'ack':'read',p_expected:expected??null,p_scope:scope}).retry(false)
+  const changes=request.headers.get('X-TenAceIQ-Schedule-Changes')==='1'&&selection.source!=='practice'&&!selection.resource.startsWith('round:')
+  const args={p_actor:account.user.id,p_source:selection.source,p_resource:selection.resource,p_action:expected?'ack':'read',p_expected:expected??null,p_scope:scope}
+  let loaded=await db.rpc(changes?'native_schedule_acknowledgement_changes':'native_schedule_acknowledgement',args).retry(false)
+  // Read-only fallback during rollout. Never replay an uncertain confirmation write.
+  if(changes&&!expected&&loaded.error)loaded=await db.rpc('native_schedule_acknowledgement',args).retry(false)
   if(loaded.error||!loaded.data)return fail('unavailable')
   if(loaded.data.code)return fail(loaded.data.code)
-  return response({ok:true,confirmation:readScheduleAcknowledgement(loaded.data,account.user.id,selection.source,selection.resource)})
+  const confirmation=readScheduleAcknowledgement(loaded.data,account.user.id,selection.source,selection.resource)
+  if(changes&&!('round' in confirmation))confirmation.changes=projectScheduleChanges(loaded.data._changes,confirmation)
+  return response({ok:true,confirmation})
  }catch(error){console.error('Schedule acknowledgement unavailable',error instanceof Error?error.name:'UnknownError');return fail('unavailable')}
 }
 export const GET=handle

@@ -3450,6 +3450,26 @@ body[data-screen] :is(.captain-home>select,.match-center-players select):focus-v
 .league-confirmation-actions { display:flex;flex-wrap:wrap;gap:8px;min-inline-size:0; }
 .league-confirmation-actions button.secondary { flex:1 1 10rem;min-inline-size:0;min-block-size:44px;margin:0; }
 .league-confirmations :is(p,small,strong) { overflow-wrap:anywhere; }
+.schedule-change-comparison { margin-block:16px;padding:8px 0 8px 12px;border-inline-start:2px solid var(--premium-lime);background:transparent; }
+.competitions-dialog .schedule-change-comparison h3 { margin:0 0 12px!important;font-size:1rem!important;line-height:1.35;color:var(--premium-white); }
+.schedule-change-comparison dl { display:grid;gap:12px;margin:0; }
+.schedule-change-comparison dt { margin:0 0 6px;color:var(--premium-copy);font-size:.8125rem;font-weight:600; }
+.schedule-change-comparison dd { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:0; }
+.schedule-change-comparison dd>span { display:grid;align-content:start;gap:4px;min-inline-size:0;overflow-wrap:anywhere; }
+.schedule-change-comparison small { font-size:.75rem;line-height:1.4; }
+.schedule-change-before { color:var(--premium-copy); }
+.schedule-change-after { color:var(--premium-white); }
+.schedule-change-after small { color:var(--premium-lime);font-weight:700; }
+.schedule-change-note { display:grid;gap:4px;margin-block:12px 0;overflow-wrap:anywhere; }
+.schedule-change-note strong { font-size:.8125rem;color:var(--premium-copy); }
+.competitions-dialog details.schedule-change-history { margin-block:12px;padding:0;border:0;border-block:1px solid var(--premium-line);border-radius:0;background:transparent;box-shadow:none; }
+.schedule-change-history summary { min-block-size:44px;padding-block:12px;color:var(--premium-ice); }
+.schedule-change-history ol { list-style:none;margin:0;padding:0; }
+.schedule-change-history li { margin:0;padding:12px 0;border-bottom:1px solid var(--premium-line); }
+.schedule-change-history time { display:block;margin-bottom:8px;color:var(--premium-copy);font-size:.8125rem; }
+.schedule-change-history li p { display:grid;gap:4px;font-size:.875rem;overflow-wrap:anywhere; }
+.schedule-change-history li p>span { display:block; }
+@media(max-width:360px) { .schedule-change-comparison dd { grid-template-columns:minmax(0,1fr); } }
 @media(max-width:360px) { .league-confirmation-counts { grid-template-columns:minmax(0,1fr); } }
 .tournament-overview-dialog .tournament-overview-switch { display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:4px;margin-block:12px;border:1px solid var(--premium-line);border-radius:var(--premium-control-radius);background:var(--premium-inset); }
 .tournament-overview-switch button.secondary { min-block-size:44px;margin:0!important;padding:8px!important;border:0!important;background:transparent;font-size:.875rem!important; }

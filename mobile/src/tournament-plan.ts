@@ -32,7 +32,7 @@ const errors: Record<string, string> = {
 }
 
 type ResultEditor = { match: TournamentMatch; draft: Omit<TournamentScore, 'side'> & { side: TournamentScore['side'] | '' } }
-type SlotDraft = { date: string; time: string; court: string }
+type SlotDraft = { date: string; time: string; court: string;reason:string }
 
 export function openTournamentPlan(
   client: SupabaseClient, owner: string, event: string, current: () => boolean, send: ScenarioSend,
@@ -68,7 +68,7 @@ export function openTournamentPlan(
   const top = () => { dialog.scrollTop = 0 }
   const liveControl = (control: HTMLElement) => active() && !busy && !slotExit && !samples?.isOpen() && control.isConnected && dialog.contains(control)
   const clearSlotDraft = () => { slotDraft = null; slotOriginal = null; lastSlotField = null }
-  const slotChanged = () => Boolean(slotDraft && slotOriginal && (['date', 'time', 'court'] as const).some(key => slotDraft![key] !== slotOriginal![key]))
+  const slotChanged = () => Boolean(slotDraft && slotOriginal && (['date', 'time', 'court','reason'] as const).some(key => slotDraft![key] !== slotOriginal![key]))
   const clearResultDraft = () => { resultOriginal = null; lastResultField = null }
   const resultChanged = () => Boolean(resultEditor && resultOriginal && (['outcome', 'score', 'side'] as const).some(key => resultEditor!.draft[key] !== resultOriginal![key]))
 
@@ -248,7 +248,7 @@ export function openTournamentPlan(
           targetNotice = 'Time and court are already assigned. Return to event day to review the current match.'
         } else {
           editor = match
-          slotDraft = { date: match.date || plan.date, time: match.time, court: match.court }
+          slotDraft = { date: match.date || plan.date, time: match.time, court: match.court,reason:'' }
           slotOriginal = { ...slotDraft }
         }
       }
@@ -389,7 +389,7 @@ ${!practice?'<button type="button" class="secondary" data-plan-operations>Event 
       button.onclick = () => {
         if (!liveControl(button) || locked) return
         editor = matches.find(match => match.id === button.dataset.planEdit) ?? null
-        slotDraft = editor ? { date: editor.date || plan!.date, time: editor.time, court: editor.court } : null
+        slotDraft = editor ? { date: editor.date || plan!.date, time: editor.time, court: editor.court,reason:'' } : null
         slotOriginal = slotDraft ? { ...slotDraft } : null
         lastSlotField = null; slotReturnScroll = dialog.scrollTop
         render()
@@ -460,12 +460,12 @@ ${!practice?'<button type="button" class="secondary" data-plan-operations>Event 
       const currentForm = () => liveControl(form) && !locked && editor?.id === matchId && dialog.querySelector('[data-plan-form]') === form
       const readDraft = () => {
         const fields = new FormData(form)
-        slotDraft = { date: String(fields.get('date') ?? ''), time: String(fields.get('time') ?? ''), court: String(fields.get('court') ?? '') }
+        slotDraft = { date: String(fields.get('date') ?? ''), time: String(fields.get('time') ?? ''), court: String(fields.get('court') ?? ''),reason:String(fields.get('reason')??'') }
       }
       for (const name of ['input', 'change', 'focusin']) form.addEventListener(name, event => {
         if (!currentForm()) return
         const field = event.target
-        if (field instanceof HTMLInputElement && ['date', 'time', 'court'].includes(field.name)) { lastSlotField = field; readDraft() }
+        if (field instanceof HTMLInputElement && ['date', 'time', 'court','reason'].includes(field.name)) { lastSlotField = field; readDraft() }
       })
       const currentMatch = matches.find(match => match.id === editor?.id)
       form.onsubmit = event => {
@@ -474,14 +474,14 @@ ${!practice?'<button type="button" class="secondary" data-plan-operations>Event 
         readDraft()
         const fields = Object.fromEntries(new FormData(form))
         try {
-          const slot = readTournamentSlot(fields)
-          void run(division.id, { ...base, action: 'slot', match: editor.id, slot })
+          const slot = readTournamentSlot({date:fields.date,time:fields.time,court:fields.court}),reason=String(fields.reason??'').trim()
+          void run(division.id, { ...base, action: 'slot', match: editor.id, slot,...(reason?{reason}:{}) })
         } catch {
           formAlert('Choose a valid date, start time and court.')
         }
       }
       if (currentMatch?.court) dialog.querySelector<HTMLButtonElement>('[data-plan-clear]')?.addEventListener('click', event => {
-        if (liveControl(event.currentTarget as HTMLButtonElement) && !locked) void run(division.id, { ...base, action: 'slot', match: currentMatch.id, slot: null })
+        if (liveControl(event.currentTarget as HTMLButtonElement) && !locked){readDraft();const reason=slotDraft?.reason.trim();void run(division.id, { ...base, action: 'slot', match: currentMatch.id, slot: null,...(reason?{reason}:{}) })}
       })
     }
     dialog.querySelector('[data-plan-retry]')?.addEventListener('click', () => {
@@ -496,12 +496,13 @@ ${!practice?'<button type="button" class="secondary" data-plan-operations>Event 
   return { dispose, back, isOpen: () => !disposed }
 }
 
-function matchForm(match: TournamentMatch, plan: TournamentPlan, locked: boolean, canClear: boolean, draft: SlotDraft = { date: match.date || plan.date, time: match.time, court: match.court }, reschedule=false) {
+function matchForm(match: TournamentMatch, plan: TournamentPlan, locked: boolean, canClear: boolean, draft: SlotDraft = { date: match.date || plan.date, time: match.time, court: match.court,reason:'' }, reschedule=false) {
   return `${reschedule?`<div class="tournament-slot-current"><small>Current assignment</small><p title="${html(formatCalendarDay(match.date))}">${html([new Intl.DateTimeFormat('en-US',{timeZone:'UTC',weekday:'short',month:'short',day:'numeric',year:'numeric'}).format(new Date(match.date+'T12:00:00Z')),formatTournamentEventTime(match.time),tournamentCourtLabel(match.court)].join(' · '))}</p></div>`:''}<form data-plan-form>
     <fieldset class="entry-fields" ${locked ? 'disabled' : ''}><legend>${html(match.a)} vs ${html(match.b)}</legend>
       <label>Date<input type="date" name="date" min="${html(plan.date)}" value="${html(draft.date)}" required></label>
       <label>Start time<input type="time" name="time" value="${html(draft.time)}" required></label>
       <label>Court<input type="text" name="court" value="${html(draft.court)}" maxlength="40" placeholder="Court 1" required></label>
+      ${match.date||match.time||match.court?`<label>Reason for the change <span class="rating-context">Optional</span><input type="text" name="reason" value="${html(draft.reason)}" maxlength="200" placeholder="e.g. Rain delay or court closure"></label>`:''}
     </fieldset>
     <button type="submit" ${locked ? 'disabled' : ''}>Save time and court</button>
     ${canClear ? `<button type="button" class="secondary" data-plan-clear ${locked ? 'disabled' : ''}>Clear assignment</button>` : ''}
