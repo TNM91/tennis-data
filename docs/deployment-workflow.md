@@ -37,6 +37,12 @@ The limit change preserves the same commands, test selection, per-test deadlines
 
 ## Native iPhone browser checks
 
+### TestFlight 383: Tournament entry readiness delivery
+
+The exact source passed all **20 native gates** on [run 48434657680](https://github.com/TNM91/tennis-data/actions/runs/48434657680) (attempt 1), including **7,055 tests in 1,175 files**, full lint/typechecking and the production build. The three Safari assessment/Event Day lanes took **1124/1500 seconds**, **983/1500 seconds**, **952/1800 seconds**, with all existing cases, assertions, workers, retries and limits retained. These are observed candidate runtimes, not controlled comparisons or guarantees. Runtime evidence: `output/tournament-entry-readiness-testflight-20261209/ci-runtime-note.json`.
+
+The API-only [PR 1896](https://github.com/TNM91/tennis-data/pull/1896) passed six gates and merged as `9b63cf0234aeb7f5ae5031e657e9fd7d5e949024` for one automatic Git production deployment. No manual, preview or staging deployment was added. The bounded private signed-in API smoke and five-minute error/fatal log check passed. TestFlight **383** is assigned to T1, and its signed seventeen-file App Store payload matches the tested reference. Apple's selected build remains **379**, with no review or metadata edits. No migration was required. Delivery evidence: `output/tournament-entry-readiness-testflight-20261209/release-proof.json`.
+
 ### Tournament entry readiness — source candidate
 
 The complete listing retains all **302** prior tournament executions and adds fourteen, for **316** total: 78 draw and 80 Event Day cases per engine. The three Safari Event Day groups are **24 entry**, **24 court** and **32 result/attention** cases. Selection checks prove both partitions complete and disjoint. All seven new Safari journeys use the existing results/attention lane, preserving the first two assessment jobs' limited headroom, all twenty gates, workers, retries and deadlines.
