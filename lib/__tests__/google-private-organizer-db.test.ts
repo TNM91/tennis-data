@@ -27,6 +27,7 @@ const plan=()=>rpc<RawPlan>('native_tournament_draw_plan($1,$2)',[owner,event])
 
 beforeAll(async () => {
   fixture = await googleOrganizerDb()
+  await fixture.migration('20261210000100_native_tournament_confirmations')
 }, 30000)
 async function setupOwners(){
   vi.stubEnv('GOOGLE_PLAY_LIFECYCLE_ENABLED','true')
@@ -244,6 +245,11 @@ it('opens the paid private tournament, approves an entry and saves its draw, cou
   raw=await rpc<RawPlan>('native_tournament_save_slot($1,$2,$3,$4,$5,$6,$7,false)',
     [owner,event,raw.revision,division.id,match.id,JSON.stringify(slot),[match.a,match.b]])
   expect(nativeTournamentPlan(raw,division.id).plan?.matches[0]).toMatchObject(slot)
+  const overview=await rpc<{revision:string}>('native_tournament_operations($1,$2)',[owner,event])
+  const selection=JSON.stringify([{division:division.id,match:match.id,sides:[match.a,match.b]}])
+  expect(await rpc('native_tournament_confirmations($1,$2,$3,$4)',[owner,event,overview.revision,selection]))
+    .toMatchObject({revision:overview.revision,matches:[{division:division.id,match:match.id,groups:[{name:match.a},{name:match.b}]}]})
+  expect(await rpc('native_tournament_confirmations($1,$2,$3,$4)',[other,event,overview.revision,selection])).toEqual({code:'missing'})
   const write={action:'result' as const,division:division.id,revision:raw.revision,match:match.id,
     sides:[match.a,match.b] as [string,string],result:{outcome:'played' as const,score:'6-4, 6-3',side:'A' as const}}
   const change=nativeTournamentPlan(raw,division.id,write).change!
