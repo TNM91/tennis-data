@@ -145,6 +145,31 @@ it('keeps manager-only confirmation groups out of a member response if the backe
  expect(response.status).toBe(503)
  expect(await response.text()).not.toContain('Private roster name')
 })
+it('opts into saved changes with the verified actor and projects no private evidence',async()=>{
+ signedIn();const confirmationRow={...confirmation(),source:'league',resource:matchA,snapshot:{...confirmation().snapshot,court:'1',zone:'America/Chicago'}}
+ const before={...confirmationRow.snapshot,time:'09:00'}
+ rpc.mockReturnValue(result({...confirmationRow,_changes:{available:true,owner,source:'league',resource:matchA,revision,lineage:'a'.repeat(32),ackRevision:'2'.repeat(32),contexts:{},limited:false,
+  records:[{id:'1',changedAt:'2099-06-01T10:00:00Z',reason:'Rain delay',before,after:confirmationRow.snapshot,beforeLineage:'a'.repeat(32),afterLineage:'a'.repeat(32),beforeRevision:'2'.repeat(32),afterRevision:revision}]}}))
+ const url=ackUrl.replace('source=practice&resource='+event,'source=league&resource='+matchA)
+ const response=await ackGet(new Request(url,{headers:{'X-TenAceIQ-Schedule-Changes':'1'}})),body=await response.json()
+ expect(body.confirmation.changes).toMatchObject({available:true,baseline:'confirmed',comparison:{reason:'Rain delay',before:{time:'09:00'},after:{time:'10:00'}}})
+ expect(JSON.stringify(body)).not.toMatch(/_changes|Lineage|contexts|ackRevision/)
+ expect(rpc).toHaveBeenCalledWith('native_schedule_acknowledgement_changes',expect.objectContaining({p_actor:owner,p_source:'league',p_resource:matchA,p_action:'read'}))
+ rpc.mockClear();const legacy=await(await ackGet(new Request(url))).json()
+ expect(legacy.confirmation).not.toHaveProperty('changes');expect(rpc).toHaveBeenCalledTimes(1)
+ expect(rpc).toHaveBeenCalledWith('native_schedule_acknowledgement',expect.anything())
+})
+it('falls back only for read transport failures and never replays an uncertain confirmation',async()=>{
+ signedIn();vi.spyOn(console,'error').mockImplementation(()=>{})
+ const url=ackUrl.replace('source=practice&resource='+event,'source=league&resource='+matchA),headers={'X-TenAceIQ-Schedule-Changes':'1'}
+ rpc.mockReturnValueOnce({retry:async()=>({data:null,error:{code:'PGRST202'}})}).mockReturnValueOnce(result({...confirmation(),source:'league',resource:matchA}))
+ expect((await(await ackGet(new Request(url,{headers}))).json()).confirmation.changes).toEqual({available:false});expect(rpc).toHaveBeenCalledTimes(2)
+ rpc.mockReset();rpc.mockReturnValue({retry:async()=>({data:null,error:{code:'timeout'}})})
+ expect((await ackPost(new Request(url,{method:'POST',headers:{...headers,'Content-Type':'application/json'},body:JSON.stringify({revision})}))).status).toBe(503)
+ expect(rpc).toHaveBeenCalledTimes(1)
+ rpc.mockReset();rpc.mockReturnValue(result({code:'forbidden'}))
+ expect((await ackGet(new Request(url,{headers}))).status).toBe(403);expect(rpc).toHaveBeenCalledTimes(1)
+})
 it('resolves tournament sides from the actual draw and refuses client-provided sides',async()=>{
  signedIn()
  const url='https://example.test/api/mobile/first-party/competitions/acknowledgement?source=tournament&resource='+division+':r1-m1'
@@ -196,6 +221,13 @@ it('blocks an overlapping delay before any mutation RPC is called',async()=>{
  expect(response.status).toBe(409)
  expect(rpc).toHaveBeenCalledTimes(1)
  expect(await response.text()).toContain('court')
+})
+it('saves an optional weather reason atomically with the same reviewed intent',async()=>{
+ signedIn();rpc.mockReturnValueOnce(result(review())).mockReturnValueOnce(result({...review(),receipt:request}))
+ const write={source:'league',id:league,revision,request,minutes:30,matches:[matchA,matchB],notify:true,reason:'Rain delay'}
+ expect((await delayPost(post(delayUrl,write))).status).toBe(200)
+ expect(rpc).toHaveBeenLastCalledWith('native_schedule_delay_with_reason',expect.objectContaining({p_actor:owner,p_source:'league',p_id:league,p_request:request,p_reason:'Rain delay',p_data:{intent:write}}))
+ rpc.mockClear();expect((await delayPost(post(delayUrl,{...write,reason:'x'.repeat(201)}))).status).toBe(400);expect(rpc).not.toHaveBeenCalled()
 })
 
 for(const source of ['/api/mobile/first-party/tournaments/operations','/api/mobile/first-party/competitions/delay','/api/mobile/first-party/competitions/acknowledgement'])it('preserves private referrer policy through production headers: '+source,async()=>{

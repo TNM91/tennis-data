@@ -52,7 +52,8 @@ async function handle(request:Request){
     }
    }catch(error){return fail('stale',error instanceof Error?error.message:'Review the current schedule.')}
   }
-  const saved=await db.rpc(fn,{...scope,p_action:'delay',p_expected:write.revision,p_request:write.request,p_data:data}).retry(false)
+  const saved=await db.rpc(write.reason===undefined?fn:'native_schedule_delay_with_reason',write.reason===undefined?{...scope,p_action:'delay',p_expected:write.revision,p_request:write.request,p_data:data}:
+   {p_actor:auth.userId,p_source:source,p_id:id,p_version:league?.updatedAt??null,p_expected:write.revision,p_request:write.request,p_data:data,p_reason:write.reason}).retry(false)
   if(saved.error||!saved.data)return fail('unavailable')
   if(saved.data.code)return fail(saved.data.code)
   return response({ok:true,context:context(saved.data)})
