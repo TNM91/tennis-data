@@ -29,6 +29,7 @@ const plan=()=>rpc<RawPlan>('native_tournament_draw_plan($1,$2)',[owner,event])
 beforeAll(async () => {
   fixture = await googleOrganizerDb()
   await fixture.migration('20261210000100_native_tournament_confirmations')
+  await fixture.migration('20261210000200_native_tournament_confirmation_access')
 }, 30000)
 async function setupOwners(){
   vi.stubEnv('GOOGLE_PLAY_LIFECYCLE_ENABLED','true')
@@ -87,7 +88,7 @@ async function payGoogle(kind:'league'|'tournament',environment='Sandbox',legacy
   deliveries.set(kind,{run:run as unknown as ()=>Promise<Record<string,unknown>>,refund:()=>{refunded=true}})
   return {state:'paid',publicId:paid.publicId??null,privateId:paid.privateId}
 }
-async function tournament(environment='Sandbox'){
+async function tournament(environment='Sandbox',store='Google'){
   const draft={name:'Private test open',date:'2099-06-06',venue:'Sample Tennis Club',division:'Singles',discipline:'singles',format:'round_robin'}
   await rpc('save_native_tournament_draft($1,null,$2,$3)',[owner,event,JSON.stringify(draft)])
   await rpc('prepare_native_tournament($1,$2)',[owner,event])
@@ -97,8 +98,33 @@ async function tournament(environment='Sandbox'){
       {id:id(8),name:'Doubles',discipline:'doubles',format:'single_elimination'},
     ],
   })])
-  return payGoogle('tournament',environment)
+  if(store==='Google')return payGoogle('tournament',environment)
+  await rpc('native_tournament_checkout($1,$2,$3,$4,$5,$6,$7)',[owner,event,environment,'prepare',token,revision,revision])
+  return rpc('complete_native_tournament_purchase($1,$2,$3,$4,$5,false,$6)',[owner,token,environment,'1001','2026-12-07T12:00:00Z',event])
 }
+
+for(const store of ['Apple','Google'])for(const environment of ['Sandbox','Production'])it('reads current schedule confirmations and closes refunded access: '+store+' '+environment,async()=>{
+ const paid=await tournament(environment,store),resource=paid.privateId??paid.publicId
+ let raw=await plan();const division=raw.divisions.find(d=>d.name==='Singles')!
+ await fixture.db.exec('reset role')
+ await fixture.db.query("update public.tiq_tournaments set entrants=array['Player A','Player B'] where id=$1",[division.id])
+ await fixture.db.exec('set role service_role');raw=await plan()
+ raw=await rpc<RawPlan>('native_tournament_draw_plan($1,$2,$3,$4,$5)',[owner,event,'publish',raw.revision,division.id])
+ const match=nativeTournamentPlan(raw,division.id).plan!.matches[0],sides=[match.a,match.b]
+ await rpc('native_tournament_save_slot($1,$2,$3,$4,$5,$6,$7,false)',[owner,event,raw.revision,division.id,match.id,JSON.stringify({date:'2099-06-06',time:'10:00',court:'1'}),sides])
+ await fixture.db.exec('reset role')
+ const version=(await fixture.db.query<{version:string}>('select updated_at::text as version from public.tiq_tournaments where id=$1',[division.id])).rows[0].version
+ await fixture.db.exec('set role service_role')
+ const args=[owner,'tournament',division.id+':'+match.id,'read',null,JSON.stringify({version,sides})]
+ expect(await rpc('native_schedule_acknowledgement($1,$2,$3,$4,$5,$6)',args)).toMatchObject({manager:true,canAcknowledge:false,groups:sides.map(name=>({name,linked:false,acknowledged:false}))})
+ expect(await rpc('native_schedule_acknowledgement($1,$2,$3,$4,$5,$6)',[other,...args.slice(1)])).toMatchObject({code:environment==='Sandbox'?'missing':'forbidden'})
+ await fixture.db.exec('reset role')
+ expect((await fixture.db.query('select owner_id from private.native_schedule_acknowledgements')).rows).toEqual([])
+ await fixture.db.exec('set role service_role')
+ if(store==='Google'){const delivery=deliveries.get('tournament')!;delivery.refund();expect(await delivery.run()).toMatchObject({active:false})}
+ else{await fixture.db.exec('reset role');await fixture.db.query("update private.native_tournament_purchases set status='refunded' where public_id=$1",[resource]);await fixture.db.exec('set role service_role')}
+ expect(await rpc('native_schedule_acknowledgement($1,$2,$3,$4,$5,$6)',args)).toEqual({code:'missing'})
+})
 
 async function league(format:string,environment='Sandbox'){
   const {date,start}= (await fixture.db.query<{date:string;start:string}>("select (current_date+1)::text as date,(current_date-7)::text as start")).rows[0]
