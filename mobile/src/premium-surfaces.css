@@ -12,7 +12,7 @@
  --premium-lime:#b5eb46;
  --premium-royal-deep:#172e77;
  --premium-royal-line:#6488ff;
- --premium-card:linear-gradient(145deg,var(--premium-raised),var(--premium-surface));
+ --premium-card:radial-gradient(ellipse at 100% 0,#285ac52b,transparent 64%),linear-gradient(150deg,#152e50,var(--premium-surface) 62%,#0a1a30);
  --premium-panel-radius:18px;
  --premium-control-radius:14px;
  --premium-action:linear-gradient(180deg,#d2fa75,var(--brand-green));
@@ -3562,3 +3562,90 @@ body[data-screen] :is(.event-day-dialog,.weather-delay-dialog) select {
 .tournament-slot-current p { margin:6px 0;font-size:.875rem;line-height:1.5;overflow-wrap:anywhere; }
 .event-day-dialog .tournament-slot-current+[data-plan-form]>.entry-fields { min-inline-size:0;margin:0;padding:0;border:0;border-radius:0;background:transparent;box-shadow:none; }
 .event-day-dialog .tournament-slot-current+[data-plan-form]>.entry-fields>legend { padding:0;color:var(--premium-white);font-size:.9375rem;line-height:1.4; }
+
+/* One athletic presentation for league, tournament and match-day tools. */
+body[data-screen] .competitions-dialog {
+ background:var(--premium-page);
+}
+.competitions-dialog :is(.competition-hero,.competition-directory),.tournament-overview-dialog[data-overview-view="courts"] .competition-hero {
+ background:linear-gradient(100deg,#0d203e 22%,#0d203ef5 48%,#0d203e94),
+  var(--night-session-scene) right center / contain no-repeat,var(--premium-surface);
+ border-color:var(--premium-line);box-shadow:inset 0 1px #c4d3ec20,0 12px 32px #02091425;
+}
+.competitions-dialog .competition-hero,.tournament-overview-dialog[data-overview-view="courts"] .competition-hero {
+ padding:22px 18px;margin-block:12px 16px;border:1px solid var(--premium-line);border-radius:var(--premium-panel-radius);
+}
+.competitions-dialog .competition-hero>small {
+ display:block;color:var(--premium-ice);font-size:.6875rem;font-weight:750;letter-spacing:.14em;text-transform:uppercase;
+}
+.competitions-dialog .competition-hero h2 {
+ margin:8px 0 10px!important;font-size:clamp(1.5rem,7vw,2rem)!important;font-weight:750;line-height:1.13;letter-spacing:-.045em;
+ overflow-wrap:anywhere;text-wrap:balance;
+}
+.competitions-dialog .competition-hero p { color:var(--premium-copy);font-size:.875rem;line-height:1.5; }
+.competitions-dialog .competition-hero:has(+.competition-tabs) { padding:22px 18px; }
+.competitions-dialog .competition-hero-compact:has(+.competition-tabs) { padding:14px 16px; }
+.competitions-dialog .competition-hero-compact:has(+.competition-tabs) h2 { font-size:1.25rem!important; }
+.competitions-dialog .competition-directory { padding:20px 16px 16px;gap:16px; }
+.competitions-dialog .competition-directory-heading { gap:12px; }
+.competitions-dialog .competition-directory-heading h2 { font-size:1.875rem;letter-spacing:-.045em; }
+.competition-directory-heading>span { border-color:#6488ff66;background:#10284b; }
+.competitions-dialog .competition-card {
+ position:relative;padding:20px 18px;border-color:var(--premium-line);border-block-start-color:#6488ff99;
+ background:var(--premium-card);box-shadow:inset 0 1px #a8c4ff17,0 8px 24px #02091422;
+}
+.competitions-dialog .competition-card h3 { margin-block:14px 10px;font-size:1.375rem;line-height:1.2;letter-spacing:-.035em;text-wrap:balance; }
+.competitions-dialog .competition-card-meta { gap:8px;align-items:center;font-size:.6875rem; }
+.competitions-dialog .competition-card-meta>span:first-child { color:var(--premium-ice);font-weight:700;letter-spacing:.075em;text-transform:uppercase; }
+.competitions-dialog .competition-card-meta>.competition-state { background:var(--premium-inset);border-color:var(--premium-line);color:var(--premium-copy); }
+.competitions-dialog .competition-state:is([data-state="active"],[data-state="registration_open"],[data-state="open"]) { color:#d4edb2;border-color:#52694a;background:#18342e; }
+.competitions-dialog .competition-card-detail,.competitions-dialog .competition-card-details { color:var(--premium-copy);line-height:1.55;font-size:.875rem; }
+.competitions-dialog .competition-card-actions { padding-block-start:14px;border-block-start:1px solid #36578580; }
+.competitions-dialog :is(.competition-tabs,.tournament-overview-switch) button[aria-pressed="true"]::after {
+ content:"";position:absolute;inset:auto 25% 0;block-size:2px;border-radius:2px;background:var(--premium-lime);pointer-events:none;
+}
+.competitions-dialog .tournament-overview-switch button[aria-pressed="true"] { position:relative; }
+.competitions-dialog .competition-metrics {
+ display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0;margin-block:16px 22px;
+ border:0;border-block:1px solid var(--premium-line);border-radius:0;background:transparent;overflow:visible;
+}
+.competitions-dialog .competition-metrics>div {
+ display:flex;flex-direction:column;gap:5px;min-inline-size:0;padding:16px 8px;border:0;background:transparent;box-shadow:none;
+}
+.competitions-dialog .competition-metrics>div+div { border-inline-start:1px solid #36578580; }
+.competitions-dialog .competition-metrics strong { color:var(--premium-white);font-size:2rem;line-height:1;letter-spacing:-.055em;font-variant-numeric:tabular-nums; }
+.competitions-dialog .competition-metrics span { color:var(--premium-copy);font-size:.6875rem;line-height:1.4;overflow-wrap:anywhere; }
+.competitions-dialog .competition-metrics.overview-totals { grid-template-columns:repeat(4,minmax(0,1fr));padding:0; }
+.competitions-dialog .competition-metrics [data-metric="on_court"] strong { color:var(--premium-lime); }
+.competitions-dialog :is(.competition-fixture,.league-result-card) {
+ border-color:var(--premium-line);background:var(--premium-card);box-shadow:inset 0 1px #c4d3ec14,0 8px 22px #02091422;
+}
+.competition-match-group-heading { padding-block:8px;border-block-end:1px solid #36578580; }
+.competition-match-group-heading h4 { font-weight:750;letter-spacing:-.025em; }
+.competitions-dialog :is(.competition-fixture,.league-result-card) .competition-contender { font-weight:750;letter-spacing:-.025em; }
+.competitions-dialog .competition-outcome { padding:14px;border:0;border-inline-start:2px solid var(--premium-royal-line);border-radius:0 12px 12px 0;background:#06132699; }
+.competitions-dialog .competition-outcome-score dd { font-size:1.125rem;letter-spacing:.025em;font-variant-numeric:tabular-nums; }
+.tournament-overview-dialog .event-day-list>[data-overview-row] {
+ padding:18px;margin-block:12px;border:1px solid var(--premium-line);border-radius:var(--premium-panel-radius);background:var(--premium-card);
+}
+.event-day-list strong.overview-matchup { display:grid;gap:5px;line-height:1.35;letter-spacing:-.025em;font-size:1.125rem; }
+.overview-matchup .fixture-versus { color:var(--premium-copy);font-size:.6875rem;font-weight:500;letter-spacing:.04em; }
+.competition-phase { justify-self:start;padding:4px 9px;border:1px solid var(--premium-line);border-radius:100px;background:var(--premium-inset);color:var(--premium-copy);font-size:.6875rem;font-weight:700; }
+.competition-phase[data-phase="on_court"] { color:var(--premium-lime);border-color:#52694a;background:#18342e; }
+.competition-phase[data-phase="called"] { color:var(--premium-ice);border-color:#6488ff80; }
+.competition-phase[data-phase="waiting"] { color:#f6d6a6;border-color:#725b3c; }
+.tournament-overview-dialog section.tournament-attention { border-block-start:2px solid var(--premium-royal-line);padding-block-start:16px; }
+.tournament-courts .tournament-court-card>header { padding-block-end:12px;margin-block-end:14px;border-block-end:1px solid #36578580; }
+.tournament-courts .tournament-court-card[data-court-state="active"] { border-block-start-color:var(--premium-lime); }
+.tournament-courts .tournament-court-card h3 { font-size:1.375rem!important;font-weight:750;letter-spacing:-.04em; }
+.tournament-courts .tournament-court-players strong { font-size:1.125rem;font-weight:750;letter-spacing:-.025em; }
+.competitions-dialog .competition-empty { padding:24px 18px;background:var(--premium-card);border:1px solid var(--premium-line);border-radius:var(--premium-panel-radius); }
+.competitions-dialog .competition-empty h3 { font-size:1.25rem;letter-spacing:-.03em; }
+@media(max-width:360px) {
+ .competitions-dialog .competition-metrics.overview-totals { grid-template-columns:repeat(2,minmax(0,1fr)); }
+ .competitions-dialog .competition-metrics.overview-totals>div:nth-child(3) { border-inline-start:0; }
+ .competitions-dialog .competition-metrics.overview-totals>div:nth-child(n+3) { border-block-start:1px solid #36578580; }
+}
+@media(prefers-reduced-transparency:reduce) {
+ body[data-screen] .competitions-dialog,body[data-screen] .competitions-dialog :is(.competition-hero,.competition-directory) { background:var(--premium-page); }
+}

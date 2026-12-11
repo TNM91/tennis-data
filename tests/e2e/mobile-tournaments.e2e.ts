@@ -35,6 +35,7 @@ test.beforeEach(async ({page}) => {
    return route.fulfill({ contentType:'text/javascript', body: scripts[filename as keyof typeof scripts] })
   }
   if (filename === 'style.css') return route.fulfill({ contentType:'text/css', body:stylesheet+(url.searchParams.has('large')?'\n:root{font-size:22px!important}':'') })
+  if (filename === 'brand/courts/tiq-native-night-session.png') return route.fulfill({ contentType:'image/png', body:await readFile('public/brand/courts/tiq-native-night-session.png') })
   if (filename) return route.fulfill({ status:404, body:'' })
   const mode = url.searchParams.get('view') ?? ''
   const firstParty = ['draft','settings','publish','plan','plan-results','plan-trophy','plan-operations','claim-trophy','event-pass-native'].includes(mode)
@@ -97,8 +98,10 @@ for(const width of [320,390])test(`competition operations: all divisions opens t
  await desk.getByRole('button',{name:'All divisions',exact:true}).click()
  const overview=page.getByRole('dialog',{name:'All divisions',exact:true})
  await expect(overview.locator('[data-overview-row]')).toHaveCount(6)
+ await expect(overview.getByRole('group',{name:'Event totals',exact:true}).locator('strong')).toHaveText(['1','1','2','1'])
  await overview.getByText('Filter matches',{exact:true}).click();await overview.getByLabel('Match status').selectOption('on_court');await expect(overview.locator('[data-overview-row]')).toHaveCount(2)
  await overview.getByLabel('Find a player or court').fill('Avery');await expect(overview.locator('[data-overview-row]')).toHaveCount(1)
+ await expect(overview.getByRole('group',{name:'Event totals',exact:true}).locator('strong')).toHaveText(['1','1','2','1'])
  await expect(overview.locator('[data-overview-active]')).toHaveText('2 active')
  await expect(overview.locator('[data-overview-row]')).toContainText('Mixed doubles');await expect(overview.locator('[data-overview-row]')).toContainText('Court 9')
  expect(await overview.evaluate(e=>e.scrollWidth<=e.clientWidth)).toBe(true)
