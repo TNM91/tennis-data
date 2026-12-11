@@ -3817,3 +3817,76 @@ body[data-screen] .lab-trophy-case>section { margin:0;padding:8px 0 16px;border:
 @media(prefers-reduced-transparency:reduce) {
  .lab-scorecard-view .lab-scorecard-result { background:var(--premium-surface); }
 }
+
+/* TiQ visuals keep self-ratings, coach observations and practice records distinct. */
+.coach-workspace-dialog.tiq-account-dialog .tiq-progress-trend {
+ padding:18px 16px;border-radius:var(--premium-panel-radius);background:var(--premium-card);box-shadow:inset 0 1px #c4d3ec20;
+}
+.tiq-progress-trend h3 { font-size:1.25rem;letter-spacing:-.035em; }
+.tiq-trend-totals { gap:16px;margin-block:18px; }
+.tiq-trend-totals>div { display:grid;grid-template-rows:1fr auto;gap:6px; }
+.tiq-trend-totals small { min-block-size:0;color:var(--premium-copy);font-size:.75rem;line-height:1.5; }
+.tiq-trend-totals strong { font-size:2.5rem;font-weight:750;line-height:1.15;letter-spacing:-.045em;font-variant-numeric:tabular-nums; }
+.tiq-trend-chart { box-sizing:border-box;padding:6px 2px;border:1px solid var(--premium-line);border-radius:var(--premium-control-radius);background:var(--premium-inset); }
+.tiq-trend-line { stroke:#9bd2ff;stroke-width:3; }
+.tiq-trend-grid { opacity:.65; }
+.tiq-trend-current { stroke-width:3; }
+.tiq-trend-dates { gap:16px;margin-block:12px 16px;font-variant-numeric:tabular-nums; }
+.tiq-account-dialog .tiq-progress-comparison>summary { min-block-size:52px;padding-block:14px;font-size:1rem;letter-spacing:-.02em; }
+.tiq-account-dialog details.tiq-progress-comparison { container:tiq-comparison / inline-size; }
+.tiq-account-dialog .tiq-progress-comparison[open]>summary { color:var(--premium-ice); }
+.tiq-account-dialog .tiq-progress-controls { gap:12px;margin-block:16px; }
+.tiq-account-dialog .tiq-progress-controls label { color:var(--premium-copy);font-size:.8125rem;font-weight:650; }
+.tiq-account-dialog .tiq-progress-scores>div { padding:14px;border-radius:var(--premium-control-radius); }
+.tiq-account-dialog .tiq-progress-scores>div:last-child { border-color:var(--premium-royal-line);background:var(--premium-card); }
+.tiq-account-dialog .tiq-progress-scores strong { font-size:2.25rem;font-weight:750;line-height:1.25;letter-spacing:-.035em;font-variant-numeric:tabular-nums; }
+.tiq-account-dialog .tiq-progress-skills { gap:12px; }
+.tiq-account-dialog .tiq-progress-skills>li,.tiq-coach-assessments .coach-comparison-skills>li {
+ padding:16px 14px;border:1px solid var(--premium-line);border-radius:var(--premium-control-radius);background:var(--premium-card);box-shadow:inset 0 1px #c4d3ec12;
+}
+.tiq-coach-assessments .coach-comparison-skills>li { background-color:var(--premium-inset); }
+.tiq-account-dialog .tiq-progress-skill-heading { gap:8px 12px; }
+.tiq-account-dialog .tiq-progress-skill-heading h4,.tiq-coach-assessments .coach-comparison-skills h4 { font-size:1.0625rem;line-height:1.35;letter-spacing:-.025em; }
+.tiq-account-dialog .tiq-progress-skill-heading>span { padding:3px 7px;border:1px solid var(--premium-line);border-radius:6px;background:var(--premium-inset);font-size:.6875rem;line-height:1.4; }
+.tiq-account-dialog .tiq-progress-skills dl,.tiq-coach-assessments .coach-comparison-skills dl { gap:12px;margin-block:14px 0; }
+.tiq-account-dialog .tiq-progress-skills dl>div,.tiq-coach-assessments .coach-comparison-skills dl>div { min-inline-size:0;padding-inline-start:10px;border-inline-start:2px solid var(--premium-line); }
+.tiq-account-dialog .tiq-progress-skills dl>div:last-child,.tiq-coach-assessments .coach-comparison-skills dl>div:last-child { border-inline-start-color:var(--premium-ice); }
+.tiq-account-dialog .tiq-progress-skills dd,.tiq-coach-assessments .coach-comparison-skills dd { margin-block:5px 0;font-size:.9375rem;line-height:1.45; }
+.tiq-account-dialog details.tiq-progress-practice { border-block-start:1px solid #36578566; }
+.tiq-account-dialog .tiq-progress-practice>summary { padding-block:12px;font-size:.8125rem; }
+.tiq-alignment-dialog p.tiq-alignment-context { display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,9rem),1fr));gap:10px;margin-block:16px;padding:0;border:0;background:transparent;font-size:.75rem;line-height:1.6; }
+.tiq-alignment-context>span { display:block;min-inline-size:0;padding:12px;border:1px solid var(--premium-line);border-radius:var(--premium-control-radius);background:transparent;overflow-wrap:anywhere; }
+.tiq-alignment-context>span>strong { display:block;color:var(--premium-ice);font-size:.6875rem; }
+.tiq-alignment-context>br { display:none; }
+.tiq-alignment-dialog .tiq-alignment-table { container:tiq-skill-table / inline-size;border-radius:var(--premium-control-radius);background:var(--premium-inset); }
+.tiq-alignment-table [role=row]:first-child { background:var(--premium-royal-deep);color:var(--premium-white);font-weight:750; }
+.tiq-alignment-table [role=row]>:last-child { color:var(--premium-ice); }
+.tiq-alignment-table [role=rowheader] { font-weight:750; }
+.player-progress-dialog .player-progress-header {
+ padding:18px 16px;background:linear-gradient(100deg,#0d203e 20%,#0d203ef5 48%,#0d203e94),var(--night-session-scene) right center / contain no-repeat,var(--premium-surface);
+}
+.player-progress-header h2 { font-size:1.75rem;font-weight:750;line-height:1.15;letter-spacing:-.04em; }
+.player-progress-dialog .player-progress-body>section:not(.player-progress-self) { background:var(--premium-card);box-shadow:inset 0 1px #c4d3ec12; }
+.player-progress-body .player-progress-priority h3 { font-size:1.25rem;line-height:1.25;letter-spacing:-.03em; }
+.player-progress-skills li,.player-progress-changes li { background:var(--premium-card);border-radius:var(--premium-control-radius); }
+.player-progress-body .player-progress-skills h4 { font-size:1rem;line-height:1.35;letter-spacing:-.02em; }
+.player-progress-dialog .player-progress-skills dl { gap:12px;margin-block-start:12px; }
+.player-progress-skills dl>div { min-inline-size:0;padding-inline-start:8px;border-inline-start:2px solid var(--premium-line); }
+.player-progress-skills dl>div:last-child { border-inline-start-color:var(--premium-ice); }
+.player-progress-skills dl>div:last-child dt { color:var(--premium-ice); }
+.player-progress-dialog .player-progress-skills dd { margin-block-start:5px;font-size:.875rem;line-height:1.45; }
+@container tiq-comparison (width < 14rem) {
+ .tiq-progress-scores { grid-template-columns:minmax(0,1fr); }
+}
+@container tiq-skill-table (width < 18rem) {
+ .tiq-alignment-table [role=row] { grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 12px;padding:12px; }
+ .tiq-alignment-table [role=row]>:first-child { grid-column:1 / -1; }
+ .tiq-alignment-table [role=row]:first-child>:first-child { color:var(--premium-copy);font-size:.75rem; }
+}
+@media(max-width:360px) {
+ .tiq-account-dialog .coach-workspace-header h2,.tiq-alignment-dialog .coach-workspace-header h2,.tiq-coach-assessments .coach-workspace-header h2 { font-size:1.375rem; }
+ .tiq-trend-totals strong { font-size:2rem; }
+}
+@media(prefers-reduced-transparency:reduce) {
+ .player-progress-dialog .player-progress-header { background:var(--premium-surface); }
+}
