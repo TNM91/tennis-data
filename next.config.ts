@@ -105,7 +105,7 @@ const nextConfig: NextConfig = {
       })),
       // Private practice/calendar responses and short links must not inherit the site's referrer
       // policy. Keep this after the shared headers so it wins in production.
-      ...['/a/:path*', '/pr/:path*', '/s', '/chats/:path*', '/schedule/confirm', '/api/mobile/first-party/calendar', '/api/mobile/first-party/practice-completion', '/api/mobile/practices/calendar.ics', '/api/mobile/first-party/tournaments/operations', '/api/mobile/first-party/competitions/delay', '/api/mobile/first-party/competitions/acknowledgement'].map(source => ({
+      ...['/a/:path*', '/pr/:path*', '/s', '/chats/:path*', '/schedule/confirm', '/api/mobile/first-party/calendar', '/api/mobile/first-party/practice-completion', '/api/mobile/practices/calendar.ics', '/api/mobile/first-party/tournaments/operations', '/api/mobile/first-party/competitions/delay', '/api/mobile/first-party/competitions/acknowledgement', '/api/mobile/first-party/competitions/schedule-requests'].map(source => ({
         source,
         headers: [{ key: 'Referrer-Policy', value: 'no-referrer' }],
       })),

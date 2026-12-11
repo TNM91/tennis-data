@@ -68,6 +68,8 @@ it('retains exact schedule confirmations across reads, detects reschedules and k
      from private.native_tournament_purchases p join public.tiq_tournaments t on t.id=p.public_id where p.owner_id=p_owner and p.event_id=p_event and p.status='paid' and t.created_by_user_id=p_owner),jsonb_build_object('code','missing'))$$`)
     await db.exec(await readFile('supabase/migrations/20261210000100_native_tournament_confirmations.sql','utf8'))
     await db.exec(await readFile('supabase/migrations/20261210000300_native_schedule_change_history.sql','utf8'))
+    await db.exec(await readFile('supabase/migrations/20261211000100_native_schedule_requests.sql','utf8')).catch(error=>{throw Error(JSON.stringify({message:error.message,where:error.where,position:error.position,internalPosition:error.internalPosition,internalQuery:error.internalQuery}))})
+    const requests=(actor:string,source:string,resource:string,action='read',data:object={},scope:object={})=>rpc('native_schedule_requests($1,$2,$3,$4,$5,$6)',[actor,source,resource,action,JSON.stringify(scope),JSON.stringify(data)])
     const ack=(actor:string,source:string,resource:string,action='read',expected:string|null=null,scope:object={})=>rpc('native_schedule_acknowledgement($1,$2,$3,$4,$5,$6)',[actor,source,resource,action,expected,JSON.stringify(scope)]).then(value=>value as unknown as ScheduleAcknowledgement&{code?:string;round:ScheduleAcknowledgement[]})
     const league='tiq-native-league-'+uuid(90)
     await db.exec('set role service_role')
@@ -83,10 +85,40 @@ it('retains exact schedule confirmations across reads, detects reschedules and k
     expect(JSON.stringify(managed.groups)).not.toContain(captain)
     const historyRead=(actor:string,source:string,resource:string,scope:object={})=>rpc('native_schedule_acknowledgement_changes($1,$2,$3,$4,$5,$6)',[actor,source,resource,'read',null,JSON.stringify(scope)])
     expect((await historyRead(captain,'league',match.match.id))._changes).toMatchObject({records:[]})
+    const requestIntent={action:'create',request:uuid(400),revision:state.revision,reason:'Our team cannot arrive before 7.',availability:'After 19:00'}
+    const requested=await requests(captain,'league',match.match.id,'create',requestIntent)
+    expect(requested).toMatchObject({receipt:uuid(400),requests:[{id:uuid(400),state:'pending',own:true,reason:requestIntent.reason}]})
+    expect(await requests(captain,'league',match.match.id,'create',requestIntent)).toEqual(requested)
+    expect(await requests(captain,'league',match.match.id,'create',{...requestIntent,reason:'Different retry'})).toEqual({code:'stale'})
+    expect(await requests(captain,'league',match.match.id,'create',{...requestIntent,request:uuid(401)})).toEqual({code:'pending'})
+    expect(await requests(unrelated,'league',match.match.id)).toEqual({code:'forbidden'})
+    expect(await requests(player,'league',match.match.id)).toMatchObject({requests:[]})
+    expect(await requests(captain,'league',league,'queue')).toEqual({code:'forbidden'})
+    expect(await requests(coordinator,'league',league,'queue')).toMatchObject({requests:[{id:uuid(400),name:'Aces'}]})
+    const pendingRequest=(requested.requests as {version:string}[])[0]
+    const decision={action:'resolve',request:uuid(402),id:uuid(400),version:pendingRequest.version,revision:state.revision,reply:'Moved to the requested time.'}
+    expect(await requests(coordinator,'league',match.match.id,'resolve',decision)).toEqual({code:'unchanged'})
+    expect(await requests(player,'league',match.match.id,'decline',{...decision,action:'decline'})).toEqual({code:'forbidden'})
+    expect((await ack(captain,'league',match.match.id)).acknowledged).toBe(true)
     const oldVersion=(await db.query<{version:string}>('select updated_at::text as version from public.tiq_league_schedule_items where id=$1',[match.match.id])).rows[0].version
     const moveArgs=[coordinator,league,version,uuid(51),match.match.id,oldVersion,a,b,date,'19:00',venue,'5','Rain delay']
     const move=()=>rpc('native_league_save_match_with_reason($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,90,false,$13)',moveArgs)
     expect(await move()).toMatchObject({code:'saved'})
+    const revisedRequest=await requests(coordinator,'league',match.match.id)
+    expect(revisedRequest).toMatchObject({requests:[{changed:true,state:'pending'}]})
+    const resolvedIntent={...decision,revision:(revisedRequest.confirmation as ScheduleAcknowledgement).revision}
+    expect(await requests(coordinator,'league',match.match.id,'resolve',resolvedIntent)).toMatchObject({receipt:uuid(402),requests:[{state:'resolved',reply:decision.reply}]})
+    expect(await requests(coordinator,'league',match.match.id,'resolve',resolvedIntent)).toMatchObject({receipt:uuid(402),requests:[{state:'resolved'}]})
+    expect(await requests(captain,'league',match.match.id)).toMatchObject({requests:[{state:'resolved',own:true}]})
+    expect(await requests(coordinator,'league',league,'queue')).toMatchObject({requests:[]})
+    expect(await requests(coordinator,'league',match.match.id,'read',{request:uuid(402)})).toMatchObject({receipt:uuid(402),requests:[{state:'resolved'}]})
+    for(let index=0;index<7;index++){
+     const create={...requestIntent,request:uuid(420+index),revision:resolvedIntent.revision}
+     const saved=await requests(captain,'league',match.match.id,'create',create)
+     const row=(saved.requests as {id:string;version:string}[]).find(item=>item.id===create.request)!
+     expect(await requests(captain,'league',match.match.id,'withdraw',{action:'withdraw',request:uuid(430+index),id:row.id,version:row.version,revision:create.revision,reply:''})).toMatchObject({receipt:uuid(430+index)})
+    }
+    expect(await requests(captain,'league',match.match.id,'create',{...requestIntent,request:uuid(440),revision:resolvedIntent.revision})).toEqual({code:'rate_limited'})
     const moved=await historyRead(captain,'league',match.match.id)
     expect(projectScheduleChanges(moved._changes,moved as unknown as ScheduleAcknowledgement)).toMatchObject({available:true,baseline:'confirmed',comparison:{reason:'Rain delay',before:{time:'18:00',court:'3'},after:{time:'19:00',court:'5'}}})
     expect(await move()).toMatchObject({code:'saved'})
@@ -167,6 +199,21 @@ it('retains exact schedule confirmations across reads, detects reschedules and k
     const duplicate={division:divisionId,match:'r1-m1',sides:['Player','Rival']}
     expect(await batch(coordinator,null,[duplicate,duplicate])).toEqual({code:'invalid'})
     let currentScope=await scope(),tournament=await ack(player,'tournament',resource,'read',null,currentScope)
+    const tournamentIntent={action:'create',request:uuid(410),revision:tournament.revision,reason:'Work conflict.',availability:'After noon'}
+    const tournamentRequested=await requests(player,'tournament',resource,'create',tournamentIntent,currentScope)
+    expect(tournamentRequested).toMatchObject({requests:[{name:'Player',own:true,state:'pending'}]})
+    const privateQueue=await requests(coordinator,'tournament',uuid(110),'queue')
+    expect(privateQueue).toMatchObject({requests:[{resource,_sides:['Player','Rival']}],_draws:{[divisionId]:{entrants:['Player','Rival']}}})
+    expect(await requests(contact,'tournament',resource,'read',{},currentScope)).toEqual({code:'forbidden'})
+    const withdrawal={action:'withdraw',request:uuid(411),id:uuid(410),version:(tournamentRequested.requests as {version:string}[])[0].version,revision:tournament.revision,reply:''}
+    expect(await requests(player,'tournament',resource,'withdraw',withdrawal,currentScope)).toMatchObject({requests:[{state:'withdrawn'}]})
+    expect(await requests(player,'tournament',resource,'withdraw',withdrawal,currentScope)).toMatchObject({receipt:uuid(411)})
+    const retryTournament={...tournamentIntent,request:uuid(412)}
+    const secondTournament=await requests(player,'tournament',resource,'create',retryTournament,currentScope)
+    const pendingTournament=(secondTournament.requests as {id:string;version:string}[]).find(r=>r.id===uuid(412))!
+    const decline={action:'decline',request:uuid(413),id:uuid(412),version:pendingTournament.version,revision:tournament.revision,reply:'The court booking cannot move. Please contact the desk.'}
+    expect(await requests(coordinator,'tournament',resource,'decline',decline,currentScope)).toMatchObject({requests:expect.arrayContaining([{id:uuid(412),state:'declined',reply:decline.reply}].map(value=>expect.objectContaining(value)))})
+    expect((await ack(player,'tournament',resource,'read',null,currentScope)).acknowledged).toBe(false)
     expect(tournament.canAcknowledge).toBe(true)
     expect((await ack(player,'tournament',resource,'ack',tournament.revision,currentScope)).acknowledged).toBe(true)
     expect(await batch()).toMatchObject({matches:[{groups:[{name:'Player',state:'confirmed'},{name:'Rival',state:'unlinked'}]}]})
@@ -212,9 +259,31 @@ it('retains exact schedule confirmations across reads, detects reschedules and k
     await batch();await batch()
     await db.exec('reset role')
     expect((await db.query<{count:number}>('select count(*)::int as count from private.native_schedule_acknowledgements')).rows[0].count).toBe(before)
+    const currentRequest=await requests(player,'tournament',resource,'read',{},await scope())
+    const assignmentIntent={...tournamentIntent,request:uuid(450),revision:(currentRequest.confirmation as ScheduleAcknowledgement).revision}
+    expect(await requests(player,'tournament',resource,'create',assignmentIntent,await scope())).toMatchObject({receipt:uuid(450)})
+    await db.exec('reset role');await db.query("update tiq_tournaments set entrants=array['Player','Alternate'],updated_at=clock_timestamp() where id=$1",[divisionId]);await db.exec('set role service_role')
+    const changedScope={...await scope(),sides:['Player','Alternate']},changedAssignment=await ack(player,'tournament',resource,'read',null,changedScope)
+    const freshAssignment=await requests(player,'tournament',resource,'create',{...assignmentIntent,request:uuid(451),revision:changedAssignment.revision},changedScope)
+    expect(freshAssignment).toMatchObject({receipt:uuid(451),requests:[{id:uuid(451),state:'pending'}]})
+    await db.exec('reset role');await db.query("update tiq_tournaments set entrants=array['Player','Rival'],updated_at=clock_timestamp() where id=$1",[divisionId])
+    await db.exec("update private.native_schedule_requests set state='withdrawn' where source='tournament' and state='pending'")
+    // Fifty stale assignment rows must not hide the next current request.
+    await db.query(`insert into private.native_schedule_requests(id,requester_id,organizer_id,source,resource,event_id,division_id,binding,sides,title,contact_name,schedule_digest,snapshot,reason,availability,last_action_id,last_action_actor,last_action_digest,requested_at)
+     select ('11111111-1111-4111-8111-'||lpad((600+n)::text,12,'0'))::uuid,$1,$2,'tournament',$3,$4,$5,
+      jsonb_build_array('Player',case when n=51 then 'Rival' else 'Outdated '||n end)::text,jsonb_build_array('Player',case when n=51 then 'Rival' else 'Outdated '||n end),
+      'Player vs Rival','Player',$6,$7::jsonb,'Schedule conflict','',('11111111-1111-4111-8111-'||lpad((600+n)::text,12,'0'))::uuid,$1,md5('{}'),clock_timestamp()+make_interval(secs=>n)
+     from generate_series(1,51) n`,[player,coordinator,resource,rootId,divisionId,tournament.revision,JSON.stringify(tournament.snapshot)])
+    await db.exec('set role service_role')
+    expect(await requests(coordinator,'tournament',uuid(110),'queue')).toMatchObject({more:true,next:uuid(650),requests:expect.any(Array)})
+    expect(await requests(coordinator,'tournament',uuid(110),'queue',{after:uuid(650)})).toMatchObject({more:false,next:null,requests:[{id:uuid(651),_sides:['Player','Rival']}]})
+    expect(await requests(coordinator,'tournament',uuid(110),'queue',{after:uuid(400)})).toEqual({code:'stale'})
+    await db.exec('reset role')
     await db.query('insert into account_deletion_requests(account_id,automatic_consent) values($1,true)',[player])
     await db.exec('set role service_role')
     expect(await batch()).toMatchObject({matches:[{groups:[{state:'unlinked'},{state:'unlinked'}]}]})
+    expect(await requests(player,'tournament',resource,'read',{},await scope())).toEqual({code:'missing'})
+    expect(await requests(coordinator,'tournament',resource,'read',{},await scope())).toMatchObject({requests:[]})
 
     // Retention removes the oldest revisions without changing current access or inventing a baseline.
     await db.exec('reset role')
@@ -230,6 +299,9 @@ it('retains exact schedule confirmations across reads, detects reschedules and k
     await db.exec('reset role')
     await db.query('delete from tiq_league_schedule_items where id=$1',[match.match.id])
     expect((await db.query<{count:number}>("select count(*)::int as count from private.native_schedule_changes where source='league'")).rows[0].count).toBe(0)
+    expect((await db.query<{count:number}>("select count(*)::int as count from private.native_schedule_requests where source='league'")).rows[0].count).toBe(0)
+    await db.exec('set role service_role')
+    await expect(db.query('select * from private.native_schedule_requests')).rejects.toMatchObject({code:'42501'})
 
     await db.exec('reset role;set role authenticated')
     await expect(batch()).rejects.toMatchObject({code:'42501'})
@@ -237,6 +309,8 @@ it('retains exact schedule confirmations across reads, detects reschedules and k
     await expect(db.query('select * from private.native_schedule_acknowledgements')).rejects.toMatchObject({code:'42501'})
     await expect(historyRead(player,'tournament',resource,currentScope)).rejects.toMatchObject({code:'42501'})
     await expect(move()).rejects.toMatchObject({code:'42501'})
+    await expect(requests(captain,'league',match.match.id)).rejects.toMatchObject({code:'42501'})
+    await expect(db.query('select * from private.native_schedule_requests')).rejects.toMatchObject({code:'42501'})
     for(const table of ['native_schedule_changes','native_schedule_change_contexts','native_schedule_change_pending'])await expect(db.query('select * from private.'+table)).rejects.toMatchObject({code:'42501'})
   }finally{await db.close()}
 },30000)
