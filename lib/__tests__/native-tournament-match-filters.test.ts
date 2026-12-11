@@ -1,11 +1,24 @@
 import {describe,it,expect} from 'vitest'
-import {emptyTournamentMatchFilters,filterTournamentMatches,tournamentMatchFiltersHtml,tournamentViewMatches} from '../../mobile/src/tournament-match-filters'
+import {emptyTournamentMatchFilters,filterTournamentMatches,tournamentDrawRoundsHtml,tournamentMatchFiltersHtml,tournamentViewMatches} from '../../mobile/src/tournament-match-filters'
 import {tournamentDetailHtml} from '../../mobile/src/tournaments-view'
 import {tournamentSnapshot} from '../../tests/fixtures/native-tournaments'
 import type {TournamentMatch} from '../native-tournaments-contract'
 const detail=()=>tournamentSnapshot('event-one','division-one').detail!
 const filters=(query='',day='',court='',round='')=>({query,day,court,round})
 describe('published tournament match finder',()=>{
+ it('keeps pool rounds distinct and retains an unpublished selected round without inventing matches',()=>{
+  const d=detail()
+  d.matches[0].label='Pool A · Round 1'
+  d.matches[1].label='Pool B · Round 1'
+  const output=tournamentDrawRoundsHtml(d.matches,'<Final>')
+  expect(output).toContain('Pool A · Round 1 · 1 published match')
+  expect(output).toContain('Pool B · Round 1 · 1 published match')
+  expect(output).toContain('All rounds · 2 published matches')
+  expect(output).toContain('&lt;Final&gt;')
+  expect(output).not.toContain('<Final>')
+  expect(output).toContain('No longer published')
+  expect(tournamentDrawRoundsHtml([], 'Round 2')).toBe('')
+ })
  it('groups numbered court labels while preserving named courts and their schedules',()=>{
   const d=detail()
   d.matches[0].court='Court 2'

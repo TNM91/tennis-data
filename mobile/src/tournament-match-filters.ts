@@ -55,6 +55,13 @@ function drawRoundField(matches:TournamentMatch[],selected:string){
  if(selected&&!rounds.includes(selected))options.push(`<option value="${html(selected)}" selected>${html(selected)} — no longer published</option>`)
  return `<label for="tournament-draw-round">Round</label><select id="tournament-draw-round" name="round"><option value="">All rounds</option>${options.join('')}</select>`
 }
+export function tournamentDrawRoundsHtml(matches:TournamentMatch[],selected:string){
+ const rounds=new Map<string,number>()
+ for(const match of matches){const label=tournamentDrawRoundLabel(match);rounds.set(label,(rounds.get(label)||0)+1)}
+ if(!matches.length||(rounds.size===1&&!selected))return ''
+ const button=(value:string,label:string,count:number)=>`<button type="button" class="secondary" data-tournament-round="${html(value)}" aria-pressed="${value===selected}" aria-label="${html(label)} · ${count} published ${count===1?'match':'matches'}"><strong>${html(label)}</strong><small>${count} ${count===1?'match':'matches'}</small></button>`
+ return `<div class="tournament-draw-rounds" role="group" aria-label="Draw rounds">${button('','All rounds',matches.length)}${[...rounds].map(([label,count])=>button(label,label,count)).join('')}${selected&&!rounds.has(selected)?`<button type="button" class="secondary" aria-pressed="true" disabled><strong>${html(selected)}</strong><small>No longer published</small></button>`:''}</div>`
+}
 export function tournamentMatchFiltersHtml(matches:TournamentMatch[],view:TournamentMatchView,filters:TournamentMatchFilters,showClear=true){
  const scheduleView=view==='schedule'
  const activeCount=[normalized(filters.query),scheduleView?filters.day:'',scheduleView?filters.court:'',view==='draw'?filters.round:''].filter(Boolean).length
