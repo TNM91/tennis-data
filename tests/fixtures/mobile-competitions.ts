@@ -7,7 +7,7 @@ import {openCompetitions} from '../../mobile/src/competitions-view'
 import {labActionsHtml} from '../../mobile/src/lab-home'
 import {competitionOwner as owner,competitionSnapshot,competitionDetail,competitionPlayerDetail} from './competitions-data'
 const mode=new URLSearchParams(location.search).get('view')||'team'
-const state={cardOrder:'original',playerWithdrawn:false,playerReordered:false,teamWithdrawn:false,teamReordered:false,finderChanged:false,calls:0,offline:false,delay:false,active:true,owner,decisionPosts:0,decisionSaved:false,decisionInformation:false,decisionLostReply:false,decisionConflict:false,entryInformation:false,entryQuestionChanged:false,entryPosts:0,entrySaved:false,entryApproved:false,entryLostReply:false,entryClosed:false,entryAllowed:true,entryChanged:false,release:null as null|(()=>void)}
+const state={fixtureRemoved:false,cardOrder:'original',playerWithdrawn:false,playerReordered:false,teamWithdrawn:false,teamReordered:false,finderChanged:false,calls:0,offline:false,delay:false,active:true,owner,decisionPosts:0,decisionSaved:false,decisionInformation:false,decisionLostReply:false,decisionConflict:false,entryInformation:false,entryQuestionChanged:false,entryPosts:0,entrySaved:false,entryApproved:false,entryLostReply:false,entryClosed:false,entryAllowed:true,entryChanged:false,release:null as null|(()=>void)}
 function detailForFinder(){
  const d=mode.includes('player')?competitionPlayerDetail():competitionDetail();if(mode.includes('player')){
   if(mode.includes('long')){const name='Alex '+('Championship'.repeat(18));d.participants[0].name=name;for(const row of [...d.fixtures,...d.results]){if(row.a==='Alex Server')row.a=name;if(row.b==='Alex Server')row.b=name;if('winner' in row&&row.winner==='Alex Server')row.winner=name}}
@@ -27,6 +27,7 @@ function detailForFinder(){
  d.results.push({...d.results[0],id:'event-later',date:'2026-10-24',a:'Spin Masters',b:'Court Kings',winner:'Court Kings',courts:[{label:'Line 1 · Singles',a:'Morgan',b:'Taylor',winner:'Side B',score:'7-5, 6-4'}]},{...d.results[0],id:'event-unrecorded',date:'2026-10-25',winner:'',courts:[]})
  if(mode.includes('long')){d.fixtures[0].a='Baseline '+('Championship'.repeat(18));d.results[0].courts[0].a='Alex '+('Server'.repeat(35))}
  if(state.finderChanged){d.fixtures[0].date='2026-11-09';d.results[0].date='2026-10-26'}
+ if(state.fixtureRemoved)d.fixtures=d.fixtures.filter(f=>f.id!=='fixture-one')
  return d
 }
 const client={auth:{getSession:async()=>({data:{session:{user:{id:state.owner},access_token:'fixture-only'}}})}} as unknown as SupabaseClient

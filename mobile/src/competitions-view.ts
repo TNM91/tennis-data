@@ -25,7 +25,7 @@ import {openLeagueSchedule} from './league-schedule-view'
 import {openLeagueScores} from './league-score-view'
 import {leagueAttentionHtml,leagueScoreReminderHtml,remindLeagueCaptains,showLeagueReminderCooldown,bindLeagueAttentionFilter,leagueAttentionReturnTarget,type LeagueAttentionFilter} from './league-attention-view'
 import {bindLeagueMatchFinder,emptyLeagueFinder,emptyLeagueMatchFilters,filterLeagueFixtures,leagueFixtureDay,leagueFixtureHtml,leagueMatchViewHtml,leagueResultHtml,type LeagueMatchFilters} from './league-match-finder'
-import {bindCompetitionScheduleJumps,competitionScheduleClock,competitionScheduleJumpButton,focusCalendarCompetitionMatch,focusCompetitionMatch} from './competition-match-card'
+import {competitionScheduleReturnButton,bindCompetitionScheduleJumps,competitionScheduleClock,competitionScheduleJumpButton,focusCalendarCompetitionMatch,focusCompetitionMatch} from './competition-match-card'
 import {html} from './match-details'
 import {bindLeagueListFinder,emptyLeagueListFinder,emptyLeagueListFilters,leagueParticipantsViewHtml,leagueStandingsViewHtml,type LeagueListFilters} from './league-list-finder'
 import {bindLeaguePlayerActions,openLeaguePlayerEvidence,restoreLeaguePlayerFocus} from './league-player-evidence'
@@ -83,6 +83,7 @@ export function openCompetitions(client:SupabaseClient,owner:string,current:()=>
  let filters=emptyLeagueFinder(),lists=emptyLeagueListFinder()
  let showFullSchedule=false
  let priorityMatchReturn:{id:string;scroll:number}|null=null
+ let scheduleMatchReturn:{id:string;view:'home'|'results';scroll:number;resultId?:string;scoresOpen?:boolean}|null=null
  let attentionFilter:LeagueAttentionFilter='all'
  let attentionQuery=''
  let confirmations:RoundAcknowledgements|null=null,confirmationView:LeagueConfirmationView=emptyLeagueConfirmationView()
@@ -102,7 +103,8 @@ export function openCompetitions(client:SupabaseClient,owner:string,current:()=>
  let tournaments:ReturnType<typeof openTournaments>|null=null
  let courtDesk:ReturnType<typeof openCaptainCourtScores>|null=null
  const active=()=>!disposed&&current()
- const scoreActionsActive=()=>active()&&!busy&&!official&&![samples,scores,scheduler,acknowledgement,scheduleRequests,delay,teamEvidence,entry,decisions,entryContacts,tournaments,courtDesk].some(tool=>tool?.isOpen())
+ const childToolOpen=()=>!!official||[samples,scores,scheduler,acknowledgement,scheduleRequests,delay,teamEvidence,entry,decisions,entryContacts,tournaments,courtDesk].some(tool=>tool?.isOpen())
+ const scoreActionsActive=()=>active()&&!busy&&!childToolOpen()
  const dispose=()=>{if(disposed)return;disposed=true;version++;scheduleRequests?.dispose();scheduleRequests=null;entryContacts?.dispose();entryContacts=null;samples?.dispose();samples=null;acknowledgement?.dispose();acknowledgement=null;delay?.dispose();delay=null;resultPractice?.dispose();resultPractice=null;official?.remove();official=null;scores?.dispose();scores=null;scheduler?.dispose();scheduler=null;courtDesk?.dispose();courtDesk=null;teamEvidence?.dispose();teamEvidence=null;tournaments?.dispose();tournaments=null;entry?.dispose();entry=null;decisions?.dispose();decisions=null;snapshot=null;dialog.remove();if(current()&&previous?.isConnected)previous.focus({preventScroll:true})}
  const focus=()=>((selected?dialog.querySelector<HTMLElement>('[data-competition-content] h3'):null)??dialog.querySelector<HTMLElement>('h2'))?.focus({preventScroll:true})
  function returnToPriorities(){
@@ -110,6 +112,32 @@ export function openCompetitions(client:SupabaseClient,owner:string,current:()=>
   const returning=priorityMatchReturn
   priorityMatchReturn=null;showFullSchedule=false;view='home';render()
   restoreListFocus(dialog,dialog.querySelector('[data-league-confirmation-match="'+CSS.escape(returning.id)+'"] [data-competition-schedule-jump]')??dialog.querySelector('[data-league-confirmations-heading]'),returning.scroll)
+ }
+ function returnToScheduleSource(){
+  if(!active()||childToolOpen()||!scheduleMatchReturn)return false
+  const returning=scheduleMatchReturn
+  if(busy){version++;busy=false;snapshot=null;confirmations=null;previewCache=null;notice='Refresh to load the current league details.'}
+  scheduleMatchReturn=null;showFullSchedule=false;previewMatchId='';calendarMatchId=undefined;view=returning.view;render()
+  const result=returning.resultId?dialog.querySelector<HTMLElement>('[data-league-result-id="'+CSS.escape(returning.resultId)+'"]'):dialog
+  const courts=result?.querySelector('details');if(courts&&returning.scoresOpen!==undefined)courts.open=returning.scoresOpen
+  const resultHeading=returning.resultId?result?.querySelector<HTMLElement>('.competition-opponents'):null
+  if(resultHeading)resultHeading.tabIndex=-1
+  const heading=dialog.querySelector<HTMLElement>('[data-competition-content] h3')??dialog.querySelector<HTMLElement>(notice?'[data-competition-notice]':'h2')
+  const target=(result&&competitionScheduleJumpButton(result,returning.id))??resultHeading??heading
+  restoreListFocus(dialog,target,returning.scroll)
+  return true
+ }
+ function focusScheduleSource(){
+  if(!scoreActionsActive()||!scheduleMatchReturn||view!=='fixtures')return false
+  const returning=scheduleMatchReturn,label=returning.view==='results'?'Back to results':'Back to overview'
+  dialog.querySelectorAll('[data-league-match-missing],[data-league-source-return]').forEach(element=>element.remove())
+  const back=()=>{if(scheduleMatchReturn===returning)returnToScheduleSource()}
+  if(focusCompetitionMatch(dialog,returning.id,back,label))return true
+  const host=dialog.querySelector('[data-competition-content]');if(!host)return false
+  const notice=document.createElement('p');notice.tabIndex=-1;notice.setAttribute('role','status');notice.dataset.leagueMatchMissing='';notice.textContent='This match is no longer in the published schedule.'
+  const button=competitionScheduleReturnButton(label,back);button.dataset.leagueSourceReturn=''
+  host.prepend(notice,button);notice.focus({preventScroll:true});notice.scrollIntoView({block:'nearest'})
+  return true
  }
  const back=()=>{
   if(!active()){dispose();return true}
@@ -128,10 +156,11 @@ export function openCompetitions(client:SupabaseClient,owner:string,current:()=>
   if(decisions?.isOpen())return decisions.back()
   if(entryContacts?.isOpen())return entryContacts.back()
   if(priorityMatchReturn&&view==='fixtures'){returnToPriorities();return true}
+  if(scheduleMatchReturn&&view==='fixtures')return returnToScheduleSource()
   if(calendarEntry){dispose();return true}
   if(selected){
    const returning:ReturnPosition|undefined=leagueListScroll===null?undefined:{target:'league',id:selected,scroll:leagueListScroll}
-   selected='';view='home';leagueListScroll=null;showFullSchedule=false;priorityMatchReturn=null;previewMatchId='';previewCache=null;attentionFilter='all';attentionQuery='';confirmations=null;confirmationView=emptyLeagueConfirmationView()
+   selected='';view='home';leagueListScroll=null;showFullSchedule=false;priorityMatchReturn=null;scheduleMatchReturn=null;previewMatchId='';previewCache=null;attentionFilter='all';attentionQuery='';confirmations=null;confirmationView=emptyLeagueConfirmationView()
    void load(returning)
   }else dispose()
   return true
@@ -179,6 +208,7 @@ export function openCompetitions(client:SupabaseClient,owner:string,current:()=>
   const approved=snapshot?.approvedScores
   const detailsUnderReview=snapshot?.detailsUnderReview===true
   const scheduleDetail=d&&detailsUnderReview?{...d,fixtures:snapshot?.publishedSchedule??[]}:d
+  if(scheduleMatchReturn&&view==='fixtures'&&scheduleDetail)showFullSchedule=!filterLeagueFixtures(scheduleDetail.fixtures,filters.fixtures).some(fixture=>fixture.id===scheduleMatchReturn!.id)
   const attention=canReviewScores?snapshot?.attention:undefined
   const attentionFixtures=new Map((attention?scheduleDetail?.fixtures??[]:[]).map(fixture=>[fixture.id,fixture]))
   const scheduleAvailable=canSchedule||!!snapshot?.publishedSchedule?.length
@@ -247,12 +277,12 @@ export function openCompetitions(client:SupabaseClient,owner:string,current:()=>
    const league=snapshot?.leagues[Number(b.dataset.competitionLeague)]
    if(!league)return
    leagueListScroll=dialog.scrollTop
-   selected=league.id;view='home';previewMatchId='';previewCache=null;filters=emptyLeagueFinder();lists=emptyLeagueListFinder();attentionFilter='all';attentionQuery='';confirmations=null;confirmationView=emptyLeagueConfirmationView()
+   selected=league.id;view='home';scheduleMatchReturn=null;previewMatchId='';previewCache=null;filters=emptyLeagueFinder();lists=emptyLeagueListFinder();attentionFilter='all';attentionQuery='';confirmations=null;confirmationView=emptyLeagueConfirmationView()
    dialog.scrollTop=0
    void load()
   }})
   dialog.querySelectorAll<HTMLButtonElement>('[data-competition-view]').forEach(b=>{b.onclick=()=>{
-   showFullSchedule=false;priorityMatchReturn=null;previewMatchId=''
+   showFullSchedule=false;priorityMatchReturn=null;scheduleMatchReturn=null;previewMatchId=''
    view=b.dataset.competitionView as View
    render();focus()
   }})
@@ -269,7 +299,7 @@ export function openCompetitions(client:SupabaseClient,owner:string,current:()=>
     }else if(round){
      if(saved||refresh){view='home';void load({target:'round-readiness',round,scroll:0})}
      else openAcknowledgement(button,round.resource,round)
-    }else if(saved){view='fixtures';if(!priorityMatchReturn)filters.fixtures=emptyLeagueMatchFilters();showFullSchedule=true;calendarMatchId=saved;void load()}
+    }else if(saved){view='fixtures';if(!priorityMatchReturn&&!scheduleMatchReturn)filters.fixtures=emptyLeagueMatchFilters();showFullSchedule=true;calendarMatchId=saved;void load()}
     else if(refresh)void load()
     else button.focus({preventScroll:true})
    },send,id,manage,postpone,{returnLabel:priority?'Back to priorities':round?'Back to round':undefined})
@@ -422,7 +452,7 @@ export function openCompetitions(client:SupabaseClient,owner:string,current:()=>
    button.onclick=()=>openSchedule(button,button.dataset.competitionPostpone!,false,true)
   })
   if(d)bindCompetitionScheduleJumps(dialog,(id,trigger)=>{
-   if(!active()||busy||(view!=='home'&&view!=='results'))return
+   if(!scoreActionsActive()||(view!=='home'&&view!=='results')||!dialog.contains(trigger)||trigger.disabled||!(scheduleDetail?.fixtures??d.fixtures).some(fixture=>fixture.id===id))return
    const source=view,sourceScroll=dialog.scrollTop
    previewMatchId=id
    const sourceResult=trigger.closest<HTMLElement>('[data-league-result-id]')
@@ -430,23 +460,11 @@ export function openCompetitions(client:SupabaseClient,owner:string,current:()=>
    const scoresOpen=sourceResult?.querySelector('details')?.open
    showFullSchedule=!filterLeagueFixtures(scheduleDetail?.fixtures??d.fixtures,filters.fixtures).some(fixture=>fixture.id===id)
    if(source==='home'&&trigger.closest('[data-league-confirmation-match]')){
+    scheduleMatchReturn=null
     priorityMatchReturn={id,scroll:sourceScroll};view='fixtures';render();return
    }
-   view='fixtures'
-   render()
-   if(!focusCompetitionMatch(dialog,id,()=>{
-    if(!active()||busy||view!=='fixtures')return
-    showFullSchedule=false
-    view=source
-    render()
-    const result=resultId?dialog.querySelector<HTMLElement>(`[data-league-result-id="${CSS.escape(resultId)}"]`):dialog
-    const scores=result?.querySelector('details')
-    if(scores&&scoresOpen!==undefined)scores.open=scoresOpen
-    const resultHeading=resultId?result?.querySelector<HTMLElement>('.competition-opponents'):null
-    if(resultHeading)resultHeading.tabIndex=-1
-    const target=(result&&competitionScheduleJumpButton(result,id))??resultHeading??dialog.querySelector<HTMLElement>('[data-competition-content] h3')
-    restoreListFocus(dialog,target,sourceScroll)
-   },source==='results'?'Back to results':'Back to overview'))focus()
+   scheduleMatchReturn={id,view:source,scroll:sourceScroll,resultId,scoresOpen}
+   view='fixtures';render()
   })
   dialog.querySelectorAll<HTMLButtonElement>('[data-competition-league-entry]').forEach(b=>{b.onclick=()=>{
    const league=snapshot?.leagues[Number(b.dataset.competitionLeagueEntry)]
@@ -499,17 +517,18 @@ export function openCompetitions(client:SupabaseClient,owner:string,current:()=>
   bindLeagueListFinder(dialog,()=>active()&&!busy,next=>{if(view!=='participants'&&view!=='standings')return;lists[view]=next;render();dialog.querySelector<HTMLElement>('[data-league-list-summary]')?.focus()})
   bindLeagueMatchFinder(dialog,()=>active()&&!busy,next=>{
    if(view!=='fixtures'&&view!=='results')return
-   showFullSchedule=false
+   showFullSchedule=false;scheduleMatchReturn=null
    filters[view]=next
    render();dialog.querySelector<HTMLElement>('[data-league-filter-summary]')?.focus()
   })
   if(priorityMatchReturn&&view==='fixtures'){
    const returning=priorityMatchReturn
    if(!focusCompetitionMatch(dialog,returning.id,returnToPriorities,'Back to priorities')){
-    const back=document.createElement('button');back.type='button';back.className='secondary';back.textContent='Back to priorities';back.onclick=returnToPriorities
+    const back=competitionScheduleReturnButton('Back to priorities',returnToPriorities)
     dialog.querySelector('[data-competition-content]')?.prepend(back)
    }
   }
+  if(scheduleMatchReturn&&view==='fixtures')focusScheduleSource()
   if(view==='fixtures'&&previewMatchId&&selected.startsWith('tiq-native-league-')&&!guest&&(canSchedule||canOpenScores||calendarEntry)&&!busy){
    const id=previewMatchId,card=dialog.querySelector<HTMLElement>('[data-competition-schedule-match="'+CSS.escape(id)+'"]'),fixture=scheduleDetail?.fixtures.find(match=>match.id===id)
    if(card&&fixture){
@@ -559,6 +578,7 @@ export function openCompetitions(client:SupabaseClient,owner:string,current:()=>
    else if(returningRound&&opener instanceof HTMLButtonElement)opener.click()
    else if(returning?.target==='schedule-requests'&&opener instanceof HTMLButtonElement)opener.click()
    else if(opener&&returning){if(opener.matches('[data-competition-schedule-match]'))opener.tabIndex=-1;restoreListFocus(dialog,opener,returning.scroll)}
+   else if(scheduleMatchReturn&&view==='fixtures')focusScheduleSource()
    else if(calendarMatchId&&view==='fixtures'){
     if(calendarEntry?.fromUpdates){
      if(!focusCompetitionMatch(dialog,calendarMatchId,back,'Back to updates')){

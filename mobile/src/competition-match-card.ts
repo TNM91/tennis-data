@@ -1,4 +1,5 @@
 import {html} from './match-details'
+import {nativeActionIcon} from './native-action-icons'
 
 export function competitionScheduleClock(timeZone:string) {
  const parts=new Intl.DateTimeFormat('en-US',{
@@ -24,17 +25,21 @@ export function competitionScheduleJumpButton(host:HTMLElement,id:string) {
  return host.querySelector<HTMLButtonElement>(`[data-competition-schedule-jump="${CSS.escape(id)}"]`)
 }
 
+export function competitionScheduleReturnButton(label:string,onBack:()=>void){
+ const button=document.createElement('button')
+ button.type='button';button.className='secondary competition-schedule-return'
+ button.innerHTML=nativeActionIcon('back')+'<span>'+html(label)+'</span>'
+ button.onclick=()=>{if(button.isConnected)onBack()}
+ return button
+}
+
 export function focusCompetitionMatch(host:HTMLElement,id:string,onBack:()=>void,backLabel='Back to overview') {
  const key=CSS.escape(id)
  const match=host.querySelector<HTMLElement>(`[data-competition-schedule-match="${key}"],[data-competition-draw-match="${key}"]`)
  const heading=match?.querySelector<HTMLElement>('.competition-opponents')
  if(!match||!heading)return false
- const back=document.createElement('button')
- back.type='button'
- back.className='secondary competition-schedule-return'
- back.textContent=backLabel
- back.onclick=onBack
- match.append(back)
+ match.querySelector('.competition-schedule-return')?.remove()
+ match.append(competitionScheduleReturnButton(backLabel,onBack))
  heading.tabIndex=-1
  heading.focus({preventScroll:true})
  match.scrollIntoView({block:'start'})

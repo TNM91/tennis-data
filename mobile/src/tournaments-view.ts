@@ -9,7 +9,7 @@ import {bindCompetitionSearch,competitionDirectoryHtml,focusCompetitionSearchRes
 import {competitionEntryActionHtml} from './competition-entry-action'
 import {competitionMatchFilterEmptyHtml} from './competition-filters'
 import {bindCompetitionHistory,competitionHistoryNavigationHtml,competitionHistorySectionHtml} from './competition-history'
-import {bindCompetitionScheduleJumps,competitionMatchGroupsHtml,competitionOpponentsHtml,competitionOutcomeHtml,competitionScheduleClock,competitionScheduleHtml,competitionScheduleJumpButton,competitionScheduleJumpHtml,focusCalendarCompetitionMatch,focusCompetitionMatch} from './competition-match-card'
+import {competitionScheduleReturnButton,bindCompetitionScheduleJumps,competitionMatchGroupsHtml,competitionOpponentsHtml,competitionOutcomeHtml,competitionScheduleClock,competitionScheduleHtml,competitionScheduleJumpButton,competitionScheduleJumpHtml,focusCalendarCompetitionMatch,focusCompetitionMatch} from './competition-match-card'
 import {openTournamentEntry} from './tournament-entry-view'
 import {openTournamentDraft} from './tournament-draft'
 import {html} from './match-details'
@@ -146,7 +146,7 @@ export function openTournaments(client:SupabaseClient,owner:string,current:()=>b
   const host=dialog.querySelector('[data-tournament-content]')
   if(!host)return false
   const notice=document.createElement('p');notice.tabIndex=-1;notice.setAttribute('role','status');notice.dataset.tournamentMatchMissing='';notice.textContent='This match is no longer in the published schedule.'
-  const back=document.createElement('button');back.type='button';back.className='secondary competition-schedule-return';back.textContent=label;back.onclick=()=>{returnToMatchSource()}
+  const back=competitionScheduleReturnButton(label,()=>{returnToMatchSource()})
   host.prepend(notice,back);notice.focus({preventScroll:true});notice.scrollIntoView({block:'nearest'})
   return true
  }

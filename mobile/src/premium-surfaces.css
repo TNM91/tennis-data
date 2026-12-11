@@ -4002,3 +4002,14 @@ body.native-chat-conversation .chat-room-options-panel {
 .tournaments-dialog .tournament-draw-rounds>button:focus-visible { outline:2px solid var(--premium-ice);outline-offset:-3px; }
 .tournaments-dialog .tournament-draw-match .competition-schedule-jump { margin-block-start:12px;min-block-size:44px; }
 .tournaments-dialog [data-tournament-match-missing] { padding:14px;border-inline-start:3px solid #d9b477;border-radius:var(--premium-control-radius);background:var(--premium-inset);color:var(--premium-white);line-height:1.6; }
+
+/* Returning from a focused match is the same clear action across competitions. */
+.competitions-dialog button.secondary.competition-schedule-return {
+ display:flex;align-items:center;justify-content:flex-start;gap:10px;box-sizing:border-box;
+ inline-size:100%!important;min-block-size:48px;margin-block-start:12px;padding:12px 14px;
+ border:1px solid var(--premium-line);border-radius:var(--premium-control-radius);background:var(--premium-inset);
+ color:var(--premium-white);text-align:start;white-space:normal;line-height:1.4;
+}
+.competition-schedule-return>svg { flex:0 0 20px;inline-size:20px;block-size:20px;color:var(--premium-ice); }
+.competition-schedule-return>span { min-inline-size:0;overflow-wrap:anywhere; }
+.competitions-dialog [data-league-match-missing] { padding:14px;border-inline-start:3px solid #d9b477;border-radius:var(--premium-control-radius);background:var(--premium-inset);color:var(--premium-white);line-height:1.6; }
