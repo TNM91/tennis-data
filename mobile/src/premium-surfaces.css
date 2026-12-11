@@ -3611,7 +3611,7 @@ body[data-screen] .competitions-dialog {
 .competitions-dialog .competition-hero-compact:has(+.competition-tabs) h2 { font-size:1.25rem!important; }
 .competitions-dialog .competition-directory { padding:20px 16px 16px;gap:16px; }
 .competitions-dialog .competition-directory-heading { gap:12px; }
-.competitions-dialog .competition-directory-heading h2 { font-size:1.875rem;letter-spacing:-.045em; }
+.competitions-dialog .competition-directory-heading h2 { font-size:clamp(1rem,7.5vw,1.875rem);letter-spacing:-.045em; }
 .competition-directory-heading>span { border-color:#6488ff66;background:#10284b; }
 .competitions-dialog .competition-card {
  position:relative;padding:20px 18px;border-color:var(--premium-line);border-block-start-color:#6488ff99;
@@ -3725,7 +3725,7 @@ body[data-screen] :is(.coach-workspace-dialog,.training-dialog) { background:var
  min-block-size:84px;padding:18px 16px;background:linear-gradient(100deg,#0d203e 28%,#0d203ef5 58%,#0d203e94),
   var(--night-session-scene) right center / contain no-repeat,var(--premium-surface);
 }
-.training-dialog:is(.training-catalog-screen,.training-inbox-screen)>.training-inbox-header h1 { font-size:1.5rem;font-weight:750;line-height:1.15;letter-spacing:-.035em; }
+.training-dialog:is(.training-catalog-screen,.training-inbox-screen)>.training-inbox-header h1 { font-size:clamp(1.125rem,6.2vw,1.5rem);font-weight:750;line-height:1.15;letter-spacing:-.035em; }
 .training-catalog-screen .training-catalog-controls { background:var(--premium-inset);border-color:var(--premium-line);box-shadow:none; }
 .training-catalog-screen .training-catalog-controls>.stat-eyebrow { color:var(--premium-ice);letter-spacing:.12em; }
 .training-dialog button.training-catalog-card { padding:16px 14px;border-block-start-color:#6488ff80;box-shadow:inset 0 1px #c4d3ec12; }

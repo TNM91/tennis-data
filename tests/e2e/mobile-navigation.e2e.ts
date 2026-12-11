@@ -1027,13 +1027,13 @@ for(const font of ['regular','large']){
    expect(row?.x).toBeCloseTo(bounds.row.x,0)
    expect(row?.width).toBeCloseTo(bounds.row.width,0)
    if(font==='regular')expect(row?.height).toBeCloseTo(bounds.row.height,0)
-   await expect(button.locator('.chats-team-avatar')).toHaveCSS('width','36px')
+   await expect(button.locator('.chats-team-avatar')).toHaveCSS('width','44px')
   }
   for(const selector of ['[data-chats-pinned]','#chats-team-inbox','.chats-coach-inbox']){
    await expect(page.locator(selector)).toHaveCSS('background-color','rgba(0, 0, 0, 0)')
    await expect(page.locator(selector)).toHaveCSS('box-shadow','none')
   }
-  await expect(page.locator('[data-chats-pinned] .chat-organized-row')).toHaveCSS('border-top-left-radius','12px')
+  await expect(page.locator('[data-chats-pinned] .chat-organized-row')).toHaveCSS('border-top-left-radius','14px')
   await page.getByLabel('View',{exact:true}).selectOption('recent')
   const recentGroup=page.getByRole('region',{name:'Recent',exact:true}).getByRole('button',{name:/^Friday Rally/})
   await expect(recentGroup.locator('time')).toBeVisible()
