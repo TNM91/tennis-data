@@ -1,6 +1,10 @@
 # Competition operations
 
-## Next candidate: recorded schedule changes (not deployed)
+## TestFlight 389: recorded schedule changes
+
+Build **389** is installable in the usual **T1 / TenAceIQ Internal** group, with Nathan enrolled and beta notes saved. Source `bfe0601482cd07e0a9a781586379ef647e9a3c7c` passed all **20 native release gates** on [run 48671639432](https://github.com/TNM91/tennis-data/actions/runs/48671639432) (attempt 1), including **7,108 tests in 1,180 files**, full lint/typechecking and the production build. Completed logs verify **146 league readiness executions** (138 retained plus eight new) and **384 tournament executions** (382 retained plus two new). The signed **iphoneos27.2** App Store package matches all **17 tested reference files** and canonical brand assets.
+
+Migration `20261210000300_native_schedule_change_history.sql` is applied and its source checksum, function bodies, service-only permissions and private-table access were verified. API [PR #1899](https://github.com/TNM91/tennis-data/pull/1899) passed all **six API gates** and reached production through one Git deployment from `master` at `158d56bf3ac8e399f9ded191afc31e7071d2b55f`. A bounded authenticated check verified league and tournament history, unchanged legacy replies, rejected stale confirmations and denied anonymous/other-account access, with no customer record writes. Apple's selected public review build remains **379**; no submission or product-page changes were made. Physical iPhone acceptance remains separate. Evidence: `output/schedule-change-testflight-20261210/release-proof.json`.
 
 League and tournament match confirmations can show real before/after date, start/end time, venue, court and time-zone changes, plus an optional organizer note. Only changed fields appear in the compact comparison; the current schedule stays separate. The expandable history uses committed database revisions, survives reopening and devices, and stops at a participant/draw reassignment. No old details are reconstructed from a confirmation digest. Matches without recorded history say so.
 
@@ -10,7 +14,7 @@ The migration `20261210000300_native_schedule_change_history.sql` adds private h
 
 The new `X-TenAceIQ-Schedule-Changes: 1` header opts a single league/tournament confirmation into the history response. League cards load history only for the explicitly opened match, not for every fixture. Practice and round confirmation requests keep their current behavior. Existing calendar/directions freshness checks are preserved.
 
-This source candidate requires the migration and API deployment before its next TestFlight release. No production schema, API release, TestFlight build or Apple review change is included in this implementation step.
+The implementation and initial local verification below preceded the successful hosted release checks recorded above.
 
 Local verification completed full lint/typechecking and the App Store first-party production bundle. The full unit run covered **7,108 tests in 1,180 files**: 7,106 passed, and two existing five-second checks (practice receipt storage and the retired-logo source scan) timed out under the combined workload. Both files then passed all six tests unchanged in 3.28 seconds. The final focused set passed **51 tests**, followed by the final database/projection checks after adding fixture-deletion cleanup. These exercise the real league and tournament writers, transactional reasons, stale/repeated saves, denied access, rollback, bounded retention and deletion.
 
