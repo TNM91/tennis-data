@@ -2106,6 +2106,27 @@ test('entrant refresh clears offline evidence and closes on parent disposal',asy
  const d=await division(page);await d.getByRole('button',{name:'Standings',exact:true}).click();await d.getByRole('button',{name:'View matches for Alex Ace',exact:true}).click();await change(page,{offline:true});await d.getByRole('button',{name:'Refresh tournaments',exact:true}).click();await expect(d.getByRole('alert')).toContainText('Couldn’t load');await expect(d).not.toContainText('Alex Ace');await change(page,{offline:false});await d.getByRole('button',{name:'Refresh tournaments',exact:true}).click();await expect(d.getByRole('heading',{name:'Alex Ace',exact:true})).toBeVisible();await change(page,{delay:true});await d.getByRole('button',{name:'Refresh tournaments',exact:true}).click();await page.evaluate(()=>(window as unknown as {tournamentFixture:{dispose:()=>void}}).tournamentFixture.dispose());await page.evaluate(()=>(window as unknown as {tournamentFixture:{state:{release:()=>void}}}).tournamentFixture.state.release());await expect(page.getByRole('dialog')).toHaveCount(0)
 })
 
+for(const width of [320,390])test('entrant history refresh retains results through reordering and a failed read at '+width+'px',async({page},info)=>{
+ await page.setViewportSize({width,height:844});const d=await division(page),calls=await requestCount(page)
+ await d.getByRole('button',{name:'Standings',exact:true}).click()
+ const opener=d.getByRole('button',{name:'View matches for Alex Ace',exact:true})
+ await opener.click()
+ if(width===320)await page.addStyleTag({content:':root{font-size:22px!important}'})
+ expect(await d.locator('.tournament-entrant-heading .competition-metrics strong').evaluateAll(values=>values.every(value=>value.getBoundingClientRect().height<=parseFloat(getComputedStyle(value).lineHeight)+1))).toBe(true)
+ const jump=d.locator('[data-competition-history-jump="results"]'),heading=d.getByRole('heading',{name:'Recorded results · 1',exact:true}),refresh=d.getByRole('button',{name:'Refresh tournaments',exact:true})
+ await jump.click();await expect(jump).toHaveAttribute('aria-current','location')
+ expect(await inSheet(refresh)).toBe(true)
+ await change(page,{prependStanding:true});await refresh.click()
+ await expect(heading).toBeFocused();await expect(jump).toHaveAttribute('aria-current','location')
+ expect(await heading.evaluate(el=>el.getBoundingClientRect().top>=el.closest('dialog')!.querySelector('.competition-history-toolbar')!.getBoundingClientRect().bottom)).toBe(true)
+ await bounded(page);await page.screenshot({path:info.outputPath('tournament-history-refresh.png')})
+ await change(page,{offline:true});await refresh.click();await expect(d.getByRole('alert')).toContainText('Couldn’t load');await expect(d.locator('.competition-fixture')).toHaveCount(0)
+ await change(page,{offline:false});await refresh.click();await expect(heading).toBeFocused();await expect(jump).toHaveAttribute('aria-current','location')
+ expect(await requestCount(page)).toBe(calls+3)
+ await d.getByRole('button',{name:'← Standings',exact:true}).click();await expect(opener).toBeFocused()
+ await opener.click();await expect(d.getByRole('heading',{name:'Alex Ace',exact:true})).toBeFocused();await expect(d.locator('.competition-history-jumps [aria-current]')).toHaveCount(0)
+})
+
 
 const requestCount=(page:Page)=>page.evaluate(()=>(window as unknown as {tournamentFixture:{state:{calls:number}}}).tournamentFixture.state.calls)
 for(const width of [320,390])test('draw round shortcuts preserve search, source focus and native Back at '+width+'px',async({page},info)=>{

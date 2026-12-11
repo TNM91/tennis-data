@@ -489,6 +489,60 @@ async function openEntryLists(page:Page,mode:string,office:boolean,view:'partici
  else{await open(page,mode);await page.getByRole('button',{name:/^Open league Northside/}).click();await page.getByRole('button',{name:view==='standings'?'Standings':mode.includes('player')?'Players':'Teams',exact:true}).click()}
  return page.getByRole('dialog',{name:office?'League Office':'Competitions',exact:true})
 }
+
+for(const width of [320,390])for(const individual of [false,true])for(const office of [false,true]){
+ const kind=individual?'player':'team',name=individual?'Alex Server':'Baseline Aces'
+ test('history refresh retains the selected section and fresh '+kind+' scores in '+(office?'League Office':'Competitions')+' at '+width+'px',async({page},info)=>{
+  await page.setViewportSize({width,height:844})
+  const parent=await openEntryLists(page,(office?'office-':'')+(individual?'player':'evidence')+'-history',office,individual?'participants':'standings')
+  await parent.getByRole('button',{name:'View matches for '+name,exact:true}).click()
+  const sheet=page.getByRole('dialog',{name:individual?'Player season':'Team season',exact:true}),calls=await state(page)
+  if(width===320)await page.addStyleTag({content:':root{font-size:22px!important}'})
+  const results=sheet.locator('[data-competition-history-section="results"] > h4'),jump=sheet.locator('[data-competition-history-jump="results"]'),refresh=sheet.getByRole('button',{name:'Refresh '+kind,exact:true}),record=sheet.locator('[data-league-result-id="'+(individual?'player-result':'event-one')+'"]')
+  await jump.click()
+  await expect(jump).toHaveAttribute('aria-current','location')
+  expect(await insideSheet(refresh)).toBe(true)
+  expect(await results.evaluate(el=>el.getBoundingClientRect().top>=el.closest('dialog')!.querySelector('.competition-history-toolbar')!.getBoundingClientRect().bottom)).toBe(true)
+  if(!individual){await sheet.locator('[data-league-result-id="history-result-0"] summary').click();await record.locator('summary').click()}
+  await change(page,{historyChanged:true})
+  await refresh.click()
+  await expect(results).toBeFocused()
+  await expect(jump).toHaveAttribute('aria-current','location')
+  await expect(record).toContainText('7-5, 6-4')
+  if(!individual){await expect(record.locator('details')).toHaveAttribute('open','');await expect(sheet.locator('[data-league-result-id="history-result-0"] details')).toHaveAttribute('open','')}
+  expect(await insideSheet(refresh)).toBe(true)
+  expect(await results.evaluate(el=>el.getBoundingClientRect().top>=el.closest('dialog')!.querySelector('.competition-history-toolbar')!.getBoundingClientRect().bottom)).toBe(true)
+  await page.screenshot({path:info.outputPath('history-refresh-results.png')})
+  await change(page,{offline:true});await refresh.click()
+  await expect(sheet.getByRole('alert')).toContainText('Couldn’t refresh')
+  await expect(sheet.locator('.league-result-card')).toHaveCount(0)
+  await change(page,{offline:false});await refresh.click()
+  await expect(results).toBeFocused()
+  await expect(jump).toHaveAttribute('aria-current','location')
+  if(!individual)await expect(record.locator('details')).toHaveAttribute('open','')
+  expect(await state(page)).toBe(calls+3)
+  await sheet.locator('[data-competition-history-section="results"]').getByRole('button',{name:'Back to summary ↑',exact:true}).click()
+  await expect(sheet.getByRole('heading',{name,exact:true})).toBeFocused()
+  await expect(jump).not.toHaveAttribute('aria-current','location')
+  expect(await sheet.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true)
+ })
+}
+
+test('history refresh drops removed court expansions and a new team starts at its summary',async({page})=>{
+ const parent=await openEntryLists(page,'evidence-history',false,'standings')
+ await parent.getByRole('button',{name:'View matches for Baseline Aces',exact:true}).click()
+ const sheet=page.getByRole('dialog',{name:'Team season',exact:true}),record=sheet.locator('[data-league-result-id="event-one"]')
+ await sheet.locator('[data-competition-history-jump="results"]').click();await record.locator('summary').click()
+ await change(page,{historyResultRemoved:true});await sheet.getByRole('button',{name:'Refresh team',exact:true}).click()
+ await expect(record).toHaveCount(0);await expect(sheet.locator('[data-competition-history-section="results"] > h4')).toBeFocused()
+ await change(page,{historyResultRemoved:false});await sheet.getByRole('button',{name:'Refresh team',exact:true}).click()
+ await expect(record.locator('details')).not.toHaveAttribute('open','')
+ await sheet.getByRole('button',{name:'← Standings',exact:true}).click()
+ await parent.getByRole('button',{name:'View matches for Rally Crew',exact:true}).click()
+ await expect(sheet.getByRole('heading',{name:'Rally Crew',exact:true})).toBeFocused()
+ await expect(sheet.locator('.competition-history-jumps [aria-current]')).toHaveCount(0)
+ await expect(sheet.locator('details[open]')).toHaveCount(0)
+})
 for(const width of [320,390])for(const individual of [false,true])for(const office of [false,true]){
  test('entry finder keeps local name search through history and refresh '+(individual?'player':'team')+' '+(office?'office':'public')+' at '+width+'px',async({page},info)=>{
   await page.setViewportSize({width,height:844});const mode=(office?'office-':'')+(individual?'player':'evidence')+'-history-list',parent=await openEntryLists(page,mode,office),calls=await state(page),label=individual?'Player name':'Team name',name=individual?'Alex Server':'Baseline Aces'

@@ -7,7 +7,7 @@ import {openCompetitions} from '../../mobile/src/competitions-view'
 import {labActionsHtml} from '../../mobile/src/lab-home'
 import {competitionOwner as owner,competitionSnapshot,competitionDetail,competitionPlayerDetail} from './competitions-data'
 const mode=new URLSearchParams(location.search).get('view')||'team'
-const state={fixtureRemoved:false,cardOrder:'original',playerWithdrawn:false,playerReordered:false,teamWithdrawn:false,teamReordered:false,finderChanged:false,calls:0,offline:false,delay:false,active:true,owner,decisionPosts:0,decisionSaved:false,decisionInformation:false,decisionLostReply:false,decisionConflict:false,entryInformation:false,entryQuestionChanged:false,entryPosts:0,entrySaved:false,entryApproved:false,entryLostReply:false,entryClosed:false,entryAllowed:true,entryChanged:false,release:null as null|(()=>void)}
+const state={historyChanged:false,historyResultRemoved:false,fixtureRemoved:false,cardOrder:'original',playerWithdrawn:false,playerReordered:false,teamWithdrawn:false,teamReordered:false,finderChanged:false,calls:0,offline:false,delay:false,active:true,owner,decisionPosts:0,decisionSaved:false,decisionInformation:false,decisionLostReply:false,decisionConflict:false,entryInformation:false,entryQuestionChanged:false,entryPosts:0,entrySaved:false,entryApproved:false,entryLostReply:false,entryClosed:false,entryAllowed:true,entryChanged:false,release:null as null|(()=>void)}
 function detailForFinder(){
  const d=mode.includes('player')?competitionPlayerDetail():competitionDetail();if(mode.includes('player')){
   if(mode.includes('long')){const name='Alex '+('Championship'.repeat(18));d.participants[0].name=name;for(const row of [...d.fixtures,...d.results]){if(row.a==='Alex Server')row.a=name;if(row.b==='Alex Server')row.b=name;if('winner' in row&&row.winner==='Alex Server')row.winner=name}}
@@ -22,6 +22,9 @@ function detailForFinder(){
   if(state.teamReordered){d.standings.reverse();d.participants.reverse()}
   if(state.teamWithdrawn){d.standings=d.standings.filter(s=>s.teamName!=='Baseline Aces');d.participants=d.participants.filter(p=>p.name!=='Baseline Aces')}
   if(mode.includes('partial')){d.moreFixtures=true;d.moreResults=true;d.standingsAvailable=false;d.standings=[]}
+ }if(mode.includes('history')){
+  if(state.historyChanged){d.results[0]={...d.results[0],date:'2026-11-01',score:mode.includes('player')?'7-5, 6-4':d.results[0].score,courts:d.results[0].courts.map(c=>({...c,score:'7-5, 6-4'}))};d.results.reverse()}
+  if(state.historyResultRemoved)d.results=d.results.filter(r=>r.id!==(mode.includes('player')?'player-result':'event-one'))
  }if(mode.includes('list')){d.participants.push({name:mode.includes('player')?'Alex Alternate':'Valley Aces',status:'active'},{name:'Net Runners',status:'active'});if(mode.startsWith('office'))d.participants.push({name:'Waiting Aces',status:'pending'},{name:'Retired Aces',status:'removed'},{name:'Declined Aces',status:'rejected'})}if(mode.includes('empty')){d.fixtures=[];d.results=[]}if(!mode.includes('finder'))return d
  d.fixtures.push({...d.fixtures[0],id:'fixture-other',date:'2026-11-07',a:'Spin Masters',b:'Court Kings',status:'proposed'})
  d.results.push({...d.results[0],id:'event-later',date:'2026-10-24',a:'Spin Masters',b:'Court Kings',winner:'Court Kings',courts:[{label:'Line 1 · Singles',a:'Morgan',b:'Taylor',winner:'Side B',score:'7-5, 6-4'}]},{...d.results[0],id:'event-unrecorded',date:'2026-10-25',winner:'',courts:[]})
@@ -40,6 +43,8 @@ const send:ScenarioSend=async options=>{
   if(state.delay)await new Promise<void>(resolve=>{state.release=resolve});return {status:state.offline?503:200,data:{ok:true,...review},headers:{},url:options.url}
  }
  if(new URL(options.url).pathname.endsWith('/league-office')){
+  if(state.delay)await new Promise<void>(resolve=>{state.release=resolve})
+  if(state.offline)return {status:503,data:{ok:false},headers:{},url:options.url}
   const league={...detailForFinder().league,name:'Northside 4.0'},detail={...detailForFinder(),league,participants:mode.includes('evidence')||mode.includes('player')?detailForFinder().participants:[{name:'Alex Server',status:state.decisionSaved?'active':'pending'}],moreParticipants:false};return {status:200,data:{ok:true,owner,checkedAt:'2026-10-30T05:40:00Z',leagues:[league],moreLeagues:false,detail:new URL(options.url).searchParams.get('league')?detail:null},headers:{},url:options.url}
  }
  if(new URL(options.url).pathname.endsWith('/entry')){
