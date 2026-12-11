@@ -10,6 +10,7 @@ import { matchesTeamReleaseScope } from './first-party-team-transport'
 import { html } from './match-details'
 import { Browser } from './native-browser'
 import { matchDate } from './recent-results'
+import websiteUi from '../generated/website-ui.json'
 
 export type SetupAction = 'scorecard' | 'training' | 'coach-workspace' | 'chats'
 
@@ -22,11 +23,12 @@ function trackHtml(track: SetupTrack) {
   const next = steps.find(step => !track.done.includes(step))
   const nextStep = next ? setupSteps[next] : undefined
   const action = nextStep && 'action' in nextStep ? nextStep.action : undefined
-  return `<article class="setup-trophy-card">
+  return `<article class="setup-trophy-card setup-milestone" data-unlocked="${!next}">
+    <span class="setup-trophy-emblem" aria-hidden="true">${websiteUi.icons.tournaments}</span>
     <small>${MEMBERSHIP_TIERS[track.tier].name}</small><h3>${award}</h3>
     <p>${next ? `${track.done.length} of ${steps.length} complete` : 'Trophy unlocked'}</p>
     <progress value="${track.done.length}" max="${steps.length}" aria-label="${award} setup progress"></progress>
-    <ol>${steps.map(step => `<li><strong>${setupSteps[step].title}</strong>
+    <ol>${steps.map(step => `<li data-complete="${track.done.includes(step)}"><strong>${setupSteps[step].title}</strong>
       <small>${track.done.includes(step) ? 'Complete' : setupSteps[step].detail}</small></li>`).join('')}</ol>
     ${action ? `<button type="button" class="secondary" data-setup-action="${action}">${actionLabels[action]}</button>` : ''}
   </article>`
@@ -38,10 +40,11 @@ function readHonors(value: unknown) {
 
 function competitionHtml(trophies: CompetitionTrophy[] | null, profileLinked: unknown) {
   return trophies === null ? '<p>Couldn’t check competition honors. Refresh to try again.</p>' :
-      trophies.length ? `<ul class="lab-competition-trophies">${trophies.map((trophy, index) => `<li class="setup-trophy-card">
-        <small>${trophy.kind === 'league' ? 'League' : 'Tournament'} · ${competitionPlacements[trophy.placement]}</small>
-        <strong>${html(trophy.name)}</strong>
-        <small>${[trophy.division, matchDate(trophy.awardedOn)].filter(Boolean).map(html).join(' · ')}</small>
+      trophies.length ? `<ul class="lab-competition-trophies">${trophies.map((trophy, index) => `<li class="setup-trophy-card competition-honor" data-placement="${trophy.placement}">
+        <span class="honor-emblem" aria-hidden="true">${websiteUi.icons.tournaments}</span>
+        <small class="honor-placement">${trophy.kind === 'league' ? 'League' : 'Tournament'} · ${competitionPlacements[trophy.placement]}</small>
+        <strong class="honor-title">${html(trophy.name)}</strong>
+        <small class="honor-details">${[trophy.division, matchDate(trophy.awardedOn)].filter(Boolean).map(html).join(' · ')}</small>
         <button type="button" class="secondary" data-share-honor="${index}" aria-label="Share honor for ${html(trophy.name)}">Share honor</button>
       </li>`).join('')}</ul>` : profileLinked === false ? `<p>Your account isn’t connected to a player profile. Trophies from app entries go to your TenAceIQ account. Support can help connect a player profile for other awards.</p>
         <button type="button" class="secondary" data-competition-help>Get help connecting your profile</button><p role="status" data-competition-help-status></p>` :

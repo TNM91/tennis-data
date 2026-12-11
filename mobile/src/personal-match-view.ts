@@ -42,6 +42,15 @@ function scorecardCopyText(match: LogScorecard) {
   return lines.join('\n')
 }
 
+function scorecardResultHtml(score: string, outcome: LogScorecard['outcome'], label = 'Score', order = '') {
+  const parts = score.split(/(\s+)/).map(part => /^\s+$/.test(part) ? html(part) : `<span>${html(part)}</span>`).join('')
+  return `<div class="lab-scorecard-result" data-outcome="${outcome}">
+    <small>${label}</small><span class="lab-scorecard-outcome">${outcome}</span>
+    <strong>${parts}</strong>
+    ${order ? `<p class="lab-scorecard-order">${html(order)} score order</p>` : ''}
+  </div>`
+}
+
 function savedScorecardRow(match: LogScorecard, index: number) {
   const captain = 'scoreOrder' in match
   const venue = captain ? undefined : listedExploreCourt(match.court_venue_key)
@@ -401,10 +410,10 @@ export function mountPersonalMatchLog(host: HTMLElement, client: SupabaseClient,
     showMatchHistory(true)
     if ('scoreOrder' in match) {
       const personal = ownEntry ?? matches.find(card => card.calendar_match_id === match.calendar_match_id)
-      editor.innerHTML = `<article class="lab-first-scorecard" aria-label="Captain scorecard">
+      editor.innerHTML = `<article class="lab-first-scorecard lab-scorecard-view" aria-label="Captain scorecard">
         <h3 tabindex="-1">${html(match.opponent)}</h3><p>Captain posted · Court ${match.court}</p>
-        <p>${html(matchDate(match.match_date))} · ${formatName(match.format)} · ${match.outcome}</p>
-        <p><strong>${html(match.score)}</strong><br>${html(match.scoreOrder)} score order</p>
+        <p>${html(matchDate(match.match_date))} · ${formatName(match.format)}</p>
+        ${scorecardResultHtml(match.score, match.outcome, 'Captain score', match.scoreOrder)}
         ${scorecardCopyControls}
         ${personal ? '<button type="button" class="secondary" data-personal-copy>View your private entry</button>' : ''}
         <button type="button" class="secondary" data-close-scorecard>Back to match log</button></article>`
@@ -422,13 +431,13 @@ export function mountPersonalMatchLog(host: HTMLElement, client: SupabaseClient,
     const club = stLouisHittingClubs.find(court => court.id === venue?.id)
     const venueName = match.court_venue_key ? venue?.name ?? 'Court no longer listed' : ''
     const logRematch = `<button type="button" class="secondary" data-log-rematch ${reading ? 'disabled' : ''}>Log a rematch</button>`
-    editor.innerHTML = `<article class="lab-first-scorecard" aria-label="Saved scorecard">
+    editor.innerHTML = `<article class="lab-first-scorecard lab-scorecard-view lab-scorecard-personal" aria-label="Saved scorecard">
       <h3 tabindex="-1">${html(match.opponent)}</h3>
-      <p>${html(matchDate(match.match_date))} · ${formatName(match.format)} · ${match.outcome}</p>
+      <p>${html(matchDate(match.match_date))} · ${formatName(match.format)}</p>
       ${venueName ? `<p>${html(venueName)}</p>` : ''}
       ${match.chat_hit_id ? '<p>From your hitting plan</p>' : ''}
       ${match.calendar_match_id ? `<p>${isTeamResultScorecardKey(match.calendar_match_id)?'From your team result':'From your TenAceIQ calendar'}</p>` : ''}
-      <p>${postedScore ? 'Your saved score<br>' : ''}<strong>${html(match.score)}</strong></p>
+      ${scorecardResultHtml(match.score, match.outcome, postedScore ? 'Your saved score' : 'Score')}
       ${postedScore ? `<section class="lab-team-score-review" aria-labelledby="lab-team-score-title">
         <h4 id="lab-team-score-title">Team score</h4>
         <p><strong>${html(postedScore.score)}</strong> · ${postedScore.outcome}</p>

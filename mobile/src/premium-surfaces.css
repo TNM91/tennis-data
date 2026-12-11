@@ -3733,3 +3733,87 @@ body[data-screen] :is(.coach-workspace-dialog,.training-dialog) { background:var
  .app-tools-hub[data-hub="coach"] .app-hub-heading,.coach-workspace-dialog .coach-workspace-header,
  .training-drill-screen .training-drill-overview,.training-dialog:is(.training-catalog-screen,.training-inbox-screen)>.training-inbox-header { background:var(--premium-surface); }
 }
+
+/* Earned honors and recorded scores share the same navy presentation. */
+.lab-trophy-case { container:trophy-case / inline-size;padding:16px;border-radius:var(--premium-panel-radius);background:var(--premium-inset); }
+.lab-trophy-case>summary strong { font-size:1.0625rem;letter-spacing:-.025em; }
+body[data-screen] .lab-trophy-case>section { margin:0;padding:8px 0 16px;border:0;border-block-end:1px solid var(--premium-line);border-radius:0;background:transparent;box-shadow:none; }
+.lab-trophy-case>[data-setup-status]:empty { margin:0; }
+.lab-trophy-case>section>.setup-trophy-card { margin-block:16px 0;padding:0;border:0;border-radius:0;background:transparent; }
+.lab-trophy-case :is(h3,.honor-title) { overflow-wrap:anywhere; }
+.lab-trophy-case>section>h3,.lab-trophy-case [data-setup-tracks]>h3 { margin-block:12px;font-size:1.125rem;letter-spacing:-.025em; }
+.lab-trophy-case .competition-honor {
+ display:grid;grid-template-columns:52px minmax(0,1fr);gap:6px 12px;margin-block:12px;padding:16px;
+ border:1px solid var(--premium-line);border-radius:var(--premium-panel-radius);background:var(--premium-card);box-shadow:inset 0 1px #c4d3ec20;
+}
+.competition-honor .honor-emblem,.setup-milestone .setup-trophy-emblem {
+ display:grid;place-items:center;inline-size:52px;block-size:58px;grid-column:1;grid-row:1 / 4;
+ border:1px solid var(--premium-royal-line);border-radius:16px;background:var(--premium-royal-deep);
+}
+.competition-honor .honor-emblem .tiq-feature-icon,.setup-milestone .setup-trophy-emblem .tiq-feature-icon { inline-size:36px;block-size:36px; }
+.competition-honor .honor-emblem .tiq-feature-icon__glyph,.setup-milestone .setup-trophy-emblem .tiq-feature-icon__glyph { inline-size:32px;block-size:32px; }
+.competition-honor :is(.honor-placement,.honor-title,.honor-details) { grid-column:2;min-inline-size:0; }
+.lab-trophy-case .competition-honor .honor-placement { color:var(--premium-ice);font-size:.6875rem;font-weight:750;line-height:1.5; }
+.competition-honor .honor-title { font-size:1.25rem;font-weight:750;line-height:1.2;letter-spacing:-.035em; }
+.competition-honor .honor-details { color:var(--premium-copy);font-size:.75rem;line-height:1.5; }
+.lab-trophy-case .competition-honor button.secondary { grid-column:1 / -1;justify-self:stretch;inline-size:100%;margin-block-start:8px;background:var(--premium-inset); }
+.lab-trophy-case .competition-honor[data-placement="first"] { border-block-start-color:var(--premium-lime); }
+.lab-trophy-case .competition-honor[data-placement="first"] .honor-placement { color:var(--premium-lime); }
+.competition-honor[data-placement="first"] .honor-emblem { border-color:#779b4d;background:linear-gradient(145deg,#244443,var(--premium-royal-deep)); }
+.competition-honor[data-placement="third"] .honor-emblem { border-color:var(--premium-line);background:var(--premium-inset); }
+.lab-trophy-case .setup-milestone {
+ display:grid;grid-template-columns:44px minmax(0,1fr);gap:4px 12px;margin-block:12px;padding:16px;
+ border-radius:var(--premium-panel-radius);background:var(--premium-card);
+}
+.setup-milestone .setup-trophy-emblem { inline-size:44px;block-size:50px;border-color:var(--premium-line);background:var(--premium-inset); }
+.setup-milestone>:is(small,h3,p) { grid-column:2;min-inline-size:0;margin:0; }
+.setup-milestone>small { color:var(--premium-copy);font-size:.6875rem; }
+.setup-milestone>h3 { font-size:1.125rem;line-height:1.25;letter-spacing:-.025em; }
+.setup-milestone>p { color:var(--premium-copy);font-size:.75rem;line-height:1.5; }
+.setup-milestone>:is(progress,ol,button) { grid-column:1 / -1; }
+.setup-milestone progress { display:block;block-size:6px;margin-block:14px 8px;border:0;border-radius:6px;overflow:hidden;background:var(--premium-inset); }
+.setup-milestone progress::-webkit-progress-bar { background:var(--premium-inset);border-radius:6px; }
+.setup-milestone progress::-webkit-progress-value { background:var(--premium-lime);border-radius:6px; }
+.setup-milestone progress::-moz-progress-bar { background:var(--premium-lime);border-radius:6px; }
+.setup-milestone ol { margin:0;padding-inline-start:22px;font-size:.8125rem; }
+.setup-milestone li { padding:8px 0;line-height:1.45; }
+.setup-milestone li+li { border-block-start:1px solid #36578566; }
+.setup-milestone li small { margin-block-start:4px;font-size:.75rem;line-height:1.5; }
+.setup-milestone[data-unlocked="true"] { border-block-start-color:var(--premium-lime); }
+.setup-milestone[data-unlocked="true"]>p,.setup-milestone li[data-complete="true"] small { color:var(--premium-lime); }
+.lab-scorecard-view { margin-block:16px;padding-block:16px;border-block:1px solid var(--premium-line); }
+.lab-scorecard-view>h3 { margin-block:0 8px;font-size:1.375rem;line-height:1.2;letter-spacing:-.035em;overflow-wrap:anywhere; }
+.lab-scorecard-view>p { margin-block:6px;color:var(--premium-copy);font-size:.8125rem;line-height:1.5; }
+.lab-scorecard-view .lab-scorecard-result {
+ display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:10px 12px;min-inline-size:0;margin-block:16px;padding:18px 16px;
+ border:1px solid var(--premium-line);border-radius:var(--premium-panel-radius);
+ background:linear-gradient(100deg,#0d203e 20%,#0d203ef5 48%,#0d203e94),var(--night-session-scene) right center / contain no-repeat,var(--premium-surface);
+}
+.lab-scorecard-result>small { color:var(--premium-ice);font-size:.6875rem;font-weight:750;letter-spacing:.08em;text-transform:uppercase; }
+.lab-scorecard-result>strong { grid-column:1 / -1;min-inline-size:0;color:var(--premium-white);font-size:1.875rem;font-weight:750;line-height:1.25;letter-spacing:-.035em;font-variant-numeric:tabular-nums;overflow-wrap:anywhere; }
+.lab-scorecard-result>strong>span { display:inline-block;max-inline-size:100%;vertical-align:top; }
+.lab-scorecard-outcome { padding:4px 10px;border:1px solid #926176;border-radius:100px;background:#342236;color:#ffbdc8;font-size:.75rem;font-weight:750; }
+.lab-scorecard-result[data-outcome="Won"] .lab-scorecard-outcome { border-color:#678b4c;background:#18352b;color:var(--premium-lime); }
+.lab-scorecard-result .lab-scorecard-order { grid-column:1 / -1;margin:0;color:var(--premium-copy);font-size:.75rem;line-height:1.5;overflow-wrap:anywhere; }
+.lab-scorecard-personal { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px; }
+.lab-scorecard-personal>* { grid-column:1 / -1;min-inline-size:0; }
+.lab-scorecard-personal>button:is([data-log-rematch],[data-copy-scorecard],[data-edit-match],[data-remove-match]) { grid-column:auto;inline-size:100%;margin:0;min-block-size:44px;padding:10px;font-size:.8125rem; }
+.lab-scorecard-personal>button[data-remove-match] { color:#ffbdc8; }
+.lab-scorecard-personal>button[data-close-scorecard] { margin-block:4px 0; }
+.lab-scorecard-personal>p[data-scorecard-copy-status]:empty { display:none; }
+.lab-saved-scorecards button.lab-saved-scorecard.secondary { grid-template-columns:minmax(0,1fr) 20px;gap:8px 12px;padding:16px;border-color:var(--premium-line);background:var(--premium-card); }
+.lab-saved-scorecards .lab-saved-scorecard-copy { grid-column:1; }
+.lab-saved-scorecards .lab-saved-scorecard-copy>strong { font-size:1rem;line-height:1.35;letter-spacing:-.02em; }
+.lab-saved-scorecards .lab-saved-scorecard-result { grid-column:1;display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;text-align:start; }
+.lab-saved-scorecards .lab-saved-scorecard-result>strong { font-size:1.125rem;line-height:1.35; }
+.lab-saved-scorecards .lab-saved-scorecard-result>span { padding:2px 7px;border:1px solid var(--premium-line);border-radius:6px;font-size:.6875rem; }
+.lab-saved-scorecards .lab-saved-scorecard-result>small { flex-basis:100%; }
+.lab-saved-scorecards .lab-saved-scorecard-chevron { grid-column:2;grid-row:1 / 3; }
+@container trophy-case (width < 17rem) {
+ .competition-honor .honor-emblem { grid-row:1; }
+ .competition-honor .honor-placement { grid-column:2;grid-row:1;align-self:center; }
+ .competition-honor :is(.honor-title,.honor-details) { grid-column:1 / -1; }
+}
+@media(prefers-reduced-transparency:reduce) {
+ .lab-scorecard-view .lab-scorecard-result { background:var(--premium-surface); }
+}
