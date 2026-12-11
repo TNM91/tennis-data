@@ -3649,3 +3649,87 @@ body[data-screen] .competitions-dialog {
 @media(prefers-reduced-transparency:reduce) {
  body[data-screen] .competitions-dialog,body[data-screen] .competitions-dialog :is(.competition-hero,.competition-directory) { background:var(--premium-page); }
 }
+
+/* Coaching and practice use the same event lighting and quieter navy canvas. */
+body[data-screen] :is(.coach-workspace-dialog,.training-dialog) { background:var(--premium-page); }
+.app-tools-hub[data-hub="coach"] .app-hub-heading,
+.coach-workspace-dialog .coach-workspace-header,
+.training-drill-screen .training-drill-overview {
+ background:linear-gradient(100deg,#0d203e 20%,#0d203ef5 48%,#0d203e94),
+  var(--night-session-scene) right center / contain no-repeat,var(--premium-surface);
+ border:1px solid var(--premium-line);border-radius:var(--premium-panel-radius);box-shadow:inset 0 1px #c4d3ec20;
+}
+.app-tools-hub[data-hub="coach"] .app-hub-heading { padding:20px 16px; }
+.app-tools-hub[data-hub="coach"] .app-hub-heading h1 { font-size:1.875rem;line-height:1.12;letter-spacing:-.045em; }
+.app-tools-hub[data-hub="coach"] .app-hub-heading>p { margin-block:10px 0;color:var(--premium-copy); }
+.app-tools-hub[data-hub="coach"] .app-hub-tools { display:grid;gap:10px;padding:0;border:0;background:transparent;box-shadow:none; }
+.app-tools-hub[data-hub="coach"] .app-hub-tools button.app-tool {
+ min-block-size:76px;padding:14px;border:1px solid var(--premium-line);border-radius:var(--premium-panel-radius);
+ background:var(--premium-card);box-shadow:inset 0 1px #c4d3ec12;
+}
+.app-tools-hub[data-hub="coach"] .app-hub-tools .app-tool-icon {
+ display:grid;place-items:center;inline-size:40px;block-size:40px;border-radius:12px;background:var(--premium-inset);
+}
+.app-tools-hub[data-hub="coach"] .app-hub-tools .app-tool-copy strong { font-size:1rem;line-height:1.3;letter-spacing:-.02em; }
+.app-tools-hub[data-hub="coach"] .app-hub-group>h2 { color:var(--premium-ice);font-size:.6875rem;font-weight:750;letter-spacing:.12em;text-transform:uppercase; }
+:is(.coach-hub-lanes,.training-inbox-tabs) button[aria-pressed="true"] { position:relative; }
+:is(.coach-hub-lanes,.training-inbox-tabs) button[aria-pressed="true"]::after {
+ content:"";position:absolute;inset:auto 25% 0;block-size:2px;border-radius:2px;background:var(--premium-lime);pointer-events:none;
+}
+.coach-workspace-dialog .coach-workspace-header { margin-block:0 18px;padding:18px 82px 18px 16px; }
+.coach-workspace-dialog .coach-workspace-header>small { color:var(--premium-ice);font-size:.625rem;font-weight:750;letter-spacing:.13em;text-transform:uppercase; }
+.coach-workspace-dialog .coach-workspace-header h2 { margin-block:8px 0;font-size:1.75rem;font-weight:750;line-height:1.15;letter-spacing:-.04em;overflow-wrap:anywhere; }
+.coach-workspace-dialog .coach-workspace-header button { inset-block-start:14px;inset-inline-end:12px;background:var(--premium-inset); }
+.coach-workspace-dialog .coach-roster-filter { gap:8px;padding-block:4px 16px;margin-block:0 16px;border-block-end:1px solid var(--premium-line); }
+.coach-workspace-dialog .coach-roster-filter label { margin:0;font-size:.8125rem;font-weight:650;line-height:1.4;color:var(--premium-copy); }
+.coach-workspace-dialog .coach-roster-options { grid-template-columns:repeat(auto-fit,minmax(min(100%,8.25rem),1fr));gap:10px; }
+.coach-workspace-dialog .coach-roster-filter :is(input,select) { margin:0;padding:10px 12px;border-radius:var(--premium-control-radius);font-size:max(16px,.875rem); }
+.coach-workspace-dialog .coach-roster-filter select { padding-inline-end:2rem; }
+.coach-workspace-dialog .coach-roster-actions { margin-block-start:4px; }
+.coach-workspace-dialog button.coach-record { padding:16px;border-color:var(--premium-line);border-radius:var(--premium-panel-radius);background:var(--premium-card); }
+.coach-workspace-dialog .coach-record strong { color:var(--premium-white);font-size:1.0625rem;font-weight:750;letter-spacing:-.025em; }
+.coach-workspace-dialog .coach-avatar { display:grid;place-items:center;flex:none;inline-size:44px;block-size:44px;border:1px solid #6488ff80;border-radius:14px;background:var(--premium-royal-deep);color:var(--premium-white);font-size:1.25rem;font-weight:750; }
+.coach-workspace-dialog :is(.coach-plan,.coach-proof,.coach-review-queue,.coach-follow-up) { background:var(--premium-card);border-color:var(--premium-line);box-shadow:inset 0 1px #c4d3ec12; }
+.coach-workspace-dialog section.coach-plan { padding:20px 16px;border-block-start-color:var(--premium-royal-line); }
+.coach-workspace-dialog .coach-plan>small { color:var(--premium-ice);font-size:.6875rem;line-height:1.5; }
+.coach-workspace-dialog .coach-plan h3 { margin-block:10px 14px;font-size:1.375rem;line-height:1.2;letter-spacing:-.035em; }
+.coach-workspace-dialog .coach-plan p { color:var(--premium-copy);line-height:1.6; }
+.coach-workspace-dialog section.tiq-growth-attention { margin-block:0 18px;padding:14px 0;border:0;border-block-end:1px solid var(--premium-line);border-radius:0;background:transparent;box-shadow:none; }
+.coach-workspace-dialog .tiq-growth-attention h3 { margin:0 0 10px;font-size:1.0625rem;letter-spacing:-.025em; }
+.coach-workspace-dialog .tiq-growth-attention>p[role="status"] { margin:0;padding:12px;border:1px solid var(--premium-line);border-radius:var(--premium-control-radius);background:var(--premium-inset);color:var(--premium-copy);font-size:.8125rem;line-height:1.5; }
+.coach-workspace-dialog .coach-check-in-detail dd { padding-block-end:12px;border-block-end:1px solid #36578566; }
+.training-dialog:is(.training-catalog-screen,.training-inbox-screen)>.training-inbox-header {
+ min-block-size:84px;padding:18px 16px;background:linear-gradient(100deg,#0d203e 28%,#0d203ef5 58%,#0d203e94),
+  var(--night-session-scene) right center / contain no-repeat,var(--premium-surface);
+}
+.training-dialog:is(.training-catalog-screen,.training-inbox-screen)>.training-inbox-header h1 { font-size:1.5rem;font-weight:750;line-height:1.15;letter-spacing:-.035em; }
+.training-catalog-screen .training-catalog-controls { background:var(--premium-inset);border-color:var(--premium-line);box-shadow:none; }
+.training-catalog-screen .training-catalog-controls>.stat-eyebrow { color:var(--premium-ice);letter-spacing:.12em; }
+.training-dialog button.training-catalog-card { padding:16px 14px;border-block-start-color:#6488ff80;box-shadow:inset 0 1px #c4d3ec12; }
+.training-catalog-card .training-catalog-card-title { font-size:1.0625rem;line-height:1.3;letter-spacing:-.02em; }
+.training-catalog-card .training-catalog-goal { font-size:.8125rem;line-height:1.5; }
+.training-drill-screen .training-drill-overview { padding:20px 16px;margin-block:10px 14px; }
+.training-drill-screen .training-drill-overview h2 { margin-block:8px 16px;font-size:1.625rem;font-weight:750;line-height:1.15;letter-spacing:-.04em; }
+.training-drill-screen .training-drill-overview .stat-eyebrow { color:var(--premium-ice);font-weight:750;letter-spacing:.12em; }
+.training-drill-screen .training-drill-facts { gap:12px; }
+.training-drill-screen .training-drill-facts>div { min-inline-size:0; }
+.training-drill-screen .training-drill-facts dd { font-size:1.0625rem;font-weight:700;font-variant-numeric:tabular-nums; }
+.training-drill-screen .training-drill-facts>div:last-child dd { font-size:.875rem;font-weight:500; }
+.training-drill-screen .training-drill-cue { margin-block-start:16px;padding:12px;background:var(--premium-inset); }
+.training-drill-screen .training-drill-routine { padding:16px 14px;background:transparent;border:0;border-block:1px solid var(--premium-line);border-radius:0; }
+.training-drill-screen .training-drill-routine h3 { font-size:1.0625rem;letter-spacing:-.025em; }
+.training-drill-screen .training-drill-routine li { padding-block:8px;line-height:1.55; }
+.training-drill-screen .training-drill-routine li+li { margin:0;border-block-start:1px solid #36578566; }
+.training-inbox-screen .training-assignment h2 { font-size:1.25rem;line-height:1.25;letter-spacing:-.03em; }
+.training-inbox-screen .training-assignment .training-pack-drill[data-pack-next] { background:var(--premium-inset);border-color:var(--premium-line);border-inline-start:2px solid var(--premium-lime);box-shadow:none; }
+.training-inbox-screen .training-pack-drill-title { font-size:1rem;line-height:1.35;letter-spacing:-.02em; }
+.training-inbox-screen [data-inbox-region]>p:is([role="status"],[role="alert"]),
+.training-inbox-screen>p[data-notice]:not(:empty) { padding:14px;border:1px solid var(--premium-line);border-radius:var(--premium-control-radius);background:var(--premium-inset);color:var(--premium-copy);font-size:.875rem;line-height:1.55; }
+.training-inbox-screen [data-inbox-region]>p[role="alert"] { border-inline-start:2px solid #d3ac71;color:#f6d6a6; }
+.training-dialog :is(.training-catalog-empty,.training-history-empty) { padding:22px 16px;border:1px solid var(--premium-line);border-radius:var(--premium-panel-radius);background:var(--premium-card); }
+.training-dialog :is(.training-catalog-empty,.training-history-empty) h2 { font-size:1.25rem;line-height:1.25;letter-spacing:-.03em; }
+.training-dialog :is(.training-catalog-empty,.training-history-empty) p { color:var(--premium-copy);font-size:.875rem;line-height:1.55; }
+@media(prefers-reduced-transparency:reduce) {
+ .app-tools-hub[data-hub="coach"] .app-hub-heading,.coach-workspace-dialog .coach-workspace-header,
+ .training-drill-screen .training-drill-overview,.training-dialog:is(.training-catalog-screen,.training-inbox-screen)>.training-inbox-header { background:var(--premium-surface); }
+}
