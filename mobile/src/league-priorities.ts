@@ -17,6 +17,7 @@ export function leaguePrioritiesHtml(detail:OfficeDetail,today:string,{reviews,a
   ...(corrections?[[String(corrections)+' outstanding correction'+(corrections===1?'':'s'),'corrections']]:[]),
   ...(missing?[[String(missing)+' missing score'+(missing===1?'':'s'),'missing']]:[]),
   ...(scheduling?[[String(scheduling)+' match'+(scheduling===1?'':'es')+' needing a schedule update','schedule']]:[]),
+  ...(canConfirm?[['Review schedule change requests','schedule-requests']]:[]),
  ]
  return `<section class="competition-round-readiness" aria-label="League priorities"><h3 tabindex="-1">Your priorities</h3><p>${priorities.length?'Approve entries and connect contacts, then review scores and match details.':reviews!==undefined&&attention!==undefined?'No score or scheduling issues in the records checked.':'Check score follow-ups and upcoming match details below.'}${canReviewEntries&&!entries?' Entry readiness could not be checked. Refresh or open the tools below.':entries?`${entries.moreContacts?' Contact checks cover the first 100 approved entries.':''}${entries.morePending?' More entry requests are available in the approval queue.':''}`:''}${detail.moreFixtures?' More matches are available in Schedule.':''}</p>${priorities.length?`<ol class="competition-attention-list">${priorities.map(([label,target])=>`<li><button type="button" class="secondary" data-league-priority="${target}">${label}<span aria-hidden="true"> ›</span></button></li>`).join('')}</ol>`:''}${canConfirm?leagueConfirmationsHtml(confirmations,confirmationView,new Set(detail.fixtures.map(match=>match.id)))+'<button type="button" class="secondary" data-competition-round-ack>Review round readiness</button><p class="rating-context">Check schedule confirmations separately from player availability.</p>':''}</section>`
 }
@@ -31,6 +32,7 @@ export function bindLeaguePriorities(host:HTMLElement,current:()=>boolean){
    if(select){select.value=target;select.dispatchEvent(new Event('change'));select.focus({preventScroll:true});select.scrollIntoView({block:'center'})}
    return
   }
+  if(target==='schedule-requests')return // Bound by the authorized league owner view.
   const selector=({reviews:'[data-competition-score-queue]',schedule:'[data-readiness-schedule]',confirmations:'[data-competition-round-ack]',entries:'[data-competition-decisions]','entry-contacts':'[data-competition-entry-contacts]'} as Record<string,string>)[target??'']
   const control=selector?host.querySelector<HTMLButtonElement>(selector):null
   if(control&&!control.disabled){control.focus({preventScroll:true});control.click()}

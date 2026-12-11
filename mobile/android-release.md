@@ -2,7 +2,11 @@
 
 The Android lane packages the full first-party TenAceIQ app and shared backend used by the iOS app. It does not revive the older server-loaded prototype or change the Apple submission. External data imports remain excluded.
 
-## Current Android store checkpoint — December 3
+## Current Android store checkpoint — December 10
+
+**Live recheck — December 10:** Google Play Console shows production **13 (1.0)** as **Available on Google Play**, released December 9 at the displayed 12:57 AM. Internal testing is active on **Android 16 — Organizer match-day polish**, and the **T1** email list remains selected with **two users**. No production release, rollout or tester setting was changed by this check. The newer iOS league/tournament changes are not claimed to be included in these Android builds; the next Android candidate needs to incorporate and verify that shared-app work. Apple's separate current submission remains build **379**, waiting for review. The December 3 checkpoint below is historical.
+
+### Historical checkpoint — December 3
 
 Google Play shows **Changes in review** for the production 1.0 release using version code **13**. Automatic submission checks completed, and the review state persisted after reloading Publishing overview. The United States is the selected launch country, with managed publishing off. The same signed store-distribution bundle is available to **T1's two existing testers**. Source is `6b68f1de875400442c3e53059998a1032d6b00d1`; the bundle SHA-256 is `0e82035854171516011820df386511e17de7472fa8c70b158e11caa7242337b6`.
 

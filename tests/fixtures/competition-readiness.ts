@@ -5,6 +5,7 @@ import type {ScheduleAcknowledgement} from '../../lib/native-schedule-acknowledg
 import type {ScheduleChanges} from '../../lib/native-schedule-change-contract'
 import type {LeagueScheduleChange,LeagueScheduleReview} from '../../lib/native-league-schedule-contract'
 import {competitionOwner as owner,competitionSnapshot,competitionDetail} from './competitions-data'
+import {installScheduleRequestsFixture} from './schedule-requests'
 import type {ScenarioSend} from '../../mobile/src/captain-scenarios-data'
 const id=(n:number)=>'20000000-0000-4000-8000-'+String(n).padStart(12,'0')
 const leagueId='tiq-native-league-'+id(1),practiceId=id(8),scope={teamName:'Baseline Aces',leagueName:'Private team '+id(9),flight:'4.0'}
@@ -38,6 +39,7 @@ function roundMatches():ScheduleAcknowledgement[]{
 }
 const send:ScenarioSend=async options=>{
  const u=new URL(options.url),p=u.searchParams;let data:unknown
+ if(u.pathname.endsWith('/schedule-requests'))return requestSender!(options)
  if(u.pathname.endsWith('/acknowledgement')){
   if(options.method==='GET')state.ackReads++
   if(options.method==='POST')state.ackPosts++
@@ -100,3 +102,4 @@ let panel:{back:()=>unknown;dispose:()=>void}|null=null
 document.querySelector<HTMLButtonElement>('#league')!.onclick=()=>panel=openCompetitions(client,owner,()=>state.active,'mine',undefined,send)
 document.querySelector<HTMLButtonElement>('#practice')!.onclick=()=>panel=openPlayerPractices(client,owner,scope,()=>state.active,()=>{},'','Back to team',practiceId)
 Object.assign(window,{readinessFixture:{state,schedule,historyState,back:()=>panel?.back(),dispose:()=>panel?.dispose()}})
+const requestSender=installScheduleRequestsFixture({organizer:owner,match:match.id,league:leagueId}).sendAsOrganizer

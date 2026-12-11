@@ -14,6 +14,60 @@ test.beforeEach(async({page})=>{
  await page.setViewportSize({width:320,height:720});await page.goto(origin)
 })
 const writes=(page:Page)=>page.evaluate(()=>(window as unknown as {readinessFixture:{state:{writes:number}}}).readinessFixture.state.writes)
+
+type RequestFixture={state:{writes:unknown[];loseReply:boolean;hold:boolean;active:boolean;actor:string;paged:boolean;records:{state:string;reason:string}[];release:()=>void};back:()=>void;dispose:()=>void;move:()=>void}
+const requestState=(page:Page)=>page.evaluate(()=>(window as unknown as {requestFixture:RequestFixture}).requestFixture.state.writes)
+async function openRequest(page:Page){await page.getByRole('button',{name:'Player schedule requests',exact:true}).click();return page.getByRole('dialog',{name:'Schedule change requests',exact:true})}
+async function createRequest(page:Page){const dialog=await openRequest(page);await dialog.getByLabel('Reason',{exact:true}).fill('Our captain is working until six.');await dialog.getByLabel('Suggested availability').fill('Friday after 7 pm');await dialog.getByRole('button',{name:'Review request',exact:true}).click();expect(await requestState(page)).toHaveLength(0);await dialog.getByRole('button',{name:'Send request',exact:true}).click();await expect(dialog).toContainText('Awaiting organizer review');return dialog}
+
+test('schedule requests: player reviews before sending, duplicate taps and saved status keep confirmations separate',async({page},info)=>{
+ const dialog=await createRequest(page);expect(await requestState(page)).toHaveLength(1);await expect(dialog).toContainText('match stays at its current time');await expect(dialog).toContainText('6:30 PM')
+ await expect(dialog.getByRole('button',{name:'Send request',exact:true})).toHaveCount(0);await expect(dialog).toContainText('Friday after 7 pm');expect(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true)
+ await dialog.screenshot({path:info.outputPath('schedule-request-player-320.png')});await dialog.getByRole('button',{name:'Refresh',exact:true}).click();await expect(dialog).toContainText('Awaiting organizer review');expect(await requestState(page)).toHaveLength(1)
+})
+test('schedule requests: organizer replies from oldest-first queue and player can read the decision',async({page},info)=>{
+ const dialog=await createRequest(page);await dialog.getByRole('button',{name:'Back',exact:true}).click();await page.getByRole('button',{name:'Organizer request queue',exact:true}).click()
+ const queue=page.getByRole('dialog',{name:'Schedule change requests',exact:true});await expect(queue).toContainText('Pending requests, oldest first');await queue.getByRole('button',{name:'Review request',exact:true}).click();await queue.getByRole('button',{name:'Respond to request'}).click()
+ await expect(queue.getByRole('button',{name:'Review schedule updated'})).toHaveCount(0);await queue.getByLabel('Reply',{exact:true}).fill('Court availability means the original time must stay.');await queue.getByRole('button',{name:'Review decline'}).click();expect(await requestState(page)).toHaveLength(1)
+ await queue.getByRole('button',{name:'Save response'}).click();await expect(queue).toContainText('Request declined');await queue.screenshot({path:info.outputPath('schedule-request-decision-320.png')});await queue.getByRole('button',{name:'Back to requests',exact:true}).click();await expect(queue).toContainText('No pending requests')
+ await queue.getByRole('button',{name:'Back',exact:true}).click();const player=await openRequest(page);await expect(player).toContainText('Court availability means the original time must stay.');expect(await requestState(page)).toHaveLength(2)
+})
+test('schedule requests: rescheduled match is explicitly resolved and current time is shown',async({page})=>{
+ const dialog=await createRequest(page);await dialog.getByRole('button',{name:'Back',exact:true}).click();await page.evaluate(()=>(window as unknown as {requestFixture:RequestFixture}).requestFixture.move());await page.getByRole('button',{name:'Organizer request queue',exact:true}).click()
+ const queue=page.getByRole('dialog',{name:'Schedule change requests',exact:true});await queue.getByRole('button',{name:'Review request',exact:true}).click();await expect(queue).toContainText('7:30 PM');await queue.getByRole('button',{name:'Respond to request'}).click();await queue.getByLabel('Reply',{exact:true}).fill('Moved to 7:30 pm. Please review and confirm.');await queue.getByRole('button',{name:'Review schedule updated'}).click();await queue.getByRole('button',{name:'Save response'}).click();await expect(queue).toContainText('Schedule updated');expect(await requestState(page)).toHaveLength(2)
+})
+test('schedule requests: lost create reply is checked by receipt without another write',async({page})=>{
+ await page.evaluate(()=>(window as unknown as {requestFixture:RequestFixture}).requestFixture.state.loseReply=true)
+ const dialog=await openRequest(page);await dialog.getByLabel('Reason',{exact:true}).fill('Work conflict');await dialog.getByRole('button',{name:'Review request',exact:true}).click();await dialog.getByRole('button',{name:'Send request',exact:true}).click();await expect(dialog).toContainText('save could not be confirmed');expect(await requestState(page)).toHaveLength(1)
+ await expect(dialog.getByRole('button',{name:'Send request',exact:true})).toHaveCount(0);await dialog.getByRole('button',{name:'Check saved request',exact:true}).click();await expect(dialog).toContainText('Awaiting organizer review');expect(await requestState(page)).toHaveLength(1)
+})
+test('schedule requests: Back protects a draft and detached form controls cannot submit it',async({page})=>{
+ const dialog=await openRequest(page);await dialog.getByLabel('Reason',{exact:true}).fill('Unfinished reason');await page.evaluate(()=>(window as unknown as {requestFixture:RequestFixture}).requestFixture.back());await expect(dialog).toContainText('Keep your unfinished request?');await dialog.getByRole('button',{name:'Keep editing'}).click();await expect(dialog.getByLabel('Reason',{exact:true})).toHaveValue('Unfinished reason')
+ await dialog.getByRole('button',{name:'Review request',exact:true}).click();await page.evaluate(()=>{const f=(window as unknown as {requestFixture:RequestFixture}).requestFixture;const button=document.querySelector<HTMLButtonElement>('[data-request-save]')!;f.dispose();button.click()});expect(await requestState(page)).toHaveLength(0);await expect(dialog).toHaveCount(0)
+})
+test('schedule requests: late reads after Back and account changes cannot reveal request details',async({page})=>{
+ await page.evaluate(()=>(window as unknown as {requestFixture:RequestFixture}).requestFixture.state.hold=true);const dialog=await openRequest(page);await expect(dialog).toContainText('Checking schedule requests');await page.evaluate(()=>{const f=(window as unknown as {requestFixture:RequestFixture}).requestFixture;f.back();f.state.release()});await expect(dialog).toHaveCount(0);expect(await requestState(page)).toHaveLength(0)
+ await page.evaluate(()=>(window as unknown as {requestFixture:RequestFixture}).requestFixture.state.hold=true);await openRequest(page);await page.evaluate(()=>{const f=(window as unknown as {requestFixture:RequestFixture}).requestFixture;f.state.actor='other-account';f.state.release()});await expect(dialog).toContainText('Sign in again');await expect(dialog.getByLabel('Reason',{exact:true})).toHaveCount(0)
+})
+test('schedule requests: withdrawal is reviewed and does not erase the saved request',async({page})=>{
+ const dialog=await createRequest(page);await dialog.getByRole('button',{name:'Withdraw request',exact:true}).click();expect(await requestState(page)).toHaveLength(1);await expect(dialog).toContainText('Withdraw this request?');await dialog.getByRole('button',{name:'Withdraw request',exact:true}).click();await expect(dialog).toContainText('Request withdrawn');expect(await requestState(page)).toHaveLength(2)
+})
+test('schedule requests: a changed match rejects the reviewed save without silently resubmitting',async({page})=>{
+ const dialog=await openRequest(page);await dialog.getByLabel('Reason',{exact:true}).fill('Work conflict');await dialog.getByRole('button',{name:'Review request',exact:true}).click();await page.evaluate(()=>(window as unknown as {requestFixture:RequestFixture}).requestFixture.move());await dialog.getByRole('button',{name:'Send request',exact:true}).click();await expect(dialog).toContainText('schedule or request changed');expect(await requestState(page)).toHaveLength(1);await dialog.getByRole('button',{name:'Refresh',exact:true}).click();await expect(dialog).toContainText('7:30 PM');await expect(dialog.getByLabel('Reason',{exact:true})).toHaveValue('Work conflict');expect(await requestState(page)).toHaveLength(1)
+})
+test('schedule requests: normal iPhone width keeps aligned controls and full match details',async({page},info)=>{
+ await page.setViewportSize({width:390,height:844});await page.addStyleTag({content:':root{font-size:16px!important}'});const dialog=await createRequest(page);await expect(dialog).toContainText('Baseline Aces vs Rally Crew');expect(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true)
+ expect(await dialog.locator('button').evaluateAll(buttons=>buttons.every(button=>button.getBoundingClientRect().height>=44))).toBe(true);await dialog.screenshot({path:info.outputPath('schedule-request-player-390.png')})
+})
+test('schedule requests: league priorities opens the queue and scheduler cancel returns to pending requests',async({page})=>{
+ const player=await createRequest(page);await player.getByRole('button',{name:'Back',exact:true}).click();const league=await openLeaguePriorities(page)
+ await league.getByRole('button',{name:'Review schedule change requests',exact:true}).click();const requests=page.getByRole('dialog',{name:'Schedule change requests',exact:true});await expect(requests).toContainText('Our captain is working until six.');await requests.getByRole('button',{name:'Review request',exact:true}).click();await requests.getByRole('button',{name:'Respond to request'}).click();await requests.getByRole('button',{name:'Reschedule match',exact:true}).click()
+ await expect(requests).toHaveCount(0);const scheduler=page.getByRole('dialog',{name:'Reschedule match',exact:true});await expect(scheduler).toContainText('Baseline Aces');await scheduler.getByRole('button',{name:'Back to priorities',exact:true}).click();await expect(requests).toContainText('Pending requests, oldest first');await expect(requests).toContainText('Our captain is working until six.');expect(await requestState(page)).toHaveLength(1)
+})
+test('schedule requests: an empty filtered page still opens later requests and preserves its page on return',async({page})=>{
+ const player=await createRequest(page);await player.getByRole('button',{name:'Back',exact:true}).click();await page.evaluate(()=>(window as unknown as {requestFixture:RequestFixture}).requestFixture.state.paged=true);await page.getByRole('button',{name:'Organizer request queue',exact:true}).click()
+ const dialog=page.getByRole('dialog',{name:'Schedule change requests',exact:true});await expect(dialog).toContainText('No pending requests in the records checked');await dialog.getByRole('button',{name:'Next requests',exact:true}).click();await expect(dialog).toContainText('Our captain is working until six.');await dialog.getByRole('button',{name:'Review request',exact:true}).click();await dialog.getByRole('button',{name:'Back to requests',exact:true}).click();await expect(dialog).toContainText('Our captain is working until six.');await dialog.getByRole('button',{name:'Start of queue',exact:true}).click();await expect(dialog).toContainText('No pending requests in the records checked');expect(await requestState(page)).toHaveLength(1)
+})
 test('competition operations: coordinator sees missing court and opens the exact match scheduler',async({page},info)=>{
  await page.getByRole('button',{name:'League',exact:true}).click()
  const league=page.getByRole('dialog',{name:'Competitions',exact:true})

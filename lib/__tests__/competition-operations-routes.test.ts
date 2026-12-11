@@ -3,6 +3,7 @@ import nextConfig from '../../next.config'
 import {GET as deskGet,POST as deskPost} from '../../app/api/mobile/first-party/tournaments/operations/route'
 import {GET as ackGet,POST as ackPost} from '../../app/api/mobile/first-party/competitions/acknowledgement/route'
 import {GET as delayGet,POST as delayPost} from '../../app/api/mobile/first-party/competitions/delay/route'
+import {GET as requestGet,POST as requestPost} from '../../app/api/mobile/first-party/competitions/schedule-requests/route'
 
 const {verified,auth,reviewed,rpc,from,contacts}=vi.hoisted(()=>({verified:vi.fn(),auth:vi.fn(),reviewed:vi.fn(),rpc:vi.fn(),from:vi.fn(),contacts:vi.fn()}))
 vi.mock('../native-tournament-entry-contacts',()=>({loadTournamentEntryContacts:contacts}))
@@ -230,7 +231,46 @@ it('saves an optional weather reason atomically with the same reviewed intent',a
  rpc.mockClear();expect((await delayPost(post(delayUrl,{...write,reason:'x'.repeat(201)}))).status).toBe(400);expect(rpc).not.toHaveBeenCalled()
 })
 
-for(const source of ['/api/mobile/first-party/tournaments/operations','/api/mobile/first-party/competitions/delay','/api/mobile/first-party/competitions/acknowledgement'])it('preserves private referrer policy through production headers: '+source,async()=>{
+const requestUrl='https://example.test/api/mobile/first-party/competitions/schedule-requests?source=league&resource='+matchA
+const requestView=()=>({owner,source:'league',resource:matchA,queue:false,requests:[],more:false,next:null,receipt:null,canRequest:true,confirmation:{...confirmation(),source:'league',resource:matchA}})
+it('requires a verified account and exact selections for schedule requests',async()=>{
+ verified.mockResolvedValue(null);expect((await requestGet(new Request(requestUrl))).status).toBe(401)
+ signedIn();for(const suffix of ['&owner=other','&queue=0','&receipt=not-a-receipt','&resource='+matchB])expect((await requestGet(new Request(requestUrl+suffix))).status).toBe(400)
+ expect((await requestPost(post(requestUrl+'&queue=1',{}))).status).toBe(400);expect(rpc).not.toHaveBeenCalled()
+})
+it('binds request writes and receipt checks to the server verified account and prevents retries',async()=>{
+ signedIn();const intent={action:'create',request,revision,reason:'Work conflict',availability:'After 6 pm'}
+ rpc.mockReturnValue(result({...requestView(),receipt:request}))
+ const response=await requestPost(post(requestUrl,intent));expect(response.status).toBe(200)
+ expect(rpc).toHaveBeenCalledExactlyOnceWith('native_schedule_requests',{p_actor:owner,p_source:'league',p_resource:matchA,p_action:'create',p_scope:{},p_data:intent})
+ expect(response.headers.get('Cache-Control')).toBe('private, no-store');expect(response.headers.get('Referrer-Policy')).toBe('no-referrer')
+ rpc.mockClear();expect((await requestGet(new Request(requestUrl+'&receipt='+request))).status).toBe(200)
+ expect(rpc).toHaveBeenCalledExactlyOnceWith('native_schedule_requests',expect.objectContaining({p_action:'read',p_data:{request}}))
+ rpc.mockClear();expect((await requestPost(post(requestUrl,{...intent,owner:'other'}))).status).toBe(400);expect(rpc).not.toHaveBeenCalled()
+})
+it('preserves stale, unchanged and rate limits and withholds private or malformed request replies',async()=>{
+ signedIn();for(const [code,status] of [['stale',409],['unchanged',409],['rate_limited',429],['forbidden',403]]){
+  rpc.mockReturnValue(result({code}));expect((await requestGet(new Request(requestUrl))).status).toBe(status)
+ }
+ rpc.mockReturnValue(result({...requestView(),owner:'other'}));expect((await requestGet(new Request(requestUrl))).status).toBe(503)
+ const view=requestView();rpc.mockReturnValue(result({...view,privateRequesterId:'never return',confirmation:{...view.confirmation,privateContact:'never return'}}))
+ const response=await requestGet(new Request(requestUrl));expect(response.status).toBe(200);expect(await response.text()).not.toContain('never return')
+})
+it('projects only requests still bound to the current tournament draw and strips raw evidence',async()=>{
+ signedIn();const resource=division+':r1-m1',row={id:request,version:'2099-06-01T00:00:00Z',resource,title:'A vs B',name:'A',requestedAt:'2099-06-01T00:00:00Z',state:'pending',reason:'Work conflict',availability:'',reply:'',changed:false,own:false,_sides:['A','B']}
+ const view={owner,source:'tournament',resource:event,queue:true,requests:[row],more:false,next:null,receipt:null,canRequest:false,_draws:{[division]:{format:'round_robin',entrants:['A','B'],results:{},schedule:{}}}}
+ rpc.mockReturnValue(result(view));const response=await requestGet(new Request('https://example.test/api/mobile/first-party/competitions/schedule-requests?source=tournament&resource='+event+'&queue=1'))
+ expect(response.status).toBe(200);const body=await response.json();expect(body.view.requests).toHaveLength(1);expect(JSON.stringify(body)).not.toMatch(/_draws|_sides/)
+ rpc.mockReturnValue(result({...view,requests:[{...row,_sides:['A','Different entrant']}]}));expect((await (await requestGet(new Request('https://example.test/api/mobile/first-party/competitions/schedule-requests?source=tournament&resource='+event+'&queue=1'))).json()).view.requests).toEqual([])
+})
+it('keeps a later-page cursor after filtering stale assignments and binds it to the verified organizer read',async()=>{
+ signedIn();rpc.mockReturnValue(result({owner,source:'tournament',resource:event,queue:true,requests:[],more:true,next:request,receipt:null,canRequest:false,_draws:{}}))
+ const url='https://example.test/api/mobile/first-party/competitions/schedule-requests?source=tournament&resource='+event+'&queue=1&after='+request
+ const response=await requestGet(new Request(url));expect(response.status).toBe(200);expect((await response.json()).view).toMatchObject({requests:[],more:true,next:request})
+ expect(rpc).toHaveBeenCalledExactlyOnceWith('native_schedule_requests',expect.objectContaining({p_actor:owner,p_action:'queue',p_resource:event,p_data:{after:request}}))
+ rpc.mockClear();expect((await requestGet(new Request(requestUrl+'&after='+request))).status).toBe(400);expect(rpc).not.toHaveBeenCalled()
+})
+for(const source of ['/api/mobile/first-party/tournaments/operations','/api/mobile/first-party/competitions/delay','/api/mobile/first-party/competitions/acknowledgement','/api/mobile/first-party/competitions/schedule-requests'])it('preserves private referrer policy through production headers: '+source,async()=>{
  const rules=await nextConfig.headers!()
  const privacyRule=rules.findLast(rule=>rule.source===source)
  expect(privacyRule?.headers).toContainEqual({key:'Referrer-Policy',value:'no-referrer'})

@@ -48,11 +48,29 @@ describe('independent native browser CI lanes',()=>{
    expect(jobs[lane].steps).toContain(matching[0])
    expect(matching[0].run).toContain('--project=mobile-chrome')
    expect(matching[0].run).toContain('--project=mobile-webkit')
-   expect(matching[0].run).not.toMatch(/--(?:grep|grep-invert|shard|workers)\b/)
+   if(file==='mobile-competition-readiness.e2e.ts'){
+    expect(matching[0].run).toBe("npx playwright test tests/e2e/mobile-competition-readiness.e2e.ts --project=mobile-chrome --project=mobile-webkit --grep-invert 'schedule requests:' --output=.next/competitions-results")
+    expect(matching[0].run).not.toMatch(/--(?:grep\s|shard|workers|retries|timeout)\b/)
+   }else expect(matching[0].run).not.toMatch(/--(?:grep|grep-invert|shard|workers)\b/)
    expect(matching[0].env?.PLAYWRIGHT_BASE_URL).toBe('http://127.0.0.1:'+port)
   }
   expect(steps.filter(step=>step.run==='npm run test:e2e:captain-week')).toHaveLength(1)
   expect(steps.filter(step=>step.run?.includes('node mobile/scripts/app-lock-ui-smoke.mjs'))).toHaveLength(1)
+ })
+
+ it('runs new schedule-request cases once per engine without dropping legacy readiness or adding a release gate',()=>{
+  const mobile=jobs['native-mobile-browser'],checks=mobile.steps.filter(step=>step.name==='Verify reviewed schedule-change requests')
+  expect(checks).toHaveLength(1);expect(checks[0].if).toBe("matrix.suite == 'coach-assessment' && (matrix.project == 'mobile-chrome' || matrix.tournament_event_day == true)")
+  expect(checks[0].run).toBe("npx playwright test tests/e2e/mobile-competition-readiness.e2e.ts --project=${{ matrix.project }} --grep 'schedule requests:' --workers=1 --output=.next/schedule-request-results --reporter=list,github")
+  expect(checks[0].run).not.toMatch(/--(?:grep-invert|shard|retries|timeout)\b/);expect(checks[0]['continue-on-error']).toBeUndefined()
+  expect(checks[0].env).toEqual({PLAYWRIGHT_BASE_URL:'http://127.0.0.1:4265'})
+  expect(mobile.strategy?.matrix.include.filter(row=>row.suite==='coach-assessment'&&(row.project==='mobile-chrome'||row.tournament_event_day===true)).map(row=>[row.name,row.project,row.browsers])).toEqual([
+   ['Native Coach assessments (Chromium)','mobile-chrome','chromium'],['Native Coach assessments (WebKit 3/3)','mobile-webkit','webkit'],
+  ])
+  const artifacts=mobile.steps.find(step=>step.name==='Save synthetic assessment UI fixtures')
+  expect(artifacts?.with?.path).toBe('.next/coach-assessment-results/**/*.png\n.next/tournament-event-day-results/**/*.png\n.next/schedule-request-results/**/*.png\n')
+  expect(artifacts?.with?.['retention-days']).toBe(3)
+  expect(Object.values(jobs).reduce((count,job)=>count+(job.strategy?.matrix.include.length??1),0)).toBe(20)
  })
 
  it('keeps complete tournament coverage in complementary existing jobs without adding a release gate',()=>{

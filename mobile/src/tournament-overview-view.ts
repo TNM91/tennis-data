@@ -11,6 +11,7 @@ import type {TournamentCourtReturn,TournamentCourtState} from '../../lib/native-
 import {mountTournamentCourts,newTournamentCourtState,restoreTournamentCourt} from './tournament-courts-view'
 import {openScheduleAcknowledgement} from './schedule-acknowledgement-view'
 import {tournamentConfirmationStates} from '../../lib/native-tournament-confirmations'
+import {openScheduleRequests} from './schedule-requests-view'
 
 function checkedAtLabel(snapshot:TournamentOverview){
  try{return new Intl.DateTimeFormat('en-US',{timeZone:snapshot.zone,month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}).format(new Date(snapshot.checkedAt))}catch{return snapshot.checkedAt}
@@ -21,12 +22,13 @@ export function openTournamentOverview(client:SupabaseClient,owner:string,event:
  let disposed=false,busy=false,snapshot:TournamentOverview|null=null,notice='',phase='all',query='',division='all',visibleLimit=50,attentionLimit=6,filtersOpen=false
  let readiness:ReturnType<typeof openTournamentEntryReadiness>|null=null
  let confirmation:ReturnType<typeof openScheduleAcknowledgement>|null=null
+ let requests:ReturnType<typeof openScheduleRequests>|null=null
  let mode:'matches'|'courts'=initialCourt?'courts':'matches',restoreCourt=initialCourt??null
  const courtState:TournamentCourtState=initialCourt?{...initialCourt,expanded:{...initialCourt.expanded}}:newTournamentCourtState()
  const active=()=>!disposed&&current()
- const dispose=(target?:TournamentOverviewTarget)=>{if(disposed)return;disposed=true;confirmation?.dispose();confirmation=null;readiness?.dispose();readiness=null;snapshot=null;dialog.remove();closed(target);if(!target&&current()&&trigger.isConnected)trigger.focus({preventScroll:true})}
- const live=(button:HTMLElement)=>active()&&!readiness?.isOpen()&&!confirmation?.isOpen()&&!busy&&button.isConnected&&dialog.contains(button)&&!(button as HTMLButtonElement).disabled&&!button.closest<HTMLElement>('[data-overview-row]')?.hidden
- const back=()=>{if(confirmation?.isOpen())return confirmation.back();if(readiness?.isOpen())return readiness.back();dispose();return true}
+ const dispose=(target?:TournamentOverviewTarget)=>{if(disposed)return;disposed=true;requests?.dispose();requests=null;confirmation?.dispose();confirmation=null;readiness?.dispose();readiness=null;snapshot=null;dialog.remove();closed(target);if(!target&&current()&&trigger.isConnected)trigger.focus({preventScroll:true})}
+ const live=(button:HTMLElement)=>active()&&!readiness?.isOpen()&&!confirmation?.isOpen()&&!requests?.isOpen()&&!busy&&button.isConnected&&dialog.contains(button)&&!(button as HTMLButtonElement).disabled&&!button.closest<HTMLElement>('[data-overview-row]')?.hidden
+ const back=()=>{if(requests?.isOpen())return requests.back();if(confirmation?.isOpen())return confirmation.back();if(readiness?.isOpen())return readiness.back();dispose();return true}
  async function fetchSnapshot(includeEntries=true){
   const session=await scenarioOwner(client,owner,active)
   const response=await send({url:'https://www.tenaceiq.com/api/mobile/first-party/tournaments/operations?'+new URLSearchParams({event,overview:'1'}),method:'GET',headers:{Authorization:'Bearer '+session.access_token,'Cache-Control':'no-store',...(includeEntries?{'X-TenAceIQ-Tournament-Entries':'1','X-TenAceIQ-Tournament-Confirmations':'1'}:{})},responseType:'json',disableRedirects:true,webFetchExtra:{cache:'no-store'},connectTimeout:12000,readTimeout:30000})
@@ -108,11 +110,20 @@ export function openTournamentOverview(client:SupabaseClient,owner:string,event:
    progress.innerHTML=`<h4>Schedule confirmations</h4><p class="rating-context">Scheduled matches awaiting play · per player or pair</p>${groups.length?`<dl>${Object.entries(tournamentConfirmationStates).map(([state,label])=>`<div><dt>${html(label)}</dt><dd>${groups.filter(g=>g.state===state).length}</dd></div>`).join('')}</dl><p class="rating-context">A confirmation means the schedule was seen. Availability and check-in are separate.</p>`:'<p>No complete, resolved schedules awaiting play. Matches already called or on court are excluded.</p>'}`
   }
   section.querySelector('h3')?.insertAdjacentElement('afterend',progress)
+  const requestButton=document.createElement('button');requestButton.type='button';requestButton.className='secondary';requestButton.dataset.overviewRequests='';requestButton.textContent='Review schedule change requests';requestButton.disabled=busy
+  progress.insertAdjacentElement('afterend',requestButton)
+  requestButton.onclick=()=>{
+   if(!live(requestButton)||!snapshot)return
+   requests=openScheduleRequests(client,owner,'tournament',event,active,send,requestButton,{queue:true,returnLabel:'Back to all divisions',onClose:()=>{requests=null},onSchedule:resource=>{
+    requests=null;if(!active()||!snapshot)return;const [division,match]=resource.split(':');const selected=snapshot.divisions.find(d=>d.id===division)?.matches.find(m=>m.id===match)
+    if(selected)dispose({kind:'schedule',division,match,revision:snapshot.revision})
+   }})
+  }
   section.querySelectorAll<HTMLButtonElement>('[data-tournament-attention-open]').forEach(button=>{button.onclick=()=>{if(!live(button)||!snapshot)return;const item=tournamentAttention(snapshot).find(item=>item.key===button.dataset.tournamentAttentionOpen);if(item?.target.kind==='entry-readiness')openEntries(button,item.target.issue,item.target.division);else if(item?.target.kind==='confirmation')openConfirmation(button,item.target,item.key);else if(item)dispose(item.target)}})
   section.querySelector<HTMLButtonElement>('[data-attention-more]')?.addEventListener('click',event=>{if(!live(event.currentTarget as HTMLElement))return;const next=attentionLimit;attentionLimit+=10;renderAttention();const control=dialog.querySelectorAll<HTMLElement>('[data-tournament-attention-open]')[next];control?.focus({preventScroll:true});control?.scrollIntoView({block:'nearest'})})
  }
  async function load(returnKey?:string){
-  if(!active()||busy||readiness?.isOpen()||confirmation?.isOpen())return
+  if(!active()||busy||readiness?.isOpen()||confirmation?.isOpen()||requests?.isOpen())return
   const filters=dialog.querySelector<HTMLDetailsElement>('[data-overview-filters]');if(filters)filtersOpen=filters.open
   busy=true;snapshot=null;notice='Checking all divisions…';render()
   try{

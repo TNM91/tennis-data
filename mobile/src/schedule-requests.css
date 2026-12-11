@@ -1,0 +1,17 @@
+.schedule-request-dialog .schedule-request-current{display:grid;gap:.4rem;padding:.85rem 0;margin-bottom:.8rem;border-bottom:1px solid var(--premium-line,#365785)}
+.schedule-request-dialog .schedule-request-current span,.schedule-request-dialog .rating-context{color:var(--shell-copy-muted,#b5c8e1)}
+.schedule-request-dialog form,.schedule-request-dialog label{display:grid;gap:.65rem}
+.schedule-request-dialog form{gap:1rem;margin-top:1rem}
+.schedule-request-dialog textarea,.schedule-request-dialog input{box-sizing:border-box;width:100%;min-width:0;min-height:44px;font:inherit;color:inherit;background:var(--native-inset,#07182b);border:1px solid var(--premium-line,#365785);border-radius:12px;padding:.75rem}
+.schedule-request-dialog textarea{resize:vertical}
+.schedule-request-dialog button{min-height:44px;white-space:normal;overflow-wrap:anywhere}
+.schedule-request-dialog .schedule-request-list{list-style:none;padding:0}
+.schedule-request-dialog .schedule-request-row{background:transparent;border:0;border-bottom:1px solid var(--premium-line,#365785);border-radius:0;padding:1rem 0;display:grid;gap:.6rem}
+.schedule-request-dialog .schedule-request-row p{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}
+.schedule-request-dialog .schedule-request-row-heading{display:grid;gap:.35rem}
+.schedule-request-dialog .schedule-request-row-heading span{color:var(--shell-copy-muted,#b5c8e1);font-size:.9em}
+.schedule-request-dialog .schedule-request-reply{border-left:2px solid var(--premium-lime,#b5eb46);padding-left:.8rem}
+.schedule-request-dialog .schedule-request-review{padding:1rem 0;border-top:1px solid var(--premium-line,#365785);display:grid;gap:.75rem;overflow-wrap:anywhere}
+.schedule-request-dialog .schedule-request-actions{display:flex;flex-wrap:wrap;gap:.65rem}
+.schedule-request-dialog .schedule-request-actions button{flex:1 1 11rem}
+.schedule-request-dialog{overflow-wrap:anywhere}

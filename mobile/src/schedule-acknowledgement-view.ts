@@ -8,6 +8,7 @@ import {Clipboard} from '@capacitor/clipboard'
 import {Share} from '@capacitor/share'
 import {confirmationFollowup,reviewedConfirmationFollowup,type ConfirmationFollowup} from './schedule-confirmation-followup'
 import {scheduleChangesHtml} from './schedule-changes'
+import {openScheduleRequests} from './schedule-requests-view'
 
 export type ScheduleRoundReturn={resource:string;filter:'all'|'attention';match:string}
 export type ScheduleAcknowledgementOptions={className?:string;returnLabel?:string;roundReturn?:ScheduleRoundReturn;onClose?:()=>void}
@@ -32,11 +33,13 @@ export function openScheduleAcknowledgement(client:SupabaseClient,owner:string,s
  let filter:'all'|'needed'|'unlinked'|'confirmed'='all',draft:ConfirmationFollowup|null=null
  let followupReturn:{resource:string;name:string;scroll:number}|null=null
  let historyOpen=false,historyResource=''
+ let requests:ReturnType<typeof openScheduleRequests>|null=null
  const active=()=>!disposed&&current(),focus=()=>{dialog.scrollTop=0;dialog.querySelector<HTMLElement>('h2')?.focus({preventScroll:true})}
- const liveControl=(control:EventTarget|null)=>active()&&control instanceof HTMLButtonElement&&control.isConnected&&dialog.contains(control)&&!control.disabled
- const dispose=()=>{if(disposed)return;disposed=true;operation++;busy=false;blocking=false;data=null;updatedDetails=[];draft=null;followupReturn=null;roundReturn=null;dialog.remove();if(current()&&trigger.isConnected)trigger.focus({preventScroll:true});options.onClose?.()}
+ const liveControl=(control:EventTarget|null)=>active()&&!requests?.isOpen()&&control instanceof HTMLButtonElement&&control.isConnected&&dialog.contains(control)&&!control.disabled
+ const dispose=()=>{if(disposed)return;disposed=true;operation++;requests?.dispose();requests=null;busy=false;blocking=false;data=null;updatedDetails=[];draft=null;followupReturn=null;roundReturn=null;dialog.remove();if(current()&&trigger.isConnected)trigger.focus({preventScroll:true});options.onClose?.()}
  const back=()=>{
   if(!active()){dispose();return true}
+  if(requests?.isOpen())return requests.back()
   if(blocking)return true
   if(busy){operation++;busy=false;data=null;updatedDetails=[];draft=null;followupReturn=null}
   if(draft){
@@ -48,7 +51,7 @@ export function openScheduleAcknowledgement(client:SupabaseClient,owner:string,s
   return true
  }
  function reviewSchedule(match:string){
-  if(!active()||busy||!onReviewMatch)return
+  if(!active()||busy||requests?.isOpen()||!onReviewMatch)return
   const returning=initialResource.startsWith('round:')?{resource:initialResource,filter:roundFilter,match}:undefined
   dispose();onReviewMatch(match,returning)
  }
@@ -74,7 +77,7 @@ export function openScheduleAcknowledgement(client:SupabaseClient,owner:string,s
   return readScheduleAcknowledgement(response.data.confirmation,owner,source,readResource)
  }
  async function load(expected?:string){
-  if(!active()||busy)return
+  if(!active()||busy||requests?.isOpen())return
   const previous=data,readResource=resource,attempt=++operation,valid=()=>active()&&operation===attempt&&resource===readResource
   busy=true;blocking=!!expected;failed=false;draft=null;followupReturn=null;notice=expected?'Saving your confirmation…':'Checking the current schedule…';render()
   try{
@@ -124,7 +127,7 @@ export function openScheduleAcknowledgement(client:SupabaseClient,owner:string,s
    ${s.court===''&&!terminal?'<p>Court assignment needed. Review the schedule before asking for confirmations.</p>':''}
    ${scheduleChangesHtml(item.changes)}${!terminal?`<p>${!item.open?'Confirmation is unavailable while the schedule is incomplete or closed.':!item.canAcknowledge?'Review the confirmations from your linked players or entry contacts.':item.acknowledged?'You have confirmed these schedule details.':item.previouslyAcknowledged?'These details changed since your last confirmation. Review the current time and location.':'Review the time and location, then confirm that you have seen these details.'}</p>`:''}
    <p>${terminal?'Update any saved external calendar event separately.':'This confirms the schedule only. Your RSVP, availability, lineup and score stay unchanged. Update any saved external calendar event separately.'}</p>
-   ${item.canAcknowledge&&item.open&&!item.acknowledged?`<button type="button" data-ack-confirm ${busy||uncertain?'disabled':''}>Confirm these details</button>`:''}${item.manager&&source==='league'&&!item.open&&!terminal&&onReviewMatch?'<button type="button" class="secondary" data-ack-schedule>Review match schedule</button>':''}${item.manager&&source==='tournament'&&!terminal&&onReviewMatch?'<button type="button" class="secondary" data-ack-schedule>Open match</button>':''}${item.manager&&!terminal?groups(item):''}`
+   ${item.canAcknowledge&&item.open&&!item.acknowledged?`<button type="button" data-ack-confirm ${busy||uncertain?'disabled':''}>Confirm these details</button>`:''}${source!=='practice'&&(item.manager||item.canAcknowledge)?`<button type="button" class="secondary" data-ack-requests ${busy||uncertain?'disabled':''}>${item.manager?'Review schedule requests':item.open?'Request a schedule change':'View schedule requests'}</button>`:''}${item.manager&&source==='league'&&!item.open&&!terminal&&onReviewMatch?'<button type="button" class="secondary" data-ack-schedule>Review match schedule</button>':''}${item.manager&&source==='tournament'&&!terminal&&onReviewMatch?'<button type="button" class="secondary" data-ack-schedule>Open match</button>':''}${item.manager&&!terminal?groups(item):''}`
  }
  function round(item:RoundAcknowledgements){
   if(!item.round.length)return `<p>${html(item.title)}</p><p>No upcoming published matches were found.</p>`
@@ -179,6 +182,10 @@ export function openScheduleAcknowledgement(client:SupabaseClient,owner:string,s
    followupReturn={resource,name:prepared.name,scroll:dialog.scrollTop};draft=prepared;notice='';render();focus()
   }})
   dialog.querySelector('[data-ack-confirm]')?.addEventListener('click',event=>{if(liveControl(event.currentTarget)&&data&&!('round' in data)&&!busy&&!uncertain)void load(data.revision)})
+  dialog.querySelector('[data-ack-requests]')?.addEventListener('click',event=>{
+   if(!liveControl(event.currentTarget)||busy||uncertain||!data||'round' in data||source==='practice')return
+   requests=openScheduleRequests(client,owner,source,resource,active,send,event.currentTarget as HTMLElement,{returnLabel:'Back to confirmations',onClose:()=>{requests=null},...(data.manager&&onReviewMatch?{onSchedule:(match:string)=>reviewSchedule(match)}:{})})
+  })
   dialog.querySelectorAll<HTMLButtonElement>('[data-ack-match]').forEach(button=>{button.disabled=busy;button.onclick=()=>{
    if(!active()||busy||!button.isConnected||!dialog.contains(button)||!data||!('round' in data))return
    const match=data.round[Number(button.dataset.ackMatch)];if(!match)return

@@ -17,6 +17,7 @@ import {leaguePrioritiesHtml,bindLeaguePriorities} from './league-priorities'
 import {loadLeagueConfirmations,emptyLeagueConfirmationView,type LeagueConfirmationView} from './league-confirmations'
 import {readLeaguePlayerConfirmation} from './tournament-player-confirmation'
 import {scheduleChangesHtml} from './schedule-changes'
+import {openScheduleRequests} from './schedule-requests-view'
 import type {ScheduleAcknowledgement} from '../../lib/native-schedule-acknowledgement'
 import type {RoundAcknowledgements} from '../../lib/native-schedule-acknowledgement'
 import {leagueRoundReadinessHtml} from './league-round-readiness'
@@ -38,7 +39,7 @@ import type {CalendarScorecardSeed} from './personal-match-data'
 import {openLevelUp} from './level-up-view'
 import './match-day.css'
 type View='home'|'fixtures'|'results'|'standings'|'participants'
-type ReturnPosition={scroll:number}&({target:'league'|'league-entry'|'match-day'|'attention-scorecard'|'confirmation';id:string}|{target:'registration'|'entry-requests'|'entry-contacts'|'score-queue'}|{target:'round-readiness';round:ScheduleRoundReturn})
+type ReturnPosition={scroll:number}&({target:'league'|'league-entry'|'match-day'|'attention-scorecard'|'confirmation'|'schedule-requests';id:string}|{target:'registration'|'entry-requests'|'entry-contacts'|'score-queue'}|{target:'round-readiness';round:ScheduleRoundReturn})
 const stateLabel=(v:string)=>(({draft:'Draft',registration_open:'Registration open',active:'In season',completed:'Completed',archived:'Past season'} as Record<string,string>)[v]||v.replaceAll('_',' '))
 export function competitionCardsHtml(snapshot:CompetitionSnapshot){
  return snapshot.leagues.length?'<div class="competition-cards">'+snapshot.leagues.map((l,i)=>{
@@ -90,6 +91,7 @@ export function openCompetitions(client:SupabaseClient,owner:string,current:()=>
  let decisions:ReturnType<typeof openLeagueDecisions>|null=null
  let entryContacts:ReturnType<typeof openLeagueEntryContacts>|null=null
  let acknowledgement:ReturnType<typeof openScheduleAcknowledgement>|null=null
+ let scheduleRequests:ReturnType<typeof openScheduleRequests>|null=null
  let delay:ReturnType<typeof openWeatherDelay>|null=null
  let samples:ReturnType<typeof openSandboxEntries>|null=null
  let scheduler:ReturnType<typeof openLeagueSchedule>|null=null
@@ -99,8 +101,8 @@ export function openCompetitions(client:SupabaseClient,owner:string,current:()=>
  let tournaments:ReturnType<typeof openTournaments>|null=null
  let courtDesk:ReturnType<typeof openCaptainCourtScores>|null=null
  const active=()=>!disposed&&current()
- const scoreActionsActive=()=>active()&&!busy&&!official&&![samples,scores,scheduler,acknowledgement,delay,teamEvidence,entry,decisions,entryContacts,tournaments,courtDesk].some(tool=>tool?.isOpen())
- const dispose=()=>{if(disposed)return;disposed=true;version++;entryContacts?.dispose();entryContacts=null;samples?.dispose();samples=null;acknowledgement?.dispose();acknowledgement=null;delay?.dispose();delay=null;resultPractice?.dispose();resultPractice=null;official?.remove();official=null;scores?.dispose();scores=null;scheduler?.dispose();scheduler=null;courtDesk?.dispose();courtDesk=null;teamEvidence?.dispose();teamEvidence=null;tournaments?.dispose();tournaments=null;entry?.dispose();entry=null;decisions?.dispose();decisions=null;snapshot=null;dialog.remove();if(current()&&previous?.isConnected)previous.focus({preventScroll:true})}
+ const scoreActionsActive=()=>active()&&!busy&&!official&&![samples,scores,scheduler,acknowledgement,scheduleRequests,delay,teamEvidence,entry,decisions,entryContacts,tournaments,courtDesk].some(tool=>tool?.isOpen())
+ const dispose=()=>{if(disposed)return;disposed=true;version++;scheduleRequests?.dispose();scheduleRequests=null;entryContacts?.dispose();entryContacts=null;samples?.dispose();samples=null;acknowledgement?.dispose();acknowledgement=null;delay?.dispose();delay=null;resultPractice?.dispose();resultPractice=null;official?.remove();official=null;scores?.dispose();scores=null;scheduler?.dispose();scheduler=null;courtDesk?.dispose();courtDesk=null;teamEvidence?.dispose();teamEvidence=null;tournaments?.dispose();tournaments=null;entry?.dispose();entry=null;decisions?.dispose();decisions=null;snapshot=null;dialog.remove();if(current()&&previous?.isConnected)previous.focus({preventScroll:true})}
  const focus=()=>((selected?dialog.querySelector<HTMLElement>('[data-competition-content] h3'):null)??dialog.querySelector<HTMLElement>('h2'))?.focus({preventScroll:true})
  function returnToPriorities(){
   if(!scoreActionsActive()||!priorityMatchReturn)return
@@ -111,6 +113,7 @@ export function openCompetitions(client:SupabaseClient,owner:string,current:()=>
  const back=()=>{
   if(!active()){dispose();return true}
   if(samples?.isOpen())return samples.back()
+  if(scheduleRequests?.isOpen())return scheduleRequests.back()
   if(acknowledgement?.isOpen())return acknowledgement.back()
   if(delay?.isOpen())return delay.back()
   if(resultPractice?.isOpen()){resultPractice.back();return true}
@@ -253,13 +256,14 @@ export function openCompetitions(client:SupabaseClient,owner:string,current:()=>
    render();focus()
   }})
   const openSchedule=(button:HTMLButtonElement,id='',manage=false,postpone=false,round?:ScheduleRoundReturn,priority?:ReturnPosition)=>{
-   if((!canSchedule&&!(id&&canPostpone))||!active()||busy||!selected||scheduler?.isOpen())return
+   if((!canSchedule&&!(id&&canPostpone))||!active()||busy||!selected||scheduler?.isOpen()||scheduleRequests?.isOpen())return
    const leagueId=selected,openedVersion=version
    scheduler=openLeagueSchedule(client,owner,active,selected,(saved,refresh)=>{
     scheduler=null
     if(!active()||selected!==leagueId||version!==openedVersion)return
     if(priority){
      if(saved||refresh)void load(priority)
+     else if(priority.target==='schedule-requests'&&button.isConnected)button.click()
      else restoreListFocus(dialog,button,priority.scroll)
     }else if(round){
      if(saved||refresh){view='home';void load({target:'round-readiness',round,scroll:0})}
@@ -291,6 +295,14 @@ export function openCompetitions(client:SupabaseClient,owner:string,current:()=>
    })}})
   }
   dialog.querySelector<HTMLButtonElement>('[data-competition-round-ack]')?.addEventListener('click',click=>openAcknowledgement(click.currentTarget as HTMLButtonElement,'round:'+selected))
+  dialog.querySelector<HTMLButtonElement>('[data-league-priority="schedule-requests"]')?.addEventListener('click',event=>{
+   const button=event.currentTarget as HTMLButtonElement
+   if(!scoreActionsActive()||!canSchedule||!selected.startsWith('tiq-native-league-')||!button.isConnected||!dialog.contains(button)||button.disabled)return
+   const leagueId=selected,openedVersion=version,valid=()=>active()&&selected===leagueId&&version===openedVersion
+   scheduleRequests=openScheduleRequests(client,owner,'league',selected,valid,send??operationsSend,button,{queue:true,returnLabel:'Back to priorities',onClose:()=>{scheduleRequests=null},onSchedule:match=>{
+    scheduleRequests=null;if(valid())openSchedule(button,match,false,false,undefined,{target:'schedule-requests',id:match,scroll:dialog.scrollTop})
+   }})
+  })
   dialog.querySelectorAll<HTMLButtonElement>('[data-league-confirmation]').forEach(button=>{button.onclick=()=>{
    const id=button.dataset.leagueConfirmation
    if(id&&confirmations?.round.some(match=>match.resource===id))openAcknowledgement(button,id,undefined,{target:'confirmation',id,scroll:dialog.scrollTop})
@@ -537,12 +549,14 @@ export function openCompetitions(client:SupabaseClient,owner:string,current:()=>
     returning?.target==='attention-scorecard'?leagueAttentionReturnTarget(dialog,returning.id):
     returning?.target==='match-day'?dialog.querySelector<HTMLElement>('[data-competition-match-day="'+CSS.escape(returning.id)+'"]')??dialog.querySelector<HTMLElement>('[data-competition-schedule-match="'+CSS.escape(returning.id)+'"]'):
     returning?.target==='score-queue'?dialog.querySelector<HTMLElement>('[data-competition-score-queue]')??dialog.querySelector<HTMLElement>('[data-score-review-summary]'):
+    returning?.target==='schedule-requests'?dialog.querySelector<HTMLElement>('[data-league-priority="schedule-requests"]'):
     returning?.target==='entry-requests'?dialog.querySelector<HTMLElement>('[data-competition-decisions]'):
     returning?.target==='entry-contacts'?dialog.querySelector<HTMLElement>('[data-competition-entry-contacts]'):
     returning?.target==='registration'?dialog.querySelector<HTMLElement>('[data-competition-entry]'):
     returning?.target==='league-entry'?dialog.querySelector<HTMLElement>('[data-competition-league-entry="'+index+'"]')||leagueOpener:leagueOpener
    if(notice)dialog.querySelector<HTMLElement>('[data-competition-notice]')?.focus()
    else if(returningRound&&opener instanceof HTMLButtonElement)opener.click()
+   else if(returning?.target==='schedule-requests'&&opener instanceof HTMLButtonElement)opener.click()
    else if(opener&&returning){if(opener.matches('[data-competition-schedule-match]'))opener.tabIndex=-1;restoreListFocus(dialog,opener,returning.scroll)}
    else if(calendarMatchId&&view==='fixtures'){
     if(calendarEntry?.fromUpdates){
