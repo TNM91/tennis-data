@@ -3936,3 +3936,50 @@ body.native-chat-conversation .chat-room-options-panel {
  body[data-screen="teams"]:not(.native-chat-conversation) .chat-organized-row { background:var(--premium-surface); }
  body.native-chat-conversation .chat-room-options-panel { background:var(--premium-inset); }
 }
+
+/* Competition feedback keeps the same material and hierarchy as match cards. */
+.competitions-dialog .competition-feedback {
+ display:grid;grid-template-columns:44px minmax(0,1fr);align-items:start;gap:14px;
+ min-inline-size:0;margin-block:16px;padding:20px 16px;border:1px solid var(--premium-line);
+ border-radius:var(--premium-panel-radius);background:var(--premium-card);background-color:var(--premium-surface);
+ box-shadow:inset 0 1px #c4d3ec14;
+}
+.competitions-dialog :is(.competition-feedback-icon,.competition-receipt-icon) {
+ display:grid;place-items:center;inline-size:44px;block-size:44px;flex:none;
+ border:1px solid var(--premium-line);border-radius:12px;background:var(--premium-inset);color:var(--premium-ice);
+}
+.competitions-dialog .competition-feedback-copy { min-inline-size:0; }
+.competitions-dialog .competition-feedback-copy :is(h3,h4,p) { margin:0!important;overflow-wrap:anywhere; }
+.competitions-dialog .competition-feedback-copy :is(h3,h4) { font-size:1.0625rem;line-height:1.35;letter-spacing:-.025em; }
+.competitions-dialog .competition-feedback-copy p { color:var(--premium-copy);font-size:.875rem;line-height:1.6; }
+.competitions-dialog .competition-feedback-copy :is(h3,h4)+p { margin-block-start:8px!important; }
+.competitions-dialog .competition-feedback-actions { grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px; }
+.competitions-dialog .competition-feedback-actions>button { min-block-size:44px;max-inline-size:100%;margin:0!important;white-space:normal; }
+.competitions-dialog .competition-load-notice { align-items:center;min-block-size:116px; }
+.competitions-dialog .competition-load-notice .competition-feedback-copy p { color:var(--premium-white);font-weight:600; }
+.competitions-dialog .competition-load-notice[data-feedback="error"] { border-inline-start:3px solid #d9b477; }
+.competitions-dialog .competition-load-notice[data-feedback="error"] .competition-feedback-icon { border-color:#726042;color:#f6d6a6; }
+.competitions-dialog :is([data-competition-notice],[data-tournament-notice]):empty { margin:0;padding:0;border:0; }
+.league-entry-dialog .entry-receipts article:has(.competition-receipt-icon) { display:grid;grid-template-columns:44px minmax(0,1fr);column-gap:14px;row-gap:8px; }
+.league-entry-dialog .entry-receipts article>.competition-receipt-icon { grid-column:1;grid-row:1/span 3; }
+.league-entry-dialog .entry-receipts article:has(.competition-receipt-icon)>:not(.competition-receipt-icon) { grid-column:2;min-inline-size:0; }
+.league-entry-dialog .entry-receipts article:has(.competition-receipt-icon)>strong { font-size:1.125rem;line-height:1.4; }
+.league-entry-dialog [data-entry-state="waitlisted"] .entry-state { border-color:#8b7f57;background:#3c3c2d;color:#f3dfa5; }
+.league-entry-dialog [data-entry-state="withdrawn"] .entry-state { border-color:#8d6b78;background:#3a2c3a;color:#f5d0dc; }
+.competitions-dialog :is([data-entry-notice],[data-registration-notice]):not(:empty) {
+ margin-block:16px;padding:12px 14px;border:1px solid var(--premium-line);border-inline-start:3px solid var(--premium-royal-line);
+ border-radius:var(--premium-control-radius);background:var(--premium-inset);color:var(--premium-white);font-size:.875rem;line-height:1.6;overflow-wrap:anywhere;
+}
+.competitions-dialog :is([data-entry-notice],[data-registration-notice])[role="alert"]:not(:empty) { border-inline-start-color:#d9b477; }
+.competitions-dialog :is([data-entry-notice],[data-registration-notice]):empty { margin:0;padding:0;border:0; }
+@media(max-width:360px) {
+ .competitions-dialog .competition-feedback { grid-template-columns:36px minmax(0,1fr);gap:12px;padding:18px 12px; }
+ .competitions-dialog .competition-feedback-icon { inline-size:36px;block-size:36px;border-radius:10px; }
+ .competitions-dialog .competition-feedback-actions>button { inline-size:100%; }
+ .league-entry-dialog .entry-receipts article:has(.competition-receipt-icon) { grid-template-columns:minmax(0,1fr); }
+ .league-entry-dialog .entry-receipts article>.competition-receipt-icon,
+ .league-entry-dialog .entry-receipts article:has(.competition-receipt-icon)>:not(.competition-receipt-icon) { grid-column:1;grid-row:auto; }
+}
+@media(prefers-reduced-transparency:reduce) {
+ .competitions-dialog .competition-feedback { background:var(--premium-surface); }
+}

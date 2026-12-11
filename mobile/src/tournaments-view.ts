@@ -16,12 +16,13 @@ import {html} from './match-details'
 import {bindTournamentStandingsFinder,emptyTournamentStandingFilters,tournamentStandingsHtml,type TournamentStandingFilters} from './tournament-standings-finder'
 import {restoreLeagueEvidenceFocus as restoreListFocus} from './league-evidence-dialog'
 import {emptyTournamentMatchFilters,filterTournamentMatches,tournamentMatchFiltersHtml,tournamentViewMatches,tournamentEntrantMatches,tournamentCourtLabel,tournamentDrawRoundLabel,tournamentScheduleDay,tournamentScheduleTime,type TournamentMatchFilters,type TournamentMatchView} from './tournament-match-filters'
+import {competitionEmptyHtml,competitionLoadNoticeHtml} from './competition-feedback'
 type View='home'|'draw'|'schedule'|'results'|'standings'
 type Entrant=Pick<TournamentStanding,'name'|'group'>
 const status=(t:TournamentSummary)=>t.status==='open'&&t.registrationClosed?'Registration closed':({open:'Registration open',scheduled:'Scheduled',completed:'Completed'})[t.status]
 export function tournamentCardsHtml(tournaments:TournamentSummary[],event?:TournamentSummary){
  const division=Boolean(event)
- if(!tournaments.length)return '<div class="competition-empty"><h3>No public '+(division?'divisions':'tournaments')+' found</h3><p>'+(division?'The organizer has not published a division yet.':'Published tournaments will appear here.')+'</p></div>'
+ if(!tournaments.length)return competitionEmptyHtml({icon:'tournaments',heading:'h3',title:'No public '+(division?'divisions':'tournaments')+' found',detail:division?'The organizer has not published a division yet. Refresh to check for updates.':'Published tournaments will appear here. Search by name or refresh to check again.'})
  return '<div class="competition-cards">'+tournaments.map((t,i)=>{
   const deadline=!division&&t.status==='open'&&!t.registrationClosed?t.details.registrationClosesOn:undefined
   const date=event&&(!t.date||t.date===event.date)?'':formatTournamentEventDate(t.date,true)
@@ -75,7 +76,7 @@ export function tournamentEntrantDetailHtml(d:TournamentDetail,entrant:Entrant){
 export function tournamentDetailHtml(d:TournamentDetail,view:View,filters:TournamentMatchFilters=emptyTournamentMatchFilters(),standingFilters:TournamentStandingFilters=emptyTournamentStandingFilters()){
  const t=d.active||d.root,e=t.details
  if(!d.active)return '<h3 tabindex="-1">Divisions</h3>'+tournamentCardsHtml(d.divisions,d.root)+(d.moreDivisions?'<p class="rating-context">Showing the first 20 public divisions.</p>':'')
- if(view==='home'&&d.drawNotice)return '<h3 tabindex="-1">'+html(t.formatLabel)+'</h3><p>'+html(d.drawNotice)+'</p>'
+ if(view==='home'&&d.drawNotice)return '<h3 tabindex="-1">'+html(t.formatLabel)+'</h3>'+competitionEmptyHtml({icon:'tournaments',title:'Draw details unavailable',detail:d.drawNotice})
  if(view==='home'){
   const zone=e.timeZone||d.root.details.timeZone
   const now=competitionScheduleClock(zone||'UTC')
@@ -87,7 +88,7 @@ export function tournamentDetailHtml(d:TournamentDetail,view:View,filters:Tourna
   const preview=next?`<h4>Coming up</h4><p class="league-finder-context">${zone?`Times use ${html(zone)}.`:'Time zone not published.'}</p>${matchHtml(next,'preview')}`:''
   return '<h3 tabindex="-1">'+html(t.formatLabel)+'</h3><div class="competition-metrics">'+[[d.entrants,'Entrants'],[d.matches.length,'Matches'],[d.matches.filter(m=>m.winner).length,'Results']].map(([n,label])=>'<div><strong>'+n+'</strong><span>'+label+'</span></div>').join('')+'</div>'+preview+'<p>'+html(e.formatSummary||'Follow the published draw, scheduled courts and recorded results.')+'</p>'+(t.registrationClosed?'<p>Registration has closed.</p>':'')+(e.registrationClosesOn?'<p>Registration deadline: '+html(formatTournamentEventDate(e.registrationClosesOn,true))+'</p>':'')+(e.venueName?'<p>'+html(e.venueName)+'</p>':'')+(e.venueAddress?'<p>'+html(e.venueAddress)+'</p>':'')+(e.directorName?'<p>Tournament director: '+html(e.directorName)+'</p>':'')
  }
- if(d.drawNotice)return '<h3 tabindex="-1">Draw details</h3><p>'+html(d.drawNotice)+'</p>'
+ if(d.drawNotice)return '<h3 tabindex="-1">Draw details</h3>'+competitionEmptyHtml({icon:'tournaments',title:'Draw details unavailable',detail:d.drawNotice})
  if(view==='standings')return tournamentStandingsHtml(d,standingFilters)
  const matches=filterTournamentMatches(d.matches,view,filters),total=tournamentViewMatches(d.matches,view).length
  const cards=view==='results'?matches.map(match=>matchHtml(match)).join(''):competitionMatchGroupsHtml(matches,
@@ -96,7 +97,7 @@ export function tournamentDetailHtml(d:TournamentDetail,view:View,filters:Tourna
   match=>matchHtml(match,view),
  )
  const empty=total?competitionMatchFilterEmptyHtml(view)
-  : `<p>${{draw:'The draw has not been published.',schedule:'Court assignments have not been published.',results:'No results have been recorded.'}[view]}</p>`
+  : competitionEmptyHtml({icon:view==='schedule'?'calendar':'tournaments',title:{draw:'The draw has not been published.',schedule:'Court assignments have not been published.',results:'No results have been recorded.'}[view],detail:view==='results'?'Recorded results will appear here after matches are completed. Check Schedule for published matches.':'The organizer will publish these details when they are ready. Check Overview for event information.',actions:`<button type="button" class="secondary" data-tournament-view="${view==='results'?'schedule':'home'}">${view==='results'?'View schedule':'Event overview'}</button>`})
  return '<h3 tabindex="-1">'+({draw:'Draw',schedule:'Schedule',results:'Results'})[view]+'</h3>'+(view==='schedule'?'<p class="league-finder-context">Published court assignments · '+html(e.timeZone||'Time zone not published')+'. Check the desk for live court calls.</p>':'')+(total?tournamentMatchFiltersHtml(d.matches,view,filters,matches.length>0)+'<p class="tournament-filter-status" tabindex="-1" role="status" data-tournament-filter-status>'+matches.length+' of '+total+' '+(total===1?'match':'matches')+' · selected division</p>':'')+(matches.length?cards:empty)
 
 }
@@ -141,7 +142,7 @@ export function openTournaments(client:SupabaseClient,owner:string,current:()=>b
   dialog.innerHTML=toolbar+(entrant?'<p class="tournament-entrant-context">'+html(t?.name||'Tournament')+'</p>':selected?'<div class="competition-hero'+(compactDetail?' competition-hero-compact':'')+'"><small>'+html(t?(t.isEvent?'TiQ tournament event':t.entrantType==='teams'?'TiQ team tournament':'TiQ player tournament'):'TiQ tournaments')+'</small><h2 tabindex="-1">'+html(t?.name||'Tournaments')+'</h2>'+(t?'<p>'+html([formatTournamentEventDate(t.date,true),t.location,status(t)].filter(Boolean).join(' · '))+'</p>':'')+'</div>':'')+
    (!selected?competitionDirectoryHtml('tournament',query,busy,{count:snapshot?.tournaments.length,controls:firstPartyBuild?'<button type="button" class="secondary competition-entry-open" data-tournament-draft-open '+(busy?'disabled':'')+'>Tournament Desk</button>':''})+(snapshot&&!noMatches?tournamentCardsHtml(snapshot.tournaments)+(snapshot.more?'<p>Showing up to 20 recently updated tournaments. Search by name to narrow the list.</p>':''):''):
    d?(d.active&&!entrant?'<nav class="competition-tabs" aria-label="Tournament views">'+(['home','draw','schedule','results',...(d.standings.length?['standings']:[])] as View[]).map(v=>'<button type="button" class="secondary" data-tournament-view="'+v+'" aria-pressed="'+(view===v)+'">'+({home:'Overview',draw:'Draw',schedule:'Schedule',results:'Results',standings:'Standings'})[v]+'</button>').join('')+'</nav>'+(entryAvailable&&!compactDetail?competitionEntryActionHtml('tournament'):''):'')+'<div data-tournament-content>'+(entrant?tournamentEntrantDetailHtml(d,entrant):tournamentDetailHtml(d,view,matchFilters,standingFilters))+'</div>':'')+
-   '<p role="'+(notice&&!busy?'alert':'status')+'" tabindex="-1" data-tournament-notice>'+html(notice)+'</p>'+(snapshot?'<p class="competition-checked">Checked '+html(new Date(snapshot.checkedAt).toLocaleString())+' · refresh for changes.</p>':'')
+   competitionLoadNoticeHtml('tournament',notice,busy)+(snapshot?'<p class="competition-checked">Checked '+html(new Date(snapshot.checkedAt).toLocaleString())+' · refresh for changes.</p>':'')
   dialog.querySelector('[data-tournament-entry]')?.addEventListener('click',e=>{if(!active()||busy||entrant||!snapshot?.detail?.active||child?.isOpen())return;const detail=snapshot.detail;child=openTournamentEntry(client,owner,active,detail.root.isEvent?detail.root.id:'',detail.active!.id,()=>{child=null},send,e.currentTarget instanceof HTMLElement?e.currentTarget:undefined,{allowCalendar:!calendarEntry})})
   const draftOpener=dialog.querySelector<HTMLButtonElement>('[data-tournament-draft-open]')
   if(draftOpener)draftOpener.onclick=()=>{

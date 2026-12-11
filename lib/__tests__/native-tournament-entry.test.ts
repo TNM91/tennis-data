@@ -7,6 +7,16 @@ import {tournamentEntryRequest} from '../../mobile/src/tournament-entry-data'
 import {tournamentEntryHtml} from '../../mobile/src/tournament-entry-view'
 const client=(id=owner)=>({auth:{getSession:async()=>({data:{session:{user:{id},access_token:'fixture-only'}}})}} as unknown as SupabaseClient)
 const snapshot=():ReturnType<typeof tournamentEntrySnapshot>&{ok:true}=>({ok:true,...tournamentEntrySnapshot()})
+it('shows the desk waitlist or withdrawal status even when the original entry was approved',()=>{
+ for(const [deskStatus,label] of [['waitlisted','Waitlisted'],['withdrawn','Withdrawn']] as const){
+  const s=tournamentEntrySnapshot()
+  s.receipt={...tournamentReceipt(),status:'approved',deskStatus,inDraw:false}
+  const output=tournamentEntryHtml(s,tournamentDraft,false)
+  expect(output).toContain(`data-entry-state="${deskStatus}"`)
+  expect(output).toContain(`class="entry-state">${label}</span>`)
+  expect(output).not.toContain('data-entry-state="approved"')
+ }
+})
 it('requires self-rated levels, honest attestations, linked names and a different partner',()=>{const c=tournamentEntrySnapshot().context;expect(tournamentEntryCanSend(c,tournamentDraft)).toBe(true);for(const patch of [{attested:false},{partnerAttested:false},{two:'alex serve'},{one:'Changed'},{rating:null},{rating:4.2},{two:''},{partnerRating:null}])expect(tournamentEntryCanSend(c,{...tournamentDraft,...patch})).toBe(false);expect(()=>tournamentEntryDraft({...tournamentDraft,owner})).toThrow();expect(tournamentEntryCanSend({...c,paired:false},{...tournamentDraft,two:'',partnerRating:null,partnerAttested:false})).toBe(true)})
 it('binds receipts to the selected actor and division and caps organizer queues',()=>{const s=snapshot();expect(readTournamentEntrySnapshot(s,owner,'event-one','division-one')).toMatchObject({receipt:null});expect(()=>readTournamentEntrySnapshot(s,'foreign','event-one','division-one')).toThrow();expect(()=>readTournamentEntrySnapshot(s,owner,'event-one','other')).toThrow();s.queue=[tournamentReceipt()];expect(()=>readTournamentEntrySnapshot(s,owner,'event-one','division-one')).toThrow();s.context.canManage=true;expect(readTournamentEntrySnapshot(s,owner,'event-one','division-one',true).queue).toHaveLength(1);s.queue=Array.from({length:51},()=>tournamentReceipt());expect(()=>readTournamentEntrySnapshot(s,owner,'event-one','division-one',true)).toThrow()})
 it('escapes names, partner details and organizer notes in every view',()=>{const s=tournamentEntrySnapshot();s.context.name='<script>bad</script>';const d={...tournamentDraft,one:'<img src=x onerror=bad>'};expect(tournamentEntryHtml(s,d,false)).not.toContain('<img');s.receipt={...tournamentReceipt(),note:'<script>bad</script>'};expect(tournamentEntryHtml(s,d,false)).not.toContain('<script>');s.queue=[s.receipt];s.context.canManage=true;expect(tournamentEntryHtml(s,d,false,true,s.receipt.id)).toContain('Note to player');s.context.mode='director';s.receipt=null;expect(tournamentEntryHtml(s,d,false)).not.toContain('<form')})

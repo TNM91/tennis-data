@@ -3,8 +3,9 @@ import type {ScenarioSend} from './captain-scenarios-data'
 import {entryAssessment,entryCanSubmit,type EntryReview,type EntryDraft,type EntryReceipt} from '../../lib/native-league-entry-contract'
 import {leagueEntryRequest} from './league-entry-data'
 import {html} from './match-details'
+import {competitionReceiptIconHtml} from './competition-feedback'
 export const entryStatusLabel=(status:EntryReceipt['status'])=>({pending:'Awaiting organizer approval',active:'Approved',rejected:'Not approved',removed:'Entry removed'})[status]
-const receiptHtml=(e:EntryReceipt)=>'<article data-entry-state="'+e.status+'"><small>Saved entry</small><strong>'+html(e.name)+'</strong><span class="entry-state">'+html(entryStatusLabel(e.status))+'</span></article>'
+const receiptHtml=(e:EntryReceipt)=>'<article data-entry-state="'+e.status+'">'+competitionReceiptIconHtml('league')+'<small>Saved entry</small><strong>'+html(e.name)+'</strong><span class="entry-state">'+html(entryStatusLabel(e.status))+'</span></article>'
 export function entryReviewHtml(r:EntryReview,d:EntryDraft,busy=false){
  const team=r.format==='team',q=r.requirement,assessment=entryAssessment(r,d),requirements=[q.ratingLevel===null?'':q.ratingLevel.toFixed(1)+' division',q.ageDivision||'',q.mixedPairRole==='unknown'?'':q.mixedPairRole==='man'?"Men’s division":"Women’s division"].filter(Boolean)
  const hasPlayerReceipt=!team&&r.receipts.length>0

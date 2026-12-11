@@ -38,6 +38,7 @@ import {localCalendarDate} from './calendar-data'
 import type {CalendarScorecardSeed} from './personal-match-data'
 import {openLevelUp} from './level-up-view'
 import './match-day.css'
+import {competitionEmptyHtml,competitionLoadNoticeHtml} from './competition-feedback'
 type View='home'|'fixtures'|'results'|'standings'|'participants'
 type ReturnPosition={scroll:number}&({target:'league'|'league-entry'|'match-day'|'attention-scorecard'|'confirmation'|'schedule-requests';id:string}|{target:'registration'|'entry-requests'|'entry-contacts'|'score-queue'}|{target:'round-readiness';round:ScheduleRoundReturn})
 const stateLabel=(v:string)=>(({draft:'Draft',registration_open:'Registration open',active:'In season',completed:'Completed',archived:'Past season'} as Record<string,string>)[v]||v.replaceAll('_',' '))
@@ -59,14 +60,14 @@ export function competitionCardsHtml(snapshot:CompetitionSnapshot){
     ${canViewEntry?`<button type="button" class="secondary" data-competition-league-entry="${i}">View entry<span class="sr-only"> for ${name}</span><span class="app-tool-arrow" aria-hidden="true">›</span></button>`:''}
    </div>
   </article>`
- }).join('')+'</div>':'<div class="competition-empty"><h3>'+(snapshot.scope==='mine'?'No connected public leagues yet':'No public leagues found')+'</h3><p>'+(snapshot.scope==='mine'?(firstPartyBuild?'Your submitted entries and published seasons you organize will appear here.':'Your submitted entries and leagues matched to your linked player will appear here. Browse leagues to see public seasons.'):'Public TiQ league seasons will appear here when published.')+'</p>'+(snapshot.scope==='mine'?'<button type="button" data-competition-discover>Browse leagues</button>':'')+'</div>'
+ }).join('')+'</div>':competitionEmptyHtml({icon:'leagues',heading:'h3',title:snapshot.scope==='mine'?'No connected public leagues yet':'No public leagues found',detail:snapshot.scope==='mine'?(firstPartyBuild?'Your submitted entries and published seasons you organize will appear here.':'Your submitted entries and leagues matched to your linked player will appear here. Browse leagues to see public seasons.'):'Public TiQ league seasons will appear here when published. Search by name or refresh to check again.',actions:snapshot.scope==='mine'?'<button type="button" class="secondary" data-competition-discover>Browse leagues</button>':''})
 }
 export function competitionSeasonHtml(d:OfficeDetail,view:View,today?:string,filters:LeagueMatchFilters=emptyLeagueMatchFilters(),listFilters:LeagueListFilters=emptyLeagueListFilters()){
  if(view==='home'){
   const localToday=today||competitionScheduleClock(d.league.timeZone).day
   const upcoming=filterLeagueFixtures(d.fixtures,emptyLeagueMatchFilters())
    .filter(f=>leagueFixtureDay(f)>=localToday&&!['cancelled','completed','postponed'].includes(f.status)).slice(0,2)
-  return '<div class="competition-metrics" aria-label="Loaded season records">'+[[d.participants.length+(d.moreParticipants?'+':''),d.league.format==='team'?'Teams':'Players'],[d.fixtures.length+(d.moreFixtures?'+':''),'Dates'],[d.results.length+(d.moreResults?'+':''),'Results']].map(([v,label])=>'<div><strong>'+v+'</strong><span>'+label+'</span></div>').join('')+'</div><h3 tabindex="-1">Coming up</h3>'+(upcoming.length?upcoming.map(f=>leagueFixtureHtml(f,'preview')).join(''):'<p>No upcoming dates in the loaded schedule.</p>')+(d.moreFixtures?'<p class="rating-context">This is a limited schedule sample. Open Schedule to review the loaded dates.</p>':'')+'<p class="rating-context">Times use '+html(d.league.timeZone)+'. Proposals and cancellations keep their recorded status.</p>'
+  return '<div class="competition-metrics" aria-label="Loaded season records">'+[[d.participants.length+(d.moreParticipants?'+':''),d.league.format==='team'?'Teams':'Players'],[d.fixtures.length+(d.moreFixtures?'+':''),'Dates'],[d.results.length+(d.moreResults?'+':''),'Results']].map(([v,label])=>'<div><strong>'+v+'</strong><span>'+label+'</span></div>').join('')+'</div><h3 tabindex="-1">Coming up</h3>'+(upcoming.length?upcoming.map(f=>leagueFixtureHtml(f,'preview')).join(''):competitionEmptyHtml({icon:'calendar',title:'No upcoming dates in the loaded schedule.',detail:'Open Schedule to review published dates, including any awaiting a new date.'}))+(d.moreFixtures?'<p class="rating-context">This is a limited schedule sample. Open Schedule to review the loaded dates.</p>':'')+'<p class="rating-context">Times use '+html(d.league.timeZone)+'. Proposals and cancellations keep their recorded status.</p>'
  }
  if(view==='fixtures'||view==='results')return leagueMatchViewHtml(d,view,filters,view==='results')
  if(view==='participants')return leagueParticipantsViewHtml(d,listFilters,false)
@@ -226,7 +227,7 @@ export function openCompetitions(client:SupabaseClient,owner:string,current:()=>
     firstPartyBuild?'Public seasons you created and your submitted entries.':'Public seasons you created, your submitted entries and entries matched to your linked player. Private organizer seasons remain in League Office.'
    )+'</p></details>':'<p class="rating-context">Discover public TiQ team and player leagues.'+(firstPartyBuild?'':' Imported USTA league summaries remain in Explore → Leagues.')+'</p>')+
    (guest?'':'<button type="button" class="secondary competition-entry-open" data-competition-tournaments>Browse tournaments →</button>')
-  )+'<p role="'+(notice&&!busy?'alert':'status')+'" tabindex="-1" data-competition-notice>'+html(notice)+'</p>'+(snapshot?'<p class="competition-checked">Checked '+html(new Date(snapshot.checkedAt).toLocaleString())+' · refresh for changes.</p>':'')
+  )+competitionLoadNoticeHtml('league',notice,busy)+(snapshot?'<p class="competition-checked">Checked '+html(new Date(snapshot.checkedAt).toLocaleString())+' · refresh for changes.</p>':'')
   const tournamentLink=dialog.querySelector<HTMLButtonElement>('[data-competition-tournaments]')
   if(tournamentLink)tournamentLink.onclick=()=>{if(tournaments?.isOpen())return;tournaments=openTournaments(client,owner,active,()=>{tournaments=null},send,tournamentLink)}
   dialog.querySelector('[data-competition-back]')?.addEventListener('click',back)

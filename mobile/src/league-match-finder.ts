@@ -1,3 +1,4 @@
+import {competitionEmptyHtml} from './competition-feedback'
 import type {OfficeDetail,OfficeFixture,OfficeResult} from '../../lib/native-league-office-contract'
 import {formatCalendarDay,isValidCalendarDate} from '../../lib/calendar-date'
 import {formatCaptainPracticeTime} from '../../lib/captain-practice-invite'
@@ -108,7 +109,7 @@ export function leagueMatchViewHtml(d:OfficeDetail,view:LeagueMatchView,filters:
  const noun=schedule?'matches':d.league.format==='team'?'team results':'player results'
  const empty=total
   ? competitionMatchFilterEmptyHtml(schedule?'schedule':'results')
-  : `<div class="competition-empty"><h4>${schedule?'No matches scheduled yet':'No results saved yet'}</h4><p>Refresh to check for new season records.</p></div>`
+  : competitionEmptyHtml({icon:schedule?'calendar':'leagues',title:schedule?'No matches scheduled yet':'No results saved yet',detail:schedule?'Refresh to check for new season records. Published match times and courts will appear here.':'Refresh to check for new season records. Results will appear here once recorded.'})
  return '<h3 tabindex="-1">'+(schedule?'Schedule':'Results')+'</h3><p class="league-finder-context">'+(schedule?'Times use '+html(d.league.timeZone)+'.'+(limited?' Latest 100 schedule entries. Earlier matches may be missing.':''):(limited?'Limited result/court sample; more records exist.':'Loaded recorded results, newest first.'))+'</p>'+finderHtml(d,view,filters,count>0||total===0)+'<p class="league-finder-summary" tabindex="-1" role="status" data-league-filter-summary>Showing '+count+' of '+total+' loaded '+noun+'.'+(limited?' Filters search this sample only.':'')+'</p>'+(count?cards:empty)
 }
 export function bindLeagueMatchFinder(host:HTMLElement,active:()=>boolean,apply:(filters:LeagueMatchFilters)=>void){
