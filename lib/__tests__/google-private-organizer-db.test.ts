@@ -22,6 +22,8 @@ let fixture:Awaited<ReturnType<typeof googleOrganizerDb>>
 const rpc=async<T=Record<string,unknown>>(fn:string,args:unknown[]=[]) =>
   (await fixture.db.query<{result:T}>('select public.'+fn+' as result',args)).rows[0].result
 const seed=(kind:string,resource:unknown,actor=owner)=>rpc('native_sandbox_add_sample_entries($1,$2,$3)',[actor,kind,resource])
+const requestQueue=(actor:string,resource:unknown)=>rpc('native_schedule_requests($1,$2,$3,$4,$5,$6)',[actor,'league',resource,'queue','{}','{}'])
+
 type RawPlan=Parameters<typeof nativeTournamentPlan>[0]
 const plan=()=>rpc<RawPlan>('native_tournament_draw_plan($1,$2)',[owner,event])
 
@@ -29,6 +31,7 @@ beforeAll(async () => {
   fixture = await googleOrganizerDb()
   await fixture.migration('20261210000100_native_tournament_confirmations')
   await fixture.migration('20261210000200_native_tournament_confirmation_access')
+  for(const name of ['20261210000300_native_schedule_change_history','20261211000100_native_schedule_requests','20261211000200_native_schedule_request_sandbox_queue'])await fixture.migration(name)
 }, 30000)
 async function setupOwners(){
   vi.stubEnv('GOOGLE_PLAY_LIFECYCLE_ENABLED','true')
@@ -314,6 +317,8 @@ it('opens the paid private tournament, approves an entry and saves its draw, cou
 
 for(const format of ['team','individual'])it('schedules a paid private '+format+' league and reviews its sample entry',async()=>{
   const season=await league(format)
+  expect(await requestQueue(owner,season.id)).toMatchObject({owner,source:'league',resource:season.id,queue:true,requests:[],canRequest:false})
+  expect(await requestQueue(other,season.id)).toEqual({code:'forbidden'})
   expect(await seed('league',season.id,other)).toEqual({code:'missing'})
   expect(await seed('league',season.id)).toEqual({seeded:true})
   expect(await seed('league',season.id)).toEqual({seeded:true})
@@ -396,6 +401,7 @@ for(const kind of ['league','tournament'])it('refuses sample entries in Producti
   const paid=kind==='league'?await league('team','Production'):await tournament('Production')
   const resource=kind==='league'?(paid as {id:string}).id:(paid as Record<string,unknown>).publicId
   expect(await seed(kind,resource)).toEqual({code:'missing'})
+  if(kind==='league')expect(await requestQueue(owner,resource)).toMatchObject({queue:true,requests:[]})
 })
 
 for(const kind of ['league','tournament'] as const)it(kind+': reopens one Test workspace and closes access after a canonical refund',async()=>{
@@ -404,9 +410,11 @@ for(const kind of ['league','tournament'] as const)it(kind+': reopens one Test w
   const delivery=deliveries.get(kind)!
   expect(await delivery.run()).toMatchObject({active:true,consumed:true,settled:true,privateId:resource})
   expect(await seed(kind,resource)).toEqual({seeded:true})
+  if(kind==='league')expect(await requestQueue(owner,resource)).toMatchObject({queue:true,requests:[]})
   delivery.refund()
   expect(await delivery.run()).toMatchObject({active:false,settled:true,privateId:resource})
   expect(await seed(kind,resource)).toEqual({code:'missing'})
+  if(kind==='league')expect(await requestQueue(owner,resource)).toEqual({code:'forbidden'})
   if(kind==='tournament')expect(await rpc('native_tournament_draw_plan($1,$2)',[owner,event])).toEqual({code:'missing'})
   await fixture.db.exec('reset role')
   expect((await fixture.db.query('select count(*)::int n from tenaceiq_google_lifecycle.publications')).rows).toEqual([{n:1}])

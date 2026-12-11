@@ -10,10 +10,14 @@ let fixture:Awaited<ReturnType<typeof sandboxCompetitionDb>>
 const rpc=async<T=Record<string,unknown>>(fn:string,args:unknown[]=[]) =>
   (await fixture.db.query<{result:T}>('select public.'+fn+' as result',args)).rows[0].result
 const seed=(kind:string,resource:unknown,actor=owner)=>rpc('native_sandbox_add_sample_entries($1,$2,$3)',[actor,kind,resource])
+const requestQueue=(actor:string,resource:unknown)=>rpc('native_schedule_requests($1,$2,$3,$4,$5,$6)',[actor,'league',resource,'queue','{}','{}'])
+
 type RawPlan=Parameters<typeof nativeTournamentPlan>[0]
 const plan=()=>rpc<RawPlan>('native_tournament_draw_plan($1,$2)',[owner,event])
 
-beforeAll(async()=>{ fixture=await sandboxCompetitionDb();await fixture.migration('20261210000100_native_tournament_confirmations') },30000)
+beforeAll(async()=>{ fixture=await sandboxCompetitionDb();await fixture.migration('20261210000100_native_tournament_confirmations')
+  for(const name of ['20261210000300_native_schedule_change_history','20261211000100_native_schedule_requests','20261211000200_native_schedule_request_sandbox_queue'])await fixture.migration(name)
+},30000)
 beforeEach(async()=>{
   await fixture.db.exec('begin')
   for(const actor of [owner,other]){
@@ -132,6 +136,8 @@ it('opens the paid private tournament, approves an entry and saves its draw, cou
 
 for(const format of ['team','individual'])it('schedules a paid private '+format+' league and reviews its sample entry',async()=>{
   const season=await league(format)
+  expect(await requestQueue(owner,season.id)).toMatchObject({owner,source:'league',resource:season.id,queue:true,requests:[],canRequest:false})
+  expect(await requestQueue(other,season.id)).toEqual({code:'forbidden'})
   expect(await seed('league',season.id,other)).toEqual({code:'missing'})
   expect(await seed('league',season.id)).toEqual({seeded:true})
   expect(await seed('league',season.id)).toEqual({seeded:true})
