@@ -2106,12 +2106,12 @@ button.secondary[data-cal-all][aria-pressed="true"] {
 .practice-editor-context>strong { min-inline-size:0;font-size:1.125rem;line-height:1.35;letter-spacing:-.02em; }
 .practice-editor-context>span { color:var(--premium-copy);font-size:.8125rem;line-height:1.5; }
 .practice-editor-dialog[data-practice-editor-state="form"] .practice-editor-context { padding:16px;border:1px solid var(--premium-line);border-radius:var(--premium-panel-radius);background:var(--premium-court-inlay);box-shadow:inset 0 1px #b2c8ff22; }
-.practice-editor-dialog .practice-details-form { margin:20px 0 0; }
-.practice-editor-dialog .practice-details-form label:not([hidden]) { display:grid;gap:8px;margin:18px 0 0;color:var(--premium-copy);font-size:.875rem;font-weight:600;line-height:1.5; }
-.practice-editor-dialog .practice-details-form :is(input,select,textarea) { box-sizing:border-box;inline-size:100%;min-inline-size:0;max-inline-size:100%;min-block-size:48px;margin:0;font:inherit;font-size:max(16px,1rem);line-height:1.4;font-weight:400; }
-.practice-editor-dialog .practice-details-form textarea { min-block-size:7rem; }
-.practice-editor-dialog .practice-details-form [data-practice-club-address] { margin:8px 0 0;color:var(--premium-copy);font-size:.8125rem;line-height:1.5; }
-.practice-editor-dialog .practice-details-form>button { min-inline-size:0;min-block-size:48px;font:inherit;font-weight:700;line-height:1.4; }
+:is(.practice-editor-dialog,.practice-create-dialog) .practice-details-form { margin:20px 0 0; }
+:is(.practice-editor-dialog,.practice-create-dialog) .practice-details-form label:not([hidden]) { display:grid;gap:8px;margin:18px 0 0;color:var(--premium-copy);font-size:.875rem;font-weight:600;line-height:1.5; }
+:is(.practice-editor-dialog,.practice-create-dialog) .practice-details-form :is(input,select,textarea) { box-sizing:border-box;inline-size:100%;min-inline-size:0;max-inline-size:100%;min-block-size:48px;margin:0;font:inherit;font-size:max(16px,1rem);line-height:1.4;font-weight:400; }
+:is(.practice-editor-dialog,.practice-create-dialog) .practice-details-form textarea { min-block-size:7rem; }
+:is(.practice-editor-dialog,.practice-create-dialog) .practice-details-form [data-practice-club-address] { margin:8px 0 0;color:var(--premium-copy);font-size:.8125rem;line-height:1.5; }
+:is(.practice-editor-dialog,.practice-create-dialog) .practice-details-form>button { min-inline-size:0;min-block-size:48px;font:inherit;font-weight:700;line-height:1.4; }
 .practice-editor-dialog section.practice-change-review { padding:16px;border:1px solid var(--premium-line);border-radius:var(--premium-panel-radius);background:var(--premium-court-inlay);box-shadow:inset 0 1px #b2c8ff22; }
 .practice-editor-dialog .practice-change-review h2 { margin:0 0 14px;font-size:1.125rem;line-height:1.3;letter-spacing:-.02em; }
 .practice-editor-dialog .practice-change-list { gap:16px;margin:0; }
@@ -2123,6 +2123,19 @@ button.secondary[data-cal-all][aria-pressed="true"] {
 .practice-editor-saved-changes { margin:18px 0 0;padding:12px 0;border-block-start:1px solid var(--premium-line); }
 .practice-editor-dialog .practice-editor-saved-changes section.practice-change-review { margin:8px 0 0;padding:0;border:0;border-radius:0;background:transparent;box-shadow:none; }
 .practice-editor-dialog[data-practice-editor-state="saved"]>[role=status] { margin:12px 0 0;padding:0;border:0;border-radius:0;background:transparent;color:var(--premium-lime);font-size:.8125rem;font-weight:650; }
+.practice-create-context { display:grid;gap:6px;margin:16px 0;color:var(--premium-white); }
+.practice-create-context>strong { min-inline-size:0;font-size:1.125rem;line-height:1.35;letter-spacing:-.02em; }
+.practice-create-context>span { color:var(--premium-copy);font-size:.8125rem;line-height:1.5; }
+.practice-create-dialog[data-practice-create-state="form"] .practice-create-context { padding:16px;border:1px solid var(--premium-line);border-radius:var(--premium-panel-radius);background:var(--premium-court-inlay);box-shadow:inset 0 1px #b2c8ff22; }
+.practice-create-dialog :is(.practice-create-focus,.practice-create-roster,.practice-create-rules) { margin:18px 0 0;padding:14px 0;border:0;border-block-start:1px solid var(--premium-line);border-radius:0;background:transparent;box-shadow:none; }
+.practice-create-dialog .practice-create-focus h2 { margin:0 0 8px;font-size:1.125rem;line-height:1.3; }
+.practice-create-dialog :is(.practice-create-focus,.practice-create-rules) p { margin:8px 0 0;color:var(--premium-copy);font-size:.875rem;line-height:1.6; }
+.practice-create-roster ul { margin:8px 0 0;padding:0;list-style:none; }
+.practice-create-roster li { padding:12px 0;border-block-start:1px solid var(--premium-line);color:var(--premium-white);font-size:.875rem;line-height:1.5; }
+.practice-create-dialog .practice-create-link-note { margin:18px 0 0;color:var(--premium-copy);font-size:.8125rem;line-height:1.6; }
+.practice-create-link-actions { display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,8rem),1fr));gap:8px;margin:14px 0 0; }
+.practice-create-link-actions button { inline-size:100%;min-inline-size:0;min-block-size:48px;margin:0;padding:12px;font:inherit;font-weight:700;line-height:1.4;white-space:normal;overflow-wrap:normal; }
+.practice-create-dialog>p.practice-create-saved-status[role=status] { margin:12px 0 0;padding:0;border:0;border-radius:0;background:transparent;color:var(--premium-lime);font-size:.8125rem;font-weight:650; }
 .player-practice-note { margin-top:10px;border-top:1px solid var(--premium-line); }
 .player-practice-note summary { color:var(--premium-ice);font-size:.875rem;line-height:1.35; }
 .player-practice-note textarea { margin-top:0; }
