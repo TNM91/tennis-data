@@ -1,9 +1,12 @@
 type TournamentGroupFilters={grep?:RegExp;grepInvert?:RegExp}
 const eventDayPattern=/(?:competition operations|organizer tournament queue|match check-in|queue scheduling|player match schedule|tournament confirmations|event day result):/
+const drawFollowupPattern=/(?:entrant refresh |draw match refresh |native Back from a draw match |long standings return |standings filters reset |standings refresh errors |saved schedule changes: tournament player)/
 
 export function tournamentGroupFilters(group='all'):TournamentGroupFilters{
  if(group==='all')return {}
  if(group==='draw')return {grepInvert:eventDayPattern}
+ if(group==='draw-main')return {grepInvert:new RegExp(eventDayPattern.source+'|'+drawFollowupPattern.source)}
+ if(group==='draw-followups')return {grep:drawFollowupPattern}
  if(group==='event-day')return {grep:eventDayPattern}
  if(group==='event-day-entries')return {grep:/competition operations: (?!needs attention)/}
  if(group==='event-day-courts')return {grep:/(?:organizer tournament queue|match check-in|queue scheduling):/}

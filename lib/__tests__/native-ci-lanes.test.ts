@@ -96,15 +96,21 @@ describe('independent native browser CI lanes',()=>{
  it('keeps complete tournament coverage in complementary existing jobs without adding a release gate',()=>{
   const config='--config=tests/playwright.native-tournaments.config.ts',mobile=jobs['native-mobile-browser']
   const matching=Object.values(jobs).flatMap(job=>job.steps.filter(step=>step.run?.includes(config)))
-  expect(matching).toHaveLength(3)
+  expect(matching).toHaveLength(4)
   const draw=jobs['native-tournament-browser'].steps.filter(step=>step.run?.includes(config))
   expect(draw).toHaveLength(1)
-  expect(draw[0].env).toEqual({PLAYWRIGHT_BASE_URL:'http://127.0.0.1:4266',PLAYWRIGHT_TOURNAMENT_GROUP:'draw'})
+  expect(draw[0].env).toEqual({PLAYWRIGHT_BASE_URL:'http://127.0.0.1:4266',PLAYWRIGHT_TOURNAMENT_GROUP:'draw-main'})
   expect(draw[0].run).toContain('--project=mobile-chrome');expect(draw[0].run).toContain('--project=mobile-webkit')
   expect(draw[0].run).not.toMatch(/--(?:grep|grep-invert|shard|workers|retries|timeout)\b/)
   expect(draw[0].if).toBeUndefined();expect(jobs['native-tournament-browser']['timeout-minutes']).toBe(20)
 
-  const chromium=jobs['native-match-readiness-browser'].steps.filter(step=>step.run?.includes(config))
+  const matchDay=jobs['native-match-readiness-browser'].steps.filter(step=>step.run?.includes(config))
+  const chromium=matchDay.filter(step=>step.env?.PLAYWRIGHT_TOURNAMENT_GROUP==='event-day')
+  const followups=matchDay.filter(step=>step.env?.PLAYWRIGHT_TOURNAMENT_GROUP==='draw-followups')
+  expect(followups).toHaveLength(1)
+  expect(followups[0].env).toEqual({PLAYWRIGHT_BASE_URL:'http://127.0.0.1:4266',PLAYWRIGHT_TOURNAMENT_GROUP:'draw-followups'})
+  expect(followups[0].run).toBe(`npx playwright test ${config} --project=mobile-webkit --workers=1 --output=.next/tournament-draw-followups-results --reporter=list,github`)
+  expect(followups[0].if).toBeUndefined()
   const safari=mobile.steps.filter(step=>step.run?.includes(config))
   expect(chromium).toHaveLength(1);expect(safari).toHaveLength(1)
   for(const [checks,project]of [[chromium,'mobile-chrome'],[safari,'mobile-webkit']] as const){
@@ -166,7 +172,7 @@ describe('independent native browser CI lanes',()=>{
   expect(league.steps.some(step=>step.run?.includes('mobile-competition-readiness.e2e.ts'))).toBe(false)
   const artifacts=readiness.steps.filter(step=>step.uses==='actions/upload-artifact@v6')
   expect(artifacts).toHaveLength(1)
-  expect(artifacts[0].with).toEqual({name:'schedule-confirmation-ui-fixtures-${{ github.sha }}',path:'.next/competitions-results/**/round-*.png\n.next/competitions-results/**/practice-confirmation-*.png\n.next/competitions-results/**/native-confirmation-*.png\n.next/schedule-confirmation-results/**/*.png\n.next/schedule-roundtrip-results/**/*.png\n.next/tournament-event-day-results/**/*.png\n','if-no-files-found':'ignore','retention-days':3})
+  expect(artifacts[0].with).toEqual({name:'schedule-confirmation-ui-fixtures-${{ github.sha }}',path:'.next/competitions-results/**/round-*.png\n.next/competitions-results/**/practice-confirmation-*.png\n.next/competitions-results/**/native-confirmation-*.png\n.next/schedule-confirmation-results/**/*.png\n.next/schedule-roundtrip-results/**/*.png\n.next/tournament-event-day-results/**/*.png\n.next/tournament-draw-followups-results/**/*.png\n','if-no-files-found':'ignore','retention-days':3})
   expect(artifacts[0].if).toBe('always()')
  })
 
