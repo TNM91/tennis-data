@@ -1916,6 +1916,30 @@ button.secondary[data-cal-all][aria-pressed="true"] {
 }
 .captain-practice-empty>span { display:inline-flex;margin-block-end:12px; }
 .captain-practice-empty>p { margin:0;color:var(--premium-copy);font-size:.875rem;line-height:1.5; }
+.practice-reminder-dialog { background:var(--premium-page);border-color:var(--premium-line);color:var(--premium-white);overflow-wrap:anywhere; }
+.practice-reminder-heading { display:flex;align-items:center;gap:12px;margin:0;padding:0;border:0; }
+.practice-reminder-heading>span { display:flex;flex-shrink:0;color:var(--premium-ice); }
+.practice-reminder-dialog .practice-reminder-heading h1 { min-inline-size:0;margin:0;font-size:1.5rem;line-height:1.2;letter-spacing:-.025em; }
+.practice-reminder-dialog .practice-reminder-context { margin:18px 0 0;padding:18px;border:1px solid var(--premium-line);border-radius:var(--premium-panel-radius);background:var(--premium-court-inlay);box-shadow:inset 0 1px #b2c8ff22; }
+.practice-reminder-context>.stat-eyebrow { margin:0 0 8px;color:var(--premium-ice); }
+.practice-reminder-dialog .practice-reminder-context h2 { margin:0 0 10px;font-size:1.25rem;line-height:1.2;letter-spacing:-.02em; }
+.practice-reminder-context>p:last-child { margin:0;color:var(--premium-white);font-size:1rem;font-weight:650;line-height:1.4; }
+.practice-reminder-dialog .practice-reminder-recipients { margin:20px 0 0;padding:0;border:0;border-radius:0;background:transparent;box-shadow:none; }
+.practice-reminder-dialog .practice-reminder-recipients h2 { margin:0 0 10px;font-size:1.125rem;line-height:1.3; }
+.practice-reminder-recipients p { margin:8px 0;color:var(--premium-copy);font-size:.875rem;line-height:1.5; }
+.practice-reminder-recipients ul { margin:14px 0 0;padding:0;list-style:none; }
+.practice-reminder-recipients li { display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:12px;margin:0;padding:12px 0;border-block-start:1px solid var(--premium-line);line-height:1.4; }
+.practice-reminder-avatar { display:grid;place-items:center;inline-size:2.25rem;block-size:2.25rem;border:1px solid var(--premium-line);border-radius:10px;background:var(--premium-inset);color:var(--premium-ice);font-size:.875rem;font-weight:750;line-height:1; }
+.practice-reminder-recipients li>strong { min-inline-size:0;color:var(--premium-white);font-size:1rem;line-height:1.4; }
+.practice-reminder-dialog .practice-reminder-outcome { margin:20px 0 0;padding:16px 0;border:0;border-block:1px solid var(--premium-line);border-radius:0;background:transparent;box-shadow:none; }
+.practice-reminder-outcome p { margin:0;color:var(--premium-white);font-size:1.125rem;font-weight:650;line-height:1.45; }
+.practice-reminder-dialog .practice-reminder-note { color:var(--premium-copy);font-size:.8125rem;font-weight:400;line-height:1.5; }
+.practice-reminder-outcome .practice-reminder-note { margin:10px 0 0; }
+.practice-reminder-dialog>[role="status"]:not(:empty) { margin:16px 0;padding:12px;border-inline-start:2px solid var(--premium-royal-line);border-radius:8px;background:var(--premium-inset);color:var(--premium-copy);font-size:.875rem;line-height:1.5; }
+.practice-reminder-actions { display:grid;gap:8px;margin-block-start:18px; }
+.practice-reminder-dialog .practice-reminder-actions button { inline-size:100%;min-inline-size:0;min-block-size:48px;margin:0;padding:12px;font:inherit;font-size:1rem;font-weight:700; }
+.practice-reminder-dialog .practice-reminder-actions [data-refresh] { inline-size:auto;justify-self:start;min-block-size:44px;padding:10px 0;border-color:transparent;background:transparent;box-shadow:none;color:var(--premium-ice);text-align:start; }
+.practice-reminder-dialog button:focus-visible { outline:2px solid var(--premium-ice);outline-offset:2px; }
 .player-practice-header {
  display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:4px 8px;margin:0;padding:0 0 8px;
 }

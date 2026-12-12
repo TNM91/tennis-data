@@ -8,11 +8,12 @@ import {updateTimestamp} from '../../lib/native-updates-contract'
 import type {NativePractice} from './captain-practices-data'
 import {html} from './match-details'
 import type {TeamScope} from './team-room-data'
+import websiteUi from '../generated/website-ui.json'
 
 export function openPracticeReminder(client:SupabaseClient,owner:string,scope:TeamScope,practice:NativePractice,current:()=>boolean,onBack?:()=>void){
  const dialog=document.createElement('dialog')
  const previous=document.activeElement as HTMLElement|null
- dialog.className='captain-lineup-dialog training-dialog'
+ dialog.className='captain-lineup-dialog training-dialog practice-reminder-dialog'
  dialog.setAttribute('aria-label','Practice reminder')
  let disposed=false,busy=false,review:PracticeReminderReview|null=null,pending:PracticeReminderSend|null=null
  let count:number|null=null,notice='',stale=false
@@ -78,19 +79,23 @@ export function openPracticeReminder(client:SupabaseClient,owner:string,scope:Te
  }
  const render=()=>{
   if(!active())return
-  dialog.innerHTML=`<h1 tabindex="-1">${count===null?'Remind players':count?'Reminder sent':'No reminder needed'}</h1>
-  <p>${html(practice.title)}${review?' · '+html(formatCaptainPracticeDate(review.date)):''}</p>
-  ${count!==null?`<p>${count?`Reminder added to Updates for ${count} ${count===1?'player':'players'}.`:'Nobody on this list still needs a reminder.'}</p>`:
-   review?.alreadySent?'<p>A reminder has already been sent for this practice.</p>':
-   review?.recipients.length?`<h2>${review.recipients.length} ${review.recipients.length===1?'teammate':'teammates'} to remind</h2><p>These players will get a reminder in Updates if they still haven’t replied. Your player search doesn't limit recipients.</p>
-    <ul>${review.recipients.map(r=>`<li>${html(r.name)}</li>`).join('')}</ul>`:
-   review?'<p>No players are eligible for a reminder.</p>':''}
-  <p role="status">${html(busy?(pending?'Rechecking replies and sending…':'Checking practice replies…'):notice)}</p>
+  dialog.innerHTML=`<header class="practice-reminder-heading"><span aria-hidden="true">${websiteUi.icons.alerts}</span><h1 tabindex="-1">${count===null?'Remind players':count?'Reminder sent':'No reminder needed'}</h1></header>
+  <section class="practice-reminder-context"><p class="stat-eyebrow">Practice</p><h2>${html(practice.title)}</h2>${review?'<p>'+html(formatCaptainPracticeDate(review.date))+'</p>':''}</section>
+  ${count!==null?`<section class="practice-reminder-outcome" data-reminder-outcome="${count?'sent':'none'}"><p>${count?`Reminder added to Updates for ${count} ${count===1?'player':'players'}.`:'Nobody on this list still needs a reminder.'}</p><p class="practice-reminder-note">Return to sign-ups to check the latest replies.</p></section>`:
+   review?.alreadySent?'<section class="practice-reminder-outcome" data-reminder-outcome="already"><p>A reminder has already been sent for this practice.</p></section>':
+   review?.recipients.length?`<section class="practice-reminder-recipients" aria-labelledby="practice-reminder-recipients-title"><h2 id="practice-reminder-recipients-title">${review.recipients.length} ${review.recipients.length===1?'teammate':'teammates'} to remind</h2><p>These players will get a reminder in Updates if they still haven’t replied.</p><p class="practice-reminder-note">Your player search doesn't limit recipients.</p>
+    <ul role="list" aria-label="Reminder recipients">${review.recipients.map(r=>{
+     const initials=r.name.trim().split(/\s+/).slice(0,2).map(word=>Array.from(word)[0]||'').join('').toLocaleUpperCase()||'?'
+     return `<li><span class="practice-reminder-avatar" aria-hidden="true">${html(initials)}</span><strong>${html(r.name)}</strong></li>`
+    }).join('')}</ul></section>`:
+   review?'<section class="practice-reminder-outcome" data-reminder-outcome="empty"><p>No players are eligible for a reminder.</p></section>':''}
+  <p role="status" aria-atomic="true">${html(busy?(pending?'Rechecking replies and sending…':'Checking practice replies…'):notice)}</p>
+  <div class="practice-reminder-actions">
   ${count===null&&!stale&&review&&!review.alreadySent&&review.recipients.length?
    `<button type="button" data-send ${busy?'disabled':''}>${pending?'Retry same reminder':'Send reminder'}</button>`:''}
   ${count===null&&(!pending||stale)&&!review?.alreadySent?
    `<button type="button" class="secondary" data-refresh ${busy?'disabled':''}>Refresh recipients</button>`:''}
-  <button type="button" class="secondary" data-close ${busy?'disabled':''}>Back to sign-ups</button>`
+  <button type="button" class="secondary" data-close ${busy?'disabled':''}>Back to sign-ups</button></div>`
   dialog.querySelector('[data-send]')?.addEventListener('click',()=>{void send()})
   dialog.querySelector('[data-refresh]')?.addEventListener('click',()=>{void load()})
   dialog.querySelector('[data-close]')?.addEventListener('click',close)

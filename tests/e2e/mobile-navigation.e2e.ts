@@ -2540,7 +2540,7 @@ test('first-party captain can remind a teammate who opens the RSVP from Updates'
  await captain.getByRole('button',{name:/^No reply, 2 players/}).click()
  await captain.getByRole('button',{name:'Remind players',exact:true}).click()
  const review=page.getByRole('dialog',{name:'Practice reminder',exact:true})
- await expect(review.getByRole('listitem')).toHaveText(['Alex'])
+ await expect(review.getByRole('list',{name:'Reminder recipients'}).getByRole('listitem').locator('strong')).toHaveText(['Alex'])
  await expect(review.getByRole('button',{name:'Send reminder',exact:true})).toBeEnabled()
  await review.getByRole('button',{name:'Send reminder',exact:true}).click()
  await expect(review.getByText('Reminder added to Updates for 1 player.',{exact:true})).toBeVisible()
