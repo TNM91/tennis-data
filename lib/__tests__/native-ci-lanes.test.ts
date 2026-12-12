@@ -3,7 +3,7 @@ import {readFileSync} from 'node:fs'
 import {createRequire} from 'node:module'
 
 type Step={name?:string;run?:string;uses?:string;if?:string;env?:Record<string,string>;with?:Record<string,string|number>;'continue-on-error'?:boolean}
-type MatrixRow={name:string;suite:string;browsers:string;project?:string;workers?:number;shard?:string;navigation_group?:string;tournament_event_day?:boolean;tournament_event_day_group?:string;tournament_followups?:string}
+type MatrixRow={name:string;suite:string;browsers:string;project?:string;workers?:number;shard?:string;navigation_group?:string;tournament_event_day?:boolean;tournament_event_day_group?:string;tournament_followups?:string;tournament_draw_shard?:string}
 type Job={name:string;steps:Step[];'runs-on':string;'timeout-minutes':number|string;if?:string;needs?:unknown;'continue-on-error'?:boolean;strategy?:{'fail-fast':boolean;matrix:{include:MatrixRow[]}}}
 const {load}=createRequire(import.meta.url)('js-yaml') as {load:(text:string)=>{jobs:Record<string,Job>}}
 const jobs=load(readFileSync('.github/workflows/ci.yml','utf8')).jobs
@@ -88,7 +88,7 @@ describe('independent native browser CI lanes',()=>{
    ['Native Coach assessments (Chromium)','mobile-chrome','chromium webkit'],['Native Coach assessments (WebKit 3/3)','mobile-webkit','webkit'],
   ])
   const artifacts=mobile.steps.find(step=>step.name==='Save synthetic assessment UI fixtures')
-  expect(artifacts?.with?.path).toBe('.next/coach-assessment-results/**/*.png\n.next/tournament-event-day-results/**/*.png\n.next/schedule-request-results/**/*.png\n.next/season-history-results/**/*.png\n.next/tournament-result-followups-results/**/*.png\n')
+  expect(artifacts?.with?.path).toBe('.next/coach-assessment-results/**/*.png\n.next/tournament-event-day-results/**/*.png\n.next/schedule-request-results/**/*.png\n.next/season-history-results/**/*.png\n.next/tournament-result-followups-results/**/*.png\n.next/tournament-draw-results/**/*.png\n')
   expect(artifacts?.with?.['retention-days']).toBe(3)
   expect(Object.values(jobs).reduce((count,job)=>count+(job.strategy?.matrix.include.length??1),0)).toBe(20)
  })
@@ -96,13 +96,26 @@ describe('independent native browser CI lanes',()=>{
  it('keeps complete tournament coverage in complementary existing jobs without adding a release gate',()=>{
   const config='--config=tests/playwright.native-tournaments.config.ts',mobile=jobs['native-mobile-browser']
   const matching=Object.values(jobs).flatMap(job=>job.steps.filter(step=>step.run?.includes(config)))
-  expect(matching).toHaveLength(8)
+  expect(matching).toHaveLength(10)
   const draw=jobs['native-tournament-browser'].steps.filter(step=>step.run?.includes(config))
-  expect(draw).toHaveLength(1)
-  expect(draw[0].env).toEqual({PLAYWRIGHT_BASE_URL:'http://127.0.0.1:4266',PLAYWRIGHT_TOURNAMENT_GROUP:'draw-main'})
-  expect(draw[0].run).toContain('--project=mobile-chrome');expect(draw[0].run).toContain('--project=mobile-webkit')
-  expect(draw[0].run).not.toMatch(/--(?:grep|grep-invert|shard|workers|retries|timeout)\b/)
-  expect(draw[0].if).toBeUndefined();expect(jobs['native-tournament-browser']['timeout-minutes']).toBe(20)
+  expect(draw).toHaveLength(2)
+  expect(draw.map(step=>step.run)).toEqual([
+   `npx playwright test ${config} --project=mobile-chrome --workers=1 --output=.next/tournaments-chromium-results --reporter=list,github`,
+   `npx playwright test ${config} --project=mobile-webkit --workers=1 --shard=1/2 --output=.next/tournaments-results --reporter=list,github`,
+  ])
+  for(const step of draw){
+   expect(step.env).toEqual({PLAYWRIGHT_BASE_URL:'http://127.0.0.1:4266',PLAYWRIGHT_TOURNAMENT_GROUP:'draw-main'})
+   expect(step.run).not.toMatch(/--(?:grep|grep-invert|retries|timeout)\b/)
+   expect(step.if).toBeUndefined()
+  }
+  const secondDraw=mobile.steps.filter(step=>step.if==='matrix.tournament_draw_shard')
+  expect(secondDraw).toHaveLength(1)
+  expect(secondDraw[0].env).toEqual(draw[1].env)
+  expect(secondDraw[0].run).toBe(`npx playwright test ${config} --project=mobile-webkit --workers=1 --shard=\${{ matrix.tournament_draw_shard }} --output=.next/tournament-draw-results --reporter=list,github`)
+  expect(mobile.strategy?.matrix.include.filter(row=>row.tournament_draw_shard)).toEqual([
+   {name:'Native Coach assessments (Chromium)',suite:'coach-assessment',browsers:'chromium webkit',project:'mobile-chrome',shard:'1/1',tournament_followups:'event-day-player-results',tournament_draw_shard:'2/2'},
+  ])
+  expect(jobs['native-tournament-browser']['timeout-minutes']).toBe(20)
 
   const matchDay=jobs['native-match-readiness-browser'].steps.filter(step=>step.run?.includes(config))
   const chromium=matchDay.filter(step=>step.env?.PLAYWRIGHT_TOURNAMENT_GROUP==='event-day')
@@ -139,7 +152,7 @@ describe('independent native browser CI lanes',()=>{
   const install=mobile.steps.findIndex(step=>step.run?.includes('npx playwright install --with-deps ${{ matrix.browsers }}'))
   const bundle=mobile.steps.findIndex(step=>step.run==='npm run build:bundled --prefix mobile')
   expect(install).toBeGreaterThan(-1);expect(bundle).toBeGreaterThan(install)
-  expect(mobile.steps.indexOf(assessment[0])).toBeGreaterThan(bundle);expect(mobile.steps.indexOf(safari[0])).toBeGreaterThan(bundle)
+  expect(mobile.steps.indexOf(assessment[0])).toBeGreaterThan(bundle);expect(mobile.steps.indexOf(safari[0])).toBeGreaterThan(bundle);expect(mobile.steps.indexOf(secondDraw[0])).toBeGreaterThan(bundle)
   expect(mobile.steps.filter(step=>step.run?.includes('npx playwright install'))).toHaveLength(1)
   const resultFollowups=mobile.steps.filter(step=>step.if==='matrix.tournament_followups'&&step.run?.includes(config))
   expect(resultFollowups).toHaveLength(1)
@@ -196,7 +209,7 @@ describe('independent native browser CI lanes',()=>{
  })
 
  it('retains the existing diagnostic images and bounded retention on failure',()=>{
-  const paths=['tournaments-results/**/tournaments-*.png','competitions-results/**/competitions-*.png','import-corrections-results/**/import-corrections-*.png','native-insights-results/**/native-insights-*.png','lab-scoreboard-results/**/lab-scoreboard-*.png','chat-experience-results/**/chat-experience-*.png','chat-poll-results/**/chat-poll-*.png','playwright-results/**/apple-membership-*.png','playwright-results/**/google-membership-*.png','captain-workspace-results/**/*.png']
+  const paths=['tournaments-results/**/tournaments-*.png','tournaments-chromium-results/**/tournaments-*.png','competitions-results/**/competitions-*.png','import-corrections-results/**/import-corrections-*.png','native-insights-results/**/native-insights-*.png','lab-scoreboard-results/**/lab-scoreboard-*.png','chat-experience-results/**/chat-experience-*.png','chat-poll-results/**/chat-poll-*.png','playwright-results/**/apple-membership-*.png','playwright-results/**/google-membership-*.png','captain-workspace-results/**/*.png']
   for(const path of paths){
    const matching=steps.filter(step=>step.uses==='actions/upload-artifact@v6'&&String(step.with?.path).trim().split('\n').includes('.next/'+path))
    expect(matching,path).toHaveLength(1)
