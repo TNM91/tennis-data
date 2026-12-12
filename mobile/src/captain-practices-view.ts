@@ -27,7 +27,7 @@ const emptyPractices:Record<PracticeDateView,string>={
 }
 const practiceStatus={proposed:'Proposed',confirmed:'Scheduled',cancelled:'Cancelled',completed:'Completed'}
 
-function practiceDetails(p:NativePractice){return `<dl class="captain-practice-card-details"><div><dt>When</dt><dd><time datetime="${p.date}">${html(formatCaptainPracticeDate(p.date))}</time><span>${html(formatCaptainPracticeTimeRange(p.time,p.endTime)||'Time not set')}</span></dd></div><div><dt>Where</dt><dd>${html(practiceCourtDisplayLocation(p.facility)||'Location not set')}</dd></div></dl>`}
+function practiceDetails(p:NativePractice){return `<dl class="captain-practice-card-details"><div><dt>When</dt><dd><time datetime="${p.date}">${html(formatCaptainPracticeDate(p.date))}<span class="captain-practice-date-year"> · ${html(p.date.slice(0,4))}</span></time><span>${html(formatCaptainPracticeTimeRange(p.time,p.endTime)||'Time not set')}</span></dd></div><div><dt>Where</dt><dd>${html(practiceCourtDisplayLocation(p.facility)||'Location not set')}</dd></div></dl>`}
 
 function practiceCard(p:NativePractice,isNext:boolean){
  const counts=[
@@ -35,6 +35,8 @@ function practiceCard(p:NativePractice,isNext:boolean){
   {label:'Waitlisted',value:p.roster.filter(player=>player.displayStatus==='waitlist').length},
  ]
  const unanswered=p.roster.filter(player=>player.displayStatus==='unanswered').length
+ const maybe=p.roster.filter(player=>player.displayStatus==='maybe').length
+ const out=p.roster.filter(player=>player.displayStatus==='out').length
  const confirmed=p.roster.filter(player=>player.response==='in'&&player.confirmedAt).length
  const capacity=p.capacity===null?'Capacity not set':p.capacity+(p.capacity===1?' spot':' spots')
  return `<li class="captain-practice-card${isNext?' captain-practice-next':''}">
@@ -46,7 +48,7 @@ function practiceCard(p:NativePractice,isNext:boolean){
    <button type="button" class="secondary" data-practice-unanswered="${html(p.id)}" aria-label="No reply, ${unanswered} ${unanswered===1?'player':'players'}, ${html(p.title)}">
     <strong>${unanswered}</strong><span>No reply <span aria-hidden="true">›</span></span>
    </button>
-  </div>`}
+  </div><p class="captain-practice-reply-details"><span>${maybe} Maybe · ${out} Out</span><span>${p.roster.length} ${p.roster.length===1?'player':'players'} on roster</span></p>`}
   <button type="button" class="secondary" data-practice="${html(p.id)}"><span>Open practice<span class="sr-only"> ${html(p.title)} ${html(p.date)}</span></span><span class="captain-practice-link-arrow" aria-hidden="true">›</span></button>
  </li>`
 }
@@ -129,7 +131,7 @@ export function openCaptainPractices(client:SupabaseClient,owner:string,scope:Te
  if(leaving)dialog.innerHTML='<h1 tabindex="-1">Leave this confirmation?</h1><p>The change may already be saved. Refresh this practice before applying it again. Pending changes stay only while this screen remains open.</p><button type="button" data-keep>Keep change</button><button type="button" class="secondary" data-discard>Discard and refresh</button>';
  else if(pending)dialog.innerHTML=`<h1 tabindex="-1">${pending.confirmed?'Confirm this spot?':'Remove this confirmation?'}</h1><h2>${html(pending.person.name)}</h2><p>${html(formatCaptainPracticeDate(pending.practice.date))} · ${html(pending.practice.title)}</p><p>${pending.confirmed?'This makes the spot captain-confirmed. It can change who appears within capacity and on the waitlist.':'This removes the captain confirmation. The player keeps their In RSVP; capacity and waitlist placement will be recalculated.'} No message or reminder is sent. If you leave the app during a save, review the current practice before applying the change again.</p>${pending.confirmed&&pending.practice.capacity!==null&&pending.practice.roster.filter(x=>x.response==='in'&&x.confirmedAt).length>=pending.practice.capacity?'<p role="alert">This confirmation will exceed the listed capacity.</p>':''}<p role="status">${html(notice)}</p><button type="button" data-save ${busy||conflict?'disabled':''}>${busy?'Working...':attempted?'Retry same change':'Save confirmation'}</button>${attempted?`<button type="button" class="secondary" data-check ${busy?'disabled':''}>Check current practice</button>`:''}<button type="button" class="secondary" data-cancel ${busy?'disabled':''}>${attempted?'Discard and refresh':'Cancel change'}</button><button type="button" class="secondary" data-close ${busy?'disabled':''}>Close practices</button>`;
  else dialog.innerHTML=`<div class="captain-practice-header">
- <h1 tabindex="-1">Captain practices</h1>
+ <div class="captain-practice-heading"><span aria-hidden="true">${websiteUi.icons.calendar}</span><h1 tabindex="-1">Captain practices</h1></div>
  <p>${html([scope.teamName,teamLeagueLabel(scope),scope.flight].filter(Boolean).join(' · '))}</p>
  ${!p?`<button type="button" data-create ${busy?'disabled':''}>Create practice</button>`:''}
  </div>${busy?'<p role="status">Loading practices...</p>':error?'<p role="alert">Practices could not be loaded. Try refreshing the list.</p>':p?`<button type="button" class="secondary" data-back>Back to practices</button>
