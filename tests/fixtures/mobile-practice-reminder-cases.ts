@@ -20,6 +20,12 @@ export function registerPracticeReminderCases(firstParty:(page:Page)=>Promise<vo
   await captain.screenshot({path:info.outputPath('practice-overview.png')})
   await captain.getByRole('button',{name:/^Open practice/}).click()
   const roster=captain.locator('.captain-practice-roster')
+  // The roster comes before management tools, with readable controls at the player's text size.
+  const rosterFirst=await captain.evaluate(el=>Boolean(el.querySelector('.captain-practice-roster')!.compareDocumentPosition(el.querySelector('.captain-practice-tools')!)&Node.DOCUMENT_POSITION_FOLLOWING))
+  expect(rosterFirst).toBe(true)
+  const readableControls=await roster.locator('[data-roster-search],[data-roster-status]').evaluateAll(controls=>controls.every(control=>parseFloat(getComputedStyle(control).fontSize)>=parseFloat(getComputedStyle(document.documentElement).fontSize)&&control.getBoundingClientRect().height>=44))
+  expect(readableControls).toBe(true)
+  await expect(roster.getByText('Full roster',{exact:true})).toBeVisible()
   const review=page.getByRole('dialog',{name:'Practice reminder',exact:true})
   const writes=()=>page.evaluate(()=>(window as unknown as ReminderWindow).practiceReminderFixture.requests.filter(r=>r.method==='POST'))
   await expect(captain.getByRole('button',{name:'All replies',exact:true})).toHaveAttribute('aria-pressed','true')

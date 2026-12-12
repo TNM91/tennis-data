@@ -27,6 +27,8 @@ const emptyPractices:Record<PracticeDateView,string>={
 }
 const practiceStatus={proposed:'Proposed',confirmed:'Scheduled',cancelled:'Cancelled',completed:'Completed'}
 
+function practiceDetails(p:NativePractice){return `<dl class="captain-practice-card-details"><div><dt>When</dt><dd><time datetime="${p.date}">${html(formatCaptainPracticeDate(p.date))}</time><span>${html(formatCaptainPracticeTimeRange(p.time,p.endTime)||'Time not set')}</span></dd></div><div><dt>Where</dt><dd>${html(practiceCourtDisplayLocation(p.facility)||'Location not set')}</dd></div></dl>`}
+
 function practiceCard(p:NativePractice,isNext:boolean){
  const counts=[
   {label:'In',value:p.roster.filter(player=>player.displayStatus==='in').length},
@@ -38,8 +40,7 @@ function practiceCard(p:NativePractice,isNext:boolean){
  return `<li class="captain-practice-card${isNext?' captain-practice-next':''}">
   <div class="captain-practice-card-status">${isNext?'<strong>Next practice</strong>':''}<span>${practiceStatus[p.status]}</span></div>
   <h2>${html(p.title)}</h2>
-  <dl class="captain-practice-card-details"><div><dt>When</dt><dd><time datetime="${p.date}">${html(formatCaptainPracticeDate(p.date))}</time><span>${html(formatCaptainPracticeTimeRange(p.time,p.endTime)||'Time not set')}</span></dd></div>
-   <div><dt>Where</dt><dd>${html(practiceCourtDisplayLocation(p.facility)||'Location not set')}</dd></div></dl>
+  ${practiceDetails(p)}
   ${p.inviteId===null?'<p class="captain-practice-capacity">No sign-up list</p>':`<p class="captain-practice-capacity"><strong>${confirmed}</strong> captain-confirmed · ${capacity}</p><div class="captain-practice-rsvps" role="group" aria-label="RSVP summary">
    ${counts.map(({label,value})=>`<div><strong>${value}</strong><span>${label}</span></div>`).join('')}
    <button type="button" class="secondary" data-practice-unanswered="${html(p.id)}" aria-label="No reply, ${unanswered} ${unanswered===1?'player':'players'}, ${html(p.title)}">
@@ -60,7 +61,25 @@ function practiceList(practices:NativePractice[],view:PracticeDateView,more:bool
  ${more?'<p>Showing the latest 40 saved practices.</p>':''}`
 }
 
-export function practiceRosterHtml(p:NativePractice){const confirmed=p.roster.filter(x=>x.response==='in'&&x.confirmedAt).length;return `<p>${p.capacity===null?'Capacity not set':p.capacity+(p.capacity===1?' spot':' spots')} · ${p.roster.filter(x=>x.displayStatus==='in').length} In · ${p.roster.filter(x=>x.displayStatus==='waitlist').length} waitlisted · ${confirmed} captain-confirmed</p>${p.capacity!==null&&confirmed>p.capacity?'<p role="alert">Captain confirmations exceed the listed capacity.</p>':''}<p>An In RSVP and a place within capacity are separate from a captain-confirmed spot.</p>${p.inviteId===null?'<p>No RSVP roster is linked to this practice.</p>':p.roster.length?`<ul class="team-members">${p.roster.map(x=>`<li data-roster-person="${html(x.id)}"><strong>${html(x.name)}</strong><span>${labels[x.displayStatus]}${x.response==='in'&&x.confirmedAt?' · Captain-confirmed':''}</span>${p.status!=='completed'&&p.status!=='cancelled'&&x.response==='in'?`<button type="button" class="secondary" data-person="${html(x.id)}" data-confirmed="${!x.confirmedAt}">${x.confirmedAt?'Remove confirmation':'Confirm spot'}<span class="sr-only"> ${html(x.name)}</span></button>`:''}</li>`).join('')}</ul>`:'<p>No players are recorded on this RSVP roster.</p>'}`}
+function practiceTools(p:NativePractice,scope:TeamScope){return `<section class="captain-practice-tools" aria-labelledby="captain-practice-tools-title"><h3 id="captain-practice-tools-title">Practice tools</h3><div class="captain-practice-tool-actions">
+ ${p.status!=='completed'&&p.status!=='cancelled'?'<button type="button" class="secondary" data-edit-practice>Edit practice details</button><button type="button" class="secondary" data-cancel-practice>Cancel practice</button>':''}
+ ${p.status!=='completed'?'<button type="button" class="secondary" data-share-practice>Share or announce practice</button>':''}
+ <button type="button" class="secondary" data-copy-practice>Copy practice</button>
+ ${p.status!=='cancelled'&&['weekly','biweekly'].includes(p.recurrence)?'<button type="button" class="secondary" data-repeat-practice>Prepare next repeat</button>':''}
+ ${privateTeamRoomId(scope.leagueName)?'<button type="button" class="secondary" data-captain-schedule-ack>Schedule confirmations</button>':''}
+ </div></section>`}
+
+export function practiceRosterHtml(p:NativePractice){
+ const confirmed=p.roster.filter(x=>x.response==='in'&&x.confirmedAt).length
+ return `<div class="captain-practice-roster-summary"><p class="stat-eyebrow">Full roster</p><p>${p.capacity===null?'Capacity not set':p.capacity+(p.capacity===1?' spot':' spots')} · ${p.roster.filter(x=>x.displayStatus==='in').length} In · ${p.roster.filter(x=>x.displayStatus==='waitlist').length} waitlisted · ${confirmed} captain-confirmed</p>
+  ${p.capacity!==null&&confirmed>p.capacity?'<p role="alert">Captain confirmations exceed the listed capacity.</p>':''}</div>
+  <p class="captain-practice-confirmation-note">An In RSVP and a place within capacity are separate from a captain-confirmed spot.</p>
+  ${p.inviteId===null?'<p>No RSVP roster is linked to this practice.</p>':p.roster.length?`<ul class="team-members captain-practice-people" role="list" aria-label="Practice players">${p.roster.map(x=>{
+   const initials=x.name.trim().split(/\s+/).slice(0,2).map(word=>Array.from(word)[0]||'').join('').toLocaleUpperCase()||'?'
+   return `<li data-roster-person="${html(x.id)}" data-spot-confirmed="${x.response==='in'&&Boolean(x.confirmedAt)}"><span class="captain-practice-person-avatar" aria-hidden="true">${html(initials)}</span><div class="captain-practice-person-identity"><strong>${html(x.name)}</strong><span class="captain-practice-person-status">${labels[x.displayStatus]}${x.response==='in'&&x.confirmedAt?' · Captain-confirmed':''}</span></div>
+    ${p.status!=='completed'&&p.status!=='cancelled'&&x.response==='in'?`<button type="button" class="secondary" data-person="${html(x.id)}" data-confirmed="${!x.confirmedAt}">${x.confirmedAt?'Remove confirmation':'Confirm spot'}<span class="sr-only"> ${html(x.name)}</span></button>`:''}</li>`
+  }).join('')}</ul>`:'<p>No players are recorded on this RSVP roster.</p>'}`
+}
 export function openCaptainPractices(client:SupabaseClient,owner:string,scope:TeamScope,current:()=>boolean,backLabel='Back to Captain',onChatPosted?:(id:string)=>void){const dialog=document.createElement('dialog');dialog.className='captain-lineup-dialog training-dialog captain-practice-dialog';dialog.style.overflowWrap='anywhere';dialog.setAttribute('aria-label','Captain practices');const previous=document.activeElement as HTMLElement|null;let editor:ReturnType<typeof openPracticeEditor>|ReturnType<typeof openPracticeCreate>|null=null;let disposed=false,version=0,busy=false,error=false,view:PracticeDateView='upcoming',data:PracticeSnapshot|null=null,selected='',rosterFilter='',unansweredOnly=false,pending:PracticeChange|null=null,attempted=false,conflict=false,leaving=false,notice='',postedMessageId='';const active=()=>!disposed&&current(),focus=()=>dialog.querySelector<HTMLElement>('h1')?.focus(),dispose=()=>{if(disposed)return;disposed=true;acknowledgement?.dispose();acknowledgement=null;editor?.dispose();editor=null;version++;data=null;pending=null;postedMessageId='';updateFollowups.clear();dialog.remove();if(current()&&previous?.isConnected)previous.focus({preventScroll:true})},close=()=>{if(acknowledgement?.isOpen()){acknowledgement.back();return}if(editor?.isOpen()){editor.back();return}if(busy)return;if(pending&&attempted){leaving=true;render();focus()}else{const messageId=postedMessageId;dispose();if(messageId&&current())onChatPosted?.(messageId)}};
  let acknowledgement:ReturnType<typeof openScheduleAcknowledgement>|null=null
  const updateFollowups=new Map<string,PracticeUpdateSeed>()
@@ -113,7 +132,11 @@ export function openCaptainPractices(client:SupabaseClient,owner:string,scope:Te
  <h1 tabindex="-1">Captain practices</h1>
  <p>${html([scope.teamName,teamLeagueLabel(scope),scope.flight].filter(Boolean).join(' · '))}</p>
  ${!p?`<button type="button" data-create ${busy?'disabled':''}>Create practice</button>`:''}
- </div>${busy?'<p role="status">Loading practices...</p>':error?'<p role="alert">Practices could not be loaded. Try refreshing the list.</p>':p?`<button type="button" class="secondary" data-back>Back to practices</button><h2>${html(p.title)}</h2><p>${html(formatCaptainPracticeDate(p.date))} · ${html(formatCaptainPracticeTimeRange(p.time,p.endTime)||'Time not set')}</p><p>${html(practiceCourtDisplayLocation(p.facility)||'Facility not set')} · ${practiceStatus[p.status]}</p>${p.recurrence?`<p>${p.recurrence==='weekly'?'Repeats weekly':p.recurrence==='biweekly'?'Repeats every other week':'Repeating practice'}. This is the currently saved occurrence.</p>`:''}${p.focus?`<h3>Practice focus</h3><p class="training-note">${html(extractCaptainPracticeFocus(p.focus))}</p>`:''}${p.status!=='completed'&&p.status!=='cancelled'?'<button type="button" class="secondary" data-edit-practice>Edit practice details</button><button type="button" class="secondary" data-cancel-practice>Cancel practice</button>':''}${p.status!=='completed'?'<button type="button" class="secondary" data-share-practice>Share or announce practice</button>':''}<button type="button" class="secondary" data-copy-practice>Copy practice</button>${p.status!=='cancelled'&&['weekly','biweekly'].includes(p.recurrence)?'<button type="button" class="secondary" data-repeat-practice>Prepare next repeat</button>':''}${p.status==='cancelled'?'<p>This occurrence is cancelled. RSVPs are kept below for reference; no new replies or confirmations are accepted.</p>':''}${practiceUpdateFollowupHtml(updateFollowups.get(p.id),p)}${privateTeamRoomId(scope.leagueName)?'<button type="button" class="secondary" data-captain-schedule-ack>Schedule confirmations</button>':''}<div class="captain-practice-roster">
+ </div>${busy?'<p role="status">Loading practices...</p>':error?'<p role="alert">Practices could not be loaded. Try refreshing the list.</p>':p?`<button type="button" class="secondary" data-back>Back to practices</button>
+ <section class="captain-practice-session" data-practice-state="${p.status}"><p class="stat-eyebrow">${practiceStatus[p.status]}</p><h2>${html(p.title)}</h2>${practiceDetails(p)}</section>
+ ${p.recurrence?`<p>${p.recurrence==='weekly'?'Repeats weekly':p.recurrence==='biweekly'?'Repeats every other week':'Repeating practice'}. This is the currently saved occurrence.</p>`:''}
+ ${p.focus?`<h3>Practice focus</h3><p class="training-note">${html(extractCaptainPracticeFocus(p.focus))}</p>`:''}
+ ${p.status==='cancelled'?'<p>This occurrence is cancelled. RSVPs are kept below for reference; no new replies or confirmations are accepted.</p>':''}${practiceUpdateFollowupHtml(updateFollowups.get(p.id),p)}<div class="captain-practice-roster">
   <h3 tabindex="-1" data-roster-heading aria-describedby="captain-practice-roster-context">Practice sign-ups</h3>
   <p id="captain-practice-roster-context" class="rating-context">${html(formatCaptainPracticeDate(p.date))} · ${html(practiceCourtDisplayLocation(p.facility)||'Location not set')}<br>${html(formatCaptainPracticeTimeRange(p.time,p.endTime)||'Time not set')}</p>
   ${p.inviteId? `<div class="match-filters captain-practice-roster-filters" role="group" aria-label="Filter practice sign-ups">
@@ -125,7 +148,7 @@ export function openCaptainPractices(client:SupabaseClient,owner:string,scope:Te
      (p.status==='proposed'||p.status==='confirmed')&&p.roster.some(person=>person.response==='unanswered')
      ?'<button type="button" data-remind-players>Remind players</button>':''}
   ${practiceRosterHtml(p)}
- </div>`:data?practiceList(practices,view,data.more):''}<p role="status">${html(notice)}</p>${p?`<button type="button" data-create ${busy?'disabled':''}>Create practice</button>`:''}<button type="button" class="secondary" data-refresh ${busy?'disabled':''}>Refresh practices</button><button type="button" class="secondary" data-web ${busy?'disabled':''}>More practice tools on website</button><button type="button" class="secondary" data-close ${busy?'disabled':''}>${html(backLabel)}</button>`;
+ </div>${practiceTools(p,scope)}`:data?practiceList(practices,view,data.more):''}<p role="status">${html(notice)}</p>${p?`<button type="button" data-create ${busy?'disabled':''}>Create practice</button>`:''}<button type="button" class="secondary" data-refresh ${busy?'disabled':''}>Refresh practices</button><button type="button" class="secondary" data-web ${busy?'disabled':''}>More practice tools on website</button><button type="button" class="secondary" data-close ${busy?'disabled':''}>${html(backLabel)}</button>`;
  dialog.querySelector<HTMLButtonElement>('[data-captain-schedule-ack]')?.addEventListener('click',click=>{if(!p||busy||!active()||acknowledgement?.isOpen())return;acknowledgement=openScheduleAcknowledgement(client,owner,'practice',p.id,active,operationsSend,click.currentTarget as HTMLButtonElement,undefined,{returnLabel:'Back to practice'})})
  dialog.querySelector('[data-review-practice-update]')?.addEventListener('click',()=>{
   if(!p||busy||!active()||editor?.isOpen())return

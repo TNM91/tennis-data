@@ -1875,9 +1875,38 @@ button.secondary[data-cal-all][aria-pressed="true"] {
 @container captain-practice-card (width < 8rem) {
  .captain-practice-rsvps { grid-template-columns:minmax(0,1fr); }
 }
+.captain-practice-dialog .captain-practice-session { margin:16px 0 0;padding:18px;border:1px solid var(--premium-line);border-radius:var(--premium-panel-radius);background:var(--premium-court-inlay);box-shadow:inset 0 1px #b2c8ff22; }
+.captain-practice-session>.stat-eyebrow { margin:0 0 10px;color:var(--premium-lime); }
+.captain-practice-session:is([data-practice-state="completed"],[data-practice-state="cancelled"])>.stat-eyebrow { color:var(--premium-copy); }
+.captain-practice-dialog .captain-practice-session h2 { margin:0 0 18px;font-size:1.5rem;line-height:1.15;letter-spacing:-.025em; }
+.captain-practice-dialog .captain-practice-session .captain-practice-card-details { margin:0;gap:14px; }
+.captain-practice-dialog .captain-practice-session .captain-practice-card-details dd { margin:0;font-size:1rem;font-weight:650;line-height:1.4; }
+.captain-practice-dialog .captain-practice-session .captain-practice-card-details time { font-size:1.125rem; }
+.captain-practice-dialog .captain-practice-session .captain-practice-card-details dd>span { font-size:1rem; }
 .captain-practice-roster { margin-block-start:24px; }
-.captain-practice-roster h3 { scroll-margin-block-start:12px; }
-.captain-practice-roster-filters button { min-inline-size:0; }
+.captain-practice-roster h3 { margin:0 0 8px;scroll-margin-block-start:12px;font-size:1.125rem;line-height:1.3; }
+.captain-practice-roster #captain-practice-roster-context { margin:0 0 14px;color:var(--premium-copy);font-size:.8125rem;line-height:1.5; }
+.captain-practice-dialog .captain-practice-roster-filters button { flex:1 1 auto;min-inline-size:0;max-inline-size:100%;min-block-size:44px;font:inherit;font-size:1rem;font-weight:700; }
+.captain-practice-dialog .captain-practice-roster label { margin:14px 0;font-size:.875rem;line-height:1.45; }
+.captain-practice-dialog .captain-practice-roster [data-roster-search] { min-block-size:48px;font:inherit;font-size:1rem; }
+.captain-practice-dialog .captain-practice-roster [data-remind-players] { font:inherit;font-weight:700; }
+.captain-practice-roster-summary { margin-block-start:16px;padding-block:14px 0;border-block-start:1px solid var(--premium-line); }
+.captain-practice-roster-summary p { margin:0;color:var(--premium-white);font-size:.875rem;line-height:1.6; }
+.captain-practice-roster-summary .stat-eyebrow { margin:0 0 6px;color:var(--premium-ice);font-size:.6875rem; }
+.captain-practice-roster .captain-practice-confirmation-note { margin:8px 0 14px;color:var(--premium-copy);font-size:.8125rem;line-height:1.5; }
+.captain-practice-people { margin:0;padding:0;list-style:none; }
+.captain-practice-dialog .captain-practice-people>li { display:grid;grid-template-columns:auto minmax(0,1fr);align-items:start;gap:10px 12px;margin:0;padding:16px 0;border-block-start:1px solid var(--premium-line);background:transparent; }
+.captain-practice-dialog .captain-practice-people .captain-practice-person-avatar { display:grid;place-items:center;inline-size:2.25rem;block-size:2.25rem;margin:0;border:1px solid var(--premium-line);border-radius:10px;background:var(--premium-inset);color:var(--premium-ice);font-size:.875rem;font-weight:750;line-height:1; }
+.captain-practice-person-identity { min-inline-size:0; }
+.captain-practice-person-identity>strong { color:var(--premium-white);font-size:1rem;line-height:1.35; }
+.captain-practice-dialog .captain-practice-people .captain-practice-person-status { display:block;margin:4px 0 0;color:var(--premium-copy);font-size:.8125rem;line-height:1.45; }
+.captain-practice-dialog .captain-practice-people [data-spot-confirmed="true"] .captain-practice-person-status { color:var(--premium-lime); }
+.captain-practice-dialog .captain-practice-people [data-person] { grid-column:1 / -1;inline-size:100%;min-inline-size:0;min-block-size:48px;margin:0;padding:10px 12px;font:inherit;font-weight:700; }
+.captain-practice-dialog .captain-practice-tools { margin:20px 0 0;padding:16px 0 0;border:0;border-block-start:1px solid var(--premium-line);border-radius:0;background:transparent;box-shadow:none; }
+.captain-practice-tools h3 { margin:0 0 12px;font-size:1.125rem;line-height:1.3; }
+.captain-practice-tool-actions { display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,8rem),1fr));gap:8px; }
+.captain-practice-dialog .captain-practice-tool-actions button { inline-size:100%;min-inline-size:0;min-block-size:48px;margin:0;padding:10px 12px;font:inherit;font-weight:650; }
+.captain-practice-dialog :is(button,input):focus-visible { outline:2px solid var(--premium-ice);outline-offset:2px; }
 .captain-practice-roster [data-roster-person][hidden] { display:none; }
 .captain-practice-dialog .captain-practice-card [data-practice] { display:flex;align-items:center;justify-content:space-between;gap:12px;inline-size:100%;min-block-size:48px;margin:12px 0 0;padding:12px 0 0;border:0;border-block-start:1px solid var(--premium-line);border-radius:0;background:transparent;box-shadow:none;color:var(--premium-white);text-align:start;font:inherit;font-weight:700; }
 .captain-practice-link-arrow { color:var(--premium-ice);font-size:1.5rem;line-height:1; }
