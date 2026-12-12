@@ -2005,6 +2005,7 @@ button.secondary[data-cal-all][aria-pressed="true"] {
 .player-practice-time { display:block;margin-block-start:3px;font-variant-numeric:tabular-nums; }
 .player-practice-address { display:block;margin-block-start:5px;color:var(--premium-copy);font-size:.8125rem;font-weight:400;line-height:1.5; }
 .player-practice-dialog .player-practice-reply { padding:6px 0 0;border:0;border-radius:0;background:transparent;box-shadow:none; }
+.player-practice-dialog .player-practice-brief>.player-practice-reply { margin:0 0 16px;padding:0 0 12px;border-block-end:1px solid var(--premium-line); }
 .player-practice-dialog :is(.player-practice-reply,.player-practice-focus) h3 { margin:0 0 8px; }
 .player-practice-dialog .player-practice-reply h3 { font-size:1.125rem; }
 .player-practice-dialog :is(.player-practice-reply,.player-practice-focus) p { margin:0 0 8px;color:var(--premium-copy);font-size:.875rem;line-height:1.45; }

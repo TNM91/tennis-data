@@ -385,14 +385,23 @@ jobs:
         env:
           PLAYWRIGHT_BASE_URL: http://127.0.0.1:4266
           PLAYWRIGHT_TOURNAMENT_GROUP: draw-main
-        run: npx playwright test --config=tests/playwright.native-tournaments.config.ts --project=mobile-chrome --project=mobile-webkit --output=.next/tournaments-results
+        run: npx playwright test --config=tests/playwright.native-tournaments.config.ts --project=mobile-chrome --workers=1 --output=.next/tournaments-chromium-results --reporter=list,github
+
+      # Split Safari across two existing runners; preserve every case and both job caps.
+      - name: Verify Safari tournament draws (1/2)
+        env:
+          PLAYWRIGHT_BASE_URL: http://127.0.0.1:4266
+          PLAYWRIGHT_TOURNAMENT_GROUP: draw-main
+        run: npx playwright test --config=tests/playwright.native-tournaments.config.ts --project=mobile-webkit --workers=1 --shard=1/2 --output=.next/tournaments-results --reporter=list,github
 
       - name: Save tournament UI fixtures
         if: always()
         uses: actions/upload-artifact@v6
         with:
           name: tournaments-ui-fixtures-${{ github.sha }}
-          path: .next/tournaments-results/**/tournaments-*.png
+          path: |
+            .next/tournaments-chromium-results/**/tournaments-*.png
+            .next/tournaments-results/**/tournaments-*.png
           if-no-files-found: ignore
           retention-days: 3
 
@@ -418,6 +427,7 @@ jobs:
             project: mobile-chrome
             shard: 1/1
             tournament_followups: event-day-player-results
+            tournament_draw_shard: 2/2
           - name: Native Coach assessments (WebKit 1/3)
             suite: coach-assessment
             browsers: webkit
@@ -572,6 +582,13 @@ jobs:
           PLAYWRIGHT_BASE_URL: http://127.0.0.1:4266
           PLAYWRIGHT_TOURNAMENT_GROUP: ${{ matrix.tournament_followups }}
         run: npx playwright test --config=tests/playwright.native-tournaments.config.ts --project=mobile-webkit --workers=1 --output=.next/tournament-result-followups-results --reporter=list,github
+      - name: Verify Safari tournament draws (2/2)
+        if: matrix.tournament_draw_shard
+        env:
+          PLAYWRIGHT_BASE_URL: http://127.0.0.1:4266
+          PLAYWRIGHT_TOURNAMENT_GROUP: draw-main
+        run: npx playwright test --config=tests/playwright.native-tournaments.config.ts --project=mobile-webkit --workers=1 --shard=${{ matrix.tournament_draw_shard }} --output=.next/tournament-draw-results --reporter=list,github
+
       - name: Verify player progress and practice handoffs
         if: matrix.suite == 'coach'
         env:
@@ -619,5 +636,6 @@ jobs:
             .next/schedule-request-results/**/*.png
             .next/season-history-results/**/*.png
             .next/tournament-result-followups-results/**/*.png
+            .next/tournament-draw-results/**/*.png
           if-no-files-found: ignore
           retention-days: 3

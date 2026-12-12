@@ -47,15 +47,16 @@ function practiceReplyPanel(p:PlayerPractice,note:string,busy:boolean){
  return `<section class="player-practice-reply">
   <h3>Your RSVP · ${html(p.mine.name)}</h3>
   <div class="player-practice-saved"><span>Current status</span><p class="player-practice-reply-status">${html(playerPracticeStatus(p))}</p></div>
-  <p class="player-practice-capacity">${capacity} · ${p.inCount} In · ${p.waitlistCount} waitlisted</p>
   ${open?`<div class="player-practice-responses match-filters" role="group" aria-label="Your practice response">
     ${(['in','out','maybe'] as const).map(r=>`<button type="button" class="secondary" data-response="${r}" aria-pressed="${p.mine.response===r}" ${busy?'disabled':''}>${label[r]}</button>`).join('')}
    </div>
    <p data-practice-reply-context>${html(replyContext)}</p>
+   <p class="player-practice-capacity">${capacity} · ${p.inCount} In · ${p.waitlistCount} waitlisted</p>
    <details class="player-practice-note" ${note||note!==p.mine.note?'open':''}>
     <summary>Note for your captain (optional)</summary>
     <textarea aria-label="Note for your captain" data-note maxlength="300" ${busy?'disabled':''}>${html(note)}</textarea>
    </details>`:`<p>This practice is ${p.status}. Replies are closed.</p>${note!==p.mine.note?'<label>Your unsaved note (not sent)<textarea aria-label="Your unsaved note" data-note readonly>'+html(note)+'</textarea></label>':p.mine.note?'<p class="training-note">'+html(p.mine.note)+'</p>':''}`}
+  ${!open?`<p class="player-practice-capacity">${capacity} · ${p.inCount} In · ${p.waitlistCount} waitlisted</p>`:''}
  </section>`
 }
 
@@ -118,7 +119,7 @@ export function openPlayerPractices(client:SupabaseClient,owner:string,scope:Tea
   </header>
   <p role="status">${html(notice)}</p>
   ${p?`${!invite&&!initialEventId?'<button type="button" class="secondary" data-list>Back to practices</button>':''}
-   ${practiceBrief(p)}${playerPracticeChangeReviewHtml(comparison,p)}${practiceReplyPanel(p,note,busy)}
+   ${practiceBrief(p,false,playerPracticeChangeReviewHtml(comparison,p)+practiceReplyPanel(p,note,busy))}
    ${['proposed','confirmed'].includes(p.status)?`<button type="button" class="secondary player-practice-travel-link" data-practice-travel ${busy?'disabled':''}><span aria-hidden="true">${websiteUi.icons.calendar}</span><span>Directions & calendar</span><span class="player-practice-link-arrow" aria-hidden="true">›</span></button>`:''}
    ${privateTeamRoomId(scope.leagueName)?`<button type="button" class="secondary player-practice-quiet-action" data-practice-ack ${busy?'disabled':''}>Schedule confirmations</button>`:''}
    ${focusNote?`<section class="player-practice-focus"><h3>Practice focus</h3><p class="training-note">${html(focusNote)}</p></section>`:''}`
