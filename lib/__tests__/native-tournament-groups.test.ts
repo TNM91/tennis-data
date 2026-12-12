@@ -34,6 +34,13 @@ it('keeps the court lane and its measured followups complementary',()=>{
   expect(selected,title).toBe(all.grep!.test(title)?1:0)
  }
 })
+it('retains every result, player schedule and confirmation case exactly once across the result groups',()=>{
+ const groups=['event-day-results-main','event-day-confirmations','event-day-result-matches','event-day-result-corrections','event-day-player-results'].map(tournamentGroupFilters),all=tournamentGroupFilters('event-day-results')
+ for(const title of ['competition operations: needs attention at 320px','tournament confirmations: current counts at 390px','player match schedule: a moved match','event day result: the current on-court match opens without saving','event day result: failed fresh desk reads withhold confirmation','event day result: changed players withhold the stale form','event day result: inactive parent controls cannot send a result','event day result: walkover records a winner','queue scheduling: a confirmed save','Tournament Desk publishes a draw']){
+  const selected=groups.filter(group=>(!group.grep||group.grep.test(title))&&(!group.grepInvert||!group.grepInvert.test(title)))
+  expect(selected.length,title).toBe(all.grep!.test(title)?1:0)
+ }
+})
 it('moves player schedule cases off the full court lane and places confirmation journeys in the existing results lane',()=>{
  for(const title of ['player match schedule: current court','tournament confirmations: reminder review']){
   expect(tournamentGroupFilters('event-day').grep!.test(title)).toBe(true)

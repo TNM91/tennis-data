@@ -362,6 +362,7 @@ async function openTournamentConfirmations(page:Page,width=390){
 }
 
 for(const width of [320,390])test(`tournament confirmations: current counts, reviewed reminders and return focus at ${width}px`,async({page},info)=>{
+ multiStepJourney(page)
  const {overview,attention,summary}=await openTournamentConfirmations(page,width)
  for(const label of ['Confirmed','Not confirmed','Needs reconfirmation','No linked contact'])await expect(summary.locator('dl>div').filter({has:page.getByText(label,{exact:true})}).locator('dd')).toHaveText('1')
  expect(await summary.evaluate(e=>({background:getComputedStyle(e).backgroundColor,border:getComputedStyle(e).borderRadius}))).toEqual({background:'rgba(0, 0, 0, 0)',border:'0px'})
