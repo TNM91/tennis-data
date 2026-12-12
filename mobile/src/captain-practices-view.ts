@@ -16,6 +16,7 @@ import {loadPractices,practiceChange,practiceChangeMatches,savePracticeChange,Pr
 import {formatCaptainPracticeDate,formatCaptainPracticeTimeRange,extractCaptainPracticeFocus} from '../../lib/captain-practice-invite'
 import {html} from './match-details'
 import {practiceCourtDisplayLocation} from './practice-court'
+import websiteUi from '../generated/website-ui.json'
 import {practiceChangeTeamNote,matchingPracticeUpdateNote,practiceUpdateFollowupHtml,type PracticeUpdateSeed} from './practice-change-review'
 const labels={in:'In',out:'Out',maybe:'Maybe',unanswered:'No reply',waitlist:'Waitlist'}
 type PracticeDateView='upcoming'|'earlier'|'cancelled'
@@ -32,18 +33,20 @@ function practiceCard(p:NativePractice,isNext:boolean){
   {label:'Waitlisted',value:p.roster.filter(player=>player.displayStatus==='waitlist').length},
  ]
  const unanswered=p.roster.filter(player=>player.displayStatus==='unanswered').length
+ const confirmed=p.roster.filter(player=>player.response==='in'&&player.confirmedAt).length
+ const capacity=p.capacity===null?'Capacity not set':p.capacity+(p.capacity===1?' spot':' spots')
  return `<li class="captain-practice-card${isNext?' captain-practice-next':''}">
   <div class="captain-practice-card-status">${isNext?'<strong>Next practice</strong>':''}<span>${practiceStatus[p.status]}</span></div>
   <h2>${html(p.title)}</h2>
-  <p>${html(formatCaptainPracticeDate(p.date))} · ${html(formatCaptainPracticeTimeRange(p.time,p.endTime)||'Time not set')}</p>
-  <p>${html(practiceCourtDisplayLocation(p.facility)||'Location not set')}</p>
-  ${p.inviteId===null?'<p>No sign-up list</p>':`<div class="captain-practice-rsvps" role="group" aria-label="RSVP summary">
+  <dl class="captain-practice-card-details"><div><dt>When</dt><dd><time datetime="${p.date}">${html(formatCaptainPracticeDate(p.date))}</time><span>${html(formatCaptainPracticeTimeRange(p.time,p.endTime)||'Time not set')}</span></dd></div>
+   <div><dt>Where</dt><dd>${html(practiceCourtDisplayLocation(p.facility)||'Location not set')}</dd></div></dl>
+  ${p.inviteId===null?'<p class="captain-practice-capacity">No sign-up list</p>':`<p class="captain-practice-capacity"><strong>${confirmed}</strong> captain-confirmed · ${capacity}</p><div class="captain-practice-rsvps" role="group" aria-label="RSVP summary">
    ${counts.map(({label,value})=>`<div><strong>${value}</strong><span>${label}</span></div>`).join('')}
    <button type="button" class="secondary" data-practice-unanswered="${html(p.id)}" aria-label="No reply, ${unanswered} ${unanswered===1?'player':'players'}, ${html(p.title)}">
     <strong>${unanswered}</strong><span>No reply <span aria-hidden="true">›</span></span>
    </button>
   </div>`}
-  <button type="button" class="secondary" data-practice="${html(p.id)}">Open practice<span class="sr-only"> ${html(p.title)} ${html(p.date)}</span></button>
+  <button type="button" class="secondary" data-practice="${html(p.id)}"><span>Open practice<span class="sr-only"> ${html(p.title)} ${html(p.date)}</span></span><span class="captain-practice-link-arrow" aria-hidden="true">›</span></button>
  </li>`
 }
 
@@ -53,7 +56,7 @@ function practiceList(practices:NativePractice[],view:PracticeDateView,more:bool
   <button type="button" class="secondary" data-view="earlier" aria-pressed="${view==='earlier'}">Earlier</button>
   <button type="button" class="secondary" data-view="cancelled" aria-pressed="${view==='cancelled'}">Cancelled</button>
  </div>
- ${practices.length?`<ul class="captain-practice-list">${practices.map((p,index)=>practiceCard(p,view==='upcoming'&&index===0)).join('')}</ul>`:`<p class="captain-practice-empty">${emptyPractices[view]}</p>`}
+ ${practices.length?`<ul class="captain-practice-list" role="list" aria-label="${view==='upcoming'?'Upcoming':view==='earlier'?'Earlier':'Cancelled'} practices">${practices.map((p,index)=>practiceCard(p,view==='upcoming'&&index===0)).join('')}</ul>`:`<section class="captain-practice-empty"><span aria-hidden="true">${websiteUi.icons.calendar}</span><p>${emptyPractices[view]}</p></section>`}
  ${more?'<p>Showing the latest 40 saved practices.</p>':''}`
 }
 
