@@ -8,12 +8,33 @@ import {freezePlayerPracticeReply,playerPracticeReplyMatches,practiceId} from '.
 import {formatCaptainPracticeDate,formatCaptainPracticeTimeRange,extractCaptainPracticeFocus} from '../../lib/captain-practice-invite'
 import {html} from './match-details'
 import {openPlayerPracticeTravel} from './player-practice-travel-view'
-import {playerPracticeBrief as practiceBrief} from './player-practice-brief'
+import {playerPracticeBrief as practiceBrief,playerPracticeStateLabel} from './player-practice-brief'
+import {practiceCourtDisplayLocation} from './practice-court'
 import websiteUi from '../generated/website-ui.json'
 import {nextPracticeComparison,sameSavedPracticeReply,playerPracticeChangeReviewHtml,type PracticeComparisonSnapshot} from './player-practice-change-review'
 const label={in:'In',out:'Out',maybe:'Maybe',unanswered:'No reply',waitlist:'Waitlist'}
+type PracticeSection='upcoming'|'earlier'|'cancelled'
 type LeaveDestination='close'|'refresh'|'list'
 export function playerPracticeStatus(p:PlayerPractice){return `${label[p.mine.displayStatus]}${p.mine.response==='in'&&p.mine.confirmedAt?' · Captain-confirmed':''}`}
+
+function practiceList(items:PlayerPractice[],section:PracticeSection,more:boolean){
+ const name={upcoming:'Upcoming',earlier:'Earlier',cancelled:'Cancelled'}[section]
+ const note=more?'Showing the latest 40 saved for this team. Older practices may not appear.':'Practices linked to your account.'
+ if(!items.length)return `<section class="player-practice-empty">
+  <span aria-hidden="true">${websiteUi.icons.calendar}</span><h2>No ${name.toLowerCase()} practices shown</h2>
+  <p>${section==='earlier'?'Past and completed practices appear here.':section==='cancelled'?'Check cancelled sessions here before making plans.':'Your captain’s upcoming practices appear here when you’re linked to the roster.'}</p>
+  <p>Missing a practice? Ask your captain to check your linked player on the roster.</p>
+  ${more?`<p>${note}</p>`:''}
+ </section>`
+ return `<div class="player-practice-list-context"><p>${items.length} ${items.length===1?'practice':'practices'} shown</p><p>${note}</p></div>
+  <ul class="player-practice-list" role="list" aria-label="${name} practices">${items.map((p,index)=>`<li data-practice-state="${p.status}" ${section==='upcoming'&&index===0?'data-practice-featured':''}>
+   <p class="stat-eyebrow">${playerPracticeStateLabel[p.status]}</p><h2>${html(p.title)}</h2>
+   <dl><div><dt>When</dt><dd><time datetime="${p.date}">${html(formatCaptainPracticeDate(p.date))}</time><span>${html(formatCaptainPracticeTimeRange(p.time,p.endTime)||'Time not set')}</span></dd></div>
+    <div><dt>Where</dt><dd>${html(practiceCourtDisplayLocation(p.facility)||'Location not set')}</dd></div></dl>
+   <p class="player-practice-list-reply"><span>Your status</span> <strong>${html(playerPracticeStatus(p))}</strong></p>
+   <button type="button" class="secondary" data-practice="${html(p.id)}"><span>Open practice<span class="sr-only"> ${html(p.title)}</span></span><span class="player-practice-link-arrow" aria-hidden="true">›</span></button>
+  </li>`).join('')}</ul>`
+}
 
 function practiceReplyPanel(p:PlayerPractice,note:string,busy:boolean){
  const capacity=p.capacity===null?'Capacity not set':p.capacity+(p.capacity===1?' spot':' spots')
@@ -45,7 +66,7 @@ export function openPlayerPractices(client:SupabaseClient,owner:string,scope:Tea
  let travel:ReturnType<typeof openPlayerPracticeTravel>|null=null
  let comparison:PracticeComparisonSnapshot|null=null
  let listNeedsRefresh=false
- let disposed=false,busy=false,version=0,data:{practices:PlayerPractice[];more:boolean}|null=null,selected=initialEventId,section:'upcoming'|'earlier'|'cancelled'='upcoming',note='',pending:PlayerPracticeReply|null=null,attempted=false,conflict=false,leaving:LeaveDestination|null=null,notice=''
+ let disposed=false,busy=false,version=0,data:{practices:PlayerPractice[];more:boolean}|null=null,selected=initialEventId,section:PracticeSection='upcoming',note='',pending:PlayerPracticeReply|null=null,attempted=false,conflict=false,leaving:LeaveDestination|null=null,notice=''
  const active=()=>!disposed&&current(),focus=()=>dialog.querySelector<HTMLElement>('h1')?.focus(),dispose=(restore=false)=>{if(disposed)return;disposed=true;acknowledgement?.dispose();acknowledgement=null;travel?.dispose();travel=null;version++;pending=null;data=null;comparison=null;note='';dialog.remove();onClose(restore);if(restore&&current()&&previous?.isConnected)previous.focus({preventScroll:true})}
  const send=async(lookup:boolean)=>{if(!pending||busy||!active()||conflict&&!lookup)return;const reply=pending;busy=true;attempted=true;notice=lookup?'Checking your saved reply...':'Saving your RSVP...';render();try{const result=await requestPlayerPractices(client,owner,active,scope,reply.eventId,lookup?null:reply),saved=result.practices.find(p=>playerPracticeReplyMatches(reply,p));if(!active())return;busy=false;if(!saved)throw new PlayerPracticeError(true);data={practices:(data?.practices||[]).map(p=>p.id===saved.id?saved:p),more:data?.more||false};pending=null;attempted=false;conflict=false;note=saved.mine.note;comparison=null;notice='Your RSVP is saved. '+playerPracticeStatus(saved)+'.';render();focus()}catch(e){if(active()){busy=false;conflict=conflict||e instanceof PlayerPracticeError&&e.conflict;notice=conflict?'The practice or your RSVP changed. Check your saved reply, or discard and refresh before replying again.':'RSVP not confirmed. Check your saved reply before retrying the same response.';render();focus()}}}
  const load=async(id=initialEventId,keepNote=false)=>{
@@ -101,7 +122,7 @@ export function openPlayerPractices(client:SupabaseClient,owner:string,scope:Tea
    ${['proposed','confirmed'].includes(p.status)?`<button type="button" class="secondary player-practice-travel-link" data-practice-travel ${busy?'disabled':''}><span aria-hidden="true">${websiteUi.icons.calendar}</span><span>Directions & calendar</span><span class="player-practice-link-arrow" aria-hidden="true">›</span></button>`:''}
    ${privateTeamRoomId(scope.leagueName)?`<button type="button" class="secondary player-practice-quiet-action" data-practice-ack ${busy?'disabled':''}>Schedule confirmations</button>`:''}
    ${focusNote?`<section class="player-practice-focus"><h3>Practice focus</h3><p class="training-note">${html(focusNote)}</p></section>`:''}`
-   :data&&!listNeedsRefresh?`<div class="match-filters" role="group" aria-label="Practice dates">${(['upcoming','earlier','cancelled'] as const).map(v=>`<button type="button" class="secondary" data-section="${v}" aria-pressed="${section===v}">${v==='upcoming'?'Upcoming':v==='earlier'?'Earlier':'Cancelled'}</button>`).join('')}</div><p>Practices linked to your account in the latest 40 saved for this team.${data.more?' Older practices may not appear.':''}</p>${items.length?`<ul class="matches">${items.map(p=>`<li><h2>${html(p.title)}</h2><p>${html(formatCaptainPracticeDate(p.date))} · ${html(formatCaptainPracticeTimeRange(p.time,p.endTime)||'Time not set')}</p><p>${html(playerPracticeStatus(p))}</p><button type="button" class="secondary" data-practice="${html(p.id)}">Open practice<span class="sr-only"> ${html(p.title)}</span></button></li>`).join('')}</ul>`:'<p>No linked practices are shown for these dates. Ask your captain to check your linked player on the roster if an invitation is missing.</p>'}`:''}
+   :data&&!listNeedsRefresh?`<div class="match-filters" role="group" aria-label="Practice dates">${(['upcoming','earlier','cancelled'] as const).map(v=>`<button type="button" class="secondary" data-section="${v}" aria-pressed="${section===v}">${v==='upcoming'?'Upcoming':v==='earlier'?'Earlier':'Cancelled'}</button>`).join('')}</div>${practiceList(items,section,data.more)}`:''}
   ${!p&&selected&&note?'<label>Your note draft<textarea aria-label="Your note draft" data-note readonly>'+html(note)+'</textarea></label>':''}
   <button type="button" class="secondary" data-refresh ${busy?'disabled':''}>Refresh practices</button>`
  }

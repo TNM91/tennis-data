@@ -366,6 +366,22 @@ export function registerPracticeLocationCases(firstParty:(page:Page)=>Promise<vo
    await expect(view.getByRole('button',{name:'Open practice Saturday team practice',exact:true})).toBeVisible()
    await expect(view.getByRole('button',{name:'Open practice Baseline Aces practice',exact:true})).toBeFocused()
    expect(await page.evaluate(()=>(window as unknown as Preview).practiceTravelFixture.listReads)).toBe(before+1)
+   const list=view.getByRole('list',{name:'Upcoming practices',exact:true})
+   await expect(list.getByRole('listitem')).toHaveCount(2)
+   await expect(list.getByRole('heading')).toHaveText(['Baseline Aces practice','Saturday team practice'])
+   await expect(list.getByRole('listitem').first()).toContainText('7:00 PM–8:00 PM')
+   await expect(list.getByRole('listitem').first()).toContainText(west.name+' · Court 3')
+   await expect(list.getByRole('listitem').first()).toContainText('Your status Out')
+   expect(await view.locator('[data-section]').evaluateAll(buttons=>buttons.every(button=>parseFloat(getComputedStyle(button).fontSize)>=parseFloat(getComputedStyle(document.documentElement).fontSize)))).toBe(true)
+   for(const section of ['Earlier','Cancelled']){
+    await view.getByRole('group',{name:'Practice dates'}).getByRole('button',{name:section,exact:true}).click()
+    await expect(view.getByRole('heading',{name:'No '+section.toLowerCase()+' practices shown',exact:true})).toBeVisible()
+    await expect(view.getByRole('button',{name:/^Open practice/})).toHaveCount(0)
+   }
+   await view.getByRole('group',{name:'Practice dates'}).getByRole('button',{name:'Upcoming',exact:true}).click()
+   await expect(view.getByRole('list',{name:'Upcoming practices'}).getByRole('listitem')).toHaveCount(2)
+   expect(await page.evaluate(()=>(window as unknown as Preview).practiceTravelFixture.listReads)).toBe(before+1)
+   expect(await writes(page)).toHaveLength(1)
   }
  })
 

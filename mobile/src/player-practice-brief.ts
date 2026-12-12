@@ -3,13 +3,13 @@ import {formatCaptainPracticeDate,formatCaptainPracticeTimeRange} from '../../li
 import {practiceCourtFromLocation,practiceCourtDisplayLocation} from './practice-court'
 import {html} from './html'
 
-const status={proposed:'Proposed',confirmed:'Scheduled',completed:'Completed',cancelled:'Cancelled'}
+export const playerPracticeStateLabel={proposed:'Proposed',confirmed:'Scheduled',completed:'Completed',cancelled:'Cancelled'}
 
 /** The same current session details in RSVP, reply review, and travel. */
 export function playerPracticeBrief(p:PlayerPractice,showAddress=false){
  const choice=showAddress?practiceCourtFromLocation(p.facility):undefined
  return `<section class="player-practice-brief" data-practice-state="${p.status}">
-  <p class="stat-eyebrow">${status[p.status]}</p>
+  <p class="stat-eyebrow">${playerPracticeStateLabel[p.status]}</p>
   <h2>${html(p.title)}</h2>
   <dl>
    <div><dt>When</dt><dd><span class="player-practice-date">${html(formatCaptainPracticeDate(p.date))}</span><span class="player-practice-time">${html(formatCaptainPracticeTimeRange(p.time,p.endTime)||'Time not set')}</span></dd></div>
