@@ -57,16 +57,19 @@ export function openPlayerPractices(client:SupabaseClient,owner:string,scope:Tea
  let acknowledgement:ReturnType<typeof openScheduleAcknowledgement>|null=null
  let travel:ReturnType<typeof openPlayerPracticeTravel>|null=null
  let comparison:PracticeComparisonSnapshot|null=null
+ let listNeedsRefresh=false
  let disposed=false,busy=false,version=0,data:{practices:PlayerPractice[];more:boolean}|null=null,selected=initialEventId,section:'upcoming'|'earlier'|'cancelled'='upcoming',note='',pending:PlayerPracticeReply|null=null,attempted=false,conflict=false,leaving:LeaveDestination|null=null,notice=''
  const active=()=>!disposed&&current(),focus=()=>dialog.querySelector<HTMLElement>('h1')?.focus(),dispose=(restore=false)=>{if(disposed)return;disposed=true;acknowledgement?.dispose();acknowledgement=null;travel?.dispose();travel=null;version++;pending=null;data=null;comparison=null;note='';dialog.remove();onClose(restore);if(restore&&current()&&previous?.isConnected)previous.focus({preventScroll:true})}
  const send=async(lookup:boolean)=>{if(!pending||busy||!active()||conflict&&!lookup)return;const reply=pending;busy=true;attempted=true;notice=lookup?'Checking your saved reply...':'Saving your RSVP...';render();try{const result=await requestPlayerPractices(client,owner,active,scope,reply.eventId,lookup?null:reply),saved=result.practices.find(p=>playerPracticeReplyMatches(reply,p));if(!active())return;busy=false;if(!saved)throw new PlayerPracticeError(true);data={practices:(data?.practices||[]).map(p=>p.id===saved.id?saved:p),more:data?.more||false};pending=null;attempted=false;conflict=false;note=saved.mine.note;comparison=null;notice='Your RSVP is saved. '+playerPracticeStatus(saved)+'.';render();focus()}catch(e){if(active()){busy=false;conflict=conflict||e instanceof PlayerPracticeError&&e.conflict;notice=conflict?'The practice or your RSVP changed. Check your saved reply, or discard and refresh before replying again.':'RSVP not confirmed. Check your saved reply before retrying the same response.';render();focus()}}}
  const load=async(id=initialEventId,keepNote=false)=>{
   if(busy||!active())return
   const epoch=++version,previous=data?.practices.find(p=>p.id===(id||selected)),draft=note
+  if(id&&!data)listNeedsRefresh=true
   busy=true;notice='Loading your team practices...';render()
   try{
    const result=await requestPlayerPractices(client,owner,()=>active()&&epoch===version,scope,id,null,undefined,id?'':invite)
    if(!active()||epoch!==version)return
+   if(!id)listNeedsRefresh=false
    const fresh=id?result.practices.find(p=>p.id===id):undefined
    if(id&&!fresh){
     comparison=null
@@ -85,7 +88,12 @@ export function openPlayerPractices(client:SupabaseClient,owner:string,scope:Tea
   }finally{if(active()&&epoch===version){busy=false;render();focus()}}
  }
  const noteChanged=()=>note!==(data?.practices.find(p=>p.id===selected)?.mine.note||'')
- const showList=()=>{const id=selected;selected='';note='';comparison=null;notice='';render();const opener=dialog.querySelector<HTMLElement>('[data-practice="'+id+'"]');if(opener)opener.focus();else focus()}
+ const showList=()=>{
+  const id=selected;selected='';note='';comparison=null;notice=''
+  const restore=()=>{if(!active()||busy||selected)return;const opener=dialog.querySelector<HTMLElement>('[data-practice="'+id+'"]');if(opener)opener.focus();else focus()}
+  // A recovered event is not a refreshed list of all the team's practices.
+  if(listNeedsRefresh){data=null;void load('',false).then(restore)}else{render();restore()}
+ }
  const leave=(destination:LeaveDestination)=>{if(busy||!active())return;if(pending||noteChanged()){leaving=destination;render();focus()}else if(destination==='close')dispose(true);else if(destination==='list')showList();else void load(selected)}
  const keepReply=()=>{if(busy||!active())return;leaving=null;render();const field=!pending&&noteChanged()?dialog.querySelector<HTMLTextAreaElement>('[data-note]'):null;if(field)field.focus();else focus()}
  const close=()=>{if(acknowledgement?.isOpen()){acknowledgement.back();return}if(travel?.isOpen()){travel.back();return}if(leaving)keepReply();else leave('close')}
@@ -106,7 +114,7 @@ export function openPlayerPractices(client:SupabaseClient,owner:string,scope:Tea
    ${privateTeamRoomId(scope.leagueName)?`<button type="button" class="secondary" data-practice-ack ${busy?'disabled':''}>Schedule confirmations</button>`:''}
    ${['proposed','confirmed'].includes(p.status)?`<button type="button" class="secondary" data-practice-travel ${busy?'disabled':''}>Directions & calendar</button>`:''}
    ${focusNote?`<section class="player-practice-focus"><h3>Practice focus</h3><p class="training-note">${html(focusNote)}</p></section>`:''}`
-   :data?`<div class="match-filters" role="group" aria-label="Practice dates">${(['upcoming','earlier','cancelled'] as const).map(v=>`<button type="button" class="secondary" data-section="${v}" aria-pressed="${section===v}">${v==='upcoming'?'Upcoming':v==='earlier'?'Earlier':'Cancelled'}</button>`).join('')}</div><p>Practices linked to your account in the latest 40 saved for this team.${data.more?' Older practices may not appear.':''}</p>${items.length?`<ul class="matches">${items.map(p=>`<li><h2>${html(p.title)}</h2><p>${html(formatCaptainPracticeDate(p.date))} · ${html(formatCaptainPracticeTimeRange(p.time,p.endTime)||'Time not set')}</p><p>${html(playerPracticeStatus(p))}</p><button type="button" class="secondary" data-practice="${html(p.id)}">Open practice<span class="sr-only"> ${html(p.title)}</span></button></li>`).join('')}</ul>`:'<p>No linked practices are shown for these dates. Ask your captain to check your linked player on the roster if an invitation is missing.</p>'}`:''}
+   :data&&!listNeedsRefresh?`<div class="match-filters" role="group" aria-label="Practice dates">${(['upcoming','earlier','cancelled'] as const).map(v=>`<button type="button" class="secondary" data-section="${v}" aria-pressed="${section===v}">${v==='upcoming'?'Upcoming':v==='earlier'?'Earlier':'Cancelled'}</button>`).join('')}</div><p>Practices linked to your account in the latest 40 saved for this team.${data.more?' Older practices may not appear.':''}</p>${items.length?`<ul class="matches">${items.map(p=>`<li><h2>${html(p.title)}</h2><p>${html(formatCaptainPracticeDate(p.date))} · ${html(formatCaptainPracticeTimeRange(p.time,p.endTime)||'Time not set')}</p><p>${html(playerPracticeStatus(p))}</p><button type="button" class="secondary" data-practice="${html(p.id)}">Open practice<span class="sr-only"> ${html(p.title)}</span></button></li>`).join('')}</ul>`:'<p>No linked practices are shown for these dates. Ask your captain to check your linked player on the roster if an invitation is missing.</p>'}`:''}
   ${!p&&selected&&note?'<label>Your note draft<textarea aria-label="Your note draft" data-note readonly>'+html(note)+'</textarea></label>':''}
   <button type="button" class="secondary" data-refresh ${busy?'disabled':''}>Refresh practices</button>`
  }
@@ -114,9 +122,10 @@ export function openPlayerPractices(client:SupabaseClient,owner:string,scope:Tea
  dialog.querySelector('[data-practice-travel]')?.addEventListener('click',()=>{
   if(!p||busy||pending||!active())return
   const dirty=noteChanged(),original=p
-  travel=openPlayerPracticeTravel(client,owner,scope,p,active,()=>dialog.querySelector<HTMLElement>('[data-practice-travel]')||dialog.querySelector('h1'),latest=>{
+  travel=openPlayerPracticeTravel(client,owner,scope,p,active,()=>dialog.querySelector<HTMLElement>('[data-practice-travel]')||dialog.querySelector('h1'),result=>{
    travel=null;if(!active())return
-   if(latest){
+   if(result.kind==='checked'){
+    const latest=result.practice
     comparison=nextPracticeComparison(comparison,original,latest)
     data={practices:(data?.practices||[]).map(row=>row.id===latest.id?latest:row),more:data?.more||false}
     if(!dirty){
@@ -125,7 +134,10 @@ export function openPlayerPractices(client:SupabaseClient,owner:string,scope:Tea
     }
     else notice=!sameSavedPracticeReply(original,latest)?'Your saved reply or spot changed. Your draft note is kept; review both before saving.':comparison?'Practice details refreshed. Your unsaved note is kept.':'Your draft note is kept.'
    }
-   else notice='Practice details could not be confirmed. Refresh before replying.'
+   else if(result.kind==='unavailable'){
+    listNeedsRefresh=true;data=null;comparison=null;note=dirty?note:''
+    notice='Practice details could not be confirmed. Refresh before replying.'+(dirty?' Your note draft is kept.':'')
+   }
    render()
   })
  })

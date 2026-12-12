@@ -262,7 +262,7 @@ let firstPartyTeamJoined=false
 const firstPartyTeamMessages=[{id:'66666666-6666-4666-8666-666666666666',senderUserId:'77777777-7777-4777-8777-777777770E4A',senderName:'Teammate 0E4A',body:'Anyone up for a hit on Friday?',kind:'message',createdAt:'2026-11-06T10:00:00.000Z',isMine:false}]
 const practiceTravelFixture={
  enabled:new URL(location.href).searchParams.has('practice-location'),opened:[] as string[],requests:[] as {path:string;method:string;body:unknown}[],
- failOpen:false,failNextCalendar:false,failNextRead:false,missingPractice:false,holdRead:false,readWaiting:false,releaseRead:()=>{},holdCalendar:false,calendarWaiting:false,releaseCalendar:()=>{},
+ failOpen:false,failNextCalendar:false,failNextRead:false,missingPractice:false,multiplePractices:false,listReads:0,holdRead:false,readWaiting:false,releaseRead:()=>{},holdCalendar:false,calendarWaiting:false,releaseCalendar:()=>{},
  patch:(fields:Partial<Pick<NativePractice,'facility'|'time'|'endTime'|'status'>>)=>{if(privatePractice)privatePractice={...privatePractice,...fields,updatedAt:new Date(Date.parse(privatePractice.updatedAt)+1000).toISOString()}},
  club:(id:string,label:string)=>{const club=stLouisHittingClubs.find(club=>club.id===id);if(club&&privatePractice)privatePractice={...privatePractice,facility:practiceCourtLocation(club,label),updatedAt:new Date(Date.parse(privatePractice.updatedAt)+1000).toISOString()}},
 }
@@ -546,7 +546,12 @@ window.fetch=async(input,init)=>{
    const practice:PlayerPractice={id,title,date,time,endTime,facility,focus,status,updatedAt,capacity,
     inCount:privatePractice.roster.filter(p=>p.displayStatus==='in').length,waitlistCount:privatePractice.roster.filter(p=>p.displayStatus==='waitlist').length,mine:{id:person.id,name:person.name,response:privateReply,
      displayStatus:person.displayStatus,note:privateReplyNote,confirmedAt:person.confirmedAt,updatedAt}}
-   return Response.json({...base,practices:[practice]})
+   const practices=[practice]
+   if(!requestedEvent&&(init?.method||'GET')==='GET'){
+    practiceTravelFixture.listReads++
+    if(practiceTravelFixture.multiplePractices)practices.push({...practice,id:'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',title:'Saturday team practice',date:'2030-06-16',mine:{...practice.mine,id:'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeef'}})
+   }
+   return Response.json({...base,practices})
   }
   if(privateTools!=='captain'||owner!==navigationOwner)return Response.json({ok:false},{status:403})
   if(url.pathname.endsWith('/reminder')){

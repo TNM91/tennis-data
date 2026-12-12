@@ -2,7 +2,7 @@ import {test,expect,type Page,type Locator} from '@playwright/test'
 import {stLouisHittingClubs} from '../../lib/hitting-clubs'
 import {practiceCourtLocation} from '../../mobile/src/practice-court'
 const west=stLouisHittingClubs.find(club=>club.id==='vetta-west')!,sunset=stLouisHittingClubs.find(club=>club.id==='vetta-sunset')!
-type Preview=Window&{practiceTravelFixture:{opened:string[];failOpen:boolean;failNextCalendar:boolean;failNextRead:boolean;missingPractice:boolean;holdRead:boolean;readWaiting:boolean;releaseRead:()=>void;holdCalendar:boolean;calendarWaiting:boolean;releaseCalendar:()=>void;club:(id:string,label:string)=>void;patch:(p:{facility?:string;time?:string;endTime?:string;status?:'cancelled'})=>void;requests:{path:string;method:string;body:{draft?:{fields:{facility:string}};fields?:{facility:string};eventId?:string;eventUpdatedAt?:string}|null}[]};switchNavigationOwner:(restore?:boolean)=>void;chatUnreadFixture:{emit:()=>void}}
+type Preview=Window&{practiceTravelFixture:{opened:string[];failOpen:boolean;failNextCalendar:boolean;failNextRead:boolean;missingPractice:boolean;multiplePractices:boolean;listReads:number;holdRead:boolean;readWaiting:boolean;releaseRead:()=>void;holdCalendar:boolean;calendarWaiting:boolean;releaseCalendar:()=>void;club:(id:string,label:string)=>void;patch:(p:{facility?:string;time?:string;endTime?:string;status?:'cancelled'})=>void;requests:{path:string;method:string;body:{draft?:{fields:{facility:string}};fields?:{facility:string};eventId?:string;eventUpdatedAt?:string}|null}[]};switchNavigationOwner:(restore?:boolean)=>void;chatUnreadFixture:{emit:()=>void}}
 
 export function registerPracticeLocationCases(firstParty:(page:Page)=>Promise<void>){
  const readableForm=async(view:Locator)=>{
@@ -29,11 +29,16 @@ export function registerPracticeLocationCases(firstParty:(page:Page)=>Promise<vo
   await page.getByRole('navigation',{name:'Main navigation'}).getByRole('button',{name:/^Chats/}).click()
   await page.getByRole('button',{name:/Baseline Aces.*Weekend Tennis/}).click()
  }
- const player=async(page:Page,width:number)=>{
+ const player=async(page:Page,width:number,fromList=false)=>{
   await setup(page,width,true)
   const card=page.locator('[data-chat-message="bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"] [data-chat-practice-event]')
   const message=page.getByRole('textbox',{name:'Message your team',exact:true});await message.fill('Bringing the practice basket.')
-  await card.click();return {view:page.getByRole('dialog',{name:'Team practices',exact:true}),card,message}
+  if(fromList){
+   await page.evaluate(()=>(window as unknown as Preview).practiceTravelFixture.multiplePractices=true)
+   await page.locator('.chat-room-options>summary').click();await page.locator('#chat-practices').click()
+   await page.getByRole('dialog',{name:'Team practices',exact:true}).getByRole('button',{name:'Open practice Baseline Aces practice',exact:true}).click()
+  }else await card.click()
+  return {view:page.getByRole('dialog',{name:'Team practices',exact:true}),card,message}
  }
  const travel=(page:Page)=>page.getByRole('dialog',{name:'Practice directions and calendar',exact:true})
  const opened=(page:Page)=>page.evaluate(()=>(window as unknown as Preview).practiceTravelFixture.opened)
@@ -307,6 +312,55 @@ export function registerPracticeLocationCases(firstParty:(page:Page)=>Promise<vo
   for(const request of mutations)expect(Object.keys(request.body!).sort()).toEqual(['eventId','eventUpdatedAt'])
  })
 
+ for(const action of ['Refresh practice','Google Maps'])test('Player practice travel requires fresh details after failed '+action,async({page},info)=>{
+  const {view}=await player(page,320,action==='Refresh practice'),draft='Keep my note through the failed practice check'
+  await view.getByText('Note for your captain (optional)',{exact:true}).click()
+  await view.getByRole('textbox',{name:'Note for your captain',exact:true}).fill(draft)
+  await view.getByRole('button',{name:'Directions & calendar',exact:true}).click()
+  const details=travel(page)
+  await expect(details.getByRole('button',{name:'Apple Calendar',exact:true})).toBeEnabled()
+  if(action==='Google Maps'){
+   await page.evaluate(()=>(window as unknown as Preview).practiceTravelFixture.failOpen=true)
+   await details.getByRole('button',{name:'Google Maps',exact:true}).click()
+   await expect(details.getByRole('status')).toContainText('This could not be opened.')
+   await expect(details.locator('.player-practice-brief')).toContainText(west.name)
+   await page.evaluate(()=>(window as unknown as Preview).practiceTravelFixture.failOpen=false)
+  }
+  await page.evaluate(()=>(window as unknown as Preview).practiceTravelFixture.failNextRead=true)
+  await details.getByRole('button',{name:action,exact:true}).click()
+  await expect(details.getByRole('status')).toContainText('could not be checked')
+  await details.getByRole('button',{name:'Back to RSVP',exact:true}).click()
+  await expect(view.getByRole('status')).toContainText('Practice details could not be confirmed.')
+  await expect(view.locator('.player-practice-brief')).toHaveCount(0)
+  for(const response of ['In','Out','Maybe'])await expect(view.getByRole('button',{name:response,exact:true})).toHaveCount(0)
+  await expect(view.getByRole('textbox',{name:'Your note draft',exact:true})).toHaveValue(draft)
+  await expect(view.getByRole('textbox',{name:'Your note draft',exact:true})).toHaveAttribute('readonly','')
+  expect(await opened(page)).toHaveLength(0);expect(await writes(page)).toHaveLength(0)
+  for(const [width,font]of [[320,22],[390,16]]){
+   await page.setViewportSize({width,height:844});await page.evaluate(font=>document.documentElement.style.setProperty('font-size',font+'px','important'),font)
+   expect(await view.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true)
+   await view.screenshot({path:info.outputPath('practice-unchecked-'+width+'.png'),scale:'css'})
+  }
+  await page.evaluate(()=>(window as unknown as Preview).practiceTravelFixture.patch({time:'19:00',endTime:'20:00'}))
+  await view.getByRole('button',{name:'Refresh practices',exact:true}).click()
+  await view.getByRole('button',{name:'Refresh details, keep note',exact:true}).click()
+  await expect(view.locator('.player-practice-brief')).toContainText('7:00 PM–8:00 PM')
+  await expect(view.getByRole('textbox',{name:'Note for your captain',exact:true})).toHaveValue(draft)
+  expect(await writes(page)).toHaveLength(0)
+  await view.getByRole('button',{name:'Out',exact:true}).click()
+  await expect(view.getByRole('heading',{name:'Review your RSVP',exact:true})).toBeFocused()
+  await view.getByRole('button',{name:'Save RSVP',exact:true}).click()
+  await expect(view.getByRole('status')).toContainText('Your RSVP is saved. Out.')
+  expect(await writes(page)).toHaveLength(1)
+  if(action==='Refresh practice'){
+   const before=await page.evaluate(()=>(window as unknown as Preview).practiceTravelFixture.listReads)
+   await view.getByRole('button',{name:'Back to practices',exact:true}).click()
+   await expect(view.getByRole('button',{name:'Open practice Saturday team practice',exact:true})).toBeVisible()
+   await expect(view.getByRole('button',{name:'Open practice Baseline Aces practice',exact:true})).toBeFocused()
+   expect(await page.evaluate(()=>(window as unknown as Preview).practiceTravelFixture.listReads)).toBe(before+1)
+  }
+ })
+
  test('Practice travel can be closed during reads and drops a calendar response after account change',async({page})=>{
   const {view}=await player(page,320)
   await page.evaluate(()=>{(window as unknown as Preview).practiceTravelFixture.holdRead=true})
@@ -314,6 +368,9 @@ export function registerPracticeLocationCases(firstParty:(page:Page)=>Promise<vo
   const details=travel(page)
   await expect.poll(()=>page.evaluate(()=>(window as unknown as Preview).practiceTravelFixture.readWaiting)).toBe(true)
   await details.getByRole('button',{name:'Back to RSVP',exact:true}).click();await expect(details).toHaveCount(0)
+  await expect(view.locator('[role="status"]')).toHaveText('')
+  await expect(view.locator('[role="status"]')).toBeHidden()
+  await expect(view.locator('.player-practice-brief')).toContainText(west.name)
   await page.evaluate(()=>(window as unknown as Preview).practiceTravelFixture.releaseRead())
   await view.getByRole('button',{name:'Directions & calendar',exact:true}).click()
   await expect(details.getByRole('button',{name:'Apple Calendar',exact:true})).toBeEnabled()

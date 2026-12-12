@@ -10,7 +10,9 @@ import {Browser} from './native-browser'
 import {html} from './html'
 import type {TeamScope} from './team-room-data'
 
-export function openPlayerPracticeTravel(client:SupabaseClient,owner:string,scope:TeamScope,initial:PlayerPractice,current:()=>boolean,trigger:()=>HTMLElement|null,onClose:(latest:PlayerPractice|null)=>void){
+export type PracticeTravelResult={kind:'checked';practice:PlayerPractice}|{kind:'unavailable'}|{kind:'unchanged'}
+
+export function openPlayerPracticeTravel(client:SupabaseClient,owner:string,scope:TeamScope,initial:PlayerPractice,current:()=>boolean,trigger:()=>HTMLElement|null,onClose:(result:PracticeTravelResult)=>void){
  const dialog=document.createElement('dialog');dialog.className='captain-lineup-dialog training-dialog player-practice-dialog scorecard-share-dialog court-directions-dialog practice-travel-dialog'
  dialog.setAttribute('aria-label','Practice directions and calendar')
  let disposed=false,busy=false,latest:PlayerPractice|null=null,notice='',failed=false,version=0
@@ -19,15 +21,17 @@ export function openPlayerPracticeTravel(client:SupabaseClient,owner:string,scop
  const dispose=(restore=false)=>{
   if(disposed)return
   disposed=true;version++;document.removeEventListener('visibilitychange',resume);dialog.remove()
-  const saved=latest;latest=null
-  if(restore&&current()){onClose(saved);const target=trigger();if(target?.isConnected)target.focus({preventScroll:true})}
+  const result:PracticeTravelResult=failed?{kind:'unavailable'}:latest?{kind:'checked',practice:latest}:{kind:'unchanged'};latest=null
+  if(restore&&current()){onClose(result);const target=trigger();if(target?.isConnected)target.focus({preventScroll:true})}
  }
  const back=()=>dispose(true)
  const read=async()=>{
-  const result=await requestPlayerPractices(client,owner,active,scope,initial.id)
-  const practice=result.practices.find(p=>p.id===initial.id)
-  if(!practice)throw Error('Practice unavailable.')
-  return practice
+  try{
+   const result=await requestPlayerPractices(client,owner,active,scope,initial.id)
+   const practice=result.practices.find(p=>p.id===initial.id)
+   if(!practice)throw Error('Practice unavailable.')
+   return practice
+  }catch(error){if(active()){latest=null;failed=true}throw error}
  }
  const load=async()=>{
   if(!active()||busy)return
@@ -58,7 +62,7 @@ export function openPlayerPracticeTravel(client:SupabaseClient,owner:string,scop
     if(error instanceof PlayerPracticeCalendarError&&error.changed){
      try{latest=await read();notice='The practice or your access changed. Review the current details before trying again.'}
      catch{latest=null;failed=true;notice='Practice access could not be confirmed. Refresh to check again.'}
-    }else notice='This could not be opened. Refresh the practice or try again.'
+    }else notice=failed?'Practice details could not be checked. Refresh to try again.':'This could not be opened. Refresh the practice or try again.'
    }else if(!disposed)notice='Refresh the practice before trying again.'
   }finally{if(active()){busy=false;render();focus()}else busy=false}
  }
