@@ -1,0 +1,19 @@
+import type {PlayerPractice} from './player-practices-data'
+import {formatCaptainPracticeDate,formatCaptainPracticeTimeRange} from '../../lib/captain-practice-invite'
+import {practiceCourtFromLocation,practiceCourtDisplayLocation} from './practice-court'
+import {html} from './html'
+
+const status={proposed:'Proposed',confirmed:'Scheduled',completed:'Completed',cancelled:'Cancelled'}
+
+/** The same current session details in RSVP, reply review, and travel. */
+export function playerPracticeBrief(p:PlayerPractice,showAddress=false){
+ const choice=showAddress?practiceCourtFromLocation(p.facility):undefined
+ return `<section class="player-practice-brief" data-practice-state="${p.status}">
+  <p class="stat-eyebrow">${status[p.status]}</p>
+  <h2>${html(p.title)}</h2>
+  <dl>
+   <div><dt>When</dt><dd><span class="player-practice-date">${html(formatCaptainPracticeDate(p.date))}</span><span class="player-practice-time">${html(formatCaptainPracticeTimeRange(p.time,p.endTime)||'Time not set')}</span></dd></div>
+   <div><dt>Where</dt><dd>${html(practiceCourtDisplayLocation(p.facility)||'Location not set')}${choice?`<span class="player-practice-address">${html(choice.club.destination)}</span>`:''}</dd></div>
+  </dl>
+ </section>`
+}

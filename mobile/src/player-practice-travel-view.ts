@@ -1,10 +1,12 @@
 import {Capacitor} from '@capacitor/core'
 import type {SupabaseClient} from '@supabase/supabase-js'
 import {playerPracticeCalendarPreview,samePlayerPracticeTravel} from '../../lib/player-practice-calendar'
-import {formatCaptainPracticeDate,formatCaptainPracticeTimeRange} from '../../lib/captain-practice-invite'
+import {formatCaptainPracticeTimeRange} from '../../lib/captain-practice-invite'
 import {requestPlayerPractices,type PlayerPractice} from './player-practices-data'
 import {PlayerPracticeCalendarError,requestPlayerPracticeCalendar} from './player-practice-calendar-data'
-import {practiceCourtFromLocation,practiceCourtDisplayLocation} from './practice-court'
+import {practiceCourtFromLocation} from './practice-court'
+import {playerPracticeBrief} from './player-practice-brief'
+import websiteUi from '../generated/website-ui.json'
 import {courtDirections} from './explore-court-directions'
 import {Browser} from './native-browser'
 import {html} from './html'
@@ -71,15 +73,14 @@ export function openPlayerPracticeTravel(client:SupabaseClient,owner:string,scop
   const p=latest,choice=p?practiceCourtFromLocation(p.facility):undefined,calendar=p?playerPracticeCalendarPreview(p,scope.teamName):null
   const closed=p&&!['proposed','confirmed'].includes(p.status)
   dialog.innerHTML=`<h1 tabindex="-1">Directions & calendar</h1>
-   ${p?`<section class="player-practice-brief" data-practice-state="${p.status}"><p class="stat-eyebrow">${p.status==='confirmed'?'Scheduled':p.status==='proposed'?'Proposed':p.status==='cancelled'?'Cancelled':'Completed'}</p>
-    <h2>${html(p.title)}</h2><dl><div><dt>When</dt><dd>${html(formatCaptainPracticeDate(p.date))}<br>${html(formatCaptainPracticeTimeRange(p.time,p.endTime)||'Time not set')}</dd></div>
-    <div><dt>Where</dt><dd><strong>${html(practiceCourtDisplayLocation(p.facility)||'Location not set')}</strong>${choice?'<br>'+html(choice.club.destination):''}</dd></div></dl></section>
+   ${p?`${playerPracticeBrief(p,true)}
     ${closed?'<p>This practice is closed. Calendar additions and directions are unavailable.</p>':`
-     <h2>Directions</h2>${choice?`<div class="scorecard-share-actions"><button type="button" class="secondary" data-practice-map="apple" ${busy?'disabled':''}>Apple Maps</button><button type="button" class="secondary" data-practice-map="google" ${busy?'disabled':''}>Google Maps</button></div>`:'<p>Directions are available when your captain selects a club from the list.</p>'}
-     <h2>Add to calendar</h2>${calendar?`<p class="practice-travel-note">${calendar.estimatedEnd?'No end time is saved. The calendar uses an end time of '+html(formatCaptainPracticeTimeRange('',calendar.endTime))+'. ':''}One occurrence. Check your calendar’s time zone before saving. Later changes won’t sync automatically.</p>
-      <div class="scorecard-share-actions"><button type="button" class="secondary" data-practice-calendar="file" ${busy?'disabled':''}>${Capacitor.getPlatform()==='android'?'Calendar file (.ics)':'Apple Calendar'}</button><button type="button" class="secondary" data-practice-calendar="calendar" ${busy?'disabled':''}>Google Calendar</button></div>`:'<p>Ask your captain to check the practice time before adding it to your calendar.</p>'}`}`
+     <section class="practice-travel-section" aria-labelledby="practice-directions-title"><h2 id="practice-directions-title"><span aria-hidden="true">${websiteUi.icons.explore}</span>Directions</h2>${choice?`<div class="scorecard-share-actions"><button type="button" class="secondary" data-practice-map="apple" ${busy?'disabled':''}>Apple Maps</button><button type="button" class="secondary" data-practice-map="google" ${busy?'disabled':''}>Google Maps</button></div>`:'<p>Directions are available when your captain selects a club from the list.</p>'}</section>
+     <section class="practice-travel-section" aria-labelledby="practice-calendar-title"><h2 id="practice-calendar-title"><span aria-hidden="true">${websiteUi.icons.calendar}</span>Add to calendar</h2>${calendar?`
+      <div class="scorecard-share-actions"><button type="button" class="secondary" data-practice-calendar="file" ${busy?'disabled':''}>${Capacitor.getPlatform()==='android'?'Calendar file (.ics)':'Apple Calendar'}</button><button type="button" class="secondary" data-practice-calendar="calendar" ${busy?'disabled':''}>Google Calendar</button></div>
+      <p class="practice-travel-note">${calendar.estimatedEnd?'No end time is saved. The calendar uses an end time of '+html(formatCaptainPracticeTimeRange('',calendar.endTime))+'. ':''}One occurrence. Check your calendar’s time zone before saving. Later changes won’t sync automatically.</p>`:'<p>Ask your captain to check the practice time before adding it to your calendar.</p>'}</section>`}`
     :busy?'<p>Checking practice details…</p>':failed?'<p>Practice details are unavailable.</p>':''}
-   <p role="status">${html(notice)}</p><button type="button" class="secondary" data-travel-refresh ${busy?'disabled':''}>Refresh practice</button>
+   <p role="status">${html(notice)}</p><button type="button" class="secondary player-practice-quiet-action" data-travel-refresh ${busy?'disabled':''}>Refresh practice</button>
    <button type="button" class="secondary" data-travel-close>Back to RSVP</button>`
   dialog.querySelector('[data-travel-close]')?.addEventListener('click',back)
   dialog.querySelector('[data-travel-refresh]')?.addEventListener('click',()=>{void load()})

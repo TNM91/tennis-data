@@ -267,12 +267,20 @@ export function registerPracticeLocationCases(firstParty:(page:Page)=>Promise<vo
  for(const width of [320,390])test('Player practice travel uses fresh club directions and private calendar export at '+width+'px',async({page},info)=>{
   const {view,card,message}=await player(page,width)
   const note=view.getByRole('textbox',{name:'Note for your captain',exact:true})
+  expect(await view.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true)
+  await view.screenshot({path:info.outputPath('player-practice-rsvp.png'),scale:'css'})
   await view.getByText('Note for your captain (optional)',{exact:true}).click();await note.fill('Private note never goes into calendar')
   await view.getByRole('button',{name:'Directions & calendar',exact:true}).click()
   const details=travel(page)
   await expect(details.getByRole('heading',{name:'Directions & calendar',exact:true})).toBeFocused()
   await expect(details).toContainText(west.destination)
   expect(await details.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true)
+  // Provider actions must stay readable and touchable at the player's larger text size.
+  const providerLayout=await details.locator('[data-practice-map],[data-practice-calendar]').evaluateAll(buttons=>{
+   const rootFont=parseFloat(getComputedStyle(document.documentElement).fontSize)
+   return buttons.every(button=>{const rect=button.getBoundingClientRect();return rect.height>=48&&parseFloat(getComputedStyle(button).fontSize)>=rootFont&&button.scrollWidth<=button.clientWidth})
+  })
+  expect(providerLayout).toBe(true)
   await details.screenshot({path:info.outputPath('player-practice-travel.png'),scale:'css'})
   const provider=async(name:string)=>{const count=(await opened(page)).length;await details.getByRole('button',{name,exact:true}).click();await expect.poll(async()=>(await opened(page)).length).toBe(count+1);return new URL((await opened(page)).at(-1)!)}
 

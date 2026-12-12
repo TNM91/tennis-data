@@ -8,25 +8,12 @@ import {freezePlayerPracticeReply,playerPracticeReplyMatches,practiceId} from '.
 import {formatCaptainPracticeDate,formatCaptainPracticeTimeRange,extractCaptainPracticeFocus} from '../../lib/captain-practice-invite'
 import {html} from './match-details'
 import {openPlayerPracticeTravel} from './player-practice-travel-view'
-import {practiceCourtDisplayLocation} from './practice-court'
+import {playerPracticeBrief as practiceBrief} from './player-practice-brief'
+import websiteUi from '../generated/website-ui.json'
 import {nextPracticeComparison,sameSavedPracticeReply,playerPracticeChangeReviewHtml,type PracticeComparisonSnapshot} from './player-practice-change-review'
 const label={in:'In',out:'Out',maybe:'Maybe',unanswered:'No reply',waitlist:'Waitlist'}
-const practiceStatus={proposed:'Proposed',confirmed:'Scheduled',completed:'Completed',cancelled:'Cancelled'}
 type LeaveDestination='close'|'refresh'|'list'
 export function playerPracticeStatus(p:PlayerPractice){return `${label[p.mine.displayStatus]}${p.mine.response==='in'&&p.mine.confirmedAt?' · Captain-confirmed':''}`}
-
-function practiceBrief(p:PlayerPractice){
- const date=formatCaptainPracticeDate(p.date)
- const time=formatCaptainPracticeTimeRange(p.time,p.endTime)||'Time not set'
- return `<section class="player-practice-brief" data-practice-state="${p.status}">
-  <p class="stat-eyebrow">${practiceStatus[p.status]}</p>
-  <h2>${html(p.title)}</h2>
-  <dl>
-   <div><dt>When</dt><dd>${html(date)}<br>${html(time)}</dd></div>
-   <div><dt>Where</dt><dd>${html(practiceCourtDisplayLocation(p.facility)||'Location not set')}</dd></div>
-  </dl>
- </section>`
-}
 
 function practiceReplyPanel(p:PlayerPractice,note:string,busy:boolean){
  const capacity=p.capacity===null?'Capacity not set':p.capacity+(p.capacity===1?' spot':' spots')
@@ -38,8 +25,8 @@ function practiceReplyPanel(p:PlayerPractice,note:string,busy:boolean){
   :'Choose In, Out or Maybe, then review and save your reply.'
  return `<section class="player-practice-reply">
   <h3>Your RSVP · ${html(p.mine.name)}</h3>
-  <p class="player-practice-reply-status">${html(playerPracticeStatus(p))}</p>
-  <p>${capacity} · ${p.inCount} In · ${p.waitlistCount} waitlisted</p>
+  <div class="player-practice-saved"><span>Current status</span><p class="player-practice-reply-status">${html(playerPracticeStatus(p))}</p></div>
+  <p class="player-practice-capacity">${capacity} · ${p.inCount} In · ${p.waitlistCount} waitlisted</p>
   ${open?`<div class="player-practice-responses match-filters" role="group" aria-label="Your practice response">
     ${(['in','out','maybe'] as const).map(r=>`<button type="button" class="secondary" data-response="${r}" aria-pressed="${p.mine.response===r}" ${busy?'disabled':''}>${label[r]}</button>`).join('')}
    </div>
@@ -111,8 +98,8 @@ export function openPlayerPractices(client:SupabaseClient,owner:string,scope:Tea
   <p role="status">${html(notice)}</p>
   ${p?`${!invite&&!initialEventId?'<button type="button" class="secondary" data-list>Back to practices</button>':''}
    ${practiceBrief(p)}${playerPracticeChangeReviewHtml(comparison,p)}${practiceReplyPanel(p,note,busy)}
-   ${privateTeamRoomId(scope.leagueName)?`<button type="button" class="secondary" data-practice-ack ${busy?'disabled':''}>Schedule confirmations</button>`:''}
-   ${['proposed','confirmed'].includes(p.status)?`<button type="button" class="secondary" data-practice-travel ${busy?'disabled':''}>Directions & calendar</button>`:''}
+   ${['proposed','confirmed'].includes(p.status)?`<button type="button" class="secondary player-practice-travel-link" data-practice-travel ${busy?'disabled':''}><span aria-hidden="true">${websiteUi.icons.calendar}</span><span>Directions & calendar</span><span class="player-practice-link-arrow" aria-hidden="true">›</span></button>`:''}
+   ${privateTeamRoomId(scope.leagueName)?`<button type="button" class="secondary player-practice-quiet-action" data-practice-ack ${busy?'disabled':''}>Schedule confirmations</button>`:''}
    ${focusNote?`<section class="player-practice-focus"><h3>Practice focus</h3><p class="training-note">${html(focusNote)}</p></section>`:''}`
    :data&&!listNeedsRefresh?`<div class="match-filters" role="group" aria-label="Practice dates">${(['upcoming','earlier','cancelled'] as const).map(v=>`<button type="button" class="secondary" data-section="${v}" aria-pressed="${section===v}">${v==='upcoming'?'Upcoming':v==='earlier'?'Earlier':'Cancelled'}</button>`).join('')}</div><p>Practices linked to your account in the latest 40 saved for this team.${data.more?' Older practices may not appear.':''}</p>${items.length?`<ul class="matches">${items.map(p=>`<li><h2>${html(p.title)}</h2><p>${html(formatCaptainPracticeDate(p.date))} · ${html(formatCaptainPracticeTimeRange(p.time,p.endTime)||'Time not set')}</p><p>${html(playerPracticeStatus(p))}</p><button type="button" class="secondary" data-practice="${html(p.id)}">Open practice<span class="sr-only"> ${html(p.title)}</span></button></li>`).join('')}</ul>`:'<p>No linked practices are shown for these dates. Ask your captain to check your linked player on the roster if an invitation is missing.</p>'}`:''}
   ${!p&&selected&&note?'<label>Your note draft<textarea aria-label="Your note draft" data-note readonly>'+html(note)+'</textarea></label>':''}
