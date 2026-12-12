@@ -3,6 +3,7 @@ import {build} from 'esbuild'
 import {readFile} from 'node:fs/promises'
 import path from 'node:path'
 import type {LeagueScheduleReview} from '../../lib/native-league-schedule-contract'
+import {expectSchedulingFormFits} from '../fixtures/mobile-scheduling-layout'
 const origin='http://127.0.0.1:4269'
 let javascript='',css=''
 test.beforeAll(async()=>{
@@ -390,6 +391,12 @@ test('reschedule comparison shows every changed detail before the single save',a
  const venueId='20000000-0000-4000-8000-000000000006'
  await page.evaluate(id=>(window as unknown as FollowupFixture).readinessFixture.schedule.venues.push({id,name:'Westside Tennis Club',detail:'456 Rally Lane'}),venueId)
  const scheduler=await openRoundScheduler(page)
+ await expectSchedulingFormFits(scheduler)
+ await page.setViewportSize({width:390,height:844});await page.addStyleTag({content:':root{font-size:16px!important}'})
+ await expectSchedulingFormFits(scheduler)
+ await page.addStyleTag({content:':root{font-size:32px!important}'})
+ await expectSchedulingFormFits(scheduler)
+ await page.setViewportSize({width:320,height:720});await page.addStyleTag({content:':root{font-size:22px!important}'})
  await scheduler.getByLabel('Date',{exact:true}).fill('2099-12-13')
  await scheduler.getByLabel('Start time',{exact:true}).fill('19:30')
  await scheduler.getByRole('combobox',{name:'Venue',exact:true}).selectOption(venueId)

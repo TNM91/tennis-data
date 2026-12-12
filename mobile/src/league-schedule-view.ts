@@ -306,11 +306,11 @@ export function openLeagueSchedule(
           ${review.venues.map(venue => option(venue.id, venue.name, f.venueId)).join('')}</select></label>
         <p class="rating-context" data-schedule-address${f.venueId ? '' : ' hidden'}>${html(review.venues.find(venue => venue.id === f.venueId)?.detail || '')}</p>
         <div class="league-scheduler-fields">
-          <label>Court <span class="rating-context">Optional</span><input name="court" maxlength="20" value="${html(f.court)}" placeholder="e.g. Indoor 2"></label>
+          <label><span class="league-scheduler-label">Court <span class="rating-context">Optional</span></span><input name="court" maxlength="20" value="${html(f.court)}" placeholder="e.g. Indoor 2"></label>
           <label>Match length<select name="duration">${[...new Set([...durations, f.duration])].sort((a,b) => a-b)
             .map(duration => option(String(duration), duration + ' min', String(f.duration))).join('')}</select></label>
         </div>
-        ${selected?`<label>Reason for the change <span class="rating-context">Optional</span><input name="reason" type="text" maxlength="200" value="${html(f.reason)}" placeholder="e.g. Rain delay or court closure"></label>`:''}
+        ${selected?`<label><span class="league-scheduler-label">Reason for the change <span class="rating-context">Optional</span></span><input name="reason" type="text" maxlength="200" value="${html(f.reason)}" placeholder="e.g. Rain delay or court closure"></label>`:''}
         ${selected?.status === 'postponed' ? '<p class="rating-context">Both teams’ captains with schedule alerts on will get the new date in Updates.</p>' :
           `<label class="entry-check"><input type="checkbox" name="notify"${f.notify ? ' checked' : ''}><span>Notify affected ${recipient} in Updates</span></label>`}
         <button type="submit">Review match</button>

@@ -5,6 +5,7 @@ import path from 'node:path'
 import type {SavedTournamentDraft} from '../../lib/native-tournament-draft-contract'
 import {tournamentOwner} from '../fixtures/native-tournaments'
 import type {EventDay} from '../../lib/native-tournament-operations'
+import {expectSchedulingFormFits} from '../fixtures/mobile-scheduling-layout'
 test.describe.configure({retries:0,timeout:25000})
 const origin='http://127.0.0.1:4266',prefix='/__tournaments/'
 let javascript='',firstPartyJavascript='',practiceJavascript='',stylesheet=''
@@ -1646,6 +1647,7 @@ const tournamentSlotTraffic=(page:Page)=>page.evaluate(()=>{
 
 for(const width of [320,390])test(`tournament schedule draft: Back keeps incomplete fields, focus and cursor at ${width}px`,async({page},info)=>{
  const {editor,prompt}=await openTournamentSlotDraft(page,width),court=editor.getByLabel('Court',{exact:true})
+ await expectSchedulingFormFits(editor)
  await editor.getByLabel('Date',{exact:true}).fill('');await editor.getByLabel('Start time').fill('');await court.fill('Court 2 draft')
  await court.evaluate(el=>{(el as HTMLInputElement).setSelectionRange(6,11)})
  const before=await tournamentSlotTraffic(page);await editor.getByRole('button',{name:'Back to draw',exact:true}).click()
