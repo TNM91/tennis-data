@@ -1,10 +1,21 @@
-import {test,expect,type Page} from '@playwright/test'
+import {test,expect,type Page,type Locator} from '@playwright/test'
 import {stLouisHittingClubs} from '../../lib/hitting-clubs'
 import {practiceCourtLocation} from '../../mobile/src/practice-court'
 const west=stLouisHittingClubs.find(club=>club.id==='vetta-west')!,sunset=stLouisHittingClubs.find(club=>club.id==='vetta-sunset')!
 type Preview=Window&{practiceTravelFixture:{opened:string[];failOpen:boolean;failNextCalendar:boolean;failNextRead:boolean;missingPractice:boolean;holdRead:boolean;readWaiting:boolean;releaseRead:()=>void;holdCalendar:boolean;calendarWaiting:boolean;releaseCalendar:()=>void;club:(id:string,label:string)=>void;patch:(p:{facility?:string;time?:string;endTime?:string;status?:'cancelled'})=>void;requests:{path:string;method:string;body:{draft?:{fields:{facility:string}};fields?:{facility:string};eventId?:string;eventUpdatedAt?:string}|null}[]};switchNavigationOwner:(restore?:boolean)=>void;chatUnreadFixture:{emit:()=>void}}
 
 export function registerPracticeLocationCases(firstParty:(page:Page)=>Promise<void>){
+ const readableForm=async(view:Locator)=>{
+  const layout=await view.evaluate(el=>{
+   const bounds=el.getBoundingClientRect(),font=parseFloat(getComputedStyle(document.documentElement).fontSize)
+   return {width:el.clientWidth,scroll:el.scrollWidth,unreadable:[...el.querySelectorAll('input,select,textarea,button')].filter(control=>{
+    const box=control.getBoundingClientRect()
+    return box.width>0&&(parseFloat(getComputedStyle(control).fontSize)<Math.max(16,font)||box.height<44||box.left<bounds.left||box.right>bounds.right)
+   }).map(control=>control.getAttribute('name')||control.getAttribute('aria-label')||control.textContent?.trim())}
+  })
+  expect(layout.unreadable).toEqual([])
+  expect(layout.scroll).toBeLessThanOrEqual(layout.width)
+ }
  const setup=async(page:Page,width:number,player=false)=>{
   page.setDefaultTimeout(7000);await firstParty(page);await page.setViewportSize({width,height:844});await page.clock.setFixedTime(new Date('2026-12-03T12:00:00'))
   await page.goto('http://127.0.0.1:4283/?private-team-tools=captain&posted-practice=1&practice-location=1&large=1')
@@ -44,6 +55,7 @@ export function registerPracticeLocationCases(firstParty:(page:Page)=>Promise<vo
   await edit.getByLabel('Court (optional)',{exact:true}).fill('Court 2')
   await expect(edit.locator('[data-practice-club-address]')).toContainText(sunset.destination)
   await expect(edit.getByLabel('Location',{exact:true})).toBeHidden()
+  await readableForm(edit)
   expect(await edit.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true)
   await edit.screenshot({path:info.outputPath('captain-club-picker.png'),scale:'css'})
   await edit.getByRole('button',{name:'Review changes',exact:true}).click()
@@ -77,6 +89,8 @@ export function registerPracticeLocationCases(firstParty:(page:Page)=>Promise<vo
   await create.getByRole('combobox',{name:'Club',exact:true}).selectOption('')
   await expect(create.getByLabel('Location',{exact:true})).toHaveValue('School courts — bring the basket')
   await expect(create.getByLabel('Court (optional)',{exact:true})).toBeHidden()
+  await page.evaluate(()=>document.documentElement.style.setProperty('font-size','32px','important'))
+  await readableForm(create)
  })
 
  for(const width of [320,390])test('Captain practice change review explains edits and prepares a reviewed update at '+width+'px',async({page},info)=>{
