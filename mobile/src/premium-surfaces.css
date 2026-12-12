@@ -1980,6 +1980,10 @@ button.secondary[data-cal-all][aria-pressed="true"] {
 .practice-reminder-dialog button:focus-visible { outline:2px solid var(--premium-ice);outline-offset:2px; }
 .practice-share-dialog { background:var(--premium-page);border-color:var(--premium-line);color:var(--premium-white); }
 .practice-share-dialog h1 { margin:0 0 10px;font-size:1.25rem;line-height:1.25;letter-spacing:-.025em; }
+.practice-share-heading { display:flex;align-items:center;gap:12px;margin:0 0 14px; }
+.practice-share-heading>span { display:grid;place-items:center;flex:0 0 36px;block-size:36px;color:var(--premium-ice); }
+.practice-share-heading>span svg { inline-size:28px;block-size:28px; }
+.practice-share-dialog .practice-share-heading h1 { min-inline-size:0;margin:0;font-size:1.5rem;line-height:1.2; }
 .practice-share-dialog>p,.practice-share-compose>p { color:var(--premium-copy);font-size:.875rem;line-height:1.5; }
 .practice-share-dialog .practice-share-context { margin:0 0 14px;color:var(--premium-copy);font-size:.8125rem;line-height:1.45; }
 .practice-share-dialog .practice-share-summary { margin:16px 0;padding:18px;border:1px solid var(--premium-line);border-radius:var(--premium-panel-radius);background:var(--premium-court-inlay);box-shadow:inset 0 1px #b2c8ff22; }
@@ -2008,6 +2012,10 @@ button.secondary[data-cal-all][aria-pressed="true"] {
 .practice-share-dialog .practice-share-preview { margin:16px 0;padding:16px;border:1px solid var(--premium-line);border-radius:var(--premium-panel-radius);background:var(--premium-card);box-shadow:inset 0 1px #b2c8ff22; }
 .practice-share-preview>.stat-eyebrow { margin:0 0 10px;color:var(--premium-ice); }
 .practice-share-dialog .practice-share-preview .training-note { margin:0;color:var(--premium-white);font-size:.875rem;font-weight:500;line-height:1.6; }
+.practice-share-message-title { color:var(--premium-white);font-size:1rem;font-weight:750;line-height:1.5; }
+.practice-share-posted-actions { display:grid;gap:8px;margin:16px 0; }
+.practice-share-posted-actions>div { display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,8rem),1fr));gap:8px; }
+.practice-share-dialog .practice-share-posted-actions button { inline-size:100%;margin:0; }
 .practice-share-dialog>[role="status"]:not(:empty) { margin:14px 0;padding:12px;border-inline-start:2px solid var(--premium-royal-line);border-radius:8px;background:var(--premium-inset);color:var(--premium-copy);font-size:.875rem;line-height:1.5; }
 .practice-share-dialog [data-refresh].secondary { inline-size:auto;display:block;min-block-size:44px;padding:10px 0;border-color:transparent;background:transparent;box-shadow:none;color:var(--premium-ice);text-align:start; }
 .practice-share-dialog :is(button,select,textarea):focus-visible { outline:2px solid var(--premium-ice);outline-offset:2px; }
