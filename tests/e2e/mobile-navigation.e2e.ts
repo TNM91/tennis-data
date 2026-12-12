@@ -2865,6 +2865,45 @@ test('first-party pasted invite welcomes new teammates and opens normally when a
  expect(requests).not.toContain('next-match')
 })
 
+test('chat match editor fits empty and filled fields at narrow widths and larger text',async({page},info)=>{
+ await useFirstPartyNavigation(page)
+ await page.goto(origin+'/?manual-team-schedule=1')
+ await page.getByRole('navigation',{name:'Main navigation'}).getByRole('button',{name:/^Chats/}).click()
+ await page.getByRole('button',{name:/^Baseline Aces/}).click()
+ await page.locator('.chat-room-options > summary').click()
+ await page.locator('#chat-next-match').click()
+ const dialog=page.getByRole('dialog',{name:'Next match',exact:true})
+ await dialog.getByRole('button',{name:'Add match',exact:true}).click()
+ for(const filled of [false,true]){
+  if(filled){
+   await dialog.getByLabel('Opponent').fill('The Other Guys — Friday evening tennis')
+   await dialog.getByLabel('Match date').fill('2030-06-09')
+   await dialog.getByLabel('Start time').fill('18:30')
+   await dialog.getByLabel('Venue time zone').selectOption('America/Los_Angeles')
+   await dialog.getByLabel('Court or facility').fill('Vetta Sports — Sunset Hills, outdoor courts 10 and 11')
+  }
+  for(const width of [320,390,430])for(const fontSize of [16,22,32]){
+   await page.setViewportSize({width,height:844})
+   await page.evaluate(size=>document.documentElement.style.fontSize=size+'px',fontSize)
+   await expect(dialog).toBeVisible()
+   const layout=await dialog.evaluate(el=>{
+    const bounds=el.getBoundingClientRect()
+    return {width:el.clientWidth,scroll:el.scrollWidth,outside:[...el.querySelectorAll('form,label,input,select,button')].filter(control=>{
+     const box=control.getBoundingClientRect()
+     return box.width>0&&(box.left<bounds.left||box.right>bounds.right)
+    }).map(control=>({name:control.getAttribute('name')||control.textContent?.trim(),width:control.getBoundingClientRect().width}))}
+   })
+   expect(layout,`${width}px, ${fontSize}px text, ${filled?'filled':'empty'} fields`).toMatchObject({outside:[]})
+   expect(layout.scroll,`${width}px, ${fontSize}px text, ${filled?'filled':'empty'} fields`).toBeLessThanOrEqual(layout.width)
+   if(width===390&&fontSize===16)await dialog.screenshot({path:info.outputPath(filled?'chat-match-filled.png':'chat-match-empty.png')})
+  }
+ }
+ await expect(dialog.getByLabel('Opponent')).toHaveValue('The Other Guys — Friday evening tennis')
+ await expect(dialog.getByLabel('Match date')).toHaveValue('2030-06-09')
+ await expect(dialog.getByLabel('Start time')).toHaveValue('18:30')
+ await expect(dialog.getByLabel('Venue time zone')).toHaveValue('America/Los_Angeles')
+})
+
 test('first-party captains can share, correct, and remove their independent team’s next match',async({page})=>{
  await useFirstPartyNavigation(page)
  await page.setViewportSize({width:320,height:720})

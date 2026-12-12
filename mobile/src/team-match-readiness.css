@@ -1,3 +1,13 @@
+/* Keep iOS date/time controls inside the editor without clipping its contents. */
+.team-next-match-dialog [data-match-form]{display:grid;grid-template-columns:minmax(0,1fr);min-inline-size:0;max-inline-size:100%}
+.team-next-match-dialog [data-match-form]>label{display:grid;grid-template-columns:minmax(0,1fr);min-inline-size:0;max-inline-size:100%}
+.team-next-match-dialog [data-match-form] :is(input,select){display:block;box-sizing:border-box;inline-size:100%;min-inline-size:0;max-inline-size:100%;font-size:max(16px,1rem)}
+.team-next-match-dialog [data-match-form] select{-webkit-appearance:none;appearance:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding-inline-end:2.3rem;background-image:linear-gradient(45deg,transparent 50%,var(--premium-ice) 50%),linear-gradient(135deg,var(--premium-ice) 50%,transparent 50%);background-position:right .95rem center,right .6rem center;background-size:.35rem .35rem;background-repeat:no-repeat}
+.team-next-match-dialog [data-match-form] input:is([type=date],[type=time]){-webkit-appearance:none;appearance:none;text-align:start}
+.team-next-match-dialog [data-match-form] input::-webkit-date-and-time-value{min-inline-size:0;text-align:start}
+.team-next-match-dialog [data-match-form] input::-webkit-datetime-edit{min-inline-size:0;padding:0}
+.team-next-match-dialog [data-match-form] button{min-inline-size:0;max-inline-size:100%;white-space:normal;overflow-wrap:anywhere}
+.team-next-match-dialog [data-match-form] .team-match-date-shortcuts button{flex:1 1 6rem}
 .team-next-match-dialog .team-readiness,.team-next-match-dialog .team-own-court{padding:14px;margin-block:14px;border:1px solid var(--premium-line);border-radius:var(--premium-control-radius);background:var(--premium-inset);box-shadow:none;overflow-wrap:anywhere}
 .team-readiness :is(h3,p),.team-own-court :is(h3,p){margin:0}
 .team-next-match-dialog .team-readiness h3,.team-next-match-dialog .team-own-court h3{font-size:1rem;line-height:1.4;color:var(--premium-white)}
