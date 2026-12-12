@@ -1916,6 +1916,38 @@ button.secondary[data-cal-all][aria-pressed="true"] {
 }
 .captain-practice-empty>span { display:inline-flex;margin-block-end:12px; }
 .captain-practice-empty>p { margin:0;color:var(--premium-copy);font-size:.875rem;line-height:1.5; }
+.practice-occurrence-dialog { background:var(--premium-page);border-color:var(--premium-line);color:var(--premium-white);overflow-wrap:anywhere;container:practice-occurrence / inline-size; }
+.practice-occurrence-heading { display:flex;align-items:center;gap:12px; }
+.practice-occurrence-heading>span { display:flex;flex-shrink:0;color:var(--premium-ice); }
+.practice-occurrence-dialog h1 { margin:0;font-size:1.5rem;line-height:1.2;letter-spacing:-.025em;overflow-wrap:normal; }
+.practice-occurrence-dialog .practice-occurrence-team { margin:14px 0;color:var(--premium-copy);font-size:.875rem;line-height:1.5; }
+.practice-occurrence-dialog .practice-occurrence-summary { margin:18px 0 0;padding:18px;border:1px solid var(--premium-line);border-radius:var(--premium-panel-radius);background:var(--premium-court-inlay);box-shadow:inset 0 1px #b2c8ff22; }
+.practice-occurrence-summary>.stat-eyebrow { margin:0 0 8px;color:var(--premium-ice);font-size:.6875rem;line-height:1.5; }
+.practice-occurrence-dialog .practice-occurrence-summary h2 { margin:0 0 16px;font-size:1.25rem;line-height:1.25;letter-spacing:-.02em; }
+.practice-occurrence-summary dl { display:grid;gap:12px;margin:0; }
+.practice-occurrence-summary dl>div+div { padding-block-start:12px;border-block-start:1px solid var(--premium-line); }
+.practice-occurrence-summary dt { margin:0 0 4px;color:var(--premium-ice);font-size:.6875rem; }
+.practice-occurrence-dialog .practice-occurrence-summary dd { margin:0;color:var(--premium-white);font-size:1rem;font-weight:650;line-height:1.5; }
+.practice-occurrence-summary dd :is(time,span) { display:block; }
+.practice-occurrence-summary time { font-weight:750; }
+.practice-occurrence-facts { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-block:16px; }
+.practice-occurrence-facts p { min-inline-size:0;margin:0; }
+.practice-occurrence-facts span { display:block;margin:0 0 4px;color:var(--premium-copy);font-size:.8125rem; }
+.practice-occurrence-facts strong { color:var(--premium-white);font-size:1rem;line-height:1.4; }
+.practice-occurrence-dialog :is(.practice-occurrence-explanation,.practice-occurrence-notification) { margin:14px 0;color:var(--premium-copy);font-size:.875rem;line-height:1.6; }
+.practice-occurrence-dialog .practice-occurrence-notification { padding-inline-start:12px;border-inline-start:2px solid var(--premium-royal-line);color:var(--premium-white); }
+.practice-occurrence-dialog>button { inline-size:100%;min-inline-size:0;min-block-size:48px;margin:10px 0 0;padding:12px;font:inherit;font-weight:700;line-height:1.4;white-space:normal;overflow-wrap:normal; }
+.practice-cancel-dialog>[data-save] { border:1px solid var(--premium-royal-line);background:var(--premium-inset);color:var(--premium-white);box-shadow:none; }
+.practice-occurrence-dialog .practice-occurrence-refresh { display:block;inline-size:auto;max-inline-size:100%;padding-inline:0;border-color:transparent;background:transparent;box-shadow:none;color:var(--premium-ice);text-align:start;font-size:.875rem; }
+.practice-occurrence-dialog :is(.practice-occurrence-focus,.practice-occurrence-players,.practice-occurrence-rules,.practice-occurrence-outcome) { margin:18px 0 0;padding:14px 0;border:0;border-block-start:1px solid var(--premium-line);border-radius:0;background:transparent;box-shadow:none; }
+.practice-occurrence-dialog :is(.practice-occurrence-focus,.practice-occurrence-outcome) :is(h2,h3) { margin:0 0 8px;font-size:1.125rem;line-height:1.3; }
+.practice-occurrence-dialog :is(.practice-occurrence-focus,.practice-occurrence-rules,.practice-occurrence-outcome) p { margin:8px 0 0;color:var(--premium-copy);font-size:.875rem;line-height:1.6; }
+.practice-occurrence-dialog summary { min-block-size:44px;font-size:.875rem;font-weight:650;line-height:1.5; }
+.practice-occurrence-players ul { margin:8px 0 0;padding:0;list-style:none; }
+.practice-occurrence-players li { padding:12px 0;border-block-start:1px solid var(--premium-line);color:var(--premium-white);font-size:.875rem;line-height:1.5; }
+.practice-occurrence-dialog>[role=status]:not(:empty) { margin:14px 0;padding:12px;border-inline-start:2px solid var(--premium-royal-line);border-radius:8px;background:var(--premium-inset);color:var(--premium-copy);font-size:.875rem;line-height:1.5; }
+.practice-occurrence-dialog :is(button,summary):focus-visible { outline:2px solid var(--premium-ice);outline-offset:2px; }
+@container practice-occurrence (width < 12rem) { .practice-occurrence-heading>span { display:none; }.practice-occurrence-dialog h1 { font-size:1.125rem; }.practice-occurrence-facts { grid-template-columns:minmax(0,1fr); } }
 .practice-reminder-dialog { background:var(--premium-page);border-color:var(--premium-line);color:var(--premium-white);overflow-wrap:anywhere; }
 .practice-reminder-heading { display:flex;align-items:center;gap:12px;margin:0;padding:0;border:0; }
 .practice-reminder-heading>span { display:flex;flex-shrink:0;color:var(--premium-ice); }
