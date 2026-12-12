@@ -11,8 +11,8 @@ const origin='http://127.0.0.1:4266',prefix='/__tournaments/'
 let javascript='',firstPartyJavascript='',practiceJavascript='',stylesheet=''
 
 function multiStepJourney(page:Page){
- // These journeys exercise 15–21 actual interactions. Bound each interaction
- // independently while allowing the complete sequence on slower CI runners.
+ // Navigation, editing and confirmation journeys span many real interactions.
+ // Bound each interaction while allowing the complete sequence on slower CI runners.
  test.setTimeout(45000)
  page.setDefaultTimeout(5000)
 }
@@ -791,6 +791,7 @@ test('competition operations: check-in desk returns to the exact entry after can
 })
 
 test('competition operations: check-in desk distinguishes completed doubles arrivals from an empty division',async({page})=>{
+ multiStepJourney(page)
  const {desk,filter,search,rows}=await openCheckInDesk(page,390,true)
  await expect(desk.locator('[data-desk-arrival-totals]')).toHaveText('Checked in 1 of 2 entries.');await filter.selectOption('outstanding')
  await desk.getByRole('button',{name:'Check in Riley Ace / Drew Return',exact:true}).click();await expect(desk).toContainText('check in only when both players are here');await desk.getByRole('button',{name:'Save reviewed change',exact:true}).click()
@@ -1055,8 +1056,8 @@ test('queue scheduling: a failed fresh read withholds the form until an explicit
 })
 
 async function openEventDayResult(page:Page,width=390){
- await page.setViewportSize({width,height:720});const directory=await open(page,'plan-results',true)
- if(width===390)await page.addStyleTag({content:':root{font-size:16px!important}'})
+ // Keep the same tested font sizes without an unnecessary 22px-to-16px reflow.
+ await page.setViewportSize({width,height:720});const directory=await open(page,'plan-results',width===320)
  await directory.getByRole('button',{name:'Tournament Desk',exact:true}).click();await page.getByRole('button',{name:'Open tournament Winter Open',exact:true}).click();await page.getByRole('button',{name:'Draw & courts',exact:true}).click()
  const plan=page.getByRole('dialog',{name:'Draw & courts',exact:true})
  const target=await page.evaluate(()=>{
@@ -1083,6 +1084,7 @@ for(const width of [320,390])test(`event day result: the current on-court match 
 })
 
 test('event day result: a played result updates the selected court, advances its winner and refreshes the queue',async({page})=>{
+ multiStepJourney(page)
  const {desk,row,target,filter,search,button,editor}=await openEventDayResult(page);await button.click();await editor.getByLabel('Set scores').fill('6-4, 6-3');await editor.getByRole('button',{name:'Save result',exact:true}).click()
  await expect(editor).toHaveCount(0);await expect(desk.locator('[data-desk-result-receipt]')).toBeFocused();await expect(desk.locator('[data-desk-result-receipt]')).toContainText(target.a+' won · 6-4, 6-3');await expect(filter).toHaveValue('on_court');await expect(search).toHaveValue(target.a);await expect(desk.locator('[data-desk-empty]')).toBeVisible()
  const traffic=await queueScheduleTraffic(page);expect(traffic.writes).toHaveLength(1);expect(traffic.writes[0]).toMatchObject({action:'result',match:target.id,sides:[target.a,target.b],result:{outcome:'played',side:'A',score:'6-4, 6-3'}});expect(traffic.deskWrites).toEqual([])
