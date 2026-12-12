@@ -96,7 +96,7 @@ describe('independent native browser CI lanes',()=>{
  it('keeps complete tournament coverage in complementary existing jobs without adding a release gate',()=>{
   const config='--config=tests/playwright.native-tournaments.config.ts',mobile=jobs['native-mobile-browser']
   const matching=Object.values(jobs).flatMap(job=>job.steps.filter(step=>step.run?.includes(config)))
-  expect(matching).toHaveLength(4)
+  expect(matching).toHaveLength(5)
   const draw=jobs['native-tournament-browser'].steps.filter(step=>step.run?.includes(config))
   expect(draw).toHaveLength(1)
   expect(draw[0].env).toEqual({PLAYWRIGHT_BASE_URL:'http://127.0.0.1:4266',PLAYWRIGHT_TOURNAMENT_GROUP:'draw-main'})
@@ -111,6 +111,12 @@ describe('independent native browser CI lanes',()=>{
   expect(followups[0].env).toEqual({PLAYWRIGHT_BASE_URL:'http://127.0.0.1:4266',PLAYWRIGHT_TOURNAMENT_GROUP:'draw-followups'})
   expect(followups[0].run).toBe(`npx playwright test ${config} --project=mobile-webkit --workers=1 --output=.next/tournament-draw-followups-results --reporter=list,github`)
   expect(followups[0].if).toBeUndefined()
+  const courtFollowups=jobs['native-league-browser'].steps.filter(step=>step.run?.includes(config))
+  expect(courtFollowups).toHaveLength(1)
+  expect(courtFollowups[0].env).toEqual({PLAYWRIGHT_BASE_URL:'http://127.0.0.1:4266',PLAYWRIGHT_TOURNAMENT_GROUP:'event-day-court-followups'})
+  expect(courtFollowups[0].run).toBe(`npx playwright test ${config} --project=mobile-webkit --workers=1 --output=.next/tournament-court-followups-results --reporter=list,github`)
+  expect(courtFollowups[0].if).toBeUndefined()
+  expect(jobs['native-league-browser'].steps.find(step=>step.name==='Save competition UI fixtures')?.with?.path).toContain('.next/tournament-court-followups-results/**/*.png')
   const safari=mobile.steps.filter(step=>step.run?.includes(config))
   expect(chromium).toHaveLength(1);expect(safari).toHaveLength(1)
   for(const [checks,project]of [[chromium,'mobile-chrome'],[safari,'mobile-webkit']] as const){
@@ -121,7 +127,7 @@ describe('independent native browser CI lanes',()=>{
   }
   expect(chromium[0].if).toBeUndefined();expect(jobs['native-match-readiness-browser']['timeout-minutes']).toBe(20)
   expect(safari[0].if).toBe('matrix.tournament_event_day_group')
-  expect(mobile.strategy?.matrix.include.filter(row=>row.tournament_event_day_group)).toEqual(['entries','courts','results'].map((group,i)=>({name:`Native Coach assessments (WebKit ${i+1}/3)`,suite:'coach-assessment',browsers:'webkit',project:'mobile-webkit',shard:`${i+1}/3`,...(i===2?{tournament_event_day:true}:{}),tournament_event_day_group:'event-day-'+group})))
+  expect(mobile.strategy?.matrix.include.filter(row=>row.tournament_event_day_group)).toEqual(['entries','courts','results'].map((group,i)=>({name:`Native Coach assessments (WebKit ${i+1}/3)`,suite:'coach-assessment',browsers:'webkit',project:'mobile-webkit',shard:`${i+1}/3`,...(i===2?{tournament_event_day:true}:{}),tournament_event_day_group:'event-day-'+group+(group==='courts'?'-main':'')})))
   expect(mobile.strategy?.matrix.include.filter(row=>row.tournament_event_day)).toEqual([
    {name:'Native Coach assessments (WebKit 3/3)',suite:'coach-assessment',browsers:'webkit',project:'mobile-webkit',shard:'3/3',tournament_event_day:true,tournament_event_day_group:'event-day-results'},
   ])
@@ -179,7 +185,7 @@ describe('independent native browser CI lanes',()=>{
  it('retains the existing diagnostic images and bounded retention on failure',()=>{
   const paths=['tournaments-results/**/tournaments-*.png','competitions-results/**/competitions-*.png','import-corrections-results/**/import-corrections-*.png','native-insights-results/**/native-insights-*.png','lab-scoreboard-results/**/lab-scoreboard-*.png','chat-experience-results/**/chat-experience-*.png','chat-poll-results/**/chat-poll-*.png','playwright-results/**/apple-membership-*.png','playwright-results/**/google-membership-*.png','captain-workspace-results/**/*.png']
   for(const path of paths){
-   const matching=steps.filter(step=>step.uses==='actions/upload-artifact@v6'&&step.with?.path==='.next/'+path)
+   const matching=steps.filter(step=>step.uses==='actions/upload-artifact@v6'&&String(step.with?.path).trim().split('\n').includes('.next/'+path))
    expect(matching,path).toHaveLength(1)
    expect(matching[0].if).toBe('always()')
    expect(matching[0].with).toMatchObject({'retention-days':3,'if-no-files-found':'ignore'})

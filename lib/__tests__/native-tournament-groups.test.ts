@@ -27,6 +27,13 @@ it('assigns Safari draw followups once without moving Event Day or ordinary draw
   expect(Number(!main.grepInvert!.test(full))+Number(followups.grep!.test(full)),title).toBe(draw.grepInvert!.test(full)?0:1)
  }
 })
+it('keeps the court lane and its measured followups complementary',()=>{
+ const main=tournamentGroupFilters('event-day-courts-main'),followups=tournamentGroupFilters('event-day-court-followups'),all=tournamentGroupFilters('event-day-courts')
+ for(const title of ['organizer tournament queue: reviews identify the players and schedule before each court action at 320px','organizer tournament queue: an uncertain court save retains its reviewed schedule','match check-in: review, cancel and saved arrivals retain the court queue','queue scheduling: unfinished fields retain the existing Back protection','queue scheduling: conflicts preserve the draft','queue scheduling: a confirmed save updates the selected match','competition operations: reviewed call','Tournament Desk publishes a draw']){
+  const selected=Number(main.grep!.test(title)&&!main.grepInvert!.test(title))+Number(followups.grep!.test(title))
+  expect(selected,title).toBe(all.grep!.test(title)?1:0)
+ }
+})
 it('moves player schedule cases off the full court lane and places confirmation journeys in the existing results lane',()=>{
  for(const title of ['player match schedule: current court','tournament confirmations: reminder review']){
   expect(tournamentGroupFilters('event-day').grep!.test(title)).toBe(true)
