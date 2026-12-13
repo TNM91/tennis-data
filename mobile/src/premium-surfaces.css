@@ -3101,12 +3101,13 @@ dialog .competition-filter-disclosure>:is(.league-match-finder,.tournament-match
 .competition-fixture .competition-status:is([data-fixture-state="proposed"],[data-fixture-state="postponed"]) { background:#392d20;border-color:#725b3c;color:#f6d6a6; }
 .competition-fixture .competition-status[data-fixture-state="cancelled"] { background:#39262f;border-color:#75505e;color:#ffcbd0; }
 .competition-fixture .fixture-schedule {
- display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 12px;margin-block:10px;padding:9px 11px;
- border:1px solid var(--premium-line);border-radius:10px;background:var(--premium-inset);
+ display:flex;align-items:start;flex-wrap:wrap;gap:12px 20px;margin-block:12px;padding:10px 0;
+ border:0;border-block:1px solid var(--premium-line);border-radius:0;background:none;
 }
-.competition-fixture .fixture-schedule p { margin:0;color:var(--premium-copy);font-size:.8125rem;line-height:1.4;overflow-wrap:anywhere; }
+.competition-fixture .fixture-schedule p { display:grid;gap:3px;margin:0;min-inline-size:0;max-inline-size:100%;color:var(--premium-white);font-size:.875rem;line-height:1.4;overflow-wrap:anywhere; }
 .competition-fixture .fixture-schedule .fixture-schedule-time { color:var(--premium-white);font-weight:700;font-variant-numeric:tabular-nums; }
-.competition-fixture .fixture-location { flex-basis:100%; }
+.competition-fixture .fixture-location { flex:1 1 10rem; }
+.fixture-schedule-label { display:block;color:var(--premium-copy);font-size:.6875rem;font-weight:500;line-height:1.4;letter-spacing:.03em; }
 .competition-match-groups { display:grid;gap:18px;margin-block:16px; }
 .competition-match-groups .competition-match-group { margin:0;padding:0;border:0;background:none;box-shadow:none; }
 .competition-match-group-heading {
@@ -3122,7 +3123,6 @@ dialog .competition-filter-disclosure>:is(.league-match-finder,.tournament-match
 .tournament-draw-match.competition-fixture .fixture-schedule {
  margin:0;padding:8px 0 0;border:0;border-block-start:1px solid var(--premium-line);border-radius:0;background:none;
 }
-.competition-match-group .competition-fixture .fixture-location { flex-basis:auto; }
 .competition-match-group .competition-outcome { margin-block-end:0; }
 .competition-schedule-match.competition-fixture .fixture-schedule { margin-block:0 8px; }
 .competition-schedule-match.competition-fixture .fixture-schedule-time { font-size:.9375rem; }
@@ -3428,15 +3428,26 @@ dialog .competition-filter-disclosure>:is(.league-match-finder,.tournament-match
  margin-block:12px;padding:14px;border-color:var(--premium-line);background:var(--premium-court-inlay);
 }
 .tournament-pass-ticket h3 { margin:0 0 6px;color:var(--premium-lime);font-size:1rem; }
+.tournament-pass-heading { display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:4px 12px; }
+.tournament-pass-heading h3 { margin:0; }
+.tournament-pass-ticket .tournament-pass-heading .competition-date { margin:0;font-size:.75rem; }
+.tournament-pass-progress { display:flex;align-items:baseline;gap:8px;margin:12px 0 6px;color:var(--premium-copy);font-size:.8125rem;line-height:1.45;overflow-wrap:anywhere; }
+.tournament-pass-progress::before { content:"";flex:0 0 6px;inline-size:6px;block-size:6px;border-radius:50%;background:currentColor;align-self:center; }
+.tournament-pass-progress[data-player-court-state="called"] { color:var(--premium-lime);font-weight:650; }
+.tournament-pass-progress[data-player-court-state="on_court"] { color:var(--premium-ice);font-weight:650; }
 .tournament-pass-ticket :is(.competition-date,.tournament-pass-note,.tournament-pass-venue) {
  margin:6px 0 0;color:var(--premium-copy);font-size:.75rem;line-height:1.45;overflow-wrap:anywhere;
 }
 .tournament-pass-ticket .tournament-pass-opponent {
- margin:4px 0 0;color:var(--premium-white);font-size:1.25rem;font-weight:750;line-height:1.25;overflow-wrap:anywhere;
+ margin:10px 0 0;color:var(--premium-white);font-size:1.25rem;font-weight:750;line-height:1.25;overflow-wrap:anywhere;
 }
+.tournament-pass-ticket .tournament-pass-venue { display:grid;gap:3px;margin-block:12px;color:var(--premium-white);font-size:.875rem; }
+.tournament-pass-actions { display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,10rem),1fr));gap:8px; }
+.tournament-pass-actions:has(>button) { margin-block-start:14px; }
+.tournament-pass-actions :is([data-event-ack],[data-event-action-status]) { grid-column:1/-1; }
 .tournament-pass-ticket button.tournament-pass-action.secondary {
  display:flex;align-items:center;justify-content:space-between;gap:8px;min-block-size:44px;
- margin:10px 0 0;padding:8px 12px;border-color:var(--premium-line);background:var(--premium-inset);font-size:.8125rem;text-align:start;
+ margin:0;padding:10px 12px;border-color:var(--premium-line);background:var(--premium-inset);font-size:.8125rem;text-align:start;
 }
 .tournament-pass-action span { color:var(--premium-lime);font-size:1.125rem; }
 .tournament-schedule-notice {

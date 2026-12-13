@@ -43,14 +43,14 @@ function matchHtml(m:TournamentMatch,view:TournamentMatchView|'preview'='results
  const court=tournamentCourtLabel(m.court)
  const outcome=m.winner?competitionOutcomeHtml('Winner',m.winner,tennisMatchScoreText(m.score,m.outcome)||undefined):''
  if(view==='schedule')return `<article class="competition-fixture tournament-match-card competition-schedule-match" data-competition-schedule-match="${html(m.id)}">
-  ${competitionScheduleHtml('',formatTournamentEventTime(m.time),court||'Court not published')}
+  ${competitionScheduleHtml('',formatTournamentEventTime(m.time),court||'Court not published','Court')}
   <div class="fixture-heading">
    <p class="competition-date">${html(tournamentDrawRoundLabel(m))}</p>
    ${m.winner?'':'<span class="competition-status">Awaiting result</span>'}
   </div>
   ${competitionOpponentsHtml(m.a,m.b,'h5')}${outcome}
  </article>`
- const schedule=competitionScheduleHtml(m.date?formatTournamentEventDate(m.date,true):'',m.time?formatTournamentEventTime(m.time):'',court||(view==='draw'||view==='preview'?'Court not published':''))
+ const schedule=competitionScheduleHtml(m.date?formatTournamentEventDate(m.date,true):'',m.time?formatTournamentEventTime(m.time):'',court||(view==='draw'||view==='preview'?'Court not published':''),'Court')
  if(view==='draw')return `<article class="competition-fixture tournament-match-card tournament-draw-match" data-competition-draw-match="${html(m.id)}">
   ${competitionOpponentsHtml(m.a,m.b,'h5')}${schedule}${outcome}${tournamentViewMatches([m],'schedule').length?competitionScheduleJumpHtml(m.id,`${m.a} vs ${m.b} · ${tournamentDrawRoundLabel(m)}`,'View match'):''}
  </article>`

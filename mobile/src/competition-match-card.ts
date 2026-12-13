@@ -69,12 +69,12 @@ export function competitionMatchGroupsHtml<T>(rows:T[],groupBy:(row:T)=>string,l
  </section>`).join('')}</div>`
 }
 
-export function competitionScheduleHtml(date:string,time:string,location:string) {
+export function competitionScheduleHtml(date:string,time:string,location:string,locationLabel:'Venue'|'Court'='Venue') {
  if(!date&&!time&&!location)return ''
  return `<div class="fixture-schedule">
-  ${date?`<p class="fixture-schedule-date">${html(date)}</p>`:''}
-  ${time?`<p class="fixture-schedule-time">${html(time)}</p>`:''}
-  ${location?`<p class="fixture-location">${html(location)}</p>`:''}
+  ${date?`<p class="fixture-schedule-date"><span class="fixture-schedule-label">Date</span><span>${html(date)}</span></p>`:''}
+  ${time?`<p class="fixture-schedule-time"><span class="fixture-schedule-label">Time</span><span>${html(time)}</span></p>`:''}
+  ${location?`<p class="fixture-location"><span class="fixture-schedule-label">${locationLabel}</span><span>${html(location)}</span></p>`:''}
  </div>`
 }
 
