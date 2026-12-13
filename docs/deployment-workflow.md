@@ -33,6 +33,22 @@ The initial candidate was stopped after three stale empty-state copy assertions 
 
 The tightest native gate was **Native Coach assessments (Chromium)** at **1438/1500 seconds**, leaving **62 seconds**. Match Day's successful retry used **872/1200 seconds**, leaving **328 seconds**. Reassess lane allocation before adding browser coverage; preserve all cases and limits. These are observations for this candidate, not controlled performance benchmarks. See `ci-runtime-proof.json` and `tournament-allocation-runtime-proof.json` in the release evidence directory. Documentation-only follow-up work needs no new app build or cloud verification run.
 
+### CI allocation after TestFlight 396
+
+Build 396's final native run left **62 seconds** in `Native Coach assessments (Chromium)`. Match Day's first execution reached its **1200-second cap**, even though every reported test passed; its one-job retry finished in **872 seconds**. Before adding more coverage, move the existing sixteen Safari player-result cases to assessment **WebKit 2/3**, the eight Safari draw follow-ups to assessment **WebKit 1/3**, and the six Safari confirmation cases to the existing tournament job. Keep every case, engine, assessment/navigation shard, worker, assertion, retry and deadline, the same **20 jobs**, and the same **14 expanded tournament invocations**. Reuse installed browsers and existing diagnostic artifacts; no new app upload, API release or database migration is required.
+
+Planning uses completed job/step timestamps from build 396, including the slower first Match Day execution. The moved steps took **289**, **84**, and **142 seconds** respectively; the last step reported all six tests passing before its job was cancelled. Add fifteen seconds per received invocation and sixty seconds of variation to estimate:
+
+| Existing job | Observed baseline (seconds) | Planned total (seconds) | Unchanged limit (seconds) | Planned margin (seconds) |
+| --- | ---: | ---: | ---: | ---: |
+| Coach assessments (Chromium) | 1438 | 1209 | 1500 | 291 |
+| Coach assessments (WebKit 2/3) | 920 | 1284 | 1500 | 216 |
+| Match Day readiness | 1216 | 1050 | 1200 | 150 |
+| Coach assessments (WebKit 1/3) | 915 | 1074 | 1500 | 426 |
+| Tournament browser suites | 717 | 934 | 1200 | 266 |
+
+These are planning allowances from observed runs, not controlled benchmarks or guaranteed runtimes. Before calling the allocation verified, prove that all **396** tournament executions are retained exactly once, compare the parsed workflow's unchanged controls, then collect all twenty completed gates and actual runtimes from one candidate CI run. Evidence is in `output/ci-balance-20261213/`. TestFlight **396** and the public review selection remain unchanged.
+
 ### TestFlight 389: recorded schedule changes
 
 Build **389** is installable in the usual **T1 / TenAceIQ Internal** group, with Nathan enrolled and beta notes saved. Source `bfe0601482cd07e0a9a781586379ef647e9a3c7c` passed all **20 native release gates** on [run 48671639432](https://github.com/TNM91/tennis-data/actions/runs/48671639432) (attempt 1), including **7,108 tests in 1,180 files**, full lint/typechecking and the production build. Completed logs verify **146 league readiness executions** (138 retained plus eight new) and **384 tournament executions** (382 retained plus two new). The signed **iphoneos27.2** App Store package matches all **17 tested reference files** and canonical brand assets.

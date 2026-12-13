@@ -96,7 +96,13 @@ describe('independent native browser CI lanes',()=>{
  it('keeps complete tournament coverage in complementary existing jobs without adding a release gate',()=>{
   const config='--config=tests/playwright.native-tournaments.config.ts',mobile=jobs['native-mobile-browser']
   const matching=Object.values(jobs).flatMap(job=>job.steps.filter(step=>step.run?.includes(config)))
-  expect(matching).toHaveLength(12)
+  expect(matching).toHaveLength(11)
+  let expanded=0
+  for(const job of Object.values(jobs))for(const step of job.steps.filter(step=>step.run?.includes(config))){
+   if(!step.if)expanded+=job.strategy?.matrix.include.length??1
+   else {const key=/^matrix\.(tournament_event_day_group|tournament_followups|tournament_draw_shard)$/.exec(step.if)?.[1] as keyof MatrixRow|undefined;expect(key).toBeDefined();expanded+=job.strategy!.matrix.include.filter(row=>Boolean(row[key!])).length}
+  }
+  expect(expanded).toBe(14)
   const draw=jobs['native-tournament-browser'].steps.filter(step=>step.run?.includes(config)&&step.env?.PLAYWRIGHT_TOURNAMENT_GROUP==='draw-main')
   expect(draw).toHaveLength(2)
   expect(draw.map(step=>step.run)).toEqual([
@@ -113,17 +119,13 @@ describe('independent native browser CI lanes',()=>{
   expect(secondDraw[0].env).toEqual(draw[1].env)
   expect(secondDraw[0].run).toBe(`npx playwright test ${config} --project=mobile-webkit --workers=1 --shard=\${{ matrix.tournament_draw_shard }} --output=.next/tournament-draw-results --reporter=list,github`)
   expect(mobile.strategy?.matrix.include.filter(row=>row.tournament_draw_shard)).toEqual([
-   {name:'Native Coach assessments (Chromium)',suite:'coach-assessment',browsers:'chromium webkit',project:'mobile-chrome',shard:'1/1',tournament_followups:'event-day-player-results',tournament_draw_shard:'2/2'},
+   {name:'Native Coach assessments (Chromium)',suite:'coach-assessment',browsers:'chromium webkit',project:'mobile-chrome',shard:'1/1',tournament_draw_shard:'2/2'},
   ])
   expect(jobs['native-tournament-browser']['timeout-minutes']).toBe(20)
 
   const matchDay=jobs['native-match-readiness-browser'].steps.filter(step=>step.run?.includes(config))
   const chromium=matchDay.filter(step=>step.env?.PLAYWRIGHT_TOURNAMENT_GROUP==='event-day')
-  const followups=matchDay.filter(step=>step.env?.PLAYWRIGHT_TOURNAMENT_GROUP==='draw-followups')
-  expect(followups).toHaveLength(1)
-  expect(followups[0].env).toEqual({PLAYWRIGHT_BASE_URL:'http://127.0.0.1:4266',PLAYWRIGHT_TOURNAMENT_GROUP:'draw-followups'})
-  expect(followups[0].run).toBe(`npx playwright test ${config} --project=mobile-webkit --workers=1 --output=.next/tournament-draw-followups-results --reporter=list,github`)
-  expect(followups[0].if).toBeUndefined()
+  expect(matchDay.map(step=>step.env?.PLAYWRIGHT_TOURNAMENT_GROUP)).toEqual(['event-day','event-day-result-matches'])
   const courtFollowups=jobs['native-league-browser'].steps.filter(step=>step.run?.includes(config)&&step.env?.PLAYWRIGHT_TOURNAMENT_GROUP==='event-day-court-followups')
   expect(courtFollowups).toHaveLength(1)
   expect(courtFollowups[0].env).toEqual({PLAYWRIGHT_BASE_URL:'http://127.0.0.1:4266',PLAYWRIGHT_TOURNAMENT_GROUP:'event-day-court-followups'})
@@ -140,7 +142,7 @@ describe('independent native browser CI lanes',()=>{
   }
   expect(chromium[0].if).toBeUndefined();expect(jobs['native-match-readiness-browser']['timeout-minutes']).toBe(20)
   expect(safari[0].if).toBe('matrix.tournament_event_day_group')
-  expect(mobile.strategy?.matrix.include.filter(row=>row.tournament_event_day_group)).toEqual(['entries','courts','results'].map((group,i)=>({name:`Native Coach assessments (WebKit ${i+1}/3)`,suite:'coach-assessment',browsers:'webkit',project:'mobile-webkit',shard:`${i+1}/3`,...(i===2?{tournament_event_day:true}:{}),tournament_event_day_group:'event-day-'+group+'-main'})))
+  expect(mobile.strategy?.matrix.include.filter(row=>row.tournament_event_day_group)).toEqual(['entries','courts','results'].map((group,i)=>({name:`Native Coach assessments (WebKit ${i+1}/3)`,suite:'coach-assessment',browsers:'webkit',project:'mobile-webkit',shard:`${i+1}/3`,...(i===2?{tournament_event_day:true}:{}),tournament_event_day_group:'event-day-'+group+'-main',...(i===0?{tournament_followups:'draw-followups'}:i===1?{tournament_followups:'event-day-player-results'}:{})})))
   expect(mobile.strategy?.matrix.include.filter(row=>row.tournament_event_day)).toEqual([
    {name:'Native Coach assessments (WebKit 3/3)',suite:'coach-assessment',browsers:'webkit',project:'mobile-webkit',shard:'3/3',tournament_event_day:true,tournament_event_day_group:'event-day-results-main'},
   ])
@@ -159,9 +161,10 @@ describe('independent native browser CI lanes',()=>{
   expect(resultFollowups[0].env).toEqual({PLAYWRIGHT_BASE_URL:'http://127.0.0.1:4266',PLAYWRIGHT_TOURNAMENT_GROUP:'${{ matrix.tournament_followups }}'})
   expect(resultFollowups[0].run).toBe(`npx playwright test ${config} --project=mobile-webkit --workers=1 --output=.next/tournament-result-followups-results --reporter=list,github`)
   expect(mobile.strategy?.matrix.include.filter(row=>row.tournament_followups).map(row=>[row.name,row.browsers,row.tournament_followups])).toEqual([
-   ['Native Coach assessments (Chromium)','chromium webkit','event-day-player-results'],
+   ['Native Coach assessments (WebKit 1/3)','webkit','draw-followups'],
+   ['Native Coach assessments (WebKit 2/3)','webkit','event-day-player-results'],
   ])
-  for(const [lane,group,directory] of [['native-match-readiness-browser','event-day-result-matches','tournament-result-match-results'],['native-league-browser','event-day-result-corrections','tournament-result-corrections-results'],['native-match-readiness-browser','event-day-confirmations','tournament-confirmation-results'],['native-tournament-browser','event-day-entry-followups','tournament-entry-followups-results']] as const){
+  for(const [lane,group,directory] of [['native-match-readiness-browser','event-day-result-matches','tournament-result-match-results'],['native-league-browser','event-day-result-corrections','tournament-result-corrections-results'],['native-tournament-browser','event-day-confirmations','tournament-confirmation-results'],['native-tournament-browser','event-day-entry-followups','tournament-entry-followups-results']] as const){
    const selected=jobs[lane].steps.filter(step=>step.env?.PLAYWRIGHT_TOURNAMENT_GROUP===group)
    expect(selected).toHaveLength(1);expect(selected[0].if).toBeUndefined()
    expect(selected[0].run).toBe(`npx playwright test ${config} --project=mobile-webkit --workers=1 --output=.next/${directory} --reporter=list,github`)
@@ -204,7 +207,7 @@ describe('independent native browser CI lanes',()=>{
   expect(league.steps.some(step=>step.run?.includes('mobile-competition-readiness.e2e.ts'))).toBe(false)
   const artifacts=readiness.steps.filter(step=>step.uses==='actions/upload-artifact@v6')
   expect(artifacts).toHaveLength(1)
-  expect(artifacts[0].with).toEqual({name:'schedule-confirmation-ui-fixtures-${{ github.sha }}',path:'.next/competitions-results/**/round-*.png\n.next/competitions-results/**/practice-confirmation-*.png\n.next/competitions-results/**/native-confirmation-*.png\n.next/schedule-confirmation-results/**/*.png\n.next/schedule-roundtrip-results/**/*.png\n.next/tournament-event-day-results/**/*.png\n.next/tournament-draw-followups-results/**/*.png\n.next/tournament-result-match-results/**/*.png\n.next/tournament-confirmation-results/**/*.png\n','if-no-files-found':'ignore','retention-days':3})
+  expect(artifacts[0].with).toEqual({name:'schedule-confirmation-ui-fixtures-${{ github.sha }}',path:'.next/competitions-results/**/round-*.png\n.next/competitions-results/**/practice-confirmation-*.png\n.next/competitions-results/**/native-confirmation-*.png\n.next/schedule-confirmation-results/**/*.png\n.next/schedule-roundtrip-results/**/*.png\n.next/tournament-event-day-results/**/*.png\n.next/tournament-result-match-results/**/*.png\n','if-no-files-found':'ignore','retention-days':3})
   expect(artifacts[0].if).toBe('always()')
  })
 
