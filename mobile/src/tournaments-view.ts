@@ -54,6 +54,11 @@ function matchHtml(m:TournamentMatch,view:TournamentMatchView|'preview'='results
  if(view==='draw')return `<article class="competition-fixture tournament-match-card tournament-draw-match" data-competition-draw-match="${html(m.id)}">
   ${competitionOpponentsHtml(m.a,m.b,'h5')}${schedule}${outcome}${tournamentViewMatches([m],'schedule').length?competitionScheduleJumpHtml(m.id,`${m.a} vs ${m.b} · ${tournamentDrawRoundLabel(m)}`,'View match'):''}
  </article>`
+ if(view==='results'&&m.winner)return `<article class="competition-fixture tournament-match-card tournament-result-card" data-result-outcome="${html(m.outcome||'played')}">
+  <div class="tournament-result-heading"><span>${html(tournamentDrawRoundLabel(m))}</span><span class="tournament-result-state">${m.outcome==='walkover'?'Walkover':m.outcome==='retirement'?'Retirement':'Played'}</span></div>
+  ${competitionOpponentsHtml(m.a,m.b)}
+  ${outcome}${schedule}
+ </article>`
  return `<article class="competition-fixture tournament-match-card">
   <div class="fixture-heading">
    <p class="competition-date">${html(m.label)}</p>

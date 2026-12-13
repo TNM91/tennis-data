@@ -3490,6 +3490,9 @@ dialog .competition-filter-disclosure>:is(.league-match-finder,.tournament-match
 .tournament-result-heading>span:first-child { flex:1 1 7rem;min-inline-size:0; }
 .tournament-result-state { padding:4px 10px;border:1px solid var(--premium-line);border-radius:100px;background:var(--premium-inset);font-size:.6875rem;font-weight:700; }
 .tournament-result-state[data-won="true"] { color:var(--premium-lime);border-color:#52694a;background:#18342e; }
+.competitions-dialog .tournament-result-card.competition-fixture { background:var(--premium-court-inlay); }
+.tournament-result-card>.competition-outcome { margin-block:0;border-block-end:0; }
+.tournament-result-card>.fixture-schedule { margin-block:0;padding-block-end:0;border-block-end:0; }
 .tournament-pass-results .tournament-result-opponent { display:grid;gap:4px;margin:0;min-inline-size:0;overflow-wrap:anywhere; }
 .tournament-result-opponent strong { color:var(--premium-white);font-size:1.0625rem;font-weight:750;line-height:1.4;letter-spacing:-.015em; }
 .tournament-result-score { margin:0;padding-block-start:12px;border-block-start:1px solid var(--premium-line);overflow-wrap:anywhere; }
