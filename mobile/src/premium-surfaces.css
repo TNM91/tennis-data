@@ -3972,6 +3972,17 @@ body[data-screen] .competitions-dialog {
 .competitions-dialog :is(.competition-fixture,.league-result-card) .competition-contender { font-weight:750;letter-spacing:-.025em; }
 .competitions-dialog .competition-outcome-score dd { font-size:1.25rem;letter-spacing:.025em;font-variant-numeric:tabular-nums; }
 .competitions-dialog .competition-outcome:is([data-outcome-kind="walkover"],[data-outcome-kind="retirement"]) .competition-outcome-score dd { font-size:1rem;letter-spacing:0; }
+.competitions-dialog .league-result-card { background:var(--premium-court-inlay); }
+.league-result-heading { display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 12px; }
+.league-result-heading .competition-date { margin:0;font-size:.75rem;line-height:1.4; }
+.league-result-kind { padding:4px 9px;border:1px solid var(--premium-line);border-radius:100px;background:var(--premium-inset);color:var(--premium-copy);font-size:.6875rem;font-weight:650;line-height:1.4; }
+.league-result-card>.competition-outcome { margin-block:0;padding-block:12px;border-block-end:0; }
+.league-result-card>details { margin-block-start:0; }
+.league-result-card>details>summary { display:flex;align-items:center;justify-content:space-between;gap:12px;min-block-size:44px;box-sizing:border-box;padding-block:12px;color:var(--premium-white);font-size:.875rem;font-weight:650; }
+.league-result-card>details>summary::marker { content:""; }
+.league-result-card>details>summary::after { content:none; }
+.league-court-toggle { flex:none;color:var(--premium-ice);font-size:1.25rem;line-height:1;transform:rotate(90deg); }
+.league-result-card>details[open]>summary .league-court-toggle { transform:rotate(-90deg); }
 .tournament-overview-dialog .event-day-list>[data-overview-row] {
  padding:18px;margin-block:12px;border:1px solid var(--premium-line);border-radius:var(--premium-panel-radius);background:var(--premium-card);
 }

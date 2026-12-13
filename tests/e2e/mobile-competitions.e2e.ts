@@ -5,7 +5,7 @@ import path from 'node:path'
 test.describe.configure({retries:0,timeout:25000})
 const origin='http://127.0.0.1:4265',prefix='/__competitions/'
 let javascript='',stylesheet=''
-test.beforeAll(async()=>{const bundled=await build({entryPoints:['tests/fixtures/mobile-competitions.ts'],bundle:true,platform:'browser',format:'esm',outfile:'competitions.js',write:false,jsx:'automatic',loader:{'.module.css':'local-css'},alias:{'next/image':path.resolve('mobile/src/native-website-image.tsx'),'next/link':path.resolve('mobile/src/native-website-link.tsx')}});javascript=bundled.outputFiles.find(f=>f.path.endsWith('.js'))!.text;stylesheet=(await Promise.all(['style.css','website-ui.css','app.css','website-parity.css','app-atmosphere.css','premium-surfaces.css'].map(f=>readFile('mobile/bundled/'+f,'utf8')))).join('\n')})
+test.beforeAll(async()=>{const bundled=await build({entryPoints:['tests/fixtures/mobile-competitions.ts'],bundle:true,platform:'browser',format:'esm',outfile:'competitions.js',write:false,jsx:'automatic',loader:{'.module.css':'local-css'},alias:{'next/image':path.resolve('mobile/src/native-website-image.tsx'),'next/link':path.resolve('mobile/src/native-website-link.tsx')}});javascript=bundled.outputFiles.find(f=>f.path.endsWith('.js'))!.text;stylesheet=(await Promise.all(['style.css','website-ui.css','app.css','website-parity.css','app-atmosphere.css','premium-surfaces.css'].map(f=>readFile((f==='premium-surfaces.css'?'mobile/src/':'mobile/bundled/')+f,'utf8')))).join('\n')})
 test.beforeEach(async({page})=>{await page.route('**/*',async route=>{const url=new URL(route.request().url());if(url.origin!==origin||!url.pathname.startsWith(prefix))return route.abort();if(url.pathname.endsWith('app.js'))return route.fulfill({contentType:'text/javascript',body:javascript});if(url.pathname.endsWith('style.css'))return route.fulfill({contentType:'text/css',body:stylesheet});if(url.pathname!==prefix)return route.fulfill({status:404,body:''});return route.fulfill({contentType:'text/html',body:'<!doctype html><html lang="en"><head><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="./style.css"></head><body data-screen="lab"><header class="app-header"><span>TenAceIQ</span></header><main id="app"></main><script type="module" src="./app.js"></script></body></html>'})})})
 const state=(page:Page)=>page.evaluate(()=>(window as unknown as {competitionFixture:{state:{calls:number}}}).competitionFixture.state.calls)
 async function open(page:Page,mode='team'){await page.goto(origin+prefix+'?view='+mode);await page.getByRole('button',{name:'Your competitions'}).click();await expect(page.getByRole('dialog')).toContainText('Awaiting approval')}
@@ -266,10 +266,16 @@ for(const width of [320,390]){
   const result=page.locator('.league-result-card')
   const courtScore=result.locator('.league-court-result .competition-outcome-score dd')
   await expect(page.getByRole('form',{name:'Find league matches'})).toHaveCount(0)
+  await expect(result.locator('.league-result-kind')).toHaveText('Team result')
+  const matchup=result.locator(':scope > .competition-opponents')
+  await expect(matchup.locator('.competition-contender')).toHaveText(['Baseline Aces','Rally Crew'])
+  expect(await result.evaluate(el=>!!el.querySelector(':scope > .competition-opponents')?.nextElementSibling?.classList.contains('competition-outcome'))).toBe(true)
   await expect(result.locator(':scope > .competition-outcome')).toBeInViewport()
   await expect(result.locator(':scope > .competition-outcome dd')).toHaveText('Baseline Aces')
   await expect(result.locator(':scope > .competition-outcome .competition-outcome-score')).toHaveCount(0)
   await expect(courtScore).toBeHidden()
+  const courtControl=result.locator('summary')
+  expect((await courtControl.boundingBox())!.height).toBeGreaterThanOrEqual(44)
   await result.getByText('Court scores (1)',{exact:true}).click()
   const courtMatchup=result.locator('.league-court-result').getByRole('heading',{level:6})
   await expect(courtMatchup.locator('.competition-contender')).toHaveText(['Alex & Jordan','Casey & Drew'])

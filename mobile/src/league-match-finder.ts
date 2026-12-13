@@ -84,11 +84,11 @@ export function leagueResultHtml(r:OfficeResult,team:boolean,query='',meeting?:O
  const winsA=r.courts.filter(c=>c.winner==='Side A').length,winsB=r.courts.filter(c=>c.winner==='Side B').length
  const tie=team&&!r.winner&&winsA>0&&winsA===winsB
  return `<article class="league-result-card" data-league-result-id="${html(r.id)}">
-  <p class="competition-date">${html(matchDate(r.date))} · ${team?'Team result':'Player result'}</p>
-  ${competitionOutcomeHtml(tie?'Match result':team?'Team winner':'Winner',tie?'Tie':r.winner,r.score||undefined,tie?'tie':'played')}
+  <div class="league-result-heading"><p class="competition-date">${html(matchDate(r.date))}</p><span class="league-result-kind">${team?'Team result':'Player result'}</span></div>
   ${competitionOpponentsHtml(r.a,r.b)}
+  ${competitionOutcomeHtml(tie?'Match result':team?'Team winner':'Winner',tie?'Tie':r.winner,r.score||undefined,tie?'tie':'played')}
   ${r.courts.length?`<details${courtMatch||openCourts?' open':''}>
-   <summary>Court scores (${r.courts.length})</summary>
+   <summary><span>Court scores (${r.courts.length})</span><span class="league-court-toggle" aria-hidden="true">›</span></summary>
    ${r.courts.map(c=>`<div class="league-court-result${search&&matchesName(search,c.a,c.b)?' league-court-match':''}">
     <h5>${html(c.label)}</h5>
     ${competitionOpponentsHtml(c.a||r.a,c.b||r.b,'h6')}
