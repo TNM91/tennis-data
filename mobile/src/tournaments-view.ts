@@ -179,7 +179,7 @@ export function openTournaments(client:SupabaseClient,owner:string,current:()=>b
    })
   }
   dialog.querySelector('[data-tournament-back]')?.addEventListener('click',back)
-  dialog.querySelector('[data-tournament-refresh]')?.addEventListener('click',()=>{void load()})
+  dialog.querySelectorAll<HTMLButtonElement>('[data-tournament-refresh],[data-tournament-retry]').forEach(button=>button.addEventListener('click',()=>{if(active()&&!busy&&!child?.isOpen()&&button.isConnected&&dialog.contains(button)&&!button.disabled)void load()}))
   bindCompetitionSearch(dialog,value=>{query=value;void load(undefined,true)})
   dialog.querySelectorAll<HTMLButtonElement>('[data-tournament-open]').forEach(b=>{b.onclick=()=>{
    const tournament=snapshot?.tournaments[Number(b.dataset.tournamentOpen)]

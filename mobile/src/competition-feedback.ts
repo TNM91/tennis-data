@@ -19,6 +19,7 @@ export function competitionLoadNoticeHtml(kind:'league'|'tournament',notice:stri
  return `<div class="competition-feedback competition-load-notice" data-feedback="${busy?'loading':'error'}" role="${busy?'status':'alert'}" tabindex="-1" ${attribute}>
   <span class="competition-feedback-icon" aria-hidden="true">${websiteUi.icons[kind==='league'?'leagues':'tournaments']}</span>
   <div class="competition-feedback-copy"><p>${html(notice)}</p></div>
+  ${busy?'':`<div class="competition-feedback-actions"><button type="button" class="secondary" ${kind==='league'?'data-competition-retry':'data-tournament-retry'}>Try again</button></div>`}
  </div>`
 }
 

@@ -261,7 +261,7 @@ export function openCompetitions(client:SupabaseClient,owner:string,current:()=>
   const tournamentLink=dialog.querySelector<HTMLButtonElement>('[data-competition-tournaments]')
   if(tournamentLink)tournamentLink.onclick=()=>{if(tournaments?.isOpen())return;tournaments=openTournaments(client,owner,active,()=>{tournaments=null},send,tournamentLink)}
   dialog.querySelector('[data-competition-back]')?.addEventListener('click',back)
-  dialog.querySelector('[data-competition-refresh]')?.addEventListener('click',event=>{const button=event.currentTarget as HTMLButtonElement;if(scoreActionsActive()&&button.isConnected&&dialog.contains(button)&&!button.disabled)void load(pendingRound?{target:'round-readiness',round:pendingRound,scroll:0}:undefined)})
+  dialog.querySelectorAll<HTMLButtonElement>('[data-competition-refresh],[data-competition-retry]').forEach(button=>button.addEventListener('click',()=>{if(scoreActionsActive()&&button.isConnected&&dialog.contains(button)&&!button.disabled)void load(pendingRound?{target:'round-readiness',round:pendingRound,scroll:0}:undefined)}))
   dialog.querySelector<HTMLButtonElement>('[data-competition-samples]')?.addEventListener('click',event=>{
    const button=event.currentTarget as HTMLButtonElement,resource=snapshot?.detail?.league.id
    if(!scoreActionsActive()||!resource||!snapshot?.detail?.league.testMode||!button.isConnected||!dialog.contains(button))return
