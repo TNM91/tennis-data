@@ -29,7 +29,7 @@ function practiceList(items:PlayerPractice[],section:PracticeSection,more:boolea
  return `<div class="player-practice-list-context"><p>${items.length} ${items.length===1?'practice':'practices'} shown</p><p>${note}</p></div>
   <ul class="player-practice-list" role="list" aria-label="${name} practices">${items.map((p,index)=>`<li data-practice-state="${p.status}" ${section==='upcoming'&&index===0?'data-practice-featured':''}>
    <p class="stat-eyebrow">${playerPracticeStateLabel[p.status]}</p><h2>${html(p.title)}</h2>
-   <dl><div><dt>When</dt><dd><time datetime="${p.date}">${html(formatCaptainPracticeDate(p.date))}</time><span>${html(formatCaptainPracticeTimeRange(p.time,p.endTime)||'Time not set')}</span></dd></div>
+   <dl><div><dt>When</dt><dd><time datetime="${p.date}">${html(formatCaptainPracticeDate(p.date))} · ${html(p.date.slice(0,4))}</time><span>${html(formatCaptainPracticeTimeRange(p.time,p.endTime)||'Time not set')}</span></dd></div>
     <div><dt>Where</dt><dd>${html(practiceCourtDisplayLocation(p.facility)||'Location not set')}</dd></div></dl>
    <p class="player-practice-list-reply"><span>Your status</span> <strong>${html(playerPracticeStatus(p))}</strong></p>
    <button type="button" class="secondary" data-practice="${html(p.id)}"><span>Open practice<span class="sr-only"> ${html(p.title)}</span></span><span class="player-practice-link-arrow" aria-hidden="true">›</span></button>
@@ -39,6 +39,8 @@ function practiceList(items:PlayerPractice[],section:PracticeSection,more:boolea
 function practiceReplyPanel(p:PlayerPractice,note:string,busy:boolean){
  const capacity=p.capacity===null?'Capacity not set':p.capacity+(p.capacity===1?' spot':' spots')
  const open=p.status==='proposed'||p.status==='confirmed'
+ const spot=p.mine.displayStatus==='waitlist'?'waitlist':p.mine.response==='in'?p.mine.confirmedAt?'confirmed':'pending':p.mine.response
+ const spotLabel={waitlist:'Waitlisted',confirmed:'Spot confirmed',pending:'Not captain-confirmed yet',out:'Not attending',maybe:'Undecided',unanswered:'RSVP needed'}[spot]
  const replyContext=p.mine.displayStatus==='waitlist'?"You're on the waitlist. Your captain can confirm a spot."
   :p.mine.response==='in'?p.mine.confirmedAt?'Your captain has confirmed your spot.':'Your RSVP is In. Your captain confirms your spot separately.'
   :p.mine.response==='out'?"You've marked Out. Change your reply if your plans change."
@@ -46,11 +48,11 @@ function practiceReplyPanel(p:PlayerPractice,note:string,busy:boolean){
   :'Choose In, Out or Maybe, then review and save your reply.'
  return `<section class="player-practice-reply">
   <h3>Your RSVP · ${html(p.mine.name)}</h3>
-  <div class="player-practice-saved"><span>Current status</span><p class="player-practice-reply-status">${html(playerPracticeStatus(p))}</p></div>
+  <div class="player-practice-saved"><span>Saved reply</span><p class="player-practice-reply-status">${html(playerPracticeStatus(p))}</p></div>
   ${open?`<div class="player-practice-responses match-filters" role="group" aria-label="Your practice response">
     ${(['in','out','maybe'] as const).map(r=>`<button type="button" class="secondary" data-response="${r}" aria-pressed="${p.mine.response===r}" ${busy?'disabled':''}>${label[r]}</button>`).join('')}
    </div>
-   <p data-practice-reply-context>${html(replyContext)}</p>
+   <div class="player-practice-spot" role="group" aria-label="Your practice spot" data-spot-state="${spot}"><strong>${spotLabel}</strong><p data-practice-reply-context>${html(replyContext)}</p></div>
    <p class="player-practice-capacity">${capacity} · ${p.inCount} In · ${p.waitlistCount} waitlisted</p>
    <details class="player-practice-note" ${note||note!==p.mine.note?'open':''}>
     <summary>Note for your captain (optional)</summary>
@@ -109,7 +111,7 @@ export function openPlayerPractices(client:SupabaseClient,owner:string,scope:Tea
  const discardReply=()=>{if(busy||!active()||!leaving)return;const destination=leaving;pending=null;attempted=false;conflict=false;leaving=null;note='';if(destination==='list')showList();else void load(selected)}
  const render=()=>{if(!active())return;const p=data?.practices.find(p=>p.id===selected),today=new Date(),day=[today.getFullYear(),String(today.getMonth()+1).padStart(2,'0'),String(today.getDate()).padStart(2,'0')].join('-'),items=data?.practices.filter(p=>section==='cancelled'?p.status==='cancelled':p.status!=='cancelled'&&(section==='upcoming'?p.date>=day&&p.status!=='completed':p.date<day||p.status==='completed')).sort((a,b)=>section==='upcoming'?a.date.localeCompare(b.date)||a.time.localeCompare(b.time):b.date.localeCompare(a.date))||[]
  if(leaving)dialog.innerHTML=`<h1 tabindex="-1">${leaving==='refresh'?'Refresh this practice?':leaving==='list'?'Back to practices?':'Leave this RSVP?'}</h1><p>${attempted?'Your reply may already be saved. Refresh the practice before replying again.':leaving==='close'?'Your unsaved reply will be discarded.':'Your unsaved note will be discarded.'}${leaving==='close'?' Pending replies stay only while this screen is open.':''}</p><button type="button" data-keep>Keep reply</button>${leaving==='refresh'&&!pending?'<button type="button" class="secondary" data-refresh-keep-note>Refresh details, keep note</button>':''}<button type="button" class="secondary" data-discard>${leaving==='list'?'Discard note and go back':'Discard and refresh'}</button>`
- else if(pending&&p)dialog.innerHTML=`<h1 tabindex="-1">Review your RSVP</h1>${practiceBrief(p)}${playerPracticeChangeReviewHtml(comparison,p)}<p>Replying as ${html(p.mine.name)}: <strong>${label[pending.response]}</strong></p><p class="training-note">${html(pending.note||'No note')}</p><p>In joins the RSVP queue. Your captain confirms spots separately. Out and Maybe remove any captain confirmation. Your captain can see your note.</p><p role="status">${html(notice)}</p><button type="button" data-save ${busy||conflict?'disabled':''}>${busy?'Working...':attempted?'Retry same RSVP':'Save RSVP'}</button>${attempted?`<button type="button" class="secondary" data-check ${busy?'disabled':''}>Check saved reply</button>`:'<button type="button" class="secondary" data-edit>Edit reply</button>'}<button type="button" class="secondary" data-close ${busy?'disabled':''}>Close RSVP</button>`
+ else if(pending&&p)dialog.innerHTML=`<h1 tabindex="-1">Review your RSVP</h1>${practiceBrief(p)}${playerPracticeChangeReviewHtml(comparison,p)}<p>Replying as ${html(p.mine.name)}: <strong>${label[pending.response]}</strong></p><p class="training-note">${html(pending.note||'No note')}</p>${p.mine.response==='in'&&p.mine.confirmedAt&&pending.response!=='in'?`<p class="player-practice-spot-change">Saving ${label[pending.response]} removes your captain-confirmed spot.</p>`:''}<p>In joins the RSVP queue. Your captain confirms spots separately. Out and Maybe remove any captain confirmation. Your captain can see your note.</p><p role="status">${html(notice)}</p><div class="player-practice-review-actions"><button type="button" data-save ${busy||conflict?'disabled':''}>${busy?'Working...':attempted?'Retry same RSVP':'Save RSVP'}</button><div>${attempted?`<button type="button" class="secondary" data-check ${busy?'disabled':''}>Check saved reply</button>`:'<button type="button" class="secondary" data-edit>Edit reply</button>'}<button type="button" class="secondary" data-close ${busy?'disabled':''}>Close RSVP</button></div></div>`
  else {
   const focusNote=p?extractCaptainPracticeFocus(p.focus):''
   dialog.innerHTML=`<header class="player-practice-header">
@@ -127,6 +129,7 @@ export function openPlayerPractices(client:SupabaseClient,owner:string,scope:Tea
   ${!p&&selected&&note?'<label>Your note draft<textarea aria-label="Your note draft" data-note readonly>'+html(note)+'</textarea></label>':''}
   <button type="button" class="secondary" data-refresh ${busy?'disabled':''}>Refresh practices</button>`
  }
+ if(pending){const feedback=dialog.querySelector<HTMLElement>('[role="status"]');if(feedback)dialog.querySelector('h1')?.after(feedback)}
  dialog.querySelector<HTMLButtonElement>('[data-practice-ack]')?.addEventListener('click',click=>{if(!p||busy||!active()||acknowledgement?.isOpen())return;acknowledgement=openScheduleAcknowledgement(client,owner,'practice',p.id,active,operationsSend,click.currentTarget as HTMLButtonElement,undefined,{returnLabel:p.status==='proposed'||p.status==='confirmed'?'Back to RSVP':'Back to practice'})})
  dialog.querySelector('[data-practice-travel]')?.addEventListener('click',()=>{
   if(!p||busy||pending||!active())return

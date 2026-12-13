@@ -20,6 +20,7 @@ export function registerPlayerPracticeClarityCases(firstParty:(page:Page)=>Promi
   await expect(replies.getByRole('button',{name:'In',exact:true})).toHaveAttribute('aria-pressed','true')
   await expect(replies.getByRole('button',{name:'Out',exact:true})).toHaveAttribute('aria-pressed','false')
   await expect(view.locator('[data-practice-reply-context]')).toHaveText(mode==='waitlist'?"You're on the waitlist. Your captain can confirm a spot.":'Your captain has confirmed your spot.')
+  await expect(view.getByRole('group',{name:'Your practice spot',exact:true})).toHaveAttribute('data-spot-state',mode==='waitlist'?'waitlist':'confirmed')
   await expect(view.locator('.player-practice-brief')).toContainText('6:00 PM–7:00 PM')
   await expect(view.locator('.player-practice-brief')).toContainText('Court 3')
   expect(await view.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true)
@@ -31,10 +32,13 @@ export function registerPlayerPracticeClarityCases(firstParty:(page:Page)=>Promi
   await expect(view.getByRole('heading',{name:'Review your RSVP',exact:true})).toBeFocused()
   expect(await writes()).toHaveLength(0)
   await expect(view).toContainText('Out and Maybe remove any captain confirmation.')
+  if(mode==='confirmed')await expect(view.locator('.player-practice-spot-change')).toHaveText('Saving Maybe removes your captain-confirmed spot.')
+  else await expect(view.locator('.player-practice-spot-change')).toHaveCount(0)
   if(mode==='waitlist')await page.evaluate(()=>{(window as unknown as PlayerWindow).practicePlayerFixture.loseNextReply=true})
   await view.getByRole('button',{name:'Save RSVP',exact:true}).click()
   if(mode==='waitlist'){
    await expect(view).toContainText('RSVP not confirmed.')
+   await expect(view.getByRole('status')).toBeInViewport()
    await view.getByRole('button',{name:'Check saved reply',exact:true}).click()
   }
   await expect(view.getByRole('status')).toContainText('Your RSVP is saved. '+response+'.')
