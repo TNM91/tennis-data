@@ -1,7 +1,7 @@
 import {describe,expect,it} from 'vitest'
 import {nativeTournamentDraw} from '../native-tournament-draw'
 import type {TournamentMatch} from '../native-tournaments-contract'
-import {knockoutMatchConnections,tournamentKnockoutMatchRenderer} from '../../mobile/src/tournament-knockout-draw'
+import {knockoutMatchConnections,tournamentKnockoutFocusHtml,tournamentKnockoutMatchRenderer} from '../../mobile/src/tournament-knockout-draw'
 import {tournamentDetailHtml} from '../../mobile/src/tournaments-view'
 import {tournamentSnapshot} from '../../tests/fixtures/native-tournaments'
 
@@ -46,6 +46,23 @@ describe('published knockout connections',()=>{
   expect(markup.match(/data-competition-draw-match=/g)).toHaveLength(1)
   expect(markup).toContain('data-bracket-feeder="r1-m1"');expect(markup).toContain('data-bracket-feeder="r1-m2"');expect(markup).toContain('data-bracket-next="r3-m1"')
   expect(markup).toContain('2 of 7 recorded')
+ })
+ it('makes only verified neighboring matches actionable and binds each link to its source',()=>{
+  const {matches}=draw(),output=tournamentKnockoutMatchRenderer(matches,'')(byId(matches,'r2-m1'))
+  for(const target of ['r1-m1','r1-m2','r3-m1'])expect(output).toContain(`data-bracket-jump-source="r2-m1" data-bracket-jump-target="${target}"`)
+  expect(output).not.toContain('data-bracket-jump-target="r1-m3"');expect(output).toContain('aria-label="Open Final · Match 1: Winner R2.1 vs Winner R2.2"')
+ })
+ it('opens the exact linked match outside retained filters without changing the published draw',()=>{
+  const d=tournamentSnapshot('event-one','division-one').detail!;d.active!.format='single_elimination';Object.assign(d,draw());const saved=structuredClone(d)
+  const output=tournamentDetailHtml(d,'draw',{query:'Alex',round:'Round 2',day:'',court:''},undefined,'r3-m1')
+  expect(output.match(/data-competition-draw-match=/g)).toHaveLength(1);expect(output).toContain('data-bracket-focused="r3-m1"');expect(output).toContain('Final · Match 1')
+  expect(output).not.toContain('tournament-match-filters');expect(output).toContain('Return to draw');expect(d).toEqual(saved)
+ })
+ it('withholds removed, unavailable and changed-format targets while retaining a clear route back',()=>{
+  const d=tournamentSnapshot('event-one','division-one').detail!;d.active!.format='single_elimination';Object.assign(d,draw())
+  for(const changed of [{...d,matches:[]},{...d,drawNotice:'The draw is unavailable.'},{...d,active:{...d.active!,format:'round_robin'}}]){
+   const output=tournamentKnockoutFocusHtml(changed,'r2-m1');expect(output).toContain('Match unavailable');expect(output).toContain('Return to draw');expect(output).not.toContain('data-competition-draw-match=');expect(output).not.toContain('Alex Ace');expect(output).not.toContain('data-bracket-jump-target=')
+  }
  })
  it('shows saved results and actual court calls without inventing scores or live status',()=>{
   const {matches}=draw(),render=tournamentKnockoutMatchRenderer(matches,'America/Chicago')

@@ -2310,6 +2310,59 @@ test('knockout draw: refresh replaces changed progression, retains details on re
  await expect(d.locator('[data-tournament-round="Round 2"]')).toHaveAttribute('aria-pressed','true')
 })
 async function standings(page:Page,mode='standings'){const d=await division(page,mode);await d.getByRole('button',{name:'Standings',exact:true}).click();return d}
+
+async function filteredKnockout(page:Page,width=390){
+ await page.setViewportSize({width,height:844});const d=await division(page,'bracket');await d.getByRole('button',{name:'Draw',exact:true}).click()
+ await d.locator('.draw-filters>summary').click();await d.getByLabel('Player or team name',{exact:true}).fill('Alex');await d.getByLabel('Round',{exact:true}).selectOption('Round 2');await d.getByRole('button',{name:'Apply filters',exact:true}).click()
+ const card=d.locator('[data-competition-draw-match="r2-m1"]');await revealTournamentControl(card.locator('summary'));await card.locator('summary').click()
+ return {d,card,next:d.locator('[data-bracket-jump-source="r2-m1"][data-bracket-jump-target="r3-m1"]')}
+}
+for(const width of [320,390])test(`knockout draw: connected-match navigation preserves the filtered draw through multiple rounds at ${width}px`,async({page},info)=>{
+ multiStepJourney(page);const {d,card,next}=await filteredKnockout(page,width),calls=await requestCount(page)
+ await revealTournamentControl(next);const scroll=await d.evaluate(e=>e.scrollTop);await next.click()
+ const final=d.locator('[data-bracket-focused="r3-m1"]');await expect(final.locator('.competition-opponents')).toBeFocused();await expect(final.locator('details')).toHaveJSProperty('open',true)
+ await expect(d.locator('.tournament-match-filters')).toHaveCount(0);await expect(d.locator('[data-competition-draw-match]')).toHaveCount(1)
+ const other=final.locator('[data-bracket-jump-target="r2-m2"]');await revealTournamentControl(other);await other.click()
+ const semi=d.locator('[data-bracket-focused="r2-m2"]');await expect(semi.locator('.competition-opponents')).toBeFocused()
+ const earlier=semi.locator('[data-bracket-jump-target="r1-m3"]');await revealTournamentControl(earlier);await earlier.click();await expect(d.locator('[data-bracket-focused="r1-m3"] .competition-opponents')).toBeFocused()
+ await page.evaluate(()=>(window as unknown as {tournamentFixture:{back:()=>void}}).tournamentFixture.back());await expect(earlier).toBeFocused()
+ await semi.locator('[data-bracket-jump-target="r3-m1"]').click();await expect(other).toBeFocused()
+ await d.getByRole('button',{name:'Return to draw',exact:true}).click();await expect(next).toBeFocused();expect(Math.abs(await d.evaluate(e=>e.scrollTop)-scroll)).toBeLessThan(1)
+ await expect(card.locator('details')).toHaveJSProperty('open',true);await expect(d.getByLabel('Player or team name',{exact:true})).toHaveValue('Alex');await expect(d.locator('[data-tournament-round="Round 2"]')).toHaveAttribute('aria-pressed','true')
+ await bounded(page);expect(await requestCount(page)).toBe(calls);await page.screenshot({path:info.outputPath(`knockout-path-return-${width}.png`)})
+})
+test('knockout draw: an earlier-match link and schedule handoff return to the exact source control',async({page},info)=>{
+ multiStepJourney(page);const {d}=await filteredKnockout(page),calls=await requestCount(page),earlier=d.locator('[data-bracket-jump-source="r2-m1"][data-bracket-jump-target="r1-m1"]')
+ await revealTournamentControl(earlier);await earlier.press('Enter')
+ const focused=d.locator('[data-bracket-focused="r1-m1"]');await expect(focused.locator('.competition-opponents')).toBeFocused();await expect(focused).toContainText('6-4, 6-3')
+ await page.screenshot({path:info.outputPath('knockout-linked-match.png')})
+ const schedule=focused.getByRole('button',{name:/^View match for Alex Ace vs Sam Volley/});await revealTournamentControl(schedule);await schedule.click()
+ await expect(d.locator('[data-competition-schedule-match="r1-m1"] .competition-opponents')).toBeFocused()
+ await d.getByRole('button',{name:'Back to draw',exact:true}).click();await expect(schedule).toBeFocused();await expect(focused.locator('details')).toHaveJSProperty('open',true)
+ await page.evaluate(()=>(window as unknown as {tournamentFixture:{back:()=>void}}).tournamentFixture.back());await expect(earlier).toBeFocused();await expect(d.getByLabel('Player or team name',{exact:true})).toHaveValue('Alex');expect(await requestCount(page)).toBe(calls)
+})
+test('knockout draw: a focused match refreshes current evidence and safely handles offline and removed targets',async({page})=>{
+ multiStepJourney(page);const {d}=await filteredKnockout(page),earlier=d.locator('[data-bracket-jump-source="r2-m1"][data-bracket-jump-target="r1-m1"]')
+ await revealTournamentControl(earlier);await earlier.click();await change(page,{bracketChanged:true});await d.getByRole('button',{name:'Refresh tournaments',exact:true}).click()
+ const focused=d.locator('[data-bracket-focused="r1-m1"]');await expect(focused.locator('[data-bracket-winner="true"]')).toContainText('Sam Volley');await expect(focused.locator('.competition-opponents')).toBeFocused()
+ await change(page,{offline:true});await d.getByRole('button',{name:'Refresh tournaments',exact:true}).click();await expect(d.locator('[data-competition-draw-match]')).toHaveCount(0)
+ await change(page,{offline:false});await d.getByRole('button',{name:'Refresh tournaments',exact:true}).click();await expect(focused.locator('details')).toHaveJSProperty('open',true)
+ await d.getByRole('button',{name:'Return to draw',exact:true}).click();await expect(d.getByLabel('Player or team name',{exact:true})).toHaveValue('Alex')
+ await d.getByRole('button',{name:'Show full draw',exact:true}).click();const next=d.locator('[data-bracket-jump-source="r2-m1"][data-bracket-jump-target="r3-m1"]');await revealTournamentControl(next);await next.click()
+ await change(page,{bracketRemoved:true});await d.getByRole('button',{name:'Refresh tournaments',exact:true}).click();await expect(d.getByRole('heading',{name:'Match unavailable',exact:true})).toBeFocused();await expect(d.locator('[data-bracket-jump-target]')).toHaveCount(0)
+ await d.getByRole('button',{name:'Return to draw',exact:true}).click();await expect(d.locator('[data-bracket-focused]')).toHaveCount(0);await expect(d.locator('[data-competition-draw-match]')).toHaveCount(1)
+})
+test('knockout draw: native Back cancels a held path refresh and obsolete or inactive links cannot navigate',async({page})=>{
+ multiStepJourney(page);const {d,next}=await filteredKnockout(page),calls=await requestCount(page)
+ await next.evaluate(button=>Object.assign(window,{oldBracketJump:button}));await revealTournamentControl(next);await next.click()
+ await page.evaluate(()=>(window as unknown as {oldBracketJump:HTMLButtonElement}).oldBracketJump.click());await expect(d.locator('[data-bracket-focused="r3-m1"]')).toHaveCount(1);expect(await requestCount(page)).toBe(calls)
+ await change(page,{delay:true});await d.getByRole('button',{name:'Refresh tournaments',exact:true}).click();await expect(d.getByRole('button',{name:'Refresh tournaments',exact:true})).toBeDisabled()
+ await page.evaluate(()=>(window as unknown as {tournamentFixture:{back:()=>void}}).tournamentFixture.back());await expect(d).toContainText('Refresh to load the current tournament details.')
+ await change(page,{delay:false});await page.evaluate(()=>(window as unknown as {tournamentFixture:{state:{release:()=>void}}}).tournamentFixture.state.release());await expect(d.locator('[data-competition-draw-match]')).toHaveCount(0)
+ await d.getByRole('button',{name:'Refresh tournaments',exact:true}).click();await expect(d.getByLabel('Player or team name',{exact:true})).toHaveValue('Alex');await revealTournamentControl(next);await next.click()
+ const inactive=d.locator('[data-bracket-jump-source="r3-m1"][data-bracket-jump-target="r2-m2"]');await change(page,{active:false});await inactive.evaluate(button=>(button as HTMLButtonElement).click());await expect(d.locator('[data-bracket-focused="r3-m1"]')).toHaveCount(1)
+ await page.evaluate(()=>(window as unknown as {tournamentFixture:{dispose:()=>void}}).tournamentFixture.dispose());await expect(page.getByRole('dialog')).toHaveCount(0)
+})
 async function inSheet(locator:ReturnType<Page['locator']>){return locator.evaluate(el=>{const host=el.closest('dialog')!,frame=host.getBoundingClientRect(),r=el.getBoundingClientRect();return r.top>=frame.top+host.clientTop&&r.bottom<=frame.top+host.clientTop+host.clientHeight})}
 for(const width of [320,390]){
  test('standings finder keeps name and group separate from match filters at '+width+'px',async({page},info)=>{

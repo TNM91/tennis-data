@@ -1,8 +1,10 @@
-import type {TournamentMatch} from '../../lib/native-tournaments-contract'
+import type {TournamentDetail,TournamentMatch} from '../../lib/native-tournaments-contract'
 import {formatTournamentEventDate,formatTournamentEventTime} from '../../lib/tournament-event-presentation'
 import {tennisMatchScoreText} from '../../lib/tennis-match-result'
 import {competitionOutcomeHtml,competitionScheduleHtml,competitionScheduleJumpHtml} from './competition-match-card'
 import {html} from './match-details'
+import {competitionEmptyHtml} from './competition-feedback'
+import {nativeActionIcon} from './native-action-icons'
 import {tournamentCourtLabel,tournamentDrawRoundLabel,tournamentScheduleDay,tournamentScheduleTime,tournamentViewMatches} from './tournament-match-filters'
 
 type Side='a'|'b'
@@ -35,11 +37,12 @@ export function knockoutMatchConnections(match:TournamentMatch,matches:Tournamen
  return pathFromIndex(match,new Map(matches.map(row=>[row.id,row])))
 }
 const matchLabel=(match:TournamentMatch)=>{const p=position(match);return p?'Match '+p.slot:'Published match'}
-function feederHtml(match:TournamentMatch){
- return `<div class="tournament-bracket-feeder" data-bracket-feeder="${html(match.id)}" data-decided="${!!match.winner}">
+function feederHtml(match:TournamentMatch,source:string){
+ return `<button type="button" class="secondary tournament-bracket-feeder" data-bracket-feeder="${html(match.id)}" data-decided="${!!match.winner}" data-bracket-jump-source="${html(source)}" data-bracket-jump-target="${html(match.id)}" aria-label="Open ${html(tournamentDrawRoundLabel(match))} · ${html(matchLabel(match))}: ${html(match.a)} vs ${html(match.b)}">
   <small>${html(tournamentDrawRoundLabel(match))} · ${html(matchLabel(match))}</small>
   ${match.winner?`<span>Recorded winner</span><strong>${html(match.winner)}</strong>`:`<strong>${html(match.a)}</strong><span>vs</span><strong>${html(match.b)}</strong>`}
- </div>`
+  <span class="tournament-bracket-feeder-link">View match <span aria-hidden="true">›</span></span>
+ </button>`
 }
 export function tournamentKnockoutMatchRenderer(matches:TournamentMatch[],zone:string){
  const index=new Map(matches.map(match=>[match.id,match]))
@@ -53,13 +56,13 @@ export function tournamentKnockoutMatchRenderer(matches:TournamentMatch[],zone:s
   const score=match.winner?tennisMatchScoreText(match.score,match.outcome)||'Score not recorded':''
   const slot=[match.date?formatTournamentEventDate(match.date,true):'',match.time?formatTournamentEventTime(match.time):'',court].filter(Boolean).join(' · ')
   return `<div class="tournament-bracket-branch">
-   ${path.feeders.length?`<div class="tournament-bracket-feeders" role="group" aria-label="Earlier matches" data-feeder-count="${path.feeders.length}">${path.feeders.map(source=>feederHtml(source.match)).join('')}</div>`:''}
+   ${path.feeders.length?`<div class="tournament-bracket-feeders" role="group" aria-label="Earlier matches" data-feeder-count="${path.feeders.length}">${path.feeders.map(source=>feederHtml(source.match,match.id)).join('')}</div>`:''}
    <article class="competition-fixture tournament-match-card tournament-draw-match tournament-bracket-match" data-competition-draw-match="${html(match.id)}" data-bracket-state="${state}">
     <div class="tournament-bracket-meta"><span>${html(matchLabel(match))}</span><span class="tournament-bracket-state">${label}</span></div>
     <h5 class="competition-opponents" aria-label="${html(pairing)}">${contender(match.a)}<span class="fixture-versus">vs</span>${contender(match.b)}</h5>
     ${score?`<p class="tournament-bracket-score">${html(score)}</p>`:''}
     <p class="tournament-bracket-slot">${html(slot||'Schedule not published')}</p>
-    ${path.next?`<p class="tournament-bracket-next" data-bracket-next="${html(path.next.match.id)}"><span>Winner →</span><strong>${html(tournamentDrawRoundLabel(path.next.match))} · ${html(matchLabel(path.next.match))}</strong></p>`:''}
+    ${path.next?`<button type="button" class="secondary tournament-bracket-next" data-bracket-next="${html(path.next.match.id)}" data-bracket-jump-source="${html(match.id)}" data-bracket-jump-target="${html(path.next.match.id)}" aria-label="Open ${html(tournamentDrawRoundLabel(path.next.match))} · ${html(matchLabel(path.next.match))}: ${html(path.next.match.a)} vs ${html(path.next.match.b)}"><span>Winner →</span><strong>${html(tournamentDrawRoundLabel(path.next.match))} · ${html(matchLabel(path.next.match))}</strong><span aria-hidden="true">›</span></button>`:''}
     <details class="tournament-bracket-details" data-bracket-details="${html(match.id)}">
      <summary aria-label="Match details for ${html(pairing)}"><span>Match details</span><span aria-hidden="true">⌄</span></summary>
      <div class="tournament-bracket-details-body">
@@ -72,4 +75,11 @@ export function tournamentKnockoutMatchRenderer(matches:TournamentMatch[],zone:s
    </article>
   </div>`
  }
+}
+
+export function tournamentKnockoutFocusHtml(detail:TournamentDetail,id:string){
+ const match=detail.active?.format==='single_elimination'&&!detail.drawNotice?detail.matches.find(row=>row.id===id):undefined
+ const back=`<button type="button" class="secondary competition-schedule-return" data-bracket-path-root>${nativeActionIcon('back')}<span>Return to draw</span></button>`
+ if(!match)return `<h3 tabindex="-1" data-bracket-path-heading>Match unavailable</h3>${competitionEmptyHtml({icon:'tournaments',title:'This match is no longer available',detail:detail.drawNotice||'Return to the draw to see the current matches.'})}${back}`
+ return `<h3 tabindex="-1" data-bracket-path-heading>${html(tournamentDrawRoundLabel(match))} · ${html(matchLabel(match))}</h3><div class="tournament-bracket-focus" data-bracket-focused="${html(id)}">${tournamentKnockoutMatchRenderer(detail.matches,detail.active!.details.timeZone||detail.root.details.timeZone||'')(match)}</div>${back}`
 }

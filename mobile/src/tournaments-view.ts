@@ -17,7 +17,7 @@ import {bindTournamentStandingsFinder,emptyTournamentStandingFilters,tournamentS
 import {restoreLeagueEvidenceFocus as restoreListFocus} from './league-evidence-dialog'
 import {tournamentDrawRoundsHtml,emptyTournamentMatchFilters,filterTournamentMatches,tournamentMatchFiltersHtml,tournamentViewMatches,tournamentEntrantMatches,tournamentCourtLabel,tournamentDrawRoundLabel,tournamentScheduleDay,tournamentScheduleTime,type TournamentMatchFilters,type TournamentMatchView} from './tournament-match-filters'
 import {competitionEmptyHtml,competitionLoadNoticeHtml} from './competition-feedback'
-import {tournamentKnockoutMatchRenderer} from './tournament-knockout-draw'
+import {knockoutMatchConnections,tournamentKnockoutFocusHtml,tournamentKnockoutMatchRenderer} from './tournament-knockout-draw'
 type View='home'|'draw'|'schedule'|'results'|'standings'
 type Entrant=Pick<TournamentStanding,'name'|'group'>
 const status=(t:TournamentSummary)=>t.status==='open'&&t.registrationClosed?'Registration closed':({open:'Registration open',scheduled:'Scheduled',completed:'Completed'})[t.status]
@@ -79,9 +79,10 @@ export function tournamentEntrantDetailHtml(d:TournamentDetail,entrant:Entrant){
  const recorded=competitionHistorySectionHtml('results','Recorded results',results.length,results.map(match=>matchHtml(match)).join(''),'No results have been recorded for this entrant.')
  return '<div class="tournament-entrant-heading"><small>'+html(s.group?'Standings · '+s.group:'Standings record')+'</small><h3 tabindex="-1">'+html(s.name)+'</h3><dl class="competition-season-summary" aria-label="Published entrant standings">'+[[s.wins+'–'+s.losses,'Match W–L'],[s.played?s.winPct+'%':'—','Win rate'],[(s.gameDiff>0?'+':'')+s.gameDiff,'Game difference']].map(([value,label],index)=>'<div'+(index===0?' class="season-summary-record"':'')+'><dt>'+html(String(label))+'</dt><dd>'+html(String(value))+'</dd></div>').join('')+'</dl><p>'+s.gamesWon+'–'+s.gamesLost+' ordinary set games. Match-tiebreak points are excluded.</p></div>'+competitionHistoryNavigationHtml('tournament',pending.length,results.length)+'<p class="league-finder-context">'+html(s.group?'Group record above. Published matches below include later rounds in this division.':'Published matches in this division.')+'</p><p class="tournament-entrant-timezone">Published times · '+html(d.active?.details.timeZone||'Time zone not published')+'</p>'+schedule+recorded
 }
-export function tournamentDetailHtml(d:TournamentDetail,view:View,filters:TournamentMatchFilters=emptyTournamentMatchFilters(),standingFilters:TournamentStandingFilters=emptyTournamentStandingFilters()){
+export function tournamentDetailHtml(d:TournamentDetail,view:View,filters:TournamentMatchFilters=emptyTournamentMatchFilters(),standingFilters:TournamentStandingFilters=emptyTournamentStandingFilters(),drawFocusId=''){
  const t=d.active||d.root,e=t.details
  if(!d.active)return '<h3 tabindex="-1">Divisions</h3>'+tournamentCardsHtml(d.divisions,d.root)+(d.moreDivisions?'<p class="rating-context">Showing the first 20 public divisions.</p>':'')
+ if(view==='draw'&&drawFocusId)return tournamentKnockoutFocusHtml(d,drawFocusId)
  if(view==='home'&&d.drawNotice)return '<h3 tabindex="-1">'+html(t.formatLabel)+'</h3>'+competitionEmptyHtml({icon:'tournaments',title:'Draw details unavailable',detail:d.drawNotice})
  if(view==='home'){
   const zone=e.timeZone||d.root.details.timeZone
@@ -121,6 +122,7 @@ export function openTournaments(client:SupabaseClient,owner:string,current:()=>b
  let matchReturn:{id:string;view:'home'|'draw';scroll:number}|null=null
  let entrantHistory=createCompetitionHistoryState()
  const expandedDrawMatches=new Set<string>()
+ const drawTrail:{sourceId:string;targetId:string;scroll:number;expanded:string[]}[]=[]
  const rememberDrawDetails=()=>{if(view==='draw')dialog.querySelectorAll<HTMLDetailsElement>('[data-bracket-details]').forEach(details=>{const id=details.dataset.bracketDetails!;if(details.open)expandedDrawMatches.add(id);else expandedDrawMatches.delete(id)})}
  const active=()=>!disposed&&current()
  const dispose=()=>{if(disposed)return;disposed=true;version++;child?.dispose();child=null;snapshot=null;document.removeEventListener('visibilitychange',hidden);dialog.remove();onClose();if(current()&&previous?.isConnected)previous.focus({preventScroll:true})}
@@ -132,6 +134,7 @@ export function openTournaments(client:SupabaseClient,owner:string,current:()=>b
   if(child?.isOpen())return child.back()
   if(entrant){returnToStandings();return true}
   if(matchReturn&&view==='schedule')return returnToMatchSource()
+  if(view==='draw'&&drawTrail.length)return returnToDrawSource()
   if(calendarEntry){dispose();return true}
   if(!selected){dispose();return true}
   const returning=division?{id:division,scroll:divisionListScroll}:tournamentListScroll===null?undefined:{id:selected,scroll:tournamentListScroll}
@@ -139,8 +142,27 @@ export function openTournaments(client:SupabaseClient,owner:string,current:()=>b
   else{selected='';tournamentListScroll=null}
   view='home';filters=emptyTournamentMatchFilters();standingFilters=emptyTournamentStandingFilters();showFullSchedule=false;matchReturn=null;drawFiltersOpen=null
   expandedDrawMatches.clear()
+  drawTrail.length=0
   void load(returning)
   return true
+ }
+ function returnToDrawSource(root=false){
+  if(!active()||child?.isOpen()||view!=='draw'||!drawTrail.length)return false
+  const returning=root?drawTrail[0]:drawTrail[drawTrail.length-1]
+  if(busy){version++;busy=false;snapshot=null;notice='Refresh to load the current tournament details.'}
+  if(root)drawTrail.length=0;else drawTrail.pop()
+  expandedDrawMatches.clear()
+  const detail=snapshot?.detail,ids=detail?.active&&!detail.drawNotice?new Set(detail.active.format==='single_elimination'?detail.matches.map(match=>match.id):[]):null
+  for(const id of returning.expanded)if(!ids||ids.has(id))expandedDrawMatches.add(id)
+  view='draw';render()
+  const opener=Array.from(dialog.querySelectorAll<HTMLButtonElement>('[data-bracket-jump-target]')).find(button=>button.dataset.bracketJumpSource===returning.sourceId&&button.dataset.bracketJumpTarget===returning.targetId)
+  const target=opener??dialog.querySelector<HTMLElement>('[data-bracket-path-heading],[data-tournament-content] h3,[data-tournament-notice]')
+  restoreListFocus(dialog,target,returning.scroll)
+  return true
+ }
+ function focusDrawTarget(){
+  const target=dialog.querySelector<HTMLElement>('[data-bracket-focused] .competition-opponents')??dialog.querySelector<HTMLElement>('[data-bracket-path-heading],[data-tournament-notice]')
+  if(target){target.tabIndex=-1;restoreListFocus(dialog,target,0)}else focus()
  }
  function returnToMatchSource(){
   if(!active()||child?.isOpen()||!matchReturn)return false
@@ -168,16 +190,18 @@ export function openTournaments(client:SupabaseClient,owner:string,current:()=>b
   const entryAvailable=!!d?.active&&(!firstPartyBuild||d.entryAvailable===true)
   const noMatches=Boolean(query)&&snapshot?.tournaments.length===0
   const compactDetail=!!selected&&view!=='home'&&!entrant
+  const drawFocused=view==='draw'&&drawTrail.length>0&&!entrant
+  const drawContext=d?.root.name&&d.root.name!==t?.name?[d.root.name,t?.name].filter(Boolean).join(' · '):t?.name||'Tournament'
   if(d&&matchReturn&&view==='schedule')showFullSchedule=!filterTournamentMatches(d.matches,'schedule',filters).some(match=>match.id===matchReturn!.id)
   const matchFilters=view==='schedule'&&showFullSchedule?emptyTournamentMatchFilters():filters
   const toolbar=`<header class="competition-header${entrant?' competition-history-toolbar':compactDetail?' competition-header-compact':''}">
-   <button type="button" class="secondary" data-tournament-back>${html(entrant?'← Standings':calendarEntry?'Back to calendar':division?'← Event':selected?'← Tournaments':backLabel)}</button>
+   <button type="button" class="secondary" data-tournament-back>${html(entrant?'← Standings':view==='draw'&&drawTrail.length?(drawTrail.length===1?'← Draw':'← Previous match'):calendarEntry?'Back to calendar':division?'← Event':selected?'← Tournaments':backLabel)}</button>
    ${entryAvailable&&compactDetail?competitionEntryActionHtml('tournament',true):''}
    <button type="button" class="secondary" data-tournament-refresh aria-label="Refresh tournaments" ${busy?'disabled':''}>Refresh</button>
   </header>`
-  dialog.innerHTML=toolbar+(entrant?'<p class="tournament-entrant-context">'+html(t?.name||'Tournament')+'</p>':selected?'<div class="competition-hero'+(compactDetail?' competition-hero-compact':'')+'"><small>'+html(t?(t.isEvent?'TiQ tournament event':t.entrantType==='teams'?'TiQ team tournament':'TiQ player tournament'):'TiQ tournaments')+'</small><h2 tabindex="-1">'+html(t?.name||'Tournaments')+'</h2>'+(t?'<p>'+html([formatTournamentEventDate(t.date,true),t.location,status(t)].filter(Boolean).join(' · '))+'</p>':'')+'</div>':'')+
+  dialog.innerHTML=toolbar+(entrant||drawFocused?'<p class="tournament-entrant-context'+(drawFocused?' tournament-bracket-context':'')+'">'+html(drawFocused?drawContext:t?.name||'Tournament')+'</p>':selected?'<div class="competition-hero'+(compactDetail?' competition-hero-compact':'')+'"><small>'+html(t?(t.isEvent?'TiQ tournament event':t.entrantType==='teams'?'TiQ team tournament':'TiQ player tournament'):'TiQ tournaments')+'</small><h2 tabindex="-1">'+html(t?.name||'Tournaments')+'</h2>'+(t?'<p>'+html([formatTournamentEventDate(t.date,true),t.location,status(t)].filter(Boolean).join(' · '))+'</p>':'')+'</div>':'')+
    (!selected?competitionDirectoryHtml('tournament',query,busy,{count:snapshot?.tournaments.length,controls:firstPartyBuild?'<button type="button" class="secondary competition-entry-open" data-tournament-draft-open '+(busy?'disabled':'')+'>Tournament Desk</button>':''})+(snapshot&&!noMatches?tournamentCardsHtml(snapshot.tournaments)+(snapshot.more?'<p>Showing up to 20 recently updated tournaments. Search by name to narrow the list.</p>':''):''):
-   d?(d.active&&!entrant?'<nav class="competition-tabs" aria-label="Tournament views">'+(['home','draw','schedule','results',...(d.standings.length?['standings']:[])] as View[]).map(v=>'<button type="button" class="secondary" data-tournament-view="'+v+'" aria-pressed="'+(view===v)+'">'+({home:'Overview',draw:'Draw',schedule:'Schedule',results:'Results',standings:'Standings'})[v]+'</button>').join('')+'</nav>'+(entryAvailable&&!compactDetail?competitionEntryActionHtml('tournament'):''):'')+'<div data-tournament-content>'+(entrant?tournamentEntrantDetailHtml(d,entrant):tournamentDetailHtml(d,view,matchFilters,standingFilters))+'</div>':'')+
+   d?(d.active&&!entrant?'<nav class="competition-tabs" aria-label="Tournament views">'+(['home','draw','schedule','results',...(d.standings.length?['standings']:[])] as View[]).map(v=>'<button type="button" class="secondary" data-tournament-view="'+v+'" aria-pressed="'+(view===v)+'">'+({home:'Overview',draw:'Draw',schedule:'Schedule',results:'Results',standings:'Standings'})[v]+'</button>').join('')+'</nav>'+(entryAvailable&&!compactDetail?competitionEntryActionHtml('tournament'):''):'')+'<div data-tournament-content>'+(entrant?tournamentEntrantDetailHtml(d,entrant):tournamentDetailHtml(d,view,matchFilters,standingFilters,view==='draw'?drawTrail.at(-1)?.targetId:''))+'</div>':'')+
    competitionLoadNoticeHtml('tournament',notice,busy)+(snapshot?'<p class="competition-checked">Checked '+html(new Date(snapshot.checkedAt).toLocaleString())+' · refresh for changes.</p>':'')
   dialog.querySelector('[data-tournament-entry]')?.addEventListener('click',e=>{if(!active()||busy||entrant||!snapshot?.detail?.active||child?.isOpen())return;const detail=snapshot.detail;child=openTournamentEntry(client,owner,active,detail.root.isEvent?detail.root.id:'',detail.active!.id,()=>{child=null},send,e.currentTarget instanceof HTMLElement?e.currentTarget:undefined,{allowCalendar:!calendarEntry})})
   const draftOpener=dialog.querySelector<HTMLButtonElement>('[data-tournament-draft-open]')
@@ -185,7 +209,7 @@ export function openTournaments(client:SupabaseClient,owner:string,current:()=>b
    if(!active()||busy||child?.isOpen())return
    child=openTournamentDraft(client,owner,active,()=>{child=null},draftOpener,send,id=>{
     tournamentListScroll=dialog.scrollTop
-    selected=id;view='home';dialog.scrollTop=0
+    selected=id;view='home';drawTrail.length=0;expandedDrawMatches.clear();dialog.scrollTop=0
     void load()
    })
   }
@@ -198,6 +222,7 @@ export function openTournaments(client:SupabaseClient,owner:string,current:()=>b
    tournamentListScroll=dialog.scrollTop
    selected=tournament.id;view='home';filters=emptyTournamentMatchFilters();standingFilters=emptyTournamentStandingFilters();drawFiltersOpen=null
    expandedDrawMatches.clear()
+   drawTrail.length=0
    dialog.scrollTop=0
    void load()
   }})
@@ -207,6 +232,7 @@ export function openTournaments(client:SupabaseClient,owner:string,current:()=>b
    divisionListScroll=dialog.scrollTop
    division=entry.id;view='home';filters=emptyTournamentMatchFilters();standingFilters=emptyTournamentStandingFilters();drawFiltersOpen=null
    expandedDrawMatches.clear()
+   drawTrail.length=0
    dialog.scrollTop=0
    void load()
   }})
@@ -216,6 +242,7 @@ export function openTournaments(client:SupabaseClient,owner:string,current:()=>b
   const applyMatchFilters=(form?:FormData)=>{
    if(!active()||busy||!snapshot?.detail?.active)return
    rememberDrawDetails()
+   drawTrail.length=0
    showFullSchedule=false;matchReturn=null
    if(!form&&view==='draw')drawFiltersOpen=null
    filters={...filters,query:String(form?.get('player')||'').slice(0,160).trim()}
@@ -238,6 +265,17 @@ export function openTournaments(client:SupabaseClient,owner:string,current:()=>b
    details.open=expandedDrawMatches.has(details.dataset.bracketDetails!)
    details.addEventListener('toggle',()=>{if(active()&&!busy&&view==='draw'&&details.isConnected&&dialog.contains(details))rememberDrawDetails()})
   })
+  dialog.querySelector('[data-bracket-path-root]')?.addEventListener('click',event=>{if(!busy&&dialog.contains(event.currentTarget as Node))returnToDrawSource(true)})
+  dialog.querySelectorAll<HTMLButtonElement>('[data-bracket-jump-target]').forEach(button=>{button.onclick=()=>{
+   if(!active()||busy||child?.isOpen()||entrant||view!=='draw'||!button.isConnected||!dialog.contains(button)||button.disabled||d!==snapshot?.detail||d?.active?.format!=='single_elimination'||d.drawNotice)return
+   const source=d.matches.find(match=>match.id===button.dataset.bracketJumpSource),targetId=button.dataset.bracketJumpTarget!
+   if(!source)return
+   const path=knockoutMatchConnections(source,d.matches)
+   if(path.next?.match.id!==targetId&&!path.feeders.some(row=>row.match.id===targetId))return
+   if(drawTrail.at(-1)?.sourceId===targetId){returnToDrawSource();return}
+   rememberDrawDetails();drawTrail.push({sourceId:source.id,targetId,scroll:dialog.scrollTop,expanded:[...expandedDrawMatches]});expandedDrawMatches.add(targetId)
+   render();focusDrawTarget()
+  }})
   dialog.querySelectorAll<HTMLButtonElement>('[data-tournament-round]').forEach(button=>{button.onclick=()=>{
    if(!active()||busy||child?.isOpen()||entrant||view!=='draw'||!dialog.contains(button)||!d?.active)return
    const round=button.dataset.tournamentRound!
@@ -251,7 +289,9 @@ export function openTournaments(client:SupabaseClient,owner:string,current:()=>b
    selected?.scrollIntoView({block:'nearest',inline:'nearest'})
   }})
   dialog.querySelectorAll<HTMLButtonElement>('[data-tournament-view]').forEach(b=>{b.onclick=()=>{
+   if(view==='draw'&&drawTrail.length&&b.dataset.tournamentView==='draw'){returnToDrawSource(true);return}
    rememberDrawDetails()
+   drawTrail.length=0
    showFullSchedule=false;matchReturn=null
    view=b.dataset.tournamentView as View
    render();focus()
@@ -278,6 +318,7 @@ export function openTournaments(client:SupabaseClient,owner:string,current:()=>b
    if(notice)dialog.querySelector<HTMLElement>('[data-tournament-notice]')?.focus()
    else if(entrant&&restoreCompetitionHistory(dialog,entrantHistory,focus)){/* Restore the current entrant's successful history view. */}
    else if(matchReturn&&view==='schedule')focusOpenedMatch()
+   else if(view==='draw'&&drawTrail.length)focusDrawTarget()
    else if(opener&&returning)restoreListFocus(dialog,opener,returning.scroll)
    else if(calendarMatchId&&view==='draw'){
     focusCalendarCompetitionMatch(dialog,calendarMatchId,dialog.querySelector('[data-tournament-content] h3'),back)
