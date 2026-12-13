@@ -1,8 +1,17 @@
 import {describe,it,expect,vi} from 'vitest'
-import {emptyLeagueMatchFilters,filterLeagueFixtures,filterLeagueResults,leagueFixtureHtml,leagueMatchViewHtml} from '../../mobile/src/league-match-finder'
+import {emptyLeagueMatchFilters,filterLeagueFixtures,filterLeagueResults,leagueFixtureHtml,leagueMatchViewHtml,leagueResultHtml} from '../../mobile/src/league-match-finder'
 import {competitionDetail} from '../../tests/fixtures/competitions-data'
 
 describe('league match discovery keeps team and court evidence separate',()=>{
+ it('labels a recorded team tie without highlighting either team as the winner',()=>{
+  const result=competitionDetail().results[0],court=result.courts[0]
+  const markup=leagueResultHtml({...result,winner:'',courts:[court,{...court,label:'Line 2',winner:'Side B'}]},true)
+  const teamOutcome=markup.slice(markup.indexOf('<dl'),markup.indexOf('</dl>'))
+  expect(teamOutcome).toContain('<dt>Match result</dt><dd data-recorded-tie>Tie</dd>')
+  expect(teamOutcome).not.toContain('data-recorded-winner')
+  expect(markup).toContain('<dt>Court winner</dt><dd data-recorded-winner>Alex &amp; Jordan</dd>')
+  expect(markup).toContain('<dt>Court winner</dt><dd data-recorded-winner>Casey &amp; Drew</dd>')
+ })
  it('shows the saved local match time and venue before the matchup',()=>{
   const fixture=competitionDetail().fixtures[0]
   const markup=leagueFixtureHtml({...fixture,time:'18:30:00',facility:'Northside <Courts>'})

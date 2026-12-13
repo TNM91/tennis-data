@@ -41,7 +41,7 @@ export function tournamentCardsHtml(tournaments:TournamentSummary[],event?:Tourn
 }
 function matchHtml(m:TournamentMatch,view:TournamentMatchView|'preview'='results') {
  const court=tournamentCourtLabel(m.court)
- const outcome=m.winner?competitionOutcomeHtml('Winner',m.winner,tennisMatchScoreText(m.score,m.outcome)||undefined):''
+ const outcome=m.winner?competitionOutcomeHtml('Winner',m.winner,tennisMatchScoreText(m.score,m.outcome)||undefined,m.outcome):''
  if(view==='schedule')return `<article class="competition-fixture tournament-match-card competition-schedule-match" data-competition-schedule-match="${html(m.id)}">
   ${competitionScheduleHtml('',formatTournamentEventTime(m.time),court||'Court not published','Court')}
   <div class="fixture-heading">

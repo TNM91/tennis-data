@@ -1,4 +1,5 @@
 import {html} from './match-details'
+import type {TennisMatchOutcome} from '../../lib/tennis-match-result'
 import {nativeActionIcon} from './native-action-icons'
 
 export function competitionScheduleClock(timeZone:string) {
@@ -82,9 +83,9 @@ export function competitionOpponentsHtml(a:string,b:string,heading:'h3'|'h4'|'h5
  return `<${heading} class="competition-opponents"><span class="competition-contender">${html(a)}</span> <span class="fixture-versus">vs</span> <span class="competition-contender">${html(b)}</span></${heading}>`
 }
 
-export function competitionOutcomeHtml(label:string,winner:string,score?:string) {
- return `<dl class="competition-outcome">
-  <div><dt>${html(label)}</dt><dd${winner?' data-recorded-winner':''}>${html(winner||'Not recorded')}</dd></div>
-  ${score===undefined?'':`<div class="competition-outcome-score"><dt>Score</dt><dd>${html(score||'Not recorded')}</dd></div>`}
+export function competitionOutcomeHtml(label:string,winner:string,score?:string,outcome:TennisMatchOutcome|'tie'='played') {
+ return `<dl class="competition-outcome" data-outcome-kind="${html(outcome)}">
+  <div><dt>${html(label)}</dt><dd${winner?outcome==='tie'?' data-recorded-tie':' data-recorded-winner':''}>${html(winner||'Not recorded')}</dd></div>
+  ${score===undefined?'':`<div class="competition-outcome-score"><dt>${outcome==='walkover'||outcome==='retirement'?'Outcome':'Score'}</dt><dd>${html(score||'Not recorded')}</dd></div>`}
  </dl>`
 }

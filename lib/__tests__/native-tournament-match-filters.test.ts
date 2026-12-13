@@ -6,6 +6,14 @@ import type {TournamentMatch} from '../native-tournaments-contract'
 const detail=()=>tournamentSnapshot('event-one','division-one').detail!
 const filters=(query='',day='',court='',round='')=>({query,day,court,round})
 describe('published tournament match finder',()=>{
+ it.each([['walkover','','Walkover'],['retirement','6-4, 2-1','Retired · 6-4, 2-1']] as const)('presents %s as an outcome without inventing a completed score', (outcome,score,text)=>{
+  const d=detail();Object.assign(d.matches[0],{outcome,score})
+  const markup=tournamentDetailHtml(d,'results')
+  expect(markup).toContain(`<dt>Outcome</dt><dd>${text}</dd>`)
+  expect(markup).not.toContain('<dt>Score</dt>')
+  expect(markup).toContain('<dd data-recorded-winner>Alex Ace</dd>')
+  expect(d.matches[0].score).toBe(score)
+ })
  it('keeps pool rounds distinct and retains an unpublished selected round without inventing matches',()=>{
   const d=detail()
   d.matches[0].label='Pool A · Round 1'

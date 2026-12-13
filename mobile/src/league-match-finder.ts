@@ -85,7 +85,7 @@ export function leagueResultHtml(r:OfficeResult,team:boolean,query='',meeting?:O
  const tie=team&&!r.winner&&winsA>0&&winsA===winsB
  return `<article class="league-result-card" data-league-result-id="${html(r.id)}">
   <p class="competition-date">${html(matchDate(r.date))} · ${team?'Team result':'Player result'}</p>
-  ${competitionOutcomeHtml(tie?'Match result':team?'Team winner':'Winner',tie?'Tie':r.winner,r.score||undefined)}
+  ${competitionOutcomeHtml(tie?'Match result':team?'Team winner':'Winner',tie?'Tie':r.winner,r.score||undefined,tie?'tie':'played')}
   ${competitionOpponentsHtml(r.a,r.b)}
   ${r.courts.length?`<details${courtMatch||openCourts?' open':''}>
    <summary>Court scores (${r.courts.length})</summary>
