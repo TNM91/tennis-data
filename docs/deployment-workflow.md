@@ -71,6 +71,14 @@ The limit change preserves the same commands, test selection, per-test deadlines
 
 ## Native iPhone browser checks
 
+### Safari allocation after TestFlight 395
+
+Build 395's passing run `49047313995` left **1 second** on `Native Coach assessments (WebKit 1/3)` (1499/1500 seconds) and **32 seconds** on `Native Coach experience` (1468/1500 seconds). The tournament job used 566/1200 seconds, and Match Day used 859/1200 seconds.
+
+Move the eight Safari entry desk/decision/change journeys to the existing tournament job, retaining the other sixteen entry journeys in the first assessment lane. Move the six Safari confirmation journeys to the existing Match Day job. Build 395's individual test timings total 222.8 seconds for the moved entry reviews and 127.1 seconds for confirmations. Allowing fifteen seconds for the additional invocation in each receiving job and sixty seconds of variation gives planning totals of about 864/1200 seconds for tournaments, 1336/1500 for the first Safari assessment lane, 1061/1200 for Match Day, and 1401/1500 for Coach experience. These are planning allowances from one observed run, not controlled benchmarks or guaranteed durations.
+
+Retain all 396 tournament executions in complete, disjoint groups, all twenty gates, runners, browser installs, workers, retries, assertions, job limits, and diagnostic retention. Before treating the new allocation as verified, compare the full selected test identities and collect completed logs and actual whole-job runtimes from one candidate CI run. This workflow-only change needs no app upload, API deployment, or database migration. Evidence: `output/ci-balance-20261212/` and `output/player-polish-testflight-395-20261212/ci-runtime-note.json`.
+
 ### TestFlight 384: court view delivery
 
 The exact candidate passed all **20 native gates** on [run 48449884829](https://github.com/TNM91/tennis-data/actions/runs/48449884829) (attempt 1), including **7,064 tests in 1,176 files**, full lint/typechecking and the production build. Completed tournament logs match the **334** selected executions and the Safari groups of **24 entry**, **24 court** and **41 result/attention** cases. The three Safari assessment/Event Day jobs took **1031/1500 seconds**, **1028/1500 seconds**, **908/1800 seconds**, with the same cases, assertions, workers, retries and limits. These are candidate observations, not controlled benchmarks or guarantees.

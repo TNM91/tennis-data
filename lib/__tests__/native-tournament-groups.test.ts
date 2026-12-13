@@ -34,6 +34,13 @@ it('keeps the court lane and its measured followups complementary',()=>{
   expect(selected,title).toBe(all.grep!.test(title)?1:0)
  }
 })
+it('keeps entry reviews and the remaining entry cases complementary without selecting other Event Day work',()=>{
+ const main=tournamentGroupFilters('event-day-entries-main'),followups=tournamentGroupFilters('event-day-entry-followups'),all=tournamentGroupFilters('event-day-entries')
+ for(const title of ['competition operations: entry desk status counts at 320px','competition operations: entry decision is explicit','competition operations: entry changes require review','competition operations: all divisions opens the correct match','competition operations: check-in desk filters','competition operations: a division completing during review','competition operations: needs attention at 320px','queue scheduling: exact match','tournament confirmations: current counts','Tournament Desk publishes a draw']){
+  const selected=Number(main.grep!.test(title)&&!main.grepInvert!.test(title))+Number(followups.grep!.test(title))
+  expect(selected,title).toBe(all.grep!.test(title)?1:0)
+ }
+})
 it('retains every result, player schedule and confirmation case exactly once across the result groups',()=>{
  const groups=['event-day-results-main','event-day-confirmations','event-day-result-matches','event-day-result-corrections','event-day-player-results'].map(tournamentGroupFilters),all=tournamentGroupFilters('event-day-results')
  for(const title of ['competition operations: needs attention at 320px','tournament confirmations: current counts at 390px','player match schedule: a moved match','event day result: the current on-court match opens without saving','event day result: failed fresh desk reads withhold confirmation','event day result: changed players withhold the stale form','event day result: inactive parent controls cannot send a result','event day result: walkover records a winner','queue scheduling: a confirmed save','Tournament Desk publishes a draw']){
