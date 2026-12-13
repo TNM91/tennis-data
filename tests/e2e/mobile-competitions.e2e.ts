@@ -271,6 +271,8 @@ for(const width of [320,390]){
   await expect(result.locator(':scope > .competition-outcome .competition-outcome-score')).toHaveCount(0)
   await expect(courtScore).toBeHidden()
   await result.getByText('Court scores (1)',{exact:true}).click()
+  const courtMatchup=result.locator('.league-court-result').getByRole('heading',{level:6})
+  await expect(courtMatchup.locator('.competition-contender')).toHaveText(['Alex & Jordan','Casey & Drew'])
   await expect(courtScore).toHaveText('6-4, 6-3')
   await expect(courtScore).toBeVisible()
   await result.scrollIntoViewIfNeeded();await page.screenshot({path:info.outputPath('league-result-outcome.png')})

@@ -3163,6 +3163,7 @@ dialog .competition-filter-disclosure>:is(.league-match-finder,.tournament-match
 .league-court-result { margin:0;padding:12px 0;border-block-start:1px solid var(--premium-line);overflow-wrap:anywhere; }
 .league-court-match { background:var(--premium-surface);box-shadow:inset 2px 0 var(--premium-royal-line); }
 .league-court-result h5 { margin:0;color:var(--premium-ice);font-size:.8125rem; }
+.league-court-result .competition-opponents .competition-contender { font-size:.9375rem; }
 .league-court-result .competition-outcome { margin-block-end:0;padding:0;border:0;background:none; }
 .competition-standings {
  margin:12px 0 20px;padding:0;list-style:none;

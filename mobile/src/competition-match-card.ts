@@ -79,7 +79,7 @@ export function competitionScheduleHtml(date:string,time:string,location:string,
  </div>`
 }
 
-export function competitionOpponentsHtml(a:string,b:string,heading:'h3'|'h4'|'h5'='h4') {
+export function competitionOpponentsHtml(a:string,b:string,heading:'h3'|'h4'|'h5'|'h6'='h4') {
  return `<${heading} class="competition-opponents"><span class="competition-contender">${html(a)}</span> <span class="fixture-versus">vs</span> <span class="competition-contender">${html(b)}</span></${heading}>`
 }
 
