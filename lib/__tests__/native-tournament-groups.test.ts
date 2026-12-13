@@ -27,6 +27,13 @@ it('assigns Safari draw followups once without moving Event Day or ordinary draw
   expect(Number(!main.grepInvert!.test(full))+Number(followups.grep!.test(full)),title).toBe(draw.grepInvert!.test(full)?0:1)
  }
 })
+it('keeps new knockout journeys separate from the retained draw shards in each engine',()=>{
+ const selected=(group:string,title:string)=>{const filter=tournamentGroupFilters(group);return (!filter.grep||filter.grep.test(title))&&(!filter.grepInvert||!filter.grepInvert.test(title))}
+ for(const title of ['knockout draw: published connections at 320px','knockout draw: refresh replaces changed progression','draw round shortcuts preserve search','entrant refresh binds by name','competition operations: reviewed call']){
+  expect(['draw-main','draw-followups','draw-knockout'].filter(group=>selected(group,title)).length,title).toBe(selected('draw',title)?1:0)
+  expect(['draw-main-chromium','draw-knockout'].filter(group=>selected(group,title)).length,title).toBe(selected('draw',title)?1:0)
+ }
+})
 it('keeps the court lane and its measured followups complementary',()=>{
  const main=tournamentGroupFilters('event-day-courts-main'),followups=tournamentGroupFilters('event-day-court-followups'),all=tournamentGroupFilters('event-day-courts')
  for(const title of ['organizer tournament queue: reviews identify the players and schedule before each court action at 320px','organizer tournament queue: an uncertain court save retains its reviewed schedule','match check-in: review, cancel and saved arrivals retain the court queue','queue scheduling: unfinished fields retain the existing Back protection','queue scheduling: conflicts preserve the draft','queue scheduling: a confirmed save updates the selected match','competition operations: reviewed call','Tournament Desk publishes a draw']){

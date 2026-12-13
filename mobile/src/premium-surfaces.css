@@ -4376,3 +4376,52 @@ body.native-chat-conversation .chat-room-options-panel {
 .competition-schedule-return>svg { flex:0 0 20px;inline-size:20px;block-size:20px;color:var(--premium-ice); }
 .competition-schedule-return>span { min-inline-size:0;overflow-wrap:anywhere; }
 .competitions-dialog [data-league-match-missing] { padding:14px;border-inline-start:3px solid #d9b477;border-radius:var(--premium-control-radius);background:var(--premium-inset);color:var(--premium-white);line-height:1.6; }
+
+/* Knockout connections follow the published draw in a single phone-width column. */
+.tournament-bracket-branch { min-inline-size:0;margin-block-start:16px; }
+.tournament-bracket-feeders { position:relative;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;padding-block-end:20px;min-inline-size:0; }
+.tournament-bracket-feeder { position:relative;display:grid;align-content:start;gap:4px;padding:10px;border:1px solid var(--premium-line);border-radius:12px;background:var(--premium-inset);min-inline-size:0;overflow-wrap:anywhere; }
+.tournament-bracket-feeder small { color:var(--premium-copy);font-size:.625rem;line-height:1.5; }
+.tournament-bracket-feeder>span { color:var(--premium-copy);font-size:.625rem;line-height:1.5; }
+.tournament-bracket-feeder strong { color:var(--premium-white);font-size:.75rem;line-height:1.4; }
+.tournament-bracket-feeder[data-decided="true"] strong { color:var(--premium-lime); }
+.tournament-bracket-feeder::after { content:"";position:absolute;inset-block-start:100%;inset-inline-start:50%;block-size:10px;border-inline-start:1px solid var(--premium-line); }
+.tournament-bracket-feeders::after { content:"";position:absolute;inset-block-end:10px;inset-inline:calc(25% - 3px);border-block-start:1px solid var(--premium-line); }
+.tournament-bracket-feeders::before { content:"";position:absolute;inset-block-end:0;inset-inline-start:50%;block-size:10px;border-inline-start:1px solid var(--premium-line); }
+.tournament-bracket-feeders[data-feeder-count="1"] { grid-template-columns:minmax(0,1fr); }
+.tournament-bracket-feeders[data-feeder-count="1"]::after { display:none; }
+.competitions-dialog .tournament-bracket-match.competition-fixture {
+ margin:0;padding:14px;border:1px solid transparent;border-radius:var(--premium-control-radius);
+ background:var(--premium-court-inlay);box-shadow:inset 0 1px #e3f4ff0a;
+}
+.tournament-bracket-meta { display:flex;align-items:center;justify-content:space-between;gap:8px;margin-block-end:12px;min-inline-size:0; }
+.tournament-bracket-meta>span:first-child { color:var(--premium-copy);font-size:.6875rem;font-weight:650; }
+.tournament-bracket-state { max-inline-size:70%;padding:4px 8px;border:1px solid var(--premium-line);border-radius:999px;color:var(--premium-copy);font-size:.625rem;line-height:1.4;text-align:end;overflow-wrap:anywhere; }
+[data-bracket-state="on-court"] .tournament-bracket-state { border-color:var(--premium-lime);color:var(--premium-lime); }
+[data-bracket-state="called"] .tournament-bracket-state { color:var(--premium-ice); }
+.competitions-dialog .tournament-bracket-match .competition-opponents { gap:5px;margin:0!important; }
+.tournament-bracket-match .competition-opponents .fixture-versus { position:absolute;inline-size:1px;block-size:1px;overflow:hidden;clip-path:inset(50%); }
+.tournament-bracket-match .competition-opponents .competition-contender { display:flex;align-items:center;justify-content:space-between;gap:8px;min-inline-size:0;padding:9px 10px;border:1px solid transparent;border-radius:10px;background:var(--premium-inset);font-size:1rem;line-height:1.4; }
+.tournament-bracket-match .competition-contender>span { min-inline-size:0;overflow-wrap:anywhere; }
+.tournament-bracket-match .competition-contender[data-bracket-winner="true"] { border-color:color-mix(in srgb,var(--premium-lime) 30%,transparent);background:color-mix(in srgb,var(--premium-lime) 10%,var(--premium-inset)); }
+.tournament-bracket-match .competition-contender>small { color:var(--premium-lime);font-size:.625rem;line-height:1.4;letter-spacing:.02em;font-weight:650; }
+.competitions-dialog .tournament-bracket-match p.tournament-bracket-score { margin:10px 0 0;color:var(--premium-white);font-size:.9375rem;font-weight:700;font-variant-numeric:tabular-nums; }
+.competitions-dialog .tournament-bracket-match p.tournament-bracket-slot { margin:10px 0;color:var(--premium-copy);font-size:.75rem;line-height:1.5;overflow-wrap:anywhere; }
+.competitions-dialog .tournament-bracket-match p.tournament-bracket-next { display:flex;flex-wrap:wrap;gap:4px 8px;margin:12px 0;padding-block-start:10px;border-block-start:1px solid var(--premium-line);font-size:.6875rem;line-height:1.5; }
+.tournament-bracket-next>span { color:var(--premium-copy); }
+.tournament-bracket-next>strong { color:var(--premium-ice);font-weight:650;overflow-wrap:anywhere; }
+.tournament-bracket-details { margin-block-start:12px;border-block-start:1px solid var(--premium-line); }
+.tournament-bracket-details>summary { display:flex;align-items:center;justify-content:space-between;gap:12px;box-sizing:border-box;min-block-size:44px;padding:10px 0;list-style:none;color:var(--premium-ice);font-size:.8125rem;font-weight:650;cursor:pointer; }
+.tournament-bracket-details>summary::-webkit-details-marker { display:none; }
+.tournament-bracket-details[open]>summary>span:last-child { rotate:180deg; }
+.tournament-bracket-details>summary:focus-visible { outline:2px solid var(--premium-ice);outline-offset:2px;border-radius:8px; }
+.tournament-bracket-details-body { padding-block:6px 10px; }
+.tournament-bracket-details-body .fixture-schedule { margin:0; }
+.competitions-dialog .tournament-bracket-details-body p.tournament-bracket-zone { margin:8px 0;color:var(--premium-copy);font-size:.6875rem;line-height:1.5; }
+.tournament-draw-rounds progress { appearance:none;inline-size:100%;block-size:3px;border:0;border-radius:4px;overflow:hidden;background:var(--premium-line); }
+.tournament-draw-rounds progress::-webkit-progress-bar { background:var(--premium-line); }
+.tournament-draw-rounds progress::-webkit-progress-value { background:var(--premium-lime); }
+.tournament-draw-rounds progress::-moz-progress-bar { background:var(--premium-lime); }
+.tournament-bracket-match:has(>.competition-opponents:focus) { outline:2px solid var(--premium-ice);outline-offset:2px; }
+.tournament-bracket-match>.competition-opponents:focus { outline:0; }
+@media(forced-colors:active) { .competitions-dialog .tournament-bracket-match.competition-fixture { background:Canvas; } .tournament-bracket-match .competition-contender[data-bracket-winner="true"] { border-color:Highlight; } }

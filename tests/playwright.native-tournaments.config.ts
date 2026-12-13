@@ -6,6 +6,6 @@ const group=process.env.PLAYWRIGHT_TOURNAMENT_GROUP
 
 export default defineConfig({...base,testDir:'./e2e',webServer:undefined,
  projects:base.projects!.filter(project=>['mobile-chrome','mobile-webkit'].includes(project.name!))
-  // Chromium retains every draw case; eight Safari followups use the existing Match Day runner.
-  .map(project=>({...project,...tournamentGroupFilters(group==='draw-main'&&project.name==='mobile-chrome'?'draw':group),testMatch:'**/mobile-tournaments.e2e.ts'})),
+  // Keep the existing draw allocations; new knockout journeys use spare assessment capacity.
+  .map(project=>({...project,...tournamentGroupFilters(group==='draw-main'&&project.name==='mobile-chrome'?'draw-main-chromium':group),testMatch:'**/mobile-tournaments.e2e.ts'})),
 })

@@ -13,12 +13,13 @@ import type {NativeTournamentSetup, TournamentSettingsWrite} from '../../lib/nat
 import type {TournamentPlan, TournamentPlanWrite} from '../../lib/native-tournament-plan-contract'
 import type {ScheduleChanges} from '../../lib/native-schedule-change-contract'
 import {buildSingleEliminationPreview} from '../../lib/tournament-draw'
+import {nativeTournamentDraw} from '../../lib/native-tournament-draw'
 import type {TiqTournamentMatchResult} from '../../lib/tiq-tournament-registry'
 import type {TournamentTrophy, TournamentTrophyWrite} from '../../lib/native-tournament-trophy-contract'
 const mode=new URL(location.href).searchParams.get('view')||''
 const nativePass=mode==='event-pass-native'
 const nativeEvent='tiq-native-event-10000000-0000-4000-8000-000000000001',nativeDivision='tiq-native-division-10000000-0000-4000-8000-000000000002'
-const state={owner,historyMatchRemoved:false,active:true,offline:false,delay:false,calls:0,planCallRace:false,planWrites:[] as TournamentPlanWrite[],planReads:[] as (string|null)[],losePlanReply:true,operationsEnabled:false,entryPosts:0,entrySaved:false,entryLostReply:false,entryConflict:false,decisionSaved:false,declined:false,removeEntrant:false,prependStanding:false,removeGroup:false,withholdDraw:false,reorderCards:false,release:()=>{}}
+const state={owner,bracketChanged:false,bracketRemoved:false,historyMatchRemoved:false,active:true,offline:false,delay:false,calls:0,planCallRace:false,planWrites:[] as TournamentPlanWrite[],planReads:[] as (string|null)[],losePlanReply:true,operationsEnabled:false,entryPosts:0,entrySaved:false,entryLostReply:false,entryConflict:false,decisionSaved:false,declined:false,removeEntrant:false,prependStanding:false,removeGroup:false,withholdDraw:false,reorderCards:false,release:()=>{}}
 const pass={entry:'approved',court:'1',date:'2026-11-15',time:'10:00',drawUnavailable:false,knockout:false,calendarMissing:false,calendarReads:0,calendarWrites:0,divisionVenue:'',divisionAddress:'',courtStatus:'' as ''|'called'|'on_court',courtStatusAvailable:nativePass?true:undefined as boolean|undefined,
  ackSaved:'earlier',ackReads:0,ackWrites:[] as string[],ackFailure:false,ackMismatch:false,ackDelay:false,ackRelease:()=>{},ackRace:false,changes:undefined as ScheduleChanges|undefined}
 const passRevision=()=>((pass.court==='1'&&pass.date==='2026-11-15'&&pass.time==='10:00')?'a':'b').repeat(32)
@@ -278,6 +279,16 @@ const send:ScenarioSend=async o=>{
    cards.splice(state.reorderCards?5:6,0,others[5])
   }
   if(mode==='long'){s.tournaments[0].name='NorthsideChampionship'.repeat(12);if(s.detail){s.detail.root.name=s.tournaments[0].name;s.detail.divisions[0].name='DoublesDivision'.repeat(15);if(s.detail.active)s.detail.active.name=s.detail.divisions[0].name;s.detail.matches.forEach(m=>{m.a='AlexServe'.repeat(25);if(m.winner)m.winner=m.a;m.court='Court'.repeat(25)});s.detail.standings.forEach(r=>{r.name='AlexServe'.repeat(25)})}}
+  if(mode.startsWith('bracket')&&s.detail?.active){
+   const d=s.detail,names=['Alex Ace','Casey Court','Jordan Serve','Morgan Spin','Taylor Net','Drew Return','Riley Rally','Sam Volley'].map((name,i)=>mode==='bracket-long'?name+' '+('Championship'.repeat(4))+' / Partner '+i+' '+('Baseline'.repeat(3)):name)
+   Object.assign(d.active!,{format:'single_elimination',formatLabel:'Single elimination'});d.standings=[]
+   Object.assign(d,nativeTournamentDraw({format:'single_elimination',entrants:state.bracketRemoved?names.slice(0,2):names,results:{
+    'r1-m1':{winner:state.bracketChanged?names[7]:names[0],score:state.bracketChanged?'4-6, 3-6':'6-4, 6-3'},
+    'r1-m2':{winner:names[6],score:'',outcome:'walkover'},
+   },schedule:{'r1-m1':{date:'2026-12-19',time:'09:00',court:'1'},'r2-m1':{date:'2026-12-20',time:'10:00',court:'2'}}}))
+   d.courtStatusAvailable=true
+   const onCourt=d.matches.find(match=>match.id==='r2-m1');if(onCourt&&!state.bracketChanged)onCourt.courtStatus='on_court'
+  }
   if(mode.startsWith('standings')&&s.detail){
    if(mode==='standings-divisions')s.detail.divisions.push({...tournamentSummary('division-two','event-one'),name:'Second flight'})
    if(s.detail.active){const d=s.detail,base={...d.standings[0],group:'Pool A'},unplayed={...base,played:0,wins:0,losses:0,gamesWon:0,gamesLost:0,gameDiff:0,winPct:0};d.standings=[base,{...base,group:'Pool B',wins:0,losses:1,gamesWon:7,gamesLost:12,gameDiff:-5,winPct:0},{...unplayed,name:'Jordan Serve'},{...base,name:'Casey Court',group:''},{...base,name:'Alex Ace Jr',group:'Pool B'}];d.entrants=4

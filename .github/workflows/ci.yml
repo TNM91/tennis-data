@@ -594,6 +594,14 @@ jobs:
           PLAYWRIGHT_TOURNAMENT_GROUP: draw-main
         run: npx playwright test --config=tests/playwright.native-tournaments.config.ts --project=mobile-webkit --workers=1 --shard=${{ matrix.tournament_draw_shard }} --output=.next/tournament-draw-results --reporter=list,github
 
+      - name: Verify knockout draw connections
+        # Keep the original draw shards intact and reuse installed engines with measured room.
+        if: matrix.suite == 'coach-assessment' && (matrix.project == 'mobile-chrome' || matrix.tournament_event_day == true)
+        env:
+          PLAYWRIGHT_BASE_URL: http://127.0.0.1:4266
+          PLAYWRIGHT_TOURNAMENT_GROUP: draw-knockout
+        run: npx playwright test --config=tests/playwright.native-tournaments.config.ts --project=${{ matrix.project }} --workers=1 --output=.next/tournament-knockout-results --reporter=list,github
+
       - name: Verify player progress and practice handoffs
         if: matrix.suite == 'coach'
         env:
@@ -642,5 +650,6 @@ jobs:
             .next/season-history-results/**/*.png
             .next/tournament-result-followups-results/**/*.png
             .next/tournament-draw-results/**/*.png
+            .next/tournament-knockout-results/**/*.png
           if-no-files-found: ignore
           retention-days: 3

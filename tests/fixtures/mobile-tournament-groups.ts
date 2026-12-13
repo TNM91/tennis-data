@@ -1,6 +1,7 @@
 type TournamentGroupFilters={grep?:RegExp;grepInvert?:RegExp}
 const eventDayPattern=/(?:competition operations|organizer tournament queue|match check-in|queue scheduling|player match schedule|tournament confirmations|event day result):/
 const drawFollowupPattern=/(?:entrant refresh |draw match refresh |native Back from a draw match |long standings return |standings filters reset |standings refresh errors |saved schedule changes: tournament player)/
+const knockoutPattern=/knockout draw:/
 const entryPattern=/competition operations: (?!needs attention)/
 const entryFollowupPattern=/competition operations: entry (?:desk|decision|changes)/
 const courtFollowupPattern=/(?:organizer tournament queue: (?:reviews identify the players and schedule before each court action|an uncertain court save)|match check-in: review, cancel and saved arrivals|queue scheduling: (?:unfinished fields retain|conflicts preserve))/
@@ -10,7 +11,9 @@ const resultCorrectionPattern=/event day result: (?:failed fresh desk reads|chan
 export function tournamentGroupFilters(group='all'):TournamentGroupFilters{
  if(group==='all')return {}
  if(group==='draw')return {grepInvert:eventDayPattern}
- if(group==='draw-main')return {grepInvert:new RegExp(eventDayPattern.source+'|'+drawFollowupPattern.source)}
+ if(group==='draw-main')return {grepInvert:new RegExp(eventDayPattern.source+'|'+drawFollowupPattern.source+'|'+knockoutPattern.source)}
+ if(group==='draw-main-chromium')return {grepInvert:new RegExp(eventDayPattern.source+'|'+knockoutPattern.source)}
+ if(group==='draw-knockout')return {grep:knockoutPattern}
  if(group==='draw-followups')return {grep:drawFollowupPattern}
  if(group==='event-day')return {grep:eventDayPattern}
  if(group==='event-day-entries')return {grep:entryPattern}
