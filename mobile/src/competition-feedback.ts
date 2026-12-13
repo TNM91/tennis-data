@@ -13,13 +13,14 @@ export function competitionEmptyHtml({icon,title,detail,heading='h4',actions=''}
  </div>`
 }
 
-export function competitionLoadNoticeHtml(kind:'league'|'tournament',notice:string,busy:boolean){
- const attribute=kind==='league'?'data-competition-notice':'data-tournament-notice'
+export function competitionLoadNoticeHtml(kind:'league'|'tournament',notice:string,busy:boolean,scope?:'league-evidence'){
+ const attribute=scope==='league-evidence'?'data-league-evidence-notice':kind==='league'?'data-competition-notice':'data-tournament-notice'
+ const retryAttribute=scope==='league-evidence'?'data-league-evidence-retry':kind==='league'?'data-competition-retry':'data-tournament-retry'
  if(!notice)return `<p role="status" tabindex="-1" ${attribute}></p>`
  return `<div class="competition-feedback competition-load-notice" data-feedback="${busy?'loading':'error'}" role="${busy?'status':'alert'}" tabindex="-1" ${attribute}>
   <span class="competition-feedback-icon" aria-hidden="true">${websiteUi.icons[kind==='league'?'leagues':'tournaments']}</span>
   <div class="competition-feedback-copy"><p>${html(notice)}</p></div>
-  ${busy?'':`<div class="competition-feedback-actions"><button type="button" class="secondary" ${kind==='league'?'data-competition-retry':'data-tournament-retry'}>Try again</button></div>`}
+  ${busy?'':`<div class="competition-feedback-actions"><button type="button" class="secondary" ${retryAttribute}>Try again</button></div>`}
  </div>`
 }
 

@@ -516,7 +516,7 @@ for(const width of [320,390])for(const individual of [false,true])for(const offi
   await change(page,{offline:true});await refresh.click()
   await expect(sheet.getByRole('alert')).toContainText('Couldn’t refresh')
   await expect(sheet.locator('.league-result-card')).toHaveCount(0)
-  await change(page,{offline:false});await refresh.click()
+  await change(page,{offline:false});await sheet.getByRole('button',{name:'Try again',exact:true}).click()
   await expect(results).toBeFocused()
   await expect(jump).toHaveAttribute('aria-current','location')
   if(!individual)await expect(record.locator('details')).toHaveAttribute('open','')
