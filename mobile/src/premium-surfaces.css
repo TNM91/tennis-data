@@ -3199,8 +3199,8 @@ dialog .competition-filter-disclosure>:is(.league-match-finder,.tournament-match
  border-color:var(--premium-line);background:var(--premium-card);box-shadow:inset 0 1px #b1e4ff20;
 }
 .competitions-dialog :is(.league-team-heading,.tournament-entrant-heading)>small { color:var(--premium-ice); }
-.competitions-dialog .league-team-heading { background:var(--premium-court-inlay); }
-.league-team-heading .competition-season-summary {
+.competitions-dialog :is(.league-team-heading,.tournament-entrant-heading) { background:var(--premium-court-inlay); }
+:is(.league-team-heading,.tournament-entrant-heading) .competition-season-summary {
  display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,max(6rem,calc((100% - 20px)/2))),1fr));gap:16px 20px;margin:18px 0;min-inline-size:0;
 }
 .competition-season-summary>div { display:grid;align-content:start;gap:5px;min-inline-size:0;overflow-wrap:anywhere; }
@@ -3215,6 +3215,7 @@ dialog .competition-filter-disclosure>:is(.league-match-finder,.tournament-match
  position:sticky;inset-block-start:0;z-index:3;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;
  padding-block:0 12px!important;background:var(--premium-page);box-shadow:0 1px var(--premium-line),0 8px 16px #02091440;
 }
+.tournaments-dialog>.competition-history-toolbar { grid-template-columns:repeat(auto-fit,minmax(min(100%,5.5rem),1fr)); }
 .competitions-dialog>.competition-history-toolbar button.secondary {
  min-inline-size:0;min-block-size:48px;padding:8px!important;border-color:var(--premium-line);
  border-radius:var(--premium-control-radius);background:var(--premium-inset);font-size:.8125rem!important;line-height:1.4;white-space:normal;
