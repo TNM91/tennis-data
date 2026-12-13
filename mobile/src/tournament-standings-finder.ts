@@ -23,8 +23,9 @@ export function tournamentStandingsHtml(d:TournamentDetail,filters:TournamentSta
  const activeCount=Number(Boolean(normalized(filters.query)))+Number(filters.group!==null)
  const finder=competitionFiltersHtml('standings',finderHtml(d.standings,filters),activeCount)
  const standings=rows.map(({standing:s,index})=>competitionStandingHtml({
-  kind:'tournament',position:index+1,name:s.name,group:s.group,record:`${s.wins} W · ${s.losses} L · ${s.played?s.winPct+'%':'—'}`,
+  kind:'tournament',position:index+1,name:s.name,group:s.group,record:`${s.wins} W · ${s.losses} L`,
   stats:`${s.gamesWon}–${s.gamesLost} games · ${s.gameDiff>0?'+':''}${s.gameDiff} differential`,
+  metric:{value:s.played?s.winPct+'%':'—',label:'win rate'},
   actionAttributes:`data-tournament-entrant="${index}"`,
  })).join('')
  return heading+'<p class="league-finder-context">Tap an entry to see its matches. Set games exclude match-tiebreak points.</p>'+finder+'<p class="league-finder-summary" tabindex="-1" role="status" data-tournament-standings-status>Showing '+rows.length+' of '+d.standings.length+' published standings entries · selected division.</p>'+(standings?'<ol class="competition-standings tournament-standings" role="list">'+standings+'</ol>':'<div class="competition-empty"><h4>No entries fit these filters</h4><p>Try another name or group, or clear the entrant filters.</p></div>')

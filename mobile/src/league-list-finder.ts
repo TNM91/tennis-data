@@ -31,10 +31,11 @@ export function leagueStandingsViewHtml(d:OfficeDetail,filters:LeagueListFilters
   const query=normalized(filters.query)
   const rows=d.playerStandings.map((row,index)=>({row,position:index+1})).filter(({row})=>!query||normalized(row.name).includes(query))
   const finder=competitionFiltersHtml('standings',finderHtml(false,filters,false),Number(Boolean(query)))
-  const standings=rows.map(({row,position})=>competitionStandingHtml({
+  const standings=rows.map(({row,position})=>{const played=row.wins+row.losses;return competitionStandingHtml({
    kind:'league',position,name:row.name,record:`${row.wins} W · ${row.losses} L`,
-   stats:`${Math.round(100*row.wins/(row.wins+row.losses))}% win rate`,
-  })).join('')
+   stats:`${played} ${played===1?'match':'matches'} recorded`,
+   metric:{value:played?`${Math.round(100*row.wins/played)}%`:'—',label:'win rate'},
+  })}).join('')
   return heading+'<p class="league-finder-context">Ranked by wins, then fewest losses. Only approved results count.</p>'+
    (d.playerStandings.length?finder+summaryHtml(rows.length,d.playerStandings.length,'players',false):
     '<div class="competition-empty"><p>No approved results yet.</p></div>')+
@@ -48,7 +49,8 @@ export function leagueStandingsViewHtml(d:OfficeDetail,filters:LeagueListFilters
  const finder=competitionFiltersHtml('standings',finderHtml(true,filters,false),Number(Boolean(normalized(filters.query))))
  const standings=rows.map(({row:p,position})=>competitionStandingHtml({
   kind:'league',position,name:p.teamName,record:`${p.wins} W · ${p.losses} L · ${p.ties} T`,
-  stats:`Courts ${p.lineWins}–${p.lineLosses} · ${Number(p.points.toFixed(2))} points`,
+  stats:`Courts ${p.lineWins}–${p.lineLosses}`,
+  metric:{value:String(Number(p.points.toFixed(2))),label:'points'},
   actionAttributes:leagueTeamActionAttributes(d,p.teamName,'standings'),
  })).join('')
  return heading+'<p class="league-finder-context">League scoring applies to played matches. Tap a team to see its matches.</p>'+finder+summaryHtml(rows.length,d.standings.length,'teams',false)+(standings?'<ol class="competition-standings league-standings" role="list">'+standings+'</ol>':emptyHtml(d.standings.length,'teams'))

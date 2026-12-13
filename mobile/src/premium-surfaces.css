@@ -3188,7 +3188,11 @@ dialog .competition-filter-disclosure>:is(.league-match-finder,.tournament-match
 .standing-name strong { font-size:.9375rem;line-height:1.35; }
 .standing-group { color:var(--premium-ice);font-size:.6875rem; }
 .standing-record,.standing-stats { font-size:.75rem;font-variant-numeric:tabular-nums; }
-.standing-record { color:var(--premium-white); }
+.standing-performance { display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px 20px;margin-block:7px 4px;min-inline-size:0; }
+.standing-performance .standing-record { color:var(--premium-white);font-size:.875rem;font-weight:650;line-height:1.5; }
+.standing-metric { display:grid;gap:2px;max-inline-size:100%;min-inline-size:0;color:var(--premium-white);font-variant-numeric:tabular-nums; }
+.standing-metric strong { font-size:1.375rem;font-weight:750;line-height:1.15;letter-spacing:-.025em; }
+.standing-metric-label { color:var(--premium-copy);font-size:.625rem;font-weight:500;line-height:1.4;letter-spacing:.04em;text-transform:uppercase; }
 .standing-stats { color:var(--premium-copy);font-weight:500; }
 .standing-arrow { inline-size:8px;block-size:8px;margin-inline-end:3px;border-inline-end:2px solid var(--premium-lime);border-block-end:2px solid var(--premium-lime);transform:rotate(-45deg); }
 .competitions-dialog :is(.league-team-heading,.tournament-entrant-heading) {
