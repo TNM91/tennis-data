@@ -35,7 +35,7 @@ The tightest native gate was **Native Coach assessments (Chromium)** at **1438/1
 
 ### CI allocation after TestFlight 396
 
-Build 396's final native run left **62 seconds** in `Native Coach assessments (Chromium)`. Match Day's first execution reached its **1200-second cap**, even though every reported test passed; its one-job retry finished in **872 seconds**. Before adding more coverage, move the existing sixteen Safari player-result cases to assessment **WebKit 2/3**, the eight Safari draw follow-ups to assessment **WebKit 1/3**, and the six Safari confirmation cases to the existing tournament job. Keep every case, engine, assessment/navigation shard, worker, assertion, retry and deadline, the same **20 jobs**, and the same **14 expanded tournament invocations**. Reuse installed browsers and existing diagnostic artifacts; no new app upload, API release or database migration is required.
+Build 396's final native run left **62 seconds** in `Native Coach assessments (Chromium)`. Match Day's first execution reached its **1200-second cap**, even though every reported test passed; its one-job retry finished in **872 seconds**. The existing sixteen Safari player-result cases now run in assessment **WebKit 2/3**, the eight Safari draw follow-ups in assessment **WebKit 1/3**, and the six Safari confirmation cases in the existing tournament job. Every case, engine, assessment/navigation shard, worker, assertion, configured retry and deadline is retained, with the same **20 jobs** and **14 expanded tournament invocations**. Installed browsers and existing diagnostic artifacts are reused; no app upload, API release or database migration was performed.
 
 Planning uses completed job/step timestamps from build 396, including the slower first Match Day execution. The moved steps took **289**, **84**, and **142 seconds** respectively; the last step reported all six tests passing before its job was cancelled. Add fifteen seconds per received invocation and sixty seconds of variation to estimate:
 
@@ -47,7 +47,19 @@ Planning uses completed job/step timestamps from build 396, including the slower
 | Coach assessments (WebKit 1/3) | 915 | 1074 | 1500 | 426 |
 | Tournament browser suites | 717 | 934 | 1200 | 266 |
 
-These are planning allowances from observed runs, not controlled benchmarks or guaranteed runtimes. Before calling the allocation verified, prove that all **396** tournament executions are retained exactly once, compare the parsed workflow's unchanged controls, then collect all twenty completed gates and actual runtimes from one candidate CI run. Evidence is in `output/ci-balance-20261213/`. TestFlight **396** and the public review selection remain unchanged.
+These were planning allowances from observed runs, not controlled benchmarks or guaranteed runtimes. Source `2b96ec852e28b815a158c2a16237f814c08e27a9` passed all **20 gates** on [run 49128733587](https://github.com/TNM91/tennis-data/actions/runs/49128733587), including **7,129 tests in 1,181 files**, lint, typechecking and the production build. Local case-identity comparison and completed logs verify all **396 tournament executions** exactly once across the same fourteen invocations. Parsed workflow comparison verifies that the existing controls are preserved.
+
+| Existing job | Previous successful run (seconds) | Verified run (seconds) | Unchanged limit (seconds) | Observed margin (seconds) |
+| --- | ---: | ---: | ---: | ---: |
+| Coach assessments (Chromium) | 1438 | 1019 | 1500 | 481 |
+| Coach assessments (WebKit 2/3) | 920 | 1116 | 1500 | 384 |
+| Match Day readiness | 872 | 733 | 1200 | 467 |
+| Coach assessments (WebKit 1/3) | 915 | 956 | 1500 | 544 |
+| Tournament browser suites | 717 | 1002 | 1200 | 198 |
+
+The first tournament execution hit an existing **5000-millisecond Safari action deadline** while opening a draft, before the moved follow-ups ran. App and browser-test source were unchanged; four local repetitions passed at the original deadlines. One targeted tournament-job retry passed, retaining the other nineteen successes. Coverage counts use the latest successful job set, excluding the failed execution. The timing failure's root cause was not established; no assertion, worker, configured retry or deadline was relaxed.
+
+These are single-run observations, not a controlled performance benchmark. The tightest remaining gate is the unchanged **Native navigation (WebKit 8/8)** at **1405/1500 seconds**, leaving **95 seconds**; reassess that workload before adding substantial coverage. Evidence is in `output/ci-balance-20261213/`, including `runtime-proof.json`, `tournament-allocation-proof.json`, `timeout-investigation.json` and `manual-retry.json`. All **17 app reference files** remain identical to TestFlight **396**. This CI-only change leaves the installed beta and Apple's public review selection unchanged; the documentation follow-up requires no new cloud run.
 
 ### TestFlight 389: recorded schedule changes
 
