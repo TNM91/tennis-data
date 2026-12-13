@@ -5,6 +5,7 @@ import {leagueTeamActionAttributes,leagueTeamOpenHtml} from './league-team-evide
 import {leaguePlayerOpenHtml} from './league-player-evidence'
 import {competitionFiltersHtml} from './competition-filters'
 import {competitionStandingHtml} from './competition-standing'
+import {competitionEmptyHtml} from './competition-feedback'
 
 export type LeagueListFilters={query:string;status:string}
 export const emptyLeagueListFilters=():LeagueListFilters=>({query:'',status:''})
@@ -20,10 +21,15 @@ function finderHtml(team:boolean,filters:LeagueListFilters,organizer:boolean){
  return '<form class="league-match-finder" data-league-list-finder aria-label="Find league entries"><label>'+ (team?'Team name':'Player name')+'<input type="search" name="query" maxlength="160" value="'+html(filters.query)+'" placeholder="Find a '+(team?'team':'player')+'"></label>'+(organizer?'<label>Entry status<select name="status"><option value="">All statuses</option>'+Object.entries(statuses).map(([value,label])=>'<option value="'+value+'"'+(filters.status===value?' selected':'')+'>'+label+'</option>').join('')+'</select></label>':'')+'<div class="league-finder-actions"><button type="submit">Find entries</button>'+((normalized(filters.query)||(organizer&&filters.status))?'<button type="button" class="secondary" data-league-list-clear>Clear entry filters</button>':'')+'</div></form>'
 }
 const summaryHtml=(shown:number,total:number,noun:string,limited:boolean)=>'<p class="league-finder-summary" tabindex="-1" role="status" data-league-list-summary>Showing '+shown+' of '+total+' loaded '+noun+'.'+(limited?' Filters search this sample only; more entries may be missing.':'')+'</p>'
-const emptyHtml=(total:number,noun:string)=>'<div class="competition-empty"><h4>'+(total?'No '+noun+' fit these filters':'No '+noun+' saved yet')+'</h4><p>'+(total?'Try another name or clear the entry filters.':'Refresh to check for new entries.')+'</p></div>'
+const clearAction=(label:string)=>`<button type="button" class="secondary" data-league-list-clear>${html(label)}</button>`
+const emptyHtml=(total:number,noun:string,filtered=false)=>competitionEmptyHtml({icon:total?'explore':'leagues',
+ title:total?'No '+noun+' fit these filters':'No '+noun+' in this list',
+ detail:total?'Try another name or show all entries in this list.':'Refresh to check for current entries.',
+ actions:total?clearAction('Show all '+noun):filtered?clearAction('Clear filters'):'',
+})
 export function leagueParticipantsViewHtml(d:OfficeDetail,filters:LeagueListFilters=emptyLeagueListFilters(),organizer=false){
  const team=d.league.format==='team',all=filterLeagueParticipants(d.participants,emptyLeagueListFilters(),organizer),rows=filterLeagueParticipants(d.participants,filters,organizer),noun=organizer?'entry records':team?'teams':'players'
- return '<h3 tabindex="-1">'+(organizer?'Participants':team?'Teams':'Players')+'</h3><p class="league-finder-context">'+(organizer?'Entry records · approved, pending, rejected and removed entries stay separate.':'Approved entries. Pending and declined entries are not listed.')+(d.moreParticipants?' Showing the first 100 saved entries; more exist.':'')+'</p>'+finderHtml(team,filters,organizer)+summaryHtml(rows.length,all.length,noun,d.moreParticipants)+(rows.length?'<ul class="'+(organizer?'team-members':'competition-participants')+'">'+rows.map(p=>'<li><strong>'+html(p.name)+'</strong>'+(organizer?'<span>'+html(statuses[p.status]||p.status)+'</span>':'')+(p.status==='active'?(team?leagueTeamOpenHtml(d,p.name,'participants'):leaguePlayerOpenHtml(d,p.name)):'')+'</li>').join('')+'</ul>':emptyHtml(all.length,organizer?'entries':noun))
+ return '<h3 tabindex="-1">'+(organizer?'Participants':team?'Teams':'Players')+'</h3><p class="league-finder-context">'+(organizer?'Entry records · approved, pending, rejected and removed entries stay separate.':'Approved entries. Pending and declined entries are not listed.')+(d.moreParticipants?' Showing the first 100 saved entries; more exist.':'')+'</p>'+finderHtml(team,filters,organizer)+summaryHtml(rows.length,all.length,noun,d.moreParticipants)+(rows.length?'<ul class="'+(organizer?'team-members':'competition-participants')+'">'+rows.map(p=>'<li><strong>'+html(p.name)+'</strong>'+(organizer?'<span>'+html(statuses[p.status]||p.status)+'</span>':'')+(p.status==='active'?(team?leagueTeamOpenHtml(d,p.name,'participants'):leaguePlayerOpenHtml(d,p.name)):'')+'</li>').join('')+'</ul>':emptyHtml(all.length,organizer?'entries':noun,Boolean(normalized(filters.query)||(organizer&&filters.status))))
 }
 export function leagueStandingsViewHtml(d:OfficeDetail,filters:LeagueListFilters=emptyLeagueListFilters()){
  if(d.playerStandings){
@@ -38,13 +44,13 @@ export function leagueStandingsViewHtml(d:OfficeDetail,filters:LeagueListFilters
   })}).join('')
   return heading+'<p class="league-finder-context">Ranked by wins, then fewest losses. Only approved results count.</p>'+
    (d.playerStandings.length?finder+summaryHtml(rows.length,d.playerStandings.length,'players',false):
-    '<div class="competition-empty"><p>No approved results yet.</p></div>')+
+    competitionEmptyHtml({icon:'leagues',title:'No approved results yet',detail:'Standings appear after the first result is approved.',actions:query?clearAction('Clear filters'):''}))+
    (standings?'<ol class="competition-standings league-standings" role="list">'+standings+'</ol>':
     d.playerStandings.length?emptyHtml(d.playerStandings.length,'players'):'')
  }
- const heading='<h3 tabindex="-1">Team standings</h3>'
- if(d.league.format==='individual')return heading+'<p>This is an individual league. Open Results to review recorded player matches.</p>'
- if(!d.standingsAvailable||d.moreResults)return heading+'<p>Standings are withheld because this loaded result sample is incomplete. A partial sample cannot establish season standings.</p>'
+ const heading='<h3 tabindex="-1">'+(d.league.format==='individual'?'Player standings':'Team standings')+'</h3>'
+ if(d.league.format==='individual')return heading+competitionEmptyHtml({icon:'leagues',title:'Review player results',detail:'This is an individual league. Open Results to review recorded player matches.'})
+ if(!d.standingsAvailable||d.moreResults)return heading+competitionEmptyHtml({icon:'leagues',title:'Standings unavailable',detail:'Complete results are needed to show standings. Refresh or check with your league coordinator.'})
  const rows=filterLeagueStandings(d.standings,filters)
  const finder=competitionFiltersHtml('standings',finderHtml(true,filters,false),Number(Boolean(normalized(filters.query))))
  const standings=rows.map(({row:p,position})=>competitionStandingHtml({
@@ -53,9 +59,9 @@ export function leagueStandingsViewHtml(d:OfficeDetail,filters:LeagueListFilters
   metric:{value:String(Number(p.points.toFixed(2))),label:'points'},
   actionAttributes:leagueTeamActionAttributes(d,p.teamName,'standings'),
  })).join('')
- return heading+'<p class="league-finder-context">League scoring applies to played matches. Tap a team to see its matches.</p>'+finder+summaryHtml(rows.length,d.standings.length,'teams',false)+(standings?'<ol class="competition-standings league-standings" role="list">'+standings+'</ol>':emptyHtml(d.standings.length,'teams'))
+ return heading+'<p class="league-finder-context">League scoring applies to played matches. Tap a team to see its matches.</p>'+finder+summaryHtml(rows.length,d.standings.length,'teams',false)+(standings?'<ol class="competition-standings league-standings" role="list">'+standings+'</ol>':emptyHtml(d.standings.length,'teams',Boolean(normalized(filters.query))))
 }
 export function bindLeagueListFinder(host:HTMLElement,active:()=>boolean,apply:(filters:LeagueListFilters)=>void){
  host.querySelector<HTMLFormElement>('[data-league-list-finder]')?.addEventListener('submit',event=>{event.preventDefault();if(!active())return;const form=new FormData(event.currentTarget as HTMLFormElement),status=String(form.get('status')||'');apply({query:String(form.get('query')||'').slice(0,160).trim(),status:Object.hasOwn(statuses,status)?status:''})})
- host.querySelector('[data-league-list-clear]')?.addEventListener('click',()=>{if(active())apply(emptyLeagueListFilters())})
+ host.querySelectorAll<HTMLButtonElement>('[data-league-list-clear]').forEach(button=>button.addEventListener('click',()=>{if(active()&&button.isConnected&&host.contains(button)&&!button.disabled)apply(emptyLeagueListFilters())}))
 }

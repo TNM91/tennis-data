@@ -20,11 +20,11 @@ describe('loaded league entry and standings search',()=>{
   expect(rows).toEqual([{row:d.standings[1],position:2}]);expect(rows[0].row.points).toBe(7);expect(filterLeagueStandings(d.standings,filters('points'))).toEqual([]);expect(filterLeagueStandings(d.standings,filters('14'))).toEqual([]);expect(leagueStandingsViewHtml(d,filters('rally'))).toContain('<li value="2">');expect(JSON.stringify(d.standings)).toBe(before)
  })
  it('withholds incomplete and individual standings before presenting a search form',()=>{
-  const d=competitionDetail();d.moreResults=true;expect(leagueStandingsViewHtml(d)).toContain('withheld');expect(leagueStandingsViewHtml(d)).not.toContain('data-league-list-finder');d.moreResults=false;d.standingsAvailable=false;expect(leagueStandingsViewHtml(d)).not.toContain('data-league-list-finder');expect(leagueStandingsViewHtml(competitionPlayerDetail())).toContain('individual league')
+  const d=competitionDetail();d.moreResults=true;expect(leagueStandingsViewHtml(d)).toContain('Standings unavailable');expect(leagueStandingsViewHtml(d)).toContain('Complete results are needed');expect(leagueStandingsViewHtml(d)).not.toContain('standing-row');expect(leagueStandingsViewHtml(d)).not.toContain('data-league-list-clear');expect(leagueStandingsViewHtml(d)).not.toContain('data-league-list-finder');d.moreResults=false;d.standingsAvailable=false;expect(leagueStandingsViewHtml(d)).not.toContain('data-league-list-finder');expect(leagueStandingsViewHtml(competitionPlayerDetail())).toContain('individual league')
  })
  it('uses loaded sample counts and leaves absent search matches empty until cleared',()=>{
   const d=competitionDetail();d.moreParticipants=true;const rendered=leagueParticipantsViewHtml(d,filters('missing'),false)
-  expect(rendered).toContain('Showing 0 of 2 loaded teams');expect(rendered).toContain('sample only');expect(rendered).toContain('first 100');expect(rendered).toContain('No teams fit these filters');expect(rendered).not.toContain('data-league-team-name')
+  expect(rendered).toContain('Showing 0 of 2 loaded teams');expect(rendered).toContain('sample only');expect(rendered).toContain('first 100');expect(rendered).toContain('No teams fit these filters');expect(rendered).toContain('competition-feedback');expect(rendered).toContain('Show all teams');expect(rendered).not.toContain('data-league-team-name')
  })
  it('uses full-source approval and uniqueness for history actions despite filtering',()=>{
   const d=competitionPlayerDetail();d.participants.push({...d.participants[0]},{name:'Alex Pending',status:'pending'});const rendered=leagueParticipantsViewHtml(d,filters('alex','active'),true)

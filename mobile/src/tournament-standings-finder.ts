@@ -2,6 +2,7 @@ import type {TournamentDetail,TournamentStanding} from '../../lib/native-tournam
 import {html} from './match-details'
 import {competitionFiltersHtml} from './competition-filters'
 import {competitionStandingHtml} from './competition-standing'
+import {competitionEmptyHtml} from './competition-feedback'
 
 export type TournamentStandingFilters={query:string;group:string|null}
 export const emptyTournamentStandingFilters=():TournamentStandingFilters=>({query:'',group:null})
@@ -17,8 +18,8 @@ function finderHtml(standings:TournamentStanding[],filters:TournamentStandingFil
 }
 export function tournamentStandingsHtml(d:TournamentDetail,filters:TournamentStandingFilters=emptyTournamentStandingFilters()){
  const heading='<h3 tabindex="-1">Standings</h3>'
- if(!d.active||d.drawNotice)return heading+'<p>'+html(d.drawNotice||'Choose a published division to see standings.')+'</p>'
- if(!d.standings.length&&!normalized(filters.query)&&filters.group===null)return heading+'<p>No standings are available for this draw format.</p>'
+ if(!d.active||d.drawNotice)return heading+competitionEmptyHtml({icon:'tournaments',title:'Standings unavailable',detail:d.drawNotice||'Choose a published division to see standings.'})
+ if(!d.standings.length&&!normalized(filters.query)&&filters.group===null)return heading+competitionEmptyHtml({icon:'tournaments',title:'No standings are available',detail:'Open Draw or Results to follow this division. Published standings will appear here when available.'})
  const rows=filterTournamentStandings(d.standings,filters)
  const activeCount=Number(Boolean(normalized(filters.query)))+Number(filters.group!==null)
  const finder=competitionFiltersHtml('standings',finderHtml(d.standings,filters),activeCount)
@@ -28,7 +29,7 @@ export function tournamentStandingsHtml(d:TournamentDetail,filters:TournamentSta
   metric:{value:s.played?s.winPct+'%':'—',label:'win rate'},
   actionAttributes:`data-tournament-entrant="${index}"`,
  })).join('')
- return heading+'<p class="league-finder-context">Tap an entry to see its matches. Set games exclude match-tiebreak points.</p>'+finder+'<p class="league-finder-summary" tabindex="-1" role="status" data-tournament-standings-status>Showing '+rows.length+' of '+d.standings.length+' published standings entries · selected division.</p>'+(standings?'<ol class="competition-standings tournament-standings" role="list">'+standings+'</ol>':'<div class="competition-empty"><h4>No entries fit these filters</h4><p>Try another name or group, or clear the entrant filters.</p></div>')
+ return heading+'<p class="league-finder-context">Tap an entry to see its matches. Set games exclude match-tiebreak points.</p>'+finder+'<p class="league-finder-summary" tabindex="-1" role="status" data-tournament-standings-status>Showing '+rows.length+' of '+d.standings.length+' published standings entries · selected division.</p>'+(standings?'<ol class="competition-standings tournament-standings" role="list">'+standings+'</ol>':competitionEmptyHtml({icon:'explore',title:'No entries fit these filters',detail:'Try another name or group, or show all published entrants in this division.',actions:'<button type="button" class="secondary" data-tournament-standings-clear>Show all entrants</button>'}))
 }
 export function bindTournamentStandingsFinder(host:HTMLElement,active:()=>boolean,apply:(filters:TournamentStandingFilters)=>void){
  host.querySelector<HTMLFormElement>('[data-tournament-standings-finder]')?.addEventListener('submit',event=>{
@@ -37,5 +38,5 @@ export function bindTournamentStandingsFinder(host:HTMLElement,active:()=>boolea
   if(value){try{const parsed:unknown=JSON.parse(value);if(typeof parsed!=='string'||parsed.length>500)return;group=parsed}catch{return}}
   apply({query:String(form.get('query')||'').slice(0,160).trim(),group})
  })
- host.querySelector('[data-tournament-standings-clear]')?.addEventListener('click',()=>{if(active())apply(emptyTournamentStandingFilters())})
+ host.querySelectorAll<HTMLButtonElement>('[data-tournament-standings-clear]').forEach(button=>button.addEventListener('click',()=>{if(active()&&button.isConnected&&host.contains(button)&&!button.disabled)apply(emptyTournamentStandingFilters())}))
 }
