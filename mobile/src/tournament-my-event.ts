@@ -13,6 +13,15 @@ import {tournamentCourtLabel, tournamentDrawRoundLabel, tournamentEntrantMatches
 
 const opponent = (match: TournamentMatch, entrant: string) => match.a === entrant ? match.b : match.a
 
+function playerResultHtml(match:TournamentMatch,entrant:string) {
+  const outcome=match.outcome||'played'
+  return `<li class="tournament-pass-result" data-result-outcome="${html(outcome)}">
+    <div class="tournament-result-heading"><span>${html(tournamentDrawRoundLabel(match))}</span><span class="tournament-result-state" data-won="${match.winner===entrant}">${match.winner===entrant?'Win':'Loss'}</span></div>
+    <p class="tournament-result-opponent"><span class="fixture-schedule-label">Opponent</span><strong>${html(opponent(match,entrant))}</strong></p>
+    <dl class="tournament-result-score"><div><dt>${outcome==='played'?'Score':'Outcome'}</dt><dd>${html(tennisMatchScoreText(match.score,match.outcome)||'Score pending')}</dd></div></dl>
+  </li>`
+}
+
 export function tournamentMyEvent(detail: TournamentDetail, entrant: string, allowCalendar: boolean, matchId?: string, checkedAt?:string,confirmation?:TournamentPlayerScheduleState,changes?:ScheduleChanges): {content: string; calendarMatch?: TournamentCalendarMatch; venueHref?: string; matchId?:string; playerSchedule?:TournamentPlayerSchedule} {
   const division = detail.active
   if (!division || detail.drawNotice) return {content:'<p role="status">Your draw details are unavailable. Refresh or check with the event desk.</p>'}
@@ -82,7 +91,7 @@ export function tournamentMyEvent(detail: TournamentDetail, entrant: string, all
   </section>
   ${!requested || results.length ? `<div class="tournament-pass-results" aria-labelledby="tournament-my-results" role="region">
     <h3 id="tournament-my-results">Your results</h3>
-    ${results.length ? `<ol role="list">${results.map(match => `<li><p><small>${html(tournamentDrawRoundLabel(match))}</small><strong>vs ${html(opponent(match, entrant))}</strong></p><p><small data-won="${match.winner === entrant}">${match.winner === entrant ? 'Win' : 'Loss'}</small><strong>${html(tennisMatchScoreText(match.score, match.outcome) || 'Score pending')}</strong></p></li>`).join('')}</ol>` : '<p>No results posted yet.</p>'}
+    ${results.length ? `<ol role="list">${results.map(match=>playerResultHtml(match,entrant)).join('')}</ol>` : '<p>No results posted yet.</p>'}
   </div>` : ''}`
   return {content, calendarMatch, venueHref,matchId:next?.id,playerSchedule}
 }

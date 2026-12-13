@@ -37,3 +37,22 @@ it('preserves a readable draw when phase data is unavailable and never labels it
  const f=fixture();f.fail();await expect(loadTournamentProgress(f.db,f.detail)).rejects.toThrow('unavailable')
  expect(tournamentMyEvent({...f.detail,courtStatusAvailable:false},'Alex Ace',false,'r2-m1').content).toContain('Court status unavailable')
 })
+
+it('keeps a player’s loss in published score order and excludes other players’ results',()=>{
+ const {detail}=fixture(),match=detail.matches[0]
+ match.b='Alex Ace';match.a=match.winner='Casey Court';match.score='6-4, 6-2'
+ detail.matches.push({...match,id:'other-result',a:'Unrelated Player',b:'Another Player',winner:'Unrelated Player'})
+ const results=tournamentMyEvent(detail,'Alex Ace',false).content.split('id="tournament-my-results"')[1]
+ expect(results).toContain('Loss');expect(results).not.toContain('>Win<')
+ expect(results).toContain('Casey Court');expect(results).toContain('6-4, 6-2')
+ expect(results).not.toContain('Unrelated Player')
+})
+
+it.each([
+ ['walkover','','Walkover'],['retirement','','Retired'],['retirement','6-4, 2-1','Retired · 6-4, 2-1'],
+] as const)('shows a %s outcome with score %j without inventing a completed score', (outcome,score,label)=>{
+ const {detail}=fixture();Object.assign(detail.matches[0],{outcome,score})
+ const results=tournamentMyEvent(detail,'Alex Ace',false).content.split('id="tournament-my-results"')[1]
+ expect(results).toContain('<dt>Outcome</dt>');expect(results).toContain(label)
+ expect(results).not.toContain('Score pending');expect(results).not.toContain('6-4 6-3')
+})

@@ -3482,14 +3482,20 @@ dialog .competition-filter-disclosure>:is(.league-match-finder,.tournament-match
 .tournament-pass-results h3 { margin:0 0 8px;font-size:1rem; }
 .tournament-pass-results ol { display:grid;gap:8px;margin:0;padding:0;list-style:none; }
 .tournament-pass-results li {
- display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px 14px;
- padding:10px 12px;border:1px solid var(--premium-line);border-radius:12px;background:var(--premium-card);
+ display:grid;grid-template-columns:minmax(0,1fr);gap:12px;min-inline-size:0;
+ padding:14px;border:1px solid var(--premium-line);border-radius:var(--premium-control-radius);background:var(--premium-court-inlay);
+ box-shadow:inset 0 1px #c4d3ec14;
 }
-.tournament-pass-results li p { display:grid;gap:3px;margin:0;min-inline-size:0;overflow-wrap:anywhere; }
-.tournament-pass-results li small { color:var(--premium-copy);font-size:.6875rem; }
-.tournament-pass-results li small[data-won="true"] { color:var(--premium-lime); }
-.tournament-pass-results li strong { color:var(--premium-white);font-size:.8125rem; }
-.tournament-pass-results li p:last-child strong { font-size:1rem;font-variant-numeric:tabular-nums; }
+.tournament-result-heading { display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 12px;color:var(--premium-copy);font-size:.75rem;line-height:1.4;overflow-wrap:anywhere; }
+.tournament-result-heading>span:first-child { flex:1 1 7rem;min-inline-size:0; }
+.tournament-result-state { padding:4px 10px;border:1px solid var(--premium-line);border-radius:100px;background:var(--premium-inset);font-size:.6875rem;font-weight:700; }
+.tournament-result-state[data-won="true"] { color:var(--premium-lime);border-color:#52694a;background:#18342e; }
+.tournament-pass-results .tournament-result-opponent { display:grid;gap:4px;margin:0;min-inline-size:0;overflow-wrap:anywhere; }
+.tournament-result-opponent strong { color:var(--premium-white);font-size:1.0625rem;font-weight:750;line-height:1.4;letter-spacing:-.015em; }
+.tournament-result-score { margin:0;padding-block-start:12px;border-block-start:1px solid var(--premium-line);overflow-wrap:anywhere; }
+.tournament-result-score dt { margin:0 0 4px;color:var(--premium-copy);font-size:.6875rem;line-height:1.4; }
+.tournament-result-score dd { margin:0;color:var(--premium-white);font-size:1.25rem;font-weight:750;line-height:1.4;letter-spacing:.025em;font-variant-numeric:tabular-nums; }
+.tournament-pass-result:is([data-result-outcome="walkover"],[data-result-outcome="retirement"]) .tournament-result-score dd { font-size:1rem;letter-spacing:0; }
 
 /* Team match day */
 #team-panel>.team-match-ticket {
