@@ -1,4 +1,4 @@
-import {test,expect,type Page} from '@playwright/test'
+import {test,expect,type Locator,type Page} from '@playwright/test'
 import {build} from 'esbuild'
 import {readFile} from 'node:fs/promises'
 import path from 'node:path'
@@ -15,6 +15,13 @@ function multiStepJourney(page:Page){
  // Bound each interaction while allowing the complete sequence on slower CI runners.
  test.setTimeout(45000)
  page.setDefaultTimeout(5000)
+}
+
+async function revealTournamentControl(control:Locator){
+ // Scroll the dialog before the interaction, rather than asking WebKit to
+ // settle an offscreen target while it is also capturing or clicking it.
+ await control.evaluate(element=>element.scrollIntoView({block:'center',inline:'nearest',behavior:'instant'}))
+ await expect(control).toBeInViewport()
 }
 test.beforeAll(async()=>{
  const bundle=async(firstParty:boolean, practice=false)=>(await build({
@@ -173,6 +180,7 @@ for(const width of [320,390])test(`competition operations: needs attention court
 test('competition operations: needs attention court view reviews a start and restores the same court after saving',async({page})=>{
  multiStepJourney(page)
  const {courts,desk}=await openCourtView(page),card=courts.locator('[data-court-key="2"]')
+ await revealTournamentControl(card.getByRole('button',{name:/^Review start/}))
  await card.getByRole('button',{name:/^Review start/}).click();await expect(desk.getByRole('heading',{name:'Review desk change',exact:true})).toBeVisible();expect(await operationWrites(page)).toBe(0)
  await desk.getByRole('button',{name:'Save reviewed change',exact:true}).click();await expect(desk.getByRole('heading',{name:'Event day',exact:true})).toBeVisible()
  await desk.getByRole('button',{name:'Back to courts',exact:true}).click();await expect(courts.locator('[data-court-key="2"] h3')).toBeFocused();await expect(card).toContainText('On court')
@@ -454,7 +462,8 @@ for(const width of [320,390])test(`competition operations: needs attention opens
  const {desk,plan,overview,attention}=await openTournamentAttention(page,width)
  const second='tiq-native-division-10000000-0000-4000-8000-000000000099'
  await expect(attention).toContainText('Mixed doubles');await expect(attention).not.toContainText('Private entry note')
- await attention.screenshot({path:info.outputPath(`tournament-needs-attention-${width}.png`)})
+ await revealTournamentControl(attention.getByRole('button',{name:/Review 1 pending entry/}))
+ await page.screenshot({path:info.outputPath(`tournament-needs-attention-${width}.png`)})
  expect(await attention.evaluate(e=>e.scrollWidth<=e.clientWidth)).toBe(true)
  expect(await attention.evaluate(e=>getComputedStyle(e).backgroundColor)).toBe('rgba(0, 0, 0, 0)')
  await attention.getByRole('button',{name:/Review 1 pending entry/}).click()
@@ -537,7 +546,8 @@ for(const width of [320,390])test(`competition operations: needs attention entry
  const {readiness,desk}=await openEntryReadiness(page,width)
  await expect(readiness).toContainText('2 checked across all divisions');await expect(readiness).not.toContainText('Private eligibility note')
  expect(await readiness.evaluate(e=>e.scrollWidth<=e.clientWidth)).toBe(true)
- await page.screenshot({path:info.outputPath(`entry-readiness-${width}.png`),animations:'disabled'})
+ await revealTournamentControl(readiness.getByText('Filter entries',{exact:false}))
+ await page.screenshot({path:info.outputPath(`entry-readiness-${width}.png`)})
  await readiness.getByText('Filter entries',{exact:false}).click();await readiness.getByLabel('Entry follow-up').selectOption('waitlist')
  await expect(readiness.locator('[data-entry-ready-row]')).toHaveCount(1)
  await expect(readiness).toContainText('Mixed doubles')
@@ -548,6 +558,7 @@ for(const width of [320,390])test(`competition operations: needs attention entry
  await desk.getByRole('button',{name:'Back',exact:true}).click()
  await desk.getByRole('button',{name:'All divisions',exact:true}).click()
  await page.getByRole('dialog',{name:'All divisions',exact:true}).getByRole('button',{name:'Entry readiness',exact:true}).click()
+ await revealTournamentControl(readiness.getByText('Filter entries',{exact:false}))
  await readiness.getByText('Filter entries',{exact:false}).click();await readiness.getByLabel('Division',{exact:true}).selectOption('tiq-native-division-10000000-0000-4000-8000-000000000002')
  await readiness.getByRole('button',{name:'Review draw placement',exact:true}).click()
  await expect(desk.getByRole('heading',{name:'Manage entry',exact:true})).toBeVisible();await expect(desk).toContainText('Morgan Serve')
@@ -567,6 +578,7 @@ test('competition operations: needs attention entry readiness reviews and shares
  await readiness.getByRole('button',{name:'Share contact request',exact:true}).click();await expect(readiness).toContainText('Share sheet closed')
  const delivery=await page.evaluate(()=>(window as unknown as {entryContactDelivery:{copies:string[];shares:string[]}}).entryContactDelivery)
  expect(delivery.copies).toHaveLength(1);expect(delivery.shares).toHaveLength(1);expect(delivery.copies[0]).toContain('Mixed doubles');expect(delivery.copies[0]).toContain('Alex / Sam');expect(delivery.copies[0]).toContain('No reachable entry account is recorded')
+ await revealTournamentControl(readiness.getByRole('button',{name:'Back to entry readiness',exact:true}))
  await readiness.getByRole('button',{name:'Back to entry readiness',exact:true}).click();await expect(readiness.getByRole('button',{name:'Review player & partner contacts',exact:true})).toBeFocused()
  await page.evaluate(()=>(window as unknown as {tournamentFixture:{back:()=>void}}).tournamentFixture.back())
  await expect(readiness).toHaveCount(0);await expect(overview.getByRole('heading',{name:'All divisions',exact:true})).toBeVisible();expect(await operationWrites(page)).toBe(0)
