@@ -83,7 +83,7 @@ export function leagueResultHtml(r:OfficeResult,team:boolean,query='',meeting?:O
  const search=normalized(query),courtMatch=!!search&&r.courts.some(c=>matchesName(search,c.a,c.b))
  const winsA=r.courts.filter(c=>c.winner==='Side A').length,winsB=r.courts.filter(c=>c.winner==='Side B').length
  const tie=team&&!r.winner&&winsA>0&&winsA===winsB
- return `<article class="league-result-card" data-league-result-id="${html(r.id)}">
+ return `<article class="league-result-card" data-league-result-id="${html(r.id)}" data-competition-history-result="${html(r.id)}">
   <div class="league-result-heading"><p class="competition-date">${html(matchDate(r.date))}</p><span class="league-result-kind">${team?'Team result':'Player result'}</span></div>
   ${competitionOpponentsHtml(r.a,r.b)}
   ${competitionOutcomeHtml(tie?'Match result':team?'Team winner':'Winner',tie?'Tie':r.winner,r.score||undefined,tie?'tie':'played')}

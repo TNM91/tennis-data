@@ -1,4 +1,4 @@
-import {test,expect,type Page} from '@playwright/test'
+import {test,expect,type Page,type Locator} from '@playwright/test'
 import {build} from 'esbuild'
 import {readFile} from 'node:fs/promises'
 import path from 'node:path'
@@ -8,6 +8,7 @@ let javascript='',stylesheet=''
 test.beforeAll(async()=>{const bundled=await build({entryPoints:['tests/fixtures/mobile-competitions.ts'],bundle:true,platform:'browser',format:'esm',outfile:'competitions.js',write:false,jsx:'automatic',loader:{'.module.css':'local-css'},alias:{'next/image':path.resolve('mobile/src/native-website-image.tsx'),'next/link':path.resolve('mobile/src/native-website-link.tsx')}});javascript=bundled.outputFiles.find(f=>f.path.endsWith('.js'))!.text;stylesheet=(await Promise.all(['style.css','website-ui.css','app.css','website-parity.css','app-atmosphere.css','premium-surfaces.css'].map(f=>readFile((f==='premium-surfaces.css'?'mobile/src/':'mobile/bundled/')+f,'utf8')))).join('\n')})
 test.beforeEach(async({page})=>{await page.route('**/*',async route=>{const url=new URL(route.request().url());if(url.origin!==origin||!url.pathname.startsWith(prefix))return route.abort();if(url.pathname.endsWith('app.js'))return route.fulfill({contentType:'text/javascript',body:javascript});if(url.pathname.endsWith('style.css'))return route.fulfill({contentType:'text/css',body:stylesheet});if(url.pathname!==prefix)return route.fulfill({status:404,body:''});return route.fulfill({contentType:'text/html',body:'<!doctype html><html lang="en"><head><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="./style.css"></head><body data-screen="lab"><header class="app-header"><span>TenAceIQ</span></header><main id="app"></main><script type="module" src="./app.js"></script></body></html>'})})})
 const state=(page:Page)=>page.evaluate(()=>(window as unknown as {competitionFixture:{state:{calls:number}}}).competitionFixture.state.calls)
+async function alignHistoryResult(record:Locator){await record.evaluate(el=>{const dialog=el.closest('dialog')!,toolbar=dialog.querySelector('.competition-history-toolbar')!;dialog.scrollTop+=el.getBoundingClientRect().top-toolbar.getBoundingClientRect().bottom-16})}
 async function open(page:Page,mode='team'){await page.goto(origin+prefix+'?view='+mode);await page.getByRole('button',{name:'Your competitions'}).click();await expect(page.getByRole('dialog')).toContainText('Awaiting approval')}
 async function bounded(page:Page){expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);const widths=await page.getByRole('dialog').evaluate(el=>({client:el.clientWidth,scroll:el.scrollWidth,overflow:[...el.querySelectorAll('*')].filter(c=>c.getBoundingClientRect().right>el.getBoundingClientRect().right).slice(0,8).map(c=>({tag:c.tagName,cls:c.className,text:c.textContent?.slice(0,40),width:c.getBoundingClientRect().width}))}));if(widths.scroll>widths.client)await page.screenshot({path:test.info().outputPath('competitions-overflow.png')});expect(widths.scroll<=widths.client,JSON.stringify(widths)).toBe(true)}
 async function change(page:Page,values:Record<string,unknown>){await page.evaluate(v=>Object.assign((window as unknown as {competitionFixture:{state:Record<string,unknown>}}).competitionFixture.state,v),values)}
@@ -512,20 +513,24 @@ for(const width of [320,390])for(const individual of [false,true])for(const offi
   expect(await insideSheet(refresh)).toBe(true)
   expect(await results.evaluate(el=>el.getBoundingClientRect().top>=el.closest('dialog')!.querySelector('.competition-history-toolbar')!.getBoundingClientRect().bottom)).toBe(true)
   if(!individual){await sheet.locator('[data-league-result-id="history-result-0"] summary').click();await record.locator('summary').click()}
+  const reading=sheet.locator('[data-league-result-id="history-result-10"]'),readingHeading=reading.locator(':scope > .competition-opponents')
+  if(office)await sheet.locator('[data-competition-history-jump="schedule"]').click()
+  await alignHistoryResult(reading)
+  expect(await results.evaluate(el=>el.getBoundingClientRect().bottom<el.closest('dialog')!.querySelector('.competition-history-toolbar')!.getBoundingClientRect().bottom)).toBe(true)
   await change(page,{historyChanged:true})
   await refresh.click()
-  await expect(results).toBeFocused()
+  await expect(readingHeading).toBeFocused()
   await expect(jump).toHaveAttribute('aria-current','location')
   await expect(record).toContainText('7-5, 6-4')
   if(!individual){await expect(record.locator('details')).toHaveAttribute('open','');await expect(sheet.locator('[data-league-result-id="history-result-0"] details')).toHaveAttribute('open','')}
   expect(await insideSheet(refresh)).toBe(true)
-  expect(await results.evaluate(el=>el.getBoundingClientRect().top>=el.closest('dialog')!.querySelector('.competition-history-toolbar')!.getBoundingClientRect().bottom)).toBe(true)
+  expect(await readingHeading.evaluate(el=>el.getBoundingClientRect().top>=el.closest('dialog')!.querySelector('.competition-history-toolbar')!.getBoundingClientRect().bottom)).toBe(true)
   await page.screenshot({path:info.outputPath('history-refresh-results.png')})
   await change(page,{offline:true});await refresh.click()
   await expect(sheet.getByRole('alert')).toContainText('Couldn’t refresh')
   await expect(sheet.locator('.league-result-card')).toHaveCount(0)
   await change(page,{offline:false});await sheet.getByRole('button',{name:'Try again',exact:true}).click()
-  await expect(results).toBeFocused()
+  await expect(readingHeading).toBeFocused()
   await expect(jump).toHaveAttribute('aria-current','location')
   if(!individual)await expect(record.locator('details')).toHaveAttribute('open','')
   expect(await state(page)).toBe(calls+3)
@@ -541,6 +546,7 @@ test('history refresh drops removed court expansions and a new team starts at it
  await parent.getByRole('button',{name:'View matches for Baseline Aces',exact:true}).click()
  const sheet=page.getByRole('dialog',{name:'Team season',exact:true}),record=sheet.locator('[data-league-result-id="event-one"]')
  await sheet.locator('[data-competition-history-jump="results"]').click();await record.locator('summary').click()
+ await alignHistoryResult(record)
  await change(page,{historyResultRemoved:true});await sheet.getByRole('button',{name:'Refresh team',exact:true}).click()
  await expect(record).toHaveCount(0);await expect(sheet.locator('[data-competition-history-section="results"] > h4')).toBeFocused()
  await change(page,{historyResultRemoved:false});await sheet.getByRole('button',{name:'Refresh team',exact:true}).click()

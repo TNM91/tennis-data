@@ -3249,6 +3249,8 @@ dialog .competition-filter-disclosure>:is(.league-match-finder,.tournament-match
  margin-block:24px;padding:0;border:0;background:none;box-shadow:none;overflow-wrap:anywhere;
 }
 .competition-history-section>h4 { margin:0 0 12px;color:var(--premium-white);font-size:1.05rem;line-height:1.5; }
+.competitions-dialog [data-competition-history-result]>.competition-opponents:focus { outline:none; }
+.competitions-dialog [data-competition-history-result]:has(>.competition-opponents:focus) { outline:2px solid var(--premium-ice);outline-offset:-2px; }
 .competitions-dialog button.competition-history-summary.secondary {
  inline-size:auto;max-inline-size:100%;min-block-size:44px;margin:4px 0 0;padding:8px 10px;border:1px solid var(--premium-line);
  border-radius:var(--premium-control-radius);background:var(--premium-inset);color:var(--premium-ice);font-size:.8125rem;white-space:normal;overflow-wrap:anywhere;

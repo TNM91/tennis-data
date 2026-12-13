@@ -1,8 +1,8 @@
 import {html} from './match-details'
 
 type HistorySection='summary'|'schedule'|'results'
-export type CompetitionHistoryState={section:HistorySection;expandedResults:string[]}
-export const createCompetitionHistoryState=():CompetitionHistoryState=>({section:'summary',expandedResults:[]})
+export type CompetitionHistoryState={section:HistorySection;expandedResults:string[];resultId:string}
+export const createCompetitionHistoryState=():CompetitionHistoryState=>({section:'summary',expandedResults:[],resultId:''})
 
 function contentTop(dialog:HTMLDialogElement){
  const top=dialog.getBoundingClientRect().top+dialog.clientTop
@@ -21,6 +21,15 @@ export function captureCompetitionHistory(dialog:HTMLDialogElement,state:Competi
  if(!dialog.querySelector('.competition-history-jumps'))return
  state.expandedResults=Array.from(dialog.querySelectorAll<HTMLElement>('.league-result-card[data-league-result-id]'))
   .filter(card=>card.querySelector('details[open]')).map(card=>card.dataset.leagueResultId!)
+ state.resultId=''
+ const section=dialog.querySelector<HTMLElement>('[data-competition-history-section="results"]'),heading=section?.querySelector('h4')
+ const top=contentTop(dialog),bottom=dialog.getBoundingClientRect().top+dialog.clientTop+dialog.clientHeight
+ if(!section||!heading||heading.getBoundingClientRect().bottom>=top)return
+ const visible=Array.from(section.querySelectorAll<HTMLElement>('[data-competition-history-result]')).find(card=>{
+  const rect=card.getBoundingClientRect();return rect.bottom>top&&rect.top<bottom
+ })
+ state.resultId=visible?.dataset.competitionHistoryResult||''
+ if(state.resultId)state.section='results'
 }
 
 function jumpToSection(dialog:HTMLDialogElement,section:HistorySection,focusSummary:()=>void,state:CompetitionHistoryState){
@@ -46,6 +55,17 @@ export function restoreCompetitionHistory(dialog:HTMLDialogElement,state:Competi
   if(details&&state.expandedResults.includes(id)){details.open=true;retained.push(id)}
  })
  state.expandedResults=retained
+ if(state.section==='results'&&state.resultId){
+  const card=Array.from(dialog.querySelectorAll<HTMLElement>('[data-competition-history-section="results"] [data-competition-history-result]'))
+   .find(card=>card.dataset.competitionHistoryResult===state.resultId)
+  if(card){
+   const heading=card.querySelector<HTMLElement>('.competition-opponents')||card
+   heading.tabIndex=-1;heading.focus({preventScroll:true})
+   dialog.scrollTop+=card.getBoundingClientRect().top-contentTop(dialog)
+   markSection(dialog,'results');return true
+  }
+  state.resultId=''
+ }
  return jumpToSection(dialog,state.section,focusSummary,state)
 }
 
@@ -71,7 +91,7 @@ export function bindCompetitionHistory(dialog:HTMLDialogElement,active:()=>boole
   button.onclick=()=>{
    if(!active()||!button.isConnected||!dialog.contains(button))return
    const section=button.dataset.competitionHistoryJump
-   if(section==='summary'||section==='schedule'||section==='results')jumpToSection(dialog,section,focusSummary,state)
+   if(section==='summary'||section==='schedule'||section==='results'){state.resultId='';jumpToSection(dialog,section,focusSummary,state)}
   }
  })
 }
