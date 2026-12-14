@@ -14,6 +14,8 @@ Standings use group headings, separate rounded record cards and labelled match-r
 
 The compact event/division line leaves space for the first draw matchup. Competition tabs adapt to narrow screens and larger text, retain a minimum 44px target and avoid splitting their English labels inside a word. Group wrappers have no inherited blue panel behind the cards.
 
+Stage draws retain a visible semantic division heading alongside the compact event label, including when Calendar opens an exact match. The calendar return restores the selected event and response draft; compact presentation does not replace the division identity with an unlabelled text line.
+
 ## League standings and match days
 
 Player and team standings share the record-card surface. Saved points, match records and court tallies keep their existing meaning. The same renderer serves public competition views and League Office; no separate coordinator theme is introduced.

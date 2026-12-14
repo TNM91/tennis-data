@@ -2345,6 +2345,7 @@ for(const width of [320,390])test('stage draw: groups, saved results and return 
  multiStepJourney(page);await page.setViewportSize({width,height:844});const d=await division(page,width===320?'stage-pools-long':'stage-pools')
  if(width===320)await page.addStyleTag({content:':root{font-size:22px!important}'})
  await d.getByRole('button',{name:'Draw',exact:true}).click()
+ await expect(d.getByRole('heading',{level:2,name:'4.0 Doubles',exact:true})).toBeVisible()
  const progress=d.getByRole('region',{name:'Groups & playoffs',exact:true})
  await expect(progress.getByRole('progressbar')).toHaveAttribute('value','1');await expect(progress.getByRole('progressbar')).toHaveAttribute('max','7')
  await expect(d.getByRole('heading',{name:'Group A',exact:true})).toHaveCount(1);await expect(d.getByRole('heading',{name:'Group B',exact:true})).toHaveCount(1);await expect(d.getByRole('heading',{name:'Playoffs',exact:true})).toHaveCount(1)

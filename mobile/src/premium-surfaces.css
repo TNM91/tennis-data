@@ -4416,6 +4416,9 @@ body.native-chat-conversation .chat-room-options-panel {
 .tournament-bracket-next>span:last-child { color:var(--premium-ice);font-size:1rem; }
 .tournament-bracket-focus { min-inline-size:0; }
 .tournaments-dialog>p.tournament-bracket-context { min-inline-size:0;margin:12px 0;color:var(--premium-copy);font-size:.8125rem;line-height:1.5;overflow-wrap:anywhere; }
+.tournaments-dialog>.tournament-stage-context { min-inline-size:0;margin:10px 0;color:var(--premium-copy);overflow-wrap:anywhere; }
+.tournaments-dialog>.tournament-stage-context>p { margin:0!important;color:var(--premium-ice);font-size:.6875rem!important;line-height:1.4; }
+.tournaments-dialog>.tournament-stage-context>h2 { margin:2px 0 0!important;color:var(--premium-white);font-size:.9375rem!important;line-height:1.35!important;font-weight:650;letter-spacing:-.01em; }
 .tournament-bracket-details { margin-block-start:12px;border-block-start:1px solid var(--premium-line); }
 .tournament-bracket-details>summary { display:flex;align-items:center;justify-content:space-between;gap:12px;box-sizing:border-box;min-block-size:44px;padding:10px 0;list-style:none;color:var(--premium-ice);font-size:.8125rem;font-weight:650;cursor:pointer; }
 .tournament-bracket-details>summary::-webkit-details-marker { display:none; }
