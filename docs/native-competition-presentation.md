@@ -28,6 +28,16 @@ League subviews keep the league name, season, flight and season state in compact
 
 All filters, team/player evidence links, calendar handoffs, current-account checks and existing actions remain. No request, polling, write, permission, API deployment or migration is added.
 
+## Prepared follow-up: tournament Schedule
+
+Schedule and the Overview's Coming up card share the matchup-first court-inlay surface. Each card puts its published round and state above the players, then gives time and court separate labelled columns. A recorded winner and score/outcome remain distinct from a future schedule; walkovers and retirements do not require a fabricated score.
+
+Draw and Schedule use the same complete-slot rules. Scheduled, Called to court and On court require a valid date, valid clock and nonblank court. Unresolved pairings stay waiting. A partial slot shows Details pending and explicit missing-time/court text. Court calls still come only from the validated, availability-checked snapshot, and refresh clears unavailable call evidence. Accepted single-digit hours display correctly in both views.
+
+Schedule retains the event, visible division heading, venue and time zone in compact context. Its heading, filters and day groups use the same compact spacing as league match days; ordinary and moderately enlarged phone text keeps the first time/court values fully visible. Larger text can scroll without horizontal overflow. Existing filters, match IDs, exact Overview/Draw/Calendar returns, result history and request counts remain unchanged. This follow-up is prepared for the next native release and is not part of TestFlight 400.
+
+Focused verification passed 65 unit cases, changed-file lint, full-project typechecking and 28 browser executions across Chromium/WebKit, including six Calendar handoffs. The minified fixture renderer with the exact built native styles passed 36 layout/court-state combinations: 320px and 390px with 16/18/22px text, tablet enlarged text, default/wider fonts and verified call refreshes. The first time/court values are fully in view at ordinary and moderately enlarged phone text sizes. All seventeen native reference files were retained; only `app.js` and `premium-surfaces.css` differ from 400. Evidence: `output/tournament-schedule-polish-20261214/`. Physical iPhone acceptance and the full native release gates remain separate.
+
 ## Verification and availability
 
 Focused unit, phone-flow and production-layout evidence is recorded under `output/competition-stages-20261214/`. Production layout checks use the minified renderer and exact built native CSS on Chromium/WebKit at 320px enlarged text, 390px normal text and tablet enlarged text. They check width, disclosure operation, touch targets, unbroken tab labels, cleared unavailable evidence and transparent group wrappers.

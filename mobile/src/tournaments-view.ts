@@ -20,6 +20,7 @@ import {competitionEmptyHtml,competitionLoadNoticeHtml} from './competition-feed
 import {knockoutMatchConnections,tournamentKnockoutFocusHtml,tournamentKnockoutMatchRenderer} from './tournament-knockout-draw'
 import {tournamentStageDrawHtml} from './tournament-stage-draw'
 import {competitionProgressHtml} from './competition-progress'
+import {tournamentScheduleMatchHtml} from './tournament-schedule-match'
 type View='home'|'draw'|'schedule'|'results'|'standings'
 type Entrant=Pick<TournamentStanding,'name'|'group'>
 const status=(t:TournamentSummary)=>t.status==='open'&&t.registrationClosed?'Registration closed':({open:'Registration open',scheduled:'Scheduled',completed:'Completed'})[t.status]
@@ -43,17 +44,10 @@ export function tournamentCardsHtml(tournaments:TournamentSummary[],event?:Tourn
  }).join('')+'</div>'
 }
 function matchHtml(m:TournamentMatch,view:TournamentMatchView|'preview'='results') {
+ if(view==='schedule'||view==='preview')return tournamentScheduleMatchHtml(m,view==='preview')
  const court=tournamentCourtLabel(m.court)
  const outcome=m.winner?competitionOutcomeHtml('Winner',m.winner,tennisMatchScoreText(m.score,m.outcome)||undefined,m.outcome):''
- if(view==='schedule')return `<article class="competition-fixture tournament-match-card competition-schedule-match" data-competition-schedule-match="${html(m.id)}">
-  ${competitionScheduleHtml('',formatTournamentEventTime(m.time),court||'Court not published','Court')}
-  <div class="fixture-heading">
-   <p class="competition-date">${html(tournamentDrawRoundLabel(m))}</p>
-   ${m.winner?'':'<span class="competition-status">Awaiting result</span>'}
-  </div>
-  ${competitionOpponentsHtml(m.a,m.b,'h5')}${outcome}
- </article>`
- const schedule=competitionScheduleHtml(m.date?formatTournamentEventDate(m.date,true):'',m.time?formatTournamentEventTime(m.time):'',court||(view==='draw'||view==='preview'?'Court not published':''),'Court')
+ const schedule=competitionScheduleHtml(m.date?formatTournamentEventDate(m.date,true):'',m.time?formatTournamentEventTime(m.time):'',court||(view==='draw'?'Court not published':''),'Court')
  if(view==='draw')return `<article class="competition-fixture tournament-match-card tournament-draw-match" data-competition-draw-match="${html(m.id)}">
   ${competitionOpponentsHtml(m.a,m.b,'h5')}${schedule}${outcome}${tournamentViewMatches([m],'schedule').length?competitionScheduleJumpHtml(m.id,`${m.a} vs ${m.b} · ${tournamentDrawRoundLabel(m)}`,'View match'):''}
  </article>`
@@ -70,7 +64,6 @@ function matchHtml(m:TournamentMatch,view:TournamentMatchView|'preview'='results
   ${schedule}
   ${outcome}
   ${competitionOpponentsHtml(m.a,m.b)}
-  ${view==='preview'?competitionScheduleJumpHtml(m.id,`${m.a} vs ${m.b}, ${formatTournamentEventDate(m.date,true)}`):''}
  </article>`
 }
 export function tournamentEntrantDetailHtml(d:TournamentDetail,entrant:Entrant){
@@ -110,7 +103,7 @@ export function tournamentDetailHtml(d:TournamentDetail,view:View,filters:Tourna
  )
  const empty=total?competitionMatchFilterEmptyHtml(view)
   : competitionEmptyHtml({icon:view==='schedule'?'calendar':'tournaments',title:{draw:'The draw has not been published.',schedule:'Court assignments have not been published.',results:'No results have been recorded.'}[view],detail:view==='results'?'Recorded results will appear here after matches are completed. Check Schedule for published matches.':'The organizer will publish these details when they are ready. Check Overview for event information.',actions:`<button type="button" class="secondary" data-tournament-view="${view==='results'?'schedule':'home'}">${view==='results'?'View schedule':'Event overview'}</button>`})
- return '<h3 tabindex="-1">'+({draw:'Draw',schedule:'Schedule',results:'Results'})[view]+'</h3>'+(view==='schedule'?'<p class="league-finder-context">Published court assignments · '+html(e.timeZone||'Time zone not published')+'. Check the desk for live court calls.</p>':'')+(stages?competitionProgressHtml(t.format==='round_robin'?'Round-robin progress':'Groups & playoffs',d.matches.filter(match=>!!match.winner).length,d.matches.length):'')+(total?(view==='draw'?tournamentDrawRoundsHtml(d.matches,filters.round,knockout||stages):'')+tournamentMatchFiltersHtml(d.matches,view,filters,matches.length>0)+'<p class="tournament-filter-status" tabindex="-1" role="status" data-tournament-filter-status>'+matches.length+' of '+total+' '+(total===1?'match':'matches')+' · selected division</p>':'')+(matches.length?cards:empty)
+ return '<h3 tabindex="-1">'+({draw:'Draw',schedule:'Schedule',results:'Results'})[view]+'</h3>'+(view==='schedule'?'<p class="league-finder-context">Published court assignments · '+html(e.timeZone||d.root.details.timeZone||'Time zone not published')+'. '+(d.courtStatusAvailable===true?'Refresh to check court calls.':'Check the desk for live court calls.')+'</p>':'')+(stages?competitionProgressHtml(t.format==='round_robin'?'Round-robin progress':'Groups & playoffs',d.matches.filter(match=>!!match.winner).length,d.matches.length):'')+(total?(view==='draw'?tournamentDrawRoundsHtml(d.matches,filters.round,knockout||stages):'')+tournamentMatchFiltersHtml(d.matches,view,filters,matches.length>0)+'<p class="tournament-filter-status" tabindex="-1" role="status" data-tournament-filter-status>'+matches.length+' of '+total+' '+(total===1?'match':'matches')+' · selected division</p>':'')+(matches.length?cards:empty)
 
 }
 export function openTournaments(client:SupabaseClient,owner:string,current:()=>boolean,onClose:()=>void,send?:ScenarioSend,trigger?:HTMLElement,backLabel='← Competitions',initialTournament='',calendarEntry?:{divisionId?:string;matchId?:string}){
@@ -195,8 +188,9 @@ export function openTournaments(client:SupabaseClient,owner:string,current:()=>b
   const compactDetail=!!selected&&view!=='home'&&!entrant
   const drawFocused=view==='draw'&&drawTrail.length>0&&!entrant
   const stageDraw=view==='draw'&&!entrant&&!!d?.active&&['round_robin','group_playoffs'].includes(d.active.format)
+  const compactMatchContext=stageDraw||view==='schedule'&&!entrant&&!!d?.active
   const drawContext=d?.root.name&&d.root.name!==t?.name?[d.root.name,t?.name].filter(Boolean).join(' · '):t?.name||'Tournament'
-  const stageContext=stageDraw?'<div class="tournament-entrant-context tournament-bracket-context tournament-stage-context">'+(d?.root.name&&d.root.name!==t?.name?'<p>'+html(d.root.name)+'</p>':'')+'<h2 tabindex="-1">'+html(t?.name||'Tournament')+'</h2></div>':''
+  const stageContext=compactMatchContext?'<div class="tournament-entrant-context tournament-bracket-context tournament-stage-context">'+(d?.root.name&&d.root.name!==t?.name?'<p>'+html(d.root.name)+'</p>':'')+'<h2 tabindex="-1">'+html(t?.name||'Tournament')+'</h2>'+(view==='schedule'&&(t?.location||d?.root.location)?'<p>Venue · '+html(t?.location||d?.root.location||'')+'</p>':'')+'</div>':''
   if(d&&matchReturn&&view==='schedule')showFullSchedule=!filterTournamentMatches(d.matches,'schedule',filters).some(match=>match.id===matchReturn!.id)
   const matchFilters=view==='schedule'&&showFullSchedule?emptyTournamentMatchFilters():filters
   const toolbar=`<header class="competition-header${entrant?' competition-history-toolbar':compactDetail?' competition-header-compact':''}">
@@ -204,9 +198,9 @@ export function openTournaments(client:SupabaseClient,owner:string,current:()=>b
    ${entryAvailable&&compactDetail?competitionEntryActionHtml('tournament',true):''}
    <button type="button" class="secondary" data-tournament-refresh aria-label="Refresh tournaments" ${busy?'disabled':''}>Refresh</button>
   </header>`
-  dialog.innerHTML=toolbar+(stageDraw?stageContext:entrant||drawFocused?'<p class="tournament-entrant-context'+(drawFocused?' tournament-bracket-context':'')+'">'+html(drawFocused?drawContext:t?.name||'Tournament')+'</p>':selected?'<div class="competition-hero'+(compactDetail?' competition-hero-compact':'')+'"><small>'+html(t?(t.isEvent?'TiQ tournament event':t.entrantType==='teams'?'TiQ team tournament':'TiQ player tournament'):'TiQ tournaments')+'</small><h2 tabindex="-1">'+html(t?.name||'Tournaments')+'</h2>'+(t?'<p>'+html([formatTournamentEventDate(t.date,true),t.location,status(t)].filter(Boolean).join(' · '))+'</p>':'')+'</div>':'')+
+  dialog.innerHTML=toolbar+(compactMatchContext?stageContext:entrant||drawFocused?'<p class="tournament-entrant-context'+(drawFocused?' tournament-bracket-context':'')+'">'+html(drawFocused?drawContext:t?.name||'Tournament')+'</p>':selected?'<div class="competition-hero'+(compactDetail?' competition-hero-compact':'')+'"><small>'+html(t?(t.isEvent?'TiQ tournament event':t.entrantType==='teams'?'TiQ team tournament':'TiQ player tournament'):'TiQ tournaments')+'</small><h2 tabindex="-1">'+html(t?.name||'Tournaments')+'</h2>'+(t?'<p>'+html([formatTournamentEventDate(t.date,true),t.location,status(t)].filter(Boolean).join(' · '))+'</p>':'')+'</div>':'')+
    (!selected?competitionDirectoryHtml('tournament',query,busy,{count:snapshot?.tournaments.length,controls:firstPartyBuild?'<button type="button" class="secondary competition-entry-open" data-tournament-draft-open '+(busy?'disabled':'')+'>Tournament Desk</button>':''})+(snapshot&&!noMatches?tournamentCardsHtml(snapshot.tournaments)+(snapshot.more?'<p>Showing up to 20 recently updated tournaments. Search by name to narrow the list.</p>':''):''):
-   d?(d.active&&!entrant?'<nav class="competition-tabs" aria-label="Tournament views">'+(['home','draw','schedule','results',...(d.standings.length?['standings']:[])] as View[]).map(v=>'<button type="button" class="secondary" data-tournament-view="'+v+'" aria-pressed="'+(view===v)+'">'+({home:'Overview',draw:'Draw',schedule:'Schedule',results:'Results',standings:'Standings'})[v]+'</button>').join('')+'</nav>'+(entryAvailable&&!compactDetail?competitionEntryActionHtml('tournament'):''):'')+'<div data-tournament-content>'+(entrant?tournamentEntrantDetailHtml(d,entrant):tournamentDetailHtml(d,view,matchFilters,standingFilters,view==='draw'?drawTrail.at(-1)?.targetId:''))+'</div>':'')+
+    d?(d.active&&!entrant?'<nav class="competition-tabs" aria-label="Tournament views">'+(['home','draw','schedule','results',...(d.standings.length?['standings']:[])] as View[]).map(v=>'<button type="button" class="secondary" data-tournament-view="'+v+'" aria-pressed="'+(view===v)+'">'+({home:'Overview',draw:'Draw',schedule:'Schedule',results:'Results',standings:'Standings'})[v]+'</button>').join('')+'</nav>'+(entryAvailable&&!compactDetail?competitionEntryActionHtml('tournament'):''):'')+'<div data-tournament-content class="'+(view==='schedule'&&!entrant?'tournament-schedule-view':'')+'">'+(entrant?tournamentEntrantDetailHtml(d,entrant):tournamentDetailHtml(d,view,matchFilters,standingFilters,view==='draw'?drawTrail.at(-1)?.targetId:''))+'</div>':'')+
    competitionLoadNoticeHtml('tournament',notice,busy)+(snapshot?'<p class="competition-checked">Checked '+html(new Date(snapshot.checkedAt).toLocaleString())+' · refresh for changes.</p>':'')
   dialog.querySelector('[data-tournament-entry]')?.addEventListener('click',e=>{if(!active()||busy||entrant||!snapshot?.detail?.active||child?.isOpen())return;const detail=snapshot.detail;child=openTournamentEntry(client,owner,active,detail.root.isEvent?detail.root.id:'',detail.active!.id,()=>{child=null},send,e.currentTarget instanceof HTMLElement?e.currentTarget:undefined,{allowCalendar:!calendarEntry})})
   const draftOpener=dialog.querySelector<HTMLButtonElement>('[data-tournament-draft-open]')

@@ -3,18 +3,16 @@ import {formatTournamentEventDate,formatTournamentEventTime} from '../../lib/tou
 import {tennisMatchScoreText} from '../../lib/tennis-match-result'
 import {competitionOutcomeHtml,competitionScheduleHtml,competitionScheduleJumpHtml} from './competition-match-card'
 import {html} from './match-details'
-import {tournamentCourtLabel,tournamentDrawRoundLabel,tournamentScheduleDay,tournamentScheduleTime,tournamentViewMatches} from './tournament-match-filters'
+import {tournamentDrawRoundLabel,tournamentViewMatches} from './tournament-match-filters'
+import {tournamentMatchPresentation} from './tournament-match-presentation'
 
 type MatchContext={earlier?:string;next?:string;waitingLabel?:string}
 export function tournamentDrawMatchHtml(match:TournamentMatch,zone:string,header:string,context:MatchContext={}){
- const court=tournamentCourtLabel(match.court)
- const scheduled=!!(tournamentScheduleDay(match)&&tournamentScheduleTime(match.time)&&court)
- const state=match.winner?'recorded':match.ready===false?'waiting':scheduled&&match.courtStatus==='on_court'?'on-court':scheduled&&match.courtStatus==='called'?'called':scheduled?'scheduled':'unscheduled'
- const label={recorded:'Result recorded','on-court':'On court',called:'Called to court',waiting:context.waitingLabel||'Waiting for earlier match',scheduled:'Scheduled',unscheduled:'Awaiting schedule'}[state]
+ const {day,time,court,state,label}=tournamentMatchPresentation(match,context.waitingLabel||'Waiting for earlier match')
  const pairing=`${match.a} vs ${match.b}`
  const contender=(name:string)=>`<span class="competition-contender" data-bracket-winner="${!!match.winner&&match.winner===name}"><span>${html(name)}</span>${match.winner===name&&name?'<small>Winner</small>':''}</span>`
  const score=match.winner?tennisMatchScoreText(match.score,match.outcome)||'Score not recorded':''
- const slot=[match.date?formatTournamentEventDate(match.date,true):'',match.time?formatTournamentEventTime(match.time):'',court].filter(Boolean).join(' · ')
+ const slot=[day?formatTournamentEventDate(day,true):'',time?formatTournamentEventTime(time):'',court].filter(Boolean).join(' · ')
  return `<div class="tournament-bracket-branch">
   ${context.earlier||''}
   <article class="competition-fixture tournament-match-card tournament-draw-match tournament-bracket-match" data-competition-draw-match="${html(match.id)}" data-bracket-state="${state}">
@@ -26,7 +24,7 @@ export function tournamentDrawMatchHtml(match:TournamentMatch,zone:string,header
    <details class="tournament-bracket-details" data-bracket-details="${html(match.id)}">
     <summary aria-label="Match details for ${html(pairing)}"><span>Match details</span><span aria-hidden="true">⌄</span></summary>
     <div class="tournament-bracket-details-body">
-     ${competitionScheduleHtml(match.date?formatTournamentEventDate(match.date,true):'Date not published',match.time?formatTournamentEventTime(match.time):'Time not published',court||'Court not published','Court')}
+     ${competitionScheduleHtml(day?formatTournamentEventDate(day,true):'Date not published',time?formatTournamentEventTime(time):'Time not published',court||'Court not published','Court')}
      <p class="tournament-bracket-zone">${html(zone||'Time zone not published')}</p>
      ${match.winner?competitionOutcomeHtml('Winner',match.winner,tennisMatchScoreText(match.score,match.outcome)||undefined,match.outcome):''}
     </div>
