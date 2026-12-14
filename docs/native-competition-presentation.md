@@ -20,6 +20,8 @@ Player and team standings share the record-card surface. Saved points, match rec
 
 Schedules group fixtures by their published day, with time and venue below the matchup and the saved status above it. No round number is inferred from a date. The readiness summary covers the filtered, loaded schedule: only confirmed/coordinator-set matches with a valid date, valid clock and nonempty location have confirmed details. Completed and cancelled fixtures remain visible with their states, but do not enter the outstanding-readiness denominator. Postponed fixtures retain the Awaiting a new date section. Partial schedules explicitly label the loaded sample.
 
+The shared match view uses compact heading, filter, progress and day spacing. Compact league context retains its metadata without pushing the first match and time/court below the initial ordinary-text phone view. The same match-view treatment applies in League Office. Browser verification starts with a fresh bundled build so its styles match CI.
+
 All filters, team/player evidence links, calendar handoffs, current-account checks and existing actions remain. No request, polling, write, permission, API deployment or migration is added.
 
 ## Verification and availability

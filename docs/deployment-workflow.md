@@ -33,6 +33,8 @@ Local CI listing retains all **416** previous tournament executions and adds **f
 
 No API deployment, migration, cloud check or native upload was started for this batch. TestFlight **399** and Apple's public review selection are unchanged. Evidence: `output/competition-stages-20261214/`.
 
+The first hosted candidate (`dc93b26511eced6c8542d230550ba9740c6fdb0e`, run 49345475002) found six league viewport failures after its fresh bundle preparation: the new readiness summary pushed the first match or its time/court below the initial phone view. Release stopped before signing/upload, and the remaining jobs were cancelled. The correction scopes compact finder/progress/day spacing to the shared league match view and tightens the existing compact league header; all information and viewport assertions remain. Local browser verification now explicitly follows `npm run build:bundled --prefix mobile`, matching the CI fixture preparation. Initial local evidence and the failed hosted log are retained; the corrected source must complete a fresh twenty-gate run before signing. Follow-up evidence: `output/competition-stages-phone-fix-20261214/`.
+
 ### TestFlight 399: connected tournament draws
 
 Build **399** is installable in **T1 / TenAceIQ Internal**, with Nathan enrolled and beta notes saved. Native source `76d66e45ac01e32d68120eae913b6283557141b3` passed all **20 release gates** on [run 49178638128](https://github.com/TNM91/tennis-data/actions/runs/49178638128), including **7,153 tests in 1,182 files**, lint/typechecking and the production build. Completed logs confirm all **416 tournament executions** across sixteen invocations. The signed **iphoneos27.2** App Store package matches all **17 frozen reference files** and canonical brand assets.
