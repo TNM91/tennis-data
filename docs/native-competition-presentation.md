@@ -1,6 +1,6 @@
 # Native competition presentation
 
-The next native batch extends the TestFlight 399 match surface to round-robin and group-playoff draws, tournament standings, league standings and league match days. It uses the shared navy court inlay, white names and records, royal selection, muted ordinary borders and lime recorded-winner/progress accents. Canonical brand artwork is unchanged.
+TestFlight 400 extends the TestFlight 399 match surface to round-robin and group-playoff draws, tournament standings, league standings and league match days. It uses the shared navy court inlay, white names and records, royal selection, muted ordinary borders and lime recorded-winner/progress accents. Canonical brand artwork is unchanged.
 
 ## Tournament draw and group records
 
@@ -32,4 +32,4 @@ All filters, team/player evidence links, calendar handoffs, current-account chec
 
 Focused unit, phone-flow and production-layout evidence is recorded under `output/competition-stages-20261214/`. Production layout checks use the minified renderer and exact built native CSS on Chromium/WebKit at 320px enlarged text, 390px normal text and tablet enlarged text. They check width, disclosure operation, touch targets, unbroken tab labels, cleared unavailable evidence and transparent group wrappers.
 
-This is prepared source for the next native batch. TestFlight 399 and Apple's selected public review build are unchanged. Run all twenty native release gates, verify the signed package and confirm the usual testing group before the next upload. Physical iPhone acceptance is separate from the browser checks.
+This shipped in TestFlight 400 after all twenty release gates passed. The signed package matches all seventeen frozen reference files, and T1 / TenAceIQ Internal is assigned. Apple's selected public review build is unchanged. Release evidence and the physical-device checklist are in `output/competition-stages-testflight-400-20261214-r4/`. Physical iPhone acceptance is separate from the browser checks.

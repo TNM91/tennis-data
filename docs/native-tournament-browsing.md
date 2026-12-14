@@ -12,7 +12,7 @@ Full-width **Match details** disclosures work with touch and keyboard, showing t
 
 ## Access and accuracy
 
-The next prepared batch extends the saved-match surface to round-robin and group-playoff draws, adds labelled group progress and grouped standings, and shares record cards with league standings and match-day schedules. Only single elimination exposes advancement links. See [Native competition presentation](native-competition-presentation.md) for scope, data meanings and verification. These changes are not yet in TestFlight 399; Apple's public review selection is unchanged.
+TestFlight 400 extends the saved-match surface to round-robin and group-playoff draws, adds labelled group progress and grouped standings, and shares record cards with league standings and match-day schedules. Only single elimination exposes advancement links. See [Native competition presentation](native-competition-presentation.md) for scope, data meanings and verification. These changes shipped in TestFlight 400 to T1 after all twenty release gates and signed-package checks passed; Apple's public review selection is unchanged.
 
 `GET /api/mobile/tournaments` uses the verified caller JWT and existing column grants/RLS. Both root events and selected divisions must be public and non-draft, including for organizer accounts. A child must belong to the exact selected event. Root visibility/version and the full selected draw are rechecked after dependent reads. No service role, migration, permission change, entry/contact read, registration write, notification, or personal rating/stat mutation is added.
 
