@@ -22,6 +22,8 @@ Schedules group fixtures by their published day, with time and venue below the m
 
 The shared match view uses compact heading, filter, progress and day spacing. Compact league context retains its metadata without pushing the first match and time/court below the initial ordinary-text phone view. The same match-view treatment applies in League Office. Browser verification starts with a fresh bundled build so its styles match CI.
 
+League subviews keep the league name, season, flight and season state in compact context; Overview retains the full league location, while each scheduled match shows its own published venue. The readiness bar shows both labelled counts without repeating a title and fraction. First-screen production checks also use 18px text and a wider fallback font to allow for different system font metrics.
+
 All filters, team/player evidence links, calendar handoffs, current-account checks and existing actions remain. No request, polling, write, permission, API deployment or migration is added.
 
 ## Verification and availability
