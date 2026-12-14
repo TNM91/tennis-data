@@ -23,6 +23,14 @@ TenAceIQ uses Vercel Git deployments and GitHub Actions checks.
 
 Treat the visual finish as part of each enhancement. Use the shared navy, royal blue, white and lime tokens, approved feature icons and canonical brand assets. Reuse the established surface, radius, spacing, control and court-inlay treatments. Lime identifies selected or recorded active states and important next actions; ordinary containers use the shared muted border. New tools must fit the existing app theme.
 
+### Prepared: tournament event-day court queue
+
+The division court queue now shares the rounded court-inlay match surface: distinct status/round, stacked opponents and labelled date, time and court. Call match, Start match and Record result lead their eligible cards; existing secondary actions remain visible. Court-action review uses the same surface around its frozen players, slot and time zone. Existing phase/check-in rules, filters, account checks, reviewed saves and result-return behavior remain in force. See [Native competition presentation](native-competition-presentation.md).
+
+This joins the Schedule batch for the next native release. TestFlight 400 remains the latest delivered build; Apple's current review is unchanged. No API deployment or migration is needed. Full native release gates and signed-package checks remain required before upload.
+
+Focused verification passed 34 unit cases, changed-file lint, full-project typechecking, 34 browser executions across Chromium/WebKit and 36 minified layout/review states. Coverage includes primary-action order, frozen court reviews, uncertain-save recovery, exact filtered returns, check-in blockers, played results and walkovers/retirements. The seventeen-file native reference changes only `app.js` and `premium-surfaces.css` from the Schedule batch. Evidence: `output/tournament-desk-polish-20261214/`; physical iPhone acceptance is separate. No CI inventory, allocation, retry, deadline or worker setting changed.
+
 ### Prepared: published tournament Schedule cards
 
 The tournament Schedule and Overview's Coming up preview now share the matchup-first court-inlay cards used by the updated draw and league views. Saved outcomes are separate from future schedules, and verified court calls use the same complete-slot rules as Draw. Partial assignments retain explicit missing details. Compact event/division/venue context and scoped Schedule spacing leave room for the first match's time and court without changing filters or return paths. See [Native competition presentation](native-competition-presentation.md).

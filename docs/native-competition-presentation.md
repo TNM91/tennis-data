@@ -28,6 +28,14 @@ League subviews keep the league name, season, flight and season state in compact
 
 All filters, team/player evidence links, calendar handoffs, current-account checks and existing actions remain. No request, polling, write, permission, API deployment or migration is added.
 
+## Prepared follow-up: tournament event-day queue
+
+The division court queue uses separate rounded court-inlay cards with a published round, status badge, stacked opponents and labelled date/time/court. Missing assignments stay explicit. The primary available court action comes first: Call match, Start match or Record result. Rescheduling, queue return and schedule confirmations remain visible alongside their existing eligibility rules. The court-action review uses the same surface and gives its reviewed court a clear label; frozen players, schedule and time zone remain unchanged during uncertain-save recovery.
+
+The queue still derives its state from `eventMatchPhase`, including check-in readiness and current side/slot-bound calls. Public Scheduled and organizer Ready to call retain their different requirements. Sorting, loaded counts, filters, reviewed saves, account checks, finished-result focus and request volume remain unchanged. Only the queue and court-action review receive the existing compact event heading; arrival and entry workflows keep their current presentation. This batch is prepared for the next native release, alongside the Schedule follow-up below, and is not part of TestFlight 400.
+
+Focused checks passed 34 unit cases, changed-file lint, full-project typechecking and 34 final-source browser executions across Chromium/WebKit. Journeys cover queue states, action order, reviewed/cancelled calls, lost receipts, detached controls, filtered returns, check-in blockers, played results and walkovers/retirements. The minified fixture with exact built native CSS passed 36 layout/review states across narrow phones, enlarged text, long doubles names, a wider font and tablet widths. All seventeen native reference files remain; only `app.js` and `premium-surfaces.css` differ from the prepared Schedule batch. Evidence and the future iPhone checklist: `output/tournament-desk-polish-20261214/`. Physical device acceptance and full native release gates remain outstanding until release.
+
 ## Prepared follow-up: tournament Schedule
 
 Schedule and the Overview's Coming up card share the matchup-first court-inlay surface. Each card puts its published round and state above the players, then gives time and court separate labelled columns. A recorded winner and score/outcome remain distinct from a future schedule; walkovers and retirements do not require a fabricated score.

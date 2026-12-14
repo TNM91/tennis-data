@@ -4550,3 +4550,32 @@ body.native-chat-conversation .chat-room-options-panel {
  .tournaments-dialog .tournament-schedule-card { background:Canvas;border-color:CanvasText; }
  .tournaments-dialog .tournament-schedule-card[data-tournament-schedule-state="on-court"] .competition-status { border-color:Highlight;color:Highlight; }
 }
+
+/* Event-day queue cards keep the matchup and the next court action together. */
+.event-day-dialog .tournament-desk-matches { display:grid;gap:12px; }
+.event-day-dialog .tournament-desk-matches>[data-desk-match] { gap:8px;padding:14px;border:1px solid var(--premium-line);border-radius:var(--premium-control-radius);background:var(--premium-court-inlay);box-shadow:inset 0 1px #e3f4ff0a; }
+.event-day-dialog .tournament-desk-matches>[data-desk-match][hidden] { display:none; }
+.event-day-dialog .tournament-desk-matches .fixture-heading { display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px 10px;margin:0; }
+.event-day-dialog .tournament-desk-matches .competition-date { min-inline-size:0;margin:0!important;font-size:.6875rem!important;line-height:1.4;overflow-wrap:anywhere; }
+.event-day-dialog .tournament-desk-matches .competition-phase { font-size:.6875rem;line-height:1.4; }
+.event-day-dialog .tournament-desk-matches h3.competition-opponents { display:grid;margin:0!important;gap:4px;font-size:1rem!important;line-height:1.4; }
+.event-day-dialog .tournament-desk-matches .competition-contender { font-size:1rem;font-weight:750;line-height:1.4; }
+.event-day-dialog .tournament-desk-matches .fixture-versus { color:var(--premium-copy);font-size:.6875rem;font-weight:500;line-height:1.4; }
+.event-day-dialog .tournament-desk-matches .fixture-schedule { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 12px;margin:2px 0 4px;padding:8px 0;border-block:1px solid var(--premium-line); }
+.event-day-dialog .tournament-desk-matches .fixture-schedule>p { display:grid;align-content:start;gap:4px;min-inline-size:0;margin:0!important; }
+.event-day-dialog .tournament-desk-matches .fixture-schedule-date { grid-column:1/-1; }
+.event-day-dialog .tournament-desk-matches .fixture-schedule-label { color:var(--premium-copy);font-size:.625rem;line-height:1.4; }
+.event-day-dialog .tournament-desk-matches .fixture-schedule>p>span:last-child { color:var(--premium-white);font-size:.875rem;font-weight:600;line-height:1.4;overflow-wrap:anywhere; }
+.event-day-dialog .tournament-desk-matches .fixture-schedule-time>span:last-child { color:var(--premium-ice);font-size:1rem;font-weight:750;font-variant-numeric:tabular-nums; }
+.event-day-dialog .tournament-desk-matches>[data-desk-match]>button { min-block-size:44px;margin:0!important;padding:10px 12px!important;font-size:.8125rem!important;line-height:1.4; }
+.event-day-dialog .tournament-desk-matches>[data-desk-match]>:is([data-desk-result],[data-desk-schedule],[data-desk-call]:not([data-state="queued"])) { border-color:color-mix(in srgb,var(--premium-lime) 58%,var(--premium-line));background:var(--premium-inset);color:var(--premium-white);font-weight:750; }
+.event-day-dialog .tournament-desk-matches [data-desk-result-summary] { padding-block:6px;color:var(--premium-white);font-size:.875rem;line-height:1.5;overflow-wrap:anywhere; }
+.event-day-dialog .tournament-court-review { min-inline-size:0;margin-block:14px;padding:16px;border:1px solid var(--premium-line);border-radius:var(--premium-control-radius);background:var(--premium-court-inlay); }
+.event-day-dialog .tournament-court-review>p { margin:0 0 10px!important;overflow-wrap:anywhere; }
+.event-day-dialog .tournament-court-review>p:first-child strong { color:var(--premium-white);font-size:1.125rem;line-height:1.4; }
+.event-day-dialog .tournament-court-review>.rating-context { color:var(--premium-copy);font-size:.8125rem;line-height:1.6; }
+.event-day-dialog .tournament-court-review .tournament-court-review-court { margin:0!important;padding-block-start:10px;border-block-start:1px solid var(--premium-line); }
+.event-day-dialog .tournament-court-review-court strong { color:var(--premium-ice);font-size:1.25rem;line-height:1.4; }
+@media(forced-colors:active) {
+ .event-day-dialog :is(.tournament-desk-matches>[data-desk-match],.tournament-court-review) { background:Canvas;border-color:CanvasText; }
+}

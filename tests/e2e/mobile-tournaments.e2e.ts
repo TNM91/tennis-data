@@ -844,7 +844,16 @@ test('competition operations: check-in desk checks a lost receipt without repeat
 for(const width of [320,390])test(`organizer tournament queue: status and search work together without requests at ${width}px`,async({page},info)=>{
  const {desk,filter,search}=await openOrganizerTournamentQueue(page,width),before=await organizerTournamentQueueTraffic(page)
  await expect(filter.getByRole('option')).toHaveText(['All matches (5)','Waiting (1)','Ready to call (1)','Called (1)','On court (1)','Finished (1)'])
- for(const phase of ['waiting','ready','called','on_court','finished']){await filter.selectOption(phase);await expect(desk.locator('[data-desk-row]:visible')).toHaveCount(1)}
+ for(const [phase,label]of [['waiting','Waiting'],['ready','Ready to call'],['called','Called'],['on_court','On court'],['finished','Finished']]){
+  await filter.selectOption(phase);const row=desk.locator('[data-desk-row]:visible');await expect(row).toHaveCount(1)
+  await expect(row.locator('.competition-phase')).toHaveText(label)
+  await expect(row.getByRole('heading')).toContainText('vs')
+  if(phase==='ready')await expect(row.locator(':scope > button').first()).toHaveText('Call match')
+  if(phase==='called')await expect(row.locator(':scope > button').first()).toHaveText('Start match')
+  if(phase==='on_court')await expect(row.locator(':scope > button').first()).toHaveText('Record result')
+  await expect(row.locator('.fixture-schedule-time')).toContainText('10:00 AM')
+  expect(await row.evaluate(e=>e.querySelector('.competition-opponents')!.getBoundingClientRect().bottom<=e.querySelector('.fixture-schedule')!.getBoundingClientRect().top)).toBe(true)
+ }
  await filter.selectOption('ready');await search.fill('Morgan');await expect(desk.locator('[data-desk-row]:visible')).toHaveCount(1)
  await filter.selectOption('called');await expect(desk.locator('[data-desk-row]:visible')).toHaveCount(0);await expect(desk.locator('[data-desk-empty]')).toBeVisible();await expect(desk.locator('[data-desk-filter-summary]')).toHaveText('Showing 0 of 5 matches.')
  await expect(desk.getByText('Division totals: 1 ready · 1 on court',{exact:true})).toBeVisible()
