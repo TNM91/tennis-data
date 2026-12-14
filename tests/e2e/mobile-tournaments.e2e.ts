@@ -548,6 +548,7 @@ for(const width of [320,390])test(`competition operations: needs attention entry
  expect(await readiness.evaluate(e=>e.scrollWidth<=e.clientWidth)).toBe(true)
  await revealTournamentControl(readiness.getByText('Filter entries',{exact:false}))
  await page.screenshot({path:info.outputPath(`entry-readiness-${width}.png`)})
+ await revealTournamentControl(readiness.getByText('Filter entries',{exact:false}))
  await readiness.getByText('Filter entries',{exact:false}).click();await readiness.getByLabel('Entry follow-up').selectOption('waitlist')
  await expect(readiness.locator('[data-entry-ready-row]')).toHaveCount(1)
  await expect(readiness).toContainText('Mixed doubles')
@@ -2106,6 +2107,7 @@ test('device back preserves the selected event before returning to leagues',asyn
 
 for(const width of [320,390]){
  test('find published matches locally by player, day and court at '+width+'px',async({page},info)=>{
+  multiStepJourney(page)
   await page.setViewportSize({width,height:844});const d=await division(page);await d.getByRole('button',{name:'Schedule',exact:true}).click()
   const calls=()=>page.evaluate(()=>(window as unknown as {tournamentFixture:{state:{calls:number}}}).tournamentFixture.state.calls),before=await calls()
   const filters=d.locator('.schedule-filters > summary')
@@ -2131,10 +2133,12 @@ for(const width of [320,390]){
   await filters.click();await d.getByLabel('Match day',{exact:true}).selectOption('2026-11-14');await d.getByLabel('Match court',{exact:true}).selectOption('2');await d.getByRole('button',{name:'Apply filters',exact:true}).click();await expect(d.locator('.competition-fixture')).toHaveCount(1);expect(await calls()).toBe(before)
   await page.addStyleTag({content:':root{font-size:22px!important}'});await bounded(page);await page.screenshot({path:info.outputPath('tournament-match-finder.png')})
   await expect(filters).toContainText('2 active')
+  await revealTournamentControl(filters)
   await filters.click()
   await expect(d.getByLabel('Match court',{exact:true})).toBeHidden()
   await expect(d.locator('.competition-fixture')).toHaveCount(1)
-  await d.getByRole('button',{name:'Results',exact:true}).click()
+  const results=d.getByRole('button',{name:'Results',exact:true})
+  await revealTournamentControl(results);await results.click()
   const resultFilters=d.locator('.results-filters > summary')
   await expect(resultFilters).toHaveText('Filter results')
   await resultFilters.click()
