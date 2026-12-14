@@ -6,6 +6,7 @@ import {competitionMatchGroupsHtml,competitionOpponentsHtml,competitionOutcomeHt
 import {competitionFiltersHtml,competitionMatchFilterEmptyHtml} from './competition-filters'
 import {html} from './match-details'
 import {matchDate} from './recent-results'
+import {competitionProgressHtml} from './competition-progress'
 
 export type LeagueMatchView='fixtures'|'results'
 export type LeagueMatchFilters={query:string;day:string;status:string}
@@ -61,8 +62,8 @@ export function leagueFixtureHtml(f:OfficeFixture,view:'standalone'|'day-group'|
  const grouped=view==='day-group'
  const schedule=f.status==='postponed'?'':competitionScheduleHtml(grouped?'':matchDate(f.date),time||'Time to be confirmed',f.facility||'Venue to be confirmed')
  if(grouped)return `<article class="competition-fixture competition-schedule-match" data-competition-schedule-match="${html(f.id)}">
-  ${schedule}<div class="fixture-heading">${status}</div>
-  ${competitionOpponentsHtml(f.a,f.b,'h5')}
+  <div class="fixture-heading">${status}</div>
+  ${competitionOpponentsHtml(f.a,f.b,'h5')}${schedule}
  </article>`
  return `<article class="competition-fixture">
   ${status}${schedule}
@@ -104,13 +105,18 @@ export function leagueMatchViewHtml(d:OfficeDetail,view:LeagueMatchView,filters:
  const results=schedule?[]:filterLeagueResults(d.results,filters)
  const count=fixtures.length+results.length
  const meetings=showNextMeeting?nextLeagueMeetings(d,results):undefined
+ const ready=(f:OfficeFixture)=>['confirmed','coordinator_set'].includes(f.status)&&!!leagueFixtureDay(f)&&!!fixtureClock(f.time)&&!!f.facility.trim()
+ const pending=fixtures.filter(f=>!['completed','cancelled'].includes(f.status))
+ const progress=schedule?competitionProgressHtml('Schedule shown'+(limited?' · loaded sample':''),pending.filter(ready).length,pending.length,'with confirmed details','need details or confirmation'):''
  const cards=schedule?competitionMatchGroupsHtml(fixtures,fixture=>fixture.status==='postponed'?'postponed':leagueFixtureDay(fixture),
-  day=>day==='postponed'?'Awaiting a new date':formatCalendarDay(day),f=>leagueFixtureHtml(f,'day-group')):results.map(r=>leagueResultHtml(r,d.league.format==='team',filters.query,meetings?.get(r.id))).join('')
+  day=>day==='postponed'?'Awaiting a new date':formatCalendarDay(day),f=>leagueFixtureHtml(f,'day-group'),
+  (_day,rows)=>'<p class="competition-day-readiness">'+rows.filter(ready).length+' with confirmed details'+(rows.some(f=>f.status==='completed')?' · '+rows.filter(f=>f.status==='completed').length+' completed':'')+(rows.some(f=>f.status==='cancelled')?' · '+rows.filter(f=>f.status==='cancelled').length+' cancelled':'')+'</p>',
+ ):results.map(r=>leagueResultHtml(r,d.league.format==='team',filters.query,meetings?.get(r.id))).join('')
  const noun=schedule?'matches':d.league.format==='team'?'team results':'player results'
  const empty=total
   ? competitionMatchFilterEmptyHtml(schedule?'schedule':'results')
   : competitionEmptyHtml({icon:schedule?'calendar':'leagues',title:schedule?'No matches scheduled yet':'No results saved yet',detail:schedule?'Refresh to check for new season records. Published match times and courts will appear here.':'Refresh to check for new season records. Results will appear here once recorded.'})
- return '<h3 tabindex="-1">'+(schedule?'Schedule':'Results')+'</h3><p class="league-finder-context">'+(schedule?'Times use '+html(d.league.timeZone)+'.'+(limited?' Latest 100 schedule entries. Earlier matches may be missing.':''):(limited?'Limited result/court sample; more records exist.':'Loaded recorded results, newest first.'))+'</p>'+finderHtml(d,view,filters,count>0||total===0)+'<p class="league-finder-summary" tabindex="-1" role="status" data-league-filter-summary>Showing '+count+' of '+total+' loaded '+noun+'.'+(limited?' Filters search this sample only.':'')+'</p>'+(count?cards:empty)
+ return '<h3 tabindex="-1">'+(schedule?'Schedule':'Results')+'</h3><p class="league-finder-context">'+(schedule?'Times use '+html(d.league.timeZone)+'.'+(limited?' Latest 100 schedule entries. Earlier matches may be missing.':''):(limited?'Limited result/court sample; more records exist.':'Loaded recorded results, newest first.'))+'</p>'+finderHtml(d,view,filters,count>0||total===0)+'<p class="league-finder-summary" tabindex="-1" role="status" data-league-filter-summary>Showing '+count+' of '+total+' loaded '+noun+'.'+(limited?' Filters search this sample only.':'')+'</p>'+progress+(count?cards:empty)
 }
 export function bindLeagueMatchFinder(host:HTMLElement,active:()=>boolean,apply:(filters:LeagueMatchFilters)=>void){
  host.querySelector<HTMLFormElement>('[data-league-match-finder]')?.addEventListener('submit',event=>{

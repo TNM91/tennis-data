@@ -23,13 +23,18 @@ export function tournamentStandingsHtml(d:TournamentDetail,filters:TournamentSta
  const rows=filterTournamentStandings(d.standings,filters)
  const activeCount=Number(Boolean(normalized(filters.query)))+Number(filters.group!==null)
  const finder=competitionFiltersHtml('standings',finderHtml(d.standings,filters),activeCount)
- const standings=rows.map(({standing:s,index})=>competitionStandingHtml({
+ const renderStanding=({standing:s,index}:typeof rows[number])=>competitionStandingHtml({
   kind:'tournament',position:index+1,name:s.name,group:s.group,record:`${s.wins} W · ${s.losses} L`,
   stats:`${s.gamesWon}–${s.gamesLost} games · ${s.gameDiff>0?'+':''}${s.gameDiff} differential`,
   metric:{value:s.played?s.winPct+'%':'—',label:'win rate'},
   actionAttributes:`data-tournament-entrant="${index}"`,
- })).join('')
- return heading+'<p class="league-finder-context">Tap an entry to see its matches. Set games exclude match-tiebreak points.</p>'+finder+'<p class="league-finder-summary" tabindex="-1" role="status" data-tournament-standings-status>Showing '+rows.length+' of '+d.standings.length+' published standings entries · selected division.</p>'+(standings?'<ol class="competition-standings tournament-standings" role="list">'+standings+'</ol>':competitionEmptyHtml({icon:'explore',title:'No entries fit these filters',detail:'Try another name or group, or show all published entrants in this division.',actions:'<button type="button" class="secondary" data-tournament-standings-clear>Show all entrants</button>'}))
+ })
+ // Keep the exact published row order and original indices, including unusual interleaved groups.
+ const groups:{name:string;rows:typeof rows}[]=[]
+ for(const row of rows){const previous=groups.at(-1);if(previous?.name===row.standing.group)previous.rows.push(row);else groups.push({name:row.standing.group,rows:[row]})}
+ const grouped=d.standings.some(row=>!!row.group)
+ const standings=groups.map(group=>`${grouped?`<section class="competition-standing-group" aria-label="${html(group.name||'No group')} standings"><div class="competition-standing-group-heading"><h4>${html(group.name||'No group')}</h4><small>${group.rows.length} ${group.rows.length===1?'entry':'entries'} shown</small></div>`:''}<ol class="competition-standings tournament-standings" role="list" aria-label="${html(group.name||'Division')} published standings">${group.rows.map(renderStanding).join('')}</ol>${grouped?'</section>':''}`).join('')
+ return heading+'<p class="league-finder-context">Tap an entry to see its matches. Published order is preserved, including equal records. Set games exclude match-tiebreak points.</p>'+finder+'<p class="league-finder-summary" tabindex="-1" role="status" data-tournament-standings-status>Showing '+rows.length+' of '+d.standings.length+' published standings entries · selected division.</p>'+(standings||competitionEmptyHtml({icon:'explore',title:'No entries fit these filters',detail:'Try another name or group, or show all published entrants in this division.',actions:'<button type="button" class="secondary" data-tournament-standings-clear>Show all entrants</button>'}))
 }
 export function bindTournamentStandingsFinder(host:HTMLElement,active:()=>boolean,apply:(filters:TournamentStandingFilters)=>void){
  host.querySelector<HTMLFormElement>('[data-tournament-standings-finder]')?.addEventListener('submit',event=>{

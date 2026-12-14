@@ -85,6 +85,6 @@ describe('published knockout connections',()=>{
  it.each(['round_robin','group_playoffs'])('preserves %s draw presentation without assigning knockout relationships',format=>{
   const d=tournamentSnapshot('event-one','division-one').detail!;d.active!.format=format
   const output=tournamentDetailHtml(d,'draw')
-  expect(output).not.toContain('data-bracket-');expect(output).toContain('data-competition-draw-match="r1-m2"')
+  expect(output).not.toContain('data-bracket-jump-');expect(output).not.toContain('data-bracket-next=');expect(output).not.toContain('data-bracket-feeder=');expect(output).toContain('data-competition-draw-match="r1-m2"');expect(output).toContain('data-bracket-details=')
  })
 })

@@ -57,7 +57,7 @@ export function focusCalendarCompetitionMatch(host:HTMLElement,id:string,heading
  notice.focus()
 }
 
-export function competitionMatchGroupsHtml<T>(rows:T[],groupBy:(row:T)=>string,labelFor:(key:string)=>string,renderMatch:(row:T)=>string) {
+export function competitionMatchGroupsHtml<T>(rows:T[],groupBy:(row:T)=>string,labelFor:(key:string)=>string,renderMatch:(row:T)=>string,summary?:(key:string,rows:T[])=>string) {
  const groups=new Map<string,T[]>()
  for(const row of rows){
   const key=groupBy(row),group=groups.get(key)||[]
@@ -66,6 +66,7 @@ export function competitionMatchGroupsHtml<T>(rows:T[],groupBy:(row:T)=>string,l
  }
  return `<div class="competition-match-groups">${[...groups].map(([key,group])=>`<section class="competition-match-group">
   <div class="competition-match-group-heading"><h4>${html(labelFor(key))}</h4><small>${group.length} ${group.length===1?'match':'matches'}</small></div>
+  ${summary?.(key,group)||''}
   ${group.map(renderMatch).join('')}
  </section>`).join('')}</div>`
 }

@@ -299,6 +299,15 @@ const send:ScenarioSend=async o=>{
     if(mode.includes('history')&&state.prependStanding){d.standings.unshift(...Array.from({length:20},(_,i)=>({...unplayed,name:'New entry '+i})));d.entrants+=20}
    }
   }
+  if(mode.startsWith('stage-')&&s.detail?.active){
+   const d=s.detail,format=mode.includes('pools')?'group_playoffs':'round_robin'
+   const entrants=['Alex Ace','Casey Court','Jordan Serve','Morgan Spin','Taylor Net','Drew Return'].map((name,i)=>mode.includes('long')?name+' / Partner '+i+' '+('Championship'.repeat(6)):name)
+   const initial=nativeTournamentDraw({format,entrants,results:{},schedule:{}}),first=initial.matches[0]
+   const schedule=Object.fromEntries(initial.matches.map((match,i)=>[match.id,{date:'2026-12-20',time:'09:00',court:String(i%4+1)}]))
+   const results=first?{[first.id]:{winner:state.bracketChanged?first.b:first.a,sideA:first.a,sideB:first.b,score:state.bracketChanged?'4-6, 3-6':'6-4, 6-3'}}:{}
+   Object.assign(d.active!,{format,formatLabel:format==='group_playoffs'?'Groups & playoffs':'Round robin'})
+   Object.assign(d,nativeTournamentDraw({format,entrants,results,schedule}))
+  }
   if(mode==='entrant-history'&&s.detail?.active){
    const d=s.detail,first=d.matches[0];d.entrants=11
    d.matches.push(...Array.from({length:8},(_,index)=>({...first,id:'history-match-'+index,b:'Opponent '+(index+1),label:'Round '+(index+3),round:index+3})))
