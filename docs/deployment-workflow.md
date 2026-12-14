@@ -23,6 +23,14 @@ TenAceIQ uses Vercel Git deployments and GitHub Actions checks.
 
 Treat the visual finish as part of each enhancement. Use the shared navy, royal blue, white and lime tokens, approved feature icons and canonical brand assets. Reuse the established surface, radius, spacing, control and court-inlay treatments. Lime identifies selected or recorded active states and important next actions; ordinary containers use the shared muted border. New tools must fit the existing app theme.
 
+### Prepared: league score follow-ups
+
+Needs attention now shares the court-inlay match cards: separate status, opponents, date, time and venue; full-width phone venues; and grouped correction feedback. View match or Open scorecard leads each card, followed by reminders and any eligible postponement. Saved order, filters, exact returns, role checks, reminder cooldowns and request counts remain unchanged. See [Native competition presentation](native-competition-presentation.md).
+
+This joins the prepared tournament Schedule and court-queue changes. TestFlight 400 remains the latest delivered build and Apple's current review is unchanged. No API deployment or migration is needed. Full native release gates and signed-package checks are required before upload.
+
+Focused verification passed 31 unit cases, changed-file lint, full-project typechecking, 30 final-source Chromium/WebKit journeys and 18 minified component/built-CSS layout states. Checks preserve exact filtered scorecard returns, reminder cooldowns, lost-response recovery and account restrictions. Venue text uses full phone width after a visual review with long names and enlarged text. The seventeen-file native reference changes only `app.js` and `premium-surfaces.css` from the court-queue batch. Evidence: `output/league-followup-polish-20261214/`; physical iPhone acceptance is separate. No CI inventory, allocation, retry, deadline or worker setting changed.
+
 ### Prepared: tournament event-day court queue
 
 The division court queue now shares the rounded court-inlay match surface: distinct status/round, stacked opponents and labelled date, time and court. Call match, Start match and Record result lead their eligible cards; existing secondary actions remain visible. Court-action review uses the same surface around its frozen players, slot and time zone. Existing phase/check-in rules, filters, account checks, reviewed saves and result-return behavior remain in force. See [Native competition presentation](native-competition-presentation.md).

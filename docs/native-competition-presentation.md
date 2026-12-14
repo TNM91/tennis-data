@@ -28,6 +28,14 @@ League subviews keep the league name, season, flight and season state in compact
 
 All filters, team/player evidence links, calendar handoffs, current-account checks and existing actions remain. No request, polling, write, permission, API deployment or migration is added.
 
+## Prepared follow-up: league score follow-ups
+
+League Needs attention cards share the rounded court-inlay surface, with a distinct missing-score/correction badge, stacked opponents and separate Date, Time and Venue fields. Phone venues use the full card width so long facility names remain readable with enlarged text. Correction notes retain the returned time and escaped note text, grouped by a quiet royal accent. Missing time or venue details remain explicit.
+
+View match or Open scorecard is the first action. Reminders remain visible beneath it, and eligible postponement stays last. Existing oldest-first order, loaded counts, IDs, filters, exact scorecard/schedule returns, role checks, reminder delivery/cooldowns and revision-bound requests remain unchanged. The reminder's existing status container is retained. This joins the tournament preparation batches for the next native release; it is not part of TestFlight 400.
+
+Focused checks passed 31 unit cases, changed-file lint, full-project typechecking and 30 final-source Chromium/WebKit journeys covering search/status filters, correction approval/return, reminder cooldowns, lost replies and removed access. The minified component with exact built native CSS passed 18 layout states covering narrow phones, long names/venues, enlarged text, a wider font, tablet widths, partial details and cooldowns. Long phone venues use the full card width. All seventeen native reference files remain; only `app.js` and `premium-surfaces.css` differ from the prepared court-queue batch. Evidence and the future iPhone checklist: `output/league-followup-polish-20261214/`. Physical iPhone acceptance and full native release gates remain separate.
+
 ## Prepared follow-up: tournament event-day queue
 
 The division court queue uses separate rounded court-inlay cards with a published round, status badge, stacked opponents and labelled date/time/court. Missing assignments stay explicit. The primary available court action comes first: Call match, Start match or Record result. Rescheduling, queue return and schedule confirmations remain visible alongside their existing eligibility rules. The court-action review uses the same surface and gives its reviewed court a clear label; frozen players, schedule and time zone remain unchanged during uncertain-save recovery.

@@ -5,7 +5,7 @@ import { formatCaptainPracticeTime } from '../../lib/captain-practice-invite'
 import { readReminderTime, type LeagueAttentionRow } from '../../lib/native-league-attention-contract'
 import type { OfficeFixture } from '../../lib/native-league-office-contract'
 import { scenarioOwner, type ScenarioSend } from './captain-scenarios-data'
-import { competitionOpponentsHtml, competitionScheduleJumpHtml } from './competition-match-card'
+import { competitionOpponentsHtml, competitionScheduleHtml, competitionScheduleJumpHtml } from './competition-match-card'
 import { html } from './match-details'
 
 const needsCorrection = (row: LeagueAttentionRow) => row.revision !== null
@@ -94,7 +94,6 @@ export function leagueAttentionHtml(rows: LeagueAttentionRow[], fixtures: Readon
   const cards = available.flatMap(row => {
     const fixture = fixtures.get(row.id)
     if (!fixture) return []
-    const match = [formatCalendarDay(fixture.date), formatCaptainPracticeTime(fixture.time.slice(0, 5)), fixture.facility].filter(Boolean).join(' · ')
     const kind = needsCorrection(row) ? 'corrections' : 'missing'
     const names = searchText(`${fixture.a} ${fixture.b}`)
     const hidden = (filter !== 'all' && filter !== kind) || !names.includes(needle)
@@ -102,12 +101,12 @@ export function leagueAttentionHtml(rows: LeagueAttentionRow[], fixtures: Readon
     return [`<li data-attention-kind="${kind}" data-attention-search="${html(names)}" ${hidden ? 'hidden' : ''}><article class="competition-fixture competition-attention-card">
       <p class="competition-attention-reason">${reasonLabel(row)}</p>
       ${competitionOpponentsHtml(fixture.a, fixture.b)}
-      <p class="fixture-schedule-date">${html(match)}</p>
-      ${needsCorrection(row) ? `<p class="competition-attention-note"><small>Returned ${html(reminderTime(row.since, timeZone))}</small>${html(row.note)}</p>` : ''}
+      ${competitionScheduleHtml(formatCalendarDay(fixture.date), formatCaptainPracticeTime(fixture.time.slice(0, 5)) || 'Time to be confirmed', fixture.facility.trim() ? fixture.facility : 'Venue to be confirmed', 'Venue')}
+      ${needsCorrection(row) ? `<p class="competition-attention-note"><small>Returned ${html(reminderTime(row.since, timeZone))}</small><span>${html(row.note)}</span></p>` : ''}
       <div class="competition-attention-controls">
-        ${leagueScoreReminderHtml(row, fixture, timeZone)}
         ${needsCorrection(row) ? `<button type="button" class="secondary" data-attention-scorecard="${html(row.id)}">Open scorecard<span class="sr-only"> for ${html(fixture.a)} vs ${html(fixture.b)}</span></button>` :
           competitionScheduleJumpHtml(row.id, `${fixture.a} vs ${fixture.b}`, 'View match')}
+        ${leagueScoreReminderHtml(row, fixture, timeZone)}
         ${canPostpone && !needsCorrection(row) && fixture.status !== 'completed' ? `<button type="button" class="secondary" data-competition-postpone="${html(row.id)}">Postpone match<span class="sr-only"> ${html(fixture.a)} vs ${html(fixture.b)}</span></button>` : ''}
       </div>
     </article></li>`]
