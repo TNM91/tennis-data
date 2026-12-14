@@ -1915,7 +1915,7 @@ test('tournament overview jumps to the upcoming court in the selected division',
  await expect(jump).toHaveCount(1)
  await expect(jump.locator('..')).toContainText('Court 1')
  await expect(jump.locator('..').locator('.competition-status')).toHaveText('Scheduled')
- await expect(jump.locator('..').locator('.fixture-schedule-date')).toContainText('Nov 15, 2026')
+ await expect(jump.locator('..').locator('.fixture-schedule-date > span:last-child')).toHaveText('Sunday, November 15')
  await expect(dialog.getByRole('button',{name:/^View in schedule for Alex Ace vs Casey Court/})).toHaveCount(0)
  const schedule=dialog.getByRole('button',{name:'Schedule',exact:true})
  const match=dialog.locator('[data-competition-schedule-match="r2-m1"]')
