@@ -1035,7 +1035,9 @@ test('queue scheduling: a confirmed save updates only the selected match and ref
  const {desk,row,filter,search,button,editor}=await openQueueSchedule(page,390,true);await button.click();await editor.getByLabel('Start time').fill('11:00');await editor.getByLabel('Court',{exact:true}).fill('Court 2');await editor.getByRole('button',{name:'Save time and court',exact:true}).click()
  await expect(editor).toHaveCount(0);await expect(filter).toBeFocused();await expect(filter).toHaveValue('waiting');await expect(search).toHaveValue('Riley');await expect(desk.locator('[data-desk-empty]')).toBeVisible()
  const traffic=await queueScheduleTraffic(page);expect(traffic.writes).toHaveLength(1);expect(traffic.writes[0]).toMatchObject({action:'slot',match:'r1-m2',slot:{date:'2099-12-12',time:'11:00',court:'Court 2'}});expect(traffic.deskWrites).toEqual([])
- await desk.getByRole('button',{name:'Clear filters',exact:true}).click();await expect(row.getByRole('button',{name:'Call match',exact:true})).toBeVisible();await expect(row).toContainText('11:00 AM · Court 2');await expect(row.locator('[data-desk-schedule]')).toHaveCount(0);await expect(desk.locator('[data-desk-match="r1-m1"]')).toContainText('10:00 AM · Court 1')
+ await desk.getByRole('button',{name:'Clear filters',exact:true}).click();await expect(row.getByRole('button',{name:'Call match',exact:true})).toBeVisible()
+ await expect(row.locator('.fixture-schedule-time > span:last-child')).toHaveText('11:00 AM');await expect(row.locator('.fixture-location > span:last-child')).toHaveText('Court 2');await expect(row.locator('[data-desk-schedule]')).toHaveCount(0)
+ const other=desk.locator('[data-desk-match="r1-m1"]');await expect(other.locator('.fixture-schedule-time > span:last-child')).toHaveText('10:00 AM');await expect(other.locator('.fixture-location > span:last-child')).toHaveText('Court 1')
 })
 
 test('queue scheduling: unfinished fields retain the existing Back and refresh discard protection',async({page})=>{
@@ -1055,7 +1057,8 @@ for(const change of ['assigned','removed'])test(`queue scheduling: a ${change} m
 
 test('queue scheduling: conflicts preserve the draft and an uncertain save retries only the same intent',async({page})=>{
  const {button,editor,row}=await openQueueSchedule(page);await change(page,{losePlanReply:true});await button.click();await editor.getByLabel('Start time').fill('11:00');await editor.getByLabel('Court',{exact:true}).fill('Court 9');await editor.getByRole('button',{name:'Save time and court',exact:true}).click();await expect(editor.getByRole('alert')).toContainText('already booked');await expect(editor.getByLabel('Court',{exact:true})).toHaveValue('Court 9')
- await editor.getByLabel('Court',{exact:true}).fill('Court 2');await editor.getByRole('button',{name:'Save time and court',exact:true}).click();await expect(editor.getByRole('alert')).toContainText('Couldn’t confirm the save');await expect(editor.getByRole('button',{name:'Refresh',exact:true})).toBeDisabled();await editor.getByRole('button',{name:'Retry save',exact:true}).click();await expect(editor).toHaveCount(0);await expect(row).toContainText('11:00 AM · Court 2')
+ await editor.getByLabel('Court',{exact:true}).fill('Court 2');await editor.getByRole('button',{name:'Save time and court',exact:true}).click();await expect(editor.getByRole('alert')).toContainText('Couldn’t confirm the save');await expect(editor.getByRole('button',{name:'Refresh',exact:true})).toBeDisabled();await editor.getByRole('button',{name:'Retry save',exact:true}).click();await expect(editor).toHaveCount(0)
+ await expect(row.locator('.fixture-schedule-time > span:last-child')).toHaveText('11:00 AM');await expect(row.locator('.fixture-location > span:last-child')).toHaveText('Court 2')
  const writes=(await queueScheduleTraffic(page)).writes;expect(writes).toHaveLength(3);expect(writes[1]).toEqual(writes[2]);expect(writes[1]).toMatchObject({match:'r1-m2'})
 })
 
