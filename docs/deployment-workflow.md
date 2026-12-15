@@ -23,6 +23,40 @@ TenAceIQ uses Vercel Git deployments and GitHub Actions checks.
 
 Treat the visual finish as part of each enhancement. Use the shared navy, royal blue, white and lime tokens, approved feature icons and canonical brand assets. Keep typography, radius, spacing and controls consistent while choosing tennis details for the task: scoreboards for records, fine sideline accents for schedules, a restrained net detail for draws and quiet surfaces for forms. Reserve the court inlay for selected navigation and featured actions; do not apply the same watermark to every card. Lime identifies selected or recorded active states and important next actions; ordinary containers use the shared muted border. See [Native surface design](native-surface-design.md).
 
+### Prepared: team match editor
+
+Next match now has an approved calendar emblem, navy sheet finish and clear
+team/league context. Matchup, When and Where fieldsets organize the editor
+without adding colored panels. Date shortcuts and last-time/venue reuse stay
+secondary; Save remains in normal scroll flow. Existing labels, date/time
+handling, notices, save/retry identity, permissions, focus/return paths and
+calendar exports are unchanged. The result sheet and shared match-summary
+helper are unchanged. No API or database migration is needed.
+
+The existing editor journey covers empty/filled fields at 320/390/430px with
+16/22/32px root text, transparent groups, 44px controls, reachable Save and
+cancel without a write. Phone screenshots cover normal/enlarged 320/390px
+layouts. Test descriptors, workers, retries, deadlines and CI allocations
+remain unchanged. Physical iPhone/VoiceOver acceptance is separate.
+
+Prepared for the next native release; **402** remains the latest delivered
+TestFlight build. Apple's selected public review is unchanged. Full native
+release gates and signed-package checks remain required before upload.
+Evidence: `output/team-match-editor-premium-20261215/`.
+
+Browser verification passed **18 unique Chromium/WebKit executions**: six
+editor/scheduling checks and twelve calendar/readiness/lineup handoffs. The
+editor covers **36 width/text/state combinations** across both engines, with
+sixteen phone previews saved. The seventeen-file native reference changes
+only `app.js` and `premium-surfaces.css`, retaining **313** earlier markers
+and adding eight editor markers. Three code/test files and all seventeen
+native files are captured before full verification for comparison afterward.
+
+Full local verification passed lint/typechecking, **7,198 tests in 1,186
+files**, extension syntax and the production build. Final code/native hashes
+match the captured candidate. Canonical artwork, the shared chat-sheet helper
+and shared match-summary function are unchanged.
+
 ### Prepared: chat practice and hitting plans
 
 Native private player/group chats give practice and hitting plans a quiet navy

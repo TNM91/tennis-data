@@ -98,3 +98,13 @@ phone width or enlarged text requires it, keep the club picker within the
 card, and keep every action in normal scroll flow. No repeated court watermark
 or new brand artwork is added. Evidence:
 `output/chat-plans-premium-20261215/`.
+
+Next match uses the same navy sheet finish with the approved calendar icon,
+a compact match heading and separate team/league context. Group scheduling
+fields under Matchup, When and Where using transparent fieldsets rather than
+stacked blue panels. Keep the venue time zone visible, date shortcuts quiet,
+and reuse-last actions beside their related fields. The Save action stays in
+normal scroll flow, with the existing re-reply notice visible when editing.
+Preserve native date/time sizing and allow shortcuts to wrap as text grows.
+This treatment is scoped to Next match; result sheets retain their own layout.
+Evidence: `output/team-match-editor-premium-20261215/`.

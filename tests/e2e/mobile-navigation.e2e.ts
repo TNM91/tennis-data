@@ -3103,13 +3103,26 @@ test('chat match editor fits empty and filled fields at narrow widths and larger
    })
    expect(layout,`${width}px, ${fontSize}px text, ${filled?'filled':'empty'} fields`).toMatchObject({outside:[]})
    expect(layout.scroll,`${width}px, ${fontSize}px text, ${filled?'filled':'empty'} fields`).toBeLessThanOrEqual(layout.width)
-   if(width===390&&fontSize===16)await dialog.screenshot({path:info.outputPath(filled?'chat-match-filled.png':'chat-match-empty.png')})
+   await expect(dialog).toHaveClass(/team-match-planning-sheet/)
+   for(const group of ['Matchup','When','Where'])await expect(dialog.getByRole('group',{name:group,exact:true})).toHaveCSS('background-color','rgba(0, 0, 0, 0)')
+   const targets=await dialog.locator('[data-match-form] :is(input,select,button)').evaluateAll(elements=>elements.map(el=>({name:el.getAttribute('name')||el.textContent,height:el.getBoundingClientRect().height,font:parseFloat(getComputedStyle(el).fontSize),field:el.matches('input,select')})))
+   for(const target of targets){expect(target.height,target.name??'Match control').toBeGreaterThanOrEqual(44);if(target.field)expect(target.font).toBeGreaterThanOrEqual(16)}
+   const save=dialog.getByRole('button',{name:'Save for team',exact:true})
+   await save.evaluate(el=>el.scrollIntoView({block:'center',inline:'nearest'}));await expect(save).toBeInViewport({ratio:1})
+   await dialog.evaluate(el=>{el.scrollTop=0})
+   if(width!==430&&fontSize!==32)await page.screenshot({path:info.outputPath(`team-match-editor-${filled?'filled':'empty'}-${width}-${fontSize}.png`)})
   }
  }
  await expect(dialog.getByLabel('Opponent')).toHaveValue('The Other Guys — Friday evening tennis')
  await expect(dialog.getByLabel('Match date')).toHaveValue('2030-06-09')
  await expect(dialog.getByLabel('Start time')).toHaveValue('18:30')
  await expect(dialog.getByLabel('Venue time zone')).toHaveValue('America/Los_Angeles')
+ await expect(dialog.getByLabel('Court or facility')).toHaveValue('Vetta Sports — Sunset Hills, outdoor courts 10 and 11')
+ await page.evaluate(()=>{document.documentElement.style.fontSize='16px'})
+ await dialog.getByRole('button',{name:'Cancel edit',exact:true}).click()
+ await expect(dialog.locator('[data-match-form]')).toHaveCount(0)
+ await expect(dialog.getByText('No upcoming match is scheduled.',{exact:true})).toBeVisible()
+ expect(await page.evaluate(()=>(window as unknown as {manualScheduleFixture:{writes:unknown[]}}).manualScheduleFixture.writes)).toEqual([])
 })
 
 test('first-party captains can share, correct, and remove their independent team’s next match',async({page})=>{

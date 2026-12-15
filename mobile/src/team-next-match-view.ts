@@ -23,6 +23,7 @@ import {privateCourtReviewNavigationHtml,privateLineupReview,privateLineupReview
 import {captainMatchStatus} from './captain-match-status'
 import {playerAssignmentSnapshot,playerAssignmentChanges,playerAssignmentUpdateHtml,type PlayerAssignmentUpdate} from './player-assignment-review'
 import './team-match-readiness.css'
+import websiteUi from '../generated/website-ui.json'
 
 export function nextMatchTime(match:ReviewedNextMatch){
  const start=eventCalendarStart(match.date,match.time,match.timeZone)
@@ -80,7 +81,7 @@ export function openTeamNextMatch(client:SupabaseClient,owner:string,room:TeamMa
   previousMatch?:ReviewedNextMatch;calendarSchedule?:TeamNextMatchSchedule;openResults?:(fixtureId?:string)=>void;focusSection?:TeamMatchSection
  }={}){
  const dialog=document.createElement('dialog')
- dialog.className='team-invite-dialog team-next-match-dialog'
+ dialog.className='team-invite-dialog team-next-match-dialog team-match-planning-sheet'
  dialog.setAttribute('aria-label','Next match')
  document.body.append(dialog)
  const localZone=Intl.DateTimeFormat().resolvedOptions().timeZone
@@ -769,9 +770,9 @@ export function openTeamNextMatch(client:SupabaseClient,owner:string,room:TeamMa
   }
   const uniqueReadinessActions=readinessActions.filter((action,index)=>readinessActions.findIndex(other=>other.key===action.key)===index)
   if(reusableVenue&&!zones.includes(reusableVenue.timeZone))zones.push(reusableVenue.timeZone)
-  dialog.innerHTML=`<header class="team-invite-heading"><h2 tabindex="-1">Next match</h2></header>
+  dialog.innerHTML=`<header class="team-invite-heading team-match-planning-heading"><span class="team-match-planning-symbol" aria-hidden="true">${websiteUi.icons.calendar}</span><div><span class="team-match-planning-eyebrow">MATCH DAY</span><h2 tabindex="-1">Next match</h2></div></header>
    ${needsRecheck?'<p class="rating-context" data-match-return-note role="note" aria-live="polite">'+html(returnNote)+'</p>':''}
-   <p>${html(room.teamName)} · ${html(teamLeagueLabel(room))}${room.flight?' · '+html(room.flight):''}</p>
+   <div class="team-match-planning-context"><strong>${html(room.teamName)}</strong><span>${html(teamLeagueLabel(room))}${room.flight?' · '+html(room.flight):''}</span></div>
    ${assignmentUpdate?playerAssignmentUpdateHtml(assignmentUpdate,nextMatchTime,!confirmationReview&&!busy):''}
    ${confirmationReceipt&&schedule?.nextMatch?`<div data-confirmation-receipt role="region" aria-label="Saved lineup response"><h3 tabindex="-1">${confirmationReceipt==='confirmed'?'Assignment confirmed':'Change requested'}</h3>
     <p>${confirmationReceipt==='confirmed'?'Your captain can see that you have checked this assignment.':'Your captain can see that you need a different court or partner.'}</p>
@@ -823,7 +824,10 @@ export function openTeamNextMatch(client:SupabaseClient,owner:string,room:TeamMa
      </fieldset>
      ${!busy&&!pendingLineup&&!lineupConflict&&!replacementTarget?'<button type="button" class="secondary" data-discard-lineup>Cancel edit</button>':''}
     </form>`:!pending&&draft?`<form data-match-form>
+    <fieldset class="team-match-editor-section"><legend>Matchup</legend>
     <label>Opponent<input name="opponent" type="text" maxlength="120" required value="${html(draft.opponent)}"></label>
+    </fieldset>
+    <fieldset class="team-match-editor-section"><legend>When</legend>
     <label>Match date<input name="date" type="date" required value="${html(draft.date)}"></label>
     <div class="team-match-date-shortcuts" role="group" aria-label="Date shortcuts">
      <button type="button" class="secondary" data-match-date-offset="0">Today</button>
@@ -833,10 +837,13 @@ export function openTeamNextMatch(client:SupabaseClient,owner:string,room:TeamMa
     <label>Start time<input name="time" type="time" value="${html(draft.time)}"></label>
     ${reusableTime?'<button type="button" class="secondary" data-reuse-match-time>Use last start time</button>':''}
     <label>Venue time zone<select name="timeZone">${zones.map(zone=>`<option value="${html(zone)}" ${zone===draft?.timeZone?'selected':''}>${html(zone.replaceAll('_',' '))}</option>`).join('')}</select></label>
+    </fieldset>
+    <fieldset class="team-match-editor-section"><legend>Where</legend>
     <label>Court or facility<input name="facility" type="text" maxlength="160" value="${html(draft.facility)}"></label>
     ${reusableVenue?`<button type="button" class="secondary" data-reuse-match-venue>Use last venue<span class="sr-only"> (${html(reusableVenue.facility)})</span></button>`:''}
-    ${schedule?.nextMatch?'<p>Saving changes asks teammates to reply again.</p>':''}
-    <button type="submit">Save for team</button><button type="button" class="secondary" data-match-cancel>Cancel edit</button>
+    </fieldset>
+    ${schedule?.nextMatch?'<p class="team-match-edit-notice">Saving changes asks teammates to reply again.</p>':''}
+    <div class="team-match-editor-actions"><button type="submit">Save for team</button><button type="button" class="secondary" data-match-cancel>Cancel edit</button></div>
    </form>`:!pending&&schedule?`
     ${schedule.nextMatch?`<div class="team-invite-preview">${teamNextMatchHtml(schedule.nextMatch)}
      ${previousSlot?`<p>Previously · ${html(matchSlot(previousSlot))}</p>`:''}</div>
