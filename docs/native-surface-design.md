@@ -56,3 +56,14 @@ selection count and Clear selection action. Keep counts independent of the
 search filter, preserve the draft through contact invitations, and remove
 setup-only styling when returning to a conversation or inbox. Primary actions
 stay in normal scroll flow. Evidence: `output/chat-setup-premium-20261215/`.
+
+Contacts now also uses this sheet finish, with players first and quiet divided
+rows. Let long player names wrap and move Message/Remove below the identity
+when phone width or text size needs more room. Wrap the section action below
+its heading before squeezing the heading/count. Preserve each conversation's
+existing icon, unread state and hidden preference. Contact search is local;
+returning from a chat or refreshing retains its query within the open sheet.
+Empty contacts emphasize Add contact, saved contacts emphasize New chat, and a
+generated invite emphasizes Share invite. Keep the invite-review form and all
+actions in normal scroll flow. Do not add a watermark or another colored panel
+inside the sheet. Evidence: `output/chat-contacts-hub-20261215/`.

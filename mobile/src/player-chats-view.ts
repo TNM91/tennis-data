@@ -23,7 +23,7 @@ import { bindChatIconSupport, chatIconSupportHtml } from './chat-media-rights'
 import { chatInboxOrder,playerInboxKey } from './chat-inbox-order'
 import {openChatManagement} from './chat-management'
 import {openChatVisibilityMenu} from './chat-visibility-menu'
-import {chatSheetHeader,chatSheetIdentity} from './chat-sheet-ui'
+import {chatSheetButtonIcon,chatSheetHeader,chatSheetIdentity} from './chat-sheet-ui'
 
 type ComposerPage = 'new' | 'group'
 const contactSearchKey = (value:string) => value.normalize('NFKD').replace(/\p{M}/gu,'').toLocaleLowerCase().trim()
@@ -69,6 +69,7 @@ export function openPlayerChats(
   let page: 'inbox'|'room'|'invite'|'people'|ComposerPage = initial.token ? 'invite' : initial.room || initial.rematch ? 'room' : initial.compose ? 'new' : 'inbox'
   let inviteReturn: ComposerPage | null = null
   let contactQuery = ''
+  let hubQuery = ''
   let inbox: PlayerChatInbox | null = null,room: PlayerChatRoom | null = null
   let invitation: { group: boolean; title: string } | null = null
   let token = initial.token ?? '',shared: { token: string; room?: string; expiresAt: string } | null = null
@@ -425,12 +426,49 @@ export function openPlayerChats(
       ${simpleButton('Revoke link','data-player-revoke')}</div></section>`
   }
   function inboxMarkup() {
+    if(!initial.browser)return nativeInboxMarkup()
     const conversations = inbox?.rooms.filter(item=>!preferences.read().hidden?.includes(playerInboxKey(item.id))).map(item=>`<li>${simpleButton(teamChatAvatarHtml(item.title,item.logo)+html(item.title)+(item.unread?' <small>New</small>':''),'data-player-room',item.id)}</li>`).join('')
     return `<div class="player-chat-actions">${initial.browser?'':simpleButton('New chat','data-player-new')}${simpleButton('New group','data-player-group')}${simpleButton(initial.browser?'Connect a player':'Add contact','data-player-invite')}</div>
       ${sharedMarkup()}<form data-player-join><label>Have an invite link?<input name="invite" type="url" autocomplete="off" placeholder="Paste invite link" required></label>
       <button class="secondary" type="submit">Review invite</button></form>
       <section class="player-chat-section"><h3>Conversations</h3><ul>${conversations||'<li>No conversations yet.</li>'}</ul></section>
       <section class="player-chat-section"><h3>My players</h3><ul>${inbox?.contacts.length?contactRows(inbox.contacts):'<li>Share a contact invite to save your first player.</li>'}</ul></section>`
+  }
+  function nativeInboxMarkup() {
+    const contacts=inbox?.contacts??[],firstContact=!!inbox&&!contacts.length&&!shared
+    const conversations=inbox?.rooms.filter(item=>!preferences.read().hidden?.includes(playerInboxKey(item.id)))
+    return `<p class="player-chat-hub-intro">Your players, practice groups and private conversations.</p>
+      <div class="player-chat-hub-start">
+        <button class="${firstContact||shared?'secondary':''}" type="button" data-player-new>${chatSheetButtonIcon('plus')}New chat</button>
+        <button class="secondary" type="button" data-player-group>${chatSheetButtonIcon('members')}New group</button>
+      </div>
+      <section class="player-chat-section player-chat-hub-players" aria-labelledby="player-hub-players">
+        <div class="player-chat-hub-section-heading"><h3 id="player-hub-players">My players${inbox?` <span class="player-chat-hub-count">${contacts.length}</span>`:''}</h3>
+          <button class="${firstContact?'':'secondary'}" type="button" data-player-invite>${chatSheetButtonIcon('plus')}Add contact</button></div>
+        ${sharedMarkup()}
+        ${contacts.length?`<div class="player-chat-hub-search"><label class="sr-only" for="player-hub-search">Find a contact</label>
+          <input id="player-hub-search" type="search" maxlength="100" autocomplete="off" placeholder="Find a contact" value="${html(hubQuery)}">
+          <button class="secondary" type="button" data-hub-clear${hubQuery?'':' hidden'}>Clear search</button></div>
+          <p class="player-chat-hub-search-status" data-hub-search-status aria-live="polite" aria-atomic="true"></p>
+          <ul class="player-chat-hub-contacts">${contacts.map(contact=>`<li data-hub-contact-name="${html(contact.name)}">
+            <div class="player-chat-hub-person">${teamChatAvatarHtml(contact.name)}<strong>${html(contact.name)}</strong></div>
+            <div class="player-chat-actions">${simpleButton('Message<span class="sr-only"> '+html(contact.name)+'</span>','data-player-direct',contact.id)}
+              ${simpleButton('Remove<span class="sr-only"> '+html(contact.name)+'</span>','data-player-forget',contact.id)}</div></li>`).join('')}</ul>`:
+          `<p class="player-chat-hub-empty">${inbox?'Share a contact invite to save your first player. They can sign in or create a free account.':'Your saved players will appear here.'}</p>`}
+      </section>
+      <section class="player-chat-section player-chat-hub-rooms" aria-labelledby="player-hub-rooms"><div class="player-chat-hub-section-heading"><h3 id="player-hub-rooms">Conversations${conversations?` <span class="player-chat-hub-count">${conversations.length}</span>`:''}</h3></div>
+        ${conversations?.length?`<ul>${conversations.map(item=>`<li><button class="secondary" type="button" data-player-room="${html(item.id)}">${teamChatAvatarHtml(item.title,item.logo)}<span class="player-chat-hub-room-title">${html(item.title)}</span>${item.unread?'<small>New</small>':''}<span class="player-chat-hub-chevron" aria-hidden="true">›</span></button></li>`).join('')}</ul>`:
+          `<p class="player-chat-hub-empty">${inbox?'Start a chat or create a group for your next hit.':'Your conversations will appear here.'}</p>`}
+      </section>
+      <form class="player-chat-hub-join" data-player-join><label>Have an invite link?<input name="invite" type="url" autocomplete="off" placeholder="Paste invite link" required></label>
+        <button class="secondary" type="submit">Review invite</button></form>`
+  }
+  function filterHubPlayers() {
+    const rows=[...dialog.querySelectorAll<HTMLElement>('[data-hub-contact-name]')],query=contactSearchKey(hubQuery)
+    for(const row of rows)row.hidden=!contactSearchKey(row.dataset.hubContactName??'').includes(query)
+    const count=rows.filter(row=>!row.hidden).length,summary=dialog.querySelector<HTMLElement>('[data-hub-search-status]')
+    if(summary)summary.textContent=query?count?`${count} of ${rows.length} players`:'No contacts match. Try another name or clear the search.':''
+    const clear=dialog.querySelector<HTMLButtonElement>('[data-hub-clear]');if(clear)clear.hidden=!hubQuery
   }
   function savedPlayers() {
     const contacts = inbox?.contacts ?? []
@@ -563,15 +601,18 @@ export function openPlayerChats(
     const backLabel = page==='inbox'||sourceExit||initial.compose&&page!=='invite'&&page!=='people'?'Close':'Back'
     const backName = backLabel==='Close'?'Close':page==='people'?'Back to group':page==='invite'&&inviteReturn?inviteReturn==='group'?'Back to new group':'Back to new chat':'Back to players &amp; groups'
     const composeSheet=!initial.browser&&(isComposing()||page==='people'||page==='invite'&&Boolean(inviteReturn))
-    for(const className of ['player-chat-compose-sheet','native-chat-sheet','chat-management-dialog'])dialog.classList.toggle(className,composeSheet)
-    const heading=composeSheet?chatSheetHeader(title,'CHATS','management',busy&&!previewing):`<header class="team-invite-heading"><h2 id="player-chats-title" tabindex="-1">${page==='room'&&room?.logo?teamChatAvatarHtml(title,room.logo):''}${html(title)}</h2>
+    const hubSheet=!initial.browser&&page==='inbox'
+    dialog.classList.toggle('player-chat-compose-sheet',composeSheet)
+    dialog.classList.toggle('player-chat-hub-sheet',hubSheet)
+    for(const className of ['native-chat-sheet','chat-management-dialog'])dialog.classList.toggle(className,composeSheet||hubSheet)
+    const heading=composeSheet||hubSheet?chatSheetHeader(title,'CHATS','management',busy&&!previewing):`<header class="team-invite-heading"><h2 id="player-chats-title" tabindex="-1">${page==='room'&&room?.logo?teamChatAvatarHtml(title,room.logo):''}${html(title)}</h2>
       <div class="player-chat-header-actions">${page==='room'&&room?.manage&&!initial.browser?simpleButton('Add people','data-player-people'):''}
       <button class="secondary" type="button" data-player-back aria-label="${backName}"${busy&&!previewing?' disabled':''}>${backLabel}</button></div></header>`
     dialog.innerHTML = `${heading}<p class="player-chat-feedback" tabindex="-1" role="status">${html(busy?'Working…':notice)}</p>
       ${pending&&!busy?simpleButton('Retry same action','data-player-retry'):''}
       <fieldset class="player-chat-content"${busy||pending?' disabled':''}>${contents}
       ${page==='inbox'||page==='room'?simpleButton('Refresh','data-player-refresh'):''}</fieldset>`
-    if(composeSheet){
+    if(composeSheet||hubSheet){
       dialog.querySelector('h2')!.id='player-chats-title'
       const exit=dialog.querySelector<HTMLButtonElement>('[data-management-close]')!
       exit.removeAttribute('data-management-close');exit.setAttribute('data-player-back','');exit.setAttribute('aria-label',backName.replace('&amp;','&'));exit.textContent=backLabel
@@ -593,6 +634,15 @@ export function openPlayerChats(
     bindTeamChatAvatars(dialog)
     bindChatIconSupport(dialog,active)
     click('[data-player-back]',()=>{back()})
+    if(hubSheet){
+      filterHubPlayers()
+      const search=dialog.querySelector<HTMLInputElement>('#player-hub-search')
+      if(search)search.oninput=()=>{hubQuery=search.value;filterHubPlayers()}
+      click('[data-hub-clear]',()=>{
+        if(!active()||busy||pending||!search)return
+        hubQuery='';search.value='';filterHubPlayers();search.focus({preventScroll:true})
+      })
+    }
     click('[data-player-clear-selection]',()=>{
       if(!active()||busy||pending)return
       selected.clear();dialog.querySelectorAll<HTMLInputElement>('.player-chat-contact-list input').forEach(input=>{input.checked=false});updatePlayerSubmit()

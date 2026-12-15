@@ -23,6 +23,40 @@ TenAceIQ uses Vercel Git deployments and GitHub Actions checks.
 
 Treat the visual finish as part of each enhancement. Use the shared navy, royal blue, white and lime tokens, approved feature icons and canonical brand assets. Keep typography, radius, spacing and controls consistent while choosing tennis details for the task: scoreboards for records, fine sideline accents for schedules, a restrained net detail for draws and quiet surfaces for forms. Reserve the court inlay for selected navigation and featured actions; do not apply the same watermark to every card. Lime identifies selected or recorded active states and important next actions; ordinary containers use the shared muted border. See [Native surface design](native-surface-design.md).
 
+### Prepared: premium Contacts hub
+
+Native Contacts reuses the shared chat-sheet heading and navy finish. Saved
+players lead, with local contact search, clear no-match/empty guidance, aligned
+chat/group actions and separate Message/Remove controls. Filtering preserves
+the query across Refresh and room returns within the open hub, without extra
+requests. Conversation cards keep icons, unread flags, hidden preferences and
+source order; the existing paste-invite form remains directly available.
+Website/browser layout, shared helpers, canonical art, APIs, permissions and
+request cadence are unchanged.
+
+Two existing full-app journeys now cover populated and empty contacts,
+accent/case search, long escaped names, removal cancellation, refresh/room
+returns, contact invites and group/practice creation. Normal/enlarged phone
+checks use 320/390px widths and the native CSP. No case descriptors, CI jobs,
+workers, retries, deadlines or allocations changed. Full native release gates
+and signed-package checks remain required before uploading.
+
+No API deployment or migration is needed. This batch is prepared for the next
+native release; **402** remains the latest delivered TestFlight build. Apple's
+selected public review is unchanged. Evidence:
+`output/chat-contacts-hub-20261215/`.
+
+Full local verification passed lint/typechecking, **7,198 unit tests in 1,186
+files**, extension syntax and the production build. The final browser evidence
+covers **76 executions** across Chromium/WebKit: 36 full-app journeys plus
+40 management journeys. The latter retains 38 passing executions and repeats
+the two leave-group executions after scoping the membership-dialog selector
+separately from shared sheet styling. Those checks now explicitly require the
+Contacts hub to open. Fresh final test lint and full typechecking passed.
+Twelve Contacts screenshots cover normal/enlarged phone layouts. Only `app.js`
+and `premium-surfaces.css` change in the seventeen-file native reference; all
+**278** prior package markers and canonical artwork remain.
+
 ### Prepared: premium chat setup and player selection
 
 Native New chat, New group and Add people share the existing sheet heading, navy depth, royal type selection and quiet contact rows. Selected-player counts remain visible through filtering, and Clear selection retains the query/group draft while returning focus to search. Setup and contact-invite surfaces have no inherited blue panels. Room/inbox returns remove setup styling, and the existing invite, refresh, consent, group-limit and save/recovery behavior remains. See [Native chat management](native-chat-management.md).

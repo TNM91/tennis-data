@@ -87,6 +87,7 @@ const playerChatFixture={
  newContact:{id:'bcdcb9c8-bf8e-4420-a5ee-a06d0808450d',name:'Morgan'},
  thirdContact:{id:'b662b24f-27b8-43ef-b8c4-e7acfd11f172',name:'Riley'},
  savedNewContact:false,
+ emptyContacts:new URL(location.href).searchParams.has('empty-player-contacts'),
  inviteGroup:new URL(location.href).searchParams.has('group-invite'),
  groupMembers:[] as string[],
  title:inboxSearchFixture?'Friday Rally':'',
@@ -390,7 +391,7 @@ window.fetch=async(input,init)=>{
   const owner=currentNavigationOwner()
   const base={ok:true,releaseScope:'first-party',owner}
   const contact={id:state.player,name:'Jamie'}
-  const contacts=[contact,...(state.savedNewContact?[state.newContact]:[]),...(state.inviteGroup?[state.thirdContact]:[])]
+  const contacts=state.emptyContacts?[]:[contact,...(state.savedNewContact?[state.newContact]:[]),...(state.inviteGroup?[state.thirdContact]:[])]
   if(init?.method==='POST'){
    const body=JSON.parse(String(init.body)) as {action:string;token?:string;id?:string;text?:string;members?:string[];target?:string;startsAt?:string;court?:string;capacity?:number;response?:'in'|'out';request?:string}
    // Only synthetic invitation tokens are recorded by this browser fixture.

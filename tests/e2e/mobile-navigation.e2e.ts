@@ -988,16 +988,63 @@ test('a hitting reminder refreshes an open chat without losing its unsent messag
 })
 }
 
-test('Chats pins a team and group, applies a group icon and shows recent conversations',async({page})=>{
+async function contactsHubPhoneLayout(page:Page,info:TestInfo,name:string,width:number){
+ const dialog=page.locator('dialog.player-chats-dialog'),originalViewport=page.viewportSize()!,scroll=await dialog.evaluate(el=>el.scrollTop)
+ await page.setViewportSize({width,height:width===320?568:844})
+ const check=async()=>{
+  await expect(dialog).toHaveClass(/player-chat-hub-sheet/)
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true)
+  expect(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true)
+  const box=await dialog.boundingBox();expect(box!.x).toBeGreaterThanOrEqual(0);expect(box!.y).toBeGreaterThanOrEqual(0)
+  expect(box!.x+box!.width).toBeLessThanOrEqual(width);expect(box!.y+box!.height).toBeLessThanOrEqual(page.viewportSize()!.height)
+  for(const section of await dialog.locator('.player-chat-section').all())await expect(section).toHaveCSS('background-color','rgba(0, 0, 0, 0)')
+  for(const button of await dialog.locator('button:visible').all()){
+   const rect=await button.boundingBox();expect(rect!.height).toBeGreaterThanOrEqual(44);expect(rect!.x).toBeGreaterThanOrEqual(box!.x);expect(rect!.x+rect!.width).toBeLessThanOrEqual(box!.x+box!.width)
+  }
+  for(const row of await dialog.locator('[data-hub-contact-name]:visible').all())expect(await row.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true)
+  const review=dialog.getByRole('button',{name:'Review invite',exact:true});await review.scrollIntoViewIfNeeded();await expect(review).toBeInViewport({ratio:1})
+  await dialog.evaluate(el=>{el.scrollTop=0})
+ }
+ await check();await page.screenshot({path:info.outputPath(`chat-contacts-${name}-${width}-default.png`)})
+ const textStyles=origin+'/__chat-contacts-'+name+'-large.css'
+ await page.route(textStyles,route=>route.fulfill({contentType:'text/css',body:':root{font-size:22px!important}body{font-family:Arial,sans-serif!important}'}))
+ const larger=await page.addStyleTag({url:textStyles})
+ try{expect(await page.evaluate(()=>getComputedStyle(document.documentElement).fontSize)).toBe('22px');await check();await page.screenshot({path:info.outputPath(`chat-contacts-${name}-${width}-large.png`)})}
+  finally{await larger.evaluate(el=>{el.parentNode?.removeChild(el)});await page.setViewportSize(originalViewport);await dialog.evaluate((el,value)=>{el.scrollTop=value},scroll)}
+}
+
+test('Chats pins a team and group, applies a group icon and shows recent conversations',async({page},info)=>{
  await useFirstPartyNavigation(page)
  await page.setViewportSize({width:320,height:780})
  await page.goto(origin+'/?player-chat=1')
+ await page.evaluate(()=>{const state=Reflect.get(window,'playerChatFixture');state.savedNewContact=true;state.newContact.name='André <Serve> Rivera – Friday doubles partner'})
  await page.getByRole('navigation',{name:'Main navigation'}).getByRole('button',{name:/^Chats/}).click()
  await page.getByRole('button',{name:'Pin Baseline Aces',exact:true}).click()
  const pinned=page.getByRole('region',{name:'Pinned',exact:true})
  await expect(pinned.getByRole('button',{name:'Unpin Baseline Aces',exact:true})).toBeFocused()
  await page.getByRole('button',{name:'Contacts',exact:true}).click()
  const chats=page.locator('dialog.player-chats-dialog')
+ const search=chats.getByRole('searchbox',{name:'Find a contact',exact:true})
+ const reads=await page.evaluate(()=>Reflect.get(window,'inboxActivityFixture').playerReads)
+ await search.fill('no match')
+ await expect(chats.getByText('No contacts match. Try another name or clear the search.')).toBeVisible()
+ await expect(chats.locator('[data-hub-contact-name]:visible')).toHaveCount(0)
+ await chats.getByRole('button',{name:'Clear search',exact:true}).click();await expect(search).toBeFocused()
+ await search.fill('ANDRE')
+ await expect(chats.locator('[data-hub-contact-name]:visible')).toHaveCount(1)
+ expect(await page.evaluate(()=>Reflect.get(window,'inboxActivityFixture').playerReads)).toBe(reads)
+ page.once('dialog',prompt=>prompt.dismiss())
+ await chats.getByRole('button',{name:'Remove André <Serve> Rivera – Friday doubles partner',exact:true}).click()
+ await expect(search).toHaveValue('ANDRE')
+ await chats.getByRole('button',{name:'Message André <Serve> Rivera – Friday doubles partner',exact:true}).click()
+ await expect(chats.getByRole('heading',{name:'André <Serve> Rivera – Friday doubles partner',exact:true})).toBeVisible()
+ await expect(chats).not.toHaveClass(/player-chat-hub-sheet/)
+ await chats.getByRole('button',{name:'Back to players & groups'}).click()
+ await expect(search).toHaveValue('ANDRE')
+ await chats.getByRole('button',{name:'Refresh',exact:true}).click();await expect(chats.locator('.player-chat-content')).toBeEnabled();await expect(search).toHaveValue('ANDRE')
+ await chats.getByRole('button',{name:'Clear search',exact:true}).click()
+ await expect(chats.locator('[data-hub-contact-name]:visible')).toHaveCount(2)
+ await contactsHubPhoneLayout(page,info,'saved',390)
  await chats.getByRole('button',{name:'New group',exact:true}).click()
  await chats.getByRole('textbox',{name:'Group name'}).fill('Friday practice')
  await chats.getByRole('button',{name:'Create group',exact:true}).click()
@@ -1008,6 +1055,7 @@ test('Chats pins a team and group, applies a group icon and shows recent convers
  await icon.getByRole('button',{name:'Save group icon'}).click()
  await expect(chats.getByRole('heading',{name:'Friday practice'}).locator('[data-chat-preset="doubles"]')).toBeVisible()
  await chats.getByRole('button',{name:'Back to players & groups'}).click()
+ await expect(chats.getByRole('button',{name:'Friday practice',exact:true}).locator('[data-chat-preset="doubles"]')).toBeVisible()
  await chats.getByRole('button',{name:'Close',exact:true}).click()
  const conversations=page.getByRole('region',{name:'Conversations',exact:true})
  await expect(conversations.getByRole('button',{name:/Friday practice/}).locator('[data-chat-preset]')).toBeVisible()
@@ -1348,14 +1396,22 @@ test('Recent catches up on tab return and app resume while keeping the visible c
  expect(await page.evaluate(()=>Reflect.get(window,'inboxActivityFixture').playerReads)).toBe(3)
 })
 
-test('a pinned group practice accepts a reply from the chat and shows the sign-up list',async({page})=>{
+test('a pinned group practice accepts a reply from the chat and shows the sign-up list',async({page},info)=>{
  await useFirstPartyNavigation(page)
  await page.setViewportSize({width:320,height:844})
  await page.clock.setFixedTime(new Date('2026-11-13T19:00:00Z'))
- await page.goto(origin+'/?player-chat=1&group-practice=1')
+ await page.goto(origin+'/?player-chat=1&group-practice=1&empty-player-contacts=1')
  await page.getByRole('navigation',{name:'Main navigation'}).getByRole('button',{name:/^Chats/}).click()
  await page.getByRole('button',{name:'Contacts',exact:true}).click()
  const dialog=page.locator('dialog.player-chats-dialog')
+ await expect(dialog.getByRole('searchbox',{name:'Find a contact',exact:true})).toHaveCount(0)
+ await expect(dialog.getByText('Share a contact invite to save your first player. They can sign in or create a free account.')).toBeVisible()
+ await expect(dialog.getByRole('button',{name:'Add contact',exact:true})).not.toHaveClass(/secondary/)
+ await contactsHubPhoneLayout(page,info,'empty',320)
+ await dialog.getByRole('button',{name:'Add contact',exact:true}).click()
+ await expect(dialog.getByRole('textbox',{name:'Invite link',exact:true})).toHaveValue(/^https:\/\/www.tenaceiq.com\/.*invite=/)
+ await expect(dialog.getByRole('region',{name:'Share invitation'})).toHaveCSS('background-color','rgba(0, 0, 0, 0)')
+ await contactsHubPhoneLayout(page,info,'invite',320)
  await dialog.getByRole('button',{name:'New group'}).click()
  await dialog.getByRole('textbox',{name:'Group name'}).fill('Friday practice')
  await dialog.getByRole('button',{name:'Create group'}).click()

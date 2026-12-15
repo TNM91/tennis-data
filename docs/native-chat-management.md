@@ -27,14 +27,57 @@ the local view and cannot restore departed or revoked server access. A hidden
 team's rooms inherit its hidden state. Stable private-team identifiers preserve
 visibility when display names change.
 
+## Prepared: Contacts hub
+
+Native **Contacts** now opens the shared navy sheet with saved players first,
+aligned **New chat / New group** actions, and an **Add contact** action beside
+the player count. With no saved players, Add contact is the primary action;
+once an invite is created, Share invite takes that emphasis. Contact rows use
+initials, a Message action and a separate, quiet rose Remove action. Removal
+still asks for confirmation. Conversation cards retain saved icons, unread
+labels, hidden preferences and their existing source order. No background
+watermark or nested blue panel is added.
+
+**Find a contact** filters the loaded contacts locally, including accent and
+case normalization. Clear search returns focus to the search field. The query
+survives Refresh and returning from a conversation within this open hub; it is
+not persisted across accounts or app sessions. Empty/no-match guidance remains
+distinct from loading. The existing paste-invite form stays directly available
+below conversations. Website/browser mode keeps its previous layout.
+
+Existing full-app journeys cover long and HTML-like names, accent-insensitive
+search with no extra request, cancelling removal, direct-message and refresh
+returns, group icons, empty contacts, contact invitations and practice creation.
+Phone checks use 320/390px widths, enlarged text, 44px controls, transparent
+sections, bounded horizontal layout and a reachable invite action. The shared
+header helper and canonical artwork are unchanged. No API, schema, polling,
+notification or tier change is required.
+
+Local verification passed full lint/typechecking, **7,198 tests in 1,186
+files**, extension syntax and the production build. **36 full-app Contacts,
+setup and invitation-recovery executions** plus **40 chat-management
+executions** passed across Chromium/WebKit. The leave-group check now targets
+the membership dialog separately from shared sheet styling and explicitly
+requires the Contacts hub to open; both corrected executions passed, with the
+other 38 retained. Fresh test-file lint and a full project typecheck also passed.
+Twelve normal/enlarged Contacts screenshots are saved. The seventeen-file
+native reference changes only `app.js` and `premium-surfaces.css`, retaining all
+278 prior package markers and canonical artwork.
+
+This is prepared for the next native batch, not a TestFlight upload. Build
+**402** remains the latest delivered build, and Apple's selected public review
+is unchanged. Physical iPhone/VoiceOver acceptance, full native release gates
+and signed-package comparison remain separate. Evidence:
+`output/chat-contacts-hub-20261215/`.
+
 ## Prepared: starting chats and adding players
 
 Native **New chat**, **New group** and **Add people** now use the shared navy
 sheet heading, depth and controls. Chat type uses the royal selected treatment;
 saved-player rows sit on the sheet with a clear selected state rather than
 separate framed cards. Contact invites and their paste-link help keep quiet
-surfaces. The existing conversation and contacts inbox retain their own layout;
-setup styling is removed when the flow returns to a room or inbox.
+surfaces. Conversations retain their own layout; Contacts uses the hub above.
+Setup styling is removed when the flow returns to a room or inbox.
 
 The picker shows the selected-player count even when search hides a selected
 row. **Clear selection** resets choices and focuses search while preserving
