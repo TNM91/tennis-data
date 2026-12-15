@@ -57,11 +57,11 @@ describe('Apple team alert boundaries',()=>{
   expect(from.mock.calls.flat()).not.toContain('native_push_devices');warning.mockRestore()
  })
  it('filters wrong scope, removed players, muted members, blocks and the sender before device lookup',async()=>{
-  const ids=['allowed','removed','captain','muted','wrong-scope','blocked','actor']
+  const ids=['allowed','removed','captain','left-captain','muted','wrong-scope','blocked','actor']
   const results:Record<string,unknown>={
-   team_profile_links:{data:ids.map(id=>({profile_user_id:id,team_name:'T',league_name:'L',flight:id==='wrong-scope'?'5':'4',team_roles:id==='captain'?['captain']:['player']}))},
+   team_profile_links:{data:ids.map(id=>({profile_user_id:id,team_name:'T',league_name:'L',flight:id==='wrong-scope'?'5':'4',team_roles:id.includes('captain')?['captain']:['player']}))},
    internal_conversation_participants:{data:ids.map(id=>({profile_id:id,muted:id==='muted'}))},
-   team_room_member_removals:{data:[{profile_id:'removed'},{profile_id:'captain'}]},
+   team_room_member_removals:{data:[{profile_id:'removed'},{profile_id:'captain'},{profile_id:'left-captain',removed_by_user_id:'left-captain'}]},
    team_chat_blocks:{data:[{owner_user_id:'blocked'}]},
    native_push_devices:{data:[{profile_id:'allowed'}]},
   }
@@ -83,11 +83,12 @@ describe('Apple team alert boundaries',()=>{
   rpc.mockResolvedValue({error:{}});expect((await bindPushDevice({rpc} as unknown as SupabaseClient,'owner',input)).status).toBe(503)
  })
  it('requires the parent mapping and respects both team and room mute without a captain removal bypass',async()=>{
-  const candidates=['allowed','room-muted','team-muted','removed-captain','archived','actor'],calls:{table:string;method:string;args:unknown[]}[]=[]
-  const service={from:(table:string)=>{let selected='';const data=()=>table==='team_chat_rooms'?{parent_conversation_id:'parent',team_name:'T',league_name:'L',flight:'4'}:table==='internal_conversations'?{related_entity_id:'t__l__4',metadata:{teamName:'T',leagueName:'L',flight:'4'}}:table==='team_profile_links'?candidates.map(id=>({profile_user_id:id,team_name:'T',league_name:'L',flight:'4',team_roles:id==='removed-captain'?['captain']:['player'],archived_at:id==='archived'?'time':null})):table==='internal_conversation_participants'?candidates.map(id=>({profile_id:id,muted:selected==='child'?id==='room-muted':id==='team-muted'})):table==='team_room_member_removals'?[{profile_id:'removed-captain'}]:[];const q:Record<string,unknown>={then:(resolve:(value:unknown)=>unknown)=>Promise.resolve(resolve({data:data(),error:null})),maybeSingle:async()=>({data:data(),error:null})};for(const method of ['select','in','eq','gt','limit'])q[method]=(...args:unknown[])=>{calls.push({table,method,args});if(method==='eq'&&args[0]==='conversation_id')selected=String(args[1]);return q};return q}} as unknown as SupabaseClient
+  const candidates=['allowed','room-muted','team-muted','removed-captain','left-room','archived','actor'],calls:{table:string;method:string;args:unknown[]}[]=[]
+  const service={from:(table:string)=>{let selected='';const data=()=>table==='team_chat_rooms'?{parent_conversation_id:'parent',team_name:'T',league_name:'L',flight:'4'}:table==='internal_conversations'?{related_entity_id:'t__l__4',metadata:{teamName:'T',leagueName:'L',flight:'4'}}:table==='team_profile_links'?candidates.map(id=>({profile_user_id:id,team_name:'T',league_name:'L',flight:'4',team_roles:id==='removed-captain'?['captain']:['player'],archived_at:id==='archived'?'time':null})):table==='internal_conversation_participants'?candidates.map(id=>({profile_id:id,muted:selected==='child'?id==='room-muted':id==='team-muted'})):table==='team_room_member_removals'?[{profile_id:selected==='child'?'left-room':'removed-captain'}]:[];const q:Record<string,unknown>={then:(resolve:(value:unknown)=>unknown)=>Promise.resolve(resolve({data:data(),error:null})),maybeSingle:async()=>({data:data(),error:null})};for(const method of ['select','in','eq','gt','limit'])q[method]=(...args:unknown[])=>{calls.push({table,method,args});if(method==='eq'&&args[0]==='conversation_id')selected=String(args[1]);return q};return q}} as unknown as SupabaseClient
   await loadNativeChatDevices(service,{actorId:'actor',conversationId:'child',parentConversationId:'parent',recipients:candidates,scope:{teamName:'T',leagueName:'L',flight:'4'}})
   expect(calls).toContainEqual({table:'native_push_devices',method:'in',args:['profile_id',['allowed']]})
   expect(calls).toContainEqual({table:'team_chat_rooms',method:'eq',args:['parent_conversation_id','parent']})
+  expect(calls).toContainEqual({table:'team_room_member_removals',method:'eq',args:['conversation_id','child']})
  })
 
 })

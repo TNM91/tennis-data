@@ -30,7 +30,12 @@ describe('lightweight moderated conversation reads',()=>{
  it('matches the existing captain removal exception while still requiring participant membership',async()=>{
   const db=database({team_room_member_removals:{data:{profile_id:'owner'}}})
   expect((await loadTeamChatRows(db.service,'owner','room',true)).ok).toBe(true)
-  expect(db.calls.some(call=>call.table==='team_room_member_removals')).toBe(false)
+  expect(db.calls).toContainEqual({table:'team_room_member_removals',method:'eq',args:['profile_id','owner']})
+ })
+ it('respects a captain’s own departure even if a stale participant remains',async()=>{
+  const db=database({team_room_member_removals:{data:{profile_id:'owner',removed_by_user_id:'owner'},error:null}})
+  expect(await loadTeamChatRows(db.service,'owner','room',true)).toMatchObject({ok:false,status:403})
+  expect(db.calls.some(call=>call.table==='internal_messages')).toBe(false)
  })
 })
 
