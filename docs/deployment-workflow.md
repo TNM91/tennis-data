@@ -23,6 +23,12 @@ TenAceIQ uses Vercel Git deployments and GitHub Actions checks.
 
 Treat the visual finish as part of each enhancement. Use the shared navy, royal blue, white and lime tokens, approved feature icons and canonical brand assets. Reuse the established surface, radius, spacing, control and court-inlay treatments. Lime identifies selected or recorded active states and important next actions; ordinary containers use the shared muted border. New tools must fit the existing app theme.
 
+### Prepared: entry readiness and approval cards
+
+Tournament entry readiness, league approval requests and missing-contact lists now use the shared court-inlay cards, clear saved-state labels and a primary review action. Selected league reviews group the supplied evidence; approval requirements and contact checks remain. Tournament partner-contact Back restores the list position and makes the original action visible. See [Native entry review presentation](native-entry-review-presentation.md).
+
+This is a local preparation batch for the next native release. TestFlight 401 remains the latest delivered build and Apple's public-review selection is unchanged. No API deployment or migration is needed. Full native release gates and signed-package checks remain required before upload. Evidence: `output/entry-review-polish-20261214/`.
+
 ### TestFlight 401: competition match cards and follow-ups
 
 Build **401** is installable in **T1 / TenAceIQ Internal**, with Nathan enrolled and beta notes saved. Native source `7a98c160191998e95150ccc8bf7ec62ba9def954` passed all **20 release gates** on [run 49421154750](https://github.com/TNM91/tennis-data/actions/runs/49421154750), including **7,169 tests in 1,184 files**, full lint/typechecking and the production build. Completed logs confirm all **420 tournament executions** across the unchanged sixteen invocations. The signed **iphoneos27.2** package matches all **17 frozen reference files** and canonical brand assets.

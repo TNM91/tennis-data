@@ -4606,3 +4606,38 @@ body.native-chat-conversation .chat-room-options-panel {
 @media(forced-colors:active) {
  .competitions-dialog .competition-attention-card.competition-fixture { background:Canvas;border-color:CanvasText; }
 }
+
+/* Entry readiness and approval reuse the competition court surface. */
+.entry-review-dialog .competition-header { display:flex;flex-wrap:wrap;gap:8px; }
+.entry-review-dialog .competition-header button.secondary { flex:1 1 8rem;min-inline-size:0;min-block-size:44px;margin:0!important;padding:10px 12px!important;font-size:.8125rem!important;line-height:1.4; }
+.entry-review-dialog>h2 { margin:14px 0 6px!important;font-size:1.375rem!important;line-height:1.25; }
+.entry-review-dialog>.entry-review-league { margin:0 0 14px!important;color:var(--premium-copy);font-size:.8125rem;line-height:1.5;overflow-wrap:anywhere; }
+.competitions-dialog.entry-review-dialog .entry-review-list { display:grid;gap:12px;margin:14px 0;padding:0;border:0;background:transparent;box-shadow:none;list-style:none; }
+.competitions-dialog.entry-review-dialog .entry-review-card { display:grid;gap:10px;min-inline-size:0;margin:0;padding:14px;border:1px solid var(--premium-line);border-radius:var(--premium-control-radius);background:var(--premium-court-inlay);box-shadow:inset 0 1px #e3f4ff0a;overflow-wrap:anywhere; }
+.competitions-dialog.entry-review-dialog section.entry-review-card { margin-block:14px; }
+.entry-review-card .entry-review-heading { display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 10px;min-inline-size:0; }
+.entry-review-card .entry-review-heading>small { min-inline-size:0;max-inline-size:100%;color:var(--premium-copy);font-size:.75rem;line-height:1.4;letter-spacing:0;text-transform:none;overflow-wrap:anywhere; }
+.entry-review-card .entry-review-status { display:table;max-inline-size:100%;padding:4px 8px;border:1px solid var(--premium-line);border-radius:100px;background:var(--premium-inset);color:var(--premium-copy);font-size:.75rem;line-height:1.4;overflow-wrap:anywhere; }
+.entry-review-card .entry-review-status:is([data-state="confirmed"],[data-state="active"]) { border-color:#52694a;background:#18342e;color:#d4edb2; }
+.entry-review-card .entry-review-status:is([data-state="review"],[data-state="waiting"],[data-state="waitlisted"]) { border-color:var(--premium-royal-line);color:var(--premium-ice); }
+.entry-review-card .entry-review-status:is([data-state="blocked"],[data-state="rejected"],[data-state="withdrawn"],[data-state="removed"]) { border-color:#8d6b78;background:#3a2c3a;color:#f5d0dc; }
+.competitions-dialog.entry-review-dialog .entry-review-name { display:block;min-inline-size:0;margin:0!important;color:var(--premium-white);font-size:1.125rem!important;font-weight:750;line-height:1.4;letter-spacing:-.015em;overflow-wrap:anywhere; }
+.entry-review-card .entry-review-facts { display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,8rem),1fr));gap:10px 12px;margin:0;padding:10px 0;border-block:1px solid var(--premium-line); }
+.entry-review-card .entry-review-facts>div { display:grid;align-content:start;gap:4px;min-inline-size:0; }
+.entry-review-card .entry-review-facts dt { margin:0;color:var(--premium-copy);font-size:.6875rem;line-height:1.5;letter-spacing:0;text-transform:none; }
+.entry-review-card .entry-review-facts dd { min-inline-size:0;margin:0!important;color:var(--premium-white);font-size:.875rem;font-weight:600;line-height:1.5;overflow-wrap:anywhere; }
+.entry-review-card .entry-review-note { margin:0!important;color:var(--premium-copy);font-size:.8125rem!important;line-height:1.6; }
+.entry-review-card .entry-review-question { margin:0!important;padding-inline-start:10px;border-inline-start:2px solid var(--premium-royal-line);color:var(--premium-white);font-size:.8125rem!important;line-height:1.6; }
+.entry-review-card .entry-review-actions { display:grid;gap:8px;min-inline-size:0; }
+.entry-review-card .entry-review-actions button.secondary { inline-size:100%;min-inline-size:0;min-block-size:44px;margin:0!important;padding:10px 12px!important;font-size:.875rem!important;line-height:1.4;white-space:normal;overflow-wrap:anywhere; }
+.competitions-dialog.entry-review-dialog button.entry-review-primary.secondary { border-color:color-mix(in srgb,var(--premium-lime) 58%,var(--premium-line));background:var(--premium-inset);color:var(--premium-white);font-weight:750; }
+.league-decisions-dialog [data-decision-form] { display:grid;gap:12px;margin-block-start:14px; }
+.league-decisions-dialog [data-decision-form]>label:not(.entry-check) { margin:0;color:var(--premium-copy);font-size:.8125rem;line-height:1.5; }
+.league-decisions-dialog [data-decision-form] textarea { box-sizing:border-box;inline-size:100%;min-inline-size:0;margin:0; }
+.league-decisions-dialog .decision-actions { display:grid;gap:8px; }
+.league-decisions-dialog .decision-actions button { min-block-size:44px;inline-size:100%;margin:0!important;padding:10px 12px!important;font-size:.875rem!important;line-height:1.4; }
+.league-decisions-dialog [data-decision-list] { margin-block:12px 0!important; }
+@media(forced-colors:active) {
+ .competitions-dialog.entry-review-dialog :is(.entry-review-card,.entry-review-status) { background:Canvas;border-color:CanvasText;color:CanvasText; }
+ .competitions-dialog.entry-review-dialog button.entry-review-primary.secondary { border-color:ButtonText; }
+}

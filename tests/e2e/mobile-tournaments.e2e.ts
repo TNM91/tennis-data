@@ -580,7 +580,7 @@ test('competition operations: needs attention entry readiness reviews and shares
  const delivery=await page.evaluate(()=>(window as unknown as {entryContactDelivery:{copies:string[];shares:string[]}}).entryContactDelivery)
  expect(delivery.copies).toHaveLength(1);expect(delivery.shares).toHaveLength(1);expect(delivery.copies[0]).toContain('Mixed doubles');expect(delivery.copies[0]).toContain('Alex / Sam');expect(delivery.copies[0]).toContain('No reachable entry account is recorded')
  await revealTournamentControl(readiness.getByRole('button',{name:'Back to entry readiness',exact:true}))
- await readiness.getByRole('button',{name:'Back to entry readiness',exact:true}).click();await expect(readiness.getByRole('button',{name:'Review player & partner contacts',exact:true})).toBeFocused()
+ await readiness.getByRole('button',{name:'Back to entry readiness',exact:true}).click();await expect(readiness.getByRole('button',{name:'Review player & partner contacts',exact:true})).toBeFocused();await expect(readiness.getByRole('button',{name:'Review player & partner contacts',exact:true})).toBeInViewport({ratio:1})
  await page.evaluate(()=>(window as unknown as {tournamentFixture:{back:()=>void}}).tournamentFixture.back())
  await expect(readiness).toHaveCount(0);await expect(overview.getByRole('heading',{name:'All divisions',exact:true})).toBeVisible();expect(await operationWrites(page)).toBe(0)
 })

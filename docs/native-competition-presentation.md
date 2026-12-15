@@ -54,7 +54,11 @@ Schedule retains the event, visible division heading, venue and time zone in com
 
 Focused verification passed 65 unit cases, changed-file lint, full-project typechecking and 28 browser executions across Chromium/WebKit, including six Calendar handoffs. The minified fixture renderer with the exact built native styles passed 36 layout/court-state combinations: 320px and 390px with 16/18/22px text, tablet enlarged text, default/wider fonts and verified call refreshes. The first time/court values are fully in view at ordinary and moderately enlarged phone text sizes. All seventeen native reference files were retained; only `app.js` and `premium-surfaces.css` differ from 400. Evidence: `output/tournament-schedule-polish-20261214/`. The full native release gates passed before signing 401; physical iPhone acceptance remains separate.
 
-## Verification and availability
+## Prepared follow-up: entry reviews
+
+Entry readiness, league approvals and missing-contact lists extend the same court-inlay treatment to registration follow-up. Saved status, name and next action remain distinct, and selected league reviews group their supplied evidence. Tournament contact-review returns restore a visible action as well as focus. The batch is prepared for a future release and is not part of TestFlight 401. See [Native entry review presentation](native-entry-review-presentation.md) for scope and verification evidence.
+
+## Shipped verification and availability
 
 Focused unit, phone-flow and production-layout evidence is recorded under `output/competition-stages-20261214/`. Production layout checks use the minified renderer and exact built native CSS on Chromium/WebKit at 320px enlarged text, 390px normal text and tablet enlarged text. They check width, disclosure operation, touch targets, unbroken tab labels, cleared unavailable evidence and transparent group wrappers.
 
