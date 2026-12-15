@@ -1,6 +1,6 @@
 # Native entry review presentation
 
-Tournament entry readiness, league approval requests and missing entry contacts share the navy court-inlay cards used by match schedules and follow-ups. Division or entry type, saved status, name and next action have separate reading areas. Ordinary cards retain muted borders; the first existing review action uses the shared lime accent. Long names wrap, field labels stay quiet, and enlarged text scrolls vertically.
+Tournament entry readiness, league approval requests and missing entry contacts share rounded navy review cards. Division or entry type, saved status, name and next action have separate reading areas. Ordinary cards retain muted borders; the first existing review action uses the shared lime accent. Long names wrap, field labels stay quiet, and enlarged text scrolls vertically. The prepared [surface variation](native-surface-design.md) keeps these reviews quiet while giving schedules, draws and records their own tennis details.
 
 Tournament cards separate approval status from draw placement and app contacts. Approved does not imply placement in the field. Waitlists, unknown contacts, partner follow-up and published-field restrictions retain their explicit wording. The existing action order, division/follow-up filters, display limits and fresh-entry checks remain.
 
@@ -14,7 +14,7 @@ Local verification passed full lint, project typechecking, 7,169 unit tests in 1
 
 ## Entry desk continuation (prepared)
 
-The tournament Entries tab, waitlist/partner editor and reviewed registration change now continue the same court-inlay card treatment. Division, current saved status, player identity and Manage entry remain distinct. The editor retains the explicit decision, organizer note, eligibility attestation and partner-level requirements. The save review separates the proposed status/partner changes from the note that will reach the player. Its badge changes from Not yet saved to Save not confirmed after an attempted save; it does not claim that a lost response means the write failed.
+The tournament Entries tab, waitlist/partner editor and reviewed registration change continue the same rounded review-card structure. Division, current saved status, player identity and Manage entry remain distinct. The editor retains the explicit decision, organizer note, eligibility attestation and partner-level requirements. The save review separates the proposed status/partner changes from the note that will reach the player. Its badge changes from Not yet saved to Save not confirmed after an attempted save; it does not claim that a lost response means the write failed.
 
 League and tournament contact follow-ups share a labelled Contact request card, with the existing escaped message and copy/share actions. Captain self-attestation, refreshed access/link checks and the text explaining that sharing does not create a connection remain. Compact entry headings and filters leave more phone space for the entry itself; hidden filtered rows remain hidden. Existing list order, IDs, status filters, draft restoration, locked-field behavior and uncertain-save recovery remain.
 

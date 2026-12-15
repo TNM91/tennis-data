@@ -2,6 +2,10 @@
 
 TestFlight 401 extends the shared match surface to tournament Schedule, event-day court queues and league score follow-ups. The group-stage draws, standings and league match days shipped in TestFlight 400 remain. It uses the shared navy court inlay, white names and records, royal selection, muted ordinary borders and lime recorded-winner/progress accents. Canonical brand artwork is unchanged.
 
+## Prepared: tennis details by context
+
+The next native batch varies its surfaces instead of repeating the court watermark. Standings and result records use a dark scoreboard treatment, schedules and court queues a fine sideline accent, draw cards a small net detail at the lower edge, and entry/contact reviews a quiet navy gradient. The scoreboard's numeric panel groups existing match records and metrics; it does not invent rankings or change record meaning. The net stays outside labels and actions and draws no match connections. Existing recorded-winner, selected and important-action accents retain their meaning. See [Native surface design](native-surface-design.md). These changes are prepared, outside TestFlight 401 and Apple's current submission.
+
 ## Tournament draw and group records
 
 Round-robin cards retain the published rounds. Group playoffs combine only consistently labelled, bounded `gN-` group slots, `tN-` tie-break slots and `p-` playoff slots from the shared draw builder. Unknown or inconsistent slot metadata keeps its published round label. Entrant names never create a connection or qualification claim. Only single elimination exposes earlier/next-match navigation.
@@ -56,7 +60,7 @@ Focused verification passed 65 unit cases, changed-file lint, full-project typec
 
 ## Prepared follow-up: entry reviews
 
-Entry readiness, league approvals and missing-contact lists extend the same court-inlay treatment to registration follow-up. Saved status, name and next action remain distinct, and selected league reviews group their supplied evidence. Tournament contact-review returns restore a visible action as well as focus. The batch is prepared for a future release and is not part of TestFlight 401. See [Native entry review presentation](native-entry-review-presentation.md) for scope and verification evidence.
+Entry readiness, league approvals and missing-contact lists extend the rounded card structure to registration follow-up, using the quiet review surface. Saved status, name and next action remain distinct, and selected league reviews group their supplied evidence. Tournament contact-review returns restore a visible action as well as focus. The batch is prepared for a future release and is not part of TestFlight 401. See [Native entry review presentation](native-entry-review-presentation.md) for scope and verification evidence.
 
 ## Shipped verification and availability
 

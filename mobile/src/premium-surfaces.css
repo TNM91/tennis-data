@@ -13,6 +13,15 @@
  --premium-royal-deep:#172e77;
  --premium-royal-line:#6488ff;
  --premium-card:radial-gradient(ellipse at 100% 0,#285ac52b,transparent 64%),linear-gradient(150deg,#152e50,var(--premium-surface) 62%,#0a1a30);
+ --premium-match-surface:
+  linear-gradient(90deg,#b2c8ff40 0 2px,transparent 2px) padding-box,
+  linear-gradient(135deg,#142b4b,var(--premium-inset)) padding-box;
+ --premium-draw-surface:
+  repeating-linear-gradient(0deg,transparent 0 5px,#b2c8ff16 5px 6px) right 14px bottom 0 / 64px 10px no-repeat,
+  repeating-linear-gradient(90deg,transparent 0 7px,#b2c8ff16 7px 8px) right 14px bottom 0 / 64px 10px no-repeat,
+  linear-gradient(145deg,#182f51,#0b1d35);
+ --premium-record-surface:linear-gradient(180deg,#122746,#09182d);
+ --premium-review-surface:linear-gradient(145deg,#122946,var(--premium-surface) 76%);
  --premium-panel-radius:18px;
  --premium-control-radius:14px;
  --premium-action:linear-gradient(180deg,#d2fa75,var(--brand-green));
@@ -3200,7 +3209,7 @@ dialog .competition-filter-disclosure>:is(.league-match-finder,.tournament-match
  border-color:var(--premium-line);background:var(--premium-card);box-shadow:inset 0 1px #b1e4ff20;
 }
 .competitions-dialog :is(.league-team-heading,.tournament-entrant-heading)>small { color:var(--premium-ice); }
-.competitions-dialog :is(.league-team-heading,.tournament-entrant-heading) { background:var(--premium-court-inlay); }
+.competitions-dialog :is(.league-team-heading,.tournament-entrant-heading) { background:var(--premium-record-surface); }
 :is(.league-team-heading,.tournament-entrant-heading) .competition-season-summary {
  display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,max(6rem,calc((100% - 20px)/2))),1fr));gap:16px 20px;margin:18px 0;min-inline-size:0;
 }
@@ -3446,7 +3455,7 @@ dialog .competition-filter-disclosure>:is(.league-match-finder,.tournament-match
 .league-entry-dialog .tournament-pass-hero { margin-block:12px; }
 .tournament-pass-hero p { overflow-wrap:anywhere; }
 .competitions-dialog .tournament-pass-ticket.competition-fixture {
- margin-block:12px;padding:14px;border-color:var(--premium-line);background:var(--premium-court-inlay);
+ margin-block:12px;padding:14px;border-color:var(--premium-line);background:var(--premium-match-surface);
 }
 .tournament-pass-ticket h3 { margin:0 0 6px;color:var(--premium-lime);font-size:1rem; }
 .tournament-pass-heading { display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:4px 12px; }
@@ -3485,14 +3494,14 @@ dialog .competition-filter-disclosure>:is(.league-match-finder,.tournament-match
 .tournament-pass-results ol { display:grid;gap:8px;margin:0;padding:0;list-style:none; }
 .tournament-pass-results li {
  display:grid;grid-template-columns:minmax(0,1fr);gap:12px;min-inline-size:0;
- padding:14px;border:1px solid var(--premium-line);border-radius:var(--premium-control-radius);background:var(--premium-court-inlay);
+ padding:14px;border:1px solid var(--premium-line);border-radius:var(--premium-control-radius);background:var(--premium-record-surface);
  box-shadow:inset 0 1px #c4d3ec14;
 }
 .tournament-result-heading { display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 12px;color:var(--premium-copy);font-size:.75rem;line-height:1.4;overflow-wrap:anywhere; }
 .tournament-result-heading>span:first-child { flex:1 1 7rem;min-inline-size:0; }
 .tournament-result-state { padding:4px 10px;border:1px solid var(--premium-line);border-radius:100px;background:var(--premium-inset);font-size:.6875rem;font-weight:700; }
 .tournament-result-state[data-won="true"] { color:var(--premium-lime);border-color:#52694a;background:#18342e; }
-.competitions-dialog .tournament-result-card.competition-fixture { background:var(--premium-court-inlay); }
+.competitions-dialog .tournament-result-card.competition-fixture { background:var(--premium-record-surface); }
 .tournament-result-card>.competition-outcome { margin-block:0;border-block-end:0; }
 .tournament-result-card>.fixture-schedule { margin-block:0;padding-block-end:0;border-block-end:0; }
 .tournament-pass-results .tournament-result-opponent { display:grid;gap:4px;margin:0;min-inline-size:0;overflow-wrap:anywhere; }
@@ -3977,7 +3986,7 @@ body[data-screen] .competitions-dialog {
 .competitions-dialog :is(.competition-fixture,.league-result-card) .competition-contender { font-weight:750;letter-spacing:-.025em; }
 .competitions-dialog .competition-outcome-score dd { font-size:1.25rem;letter-spacing:.025em;font-variant-numeric:tabular-nums; }
 .competitions-dialog .competition-outcome:is([data-outcome-kind="walkover"],[data-outcome-kind="retirement"]) .competition-outcome-score dd { font-size:1rem;letter-spacing:0; }
-.competitions-dialog .league-result-card { background:var(--premium-court-inlay); }
+.competitions-dialog .league-result-card { background:var(--premium-record-surface); }
 .league-result-heading { display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 12px; }
 .league-result-heading .competition-date { margin:0;font-size:.75rem;line-height:1.4; }
 .league-result-kind { padding:4px 9px;border:1px solid var(--premium-line);border-radius:100px;background:var(--premium-inset);color:var(--premium-copy);font-size:.6875rem;font-weight:650;line-height:1.4; }
@@ -4395,7 +4404,7 @@ body.native-chat-conversation .chat-room-options-panel {
 .tournament-bracket-feeders[data-feeder-count="1"]::after { display:none; }
 .competitions-dialog .tournament-bracket-match.competition-fixture {
  margin:0;padding:14px;border:1px solid transparent;border-radius:var(--premium-control-radius);
- background:var(--premium-court-inlay);box-shadow:inset 0 1px #e3f4ff0a;
+ background:var(--premium-draw-surface);box-shadow:inset 0 1px #e3f4ff0a;
 }
 .tournament-bracket-meta { display:flex;align-items:center;justify-content:space-between;gap:8px;margin-block-end:12px;min-inline-size:0; }
 .tournament-bracket-meta>span:first-child { color:var(--premium-copy);font-size:.6875rem;font-weight:650; }
@@ -4438,7 +4447,7 @@ body.native-chat-conversation .chat-room-options-panel {
 /* Published progress, standings and match days share the same athletic surfaces. */
 .competitions-dialog .competition-progress {
  min-inline-size:0;margin:12px 0 16px;padding:12px 14px;border:1px solid var(--premium-line);
- border-radius:var(--premium-control-radius);background:var(--premium-court-inlay);box-shadow:inset 0 1px #e3f4ff0a;
+ border-radius:var(--premium-control-radius);background:var(--premium-review-surface);box-shadow:inset 0 1px #e3f4ff0a;
 }
 .competition-progress-heading { display:flex;align-items:center;justify-content:space-between;gap:12px;min-inline-size:0; }
 .competition-progress-heading>span { color:var(--premium-ice);font-size:.75rem;font-weight:650;line-height:1.4;overflow-wrap:anywhere; }
@@ -4463,13 +4472,13 @@ body.native-chat-conversation .chat-room-options-panel {
 .competitions-dialog .competition-tabs { display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,3.7rem),1fr));gap:3px;padding:4px; }
 .competitions-dialog .competition-tabs>button.secondary { min-inline-size:0;min-block-size:44px;margin:0;padding:8px 2px!important;font-size:.75rem!important;line-height:1.4;white-space:normal;overflow-wrap:anywhere; }
 .competitions-dialog .competition-standings { display:grid;gap:10px;min-inline-size:0;margin:12px 0 20px;padding:0;border:0;border-radius:0;background:transparent; }
-.competitions-dialog .competition-standings>li { min-inline-size:0;border:1px solid var(--premium-line);border-radius:var(--premium-control-radius);background:var(--premium-court-inlay);box-shadow:inset 0 1px #e3f4ff0a; }
+.competitions-dialog .competition-standings>li { min-inline-size:0;border:1px solid var(--premium-line);border-radius:var(--premium-control-radius);background:var(--premium-record-surface);box-shadow:inset 0 1px #e3f4ff0a; }
 .competitions-dialog .competition-standings :is(div.standing-row,button.standing-row.secondary) { min-block-size:88px;gap:12px;padding:14px 12px;border-radius:var(--premium-control-radius);background:transparent; }
-.competitions-dialog .competition-standings .standing-position { min-inline-size:2.1em;min-block-size:2.1em;padding:4px;border-radius:10px;background:var(--premium-royal-deep);color:var(--premium-white);font-size:.8125rem; }
+.competitions-dialog .competition-standings .standing-position { min-inline-size:2.1em;min-block-size:2.1em;padding:4px;border-color:var(--premium-line);border-radius:10px;background:var(--premium-inset);color:var(--premium-ice);font-size:.8125rem; }
 .competitions-dialog .standing-name strong { font-size:1rem;line-height:1.4;letter-spacing:-.02em; }
 .competitions-dialog .standing-name { align-items:center;gap:4px 8px; }
 .competitions-dialog .standing-group { color:var(--premium-copy);font-size:.6875rem; }
-.competitions-dialog .standing-performance { align-items:end;gap:8px 16px;margin-block:10px 7px; }
+.competitions-dialog .standing-performance { align-items:end;gap:8px 16px;margin-block:10px 7px;padding:8px 10px;border:1px solid var(--premium-line);border-radius:10px;background:var(--premium-inset); }
 .standing-record-block { display:grid;gap:3px;min-inline-size:0; }
 .standing-stat-label { color:var(--premium-copy);font-size:.625rem;line-height:1.4; }
 .competitions-dialog .standing-performance .standing-record { font-size:.875rem;font-weight:700; }
@@ -4478,7 +4487,7 @@ body.native-chat-conversation .chat-room-options-panel {
 .competitions-dialog .standing-metric-label { color:var(--premium-copy);font-size:.625rem;line-height:1.4; }
 .competitions-dialog .standing-stats { padding-block-start:7px;border-block-start:1px solid var(--premium-line);color:var(--premium-copy);font-size:.6875rem;line-height:1.5; }
 .competitions-dialog .competition-standings button.standing-row:focus-visible { outline:2px solid var(--premium-ice);outline-offset:2px; }
-.competitions-dialog .competition-schedule-match { padding:14px;border:1px solid var(--premium-line);border-radius:var(--premium-control-radius);background:var(--premium-court-inlay);box-shadow:inset 0 1px #e3f4ff0a; }
+.competitions-dialog .competition-schedule-match { padding:14px;border:1px solid var(--premium-line);border-radius:var(--premium-control-radius);background:var(--premium-match-surface);box-shadow:inset 0 1px #e3f4ff0a; }
 .competitions-dialog .competition-schedule-match .fixture-heading { justify-content:flex-end;margin-block:0 10px; }
 .competitions-dialog .competition-schedule-match .competition-opponents { margin-block:0!important; }
 .competitions-dialog .competition-schedule-match .fixture-schedule { margin-block:12px 0;padding-block-start:10px;border-block-start:1px solid var(--premium-line); }
@@ -4529,7 +4538,7 @@ body.native-chat-conversation .chat-room-options-panel {
 .tournaments-dialog .tournament-schedule-view .competition-match-group-heading h4 { font-size:.875rem; }
 .tournaments-dialog .tournament-schedule-card {
  min-inline-size:0;margin:0;padding:12px 14px;border:1px solid var(--premium-line);
- border-radius:var(--premium-control-radius);background:var(--premium-court-inlay);box-shadow:inset 0 1px #e3f4ff0a;
+ border-radius:var(--premium-control-radius);background:var(--premium-match-surface);box-shadow:inset 0 1px #e3f4ff0a;
 }
 .tournaments-dialog .tournament-schedule-preview { margin-block:12px; }
 .tournaments-dialog .tournament-schedule-card .fixture-heading { align-items:center;justify-content:space-between;gap:6px 10px;margin:0 0 8px; }
@@ -4553,7 +4562,7 @@ body.native-chat-conversation .chat-room-options-panel {
 
 /* Event-day queue cards keep the matchup and the next court action together. */
 .event-day-dialog .tournament-desk-matches { display:grid;gap:12px; }
-.event-day-dialog .tournament-desk-matches>[data-desk-match] { gap:8px;padding:14px;border:1px solid var(--premium-line);border-radius:var(--premium-control-radius);background:var(--premium-court-inlay);box-shadow:inset 0 1px #e3f4ff0a; }
+.event-day-dialog .tournament-desk-matches>[data-desk-match] { gap:8px;padding:14px;border:1px solid var(--premium-line);border-radius:var(--premium-control-radius);background:var(--premium-match-surface);box-shadow:inset 0 1px #e3f4ff0a; }
 .event-day-dialog .tournament-desk-matches>[data-desk-match][hidden] { display:none; }
 .event-day-dialog .tournament-desk-matches .fixture-heading { display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px 10px;margin:0; }
 .event-day-dialog .tournament-desk-matches .competition-date { min-inline-size:0;margin:0!important;font-size:.6875rem!important;line-height:1.4;overflow-wrap:anywhere; }
@@ -4570,7 +4579,7 @@ body.native-chat-conversation .chat-room-options-panel {
 .event-day-dialog .tournament-desk-matches>[data-desk-match]>button { min-block-size:44px;margin:0!important;padding:10px 12px!important;font-size:.8125rem!important;line-height:1.4; }
 .event-day-dialog .tournament-desk-matches>[data-desk-match]>:is([data-desk-result],[data-desk-schedule],[data-desk-call]:not([data-state="queued"])) { border-color:color-mix(in srgb,var(--premium-lime) 58%,var(--premium-line));background:var(--premium-inset);color:var(--premium-white);font-weight:750; }
 .event-day-dialog .tournament-desk-matches [data-desk-result-summary] { padding-block:6px;color:var(--premium-white);font-size:.875rem;line-height:1.5;overflow-wrap:anywhere; }
-.event-day-dialog .tournament-court-review { min-inline-size:0;margin-block:14px;padding:16px;border:1px solid var(--premium-line);border-radius:var(--premium-control-radius);background:var(--premium-court-inlay); }
+.event-day-dialog .tournament-court-review { min-inline-size:0;margin-block:14px;padding:16px;border:1px solid var(--premium-line);border-radius:var(--premium-control-radius);background:var(--premium-review-surface); }
 .event-day-dialog .tournament-court-review>p { margin:0 0 10px!important;overflow-wrap:anywhere; }
 .event-day-dialog .tournament-court-review>p:first-child strong { color:var(--premium-white);font-size:1.125rem;line-height:1.4; }
 .event-day-dialog .tournament-court-review>.rating-context { color:var(--premium-copy);font-size:.8125rem;line-height:1.6; }
@@ -4583,7 +4592,7 @@ body.native-chat-conversation .chat-room-options-panel {
 /* League score follow-ups share the matchup-first court surface. */
 .competitions-dialog .competition-attention>ol { gap:12px; }
 .competitions-dialog .competition-attention li[hidden] { display:none; }
-.competitions-dialog .competition-attention-card.competition-fixture { min-inline-size:0;margin:0;padding:14px;border:1px solid var(--premium-line);border-radius:var(--premium-control-radius);background:var(--premium-court-inlay);box-shadow:inset 0 1px #e3f4ff0a; }
+.competitions-dialog .competition-attention-card.competition-fixture { min-inline-size:0;margin:0;padding:14px;border:1px solid var(--premium-line);border-radius:var(--premium-control-radius);background:var(--premium-match-surface);box-shadow:inset 0 1px #e3f4ff0a; }
 .competitions-dialog .competition-attention-card .competition-attention-reason { display:table;max-inline-size:100%;margin:0 0 8px!important;padding:4px 8px;border:1px solid var(--premium-line);border-radius:100px;background:var(--premium-inset);color:var(--premium-copy);font-size:.6875rem!important;line-height:1.4;overflow-wrap:anywhere; }
 .competitions-dialog [data-attention-kind="corrections"] .competition-attention-reason { border-color:var(--premium-royal-line);color:var(--premium-ice); }
 .competitions-dialog .competition-attention-card .competition-opponents { display:grid;margin:0!important;gap:4px;font-size:1rem;line-height:1.4; }
@@ -4613,7 +4622,7 @@ body.native-chat-conversation .chat-room-options-panel {
 .entry-review-dialog>h2 { margin:14px 0 6px!important;font-size:1.375rem!important;line-height:1.25; }
 .entry-review-dialog>.entry-review-league { margin:0 0 14px!important;color:var(--premium-copy);font-size:.8125rem;line-height:1.5;overflow-wrap:anywhere; }
 .competitions-dialog.entry-review-dialog .entry-review-list { display:grid;gap:12px;margin:14px 0;padding:0;border:0;background:transparent;box-shadow:none;list-style:none; }
-.competitions-dialog.entry-review-dialog .entry-review-card { display:grid;gap:10px;min-inline-size:0;margin:0;padding:14px;border:1px solid var(--premium-line);border-radius:var(--premium-control-radius);background:var(--premium-court-inlay);box-shadow:inset 0 1px #e3f4ff0a;overflow-wrap:anywhere; }
+.competitions-dialog.entry-review-dialog .entry-review-card { display:grid;gap:10px;min-inline-size:0;margin:0;padding:14px;border:1px solid var(--premium-line);border-radius:var(--premium-control-radius);background:var(--premium-review-surface);box-shadow:inset 0 1px #e3f4ff0a;overflow-wrap:anywhere; }
 .competitions-dialog.entry-review-dialog .entry-review-card[hidden] { display:none; }
 .competitions-dialog.entry-review-dialog section.entry-review-card { margin-block:14px; }
 .entry-review-card .entry-review-heading { display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 10px;min-inline-size:0; }

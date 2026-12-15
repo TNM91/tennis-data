@@ -1,0 +1,21 @@
+# Native surface design
+
+Keep TenAceIQ recognizable through its navy/royal/white/lime palette, typography, spacing, rounded controls and approved icons. A consistent brand does not require the same court watermark on every card. Choose a tennis detail for the information and action, with calm areas that let names, schedules and records lead.
+
+| Context | Treatment | Purpose |
+| --- | --- | --- |
+| Standings, results and record summaries | Dark scoreboard surface; a recessed numeric area for the existing record/metric pair | Make saved performance easy to scan without decorative rank claims |
+| Schedules, upcoming matches and court queues | Navy depth with a fine ice-blue sideline at the edge | Give match-day information an athletic frame without a background behind the text |
+| Tournament draw matchups | Navy depth with a small net detail at the lower edge | Add a tennis-specific cue without implying court geometry or draw advancement |
+| Entries, eligibility evidence, contact requests and save reviews | Quiet navy surface | Keep forms, permissions and proposed changes readable |
+| Selected navigation and featured actions | Existing court inlay, used selectively | Retain the recognizable accent without repeating it through every list |
+
+The prepared implementation changes CSS only. The new surfaces use no image or network resource; canonical artwork remains byte-identical. Existing colors, saved state labels, winner indicators, source order, entry and match IDs, calendar actions, focus/returns, required fields and request behavior retain their meaning. Lime remains tied to existing selected, recorded and primary-action states. Do not add a winner, rank, qualification or readiness claim through decoration.
+
+Check long names, narrow phones, larger text, tablet widths, high contrast and touch targets using the built native styles. Quiet texture must stay outside text and controls; prefer removing it over lowering readability. Physical iPhone and VoiceOver acceptance remain separate from browser checks. Native release gates and signed-package verification remain required before upload.
+
+This batch is prepared for the next native release; TestFlight 401 remains the latest delivered build, and Apple's review is unchanged. Evidence and before/after screenshots: `output/context-surfaces-20261214/`.
+
+Focused verification passed 16 existing league/tournament/entry journeys across Chromium and WebKit, plus 50 minified-renderer/built-CSS layout states covering normal phones, enlarged text, wider fonts, tablets and forced colors. The native reference retains all 17 files; only `premium-surfaces.css` differs from the preceding prepared entry batch. App JavaScript and canonical artwork are byte-identical. No tests, retries, workers or deadlines were changed.
+
+Full local verification passed lint, project typechecking, all 7,169 unit tests in 1,184 files, extension syntax and the production build. This prepared batch still requires the native release gates and signed-package checks before upload; it is not a new TestFlight delivery.
