@@ -23,23 +23,29 @@ TenAceIQ uses Vercel Git deployments and GitHub Actions checks.
 
 Treat the visual finish as part of each enhancement. Use the shared navy, royal blue, white and lime tokens, approved feature icons and canonical brand assets. Keep typography, radius, spacing and controls consistent while choosing tennis details for the task: scoreboards for records, fine sideline accents for schedules, a restrained net detail for draws and quiet surfaces for forms. Reserve the court inlay for selected navigation and featured actions; do not apply the same watermark to every card. Lime identifies selected or recorded active states and important next actions; ordinary containers use the shared muted border. See [Native surface design](native-surface-design.md).
 
-### Prepared: chat ownership, leaving and personal visibility
+### TestFlight 402: chat ownership, leaving and personal visibility
 
 Creators can manage members and delete owned groups/private team chats/named rooms. Members can leave; personal Hide and Restore covers team, player/group and coaching inbox rows while preserving pins. Shared deletion closes conversations, retains saved league results and is distinct from personal device visibility. Old named-room open calls, message access, legacy website refresh/actions and Apple room notifications respect exclusions/closed state. See [Native chat management](native-chat-management.md).
 
-This batch requires migration `20261215000100_chat_management.sql`, API deployment and a new native build, in that order. These rollout steps have not started. TestFlight 401 remains the latest delivered build, and Apple's selected review build is unchanged. No real chat/member mutations are part of local tests. Evidence: `output/chat-management-20261215/`; full native release gates and signed-package checks remain required before upload.
+Build **402** is installable in **T1 / TenAceIQ Internal**, with Nathan enrolled and beta notes saved. Source `cac2d2572084d2d24b1a140a6fd46dcdae2ee187` passed all **20 release gates** on [run 49559079012](https://github.com/TNM91/tennis-data/actions/runs/49559079012), including **7,198 tests in 1,186 files**, full lint/typechecking and the production build. All **420 tournament executions** completed within their existing job limits. The signed **iphoneos27.2** package matches all **17 frozen bundle files** and retains canonical brand assets.
 
-### Prepared: varied tennis surfaces
+Migration `20261215000100_chat_management.sql` was rehearsed with rollback, applied and source-recorded; service-only permissions and account-deletion readiness were verified. A temporary live server-role chat test verified owner deletion and closed access, then rolled back. The API shipped through [PR #1902](https://github.com/TNM91/tennis-data/pull/1902), production commit `f71f881814d6c876d914c74eba9ac086c1b64567`. Bounded live checks and a short runtime error scan passed. No customer chats were changed by verification.
 
-Competition records, schedules, draws and entry reviews now use task-specific surfaces within the shared palette. Published records use a dark score panel, scheduled matches a fine sideline, draws a small net detail outside the text area, and reviews a quiet navy surface. No artwork, content, data, behavior or permission changes are included. TestFlight 401 remains the latest delivered build; Apple's current review is unchanged. Local evidence: `output/context-surfaces-20261214/`. Native release gates remain required before upload.
+The first candidate stopped before upload when one existing tournament journey still selected the old card's direct-child status span. A test-only correction targets the current status badge and adds the saved-state attribute assertion; the single-write and draw-lock checks remain. Six repeated full journeys passed locally. That test-only correction left all app/unit inputs and seventeen native files unchanged. A subsequent Safari gate caught a regular-size chat subtitle wrapping with wider Linux fonts. Scoped single-line subtitles keep ordinary rows aligned while enlarged text can wrap. Twelve repeated browser journeys cover default, wider and enlarged text; fourteen chat-management journeys passed after the correction. This last correction changes only the premium stylesheet in the seventeen-file native reference; the remaining sixteen files match the prior candidate. The final successor completed a fresh full release run before signing. No retry, worker or deadline was loosened.
 
-### Prepared: entry readiness and approval cards
+Apple's public review remains selected on **390 / WAITING FOR REVIEW**, with no submission or product-page changes. Physical iPhone acceptance is separate. Evidence and device checklist: `output/chat-management-release-402-20261215/`.
+
+### Shipped in 402: varied tennis surfaces
+
+Competition records, schedules, draws and entry reviews now use task-specific surfaces within the shared palette. Published records use a dark score panel, scheduled matches a fine sideline, draws a small net detail outside the text area, and reviews a quiet navy surface. No artwork, content, data, behavior or permission changes are included. These surfaces shipped in TestFlight 402 with the chat controls after all release checks and signed-package verification passed. Apple's public review is unchanged. Original local evidence: `output/context-surfaces-20261214/`.
+
+### Shipped in 402: entry readiness and approval cards
 
 Tournament entry readiness, league approval requests and missing-contact lists use shared rounded navy cards, clear saved-state labels and a primary review action. Selected league reviews group the supplied evidence; approval requirements and contact checks remain. Tournament partner-contact Back restores the list position and makes the original action visible. See [Native entry review presentation](native-entry-review-presentation.md).
 
 The follow-through includes the tournament Entries tab, waitlist/partner editor, reviewed registration change and shared league/tournament Contact request card. Current and proposed states remain separate; an attempted save with a lost reply reads Save not confirmed. Filters, eligibility requirements, contact checks and save recovery remain. Continuation evidence: `output/entry-desk-polish-20261214/`.
 
-This is a local preparation batch for the next native release. TestFlight 401 remains the latest delivered build and Apple's public-review selection is unchanged. No API deployment or migration is needed. Full native release gates and signed-package checks remain required before upload. Evidence: `output/entry-review-polish-20261214/`.
+These visual batches shipped in TestFlight 402 with the chat controls after the full native release gates and signed-package checks passed. The visual changes themselves required no API deployment or migration; the integrated chat backend rollout is recorded above. Apple's public-review selection is unchanged. Original evidence: `output/entry-review-polish-20261214/`.
 
 ### TestFlight 401: competition match cards and follow-ups
 

@@ -1,5 +1,7 @@
 # Chat ownership and membership
 
+Shipped in **TestFlight 402**, assigned to **T1 / TenAceIQ Internal**. The backend migration and API are live. All 20 release gates and the 17-file signed-package comparison passed; physical iPhone acceptance remains separate. Apple’s selected public-review build is unchanged.
+
 The native Chats inbox now provides **Chat options → Hide from my chats** and a
 **Hidden chats** view with Restore. Inside a conversation, use **Manage chat**;
 team rooms expose it under Team tools.
