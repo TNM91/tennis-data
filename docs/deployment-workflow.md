@@ -23,6 +23,39 @@ TenAceIQ uses Vercel Git deployments and GitHub Actions checks.
 
 Treat the visual finish as part of each enhancement. Use the shared navy, royal blue, white and lime tokens, approved feature icons and canonical brand assets. Keep typography, radius, spacing and controls consistent while choosing tennis details for the task: scoreboards for records, fine sideline accents for schedules, a restrained net detail for draws and quiet surfaces for forms. Reserve the court inlay for selected navigation and featured actions; do not apply the same watermark to every card. Lime identifies selected or recorded active states and important next actions; ordinary containers use the shared muted border. See [Native surface design](native-surface-design.md).
 
+### Prepared: premium invitation review
+
+Native group/contact invite review reuses the shared chat finish with the
+server-returned name, clear invite type, concise visibility/contact context and
+an explicit Join group / Save player action. Checking/retry views keep Close
+available for a read-only preview; submitted joins retain their existing busy
+and cancellation guards. Source returns, selected players, draft names and
+retry identity remain. Browser-mode presentation, shared helpers, canonical
+art, API/schema, permissions and request cadence are unchanged.
+
+Four existing recovery journeys add consent/busy, long escaped-name and
+normal/enlarged phone checks. Twenty-four screenshots cover 320/390px review,
+checking, retry and joining states, with 44px controls and a reachable primary
+action in normal flow. The native CSP and CI descriptors/allocations/workers/
+retries/deadlines remain. Full native release gates and signed-package checks
+are still required before uploading; physical iPhone/VoiceOver acceptance is
+separate.
+
+Browser verification passes **76 unique executions** across Chromium/WebKit:
+22 invitation/recovery, 14 chat setup/return and 40 combined management
+journeys. The native source and seventeen-file payload are captured before
+full verification for an exact comparison afterward.
+
+Full local verification passed lint/typechecking, **7,198 unit tests in 1,186
+files**, extension syntax and the production build. Final source/native hashes
+match the pre-verification snapshot. The frozen reference changes only
+`app.js` and `premium-surfaces.css`, retaining all **295** earlier package
+markers, the shared chat-sheet helper and canonical artwork.
+
+This batch is prepared for the next native release; **402** remains the latest
+delivered TestFlight build. Apple's selected public review is unchanged.
+Evidence: `output/chat-invitations-premium-20261215/`.
+
 ### Prepared: premium player/group conversations
 
 Native player/group conversations reuse the shared chat finish, with a bounded

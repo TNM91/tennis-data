@@ -1,9 +1,33 @@
-import {test,expect,type Page} from '@playwright/test'
+import {test,expect,type Page,type TestInfo} from '@playwright/test'
 type InvitationFixture={room:string;group:boolean;title:string;invitePreviewFailures:number;inviteUnavailable:boolean;holdInvitePreview:boolean;invitePreviewPending:boolean;releaseInvitePreview:()=>void;holdInviteJoin:boolean;inviteJoinPending:boolean;releaseInviteJoin:()=>void;inviteCalls:{action:string;token:string}[]}
 type Preview=Window&{playerChatFixture:InvitationFixture;switchNavigationOwner:()=>void;openSyntheticLink:(url:string)=>void}
 const origin='http://127.0.0.1:4283',token='b'.repeat(64),link='https://www.tenaceiq.com/chats/join?invite='+token
 async function calls(page:Page){return page.evaluate(()=>(window as unknown as Preview).playerChatFixture.inviteCalls)}
 const dialog=(page:Page)=>page.locator('dialog.player-chats-dialog')
+async function invitationPhoneLayout(page:Page,info:TestInfo,name:string,width:number){
+ const view=dialog(page),originalViewport=page.viewportSize()!,scroll=await view.evaluate(el=>el.scrollTop)
+ await page.setViewportSize({width,height:width===320?568:844})
+ const check=async()=>{
+  await expect(view).toHaveClass(/player-chat-invite-sheet/)
+  await expect(view).not.toHaveClass(/player-chat-compose-sheet|player-chat-room-sheet|player-chat-hub-sheet|chat-management-dialog/)
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true)
+  expect(await view.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true)
+  const box=await view.boundingBox();expect(box!.x).toBeGreaterThanOrEqual(0);expect(box!.y).toBeGreaterThanOrEqual(0)
+  expect(box!.x+box!.width).toBeLessThanOrEqual(width);expect(box!.y+box!.height).toBeLessThanOrEqual(page.viewportSize()!.height)
+  await expect(view.getByRole('region',{name:'Invitation details'})).toHaveCSS('background-color','rgba(0, 0, 0, 0)')
+  const controls=await view.locator('button:visible').evaluateAll(elements=>elements.map(el=>({name:el.textContent,height:el.getBoundingClientRect().height})))
+  for(const control of controls)expect(control.height,control.name??'Invitation control').toBeGreaterThanOrEqual(44)
+  const primary=view.locator('[data-player-accept],[data-player-preview-retry]'),action=await primary.count()?primary:view.locator('[data-player-back]')
+  await action.evaluate(el=>el.scrollIntoView({block:'center',inline:'nearest'}));await expect(action).toBeInViewport({ratio:1})
+  await view.evaluate(el=>{el.scrollTop=0})
+ }
+ await check();await page.screenshot({path:info.outputPath(`chat-invitation-${name}-${width}-default.png`)})
+ const textStyles=origin+'/__chat-invitation-'+name+'-'+width+'-large.css'
+ await page.route(textStyles,route=>route.fulfill({contentType:'text/css',body:':root{font-size:22px!important}body{font-family:Arial,sans-serif!important}'}))
+ const larger=await page.addStyleTag({url:textStyles})
+ try{expect(await page.evaluate(()=>getComputedStyle(document.documentElement).fontSize)).toBe('22px');await check();await page.screenshot({path:info.outputPath(`chat-invitation-${name}-${width}-large.png`)})}
+  finally{await larger.evaluate(el=>{el.parentNode?.removeChild(el)});await page.setViewportSize(originalViewport);await view.evaluate((el,value)=>{el.scrollTop=value},scroll)}
+}
 async function groupDraft(page:Page){
  await page.getByRole('navigation',{name:'Main navigation'}).getByRole('button',{name:/^Chats/}).click()
  await page.getByRole('button',{name:'New chat',exact:true}).click()
@@ -37,17 +61,26 @@ export function registerInvitationRecoveryCases(firstParty:(page:Page)=>Promise<
   await expect(page.getByRole('button',{name:/^Friday practice/})).toBeVisible()
   expect((await calls(page)).filter(row=>row.action==='join')).toEqual([{action:'join',token}])
  })
- test('Invitation recovery keeps the new group draft and selected contacts after retry',async({page})=>{
-  await firstParty(page);await page.goto(origin+'/?player-chat=1&invite-preview-fail=1');await groupDraft(page)
+ test('Invitation recovery keeps the new group draft and selected contacts after retry',async({page},info)=>{
+  await firstParty(page);await page.goto(origin+'/?player-chat=1&invite-preview-fail=1')
+  const contactName='Morgan <Serve> Rivera – Friday doubles partner'
+  await page.evaluate(name=>{Reflect.get(window,'playerChatFixture').newContact.name=name},contactName)
+  await groupDraft(page)
   const view=dialog(page)
   await view.getByRole('button',{name:'Review invite',exact:true}).click()
   await expect(view.getByRole('button',{name:'Retry invite',exact:true})).toBeEnabled()
   await view.getByRole('button',{name:'Retry invite',exact:true}).click()
-  await expect(view.getByText('Morgan',{exact:true})).toBeVisible()
+  await expect(view.getByText(contactName,{exact:true})).toBeVisible()
+  await expect(view.locator('[data-invitation-state=ready]')).toBeVisible()
+  await expect(view).toContainText('After saving, you’ll return to your group setup with this player selected.')
+  expect(await calls(page)).toEqual([{action:'preview',token},{action:'preview',token}])
+  await invitationPhoneLayout(page,info,'contact',320)
+  await invitationPhoneLayout(page,info,'contact',390)
   await view.getByRole('button',{name:'Save player',exact:true}).click()
   await expect(view.getByRole('textbox',{name:'Group name'})).toHaveValue('Friday doubles')
   await expect(view.getByRole('checkbox',{name:'Jamie',exact:true})).toBeChecked()
-  await expect(view.getByRole('checkbox',{name:'Morgan',exact:true})).toBeChecked()
+  await expect(view.getByRole('checkbox',{name:contactName,exact:true})).toBeChecked()
+  await expect(view).not.toHaveClass(/player-chat-invite-sheet/)
   expect(await calls(page)).toEqual([{action:'preview',token},{action:'preview',token},{action:'join',token}])
  })
  test('Invitation recovery cancels a slow contact preview without losing the group draft',async({page})=>{
@@ -67,13 +100,15 @@ export function registerInvitationRecoveryCases(firstParty:(page:Page)=>Promise<
   await expect(view.getByRole('button',{name:'Save player',exact:true})).toHaveCount(0)
   expect(await calls(page)).toEqual([{action:'preview',token}])
  })
- test('Invitation recovery closes an unavailable shared invite to Chats without joining',async({page})=>{
+ test('Invitation recovery closes an unavailable shared invite to Chats without joining',async({page},info)=>{
   await firstParty(page);await page.goto(origin+'/?player-chat=1&group-invite=1')
   await expect(page.locator('.lab-scoreboard')).toBeVisible()
   await page.evaluate(url=>{const w=window as unknown as Preview;w.playerChatFixture.inviteUnavailable=true;w.openSyntheticLink(url)},link)
   const view=dialog(page)
   await expect(view).toContainText('This invitation is no longer available.')
   await expect(view.getByRole('button',{name:'Join group',exact:true})).toHaveCount(0)
+  await expect(view.locator('[data-invitation-state=retry]')).toBeVisible()
+  await invitationPhoneLayout(page,info,'retry',390)
   await view.getByRole('button',{name:'Close',exact:true}).click()
   await expect(view).toHaveCount(0)
   await expect(page.locator('.app-navigation [data-screen="teams"]')).toHaveAttribute('aria-current','page')
@@ -109,11 +144,14 @@ export function registerInvitationRecoveryCases(firstParty:(page:Page)=>Promise<
   await expect(view).toContainText('This invitation is no longer available.')
   expect(await calls(page)).toEqual([{action:'preview',token},{action:'preview',token:nextToken}])
  })
- test('Invitation recovery can close a slow shared group preview without joining or reopening',async({page})=>{
+ test('Invitation recovery can close a slow shared group preview without joining or reopening',async({page},info)=>{
   await firstParty(page);await page.goto(origin+'/?player-chat=1&group-invite=1')
   await expect(page.locator('.lab-scoreboard')).toBeVisible()
   await page.evaluate(url=>{const w=window as unknown as Preview;w.playerChatFixture.holdInvitePreview=true;w.openSyntheticLink(url)},link)
   await expect.poll(()=>page.evaluate(()=>(window as unknown as Preview).playerChatFixture.invitePreviewPending)).toBe(true)
+  await expect(dialog(page).locator('[data-invitation-state=checking]')).toHaveAttribute('aria-busy','true')
+  await expect(dialog(page).getByRole('button',{name:'Close',exact:true})).toBeEnabled()
+  await invitationPhoneLayout(page,info,'checking',320)
   await page.keyboard.press('Escape')
   await expect(dialog(page)).toHaveCount(0)
   await expect(page.locator('.app-navigation [data-screen="teams"]')).toHaveAttribute('aria-current','page')
@@ -147,14 +185,20 @@ export function registerInvitationRecoveryCases(firstParty:(page:Page)=>Promise<
   await expect(page.getByRole('button',{name:/^Baseline Aces/}).first()).toBeVisible()
   expect(await page.evaluate(()=>(window as unknown as {firstPartyTeamFixture:{requests:string[]}}).firstPartyTeamFixture.requests.filter(action=>action.startsWith('invite:')))).toEqual(['invite:preview','invite:preview','invite:join'])
  })
- test('Invitation recovery keeps a submitted group join open until its confirmation arrives',async({page})=>{
+ test('Invitation recovery keeps a submitted group join open until its confirmation arrives',async({page},info)=>{
   await firstParty(page);await page.goto(origin+'/?player-chat=1&group-invite=1&link='+encodeURIComponent(link))
   const view=dialog(page)
   await expect(view.getByRole('button',{name:'Join group',exact:true})).toBeEnabled()
+  await expect(view.locator('[data-invitation-state=ready]')).toHaveAttribute('aria-busy','false')
+  expect(await calls(page)).toEqual([{action:'preview',token}])
+  await invitationPhoneLayout(page,info,'group',390)
   await page.evaluate(()=>(window as unknown as Preview).playerChatFixture.holdInviteJoin=true)
   await view.getByRole('button',{name:'Join group',exact:true}).click()
   await expect.poll(()=>page.evaluate(()=>(window as unknown as Preview).playerChatFixture.inviteJoinPending)).toBe(true)
   await expect(view.getByRole('button',{name:'Close',exact:true})).toBeDisabled()
+  await expect(view.getByRole('button',{name:'Join group',exact:true})).toBeDisabled()
+  await expect(view.locator('[data-invitation-state=ready]')).toHaveAttribute('aria-busy','true')
+  await invitationPhoneLayout(page,info,'joining',320)
   // Observe cancellation while the join is held, before allowing its confirmation.
   await view.evaluate(el=>el.addEventListener('cancel',event=>{
    el.setAttribute('data-test-invite-cancel-handled',String(event.defaultPrevented))

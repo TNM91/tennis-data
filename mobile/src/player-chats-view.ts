@@ -597,35 +597,53 @@ export function openPlayerChats(
       <button type="submit"${!initial.browser&&!draft.trim()?' disabled':''}>${initial.browser?'':chatSheetButtonIcon('send')}Send</button></form>`
   }
 
+  function invitationMarkup() {
+    if(initial.browser)return invitation?`<p>${invitation.group?'Join':'Connect with'} <strong>${html(invitation.title)}</strong>.</p>
+      <button type="button" data-player-accept>${invitation.group?'Join group':'Save player'}</button>`:
+      token?'<p>Check who’s inviting you before joining a group or saving a player.</p><button type="button" data-player-preview-retry>'+ (previewing?'Checking invite…':'Retry invite')+'</button>':''
+    if(!token)return ''
+    const state=previewing?'checking':invitation?'ready':'retry'
+    const context=invitation?chatSheetIdentity(invitation.title,invitation.group?'Group chat invitation':'Player contact invitation',invitation.group?'members':'profile'):
+      chatSheetIdentity(previewing?'Checking invitation':'Check this invitation',previewing?'Finding the player or group for this link.':'Retry this link or ask the sender for a new invitation.')
+    return `<section class="player-invitation-preview" data-invitation-state="${state}" aria-label="Invitation details" aria-busy="${busy}">
+      ${context}
+      ${invitation?`<div class="player-invitation-details"><h3>${invitation.group?'Join the conversation':'Save a player'}</h3>
+        <p>${invitation.group?'Plan hits and keep in touch with this group. Your chat name and messages are visible to members.':'You’ll appear in each other’s contacts and can start a private conversation.'}</p></div>
+        <button type="button" data-player-accept>${chatSheetButtonIcon(invitation.group?'members':'plus')}${invitation.group?'Join group':'Save player'}</button>
+        <p class="player-invitation-note">${invitation.group?'You can leave or hide this group later.':inviteReturn?`After saving, you’ll return to your ${inviteReturn==='group'?'group setup':'new chat'} with this player selected.`:'Find your saved players in Contacts.'}</p>`:
+        previewing?'':'<button type="button" data-player-preview-retry>Retry invite</button>'}
+    </section>`
+  }
+
   function render(focus = false) {
     if (!active()) return
     const roomScroll=!initial.browser&&page==='room'&&room?.id===renderedRoomId?dialog.querySelector<HTMLElement>('.player-chat-content')?.scrollTop??0:0
     const settingsOpen = dialog.querySelector<HTMLDetailsElement>('.player-chat-options')?.open
     const practiceListOpen = dialog.querySelector<HTMLDetailsElement>('.group-practice-card details')?.open
     const title = page==='room' ? room?.title ?? 'Conversation' : page==='group' ? 'New group' : page==='new' ? 'New chat' : page==='people' ? 'Add people' : page==='invite' ? 'Chat invitation' : 'Players & groups'
-    const contents = page==='inbox' ? inboxMarkup() : isComposing() ? composerMarkup(page==='group') : page==='people' ? peopleMarkup() : page==='room' && room ? roomMarkup(room) :
-      page==='invite' && invitation ? `<p>${invitation.group?'Join':'Connect with'} <strong>${html(invitation.title)}</strong>.</p>
-      <button type="button" data-player-accept>${invitation.group?'Join group':'Save player'}</button>` :
-      page==='invite'&&token?`<p>Check who’s inviting you before joining a group or saving a player.</p><button type="button" data-player-preview-retry>${previewing?'Checking invite…':'Retry invite'}</button>`:''
+    const contents = page==='inbox' ? inboxMarkup() : isComposing() ? composerMarkup(page==='group') : page==='people' ? peopleMarkup() : page==='room' && room ? roomMarkup(room) :page==='invite'?invitationMarkup():''
     const sourceExit=initial.closeToSource&&page!=='people'&&!(page==='invite'&&inviteReturn)
     const backLabel = page==='inbox'||sourceExit||initial.compose&&page!=='invite'&&page!=='people'?'Close':'Back'
     const backName = backLabel==='Close'?'Close':page==='people'?'Back to group':page==='invite'&&inviteReturn?inviteReturn==='group'?'Back to new group':'Back to new chat':'Back to players &amp; groups'
-    const composeSheet=!initial.browser&&(isComposing()||page==='people'||page==='invite'&&Boolean(inviteReturn))
+    const composeSheet=!initial.browser&&(isComposing()||page==='people')
+    const inviteSheet=!initial.browser&&page==='invite'
     const hubSheet=!initial.browser&&page==='inbox'
     const roomSheet=!initial.browser&&page==='room'
     dialog.classList.toggle('player-chat-compose-sheet',composeSheet)
+    dialog.classList.toggle('player-chat-invite-sheet',inviteSheet)
     dialog.classList.toggle('player-chat-hub-sheet',hubSheet)
     dialog.classList.toggle('player-chat-room-sheet',roomSheet)
-    dialog.classList.toggle('native-chat-sheet',composeSheet||hubSheet||roomSheet)
+    dialog.classList.toggle('native-chat-sheet',composeSheet||hubSheet||roomSheet||inviteSheet)
     dialog.classList.toggle('chat-management-dialog',composeSheet||hubSheet)
-    const heading=composeSheet||hubSheet||roomSheet?chatSheetHeader(title,roomSheet?room?.group?'GROUP CHAT':'PLAYER CHAT':'CHATS','management',busy&&!previewing):`<header class="team-invite-heading"><h2 id="player-chats-title" tabindex="-1">${page==='room'&&room?.logo?teamChatAvatarHtml(title,room.logo):''}${html(title)}</h2>
+    const heading=composeSheet||hubSheet||roomSheet||inviteSheet?chatSheetHeader(title,inviteSheet?'CHAT INVITE':roomSheet?room?.group?'GROUP CHAT':'PLAYER CHAT':'CHATS','management',busy&&!previewing):`<header class="team-invite-heading"><h2 id="player-chats-title" tabindex="-1">${page==='room'&&room?.logo?teamChatAvatarHtml(title,room.logo):''}${html(title)}</h2>
       <div class="player-chat-header-actions">${page==='room'&&room?.manage&&!initial.browser?simpleButton('Add people','data-player-people'):''}
       <button class="secondary" type="button" data-player-back aria-label="${backName}"${busy&&!previewing?' disabled':''}>${backLabel}</button></div></header>`
-    dialog.innerHTML = `${heading}<p class="player-chat-feedback" tabindex="-1" role="status">${html(busy?'Working…':notice)}</p>
+    const feedback=busy?inviteSheet?previewing?'Checking invite…':invitation?.group?'Joining group…':'Saving player…':'Working…':notice
+    dialog.innerHTML = `${heading}<p class="player-chat-feedback${inviteSheet&&previewing?' sr-only':''}" tabindex="-1" role="status">${html(feedback)}</p>
       ${pending&&!busy?simpleButton('Retry same action','data-player-retry'):''}
       <fieldset class="player-chat-content"${busy||pending?' disabled':''}>${contents}
       ${page==='inbox'||page==='room'&&!roomSheet?simpleButton('Refresh','data-player-refresh'):''}</fieldset>`
-    if(composeSheet||hubSheet||roomSheet){
+    if(composeSheet||hubSheet||roomSheet||inviteSheet){
       dialog.querySelector('h2')!.id='player-chats-title'
       const exit=dialog.querySelector<HTMLButtonElement>('[data-management-close]')!
       exit.removeAttribute('data-management-close');exit.setAttribute('data-player-back','');exit.setAttribute('aria-label',backName.replace('&amp;','&'));exit.textContent=backLabel

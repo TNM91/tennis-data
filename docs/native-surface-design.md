@@ -78,3 +78,12 @@ expanded settings and planning forms can scroll without a footer overlay.
 Settings and member lists stay transparent. Match the app font in the message
 field and keep Send disabled for whitespace-only drafts. Evidence:
 `output/chat-conversations-premium-20261215/`.
+
+Invitation review uses the same sheet heading, approved members/profile emblem
+and quiet identity layout. Show the actual returned name/type, explain the
+effect of joining or saving, and keep the primary action explicit. Preserve
+long names and larger text, allowing normal scrolling to the action. A slow
+preview needs one visual progress message and live screen-reader feedback;
+failed previews retain their real error and a retry. Do not decorate an invite
+with an invented logo, member count, inviter identity or verified/safe claim.
+Evidence: `output/chat-invitations-premium-20261215/`.

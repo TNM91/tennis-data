@@ -27,6 +27,55 @@ the local view and cannot restore departed or revoked server access. A hidden
 team's rooms inherit its hidden state. Stable private-team identifiers preserve
 visibility when display names change.
 
+## Prepared: invitation review
+
+Native incoming group/contact invitations now share the navy chat-sheet
+heading, approved context icon and quiet identity/details layout. The preview
+shows the server-returned name and invite type, with an explicit **Join group**
+or **Save player** action. Group copy explains message/name visibility and
+leaving/hiding; contact copy explains mutual contacts and the return to an
+existing chat/group draft. No avatar, member count, inviter identity or trust
+claim is invented from a link that supplies only a name and type.
+
+Checking, ready and retry states remain separate. During a slow preview,
+screen readers retain the live progress status, while the visual view shows
+one concise context row and an enabled Close/Back action. A failed preview
+retains the server error and explicit Retry invite action. Joining/saving
+keeps its busy feedback and disabled controls until the existing request
+finishes. Opening a preview never joins/saves automatically.
+
+The preview revision/account guards, exact retry token, explicit acceptance,
+in-flight join cancellation guard, source return/focus, draft selection and
+browser-mode presentation are unchanged. Invite styling is removed when
+returning to Contacts, setup or a conversation. No shared helper, API,
+migration, request cadence, notification, tier or canonical artwork change is
+required.
+
+Four existing recovery journeys add long escaped-name, consent/busy-state and
+normal/enlarged 320/390px layout coverage. Controls retain 44px targets and the
+action can be scrolled fully into view without a sticky footer. Twenty-four
+phone screenshots cover contact/group review, checking, retry and joining.
+The native CSP stays in force; no case descriptors, workers, retries, deadlines
+or CI allocations changed. Physical iPhone/VoiceOver acceptance remains separate.
+
+The final browser set passes **76 unique executions** across Chromium/WebKit:
+22 invitation/recovery journeys, 14 chat setup/return journeys and 40 combined
+management journeys. It verifies preview-only calls before consent, disabled
+join/dismissal controls until confirmation, cancellation/late replies, exact
+tokens, draft/selection returns, name escaping and enlarged-text action access.
+
+Full local verification passed lint/typechecking, **7,198 tests in 1,186
+files**, extension syntax and the production build. The three changed source
+files and all seventeen native files match the snapshot taken before that
+verification. Only `app.js` and `premium-surfaces.css` differ from the previous
+prepared batch; all **295** earlier package markers, the shared chat-sheet
+helper and canonical artwork remain.
+
+This is prepared for the next native batch, with **402** still the latest
+delivered TestFlight build and Apple's public review unchanged. Full native
+release gates and signed-package comparison remain required before upload.
+Evidence: `output/chat-invitations-premium-20261215/`.
+
 ## Prepared: player and group conversations
 
 Native private player/group conversations now share the navy chat finish,
