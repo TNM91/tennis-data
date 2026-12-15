@@ -51,6 +51,42 @@ Review change is needed. Full native release gates and signed-package checks
 remain required before uploading this follow-up. Physical iPhone/VoiceOver
 acceptance is separate. Local evidence: `output/chat-member-finder-20261215/`.
 
+## Prepared: captain invite sheet
+
+Captain invitations now separate **Active links** from collapsed **Past links**.
+Each reviewed link shows its expiry and recorded joins, with equal Share/Copy
+actions on the sheet's quiet navy surface. Expired, revoked, inactive and
+unconfirmed states have distinct labels. No extra blue section or artwork is
+added. Long team names and enlarged text retain 44px controls at 320/390px.
+
+**All invite links** returns to the original link and reading position without
+another request. Canceling a create/revoke review returns to its action. New
+links and revocations update the bounded local list from their confirmed
+receipts. The review keeps the team, selected expiry and joins visible; creating
+another link does not silently revoke earlier links or send an invitation.
+
+Share and Copy recheck the exact link before delivery. A failed check hides the
+old URL and sharing controls until refreshed; a link that expires while the
+sheet stays open immediately shows its expired state on the next action. An
+unavailable share sheet offers copy guidance, and failed clipboard access keeps
+the verified URL selectable. Closing a share sheet never claims delivery.
+Uncertain saves retain the same explicit retry identity; an in-flight write
+keeps Close/Escape from discarding its receipt. Account/screen checks remain in
+force, and no automatic retry, polling, API or schema change is added.
+
+Local verification passed full lint/typechecking, **7,198 tests in 1,186 files**,
+extension syntax and the production build. **40 Chromium/WebKit executions**
+cover the combined chat suite and existing real-app invite returns; **38 focused
+contract/SQL tests** are a subset of the full unit total. Platform delivery is
+stubbed in browser tests; physical iPhone/VoiceOver and native share acceptance
+remain separate. The seventeen-file native reference changes only `app.js` and
+`premium-surfaces.css`, retaining all prior package markers and canonical art.
+
+This is prepared for the next native batch, alongside the member finder above.
+TestFlight **402** remains the latest delivered build. Full native release gates
+and signed-package checks remain required before uploading. Apple's selected
+public review is unchanged. Evidence: `output/captain-invite-sheet-20261215/`.
+
 ## Backend and rollout
 
 Apply `supabase/migrations/20261215000100_chat_management.sql` before deploying

@@ -4733,3 +4733,41 @@ body.native-chat-conversation .chat-room-options-panel {
  .chat-management-dialog,.chat-management-members>li { background:Canvas;color:CanvasText;border-color:CanvasText; }
  .chat-management-filters button[aria-pressed=true] { border-color:Highlight;outline:1px solid Highlight; }
 }
+
+/* Captain invitations share the quiet member-management sheet. */
+.team-invite-dialog.captain-invites-dialog[open] { display:block;box-sizing:border-box;inline-size:min(560px,calc(100% - 24px));max-block-size:calc(100dvh - 36px);margin:auto;padding:18px;border:1px solid var(--premium-line);border-radius:var(--premium-panel-radius);background:var(--premium-page);color:var(--premium-white);overflow:auto; }
+.captain-invites-dialog .team-invite-heading { display:flex;align-items:start;justify-content:space-between;gap:12px;min-inline-size:0;margin:0 0 14px;padding:0 0 14px;border:0;border-bottom:1px solid var(--premium-line); }
+.captain-invites-dialog h2 { flex:1;min-inline-size:0;margin:0!important;font-size:1.25rem!important;line-height:1.35;overflow-wrap:anywhere; }
+.captain-invites-dialog h3 { margin:14px 0 10px;font-size:1rem;line-height:1.4;overflow-wrap:anywhere; }
+.captain-invites-dialog p { margin:12px 0;color:var(--premium-copy);font-size:.8125rem;line-height:1.6;overflow-wrap:anywhere; }
+.captain-invites-dialog button { box-sizing:border-box;min-inline-size:0;min-block-size:44px;margin:0;padding:10px 12px!important;font-size:.875rem!important;line-height:1.4;white-space:normal;overflow-wrap:anywhere; }
+.captain-invites-dialog #captain-invite-close { flex:none;inline-size:auto;margin:0; }
+.captain-invites-dialog .captain-invite-team { display:grid;gap:4px;margin:12px 0 16px; }
+.captain-invite-team strong { color:var(--premium-white);font-size:1rem;line-height:1.45; }
+.captain-invite-team>span { color:var(--premium-copy);font-size:.75rem;line-height:1.5; }
+.captain-invites-dialog [data-captain-invite-status]:empty { margin:0; }
+.captain-invites-dialog>.captain-invite-detail,.captain-invites-dialog>.captain-invite-review { margin:16px 0;padding:0;border:0;border-radius:0;background:transparent;box-shadow:none; }
+.captain-invite-state { display:inline-block;padding:4px 8px;border:1px solid var(--premium-line);border-radius:8px;color:var(--premium-copy);font-size:.6875rem;font-weight:700;line-height:1.4; }
+.captain-invite-state[data-invite-state=active] { border-color:var(--premium-royal-line);background:var(--premium-royal-deep);color:var(--premium-white); }
+.captain-invite-facts { display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;margin:14px 0;padding-block:12px;border-block:1px solid var(--premium-line); }
+.captain-invite-facts>div { min-inline-size:0;margin:0;padding:0;border:0;background:transparent; }
+.captain-invites-dialog .captain-invite-facts dt { margin:0;color:var(--premium-copy);font-size:.75rem;line-height:1.5; }
+.captain-invites-dialog .captain-invite-facts dd { margin:4px 0 0;color:var(--premium-white);font-size:.875rem;font-weight:650;line-height:1.5;overflow-wrap:anywhere;font-variant-numeric:tabular-nums; }
+.captain-invite-link { display:grid;gap:6px;min-inline-size:0;margin:12px 0;line-height:1.5; }
+.captain-invite-link input { box-sizing:border-box;inline-size:100%;min-inline-size:0;min-block-size:48px;margin:0;padding:12px;border:1px solid var(--premium-line);border-radius:var(--premium-control-radius);background:var(--premium-inset);color:var(--premium-white);font-size:max(16px,.875rem); }
+.captain-invite-delivery,.captain-invite-secondary { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-block:12px; }
+.captain-invites-dialog .captain-invite-delivery button,.captain-invites-dialog .captain-invite-secondary button { inline-size:100%; }
+.captain-invites-dialog #captain-invite-create,.captain-invites-dialog #captain-invite-confirm,.captain-invites-dialog #captain-invite-cancel,.captain-invites-dialog #captain-invite-retry,.captain-invites-dialog #captain-invite-revoke { inline-size:100%; }
+.captain-invites-dialog #captain-invite-cancel { margin-block-start:8px; }
+.captain-invites-dialog #captain-invite-revoke { border-color:#93626d;background:var(--premium-inset);color:#ffd7d2; }
+.captain-invite-list>ul,.captain-invite-history>ul { display:grid;gap:8px;list-style:none;margin:0;padding:0; }
+.captain-invite-list li { min-inline-size:0; }
+.captain-invites-dialog button.captain-invite-row { display:flex;align-items:center;justify-content:space-between;gap:12px;inline-size:100%;padding:12px!important;border:1px solid var(--premium-line);border-radius:var(--premium-control-radius);background:var(--premium-review-surface);text-align:start; }
+.captain-invite-row-copy { display:grid;gap:4px;min-inline-size:0; }
+.captain-invite-row-copy strong { font-size:.9375rem;line-height:1.4; }
+.captain-invite-row-copy>span,.captain-invite-row-copy small { color:var(--premium-copy);font-size:.75rem;font-weight:500;line-height:1.5;overflow-wrap:anywhere; }
+.captain-invite-list h3>span { color:var(--premium-copy);font-variant-numeric:tabular-nums; }
+.captain-invites-dialog .captain-invite-history,.captain-invites-dialog .captain-invite-help { margin:14px 0;padding:0;border:0;border-radius:0;background:transparent;box-shadow:none; }
+.captain-invite-history summary,.captain-invite-help summary { min-block-size:44px;padding-block:10px;color:var(--premium-ice);font-size:.8125rem;line-height:1.5;cursor:pointer; }
+.captain-invites-dialog #captain-invite-refresh { inline-size:auto;margin:4px 0;padding:8px!important;border-color:transparent;background:transparent;color:var(--premium-ice);box-shadow:none;font-size:.75rem!important; }
+@media(forced-colors:active) { .captain-invites-dialog,.captain-invites-dialog button.captain-invite-row { background:Canvas;color:CanvasText;border-color:CanvasText; }.captain-invite-state[data-invite-state=active] { border-color:Highlight; } }

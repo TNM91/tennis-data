@@ -2,6 +2,7 @@ import {test,expect,type Page} from '@playwright/test'
 import {build} from 'esbuild'
 import {readFile} from 'node:fs/promises'
 import path from 'node:path'
+import type {CaptainInvite} from '../../lib/native-captain-invite-contract'
 
 test.describe.configure({retries:0,timeout:20000})
 const origin='http://127.0.0.1:4261',prefix='/__chat-management/'
@@ -10,12 +11,16 @@ const room='33333333-3333-4333-8333-333333333333',group='44444444-4444-4444-8444
 const scope={teamName:'Baseline Aces',leagueName:'Private team '+room,flight:'4.5'}
 let javascript='',stylesheet=''
 let writes:Record<string,unknown>[],removed:boolean,closed:boolean,lost:boolean,reads:number,failedReads:number
+let inviteRows:CaptainInvite[],inviteWrites:{action:string;id:string}[],inviteReads:number,loseInviteReply:boolean,failInviteRead:boolean,holdInviteWrite:boolean,inviteWriteHeld:boolean,releaseInviteWrite:()=>void
+const longTeam='Baseline Aces – Friday doubles and weekend match crew'
+const activeInvite='66666666-6666-4666-8666-666666666661'
 
 test.beforeAll(async()=>{
  const bundled=await build({stdin:{resolveDir:process.cwd(),sourcefile:'chat-management-fixture.ts',loader:'ts',contents:`
  import {showTeamRoom} from './mobile/src/team-room-view';
  import {openPlayerChats} from './mobile/src/player-chats-view';
  import {openChatManagement} from './mobile/src/chat-management';
+ import {openCaptainInvites} from './mobile/src/captain-invite-view';
  import {chatsInboxHtml} from './mobile/src/chats-inbox';
  import {createCoachChatsInbox} from './mobile/src/coach-chats-inbox';
  import {chatInboxOrder,mountChatInboxOrder} from './mobile/src/chat-inbox-order';
@@ -28,6 +33,7 @@ test.beforeAll(async()=>{
  if(query.get('mode')==='team')view=showTeamRoom(host,client,owner,current,scope);
  else if(query.get('mode')==='player')view=openPlayerChats(client,owner,current,()=>result('closed'),{room:group,preferences});
  else if(query.get('mode')==='manage')view=openChatManagement(client,owner,room,current,{hide:()=>preferences.hide('chat:'+room),invite:()=>result('invite'),closed:result});
+ else if(query.get('mode')==='invites')view=openCaptainInvites(client,owner,{...scope,teamName:query.has('long-team')?${JSON.stringify(longTeam)}:scope.teamName},current,()=>result('closed'));
  else{
   host.innerHTML=chatsInboxHtml({teams:[scope],room:null} as any);
   coachInbox=createCoachChatsInbox(client,owner,current,()=>null,()=>{},()=>organizer?.refreshCoach());coachInbox.mount(host.querySelector('[data-coach-chats]')!);
@@ -38,6 +44,8 @@ test.beforeAll(async()=>{
  `},define:{TIQ_FIRST_PARTY_BUILD:'true',TIQ_TOURNAMENT_PRACTICE:'false'},bundle:true,minify:true,platform:'browser',format:'esm',outfile:'fixture.js',write:false,jsx:'automatic',loader:{'.module.css':'local-css'},alias:{'next/image':path.resolve('mobile/src/native-website-image.tsx'),'next/link':path.resolve('mobile/src/native-website-link.tsx')},plugins:[{name:'fixture-live-only',setup(builder){
  builder.onResolve({filter:/^\.\/team-chat-live$/},()=>({path:'fixture-live',namespace:'fixture'}))
  builder.onLoad({filter:/.*/,namespace:'fixture'},()=>({loader:'ts',contents:'export function watchTeamChat(){return {isForeground:()=>true,retry:()=>{},dispose:()=>{}}}'}))
+ builder.onResolve({filter:/^@capacitor\/(clipboard|share)$/},args=>({path:args.path,namespace:'fixture-sharing'}))
+ builder.onLoad({filter:/.*/,namespace:'fixture-sharing'},()=>({loader:'ts',contents:`export const Clipboard={write:async(value:any)=>{const state=(window as any).fixture;if(state.clipboardFail)throw Error('clipboard unavailable');(state.copied??=[]).push(value.string)}};export const Share={canShare:async()=>({value:!(window as any).fixture.shareUnavailable}),share:async(value:any)=>{const state=(window as any).fixture;(state.shared??=[]).push(value.url);return {activityType:''}}}` }))
  }}]})
  javascript=bundled.outputFiles.find(file=>file.path.endsWith('.js'))!.text
  stylesheet=(await Promise.all(['style.css','website-ui.css','app.css','website-parity.css','app-atmosphere.css','premium-surfaces.css'].map(file=>readFile('mobile/bundled/'+file,'utf8')))).join('\n')
@@ -45,11 +53,29 @@ test.beforeAll(async()=>{
 
 test.beforeEach(async({page})=>{
  writes=[];removed=false;closed=false;lost=false;reads=0;failedReads=0
+ inviteRows=[];inviteWrites=[];inviteReads=0;loseInviteReply=false;failInviteRead=false;holdInviteWrite=false;inviteWriteHeld=false;releaseInviteWrite=()=>{}
  await page.route('**/*',async route=>{
   const request=route.request(),url=new URL(request.url())
   if(url.origin==='https://www.tenaceiq.com'&&url.pathname.startsWith('/api/')){
    expect(request.headers().authorization).toBe('Bearer fixture-token')
    const query=new URL(page.url()).searchParams,ordinary=query.has('member'),direct=query.has('direct')
+   if(url.pathname.endsWith('/team-invites')){
+    const command=request.postDataJSON(),inviteScope={...scope,teamName:query.has('long-team')?longTeam:scope.teamName}
+    expect({teamName:command.teamName,leagueName:command.leagueName,flight:command.flight}).toEqual(inviteScope)
+    const receipt={ok:true,nativeCaptainInvites:1,owner,releaseScope:'first-party',action:command.action,scope:inviteScope}
+    if(command.action==='list'){
+     if(inviteReads===0&&query.has('invite-history'))inviteRows=[{id:activeInvite,token:activeInvite,expiresAt:'2099-12-31T18:00:00Z',revokedAt:null,acceptedCount:3,active:true},{id:'66666666-6666-4666-8666-666666666662',token:'77777777-7777-4777-8777-777777777772',expiresAt:'2000-01-01T18:00:00Z',revokedAt:null,acceptedCount:2,active:true},{id:'66666666-6666-4666-8666-666666666663',token:'77777777-7777-4777-8777-777777777773',expiresAt:'2099-12-31T18:00:00Z',revokedAt:'2026-12-01T18:00:00Z',acceptedCount:1,active:false}]
+     inviteReads++;if(failInviteRead)return route.fulfill({status:503,json:{ok:false}})
+     return route.fulfill({json:{...receipt,invites:inviteRows,more:false}})
+    }
+    expect(['create','revoke']).toContain(command.action);inviteWrites.push({action:command.action,id:command.id})
+    if(command.action==='create'&&!inviteRows.some(row=>row.id===command.id))inviteRows.unshift({id:command.id,token:command.id,expiresAt:'2099-12-31T18:00:00Z',revokedAt:null,acceptedCount:0,active:true})
+    if(command.action==='revoke')inviteRows=inviteRows.map(row=>row.id===command.id?{...row,active:false,revokedAt:'2026-12-15T18:00:00Z'}:row)
+    const invite=inviteRows.find(row=>row.id===command.id);if(!invite)return route.fulfill({status:409,json:{ok:false}})
+    if(holdInviteWrite){inviteWriteHeld=true;await new Promise<void>(resolve=>{releaseInviteWrite=resolve});inviteWriteHeld=false}
+    if(loseInviteReply){loseInviteReply=false;return route.abort('failed')}
+    return route.fulfill({json:{...receipt,operationId:command.id,invite}})
+   }
    if(url.pathname.endsWith('/chat-management')){
     const selected=url.searchParams.get('room')??request.postDataJSON()?.room
     if(request.method()==='POST'){
@@ -266,4 +292,145 @@ test('failed member refresh hides stale actions and restores the finder only aft
  await expect(finder.getByRole('button',{name:'In chat 17',exact:true})).toHaveAttribute('aria-pressed','true')
  await expect(finder.locator('.chat-management-person>strong').filter({hasText:/^Zoë Court$/})).toBeVisible()
  expect(reads).toBe(3);expect(writes).toHaveLength(0)
+})
+
+async function boundedInvites(page:Page){
+ const dialog=page.getByRole('dialog',{name:'Captain team invites',exact:true})
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true)
+ expect(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true)
+ const box=await dialog.boundingBox();expect(box!.x).toBeGreaterThanOrEqual(0);expect(box!.x+box!.width).toBeLessThanOrEqual(page.viewportSize()!.width)
+ expect(box!.y).toBeGreaterThanOrEqual(0);expect(box!.y+box!.height).toBeLessThanOrEqual(page.viewportSize()!.height)
+ for(const button of await dialog.locator('button:visible').all())expect(await button.evaluate(el=>el.getBoundingClientRect().height)).toBeGreaterThanOrEqual(44)
+}
+const deliveries=(page:Page)=>page.evaluate(()=>{const state=(window as unknown as {fixture:{copied?:string[];shared?:string[]}}).fixture;return {copied:state.copied??[],shared:state.shared??[]}})
+
+for(const width of [320,390])test(`captain invite sheet separates link states and preserves reviewed actions at ${width}px`,async({page},info)=>{
+ await page.setViewportSize({width,height:width===320?568:844});await page.goto(origin+prefix+'?mode=invites&invite-history=1&long-team=1')
+ const dialog=page.getByRole('dialog',{name:'Captain team invites',exact:true})
+ await expect(dialog.locator('.captain-invite-list h3')).toHaveText('Active links 1')
+ await dialog.getByText('Past links (2)',{exact:true}).click()
+ await expect(dialog.locator('.captain-invite-history')).toHaveCSS('background-color','rgba(0, 0, 0, 0)')
+ await dialog.locator('[data-captain-invite="1"]').click()
+ await expect(dialog.getByRole('heading',{name:'Expired invite',exact:true})).toBeVisible()
+ await expect(dialog.getByRole('button',{name:'Copy link',exact:true})).toHaveCount(0)
+ await dialog.getByRole('button',{name:'All invite links',exact:true}).click()
+ await expect(dialog.locator('[data-captain-invite="1"]')).toBeFocused()
+ await dialog.locator(`[data-invite-id="${activeInvite}"]`).click()
+ await expect(dialog.getByRole('heading',{name:'Invite ready',exact:true})).toBeVisible()
+ await expect(dialog.locator('.captain-invite-detail')).toHaveCSS('border-top-width','0px')
+ await expect(dialog.locator('.captain-invite-detail')).toHaveCSS('background-color','rgba(0, 0, 0, 0)')
+ await page.addStyleTag({content:'html{font-size:22px}body{font-family:Arial,sans-serif}'})
+ const share=dialog.getByRole('button',{name:'Share invite',exact:true})
+ const facts=await dialog.locator('.captain-invite-facts dd').evaluateAll(nodes=>nodes.map(node=>node.getBoundingClientRect().y));expect(facts[0]).toBeCloseTo(facts[1],0)
+ await share.scrollIntoViewIfNeeded();await expect(share).toBeInViewport({ratio:1});await boundedInvites(page)
+ await page.screenshot({path:info.outputPath(`chat-experience-captain-invite-${width}.png`),fullPage:true})
+ await dialog.getByRole('button',{name:'Review revocation',exact:true}).click()
+ await expect(dialog.locator('.captain-invite-review')).toContainText('3 joins recorded')
+ await expect(dialog.getByRole('button',{name:'Share invite',exact:true})).toHaveCount(0)
+ expect(inviteWrites).toHaveLength(0)
+ await dialog.getByRole('button',{name:'Cancel',exact:true}).click()
+ await expect(dialog.getByRole('button',{name:'Review revocation',exact:true})).toBeFocused()
+ await dialog.getByRole('button',{name:'Review revocation',exact:true}).click()
+ await dialog.getByRole('button',{name:'Revoke this link',exact:true}).click()
+ await expect(dialog.getByRole('heading',{name:'Revoked invite',exact:true})).toBeVisible()
+ await dialog.getByRole('button',{name:'All invite links',exact:true}).click()
+ await expect(dialog.locator(`[data-invite-id="${activeInvite}"]`)).toBeFocused()
+ await expect(dialog.locator('.captain-invite-list h3')).toHaveText('Active links 0')
+ expect(inviteReads).toBe(1)
+ await dialog.getByRole('button',{name:'Review new invite',exact:true}).click()
+ await expect(dialog).toContainText('Nothing is sent until you choose to share it.')
+ await dialog.getByRole('button',{name:'Create invite',exact:true}).click()
+ await expect(dialog.getByRole('heading',{name:'Invite ready',exact:true})).toBeVisible()
+ await dialog.getByRole('button',{name:'Copy link',exact:true}).click()
+ await expect(dialog.getByRole('status')).toHaveText('Invite link copied.')
+ await dialog.getByRole('button',{name:'Share invite',exact:true}).click()
+ await expect(dialog.getByRole('status')).toContainText('Share sheet closed.')
+ const delivered=await deliveries(page),created=inviteWrites.find(row=>row.action==='create')!
+ expect(delivered).toEqual({copied:['https://www.tenaceiq.com/team-room/join?token='+created.id],shared:['https://www.tenaceiq.com/team-room/join?token='+created.id]})
+ expect(inviteReads).toBe(3);expect(inviteWrites).toEqual([{action:'revoke',id:activeInvite},{action:'create',id:created.id}])
+ await dialog.getByRole('button',{name:'All invite links',exact:true}).click();await expect(dialog.locator(`[data-invite-id="${created.id}"]`)).toBeFocused()
+ await boundedInvites(page)
+})
+
+test('captain sharing rejects expired and revoked links and removes unconfirmed actions after failed reads',async({page})=>{
+ await page.goto(origin+prefix+'?mode=invites&invite-history=1')
+ const dialog=page.getByRole('dialog',{name:'Captain team invites',exact:true})
+ await dialog.locator(`[data-invite-id="${activeInvite}"]`).click()
+ await page.clock.setFixedTime('2100-01-01T00:00:00Z')
+ await dialog.getByRole('button',{name:'Copy link',exact:true}).click()
+ await expect(dialog.getByRole('heading',{name:'Expired invite',exact:true})).toBeVisible()
+ expect(inviteReads).toBe(1);expect(await deliveries(page)).toEqual({copied:[],shared:[]})
+ await page.clock.setFixedTime(new Date())
+ await dialog.getByRole('button',{name:'All invite links',exact:true}).click()
+ await dialog.locator(`[data-invite-id="${activeInvite}"]`).click()
+ inviteRows[0]={...inviteRows[0],active:false,revokedAt:'2026-12-15T18:00:00Z'}
+ await dialog.getByRole('button',{name:'Copy link',exact:true}).click()
+ await expect(dialog.getByRole('heading',{name:'Revoked invite',exact:true})).toBeVisible()
+ await expect(dialog.getByRole('button',{name:'Share invite',exact:true})).toHaveCount(0)
+ expect(await deliveries(page)).toEqual({copied:[],shared:[]});expect(inviteWrites).toHaveLength(0)
+ await dialog.getByRole('button',{name:'All invite links',exact:true}).click()
+ inviteRows[0]={...inviteRows[0],active:true,revokedAt:null};failInviteRead=true
+ await dialog.getByRole('button',{name:'Refresh your links',exact:true}).click()
+ await expect(dialog.getByRole('alert')).toContainText('could not be confirmed')
+ await expect(dialog.getByRole('button',{name:'Review new invite',exact:true})).toHaveCount(0)
+ await expect(dialog.locator('[data-captain-invite]')).toHaveCount(0)
+ failInviteRead=false;await dialog.getByRole('button',{name:'Refresh your links',exact:true}).click()
+ await dialog.locator(`[data-invite-id="${activeInvite}"]`).click();failInviteRead=true
+ await dialog.getByRole('button',{name:'Share invite',exact:true}).click()
+ await expect(dialog.getByRole('heading',{name:'Check invite status',exact:true})).toBeVisible()
+ await expect(dialog.getByRole('button',{name:'Share invite',exact:true})).toHaveCount(0)
+ await expect(dialog.getByLabel('Team invite link')).toHaveCount(0)
+ await dialog.getByRole('button',{name:'All invite links',exact:true}).click()
+ await expect(dialog.locator('[data-captain-invite]')).toHaveCount(0)
+ expect(await deliveries(page)).toEqual({copied:[],shared:[]});expect(inviteReads).toBe(5);expect(inviteWrites).toHaveLength(0)
+})
+
+test('captain invite recovery retries only the same saved creation identity',async({page})=>{
+ await page.goto(origin+prefix+'?mode=invites')
+ const dialog=page.getByRole('dialog',{name:'Captain team invites',exact:true})
+ await dialog.getByRole('button',{name:'Review new invite',exact:true}).click();loseInviteReply=true
+ await dialog.getByRole('button',{name:'Create invite',exact:true}).click()
+ await expect(dialog.getByRole('button',{name:'Retry same create',exact:true})).toBeEnabled()
+ expect(inviteWrites).toHaveLength(1);expect(inviteReads).toBe(1)
+ await expect(dialog.getByRole('button',{name:'Share invite',exact:true})).toHaveCount(0)
+ await dialog.getByRole('button',{name:'Retry same create',exact:true}).click()
+ await expect(dialog.getByRole('heading',{name:'Invite ready',exact:true})).toBeVisible()
+ expect(inviteWrites).toHaveLength(2);expect(inviteWrites[0]).toEqual(inviteWrites[1]);expect(inviteRows).toHaveLength(1)
+ await dialog.getByRole('button',{name:'All invite links',exact:true}).click()
+ await expect(dialog.locator('[data-captain-invite]')).toHaveCount(1)
+ expect(inviteReads).toBe(1);expect(await deliveries(page)).toEqual({copied:[],shared:[]})
+})
+
+test('captain invite writes keep the sheet open until the receipt arrives',async({page})=>{
+ await page.goto(origin+prefix+'?mode=invites')
+ const dialog=page.getByRole('dialog',{name:'Captain team invites',exact:true})
+ await dialog.getByRole('button',{name:'Review new invite',exact:true}).click();holdInviteWrite=true
+ await dialog.getByRole('button',{name:'Create invite',exact:true}).click()
+ try{await expect.poll(()=>inviteWriteHeld).toBe(true);await expect(dialog.locator('#captain-invite-close')).toBeDisabled();await page.keyboard.press('Escape');await expect(dialog).toBeVisible()}
+ finally{releaseInviteWrite()}
+ await expect(dialog.getByRole('heading',{name:'Invite ready',exact:true})).toBeVisible()
+ await dialog.getByRole('button',{name:'Close',exact:true}).click();await expect(page.locator('#result')).toHaveText('closed')
+ expect(inviteWrites).toHaveLength(1)
+})
+
+test('captain clipboard failure keeps the verified link, while an account change blocks delivery',async({page})=>{
+ await page.goto(origin+prefix+'?mode=invites&invite-history=1')
+ const dialog=page.getByRole('dialog',{name:'Captain team invites',exact:true})
+ await dialog.locator(`[data-invite-id="${activeInvite}"]`).click()
+ await page.evaluate(()=>{(window as unknown as {fixture:{shareUnavailable:boolean}}).fixture.shareUnavailable=true})
+ await dialog.getByRole('button',{name:'Share invite',exact:true}).click()
+ await expect(dialog.getByRole('status')).toContainText('copy the invite link')
+ await page.evaluate(()=>{(window as unknown as {fixture:{shareUnavailable:boolean}}).fixture.shareUnavailable=false})
+ await page.evaluate(()=>{(window as unknown as {fixture:{clipboardFail:boolean}}).fixture.clipboardFail=true})
+ await dialog.getByRole('button',{name:'Copy link',exact:true}).click()
+ await expect(dialog.getByRole('alert')).toContainText('Select the link')
+ await expect(dialog.getByLabel('Team invite link')).toBeVisible()
+ await page.evaluate(()=>{(window as unknown as {fixture:{clipboardFail:boolean}}).fixture.clipboardFail=false})
+ await dialog.getByRole('button',{name:'Copy link',exact:true}).click();await expect(dialog.getByRole('status')).toHaveText('Invite link copied.')
+ await page.evaluate(()=>{(window as unknown as {fixture:{switchAccount:()=>void}}).fixture.switchAccount()})
+ await dialog.getByRole('button',{name:'Copy link',exact:true}).click()
+ await expect(dialog.getByRole('alert')).toContainText('Sign in again')
+ await expect(dialog.getByLabel('Team invite link')).toHaveCount(0)
+ expect(await deliveries(page)).toEqual({copied:['https://www.tenaceiq.com/team-room/join?token='+activeInvite],shared:[]})
+ expect(inviteReads).toBe(4);expect(inviteWrites).toHaveLength(0)
 })
