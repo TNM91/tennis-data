@@ -21,6 +21,7 @@ test.beforeAll(async()=>{
  import {openPlayerChats} from './mobile/src/player-chats-view';
  import {openChatManagement} from './mobile/src/chat-management';
  import {openCaptainInvites} from './mobile/src/captain-invite-view';
+ import {openPresetChatIcon} from './mobile/src/chat-icon-picker';
  import {chatsInboxHtml} from './mobile/src/chats-inbox';
  import {createCoachChatsInbox} from './mobile/src/coach-chats-inbox';
  import {chatInboxOrder,mountChatInboxOrder} from './mobile/src/chat-inbox-order';
@@ -34,6 +35,19 @@ test.beforeAll(async()=>{
  else if(query.get('mode')==='player')view=openPlayerChats(client,owner,current,()=>result('closed'),{room:group,preferences});
  else if(query.get('mode')==='manage')view=openChatManagement(client,owner,room,current,{hide:()=>preferences.hide('chat:'+room),invite:()=>result('invite'),closed:result});
  else if(query.get('mode')==='invites')view=openCaptainInvites(client,owner,{...scope,teamName:query.has('long-team')?${JSON.stringify(longTeam)}:scope.teamName},current,()=>result('closed'));
+ else if(query.get('mode')==='icons'){
+  const state=(window as any).fixture;state.iconSaves=[];state.iconClosed=[];
+  let logo=query.has('preset')?'tiq-icon:rally':undefined;
+  host.innerHTML='<button type="button" id="edit-icon">Edit icon</button>';
+  host.querySelector<HTMLButtonElement>('#edit-icon')!.onclick=()=>{
+   result('');const kind=query.get('kind')==='Group'?'Group':query.get('kind')==='Channel'?'Channel':'Team';
+   view=openPresetChatIcon({name:query.has('long-team')?${JSON.stringify(longTeam)}:'Friday hits',kind,logo},current,async preset=>{
+    state.iconSaves.push(preset);if(state.failIcon)throw Error('The icon could not be saved. Try again.');
+    if(state.holdIcon)await new Promise<void>(resolve=>{state.releaseIcon=resolve});
+    logo=preset?'tiq-icon:'+preset:undefined;
+   },changed=>{state.iconClosed.push(changed);result(changed?'saved':'closed');host.querySelector<HTMLButtonElement>('#edit-icon')!.focus({preventScroll:true})});
+  };
+ }
  else{
   host.innerHTML=chatsInboxHtml({teams:[scope],room:null} as any);
   coachInbox=createCoachChatsInbox(client,owner,current,()=>null,()=>{},()=>organizer?.refreshCoach());coachInbox.mount(host.querySelector('[data-coach-chats]')!);
@@ -437,4 +451,63 @@ test('captain clipboard failure keeps the verified link, while an account change
  await expect(dialog.getByLabel('Team invite link')).toHaveCount(0)
  expect(await deliveries(page)).toEqual({copied:['https://www.tenaceiq.com/team-room/join?token='+activeInvite],shared:[]})
  expect(inviteReads).toBe(4);expect(inviteWrites).toHaveLength(0)
+})
+
+async function boundedIconPicker(page:Page){
+ const dialog=page.locator('.chat-preset-dialog')
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true)
+ expect(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true)
+ const box=await dialog.boundingBox();expect(box!.x).toBeGreaterThanOrEqual(0);expect(box!.y).toBeGreaterThanOrEqual(0)
+ expect(box!.x+box!.width).toBeLessThanOrEqual(page.viewportSize()!.width);expect(box!.y+box!.height).toBeLessThanOrEqual(page.viewportSize()!.height)
+ for(const target of await dialog.locator('button:visible,.chat-preset-options label').all())expect(await target.evaluate(el=>el.getBoundingClientRect().height)).toBeGreaterThanOrEqual(44)
+ const saveBox=await dialog.locator('button[type=submit]').boundingBox()
+ for(const option of await dialog.locator('.chat-preset-options label').all()){
+  const optionBox=await option.boundingBox()
+  expect(await option.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true)
+  expect(Math.max(0,Math.min(saveBox!.y+saveBox!.height,optionBox!.y+optionBox!.height)-Math.max(saveBox!.y,optionBox!.y))).toBeLessThanOrEqual(1)
+ }
+}
+const iconActivity=(page:Page)=>page.evaluate(()=>{const state=(window as unknown as {fixture:{iconSaves:unknown[];iconClosed:boolean[]}}).fixture;return {saves:state.iconSaves,closed:state.iconClosed}})
+
+for(const width of [320,390])test(`chat icon preview stays local until Save and preserves phone controls at ${width}px`,async({page},info)=>{
+ const kind=width===320?'Group':'Team'
+ await page.setViewportSize({width,height:width===320?568:844});await page.goto(origin+prefix+`?mode=icons&preset=1&long-team=1&kind=${kind}`)
+ const edit=page.getByRole('button',{name:'Edit icon',exact:true});await edit.click()
+ const dialog=page.getByRole('dialog',{name:kind+' chat icon',exact:true}),save=dialog.getByRole('button',{name:'Save '+kind.toLowerCase()+' icon',exact:true})
+ await expect(save).toBeDisabled();await expect(dialog.getByRole('radio')).toHaveCount(7);await expect(dialog.locator('input[type=file]')).toHaveCount(0)
+ await dialog.getByRole('radio',{name:'Doubles',exact:true}).check()
+ await expect(dialog.locator('[data-icon-preview] [data-chat-preset=doubles]')).toBeVisible();await expect(dialog.locator('[data-icon-description]')).toHaveText('Doubles · Preview')
+ expect((await iconActivity(page)).saves).toEqual([])
+ await dialog.getByRole('radio',{name:'Rally',exact:true}).check();await expect(save).toBeDisabled();await expect(dialog.locator('[role=status]')).toBeEmpty()
+ await dialog.getByRole('radio',{name:'Champion',exact:true}).check();await boundedIconPicker(page)
+ await page.screenshot({path:info.outputPath(`chat-experience-icon-picker-${width}-default.png`),fullPage:true})
+ await page.addStyleTag({content:'html{font-size:22px}body{font-family:Arial,sans-serif}'})
+ await save.scrollIntoViewIfNeeded();await expect(save).toBeInViewport({ratio:1});await boundedIconPicker(page)
+ await page.screenshot({path:info.outputPath(`chat-experience-icon-picker-${width}-large.png`),fullPage:true})
+ await save.click();await expect(dialog).toHaveCount(0);await expect(edit).toBeFocused()
+ expect(await iconActivity(page)).toEqual({saves:['champion'],closed:[true]})
+ await edit.click();await expect(dialog.getByRole('radio',{name:'Champion',exact:true})).toBeChecked()
+ await dialog.getByRole('radio',{name:'Initials',exact:true}).check();await save.click()
+ expect(await iconActivity(page)).toEqual({saves:['champion',null],closed:[true,true]})
+ await edit.click();await expect(dialog.getByRole('radio',{name:'Initials',exact:true})).toBeChecked();await expect(save).toBeDisabled()
+ await page.keyboard.press('Escape');await expect(edit).toBeFocused()
+ expect(await iconActivity(page)).toEqual({saves:['champion',null],closed:[true,true,false]})
+})
+
+test('chat icon failures keep the preview and in-flight saves block dismissal without late callbacks',async({page})=>{
+ await page.goto(origin+prefix+'?mode=icons&preset=1&kind=Channel');const edit=page.getByRole('button',{name:'Edit icon',exact:true});await edit.click()
+ const dialog=page.getByRole('dialog',{name:'Chat icon',exact:true}),save=dialog.getByRole('button',{name:'Save channel icon',exact:true})
+ await dialog.getByRole('radio',{name:'Doubles',exact:true}).check()
+ await page.evaluate(()=>{(window as unknown as {fixture:{failIcon:boolean}}).fixture.failIcon=true});await save.click()
+ await expect(dialog.getByRole('alert')).toContainText('could not be saved');await expect(save).toBeEnabled()
+ await expect(dialog.getByRole('radio',{name:'Doubles',exact:true})).toBeChecked();await expect(dialog.locator('[data-icon-description]')).toHaveText('Doubles · Preview')
+ await dialog.getByRole('radio',{name:'Champion',exact:true}).check()
+ await page.evaluate(()=>{const state=(window as unknown as {fixture:{failIcon:boolean;holdIcon:boolean}}).fixture;state.failIcon=false;state.holdIcon=true});await save.click()
+ await expect(dialog.getByRole('button',{name:'Close channel icon editor',exact:true})).toBeDisabled();await expect(dialog.getByRole('radio',{name:'Champion',exact:true})).toBeDisabled()
+ await page.keyboard.press('Escape');await expect(dialog).toBeVisible()
+ await page.evaluate(()=>{(window as unknown as {fixture:{releaseIcon:()=>void}}).fixture.releaseIcon()});await expect(dialog).toHaveCount(0)
+ expect(await iconActivity(page)).toEqual({saves:['doubles','champion'],closed:[true]})
+ await edit.click();await dialog.getByRole('radio',{name:'Doubles',exact:true}).check();await save.click();await expect(dialog.getByRole('status')).toHaveText('Saving icon…')
+ await page.evaluate(()=>{const state=(window as unknown as {fixture:{invalidate:()=>void;releaseIcon:()=>void}}).fixture;state.invalidate();state.releaseIcon()})
+ await expect(dialog).toHaveCount(0);await expect(page.locator('#result')).toBeEmpty();expect((await iconActivity(page)).closed).toEqual([true])
 })

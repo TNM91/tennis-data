@@ -24,7 +24,14 @@ Full local verification passed lint, project typechecking, all 7,169 unit tests 
 
 `mobile/src/chat-sheet-ui.ts` supplies the same heading, conversation identity
 and approved action-icon treatment for captain invitations, member management
-and personal hide/restore. The scoped `native-chat-sheet` finish uses restrained
+and personal hide/restore. The icon picker also reuses this helper unchanged,
+with its selected preset preview beside the conversation name. Its **Current
+icon** and **Preview** labels distinguish the saved choice from a local change;
+only Save updates the shared icon. Keep the Save footer in normal flow so it
+cannot overlap radio choices at enlarged phone text sizes. Let the picker grid
+reduce to two columns when space/text size requires it, and keep every label
+inside its tile. The scoped
+`native-chat-sheet` finish uses restrained
 navy/royal depth, a fine edge highlight and consistent type/spacing. Context and
 member lists sit directly on that surface; confirmation sections must not
 inherit a generic blue panel.

@@ -27,6 +27,41 @@ the local view and cannot restore departed or revoked server access. A hidden
 team's rooms inherit its hidden state. Stable private-team identifiers preserve
 visibility when display names change.
 
+## Prepared: chat icon selection
+
+The launch app's icon picker now uses the existing shared sheet heading and
+navy/royal finish. A live preview sits beside the conversation name and labels
+the choice **Current icon** or **Preview**. The six existing tennis presets and
+Initials remain available; no artwork or upload mode is added. Selected tiles
+have a royal treatment and a decorative check mark, while Save remains the
+single lime action. The footer scrolls in normal flow so it cannot cover icon
+choices, including on narrow phones with enlarged text.
+The grid uses two columns when content space or text size makes three cramped;
+option labels stay within their tiles.
+
+Preview changes make no requests. Returning to the original choice clears the
+unsaved feedback and disables Save. A failed save keeps the selected preview
+and offers explicit retry; controls and dismissal stay disabled while saving,
+and a disposed view ignores a late completion. Existing parent-screen focus
+and return handling remain in place. Real-app checks include team/group icon
+saving and propagation to the chat and inbox.
+
+Focused verification passed **16 contract/route tests**, changed-file lint,
+full-project typechecking and the complete first-party native bundle build.
+Final-source browser checks passed **40 combined chat-management executions**
+plus **six existing full-app icon/practice journeys**, across Chromium/WebKit.
+The phone cases cover 320/390px, enlarged text, 44px controls, a Save button that
+does not overlap any icon choice, contained option labels, preview-only
+changes, returning to initials, failed saves, busy dismissal and late replies.
+Physical iPhone/VoiceOver acceptance remains separate.
+
+This focused native follow-up does not change an API, schema, shared helper,
+request cadence, artwork or tier. It is prepared for the next native batch,
+not a new upload; **402** remains the latest delivered TestFlight build.
+Complete native release gates and signed-package comparison remain required
+before upload. Apple's selected public review is unchanged. Evidence:
+`output/chat-icon-picker-20261215/`.
+
 ## Prepared: shared premium sheet presentation
 
 Captain invitations, member management and personal Hide/Restore now share
