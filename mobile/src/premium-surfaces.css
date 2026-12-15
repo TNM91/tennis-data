@@ -4280,6 +4280,8 @@ body[data-screen="teams"]:not(.native-chat-conversation) .chat-organized-row .ch
 .chat-organized-row .chats-team-copy strong { display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:1rem;line-height:1.25;letter-spacing:-.02em; }
 .chat-organized-row:has(.chat-unread-badge:not([hidden])) .chats-team-copy strong { font-weight:750; }
 .chat-organized-row .chats-team-copy>span { font-size:.75rem;line-height:1.4;color:var(--premium-copy); }
+.chat-organized-row .chats-team-copy>span:not(.chats-row-meta),
+.chat-organized-row .chats-row-meta>span { overflow:hidden;white-space:nowrap;text-overflow:ellipsis; }
 .chat-organized-row .chat-unread-badge { flex:none;min-inline-size:20px;padding:2px 6px;font-size:.6875rem;font-weight:750;line-height:1.4;font-variant-numeric:tabular-nums;text-align:center; }
 .chat-organized-row .chats-row-meta time { color:var(--premium-ice); }
 body[data-screen="teams"] button.secondary.chat-pin:focus-visible { outline:2px solid var(--premium-ice);outline-offset:-3px;border-radius:10px; }
@@ -4303,6 +4305,8 @@ body.native-chat-conversation .chat-room-options-panel {
 .chat-room-options-panel .chat-room-links small { margin-block-start:4px;line-height:1.5; }
 @container chat-inbox-row (width < 18rem) {
  .chat-organized-row .chats-team-copy strong { overflow:visible;white-space:normal; }
+ .chat-organized-row .chats-team-copy>span:not(.chats-row-meta),
+ .chat-organized-row .chats-row-meta>span { overflow:visible;white-space:normal; }
 }
 @media(prefers-reduced-transparency:reduce) {
  body[data-screen="teams"]:not(.native-chat-conversation) .chat-organized-row { background:var(--premium-surface); }

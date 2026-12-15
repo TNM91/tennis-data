@@ -1029,6 +1029,16 @@ for(const font of ['regular','large']){
    if(font==='regular')expect(row?.height).toBeCloseTo(bounds.row.height,0)
    await expect(button.locator('.chats-team-avatar')).toHaveCSS('width','44px')
   }
+  if(font==='regular'){
+   // Wider device fonts must not turn one subtitle into a taller inbox row.
+   await page.route(origin+'/chat-font-check.css',route=>route.fulfill({contentType:'text/css',body:'.chat-organized-row .chats-team-copy :is(strong,span){font-family:Verdana,sans-serif!important;letter-spacing:.08em!important}'}))
+   await page.addStyleTag({url:origin+'/chat-font-check.css'})
+   const teamRow=await page.locator('[data-chats-pinned] .chat-organized-row').boundingBox()
+   for(const button of [group,coach]){
+    const row=await button.locator('xpath=..').boundingBox()
+    expect(row?.height).toBeCloseTo(teamRow!.height,0)
+   }
+  }
   for(const selector of ['[data-chats-pinned]','#chats-team-inbox','.chats-coach-inbox']){
    await expect(page.locator(selector)).toHaveCSS('background-color','rgba(0, 0, 0, 0)')
    await expect(page.locator(selector)).toHaveCSS('box-shadow','none')
