@@ -10,10 +10,10 @@ export function isPlainChatPost(row: Pick<SentTeamMessage, 'message_kind' | 'met
 export async function checkTeamChatAccess(service:SupabaseClient,userId:string,conversationId:string,canManage:boolean){
  const [participant,removal]=await Promise.all([
   service.from('internal_conversation_participants').select('last_read_at').eq('conversation_id',conversationId).eq('profile_id',userId).maybeSingle(),
-  canManage?Promise.resolve({data:null,error:null}):service.from('team_room_member_removals').select('profile_id').eq('conversation_id',conversationId).eq('profile_id',userId).maybeSingle(),
+  service.from('team_room_member_removals').select('profile_id,removed_by_user_id').eq('conversation_id',conversationId).eq('profile_id',userId).maybeSingle(),
  ])
  if(participant.error || removal.error)return {ok:false as const,status:503,message:'Team access could not be checked.'}
- if(!participant.data || removal.data)return {ok:false as const,status:403,message:'Your team access is unavailable.'}
+ if(!participant.data || removal.data&&(!canManage||removal.data.removed_by_user_id===userId))return {ok:false as const,status:403,message:'Your team access is unavailable.'}
  return {ok:true as const,lastReadAt:String(participant.data.last_read_at || '')}
 }
 export async function loadTeamChatRows(service:SupabaseClient,userId:string,conversationId:string,canManage:boolean,before='',focus='',plainTextOnly=false){
