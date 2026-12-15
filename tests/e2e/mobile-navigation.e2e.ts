@@ -560,6 +560,37 @@ async function composerPhoneLayout(page:Page,info:TestInfo,name:string,width:num
   finally{await larger.evaluate(el=>{el.parentNode?.removeChild(el)});await page.setViewportSize(originalViewport);await dialog.evaluate((el,value)=>{el.scrollTop=value},scroll)}
 }
 
+async function conversationPhoneLayout(page:Page,info:TestInfo,name:string,width:number){
+ const dialog=page.locator('dialog.player-chats-dialog'),content=dialog.locator('.player-chat-content'),originalViewport=page.viewportSize()!,scroll=await content.evaluate(el=>el.scrollTop)
+ await expect(content).toBeEnabled()
+ await dialog.getByRole('textbox',{name:'Message',exact:true}).focus()
+ await content.evaluate(el=>{el.scrollTop=0})
+ await page.setViewportSize({width,height:width===320?568:844})
+ const check=async()=>{
+  await expect(dialog).toHaveClass(/player-chat-room-sheet/)
+  await expect(dialog).not.toHaveClass(/player-chat-compose-sheet|player-chat-hub-sheet|chat-management-dialog/)
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true)
+  expect(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true)
+  const box=await dialog.boundingBox();expect(box!.x).toBeGreaterThanOrEqual(0);expect(box!.y).toBeGreaterThanOrEqual(0)
+  expect(box!.x+box!.width).toBeLessThanOrEqual(width);expect(box!.y+box!.height).toBeLessThanOrEqual(page.viewportSize()!.height)
+  await expect(dialog.locator('.player-chat-options')).toHaveCSS('background-color','rgba(0, 0, 0, 0)')
+  const touchTargets=await dialog.locator('button:visible').evaluateAll(elements=>elements.map(el=>({name:el.getAttribute('aria-label')||el.textContent,height:el.getBoundingClientRect().height})))
+  for(const button of touchTargets)expect(button.height,button.name??'Conversation control').toBeGreaterThanOrEqual(44)
+  for(const post of await dialog.locator('.player-chat-post').all())expect(await post.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true)
+  const entry=dialog.getByRole('textbox',{name:'Message',exact:true}),send=dialog.getByRole('button',{name:'Send',exact:true})
+  if(!await dialog.locator('.player-chat-options').evaluate(el=>(el as HTMLDetailsElement).open)&&await page.evaluate(()=>getComputedStyle(document.documentElement).fontSize)==='16px')await expect(send).toBeInViewport({ratio:1})
+  await send.scrollIntoViewIfNeeded();await expect(send).toBeInViewport({ratio:1});await expect(entry).toBeInViewport({ratio:1})
+  const field=await entry.boundingBox(),button=await send.boundingBox();expect(field!.width).toBeGreaterThanOrEqual(100);expect(field!.x+field!.width).toBeLessThanOrEqual(button!.x)
+  await content.evaluate(el=>{el.scrollTop=0})
+ }
+ await check();await page.screenshot({path:info.outputPath(`chat-conversation-${name}-${width}-default.png`)})
+ const textStyles=origin+'/__chat-conversation-'+name+'-'+width+'-large.css'
+ await page.route(textStyles,route=>route.fulfill({contentType:'text/css',body:':root{font-size:22px!important}body{font-family:Arial,sans-serif!important}'}))
+ const larger=await page.addStyleTag({url:textStyles})
+ try{expect(await page.evaluate(()=>getComputedStyle(document.documentElement).fontSize)).toBe('22px');await check();await page.screenshot({path:info.outputPath(`chat-conversation-${name}-${width}-large.png`)})}
+  finally{await larger.evaluate(el=>{el.parentNode?.removeChild(el)});await page.setViewportSize(originalViewport);await content.evaluate((el,value)=>{el.scrollTop=value},scroll)}
+}
+
 test('New chat starts and pins a direct message from saved contacts',async({page},info)=>{
  await useFirstPartyNavigation(page)
  await page.setViewportSize({width:320,height:844})
@@ -583,11 +614,23 @@ test('New chat starts and pins a direct message from saved contacts',async({page
  await start.click()
  await expect(dialog.getByRole('heading',{name:'Jamie',exact:true})).toBeVisible()
  await expect(dialog).not.toHaveClass(/player-chat-compose-sheet/)
+ await expect(dialog.getByRole('button',{name:'Send',exact:true})).toBeDisabled()
+ await dialog.getByRole('textbox',{name:'Message'}).fill('  \n  ')
+ await expect(dialog.getByRole('button',{name:'Send',exact:true})).toBeDisabled()
  await dialog.getByRole('textbox',{name:'Message'}).fill('Want to hit on Friday?')
  await dialog.getByRole('button',{name:'Send',exact:true}).click()
  await expect(dialog.getByText('Want to hit on Friday?',{exact:true})).toBeVisible()
  await page.evaluate(()=>(window as unknown as {playerChatFixture:{receive():void}}).playerChatFixture.receive())
  await expect(dialog.getByText('I can make Friday.',{exact:true})).toBeVisible()
+ await dialog.getByRole('textbox',{name:'Message'}).fill('Let’s meet at the clubhouse before we head to the courts.')
+ await dialog.getByText('Report message',{exact:true}).click()
+ await dialog.getByRole('combobox',{name:'Reason',exact:true}).selectOption('spam')
+ await dialog.getByRole('button',{name:'Report',exact:true}).click()
+ await expect(dialog.getByText('Message reported.',{exact:true})).toBeVisible()
+ await expect(dialog.getByRole('textbox',{name:'Message'})).toHaveValue('Let’s meet at the clubhouse before we head to the courts.')
+ await conversationPhoneLayout(page,info,'direct',320)
+ await conversationPhoneLayout(page,info,'direct',390)
+ await dialog.getByRole('textbox',{name:'Message'}).fill('')
  await dialog.getByRole('button',{name:'Pin Jamie',exact:true}).click()
  await expect(dialog.getByRole('button',{name:'Unpin Jamie',exact:true})).toHaveAttribute('aria-pressed','true')
  await dialog.getByRole('button',{name:'Close',exact:true}).click()
@@ -659,9 +702,21 @@ test('a group owner adds multiple saved players from the header',async({page},in
  await dialog.getByRole('button',{name:'Back to group'}).click()
  await expect(dialog).not.toHaveClass(/player-chat-compose-sheet/)
  await expect(dialog.getByRole('button',{name:'Add people'})).toBeFocused()
+ await dialog.getByRole('textbox',{name:'Message'}).fill('Courts 3 and 4 for Sunday. Who can make it?')
+ await dialog.getByRole('button',{name:'Send',exact:true}).click()
+ await expect(dialog.getByText('Courts 3 and 4 for Sunday. Who can make it?',{exact:true})).toBeVisible()
+ await conversationPhoneLayout(page,info,'group',320)
  await dialog.getByText('Group settings',{exact:true}).click()
  const members=dialog.getByRole('list',{name:'Chat members'})
  await expect(members.getByRole('strong')).toHaveText(['Jamie','Riley'])
+ await page.setViewportSize({width:320,height:568})
+ const content=dialog.locator('.player-chat-content')
+ const position=await content.evaluate(el=>{el.scrollTop=el.scrollHeight;return el.scrollTop})
+ expect(position).toBeGreaterThan(0)
+ await dialog.getByRole('button',{name:/^(Refresh|Check for updates)$/}).click()
+ await expect(content).toBeEnabled()
+ expect(await content.evaluate(el=>el.scrollTop)).toBeCloseTo(position,0)
+ await conversationPhoneLayout(page,info,'group-settings',390)
 })
 
 test('a contact appears during setup without losing the group draft or selection',async({page})=>{

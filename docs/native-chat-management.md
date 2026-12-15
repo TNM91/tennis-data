@@ -27,6 +27,59 @@ the local view and cannot restore departed or revoked server access. A hidden
 team's rooms inherit its hidden state. Stable private-team identifiers preserve
 visibility when display names change.
 
+## Prepared: player and group conversations
+
+Native private player/group conversations now share the navy chat finish,
+with the saved avatar beside the title and compact Refresh, pin and group
+member controls in the header. The full title remains accessible while its
+visual layout is bounded to two lines. Add people stays in the header for
+group owners. Header actions keep the existing busy/pending write guards.
+When an update arrives during typing or history reading, Refresh highlights
+with a small indicator and the accessible label **Check for updates**. It keeps
+its compact size and existing explicit-refresh action instead of inserting
+long text into the header or replacing the draft.
+
+Incoming and outgoing messages use separate quiet navy/royal bubbles, retaining
+the sender, full date/time, report form, escaping and source order. History
+uses the space left by the header and composer, with its existing scroll,
+pagination and read behavior. Group/player settings sit directly on the sheet;
+member changes, blocks, leaving/deleting, icon editing and hide/restore keep
+their existing permissions and confirmation flows.
+
+Send has a dedicated normal-flow composer with the app font and an approved
+send icon. Empty/whitespace drafts leave it disabled, without an API request.
+Native room content keeps its scroll position through same-room refreshes;
+new rooms and Contacts/setup returns reset their own layout state. Expanded
+settings and practice/hitting-plan forms can scroll without an overlapping
+sticky footer. Website/browser mode retains its previous presentation.
+
+Two existing full-app journeys cover reporting while preserving a draft,
+empty/whitespace Send state, header member actions, group settings refresh
+position, normal/enlarged 320/390px layouts, 44px controls, bounded horizontal
+layout and a reachable composer. No case descriptors, request cadence,
+notifications, API, schema, tier or canonical artwork change is required.
+Full native release gates and signed-package comparison remain required before
+upload. Physical iPhone/VoiceOver and on-screen keyboard acceptance are separate.
+
+Browser evidence covers **88 unique executions** across Chromium/WebKit:
+48 full-app conversation/invitation/planning journeys and 40 management
+journeys. The final set retains 46 navigation results and repeats both group
+owner executions after allowing the existing Refresh action's two accessible
+names. That test-only matcher correction leaves application code and all
+seventeen native files unchanged. Sixteen normal/enlarged conversation
+screenshots are saved; the existing 45-second journey budgets remain.
+
+Full local verification passed lint/typechecking, **7,198 tests in 1,186
+files**, extension syntax and the production build. Fresh changed-file lint
+and a full project typecheck passed after the final test matcher correction.
+The frozen seventeen-file reference changes only `app.js` and
+`premium-surfaces.css`, retaining all **286** prior package markers and
+canonical artwork. The shared chat-sheet helper is unchanged.
+
+This is prepared for the next native batch; TestFlight **402** remains the
+latest delivered build, and Apple's selected public review is unchanged.
+Evidence: `output/chat-conversations-premium-20261215/`.
+
 ## Prepared: Contacts hub
 
 Native **Contacts** now opens the shared navy sheet with saved players first,

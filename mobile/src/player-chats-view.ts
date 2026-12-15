@@ -24,6 +24,7 @@ import { chatInboxOrder,playerInboxKey } from './chat-inbox-order'
 import {openChatManagement} from './chat-management'
 import {openChatVisibilityMenu} from './chat-visibility-menu'
 import {chatSheetButtonIcon,chatSheetHeader,chatSheetIdentity} from './chat-sheet-ui'
+import {nativeActionIcon} from './native-action-icons'
 
 type ComposerPage = 'new' | 'group'
 const contactSearchKey = (value:string) => value.normalize('NFKD').replace(/\p{M}/gu,'').toLocaleLowerCase().trim()
@@ -77,6 +78,7 @@ export function openPlayerChats(
   let live: ReturnType<typeof watchTeamChat> | null = null
   let watchedRoom: string | null = null
   let historyAnchor = 0
+  let renderedRoomId: string | null = null
   let practiceDraft: GroupPracticeDraft | null = null
   let hitDraft: ChatHitDraft | null = null
   let rematchClub: string | undefined
@@ -156,7 +158,10 @@ export function openPlayerChats(
       const readingHistory = history && history.scrollHeight - history.clientHeight - history.scrollTop > 24
       if (busy || iconEditor || directions?.isOpen() || draft || practiceDraft || hitDraft || readingHistory || dialog.contains(document.activeElement) && document.activeElement?.matches('input,textarea,select,summary,#chat-hit-title')) {
         const refresh = dialog.querySelector('[data-player-refresh]')
-        if (refresh) refresh.textContent = 'Check for updates'
+        if (refresh) {
+          if(initial.browser)refresh.textContent='Check for updates'
+          else {refresh.setAttribute('aria-label','Check for updates');refresh.setAttribute('title','Check for updates');refresh.setAttribute('data-player-updates','')}
+        }
         return
       }
       await run(()=>loadRoom(id),false,true)
@@ -553,6 +558,14 @@ export function openPlayerChats(
       ${shared&&shared.room===room?.id?sharedMarkup():simpleButton('Create invite link','data-player-group-invite')}
     </section>`
   }
+  function roomActions(value: PlayerChatRoom) {
+    const isPinned=preferences.read().pinned.includes(playerInboxKey(value.id))
+    return `<div class="player-chat-actions${initial.browser?'':' player-chat-room-actions'}"${initial.browser?'':' role="group" aria-label="Conversation actions"'}>
+      ${simpleButton('Manage chat','data-player-management')}
+      <button type="button" class="secondary" data-player-pin aria-label="${html((isPinned?'Unpin ':'Pin ')+value.title)}" title="${isPinned?'Unpin chat':'Pin chat'}" aria-pressed="${isPinned}">${initial.browser?isPinned?'Unpin chat':'Pin chat':`<span class="chat-sheet-button-icon" aria-hidden="true">${nativeActionIcon('pin')}</span>`}</button>
+      ${value.manage&&!initial.browser?simpleButton(chatSheetButtonIcon('members')+'Add people','data-player-people'):''}
+      ${value.manage&&initial.browser?simpleButton(shared?'Replace invite link':'Invite players','data-player-group-invite'):''}</div>`
+  }
   function roomMarkup(value: PlayerChatRoom) {
     const names = value.members.map(member=>`<li><strong>${html(member.name)}</strong><div class="player-chat-actions">
       ${simpleButton('Block<span class="sr-only"> '+html(member.name)+'</span>','data-player-block',member.id)}
@@ -565,11 +578,7 @@ export function openPlayerChats(
       <option value="inappropriate">Inappropriate content</option><option value="other">Other</option></select></label>
       <button type="submit" class="secondary">Report</button></form></details>`:''}</li>`).join('')
     const choices = (inbox?.contacts??[]).filter(contact=>!value.members.some(member=>member.id===contact.id))
-    const isPinned = preferences?.read().pinned.includes(playerInboxKey(value.id))
-    return `<div class="player-chat-actions">
-      ${simpleButton('Manage chat','data-player-management')}
-      ${preferences?`<button type="button" class="secondary" data-player-pin aria-label="${html((isPinned?'Unpin ':'Pin ')+value.title)}" aria-pressed="${isPinned}">${isPinned?'Unpin chat':'Pin chat'}</button>`:''}
-      ${value.manage&&initial.browser?simpleButton(shared?'Replace invite link':'Invite players','data-player-group-invite'):''}</div>
+    return `${initial.browser?roomActions(value):''}
       ${value.practice!==undefined?groupPracticeCard(value.practice,value.manage,practiceDraft):''}
       ${value.hit!==undefined?chatHitCard(value.hit,owner,hitDraft,readSavedCourts(owner),value.confirmedHit,value.canSuggestHit===true):''}
       ${sharedMarkup()}
@@ -580,16 +589,17 @@ export function openPlayerChats(
       ${initial.browser&&choices.length?`<form data-player-add><label>Add a saved player<select name="player">${choices.map(contact=>`<option value="${html(contact.id)}">${html(contact.name)}</option>`).join('')}</select></label>
       <button class="secondary" type="submit">Add to group</button></form>`:''}`:''}
       ${value.logo&&!firstPartyBuild?chatIconSupportHtml:''}
-      <ul aria-label="Chat members">${names}</ul>
+      ${initial.browser?'':'<h3 class="player-chat-room-members-title">Chat members</h3>'}<ul aria-label="Chat members">${names}</ul>
       ${value.group?simpleButton(value.manage?'Delete group':'Leave group','data-player-leave'):''}</details>
       ${value.more?simpleButton('Load earlier messages','data-player-earlier'):''}
       <ol class="player-chat-messages" role="list" aria-label="Messages" tabindex="0">${messages||'<li>Start the conversation.</li>'}</ol>
       <form data-player-send><label for="player-chat-message">Message</label><textarea id="player-chat-message" name="body" required maxlength="2400" rows="2">${html(draft)}</textarea>
-      <button type="submit">Send</button></form>`
+      <button type="submit"${!initial.browser&&!draft.trim()?' disabled':''}>${initial.browser?'':chatSheetButtonIcon('send')}Send</button></form>`
   }
 
   function render(focus = false) {
     if (!active()) return
+    const roomScroll=!initial.browser&&page==='room'&&room?.id===renderedRoomId?dialog.querySelector<HTMLElement>('.player-chat-content')?.scrollTop??0:0
     const settingsOpen = dialog.querySelector<HTMLDetailsElement>('.player-chat-options')?.open
     const practiceListOpen = dialog.querySelector<HTMLDetailsElement>('.group-practice-card details')?.open
     const title = page==='room' ? room?.title ?? 'Conversation' : page==='group' ? 'New group' : page==='new' ? 'New chat' : page==='people' ? 'Add people' : page==='invite' ? 'Chat invitation' : 'Players & groups'
@@ -602,20 +612,32 @@ export function openPlayerChats(
     const backName = backLabel==='Close'?'Close':page==='people'?'Back to group':page==='invite'&&inviteReturn?inviteReturn==='group'?'Back to new group':'Back to new chat':'Back to players &amp; groups'
     const composeSheet=!initial.browser&&(isComposing()||page==='people'||page==='invite'&&Boolean(inviteReturn))
     const hubSheet=!initial.browser&&page==='inbox'
+    const roomSheet=!initial.browser&&page==='room'
     dialog.classList.toggle('player-chat-compose-sheet',composeSheet)
     dialog.classList.toggle('player-chat-hub-sheet',hubSheet)
-    for(const className of ['native-chat-sheet','chat-management-dialog'])dialog.classList.toggle(className,composeSheet||hubSheet)
-    const heading=composeSheet||hubSheet?chatSheetHeader(title,'CHATS','management',busy&&!previewing):`<header class="team-invite-heading"><h2 id="player-chats-title" tabindex="-1">${page==='room'&&room?.logo?teamChatAvatarHtml(title,room.logo):''}${html(title)}</h2>
+    dialog.classList.toggle('player-chat-room-sheet',roomSheet)
+    dialog.classList.toggle('native-chat-sheet',composeSheet||hubSheet||roomSheet)
+    dialog.classList.toggle('chat-management-dialog',composeSheet||hubSheet)
+    const heading=composeSheet||hubSheet||roomSheet?chatSheetHeader(title,roomSheet?room?.group?'GROUP CHAT':'PLAYER CHAT':'CHATS','management',busy&&!previewing):`<header class="team-invite-heading"><h2 id="player-chats-title" tabindex="-1">${page==='room'&&room?.logo?teamChatAvatarHtml(title,room.logo):''}${html(title)}</h2>
       <div class="player-chat-header-actions">${page==='room'&&room?.manage&&!initial.browser?simpleButton('Add people','data-player-people'):''}
       <button class="secondary" type="button" data-player-back aria-label="${backName}"${busy&&!previewing?' disabled':''}>${backLabel}</button></div></header>`
     dialog.innerHTML = `${heading}<p class="player-chat-feedback" tabindex="-1" role="status">${html(busy?'Working…':notice)}</p>
       ${pending&&!busy?simpleButton('Retry same action','data-player-retry'):''}
       <fieldset class="player-chat-content"${busy||pending?' disabled':''}>${contents}
-      ${page==='inbox'||page==='room'?simpleButton('Refresh','data-player-refresh'):''}</fieldset>`
-    if(composeSheet||hubSheet){
+      ${page==='inbox'||page==='room'&&!roomSheet?simpleButton('Refresh','data-player-refresh'):''}</fieldset>`
+    if(composeSheet||hubSheet||roomSheet){
       dialog.querySelector('h2')!.id='player-chats-title'
       const exit=dialog.querySelector<HTMLButtonElement>('[data-management-close]')!
       exit.removeAttribute('data-management-close');exit.setAttribute('data-player-back','');exit.setAttribute('aria-label',backName.replace('&amp;','&'));exit.textContent=backLabel
+      if(roomSheet){
+        const header=dialog.querySelector<HTMLElement>('.chat-sheet-heading')!
+        header.classList.add('player-chat-room-heading')
+        header.querySelector('h2')!.innerHTML=teamChatAvatarHtml(title,room?.logo)+`<span class="player-chat-room-title">${html(title)}</span>`
+        const tools=document.createElement('div');tools.className='player-chat-room-header-tools';exit.replaceWith(tools);tools.append(exit)
+        tools.insertAdjacentHTML('beforeend','<button type="button" class="secondary" data-player-refresh aria-label="Refresh" title="Refresh messages"><span aria-hidden="true">↻</span></button>')
+        if(room)header.insertAdjacentHTML('beforeend',roomActions(room))
+        header.querySelectorAll<HTMLButtonElement>('.player-chat-room-actions button,[data-player-refresh]').forEach(button=>{button.disabled=busy||Boolean(pending)})
+      }
     }
     const click = (selector: string,handler: (button: HTMLButtonElement) => void) => {
       dialog.querySelectorAll<HTMLButtonElement>(selector).forEach(button=>{button.onclick=()=>handler(button)})
@@ -631,6 +653,8 @@ export function openPlayerChats(
     if (practiceList && practiceListOpen) practiceList.open = true
     const history = dialog.querySelector<HTMLElement>('.player-chat-messages')
     if (history) history.scrollTop = history.scrollHeight - historyAnchor
+    if(roomSheet)dialog.querySelector<HTMLElement>('.player-chat-content')!.scrollTop=roomScroll
+    renderedRoomId=roomSheet?room?.id??null:null
     bindTeamChatAvatars(dialog)
     bindChatIconSupport(dialog,active)
     click('[data-player-back]',()=>{back()})
@@ -688,7 +712,8 @@ export function openPlayerChats(
       const key=playerInboxKey(room.id)
       preferences.toggle(key)
       const pinned=preferences.read().pinned.includes(key)
-      button.textContent=pinned?'Unpin chat':'Pin chat'
+      if(initial.browser)button.textContent=pinned?'Unpin chat':'Pin chat'
+      button.title=pinned?'Unpin chat':'Pin chat'
       button.setAttribute('aria-pressed',String(pinned))
       button.setAttribute('aria-label',(pinned?'Unpin ':'Pin ')+room.title)
     })
@@ -877,6 +902,7 @@ export function openPlayerChats(
     })
     dialog.querySelector<HTMLTextAreaElement>('#player-chat-message')?.addEventListener('input',event=>{
       draft=(event.currentTarget as HTMLTextAreaElement).value
+      if(!initial.browser){const send=dialog.querySelector<HTMLButtonElement>('[data-player-send] button');if(send)send.disabled=!draft.trim()}
     })
     if (focusHit && !busy) {
       focusHit = false

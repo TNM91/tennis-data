@@ -67,3 +67,14 @@ Empty contacts emphasize Add contact, saved contacts emphasize New chat, and a
 generated invite emphasizes Share invite. Keep the invite-review form and all
 actions in normal scroll flow. Do not add a watermark or another colored panel
 inside the sheet. Evidence: `output/chat-contacts-hub-20261215/`.
+
+Private player/group conversations share this finish with an avatar/title
+header, compact Refresh/pin controls and aligned owner actions. Keep the full
+title accessible while bounding the visible header to two lines. Use restrained
+navy/royal bubbles to distinguish incoming/outgoing messages without inventing
+delivery or readiness status. Leave sender/date/time and reporting available.
+Let history use the remaining height, and keep the composer in normal flow;
+expanded settings and planning forms can scroll without a footer overlay.
+Settings and member lists stay transparent. Match the app font in the message
+field and keep Send disabled for whitespace-only drafts. Evidence:
+`output/chat-conversations-premium-20261215/`.

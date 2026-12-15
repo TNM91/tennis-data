@@ -23,6 +23,47 @@ TenAceIQ uses Vercel Git deployments and GitHub Actions checks.
 
 Treat the visual finish as part of each enhancement. Use the shared navy, royal blue, white and lime tokens, approved feature icons and canonical brand assets. Keep typography, radius, spacing and controls consistent while choosing tennis details for the task: scoreboards for records, fine sideline accents for schedules, a restrained net detail for draws and quiet surfaces for forms. Reserve the court inlay for selected navigation and featured actions; do not apply the same watermark to every card. Lime identifies selected or recorded active states and important next actions; ordinary containers use the shared muted border. See [Native surface design](native-surface-design.md).
 
+### Prepared: premium player/group conversations
+
+Native player/group conversations reuse the shared chat finish, with a bounded
+avatar/title header, compact Refresh/pin controls, retained owner Add people
+action and navy/royal message bubbles. The history fits between the header and
+normal-flow composer; expanded settings and planning forms remain scrollable.
+Send stays disabled for empty/whitespace text, and same-room refreshes retain
+content scroll position. Dates, report forms, members, permissions, draft,
+read/pagination behavior, invitation handling and browser-mode presentation
+remain. No shared helper, canonical art, API, schema, billing or polling change
+is needed.
+
+Deferred live updates highlight the compact Refresh control and expose
+**Check for updates** as its accessible label/title. The existing focus,
+draft and history guards still decide when to defer; no extra request or
+automatic retry is added.
+
+Two existing full-app cases add phone/text-size, draft/report, disabled-send
+and settings-scroll coverage. No CI case descriptors, allocations, workers,
+retries or deadlines changed. Actual full native gates and signed-package
+comparison remain required before upload; physical iPhone/VoiceOver and the
+native on-screen keyboard need separate acceptance.
+
+The final browser set covers **88 unique executions**: 48 full-app journeys
+and 40 management journeys across Chromium/WebKit. Forty-six navigation
+results are retained and both group-owner executions pass with a corrected
+matcher for the existing Refresh / Check for updates action. Application code
+and the seventeen native files are unchanged by that test-only correction.
+Sixteen conversation screenshots cover normal/enlarged 320/390px layouts.
+
+Full local verification passed lint/typechecking, **7,198 unit tests in 1,186
+files**, extension syntax and the production build. Final changed-file lint
+and a full project typecheck passed after the test-only matcher correction.
+Only `app.js` and `premium-surfaces.css` change in the seventeen-file native
+reference; all **286** prior package markers, the shared chat-sheet helper and
+canonical artwork remain.
+
+This batch is prepared for the next native release, with **402** still the
+latest delivered TestFlight build. Apple's selected public review is unchanged.
+Evidence: `output/chat-conversations-premium-20261215/`.
+
 ### Prepared: premium Contacts hub
 
 Native Contacts reuses the shared chat-sheet heading and navy finish. Saved
