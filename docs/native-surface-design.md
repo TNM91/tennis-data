@@ -49,3 +49,10 @@ phone, text-size, focus, permission and return-path checks. See
 prepared alongside the member finder and invite controls for the next native
 batch; TestFlight **402** remains the latest delivered build. Apple's public
 review is unchanged. Evidence: `output/premium-chat-sheets-20261215/`.
+
+New chat, New group and Add people now also use this finish. Contact rows use
+quiet selected surfaces and the existing avatar treatment, with a local
+selection count and Clear selection action. Keep counts independent of the
+search filter, preserve the draft through contact invitations, and remove
+setup-only styling when returning to a conversation or inbox. Primary actions
+stay in normal scroll flow. Evidence: `output/chat-setup-premium-20261215/`.

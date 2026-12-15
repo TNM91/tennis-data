@@ -43,7 +43,7 @@ import {registerPracticeReminderCases} from '../fixtures/mobile-practice-reminde
 import {registerPlayerPracticeClarityCases} from '../fixtures/mobile-player-practice-clarity-cases'
 import {registerPracticeLocationCases} from '../fixtures/mobile-practice-location-cases'
 import {registerPracticeFollowupCases} from '../fixtures/mobile-practice-followup-cases'
-import {test,expect,type Page} from '@playwright/test'
+import {test,expect,type Page,type TestInfo} from '@playwright/test'
 import '../fixtures/mobile-calendar-cases'
 import '../fixtures/mobile-chat-alert-cases'
 import {build} from 'esbuild'
@@ -535,7 +535,32 @@ test('Your TiQ scores skills and formats privately and tracks retakes alongside 
  await expect(opening).toBeVisible()
 })
 
-test('New chat starts and pins a direct message from saved contacts',async({page})=>{
+async function composerPhoneLayout(page:Page,info:TestInfo,name:string,width:number){
+ const dialog=page.locator('dialog.player-chats-dialog'),originalViewport=page.viewportSize()!,scroll=await dialog.evaluate(el=>el.scrollTop)
+ await page.setViewportSize({width,height:width===320?568:844})
+ const check=async()=>{
+  await expect(dialog).toHaveClass(/player-chat-compose-sheet/)
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true)
+  expect(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true)
+  const box=await dialog.boundingBox();expect(box!.x).toBeGreaterThanOrEqual(0);expect(box!.y).toBeGreaterThanOrEqual(0)
+  expect(box!.x+box!.width).toBeLessThanOrEqual(width);expect(box!.y+box!.height).toBeLessThanOrEqual(page.viewportSize()!.height)
+  await expect(dialog.locator('.player-chat-contact-picker')).toHaveCSS('background-color','rgba(0, 0, 0, 0)')
+  for(const button of await dialog.locator('button:visible').all())expect(await button.evaluate(el=>el.getBoundingClientRect().height)).toBeGreaterThanOrEqual(44)
+  for(const row of await dialog.locator('.player-chat-contact:visible').all()){
+   expect(await row.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true)
+   expect(await row.evaluate(el=>el.getBoundingClientRect().height)).toBeGreaterThanOrEqual(44)
+  }
+  const submit=dialog.locator('[data-player-pick]>button[type=submit]');await submit.scrollIntoViewIfNeeded();await expect(submit).toBeInViewport({ratio:1})
+ }
+ await check();await page.screenshot({path:info.outputPath(`chat-experience-${name}-${width}-default.png`)})
+ const textStyles=origin+'/__chat-setup-'+name+'-large.css'
+ await page.route(textStyles,route=>route.fulfill({contentType:'text/css',body:':root{font-size:22px!important}body{font-family:Arial,sans-serif!important}'}))
+ const larger=await page.addStyleTag({url:textStyles})
+ try{expect(await page.evaluate(()=>getComputedStyle(document.documentElement).fontSize)).toBe('22px');await check();await page.screenshot({path:info.outputPath(`chat-experience-${name}-${width}-large.png`)})}
+  finally{await larger.evaluate(el=>{el.parentNode?.removeChild(el)});await page.setViewportSize(originalViewport);await dialog.evaluate((el,value)=>{el.scrollTop=value},scroll)}
+}
+
+test('New chat starts and pins a direct message from saved contacts',async({page},info)=>{
  await useFirstPartyNavigation(page)
  await page.setViewportSize({width:320,height:844})
  await page.goto(origin+'/?player-chat=1')
@@ -550,8 +575,14 @@ test('New chat starts and pins a direct message from saved contacts',async({page
  await expect(dialog.getByText('No saved players match.')).toBeVisible()
  await search.fill('jam')
  await dialog.getByRole('radio',{name:'Jamie',exact:true}).check()
+ await expect(dialog.locator('[data-player-selection]')).toHaveText('1 player selected')
+ await search.fill('no match');await expect(dialog.locator('[data-player-selection]')).toHaveText('1 player selected')
+ await dialog.getByRole('button',{name:'Clear selection',exact:true}).click();await expect(search).toBeFocused();await expect(start).toBeDisabled()
+ await search.fill('jam');await dialog.getByRole('radio',{name:'Jamie',exact:true}).check()
+ await composerPhoneLayout(page,info,'new-chat',390)
  await start.click()
  await expect(dialog.getByRole('heading',{name:'Jamie',exact:true})).toBeVisible()
+ await expect(dialog).not.toHaveClass(/player-chat-compose-sheet/)
  await dialog.getByRole('textbox',{name:'Message'}).fill('Want to hit on Friday?')
  await dialog.getByRole('button',{name:'Send',exact:true}).click()
  await expect(dialog.getByText('Want to hit on Friday?',{exact:true})).toBeVisible()
@@ -566,7 +597,7 @@ test('New chat starts and pins a direct message from saved contacts',async({page
  await expect(dialog.getByRole('button',{name:'Unpin Jamie',exact:true})).toBeVisible()
 })
 
-test('a new group can include a saved contact and a player added during setup',async({page})=>{
+test('a new group can include a saved contact and a player added during setup',async({page},info)=>{
  await useFirstPartyNavigation(page)
  await page.setViewportSize({width:320,height:844})
  await page.goto(origin+'/?player-chat=1')
@@ -576,8 +607,11 @@ test('a new group can include a saved contact and a player added during setup',a
  await dialog.getByRole('button',{name:'Group',exact:true}).click()
  await dialog.getByRole('textbox',{name:'Group name'}).fill('Friday practice')
  await dialog.getByRole('checkbox',{name:'Jamie'}).check()
+ await expect(dialog.locator('[data-player-selection]')).toHaveText('1 player selected')
+ await composerPhoneLayout(page,info,'new-group',320)
  await dialog.getByRole('button',{name:'Add contact',exact:true}).click()
  await expect(dialog.getByRole('region',{name:'Share invitation'}).getByRole('button',{name:'Share invite'})).toBeVisible()
+ await expect(dialog.getByRole('region',{name:'Share invitation'})).toHaveCSS('background-color','rgba(0, 0, 0, 0)')
  await dialog.getByText('Use a contact invite',{exact:true}).click()
  await dialog.getByRole('textbox',{name:'Invite link',exact:true}).last().fill('https://www.tenaceiq.com/chats/join?invite='+'a'.repeat(64))
  await dialog.getByRole('button',{name:'Review invite',exact:true}).click()
@@ -585,8 +619,10 @@ test('a new group can include a saved contact and a player added during setup',a
  await expect(dialog.getByRole('textbox',{name:'Group name'})).toHaveValue('Friday practice')
  await expect(dialog.getByRole('checkbox',{name:'Jamie'})).toBeChecked()
  await expect(dialog.getByRole('checkbox',{name:'Morgan'})).toBeChecked()
+ await expect(dialog.locator('[data-player-selection]')).toHaveText('2 players selected')
  await dialog.getByRole('button',{name:'Create group'}).click()
  await expect(dialog.getByRole('heading',{name:'Friday practice',exact:true})).toBeVisible()
+ await expect(dialog).not.toHaveClass(/player-chat-compose-sheet/)
  await dialog.getByText('Group settings',{exact:true}).click()
  const members=dialog.getByRole('list',{name:'Chat members'})
  await expect(members.getByRole('strong').filter({hasText:'Jamie'})).toBeVisible()
@@ -602,7 +638,7 @@ test('a new group can include a saved contact and a player added during setup',a
  await expect(page.getByRole('region',{name:'Pinned'}).getByRole('button',{name:'Unpin Friday practice',exact:true})).toBeVisible()
 })
 
-test('a group owner adds multiple saved players from the header',async({page})=>{
+test('a group owner adds multiple saved players from the header',async({page},info)=>{
  await useFirstPartyNavigation(page)
  await page.setViewportSize({width:320,height:780})
  await page.goto(origin+'/?player-chat=1&group-invite=1')
@@ -615,10 +651,13 @@ test('a group owner adds multiple saved players from the header',async({page})=>
  await dialog.locator('header').getByRole('button',{name:'Add people'}).click()
  await dialog.getByRole('checkbox',{name:'Jamie',exact:true}).check()
  await dialog.getByRole('checkbox',{name:'Riley',exact:true}).check()
+ await expect(dialog.locator('[data-player-selection]')).toHaveText('2 players selected')
+ await composerPhoneLayout(page,info,'add-people',390)
  await dialog.getByRole('button',{name:'Add selected players'}).click()
  await expect(dialog.getByText('2 players added.',{exact:true})).toBeVisible()
  await expect(dialog.getByRole('button',{name:'Add selected players'})).toBeDisabled()
  await dialog.getByRole('button',{name:'Back to group'}).click()
+ await expect(dialog).not.toHaveClass(/player-chat-compose-sheet/)
  await expect(dialog.getByRole('button',{name:'Add people'})).toBeFocused()
  await dialog.getByText('Group settings',{exact:true}).click()
  const members=dialog.getByRole('list',{name:'Chat members'})

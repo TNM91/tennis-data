@@ -27,6 +27,39 @@ the local view and cannot restore departed or revoked server access. A hidden
 team's rooms inherit its hidden state. Stable private-team identifiers preserve
 visibility when display names change.
 
+## Prepared: starting chats and adding players
+
+Native **New chat**, **New group** and **Add people** now use the shared navy
+sheet heading, depth and controls. Chat type uses the royal selected treatment;
+saved-player rows sit on the sheet with a clear selected state rather than
+separate framed cards. Contact invites and their paste-link help keep quiet
+surfaces. The existing conversation and contacts inbox retain their own layout;
+setup styling is removed when the flow returns to a room or inbox.
+
+The picker shows the selected-player count even when search hides a selected
+row. **Clear selection** resets choices and focuses search while preserving
+the query and group name. Group setup explains its existing twenty-player
+limit and that people can be invited after creation. New contacts, selected
+players and the draft continue through the existing invitation/refresh flow.
+No request is made by selecting, searching or clearing local choices.
+
+Verification passed full lint/typechecking, **7,198 tests in 1,186 files**,
+extension syntax and the production build. **18 existing full-app setup and
+invitation-recovery executions** and **40 combined chat-management executions**
+passed across Chromium/WebKit: **58 total**, with no new case descriptors.
+Phone screenshots cover 320/390px, normal/enlarged text, 44px controls, reachable
+primary actions, transparent picker/invite surfaces and returns to the room.
+The **15 focused database/route tests** are included in the full unit total.
+Larger text uses a same-origin test stylesheet under the original CSP; no
+production style/script permissions were relaxed. Physical iPhone/VoiceOver
+acceptance remains separate.
+
+No API deployment, schema, shared-helper, artwork, tier, polling or notification
+change is required. This is prepared for the next native batch; **402** remains
+the latest delivered TestFlight build. Complete native release gates and
+signed-package checks remain required before upload. Apple's selected public
+review is unchanged. Evidence: `output/chat-setup-premium-20261215/`.
+
 ## Prepared: chat icon selection
 
 The launch app's icon picker now uses the existing shared sheet heading and

@@ -23,6 +23,7 @@ import { bindChatIconSupport, chatIconSupportHtml } from './chat-media-rights'
 import { chatInboxOrder,playerInboxKey } from './chat-inbox-order'
 import {openChatManagement} from './chat-management'
 import {openChatVisibilityMenu} from './chat-visibility-menu'
+import {chatSheetHeader,chatSheetIdentity} from './chat-sheet-ui'
 
 type ComposerPage = 'new' | 'group'
 const contactSearchKey = (value:string) => value.normalize('NFKD').replace(/\p{M}/gu,'').toLocaleLowerCase().trim()
@@ -439,6 +440,7 @@ export function openPlayerChats(
     return `<fieldset class="player-chat-contact-picker"><legend>Saved players</legend>
       <label for="player-contact-search" class="sr-only">Find a saved player</label>
       <input id="player-contact-search" type="search" value="${html(contactQuery)}" maxlength="100" placeholder="Find a saved player" autocomplete="off">
+      ${initial.browser?'':'<div class="player-chat-selection"><p data-player-selection role="status"></p><button class="secondary" type="button" data-player-clear-selection hidden>Clear selection</button></div>'}
       <div class="player-chat-contact-list"></div><p data-no-contact-match hidden></p>
       <p data-contact-update role="status"></p>
     </fieldset>`
@@ -474,6 +476,10 @@ export function openPlayerChats(
   function updatePlayerSubmit() {
     const submit=dialog.querySelector<HTMLButtonElement>('[data-player-pick] button[type="submit"]')
     if (submit) submit.disabled=!inbox || page!=='group'&&!selected.size
+    const summary=dialog.querySelector<HTMLElement>('[data-player-selection]')
+    if(summary)summary.textContent=selected.size?`${selected.size} ${selected.size===1?'player':'players'} selected`:page==='group'?'No players selected. You can invite them later.':'Choose a saved player.'
+    const clear=dialog.querySelector<HTMLButtonElement>('[data-player-clear-selection]')
+    if(clear)clear.hidden=!selected.size
   }
   function composerMarkup(group: boolean) {
     const contacts = inbox?.contacts ?? []
@@ -485,7 +491,7 @@ export function openPlayerChats(
       <button type="submit">Create group</button></form>`
     const typeButton = (label: string, target: ComposerPage) =>
       `<button class="secondary" type="button" data-player-mode="${target}" aria-pressed="${page===target}">${label}</button>`
-    return `<div class="player-chat-modes" role="group" aria-label="Chat type">${typeButton('One player','new')}${typeButton('Group','group')}</div>
+    return `<p class="player-chat-compose-intro">${group?'Name your group and choose up to 20 players. You can invite more after creating it.':'Choose a saved player to start a private chat.'}</p><div class="player-chat-modes" role="group" aria-label="Chat type">${typeButton('One player','new')}${typeButton('Group','group')}</div>
       <form data-player-create data-player-pick>
         ${group?name:''}
         ${contactPicker()}
@@ -499,7 +505,7 @@ export function openPlayerChats(
       </details>`
   }
   function peopleMarkup() {
-    return `<form data-player-add-many data-player-pick>
+    return `${initial.browser?'':chatSheetIdentity(room?.title??'Group chat','Choose players to add')}<form data-player-add-many data-player-pick>
       ${contactPicker()}
       <button type="submit">Add selected players</button>
     </form>
@@ -556,13 +562,20 @@ export function openPlayerChats(
     const sourceExit=initial.closeToSource&&page!=='people'&&!(page==='invite'&&inviteReturn)
     const backLabel = page==='inbox'||sourceExit||initial.compose&&page!=='invite'&&page!=='people'?'Close':'Back'
     const backName = backLabel==='Close'?'Close':page==='people'?'Back to group':page==='invite'&&inviteReturn?inviteReturn==='group'?'Back to new group':'Back to new chat':'Back to players &amp; groups'
-    dialog.innerHTML = `<header class="team-invite-heading"><h2 id="player-chats-title" tabindex="-1">${page==='room'&&room?.logo?teamChatAvatarHtml(title,room.logo):''}${html(title)}</h2>
+    const composeSheet=!initial.browser&&(isComposing()||page==='people'||page==='invite'&&Boolean(inviteReturn))
+    for(const className of ['player-chat-compose-sheet','native-chat-sheet','chat-management-dialog'])dialog.classList.toggle(className,composeSheet)
+    const heading=composeSheet?chatSheetHeader(title,'CHATS','management',busy&&!previewing):`<header class="team-invite-heading"><h2 id="player-chats-title" tabindex="-1">${page==='room'&&room?.logo?teamChatAvatarHtml(title,room.logo):''}${html(title)}</h2>
       <div class="player-chat-header-actions">${page==='room'&&room?.manage&&!initial.browser?simpleButton('Add people','data-player-people'):''}
-      <button class="secondary" type="button" data-player-back aria-label="${backName}"${busy&&!previewing?' disabled':''}>${backLabel}</button></div></header>
-      <p tabindex="-1" role="status">${html(busy?'Working…':notice)}</p>
+      <button class="secondary" type="button" data-player-back aria-label="${backName}"${busy&&!previewing?' disabled':''}>${backLabel}</button></div></header>`
+    dialog.innerHTML = `${heading}<p class="player-chat-feedback" tabindex="-1" role="status">${html(busy?'Working…':notice)}</p>
       ${pending&&!busy?simpleButton('Retry same action','data-player-retry'):''}
       <fieldset class="player-chat-content"${busy||pending?' disabled':''}>${contents}
       ${page==='inbox'||page==='room'?simpleButton('Refresh','data-player-refresh'):''}</fieldset>`
+    if(composeSheet){
+      dialog.querySelector('h2')!.id='player-chats-title'
+      const exit=dialog.querySelector<HTMLButtonElement>('[data-management-close]')!
+      exit.removeAttribute('data-management-close');exit.setAttribute('data-player-back','');exit.setAttribute('aria-label',backName.replace('&amp;','&'));exit.textContent=backLabel
+    }
     const click = (selector: string,handler: (button: HTMLButtonElement) => void) => {
       dialog.querySelectorAll<HTMLButtonElement>(selector).forEach(button=>{button.onclick=()=>handler(button)})
     }
@@ -580,6 +593,11 @@ export function openPlayerChats(
     bindTeamChatAvatars(dialog)
     bindChatIconSupport(dialog,active)
     click('[data-player-back]',()=>{back()})
+    click('[data-player-clear-selection]',()=>{
+      if(!active()||busy||pending)return
+      selected.clear();dialog.querySelectorAll<HTMLInputElement>('.player-chat-contact-list input').forEach(input=>{input.checked=false});updatePlayerSubmit()
+      dialog.querySelector<HTMLInputElement>('#player-contact-search')?.focus({preventScroll:true})
+    })
     click('[data-player-preview-retry]',()=>{if(token)void preview(token)})
     click('[data-player-retry]',()=>{if(pending)void act(pending)})
     click('[data-player-people]',openPeople)
