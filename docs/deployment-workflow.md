@@ -23,6 +23,38 @@ TenAceIQ uses Vercel Git deployments and GitHub Actions checks.
 
 Treat the visual finish as part of each enhancement. Use the shared navy, royal blue, white and lime tokens, approved feature icons and canonical brand assets. Keep typography, radius, spacing and controls consistent while choosing tennis details for the task: scoreboards for records, fine sideline accents for schedules, a restrained net detail for draws and quiet surfaces for forms. Reserve the court inlay for selected navigation and featured actions; do not apply the same watermark to every card. Lime identifies selected or recorded active states and important next actions; ordinary containers use the shared muted border. See [Native surface design](native-surface-design.md).
 
+### Prepared: chat practice and hitting plans
+
+Native private player/group chats give practice and hitting plans a quiet navy
+match-note treatment, with approved topic icons, When/Where facts, factual
+RSVP/capacity and a clear separation between confirmed details and a proposed
+change. Small-phone/enlarged-text fields stack; the club picker stays bounded.
+Controls remain reachable in normal scroll flow without an overlay footer.
+
+This changes native presentation only. Browser-mode layout, time-zone rules,
+acceptance/revision guards, capacity, permissions, calendar/directions,
+notifications, canonical artwork, shared helpers and request cadence remain.
+No API deployment or migration is needed. Existing browser journeys extend
+layout coverage without adding CI descriptors or changing workers, retries,
+deadlines or allocations. Full native gates and signed-package checks are
+still required before upload; physical iPhone/VoiceOver testing is separate.
+
+This batch is prepared for the next native release; **402** remains the latest
+delivered TestFlight build. Apple's selected public review is unchanged.
+Evidence: `output/chat-plans-premium-20261215/`.
+
+The final browser set passes **58 unique executions** across Chromium/WebKit:
+18 planning/reminder/return journeys and 40 combined management journeys.
+Twenty-four normal/enlarged phone screenshots are saved. The native reference
+retains **304** prior markers and adds nine plan markers; only `app.js` and
+`premium-surfaces.css` differ from the previous prepared batch. Four code/test
+files and all seventeen native files are captured before full verification.
+
+Full local verification passed lint/typechecking, **7,198 tests in 1,186
+files**, extension syntax and the production build. Final code/native hashes
+match that snapshot. The frozen payload and execution proof are saved with
+the phone previews in the evidence directory above.
+
 ### Prepared: premium invitation review
 
 Native group/contact invite review reuses the shared chat finish with the

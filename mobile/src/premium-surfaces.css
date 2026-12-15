@@ -5034,3 +5034,47 @@ body.native-chat-conversation .chat-room-options-panel {
 .player-chat-invite-sheet .player-chat-feedback:not(:empty) { margin:12px 0 18px;padding:10px 0 10px 12px;border-inline-start:2px solid var(--premium-ice);color:var(--premium-copy);font-size:.8125rem;line-height:1.6; }
 .player-chat-invite-sheet .player-chat-feedback.sr-only { margin:0;padding:0;border:0; }
 .player-chat-invite-sheet button[data-player-retry] { inline-size:100%;min-block-size:44px;margin:0 0 16px;padding:10px!important;font-size:.8125rem!important; }
+
+/* Practice and hitting plans share a compact match-note treatment inside chats. */
+.player-chat-room-sheet section.chat-plan-card { container:chat-plan / inline-size;min-inline-size:0;margin:12px 0;padding:18px;border:1px solid #668ab04d;border-inline-start:2px solid #8ec9eb99;border-radius:18px;background:linear-gradient(150deg,#102541,#091a30);box-shadow:inset 0 1px #e7f2ff0d; }
+.player-chat-room-sheet .chat-plan-heading { position:static;display:flex;align-items:center;justify-content:start;gap:10px;min-inline-size:0;max-inline-size:none;margin:0 0 18px;padding:0;border:0;background:transparent;box-shadow:none; }
+.chat-plan-symbol { display:flex;flex:none;align-items:center;justify-content:center;inline-size:32px;block-size:32px; }
+.chat-plan-symbol svg { display:block;inline-size:100%;block-size:100%; }
+.player-chat-room-sheet .chat-plan-heading h3 { min-inline-size:0;margin:0;color:var(--premium-white);font-size:1rem;line-height:1.4;letter-spacing:-.015em;overflow-wrap:anywhere; }
+.player-chat-room-sheet dl.chat-plan-facts { display:grid;gap:12px;margin:0;padding:0;border:0;border-radius:0;background:transparent; }
+.chat-plan-facts>div { display:grid;grid-template-columns:3rem minmax(0,1fr);gap:10px;min-inline-size:0; }
+.player-chat-room-sheet .chat-plan-facts dt { margin:0;color:var(--premium-copy);font-size:.75rem;font-weight:400;line-height:1.6;text-transform:none;letter-spacing:normal; }
+.player-chat-room-sheet .chat-plan-facts dd { min-inline-size:0;margin:0;color:var(--premium-white);font-size:.875rem;font-weight:500;line-height:1.5;letter-spacing:normal;overflow-wrap:anywhere; }
+.player-chat-room-sheet .chat-plan-facts time { margin:0;color:inherit;font:inherit; }
+.chat-plan-attendance { display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:6px 12px;margin-block:18px 10px;padding-block-start:14px;border-block-start:1px solid #8eb5e22b; }
+.chat-plan-attendance>strong { color:var(--premium-white);font-size:.875rem;line-height:1.5;font-variant-numeric:tabular-nums; }
+.player-chat-room-sheet .chat-plan-status { margin:0 0 12px;color:var(--premium-copy);font-size:.75rem;line-height:1.6;overflow-wrap:anywhere; }
+.player-chat-room-sheet .chat-plan-status>strong { color:inherit;font-size:inherit;font-weight:650;line-height:inherit; }
+.player-chat-room-sheet .chat-plan-attendance .chat-plan-status { margin:0; }
+.player-chat-room-sheet .chat-plan-status:is([data-plan-state=in],[data-plan-state=confirmed],[data-plan-state=accepted]) { color:var(--premium-lime); }
+.player-chat-room-sheet .chat-plan-status[data-plan-state=proposed] { color:var(--premium-ice); }
+.player-chat-room-sheet .chat-plan-confirmed { margin:0 0 18px;padding:0 0 18px;border-block-end:1px solid #8eb5e22b; }
+.player-chat-room-sheet .chat-plan-card details { margin:12px 0;padding:0;border:0;border-radius:0;background:transparent; }
+.player-chat-room-sheet .chat-plan-card summary { min-block-size:44px;padding:10px 0;color:var(--premium-ice);font-size:.8125rem;line-height:1.5; }
+.player-chat-room-sheet .chat-plan-card ul { margin:0;padding:0;list-style:none; }
+.player-chat-room-sheet .chat-plan-card li { padding:8px 0;border-block-end:1px solid #8eb5e221;color:var(--premium-white);font-size:.8125rem;line-height:1.5;overflow-wrap:anywhere; }
+.player-chat-room-sheet .chat-plan-card .player-chat-actions { display:grid;inline-size:100%;grid-template-columns:repeat(2,minmax(0,1fr));align-items:stretch;gap:8px;margin:16px 0 0; }
+.player-chat-room-sheet .chat-plan-card button { inline-size:100%;min-inline-size:0;min-block-size:44px;margin:0;padding:10px!important;font-size:.8125rem!important;line-height:1.4;white-space:normal;overflow-wrap:anywhere; }
+.player-chat-room-sheet .chat-plan-card .chat-plan-admin { margin-block-start:12px;padding-block-start:12px;border-block-start:1px solid #8eb5e22b; }
+.player-chat-room-sheet .chat-plan-card :is(button[data-practice-cancel],button[data-chat-hit-cancel]) { border-color:transparent;background:transparent;box-shadow:none;color:#edb3ae; }
+.player-chat-room-sheet .chat-plan-card form { display:grid;gap:14px;min-inline-size:0; }
+.player-chat-room-sheet .chat-plan-card label { display:grid;gap:6px;min-inline-size:0;margin:0;color:var(--premium-copy);font-size:.8125rem;line-height:1.5; }
+.player-chat-room-sheet .chat-plan-card :is(input,select) { box-sizing:border-box;inline-size:100%;min-inline-size:0;max-inline-size:100%;min-block-size:48px;margin:0;padding:12px;border:1px solid #668ab04d;border-radius:12px;background:#04102280;color:var(--premium-white);font-family:inherit;font-size:max(16px,.875rem);font-weight:400; }
+.player-chat-room-sheet .chat-plan-card select { appearance:none;-webkit-appearance:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding-inline-end:32px;background-image:linear-gradient(45deg,transparent 50%,var(--premium-ice) 50%),linear-gradient(135deg,var(--premium-ice) 50%,transparent 50%);background-position:calc(100% - 18px) center,calc(100% - 13px) center;background-size:5px 5px;background-repeat:no-repeat; }
+.player-chat-room-sheet .chat-plan-card form>p { margin:0;color:var(--premium-copy);font-size:.75rem;line-height:1.6; }
+.player-chat-room-sheet .chat-plan-card form>button[type=submit] { min-block-size:48px;margin-block-start:4px; }
+.player-chat-room-sheet .chat-plan-card :is(button[data-practice-dismiss],button[data-chat-hit-dismiss]) { border-color:transparent;background:transparent;box-shadow:none;color:var(--premium-ice); }
+@container chat-plan (max-width:22rem) {
+ .player-chat-room-sheet .chat-plan-card .group-practice-fields,.player-chat-room-sheet .chat-plan-card .player-chat-actions { grid-template-columns:minmax(0,1fr); }
+}
+@media(forced-colors:active) {
+ .player-chat-room-sheet section.chat-plan-card { background:Canvas;color:CanvasText;border-color:CanvasText;box-shadow:none; }
+ .player-chat-room-sheet .chat-plan-card :is(input,select) { background:Field;color:FieldText;border-color:FieldText; }
+ .player-chat-room-sheet .chat-plan-status,.player-chat-room-sheet .chat-plan-status:is([data-plan-state=in],[data-plan-state=confirmed],[data-plan-state=accepted],[data-plan-state=proposed]) { color:CanvasText; }
+ .player-chat-room-sheet .chat-plan-card :is(button[data-practice-cancel],button[data-chat-hit-cancel]) { color:LinkText; }
+}

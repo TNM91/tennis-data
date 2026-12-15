@@ -27,6 +27,47 @@ the local view and cannot restore departed or revoked server access. A hidden
 team's rooms inherit its hidden state. Stable private-team identifiers preserve
 visibility when display names change.
 
+## Prepared: practice and hitting plans
+
+Private player/group chat plans now use a navy match-note surface with a fine
+ice sideline, approved calendar/ball icons and aligned When/Where facts.
+Practice capacity and your RSVP remain factual; joined, declined and full
+states retain their existing actions and sign-up list. Routine controls stay
+quiet, the primary action uses lime, and cancellation keeps its rose treatment.
+
+A confirmed hit is shown separately from a proposed change, with each time
+and club attached to its own status. Calendar entries and directions continue
+to use their existing confirmed/proposed identities. This is presentation
+only: acceptance, capacity, owner/member controls, revision guards, time zones,
+notifications and request cadence are unchanged. Browser-mode markup retains
+its prior layout. No API or migration is needed.
+
+Date/time fields stack on narrow cards or with larger text. Inputs keep at
+least 16px type and 48px targets; actions keep at least 44px targets in normal
+scroll flow. The club picker stays inside the card at enlarged text sizes.
+Existing practice/proposal journeys check normal and enlarged phone layouts,
+joined/full attendance, accepting a replacement, and calendar/directions
+handoffs. The native CSP, test descriptors, workers, retries, deadlines and
+CI allocations remain unchanged. Physical iPhone/VoiceOver acceptance is
+separate.
+
+Prepared for the next native batch; **402** remains the latest delivered
+TestFlight build. Apple's selected public review is unchanged. Full native
+release gates and signed-package comparison remain required before upload.
+Evidence: `output/chat-plans-premium-20261215/`.
+
+Browser verification passed **58 unique Chromium/WebKit executions**: 18
+planning/reminder/chat-return checks and 40 combined management checks.
+Twenty-four phone screenshots cover practice drafts, joined/full attendance,
+hit drafts, confirmed plans and proposed changes at normal/enlarged text.
+The seventeen-file native comparison changes only `app.js` and
+`premium-surfaces.css`, retaining **304** prior package markers and adding
+nine plan markers. Canonical artwork and the shared sheet helper are unchanged.
+
+Full local verification passed lint/typechecking, **7,198 tests in 1,186
+files**, extension syntax and the production build. Final source and native
+hashes match the pre-verification snapshot; no app code changed during checks.
+
 ## Prepared: invitation review
 
 Native incoming group/contact invitations now share the navy chat-sheet

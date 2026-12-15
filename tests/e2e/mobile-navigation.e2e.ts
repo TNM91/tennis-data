@@ -763,7 +763,39 @@ test('a group link survives sign-in and opens the exact group for the guest',asy
  await expect(dialog.getByRole('button',{name:'Unpin Friday practice',exact:true})).toHaveAttribute('aria-pressed','true')
 })
 
-test('a direct hitting proposal and a suggested change update the calendar only after acceptance',async({page})=>{
+async function chatPlanPhoneLayout(page:Page,info:TestInfo,name:string,width:number){
+ const dialog=page.locator('dialog.player-chats-dialog'),content=dialog.locator('.player-chat-content'),card=dialog.locator('.chat-plan-card'),originalViewport=page.viewportSize()!,scroll=await content.evaluate(el=>el.scrollTop)
+ await expect(content).toBeEnabled()
+ // Preserve the real room refresh guard while reading or editing the plan.
+ if(!await card.locator('form').count())await dialog.getByRole('textbox',{name:'Message',exact:true}).focus()
+ await page.setViewportSize({width,height:width===320?568:844})
+ const check=async()=>{
+  await expect(card).toHaveCount(1)
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true)
+  expect(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true)
+  expect(await card.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true)
+  const box=await dialog.boundingBox();expect(box!.x).toBeGreaterThanOrEqual(0);expect(box!.y).toBeGreaterThanOrEqual(0)
+  expect(box!.x+box!.width).toBeLessThanOrEqual(width);expect(box!.y+box!.height).toBeLessThanOrEqual(page.viewportSize()!.height)
+  const targets=await card.locator('button:visible,input:visible,select:visible,summary:visible').evaluateAll(elements=>elements.map(el=>({name:el.getAttribute('name')||el.textContent,height:el.getBoundingClientRect().height,inside:el.scrollWidth<=el.clientWidth,font:parseFloat(getComputedStyle(el).fontSize),input:el.matches('input,select')})))
+  for(const target of targets){expect(target.height,target.name??'Plan control').toBeGreaterThanOrEqual(44);expect(target.inside,target.name??'Plan control').toBe(true);if(target.input)expect(target.font).toBeGreaterThanOrEqual(16)}
+  for(const facts of await card.locator('.chat-plan-facts').all()){
+   await expect(facts).toHaveCSS('background-color','rgba(0, 0, 0, 0)')
+   const rootSize=await page.evaluate(()=>parseFloat(getComputedStyle(document.documentElement).fontSize))
+   for(const value of await facts.locator('dd').all()){await expect(value).toHaveCSS('font-size',`${rootSize*.875}px`);await expect(value).toHaveCSS('font-weight','500')}
+  }
+  const buttons=card.locator('button:visible')
+  for(let i=0;i<await buttons.count();i++){await buttons.nth(i).evaluate(el=>el.scrollIntoView({block:'center',inline:'nearest'}));await expect(buttons.nth(i)).toBeInViewport({ratio:1})}
+  await card.evaluate(el=>el.scrollIntoView({block:'start',inline:'nearest'}))
+ }
+ await check();await page.screenshot({path:info.outputPath(`chat-plan-${name}-${width}-default.png`)})
+ const textStyles=origin+'/__chat-plan-'+name+'-'+width+'-large.css'
+ await page.route(textStyles,route=>route.fulfill({contentType:'text/css',body:':root{font-size:22px!important}body{font-family:Arial,sans-serif!important}'}))
+ const larger=await page.addStyleTag({url:textStyles})
+ try{expect(await page.evaluate(()=>getComputedStyle(document.documentElement).fontSize)).toBe('22px');await check();await page.screenshot({path:info.outputPath(`chat-plan-${name}-${width}-large.png`)})}
+ finally{await larger.evaluate(el=>{el.parentNode?.removeChild(el)});await page.setViewportSize(originalViewport);await content.evaluate((el,value)=>{el.scrollTop=value},scroll)}
+}
+
+test('a direct hitting proposal and a suggested change update the calendar only after acceptance',async({page},info)=>{
  test.setTimeout(45000)
  await useFirstPartyNavigation(page)
  await page.setViewportSize({width:320,height:800})
@@ -779,6 +811,7 @@ test('a direct hitting proposal and a suggested change update the calendar only 
  await dialog.getByLabel('Date',{exact:true}).fill('2026-11-18')
  await dialog.getByLabel('Start time (CT)',{exact:true}).fill('18:00')
  await dialog.getByRole('combobox',{name:'Club',exact:true}).selectOption('vetta-west')
+ await chatPlanPhoneLayout(page,info,'hit-draft',320)
  await dialog.getByRole('button',{name:'Send proposal'}).click()
  await expect(dialog).toContainText('Waiting for a reply')
  await expect(dialog.getByRole('button',{name:'Accept',exact:true})).toHaveCount(0)
@@ -806,6 +839,7 @@ test('a direct hitting proposal and a suggested change update the calendar only 
  await page.getByRole('region',{name:'Conversations'}).getByRole('button',{name:/^Jamie/}).click()
  await dialog.getByRole('button',{name:'Accept',exact:true}).click()
  await expect(dialog).toContainText('Confirmed · On both calendars')
+ await chatPlanPhoneLayout(page,info,'hit-confirmed',390)
  await dialog.getByRole('button',{name:'Back to players & groups'}).click()
  await dialog.getByRole('button',{name:'Close',exact:true}).click()
  await openCalendar()
@@ -825,6 +859,7 @@ test('a direct hitting proposal and a suggested change update the calendar only 
  await expect(dialog).toContainText('Proposed change')
  await expect(dialog).toContainText('Vetta West Racquet Sports')
  await expect(dialog).toContainText('Vetta Sunset')
+ await chatPlanPhoneLayout(page,info,'hit-change',390)
  await dialog.getByRole('button',{name:'Close',exact:true}).click()
  const calendarHit=calendar.locator('[data-cal-event^="chat-hit:"]')
  await expect(calendarHit).toHaveCount(1)
@@ -1475,12 +1510,15 @@ test('a pinned group practice accepts a reply from the chat and shows the sign-u
  await dialog.getByLabel('Start time',{exact:true}).fill('18:00')
  await dialog.getByRole('textbox',{name:'Court or club'}).fill('Club courts, court 2')
  await dialog.getByRole('spinbutton',{name:'Spots'}).fill('6')
+ await chatPlanPhoneLayout(page,info,'practice-draft',320)
  await dialog.getByRole('button',{name:'Post practice'}).click()
  const card=dialog.getByRole('region',{name:'Upcoming practice'})
  await expect(card.getByText('Club courts, court 2',{exact:true})).toBeVisible()
  await expect(card.getByText('0 of 6 spots filled')).toBeVisible()
  await card.getByRole('button',{name:'Join practice'}).click()
  await expect(card.getByText('1 of 6 spots filled')).toBeVisible()
+ await expect(card.locator('[data-plan-state=in]')).toHaveText('You’re on the list.')
+ await chatPlanPhoneLayout(page,info,'practice-joined',390)
  await card.getByText('Who’s in',{exact:true}).click()
  await expect(card.getByText('Avery',{exact:true})).toBeVisible()
  await card.getByRole('button',{name:'Edit practice'}).click()
@@ -1492,6 +1530,15 @@ test('a pinned group practice accepts a reply from the chat and shows the sign-u
  await expect(card.getByText('1 of 6 spots filled')).toBeVisible()
  await card.getByRole('button',{name:'Can’t make it'}).click()
  await expect(card.getByText('0 of 6 spots filled')).toBeVisible()
+ await page.evaluate(()=>{
+  const fixture=Reflect.get(window,'playerChatFixture')
+  Object.assign(fixture.practice,{inCount:2,capacity:2,mine:null,players:[{id:fixture.player,name:'Jamie'},{id:fixture.newContact.id,name:fixture.newContact.name}]})
+ })
+ await dialog.getByRole('button',{name:/^(Refresh|Check for updates)$/}).click()
+ await expect(card.getByText('2 of 2 spots filled')).toBeVisible()
+ await expect(card.locator('[data-plan-state=full]')).toHaveText('All spots are taken.')
+ await expect(card.getByRole('button',{name:'Join practice'})).toHaveCount(0)
+ await chatPlanPhoneLayout(page,info,'practice-full',390)
  expect(await dialog.evaluate(element=>element.scrollWidth<=element.clientWidth)).toBe(true)
 })
 

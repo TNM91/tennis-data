@@ -87,3 +87,14 @@ preview needs one visual progress message and live screen-reader feedback;
 failed previews retain their real error and a retry. Do not decorate an invite
 with an invented logo, member count, inviter identity or verified/safe claim.
 Evidence: `output/chat-invitations-premium-20261215/`.
+
+Practice and hitting plans inside private player/group chats use a match-note
+treatment: a fine ice sideline, approved calendar/ball icon, and quiet navy
+depth. Keep When/Where facts readable at the same scale rather than inheriting
+scoreboard typography. Show a real RSVP/capacity separately from management
+actions. Confirmed details and a proposed change need their own status and
+time/club facts, without another colored panel. Stack date/time fields when
+phone width or enlarged text requires it, keep the club picker within the
+card, and keep every action in normal scroll flow. No repeated court watermark
+or new brand artwork is added. Evidence:
+`output/chat-plans-premium-20261215/`.

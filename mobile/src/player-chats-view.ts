@@ -579,8 +579,8 @@ export function openPlayerChats(
       <button type="submit" class="secondary">Report</button></form></details>`:''}</li>`).join('')
     const choices = (inbox?.contacts??[]).filter(contact=>!value.members.some(member=>member.id===contact.id))
     return `${initial.browser?roomActions(value):''}
-      ${value.practice!==undefined?groupPracticeCard(value.practice,value.manage,practiceDraft):''}
-      ${value.hit!==undefined?chatHitCard(value.hit,owner,hitDraft,readSavedCourts(owner),value.confirmedHit,value.canSuggestHit===true):''}
+      ${value.practice!==undefined?groupPracticeCard(value.practice,value.manage,practiceDraft,!initial.browser):''}
+      ${value.hit!==undefined?chatHitCard(value.hit,owner,hitDraft,readSavedCourts(owner),value.confirmedHit,value.canSuggestHit===true,!initial.browser):''}
       ${sharedMarkup()}
       <details class="player-chat-options"><summary>${value.group?'Group settings':'Player settings'}</summary>
       ${simpleButton('Hide from my chats','data-player-hide')}
