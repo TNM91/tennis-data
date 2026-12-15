@@ -23,6 +23,18 @@ TenAceIQ uses Vercel Git deployments and GitHub Actions checks.
 
 Treat the visual finish as part of each enhancement. Use the shared navy, royal blue, white and lime tokens, approved feature icons and canonical brand assets. Keep typography, radius, spacing and controls consistent while choosing tennis details for the task: scoreboards for records, fine sideline accents for schedules, a restrained net detail for draws and quiet surfaces for forms. Reserve the court inlay for selected navigation and featured actions; do not apply the same watermark to every card. Lime identifies selected or recorded active states and important next actions; ordinary containers use the shared muted border. See [Native surface design](native-surface-design.md).
 
+### Prepared: consistent premium chat sheets
+
+Captain invitations, member management and personal Hide/Restore now share heading, conversation-identity and approved action-icon helpers. Scoped styling adds navy/royal depth, fine edge highlights and consistent hierarchy. Primary actions use lime; secondary navigation and routine controls stay quiet; destructive actions keep their separate review. Member initials and dividers replace repeated boxed rows, and confirmation sections cannot inherit the generic blue panel. See [Native surface design](native-surface-design.md) and [Native chat management](native-chat-management.md).
+
+Final-source checks passed **34 chat-management browser executions** plus **six existing full-app invite returns** across Chromium/WebKit. They retain the permission, visibility, confirmed-write, uncertain-save, expiry, fresh-link-check and return-path assertions at 320/390px, including enlarged text. Normal/enlarged screenshots are saved, and confirmation views explicitly check for a transparent background with no inherited border. Platform delivery is stubbed; physical iPhone/VoiceOver acceptance remains separate.
+
+Full local verification passed lint/typechecking, **7,198 tests in 1,186 files**, extension syntax and the production build. The frozen seventeen-file native reference changes only `app.js` and `premium-surfaces.css` and retains all **256** prior release/preparation markers and canonical brand assets.
+
+No cases, workflow, workers, retries, deadlines, request cadence or CI allocation were added or changed. The existing combined chat step still has **34 executions**; the six full-app returns retain their existing allocation. The prior cumulative **1487/1800-second** Captain-lane plan remains a planning estimate; the actual complete native release gates and seventeen-file signed-package comparison are required before upload.
+
+No API deployment, migration, artwork or tier change is included. This batch is prepared for the next TestFlight release; **402** remains the latest delivered build. Apple's selected public review is unchanged. Evidence: `output/premium-chat-sheets-20261215/`.
+
 ### Prepared: captain invite sheet
 
 Captain invite controls now separate active links from collapsed history, show aligned expiry/join facts, and keep Share/Copy together on a quiet navy sheet. Review cancellation and All invite links restore the original control and reading position. Confirmed writes update the bounded list from their receipts. Each share/copy checks the exact link; expired/revoked links cannot be delivered, failed validation hides stale sharing controls, and an uncertain save retries only the same action identity. In-flight writes retain their sheet until the response arrives. See [Native chat management](native-chat-management.md).

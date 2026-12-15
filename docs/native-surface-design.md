@@ -19,3 +19,26 @@ This batch is prepared for the next native release; TestFlight 401 remains the l
 Focused verification passed 16 existing league/tournament/entry journeys across Chromium and WebKit, plus 50 minified-renderer/built-CSS layout states covering normal phones, enlarged text, wider fonts, tablets and forced colors. The native reference retains all 17 files; only `premium-surfaces.css` differs from the preceding prepared entry batch. App JavaScript and canonical artwork are byte-identical. No tests, retries, workers or deadlines were changed.
 
 Full local verification passed lint, project typechecking, all 7,169 unit tests in 1,184 files, extension syntax and the production build. This prepared batch still requires the native release gates and signed-package checks before upload; it is not a new TestFlight delivery.
+
+## Shared chat sheets
+
+`mobile/src/chat-sheet-ui.ts` supplies the same heading, conversation identity
+and approved action-icon treatment for captain invitations, member management
+and personal hide/restore. The scoped `native-chat-sheet` finish uses restrained
+navy/royal depth, a fine edge highlight and consistent type/spacing. Context and
+member lists sit directly on that surface; confirmation sections must not
+inherit a generic blue panel.
+
+Give the primary action a single lime treatment. Close, Back, Refresh and
+routine management actions stay quiet; destructive actions keep their separate
+review and rose treatment. Identity emblems use the existing Phosphor action
+icons, and member initials are decorative UI, not TenAceIQ artwork or a claim
+about a player's status. No logo, court inlay or repeated watermark is added.
+
+Reuse these helpers when extending the related chat sheets. Do not apply the
+sheet class indiscriminately to other dialogs: each flow still needs its own
+phone, text-size, focus, permission and return-path checks. See
+[Chat ownership and membership](native-chat-management.md). This follow-up is
+prepared alongside the member finder and invite controls for the next native
+batch; TestFlight **402** remains the latest delivered build. Apple's public
+review is unchanged. Evidence: `output/premium-chat-sheets-20261215/`.

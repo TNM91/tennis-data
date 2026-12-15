@@ -27,6 +27,37 @@ the local view and cannot restore departed or revoked server access. A hidden
 team's rooms inherit its hidden state. Stable private-team identifiers preserve
 visibility when display names change.
 
+## Prepared: shared premium sheet presentation
+
+Captain invitations, member management and personal Hide/Restore now share
+`chat-sheet-ui.ts` headings, conversation identity and approved action icons.
+Their scoped sheet treatment adds restrained navy/royal depth and a fine edge
+highlight, with consistent type, spacing and controls. Lime identifies the
+primary action. Close, refresh, routine management and secondary navigation are
+quieter; destructive actions retain their own review and rose treatment.
+Member rows use initials and fine dividers rather than a separate boxed card
+for each person. Confirmation views explicitly suppress inherited blue panels.
+
+The existing permission, focus, return, status-check and save-recovery behavior
+is preserved. Final-source browser checks passed **34 chat-management journeys**
+and **six existing real-app invite returns** across Chromium/WebKit, including
+320/390px phones, enlarged text, visible 44px controls and transparent
+confirmation sections. Saved screenshots include normal and enlarged text.
+Native Share/Clipboard delivery remains stubbed in browser verification;
+physical iPhone/VoiceOver acceptance is separate.
+
+Full local verification passed lint/typechecking, **7,198 tests in 1,186 files**,
+extension syntax and the production build. The frozen seventeen-file native
+reference changes only `app.js` and `premium-surfaces.css`; all 256 retained
+release/preparation markers and canonical brand assets remain.
+
+No schema, API, polling, tier or canonical artwork change is required. This is
+prepared alongside the member finder and invite sheet below; it is not a new
+TestFlight upload. **402** remains the latest delivered build. Full native gates
+and signed-package comparison are required before the next upload, and Apple's
+selected public review is unchanged. Evidence:
+`output/premium-chat-sheets-20261215/`.
+
 ## Prepared: finding and managing members
 
 Small conversations keep the direct member list. Lists with more than six
