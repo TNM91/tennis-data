@@ -27,6 +27,30 @@ the local view and cannot restore departed or revoked server access. A hidden
 team's rooms inherit its hidden state. Stable private-team identifiers preserve
 visibility when display names change.
 
+## Prepared: finding and managing members
+
+Small conversations keep the direct member list. Lists with more than six
+members add name search and **All / In chat / Removed** filters with counts
+from the current permission snapshot. Search ignores case and accents and
+matches words in either order. Search and filtering make no API requests.
+
+Canceling a member change returns focus to that member. Confirmed removal or
+add-back refreshes permissions, shows a receipt, and retains the search/filter.
+If the member leaves the filtered list, focus moves to the updated result count.
+Manual refresh retains the same context. A failed refresh removes stale actions;
+an uncertain save still requires a fresh permission read before another write.
+
+The member list uses the sheet's navy background with no extra framed panel.
+Refresh and Clear filters are quiet text controls with 44px touch targets;
+selected filters use the shared royal-blue treatment. Narrow-phone and enlarged
+text checks include fully visible member actions and uncut filter labels.
+
+This is prepared for the next native batch. TestFlight **402** remains the latest
+delivered build. No database migration, API deployment, polling change, or App
+Review change is needed. Full native release gates and signed-package checks
+remain required before uploading this follow-up. Physical iPhone/VoiceOver
+acceptance is separate. Local evidence: `output/chat-member-finder-20261215/`.
+
 ## Backend and rollout
 
 Apply `supabase/migrations/20261215000100_chat_management.sql` before deploying

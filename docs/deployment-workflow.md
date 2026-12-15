@@ -23,6 +23,16 @@ TenAceIQ uses Vercel Git deployments and GitHub Actions checks.
 
 Treat the visual finish as part of each enhancement. Use the shared navy, royal blue, white and lime tokens, approved feature icons and canonical brand assets. Keep typography, radius, spacing and controls consistent while choosing tennis details for the task: scoreboards for records, fine sideline accents for schedules, a restrained net detail for draws and quiet surfaces for forms. Reserve the court inlay for selected navigation and featured actions; do not apply the same watermark to every card. Lime identifies selected or recorded active states and important next actions; ordinary containers use the shared muted border. See [Native surface design](native-surface-design.md).
 
+### Prepared: chat member finder
+
+Large conversations add name search and All / In chat / Removed filters with server-snapshot counts. Small lists keep the direct member view. Cancel and confirmed member changes return to the relevant member or result count; manual refresh returns to Refresh. Search/filter context survives refresh and uncertain-save recovery. Member controls use the sheet’s navy surface without an extra framed panel. See [Native chat management](native-chat-management.md).
+
+Local verification passed full lint/typechecking, **7,198 tests in 1,186 files**, extension syntax and the production build. Final-source browser verification passed **22 Chromium/WebKit journeys**, including 320/390px phones, enlarged text, whole filter labels, fully visible actions, permission failures and lost-response recovery. The final focus correction also passed fresh changed-file lint and a focused typecheck with the framework globals. The frozen seventeen-file native reference changes only `app.js` and `premium-surfaces.css`; all 243 retained release markers and canonical artwork remain.
+
+Eight new browser executions reuse the existing chat step. Build 402’s Captain lane took **1057/1800 seconds**; adding eight complete twenty-second case allowances and thirty seconds of variation plans **1247/1800 seconds**. This is a planning estimate, not a hosted benchmark. No workflow, worker, retry, deadline or other test selection changed; the next native release still requires its complete gates and signed-package verification.
+
+No API deployment or migration is required, and search/filtering add no requests or background jobs. This batch is prepared locally; TestFlight **402** remains the latest delivered build, and Apple’s selected review is unchanged. Physical iPhone/VoiceOver acceptance remains separate. Evidence: `output/chat-member-finder-20261215/`.
+
 ### TestFlight 402: chat ownership, leaving and personal visibility
 
 Creators can manage members and delete owned groups/private team chats/named rooms. Members can leave; personal Hide and Restore covers team, player/group and coaching inbox rows while preserving pins. Shared deletion closes conversations, retains saved league results and is distinct from personal device visibility. Old named-room open calls, message access, legacy website refresh/actions and Apple room notifications respect exclusions/closed state. See [Native chat management](native-chat-management.md).

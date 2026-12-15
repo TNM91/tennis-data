@@ -4706,9 +4706,30 @@ body.native-chat-conversation .chat-room-options-panel {
 .chat-management-members { display:grid;gap:8px;min-inline-size:0;list-style:none;margin:0;padding:0; }
 .chat-management-members>li { display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:6px 12px;min-inline-size:0;padding:12px;border:1px solid var(--premium-line);border-radius:var(--premium-control-radius);background:var(--premium-review-surface); }
 .chat-management-members strong { min-inline-size:0;font-size:.9375rem;line-height:1.5;overflow-wrap:anywhere; }
-.chat-management-members small { grid-column:1;color:var(--premium-copy);font-size:.75rem;line-height:1.5; }
-.chat-management-members button { grid-column:2;grid-row:1/span 2; }
+.chat-management-members small { display:block;margin-block-start:3px;color:var(--premium-copy);font-size:.75rem;line-height:1.5; }
+.chat-management-person { min-inline-size:0; }
+.chat-management-members button { grid-column:2;grid-row:1; }
+.chat-management-dialog>.chat-management-finder { min-inline-size:0;margin:20px 0;padding:0;border:0;border-radius:0;background:transparent;box-shadow:none; }
+.chat-management-dialog .chat-management-finder>header { display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 12px;margin:0 0 10px;padding:0;border:0; }
+.chat-management-finder>header h3 { margin:0; }
+.chat-management-finder>header button.secondary { padding:8px!important;border-color:transparent;background:transparent;color:var(--premium-ice);box-shadow:none;font-size:.75rem!important; }
+.chat-management-search { display:grid;gap:6px;min-inline-size:0;margin-block:12px;color:var(--premium-copy);font-size:.8125rem;line-height:1.5; }
+.chat-management-search input { box-sizing:border-box;inline-size:100%;min-inline-size:0;min-block-size:48px;margin:0;padding:12px;border:1px solid var(--premium-line);border-radius:var(--premium-control-radius);background:var(--premium-inset);color:var(--premium-white);font-size:max(16px,.875rem); }
+.chat-management-search input::placeholder { color:var(--premium-copy); }
+.chat-management-filters { display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;min-inline-size:0; }
+.chat-management-filters button.secondary { display:grid;align-content:center;justify-items:center;gap:2px;min-block-size:52px;padding:8px 2px!important;border-color:var(--premium-line);background:var(--premium-inset);color:var(--premium-copy);font-size:.75rem!important;overflow-wrap:normal; }
+.chat-management-filters button[aria-pressed=true] { border-color:var(--premium-royal-line);background:var(--premium-royal-deep);color:var(--premium-white);box-shadow:inset 0 1px #c4d3ec18; }
+.chat-management-filters button>span { font-variant-numeric:tabular-nums;font-weight:750; }
+.chat-management-results { display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 10px;min-block-size:44px;margin-block:10px; }
+.chat-management-results p { min-inline-size:0;margin:0;font-size:.75rem; }
+.chat-management-results [role=status]:focus-visible { outline:2px solid var(--premium-ice);outline-offset:3px;border-radius:4px; }
+.chat-management-results button.secondary { padding:8px!important;border-color:transparent;background:transparent;color:var(--premium-ice);box-shadow:none;font-size:.75rem!important; }
+.chat-management-dialog :is([data-management-clear],[data-management-member-empty])[hidden] { display:none!important; }
+.chat-management-finder [data-management-member-empty] { padding:12px;border:1px solid var(--premium-line);border-radius:var(--premium-control-radius);background:var(--premium-inset); }
 .chat-management-dialog [data-management-action=delete],.chat-management-confirm:is([data-management-intent=delete],[data-management-intent=remove]) [data-management-save] { border:1px solid #93626d;background:var(--premium-inset);color:#ffd7d2; }
 .chat-management-exit p,.chat-management-actions p { margin:0; }
 .chat-management-dialog>[data-management-refresh] { margin-block-start:12px; }
-@media(forced-colors:active) { .chat-management-dialog,.chat-management-members>li { background:Canvas;color:CanvasText;border-color:CanvasText; } }
+@media(forced-colors:active) {
+ .chat-management-dialog,.chat-management-members>li { background:Canvas;color:CanvasText;border-color:CanvasText; }
+ .chat-management-filters button[aria-pressed=true] { border-color:Highlight;outline:1px solid Highlight; }
+}

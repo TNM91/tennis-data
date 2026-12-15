@@ -9,7 +9,7 @@ const owner='11111111-1111-4111-8111-111111111111',member='22222222-2222-4222-82
 const room='33333333-3333-4333-8333-333333333333',group='44444444-4444-4444-8444-444444444444',coach='55555555-5555-4555-8555-555555555555'
 const scope={teamName:'Baseline Aces',leagueName:'Private team '+room,flight:'4.5'}
 let javascript='',stylesheet=''
-let writes:Record<string,unknown>[],removed:boolean,closed:boolean,lost:boolean,reads:number
+let writes:Record<string,unknown>[],removed:boolean,closed:boolean,lost:boolean,reads:number,failedReads:number
 
 test.beforeAll(async()=>{
  const bundled=await build({stdin:{resolveDir:process.cwd(),sourcefile:'chat-management-fixture.ts',loader:'ts',contents:`
@@ -44,7 +44,7 @@ test.beforeAll(async()=>{
 })
 
 test.beforeEach(async({page})=>{
- writes=[];removed=false;closed=false;lost=false;reads=0
+ writes=[];removed=false;closed=false;lost=false;reads=0;failedReads=0
  await page.route('**/*',async route=>{
   const request=route.request(),url=new URL(request.url())
   if(url.origin==='https://www.tenaceiq.com'&&url.pathname.startsWith('/api/')){
@@ -62,7 +62,9 @@ test.beforeEach(async({page})=>{
     }
     reads++
     if(closed)return route.fulfill({status:403,json:{ok:false}})
-    return route.fulfill({json:{ok:true,releaseScope:'first-party',owner,room:selected,details:{room:selected,title:'Friday hits',kind:direct?'direct':selected===group?'group':'team',canDelete:!ordinary&&!direct,canLeave:ordinary&&!direct,canInvite:!ordinary&&!direct,members:[{id:owner,name:'Jordan Lee',removed:false,canRemove:false,canRestore:false},{id:member,name:'Alexandria <Serve> Rivera',removed,canRemove:!ordinary&&!direct&&!removed,canRestore:!ordinary&&!direct&&removed}]}}})
+    if(failedReads>0){failedReads--;return route.fulfill({status:503,json:{ok:false}})}
+    const extras=query.has('large-team')?Array.from({length:18},(_,index)=>({id:'60000000-0000-4000-8000-'+String(index+1).padStart(12,'0'),name:index===0?'Zoë Court':index===1?'Andre\u0301 Baseline':'Teammate '+String(index+1).padStart(2,'0'),removed:index>=15,canRemove:!ordinary&&!direct&&index<15,canRestore:!ordinary&&!direct&&index>=15})):[]
+    return route.fulfill({json:{ok:true,releaseScope:'first-party',owner,room:selected,details:{room:selected,title:'Friday hits',kind:direct?'direct':selected===group?'group':'team',canDelete:!ordinary&&!direct,canLeave:ordinary&&!direct,canInvite:!ordinary&&!direct,members:[{id:owner,name:'Jordan Lee',removed:false,canRemove:false,canRestore:false},{id:member,name:'Alexandria <Serve> Rivera',removed,canRemove:!ordinary&&!direct&&!removed,canRestore:!ordinary&&!direct&&removed},...extras]}}})
    }
    if(url.pathname==='/api/mobile/coach/messages')return route.fulfill({json:{ok:true,owner,connections:[{id:coach,name:'Coach Rivera',role:'player'}],more:false}})
    if(url.pathname.endsWith('/player-chats')){
@@ -87,12 +89,13 @@ async function bounded(page:Page){
  expect(box!.x).toBeGreaterThanOrEqual(0);expect(box!.x+box!.width).toBeLessThanOrEqual(page.viewportSize()!.width)
  expect(box!.y).toBeGreaterThanOrEqual(0);expect(box!.y+box!.height).toBeLessThanOrEqual(page.viewportSize()!.height)
  expect(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true)
- for(const button of await dialog.locator('button').all()){const height=await button.evaluate(el=>el.getBoundingClientRect().height);expect(height).toBeGreaterThanOrEqual(44)}
+ for(const button of await dialog.locator('button:visible').all()){const height=await button.evaluate(el=>el.getBoundingClientRect().height);expect(height).toBeGreaterThanOrEqual(44)}
 }
 
 for(const width of [320,390])test(`owner member controls and explicit delete confirmation at ${width}px`,async({page},info)=>{
  await page.setViewportSize({width,height:width===320?568:844});await page.goto(origin+prefix+'?mode=manage')
  await expect(page.getByRole('button',{name:'Invite members',exact:true})).toBeVisible()
+ await expect(page.getByRole('searchbox',{name:'Find a member'})).toHaveCount(0)
  await page.addStyleTag({content:'html {font-size:20px} body {font-family:Arial,sans-serif}'})
  await bounded(page);await page.screenshot({path:info.outputPath('chat-experience-owner-management.png'),fullPage:true})
  await page.getByRole('button',{name:'Remove Alexandria <Serve> Rivera',exact:true}).click()
@@ -184,4 +187,83 @@ test('the real player group exposes Manage chat and leaving returns without the 
  await expect(page.locator('.chat-management-dialog')).toHaveCount(0)
  await expect(page.locator('[data-player-management]')).toHaveCount(0)
  expect(writes).toEqual([{action:'leave',room:group}])
+})
+
+for(const width of [320,390])test(`member finder preserves names, filters and focus through reviewed changes at ${width}px`,async({page},info)=>{
+ await page.setViewportSize({width,height:width===320?568:844});await page.goto(origin+prefix+'?mode=manage&large-team=1')
+ const finder=page.getByRole('region',{name:'Chat members'}),search=finder.getByRole('searchbox',{name:'Find a member'})
+ await expect(finder).toHaveCSS('background-color','rgba(0, 0, 0, 0)');await expect(finder).toHaveCSS('border-top-width','0px');await expect(finder).toHaveCSS('box-shadow','none')
+ await expect(finder.getByRole('button',{name:'In chat 17',exact:true})).toBeVisible()
+ await search.fill('zoe');await expect(finder.locator('[data-management-member-row]')).toHaveCount(1)
+ await expect(finder.locator('.chat-management-person>strong').filter({hasText:/^Zoë Court$/})).toBeVisible();await expect(search).toBeFocused()
+ await finder.getByRole('button',{name:'Removed 3',exact:true}).click()
+ await expect(finder.locator('[data-management-member-empty]')).toContainText('No members match')
+ await search.fill('baseline andre');await finder.getByRole('button',{name:'In chat 17',exact:true}).click()
+ await expect(finder.locator('.chat-management-person>strong').filter({hasText:'Andre\u0301 Baseline'})).toBeVisible()
+ await finder.getByRole('button',{name:'Clear filters',exact:true}).click()
+ await expect(search).toHaveValue('');await expect(search).toBeFocused()
+ await expect(finder.locator('[data-management-member-row]')).toHaveCount(20)
+ expect(reads).toBe(1);expect(writes).toHaveLength(0)
+ await search.fill('Alexandria <Serve>');await finder.getByRole('button',{name:'In chat 17',exact:true}).click()
+ const remove=finder.getByRole('button',{name:'Remove Alexandria <Serve> Rivera',exact:true})
+ await remove.click();await page.getByRole('button',{name:'Keep chat unchanged',exact:true}).click()
+ await expect(search).toHaveValue('Alexandria <Serve>');await expect(remove).toBeFocused();expect(writes).toHaveLength(0)
+ await page.screenshot({path:info.outputPath(`chat-experience-member-finder-${width}-default.png`),fullPage:true})
+ await page.addStyleTag({content:'html{font-size:22px}body{font-family:Arial,sans-serif}'})
+ await remove.scrollIntoViewIfNeeded()
+ await expect(remove).toBeInViewport({ratio:1})
+ for(const filter of await finder.locator('[data-member-filter]').all())expect(await filter.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true)
+ await bounded(page);await page.screenshot({path:info.outputPath(`chat-experience-member-finder-${width}.png`),fullPage:true})
+ await remove.click();await page.getByRole('button',{name:'Remove member',exact:true}).click()
+ await expect(page.locator('[data-management-notice]')).toHaveText('Alexandria <Serve> Rivera removed from chat.')
+ await expect(search).toHaveValue('Alexandria <Serve>')
+ await expect(finder.getByRole('button',{name:'In chat 16',exact:true})).toHaveAttribute('aria-pressed','true')
+ await expect(finder.locator('[data-management-member-status]')).toBeFocused()
+ await expect(finder.locator('[data-management-member-row]')).toHaveCount(0)
+ await finder.getByRole('button',{name:'Removed 4',exact:true}).click()
+ await finder.getByRole('button',{name:'Add back Alexandria <Serve> Rivera',exact:true}).click()
+ await page.getByRole('button',{name:'Add member back',exact:true}).click()
+ await expect(finder.getByRole('button',{name:'Removed 3',exact:true})).toHaveAttribute('aria-pressed','true')
+ await expect(finder.locator('[data-management-member-row]')).toHaveCount(0)
+ await expect(page.locator('[data-management-notice]')).toHaveText('Alexandria <Serve> Rivera added back to chat.')
+ await search.fill('Teammate');await finder.getByRole('button',{name:'Refresh members',exact:true}).click()
+ await expect(search).toBeEnabled();await expect(search).toHaveValue('Teammate')
+ await expect(finder.getByRole('button',{name:'Refresh members',exact:true})).toBeFocused()
+ await expect(finder.getByRole('button',{name:'Removed 3',exact:true})).toHaveAttribute('aria-pressed','true')
+ await expect(finder.locator('[data-management-member-row]')).toHaveCount(3)
+ await bounded(page)
+ expect(reads).toBe(4);expect(writes).toEqual([{action:'remove',room,target:member},{action:'restore',room,target:member}])
+})
+
+test('lost member changes retain finder context and require a read before another write',async({page})=>{
+ await page.goto(origin+prefix+'?mode=manage&large-team=1')
+ const finder=page.getByRole('region',{name:'Chat members'}),search=finder.getByRole('searchbox',{name:'Find a member'})
+ await search.fill('Alexandria');await finder.getByRole('button',{name:'In chat 17',exact:true}).click()
+ await finder.getByRole('button',{name:'Remove Alexandria <Serve> Rivera',exact:true}).click();lost=true
+ await page.getByRole('button',{name:'Remove member',exact:true}).click()
+ await expect(page.getByRole('alert')).toContainText('may already be saved')
+ expect(reads).toBe(1);expect(writes).toHaveLength(1)
+ await expect(page.getByRole('button',{name:'Remove member',exact:true})).toHaveCount(0)
+ await page.getByRole('button',{name:'Refresh chat access',exact:true}).click()
+ await expect(search).toHaveValue('Alexandria');await expect(search).toBeEnabled()
+ await expect(finder.getByRole('button',{name:'In chat 16',exact:true})).toHaveAttribute('aria-pressed','true')
+ await expect(finder.locator('[data-management-member-row]')).toHaveCount(0)
+ await finder.getByRole('button',{name:'Removed 4',exact:true}).click()
+ await expect(finder.getByRole('button',{name:'Add back Alexandria <Serve> Rivera',exact:true})).toBeVisible()
+ expect(reads).toBe(2);expect(writes).toEqual([{action:'remove',room,target:member}])
+})
+
+test('failed member refresh hides stale actions and restores the finder only after a successful read',async({page})=>{
+ await page.goto(origin+prefix+'?mode=manage&large-team=1')
+ const finder=page.getByRole('region',{name:'Chat members'}),search=finder.getByRole('searchbox',{name:'Find a member'})
+ await search.fill('zoe');await finder.getByRole('button',{name:'In chat 17',exact:true}).click();failedReads=1
+ await finder.getByRole('button',{name:'Refresh members',exact:true}).click()
+ await expect(page.getByRole('alert')).toContainText('could not be checked')
+ await expect(finder).toHaveCount(0);await expect(page.locator('[data-management-member]')).toHaveCount(0)
+ expect(reads).toBe(2);expect(writes).toHaveLength(0)
+ await page.getByRole('button',{name:'Refresh members',exact:true}).click()
+ await expect(search).toHaveValue('zoe');await expect(search).toBeEnabled()
+ await expect(finder.getByRole('button',{name:'In chat 17',exact:true})).toHaveAttribute('aria-pressed','true')
+ await expect(finder.locator('.chat-management-person>strong').filter({hasText:/^Zoë Court$/})).toBeVisible()
+ expect(reads).toBe(3);expect(writes).toHaveLength(0)
 })
