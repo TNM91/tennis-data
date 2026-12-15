@@ -47,6 +47,7 @@ let links: object[]
 let roomId: string | null
 let namedBrandRoomId: string | null
 let removed: boolean
+let closed: boolean
 beforeEach(() => {
   vi.resetAllMocks()
   vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY', 'test-service')
@@ -56,6 +57,7 @@ beforeEach(() => {
   roomId = approved.roomId
   namedBrandRoomId = null
   removed = false
+  closed = false
   loadLogos.mockResolvedValue(new Map<string,string>())
   from.mockImplementation((table: string) => {
     const result = { data: table === 'team_profile_links' ? links : roomId ? { id: roomId } : null, error: null }
@@ -67,13 +69,21 @@ beforeEach(() => {
     const list = lists[table]
     const single = table === 'team_room_member_removals' ? { data: removed ? { profile_id: owner } : null, error: null } : result
     const q = { select: vi.fn(), eq: vi.fn(), is: vi.fn(), in: vi.fn(),
-      limit: vi.fn().mockResolvedValue(list ? { data: list, error: null } : result), maybeSingle: vi.fn(() =>
+      limit: vi.fn(() => Promise.resolve(list ? { data: table==='internal_conversations'&&q.eq.mock.calls.some(([key,value])=>key==='status'&&value==='closed')?(closed?list:[]):list, error: null } : result)), maybeSingle: vi.fn(() =>
         table === 'internal_conversations' && q.eq.mock.calls.some(([key,value])=>key==='related_entity_type'&&value==='team_room_chat')
           ? Promise.resolve({ data: namedBrandRoomId ? { id: namedBrandRoomId, metadata: {} } : null, error: null })
           : Promise.resolve(single)) }
     for (const method of [q.select, q.eq, q.is, q.in]) method.mockReturnValue(q)
     return q
   })
+})
+
+it('omits closed or departed teams from the inbox without revoking their roster links', async () => {
+  closed=true
+  expect(await (await room(new Request(root))).json()).toMatchObject({teams:[]})
+  closed=false;removed=true
+  expect(await (await room(new Request(root))).json()).toMatchObject({teams:[]})
+  expect(links).toEqual([member])
 })
 afterEach(() => vi.unstubAllEnvs())
 
@@ -241,7 +251,7 @@ it('keeps authorized logos present in the team list after opening a conversation
   expect(await opened.json()).toMatchObject({teams:[{...scope,teamLogoUrl:logo}],room:{teamLogoUrl:logo}})
   removed = true
   const inbox = await room(new Request(root))
-  expect((await inbox.json()).teams[0]).not.toHaveProperty('teamLogoUrl')
+  expect((await inbox.json()).teams).toEqual([])
 })
 
 it('requires an open group owned and managed by the caller before changing its logo', async () => {

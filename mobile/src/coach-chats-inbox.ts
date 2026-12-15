@@ -21,6 +21,7 @@ export function createCoachChatsInbox(client:SupabaseClient,owner:string,current
  let disposed=false,started=false,busy=false,epoch=0,query='',notice='',more=false,unreadOnly=false,filtersOpen=false,connections:CoachChatConnection[]=[],summary=getCounts()
  let conversation:ReturnType<typeof openCoachMessages>|null=null
  let pinnedKeys:readonly string[]=[],togglePin:((key:string)=>void)|undefined
+ let hiddenKeys:readonly string[]=[],hideChat:((key:string)=>void)|undefined
  let invitation:ReturnType<typeof openCoachConnection>|null=null
  const active=()=>!disposed&&current(),find=(value:string)=>value.normalize('NFKC').toLocaleLowerCase().trim()
  const overlayOpen=()=>Boolean(conversation?.isOpen()||invitation?.isOpen())
@@ -47,7 +48,7 @@ export function createCoachChatsInbox(client:SupabaseClient,owner:string,current
  const paintRows=()=>{
   const rows=element.querySelector<HTMLElement>('[data-coach-chat-rows]');if(!rows)return
   const term=find(query)
-  const matching=connections.filter(c=>!pinnedKeys.includes(coachInboxKey(c.id))&&find(c.name+' '+(c.role==='coach'?'Your player':'Your coach')).includes(term))
+  const matching=connections.filter(c=>!hiddenKeys.includes(coachInboxKey(c.id))&&!pinnedKeys.includes(coachInboxKey(c.id))&&find(c.name+' '+(c.role==='coach'?'Your player':'Your coach')).includes(term))
   const unknown=matching.some(c=>unread(c.id)===undefined)
   const visible=unreadOnly?matching.filter(c=>Boolean(unread(c.id))):matching
   const keep=new Set(visible.map(c=>c.id));let lostFocus=false
@@ -70,6 +71,7 @@ export function createCoachChatsInbox(client:SupabaseClient,owner:string,current
      pin.dataset.focusKey=key;pin.setAttribute('aria-pressed','false');pin.innerHTML=nativeActionIcon('pin')
      pin.onclick=()=>{if(active()&&row?.isConnected&&!busy)togglePin?.(key)}
      row.append(pin)
+     const options=document.createElement('button');options.type='button';options.className='secondary chat-pin chat-more-options';options.textContent='⋯';options.setAttribute('aria-label','Chat options for '+connection.name);options.dataset.focusKey=key;options.onclick=()=>{if(active()&&options.isConnected&&!busy)hideChat?.(key)};row.append(options)
     }
    }
    if(rows.children[index]!==row)rows.insertBefore(row,rows.children[index]||null)
@@ -164,6 +166,7 @@ export function createCoachChatsInbox(client:SupabaseClient,owner:string,current
    pinnedKeys=keys
    paintRows()
   },
+  setHidden(keys:readonly string[],hide:(key:string)=>void){hideChat=hide;if(hiddenKeys===keys)return;hiddenKeys=keys;paintRows()},
   searchSnapshot():CoachInboxSearch{return {connections,status:busy||!started?'loading':notice?'unavailable':'ready',more}},
   openConnection,
   refresh,

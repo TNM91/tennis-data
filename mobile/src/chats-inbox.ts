@@ -66,7 +66,7 @@ export function chatsInboxHtml(data:NativeTeamData){
  </div>
  <div class="chats-inbox-toolbar">
  <div class="chats-team-add" role="group" aria-label="Chat and team actions"><button type="button" class="secondary" data-player-chats>Contacts</button><button type="button" class="secondary" id="create-private-team">Create a team</button><button type="button" class="secondary" id="join-team">Join team</button></div>
- <div class="chat-inbox-order"><label class="sr-only" for="chat-inbox-sort">View</label><select id="chat-inbox-sort" data-chat-inbox-order><option value="sections">By section</option><option value="recent">Recent</option></select>${nativeActionIcon('down')}</div>
+ <button type="button" class="secondary" data-chat-inbox-hidden aria-pressed="false">Hidden chats</button><div class="chat-inbox-order"><label class="sr-only" for="chat-inbox-sort">View</label><select id="chat-inbox-sort" data-chat-inbox-order><option value="sections">By section</option><option value="recent">Recent</option></select>${nativeActionIcon('down')}</div>
  </div>
  <section class="native-section-group chat-inbox-organized" data-chats-find aria-labelledby="chat-inbox-results" hidden>
  <div class="chats-section-heading"><h2 id="chat-inbox-results">Search results</h2>

@@ -21,6 +21,8 @@ import { chatIconHeaders, firstPartyBuild } from './build-scope'
 import { bindTeamChatAvatars,chatIconChange,openChatIconEditor,teamChatAvatarHtml } from './team-chat-icon'
 import { bindChatIconSupport, chatIconSupportHtml } from './chat-media-rights'
 import { chatInboxOrder,playerInboxKey } from './chat-inbox-order'
+import {openChatManagement} from './chat-management'
+import {openChatVisibilityMenu} from './chat-visibility-menu'
 
 type ComposerPage = 'new' | 'group'
 const contactSearchKey = (value:string) => value.normalize('NFKD').replace(/\p{M}/gu,'').toLocaleLowerCase().trim()
@@ -86,8 +88,9 @@ export function openPlayerChats(
   const selected = new Set<string>()
   const active = () => !disposed && current()
   const transport = playerChatsForAccount(client,owner,active,initial.browser)
-  const preferences = initial.browser ? null : initial.preferences ?? chatInboxOrder(owner)
+  const preferences = initial.preferences ?? chatInboxOrder(owner)
   let iconEditor: ReturnType<typeof openChatIconEditor> | null = null
+  let management:ReturnType<typeof openChatManagement>|null=null,visibilityMenu:ReturnType<typeof openChatVisibilityMenu>|null=null
 
   function dispose() {
     disposed = true
@@ -97,6 +100,7 @@ export function openPlayerChats(
     void resumeHandle?.remove()
     clearTimeout(contactTimer)
     iconEditor?.dispose()
+    management?.dispose();visibilityMenu?.dispose()
     directions?.dispose()
     stopLive()
     room = null; inbox = null; pending = null; shared = null; invitation = null; token = ''; draft = ''
@@ -108,6 +112,8 @@ export function openPlayerChats(
     onClose()
   }
   function back() {
+    if(management?.isOpen()){management.close();return true}
+    if(visibilityMenu?.isOpen()){visibilityMenu.dispose();visibilityMenu=null;return true}
     if (iconEditor?.isOpen()) { iconEditor.close(); return true }
     if (directions?.isOpen()) { directions.dispose(); return true }
     if ((busy && !previewing) || !active()) return true
@@ -418,7 +424,7 @@ export function openPlayerChats(
       ${simpleButton('Revoke link','data-player-revoke')}</div></section>`
   }
   function inboxMarkup() {
-    const conversations = inbox?.rooms.map(item=>`<li>${simpleButton(teamChatAvatarHtml(item.title,item.logo)+html(item.title)+(item.unread?' <small>New</small>':''),'data-player-room',item.id)}</li>`).join('')
+    const conversations = inbox?.rooms.filter(item=>!preferences.read().hidden?.includes(playerInboxKey(item.id))).map(item=>`<li>${simpleButton(teamChatAvatarHtml(item.title,item.logo)+html(item.title)+(item.unread?' <small>New</small>':''),'data-player-room',item.id)}</li>`).join('')
     return `<div class="player-chat-actions">${initial.browser?'':simpleButton('New chat','data-player-new')}${simpleButton('New group','data-player-group')}${simpleButton(initial.browser?'Connect a player':'Add contact','data-player-invite')}</div>
       ${sharedMarkup()}<form data-player-join><label>Have an invite link?<input name="invite" type="url" autocomplete="off" placeholder="Paste invite link" required></label>
       <button class="secondary" type="submit">Review invite</button></form>
@@ -517,19 +523,21 @@ export function openPlayerChats(
     const choices = (inbox?.contacts??[]).filter(contact=>!value.members.some(member=>member.id===contact.id))
     const isPinned = preferences?.read().pinned.includes(playerInboxKey(value.id))
     return `<div class="player-chat-actions">
+      ${simpleButton('Manage chat','data-player-management')}
       ${preferences?`<button type="button" class="secondary" data-player-pin aria-label="${html((isPinned?'Unpin ':'Pin ')+value.title)}" aria-pressed="${isPinned}">${isPinned?'Unpin chat':'Pin chat'}</button>`:''}
       ${value.manage&&initial.browser?simpleButton(shared?'Replace invite link':'Invite players','data-player-group-invite'):''}</div>
       ${value.practice!==undefined?groupPracticeCard(value.practice,value.manage,practiceDraft):''}
       ${value.hit!==undefined?chatHitCard(value.hit,owner,hitDraft,readSavedCourts(owner),value.confirmedHit,value.canSuggestHit===true):''}
       ${sharedMarkup()}
       <details class="player-chat-options"><summary>${value.group?'Group settings':'Player settings'}</summary>
+      ${simpleButton('Hide from my chats','data-player-hide')}
       ${value.manage?`${initial.browser?'':simpleButton(value.logo?'Edit group icon':'Add group icon','data-player-icon')}
       ${simpleButton('Turn off invite links','data-player-revoke-links')}
       ${initial.browser&&choices.length?`<form data-player-add><label>Add a saved player<select name="player">${choices.map(contact=>`<option value="${html(contact.id)}">${html(contact.name)}</option>`).join('')}</select></label>
       <button class="secondary" type="submit">Add to group</button></form>`:''}`:''}
       ${value.logo&&!firstPartyBuild?chatIconSupportHtml:''}
       <ul aria-label="Chat members">${names}</ul>
-      ${value.group?simpleButton(value.manage?'Close group':'Leave group','data-player-leave'):''}</details>
+      ${value.group?simpleButton(value.manage?'Delete group':'Leave group','data-player-leave'):''}</details>
       ${value.more?simpleButton('Load earlier messages','data-player-earlier'):''}
       <ol class="player-chat-messages" role="list" aria-label="Messages" tabindex="0">${messages||'<li>Start the conversation.</li>'}</ol>
       <form data-player-send><label for="player-chat-message">Message</label><textarea id="player-chat-message" name="body" required maxlength="2400" rows="2">${html(draft)}</textarea>
@@ -575,6 +583,29 @@ export function openPlayerChats(
     click('[data-player-preview-retry]',()=>{if(token)void preview(token)})
     click('[data-player-retry]',()=>{if(pending)void act(pending)})
     click('[data-player-people]',openPeople)
+    click('[data-player-management]',()=>{
+      if(!room||management?.isOpen())return
+      if(draft.trim()){notice='Send or clear your draft before managing this chat.';render();return}
+      const target=room
+      management=openChatManagement(client,owner,target.id,active,{
+        hide:()=>preferences.hide(playerInboxKey(target.id)),invite:target.manage?openPeople:undefined,
+        closed:result=>{
+          management=null;if(!active())return
+          if(['deleted','left','hidden','access'].includes(result)){stopLive();room=null;shared=null;page='inbox';void openInbox()}
+          else if(result==='members')void run(()=>loadRoom(target.id))
+        },
+      })
+    })
+    click('[data-player-hide]',button=>{
+      if(!room||visibilityMenu?.isOpen())return
+      if(draft.trim()){notice='Send or clear your draft before hiding this chat.';render();return}
+      const target=room
+      visibilityMenu=openChatVisibilityMenu(target.title,!!preferences.read().hidden?.includes(playerInboxKey(target.id)),button,active,()=>{
+        visibilityMenu=null;const key=playerInboxKey(target.id)
+        if(preferences.read().hidden?.includes(key)){preferences.restore(key);render();return}
+        preferences.hide(key);stopLive();room=null;shared=null;page='inbox';void openInbox()
+      })
+    })
     click('[data-player-refresh]',()=>{
       if (page==='room'&&initial.rematch&&(!room || room.hit===undefined)) void openRematch(initial.rematch)
       else if(page==='room'&&room)void run(()=>loadRoom(room!.id))
@@ -674,7 +705,7 @@ export function openPlayerChats(
     click('[data-player-accept]',()=>{if(token)void act({action:'join',token})})
     click('[data-player-revoke]',()=>{if(shared)void act({action:'revoke',token:shared.token,...(shared.room?{room:shared.room}:{})})})
     click('[data-player-revoke-links]',()=>{if(room && confirm('Turn off links to this group?'))void act({action:'revoke_links',room:room.id})})
-    click('[data-player-leave]',()=>{if(room&&confirm(room.manage?'Close this group for everyone?':'Leave this group?'))void act({action:'leave',room:room.id})})
+    click('[data-player-leave]',()=>{if(room&&confirm(room.manage?'Delete this group for everyone? This closes its conversation.':'Leave this group?'))void act({action:'leave',room:room.id})})
     click('[data-player-block]',button=>{
       if(room&&button.dataset.playerBlock&&confirm('Block this player?'))void act({action:'block',room:room.id,target:button.dataset.playerBlock})
     })

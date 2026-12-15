@@ -87,12 +87,24 @@ export async function GET(request: Request) {
     }
     const options = reviewedTeamOptions(teams)
     const inboxOptions = async () => {
+      const ids=teams.map(team=>team.roomId)
+      const excluded=new Set<string>()
+      if(ids.length){
+        const [closed,removed]=await Promise.all([
+          service.from('internal_conversations').select('id').in('id',ids).eq('status','closed').limit(50),
+          service.from('team_room_member_removals').select('conversation_id').in('conversation_id',ids).eq('profile_id',owner).limit(50),
+        ])
+        if(closed.error||removed.error||!Array.isArray(closed.data)||!Array.isArray(removed.data))throw Error('Chat membership unavailable')
+        for(const row of closed.data)excluded.add(row.id)
+        for(const row of removed.data)excluded.add(row.conversation_id)
+      }
       const activity = await loadActiveReviewedTeamRoomActivity(service, owner, teams).catch(() => new Map<string, string>())
       const logos = await loadTeamLogoUrls(service, [...activity.keys()], 'team_room', presetsOnly).catch(() => new Map<string, string>())
-      return options.map((team, index) => {
+      return options.flatMap((team, index) => {
         const roomId = teams[index].roomId
+        if(excluded.has(roomId))return []
         const teamLogoUrl = logos.get(roomId), activityAt = activity.get(roomId)
-        return { ...team, ...(teamLogoUrl ? { teamLogoUrl } : {}), ...(activityAt ? { activityAt } : {}) }
+        return [{ ...team, ...(teamLogoUrl ? { teamLogoUrl } : {}), ...(activityAt ? { activityAt } : {}) }]
       })
     }
     if (!selecting) {

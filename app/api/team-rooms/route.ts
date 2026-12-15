@@ -2766,10 +2766,11 @@ async function loadActionableLevelUpChallenge(
 async function findNativeChatConversation(service: SupabaseClient, selected: TeamLinkRow) {
   if(selected.namedRoom){const row=await service.from('internal_conversations').select('id').eq('id',selected.namedRoom.id).eq('related_entity_type','team_room_chat').eq('status','open').maybeSingle();return row.error?{ok:false as const,status:503}:row.data?{ok:true as const,id:String(row.data.id)}:{ok:false as const,status:404}}
   const scopeId = buildTeamRoomScopeId({teamName: selected.team_name, leagueName: selected.league_name, flight: selected.flight})
-  const conversation = await service.from('internal_conversations').select('id')
+  const conversation = await service.from('internal_conversations').select('id,status')
     .eq('related_entity_type', 'team_room').eq('related_entity_id', scopeId).maybeSingle()
   if (conversation.error) return {ok: false as const, status: 503, message: 'Conversation updates are unavailable.'}
   if (!conversation.data) return {ok: false as const, status: 404, message: 'Open your team before loading updates.'}
+  if (conversation.data.status === 'closed') return {ok: false as const, status: 410, message: 'This chat has been deleted.'}
   return {ok: true as const, id: String(conversation.data.id)}
 }
 
@@ -3496,7 +3497,7 @@ async function loadTeamRoomSummary(service: SupabaseClient, userId: string, sele
 }
 
 async function ensureTeamRoom(service: SupabaseClient, selected: TeamLinkRow) {
-  if(selected.namedRoom){const row=await service.from('internal_conversations').select('id,subject,created_by_user_id,related_entity_id,metadata,created_at,updated_at').eq('id',selected.namedRoom.id).eq('related_entity_type','team_room_chat').eq('status','open').maybeSingle();return row.error?{ok:false as const,status:503,message:'Room unavailable.'}:row.data?{ok:true as const,conversation:row.data as ConversationRow}:{ok:false as const,status:404,message:'Room unavailable.'}}
+  if(selected.namedRoom){const row=await service.from('internal_conversations').select('id,subject,created_by_user_id,related_entity_id,metadata,created_at,updated_at,status').eq('id',selected.namedRoom.id).eq('related_entity_type','team_room_chat').eq('status','open').maybeSingle();return row.error?{ok:false as const,status:503,message:'Room unavailable.'}:row.data?{ok:true as const,conversation:row.data as ConversationRow}:{ok:false as const,status:404,message:'Room unavailable.'}}
   const scopeId = buildTeamRoomScopeId({
     teamName: selected.team_name,
     leagueName: selected.league_name,
@@ -3504,7 +3505,7 @@ async function ensureTeamRoom(service: SupabaseClient, selected: TeamLinkRow) {
   })
   let { data, error } = await service
     .from('internal_conversations')
-    .select('id,subject,created_by_user_id,related_entity_id,metadata,created_at,updated_at')
+    .select('id,subject,created_by_user_id,related_entity_id,metadata,created_at,updated_at,status')
     .eq('related_entity_type', 'team_room')
     .eq('related_entity_id', scopeId)
     .maybeSingle()
@@ -3528,14 +3529,14 @@ async function ensureTeamRoom(service: SupabaseClient, selected: TeamLinkRow) {
           flight: selected.flight,
         },
       })
-      .select('id,subject,created_by_user_id,related_entity_id,metadata,created_at,updated_at')
+      .select('id,subject,created_by_user_id,related_entity_id,metadata,created_at,updated_at,status')
       .single()
     data = inserted.data
     error = inserted.error
     if (error) {
       const raced = await service
         .from('internal_conversations')
-        .select('id,subject,created_by_user_id,related_entity_id,metadata,created_at,updated_at')
+        .select('id,subject,created_by_user_id,related_entity_id,metadata,created_at,updated_at,status')
         .eq('related_entity_type', 'team_room')
         .eq('related_entity_id', scopeId)
         .maybeSingle()
@@ -3546,6 +3547,7 @@ async function ensureTeamRoom(service: SupabaseClient, selected: TeamLinkRow) {
     }
   }
 
+  if (data?.status === 'closed') return { ok: false as const, status: 410, message: 'This chat has been deleted.' }
   return { ok: true as const, conversation: data as ConversationRow }
 }
 
@@ -3576,11 +3578,12 @@ async function syncTeamRoomParticipants(service: SupabaseClient, conversationId:
 
   const { data: removalRows,error:removalError } = await service
     .from('team_room_member_removals')
-    .select('profile_id')
+    .select('profile_id,removed_by_user_id')
     .eq('conversation_id', selected.namedRoom?.parentId||conversationId)
-  if(selected.namedRoom&&(removalError||removalRows===null))throw Error('Team membership unavailable.')
+  if(removalError||!Array.isArray(removalRows))throw Error('Team membership unavailable.')
   const removedIds = new Set(((removalRows ?? []) as Array<{ profile_id: string }>).map((row) => row.profile_id))
-  const activeLinks = scopedLinks.filter((link) => selected.namedRoom?parentIds!.has(link.profile_user_id)&&!removedIds.has(link.profile_user_id):canManageTeamRoom(teamRoles(link)) || !removedIds.has(link.profile_user_id))
+  const departedIds = new Set(((removalRows ?? []) as Array<{profile_id:string;removed_by_user_id:string}>).filter(row=>row.profile_id===row.removed_by_user_id).map(row=>row.profile_id))
+  const activeLinks = scopedLinks.filter((link) => selected.namedRoom?parentIds!.has(link.profile_user_id)&&!removedIds.has(link.profile_user_id):!departedIds.has(link.profile_user_id)&&(canManageTeamRoom(teamRoles(link)) || !removedIds.has(link.profile_user_id)))
 
   const participantRows = activeLinks.map((link) => ({
     conversation_id: conversationId,

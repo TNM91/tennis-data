@@ -2,7 +2,8 @@ import type { TeamChatOption,TeamScope } from './team-room-data'
 import type { PlayerChatSummary } from '../../lib/player-chats-contract'
 import { html } from './html'
 import { bindTeamChatAvatars,teamChatAvatarHtml } from './team-chat-icon'
-import { teamLeagueLabel } from '../../lib/private-team-contract'
+import { privateTeamRoomId,teamLeagueLabel } from '../../lib/private-team-contract'
+import {openChatVisibilityMenu} from './chat-visibility-menu'
 import type { ChatUnread } from './chat-unread'
 import type { CoachInboxSearch } from './coach-chats-inbox'
 import { coachChatInitials } from './coach-chats-data'
@@ -13,12 +14,13 @@ import { chatTimestamp } from '../../lib/chat-timestamp'
 type Entry = {
   key: string; title: string; subtitle: string; icon?: string; activity?: string
   unread?: boolean; searchText?: string; searchSubtitle?: string; initials?: string
-  open: (trigger:HTMLButtonElement) => void
+  open: (trigger:HTMLButtonElement) => void; visibilityKey?:string; parentKey?:string
 }
-type Preferences = { sort: 'sections' | 'recent'; pinned: string[] }
+type Preferences = { sort: 'sections' | 'recent'; pinned: string[]; hidden?:string[] }
 export type ChatInboxFilters = { query: string; unreadOnly: boolean }
 type CoachSearch = { snapshot: () => CoachInboxSearch; open: (id:string,trigger:HTMLButtonElement) => void;
-  setPins: (keys:readonly string[],toggle:(key:string)=>void) => void }
+  setPins: (keys:readonly string[],toggle:(key:string)=>void) => void;
+  setHidden?: (keys:readonly string[],hide:(key:string)=>void) => void }
 const searchWords = (value:string) => value.normalize('NFKD').replace(/\p{M}/gu,'').toLocaleLowerCase().trim().split(/\s+/).filter(Boolean)
 const activityTime = new Intl.DateTimeFormat(undefined,{hour:'numeric',minute:'2-digit'})
 const activityDay = new Intl.DateTimeFormat(undefined,{month:'short',day:'numeric'})
@@ -38,7 +40,8 @@ function recentActivityTime(value:string|undefined,today:Date,yesterday:Date){
 
 export const teamInboxKey = (scope: TeamScope) => JSON.stringify(['team',scope.teamName,scope.leagueName,scope.flight])
 export const playerInboxKey = (id: string) => 'chat:'+id
-const teamRoomInboxKey = (id: string) => 'team-chat:'+id
+export const teamRoomInboxKey = (id: string) => 'team-chat:'+id
+export const teamChatVisibilityKey=(scope:TeamScope)=>scope.chatRoomId?teamRoomInboxKey(scope.chatRoomId):privateTeamRoomId(scope.leagueName)?teamRoomInboxKey(privateTeamRoomId(scope.leagueName)):teamInboxKey(scope)
 export const coachInboxKey = (id: string) => 'coach:'+id
 
 export function chatInboxOrder(owner: string) {
@@ -49,7 +52,8 @@ export function chatInboxOrder(owner: string) {
     if (saved?.sort==='sections'||saved?.sort==='recent') {
       const savedPins: unknown[] = Array.isArray(saved.pinned) ? saved.pinned : []
       const pinned = savedPins.filter((id):id is string=>typeof id==='string'&&id.length<=640)
-      current = {sort:saved.sort,pinned:[...new Set(pinned)].slice(0,30)}
+      const hidden=Array.isArray(saved.hidden)?[...new Set(saved.hidden.filter((id:unknown):id is string=>typeof id==='string'&&id.length<=640))].slice(0,1000) as string[]:[]
+      current = {sort:saved.sort,pinned:[...new Set(pinned)].slice(0,30),...(hidden.length?{hidden}:{})}
     }
   } catch { /* A blocked device store still allows in-session preferences. */ }
   function save() {
@@ -62,6 +66,8 @@ export function chatInboxOrder(owner: string) {
       current={...current,pinned:current.pinned.includes(id)?current.pinned.filter(item=>item!==id):[id,...current.pinned].slice(0,30)}
       save()
     },
+    hide(id:string){if(!id||id.length>640)return;current={...current,hidden:[...new Set([...(current.hidden??[]),id])].slice(-1000)};save()},
+    restore(id:string){const hidden=(current.hidden??[]).filter(key=>key!==id);current={sort:current.sort,pinned:current.pinned,...(hidden.length?{hidden}:{})};save()},
   }
 }
 
@@ -102,11 +108,13 @@ export function mountChatInboxOrder(
   const status = results.querySelector<HTMLElement>('[role="status"]')!
   const sort = host.querySelector<HTMLSelectElement>('[data-chat-inbox-order]')!
   const toolbar = sort.closest<HTMLElement>('.chats-inbox-toolbar')!
+  const hiddenToggle=host.querySelector<HTMLButtonElement>('[data-chat-inbox-hidden]')
+  let showHidden=false,visibilityMenu:ReturnType<typeof openChatVisibilityMenu>|null=null
   const signal = new AbortController()
   const alive = () => sort.isConnected && !signal.signal.aborted
   const teamRows = Array.from(teamsSection.querySelectorAll<HTMLElement>('[data-chat-team-row]'))
   const teamEntries = teamOptions.map((team):Entry=>({
-    key:teamInboxKey(team),title:team.teamName,
+    key:teamInboxKey(team),visibilityKey:teamChatVisibilityKey(team),title:team.teamName,
     subtitle:[teamLeagueLabel(team),team.flight].filter(Boolean).join(' · '),searchText:'General',
     searchSubtitle:['General',teamLeagueLabel(team),team.flight].filter(Boolean).join(' · '),icon:team.teamLogoUrl,
     open:()=>openTeam(team),
@@ -123,6 +131,17 @@ export function mountChatInboxOrder(
   let generalUnread = new Map<string, number>()
   const renderedLists = new WeakMap<HTMLElement,string>()
   search.value=filters.query
+  const isHidden=(entry:Entry)=>{const hidden=preferences.read().hidden??[];return hidden.includes(entry.visibilityKey??entry.key)||!!entry.parentKey&&hidden.includes(entry.parentKey)}
+  function visibility(entry:Entry,trigger:HTMLElement){
+    if(!alive()||visibilityMenu?.isOpen())return
+    const hidden=isHidden(entry)
+    visibilityMenu=openChatVisibilityMenu(entry.title,hidden,trigger,alive,()=>{
+      visibilityMenu=null
+      if(hidden){preferences.restore(entry.visibilityKey??entry.key);if(entry.parentKey)preferences.restore(entry.parentKey)}
+      else preferences.hide(entry.visibilityKey??entry.key)
+      paint();search.focus({preventScroll:true})
+    })
+  }
   function pinButton(entry:Entry){
     const isPinned = preferences.read().pinned.includes(entry.key)
     return `<button type="button" class="secondary chat-pin" data-organized-pin aria-label="${html((isPinned?'Unpin ':'Pin ')+entry.title)}" aria-pressed="${isPinned}">${nativeActionIcon('pin')}</button>`
@@ -139,7 +158,7 @@ export function mountChatInboxOrder(
       return `<li class="chat-organized-row"><button type="button" class="secondary chats-team-card" data-organized-open>
         ${avatar}<span class="chats-team-copy"><strong>${html(entry.title)}</strong>${subtitle}</span>
         <span class="chat-unread-badge" data-organized-unread hidden></span><span aria-hidden="true">›</span>
-        </button>${pinButton(entry)}</li>`
+        </button>${showHidden?`<button type="button" class="secondary chat-pin" data-organized-restore aria-label="${html('Restore '+entry.title+' to chats')}">${nativeActionIcon('back')}</button>`:pinButton(entry)+`<button type="button" class="secondary chat-pin chat-more-options" data-organized-options aria-label="${html('Chat options for '+entry.title)}">⋯</button>`}</li>`
     }).join('')
     const unchanged=renderedLists.get(list)===markup
     if(!unchanged){list.innerHTML=markup;renderedLists.set(list,markup)}
@@ -150,6 +169,8 @@ export function mountChatInboxOrder(
       open.onclick=()=>entry.open(open)
       const pin=row.querySelector<HTMLButtonElement>('[data-organized-pin]')
       if(pin){pin.dataset.focusKey=entry.key;pin.onclick=()=>toggle(entry.key)}
+      const options=row.querySelector<HTMLButtonElement>('[data-organized-options],[data-organized-restore]')
+      if(options){options.dataset.focusKey=entry.key;options.onclick=()=>visibility(entry,options)}
     })
     if(!unchanged)bindTeamChatAvatars(list)
   }
@@ -193,7 +214,7 @@ export function mountChatInboxOrder(
     const ordered=orderedChatInbox(matches,preferences.read())
     return [...ordered.pinned,...ordered.recent]
   }
-  const pinSelector='[data-organized-pin],[data-chat-pin-team]'
+  const pinSelector='[data-organized-pin],[data-chat-pin-team],[data-organized-options],[data-team-hide],[data-organized-restore]'
   const openSelector='[data-organized-open],[data-coach-chat]'
   function toggle(key:string) {
     if (!alive()) return
@@ -208,15 +229,17 @@ export function mountChatInboxOrder(
     const focusedKey=focused instanceof HTMLButtonElement&&host.contains(focused)?focused.dataset.focusKey:null
     const focusedSelector=focused instanceof HTMLButtonElement&&focused.matches(openSelector)?openSelector:pinSelector
     const words=searchWords(filters.query)
-    const finding=words.length>0||filters.unreadOnly
+    const finding=showHidden||words.length>0||filters.unreadOnly
     const order=preferences.read(), grouped=order.sort==='sections'
     const coachSnapshot=coach.snapshot()
-    const entries=[...teamEntries,...teamChats.flat(),...players,...coachEntries(coachSnapshot)]
+    const allEntries=[...teamEntries,...teamChats.flat(),...players,...coachEntries(coachSnapshot)]
+    const entries=allEntries.filter(entry=>isHidden(entry)===showHidden)
     const {pinned:favorite,recent:available}=orderedChatInbox(entries,order)
     teamsSection.hidden=finding||!grouped
     coachSection.hidden=finding||!grouped&&coachSnapshot.connections.length>0
     results.hidden=!finding
-    toolbar.hidden=finding
+    toolbar.hidden=finding&&!showHidden
+    if(hiddenToggle){hiddenToggle.textContent=showHidden?'Back to chats':'Hidden chats';hiddenToggle.setAttribute('aria-pressed',String(showHidden))}
     unreadOnly.setAttribute('aria-pressed',String(filters.unreadOnly))
     sort.value=order.sort
     section(pinned,finding?[]:favorite)
@@ -231,22 +254,28 @@ export function mountChatInboxOrder(
     else if(!loading&&incomplete)recentMessage='Some chats couldn’t be checked.'
     else if(!loading&&!available.length)recentMessage='No unpinned chats.'
     if(recentStatus.textContent!==recentMessage)recentStatus.textContent=recentMessage
-    section(conversations,!finding&&grouped?players.filter(entry=>!order.pinned.includes(entry.key)):[])
+    section(conversations,!finding&&grouped?players.filter(entry=>!isHidden(entry)&&!order.pinned.includes(entry.key)):[])
     coach.setPins(order.pinned,toggle)
+    coach.setHidden?.(order.hidden??[],key=>{const entry=allEntries.find(entry=>entry.key===key);if(entry)visibility(entry,document.activeElement instanceof HTMLElement?document.activeElement:search)})
     if(finding){
       const matched=searchResults(entries,words)
-      heading.textContent=words.length?'Search results':'Unread chats'
+      heading.textContent=showHidden?'Hidden chats':words.length?'Search results':'Unread chats'
       const count=matched.length===1?'1 chat found':`${matched.length} chats found`
       const message=loading?(matched.length?`${count} · Checking more chats…`:'Finding chats…')
         :incomplete?(matched.length?`${count} · Some chats couldn’t be checked.`:'Some chats couldn’t be checked.')
         :matched.length?(coachSnapshot.more?`${count} · Search includes your latest coach connections.`:count)
-        :coachSnapshot.more?'No matches in the chats loaded here.':words.length?'No chats match your search.':'You’re all caught up.'
+        :showHidden?'No hidden chats match the conversations loaded here.':coachSnapshot.more?'No matches in the chats loaded here.':words.length?'No chats match your search.':'You’re all caught up.'
       if(status.textContent!==message)status.textContent=message
       retry.hidden=!incomplete||loading
       fillList(results.querySelector('ul')!,matched)
     }
     teamRows.forEach((row,index)=>{
       const entry=teamEntries[index], pin=row.querySelector<HTMLButtonElement>('[data-chat-pin-team]')!
+      row.toggleAttribute('data-chat-hidden',isHidden(entry))
+      let options=row.querySelector<HTMLButtonElement>('[data-team-hide]')
+      if(!options){options=document.createElement('button');options.type='button';options.className='secondary chat-pin chat-more-options';options.setAttribute('data-team-hide','');options.textContent='⋯';pin.parentElement!.append(options)}
+      options.setAttribute('aria-label','Chat options for '+entry.title);options.dataset.focusKey=entry.key
+      options.onclick=()=>visibility(entry,options!)
       const isPinned=order.pinned.includes(entry.key)
       pin.parentElement!.toggleAttribute('data-team-pinned',isPinned)
       pin.setAttribute('aria-label',(isPinned?'Unpin ':'Pin ')+entry.title)
@@ -255,7 +284,7 @@ export function mountChatInboxOrder(
       pin.onclick=()=>toggle(entry.key)
       const chats=teamChats[index]??[]
       const nested=row.querySelector<HTMLUListElement>('[data-team-channels]')!
-      const visibleChats=chats.filter(chat=>!order.pinned.includes(chat.key))
+      const visibleChats=chats.filter(chat=>!isHidden(chat)&&!order.pinned.includes(chat.key))
       nested.parentElement!.hidden=visibleChats.length===0
       nested.parentElement!.querySelector('summary')!.textContent=isPinned?`${entry.title} chats`:'Team chats'
       fillList(nested,visibleChats,true)
@@ -313,6 +342,7 @@ export function mountChatInboxOrder(
    return playerRequest
   }
   sort.addEventListener('change',()=>{preferences.sort(sort.value==='recent'?'recent':'sections');paint()}, {signal:signal.signal})
+  hiddenToggle?.addEventListener('click',()=>{showHidden=!showHidden;paint();heading.focus({preventScroll:true})},{signal:signal.signal})
   search.addEventListener('input',()=>{filters.query=search.value.slice(0,160);paint()},{signal:signal.signal})
   search.addEventListener('keydown',event=>{if(event.key==='Enter'&&!event.isComposing)search.blur()},{signal:signal.signal})
   unreadOnly.addEventListener('click',()=>{filters.unreadOnly=!filters.unreadOnly;paint()},{signal:signal.signal})
@@ -340,7 +370,7 @@ export function mountChatInboxOrder(
   paint()
   void refresh()
   return {
-   dispose:()=>signal.abort(),
+   dispose:()=>{signal.abort();visibilityMenu?.dispose()},
    refreshAfterConversation(){
     if(playerRequest)pendingPlayerRefresh=true
     else void refresh()
@@ -361,7 +391,7 @@ export function mountChatInboxOrder(
         const key=teamRoomInboxKey(chat.id)
         teamUnread.set(key,chat.unread)
         return {
-          key,title:chat.name,subtitle:team.teamName,
+          key,parentKey:teamChatVisibilityKey(team),title:chat.name,subtitle:team.teamName,
           searchText:[teamLeagueLabel(team),team.flight].join(' '),
           searchSubtitle:[team.teamName,teamLeagueLabel(team),team.flight].filter(Boolean).join(' · '),
           icon:chat.logo??team.teamLogoUrl,activity:chat.activityAt,

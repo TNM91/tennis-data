@@ -23,6 +23,12 @@ TenAceIQ uses Vercel Git deployments and GitHub Actions checks.
 
 Treat the visual finish as part of each enhancement. Use the shared navy, royal blue, white and lime tokens, approved feature icons and canonical brand assets. Keep typography, radius, spacing and controls consistent while choosing tennis details for the task: scoreboards for records, fine sideline accents for schedules, a restrained net detail for draws and quiet surfaces for forms. Reserve the court inlay for selected navigation and featured actions; do not apply the same watermark to every card. Lime identifies selected or recorded active states and important next actions; ordinary containers use the shared muted border. See [Native surface design](native-surface-design.md).
 
+### Prepared: chat ownership, leaving and personal visibility
+
+Creators can manage members and delete owned groups/private team chats/named rooms. Members can leave; personal Hide and Restore covers team, player/group and coaching inbox rows while preserving pins. Shared deletion closes conversations, retains saved league results and is distinct from personal device visibility. Old named-room open calls, message access, legacy website refresh/actions and Apple room notifications respect exclusions/closed state. See [Native chat management](native-chat-management.md).
+
+This batch requires migration `20261215000100_chat_management.sql`, API deployment and a new native build, in that order. These rollout steps have not started. TestFlight 401 remains the latest delivered build, and Apple's selected review build is unchanged. No real chat/member mutations are part of local tests. Evidence: `output/chat-management-20261215/`; full native release gates and signed-package checks remain required before upload.
+
 ### Prepared: varied tennis surfaces
 
 Competition records, schedules, draws and entry reviews now use task-specific surfaces within the shared palette. Published records use a dark score panel, scheduled matches a fine sideline, draws a small net detail outside the text area, and reviews a quiet navy surface. No artwork, content, data, behavior or permission changes are included. TestFlight 401 remains the latest delivered build; Apple's current review is unchanged. Local evidence: `output/context-surfaces-20261214/`. Native release gates remain required before upload.

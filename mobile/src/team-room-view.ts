@@ -19,6 +19,7 @@ import {chatRoomHeaderHtml,bindTeamToolsClose,firstPartyChatSettingsHtml,namedTe
 import {bindTeamChatAvatars,openTeamChatIcon} from './team-chat-icon'
 import {nativeActionIcon as actionIcon} from './native-action-icons'
 import {openChatRooms} from './named-chat-rooms'
+import {openChatManagement} from './chat-management'
 import {isTeamChatReaction} from '../../lib/team-chat-reaction-kinds'
 import {chatsInboxHtml,bindChatsInbox,type ChatsInboxFilter} from './chats-inbox'
 import type {ChatUnread} from './chat-unread'
@@ -46,7 +47,7 @@ import type {TeamScoreDraftSession} from './team-score-drafts'
 import type {CalendarScorecardSeed} from './personal-match-data'
 import {openPrivateTeam} from './private-team-view'
 import {openPlayerChats,playerChatsForAccount} from './player-chats-view'
-import {chatInboxOrder,mountChatInboxOrder,type ChatInboxFilters} from './chat-inbox-order'
+import {chatInboxOrder,mountChatInboxOrder,teamChatVisibilityKey,type ChatInboxFilters} from './chat-inbox-order'
 import {openCaptainInvites} from './captain-invite-view'
 import {chooseTeamGif} from './chat-gif-library-picker'
 import {chatGifPlayback} from './chat-gif-playback'
@@ -487,7 +488,7 @@ export function showTeamRoom(app:HTMLElement,client:SupabaseClient,userId:string
  }
  const refreshLive=async()=>{
   if(!snapshot?.room || !selected || !valid())return
-  if(safetyView?.isOpen() || pressActions?.isOpen() || roomPicker?.isOpen() || (availabilityView?.isOpen() || pollView?.isOpen()) || practicesView?.isOpen() || fixturesView?.isOpen() || historySearch?.isOpen() || matchReview?.isOpen() || historyLoading || busy || reactionSending || draft.sending || fullLoads>0 || app.querySelector('.chat-more[open],.chat-reaction-picker[open],.team-hub[open],.chat-room-options[open],.chat-attachment-picker[open],.chat-emoji-picker[open],.chat-match-card details[open]')){needsLiveRefresh=true;return}
+  if(teamDialog?.isOpen() || safetyView?.isOpen() || pressActions?.isOpen() || roomPicker?.isOpen() || (availabilityView?.isOpen() || pollView?.isOpen()) || practicesView?.isOpen() || fixturesView?.isOpen() || historySearch?.isOpen() || matchReview?.isOpen() || historyLoading || busy || reactionSending || draft.sending || fullLoads>0 || app.querySelector('.chat-more[open],.chat-reaction-picker[open],.team-hub[open],.chat-room-options[open],.chat-attachment-picker[open],.chat-emoji-picker[open],.chat-match-card details[open]')){needsLiveRefresh=true;return}
   const room=snapshot.room,scope={...selected},version=++revision,followLatest=!findOpen&&!searchText.trim()&&chatFilter==='all'&&!catchingUp && tab==='Conversation' && nearLatest()
   try{
    const update=await loadTeamChatUpdate(client,userId,valid,scope,room.id,undefined,historyFocusId?'':historyBefore,historyFocusId)
@@ -707,7 +708,7 @@ export function showTeamRoom(app:HTMLElement,client:SupabaseClient,userId:string
    if(inboxOrder){
     const ownerChats=playerChatsForAccount(client,userId,()=>valid()&&inbox)
     organizedInbox=mountChatInboxOrder(app,snapshot.teams,inboxOrder,async()=> (await ownerChats.inbox()).rooms,openPlayer,openTeam,
-     chatFilters,{snapshot:coachInbox.searchSnapshot,open:coachInbox.openConnection,setPins:coachInbox.setPins},
+     chatFilters,{snapshot:coachInbox.searchSnapshot,open:coachInbox.openConnection,setPins:coachInbox.setPins,setHidden:coachInbox.setHidden},
      ()=>Promise.all([alerts?.refresh(),coachInbox.refresh()]))
     organizedInbox.updateUnread(alerts?.unread()??null)
    }
@@ -742,6 +743,24 @@ export function showTeamRoom(app:HTMLElement,client:SupabaseClient,userId:string
   app.querySelector<HTMLButtonElement>('#all-team-chats')!.onclick=openInbox
   bindTeamToolsClose(app)
   bindTeamChatAvatars(app)
+  const manageChat=app.querySelector<HTMLButtonElement>('#chat-manage-members')
+  if(manageChat)manageChat.onclick=()=>{
+   if(!valid()||teamDialog?.isOpen()||busy||draft.sending||snapshot?.room?.id!==room.id)return
+   if(draft.text.trim()||draft.photo||draft.reply||draft.pending||matchActions.pending||matchActions.sending){safetyNotice='Send or clear your draft before managing this chat.';render();return}
+   const scope={teamName:room.teamName,leagueName:room.leagueName,leagueLabel:room.leagueLabel,flight:room.flight,...(room.chatRoom?{chatRoomId:room.chatRoom.id}:{})}
+   const current=()=>valid()&&snapshot?.room?.id===room.id
+   teamDialog=openChatManagement(client,userId,room.id,current,{
+    hide:()=>inboxOrder?.hide(teamChatVisibilityKey(scope)),
+    invite:()=>{if(!current())return;teamDialog=openCaptainInvites(client,userId,scope,current,()=>{teamDialog=null;if(current())void load(true)})},
+    closed:result=>{
+     teamDialog=null;if(!valid())return
+     if(['deleted','left','hidden','access'].includes(result)){
+      if(result!=='access')inboxOrder?.hide(teamChatVisibilityKey(scope))
+      freshDraft();inbox=true;selected=undefined;tab='Conversation';void load()
+     }else if(result==='members')void load(true)
+    },
+   })
+  }
   if(firstPartyBuild&&tab==='Conversation'&&(room.manualFixture||room.scheduleLinked)){
    const host=document.createElement('div');host.className='chat-match-brief-host'
    app.querySelector('.chat-room-header')!.after(host)

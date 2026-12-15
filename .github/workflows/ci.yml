@@ -124,7 +124,7 @@ jobs:
       - name: Verify chat gestures, replies, attachments and team cards
         env:
           PLAYWRIGHT_BASE_URL: http://127.0.0.1:4261
-        run: npx playwright test tests/e2e/mobile-chat-experience.e2e.ts --project=mobile-chrome --project=mobile-webkit --output=.next/chat-experience-results
+        run: npx playwright test tests/e2e/mobile-chat-experience.e2e.ts tests/e2e/mobile-chat-management.e2e.ts --project=mobile-chrome --project=mobile-webkit --output=.next/chat-experience-results
 
       - name: Verify My Lab scoreboard, result views and sample boundaries
         env:
