@@ -4614,6 +4614,7 @@ body.native-chat-conversation .chat-room-options-panel {
 .entry-review-dialog>.entry-review-league { margin:0 0 14px!important;color:var(--premium-copy);font-size:.8125rem;line-height:1.5;overflow-wrap:anywhere; }
 .competitions-dialog.entry-review-dialog .entry-review-list { display:grid;gap:12px;margin:14px 0;padding:0;border:0;background:transparent;box-shadow:none;list-style:none; }
 .competitions-dialog.entry-review-dialog .entry-review-card { display:grid;gap:10px;min-inline-size:0;margin:0;padding:14px;border:1px solid var(--premium-line);border-radius:var(--premium-control-radius);background:var(--premium-court-inlay);box-shadow:inset 0 1px #e3f4ff0a;overflow-wrap:anywhere; }
+.competitions-dialog.entry-review-dialog .entry-review-card[hidden] { display:none; }
 .competitions-dialog.entry-review-dialog section.entry-review-card { margin-block:14px; }
 .entry-review-card .entry-review-heading { display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 10px;min-inline-size:0; }
 .entry-review-card .entry-review-heading>small { min-inline-size:0;max-inline-size:100%;color:var(--premium-copy);font-size:.75rem;line-height:1.4;letter-spacing:0;text-transform:none;overflow-wrap:anywhere; }
@@ -4641,3 +4642,33 @@ body.native-chat-conversation .chat-room-options-panel {
  .competitions-dialog.entry-review-dialog :is(.entry-review-card,.entry-review-status) { background:Canvas;border-color:CanvasText;color:CanvasText; }
  .competitions-dialog.entry-review-dialog button.entry-review-primary.secondary { border-color:ButtonText; }
 }
+
+/* Keep entry management and contact follow-up in the same review flow. */
+.entry-review-dialog .entry-hero { margin:12px 0;padding:0;border:0;background:transparent;box-shadow:none;overflow-wrap:anywhere; }
+.entry-review-dialog .entry-hero h2 { margin:6px 0!important;font-size:1.375rem!important;line-height:1.3; }
+.entry-review-dialog .entry-hero small { color:var(--premium-copy);font-size:.75rem;letter-spacing:0;text-transform:none; }
+.entry-review-dialog .entry-contact-request h3 { margin:0!important;font-size:.9375rem!important;line-height:1.4; }
+.entry-review-dialog .entry-contact-request .schedule-followup-preview { margin:0;padding:0;border:0;background:transparent;color:var(--premium-copy);font-size:.8125rem;line-height:1.6; }
+.entry-review-dialog .schedule-followup-actions { display:grid;gap:8px;min-inline-size:0;margin-block-start:12px; }
+.entry-review-dialog .schedule-followup-actions button.secondary { inline-size:100%;min-inline-size:0;min-block-size:44px;margin:0!important;padding:10px 12px!important;font-size:.875rem!important;line-height:1.4; }
+.entry-review-dialog .schedule-followup-actions .entry-check { min-inline-size:0;margin:6px 0;font-size:.8125rem;line-height:1.6; }
+.competitions-dialog.entry-desk-dialog .competition-hero { margin:12px 0;padding:0;border:0;border-radius:0;background:transparent;box-shadow:none; }
+.entry-desk-dialog .competition-hero>small { color:var(--premium-copy);font-size:.6875rem;letter-spacing:.08em; }
+.entry-desk-dialog .competition-hero h2 { margin:6px 0!important;font-size:1.375rem!important;line-height:1.3; }
+.entry-desk-dialog .competition-hero p { margin:4px 0!important;font-size:.8125rem;line-height:1.5; }
+.entry-desk-dialog>label { display:grid;gap:6px;min-inline-size:0;margin:8px 0;color:var(--premium-copy);font-size:.8125rem;line-height:1.5; }
+.entry-desk-dialog>label :is(input,select) { box-sizing:border-box;min-inline-size:0;font-size:.875rem; }
+.entry-desk-dialog>:is([data-desk-overview],[data-desk-clear]) { min-block-size:44px;margin:8px 0!important;padding:10px 12px!important;font-size:.875rem!important;line-height:1.4; }
+.entry-desk-dialog .competition-tabs { margin:8px 0; }
+.entry-desk-dialog .competition-tabs button.secondary { min-block-size:44px;padding:8px!important;font-size:.8125rem!important;line-height:1.4; }
+.entry-desk-dialog .entry-desk-intro,.entry-desk-dialog>p:not(.training-note) { margin:10px 0;color:var(--premium-copy);font-size:.8125rem;line-height:1.6; }
+.entry-desk-dialog>.training-note { margin:12px 0!important;padding:0;border:0;background:transparent;color:var(--premium-white);font-size:1.125rem!important;font-weight:750;line-height:1.4;overflow-wrap:anywhere; }
+.entry-desk-dialog .entry-desk-form { display:grid;gap:14px;min-inline-size:0; }
+.entry-desk-dialog .entry-desk-form>label { display:grid;gap:6px;min-inline-size:0;margin:0;color:var(--premium-copy);font-size:.8125rem;line-height:1.5; }
+.entry-desk-dialog .entry-desk-form :is(input:not([type=checkbox]),select,textarea) { box-sizing:border-box;min-inline-size:0;font-size:.875rem; }
+.entry-desk-dialog .entry-desk-form label.event-day-check { grid-template-columns:24px minmax(0,1fr);gap:10px; }
+.entry-desk-dialog .entry-desk-form button,.entry-desk-dialog>:is([data-desk-save],[data-desk-check],[data-desk-keep],[data-desk-discard]) { inline-size:100%;min-inline-size:0;min-block-size:44px;margin:0!important;padding:12px!important;font-size:.875rem!important;line-height:1.4; }
+.entry-desk-dialog .entry-desk-review .entry-review-facts { grid-template-columns:minmax(0,1fr); }
+.entry-desk-dialog .entry-desk-player-note { display:grid;gap:4px;min-inline-size:0; }
+.entry-desk-dialog .entry-desk-player-note>strong { color:var(--premium-copy);font-size:.6875rem;line-height:1.5; }
+.entry-desk-dialog .entry-desk-player-note>p { margin:0;color:var(--premium-white);font-size:.875rem;line-height:1.6;white-space:pre-wrap;overflow-wrap:anywhere; }

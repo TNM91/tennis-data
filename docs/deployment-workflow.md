@@ -27,6 +27,8 @@ Treat the visual finish as part of each enhancement. Use the shared navy, royal 
 
 Tournament entry readiness, league approval requests and missing-contact lists now use the shared court-inlay cards, clear saved-state labels and a primary review action. Selected league reviews group the supplied evidence; approval requirements and contact checks remain. Tournament partner-contact Back restores the list position and makes the original action visible. See [Native entry review presentation](native-entry-review-presentation.md).
 
+The follow-through includes the tournament Entries tab, waitlist/partner editor, reviewed registration change and shared league/tournament Contact request card. Current and proposed states remain separate; an attempted save with a lost reply reads Save not confirmed. Filters, eligibility requirements, contact checks and save recovery remain. Continuation evidence: `output/entry-desk-polish-20261214/`.
+
 This is a local preparation batch for the next native release. TestFlight 401 remains the latest delivered build and Apple's public-review selection is unchanged. No API deployment or migration is needed. Full native release gates and signed-package checks remain required before upload. Evidence: `output/entry-review-polish-20261214/`.
 
 ### TestFlight 401: competition match cards and follow-ups
