@@ -11,13 +11,13 @@ function teamToolIcon(name:keyof typeof websiteUi.icons){
 }
 
 export function namedTeamPlanHtml(room:NativeTeamRoom,locked:boolean){
- if(!firstPartyBuild||!room.chatRoom||!room.chatReady)return ''
+ if(!firstPartyBuild||!room.chatReady)return ''
  const disabled=locked?'disabled':''
- const match=room.scheduleLinked||room.manualFixture
+ const match=room.chatRoom&&(room.scheduleLinked||room.manualFixture)
  if(!room.teamPractices&&!match)return ''
  return `<div class="named-team-plan" role="group" aria-label="Team plan">
-  ${room.teamPractices?`<button type="button" class="secondary" data-team-plan="practice" aria-haspopup="dialog" ${disabled}>Practice sign-ups</button>`:''}
-  ${match?`<button type="button" class="secondary" data-team-plan="match" aria-haspopup="dialog" ${disabled}>Next match</button>`:''}
+  ${room.teamPractices?`<button type="button" class="secondary" data-team-plan="practice" aria-haspopup="dialog" ${disabled}>${teamToolIcon('calendar')}<span>Practice sign-ups</span></button>`:''}
+  ${match?`<button type="button" class="secondary" data-team-plan="match" aria-haspopup="dialog" ${disabled}>${teamToolIcon('leagues')}<span>Next match</span></button>`:''}
  </div>`
 }
 export function chatRoomHeaderHtml(room:NativeTeamRoom,teams:TeamScope[],tab:string,locked:boolean,switchLocked=locked,backLabel='All team chats'){

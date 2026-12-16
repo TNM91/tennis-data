@@ -22,6 +22,38 @@ separate. Apple's selected public-review build is still **390**,
 The preparation records below retain the status and evidence from each
 iteration. Their references to 402 as the latest delivered build describe
 that earlier preparation state; the combined polish is now delivered in 403.
+Additions explicitly marked **Prepared after 403** are not in that upload.
+
+## Prepared after 403: practice access from General
+
+First-party team General now exposes **Practice sign-ups** beside the
+conversation. Captains open their existing practice controls; players open
+their linked sign-up lists. General keeps its existing Match brief rather
+than adding another Next match button. Named rooms retain both shortcuts.
+
+The shortcuts reuse the approved calendar and league icons, shared navy/ice
+palette and equal controls with at least 52px targets. They align with the
+conversation's edges and reflow into full-width rows when larger text needs
+the space. There is no new watermark, brand artwork, API or polling.
+
+Opening practice controls explicitly focuses their source button so Safari
+can return to it. Player practice sheets opened from a conversation say
+**Back to chat**. Source restoration checks the room and connected trigger;
+existing practice-card focus and post-to-selected-chat behavior remain intact.
+Account, room, pending-send and practice-role guards are retained.
+
+The existing captain, player and named-room journeys exercise the new
+entry points, selected-chat posts and return focus. Phone layout checks
+cover equal dimensions, readable type, aligned edges and 16px/22px text.
+The native CSP remains in force; enlarged-text checks use a same-origin
+fixture stylesheet. No test descriptors, workers or deadlines change.
+
+Evidence: `output/chat-team-shortcuts-20261216/`. This is prepared for the
+next related native batch; **403** remains the latest delivered TestFlight
+build. Apple's public review remains unchanged. Physical iPhone/VoiceOver
+acceptance is separate.
+
+## Released membership controls
 
 The native Chats inbox now provides **Chat options → Hide from my chats** and a
 **Hidden chats** view with Restore. Inside a conversation, use **Manage chat**;

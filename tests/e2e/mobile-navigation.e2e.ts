@@ -1325,20 +1325,42 @@ test('a captain creates a named team chat, sends a message, and pins it from the
  await expect(page.getByRole('button',{name:'Team chats · Match Day'})).toBeVisible()
 })
 
-test('named team chats open the team plan and keep the practice card in the selected chat',async({page})=>{
+test('named team chats open the team plan and keep the practice card in the selected chat',async({page},info)=>{
  test.setTimeout(50_000)
  await useFirstPartyNavigation(page)
  await page.setViewportSize({width:320,height:750})
  await page.goto(origin+'/?team-channels=1&private-team-tools=captain&posted-practice=1&team-schedule=1')
  await page.getByRole('navigation',{name:'Main navigation'}).getByRole('button',{name:/^Chats/}).click()
  await page.getByRole('button',{name:/Baseline Aces.*Weekend Tennis/}).click()
+ const plan=page.getByRole('group',{name:'Team plan'})
+ await expect(plan.getByRole('button')).toHaveCount(1)
+ await expect(plan.getByRole('button',{name:'Practice sign-ups',exact:true})).toBeVisible()
+ await page.screenshot({path:info.outputPath('general-team-shortcut-320.png')})
  await page.getByRole('button',{name:'Team chats · General'}).click()
  const rooms=page.getByRole('dialog',{name:'Team chats'})
  await rooms.getByRole('button',{name:'Create a chat',exact:true}).click()
  await rooms.getByRole('textbox',{name:'Chat name'}).fill('Practice')
  await rooms.getByRole('button',{name:'Create chat',exact:true}).click()
  await expect(page.getByRole('button',{name:'Team chats · Practice'})).toBeVisible()
- const plan=page.getByRole('group',{name:'Team plan'})
+ await expect(plan.getByRole('button')).toHaveCount(2)
+ for(const size of [16,22]){
+  const textUrl=origin+`/team-shortcuts-${size}.css`
+  await page.route(textUrl,route=>route.fulfill({contentType:'text/css',body:`:root{font-size:${size}px!important}`}))
+  const text=await page.addStyleTag({url:textUrl})
+  try{
+   const boxes=await plan.getByRole('button').evaluateAll(buttons=>buttons.map(button=>{const box=button.getBoundingClientRect();return {x:box.x,y:box.y,width:box.width,height:box.height,font:parseFloat(getComputedStyle(button).fontSize),fits:button.scrollWidth<=button.clientWidth}}))
+   expect(boxes.every(box=>box.height>=52&&box.font>=size&&box.fits)).toBe(true)
+   expect(Math.abs(boxes[0].width-boxes[1].width)).toBeLessThan(1)
+   expect(Math.abs(boxes[0].height-boxes[1].height)).toBeLessThan(1)
+   const edges=await plan.evaluate(element=>{const box=element.getBoundingClientRect();return {left:box.left,right:box.right}})
+   expect(Math.abs(boxes[0].x-edges.left)).toBeLessThan(1)
+   expect(Math.abs(boxes[1].x+boxes[1].width-edges.right)).toBeLessThan(1)
+   if(size===16)expect(Math.abs(boxes[0].y-boxes[1].y)).toBeLessThan(1)
+   else expect(boxes[1].y).toBeGreaterThan(boxes[0].y)
+   await bounded(page)
+   await page.screenshot({path:info.outputPath(`named-team-shortcuts-320-${size}.png`)})
+  }finally{await text.evaluate(element=>{element.parentNode?.removeChild(element)})}
+ }
  await plan.getByRole('button',{name:'Next match',exact:true}).click()
  const match=page.getByRole('dialog',{name:'Next match',exact:true})
  await expect(match.getByText('vs Topspin Club',{exact:true})).toBeVisible()
@@ -2681,7 +2703,8 @@ for(const width of [320,390])test(`first-party captain can create and post a pra
  await expect(teamPanel.getByRole('button',{name:'Close team tools'})).toHaveCSS('background-color','rgba(0, 0, 0, 0)')
  await expect(teamPanel.getByRole('button',{name:'Add icon',exact:true})).toHaveCSS('background-color','rgba(0, 0, 0, 0)')
  await page.screenshot({path:info.outputPath('team-tools.png')})
- await page.locator('#chat-practices').click()
+ await teamPanel.getByRole('button',{name:'Close team tools',exact:true}).click()
+ await page.getByRole('group',{name:'Team plan',exact:true}).getByRole('button',{name:'Practice sign-ups',exact:true}).click()
  const practices=page.getByRole('dialog',{name:'Captain practices',exact:true})
  const createPractice=practices.getByRole('button',{name:'Create practice',exact:true})
  await expect(practices.getByRole('heading',{name:'No upcoming practices',exact:true})).toBeVisible()
@@ -2910,13 +2933,19 @@ test('first-party teammate can open practices from Chats',async({page},info)=>{
  await page.getByRole('button',{name:/Baseline Aces.*Weekend Tennis/}).click()
  await page.locator('.chat-room-options>summary').click()
  await expect(page.locator('#chat-team-icon')).toHaveCount(0)
- await page.locator('#chat-practices').click()
+ await page.getByRole('button',{name:'Close team tools',exact:true}).click()
+ const shortcut=page.getByRole('group',{name:'Team plan',exact:true}).getByRole('button',{name:'Practice sign-ups',exact:true})
+ await shortcut.click()
  await expect(page.getByRole('dialog',{name:'Team practices',exact:true})).toContainText('Weekend Tennis')
  const practices=page.getByRole('dialog',{name:'Team practices',exact:true})
  for(const width of [320,390])for(const view of ['Upcoming','Earlier','Cancelled']){
   await practices.getByRole('button',{name:view,exact:true}).click()
   await practicePhoneQuality(page,info,'Team practices',view.toLowerCase()+'-empty',width)
  }
+ const before=await requestCount(page)
+ await practices.getByRole('button',{name:'Back to chat',exact:true}).click()
+ await expect(shortcut).toBeFocused()
+ expect(await requestCount(page)).toBe(before)
 })
 
 test('first-party captain chat setup gives the next action without checking until asked',async({page})=>{
