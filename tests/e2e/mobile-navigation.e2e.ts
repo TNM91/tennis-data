@@ -3579,6 +3579,62 @@ test('captain filters match availability without reloading or sending a reply', 
  expect(await readsAndWrites()).toEqual(before)
 })
 
+test('targeted match reminder survives a lost receipt and opens the recipient’s RSVP from Updates', async ({page}, info) => {
+ await useFirstPartyNavigation(page)
+ await page.setViewportSize({width:320,height:720})
+ await page.goto(origin+'/?manual-team-schedule=1&large=1')
+ await page.evaluate(()=>Object.assign((window as unknown as {manualScheduleFixture:object}).manualScheduleFixture,{
+  revision:'dddddddd-dddd-4ddd-8ddd-dddddddddddd',
+  nextMatch:{opponent:'Topspin Club',date:'2099-06-09',time:'18:00',facility:'Court 2',timeZone:'America/Chicago'},
+  reply:{id:'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',choice:'in'},
+ }))
+ await page.getByRole('navigation',{name:'Main navigation'}).getByRole('button',{name:/^Chats/}).click()
+ await page.getByRole('button',{name:/^Baseline Aces/}).click()
+ await page.locator('.chat-room-options > summary').click()
+ await page.locator('#chat-next-match').click()
+ const match=page.getByRole('dialog',{name:'Next match',exact:true})
+ const remind=match.getByRole('button',{name:'Remind awaiting teammates',exact:true})
+ await expect(remind).toHaveCount(0)
+ await match.getByRole('button',{name:'1 Awaiting',exact:true}).click()
+ await remind.click()
+ const review=page.getByRole('dialog',{name:'Match RSVP reminder',exact:true})
+ await expect(review.getByRole('list',{name:'Reminder recipients'}).locator('strong')).toHaveText(['Casey'])
+ const requests=()=>page.evaluate(()=>(window as unknown as {
+  teamMatchReminderFixture:{requests:{requestId:string;recipientIds:string[]}[]}
+ }).teamMatchReminderFixture.requests)
+ expect(await requests()).toEqual([])
+ expect(await review.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true)
+ await review.screenshot({path:info.outputPath('match-reminder-review.png')})
+ await review.getByRole('button',{name:'Send reminder',exact:true}).click()
+ await expect(review.getByRole('status')).toContainText('Send could not be confirmed.')
+ await review.getByRole('button',{name:'Retry same reminder',exact:true}).click()
+ await expect(review.getByRole('heading',{name:'Reminder sent',exact:true})).toBeFocused()
+ await expect(review).toContainText('Reminder added to Updates for 1 teammate.')
+ const attempts=await requests()
+ expect(attempts).toHaveLength(2)
+ expect(attempts[0].recipientIds).toEqual(['10000000-0000-4000-8000-000000000002'])
+ expect(attempts[1]).toEqual(attempts[0])
+ await review.getByRole('button',{name:'Back to awaiting replies',exact:true}).click()
+ await expect(remind).toBeFocused()
+
+ await page.evaluate(()=>{
+  const fixture=window as unknown as {switchNavigationOwner:()=>void;manualScheduleFixture:{captain:boolean;reply:null;loseNextReply:boolean}}
+  fixture.manualScheduleFixture.captain=false
+  fixture.manualScheduleFixture.reply=null
+  fixture.manualScheduleFixture.loseNextReply=false
+  fixture.switchNavigationOwner()
+ })
+ await page.getByRole('button',{name:/^Updates/}).click()
+ const updates=page.getByRole('dialog',{name:'Updates',exact:true})
+ await updates.getByRole('button',{name:'Open match RSVP',exact:true}).click()
+ await expect(match.getByRole('heading',{name:'Can you play?',exact:true})).toBeFocused()
+ await expect(match.getByText('Court 2',{exact:true})).toBeVisible()
+ await match.getByRole('button',{name:'In',exact:true}).click()
+ await expect(match.getByRole('status')).toHaveText('Your reply is saved.')
+ await match.getByRole('button',{name:'Back to updates',exact:true}).click()
+ await expect(updates.getByRole('button',{name:'Open match RSVP',exact:true})).toBeFocused()
+})
+
 async function teamMatchSectionPhoneLayout(page:Page,info:TestInfo,name:string,selector:string,width:number){
  const dialog=page.getByRole('dialog',{name:'Next match',exact:true}),section=dialog.locator(selector),originalViewport=page.viewportSize()!,scroll=await dialog.evaluate(el=>el.scrollTop)
  await page.setViewportSize({width,height:width===320?568:844})

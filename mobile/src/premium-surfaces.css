@@ -5369,8 +5369,17 @@ body.native-chat-conversation .chat-room-options-panel {
  text-align:start;
  white-space:normal;
 }
-.team-match-planning-sheet :is([data-match-roster-status],[data-match-roster-empty],[data-match-roster-reset])[hidden] {
+.team-match-planning-sheet :is([data-match-roster-status],[data-match-roster-empty],[data-match-roster-reset],[data-match-roster-reminder],[data-draft-match-reminder])[hidden] {
  display:none;
+}
+.team-match-planning-sheet [data-match-roster-reminder].secondary {
+ min-block-size:48px;
+ margin:4px 0 10px;
+ white-space:normal;
+}
+.match-reminder-dialog.practice-reminder-dialog .practice-reminder-context {
+ background:var(--premium-review-surface);
+ border-inline-start:2px solid var(--premium-ice);
 }
 .team-match-planning-sheet :is([data-match-roster-filter],[data-match-roster-reset]):focus-visible {
  outline:2px solid var(--premium-ice);

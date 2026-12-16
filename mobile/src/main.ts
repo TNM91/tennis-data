@@ -74,6 +74,7 @@ import {createNativePush} from './native-push'
 import {createCoachAlerts} from './coach-alerts'
 import {createCoachAlertHandoff} from './coach-alert-handoff'
 import { showTeamRoom,type TeamResultsReturn } from './team-room-view'
+import { openTeamNextMatch } from './team-next-match-view'
 import {createTeamScoreDraftSession,type TeamScoreDraftSession} from './team-score-drafts'
 import { showComparison } from './comparison-view'
 import { showFollowing } from './follows-view'
@@ -486,6 +487,13 @@ function launchUpdates(trigger:HTMLElement){
   if(action.kind==='practice-reminder'){
    button.focus({preventScroll:true})
    return openPlayerPractices(client,owner,action.scope,active,()=>{},'','Back to updates',action.eventId)
+  }
+  if(action.kind==='match-reminder'){
+   button.focus({preventScroll:true})
+   const room={...action.scope,id:action.roomId,manualFixture:true,canScheduleMatch:false,scheduleLinked:false}
+   const view=openTeamNextMatch(client,owner,room,active,()=>button.focus({preventScroll:true}),()=>false,
+    {focusSection:'availability',remindedRevision:action.revision})
+   return {...view,back:view.close}
   }
   if(action.kind==='coach-activity'){
    button.focus({preventScroll:true})

@@ -7,7 +7,7 @@ const filterLabels = {...teamReplyLabels, awaiting: 'Awaiting'} as const
 const replyChoices = Object.keys(teamReplyLabels) as TeamMatchChoice[]
 type RosterRow = {name: string; status: Exclude<MatchRosterFilter, 'all'>}
 
-export function matchReplyRosterHtml(replies: TeamMatchReplies, expanded: boolean, canRemind: boolean) {
+export function matchReplyRosterHtml(replies: TeamMatchReplies, expanded: boolean, canDraftReminder: boolean, canSendReminder: boolean) {
   if (!replies.team) return ''
   const totals = {in: 0, maybe: 0, out: 0, awaiting: replies.awaiting?.length ?? 0}
   for (const reply of replies.team) totals[reply.choice]++
@@ -30,13 +30,14 @@ export function matchReplyRosterHtml(replies: TeamMatchReplies, expanded: boolea
         <p data-match-roster-count aria-live="polite" aria-atomic="true"></p>
         <button type="button" class="secondary" data-match-roster-reset hidden>Show all teammates</button>
       </div>
+      ${canSendReminder ? '<button type="button" class="secondary" data-match-roster-reminder hidden>Remind awaiting teammates</button>' : ''}
       <ul role="list" aria-label="Teammate availability">
         ${rows.map(({name, status}) => `<li data-match-roster-status="${status}"><strong>${html(name)}</strong>
           <span>${status === 'awaiting' ? 'Awaiting reply' : teamReplyLabels[status]}</span></li>`).join('')}
       </ul>
       <p data-match-roster-empty hidden></p>
     </details>
-    ${canRemind ? '<button type="button" class="secondary" data-draft-match-reminder>Draft team reminder</button>' : ''}
+    ${canDraftReminder ? '<button type="button" class="secondary" data-draft-match-reminder>Draft team reminder</button>' : ''}
   </div>`
 }
 
@@ -55,6 +56,10 @@ export function setMatchRosterFilter(host: HTMLElement, filter: MatchRosterFilte
   const count = host.querySelector<HTMLElement>('[data-match-roster-count]')!
   count.textContent = filter === 'all' ? '' : `Showing ${visible} of ${rows.length} teammates.`
   host.querySelector<HTMLButtonElement>('[data-match-roster-reset]')!.hidden = filter === 'all'
+  const remind = host.querySelector<HTMLButtonElement>('[data-match-roster-reminder]')
+  if (remind) remind.hidden = filter !== 'awaiting'
+  const draft = host.querySelector<HTMLButtonElement>('[data-draft-match-reminder]')
+  if (remind && draft) draft.hidden = filter === 'awaiting'
   const empty = host.querySelector<HTMLElement>('[data-match-roster-empty]')!
   empty.hidden = visible > 0
   empty.textContent = filter === 'all' ? 'Teammate availability will appear here.'

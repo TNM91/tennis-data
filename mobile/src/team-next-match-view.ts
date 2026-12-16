@@ -23,6 +23,8 @@ import {privateCourtReviewNavigationHtml,privateLineupReview,privateLineupReview
 import {captainMatchStatus} from './captain-match-status'
 import {playerAssignmentSnapshot,playerAssignmentChanges,playerAssignmentUpdateHtml,type PlayerAssignmentUpdate} from './player-assignment-review'
 import {matchReplyRosterHtml,setMatchRosterFilter,type MatchRosterFilter} from './team-match-availability'
+import {openTeamMatchReminder} from './team-match-reminder-view'
+import {firstPartyBuild} from './build-scope'
 import './team-match-readiness.css'
 import websiteUi from '../generated/website-ui.json'
 
@@ -49,14 +51,15 @@ function matchRepliesHtml(replies:TeamMatchReplies,busy:boolean,pending:boolean,
   <h3 id="team-match-replies-title" tabindex="-1">Can you play?</h3>
   <div class="team-match-reply-actions">${choices.map(([choice,label])=>
    `<button type="button" class="secondary" data-match-reply="${choice}" aria-pressed="${replies.own?.choice===choice}" ${busy||pending?'disabled':''}>${label}</button>`).join('')}</div>
-  ${matchReplyRosterHtml(replies,expanded,canRemind)}
+  ${matchReplyRosterHtml(replies,expanded,canRemind,canRemind&&firstPartyBuild)}
  </section>`
 }
 
 export function openTeamNextMatch(client:SupabaseClient,owner:string,room:TeamMatchRoom,current:()=>boolean,
  onClose:(changed:boolean,message?:string,kind?:'lineup'|'schedule')=>void,canDraftUpdate:()=>boolean,
- {previousMatch,calendarSchedule,openResults,focusSection}:{
+ {previousMatch,calendarSchedule,openResults,focusSection,remindedRevision}:{
   previousMatch?:ReviewedNextMatch;calendarSchedule?:TeamNextMatchSchedule;openResults?:(fixtureId?:string)=>void;focusSection?:TeamMatchSection
+  remindedRevision?:string
  }={}){
  const dialog=document.createElement('dialog')
  dialog.className='team-invite-dialog team-next-match-dialog team-match-planning-sheet'
@@ -92,9 +95,10 @@ export function openTeamNextMatch(client:SupabaseClient,owner:string,room:TeamMa
  let tacticsChoice:TacticalBoardReference|null|undefined
  let boardOptions:{name:string;reference:TacticalBoardReference}[]|undefined
  let tacticsViewer:ReturnType<typeof openSharedTactics>|null=null
+ let reminderView:ReturnType<typeof openTeamMatchReminder>|null=null
  let editingDirty=false,leavePrompt:HTMLDialogElement|null=null
  const active=()=>!disposed&&current()
- const dispose=()=>{disposed=true;document.removeEventListener('visibilitychange',onVisibility);leavePrompt?.remove();leavePrompt=null;tacticsViewer?.dispose();dialog.remove()}
+ const dispose=()=>{disposed=true;document.removeEventListener('visibilitychange',onVisibility);leavePrompt?.remove();leavePrompt=null;tacticsViewer?.dispose();reminderView?.dispose();dialog.remove()}
  function onVisibility(){
   if(!active())return
   if(document.visibilityState!=='visible'){wasHidden=true;return}
@@ -126,6 +130,7 @@ export function openTeamNextMatch(client:SupabaseClient,owner:string,room:TeamMa
   focus(source==='confirmations'?'.team-lineup-publication h3':source?`[data-readiness-action="${source}"]`:'h2')
  }
  const close=()=>{
+  if(reminderView?.isOpen()){reminderView.close();return}
   if(!active()){dispose();return}
   if(tacticsViewer?.isOpen()){tacticsViewer.dispose();return}
   if(leavePrompt){leavePrompt.querySelector<HTMLButtonElement>('[data-keep]')?.click();return}
@@ -243,6 +248,11 @@ export function openTeamNextMatch(client:SupabaseClient,owner:string,room:TeamMa
   replies=null;draft=null;removing=false;schedule=null;notice='Loading your next match…';render()
   try{
    schedule=await teamNextMatchRequest(client,owner,active,room);notice=''
+   if(remindedRevision&&(!schedule.nextMatch||schedule.revision!==remindedRevision)){
+    schedule=null
+    notice='This reminder is for a match slot that has changed. Check your team’s latest schedule.'
+    return
+   }
    reviewScheduleChange(before,schedule)
    if(startNew){
     startNew=false
@@ -857,7 +867,7 @@ export function openTeamNextMatch(client:SupabaseClient,owner:string,room:TeamMa
    ${!busy&&pendingLineup?'<button type="button" data-match-lineup-retry>Retry same lineup</button>':''}
    ${!busy&&pendingConfirmation?'<button type="button" data-confirmation-retry>Retry same confirmation</button>':''}
    ${!confirmationReceipt&&!busy&&!draft&&(!lineup||pendingLineup||lineupConflict)&&(!confirmationReview||pendingConfirmation)&&(!publicationReview||pendingLineup)?`<button type="button" class="secondary" data-match-load>${reminderReloadNotice?'Recheck assignments':'Reload match'}</button>`:''}
-   ${!lineup&&!confirmationReview&&!confirmationReceipt?`<button type="button" class="secondary" data-match-close ${busy?'disabled':''}>${draft?'Back to match':'Close'}</button>`:''}`
+   ${!lineup&&!confirmationReview&&!confirmationReceipt?`<button type="button" class="secondary" data-match-close ${busy?'disabled':''}>${draft?'Back to match':remindedRevision?'Back to updates':'Close'}</button>`:''}`
   const liveButton=(button:HTMLButtonElement)=>active()&&!busy&&button.isConnected&&dialog.contains(button)&&!button.disabled
   const availability=dialog.querySelector<HTMLElement>('[data-match-availability]')
   const roster=availability?.querySelector<HTMLDetailsElement>('[data-match-reply-roster]')
@@ -889,6 +899,22 @@ export function openTeamNextMatch(client:SupabaseClient,owner:string,room:TeamMa
     if(!liveButton(reset))return
     showRoster('all')
     summary.focus()
+   }
+   const remind=availability.querySelector<HTMLButtonElement>('[data-match-roster-reminder]')
+   if(remind)remind.onclick=()=>{
+    if(!liveButton(remind)||reminderView?.isOpen()||!schedule?.revision||!schedule.nextMatch)return
+    remind.focus({preventScroll:true})
+    const revision=schedule.revision
+    reminderView=openTeamMatchReminder(client,owner,room,revision,schedule.nextMatch,active,sent=>{
+     reminderView=null
+     if(!active())return
+     if(!sent){if(remind.isConnected)remind.focus({preventScroll:true});return}
+     void load().then(()=>{
+      if(!active()||schedule?.revision!==revision||rosterFilter!=='awaiting')return
+      const target=dialog.querySelector<HTMLElement>('[data-match-roster-reminder]')??dialog.querySelector<HTMLElement>('[data-match-reply-roster]>summary')
+      target?.focus()
+     })
+    })
    }
   }
   dialog.querySelector('[data-match-close]')?.addEventListener('click',close)

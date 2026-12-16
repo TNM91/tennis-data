@@ -6,6 +6,7 @@ import {readAppLink,type AppLink} from './app-links'
 import {getMyTournamentEntries} from './tournament-entry-data'
 import {firstPartyBuild} from './build-scope'
 import {readPracticeReminderDestination} from '../../lib/native-practice-reminder-contract'
+import {matchReminderScope} from '../../lib/native-team-match-reminder-contract'
 import {leagueScheduleUpdateLink} from '../../lib/native-league-schedule-contract'
 import {leagueScoreUpdateLink} from '../../lib/native-league-score-contract'
 import {leagueEntryUpdateLink} from '../../lib/native-league-entry-contract'
@@ -18,6 +19,7 @@ export type UpdateAction={kind:'link';link:AppLink;label:string}|{kind:'tool';de
   |{kind:'tournament-schedule';parent:string;division:string;matchId:string;receiptId:string;label:string}
   |{kind:'league-entry';leagueId:string;receiptId:string;label:string}
   |{kind:'coach-activity';activity:CoachActivity;label:string}
+  |{kind:'match-reminder';roomId:string;revision:string;scope:TeamScope;label:string}
 export type ResolvedUpdateAction=Exclude<UpdateAction,{kind:'conversation'|'tournament-entry'}>|{kind:'tournament-entry';parent:string;division:string;receiptId:string;label:string}
 export type UpdatePage={rows:InternalNotification[];more:boolean;cursor:UpdateCursor|null}
 const columns='id,recipient_profile_id,notification_type,title,body,href,conversation_id,schedule_event_id,read_at,created_at'
@@ -112,6 +114,9 @@ export function updateAction(row:InternalNotification):UpdateAction|null{
     const u=new URL(href,'https://www.tenaceiq.com')
     if(u.protocol!=='https:'||!['www.tenaceiq.com','tenaceiq.com'].includes(u.hostname)||u.username||u.password||u.port)return null
     if(row.notificationType==='schedule'){
+      const matchReminder=firstPartyBuild&&u.pathname==='/team-room'&&!u.hash&&!row.scheduleEventId&&
+        updateId(row.conversationId)?matchReminderScope(u.searchParams):null
+      if(matchReminder)return {kind:'match-reminder',roomId:row.conversationId,...matchReminder,label:'Open match RSVP'}
       const league=leagueScheduleUpdateLink(u)
       if(league&&!row.scheduleEventId&&!row.conversationId)return {kind:'league-schedule',...league,label:'Open league match'}
       const tournament=firstPartyBuild&&!row.scheduleEventId&&!row.conversationId?tournamentScheduleUpdateLink(u):null

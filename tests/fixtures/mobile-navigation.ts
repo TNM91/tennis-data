@@ -314,7 +314,9 @@ const chatNamesEnabled=new URL(location.href).searchParams.has('chat-display-nam
 const chatNames=new Map([[firstPartyTeamMessages[0].senderUserId,'Sam']])
 const chatSafetyFixture={actions:[] as Record<string,string>[],failNextReport:false,failNextBlock:false,blocked:false}
 Object.assign(window,{chatSafetyFixture})
-Object.assign(window,{firstPartyTeamFixture,setupFixture,manualScheduleFixture,teamResultFixture})
+const teamMatchReminderFixture={requests:[] as {requestId:string;recipientIds:string[]}[],loseNextReply:true,
+ sent:null as {requestId:string;count:number}|null}
+Object.assign(window,{firstPartyTeamFixture,setupFixture,manualScheduleFixture,teamResultFixture,teamMatchReminderFixture})
 Object.assign(window,{chatUnreadFixture,matchDayFixture,calendarTeamFixture,coachChatFixture,coachUnreadFixture,coachAlertFixture,nativeCoachAlertFixture})
 Object.assign(window,{navigationFixture:fixtureState,calendarFixture,calendarPracticeFixture,calendarPaths,clearSyntheticCoachCache:clearCoachDeviceData,openSyntheticLink,updatesFixture,firstPartyUpdatesFixture,refreshNavigationSession,switchNavigationOwner,labProfileFixture,labDataReads,personalMatchFixture})
 Object.assign(window,{completionFixture,completionSnapshot,restoreCompletionSnapshot})
@@ -642,6 +644,29 @@ window.fetch=async(input,init)=>{
   if(owner!==navigationOwner||!named||roomId!==chatRoomId)return Response.json({ok:false},{status:403})
   named.logo=preset?'tiq-icon:'+preset:undefined
   return Response.json({ok:true,releaseScope:'first-party',owner,roomId,hasLogo:Boolean(preset),preset})
+ }
+ if(url.pathname==='/api/mobile/first-party/team-match-reminder'){
+  const owner=currentNavigationOwner(),revision=url.searchParams.get('matchReminder')
+  if(owner!==navigationOwner||!manualScheduleFixture.captain)return Response.json({ok:false},{status:403})
+  if(!revision||revision!==manualScheduleFixture.revision)return Response.json({ok:false},{status:409})
+  const base={ok:true,owner,revision,roomId:chatRoomId,releaseScope:'first-party'}
+  const recipients=manualLineupRoster().filter(player=>!player.choice&&player.id!=='10000000-0000-4000-8000-000000000001')
+  const sent=teamMatchReminderFixture.sent
+  if(init?.method!=='POST')return Response.json({...base,alreadySent:Boolean(sent),recipients:sent?[]:recipients.map(({id,name})=>({id,name}))})
+  const action=JSON.parse(String(init.body)) as (typeof teamMatchReminderFixture.requests)[number]
+  teamMatchReminderFixture.requests.push(action)
+  if(sent)return sent.requestId===action.requestId?Response.json({...base,...sent}):Response.json({ok:false},{status:409})
+  const target=recipients.find(player=>player.name==='Casey'&&action.recipientIds.includes(player.id))
+  if(!target)return Response.json({ok:false},{status:409})
+  const receipt={requestId:action.requestId,count:1}
+  teamMatchReminderFixture.sent=receipt
+  firstPartyUpdatesFixture.matchReminders.push({
+   id:'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaa95',recipient_profile_id:privateTeammate,notification_type:'schedule',
+   title:'Match RSVP reminder',body:'Open your team’s Next match to reply.',href:'/team-room'+url.search,
+   conversation_id:chatRoomId,schedule_event_id:null,read_at:null,created_at:'2026-12-03T18:00:00Z',
+  })
+  if(teamMatchReminderFixture.loseNextReply){teamMatchReminderFixture.loseNextReply=false;return Response.json({ok:false},{status:503})}
+  return Response.json({...base,...receipt})
  }
  if(url.pathname==='/api/mobile/first-party/team-rooms'){
   const op=url.searchParams.get('op')||'room',owner=currentNavigationOwner()
