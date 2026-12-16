@@ -1,0 +1,97 @@
+import {PGlite} from '@electric-sql/pglite'
+import {readFileSync} from 'node:fs'
+import {afterAll, beforeAll, expect, it} from 'vitest'
+import {matchReminderQuery} from '../native-team-match-reminder-contract'
+
+const id = (number: number) => '11111111-1111-4111-8111-' + String(number).padStart(12, '0')
+const [captain, awaiting, replied, lateReply, muted, optedOut, blocked, removed, newlyJoined, room, revision, request, retry] =
+  Array.from({length:13}, (_, index) => id(index + 1))
+const scope = {teamName: 'Aces', leagueName: 'City', flight: '4.0'}
+const href = '/team-room?' + matchReminderQuery(scope, revision)
+const db = new PGlite()
+
+async function reminder(actor = captain, recipients: string[] | null = null, operation: string | null = null) {
+  return (await db.query<{result: unknown}>(
+    "select native_team_match_reminder($1,$2,'Aces','City','4.0',$3,$4,$5,$6) result",
+    [actor, room, revision, href, operation, recipients],
+  )).rows[0].result
+}
+
+beforeAll(async () => {
+  await db.exec(`
+    create role anon; create role authenticated; create role service_role;
+    create schema private; create schema auth;
+    create function auth.uid() returns uuid language sql stable as $$
+      select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid
+    $$;
+    grant usage on schema private, auth to authenticated;
+    create table profiles(id uuid primary key, message_display_name text);
+    create table internal_conversations(id uuid primary key, status text, related_entity_type text, related_entity_id text);
+    create table internal_conversation_participants(conversation_id uuid, profile_id uuid, muted boolean default false,
+      primary key(conversation_id, profile_id));
+    create table team_profile_links(profile_user_id uuid, team_name text, league_name text, flight text, status text,
+      archived_at timestamptz, source_type text, team_roles text[], team_role text);
+    create table team_room_member_removals(conversation_id uuid, profile_id uuid);
+    create table team_chat_blocks(owner_user_id uuid, blocked_user_id uuid);
+    create table internal_notification_preferences(profile_id uuid primary key, schedule_alerts_enabled boolean);
+    create table internal_notifications(id uuid primary key default gen_random_uuid(), recipient_profile_id uuid,
+      actor_user_id uuid, notification_type text, title text, body text, href text, conversation_id uuid,
+      schedule_event_id uuid, read_at timestamptz, created_at timestamptz default now());
+    create view native_first_party_updates with (security_invoker=true) as
+      select id, recipient_profile_id, notification_type, title, body, href, conversation_id, schedule_event_id, read_at, created_at
+      from internal_notifications where false;
+    grant select on internal_notifications, native_first_party_updates to authenticated;
+    grant select, update on internal_conversations to service_role;
+    grant select on team_profile_links, internal_conversation_participants, team_room_member_removals to service_role;
+  `)
+  for (const migration of ['20261110000700_native_team_next_fixtures.sql','20261216000100_native_team_match_reminders.sql']) {
+    await db.exec(readFileSync('supabase/migrations/' + migration, 'utf8'))
+  }
+  await db.query("insert into internal_conversations values ($1,'open','team_room','aces__city__4 0')", [room])
+  await db.query(`insert into native_team_next_fixtures(room_id,revision,fixture) values ($1,$2,
+    '{"date":"2099-06-09","opponent":"Topspin Club","time":"18:00","timeZone":"America/Chicago"}')`, [room, revision])
+  const teammates = [captain, awaiting, replied, lateReply, muted, optedOut, blocked, removed, newlyJoined]
+  for (const [index, teammate] of teammates.entries()) {
+    await db.query('insert into profiles values ($1,$2)', [teammate, 'Player ' + index])
+    await db.query(`insert into team_profile_links values ($1,'Aces','City','4.0','accepted',null,'manual_invite',array[$2],$2)`,
+      [teammate, teammate === captain ? 'captain' : 'player'])
+    if (teammate !== newlyJoined) await db.query('insert into internal_conversation_participants values ($1,$2,$3)', [room, teammate, teammate === muted])
+  }
+  await db.query('insert into internal_notification_preferences values ($1,false)', [optedOut])
+  await db.query('insert into team_chat_blocks values ($1,$2)', [blocked, captain])
+  await db.query('insert into team_room_member_removals values ($1,$2)', [room, removed])
+  await db.query("insert into native_team_fixture_replies values ($1,$2,$3,$4,'maybe')", [room, replied, revision, id(80)])
+}, 30000)
+afterAll(async () => { await db.close() })
+
+it('sends once to reviewed teammates who still owe a reply and keeps their Updates private', async () => {
+  await db.exec('set role authenticated')
+  await expect(reminder()).rejects.toThrow(/permission denied/)
+  await db.exec('set role service_role')
+  await expect(reminder(awaiting)).resolves.toEqual({status:403})
+  await expect(reminder()).resolves.toEqual({status:200, alreadySent:false,
+    recipients:[{id:awaiting,name:'Player 1'}, {id:lateReply,name:'Player 3'}]})
+
+  await db.exec('reset role')
+  await db.query("insert into native_team_fixture_replies values ($1,$2,$3,$4,'out')", [room, lateReply, revision, id(81)])
+  await db.query('insert into internal_conversation_participants values ($1,$2,false)', [room, newlyJoined])
+  await db.exec('set role service_role')
+  const reviewed = [awaiting, lateReply, captain, replied, muted, optedOut, blocked, removed]
+  await expect(reminder(captain, reviewed, request)).resolves.toEqual({status:200,count:1})
+  await expect(reminder(captain, reviewed, request)).resolves.toEqual({status:200,count:1})
+  await expect(reminder(captain, [newlyJoined], retry)).resolves.toEqual({status:409})
+  await expect(reminder()).resolves.toEqual({status:200,alreadySent:true,recipients:[]})
+  await db.exec('reset role')
+  const alerts = await db.query('select recipient_profile_id, href from internal_notifications')
+  expect(alerts.rows).toEqual([{recipient_profile_id:awaiting,href}])
+  await db.exec('set role authenticated')
+  await db.query("select set_config('request.jwt.claim.sub',$1,false)", [replied])
+  expect((await db.query('select id from native_first_party_updates')).rows).toEqual([])
+  await db.query("select set_config('request.jwt.claim.sub',$1,false)", [awaiting])
+  expect((await db.query('select href from native_first_party_updates')).rows).toEqual([{href}])
+  await db.exec('reset role')
+  await db.query('update native_team_next_fixtures set revision=$1', [id(90)])
+  await db.exec('set role authenticated')
+  expect((await db.query('select href from native_first_party_updates')).rows).toEqual([])
+  await db.exec('reset role')
+})

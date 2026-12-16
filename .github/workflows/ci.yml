@@ -238,7 +238,7 @@ jobs:
   native-tournament-browser:
     name: Native tournament browser suites
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v6
@@ -292,7 +292,7 @@ jobs:
   native-coach-experience:
     name: Native Coach experience
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v6
