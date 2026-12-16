@@ -2527,6 +2527,81 @@ test('first-party captain creates a private team and opens its invite controls',
  expect(requests).not.toContain('captain-setup')
 })
 
+async function practicePhoneQuality(page:Page,info:TestInfo,dialogName:'Captain practices'|'Team practices'|'Create practice',state:string,width:number){
+ const dialog=page.getByRole('dialog',{name:dialogName,exact:true}),viewport=page.viewportSize()!,scroll=await dialog.evaluate(el=>el.scrollTop)
+ await page.setViewportSize({width,height:width===320?568:844})
+ try{for(const size of [16,22]){
+  const url=origin+`/__practice-quality-${state}-${width}-${size}.css`
+  await page.route(url,route=>route.fulfill({contentType:'text/css',body:`:root{font-size:${size}px!important}body{font-family:Arial,sans-serif!important}`}))
+  const text=await page.addStyleTag({url})
+  try{
+   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true)
+   expect(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true)
+   const dates=dialog.getByRole('group',{name:'Practice dates',exact:true})
+   if(await dates.count()){
+    const buttons=dates.getByRole('button'),rects=await buttons.evaluateAll(elements=>elements.map(el=>{const b=el.getBoundingClientRect();return {name:el.textContent,top:b.top,width:b.width,height:b.height,scroll:el.scrollWidth,client:el.clientWidth,fits:el.scrollWidth<=el.clientWidth}}))
+    expect(rects).toHaveLength(3)
+    expect(Math.max(...rects.map(r=>r.top))-Math.min(...rects.map(r=>r.top))).toBeLessThan(1)
+    expect(Math.max(...rects.map(r=>r.width))-Math.min(...rects.map(r=>r.width))).toBeLessThan(1)
+    for(const rect of rects){expect(rect.height).toBeGreaterThanOrEqual(48);expect(rect.fits,JSON.stringify(rect)).toBe(true)}
+    expect(await dates.locator('[aria-pressed=true]').evaluate(el=>getComputedStyle(el).backgroundImage)).not.toContain('156deg')
+   }
+   for(const empty of await dialog.locator('.captain-practice-empty,.player-practice-empty').all()){
+    await expect(empty).toHaveCSS('background-color','rgba(0, 0, 0, 0)');await expect(empty).toHaveCSS('background-image','none');await expect(empty).toHaveCSS('box-shadow','none')
+   }
+   const selectedRoster=dialog.locator('.captain-practice-roster-filters [aria-pressed=true]')
+   if(await selectedRoster.count()){
+    await expect(selectedRoster).toHaveCSS('border-top-style','solid');await expect(selectedRoster).toHaveCSS('border-top-width','1px')
+    expect(await selectedRoster.evaluate(el=>getComputedStyle(el).backgroundImage)).not.toContain('156deg')
+    expect(await selectedRoster.evaluate(el=>getComputedStyle(el).borderTopColor)).not.toBe('rgba(0, 0, 0, 0)')
+   }
+   for(const field of await dialog.locator('input:visible,select:visible,textarea:visible').all()){
+    const metrics=await field.evaluate(el=>{const box=el.getBoundingClientRect(),label=el.closest('label')?.getBoundingClientRect();return {font:parseFloat(getComputedStyle(el).fontSize),height:box.height,inside:Boolean(label&&box.left>=label.left&&box.right<=label.right)}})
+    expect(metrics.font).toBeGreaterThanOrEqual(16);expect(metrics.height).toBeGreaterThanOrEqual(44);expect(metrics.inside).toBe(true)
+   }
+   for(const button of await dialog.locator('button:visible,summary:visible').all()){
+    expect(await button.evaluate(el=>el.getBoundingClientRect().height)).toBeGreaterThanOrEqual(44)
+    expect(await button.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true)
+    await button.evaluate(el=>el.scrollIntoView({block:'center',inline:'nearest'}));await expect(button).toBeInViewport({ratio:1})
+   }
+   await dialog.evaluate(el=>{el.scrollTop=0})
+   await page.screenshot({path:info.outputPath(`practice-quality-${dialogName==='Captain practices'?'captain':dialogName==='Create practice'?'form':'player'}-${state}-${width}-${size}.png`)})
+  }finally{await text.evaluate(el=>{el.parentNode?.removeChild(el)})}
+ }}finally{await page.setViewportSize(viewport);await dialog.evaluate((el,value)=>{el.scrollTop=value},scroll)}
+}
+
+test.describe('Practice visual quality',{tag:coachPracticeNavigationTag},()=>{
+ for(const width of [320,390])test(`captain practices keep empty and scheduled views aligned at ${width}px`,async({page},info)=>{
+  await useFirstPartyNavigation(page)
+  await page.setViewportSize({width,height:844})
+  const open=async(posted=false)=>{
+   await page.goto(origin+'/?private-team-tools=captain&manual-team-schedule=1&captain-invites=1'+(posted?'&posted-practice=1':''))
+   await page.getByRole('navigation',{name:'Main navigation'}).getByRole('button',{name:/^Chats/}).click()
+   await page.getByRole('button',{name:/Baseline Aces.*Weekend Tennis/}).click()
+   await page.locator('.chat-room-options>summary').click();await page.locator('#chat-practices').click()
+  }
+  await open()
+  const practices=page.getByRole('dialog',{name:'Captain practices',exact:true})
+  for(const view of ['Upcoming','Earlier','Cancelled']){
+   await practices.getByRole('button',{name:view,exact:true}).click()
+   await practicePhoneQuality(page,info,'Captain practices',view.toLowerCase()+'-empty',width)
+  }
+  await expect(practices.locator('[data-web]')).toBeHidden()
+  await practices.getByText('More options',{exact:true}).click()
+  await expect(practices.getByRole('button',{name:'Open practice tools on website',exact:true})).toBeVisible()
+  await practices.getByText('More options',{exact:true}).click()
+  await expect(practices.getByRole('button',{name:'Refresh practices',exact:true})).toBeVisible()
+  await open(true)
+  await practicePhoneQuality(page,info,'Captain practices','scheduled',width)
+  await practices.getByRole('button',{name:/^Open practice/}).click()
+  await practicePhoneQuality(page,info,'Captain practices','sign-ups',width)
+  const before=await requestCount(page)
+  await practices.getByRole('button',{name:'Back to chat',exact:true}).click()
+  await expect(practices).toHaveCount(0)
+  expect(await requestCount(page)).toBe(before)
+ })
+})
+
 for(const width of [320,390])test(`first-party captain can create and post a practice RSVP list and update their team chat icon at ${width}px`,async({page},info)=>{
  test.setTimeout(45_000)
  await useFirstPartyNavigation(page)
@@ -2550,10 +2625,11 @@ for(const width of [320,390])test(`first-party captain can create and post a pra
  await page.locator('#chat-practices').click()
  const practices=page.getByRole('dialog',{name:'Captain practices',exact:true})
  const createPractice=practices.getByRole('button',{name:'Create practice',exact:true})
- await expect(practices.getByText('No upcoming practices. Create one to start collecting RSVPs.')).toBeVisible()
+ await expect(practices.getByRole('heading',{name:'No upcoming practices',exact:true})).toBeVisible()
  await expect(createPractice).toBeInViewport()
  await createPractice.click()
  const create=page.getByRole('dialog',{name:'Create practice',exact:true})
+ await practicePhoneQuality(page,info,'Create practice','create',width)
  await create.getByLabel('Date').fill('2030-06-09')
  await create.getByLabel('Start time').fill('18:00')
  await create.getByLabel('End time').fill('19:30')
@@ -2593,7 +2669,7 @@ for(const width of [320,390])test(`first-party captain can create and post a pra
  await expect(createPractice).toBeInViewport()
  expect(await practices.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true)
  await practices.getByRole('button',{name:'Earlier',exact:true}).click()
- await expect(practices.getByText('No earlier practices.',{exact:true})).toBeVisible()
+ await expect(practices.getByRole('heading',{name:'No earlier practices',exact:true})).toBeVisible()
  await practices.getByRole('button',{name:'Upcoming',exact:true}).click()
  await awaiting(2).click()
  await expect(practices.getByRole('heading',{name:'Baseline Aces practice',exact:true})).toBeVisible()
@@ -2768,7 +2844,7 @@ test('first-party captain can remind a teammate who opens the RSVP from Updates'
  await expect(player.getByRole('status')).toContainText('Your RSVP is saved')
 })
 
-test('first-party teammate can open practices from Chats',async({page})=>{
+test('first-party teammate can open practices from Chats',async({page},info)=>{
  await useFirstPartyNavigation(page)
  await page.goto(origin+'/?private-team-tools=player')
  await page.getByRole('navigation',{name:'Main navigation'}).getByRole('button',{name:/^Chats/}).click()
@@ -2777,6 +2853,11 @@ test('first-party teammate can open practices from Chats',async({page})=>{
  await expect(page.locator('#chat-team-icon')).toHaveCount(0)
  await page.locator('#chat-practices').click()
  await expect(page.getByRole('dialog',{name:'Team practices',exact:true})).toContainText('Weekend Tennis')
+ const practices=page.getByRole('dialog',{name:'Team practices',exact:true})
+ for(const width of [320,390])for(const view of ['Upcoming','Earlier','Cancelled']){
+  await practices.getByRole('button',{name:view,exact:true}).click()
+  await practicePhoneQuality(page,info,'Team practices',view.toLowerCase()+'-empty',width)
+ }
 })
 
 test('first-party captain chat setup gives the next action without checking until asked',async({page})=>{

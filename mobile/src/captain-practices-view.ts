@@ -20,10 +20,10 @@ import websiteUi from '../generated/website-ui.json'
 import {practiceChangeTeamNote,matchingPracticeUpdateNote,practiceUpdateFollowupHtml,type PracticeUpdateSeed} from './practice-change-review'
 const labels={in:'In',out:'Out',maybe:'Maybe',unanswered:'No reply',waitlist:'Waitlist'}
 type PracticeDateView='upcoming'|'earlier'|'cancelled'
-const emptyPractices:Record<PracticeDateView,string>={
- upcoming:'No upcoming practices. Create one to start collecting RSVPs.',
- earlier:'No earlier practices.',
- cancelled:'No cancelled practices.',
+const emptyPractices:Record<PracticeDateView,{title:string;detail:string}>={
+ upcoming:{title:'No upcoming practices',detail:'Choose a time and court, then share your sign-up list in chat.'},
+ earlier:{title:'No earlier practices',detail:'Past and completed sessions will appear here.'},
+ cancelled:{title:'No cancelled practices',detail:'Cancelled sessions stay here for your team to check.'},
 }
 const practiceStatus={proposed:'Proposed',confirmed:'Scheduled',cancelled:'Cancelled',completed:'Completed'}
 
@@ -59,7 +59,7 @@ function practiceList(practices:NativePractice[],view:PracticeDateView,more:bool
   <button type="button" class="secondary" data-view="earlier" aria-pressed="${view==='earlier'}">Earlier</button>
   <button type="button" class="secondary" data-view="cancelled" aria-pressed="${view==='cancelled'}">Cancelled</button>
  </div>
- ${practices.length?`<ul class="captain-practice-list" role="list" aria-label="${view==='upcoming'?'Upcoming':view==='earlier'?'Earlier':'Cancelled'} practices">${practices.map((p,index)=>practiceCard(p,view==='upcoming'&&index===0)).join('')}</ul>`:`<section class="captain-practice-empty"><span aria-hidden="true">${websiteUi.icons.calendar}</span><p>${emptyPractices[view]}</p></section>`}
+ ${practices.length?`<ul class="captain-practice-list" role="list" aria-label="${view==='upcoming'?'Upcoming':view==='earlier'?'Earlier':'Cancelled'} practices">${practices.map((p,index)=>practiceCard(p,view==='upcoming'&&index===0)).join('')}</ul>`:`<section class="captain-practice-empty"><h2>${emptyPractices[view].title}</h2><p>${emptyPractices[view].detail}</p></section>`}
  ${more?'<p>Showing the latest 40 saved practices.</p>':''}`
 }
 
@@ -131,7 +131,8 @@ export function openCaptainPractices(client:SupabaseClient,owner:string,scope:Te
  if(leaving)dialog.innerHTML='<h1 tabindex="-1">Leave this confirmation?</h1><p>The change may already be saved. Refresh this practice before applying it again. Pending changes stay only while this screen remains open.</p><button type="button" data-keep>Keep change</button><button type="button" class="secondary" data-discard>Discard and refresh</button>';
  else if(pending)dialog.innerHTML=`<h1 tabindex="-1">${pending.confirmed?'Confirm this spot?':'Remove this confirmation?'}</h1><h2>${html(pending.person.name)}</h2><p>${html(formatCaptainPracticeDate(pending.practice.date))} · ${html(pending.practice.title)}</p><p>${pending.confirmed?'This makes the spot captain-confirmed. It can change who appears within capacity and on the waitlist.':'This removes the captain confirmation. The player keeps their In RSVP; capacity and waitlist placement will be recalculated.'} No message or reminder is sent. If you leave the app during a save, review the current practice before applying the change again.</p>${pending.confirmed&&pending.practice.capacity!==null&&pending.practice.roster.filter(x=>x.response==='in'&&x.confirmedAt).length>=pending.practice.capacity?'<p role="alert">This confirmation will exceed the listed capacity.</p>':''}<p role="status">${html(notice)}</p><button type="button" data-save ${busy||conflict?'disabled':''}>${busy?'Working...':attempted?'Retry same change':'Save confirmation'}</button>${attempted?`<button type="button" class="secondary" data-check ${busy?'disabled':''}>Check current practice</button>`:''}<button type="button" class="secondary" data-cancel ${busy?'disabled':''}>${attempted?'Discard and refresh':'Cancel change'}</button><button type="button" class="secondary" data-close ${busy?'disabled':''}>Close practices</button>`;
  else dialog.innerHTML=`<div class="captain-practice-header">
- <div class="captain-practice-heading"><span aria-hidden="true">${websiteUi.icons.calendar}</span><h1 tabindex="-1">Captain practices</h1></div>
+ <div class="captain-practice-heading"><span aria-hidden="true">${websiteUi.icons.calendar}</span><h1 tabindex="-1">Practices</h1></div>
+ <button type="button" class="secondary captain-practice-refresh" data-refresh aria-label="Refresh practices" ${busy?'disabled':''}>Refresh</button>
  <p>${html([scope.teamName,teamLeagueLabel(scope),scope.flight].filter(Boolean).join(' · '))}</p>
  ${!p?`<button type="button" data-create ${busy?'disabled':''}>Create practice</button>`:''}
  </div>${busy?'<p role="status">Loading practices...</p>':error?'<p role="alert">Practices could not be loaded. Try refreshing the list.</p>':p?`<button type="button" class="secondary" data-back>Back to practices</button>
@@ -150,7 +151,7 @@ export function openCaptainPractices(client:SupabaseClient,owner:string,scope:Te
      (p.status==='proposed'||p.status==='confirmed')&&p.roster.some(person=>person.response==='unanswered')
      ?'<button type="button" data-remind-players>Remind players</button>':''}
   ${practiceRosterHtml(p)}
- </div>${practiceTools(p,scope)}`:data?practiceList(practices,view,data.more):''}<p role="status">${html(notice)}</p>${p?`<button type="button" data-create ${busy?'disabled':''}>Create practice</button>`:''}<button type="button" class="secondary" data-refresh ${busy?'disabled':''}>Refresh practices</button><button type="button" class="secondary" data-web ${busy?'disabled':''}>More practice tools on website</button><button type="button" class="secondary" data-close ${busy?'disabled':''}>${html(backLabel)}</button>`;
+ </div>${practiceTools(p,scope)}`:data?practiceList(practices,view,data.more):''}<p role="status">${html(notice)}</p>${p?`<button type="button" data-create ${busy?'disabled':''}>Create practice</button>`:''}<details class="captain-practice-more"><summary>More options</summary><button type="button" class="secondary" data-web ${busy?'disabled':''}>Open practice tools on website</button></details><button type="button" class="secondary" data-close ${busy?'disabled':''}>${html(backLabel)}</button>`;
  dialog.querySelector<HTMLButtonElement>('[data-captain-schedule-ack]')?.addEventListener('click',click=>{if(!p||busy||!active()||acknowledgement?.isOpen())return;acknowledgement=openScheduleAcknowledgement(client,owner,'practice',p.id,active,operationsSend,click.currentTarget as HTMLButtonElement,undefined,{returnLabel:'Back to practice'})})
  dialog.querySelector('[data-review-practice-update]')?.addEventListener('click',()=>{
   if(!p||busy||!active()||editor?.isOpen())return

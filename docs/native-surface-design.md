@@ -151,3 +151,17 @@ the ordinary field border must not override that validation feedback.
 Keep defaults, participant-only corrections, retries and explicit chat drafts
 distinct; decorative states must not imply a score is approved or published.
 Evidence: `output/team-results-premium-20261215/`.
+
+Practice empty states must stay on the sheet, with no square filled panel or
+inherited shadow. The shared parity rule `section:not(.website-ui section)`
+can override a single empty-state class; use the owning dialog and section
+class together. Check the rendered background, image and shadow rather than
+assuming a transparent declaration wins. Upcoming/Earlier/Cancelled remain
+three equal, aligned targets at 320/390px and standard/enlarged text sizes.
+Use a quiet royal selection with a lime edge, without repeating the court
+inlay inside filters. Keep Refresh in the heading, Create practice prominent,
+and website-only utilities under More options. Creation and sign-up sheets
+share this typography and spacing; roster filters use the same state cues.
+Cover captain/player empty states, creation, saved practice and sign-ups in
+visual checks before describing the practice journey as reviewed. Evidence:
+`output/practice-chat-quality-20261215/`.

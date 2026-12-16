@@ -23,6 +23,42 @@ TenAceIQ uses Vercel Git deployments and GitHub Actions checks.
 
 Treat the visual finish as part of each enhancement. Use the shared navy, royal blue, white and lime tokens, approved feature icons and canonical brand assets. Keep typography, radius, spacing and controls consistent while choosing tennis details for the task: scoreboards for records, fine sideline accents for schedules, a restrained net detail for draws and quiet surfaces for forms. Reserve the court inlay for selected navigation and featured actions; do not apply the same watermark to every card. Lime identifies selected or recorded active states and important next actions; ordinary containers use the shared muted border. See [Native surface design](native-surface-design.md).
 
+### Prepared: practice visual consistency and simpler chat actions
+
+Fixed the captain practice empty state's square filled panel. The generic
+section parity selector had higher specificity than the old empty-state
+class; scoped styles now keep captain/player empty states transparent and
+shadow-free. Three equal date filters retain 48px targets and fit large text.
+The heading is Practices, Refresh stays beside it, and website-only tools sit
+under More options. Create practice and sign-up sheets share the same navy
+finish, smaller headings, readable fields and quiet context. Court inlays are
+removed from practice cards and roster filters; actual statuses remain.
+
+The regression checks inspect empty-state background/image/shadow, filter
+alignment/equal widths, selected-state cues, reachable controls and fields of
+at least 16px. Two focused visual cases use the existing coach/practice lane
+instead of expanding the long create/icon journey beyond its 45-second limit.
+No new CI job, worker, retry or deadline is added. Data contracts, access,
+confirmation/RSVP semantics, requests, API/schema and approved artwork remain.
+
+The final phone candidate passed 42 Chromium/WebKit executions, covering
+320/390px layouts and standard/enlarged text, with 72 saved previews. The
+broader practice cases also check copying, editing, current details,
+cancellation, reminders and return-to-chat behavior. A smaller primary-button
+font caught by enlarged-text regression was corrected before final checks.
+The packaged native files retain all 369 previous release markers and add
+14 practice presentation checks; only application presentation and the
+premium stylesheet change in the 17-file native payload.
+
+Full local verification passed: lint, project typecheck, 7,198 tests across
+1,186 files, extension syntax and the production Next build. No build retry
+was needed. Saved source and native hashes match the verified candidate.
+
+Prepared for the next native release; **402** remains the latest delivered
+TestFlight build. Apple's review submission is unchanged. Native release
+gates and signed-package checks remain required before upload. Evidence and
+the bounded visual review are in `output/practice-chat-quality-20261215/`.
+
 ### Prepared: team results and score entry
 
 Team results now shares Match Day's navy sheet, approved feature icon and
