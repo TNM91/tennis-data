@@ -59,7 +59,7 @@ export function registerFirstPracticeCases(firstParty:(page:Page)=>Promise<void>
   await view.getByRole('button',{name:'Save RSVP',exact:true}).click()
   await expect(view).toContainText('Your RSVP is saved. In.')
   await page.evaluate(()=>(window as unknown as Journey).chatUnreadFixture.emit())
-  await view.getByRole('button',{name:'Back to team',exact:true}).click()
+  await view.getByRole('button',{name:'Back to chat',exact:true}).click()
   await expect(practices).toBeFocused()
   await expect(message).toHaveValue('Looking forward to my first practice!')
   const result=await page.evaluate(()=>{

@@ -2144,6 +2144,7 @@ test('first-party Calendar and Next match open the latest team venue in Apple Ma
  const next=page.getByRole('dialog',{name:'Next match',exact:true})
  const nextMaps=next.getByRole('button',mapsName)
  await expect(nextMaps).toBeVisible()
+ await expect(next.getByRole('heading',{name:'Can you play?',exact:true})).toBeFocused()
  await expect(next.getByRole('heading',{name:'Can you play?',exact:true})).toBeInViewport()
  expect(await next.getByRole('button',{name:'Maybe',exact:true}).evaluate(button=>{
   const label=document.createRange()
