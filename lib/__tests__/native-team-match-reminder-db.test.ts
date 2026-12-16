@@ -8,12 +8,21 @@ const [captain, awaiting, replied, lateReply, muted, optedOut, blocked, removed,
   Array.from({length:13}, (_, index) => id(index + 1))
 const scope = {teamName: 'Aces', leagueName: 'City', flight: '4.0'}
 const href = '/team-room?' + matchReminderQuery(scope, revision)
+const lineupVersion = id(30)
+const assignmentHref = '/team-room?' + matchReminderQuery(scope, revision, lineupVersion)
 const db = new PGlite()
 
 async function reminder(actor = captain, recipients: string[] | null = null, operation: string | null = null) {
   return (await db.query<{result: unknown}>(
     "select native_team_match_reminder($1,$2,'Aces','City','4.0',$3,$4,$5,$6) result",
     [actor, room, revision, href, operation, recipients],
+  )).rows[0].result
+}
+
+async function assignmentReminder(actor = captain, version = lineupVersion, recipients: string[] | null = null, operation: string | null = null) {
+  return (await db.query<{result: unknown}>(
+    "select native_team_assignment_reminder($1,$2,'Aces','City','4.0',$3,$4,$5,$6,$7) result",
+    [actor, room, revision, version, '/team-room?' + matchReminderQuery(scope, revision, version), operation, recipients],
   )).rows[0].result
 }
 
@@ -47,6 +56,17 @@ beforeAll(async () => {
   for (const migration of ['20261110000700_native_team_next_fixtures.sql','20261216000100_native_team_match_reminders.sql']) {
     await db.exec(readFileSync('supabase/migrations/' + migration, 'utf8'))
   }
+  await db.exec(`
+    alter table native_team_next_fixtures add column published_lineup jsonb;
+    create table native_team_lineup_replies (
+      room_id uuid not null references native_team_next_fixtures(room_id) on delete cascade,
+      profile_id uuid not null references profiles(id) on delete cascade,
+      fixture_revision uuid not null, lineup_version uuid not null, operation_id uuid not null,
+      choice text not null check (choice in ('confirmed', 'needs_change')),
+      primary key (room_id, profile_id)
+    );
+  `)
+  await db.exec(readFileSync('supabase/migrations/20261216000200_native_team_assignment_reminders.sql', 'utf8'))
   await db.query("insert into internal_conversations values ($1,'open','team_room','aces__city__4 0')", [room])
   await db.query(`insert into native_team_next_fixtures(room_id,revision,fixture) values ($1,$2,
     '{"date":"2099-06-09","opponent":"Topspin Club","time":"18:00","timeZone":"America/Chicago"}')`, [room, revision])
@@ -93,5 +113,50 @@ it('sends once to reviewed teammates who still owe a reply and keeps their Updat
   await db.query('update native_team_next_fixtures set revision=$1', [id(90)])
   await db.exec('set role authenticated')
   expect((await db.query('select href from native_first_party_updates')).rows).toEqual([])
+  await db.exec('reset role')
+})
+
+it('reminds the reviewed unconfirmed players for one published lineup and retains an honest link after republishing', async () => {
+  const changedVersion = id(31)
+  const publication = (version: string) => JSON.stringify({version, names: Object.fromEntries(
+    [captain, awaiting, replied, lateReply, muted, optedOut, blocked, removed].map((player, index) => [player, 'Player ' + index]),
+  )})
+  await db.query('update native_team_next_fixtures set revision=$1, published_lineup=$2', [revision, publication(lineupVersion)])
+  await db.exec('set role authenticated')
+  await expect(assignmentReminder()).rejects.toThrow(/permission denied/)
+  await db.exec('set role service_role')
+  await expect(assignmentReminder(awaiting)).resolves.toEqual({status:403})
+  await expect(assignmentReminder(captain, changedVersion)).resolves.toEqual({status:409})
+  await expect(assignmentReminder()).resolves.toEqual({status:200,alreadySent:false,recipients:[
+    {id:awaiting,name:'Player 1'}, {id:replied,name:'Player 2'},
+  ]})
+
+  await db.exec('reset role')
+  await db.query("insert into native_team_lineup_replies values ($1,$2,$3,$4,$5,'confirmed')",
+    [room, replied, revision, lineupVersion, id(40)])
+  await db.exec('set role service_role')
+  const reviewed = [awaiting, replied, lateReply, captain, newlyJoined]
+  await expect(assignmentReminder(captain, lineupVersion, reviewed, request)).resolves.toEqual({status:200,count:1})
+  await expect(assignmentReminder(captain, lineupVersion, reviewed, request)).resolves.toEqual({status:200,count:1})
+  await expect(assignmentReminder(captain, lineupVersion, reviewed, retry)).resolves.toEqual({status:409})
+  await expect(assignmentReminder()).resolves.toEqual({status:200,alreadySent:true,recipients:[]})
+
+  await db.exec('reset role')
+  expect((await db.query("select recipient_profile_id,href from internal_notifications where title='Court assignment reminder'")).rows)
+    .toEqual([{recipient_profile_id:awaiting,href:assignmentHref}])
+  await db.query('update native_team_next_fixtures set published_lineup=$1', [publication(changedVersion)])
+  await db.exec('set role service_role')
+  await expect(assignmentReminder()).resolves.toEqual({status:409})
+  await expect(assignmentReminder(captain, changedVersion)).resolves.toMatchObject({status:200,alreadySent:false})
+  await db.exec('set role authenticated')
+  await db.query("select set_config('request.jwt.claim.sub',$1,false)", [replied])
+  expect((await db.query("select href from native_first_party_updates where title='Court assignment reminder'")).rows).toEqual([])
+  await db.query("select set_config('request.jwt.claim.sub',$1,false)", [awaiting])
+  expect((await db.query("select href from native_first_party_updates where title='Court assignment reminder'")).rows)
+    .toEqual([{href:assignmentHref}])
+  await db.exec('reset role')
+  await db.query('update native_team_next_fixtures set revision=$1', [id(91)])
+  await db.exec('set role authenticated')
+  expect((await db.query("select href from native_first_party_updates where title='Court assignment reminder'")).rows).toEqual([])
   await db.exec('reset role')
 })
