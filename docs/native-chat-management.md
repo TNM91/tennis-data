@@ -27,6 +27,27 @@ the local view and cannot restore departed or revoked server access. A hidden
 team's rooms inherit its hidden state. Stable private-team identifiers preserve
 visibility when display names change.
 
+## Release preflight: readable practice filters
+
+The full release matrix caught practice date and roster filters rendering below
+the player's selected text size. Both now use at least the root text size.
+Upcoming, Earlier and Cancelled stay in one equal-width row at ordinary phone
+text sizes; a text-relative container query gives each a full-width row when
+larger text needs more room. This prevents the former uneven two-plus-one wrap
+without shrinking or clipping labels. Selection and 48px targets are retained.
+
+The existing phone quality checks now verify readable filter text, equal
+control dimensions and the intentional larger-text reflow. Reminder, travel,
+creation, sign-up and chat-return checks use the rebuilt native bundle. The
+Ubuntu CI helper also comments out only the runner's optional Noble Microsoft
+product feed, which returned 403 before browser tests; official Ubuntu sources,
+keyrings and APT signature verification remain intact.
+
+Evidence: `output/chat-polish-testflight-403-20261215/`. The first candidate's
+CI failure is retained; the corrected candidate requires all release gates
+before signing. TestFlight 402 remains the latest delivered build until that
+release completes. Apple's selected public-review build is unchanged.
+
 ## Prepared: one native membership path
 
 The latest prepared first-party native player/group settings use Manage chat

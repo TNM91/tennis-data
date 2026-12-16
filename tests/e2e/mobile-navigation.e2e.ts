@@ -2596,11 +2596,13 @@ async function practicePhoneQuality(page:Page,info:TestInfo,dialogName:'Captain 
    expect(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true)
    const dates=dialog.getByRole('group',{name:'Practice dates',exact:true})
    if(await dates.count()){
-    const buttons=dates.getByRole('button'),rects=await buttons.evaluateAll(elements=>elements.map(el=>{const b=el.getBoundingClientRect();return {name:el.textContent,top:b.top,width:b.width,height:b.height,scroll:el.scrollWidth,client:el.clientWidth,fits:el.scrollWidth<=el.clientWidth}}))
+    const buttons=dates.getByRole('button'),rects=await buttons.evaluateAll(elements=>elements.map(el=>{const b=el.getBoundingClientRect();return {name:el.textContent,top:b.top,width:b.width,height:b.height,font:parseFloat(getComputedStyle(el).fontSize),scroll:el.scrollWidth,client:el.clientWidth,fits:el.scrollWidth<=el.clientWidth}}))
     expect(rects).toHaveLength(3)
-    expect(Math.max(...rects.map(r=>r.top))-Math.min(...rects.map(r=>r.top))).toBeLessThan(1)
+    if(size===16)expect(Math.max(...rects.map(r=>r.top))-Math.min(...rects.map(r=>r.top))).toBeLessThan(1)
+    else for(let index=1;index<rects.length;index++)expect(rects[index].top).toBeGreaterThanOrEqual(rects[index-1].top+rects[index-1].height)
     expect(Math.max(...rects.map(r=>r.width))-Math.min(...rects.map(r=>r.width))).toBeLessThan(1)
-    for(const rect of rects){expect(rect.height).toBeGreaterThanOrEqual(48);expect(rect.fits,JSON.stringify(rect)).toBe(true)}
+    expect(Math.max(...rects.map(r=>r.height))-Math.min(...rects.map(r=>r.height))).toBeLessThan(1)
+    for(const rect of rects){expect(rect.font).toBeGreaterThanOrEqual(size);expect(rect.height).toBeGreaterThanOrEqual(48);expect(rect.fits,JSON.stringify(rect)).toBe(true)}
     expect(await dates.locator('[aria-pressed=true]').evaluate(el=>getComputedStyle(el).backgroundImage)).not.toContain('156deg')
    }
    for(const empty of await dialog.locator('.captain-practice-empty,.player-practice-empty').all()){

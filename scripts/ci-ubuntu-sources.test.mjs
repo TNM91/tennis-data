@@ -1,6 +1,18 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {ubuntuArchives,ubuntuSourceText,reachableUbuntuArchive} from './ci-ubuntu-sources.mjs'
+import {ubuntuArchives,ubuntuSourceText,reachableUbuntuArchive,browserOptionalSourceText} from './ci-ubuntu-sources.mjs'
+
+test('browser CI disables only the optional Noble Microsoft product feed, idempotently',()=>{
+ const source='deb [arch=amd64,arm64 signed-by=/usr/share/keyrings/microsoft-prod.gpg] https://packages.microsoft.com/ubuntu/24.04/prod noble main\r\n'
+ const result=browserOptionalSourceText(source)
+ assert.equal(result,'# Browser CI: '+source)
+ assert.equal(browserOptionalSourceText(result),result)
+})
+
+test('browser CI preserves Ubuntu signature configuration and unrelated or lookalike feeds',()=>{
+ const source='URIs: https://archive.ubuntu.com/ubuntu\nSigned-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg\ndeb https://packages.microsoft.com/ubuntu/22.04/prod jammy main\ndeb https://packages.microsoft.com.example/ubuntu/24.04/prod noble main\n# deb https://packages.microsoft.com/ubuntu/24.04/prod noble main\ndeb https://packages.microsoft.com/ubuntu/24.04/prod-other noble main\n'
+ assert.equal(browserOptionalSourceText(source),source)
+})
 
 test('normalizes Ubuntu mirrors while retaining signatures and unrelated sources',()=>{
  const source='URIs: http://azure.archive.ubuntu.com/ubuntu https://security.ubuntu.com/ubuntu\nSuites: noble noble-updates noble-backports noble-security\nSigned-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg\nhttps://packages.microsoft.com/ubuntu/24.04/prod\n'

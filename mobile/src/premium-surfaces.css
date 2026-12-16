@@ -5055,9 +5055,12 @@ body.native-chat-conversation .chat-room-options-panel {
 .captain-practice-dialog .captain-practice-header>p { grid-column:1 / -1;margin:0;color:var(--premium-copy);font-size:.8125rem;line-height:1.6;overflow-wrap:anywhere; }
 .captain-practice-dialog .captain-practice-header>button[data-create] { grid-column:1 / -1;inline-size:100%;min-block-size:48px;margin:0;padding:12px;font-size:.875rem;line-height:1.5; }
 .captain-practice-dialog button.captain-practice-refresh[data-refresh] { align-self:center;inline-size:auto;min-block-size:44px;margin:0;padding:8px 6px;border-color:transparent;background:transparent;box-shadow:none;color:var(--premium-ice);font-size:.75rem;line-height:1.5; }
-:is(.captain-practice-dialog,.player-practice-dialog) [aria-label="Practice dates"] { display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;margin:0 0 18px;padding:4px;border:1px solid #668ab030;border-radius:16px;background:#04102280; }
-:is(.captain-practice-dialog,.player-practice-dialog) [aria-label="Practice dates"]>button.secondary { box-sizing:border-box;inline-size:100%;min-inline-size:0;min-block-size:48px;margin:0;padding:10px 0;border:1px solid transparent;border-radius:12px;background:transparent;box-shadow:none;color:var(--premium-copy);font-size:.75rem;line-height:1.5;font-weight:500;white-space:nowrap; }
+:is(.captain-practice-dialog,.player-practice-dialog) [aria-label="Practice dates"] { container:practice-dates / inline-size;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;margin:0 0 18px;padding:4px;border:1px solid #668ab030;border-radius:16px;background:#04102280;font-size:1rem; }
+:is(.captain-practice-dialog,.player-practice-dialog) [aria-label="Practice dates"]>button.secondary { box-sizing:border-box;inline-size:100%;min-inline-size:0;min-block-size:48px;margin:0;padding:10px 0;border:1px solid transparent;border-radius:12px;background:transparent;box-shadow:none;color:var(--premium-copy);font-size:1rem;line-height:1.5;font-weight:500;white-space:normal; }
 :is(.captain-practice-dialog,.player-practice-dialog) [aria-label="Practice dates"]>button[aria-pressed=true] { border-color:#b5eb4680;background:linear-gradient(150deg,#244774,#152e50);color:var(--premium-white);box-shadow:inset 0 1px #e7f2ff1c; }
+@container practice-dates (inline-size < 15em) {
+ :is(.captain-practice-dialog,.player-practice-dialog) [aria-label="Practice dates"]>button.secondary { grid-column:1 / -1; }
+}
 .captain-practice-dialog section.captain-practice-empty,.player-practice-dialog section.player-practice-empty { min-inline-size:0;margin:20px 0;padding:8px 0 8px 14px;border:0;border-inline-start:2px solid #8eb5e24d;border-radius:0;background:transparent;box-shadow:none; }
 :is(.captain-practice-dialog .captain-practice-empty,.player-practice-dialog .player-practice-empty)>h2 { margin:0 0 8px;color:var(--premium-white);font-size:1rem;line-height:1.5;letter-spacing:-.01em; }
 :is(.captain-practice-dialog .captain-practice-empty,.player-practice-dialog .player-practice-empty)>p { margin:0;color:var(--premium-copy);font-size:.8125rem;line-height:1.6; }
@@ -5071,7 +5074,7 @@ body.native-chat-conversation .chat-room-options-panel {
 .captain-practice-dialog .captain-practice-card,.captain-practice-dialog section.captain-practice-session { border-color:#668ab04d;border-inline-start:2px solid var(--premium-ice);background:var(--premium-record-surface);box-shadow:inset 0 1px #e7f2ff0d; }
 .captain-practice-dialog .captain-practice-session h2 { font-size:1.125rem;line-height:1.4; }
 .captain-practice-dialog .captain-practice-roster-filters { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;margin:0 0 14px;padding:4px;border:1px solid #668ab030;border-radius:16px;background:#04102280; }
-.captain-practice-dialog .captain-practice-roster-filters button { min-block-size:48px;margin:0;padding:10px 4px;border:1px solid transparent;border-radius:12px;background:transparent;box-shadow:none;color:var(--premium-copy);font-size:.8125rem;font-weight:500;line-height:1.5; }
+.captain-practice-dialog .captain-practice-roster-filters button { min-block-size:48px;margin:0;padding:10px 4px;border:1px solid transparent;border-radius:12px;background:transparent;box-shadow:none;color:var(--premium-copy);font-size:1rem;font-weight:500;line-height:1.5; }
 .captain-practice-dialog .captain-practice-roster-filters button[aria-pressed=true] { border-color:#b5eb4680;background:linear-gradient(150deg,#244774,#152e50);color:var(--premium-white); }
 .practice-form-dialog.practice-occurrence-dialog h1 { margin:0;color:var(--premium-white);font-size:1.375rem;line-height:1.3; }
 .practice-form-dialog .practice-occurrence-heading { gap:10px;margin:0 0 18px; }

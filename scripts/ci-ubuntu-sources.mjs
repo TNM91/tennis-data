@@ -10,6 +10,12 @@ export function ubuntuSourceText(text,archive){
  return text.replace(/https?:\/\/(?:(?:azure|(?:[a-z0-9-]+\.)?ec2)\.archive|archive|security)\.ubuntu\.com\/ubuntu(?=[\s/]|$)/g,archive)
 }
 
+export function browserOptionalSourceText(text){
+ // Playwright's Ubuntu dependencies do not use this preinstalled runner feed.
+ // A transient 403 from it must not prevent APT from using signed Ubuntu packages.
+ return text.replace(/^([ \t]*)(deb(?:-src)?[ \t]+(?:\[[^\]\r\n]*\][ \t]+)?https:\/\/packages\.microsoft\.com\/ubuntu\/24\.04\/prod\/?[ \t]+[^\r\n]*)/gm,'$1# Browser CI: $2')
+}
+
 export async function reachableUbuntuArchive(probe){
  for(const archive of ubuntuArchives){
   try{if(await probe(archive+'/dists/noble/InRelease'))return archive}catch{/* Try the next official archive once. */}
@@ -31,6 +37,11 @@ async function main(){
   else if(after.includes(archive))found=true
  }
  if(!found)throw new Error('No supported Ubuntu package source was found')
+ const optionalFile='/etc/apt/sources.list.d/microsoft-prod.list'
+ if(fs.existsSync(optionalFile)){
+  const before=fs.readFileSync(optionalFile,'utf8'),after=browserOptionalSourceText(before)
+  if(before!==after)execFileSync('sudo',['tee',optionalFile],{input:after,stdio:['pipe','ignore','inherit']})
+ }
  // This checks connectivity only. APT still verifies the signed release and package hashes.
  console.log('Browser dependencies use official Ubuntu archive: '+archive)
 }
