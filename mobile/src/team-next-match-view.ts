@@ -22,6 +22,7 @@ import {lineupSwapContext,lineupSwapReviewHtml,swapLineupPlayers,type LineupSwap
 import {privateCourtReviewNavigationHtml,privateLineupReview,privateLineupReviewHtml} from './team-lineup-private-review'
 import {captainMatchStatus} from './captain-match-status'
 import {playerAssignmentSnapshot,playerAssignmentChanges,playerAssignmentUpdateHtml,type PlayerAssignmentUpdate} from './player-assignment-review'
+import {matchReplyRosterHtml,setMatchRosterFilter,type MatchRosterFilter} from './team-match-availability'
 import './team-match-readiness.css'
 import websiteUi from '../generated/website-ui.json'
 
@@ -41,29 +42,6 @@ export function teamNextMatchHtml(match:ReviewedNextMatch){
 const matchSlot=(match:ReviewedNextMatch)=>[
  formatCalendarDay(match.date,false),nextMatchTime(match)||'Time to be confirmed',match.facility||'Court to be confirmed',
 ].join(' · ')
-
-function matchReplyRosterHtml(replies:TeamMatchReplies,expanded:boolean,canRemind:boolean){
- if(!replies.team)return ''
- const totals={in:0,maybe:0,out:0}
- for(const reply of replies.team)totals[reply.choice]++
- const counts:[number,string][]=Object.entries(teamReplyLabels).map(([choice,label])=>[totals[choice as keyof typeof totals],label])
- if(replies.awaiting)counts.push([replies.awaiting.length,'Awaiting'])
- const rows=[
-  ...(replies.awaiting??[]).map(name=>({name,status:'Awaiting reply'})),
-  ...replies.team.map(({name,choice})=>({name,status:teamReplyLabels[choice]})),
- ]
- return `<div class="team-match-reply-roster">
-  <h4>Team availability</h4>
-  <ul class="team-match-reply-counts" role="list" aria-label="Team availability totals">${counts.map(([count,label])=>
-   `<li><strong>${count}</strong> <span>${label}</span></li>`).join('')}</ul>
-  ${replies.rosterComplete===false?'<p>Counts cover the teammates shown here.</p>':''}
-  <details data-match-reply-roster ${expanded?'open':''}><summary>View teammates</summary>
-   ${rows.length?`<ul role="list" aria-label="Teammate availability">${rows.map(({name,status})=>
-    `<li><strong>${html(name)}</strong><span>${status}</span></li>`).join('')}</ul>`:'<p>Teammate availability will appear here.</p>'}
-  </details>
-  ${canRemind?'<button type="button" class="secondary" data-draft-match-reminder>Draft team reminder</button>':''}
- </div>`
-}
 
 function matchRepliesHtml(replies:TeamMatchReplies,busy:boolean,pending:boolean,expanded:boolean,canRemind:boolean){
  const choices=Object.entries(teamReplyLabels)
@@ -101,6 +79,7 @@ export function openTeamNextMatch(client:SupabaseClient,owner:string,room:TeamMa
  let previousSlot:ReviewedNextMatch|null=null
  let scheduleAnnouncement:{revision:string;previous:ReviewedNextMatch}|null=null
  let rosterExpanded=false
+ let rosterFilter:MatchRosterFilter='all'
  let privateReviewExpanded=false
  let reviewingPrivateCourt:number|null=null
  let responseView:LineupResponseView='attention'
@@ -738,7 +717,11 @@ export function openTeamNextMatch(client:SupabaseClient,owner:string,room:TeamMa
   }
   const priorReview=dialog.querySelector<HTMLDetailsElement>('[data-private-lineup-review]')
   if(priorReview&&lineup)privateReviewExpanded=priorReview.open
-  if(schedule?.revision&&schedule.revision!==responseViewRevision){responseView='attention';responseViewRevision=schedule.revision}
+  if(schedule?.revision&&schedule.revision!==responseViewRevision){
+   responseView='attention';responseViewRevision=schedule.revision
+   rosterFilter='all';rosterExpanded=false
+  }
+  if(rosterFilter==='awaiting'&&replies?.team&&!replies.awaiting)rosterFilter='all'
   const zones=draft?[...new Set([draft.timeZone,localZone,'America/New_York','America/Chicago','America/Denver','America/Phoenix','America/Los_Angeles','America/Anchorage','Pacific/Honolulu'])]:[]
   const reusableVenue=draft&&!schedule?.nextMatch&&previousMatch?.facility?previousMatch:null
   const reusableTime=draft&&!schedule?.nextMatch?previousMatch?.time:''
@@ -876,6 +859,38 @@ export function openTeamNextMatch(client:SupabaseClient,owner:string,room:TeamMa
    ${!confirmationReceipt&&!busy&&!draft&&(!lineup||pendingLineup||lineupConflict)&&(!confirmationReview||pendingConfirmation)&&(!publicationReview||pendingLineup)?`<button type="button" class="secondary" data-match-load>${reminderReloadNotice?'Recheck assignments':'Reload match'}</button>`:''}
    ${!lineup&&!confirmationReview&&!confirmationReceipt?`<button type="button" class="secondary" data-match-close ${busy?'disabled':''}>${draft?'Back to match':'Close'}</button>`:''}`
   const liveButton=(button:HTMLButtonElement)=>active()&&!busy&&button.isConnected&&dialog.contains(button)&&!button.disabled
+  const availability=dialog.querySelector<HTMLElement>('[data-match-availability]')
+  const roster=availability?.querySelector<HTMLDetailsElement>('[data-match-reply-roster]')
+  const summary=roster?.querySelector('summary')
+  const showRoster=(filter:MatchRosterFilter)=>{
+   if(!availability||!roster)return
+   rosterFilter=filter
+   rosterExpanded=true
+   roster.open=true
+   setMatchRosterFilter(availability,filter)
+  }
+  if(availability&&roster&&summary){
+   setMatchRosterFilter(availability,rosterFilter)
+   roster.ontoggle=()=>{if(roster.isConnected)rosterExpanded=roster.open}
+   for(const button of availability.querySelectorAll<HTMLButtonElement>('[data-match-roster-filter]')){
+    button.disabled=busy||Boolean(pendingReply)
+    button.onclick=()=>{
+     if(!liveButton(button))return
+     const choice=button.dataset.matchRosterFilter
+     if(choice!=='awaiting'&&!isTeamMatchChoice(choice))return
+     button.focus({preventScroll:true})
+     showRoster(rosterFilter===choice?'all':choice)
+     summary.scrollIntoView({block:'nearest'})
+    }
+   }
+   const reset=availability.querySelector<HTMLButtonElement>('[data-match-roster-reset]')!
+   reset.disabled=busy||Boolean(pendingReply)
+   reset.onclick=()=>{
+    if(!liveButton(reset))return
+    showRoster('all')
+    summary.focus()
+   }
+  }
   dialog.querySelector('[data-match-close]')?.addEventListener('click',close)
   dialog.querySelector('[data-match-open-results]')?.addEventListener('click',()=>{
    if(!active()||busy||!openResults)return
@@ -1004,9 +1019,8 @@ export function openTeamNextMatch(client:SupabaseClient,owner:string,room:TeamMa
     heading?.focus({preventScroll:true});heading?.scrollIntoView({block:'start'});return
    }
    if(key==='availability'){
-    rosterExpanded=true
-    const details=dialog.querySelector<HTMLDetailsElement>('[data-match-reply-roster]')
-    if(details){details.open=true;details.querySelector('summary')?.focus()}
+    showRoster('awaiting')
+    summary?.focus()
     return
    }
    if(key==='lineup'){readinessReturn='lineup';startLineup();return}
@@ -1117,8 +1131,6 @@ export function openTeamNextMatch(client:SupabaseClient,owner:string,room:TeamMa
    else if(event.submitter?.hasAttribute('data-save-lineup'))void saveLineup()
    else void draftLineup()
   })
-  const roster=dialog.querySelector<HTMLDetailsElement>('[data-match-reply-roster]')
-  if(roster)roster.ontoggle=()=>{if(roster.isConnected)rosterExpanded=roster.open}
   dialog.querySelectorAll<HTMLButtonElement>('[data-match-reply]').forEach(button=>{button.onclick=()=>{
    const choice=button.dataset.matchReply
    if(!schedule?.revision||!replies||!isTeamMatchChoice(choice)||choice===replies.own?.choice)return

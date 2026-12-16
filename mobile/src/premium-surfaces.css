@@ -5286,11 +5286,96 @@ body.native-chat-conversation .chat-room-options-panel {
 .team-match-planning-sheet .team-match-reply-actions button.secondary { inline-size:100%;min-inline-size:0;min-block-size:48px;margin:0;padding:10px 6px;border-color:transparent;border-radius:12px;background:transparent;box-shadow:none;color:var(--premium-copy);font-size:1rem;line-height:1.4;white-space:normal;overflow-wrap:anywhere; }
 .team-match-planning-sheet .team-match-reply-actions button[aria-pressed=true] { border-color:#b5eb4680;background:linear-gradient(150deg,#244774,#152e50);color:var(--premium-white);box-shadow:inset 0 1px #e7f2ff1c; }
 @container team-match-replies (max-width:14em) { .team-match-reply-actions>button { grid-column:1 / -1; } }
-.team-match-planning-sheet .team-match-reply-roster { margin-block-start:20px; }
+.team-match-planning-sheet .team-match-reply-roster { container:match-roster / inline-size;margin-block-start:20px; }
 .team-match-planning-sheet .team-match-reply-roster h4 { margin:0 0 12px;font-size:.875rem;line-height:1.5; }
-.team-match-planning-sheet .team-match-replies .team-match-reply-counts { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0;margin:0 0 14px;padding:0;border-block:1px solid #8eb5e22b; }
-.team-match-planning-sheet .team-match-reply-counts li { display:grid;justify-content:start;align-content:start;gap:4px;min-inline-size:0;padding:12px 8px;border:0;border-radius:0;background:transparent;color:var(--premium-copy);font-size:.75rem;line-height:1.5; }
-.team-match-planning-sheet .team-match-reply-counts strong { color:var(--premium-white);font-size:1.125rem;font-weight:750;line-height:1.3;font-variant-numeric:tabular-nums; }
+.team-match-planning-sheet .team-match-replies .team-match-reply-counts {
+ display:grid;
+ grid-template-columns:repeat(3,minmax(0,1fr));
+ grid-auto-rows:1fr;
+ gap:6px;
+ margin:0 0 8px;
+ padding:0;
+}
+.team-match-planning-sheet .team-match-replies .team-match-reply-counts:has(>li:nth-child(4)) {
+ grid-template-columns:repeat(2,minmax(0,1fr));
+}
+@container match-roster (min-width:25em) {
+ .team-match-planning-sheet .team-match-replies .team-match-reply-counts:has(>li:nth-child(4)) {
+  grid-template-columns:repeat(4,minmax(0,1fr));
+ }
+}
+.team-match-planning-sheet .team-match-reply-counts li {
+ display:grid;
+ grid-template-columns:minmax(0,1fr);
+ align-items:stretch;
+ min-inline-size:0;
+ padding:0;
+ border:0;
+}
+.team-match-planning-sheet .team-match-reply-counts button.secondary {
+ display:grid;
+ justify-items:start;
+ align-content:center;
+ gap:3px;
+ inline-size:100%;
+ min-inline-size:0;
+ min-block-size:64px;
+ margin:0;
+ padding:8px 10px;
+ border-color:var(--premium-line);
+ border-radius:12px;
+ background:var(--premium-inset);
+ box-shadow:none;
+ color:var(--premium-copy);
+ font-size:.8125rem;
+ line-height:1.4;
+ text-align:start;
+ white-space:normal;
+ overflow-wrap:anywhere;
+}
+.team-match-planning-sheet .team-match-reply-counts strong {
+ color:var(--premium-white);
+ font-size:1.125rem;
+ font-weight:750;
+ line-height:1.3;
+ font-variant-numeric:tabular-nums;
+}
+.team-match-planning-sheet .team-match-reply-counts button[aria-pressed=true] {
+ border-color:var(--premium-lime);
+ background:var(--premium-review-surface);
+ color:var(--premium-white);
+}
+.team-match-planning-sheet .team-match-roster-tools {
+ display:flex;
+ align-items:center;
+ justify-content:space-between;
+ flex-wrap:wrap;
+ gap:0 12px;
+}
+.team-match-planning-sheet .team-match-roster-tools p {
+ margin:0;
+}
+.team-match-planning-sheet [data-match-roster-reset].secondary {
+ min-block-size:44px;
+ inline-size:auto;
+ max-inline-size:100%;
+ margin:0;
+ padding:6px 0;
+ border-color:transparent;
+ background:transparent;
+ box-shadow:none;
+ color:var(--premium-ice);
+ font-size:.8125rem;
+ text-align:start;
+ white-space:normal;
+}
+.team-match-planning-sheet :is([data-match-roster-status],[data-match-roster-empty],[data-match-roster-reset])[hidden] {
+ display:none;
+}
+.team-match-planning-sheet :is([data-match-roster-filter],[data-match-roster-reset]):focus-visible {
+ outline:2px solid var(--premium-ice);
+ outline-offset:2px;
+}
 .team-match-planning-sheet .team-match-replies summary { min-block-size:44px;padding:10px 0;color:var(--premium-ice);font-size:.8125rem;line-height:1.5; }
 .team-match-planning-sheet [aria-label="Teammate availability"] li { align-items:baseline;gap:4px 12px;min-inline-size:0;padding:12px 0;border-block-start:1px solid #8eb5e221;font-size:.8125rem;line-height:1.5; }
 .team-match-planning-sheet [aria-label="Teammate availability"] li>span { color:var(--premium-copy); }
@@ -5323,6 +5408,8 @@ body.native-chat-conversation .chat-room-options-panel {
  .team-match-planning-sheet .team-lineup-confirmations li { grid-template-columns:minmax(0,1fr); }
 }
 @media(forced-colors:active) {
+ .team-match-planning-sheet :is([data-match-roster-filter],[data-match-roster-reset]).secondary { background:ButtonFace;color:ButtonText;border-color:ButtonText; }
+ .team-match-planning-sheet [data-match-roster-filter][aria-pressed=true] { outline:2px solid Highlight;outline-offset:-3px; }
  .team-match-planning-sheet :is(section.team-readiness,section.team-own-court,.team-match-reply-actions,.team-lineup-response-views) { background:Canvas;color:CanvasText;box-shadow:none; }
  .team-match-planning-sheet :is(.team-readiness-actions,.team-match-reply-actions,.team-lineup-response-views,.team-lineup-confirmations) button.secondary { background:ButtonFace;color:ButtonText;border-color:ButtonText;box-shadow:none; }
  .team-match-planning-sheet :is(.team-match-reply-actions,.team-lineup-response-views) button[aria-pressed=true] { outline:2px solid Highlight;outline-offset:-2px; }

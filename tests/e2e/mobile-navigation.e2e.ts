@@ -3528,6 +3528,57 @@ for(const width of [320,390])test(`captain readiness names current published blo
  expect(await page.evaluate(()=>(window as unknown as {manualScheduleFixture:{lineupWrites:string[];confirmationWrites:string[]}}).manualScheduleFixture)).toMatchObject({lineupWrites:[],confirmationWrites:[]})
 })
 
+test('captain filters match availability without reloading or sending a reply', async ({page}, info) => {
+ await useFirstPartyNavigation(page)
+ await page.setViewportSize({width:320,height:720})
+ await page.goto(origin+'/?manual-team-schedule=1&large=1')
+ await page.evaluate(()=>Object.assign((window as unknown as {manualScheduleFixture:object}).manualScheduleFixture,{
+  revision:'dddddddd-dddd-4ddd-8ddd-dddddddddddd',
+  nextMatch:{opponent:'Topspin Club',date:'2030-06-09',time:'18:00',facility:'Court 2',timeZone:'America/Chicago'},
+  reply:{id:'22222222-2222-4222-8222-222222222222',choice:'in'},
+  rosterComplete:false,
+  extraPlayers:[{id:'10000000-0000-4000-8000-000000000003',name:'Wednesday Night Tennis Practice Reserve',choice:'maybe'}],
+ }))
+ await page.getByRole('navigation',{name:'Main navigation'}).getByRole('button',{name:/^Chats/}).click()
+ await page.getByRole('button',{name:/^Baseline Aces/}).click()
+ await page.locator('.chat-room-options > summary').click()
+ await page.locator('#chat-next-match').click()
+ const match=page.getByRole('dialog',{name:'Next match',exact:true})
+ const totals=match.getByRole('list',{name:'Team availability totals'})
+ const roster=match.getByRole('list',{name:'Teammate availability',exact:true})
+ const readsAndWrites=()=>page.evaluate(()=>{
+  const fixture=(window as unknown as {manualScheduleFixture:{matchReads:object;replyWrites:string[]}}).manualScheduleFixture
+  return {reads:fixture.matchReads,writes:fixture.replyWrites}
+ })
+ await expect(totals.getByRole('button')).toHaveCount(4)
+ const before=await readsAndWrites()
+ const awaiting=totals.getByRole('button',{name:'1 Awaiting',exact:true})
+ await awaiting.click()
+ await expect(awaiting).toBeFocused()
+ await expect(awaiting).toHaveAttribute('aria-pressed','true')
+ await expect(roster.getByRole('listitem')).toHaveText(['Casey Awaiting reply'])
+ await expect(match.getByText('Counts cover the teammates shown here.',{exact:true})).toBeVisible()
+ const bounds=await totals.getByRole('button').evaluateAll(items=>items.map(item=>{
+  const {width,height,y}=item.getBoundingClientRect()
+  return {width,height,y,fits:item.scrollWidth<=item.clientWidth}
+ }))
+ expect(bounds.every(item=>item.fits&&item.height>=44&&Math.abs(item.width-bounds[0].width)<1),JSON.stringify(bounds)).toBe(true)
+ expect(bounds.map(item=>item.y)).toEqual([bounds[0].y,bounds[0].y,bounds[2].y,bounds[2].y])
+ expect(bounds[2].y).toBeGreaterThan(bounds[0].y)
+ await totals.evaluate(element=>element.scrollIntoView({block:'start',behavior:'instant'}))
+ await page.screenshot({path:info.outputPath('captain-availability-awaiting-320.png')})
+ await totals.getByRole('button',{name:'0 Out',exact:true}).click()
+ await expect(roster.getByRole('listitem')).toHaveCount(0)
+ await expect(match.getByText('No teammates shown replied Out.',{exact:true})).toBeVisible()
+ await totals.getByRole('button',{name:'1 Maybe',exact:true}).click()
+ await expect(roster.getByRole('listitem')).toHaveText(['Wednesday Night Tennis Practice Reserve Maybe'])
+ expect(await match.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true)
+ await match.getByRole('button',{name:'Show all teammates',exact:true}).click()
+ await expect(roster.getByRole('listitem')).toHaveCount(3)
+ await expect(match.getByText('View teammates',{exact:true})).toBeFocused()
+ expect(await readsAndWrites()).toEqual(before)
+})
+
 async function teamMatchSectionPhoneLayout(page:Page,info:TestInfo,name:string,selector:string,width:number){
  const dialog=page.getByRole('dialog',{name:'Next match',exact:true}),section=dialog.locator(selector),originalViewport=page.viewportSize()!,scroll=await dialog.evaluate(el=>el.scrollTop)
  await page.setViewportSize({width,height:width===320?568:844})
@@ -3637,6 +3688,8 @@ test('first-party match readiness links to exact schedule fields, replies and th
  }
  await ready.getByRole('button',{name:'Review unanswered replies',exact:true}).click()
  await expect(match.getByText('View teammates',{exact:true})).toBeFocused()
+ await expect(match.getByRole('button',{name:'1 Awaiting',exact:true})).toHaveAttribute('aria-pressed','true')
+ await expect(match.getByRole('list',{name:'Teammate availability',exact:true}).getByRole('listitem')).toHaveCount(1)
  await expect(match.getByRole('list',{name:'Teammate availability',exact:true})).toContainText('Casey')
  const review=ready.getByRole('button',{name:'Review assigned players',exact:true})
  await review.click()
