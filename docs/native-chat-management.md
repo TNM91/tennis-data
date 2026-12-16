@@ -1,28 +1,31 @@
 # Chat ownership and membership
 
-Latest release: **TestFlight 403**, assigned to **T1 / TenAceIQ Internal** and
+Latest release: **TestFlight 404**, assigned to **T1 / TenAceIQ Internal** and
 verified installable on December 16, 2026. The existing tester enrollment and
 What to Test notes are verified. Membership controls first shipped in 402;
-403 includes the chat and practice polish described below. The backend
+403 includes the chat and practice polish described below. Build 404 adds the
+General practice sign-up shortcut, clearer Match brief actions, nearby map and
+calendar actions, and evenly sized availability controls. Calendar's match
+handoff now focuses and scrolls to **Can you play?**. The backend
 migration and API remain live; this native release needed neither an API
 deployment nor a new migration.
 
 All **20 release gates** passed on source
-`26bac7bfc823e0d6b8433489173f93d4d0a68307`. The signed App Store package
+`f265261cab0e97a188ac4d7a2873f4dc1f1757bb`. The signed App Store package
 matches all **17 frozen native files** and **400 retained content checks**,
 including canonical artwork and the tested JavaScript. Its archive digest
 and ZIP entry CRCs were verified. Physical iPhone/VoiceOver acceptance remains
 separate. Apple's selected public-review build is still **390**,
 **Waiting for Review**; the release did not change that selection.
 
-- CI: https://github.com/TNM91/tennis-data/actions/runs/49742793181
-- Signed upload: https://github.com/TNM91/tennis-data/actions/runs/49752333988
-- Evidence: `output/chat-polish-testflight-403-20261215/testflight-result.json`
+- CI: https://github.com/TNM91/tennis-data/actions/runs/49841085458
+- Signed upload: https://github.com/TNM91/tennis-data/actions/runs/49851533627
+- Evidence: `output/chat-match-day-testflight-404-tournament-checks-20261216/testflight-result.json`
 
 The preparation records below retain the status and evidence from each
 iteration. Their references to 402 as the latest delivered build describe
-that earlier preparation state; the combined polish is now delivered in 403.
-Additions explicitly marked **Prepared after 403** are not in that upload.
+that earlier preparation state; the combined polish was delivered in 403.
+Additions explicitly marked **Prepared after 403** are now delivered in 404.
 
 ## Prepared after 403: match directions and calendar
 

@@ -23,6 +23,40 @@ TenAceIQ uses Vercel Git deployments and GitHub Actions checks.
 
 Treat the visual finish as part of each enhancement. Use the shared navy, royal blue, white and lime tokens, approved feature icons and canonical brand assets. Keep typography, radius, spacing and controls consistent while choosing tennis details for the task: scoreboards for records, fine sideline accents for schedules, a restrained net detail for draws and quiet surfaces for forms. Reserve the court inlay for selected navigation and featured actions; do not apply the same watermark to every card. Lime identifies selected or recorded active states and important next actions; ordinary containers use the shared muted border. See [Native surface design](native-surface-design.md).
 
+### Delivered: TestFlight 404 chat and Match Day handoffs
+
+Build **1.0 (404)** is VALID, IN_BETA_TESTING and assigned to **T1 / TenAceIQ
+Internal**. Tester enrollment, installability and What to Test notes were
+verified on December 16, 2026. General has a direct Practice sign-ups shortcut;
+the Match brief keeps its next action and message composer reachable. Next
+match groups directions and calendar sharing beside current details, gives
+availability equal readable controls, and focuses the RSVP section when opened
+from Calendar. No API deployment, migration or artwork change was needed.
+
+All **20 release gates** passed on
+`f265261cab0e97a188ac4d7a2873f4dc1f1757bb`. The signed App Store package uses
+the **iOS 27.2 SDK** and matches the seventeen frozen native files and all
+400 retained content checks. Artifact SHA-256 and ZIP entry CRCs were checked.
+The test-only tournament follow-up retained every case/assertion, used the
+existing 45-second multi-step budget with 5-second action limits, and waited
+for enabled controls before holding simulated network replies. The runtime
+was byte-identical to the preceding fully verified candidate; the final CI
+also ran full project verification on the released source.
+
+One Safari navigation job required a bounded retry after its exact journey
+passed locally on both engines. Signing's first attempt could not acquire a
+hosted Mac and executed no steps. The existing run was retried after verifying
+that Apple had no 404 upload; no duplicate build was dispatched.
+
+CI: https://github.com/TNM91/tennis-data/actions/runs/49841085458
+
+Signed upload: https://github.com/TNM91/tennis-data/actions/runs/49851533627
+
+Evidence: `output/chat-match-day-testflight-404-tournament-checks-20261216/`.
+Physical iPhone/VoiceOver and native Maps/share acceptance remain separate.
+Apple's public submission still selects **390 / Waiting for Review** and was
+left untouched. Earlier prepared records below retain their historical status.
+
 ### Prepared: one native chat membership path
 
 First-party native player/group settings now point to Manage chat for
