@@ -43,6 +43,16 @@ Ubuntu CI helper also comments out only the runner's optional Noble Microsoft
 product feed, which returned 403 before browser tests; official Ubuntu sources,
 keyrings and APT signature verification remain intact.
 
+The corrected release matrix passed 19 gates, but the second Safari
+assessment lane reached its 25-minute runner cap while its tests passed.
+Measured timings put 78 assessment cases plus two tournament groups above
+that budget. All 16 player-result followups now run in Safari assessment
+lane 1, which had measured spare capacity. The original case group,
+one-worker command, 20 jobs, assertions and deadlines are retained; a
+separate artifact directory preserves both result and draw previews.
+The application, test sources and seventeen native files are unchanged by
+this allocation-only revision. Its full CI is required before signing.
+
 Evidence: `output/chat-polish-testflight-403-20261215/`. The first candidate's
 CI failure is retained; the corrected candidate requires all release gates
 before signing. TestFlight 402 remains the latest delivered build until that
