@@ -4806,7 +4806,7 @@ body.native-chat-conversation .chat-room-options-panel {
 .native-chat-sheet .chat-management-filters { gap:4px;padding:4px;border:1px solid #668ab030;border-radius:16px;background:#04102280; }
 .native-chat-sheet .chat-management-filters button.secondary { border-color:transparent;background:transparent;box-shadow:none; }
 .native-chat-sheet .chat-management-filters button[aria-pressed=true] { border-color:#7ea8f85c;background:linear-gradient(160deg,#244774,#152e50);box-shadow:inset 0 1px #e7f2ff1c;color:var(--premium-white); }
-.native-chat-sheet .chat-management-exit { gap:8px;margin:22px 0 0;padding-block-start:14px;border-block-start:1px solid #8eb5e22b; }
+.native-chat-sheet .chat-management-exit { gap:8px;margin:0 0 22px;padding:0 0 18px;border-block-start:0;border-block-end:1px solid #8eb5e22b; }
 .native-chat-sheet .chat-management-exit button { inline-size:100%;border-color:transparent;background:transparent;box-shadow:none;color:#ffd7d2; }
 .native-chat-sheet .chat-management-confirm:is([data-management-intent=delete],[data-management-intent=remove]) [data-management-save] { border-color:#b97983;background:linear-gradient(160deg,#3a2033,#241a2c);color:#ffe2df;box-shadow:inset 0 1px #ffe2df12; }
 .native-chat-sheet .captain-invite-state { padding:0;border:0;background:transparent;color:var(--premium-copy);font-size:.6875rem;letter-spacing:.04em; }
@@ -4994,6 +4994,7 @@ body.native-chat-conversation .chat-room-options-panel {
 .player-chat-room-sheet button[data-player-pin][aria-pressed=true] { border-color:#7ea8f85c;background:#19395b;color:var(--premium-white);box-shadow:inset 0 1px #e7f2ff1c; }
 .player-chat-room-sheet .player-chat-options { margin:0 0 10px;padding:0;border:0;border-block-end:1px solid #8eb5e221;border-radius:0;background:transparent;box-shadow:none; }
 .player-chat-room-sheet .player-chat-options>summary { min-block-size:44px;padding:10px 0;color:var(--premium-ice);font-size:.8125rem;line-height:1.5; }
+.player-chat-room-sheet .player-chat-management-hint { margin:6px 0 16px;color:var(--premium-copy);font-size:.8125rem;line-height:1.6; }
 .player-chat-room-sheet .player-chat-options>button { inline-size:100%;min-block-size:44px;margin:6px 0;padding:10px!important;font-size:.8125rem!important; }
 .player-chat-room-sheet .player-chat-options>button[data-player-hide] { border-color:transparent;background:transparent;box-shadow:none;color:var(--premium-ice); }
 .player-chat-room-sheet .player-chat-room-members-title { margin:20px 0 10px;font-size:.875rem;line-height:1.5; }

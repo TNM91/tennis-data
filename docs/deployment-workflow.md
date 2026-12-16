@@ -23,6 +23,43 @@ TenAceIQ uses Vercel Git deployments and GitHub Actions checks.
 
 Treat the visual finish as part of each enhancement. Use the shared navy, royal blue, white and lime tokens, approved feature icons and canonical brand assets. Keep typography, radius, spacing and controls consistent while choosing tennis details for the task: scoreboards for records, fine sideline accents for schedules, a restrained net detail for draws and quiet surfaces for forms. Reserve the court inlay for selected navigation and featured actions; do not apply the same watermark to every card. Lime identifies selected or recorded active states and important next actions; ordinary containers use the shared muted border. See [Native surface design](native-surface-design.md).
 
+### Prepared: one native chat membership path
+
+First-party native player/group settings now point to Manage chat for
+membership and visibility instead of repeating the older Hide, Remove and
+Leave/Delete controls. Icon editing, invite-link controls and message safety
+remain in settings. Browser/integrated presentation retains its existing
+controls. Manage chat uses the approved settings icon in the native header.
+
+Eligible Leave/Delete actions now appear before the member finder so long
+rosters do not bury them. Server-returned permissions, explicit confirmation,
+uncertain-save recovery and request behavior are unchanged. The player view
+explicitly focuses its Manage chat trigger before opening the nested sheet,
+fixing Safari's return focus. After a member-change refresh, focus returns to
+the current room's new trigger only while that conversation is still active
+and is the top dialog.
+
+New owner/member/direct cases cover 320/390px, standard/enlarged text,
+review-only deletion without a write, accessible actions and cancellation.
+Separate cases cover a confirmed member change and retained browser controls.
+They use the existing management suite and its unchanged deadlines/jobs.
+
+The final candidate passed 72 Chromium/WebKit executions: 56 management and
+recovery cases plus 16 conversation/navigation cases. Forty-eight previews
+cover owner, member and direct-chat options and management at both phone
+widths/text sizes. The 17-file native comparison changes only application
+JavaScript and the premium stylesheet, retaining 395 prior package checks
+and adding five presentation checks. Permission contracts, transport helpers,
+save/recovery logic and approved artwork are unchanged.
+
+Full local verification passed lint, project typechecking, 7,198 tests across
+1,186 files, extension syntax and the production build. No build retry was
+needed. All source and native hashes match the pre-verification candidate.
+
+Prepared for a future native release; **402** remains the latest delivered
+TestFlight build and Apple's review submission is unchanged. No API or
+database migration is needed. Evidence: `output/chat-management-paths-20261215/`.
+
 ### Prepared: one starting point for chats and teams
 
 Chats keeps Contacts directly in the heading and replaces the separate

@@ -27,6 +27,27 @@ the local view and cannot restore departed or revoked server access. A hidden
 team's rooms inherit its hidden state. Stable private-team identifiers preserve
 visibility when display names change.
 
+## Prepared: one native membership path
+
+The latest prepared first-party native player/group settings use Manage chat
+as the single membership/visibility path. The old native Hide, Remove and
+Leave/Delete shortcuts are no longer repeated in Group/Player settings;
+icons, invite-link controls and message safety remain accessible there.
+Browser/integrated settings retain their existing controls. A settings icon
+identifies Manage chat in the conversation header.
+
+Manage chat shows eligible Leave/Delete actions before the member finder.
+Owners keep their existing delete/invite/member permissions, ordinary group
+members keep Leave, and direct chats keep Hide only. Prompts and API requests
+are unchanged. Explicit focus restores the Manage chat trigger on Safari,
+including after a confirmed member change refreshes the conversation. The
+refresh return checks current room and top-dialog identity before focusing.
+
+Evidence: `output/chat-management-paths-20261215/`. This is prepared for the
+next native release; **402** remains the latest delivered TestFlight build and
+Apple's current review is unchanged. Physical iPhone/VoiceOver acceptance and
+the normal signed-release gates remain separate.
+
 ## Prepared: practice and hitting plans
 
 Private player/group chat plans now use a navy match-note surface with a fine

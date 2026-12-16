@@ -1,4 +1,4 @@
-import {test,expect,type Page} from '@playwright/test'
+import {test,expect,type Page,type TestInfo} from '@playwright/test'
 import {build} from 'esbuild'
 import {readFile} from 'node:fs/promises'
 import path from 'node:path'
@@ -32,7 +32,7 @@ test.beforeAll(async()=>{
  const host=document.querySelector<HTMLElement>('#app')!,preferences=chatInboxOrder(owner);
  const result=(value:string)=>{document.querySelector('#result')!.textContent=value};
  if(query.get('mode')==='team')view=showTeamRoom(host,client,owner,current,scope);
- else if(query.get('mode')==='player')view=openPlayerChats(client,owner,current,()=>result('closed'),{room:group,preferences});
+ else if(query.get('mode')==='player')view=openPlayerChats(client,owner,current,()=>result('closed'),{room:group,preferences,browser:query.has('browser')});
  else if(query.get('mode')==='manage')view=openChatManagement(client,owner,room,current,{hide:()=>preferences.hide('chat:'+room),invite:()=>result('invite'),closed:result});
  else if(query.get('mode')==='invites')view=openCaptainInvites(client,owner,{...scope,teamName:query.has('long-team')?${JSON.stringify(longTeam)}:scope.teamName},current,()=>result('closed'));
  else if(query.get('mode')==='icons'){
@@ -70,7 +70,7 @@ test.beforeEach(async({page})=>{
  inviteRows=[];inviteWrites=[];inviteReads=0;loseInviteReply=false;failInviteRead=false;holdInviteWrite=false;inviteWriteHeld=false;releaseInviteWrite=()=>{}
  await page.route('**/*',async route=>{
   const request=route.request(),url=new URL(request.url())
-  if(url.origin==='https://www.tenaceiq.com'&&url.pathname.startsWith('/api/')){
+  if((url.origin==='https://www.tenaceiq.com'||url.origin===origin)&&url.pathname.startsWith('/api/')){
    expect(request.headers().authorization).toBe('Bearer fixture-token')
    const query=new URL(page.url()).searchParams,ordinary=query.has('member'),direct=query.has('direct')
    if(url.pathname.endsWith('/team-invites')){
@@ -109,8 +109,8 @@ test.beforeEach(async({page})=>{
    if(url.pathname==='/api/mobile/coach/messages')return route.fulfill({json:{ok:true,owner,connections:[{id:coach,name:'Coach Rivera',role:'player'}],more:false}})
    if(url.pathname.endsWith('/player-chats')){
     if(request.method()==='POST'){const action=request.postDataJSON();expect(action.action).toBe('read');return route.fulfill({json:{ok:true,owner,releaseScope:'first-party'}})}
-    const summary={id:group,title:'Friday hits',group:true,unread:false}
-    return route.fulfill({json:{ok:true,owner,releaseScope:'first-party',contacts:[{id:member,name:'Alex Rivera'}],rooms:closed?[]:[summary],...(url.searchParams.has('room')?{room:{...summary,manage:!ordinary,messages:[],more:false,members:[{id:member,name:'Alex Rivera'}]}}:{})}})
+    const summary={id:group,title:'Friday hits',group:!direct,unread:false}
+    return route.fulfill({json:{ok:true,owner,releaseScope:'first-party',contacts:[{id:member,name:'Alex Rivera'}],rooms:closed?[]:[summary],...(url.searchParams.has('room')?{room:{...summary,manage:!ordinary&&!direct,messages:[],more:false,members:removed?[]:[{id:member,name:'Alex Rivera'}]}}:{})}})
    }
    if(url.pathname.endsWith('/team-rooms'))return route.fulfill({json:{ok:true,releaseScope:'first-party',owner,teams:closed?[]:[scope],room:closed?null:{...scope,id:room,subject:scope.teamName,messages:[],members:[{id:owner,name:'Jordan',roles:['captain']}],nextScheduledMatch:null,activeCardId:'',muted:false,chatReady:true,lastReadAt:'',blockedMembers:[],blockedUserIds:[],canManage:true}}})
    return route.fulfill({json:{ok:true,owner,releaseScope:'first-party',teams:[],coach:{available:true,connections:[]},notifications:[]}})
@@ -131,6 +131,77 @@ async function bounded(page:Page){
  expect(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true)
  for(const button of await dialog.locator('button:visible').all()){const height=await button.evaluate(el=>el.getBoundingClientRect().height);expect(height).toBeGreaterThanOrEqual(44)}
 }
+
+async function managementPathsPhone(page:Page,info:TestInfo,state:string,width:number){
+ const dialog=page.locator(state.endsWith('-options')?'dialog.player-chats-dialog':'dialog.chat-management-dialog:not(.player-chats-dialog)')
+ for(const size of [16,22]){
+  const url=origin+prefix+`phone-${state}-${width}-${size}.css`
+  await page.route(url,route=>route.fulfill({contentType:'text/css',body:`:root{font-size:${size}px!important}body{font-family:Arial,sans-serif!important}`}))
+  const text=await page.addStyleTag({url})
+  try{
+   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true)
+   expect(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true)
+   const bounds=await dialog.boundingBox();expect(bounds!.x).toBeGreaterThanOrEqual(0);expect(bounds!.y).toBeGreaterThanOrEqual(0)
+   expect(bounds!.x+bounds!.width).toBeLessThanOrEqual(width);expect(bounds!.y+bounds!.height).toBeLessThanOrEqual(page.viewportSize()!.height)
+   const controls=dialog.locator(state.endsWith('-options')?'.player-chat-room-actions button,.player-chat-options button,.player-chat-options summary':'[data-management-close],[data-management-invite],[data-management-hide],[data-management-action]')
+   for(const control of await controls.all()){
+    expect(await control.evaluate(el=>el.getBoundingClientRect().height)).toBeGreaterThanOrEqual(44)
+    expect(await control.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true)
+    await control.evaluate(el=>el.scrollIntoView({block:'center',inline:'nearest'}));await expect(control).toBeInViewport({ratio:1})
+   }
+   if(state.endsWith('-options'))await dialog.locator('.player-chat-content').evaluate(el=>{el.scrollTop=0})
+   else await dialog.evaluate(el=>{el.scrollTop=0})
+   await page.screenshot({path:info.outputPath(`chat-management-paths-${state}-${width}-${size}.png`)})
+  }finally{await text.evaluate(el=>{el.parentNode?.removeChild(el)})}
+ }
+}
+
+for(const width of [320,390])for(const role of ['owner','member','direct'])test(`native ${role} conversation settings use one membership path at ${width}px`,async({page},info)=>{
+ await page.setViewportSize({width,height:width===320?568:844})
+  await page.goto(origin+prefix+'?mode=player'+(role==='owner'?'&large-team=1':role==='member'?'&member=1':'&direct=1'))
+  const roomView=page.locator('dialog.player-chats-dialog'),options=roomView.locator('.player-chat-options'),manage=roomView.getByRole('button',{name:'Manage chat',exact:true})
+  await options.locator('summary').click()
+  await expect(options.locator('[data-player-hide],[data-player-remove],[data-player-leave]')).toHaveCount(0)
+  await expect(options.getByRole('heading',{name:'Message safety',exact:true})).toBeVisible()
+  await expect(options.getByRole('button',{name:'Block Alex Rivera',exact:true})).toBeVisible()
+  await expect(options.locator('.player-chat-management-hint')).toContainText('Manage chat')
+  await managementPathsPhone(page,info,role+'-options',width)
+  await manage.click()
+  const access=page.getByRole('dialog',{name:'Manage chat',exact:true})
+  await expect(access.getByRole('button',{name:'Hide from my chats',exact:true})).toBeVisible()
+  await expect(access.locator('[data-management-action=delete]')).toHaveCount(role==='owner'?1:0)
+  await expect(access.locator('[data-management-action=leave]')).toHaveCount(role==='member'?1:0)
+  if(role==='owner'){
+   expect(await access.evaluate(el=>Boolean(el.querySelector('.chat-management-exit')!.compareDocumentPosition(el.querySelector('.chat-management-finder')!)&Node.DOCUMENT_POSITION_FOLLOWING))).toBe(true)
+   await access.getByRole('button',{name:'Delete for everyone',exact:true}).click();expect(writes).toHaveLength(0)
+   await access.getByRole('button',{name:'Keep chat unchanged',exact:true}).click()
+  }
+  await managementPathsPhone(page,info,role+'-management',width)
+  await access.getByRole('button',{name:'Close',exact:true}).click();await expect(manage).toBeFocused()
+  expect(writes).toHaveLength(0)
+})
+
+test('native reviewed member changes return to Manage chat after the conversation refresh',async({page})=>{
+ await page.goto(origin+prefix+'?mode=player')
+ const roomView=page.locator('dialog.player-chats-dialog'),manage=roomView.getByRole('button',{name:'Manage chat',exact:true})
+ await manage.click();const access=page.getByRole('dialog',{name:'Manage chat',exact:true})
+ await access.getByRole('button',{name:'Remove Alexandria <Serve> Rivera',exact:true}).click();expect(writes).toHaveLength(0)
+ await access.getByRole('button',{name:'Remove member',exact:true}).click()
+ await expect(access.getByRole('button',{name:'Add back Alexandria <Serve> Rivera',exact:true})).toBeVisible()
+ await access.getByRole('button',{name:'Close',exact:true}).click();await expect(manage).toBeFocused()
+ await roomView.locator('.player-chat-options>summary').click()
+ await expect(roomView.getByRole('list',{name:'Chat members'}).getByRole('listitem')).toHaveCount(0)
+ expect(writes).toEqual([{action:'remove',room:group,target:member}])
+})
+
+test('browser conversation settings retain their existing group controls',async({page})=>{
+ await page.goto(origin+prefix+'?mode=player&browser=1')
+ const options=page.locator('.player-chat-options');await options.locator('summary').click()
+ await expect(options.getByRole('button',{name:'Hide from my chats',exact:true})).toBeVisible()
+ await expect(options.getByRole('button',{name:'Remove Alex Rivera',exact:true})).toBeVisible()
+ await expect(options.getByRole('button',{name:'Delete group',exact:true})).toBeVisible()
+ expect(writes).toHaveLength(0)
+})
 
 for(const width of [320,390])test(`owner member controls and explicit delete confirmation at ${width}px`,async({page},info)=>{
  await page.setViewportSize({width,height:width===320?568:844});await page.goto(origin+prefix+'?mode=manage')

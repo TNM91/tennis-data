@@ -175,3 +175,14 @@ and let larger text scroll naturally. Close/Escape and cancelled setup return
 to New; Contacts returns to its own trigger. Keep the inbox query and sort
 preference intact, and update setup/invite instructions when the path changes.
 Evidence: `output/chat-start-menu-20261215/`.
+
+Keep membership and personal visibility in Manage chat for first-party native
+player/group conversations. Do not duplicate Hide, Remove or Leave/Delete in
+the expanded conversation settings. Keep icon editing, invite-link controls
+and message safety accessible there, with a short pointer to Manage chat.
+Eligible Leave/Delete actions precede long member lists, retaining the quiet
+rose treatment and explicit review. Direct chats keep personal hiding only.
+Use the existing settings action icon beside Manage chat. Preserve the trigger
+focus across Safari modal cancellation and an authorized member refresh; a
+late refresh must not take focus from another room or dialog. Evidence:
+`output/chat-management-paths-20261215/`.
