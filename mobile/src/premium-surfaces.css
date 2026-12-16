@@ -5282,9 +5282,10 @@ body.native-chat-conversation .chat-room-options-panel {
 .team-match-planning-sheet .team-readiness-actions { gap:8px;margin-block-start:14px; }
 .team-match-planning-sheet .team-readiness-actions button.secondary { min-inline-size:0;min-block-size:48px;margin:0;padding:12px;border-color:#668ab04d;border-radius:12px;background:#0a1b32;box-shadow:none;font-size:.8125rem;line-height:1.5;white-space:normal;overflow-wrap:anywhere; }
 .team-match-planning-sheet .team-readiness-primary button.secondary { border-color:#7ea8f866;background:linear-gradient(150deg,#244774,#152e50); }
-.team-match-planning-sheet .team-match-reply-actions { display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,4.5rem),1fr));gap:6px;margin:0;padding:4px;border:1px solid #668ab030;border-radius:16px;background:#04102280; }
-.team-match-planning-sheet .team-match-reply-actions button.secondary { inline-size:100%;min-inline-size:0;min-block-size:48px;margin:0;padding:10px 6px;border-color:transparent;border-radius:12px;background:transparent;box-shadow:none;color:var(--premium-copy);font-size:.8125rem;line-height:1.4;white-space:normal;overflow-wrap:anywhere; }
+.team-match-planning-sheet .team-match-reply-actions { container:team-match-replies / inline-size;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-auto-rows:1fr;gap:6px;margin:0;padding:4px;border:1px solid #668ab030;border-radius:16px;background:#04102280;font-size:1rem; }
+.team-match-planning-sheet .team-match-reply-actions button.secondary { inline-size:100%;min-inline-size:0;min-block-size:48px;margin:0;padding:10px 6px;border-color:transparent;border-radius:12px;background:transparent;box-shadow:none;color:var(--premium-copy);font-size:1rem;line-height:1.4;white-space:normal;overflow-wrap:anywhere; }
 .team-match-planning-sheet .team-match-reply-actions button[aria-pressed=true] { border-color:#b5eb4680;background:linear-gradient(150deg,#244774,#152e50);color:var(--premium-white);box-shadow:inset 0 1px #e7f2ff1c; }
+@container team-match-replies (max-width:14em) { .team-match-reply-actions>button { grid-column:1 / -1; } }
 .team-match-planning-sheet .team-match-reply-roster { margin-block-start:20px; }
 .team-match-planning-sheet .team-match-reply-roster h4 { margin:0 0 12px;font-size:.875rem;line-height:1.5; }
 .team-match-planning-sheet .team-match-replies .team-match-reply-counts { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0;margin:0 0 14px;padding:0;border-block:1px solid #8eb5e22b; }
@@ -5339,6 +5340,18 @@ body.native-chat-conversation .chat-room-options-panel {
 .team-match-planning-context { display:grid;gap:4px;min-inline-size:0;margin:18px 0 22px;padding:0 0 18px;border-block-end:1px solid #8eb5e22b;overflow-wrap:anywhere; }
 .team-match-planning-context>strong { color:var(--premium-white);font-size:1rem;line-height:1.5; }
 .team-match-planning-context>span { color:var(--premium-copy);font-size:.75rem;line-height:1.6; }
+.team-match-planning-sheet .team-invite-preview.team-match-overview { display:grid;gap:6px;min-inline-size:0;margin:0 0 12px;padding:16px;border:1px solid #668ab04d;border-inline-start:2px solid var(--premium-ice);border-radius:16px;background:var(--premium-review-surface);box-shadow:inset 0 1px #e7f2ff0c; }
+.team-match-planning-sheet .team-match-overview>strong { min-inline-size:0;color:var(--premium-white);font-size:1.25rem;font-weight:750;line-height:1.35;letter-spacing:-.02em;overflow-wrap:anywhere; }
+.team-match-planning-sheet .team-match-overview>p { margin:0;color:var(--premium-copy);font-size:1rem;line-height:1.5;overflow-wrap:anywhere; }
+.team-match-planning-sheet .team-match-overview>p:first-of-type { color:var(--premium-white);font-weight:650; }
+.team-match-planning-sheet .team-match-overview>p.team-match-previous { margin-block-start:6px;padding-block-start:10px;border-block-start:1px solid #8eb5e22b;color:var(--premium-copy);font-size:.8125rem;font-weight:400; }
+.team-match-essentials { display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,7em),1fr));grid-auto-rows:1fr;gap:8px;min-inline-size:0;margin:0;font-size:1rem; }
+.team-match-planning-sheet .team-match-essentials button.secondary { display:flex;align-items:center;justify-content:center;gap:8px;inline-size:100%;min-inline-size:0;min-block-size:48px;margin:0;padding:10px 8px;border-color:var(--premium-line);border-radius:var(--premium-control-radius);background:var(--premium-inset);box-shadow:inset 0 1px #e7f2ff0c;color:var(--premium-ice);font-size:1rem;font-weight:650;line-height:1.4;white-space:normal;overflow-wrap:anywhere; }
+.team-match-essentials-icon { display:inline-flex;flex:none;inline-size:20px;block-size:20px; }
+.team-match-essentials-icon svg { display:block;inline-size:100%;block-size:100%; }
+.team-match-essentials button>span:last-child { min-inline-size:0; }
+.team-match-planning-sheet p.team-match-calendar-note { margin:10px 0 0;padding:0;border:0;background:transparent;color:var(--premium-copy);font-size:.75rem;line-height:1.6; }
+@media(forced-colors:active) { .team-match-planning-sheet .team-invite-preview.team-match-overview,.team-match-planning-sheet .team-match-essentials button.secondary { background:Canvas;color:CanvasText;border-color:ButtonText;box-shadow:none; } }
 .team-match-planning-sheet [data-match-form] { gap:22px;margin:0; }
 .team-match-planning-sheet fieldset.team-match-editor-section { display:grid;gap:14px;min-inline-size:0;max-inline-size:100%;margin:0;padding:0;border:0;border-radius:0;background:transparent;box-shadow:none; }
 .team-match-editor-section legend { margin:0;padding:0 0 12px;color:var(--premium-white);font-size:.9375rem;font-weight:700;line-height:1.5; }

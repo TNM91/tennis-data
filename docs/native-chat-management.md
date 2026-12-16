@@ -24,6 +24,38 @@ iteration. Their references to 402 as the latest delivered build describe
 that earlier preparation state; the combined polish is now delivered in 403.
 Additions explicitly marked **Prepared after 403** are not in that upload.
 
+## Prepared after 403: match directions and calendar
+
+The readonly Next match view groups **Apple Maps** and **Share calendar**
+directly after the current opponent, time and venue. Calendar sharing no
+longer sits below availability and lineup sections. The existing map and
+calendar actions keep their full accessible labels and freshness checks;
+the copy identifies a one-time 90-minute or all-day calendar event.
+
+The matchup uses the shared navy/royal palette, approved topic icons and a
+fine ice sideline. The previous time/venue remain separately labeled after
+a change. Utility actions use equal controls with at least 48px targets and
+the selected text size. In, Maybe and Out now use readable, equal controls;
+on narrow layouts with larger text all three stack rather than wrapping
+into an uneven two-plus-one arrangement.
+
+This is presentation and action placement only. Current-match reads,
+reply/save guards, calendar contents, map destination validation, reminder
+drafts and permissions are unchanged. No API, migration, background request,
+tier or canonical artwork change is required.
+
+The existing map/calendar journey retains its normal navigation and latest
+venue checks before the viewport/font checks run. This keeps the visual
+resize walkthrough from altering the handoff being tested. It covers
+320/390px, 16px/22px type, equal reply controls, fully visible targets, no
+horizontal overflow and no additional requests during layout changes.
+
+Evidence: `output/chat-match-essentials-20261216/`. This joins the preceding
+chat/practice polish for one future native release batch. It is not in
+delivered build 403; normal global/release gates and signed-package checks
+remain required before upload. Apple's public review is untouched.
+Physical iPhone/VoiceOver and native sharing acceptance remain separate.
+
 ## Prepared after 403: clearer Match brief
 
 The chat Match brief now uses the approved league icon and chevron, a clearer

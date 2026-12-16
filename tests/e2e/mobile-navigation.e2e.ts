@@ -2161,6 +2161,32 @@ test('first-party Calendar and Next match open the latest team venue in Apple Ma
   expect([...destination.searchParams]).toEqual([['q','Park & Pine Racquet Club']])
  }
  expect(await next.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true)
+ const essentials=next.getByRole('group',{name:'Directions and calendar',exact:true})
+ await expect(essentials.getByRole('button')).toHaveCount(2)
+ await expect(essentials.getByRole('button',{name:'Share calendar file',exact:true})).toBeVisible()
+ const viewport=page.viewportSize()!,originalScroll=await next.evaluate(element=>element.scrollTop),beforeLayout=await requestCount(page)
+ try{for(const width of [320,390])for(const size of [16,22]){
+  await page.setViewportSize({width,height:720})
+  const css=origin+`/match-essentials-quality-${width}-${size}.css`
+  await page.route(css,route=>route.fulfill({contentType:'text/css',body:`:root{font-size:${size}px!important}`}))
+  const text=await page.addStyleTag({url:css})
+  try{
+   expect(await next.evaluate(element=>element.scrollWidth<=element.clientWidth)).toBe(true)
+   const replies=next.locator('.team-match-reply-actions')
+   const boxes=await replies.getByRole('button').evaluateAll(buttons=>buttons.map(button=>{const box=button.getBoundingClientRect();return {x:box.x,y:box.y,width:box.width,height:box.height}}))
+   expect(boxes).toHaveLength(3)
+   expect(boxes.every(box=>Math.abs(box.width-boxes[0].width)<1&&Math.abs(box.height-boxes[0].height)<1)).toBe(true)
+   expect(boxes.every(box=>Math.abs(box.y-boxes[0].y)<1)||boxes.every(box=>Math.abs(box.x-boxes[0].x)<1)).toBe(true)
+   for(const control of await next.locator('.team-match-essentials button,.team-match-reply-actions button').all()){
+    const metrics=await control.evaluate(element=>({font:parseFloat(getComputedStyle(element).fontSize),height:element.getBoundingClientRect().height,fits:element.scrollWidth<=element.clientWidth}))
+    expect(metrics.font).toBeGreaterThanOrEqual(size);expect(metrics.height).toBeGreaterThanOrEqual(48);expect(metrics.fits).toBe(true)
+    await control.scrollIntoViewIfNeeded();await expect(control).toBeInViewport({ratio:1})
+   }
+   await next.evaluate(element=>{element.scrollTop=0})
+   await page.screenshot({path:info.outputPath(`team-match-essentials-${width}-${size}.png`)})
+  }finally{await text.evaluate(element=>{element.parentNode?.removeChild(element)})}
+ }}finally{await page.setViewportSize(viewport);await next.evaluate((element,scroll)=>{element.scrollTop=scroll},originalScroll)}
+ expect(await requestCount(page)).toBe(beforeLayout)
  expect(errors).toEqual([])
 })
 

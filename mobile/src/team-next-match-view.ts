@@ -845,9 +845,12 @@ export function openTeamNextMatch(client:SupabaseClient,owner:string,room:TeamMa
     ${schedule?.nextMatch?'<p class="team-match-edit-notice">Saving changes asks teammates to reply again.</p>':''}
     <div class="team-match-editor-actions"><button type="submit">Save for team</button><button type="button" class="secondary" data-match-cancel>Cancel edit</button></div>
    </form>`:!pending&&schedule?`
-    ${schedule.nextMatch?`<div class="team-invite-preview">${teamNextMatchHtml(schedule.nextMatch)}
-     ${previousSlot?`<p>Previously · ${html(matchSlot(previousSlot))}</p>`:''}</div>
-     ${mapsUrl&&!removing?`<button type="button" class="secondary" data-open-match-maps ${busy||pendingReply?'disabled':''}>Find in Apple Maps <span aria-hidden="true">↗</span></button>`:''}`:
+    ${schedule.nextMatch?`<div class="team-invite-preview team-match-overview">${teamNextMatchHtml(schedule.nextMatch)}
+     ${previousSlot?`<p class="team-match-previous">Previously · ${html(matchSlot(previousSlot))}</p>`:''}</div>
+     ${!removing?`<div class="team-match-essentials" role="group" aria-label="Directions and calendar">
+      ${mapsUrl?`<button type="button" class="secondary" data-open-match-maps aria-label="Find in Apple Maps" ${busy||pendingReply?'disabled':''}><span class="team-match-essentials-icon" aria-hidden="true">${websiteUi.icons.explore}</span><span>Apple Maps</span></button>`:''}
+      <button type="button" class="secondary" data-share-match-calendar aria-label="Share calendar file" ${busy||pendingReply?'disabled':''}><span class="team-match-essentials-icon" aria-hidden="true">${websiteUi.icons.calendar}</span><span>Share calendar</span></button>
+     </div><p class="rating-context team-match-calendar-note">One-time copy. ${schedule.nextMatch.time?'90-minute calendar event.':'All-day calendar event.'}</p>`:''}`:
      '<p>No upcoming match is scheduled.</p>'}
     ${captain&&openResults&&!busy&&matchScoresAvailable?`${schedule.revision?'<p>Enter a score, resume a draft or review a posted result.</p>':''}<button type="button" class="secondary" data-match-open-results>${schedule.revision?'Open match scores':'Open team results'}</button>`:''}
     ${schedule.nextMatch&&!removing?(captain?teamReadinessHtml(replies,readinessCourts,false,uniqueReadinessActions,matchStatus):''):''}
@@ -857,8 +860,6 @@ export function openTeamNextMatch(client:SupabaseClient,owner:string,room:TeamMa
      Boolean(captain&&!busy&&!pendingReply&&replies.awaitingTeammates)):''}
     ${captain&&schedule.nextMatch&&scheduleAnnouncement?.revision===schedule.revision&&!removing?
      `<button type="button" class="secondary" data-draft-match-change ${busy||pendingReply?'disabled':''}>Draft schedule update in chat</button>`:''}
-    ${schedule.nextMatch&&!removing?`<button type="button" class="secondary" data-share-match-calendar ${busy||pendingReply?'disabled':''}>Share calendar file</button>
-     <p class="rating-context">One-time copy. ${schedule.nextMatch.time?'Reserves 90 minutes.':'Adds an all-day entry.'}</p>`:''}
     ${!removing&&shared?`<section class="team-lineup-tactics"><h3>Shared match plan</h3>
       ${plannedLineupHtml(shared)}${shared.tactics?`<button type="button" class="secondary" data-view-match-tactics>Open tactics board · ${html(shared.tactics.board.name)}</button>`:''}</section>`
       :!removing&&replies?.savedLineup?plannedLineupHtml(replies.savedLineup):''}
