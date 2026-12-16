@@ -53,6 +53,14 @@ separate artifact directory preserves both result and draw previews.
 The application, test sources and seventeen native files are unchanged by
 this allocation-only revision. Its full CI is required before signing.
 
+The existing CI allocation tests now check all 16 expanded tournament
+invocations, single ownership of the moved player-result group and both
+artifact directories. They retain the 20-gate and unchanged-deadline guards.
+Dependency logs also showed roughly nine-minute downloads from the public
+Ubuntu archive on two runners. The source helper now prefers the existing
+allowlisted Azure mirror, with the public archive as its bounded fallback;
+package trust and signature verification are unchanged.
+
 Evidence: `output/chat-polish-testflight-403-20261215/`. The first candidate's
 CI failure is retained; the corrected candidate requires all release gates
 before signing. TestFlight 402 remains the latest delivered build until that
