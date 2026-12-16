@@ -4869,10 +4869,30 @@ for(const width of [320,390])test(`team match brief caches an explicit check and
  await expect(brief.locator('[data-match-brief-readiness="review"]')).toContainText('1 assigned player is Out.')
  await expect(brief.locator('dl')).toContainText('To confirm1Needs review2')
  expect(await reads()).toEqual({schedule:1,replies:1})
+ if(width===390)await page.setViewportSize({width,height:568})
+ for(const size of [16,22]){
+  const css=origin+`/match-brief-quality-${width}-${size}.css`
+  await page.route(css,route=>route.fulfill({contentType:'text/css',body:`:root{font-size:${size}px!important}`}))
+  const text=await page.addStyleTag({url:css})
+  try{
+   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true)
+   expect(await brief.evaluate(element=>element.scrollWidth<=element.clientWidth)).toBe(true)
+   const composerBox=await composer.boundingBox();expect(composerBox).toBeTruthy()
+   expect(composerBox!.y).toBeGreaterThanOrEqual(0)
+   expect(composerBox!.y+composerBox!.height).toBeLessThanOrEqual(page.viewportSize()!.height)
+   for(const action of await brief.locator('.chat-match-brief-actions button').all()){
+    const metrics=await action.evaluate(element=>{const box=element.getBoundingClientRect();return {font:parseFloat(getComputedStyle(element).fontSize),height:box.height,bottom:box.bottom,fits:element.scrollWidth<=element.clientWidth}})
+    expect(metrics.font).toBeGreaterThanOrEqual(size);expect(metrics.height).toBeGreaterThanOrEqual(44)
+    expect(metrics.fits).toBe(true);expect(metrics.bottom).toBeLessThanOrEqual(composerBox!.y)
+   }
+   await brief.locator('[data-match-brief-body]').evaluate(element=>{element.scrollTop=0})
+   await page.screenshot({path:info.outputPath(`team-match-brief-quality-${width}-${size}.png`)})
+  }finally{await text.evaluate(element=>{element.parentNode?.removeChild(element)})}
+ }
+ expect(await reads()).toEqual({schedule:1,replies:1})
  await summary.click();await expect(brief).not.toHaveAttribute('open')
  await summary.click();await expect(brief).toContainText('0 of 3 assignments confirmed')
  expect(await reads()).toEqual({schedule:1,replies:1})
- if(width===390)await page.setViewportSize({width,height:568})
  expect(await composer.evaluate(el=>{const box=el.getBoundingClientRect();return box.top>=0&&box.bottom<=innerHeight})).toBe(true)
  const body=brief.getByRole('group',{name:'Match details',exact:true})
  await body.focus();await body.evaluate(element=>element.scrollTop=0)

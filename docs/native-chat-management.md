@@ -24,6 +24,31 @@ iteration. Their references to 402 as the latest delivered build describe
 that earlier preparation state; the combined polish is now delivered in 403.
 Additions explicitly marked **Prepared after 403** are not in that upload.
 
+## Prepared after 403: clearer Match brief
+
+The chat Match brief now uses the approved league icon and chevron, a clearer
+time/venue hierarchy and a full-width next action. Recheck sits beside the
+explicit Checked timestamp. Navy surfaces, royal outlines and a fine readiness
+sideline match the practice controls; a checked ready state retains its lime
+accent. No extra watermark or artwork is added.
+
+The details area keeps bounded, keyboard-accessible scrolling so the composer
+and actions remain visible on short phones. Action labels respect the selected
+text size. Existing journeys check 320px phones and short 390px screens at
+16px/22px type, touch targets, overflow, composer position and return focus.
+The normal CSP stays enabled through same-origin fixture stylesheets.
+
+This changes presentation only. Explicit checks, cached reads, account/room
+identity, stale-control guards, captain/player permissions, private-lineup
+boundaries and next-action selection are unchanged. No API, migration,
+background polling, notification or tier change is needed.
+
+Evidence: `output/chat-match-brief-premium-20261216/`. This joins the practice
+shortcut below in the next native batch. It is not in delivered build 403;
+normal release gates and signed-package comparison remain required before
+upload. Apple's public review is untouched. Physical iPhone/VoiceOver
+acceptance remains separate.
+
 ## Prepared after 403: practice access from General
 
 First-party team General now exposes **Practice sign-ups** beside the

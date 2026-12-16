@@ -8,6 +8,7 @@ import {captainMatchStatus} from './captain-match-status'
 import type {TeamMatchSection} from './team-match-readiness'
 import {teamMatchRepliesRequest} from './team-match-replies-data'
 import {teamNextMatchRequest,type TeamMatchRoom,type TeamNextMatchSchedule} from './team-room-data'
+import websiteUi from '../generated/website-ui.json'
 import './team-match-brief.css'
 
 export function teamMatchBriefAction(schedule:TeamNextMatchSchedule|null,replies:TeamMatchReplies|null,owner:string,captain:boolean):{label:string;section?:TeamMatchSection}{
@@ -76,7 +77,7 @@ export function createTeamMatchBrief(client:SupabaseClient,owner:string,current:
   const detail=root.querySelector<HTMLElement>('summary small')!
   detail.textContent=schedule?.nextMatch?'vs '+schedule.nextMatch.opponent:'Time, court & lineup'
   body.innerHTML=state==='loading'?'<p role="status">Checking your next match…</p>':state==='error'?`<p role="status">${html(notice)}</p>`:
-   state==='ready'?schedule?.nextMatch?`${matchHtml(schedule.nextMatch)}${teamMatchBriefLineupHtml(replies,owner,Boolean(room?.canScheduleMatch),schedule)}`:
+   state==='ready'?schedule?.nextMatch?`<div class="chat-match-brief-logistics">${matchHtml(schedule.nextMatch)}</div>${teamMatchBriefLineupHtml(replies,owner,Boolean(room?.canScheduleMatch),schedule)}`:
     '<p>No upcoming match is scheduled.</p>':'<p>Check your next match and court assignments.</p>'
   const opener=root.querySelector<HTMLButtonElement>('[data-match-brief-open]')!
   opener.disabled=locked;opener.textContent=action().label
@@ -124,10 +125,10 @@ export function createTeamMatchBrief(client:SupabaseClient,owner:string,current:
    const nextKey=JSON.stringify([selected.id,selected.teamName,selected.leagueName,selected.flight,Boolean(selected.manualFixture),Boolean(selected.canScheduleMatch)])
    if(nextKey!==key)reset()
    key=nextKey;room={...selected};locked=isLocked;openMatch=onOpen
-   host.innerHTML=`<details class="chat-match-brief"><summary><span>Match brief</span><small>Time, court &amp; lineup</small><span aria-hidden="true">⌄</span></summary>
+   host.innerHTML=`<details class="chat-match-brief"><summary><span class="chat-match-brief-icon" aria-hidden="true">${websiteUi.icons.leagues}</span><span class="chat-match-brief-heading"><strong>Match brief</strong><small>Time, court &amp; lineup</small></span><span class="chat-match-brief-chevron" aria-hidden="true">${websiteUi.actionIcons.down}</span></summary>
     <div class="chat-match-brief-content" role="region" aria-label="Team match brief"><div data-match-brief-body role="group" aria-label="Match details" tabindex="0"></div><div class="chat-match-brief-actions">
      <button type="button" class="secondary" data-match-brief-open aria-haspopup="dialog">Open match</button>
-     <button type="button" class="secondary" data-match-brief-recheck>Recheck</button></div><p class="chat-match-brief-checked" data-match-brief-checked></p></div></details>`
+     <div class="chat-match-brief-footer"><p class="chat-match-brief-checked" data-match-brief-checked></p><button type="button" class="secondary" data-match-brief-recheck>Recheck</button></div></div></div></details>`
    const details=host.querySelector<HTMLDetailsElement>('details')!
    root=details;details.open=opened;paint()
    const liveButton=(button:EventTarget|null)=>active()&&!locked&&root===details&&details.isConnected&&button instanceof HTMLButtonElement&&button.isConnected&&details.contains(button)&&!button.disabled
