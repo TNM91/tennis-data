@@ -709,16 +709,21 @@ test('competition operations: entry desk recovers a lost withdrawal receipt with
 })
 
 test('competition operations: entry desk ignores obsolete controls and returns to the current locked registration',async({page})=>{
- test.setTimeout(45000)
+ multiStepJourney(page)
  const {plan,desk,filter,search}=await openEntryDesk(page),manage=desk.getByRole('button',{name:'Manage entry Casey Court',exact:true}),hidden=await manage.elementHandle();await filter.selectOption('confirmed');const before=await organizerTournamentQueueTraffic(page)
+ const holdRefresh=async()=>{
+  const refresh=desk.getByRole('button',{name:'Refresh',exact:true})
+  await revealTournamentControl(refresh);await expect(refresh).toBeEnabled()
+  await operationControl(page,{hold:true});await refresh.click()
+ }
  await hidden!.evaluate(el=>(el as HTMLButtonElement).click());await expect(desk.getByRole('heading',{name:'Manage entry',exact:true})).toHaveCount(0);expect(await organizerTournamentQueueTraffic(page)).toEqual(before)
  await filter.selectOption('pending');await search.fill('Casey');const old=await filter.elementHandle();await manage.click();await old!.evaluate(el=>{(el as HTMLSelectElement).value='withdrawn';el.dispatchEvent(new Event('change',{bubbles:true}))});await desk.getByRole('button',{name:'Back',exact:true}).click();await expect(filter).toHaveValue('pending')
  await desk.getByRole('button',{name:'Check-in',exact:true}).click();await desk.getByRole('button',{name:'Entries',exact:true}).click();await expect(filter).toHaveValue('pending')
  await desk.getByRole('button',{name:'Back to draw',exact:true}).click();await plan.getByRole('button',{name:'Event day & entries',exact:true}).click();await desk.getByRole('button',{name:'Entries',exact:true}).click();await expect(filter).toHaveValue('all');await filter.selectOption('pending')
- await operationControl(page,{hold:true});await desk.getByRole('button',{name:'Refresh',exact:true}).click();await expect(filter).toBeDisabled();await filter.evaluate(el=>{(el as HTMLSelectElement).value='withdrawn';el.dispatchEvent(new Event('change',{bubbles:true}))});await page.evaluate(()=>{const c=(window as unknown as {tournamentFixture:{operations:{control:{hold:boolean;release:()=>void}}}}).tournamentFixture.operations.control;c.hold=false;c.release()});await expect(filter).toBeEnabled();await expect(filter).toHaveValue('pending')
+ await holdRefresh();await expect(filter).toBeDisabled();await filter.evaluate(el=>{(el as HTMLSelectElement).value='withdrawn';el.dispatchEvent(new Event('change',{bubbles:true}))});await page.evaluate(()=>{const c=(window as unknown as {tournamentFixture:{operations:{control:{hold:boolean;release:()=>void}}}}).tournamentFixture.operations.control;c.hold=false;c.release()});await expect(filter).toBeEnabled();await expect(filter).toHaveValue('pending')
  const stale=await manage.elementHandle();await manage.click();await desk.getByLabel('Note to player').fill('Unfinished organizer note.');await desk.getByRole('button',{name:'Back',exact:true}).click();await page.evaluate(()=>(window as unknown as {tournamentFixture:{operations:{day:EventDay}}}).tournamentFixture.operations.day.plan.divisions[0].status='scheduled');await desk.getByRole('button',{name:'Discard and refresh desk',exact:true}).click()
  const row=desk.locator(`[data-desk-entry-row="${deskEntryIds.casey}"]`);await expect(row).toBeFocused();await expect(row).toContainText('The published field is locked.');await expect(desk.locator('[data-desk-entry]')).toHaveCount(0);await stale!.evaluate(el=>(el as HTMLButtonElement).click());await expect(desk.getByRole('heading',{name:'Manage entry',exact:true})).toHaveCount(0)
- await operationControl(page,{hold:true});await desk.getByRole('button',{name:'Refresh',exact:true}).click();await expect(filter).toBeDisabled();await page.evaluate(()=>{const f=(window as unknown as {tournamentFixture:{state:{active:boolean};dispose:()=>void;operations:{control:{hold:boolean;release:()=>void}}}}).tournamentFixture;f.state.active=false;f.dispose();f.operations.control.hold=false;f.operations.control.release()});await expect(desk).toHaveCount(0);expect(await operationWrites(page)).toBe(0)
+ await holdRefresh();await expect(filter).toBeDisabled();await page.evaluate(()=>{const f=(window as unknown as {tournamentFixture:{state:{active:boolean};dispose:()=>void;operations:{control:{hold:boolean;release:()=>void}}}}).tournamentFixture;f.state.active=false;f.dispose();f.operations.control.hold=false;f.operations.control.release()});await expect(desk).toHaveCount(0);expect(await operationWrites(page)).toBe(0)
 })
 
 async function openCheckInDesk(page:Page,width=390,doubles=false){
@@ -1727,6 +1732,7 @@ test('tournament schedule draft: disposing the tournament clears the prompt and 
 })
 
 test('Tournament Desk publishes a draw and recovers a court assignment after a lost reply', async ({ page }) => {
+ multiStepJourney(page)
  await page.setViewportSize({ width: 320, height: 720 })
  const directory = await open(page, 'plan')
  await directory.getByRole('button', { name:'Tournament Desk', exact:true }).click()
@@ -1762,7 +1768,8 @@ test('Tournament Desk publishes a draw and recovers a court assignment after a l
  await editor.getByRole('button',{name:'Save time and court'}).click()
  await expect(plan.getByRole('region',{name:'Matches'})).toContainText('3:30 PM · Court 3')
  await plan.getByRole('button',{name:/^Edit assignment/}).click()
- await editor.getByRole('button',{name:'Clear assignment'}).click()
+ const clear=editor.getByRole('button',{name:'Clear assignment'})
+ await revealTournamentControl(clear);await clear.click()
  await expect(plan.getByRole('region',{name:'Matches'})).toContainText('Awaiting time and court')
  await plan.getByRole('button',{name:'Back to tournament'}).click()
  await expect(setup.getByRole('button',{name:'Draw & courts',exact:true})).toBeFocused()
