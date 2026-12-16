@@ -1,4 +1,5 @@
 import {test,expect,type Page,type TestInfo} from '@playwright/test'
+import {chooseChatStart} from './mobile-chat-start-helpers'
 type InvitationFixture={room:string;group:boolean;title:string;invitePreviewFailures:number;inviteUnavailable:boolean;holdInvitePreview:boolean;invitePreviewPending:boolean;releaseInvitePreview:()=>void;holdInviteJoin:boolean;inviteJoinPending:boolean;releaseInviteJoin:()=>void;inviteCalls:{action:string;token:string}[]}
 type Preview=Window&{playerChatFixture:InvitationFixture;switchNavigationOwner:()=>void;openSyntheticLink:(url:string)=>void}
 const origin='http://127.0.0.1:4283',token='b'.repeat(64),link='https://www.tenaceiq.com/chats/join?invite='+token
@@ -30,7 +31,7 @@ async function invitationPhoneLayout(page:Page,info:TestInfo,name:string,width:n
 }
 async function groupDraft(page:Page){
  await page.getByRole('navigation',{name:'Main navigation'}).getByRole('button',{name:/^Chats/}).click()
- await page.getByRole('button',{name:'New chat',exact:true}).click()
+ await chooseChatStart(page,'New chat')
  await dialog(page).getByRole('button',{name:'Group',exact:true}).click()
  await dialog(page).getByRole('textbox',{name:'Group name'}).fill('Friday doubles')
  await dialog(page).getByRole('checkbox',{name:'Jamie',exact:true}).check()

@@ -23,6 +23,36 @@ TenAceIQ uses Vercel Git deployments and GitHub Actions checks.
 
 Treat the visual finish as part of each enhancement. Use the shared navy, royal blue, white and lime tokens, approved feature icons and canonical brand assets. Keep typography, radius, spacing and controls consistent while choosing tennis details for the task: scoreboards for records, fine sideline accents for schedules, a restrained net detail for draws and quiet surfaces for forms. Reserve the court inlay for selected navigation and featured actions; do not apply the same watermark to every card. Lime identifies selected or recorded active states and important next actions; ordinary containers use the shared muted border. See [Native surface design](native-surface-design.md).
 
+### Prepared: one starting point for chats and teams
+
+Chats keeps Contacts directly in the heading and replaces the separate
+creation/join controls with one + New action. Its navy sheet offers New chat,
+Create a team and Join team, using approved chat, people and invitation icons.
+The existing player/group composer, private-team setup and invite review
+retain their permissions and save/retry behavior. Closing a setup screen
+returns focus to New; closing Contacts returns to Contacts. Search and sort
+preferences remain in place. The menu itself makes no data request.
+
+Team setup guidance and captain invite sharing now describe Chats → New.
+Two focused cases check the menu at 320/390px with standard/enlarged text,
+keyboard order, Escape, reachable controls and all three cancellations.
+Existing creation, group/contact recovery, invite and palette cases exercise
+the updated paths. CI jobs, retries, workers and deadlines remain unchanged.
+
+The final candidate passed 40 Chromium/WebKit executions, including the
+cross-tab palette cases, with 16 standard/enlarged phone previews. All 383
+previous package checks remain, alongside 12 new menu checks. In the 17-file
+native payload, only application JavaScript and the premium stylesheet
+change; existing data helpers and canonical artwork are unchanged.
+
+Full local verification passed: lint, project typecheck, 7,198 unit tests
+across 1,186 files, extension syntax and the production build. No build retry
+was needed. Source and all 17 native file hashes match the frozen candidate.
+
+This is prepared for a future native release. TestFlight **402** remains the
+latest delivered build; Apple's review submission is unchanged. No API or
+database migration is needed. Evidence: `output/chat-start-menu-20261215/`.
+
 ### Prepared: practice visual consistency and simpler chat actions
 
 Fixed the captain practice empty state's square filled panel. The generic

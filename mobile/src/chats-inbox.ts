@@ -57,7 +57,8 @@ export function chatsStartActionHtml(kind:keyof typeof chatStartActions){
 export function chatsInboxHtml(data:NativeTeamData){
  return `<header class="chats-intro${firstPartyBuild?' chats-organized-heading':''}"><h1 tabindex="-1">Chats</h1>
  ${firstPartyBuild?`<div class="chats-compose-actions">
- <button type="button" class="secondary" data-new-player-chat><span aria-hidden="true">${nativeActionIcon('plus')}</span>New chat</button>
+ <button type="button" class="secondary" data-player-chats>Contacts</button>
+ <button type="button" class="secondary" data-chat-start aria-haspopup="dialog"><span aria-hidden="true">${nativeActionIcon('plus')}</span>New</button>
  </div>`:''}</header>
  ${firstPartyBuild?`<div class="chats-inbox-find" role="search" aria-label="Chat inbox">
  <label class="chats-inbox-search" for="chat-inbox-search">${nativeActionIcon('search')}<span class="sr-only">Search chats</span>
@@ -65,7 +66,6 @@ export function chatsInboxHtml(data:NativeTeamData){
  <button type="button" class="secondary" data-inbox-unread aria-pressed="false">Unread</button>
  </div>
  <div class="chats-inbox-toolbar">
- <div class="chats-team-add" role="group" aria-label="Chat and team actions"><button type="button" class="secondary" data-player-chats>Contacts</button><button type="button" class="secondary" id="create-private-team">Create a team</button><button type="button" class="secondary" id="join-team">Join team</button></div>
  <button type="button" class="secondary" data-chat-inbox-hidden aria-pressed="false">Hidden chats</button><div class="chat-inbox-order"><label class="sr-only" for="chat-inbox-sort">View</label><select id="chat-inbox-sort" data-chat-inbox-order><option value="sections">By section</option><option value="recent">Recent</option></select>${nativeActionIcon('down')}</div>
  </div>
  <section class="native-section-group chat-inbox-organized" data-chats-find aria-labelledby="chat-inbox-results" hidden>

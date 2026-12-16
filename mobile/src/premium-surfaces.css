@@ -2298,22 +2298,17 @@ body[data-screen="teams"] [data-inbox-unread][aria-pressed="true"] { border-colo
 .chats-inbox-find-status { margin:4px 0 8px; color:var(--premium-copy); font-size:.8125rem; }
 [data-chats-recent] .chats-inbox-find-status:empty { margin:0; }
 .chats-inbox-toolbar[hidden],[data-chats-find][hidden],[data-coach-chats][hidden],[data-inbox-retry][hidden] { display:none!important; }
-.chats-inbox-toolbar { display:grid; gap:4px; margin:0 0 12px; }
-.chats-team-add { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; }
-body[data-screen="teams"] .chats-team-add button.secondary,
-body[data-screen="teams"] .chats-team-add #join-team {
- min-inline-size:0; inline-size:100%; min-block-size:44px; margin:0; padding:6px 4px;
- font-size:.8125rem; line-height:1.25; overflow-wrap:anywhere;
- background:var(--premium-inset); border-color:var(--premium-line);
-}
+.chats-inbox-toolbar { display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 12px;margin:0 0 12px; }
+.chats-compose-actions { display:flex;flex-wrap:wrap;align-items:center;gap:8px;min-inline-size:0; }
 body[data-screen="teams"] .chats-compose-actions button {
  inline-size:auto; min-block-size:44px; margin:0; padding:6px 12px; font-size:.875rem;
 }
-body[data-screen="teams"] .chats-compose-actions [data-new-player-chat] {
+body[data-screen="teams"] .chats-compose-actions [data-player-chats] { border-color:var(--premium-line);background:var(--premium-inset);color:var(--premium-ice);font-size:.8125rem; }
+body[data-screen="teams"] .chats-compose-actions [data-chat-start] {
  display:inline-flex; align-items:center; gap:6px; border-color:var(--premium-lime); color:var(--premium-page);
  background:var(--premium-lime);
 }
-.chats-compose-actions [data-new-player-chat] svg { inline-size:16px; block-size:16px; color:currentColor; }
+.chats-compose-actions [data-chat-start] svg { inline-size:16px; block-size:16px; color:currentColor; }
 .chat-inbox-order { position:relative;justify-self:end; }
 body[data-screen="teams"] .chat-inbox-order select {
  appearance:none; inline-size:auto; min-block-size:44px; max-inline-size:100%; margin:0;
@@ -4844,6 +4839,23 @@ body.native-chat-conversation .chat-room-options-panel {
  .native-chat-sheet .chat-management-filters button[aria-pressed=true] { outline:2px solid Highlight; }
  .native-chat-sheet .captain-invite-state[data-invite-state=active]::before { background:Highlight; }
 }
+
+/* One starting point for private conversations and team spaces. */
+.native-chat-sheet.chat-start-dialog[open] { box-sizing:border-box;inline-size:min(480px,calc(100% - 24px));max-block-size:calc(100dvh - 36px);margin:auto;padding:20px;overflow:auto;overscroll-behavior:contain;border:1px solid var(--premium-line);border-radius:24px;background:linear-gradient(160deg,#102541,#06162a 55%);box-shadow:inset 0 1px #e7f2ff14,0 20px 64px #0006;color:var(--premium-white); }
+.chat-start-dialog .chat-sheet-heading { gap:10px; }
+.chat-start-dialog .chat-sheet-heading h2 { margin:0;overflow-wrap:anywhere; }
+.chat-start-dialog .chat-sheet-close { min-block-size:44px;margin:0; }
+.chat-start-choices { display:grid;min-inline-size:0;border-block:1px solid #8eb5e22b; }
+.chat-start-dialog .chat-start-choices>button.secondary { display:grid;grid-template-columns:32px minmax(0,1fr) 14px;align-items:center;gap:12px;inline-size:100%;min-inline-size:0;min-block-size:88px;margin:0;padding:16px 0;border:0;border-block-end:1px solid #8eb5e22b;border-radius:0;background:transparent;box-shadow:none;text-align:start;white-space:normal; }
+.chat-start-dialog .chat-start-choices>button:last-child { border-block-end:0; }
+.chat-start-symbol { display:flex;inline-size:32px;block-size:32px; }
+.chat-start-symbol svg { display:block;inline-size:100%;block-size:100%; }
+.chat-start-copy { display:grid;gap:5px;min-inline-size:0;overflow-wrap:anywhere; }
+.chat-start-copy strong { color:var(--premium-white);font-size:.9375rem;font-weight:700;line-height:1.5; }
+.chat-start-copy>span { color:var(--premium-copy);font-size:.8125rem;font-weight:400;line-height:1.5; }
+.chat-start-chevron { color:var(--premium-ice);font-size:1.375rem;line-height:1; }
+.chat-start-dialog .chat-start-choices>button:focus-visible { outline:2px solid var(--premium-ice);outline-offset:2px; }
+@media(forced-colors:active) { .native-chat-sheet.chat-start-dialog[open],.chat-start-dialog .chat-start-choices>button.secondary { background:Canvas;color:CanvasText;border-color:CanvasText;box-shadow:none; }.chat-start-copy strong,.chat-start-copy>span,.chat-start-chevron { color:CanvasText; } }
 
 /* Chat identity uses the same sheet, with a local preview before saving. */
 .native-chat-sheet.chat-preset-dialog[open] { display:block;inline-size:min(480px,calc(100% - 24px));margin:auto;container:chat-icon-picker / inline-size; }

@@ -157,7 +157,7 @@ for (const width of [320, 390]) test('uses one quiet card palette and clear acti
     expect(await page.locator('.app-navigation [aria-current=page]').evaluate(element => getComputedStyle(element, '::before').borderTopColor)).toBe('rgb(181, 235, 70)')
     const inlays = await page.locator('#app button:visible, #app section:visible').evaluateAll(elements => elements.filter(element => getComputedStyle(element).backgroundImage.includes('linear-gradient')).map(element => getComputedStyle(element).backgroundImage))
     expect(inlays.every(image => !image.includes('212, 248, 134'))).toBe(true)
-    if (tab === 'Chats') await expect(page.locator('[data-new-player-chat]')).toHaveCSS('background-color', 'rgb(181, 235, 70)')
+    if (tab === 'Chats') await expect(page.locator('[data-chat-start]')).toHaveCSS('background-color', 'rgb(181, 235, 70)')
     await page.screenshot({path: info.outputPath(tab.replaceAll(' ', '-').toLowerCase() + '-palette.png'), scale: 'css'})
   }
 })

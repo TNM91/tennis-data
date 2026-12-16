@@ -28,5 +28,5 @@ export async function shareCaptainInvite(invite:CaptainInvite,scope:TeamScope,cu
  const available=await share.canShare();if(!current())return
  if(!available.value)throw Error('Sharing is unavailable. Select and copy the invite link instead.')
  const destination=firstPartyBuild?'Chats':'My teams'
- await share.share({title:'Join '+scope.teamName+' on TenAceIQ',text:`Join our team conversation on TenAceIQ. Open ${destination}, choose Join team, and paste this invite.`,url:captainInviteUrl(invite),dialogTitle:'Share team invite'})
+ await share.share({title:'Join '+scope.teamName+' on TenAceIQ',text:`Join our team conversation on TenAceIQ. Open ${destination}, or choose Chats → New → Join team in the app and paste this invite.`,url:captainInviteUrl(invite),dialogTitle:'Share team invite'})
 }

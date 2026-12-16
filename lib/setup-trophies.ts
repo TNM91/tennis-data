@@ -1,10 +1,10 @@
 import { MEMBERSHIP_TIER_ORDER, type MembershipTierId } from './product-story'
 
-const captainTeamSetup = 'In Chats, tap Create a team to set up a private chat. You can also use a team your league coordinator has already connected.'
+const captainTeamSetup = 'In the app, choose Chats → New → Create a team to start a private team chat. You can also use a team your league coordinator has already connected.'
 
 export const captainChatSetupMessages = {
   'needs-captain-access': 'Creating team invites requires Captain tools. Check your membership in Account settings.',
-  'needs-team': 'You can start a private team now. Tap Create a team under Your teams.',
+  'needs-team': 'You can start a private team now. In the app, choose Chats → New → Create a team.',
   'needs-review': 'Your captain role is confirmed. Team chat still needs review. Contact support@tenaceiq.com to get it checked.',
   'needs-room-access': 'Your team chat has been reviewed, but your account can’t open it. Contact support@tenaceiq.com to check your room access.',
   ready: 'You can invite teammates. Open a team you captain, then choose Team → Invite teammates.',
@@ -19,7 +19,7 @@ export const setupSteps = {
   assignment: { title: 'Assign a drill', detail: 'Open the student’s record in Coach Hub and save their first assignment.', action: 'coach-workspace' },
   team: { title: 'Connect your team', detail: captainTeamSetup, action: 'chats' },
   invite: { title: 'Create a team invite', detail: 'In Chats, open your team → Team → Invite teammates. Create a link and share it with your players.', action: 'chats' },
-  teammate: { title: 'Welcome a teammate', detail: 'Ask a player to use your link in Chats → Join team and accept the invitation.', action: 'chats' },
+  teammate: { title: 'Welcome a teammate', detail: 'Ask a player to open Chats → New → Join team in the app and accept your invitation.', action: 'chats' },
   season: { title: 'Create a TenAceIQ season', detail: 'On the TenAceIQ website, open League Office, choose Team or Individual, and save your season.' },
   fixture: { title: 'Schedule the first match', detail: 'In League Office, open the season, add your participants, and save a fixture on the Schedule.' },
 } as const

@@ -165,3 +165,13 @@ share this typography and spacing; roster filters use the same state cues.
 Cover captain/player empty states, creation, saved practice and sign-ups in
 visual checks before describing the practice journey as reviewed. Evidence:
 `output/practice-chat-quality-20261215/`.
+
+Chats has one + New entry point for a private chat/group, team creation and
+joining by invite. Keep Contacts directly available beside it. The choice
+sheet uses the same navy depth as conversation settings, quiet divided rows,
+approved topic-specific icons and short descriptions. Do not wrap choices in
+separate blue panels or repeat the court inlay. Preserve keyboard focus cues
+and let larger text scroll naturally. Close/Escape and cancelled setup return
+to New; Contacts returns to its own trigger. Keep the inbox query and sort
+preference intact, and update setup/invite instructions when the path changes.
+Evidence: `output/chat-start-menu-20261215/`.

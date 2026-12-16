@@ -22,6 +22,7 @@ import {openChatRooms} from './named-chat-rooms'
 import {openChatManagement} from './chat-management'
 import {isTeamChatReaction} from '../../lib/team-chat-reaction-kinds'
 import {chatsInboxHtml,bindChatsInbox,type ChatsInboxFilter} from './chats-inbox'
+import {openChatStart} from './chat-start-view'
 import type {ChatUnread} from './chat-unread'
 import {chatEmojiPickerHtml,insertChatEmoji} from './chat-emoji'
 import {openPlayerPractices} from './player-practices-view'
@@ -634,10 +635,9 @@ export function showTeamRoom(app:HTMLElement,client:SupabaseClient,userId:string
    if(current()&&action.action==='block_chat_member')render()
   }
  }
- const openInvite=(event:MouseEvent)=>{
+ const openInviteFrom=(trigger:HTMLButtonElement)=>{
   if(!valid()||teamDialog?.isOpen())return
   if(busy || draft.pending || draft.sending || draft.text.trim() || draft.reply || draft.photo || photoChoosing || pendingReactions.size || postEditor?.isOpen() || matchActions.pending || matchActions.sending || muteSending || mutePending!==null || reactionSending || captainView){safetyNotice='Finish your current team action or clear your draft before opening an invite.';render();return}
-  const trigger=event.currentTarget as HTMLButtonElement
   trigger.focus({preventScroll:true})
   teamDialog=openTeamInvite(client,userId,valid,({teamName,leagueName,flight,joinedRoomId})=>{
    teamDialog=null
@@ -654,6 +654,7 @@ export function showTeamRoom(app:HTMLElement,client:SupabaseClient,userId:string
    else if(trigger.isConnected)trigger.focus({preventScroll:true})
   })
  }
+ const openInvite=(event:MouseEvent)=>openInviteFrom(event.currentTarget as HTMLButtonElement)
  const openInbox=()=>{
   if(inbox){refreshInbox();return}
   if(!valid()||safetyView?.isOpen()||roomPicker?.isOpen()||draft.pending||draft.sending||busy||photoChoosing||matchActions.pending||matchActions.sending||muteSending||(availabilityView?.isOpen() || pollView?.isOpen()) || practicesView?.isOpen()||fixturesView?.isOpen()||historySearch?.isOpen()||matchReview?.isOpen()||matchShare?.isOpen()||teamDialog?.isOpen()||messageView?.isOpen()||linkView?.isOpen()||announcementView?.isOpen()||postEditor?.isOpen()||photoDialog||mentionDialog)return
@@ -703,8 +704,6 @@ export function showTeamRoom(app:HTMLElement,client:SupabaseClient,userId:string
    }
    const players=app.querySelector<HTMLButtonElement>('[data-player-chats]')
    if(players)players.onclick=()=>openPlayer(undefined,players)
-   const newChat=app.querySelector<HTMLButtonElement>('[data-new-player-chat]')
-   if(newChat)newChat.onclick=()=>openPlayer(undefined,newChat,true)
    if(inboxOrder){
     const ownerChats=playerChatsForAccount(client,userId,()=>valid()&&inbox)
     organizedInbox=mountChatInboxOrder(app,snapshot.teams,inboxOrder,async()=> (await ownerChats.inbox()).rooms,openPlayer,openTeam,
@@ -712,11 +711,10 @@ export function showTeamRoom(app:HTMLElement,client:SupabaseClient,userId:string
      ()=>Promise.all([alerts?.refresh(),coachInbox.refresh()]))
     organizedInbox.updateUnread(alerts?.unread()??null)
    }
-   const create=app.querySelector<HTMLButtonElement>('#create-private-team')
-   if(create)create.onclick=()=>{
+   const createTeam=(trigger:HTMLButtonElement)=>{
     if(!valid()||!inbox||teamDialog?.isOpen())return
     const current=()=>valid()&&inbox
-    create.focus({preventScroll:true})
+    trigger.focus({preventScroll:true})
     teamDialog=openPrivateTeam(client,userId,current,({scope,roomId},invite)=>{
      teamDialog=null
      if(!current())return
@@ -724,10 +722,25 @@ export function showTeamRoom(app:HTMLElement,client:SupabaseClient,userId:string
      void load()
     },()=>{
      teamDialog=null
-     if(current()&&create.isConnected)create.focus({preventScroll:true})
+     if(current()&&trigger.isConnected)trigger.focus({preventScroll:true})
     })
    }
-   app.querySelector<HTMLButtonElement>('#join-team')!.onclick=openInvite
+   const create=app.querySelector<HTMLButtonElement>('#create-private-team')
+   if(create)create.onclick=()=>createTeam(create)
+   const start=app.querySelector<HTMLButtonElement>('[data-chat-start]')
+   if(start)start.onclick=()=>{
+    if(!valid()||!inbox||teamDialog?.isOpen())return
+    teamDialog=openChatStart(()=>valid()&&inbox,action=>{
+     teamDialog=null
+     if(!valid()||!inbox||!start.isConnected)return
+     start.focus({preventScroll:true})
+     if(action==='chat')openPlayer(undefined,start,true)
+     else if(action==='create')createTeam(start)
+     else openInviteFrom(start)
+    },()=>{teamDialog=null;if(valid()&&inbox&&start.isConnected)start.focus({preventScroll:true})})
+   }
+   const join=app.querySelector<HTMLButtonElement>('#join-team')
+   if(join)join.onclick=openInvite
    app.querySelector<HTMLButtonElement>('#refresh-team')!.onclick=()=>{alerts?.refresh();void load()}
    app.querySelector<HTMLElement>('h1')?.focus({preventScroll:true});return
   }

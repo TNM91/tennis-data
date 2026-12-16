@@ -37,6 +37,7 @@ import {registerAssignmentPracticePlanCases} from '../fixtures/mobile-assignment
 import {registerAssignmentPracticeCompletionCases} from '../fixtures/mobile-assignment-practice-completion-cases'
 import {registerCoachRoundCheckInCases} from '../fixtures/mobile-coach-round-check-in-cases'
 import {coachPracticeNavigationTag} from '../fixtures/mobile-navigation-groups'
+import {chooseChatStart} from '../fixtures/mobile-chat-start-helpers'
 import {registerFirstPracticeCases} from '../fixtures/mobile-first-practice-cases'
 import {registerPracticeCopyCases} from '../fixtures/mobile-practice-copy-cases'
 import {registerPracticeReminderCases} from '../fixtures/mobile-practice-reminder-cases'
@@ -591,12 +592,67 @@ async function conversationPhoneLayout(page:Page,info:TestInfo,name:string,width
   finally{await larger.evaluate(el=>{el.parentNode?.removeChild(el)});await page.setViewportSize(originalViewport);await content.evaluate((el,value)=>{el.scrollTop=value},scroll)}
 }
 
+for(const width of [320,390])test(`New chat menu keeps choices clear and returns to the inbox at ${width}px`,async({page},info)=>{
+ await useFirstPartyNavigation(page)
+ await page.setViewportSize({width,height:width===320?568:844})
+ await page.goto(origin+'/?player-chat=1&chat-inbox-search=1')
+ await page.getByRole('navigation',{name:'Main navigation'}).getByRole('button',{name:/^Chats/}).click()
+ const start=page.getByRole('button',{name:'New',exact:true}),contacts=page.getByRole('button',{name:'Contacts',exact:true})
+ const menu=page.getByRole('dialog',{name:'New chat or team',exact:true}),search=page.getByRole('searchbox',{name:'Search chats',exact:true})
+ await page.getByLabel('View',{exact:true}).selectOption('recent');await search.fill('Baseline')
+ await expect(page.getByRole('region',{name:'Search results',exact:true})).toBeVisible()
+ for(const size of [16,22]){
+  const url=origin+`/__chat-start-${width}-${size}.css`
+  await page.route(url,route=>route.fulfill({contentType:'text/css',body:`:root{font-size:${size}px!important}body{font-family:Arial,sans-serif!important}.preview-controls{display:none!important}`}))
+  const text=await page.addStyleTag({url})
+  try{
+   await expect(page.locator('.chats-compose-actions button')).toHaveCount(2)
+   await expect(start).toHaveAttribute('aria-haspopup','dialog')
+   for(const control of [start,contacts]){
+    expect(await control.evaluate(el=>el.getBoundingClientRect().height)).toBeGreaterThanOrEqual(44)
+    expect(await control.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true)
+   }
+   await bounded(page);await page.screenshot({path:info.outputPath(`chat-start-inbox-${width}-${size}.png`)})
+   const requests=await requestCount(page)
+   await start.click();await expect(menu.getByRole('heading',{name:'New chat or team',exact:true})).toBeFocused()
+   expect(await requestCount(page)).toBe(requests)
+   await page.keyboard.press('Tab');await expect(menu.getByRole('button',{name:'Close',exact:true})).toBeFocused()
+   for(const name of ['New chat','Create a team','Join team']){await page.keyboard.press('Tab');await expect(menu.getByRole('button',{name,exact:true})).toBeFocused()}
+   await expect(menu.locator('[data-chat-start-choice]')).toHaveCount(3)
+   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true)
+   expect(await menu.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true)
+   const bounds=await menu.boundingBox();expect(bounds!.x).toBeGreaterThanOrEqual(0);expect(bounds!.y).toBeGreaterThanOrEqual(0)
+   expect(bounds!.x+bounds!.width).toBeLessThanOrEqual(width);expect(bounds!.y+bounds!.height).toBeLessThanOrEqual(page.viewportSize()!.height)
+   await expect(menu.locator('.chat-start-choices')).toHaveCSS('background-color','rgba(0, 0, 0, 0)')
+   for(const button of await menu.getByRole('button').all()){
+    expect(await button.evaluate(el=>el.getBoundingClientRect().height)).toBeGreaterThanOrEqual(44)
+    expect(await button.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true)
+    await button.evaluate(el=>el.scrollIntoView({block:'center',inline:'nearest'}));await expect(button).toBeInViewport({ratio:1})
+   }
+   await menu.getByRole('heading',{name:'New chat or team',exact:true}).focus()
+   await menu.evaluate(el=>{el.scrollTop=0});await page.screenshot({path:info.outputPath(`chat-start-menu-${width}-${size}.png`)})
+   await page.keyboard.press('Escape');await expect(menu).toHaveCount(0);await expect(start).toBeFocused()
+  }finally{await text.evaluate(el=>{el.parentNode?.removeChild(el)})}
+ }
+ for(const choice of ['New chat','Create a team','Join team'] as const){
+  await chooseChatStart(page,choice)
+  const child=choice==='New chat'?page.locator('dialog.player-chats-dialog'):page.getByRole('dialog',{name:choice==='Join team'?'Join a team':'Create a team',exact:true})
+  await expect(child).toBeVisible();await expect(menu).toHaveCount(0)
+  await child.getByRole('button',{name:'Close',exact:true}).click();await expect(child).toHaveCount(0);await expect(start).toBeFocused()
+  await expect(search).toHaveValue('Baseline');await expect(page.getByLabel('View',{exact:true})).toHaveValue('recent')
+ }
+ await contacts.click();const players=page.locator('dialog.player-chats-dialog');await expect(players).toBeVisible()
+ await players.getByRole('button',{name:'Close',exact:true}).click();await expect(contacts).toBeFocused()
+ await expect(search).toHaveValue('Baseline');await expect(page.getByLabel('View',{exact:true})).toHaveValue('recent')
+ await start.click();await menu.getByRole('button',{name:'Close',exact:true}).click();await expect(start).toBeFocused()
+})
+
 test('New chat starts and pins a direct message from saved contacts',async({page},info)=>{
  await useFirstPartyNavigation(page)
  await page.setViewportSize({width:320,height:844})
  await page.goto(origin+'/?player-chat=1')
  await page.getByRole('navigation',{name:'Main navigation'}).getByRole('button',{name:/^Chats/}).click()
- await page.getByRole('button',{name:'New chat',exact:true}).click()
+ await chooseChatStart(page,'New chat')
  const dialog=page.locator('dialog.player-chats-dialog')
  await expect(dialog.getByRole('heading',{name:'New chat',exact:true})).toBeVisible()
  const search=dialog.getByRole('searchbox',{name:'Find a saved player'})
@@ -645,7 +701,7 @@ test('a new group can include a saved contact and a player added during setup',a
  await page.setViewportSize({width:320,height:844})
  await page.goto(origin+'/?player-chat=1')
  await page.getByRole('navigation',{name:'Main navigation'}).getByRole('button',{name:/^Chats/}).click()
- await page.getByRole('button',{name:'New chat',exact:true}).click()
+ await chooseChatStart(page,'New chat')
  const dialog=page.locator('dialog.player-chats-dialog')
  await dialog.getByRole('button',{name:'Group',exact:true}).click()
  await dialog.getByRole('textbox',{name:'Group name'}).fill('Friday practice')
@@ -686,7 +742,7 @@ test('a group owner adds multiple saved players from the header',async({page},in
  await page.setViewportSize({width:320,height:780})
  await page.goto(origin+'/?player-chat=1&group-invite=1')
  await page.getByRole('navigation',{name:'Main navigation'}).getByRole('button',{name:/^Chats/}).click()
- await page.getByRole('button',{name:'New chat',exact:true}).click()
+ await chooseChatStart(page,'New chat')
  const dialog=page.locator('dialog.player-chats-dialog')
  await dialog.getByRole('button',{name:'Group',exact:true}).click()
  await dialog.getByRole('textbox',{name:'Group name'}).fill('Sunday doubles')
@@ -723,7 +779,7 @@ test('a contact appears during setup without losing the group draft or selection
  await useFirstPartyNavigation(page)
  await page.goto(origin+'/?player-chat=1')
  await page.getByRole('navigation',{name:'Main navigation'}).getByRole('button',{name:/^Chats/}).click()
- await page.getByRole('button',{name:'New chat',exact:true}).click()
+ await chooseChatStart(page,'New chat')
  const dialog=page.locator('dialog.player-chats-dialog')
  await dialog.getByRole('button',{name:'Group',exact:true}).click()
  const name=dialog.getByRole('textbox',{name:'Group name'})
@@ -804,7 +860,7 @@ test('a direct hitting proposal and a suggested change update the calendar only 
  const chats=page.getByRole('navigation',{name:'Main navigation'}).getByRole('button',{name:/^Chats/})
  const dialog=page.locator('dialog.player-chats-dialog')
  await chats.click()
- await page.getByRole('button',{name:'New chat',exact:true}).click()
+ await chooseChatStart(page,'New chat')
  await dialog.getByRole('radio',{name:'Jamie',exact:true}).check()
  await dialog.getByRole('button',{name:'Start chat',exact:true}).click()
  await dialog.getByRole('button',{name:'Plan a hit'}).click()
@@ -1165,7 +1221,7 @@ test('Chats pins a team and group, applies a group icon and shows recent convers
  await expect(recent.getByRole('button',{name:/^Friday practice|^Baseline Aces/})).toHaveText([
   /Friday practice/, /Baseline Aces/,
  ])
- await expect(page.getByRole('button',{name:'Create a team',exact:true})).toBeVisible()
+ await expect(page.getByRole('button',{name:'New',exact:true})).toBeVisible()
  await bounded(page)
 })
 
@@ -1186,15 +1242,16 @@ for(const font of ['regular','large']){
     return {x,y,width,height}
    }
    return {search:box('.chats-inbox-search'),unread:box('[data-inbox-unread]'),
-    actions:[...document.querySelectorAll('.chats-team-add button')].map(el=>el.getBoundingClientRect().toJSON()),
+    actions:[...document.querySelectorAll('.chats-compose-actions button')].map(el=>el.getBoundingClientRect().toJSON()),
     row:box('[data-chats-pinned] .chat-organized-row'),pin:box('[data-chats-pinned] .chat-pin')}
   })
   expect(bounds.search.y).toBeCloseTo(bounds.unread.y,0)
   expect(bounds.search.height).toBeCloseTo(bounds.unread.height,0)
+  expect(bounds.actions).toHaveLength(2)
   for(const action of bounds.actions){
    expect(action.y).toBeCloseTo(bounds.actions[0].y,0)
    expect(action.height).toBeCloseTo(bounds.actions[0].height,0)
-   expect(action.width).toBeCloseTo(bounds.actions[0].width,0)
+   expect(action.height).toBeGreaterThanOrEqual(44)
   }
   expect(bounds.row.x).toBeCloseTo(bounds.search.x,0)
   expect(bounds.row.x+bounds.row.width).toBeCloseTo(bounds.unread.x+bounds.unread.width,0)
@@ -2477,7 +2534,7 @@ test('first-party captains can create and revoke an invite from their team chat'
  await useFirstPartyNavigation(page)
  await page.goto(origin+'/?captain-invites=1')
  await page.getByRole('navigation',{name:'Main navigation'}).getByRole('button',{name:/^Chats/}).click()
- await expect(page.getByRole('button',{name:'Join team',exact:true})).toBeVisible()
+ await expect(page.getByRole('button',{name:'New',exact:true})).toBeVisible()
  await expect(page.getByText('Team setup help',{exact:true})).toBeVisible()
  await page.getByRole('button',{name:/^Baseline Aces/}).click()
  await page.locator('.chat-room-options > summary').click()
@@ -2504,7 +2561,7 @@ test('first-party captain creates a private team and opens its invite controls',
  await page.setViewportSize({width:320,height:720})
  await page.goto(origin+'/?create-team=1&large=1')
  await page.getByRole('navigation',{name:'Main navigation'}).getByRole('button',{name:/^Chats/}).click()
- await page.getByRole('button',{name:'Create a team',exact:true}).click()
+ await chooseChatStart(page,'Create a team')
  const setup=page.getByRole('dialog',{name:'Create a team',exact:true})
  await setup.getByLabel('Team name').fill('The Other Guys')
  await setup.getByLabel('League or group (optional)').fill('USTA')
@@ -2918,11 +2975,11 @@ test('first-party Trophy Case leads captains through setup and unlocks Team Rall
  await expect(honors.getByRole('listitem').filter({hasText:'Fall Open'})).toContainText('Tournament · Champion')
  await page.evaluate(()=>{(window as unknown as {chatUnreadFixture:{empty:boolean}}).chatUnreadFixture.empty=true})
  await award.getByRole('button',{name:'Open Chats',exact:true}).click()
- await expect(page.getByRole('button',{name:'Join team',exact:true})).toBeVisible()
+ await expect(page.getByRole('button',{name:'New',exact:true})).toBeVisible()
  const guide=page.locator('.chat-team-setup')
  await guide.locator('summary').click()
  await expect(guide.getByText('Connect your team',{exact:true})).toBeVisible()
- await expect(guide.getByText(/tap Create a team to set up a private chat/)).toBeVisible()
+ await expect(guide.getByText(/Chats → New → Create a team/)).toBeVisible()
  await expect(guide.getByText('Create a team invite',{exact:true})).toBeVisible()
  await expect(guide.getByText('Welcome a teammate',{exact:true})).toBeVisible()
  await page.getByRole('navigation',{name:'Main navigation'}).getByRole('button',{name:'My Lab',exact:true}).click()
@@ -3133,7 +3190,7 @@ test('first-party pasted invite welcomes new teammates and opens normally when a
  const welcome=page.getByRole('region',{name:'You joined the team',exact:true})
  const heading=page.getByRole('heading',{name:'Baseline Aces',exact:true})
  const review=async()=>{
-  await page.getByRole('button',{name:'Join team',exact:true}).click()
+  await chooseChatStart(page,'Join team')
   await invite.getByLabel('Team invite',{exact:true}).fill('44444444-4444-4444-8444-444444444444')
   await invite.getByRole('button',{name:'Review invite',exact:true}).click()
   await expect(invite.getByRole('heading',{name:'Baseline Aces',exact:true})).toBeVisible()
@@ -13185,7 +13242,7 @@ test('unavailable shared court links keep retry and close available',async({page
 
 test('launch usability: captain creates a team and a teammate reviews and joins the invite',async({page},info)=>{
  await useFirstPartyNavigation(page);await page.setViewportSize({width:390,height:844});await page.goto(origin+'/?create-team=1&launch-audit=1')
- await page.getByRole('navigation',{name:'Main navigation'}).getByRole('button',{name:/^Chats/}).click();await page.getByRole('button',{name:'Create a team',exact:true}).click()
+ await page.getByRole('navigation',{name:'Main navigation'}).getByRole('button',{name:/^Chats/}).click();await chooseChatStart(page,'Create a team')
  const setup=page.getByRole('dialog',{name:'Create a team',exact:true});await setup.getByLabel('Team name').fill('Friday Court Crew');await setup.getByLabel('League or group (optional)').fill('Friday tennis');await setup.screenshot({path:info.outputPath('audit-captain-01-team-setup.png')});await setup.getByRole('button',{name:'Create team',exact:true}).click();await setup.getByRole('button',{name:'Retry same team',exact:true}).click();await setup.getByRole('button',{name:'Invite teammates',exact:true}).click()
  const invites=page.getByRole('dialog',{name:'Captain team invites',exact:true});await invites.getByRole('button',{name:'Review new invite',exact:true}).click();await invites.getByRole('button',{name:'Create invite',exact:true}).click();await expect(invites.getByRole('button',{name:'Share invite',exact:true})).toBeEnabled();await invites.screenshot({path:info.outputPath('audit-captain-02-invite-ready.png')})
  await expect(invites).not.toContainText('Flight unavailable');await expect(invites.getByRole('button',{name:'Close',exact:true})).toBeInViewport()
