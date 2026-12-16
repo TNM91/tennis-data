@@ -5035,6 +5035,40 @@ body.native-chat-conversation .chat-room-options-panel {
 .player-chat-invite-sheet .player-chat-feedback.sr-only { margin:0;padding:0;border:0; }
 .player-chat-invite-sheet button[data-player-retry] { inline-size:100%;min-block-size:44px;margin:0 0 16px;padding:10px!important;font-size:.8125rem!important; }
 
+/* Replacement choices and swap reviews keep the court context close to the action. */
+.team-match-planning-sheet section.team-lineup-replacement { min-inline-size:0;margin:0;padding:0;border:0;border-radius:0;background:transparent;box-shadow:none; }
+.team-match-planning-sheet .team-lineup-replacement h3 { margin:0 0 14px;color:var(--premium-white);font-size:1.125rem;line-height:1.4;letter-spacing:-.015em; }
+.team-match-planning-sheet .team-lineup-replacement p { margin:12px 0;color:var(--premium-copy);font-size:.8125rem;line-height:1.6; }
+.team-match-planning-sheet .team-lineup-replacement:not(.team-lineup-swap-review)>p:first-of-type { padding:16px;border:1px solid #668ab04d;border-inline-start:2px solid var(--premium-ice);border-radius:16px;background:linear-gradient(150deg,#16345a,#0b2039);font-size:.75rem; }
+.team-match-planning-sheet .team-lineup-replacement:not(.team-lineup-swap-review)>p:first-of-type>strong { display:block;margin:6px 0;color:var(--premium-white);font-size:1rem;font-weight:750;line-height:1.5;overflow-wrap:anywhere; }
+.team-match-planning-sheet .team-lineup-replacement:not(.team-lineup-swap-review)>p:first-of-type>span { margin:0;color:var(--premium-copy);font-size:.8125rem;line-height:1.5;overflow-wrap:anywhere; }
+.team-match-planning-sheet .team-lineup-replacement h4 { margin:24px 0 8px;padding-block-start:18px;border-block-start:1px solid #8eb5e22b;color:var(--premium-white);font-size:.9375rem;line-height:1.5; }
+.team-match-planning-sheet .team-lineup-replacement ul { gap:0;min-inline-size:0;margin:16px 0;padding:0;border-block:1px solid #8eb5e22b;list-style:none; }
+.team-match-planning-sheet .team-lineup-replacement li { min-inline-size:0;margin:0;padding:0;border:0;background:transparent; }
+.team-match-planning-sheet .team-lineup-replacement li+li { border-block-start:1px solid #8eb5e221; }
+.team-match-planning-sheet .team-lineup-replacement li>button.secondary { display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:10px;inline-size:100%;min-inline-size:0;min-block-size:64px;margin:0;padding:14px 4px;border:0;border-radius:12px;background:transparent;box-shadow:none;color:var(--premium-white);font-size:.875rem;line-height:1.5;text-align:start;white-space:normal;overflow-wrap:anywhere; }
+.team-match-planning-sheet .team-lineup-replacement li>button>span:first-child { min-inline-size:0;gap:6px; }
+.team-match-planning-sheet .team-lineup-replacement li>button strong { color:var(--premium-white);font-size:.875rem;font-weight:700;line-height:1.5;overflow-wrap:anywhere; }
+.team-match-planning-sheet .team-lineup-replacement li>button small { color:var(--premium-lime);font-size:.75rem;line-height:1.6;overflow-wrap:anywhere; }
+.team-match-planning-sheet .team-lineup-replacement [data-review-lineup-swap] small { color:var(--premium-copy); }
+.team-match-planning-sheet .team-lineup-replacement li>button>span:last-child { align-self:center;min-inline-size:0;color:var(--premium-ice);font-size:.75rem;line-height:1.5; }
+.team-match-planning-sheet .team-lineup-replacement li>button.secondary:hover { background:#162e5966; }
+.team-match-planning-sheet .team-lineup-replacement :is(button[data-cancel-lineup-replacement],button[data-cancel-lineup-swap]) { inline-size:100%;min-inline-size:0;min-block-size:48px;margin:12px 0 0;padding:12px;border-color:transparent;background:transparent;box-shadow:none;color:var(--premium-ice);font-size:.8125rem;line-height:1.5;white-space:normal;overflow-wrap:anywhere; }
+.team-match-planning-sheet .team-lineup-swap-review ul { display:grid;gap:16px;margin:18px 0;padding:0;border:0; }
+.team-match-planning-sheet .team-lineup-swap-review li { display:grid;gap:8px;min-inline-size:0;padding:2px 0 2px 12px;border:0;border-inline-start:2px solid var(--premium-ice); }
+.team-match-planning-sheet .team-lineup-swap-review li+li { border-block-start:0; }
+.team-match-planning-sheet .team-lineup-swap-review li>strong { color:var(--premium-white);font-size:.9375rem;line-height:1.5;overflow-wrap:anywhere; }
+.team-match-planning-sheet .team-lineup-swap-review li>span { color:var(--premium-copy);font-size:.8125rem;line-height:1.6;overflow-wrap:anywhere; }
+.team-match-planning-sheet .team-lineup-swap-review li>span:last-child { color:var(--premium-white);font-weight:650; }
+.team-match-planning-sheet .team-lineup-swap-review button[data-apply-lineup-swap] { inline-size:100%;min-inline-size:0;min-block-size:48px;margin:16px 0 0;padding:12px;font-size:.875rem;line-height:1.5;white-space:normal;overflow-wrap:anywhere; }
+.team-match-planning-sheet .team-lineup-replacement button:focus-visible { outline:2px solid var(--premium-ice);outline-offset:-2px; }
+@media(forced-colors:active) {
+ .team-match-planning-sheet .team-lineup-replacement:not(.team-lineup-swap-review)>p:first-of-type { background:Canvas;border-color:CanvasText; }
+ .team-match-planning-sheet .team-lineup-replacement li>button.secondary { background:ButtonFace;color:ButtonText; }
+ .team-match-planning-sheet .team-lineup-replacement li>button small { color:ButtonText; }
+ .team-match-planning-sheet .team-lineup-swap-review li { border-inline-start-color:CanvasText; }
+}
+
 /* Court editing and publication review share the match sheet's quiet finish. */
 .team-match-planning-sheet [data-match-lineup] { min-inline-size:0;margin:20px 0 0;background:transparent; }
 .team-match-planning-sheet [data-match-lineup]>h3 { margin:0 0 10px;color:var(--premium-white);font-size:1.125rem;line-height:1.4;letter-spacing:-.015em; }

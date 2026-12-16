@@ -23,6 +23,35 @@ TenAceIQ uses Vercel Git deployments and GitHub Actions checks.
 
 Treat the visual finish as part of each enhancement. Use the shared navy, royal blue, white and lime tokens, approved feature icons and canonical brand assets. Keep typography, radius, spacing and controls consistent while choosing tennis details for the task: scoreboards for records, fine sideline accents for schedules, a restrained net detail for draws and quiet surfaces for forms. Reserve the court inlay for selected navigation and featured actions; do not apply the same watermark to every card. Lime identifies selected or recorded active states and important next actions; ordinary containers use the shared muted border. See [Native surface design](native-surface-design.md).
 
+### Prepared: replacement and court-swap choices
+
+Next match replacement choices now use a clear current-player/partner ticket,
+quiet divided candidate rows and consistent actions. Long names wrap within
+the row. Swap review distinguishes each court's Before and After assignments;
+Apply remains an explicit change to the private plan. Empty/recovery states
+retain their real messages. A blocked swap shows its rule once rather than
+repeating the generic introduction.
+
+This is scoped styling plus one render-copy condition. Replacement/swap
+eligibility, validation, private-save/publish behavior, fresh-read guards,
+permissions, API/schema, request cadence and canonical artwork are unchanged.
+Existing journeys extend normal/enlarged phone checks for long names, choices,
+swap review and no available replacements. Test descriptors, workers, retries,
+deadlines and CI allocations remain unchanged. Physical iPhone/VoiceOver acceptance is
+separate.
+
+Local verification passed: 42 Chrome/WebKit executions, 28 saved standard and
+enlarged-text phone previews, lint, full-project typecheck, 7,198 tests in 1,186
+files, extension syntax and the Next production build. The 17-file native
+package retains all 341 previous checks plus 10 new style checks. Only the
+stylesheet and render-copy JavaScript changed; shared lineup logic and
+canonical artwork match the previous candidate.
+
+Prepared for the next native release; **402** remains the latest delivered
+TestFlight build. Apple's review submission was left untouched. Full native
+release gates and signed-package checks remain required before upload.
+Evidence: `output/lineup-choices-premium-20261215/`.
+
 ### Prepared: lineup editing and publish review
 
 Next match court editing now uses navy court cards, consistent player pickers

@@ -128,3 +128,13 @@ and existing Updated/New/Removed labels, with current and previous players
 separated and unchanged courts expandable. Keep Save private, Publish and
 Back actions distinct and reachable in normal scroll flow. No watermark or
 new artwork is added. Evidence: `output/lineup-editor-premium-20261215/`.
+
+Replacement choices use one current-player/partner ticket followed by quiet,
+divided rows. Let long player names wrap, keep eligibility text beside the
+name, and retain a clear Choose or Review action. Swap review groups each
+court's Before and After lines with a fine ice sideline, giving the proposed
+assignment stronger type. Keep Apply and Back in normal scroll flow and keep
+the private-plan explanation visible. Blocked swaps should show their actual
+reason once. Empty and retry states share the same surface; no invented player
+awards or availability are added. Evidence:
+`output/lineup-choices-premium-20261215/`.

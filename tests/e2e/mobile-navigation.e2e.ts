@@ -3918,6 +3918,10 @@ for(const width of [320,390])test(`captain assignment follow-up view separates a
 
 for(const width of [320,390])test(`captain assignment follow-ups target the right court and draft only pending published players at ${width}px`,async({page},info)=>{
  const {match}=await openCaptainAssignmentFollowups(page,width)
+ await page.evaluate(()=>{
+  const fixture=(window as unknown as {manualScheduleFixture:{extraPlayers:{id:string;name:string;choice:string}[]}}).manualScheduleFixture
+  fixture.extraPlayers.push({id:'99999999-3333-4333-8333-999999999999',name:'Taylor – Friday doubles and weekend practice crew',choice:'in'})
+ })
  const publication=match.getByRole('region',{name:'Published lineup',exact:true})
  await expect(publication.locator('[data-assignment-status="review"]')).toHaveCount(2)
  await expect(publication.locator('[data-assignment-status="awaiting"]')).toHaveCount(1)
@@ -3934,6 +3938,9 @@ for(const width of [320,390])test(`captain assignment follow-ups target the righ
  expect(await picker.getByRole('button',{name:'Choose Morgan for Doubles 1',exact:true}).evaluate(el=>el.getBoundingClientRect().height>=44)).toBe(true)
  const selected=match.getByRole('combobox',{name:'Player 2',exact:true})
  await expect(picker).toContainText('Current player · Casey')
+ expect((await picker.innerText()).match(/Both players must be marked In/g)).toHaveLength(1)
+ await expect(picker.getByRole('button',{name:'Choose Taylor – Friday doubles and weekend practice crew for Doubles 1',exact:true})).toBeVisible()
+ await teamMatchSectionPhoneLayout(page,info,'replacement-candidates','.team-lineup-replacement',width)
  expect(await page.evaluate(()=>(window as unknown as {manualScheduleFixture:{lineupWrites:string[]}}).manualScheduleFixture.lineupWrites)).toEqual([])
  expect(await match.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true)
  await page.screenshot({path:info.outputPath('captain-available-replacements.png')})
@@ -4444,12 +4451,14 @@ for(const width of [320,390])test(`captain court swap reviews both courts and re
  await expect(swap).toBeVisible()
  await expect(picker.getByRole('button',{name:'Choose Morgan for Doubles 1',exact:true})).toBeVisible()
  await expect(picker.getByRole('button',{name:/Review swap with Casey|Review swap with Morgan/})).toHaveCount(0)
+ await teamMatchSectionPhoneLayout(page,info,'swap-candidates','.team-lineup-replacement:not(.team-lineup-swap-review)',width)
  await swap.click()
  await expect(preview.getByRole('heading',{name:'Review court swap',exact:true})).toBeFocused()
  const courts=preview.getByRole('list',{name:'Courts affected by swap',exact:true}).locator('li')
  await expect(courts).toHaveCount(2)
  await expect(courts.nth(0)).toContainText('Before · Alex & Casey');await expect(courts.nth(0)).toContainText('After · Riley & Casey')
  await expect(courts.nth(1)).toContainText('Before · Riley');await expect(courts.nth(1)).toContainText('After · Alex')
+ await teamMatchSectionPhoneLayout(page,info,'swap-review','.team-lineup-swap-review',width)
  expect(await match.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true)
  const apply=preview.getByRole('button',{name:'Apply swap to private plan',exact:true})
  expect(await apply.evaluate(el=>el.getBoundingClientRect().height>=44&&el.scrollWidth<=el.clientWidth)).toBe(true)
@@ -4551,7 +4560,7 @@ test('captain court swap cannot apply a delayed check after the account changes'
  await expectNoAvailabilityFollowupWrites(page)
 })
 
-test('captain replacements refresh availability, handle errors and preserve unpublished court edits',async({page})=>{
+test('captain replacements refresh availability, handle errors and preserve unpublished court edits',async({page},info)=>{
  const {match}=await openCaptainAssignmentFollowups(page)
  await match.getByRole('button',{name:'Edit saved lineup',exact:true}).click()
  await match.getByRole('combobox',{name:'Player',exact:true}).selectOption({label:'Morgan · In'})
@@ -4571,6 +4580,7 @@ test('captain replacements refresh availability, handle errors and preserve unpu
  await expect(match.getByRole('status')).toContainText('no longer marked In')
  await expect(picker.getByRole('button',{name:/Choose Riley/})).toHaveCount(0)
  await expect(picker).toContainText('No unassigned teammates are marked In')
+ await teamMatchSectionPhoneLayout(page,info,'replacement-empty','.team-lineup-replacement',320)
  await page.keyboard.press('Escape')
  await expect(picker).toHaveCount(0)
  await expect(match.getByRole('combobox',{name:'Player 2',exact:true})).toBeFocused()

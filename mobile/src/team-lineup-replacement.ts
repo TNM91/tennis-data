@@ -35,6 +35,7 @@ export function lineupReplacementHtml(courts:MatchLineupCourt[],roster:TeamLineu
  const context=lineupReplacementContext(courts,roster,target)
  if(!context)return ''
  const swaps=lineupSwapContext(courts,roster,target)
+ const swapIntro=swaps&&!swaps.reason?'<p>Exchange assignments with a player on another court. Both players must be marked In.</p>':''
  return `<section class="team-lineup-replacement" aria-label="Available replacements">
   <h3 tabindex="-1">${context.label} · Player ${context.slot}</h3>
   <p>Current player · <strong>${html(context.current)}</strong>${context.partner?`<span>Partner stays · ${html(context.partner)}</span>`:''}</p>
@@ -43,7 +44,7 @@ export function lineupReplacementHtml(courts:MatchLineupCourt[],roster:TeamLineu
   ${!complete?'<p>Only the teammates loaded here are shown.</p>':''}
   ${context.candidates.length?`<ul>${context.candidates.map(player=>`<li><button type="button" class="secondary" data-choose-lineup-replacement="${html(player.id)}" aria-label="Choose ${html(player.name)} for ${context.label}"><span><strong>${html(player.name)}</strong><small>In · Not assigned</small></span><span aria-hidden="true">Choose ›</span></button></li>`).join('')}</ul>`:
    '<p>No unassigned teammates are marked In.</p>'}
-  ${target.player&&swaps?`<h4>Swap courts</h4><p>Exchange assignments with a player on another court. Both players must be marked In.</p>
+  ${target.player&&swaps?`<h4>Swap courts</h4>${swapIntro}
    ${swaps.reason?`<p>${html(swaps.reason)}</p>`:swaps.candidates.length?`<ul aria-label="Available court swaps">${swaps.candidates.map(player=>
     `<li><button type="button" class="secondary" data-review-lineup-swap="${html(player.id)}" aria-label="Review swap with ${html(player.name)} on ${player.label}"><span><strong>Review swap with ${html(player.name)}</strong><small>${player.label}${player.partner?' · Partner: '+html(player.partner):''}</small></span><span aria-hidden="true">›</span></button></li>`).join('')}</ul>`:
     '<p>No players on another court are marked In.</p>'}`:''}
