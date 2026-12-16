@@ -23,6 +23,41 @@ TenAceIQ uses Vercel Git deployments and GitHub Actions checks.
 
 Treat the visual finish as part of each enhancement. Use the shared navy, royal blue, white and lime tokens, approved feature icons and canonical brand assets. Keep typography, radius, spacing and controls consistent while choosing tennis details for the task: scoreboards for records, fine sideline accents for schedules, a restrained net detail for draws and quiet surfaces for forms. Reserve the court inlay for selected navigation and featured actions; do not apply the same watermark to every card. Lime identifies selected or recorded active states and important next actions; ordinary containers use the shared muted border. See [Native surface design](native-surface-design.md).
 
+### Prepared: team results and score entry
+
+Team results now shares Match Day's navy sheet, approved feature icon and
+separate team context. Team record uses aligned totals without nested boxes.
+Match cards distinguish team tally from the player's own court, with quiet
+court-score rows and full-width player scorecard actions. Text/set entry and
+participant confirmation use consistent court cards, readable fields and
+reachable Post/Save/Discard actions. Totals, defaults, wrap-up and recovery
+states retain their actual messages and actions.
+
+This is scoped styling and presentation markup only. Score validation,
+permissions, revision/fresh-read guards, draft persistence, request cadence,
+API/schema and canonical artwork are unchanged. Existing journeys extend
+320/390px checks at standard/enlarged text; test descriptors, timeouts,
+workers, retries and CI allocation are unchanged. Physical iPhone/VoiceOver
+acceptance is separate.
+
+Browser verification passed 54 unique Chrome/WebKit executions. Sixty phone
+previews cover standard/enlarged text, totals, set entry, defaults, participant
+confirmation, duplicate-player warnings, records, player courts and wrap-up.
+The 17-file native reference retains all 351 previous package checks and adds
+18 presentation checks. Only `app.js` presentation markup and the finishing
+stylesheet changed; an exact source comparison verifies result logic stayed
+unchanged.
+
+Full local verification passed lint, full-project typecheck, 7,198 tests in
+1,186 files, extension syntax and the Next production build. Final source and
+native hashes match the captured candidate. The earlier lint run was stopped
+for the validation-border refinement; the completed run uses the final source.
+
+Prepared for the next native release; **402** remains the latest delivered
+TestFlight build. Apple's review submission was left untouched. Full native
+release gates and signed-package checks remain required before upload.
+Evidence: `output/team-results-premium-20261215/`.
+
 ### Prepared: replacement and court-swap choices
 
 Next match replacement choices now use a clear current-player/partner ticket,

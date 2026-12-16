@@ -5779,7 +5779,7 @@ for(const change of ['schedule','lineup'])test(`player reviews a ${change} chang
  expect(writes.replyWrites).toHaveLength(1);expect(writes.confirmationWrites).toEqual([])
 })
 
-test('first-party captain saves a lineup and uses its court count for score entry',async({page})=>{
+test('first-party captain saves a lineup and uses its court count for score entry',async({page},info)=>{
  await useFirstPartyNavigation(page)
  await page.setViewportSize({width:320,height:720})
  await page.goto(origin+'/?manual-team-schedule=1&large=1')
@@ -5865,6 +5865,9 @@ test('first-party captain saves a lineup and uses its court count for score entr
  await expect(coverage).toHaveText('Choose each teammate only once.')
  await expect(first).toHaveAttribute('aria-invalid','true')
  await expect(second).toHaveAttribute('aria-invalid','true')
+ await expect(first).toHaveCSS('border-color','rgb(255, 202, 191)')
+ await expect(second).toHaveCSS('border-color','rgb(255, 202, 191)')
+ await teamResultsPhoneLayout(page,info,'duplicate-player',320,'.team-result-player-fields')
  await results.getByLabel('Court 1 score',{exact:true}).fill('6-3, 6-4')
  await results.getByLabel('Court 2 score',{exact:true}).fill('4-6, 3-6')
  await results.getByRole('button',{name:'Post team score',exact:true}).click()
@@ -5872,6 +5875,7 @@ test('first-party captain saves a lineup and uses its court count for score entr
  await first.selectOption({label:'Alex'})
  await expect(first).not.toHaveAttribute('aria-invalid')
  await expect(second).not.toHaveAttribute('aria-invalid')
+ await expect(first).not.toHaveCSS('border-color','rgb(255, 202, 191)')
  const secondResult=results.getByRole('combobox',{name:'Court 2 result',exact:true})
  await secondResult.selectOption({label:'Lost by default'})
  await expect(coverage).toHaveText('Players assigned on 1 of 1 played court.')
@@ -6822,6 +6826,40 @@ async function sharedPlayerResult(page:Page,width=390){
  return {results,composer,open:()=>page.getByRole('button',{name:'View team result',exact:true}).click()}
 }
 
+async function teamResultsPhoneLayout(page:Page,info:TestInfo,name:string,width:number,target?:string){
+ const dialog=page.getByRole('dialog',{name:'Team results',exact:true}),viewport=page.viewportSize()!,scroll=await dialog.evaluate(el=>el.scrollTop)
+ await page.setViewportSize({width,height:width===320?568:844})
+ try{for(const size of [16,22]){
+  const url=origin+`/__team-results-${name}-${width}-${size}.css`
+  await page.route(url,route=>route.fulfill({contentType:'text/css',body:`:root{font-size:${size}px!important}body{font-family:Arial,sans-serif!important}`}))
+  const text=await page.addStyleTag({url})
+  try{
+   await expect(dialog).toHaveClass(/team-results-sheet/)
+   expect(await page.evaluate(()=>getComputedStyle(document.documentElement).fontSize)).toBe(size+'px')
+   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true)
+   expect(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true)
+   const box=await dialog.boundingBox();expect(box!.x).toBeGreaterThanOrEqual(0);expect(box!.y).toBeGreaterThanOrEqual(0)
+   expect(box!.x+box!.width).toBeLessThanOrEqual(width);expect(box!.y+box!.height).toBeLessThanOrEqual(page.viewportSize()!.height)
+   for(const card of await dialog.locator('.team-invite-preview:visible,.team-result-court-fields>div:visible,.team-result-set-grid:visible').all())expect(await card.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true)
+   const controls=dialog.locator('button:visible,summary:visible,input:visible,select:visible')
+   for(let i=0;i<await controls.count();i++){
+    const control=controls.nth(i),metrics=await control.evaluate(el=>{
+     const box=el.getBoundingClientRect(),field=el.matches('input,select'),parent=(el.closest('label')||el.parentElement)?.getBoundingClientRect()
+     return {name:el.getAttribute('aria-label')||el.textContent,height:box.height,field,font:parseFloat(getComputedStyle(el).fontSize),fits:field?Boolean(parent&&box.left>=parent.left&&box.right<=parent.right):el.scrollWidth<=el.clientWidth}
+    })
+    expect(metrics.height,metrics.name??'Results control').toBeGreaterThanOrEqual(44)
+    expect(metrics.fits,JSON.stringify(metrics)).toBe(true)
+    if(metrics.field)expect(metrics.font).toBeGreaterThanOrEqual(16)
+    await control.evaluate(el=>el.scrollIntoView({block:'center',inline:'nearest'}));await expect(control).toBeInViewport({ratio:1})
+   }
+   for(const section of await dialog.locator('.team-record:visible,.team-result-completion:visible,.team-result-court-fields:visible').all())await expect(section).toHaveCSS('background-color','rgba(0, 0, 0, 0)')
+   if(target)await dialog.locator(target).first().evaluate(el=>el.scrollIntoView({block:'start',inline:'nearest'}))
+   else await dialog.evaluate(el=>{el.scrollTop=0})
+   await page.screenshot({path:info.outputPath(`team-results-premium-${name}-${width}-${size}.png`)})
+  }finally{await text.evaluate(el=>{el.parentNode?.removeChild(el)})}
+ }}finally{await page.setViewportSize(viewport);await dialog.evaluate((el,value)=>{el.scrollTop=value},scroll)}
+}
+
 for(const width of [320,390])test(`shared result player handoff opens their confirmed court at ${width}px`,async({page},info)=>{
  const {open,results,composer}=await sharedPlayerResult(page,width)
  await composer.fill('Keep my message about Friday')
@@ -6837,6 +6875,7 @@ for(const width of [320,390])test(`shared result player handoff opens their conf
  await expect(row.locator('.team-result-court-list')).toHaveCount(0)
  await expect(results.getByRole('button',{name:/^Correct score/})).toHaveCount(0)
  expect(await results.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true)
+ await teamResultsPhoneLayout(page,info,'player-court',width,'[data-result-fixture]')
  await page.screenshot({path:info.outputPath('shared-result-player-court.png')})
  await results.getByRole('button',{name:'Close',exact:true}).click()
  await expect(composer).toHaveValue('Keep my message about Friday')
@@ -7171,6 +7210,7 @@ for(const width of [320,390])test(`captain score handoff opens the exact schedul
  await expect(plan).toContainText('Doubles 1');await expect(plan).toContainText('Alex & Casey')
  await expect(plan).toContainText('Singles 1');await expect(plan).toContainText('Riley')
  expect(await results.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true)
+ await teamResultsPhoneLayout(page,info,'score-handoff',width,'[data-result-form]')
  await page.screenshot({path:info.outputPath('captain-score-handoff.png')})
  const state=await page.evaluate(()=>(window as unknown as CaptainScoreHandoffFixture).teamResultFixture)
  expect(state.reads).toBe(1);expect(state.writes).toEqual([])
@@ -7351,6 +7391,7 @@ for(const width of [320,390])test(`captain match wrap-up reviews the exact poste
  for(const button of await wrap.getByRole('button').all())expect(await button.evaluate(el=>{const b=el.getBoundingClientRect();return b.width>=44&&b.height>=44&&el.scrollWidth<=el.clientWidth})).toBe(true)
  const buttonWidths=await wrap.getByRole('button').evaluateAll(buttons=>buttons.map(el=>el.getBoundingClientRect().width))
  expect(Math.max(...buttonWidths)-Math.min(...buttonWidths)).toBeLessThan(1)
+ await teamResultsPhoneLayout(page,info,'wrap-up',width,'.team-result-completion')
  await results.evaluate(el=>{el.scrollTop=0})
  await page.screenshot({path:info.outputPath('captain-match-wrap-up.png')})
  await page.evaluate(()=>{
@@ -7497,11 +7538,13 @@ test('first-party captain posts and corrects a team score and teammates can revi
  await schedule.getByRole('button',{name:'Open team results',exact:true}).click()
  await expect(schedule).toHaveCount(0)
  await expect(queue.getByText('Score pending',{exact:true})).toBeVisible()
+ await teamResultsPhoneLayout(page,info,'pending',320)
  await page.screenshot({path:info.outputPath('team-scores-to-finish.png')})
  await expect(dialog.getByRole('button',{name:/^Draft result in chat/})).toHaveCount(0)
  await queue.getByRole('button',{name:'Enter score vs Topspin Club',exact:true}).click()
  await dialog.getByLabel('Courts won').fill('4')
  await dialog.getByLabel('Courts lost').fill('1')
+ await teamResultsPhoneLayout(page,info,'totals',320,'[data-result-form]')
  expect(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true)
  await dialog.getByRole('button',{name:'Post team score',exact:true}).click()
  await dialog.getByRole('button',{name:'Retry same score',exact:true}).click()
@@ -7510,6 +7553,7 @@ test('first-party captain posts and corrects a team score and teammates can revi
  await expect(dialog.getByRole('list',{name:'Recent team matches',exact:true})).toContainText('4–1 · Won')
  const record=dialog.getByRole('region',{name:'Team record',exact:true})
  await expect(record.locator('dd')).toHaveText(['1','0','0'])
+ await teamResultsPhoneLayout(page,info,'record',320,'.team-record')
  await dialog.getByRole('button',{name:'Correct score vs Topspin Club',exact:true}).click()
  await expect(dialog.getByLabel('Courts won')).toHaveValue('4')
  await dialog.getByLabel('Courts won').fill('2')
@@ -7661,7 +7705,7 @@ test('first-party captain resumes an unconfirmed score write and clears it after
  await expect(results.getByLabel('Courts lost')).toHaveValue('4')
 })
 
-test('first-party captain adds players to a posted result without changing the scores',async({page})=>{
+test('first-party captain adds players to a posted result without changing the scores',async({page},info)=>{
  await useFirstPartyNavigation(page)
  await page.setViewportSize({width:320,height:720})
  await page.clock.setFixedTime(new Date(2026,10,12,12))
@@ -7692,6 +7736,7 @@ test('first-party captain adds players to a posted result without changing the s
  await expect(results.getByRole('combobox',{name:/^Court 3 player/})).toHaveCount(0)
  await expect(results.getByRole('textbox')).toHaveCount(0)
  await expect(results.getByText('Court 3 · Won by default',{exact:true})).toBeVisible()
+ for(const width of [320,390])await teamResultsPhoneLayout(page,info,'participants',width,'.team-result-court-fields')
  await save.click()
  await expect(results.getByRole('status')).toHaveText('Update a player assignment before saving.')
  await courtTwo.selectOption({label:'Morgan'})
@@ -7748,6 +7793,7 @@ test('first-party captain enters court scores and the team tally follows the cou
  await expect(dialog.getByRole('status')).toHaveText('Enter a completed best-of-three score or choose a default for each court.')
  await set(3,'opponent').fill('8')
  await expect(dialog.getByText('Team tally 1–0',{exact:true})).toBeVisible()
+ for(const width of [320,390])await teamResultsPhoneLayout(page,info,'by-set',width,'.team-result-set-grid')
  await dialog.getByRole('group',{name:'Court 1 set scores',exact:true}).scrollIntoViewIfNeeded()
  await page.screenshot({path:info.outputPath('team-score-by-set.png')})
  await dialog.getByRole('button',{name:'Add another court',exact:true}).click()
@@ -7789,7 +7835,7 @@ test('first-party captain enters court scores and the team tally follows the cou
  await expect(dialog.getByRole('button',{name:/^Correct score/})).toHaveCount(0)
 })
 
-test('first-party captain records and corrects defaults without set scores',async({page})=>{
+test('first-party captain records and corrects defaults without set scores',async({page},info)=>{
  await useFirstPartyNavigation(page)
  await page.setViewportSize({width:320,height:720})
  await page.goto(origin+'/?manual-team-schedule=1&large=1')
@@ -7813,6 +7859,7 @@ test('first-party captain records and corrects defaults without set scores',asyn
  await secondOutcome.selectOption({label:'Lost by default'})
  await expect(results.getByLabel('Court 2 score',{exact:true})).toHaveCount(0)
  await expect(results.getByText('Team tally 1–1',{exact:true})).toBeVisible()
+ await teamResultsPhoneLayout(page,info,'defaults',320,'.team-result-court-fields')
  expect(await results.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true)
  await results.getByRole('button',{name:'Post team score',exact:true}).click()
  await results.getByRole('button',{name:'Retry same score',exact:true}).click()

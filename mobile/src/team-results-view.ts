@@ -14,6 +14,7 @@ import {loadSavedTeamScores,teamScoreDiffers,type CalendarScorecardSeed,type Tea
 import type {CourtDraft,ScoreDraft,TeamScoreDraftSession} from './team-score-drafts'
 import {teamNextMatchHtml} from './team-next-match-view'
 import {TeamNextMatchError,type NativeTeamRoom} from './team-room-data'
+import websiteUi from '../generated/website-ui.json'
 
 const resultLabels={wins:'Won',losses:'Lost',ties:'Tied'} as const
 const courtOutcomeLabels={played:'Played',...teamCourtDefaults} as const
@@ -198,7 +199,7 @@ function teamResultsListHtml(data:TeamResults,filter:ResultFilter,busy:boolean,c
   const canLog=canOpenPersonal&&court&&match.date<=today
   const unassigned=data.canEdit&&!mine?unassignedResultCourts(score):0
   return `<li class="team-invite-preview" data-result-fixture="${fixtureId}" tabindex="-1">${teamNextMatchHtml(match)}
-   ${score?`<p>Team · <strong>${score.won}–${score.lost}</strong> · ${resultLabels[teamResultOutcome(score)]}</p>`:'<p>Score pending</p>'}
+   ${score?`<p class="team-result-tally">Team · <strong>${score.won}–${score.lost}</strong> · ${resultLabels[teamResultOutcome(score)]}</p>`:'<p class="team-result-pending">Score pending</p>'}
    ${court?personalCourtHtml(entry,court):''}
    ${mine?'':courtScoreList(score?.courtScores,score?.courtPlayers)}
    ${unassigned?`<p class="team-result-assignment-note">${unassigned} played ${unassigned===1?'court needs':'courts need'} players</p>`:''}
@@ -259,7 +260,7 @@ export function openTeamResults(client:SupabaseClient,owner:string,room:NativeTe
  openPersonal?:(seed:CalendarScorecardSeed,position:TeamResultsPosition)=>void,entry?:TeamResultsEntryPoint,canDraftQuestion?:()=>boolean,
  readQuestionReply?:(active:()=>boolean)=>Promise<TeamResultQuestionReply|undefined>){
  const dialog=document.createElement('dialog')
- dialog.className='team-invite-dialog team-next-match-dialog'
+ dialog.className='team-invite-dialog team-next-match-dialog team-results-sheet'
  dialog.setAttribute('aria-label','Team results')
  document.body.append(dialog)
  let disposed=false,busy=false,notice=''
@@ -644,8 +645,8 @@ export function openTeamResults(client:SupabaseClient,owner:string,room:NativeTe
   const unassigned=wrapUp?unassignedResultCourts(wrapUp.score):0
   const status=`<p role="status" tabindex="-1" data-invite-feedback>${html(notice)}</p>`
   const chatStatus=fromChat&&!question&&!wrapUp&&!edit&&!pending&&Boolean(notice)
-  dialog.innerHTML=`<header class="team-invite-heading"><h2 tabindex="-1">Team results</h2></header>
-   <p>${html(room.teamName)} · ${html(teamLeagueLabel(room))}${room.flight?' · '+html(room.flight):''}</p>
+  dialog.innerHTML=`<header class="team-invite-heading team-results-heading"><span class="team-results-symbol" aria-hidden="true">${websiteUi.icons.tournaments}</span><div><span class="team-results-eyebrow">MATCH DAY</span><h2 tabindex="-1">Team results</h2></div></header>
+   <div class="team-results-context"><strong>${html(room.teamName)}</strong><span>${html(teamLeagueLabel(room))}${room.flight?' · '+html(room.flight):''}</span></div>
    ${chatStatus?status:''}
    ${question&&questioned&&!wrapUp?`<section class="team-result-completion" aria-labelledby="question-court-title">
     <h3 id="question-court-title" data-question-heading tabindex="-1">Question about Court ${question.court}</h3>

@@ -5035,6 +5035,83 @@ body.native-chat-conversation .chat-room-options-panel {
 .player-chat-invite-sheet .player-chat-feedback.sr-only { margin:0;padding:0;border:0; }
 .player-chat-invite-sheet button[data-player-retry] { inline-size:100%;min-block-size:44px;margin:0 0 16px;padding:10px!important;font-size:.8125rem!important; }
 
+/* Team results carry the match-day finish from score entry to each player's court. */
+.team-invite-dialog.team-results-sheet[open] { box-sizing:border-box;inline-size:min(560px,calc(100% - 24px));max-block-size:calc(100dvh - 36px);margin:auto;padding:20px;border:1px solid var(--premium-line);border-radius:24px;background:linear-gradient(160deg,#102541,#06162a 55%);box-shadow:inset 0 1px #e7f2ff14,0 20px 64px #0006;color:var(--premium-white);overflow:auto;overscroll-behavior:contain; }
+.team-results-sheet .team-results-heading { position:static;display:flex;align-items:center;justify-content:start;gap:12px;min-inline-size:0;margin:0;padding:0;border:0;background:transparent;box-shadow:none; }
+.team-results-symbol { display:flex;flex:none;inline-size:36px;block-size:36px; }
+.team-results-symbol svg { display:block;inline-size:100%;block-size:100%; }
+.team-results-heading>div { min-inline-size:0; }
+.team-results-eyebrow { display:block;margin-block-end:4px;color:var(--premium-ice);font-size:.625rem;font-weight:750;line-height:1.5;letter-spacing:.16em; }
+.team-results-sheet .team-results-heading h2 { margin:0;color:var(--premium-white);font-size:1.375rem;line-height:1.25;letter-spacing:-.025em;overflow-wrap:anywhere; }
+.team-results-context { display:grid;gap:4px;min-inline-size:0;margin:18px 0 22px;padding:0 0 18px;border-block-end:1px solid #8eb5e22b;overflow-wrap:anywhere; }
+.team-results-context>strong { color:var(--premium-white);font-size:1rem;line-height:1.5; }
+.team-results-context>span { color:var(--premium-copy);font-size:.75rem;line-height:1.6; }
+.team-results-sheet p { color:var(--premium-copy);font-size:.8125rem;line-height:1.6;overflow-wrap:anywhere; }
+.team-results-sheet button { min-inline-size:0;max-inline-size:100%;min-block-size:48px;margin:0;padding:12px;font-size:.8125rem;line-height:1.5;white-space:normal;overflow-wrap:anywhere; }
+.team-results-sheet button.secondary { border-color:#668ab04d;border-radius:12px;background:#0a1b32;box-shadow:none;color:var(--premium-ice); }
+.team-results-sheet .team-result-filters { gap:6px;margin:0 0 20px;padding:4px;border:1px solid #668ab030;border-radius:16px;background:#04102280; }
+.team-results-sheet .team-result-filters button.secondary { padding:10px 6px;border-color:transparent;border-radius:12px;background:transparent;color:var(--premium-copy);font-size:.8125rem; }
+.team-results-sheet .team-result-filters button[aria-pressed=true] { border-color:#b5eb4680;background:linear-gradient(150deg,#244774,#152e50);color:var(--premium-white);box-shadow:inset 0 1px #e7f2ff1c; }
+.team-results-sheet .team-result-queue { margin:0 0 24px; }
+.team-results-sheet :is(.team-result-queue,.team-record,.team-result-completion) h3 { margin:0 0 14px;color:var(--premium-white);font-size:1rem;line-height:1.4; }
+.team-results-sheet .team-result-list { gap:14px; }
+.team-results-sheet .team-invite-preview { min-inline-size:0;margin:0 0 18px;padding:16px;border:1px solid #668ab04d;border-radius:18px;background:var(--premium-record-surface);box-shadow:inset 0 1px #e7f2ff0d; }
+.team-results-sheet .team-result-list .team-invite-preview { margin:0; }
+.team-results-sheet .team-invite-preview>strong { display:block;color:var(--premium-white);font-size:1rem;font-weight:750;line-height:1.5;overflow-wrap:anywhere; }
+.team-results-sheet .team-invite-preview>p { margin:8px 0;color:var(--premium-copy);font-size:.8125rem;line-height:1.6; }
+.team-results-sheet .team-invite-preview>p.team-result-tally { display:flex;align-items:baseline;flex-wrap:wrap;gap:6px;margin:16px 0;padding:12px 0;border-block:1px solid #8eb5e22b;color:var(--premium-white); }
+.team-results-sheet .team-result-tally>strong { color:var(--premium-white);font-size:1.5rem;font-weight:750;line-height:1.25;letter-spacing:-.02em;font-variant-numeric:tabular-nums; }
+.team-results-sheet .team-invite-preview>p.team-result-pending { margin:14px 0;color:var(--premium-ice); }
+.team-results-sheet .team-invite-preview>p.team-result-assignment-note { color:var(--premium-lime); }
+.team-results-sheet section.team-record { margin:22px 0;padding:0;border:0;border-radius:0;background:transparent;box-shadow:none; }
+.team-results-sheet .team-record dl { gap:0;padding:12px 0;border-block:1px solid #8eb5e22b; }
+.team-results-sheet .team-record dl>div { gap:6px;padding:6px;border:0;border-radius:0;background:transparent; }
+.team-results-sheet .team-record dl>div+div { border-inline-start:1px solid #8eb5e22b; }
+.team-results-sheet .team-record dt { font-size:.75rem;line-height:1.5; }
+.team-results-sheet .team-record dd { font-size:1.5rem;font-weight:750;line-height:1.25; }
+.team-results-sheet .team-result-personal-court { margin:18px 0;padding-inline-start:12px;border-inline-start-color:var(--premium-ice); }
+.team-results-sheet .team-result-personal-score strong { font-size:1.125rem;line-height:1.5; }
+.team-results-sheet .team-result-personal-score span { font-size:.75rem; }
+.team-results-sheet .team-result-court-list { min-inline-size:0;margin:12px 0;padding:0;border:0;border-radius:0;background:transparent;box-shadow:none; }
+.team-results-sheet .team-result-court-list summary { min-block-size:44px;padding:10px 0;color:var(--premium-ice);font-size:.8125rem;line-height:1.5; }
+.team-results-sheet .team-result-court-list li { gap:6px 12px;padding:12px 0;border-block-start:1px solid #8eb5e22b; }
+.team-results-sheet .team-result-court-list li>strong { color:var(--premium-white);font-size:.8125rem;line-height:1.5; }
+.team-results-sheet .team-result-court-list li>span { color:var(--premium-white);font-size:1rem;font-weight:700;line-height:1.5;font-variant-numeric:tabular-nums; }
+.team-results-sheet .team-result-player-names { font-size:.8125rem;line-height:1.6; }
+.team-results-sheet [data-planned-lineup] { margin:14px 0 0;padding:0;border:0;border-radius:0;background:transparent;box-shadow:none; }
+.team-results-sheet [data-planned-lineup]>summary { min-block-size:44px;padding:10px 0;color:var(--premium-ice);font-size:.8125rem;line-height:1.5; }
+.team-results-sheet [data-planned-lineup] li { padding:10px 0;border-block-start:1px solid #8eb5e22b;font-size:.8125rem;line-height:1.6; }
+.team-results-sheet .team-result-actions { display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,8rem),1fr));gap:8px;margin:16px 0 0; }
+.team-results-sheet .team-result-actions button { inline-size:100%; }
+.team-results-sheet .team-result-personal-court~.team-result-actions { grid-template-columns:minmax(0,1fr); }
+.team-results-sheet button[data-log-court] { border-color:#7ea8f866;background:linear-gradient(150deg,#244774,#152e50);color:var(--premium-white); }
+.team-results-sheet button[data-question-result] { border-color:transparent;background:transparent; }
+.team-results-sheet .team-result-completion { margin:22px 0;padding:18px 0;border-block:1px solid #8eb5e22b; }
+.team-results-sheet [data-result-form] { display:grid;gap:16px;min-inline-size:0;max-inline-size:100%;margin:0; }
+.team-results-sheet [data-result-form]>.team-result-filters { margin:0; }
+.team-results-sheet [data-result-form] p { margin:0; }
+.team-results-sheet [data-result-form] label { display:grid;gap:6px;min-inline-size:0;max-inline-size:100%;margin:0;color:var(--premium-copy);font-size:.8125rem;line-height:1.5; }
+.team-results-sheet [data-result-form] :is(input,select) { display:block;box-sizing:border-box;inline-size:100%;min-inline-size:0;max-inline-size:100%;min-block-size:48px;margin:0;padding:12px;border:1px solid #668ab04d;border-radius:12px;background-color:#04102280;color:var(--premium-white);font-family:inherit;font-size:max(16px,1rem);font-weight:400;line-height:1.5; }
+.team-results-sheet [data-result-form] select[aria-invalid=true] { border-color:#ffcabf; }
+.team-results-sheet .team-result-court-fields { gap:16px;margin:0;padding:0;border:0;border-radius:0;background:transparent;box-shadow:none; }
+.team-results-sheet .team-result-court-fields>div { display:grid;grid-template-columns:minmax(0,1fr);gap:14px;min-inline-size:0;padding:16px;border:1px solid #668ab04d;border-inline-start:2px solid var(--premium-ice);border-radius:16px;background:linear-gradient(150deg,#102541,#091a30);box-shadow:inset 0 1px #e7f2ff0d; }
+.team-results-sheet .team-result-player-fields { display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,8rem),1fr));gap:12px; }
+.team-results-sheet .team-result-set-grid { grid-template-columns:max-content repeat(2,minmax(0,1fr));gap:8px; }
+.team-results-sheet .team-result-set-grid span { font-size:.75rem;line-height:1.5; }
+.team-results-sheet .team-result-set-side { color:var(--premium-ice);font-weight:700; }
+.team-results-sheet [data-court-tally] { padding:14px 0;border-block:1px solid #8eb5e22b;color:var(--premium-white);font-size:1rem;font-weight:700;font-variant-numeric:tabular-nums; }
+.team-results-sheet button[data-remove-result-court] { justify-self:start;inline-size:auto;padding:8px 0;border-color:transparent;background:transparent;color:#ffcabf; }
+.team-results-sheet [data-result-form]>button { inline-size:100%; }
+.team-results-sheet button:is([data-result-cancel],[data-result-close],[data-result-load]) { inline-size:100%;margin-block-start:12px;border-color:transparent;background:transparent;box-shadow:none;color:var(--premium-ice); }
+.team-results-sheet :is(input,select,button,summary):focus-visible { outline:2px solid var(--premium-ice);outline-offset:-2px; }
+.team-results-sheet [data-result-form] :is(input,select):focus-visible { box-shadow:none; }
+@media(forced-colors:active) {
+ .team-invite-dialog.team-results-sheet[open],.team-results-sheet :is(.team-invite-preview,.team-result-court-fields>div) { background:Canvas;color:CanvasText;border-color:CanvasText;box-shadow:none; }
+ .team-results-sheet [data-result-form] :is(input,select) { background-color:Field;color:FieldText;border-color:FieldText; }
+ .team-results-sheet button.secondary { background:ButtonFace;color:ButtonText;border-color:ButtonText;box-shadow:none; }
+ .team-results-sheet button[aria-pressed=true] { outline:2px solid Highlight;outline-offset:-2px; }
+}
+
 /* Replacement choices and swap reviews keep the court context close to the action. */
 .team-match-planning-sheet section.team-lineup-replacement { min-inline-size:0;margin:0;padding:0;border:0;border-radius:0;background:transparent;box-shadow:none; }
 .team-match-planning-sheet .team-lineup-replacement h3 { margin:0 0 14px;color:var(--premium-white);font-size:1.125rem;line-height:1.4;letter-spacing:-.015em; }

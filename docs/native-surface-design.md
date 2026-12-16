@@ -106,7 +106,7 @@ stacked blue panels. Keep the venue time zone visible, date shortcuts quiet,
 and reuse-last actions beside their related fields. The Save action stays in
 normal scroll flow, with the existing re-reply notice visible when editing.
 Preserve native date/time sizing and allow shortcuts to wrap as text grows.
-This treatment is scoped to Next match; result sheets retain their own layout.
+This treatment is scoped to Next match; results use the dedicated finish below.
 Evidence: `output/team-match-editor-premium-20261215/`.
 
 Availability and assignment-response filters in Next match use quiet navy
@@ -138,3 +138,16 @@ the private-plan explanation visible. Blocked swaps should show their actual
 reason once. Empty and retry states share the same surface; no invented player
 awards or availability are added. Evidence:
 `output/lineup-choices-premium-20261215/`.
+
+Team results shares the Match Day heading and navy sheet, using the existing
+approved tournament/results feature icon. Team record is one aligned row of
+facts without nested boxes. Give each match one restrained card; emphasize
+the actual team tally and separate the player's own court with an ice
+sideline. Keep scorecard actions full width when labels need room. Court
+entry uses consistent cards and a legible Us/Them set grid; all numeric fields
+remain at least 16px. The enclosing form and court list stay transparent.
+Preserve rose invalid-player borders alongside the duplicate-player message;
+the ordinary field border must not override that validation feedback.
+Keep defaults, participant-only corrections, retries and explicit chat drafts
+distinct; decorative states must not imply a score is approved or published.
+Evidence: `output/team-results-premium-20261215/`.
