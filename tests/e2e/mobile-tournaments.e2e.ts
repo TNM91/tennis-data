@@ -51,7 +51,17 @@ test.beforeEach(async ({page}) => {
   return route.fulfill({ contentType:'text/html', body:`<!doctype html><html lang="en"><head><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="./style.css${url.searchParams.has('large')?'?large=1':''}"></head><body data-screen="lab"><header class="app-header">TenAceIQ</header><main id="app"></main><script type="module" src="./${script}"></script></body></html>` })
  })
 })
-async function open(page:Page,mode='',large=false){await page.goto(origin+prefix+'?'+new URLSearchParams({view:mode,...(large?{large:'1'}:{})}));await page.getByRole('button',{name:'Your competitions',exact:true}).click();await page.getByRole('button',{name:'Browse tournaments →',exact:true}).click();const d=page.getByRole('dialog',{name:'Tournaments',exact:true});await expect(d.getByRole('heading',{name:'Tournaments',exact:true})).toBeVisible();return d}
+async function open(page:Page,mode='',large=false){
+ await page.goto(origin+prefix+'?'+new URLSearchParams({view:mode,...(large?{large:'1'}:{})}))
+ await page.getByRole('button',{name:'Your competitions',exact:true}).click()
+ const browse=page.getByRole('button',{name:'Browse tournaments →',exact:true})
+ await expect(browse).toBeEnabled()
+ await revealTournamentControl(browse)
+ await browse.click()
+ const dialog=page.getByRole('dialog',{name:'Tournaments',exact:true})
+ await expect(dialog.getByRole('heading',{name:'Tournaments',exact:true})).toBeVisible()
+ return dialog
+}
 async function change(page:Page,v:Record<string,unknown>){await page.evaluate(v=>Object.assign((window as unknown as {tournamentFixture:{state:Record<string,unknown>}}).tournamentFixture.state,v),v)}
 async function division(page:Page,mode=''){const d=await open(page,mode);await d.getByRole('button',{name:/^Open tournament/}).click();await d.getByRole('button',{name:/^Open division/}).click();await expect(d.getByRole('button',{name:'Draw',exact:true})).toBeVisible();return d}
 async function bounded(page:Page){expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);expect(await page.getByRole('dialog',{name:'Tournaments',exact:true}).evaluate(e=>e.scrollWidth<=e.clientWidth)).toBe(true)}
@@ -922,6 +932,7 @@ test('organizer tournament queue: an uncertain court save retains its reviewed s
 })
 
 test('organizer tournament queue: a reviewed call and lost receipt preserve filters and show the updated queue',async({page})=>{
+ multiStepJourney(page)
  const {desk,filter,search}=await openOrganizerTournamentQueue(page);await filter.selectOption('ready');await search.fill('Morgan')
  await desk.getByRole('button',{name:'Call match',exact:true}).click();await desk.getByRole('button',{name:'Back',exact:true}).click();await expect(filter).toHaveValue('ready');await expect(search).toHaveValue('Morgan');expect(await operationWrites(page)).toBe(0)
  await desk.getByRole('button',{name:'Call match',exact:true}).click();await operationControl(page,{loseReply:true});await desk.getByRole('button',{name:'Save reviewed change',exact:true}).click();await desk.getByRole('button',{name:'Check saved change',exact:true}).click()
