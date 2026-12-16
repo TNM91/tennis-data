@@ -23,6 +23,43 @@ TenAceIQ uses Vercel Git deployments and GitHub Actions checks.
 
 Treat the visual finish as part of each enhancement. Use the shared navy, royal blue, white and lime tokens, approved feature icons and canonical brand assets. Keep typography, radius, spacing and controls consistent while choosing tennis details for the task: scoreboards for records, fine sideline accents for schedules, a restrained net detail for draws and quiet surfaces for forms. Reserve the court inlay for selected navigation and featured actions; do not apply the same watermark to every card. Lime identifies selected or recorded active states and important next actions; ordinary containers use the shared muted border. See [Native surface design](native-surface-design.md).
 
+### Prepared: lineup editing and publish review
+
+Next match court editing now uses navy court cards, consistent player pickers
+and quiet replacement/remove actions. A compact readiness summary keeps the
+player fields nearer the top. Available teammates and tactics remain quiet
+sections. Publish review separates changed, new and removed courts, preserves
+the previous-player context, and keeps unchanged courts expandable. Saving a
+private draft remains separate from publishing to teammates.
+
+This is scoped CSS only: production JavaScript, selection/validation rules,
+permissions, copy, API/schema, request cadence and approved artwork are
+unchanged. Existing edit/review journeys extend phone/text-size coverage,
+including reachable actions and at least 16px picker text. Native picker fit
+uses visible label bounds because WebKit includes its border in scrollWidth;
+page/card overflow and 44px target checks remain. No CI descriptors, workers,
+retries, deadlines or allocations changed. Physical iPhone/VoiceOver acceptance
+is separate.
+
+Prepared for the next native release; **402** remains the latest delivered
+TestFlight build. Apple's review submission was left untouched. Full native
+release gates and signed-package checks remain required before upload.
+Evidence: `output/lineup-editor-premium-20261215/`.
+
+Browser verification passed **44 unique Chromium/WebKit executions**: eight
+editor/publish journeys and thirty-six replacement, swap and access/readiness
+checks. Twenty-four normal/enlarged phone previews cover editing, new lineups
+and reviewed changes at 320/390px. Controls remain reachable at short heights,
+and pickers retain at least 16px text. The seventeen-file native reference
+changes only `premium-surfaces.css`, retains **331** earlier package checks
+and adds ten scoped CSS checks. The stylesheet, browser tests and all native
+files are captured before full verification for comparison afterward.
+
+Full local verification passed lint/typechecking, **7,198 tests in 1,186
+files**, extension syntax and the production build on the first run. Final
+source/native hashes match the captured candidate. Production JavaScript,
+lineup helpers, shared chat helpers and canonical artwork are unchanged.
+
 ### Prepared: match availability and assignments
 
 Next match now uses consistent navy selection rows for availability and

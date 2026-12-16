@@ -118,3 +118,13 @@ ticket with a fine ice sideline. Keep shared lineup/tactics sections directly
 on the sheet, and preserve the difference between availability and assignment
 confirmation. Ready/confirmed colors follow existing states, with no inferred
 progress. Evidence: `output/team-match-responses-premium-20261215/`.
+
+Lineup editing uses one restrained navy card per court, with a fine ice
+sideline and readable player pickers. Keep replacement actions beside their
+related player and removal quiet and rose. Compact the editor's readiness
+summary while retaining all warnings and facts. Available teammates and
+tactics sit directly on the sheet. Publish review uses fine state accents
+and existing Updated/New/Removed labels, with current and previous players
+separated and unchanged courts expandable. Keep Save private, Publish and
+Back actions distinct and reachable in normal scroll flow. No watermark or
+new artwork is added. Evidence: `output/lineup-editor-premium-20261215/`.

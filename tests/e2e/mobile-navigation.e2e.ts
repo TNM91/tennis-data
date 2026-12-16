@@ -3347,8 +3347,12 @@ async function teamMatchSectionPhoneLayout(page:Page,info:TestInfo,name:string,s
    expect(await section.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true)
    const box=await dialog.boundingBox();expect(box!.x).toBeGreaterThanOrEqual(0);expect(box!.y).toBeGreaterThanOrEqual(0)
    expect(box!.x+box!.width).toBeLessThanOrEqual(width);expect(box!.y+box!.height).toBeLessThanOrEqual(page.viewportSize()!.height)
-   const controls=await section.locator('button:visible,summary:visible').evaluateAll(elements=>elements.map(el=>({name:el.getAttribute('aria-label')||el.textContent,height:el.getBoundingClientRect().height,inside:el.scrollWidth<=el.clientWidth})))
-   for(const control of controls){expect(control.height,control.name??'Match control').toBeGreaterThanOrEqual(44);expect(control.inside,control.name??'Match control').toBe(true)}
+   const controls=await section.locator('button:visible,summary:visible,select:visible').evaluateAll(elements=>elements.map(el=>{
+    const field=el.matches('select'),box=el.getBoundingClientRect(),label=el.closest('label')?.getBoundingClientRect()
+    // WebKit includes the native picker's border in scrollWidth. Check its visible bounds.
+    return {name:el.getAttribute('aria-label')||el.textContent,height:box.height,inside:field?Boolean(label&&box.left>=label.left&&box.right<=label.right):el.scrollWidth<=el.clientWidth,scroll:el.scrollWidth,width:el.clientWidth,field,font:parseFloat(getComputedStyle(el).fontSize)}
+   }))
+   for(const control of controls){expect(control.height,control.name??'Match control').toBeGreaterThanOrEqual(44);expect(control.inside,JSON.stringify(control)).toBe(true);if(control.field)expect(control.font).toBeGreaterThanOrEqual(16)}
    for(const row of await section.locator('li:visible').all())expect(await row.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true)
    if(selector!=='.team-readiness')await expect(section).toHaveCSS('background-color','rgba(0, 0, 0, 0)')
    const buttons=section.locator('button:visible')
@@ -3622,11 +3626,13 @@ for(const width of [320,390])test(`first-party lineup publication, confirmations
  await match.getByRole('combobox',{name:'Player 1',exact:true}).selectOption({label:'Alex · In'})
  await match.getByRole('combobox',{name:'Player 2',exact:true}).selectOption({label:'Riley · In'})
  await expect(match.getByRole('region',{name:'Available teammates',exact:true})).toContainText('Casey')
+ await teamMatchSectionPhoneLayout(page,info,'lineup-editor','[data-match-lineup]',width)
  await match.getByRole('button',{name:'Save lineup',exact:true}).click()
  await expect(match.getByRole('region',{name:'Published lineup',exact:true})).toContainText('No lineup published yet')
  await match.getByRole('button',{name:'Edit saved lineup',exact:true}).click()
  await match.getByRole('button',{name:'Review & publish lineup',exact:true}).click()
  await expect(match).toContainText('Court assignments only')
+ await teamMatchSectionPhoneLayout(page,info,'lineup-new','.team-lineup-publish-preview',width)
  await page.screenshot({path:info.outputPath('publish-without-tactics.png')})
  expect(await match.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true)
  await match.getByRole('button',{name:'Publish lineup',exact:true}).click()
@@ -4610,6 +4616,7 @@ for(const width of [320,390])test(`captain lineup publish review separates chang
  await preview.getByText('Unchanged courts (1)',{exact:true}).click()
  await expect(preview.getByRole('list',{name:'Unchanged courts',exact:true})).toContainText('Singles 1')
  await expect(preview.getByRole('list',{name:'Unchanged courts',exact:true})).toContainText('Riley')
+ await teamMatchSectionPhoneLayout(page,info,'lineup-changes','.team-lineup-publish-preview',width)
  expect(await match.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true)
  await preview.evaluate(el=>el.scrollIntoView({block:'start'}))
  await page.screenshot({path:info.outputPath('captain-court-change-review.png')})
