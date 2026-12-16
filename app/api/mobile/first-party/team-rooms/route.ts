@@ -18,6 +18,8 @@ import { checkTeamChatAccess } from '@/lib/team-chat-updates'
 import { loadTeamLogoUrls } from '@/lib/team-branding-storage'
 import { chatIconModeHeader, chatIconModePresets } from '@/lib/chat-icon-presets'
 import { namedChatRoomId, namedTeamChatRooms, type NamedChatRoom } from '@/lib/named-team-chat-rooms'
+import { readCourtCheckInChange } from '@/lib/native-team-court-check-in'
+import { teamCourtCheckIn } from '@/lib/first-party-team-court-check-in'
 
 export const runtime = 'nodejs'
 export const maxDuration = 30
@@ -44,8 +46,10 @@ export async function GET(request: Request) {
     if (!account) return denied(401)
     const params = new URL(request.url).searchParams
     const op = params.get('op') ?? 'room'
-    const fields = op === 'updates' ? ['before', 'focus'] : op === 'message' ? ['message', 'view'] : op === 'match-replies' ? ['revision'] : []
-    const scopedOps = ['updates', 'message', 'next-match', 'match-replies', 'team-results', 'result-roster', 'chats']
+    const fields = op === 'updates' ? ['before', 'focus'] : op === 'message' ? ['message', 'view']
+      : op === 'match-replies' ? ['revision', 'arrivals'] : op === 'match-check-in' ? ['revision', 'lineupVersion'] : []
+    const scopedOps = ['updates', 'message', 'next-match', 'match-replies', 'match-check-in', 'team-results', 'result-roster', 'chats']
+    const arrivalRevision = params.get('revision'), arrivalVersion = params.get('lineupVersion')
     const chatRoomId = params.get('chatRoom')
     const allowed = ['op', ...fields, ...(['room', 'updates', 'message'].includes(op) ? ['chatRoom'] : []),
       ...(op === 'room' || scopedOps.includes(op) ? scopeKeys : [])]
@@ -54,7 +58,9 @@ export async function GET(request: Request) {
         [...params.keys()].some(key => !allowed.includes(key) || params.getAll(key).length !== 1) ||
         selecting && scopeKeys.some(key => !params.has(key)) ||
         params.has('chatRoom') && !namedChatRoomId(chatRoomId) ||
-        op === 'match-replies' && !fixtureId(params.get('revision'))) return denied(400)
+        op === 'match-replies' && (!fixtureId(arrivalRevision) || params.has('arrivals') && params.get('arrivals') !== '1') ||
+        op === 'match-check-in' && (arrivalRevision !== null || arrivalVersion !== null) &&
+          (!fixtureId(arrivalRevision) || !fixtureId(arrivalVersion))) return denied(400)
 
     const key = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim()
     if (!key) return denied(503)
@@ -131,17 +137,28 @@ export async function GET(request: Request) {
       }
       return json({ ok: true, owner, roomId: selected.roomId, results: await loadTeamResults(service, selected, owner, canEdit) })
     }
-    if (op === 'match-replies') {
+    if (op === 'match-replies' || op === 'match-check-in') {
       if (selected.scheduleLeagueId) return denied(403)
       const access = await checkTeamChatAccess(service, owner, selected.roomId, false)
       if (!access.ok) return denied(access.status)
       const captain = selected.isCaptain && (await loadPlayerAccess(accountClient(supabaseKey, account.token), owner)).canUseCaptainWorkflow
+      if (op === 'match-check-in') {
+        const target = arrivalRevision && arrivalVersion ? { revision: arrivalRevision, lineupVersion: arrivalVersion } : undefined
+        const result = await teamCourtCheckIn(service, owner, selected, captain, target)
+        return result.ok ? json({ ...result, owner, roomId: selected.roomId }) : denied(result.status)
+      }
       const schedule = await loadManualTeamNextMatch(service, selected, true)
-      if (!schedule.nextMatch || !schedule.revision || schedule.revision !== params.get('revision')) return denied(409)
-      const replies = await loadTeamMatchReplies(service, selected, owner, schedule.revision, captain)
-      const confirmations = await loadTeamLineupReplies(service, selected, owner, schedule.revision, schedule.publishedLineup, captain)
+      if (!schedule.nextMatch || !schedule.revision || schedule.revision !== arrivalRevision) return denied(409)
+      const [replies, confirmations, checkIn] = await Promise.all([
+        loadTeamMatchReplies(service, selected, owner, schedule.revision, captain),
+        loadTeamLineupReplies(service, selected, owner, schedule.revision, schedule.publishedLineup, captain),
+        params.has('arrivals') && schedule.publishedLineup ? teamCourtCheckIn(service, owner, selected, captain,
+          { revision: schedule.revision, lineupVersion: schedule.publishedLineup.version }) : null,
+      ])
+      if (checkIn && !checkIn.ok) return denied(checkIn.status)
       return json({ ok: true, owner, roomId: selected.roomId, revision: schedule.revision,
-        replies: { ...replies, ...confirmations, ...(captain && schedule.lineup ? { savedLineup: schedule.lineup } : {}),
+        replies: { ...replies, ...confirmations, ...(checkIn?.snapshot ? { arrivals: checkIn.snapshot.arrivals } : {}),
+          ...(captain && schedule.lineup ? { savedLineup: schedule.lineup } : {}),
           ...(schedule.publishedLineup ? { sharedLineup: schedule.publishedLineup } : {}) } })
     }
     if (op === 'next-match') {
@@ -232,6 +249,16 @@ export async function POST(request: Request) {
       if (!opened.ok) return denied(opened.status)
       const result = await writeFirstPartyChat(service, owner, opened.chat.id, body)
       return json({ ...result, owner }, result.status)
+    }
+    if (body.action === 'check_in_match') {
+      if (selected.scheduleLeagueId || selected.roomId !== body.roomId) return denied(403)
+      const change = readCourtCheckInChange(body)
+      if (!change || Object.keys(body).length !== 10) return denied(400)
+      const access = await checkTeamChatAccess(service, owner, selected.roomId, false)
+      if (!access.ok) return denied(access.status)
+      const captain = selected.isCaptain && (await loadPlayerAccess(accountClient(supabaseKey, account.token), owner)).canUseCaptainWorkflow
+      const result = await teamCourtCheckIn(service, owner, selected, captain, change, change)
+      return result.ok ? json({ ...result, owner, roomId: selected.roomId }) : denied(result.status)
     }
     if (body.action === 'save_match_lineup') {
       if (selected.scheduleLeagueId || selected.roomId !== body.roomId || !selected.isCaptain) return denied(403)
