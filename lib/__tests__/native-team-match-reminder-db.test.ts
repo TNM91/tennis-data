@@ -2,6 +2,7 @@ import {PGlite} from '@electric-sql/pglite'
 import {readFileSync} from 'node:fs'
 import {afterAll, beforeAll, expect, it} from 'vitest'
 import {matchReminderQuery} from '../native-team-match-reminder-contract'
+import {courtCheckInHref} from '../native-team-court-check-in'
 
 const id = (number: number) => '11111111-1111-4111-8111-' + String(number).padStart(12, '0')
 const [captain, awaiting, replied, lateReply, muted, optedOut, blocked, removed, newlyJoined, room, revision, request, retry] =
@@ -30,6 +31,7 @@ beforeAll(async () => {
   await db.exec(`
     create role anon; create role authenticated; create role service_role;
     create schema private; create schema auth;
+    create function account_erasure_catalog_ready() returns boolean language sql as $$ select true $$;
     create function auth.uid() returns uuid language sql stable as $$
       select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid
     $$;
@@ -67,6 +69,7 @@ beforeAll(async () => {
     );
   `)
   await db.exec(readFileSync('supabase/migrations/20261216000200_native_team_assignment_reminders.sql', 'utf8'))
+  await db.exec(readFileSync('supabase/migrations/20261216000300_native_team_court_check_in.sql', 'utf8'))
   await db.query("insert into internal_conversations values ($1,'open','team_room','aces__city__4 0')", [room])
   await db.query(`insert into native_team_next_fixtures(room_id,revision,fixture) values ($1,$2,
     '{"date":"2099-06-09","opponent":"Topspin Club","time":"18:00","timeZone":"America/Chicago"}')`, [room, revision])
@@ -158,5 +161,52 @@ it('reminds the reviewed unconfirmed players for one published lineup and retain
   await db.query('update native_team_next_fixtures set revision=$1', [id(91)])
   await db.exec('set role authenticated')
   expect((await db.query("select href from native_first_party_updates where title='Court assignment reminder'")).rows).toEqual([])
+  await db.exec('reset role')
+})
+
+it('checks arrivals against the exact court after start, sends one private late alert, and clears stale arrivals', async () => {
+  const operation = id(93), arrived = id(94), nextVersion = id(95)
+  const courts = [{format:'singles',players:[captain]}, {format:'doubles',players:[awaiting,replied]}]
+  const names = {[captain]:'Captain',[awaiting]:'Alex',[replied]:'Casey'}
+  const publication = (version:string) => JSON.stringify({version,courts,names})
+  await db.query(`update native_team_next_fixtures set revision=$1,published_lineup=$2,fixture=
+    jsonb_build_object('date',((now() at time zone 'Etc/UTC')::date)::text,'time','00:00', 'timeZone','Etc/UTC',
+      'opponent','Topspin Club','facility','City Courts')`, [revision,publication(lineupVersion)])
+  await db.query("update team_profile_links set team_roles=array['co_captain'] where profile_user_id in ($1,$2,$3,$4)", [muted,optedOut,blocked,removed])
+  await db.query('insert into team_chat_blocks values ($1,$2)', [awaiting,blocked])
+  const href = courtCheckInHref(scope,room,{revision,lineupVersion,player:awaiting})
+  const checkIn = async (actor:string,isCaptain:boolean,op:string|null=null,expected:string|null=null,choice:string|null=null) => (await db.query<{result:unknown}>(
+    "select native_team_court_check_in($1,$2,'Aces','City','4.0',$3,$4,$5,$6,$7,$8,$9) result",
+    [actor,room,isCaptain,revision,lineupVersion,op,expected,choice,op?courtCheckInHref(scope,room,{revision,lineupVersion,player:actor}):null],
+  )).rows[0].result
+
+  await db.exec('set role authenticated')
+  await expect(checkIn(awaiting,false)).rejects.toThrow(/permission denied/)
+  await db.exec('set role service_role')
+  await expect(checkIn(removed,true)).resolves.toEqual({status:403})
+  await expect(checkIn(muted,false,operation,null,'here')).resolves.toEqual({status:409})
+  const late = {status:200,snapshot:{arrivals:{own:{id:operation,status:'running_late'}}}}
+  await expect(checkIn(awaiting,false,operation,null,'running_late')).resolves.toMatchObject(late)
+  await expect(checkIn(awaiting,false,operation,null,'running_late')).resolves.toMatchObject(late)
+  await expect(checkIn(awaiting,false,operation,null,'here')).resolves.toEqual({status:409})
+  expect(await checkIn(awaiting,true)).toMatchObject(late)
+  expect(await checkIn(awaiting,true)).not.toMatchObject({snapshot:{arrivals:{team:expect.anything()}}})
+  await expect(checkIn(captain,true)).resolves.toMatchObject({status:200,snapshot:{arrivals:{own:null,team:[{player:awaiting,status:'running_late'}]}}})
+  await db.exec('reset role')
+  expect((await db.query("select recipient_profile_id,href,body from internal_notifications where title='Player running late'")).rows)
+    .toEqual([{recipient_profile_id:captain,href,body:'Alex is running late for Doubles 1.'}])
+  await db.exec('set role authenticated')
+  await db.query("select set_config('request.jwt.claim.sub',$1,false)",[captain])
+  expect((await db.query("select href from native_first_party_updates where title='Player running late'")).rows).toEqual([{href}])
+  await db.query("select set_config('request.jwt.claim.sub',$1,false)",[replied])
+  expect((await db.query("select href from native_first_party_updates where title='Player running late'")).rows).toEqual([])
+
+  await db.exec('set role service_role')
+  await expect(checkIn(awaiting,false,arrived,operation,'here')).resolves.toMatchObject({status:200,snapshot:{arrivals:{own:{id:arrived,status:'here'}}}})
+  await db.exec('reset role')
+  await db.query('update native_team_next_fixtures set published_lineup=$1',[publication(nextVersion)])
+  expect((await db.query('select profile_id from private.native_team_court_check_ins')).rows).toEqual([])
+  await db.exec('set role service_role')
+  await expect(checkIn(captain,true)).resolves.toEqual({status:409})
   await db.exec('reset role')
 })
