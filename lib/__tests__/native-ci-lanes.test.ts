@@ -229,7 +229,7 @@ describe('independent native browser CI lanes',()=>{
   for(const lane of ['native-league-browser','native-match-readiness-browser','native-tournament-browser']){
    const job=jobs[lane],build=job.steps.findIndex(step=>step.run==='npm run build:bundled --prefix mobile'),test=job.steps.findIndex(step=>step.run?.includes('npx playwright test '))
    expect(build).toBeGreaterThan(-1);expect(test).toBeGreaterThan(build)
-   expect(job['timeout-minutes']).toBe(20)
+   expect(job['timeout-minutes']).toBe(lane==='native-league-browser'?30:20)
   }
  })
 
