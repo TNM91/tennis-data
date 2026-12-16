@@ -5035,6 +5035,65 @@ body.native-chat-conversation .chat-room-options-panel {
 .player-chat-invite-sheet .player-chat-feedback.sr-only { margin:0;padding:0;border:0; }
 .player-chat-invite-sheet button[data-player-retry] { inline-size:100%;min-block-size:44px;margin:0 0 16px;padding:10px!important;font-size:.8125rem!important; }
 
+/* Match availability and assignments stay legible on the scheduling sheet. */
+.team-match-planning-sheet :is(.team-readiness,.team-match-replies,.team-lineup-publication) { min-inline-size:0;margin:22px 0;padding:20px 0;border:0;border-block-start:1px solid #8eb5e22b;border-radius:0;background:transparent;box-shadow:none; }
+.team-match-planning-sheet section.team-readiness { padding:18px;border:1px solid #668ab04d;border-radius:18px;background:linear-gradient(150deg,#102541,#091a30); }
+.team-match-planning-sheet :is(.team-readiness,.team-match-replies,.team-lineup-publication)>h3 { margin:0 0 14px;color:var(--premium-white);font-size:1rem;line-height:1.4;letter-spacing:-.015em; }
+.team-match-planning-sheet :is(.team-readiness,.team-match-replies,.team-lineup-publication) p { font-size:.8125rem;line-height:1.6; }
+.team-match-planning-sheet .team-readiness .team-readiness-status { margin:0 0 10px;padding-inline-start:10px;border-inline-start:2px solid var(--premium-ice);font-size:.9375rem;line-height:1.5; }
+.team-match-planning-sheet .team-readiness [data-match-readiness-state=ready] { border-inline-start-color:var(--premium-lime); }
+.team-match-planning-sheet .team-readiness dl,.team-match-planning-sheet .team-lineup-confirmation-counts { display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,8rem),1fr));gap:16px;margin:18px 0;padding-block:14px;border-block:1px solid #8eb5e22b; }
+.team-match-planning-sheet :is(.team-readiness dl,.team-lineup-confirmation-counts)>div { min-inline-size:0; }
+.team-match-planning-sheet :is(.team-readiness dl,.team-lineup-confirmation-counts) dt { margin:0;color:var(--premium-copy);font-size:.75rem;font-weight:400;line-height:1.5;letter-spacing:normal;text-transform:none;overflow-wrap:anywhere; }
+.team-match-planning-sheet :is(.team-readiness dl,.team-lineup-confirmation-counts) dd { margin:6px 0 0;color:var(--premium-white);font-size:1.25rem;font-weight:750;line-height:1.3;letter-spacing:-.02em;font-variant-numeric:tabular-nums;overflow-wrap:anywhere; }
+.team-match-planning-sheet .team-readiness-actions { gap:8px;margin-block-start:14px; }
+.team-match-planning-sheet .team-readiness-actions button.secondary { min-inline-size:0;min-block-size:48px;margin:0;padding:12px;border-color:#668ab04d;border-radius:12px;background:#0a1b32;box-shadow:none;font-size:.8125rem;line-height:1.5;white-space:normal;overflow-wrap:anywhere; }
+.team-match-planning-sheet .team-readiness-primary button.secondary { border-color:#7ea8f866;background:linear-gradient(150deg,#244774,#152e50); }
+.team-match-planning-sheet .team-match-reply-actions { display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,4.5rem),1fr));gap:6px;margin:0;padding:4px;border:1px solid #668ab030;border-radius:16px;background:#04102280; }
+.team-match-planning-sheet .team-match-reply-actions button.secondary { inline-size:100%;min-inline-size:0;min-block-size:48px;margin:0;padding:10px 6px;border-color:transparent;border-radius:12px;background:transparent;box-shadow:none;color:var(--premium-copy);font-size:.8125rem;line-height:1.4;white-space:normal;overflow-wrap:anywhere; }
+.team-match-planning-sheet .team-match-reply-actions button[aria-pressed=true] { border-color:#b5eb4680;background:linear-gradient(150deg,#244774,#152e50);color:var(--premium-white);box-shadow:inset 0 1px #e7f2ff1c; }
+.team-match-planning-sheet .team-match-reply-roster { margin-block-start:20px; }
+.team-match-planning-sheet .team-match-reply-roster h4 { margin:0 0 12px;font-size:.875rem;line-height:1.5; }
+.team-match-planning-sheet .team-match-replies .team-match-reply-counts { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0;margin:0 0 14px;padding:0;border-block:1px solid #8eb5e22b; }
+.team-match-planning-sheet .team-match-reply-counts li { display:grid;justify-content:start;align-content:start;gap:4px;min-inline-size:0;padding:12px 8px;border:0;border-radius:0;background:transparent;color:var(--premium-copy);font-size:.75rem;line-height:1.5; }
+.team-match-planning-sheet .team-match-reply-counts strong { color:var(--premium-white);font-size:1.125rem;font-weight:750;line-height:1.3;font-variant-numeric:tabular-nums; }
+.team-match-planning-sheet .team-match-replies summary { min-block-size:44px;padding:10px 0;color:var(--premium-ice);font-size:.8125rem;line-height:1.5; }
+.team-match-planning-sheet [aria-label="Teammate availability"] li { align-items:baseline;gap:4px 12px;min-inline-size:0;padding:12px 0;border-block-start:1px solid #8eb5e221;font-size:.8125rem;line-height:1.5; }
+.team-match-planning-sheet [aria-label="Teammate availability"] li>span { color:var(--premium-copy); }
+.team-match-planning-sheet .team-lineup-followups { container:lineup-followups / inline-size; }
+.team-match-planning-sheet .team-lineup-response-views { grid-template-columns:repeat(auto-fit,minmax(min(100%,8rem),1fr));gap:6px;margin:18px 0 0;padding:4px;border:1px solid #668ab030;border-radius:16px;background:#04102280; }
+.team-match-planning-sheet .team-lineup-response-views button.secondary { min-block-size:48px;padding:10px 8px;border-color:transparent;border-radius:12px;background:transparent;box-shadow:none;font-size:.75rem;line-height:1.5; }
+.team-match-planning-sheet .team-lineup-response-views button[aria-pressed=true] { border-color:#b5eb4680;background:linear-gradient(150deg,#244774,#152e50);color:var(--premium-white);box-shadow:inset 0 1px #e7f2ff1c; }
+.team-match-planning-sheet [data-assignment-view-note] { margin:10px 0;color:var(--premium-copy);font-size:.75rem; }
+.team-match-planning-sheet .team-lineup-confirmations { margin:0;padding:0;gap:0; }
+.team-match-planning-sheet .team-lineup-confirmations li { min-inline-size:0;gap:12px;margin:0;padding:16px 0;border-block-start:1px solid #8eb5e22b; }
+.team-match-planning-sheet .team-lineup-confirmations li>div>strong { color:var(--premium-white);font-size:.875rem;line-height:1.5;overflow-wrap:anywhere; }
+.team-match-planning-sheet .team-lineup-confirmations li>div>span { font-size:.8125rem;line-height:1.5;overflow-wrap:anywhere; }
+.team-match-planning-sheet .team-lineup-confirmations li>div>small { font-size:.75rem;line-height:1.6;overflow-wrap:anywhere; }
+.team-match-planning-sheet .team-lineup-confirmations .team-lineup-followup-actions { display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,8rem),1fr));gap:8px;min-inline-size:0;max-inline-size:none; }
+.team-match-planning-sheet .team-lineup-confirmations button.secondary { inline-size:100%;min-block-size:44px;margin:0;padding:10px;border-color:#668ab04d;border-radius:12px;background:#0a1b32;color:var(--premium-ice);font-size:.75rem;line-height:1.5; }
+.team-match-planning-sheet section.team-own-court { margin:18px 0;padding:16px;border:1px solid #668ab04d;border-inline-start:2px solid var(--premium-ice);border-radius:16px;background:linear-gradient(150deg,#16345a,#0b2039);box-shadow:inset 0 1px #e7f2ff0d; }
+.team-match-planning-sheet .team-own-court h3 { margin:0;font-size:.8125rem;line-height:1.5; }
+.team-match-planning-sheet .team-own-court p>strong { margin:10px 0 6px;font-size:1.25rem;line-height:1.4; }
+.team-match-planning-sheet .team-own-court p>span { margin:0;color:var(--premium-white);font-size:.875rem;line-height:1.6;overflow-wrap:anywhere; }
+.team-match-planning-sheet section.team-lineup-tactics { min-inline-size:0;margin:22px 0;padding:20px 0;border:0;border-block-start:1px solid #8eb5e22b;border-radius:0;background:transparent;box-shadow:none; }
+.team-match-planning-sheet .team-lineup-tactics :is(h3,h4) { margin:0 0 12px;color:var(--premium-white);font-size:1rem;line-height:1.4; }
+.team-match-planning-sheet details[data-planned-lineup] { min-inline-size:0;margin:0;padding:0;border:0;border-radius:0;background:transparent;box-shadow:none; }
+.team-match-planning-sheet [data-planned-lineup]>summary { min-block-size:44px;padding:10px 0;color:var(--premium-ice);font-size:.8125rem;line-height:1.5; }
+.team-match-planning-sheet [data-planned-lineup] ol { margin:0;padding:0;list-style:none; }
+.team-match-planning-sheet [data-planned-lineup] li { display:grid;gap:6px;min-inline-size:0;padding:12px 0;border-block-start:1px solid #8eb5e221; }
+.team-match-planning-sheet [data-planned-lineup] li>strong { color:var(--premium-white);font-size:.875rem;line-height:1.5; }
+.team-match-planning-sheet [data-planned-lineup] li>span { color:var(--premium-copy);font-size:.8125rem;line-height:1.6;overflow-wrap:anywhere; }
+.team-match-planning-sheet .team-lineup-tactics button.secondary { inline-size:100%;min-inline-size:0;min-block-size:48px;margin:12px 0 0;padding:12px;border-color:#668ab04d;border-radius:12px;background:#0a1b32;color:var(--premium-ice);font-size:.8125rem;line-height:1.5;white-space:normal;overflow-wrap:anywhere; }
+@container lineup-followups (max-width:24rem) {
+ .team-match-planning-sheet .team-lineup-confirmations li { grid-template-columns:minmax(0,1fr); }
+}
+@media(forced-colors:active) {
+ .team-match-planning-sheet :is(section.team-readiness,section.team-own-court,.team-match-reply-actions,.team-lineup-response-views) { background:Canvas;color:CanvasText;box-shadow:none; }
+ .team-match-planning-sheet :is(.team-readiness-actions,.team-match-reply-actions,.team-lineup-response-views,.team-lineup-confirmations) button.secondary { background:ButtonFace;color:ButtonText;border-color:ButtonText;box-shadow:none; }
+ .team-match-planning-sheet :is(.team-match-reply-actions,.team-lineup-response-views) button[aria-pressed=true] { outline:2px solid Highlight;outline-offset:-2px; }
+}
+
 /* Practice and hitting plans share a compact match-note treatment inside chats. */
 /* Team scheduling keeps the same navy finish, with clear matchup/time/venue groups. */
 .team-invite-dialog.team-match-planning-sheet[open] { box-sizing:border-box;inline-size:min(560px,calc(100% - 24px));max-block-size:calc(100dvh - 36px);margin:auto;padding:20px;border:1px solid var(--premium-line);border-radius:24px;background:linear-gradient(160deg,#102541,#06162a 55%);box-shadow:inset 0 1px #e7f2ff14,0 20px 64px #0006;color:var(--premium-white);overflow:auto;overscroll-behavior:contain; }

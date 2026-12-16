@@ -23,6 +23,44 @@ TenAceIQ uses Vercel Git deployments and GitHub Actions checks.
 
 Treat the visual finish as part of each enhancement. Use the shared navy, royal blue, white and lime tokens, approved feature icons and canonical brand assets. Keep typography, radius, spacing and controls consistent while choosing tennis details for the task: scoreboards for records, fine sideline accents for schedules, a restrained net detail for draws and quiet surfaces for forms. Reserve the court inlay for selected navigation and featured actions; do not apply the same watermark to every card. Lime identifies selected or recorded active states and important next actions; ordinary containers use the shared muted border. See [Native surface design](native-surface-design.md).
 
+### Prepared: match availability and assignments
+
+Next match now uses consistent navy selection rows for availability and
+assignment-response filters, aligned counts, quieter captain follow-ups and
+a distinct court/partner ticket for players. Narrow cards and enlarged text
+move follow-up actions below the player identity. The shared court plan and
+tactics section no longer inherit a generic boxed surface. Lime continues to
+identify real selected/confirmed/ready states; no readiness data is inferred.
+
+This is scoped CSS only, with no production JavaScript, API, schema, permission,
+copy, request-cadence or canonical-artwork change. Availability remains separate
+from assignment confirmation, and the existing reminder/review guards remain.
+Two existing journeys extend phone/text-size checks and preserve their actual
+captain/player actions. No CI descriptors, workers, retries, deadlines or
+allocations changed. Physical iPhone/VoiceOver acceptance is separate.
+
+Prepared for the next native release; **402** remains the latest delivered
+TestFlight build. Apple's review submission was left untouched. Full native
+release gates and signed-package checks remain required before upload.
+Evidence: `output/team-match-responses-premium-20261215/`.
+
+Browser verification passed **28 unique Chromium/WebKit executions**: four
+phone-layout journeys and twenty-four availability, filter, replacement and
+confirmation handoffs. Twenty-eight normal/enlarged phone previews cover
+readiness, captain assignments, availability, player court and shared plan.
+Controls keep at least 44px targets and remain reachable at 320x568 and 390x844.
+The seventeen-file reference changes only `premium-surfaces.css`; JavaScript,
+canonical art and all **321** prior package checks remain. Ten scoped CSS
+checks are added. The stylesheet, browser tests and all native files are
+captured before full verification for comparison afterward.
+
+Lint/typechecking, **7,198 tests in 1,186 files** and extension syntax passed.
+The initial production build stopped on a public-player sitemap count fetch
+failure. A bounded read-only connection check recovered, and one build-only
+retry passed without source changes. Both results are retained in the evidence.
+Final source/native hashes match the captured candidate; production JavaScript
+and canonical artwork remain byte-identical to the prior prepared batch.
+
 ### Prepared: team match editor
 
 Next match now has an approved calendar emblem, navy sheet finish and clear

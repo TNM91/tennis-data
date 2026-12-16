@@ -108,3 +108,13 @@ normal scroll flow, with the existing re-reply notice visible when editing.
 Preserve native date/time sizing and allow shortcuts to wrap as text grows.
 This treatment is scoped to Next match; result sheets retain their own layout.
 Evidence: `output/team-match-editor-premium-20261215/`.
+
+Availability and assignment-response filters in Next match use quiet navy
+selection rows, with royal depth and a restrained lime edge only for the
+selected choice. Keep factual totals aligned without separate colored boxes.
+Let assignment actions move below the player's name/details when space or
+text size needs it. The player's published court and partner get one distinct
+ticket with a fine ice sideline. Keep shared lineup/tactics sections directly
+on the sheet, and preserve the difference between availability and assignment
+confirmation. Ready/confirmed colors follow existing states, with no inferred
+progress. Evidence: `output/team-match-responses-premium-20261215/`.

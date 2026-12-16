@@ -3332,6 +3332,33 @@ for(const width of [320,390])test(`captain readiness names current published blo
  expect(await page.evaluate(()=>(window as unknown as {manualScheduleFixture:{lineupWrites:string[];confirmationWrites:string[]}}).manualScheduleFixture)).toMatchObject({lineupWrites:[],confirmationWrites:[]})
 })
 
+async function teamMatchSectionPhoneLayout(page:Page,info:TestInfo,name:string,selector:string,width:number){
+ const dialog=page.getByRole('dialog',{name:'Next match',exact:true}),section=dialog.locator(selector),originalViewport=page.viewportSize()!,scroll=await dialog.evaluate(el=>el.scrollTop)
+ await page.setViewportSize({width,height:width===320?568:844})
+ try{for(const size of [16,22]){
+  const css=origin+`/__team-match-section-${name}-${width}-${size}.css`
+  await page.route(css,route=>route.fulfill({contentType:'text/css',body:`:root{font-size:${size}px!important}body{font-family:Arial,sans-serif!important}`}))
+  const text=await page.addStyleTag({url:css})
+  try{
+   expect(await page.evaluate(()=>getComputedStyle(document.documentElement).fontSize)).toBe(size+'px')
+   await expect(section).toHaveCount(1)
+   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true)
+   expect(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true)
+   expect(await section.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true)
+   const box=await dialog.boundingBox();expect(box!.x).toBeGreaterThanOrEqual(0);expect(box!.y).toBeGreaterThanOrEqual(0)
+   expect(box!.x+box!.width).toBeLessThanOrEqual(width);expect(box!.y+box!.height).toBeLessThanOrEqual(page.viewportSize()!.height)
+   const controls=await section.locator('button:visible,summary:visible').evaluateAll(elements=>elements.map(el=>({name:el.getAttribute('aria-label')||el.textContent,height:el.getBoundingClientRect().height,inside:el.scrollWidth<=el.clientWidth})))
+   for(const control of controls){expect(control.height,control.name??'Match control').toBeGreaterThanOrEqual(44);expect(control.inside,control.name??'Match control').toBe(true)}
+   for(const row of await section.locator('li:visible').all())expect(await row.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true)
+   if(selector!=='.team-readiness')await expect(section).toHaveCSS('background-color','rgba(0, 0, 0, 0)')
+   const buttons=section.locator('button:visible')
+   for(let i=0;i<await buttons.count();i++){await buttons.nth(i).evaluate(el=>el.scrollIntoView({block:'center',inline:'nearest'}));await expect(buttons.nth(i)).toBeInViewport({ratio:1})}
+   await section.evaluate(el=>el.scrollIntoView({block:'start',inline:'nearest'}))
+   await page.screenshot({path:info.outputPath(`team-match-responses-${name}-${width}-${size}.png`)})
+  }finally{await text.evaluate(el=>{el.parentNode?.removeChild(el)})}
+ }}finally{await page.setViewportSize(originalViewport);await dialog.evaluate((el,value)=>{el.scrollTop=value},scroll)}
+}
+
 test('captain readiness distinguishes a ready published team, private edits and responses that need rechecking',async({page},info)=>{
  await useFirstPartyNavigation(page)
  await page.setViewportSize({width:390,height:844})
@@ -3353,6 +3380,8 @@ test('captain readiness distinguishes a ready published team, private edits and 
  const match=page.getByRole('dialog',{name:'Next match',exact:true}),ready=match.getByRole('region',{name:'Match readiness',exact:true})
  await expect(ready.locator('[data-match-readiness-state="ready"]')).toHaveText('Ready for match day')
  await expect(ready.locator('dl>div').filter({has:page.locator('dt',{hasText:'Assignment confirmations'})})).toContainText('2 of 2')
+ await teamMatchSectionPhoneLayout(page,info,'ready','.team-readiness',320)
+ await teamMatchSectionPhoneLayout(page,info,'ready','.team-readiness',390)
  await page.screenshot({path:info.outputPath('captain-ready-for-match-day.png')})
  await ready.getByRole('button',{name:'Open published assignments',exact:true}).click()
  await expect(match.getByRole('heading',{name:'Published lineup',exact:true})).toBeFocused()
@@ -3374,6 +3403,8 @@ test('captain readiness distinguishes a ready published team, private edits and 
  await ready.getByRole('button',{name:'Recheck match readiness',exact:true}).click()
  await expect(ready.locator('[data-match-readiness-state="confirmations"]')).toHaveText('Waiting for confirmations')
  await expect(ready).toContainText('0 of 2')
+ await teamMatchSectionPhoneLayout(page,info,'captain-assignments','.team-lineup-publication',390)
+ await teamMatchSectionPhoneLayout(page,info,'availability','.team-match-replies',320)
  expect(await page.evaluate(()=>(window as unknown as {manualScheduleFixture:{lineupWrites:string[];confirmationWrites:string[]}}).manualScheduleFixture)).toMatchObject({lineupWrites:[],confirmationWrites:[]})
 })
 
@@ -3508,6 +3539,13 @@ test('first-party shared court highlights the player and partner without exposin
  await expect(court).toContainText('Doubles 1')
  await expect(court).toContainText('Partner · Alex')
  await expect(match.getByRole('region',{name:'Match readiness',exact:true})).toHaveCount(0)
+ await teamMatchSectionPhoneLayout(page,info,'player-court','.team-lineup-publication',320)
+ await teamMatchSectionPhoneLayout(page,info,'player-court','.team-lineup-publication',390)
+ const sharedPlan=match.locator('section.team-lineup-tactics')
+ await sharedPlan.getByText('Planned lineup',{exact:true}).click()
+ await expect(sharedPlan.getByRole('listitem')).toContainText('Doubles 1')
+ await expect(sharedPlan.getByRole('listitem')).toContainText('Alex & Riley')
+ await teamMatchSectionPhoneLayout(page,info,'shared-plan','section.team-lineup-tactics',390)
  await page.screenshot({path:info.outputPath('player-shared-match-court.png')})
  await match.getByRole('button',{name:/Open tactics board/}).click()
  const board=page.getByRole('dialog',{name:'Shared tactics board',exact:true})
