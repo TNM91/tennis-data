@@ -5,6 +5,7 @@ import {readSavedTeamLineup,readTeamLineupReply,type TeamLineupChange,type TeamL
 import {sameTacticalBoardReference} from '../../lib/tactical/board-reference'
 import {firstPartyTeamRooms,matchesTeamReleaseScope} from './first-party-team-transport'
 import {TeamNextMatchError,type TeamMatchRoom} from './team-room-data'
+import {readCourtCheckInSnapshot,type CourtCheckInChange,type CourtCheckInTarget} from '../../lib/native-team-court-check-in'
 
 async function matchRequest(client:SupabaseClient,owner:string,current:()=>boolean,room:TeamMatchRoom,revision:string,
  unavailable:()=>TeamNextMatchError,conflict:string,body?:Record<string,unknown>){
@@ -13,7 +14,7 @@ async function matchRequest(client:SupabaseClient,owner:string,current:()=>boole
  const {teamName,leagueName,flight}=room
  const headers={Authorization:'Bearer '+data.session.access_token}
  const options={responseType:'json' as const,disableRedirects:true,connectTimeout:12000,readTimeout:15000}
- const query=new URLSearchParams({op:'match-replies',team:teamName,league:leagueName,flight,revision})
+ const query=new URLSearchParams({op:'match-replies',team:teamName,league:leagueName,flight,revision,arrivals:'1'})
  let response
  try{
   response=body
@@ -36,10 +37,40 @@ export async function teamMatchRepliesRequest(client:SupabaseClient,owner:string
  const reply=await matchRequest(client,owner,current,room,revision,unavailable,'The match or your reply changed. Reload the match.',
   change?{action:'reply_next_match',...change}:undefined)
  try{
-  if(!change)return readTeamMatchReplies(reply.replies)
+  if(!change)return readTeamMatchReplies(reply.replies,owner)
   const result=readTeamMatchReplies({own:reply.reply})
   if(result.own?.id!==change.id||result.own.choice!==change.choice)throw Error()
   return result
+ }catch{throw unavailable()}
+}
+
+export async function courtCheckInRequest(client:SupabaseClient,owner:string,current:()=>boolean,room:TeamMatchRoom,
+ target?:Pick<CourtCheckInTarget,'revision'|'lineupVersion'>,change?:CourtCheckInChange){
+ const {data,error}=await client.auth.getSession()
+ if(!room.manualFixture||error||data.session?.user.id!==owner||!current())throw new TeamNextMatchError('Your team access could not be confirmed.',false,403)
+ const {teamName,leagueName,flight}=room
+ const headers={Authorization:'Bearer '+data.session.access_token}
+ const options={responseType:'json' as const,disableRedirects:true,connectTimeout:12000,readTimeout:15000}
+ const query=new URLSearchParams({op:'match-check-in',team:teamName,league:leagueName,flight,
+  ...(target?{revision:target.revision,lineupVersion:target.lineupVersion}:{})})
+ const unavailable=()=>new TeamNextMatchError(change?'Your check-in could not be confirmed. Retry the same update.':'Couldn’t load court check-in. Try again.',Boolean(change))
+ let response
+ try {
+  response=change?await CapacitorHttp.post({...options,url:firstPartyTeamRooms,headers:{...headers,'Content-Type':'application/json'},
+   data:{action:'check_in_match',teamName,leagueName,flight,roomId:room.id,...change}})
+   :await CapacitorHttp.get({...options,url:firstPartyTeamRooms+'?'+query,headers})
+ }catch{throw unavailable()}
+ if(!current())throw unavailable()
+ if(response.status===409)throw new TeamNextMatchError('The match or lineup changed. Reload check-ins to see your current court.',false,409)
+ if(response.status===401||response.status===403)throw new TeamNextMatchError('Your team access could not be confirmed.',false,403)
+ const reply=response.data
+ if(response.status!==200||reply?.ok!==true||reply.roomId!==room.id||!matchesTeamReleaseScope(reply,owner))throw unavailable()
+ try{
+  const snapshot=readCourtCheckInSnapshot(reply.snapshot,owner)
+  const exact=change??target
+  if(exact&&(snapshot?.revision!==exact.revision||snapshot?.lineup.version!==exact.lineupVersion))throw Error()
+  if(change&&(snapshot?.arrivals.own?.id!==change.id||snapshot.arrivals.own.status!==change.status))throw Error()
+  return snapshot
  }catch{throw unavailable()}
 }
 

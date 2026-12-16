@@ -41,6 +41,7 @@ import {openAnnouncement} from './chat-announcement'
 import {chatMatches,chatFilterStatus,type ChatFilter} from './chat-filters'
 import {openTeamInvite} from './team-invite-view'
 import {openTeamNextMatch,teamNextMatchHtml} from './team-next-match-view'
+import {openTeamCourtCheckIn} from './team-court-check-in-view'
 import {createTeamMatchBrief} from './team-match-brief'
 import type {TeamMatchSection} from './team-match-readiness'
 import {openTeamResults,sharedTeamResult,readTeamResultQuestion,type TeamResultsEntryPoint,type TeamResultsPosition} from './team-results-view'
@@ -802,6 +803,17 @@ export function showTeamRoom(app:HTMLElement,client:SupabaseClient,userId:string
   app.querySelectorAll<HTMLButtonElement>('#chat-next-match,[data-team-plan="match"]').forEach(button=>{
    button.onclick=()=>openNextMatch(room,button)
   })
+  const checkIn=app.querySelector<HTMLButtonElement>('#chat-court-check-in')
+  if(checkIn)checkIn.onclick=()=>{
+   if(!valid()||teamDialog?.isOpen()||snapshot?.room?.id!==room.id||!checkIn.isConnected||checkIn.disabled)return
+   const epoch=reactionEpoch
+   const current=()=>valid()&&epoch===reactionEpoch&&snapshot?.room?.id===room.id
+   const matchRoom=room.chatRoom?{...room,id:room.chatRoom.parentId}:room
+   teamDialog=openTeamCourtCheckIn(client,userId,matchRoom,current,()=>{
+    teamDialog=null
+    if(current()&&checkIn.isConnected)checkIn.focus({preventScroll:true})
+   })
+  }
   const teamResults=app.querySelector<HTMLButtonElement>('#chat-team-results')
   if(teamResults)teamResults.onclick=()=>openResults(room,teamResults)
   const inviteTeammates=app.querySelector<HTMLButtonElement>('#chat-invite-teammates')

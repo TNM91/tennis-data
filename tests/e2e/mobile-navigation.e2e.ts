@@ -4026,6 +4026,80 @@ type AvailabilityFollowupFixture={
  lineupReplies:Record<string,unknown>;captain:boolean;failReplies:boolean;holdNextMatch:boolean;releaseNextMatch:(()=>void)|null
 }
 
+test('court check-in sorts late courts and opens the affected court directly from Updates',async({page},info)=>{
+ test.setTimeout(45000)
+ const {match,open}=await openCaptainAssignmentFollowups(page,320,false)
+ await page.evaluate(()=>{
+  const f=window as unknown as {courtCheckInFixture:{enabled:boolean;arrivals:Record<string,unknown>};
+   firstPartyUpdatesFixture:{matchReminders:Record<string,unknown>[]}}
+  const player='22222222-2222-4222-8222-222222222222',room='33333333-3333-4333-8333-333333333333'
+  const params=new URLSearchParams({team:'Baseline Aces',league:'City League',flight:'4.0',room,
+   checkIn:'dddddddd-dddd-4ddd-8ddd-dddddddddddd',lineupVersion:'55555555-5555-4555-8555-555555555555',player})
+  f.courtCheckInFixture.enabled=true
+  f.courtCheckInFixture.arrivals[player]={id:'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaa11',status:'running_late'}
+  f.firstPartyUpdatesFixture.matchReminders.push({id:'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaa12',recipient_profile_id:'11111111-1111-4111-8111-111111111111',
+   notification_type:'schedule',title:'Player running late',body:'Riley is running late for Singles 1.',href:'/team-room?'+params,
+   conversation_id:room,schedule_event_id:null,read_at:null,created_at:'2030-06-09T18:00:00Z'})
+ })
+ await open()
+ const board=match.getByRole('region',{name:'Court check-ins',exact:true})
+ await expect(board.getByRole('heading',{level:4})).toHaveText(['Singles 1','Doubles 1'])
+ await expect(board.getByText('Running late',{exact:true})).toBeVisible()
+ await expect(board.getByText('No check-in yet',{exact:true})).toHaveCount(2)
+ expect(await match.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true)
+ await board.screenshot({path:info.outputPath('captain-court-check-in.png')})
+ await match.getByRole('button',{name:'Close',exact:true}).first().click()
+ await page.evaluate(()=>{(window as unknown as {courtCheckInFixture:{matchStarted:boolean}}).courtCheckInFixture.matchStarted=true})
+ const closeTools=page.getByRole('button',{name:'Close team tools',exact:true})
+ if(await closeTools.isVisible())await closeTools.click()
+ await page.locator('#all-team-chats').click()
+ await page.getByRole('button',{name:/^Updates/}).click()
+ const updates=page.getByRole('dialog',{name:'Updates',exact:true})
+ const alert=updates.getByRole('button',{name:'Open court check-in',exact:true})
+ await alert.click()
+ const checkIn=page.getByRole('dialog',{name:'Court check-in',exact:true})
+ await expect(checkIn.getByRole('heading',{name:'Singles 1',exact:true})).toBeFocused()
+ await checkIn.getByRole('button',{name:'Back to updates',exact:true}).click()
+ await expect(alert).toBeFocused()
+ await page.evaluate(()=>{
+  const f=(window as unknown as {manualScheduleFixture:AvailabilityFollowupFixture}).manualScheduleFixture
+  f.publishedLineup={...f.publishedLineup!,version:'55555555-5555-4555-8555-555555555556'}
+ })
+ await alert.click()
+ await expect(checkIn.getByRole('status')).toContainText('match or lineup changed')
+ await expect(checkIn.getByRole('heading',{name:'Singles 1',exact:true})).toHaveCount(0)
+})
+
+test('court check-in saves a player arrival from Your court and safely retries a lost response',async({page},info)=>{
+ test.setTimeout(45000)
+ await openCaptainAssignmentFollowups(page,320,false)
+ await page.evaluate(()=>{
+  const f=window as unknown as {manualScheduleFixture:AvailabilityFollowupFixture;switchNavigationOwner:()=>void;
+   courtCheckInFixture:{enabled:boolean;loseNextSave:boolean}}
+  f.manualScheduleFixture.captain=false
+  f.courtCheckInFixture.enabled=true;f.courtCheckInFixture.loseNextSave=true
+  f.switchNavigationOwner()
+ })
+ await page.getByRole('navigation',{name:'Main navigation'}).getByRole('button',{name:/^Chats/}).click()
+ await page.getByRole('button',{name:/^Baseline Aces/}).click()
+ await page.locator('.chat-room-options > summary').click()
+ await page.locator('#chat-next-match').click()
+ const match=page.getByRole('dialog',{name:'Next match',exact:true})
+ const court=match.getByRole('region',{name:'Your shared court',exact:true})
+ const statusButton=court.getByRole('button',{name:'Running late',exact:true})
+ await expect(statusButton).toBeVisible()
+ expect(await match.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true)
+ await court.screenshot({path:info.outputPath('player-court-check-in.png')})
+ await statusButton.click()
+ await expect(match.getByRole('status')).toContainText('Retry the same update')
+ await court.getByRole('button',{name:'Retry same check-in',exact:true}).click()
+ await expect(statusButton).toHaveAttribute('aria-pressed','true')
+ await expect(match.getByRole('region',{name:'Court check-ins',exact:true})).toHaveCount(0)
+ const writes=await page.evaluate(()=>(window as unknown as {courtCheckInFixture:{writes:string[]}}).courtCheckInFixture.writes)
+ expect(writes).toHaveLength(2)
+ expect(writes[0]).toEqual(writes[1])
+})
+
 test('private court assignment reminder skips a late confirmation and opens the current assignment from Updates',async({page},info)=>{
  const {match,open}=await openCaptainAssignmentFollowups(page,320,false)
  await page.evaluate(()=>{

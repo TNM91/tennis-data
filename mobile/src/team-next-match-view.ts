@@ -10,7 +10,7 @@ import {calendarMatchExport,calendarMatchVenueHref,shiftCalendarDay} from './cal
 import {Browser} from './native-browser'
 import {exportCoachFile} from './native-coach-files'
 import {matchLineupFields,matchLineupMessage,plannedLineupHtml,lineupNames} from './team-match-lineup'
-import {saveTeamLineupReplyRequest,saveTeamMatchLineupRequest,teamMatchRepliesRequest} from './team-match-replies-data'
+import {courtCheckInRequest,saveTeamLineupReplyRequest,saveTeamMatchLineupRequest,teamMatchRepliesRequest} from './team-match-replies-data'
 import {teamNextMatchRequest,TeamNextMatchError,type TeamMatchRoom,type TeamNextMatchSchedule} from './team-room-data'
 import type {TacticalBoardReference} from '../../lib/tactical/board-reference'
 import {TacticsLibrary} from './coach-tactics-data'
@@ -25,6 +25,8 @@ import {playerAssignmentSnapshot,playerAssignmentChanges,playerAssignmentUpdateH
 import {matchReplyRosterHtml,setMatchRosterFilter,type MatchRosterFilter} from './team-match-availability'
 import {openTeamMatchReminder} from './team-match-reminder-view'
 import {firstPartyBuild} from './build-scope'
+import {courtArrivalLabels,isCourtArrival,type CourtArrival,type CourtCheckInChange} from '../../lib/native-team-court-check-in'
+import {courtCheckInBoardHtml,courtCheckInChange,courtCheckInControlsHtml} from './team-court-check-in'
 import './team-match-readiness.css'
 import websiteUi from '../generated/website-ui.json'
 
@@ -76,6 +78,7 @@ export function openTeamNextMatch(client:SupabaseClient,owner:string,room:TeamMa
  let swapReview:LineupSwapReview|null=null
  let pendingLineup:TeamLineupChange|null=null,lineupConflict=false
  let publicationReview:TeamLineupChange|null=null,confirmationReview:TeamLineupReplyChange|null=null,pendingConfirmation:TeamLineupReplyChange|null=null
+ let pendingCheckIn:CourtCheckInChange|null=null
  let assignmentUpdate:PlayerAssignmentUpdate|null=null
  let confirmationReceipt:LineupReplyChoice|null=null
  let returnFromOwnAvailability=false
@@ -114,6 +117,8 @@ export function openTeamNextMatch(client:SupabaseClient,owner:string,room:TeamMa
    const note=document.createElement('p');note.className='rating-context';note.dataset.matchReturnNote='';note.setAttribute('role','note');note.setAttribute('aria-live','polite');note.textContent=returnNote
    dialog.querySelector('.team-invite-heading')?.after(note)
   }
+  dialog.querySelector<HTMLElement>('.team-court-check-ins')?.setAttribute('hidden','')
+  dialog.querySelectorAll<HTMLButtonElement>('[data-court-arrival],[data-retry-court-arrival]').forEach(button=>{button.disabled=true})
   const state=dialog.querySelector<HTMLElement>('[data-match-readiness-state]')
   if(state){
    state.dataset.matchReadinessState='unchecked'
@@ -245,6 +250,7 @@ export function openTeamNextMatch(client:SupabaseClient,owner:string,room:TeamMa
   const before=schedule??calendarSchedule
   busy=true;pending=null;pendingReply=null;pendingLineup=null;lineupConflict=false;lineup=null;replacementTarget=null;swapReview=null;editingDirty=false;privateReviewExpanded=false;reviewingPrivateCourt=null
   publicationReview=null;confirmationReview=null;pendingConfirmation=null;assignmentUpdate=null;confirmationReceipt=null;assignmentReviewReturn=null;returnFromOwnAvailability=false
+  pendingCheckIn=null
   tacticsChoice=undefined;boardOptions=undefined
   replies=null;draft=null;removing=false;schedule=null;notice='Loading your next match…';render()
   try{
@@ -721,6 +727,30 @@ export function openTeamNextMatch(client:SupabaseClient,owner:string,room:TeamMa
    if(active())notice=action==='maps'?'Couldn’t check the latest venue. Try again.':'Couldn’t share the calendar file. Try again.'
   }finally{if(active()){busy=false;render();focus(notice?'[role="status"]':'[data-open-match-maps]')}}
  }
+ const saveCourtArrival=async(status?:CourtArrival)=>{
+  const revision=schedule?.revision,shared=replies?.sharedLineup,arrivals=replies?.arrivals
+  if(!active()||busy||needsRecheck||!revision||!shared||!arrivals||!Object.hasOwn(shared.names,owner)||
+     (!pendingCheckIn&&(!status||arrivals.own?.status===status)))return
+  const change=pendingCheckIn??courtCheckInChange(revision,shared.version,arrivals.own,status!)
+  if(change.revision!==revision||change.lineupVersion!==shared.version)return
+  busy=true;pendingCheckIn=change;notice='Saving check-in…';render()
+  try{
+   const snapshot=await courtCheckInRequest(client,owner,active,room,undefined,change)
+   if(!active()||!replies||!snapshot)return
+   replies={...replies,arrivals:snapshot.arrivals};pendingCheckIn=null;changed=true
+   notice=`Check-in saved · ${courtArrivalLabels[change.status]}`
+  }catch(cause){
+   if(!active())return
+   notice=cause instanceof Error?cause.message:'Couldn’t confirm check-in. Retry the same update.'
+   if(cause instanceof TeamNextMatchError&&!cause.uncertain){pendingCheckIn=null;replies={...replies!,arrivals:undefined}}
+  }finally{
+   if(active()){
+    busy=false;render()
+    const target=dialog.querySelector<HTMLElement>(pendingCheckIn?'[data-retry-court-arrival]':`[data-court-arrival="${change.status}"]`)
+    if(target){target.focus({preventScroll:true});target.scrollIntoView({block:'nearest'})}else focusFeedback()
+   }
+  }
+ }
  const render=()=>{
   if(!active())return
   if(reminderReloadNotice&&(notice!==reminderReloadNotice||draft||lineup||confirmationReview||publicationReview||removing)){
@@ -849,9 +879,12 @@ export function openTeamNextMatch(client:SupabaseClient,owner:string,room:TeamMa
      '<p>No upcoming match is scheduled.</p>'}
     ${captain&&openResults&&!busy&&matchScoresAvailable?`${schedule.revision?'<p>Enter a score, resume a draft or review a posted result.</p>':''}<button type="button" class="secondary" data-match-open-results>${schedule.revision?'Open match scores':'Open team results'}</button>`:''}
     ${schedule.nextMatch&&!removing?(captain?teamReadinessHtml(replies,readinessCourts,false,uniqueReadinessActions,matchStatus):''):''}
+    ${captain&&shared&&replies?.arrivals&&!removing&&!needsRecheck?courtCheckInBoardHtml(shared,replies.arrivals,owner):''}
     ${schedule.nextMatch&&!removing?lineupPublicationHtml(replies,owner,Boolean(captain),busy||Boolean(pendingReply||pendingConfirmation),responseView,
       {privateReminders:firstPartyBuild,remindedMatch:remindedLineupVersion?{slot:matchSlot(schedule.nextMatch),
-        changed:shared?.version!==remindedLineupVersion}:undefined}):''}
+        changed:shared?.version!==remindedLineupVersion}:undefined,
+       arrivalControls:replies?.arrivals&&!needsRecheck?courtCheckInControlsHtml(replies.arrivals.own,
+        busy||Boolean(pendingReply||pendingConfirmation),Boolean(pendingCheckIn)):undefined}):''}
     ${captain&&shared&&!removing?`<button type="button" class="secondary" data-draft-published-lineup ${busy||pendingReply?'disabled':''}>Draft published lineup in chat</button>`:''}
     ${replies&&!removing?matchRepliesHtml(replies,busy,Boolean(pendingReply),rosterExpanded,
      Boolean(captain&&!busy&&!pendingReply&&replies.awaitingTeammates)):''}
@@ -970,6 +1003,11 @@ export function openTeamNextMatch(client:SupabaseClient,owner:string,room:TeamMa
   }})
   dialog.querySelector<HTMLButtonElement>('[data-cancel-confirmation]')?.addEventListener('click',event=>{if(liveButton(event.currentTarget as HTMLButtonElement))cancelConfirmation()})
   dialog.querySelectorAll<HTMLButtonElement>('[data-lineup-reply]').forEach(button=>{button.onclick=()=>{if(liveButton(button))void reviewConfirmation(button.dataset.lineupReply as LineupReplyChoice)}})
+  dialog.querySelectorAll<HTMLButtonElement>('[data-court-arrival],[data-retry-court-arrival]').forEach(button=>{button.onclick=()=>{
+   if(!liveButton(button))return
+   if(isCourtArrival(button.dataset.courtArrival))void saveCourtArrival(button.dataset.courtArrival)
+   else if(button.hasAttribute('data-retry-court-arrival')&&pendingCheckIn)void saveCourtArrival()
+  }})
   dialog.querySelector<HTMLButtonElement>('[data-open-own-assignment]')?.addEventListener('click',event=>{
    if(!liveButton(event.currentTarget as HTMLButtonElement)||!captain||!replies?.sharedLineup?.courts.some(court=>court.players.includes(owner)))return
    const heading=dialog.querySelector<HTMLElement>('.team-own-court h3')

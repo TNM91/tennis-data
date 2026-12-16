@@ -171,7 +171,7 @@ export function lineupPublishPreviewHtml(courts:MatchLineupCourt[],roster:TeamLi
 }
 
 export function lineupPublicationHtml(replies:TeamMatchReplies|null,owner:string,captain:boolean,busy:boolean,responseView:LineupResponseView='attention',
- {privateReminders=false,remindedMatch}:{privateReminders?:boolean;remindedMatch?:{slot:string;changed:boolean}}={}){
+ {privateReminders=false,remindedMatch,arrivalControls}:{privateReminders?:boolean;remindedMatch?:{slot:string;changed:boolean};arrivalControls?:string}={}){
  if(!replies)return ''
  const shared=replies?.sharedLineup
  if(!shared)return captain||remindedMatch?`<section class="team-lineup-publication" aria-label="Published lineup"><h3 tabindex="-1">Published lineup</h3>
@@ -190,7 +190,7 @@ export function lineupPublicationHtml(replies:TeamMatchReplies|null,owner:string
   ${waitingTeammates?'<p>Draft a team-chat reminder for teammates who haven’t confirmed.</p>':''}
   ${lineupFollowupsHtml(replies,owner,busy,responseView)}
   ${waitingTeammates?`<button type="button" class="secondary" data-draft-confirmation-reminder ${busy?'disabled':''}>Remind teammates (${waitingTeammates})</button>`:''}`:''}
-  ${!captain||assigned?ownSharedCourtHtml(shared,owner):''}
+  ${!captain||assigned?ownSharedCourtHtml(shared,owner,arrivalControls):''}
   ${remindedMatch?`<p>${html(remindedMatch.slot)}</p>${remindedMatch.changed
    ? `<p role="note">${assigned?'The lineup changed since your reminder. Check your current court before confirming.':'You’re no longer assigned a court in the current lineup.'}</p>` : ''}`:''}
   ${assigned?`<p class="team-lineup-own-status" data-lineup-own-state="${replies.own?.choice==='out'?'out':own?.choice??'awaiting'}">${replies?.own?.choice==='out'?'You’re marked Out for this match.':ownStatus}</p>

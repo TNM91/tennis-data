@@ -75,6 +75,7 @@ import {createCoachAlerts} from './coach-alerts'
 import {createCoachAlertHandoff} from './coach-alert-handoff'
 import { showTeamRoom,type TeamResultsReturn } from './team-room-view'
 import { openTeamNextMatch } from './team-next-match-view'
+import { openTeamCourtCheckIn } from './team-court-check-in-view'
 import {createTeamScoreDraftSession,type TeamScoreDraftSession} from './team-score-drafts'
 import { showComparison } from './comparison-view'
 import { showFollowing } from './follows-view'
@@ -495,6 +496,10 @@ function launchUpdates(trigger:HTMLElement){
     {focusSection:action.lineupVersion?'publication':'availability',remindedRevision:action.revision,
      remindedLineupVersion:action.lineupVersion})
    return {...view,back:view.close}
+  }
+  if(action.kind==='court-check-in'){
+   const room={...action.scope,id:action.roomId,manualFixture:true,canScheduleMatch:false,scheduleLinked:false}
+   return openTeamCourtCheckIn(client,owner,room,active,()=>button.focus({preventScroll:true}),action.target)
   }
   if(action.kind==='coach-activity'){
    button.focus({preventScroll:true})

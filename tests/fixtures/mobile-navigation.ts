@@ -248,6 +248,10 @@ const manualScheduleFixture={enabled:new URL(location.href).searchParams.has('ma
  loseNextLineupSave:true,lineupWrites:[] as string[],holdNextLineupSave:false,releaseNextLineupSave:null as (()=>void)|null}
 const manualPublishedLineup=()=>manualScheduleFixture.publishedLineup===undefined
  ?manualScheduleFixture.savedLineup?.tactics?manualScheduleFixture.savedLineup:null:manualScheduleFixture.publishedLineup
+const courtCheckInFixture={enabled:false,loseNextSave:false,matchStarted:false,writes:[] as string[],
+ arrivals:{} as Record<string,{id:string;status:string}>}
+const manualArrivals=(owner:string)=>({own:courtCheckInFixture.arrivals[owner]??null,
+ ...(manualScheduleFixture.captain&&owner===navigationOwner?{team:Object.entries(courtCheckInFixture.arrivals).map(([player,row])=>({player,status:row.status}))}:{})})
 const manualLineupRoster=()=>[{id:'10000000-0000-4000-8000-000000000001',name:'Alex',choice:manualScheduleFixture.reply?.choice??null},
  {id:'10000000-0000-4000-8000-000000000002',name:'Casey',choice:manualScheduleFixture.caseyChoice},...manualScheduleFixture.extraPlayers]
 const teamResultFixture={
@@ -319,6 +323,7 @@ const teamMatchReminderFixture={requests:[] as {requestId:string;recipientIds:st
 const teamAssignmentReminderFixture={requests:[] as {requestId:string;recipientIds:string[]}[],loseNextReply:true,
  sent:new Map<string,{requestId:string;count:number}>()}
 Object.assign(window,{firstPartyTeamFixture,setupFixture,manualScheduleFixture,teamResultFixture,teamMatchReminderFixture,teamAssignmentReminderFixture})
+Object.assign(window,{courtCheckInFixture})
 Object.assign(window,{chatUnreadFixture,matchDayFixture,calendarTeamFixture,coachChatFixture,coachUnreadFixture,coachAlertFixture,nativeCoachAlertFixture})
 Object.assign(window,{navigationFixture:fixtureState,calendarFixture,calendarPracticeFixture,calendarPaths,clearSyntheticCoachCache:clearCoachDeviceData,openSyntheticLink,updatesFixture,firstPartyUpdatesFixture,refreshNavigationSession,switchNavigationOwner,labProfileFixture,labDataReads,personalMatchFixture})
 Object.assign(window,{completionFixture,completionSnapshot,restoreCompletionSnapshot})
@@ -746,6 +751,17 @@ window.fetch=async(input,init)=>{
     chatSafetyFixture.blocked=action.action==='block_chat_member'
     return Response.json(base)
    }
+   if(action.action==='check_in_match'){
+    const fixture=manualScheduleFixture,shared=manualPublishedLineup(),prior=courtCheckInFixture.arrivals[owner]
+    if(!courtCheckInFixture.enabled||!fixture.nextMatch||!shared||!Object.hasOwn(shared.names,owner)||
+       action.roomId!==chatRoomId||action.revision!==fixture.revision||action.lineupVersion!==shared.version||
+       (prior?.id!==action.id&&(prior?.id??null)!==action.expected))return Response.json({ok:false},{status:409})
+    courtCheckInFixture.writes.push(action.id)
+    courtCheckInFixture.arrivals[owner]={id:action.id,status:action.status}
+    if(courtCheckInFixture.loseNextSave){courtCheckInFixture.loseNextSave=false;return Response.json({ok:false},{status:503})}
+    return Response.json({...base,roomId:chatRoomId,
+     snapshot:{revision:fixture.revision,match:fixture.nextMatch,lineup:shared,arrivals:manualArrivals(owner)}})
+   }
    if(action.action==='save_match_lineup'){
     const fixture=manualScheduleFixture
     if(!fixture.captain||owner!==navigationOwner||action.roomId!==chatRoomId)return Response.json({ok:false},{status:403})
@@ -911,6 +927,14 @@ window.fetch=async(input,init)=>{
    })
    return Response.json({...base,roomId:chatRoomId,results:{canEdit,entries,more:false,record}})
   }
+  if(op==='match-check-in'){
+   const fixture=manualScheduleFixture,shared=manualPublishedLineup()
+   if(!team||!courtCheckInFixture.enabled)return Response.json({ok:false},{status:403})
+   if(url.searchParams.has('revision')&&(url.searchParams.get('revision')!==fixture.revision||url.searchParams.get('lineupVersion')!==shared?.version))
+    return Response.json({ok:false},{status:409})
+   return Response.json({...base,roomId:chatRoomId,snapshot:fixture.nextMatch&&shared?
+    {revision:fixture.revision,match:fixture.nextMatch,lineup:shared,arrivals:manualArrivals(owner)}:null})
+  }
   if(op==='match-replies'){
    const fixture=manualScheduleFixture
    fixture.matchReads.replies++
@@ -922,7 +946,7 @@ window.fetch=async(input,init)=>{
    const awaiting=lineupRoster.filter(player=>player.choice===null).map(player=>player.name)
    const shared=manualPublishedLineup()
    return Response.json({...base,roomId:chatRoomId,revision:fixture.revision,replies:{own:fixture.reply,
-    ...(shared?{sharedLineup:shared}:{}),lineupReply:fixture.lineupReplies[owner]??null,
+    ...(shared?{sharedLineup:shared,...(courtCheckInFixture.enabled&&url.searchParams.has('arrivals')?{arrivals:manualArrivals(owner)}:{})}:{}),lineupReply:fixture.lineupReplies[owner]??null,
     ...(fixture.captain&&owner===navigationOwner?{team:teamReplies,awaiting,awaitingTeammates:awaiting.length,rosterComplete:fixture.rosterComplete,lineupRoster,
      savedLineup:fixture.savedLineup,...(shared?{lineupReplies:Object.entries(fixture.lineupReplies).map(([profileId,reply])=>({...reply,profileId}))}:{})}:{})}})
   }
@@ -935,7 +959,7 @@ window.fetch=async(input,init)=>{
    if(team&&linkedSchedule)return Response.json({...base,roomId:chatRoomId,revision:null,
     nextMatch:{opponent:'Topspin Club',date:'2030-06-09',time:'18:00',facility:'Court 2',timeZone:'America/Chicago'}})
    if(team&&manualScheduleFixture.enabled)return Response.json({...base,roomId:chatRoomId,
-    revision:manualScheduleFixture.revision,nextMatch:manualScheduleFixture.nextMatch})
+    revision:manualScheduleFixture.revision,nextMatch:courtCheckInFixture.matchStarted?null:manualScheduleFixture.nextMatch})
    return Response.json({ok:false},{status:403})
   }
   const room=team?{...team,id:privateTeam?.id??chatRoomId,chatReady:true,canInviteTeammates:(captainInvitesEnabled||privateTeamFlow)&&owner===navigationOwner,
