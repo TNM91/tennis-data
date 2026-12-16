@@ -57,9 +57,9 @@ function matchRepliesHtml(replies:TeamMatchReplies,busy:boolean,pending:boolean,
 
 export function openTeamNextMatch(client:SupabaseClient,owner:string,room:TeamMatchRoom,current:()=>boolean,
  onClose:(changed:boolean,message?:string,kind?:'lineup'|'schedule')=>void,canDraftUpdate:()=>boolean,
- {previousMatch,calendarSchedule,openResults,focusSection,remindedRevision}:{
+ {previousMatch,calendarSchedule,openResults,focusSection,remindedRevision,remindedLineupVersion}:{
   previousMatch?:ReviewedNextMatch;calendarSchedule?:TeamNextMatchSchedule;openResults?:(fixtureId?:string)=>void;focusSection?:TeamMatchSection
-  remindedRevision?:string
+  remindedRevision?:string;remindedLineupVersion?:string
  }={}){
  const dialog=document.createElement('dialog')
  dialog.className='team-invite-dialog team-next-match-dialog team-match-planning-sheet'
@@ -233,13 +233,14 @@ export function openTeamNextMatch(client:SupabaseClient,owner:string,room:TeamMa
    return section==='time'?'[name="time"]':'[name="facility"]'
   }
   if(section==='availability'&&replies)return '#team-match-replies-title'
+  if(section==='publication'&&remindedLineupVersion&&replies?.sharedLineup)return '.team-own-court h3'
   return section==='publication'?'.team-lineup-publication h3':'h2'
  }
  const load=async()=>{
   if(busy||!active())return
   const recheckAssignments=Boolean(reminderReloadNotice)
   reminderReloadNotice=''
-  if(recheckAssignments)entrySection='publication'
+  if(recheckAssignments||remindedLineupVersion)entrySection='publication'
   needsRecheck=false
   const before=schedule??calendarSchedule
   busy=true;pending=null;pendingReply=null;pendingLineup=null;lineupConflict=false;lineup=null;replacementTarget=null;swapReview=null;editingDirty=false;privateReviewExpanded=false;reviewingPrivateCourt=null
@@ -260,6 +261,7 @@ export function openTeamNextMatch(client:SupabaseClient,owner:string,room:TeamMa
     else draft=blankMatch()
    }
    const repliesError=await refreshReplies(schedule)
+   if(remindedLineupVersion&&repliesError)notice='Couldn’t check your court assignment. Reload the match.'
    if(recheckAssignments&&repliesError)reminderReloadNotice=notice
   }
   catch(cause){
@@ -772,7 +774,7 @@ export function openTeamNextMatch(client:SupabaseClient,owner:string,room:TeamMa
     <div class="team-invite-preview">${teamNextMatchHtml(schedule.nextMatch)}</div>${ownSharedCourtHtml(shared,owner)}
     <p>Your availability · ${replies?.own?teamReplyLabels[replies.own.choice]:'Not replied'}</p>
     <p>${replies?.own?.choice==='in'?'Your match availability is unchanged.':'This response does not say whether you can play. Review the match to update your availability.'}</p>
-    <button type="button" data-confirmation-chat>Back to team chat</button>
+    <button type="button" data-confirmation-chat>${remindedLineupVersion?'Back to updates':'Back to team chat'}</button>
     <button type="button" class="secondary" data-confirmation-match>Review match</button></div>`
     :confirmationReview&&schedule?.nextMatch?`<h3 tabindex="-1" data-confirmation-heading>${confirmationReview.choice==='confirmed'?'Confirm your assignment':'Request an assignment change'}</h3>
     <div class="team-invite-preview">${teamNextMatchHtml(schedule.nextMatch)}</div>${ownSharedCourtHtml(shared,owner)}
@@ -847,7 +849,9 @@ export function openTeamNextMatch(client:SupabaseClient,owner:string,room:TeamMa
      '<p>No upcoming match is scheduled.</p>'}
     ${captain&&openResults&&!busy&&matchScoresAvailable?`${schedule.revision?'<p>Enter a score, resume a draft or review a posted result.</p>':''}<button type="button" class="secondary" data-match-open-results>${schedule.revision?'Open match scores':'Open team results'}</button>`:''}
     ${schedule.nextMatch&&!removing?(captain?teamReadinessHtml(replies,readinessCourts,false,uniqueReadinessActions,matchStatus):''):''}
-    ${schedule.nextMatch&&!removing?lineupPublicationHtml(replies,owner,Boolean(captain),busy||Boolean(pendingReply||pendingConfirmation),responseView):''}
+    ${schedule.nextMatch&&!removing?lineupPublicationHtml(replies,owner,Boolean(captain),busy||Boolean(pendingReply||pendingConfirmation),responseView,
+      {privateReminders:firstPartyBuild,remindedMatch:remindedLineupVersion?{slot:matchSlot(schedule.nextMatch),
+        changed:shared?.version!==remindedLineupVersion}:undefined}):''}
     ${captain&&shared&&!removing?`<button type="button" class="secondary" data-draft-published-lineup ${busy||pendingReply?'disabled':''}>Draft published lineup in chat</button>`:''}
     ${replies&&!removing?matchRepliesHtml(replies,busy,Boolean(pendingReply),rosterExpanded,
      Boolean(captain&&!busy&&!pendingReply&&replies.awaitingTeammates)):''}
@@ -939,6 +943,19 @@ export function openTeamNextMatch(client:SupabaseClient,owner:string,room:TeamMa
    dialog.querySelector<HTMLElement>('.team-lineup-publication')?.scrollIntoView({block:'start'})
   })
   dialog.querySelector('[data-draft-published-lineup]')?.addEventListener('click',()=>{void draftPublishedLineup()})
+  const remindLineup=dialog.querySelector<HTMLButtonElement>('[data-private-lineup-reminder]')
+  if(remindLineup)remindLineup.onclick=()=>{
+   if(!liveButton(remindLineup)||!captain||reminderView?.isOpen()||!schedule?.nextMatch||!schedule.revision||!shared)return
+   remindLineup.focus({preventScroll:true})
+   const revision=schedule.revision
+   reminderView=openTeamMatchReminder(client,owner,room,revision,schedule.nextMatch,active,sent=>{
+    reminderView=null
+    if(!active())return
+    if(!sent){if(remindLineup.isConnected)remindLineup.focus({preventScroll:true});return}
+    entrySection='publication'
+    void load()
+   },shared.version)
+  }
   dialog.querySelectorAll<HTMLButtonElement>('[data-draft-confirmation-reminder],[data-draft-player-confirmation]').forEach(button=>button.onclick=()=>{
    if(liveButton(button))void draftConfirmationReminder(button.dataset.draftPlayerConfirmation)
   })

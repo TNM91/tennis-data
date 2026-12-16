@@ -10,10 +10,11 @@ import websiteUi from '../generated/website-ui.json'
 class ReminderChanged extends Error {}
 
 export function openTeamMatchReminder(client: SupabaseClient, owner: string, room: TeamMatchRoom,
-  revision: string, match: ReviewedNextMatch, current: () => boolean, onBack: (sent: boolean) => void) {
+  revision: string, match: ReviewedNextMatch, current: () => boolean, onBack: (sent: boolean) => void,
+  lineupVersion?: string) {
   const dialog = document.createElement('dialog')
   dialog.className = 'captain-lineup-dialog training-dialog practice-reminder-dialog match-reminder-dialog'
-  dialog.setAttribute('aria-label', 'Match RSVP reminder')
+  dialog.setAttribute('aria-label', lineupVersion ? 'Court assignment reminder' : 'Match RSVP reminder')
   let disposed = false, busy = false, stale = false
   let review: MatchReminderReview | null = null, pending: MatchReminderSend | null = null, count: number | null = null
   let notice = ''
@@ -36,7 +37,7 @@ export function openTeamMatchReminder(client: SupabaseClient, owner: string, roo
   async function request(delivery?: MatchReminderSend) {
     const session = await checkedSession()
     const options = {
-      url: 'https://www.tenaceiq.com/api/mobile/first-party/team-match-reminder?' + matchReminderQuery(room, revision),
+      url: 'https://www.tenaceiq.com/api/mobile/first-party/team-match-reminder?' + matchReminderQuery(room, revision, lineupVersion),
       headers: {Authorization: 'Bearer ' + session.access_token, 'Cache-Control': 'no-store', 'Content-Type': 'application/json'},
       responseType: 'json' as const, disableRedirects: true, connectTimeout: 12000, readTimeout: 20000,
       webFetchExtra: {cache: 'no-store' as const},
@@ -46,7 +47,8 @@ export function openTeamMatchReminder(client: SupabaseClient, owner: string, roo
     if ([400, 401, 403, 404, 409].includes(result.status)) throw new ReminderChanged()
     const value = result.data
     if (result.status !== 200 || value?.ok !== true || value.releaseScope !== 'first-party' ||
-        value.owner !== owner || value.roomId !== room.id || value.revision !== revision) throw Error('Reminder unavailable')
+        value.owner !== owner || value.roomId !== room.id || value.revision !== revision ||
+        value.lineupVersion !== lineupVersion) throw Error('Reminder unavailable')
     return value
   }
 
@@ -68,7 +70,9 @@ export function openTeamMatchReminder(client: SupabaseClient, owner: string, roo
           value.alreadySent && value.recipients.length) throw Error('Invalid recipient list')
       review = {alreadySent: value.alreadySent, recipients: value.recipients}
     } catch (error) {
-      notice = error instanceof ReminderChanged ? 'This match is no longer available for reminders. Check the latest match.'
+      notice = error instanceof ReminderChanged ? lineupVersion
+        ? 'The match or published lineup changed. Close this reminder and check the latest assignments.'
+        : 'This match is no longer available for reminders. Check the latest match.'
         : 'Couldn’t check recipients. Refresh to try again.'
     } finally {
       busy = false
@@ -103,23 +107,25 @@ export function openTeamMatchReminder(client: SupabaseClient, owner: string, roo
     if (!active()) return
     const recipients = review?.recipients ?? []
     dialog.innerHTML = `<header class="practice-reminder-heading"><span aria-hidden="true">${websiteUi.icons.alerts}</span>
-      <h1 tabindex="-1">${count === null ? 'Match reminder' : 'Reminder sent'}</h1></header>
+      <h1 tabindex="-1">${count !== null ? 'Reminder sent' : lineupVersion ? 'Remind players' : 'Match reminder'}</h1></header>
       <section class="practice-reminder-context"><h2>vs ${html(match.opponent)}</h2><p>${html(formatCalendarDay(match.date, false))}</p></section>
       ${count !== null ? `<section class="practice-reminder-outcome"><p>Reminder added to Updates for ${count} ${count === 1 ? 'teammate' : 'teammates'}.</p></section>`
-        : review?.alreadySent ? '<section class="practice-reminder-outcome"><p>A reminder was already sent for this match slot.</p></section>'
+        : review?.alreadySent ? `<section class="practice-reminder-outcome"><p>A reminder was already sent for this ${lineupVersion ? 'published lineup' : 'match slot'}.</p></section>`
         : recipients.length ? `<section class="practice-reminder-recipients" aria-labelledby="match-reminder-recipients">
           <h2 id="match-reminder-recipients">${recipients.length} ${recipients.length === 1 ? 'teammate' : 'teammates'} to remind</h2>
-          <p>If they still haven’t replied when you send, they’ll get a reminder in Updates.</p>
+          <p>${lineupVersion ? 'Players still awaiting confirmation get a private reminder in Updates.'
+            : 'If they still haven’t replied when you send, they’ll get a reminder in Updates.'}</p>
           <ul role="list" aria-label="Reminder recipients">${recipients.map(item => {
             const initials = item.name.trim().split(/\s+/).slice(0, 2).map(word => Array.from(word)[0]).join('').toUpperCase()
             return `<li><span class="practice-reminder-avatar" aria-hidden="true">${html(initials)}</span><strong>${html(item.name)}</strong></li>`
           }).join('')}</ul></section>`
         : review ? '<section class="practice-reminder-outcome"><p>No teammates are eligible for a reminder.</p></section>' : ''}
-      <p role="status" aria-atomic="true">${html(busy ? pending ? 'Rechecking replies and sending…' : 'Checking match replies…' : notice)}</p>
+      <p role="status" aria-atomic="true">${html(busy ? pending ? 'Rechecking replies and sending…' : lineupVersion
+        ? 'Checking court confirmations…' : 'Checking match replies…' : notice)}</p>
       <div class="practice-reminder-actions">
         ${recipients.length && count === null && !stale ? `<button type="button" data-send ${busy ? 'disabled' : ''}>${pending ? 'Retry same reminder' : 'Send reminder'}</button>` : ''}
         ${count === null && (stale || !pending && !recipients.length) && !review?.alreadySent ? `<button type="button" class="secondary" data-refresh ${busy ? 'disabled' : ''}>Refresh recipients</button>` : ''}
-        <button type="button" class="secondary" data-close ${busy ? 'disabled' : ''}>Back to awaiting replies</button>
+        <button type="button" class="secondary" data-close ${busy ? 'disabled' : ''}>${lineupVersion ? 'Back to lineup' : 'Back to awaiting replies'}</button>
       </div>`
     dialog.querySelector('[data-send]')?.addEventListener('click', () => { void send() })
     dialog.querySelector('[data-refresh]')?.addEventListener('click', () => { void load() })

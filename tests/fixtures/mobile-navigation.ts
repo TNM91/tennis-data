@@ -316,7 +316,9 @@ const chatSafetyFixture={actions:[] as Record<string,string>[],failNextReport:fa
 Object.assign(window,{chatSafetyFixture})
 const teamMatchReminderFixture={requests:[] as {requestId:string;recipientIds:string[]}[],loseNextReply:true,
  sent:null as {requestId:string;count:number}|null}
-Object.assign(window,{firstPartyTeamFixture,setupFixture,manualScheduleFixture,teamResultFixture,teamMatchReminderFixture})
+const teamAssignmentReminderFixture={requests:[] as {requestId:string;recipientIds:string[]}[],loseNextReply:true,
+ sent:new Map<string,{requestId:string;count:number}>()}
+Object.assign(window,{firstPartyTeamFixture,setupFixture,manualScheduleFixture,teamResultFixture,teamMatchReminderFixture,teamAssignmentReminderFixture})
 Object.assign(window,{chatUnreadFixture,matchDayFixture,calendarTeamFixture,coachChatFixture,coachUnreadFixture,coachAlertFixture,nativeCoachAlertFixture})
 Object.assign(window,{navigationFixture:fixtureState,calendarFixture,calendarPracticeFixture,calendarPaths,clearSyntheticCoachCache:clearCoachDeviceData,openSyntheticLink,updatesFixture,firstPartyUpdatesFixture,refreshNavigationSession,switchNavigationOwner,labProfileFixture,labDataReads,personalMatchFixture})
 Object.assign(window,{completionFixture,completionSnapshot,restoreCompletionSnapshot})
@@ -650,6 +652,33 @@ window.fetch=async(input,init)=>{
   if(owner!==navigationOwner||!manualScheduleFixture.captain)return Response.json({ok:false},{status:403})
   if(!revision||revision!==manualScheduleFixture.revision)return Response.json({ok:false},{status:409})
   const base={ok:true,owner,revision,roomId:chatRoomId,releaseScope:'first-party'}
+  const lineupVersion=url.searchParams.get('lineupVersion')
+  if(lineupVersion){
+   const lineup=manualPublishedLineup(),fixture=teamAssignmentReminderFixture
+   if(!lineup||lineup.version!==lineupVersion)return Response.json({ok:false},{status:409})
+   const waiting=manualLineupRoster().filter(player=>{
+    const reply=manualScheduleFixture.lineupReplies[player.id]
+    return player.id!==owner&&Object.hasOwn(lineup.names,player.id)&&player.choice!=='out'&&reply?.version!==lineupVersion
+   })
+   const result={...base,lineupVersion},sent=fixture.sent.get(lineupVersion)
+   if(init?.method!=='POST')return Response.json({...result,alreadySent:Boolean(sent),
+    recipients:sent?[]:waiting.map(({id,name})=>({id,name}))})
+   const action=JSON.parse(String(init.body)) as (typeof fixture.requests)[number]
+   fixture.requests.push(action)
+   if(sent)return sent.requestId===action.requestId?Response.json({...result,...sent}):Response.json({ok:false},{status:409})
+   const targets=waiting.filter(player=>action.recipientIds.includes(player.id))
+   if(!targets.length)return Response.json({ok:false},{status:409})
+   const receipt={requestId:action.requestId,count:targets.length}
+   fixture.sent.set(lineupVersion,receipt)
+   for(const target of targets)firstPartyUpdatesFixture.matchReminders.push({
+    id:crypto.randomUUID(),recipient_profile_id:target.id,notification_type:'schedule',
+    title:'Court assignment reminder',body:'Review your court for the match vs Topspin Club.',
+    href:'/team-room'+url.search,conversation_id:chatRoomId,schedule_event_id:null,
+    read_at:null,created_at:'2026-12-03T18:00:00Z',
+   })
+   if(fixture.loseNextReply){fixture.loseNextReply=false;return Response.json({ok:false},{status:503})}
+   return Response.json({...result,...receipt})
+  }
   const recipients=manualLineupRoster().filter(player=>!player.choice&&player.id!=='10000000-0000-4000-8000-000000000001')
   const sent=teamMatchReminderFixture.sent
   if(init?.method!=='POST')return Response.json({...base,alreadySent:Boolean(sent),recipients:sent?[]:recipients.map(({id,name})=>({id,name}))})

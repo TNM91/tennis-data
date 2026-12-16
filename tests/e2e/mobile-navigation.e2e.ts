@@ -4025,6 +4025,82 @@ type AvailabilityFollowupFixture={
  extraPlayers:{id:string;name:string;choice:'in'|'out'|'maybe'|null}[]
  lineupReplies:Record<string,unknown>;captain:boolean;failReplies:boolean;holdNextMatch:boolean;releaseNextMatch:(()=>void)|null
 }
+
+test('private court assignment reminder skips a late confirmation and opens the current assignment from Updates',async({page},info)=>{
+ const {match,open}=await openCaptainAssignmentFollowups(page,320,false)
+ await page.evaluate(()=>{
+  const fixture=(window as unknown as {manualScheduleFixture:AvailabilityFollowupFixture}).manualScheduleFixture
+  const alex='10000000-0000-4000-8000-000000000001',casey='10000000-0000-4000-8000-000000000002',riley='22222222-2222-4222-8222-222222222222'
+  fixture.caseyChoice='in'
+  delete fixture.lineupReplies[casey]
+  fixture.publishedLineup!.courts=[{format:'doubles',players:[riley,alex]},{format:'singles',players:[casey]}]
+ })
+ await open()
+ const entry=match.getByRole('button',{name:'Review private reminders (2)',exact:true})
+ await entry.click()
+ const review=page.getByRole('dialog',{name:'Court assignment reminder',exact:true})
+ await expect(review.getByRole('list',{name:'Reminder recipients'}).locator('strong')).toHaveText(['Casey','Riley'])
+ const requests=()=>page.evaluate(()=>(window as unknown as {
+  teamAssignmentReminderFixture:{requests:{requestId:string;recipientIds:string[]}[]}
+ }).teamAssignmentReminderFixture.requests)
+ expect(await requests()).toEqual([])
+ expect(await review.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true)
+ await review.screenshot({path:info.outputPath('private-court-reminder.png')})
+ await page.evaluate(()=>{
+  const fixture=(window as unknown as {manualScheduleFixture:AvailabilityFollowupFixture}).manualScheduleFixture
+  fixture.lineupReplies['10000000-0000-4000-8000-000000000002']={
+   id:'99999999-9999-4999-8999-999999999999',version:fixture.publishedLineup!.version,choice:'confirmed',
+  }
+ })
+ await review.getByRole('button',{name:'Send reminder',exact:true}).click()
+ await expect(review.getByRole('status')).toContainText('Send could not be confirmed.')
+ await review.getByRole('button',{name:'Retry same reminder',exact:true}).click()
+ await expect(review.getByRole('heading',{name:'Reminder sent',exact:true})).toBeFocused()
+ await expect(review).toContainText('Reminder added to Updates for 1 teammate.')
+ const attempts=await requests()
+ expect(attempts).toHaveLength(2)
+ expect(attempts[1]).toEqual(attempts[0])
+ await review.getByRole('button',{name:'Back to lineup',exact:true}).click()
+ const publication=match.getByRole('region',{name:'Published lineup',exact:true})
+ await expect(publication.getByRole('heading',{name:'Published lineup',exact:true})).toBeFocused()
+ expect(await page.evaluate(()=>(window as unknown as {firstPartyTeamFixture:{posts:string[]}}).firstPartyTeamFixture.posts)).toEqual([])
+
+ await page.evaluate(()=>{
+  const windowFixture=window as unknown as {switchNavigationOwner:()=>void;manualScheduleFixture:AvailabilityFollowupFixture&{loseNextConfirmation:boolean}}
+  windowFixture.manualScheduleFixture.captain=false
+  windowFixture.manualScheduleFixture.loseNextConfirmation=false
+  windowFixture.switchNavigationOwner()
+ })
+ await page.getByRole('button',{name:/^Updates/}).click()
+ const updates=page.getByRole('dialog',{name:'Updates',exact:true})
+ const courtLink=updates.getByRole('button',{name:'Open court assignment',exact:true})
+ await courtLink.click()
+ await expect(publication.getByRole('heading',{name:'Your court',exact:true})).toBeFocused()
+ await expect(publication).toContainText('Doubles 1')
+ await expect(publication).toContainText('Partner · Alex')
+ await expect(publication).toContainText('Court 2')
+ await expect(publication.getByText(/lineup changed since your reminder/)).toHaveCount(0)
+ await match.getByRole('button',{name:'Back to updates',exact:true}).click()
+ await expect(courtLink).toBeFocused()
+
+ await page.evaluate(()=>{
+  const fixture=(window as unknown as {manualScheduleFixture:AvailabilityFollowupFixture}).manualScheduleFixture
+  const riley='22222222-2222-4222-8222-222222222222'
+  fixture.publishedLineup={version:'77777777-7777-4777-8777-777777777778',
+   courts:[{format:'singles',players:[riley]}],names:{[riley]:'Riley'}}
+ })
+ await courtLink.click()
+ await expect(publication.getByRole('heading',{name:'Your court',exact:true})).toBeFocused()
+ await expect(publication).toContainText('Singles 1')
+ await expect(publication).toContainText('The lineup changed since your reminder.')
+ await expect(publication).not.toContainText('Partner · Alex')
+ await publication.getByRole('button',{name:'Confirm my assignment',exact:true}).click()
+ await match.getByRole('button',{name:'Confirm assignment',exact:true}).click()
+ await expect(match.getByRole('heading',{name:'Assignment confirmed',exact:true})).toBeFocused()
+ await match.getByRole('button',{name:'Back to updates',exact:true}).click()
+ await expect(courtLink).toBeFocused()
+})
+
 async function openCaptainAvailabilityFollowups(page:Page,width=390,choice:'maybe'|null='maybe'){
  const result=await openCaptainAssignmentFollowups(page,width,false)
  await page.evaluate(choice=>{

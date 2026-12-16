@@ -492,7 +492,8 @@ function launchUpdates(trigger:HTMLElement){
    button.focus({preventScroll:true})
    const room={...action.scope,id:action.roomId,manualFixture:true,canScheduleMatch:false,scheduleLinked:false}
    const view=openTeamNextMatch(client,owner,room,active,()=>button.focus({preventScroll:true}),()=>false,
-    {focusSection:'availability',remindedRevision:action.revision})
+    {focusSection:action.lineupVersion?'publication':'availability',remindedRevision:action.revision,
+     remindedLineupVersion:action.lineupVersion})
    return {...view,back:view.close}
   }
   if(action.kind==='coach-activity'){

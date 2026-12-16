@@ -170,10 +170,13 @@ export function lineupPublishPreviewHtml(courts:MatchLineupCourt[],roster:TeamLi
  </section>`
 }
 
-export function lineupPublicationHtml(replies:TeamMatchReplies|null,owner:string,captain:boolean,busy:boolean,responseView:LineupResponseView='attention'){
+export function lineupPublicationHtml(replies:TeamMatchReplies|null,owner:string,captain:boolean,busy:boolean,responseView:LineupResponseView='attention',
+ {privateReminders=false,remindedMatch}:{privateReminders?:boolean;remindedMatch?:{slot:string;changed:boolean}}={}){
  if(!replies)return ''
  const shared=replies?.sharedLineup
- if(!shared)return captain?`<section class="team-lineup-publication" aria-label="Published lineup"><h3 tabindex="-1">Published lineup</h3><p>No lineup published yet. Private court assignments stay with your captains.</p>${privateLineupNotice(replies,busy)}</section>`:''
+ if(!shared)return captain||remindedMatch?`<section class="team-lineup-publication" aria-label="Published lineup"><h3 tabindex="-1">Published lineup</h3>
+  <p>${remindedMatch?'The lineup changed since your reminder. There’s no published assignment to confirm.':'No lineup published yet. Private court assignments stay with your captains.'}</p>
+  ${captain?privateLineupNotice(replies,busy):''}</section>`:''
  const assigned=Object.hasOwn(shared.names,owner),own=replies.lineupReply?.version===shared.version?replies.lineupReply:null
  const ownStatus=own?lineupReplyLabels[own.choice]:'Awaiting your confirmation'
  const summary=lineupConfirmationSummary(replies)
@@ -183,10 +186,13 @@ export function lineupPublicationHtml(replies:TeamMatchReplies|null,owner:string
   ${summary.checked?`<dl class="team-lineup-confirmation-counts"><div><dt>To confirm</dt><dd>${summary.awaiting}</dd></div><div><dt>Needs review</dt><dd>${summary.review}</dd></div></dl>`:''}
   ${summary.unknown?`<p>${summary.unknown} ${summary.unknown===1?'assignment could':'assignments could'} not be checked. Reload the match before following up.</p>`:''}
   ${privateLineupNotice(replies,busy)}
+  ${privateReminders&&waitingTeammates?`<button type="button" class="secondary" data-private-lineup-reminder ${busy?'disabled':''}>Review private reminders (${waitingTeammates})</button>`:''}
   ${waitingTeammates?'<p>Draft a team-chat reminder for teammates who haven’t confirmed.</p>':''}
   ${lineupFollowupsHtml(replies,owner,busy,responseView)}
   ${waitingTeammates?`<button type="button" class="secondary" data-draft-confirmation-reminder ${busy?'disabled':''}>Remind teammates (${waitingTeammates})</button>`:''}`:''}
   ${!captain||assigned?ownSharedCourtHtml(shared,owner):''}
+  ${remindedMatch?`<p>${html(remindedMatch.slot)}</p>${remindedMatch.changed
+   ? `<p role="note">${assigned?'The lineup changed since your reminder. Check your current court before confirming.':'You’re no longer assigned a court in the current lineup.'}</p>` : ''}`:''}
   ${assigned?`<p class="team-lineup-own-status" data-lineup-own-state="${replies.own?.choice==='out'?'out':own?.choice??'awaiting'}">${replies?.own?.choice==='out'?'You’re marked Out for this match.':ownStatus}</p>
   <p>Your availability · ${replies.own?teamReplyLabels[replies.own.choice]:'Not replied'}</p>
   ${replies.own?.choice!=='in'?`<div class="team-own-availability-step"><p>Tell your captain whether you can play. Your court confirmation is separate.</p><button type="button" class="secondary" data-open-own-availability ${busy?'disabled':''}>${replies.own?'Update availability':'Reply to match'}<span aria-hidden="true">›</span></button></div>`:''}
