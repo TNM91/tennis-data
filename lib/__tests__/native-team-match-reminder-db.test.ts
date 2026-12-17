@@ -87,6 +87,32 @@ beforeAll(async () => {
 }, 30000)
 afterAll(async () => { await db.close() })
 
+it('schedules distinct private alerts, checks live replies and expires the plan on rescheduling',async()=>{
+ const sql=readFileSync('supabase/migrations/20261217000200_team_match_alerts.sql','utf8')
+ await db.exec("begin; create table private.team_cover(room_id uuid,player uuid);"+sql.slice(sql.indexOf(';')+1,sql.lastIndexOf('commit;')))
+ try{
+  const configure=async(actor:string,edit:object)=>(await db.query<{v:{status:number;stamp:string}}>(
+   "select team_alert_preferences($1,$2,'Aces','City','4.0',$3,$4,$5) v",[actor,room,revision,href,JSON.stringify(edit)])).rows[0].v
+  const edit={stamp:null,hours:[48,24,2],changes:true}
+  expect((await configure(awaiting,edit)).status).toBe(403)
+  expect((await configure(captain,edit)).status).toBe(200)
+  expect((await configure(captain,edit)).status).toBe(409)
+  const fire=async()=>db.exec("update private.team_alert_plan set due=now();select deliver_team_match_alerts();")
+  const sent=async()=> (await db.query<{recipient:string}>("select recipient from private.team_alert_receipts order by recipient")).rows.map(r=>r.recipient)
+  await fire();await fire()
+  expect(await sent()).toEqual([awaiting,lateReply])
+  const lineup={version:lineupVersion,courts:[{format:'singles',players:[replied]}],names:{[replied]:'Casey'}}
+  await db.query('update native_team_next_fixtures set published_lineup=$1',[JSON.stringify(lineup)])
+  expect(await sent()).toEqual([awaiting,replied,lateReply])
+  await db.query('update native_team_next_fixtures set published_lineup=$1',[JSON.stringify({...lineup,version:id(87)})])
+  expect(await sent()).toHaveLength(3)
+  await db.query("update native_team_next_fixtures set revision=$1,fixture=fixture||'{\"time\":\"19:00\"}'::jsonb",[id(88)])
+  expect((await db.query('select * from private.team_alert_plan')).rows).toHaveLength(0)
+  await db.exec('set local role authenticated')
+  await expect(db.query('select deliver_team_match_alerts()')).rejects.toThrow(/permission denied/)
+ }finally{await db.exec('rollback')}
+})
+
 it('sends once to reviewed teammates who still owe a reply and keeps their Updates private', async () => {
   await db.exec('set role authenticated')
   await expect(reminder()).rejects.toThrow(/permission denied/)
