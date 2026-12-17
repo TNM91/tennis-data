@@ -345,3 +345,23 @@ it('rejects an unreviewed invite or changed fingerprint before any join and acce
   expect(await result.json()).toMatchObject({ ok: true, owner, roomId: approved.roomId, releaseScope: 'first-party' })
   expect(act).toHaveBeenLastCalledWith(expect.anything(), owner, command)
 })
+
+it('scopes Match Day to the active first-party team and derives permissions and winners server-side',async()=>{
+ const args={...approved,action:'match_day',revision:fingerprint.inviteId,lineupVersion:fingerprint.creatorId,
+   change:{kind:'stage',court:1,expected:null,phase:'finished',score:'6-2 6-3',won:false}}
+ expect((await write(post({...args,roomId:owner}))).status).toBe(403)
+ expect((await write(post({...args,change:{...args.change,score:'6-2'}}))).status).toBe(400)
+ expect(rpc).not.toHaveBeenCalled()
+ rpc.mockReturnValue({retry:async()=>({data:{status:403}})})
+ expect((await write(post(args))).status).toBe(403)
+ expect(rpc).toHaveBeenCalledWith('native_team_match_day',expect.objectContaining({
+   p_owner:owner,p_room:approved.roomId,p_captain:false,p_change:{...args.change,won:true,score:'6-2, 6-3'},
+ }))
+ links=[{...member,team_roles:['captain'],team_role:'captain'}]
+ access.mockResolvedValue({canUseCaptainWorkflow:true})
+ rpc.mockReturnValue({retry:async()=>({data:{status:200,day:{captain:true}}})})
+ const response=await write(post(args))
+ expect(response.status).toBe(200)
+ expect(await response.json()).toMatchObject({owner,roomId:approved.roomId,day:{captain:true},releaseScope:'first-party'})
+ expect(rpc).toHaveBeenLastCalledWith('native_team_match_day',expect.objectContaining({p_captain:true}))
+})

@@ -1,0 +1,30 @@
+import {expect,it} from 'vitest'
+import {dayAction,dayTotals} from '../team-match-day'
+import {courtCheckInHref,readCourtCheckInLink} from '../native-team-court-check-in'
+
+const player='11111111-1111-4111-8111-111111111111'
+const revision='22222222-2222-4222-8222-222222222222'
+const lineupVersion='33333333-3333-4333-8333-333333333333'
+it('derives the winner and refuses a fabricated tally or an incomplete set',()=>{
+ const action={kind:'stage',court:1,phase:'finished',score:'4-6 2-6',won:true,expected:null}
+ expect(dayAction(action)).toEqual({...action,won:false,score:'4-6, 2-6'})
+ expect(dayAction({...action,score:'3-2'})).toBeNull()
+ expect(dayAction({...action,phase:'playing'})).not.toHaveProperty('won')
+ expect(dayAction({kind:'post',scores:['6-2, 6-0','5-1']})).toBeNull()
+ expect(dayAction({kind:'post',scores:['6-2 6-0','L-DEFAULT'],won:99})).toEqual({kind:'post',scores:['6-2, 6-0','L-DEFAULT']})
+ expect(dayAction({kind:'accept',court:2,player,expected:null})).toBeNull()
+})
+it('counts only scored courts, preserving lineup order on the review screen',()=>{
+ expect(dayTotals({captain:true,draft:false,requests:[],reserves:[],progress:[
+  {court:3,stamp:player,phase:'finished',won:false,score:'L-DEFAULT'},
+  {court:2,stamp:revision,phase:'warming',won:null,score:null},
+  {court:1,stamp:lineupVersion,phase:'finished',won:true,score:'6-4, 6-2'},
+ ]},3)).toEqual({won:1,lost:1,remaining:1,scores:['6-4, 6-2','','L-DEFAULT']})
+})
+it('scopes private cover links to the published team and rejects duplicate flags',()=>{
+ const href=courtCheckInHref({teamName:'Aces',leagueName:'City',flight:''},revision,{revision,lineupVersion,player})+'&cover=1'
+ const url=new URL(href,'https://www.tenaceiq.com')
+ expect(readCourtCheckInLink(url)?.target).toEqual({revision,lineupVersion,player,cover:true})
+ url.searchParams.append('cover','1')
+ expect(readCourtCheckInLink(url)).toBeNull()
+})
