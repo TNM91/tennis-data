@@ -5513,13 +5513,13 @@ body.native-chat-conversation .chat-room-options-panel {
 /* Daylight series. The left side of each original is reserved for live text. */
 @media (forced-colors:none) and (prefers-contrast:no-preference) {
  body[data-screen="lab"] section.lab-scoreboard:not(:has([data-lab-ratings])) {
-  --hero-art:url("./brand/tennis/lab-v1.webp");
+  --hero-art:url("./brand/tennis/lab-v2.webp");
  }
  body[data-screen="lab"] section.lab-scoreboard:not(:has([data-lab-ratings]))::before { content:none; }
  .lab-scoreboard:not(:has([data-lab-ratings])) .lab-scoreboard-intro,
  .app-tools-hub[data-hub="coach"] .app-hub-heading > :is(h1,p) { max-inline-size:58%; }
  .app-tools-hub[data-hub="coach"] .app-hub-heading {
-  --hero-art:url("./brand/tennis/coach-v1.webp");
+  --hero-art:url("./brand/tennis/coach-v2.webp");
  }
  body[data-screen="lab"] section.lab-scoreboard:not(:has([data-lab-ratings])),
  .app-tools-hub[data-hub="coach"] .app-hub-heading {
@@ -5528,14 +5528,17 @@ body.native-chat-conversation .chat-room-options-panel {
    #031427 var(--hero-art) right top / auto var(--hero-height) no-repeat;
  }
  .competitions-dialog .competition-directory:has(#league-directory-search) {
-  --directory-photo:url("./brand/tennis/leagues-v1.webp");
+  --directory-photo:url("./brand/tennis/leagues-v2.webp");
  }
  .competitions-dialog .competition-directory:has(#tournament-directory-search) {
-  --directory-photo:url("./brand/tennis/tournaments-v1.webp");
+  --directory-photo:url("./brand/tennis/tournaments-v2.webp");
+  --cup-badge:url("./brand/approved/TiQ_White_Transparent_Refined.png");
  }
  .competitions-dialog .competition-directory {
-  background:linear-gradient(transparent 70%,#031427) right top / 100% min(26vw,100px) no-repeat,
-   #031427 var(--directory-photo,none) right top / auto min(26vw,100px) no-repeat;
+  --art-height:min(26vw,100px);
+  background:var(--cup-badge,none) right calc(var(--art-height)*.39) top calc(var(--art-height)*.835) / auto calc(var(--art-height)*.15) no-repeat,
+   linear-gradient(transparent 65%,#031427) right top / 100% var(--art-height) no-repeat,
+   #031427 var(--directory-photo,none) right top / auto var(--art-height) no-repeat;
  }
  .competitions-dialog .competition-directory-heading {
   grid-template-columns:minmax(0,1fr);min-block-size:clamp(44px,16vw,68px);padding-inline-end:26%;
@@ -5554,15 +5557,15 @@ body.native-chat-conversation .chat-room-options-panel {
  .training-dialog:is(.training-catalog-screen,.training-inbox-screen)>.training-inbox-header {
   background:linear-gradient(to left,#031427 80px,transparent 114px),
    linear-gradient(#031427,transparent 20% 80%,#031427) right center / 100% min(20vw,84px) no-repeat,
-   #031427 url("./brand/tennis/training-v1.webp") right 78px center / auto min(20vw,84px) no-repeat;
+   #031427 url("./brand/tennis/training-v2.webp") right 78px center / auto min(20vw,84px) no-repeat;
  }
  .training-dialog:is(.training-catalog-screen,.training-inbox-screen)>.training-inbox-header h1 {
   max-inline-size:46%;overflow-wrap:anywhere;
  }
  .chats-organized-heading h1 {
   flex:1 1 auto;min-block-size:44px;display:flex;align-items:center;
-  background:linear-gradient(90deg,var(--premium-page) 0 min(3.1em,60%),transparent 80%),
-    url("./brand/tennis/chats-v1.webp") right center / min(90%,132px) auto no-repeat;
+  background:linear-gradient(90deg,var(--premium-page) 0 min(3.1em,60%),#06142670 85%),
+    url("./brand/tennis/chats-v2.webp") right center / min(90%,132px) auto no-repeat;
   border-radius:12px;
  }
 }
@@ -5572,7 +5575,7 @@ body.native-chat-conversation .chat-room-options-panel {
  .competitions-dialog .md-podium{--scene:url("./brand/tennis/standings-v1.webp")}
  .captain-practice-dialog .captain-practice-heading{--scene:url("./brand/tennis/practice-v1.webp")}
  .lab-trophy-case>summary{--scene:url("./brand/tennis/honors-v1.webp")}
- .team-match-planning-sheet .md-ready[aria-label="Captain readiness"]>small:first-child{--scene:url("./brand/tennis/captain-v1.webp");display:flex;align-items:center}
+ .team-match-planning-sheet .md-ready[aria-label="Captain readiness"]>small:first-child{--scene:url("./brand/tennis/captain-v2.webp");display:flex;align-items:center}
  .competitions-dialog .md-podium,.captain-practice-dialog .captain-practice-heading,.lab-trophy-case>summary,
  .team-match-planning-sheet .md-ready[aria-label="Captain readiness"]>small:first-child{
   box-sizing:border-box;min-block-size:clamp(62px,19vw,94px);padding:12px 34% 12px 12px;
@@ -5591,3 +5594,7 @@ body.native-chat-conversation .chat-room-options-panel {
  .captain-practice-dialog .captain-practice-heading{padding:0;background:none;min-block-size:44px}
  .captain-practice-dialog .captain-practice-heading h1{font-size:1.15rem}
 }
+
+/* Keep the distant on-court figure behind the controls. */
+body[data-screen] .app-court-backdrop{opacity:.14}
+#coach-studio-tools .app-tool-court-atmosphere{opacity:.26}

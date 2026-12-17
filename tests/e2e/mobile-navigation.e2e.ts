@@ -6369,8 +6369,11 @@ test('first-party captain saves a lineup and uses its court count for score entr
  await results.getByRole('button',{name:'Post team score',exact:true}).click()
  await results.getByRole('button',{name:'Retry same score',exact:true}).click()
  await results.getByText('Court scores (2)',{exact:true}).click()
- await expect(results.getByText('Alex',{exact:true})).toBeVisible()
- await expect(results.getByText('Jordan & Casey',{exact:true})).toBeVisible()
+ await expect(results.getByLabel('Recent team matches').getByText('Alex',{exact:true})).toBeVisible()
+ await expect(results.getByLabel('Recent team matches').getByText('Jordan & Casey',{exact:true})).toBeVisible()
+ await results.locator('.md-stats summary').click()
+ await expect(results.locator('.md-stats li')).toContainText('Casey & Jordan')
+ await expect(results.locator('.md-starts')).toHaveCount(3)
  await results.getByRole('button',{name:'Correct score vs Topspin Club',exact:true}).click()
  const playerPreviews=results.locator('[data-result-form] .team-result-player-names')
  await expect(playerPreviews).toHaveText(['Alex','Jordan & Casey'])
@@ -6384,9 +6387,10 @@ test('first-party captain saves a lineup and uses its court count for score entr
  await page.locator('.chat-room-options > summary').click()
  await page.locator('#chat-team-results').click()
  await results.getByText('Court scores (2)',{exact:true}).click()
- await expect(results.getByText('Alex',{exact:true})).toBeVisible()
- await expect(results.getByText('Jordan & Casey',{exact:true})).toBeVisible()
+ await expect(results.getByLabel('Recent team matches').getByText('Alex',{exact:true})).toBeVisible()
+ await expect(results.getByLabel('Recent team matches').getByText('Jordan & Casey',{exact:true})).toBeVisible()
  await expect(results.getByRole('button',{name:/^Correct score/})).toHaveCount(0)
+ await expect(results.locator('.md-stats')).toHaveCount(0)
  const writes=await page.evaluate(()=>(window as unknown as {manualScheduleFixture:{lineupWrites:string[]}}).manualScheduleFixture.lineupWrites)
  expect(writes).toHaveLength(2)
  expect(writes[0]).toBe(writes[1])
@@ -14120,10 +14124,10 @@ for(const width of [320,390])test('Daylight artwork fits each tennis destination
  const check=async(selector:string,name:string)=>{
   const panel=page.locator(selector)
   await expect(panel).toBeVisible()
-  await expect(panel).toHaveCSS('background-image',new RegExp('/brand/tennis/'+name+'-v1.webp'))
+  await expect(panel).toHaveCSS('background-image',new RegExp('/brand/tennis/'+name+'-v2.webp'))
   expect(await panel.evaluate(async(el,key)=>{
    const image=new Image()
-   image.src='./brand/tennis/'+key+'-v1.webp'
+   image.src='./brand/tennis/'+key+'-v2.webp'
    await image.decode()
    return image.naturalWidth===1200&&image.naturalHeight===400&&el.scrollWidth<=el.clientWidth
   },name)).toBe(true)

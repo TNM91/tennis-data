@@ -107,3 +107,15 @@ Tennis headers — December 17, 2026
   tennis/standings-v1.webp — tennis podium, league and tournament standings
   Original unbranded AI-generated photography-style illustrations. 1200 × 400.
   Use complete proportional images. Text and interactive controls stay separate.
+
+Equipment headers — December 17, 2026
+  Mobile uses these original 1200 × 400 illustrations instead of the v1 people scenes.
+  tennis/lab-v2.webp — racket rim and strings
+  tennis/coach-v2.webp — court markers
+  tennis/training-v2.webp — court shoes
+  tennis/chats-v2.webp — paired tennis balls
+  tennis/leagues-v2.webp — net and post
+  tennis/tournaments-v2.webp — gold cup with space for the separate approved TiQ mark
+  tennis/captain-v2.webp — team racket bag
+  Use tennis equipment and court textures for decorative art. Keep figures
+  subtle and reserve prominent portraits for members’ own content.
