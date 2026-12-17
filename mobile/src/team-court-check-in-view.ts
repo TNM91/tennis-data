@@ -1,5 +1,5 @@
 import type {SupabaseClient} from '@supabase/supabase-js'
-import {Browser} from '@capacitor/browser'
+import {Browser} from './native-browser'
 import {Haptics,NotificationType} from '@capacitor/haptics'
 import {kickoff,matchPass,readiness} from './team-day-insights'
 import {courtLabels} from './team-match-lineup'
