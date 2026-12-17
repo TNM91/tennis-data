@@ -1,3 +1,4 @@
+import {recordInsights} from './team-day-insights'
 import {CapacitorHttp} from '@capacitor/core'
 import type {SupabaseClient} from '@supabase/supabase-js'
 import {teamLeagueLabel} from '../../lib/private-team-contract'
@@ -183,7 +184,7 @@ function personalCourtHtml(entry:TeamResultEntry,court:NonNullable<ReturnType<ty
  </div>`
 }
 
-function teamResultsListHtml(data:TeamResults,filter:ResultFilter,busy:boolean,canOpenPersonal:boolean,getDraft:(entry:TeamResultEntry)=>ScoreDraft|undefined,canAskCaptain:boolean){
+function teamResultsListHtml(owner:string,data:TeamResults,filter:ResultFilter,busy:boolean,canOpenPersonal:boolean,getDraft:(entry:TeamResultEntry)=>ScoreDraft|undefined,canAskCaptain:boolean){
  const rows=data.entries.map((entry,index)=>({entry,index,court:myPlayedCourt(entry.score),draft:data.canEdit?getDraft(entry):undefined}))
  const mine=filter==='mine'
  const visible=mine?rows.filter(row=>row.court):rows
@@ -220,13 +221,13 @@ function teamResultsListHtml(data:TeamResults,filter:ResultFilter,busy:boolean,c
   <h3 id="team-scores-to-finish">Scores to finish</h3>
   <ul class="team-result-list" role="list" aria-labelledby="team-scores-to-finish">${unfinished.map(renderRow).join('')}</ul>
  </div>`:''}
- ${mine?'':teamRecordHtml(data.record)}
+ ${mine?recordInsights(data,owner):teamRecordHtml(data.record)}
  ${history.length?`<ul class="team-result-list" role="list" aria-label="${mine?'Your recent courts':'Recent team matches'}">${history.map(renderRow).join('')}</ul>`:''}
  ${visible.length?'':mine?`<p>No confirmed courts for you in these matches.</p>${hasResults?'<p>Ask your captain to add your name to the court you played.</p>':''}`:'<p>No team results yet.</p>'}
  ${data.more?`<p>${mine?'Showing your courts from the 20 most recent matches.':'Showing the 20 most recent matches.'}</p>`:''}`
 }
 
-async function requestTeamResultResponse(client:SupabaseClient,owner:string,room:NativeTeamRoom,active:()=>boolean,
+export async function requestTeamResultResponse(client:SupabaseClient,owner:string,room:Pick<NativeTeamRoom,"id"|"teamName"|"leagueName"|"flight">,active:()=>boolean,
  operation:'team-results'|'result-roster',change?:TeamResultChange){
  const {data,error}=await client.auth.getSession()
  if(error||data.session?.user.id!==owner||!active())throw new TeamNextMatchError('Your team access could not be confirmed.')
@@ -693,7 +694,7 @@ export function openTeamResults(client:SupabaseClient,owner:string,room:NativeTe
      ${edit.score?.courtScores?.length?'<p>Posting totals clears the saved court scores.</p>':''}
      <button type="button" class="secondary" data-result-court-mode>Add court scores</button>`}
      <button type="submit" ${loadingPlayers||assigningPlayers&&!showPlayers?'disabled':''}>${assigningPlayers?'Save player assignments':'Post team score'}</button><button type="button" class="secondary" data-result-cancel>Discard changes</button>
-    </form>`:!pending&&data?teamResultsListHtml(data,filter,busy,Boolean(openPersonal),currentDraft,Boolean(canDraftQuestion)):''}
+    </form>`:!pending&&data?teamResultsListHtml(owner,data,filter,busy,Boolean(openPersonal),currentDraft,Boolean(canDraftQuestion)):''}
    ${wrapUp||chatStatus?'':status}
    ${!busy&&pending?`<button type="button" data-result-retry>${assigningPlayers?'Retry player assignments':'Retry same score'}</button>`:''}
    ${!busy&&!edit?'<button type="button" class="secondary" data-result-load>Reload results</button>':''}

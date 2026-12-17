@@ -1,3 +1,7 @@
+import {Haptics,NotificationType} from '@capacitor/haptics'
+import {readTeamResults,type TeamResults} from '../../lib/team-results-contract'
+import {requestTeamResultResponse} from './team-results-view'
+import {coverOptions} from './team-day-insights'
 import {CapacitorHttp} from '@capacitor/core'
 import type {SupabaseClient} from '@supabase/supabase-js'
 import type {CourtCheckInSnapshot} from '../../lib/native-team-court-check-in'
@@ -31,6 +35,7 @@ async function request(client:SupabaseClient,owner:string,room:TeamMatchRoom,sna
 export function mountMatchDay(host:HTMLElement,client:SupabaseClient,owner:string,room:TeamMatchRoom,snap:CourtCheckInSnapshot,
  current:()=>boolean,back:()=>void,results?:()=>void,target?:string){
  const {lineup,match}=snap,labels=courtLabels(lineup.courts)
+ let history:TeamResults|undefined,triedHistory=false
  let day:MatchDay|undefined,busy=false,closed=false,notice='',timer=0,budget=10
  const active=()=>!closed&&current()&&host.isConnected
  const dispose=()=>{closed=true;clearTimeout(timer)}
@@ -61,6 +66,7 @@ export function mountMatchDay(host:HTMLElement,client:SupabaseClient,owner:strin
   try{
    const result=await request(client,owner,room,snap,change,active)
    if(!active())return
+   if(change.kind!=='read'&&!result.conflict)void Haptics.notification({type:NotificationType.Success}).catch(()=>{})
    if(result.accepted){back();return}
    if(result.posted){
     host.innerHTML=`<h3 tabindex="-1">Result posted</h3><p>Players can review their courts in My Lab.</p>${results?btn('results',day?.captain?'Review & share recap':'Review team result',true):''}${btn('back','Close Match Day')}`
@@ -71,6 +77,13 @@ export function mountMatchDay(host:HTMLElement,client:SupabaseClient,owner:strin
    }else{
     if(quiet&&host.querySelector('details[open], [data-confirm] button')){schedule();return}
     const unchanged=quiet&&JSON.stringify(day)===JSON.stringify(result.day)
+    if(result.day.captain&&result.day.reserves.length>1&&!triedHistory){
+     triedHistory=true
+     try{history=readTeamResults((await requestTeamResultResponse(client,owner,room,active,'team-results')).results)}
+     catch{/* Keep eligible reserves available without history. */}
+     if(!active())return
+     if(quiet&&host.querySelector('details[open], [data-confirm] button')){schedule();return}
+    }
     day=result.day
     if(unchanged&&budget>0){
      const time=host.querySelector('time')
@@ -102,6 +115,8 @@ export function mountMatchDay(host:HTMLElement,client:SupabaseClient,owner:strin
   if(!day)return
   const {won,lost,remaining}=dayTotals(day,labels.length)
   const cap=day.captain
+  const clinch=won>lost+remaining?'Match clinched':lost>won+remaining?'Opponent clinched':''
+  const live=day.progress.filter(p=>p.phase==='playing').length
   const rows=lineup.courts.map(({players},i)=>{
    const n=i+1,record=day!.progress.find(p=>p.court===n),phase=record?.phase
    const requests=day!.requests.filter(r=>players.includes(r.player))
@@ -115,7 +130,7 @@ export function mountMatchDay(host:HTMLElement,client:SupabaseClient,owner:strin
      ${r.offered?btn('accept/'+n+'/'+player,'Accept & join lineup',true)+btn('decline/'+n+'/'+player,'Decline'):''}
      ${cap?(r.pending?`<p>Waiting for ${html(r.name??'a teammate')}</p>${btn('cancel/'+n+'/'+player,'Cancel request')}`:
        day!.draft?'<p>Resolve the private lineup draft before requesting cover.</p>':
-       day!.reserves.length?`<details><summary>Find a substitute</summary><p>Available · Not assigned</p>${day!.reserves.map(m=>btn('offer/'+n+'/'+player+'/'+m.id,'Ask '+m.name)).join('')}</details>`:
+       day!.reserves.length?`<details><summary>Find a substitute</summary><p>Available · Not assigned. Check level and league eligibility before sending.</p>${coverOptions(history,players,day!.reserves,requests.map(x=>x.player)).map(m=>btn('offer/'+n+'/'+player+'/'+m.id,'Ask '+m.name)+(m.format?'<small>'+m.format+' in this format'+(m.together?' · '+m.together+' with this partner':'')+'</small>':'')).join('')}</details>`:
        '<p>No unassigned teammates marked In can receive requests.</p>'):''}
      ${player===owner?btn('return/'+n+'/'+player,'I can play again'):''}</div>`
    }).join('')
@@ -130,10 +145,11 @@ export function mountMatchDay(host:HTMLElement,client:SupabaseClient,owner:strin
       <button type="submit">Finish court</button></form><details><summary>Record a default</summary>${btn('defaultWin/'+n,'Won by default')}${btn('defaultLoss/'+n,'Lost by default')}</details></details>`:''}
     </article>`}
   }).sort((a,b)=>a.order-b.order)
-  host.insertAdjacentHTML('beforeend',`<section class="md-tally"><small>${remaining?'MATCH DAY':won>lost?'TEAM VICTORY':won===lost?'MATCH TIED':'ALL COURTS IN'}</small>
+  host.insertAdjacentHTML('beforeend',`<section class="md-tally" data-winning="${won>lost+remaining}"><small>${remaining?'MATCH DAY':won>lost?'TEAM VICTORY':won===lost?'MATCH TIED':'ALL COURTS IN'}</small>
    <h3>${html(room.teamName)} <span>vs ${html(match.opponent)}</span></h3>
    <strong>${won} <span>–</span> ${lost}</strong><p>${remaining} of ${labels.length} courts remaining</p>
-   <div aria-hidden="true">${lineup.courts.map((_,i)=>{const p=day!.progress.find(x=>x.court===i+1);return `<i class="${p?.won===true?'win':p?.won===false?'loss':''}"></i>`}).join('')}</div>
+   <p class="md-momentum">${remaining?live+' in play'+(clinch?' · '+clinch:''):won===labels.length?'Clean sweep':won>lost?'Victory by '+(won-lost)+(won-lost===1?' court':' courts'):'Final tally'}</p>
+   <div aria-hidden="true">${lineup.courts.map((_,i)=>{const p=day!.progress.find(x=>x.court===i+1);return `<i class="${p?.won===true?'win':p?.won===false?'loss':p?.phase==='playing'?'live':''}"></i>`}).join('')}</div>
    </section><small>${budget?'Updated':'Tap Refresh · Last update'} <time>${html(new Date().toLocaleTimeString([],{hour:'numeric',minute:'2-digit'}))}</time></small>
    ${cap&&day.draft?'<p>Resolve your private lineup draft before posting.</p>':''}
    ${cap&&!remaining&&!day.draft?btn('post','Review team result',true):''}${rows.map(r=>r.markup).join('')}`)

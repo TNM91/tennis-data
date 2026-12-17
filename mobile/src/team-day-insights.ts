@@ -1,0 +1,87 @@
+import {eventCalendarStart,formatCalendarDay} from '../../lib/calendar-date'
+import type {CourtCheckInSnapshot} from '../../lib/native-team-court-check-in'
+import type {TeamResults} from '../../lib/team-results-contract'
+import {readTeamCourtScore} from '../../lib/team-results-contract'
+import type {TeamMatchReplies} from '../../lib/team-match-replies-contract'
+import {html} from './html'
+import {courtLabels} from './team-match-lineup'
+
+export function kickoff(match:CourtCheckInSnapshot['match'],now=Date.now()){
+ const start=eventCalendarStart(match.date,match.time,match.timeZone)
+ if(!start)return 'Time to be confirmed'
+ const minutes=Math.ceil((start.getTime()-now)/60000)
+ if(minutes<0)return 'Scheduled start passed'
+ if(minutes===0)return 'Starting now'
+ if(minutes>=10080)return start.toLocaleDateString('en-US',{timeZone:match.timeZone,month:'short',day:'numeric',year:'numeric'})
+ if(minutes>=1440)return 'In '+Math.floor(minutes/1440)+'d '+Math.floor(minutes%1440/60)+'h'
+ return 'In '+(minutes>=60?Math.floor(minutes/60)+'h ':'')+minutes%60+'m'
+}
+
+export function matchPass(snap:CourtCheckInSnapshot,owner:string,changed:boolean){
+ const {match,lineup}=snap
+ const i=lineup.courts.findIndex(c=>c.players.includes(owner))
+ const partner=lineup.courts[i]?.players.find(p=>p!==owner)
+ const start=eventCalendarStart(match.date,match.time,match.timeZone)
+ return `<section class="md-pass">
+  <small>${i<0?'Team match':'Your match'} · <span data-kickoff>${kickoff(match)}</span></small>
+  <h3>vs ${html(match.opponent)}</h3>
+  ${changed?'<strong class="md-change">Lineup updated · Review the new courts</strong>':''}
+  ${i<0?'':`<strong>${courtLabels(lineup.courts)[i]}${partner?' · '+html(lineup.names[partner]):''}</strong>`}
+  <p>${html(formatCalendarDay(match.date,false))} · ${start?html(start.toLocaleTimeString('en-US',{timeZone:match.timeZone,hour:'numeric',minute:'2-digit',timeZoneName:'short'})):'Time to be confirmed'}</p>
+  ${match.facility.trim()?`<p>${html(match.facility)}</p>${/^(court|ct)\s*#?\d+$/i.test(match.facility.trim())?'':`<details><summary>Directions</summary><div class="md-pair"><button type="button" class="secondary" data-map="apple">Apple Maps</button><button type="button" class="secondary" data-map="google">Google Maps</button></div></details>`}`:'<p>Court to be confirmed</p>'}
+ </section>`
+}
+
+export function readiness(snap:CourtCheckInSnapshot,replies?:TeamMatchReplies){
+ if(!snap.arrivals.team)return ''
+ const checks=new Map(snap.arrivals.team.map(a=>[a.player,a.status]))
+ const players=snap.lineup.courts.flatMap(c=>c.players)
+ const count=(status?:string)=>players.filter(p=>checks.get(p)===status).length
+ const confirmations=replies?.sharedLineup?.version===snap.lineup.version?replies.lineupReplies?.filter(r=>r.version===snap.lineup.version&&players.includes(r.profileId)):undefined
+ const tally=(title:string,n:number)=>`<div><dt>${title}</dt><dd>${n}</dd></div>`
+ return `<section class="md-ready" aria-label="Captain readiness"><small>Captain readiness</small>
+ <h3>${count('here')} / ${players.length} here</h3>
+ <progress aria-label="Players here" value="${count('here')}" max="${players.length}"></progress>
+ <dl>${tally('En route',count('on_my_way'))}${tally('Late',count('running_late'))}${tally('No check-in',count())}</dl>
+ ${confirmations?`<p>Lineup replies</p><dl>${tally('Confirmed',confirmations.filter(c=>c.choice==='confirmed').length)}${tally('Change',confirmations.filter(c=>c.choice==='needs_change').length)}${tally('Awaiting',players.length-confirmations.length)}</dl>`:'<p>Lineup replies unavailable</p>'}
+ </section>`
+}
+
+export function recordInsights(data:TeamResults,owner:string){
+ const rows=data.entries.flatMap(({score,match})=>{
+  if(!score?.myCourt)return []
+  const ix=score.myCourt-1, result=readTeamCourtScore(score.courtScores?.[ix])
+  if(!result||result.defaulted)return []
+  const pair=score.courtPlayers?.[ix]
+  return [{date:match.date,won:result.won,partner:pair?.length===2?(pair.some(p=>p.id===owner)?pair.find(p=>p.id!==owner):{name:pair.map(p=>p.name).sort().join(' & ') }):undefined}]
+ }).sort((a,b)=>b.date.localeCompare(a.date))
+ if(!rows.length)return ''
+ const partners=new Map<string,{name:string,w:number,l:number}>()
+ for(const {partner,won} of rows){
+  if(!partner)continue
+  const key=partner.id??'pair:'+partner.name
+  const stats=partners.get(key)??{name:partner.name,w:0,l:0}
+  if(won)stats.w++;else stats.l++
+  partners.set(key,stats)
+ }
+ const wins=rows.filter(r=>r.won).length
+ return `<section class="md-ready"><small>Your courts · ${data.more?'Loaded results':'Team season'}</small>
+ <h3>${wins}W · ${rows.length-wins}L</h3><p>Latest first · ${rows.slice(0,5).map(r=>r.won?'W':'L').join(' · ')}</p>
+ ${partners.size?`<details><summary>Doubles history · by listed pair</summary>${[...partners.values()].map(p=>`<p>${html(p.name)} · ${p.w}W · ${p.l}L</p>`).join('')}</details>`:''}</section>`
+}
+
+export function coverOptions(history:TeamResults|undefined,ids:string[],reserves:{id:string;name:string}[],out:string[]){
+ return reserves.map(member=>{
+  let together=0,format=0
+  for(const entry of history?.entries??[]){
+   entry.score?.courtPlayers?.forEach((pair,i)=>{
+    if(pair.length!==ids.length||!pair.some(p=>p.id===member.id))return
+    const result=readTeamCourtScore(entry.score?.courtScores?.[i])
+    if(!result||result.defaulted)return
+    format++
+    if(pair.some(p=>p.id&&!out.includes(p.id)&&ids.includes(p.id)))together++
+   })
+  }
+  return {...member,format,together}
+ }).sort((a,b)=>b.together-a.together||b.format-a.format)
+}

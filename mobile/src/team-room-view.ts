@@ -305,10 +305,10 @@ export function showTeamRoom(app:HTMLElement,client:SupabaseClient,userId:string
   app.querySelector<HTMLTextAreaElement>('#chat-draft')?.focus({preventScroll:true})
   return true
  }
- const composeScoreQuestion=(room:NativeTeamRoom,message:string)=>{
+ const composeScoreQuestion=(room:NativeTeamRoom,message:string,hint="Add what needs correcting, then tap Send.")=>{
   if(!canDraftScoreQuestion(room))return false
   tab='Conversation';findOpen=false;chatFilter='all';searchText=''
-  draft.text=message;draft.notice='Add what needs correcting, then tap Send.'
+  draft.text=message;draft.notice=hint
   render()
   app.querySelector<HTMLTextAreaElement>('#chat-draft')?.focus({preventScroll:true})
   return true
@@ -812,7 +812,16 @@ export function showTeamRoom(app:HTMLElement,client:SupabaseClient,userId:string
    teamDialog=openTeamCourtCheckIn(client,userId,matchRoom,current,()=>{
     teamDialog=null
     if(current()&&checkIn.isConnected)checkIn.focus({preventScroll:true})
-   },undefined,results?fixture=>openResults(room,checkIn,{scheduledMatch:fixture}):undefined)
+   },undefined,results?fixture=>openResults(room,checkIn,{scheduledMatch:fixture}):undefined,room.chatRoom?undefined:(text,ids)=>{
+    if(!current()||!canDraftScoreQuestion(room)||draft.mentions.length)return false
+    const members=distinctMentionMembers(room.members).filter(m=>m.id&&ids.includes(m.id)&&!room.blockedMembers.some(b=>b.id===m.id))
+    if(members.length!==ids.length)return false
+    const body=members.map(m=>`@${m.name} `).join("")+text
+    const tags=readChatMentions(members.map(m=>({profileId:m.id,label:m.name})),body)
+    if(tags.length!==ids.length)return false
+    draft.mentions.push(...tags)
+    return composeScoreQuestion(room,body,"Visible to the whole team. Review before sending.")
+   })
   }
   const teamResults=app.querySelector<HTMLButtonElement>('#chat-team-results')
   if(teamResults)teamResults.onclick=()=>openResults(room,teamResults)

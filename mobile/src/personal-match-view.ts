@@ -448,6 +448,8 @@ export function mountPersonalMatchLog(host: HTMLElement, client: SupabaseClient,
       ${offerNextTeamReview && !postedScore ? `<button type="button" class="secondary" data-next-team-review ${teamReviewCount ? '' : 'hidden'}>
         Review next team score <span aria-hidden="true">›</span>
       </button>` : ''}
+      ${teamScore&&!postedScore&&isTeamResultScorecardKey(match.calendar_match_id)?`<details class="md-feedback"><summary>What needs work?</summary>
+       <label>Pick a focus<select data-drill-choice><option value="">Choose a shot</option><option>Serve</option><option>Return</option><option>Rally depth</option><option>Volley</option></select></label><p aria-live="polite" data-drill-tip></p></details>`:''}
       ${matchPracticeButtonHtml}
       ${venue ? `<section class="lab-court-feedback" aria-labelledby="lab-court-feedback-title">
         <h4 id="lab-court-feedback-title">Court ratings</h4>
@@ -463,6 +465,10 @@ export function mountPersonalMatchLog(host: HTMLElement, client: SupabaseClient,
       <button type="button" class="secondary" data-close-scorecard>Back to match log</button>
     </article>`
     bindScorecardActions(match)
+    const choice=editor.querySelector<HTMLSelectElement>('[data-drill-choice]')
+    if(choice)choice.onchange=()=>{
+      editor.querySelector('[data-drill-tip]')!.textContent=['','Second serve ladder · Hit 10 serves from each side. Aim for 7 in before adding pace.','Return through the middle · Take 10 serves on each side. Land 6 past the service line.','Deep crosscourt · Rally 8 balls beyond the service line, then switch diagonals. Repeat 3 times.','First volley · Split as your partner feeds. Block 8 of 12 volleys deep through the middle.'][choice.selectedIndex]??''
+    }
     const practice = editor.querySelector<HTMLButtonElement>('[data-match-practice]')!
     practice.onclick = () => {
       const currentScorecard = () => active() && practice.isConnected
