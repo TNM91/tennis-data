@@ -720,6 +720,9 @@ test('competition operations: entry desk recovers a lost withdrawal receipt with
 
 test('competition operations: entry desk ignores obsolete controls and returns to the current locked registration',async({page})=>{
  multiStepJourney(page)
+ // Two held refreshes and a discard cycle can exceed 45s on Linux WebKit.
+ // Keep the same 5s deadline on each interaction, including the final refresh.
+ test.setTimeout(75000)
  const {plan,desk,filter,search}=await openEntryDesk(page),manage=desk.getByRole('button',{name:'Manage entry Casey Court',exact:true}),hidden=await manage.elementHandle();await filter.selectOption('confirmed');const before=await organizerTournamentQueueTraffic(page)
  const holdRefresh=async()=>{
   const refresh=desk.getByRole('button',{name:'Refresh',exact:true})
