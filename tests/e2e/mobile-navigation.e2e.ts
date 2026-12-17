@@ -14106,3 +14106,37 @@ test('Captain lineup board keeps manual editing available without history and re
  await expect(match.getByRole('status')).toContainText('Availability or roster details changed')
  await expect(match.locator('[data-publish-lineup]')).toHaveCount(0)
 })
+
+for(const width of [320,390])test('Daylight artwork fits each tennis destination at '+width+'px',async({page},info)=>{
+ await useFirstPartyNavigation(page)
+ await page.setViewportSize({width,height:844})
+ const check=async(selector:string,name:string)=>{
+  const panel=page.locator(selector)
+  await expect(panel).toBeVisible()
+  await expect(panel).toHaveCSS('background-image',new RegExp('/brand/tennis/'+name+'-v1.webp'))
+  expect(await panel.evaluate(async(el,key)=>{
+   const image=new Image()
+   image.src='./brand/tennis/'+key+'-v1.webp'
+   await image.decode()
+   return image.naturalWidth===1200&&image.naturalHeight===400&&el.scrollWidth<=el.clientWidth
+  },name)).toBe(true)
+  await panel.screenshot({path:info.outputPath(name+'.png')})
+ }
+ await page.goto(origin+'/?player-chat=1')
+ await check('.lab-scoreboard','lab')
+ await page.getByRole('navigation',{name:'Main navigation'}).getByRole('button',{name:/^Chats/}).click()
+ await check('.chats-organized-heading h1','chats')
+ await page.getByRole('button',{name:'My Lab',exact:true}).click()
+ await page.locator('.lab-shortcuts [data-app-destination="coach"]').click()
+ await check('.app-hub-heading','coach')
+ await page.locator('[data-app-destination="training"]').click()
+ await check('.training-catalog-screen>.training-inbox-header','training')
+ for(const name of ['leagues','tournaments']){
+  await page.goto(origin+(name==='leagues'?'/?scoped-league-entry=1':'/'))
+  await page.getByRole('button',{name:'Compete',exact:true}).click()
+  await page.getByRole('button',{name:new RegExp('^Browse '+name)}).click()
+  await check('.competition-directory',name)
+  expect(await page.locator('.competition-directory-heading h2').evaluate(el=>
+   el.clientHeight<=Math.ceil(parseFloat(getComputedStyle(el).lineHeight)))).toBe(true)
+ }
+})

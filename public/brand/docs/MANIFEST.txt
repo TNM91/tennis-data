@@ -95,5 +95,11 @@ Tennis headers — December 17, 2026
   tennis/lineup-v1.webp — doubles rackets, captain lineup board
   tennis/match-v1.webp — one ball at the baseline, player and captain check-in
   tennis/results-v1.webp — silver trophy, team results
+  tennis/lab-v1.webp — forehand follow-through, My Lab
+  tennis/coach-v1.webp — courtside instruction, Coach & training
+  tennis/training-v1.webp — footwork and cone, training library
+  tennis/chats-v1.webp — fist bump at the net, Chats
+  tennis/leagues-v1.webp — doubles team, league directory
+  tennis/tournaments-v1.webp — championship cup, tournament directory
   Original unbranded AI-generated photography-style illustrations. 1200 × 400.
   Use complete proportional images. Text and interactive controls stay separate.
