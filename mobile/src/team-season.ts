@@ -32,7 +32,7 @@ export function seasonPanel(data:TeamResults){
   ${streak>=2?`<strong>${streak}-match winning streak</strong>`:''}
   ${sweeps?`<p>Clean sweep · ${sweeps} ${sweeps===1?'match':'matches'}</p>`:''}
   ${data.record?.wins&&data.record.wins>=5?`<p>Team milestone · ${Math.floor(data.record.wins/5)*5} wins</p>`:''}
-  <button type="button" class="secondary" data-week-recap>Share weekly recap</button><p data-recap-status role="status"></p></section>`
+  <button type="button" class="secondary" data-week-recap>Share weekly recap</button><p data-recap-status aria-live="polite" aria-atomic="true"></p></section>`
 }
 
 export function weeklyRecap(data:TeamResults,team:string){

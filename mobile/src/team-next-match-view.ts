@@ -890,7 +890,7 @@ export function openTeamNextMatch(client:SupabaseClient,owner:string,room:TeamMa
     ${captain&&openResults&&!busy&&matchScoresAvailable?`${schedule.revision?'<p>Enter a score, resume a draft or review a posted result.</p>':''}<button type="button" class="secondary" data-match-open-results>${schedule.revision?'Open match scores':'Open team results'}</button>`:''}
     ${schedule.nextMatch&&!removing?(captain?teamReadinessHtml(replies,readinessCourts,false,uniqueReadinessActions,matchStatus):''):''}
     ${captain&&schedule.revision&&schedule.nextMatch?.time&&!removing&&!busy&&!needsRecheck&&firstPartyBuild?`<details class="md-season" data-auto-alerts>
-     <summary>Automatic match alerts</summary><div data-options></div><p role="status"></p></details>`:''}
+     <summary>Automatic match alerts</summary><div data-options></div><p data-alert-feedback aria-live="polite" aria-atomic="true"></p></details>`:''}
     ${captain&&shared&&replies?.arrivals&&!removing&&!needsRecheck?courtCheckInBoardHtml(shared,replies.arrivals,owner):''}
     ${schedule.nextMatch&&!removing?lineupPublicationHtml(replies,owner,Boolean(captain),busy||Boolean(pendingReply||pendingConfirmation),responseView,
       {privateReminders:firstPartyBuild,remindedMatch:remindedLineupVersion?{slot:matchSlot(schedule.nextMatch),

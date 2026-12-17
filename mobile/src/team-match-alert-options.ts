@@ -12,7 +12,7 @@ export function connectMatchAlerts(box:HTMLDetailsElement,client:SupabaseClient,
  let plan:Plan|undefined,working=false
  const active=()=>current()&&box.isConnected
  const panel=box.querySelector<HTMLElement>('[data-options]')!
- const message=box.querySelector<HTMLElement>('[role=status]')!
+ const message=box.querySelector<HTMLElement>('[data-alert-feedback]')!
  async function request(edit?:Plan){
   if(!active()||working)return
   working=true
