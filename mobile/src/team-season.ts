@@ -27,7 +27,7 @@ export function seasonStats(data:TeamResults){
 export function seasonPanel(data:TeamResults){
  const {form,streak,sweeps}=seasonStats(data)
  if(!form.length)return ''
- return `<section class="md-season"><small>${data.more?'Recent form · loaded matches':'Team form'} · latest first</small>
+ return `<section class="md-season"><div class="md-art"><img src="./brand/tennis/results-v1.webp" alt=""><small>${data.more?'Recent form · loaded matches':'Team form'} · latest first</small></div>
   <div aria-label="Recent results">${form.slice(0,6).map(r=>`<b data-form="${r}" aria-label="${r==='W'?'Win':r==='L'?'Loss':'Tie'}">${r}</b>`).join('')}</div>
   ${streak>=2?`<strong>${streak}-match winning streak</strong>`:''}
   ${sweeps?`<p>Clean sweep · ${sweeps} ${sweeps===1?'match':'matches'}</p>`:''}

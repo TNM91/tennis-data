@@ -1,3 +1,4 @@
+import {openLineupBoard} from './lineup-board'
 import {connectMatchAlerts} from './team-match-alert-options'
 import {lineupInsights} from './team-season'
 import {requestTeamResultResponse} from './team-results-view'
@@ -104,6 +105,7 @@ export function openTeamNextMatch(client:SupabaseClient,owner:string,room:TeamMa
  let boardOptions:{name:string;reference:TacticalBoardReference}[]|undefined
  let tacticsViewer:ReturnType<typeof openSharedTactics>|null=null
  let reminderView:ReturnType<typeof openTeamMatchReminder>|null=null
+ let boardBack:(()=>void)|undefined
  let editingDirty=false,leavePrompt:HTMLDialogElement|null=null
  const active=()=>!disposed&&current()
  const dispose=()=>{disposed=true;document.removeEventListener('visibilitychange',onVisibility);leavePrompt?.remove();leavePrompt=null;tacticsViewer?.dispose();reminderView?.dispose();dialog.remove()}
@@ -143,6 +145,7 @@ export function openTeamNextMatch(client:SupabaseClient,owner:string,room:TeamMa
   if(reminderView?.isOpen()){reminderView.close();return}
   if(!active()){dispose();return}
   if(tacticsViewer?.isOpen()){tacticsViewer.dispose();return}
+  if(dialog.querySelector('dialog.lineup-board[open]')){boardBack?.();return}
   if(leavePrompt){leavePrompt.querySelector<HTMLButtonElement>('[data-keep]')?.click();return}
   if(busy)return
   if(pending||pendingReply||pendingLineup||pendingConfirmation){notice='Retry the same change or reload the match to check whether it saved.';render();focusFeedback();return}
@@ -825,7 +828,9 @@ export function openTeamNextMatch(client:SupabaseClient,owner:string,room:TeamMa
     ${!busy&&!pendingLineup?'<button type="button" class="secondary" data-back-publication>Back to editing</button>':''}`
     :lineup&&schedule?.nextMatch?`<div class="team-invite-preview">${teamNextMatchHtml(schedule.nextMatch)}</div>
     <form data-match-lineup>
-     <h3 tabindex="-1" ${replacementTarget?'hidden':''}>Plan lineup</h3><p ${replacementTarget?'hidden':''}>Pick players by court. Confirm any Maybe or unanswered replies with your teammates.</p>
+     <h3 tabindex="-1" ${replacementTarget?'hidden':''}>Plan lineup</h3><p ${replacementTarget?'hidden':''}>Confirm Maybe and unanswered replies before publishing.</p>
+     ${!busy&&!pendingLineup&&!replacementTarget&&!lineupConflict&&captain&&replies?.lineupRoster?`<button type="button" data-build-courts>Open lineup board</button>
+      <p class="rating-context">Drag or tap to move players and see suggested doubles pairs.</p>`:''}
      <div data-lineup-readiness ${replacementTarget?'hidden':''}>${teamReadinessHtml(replies,lineup,true)}</div>
      ${!busy&&!replacementTarget&&!pendingLineup&&!lineupConflict?`<details class="md-season" data-rotation><summary>Compare lineups &amp; rotation</summary>
        <button type="button" class="secondary" data-compare>Remember this lineup</button>
@@ -919,6 +924,26 @@ export function openTeamNextMatch(client:SupabaseClient,owner:string,room:TeamMa
    ${!lineup&&!confirmationReview&&!confirmationReceipt?`<button type="button" class="secondary" data-match-close ${busy?'disabled':''}>${draft?'Back to match':remindedRevision?'Back to updates':'Close'}</button>`:''}`
   const alerts=dialog.querySelector<HTMLDetailsElement>('[data-auto-alerts]')
   if(alerts&&schedule?.revision)connectMatchAlerts(alerts,client,owner,room,schedule.revision,()=>active()&&!needsRecheck&&!busy)
+  const builder=dialog.querySelector<HTMLButtonElement>('[data-build-courts]')
+  if(builder)builder.onclick=()=>{
+   if(!active()||!builder.isConnected||busy||!lineup||!replies?.lineupRoster||dialog.querySelector('dialog.lineup-board'))return
+   const valid=()=>active()&&builder.isConnected&&!busy
+   boardBack=openLineupBoard(dialog,lineup,replies.lineupRoster,async()=>{
+    if(!history){
+     const response=await requestTeamResultResponse(client,owner,room,valid,'team-results')
+     if(!valid())throw Error()
+     const stats=readTeamResults(response.results)
+     if(!stats.canEdit)throw Error()
+     history=stats
+    }
+    return history
+   },next=>{
+    if(!valid()||!lineup||lineupConflict||pendingLineup)return
+    lineup=next;editingDirty=true;reviewingPrivateCourt=null
+    notice='Private draft updated. Save or review before publishing.'
+    render();focus('[data-build-courts]')
+   })
+  }
   const rotation=dialog.querySelector<HTMLDetailsElement>('[data-rotation]')
   const paintRotation=()=>{
    if(!rotation?.isConnected||!lineup||!history)return

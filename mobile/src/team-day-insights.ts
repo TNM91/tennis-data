@@ -29,7 +29,7 @@ export function matchPass(snap:CourtCheckInSnapshot,owner:string,changed:boolean
   assigned.some(id=>!statuses.has(id))?'Find missing check-in':'View courts'
  const start=eventCalendarStart(match.date,match.time,match.timeZone)
  return `<section class="md-pass">
-  <small>${i<0?'Team match':'Your match'} · <span data-kickoff>${kickoff(match)}</span></small>
+  <div class="md-art"><img src="./brand/tennis/match-v1.webp" alt=""><small>${i<0?'Team match':'Your match'} · <span data-kickoff>${kickoff(match)}</span></small></div>
   <h3>vs ${html(match.opponent)}</h3>
   ${changed?'<strong class="md-change">Lineup updated · Review the new courts</strong>':''}
   ${i<0?'':`<strong>${courtLabels(lineup.courts)[i]}${partner?' · '+html(lineup.names[partner]):''}</strong>`}

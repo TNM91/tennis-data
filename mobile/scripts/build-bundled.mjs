@@ -50,6 +50,11 @@ await copyFile(new URL('src/website-parity.css', root), new URL('website-parity.
 await copyFile(new URL('src/app-atmosphere.css', root), new URL('app-atmosphere.css', output))
 await writeFile(new URL('premium-surfaces.css',output),(await readFile(new URL('src/premium-surfaces.css',root),'utf8')).replace(/\r\n/g,'\n')+(android?'\n'+(await readFile(new URL('src/google-memberships.css',root),'utf8')).replace(/\r\n/g,'\n'):''))
 await copyFile(new URL('generated/website-ui.css', root), new URL('website-ui.css', output))
+await mkdir(new URL('brand/tennis/',output),{recursive:true})
+for(const art of ['lineup','match','results']){
+ const asset='brand/tennis/'+art+'-v1.webp'
+ await copyFile(new URL('../../public/'+asset,import.meta.url),new URL(asset,output))
+}
 await mkdir(new URL('brand/courts/',output),{recursive:true})
 await mkdir(new URL('brand/approved/',output),{recursive:true})
 await copyFile(new URL('../../public/brand/approved/TiQ_White_Transparent_Refined.png',import.meta.url),new URL('brand/approved/TiQ_White_Transparent_Refined.png',output))

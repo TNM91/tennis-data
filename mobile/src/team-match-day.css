@@ -116,3 +116,15 @@ details.md-season p{margin:.55rem 0}
 .md-pass .md-shortcuts button{border-color:#82bbf666;background:#071a35b3;overflow-wrap:anywhere}
 .md-pass .md-shortcuts button:active{background:#164170}
 .team-match-planning-sheet :is(.team-own-court h3,.team-court-check-in-row){scroll-margin-block-start:1rem}
+
+:is(.md-pass,.md-season) .md-art{
+ --pad:clamp(12px,4vw,20px);
+ display:grid;grid-template-columns:minmax(0,1fr);align-items:center;
+ margin:calc(-1 * var(--pad)) calc(-1 * var(--pad)) 0;
+ background:#031427;border-radius:19px 19px 0 0;overflow:hidden;border-bottom:1px solid #84b9f532;
+}
+.md-pass .md-art{margin-bottom:.8rem}
+.md-art img,.md-art small{grid-area:1/1}
+.md-art img{width:100%;height:auto;object-fit:contain}
+.md-art small{z-index:1;padding:6px 0 6px var(--pad);font-size:.8rem;line-height:1.32;width:62%}
+.md-season .md-art small{width:55%}
