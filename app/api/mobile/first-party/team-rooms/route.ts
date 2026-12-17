@@ -18,7 +18,8 @@ import { checkTeamChatAccess } from '@/lib/team-chat-updates'
 import { loadTeamLogoUrls } from '@/lib/team-branding-storage'
 import { chatIconModeHeader, chatIconModePresets } from '@/lib/chat-icon-presets'
 import { namedChatRoomId, namedTeamChatRooms, type NamedChatRoom } from '@/lib/named-team-chat-rooms'
-import { readCourtCheckInChange } from '@/lib/native-team-court-check-in'
+import { dayAction } from '@/lib/team-match-day'
+import { courtCheckInHref, readCourtCheckInChange } from '@/lib/native-team-court-check-in'
 import { teamCourtCheckIn } from '@/lib/first-party-team-court-check-in'
 
 export const runtime = 'nodejs'
@@ -249,6 +250,24 @@ export async function POST(request: Request) {
       if (!opened.ok) return denied(opened.status)
       const result = await writeFirstPartyChat(service, owner, opened.chat.id, body)
       return json({ ...result, owner }, result.status)
+    }
+    if (body.action === 'match_day') {
+      if (selected.scheduleLeagueId || selected.roomId !== body.roomId) return denied(403)
+      const { revision, lineupVersion } = body
+      const change = dayAction(body.change)
+      if (!fixtureId(revision) || !fixtureId(lineupVersion) || !change || Object.keys(body).length !== 8) return denied(400)
+      const access = await checkTeamChatAccess(service, owner, selected.roomId, false)
+      if (!access.ok) return denied(access.status)
+      const captain = selected.isCaptain && (await loadPlayerAccess(accountClient(supabaseKey, account.token), owner)).canUseCaptainWorkflow
+      const href = courtCheckInHref(selected, selected.roomId, { revision, lineupVersion, player: 'player' in change ? change.player : owner }) + '&cover=1'
+      const { data, error } = await service.rpc('native_team_match_day', {
+        p_owner: owner, p_room: selected.roomId, p_team: selected.teamName, p_league: selected.leagueName, p_flight: selected.flight,
+        p_captain: captain, p_revision: revision, p_version: lineupVersion, p_change: change, p_href: href,
+      }).retry(false)
+      if (error || ![200, 400, 403, 409].includes(data?.status)) return denied(503)
+      if (data.status !== 200) return denied(data.status)
+      return json({ ok: true, owner, roomId: selected.roomId, revision, lineupVersion, day: data.day,
+        posted: data.posted === true, accepted: data.accepted === true })
     }
     if (body.action === 'check_in_match') {
       if (selected.scheduleLeagueId || selected.roomId !== body.roomId) return denied(403)

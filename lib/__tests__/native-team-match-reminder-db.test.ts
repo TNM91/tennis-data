@@ -210,3 +210,61 @@ it('checks arrivals against the exact court after start, sends one private late 
   await expect(checkIn(captain,true)).resolves.toEqual({status:409})
   await db.exec('reset role')
 })
+
+it('runs private substitution, protects court revisions and posts only reviewed winners with actual players',async()=>{
+  await db.exec(readFileSync('supabase/migrations/20261110001000_native_team_result_players.sql','utf8').split('do $catalog$')[0]+'commit;')
+  await db.exec(readFileSync('supabase/migrations/20261217000100_team_match_day.sql','utf8'))
+  const plan={version:lineupVersion,courts:[{format:'singles',players:[captain]},{format:'doubles',players:[awaiting,replied]}],
+    names:{[captain]:'Captain',[awaiting]:'Alex',[replied]:'Casey'}}
+  await db.query("update native_team_next_fixtures set lineup=$1,published_lineup=$1,revision=$2,fixture=jsonb_build_object('date',((now() at time zone 'Etc/UTC')::date)::text,'time','00:00','timeZone','Etc/UTC','opponent','Topspin Club')",[JSON.stringify(plan),revision])
+  await db.query("update native_team_fixture_replies set choice='in',fixture_revision=$1 where profile_id=$2",[revision,lateReply])
+  await db.query("insert into native_team_fixture_replies values ($1,$2,$3,$4,'in') on conflict do nothing",[room,lateReply,revision,id(89)])
+  const call=async(actor:string,change:object,version=lineupVersion)=>(await db.query<{v:{status:number;day:{requests:{stamp:string}[];progress:{stamp:string}[];reserves:{id:string}[]}}}>(
+    "select native_team_match_day($1,$2,'Aces','City','4.0',true,$3,$4,$5,'/team-room?test') v",[actor,room,revision,version,JSON.stringify(change)])).rows[0].v
+  const stage={kind:'stage',court:1,phase:'finished',score:'6-0, 6-1',won:true}
+  const drop={kind:'withdraw',court:2,player:awaiting}
+  await db.exec('set role service_role')
+  expect((await call(replied,stage)).status).toBe(403)
+  expect((await call(replied,drop)).status).toBe(403)
+  expect((await call(captain,stage)).status).toBe(200)
+  expect((await call(captain,stage)).status).toBe(409)
+  expect((await call(awaiting,drop)).status).toBe(200)
+  expect((await call(replied,{kind:'read'})).day.requests).toEqual([])
+  const state=(await call(captain,{kind:'read'})).day
+  expect(state.reserves.map(r=>r.id)).toEqual([lateReply])
+  const ask={...drop,kind:'offer',expected:state.requests[0].stamp,reserve:lateReply}
+  expect((await call(captain,{...ask,reserve:blocked})).status).toBe(409)
+  const offer=await call(captain,ask)
+  expect(offer.status).toBe(200)
+  expect((await call(captain,ask)).status).toBe(409)
+  await db.exec('set role authenticated')
+  await db.query("select set_config('request.jwt.claim.sub',$1,false)",[lateReply])
+  expect((await db.query("select title from native_first_party_updates where title like 'Can you cover%'")).rows).toHaveLength(1)
+  await db.exec('set role service_role')
+  const accept={...drop,kind:'accept',expected:offer.day.requests[0].stamp}
+  expect((await call(replied,accept)).status).toBe(403)
+  const declined=await call(lateReply,{...accept,kind:'decline'})
+  expect(declined.status).toBe(200)
+  expect((await call(lateReply,accept)).status).toBe(409)
+  const unfilled=(await call(captain,{kind:'read'})).day.requests[0]
+  const returned=await call(awaiting,{...drop,kind:'return',expected:unfilled.stamp})
+  expect(returned.day.requests).toEqual([])
+  expect((await call(awaiting,drop)).status).toBe(200)
+  const again=(await call(captain,{kind:'read'})).day.requests[0]
+  const reoffered=await call(captain,{...ask,expected:again.stamp})
+  accept.expected=reoffered.day.requests[0].stamp
+  expect(await call(lateReply,accept)).toEqual({status:200,accepted:true})
+  expect((await call(lateReply,accept)).status).toBe(409)
+  await db.exec('reset role')
+  const next=(await db.query<{published_lineup:typeof plan}>('select published_lineup from native_team_next_fixtures')).rows[0].published_lineup
+  expect(next.courts[1].players).toEqual([lateReply,replied])
+  const post={kind:'post',scores:[stage.score,'6-1, 6-2']}
+  expect((await call(captain,post,next.version)).status).toBe(409)
+  expect((await call(captain,{...stage,court:2,score:post.scores[1]},next.version)).status).toBe(200)
+  expect((await call(captain,{...post,scores:[stage.score,'6-2, 6-2']},next.version)).status).toBe(409)
+  expect(await call(captain,post,next.version)).toEqual({status:200,posted:true})
+  expect(await call(lateReply,{kind:'read'},next.version)).toEqual({status:200,posted:true})
+  expect((await db.query('select won,lost from native_team_fixture_history where result_revision is not null')).rows).toEqual([{won:2,lost:0}])
+  expect((await db.query<{profile_id:string}>('select profile_id from native_team_result_players order by court_number,seat')).rows.map(x=>x.profile_id)).toEqual([captain,lateReply,replied])
+  await db.exec('reset role')
+},20000)
