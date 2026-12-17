@@ -12,7 +12,7 @@ export function kickoff(match:CourtCheckInSnapshot['match'],now=Date.now()){
  const minutes=Math.ceil((start.getTime()-now)/60000)
  if(minutes<0)return 'Scheduled start passed'
  if(minutes===0)return 'Starting now'
- if(minutes>=10080)return start.toLocaleDateString('en-US',{timeZone:match.timeZone,month:'short',day:'numeric',year:'numeric'})
+ if(minutes>=10080)return 'Scheduled'
  if(minutes>=1440)return 'In '+Math.floor(minutes/1440)+'d '+Math.floor(minutes%1440/60)+'h'
  return 'In '+(minutes>=60?Math.floor(minutes/60)+'h ':'')+minutes%60+'m'
 }
@@ -22,14 +22,23 @@ export function matchPass(snap:CourtCheckInSnapshot,owner:string,changed:boolean
  const i=lineup.courts.findIndex(c=>c.players.includes(owner))
  const partner=lineup.courts[i]?.players.find(p=>p!==owner)
  const board=lineup.tactics?.board
+ const arrivals=snap.arrivals.team
+ const statuses=new Map(arrivals?.map(a=>[a.player,a.status]))
+ const assigned=lineup.courts.flatMap(c=>c.players)
+ const attention=assigned.some(id=>statuses.get(id)==='running_late')?'View late court':
+  assigned.some(id=>!statuses.has(id))?'Find missing check-in':'View courts'
  const start=eventCalendarStart(match.date,match.time,match.timeZone)
  return `<section class="md-pass">
   <small>${i<0?'Team match':'Your match'} · <span data-kickoff>${kickoff(match)}</span></small>
   <h3>vs ${html(match.opponent)}</h3>
   ${changed?'<strong class="md-change">Lineup updated · Review the new courts</strong>':''}
   ${i<0?'':`<strong>${courtLabels(lineup.courts)[i]}${partner?' · '+html(lineup.names[partner]):''}</strong>`}
-  <p>${html(formatCalendarDay(match.date,false))} · ${start?html(start.toLocaleTimeString('en-US',{timeZone:match.timeZone,hour:'numeric',minute:'2-digit',timeZoneName:'short'})):'Time to be confirmed'}</p>
+  <p>${html(formatCalendarDay(match.date,match.date.slice(0,4)!==String(new Date().getFullYear())))}${start?' · '+html(start.toLocaleTimeString('en-US',{timeZone:match.timeZone,hour:'numeric',minute:'2-digit',timeZoneName:'short'})):''}</p>
   ${match.facility.trim()?`<p>${html(match.facility)}</p>${/^(court|ct)\s*#?\d+$/i.test(match.facility.trim())?'':`<details><summary>Directions</summary><div class="md-pair"><button type="button" class="secondary" data-map="apple">Apple Maps</button><button type="button" class="secondary" data-map="google">Google Maps</button></div></details>`}`:'<p>Court to be confirmed</p>'}
+  ${i>=0||arrivals?`<div class="md-pair md-shortcuts">
+   ${i>=0?'<button type="button" class="secondary" data-my-arrival>My check-in</button>':''}
+   ${arrivals?`<button type="button" class="secondary" data-find-court>${attention}</button>`:''}
+  </div>`:''}
   ${i>=0?`<details class="md-plan"><summary>Game plan &amp; warm-up</summary>
     ${board?`<strong>${html(board.name)}</strong><p>${html(board.focus)}</p><p>${html(board.note)}</p><button type="button" class="secondary" data-game-plan>View tactics board</button>`:''}
     <p>${partner?'With your partner, agree on middle balls and serve signals. Warm up with six crosscourt returns each and four first volleys.':'Start with eight relaxed crosscourt shots per side. Add four deep returns and two serves to each box.'}</p>

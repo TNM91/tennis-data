@@ -110,6 +110,22 @@ export function openTeamCourtCheckIn(client:SupabaseClient,owner:string,room:Tea
    ${compose&&snapshot?.arrivals.own?.status==='running_late'?'<details class="md-eta"><summary>Share ETA in team chat</summary><div class="md-pair"><button type="button" class="secondary" data-eta="5">5 min</button><button type="button" class="secondary" data-eta="10">10 min</button><button type="button" class="secondary" data-eta="15">15 min</button><button type="button" class="secondary" data-eta="30">30 min</button></div></details>':''}
    <p role="status" tabindex="-1">${html(notice)}</p>
    <button type="button" class="secondary" data-reload ${busy?'disabled':''}>Reload check-ins</button></div>`
+  const jump=(selector:string)=>{
+   const heading=dialog.querySelector<HTMLElement>(selector)
+   if(!heading)return
+   heading.focus({preventScroll:true})
+   heading.scrollIntoView({block:'start'})
+  }
+  const arrival=dialog.querySelector<HTMLButtonElement>('[data-my-arrival]')
+  if(arrival)arrival.onclick=()=>jump('.team-own-court h3')
+  const courts=dialog.querySelector<HTMLButtonElement>('[data-find-court]')
+  if(courts)courts.onclick=()=>{
+   const list=dialog.querySelector('.team-court-check-ins')
+   const issue=list?.querySelector('[data-arrival="running_late"]')??list?.querySelector('[data-arrival="waiting"]')
+   const player=issue?.closest<HTMLElement>('[data-check-in-player]')?.dataset.checkInPlayer
+   if(!player||!focusCourtCheckIn(dialog,player))jump('.team-court-check-ins h3')
+   else issue?.closest('.team-court-check-in-row')?.scrollIntoView({block:'start'})
+  }
   const board=snapshot?.lineup.tactics?.board,plan=dialog.querySelector<HTMLButtonElement>('[data-game-plan]')
   if(plan&&board)plan.onclick=()=>{if(!busy&&active()&&!tactics?.isOpen())tactics=openSharedTactics(plan,active,async()=>board)}
   const warn=(text:string)=>{const out=dialog.querySelector('[role=status]');if(out)out.textContent=text}

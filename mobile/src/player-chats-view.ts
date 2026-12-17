@@ -136,6 +136,44 @@ export function openPlayerChats(
   function message(error: unknown) {
     return error instanceof Error ? error.message : 'Try again.'
   }
+  // Leave the current panel in place during a read. Recreating the open
+  // details element can reset a phone's scroll position after layout.
+  async function refreshRoom(id:string,automatic=false){
+    if(initial.browser)return run(()=>loadRoom(id),!automatic,automatic)
+    if(!active()||busy||room?.id!==id)return
+    const panel=dialog.querySelector<HTMLFieldSetElement>('.player-chat-content')
+    const button=dialog.querySelector<HTMLButtonElement>('[data-player-refresh]')
+    if(!panel||!button)return
+    const tools=dialog.querySelectorAll<HTMLButtonElement>('.player-chat-room-actions button,[data-player-back],[data-player-refresh]')
+    const prior=room
+    const priorNotice=notice
+    busy=true
+    panel.disabled=true
+    tools.forEach(tool=>{tool.disabled=true})
+    button.removeAttribute('data-player-updates')
+    button.setAttribute('aria-busy','true')
+    if(!automatic)notice=''
+    let updated=false
+    try{
+      await loadRoom(id)
+      updated=true
+    }catch(error){if(active())notice=message(error)}
+    finally{
+      busy=false
+      if(active()&&panel.isConnected){
+        if(updated&&notice===priorNotice&&JSON.stringify(room)===JSON.stringify(prior)){
+          panel.disabled=Boolean(pending)
+          tools.forEach(tool=>{tool.disabled=Boolean(pending)&&!tool.hasAttribute('data-player-back')})
+          button.removeAttribute('aria-busy')
+          if(!button.hasAttribute('data-player-updates')){
+            button.title='Refresh messages'
+            button.setAttribute('aria-label','Refresh')
+          }
+          if(!automatic)button.focus({preventScroll:true})
+        }else render(!automatic)
+      }
+    }
+  }
   async function run(work: () => Promise<void>,focus = true,keepNotice = false) {
     if (!active() || busy) return
     contactRequest++
@@ -164,7 +202,7 @@ export function openPlayerChats(
         }
         return
       }
-      await run(()=>loadRoom(id),false,true)
+      await refreshRoom(id,true)
     },()=>undefined)
   }
   async function loadRoom(id: string) {
@@ -566,7 +604,7 @@ export function openPlayerChats(
       ${value.manage&&!initial.browser?simpleButton(chatSheetButtonIcon('members')+'Add people','data-player-people'):''}
       ${value.manage&&initial.browser?simpleButton(shared?'Replace invite link':'Invite players','data-player-group-invite'):''}</div>`
   }
-  function roomMarkup(value: PlayerChatRoom) {
+  function roomMarkup(value: PlayerChatRoom, settingsOpen=false) {
     const managed=firstPartyBuild&&!initial.browser
     const names = value.members.map(member=>`<li><strong>${html(member.name)}</strong><div class="player-chat-actions">
       ${simpleButton('Block<span class="sr-only"> '+html(member.name)+'</span>','data-player-block',member.id)}
@@ -583,7 +621,7 @@ export function openPlayerChats(
       ${value.practice!==undefined?groupPracticeCard(value.practice,value.manage,practiceDraft,!initial.browser):''}
       ${value.hit!==undefined?chatHitCard(value.hit,owner,hitDraft,readSavedCourts(owner),value.confirmedHit,value.canSuggestHit===true,!initial.browser):''}
       ${sharedMarkup()}
-      <details class="player-chat-options"><summary>${value.group?'Group settings':'Player settings'}</summary>
+      <details class="player-chat-options"${settingsOpen?' open':''}><summary>${value.group?'Group settings':'Player settings'}</summary>
       ${managed?`<p class="player-chat-management-hint">${value.group?'Members and chat options are in Manage chat.':'Hide this conversation in Manage chat.'}</p>`:simpleButton('Hide from my chats','data-player-hide')}
       ${value.manage?`${initial.browser?'':simpleButton(value.logo?'Edit group icon':'Add group icon','data-player-icon')}
       ${simpleButton('Turn off invite links','data-player-revoke-links')}
@@ -622,7 +660,7 @@ export function openPlayerChats(
     const settingsOpen = dialog.querySelector<HTMLDetailsElement>('.player-chat-options')?.open
     const practiceListOpen = dialog.querySelector<HTMLDetailsElement>('.group-practice-card details')?.open
     const title = page==='room' ? room?.title ?? 'Conversation' : page==='group' ? 'New group' : page==='new' ? 'New chat' : page==='people' ? 'Add people' : page==='invite' ? 'Chat invitation' : 'Players & groups'
-    const contents = page==='inbox' ? inboxMarkup() : isComposing() ? composerMarkup(page==='group') : page==='people' ? peopleMarkup() : page==='room' && room ? roomMarkup(room) :page==='invite'?invitationMarkup():''
+    const contents = page==='inbox' ? inboxMarkup() : isComposing() ? composerMarkup(page==='group') : page==='people' ? peopleMarkup() : page==='room' && room ? roomMarkup(room,settingsOpen&&room.id===renderedRoomId) :page==='invite'?invitationMarkup():''
     const sourceExit=initial.closeToSource&&page!=='people'&&!(page==='invite'&&inviteReturn)
     const backLabel = page==='inbox'||sourceExit||initial.compose&&page!=='invite'&&page!=='people'?'Close':'Back'
     const backName = backLabel==='Close'?'Close':page==='people'?'Back to group':page==='invite'&&inviteReturn?inviteReturn==='group'?'Back to new group':'Back to new chat':'Back to players &amp; groups'
@@ -666,13 +704,14 @@ export function openPlayerChats(
         element.onsubmit=event=>{event.preventDefault();handler(new FormData(element),element)}
       })
     }
-    const settings = dialog.querySelector<HTMLDetailsElement>('.player-chat-options')
-    if (settings && settingsOpen) settings.open = true
     const practiceList = dialog.querySelector<HTMLDetailsElement>('.group-practice-card details')
     if (practiceList && practiceListOpen) practiceList.open = true
     const history = dialog.querySelector<HTMLElement>('.player-chat-messages')
     if (history) history.scrollTop = history.scrollHeight - historyAnchor
-    if(roomSheet)dialog.querySelector<HTMLElement>('.player-chat-content')!.scrollTop=roomScroll
+    if(roomSheet){
+      const panel=dialog.querySelector<HTMLElement>('.player-chat-content')!
+      panel.scrollTop=roomScroll
+    }
     renderedRoomId=roomSheet?room?.id??null:null
     bindTeamChatAvatars(dialog)
     bindChatIconSupport(dialog,active)
@@ -722,7 +761,7 @@ export function openPlayerChats(
     })
     click('[data-player-refresh]',()=>{
       if (page==='room'&&initial.rematch&&(!room || room.hit===undefined)) void openRematch(initial.rematch)
-      else if(page==='room'&&room)void run(()=>loadRoom(room!.id))
+      else if(page==='room'&&room)void refreshRoom(room.id)
       else void openInbox()
     })
     click('[data-player-new]',()=>{openComposer('new')})

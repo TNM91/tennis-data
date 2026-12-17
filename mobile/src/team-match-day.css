@@ -111,3 +111,8 @@ details.md-season p{margin:.55rem 0}
 .md-season b[data-form]{background:#19375f;color:#d2e7ff;border:1px solid #436da0;border-radius:10px;min-width:1.9rem;padding:.4rem;text-align:center}
 .md-season b[data-form=W]{background:#163e43;color:#c8ff74;border-color:#578970}
 .md-season [role=status]:empty{display:none}
+
+.md-pass .md-shortcuts button:only-child{grid-column:1/-1}
+.md-pass .md-shortcuts button{border-color:#82bbf666;background:#071a35b3;overflow-wrap:anywhere}
+.md-pass .md-shortcuts button:active{background:#164170}
+.team-match-planning-sheet :is(.team-own-court h3,.team-court-check-in-row){scroll-margin-block-start:1rem}
