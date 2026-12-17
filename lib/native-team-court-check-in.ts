@@ -7,7 +7,7 @@ export type CourtArrival = keyof typeof courtArrivalLabels
 export type CourtCheckIn = { id: string; status: CourtArrival }
 export type CourtCheckInChange = CourtCheckIn & { revision: string; lineupVersion: string; expected: string | null }
 export type CourtCheckIns = { own: CourtCheckIn | null; team?: { player: string; status: CourtArrival }[] }
-export type CourtCheckInTarget = { revision: string; lineupVersion: string; player: string }
+export type CourtCheckInTarget = { revision: string; lineupVersion: string; player: string; cover?: boolean }
 
 export function isCourtArrival(value: unknown): value is CourtArrival {
   return typeof value === 'string' && Object.hasOwn(courtArrivalLabels, value)
@@ -57,12 +57,14 @@ export function courtCheckInHref(scope: TeamRoomScope, room: string, target: Cou
 export function readCourtCheckInLink(url: URL) {
   if (url.protocol !== 'https:' || !['www.tenaceiq.com', 'tenaceiq.com'].includes(url.hostname) || url.port ||
       url.username || url.password || url.hash || url.pathname !== '/team-room') return null
-  const p = url.searchParams
+  const p = new URLSearchParams(url.searchParams)
+  const cover = p.getAll('cover').length === 1 && p.get('cover') === '1'
+  if (cover) p.delete('cover')
   const required = ['team', 'league', 'flight', 'room', 'checkIn', 'lineupVersion', 'player']
   if (p.size !== required.length || required.some(key => p.getAll(key).length !== 1)) return null
   const [teamName, leagueName, flight, roomId, revision, lineupVersion, player] = required.map(key => p.get(key)!)
   if (!teamName.trim() || !leagueName.trim() || teamName.length > 160 || leagueName.length > 160 || flight.length > 120 ||
       /[\u0000-\u001f\u007f]/.test(teamName + leagueName + flight) || !fixtureId(roomId) || !fixtureId(revision) ||
       !fixtureId(lineupVersion) || !fixtureId(player)) return null
-  return { roomId, scope: { teamName, leagueName, flight }, target: { revision, lineupVersion, player } }
+  return { roomId, scope: { teamName, leagueName, flight }, target: { revision, lineupVersion, player, ...(cover ? { cover: true } : {}) } }
 }
