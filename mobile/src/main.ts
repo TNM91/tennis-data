@@ -165,6 +165,7 @@ let sharedMatch:ReturnType<typeof openSharedMatch>|null=null
 let sharedSchedule:ReturnType<typeof openScheduleAcknowledgement>|null=null
 let teamInvite:ReturnType<typeof openTeamInvite>|null=null
 let playerChats:ReturnType<typeof openPlayerChats>|null=null
+let labTeamMatch:ReturnType<typeof openTeamNextMatch>|ReturnType<typeof openTeamCourtCheckIn>|null=null
 let updates:ReturnType<typeof openUpdates>|null=null
 let agenda:ReturnType<typeof openCalendar>|null=null
 let courtInvite:ReturnType<typeof openCourtInvite>|null=null
@@ -245,6 +246,7 @@ function resumeAppLink(){
 
 if (Capacitor.getPlatform() === 'android') {
   void App.addListener('backButton', () => {
+    if(labTeamMatch?.isOpen()){labTeamMatch.close();return}
     if(updates?.isOpen()){updates.back();return}
     if(playerChats?.isOpen()){playerChats.close();return}
     if(agenda?.isOpen()){agenda.back();return}
@@ -284,6 +286,7 @@ function login(entry:'welcome'|'account'='welcome',message='',email='') {
   if(entry==='welcome')guestExploreResume=undefined
   agenda?.dispose();agenda=null
   courtInvite?.dispose();courtInvite=null
+  labTeamMatch?.dispose();labTeamMatch=null
   updates?.dispose();updates=null
   sharedMatch?.dispose();sharedMatch=null;sharedSchedule?.dispose();sharedSchedule=null;teamInvite?.dispose();teamInvite=null
   biometricLogin?.dispose();biometricLogin=null
@@ -374,6 +377,7 @@ function openGuest() {
 function selectNavigation(screen:AppScreen,activeTab=currentTab(screen)) {
   agenda?.dispose();agenda=null
   courtInvite?.dispose();courtInvite=null
+  labTeamMatch?.dispose();labTeamMatch=null
   updates?.dispose();updates=null
   sharedMatch?.dispose();sharedMatch=null;sharedSchedule?.dispose();sharedSchedule=null;teamInvite?.dispose();teamInvite=null
   labRatingTrends?.dispose();labRatingTrends=null
@@ -814,6 +818,7 @@ async function lab(entry?:'coach'|'trophies'|PlayerLink|{scorecard:CalendarScore
   personalMatchLog=undefined
   tiqAssessment=undefined
   agenda?.dispose();agenda=null
+  labTeamMatch?.dispose();labTeamMatch=null
   updates?.dispose();updates=null
   sharedMatch?.dispose();sharedMatch=null;sharedSchedule?.dispose();sharedSchedule=null;teamInvite?.dispose();teamInvite=null;playerChats?.dispose();playerChats=null
   emailAuth?.dispose();emailAuth=null
@@ -928,6 +933,13 @@ async function lab(entry?:'coach'|'trophies'|PlayerLink|{scorecard:CalendarScore
     const active=()=>version===revision&&current.user.id===session?.user.id
     calendarHighlights.mount(calendar,current.user.id,active,Boolean(scoreboard),
       (button,event,onClose)=>launchCalendar(button,{event,onClose}),'up-next',{
+       team:firstPartyBuild?(button,team,live)=>{
+        if(!active()||connection?.isSaving()||document.querySelector('dialog[open]'))return
+        const room={...team.scope,id:team.roomId,manualFixture:true,canScheduleMatch:false,scheduleLinked:false}
+        const done=()=>{labTeamMatch=null;if(active()){button.focus({preventScroll:true});calendarHighlights.refreshPractice(true)}}
+        labTeamMatch=live?openTeamCourtCheckIn(client,current.user.id,room,active,done):
+         openTeamNextMatch(client,current.user.id,room,active,done,()=>false,{focusSection:'availability'})
+       }:undefined,
        scorecard:firstPartyBuild&&!scorecard?seed=>guardNavigation(()=>{if(active())void lab({scorecard:seed})}):undefined,
        practice:(button,practice,event)=>{
         if(connection?.isSaving()||document.querySelector('dialog[open]'))return
@@ -1100,7 +1112,7 @@ async function lab(entry?:'coach'|'trophies'|PlayerLink|{scorecard:CalendarScore
 function clearAccountEntryViews(){
  personalMatchLog=undefined
  tiqAssessment=undefined
- agenda?.dispose();agenda=null;courtInvite?.dispose();courtInvite=null;updates?.dispose();updates=null
+ agenda?.dispose();agenda=null;courtInvite?.dispose();courtInvite=null;labTeamMatch?.dispose();labTeamMatch=null;updates?.dispose();updates=null
  sharedMatch?.dispose();sharedMatch=null;sharedSchedule?.dispose();sharedSchedule=null;teamInvite?.dispose();teamInvite=null;playerChats?.dispose();playerChats=null
  accountSettings?.dispose();accountSettings=null;emailAuth?.dispose();emailAuth=null;biometricLogin?.dispose();biometricLogin=null
  labRatingTrends?.dispose();labRatingTrends=null;dataImports?.dispose();dataImports=null;competitions?.dispose();competitions=null
@@ -1128,7 +1140,7 @@ client.auth.onAuthStateChange((_event, next) => {
   // Keep the public visit and its sign-in handoff through late signed-out events.
   if(!next&&!session&&(guest||emailAuth||guestExploreResume)){setTimeout(()=>setNativeSession(null),0);return}
   if(next){guest?.dispose();guest=null}
-  if (next?.user.id === session?.user.id && (hasOpenLabEdit() || agenda?.isOpen() || courtInvite?.isOpen() || updates?.isOpen() || sharedMatch?.isOpen() || teamInvite?.isOpen() || accountSettings?.isOpen() || details?.isOpen() || connection || explore || following || comparison || teamRoom || goals?.isOpen() || training?.isOpen() || competitions?.isOpen() || tournaments?.isOpen() || coachWorkspace?.isOpen() || hub || leagueOffice?.isOpen() || dataImports?.isOpen())) { session = next; setTimeout(()=>setNativeSession(next),0); return }
+  if (next?.user.id === session?.user.id && (hasOpenLabEdit() || agenda?.isOpen() || courtInvite?.isOpen() || labTeamMatch?.isOpen() || updates?.isOpen() || sharedMatch?.isOpen() || teamInvite?.isOpen() || accountSettings?.isOpen() || details?.isOpen() || connection || explore || following || comparison || teamRoom || goals?.isOpen() || training?.isOpen() || competitions?.isOpen() || tournaments?.isOpen() || coachWorkspace?.isOpen() || hub || leagueOffice?.isOpen() || dataImports?.isOpen())) { session = next; setTimeout(()=>setNativeSession(next),0); return }
   session = next
   if(ownerChanged){openingOwner=null;clearAccountEntryViews()}
   const authRevision=++revision
@@ -1158,7 +1170,7 @@ client.auth.getSession().catch(() => {
   if(!session&&!guest)login()
 })
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible') { if(session)void nativePurchases.recover(session.user.id).catch(()=>{}); client.auth.startAutoRefresh(); if (session && !hasOpenLabEdit() && !agenda?.isOpen() && !courtInvite?.isOpen() && !updates?.isOpen() && !sharedMatch?.isOpen() && !teamInvite?.isOpen() && !accountSettings?.isOpen() && !details?.isOpen() && !labRatingTrends?.isScorecardOpen() && !connection && !explore && !following && !comparison && !teamRoom && !goals?.isOpen() && !training?.isOpen() && !competitions?.isOpen() && !tournaments?.isOpen() && !coachWorkspace?.isOpen() && !hub && !leagueOffice?.isOpen() && !dataImports?.isOpen()) void lab().finally(()=>activityHandoff.resume()); else activityHandoff.resume() }
+  if (document.visibilityState === 'visible') { if(session)void nativePurchases.recover(session.user.id).catch(()=>{}); client.auth.startAutoRefresh(); if (session && !hasOpenLabEdit() && !agenda?.isOpen() && !courtInvite?.isOpen() && !labTeamMatch?.isOpen() && !updates?.isOpen() && !sharedMatch?.isOpen() && !teamInvite?.isOpen() && !accountSettings?.isOpen() && !details?.isOpen() && !labRatingTrends?.isScorecardOpen() && !connection && !explore && !following && !comparison && !teamRoom && !goals?.isOpen() && !training?.isOpen() && !competitions?.isOpen() && !tournaments?.isOpen() && !coachWorkspace?.isOpen() && !hub && !leagueOffice?.isOpen() && !dataImports?.isOpen()) void lab().finally(()=>activityHandoff.resume()); else activityHandoff.resume() }
   else {if(!updates?.hasChild()){updates?.dispose();updates=null}labRatingTrends?.dispose();labRatingTrends=null;client.auth.stopAutoRefresh()}
 })
 window.addEventListener('online', () => { if (session && !hasOpenLabEdit() && !agenda?.isOpen() && !courtInvite?.isOpen() && !updates?.isOpen() && !sharedMatch?.isOpen() && !teamInvite?.isOpen() && !accountSettings?.isOpen() && !details?.isOpen() && !labRatingTrends?.isScorecardOpen() && !connection && !explore && !following && !comparison && !teamRoom && !goals?.isOpen() && !training?.isOpen() && !competitions?.isOpen() && !tournaments?.isOpen() && !coachWorkspace?.isOpen() && !hub && !leagueOffice?.isOpen() && !dataImports?.isOpen()) void lab() })

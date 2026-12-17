@@ -781,7 +781,9 @@ export function showTeamRoom(app:HTMLElement,client:SupabaseClient,userId:string
    const host=document.createElement('div');host.className='chat-match-brief-host'
    app.querySelector('.chat-room-header')!.after(host)
    matchBrief.mount(host,room.chatRoom?{...room,id:room.chatRoom.parentId}:room,Boolean(busy||draft.pending||draft.sending||photoChoosing),
-    (trigger,section)=>openNextMatch(room,trigger,undefined,section))
+    (trigger,section)=>openNextMatch(room,trigger,undefined,section),
+    room.nextMatch?['vs '+room.nextMatch.opponent,room.nextMatch.matchDate].filter(Boolean).join(' · '):'',
+    room.manualFixture?()=>app.querySelector<HTMLButtonElement>('#chat-court-check-in')?.click():undefined)
   }else matchBrief.reset()
   if(tab==='Conversation')app.querySelector('.chat-room-header')!.insertAdjacentHTML('afterend',
    namedTeamPlanHtml(room,Boolean(busy||draft.pending||draft.sending||photoChoosing)))

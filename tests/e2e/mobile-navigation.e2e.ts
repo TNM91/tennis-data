@@ -13980,3 +13980,37 @@ test('Match Day opens a private substitute invitation from Updates and returns t
  await expect(page.locator('.md-pass')).toContainText('Your match')
  await expect(page.locator('.md-ready')).toHaveCount(0)
 })
+
+test('Match centre gives captains reviewed alert windows and a private rotation comparison',async({page},info)=>{
+ test.setTimeout(65000)
+ const {match}=await openCaptainAssignmentFollowups(page,320)
+ await match.getByText('Automatic match alerts',{exact:true}).click()
+ await match.getByLabel('24 hours before').check()
+ await match.getByLabel('Schedule and lineup changes').check()
+ await match.getByText('Save alerts',{exact:true}).click()
+ await expect(match.getByText('Match alerts saved.')).toBeVisible()
+ await match.locator('[data-plan-lineup]').click()
+ await match.getByText('Compare lineups & rotation').click()
+ await expect(match.locator('[data-rotation-body]')).toContainText('Rotation')
+ await match.getByText('Remember this lineup').click()
+ await expect(match.locator('[data-rotation-body]')).toContainText('Saved comparison')
+ expect(await match.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true)
+ await match.locator('[data-rotation]').screenshot({path:info.outputPath('rotation.png')})
+})
+test('Match centre opens a scheduled team match from My Lab without opening Chats',async({page})=>{
+ test.setTimeout(55000)
+ await useFirstPartyNavigation(page)
+ await page.goto(origin+'/?manual-team-schedule=1')
+ await page.getByRole('navigation',{name:'Main navigation'}).getByRole('button',{name:/^Explore/}).click()
+ await page.clock.setFixedTime(new Date('2030-06-08T15:00:00Z'))
+ await page.evaluate(()=>{
+  const f=(window as unknown as {manualScheduleFixture:AvailabilityFollowupFixture}).manualScheduleFixture
+  f.revision='dddddddd-dddd-4ddd-8ddd-dddddddddddd'
+  f.nextMatch={opponent:'Topspin Club',date:'2030-06-09',time:'18:00',facility:'City Club',timeZone:'America/Chicago'}
+ })
+ await page.getByRole('navigation',{name:'Main navigation'}).getByRole('button',{name:'My Lab',exact:true}).click()
+ const card=page.locator('[data-lab-team]')
+ await expect(card).toContainText('Topspin Club')
+ await card.getByText('RSVP & lineup').click()
+ await expect(page.locator('dialog[open]')).toContainText('Topspin Club')
+})

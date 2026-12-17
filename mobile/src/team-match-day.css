@@ -92,3 +92,22 @@
 .team-next-match-dialog .md-ready progress{height:6px;border:0;border-radius:6px;overflow:hidden;margin:.45rem 0}
 .md-ready progress::-webkit-progress-bar{background:#30517a}
 .md-ready progress::-webkit-progress-value{background:#bbf353}
+
+.md-season{
+ display:grid;gap:.65rem;min-width:0;grid-template-columns:minmax(0,1fr);overflow-wrap:anywhere;
+ margin-block:.7rem;padding:clamp(12px,4vw,20px);border-radius:20px;color:#eff6ff;
+ border:1px solid #365980;background:radial-gradient(ellipse at top right,#2457a055,transparent 70%),linear-gradient(130deg,#10294a,#081729)
+}
+details.md-season{display:block;padding-block:4px}
+.md-season summary{display:list-item;padding:.75rem 0;min-height:46px;font-weight:680;color:#d6ebff}
+.md-season small,.md-season h4{color:#baf257;font-weight:740;letter-spacing:.045em}
+.md-season p,.md-season h3{margin:0}
+.md-season p{color:#c1d8f7;line-height:1.4;font-size:.9rem}
+details.md-season p{margin:.55rem 0}
+.md-season label{display:flex;align-items:center;gap:.7rem;min-height:46px}
+.md-season input[type=checkbox]{flex:0 0 22px;width:22px;height:22px;margin:0;accent-color:#baf257}
+.md-season button{width:100%;white-space:normal;min-height:46px;line-height:1.3}
+.md-season [aria-label="Recent results"]{display:flex;flex-wrap:wrap;gap:6px}
+.md-season b[data-form]{background:#19375f;color:#d2e7ff;border:1px solid #436da0;border-radius:10px;min-width:1.9rem;padding:.4rem;text-align:center}
+.md-season b[data-form=W]{background:#163e43;color:#c8ff74;border-color:#578970}
+.md-season [role=status]:empty{display:none}

@@ -657,6 +657,10 @@ window.fetch=async(input,init)=>{
   if(owner!==navigationOwner||!manualScheduleFixture.captain)return Response.json({ok:false},{status:403})
   if(!revision||revision!==manualScheduleFixture.revision)return Response.json({ok:false},{status:409})
   const base={ok:true,owner,revision,roomId:chatRoomId,releaseScope:'first-party'}
+  if(init?.method==='POST'){
+   const {automatic}=JSON.parse(String(init.body))
+   if(automatic)return Response.json({...base,automatic:automatic.hours?{...automatic,stamp:chatRoomId}:{hours:[],changes:false,stamp:null}})
+  }
   const lineupVersion=url.searchParams.get('lineupVersion')
   if(lineupVersion){
    const lineup=manualPublishedLineup(),fixture=teamAssignmentReminderFixture

@@ -1,3 +1,4 @@
+import {openSharedTactics} from './shared-tactics-view'
 import type {SupabaseClient} from '@supabase/supabase-js'
 import {Browser} from './native-browser'
 import {Haptics,NotificationType} from '@capacitor/haptics'
@@ -19,6 +20,7 @@ export function openTeamCourtCheckIn(client:SupabaseClient,owner:string,room:Tea
   const label=dialog.querySelector('[data-kickoff]')
   if(label&&snapshot&&active())label.textContent=kickoff(snapshot.match)
  },30000)
+ let tactics:ReturnType<typeof openSharedTactics>|undefined
  let live:ReturnType<typeof mountMatchDay>|undefined
  const dialog=document.createElement('dialog')
  dialog.className='team-invite-dialog team-next-match-dialog team-match-planning-sheet'
@@ -27,8 +29,8 @@ export function openTeamCourtCheckIn(client:SupabaseClient,owner:string,room:Tea
  let snapshot:CourtCheckInSnapshot|null=null,pending:CourtCheckInChange|null=null
  let closed=false,busy=false,hidden=false,notice=''
  const active=()=>!closed&&current()
- const dispose=()=>{clearInterval(tick);live?.dispose();closed=true;document.removeEventListener('visibilitychange',visibility);dialog.remove()}
- const close=()=>{if(busy||live?.busy())return;dispose();onClose()}
+ const dispose=()=>{clearInterval(tick);tactics?.dispose();live?.dispose();closed=true;document.removeEventListener('visibilitychange',visibility);dialog.remove()}
+ const close=()=>{if(tactics?.isOpen()){tactics.dispose();return}if(busy||live?.busy())return;dispose();onClose()}
  const focus=(selector:string)=>dialog.querySelector<HTMLElement>(selector)?.focus({preventScroll:true})
  const focusResult=()=>{
   if(target&&snapshot?.arrivals.team&&focusCourtCheckIn(dialog,target.player))return
@@ -92,7 +94,7 @@ export function openTeamCourtCheckIn(client:SupabaseClient,owner:string,room:Tea
  function visibility(){
   if(!active())return
   if(document.visibilityState!=='visible'){hidden=true;return}
-  if(live)return
+  if(live||tactics?.isOpen())return
   if(hidden){hidden=false;if(!busy)void load()}
  }
  function render(){
@@ -108,6 +110,8 @@ export function openTeamCourtCheckIn(client:SupabaseClient,owner:string,room:Tea
    ${compose&&snapshot?.arrivals.own?.status==='running_late'?'<details class="md-eta"><summary>Share ETA in team chat</summary><div class="md-pair"><button type="button" class="secondary" data-eta="5">5 min</button><button type="button" class="secondary" data-eta="10">10 min</button><button type="button" class="secondary" data-eta="15">15 min</button><button type="button" class="secondary" data-eta="30">30 min</button></div></details>':''}
    <p role="status" tabindex="-1">${html(notice)}</p>
    <button type="button" class="secondary" data-reload ${busy?'disabled':''}>Reload check-ins</button></div>`
+  const board=snapshot?.lineup.tactics?.board,plan=dialog.querySelector<HTMLButtonElement>('[data-game-plan]')
+  if(plan&&board)plan.onclick=()=>{if(!busy&&active()&&!tactics?.isOpen())tactics=openSharedTactics(plan,active,async()=>board)}
   const warn=(text:string)=>{const out=dialog.querySelector('[role=status]');if(out)out.textContent=text}
   dialog.querySelectorAll<HTMLButtonElement>('[data-map],[data-tag-court],[data-team-note],[data-eta]').forEach(button=>{
    button.disabled=busy||!!pending

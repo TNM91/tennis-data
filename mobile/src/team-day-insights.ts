@@ -21,6 +21,7 @@ export function matchPass(snap:CourtCheckInSnapshot,owner:string,changed:boolean
  const {match,lineup}=snap
  const i=lineup.courts.findIndex(c=>c.players.includes(owner))
  const partner=lineup.courts[i]?.players.find(p=>p!==owner)
+ const board=lineup.tactics?.board
  const start=eventCalendarStart(match.date,match.time,match.timeZone)
  return `<section class="md-pass">
   <small>${i<0?'Team match':'Your match'} · <span data-kickoff>${kickoff(match)}</span></small>
@@ -29,6 +30,10 @@ export function matchPass(snap:CourtCheckInSnapshot,owner:string,changed:boolean
   ${i<0?'':`<strong>${courtLabels(lineup.courts)[i]}${partner?' · '+html(lineup.names[partner]):''}</strong>`}
   <p>${html(formatCalendarDay(match.date,false))} · ${start?html(start.toLocaleTimeString('en-US',{timeZone:match.timeZone,hour:'numeric',minute:'2-digit',timeZoneName:'short'})):'Time to be confirmed'}</p>
   ${match.facility.trim()?`<p>${html(match.facility)}</p>${/^(court|ct)\s*#?\d+$/i.test(match.facility.trim())?'':`<details><summary>Directions</summary><div class="md-pair"><button type="button" class="secondary" data-map="apple">Apple Maps</button><button type="button" class="secondary" data-map="google">Google Maps</button></div></details>`}`:'<p>Court to be confirmed</p>'}
+  ${i>=0?`<details class="md-plan"><summary>Game plan &amp; warm-up</summary>
+    ${board?`<strong>${html(board.name)}</strong><p>${html(board.focus)}</p><p>${html(board.note)}</p><button type="button" class="secondary" data-game-plan>View tactics board</button>`:''}
+    <p>${partner?'With your partner, agree on middle balls and serve signals. Warm up with six crosscourt returns each and four first volleys.':'Start with eight relaxed crosscourt shots per side. Add four deep returns and two serves to each box.'}</p>
+   </details>`:''}
  </section>`
 }
 

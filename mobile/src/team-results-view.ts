@@ -1,3 +1,5 @@
+import {Share as RecapShare} from '@capacitor/share'
+import {seasonPanel,weeklyRecap} from './team-season'
 import {recordInsights} from './team-day-insights'
 import {CapacitorHttp} from '@capacitor/core'
 import type {SupabaseClient} from '@supabase/supabase-js'
@@ -221,7 +223,7 @@ function teamResultsListHtml(owner:string,data:TeamResults,filter:ResultFilter,b
   <h3 id="team-scores-to-finish">Scores to finish</h3>
   <ul class="team-result-list" role="list" aria-labelledby="team-scores-to-finish">${unfinished.map(renderRow).join('')}</ul>
  </div>`:''}
- ${mine?recordInsights(data,owner):teamRecordHtml(data.record)}
+ ${mine?recordInsights(data,owner):teamRecordHtml(data.record)+seasonPanel(data)}
  ${history.length?`<ul class="team-result-list" role="list" aria-label="${mine?'Your recent courts':'Recent team matches'}">${history.map(renderRow).join('')}</ul>`:''}
  ${visible.length?'':mine?`<p>No confirmed courts for you in these matches.</p>${hasResults?'<p>Ask your captain to add your name to the court you played.</p>':''}`:'<p>No team results yet.</p>'}
  ${data.more?`<p>${mine?'Showing your courts from the 20 most recent matches.':'Showing the 20 most recent matches.'}</p>`:''}`
@@ -700,6 +702,16 @@ export function openTeamResults(client:SupabaseClient,owner:string,room:NativeTe
    ${!busy&&!edit?'<button type="button" class="secondary" data-result-load>Reload results</button>':''}
    <button type="button" class="secondary" data-result-close ${busy?'disabled':''}>Close</button>`
   dialog.querySelector<HTMLButtonElement>('[data-result-close]')!.onclick=close
+  const recap=dialog.querySelector<HTMLButtonElement>('[data-week-recap]')
+  if(recap)recap.onclick=async()=>{
+   if(!active()||busy||!data||!recap.isConnected)return
+   const text=weeklyRecap(data,room.teamName)
+   if(!text)return
+   recap.disabled=true
+   try{await RecapShare.share({title:'Team recap',text})}
+   catch{if(active()&&recap.isConnected)dialog.querySelector('[data-recap-status]')!.textContent='Recap not shared.'}
+   finally{recap.disabled=false}
+  }
   const plannedLineup=dialog.querySelector<HTMLDetailsElement>('[data-planned-lineup]')
   if(plannedLineup)plannedLineup.ontoggle=()=>{if(plannedLineup.isConnected)plannedLineupExpanded=plannedLineup.open}
   const message=dialog.querySelector<HTMLDetailsElement>('[data-question-message]')

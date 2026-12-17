@@ -56,6 +56,7 @@ function highlightDateDetails(event:CalendarOccurrence,now:Date){
 }
 type OpenCalendarHighlight=(button:HTMLButtonElement,event:CalendarOccurrence|undefined,onClose:(changed:boolean)=>void)=>void
 type CalendarHighlightShortcuts={
+ team?:(button:HTMLButtonElement,team:NonNullable<NativeCalendar['teamMatches']>[number],live:boolean)=>void
  replies?:{button:HTMLButtonElement;open:OpenCalendarHighlight}
  tournament?:{button:HTMLButtonElement;open:(button:HTMLButtonElement,entry:CalendarTournamentEntry,onClose:(changed:boolean)=>void)=>void}
  practice?:(button:HTMLButtonElement,practice:CalendarPractice,event:CalendarOccurrence)=>void
@@ -125,6 +126,20 @@ export function createCalendarHighlights(client:SupabaseClient,currentOwner:()=>
    const now=new Date()
    const incomplete=!calendar||calendar.warnings.length>0
    const events=calendar?calendarOccurrences(calendar):[]
+   host.querySelector('[data-lab-team]')?.remove()
+   if(shortcuts?.team&&calendar){
+    const upcoming=events.find(e=>e.source==='team'&&e.kind==='match'&&isCurrentCalendarOccurrence(e,calendar,now))
+    const team=upcoming&&calendar.teamMatches?.find(m=>m.roomId===upcoming.id)
+    if(team){
+     const strip=document.createElement('section')
+     strip.className='md-season';strip.dataset.labTeam=''
+     strip.innerHTML=`<small>Next team match</small><h3>${html(team.scope.teamName)} vs ${html(team.match.opponent)}</h3>
+      <p>${html(highlightDateDetails(upcoming,now))}</p>
+      <div class="md-pair"><button type="button" class="secondary">RSVP &amp; lineup</button><button type="button" class="secondary">Check-in &amp; scores</button></div>`
+     strip.querySelectorAll('button').forEach((b,i)=>b.onclick=()=>{if(active()&&b.isConnected)shortcuts.team?.(b,team,i===1)})
+     host.append(strip)
+    }
+   }
    completedPractice=practice?events.filter(item=>item.practiceCompletion?.state==='completed').sort((a,b)=>a.practiceCompletion?.state==='completed'&&b.practiceCompletion?.state==='completed'?b.practiceCompletion.completedAt.localeCompare(a.practiceCompletion.completedAt):0)[0]:undefined
    if(completedPractice){completedButton.textContent='Completed practice: '+completedPractice.title+' · View saved session';if(!completedButton.isConnected)host.append(completedButton)}
    else completedButton.remove()
@@ -247,7 +262,7 @@ export function createCalendarHighlights(client:SupabaseClient,currentOwner:()=>
   if(scorecardButton&&scorecard)scorecardButton.onclick=()=>{
    if(active()&&completedScorecard)scorecard(completedScorecard)
   }
-  if(linked)refresh()
+  if(linked||shortcuts?.team)refresh()
   return afterClose
  }
  const mountLesson=(button:HTMLButtonElement,owner:string,current:()=>boolean,open:OpenCalendarHighlight)=>{
