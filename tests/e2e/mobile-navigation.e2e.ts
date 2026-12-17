@@ -13880,3 +13880,88 @@ test('assessment navigation reviews both forms once before returning to Team res
  await expect(results.getByRole('button',{name:'Your courts',exact:true})).toHaveAttribute('aria-pressed','true')
  expect(await page.evaluate(()=>(window as unknown as LabContinuityWindow).personalMatchFixture.rows[0].score)).toBe(original)
 })
+
+test('Match Day prioritizes cover, confirms a private offer and updates the live tally',async({page},info)=>{
+ test.setTimeout(60000)
+ await openCaptainAssignmentFollowups(page,320,false)
+ await page.evaluate(()=>{
+  const f=window as unknown as {courtCheckInFixture:{enabled:boolean};dayData:unknown}
+  f.courtCheckInFixture.enabled=true
+  f.dayData={captain:true,draft:false,progress:[],requests:[{player:'22222222-2222-4222-8222-222222222222',
+   stamp:'77777777-7777-4777-8777-777777777788',pending:false}],reserves:[{name:'Morgan',id:'77777777-7777-4777-8777-777777777777'}]}
+ })
+ const trigger=page.locator('#chat-court-check-in')
+ if(!await trigger.isVisible())await page.locator('.chat-room-options > summary').click()
+ await trigger.click()
+ await page.locator('[data-open-day]').click()
+ const day=page.locator('.team-day')
+ await expect(day.locator('article').first()).toContainText('Singles 1')
+ await day.getByText('Find a substitute').click()
+ await day.getByText('Ask Morgan').click()
+ await day.getByText('Send private request').click()
+ await expect(day.getByText('Waiting for Morgan')).toBeVisible()
+ await day.getByText('Update court').click()
+ await day.getByText('Playing',{exact:true}).click()
+ await expect(day.locator('article[data-phase=playing]')).toHaveCount(1)
+ await day.getByText('Update court').click()
+ await day.getByLabel(/Final score/).fill('6-2, 6-4')
+ await day.getByText('Finish court').click()
+ await day.getByText('Save final score').click()
+ await expect(day.locator('.md-tally')).toContainText('1 of 2 courts remaining')
+ expect(await day.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true)
+ await day.screenshot({path:info.outputPath('match-day.png')})
+})
+
+test('Match Day verifies a current doubles result once and celebrates a straight-sets win',async({page})=>{
+ await useFirstPartyNavigation(page)
+ await page.setViewportSize({width:375,height:812})
+ await page.clock.setFixedTime(new Date(2026,10,12,12))
+ await page.goto(origin+'/?manual-team-schedule=1')
+ const nav=page.getByRole('navigation',{name:'Main navigation'})
+ await nav.getByRole('button',{name:/^Explore/}).click()
+ await page.evaluate(()=>{
+  const {teamResultFixture}=window as unknown as {teamResultFixture:TeamResultEntry}
+  const owner={id:'11111111-1111-4111-8111-111111111111',name:'Alex'}
+  const partner={id:'55555555-5555-4555-8555-555555555555',name:'Casey'}
+  teamResultFixture.score={revision:'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',won:1,lost:0,
+    courtScores:['6-3, 6-4'],courtPlayers:[[owner,partner]]}
+ })
+ await nav.getByRole('button',{name:'My Lab',exact:true}).click()
+ const card=page.getByRole('button',{name:'Open team court scorecard vs Topspin Club',exact:true})
+ await expect(card).toContainText('Verify your score')
+ await card.click()
+ await page.getByText('Verify & save doubles',{exact:true}).click()
+ const saved=page.getByRole('article',{name:'Saved scorecard',exact:true})
+ await expect(saved).toContainText('Straight-sets win')
+ await saved.getByRole('button',{name:'Back to match log',exact:true}).click()
+ await expect(card).toContainText('Saved')
+ await card.click()
+ await expect(saved).toContainText('6-3, 6-4')
+ expect(await page.evaluate(()=>(window as unknown as typeof import('../fixtures/mobile-personal-matches')).personalMatchFixture.writtenIds)).toHaveLength(1)
+})
+
+test('Match Day opens a private substitute invitation from Updates and returns to Your court after acceptance',async({page})=>{
+ test.setTimeout(45000)
+ await openCaptainAssignmentFollowups(page,390,false)
+ await page.evaluate(()=>{
+  const f=window as unknown as {manualScheduleFixture:{captain:boolean};courtCheckInFixture:{enabled:boolean};dayData:unknown;
+    firstPartyUpdatesFixture:{matchReminders:Record<string,unknown>[]}}
+  const player='22222222-2222-4222-8222-222222222222',room='33333333-3333-4333-8333-333333333333'
+  const params=new URLSearchParams({team:'Baseline Aces',league:'City League',flight:'4.0',room,
+    checkIn:'dddddddd-dddd-4ddd-8ddd-dddddddddddd',lineupVersion:'55555555-5555-4555-8555-555555555555',player,cover:'1'})
+  f.manualScheduleFixture.captain=false
+  f.courtCheckInFixture.enabled=true
+  f.dayData={captain:false,draft:false,progress:[],requests:[{player,stamp:'77777777-7777-4777-8777-777777777788',pending:true,offered:true}],reserves:[]}
+  f.firstPartyUpdatesFixture.matchReminders.push({id:'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaa12',recipient_profile_id:'11111111-1111-4111-8111-111111111111',
+   notification_type:'schedule',title:'Can you cover Court 2?',body:'Review privately.',href:'/team-room?'+params,
+   conversation_id:room,schedule_event_id:null,read_at:null,created_at:'2030-06-09T18:00:00Z'})
+ })
+ await page.locator('#all-team-chats').click()
+ await page.getByRole('button',{name:/^Updates/}).click()
+ await page.getByRole('button',{name:'Review substitution',exact:true}).click()
+ const board=page.locator('.team-day')
+ await expect(board.locator('article').first()).toContainText('Singles 1')
+ await expect(board.getByText('Update court')).toHaveCount(0)
+ await board.getByRole('button',{name:'Accept & join lineup'}).click()
+ await expect(page.locator('.team-own-court')).toContainText('Singles 1')
+})

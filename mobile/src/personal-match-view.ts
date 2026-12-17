@@ -262,8 +262,8 @@ export function mountPersonalMatchLog(host: HTMLElement, client: SupabaseClient,
         if (index > 0) earlierToReview++
       }
       const label = button.querySelector<HTMLElement>('[data-team-court-status]')!
-      label.hidden = !saved
-      label.textContent = needsReview ? 'Review team score' : saved ? 'Saved' : ''
+      label.hidden = !savedTeamScores.has(card.calendarMatchId)
+      label.textContent = needsReview ? 'Review team score' : saved ? 'Saved' : 'Verify your score'
       label.toggleAttribute('data-needs-review', needsReview)
     }
     const earlier = teamScoresHost.querySelector<HTMLElement>('[data-earlier-score-review]')
@@ -438,6 +438,8 @@ export function mountPersonalMatchLog(host: HTMLElement, client: SupabaseClient,
       ${match.chat_hit_id ? '<p>From your hitting plan</p>' : ''}
       ${match.calendar_match_id ? `<p>${isTeamResultScorecardKey(match.calendar_match_id)?'From your team result':'From your TenAceIQ calendar'}</p>` : ''}
       ${scorecardResultHtml(match.score, match.outcome, postedScore ? 'Your saved score' : 'Score')}
+      ${teamScore&&!postedScore&&match.outcome==='Won'&&isTeamResultScorecardKey(match.calendar_match_id)&&inferTiqBestOfThreeWinner(match.score)==='A'?
+        '<p class="md-milestone">'+(match.score.trim().split(/[,\s]+/).filter(Boolean).length===2?'Straight-sets win':'Court victory')+'</p>':''}
       ${postedScore ? `<section class="lab-team-score-review" aria-labelledby="lab-team-score-title">
         <h4 id="lab-team-score-title">Team score</h4>
         <p><strong>${html(postedScore.score)}</strong> · ${postedScore.outcome}</p>
@@ -589,10 +591,46 @@ export function mountPersonalMatchLog(host: HTMLElement, client: SupabaseClient,
       <p>${html(matchDate(seed.date))}${seed.format ? ' · ' + formatName(seed.format) : ''}</p>
       <div class="lab-team-score-review lab-posted-court-score" role="group" aria-label="Court score"><strong>${html(score)}</strong>
         <span class="${outcome === 'Won' ? 'result-won' : 'result-lost'}">${outcome}</span></div>
-      <button type="button" data-review-posted-court>Review and save</button>
+      <p>Verify your result to add it to your private history and recent form in TiQ.</p>
+      ${seed.format==='doubles'?'<button type="button" data-verify-court>Verify &amp; save doubles</button>':'<button type="button" data-verify-court>Verify &amp; save as singles</button>'}
+      <button type="button" class="secondary" data-review-posted-court>Review and save</button>
+      <p role="status" data-verify-feedback></p>
       <button type="button" class="secondary" data-close-scorecard>Back to match log</button>
     </article>`
     editor.querySelector<HTMLElement>('h3')!.focus()
+    const verify=editor.querySelector<HTMLButtonElement>('[data-verify-court]')
+    if(verify)verify.onclick=async()=>{
+      if(!active()||writing||reading||!verify.isConnected)return
+      const feedback=editor.querySelector<HTMLElement>('[data-verify-feedback]')!
+      const controls=editor.querySelectorAll<HTMLButtonElement>('button')
+      setWriting(true)
+      controls.forEach(control=>control.disabled=true)
+      feedback.textContent='Checking the latest result…'
+      let saved:PersonalMatch|undefined
+      try{
+        const {teamCards:latest}=await loadCaptainScorecards(client,owner,active)
+        if(!active()||!verify.isConnected)return
+        const card=latest?.find(c=>c.calendarMatchId===seed.calendarMatchId)
+        if(!card||card.teamCourt!==teamCourt||card.date!==seed.date||card.opponent!==seed.opponent||
+           card.format!==seed.format||teamScoreDiffers({score,outcome},card)){
+          feedback.textContent='Couldn’t verify this result. Return to the match log and reopen the latest score.'
+          if(latest)paintTeamScorecards(latest)
+          return
+        }
+        const fields=new FormData()
+        for(const [key,value] of Object.entries({match_date:card.date,format:seed.format??'singles',opponent:card.opponent,score,outcome}))fields.set(key,value)
+        saved=await savePersonalMatch(client,owner,personalMatchDraft(fields,null,card),active)
+      }catch{
+        if(active())feedback.textContent='Save unconfirmed. Reopen this court to check your history.'
+      }finally{
+        setWriting(false)
+        controls.forEach(control=>control.disabled=false)
+      }
+      if(!active()||!saved)return
+      rememberTeamScore(saved.calendar_match_id,saved)
+      showScorecard(saved)
+      void readHistory(false,'Scorecard saved.')
+    }
     editor.querySelector<HTMLButtonElement>('[data-review-posted-court]')!.onclick = () => showEditor(null, seed)
     editor.querySelector<HTMLButtonElement>('[data-close-scorecard]')!.onclick = () => {
       closeEditor()

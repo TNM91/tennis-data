@@ -751,6 +751,22 @@ window.fetch=async(input,init)=>{
     chatSafetyFixture.blocked=action.action==='block_chat_member'
     return Response.json(base)
    }
+   if(action.action==='match_day'){
+    const {revision,lineupVersion,change}=action
+    const f=window as unknown as {dayData:import('../../lib/team-match-day').MatchDay}
+    const day=f.dayData
+    if(change.kind==='stage')day.progress=[...day.progress.filter(p=>p.court!==change.court),{...change,stamp:crypto.randomUUID(),won:change.score?true:null}]
+    if(change.kind==='offer')Object.assign(day.requests[0],{pending:true,name:'Morgan'})
+    if(change.kind==='accept'){
+     const plan=manualPublishedLineup()!
+     plan.courts[change.court-1].players=[owner]
+     Object.assign(plan.names,{[owner]:'You'})
+     Reflect.deleteProperty(plan.names,change.player)
+     plan.version=crypto.randomUUID()
+     return Response.json({...base,revision,lineupVersion,roomId:chatRoomId,accepted:true})
+    }
+    return Response.json({...base,roomId:chatRoomId,revision,lineupVersion,day})
+   }
    if(action.action==='check_in_match'){
     const fixture=manualScheduleFixture,shared=manualPublishedLineup(),prior=courtCheckInFixture.arrivals[owner]
     if(!courtCheckInFixture.enabled||!fixture.nextMatch||!shared||!Object.hasOwn(shared.names,owner)||

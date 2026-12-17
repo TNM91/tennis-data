@@ -117,7 +117,7 @@ export function updateAction(row:InternalNotification):UpdateAction|null{
     if(u.protocol!=='https:'||!['www.tenaceiq.com','tenaceiq.com'].includes(u.hostname)||u.username||u.password||u.port)return null
     if(row.notificationType==='schedule'){
       const checkIn=firstPartyBuild&&!row.scheduleEventId?readCourtCheckInLink(u):null
-      if(checkIn&&checkIn.roomId===row.conversationId)return {kind:'court-check-in',...checkIn,label:'Open court check-in'}
+      if(checkIn&&checkIn.roomId===row.conversationId)return {kind:'court-check-in',...checkIn,label:checkIn.target.cover?'Review substitution':'Open court check-in'}
       const matchReminder=firstPartyBuild&&u.pathname==='/team-room'&&!u.hash&&!row.scheduleEventId&&
         updateId(row.conversationId)?matchReminderScope(u.searchParams):null
       if(matchReminder)return {kind:'match-reminder',roomId:row.conversationId,...matchReminder,

@@ -1,0 +1,188 @@
+import {CapacitorHttp} from '@capacitor/core'
+import type {SupabaseClient} from '@supabase/supabase-js'
+import type {CourtCheckInSnapshot} from '../../lib/native-team-court-check-in'
+import {dayTotals,phases,type DayAction,type MatchDay} from '../../lib/team-match-day'
+import {readTeamCourtScore} from '../../lib/team-results-contract'
+import {courtLabels} from './team-match-lineup'
+import {firstPartyTeamRooms,matchesTeamReleaseScope} from './first-party-team-transport'
+import type {TeamMatchRoom} from './team-room-data'
+import {html} from './html'
+import './team-match-day.css'
+
+async function request(client:SupabaseClient,owner:string,room:TeamMatchRoom,snapshot:CourtCheckInSnapshot,change:DayAction,active:()=>boolean){
+ const {data,error}=await client.auth.getSession()
+ if(error||data.session?.user.id!==owner||!active())throw Error()
+ const {teamName,leagueName,flight}=room
+ const revision=snapshot.revision,lineupVersion=snapshot.lineup.version
+ const response=await CapacitorHttp.post({url:firstPartyTeamRooms,responseType:'json',disableRedirects:true,connectTimeout:12000,readTimeout:15000,
+  headers:{Authorization:'Bearer '+data.session.access_token,'Content-Type':'application/json'},
+  data:{action:'match_day',teamName,leagueName,flight,roomId:room.id,revision,lineupVersion,change}})
+ if(response.status===409)return {conflict:true} as const
+ const row=response.data
+ if(response.status!==200||!row?.ok||!matchesTeamReleaseScope(row,owner)||row.roomId!==room.id||row.revision!==revision||
+    row.lineupVersion!==lineupVersion||!active())throw Error()
+ if(change.kind==='accept'&&row.accepted===true)return {accepted:true} as const
+ if((change.kind==='post'||change.kind==='read')&&row.posted===true)return {posted:true} as const
+ const day:MatchDay=row.day
+ if(!day||!Array.isArray(day.progress)||!Array.isArray(day.requests)||!Array.isArray(day.reserves)||typeof day.captain!=='boolean')throw Error()
+ return {day} as const
+}
+
+export function mountMatchDay(host:HTMLElement,client:SupabaseClient,owner:string,room:TeamMatchRoom,snap:CourtCheckInSnapshot,
+ current:()=>boolean,back:()=>void,results?:()=>void,target?:string){
+ const {lineup,match}=snap,labels=courtLabels(lineup.courts)
+ let day:MatchDay|undefined,busy=false,closed=false,notice='',timer=0,budget=10
+ const active=()=>!closed&&current()&&host.isConnected
+ const dispose=()=>{closed=true;clearTimeout(timer)}
+ const focus=()=>host.querySelector<HTMLElement>('[role=status]')?.focus({preventScroll:true})
+ const btn=(action:string,label:string,primary=false)=>`<button type="button" class="${primary?'':'secondary'}" data-day="${html(action)}">${html(label)}</button>`
+ const ask=(label:string,detail:string,change:DayAction)=>{
+  clearTimeout(timer)
+  const box=host.querySelector<HTMLElement>('[data-confirm]')!
+  box.innerHTML=`<p>${html(detail)}</p>${btn('confirm',label,true)}${btn('dismiss','Go back')}`
+  const confirm=box.querySelector<HTMLButtonElement>('button')!
+  confirm.onclick=()=>{if(active()&&confirm.isConnected)void sync(change)}
+  confirm.focus()
+ }
+ function schedule(){
+  clearTimeout(timer)
+  if(budget>0&&active())timer=window.setTimeout(()=>{
+   if(!active())return
+   if(document.hidden||host.querySelector('details[open], [data-confirm] button')){schedule();return}
+   budget--;void sync({kind:'read'},true)
+  },60000)
+ }
+ async function sync(change:DayAction,quiet=false){
+  if(!active()||busy)return
+  busy=true;clearTimeout(timer)
+  const state=host.querySelector<HTMLElement>('[role=status]')
+  if(!quiet&&state)state.textContent=change.kind==='read'?'Loading Match Day…':'Saving…'
+  if(!quiet)host.querySelectorAll<HTMLButtonElement>('button').forEach(b=>b.disabled=true)
+  try{
+   const result=await request(client,owner,room,snap,change,active)
+   if(!active())return
+   if(result.accepted){back();return}
+   if(result.posted){
+    host.innerHTML=`<h3 tabindex="-1">Result posted</h3><p>Players can review their courts in My Lab.</p>${results?btn('results',day?.captain?'Review & share recap':'Review team result',true):''}${btn('back','Close Match Day')}`
+    day=undefined;host.querySelector('h3')?.focus();return
+   }
+   if(result.conflict){
+    day=undefined;notice='Details changed or this action is no longer available. Reload the lineup before continuing.'
+   }else{
+    if(quiet&&host.querySelector('details[open], [data-confirm] button')){schedule();return}
+    const unchanged=quiet&&JSON.stringify(day)===JSON.stringify(result.day)
+    day=result.day
+    if(unchanged&&budget>0){
+     const time=host.querySelector('time')
+     if(time)time.textContent=new Date().toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})
+     schedule();return
+    }
+    notice=change.kind==='withdraw'?'Marked Out · Your captain can find cover.':change.kind==='return'?'You’re back in the lineup.':change.kind==='offer'?'Private request sent.':
+     change.kind==='decline'?'Request declined.':change.kind==='cancel'?'Request cancelled.':change.kind==='stage'?'Court updated.':
+     target&&!day.requests.some(r=>r.player===target)?'This request is no longer active.':''
+    schedule()
+   }
+  }catch{
+   if(!active())return
+   day=undefined;notice='Couldn’t confirm the latest match. Reload before trying again.'
+  }finally{
+   busy=false
+  }
+  if(!active())return
+  render()
+  if(!quiet){
+   const row=target?host.querySelector<HTMLElement>('[data-focus-court]'):null
+   if(row){row.focus();row.scrollIntoView({block:'nearest'})}else focus()
+  }
+ }
+ function render(){
+  const summary=`<div class="md-tools">${btn('back','Check-in')}${btn('reload','Refresh')}</div>
+   <p role="status" tabindex="-1">${html(notice)}</p><div data-confirm></div>`
+  host.innerHTML=summary
+  if(!day)return
+  const {won,lost,remaining}=dayTotals(day,labels.length)
+  const cap=day.captain
+  const rows=lineup.courts.map(({players},i)=>{
+   const n=i+1,record=day!.progress.find(p=>p.court===n),phase=record?.phase
+   const requests=day!.requests.filter(r=>players.includes(r.player))
+   const relevant=players.includes(owner)||requests.some(r=>r.offered)
+   const problem=!!requests.length
+   const controls=players.map(player=>{
+    const r=requests.find(row=>row.player===player)
+    if(!r)return owner===player&&phase!=='playing'&&phase!=='finished'?btn('withdraw/'+n,'I can’t play'):''
+    const name=html(lineup.names[player])
+    return `<div class="md-cover"><strong>${r.offered?'Can you cover this court?':name+' · Out'}</strong>
+     ${r.offered?btn('accept/'+n+'/'+player,'Accept & join lineup',true)+btn('decline/'+n+'/'+player,'Decline'):''}
+     ${cap?(r.pending?`<p>Waiting for ${html(r.name??'a teammate')}</p>${btn('cancel/'+n+'/'+player,'Cancel request')}`:
+       day!.draft?'<p>Resolve the private lineup draft before requesting cover.</p>':
+       day!.reserves.length?`<details><summary>Find a substitute</summary><p>Available · Not assigned</p>${day!.reserves.map(m=>btn('offer/'+n+'/'+player+'/'+m.id,'Ask '+m.name)).join('')}</details>`:
+       '<p>No unassigned teammates marked In can receive requests.</p>'):''}
+     ${player===owner?btn('return/'+n+'/'+player,'I can play again'):''}</div>`
+   }).join('')
+   return {order:problem?0:relevant?1:phase==='finished'?3:2,markup:`<article data-phase="${phase??'waiting'}" tabindex="-1" ${target&&players.includes(target)?'data-focus-court':''}>
+    <header><strong>${labels[i]}</strong><span>${problem?'Cover needed':phase?phases[phase]:'Not started'}</span></header>
+    <p>${players.filter(id=>!requests.some(r=>r.player===id&&!r.offered)).map(id=>html(id===owner?'You':lineup.names[id])).join(' &amp; ')}</p>
+    ${record?.score?`<b>${record.won?'Won':'Lost'} · ${html(record.score)}</b>`:''}${controls}
+    ${cap&&problem?btn('defaultLoss/'+n,'Default this court'):''}
+    ${cap&&!problem?`<details><summary>${record?.score?'Correct court':'Update court'}</summary>
+      <div class="md-actions">${(['ready','warming','playing'] as const).filter(s=>s!==phase).map(s=>btn(s+'/'+n,phases[s])).join('')}</div>
+      <form data-final="${n}"><label>Final score · our team first<input required maxlength="64" value="${html(record?.score??'')}" placeholder="6-4, 7-5"></label>
+      <button type="submit">Finish court</button></form><details><summary>Record a default</summary>${btn('defaultWin/'+n,'Won by default')}${btn('defaultLoss/'+n,'Lost by default')}</details></details>`:''}
+    </article>`}
+  }).sort((a,b)=>a.order-b.order)
+  host.insertAdjacentHTML('beforeend',`<section class="md-tally"><small>${remaining?'MATCH DAY':won>lost?'TEAM VICTORY':won===lost?'MATCH TIED':'ALL COURTS IN'}</small>
+   <h3>${html(room.teamName)} <span>vs ${html(match.opponent)}</span></h3>
+   <strong>${won} <span>–</span> ${lost}</strong><p>${remaining} of ${labels.length} courts remaining</p>
+   <div aria-hidden="true">${lineup.courts.map((_,i)=>{const p=day!.progress.find(x=>x.court===i+1);return `<i class="${p?.won===true?'win':p?.won===false?'loss':''}"></i>`}).join('')}</div>
+   </section><small>${budget?'Updated':'Tap Refresh · Last update'} <time>${html(new Date().toLocaleTimeString([],{hour:'numeric',minute:'2-digit'}))}</time></small>
+   ${cap&&day.draft?'<p>Resolve your private lineup draft before posting.</p>':''}
+   ${cap&&!remaining&&!day.draft?btn('post','Review team result',true):''}${rows.map(r=>r.markup).join('')}`)
+ }
+ host.onsubmit=e=>{
+  e.preventDefault()
+  if(!active()||!day||busy)return
+  const form=e.target as HTMLFormElement,court=Number(form.dataset.final),input=form.querySelector('input')!
+  const result=readTeamCourtScore(input.value)
+  input.setCustomValidity(result?'':'Enter a complete score, like 6-4, 7-5.')
+  input.oninput=()=>input.setCustomValidity('')
+  if(!result){input.reportValidity();return}
+  const expected=day.progress.find(p=>p.court===court)?.stamp??null
+  ask('Save final score',labels[court-1]+' · '+(result.won?'Won':'Lost')+' · '+result.score,{kind:'stage',court,expected,phase:'finished',score:result.score})
+ }
+ host.onclick=e=>{
+  const button=(e.target as Element).closest<HTMLButtonElement>('[data-day]')
+  if(!active()||!button||busy)return
+  const [kind,num,player,reserve]=button.dataset.day!.split('/'),court=Number(num)
+  if(kind==='back'){back();return}
+  if(kind==='results'){results?.();return}
+  if(kind==='reload'){budget=10;void sync({kind:'read'});return}
+  if(!day)return
+  if(kind==='dismiss'){render();schedule();return}
+  const label=labels[court-1],expected=day.progress.find(p=>p.court===court)?.stamp??null
+  if(kind==='post'){
+   const {won,lost,scores}=dayTotals(day,labels.length)
+   ask('Post team result',`${won}–${lost} vs ${match.opponent} · `+scores.map((s,i)=>labels[i]+' '+s).join(' · ')+'. This closes the live match.',{kind,scores});return
+  }
+  if(kind==='defaultWin'||kind==='defaultLoss'){
+   const won=kind==='defaultWin'
+   ask('Confirm default',label+' · '+(won?'Won':'Lost')+' by default. Pending requests will close. No player scores will be recorded.',
+    {kind:'stage',court,expected,phase:'finished',score:won?'W-DEFAULT':'L-DEFAULT'});return
+  }
+  if(kind==='withdraw'){ask('Mark me out',label+' · Your captain will see that you need a substitute.',{kind,court,player:owner,expected:null});return}
+  if(kind==='warming'||kind==='playing'||kind==='ready'){
+   const change:DayAction={kind:'stage' as const,court,expected,phase:kind}
+   if(day.progress.find(p=>p.court===court)?.score)ask('Reopen court','This removes the final score for '+label+'.',change)
+   else void sync(change)
+   return
+  }
+  const r=day.requests.find(m=>m.player===player)
+  if(r&&kind==='return'){ask('Mark me in','Keep your place on '+label+' and cancel any pending request.',{kind,player,court,expected:r.stamp});return}
+  if(r&&(kind==='offer'||kind==='cancel'||kind==='accept'||kind==='decline')){
+   const action:DayAction={kind,court,expected:r.stamp,player,reserve}
+   if(kind==='offer')ask('Send private request',label+' · If '+day.reserves.find(x=>x.id===reserve)?.name+' accepts, the lineup updates automatically.',action)
+   else void sync(action)
+  }
+ }
+ render();void sync({kind:'read'})
+ return {dispose,busy:()=>busy}
+}

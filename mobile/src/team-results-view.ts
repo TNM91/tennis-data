@@ -200,6 +200,7 @@ function teamResultsListHtml(data:TeamResults,filter:ResultFilter,busy:boolean,c
   const unassigned=data.canEdit&&!mine?unassignedResultCourts(score):0
   return `<li class="team-invite-preview" data-result-fixture="${fixtureId}" tabindex="-1">${teamNextMatchHtml(match)}
    ${score?`<p class="team-result-tally">Team · <strong>${score.won}–${score.lost}</strong> · ${resultLabels[teamResultOutcome(score)]}</p>`:'<p class="team-result-pending">Score pending</p>'}
+   ${score&&score.won>score.lost?'<p class="md-milestone">'+(score.lost===0&&score.won>1?'Clean sweep':'Team victory')+'</p>':''}
    ${court?personalCourtHtml(entry,court):''}
    ${mine?'':courtScoreList(score?.courtScores,score?.courtPlayers)}
    ${unassigned?`<p class="team-result-assignment-note">${unassigned} played ${unassigned===1?'court needs':'courts need'} players</p>`:''}
