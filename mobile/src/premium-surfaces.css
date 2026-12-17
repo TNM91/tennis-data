@@ -5543,6 +5543,13 @@ body.native-chat-conversation .chat-room-options-panel {
  .competitions-dialog .competition-directory-heading h2 {
   font-size:clamp(1rem,6.8vw,1.875rem);
  }
+ /* At accessibility sizes give the title the full row and keep it legible over the photo. */
+ @container (max-width:11rem) {
+  .competitions-dialog .competition-directory-heading {
+   padding-inline-end:0;background:linear-gradient(90deg,#031427 45%,#031427dc 82%,transparent);
+  }
+  .competitions-dialog .competition-directory-heading h2 { font-size:min(1rem,13cqi); }
+ }
  .competitions-dialog .competition-directory-heading>span { display:none; }
  .training-dialog:is(.training-catalog-screen,.training-inbox-screen)>.training-inbox-header {
   background:linear-gradient(to left,#031427 80px,transparent 114px),
