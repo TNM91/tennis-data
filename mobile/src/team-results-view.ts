@@ -225,7 +225,7 @@ function teamResultsListHtml(owner:string,data:TeamResults,filter:ResultFilter,b
  </div>`:''}
  ${mine?recordInsights(data,owner):teamRecordHtml(data.record)+seasonPanel(data)}
  ${history.length?`<ul class="team-result-list" role="list" aria-label="${mine?'Your recent courts':'Recent team matches'}">${history.map(renderRow).join('')}</ul>`:''}
- ${visible.length?'':mine?`<p>No confirmed courts for you in these matches.</p>${hasResults?'<p>Ask your captain to add your name to the court you played.</p>':''}`:'<p>No team results yet.</p>'}
+ ${visible.length?'':mine?`<p>No confirmed courts for you in these matches.</p>${hasResults?'<p>Ask your captain to add your name to the court you played.</p>':''}`:'<div class="md-empty"><strong>No team results yet.</strong><p>'+(data.canEdit?'Post a team score to start tracking form. Add players to see doubles records and rotation.':'Your team’s record will appear when a captain posts a result.')+'</p></div>'}
  ${data.more?`<p>${mine?'Showing your courts from the 20 most recent matches.':'Showing the 20 most recent matches.'}</p>`:''}`
 }
 
@@ -647,7 +647,7 @@ export function openTeamResults(client:SupabaseClient,owner:string,room:NativeTe
   const currentCourt=question&&questioned&&readTeamCourtScore(questioned.score?.courtScores?.[question.court-1])
   const questionMessage=question?.message?`<details class="team-result-court-list" data-question-message ${questionMessageExpanded?'open':''}><summary>Message details</summary><p class="chat-message-text">${html(question.message)}</p></details>`:''
   const unassigned=wrapUp?unassignedResultCourts(wrapUp.score):0
-  const status=`<p role="status" tabindex="-1" data-invite-feedback>${html(notice)}</p>`
+  const status=`<p role="status" tabindex="-1" data-invite-feedback ${busy&&!data?'class="md-loading"':''}>${html(notice)}</p>`
   const chatStatus=fromChat&&!question&&!wrapUp&&!edit&&!pending&&Boolean(notice)
   dialog.innerHTML=`<header class="team-invite-heading team-results-heading"><span class="team-results-symbol" aria-hidden="true">${websiteUi.icons.tournaments}</span><div><span class="team-results-eyebrow">MATCH DAY</span><h2 tabindex="-1">Team results</h2></div></header>
    <div class="team-results-context"><strong>${html(room.teamName)}</strong><span>${html(teamLeagueLabel(room))}${room.flight?' · '+html(room.flight):''}</span></div>

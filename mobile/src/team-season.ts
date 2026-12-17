@@ -6,12 +6,19 @@ import {courtLabels,lineupNames} from './team-match-lineup'
 
 export function seasonStats(data:TeamResults){
  const starts=new Map<string,number>(),pairs=new Map<string,{ids:string[];wins:number;played:number}>()
+ const outcomes=new Map<string,boolean[]>(),players=new Map<string,string>()
  const rows=data.entries.filter(e=>e.score).sort((a,b)=>b.match.date.localeCompare(a.match.date))
- for(const {score} of rows)score?.courtPlayers?.forEach((players,i)=>{
+ for(const {score} of rows)score?.courtPlayers?.forEach((members,i)=>{
   const result=readTeamCourtScore(score.courtScores?.[i])
   if(!result||result.defaulted)return
-  const ids=players.flatMap(p=>p.id?[p.id]:[]).sort()
-  for(const id of ids)starts.set(id,(starts.get(id)??0)+1)
+  for(const p of members)if(p.id&&!players.has(p.id))players.set(p.id,p.name)
+  const ids=members.flatMap(p=>p.id?[p.id]:[]).sort()
+  for(const id of ids){
+   starts.set(id,(starts.get(id)??0)+1)
+   const history=outcomes.get(id)??[]
+   history.push(result.won)
+   outcomes.set(id,history)
+  }
   if(ids.length!==2)return
   const key=ids.join('/'),pair=pairs.get(key)??{ids,played:0,wins:0}
   pair.played++
@@ -21,17 +28,39 @@ export function seasonStats(data:TeamResults){
  const form=rows.map(({score})=>score!.won>score!.lost?'W':score!.won===score!.lost?'T':'L')
  const streak=form.indexOf('L')===-1&&!form.includes('T')?form.length:form.findIndex(x=>x!=='W')
  const sweeps=rows.filter(e=>e.score!.won>0&&!e.score!.lost).length
- return {starts,pairs:[...pairs.values()].sort((a,b)=>b.wins-a.wins||b.played-a.played),form,streak,sweeps,rows}
+ const gains=[...outcomes].flatMap(([id,history])=>{
+  if(history.length<6)return []
+  const recent=history.slice(0,3).filter(Boolean).length,prior=history.slice(3,6).filter(Boolean).length
+  return recent>prior?[{id,recent,prior,gain:recent-prior}]:[]
+ }).sort((a,b)=>b.gain-a.gain)
+ const improved=gains.filter(g=>g.gain===gains[0].gain)
+ return {starts,players,improved,pairs:[...pairs.values()].sort((a,b)=>b.wins-a.wins||b.played-a.played),form,streak,sweeps,rows}
 }
 
 export function seasonPanel(data:TeamResults){
- const {form,streak,sweeps}=seasonStats(data)
+ const {form,streak,sweeps,pairs,starts,players,improved}=seasonStats(data)
+ const names=lineupNames([...players].map(([id,name])=>({id,name})))
+ const name=(id:string)=>html(names.get(id)??'Player')
+ const leaders=pairs.slice(0,5)
+ const rotation=[...starts].sort((a,b)=>a[1]-b[1])
+ const peak=rotation.at(-1)?.[1]??1
+ const dashboard=data.canEdit&&rotation.length?`<details class="md-stats"><summary>Partnerships &amp; rotation</summary>
+  <p>${data.more?'Loaded results only':'Posted results'} · Named players only. Defaults excluded.</p>
+  ${leaders.length?`<h4>Doubles · most wins</h4><ol>${leaders.map(pair=>`<li><span>${pair.ids.map(name).join(' &amp; ')}</span><b>${pair.wins}W · ${pair.played-pair.wins}L</b></li>`).join('')}</ol>`:'<p>Record both doubles players to track partnerships.</p>'}
+  <h4>Starts · fewest first</h4>
+  ${rotation.map(([id,n])=>`<div class="md-starts"><span>${name(id)}</span><meter min="0" max="${peak}" value="${n}" aria-label="${name(id)} starts"></meter><b>${n}</b></div>`).join('')}
+  <h4>Most improved · court wins</h4>
+  ${improved.map(g=>`<p>${name(g.id)} · ${g.prior} of 3 → ${g.recent} of 3</p>`).join('')}
+  <p>${improved.length?'Last three starts compared with the previous three.':rotation.some(([,n])=>n>=6)?'No increase over the previous three starts.':'Players need six recorded starts for a comparison.'}</p>
+ </details>`:''
+
  if(!form.length)return ''
  return `<section class="md-season"><div class="md-art"><img src="./brand/tennis/results-v1.webp" alt=""><small>${data.more?'Recent form · loaded matches':'Team form'} · latest first</small></div>
   <div aria-label="Recent results">${form.slice(0,6).map(r=>`<b data-form="${r}" aria-label="${r==='W'?'Win':r==='L'?'Loss':'Tie'}">${r}</b>`).join('')}</div>
   ${streak>=2?`<strong>${streak}-match winning streak</strong>`:''}
   ${sweeps?`<p>Clean sweep · ${sweeps} ${sweeps===1?'match':'matches'}</p>`:''}
   ${data.record?.wins&&data.record.wins>=5?`<p>Team milestone · ${Math.floor(data.record.wins/5)*5} wins</p>`:''}
+  ${dashboard}
   <button type="button" class="secondary" data-week-recap>Share weekly recap</button><p data-recap-status aria-live="polite" aria-atomic="true"></p></section>`
 }
 

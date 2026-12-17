@@ -33,7 +33,7 @@ export function leagueParticipantsViewHtml(d:OfficeDetail,filters:LeagueListFilt
 }
 export function leagueStandingsViewHtml(d:OfficeDetail,filters:LeagueListFilters=emptyLeagueListFilters()){
  if(d.playerStandings){
-  const heading='<h3 tabindex="-1">Player standings</h3>'
+  const heading='<h3 class="md-podium" tabindex="-1">Player standings</h3>'
   const query=normalized(filters.query)
   const rows=d.playerStandings.map((row,index)=>({row,position:index+1})).filter(({row})=>!query||normalized(row.name).includes(query))
   const finder=competitionFiltersHtml('standings',finderHtml(false,filters,false),Number(Boolean(query)))
@@ -48,7 +48,7 @@ export function leagueStandingsViewHtml(d:OfficeDetail,filters:LeagueListFilters
    (standings?'<ol class="competition-standings league-standings" role="list">'+standings+'</ol>':
     d.playerStandings.length?emptyHtml(d.playerStandings.length,'players'):'')
  }
- const heading='<h3 tabindex="-1">'+(d.league.format==='individual'?'Player standings':'Team standings')+'</h3>'
+ const heading='<h3 class="md-podium" tabindex="-1">'+(d.league.format==='individual'?'Player standings':'Team standings')+'</h3>'
  if(d.league.format==='individual')return heading+competitionEmptyHtml({icon:'leagues',title:'Review player results',detail:'This is an individual league. Open Results to review recorded player matches.'})
  if(!d.standingsAvailable||d.moreResults)return heading+competitionEmptyHtml({icon:'leagues',title:'Standings unavailable',detail:'Complete results are needed to show standings. Refresh or check with your league coordinator.'})
  const rows=filterLeagueStandings(d.standings,filters)

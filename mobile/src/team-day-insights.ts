@@ -17,6 +17,23 @@ export function kickoff(match:CourtCheckInSnapshot['match'],now=Date.now()){
  return 'In '+(minutes>=60?Math.floor(minutes/60)+'h ':'')+minutes%60+'m'
 }
 
+export function warmupPlan(lineup:CourtCheckInSnapshot['lineup'],owner:string){
+ const court=lineup.courts.find(c=>c.players.includes(owner))
+ if(!court)return ''
+ const partner=court.players.find(id=>id!==owner)
+ const tasks=partner?[
+  'Agree with '+lineup.names[partner]+' on middle balls and serve signals.',
+  'Trade six crosscourt returns each, then four first volleys.',
+  'Serve wide and down the T. Call the planned net move before each serve.'
+ ]:[
+  'Hit eight relaxed crosscourt shots on each side.',
+  'Return four serves deep through the middle.',
+  'Serve twice to each box. Recover behind the baseline for the next ball.'
+ ]
+ return `<div class="md-warmup"><strong>${partner?'Doubles':'Singles'} warm-up</strong>
+  ${tasks.map(task=>`<label><input type="checkbox"><span>${html(task)}</span></label>`).join('')}
+  <p>First point · ${partner?'Return crosscourt and close the middle together.':'Aim deep crosscourt and change direction on a short ball.'}</p></div>`
+}
 export function matchPass(snap:CourtCheckInSnapshot,owner:string,changed:boolean){
  const {match,lineup}=snap
  const i=lineup.courts.findIndex(c=>c.players.includes(owner))
@@ -36,12 +53,12 @@ export function matchPass(snap:CourtCheckInSnapshot,owner:string,changed:boolean
   <p>${html(formatCalendarDay(match.date,match.date.slice(0,4)!==String(new Date().getFullYear())))}${start?' · '+html(start.toLocaleTimeString('en-US',{timeZone:match.timeZone,hour:'numeric',minute:'2-digit',timeZoneName:'short'})):''}</p>
   ${match.facility.trim()?`<p>${html(match.facility)}</p>${/^(court|ct)\s*#?\d+$/i.test(match.facility.trim())?'':`<details><summary>Directions</summary><div class="md-pair"><button type="button" class="secondary" data-map="apple">Apple Maps</button><button type="button" class="secondary" data-map="google">Google Maps</button></div></details>`}`:'<p>Court to be confirmed</p>'}
   ${i>=0||arrivals?`<div class="md-pair md-shortcuts">
-   ${i>=0?'<button type="button" class="secondary" data-my-arrival>My check-in</button>':''}
+   ${i>=0?'<button type="button" class="secondary" data-my-arrival>My check-in</button><button type="button" class="secondary" data-ticket-calendar>Add to calendar</button>':''}
    ${arrivals?`<button type="button" class="secondary" data-find-court>${attention}</button>`:''}
   </div>`:''}
   ${i>=0?`<details class="md-plan"><summary>Game plan &amp; warm-up</summary>
     ${board?`<strong>${html(board.name)}</strong><p>${html(board.focus)}</p><p>${html(board.note)}</p><button type="button" class="secondary" data-game-plan>View tactics board</button>`:''}
-    <p>${partner?'With your partner, agree on middle balls and serve signals. Warm up with six crosscourt returns each and four first volleys.':'Start with eight relaxed crosscourt shots per side. Add four deep returns and two serves to each box.'}</p>
+    ${warmupPlan(lineup,owner)}
    </details>`:''}
  </section>`
 }

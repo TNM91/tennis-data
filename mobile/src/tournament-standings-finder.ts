@@ -17,7 +17,7 @@ function finderHtml(standings:TournamentStanding[],filters:TournamentStandingFil
  return '<form class="league-match-finder" data-tournament-standings-finder aria-label="Find tournament entrants"><label>Entrant name<input type="search" name="query" maxlength="160" value="'+html(filters.query)+'" placeholder="Find a player or team"></label>'+(showGroups?'<label>Group<select name="group" aria-label="Standings group">'+options+'</select></label>':'')+'<div class="league-finder-actions"><button type="submit">Find entrants</button>'+((normalized(filters.query)||filters.group!==null)?'<button type="button" class="secondary" data-tournament-standings-clear>Clear entrant filters</button>':'')+'</div></form>'
 }
 export function tournamentStandingsHtml(d:TournamentDetail,filters:TournamentStandingFilters=emptyTournamentStandingFilters()){
- const heading='<h3 tabindex="-1">Standings</h3>'
+ const heading='<h3 class="md-podium" tabindex="-1">Standings</h3>'
  if(!d.active||d.drawNotice)return heading+competitionEmptyHtml({icon:'tournaments',title:'Standings unavailable',detail:d.drawNotice||'Choose a published division to see standings.'})
  if(!d.standings.length&&!normalized(filters.query)&&filters.group===null)return heading+competitionEmptyHtml({icon:'tournaments',title:'No standings are available',detail:'Open Draw or Results to follow this division. Published standings will appear here when available.'})
  const rows=filterTournamentStandings(d.standings,filters)

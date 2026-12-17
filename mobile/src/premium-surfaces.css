@@ -5566,3 +5566,28 @@ body.native-chat-conversation .chat-room-options-panel {
   border-radius:12px;
  }
 }
+
+/* Match Day section photography stays separate from ranking and award data. */
+@media (forced-colors:none) and (prefers-contrast:no-preference) {
+ .competitions-dialog .md-podium{--scene:url("./brand/tennis/standings-v1.webp")}
+ .captain-practice-dialog .captain-practice-heading{--scene:url("./brand/tennis/practice-v1.webp")}
+ .lab-trophy-case>summary{--scene:url("./brand/tennis/honors-v1.webp")}
+ .team-match-planning-sheet .md-ready[aria-label="Captain readiness"]>small:first-child{--scene:url("./brand/tennis/captain-v1.webp");display:flex;align-items:center}
+ .competitions-dialog .md-podium,.captain-practice-dialog .captain-practice-heading,.lab-trophy-case>summary,
+ .team-match-planning-sheet .md-ready[aria-label="Captain readiness"]>small:first-child{
+  box-sizing:border-box;min-block-size:clamp(62px,19vw,94px);padding:12px 34% 12px 12px;
+  background:linear-gradient(90deg,#031427 22%,#031427bb 56%,transparent 78%),#031427 var(--scene) right center / contain no-repeat;
+  border-radius:16px;overflow-wrap:anywhere;align-content:center;
+ }
+ .captain-practice-dialog .captain-practice-heading>span{display:none}
+}
+@media (prefers-reduced-motion:no-preference) {
+ .lb-plans[open] .lb-compare,.md-plan[open] .md-warmup,.md-season details[open] ol{animation:match-reveal .16s ease-out}
+ @keyframes match-reveal{from{opacity:.45;transform:translateY(3px)}}
+}
+
+.captain-practice-dialog .captain-practice-header{container:practice-title / inline-size}
+@container practice-title (inline-size < 15rem){
+ .captain-practice-dialog .captain-practice-heading{padding:0;background:none;min-block-size:44px}
+ .captain-practice-dialog .captain-practice-heading h1{font-size:1.15rem}
+}

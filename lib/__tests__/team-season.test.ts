@@ -1,5 +1,5 @@
 import {expect,it} from 'vitest'
-import {seasonStats,weeklyRecap,lineupInsights} from '../../mobile/src/team-season'
+import {seasonPanel,seasonStats,weeklyRecap,lineupInsights} from '../../mobile/src/team-season'
 import type {TeamResults} from '../team-results-contract'
 const duo=[{id:'a',name:'Ace'},{id:'b',name:'Lee'}]
 const data:TeamResults={canEdit:true,more:false,entries:['2026-12-13','2026-12-15','2026-12-14'].map((date,i)=>({
@@ -19,4 +19,11 @@ it('shares only the most recent Monday-based week and excludes player identities
  expect(text).toContain('2 wins in 2 matches')
  expect(text).not.toContain('Club 0')
  expect(text).not.toContain('Lee')
+})
+
+it('compares two full sets of three starts and keeps individual rankings captain-only',()=>{
+ const entries=Array.from({length:6},(_,i)=>({...data.entries[1],score:{...data.entries[1].score!,courtScores:[i<3?'6-1, 6-2':'1-6, 2-6']}}))
+ expect(seasonStats(data).improved).toEqual([])
+ expect(seasonPanel({...data,entries})).toContain('Ace · 0 of 3 → 3 of 3')
+ expect(seasonPanel({...data,entries,canEdit:false})).not.toContain('Ace')
 })

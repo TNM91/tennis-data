@@ -1,5 +1,6 @@
 import {expect,it} from 'vitest'
-import {movePlayer,partnerOptions} from '../../mobile/src/lineup-moves'
+import {fillLineup,movePlayer,partnerOptions} from '../../mobile/src/lineup-moves'
+import {seasonStats} from '../../mobile/src/team-season'
 import type {TeamLineupPlayer} from '../team-match-replies-contract'
 import type {MatchLineupCourt} from '../team-match-lineup-contract'
 
@@ -23,4 +24,16 @@ it('keeps the available partner in place and excludes players on other courts, n
  expect(partnerOptions(original,1,roster,pairs)).toEqual([{ids:['b','g'],wins:2,played:8}])
  expect(partnerOptions(original,0,roster,pairs)).toEqual([])
  expect(partnerOptions(movePlayer(original,roster,'c','1:1')!,1,roster,pairs)).toEqual([])
+})
+
+it('prioritizes fewest starts or winning partnerships without disturbing manual picks',()=>{
+ const stats=seasonStats({entries:[],canEdit:true,more:false})
+ stats.starts.set('c',4)
+ stats.pairs.push({ids:['a','c'],wins:3,played:4})
+ const courts:MatchLineupCourt[]=[{format:'doubles',players:['a','']},{format:'singles',players:['b']}]
+ expect(fillLineup(courts,roster,stats,'rotation')[0].players).toEqual(['a','g'])
+ expect(fillLineup(courts,roster,stats,'pairs')[0].players).toEqual(['a','c'])
+ const full=fillLineup([...courts,{format:'doubles',players:['','']}],roster,stats,'rotation')
+ expect(full.flatMap(c=>c.players)).toEqual(['a','c','b','g',''])
+ expect(courts[0].players).toEqual(['a',''])
 })

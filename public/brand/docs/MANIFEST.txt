@@ -101,5 +101,9 @@ Tennis headers — December 17, 2026
   tennis/chats-v1.webp — fist bump at the net, Chats
   tennis/leagues-v1.webp — doubles team, league directory
   tennis/tournaments-v1.webp — championship cup, tournament directory
+  tennis/captain-v1.webp — team huddle, captain readiness
+  tennis/practice-v1.webp — training basket, captain practices
+  tennis/honors-v1.webp — gold medal, Trophy Case
+  tennis/standings-v1.webp — tennis podium, league and tournament standings
   Original unbranded AI-generated photography-style illustrations. 1200 × 400.
   Use complete proportional images. Text and interactive controls stay separate.

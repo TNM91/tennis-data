@@ -4,11 +4,11 @@ import type {TeamResults} from '../../lib/team-results-contract'
 import {html} from './html'
 import {courtLabels,lineupNames} from './team-match-lineup'
 import {seasonStats} from './team-season'
-import {movePlayer,partnerOptions} from './lineup-moves'
+import {fillLineup,movePlayer,partnerOptions} from './lineup-moves'
 import './lineup-board.css'
 
 export function openLineupBoard(parent:HTMLDialogElement,initial:MatchLineupCourt[],roster:TeamLineupPlayer[],
- load:()=>Promise<TeamResults>,apply:(next:MatchLineupCourt[])=>void){
+ load:()=>Promise<TeamResults>,apply:(next:MatchLineupCourt[])=>void,plans:MatchLineupCourt[][]=[]){
  const board=document.createElement('dialog')
  board.className='lineup-board'
  board.setAttribute('aria-label','Lineup board')
@@ -36,12 +36,36 @@ export function openLineupBoard(parent:HTMLDialogElement,initial:MatchLineupCour
    aria-pressed="${selected===id}" aria-label="${html([label,name(id),reply].filter(Boolean).join(', '))}" ${!slot&&blocked?'disabled':''}>
    <span class="lb-grip" aria-hidden="true">${html(Array.from(name(id).trim())[0]?.toUpperCase()??'•')}</span><span>${html(name(id))}<small>${reply}</small></span></button>`
  }
+ let comparing=0
+ function planRows(){
+  const reference=plans[comparing]
+  if(!reference)return ''
+  const namesFor=(c?:MatchLineupCourt)=>c?c.players.map(id=>id?html(name(id)):'Open').join(' &amp; '):'—'
+  const totals=(plan:MatchLineupCourt[])=>{
+   const ids=plan.flatMap(c=>c.players)
+   const review=ids.filter(id=>id&&(state(id)!=='in'||ids.indexOf(id)!==ids.lastIndexOf(id))).length
+   return `<span>${ids.filter(id=>!id).length} open · ${review} to review</span>`
+  }
+  const saved=courtLabels(reference),working=courtLabels(courts)
+  const labels=[...new Set([...saved,...working])]
+  return `<div class="lb-options">${plans.map((_,i)=>`<button type="button" data-compare-plan="${i}" aria-pressed="${comparing===i}">Plan ${i+1}</button>`).join('')}</div>
+   <div class="lb-compare"><b>Plan ${comparing+1}</b><b>Working</b>${totals(reference)}${totals(courts)}
+   ${labels.map(label=>{
+    const a=reference[saved.indexOf(label)],b=courts[working.indexOf(label)]
+    return `<small>${label}${JSON.stringify(a)!==JSON.stringify(b)?' · Changed':''}</small><span>${namesFor(a)}</span><span>${namesFor(b)}</span>`
+   }).join('')}</div>
+   <div class="lb-options"><button type="button" data-restore-plan>Load plan ${comparing+1}</button><button type="button" data-drop-plan>Remove plan</button></div>`
+ }
  function recommendations(){
   if(!board.isConnected)return
+  body.querySelectorAll<HTMLButtonElement>('[data-fill]').forEach(b=>b.disabled=!stats||!courts.some(c=>c.players.includes('')))
+  const status=body.querySelector<HTMLElement>('[data-plan-status]')
+  if(status)status.textContent=failed?'History unavailable. You can still save and compare plans.':!stats?'Checking court history…':
+   (partial?'Loaded results only. ':'')+'Fill with players marked In. Prioritize fewer starts or past wins together.'
   body.querySelectorAll<HTMLElement>('[data-pair]').forEach(box=>{
    const i=Number(box.dataset.pair),ids=courts[i].players
    if(!stats){
-    box.innerHTML=failed?'<button type="button" data-retry>Retry partnership history</button>':'Checking partnerships…'
+    box.innerHTML=failed?'<button type="button" data-retry>Retry partnership history</button>':'<span class="md-loading">Checking partnerships…</span>'
     return
    }
    const together=stats.pairs.find(p=>p.ids.every(id=>ids.includes(id)))
@@ -61,6 +85,7 @@ export function openLineupBoard(parent:HTMLDialogElement,initial:MatchLineupCour
   recommendations()
  }
  function render(message='Drag an initial or tap a player, then a spot.'){
+  const expanded=body.querySelector<HTMLDetailsElement>('.lb-plans')?.open
   discard=false
   const labels=courtLabels(courts)
   const used=new Set(assigned())
@@ -70,7 +95,16 @@ export function openLineupBoard(parent:HTMLDialogElement,initial:MatchLineupCour
   const slots=courts.flatMap(c=>c.players)
   const issues=slots.filter(id=>id&&(choices.get(id)!=='in'||slots.indexOf(id)!==slots.lastIndexOf(id))).length
   body.innerHTML=`<div class="lb-count"><span><b>${used.size}</b> assigned</span><span><b>${slots.filter(id=>!id).length}</b> open</span><span ${issues?'class="lb-warn"':''}><b>${issues}</b> to review</span><button type="button" data-find-bench>Bench ↓</button></div>
+   <details class="lb-plans" ${expanded?'open':''}><summary>Build &amp; compare${plans.length?' · '+plans.length+' saved':''}</summary>
+    ${slots.includes('')?`<div class="lb-options"><button type="button" data-fill="rotation">Rotation</button><button type="button" data-fill="pairs">Partnerships</button></div>
+    <p data-plan-status></p>`:'<p>Open a spot to fill from the bench.</p>'}
+    ${failed?'<button type="button" data-retry>Retry history</button>':''}
+    <p>Up to 3 private plans until you refresh or close Next match.</p>
+    ${plans.length<3?'<button type="button" data-save-plan>Save as plan '+(plans.length+1)+'</button>':''}
+    ${planRows()}
+   </details>
    ${courts.map((c,i)=>`<section aria-label="${labels[i]}"><div class="lb-title"><h3><svg width="40" height="26" viewBox="0 0 86 46" aria-hidden="true"><rect x="4" y="5" width="78" height="36" fill="#125bb3" stroke="#aedfff" stroke-width="2"/><path d="M4 9.5H82M4 36.5H82M22 9.5V36.5M64 9.5V36.5M22 23H64M43 3V43" stroke-width="1.8" stroke="#bce5ff"/>${c.format==='doubles'?'<circle cx="11" cy="29" r="5" fill="#c0f756"/><circle cx="34" cy="16" r="5" fill="#c0f756"/>':'<circle cx="11" cy="23" r="5" fill="#c0f756"/>'}</svg>${labels[i]}</h3><button type="button" data-remove="${i}" aria-label="Remove ${labels[i]}"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7"/></svg></button></div>
+   ${c.players.filter(id=>id&&slots.indexOf(id)!==slots.lastIndexOf(id)).map(id=>'<p class="lb-warn">Double booked · '+html(name(id))+'</p>').join('')}
    <div class="lb-slots">${c.players.map((id,j)=>chip(id,i+':'+j,labels[i]+' spot '+(j+1))).join('')}</div>
    ${c.format==='doubles'?`<div data-pair="${i}"></div>`:''}</section>`).join('')}
    ${courts.length<maxTeamLineupCourts?'<div class="lb-add"><button type="button" data-add="singles">+ Singles</button><button type="button" data-add="doubles">+ Doubles</button></div>':''}
@@ -131,12 +165,28 @@ export function openLineupBoard(parent:HTMLDialogElement,initial:MatchLineupCour
   if('stay'in d){selected='';render();return}
   if('apply'in d){board.close();board.remove();if(previous.length)apply(courts);return}
   if('undo'in d&&previous.length){courts=previous.pop()!;selected='';render('Last edit undone.');return}
+  if(d.fill&&stats){
+   const next=fillLineup(courts,roster,stats,d.fill==='pairs'?'pairs':'rotation')
+   if(JSON.stringify(next)===JSON.stringify(courts)){feedback.textContent='No unassigned players marked In.';return}
+   const added=next.flatMap(c=>c.players).filter(Boolean).length-assigned().length
+   update(next,added+' added · Review before using the lineup.')
+   return
+  }
+  if('savePlan'in d&&plans.length<3){
+   if(!assigned().length){feedback.textContent='Assign a player first.';return}
+   const index=plans.findIndex(p=>JSON.stringify(p)===JSON.stringify(courts))
+   comparing=index>=0?index:plans.push(structuredClone(courts))-1
+   render('Plan '+(comparing+1)+(index>=0?' already saved.':' saved for this session.'));return
+  }
+  if(d.comparePlan!==undefined){comparing=Number(d.comparePlan);render('Comparing plan '+(comparing+1)+'.');return}
+  if('restorePlan'in d&&plans[comparing]){update(structuredClone(plans[comparing]),'Plan loaded. Review availability.');return}
+  if('dropPlan'in d){plans.splice(comparing,1);comparing=0;render('Plan removed.');return}
   if('findBench'in d){
    const heading=body.querySelector<HTMLElement>('[data-bench-heading]')!
    heading.focus({preventScroll:true});heading.scrollIntoView({block:'start'})
    return
   }
-  if('retry'in d){void check();return}
+  if('retry'in d){if(failed){failed=false;render();void check()}return}
   if('bench'in d){place(selected,'bench');return}
   if(d.add&&courts.length<maxTeamLineupCourts){
    const format=d.add==='singles'?'singles':'doubles'

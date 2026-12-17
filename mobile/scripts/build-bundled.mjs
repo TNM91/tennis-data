@@ -51,7 +51,7 @@ await copyFile(new URL('src/app-atmosphere.css', root), new URL('app-atmosphere.
 await writeFile(new URL('premium-surfaces.css',output),(await readFile(new URL('src/premium-surfaces.css',root),'utf8')).replace(/\r\n/g,'\n')+(android?'\n'+(await readFile(new URL('src/google-memberships.css',root),'utf8')).replace(/\r\n/g,'\n'):''))
 await copyFile(new URL('generated/website-ui.css', root), new URL('website-ui.css', output))
 await mkdir(new URL('brand/tennis/',output),{recursive:true})
-for(const art of ['lineup','match','results','lab','coach','training','chats','leagues','tournaments']){
+for(const art of ['lineup','match','results','lab','coach','training','chats','leagues','tournaments','captain','practice','honors','standings']){
  const asset='brand/tennis/'+art+'-v1.webp'
  await copyFile(new URL('../../public/'+asset,import.meta.url),new URL(asset,output))
 }

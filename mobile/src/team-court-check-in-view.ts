@@ -1,3 +1,5 @@
+import {calendarMatchExport} from './calendar-data'
+import {exportCoachFile} from './native-coach-files'
 import {openSharedTactics} from './shared-tactics-view'
 import type {SupabaseClient} from '@supabase/supabase-js'
 import {Browser} from './native-browser'
@@ -129,6 +131,31 @@ export function openTeamCourtCheckIn(client:SupabaseClient,owner:string,room:Tea
   const board=snapshot?.lineup.tactics?.board,plan=dialog.querySelector<HTMLButtonElement>('[data-game-plan]')
   if(plan&&board)plan.onclick=()=>{if(!busy&&active()&&!tactics?.isOpen())tactics=openSharedTactics(plan,active,async()=>board)}
   const warn=(text:string)=>{const out=dialog.querySelector('[role=status]');if(out)out.textContent=text}
+  const calendar=dialog.querySelector<HTMLButtonElement>('[data-ticket-calendar]')
+  if(calendar){
+   calendar.disabled=busy||!!pending
+   calendar.onclick=async()=>{
+    if(!active()||busy||pending||!snapshot||!calendar.isConnected)return
+    const original=snapshot
+    const valid=()=>active()&&!busy&&!pending&&calendar.isConnected&&snapshot===original
+    calendar.disabled=true
+    try{
+     const latest=await courtCheckInRequest(client,owner,valid,room,target)
+     if(!valid())return
+     if(!latest||latest.revision!==original.revision||latest.lineup.version!==original.lineup.version){
+      warn('The match changed. Reload check-ins before adding it.');return
+     }
+     const m=latest.match
+     const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify([room.id,m.date,m.opponent])))
+     const key='team-match-'+Array.from(new Uint8Array(hash),n=>n.toString(16).padStart(2,'0')).join('')
+     const ics=calendarMatchExport({key,title:room.teamName+' vs '+m.opponent,date:m.date,time:m.time,location:m.facility},m.timeZone,{allowDateOnly:true})
+     if(!ics||!valid())throw Error()
+     await exportCoachFile(owner,valid,new Blob([ics],{type:'text/calendar'}),'TenAceIQ-team-match.ics')
+     if(valid())warn('Calendar file prepared. Add it again if the schedule changes.')
+    }catch{if(valid())warn('Couldn’t prepare the calendar file. Reload check-ins and try again.')}
+    finally{if(valid())calendar.disabled=false}
+   }
+  }
   dialog.querySelectorAll<HTMLButtonElement>('[data-map],[data-tag-court],[data-team-note],[data-eta]').forEach(button=>{
    button.disabled=busy||!!pending
    button.onclick=()=>{

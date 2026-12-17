@@ -33,3 +33,32 @@ export function movePlayer(courts:MatchLineupCourt[],roster:TeamLineupPlayer[],p
  next[i].players[j]=player
  return next
 }
+
+// Preserve every manual pick. Allocate only confirmed, unassigned teammates.
+export function fillLineup(courts:MatchLineupCourt[],roster:TeamLineupPlayer[],stats:ReturnType<typeof seasonStats>,mode:'rotation'|'pairs'){
+ const next=structuredClone(courts)
+ const occupied=new Set(next.flatMap(c=>c.players))
+ const pool=roster.filter(p=>p.choice==='in'&&!occupied.has(p.id))
+  .sort((a,b)=>(stats.starts.get(a.id)??0)-(stats.starts.get(b.id)??0)||a.name.localeCompare(b.name)||a.id.localeCompare(b.id))
+ const open=next.flatMap(c=>c.players).filter(id=>!id).length
+ const allowed=new Set((mode==='rotation'?pool.slice(0,open):pool).map(p=>p.id))
+ const confirmed=roster.filter(p=>p.choice==='in').map(p=>p.id)
+ const assign=(court:MatchLineupCourt,id:string)=>{
+  const slot=court.players.indexOf('')
+  if(slot>=0&&allowed.delete(id))court.players[slot]=id
+ }
+ // Complete a captain's half-filled pairs before starting new partnerships.
+ for(const count of [1,0]){
+  for(const court of next){
+   if(court.format!=='doubles'||court.players.filter(Boolean).length!==count)continue
+   const partner=court.players.find(Boolean)
+   if(partner&&!confirmed.includes(partner))continue
+   const pair=stats.pairs.find(p=>p.wins>0&&p.ids[0]!==p.ids[1]&&(!partner||p.ids.includes(partner))&&p.ids.every(id=>id===partner||allowed.has(id)))
+   if(pair)for(const id of pair.ids)assign(court,id)
+  }
+ }
+ for(const court of next){
+  while(court.players.includes('')&&allowed.size)assign(court,allowed.values().next().value!)
+ }
+ return next
+}

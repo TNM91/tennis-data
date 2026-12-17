@@ -14,7 +14,8 @@ import {html} from './match-details'
 import {calendarMatchExport,calendarMatchVenueHref,shiftCalendarDay} from './calendar-data'
 import {Browser} from './native-browser'
 import {exportCoachFile} from './native-coach-files'
-import {matchLineupFields,matchLineupMessage,plannedLineupHtml,lineupNames} from './team-match-lineup'
+import {warmupPlan} from './team-day-insights'
+import {courtLabels,matchLineupFields,matchLineupMessage,plannedLineupHtml,lineupNames} from './team-match-lineup'
 import {courtCheckInRequest,saveTeamLineupReplyRequest,saveTeamMatchLineupRequest,teamMatchRepliesRequest} from './team-match-replies-data'
 import {teamNextMatchRequest,TeamNextMatchError,type TeamMatchRoom,type TeamNextMatchSchedule} from './team-room-data'
 import type {TacticalBoardReference} from '../../lib/tactical/board-reference'
@@ -91,6 +92,7 @@ export function openTeamNextMatch(client:SupabaseClient,owner:string,room:TeamMa
  let scheduleAnnouncement:{revision:string;previous:ReviewedNextMatch}|null=null
  let rosterExpanded=false
  let rosterFilter:MatchRosterFilter='all'
+ const boardPlans:MatchLineupCourt[][]=[]
  let history:TeamResults|undefined,comparison:MatchLineupCourt[]|undefined
  let privateReviewExpanded=false
  let reviewingPrivateCourt:number|null=null
@@ -256,7 +258,7 @@ export function openTeamNextMatch(client:SupabaseClient,owner:string,room:TeamMa
   if(recheckAssignments||remindedLineupVersion)entrySection='publication'
   needsRecheck=false
   const before=schedule??calendarSchedule
-  comparison=undefined;history=undefined
+  boardPlans.length=0;comparison=undefined;history=undefined
   busy=true;pending=null;pendingReply=null;pendingLineup=null;lineupConflict=false;lineup=null;replacementTarget=null;swapReview=null;editingDirty=false;privateReviewExpanded=false;reviewingPrivateCourt=null
   publicationReview=null;confirmationReview=null;pendingConfirmation=null;assignmentUpdate=null;confirmationReceipt=null;assignmentReviewReturn=null;returnFromOwnAvailability=false
   pendingCheckIn=null
@@ -776,9 +778,11 @@ export function openTeamNextMatch(client:SupabaseClient,owner:string,room:TeamMa
   const zones=draft?[...new Set([draft.timeZone,localZone,'America/New_York','America/Chicago','America/Denver','America/Phoenix','America/Los_Angeles','America/Anchorage','Pacific/Honolulu'])]:[]
   const reusableVenue=draft&&!schedule?.nextMatch&&previousMatch?.facility?previousMatch:null
   const reusableTime=draft&&!schedule?.nextMatch?previousMatch?.time:''
+  const shared=replies?.sharedLineup
+  const ownIndex=shared&&!needsRecheck?shared.courts.findIndex(c=>c.players.includes(owner)):-1
+  const partner=shared?.courts[ownIndex]?.players.find(id=>id!==owner)
   const mapsUrl=schedule?.nextMatch&&calendarMatchVenueHref({location:schedule.nextMatch.facility})
   const savedTactics=replies?.savedLineup?.tactics
-  const shared=replies?.sharedLineup
   const boardChoice=tacticsChoice===undefined?savedTactics?.reference:tacticsChoice
   const boardIndex=boardChoice?boardOptions?.findIndex(item=>item.reference.id===boardChoice.id&&item.reference.updatedAt===boardChoice.updatedAt)??-1:-1
   const boardChoiceName=boardIndex>=0?boardOptions?.[boardIndex].name:tacticsChoice===undefined?savedTactics?.board.name:undefined
@@ -885,7 +889,10 @@ export function openTeamNextMatch(client:SupabaseClient,owner:string,room:TeamMa
     ${schedule?.nextMatch?'<p class="team-match-edit-notice">Saving changes asks teammates to reply again.</p>':''}
     <div class="team-match-editor-actions"><button type="submit">Save for team</button><button type="button" class="secondary" data-match-cancel>Cancel edit</button></div>
    </form>`:!pending&&schedule?`
-    ${schedule.nextMatch?`<div class="team-invite-preview team-match-overview">${teamNextMatchHtml(schedule.nextMatch)}
+    ${schedule.nextMatch?`<div class="team-invite-preview team-match-overview">
+     ${shared&&ownIndex>=0&&!removing?`<div class="md-ticket"><small>Your match · ${courtLabels(shared.courts)[ownIndex]}</small>
+      <strong>${partner?'With '+html(shared.names[partner]):'Singles'}</strong></div>`:''}
+     ${teamNextMatchHtml(schedule.nextMatch)}
      ${previousSlot?`<p class="team-match-previous">Previously · ${html(matchSlot(previousSlot))}</p>`:''}</div>
      ${!removing?`<div class="team-match-essentials" role="group" aria-label="Directions and calendar">
       ${mapsUrl?`<button type="button" class="secondary" data-open-match-maps aria-label="Find in Apple Maps" ${busy||pendingReply?'disabled':''}><span class="team-match-essentials-icon" aria-hidden="true">${websiteUi.icons.explore}</span><span>Apple Maps</span></button>`:''}
@@ -902,6 +909,7 @@ export function openTeamNextMatch(client:SupabaseClient,owner:string,room:TeamMa
         changed:shared?.version!==remindedLineupVersion}:undefined,
        arrivalControls:replies?.arrivals&&!needsRecheck?courtCheckInControlsHtml(replies.arrivals.own,
         busy||Boolean(pendingReply||pendingConfirmation),Boolean(pendingCheckIn)):undefined}):''}
+    ${shared&&ownIndex>=0&&!removing?`<details class="md-plan"><summary>Warm-up &amp; first point</summary>${warmupPlan(shared,owner)}</details>`:''}
     ${captain&&shared&&!removing?`<button type="button" class="secondary" data-draft-published-lineup ${busy||pendingReply?'disabled':''}>Draft published lineup in chat</button>`:''}
     ${replies&&!removing?matchRepliesHtml(replies,busy,Boolean(pendingReply),rosterExpanded,
      Boolean(captain&&!busy&&!pendingReply&&replies.awaitingTeammates)):''}
@@ -942,7 +950,7 @@ export function openTeamNextMatch(client:SupabaseClient,owner:string,room:TeamMa
     lineup=next;editingDirty=true;reviewingPrivateCourt=null
     notice='Private draft updated. Save or review before publishing.'
     render();focus('[data-build-courts]')
-   })
+   },boardPlans)
   }
   const rotation=dialog.querySelector<HTMLDetailsElement>('[data-rotation]')
   const paintRotation=()=>{

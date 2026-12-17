@@ -80,3 +80,15 @@ dialog.lineup-board .lb-head{
 
 .lineup-board .lb-head img{position:absolute;inset:0 0 0 auto;width:78%;height:100%;object-fit:contain;object-position:right center;z-index:-1}
 @media(max-height:500px){.lineup-board .lb-head img{display:none}}
+
+.lineup-board .lb-plans{padding:0 12px;border:1px solid #3d6797;background:linear-gradient(115deg,#102d53,#091c35);border-radius:16px}
+.lb-plans summary{padding:13px 0;color:#dceeff;cursor:pointer;font-weight:700}
+.lb-options,.lb-compare{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-block:10px}
+.lb-options:has(:nth-child(3)){grid-template-columns:repeat(3,minmax(0,1fr))}
+.lb-compare{font-size:.85rem;line-height:1.45}
+.lb-compare small{grid-column:1/-1;color:#9cdcff;border-top:1px solid #345375;padding-top:8px}
+.lb-compare b{color:#beed68}
+.lineup-board .lb-options button{padding-inline:5px}
+.lineup-board .lb-options [aria-pressed=true]{border-color:#bff362;color:#cafa75;background:#133650}
+.lineup-board [data-save-plan]{margin-bottom:10px;width:100%}
+.lineup-board p.lb-warn{color:#ffd395;font-weight:700}
