@@ -1,6 +1,7 @@
 import { fixtureId } from './team-fixtures-contract'
 import { readSavedTeamLineup, type SavedTeamLineup } from './team-match-lineup-contract'
 import { readTeamLineupReply, type TeamLineupReply } from './team-match-lineup-contract'
+import { readCourtCheckIns, type CourtCheckIns } from './native-team-court-check-in'
 
 export const teamReplyLabels = { in: 'In', maybe: 'Maybe', out: 'Out' } as const
 export type TeamMatchChoice = keyof typeof teamReplyLabels
@@ -18,6 +19,7 @@ export type TeamMatchReplies = {
   sharedLineup?: SavedTeamLineup
   lineupReply?: TeamLineupReply | null
   lineupReplies?: (TeamLineupReply & { profileId: string })[]
+  arrivals?: CourtCheckIns
 }
 
 export const isTeamMatchChoice = (choice: unknown): choice is TeamMatchChoice =>
@@ -35,12 +37,16 @@ export function readTeamMatchReplyChange(row: Record<string, unknown>): TeamMatc
   return { revision: row.revision, id: row.id, choice: row.choice, expected: row.expected }
 }
 
-export function readTeamMatchReplies(value: unknown): TeamMatchReplies {
+export function readTeamMatchReplies(value: unknown, owner?: string): TeamMatchReplies {
   const row = value as Partial<TeamMatchReplies> | null
   if (!row || typeof row !== 'object') throw Error('Invalid availability')
   const own = row.own === null ? null : readReply(row.own)
   const sharedLineup = readSavedTeamLineup(row.sharedLineup)
-  const publication: Pick<TeamMatchReplies, 'sharedLineup' | 'lineupReply' | 'lineupReplies'> = sharedLineup ? { sharedLineup } : {}
+  const publication: Pick<TeamMatchReplies, 'sharedLineup' | 'lineupReply' | 'lineupReplies' | 'arrivals'> = sharedLineup ? { sharedLineup } : {}
+  if (row.arrivals !== undefined) {
+    if (!sharedLineup || !owner) throw Error('Invalid match check-ins')
+    publication.arrivals = readCourtCheckIns(row.arrivals, sharedLineup, owner)
+  }
   if (row.lineupReply !== undefined) {
     const reply = row.lineupReply === null ? null : readTeamLineupReply(row.lineupReply)
     if (reply && reply.version !== sharedLineup?.version) throw Error('Stale lineup confirmation')
