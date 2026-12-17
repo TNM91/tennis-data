@@ -48,5 +48,9 @@ function EntityIllustration({ kind }: { kind: TiqShareCardKind }) {
   if (kind === 'club') {
     return <div style={{ width: 350, display: 'flex', flexDirection: 'column', gap: 20 }}>{['PROGRAMS', 'TEAMS', 'EVENTS'].map((label, index) => <div key={label} style={{ height: 102, display: 'flex', alignItems: 'center', gap: 20, padding: 22, borderRadius: 22, background: 'rgba(255,255,255,.08)' }}><div style={{ width: 54, height: 54, display: 'flex', alignItems: 'center', justifyContent: 'center', borderRadius: 16, background: index === 0 ? '#9be11d' : '#173b61', color: index === 0 ? '#06172f' : '#fff', fontSize: 27, fontWeight: 950 }}>{index + 1}</div><div style={{ display: 'flex', fontSize: 24, fontWeight: 900 }}>{label}</div></div>)}</div>
   }
-  return <div style={{ width: 340, height: 340, display: 'flex', alignItems: 'center', justifyContent: 'center', borderRadius: 999, border: '34px solid #173b61', background: '#06172f' }}><div style={{ width: 188, height: 188, display: 'flex', alignItems: 'center', justifyContent: 'center', borderRadius: 999, border: '30px solid #74beff', background: '#9be11d', color: '#06172f', fontSize: 74, fontWeight: 950 }}>✓</div></div>
+  return <div style={{ width: 340, height: 340, display: 'flex', alignItems: 'center', justifyContent: 'center', borderRadius: 999, border: '34px solid #173b61', background: '#06172f' }}><div style={{ width: 188, height: 188, display: 'flex', alignItems: 'center', justifyContent: 'center', borderRadius: 999, border: '30px solid #74beff', background: '#9be11d' }}>
+    <svg width="88" height="88" viewBox="0 0 88 88">
+      <path d="M15 45 L35 65 L74 23" fill="none" stroke="#06172f" strokeWidth="12" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  </div></div>
 }
