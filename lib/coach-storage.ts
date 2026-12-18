@@ -379,7 +379,13 @@ export function getPlayerAssignmentCheckIn(assignment: Record<string, unknown>):
 export function buildCoachAssignmentReview(existingAssignment: Record<string, unknown>, input: CoachAssignmentReviewInput) {
   const note = clampText(input.note, 700)
   const nextFocus = clampText(input.nextFocus, 300)
-  const medal = input.medal === undefined ? getCoachAssignmentReview(existingAssignment)?.medal : input.medal
+  const previous = getCoachAssignmentReview(existingAssignment)?.medal
+  const medal = input.medal === undefined ? previous : input.medal
+  const reviewedAt = new Date().toISOString()
+  const prior = existingAssignment.coachReview
+  // Legacy medals only have a review timestamp. Editing a note isn't a new award.
+  const awardedAt = medal !== previous ? reviewedAt :
+    isPlainRecord(prior) && typeof prior.awardedAt === 'string' ? prior.awardedAt : undefined
 
   return {
     ...existingAssignment,
@@ -387,7 +393,8 @@ export function buildCoachAssignmentReview(existingAssignment: Record<string, un
       ...(isCoachMedal(medal) ? { medal } : {}),
       note,
       nextFocus,
-      reviewedAt: new Date().toISOString(),
+      ...(isCoachMedal(medal) && awardedAt ? { awardedAt } : {}),
+      reviewedAt,
     },
   }
 }
