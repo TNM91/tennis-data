@@ -38,7 +38,7 @@ export function leagueStandingsViewHtml(d:OfficeDetail,filters:LeagueListFilters
   const rows=d.playerStandings.map((row,index)=>({row,position:index+1})).filter(({row})=>!query||normalized(row.name).includes(query))
   const finder=competitionFiltersHtml('standings',finderHtml(false,filters,false),Number(Boolean(query)))
   const standings=rows.map(({row,position})=>{const played=row.wins+row.losses;return competitionStandingHtml({
-   kind:'league',position,name:row.name,record:`${row.wins} W · ${row.losses} L`,
+   kind:'league',position,results:[row.wins,row.losses,0],name:row.name,record:`${row.wins} W · ${row.losses} L`,
    stats:`${played} ${played===1?'match':'matches'} recorded`,
    metric:{value:played?`${Math.round(100*row.wins/played)}%`:'—',label:'win rate'},
   })}).join('')
@@ -54,7 +54,7 @@ export function leagueStandingsViewHtml(d:OfficeDetail,filters:LeagueListFilters
  const rows=filterLeagueStandings(d.standings,filters)
  const finder=competitionFiltersHtml('standings',finderHtml(true,filters,false),Number(Boolean(normalized(filters.query))))
  const standings=rows.map(({row:p,position})=>competitionStandingHtml({
-  kind:'league',position,name:p.teamName,record:`${p.wins} W · ${p.losses} L · ${p.ties} T`,
+  kind:'league',position,results:[p.wins,p.losses,p.ties],name:p.teamName,record:`${p.wins} W · ${p.losses} L · ${p.ties} T`,
   stats:`Courts ${p.lineWins}–${p.lineLosses}`,
   metric:{value:String(Number(p.points.toFixed(2))),label:'points'},
   actionAttributes:leagueTeamActionAttributes(d,p.teamName,'standings'),

@@ -1,3 +1,6 @@
+import {vi} from 'vitest'
+import {medalReceipts} from '../../mobile/src/coach-medals'
+import {challengeFields,assignmentDrillId} from '../../mobile/src/coach-challenge'
 import {expect, it} from 'vitest'
 import type {CoachAssignment} from '../coach-storage'
 import {coachSnapshot} from '../../tests/fixtures/native-coach'
@@ -51,4 +54,42 @@ it('uses a stable identifier to resolve equal or missing check-in times', () => 
   const a = assignment('a', 'completed', {assignment: checkedIn('not a timestamp')})
   const b = assignment('b', 'completed', {assignment: checkedIn('not a timestamp')})
   expect(filterCoachPractice([b, a], {q: '', status: 'review'}).map(a => a.id)).toEqual(['a', 'b'])
+})
+
+it('builds a seven-day challenge and tracks only marked assignments',()=>{
+ const fields=challengeFields(2,9,new Date(2026,11,28,15))!
+ expect(fields.dueDate).toBe('2027-01-04')
+ expect(fields.instructions).toContain('9/10')
+ expect(challengeFields(99,9)).toBeNull()
+ expect(challengeFields(2,11)).toBeNull()
+ const result=filterCoachPractice([assignment('one','assigned',{title:fields.title}),assignment('two','assigned',{title:'Crosscourt control'})],{status:'challenge',q:'crosscourt'})
+ expect(result.map(a=>a.id)).toEqual(['one'])
+})
+
+it('links standard coach challenges without replacing custom drills',()=>{
+ for(const [index,id] of ['serve-target-call','return-depth-lane','crosscourt-consistency','volley-ready-split'].entries()){
+  const preset=challengeFields(index,8)!
+  const row=assignment('one','assigned',{title:preset.title,focus:preset.focus,assignment:{detail:preset.instructions}})
+  expect(assignmentDrillId(row)).toBe(id)
+  expect(assignmentDrillId({...row,assignment:{detail:'Use your own drill.'}})).toBeUndefined()
+  expect(assignmentDrillId({...row,assignment:{detail:preset.instructions,cardId:'custom'}})).toBe('custom')
+ }
+})
+
+it('keeps coach medal receipts per player and medal across feedback edits',()=>{
+ const values=new Map<string,string>()
+ vi.stubGlobal('localStorage',{getItem:(key:string)=>values.get(key),setItem:(key:string,value:string)=>values.set(key,value),removeItem:(key:string)=>values.delete(key)})
+ try {
+  const work=(medal:string,note='Private feedback')=>({links:[],assignments:[assignment('first','completed',{assignment:{coachReview:{medal,note,reviewedAt:'2026-12-15T12:00:00Z'}}})]})
+  const player=medalReceipts('first-player')
+  expect(player.unseen(work('performance'))).toHaveLength(1)
+  expect(player.mark('first','performance')).toBe(true)
+  expect(player.mark('first','performance')).toBe(false)
+  expect(player.unseen(work('performance','Revised feedback'))).toHaveLength(0)
+  expect(player.unseen(work('consistency'))).toHaveLength(1)
+  expect(medalReceipts('second-player').unseen(work('performance'))).toHaveLength(1)
+  expect([...values.values()].join('')).not.toContain('Private feedback')
+  player.clear()
+  expect(values.size).toBe(0)
+ }finally{vi.unstubAllGlobals()}
 })

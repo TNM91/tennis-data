@@ -14,6 +14,7 @@ if (new URL(location.href).searchParams.has('coach-roster')) {
 }
 const assignments = new Map<string, CoachAssignment[]>([['student-one', seed.detail!.assignments]])
 const practiceParams = new URL(location.href).searchParams
+if (practiceParams.has('coach-challenge')) seed.detail!.assignments[0].title='Challenge · Return depth'
 if (practiceParams.has('coach-review-detail')) {
  const row = seed.detail!.assignments[0]
  row.assignment = {...row.assignment, detail: ('Split step before contact, then recover behind the baseline. ').repeat(36).slice(0, 2000),

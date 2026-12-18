@@ -1,3 +1,7 @@
+import {coachMedalsHtml} from './coach-medals'
+import { weeklyHonors, weeklyChallenge } from './weekly-challenge'
+import { loadTrainingHistory } from './level-up-data'
+import { medalHtml, rememberPracticeAwards } from './practice-awards'
 import { CapacitorHttp } from '@capacitor/core'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { ACCOUNT_HELP_LINKS } from '../../lib/account-privacy'
@@ -12,10 +16,10 @@ import { Browser } from './native-browser'
 import { matchDate } from './recent-results'
 import websiteUi from '../generated/website-ui.json'
 
-export type SetupAction = 'scorecard' | 'training' | 'coach-workspace' | 'chats'
+export type SetupAction = 'scorecard' | 'training' | 'coach-workspace' | 'chats' | 'training-progress'
 
 const actionLabels: Record<SetupAction, string> = {
-  scorecard: 'Open match log', training: 'Open Level Up', 'coach-workspace': 'Open Coach Hub', chats: 'Open Chats',
+  'training-progress': 'View training progress', scorecard: 'Open match log', training: 'Open Level Up', 'coach-workspace': 'Open Coach Hub', chats: 'Open Chats',
 }
 
 function trackHtml(track: SetupTrack) {
@@ -57,8 +61,9 @@ export function mountSetupTrophyCase(
   openAction: (action: SetupAction, trigger: HTMLButtonElement) => void, reveal = false,
 ) {
   host.innerHTML = `<details class="lab-trophy-case" ${reveal ? 'open' : ''}>
-    <summary><strong>Trophy Case</strong><span>Competition honors and setup trophies</span></summary>
+    <summary><strong>Trophy Case</strong><span>Competition, practice and setup trophies</span></summary>
     <p role="status" tabindex="-1" data-setup-status></p>
+    <div data-coach-medals></div>
     <section aria-labelledby="lab-competition-trophies">
       <h3 id="lab-competition-trophies">Competition honors</h3>
       <p role="status" data-honors-status hidden></p>
@@ -72,6 +77,12 @@ export function mountSetupTrophyCase(
           <p role="status" data-claim-status></p>
         </form>
       </div>
+    </section>
+    <section aria-label="Practice trophies" class="practice-honors">
+      <h3>Practice trophies</h3>
+      <p role="status" data-practice-status></p>
+      <div data-practice-awards></div>
+      <button type="button" class="secondary" data-practice-progress>View training progress</button>
     </section>
     <div data-setup-tracks></div>
     <button type="button" class="secondary" data-setup-refresh>Check Trophy Case</button>
@@ -151,15 +162,43 @@ export function mountSetupTrophyCase(
     return data
   }
 
+  const practiceProgress = host.querySelector<HTMLButtonElement>('[data-practice-progress]')!
+  practiceProgress.onclick = () => { if (active()) openAction('training-progress', practiceProgress) }
+  let practiceRequest = 0
+  async function loadPractice() {
+    const request = ++practiceRequest
+    const label = host.querySelector<HTMLElement>('[data-practice-status]')!
+    const list = host.querySelector<HTMLElement>('[data-practice-awards]')!
+    label.textContent = 'Checking practice results…'
+    try {
+      const rows = await loadTrainingHistory(client, owner, active)
+      if (!active() || request !== practiceRequest) return
+      const medals = rememberPracticeAwards(owner, rows)
+      label.textContent = medals.reduce((sum, item) => sum + item.rank, 0) + ' of 9 medals earned'
+      weeklyChallenge(owner, rows)
+      list.innerHTML = weeklyHonors(owner) + medals.map(item => `<article data-earned="${item.rank > 0}">
+        ${medalHtml(item)}
+        <div><h4>${item.name}</h4><small>${item.tier || 'Bronze challenge'}</small></div>
+        <p>${item.next ? `<strong>${item.next} · ${item.count} of ${item.goal}</strong> ` : '<strong>Gold earned</strong> '}${item.detail}</p>
+        <progress value="${item.count}" max="${item.goal}" aria-label="${item.name} progress"></progress>
+      </article>`).join('')
+    } catch {
+      if (active() && request === practiceRequest) label.textContent = list.childElementCount ?
+        'Showing your last practice results. Refresh to retry.' : 'Practice results unavailable. Refresh to retry.'
+    }
+  }
+
   async function load() {
     if (!active() || refresh.disabled) return
     refresh.disabled = true
+    void loadPractice()
     claimButton.disabled = true
     status.textContent = 'Checking your Trophy Case…'
     try {
       const data = await readTrophyCase()
       if (!active()) return
       const tracks = readSetupTracks(data.tracks)
+      host.querySelector<HTMLElement>('[data-coach-medals]')!.innerHTML=coachMedalsHtml(data.coachMedals)
       const trophies = readHonors(data.competitionTrophies)
       if (trophies !== null || !hasLoadedHonors) {
         awards.innerHTML = competitionHtml(trophies, data.competitionProfileLinked)

@@ -1,3 +1,4 @@
+import {isCoachMedal,type CoachMedal} from './coach-medals'
 export type CoachStudentStatus = 'active' | 'needs_assignment' | 'review_notes' | 'paused'
 export type CoachAssignmentStatus = 'draft' | 'assigned' | 'completed' | 'archived'
 export type CoachAssignmentPackItemStatus = 'assigned' | 'started' | 'completed' | 'skipped'
@@ -134,11 +135,13 @@ export type PlayerAssignmentCheckIn = {
 }
 
 export type CoachAssignmentReviewInput = {
+  medal?: CoachMedal | null
   note?: unknown
   nextFocus?: unknown
 }
 
 export type CoachAssignmentReview = {
+  medal?: CoachMedal
   note: string
   nextFocus: string
   reviewedAt: string
@@ -376,10 +379,12 @@ export function getPlayerAssignmentCheckIn(assignment: Record<string, unknown>):
 export function buildCoachAssignmentReview(existingAssignment: Record<string, unknown>, input: CoachAssignmentReviewInput) {
   const note = clampText(input.note, 700)
   const nextFocus = clampText(input.nextFocus, 300)
+  const medal = input.medal === undefined ? getCoachAssignmentReview(existingAssignment)?.medal : input.medal
 
   return {
     ...existingAssignment,
     coachReview: {
+      ...(isCoachMedal(medal) ? { medal } : {}),
       note,
       nextFocus,
       reviewedAt: new Date().toISOString(),
@@ -399,6 +404,7 @@ export function getCoachAssignmentReview(assignment: Record<string, unknown>): C
   return {
     note,
     nextFocus,
+    ...(isCoachMedal(rawReview.medal) ? { medal: rawReview.medal } : {}),
     reviewedAt,
   }
 }

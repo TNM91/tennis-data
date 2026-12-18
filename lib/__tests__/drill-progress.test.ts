@@ -1,8 +1,13 @@
+import {weeklyChallenge,weeklyHonors,challengeStore} from '../../mobile/src/weekly-challenge'
+import {practiceAwards,rememberPracticeAwards,clearPracticeAwards} from '../../mobile/src/practice-awards'
+import {vi} from 'vitest'
+import {suggestedWeek} from '../../mobile/src/suggested-week'
+import {starterResult} from '../../mobile/src/starter-tiq'
 import {expect,it} from 'vitest'
 import {LEVEL_UP_CARDS} from '../level-up/level-up-cards'
 import type {TrainingSession} from '../../mobile/src/level-up-data'
 import {drillSessionNote,newDrillPractice} from '../../mobile/src/drill-playbook'
-import {drillHistoryKey,drillHistoryChoices,selectDrillHistory,readDrillEvidence,recentDrillResults,drillHistoryControlsHtml,drillComparisonHtml} from '../../mobile/src/drill-progress'
+import {practicePulseHtml,practiceRecommendationHtml,drillHistoryKey,drillHistoryChoices,selectDrillHistory,readDrillEvidence,recentDrillResults,drillHistoryControlsHtml,drillComparisonHtml} from '../../mobile/src/drill-progress'
 import {trainingHistoryHtml} from '../../mobile/src/level-up-view'
 const card=LEVEL_UP_CARDS.find(card=>card.id==='return-depth-lane')!
 const row=(id='one',version:'control'|'pressure'='pressure',results=['0','','8'],extra:Partial<TrainingSession>={}):TrainingSession=>({id,playerUserId:'owner',cardId:card.id,focusId:card.id,focusTitle:card.title,drillTitle:card.title,rating:2,note:extra.note??drillSessionNote(card,{...newDrillPractice(card,version)!,results},'Keep depth.'),elapsedSeconds:300,completedAt:'2026-11-22T12:00:00Z',context:'partner',feeling:'ready',accessMode:'player_plus',sharedWithCoach:false,workType:'court',...extra})
@@ -45,4 +50,102 @@ it('offers a named drill filter and keeps legacy history usable',()=>{
  expect(markup).toContain('for="training-history-drill"');expect(markup).toContain('value="return-depth-lane" selected');expect(markup).toContain('All drills');expect(drillHistoryControlsHtml([], '')).toBe('')
  expect(drillHistoryControlsHtml(Array.from({length:80},(_,i)=>row(String(i))),card.id)).toContain('Filtered from your latest 80 saved sessions across all drills.')
  expect(drillComparisonHtml([],card.id)).toBe('');expect(trainingHistoryHtml([row('legacy','pressure',[],{note:'Original private note.'})])).toContain('Original private note.')
+})
+
+it('compares matching rounds across the same player, drill, context and version',()=>{
+ const earlier={completedAt:'2026-11-21T12:00:00Z'}
+ const saved=[row('now','control',['7','','8']),row('other','control',['9','','9'],{...earlier,playerUserId:'other'}),
+ row('pressure','pressure',['8','','8'],earlier),row('context','control',['9','','8'],{...earlier,context:'doubles'}),
+ row('different','control',['7','7',''],earlier),row('prior','control',['4','','8'],earlier)]
+ const markup=practiceRecommendationHtml(saved,card)
+ expect(markup).toContain('3 more on target · previously 12/20')
+ expect(markup).toContain('Not logged')
+ expect(markup).toContain('Add pressure')
+ expect(practiceRecommendationHtml(saved.slice(0,-1),card)).not.toContain('previously')
+})
+it('requires two qualifying rounds, keeps pressure and never invents missing counts',()=>{
+ expect(practiceRecommendationHtml([row('one','control',['10','6','0'])],card)).toContain('data-history-version="control"')
+ expect(practiceRecommendationHtml([row('two','pressure',['7','8',''])],card)).toContain('Practice this drill again')
+ expect(practiceRecommendationHtml([row('empty','control',['','','']),row()],card)).toBe('')
+})
+
+it('combines the TiQ focus with a counted drill and counts only this week’s practices',()=>{
+ const focus=starterResult({serve:2,return:0,rally:2,movement:2,net:2,points:2}).focus
+ const now=new Date(2026,10,22,18)
+ const week=suggestedWeek([row('a','control',['7','8','']),row('b','control',['2','3',''],{completedAt:'2026-11-12T12:00:00Z'})],null,focus,now)
+ expect(week.logged).toBe(1)
+ expect(week.picks).toHaveLength(1)
+ expect(week.picks[0]).toMatchObject({card:'return-depth-lane',version:'pressure'})
+ expect(week.picks[0].reason).toContain('TiQ focus')
+ expect(suggestedWeek([row('untracked','control',['','',''])],null,null,now).picks).toEqual([])
+})
+
+it('counts local practice days once, excluding future sessions and the eighth day',()=>{
+ const now=new Date(2026,11,17,12)
+ const at=(day:number,hour:number)=>row(String(day)+hour,'control',['7','8','6'],{completedAt:new Date(2026,11,day,hour).toISOString()})
+ const pulse=practicePulseHtml([at(10,23),at(11,0),at(11,10),at(17,12),at(17,13)],now)
+ expect(pulse).toContain('2 practice days')
+ expect(pulse).toContain('3 sessions · 15 min')
+ expect( practicePulseHtml([at(10,23)],now)).toBe('')
+})
+it('ignores different contexts and incomplete rounds when reporting progress',()=>{
+ const pulse=practicePulseHtml([row('today','control',['8','7','6'],{completedAt:'2026-11-23T12:00:00Z'}),row('partial','control',['5','','6']),row('different','control',['6','6','6'],{context:'alone'})],new Date('2026-11-23T13:00:00Z'))
+ expect(pulse).not.toContain('→')
+ expect(pulse).toContain('Add pressure')
+})
+
+const pressureDay=(day:number)=>row(String(day),'pressure',['8','7','6'],{completedAt:new Date(2026,10,day,12).toISOString()})
+it('requires distinct days, matching drills and two accurate rounds in one session',()=>{
+ const now=new Date(2026,10,30)
+ const other=LEVEL_UP_CARDS.find(c=>c.id==='serve-target-call')!
+ const session={...pressureDay(24),cardId:other.id,note:drillSessionNote(other,{...newDrillPractice(other,'pressure')!,results:['8','7','6']},'')}
+ const practice=[pressureDay(17),pressureDay(18),pressureDay(18),session,{...pressureDay(19),playerUserId:'other'},pressureDay(31)]
+ expect(practiceAwards('owner',practice,now).map(a=>a.count)).toEqual([2,1,2])
+ expect(practiceAwards('owner',[...practice,pressureDay(23),row('fine','control',['8','8',''],{completedAt:pressureDay(22).completedAt})],now).map(a=>a.rank)).toEqual([2,1,1])
+})
+it('remembers earned badges without saving notes or carrying them across accounts',()=>{
+ const saved=new Map<string,string>()
+ vi.stubGlobal('localStorage',{getItem:(key:string)=>saved.get(key),setItem:(key:string,value:string)=>saved.set(key,value),removeItem:(key:string)=>saved.delete(key)})
+ try{
+  const practices=[1,2,3].map(day=>({...pressureDay(day),completedAt:new Date(2020,1,day).toISOString()}))
+  rememberPracticeAwards('owner',practices)
+  expect([...saved.values()]).toEqual(['rhythm,pressure'])
+  expect(rememberPracticeAwards('owner',[]).map(a=>a.count)).toEqual([3,0,3])
+  expect(rememberPracticeAwards('other',[]).map(a=>a.count)).toEqual([0,0,0])
+  clearPracticeAwards('owner')
+  expect(saved.size).toBe(0)
+ }finally{vi.unstubAllGlobals()}
+})
+
+it('awards the highest qualifying level and tracks progress toward the next medal',()=>{
+ const now=new Date(2026,11,1)
+ const rows=[1,2,3,4,5,6,7,8].map(pressureDay)
+ const accurate=row('accurate','control',['9','9','0'])
+ expect(practiceAwards('owner',[...rows.slice(0,4),{...accurate,completedAt:rows[0].completedAt}],now).map(a=>a.tier)).toEqual(['Silver','Silver','Bronze'])
+ expect(practiceAwards('owner',[...rows,row('perfect','control',['10','10','0'])],now).map(a=>a.tier)).toEqual(['Gold','Gold','Gold'])
+ expect(practiceAwards('owner',[],now,['rhythm','precision:2','pressure:3']).map(a=>a.rank)).toEqual([1,2,3])
+ expect(practiceAwards('owner',[accurate],now,['precision:3'])[1].rank).toBe(3)
+})
+
+it('holds the TiQ goal through Sunday and awards one Court Star per player per week',()=>{
+ const saved=new Map<string,string>()
+ vi.stubGlobal('localStorage',{getItem:(key:string)=>saved.get(key),setItem:(key:string,value:string)=>saved.set(key,value),removeItem:(key:string)=>saved.delete(key)})
+ try{
+  const date=(d:number)=>new Date(2026,11,d,12)
+  const drill=(day:number,counts:string[])=>row(String(day),'control',counts,{completedAt:date(day).toISOString()})
+  const baseline=drill(13,['7','8','7'])
+  const first=weeklyChallenge('owner',[baseline],card.id,date(14))
+  expect(first?.challenge.target).toBe(8)
+  expect(first?.count).toBe(0)
+  const history=[baseline,drill(15,['8','7','6']),drill(16,['8','6','5']),drill(17,['8','8','6'])]
+  expect(weeklyChallenge('owner',history,'serve-target-call',date(16))?.count).toBe(1)
+  expect(weeklyChallenge('owner',history,undefined,date(17))?.unlocked).toBe(true)
+  expect(weeklyChallenge('owner',history,undefined,date(20))?.unlocked).toBe(false)
+  expect(weeklyHonors('owner')).toContain('1 weekly challenge won')
+  expect(weeklyHonors('other')).toBe('')
+  expect(weeklyChallenge('owner',history,undefined,date(21))).toBeNull()
+  expect(weeklyChallenge('owner',history,'',date(21))?.challenge.cardId).toBe(card.id)
+  challengeStore('owner').clear()
+  expect(weeklyHonors('owner')).toBe('')
+ } finally {vi.unstubAllGlobals()}
 })

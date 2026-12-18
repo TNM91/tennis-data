@@ -1,3 +1,6 @@
+import {medalReceipts} from './coach-medals'
+import {challengeStore} from './weekly-challenge'
+import {clearPracticeAwards} from './practice-awards'
 import {nativeActionIcon} from './native-action-icons'
 import {clearCoachDeviceData} from './coach-device-cleanup'
 import {mountStoreMemberships,storeMembershipLabel,storeCancellationNotice} from './store-memberships'
@@ -26,7 +29,7 @@ export function openAccountSettings(client:SupabaseClient,owner:string,current:(
  let notificationsPanel:{dispose:()=>void}|null=null
  const valid=()=>!disposed&&current()&&dialog.isConnected
  const clearDeviceData=()=>Promise.allSettled([forgetBiometricSignIn(owner),clearCoachDeviceData(owner),openingPreferences(owner).clear(),clearScoreDrafts?.(),
-  ...(firstPartyBuild?[clearTournamentDraft(owner),clearStarterTiq(owner)]:[])])
+  ...(firstPartyBuild?[clearTournamentDraft(owner),clearStarterTiq(owner),clearPracticeAwards(owner),challengeStore(owner).clear(),medalReceipts(owner).clear()]:[])])
  const signOut=async()=>{if(!valid()||signingOut)return;signingOut=true;logout.disabled=true;logout.textContent='Logging out…';logoutError.textContent='';host.inert=true;host.setAttribute('aria-busy','true');try{await logOut();dispose()}catch{if(valid()){logoutError.textContent='Couldn’t log out. Check your connection and try again.';logoutError.focus({preventScroll:true})}}finally{if(valid()){signingOut=false;logout.disabled=false;logout.textContent='Log out';host.inert=false;host.removeAttribute('aria-busy')}}}
  logoutError.tabIndex=-1;logout.onclick=()=>{void signOut()}
  const clearChild=()=>{child?.dispose();child=null;accessPanel?.dispose();accessPanel=null;applePanel?.dispose();applePanel=null;lockPanel?.dispose();lockPanel=null;openingPanel?.dispose();openingPanel=null;notificationsPanel?.dispose();notificationsPanel=null}

@@ -1,3 +1,4 @@
+import {assignmentDrillId} from './coach-challenge'
 import type {SupabaseClient} from '@supabase/supabase-js'
 import {CapacitorHttp,type HttpOptions,type HttpResponse} from '@capacitor/core'
 import {buildPlayerAssignmentCompletion,getCoachAssignmentPack,getPlayerAssignmentCheckIn,type CoachAssignment} from '../../lib/coach-storage'
@@ -33,7 +34,7 @@ export function appendCoachPracticeEvidence(evidence:string,practice:CoachPracti
 
 export function findCoachPracticeStats(assignment:CoachAssignment,history:TrainingSession[],owner:string):CoachPracticeStats|undefined {
  if(assignment.status!=='assigned'||getPlayerAssignmentCheckIn(assignment.assignment)||getCoachAssignmentPack(assignment.assignment))return
- const card=LEVEL_UP_CARDS.find(card=>card.id===assignment.assignment.cardId)
+ const card=LEVEL_UP_CARDS.find(card=>card.id===assignmentDrillId(assignment))
  if(!card)return
  const updated=Date.parse(assignment.updatedAt)
  // The account history is ordered newest first and the exact drill must match the current assignment.

@@ -1,3 +1,9 @@
+import {medalReceipts} from './coach-medals'
+import {coachMedals} from '../../lib/coach-medals'
+import {medalHtml} from './practice-awards'
+import {assignmentDrillId,isCoachChallenge} from './coach-challenge'
+import {html} from './match-details'
+import {LEVEL_UP_CARDS} from '../../lib/level-up/level-up-cards'
 import type {SupabaseClient} from '@supabase/supabase-js'
 import {getCoachAssignmentDueState} from '../../lib/coach-storage'
 import {formatWeekdayDate} from '../../lib/captain-formatters'
@@ -13,6 +19,67 @@ export function createCoachNextAssignment(client:SupabaseClient,currentOwner:()=
   if(currentOwner()!==owner)return
   cached=work?{owner,expires:Date.now()+cacheMs,read:Promise.resolve(work)}:null
   if(mounted?.owner===owner&&mounted.active())mounted.paint(work)
+ }
+ const subscribe=(owner:string,active:()=>boolean,paint:(work:TrainingCoachWork|null)=>void)=>{
+  mounted={owner,active,paint}
+  if(cached?.owner!==owner||Date.now()>=cached.expires){
+   const read=loadTrainingCoachWork(client,owner,()=>currentOwner()===owner).catch(()=>null)
+   cached={owner,expires:Date.now()+cacheMs,read}
+  }
+  const entry=cached
+  void entry.read.then(work=>{
+   if(cached!==entry||!active())return
+   if(!work)entry.expires=Math.min(entry.expires,Date.now()+30_000)
+   paint(work)
+  })
+ }
+ const mountChallenge=(host:HTMLElement,owner:string,current:()=>boolean,open:(button:HTMLButtonElement,id:string,revision?:string)=>void,feedback:(button:HTMLButtonElement,id:string)=>void)=>{
+  const award=document.createElement('button')
+  award.type='button'
+  award.className='lab-medal-alert secondary'
+  award.hidden=true
+  host.before(award)
+  const active=()=>host.isConnected&&current()
+  const paint=(work:TrainingCoachWork|null)=>{
+   if(!active())return
+   const pending=work?medalReceipts(owner).unseen(work):[]
+   const newest=pending[0]
+   award.hidden=!newest
+   award.onclick=null
+   award.replaceChildren()
+   if(newest){
+    award.innerHTML=`${medalHtml({id:newest.medal,tier:'Coach'})}<span><small>${pending.length===1?'New coach medal':pending.length+' new coach medals'}</small><strong>${coachMedals[newest.medal]}</strong><span>${html(newest.title)}</span></span><span aria-hidden="true">›</span>`
+    award.onclick=()=>{if(active()&&award.isConnected)feedback(award,newest.id)}
+   }
+   host.replaceChildren()
+   host.hidden=true
+   if(!work)return
+   const now=new Date()
+   const queue=trainingAssignmentQueue(work,now)
+   const eligible=(row:TrainingCoachWork['assignments'][number])=>isCoachChallenge(row)&&work.links.some(link=>link.id===row.studentLinkId&&link.status!=='paused')
+   const activeChallenges=queue.active.filter(eligible)
+   const next=activeChallenges[0]
+   const done=queue.recorded.filter(eligible).length
+   if(!next)return
+   const due=getCoachAssignmentDueState(next.dueDate,now)
+   const date=next.dueDate?formatWeekdayDate(next.dueDate):''
+   const label=date?(due.tone==='future'?'Due '+date:due.label+' · '+date):'No deadline'
+   const drill=assignmentDrillId(next)
+   const card=LEVEL_UP_CARDS.find(item=>item.id===drill)
+   const detail=typeof next.assignment.detail==='string'?next.assignment.detail:''
+   const target=detail.match(/Aim for (?:[5-9]|10)\/10 or better in at least two rounds\./)?.[0]
+   host.innerHTML=`<div><small>Coach challenge</small><span>${html(label)}</span></div>
+    <h2>${html(next.title.slice('Challenge · '.length))}</h2>
+    ${target?`<p>${html(target)}</p>`:''}
+    <p>${done} of ${done+activeChallenges.length} challenge${done+activeChallenges.length===1?'':'s'} checked in</p>
+    ${card?'<button type="button" data-practice>Open practice drill</button>':''}
+    <button type="button" class="secondary" data-review>View challenge &amp; check in</button>`
+   host.hidden=false
+   host.querySelectorAll('button').forEach(button=>{button.onclick=()=>{
+    if(active()&&button.isConnected)open(button,next.id,button.hasAttribute('data-practice')?next.updatedAt:undefined)
+   }})
+  }
+  subscribe(owner,active,paint)
  }
  const mount=(host:HTMLElement,feedbackHost:HTMLElement,owner:string,current:()=>boolean,open:(button:HTMLButtonElement,id:string,kind:'assignment'|'feedback')=>void)=>{
   host.innerHTML=`<button type="button" class="secondary app-tool">
@@ -56,25 +123,15 @@ export function createCoachNextAssignment(client:SupabaseClient,currentOwner:()=
     link?.status==='paused'?'Coach connection paused':'',
    ].filter(Boolean).join(' · ')
   }
-  mounted={owner,active,paint}
   button.onclick=()=>{if(active()&&assignmentId)open(button,assignmentId,'assignment')}
   feedbackButton.onclick=()=>{if(active()&&feedbackId)open(feedbackButton,feedbackId,'feedback')}
 
-  if(cached?.owner!==owner||Date.now()>=cached.expires){
-   const read=loadTrainingCoachWork(client,owner,()=>currentOwner()===owner).catch(()=>null)
-   cached={owner,expires:Date.now()+cacheMs,read}
-  }
-  const entry=cached
-  void entry.read.then(work=>{
-   if(cached!==entry)return
-   if(!work)entry.expires=Math.min(entry.expires,Date.now()+30_000)
-   paint(work)
-  })
+  subscribe(owner,active,paint)
   return (work:TrainingCoachWork|null)=>{
    if(!active())return
    mounted={owner,active,paint}
    update(owner,work)
   }
  }
- return {mount,clear,update}
+ return {mount,mountChallenge,clear,update}
 }

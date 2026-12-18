@@ -1,3 +1,4 @@
+import {isCoachChallenge} from './coach-challenge'
 import {
   assignmentNeedsCoachReview, getCoachAssignmentDueState, getCoachAssignmentReview,
   getPlayerAssignmentCheckIn, type CoachAssignment,
@@ -5,7 +6,7 @@ import {
 import {html} from './match-details'
 
 export const coachPracticeStatuses = [
-  ['all', 'All practice'], ['assigned', 'Assigned'], ['review', 'Needs feedback'],
+  ['all', 'All practice'], ['challenge', 'Challenges'], ['assigned', 'Assigned'], ['review', 'Needs feedback'],
   ['reviewed', 'Feedback given'], ['completed', 'All completed'], ['draft', 'Drafts'], ['archived', 'Archived'],
 ] as const
 export type CoachPracticeStatus = typeof coachPracticeStatuses[number][0]
@@ -30,7 +31,7 @@ export function coachPracticeCounts(assignments: readonly CoachAssignment[]) {
 export function filterCoachPractice(assignments: readonly CoachAssignment[], filter: CoachPracticeFilter) {
   const q = normalize(filter.q.trim())
   return assignments.filter(assignment => {
-    const matchesStatus = filter.status === 'all' || (filter.status === 'review' ? needsReview(assignment)
+    const matchesStatus = filter.status === 'all' || (filter.status === 'challenge' ? isCoachChallenge(assignment) : filter.status === 'review' ? needsReview(assignment)
       : filter.status === 'reviewed' ? reviewed(assignment) : assignment.status === filter.status)
     return matchesStatus && (!q || normalize(assignment.title).includes(q) || normalize(assignment.focus).includes(q))
   }).sort((a, b) => {

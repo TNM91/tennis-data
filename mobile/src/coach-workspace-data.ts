@@ -44,7 +44,7 @@ export function coachWriteMatches(snapshot: NativeCoachSnapshot, draft: CoachWri
   if('kind' in draft&&draft.kind==='assignment'&&draft.recipe){const expected=buildCoachLessonRecipe(draft.recipe).assignment;for(const [key,value] of Object.entries(expected)){const actual=assignment.assignment[key];if(key==='levelUpPack'){const intended=value as {id:string;items:{cardId:string}[]};const found=actual as typeof intended|undefined;if(found?.id!==intended.id||JSON.stringify(found.items.map(i=>i.cardId))!==JSON.stringify(intended.items.map(i=>i.cardId)))return false}else if(JSON.stringify(actual)!==JSON.stringify(value))return false}}
   if ('kind' in draft) return assignment.title === draft.title && assignment.focus === draft.focus && assignment.dueDate === draft.dueDate && (assignment.status === draft.status || draft.status === 'assigned' && assignment.status === 'completed') && assignment.assignment.detail === draft.instructions && assignment.assignment.expectedEvidence === draft.evidence&&(draft.kind==='assignment'||assignment.updatedAt!==draft.expectedUpdatedAt)
   const review = getCoachAssignmentReview(assignment.assignment)
-  return assignment.updatedAt !== draft.expectedUpdatedAt && review?.note === draft.note && review.nextFocus === draft.nextFocus
+  return assignment.updatedAt !== draft.expectedUpdatedAt && review?.note === draft.note && review.nextFocus === draft.nextFocus && (draft.medal === undefined || (review.medal ?? null) === draft.medal)
 }
 export function coachWriteRetryable(snapshot:NativeCoachSnapshot,draft:CoachWrite){
  const s=snapshot.detail?.student

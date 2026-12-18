@@ -1,3 +1,4 @@
+import {drillDemoHtml} from './drill-demo'
 import type {LevelUpCard} from '../../lib/level-up/level-up-types'
 import type {DrillVersionId} from '../../lib/level-up/drill-playbooks'
 import {html} from './match-details'
@@ -77,6 +78,7 @@ export function drillSetupHtml(card:LevelUpCard,practice:DrillPractice|null,choo
   ${choose?`<label for="training-drill-version">Practice version</label><select id="training-drill-version" data-drill-version aria-describedby="training-version-help">${book.versions.map(version=>`<option value="${html(version.id)}" ${mode.id===version.id?'selected':''}>${html(version.label)}</option>`).join('')}</select>`:`<strong>${html(mode.label)}</strong>`}
   ${drillDoseSummaryHtml(card,practice)}
   <p id="training-version-help">${html(mode.focus)}${mode.requiresPartner?' A partner is needed for this version.':''}</p>
+  ${choose?drillDemoHtml(card.id,mode.id==='pressure'):''}
   <h3>Set up</h3><ul>${book.setup.map(step=>`<li>${html(step)}</li>`).join('')}</ul>
   <details class="training-inbox-fold" data-drill-fold="adapt"><summary>Adjust the challenge</summary><p><strong>Make it easier</strong> ${html(book.easier)}</p><p><strong>When to progress</strong> ${html(book.advance)}</p></details>
  </section>`

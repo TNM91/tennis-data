@@ -2317,6 +2317,8 @@ for(const width of [320,390])test(`knockout draw: published connections and expa
  await expect(branch.locator('[data-bracket-feeder="r1-m1"]')).toContainText('Alex Ace')
  await expect(branch.locator('[data-bracket-feeder="r1-m2"]')).toContainText('Riley Rally')
  await expect(card).toHaveAttribute('data-bracket-state','on-court');await expect(card.locator('[data-bracket-next]')).toContainText('Final')
+ await expect(card.locator('.tournament-bracket-slot.has-schedule')).toContainText('Court 2')
+ await card.screenshot({path:info.outputPath('draw.png')})
  await revealTournamentControl(details.locator('summary'));await details.locator('summary').click();await expect(details).toHaveJSProperty('open',true)
  await expect(details).toContainText('America/Chicago');await expect(details).toContainText('Court 2')
  await page.screenshot({path:info.outputPath(`knockout-details-${width}.png`)})

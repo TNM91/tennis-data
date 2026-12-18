@@ -42,16 +42,24 @@ function scorecardCopyText(match: LogScorecard) {
   return lines.join('\n')
 }
 
-function scorecardResultHtml(score: string, outcome: LogScorecard['outcome'], label = 'Score', order = '') {
+function scoreParts(score: string) {
+  const sets = score.trim().split(/\s+/)
+  const showSets = sets.length <= 5 && sets.every(set => /^(?:\d{1,2}[-–]\d{1,2}(?:\(\d{1,2}\))?|\[\d{1,2}[-–]\d{1,2}\])$/.test(set))
   const parts = score.split(/(\s+)/).map(part => /^\s+$/.test(part) ? html(part) : `<span>${html(part)}</span>`).join('')
+  return {showSets, parts}
+}
+
+function scorecardResultHtml(score: string, outcome: LogScorecard['outcome'], label = 'Score', order = '') {
+  const {showSets, parts} = scoreParts(score)
   return `<div class="lab-scorecard-result" data-outcome="${outcome}">
     <small>${label}</small><span class="lab-scorecard-outcome">${outcome}</span>
-    <strong>${parts}</strong>
+    <strong${showSets ? ' class="scorecard-sets"' : ''}>${parts}</strong>
     ${order ? `<p class="lab-scorecard-order">${html(order)} score order</p>` : ''}
   </div>`
 }
 
 function savedScorecardRow(match: LogScorecard, index: number) {
+  const {showSets, parts} = scoreParts(match.score)
   const captain = 'scoreOrder' in match
   const venue = captain ? undefined : listedExploreCourt(match.court_venue_key)
   return `<li><button type="button" class="secondary lab-saved-scorecard" data-open-scorecard="${index}" data-scorecard-id="${html(match.id)}"
@@ -66,8 +74,8 @@ function savedScorecardRow(match: LogScorecard, index: number) {
     </span>
     <span class="lab-saved-scorecard-result" id="lab-scorecard-result-${index}">
       <span class="${match.outcome === 'Won' ? 'result-won' : 'result-lost'}">${match.outcome}</span>
-      <strong>${html(match.score)}</strong>
-      ${captain ? `<small>Team order<span class="sr-only"> · ${html(match.scoreOrder)}</span></small>` : ''}
+      <strong>${showSets ? parts : html(match.score)}</strong>
+      ${captain ? `<small>Team order · ${html(match.scoreOrder)}</small>` : ''}
     </span>
     <span class="lab-saved-scorecard-chevron" aria-hidden="true">›</span>
   </button></li>`

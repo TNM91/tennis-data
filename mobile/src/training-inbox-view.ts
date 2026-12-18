@@ -1,3 +1,5 @@
+import {coachMedalHtml} from './coach-medals'
+import {assignmentDrillId} from './coach-challenge'
 import {LEVEL_UP_CARDS} from '../../lib/level-up/level-up-cards'
 import {buildWeeklyLevelUpCoachNotification,getWeeklyLevelUpPlanProgress,getWeeklyLevelUpPlanReps,getWeeklyLevelUpPlanWeekStart,selectWeeklyLevelUpPlanForMyQuest,type WeeklyLevelUpPlan,type WeeklyLevelUpPlanRep} from '../../lib/level-up/weekly-plan'
 import {getCoachAssignmentSummary,getCoachAssignmentPack,getCoachAssignmentReview,getPlayerAssignmentCheckIn,getCoachAssignmentDueState,type CoachAssignment,type CoachAssignmentPack} from '../../lib/coach-storage'
@@ -36,7 +38,7 @@ function feedbackPractice(assignment:CoachAssignment){
  const pack=getCoachAssignmentPack(assignment.assignment)
  if(pack)return {isPack:true,drills:pack.items.slice(0,packDrillLimit).flatMap(({cardId,title,proof},slot)=>
   hasDrillCard(cardId)?[{key:feedbackDrillKey(assignment.id,cardId,slot),cardId,title,proof,slot}]:[])}
- const card=LEVEL_UP_CARDS.find(card=>card.id===assignment.assignment.cardId)
+ const card=LEVEL_UP_CARDS.find(card=>card.id===assignmentDrillId(assignment))
  return {isPack:false,drills:card?[{key:feedbackDrillKey(assignment.id,card.id),cardId:card.id,title:card.title,proof:'',slot:0}]:[]}
 }
 
@@ -57,7 +59,7 @@ export function trainingInboxLaunches(plans:WeeklyLevelUpPlan[],work:TrainingCoa
   })
  }
  for(const assignment of work?.assignments??[]){
-  const {cardId}=assignment.assignment
+  const cardId=assignmentDrillId(assignment)
   const pack=getCoachAssignmentPack(assignment.assignment)
   const identitySlug=work?.links.find(link=>link.id===assignment.studentLinkId)?.identitySlug??''
   const review=assignment.status==='completed'||getPlayerAssignmentCheckIn(assignment.assignment)?getCoachAssignmentReview(assignment.assignment):null
@@ -185,7 +187,7 @@ function assignmentCard(a:CoachAssignment,work:TrainingCoachWork,now:Date,featur
  const feedbackState=done&&review?'reviewed':checkIn?'waiting':''
  const dueLabel=due.tone==='future'?'Due later':due.label
  const link=work.links.find(l=>l.id===a.studentLinkId)
- const card=pack?undefined:LEVEL_UP_CARDS.find(card=>card.id===a.assignment.cardId)
+ const card=pack?undefined:LEVEL_UP_CARDS.find(card=>card.id===assignmentDrillId(a))
  const drillButton=card?privateDrillButton(coachDrillKey(a.id,card.id),card.title):''
  const packTargets=new Set(pack?.items.slice(0,packDrillLimit).map(item=>`${item.title}: ${item.proof}`))
  const tracker=summary.tracker.filter(item=>!packTargets.has(item))
@@ -203,7 +205,7 @@ function assignmentCard(a:CoachAssignment,work:TrainingCoachWork,now:Date,featur
   ${tracker.length?`<ul>${tracker.map(t=>`<li>${html(t)}</li>`).join('')}</ul>`:''}
   ${summary.expectedEvidence?`<p class="training-assignment-proof"><strong>Proof to bring</strong> ${html(summary.expectedEvidence)}</p>`:''}
   ${summary.prompt?`<p>${html(summary.prompt)}</p>`:''}
-  ${review?`<h3>Coach feedback</h3><p>${html(review.note)}</p><p><strong>Next focus:</strong> ${html(review.nextFocus)}</p>`:''}
+  ${review?`<h3>Coach feedback</h3>${coachMedalHtml(review.medal)}<p>${html(review.note)}</p><p><strong>Next focus:</strong> ${html(review.nextFocus)}</p>`:''}
   ${checkIn?`<h3>Your recorded check-in</h3><p>${html(checkIn.recap)}</p><p>${html(checkIn.evidence)}</p>`:''}
   ${feedbackButton||drillButton||checkInButton||tacticsButton?`<div class="training-assignment-actions">${feedbackButton}${tacticsButton}${drillButton}${checkInButton}</div>`:''}
  </section>`
@@ -288,6 +290,7 @@ function coachFeedbackHtml(feedback:NonNullable<ReturnType<typeof trainingCoachF
    ${Number.isFinite(date.getTime())?`<time datetime="${date.toISOString()}">${html(date.toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'}))}</time>`:''}
   </div>
   <h2 id="training-coach-feedback-title" tabindex="-1" data-coach-feedback-focus>${html(assignment.title)}</h2>
+  ${coachMedalHtml(review.medal)}
   ${review.note?`<p class="training-coach-feedback-note">${html(review.note)}</p>`:''}
   ${trainingCoachCueHtml(review.nextFocus)}
   ${feedbackCheckInHtml(assignment)}

@@ -176,25 +176,30 @@ export function mountStarterTiq(
     const result = history ? starterResult(history.current.answers) : null
     const recommendedDrill = result?.focus.drill ?? previousLevel?.drill
     const previous = history?.previous
+    const previousScore = previous && starterResult(previous.answers).score
     const viewing = step === null
     host.innerHTML = `<section class="lab-starter-tiq" aria-labelledby="starter-tiq-title" ${account ? `data-tiq-account="${accountHistory ? 'ready' : 'unavailable'}"` : ''}>
       <div class="starter-tiq-heading">
         <span class="starter-tiq-icon" aria-hidden="true">${websiteUi.icons.progress}</span>
         <div>
           <h2 id="starter-tiq-title">Your TiQ</h2>
-          ${viewing && result && history ? `<p id="starter-tiq-context">Self-assessed · ${accountSource ? 'Saved to your account' : 'Private on this device'}</p>
-            <div class="starter-tiq-level" tabindex="-1" aria-describedby="starter-tiq-context starter-tiq-date">
-              <span class="starter-tiq-score">${result.score}<span> / 10</span></span>
-              <strong>${result.level}</strong>
-            </div>
-            <p id="starter-tiq-date">Assessed <time datetime="${html(history.current.date)}">${html(formatCalendarDay(history.current.date))}</time></p>` : viewing && previousLevel ?
+          ${viewing && result && history ? `<p id="starter-tiq-context">Self-assessed · ${accountSource ? 'Saved to your account' : 'Private on this device'}</p>` : viewing && previousLevel ?
             `<p>Saved level · ${previousLevel.level}</p><p>Complete the updated assessment for a 1–10 rating.</p>` :
             viewing ? '<p>Rate six tennis skills and find a drill to try next. Singles and doubles questions are optional.</p>' : ''}
         </div>
       </div>
+      ${viewing && result && history ? `<div class="starter-tiq-level" tabindex="-1" aria-describedby="starter-tiq-context starter-tiq-date">
+        <span class="starter-tiq-score">${result.score}<span> / 10</span></span>
+        <strong>${result.level}</strong>
+        <div class="tiq-scale" aria-hidden="true">${Array.from({length:10},(_,i)=>`<span class="${i < result.score ? 'filled' : ''}"></span>`).join('')}</div>
+        <div class="tiq-milestone">${result.milestone ? `Next · ${result.milestone.level} at&nbsp;${result.milestone.score}` : 'Highest level reached'}</div>
+        ${previousScore ? `<div class="tiq-change">${previousScore === result.score ? 'Same as last assessment' : `${result.score > previousScore ? '+' : ''}${result.score - previousScore} since last assessment`}</div>` : ''}
+      </div>
+      <p id="starter-tiq-date">Assessed <time datetime="${html(history.current.date)}">${html(formatCalendarDay(history.current.date))}</time></p>` : ''}
       ${account && viewing ? `<p class="starter-tiq-account-status" role="status">${html(pendingSave ? 'An account save needs confirmation. Open Rating history to check your kept answers.' : accountNotice)}</p>` : ''}
       ${!viewing ? editHtml() : `
         ${result ? `<p class="starter-tiq-focus">Assessment focus · <strong>${result.focus.skill}</strong></p>
+          ${result.nextSkill ? `<p class="tiq-skill-goal">Next goal · “${html(result.nextSkill)}”</p>` : ''}
           ${'target' in result.focus ? `<p>${html(result.focus.target)}</p>` : ''}` : ''}
         <div class="starter-tiq-actions">
           ${result && recommendedDrill ? `<button type="button" data-starter-drill>Try ${recommendedDrill.title}</button>` : ''}
@@ -220,7 +225,7 @@ export function mountStarterTiq(
               `<div><dt>${formatLabels[format]}</dt><dd>${result[format]} / 10</dd></div>`).join('')}
           </dl><p>Each format rating combines your six skill answers with your two answers for that format.</p>` : ''}
           <p>Retake the assessment to update this score. Review coach assessments and your match record alongside it.</p>
-          ${previous ? `<p>Previous self-assessment · ${starterResult(previous.answers).score} / 10 · ${html(formatCalendarDay(previous.date))}</p>` : ''}
+          ${previous ? `<p>Previous self-assessment · ${previousScore} / 10 · ${html(formatCalendarDay(previous.date))}</p>` : ''}
           ${!accountSource ? '<button type="button" class="secondary starter-tiq-clear" data-starter-clear>Clear saved assessments</button><p role="status" data-starter-clear-status></p>' : ''}
         </details>
         <div class="starter-tiq-match-form" data-starter-match-form>

@@ -1,3 +1,4 @@
+import {isCoachMedal,type CoachMedal} from './coach-medals'
 import {readCoachLessonRecipe,type CoachLessonRecipe} from './coach-lesson-recipe'
 import type {CoachAssignment, CoachStudentStatus} from './coach-storage'
 import {readTacticalBoardReference,type TacticalBoardReference} from './tactical/board-reference'
@@ -15,7 +16,7 @@ export type NativeCoachSnapshot = {
 export type CoachCreate =
   | {kind: 'student'; id: string; name: string; level: string; notes: string}
   | {kind: 'assignment'; id: string; student: string; expectedUpdatedAt: string; title: string; focus: string; dueDate: string | null; instructions: string; evidence: string; status: 'draft' | 'assigned';recipe?:CoachLessonRecipe;tactics?:TacticalBoardReference;assessmentDrill?:TiqSkillId;tiqGrowth?:PracticeBlock}
-export type CoachReview = {id: string; student: string; expectedUpdatedAt: string; note: string; nextFocus: string}
+export type CoachReview = {id: string; student: string; expectedUpdatedAt: string; note: string; nextFocus: string; medal?: CoachMedal|null}
 export type CoachEdit =
   | {kind:'edit-student';id:string;expectedUpdatedAt:string;name:string;level:string;notes:string;status:CoachStudentStatus;identity?:string;email?:string;phone?:string;contactPreference?:string}
   | {kind:'edit-assignment';id:string;student:string;expectedUpdatedAt:string;title:string;focus:string;dueDate:string|null;instructions:string;evidence:string;status:CoachAssignment['status'];tiqGrowth?:PracticeBlock}
@@ -88,10 +89,12 @@ export function readCoachCreate(value: unknown): CoachCreate {
 }
 export function readCoachReview(value: unknown): CoachReview {
   const r = coachRecord(value)
-  keys(r, ['id', 'student', 'expectedUpdatedAt', 'note', 'nextFocus'])
+  keys(r, ['id', 'student', 'expectedUpdatedAt', 'note', 'nextFocus', 'medal'])
   const review = {id: coachId(r.id), student: coachId(r.student), expectedUpdatedAt: stamp(r.expectedUpdatedAt), note: text(r.note, 700).trim(), nextFocus: text(r.nextFocus, 300).trim()}
   if (!review.note && !review.nextFocus) throw Error('Add coach feedback')
-  return review
+  if (r.medal === undefined) return review
+  if (r.medal !== null && !isCoachMedal(r.medal)) throw Error('Unknown coach medal')
+  return {...review, medal:r.medal}
 }
 export function readCoachEdit(value:unknown):CoachEdit {
  const r=coachRecord(value),id=coachId(r.id),expectedUpdatedAt=stamp(r.expectedUpdatedAt)

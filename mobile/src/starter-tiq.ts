@@ -125,14 +125,19 @@ export function starterResult(answers: CompleteAnswers) {
   const skills = coreQuestions.map(question => ({ ...question, value: answers[question.id] }))
   const sharedAnswers = skills.map(skill => skill.value)
   const score = estimate(sharedAnswers)
-  const level = score <= 3 ? levels[0] : score <= 5 ? levels[1] : score <= 8 ? levels[2] : levels[3]
+  const thresholds = [1, 4, 6, 9] as const
+  const nextIndex = thresholds.findIndex(min => score < min)
+  const level = levels[nextIndex === -1 ? levels.length - 1 : nextIndex - 1]
+  const milestone = nextIndex === -1 ? null : {score: thresholds[nextIndex], level: levels[nextIndex]}
   const formatScore = (questions: readonly StarterQuestion[]) => {
     const format = questions.map(question => answers[question.id])
     return format.every(isAnswer) ? estimate([...sharedAnswers, ...format]) : null
   }
   const focus = allQuestions.reduce((lowest, question) =>
     (answers[question.id] ?? 4) < (answers[lowest.id] ?? 4) ? question : lowest)
-  return { score, level, skills, focus, singles: formatScore(singlesQuestions), doubles: formatScore(doublesQuestions) }
+  const answer = answers[focus.id]
+  const nextSkill = answer !== undefined && answer < 3 ? focus.answers[answer + 1] : null
+  return { score, level, milestone, skills, focus, nextSkill, singles: formatScore(singlesQuestions), doubles: formatScore(doublesQuestions) }
 }
 
 export function starterStorage(owner: string) {

@@ -415,11 +415,11 @@ function launchTournaments(trigger:HTMLElement,id?:string,entries=false,desk=fal
   ?openMyTournamentEntries(client,owner,current,onClose,trigger)
   :openTournaments(client,owner,current,onClose,undefined,trigger,'Close',id)
 }
-function openScheduledPractice(owner:string,current:()=>boolean,button:HTMLElement,practice:CalendarPractice,options?:{reviewRep?:boolean;fromCalendar?:boolean;event?:CalendarOccurrence;onClose?:()=>void}){
+function openScheduledPractice(owner:string,current:()=>boolean,button:HTMLElement,practice:CalendarPractice,options?:{startNow?:boolean;reviewRep?:boolean;fromCalendar?:boolean;event?:CalendarOccurrence;onClose?:()=>void}){
  button.focus({preventScroll:true})
  if(!('cardId' in practice))return openLevelUp(client,owner,current,{view:'weeks',calendarRep:practice,reviewRep:options?.reviewRep,fromCalendar:options?.fromCalendar})
  const scheduled=scheduledPracticeContext(options?.event,practice)
- return openLevelUp(client,owner,current,{view:'scheduled-focus',focus:practice,scheduled,fromCalendar:options?.fromCalendar,onClose:options?.onClose,
+ return openLevelUp(client,owner,current,{view:'scheduled-focus',focus:practice,scheduled,startNow:options?.startNow,fromCalendar:options?.fromCalendar,onClose:options?.onClose,
   editDate:scheduled&&!options?.fromCalendar?()=>{
    if(!current()||agenda?.isOpen()||document.querySelector('dialog[open]'))return
    agenda=openPlayerCalendar(owner,current,button,{practiceEventId:scheduled.eventId,focusPractice:true,onPracticeClose:changed=>{
@@ -931,6 +931,23 @@ async function lab(entry?:'coach'|'trophies'|PlayerLink|{scorecard:CalendarScore
     if(scoreboard)scoreboard.after(calendar)
     else app.querySelector('#refresh')!.before(calendar)
     const active=()=>version===revision&&current.user.id===session?.user.id
+    if(firstPartyBuild){
+      const challenge=document.createElement('section')
+      challenge.hidden=true
+      challenge.className='lab-coach-challenge'
+      challenge.setAttribute('aria-label','Coach challenge')
+      calendar.after(challenge)
+      const owner=current.user.id
+      coachNextAssignment.mountChallenge(challenge,owner,active,(button,assignmentId,challengeRevision)=>{
+        if(!active()||connection?.isSaving()||document.querySelector('dialog[open]'))return
+        button.focus({preventScroll:true})
+        training=openLevelUp(client,owner,active,{view:'coach',assignmentId,challengeRevision,onClose:work=>coachNextAssignment.update(owner,work)})
+      },(button,feedbackId)=>{
+        if(!active()||connection?.isSaving()||document.querySelector('dialog[open]'))return
+        button.focus({preventScroll:true})
+        training=openLevelUp(client,owner,active,{view:'coach',feedbackId,onClose:work=>coachNextAssignment.update(owner,work)})
+      })
+    }
     calendarHighlights.mount(calendar,current.user.id,active,Boolean(scoreboard),
       (button,event,onClose)=>launchCalendar(button,{event,onClose}),'up-next',{
        team:firstPartyBuild?(button,team,live)=>{
@@ -941,9 +958,9 @@ async function lab(entry?:'coach'|'trophies'|PlayerLink|{scorecard:CalendarScore
          openTeamNextMatch(client,current.user.id,room,active,done,()=>false,{focusSection:'availability'})
        }:undefined,
        scorecard:firstPartyBuild&&!scorecard?seed=>guardNavigation(()=>{if(active())void lab({scorecard:seed})}):undefined,
-       practice:(button,practice,event)=>{
+       practice:(button,practice,event,startNow)=>{
         if(connection?.isSaving()||document.querySelector('dialog[open]'))return
-        training=openScheduledPractice(current.user.id,active,button,practice,{event})
+        training=openScheduledPractice(current.user.id,active,button,practice,{event,startNow,onClose:()=>{if(active())calendarHighlights.refreshPractice(true)}})
        },
       })
   }

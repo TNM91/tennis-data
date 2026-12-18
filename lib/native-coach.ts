@@ -70,7 +70,8 @@ export async function createNativeCoach(client: SupabaseClient, owner: string, d
   return loadNativeCoach(client, owner, draft.student)
 }
 export async function reviewNativeCoach(client: SupabaseClient, owner: string, draft: CoachReview) {
-  await ownStudent(client, owner, draft.student)
+  const player = await ownStudent(client, owner, draft.student)
+  if (draft.medal && (!player.linked || player.status === 'paused')) throw new NativeCoachFault(409, 'An active player connection is required to award a medal.')
   const result = await client.from('coach_assignments').select(assignmentFields).eq('coach_user_id', owner).eq('student_link_id', draft.student).eq('id', draft.id).abortSignal(AbortSignal.timeout(12000)).maybeSingle()
   if (result.error) throw Error('Assignment read failed')
   if (!result.data) throw new NativeCoachFault(404, 'That assignment is no longer available.')

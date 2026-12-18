@@ -59,7 +59,7 @@ type CalendarHighlightShortcuts={
  team?:(button:HTMLButtonElement,team:NonNullable<NativeCalendar['teamMatches']>[number],live:boolean)=>void
  replies?:{button:HTMLButtonElement;open:OpenCalendarHighlight}
  tournament?:{button:HTMLButtonElement;open:(button:HTMLButtonElement,entry:CalendarTournamentEntry,onClose:(changed:boolean)=>void)=>void}
- practice?:(button:HTMLButtonElement,practice:CalendarPractice,event:CalendarOccurrence)=>void
+ practice?:(button:HTMLButtonElement,practice:CalendarPractice,event:CalendarOccurrence,startNow?:boolean)=>void
  scorecard?:(seed:CalendarScorecardSeed)=>void
 }
 export function createCalendarHighlights(client:SupabaseClient,currentOwner:()=>string|undefined){
@@ -110,6 +110,12 @@ export function createCalendarHighlights(client:SupabaseClient,currentOwner:()=>
   calendarButton.type='button'
   calendarButton.className='secondary lab-next-calendar'
   calendarButton.textContent='View in Calendar'
+  const quick=document.createElement('div')
+  quick.className='lab-practice-start'
+  quick.innerHTML='<div><small>Next practice</small><strong></strong><span></span></div><button type="button" data-lab-start>Start practice</button><p role="status"></p>'
+  const start=quick.querySelector('button')!
+  const status=quick.querySelector('p')!
+  let upcomingPractice:CalendarOccurrence|undefined
   const completedButton=document.createElement('button')
   completedButton.type='button';completedButton.className='secondary lab-next-calendar';completedButton.dataset.labPracticeCompletion=''
   let completedPractice:CalendarOccurrence|undefined
@@ -178,6 +184,17 @@ export function createCalendarHighlights(client:SupabaseClient,currentOwner:()=>
     return false
    }):undefined
    scheduledPractice=event&&practice?(event.practiceFocus??linkedRep(event)):undefined
+   if(firstPartyBuild&&practice&&!matchOnly){
+    upcomingPractice=calendar?events.find(item=>item.source==='personal'&&item.kind==='practice'&&!item.recurring&&item.practiceFocus&&!item.practiceCompletion&&isCurrentCalendarOccurrence(item,calendar,now)):undefined
+    if(upcomingPractice){
+     quick.querySelector('div')!.hidden=upcomingPractice===event
+     quick.querySelector('strong')!.textContent=upcomingPractice.title
+     quick.querySelector('span')!.textContent=highlightDateDetails(upcomingPractice,now)
+     start.setAttribute('aria-label','Start practice · '+upcomingPractice.title)
+     if(!quick.isConnected)button.after(quick)
+    }else quick.remove()
+    status.textContent=''
+   }
    if(tournament){
     const next=calendar?events.find(item=>{
      const match=item.source==='competition'?matches?.get(item.id):undefined
@@ -239,6 +256,28 @@ export function createCalendarHighlights(client:SupabaseClient,currentOwner:()=>
    button.focus({preventScroll:true})
    if(scheduledPractice&&practice&&event)practice(button,scheduledPractice,event)
    else open(button,event,afterClose)
+  }
+  start.onclick=async()=>{
+   const original=upcomingPractice
+   if(!active()||!original||!practice||start.disabled)return
+   start.disabled=true;status.textContent='Checking practice…'
+   clear()
+   const read=readWeek(owner)
+   const fresh=await read
+   start.disabled=false
+   if(!active()||cached?.read!==read||!start.isConnected)return
+   if(!fresh){status.textContent='Couldn’t verify the date. Tap Start practice to retry.';return}
+   const item=calendarOccurrences(fresh).find(row=>row.source==='personal'&&row.id===original.id)
+   const display=(row:CalendarOccurrence)=>[row.date,row.time,row.title,row.location,row.practiceFocus?.cardId,row.practiceFocus?.target]
+   if(!item?.practiceFocus||item.kind!=='practice'||item.recurring||item.practiceCompletion||!isCurrentCalendarOccurrence(item,fresh,new Date())||
+      display(item).some((value,i)=>value!==display(original)[i])){
+    paint(fresh)
+    if(start.isConnected)status.textContent='Practice changed. Check the updated details before starting.'
+    else button.focus({preventScroll:true})
+    return
+   }
+   status.textContent=''
+   practice(start,item.practiceFocus,item,true)
   }
   calendarButton.onclick=()=>{
    if(!active()||!event)return

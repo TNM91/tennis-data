@@ -12,7 +12,7 @@ export function openLineupBoard(parent:HTMLDialogElement,initial:MatchLineupCour
  const board=document.createElement('dialog')
  board.className='lineup-board'
  board.setAttribute('aria-label','Lineup board')
- board.innerHTML=`<div class="lb-head"><img src="./brand/tennis/lineup-v1.webp" alt=""><button type="button" data-exit aria-label="Back"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H4m7-7-7 7 7 7" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></button><div><small>Private draft</small><h2>Lineup board</h2></div></div>
+ board.innerHTML=`<div class="lb-head"><img src="./brand/tennis/lineup-v2.webp" alt=""><button type="button" data-exit aria-label="Back"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H4m7-7-7 7 7 7" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></button><div><small>Private draft</small><h2>Lineup board</h2></div></div>
  <div class="lb-body"></div>
  <div class="lb-foot"><p aria-live="polite" data-feedback></p><div><button type="button" data-undo>Undo</button><button type="button" data-apply>Use lineup</button></div></div>`
  parent.append(board)

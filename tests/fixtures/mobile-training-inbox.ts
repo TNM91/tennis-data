@@ -1,3 +1,4 @@
+import {challengeFields} from '../../mobile/src/coach-challenge'
 import {buildPlayerAssignmentCompletion,type CoachAssignment} from '../../lib/coach-storage'
 import {LEVEL_UP_CARDS} from '../../lib/level-up/level-up-cards'
 import {PLAYER_DEVELOPMENT_IDENTITIES} from '../../lib/player-development'
@@ -28,6 +29,11 @@ const assignments:CoachAssignment[]=[
  {...overdue,id:'training-finished',title:'Baseline recovery drill',status:'completed',assignment:buildPlayerAssignmentCompletion({}, {recap:'Balanced on the first step.',evidence:'Four of five.'})},
  overdue,
 ]
+if(new URL(location.href).searchParams.has('lab-challenge')){
+ const goal=challengeFields(0,8)!
+ assignments.push({...overdue,id:'challenge-one',title:goal.title,focus:goal.focus,dueDate:shiftCalendarDay(today,1),assignment:{detail:goal.instructions,expectedEvidence:goal.evidence}})
+ assignments.push({...assignments[1],id:'challenge-done',title:'Challenge · Return depth'})
+}
 if(new URL(location.href).searchParams.has('progress-assigned'))assignments.push({
  ...overdue,id:'cccccccc-cccc-4ccc-8ccc-000000000003',title:'Serve Target Call',
  assignment:{cardId:'serve-target-call',detail:'Call a target before each second serve.',expectedEvidence:'Count serves in out of ten.'},
@@ -51,6 +57,7 @@ if(assignmentFeedback){
   finished.assignment=buildPlayerAssignmentCompletion({levelUpPack:overdue.assignment.levelUpPack},{recap:'Balanced on the first step.',evidence:'Four of five.'})
  }
  finished.assignment={...finished.assignment,cardId:'split-step-rhythm',coachReview:{
+  ...(new URL(location.href).searchParams.has('coach-medal-alert')?{medal:new URL(location.href).searchParams.get('medal-kind')||'sportsmanship'}:{}),
   note:'Your first step stayed balanced under pressure.',nextFocus:new URL(location.href).searchParams.has('training-long-coach-cue')
    ?('Recover behind the baseline, stay balanced, and call a clear target.\n').repeat(5).slice(0,298)+'🎾'
    :'Recover toward the center after the return.',reviewedAt:'2026-11-06T18:00:00Z',
@@ -92,7 +99,19 @@ const sessions:(TrainingSave&{playerUserId:string;sessionJson:{cardId:string}})[
 export const privateTrainingSessions=()=>sessions
 const historyPreview=new URL(location.href).searchParams.has('training-history-review')
 let historyReads=0
-if(historyPreview){
+if(new URL(location.href).searchParams.has('drill-recommendation')){
+ const card=LEVEL_UP_CARDS.find(item=>item.id==='serve-target-call')!
+ for(const [index,note] of ['R1 7/10; R2 8/10; R3 6/10. Total 21/30.','R1 5/10; R2 7/10; R3 6/10. Total 18/30.'].entries()){
+  const saved=freezeTrainingSave(card,4,'Build control · Serves on target: '+note,'alone','ready',600,
+   'level-up-11111111-1111-4111-8111-00000000000'+index,new Date(Date.now()-index*86_400_000).toISOString(),identitySlug)
+  sessions.push({...saved,playerUserId:navigationOwner,sessionJson:{cardId:card.id}})
+ }
+ if(new URL(location.href).searchParams.has('practice-trophy')){
+  const saved=freezeTrainingSave(card,4,'Build control · Serves on target: R1 8/10; R2 8/10; R3 6/10. Total 22/30.','alone','ready',600,
+   'level-up-11111111-1111-4111-8111-000000000002',new Date(Date.now()-2*86_400_000).toISOString(),identitySlug)
+  sessions.push({...saved,playerUserId:navigationOwner,sessionJson:{cardId:card.id}})
+ }
+}else if(historyPreview){
  for(const [index,cardId] of ['split-step-rhythm','double-fault-reset'].entries()){
   const card=LEVEL_UP_CARDS.find(item=>item.id===cardId)!
   const date=new Date(Date.now()-index*86_400_000).toISOString()

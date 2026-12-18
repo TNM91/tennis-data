@@ -1,0 +1,77 @@
+import { LEVEL_UP_CARDS } from '../../lib/level-up/level-up-cards'
+import { drillHistoryKey, readDrillEvidence } from './drill-progress'
+import type { TrainingSession } from './level-up-data'
+
+const tiers = ['', 'Bronze', 'Silver', 'Gold']
+const awards = [
+  { id: 'rhythm', name: 'Rally Rhythm', goals: [3,4,5], detail: (goal: number) => `Practice on ${goal} different days in any 7 days.` },
+  { id: 'precision', name: 'Pinpoint', goals: [2,2,2], detail: (_goal: number, index: number) => `Hit ${8+index}/10${index === 2 ? '' : ' or better'} in two rounds of one session.` },
+  { id: 'pressure', name: 'Pressure Proof', goals: [3,5,8], detail: (goal: number) => `In the same pressure drill, hit 7/10 or better in two rounds on each of ${goal} days.` },
+] as const
+
+export function practiceAwards(owner: string, sessions: TrainingSession[], now = new Date(), saved: string[] = []) {
+  const days = new Set<number>()
+  const pressure = new Map<string, Set<number>>()
+  const precision = [0,0,0]
+  for (const row of sessions) {
+    const date = new Date(row.completedAt)
+    if (row.playerUserId !== owner || !(date <= now)) continue
+    // Compare calendar dates across daylight saving changes.
+    const day = Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / 86400000
+    days.add(day)
+    const card = LEVEL_UP_CARDS.find(item => item.id === drillHistoryKey(row))
+    if (!card) continue
+    const result = readDrillEvidence(card, row)
+    if (!result || result.attempts !== result.recorded * 10) continue
+    const hits = (min: number) => result.counts.filter(n => n !== null && n >= min).length
+    for (let i=0; i<3; i++) precision[i] = Math.max(precision[i], hits(8+i))
+    if (result.version !== 'pressure' || hits(7) < 2) continue
+    const earned = pressure.get(card.id) ?? new Set<number>()
+    earned.add(day)
+    pressure.set(card.id, earned)
+  }
+  const dates = [...days]
+  const best = Math.max(0, ...dates.map(start => dates.filter(d => d >= start && d < start + 7).length))
+  const pressureDays = Math.max(0, ...Array.from(pressure.values(), set => set.size))
+  return awards.map(({ id, name, goals, detail }) => {
+    const score = (i: number) => id === 'rhythm' ? best : id === 'pressure' ? pressureDays : precision[i]
+    // Legacy IDs represent the original (bronze) thresholds.
+    const rank = goals.reduce<number>((highest, goal, i) =>
+      score(i) >= goal || saved.includes(i ? id + ':' + (i+1) : id) ? i+1 : highest, 0)
+    const target = Math.min(rank, 2)
+    const goal = goals[target]
+    const floor = rank && id !== 'precision' ? goals[rank-1] : 0
+    const count = rank === 3 ? goal : Math.max(floor, score(target))
+    return { id, name, count, goal, rank, tier: tiers[rank], next: tiers[rank+1], detail: detail(goal, target) }
+  })
+}
+
+const key = (owner: string) => 'practice-trophies:v1:' + owner
+export function clearPracticeAwards(owner: string) {
+  try { localStorage.removeItem(key(owner)) } catch { /* Storage may be disabled. */ }
+}
+
+export function rememberPracticeAwards(owner: string, sessions: TrainingSession[]) {
+  let saved = ''
+  try { saved = localStorage.getItem(key(owner)) || '' } catch { /* History works without storage. */ }
+  const results = practiceAwards(owner, sessions, new Date(), saved.split(','))
+  const ids = results.filter(item => item.rank).map(item => item.rank === 1 ? item.id : item.id + ':' + item.rank).join(',')
+  try {
+    if (ids && ids !== saved) localStorage.setItem(key(owner), ids)
+  } catch { /* Storage may be disabled. */ }
+  return results
+}
+
+const motifs = {
+  improvement: '<path d="M8 30 18 20l5 4 10-15m-10 1 10-1-1 10M8 34h25"/>',
+  consistency: '<path d="M9 18a11 11 0 0 1 20-4l2 3m0-8v8h-8M31 22a11 11 0 0 1-20 4l-2-3m0 8v-8h8"/>',
+  sportsmanship: '<path d="M20 32 9 21C0 11 14 3 20 14 26 3 40 11 31 21Z"/><path d="m15 20 4 4 6-7"/>',
+  performance: '<path d="m7 13 7 6 6-10 6 10 7-6-4 14H11zm5 18h16"/>',
+  weekly: '<path d="m20 5 4.3 9.7 10.5 1.1-7.9 7 2.2 10.4-9.1-5.4-9.1 5.4 2.2-10.4-7.9-7 10.5-1.1z"/><circle cx="20" cy="20" r="3" fill="currentColor"/>',
+  rhythm: '<path d="M8 19h5l4-10 6 22 5-16 3 6h3"/><circle cx="32" cy="11" r="2" fill="currentColor"/>',
+  precision: '<circle cx="20" cy="20" r="11"/><circle cx="20" cy="20" r="5"/><path d="M20 20 33 7m-1 1v5m0-5h-5"/>',
+  pressure: '<path d="m20 7 11 4v8q0 9-11 14Q9 28 9 19v-8z"/><path d="m22 12-7 9h5l-2 6 7-9h-5z" fill="currentColor"/>',
+}
+export function medalHtml(item: {id:keyof typeof motifs;tier:string}) {
+  return `<i class="practice-medal" data-metal="${item.tier}" aria-hidden="true"><svg viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round">${motifs[item.id]}</svg></i>`
+}

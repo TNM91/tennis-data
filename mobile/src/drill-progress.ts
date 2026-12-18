@@ -34,7 +34,7 @@ export function readDrillEvidence(card:LevelUpCard,row:TrainingSession){
  }
  if(drillEvidence(card,practice)!==line)return null
  const attempts=counts.length*mode.reps
- return {version:mode.id,label:mode.label,clean,attempts,recorded:counts.length,rounds:mode.rounds,percent:Math.round(clean/attempts*100)}
+ return {counts:practice.results.map(value=>value===''?null:Number(value)),version:mode.id,label:mode.label,clean,attempts,recorded:counts.length,rounds:mode.rounds,percent:Math.round(clean/attempts*100)}
 }
 export function recentDrillResults(rows:TrainingSession[],card:LevelUpCard){
  const sessions=selectDrillHistory(rows,card.id).slice().sort((a,b)=>Date.parse(b.completedAt)-Date.parse(a.completedAt))
@@ -65,5 +65,87 @@ export function drillComparisonHtml(rows:TrainingSession[],selected:string){
    </li>`).join('')}</ol>
    <p>Up to three loaded sessions with the same version and training context. Conditions may differ; these counts do not change your TiQ rating.</p>`
   :`<p>${card.playbook?'Round results are not available for the latest session.':'This drill uses notes and self-rated proof.'} Your saved notes are below.</p>`}
+ </section>`
+}
+
+
+const targets = new Map<string,[string,string]>([
+ ['serve-target-call',['Keep the same bounce routine and call your target before the toss.','If your routine stayed steady, call wide, body or T at 30–40.']],
+ ['return-depth-lane',['Choose one deep lane and recover after every return.','If you recovered on balance, keep your lane and vary the serve pace.']],
+ ['crosscourt-consistency',['Stay on one diagonal and leave room inside the sideline.','If you held your lane, have your partner vary the depth.']],
+ ['volley-ready-split',['Split as the feeder hits and keep the volley compact.','If your contact stayed compact, ask for feeds to either side.']],
+ ['doubles-return-first-move',['Call the lane and recover together after the return.','If you covered the next ball together, vary serve pace but keep the same receiver.']],
+])
+
+export function drillStep(card:LevelUpCard,latest:NonNullable<ReturnType<typeof readDrillEvidence>>){
+ const cues=targets.get(card.id)
+ if(!cues||latest.attempts!==10*latest.recorded)return null
+ const met=latest.counts.filter(n=>n!==null&&n>=7).length
+ const advance=met>=2&&latest.version==='control'
+ const direction=advance?cues[1]:met>=2?'Repeat at the same pace and aim to match or beat this total.':cues[0]
+ return {met,advance,direction}
+}
+
+export function practiceRecommendationHtml(rows:TrainingSession[],card:LevelUpCard){
+ if(!card.playbook)return ''
+ const current=rows[0],latest=current&&readDrillEvidence(card,current)
+ const step=latest&&drillStep(card,latest)
+ if(!latest||!step)return ''
+ const {met,advance,direction}=step
+ const prior=previousComparable(rows,card,latest)
+ const change=prior?latest.clean-prior.clean:0
+ const comparison=prior?(change===0?'Same total':Math.abs(change)+(change>0?' more':' fewer')+' on target')+' · previously '+prior.clean+'/'+prior.attempts:''
+ return `<section class="practice-next" aria-label="Next practice">
+  <small>${html(latest.label)} · ${html(trainingContextLabel(current.context))}</small>
+  <strong>${latest.clean} / ${latest.attempts} <span>${html(card.playbook.countLabel.toLowerCase())}</span></strong>
+  ${comparison?`<p class="practice-change">${comparison}</p>`:''}
+  <div class="practice-splits">${latest.counts.map((n,i)=>`<div><span>Round ${i+1}</span><b>${n===null?'—':n+'/10'}</b>${n===null?'<small>Not logged</small>':`<meter min="0" max="10" value="${n}" aria-label="Round ${i+1}">${n}/10</meter>`}</div>`).join('')}</div>
+  <strong class="practice-benchmark">${met>=2?'Benchmark met · '+met+' rounds at 7/10 or better':'Aim for 7/10 in two rounds'}</strong>
+  <p>${direction}</p>
+  <button type="button" class="training-history-action" data-progress-control="next-drill" data-card="${html(card.id)}" data-history-version="${advance?'pressure':latest.version}">${advance?'Add pressure':'Practice this drill again'}</button>
+ </section>`
+}
+
+function previousComparable(rows:TrainingSession[],card:LevelUpCard,latest:NonNullable<ReturnType<typeof readDrillEvidence>>){
+ const current=rows[0]
+ return rows.slice(1).filter(row=>row.playerUserId===current.playerUserId&&row.context===current.context&&
+  Date.parse(row.completedAt)<Date.parse(current.completedAt))
+  .sort((a,b)=>Date.parse(b.completedAt)-Date.parse(a.completedAt))
+  .map(row=>readDrillEvidence(card,row))
+  .find(result=>result?.version===latest.version&&result.counts.every((value,i)=>(value===null)===(latest.counts[i]===null)))
+}
+
+export function practicePulseHtml(history:TrainingSession[],now=new Date()){
+ const days=Array.from({length:7},(_,i)=>new Date(now.getFullYear(),now.getMonth(),now.getDate()-6+i))
+ const rows=history.filter(row=>Date.parse(row.completedAt)>=days[0].getTime()&&Date.parse(row.completedAt)<=now.getTime())
+  .sort((a,b)=>Date.parse(b.completedAt)-Date.parse(a.completedAt))
+ if(!rows.length)return ''
+ const counts=days.map(day=>rows.filter(row=>new Date(row.completedAt).toDateString()===day.toDateString()).length)
+ const active=counts.filter(Boolean).length
+ const minutes=Math.round(rows.reduce((total,row)=>total+row.elapsedSeconds,0)/60)
+ let trend='',pick=''
+ const seen=new Set<string>()
+ for(const row of rows){
+  const card=LEVEL_UP_CARDS.find(item=>item.id===drillHistoryKey(row))
+  const result=card&&readDrillEvidence(card,row)
+  if(!card||!result||seen.has(card.id))continue
+  seen.add(card.id)
+  const step=drillStep(card,result)
+  if(!step)continue
+  const action=`<button type="button" class="secondary" data-progress-control="pulse-drill" data-card="${html(card.id)}" data-history-version="${step.advance?'pressure':result.version}">${step.advance?'Add pressure':'Repeat'} · ${html(card.title)}</button>`
+  const prior=previousComparable([row,...history],card,result)
+  if(!pick)pick=action
+  if(!prior)continue
+  pick=action
+  const delta=result.clean-prior.clean
+  trend=`<p><strong>${html(card.title)}</strong> ${prior.clean}/${prior.attempts} → ${result.clean}/${result.attempts} · ${delta===0?'Steady':Math.abs(delta)+(delta>0?' more':' fewer')+' on target'}</p>`
+  break
+ }
+ return `<section class="practice-pulse" aria-label="Last 7 days">
+  <small>Last 7 days</small>
+  <h2>${active} practice ${active===1?'day':'days'}</h2>
+  <span>${rows.length} ${rows.length===1?'session':'sessions'} · ${minutes||'&lt;1'} min</span>
+  <ol>${days.map((day,i)=>`<li class="${counts[i]?'played':''}" aria-label="${day.toLocaleDateString('en-US',{month:'short',day:'numeric'})}, ${counts[i]} sessions">${day.toLocaleDateString('en-US',{weekday:'short'}).slice(0,2)}<b aria-hidden="true">${counts[i]||'·'}</b></li>`).join('')}</ol>
+  ${trend}${pick}
  </section>`
 }

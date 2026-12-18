@@ -51,11 +51,10 @@ await copyFile(new URL('src/app-atmosphere.css', root), new URL('app-atmosphere.
 await writeFile(new URL('premium-surfaces.css',output),(await readFile(new URL('src/premium-surfaces.css',root),'utf8')).replace(/\r\n/g,'\n')+(android?'\n'+(await readFile(new URL('src/google-memberships.css',root),'utf8')).replace(/\r\n/g,'\n'):''))
 await copyFile(new URL('generated/website-ui.css', root), new URL('website-ui.css', output))
 await mkdir(new URL('brand/tennis/',output),{recursive:true})
-const equipment=['lab','coach','training','chats','leagues','tournaments','captain']
-for(const art of ['lineup','match','results','practice','honors','standings',...equipment]){
- const version=equipment.includes(art)?2:1
+const scenes={lineup:2,match:1,results:1,practice:2,bench:1,squad:1,timing:1,daybreak:1,pennants:1,playerkit:1,honors:2,standings:1,lab:2,coach:3,training:3,chats:2,leagues:3,tournaments:3,captain:3,empty:1}
+for(const [art,version] of Object.entries(scenes)){
  const asset='brand/tennis/'+art+'-v'+version+'.webp'
- if(version===2)await rm(new URL('brand/tennis/'+art+'-v1.webp',output),{force:true})
+ for(let old=1;old<version;old++)await rm(new URL('brand/tennis/'+art+'-v'+old+'.webp',output),{force:true})
  await copyFile(new URL('../../public/'+asset,import.meta.url),new URL(asset,output))
 }
 await mkdir(new URL('brand/courts/',output),{recursive:true})

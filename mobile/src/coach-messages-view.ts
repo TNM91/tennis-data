@@ -15,7 +15,7 @@ import {readAppLink} from './app-links'
 import './coach-premium.css'
 type ChatMessage=CoachHistoryMessage
 class CoachAutoCatchupCancelled extends Error{}
-export function openCoachMessages(client:SupabaseClient,owner:string,current:()=>boolean,trigger?:HTMLElement,send?:CoachSend,initialStudent?:string,onClose?:()=>void,onRead?:()=>void){
+export function openCoachMessages(client:SupabaseClient,owner:string,current:()=>boolean,trigger?:HTMLElement,send?:CoachSend,initialStudent?:string,onClose?:()=>void,onRead?:()=>void,openingDraft?:string){
  const dialog=document.createElement('dialog');dialog.className='native-coach-screen coach-messages-screen';dialog.setAttribute('aria-label','Coach messages')
  let disposed=false,busy=false,selected='',notice='',text='',leaving=false,leaveAction:(()=>void)|null=null,pending:{id:string;body:string}|null=null,messages:ChatMessage[]=[],connections:{id:string;name:string}[]=[],more=false,checked=false
  let readPending=false,readTried='',readNotice='',nativeActive=true,readObserver:IntersectionObserver|null=null,appHandle:PluginListenerHandle|null=null
@@ -64,6 +64,10 @@ export function openCoachMessages(client:SupabaseClient,owner:string,current:()=
    if(!selected){
     connections=readCoachChatConnections(reply,owner).connections
     selected=initialStudent?(connections.some(c=>c.id===initialStudent)?initialStudent:''):connections[0]?.id||''
+    if(selected && selected===initialStudent && openingDraft && !text && !pending){
+     text=openingDraft
+     openingDraft=undefined
+    }
     follow=!!selected;notice=selected?'':initialStudent?'This conversation is no longer available. Choose a current connection.':'No active coach connections yet.'
    }else{
     if(reply.student!==selected||!Array.isArray(reply.messages)||reply.messages.length>100)throw Error()
