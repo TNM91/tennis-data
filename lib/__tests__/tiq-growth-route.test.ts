@@ -23,6 +23,18 @@ it('preserves operation receipts and explicit conflict responses',async()=>{
   mocks.rpc.mockResolvedValueOnce({data:200,error:null}).mockResolvedValueOnce({data:409,error:null})
   const response=await POST(post(write));expect(await response.json()).toMatchObject({owner,id,operation:id});expect(mocks.rpc).toHaveBeenCalledWith('write_native_tiq_growth',{p_owner:owner,p_write:write});expect((await POST(post(write))).status).toBe(409)
 })
+it('returns only scoped player priority fields and supports legacy coach overviews',async()=>{
+  const request=()=>overview(new Request('https://synthetic.test/api/mobile/coach/overview?day=2026-11-20'))
+  const base={ok:true,owner,day:'2026-11-20',checkedAt:'2026-11-20T12:00:00Z',more:false,limited:false,counts:{feedback:0,plan:0,reassess:0},rows:[]}
+  const row={kind:'overdue',student:'student-one',assignment:'late-one',name:'Alex',title:'Serve',amount:2,players:1,day:'2026-11-15'}
+  mocks.rpc.mockResolvedValueOnce({data:base}).mockResolvedValueOnce({data:{...base,priorities:[{...row,privateNote:'secret'}]}})
+    .mockResolvedValueOnce({data:{...base,priorities:[row,row]}})
+  expect((await request()).status).toBe(200)
+  const res=await request()
+  expect(res.headers.get('cache-control')).toBe('private, no-store')
+  expect((await res.json()).priorities).toEqual([row])
+  expect((await request()).status).toBe(503)
+})
 it('withholds wrong-owner data and requires current Pro coaching access for roster attention',async()=>{
   mocks.rpc.mockResolvedValueOnce({data:{...page,owner:other},error:null});expect((await GET(new Request(endpoint))).status).toBe(503)
   mocks.coach.mockResolvedValueOnce({ok:false,response:new Response(null,{status:403})});expect((await overview(new Request(endpoint+'?day=2026-11-20'))).status).toBe(403)
