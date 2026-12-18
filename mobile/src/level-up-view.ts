@@ -1,10 +1,11 @@
 import {medalReceipts} from './coach-medals'
 import {coachMedals} from '../../lib/coach-medals'
 import {weeklyChallenge,weeklyMedal} from './weekly-challenge'
+import {monthlyGoal,monthlyMedal,goalProgress} from './monthly-goal'
 import {practiceCelebration} from './practice-celebration'
 import {rememberPracticeAwards} from './practice-awards'
 import {loadWeekDates,weekTarget,exportPracticeAlarm,type WeekDates} from './week-dates'
-import {suggestedWeekHtml,type Focus} from './suggested-week'
+import {suggestedWeekHtml,weeklyPace,type Focus} from './suggested-week'
 import {starterStorage,starterResult} from './starter-tiq'
 import {loadTiqAccount} from './tiq-account-data'
 import {bindDrillDemo} from './drill-demo'
@@ -176,7 +177,7 @@ type TrainingStart='catalog'|'progress'|'inbox'
  |{view:'scorecard';matchDate:string|null;doubles:boolean}
  |{view:'scheduled-focus';startNow?:boolean;focus:ScorecardPractice;scheduled?:ScheduledPracticeContext;fromCalendar?:boolean;editDate?:()=>void;onClose?:()=>void}
 
-type TrainingLaunch={cardId:string;identitySlug:string;onClose?:()=>void;starterWarmup?:{onFinish:(title:string,elapsedSeconds:number)=>void};
+type TrainingLaunch={cardId:string;identitySlug:string;pressure?:boolean;onSaved?:()=>void;onClose?:()=>void;starterWarmup?:{onFinish:(title:string,elapsedSeconds:number)=>void};
  returnTo?:{context?:'assessment';label:string;target:string;onReturn:(practice:TrainingSession|null)=>void}}
 
 export function openLevelUp(client:SupabaseClient,owner:string,current:()=>boolean,initial:TrainingStart='catalog',launch?:TrainingLaunch){
@@ -243,7 +244,8 @@ export function openLevelUp(client:SupabaseClient,owner:string,current:()=>boole
  let reviewingScheduledPractice=false
  let pausedInBackground=false
  let returnPractice:TrainingSession|null=null
- let drillPractice:DrillPractice|null=selected&&scheduledFocus&&scheduledFocus.target===weekTarget(selected.id,true)?.target?newDrillPractice(selected,'pressure'):null,sessionField='note'
+ let drillPractice:DrillPractice|null=selected&&(launch?.pressure||scheduledFocus&&scheduledFocus.target===weekTarget(selected.id,true)?.target)?newDrillPractice(selected,'pressure'):null,sessionField='note'
+ let savedDuringVisit=false
  let onCourt=false,courtPane:'instructions'|'rounds'|'rest'='instructions',courtPosition=0,sessionControl='',sessionBodyScroll=0
  let coachingOpen=false
  let coachWin:{id:string;medal:string;panel:HTMLElement}|null=null
@@ -279,6 +281,7 @@ export function openLevelUp(client:SupabaseClient,owner:string,current:()=>boole
    if(previous?.isConnected)previous.focus({preventScroll:true})
    if(lastCoachWork!==undefined)coachStart?.onClose(lastCoachWork)
    launch?.onClose?.()
+   if(savedDuringVisit)launch?.onSaved?.()
    scheduledStart?.onClose?.()
   }
  }
@@ -295,7 +298,7 @@ export function openLevelUp(client:SupabaseClient,owner:string,current:()=>boole
   const card=LEVEL_UP_CARDS.find(item=>item.id===button.dataset.card)
   if(!card)return
   matchPractice=null;matchPracticeSaved=false;assignmentPracticeRep=null;assignmentCalendarDraft=null;assignmentCalendarKey='';packPracticeRep=null;weekPracticeRep=null
-  weekOrigin=button.dataset.progressControl==='pulse-drill'||button.dataset.progressControl?.startsWith('week-pick-')?button.dataset.progressControl:''
+  weekOrigin=button.dataset.progressControl==='goal-drill'||button.dataset.progressControl==='pulse-drill'||button.dataset.progressControl?.startsWith('week-pick-')?button.dataset.progressControl:''
   selected=card;cardFromPlan=phase==='plan';cardFromInbox=false;cardFromProgress=phase==='progress'
   catalogReturnCard=phase==='catalog'?card.id:''
   if(cardFromProgress){practiceModule=null;const version=button.dataset.historyVersion;drillPractice=newDrillPractice(card,version==='pressure'?'pressure':'control')}
@@ -426,12 +429,13 @@ export function openLevelUp(client:SupabaseClient,owner:string,current:()=>boole
  ${matchPracticeSaved?'<div class="training-scorecard-coach"><p>Use your practice result in a coach check-in when it relates to your assignment.</p><button type="button" class="secondary" data-inbox data-inbox-coach>Open coach assignments</button></div>':''}
  ${historyBusy?`<p role="status">${history?'Refreshing your practice log…':'Loading your practice log…'}</p>`:''}
  ${historyError?`<p role="alert">${history?.length?'Showing your last loaded sessions. Refresh to try again.':'Training history is unavailable. Refresh to try again.'}</p>`:''}
+ ${firstPartyBuild&&history&&!historyError&&!historyCardId&&!weekOpen?goalProgress(monthlyGoal(owner,history)):''}
  ${history&&historyComplete&&!historyError&&!historyCardId&&!matchPracticeSaved&&!weekOpen?practicePulseHtml(history):''}
  <button type="button" class="secondary" data-progress-control="suggest" data-suggest-week aria-expanded="${weekOpen}">${weekOpen?'Hide weekly suggestions':'Plan my week'}</button>
  ${weekOpen?weekLoading||coachBusy||historyBusy?'<p role="status">Checking your practice priorities…</p>':`
   ${suggestionNotice||coachError||historyError?`<p role="status">${suggestionNotice} ${coachError?'Coach work unavailable.':''} ${historyError?'Practice results unavailable.':''}</p>`:''}
   ${historyError?'':challenge?.markup??''}
-  ${suggestedWeekHtml(historyError?[]:history??[],coachWork??null,weekFocus,new Date(),weekDates)}
+  ${suggestedWeekHtml(historyError?[]:history??[],coachWork??null,weekFocus,new Date(),weekDates,firstPartyBuild&&history&&!historyError?owner:undefined)}
   <p role="status" data-week-date-status>${html(weekDateNotice)}</p>`:''}
  ${history&&(!historyError||history.length||historyCardId)?`${drillHistoryControlsHtml(history,historyCardId)}
   ${historyCardId?`<h2 class="training-history-selection">${html(LEVEL_UP_CARDS.find(card=>card.id===historyCardId)?.title??'Saved drill')}</h2>`:''}
@@ -938,7 +942,10 @@ export function openLevelUp(client:SupabaseClient,owner:string,current:()=>boole
       weekDates=fresh;weekDateNotice='Your calendar changed. Review this week’s practices.';render();return
      }
      status('')
+     const date=history&&!historyError?weeklyPace(monthlyGoal(owner,history),fresh)?.suggestions[0]:undefined
+     const due=coachWork?.assignments.find(a=>a.id===bookAssignment)?.dueDate
      practiceCalendar=openCalendar(client,owner,active,button,{practiceTitle:draft?.title??card.title,practiceFocus,
+      ...(date&&(!due||date<=due)?{practiceSeed:{date,time:'',location:''}}:{}),
       ...(draft?{editPracticeTarget:true,practiceTargetSource:{label:draft.sourceLabel,text:draft.sourceText}}:{}),
       onClose:changed=>void afterWeekEdit(changed?'Private practice saved. Only dates this week appear here.':'',id)})
     }catch{if(active())status('Could not check your calendar. Try again.')}
@@ -1330,6 +1337,7 @@ export function openLevelUp(client:SupabaseClient,owner:string,current:()=>boole
   if(cardFromInbox)savedAssignmentPractice=assignmentSchedule&&assignmentCalendarKey&&selected?.id===row.cardId&&row.playerUserId===owner?{sourceKey:assignmentCalendarKey,receipt:assignmentSchedule,sessionId:row.id,sessionSummary:{drillTitle:row.drillTitle,rating:row.rating,elapsedSeconds:row.elapsedSeconds},completed:false}:null
   if(scheduledContext&&row.cardId===scheduledFocus?.cardId)savedScheduledSessionId=row.id
   if(launch?.returnTo&&row.cardId===launch.cardId&&row.playerUserId===owner)returnPractice=row
+  if(row.playerUserId===owner)savedDuringVisit=true
   if(practiceModule&&selected&&practiceModule.cardIds.includes(selected.id))completed.add(selected.id)
   historyVersion++;historyBusy=false;historyError=false
   history=[row,...(history||[]).filter(r=>r.id!==row.id)].sort((a,b)=>Date.parse(b.completedAt)-Date.parse(a.completedAt)).slice(0,80)
@@ -1337,7 +1345,8 @@ export function openLevelUp(client:SupabaseClient,owner:string,current:()=>boole
   const earned=rememberPracticeAwards(owner,history).filter((item,i)=>item.rank>prior[i].rank)
   challenge=weeklyChallenge(owner,history,undefined,new Date(),challenge?.challenge)
   const unlocked=challenge?.unlocked?[...earned,weeklyMedal]:earned
-  win=unlocked.length?practiceCelebration(unlocked,client,owner,active):null
+  const awards=firstPartyBuild&&monthlyGoal(owner,history).record()?[...unlocked,monthlyMedal]:unlocked
+  win=awards.length?practiceCelebration(awards,client,owner,active):null
   if(historyCardId)historyCardId=LEVEL_UP_CARDS.some(card=>card.id===drillHistoryKey(row))?drillHistoryKey(row):''
   const practicedRep=cardFromInbox&&inboxSection==='weeks'
    ?trainingInboxLaunches(plans??[],null).find(launch=>launch.key===inboxReturnCard&&launch.cardId===row.cardId):undefined

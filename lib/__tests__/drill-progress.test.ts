@@ -1,7 +1,9 @@
+import {monthlyGoal,clearMonthlyGoal,goalDrill} from '../../mobile/src/monthly-goal'
+import {comparisonWindow,recapPeriods} from '../../mobile/src/season-recap'
 import {weeklyChallenge,weeklyHonors,challengeStore} from '../../mobile/src/weekly-challenge'
 import {practiceAwards,practiceMilestone,rememberPracticeAwards,clearPracticeAwards} from '../../mobile/src/practice-awards'
 import {vi} from 'vitest'
-import {suggestedWeek} from '../../mobile/src/suggested-week'
+import {suggestedWeek,weeklyPace} from '../../mobile/src/suggested-week'
 import {starterResult} from '../../mobile/src/starter-tiq'
 import {expect,it} from 'vitest'
 import {LEVEL_UP_CARDS} from '../level-up/level-up-cards'
@@ -9,6 +11,38 @@ import type {TrainingSession} from '../../mobile/src/level-up-data'
 import {drillSessionNote,newDrillPractice} from '../../mobile/src/drill-playbook'
 import {practicePulseHtml,practiceRecommendationHtml,drillHistoryKey,drillHistoryChoices,selectDrillHistory,readDrillEvidence,recentDrillResults,drillHistoryControlsHtml,drillComparisonHtml} from '../../mobile/src/drill-progress'
 import {trainingHistoryHtml} from '../../mobile/src/level-up-view'
+it('suggests reachable monthly goals and records one medal per account and month',()=>{
+ const saved=new Map<string,string>()
+ vi.stubGlobal('localStorage',{getItem:(key:string)=>saved.get(key),setItem:(key:string,value:string)=>saved.set(key,value),removeItem:(key:string)=>saved.delete(key)})
+ try {
+  const session=(day:number)=>({...row(),completedAt:new Date(2026,11,day,12).toISOString()})
+  const rows=[-2,-1,0,4,4,8,22].map(session)
+  const now=new Date(2026,11,10)
+  const goal=monthlyGoal('owner',rows,now)
+  expect(goal).toMatchObject({count:2,prior:3,suggested:4})
+  expect(goal.set(2)).toBe(false)
+  expect(goal.set(32)).toBe(false)
+  expect(goal.set(4)).toBe(true)
+  expect(monthlyGoal('other',rows,now).target).toBeUndefined()
+  expect(monthlyGoal('owner',[session(8)],now).record()).toBe(false)
+  expect(monthlyGoal('owner',[session(9)],now).record()).toBe(false)
+  expect(monthlyGoal('owner',[session(10)],new Date(2026,11,10,15)).record()).toBe(true)
+  expect(monthlyGoal('owner',[],new Date(2026,11,11)).record()).toBe(false)
+  expect(monthlyGoal('owner',[],new Date(2027,0,1)).wins).toEqual({'2026-12':4})
+  clearMonthlyGoal('owner')
+  expect(monthlyGoal('owner',[],new Date(2027,1,28))).toMatchObject({suggested:1,max:1,wins:{}})
+ }finally{vi.unstubAllGlobals()}
+})
+
+it('compares the same days across January and leap February and includes all days in completed months',()=>{
+ const january=new Date(2026,0,12)
+ expect(recapPeriods(january).slice(1,3).map(p=>p.key)).toEqual(['2026-01','2025-12'])
+ expect(comparisonWindow('2026-01',january)).toMatchObject({before:'2025-12',through:12})
+ expect(comparisonWindow('2024-03',new Date(2024,2,30)).through).toBe(29)
+ expect(comparisonWindow('2025-03',new Date(2025,2,30)).through).toBe(28)
+ expect(comparisonWindow('2025-12',january).through).toBe(31)
+})
+
 const card=LEVEL_UP_CARDS.find(card=>card.id==='return-depth-lane')!
 it('counts distinct local practice days this year and dates only verifiable milestones',()=>{
  const now=new Date(2026,0,10)
@@ -23,6 +57,15 @@ it('counts distinct local practice days this year and dates only verifiable mile
  expect(practiceMilestone('other',[],now)).toBe('')
 })
 const row=(id='one',version:'control'|'pressure'='pressure',results=['0','','8'],extra:Partial<TrainingSession>={}):TrainingSession=>({id,playerUserId:'owner',cardId:card.id,focusId:card.id,focusTitle:card.title,drillTitle:card.title,rating:2,note:extra.note??drillSessionNote(card,{...newDrillPractice(card,version)!,results},'Keep depth.'),elapsedSeconds:300,completedAt:'2026-11-22T12:00:00Z',context:'partner',feeling:'ready',accessMode:'player_plus',sharedWithCoach:false,workType:'court',...extra})
+it('suggests pressure only from the latest eligible practice and offers a solo start without history',()=>{
+ const pick=(...rows:TrainingSession[])=>goalDrill(monthlyGoal('owner',rows,new Date('2026-11-24T12:00:00Z')))
+ const met=row('met','control',['7','8','4'])
+ const recent=row('recent','control',['5','8','4'],{completedAt:'2026-11-23T12:00:00Z'})
+ expect(pick(met)).toMatchObject({cardId:card.id,pressure:true})
+ expect(pick(met,recent).pressure).toBe(false)
+ expect(pick({...met,playerUserId:'other'},{...met,completedAt:'2026-11-25T12:00:00Z'}))
+  .toMatchObject({cardId:'wall-rally-rhythm',pressure:false})
+})
 it('reads the exact saved count format for every playbook and version',()=>{
  for(const card of LEVEL_UP_CARDS.filter(card=>card.playbook))for(const mode of card.playbook!.versions){const clean=Math.min(8,mode.reps),attempts=mode.reps*2,practice=newDrillPractice(card,mode.id)!;practice.results[0]='0';practice.results[mode.rounds-1]=String(clean);const saved=row('one',mode.id,[],{cardId:card.id,note:drillSessionNote(card,practice,'note')});expect(readDrillEvidence(card,saved)).toMatchObject({version:mode.id,clean,attempts,recorded:2,rounds:mode.rounds,percent:Math.round(clean/attempts*100)})}
 })
@@ -81,6 +124,15 @@ it('requires two qualifying rounds, keeps pressure and never invents missing cou
  expect(practiceRecommendationHtml([row('empty','control',['','','']),row()],card)).toBe('')
 })
 
+it('paces distinct practice days around bookings and stops at the month boundary',()=>{
+ const goal=monthlyGoal('owner',[],new Date(2026,11,29,12))
+ expect(weeklyPace(goal)).toBeNull()
+ const plan=weeklyPace({...goal,target:3})
+ expect(plan?.suggestions).toEqual(['2026-12-29','2026-12-30','2026-12-31'])
+ expect(plan?.week.filter(d=>d.status==='outside')).toHaveLength(3)
+ expect(weeklyPace({...goal,target:4})?.short).toBe(true)
+ expect(weeklyPace({...goal,target:1,earned:true})?.suggestions).toEqual([])
+})
 it('combines the TiQ focus with a counted drill and counts only this week’s practices',()=>{
  const focus=starterResult({serve:2,return:0,rally:2,movement:2,net:2,points:2}).focus
  const now=new Date(2026,10,22,18)

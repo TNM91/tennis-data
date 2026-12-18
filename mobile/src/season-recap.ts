@@ -12,15 +12,38 @@ import {exportCoachFile} from './native-coach-files'
 type Results=Awaited<ReturnType<typeof loadPersonalMatches>>
 type TrophyData={trophies:CompetitionTrophy[]|null;medals:unknown}
 type Stat={label:string;value:string;detail:string}
+type Period={key:string;label:string;month?:string}
+type Comparison={label:string;before:string;after:string;change:string;up:boolean}
 
-export function seasonStats(owner:string,now:Date,sessions:TrainingSession[]|undefined,results:Results|null,history:TiqHistory|null,data:TrophyData){
- const today=localCalendarDate(now),start=today.slice(0,4)+'-01-01'
- const inSeason=(date:string)=>date>=start&&date<=today
+export function comparisonWindow(key:string,now:Date){
+ const [year,month]=key.split('-').map(Number)
+ const previous=new Date(year,month-2,1)
+ const before=localCalendarDate(previous).slice(0,7)
+ const partial=localCalendarDate(now).slice(0,7)===key&&now.getDate()<new Date(year,month,0).getDate()
+ const through=partial?Math.min(now.getDate(),new Date(year,month-1,0).getDate()):31
+ const short=(date:Date)=>date.toLocaleDateString('en-US',{month:'short'})
+ const range=partial?(through===1?'Day 1':'Days 1–'+through):'Full months'
+ return {before,through,caption:short(previous)+' → '+short(new Date(year,month-1,1))+' · '+range}
+}
+
+export function recapPeriods(now:Date):Period[]{
+ const periods:Period[]=[{key:String(now.getFullYear()),label:'Season · '+now.getFullYear()}]
+ for(let offset=0;offset<12;offset++){
+  const date=new Date(now.getFullYear(),now.getMonth()-offset,1)
+  const month=date.toLocaleDateString('en-US',{month:'long'})
+  periods.push({key:localCalendarDate(date).slice(0,7),label:month+' '+date.getFullYear(),month})
+ }
+ return periods
+}
+
+export function seasonStats(owner:string,now:Date,sessions:TrainingSession[]|undefined,results:Results|null,history:TiqHistory|null,data:TrophyData,period=String(now.getFullYear()),through=31){
+ const today=localCalendarDate(now)
+ const inSeason=(date:string)=>date.startsWith(period+'-')&&date<=today&&Number(date.slice(-2))<=through
  const stats:Stat[]=[]
  const days=new Set<number>()
  for(const session of sessions??[]){
   const when=new Date(session.completedAt)
-  if(session.playerUserId===owner&&when<=now&&when.getFullYear()===now.getFullYear())
+  if(session.playerUserId===owner&&when<=now&&inSeason(localCalendarDate(when)))
    days.add(Date.UTC(when.getFullYear(),when.getMonth(),when.getDate())/86400000)
  }
  if(days.size){
@@ -29,15 +52,15 @@ export function seasonStats(owner:string,now:Date,sessions:TrainingSession[]|und
   stats.push({label:'Practice days',value:String(days.size),detail:'Best stretch · '+best+' of 7 days'+(sessions?.length===80?' · Last 80 sessions':'')})
  }
  const matches=results?.matches.filter(row=>inSeason(row.match_date))??[]
+ const wins=matches.filter(m=>m.outcome==='Won').length
  if(matches.length){
-  const wins=matches.filter(m=>m.outcome==='Won').length
   stats.push({label:'Match record',value:wins+'W · '+(matches.length-wins)+'L',detail:results?.more?'From last 20 scorecards':'From my saved scorecards'})
  }
  const honors=data.trophies?.filter(t=>inSeason(t.awardedOn))??[]
  const medals=Array.isArray(data.medals)?data.medals.slice(0,50).filter(row=>{
   if(!isCoachMedal(row?.medal)||typeof row.awardedAt!=='string')return false
   const date=new Date(row.awardedAt)
-  return date<=now&&date.getFullYear()===now.getFullYear()
+  return date<=now&&inSeason(localCalendarDate(date))
  }).length:0
  if(honors.length||medals){
   const parts=[honors.length?honors.length+' competition '+(honors.length===1?'honor':'honors'):'',medals?medals+' coach '+(medals===1?'medal':'medals'):''].filter(Boolean)
@@ -47,7 +70,36 @@ export function seasonStats(owner:string,now:Date,sessions:TrainingSession[]|und
  const scores=entries.map(entry=>estimateTiqScore(tiqSkills.map(skill=>entry.answers[skill.id])))
  const rating=scores.length?{label:'Self-rated TiQ',value:scores.length===1?scores[0]+'/10':scores.at(-1)+' → '+scores[0],
   detail:scores.length===1?'Latest account assessment':history?.next?'Recent assessments · First to latest':'First to latest assessment'}:null
- return {stats,rating}
+ return {stats,rating,days:days.size,wins,matches:matches.length,score:scores[0]}
+}
+
+function monthComparison(key:string,now:Date,owner:string,sessions:TrainingSession[]|undefined,results:Results|null,history:TiqHistory|null,selected:Stat[]){
+ const {before,through,caption}=comparisonWindow(key,now)
+ const stats=(period:string)=>seasonStats(owner,now,sessions,results,history,{trophies:null,medals:null},period,through)
+ const prior=stats(before),current=stats(key)
+ const show=(label:string)=>selected.some(row=>row.label===label)
+ const rows:Comparison[]=[]
+ const add=(label:string,a:number,b:number,unit:string,left=String(a),right=String(b))=>{
+  const delta=b-a
+  rows.push({label,before:left,after:right,up:delta>0,change:delta===0?'Even':(delta>0?'+':'−')+Math.abs(delta)+unit})
+ }
+ // A capped history that starts inside the comparison window could undercount either month.
+ const start=before+'-01'
+ if(show('Practice days')&&prior.days&&current.days&&sessions&&
+   (sessions.length<80||sessions.some(s=>s.playerUserId===owner&&localCalendarDate(new Date(s.completedAt))<start))){
+  add('Practice days',prior.days,current.days,'')
+ }
+ if(show('Match record')&&prior.matches&&current.matches&&results&&
+   (!results.more||results.matches.some(m=>m.match_date<start))){
+  const a=Math.round(100*prior.wins/prior.matches),b=Math.round(100*current.wins/current.matches)
+  add('Win rate',a,b,' pts',a+'% ('+prior.wins+'/'+prior.matches+')',b+'% ('+current.wins+'/'+current.matches+')')
+ }
+ if(show('Self-rated TiQ')&&prior.score!=null&&current.score!=null)add('Latest TiQ',prior.score,current.score,'')
+ if(!rows.length)return ''
+ return `<div class="recap-compare-heading"><h4>Monthly change</h4><small>Private</small></div>
+  <p>${caption}</p>
+  <ul>${rows.map(row=>`<li><strong>${row.label}</strong><span>${row.before} → ${row.after}</span>
+    <b data-up="${row.up}">${row.change}</b></li>`).join('')}</ul>`
 }
 
 async function artwork(src:string){
@@ -57,7 +109,7 @@ async function artwork(src:string){
  return image
 }
 
-function drawCard(year:number,rows:Stat[],bench:HTMLImageElement,logo:HTMLImageElement){
+function drawCard(period:Period,rows:Stat[],bench:HTMLImageElement,logo:HTMLImageElement){
  const canvas=document.createElement('canvas')
  canvas.width=1080
  canvas.height=620+rows.length*184
@@ -75,8 +127,8 @@ function drawCard(year:number,rows:Stat[],bench:HTMLImageElement,logo:HTMLImageE
   ctx.textAlign=right?'right':'left'
   ctx.fillText(text,x,y,width)
  }
- ink('MY SEASON',60,496,72,850,'#fff',680)
- ink(String(year),1020,496,72,800,'#b5f342',280,true)
+ ink(period.month?.toUpperCase()??'MY SEASON',60,496,72,850,'#fff',680)
+ ink(period.key.slice(0,4),1020,496,72,800,'#b5f342',280,true)
  rows.forEach(({label,value,detail},i)=>{
   const top=564+i*184
   ctx.fillStyle='#426292'
@@ -86,12 +138,12 @@ function drawCard(year:number,rows:Stat[],bench:HTMLImageElement,logo:HTMLImageE
   ink(detail,60,top+143,34,500,'#c2d9fb',960)
  })
  canvas.setAttribute('role','img')
- canvas.setAttribute('aria-label',year+' season. '+rows.map(row=>[row.label,row.value,row.detail].join(', ')).join('. '))
+ canvas.setAttribute('aria-label',period.label+'. '+rows.map(row=>[row.label,row.value,row.detail].join(', ')).join('. '))
  return canvas
 }
 
 export function bindSeasonRecap(host:HTMLElement,client:SupabaseClient,owner:string,active:()=>boolean,practice:Promise<TrainingSession[]|undefined>,data:TrophyData){
- host.innerHTML='<button class="secondary" type="button" data-recap-toggle aria-expanded="false" aria-controls="season-preview">Preview season recap</button><div id="season-preview" hidden></div>'
+ host.innerHTML='<button class="secondary" type="button" data-recap-toggle aria-expanded="false" aria-controls="season-preview">Season &amp; monthly recaps</button><div id="season-preview" hidden></div>'
  const toggle=host.querySelector('button')!,panel=host.querySelector<HTMLElement>('#season-preview')!
  let revision=0
  toggle.onclick=async()=>{
@@ -100,7 +152,7 @@ export function bindSeasonRecap(host:HTMLElement,client:SupabaseClient,owner:str
   const current=()=>active()&&toggle.isConnected&&revision===request&&!panel.hidden
   panel.hidden=!panel.hidden
   toggle.setAttribute('aria-expanded',String(!panel.hidden))
-  toggle.textContent=panel.hidden?'Preview season recap':'Close season recap'
+  toggle.textContent=panel.hidden?'Season & monthly recaps':'Close recap'
   panel.replaceChildren()
   if(panel.hidden)return
   panel.innerHTML='<p role="status">Preparing your season…</p>'
@@ -109,38 +161,74 @@ export function bindSeasonRecap(host:HTMLElement,client:SupabaseClient,owner:str
     loadPersonalMatches(client,owner,current).catch(()=>null),loadTiqAccount(client,owner,current).catch(()=>null),
     artwork('brand/tennis/bench-v1.webp'),artwork('brand/web/header-logo-transparent.png')])
    if(!current())return
-   const now=new Date(),{stats,rating}=seasonStats(owner,now,sessions,results,history,data)
+   const now=new Date(),periods=recapPeriods(now)
    const missing=[!sessions?'practice':'',!results?'matches':'',!history?'TiQ':'',!data.trophies||!Array.isArray(data.medals)?'awards':''].filter(Boolean)
    const warning=missing.length?'Unavailable · '+missing.join(', ')+'. Refresh Trophy Case to retry.':''
-   if(!stats.length&&!rating){
-    panel.textContent=warning||'Save a match, practice or TiQ assessment this year to start your recap.'
-    return
-   }
-   panel.innerHTML='<div data-card></div><p role="status"></p><label><input type="checkbox"> Include my self-rated TiQ</label><button type="button">Share season card</button><p>Only the image above is shared. Awards count up to 30 competition honors and 50 coach medals with confirmed award dates.</p>'
-   const card=panel.querySelector<HTMLElement>('[data-card]')!,message=panel.querySelector('p')!,check=panel.querySelector('input')!,share=panel.querySelector('button')!
-   if(!rating)panel.querySelector('label')!.remove()
+   panel.innerHTML=`<div data-recap-period><select aria-label="Recap period"></select></div>
+    <fieldset><legend>Show on my card</legend><div data-recap-options></div></fieldset>
+    <div data-card></div><p role="status"></p><button type="button">Share season card</button>
+    <p data-recap-note></p><div role="region" data-recap-comparison aria-label="Monthly change" hidden></div>`
+   const options=panel.querySelector('fieldset')!,grid=options.querySelector('div')!
+   const card=panel.querySelector<HTMLElement>('[data-card]')!,message=panel.querySelector('p')!,share=panel.querySelector('button')!
+   const note=panel.querySelector('[data-recap-note]')!
+   const comparison=panel.querySelector<HTMLElement>('[data-recap-comparison]')!
+   const picker=panel.querySelector('select')!
+   for(const period of periods)picker.add(new Option(period.label,period.key))
+   const excluded=new Set<string>()
+   let choices:{input:HTMLInputElement;stat:Stat}[]=[]
    const paint=()=>{
-    const rows=rating&&check.checked?[...stats,rating]:stats
+    const period=periods[picker.selectedIndex]
+    share.textContent=period.month?'Share monthly card':'Share season card'
+    const rows=choices.filter(({input})=>input.checked).map(({stat})=>stat)
+    comparison.innerHTML=period.month?monthComparison(period.key,now,owner,sessions,results,history,rows):''
+    comparison.hidden=!comparison.childElementCount
     message.textContent=warning
     card.replaceChildren()
+    note.textContent=rows.length?'Only the image above is shared.':''
+    if(rows.some(row=>row.label==='Awards earned'))note.textContent+=' Awards count up to 30 competition honors and 50 coach medals with confirmed award dates.'
     share.disabled=!rows.length
-    if(!rows.length){card.textContent='Include your TiQ to preview your first season card.';return}
-    const canvas=drawCard(now.getFullYear(),rows,bench,logo)
+    if(!rows.length){
+     share.onclick=null
+     const empty=choices.length?'Choose at least one stat to preview your card.':
+      'No activity in your loaded history for '+period.label+'. Try another period.'
+     message.textContent=[empty,warning].filter(Boolean).join(' ')
+     return
+    }
+    const canvas=drawCard(period,rows,bench,logo)
     card.append(canvas)
     share.onclick=async()=>{
      if(!current()||!canvas.isConnected||share.disabled)return
-     toggle.disabled=share.disabled=check.disabled=true
+     toggle.disabled=share.disabled=options.disabled=picker.disabled=true
      try{
       const blob=await new Promise<Blob|null>(resolve=>canvas.toBlob(resolve,'image/png'))
       if(!blob)throw Error('Image unavailable')
-      await exportCoachFile(owner,current,blob,'TenAceIQ-season-'+now.getFullYear()+'.png')
+      await exportCoachFile(owner,current,blob,'TenAceIQ-'+(period.month?'month':'season')+'-'+period.key+'.png')
      }catch(error){
       if(current()&&!(error instanceof Error&&error.name==='AbortError'))message.textContent='Couldn’t share your card. Try again.'
-     }finally{if(current())toggle.disabled=share.disabled=check.disabled=false}
+     }finally{if(current())toggle.disabled=share.disabled=options.disabled=picker.disabled=false}
     }
    }
-   check.onchange=paint
-   paint()
+   const selectPeriod=()=>{
+    const {stats,rating}=seasonStats(owner,now,sessions,results,history,data,picker.value)
+    grid.replaceChildren()
+    choices=(rating?[...stats,rating]:stats).map(stat=>{
+     const label=document.createElement('label'),input=document.createElement('input')
+     input.type='checkbox'
+     input.checked=stat!==rating&&!excluded.has(stat.label)
+     input.onchange=()=>{
+      if(input.checked)excluded.delete(stat.label)
+      else excluded.add(stat.label)
+      paint()
+     }
+     label.append(input,stat.label)
+     grid.append(label)
+     return {input,stat}
+    })
+    options.hidden=!choices.length
+    paint()
+   }
+   picker.onchange=selectPeriod
+   selectPeriod()
   }catch{if(current())panel.textContent='Couldn’t prepare your card. Close the recap and try again.'}
  }
 }

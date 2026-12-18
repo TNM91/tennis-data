@@ -4,7 +4,7 @@ import {challengeFields,assignmentDrillId} from '../../mobile/src/coach-challeng
 import {expect, it} from 'vitest'
 import type {CoachAssignment} from '../coach-storage'
 import {coachSnapshot} from '../../tests/fixtures/native-coach'
-import {coachPracticeCounts, filterCoachPractice} from '../../mobile/src/coach-practice-tracker'
+import {coachPracticeCounts, filterCoachPractice, playerProgress} from '../../mobile/src/coach-practice-tracker'
 
 const source = coachSnapshot('student-one').detail!.assignments[0]
 const assignment = (id: string, status: CoachAssignment['status'], extra: Partial<CoachAssignment> = {}): CoachAssignment =>
@@ -21,6 +21,15 @@ const rows = [
   assignment('assigned-overdue', 'assigned', {dueDate: '2026-11-10'}),
   assignment('draft', 'draft'),
 ]
+
+it('keeps submitted check-ins separate from recorded completions and past due work',()=>{
+  const now=new Date(2026,10,18,12)
+  const progress=playerProgress(rows,now)
+  expect(progress).toMatchObject({completed:4,total:7,late:1})
+  expect(progress.weeks.map(w=>w.count)).toEqual([0,0,2,1])
+  expect(filterCoachPractice(rows,{status:'overdue',q:''},now).map(a=>a.id)).toEqual(['assigned-overdue'])
+  expect(playerProgress([assignment('future','completed',{assignment:checkedIn('2026-11-19T12:00:00Z')})],now).weeks.every(w=>!w.count)).toBe(true)
+})
 
 it('counts actual assigned work and completed check-ins without treating archived proof as waiting feedback', () => {
   expect(coachPracticeCounts(rows)).toEqual({assigned: 3, review: 2, reviewed: 1})

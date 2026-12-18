@@ -87,6 +87,7 @@ export function rememberPracticeAwards(owner: string, sessions: TrainingSession[
 }
 
 const motifs = {
+  monthly: '<rect x="7" y="9" width="26" height="24" rx="4"/><path d="M7 16h26M14 6v6m12-6v6M14 24l4 4 8-8"/>',
   improvement: '<path d="M8 30 18 20l5 4 10-15m-10 1 10-1-1 10M8 34h25"/>',
   consistency: '<path d="M9 18a11 11 0 0 1 20-4l2 3m0-8v8h-8M31 22a11 11 0 0 1-20 4l-2-3m0 8v-8h8"/>',
   sportsmanship: '<path d="M20 32 9 21C0 11 14 3 20 14 26 3 40 11 31 21Z"/><path d="m15 20 4 4 6-7"/>',

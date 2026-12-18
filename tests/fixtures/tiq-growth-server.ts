@@ -23,7 +23,7 @@ export async function growthServer(){
     create function private.native_player_chat_name(owner uuid) returns text language sql as $$select 'Morgan Courts'::text$$;
     insert into auth.users values('${growthPlayer}'),('${growthPeer}');
     insert into coach_player_links values('student-one','${growthPlayer}','${growthPeer}','${revision}','active','Alex Rivera');`)
-  for(const file of ['20261120000100_native_tiq_account_history.sql','20261120000200_native_tiq_growth.sql'])await db.exec(await readFile('supabase/migrations/'+file,'utf8'))
+  for(const file of ['20261120000100_native_tiq_account_history.sql','20261120000200_native_tiq_growth.sql','20261218000100_coach_player_priorities.sql'])await db.exec(await readFile('supabase/migrations/'+file,'utf8'))
   const day=(await db.query<{d:string}>('select current_date::text d')).rows[0].d
   const answers={serve:2,return:1,rally:2,movement:2,net:1,points:2}
   async function assess(owner=growthPlayer,n=1,changes:Partial<TiqAnswers>={}){

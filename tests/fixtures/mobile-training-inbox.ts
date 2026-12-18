@@ -111,6 +111,9 @@ if(new URL(location.href).searchParams.has('drill-recommendation')){
    'level-up-11111111-1111-4111-8111-000000000002',new Date(Date.now()-2*86_400_000).toISOString(),identitySlug)
   sessions.push({...saved,playerUserId:navigationOwner,sessionJson:{cardId:card.id}})
  }
+ if(new URL(location.href).searchParams.has('month-comparison')){
+  for(const day of [3,22])sessions.push({...sessions[0],id:'level-up-'+crypto.randomUUID(),completedAt:new Date(2026,10,day,12).toISOString()})
+ }
 }else if(historyPreview){
  for(const [index,cardId] of ['split-step-rhythm','double-fault-reset'].entries()){
   const card=LEVEL_UP_CARDS.find(item=>item.id===cardId)!

@@ -4,10 +4,12 @@ import {
   getPlayerAssignmentCheckIn, type CoachAssignment,
 } from '../../lib/coach-storage'
 import {html} from './match-details'
+import {getWeeklyLevelUpPlanWeekStart} from '../../lib/level-up/weekly-plan'
+import {localCalendarDate,shiftCalendarDay} from './calendar-data'
 
 export const coachPracticeStatuses = [
   ['all', 'All practice'], ['challenge', 'Challenges'], ['assigned', 'Assigned'], ['review', 'Needs feedback'],
-  ['reviewed', 'Feedback given'], ['completed', 'All completed'], ['draft', 'Drafts'], ['archived', 'Archived'],
+  ['overdue','Overdue'], ['reviewed', 'Feedback given'], ['completed', 'All completed'], ['draft', 'Drafts'], ['archived', 'Archived'],
 ] as const
 export type CoachPracticeStatus = typeof coachPracticeStatuses[number][0]
 export type CoachPracticeFilter = {q: string; status: CoachPracticeStatus}
@@ -28,10 +30,43 @@ export function coachPracticeCounts(assignments: readonly CoachAssignment[]) {
     review: assignments.filter(needsReview).length, reviewed: assignments.filter(reviewed).length}
 }
 
-export function filterCoachPractice(assignments: readonly CoachAssignment[], filter: CoachPracticeFilter) {
+const overdue = (a:CoachAssignment,now:Date) => a.status==='assigned' && getCoachAssignmentDueState(a.dueDate,now).tone==='overdue'
+
+export function playerProgress(assignments:readonly CoachAssignment[],now:Date){
+  const monday=getWeeklyLevelUpPlanWeekStart(now)
+  const weeks=Array.from({length:4},(_,i)=>({start:shiftCalendarDay(monday,7*(i-3)),count:0}))
+  const completed=assignments.filter(a=>a.status==='completed')
+  for(const row of completed){
+    const time=checkInTime(row)
+    if(!Number.isFinite(time)||time>now.getTime())continue
+    const day=localCalendarDate(new Date(time))
+    const week=weeks.find(w=>day>=w.start&&day<shiftCalendarDay(w.start,7))
+    if(week)week.count++
+  }
+  return {weeks,completed:completed.length,total:completed.length+assignments.filter(a=>a.status==='assigned').length,
+    late:assignments.filter(a=>overdue(a,now)).length}
+}
+
+function playerProgressHtml(assignments:readonly CoachAssignment[],now:Date){
+  const {weeks,completed,total,late}=playerProgress(assignments,now)
+  if(!total)return ''
+  return `<div class="coach-player-progress" role="group" aria-label="Player progress">
+    <strong>${completed} of ${total} assignments complete</strong>
+    <progress aria-label="Assignments complete" value="${completed}" max="${total}"></progress>
+    <strong>Shared check-ins</strong>
+    <div class="coach-checkin-weeks">${weeks.map(({start,count},i)=>{
+      const label=i===3?'This week':new Date(start+'T12:00:00').toLocaleDateString('en-US',{month:'short',day:'numeric'})
+      return `<div data-active="${count>0}"><small>${label}</small><b>${count}</b></div>`
+    }).join('')}</div>
+    <small>Weeks start Monday. Private practice isn’t counted.</small>
+    ${late?`<button type="button" class="secondary" data-practice-status="overdue" aria-pressed="false">Overdue (${late})</button>`:''}
+  </div>`
+}
+
+export function filterCoachPractice(assignments: readonly CoachAssignment[], filter: CoachPracticeFilter,now=new Date()) {
   const q = normalize(filter.q.trim())
   return assignments.filter(assignment => {
-    const matchesStatus = filter.status === 'all' || (filter.status === 'challenge' ? isCoachChallenge(assignment) : filter.status === 'review' ? needsReview(assignment)
+    const matchesStatus = filter.status === 'all' || (filter.status === 'overdue' ? overdue(assignment,now) : filter.status === 'challenge' ? isCoachChallenge(assignment) : filter.status === 'review' ? needsReview(assignment)
       : filter.status === 'reviewed' ? reviewed(assignment) : assignment.status === filter.status)
     return matchesStatus && (!q || normalize(assignment.title).includes(q) || normalize(assignment.focus).includes(q))
   }).sort((a, b) => {
@@ -66,6 +101,7 @@ export function mountCoachPracticeTracker(host: HTMLElement, assignments: readon
   host.innerHTML = `<section class="coach-practice-tracker" aria-labelledby="coach-practice-title">
     <h3 id="coach-practice-title">Practice tracker</h3>
     <p class="coach-practice-scope" id="coach-practice-scope">${more ? 'Latest ' + assignments.length + ' assignments · older work isn’t included' : assignments.length + ' assignment' + (assignments.length === 1 ? '' : 's') + ' loaded'}</p>
+    ${playerProgressHtml(assignments,new Date())}
     <div class="coach-practice-summary" aria-label="Practice quick views">${shortcuts.map(([status, label]) =>
       `<button type="button" class="secondary" data-practice-status="${status}" aria-pressed="${filter.status === status}"><strong>${counts[status as keyof typeof counts]}</strong><span>${label}</span></button>`).join('')}</div>
     <form class="coach-practice-controls" role="search" aria-label="Find practice">
@@ -105,7 +141,13 @@ export function mountCoachPracticeTracker(host: HTMLElement, assignments: readon
       const status = shortcut.dataset.practiceStatus as CoachPracticeStatus
       if (!coachPracticeStatuses.some(([id]) => id === status)) return
       filter = {...filter, status: filter.status === status ? 'all' : status}; select.value = filter.status
-      change({...filter}); paint(); return
+      change({...filter}); paint()
+      if(filter.status==='overdue'){
+        const target=results.querySelector<HTMLButtonElement>('[data-coach-assignment]')??clear
+        target.scrollIntoView({block:'center'})
+        target.focus({preventScroll:true})
+      }
+      return
     }
     if (event.target.closest('[data-practice-clear]')) {
       filter = emptyCoachPracticeFilter(); search.value = ''; select.value = 'all'

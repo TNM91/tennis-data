@@ -16,7 +16,7 @@ beforeEach(async()=>{
   await db.exec(`create role anon;create role authenticated;create role service_role;create schema auth;create schema private;
     create table auth.users(id uuid primary key);
     create table coach_player_links(id text primary key,coach_user_id uuid references auth.users(id),player_user_id uuid references auth.users(id),updated_at timestamptz,status text,player_name text);
-    create table coach_assignments(id text primary key,coach_user_id uuid references auth.users(id),student_link_id text,title text,status text,assignment_json jsonb,updated_at timestamptz);
+    create table coach_assignments(id text primary key,coach_user_id uuid references auth.users(id),student_link_id text,title text,status text,assignment_json jsonb,updated_at timestamptz,due_date date);
     create table my_lab_goals(user_id uuid references auth.users(id) on delete cascade,player_id text,goal_id text,payload jsonb,edited_at timestamptz,primary key(user_id,player_id,goal_id));
     create table private.blocks(a uuid,b uuid);
     create function private.native_player_chat_account(owner uuid) returns boolean language sql as $$select exists(select 1 from auth.users where id=owner)$$;
@@ -24,7 +24,7 @@ beforeEach(async()=>{
     create function private.native_player_chat_name(owner uuid) returns text language sql as $$select 'Coach Alex'::text$$;
     insert into auth.users values('${player}'),('${coach}'),('${other}');
     insert into coach_player_links values('student-one','${coach}','${player}',now(),'active','Alex Player');`)
-  for(const migration of ['20261120000100_native_tiq_account_history.sql','20261120000200_native_tiq_growth.sql'])await db.exec(await readFile(new URL('../../supabase/migrations/'+migration,import.meta.url),'utf8'))
+  for(const migration of ['20261120000100_native_tiq_account_history.sql','20261120000200_native_tiq_growth.sql','20261218000100_coach_player_priorities.sql'])await db.exec(await readFile(new URL('../../supabase/migrations/'+migration,import.meta.url),'utf8'))
   await db.query('select write_native_tiq_assessment($1,$2)',[player,JSON.stringify({kind:'save',id:id(1),date:day,answers,expectedHead:null,version:1})])
 })
 afterEach(async()=>{await db?.close()})
@@ -77,10 +77,33 @@ it('orders roster attention oldest first without duplicating next-plan prompts a
   await db.exec(`update coach_assignments set assignment_json=assignment_json||'{"coachReview":{"note":"Good","nextFocus":"Return","reviewedAt":"2026-11-02T12:00:00Z"}}'::jsonb`)
   expect((await db.query<{v:{counts:{plan:number}}}>('select native_coach_growth_overview($1,$2) v',[coach,day])).rows[0].v.counts.plan).toBe(1)
 })
+it('groups player priorities, excludes medal recipients and keeps notes and other coaches out',async()=>{
+  const load=async()=>readCoachGrowthOverview((await db.query<{v:unknown}>('select native_coach_growth_overview($1,$2) v',[coach,day])).rows[0].v,coach,day)
+  await db.query(`insert into coach_assignments values
+    ('late-one',$1,'student-one','Oldest','assigned','{}',now(),current_date-4),
+    ('late-two',$1,'student-one','Later','assigned','{}',now(),current_date-1),
+    ('due-today',$1,'student-one','Today','assigned','{}',now(),current_date),
+    ('other-coach',$2,'student-one','Private','assigned','{}',now(),current_date-5),
+    ('review-one',$1,'student-one','Serve','completed',$3,now(),null)`,
+    [coach,other,JSON.stringify({playerCheckIn:{recap:'Sensitive notes',completedAt:day+'T00:00:00Z'}})])
+  const result=await load()
+  expect(result.priorities).toMatchObject([{kind:'feedback',amount:1},{kind:'overdue',assignment:'late-one',amount:2,players:1}])
+  expect(JSON.stringify(result)).not.toContain('Sensitive notes')
+  await db.query("update coach_assignments set assignment_json=assignment_json||$1::jsonb where id='review-one'",[JSON.stringify({coachReview:{reviewedAt:day+'T01:00:00Z',note:'Good'}})])
+  expect((await load()).priorities?.some(r=>r.kind==='recognition')).toBe(true)
+  await db.exec(`update coach_assignments set assignment_json=jsonb_set(assignment_json,'{coachReview,medal}','"focus"') where id='review-one'`)
+  expect((await load()).priorities?.some(r=>r.kind==='recognition')).toBe(false)
+  await db.exec("update coach_player_links set status='paused'")
+  expect((await load()).priorities).toEqual([])
+})
 it('bounds overview pages honestly and revokes direct authenticated RPC access',async()=>{
   await db.query("insert into coach_player_links select 'extra-'||n,$1,null,now(),'active','Player '||n from generate_series(1,30) n",[coach])
   const data=readCoachGrowthOverview((await db.query<{v:unknown}>('select native_coach_growth_overview($1,$2) v',[coach,day])).rows[0].v,coach,day)
   expect(data.rows).toHaveLength(25);expect(data.more).toBe(true);expect(data.counts.plan).toBe(31)
+  await db.query("insert into coach_assignments select 'late-'||n,$1,'extra-'||n,'Serve','assigned','{}'::jsonb,now(),current_date-n from generate_series(1,30) n",[coach])
+  const large=readCoachGrowthOverview((await db.query<{v:unknown}>('select native_coach_growth_overview($1,$2) v',[coach,day])).rows[0].v,coach,day)
+  expect(large.priorities).toHaveLength(25)
+  expect(large.priorities?.[0]).toMatchObject({assignment:'late-30',players:30})
   await db.exec('set role authenticated')
   await expect(db.query('select native_tiq_growth_read($1)',[player])).rejects.toThrow(/permission denied/)
 })

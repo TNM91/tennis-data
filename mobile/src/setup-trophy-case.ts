@@ -1,4 +1,5 @@
 import {coachMedalsHtml} from './coach-medals'
+import {mountMonthlyGoal,type GoalDrill} from './monthly-goal'
 import {bindSeasonRecap} from './season-recap'
 import { weeklyHonors, weeklyChallenge } from './weekly-challenge'
 import { loadTrainingHistory } from './level-up-data'
@@ -59,7 +60,7 @@ function competitionHtml(trophies: CompetitionTrophy[] | null, profileLinked: un
 
 export function mountSetupTrophyCase(
   host: HTMLElement, client: SupabaseClient, owner: string, current: () => boolean,
-  openAction: (action: SetupAction, trigger: HTMLButtonElement) => void, reveal = false,
+  openAction: (action: SetupAction, trigger: HTMLButtonElement, drill?:GoalDrill & {onSaved:()=>void}) => void, reveal = false,
   openFeedback?: (trigger: HTMLButtonElement, assignmentId: string) => void,
 ) {
   host.innerHTML = `<details class="lab-trophy-case" ${reveal ? 'open' : ''}>
@@ -85,6 +86,7 @@ export function mountSetupTrophyCase(
     <section aria-label="Practice trophies" class="practice-honors">
       <h3>Practice trophies</h3>
       <p role="status" data-practice-status></p>
+      <div data-monthly-goal></div>
       <div data-practice-awards></div>
       <button type="button" class="secondary" data-practice-progress>View training progress</button>
     </section>
@@ -189,6 +191,8 @@ export function mountSetupTrophyCase(
       const rows = await loadTrainingHistory(client, owner, active)
       if (!active() || request !== practiceRequest) return
       const medals = rememberPracticeAwards(owner, rows)
+      mountMonthlyGoal(host.querySelector<HTMLElement>('[data-monthly-goal]')!,owner,rows,active,
+        (button,pick)=>openAction('training',button,{...pick,onSaved:()=>{if(active())void loadPractice()}}))
       label.textContent = medals.reduce((sum, item) => sum + item.rank, 0) + ' of 9 medals earned'
       weeklyChallenge(owner, rows)
       list.innerHTML = practiceMilestone(owner, rows) + weeklyHonors(owner) + medals.map(item => `<article data-earned="${item.rank > 0}">

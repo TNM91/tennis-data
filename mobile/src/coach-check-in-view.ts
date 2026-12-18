@@ -81,6 +81,7 @@ export function openCoachCheckIn(client:SupabaseClient,owner:string,current:()=>
   <p id="coach-check-in-proof">Optional. <span data-evidence-count>${characterHelp(evidence,evidenceLimit)}</span>${proofTarget?` <strong>Coach’s proof target</strong> ${html(proofTarget)}`:''}</p>
   ${practice?`<div class="coach-check-in-practice">
    <small class="stat-eyebrow">Saved practice · ${html(practiceDate)}</small>
+   <p>Your coach sees only what you include in the check-in. Adding stats leaves your private training note out.</p>
    <div id="coach-practice-stats"><strong>${html(practice.drillTitle)}</strong><p>${html(practiceStats)}</p></div>
    ${practice.roundResult?`<p id="coach-practice-rounds" data-coach-practice-rounds><strong>Logged rounds</strong>${html(practice.roundResult)}</p>`:''}
    <p id="coach-practice-space" data-practice-space hidden></p>

@@ -670,6 +670,60 @@ test('launch usability: coach invitation through assigned practice, player check
   const w=await workspace(page)
   await expect(w.locator('.tiq-growth-attention')).toContainText('1 awaiting feedback');await w.locator('[data-growth-attention]').first().click();await w.getByRole('button',{name:'Review player check-in',exact:true}).click();await w.getByLabel('Your feedback',{exact:true}).fill('Good target control. Keep the second serve smooth.');await w.getByLabel('Next tennis focus',{exact:true}).fill('Aim for eight serves in during pressure points.');await w.getByRole('button',{name:'Review feedback',exact:true}).click();await w.getByRole('button',{name:'Save feedback',exact:true}).click();await expect(w).toContainText('Saved to your Coach workspace.');await w.getByRole('button',{name:/^Serve practice block/}).click();await expect(w).toContainText('Good target control.');await w.screenshot({path:info.outputPath('audit-coach-04-reviewed-feedback.png')})
 })
+for(const width of [320,390])test('Coach roster priorities open the right assignment at '+width+'px',async({page,server},info)=>{
+  await page.setViewportSize({width,height:844})
+  await server.db.query(`insert into coach_assignments values
+    ('late-one',$1,'student-one','Serve placement','Serve',current_date-2,'assigned','{}',now()),
+    ('checked-one',$1,'student-one','Deep returns','Return',null,'completed',$2,now()),
+    ('reviewed-one',$1,'student-one','Volley control','Net',null,'completed',$3,now())`,
+    [growthPlayer,JSON.stringify({playerCheckIn:{recap:'Done',completedAt:server.day+'T00:00:00Z'}}),
+    JSON.stringify({playerCheckIn:{recap:'Good',completedAt:server.day+'T00:00:00Z'},coachReview:{note:'Nice',nextFocus:'Feet',reviewedAt:server.day+'T01:00:00Z'}})])
+  await open(page,width===320)
+  await page.evaluate(()=>{(window as unknown as {coachChatFixture:{enabled:boolean}}).coachChatFixture.enabled=true})
+  const w=await workspace(page),panel=w.locator('.tiq-growth-attention')
+  const chat=page.getByRole('dialog',{name:'Coach messages'})
+  const messages=()=>page.evaluate(()=>(window as unknown as {coachChatFixture:{messages:{body:string}[]}}).coachChatFixture.messages)
+  for(const [key,title] of [['feedback','Deep returns'],['overdue','Serve placement'],['recognition','Volley control']]){
+    await panel.locator('[data-priority-filter="'+key+'"]').click()
+    await expect(panel.locator('[data-player-priority]')).toContainText(title)
+    expect(await panel.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true)
+    const action=panel.locator('[data-priority-draft]')
+    if(key==='feedback'){await expect(action).toHaveCount(0);continue}
+    await action.click()
+    const input=chat.locator('[name=body]')
+    await expect(input).toHaveValue(new RegExp('Hi Alex Rivera!.*'+title))
+    await expect(input).toBeEditable()
+    await expect(chat.locator('[data-connection]')).toHaveValue('student-one')
+    await expect(chat.locator('[data-connection]')).toBeDisabled()
+    expect(await messages()).toHaveLength(0)
+    if(key==='overdue'){
+      await expect(input).toHaveValue(/was due/)
+      await chat.locator('[data-close]').click()
+      await chat.locator('[data-discard]').click()
+      await page.evaluate(()=>{(window as unknown as {coachChatFixture:{removed:boolean}}).coachChatFixture.removed=true})
+      await action.click()
+      await expect(chat).toContainText('This conversation is no longer available')
+      await expect(chat.locator('[name=body]')).toHaveCount(0)
+      await chat.locator('[data-close]').click()
+      await page.evaluate(()=>{(window as unknown as {coachChatFixture:{removed:boolean}}).coachChatFixture.removed=false})
+      await server.db.exec("update coach_assignments set status='completed' where id='late-one'")
+      await action.click()
+      await expect(panel).toContainText('assignment or connection changed')
+    }else{
+      await input.screenshot({path:info.outputPath('encouragement-'+width+'.png'),scale:'css'})
+      await input.fill('Great work on the volleys!')
+      await chat.getByRole('button',{name:'Send message',exact:true}).click()
+      await expect.poll(messages).toEqual([expect.objectContaining({body:'Great work on the volleys!'})])
+      await expect(input).toHaveValue('')
+      await chat.locator('[data-close]').click()
+    }
+    await expect(chat).toHaveCount(0)
+  }
+  await panel.screenshot({path:info.outputPath('players-'+width+'.png'),scale:'css'})
+  await panel.locator('[data-player-priority]').click()
+  await expect(w.getByRole('button',{name:'Recognize in private chat'})).toBeVisible()
+  await expect(w).toContainText('Volley control')
+})
 for(const width of [320,390])test('chooses private plan notes for check-in and shows the coach response at '+width+'px',async({page,server},info)=>{
   await page.setViewportSize({width,height:844});const p=await coachedPlan(page,server,undefined,width===320)
   await p.getByRole('button',{name:'Prepare coach check-in'}).click()

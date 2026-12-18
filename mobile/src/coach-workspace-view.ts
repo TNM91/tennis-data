@@ -14,7 +14,7 @@ import {coachReviewQueue, coachReviewQueueHtml} from './coach-review-queue'
 import {coachFollowUpFields, coachFollowUpHtml, coachFollowUpReferenceHtml} from './coach-follow-up'
 import {coachRosterStatuses, coachRosterConnections, emptyCoachRosterFilter, readCoachRosterFilter} from '../../lib/coach-roster-filter'
 import {emptyCoachPracticeFilter, mountCoachPracticeTracker} from './coach-practice-tracker'
-import {loadCoachGrowthOverview, coachGrowthOverviewHtml} from './coach-growth-overview'
+import {loadCoachGrowthOverview, coachGrowthOverviewHtml,priorityDraft,type PriorityFilter} from './coach-growth-overview'
 import type {CoachGrowthOverview} from '../../lib/coach-growth-overview'
 import {coachPracticeBlock,editableCoachPracticeBlock} from '../../lib/coach-practice-block'
 import {practiceBlockTiming,readPracticeBlock,type PracticeBlock} from '../../lib/tiq-growth'
@@ -117,6 +117,7 @@ export function openCoachWorkspace(client: SupabaseClient, owner: string, curren
   let recognition:ReturnType<typeof openCoachMessages>|null=null
   let practiceFilter = emptyCoachPracticeFilter()
   let growthOverview: CoachGrowthOverview | null = null, growthError = ''
+  let priorityFilter:PriorityFilter|undefined
   const active = () => !disposed && current(), focus = () => {
     const receipt=view==='student'?dialog.querySelector<HTMLElement>('[data-coach-feedback-saved],[data-coach-practice-saved]'):null
     if(receipt){dialog.scrollTop=0;receipt.focus({preventScroll:true});return}
@@ -194,7 +195,38 @@ export function openCoachWorkspace(client: SupabaseClient, owner: string, curren
   function paintGrowthOverview() {
     const host=dialog.querySelector<HTMLElement>('[data-growth-attention-host]')
     if(!host||view!=='students'||leaving||!active())return
-    host.innerHTML=coachGrowthOverviewHtml(growthOverview,growthError)
+    host.innerHTML=coachGrowthOverviewHtml(growthOverview,growthError,priorityFilter)
+    host.querySelectorAll<HTMLButtonElement>('[data-priority-draft]').forEach(button=>button.onclick=async()=>{
+      const row=growthOverview?.priorities?.[Number(button.dataset.priorityDraft)]
+      const status=button.parentElement?.querySelector<HTMLElement>('[role=status]')
+      const valid=()=>active()&&!busy&&view==='students'&&button.isConnected&&!recognition?.isOpen()
+      if(!row||!status||!valid()||button.disabled||priorityFilter!==row.kind)return
+      const buttons=host.querySelectorAll<HTMLButtonElement>('[data-priority-draft]')
+      buttons.forEach(b=>b.disabled=true)
+      status.textContent='Checking assignment…'
+      try{
+        const fresh=await loadCoachWorkspace(client,owner,valid,row.student,send)
+        if(!valid())return
+        const draft=priorityDraft(row,fresh.detail)
+        if(!draft){status.textContent='This assignment or connection changed. Refresh records before messaging.';return}
+        status.textContent=''
+        recognition=openCoachMessages(client,owner,active,button,send,row.student,()=>{recognition=null},undefined,draft)
+      }catch{if(valid())status.textContent='Couldn’t verify this assignment. Try again.'}
+      finally{buttons.forEach(b=>b.disabled=false)}
+    })
+    host.querySelectorAll<HTMLButtonElement>('[data-priority-filter],[data-priority-clear]').forEach(button=>button.onclick=()=>{
+      if(!active()||busy||!button.isConnected)return
+      const choice=button.dataset.priorityFilter as PriorityFilter|undefined
+      priorityFilter=choice===priorityFilter?undefined:choice
+      paintGrowthOverview()
+      host.querySelector<HTMLButtonElement>(choice?'[data-priority-filter="'+choice+'"]':'[data-priority-filter]')?.focus({preventScroll:true})
+    })
+    host.querySelectorAll<HTMLButtonElement>('[data-player-priority]').forEach(button=>button.onclick=()=>{
+      const row=growthOverview?.priorities?.[Number(button.dataset.playerPriority)]
+      if(!row||!active()||busy||!button.isConnected||priorityFilter!==row.kind)return
+      initialAssignment=row.assignment
+      void load(row.student)
+    })
     host.querySelectorAll<HTMLButtonElement>('[data-growth-attention]').forEach(button=>{button.disabled=busy;button.onclick=()=>{
       const row=growthOverview?.rows[Number(button.dataset.growthAttention)]
       if(row&&!busy){initialAssignment=row.assignment??undefined;void load(row.student)}
@@ -333,7 +365,7 @@ export function openCoachWorkspace(client: SupabaseClient, owner: string, curren
     else if(view==='edit-assignment'&&a&&block)content=`<p><strong>${html(tiqSkills.find(skill=>skill.id===block.skill)!.skill)}</strong> · ${html(a.title)}</p><p>Update the shared target, practice count and review date. Saved player plans and logs stay unchanged.</p><form data-coach-form data-coach-practice-edit>${field('instructions','Measurable target',240,true,true)}${field('sessions','Practices',2,true,false,'number')}${field('dueDate','Review date',10,true,false,'date')}<p id="coach-practice-edit-date-error" role="alert" ${practiceDateError?'':'hidden'}>${html(practiceDateError)}</p><button type="submit">Review practice changes</button></form>`
     else if(view==='edit-assignment'&&a)content=`<p>${html(statusLabel(a.status))} practice</p><form data-coach-form>${field('title','Assignment title',300,true)}${field('focus','Tennis focus',1000)}${field('dueDate','Due date (optional)',10,false,false,'date')}${field('instructions','What to practise',8000,false,true)}${field('evidence','Proof to bring back',2000,false,true)}<button type="submit">Review assignment changes</button>${a.status==='draft'&&s&&coachDraftPublishIntent(a,s)?'<button type="submit" class="secondary" data-status="assigned">Review and assign practice</button>':''}</form>`
     else if (view === 'review' && a && s) content = `${coachReviewContextHtml(s.name, a)}${coachAssignmentHtml(a, {review: true})}<p id="coach-feedback-guidance">Add feedback, a next focus, or both. Review before sharing with ${html(s.name)}.</p>${status}<form data-coach-form aria-describedby="coach-feedback-guidance">${feedbackField('note','Your feedback')}${feedbackField('nextFocus','Next tennis focus')}${s.linked&&s.status!=='paused'?coachMedalPicker(fields.medal):''}<button type="submit">Review feedback</button></form>`
-    else if (view === 'assignment' && a) content = coachAssignmentHtml(a) + (s?.linked&&s.status!=='paused'&&a.status==='completed'&&getPlayerAssignmentCheckIn(a.assignment)&&isCoachChallenge(a)?'<button type="button" data-challenge-recognize>Recognize in private chat</button>':'') + (s&&coachDraftPublishIntent(a,s)?'<button type="button" data-coach-publish-draft>Review and assign practice</button>':'') + (a.status!=='archived'?'<button type="button" class="secondary" data-coach-archive>Archive assignment</button>':'') + (!hasBlock?'<button type="button" class="secondary" data-coach-edit-assignment>Edit assignment</button>':editableBlock?'<button type="button" class="secondary" data-coach-edit-assignment>Edit practice block</button>':`<p>${!block?'Refresh this assignment to check its practice details.':s&&(!s.linked||s.status==='paused')?'Resume the player’s coaching connection to edit this block.':'Recorded work stays unchanged. Plan a new block in Player & coach view.'}</p>`) + (a.status === 'completed' && getPlayerAssignmentCheckIn(a.assignment) ? `<button type="button" data-coach-review>${getCoachAssignmentReview(a.assignment) ? 'Update feedback' : 'Review player check-in'}</button>` : '') + (coachFollowUpFields(a) ? `<button type="button" class="secondary" data-coach-follow-up="${html(a.id)}" ${s?.status === 'paused' ? 'disabled' : ''}>Plan follow-up</button>` : '')
+    else if (view === 'assignment' && a) content = coachAssignmentHtml(a) + (s?.linked&&s.status!=='paused'&&a.status==='completed'&&getPlayerAssignmentCheckIn(a.assignment)?'<button type="button" data-challenge-recognize>Recognize in private chat</button>':'') + (s&&coachDraftPublishIntent(a,s)?'<button type="button" data-coach-publish-draft>Review and assign practice</button>':'') + (a.status!=='archived'?'<button type="button" class="secondary" data-coach-archive>Archive assignment</button>':'') + (!hasBlock?'<button type="button" class="secondary" data-coach-edit-assignment>Edit assignment</button>':editableBlock?'<button type="button" class="secondary" data-coach-edit-assignment>Edit practice block</button>':`<p>${!block?'Refresh this assignment to check its practice details.':s&&(!s.linked||s.status==='paused')?'Resume the player’s coaching connection to edit this block.':'Recorded work stays unchanged. Plan a new block in Player & coach view.'}</p>`) + (a.status === 'completed' && getPlayerAssignmentCheckIn(a.assignment) ? `<button type="button" data-coach-review>${getCoachAssignmentReview(a.assignment) ? 'Update feedback' : 'Review player check-in'}</button>` : '') + (coachFollowUpFields(a) ? `<button type="button" class="secondary" data-coach-follow-up="${html(a.id)}" ${s?.status === 'paused' ? 'disabled' : ''}>Plan follow-up</button>` : '')
     else if (s) content = `<p class="coach-student-meta">${html([s.level,PLAYER_DEVELOPMENT_IDENTITIES.find(i=>i.slug===s.identity)?.title||s.identity, statusLabel(s.status)].filter(Boolean).join(' · '))}</p><p class="coach-connection">${s.linked ? 'Connected to a player account' : 'Roster only · an accepted coach invitation is needed before work appears in the player’s app.'}</p>
       ${coachReviewQueueHtml(detail!.assignments, detail!.moreAssignments)}
       ${coachFollowUpHtml(followUp, s.status === 'paused')}

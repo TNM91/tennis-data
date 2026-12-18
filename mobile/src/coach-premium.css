@@ -446,6 +446,25 @@ dialog.native-tactics-screen[open]{
 .coach-workspace-dialog .coach-student-actions button{margin:0;min-block-size:48px;padding:.75rem;font-size:.9rem;line-height:1.4}
 .coach-workspace-dialog section.coach-practice-tracker{margin-block:1.5rem 0;padding:0;border:0;border-radius:0;background:transparent;min-width:0;container-type:inline-size}
 .coach-practice-tracker h3{margin-block:0 .35rem}
+.coach-priority-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;container-type:inline-size}
+.coach-workspace-dialog .coach-priority-tabs button.secondary{display:grid;justify-items:center;gap:5px;min-width:0;min-height:64px;margin:0;padding:10px 2px;background:linear-gradient(135deg,#15365f,#091a33);border:1px solid var(--premium-line);border-radius:14px;font-size:.78rem;color:var(--premium-copy);white-space:normal}
+.coach-priority-tabs strong{color:white;font-size:1.35rem;font-variant-numeric:tabular-nums}
+.coach-workspace-dialog .coach-priority-tabs button[aria-pressed=true]{background:var(--premium-court-inlay);border-color:var(--premium-lime)}
+.coach-priority-tabs [aria-pressed=true] strong{color:var(--premium-lime)}
+.priority-player{min-width:0;display:grid;gap:6px}
+.coach-workspace-dialog .priority-player button[data-priority-draft]{margin:0;min-height:46px;width:100%;color:var(--premium-ice);background:var(--premium-inset);border:1px solid var(--premium-line);border-radius:14px}
+.priority-player small[role=status]:empty{display:none}
+@container (max-width:16rem){.coach-workspace-dialog .coach-priority-tabs button.secondary{grid-column:1/-1;display:flex;align-items:center;justify-content:center;gap:12px;min-height:48px}}
+.coach-player-progress{display:grid;gap:10px;padding:16px;background:linear-gradient(135deg,#15365f,#091a33);border:1px solid var(--premium-line);border-radius:18px;overflow-wrap:anywhere}
+.coach-player-progress progress{width:100%;min-width:0;height:8px;accent-color:var(--premium-lime);margin-bottom:6px}
+.coach-checkin-weeks{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.coach-checkin-weeks>div{display:grid;grid-template-rows:1fr auto;align-items:center;gap:5px;text-align:center;background:#08192f;border-radius:12px;padding:10px 2px}
+.coach-player-progress small{font-size:.78rem;line-height:1.4;color:var(--premium-copy)}
+.coach-checkin-weeks b{font-size:1.25rem;color:var(--premium-copy)}
+.coach-checkin-weeks [data-active=true] b{color:var(--premium-lime)}
+.coach-workspace-dialog .coach-player-progress button.secondary{margin:0;min-height:46px;color:white;border-color:var(--premium-ice)}
+.coach-workspace-dialog .coach-player-progress button[aria-pressed=true]{background:var(--premium-court-inlay);border-color:var(--premium-lime)}
+@container (max-width: 17rem){.coach-checkin-weeks{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .coach-workspace-dialog .coach-practice-scope,.coach-workspace-dialog .coach-practice-result-count{margin-block:.4rem .9rem;color:var(--premium-copy);font-size:.8125rem;line-height:1.5}
 .coach-practice-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.5rem;margin-block:1rem}
 .coach-workspace-dialog .coach-practice-summary button.secondary{
