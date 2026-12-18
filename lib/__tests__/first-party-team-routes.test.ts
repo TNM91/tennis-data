@@ -346,6 +346,25 @@ it('rejects an unreviewed invite or changed fingerprint before any join and acce
   expect(act).toHaveBeenLastCalledWith(expect.anything(), owner, command)
 })
 
+it('restricts one-time alerts to captain publications and builds the assignment link server-side',async()=>{
+ const args={...approved,action:'save_match_lineup',revision:fingerprint.inviteId,version:fingerprint.creatorId,
+  expected:null,courts:[{format:'singles',players:[owner]}],publish:true}
+ expect((await write(post({...args,notifyChanges:true}))).status).toBe(403)
+ links=[{...member,team_roles:['captain'],team_role:'captain'}]
+ access.mockResolvedValue({canUseCaptainWorkflow:true})
+ expect((await write(post({...args,publish:false,notifyChanges:true}))).status).toBe(400)
+ expect((await write(post({...args,notifyChanges:true,href:'other'}))).status).toBe(400)
+ expect(rpc).not.toHaveBeenCalled()
+ const lineup={version:args.version,courts:args.courts,names:{[owner]:'Alex'}}
+ rpc.mockReturnValue({retry:async()=>({data:{status:200,lineup,sharedLineup:lineup}})})
+ expect((await write(post(args))).status).toBe(200)
+ expect(rpc).toHaveBeenLastCalledWith('save_native_team_match_plan',expect.objectContaining({p_publish:true}))
+ expect((await write(post({...args,notifyChanges:true}))).status).toBe(200)
+ expect(rpc).toHaveBeenLastCalledWith('publish_team_lineup_with_alerts',expect.objectContaining({
+  p_owner:owner,p_room:approved.roomId,p_href:'/team-room'+query+'&matchReminder='+args.revision,
+ }))
+})
+
 it('scopes Match Day to the active first-party team and derives permissions and winners server-side',async()=>{
  const args={...approved,action:'match_day',revision:fingerprint.inviteId,lineupVersion:fingerprint.creatorId,
    change:{kind:'stage',court:1,expected:null,phase:'finished',score:'6-2 6-3',won:false}}
@@ -354,7 +373,7 @@ it('scopes Match Day to the active first-party team and derives permissions and 
  expect(rpc).not.toHaveBeenCalled()
  rpc.mockReturnValue({retry:async()=>({data:{status:403}})})
  expect((await write(post(args))).status).toBe(403)
- expect(rpc).toHaveBeenCalledWith('native_team_match_day',expect.objectContaining({
+ expect(rpc).toHaveBeenCalledWith('native_team_match_day_v2',expect.objectContaining({
    p_owner:owner,p_room:approved.roomId,p_captain:false,p_change:{...args.change,won:true,score:'6-2, 6-3'},
  }))
  links=[{...member,team_roles:['captain'],team_role:'captain'}]
@@ -363,5 +382,5 @@ it('scopes Match Day to the active first-party team and derives permissions and 
  const response=await write(post(args))
  expect(response.status).toBe(200)
  expect(await response.json()).toMatchObject({owner,roomId:approved.roomId,day:{captain:true},releaseScope:'first-party'})
- expect(rpc).toHaveBeenLastCalledWith('native_team_match_day',expect.objectContaining({p_captain:true}))
+ expect(rpc).toHaveBeenLastCalledWith('native_team_match_day_v2',expect.objectContaining({p_captain:true}))
 })

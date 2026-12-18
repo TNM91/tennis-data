@@ -11,6 +11,7 @@ import { supabaseKey } from '@/lib/supabase-public-config'
 import { fixtureId, readTeamNextMatchChange } from '@/lib/team-fixtures-contract'
 import { readSavedTeamLineup, readTeamLineupChange, readTeamLineupReplyChange } from '@/lib/team-match-lineup-contract'
 import { readTeamMatchReplyChange } from '@/lib/team-match-replies-contract'
+import { matchReminderQuery } from '@/lib/native-team-match-reminder-contract'
 import { readTeamResultChange } from '@/lib/team-results-contract'
 import { loadSharedTacticsBoard } from '@/lib/shared-tactics'
 import { sameTacticalBoardReference } from '@/lib/tactical/board-reference'
@@ -160,6 +161,7 @@ export async function GET(request: Request) {
       return json({ ok: true, owner, roomId: selected.roomId, revision: schedule.revision,
         replies: { ...replies, ...confirmations, ...(checkIn?.snapshot ? { arrivals: checkIn.snapshot.arrivals } : {}),
           ...(captain && schedule.lineup ? { savedLineup: schedule.lineup } : {}),
+          ...(captain && schedule.revisedCourts ? { revisedCourts: schedule.revisedCourts } : {}),
           ...(schedule.publishedLineup ? { sharedLineup: schedule.publishedLineup } : {}) } })
     }
     if (op === 'next-match') {
@@ -260,7 +262,7 @@ export async function POST(request: Request) {
       if (!access.ok) return denied(access.status)
       const captain = selected.isCaptain && (await loadPlayerAccess(accountClient(supabaseKey, account.token), owner)).canUseCaptainWorkflow
       const href = courtCheckInHref(selected, selected.roomId, { revision, lineupVersion, player: 'player' in change ? change.player : owner }) + '&cover=1'
-      const { data, error } = await service.rpc('native_team_match_day', {
+      const { data, error } = await service.rpc('native_team_match_day_v2', {
         p_owner: owner, p_room: selected.roomId, p_team: selected.teamName, p_league: selected.leagueName, p_flight: selected.flight,
         p_captain: captain, p_revision: revision, p_version: lineupVersion, p_change: change, p_href: href,
       }).retry(false)
@@ -282,7 +284,7 @@ export async function POST(request: Request) {
     if (body.action === 'save_match_lineup') {
       if (selected.scheduleLeagueId || selected.roomId !== body.roomId || !selected.isCaptain) return denied(403)
       const change = readTeamLineupChange(body)
-      if (!change || Object.keys(body).length !== 9 + Number(change.tactics !== undefined) + Number(change.publish !== undefined)) return denied(400)
+      if (!change || Object.keys(body).length !== 9 + Number(change.tactics !== undefined) + Number(change.publish !== undefined) + Number(!!change.notifyChanges)) return denied(400)
       const access = await loadPlayerAccess(accountClient(supabaseKey, account.token), owner)
       if (!access.canUseCaptainWorkflow) return denied(403)
       let tactics = change.tactics ? await loadSharedTacticsBoard(service, owner, change.tactics) : null
@@ -293,7 +295,8 @@ export async function POST(request: Request) {
             !existing || !sameTacticalBoardReference(existing.reference, change.tactics)) return denied(409)
         tactics = existing
       }
-      const { data, error } = await service.rpc('save_native_team_match_plan', {
+      const { data, error } = await service.rpc(change.notifyChanges ? 'publish_team_lineup_with_alerts' : 'save_native_team_match_plan', {
+        ...(change.notifyChanges ? { p_href: '/team-room?' + matchReminderQuery(selected, change.revision) } : {}),
         p_owner: owner, p_room: selected.roomId, p_team: selected.teamName, p_league: selected.leagueName, p_flight: selected.flight,
         p_revision: change.revision, p_expected: change.expected, p_version: change.version, p_courts: change.courts,
         p_keep_tactics: change.tactics === undefined, p_tactics: tactics,

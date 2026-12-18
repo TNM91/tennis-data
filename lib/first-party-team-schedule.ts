@@ -28,13 +28,17 @@ export async function loadManualTeamFixture(service: SupabaseClient, room: Revie
   if (data?.fixture != null && !match) throw Error('Invalid team match')
   const lineup = includeLineup && data && 'lineup' in data ? readSavedTeamLineup(data.lineup) : null
   const publishedLineup = includeLineup && data && 'published_lineup' in data ? readSavedTeamLineup(data.published_lineup) : null
-  return { revision: data ? String(data.revision) : null, match, lineup, publishedLineup }
+  const raw: unknown = data && 'published_lineup' in data ? data.published_lineup : null
+  const revisedCourts = publishedLineup && raw && typeof raw === 'object' && 'revisedCourts' in raw &&
+    Array.isArray(raw.revisedCourts) && raw.revisedCourts.every(n => Number.isInteger(n) && n >= 1 && n <= publishedLineup.courts.length)
+    ? raw.revisedCourts : undefined
+  return { revision: data ? String(data.revision) : null, match, lineup, publishedLineup, ...(revisedCourts ? {revisedCourts} : {}) }
 }
 
 export async function loadManualTeamNextMatch(service: SupabaseClient, room: ReviewedTeamRoom, includeLineup = false) {
-  const { revision, match, lineup, publishedLineup } = await loadManualTeamFixture(service, room, includeLineup)
+  const { revision, match, lineup, publishedLineup, revisedCourts } = await loadManualTeamFixture(service, room, includeLineup)
   return { revision, nextMatch: match && upcomingTeamMatch(match) ? match : null,
-    ...(lineup ? { lineup } : {}), ...(publishedLineup ? { publishedLineup } : {}) }
+    ...(lineup ? { lineup } : {}), ...(publishedLineup ? { publishedLineup } : {}), ...(revisedCourts ? {revisedCourts} : {}) }
 }
 
 export async function loadCalendarTeamMatches(service: SupabaseClient, owner: string, range: CalendarRange, now = new Date()) {
