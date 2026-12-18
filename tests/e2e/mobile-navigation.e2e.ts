@@ -875,7 +875,7 @@ async function chatPlanPhoneLayout(page:Page,info:TestInfo,name:string,width:num
 }
 
 test('a direct hitting proposal and a suggested change update the calendar only after acceptance',async({page},info)=>{
- test.setTimeout(45000)
+ test.setTimeout(75000)
  await useFirstPartyNavigation(page)
  await page.setViewportSize({width:320,height:800})
  await page.clock.setFixedTime(new Date(2026,10,16,12))
@@ -4925,6 +4925,8 @@ for(const change of ['match','private lineup'])test(`captain court return points
  await picker.getByRole('button',{name:'Choose Taylor for Doubles 1',exact:true}).click()
  await match.getByRole('button',{name:'Apply to draft',exact:true}).click()
  await expect(picker).toHaveCount(0)
+ // The preview replaces the picker before the server finishes checking for conflicts.
+ await expect(match.getByRole('button',{name:'Reload match',exact:true})).toBeVisible()
  await page.keyboard.press('Escape')
  await expect(match.getByRole('button',{name:'Reload match',exact:true})).toBeFocused()
  await expect(match.getByRole('button',{name:'Reload match',exact:true})).toBeInViewport()

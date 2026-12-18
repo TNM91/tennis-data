@@ -1105,6 +1105,12 @@ test('launch usability: new email signup through the first saved assessment and 
   await page.getByLabel('Email',{exact:true}).fill('new-tennis-player@example.test');await page.getByRole('checkbox').check();await page.screenshot({path:info.outputPath('audit-player-01-email-signup.png')});await page.getByRole('button',{name:'Send sign-in code',exact:true}).click();await page.getByLabel('Verification code').fill('123456');await page.getByRole('button',{name:'Verify and continue',exact:true}).click()
   const card=page.locator('.lab-starter-tiq');await card.getByRole('button',{name:'Find my level',exact:true}).click();await card.screenshot({path:info.outputPath('audit-player-02-first-assessment.png')})
   for(let step=0;step<2;step++){for(const select of await card.getByRole('combobox').all())await select.selectOption('2');await card.getByRole('button',{name:'Continue',exact:true}).click()}
-  await card.getByRole('button',{name:'Save to my account',exact:true}).click();await expect(card).toContainText('Saved to your account');await card.screenshot({path:info.outputPath('audit-player-03-saved-rating.png')});await card.locator('[data-starter-drill]').click()
+  await card.getByRole('button',{name:'Save to my account',exact:true}).click();await expect(card).toContainText('Saved to your account');
+  // The refreshed assessment can replace the saved card while fonts settle. Reacquire only the screenshot.
+  await expect(async()=>{
+    await expect(card).toContainText('Saved to your account')
+    await card.screenshot({path:info.outputPath('audit-player-03-saved-rating.png'),timeout:3000})
+  }).toPass({timeout:7000})
+  await card.locator('[data-starter-drill]').click()
   const training=page.getByRole('dialog',{name:'Level Up training',exact:true});await training.getByRole('button',{name:'Start training',exact:true}).click();await training.getByRole('combobox',{name:'Self-rated proof (0–5)',exact:true}).selectOption('4');await training.screenshot({path:info.outputPath('audit-player-04-first-practice.png')});await training.getByRole('button',{name:'Save completed session',exact:true}).click();await expect(training).toContainText(/saved/i);expect(await training.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true)
 })

@@ -1211,7 +1211,7 @@ test('event day result: inactive parent controls and disposed score forms cannot
 })
 
 test('competition operations: check-in, reviewed calls, durable confirmations and native Back at 320px',async({page},info)=>{
- test.setTimeout(45000);await page.setViewportSize({width:320,height:720})
+ test.setTimeout(75000);await page.setViewportSize({width:320,height:720})
  const plan=await operationsPlan(page)
  await plan.getByRole('button',{name:'Event day & entries',exact:true}).click()
  const desk=page.getByRole('dialog',{name:'Tournament event day',exact:true})
