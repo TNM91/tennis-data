@@ -28,7 +28,10 @@ export async function loadManualTeamFixture(service: SupabaseClient, room: Revie
   if (data?.fixture != null && !match) throw Error('Invalid team match')
   const lineup = includeLineup && data && 'lineup' in data ? readSavedTeamLineup(data.lineup) : null
   const publishedLineup = includeLineup && data && 'published_lineup' in data ? readSavedTeamLineup(data.published_lineup) : null
-  const revisedCourts = publishedLineup && data && 'published_lineup' in data ? data.published_lineup?.revisedCourts : undefined
+  const raw: unknown = data && 'published_lineup' in data ? data.published_lineup : null
+  const revisedCourts = publishedLineup && raw && typeof raw === 'object' && 'revisedCourts' in raw &&
+    Array.isArray(raw.revisedCourts) && raw.revisedCourts.every(n => Number.isInteger(n) && n >= 1 && n <= publishedLineup.courts.length)
+    ? raw.revisedCourts : undefined
   return { revision: data ? String(data.revision) : null, match, lineup, publishedLineup, ...(revisedCourts ? {revisedCourts} : {}) }
 }
 
