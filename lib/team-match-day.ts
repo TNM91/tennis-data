@@ -5,9 +5,10 @@ export const phases={ready:'Ready',warming:'Warming up',playing:'Playing',finish
 export type Phase=keyof typeof phases
 export type DayAction={kind:'read'}|{kind:'post';scores:string[]}|
  {kind:'stage';court:number;expected:string|null;phase:Phase;score?:string;won?:boolean}|
- {kind:'withdraw'|'return'|'accept'|'decline'|'offer'|'cancel';court:number;expected:string|null;player:string;reserve?:string}
+ {kind:'withdraw'|'return'|'accept'|'decline'|'offer'|'cancel'|'invite'|'available'|'unavailable'|'retract';court:number;expected:string|null;player:string;reserve?:string}
 export type MatchDay={
  captain:boolean;draft:boolean
+ invitations?:{player:string;reserve?:string|null;stamp:string;state:'waiting'|'available'|'unavailable';mine:boolean;name:string|null}[]
  progress:{court:number;stamp:string;phase:Phase;score:string|null;won:boolean|null}[]
  requests:{player:string;stamp:string;pending:boolean;offered:boolean|null;name:string|null}[]
  reserves:{id:string;name:string}[]
@@ -28,7 +29,9 @@ export function dayAction(input:unknown):DayAction|null{
  }
  if(!fixtureId(player))return null
  if(kind==='withdraw')return expected===null?{kind,court,expected,player}:null
+ if(kind==='invite'&&expected===null&&fixtureId(reserve)&&reserve!==player)return {kind,court,expected,player,reserve}
  if(!expected)return null
+ if(kind==='available'||kind==='unavailable'||kind==='retract')return {kind,court,expected,player}
  if(kind==='offer'&&fixtureId(reserve))return {kind,court,expected,player,reserve}
  if(kind==='return'||kind==='cancel'||kind==='accept'||kind==='decline')return {kind,court,expected,player}
  return null
