@@ -1,5 +1,5 @@
 import {weeklyChallenge,weeklyHonors,challengeStore} from '../../mobile/src/weekly-challenge'
-import {practiceAwards,rememberPracticeAwards,clearPracticeAwards} from '../../mobile/src/practice-awards'
+import {practiceAwards,practiceMilestone,rememberPracticeAwards,clearPracticeAwards} from '../../mobile/src/practice-awards'
 import {vi} from 'vitest'
 import {suggestedWeek} from '../../mobile/src/suggested-week'
 import {starterResult} from '../../mobile/src/starter-tiq'
@@ -10,6 +10,18 @@ import {drillSessionNote,newDrillPractice} from '../../mobile/src/drill-playbook
 import {practicePulseHtml,practiceRecommendationHtml,drillHistoryKey,drillHistoryChoices,selectDrillHistory,readDrillEvidence,recentDrillResults,drillHistoryControlsHtml,drillComparisonHtml} from '../../mobile/src/drill-progress'
 import {trainingHistoryHtml} from '../../mobile/src/level-up-view'
 const card=LEVEL_UP_CARDS.find(card=>card.id==='return-depth-lane')!
+it('counts distinct local practice days this year and dates only verifiable milestones',()=>{
+ const now=new Date(2026,0,10)
+ const rows=[6,1,1,3,5,4,0,11].map(day=>({...row(),completedAt:new Date(2026,0,day,12).toISOString()}))
+ rows.push({...rows[0],playerUserId:'other',completedAt:new Date(2026,0,7).toISOString()})
+ const markup=practiceMilestone('owner',rows,now)
+ expect(markup).toContain('5 practice days')
+ expect(markup).toContain('5 days reached · Jan 6')
+ expect(markup).toContain('5 more days to reach 10')
+ expect(practiceMilestone('owner',Array(80).fill(rows[0]),now)).toContain('Last 80 sessions')
+ expect(practiceMilestone('owner',Array(80).fill(rows[0]),now)).not.toContain('First practice')
+ expect(practiceMilestone('other',[],now)).toBe('')
+})
 const row=(id='one',version:'control'|'pressure'='pressure',results=['0','','8'],extra:Partial<TrainingSession>={}):TrainingSession=>({id,playerUserId:'owner',cardId:card.id,focusId:card.id,focusTitle:card.title,drillTitle:card.title,rating:2,note:extra.note??drillSessionNote(card,{...newDrillPractice(card,version)!,results},'Keep depth.'),elapsedSeconds:300,completedAt:'2026-11-22T12:00:00Z',context:'partner',feeling:'ready',accessMode:'player_plus',sharedWithCoach:false,workType:'court',...extra})
 it('reads the exact saved count format for every playbook and version',()=>{
  for(const card of LEVEL_UP_CARDS.filter(card=>card.playbook))for(const mode of card.playbook!.versions){const clean=Math.min(8,mode.reps),attempts=mode.reps*2,practice=newDrillPractice(card,mode.id)!;practice.results[0]='0';practice.results[mode.rounds-1]=String(clean);const saved=row('one',mode.id,[],{cardId:card.id,note:drillSessionNote(card,practice,'note')});expect(readDrillEvidence(card,saved)).toMatchObject({version:mode.id,clean,attempts,recorded:2,rounds:mode.rounds,percent:Math.round(clean/attempts*100)})}

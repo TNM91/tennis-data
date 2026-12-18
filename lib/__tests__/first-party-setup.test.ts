@@ -73,11 +73,12 @@ it('reads only the player’s coach medals without returning check-in or review 
   fetch:async input=>{
    const query=new URL(String(input)).searchParams
    expect(query.get('coach_player_links.player_user_id')).toBe('eq.'+owner)
-   expect(query.get('select')).toBe('title,medal:assignment_json->coachReview->>medal,coach_player_links!inner(player_user_id)')
+   expect(query.get('select')).toBe('id,status,title,medal:assignment_json->coachReview->>medal,awardedAt:assignment_json->coachReview->>awardedAt,reviewedAt:assignment_json->coachReview->>reviewedAt,coach_player_links!inner(player_user_id)')
    expect(query.get('assignment_json->coachReview->>medal')).toBe('not.is.null')
    expect(query.get('status')).toBe('in.(completed,archived)')
-   return Response.json([{title:'Serve',medal:'consistency',note:'Private',coach_player_links:{player_user_id:owner}},{title:'Unknown',medal:'other'}])
+   return Response.json([{id:'one',status:'completed',title:'Serve',medal:'consistency',awardedAt:'2026-12-01T12:00:00Z',note:'Private',coach_player_links:{player_user_id:owner}},
+    {id:'two',status:'archived',title:'Serve',medal:'consistency'},{title:'Unknown',medal:'other'}])
   }
  }})
- expect(await loadCoachMedals(client,owner)).toEqual([{title:'Serve',medal:'consistency'}])
+ expect(await loadCoachMedals(client,owner)).toEqual([{title:'Serve',medal:'consistency',assignmentId:'one',awardedAt:'2026-12-01T12:00:00Z'},{title:'Serve',medal:'consistency'}])
 })

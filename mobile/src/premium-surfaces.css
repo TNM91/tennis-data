@@ -5857,6 +5857,13 @@ body[data-screen] .app-court-backdrop{opacity:.14}
 .practice-pulse p strong { display:block;color:white; }
 .training-progress-screen .practice-pulse button[data-card] { margin:12px 0 0;width:100%;min-height:46px;white-space:normal;font-size:.875rem;background:#173864;color:#fff;border:1px solid #5589da; }
 
+.lab-trophy-case [data-season-recap] { min-width:0;overflow-wrap:anywhere; }
+.lab-trophy-case [data-season-recap] button { margin:8px 0;width:100%;min-height:46px; }
+.lab-trophy-case [data-season-recap] canvas { display:block;width:100%;height:auto; }
+.lab-trophy-case [data-season-recap] label { display:flex;align-items:center;gap:12px;min-height:48px;font-size:.96rem; }
+.lab-trophy-case [data-season-recap] input[type=checkbox] { flex:none;width:22px;height:22px;min-height:0;margin:0;accent-color:var(--premium-lime); }
+.lab-trophy-case [data-season-recap] p { color:var(--premium-copy);font-size:.875rem;line-height:1.45; }
+.lab-trophy-case [data-season-recap] p:empty { display:none; }
 .practice-honors [data-practice-status] { color:var(--premium-ice);font-size:.875rem;margin:4px 0 12px; }
 .practice-honors article { display:grid;grid-template-columns:44px minmax(0,1fr);gap:10px 12px;align-items:center;padding:16px;margin-bottom:12px;border:1px solid var(--premium-line);border-radius:18px;background:linear-gradient(115deg,#122d51,#081a32);overflow-wrap:anywhere; }
 .practice-honors article[data-earned=true] { background:radial-gradient(ellipse at top left,#204b88,transparent 75%),#0b203d; }
@@ -5867,6 +5874,14 @@ body[data-screen] .app-court-backdrop{opacity:.14}
 .practice-honors article p { font-size:.875rem;line-height:1.45;color:var(--premium-copy); }
 .practice-honors progress { --fill:var(--premium-ice);width:100%;height:6px;appearance:none;border:0;border-radius:6px;overflow:hidden;background:#243f63; }
 .practice-honors [data-earned=true] progress { --fill:var(--premium-lime); }
+.practice-milestone {
+  display:grid;gap:6px;grid-template-columns:minmax(0,1fr);margin:12px 0 18px;
+  padding:4px 0 4px 14px;border-inline-start:3px solid var(--premium-lime);
+  font-size:.875rem;color:var(--premium-copy);overflow-wrap:anywhere;
+}
+.practice-milestone small { color:var(--premium-ice);font-weight:750;text-transform:uppercase;letter-spacing:.08em; }
+.practice-milestone h4 { margin:0;font-size:1.3rem;letter-spacing:-.025em;color:white; }
+.practice-milestone progress { --fill:var(--premium-lime);margin:5px 0;min-width:0; }
 .practice-honors progress::-webkit-progress-bar { background:#243f63; }
 .practice-honors progress::-webkit-progress-value { background:var(--fill);border-radius:6px; }
 .practice-honors progress::-moz-progress-bar { background:var(--fill);border-radius:6px; }
@@ -5930,6 +5945,23 @@ body .coach-medal { margin:12px 0;display:grid;grid-template-columns:46px minmax
 .coach-medal small { display:block;color:var(--premium-ice);font-weight:750;text-transform:uppercase;letter-spacing:.09em;font-size:.72rem; }
 .coach-medal strong { display:block;color:white;font-size:1.0625rem;line-height:1.2;margin:4px 0; }
 .coach-medal span { display:block;color:var(--premium-copy);font-size:.875rem; }
+.lab-trophy-case .coach-medal button[data-medal-history] {
+  grid-column:1/-1;margin:0;width:100%;min-height:44px;display:flex;align-items:center;
+  justify-content:space-between;gap:8px;padding:8px 0 0;border:0;border-top:1px solid #416798;
+  border-radius:0;background:transparent;box-shadow:none;color:var(--premium-ice);font-size:.9rem;
+}
+.coach-medal [data-medal-history]::after { content:"";width:8px;height:8px;flex:none;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg);margin:0 6px 4px; }
+.coach-medal [data-medal-history][aria-expanded=true]::after { transform:rotate(225deg);margin-block:4px 0; }
+.coach-medal ol { grid-column:1/-1;margin:0;padding-inline-start:1.5em;color:var(--premium-copy);font-size:.94rem; }
+.coach-medal li+li { margin-top:10px; }
+.coach-medal time { display:block;color:var(--premium-copy);font-size:.8125rem;font-weight:500;margin-block:4px; }
+.lab-trophy-case .coach-medal button[data-medal-feedback] {
+  display:block;width:100%;min-height:44px;margin:0;padding:0;background:transparent;
+  border:0;box-shadow:none;color:var(--premium-copy);text-align:start;white-space:normal;
+  overflow-wrap:anywhere;font-size:.9rem;font-weight:500;line-height:1.4;border-radius:6px;
+}
+.lab-trophy-case [data-medal-feedback]>span { color:var(--premium-ice);font-weight:750;margin-top:4px; }
+.lab-trophy-case [data-medal-feedback]:active>span { text-decoration:underline; }
 .coach-workspace-dialog #coach-medal { width:100%;min-width:0;max-width:100%;min-height:46px; }
 
 body[data-screen] button.lab-medal-alert:not([hidden]) { display:grid;grid-template-columns:46px minmax(0,1fr) auto;align-items:center;gap:14px;text-align:left;white-space:normal;width:100%;margin:14px 0;padding:16px;border:1px solid #4775b0;border-radius:20px;background:radial-gradient(ellipse at top left,#1f518e,transparent 80%),#0b203d;overflow-wrap:anywhere; }

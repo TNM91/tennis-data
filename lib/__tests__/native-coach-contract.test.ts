@@ -23,9 +23,14 @@ it('rejects unknown fields, invalid dates, oversized notes and unreviewed status
 it('preserves medals during older feedback edits and supports replacement and explicit removal',()=>{
  const review=readCoachReview({...coachReviewDraft,medal:'consistency'})
  const first=buildCoachAssignmentReview({},review)
+ expect(first.coachReview.awardedAt).toBe(first.coachReview.reviewedAt)
+ first.coachReview.awardedAt='2026-01-15T12:00:00Z'
  const second=buildCoachAssignmentReview(first,{note:'Updated feedback'})
+ expect(second.coachReview.awardedAt).toBe('2026-01-15T12:00:00Z')
  expect(getCoachAssignmentReview(second)?.medal).toBe('consistency')
  const third=buildCoachAssignmentReview(second,readCoachReview({...review,medal:'performance'}))
+ expect(third.coachReview.awardedAt).toBe(third.coachReview.reviewedAt)
+ expect(buildCoachAssignmentReview(third,{note:'Removed',medal:null}).coachReview).not.toHaveProperty('awardedAt')
  expect(getCoachAssignmentReview(third)?.medal).toBe('performance')
  expect(getCoachAssignmentReview(buildCoachAssignmentReview(third,readCoachReview({...review,medal:null})))?.medal).toBeUndefined()
  for(const medal of ['unknown','__proto__',1,{}])expect(()=>readCoachReview({...review,medal})).toThrow()

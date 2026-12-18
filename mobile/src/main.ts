@@ -1054,7 +1054,12 @@ async function lab(entry?:'coach'|'trophies'|PlayerLink|{scorecard:CalendarScore
         if(action==='chats')openTeamRoom()
         else if(action==='scorecard')matchLog.querySelector<HTMLButtonElement>('[data-log-match]')?.click()
         else openDestination(action,button)
-      },entry==='trophies')
+      },entry==='trophies',(button,feedbackId)=>{
+        if(!active()||connection?.isSaving()||document.querySelector('dialog[open]'))return
+        button.focus({preventScroll:true})
+        const owner=current.user.id
+        training=openLevelUp(client,owner,active,{view:'coach',feedbackId,onClose:work=>coachNextAssignment.update(owner,work)})
+      })
       if(entry==='coach')focusLabCoachShortcut(shortcuts,calendar,starterTiq)
       return
     }

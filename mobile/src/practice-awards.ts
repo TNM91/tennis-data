@@ -3,6 +3,30 @@ import { drillHistoryKey, readDrillEvidence } from './drill-progress'
 import type { TrainingSession } from './level-up-data'
 
 const tiers = ['', 'Bronze', 'Silver', 'Gold']
+
+export function practiceMilestone(owner:string,sessions:TrainingSession[],now=new Date()){
+  const days=new Set<number>()
+  const year=now.getFullYear()
+  for(const row of sessions){
+    const when=new Date(row.completedAt)
+    if(row.playerUserId!==owner||when.getFullYear()!==year||when>now)continue
+    days.add(new Date(year,when.getMonth(),when.getDate()).getTime())
+  }
+  const dates=[...days].sort((a,b)=>a-b)
+  if(!dates.length)return ''
+  const goals=[1,5,10,20,30,50,75]
+  const reached=goals.filter(goal=>goal<=dates.length).at(-1)!
+  const next=goals.find(goal=>goal>dates.length)
+  const date=new Date(dates[reached-1]).toLocaleDateString('en-US',{month:'short',day:'numeric'})
+  const limited=sessions.length>=80
+  return `<div class="practice-milestone">
+    <small>${year} training${limited?' · Last 80 sessions':''}</small>
+    <h4>${dates.length} practice day${dates.length===1?'':'s'}</h4>
+    ${limited?'':`<span>${reached===1?'First practice':reached+' days reached'} · ${date}</span>`}
+    ${next?`<progress aria-label="Practice days toward ${next}" value="${dates.length}" max="${next}"></progress>
+    <span>${next-dates.length} more ${next-dates.length===1?'day':'days'} to reach ${next}</span>`:''}
+  </div>`
+}
 const awards = [
   { id: 'rhythm', name: 'Rally Rhythm', goals: [3,4,5], detail: (goal: number) => `Practice on ${goal} different days in any 7 days.` },
   { id: 'precision', name: 'Pinpoint', goals: [2,2,2], detail: (_goal: number, index: number) => `Hit ${8+index}/10${index === 2 ? '' : ' or better'} in two rounds of one session.` },

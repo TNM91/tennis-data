@@ -1,6 +1,6 @@
 import {getCoachAssignmentReview,getPlayerAssignmentCheckIn} from '../../lib/coach-storage'
 import type {TrainingCoachWork} from './training-inbox-data'
-import {coachMedals,isCoachMedal} from '../../lib/coach-medals'
+import {coachMedals,isCoachMedal,type CoachMedal} from '../../lib/coach-medals'
 import {html} from './match-details'
 import {medalHtml} from './practice-awards'
 
@@ -17,10 +17,49 @@ export function coachMedalPicker(selected:string) {
     <div data-medal-preview aria-live="polite">${coachMedalHtml(selected)}</div>`
 }
 
-export function coachMedalsHtml(rows:unknown) {
+type Award={title:string;assignmentId?:string;date:string;time:number}
+function awardDate(row:{awardedAt?:unknown;reviewedAt?:unknown}){
+  for(const [label,value] of [['Awarded',row.awardedAt],['Reviewed',row.reviewedAt]]){
+    if(typeof value!=='string'||!/^\d{4}-\d\d-\d\dT/.test(value))continue
+    const time=Date.parse(value)
+    if(!Number.isFinite(time))continue
+    const day=new Date(time).toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'})
+    return {time,date:`<time datetime="${new Date(time).toISOString()}">${label} ${day}</time>`}
+  }
+  return {time:0,date:''}
+}
+function awardTitle(award:Award,medal:CoachMedal){
+  const title=html(award.title)+award.date
+  if(!award.assignmentId)return title
+  return `<button type="button" class="secondary" data-medal-feedback="${html(award.assignmentId)}">
+    ${title}<span>Read feedback<span class="sr-only"> for ${coachMedals[medal]}</span> <b aria-hidden="true">›</b></span>
+  </button>`
+}
+
+export function coachMedalsHtml(rows:unknown,canRead=false) {
   if (rows === null) return '<p>Coach medals unavailable. Refresh to retry.</p>'
   if (!Array.isArray(rows)) return ''
-  const items=rows.slice(0,50).map(row=>typeof row?.title==='string'?coachMedalHtml(row.medal,row.title):'').join('')
+  const groups=new Map<CoachMedal,Award[]>()
+  for(const row of rows.slice(0,50)){
+    if(!isCoachMedal(row?.medal)||typeof row.title!=='string')continue
+    const awards=groups.get(row.medal)??[]
+    const assignmentId=canRead&&typeof row.assignmentId==='string'&&/^[\w-]{1,128}$/.test(row.assignmentId)?row.assignmentId:undefined
+    awards.push({title:row.title,assignmentId,...awardDate(row)})
+    groups.set(row.medal,awards)
+  }
+  const items=Array.from(groups,([id,awards])=>{
+    awards.sort((a,b)=>b.time-a.time)
+    const label=awards.length===1?'Coach award':`${rows.length>50?'At least':'Earned'} ${awards.length} times`
+    const history='coach-history-'+id
+    return `<div class="coach-medal">
+      ${medalHtml({id,tier:'Coach'})}
+      <div><small>${label}</small><strong>${coachMedals[id]}</strong><span>${awardTitle(awards[0],id)}</span></div>
+      ${awards.length===1?'':`<button type="button" class="secondary" data-medal-history aria-controls="${history}" aria-expanded="false">
+        Earlier awards (${awards.length-1})<span class="sr-only"> for ${coachMedals[id]}</span>
+      </button>
+      <ol id="${history}" hidden>${awards.slice(1).map(award=>`<li>${awardTitle(award,id)}</li>`).join('')}</ol>`}
+    </div>`
+  }).join('')
   return items?`<h3>Coach medals</h3>${rows.length>50?'<p>Showing the latest 50 medals.</p>':''}${items}`:''
 }
 

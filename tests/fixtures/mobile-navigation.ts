@@ -505,7 +505,11 @@ window.fetch=async(input,init)=>{
   if(setupFixture.unavailable)return Response.json({ok:false,releaseScope:'first-party'},{status:503})
   return Response.json({ok:true,owner:currentNavigationOwner(),releaseScope:'first-party',
    tracks:[{tier:'free',done:['account']},{tier:'captain',done:setupFixture.done}],
-   ...(new URL(location.href).searchParams.has('medal-case')?{coachMedals:[{medal:'sportsmanship',title:'Mixed doubles match'},{medal:'improvement',title:'Challenge · Return depth'},{medal:'performance',title:'Serve placement'},{medal:'consistency',title:'Crosscourt control'}]}:{}),
+   ...(new URL(location.href).searchParams.has('medal-case')?{coachMedals:new URL(location.href).searchParams.has('medal-offline')?null:[
+    {medal:'sportsmanship',title:'Mixed doubles match'},{medal:'improvement',title:'Baseline recovery drill',assignmentId:'training-new-review',awardedAt:'2026-12-03T12:00:00Z'},
+    {medal:'performance',title:'Serve placement'},{medal:'consistency',title:'Crosscourt control'},
+    {medal:'improvement',title:'Baseline recovery drill',assignmentId:'training-finished',reviewedAt:'2026-11-06T18:00:00Z'},{medal:'improvement',title:'Forehand depth & control'},
+   ]}:{}),
    competitionProfileLinked:setupFixture.competitionProfileLinked,competitionTrophies:setupFixture.competitionTrophies})
  }
  if(url.pathname==='/api/mobile/email'){

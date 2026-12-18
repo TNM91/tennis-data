@@ -1,7 +1,8 @@
 import {coachMedalsHtml} from './coach-medals'
+import {bindSeasonRecap} from './season-recap'
 import { weeklyHonors, weeklyChallenge } from './weekly-challenge'
 import { loadTrainingHistory } from './level-up-data'
-import { medalHtml, rememberPracticeAwards } from './practice-awards'
+import { medalHtml, practiceMilestone, rememberPracticeAwards } from './practice-awards'
 import { CapacitorHttp } from '@capacitor/core'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { ACCOUNT_HELP_LINKS } from '../../lib/account-privacy'
@@ -59,10 +60,13 @@ function competitionHtml(trophies: CompetitionTrophy[] | null, profileLinked: un
 export function mountSetupTrophyCase(
   host: HTMLElement, client: SupabaseClient, owner: string, current: () => boolean,
   openAction: (action: SetupAction, trigger: HTMLButtonElement) => void, reveal = false,
+  openFeedback?: (trigger: HTMLButtonElement, assignmentId: string) => void,
 ) {
   host.innerHTML = `<details class="lab-trophy-case" ${reveal ? 'open' : ''}>
-    <summary><strong>Trophy Case</strong><span>Competition, practice and setup trophies</span></summary>
+    <summary><strong>Trophy Case</strong><span>Coach awards, competition, practice and setup</span></summary>
     <p role="status" tabindex="-1" data-setup-status></p>
+    <div data-season-recap></div>
+    <p role="status" data-medal-status hidden></p>
     <div data-coach-medals></div>
     <section aria-labelledby="lab-competition-trophies">
       <h3 id="lab-competition-trophies">Competition honors</h3>
@@ -90,6 +94,17 @@ export function mountSetupTrophyCase(
   const disclosure = host.querySelector<HTMLDetailsElement>('details')!
   const status = host.querySelector<HTMLElement>('[data-setup-status]')!
   const awards = host.querySelector<HTMLElement>('[data-competition-awards]')!
+  const medals = host.querySelector<HTMLElement>('[data-coach-medals]')!
+  const medalStatus = host.querySelector<HTMLElement>('[data-medal-status]')!
+  medals.onclick = event => {
+    const button = event.target instanceof Element && event.target.closest<HTMLButtonElement>('button')
+    if (!button || !active()) return
+    if (button.dataset.medalFeedback) return openFeedback?.(button,button.dataset.medalFeedback)
+    const list = button.nextElementSibling
+    if (!(list instanceof HTMLOListElement)) return
+    list.hidden = !list.hidden
+    button.setAttribute('aria-expanded', String(!list.hidden))
+  }
   const honorsStatus = host.querySelector<HTMLElement>('[data-honors-status]')!
   const tracksList = host.querySelector<HTMLElement>('[data-setup-tracks]')!
   const claimForm = host.querySelector<HTMLFormElement>('[data-trophy-claim]')!
@@ -176,12 +191,13 @@ export function mountSetupTrophyCase(
       const medals = rememberPracticeAwards(owner, rows)
       label.textContent = medals.reduce((sum, item) => sum + item.rank, 0) + ' of 9 medals earned'
       weeklyChallenge(owner, rows)
-      list.innerHTML = weeklyHonors(owner) + medals.map(item => `<article data-earned="${item.rank > 0}">
+      list.innerHTML = practiceMilestone(owner, rows) + weeklyHonors(owner) + medals.map(item => `<article data-earned="${item.rank > 0}">
         ${medalHtml(item)}
         <div><h4>${item.name}</h4><small>${item.tier || 'Bronze challenge'}</small></div>
         <p>${item.next ? `<strong>${item.next} · ${item.count} of ${item.goal}</strong> ` : '<strong>Gold earned</strong> '}${item.detail}</p>
         <progress value="${item.count}" max="${item.goal}" aria-label="${item.name} progress"></progress>
       </article>`).join('')
+      return rows
     } catch {
       if (active() && request === practiceRequest) label.textContent = list.childElementCount ?
         'Showing your last practice results. Refresh to retry.' : 'Practice results unavailable. Refresh to retry.'
@@ -191,15 +207,21 @@ export function mountSetupTrophyCase(
   async function load() {
     if (!active() || refresh.disabled) return
     refresh.disabled = true
-    void loadPractice()
+    const recap=host.querySelector<HTMLElement>('[data-season-recap]')!
+    recap.replaceChildren()
+    const practice=loadPractice()
     claimButton.disabled = true
     status.textContent = 'Checking your Trophy Case…'
     try {
       const data = await readTrophyCase()
       if (!active()) return
       const tracks = readSetupTracks(data.tracks)
-      host.querySelector<HTMLElement>('[data-coach-medals]')!.innerHTML=coachMedalsHtml(data.coachMedals)
+      const stale = data.coachMedals === null && medals.querySelector('.coach-medal')
+      medalStatus.hidden = !stale
+      medalStatus.textContent = stale ? 'Couldn’t refresh coach medals. Showing your last loaded awards.' : ''
+      if (!stale) medals.innerHTML = coachMedalsHtml(data.coachMedals,Boolean(openFeedback))
       const trophies = readHonors(data.competitionTrophies)
+      bindSeasonRecap(recap,client,owner,active,practice,{trophies,medals:data.coachMedals})
       if (trophies !== null || !hasLoadedHonors) {
         awards.innerHTML = competitionHtml(trophies, data.competitionProfileLinked)
         hasLoadedHonors = trophies !== null
@@ -257,6 +279,7 @@ export function mountSetupTrophyCase(
   }
   refresh.onclick = () => { void load() }
   disclosure.ontoggle = () => {
+    if(!disclosure.open)host.querySelector('[data-season-recap]')?.replaceChildren()
     const reopened = disclosure.open && !isOpen
     isOpen = disclosure.open
     if (reopened) void load()
