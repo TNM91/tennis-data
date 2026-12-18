@@ -12,12 +12,14 @@ export const isCoachMedal = (value: unknown): value is CoachMedal =>
 
 export async function loadCoachMedals(db: SupabaseClient, owner: string) {
   const {data,error} = await db.from('coach_assignments')
-    .select('title,medal:assignment_json->coachReview->>medal,coach_player_links!inner(player_user_id)')
+    .select('id,status,title,medal:assignment_json->coachReview->>medal,awardedAt:assignment_json->coachReview->>awardedAt,reviewedAt:assignment_json->coachReview->>reviewedAt,coach_player_links!inner(player_user_id)')
     .eq('coach_player_links.player_user_id', owner)
     .in('status', ['completed', 'archived'])
     .not('assignment_json->coachReview->>medal', 'is', null)
     .order('updated_at', {ascending:false}).limit(51)
   if (error) throw error
   return data.flatMap(row => isCoachMedal(row.medal) && typeof row.title === 'string' ?
-    [{medal: row.medal, title: row.title.slice(0,300)}] : [])
+    [{medal: row.medal, title: row.title.slice(0,300),
+      ...(row.awardedAt ? {awardedAt:row.awardedAt} : row.reviewedAt ? {reviewedAt:row.reviewedAt} : {}),
+      ...(row.status==='completed' ? {assignmentId:row.id} : {})}] : [])
 }
