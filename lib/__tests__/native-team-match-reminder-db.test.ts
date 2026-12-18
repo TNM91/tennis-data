@@ -95,7 +95,7 @@ it('schedules distinct private alerts, checks live replies and expires the plan 
   await db.exec(personal.slice(personal.indexOf(';')+1,personal.lastIndexOf('commit;')))
   const tracker=readFileSync('supabase/migrations/20261218000500_revised_lineup_courts.sql','utf8')
   await db.exec(tracker.slice(tracker.indexOf(';')+1,tracker.lastIndexOf('commit;')))
-  const revised=async()=> (await db.query<{revised_courts:number[]|null}>('select revised_courts from native_team_next_fixtures')).rows[0].revised_courts
+  const revised=async()=> (await db.query<{revised_courts:number[]|null}>("select published_lineup->'revisedCourts' as revised_courts from native_team_next_fixtures")).rows[0].revised_courts
   const configure=async(actor:string,edit:object)=>(await db.query<{v:{status:number;stamp:string}}>(
    "select team_alert_preferences($1,$2,'Aces','City','4.0',$3,$4,$5) v",[actor,room,revision,href,JSON.stringify(edit)])).rows[0].v
   const edit={stamp:null,hours:[48,24,2],changes:true}
