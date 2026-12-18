@@ -415,7 +415,7 @@ jobs:
     runs-on: ubuntu-24.04
     # Preserve the existing caps, including the third assessment lane's 30 minutes.
     # Event Day groups share the three already-installed WebKit runners below.
-    timeout-minutes: ${{ (matrix.tournament_player_results == true || matrix.navigation_group == 'coach-practice') && 40 || matrix.tournament_event_day == true && 30 || 25 }}
+    timeout-minutes: ${{ (matrix.tournament_player_results == true || matrix.navigation_group == 'coach-practice') && 40 || (matrix.tournament_event_day == true || matrix.shard == '3/7') && 30 || 25 }}
     strategy:
       fail-fast: false
       matrix:

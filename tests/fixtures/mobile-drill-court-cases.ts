@@ -75,6 +75,9 @@ test.describe('On-court practice',()=>{
   await training.getByRole('button',{name:'Rounds',exact:true}).click();const round=training.getByRole('spinbutton',{name:'Round 3',exact:true});await round.fill('8')
   await page.evaluate(()=>{Object.defineProperty(document,'visibilityState',{configurable:true,value:'hidden'});document.dispatchEvent(new Event('visibilitychange'));Object.defineProperty(document,'visibilityState',{configurable:true,value:'visible'});document.dispatchEvent(new Event('visibilitychange'))})
   await expect(training.locator('[data-clock-state]')).toHaveText('Paused');await expect(round).toHaveValue('8')
+  // Start from a visible field, as when a player taps the third round on a phone.
+  await round.scrollIntoViewIfNeeded()
+  await expect(round).toBeInViewport()
   const scroll=await training.locator('[data-court-body]').evaluate(el=>el.scrollTop)
   await round.press('Escape');await training.getByRole('button',{name:'Keep training',exact:true}).click();await expect(round).toBeFocused();expect(await training.locator('[data-court-body]').evaluate(el=>el.scrollTop)).toBe(scroll)
   await training.getByRole('button',{name:'Steps',exact:true}).click();const next=training.getByRole('button',{name:'Next instruction',exact:true});await next.click();await next.press('Escape');await training.getByRole('button',{name:'Keep training',exact:true}).click()

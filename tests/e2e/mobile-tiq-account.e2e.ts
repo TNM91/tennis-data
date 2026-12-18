@@ -150,7 +150,7 @@ for(const width of [320,390])test(`Scheduled TiQ practice returns to its calenda
 for(const width of [320,390])test(`Scheduled TiQ practice edits the latest saved date from My Lab at ${width}px`,async({page,server},info)=>{
  await page.setViewportSize({width,height:844})
  const {training,calendar,date}=await scheduledTiqPractice(page,server,width===320)
- const next=page.locator('.lab-up-next').getByRole('button',{name:/Serve Target Call/})
+ const next=page.locator('.lab-up-next').getByRole('button',{name:/^Up next Serve Target Call/})
  await next.click()
  const context=training.getByRole('region',{name:'Scheduled practice',exact:true})
  await expect(context).toContainText('6:30 PM')
@@ -176,7 +176,7 @@ for(const width of [320,390])test(`Scheduled TiQ practice edits the latest saved
 
 test('Scheduled TiQ practice reports a missing saved entry without creating a replacement',async({page,server})=>{
  const {training,calendar}=await scheduledTiqPractice(page,server)
- await page.locator('.lab-up-next').getByRole('button',{name:/Serve Target Call/}).click()
+ await page.locator('.lab-up-next').getByRole('button',{name:/^Up next Serve Target Call/}).click()
  await page.evaluate(()=>{(window as unknown as PracticeWindow).calendarFixture.personal=[]})
  await training.getByRole('button',{name:'Edit practice date',exact:true}).click()
  await expect(calendar).toContainText('This scheduled practice is no longer available.')
@@ -214,7 +214,7 @@ test('Scheduled TiQ practice keeps a saved session private and returns to the sa
 
 test('Scheduled TiQ practice cannot reopen a date editor after an account change',async({page,server})=>{
  const {training,calendar}=await scheduledTiqPractice(page,server)
- await page.locator('.lab-up-next').getByRole('button',{name:/Serve Target Call/}).click()
+ await page.locator('.lab-up-next').getByRole('button',{name:/^Up next Serve Target Call/}).click()
  const oldEdit=await training.getByRole('button',{name:'Edit practice date',exact:true}).elementHandle()
  await page.evaluate(()=>document.querySelector<HTMLButtonElement>('[data-preview-owner]')!.click())
  await expect(training).toHaveCount(0)
