@@ -121,7 +121,9 @@ export function updateAction(row:InternalNotification):UpdateAction|null{
       const matchReminder=firstPartyBuild&&u.pathname==='/team-room'&&!u.hash&&!row.scheduleEventId&&
         updateId(row.conversationId)?matchReminderScope(u.searchParams):null
       if(matchReminder)return {kind:'match-reminder',roomId:row.conversationId,...matchReminder,
-        label:matchReminder.lineupVersion?'Open court assignment':'Open match RSVP'}
+        label:row.title==='Your lineup changed'
+          ?(matchReminder.lineupVersion?'Review lineup change':'Open match')
+          :(matchReminder.lineupVersion?'Open court assignment':'Open match RSVP')}
       const league=leagueScheduleUpdateLink(u)
       if(league&&!row.scheduleEventId&&!row.conversationId)return {kind:'league-schedule',...league,label:'Open league match'}
       const tournament=firstPartyBuild&&!row.scheduleEventId&&!row.conversationId?tournamentScheduleUpdateLink(u):null

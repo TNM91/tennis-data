@@ -3,7 +3,7 @@ import type {SavedTeamLineup} from '../../lib/team-match-lineup-contract'
 import type {TeamMatchReplies} from '../../lib/team-match-replies-contract'
 import {availableLineupReserves} from './team-lineup-publication'
 import type {TeamResults} from '../../lib/team-results-contract'
-import {coverOptions,coverRecord} from './team-day-insights'
+import {backupComparison} from './team-day-insights'
 import {html} from './html'
 import './team-court-check-in.css'
 
@@ -75,11 +75,9 @@ export function showCourtBackups(host:HTMLElement,lineup:SavedTeamLineup,replies
     try{
      const history=await loadHistory()
      if(!panel.isConnected)return
-     const options=coverOptions(history,court.players,backups,[...out,id],fixtureId)
-     const hasResults=options.some(p=>p.format)
-     note.textContent=hasResults?(history.more?'Marked In · Recent results':'Marked In · Team results'):'No matching court results yet.'
-     const empty=hasResults?`<small>No ${history.more?'recent ':''}${court.format} results${history.more?'':' yet'}</small>`:''
-     list.innerHTML=options.map(p=>`<li>${html(p.name)}${coverRecord(p,lineup.names,court.format==='doubles')||empty}</li>`).join('')
+     const comparison=backupComparison(history,court.players,backups,[...out,id],fixtureId,lineup.names)
+     note.textContent=comparison.caption
+     list.innerHTML=comparison.rows.map(p=>`<li>${html(p.name)}${p.record}</li>`).join('')
     }catch{
      loaded=false
      note.textContent='Team results unavailable.'

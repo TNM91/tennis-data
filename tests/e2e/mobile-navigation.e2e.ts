@@ -4229,6 +4229,28 @@ for(const width of [320,390])test('court backups rank previous partners and keep
  expect(await reads()).toBe(before+(width===320?2:1))
  expect(await match.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true)
  await panel.screenshot({path:info.outputPath('partners-'+width+'.png'),scale:'css'})
+ await panel.getByRole('button',{name:'Review replacement'}).click()
+ const picker=match.getByRole('region',{name:'Available replacements'})
+ const options=picker.locator('[data-choose-lineup-replacement]')
+ await expect(options.first()).toHaveAccessibleName('Choose Morgan for Doubles 1')
+ await expect(options.first()).toHaveAccessibleDescription(/With Alex · 1W 0L.*Doubles · 1W 0L/)
+ await expect(options.last()).toContainText('No doubles results yet')
+ expect(await reads()).toBe(before+(width===320?2:1))
+ expect(await match.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true)
+ await picker.locator('[data-backup-list]').screenshot({path:info.outputPath('picker-'+width+'.png'),scale:'css'})
+ await options.first().click()
+ const preview=match.getByRole('region',{name:'Replacement preview'})
+ await expect(preview.getByRole('heading')).toBeFocused()
+ await expect(preview).toContainText('Partner stays · Alex')
+ await expect(preview.locator('dd strong')).toHaveText(['Casey','Morgan'])
+ await expect(preview.locator('dd').last()).toContainText('With Alex · 1W 0L')
+ await expect(match.locator('[data-match-lineup-player="0:1"]')).toHaveValue('10000000-0000-4000-8000-000000000002')
+ expect(await match.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true)
+ await preview.screenshot({path:info.outputPath('change-'+width+'.png'),scale:'css'})
+ if(width===320)await page.keyboard.press('Escape')
+ else await preview.getByRole('button',{name:'Back to players'}).click()
+ await expect(options.first()).toBeFocused()
+ expect(await reads()).toBe(before+(width===320?2:1))
 })
 for(const width of [320,390])test('court backups preview unassigned players and recheck a late arrival at '+width,async({page},info)=>{
  const {match,open}=await openCaptainAssignmentFollowups(page,width,false)
@@ -4336,6 +4358,42 @@ test('court check-in saves a player arrival from Your court and safely retries a
  const writes=await page.evaluate(()=>(window as unknown as {courtCheckInFixture:{writes:string[]}}).courtCheckInFixture.writes)
  expect(writes).toHaveLength(2)
  expect(writes[0]).toEqual(writes[1])
+})
+
+test('personal lineup change opens the new partner and confirmation from Updates',async({page},info)=>{
+ const {match}=await openCaptainAssignmentFollowups(page,390,false)
+ await page.evaluate(()=>{
+  const w=window as unknown as {switchNavigationOwner:()=>void;manualScheduleFixture:AvailabilityFollowupFixture&{loseNextConfirmation:boolean}
+   firstPartyUpdatesFixture:{matchReminders:Record<string,unknown>[]}}
+  const fixture=w.manualScheduleFixture
+  const alex='10000000-0000-4000-8000-000000000001',casey='10000000-0000-4000-8000-000000000002',riley='22222222-2222-4222-8222-222222222222'
+  fixture.captain=false
+  fixture.loseNextConfirmation=false
+  fixture.caseyChoice='in'
+  fixture.publishedLineup!.courts=[{format:'doubles',players:[riley,alex]},{format:'singles',players:[casey]}]
+  const params=new URLSearchParams({team:'Baseline Aces',league:'City League',flight:'4.0',matchReminder:fixture.revision!,lineupVersion:fixture.publishedLineup!.version})
+  w.firstPartyUpdatesFixture.matchReminders.push({
+   id:crypto.randomUUID(),recipient_profile_id:riley,notification_type:'schedule',title:'Your lineup changed',
+   body:'Baseline Aces · Doubles 1 · Partner: Alex · Review your assignment',href:'/team-room?'+params,
+   conversation_id:'33333333-3333-4333-8333-333333333333',schedule_event_id:null,read_at:null,created_at:'2030-06-09T18:00:00Z',
+  })
+  w.switchNavigationOwner()
+ })
+ await page.getByRole('button',{name:/^Updates/}).click()
+ const row=page.getByRole('dialog',{name:'Updates',exact:true}).locator('[data-update]').filter({hasText:'Your lineup changed'})
+ await expect(row).toContainText('Doubles 1 · Partner: Alex')
+ expect(await row.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true)
+ await row.screenshot({path:info.outputPath('lineup-change.png'),scale:'css'})
+ const action=row.getByRole('button',{name:'Review lineup change',exact:true})
+ await action.click()
+ const publication=match.getByRole('region',{name:'Published lineup',exact:true})
+ await expect(publication.getByRole('heading',{name:'Your court',exact:true})).toBeFocused()
+ await expect(publication).toContainText('Partner · Alex')
+ await publication.getByRole('button',{name:'Confirm my assignment',exact:true}).click()
+ await match.getByRole('button',{name:'Confirm assignment',exact:true}).click()
+ await expect(match.getByRole('heading',{name:'Assignment confirmed',exact:true})).toBeFocused()
+ await match.getByRole('button',{name:'Back to updates',exact:true}).click()
+ await expect(action).toBeFocused()
 })
 
 test('private court assignment reminder skips a late confirmation and opens the current assignment from Updates',async({page},info)=>{
@@ -4638,6 +4696,7 @@ for(const width of [320,390])test(`captain assignment follow-ups target the righ
  expect(await match.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true)
  await page.screenshot({path:info.outputPath('captain-available-replacements.png')})
  await picker.getByRole('button',{name:'Choose Morgan for Doubles 1',exact:true}).click()
+ await match.getByRole('button',{name:'Apply to draft',exact:true}).click()
  await expect(match.getByRole('status')).toContainText('Morgan selected for Doubles 1')
  await expect(selected).toHaveValue('77777777-7777-4777-8777-777777777777')
  await expect(match.getByRole('combobox',{name:'Player',exact:true})).toHaveValue('22222222-2222-4222-8222-222222222222')
@@ -4797,6 +4856,7 @@ for(const width of [320,390])for(const view of ['attention','all'] as const)test
 for(const width of [320,390])test(`captain court return keeps edits until discard and ignores an old discard prompt at ${width}px`,async({page})=>{
  const {match,row,review,picker}=await openCaptainCourtReturn(page,width)
  await picker.getByRole('button',{name:'Choose Taylor for Doubles 1',exact:true}).click()
+ await match.getByRole('button',{name:'Apply to draft',exact:true}).click()
  await expect(match.locator('[data-match-lineup-player="0:1"]')).toHaveValue('99999999-9999-4999-8999-999999999999')
  await page.keyboard.press('Escape')
  const prompt=page.getByRole('dialog',{name:'Keep match edits',exact:true})
@@ -4815,6 +4875,7 @@ for(const view of ['attention','all'] as const)test(`captain court return uses c
  const {match,publication,row,picker}=await openCaptainCourtReturn(page,390,view)
  await page.evaluate(()=>{(window as unknown as {manualScheduleFixture:AvailabilityFollowupFixture}).manualScheduleFixture.caseyChoice='in'})
  await picker.getByRole('button',{name:'Choose Taylor for Doubles 1',exact:true}).click()
+ await match.getByRole('button',{name:'Apply to draft',exact:true}).click()
  await expect(match.getByRole('status')).toContainText('Taylor selected')
  await page.keyboard.press('Escape')
  await page.getByRole('dialog',{name:'Keep match edits',exact:true}).getByRole('button',{name:'Discard edits and return to match',exact:true}).click()
@@ -4843,6 +4904,7 @@ test('captain court return ignores a detached Cancel edit while another court is
 test('captain court return clears the old player context after saving a private lineup',async({page})=>{
  const {match,picker}=await openCaptainCourtReturn(page)
  await picker.getByRole('button',{name:'Choose Taylor for Doubles 1',exact:true}).click()
+ await match.getByRole('button',{name:'Apply to draft',exact:true}).click()
  await match.getByRole('button',{name:'Save lineup',exact:true}).click()
  await expect(match.getByRole('status')).toHaveText('Private lineup saved. Your published lineup is unchanged.')
  await match.getByRole('button',{name:'Edit saved lineup',exact:true}).click()
@@ -4861,6 +4923,7 @@ for(const change of ['match','private lineup'])test(`captain court return points
   else fixture.savedLineup={...fixture.publishedLineup!,version:'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'}
  },change)
  await picker.getByRole('button',{name:'Choose Taylor for Doubles 1',exact:true}).click()
+ await match.getByRole('button',{name:'Apply to draft',exact:true}).click()
  await expect(picker).toHaveCount(0)
  await page.keyboard.press('Escape')
  await expect(match.getByRole('button',{name:'Reload match',exact:true})).toBeFocused()
@@ -5253,6 +5316,21 @@ test('captain court swap cannot apply a delayed check after the account changes'
  await expectNoAvailabilityFollowupWrites(page)
 })
 
+test('captain replacement records retry without changing the private choice',async({page})=>{
+ const {match}=await openCaptainAssignmentFollowups(page,320)
+ await match.getByRole('button',{name:'Edit saved lineup',exact:true}).click()
+ await match.getByRole('button',{name:'Find replacement for Casey on Doubles 1',exact:true}).click()
+ const picker=match.getByRole('region',{name:'Available replacements'})
+ const choice=picker.getByRole('button',{name:'Choose Morgan for Doubles 1'})
+ await page.evaluate(()=>{Reflect.get(window,'teamResultFixture').failReads=true})
+ await picker.getByRole('button',{name:'Compare team records'}).click()
+ await expect(choice).toBeEnabled()
+ await page.evaluate(()=>{Reflect.get(window,'teamResultFixture').failReads=false})
+ await picker.getByRole('button',{name:'Results unavailable · Retry'}).click()
+ await expect(picker).toContainText('No matching court results yet.')
+ await expect(picker).toContainText('Current player · Casey')
+ await expect(choice).toBeEnabled()
+})
 test('captain replacements refresh availability, handle errors and preserve unpublished court edits',async({page},info)=>{
  const {match}=await openCaptainAssignmentFollowups(page)
  await match.getByRole('button',{name:'Edit saved lineup',exact:true}).click()
@@ -5263,6 +5341,7 @@ test('captain replacements refresh availability, handle errors and preserve unpu
  await expect(picker.getByRole('button',{name:/Choose Morgan/})).toHaveCount(0)
  await page.evaluate(()=>{(window as unknown as {manualScheduleFixture:{failReplies:boolean}}).manualScheduleFixture.failReplies=true})
  await picker.getByRole('button',{name:'Choose Riley for Doubles 1',exact:true}).click()
+ await match.getByRole('button',{name:'Apply to draft',exact:true}).click()
  await expect(match.getByRole('status')).toContainText('Choose a teammate again to retry')
  await expect(picker).toBeVisible()
  await page.evaluate(()=>{
@@ -5270,6 +5349,7 @@ test('captain replacements refresh availability, handle errors and preserve unpu
   fixture.failReplies=false;fixture.extraPlayers.find(player=>player.name==='Riley')!.choice='out'
  })
  await picker.getByRole('button',{name:'Choose Riley for Doubles 1',exact:true}).click()
+ await match.getByRole('button',{name:'Apply to draft',exact:true}).click()
  await expect(match.getByRole('status')).toContainText('no longer marked In')
  await expect(picker.getByRole('button',{name:/Choose Riley/})).toHaveCount(0)
  await expect(picker).toContainText('No unassigned teammates are marked In')
@@ -5294,6 +5374,7 @@ for(const change of ['private lineup','captain access','the match'] as const)tes
   else fixture.captain=false
  },change)
  await match.getByRole('button',{name:'Choose Morgan for Doubles 1',exact:true}).click()
+ await match.getByRole('button',{name:'Apply to draft',exact:true}).click()
  await expect(match.getByRole('status')).toContainText(change==='private lineup'?'Another captain updated the private lineup':change==='the match'?'The match or your reply changed':'Captain access could not be confirmed')
  await expect(match.getByRole('region',{name:'Available replacements',exact:true})).toHaveCount(0)
  await expect(match.getByRole('button',{name:'Review & publish lineup',exact:true})).toBeDisabled()
@@ -5307,6 +5388,7 @@ for(const width of [320,390])test(`captain lineup publish review separates chang
  if(width===390)await page.setViewportSize({width,height:568})
  await match.getByRole('button',{name:'Review court for Casey',exact:true}).click()
  await match.getByRole('button',{name:'Choose Morgan for Doubles 1',exact:true}).click()
+ await match.getByRole('button',{name:'Apply to draft',exact:true}).click()
  await match.getByRole('button',{name:'Review & publish lineup',exact:true}).click()
  const preview=match.getByRole('region',{name:'Lineup to publish',exact:true})
  await expect(preview.getByRole('heading',{name:'Review lineup',exact:true})).toBeFocused()

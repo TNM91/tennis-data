@@ -129,3 +129,14 @@ export function coverRecord(option:ReturnType<typeof coverOptions>[number],names
  const pair=together&&partner?`With ${names[partner]||'partner'} · ${pairWins}W ${together-pairWins}L`:''
  return [pair,`${doubles?'Doubles':'Singles'} · ${wins}W ${format-wins}L`].filter(Boolean).map(line=>`<small>${html(line)}</small>`).join('')
 }
+
+export function backupComparison(history:TeamResults|undefined,players:string[],candidates:{id:string;name:string}[],
+ unavailable:string[],fixtureId:string|undefined,names:Record<string,string>){
+ const options=coverOptions(history,players,candidates,unavailable,fixtureId)
+ const doubles=players.length===2,hasResults=options.some(p=>p.format)
+ const empty=hasResults?`<small>No ${history?.more?'recent ':''}${doubles?'doubles':'singles'} results${history?.more?'':' yet'}</small>`:''
+ return {
+  caption:hasResults?(history?.more?'Marked In · Recent results':'Marked In · Team results'):'No matching court results yet.',
+  rows:options.map(p=>({...p,record:coverRecord(p,names,doubles)||empty})),
+ }
+}

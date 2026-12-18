@@ -1,11 +1,13 @@
 import type {MatchLineupCourt} from '../../lib/team-match-lineup-contract'
 import type {TeamLineupPlayer} from '../../lib/team-match-replies-contract'
+import type {TeamResults} from '../../lib/team-results-contract'
+import {backupComparison} from './team-day-insights'
 import {html} from './html'
 import {courtLabels,lineupNames} from './team-match-lineup'
 import {availableLineupReserves} from './team-lineup-publication'
 import {lineupSwapContext} from './team-lineup-swap'
 
-export type LineupReplacementTarget={court:number;slot:number;player:string}
+export type LineupReplacementTarget={court:number;slot:number;player:string;preview?:string}
 
 export function lineupReplacementTarget(courts:MatchLineupCourt[],court:number,slot:number):LineupReplacementTarget|null{
  if(!Number.isInteger(court)||!Number.isInteger(slot)||court<0||slot<0||!courts[court]||slot>=courts[court].players.length)return null
@@ -31,9 +33,30 @@ export function replaceLineupPlayer(courts:MatchLineupCourt[],roster:TeamLineupP
  return next
 }
 
-export function lineupReplacementHtml(courts:MatchLineupCourt[],roster:TeamLineupPlayer[],target:LineupReplacementTarget,complete:boolean){
+export function lineupReplacementHtml(courts:MatchLineupCourt[],roster:TeamLineupPlayer[],target:LineupReplacementTarget,complete:boolean,history?:TeamResults,fixtureId?:string){
  const context=lineupReplacementContext(courts,roster,target)
  if(!context)return ''
+ const unavailable=[target.player,...roster.filter(p=>p.choice==='out').map(p=>p.id)]
+ const players=courts[target.court].players,names=Object.fromEntries(lineupNames(roster))
+ const proposed=context.candidates.find(p=>p.id===target.preview)
+ if(proposed){
+  const current={id:target.player,name:context.current}
+  const comparison=backupComparison(history,players,[proposed,...(current.id?[current]:[])],unavailable,fixtureId,names)
+  const side=(label:string,player:typeof current)=>{
+   const record=comparison.rows.find(row=>row.id===player.id)?.record
+   return `<div><dt>${label}</dt><dd><strong>${html(player.name)}</strong>${record||''}</dd></div>`
+  }
+  return `<section class="team-lineup-replacement replacement-preview" aria-label="Replacement preview">
+   <h3 tabindex="-1">${context.label} · Review change</h3>
+   ${context.partner?`<div class="replacement-partner">${context.partner==='Open spot'?'Partner spot open':'Partner stays · '+html(context.partner)}</div>`:''}
+   <dl>${side('Current',current)}${side('Proposed',proposed)}</dl>
+   ${history?.more?'<small>Recent team results only</small>':''}
+   <div class="replacement-scope">Only this spot changes. Your team sees the change after you publish.</div>
+   <button type="button" data-apply-replacement>Apply to draft</button>
+   <button type="button" class="secondary" data-back-replacement>Back to players</button>
+  </section>`
+ }
+ const comparison=backupComparison(history,players,context.candidates,unavailable,fixtureId,names)
  const swaps=lineupSwapContext(courts,roster,target)
  const swapIntro=swaps&&!swaps.reason?'<p>Exchange assignments with a player on another court. Both players must be marked In.</p>':''
  return `<section class="team-lineup-replacement" aria-label="Available replacements">
@@ -42,7 +65,10 @@ export function lineupReplacementHtml(courts:MatchLineupCourt[],roster:TeamLineu
   <h4>${target.player?'Replace player':'Choose player'}</h4>
   <p>Choose an unassigned teammate marked In. Your other courts stay as planned.</p>
   ${!complete?'<p>Only the teammates loaded here are shown.</p>':''}
-  ${context.candidates.length?`<ul>${context.candidates.map(player=>`<li><button type="button" class="secondary" data-choose-lineup-replacement="${html(player.id)}" aria-label="Choose ${html(player.name)} for ${context.label}"><span><strong>${html(player.name)}</strong><small>In · Not assigned</small></span><span aria-hidden="true">Choose ›</span></button></li>`).join('')}</ul>`:
+  ${context.candidates.length?`
+   ${history?`<p data-record-caption>${comparison.caption}</p>`:fixtureId?'<button type="button" class="secondary" data-compare-backups>Compare team records</button>':''}
+   <ul data-backup-list>${comparison.rows.map((player,index)=>`<li><button type="button" class="secondary" data-choose-lineup-replacement="${html(player.id)}" aria-label="Choose ${html(player.name)} for ${context.label}" aria-describedby="backup-record-${index}">
+    <span><strong>${html(player.name)}</strong><span id="backup-record-${index}" class="backup-record">${player.record||'<small>In · Not assigned</small>'}</span></span><span aria-hidden="true">Review ›</span></button></li>`).join('')}</ul>`:
    '<p>No unassigned teammates are marked In.</p>'}
   ${target.player&&swaps?`<h4>Swap courts</h4>${swapIntro}
    ${swaps.reason?`<p>${html(swaps.reason)}</p>`:swaps.candidates.length?`<ul aria-label="Available court swaps">${swaps.candidates.map(player=>

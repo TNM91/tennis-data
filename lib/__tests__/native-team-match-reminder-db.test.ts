@@ -91,6 +91,8 @@ it('schedules distinct private alerts, checks live replies and expires the plan 
  const sql=readFileSync('supabase/migrations/20261217000200_team_match_alerts.sql','utf8')
  await db.exec("begin; create table private.team_cover(room_id uuid,player uuid);"+sql.slice(sql.indexOf(';')+1,sql.lastIndexOf('commit;')))
  try{
+  const personal=readFileSync('supabase/migrations/20261218000200_personal_lineup_updates.sql','utf8')
+  await db.exec(personal.slice(personal.indexOf(';')+1,personal.lastIndexOf('commit;')))
   const configure=async(actor:string,edit:object)=>(await db.query<{v:{status:number;stamp:string}}>(
    "select team_alert_preferences($1,$2,'Aces','City','4.0',$3,$4,$5) v",[actor,room,revision,href,JSON.stringify(edit)])).rows[0].v
   const edit={stamp:null,hours:[48,24,2],changes:true}
@@ -106,6 +108,39 @@ it('schedules distinct private alerts, checks live replies and expires the plan 
   expect(await sent()).toEqual([awaiting,replied,lateReply])
   await db.query('update native_team_next_fixtures set published_lineup=$1',[JSON.stringify({...lineup,version:id(87)})])
   expect(await sent()).toHaveLength(3)
+  const updates=async(person:string)=>{
+   await db.exec('set local role authenticated')
+   await db.query("select set_config('request.jwt.claim.sub',$1,true)",[person])
+   const result=await db.query<{body:string;href:string}>("select body,href from native_first_party_updates where title='Your lineup changed'")
+   await db.exec('reset role')
+   return result.rows
+  }
+  const pair={version:id(91),courts:[{format:'singles',players:[lateReply]},{format:'doubles',players:[replied,awaiting]}],
+   names:{[replied]:'Casey',[awaiting]:'Alex',[lateReply]:'Riley'}}
+  const publish=async(value:object)=>db.query('update native_team_next_fixtures set published_lineup=$1',[JSON.stringify(value)])
+  await publish(pair)
+  const link='/team-room?'+matchReminderQuery(scope,revision,pair.version)
+  expect(await updates(awaiting)).toEqual([{body:'Aces · Doubles 1 · Partner: Casey · Review your assignment',href:link}])
+  expect(await updates(lateReply)).toEqual([{body:'Aces · Singles 1 · Review your assignment',href:link}])
+  expect(await updates(muted)).toEqual([])
+  expect((await db.query("select id from internal_notifications where body like '%Casey%'")).rows).toEqual([])
+  await db.query("insert into native_team_lineup_replies values ($1,$2,$3,$4,$5,'confirmed')",[room,awaiting,revision,pair.version,id(92)])
+  expect((await updates(awaiting))[0].body).toContain('Partner: Casey · Confirmed')
+  const count=(await sent()).length
+  await publish({...pair,version:id(93),courts:[...pair.courts].reverse()})
+  expect(await sent()).toHaveLength(count)
+  await publish({...pair,version:id(95),courts:[{format:'singles',players:[replied]},{format:'doubles',players:[lateReply,awaiting]}]})
+  await db.query("update native_team_lineup_replies set lineup_version=$3,choice='needs_change' where room_id=$1 and profile_id=$2",[room,awaiting,id(95)])
+  expect((await updates(awaiting)).map(row=>row.body).sort()).toEqual([
+   'Aces · Doubles 1 · Partner: Riley · Change requested',
+   'Aces · The lineup changed again. Check your latest assignment.',
+  ])
+  await publish({...lineup,version:id(94)})
+  const removedAlerts=await updates(awaiting)
+  expect(removedAlerts.some(row=>row.body.includes('no longer assigned'))).toBe(true)
+  expect(removedAlerts.every(row=>!row.body.includes('Casey'))).toBe(true)
+  await db.query('update internal_conversation_participants set muted=true where profile_id=$1',[awaiting])
+  expect(await updates(awaiting)).toEqual([])
   await db.query("update native_team_next_fixtures set revision=$1,fixture=fixture||'{\"time\":\"19:00\"}'::jsonb",[id(88)])
   expect((await db.query('select * from private.team_alert_plan')).rows).toHaveLength(0)
   await db.exec('set local role authenticated')

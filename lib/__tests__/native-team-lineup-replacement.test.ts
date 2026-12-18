@@ -11,6 +11,24 @@ const roster=():TeamLineupPlayer[]=>[
 ]
 
 describe('captain court replacements',()=>{
+ it('previews a singles vacancy without changing the plan or inventing a partner',()=>{
+  const plan=courts()
+  plan[1].players[0]=''
+  const target={...lineupReplacementTarget(plan,1,0)!,preview:'morgan'}
+  const preview=lineupReplacementHtml(plan,roster(),target,true)
+  expect(preview).toContain('Singles 1 · Review change')
+  expect(preview).toContain('Open spot')
+  expect(preview).toContain('Morgan')
+  expect(preview).not.toContain('Partner stays')
+  expect(preview).toContain('Apply to draft')
+  expect(plan[1].players).toEqual([''])
+ })
+ it('keeps a stale or already assigned candidate out of the confirmation step',()=>{
+  const target=lineupReplacementTarget(courts(),0,1)!
+  for(const preview of ['alex','missing','maybe','waiting']){
+   expect(lineupReplacementHtml(courts(),roster(),{...target,preview},true)).not.toContain('data-apply-replacement')
+  }
+ })
  it('offers only unassigned In players and preserves partner and court context',()=>{
   const target=lineupReplacementTarget(courts(),0,1)!
   expect(lineupReplacementContext(courts(),roster(),target)).toMatchObject({label:'Doubles 1',slot:2,current:'Casey',partner:'Alex',candidates:[{id:'morgan',name:'Morgan'}]})

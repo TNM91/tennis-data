@@ -153,6 +153,7 @@ export function openTeamNextMatch(client:SupabaseClient,owner:string,room:TeamMa
   if(busy)return
   if(pending||pendingReply||pendingLineup||pendingConfirmation){notice='Retry the same change or reload the match to check whether it saved.';render();focusFeedback();return}
   if(swapReview){cancelSwapReview();return}
+  if(replacementTarget?.preview){backToPlayers();return}
   if(replacementTarget){cancelReplacement();return}
   if(confirmationReview){cancelConfirmation();return}
   if(publicationReview){publicationReview=null;notice='';render();focus('[data-review-publication]');return}
@@ -202,6 +203,13 @@ export function openTeamNextMatch(client:SupabaseClient,owner:string,room:TeamMa
   confirmationReview=null;notice='';render()
   const target=`[data-lineup-reply="${choice}"]`
   focus(target);dialog.querySelector<HTMLElement>(target)?.scrollIntoView({block:'center'})
+ }
+ const backToPlayers=()=>{
+  if(!active()||busy||!replacementTarget?.preview)return
+  const id=replacementTarget.preview
+  delete replacementTarget.preview
+  render()
+  dialog.querySelector<HTMLButtonElement>(`[data-choose-lineup-replacement="${CSS.escape(id)}"]`)?.focus()
  }
  const cancelReplacement=()=>{
   const target=replacementTarget
@@ -643,6 +651,7 @@ export function openTeamNextMatch(client:SupabaseClient,owner:string,room:TeamMa
  }
  const chooseReplacement=async(player:string)=>{
   if(!active()||!captain||busy||pending||pendingReply||pendingLineup||lineupConflict||!lineup||!replacementTarget||!schedule?.revision||!replies?.lineupRoster)return
+  if(replacementTarget.preview!==player)return
   const target={...replacementTarget},revision=schedule.revision,version=replies.savedLineup?.version??null
   busy=true;notice='Checking availability before changing this court…';render()
   try{
@@ -661,6 +670,7 @@ export function openTeamNextMatch(client:SupabaseClient,owner:string,room:TeamMa
     if(cause.status===409||cause.status===403){lineupConflict=true;replacementTarget=null;notice=cause.message}
     else notice='Couldn’t check availability. Choose a teammate again to retry.'
    }else notice=cause instanceof Error?cause.message:'Couldn’t check availability. Choose a teammate again to retry.'
+   if(replacementTarget)delete replacementTarget.preview
   }
   finally{if(active()){busy=false;render();focusFeedback()}}
  }
@@ -844,7 +854,7 @@ export function openTeamNextMatch(client:SupabaseClient,owner:string,room:TeamMa
        <div data-rotation-body></div></details>`:''}
      <div data-lineup-private-review ${replacementTarget?'hidden':''}>${privateLineupReviewHtml(lineup,replies,privateReviewExpanded,Boolean(busy||pendingLineup||lineupConflict))}</div>
      <fieldset class="team-lineup-editor" aria-label="Court assignments" ${busy||pendingLineup||lineupConflict?'disabled':''}>
-      ${swapReview?lineupSwapReviewHtml(swapReview):replacementTarget?lineupReplacementHtml(lineup,replies?.lineupRoster??[],replacementTarget,replies?.rosterComplete===true):''}
+      ${swapReview?lineupSwapReviewHtml(swapReview):replacementTarget?lineupReplacementHtml(lineup,replies?.lineupRoster??[],replacementTarget,replies?.rosterComplete===true,history,schedule?.revision??undefined):''}
       <div ${replacementTarget?'hidden':''}>
       ${matchLineupFields(lineup,replies?.lineupRoster??[])}
       <section class="team-lineup-reserves" aria-label="Available teammates"><h3>Available teammates</h3><p>${reserves.length?reserves.map(player=>html(player.name)).join(' · '):'No unassigned teammates marked In.'}</p><p>Choose a replacement in the court’s player list, then review and publish the update.</p></section>
@@ -1158,7 +1168,12 @@ export function openTeamNextMatch(client:SupabaseClient,owner:string,room:TeamMa
   }
   if(shared&&captain&&schedule?.revision&&!busy&&!needsRecheck)showCourtBackups(dialog,shared,replies,(id,button)=>{
    if(liveButton(button))void reviewAssignmentCourt(id,button,true)
-  },loadBackupHistory,schedule.revision)
+  },async()=>{
+   const loader=loadBackupHistory
+   const results=await loader()
+   if(active()&&loader===loadBackupHistory)history=results
+   return results
+  },schedule.revision)
   dialog.querySelector('[data-review-private-lineup]')?.addEventListener('click',()=>{readinessReturn='confirmations';startLineup()})
   dialog.querySelectorAll<HTMLButtonElement>('[data-review-lineup-player]').forEach(button=>{button.onclick=()=>{
    if(liveButton(button))void reviewAssignmentCourt(button.dataset.reviewLineupPlayer!,button)
@@ -1171,10 +1186,38 @@ export function openTeamNextMatch(client:SupabaseClient,owner:string,room:TeamMa
    heading?.focus();heading?.scrollIntoView({block:'start'})
   }})
   dialog.querySelector('[data-cancel-lineup-replacement]')?.addEventListener('click',cancelReplacement)
+  const compare=dialog.querySelector<HTMLButtonElement>('[data-compare-backups]')
+  if(compare)compare.onclick=async()=>{
+   if(!liveButton(compare)||!captain||!replacementTarget||lineupConflict)return
+   compare.disabled=true
+   compare.textContent='Checking team results…'
+   try{
+    const results=await loadBackupHistory()
+    if(!active()||!compare.isConnected||busy)return
+    history=results
+    const moveFocus=document.activeElement===compare||document.activeElement===document.body
+    render()
+    if(moveFocus)focus('[data-choose-lineup-replacement]')
+   }catch{
+    if(!active()||!compare.isConnected)return
+    compare.disabled=false
+    compare.textContent='Results unavailable · Retry'
+   }
+  }
   dialog.querySelectorAll<HTMLButtonElement>('[data-review-lineup-swap]').forEach(button=>{button.onclick=()=>{void reviewCourtSwap(button.dataset.reviewLineupSwap!)}})
   dialog.querySelector('[data-apply-lineup-swap]')?.addEventListener('click',()=>{if(swapReview)void reviewCourtSwap(swapReview.other.player,true)})
   dialog.querySelector('[data-cancel-lineup-swap]')?.addEventListener('click',cancelSwapReview)
-  dialog.querySelectorAll<HTMLButtonElement>('[data-choose-lineup-replacement]').forEach(button=>{button.onclick=()=>{void chooseReplacement(button.dataset.chooseLineupReplacement!)}})
+  dialog.querySelectorAll<HTMLButtonElement>('[data-choose-lineup-replacement]').forEach(button=>{button.onclick=()=>{
+   if(!liveButton(button)||!replacementTarget||lineupConflict)return
+   replacementTarget.preview=button.dataset.chooseLineupReplacement
+   notice='';render()
+   const heading=dialog.querySelector<HTMLElement>('.replacement-preview h3')
+   heading?.focus();heading?.scrollIntoView({block:'start'})
+  }})
+  const apply=dialog.querySelector<HTMLButtonElement>('[data-apply-replacement]')
+  if(apply)apply.onclick=()=>{if(liveButton(apply)&&replacementTarget?.preview)void chooseReplacement(replacementTarget.preview)}
+  const back=dialog.querySelector<HTMLButtonElement>('[data-back-replacement]')
+  if(back)back.onclick=()=>{if(liveButton(back))backToPlayers()}
   dialog.querySelectorAll<HTMLButtonElement>('[data-readiness-action]').forEach(button=>{button.onclick=()=>{
    if(!active()||busy||pendingReply||pendingLineup)return
    const key=button.dataset.readinessAction
