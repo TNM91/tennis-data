@@ -24,7 +24,7 @@ export function labTrainingActionsHtml(){
 export function labScoreboardHtml(profile:LabProfile|null,justConnected=false){
  if(firstPartyBuild)return `<section class="tab-hero lab-stat-panel lab-scoreboard" aria-labelledby="lab-ratings-title">
   <header class="lab-scoreboard-intro"><div><small class="stat-eyebrow" id="lab-ratings-title">Your game</small>
-  <h1 tabindex="-1">My Lab</h1><p>Practice, coaching and competitions</p></div></header>
+  <h1 tabindex="-1">My Lab</h1></div></header>
  </section>`
  const name=profile?.linked_player_name
  return `<section class="tab-hero lab-stat-panel lab-scoreboard" aria-labelledby="lab-ratings-title">

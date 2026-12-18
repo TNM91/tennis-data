@@ -101,18 +101,31 @@ export function recordInsights(data:TeamResults,owner:string){
  ${partners.size?`<details><summary>Doubles history · by listed pair</summary>${[...partners.values()].map(p=>`<p>${html(p.name)} · ${p.w}W · ${p.l}L</p>`).join('')}</details>`:''}</section>`
 }
 
-export function coverOptions(history:TeamResults|undefined,ids:string[],reserves:{id:string;name:string}[],out:string[]){
+export function coverOptions(history:TeamResults|undefined,ids:string[],reserves:{id:string;name:string}[],out:string[],fixtureId?:string){
+ const partner=ids.length===2?ids.find(id=>!out.includes(id)):undefined
  return reserves.map(member=>{
-  let together=0,format=0
+  let together=0,format=0,wins=0,pairWins=0
   for(const entry of history?.entries??[]){
+   if(fixtureId&&entry.fixtureId===fixtureId)continue
    entry.score?.courtPlayers?.forEach((pair,i)=>{
     if(pair.length!==ids.length||!pair.some(p=>p.id===member.id))return
     const result=readTeamCourtScore(entry.score?.courtScores?.[i])
     if(!result||result.defaulted)return
     format++
-    if(pair.some(p=>p.id&&!out.includes(p.id)&&ids.includes(p.id)))together++
+    if(result.won)wins++
+    if(partner&&pair.some(p=>p.id===partner)){
+     together++
+     if(result.won)pairWins++
+    }
    })
   }
-  return {...member,format,together}
+  return {...member,format,together,wins,pairWins,partner}
  }).sort((a,b)=>b.together-a.together||b.format-a.format)
+}
+
+export function coverRecord(option:ReturnType<typeof coverOptions>[number],names:Record<string,string>,doubles:boolean){
+ const {format,together,wins,pairWins,partner}=option
+ if(!format)return ''
+ const pair=together&&partner?`With ${names[partner]||'partner'} · ${pairWins}W ${together-pairWins}L`:''
+ return [pair,`${doubles?'Doubles':'Singles'} · ${wins}W ${format-wins}L`].filter(Boolean).map(line=>`<small>${html(line)}</small>`).join('')
 }

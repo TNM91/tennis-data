@@ -1,7 +1,6 @@
 import {Haptics,NotificationType} from '@capacitor/haptics'
-import {readTeamResults,type TeamResults} from '../../lib/team-results-contract'
-import {requestTeamResultResponse} from './team-results-view'
-import {coverOptions} from './team-day-insights'
+import type {TeamResults} from '../../lib/team-results-contract'
+import {coverOptions,coverRecord} from './team-day-insights'
 import {CapacitorHttp} from '@capacitor/core'
 import type {SupabaseClient} from '@supabase/supabase-js'
 import type {CourtCheckInSnapshot} from '../../lib/native-team-court-check-in'
@@ -33,7 +32,7 @@ async function request(client:SupabaseClient,owner:string,room:TeamMatchRoom,sna
 }
 
 export function mountMatchDay(host:HTMLElement,client:SupabaseClient,owner:string,room:TeamMatchRoom,snap:CourtCheckInSnapshot,
- current:()=>boolean,back:()=>void,results?:()=>void,target?:string){
+ current:()=>boolean,back:()=>void,results:(()=>void)|undefined,loadHistory:()=>Promise<TeamResults>,target?:string,courtPlayer=target){
  const {lineup,match}=snap,labels=courtLabels(lineup.courts)
  let history:TeamResults|undefined,triedHistory=false
  let day:MatchDay|undefined,busy=false,closed=false,notice='',timer=0,budget=10
@@ -77,9 +76,9 @@ export function mountMatchDay(host:HTMLElement,client:SupabaseClient,owner:strin
    }else{
     if(quiet&&host.querySelector('details[open], [data-confirm] button')){schedule();return}
     const unchanged=quiet&&JSON.stringify(day)===JSON.stringify(result.day)
-    if(result.day.captain&&result.day.reserves.length>1&&!triedHistory){
+    if(result.day.captain&&result.day.reserves.length&&!triedHistory){
      triedHistory=true
-     try{history=readTeamResults((await requestTeamResultResponse(client,owner,room,active,'team-results')).results)}
+     try{history=await loadHistory()}
      catch{/* Keep eligible reserves available without history. */}
      if(!active())return
      if(quiet&&host.querySelector('details[open], [data-confirm] button')){schedule();return}
@@ -104,7 +103,7 @@ export function mountMatchDay(host:HTMLElement,client:SupabaseClient,owner:strin
   if(!active())return
   render()
   if(!quiet){
-   const row=target?host.querySelector<HTMLElement>('[data-focus-court]'):null
+   const row=courtPlayer?host.querySelector<HTMLElement>('[data-focus-court]'):null
    if(row){row.focus();row.scrollIntoView({block:'nearest'})}else focus()
   }
  }
@@ -130,11 +129,11 @@ export function mountMatchDay(host:HTMLElement,client:SupabaseClient,owner:strin
      ${r.offered?btn('accept/'+n+'/'+player,'Accept & join lineup',true)+btn('decline/'+n+'/'+player,'Decline'):''}
      ${cap?(r.pending?`<p>Waiting for ${html(r.name??'a teammate')}</p>${btn('cancel/'+n+'/'+player,'Cancel request')}`:
        day!.draft?'<p>Resolve the private lineup draft before requesting cover.</p>':
-       day!.reserves.length?`<details><summary>Find a substitute</summary><p>Available · Not assigned. Check level and league eligibility before sending.</p>${coverOptions(history,players,day!.reserves,requests.map(x=>x.player)).map(m=>btn('offer/'+n+'/'+player+'/'+m.id,'Ask '+m.name)+(m.format?'<small>'+m.format+' in this format'+(m.together?' · '+m.together+' with this partner':'')+'</small>':'')).join('')}</details>`:
+       day!.reserves.length?`<details><summary>Find a substitute</summary><p>Available · Not assigned. Check level and league eligibility before sending.</p>${coverOptions(history,players,day!.reserves,requests.map(x=>x.player),snap.revision).map(m=>btn('offer/'+n+'/'+player+'/'+m.id,'Ask '+m.name)+coverRecord(m,lineup.names,players.length===2)).join('')}</details>`:
        '<p>No unassigned teammates marked In can receive requests.</p>'):''}
      ${player===owner?btn('return/'+n+'/'+player,'I can play again'):''}</div>`
    }).join('')
-   return {order:problem?0:relevant?1:phase==='finished'?3:2,markup:`<article data-phase="${phase??'waiting'}" tabindex="-1" ${target&&players.includes(target)?'data-focus-court':''}>
+   return {order:problem?0:relevant?1:phase==='finished'?3:2,markup:`<article data-phase="${phase??'waiting'}" tabindex="-1" ${courtPlayer&&players.includes(courtPlayer)?'data-focus-court':''}>
     <header><strong>${labels[i]}</strong><span>${problem?'Cover needed':phase?phases[phase]:'Not started'}</span></header>
     <p>${players.filter(id=>!requests.some(r=>r.player===id&&!r.offered)).map(id=>html(id===owner?'You':lineup.names[id])).join(' &amp; ')}</p>
     ${record?.score?`<b>${record.won?'Won':'Lost'} · ${html(record.score)}</b>`:''}${controls}

@@ -1,5 +1,5 @@
 import {expect,it} from 'vitest'
-import {coverOptions,kickoff,recordInsights,readiness} from '../../mobile/src/team-day-insights'
+import {coverOptions,coverRecord,kickoff,recordInsights,readiness} from '../../mobile/src/team-day-insights'
 import type {TeamResults} from '../team-results-contract'
 const match={opponent:'Aces',date:'2026-12-17',time:'18:00',timeZone:'America/Chicago',facility:'Club'}
 const members=[{id:'a',name:'Alex'},{id:'b',name:'Ben'},{id:'c',name:'Chris'}]
@@ -15,6 +15,18 @@ it('only ranks available reserves, using previous pairings with the remaining pl
  expect(coverOptions(results,['c','out'],members.slice(0,2),['c','out'])[0].together).toBe(0)
  expect(recordInsights(results,'b')).toContain('Chris · 1W · 0L')
  expect(recordInsights({...results,entries:[]},'b')).toBe('')
+})
+it('keeps court records specific to format and partner and skips defaults and the current fixture',()=>{
+ const previous=results.entries[0]
+ const history={...results,entries:[previous,...['3-6 4-6','W-DEFAULT','6-1 6-2'].map((score,i)=>({
+  ...previous,fixtureId:String(i),score:{...previous.score!,courtScores:[score]}
+ }))]}
+ const [ben,alex]=coverOptions(history,['out','c'],members.slice(0,2),['out'],'2')
+ expect(ben).toMatchObject({format:2,wins:1,together:2,pairWins:1})
+ expect(coverRecord(ben,{c:'Chris & Co'},true)).toContain('With Chris &amp; Co · 1W 1L')
+ expect(coverRecord(alex,{},true)).toBe('')
+ expect(coverOptions(history,['out'],[members[1]],['out'])[0].format).toBe(0)
+ expect(coverOptions(undefined,['out'],members,['out']).map(p=>p.id)).toEqual(['a','b','c'])
 })
 it('does not reveal team totals to players or count confirmations from another lineup',()=>{
  const lineup={version:'v',courts:[{players:['c'],format:'singles' as const}],names:{c:'Chris'}}

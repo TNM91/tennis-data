@@ -229,6 +229,15 @@ function teamResultsListHtml(owner:string,data:TeamResults,filter:ResultFilter,b
  ${data.more?`<p>${mine?'Showing your courts from the 20 most recent matches.':'Showing the 20 most recent matches.'}</p>`:''}`
 }
 
+export function captainHistoryLoader(client:SupabaseClient,owner:string,room:Pick<NativeTeamRoom,'id'|'teamName'|'leagueName'|'flight'>,active:()=>boolean){
+ let read:Promise<TeamResults>|undefined
+ return ()=>read??=requestTeamResultResponse(client,owner,room,active,'team-results').then(response=>{
+  const results=readTeamResults(response.results)
+  if(!active()||!results.canEdit)throw Error('Captain history unavailable')
+  return results
+ }).catch(error=>{read=undefined;throw error})
+}
+
 export async function requestTeamResultResponse(client:SupabaseClient,owner:string,room:Pick<NativeTeamRoom,"id"|"teamName"|"leagueName"|"flight">,active:()=>boolean,
  operation:'team-results'|'result-roster',change?:TeamResultChange){
  const {data,error}=await client.auth.getSession()

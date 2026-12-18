@@ -410,6 +410,16 @@ body[data-screen="lab"] .lab-up-next button.app-tool[data-calendar-state="empty"
  min-block-size:72px;background:var(--premium-inset);border-color:var(--premium-line);
 }
 .lab-up-next [data-calendar-state="empty"] .app-tool-copy small { color:var(--premium-copy); }
+.lab-up-next .md-season.lab-team-actions {
+ margin:0;padding:0;border:0;background:none;
+}
+.lab-team-actions .md-pair { margin:8px 0 0;gap:8px; }
+.lab-team-actions .md-pair button.secondary { margin:0;line-height:1.3;font-size:.8125rem; }
+:is(.lab-up-next,.compete-next-match) .app-tool-copy [data-next-action][data-reply-needed] {
+ align-self:start;width:fit-content;max-width:100%;padding:5px 9px;
+ border-radius:10px;border:1px solid #baf25766;background:#baf25712;
+ color:var(--premium-lime);font-size:.8125rem;line-height:1.4;
+}
 body[data-screen="lab"] .lab-up-next button[data-lab-calendar-scorecard] { margin-block-start:8px; }
 body[data-screen="lab"] .lab-score-review-shortcut button.app-tool { min-block-size:72px; }
 .lab-score-review-shortcut .app-tool-copy>span { color:var(--premium-copy);font-size:.75rem; }
@@ -980,6 +990,23 @@ body[data-screen] button.explore-competitions.secondary { margin-block:12px 0;ba
  display:grid;gap:20px;padding:0;border:0;background:none;box-shadow:none;
 }
 body[data-screen] .explore-nearby .explore-spotlight { margin:0;padding:18px 16px 16px; }
+/* Keep each landscape scene in its original proportions above expanding controls. */
+body[data-screen] :is(.explore-nearby .explore-spotlight,.app-tools-hub[data-hub="compete"] .app-hub-heading) {
+ --hero-image:url("./brand/tennis/daybreak-v1.webp");
+ min-block-size:min(33.34vw,176px);
+ background:#04162b;overflow:hidden;
+}
+body[data-screen] .app-tools-hub[data-hub="compete"] .app-hub-heading {
+ --hero-image:url("./brand/tennis/results-v1.webp");
+}
+:is(.explore-nearby .explore-spotlight,.app-tools-hub[data-hub="compete"] .app-hub-heading)::before {
+ inset:0 0 auto;width:100%;aspect-ratio:3;border-radius:0;
+ background:linear-gradient(90deg,#04162b 5%,#04162be6 32%,transparent 72%),
+  linear-gradient(0deg,#04162b,transparent 20%),var(--hero-image) center / contain no-repeat;
+}
+body[data-screen] .app-tools-hub[data-hub="compete"] .app-hub-heading h1 {margin:0;font-size:clamp(1.25rem,8.6vw,2.4rem)}
+body[data-screen] .app-tools-hub[data-hub="compete"] .app-hub-heading>p {max-inline-size:55%;text-wrap:balance}
+body[data-screen] .explore-nearby .explore-spotlight h1 {font-size:clamp(1.25rem,8.5vw,2.4rem)}
 .explore-nearby-area {
  display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;margin:15px 0 0;
  color:var(--premium-copy);font-size:.8125rem;font-weight:650;
@@ -5592,6 +5619,12 @@ body.native-chat-conversation .chat-room-options-panel {
 @media (forced-colors:none) and (prefers-contrast:no-preference) {
  body[data-screen="lab"] section.lab-scoreboard:not(:has([data-lab-ratings])) {
   --hero-art:url("./brand/tennis/lab-v2.webp");
+  display:grid;align-content:center;min-block-size:clamp(96px,33vw,174px);
+  padding-block:14px;
+ }
+ .lab-scoreboard:not(:has([data-lab-ratings])) .lab-scoreboard-intro { padding:0; }
+ body[data-screen="lab"] .lab-scoreboard:not(:has([data-lab-ratings])) h1 {
+  margin:0;font-size:clamp(1.5rem,8.5vw,2.4rem);
  }
  body[data-screen="lab"] section.lab-scoreboard:not(:has([data-lab-ratings]))::before { content:none; }
  .lab-scoreboard:not(:has([data-lab-ratings])) .lab-scoreboard-intro,
@@ -5650,11 +5683,23 @@ body.native-chat-conversation .chat-room-options-panel {
  .training-dialog:is(.training-catalog-screen,.training-inbox-screen)>.training-inbox-header h1 {
   max-inline-size:46%;overflow-wrap:anywhere;
  }
- .chats-organized-heading h1 {
-  flex:1 1 auto;min-block-size:44px;display:flex;align-items:center;
-  background:linear-gradient(90deg,var(--premium-page) 0 min(3.1em,60%),#06142670 85%),
-    url("./brand/tennis/chats-v2.webp") right center / min(90%,132px) auto no-repeat;
-  border-radius:12px;
+ body[data-screen="teams"] .chats-organized-heading,
+ body[data-screen="more"] .app-tools-hub .app-hub-heading-compact {
+  --header-scene:url("./brand/tennis/captain-v3.webp");
+  display:grid;grid-template-columns:minmax(0,1fr);align-content:center;gap:10px;
+  min-block-size:clamp(96px,33vw,174px);padding:14px 16px;
+  border:1px solid var(--premium-line);border-radius:var(--premium-panel-radius);
+  background:linear-gradient(90deg,#031427 5%,#031427de 30%,transparent 73%),
+   #031427 var(--header-scene) right center / contain no-repeat;
+ }
+ body[data-screen="teams"] .chats-organized-heading { --header-scene:url("./brand/tennis/chats-v2.webp"); }
+ body[data-screen="teams"] .chats-organized-heading h1,
+ body[data-screen="more"] .app-hub-heading-compact h1 { font-size:clamp(1.5rem,8.5vw,2.4rem); }
+ @media (max-width:374px) {
+  body[data-screen="teams"] .chats-organized-heading {
+   padding-inline:12px;background-position:center,right top;background-size:auto,94% auto;
+  }
+  body[data-screen="teams"] .chats-compose-actions button { padding-inline:8px; }
  }
 }
 

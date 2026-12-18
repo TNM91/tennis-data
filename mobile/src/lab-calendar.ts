@@ -1,6 +1,6 @@
 import type {SupabaseClient} from '@supabase/supabase-js'
 import {CapacitorHttp,type HttpOptions,type HttpResponse} from '@capacitor/core'
-import {isValidCalendarDate} from '../../lib/calendar-date'
+import {eventCalendarStart,isValidCalendarDate} from '../../lib/calendar-date'
 import {html} from './match-details'
 import {calendarOccurrences,calendarTournamentEntry,isCurrentCalendarOccurrence,isPracticeInProgress,isScheduledCompetitionMatch,localCalendarDate,shiftCalendarDay,type CalendarOccurrence,type CalendarPractice,type CalendarTournamentEntry} from './calendar-data'
 import {loadCalendarSources} from './calendar-practices-data'
@@ -50,9 +50,14 @@ export function courtCalendarHtml(calendar:CourtCalendar,now=new Date()){
  return card+(calendar.competitionUnavailable?'<p role="alert">Competition dates are unavailable. These personal dates may not include your next match. Refresh to try again.</p>':'')+'<details id="lab-calendar-dates"><summary>Saved calendar dates</summary><p>Account calendar entries and league or tournament dates. Team-room practices and dates saved only in a browser are not included. Availability replies and calendar edits are available on the website.</p>'+(upcoming.length?upcoming.slice(0,100).map(e=>'<article><h3>'+html(e.title)+'</h3><p>'+html(dateLabel(e))+'</p><p>'+html([e.kind,e.location,e.detail,e.readiness].filter(Boolean).join(' · '))+'</p>'+(e.recurrence?'<p>Repeats '+html(e.recurrence.replace('FREQ=','').toLowerCase())+' from the saved date. Future occurrences are not expanded here.</p>':'')+'</article>').join('')+(upcoming.length>100?'<p>Showing the next 100 saved entries.</p>':''):'<p>No upcoming saved dates in the calendars loaded.</p>')+'</details>'
 }
 function highlightDateDetails(event:CalendarOccurrence,now:Date){
- const date=event.date===localCalendarDate(now)?'Today':new Date(event.date+'T12:00:00').toLocaleDateString(undefined,{weekday:'short',month:'short',day:'numeric'})
+ const today=event.timeZone?todayDateKey(now,event.timeZone):localCalendarDate(now)
+ const days=(Date.parse(event.date)-Date.parse(today))/86400000
+ const label=new Date(event.date+'T12:00:00').toLocaleDateString(undefined,{weekday:'short',month:'short',day:'numeric'})
+ const date=days===0?'Today':days===1?'Tomorrow · '+label:days>1?'In '+days+' days · '+label:label
  const time=formatCaptainPracticeTimeRange(event.time.slice(0,5),event.endTime)
- return [date,time&&event.hittingPlan?time+' CT':time,hittingPlanCourt(event)?.destination??event.location].filter(Boolean).join(' · ')
+ const start=event.timeZone&&time&&!event.hittingPlan?eventCalendarStart(event.date,event.time.slice(0,5),event.timeZone):null
+ const zone=event.hittingPlan?'CT':start?new Intl.DateTimeFormat('en-US',{timeZone:event.timeZone,timeZoneName:'short'}).formatToParts(start).find(part=>part.type==='timeZoneName')?.value:''
+ return [date,time&&zone?time+' '+zone:time,hittingPlanCourt(event)?.destination??event.location].filter(Boolean).join(' · ')
 }
 type OpenCalendarHighlight=(button:HTMLButtonElement,event:CalendarOccurrence|undefined,onClose:(changed:boolean)=>void)=>void
 type CalendarHighlightShortcuts={
@@ -136,12 +141,13 @@ export function createCalendarHighlights(client:SupabaseClient,currentOwner:()=>
    if(shortcuts?.team&&calendar){
     const upcoming=events.find(e=>e.source==='team'&&e.kind==='match'&&isCurrentCalendarOccurrence(e,calendar,now))
     const team=upcoming&&calendar.teamMatches?.find(m=>m.roomId===upcoming.id)
-    if(team){
+    if(team&&upcoming){
      const strip=document.createElement('section')
      strip.className='md-season';strip.dataset.labTeam=''
-     strip.innerHTML=`<small>Next team match</small><h3>${html(team.scope.teamName)} vs ${html(team.match.opponent)}</h3>
+     strip.dataset.eventKey=upcoming.key
+     strip.innerHTML=`<div><small>Next team match</small><h3>${html(team.scope.teamName)} vs ${html(team.match.opponent)}</h3>
       <p>${html(highlightDateDetails(upcoming,now))}</p>
-      <div class="md-pair"><button type="button" class="secondary">RSVP &amp; lineup</button><button type="button" class="secondary">Check-in &amp; scores</button></div>`
+      </div><div class="md-pair"><button type="button" class="secondary">RSVP &amp; lineup</button><button type="button" class="secondary">Check-in &amp; scores</button></div>`
      strip.querySelectorAll('button').forEach((b,i)=>b.onclick=()=>{if(active()&&b.isConnected)shortcuts.team?.(b,team,i===1)})
      host.append(strip)
     }
@@ -225,6 +231,12 @@ export function createCalendarHighlights(client:SupabaseClient,currentOwner:()=>
     if(!event)return
    }
    button.dataset.calendarState=event?'event':'empty'
+   const strip=host.querySelector<HTMLElement>('[data-lab-team]')
+   if(strip&&strip.dataset.eventKey===event?.key){
+    strip.querySelector('div')!.hidden=true
+    strip.classList.add('lab-team-actions')
+    button.after(strip)
+   }
    kicker.textContent=matchOnly?'Your next match':!event?'Your calendar':isPracticeInProgress(event,now)?'Scheduled now':incomplete?'Next loaded date':'Up next'
    const match=event?matches?.get(event.id):undefined
    if(scheduledPractice){if(!calendarButton.isConnected)host.append(calendarButton)}
@@ -235,7 +247,12 @@ export function createCalendarHighlights(client:SupabaseClient,currentOwner:()=>
    title.textContent=match?.opponent?'vs '+match.opponent:event?.title??'Open Calendar'
    action.hidden=!event
    if(!event){details.textContent=incomplete?'Check your tennis dates.':skippedDone?'No other dates in the next 7 days.':'No events in the next 7 days.';return}
-   action.textContent=scheduledPractice?'Open practice drill':event.hittingPlan?'View plan · '+event.readiness:matchOnly?'View match · '+event.readiness:event.source==='team'?(event.kind==='match'?'View match':'View practice'):'View event'
+   const teamPractice=event.source==='team'&&event.kind==='practice'
+   const needsReply=event.matchNeedsReply||teamPractice&&event.readiness.startsWith('No reply yet')
+   action.toggleAttribute('data-reply-needed',Boolean(needsReply))
+   if(teamPractice)action.textContent=(needsReply?'RSVP':'View practice')+' · '+event.readiness
+   else if(matchOnly||event.source==='competition'&&calendar?.competitions.some(item=>item.id===event?.id&&item.eventType==='match'))action.textContent=(needsReply?'Review match':'View match')+' · '+event.readiness
+   else action.textContent=scheduledPractice?'Open practice drill':event.hittingPlan?'View plan · '+event.readiness:event.source==='team'?'View match':'View event'
    details.textContent=[match?.opponent?match.competitionName:'',highlightDateDetails(event,now)].filter(Boolean).join(' · ')
   }
   const refresh=()=>{

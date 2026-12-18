@@ -4180,6 +4180,81 @@ type AvailabilityFollowupFixture={
  lineupReplies:Record<string,unknown>;captain:boolean;failReplies:boolean;holdNextMatch:boolean;releaseNextMatch:(()=>void)|null
 }
 
+for(const width of [390,768])test('court check-in separates en route players from ready courts at '+width,async({page},info)=>{
+ const {match,open}=await openCaptainAssignmentFollowups(page,width,false)
+ await page.evaluate(()=>{
+  const fixture=(window as unknown as {courtCheckInFixture:{enabled:boolean;arrivals:Record<string,unknown>}}).courtCheckInFixture
+  fixture.enabled=true
+  for(const player of ['10000000-0000-4000-8000-000000000001','10000000-0000-4000-8000-000000000002','22222222-2222-4222-8222-222222222222']){
+   fixture.arrivals[player]={id:player,status:player.startsWith('2')?'on_my_way':'here'}
+  }
+ })
+ await open()
+ const overview=match.getByRole('group',{name:'Jump to court'})
+ await expect(overview).toContainText('1 of 2 courts ready')
+ await expect(overview.getByRole('button')).toHaveText([/Singles 1\s*1 en route/,/Doubles 1\s*All here/])
+ expect(await match.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true)
+ await match.locator('.team-court-check-ins').screenshot({path:info.outputPath('courts-'+width+'.png'),scale:'css'})
+})
+for(const width of [320,390])test('court backups rank previous partners and keep choices on history failure at '+width,async({page},info)=>{
+ const {match,open}=await openCaptainAssignmentFollowups(page,width,false)
+ await page.evaluate(width=>{
+  const f=window as unknown as {courtCheckInFixture:{enabled:boolean};teamResultFixture:{earlier:TeamResultEntry[];failReads:boolean};manualScheduleFixture:{extraPlayers:unknown[]}}
+  f.courtCheckInFixture.enabled=true
+  f.manualScheduleFixture.extraPlayers.push({id:'88888888-8888-4888-8888-888888888888',name:'Bailey',choice:'in'})
+  f.teamResultFixture.failReads=width===320
+  f.teamResultFixture.earlier=[{fixtureId:'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaa12',
+   match:{opponent:'Baseline Club',date:'2026-10-01',time:'18:00',timeZone:'America/Chicago',facility:'Court 3'},
+   score:{revision:'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',won:1,lost:0,courtScores:['6-3, 6-4'],
+    courtPlayers:[[{name:'Morgan',id:'77777777-7777-4777-8777-777777777777'},{name:'Alex',id:'10000000-0000-4000-8000-000000000001'}]]}}]
+ },width)
+ await open()
+ const reads=()=>page.evaluate(()=>Reflect.get(window,'teamResultFixture').reads)
+ const before=await reads()
+ const panel=match.locator('.court-backups').filter({hasText:'Out ·'})
+ await panel.locator('summary').click()
+ if(width===320){
+  await expect(panel).toContainText('Team results unavailable')
+  await expect(panel.getByRole('button')).toBeEnabled()
+  await panel.locator('summary').click()
+  await page.evaluate(()=>{Reflect.get(window,'teamResultFixture').failReads=false})
+  await panel.locator('summary').click()
+ }
+ await expect(panel.locator('li').first()).toContainText('With Alex · 1W 0L')
+ await expect(panel.locator('li').first()).toContainText('Doubles · 1W 0L')
+ await expect(panel.locator('li').last()).toContainText('Bailey')
+ await expect(panel.locator('li').last()).toContainText('No doubles results yet')
+ await panel.locator('summary').click()
+ await panel.locator('summary').click()
+ expect(await reads()).toBe(before+(width===320?2:1))
+ expect(await match.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true)
+ await panel.screenshot({path:info.outputPath('partners-'+width+'.png'),scale:'css'})
+})
+for(const width of [320,390])test('court backups preview unassigned players and recheck a late arrival at '+width,async({page},info)=>{
+ const {match,open}=await openCaptainAssignmentFollowups(page,width,false)
+ await page.evaluate(()=>{
+  const f=window as unknown as {courtCheckInFixture:{enabled:boolean;arrivals:Record<string,unknown>}}
+  f.courtCheckInFixture.enabled=true
+  f.courtCheckInFixture.arrivals['22222222-2222-4222-8222-222222222222']={id:'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaa11',status:'running_late'}
+ })
+ await open()
+ const panel=match.locator('.team-court-check-in-row[data-late] .court-backups')
+ await panel.locator('summary').click()
+ await expect(panel.locator('li')).toContainText(['Morgan'])
+ await expect(panel).not.toContainText('Alex')
+ await expect(match.locator('.court-backups').filter({hasText:'Out ·'})).toHaveCount(1)
+ expect(await match.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true)
+ await match.locator('.team-court-check-in-row[data-late]').screenshot({path:info.outputPath('backups-'+width+'.png'),scale:'css'})
+ if(width===320)await page.evaluate(()=>{
+  const f=window as unknown as {courtCheckInFixture:{arrivals:Record<string,{status:string}>}}
+  f.courtCheckInFixture.arrivals['22222222-2222-4222-8222-222222222222'].status='here'
+ })
+ await panel.getByRole('button',{name:'Review replacement'}).click()
+ if(width===320){
+  await expect(match).toContainText('no longer needs a court review')
+  await expect(match.locator('.team-lineup-replacement')).toHaveCount(0)
+ }else await expect(match.getByRole('region',{name:'Available replacements'})).toContainText('Morgan')
+})
 test('court check-in sorts late courts and opens the affected court directly from Updates',async({page},info)=>{
  test.setTimeout(45000)
  const {match,open}=await openCaptainAssignmentFollowups(page,320,false)
@@ -4197,6 +4272,11 @@ test('court check-in sorts late courts and opens the affected court directly fro
  })
  await open()
  const board=match.getByRole('region',{name:'Court check-ins',exact:true})
+ const overview=board.getByRole('group',{name:'Jump to court'})
+ await expect(overview).toContainText('0 of 2 courts ready')
+ await expect(overview.getByRole('button')).toHaveText([/Singles 1\s*1 late/,/Doubles 1\s*2 to check in/])
+ await overview.getByRole('button',{name:/Doubles 1/}).click()
+ await expect(board.getByRole('heading',{name:'Doubles 1'})).toBeFocused()
  await expect(board.getByRole('heading',{level:4})).toHaveText(['Singles 1','Doubles 1'])
  await expect(board.getByText('Running late',{exact:true})).toBeVisible()
  await expect(board.getByText('No check-in yet',{exact:true})).toHaveCount(2)
@@ -4215,6 +4295,8 @@ test('court check-in sorts late courts and opens the affected court directly fro
  await expect(checkIn.getByRole('heading',{name:'Singles 1',exact:true})).toBeFocused()
  await checkIn.getByRole('button',{name:'View late court',exact:true}).click()
  await expect(checkIn.getByRole('heading',{name:'Singles 1',exact:true})).toBeFocused()
+ await checkIn.getByRole('group',{name:'Jump to court'}).getByRole('button',{name:/Doubles 1/}).click()
+ await expect(checkIn.getByRole('heading',{name:'Doubles 1',exact:true})).toBeFocused()
  await checkIn.getByRole('button',{name:'Back to updates',exact:true}).click()
  await expect(alert).toBeFocused()
  await page.evaluate(()=>{
@@ -14098,6 +14180,27 @@ test('assessment navigation reviews both forms once before returning to Team res
  expect(await page.evaluate(()=>(window as unknown as LabContinuityWindow).personalMatchFixture.rows[0].score)).toBe(original)
 })
 
+test('court backups open the correct live court without sending an offer',async({page})=>{
+ await openCaptainAssignmentFollowups(page,390,false)
+ await page.evaluate(()=>{
+  const f=window as unknown as {courtCheckInFixture:{enabled:boolean;arrivals:Record<string,unknown>};dayData:unknown}
+  f.courtCheckInFixture.enabled=true
+  f.courtCheckInFixture.arrivals['22222222-2222-4222-8222-222222222222']={id:'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaa11',status:'running_late'}
+  f.dayData={captain:true,draft:false,progress:[],requests:[],reserves:[]}
+ })
+ const trigger=page.locator('#chat-court-check-in')
+ if(!await trigger.isVisible())await page.locator('.chat-room-options > summary').click()
+ await trigger.click()
+ const panel=page.locator('[data-late] .court-backups')
+ await panel.locator('summary').click()
+ await expect(panel).toContainText('Morgan')
+ await panel.getByRole('button',{name:'Open live court'}).click()
+ const court=page.locator('.team-day article[data-focus-court]')
+ await expect(court).toBeFocused()
+ await expect(court).toContainText('Singles 1')
+ await expect(page.locator('.team-day [data-day^="offer/"]')).toHaveCount(0)
+ await expect(page.locator('.team-day [role=status]')).toBeEmpty()
+})
 test('Match Day prioritizes cover, confirms a private offer and updates the live tally',async({page},info)=>{
  test.setTimeout(60000)
  await openCaptainAssignmentFollowups(page,320,false)
@@ -14233,10 +14336,11 @@ test('Match centre gives captains reviewed alert windows and a private rotation 
  expect(await match.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true)
  await match.locator('[data-rotation]').screenshot({path:info.outputPath('rotation.png')})
 })
-test('Match centre opens a scheduled team match from My Lab without opening Chats',async({page})=>{
+for(const width of [320,390,768])test('Match centre opens a scheduled team match from My Lab without opening Chats at '+width,async({page},info)=>{
  test.setTimeout(55000)
+ await page.setViewportSize({width,height:844})
  await useFirstPartyNavigation(page)
- await page.goto(origin+'/?manual-team-schedule=1')
+ await page.goto(origin+'/?manual-team-schedule=1'+(width===320?'&large=1':''))
  await page.getByRole('navigation',{name:'Main navigation'}).getByRole('button',{name:/^Explore/}).click()
  await page.clock.setFixedTime(new Date('2030-06-08T15:00:00Z'))
  await page.evaluate(()=>{
@@ -14247,6 +14351,11 @@ test('Match centre opens a scheduled team match from My Lab without opening Chat
  await page.getByRole('navigation',{name:'Main navigation'}).getByRole('button',{name:'My Lab',exact:true}).click()
  const card=page.locator('[data-lab-team]')
  await expect(card).toContainText('Topspin Club')
+ const highlight=page.locator('.lab-up-next').first()
+ await expect(highlight.getByText(/Topspin Club/).filter({visible:true})).toHaveCount(1)
+ await expect(highlight).toContainText('Tomorrow · Sun, Jun 9 · 6:00 PM CDT')
+ await bounded(page)
+ await highlight.screenshot({path:info.outputPath('team-'+width+'.png'),scale:'css'})
  await card.getByText('RSVP & lineup').click()
  await expect(page.locator('dialog[open]')).toContainText('Topspin Club')
 })
@@ -14326,6 +14435,49 @@ test('Captain lineup board keeps manual editing available without history and re
  await expect(match.locator('[data-publish-lineup]')).toHaveCount(0)
 })
 
+for(const width of [320,390,768])test('Main tabs have distinct tennis headers at '+width,async({page},info)=>{
+ await useFirstPartyNavigation(page)
+ await page.setViewportSize({width,height:844})
+ await page.goto(origin+(width===320?'/?large=1':'/'))
+ const nav=page.getByRole('navigation',{name:'Main navigation'})
+ for(const [tab,selector,file,pseudo] of [
+  ['My Lab','.lab-scoreboard','lab-v2.webp',null],
+  ['Explore','.explore-spotlight','daybreak-v1.webp','::before'],
+  ['Compete','.app-hub-heading','results-v1.webp','::before'],
+  ['Chats','.chats-organized-heading','chats-v2.webp',null],
+  ['More','.app-hub-heading-compact','captain-v3.webp',null],
+ ] as const){
+  await nav.getByRole('button',{name:new RegExp('^'+tab)}).click()
+  const header=page.locator(selector)
+  await expect(header).toBeVisible()
+  const art=await header.evaluate((el,layer)=>getComputedStyle(el,layer).backgroundImage,pseudo)
+  expect(art).toContain('/brand/tennis/'+file)
+  expect(art).not.toContain('night-session')
+  expect(await header.evaluate(async(el,src)=>{
+   const image=new Image()
+   image.src='./brand/tennis/'+src
+   await image.decode()
+   return image.naturalWidth===3*image.naturalHeight&&el.scrollWidth<=el.clientWidth+1&&el.scrollHeight<=el.clientHeight+1
+  },file)).toBe(true)
+  if(tab==='My Lab'){
+   await expect(page.locator('.lab-up-next').first()).toBeInViewport()
+   expect(await header.locator('h1').evaluate(el=>el.clientHeight<=parseFloat(getComputedStyle(el).lineHeight)+1)).toBe(true)
+  }
+  if(tab==='Explore')await expect(header.locator('#explore-area')).toBeEnabled()
+  if(tab==='Compete')await expect(page.getByRole('button',{name:/^Browse tournaments/})).toBeEnabled()
+  if(tab==='Chats'){
+   await expect(header.locator('[data-chat-start]')).toBeEnabled()
+   await expect(header.locator('[data-player-chats]')).toBeEnabled()
+   expect(await header.evaluate(el=>{
+    const buttons=el.querySelectorAll('button')
+    return buttons[0].offsetTop===buttons[1].offsetTop&&buttons[1].getBoundingClientRect().right<=el.getBoundingClientRect().left+el.clientWidth*.67
+   })).toBe(true)
+  }
+  if(tab==='More')await expect(page.getByRole('searchbox',{name:'Find a tool'})).toBeInViewport()
+  await header.screenshot({path:info.outputPath(tab+'-'+width+'.png'),scale:'css'})
+ }
+})
+
 for(const width of [320,390])test('Daylight artwork fits each tennis destination at '+width+'px',async({page},info)=>{
  await useFirstPartyNavigation(page)
  await page.setViewportSize({width,height:844})
@@ -14347,7 +14499,7 @@ for(const width of [320,390])test('Daylight artwork fits each tennis destination
  await page.goto(origin+'/?player-chat=1')
  await check('.lab-scoreboard','lab')
  await page.getByRole('navigation',{name:'Main navigation'}).getByRole('button',{name:/^Chats/}).click()
- await check('.chats-organized-heading h1','chats')
+ await check('.chats-organized-heading','chats')
  await page.getByRole('button',{name:'My Lab',exact:true}).click()
  await page.locator('.lab-shortcuts [data-app-destination="coach"]').click()
  await check('.app-hub-heading','coach')
