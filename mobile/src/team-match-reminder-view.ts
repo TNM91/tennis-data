@@ -11,7 +11,7 @@ class ReminderChanged extends Error {}
 
 export function openTeamMatchReminder(client: SupabaseClient, owner: string, room: TeamMatchRoom,
   revision: string, match: ReviewedNextMatch, current: () => boolean, onBack: (sent: boolean) => void,
-  lineupVersion?: string) {
+  lineupVersion?: string, revisedIds?: ReadonlySet<string>) {
   const dialog = document.createElement('dialog')
   dialog.className = 'captain-lineup-dialog training-dialog practice-reminder-dialog match-reminder-dialog'
   dialog.setAttribute('aria-label', lineupVersion ? 'Court assignment reminder' : 'Match RSVP reminder')
@@ -68,7 +68,8 @@ export function openTeamMatchReminder(client: SupabaseClient, owner: string, roo
             !fixtureId(item?.id) || typeof item.name !== 'string' || !item.name.trim() || item.name.length > 100) ||
           new Set(value.recipients.map((item: MatchReminderReview['recipients'][number]) => item.id.toLowerCase())).size !== value.recipients.length ||
           value.alreadySent && value.recipients.length) throw Error('Invalid recipient list')
-      review = {alreadySent: value.alreadySent, recipients: value.recipients}
+      const recipients: MatchReminderReview['recipients'] = value.recipients
+      review = {alreadySent: value.alreadySent, recipients: revisedIds ? recipients.filter(item => revisedIds.has(item.id)) : recipients}
     } catch (error) {
       notice = error instanceof ReminderChanged ? lineupVersion
         ? 'The match or published lineup changed. Close this reminder and check the latest assignments.'
@@ -113,7 +114,7 @@ export function openTeamMatchReminder(client: SupabaseClient, owner: string, roo
         : review?.alreadySent ? `<section class="practice-reminder-outcome"><p>A reminder was already sent for this ${lineupVersion ? 'published lineup' : 'match slot'}.</p></section>`
         : recipients.length ? `<section class="practice-reminder-recipients" aria-labelledby="match-reminder-recipients">
           <h2 id="match-reminder-recipients">${recipients.length} ${recipients.length === 1 ? 'teammate' : 'teammates'} to remind</h2>
-          <p>${lineupVersion ? 'Players still awaiting confirmation get a private reminder in Updates.'
+          <p>${revisedIds ? 'Revised courts only. Sending uses the one private reminder for this published lineup.' : lineupVersion ? 'Players still awaiting confirmation get a private reminder in Updates.'
             : 'If they still haven’t replied when you send, they’ll get a reminder in Updates.'}</p>
           <ul role="list" aria-label="Reminder recipients">${recipients.map(item => {
             const initials = item.name.trim().split(/\s+/).slice(0, 2).map(word => Array.from(word)[0]).join('').toUpperCase()

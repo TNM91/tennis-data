@@ -4196,7 +4196,7 @@ for(const width of [390,768])test('court check-in separates en route players fro
  expect(await match.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true)
  await match.locator('.team-court-check-ins').screenshot({path:info.outputPath('courts-'+width+'.png'),scale:'css'})
 })
-for(const width of [320,390])test('court backups rank previous partners and keep choices on history failure at '+width,async({page},info)=>{
+async function openRankedBackups(page:Page,width:number){
  const {match,open}=await openCaptainAssignmentFollowups(page,width,false)
  await page.evaluate(width=>{
   const f=window as unknown as {courtCheckInFixture:{enabled:boolean};teamResultFixture:{earlier:TeamResultEntry[];failReads:boolean};manualScheduleFixture:{extraPlayers:unknown[]}}
@@ -4209,6 +4209,95 @@ for(const width of [320,390])test('court backups rank previous partners and keep
     courtPlayers:[[{name:'Morgan',id:'77777777-7777-4777-8777-777777777777'},{name:'Alex',id:'10000000-0000-4000-8000-000000000001'}]]}}]
  },width)
  await open()
+ return match
+}
+
+for(const closed of [false,true])test('accepted reserve opens court preview · '+(closed?'stale reply':'publish'),async({page},info)=>{
+ const {match}=await openCaptainAssignmentFollowups(page,closed?320:390,false)
+ await page.evaluate(()=>{
+  Reflect.get(window,'courtCheckInFixture').enabled=true
+  Reflect.set(window,'dayData',{captain:true,draft:false,requests:[],reserves:[],progress:[],invitations:[{
+   player:'10000000-0000-4000-8000-000000000002',stamp:crypto.randomUUID(),mine:false,state:'available',
+   reserve:'77777777-7777-4777-8777-777777777777',name:'Morgan'}]})
+ })
+ const trigger=page.locator('#chat-court-check-in')
+ if(!await trigger.isVisible())await page.locator('.chat-room-options > summary').click()
+ await trigger.click()
+ await page.locator('[data-open-day]').click()
+ await page.getByRole('button',{name:'Review replacement',exact:true}).click()
+ const preview=match.getByRole('region',{name:'Replacement preview'})
+ await expect(preview).toContainText('Partner stays · Alex',{timeout:6000})
+ await expect(preview).toContainText('Morgan')
+ await expect(preview).toContainText('Casey')
+ expect(await match.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true)
+ await preview.screenshot({path:info.outputPath('accepted.png')})
+ if(closed)await page.evaluate(()=>{Reflect.get(window,'dayData').invitations=[]})
+ await preview.getByRole('button',{name:'Apply to draft'}).click()
+ await expect(match.getByRole('status')).toContainText(closed?'reply is no longer available':'Morgan selected')
+ const published=()=>page.evaluate(()=>Reflect.get(window,'manualScheduleFixture').publishedLineup.courts[0].players)
+ expect(await published()).toEqual(['10000000-0000-4000-8000-000000000001','10000000-0000-4000-8000-000000000002'])
+ if(closed)return
+ await match.getByRole('button',{name:'Review & publish lineup',exact:true}).click()
+ const notify=match.getByRole('checkbox',{name:'Notify affected players'})
+ await expect(notify).toBeChecked()
+ await notify.uncheck()
+ await expect(notify).not.toBeChecked()
+ await notify.check()
+ await match.locator('.publish-alert').screenshot({path:info.outputPath('publish-alert.png')})
+ await match.getByRole('button',{name:'Publish lineup',exact:true}).click()
+ await expect.poll(published).toEqual(['10000000-0000-4000-8000-000000000001','77777777-7777-4777-8777-777777777777'])
+ expect(await page.evaluate(()=>Reflect.get(window,'notifyOnPublish'))).toBe(true)
+})
+
+test('captain privately checks substitute availability before changing a draft',async({page},info)=>{
+ const match=await openRankedBackups(page,390)
+ await page.evaluate(()=>Reflect.set(window,'dayData',{captain:true,draft:false,requests:[],reserves:[],progress:[]}))
+ await match.getByRole('button',{name:'Find replacement for Casey on Doubles 1'}).click()
+ await match.getByRole('button',{name:'Choose Morgan for Doubles 1'}).click()
+ const preview=match.getByRole('region',{name:'Replacement preview'})
+ await preview.getByText('Ask Morgan privately').click()
+ expect(await page.evaluate(()=>Reflect.get(window,'dayData').invitations)).toBeUndefined()
+ await preview.locator('.sub-check').screenshot({path:info.outputPath('private-invite.png'),scale:'css'})
+ await preview.getByRole('button',{name:'Send private invitation'}).click()
+ await expect(preview.locator('[data-invite-status]')).toContainText('Invitation sent')
+ await expect(preview.getByRole('button',{name:'Apply to draft'})).toBeEnabled()
+ await expectNoAvailabilityFollowupWrites(page)
+})
+
+for(const width of [320,390])test('court readiness finds a replacement without writing to the lineup at '+width,async({page},info)=>{
+ const match=await openRankedBackups(page,width)
+ const board=match.getByRole('region',{name:'Court readiness'})
+ const find=board.getByRole('button',{name:'Find replacement for Casey on Doubles 1'})
+ await expect(board.locator('[data-ready-replace]')).toHaveCount(2)
+ await expect(board.getByRole('button',{name:/Find replacement for Riley/})).toHaveCount(0)
+ await board.screenshot({path:info.outputPath('ready-replace.png'),scale:'css'})
+ await find.click()
+ const picker=match.getByRole('region',{name:'Available replacements'})
+ await expect(picker.getByRole('heading',{name:'Doubles 1 · Player 2'})).toBeFocused()
+ const options=picker.locator('[data-choose-lineup-replacement]')
+ if(width===390){
+  await expect(options.first()).toHaveAccessibleName('Choose Morgan for Doubles 1')
+  await expect(options.first()).toHaveAccessibleDescription(/With Alex · 1W 0L/)
+ }else{
+  await expect(picker.getByRole('button',{name:'Compare team records'})).toBeEnabled()
+  await expect(options).toHaveCount(2)
+ }
+ await picker.getByRole('button',{name:'Choose Morgan for Doubles 1'}).click()
+ await expect(match.getByRole('region',{name:'Replacement preview'})).toContainText('Partner stays · Alex')
+ await page.keyboard.press('Escape')
+ await picker.getByRole('button',{name:'Back to lineup'}).click()
+ await match.getByRole('button',{name:'Cancel edit',exact:true}).click()
+ await expect(find).toBeFocused()
+ await page.evaluate(()=>{Reflect.get(window,'manualScheduleFixture').caseyChoice='in'})
+ await find.click()
+ await expect(match.getByRole('status')).toContainText('no longer needs a court review')
+ await expect(find).toHaveCount(0)
+ await expect(picker).toHaveCount(0)
+ await expectNoAvailabilityFollowupWrites(page)
+})
+
+for(const width of [320,390])test('court backups rank previous partners and keep choices on history failure at '+width,async({page},info)=>{
+ const match=await openRankedBackups(page,width)
  const reads=()=>page.evaluate(()=>Reflect.get(window,'teamResultFixture').reads)
  const before=await reads()
  const panel=match.locator('.court-backups').filter({hasText:'Out ·'})
@@ -4360,6 +4449,33 @@ test('court check-in saves a player arrival from Your court and safely retries a
  expect(writes[0]).toEqual(writes[1])
 })
 
+for(const width of [320,390])test(`captain court readiness prioritizes issues and refreshes confirmed pairs at ${width}px`,async({page},info)=>{
+ const {match}=await openCaptainAssignmentFollowups(page,width)
+ const board=match.getByRole('region',{name:'Court readiness',exact:true})
+ const courts=board.locator('[data-court-jump]')
+ await expect(courts.first()).toContainText('Doubles 1')
+ await expect(courts.first()).toContainText('Needs review')
+ await expect(courts.last()).toContainText('Awaiting')
+ await expect(board).toContainText('0 of 2 courts ready')
+ await courts.first().click()
+ await expect(match.locator('[data-assignment-player]:focus')).toContainText('Doubles 1')
+ await page.evaluate(()=>{
+  const f=(window as unknown as {manualScheduleFixture:AvailabilityFollowupFixture}).manualScheduleFixture
+  f.caseyChoice='in'
+  f.lineupReplies['10000000-0000-4000-8000-000000000001']={id:'66666666-6666-4666-8666-666666666666',version:f.publishedLineup!.version,choice:'confirmed'}
+ })
+ await board.getByRole('button',{name:'Refresh court readiness'}).click()
+ await expect(board.getByRole('heading',{name:'1 of 2 courts ready'})).toBeFocused()
+ await expect(courts.first()).toContainText('Singles 1')
+ await expect(courts.last()).toContainText('Ready')
+ expect(await board.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true)
+ await board.screenshot({path:info.outputPath('court-readiness.png'),scale:'css'})
+ await courts.last().click()
+ await expect(match.locator('[data-assignment-player]:focus')).toContainText('Doubles 1')
+ await expect(match.locator('[data-assignment-view="all"]')).toHaveAttribute('aria-pressed','true')
+ await expectNoAvailabilityFollowupWrites(page)
+})
+
 test('personal lineup change opens the new partner and confirmation from Updates',async({page},info)=>{
  const {match}=await openCaptainAssignmentFollowups(page,390,false)
  await page.evaluate(()=>{
@@ -4394,6 +4510,36 @@ test('personal lineup change opens the new partner and confirmation from Updates
  await expect(match.getByRole('heading',{name:'Assignment confirmed',exact:true})).toBeFocused()
  await match.getByRole('button',{name:'Back to updates',exact:true}).click()
  await expect(action).toBeFocused()
+})
+
+test('revised court tracker limits reminders to waiting players on changed courts',async({page},info)=>{
+ const {match,open}=await openCaptainAssignmentFollowups(page,320,false)
+ await page.evaluate(()=>{
+  const fixture=Reflect.get(window,'manualScheduleFixture')
+  fixture.caseyChoice='in'
+  fixture.revisedCourts=[1]
+  fixture.lineupReplies[fixture.publishedLineup.courts[0].players[0]].choice='confirmed'
+  delete fixture.lineupReplies[fixture.publishedLineup.courts[0].players[1]]
+  Reflect.get(window,'teamAssignmentReminderFixture').loseNextReply=false
+ })
+ await open()
+ const filter=match.getByRole('button',{name:'Revised courts · 1 of 2 confirmed'})
+ await filter.click()
+ const list=match.getByRole('list',{name:'Assignment responses'})
+ await expect(list.locator('li:visible strong')).toHaveText(['Casey','Alex'])
+ await expect(match.locator('[data-private-lineup-reminder]')).toBeHidden()
+ expect(await match.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true)
+ await match.locator('[data-revised-tracker]').screenshot({path:info.outputPath('revised.png')})
+ await match.getByRole('button',{name:'Review 1 reminder'}).click()
+ const review=page.getByRole('dialog',{name:'Court assignment reminder',exact:true})
+ await expect(review.getByRole('list',{name:'Reminder recipients'}).locator('strong')).toHaveText(['Casey'])
+ await review.getByRole('button',{name:'Send reminder',exact:true}).click()
+ await expect(review.getByRole('heading',{name:'Reminder sent'})).toBeVisible()
+ expect(await page.evaluate(()=>Reflect.get(window,'teamAssignmentReminderFixture').requests[0].recipientIds)).toEqual(['10000000-0000-4000-8000-000000000002'])
+ await review.getByRole('button',{name:'Back to lineup'}).click()
+ await expect(filter).toHaveAttribute('aria-pressed','true')
+ await match.getByRole('button',{name:'All assignments (3)'}).click()
+ await expect(list.locator('li:visible')).toHaveCount(3)
 })
 
 test('private court assignment reminder skips a late confirmation and opens the current assignment from Updates',async({page},info)=>{
@@ -6229,6 +6375,40 @@ async function openPlayerAssignmentReview(page:Page,width=390,availability:'in'|
  return match
 }
 
+for(const width of [320,390])test(`player reload compares published partners only for the same match at ${width}px`,async({page},info)=>{
+ const match=await openPlayerAssignmentReview(page,width)
+ const reload=match.getByRole('button',{name:'Reload match',exact:true})
+ const updates=match.getByRole('region',{name:'Match updates',exact:true})
+ await page.evaluate(()=>{
+  const fixture=(window as unknown as {manualScheduleFixture:AvailabilityFollowupFixture}).manualScheduleFixture
+  const owner='11111111-1111-4111-8111-111111111111',partner='77777777-7777-4777-8777-777777777777'
+  fixture.publishedLineup={version:'55555555-5555-4555-8555-555555555555',courts:[{format:'doubles',players:[owner,partner]}],names:{[owner]:'You',[partner]:'Morgan'}}
+ })
+ await reload.click()
+ await expect(updates.getByRole('heading',{name:'Review match updates'})).toBeFocused()
+ await expect(updates).toContainText('Before · Casey')
+ await expect(updates).toContainText('Now · Morgan')
+ await expect(updates).not.toContainText('Your court')
+ await expect(match).not.toContainText('Private Player')
+ expect(await updates.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true)
+ await updates.screenshot({path:info.outputPath('partner-change.png'),scale:'css'})
+ await updates.getByRole('button',{name:'View current assignment'}).click()
+ await expect(match.getByRole('heading',{name:'Your court',exact:true})).toBeFocused()
+ await expect(match.getByRole('button',{name:'Confirm my assignment'})).toBeEnabled()
+ await reload.click()
+ await expect(reload).toBeVisible()
+ await expect(updates).toHaveCount(0)
+ await page.evaluate(()=>{
+  const fixture=(window as unknown as {manualScheduleFixture:AvailabilityFollowupFixture}).manualScheduleFixture
+  fixture.revision='bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'
+  fixture.publishedLineup=null
+ })
+ await reload.click()
+ await expect(reload).toBeVisible()
+ await expect(updates).toHaveCount(0)
+ await expect(match).not.toContainText('Morgan')
+})
+
 for(const width of [320,390])test(`player reviews changed match details, court and partner before confirming at ${width}px`,async({page},info)=>{
  const match=await openPlayerAssignmentReview(page,width)
  await expect(match.getByRole('region',{name:'Your shared court',exact:true})).toContainText('Partner · Casey')
@@ -6257,7 +6437,7 @@ for(const width of [320,390])test(`player reviews changed match details, court a
  expect(await updates.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true)
  await page.screenshot({path:info.outputPath('player-match-updates.png')})
  await updates.getByRole('button',{name:'View current assignment',exact:true}).click()
- await expect(match.getByRole('heading',{name:'Published lineup',exact:true})).toBeFocused()
+ await expect(match.getByRole('heading',{name:'Your court',exact:true})).toBeFocused()
  if(width===390){
   await page.evaluate(()=>{(window as unknown as {manualScheduleFixture:{failReplies:boolean}}).manualScheduleFixture.failReplies=true})
   await match.getByRole('button',{name:'Confirm my assignment',exact:true}).click()
@@ -14365,10 +14545,9 @@ test('Match Day verifies a current doubles result once and celebrates a straight
  expect(await page.evaluate(()=>(window as unknown as typeof import('../fixtures/mobile-personal-matches')).personalMatchFixture.writtenIds)).toHaveLength(1)
 })
 
-test('Match Day opens a private substitute invitation from Updates and returns to Your court after acceptance',async({page})=>{
- test.setTimeout(45000)
+async function openSubFromUpdates(page:Page,availabilityOnly=false){
  await openCaptainAssignmentFollowups(page,390,false)
- await page.evaluate(()=>{
+ await page.evaluate(availabilityOnly=>{
   const f=window as unknown as {manualScheduleFixture:{captain:boolean};courtCheckInFixture:{enabled:boolean};dayData:unknown;
     firstPartyUpdatesFixture:{matchReminders:Record<string,unknown>[]}}
   const player='22222222-2222-4222-8222-222222222222',room='33333333-3333-4333-8333-333333333333'
@@ -14377,13 +14556,31 @@ test('Match Day opens a private substitute invitation from Updates and returns t
   f.manualScheduleFixture.captain=false
   f.courtCheckInFixture.enabled=true
   f.dayData={captain:false,draft:false,progress:[],requests:[{player,stamp:'77777777-7777-4777-8777-777777777788',pending:true,offered:true}],reserves:[]}
+  if(availabilityOnly)f.dayData={captain:false,draft:false,progress:[],requests:[],reserves:[],invitations:[{player,stamp:'77777777-7777-4777-8777-777777777788',state:'waiting',mine:true,name:null}]}
   f.firstPartyUpdatesFixture.matchReminders.push({id:'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaa12',recipient_profile_id:'11111111-1111-4111-8111-111111111111',
-   notification_type:'schedule',title:'Can you cover Court 2?',body:'Review privately.',href:'/team-room?'+params,
+   notification_type:'schedule',title:availabilityOnly?'Available to substitute?':'Can you cover Court 2?',body:'Review privately.',href:'/team-room?'+params,
    conversation_id:room,schedule_event_id:null,read_at:null,created_at:'2030-06-09T18:00:00Z'})
- })
+ },availabilityOnly)
  await page.locator('#all-team-chats').click()
  await page.getByRole('button',{name:/^Updates/}).click()
  await page.getByRole('button',{name:'Review substitution',exact:true}).click()
+}
+
+for(const answer of ['I’m available','Decline'])test('private substitute check from Updates keeps lineup unchanged · '+answer,async({page},info)=>{
+ await openSubFromUpdates(page,true)
+ const board=page.locator('.team-day')
+ await expect(board.getByText('Can you substitute?')).toBeVisible()
+ await expect(board.getByText('Accept & join lineup')).toHaveCount(0)
+ await board.locator('.md-sub-check').screenshot({path:info.outputPath('private-answer.png'),scale:'css'})
+ await board.getByRole('button',{name:answer,exact:true}).click()
+ await board.getByRole('button',{name:'Send reply',exact:true}).click()
+ await expect(board).toContainText(answer==='Decline'?'Declined · Reply sent':'Available · Reply sent')
+ await expectNoAvailabilityFollowupWrites(page)
+})
+
+test('Match Day opens a private substitute invitation from Updates and returns to Your court after acceptance',async({page})=>{
+ test.setTimeout(45000)
+ await openSubFromUpdates(page)
  const board=page.locator('.team-day')
  await expect(board.locator('article').first()).toContainText('Singles 1')
  await expect(board.getByText('Update court')).toHaveCount(0)

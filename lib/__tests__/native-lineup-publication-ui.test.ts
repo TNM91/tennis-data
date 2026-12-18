@@ -25,6 +25,26 @@ function confirmationFixture():TeamMatchReplies{
   lineupReplies:[{profileId:player,id:captain,version,choice:'confirmed'},{profileId:captain,id:player,version,choice:'confirmed'}]}
 }
 
+it('keeps court readiness captain-only and checks availability alongside confirmation',()=>{
+ const fixture=confirmationFixture()
+ const render=()=>lineupPublicationHtml(fixture,captain,true,false)
+ expect(lineupPublicationHtml(fixture,player,false,false)).not.toContain('data-court-jump')
+ expect(render()).toContain('0 of 2 courts ready')
+ expect(render()).toContain(`data-court-jump="${captain}" data-court-state="review"`)
+ expect(render()).toContain('Find replacement for Blair on Doubles 1')
+ expect(render()).not.toContain('Find replacement for Casey')
+ expect(lineupPublicationHtml(fixture,player,false,false)).not.toContain('data-ready-replace')
+ fixture.lineupRoster![1].choice='maybe'
+ expect(render()).not.toContain('data-ready-replace')
+ expect(render()).toContain('Blair · Check availability')
+ expect(render()).not.toContain('data-court-state="confirmed"')
+ fixture.lineupRoster![1].choice='in'
+ expect(render()).toContain('1 of 2 courts ready')
+ fixture.lineupReplies=undefined
+ expect(render()).toContain('data-court-state="unknown"')
+ expect(render()).not.toContain('data-court-state="confirmed"')
+})
+
 it('prioritizes an unavailable assignment over its old confirmation and attaches court context',()=>{
  const summary=lineupConfirmationSummary(confirmationFixture())
  expect(summary).toMatchObject({checked:true,confirmed:1,awaiting:1,review:1,unknown:0})

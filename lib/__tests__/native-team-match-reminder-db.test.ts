@@ -93,6 +93,9 @@ it('schedules distinct private alerts, checks live replies and expires the plan 
  try{
   const personal=readFileSync('supabase/migrations/20261218000200_personal_lineup_updates.sql','utf8')
   await db.exec(personal.slice(personal.indexOf(';')+1,personal.lastIndexOf('commit;')))
+  const tracker=readFileSync('supabase/migrations/20261218000500_revised_lineup_courts.sql','utf8')
+  await db.exec(tracker.slice(tracker.indexOf(';')+1,tracker.lastIndexOf('commit;')))
+  const revised=async()=> (await db.query<{revised_courts:number[]|null}>('select revised_courts from native_team_next_fixtures')).rows[0].revised_courts
   const configure=async(actor:string,edit:object)=>(await db.query<{v:{status:number;stamp:string}}>(
    "select team_alert_preferences($1,$2,'Aces','City','4.0',$3,$4,$5) v",[actor,room,revision,href,JSON.stringify(edit)])).rows[0].v
   const edit={stamp:null,hours:[48,24,2],changes:true}
@@ -106,6 +109,7 @@ it('schedules distinct private alerts, checks live replies and expires the plan 
   const lineup={version:lineupVersion,courts:[{format:'singles',players:[replied]}],names:{[replied]:'Casey'}}
   await db.query('update native_team_next_fixtures set published_lineup=$1',[JSON.stringify(lineup)])
   expect(await sent()).toEqual([awaiting,replied,lateReply])
+  expect(await revised()).toBeNull()
   await db.query('update native_team_next_fixtures set published_lineup=$1',[JSON.stringify({...lineup,version:id(87)})])
   expect(await sent()).toHaveLength(3)
   const updates=async(person:string)=>{
@@ -128,6 +132,7 @@ it('schedules distinct private alerts, checks live replies and expires the plan 
   expect((await updates(awaiting))[0].body).toContain('Partner: Casey · Confirmed')
   const count=(await sent()).length
   await publish({...pair,version:id(93),courts:[...pair.courts].reverse()})
+  expect(await revised()).toBeNull()
   expect(await sent()).toHaveLength(count)
   await publish({...pair,version:id(95),courts:[{format:'singles',players:[replied]},{format:'doubles',players:[lateReply,awaiting]}]})
   await db.query("update native_team_lineup_replies set lineup_version=$3,choice='needs_change' where room_id=$1 and profile_id=$2",[room,awaiting,id(95)])
@@ -139,9 +144,36 @@ it('schedules distinct private alerts, checks live replies and expires the plan 
   const removedAlerts=await updates(awaiting)
   expect(removedAlerts.some(row=>row.body.includes('no longer assigned'))).toBe(true)
   expect(removedAlerts.every(row=>!row.body.includes('Casey'))).toBe(true)
+  // Isolate the publication hook from the lineup editor's separate save/validation suite.
+  await db.exec(`create function public.save_native_team_match_plan(uuid,uuid,text,text,text,uuid,uuid,uuid,jsonb,boolean,jsonb,boolean)
+   returns jsonb language plpgsql as $$
+   begin
+    update public.native_team_next_fixtures set published_lineup=$9 where room_id=$2 and revision=$6;
+    return jsonb_build_object('status',200,'sharedLineup',$9);
+   end $$;`)
+  const once=readFileSync('supabase/migrations/20261218000400_notify_lineup_changes.sql','utf8')
+  await db.exec(once.slice(once.indexOf(';')+1,once.lastIndexOf('commit;')))
+  const notify=async(value:typeof pair)=>db.query(
+   "select publish_team_lineup_with_alerts($1,$2,'Aces','City','4.0',$3,null,$4,$5,true,null,true,$6)",
+   [captain,room,revision,value.version,JSON.stringify(value),href])
+  const recipients=async(version:string)=>(await db.query<{recipient:string}>(
+   'select recipient from private.team_alert_receipts where tag=$1 order by recipient',['change-'+version])).rows.map(r=>r.recipient)
+  await notify({...pair,version:id(96)})
+  expect(await recipients(id(96))).toEqual([awaiting,replied,lateReply])
+  await db.exec('delete from private.team_alert_plan')
+  const swap={...pair,version:id(97),courts:[pair.courts[0],{format:'doubles',players:[awaiting,muted]}]}
+  await notify(swap);await notify(swap)
+  expect(await revised()).toEqual([2])
+  expect(await recipients(swap.version)).toEqual([awaiting,replied])
+  expect(await updates(replied)).toContainEqual({body:'Aces · You’re no longer assigned to a court.',
+   href:'/team-room?'+matchReminderQuery(scope,revision,swap.version)})
+  await notify({...pair,version:id(98)})
+  expect(await recipients(id(98))).toEqual([awaiting,replied])
+  expect((await db.query('select * from private.team_alert_plan')).rows).toHaveLength(0)
   await db.query('update internal_conversation_participants set muted=true where profile_id=$1',[awaiting])
   expect(await updates(awaiting)).toEqual([])
   await db.query("update native_team_next_fixtures set revision=$1,fixture=fixture||'{\"time\":\"19:00\"}'::jsonb",[id(88)])
+  expect(await revised()).toBeNull()
   expect((await db.query('select * from private.team_alert_plan')).rows).toHaveLength(0)
   await db.exec('set local role authenticated')
   await expect(db.query('select deliver_team_match_alerts()')).rejects.toThrow(/permission denied/)
@@ -275,6 +307,7 @@ it('checks arrivals against the exact court after start, sends one private late 
 it('runs private substitution, protects court revisions and posts only reviewed winners with actual players',async()=>{
   await db.exec(readFileSync('supabase/migrations/20261110001000_native_team_result_players.sql','utf8').split('do $catalog$')[0]+'commit;')
   await db.exec(readFileSync('supabase/migrations/20261217000100_team_match_day.sql','utf8'))
+  await db.exec(readFileSync('supabase/migrations/20261218000300_private_sub_invites.sql','utf8'))
   const plan={version:lineupVersion,courts:[{format:'singles',players:[captain]},{format:'doubles',players:[awaiting,replied]}],
     names:{[captain]:'Captain',[awaiting]:'Alex',[replied]:'Casey'}}
   await db.query("update native_team_next_fixtures set lineup=$1,published_lineup=$1,revision=$2,fixture=jsonb_build_object('date',((now() at time zone 'Etc/UTC')::date)::text,'time','00:00','timeZone','Etc/UTC','opponent','Topspin Club')",[JSON.stringify(plan),revision])
@@ -284,6 +317,36 @@ it('runs private substitution, protects court revisions and posts only reviewed 
     "select native_team_match_day($1,$2,'Aces','City','4.0',true,$3,$4,$5,'/team-room?test') v",[actor,room,revision,version,JSON.stringify(change)])).rows[0].v
   const stage={kind:'stage',court:1,phase:'finished',score:'6-0, 6-1',won:true}
   const drop={kind:'withdraw',court:2,player:awaiting}
+  const check=async(actor:string,change:object)=>(await db.query<{v:{status:number;day:{invitations:{stamp:string;state:string;mine:boolean}[]}}}>(
+    "select native_team_match_day_v2($1,$2,'Aces','City','4.0',true,$3,$4,$5,'/team-room?test') v",[actor,room,revision,lineupVersion,JSON.stringify(change)])).rows[0].v
+  await db.exec('set role service_role')
+  const invite={...drop,kind:'invite',reserve:lateReply,expected:null}
+  expect((await check(replied,invite)).status).toBe(403)
+  expect((await check(captain,{...invite,reserve:blocked})).status).toBe(409)
+  const sent=await check(captain,invite)
+  expect(sent.status).toBe(200)
+  expect((await check(captain,invite)).status).toBe(409)
+  expect((await check(replied,{kind:'read'})).day.invitations).toEqual([])
+  expect((await check(lateReply,{kind:'read'})).day.invitations[0].mine).toBe(true)
+  const yes={...drop,kind:'available',expected:sent.day.invitations[0].stamp}
+  expect((await check(replied,yes)).status).toBe(403)
+  await db.exec('set role authenticated')
+  await db.query("select set_config('request.jwt.claim.sub',$1,false)",[lateReply])
+  expect((await db.query("select title from native_first_party_updates where title='Available to substitute?'")).rows).toHaveLength(1)
+  await db.exec('set role service_role')
+  expect((await check(lateReply,yes)).status).toBe(200)
+  expect((await check(lateReply,yes)).status).toBe(409)
+  const agreed=(await check(captain,{kind:'read'})).day.invitations[0]
+  expect(agreed).toMatchObject({state:'available',reserve:lateReply})
+  await db.exec('set role authenticated')
+  await db.query("select set_config('request.jwt.claim.sub',$1,false)",[captain])
+  expect((await db.query("select title from native_first_party_updates where title='Substitute replied'")).rows).toHaveLength(1)
+  await db.exec('set role service_role')
+  expect((await check(captain,{...drop,kind:'retract',expected:agreed.stamp})).day.invitations).toEqual([])
+  const nextAsk=(await check(captain,invite)).day.invitations[0]
+  expect((await check(lateReply,{...drop,kind:'unavailable',expected:nextAsk.stamp})).day.invitations[0].state).toBe('unavailable')
+  await db.exec('reset role')
+  expect((await db.query<{published_lineup:unknown}>('select published_lineup from native_team_next_fixtures')).rows[0].published_lineup).toEqual(plan)
   await db.exec('set role service_role')
   expect((await call(replied,stage)).status).toBe(403)
   expect((await call(replied,drop)).status).toBe(403)

@@ -5,7 +5,7 @@ import {ownSharedCourtHtml} from './team-match-readiness'
 import {lineupNames} from './team-match-lineup'
 
 type AssignmentStatus='review'|'awaiting'|'unknown'|'confirmed'
-export type LineupResponseView='attention'|'all'
+export type LineupResponseView='attention'|'all'|'revised'
 
 export function availableLineupReserves(courts:MatchLineupCourt[],roster:TeamLineupPlayer[]){
  const assigned=new Set(courts.flatMap(court=>court.players))
@@ -45,7 +45,7 @@ export function lineupConfirmationSummary(replies:TeamMatchReplies){
  const responses=new Map(replies.lineupReplies?.filter(reply=>reply.version===shared?.version).map(reply=>[reply.profileId,reply.choice]))
  const checked=replies.lineupRoster!==undefined&&replies.lineupReplies!==undefined
  let singles=0,doubles=0
- const rows=(shared?.courts??[]).flatMap(court=>{
+ const rows=(shared?.courts??[]).flatMap((court,index)=>{
   const label=court.format==='singles'?`Singles ${++singles}`:`Doubles ${++doubles}`
   return court.players.map(id=>{
    const player=roster.get(id),choice=responses.get(id)
@@ -53,7 +53,7 @@ export function lineupConfirmationSummary(replies:TeamMatchReplies){
     !checked?'unknown':choice==='confirmed'?'confirmed':'awaiting'
    const reason=!player?replies.rosterComplete?'No longer on roster':'Recheck this player':player.choice==='out'?'Can’t play':
     choice==='needs_change'?lineupReplyLabels.needs_change:!checked?'Recheck confirmations':choice==='confirmed'?lineupReplyLabels.confirmed:'Awaiting confirmation'
-   return {id,name:shared!.names[id],court:label,status,reason}
+   return {id,name:shared!.names[id],court:label,status,reason,revised:replies.revisedCourts?.includes(index+1)===true}
   })
  })
  const priority={review:0,awaiting:1,unknown:2,confirmed:3}
@@ -121,23 +121,68 @@ export function setLineupResponseView(host:HTMLElement,view:LineupResponseView){
  })
  const rows=host.querySelectorAll<HTMLElement>('[data-assignment-attention]')
  let visible=0
- rows.forEach(row=>{row.hidden=view==='attention'&&row.dataset.assignmentAttention!=='true';if(!row.hidden)visible++})
+ rows.forEach(row=>{row.hidden=view==='revised'?row.dataset.revised!=='true':view==='attention'&&row.dataset.assignmentAttention!=='true';if(!row.hidden)visible++})
+ const tracker=host.querySelector<HTMLElement>('[data-revised-tracker]')
+ if(tracker)tracker.hidden=view!=='revised'
  const empty=host.querySelector<HTMLElement>('[data-assignment-empty]')
  if(empty)empty.hidden=visible>0
  const note=host.querySelector<HTMLElement>('[data-assignment-view-note]')
  if(note)note.textContent=`Showing ${visible} of ${rows.length} assignments.`
 }
 
-function lineupFollowupsHtml(replies:TeamMatchReplies,owner:string,busy:boolean,view:LineupResponseView){
+export function courtReadiness(rows:ReturnType<typeof lineupAssignmentFollowups>['rows']){
+ const groups=new Map<string,typeof rows>()
+ for(const row of rows){
+  const group=groups.get(row.court)??[]
+  group.push(row)
+  groups.set(row.court,group)
+ }
+ const priority={review:0,unknown:1,awaiting:2,confirmed:3}
+ return [...groups].map(([label,players])=>{
+  const status=(row:typeof players[number]):AssignmentStatus=>row.status==='confirmed'&&row.needsAttention?'awaiting':row.status
+  const first=players.reduce((a,b)=>priority[status(a)]<=priority[status(b)]?a:b)
+  return {label,state:status(first),target:first.id,players}
+ }).sort((a,b)=>priority[a.state]-priority[b.state])
+}
+
+function courtReadinessHtml(rows:ReturnType<typeof lineupAssignmentFollowups>['rows'],busy:boolean){
+ const courts=courtReadiness(rows)
+ if(!courts.length)return ''
+ const states={review:'Needs review',unknown:'Recheck',awaiting:'Awaiting',confirmed:'Ready'}
+ const ready=courts.filter(c=>c.state==='confirmed').length
+ return `<section class="lineup-courts" aria-label="Court readiness">
+  <div><h4 tabindex="-1">${ready} of ${courts.length} ${courts.length===1?'court':'courts'} ready</h4>
+   <button type="button" class="secondary" data-refresh-courts aria-label="Refresh court readiness" hidden>Refresh</button></div>
+  <p>Ready when everyone is in and confirmed.</p>
+  ${courts.map(({label,state,target,players})=>`<div class="court-ready-group"><button type="button" class="secondary" data-court-jump="${html(target)}" data-court-state="${state}" ${busy?'disabled':''}>
+   <span><strong>${label}</strong><b>${states[state]}</b></span>
+   ${players.filter(p=>p.status!=='review'&&(state==='confirmed'||p.needsAttention)).map(p=>`<small>${html(p.name)}${state==='confirmed'?'':' · '+(p.status==='confirmed'?'Check availability':p.reason)}</small>`).join('')}
+  </button>${players.filter(p=>p.status==='review').map(p=>`<button type="button" class="secondary" data-ready-replace="${html(p.id)}" data-ready-label="${label}" aria-label="Find replacement for ${html(p.name)} on ${label}" ${busy?'disabled':''}>
+   <span>${html(p.name)}<small>${p.reason}</small></span><span aria-hidden="true">Replace ›</span></button>`).join('')}</div>`).join('')}
+ </section>`
+}
+
+function lineupFollowupsHtml(replies:TeamMatchReplies,owner:string,busy:boolean,view:LineupResponseView,privateReminders:boolean){
  const {rows,attention}=lineupAssignmentFollowups(replies)
- const shown=view==='all'?rows.length:attention
+ const revised=rows.filter(row=>row.revised)
+ const confirmed=revised.filter(row=>row.status==='confirmed').length
+ const waiting=revised.filter(row=>row.status==='awaiting'&&row.id!==owner).length
+ const shown=view==='all'?rows.length:view==='revised'?revised.length:attention
  return `<div class="team-lineup-followups" data-lineup-followups>
+  ${courtReadinessHtml(rows,busy)}
   <div class="team-lineup-response-views" role="group" aria-label="Assignment response view">
+   ${revised.length?`<button type="button" class="secondary" data-assignment-view="revised" aria-pressed="${view==='revised'}" ${busy?'disabled':''}>Revised courts · ${confirmed} of ${revised.length} confirmed</button>`:''}
    <button type="button" class="secondary" data-assignment-view="attention" aria-pressed="${view==='attention'}" ${busy?'disabled':''}>Needs attention (${attention})</button>
    <button type="button" class="secondary" data-assignment-view="all" aria-label="All assignments (${rows.length})" aria-pressed="${view==='all'}" ${busy?'disabled':''}>All (${rows.length})</button>
   </div>
   <p data-assignment-view-note aria-live="polite" aria-atomic="true">Showing ${shown} of ${rows.length} assignments.</p>
-  <ul class="team-lineup-confirmations" aria-label="Assignment responses">${rows.map(row=>`<li tabindex="-1" data-assignment-player="${html(row.id)}" data-assignment-court="${html(row.court)}" data-assignment-status="${row.status}" data-assignment-attention="${row.needsAttention}" ${view==='attention'&&!row.needsAttention?'hidden':''}><div><strong>${html(row.name)}${row.id===owner?' · You':''}</strong><span>${html(row.court)} · ${row.reason}</span><small>Availability · ${row.availability}</small></div>
+  ${revised.length?`<div data-revised-tracker ${view==='revised'?'':'hidden'}>
+   <strong>${confirmed} of ${revised.length} confirmed</strong>
+   <progress aria-label="Revised assignments confirmed" value="${confirmed}" max="${revised.length}"></progress>
+   <small>New courts and partner changes</small>
+   ${privateReminders&&waiting?`<button type="button" data-revised-reminder ${busy?'disabled':''}>Review ${waiting} ${waiting===1?'reminder':'reminders'}</button>`:''}
+  </div>`:''}
+  <ul class="team-lineup-confirmations" aria-label="Assignment responses">${rows.map(row=>`<li tabindex="-1" data-assignment-player="${html(row.id)}" data-assignment-court="${html(row.court)}" data-assignment-status="${row.status}" data-assignment-attention="${row.needsAttention}" data-revised="${row.revised}" ${(view==='revised'?!row.revised:view==='attention'&&!row.needsAttention)?'hidden':''}><div><strong>${html(row.name)}${row.id===owner?' · You':''}</strong><span>${html(row.court)} · ${row.reason}</span><small>Availability · ${row.availability}</small></div>
    ${row.status==='review'||row.needsAvailabilityReply||row.status==='awaiting'?`<div class="team-lineup-followup-actions">
     ${row.status==='review'?`<button type="button" class="secondary" data-review-lineup-player="${html(row.id)}" aria-label="Review court for ${html(row.name)}" ${busy?'disabled':''}>Review court</button>`:''}
     ${row.status==='awaiting'?row.id===owner?`<button type="button" class="secondary" data-open-own-assignment aria-label="Review your assignment" ${busy?'disabled':''}>Your court</button>`:
@@ -187,8 +232,8 @@ export function lineupPublicationHtml(replies:TeamMatchReplies|null,owner:string
   ${summary.unknown?`<p>${summary.unknown} ${summary.unknown===1?'assignment could':'assignments could'} not be checked. Reload the match before following up.</p>`:''}
   ${privateLineupNotice(replies,busy)}
   ${privateReminders&&waitingTeammates?`<button type="button" class="secondary" data-private-lineup-reminder ${busy?'disabled':''}>Review private reminders (${waitingTeammates})</button>`:''}
-  ${waitingTeammates?'<p>Draft a team-chat reminder for teammates who haven’t confirmed.</p>':''}
-  ${lineupFollowupsHtml(replies,owner,busy,responseView)}
+  ${waitingTeammates?'<p data-bulk-note>Draft a team-chat reminder for teammates who haven’t confirmed.</p>':''}
+  ${lineupFollowupsHtml(replies,owner,busy,responseView,privateReminders)}
   ${waitingTeammates?`<button type="button" class="secondary" data-draft-confirmation-reminder ${busy?'disabled':''}>Remind teammates (${waitingTeammates})</button>`:''}`:''}
   ${!captain||assigned?ownSharedCourtHtml(shared,owner,arrivalControls):''}
   ${remindedMatch?`<p>${html(remindedMatch.slot)}</p>${remindedMatch.changed

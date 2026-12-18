@@ -17,6 +17,7 @@ export type TeamMatchReplies = {
   lineupRoster?: TeamLineupPlayer[]
   savedLineup?: SavedTeamLineup
   sharedLineup?: SavedTeamLineup
+  revisedCourts?: number[]
   lineupReply?: TeamLineupReply | null
   lineupReplies?: (TeamLineupReply & { profileId: string })[]
   arrivals?: CourtCheckIns
@@ -81,6 +82,10 @@ export function readTeamMatchReplies(value: unknown, owner?: string): TeamMatchR
     lineupRoster = roster.map(({ id, name, choice }) => ({ id, name, choice }))
   }
   const savedLineup = readSavedTeamLineup(row.savedLineup)
+  const revisedCourts = row.revisedCourts
+  if (revisedCourts !== undefined && (!sharedLineup || !lineupRoster || !Array.isArray(revisedCourts) ||
+      revisedCourts.length > sharedLineup.courts.length || new Set(revisedCourts).size !== revisedCourts.length ||
+      revisedCourts.some(n => !Number.isInteger(n) || n < 1 || n > sharedLineup.courts.length))) throw Error('Invalid revised courts')
   if (row.lineupReplies !== undefined) {
     if (!sharedLineup || !Array.isArray(row.lineupReplies) || row.lineupReplies.length > 60) throw Error('Invalid lineup confirmations')
     const seen = new Set<string>()
@@ -93,5 +98,5 @@ export function readTeamMatchReplies(value: unknown, owner?: string): TeamMatchR
     })
   }
   return { own, team, awaiting: row.awaiting, awaitingTeammates, rosterComplete: row.rosterComplete,
-    ...publication, ...(lineupRoster ? { lineupRoster } : {}), ...(savedLineup ? { savedLineup } : {}) }
+    ...publication, ...(revisedCourts ? {revisedCourts} : {}), ...(lineupRoster ? { lineupRoster } : {}), ...(savedLineup ? { savedLineup } : {}) }
 }

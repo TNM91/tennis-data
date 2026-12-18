@@ -58,8 +58,8 @@ export function playerAssignmentUpdateHtml(update:PlayerAssignmentUpdate,time:(m
  const rows=playerAssignmentChanges(update,time)
  const newVersion=update.before.version!==update.after.version
  return `<section class="team-assignment-updates" aria-label="Match updates"><h3 tabindex="-1">Review match updates</h3>
-  <p>${rows.length?'Changed since you last checked this match.':newVersion?'Your captain published a new lineup. Your court and partner are unchanged.':'The match or your response was updated. Your court and partner are unchanged.'}</p>
+  ${rows.length?'':`<p>${newVersion?'Your captain published a new lineup. Your court and partner are unchanged.':'The match or your response was updated. Your court and partner are unchanged.'}</p>`}
   ${rows.length?`<ul>${rows.map(row=>`<li><strong>${html(row.label)}</strong><span>Before · ${html(row.before)}</span><span>Now · ${html(row.after)}</span></li>`).join('')}</ul>`:''}
-  ${update.after.match?'<p>Check the current details before responding. Nothing is confirmed automatically.</p>':''}
+  ${update.after.match&&update.after.court&&update.after.response==='Not confirmed'?'<p>Review your court before confirming.</p>':''}
   ${showAssignment&&update.after.match&&update.after.court?'<button type="button" class="secondary" data-readiness-action="publication">View current assignment<span aria-hidden="true">›</span></button>':''}</section>`
 }

@@ -7,7 +7,7 @@ import {courtLabels,lineupNames} from './team-match-lineup'
 import {availableLineupReserves} from './team-lineup-publication'
 import {lineupSwapContext} from './team-lineup-swap'
 
-export type LineupReplacementTarget={court:number;slot:number;player:string;preview?:string}
+export type LineupReplacementTarget={court:number;slot:number;player:string;preview?:string;accepted?:{stamp:string;version:string}}
 
 export function lineupReplacementTarget(courts:MatchLineupCourt[],court:number,slot:number):LineupReplacementTarget|null{
  if(!Number.isInteger(court)||!Number.isInteger(slot)||court<0||slot<0||!courts[court]||slot>=courts[court].players.length)return null
@@ -33,7 +33,7 @@ export function replaceLineupPlayer(courts:MatchLineupCourt[],roster:TeamLineupP
  return next
 }
 
-export function lineupReplacementHtml(courts:MatchLineupCourt[],roster:TeamLineupPlayer[],target:LineupReplacementTarget,complete:boolean,history?:TeamResults,fixtureId?:string){
+export function lineupReplacementHtml(courts:MatchLineupCourt[],roster:TeamLineupPlayer[],target:LineupReplacementTarget,complete:boolean,history?:TeamResults,fixtureId?:string,canInvite=false){
  const context=lineupReplacementContext(courts,roster,target)
  if(!context)return ''
  const unavailable=[target.player,...roster.filter(p=>p.choice==='out').map(p=>p.id)]
@@ -52,6 +52,10 @@ export function lineupReplacementHtml(courts:MatchLineupCourt[],roster:TeamLineu
    <dl>${side('Current',current)}${side('Proposed',proposed)}</dl>
    ${history?.more?'<small>Recent team results only</small>':''}
    <div class="replacement-scope">Only this spot changes. Your team sees the change after you publish.</div>
+   ${canInvite?`<details class="sub-check"><summary>Ask ${html(proposed.name)} privately</summary>
+    <p>Check availability for ${context.label}. A yes leaves the lineup unchanged until you publish.</p>
+    <button type="button" class="secondary" data-invite-reserve>Send private invitation</button>
+    <p aria-live="polite" tabindex="-1" data-invite-status></p></details>`:''}
    <button type="button" data-apply-replacement>Apply to draft</button>
    <button type="button" class="secondary" data-back-replacement>Back to players</button>
   </section>`

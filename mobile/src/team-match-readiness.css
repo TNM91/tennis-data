@@ -61,14 +61,15 @@
 .team-own-availability-step{border-block:1px solid var(--premium-line);padding-block:4px 12px;margin-block:12px}
 .team-next-match-dialog .team-own-availability-step button.secondary{display:flex;align-items:center;justify-content:space-between;gap:12px;min-block-size:48px;margin:0;padding:12px;text-align:start;font-size:.8125rem;background:var(--premium-court-inlay);border-color:var(--premium-line)}
 .team-own-availability-step button>span{color:var(--premium-ice);flex:none}
-.team-next-match-dialog .team-assignment-updates{min-inline-size:0;padding:14px;margin-block:14px;border:1px solid var(--premium-line);border-radius:var(--premium-control-radius);background:var(--premium-inset);overflow-wrap:anywhere;box-shadow:none}
+.team-next-match-dialog .team-assignment-updates{min-inline-size:0;padding:16px;margin-block:14px;border:1px solid var(--premium-line);border-radius:18px;background:linear-gradient(135deg,#153561,#0b203c 58%,#091a32);overflow-wrap:anywhere;box-shadow:inset 0 1px #ffffff0d}
 .team-next-match-dialog .team-assignment-updates h3{font-size:1rem;line-height:1.4;color:var(--premium-white);margin:0}
 .team-next-match-dialog .team-assignment-updates p{font-size:.8125rem;line-height:1.5;color:var(--premium-copy)}
 .team-assignment-updates ul{list-style:none;padding:0;margin:12px 0;display:grid;gap:10px}
 .team-assignment-updates li{display:grid;gap:4px;min-inline-size:0;padding-block-start:10px;border-block-start:1px solid var(--premium-line);font-size:.8125rem;line-height:1.5}
-.team-assignment-updates li>strong{color:var(--premium-white)}
+.team-assignment-updates li>strong{color:var(--premium-ice);font-size:.75rem;letter-spacing:.09em;text-transform:uppercase}
 .team-assignment-updates li>span{color:var(--premium-copy)}
-.team-assignment-updates li>span:last-child{color:var(--premium-ice)}
+.team-assignment-updates li>span:last-child{display:flex;align-items:baseline;gap:.55rem;color:var(--premium-white);font-size:1.0625rem;font-weight:700}
+.team-assignment-updates li>span:last-child::before{content:"";flex:none;width:.52rem;height:.52rem;border-radius:50%;background:var(--premium-lime);box-shadow:0 0 10px #b8ed4338}
 .team-next-match-dialog .team-assignment-updates button.secondary{display:flex;align-items:center;justify-content:space-between;gap:12px;min-block-size:48px;padding:12px;text-align:start;font-size:.8125rem;background:var(--premium-court-inlay);border-color:var(--premium-line)}
 .team-assignment-updates button>span{color:var(--premium-ice);flex:none}
 .team-next-match-dialog .team-lineup-reserves p{margin:8px 0 0}

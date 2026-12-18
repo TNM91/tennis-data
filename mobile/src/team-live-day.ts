@@ -10,9 +10,11 @@ import {courtLabels} from './team-match-lineup'
 import {firstPartyTeamRooms,matchesTeamReleaseScope} from './first-party-team-transport'
 import type {TeamMatchRoom} from './team-room-data'
 import {html} from './html'
+import {formatCalendarDay} from '../../lib/calendar-date'
+import {nextMatchTime} from './team-match-time'
 import './team-match-day.css'
 
-async function request(client:SupabaseClient,owner:string,room:TeamMatchRoom,snapshot:CourtCheckInSnapshot,change:DayAction,active:()=>boolean){
+export async function requestMatchDay(client:SupabaseClient,owner:string,room:TeamMatchRoom,snapshot:{revision:string;lineup:{version:string}},change:DayAction,active:()=>boolean){
  const {data,error}=await client.auth.getSession()
  if(error||data.session?.user.id!==owner||!active())throw Error()
  const {teamName,leagueName,flight}=room
@@ -32,7 +34,7 @@ async function request(client:SupabaseClient,owner:string,room:TeamMatchRoom,sna
 }
 
 export function mountMatchDay(host:HTMLElement,client:SupabaseClient,owner:string,room:TeamMatchRoom,snap:CourtCheckInSnapshot,
- current:()=>boolean,back:()=>void,results:(()=>void)|undefined,loadHistory:()=>Promise<TeamResults>,target?:string,courtPlayer=target){
+ current:()=>boolean,back:()=>void,results:(()=>void)|undefined,loadHistory:()=>Promise<TeamResults>,target?:string,courtPlayer=target,review?:(player:string,reserve:string,stamp:string)=>void){
  const {lineup,match}=snap,labels=courtLabels(lineup.courts)
  let history:TeamResults|undefined,triedHistory=false
  let day:MatchDay|undefined,busy=false,closed=false,notice='',timer=0,budget=10
@@ -63,7 +65,7 @@ export function mountMatchDay(host:HTMLElement,client:SupabaseClient,owner:strin
   if(!quiet&&state)state.textContent=change.kind==='read'?'Loading Match Day…':'Saving…'
   if(!quiet)host.querySelectorAll<HTMLButtonElement>('button').forEach(b=>b.disabled=true)
   try{
-   const result=await request(client,owner,room,snap,change,active)
+   const result=await requestMatchDay(client,owner,room,snap,change,active)
    if(!active())return
    if(change.kind!=='read'&&!result.conflict)void Haptics.notification({type:NotificationType.Success}).catch(()=>{})
    if(result.accepted){back();return}
@@ -91,7 +93,9 @@ export function mountMatchDay(host:HTMLElement,client:SupabaseClient,owner:strin
     }
     notice=change.kind==='withdraw'?'Marked Out · Your captain can find cover.':change.kind==='return'?'You’re back in the lineup.':change.kind==='offer'?'Private request sent.':
      change.kind==='decline'?'Request declined.':change.kind==='cancel'?'Request cancelled.':change.kind==='stage'?'Court updated.':
-     target&&!day.requests.some(r=>r.player===target)?'This request is no longer active.':''
+     change.kind==='available'?'Your captain has your reply. Wait for the published lineup.':
+     change.kind==='unavailable'?'You declined privately.':change.kind==='retract'?'Invitation closed.':
+     target&&!day.requests.some(r=>r.player===target)&&!day.invitations?.some(r=>r.player===target)?'This request is no longer active.':''
     schedule()
    }
   }catch{
@@ -119,7 +123,19 @@ export function mountMatchDay(host:HTMLElement,client:SupabaseClient,owner:strin
   const rows=lineup.courts.map(({players},i)=>{
    const n=i+1,record=day!.progress.find(p=>p.court===n),phase=record?.phase
    const requests=day!.requests.filter(r=>players.includes(r.player))
-   const relevant=players.includes(owner)||requests.some(r=>r.offered)
+   const invitations=day!.invitations?.filter(r=>players.includes(r.player))??[]
+   const relevant=players.includes(owner)||requests.some(r=>r.offered)||invitations.length>0
+   const checks=invitations.map(r=>{
+    const state=r.state==='waiting'?'Awaiting reply':r.state==='available'?'Available':'Declined'
+    const action='/'+n+'/'+r.player
+    return `<div class="md-cover md-sub-check"><strong>${r.mine?'Can you substitute?':html(r.name??'Teammate')+' · '+state}</strong>
+     ${r.mine?`<p>${html(formatCalendarDay(match.date,false))} · ${html(nextMatchTime(match)||'Time to be confirmed')}<br>${html(match.facility||'Venue to be confirmed')}</p>`:''}
+     <p>${r.mine?(r.state==='waiting'?'Your reply is private. The captain still needs to publish the change.':state+' · Reply sent to your captain.'):
+      'For '+html(lineup.names[r.player])+'. '+(r.state==='available'?'Review the change before publishing.':'The lineup hasn’t changed.')}</p>
+     ${r.mine&&r.state==='waiting'?btn('available'+action,'I’m available',true)+btn('unavailable'+action,'Decline'):''}
+     ${cap&&!r.mine&&review&&r.state==='available'&&r.reserve?btn('review'+action,'Review replacement',true):''}
+     ${cap&&!r.mine?btn('retract'+action,r.state==='waiting'?'Cancel invitation':'Close invitation'):''}</div>`
+   }).join('')
    const problem=!!requests.length
    const controls=players.map(player=>{
     const r=requests.find(row=>row.player===player)
@@ -136,7 +152,7 @@ export function mountMatchDay(host:HTMLElement,client:SupabaseClient,owner:strin
    return {order:problem?0:relevant?1:phase==='finished'?3:2,markup:`<article data-phase="${phase??'waiting'}" tabindex="-1" ${courtPlayer&&players.includes(courtPlayer)?'data-focus-court':''}>
     <header><strong>${labels[i]}</strong><span>${problem?'Cover needed':phase?phases[phase]:'Not started'}</span></header>
     <p>${players.filter(id=>!requests.some(r=>r.player===id&&!r.offered)).map(id=>html(id===owner?'You':lineup.names[id])).join(' &amp; ')}</p>
-    ${record?.score?`<b>${record.won?'Won':'Lost'} · ${html(record.score)}</b>`:''}${controls}
+    ${record?.score?`<b>${record.won?'Won':'Lost'} · ${html(record.score)}</b>`:''}${checks}${controls}
     ${cap&&problem?btn('defaultLoss/'+n,'Default this court'):''}
     ${cap&&!problem?`<details><summary>${record?.score?'Correct court':'Update court'}</summary>
       <div class="md-actions">${(['ready','warming','playing'] as const).filter(s=>s!==phase).map(s=>btn(s+'/'+n,phases[s])).join('')}</div>
@@ -188,6 +204,15 @@ export function mountMatchDay(host:HTMLElement,client:SupabaseClient,owner:strin
    const change:DayAction={kind:'stage' as const,court,expected,phase:kind}
    if(day.progress.find(p=>p.court===court)?.score)ask('Reopen court','This removes the final score for '+label+'.',change)
    else void sync(change)
+   return
+  }
+  const invitation=day.invitations?.find(m=>m.player===player)
+  if(kind==='review'&&day.captain&&invitation?.state==='available'&&invitation.reserve&&!invitation.mine){
+   review?.(player,invitation.reserve,invitation.stamp);return
+  }
+  if(invitation&&(kind==='available'||kind==='unavailable'||kind==='retract')){
+   ask(kind==='retract'?'Close request':'Send reply',label+' · '+(kind==='available'?'You’re available. Your captain makes the final change.':kind==='unavailable'?'Decline privately.':'Remove this invitation without changing the lineup.'),
+    {kind,court,player,expected:invitation.stamp})
    return
   }
   const r=day.requests.find(m=>m.player===player)

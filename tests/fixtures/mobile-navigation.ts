@@ -764,6 +764,8 @@ window.fetch=async(input,init)=>{
     const {revision,lineupVersion,change}=action
     const f=window as unknown as {dayData:import('../../lib/team-match-day').MatchDay}
     const day=f.dayData
+    if(change.kind==='invite')day.invitations=[{player:change.player,stamp:crypto.randomUUID(),mine:false,state:'waiting',name:'Morgan'}]
+    if((change.kind==='available'||change.kind==='unavailable')&&day.invitations?.[0])day.invitations[0].state=change.kind
     if(change.kind==='stage')day.progress=[...day.progress.filter(p=>p.court!==change.court),{...change,stamp:crypto.randomUUID(),won:change.score?true:null}]
     if(change.kind==='offer')Object.assign(day.requests[0],{pending:true,name:'Morgan'})
     if(change.kind==='accept'){
@@ -792,6 +794,7 @@ window.fetch=async(input,init)=>{
     if(!fixture.captain||owner!==navigationOwner||action.roomId!==chatRoomId)return Response.json({ok:false},{status:403})
     if(!fixture.nextMatch||action.revision!==fixture.revision)return Response.json({ok:false},{status:409})
     fixture.lineupWrites.push(action.version)
+    Reflect.set(window,'notifyOnPublish',action.notifyChanges===true)
     if(fixture.holdNextLineupSave){fixture.holdNextLineupSave=false;await new Promise<void>(resolve=>{fixture.releaseNextLineupSave=resolve})}
     if(action.version!==fixture.savedLineup?.version){
      const before=manualPublishedLineup()
@@ -973,7 +976,7 @@ window.fetch=async(input,init)=>{
    return Response.json({...base,roomId:chatRoomId,revision:fixture.revision,replies:{own:fixture.reply,
     ...(shared?{sharedLineup:shared,...(courtCheckInFixture.enabled&&url.searchParams.has('arrivals')?{arrivals:manualArrivals(owner)}:{})}:{}),lineupReply:fixture.lineupReplies[owner]??null,
     ...(fixture.captain&&owner===navigationOwner?{team:teamReplies,awaiting,awaitingTeammates:awaiting.length,rosterComplete:fixture.rosterComplete,lineupRoster,
-     savedLineup:fixture.savedLineup,...(shared?{lineupReplies:Object.entries(fixture.lineupReplies).map(([profileId,reply])=>({...reply,profileId}))}:{})}:{})}})
+     savedLineup:fixture.savedLineup,...(shared?{revisedCourts:Reflect.get(fixture,'revisedCourts'),lineupReplies:Object.entries(fixture.lineupReplies).map(([profileId,reply])=>({...reply,profileId}))}:{})}:{})}})
   }
   if(op==='next-match'){
    manualScheduleFixture.matchReads.schedule++

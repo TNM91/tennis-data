@@ -5,7 +5,7 @@ import {readTacticalBoardReference, type TacticalBoardReference} from './tactica
 export const maxTeamLineupCourts = 30
 export type MatchLineupCourt = { format: 'singles' | 'doubles'; players: string[] }
 export type SavedTeamLineup = { version: string; courts: MatchLineupCourt[]; names: Record<string, string>; tactics?: SharedTacticsBoard }
-export type TeamLineupChange = { revision: string; version: string; expected: string | null; courts: MatchLineupCourt[]; tactics?: TacticalBoardReference | null; publish?: boolean }
+export type TeamLineupChange = { revision: string; version: string; expected: string | null; courts: MatchLineupCourt[]; tactics?: TacticalBoardReference | null; publish?: boolean; notifyChanges?: true }
 export const lineupReplyLabels = { confirmed: 'Confirmed', needs_change: 'Needs a change' } as const
 export type LineupReplyChoice = keyof typeof lineupReplyLabels
 export type TeamLineupReply = { id: string; version: string; choice: LineupReplyChoice }
@@ -45,10 +45,12 @@ function readCourts(value: unknown): MatchLineupCourt[] | null {
 export function readTeamLineupChange(row: Record<string, unknown>): TeamLineupChange | null {
   const { revision, version, expected } = row
   const courts = readCourts(row.courts)
+  if (row.notifyChanges !== undefined && (row.notifyChanges !== true || row.publish !== true)) return null
   if (!fixtureId(revision) || !fixtureId(version) || (expected !== null && !fixtureId(expected)) ||
       version === expected || !courts || row.publish !== undefined && typeof row.publish !== 'boolean') return null
   try {
     return { revision, version, expected, courts,
+      ...(row.notifyChanges === true ? {notifyChanges:true as const} : {}),
       ...(row.tactics === undefined ? {} : {tactics: row.tactics === null ? null : readTacticalBoardReference(row.tactics)}),
       ...(row.publish === undefined ? {} : {publish: row.publish as boolean}) }
   } catch { return null }

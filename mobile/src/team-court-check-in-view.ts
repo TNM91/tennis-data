@@ -8,6 +8,7 @@ import {kickoff,matchPass,readiness} from './team-day-insights'
 import {courtLabels} from './team-match-lineup'
 import type {TeamMatchReplies} from '../../lib/team-match-replies-contract'
 import {courtArrivalLabels,isCourtArrival,type CourtCheckInChange,type CourtCheckInSnapshot,type CourtCheckInTarget} from '../../lib/native-team-court-check-in'
+import {openTeamNextMatch} from './team-next-match-view'
 import {mountMatchDay} from './team-live-day'
 import {captainHistoryLoader} from './team-results-view'
 import {html} from './html'
@@ -24,6 +25,7 @@ export function openTeamCourtCheckIn(client:SupabaseClient,owner:string,room:Tea
   if(label&&snapshot&&active())label.textContent=kickoff(snapshot.match)
  },30000)
  let tactics:ReturnType<typeof openSharedTactics>|undefined
+ let editor:ReturnType<typeof openTeamNextMatch>|undefined
  let live:ReturnType<typeof mountMatchDay>|undefined
  const dialog=document.createElement('dialog')
  dialog.className='team-invite-dialog team-next-match-dialog team-match-planning-sheet'
@@ -33,8 +35,8 @@ export function openTeamCourtCheckIn(client:SupabaseClient,owner:string,room:Tea
  let closed=false,busy=false,hidden=false,notice=''
  const active=()=>!closed&&current()
  let loadHistory=captainHistoryLoader(client,owner,room,active)
- const dispose=()=>{clearInterval(tick);tactics?.dispose();live?.dispose();closed=true;document.removeEventListener('visibilitychange',visibility);dialog.remove()}
- const close=()=>{if(tactics?.isOpen()){tactics.dispose();return}if(busy||live?.busy())return;dispose();onClose()}
+ const dispose=()=>{clearInterval(tick);editor?.dispose();tactics?.dispose();live?.dispose();closed=true;document.removeEventListener('visibilitychange',visibility);dialog.remove()}
+ const close=()=>{if(editor?.isOpen()){editor.close();return}if(tactics?.isOpen()){tactics.dispose();return}if(busy||live?.busy())return;dispose();onClose()}
  const focus=(selector:string)=>dialog.querySelector<HTMLElement>(selector)?.focus({preventScroll:true})
  const focusResult=()=>{
   if(target&&snapshot?.arrivals.team&&focusCourtCheckIn(dialog,target.player))return
@@ -95,12 +97,18 @@ export function openTeamCourtCheckIn(client:SupabaseClient,owner:string,room:Tea
   dialog.scrollTop=0
   live=mountMatchDay(host,client,owner,room,saved,active,()=>{
    live?.dispose();live=undefined;target=undefined;void load()
-  },results?()=>{dispose();onClose();results(saved.revision)}:undefined,loadHistory,target?.cover?target.player:undefined,courtPlayer??target?.player)
+  },results?()=>{dispose();onClose();results(saved.revision)}:undefined,loadHistory,target?.cover?target.player:undefined,courtPlayer??target?.player,(player,reserve,stamp)=>{
+   if(editor||!active())return
+   live?.dispose();live=undefined
+   editor=openTeamNextMatch(client,owner,{...room,canScheduleMatch:true},active,()=>{
+    editor=undefined;target=undefined;void load()
+   },()=>false,{subReview:{revision:saved.revision,version:saved.lineup.version,player,reserve,stamp}})
+  })
  }
  function visibility(){
   if(!active())return
   if(document.visibilityState!=='visible'){hidden=true;return}
-  if(live||tactics?.isOpen())return
+  if(editor||live||tactics?.isOpen())return
   if(hidden){hidden=false;if(!busy)void load()}
  }
  function render(){
