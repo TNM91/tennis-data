@@ -5693,13 +5693,20 @@ body.native-chat-conversation .chat-room-options-panel {
    #031427 var(--header-scene) right center / contain no-repeat;
  }
  body[data-screen="teams"] .chats-organized-heading { --header-scene:url("./brand/tennis/chats-v2.webp"); }
+ /* Reserve the right third for the ball, even with wider system fonts. */
+ body[data-screen="teams"] .chats-organized-heading .chats-compose-actions {
+  display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);
+  inline-size:min(66%,12rem);align-items:stretch;
+ }
+ body[data-screen="teams"] .chats-organized-heading .chats-compose-actions button {
+  min-inline-size:0;padding-inline:4px;justify-content:center;gap:4px;
+ }
  body[data-screen="teams"] .chats-organized-heading h1,
  body[data-screen="more"] .app-hub-heading-compact h1 { font-size:clamp(1.5rem,8.5vw,2.4rem); }
  @media (max-width:374px) {
   body[data-screen="teams"] .chats-organized-heading {
    padding-inline:12px;background-position:center,right top;background-size:auto,94% auto;
   }
-  body[data-screen="teams"] .chats-compose-actions button { padding-inline:8px; }
  }
 }
 

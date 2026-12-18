@@ -14486,7 +14486,8 @@ for(const width of [320,390])test('Daylight artwork fits each tennis destination
   await expect(panel).toBeVisible()
   const file=name+(['leagues','tournaments','training','coach'].includes(name)?'-v3.webp':'-v2.webp')
   if(name==='leagues'){
-   expect(await panel.locator('.competition-directory-heading').evaluate(el=>getComputedStyle(el,'::before').backgroundImage)).toContain('/brand/tennis/'+file)
+   // The directory replaces its loading heading when the league list arrives.
+   await expect.poll(()=>panel.locator('.competition-directory-heading').evaluate(el=>getComputedStyle(el,'::before').backgroundImage)).toContain('/brand/tennis/'+file)
   }else await expect(panel).toHaveCSS('background-image',new RegExp('/brand/tennis/'+file))
   expect(await panel.evaluate(async(el,key)=>{
    const image=new Image()
