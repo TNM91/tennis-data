@@ -13,7 +13,8 @@ import websiteUi from '../generated/website-ui.json'
 import type { PostedCourtScorecard } from '../../lib/native-court-result-contract'
 import { inferTiqBestOfThreeWinner } from '../../lib/tiq-scoring'
 import { isTeamResultScorecardKey, type TeamCourtScorecard } from '../../lib/team-results-contract'
-import { courtFeedbackKeys, latestScorecardDate, loadCalendarScorecard, loadPersonalMatches, loadSavedTeamScores, MatchChanged, personalMatchDraft, personalMatchFeedbackDraft,
+import { shareVictory, victoryCard } from './victory-card'
+import { courtFeedbackKeys, latestScorecardDate, loadCalendarScorecard, loadPersonalMatches, loadVictoryScorecard, loadSavedTeamScores, MatchChanged, personalMatchDraft, personalMatchFeedbackDraft,
   removePersonalMatch, savePersonalMatch, teamScoreDiffers, type CalendarScorecardSeed, type CourtFeedback, type PersonalMatch,
   type PersonalMatchDraft, type TeamScore } from './personal-match-data'
 
@@ -131,7 +132,7 @@ type PersonalMatchLogOptions = {
   requestNavigation?: (action:()=>void) => void
   scoreReviewShortcut?: HTMLElement
   onRecentScorecards?: (scorecards: readonly Pick<PersonalMatch, 'format' | 'outcome'>[]) => void
-  openPractice: (match: PersonalMatch, current: () => boolean) => void
+  openPractice: (match: PersonalMatch, current: () => boolean, results: Pick<PersonalMatch,'match_date'|'outcome'>[]) => void
   openRematchInvite: (source: {hitId?: string; clubId?: string}, trigger: HTMLButtonElement, current: () => boolean) => void
 }
 
@@ -320,10 +321,14 @@ export function mountPersonalMatchLog(host: HTMLElement, client: SupabaseClient,
     paintTeamScoreStatus()
   }
 
-  function paintHistory() {
+  function loadedScorecards(personal = matches) {
     const linked = new Set(posted.map(card => card.calendar_match_id))
-    const scorecards: LogScorecard[] = [...posted, ...matches.filter(card => !card.calendar_match_id || !linked.has(card.calendar_match_id))]
+    return [...posted, ...personal.filter(card => !card.calendar_match_id || !linked.has(card.calendar_match_id))]
       .sort((a, b) => b.match_date.localeCompare(a.match_date))
+  }
+
+  function paintHistory() {
+    const scorecards = loadedScorecards()
     mountPersonalRecentForm(formHost, scorecards, active, openScorecard)
     onRecentScorecards?.(scorecards.slice(0, 5))
     searchBox.hidden = !scorecards.length
@@ -467,12 +472,55 @@ export function mountPersonalMatchLog(host: HTMLElement, client: SupabaseClient,
       ${club || match.chat_hit_id ? `<div class="lab-rematch-actions" role="group" aria-label="Play again">
         <button type="button" class="secondary" data-plan-rematch aria-haspopup="dialog">Plan another hit</button>${logRematch}
       </div>` : logRematch}
+      ${match.outcome==='Won'&&!postedScore&&/^[\d\s(),\[\]–-]{1,40}$/.test(match.score)?`
+       <details data-win><summary>Share a win</summary>
+        <div data-win-preview></div><p role="status">Preparing your graphic…</p>
+        <button type="button" hidden>Share win graphic</button>
+       </details>`:''}
       ${scorecardCopyControls}
       <button type="button" class="secondary" data-edit-match>Edit scorecard</button>
       <button type="button" class="secondary" data-remove-match>Remove scorecard</button>
       <button type="button" class="secondary" data-close-scorecard>Back to match log</button>
     </article>`
     bindScorecardActions(match)
+    const win=editor.querySelector<HTMLDetailsElement>('[data-win]')
+    if(win){
+      const current=()=>active()&&win.isConnected&&win.open
+      const button=win.querySelector('button')!
+      const status=win.querySelector('p')!
+      const slot=win.querySelector<HTMLElement>('[data-win-preview]')!
+      let pending=false
+      win.ontoggle=async()=>{
+        if(!current()||pending||slot.childElementCount)return
+        pending=true
+        try{
+          const card=await victoryCard(match)
+          if(!current())return
+          slot.append(card)
+          status.textContent='Only the graphic is shared. Names and location stay private.'
+          button.hidden=false
+          button.onclick=async()=>{
+            if(!current()||button.disabled)return
+            button.disabled=true
+            try{
+              const fresh=await loadVictoryScorecard(client,owner,match.id,current)
+              if(!current())return
+              if(!fresh||fresh.revision!==match.revision||fresh.outcome!=='Won'||fresh.score!==match.score||
+                fresh.format!==match.format||fresh.match_date!==match.match_date){
+                win.ontoggle=null
+                card.remove()
+                button.hidden=true
+                status.textContent='Scorecard changed. Reopen it from your match log.'
+                return
+              }
+              await shareVictory(owner,current,card)
+            }catch{if(current())status.textContent='Couldn’t confirm or share your win. Try again.'}
+            finally{button.disabled=false}
+          }
+        }catch{if(current())status.textContent='Graphic unavailable. Reopen to retry.'}
+        finally{pending=false}
+      }
+    }
     const choice=editor.querySelector<HTMLSelectElement>('[data-drill-choice]')
     if(choice)choice.onchange=()=>{
       editor.querySelector('[data-drill-tip]')!.textContent=['','Second serve ladder · Hit 10 serves from each side. Aim for 7 in before adding pace.','Return through the middle · Take 10 serves on each side. Land 6 past the service line.','Deep crosscourt · Rally 8 balls beyond the service line, then switch diagonals. Repeat 3 times.','First volley · Split as your partner feeds. Block 8 of 12 volleys deep through the middle.'][choice.selectedIndex]??''
@@ -482,7 +530,11 @@ export function mountPersonalMatchLog(host: HTMLElement, client: SupabaseClient,
       const currentScorecard = () => active() && practice.isConnected
       if (!currentScorecard() || writing) return
       practice.focus({preventScroll:true})
-      openPractice(match, currentScorecard)
+      // A just-saved result can open before the history refresh finishes.
+      const results = loadedScorecards([match, ...matches.filter(row => row.id !== match.id)])
+        .filter(row => row.format === match.format && row.match_date <= match.match_date)
+        .map(({match_date,outcome}) => ({match_date,outcome}))
+      openPractice(match, currentScorecard, results)
     }
     const review = editor.querySelector<HTMLButtonElement>('[data-review-team-score]')
     if (review && postedScore) review.onclick = () => showEditor(match, { teamScore: postedScore })

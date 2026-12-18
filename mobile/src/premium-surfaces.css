@@ -1229,6 +1229,24 @@ dialog.roster-player-dialog:has(>[data-roster-player]) {
 }
 .training-drill-overview .stat-eyebrow { color:var(--premium-lime);font-size:.6875rem; }
 .training-scorecard-source { margin:6px 0;color:var(--premium-ice);font-size:.8125rem;line-height:1.4; }
+.match-pick {
+ display:grid;gap:10px;padding:16px;margin:12px 0 18px;border:1px solid #4066a0;border-radius:20px;
+ background:radial-gradient(ellipse at top right,#214987,transparent 68%),#0c203d;
+ overflow-wrap:anywhere;
+}
+.match-pick > strong {color:#c1f85b;font-size:.76rem;letter-spacing:.08em;text-transform:uppercase}
+.match-pick h2 {margin:0;font-size:1.16rem;line-height:1.25}
+.match-pick p {margin:0;color:#d6e5fc;line-height:1.45;font-size:.92rem}
+.match-pick .match-pick-cue {padding-inline-start:10px;border-inline-start:2px solid #80cbff}
+.match-pick-cue b {display:block;color:#95d6ff}
+.match-pick button {margin:0;min-height:44px}
+.match-pick [data-match-form] {margin:0;padding:0;background:none;border:0;border-top:1px solid #41618a;border-radius:0;color:#c7dcfa;font-size:.84rem;line-height:1.45}
+.match-pick [data-match-form] summary {padding:12px 0;min-height:44px;color:#9ad9ff;font-weight:700;cursor:pointer}
+.match-pick [data-form-summary] {white-space:normal}
+.match-form-record {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,108px),1fr));gap:10px;margin:12px 0}
+.match-form-record span {display:grid;align-content:space-between;gap:4px}
+.match-form-record b {font-size:1.06rem;font-variant-numeric:tabular-nums;color:#fff}
+.match-form-record span:last-child b {color:#c1f85b}
 .training-scorecard-target,.training-scorecard-coach {
  margin-block:12px;padding:12px 14px;border:1px solid var(--premium-line);
  border-radius:var(--premium-control-radius);background:var(--premium-inset);
@@ -5871,6 +5889,16 @@ body[data-screen] .app-court-backdrop{opacity:.14}
 .training-progress-screen .practice-pulse button[data-card] { margin:12px 0 0;width:100%;min-height:46px;white-space:normal;font-size:.875rem;background:#173864;color:#fff;border:1px solid #5589da; }
 
 .lab-trophy-case [data-season-recap] { min-width:0;overflow-wrap:anywhere; }
+[data-player-profile-card] {min-width:0;overflow-wrap:anywhere}
+[data-player-profile-card] button {width:100%;margin:8px 0;min-height:46px}
+[data-player-profile-card] canvas {display:block;width:min(100%,360px);height:auto;margin:8px auto 16px}
+[data-player-profile-card] fieldset {border:0;padding:0;margin:0;min-width:0}
+[data-player-profile-card] legend {font-weight:750}
+[data-player-profile-card] label {display:grid;gap:6px;margin-top:12px;color:var(--premium-copy);font-size:.9rem}
+[data-player-profile-card] :is(input[type=text],select) {min-width:0;width:100%;min-height:46px;font-size:1rem;text-overflow:ellipsis}
+[data-player-profile-card] label.player-card-choice {display:flex;align-items:center;gap:10px;min-height:44px;margin-top:4px}
+[data-player-profile-card] input[type=checkbox] {flex:none;width:22px;height:22px;min-height:0;accent-color:var(--premium-lime)}
+[data-player-profile-card] p {color:var(--premium-copy);font-size:.875rem;line-height:1.45}
 .lab-trophy-case [data-recap-period] { position:relative;margin:4px 0 16px; }
 .lab-trophy-case [data-goal-picker] { display:block;position:relative;margin-top:6px; }
 .lab-trophy-case [data-goal-picker]::after,
@@ -6002,6 +6030,38 @@ body[data-screen] .app-court-backdrop{opacity:.14}
 .training-progress-screen .court-star :is(button,p,strong) { grid-column:1/-1;margin:0; }
 .training-progress-screen .court-star p { color:var(--premium-copy);font-size:.9rem;line-height:1.45; }
 .court-star strong { color:var(--premium-lime);font-size:.875rem; }
+.court-star-summary { display:grid;grid-template-columns:44px minmax(0,1fr);align-items:center;gap:12px;margin:18px 0 8px;padding:12px 0;overflow-wrap:anywhere; }
+.court-star-summary small { display:block;color:var(--premium-ice);font-weight:700;text-wrap:balance; }
+.court-star-summary small span { white-space:nowrap; }
+.court-star-summary b { display:block;margin-top:4px;line-height:1.25; }
+.court-star-summary strong { font-size:.85rem;color:var(--premium-copy); }
+.court-star-meter { display:grid;grid-template-columns:1fr 1fr;gap:5px;margin:8px 0; }
+.court-star-meter i { height:6px;border-radius:8px;background:#365478; }
+.court-star-meter i[data-done="true"] { background:linear-gradient(90deg,#89da41,var(--premium-lime)); }
+.training-progress-screen .player-week {
+ margin:12px 0;padding:0 16px;border:1px solid #416598;border-radius:20px;
+ background:radial-gradient(ellipse at 95% 0,#204780,transparent 65%),#091d38;
+ overflow-wrap:anywhere;line-height:1.45;
+}
+.player-week summary {cursor:pointer;padding:14px 0;font-weight:700;min-height:48px}
+.player-week summary::marker {color:var(--premium-lime)}
+.player-week [data-week-content] {padding-bottom:12px}
+.player-week-stats {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,96px),1fr));gap:12px;margin:12px 0;color:var(--premium-ice);font-size:.84rem}
+.player-week b {display:block;color:white;font-size:1rem;font-variant-numeric:tabular-nums}
+.player-week-stats b {margin-top:3px;font-size:1.15rem}
+.player-week-stats span {border-top:2px solid var(--premium-ice);padding-top:8px}
+.player-week-stats span:last-child {border-color:var(--premium-lime)}
+.player-week strong {color:var(--premium-lime)}
+.player-week-cue {border-inline-start:2px solid var(--premium-ice);padding-inline-start:10px}
+.player-week .player-week-preview {padding:0;margin:10px 0 0;border:0;border-radius:0;border-top:1px solid #416598;background:none}
+.player-week-preview label {display:flex;gap:10px;align-items:center;min-height:44px}
+.player-week-preview input[type="checkbox"] {width:22px;height:22px;min-height:0;accent-color:var(--premium-lime)}
+.player-week-preview [data-preview] {white-space:pre-line;-webkit-user-select:text;user-select:text;text-wrap:pretty}
+.player-week-preview canvas {display:block;width:100%;height:auto;margin:8px 0 14px}
+:is([data-honor-card],[data-win-preview]) canvas {display:block;width:min(100%,360px);height:auto;margin:8px auto 14px}
+[data-win] summary {cursor:pointer;font-weight:700;min-height:48px;padding-block:12px;color:var(--premium-ice)}
+[data-win] p {font-size:.87rem;line-height:1.4;color:var(--premium-copy)}
+.player-week-preview .player-week-text {margin:4px 0 0;padding:0;border:0;background:none;color:var(--premium-ice)}
 .training-progress-screen .court-star button { width:100%;white-space:normal;min-height:46px;font-size:.9375rem; }
 
 .coach-workspace-dialog .coach-challenge { padding:14px 16px;margin:14px 0;border-radius:18px;border:1px solid #4876aa;background:radial-gradient(ellipse at top right,#184580,transparent 74%),#0a203b;overflow-wrap:anywhere; }

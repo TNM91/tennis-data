@@ -2,6 +2,7 @@ import { Clipboard } from '@capacitor/clipboard'
 import { Share } from '@capacitor/share'
 import { competitionPlacements, type CompetitionTrophy } from '../../lib/competition-trophies'
 import { matchDate } from './recent-results'
+import { shareVictory, victoryCard } from './victory-card'
 
 const sampleHonorMessage = [
   'Sample honor · TenAceIQ demo',
@@ -12,7 +13,7 @@ const sampleHonorMessage = [
 
 type HonorShareSource =
   | { kind: 'sample' }
-  | { kind: 'earned'; trophy: CompetitionTrophy; read: () => Promise<CompetitionTrophy | undefined> }
+  | { kind: 'earned'; owner:string; trophy: CompetitionTrophy; read: () => Promise<CompetitionTrophy | undefined> }
 
 function honorMessage(trophy: CompetitionTrophy) {
   const kind = trophy.kind === 'league' ? 'League' : 'Tournament'
@@ -37,6 +38,7 @@ export function openCompetitionTrophyShare(
   dialog.innerHTML = `<h2 tabindex="-1">${heading}</h2>
     ${sample ? '<p>Try sharing an example. This sample is separate from your earned honors.</p>' : ''}
     <p role="status" tabindex="-1"></p>
+    <div data-honor-card></div>
     <pre class="match-share-preview" aria-label="Honor message preview"></pre>
     <div class="scorecard-share-actions">
       <button type="button" data-share hidden>Choose where to share</button>
@@ -55,7 +57,22 @@ export function openCompetitionTrophyShare(
   let unavailable = false
   preview.textContent = message
 
-  async function deliver(mode: 'share' | 'copy') {
+  const slot=dialog.querySelector<HTMLElement>('[data-honor-card]')!
+  let revision=0
+  async function paint(trophy:CompetitionTrophy){
+    const version=++revision
+    slot.replaceChildren()
+    try{
+      const card=await victoryCard(trophy)
+      if(!active()||unavailable||version!==revision)return
+      const button=document.createElement('button')
+      button.type='button'
+      button.textContent='Share honor graphic'
+      button.onclick=()=>void deliver('graphic')
+      slot.append(card,button)
+    }catch{if(active()&&version===revision)slot.textContent='Graphic unavailable. You can share the message below.'}
+  }
+  async function deliver(mode: 'share' | 'copy' | 'graphic') {
     if (!active() || busy || unavailable) return
     busy = true
     share.disabled = copy.disabled = true
@@ -66,6 +83,7 @@ export function openCompetitionTrophyShare(
         if (!active()) return
         if (!fresh) {
           unavailable = true
+          slot.replaceChildren()
           preview.textContent = ''
           preview.hidden = true
           status.textContent = 'This honor is no longer available. Refresh your Trophy Case.'
@@ -75,9 +93,15 @@ export function openCompetitionTrophyShare(
         if (updated !== message) {
           message = updated
           preview.textContent = message
+          void paint(fresh)
           status.textContent = 'This honor changed. Review the updated message before sharing.'
           return
         }
+      }
+      if (mode==='graphic'&&source.kind==='earned'){
+        const card=slot.querySelector('canvas')
+        if(card)await shareVictory(source.owner,active,card)
+        return
       }
       if (mode === 'copy') await Clipboard.write({ string: message })
       else await Share.share({ title: sample ? 'TenAceIQ sample honor' : 'TenAceIQ competition honor', text: message, dialogTitle: heading })
@@ -87,6 +111,7 @@ export function openCompetitionTrophyShare(
     } finally {
       if (active()) {
         busy = false
+        if(status.textContent==='Checking your honor…')status.textContent=''
         share.disabled = copy.disabled = unavailable
         status.focus({ preventScroll: true })
       }
@@ -103,6 +128,7 @@ export function openCompetitionTrophyShare(
   dialog.oncancel = event => { event.preventDefault(); dispose() }
   host.append(dialog)
   dialog.showModal()
+  if(source.kind==='earned')void paint(source.trophy)
   dialog.querySelector('h2')?.focus()
   void Share.canShare().then(({ value }) => { if (active()) share.hidden = !value }).catch(() => {})
 }

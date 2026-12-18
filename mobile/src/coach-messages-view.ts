@@ -5,7 +5,11 @@ import {scenarioOwner} from './captain-scenarios-data'
 import {coachId,coachRecord} from '../../lib/native-coach-contract'
 import {html} from './match-details'
 import type {CoachSend} from './coach-workspace-data'
-import {readCoachChatConnections,markCoachChatRead} from './coach-chats-data'
+import {readCoachChatConnections,markCoachChatRead,type CoachChatConnection} from './coach-chats-data'
+import {openLevelUp} from './level-up-view'
+import {firstPartyBuild} from './build-scope'
+import {loadTrainingCoachWork,trainingAssignmentQueue,trainingCoachFeedback} from './training-inbox-data'
+import {getCoachAssignmentDueState} from '../../lib/coach-storage'
 import {createCoachMessageChangeTracker,watchCoachMessageCounts} from './coach-message-catchup'
 import type {ChatUnread} from './chat-unread'
 import {coachMessageHistory,coachMessageRanges,coachMessageText,type CoachHistoryMessage} from './coach-message-history'
@@ -17,7 +21,8 @@ type ChatMessage=CoachHistoryMessage
 class CoachAutoCatchupCancelled extends Error{}
 export function openCoachMessages(client:SupabaseClient,owner:string,current:()=>boolean,trigger?:HTMLElement,send?:CoachSend,initialStudent?:string,onClose?:()=>void,onRead?:()=>void,openingDraft?:string){
  const dialog=document.createElement('dialog');dialog.className='native-coach-screen coach-messages-screen';dialog.setAttribute('aria-label','Coach messages')
- let disposed=false,busy=false,selected='',notice='',text='',leaving=false,leaveAction:(()=>void)|null=null,pending:{id:string;body:string}|null=null,messages:ChatMessage[]=[],connections:{id:string;name:string}[]=[],more=false,checked=false
+ let disposed=false,busy=false,selected='',notice='',text='',leaving=false,leaveAction:(()=>void)|null=null,pending:{id:string;body:string}|null=null,messages:ChatMessage[]=[],connections:CoachChatConnection[]=[],more=false,checked=false
+ let training:ReturnType<typeof openLevelUp>|null=null
  let readPending=false,readTried='',readNotice='',nativeActive=true,readObserver:IntersectionObserver|null=null,appHandle:PluginListenerHandle|null=null
  let summary:ChatUnread|null=null,refreshing=false,stopCounts=()=>{},refreshFocus:HTMLTextAreaElement|null=null
  let searching=false,query='',matchId='',searchReturn:HTMLElement|null=null
@@ -37,11 +42,11 @@ export function openCoachMessages(client:SupabaseClient,owner:string,current:()=
   if(overflow>0)dialog.scrollTop+=Math.ceil(overflow)
   return last
  }
- const canAutoLoad=()=>active()&&dialog.isConnected&&Boolean(selected)&&!pending&&!leaving&&!searching&&!link?.isOpen()&&nativeActive&&document.visibilityState==='visible'&&summary?.owner===owner&&summary.coach?.available===true&&summary.coach.connections.some(connection=>connection.id===selected)&&nearLatest()
+ const canAutoLoad=()=>active()&&!training?.isOpen()&&dialog.isConnected&&Boolean(selected)&&!pending&&!leaving&&!searching&&!link?.isOpen()&&nativeActive&&document.visibilityState==='visible'&&summary?.owner===owner&&summary.coach?.available===true&&summary.coach.connections.some(connection=>connection.id===selected)&&nearLatest()
  const autoCatchup=createCoachAutoCatchup(()=>!busy&&canAutoLoad(),()=>run(false,true,true))
- const dispose=()=>{if(disposed)return;disposed=true;link?.dispose();link=null;autoCatchup.dispose();stopCounts();summary=null;refreshFocus=null;searchReturn=null;query='';matchId='';readObserver?.disconnect();readObserver=null;document.removeEventListener('visibilitychange',readVisibility);void appHandle?.remove();pending=null;messages=[];connections=[];text='';dialog.close();dialog.remove();if(current()){if(trigger?.isConnected)trigger.focus({preventScroll:true});onClose?.()}}
- const requestLeave=(next?:()=>void)=>{if(busy&&!refreshing)return;if(text||pending){leaving=true;leaveAction=()=>{dispose();next?.()};render();focus()}else{dispose();next?.()}}
- const back=()=>{if(link?.isOpen())link.dispose();else if(leaving){leaving=false;render()}else if(searching)closeSearch();else requestLeave();return true}
+ const dispose=()=>{if(disposed)return;disposed=true;training?.dispose();training=null;link?.dispose();link=null;autoCatchup.dispose();stopCounts();summary=null;refreshFocus=null;searchReturn=null;query='';matchId='';readObserver?.disconnect();readObserver=null;document.removeEventListener('visibilitychange',readVisibility);void appHandle?.remove();pending=null;messages=[];connections=[];text='';dialog.close();dialog.remove();if(current()){if(trigger?.isConnected)trigger.focus({preventScroll:true});onClose?.()}}
+ const requestLeave=(next?:()=>void)=>{if(training?.isOpen()){training.back();return}if(busy&&!refreshing)return;if(text||pending){leaving=true;leaveAction=()=>{dispose();next?.()};render();focus()}else{dispose();next?.()}}
+ const back=()=>{if(training?.isOpen())training.back();else if(link?.isOpen())link.dispose();else if(leaving){leaving=false;render()}else if(searching)closeSearch();else requestLeave();return true}
  const request=async(write:boolean,automatic=false)=>{
   const session=await scenarioOwner(client,owner,active)
   if(automatic){
@@ -99,7 +104,7 @@ export function openCoachMessages(client:SupabaseClient,owner:string,current:()=
  const paintReadNotice=()=>{const target=dialog.querySelector<HTMLElement>('[data-coach-read-notice]');if(target){target.textContent=readNotice;target.hidden=!readNotice}}
  const maybeRead=async()=>{
   const last=messages.at(-1),student=selected
-  if(!active()||readPending||busy||leaving||searching||link?.isOpen()||!nativeActive||document.visibilityState!=='visible'||!last||!student||!dialog.isConnected||!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(last.id))return
+  if(!active()||training?.isOpen()||readPending||busy||leaving||searching||link?.isOpen()||!nativeActive||document.visibilityState!=='visible'||!last||!student||!dialog.isConnected||!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(last.id))return
   const key=student+':'+last.id;if(readTried===key)return
   const item=Array.from(dialog.querySelectorAll<HTMLElement>('[data-coach-message-id]')).find(item=>item.dataset.coachMessageId===last.id);if(!item)return
   const bounds=item.getBoundingClientRect(),viewport=dialog.getBoundingClientRect(),bottom=Math.min(innerHeight,viewport.bottom),top=Math.max(0,viewport.top,dialog.querySelector('header')?.getBoundingClientRect().bottom||0)
@@ -107,9 +112,9 @@ export function openCoachMessages(client:SupabaseClient,owner:string,current:()=
   readPending=true;readTried=key
   try{
    if(Capacitor.isNativePlatform()){nativeActive=(await App.getState()).isActive;if(!nativeActive){readTried='';return}}
-   if(link?.isOpen()){readTried='';return}
+   if(training?.isOpen()||link?.isOpen()){readTried='';return}
    if(!active()||selected!==student||document.visibilityState!=='visible')return
-   await markCoachChatRead(client,owner,()=>active()&&selected===student&&!link?.isOpen(),student,last.id,send)
+   await markCoachChatRead(client,owner,()=>active()&&selected===student&&!link?.isOpen()&&!training?.isOpen(),student,last.id,send)
    if(active()&&selected===student){readNotice='';onRead?.()}
   }catch{if(active()&&selected===student)readNotice='Couldn’t update your read status. Refresh messages to try again.'}
   finally{readPending=false;if(active()){paintReadNotice();if(selected+':'+(messages.at(-1)?.id||'')!==readTried)void maybeRead()}}
@@ -204,6 +209,46 @@ export function openCoachMessages(client:SupabaseClient,owner:string,current:()=
   dialog.querySelector('[data-coach-search-input]')?.addEventListener('keydown',event=>{if((event as KeyboardEvent).key==='Escape'){event.preventDefault();event.stopPropagation();closeSearch()}})
   dialog.querySelector('[data-coach-search-step="-1"]')?.addEventListener('click',()=>searchStep(-1))
   dialog.querySelector('[data-coach-search-panel]')?.addEventListener('submit',event=>{event.preventDefault();searchStep(1)})
+  const composer=dialog.querySelector('[data-chat-form]')
+  if(firstPartyBuild&&composer&&!pending&&connections.some(c=>c.id===selected&&c.role==='player')){
+   const student=selected
+   const panel=document.createElement('details')
+   panel.className='coach-chat-training'
+   panel.innerHTML='<summary>Training with this coach</summary><div aria-live="polite"></div>'
+   composer.before(panel)
+   const list=panel.querySelector<HTMLElement>('div')!
+   let revision=0
+   panel.ontoggle=async()=>{
+    const request=++revision
+    const currentPanel=()=>active()&&panel.isConnected&&panel.open&&student===selected&&request===revision
+    list.replaceChildren()
+    if(!currentPanel())return
+    list.textContent='Checking assignments…'
+    try{
+     const work=await loadTrainingCoachWork(client,owner,currentPanel)
+     if(!currentPanel())return
+     const links=work.links.filter(l=>l.id===student&&l.status!=='paused')
+     if(!links.length){list.textContent='No active training connection with this coach.';return}
+     const scoped={links,assignments:work.assignments.filter(a=>a.studentLinkId===student)}
+     const now=new Date(),feedback=trainingCoachFeedback(scoped)
+     const picks=trainingAssignmentQueue(scoped,now).active.map(a=>({id:a.id,title:a.title,label:getCoachAssignmentDueState(a.dueDate,now).label,feedback:false}))
+     if(feedback)picks.push({id:feedback.assignment.id,title:feedback.assignment.title,label:'Latest feedback',feedback:true})
+     list.textContent=picks.length?'':'No open assignments or feedback from this coach yet.'
+     for(const pick of picks){
+      const button=document.createElement('button')
+      button.type='button';button.className='secondary'
+      button.innerHTML=`<span><small>${html(pick.label)}</small><strong>${html(pick.title)}</strong></span><span aria-hidden="true">›</span>`
+      button.onclick=()=>{
+       if(!currentPanel()||!button.isConnected||training?.isOpen())return
+       training=openLevelUp(client,owner,()=>active()&&selected===student,{view:'coach',
+        ...(pick.feedback?{feedbackId:pick.id}:{assignmentId:pick.id}),
+        onClose:()=>{training=null;if(currentPanel()){panel.open=false;panel.querySelector('summary')?.focus({preventScroll:true})}}})
+      }
+      list.append(button)
+     }
+    }catch{if(currentPanel())list.textContent='Couldn’t load training. Reopen to try again.'}
+   }
+  }
   paintSearch();paintActivity();observeRead()
  }
  dialog.addEventListener('click',event=>{

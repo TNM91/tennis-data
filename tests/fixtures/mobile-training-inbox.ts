@@ -10,7 +10,7 @@ import {navigationOwner} from './mobile-navigation-client'
 import {buildCoachStudentCalendarEvents} from '../../lib/coach-calendar'
 
 const today=localCalendarDate(),updatedAt=new Date().toISOString(),identitySlug='relentless-competitor-4-0'
-const link={id:'training-link',playerUserId:navigationOwner,identitySlug,status:'active'}
+const link={id:new URL(location.href).searchParams.has('chat-training')?'student-two':'training-link',playerUserId:navigationOwner,identitySlug,status:'active'}
 const overdue:CoachAssignment={
  id:'training-return',studentLinkId:link.id,title:'Return depth under pressure',focus:'Recover before your next shot.',
  dueDate:shiftCalendarDay(today,-1),status:'assigned',updatedAt,
@@ -97,6 +97,14 @@ if(new URL(location.href).searchParams.has('training-coach-update')){
 }
 const sessions:(TrainingSave&{playerUserId:string;sessionJson:{cardId:string}})[]=[]
 export const privateTrainingSessions=()=>sessions
+if(new URL(location.href).searchParams.has('match-form')){
+ const card=LEVEL_UP_CARDS.find(item=>item.id==='split-step-rhythm')!
+ for(const day of [10,15,18]){
+  const saved=freezeTrainingSave(card,4,'Private practice','alone','ready',600,
+   'level-up-'+crypto.randomUUID(),new Date(2026,11,day,12).toISOString(),identitySlug)
+  sessions.push({...saved,playerUserId:navigationOwner,sessionJson:{cardId:card.id}})
+ }
+}
 const historyPreview=new URL(location.href).searchParams.has('training-history-review')
 let historyReads=0
 if(new URL(location.href).searchParams.has('drill-recommendation')){
@@ -177,6 +185,13 @@ export function trainingInboxPreview(url:URL,method:string,body?:BodyInit|null){
   const latest=assignmentFeedback&&trainingFeedbackFixture.newReview?[{...assignments[1],id:'training-new-review',title:'Serve placement review',assignment:{
    coachReview:{note:'Your toss is more consistent.',nextFocus:'Place the second serve to the backhand.',reviewedAt:'2026-11-07T18:00:00Z'},
   }}]:[]
+  if(new URL(location.href).searchParams.has('chat-training')){
+   const other={...link,id:'another-coach'}
+   return Response.json({ok:true,coachLinks:[link,other],assignments:[
+    {...overdue,id:'other-serve',title:'Other coach serve drill',studentLinkId:other.id},
+    ...assignments,...latest,
+   ]})
+  }
   return Response.json({ok:true,coachLinks:practiceCoachReview?practiceCoachFixture.links:[link],assignments:[...assignments,...latest]})
  }
  if(method!=='PATCH')return Response.json({ok:false},{status:405})

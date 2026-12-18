@@ -67,7 +67,7 @@ import {accountGoalScope} from './lab-goals-data'
 import {loadTrainingHistory,type TrainingSession} from './level-up-data'
 import {labTrainingOverview} from './lab-training-overview'
 import {showExplore as showPlayerDetail} from './explore'
-import {openLevelUp} from './level-up-view'
+import {openLevelUp,type MatchFormRow} from './level-up-view'
 import {createTeamNavigationGuard} from './navigation-warning'
 import {labIdentityHtml,labActionsHtml,labFirstScorecardHtml,labScoreboardHtml,labTrainingActionsHtml,showLabWarmupReceipt} from './lab-home'
 import {createNativePush} from './native-push'
@@ -428,9 +428,9 @@ function openScheduledPractice(owner:string,current:()=>boolean,button:HTMLEleme
   }:undefined,
  })
 }
-function openScorecardPractice(owner:string,current:()=>boolean,matchDate:string|null,doubles:boolean){
+function openScorecardPractice(owner:string,current:()=>boolean,matchDate:string|null,doubles:boolean,outcome:'won'|'lost',results?:MatchFormRow[]){
  if(!current()||training?.isOpen()||document.querySelector('dialog[open]'))return
- training=openLevelUp(client,owner,current,{view:'scorecard',matchDate,doubles})
+ training=openLevelUp(client,owner,current,{view:'scorecard',matchDate,doubles,outcome,results})
  return training
 }
 function openPlayerCalendar(owner:string,current:()=>boolean,trigger:HTMLElement,initial?:CalendarStart){
@@ -1045,7 +1045,7 @@ async function lab(entry?:'coach'|'trophies'|PlayerLink|{scorecard:CalendarScore
       personalMatchLog=mountPersonalMatchLog(matchLog,client,current.user.id,active,personalMatchForm,{
         seed:scorecard,backToTeamResults:scorecardEntry?.backToTeamResults,requestNavigation:guardNavigation,scoreReviewShortcut,
         onRecentScorecards:starterAssessment.showRecentMatches,
-        openPractice:(match,currentMatch)=>openScorecardPractice(current.user.id,currentMatch,match.match_date,match.format==='doubles'),
+        openPractice:(match,currentMatch,results)=>openScorecardPractice(current.user.id,currentMatch,match.match_date,match.format==='doubles',match.outcome==='Won'?'won':'lost',results),
         openRematchInvite:(source,trigger,currentMatch)=>openScorecardInvite(current.user.id,source,trigger,currentMatch),
       })
       const trophies = document.createElement('div')
@@ -1068,8 +1068,8 @@ async function lab(entry?:'coach'|'trophies'|PlayerLink|{scorecard:CalendarScore
       return
     }
     const active = () => version===revision && current.user.id===session?.user.id
-    details = createMatchDetails(app, client, active, {openPractice: (match, currentMatch) =>
-      openScorecardPractice(current.user.id,currentMatch,match.match_date,match.match_type?.trim().toLowerCase()==='doubles')})
+    details = createMatchDetails(app, client, active, {openPractice: (match, currentMatch, outcome) =>
+      openScorecardPractice(current.user.id,currentMatch,match.match_date,match.match_type?.trim().toLowerCase()==='doubles',outcome)})
     const content = app.querySelector<HTMLElement>('#results-content')!
     const ratingsSection=app.querySelector<HTMLElement>('.lab-scoreboard')!
     const recent=app.querySelector<HTMLElement>('#recent-results')!

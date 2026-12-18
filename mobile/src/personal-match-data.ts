@@ -192,6 +192,10 @@ async function lookup(client: SupabaseClient, owner: string, field: 'id' | keyof
   return match
 }
 
+export function loadVictoryScorecard(client: SupabaseClient,owner:string,id:string,current:()=>boolean){
+  return lookup(client,owner,'id',id,current)
+}
+
 export function loadCalendarScorecard(client: SupabaseClient, owner: string, seed: CalendarScorecardSeed, current: () => boolean) {
   const hittingId = hittingIdFromSeed(seed)
   const chatHitId = chatHitIdFromSeed(seed)

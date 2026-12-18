@@ -67,11 +67,18 @@ export function weeklyChallenge(owner:string, history:TrainingSession[], focusId
   const count=wins.has(start)?2:best
   const goal=mode ? `${mode.label} · Reach ${target}/${mode.reps} or better in two rounds of one session.` : 'Save this drill on two different days.'
   const end=dateLabel(shiftCalendarDay(start,6))
-  return {challenge,unlocked,count,goal,markup:`<section class="court-star" aria-label="Weekly challenge">
+  const status=count===2?'Court Star earned':count+' of 2 '+(mode?'rounds':'days')+' · Earn Court Star'
+  const meter=`<span class="court-star-meter" aria-hidden="true"><i data-done="${count>=1}"></i><i data-done="${count===2}"></i></span>`
+  const summary=`<div class="court-star-summary">
+   ${medalHtml({...weeklyMedal,tier:count===2?'Weekly':''})}
+   <div><small>Court Star · <span>Ends ${end}</span></small><b>${html(card.title)}</b>${meter}<strong>${status}</strong></div>
+  </div>`
+  return {challenge,unlocked,count,goal,summary,markup:`<section class="court-star" aria-label="Weekly challenge">
     ${medalHtml({...weeklyMedal,tier:count===2?'Weekly':''})}
     <div><small>Weekly challenge · Ends ${end}</small><h2>${html(card.title)}</h2></div>
     <p>${challenge.fromTiq?'TiQ focus':'Recent practice'} · ${html(goal)}</p>
-    <strong>${count===2?'Court Star earned':count+' of 2 '+(mode?'rounds':'days')+' · Earn Court Star'}</strong>
+    <strong>${meter}${status}</strong>
+    ${count===1?`<p>${mode?'Best session so far. Hit the target twice in the same session to earn the medal.':'Save another session on a different day this week.'}</p>`:''}
     ${count===2?'':`<button type="button" data-progress-control="week-pick-challenge" data-card="${html(card.id)}" data-history-version="control">Open challenge drill</button>`}
   </section>`}
 }

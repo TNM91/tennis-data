@@ -1,12 +1,13 @@
 import {medalReceipts} from './coach-medals'
 import {coachMedals} from '../../lib/coach-medals'
 import {weeklyChallenge,weeklyMedal} from './weekly-challenge'
+import {bindPlayerWeekRecap} from './player-week-recap'
 import {monthlyGoal,monthlyMedal,goalProgress} from './monthly-goal'
 import {practiceCelebration} from './practice-celebration'
 import {rememberPracticeAwards} from './practice-awards'
 import {loadWeekDates,weekTarget,exportPracticeAlarm,type WeekDates} from './week-dates'
 import {suggestedWeekHtml,weeklyPace,type Focus} from './suggested-week'
-import {starterStorage,starterResult} from './starter-tiq'
+import {starterStorage,starterResult,starterQuestionGroups} from './starter-tiq'
 import {loadTiqAccount} from './tiq-account-data'
 import {bindDrillDemo} from './drill-demo'
 import {bindDrillTargets,targetTrackerHtml} from './serve-targets'
@@ -23,7 +24,8 @@ import {getWeeklyLevelUpPlanProgress,getWeeklyLevelUpPlanReps,type WeeklyLevelUp
 import {calendarWeeklyRepKey,notifyCalendarWeeklyRepChange,readScheduledPracticeLinks,syncCalendarWeeklyRepProgress,type CalendarWeeklyRep} from './calendar-weekly-reps'
 import {matchTargetLimit,readScorecardPractice,scorecardFocusOptions,calendarPracticeFocusVersion,type ScorecardPractice} from '../../lib/level-up/scorecard-practice'
 import {tiqSkills} from '../../lib/tiq-assessment-skills'
-import {calendarRequest,localCalendarDate} from './calendar-data'
+import {calendarRequest,localCalendarDate,shiftCalendarDay} from './calendar-data'
+export type MatchFormRow={match_date:string;outcome:'Won'|'Lost'}
 import {scheduledPracticeContextHtml,type ScheduledPracticeContext} from './scheduled-practice-context'
 import {practiceCourtFromLocation} from './practice-court'
 import {openCourtDirections} from './explore-court-directions'
@@ -174,7 +176,7 @@ const trainingNoteLimit = 700
 type TrainingStart='catalog'|'progress'|'inbox'
  |{view:'weeks';planId?:string;calendarRep?:CalendarWeeklyRep;reviewRep?:boolean;fromCalendar?:boolean}
  |{view:'coach';assignmentId?:string;challengeRevision?:string;feedbackId?:string;onClose:(work:TrainingCoachWork|null)=>void}
- |{view:'scorecard';matchDate:string|null;doubles:boolean}
+ |{view:'scorecard';matchDate:string|null;doubles:boolean;outcome?:'won'|'lost';results?:MatchFormRow[]}
  |{view:'scheduled-focus';startNow?:boolean;focus:ScorecardPractice;scheduled?:ScheduledPracticeContext;fromCalendar?:boolean;editDate?:()=>void;onClose?:()=>void}
 
 type TrainingLaunch={cardId:string;identitySlug:string;pressure?:boolean;onSaved?:()=>void;onClose?:()=>void;starterWarmup?:{onFinish:(title:string,elapsedSeconds:number)=>void};
@@ -429,8 +431,11 @@ export function openLevelUp(client:SupabaseClient,owner:string,current:()=>boole
  ${matchPracticeSaved?'<div class="training-scorecard-coach"><p>Use your practice result in a coach check-in when it relates to your assignment.</p><button type="button" class="secondary" data-inbox data-inbox-coach>Open coach assignments</button></div>':''}
  ${historyBusy?`<p role="status">${history?'Refreshing your practice log…':'Loading your practice log…'}</p>`:''}
  ${historyError?`<p role="alert">${history?.length?'Showing your last loaded sessions. Refresh to try again.':'Training history is unavailable. Refresh to try again.'}</p>`:''}
+ ${firstPartyBuild&&history&&historyComplete&&!historyBusy&&!historyError&&!historyCardId&&!weekOpen&&!matchPracticeSaved?
+  '<details class="player-week" data-player-week><summary>My weekly recap</summary><div data-week-content></div></details>':''}
  ${firstPartyBuild&&history&&!historyError&&!historyCardId&&!weekOpen?goalProgress(monthlyGoal(owner,history)):''}
  ${history&&historyComplete&&!historyError&&!historyCardId&&!matchPracticeSaved&&!weekOpen?practicePulseHtml(history):''}
+ ${!weekOpen&&!historyError&&!historyBusy&&!historyCardId&&challenge?challenge.summary:''}
  <button type="button" class="secondary" data-progress-control="suggest" data-suggest-week aria-expanded="${weekOpen}">${weekOpen?'Hide weekly suggestions':'Plan my week'}</button>
  ${weekOpen?weekLoading||coachBusy||historyBusy?'<p role="status">Checking your practice priorities…</p>':`
   ${suggestionNotice||coachError||historyError?`<p role="status">${suggestionNotice} ${coachError?'Coach work unavailable.':''} ${historyError?'Practice results unavailable.':''}</p>`:''}
@@ -463,12 +468,114 @@ export function openLevelUp(client:SupabaseClient,owner:string,current:()=>boole
   <details class="training-inbox-fold" data-inbox-fold="module-tools"><summary>More training tools</summary>
    ${trainingViews()}<button type="button" class="secondary" data-inbox>Weekly plans and coach work</button>
   </details>`}`
+ let matchChoice:string|undefined
+ let formSummary='',formLoading=false
+ const compareForm=async()=>{
+  const date=scorecardStart?.matchDate,rows=scorecardStart?.results
+  if(!date||!rows||!pick||formSummary||formLoading||!active())return
+  formLoading=true
+  const update=(text:string)=>{
+   if(!active()||phase!=='match-focus')return
+   const slot=dialog.querySelector('[data-form-summary]')
+   if(slot)slot.innerHTML=text
+  }
+  update('Checking your practice log…')
+  try{
+   const sessions=historyComplete&&history&&!historyError?history:await loadTrainingHistory(client,owner,active)
+   if(!active())return
+   const earliest=shiftCalendarDay(date,-30)
+   const day=sessions.filter(s=>s.cardId===pick?.cardId).map(s=>localCalendarDate(new Date(s.completedAt)))
+    .find(d=>d>=earliest&&d<date)
+   if(!day){
+    formSummary='No saved session for this drill in the 30 days before this match. Save a session to compare your next results.'
+   }else{
+    const start=shiftCalendarDay(day,-30)
+    const record=(label:string,games:MatchFormRow[])=>{
+     const wins=games.filter(row=>row.outcome==='Won').length
+     return `<span>${label}<b>${games.length?wins+'W · '+(games.length-wins)+'L':'No matches'}</b></span>`
+    }
+    formSummary=`<b>${scorecardStart.doubles?'Doubles':'Singles'} · Practiced ${html(matchDate(day))}</b>
+     <div class="match-form-record">${record('30 days before',rows.filter(r=>r.match_date>=start&&r.match_date<day))}
+     ${record('Since practice',rows.filter(r=>r.match_date>day&&r.match_date<=date))}</div>
+     Loaded results through ${html(matchDate(date))}. Practice day excluded.`
+   }
+   update(formSummary)
+  }catch{update('Practice log unavailable. Close and reopen Match form to retry.')}
+  finally{formLoading=false}
+ }
+ const bindMatchChoices=()=>{
+  const form=dialog.querySelector<HTMLDetailsElement>('[data-match-form]')
+  if(form)form.ontoggle=()=>{if(form.open)void compareForm()}
+  dialog.querySelectorAll<HTMLButtonElement>('[data-match-focus]').forEach(button=>{
+   button.onclick=()=>{
+    const choice=button.dataset.matchFocus==='recommended'?pick:matchFocusChoices.find(item=>item.card.id===button.dataset.matchFocus)
+    if(!active()||!choice)return
+    selected=choice.card;matchChoice=button.dataset.matchFocus
+    if(matchPractice?.cardId!==choice.cardId)matchPractice={cardId:choice.cardId,target:choice.target}
+    phase='card';notice='';render();focus()
+   }
+  })
+ }
+ const readAssessment=async(report=false)=>{
+  let answers
+  if(firstPartyBuild){
+   try{answers=(await loadTiqAccount(client,owner,active)).head?.answers}
+   catch{if(report)suggestionNotice='Account TiQ unavailable.'}
+  }
+  if(!active())return
+  if(!answers){
+   try{answers=(await starterStorage(owner).read()).history?.current.answers}
+   catch{if(report)suggestionNotice='TiQ unavailable.'}
+   if(answers&&report)suggestionNotice='Using your device TiQ.'
+  }
+  return answers
+ }
+ let pick:(ScorecardPractice & {card:LevelUpCard;skill:string;cue?:string})|undefined
+ const pickHtml=()=>pick?`<section class="match-pick" aria-label="Recommended practice">
+  <strong>TiQ focus · ${html(pick.skill)}</strong>
+  <h2>${html(pick.card.title)} · ${pick.card.durationMinutes} min</h2>
+  <p>${html(pick.target)}</p>
+  ${pick.cue?`<p class="match-pick-cue"><b>Coach’s cue</b> ${html(pick.cue)}</p>`:''}
+  <button type="button" class="primary" data-match-focus="recommended">Open drill</button>
+  ${scorecardStart?.results?.length?`<details data-match-form><summary>Match form</summary>
+   <div data-form-summary role="status">${formSummary||'Checking your practice log…'}</div></details>`:''}
+ </section>`:''
+ const loadMatchPick=async()=>{
+  if(!scorecardStart)return
+  const [answers,work]=await Promise.all([
+   readAssessment(),
+   loadTrainingCoachWork(client,owner,active).catch(()=>null)
+  ])
+  if(!answers||!active())return
+  const other=scorecardStart.doubles?'singles-':'doubles-'
+  const questions=starterQuestionGroups.flatMap(group=>[...group.questions])
+   .filter(q=>!q.id.startsWith(other)&&answers[q.id]!==undefined)
+  const lowest=Math.min(...questions.map(q=>answers[q.id]??4))
+  const tied=questions.filter(q=>answers[q.id]===lowest)
+  const feedback=work&&trainingCoachFeedback({...work,assignments:work.assignments.filter(a=>
+   work.links.some(link=>link.id===a.studentLinkId&&link.status==='active')&&
+   tied.some(q=>q.drill.id===a.assignment.cardId))})
+  const question=tied.find(q=>q.drill.id===feedback?.assignment.assignment.cardId)??tied[0]
+  if(!question)return
+  const cardId=question.drill.id
+  const card=LEVEL_UP_CARDS.find(item=>item.id===cardId)
+  const target=scorecardFocusOptions.find(item=>item.cardId===cardId)?.target??tiqSkills.find(item=>item.drill.id===cardId)?.target
+  if(!card||!target)return
+  pick={cardId,card,target,skill:question.skill,cue:feedback?.review.nextFocus}
+  if(phase==='match-focus'&&dialog.querySelector('h1')===document.activeElement){
+   const slot=dialog.querySelector('[data-match-pick]')
+   if(slot)slot.innerHTML=pickHtml()
+   dialog.querySelector<HTMLButtonElement>(`[data-match-focus="${cardId}"]`)?.closest('li')?.remove()
+   bindMatchChoices()
+  }
+ }
  const matchFocusHtml=()=>`<header class="training-inbox-header">
   <h1 tabindex="-1">Next practice</h1><button type="button" class="secondary" data-close aria-label="Back to scorecard">Back</button>
  </header>
  <p class="training-scorecard-source">${html(scorecardLabel)}</p>
- <p>Choose one focus for your next session.</p>
- <ul class="training-catalog-list" role="list">${matchFocusChoices.map(({title,card})=>`<li>
+ <p>${scorecardStart?.outcome==='won'?'What worked in the win? Pick a skill to repeat.':scorecardStart?.outcome==='lost'?'Which shot would you like back?':'Choose one focus for your next session.'}</p>
+ <div data-match-pick aria-live="polite">${pickHtml()}</div>
+ <ul class="training-catalog-list" role="list">${matchFocusChoices.filter(item=>item.cardId!==pick?.cardId).map(({title,card})=>`<li>
   <button type="button" class="secondary training-catalog-card" data-match-focus="${html(card.id)}" aria-labelledby="match-focus-${html(card.id)}" aria-describedby="match-focus-drill-${html(card.id)}">
    <span class="training-catalog-card-title" id="match-focus-${html(card.id)}">${html(title)}</span>
    <span class="training-catalog-goal" id="match-focus-drill-${html(card.id)}"><span>${html(card.title)}</span> <span class="training-scorecard-duration">${card.durationMinutes}&nbsp;min</span></span>
@@ -792,18 +899,11 @@ export function openLevelUp(client:SupabaseClient,owner:string,current:()=>boole
    }
    if(focusedTarget){targetInput.focus({preventScroll:true});targetInput.setSelectionRange(focusedTarget.selectionStart,focusedTarget.selectionEnd)}
   }
-  dialog.querySelectorAll<HTMLButtonElement>('[data-match-focus]').forEach(button=>{
-   button.onclick=()=>{
-    const choice=matchFocusChoices.find(item=>item.card.id===button.dataset.matchFocus)
-    if(!active()||!choice)return
-    selected=choice.card
-    if(matchPractice?.cardId!==choice.cardId)matchPractice={cardId:choice.cardId,target:choice.target}
-    phase='card';notice='';render();focus()
-   }
-  })
+  bindMatchChoices()
+  if(phase==='progress'&&history)bindPlayerWeekRecap(dialog,client,owner,active,history)
   dialog.querySelector<HTMLButtonElement>('[data-match-focus-back]')?.addEventListener('click',()=>{
    phase='match-focus';notice='';render()
-   const button=Array.from(dialog.querySelectorAll<HTMLButtonElement>('[data-match-focus]')).find(item=>item.dataset.matchFocus===matchPractice?.cardId)
+   const button=Array.from(dialog.querySelectorAll<HTMLButtonElement>('[data-match-focus]')).find(item=>item.dataset.matchFocus===(matchChoice===pick?.cardId?'recommended':matchChoice))
    if(button)button.focus();else focus()
   })
   const primaryPracticeSchedule=dialog.querySelector<HTMLButtonElement>('[data-schedule-match-practice]')
@@ -958,17 +1058,7 @@ export function openLevelUp(client:SupabaseClient,owner:string,current:()=>boole
    if(!weekOpen||weekLoading){render();return}
    weekLoading=true;weekFocus=null;suggestionNotice='';render()
    const assessment=async()=>{
-    let answers
-    if(firstPartyBuild){
-     try{answers=(await loadTiqAccount(client,owner,active)).head?.answers}
-     catch{suggestionNotice='Account TiQ unavailable.'}
-    }
-    if(!active())return
-    if(!answers){
-     try{answers=(await starterStorage(owner).read()).history?.current.answers}
-     catch{suggestionNotice='TiQ unavailable.'}
-     if(answers)suggestionNotice='Using your device TiQ.'
-    }
+    const answers=await readAssessment(true)
     if(active()&&answers)weekFocus=starterResult(answers).focus
    }
    await Promise.all([assessment(),refreshDates(),readCoach(),historyError?readHistory():Promise.resolve()])
@@ -1695,5 +1785,5 @@ export function openLevelUp(client:SupabaseClient,owner:string,current:()=>boole
   if(active()){pausedInBackground=wasRunning||pausedInBackground;paintTimerControls()}
  }
  const tick=setInterval(()=>{if(!active()){dispose();return}paintSessionClock();paintRestCountdown(dialog,rest.snapshot(),Boolean(payload)||saving||checking,currentRoundShortcut())},1000)
- document.addEventListener('visibilitychange',visibility);dialog.oncancel=e=>{e.preventDefault();if(confirming){confirming=false;render();restoreSession()}else requestClose()};document.body.append(dialog);render();dialog.showModal();focus();void readAccess();if(!scorecardStart&&!calendarRepStart&&!scheduledFocus)void readHistory();if(phase==='inbox'){inboxLoaded=true;void readPlans();if(!calendarRepStart)void readCoach()}return {dispose,isOpen:()=>!disposed,back:requestClose}
+ document.addEventListener('visibilitychange',visibility);dialog.oncancel=e=>{e.preventDefault();if(confirming){confirming=false;render();restoreSession()}else requestClose()};document.body.append(dialog);render();dialog.showModal();focus();void readAccess();if(scorecardStart)void loadMatchPick();if(!scorecardStart&&!calendarRepStart&&!scheduledFocus)void readHistory();if(phase==='inbox'){inboxLoaded=true;void readPlans();if(!calendarRepStart)void readCoach()}return {dispose,isOpen:()=>!disposed,back:requestClose}
 }

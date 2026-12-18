@@ -1,6 +1,7 @@
 import {coachMedalsHtml} from './coach-medals'
 import {mountMonthlyGoal,type GoalDrill} from './monthly-goal'
 import {bindSeasonRecap} from './season-recap'
+import {bindPlayerCard} from './player-profile-card'
 import { weeklyHonors, weeklyChallenge } from './weekly-challenge'
 import { loadTrainingHistory } from './level-up-data'
 import { medalHtml, practiceMilestone, rememberPracticeAwards } from './practice-awards'
@@ -66,6 +67,7 @@ export function mountSetupTrophyCase(
   host.innerHTML = `<details class="lab-trophy-case" ${reveal ? 'open' : ''}>
     <summary><strong>Trophy Case</strong><span>Coach awards, competition, practice and setup</span></summary>
     <p role="status" tabindex="-1" data-setup-status></p>
+    <div data-player-profile-card></div>
     <div data-season-recap></div>
     <p role="status" data-medal-status hidden></p>
     <div data-coach-medals></div>
@@ -212,6 +214,8 @@ export function mountSetupTrophyCase(
     if (!active() || refresh.disabled) return
     refresh.disabled = true
     const recap=host.querySelector<HTMLElement>('[data-season-recap]')!
+    const playerCard=host.querySelector<HTMLElement>('[data-player-profile-card]')!
+    playerCard.replaceChildren()
     recap.replaceChildren()
     const practice=loadPractice()
     claimButton.disabled = true
@@ -225,6 +229,7 @@ export function mountSetupTrophyCase(
       medalStatus.textContent = stale ? 'Couldn’t refresh coach medals. Showing your last loaded awards.' : ''
       if (!stale) medals.innerHTML = coachMedalsHtml(data.coachMedals,Boolean(openFeedback))
       const trophies = readHonors(data.competitionTrophies)
+      if(disclosure.open)bindPlayerCard(playerCard,client,owner,active,trophies??[],async()=>readCompetitionTrophies((await readTrophyCase()).competitionTrophies))
       bindSeasonRecap(recap,client,owner,active,practice,{trophies,medals:data.coachMedals})
       if (trophies !== null || !hasLoadedHonors) {
         awards.innerHTML = competitionHtml(trophies, data.competitionProfileLinked)
@@ -254,7 +259,7 @@ export function mountSetupTrophyCase(
     for (const button of awards.querySelectorAll<HTMLButtonElement>('[data-share-honor]')) {
       const trophy = trophies?.[Number(button.dataset.shareHonor)]
       if (trophy) button.onclick = () => openCompetitionTrophyShare(host, button, active, {
-        kind: 'earned', trophy,
+        kind: 'earned', trophy, owner,
         read: async () => {
           const fresh = readCompetitionTrophies((await readTrophyCase()).competitionTrophies)
           return fresh.find(honor => honor.id === trophy.id)
@@ -284,6 +289,7 @@ export function mountSetupTrophyCase(
   refresh.onclick = () => { void load() }
   disclosure.ontoggle = () => {
     if(!disclosure.open)host.querySelector('[data-season-recap]')?.replaceChildren()
+    if(!disclosure.open)host.querySelector('[data-player-profile-card]')?.replaceChildren()
     const reopened = disclosure.open && !isOpen
     isOpen = disclosure.open
     if (reopened) void load()

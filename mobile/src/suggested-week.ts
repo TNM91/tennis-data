@@ -9,6 +9,7 @@ import {html} from './match-details'
 import {monthlyGoal,goalDrill} from './monthly-goal'
 import {starterResult} from './starter-tiq'
 import {trainingAssignmentQueue,type TrainingCoachWork} from './training-inbox-data'
+import {assignmentDrillId,isCoachChallenge} from './coach-challenge'
 
 export type Focus=ReturnType<typeof starterResult>['focus']
 const shortDay=(date:string)=>new Date(date+'T12:00:00Z').toLocaleDateString('en-US',{month:'short',day:'numeric',timeZone:'UTC'})
@@ -22,10 +23,15 @@ export function suggestedWeek(rows:TrainingSession[],work:TrainingCoachWork|null
   const day=localCalendarDate(new Date(row.completedAt))
   return day>=start&&day<=localCalendarDate(now)
  }).length
- const picks:PickRow[]=assignments.slice(0,1).map(a=>{
+ const featured=assignments.slice(0,1)
+ const challenge=assignments.find(isCoachChallenge)
+ if(challenge&&challenge!==featured[0])featured.push(challenge)
+ const picks:PickRow[]=featured.map(a=>{
   const ids=getCoachAssignmentPack(a.assignment)?.items.map(item=>item.cardId)??[]
-  if(typeof a.assignment.cardId==='string')ids.push(a.assignment.cardId)
-  return {title:a.title,coach:a.id,coachCard:!getCoachAssignmentPack(a.assignment)&&ids.length===1?ids[0]:undefined,ids,reason:a.dueDate?'Coach · '+(a.dueDate<localCalendarDate(now)?'Overdue':'Due')+' '+shortDay(a.dueDate):'Coach assignment'}
+  const drillId=assignmentDrillId(a)
+  if(typeof drillId==='string')ids.push(drillId)
+  const reason=a.dueDate?'Coach · '+(a.dueDate<localCalendarDate(now)?'Overdue':'Due')+' '+shortDay(a.dueDate):'Coach assignment'
+  return {title:a.title,coach:a.id,coachCard:!getCoachAssignmentPack(a.assignment)&&ids.length===1?ids[0]:undefined,ids,reason}
  })
  const drill=focus?.drill
  if(drill&&LEVEL_UP_CARDS.some(card=>card.id===drill.id)){
@@ -53,7 +59,7 @@ export function suggestedWeek(rows:TrainingSession[],work:TrainingCoachWork|null
   }else if(picks.length<3)picks.push({title:card.title,ids:[id],card:id,version,reason})
   if(picks.length===3&&picks.every(p=>p.ids.every(key=>seen.has(key))))break
  }
- return {start,end,picks,logged,more:Math.max(0,assignments.length-1)}
+ return {start,end,picks,logged,more:assignments.length-featured.length}
 }
 
 export function weeklyPace(goal:ReturnType<typeof monthlyGoal>,dates?:WeekDates){

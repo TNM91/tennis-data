@@ -39,7 +39,7 @@ type MatchDetailOptions = {
   neutral?: boolean
   onClose?: () => void
   externalBack?: boolean
-  openPractice?: (match: RecentMatchRow, current: () => boolean) => { dispose: () => void } | undefined
+  openPractice?: (match: RecentMatchRow, current: () => boolean, outcome: 'won' | 'lost') => { dispose: () => void } | undefined
 }
 
 export function createMatchDetails(app: HTMLElement, client: SupabaseClient, isCurrent: () => boolean, labels: MatchDetailOptions = {}) {
@@ -116,7 +116,7 @@ export function createMatchDetails(app: HTMLElement, client: SupabaseClient, isC
       const current = () => valid() && version === request && detail.isConnected
       if (!current()) return
       practiceButton.focus({preventScroll:true})
-      practice = labels.openPractice?.(row, current) ?? practice
+      practice = labels.openPractice?.(row, current, outcome === 'won' ? 'won' : 'lost') ?? practice
     }
     detail.querySelectorAll<HTMLButtonElement>('[data-match-jump]').forEach(button => {
       button.onclick = () => {
