@@ -1,3 +1,4 @@
+import {loadCoachMedals} from '../coach-medals'
 import { createClient } from '@supabase/supabase-js'
 import { afterEach, expect, it, vi } from 'vitest'
 import { GET } from '../../app/api/mobile/first-party/setup/route'
@@ -65,4 +66,18 @@ it('counts only the signed-in captain’s current reviewed room and separates cr
   expect(await captainProgress()).toEqual(['team', 'invite', 'teammate'])
   removed = true
   expect(await captainProgress()).toEqual([])
+})
+
+it('reads only the player’s coach medals without returning check-in or review text',async()=>{
+ const client=createClient('https://example.test','test-key',{auth:{persistSession:false},global:{
+  fetch:async input=>{
+   const query=new URL(String(input)).searchParams
+   expect(query.get('coach_player_links.player_user_id')).toBe('eq.'+owner)
+   expect(query.get('select')).toBe('title,medal:assignment_json->coachReview->>medal,coach_player_links!inner(player_user_id)')
+   expect(query.get('assignment_json->coachReview->>medal')).toBe('not.is.null')
+   expect(query.get('status')).toBe('in.(completed,archived)')
+   return Response.json([{title:'Serve',medal:'consistency',note:'Private',coach_player_links:{player_user_id:owner}},{title:'Unknown',medal:'other'}])
+  }
+ }})
+ expect(await loadCoachMedals(client,owner)).toEqual([{title:'Serve',medal:'consistency'}])
 })

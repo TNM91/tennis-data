@@ -406,6 +406,9 @@ async function firstPartyFixtureFetch(input: RequestInfo | URL, options?: Reques
     const result = await db.query<{ value: unknown }>(`select public.${name}(${placeholders}) as value`, keys.map(key => args[key]))
     return Response.json(result.rows[0].value)
   }
+  if (name === 'coach_assignments' && url.searchParams.get('coach_player_links.player_user_id') === 'eq.' + captain) {
+    return Response.json([])
+  }
   const tables = ['team_profile_links', 'internal_conversations', 'internal_conversation_participants',
     'team_room_member_removals', 'team_room_invites', 'profiles', 'native_personal_matches', 'level_up_sessions', 'native_team_next_fixtures',
     'native_private_teams', 'native_team_fixture_replies', 'native_team_lineup_replies', 'tactical_scenarios']

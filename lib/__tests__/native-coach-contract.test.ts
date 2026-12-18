@@ -1,3 +1,4 @@
+import {buildCoachAssignmentReview,getCoachAssignmentReview} from '../coach-storage'
 import {expect, it} from 'vitest'
 import {readNativeCoach, readCoachCreate, readCoachReview} from '../native-coach-contract'
 import {coachOwner, coachSnapshot, coachStudentDraft, coachAssignmentDraft, coachReviewDraft} from '../../tests/fixtures/native-coach'
@@ -16,4 +17,15 @@ it('rejects unknown fields, invalid dates, oversized notes and unreviewed status
  expect(readCoachReview(coachReviewDraft)).toEqual(coachReviewDraft)
  for (const draft of [{...coachStudentDraft, owner: 'other'}, {...coachStudentDraft, playerUserId: 'someone'}, {...coachStudentDraft, name: ''}, {...coachStudentDraft, id: 'not-a-new-uuid'}, {...coachAssignmentDraft, dueDate: '2026-02-30'}, {...coachAssignmentDraft, status: 'completed'}, {...coachAssignmentDraft, instructions: 'x'.repeat(2001)}]) expect(() => readCoachCreate(draft)).toThrow()
  for (const draft of [{...coachReviewDraft, note: '', nextFocus: ''}, {...coachReviewDraft, expectedUpdatedAt: 'bad'}, {...coachReviewDraft, status: 'completed'}, {...coachReviewDraft, note: 'x'.repeat(701)}]) expect(() => readCoachReview(draft)).toThrow()
+})
+
+it('preserves medals during older feedback edits and supports replacement and explicit removal',()=>{
+ const review=readCoachReview({...coachReviewDraft,medal:'consistency'})
+ const first=buildCoachAssignmentReview({},review)
+ const second=buildCoachAssignmentReview(first,{note:'Updated feedback'})
+ expect(getCoachAssignmentReview(second)?.medal).toBe('consistency')
+ const third=buildCoachAssignmentReview(second,readCoachReview({...review,medal:'performance'}))
+ expect(getCoachAssignmentReview(third)?.medal).toBe('performance')
+ expect(getCoachAssignmentReview(buildCoachAssignmentReview(third,readCoachReview({...review,medal:null})))?.medal).toBeUndefined()
+ for(const medal of ['unknown','__proto__',1,{}])expect(()=>readCoachReview({...review,medal})).toThrow()
 })

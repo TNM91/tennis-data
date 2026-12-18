@@ -1,3 +1,4 @@
+import { loadCoachMedals } from '@/lib/coach-medals'
 import { loadFirstPartySetup } from '@/lib/first-party-setup'
 import { loadFirstPartyCompetitionTrophies } from '@/lib/first-party-competition-trophies'
 import { accountClient, accountResponse, verifiedAccount } from '@/lib/mobile-account-auth'
@@ -19,11 +20,12 @@ export async function GET(request: Request) {
     const owner = account.user.id
     const db = accountClient(supabaseKey, account.token)
     const service = accountClient(key)
-    const [tracks, honors] = await Promise.all([
+    const [tracks, honors, coachMedals] = await Promise.all([
       loadPlayerAccess(db, owner).then(access => loadFirstPartySetup(db, service, owner, access)),
       loadFirstPartyCompetitionTrophies(db, service, owner).catch(() => ({ competitionTrophies: null })),
+      loadCoachMedals(db, owner).catch(() => null),
     ])
-    return json({ ok: true, owner, tracks, ...honors }, 200)
+    return json({ ok: true, owner, tracks, ...honors, coachMedals }, 200)
   } catch {
     return json({ ok: false }, 503)
   }
