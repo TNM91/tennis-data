@@ -2063,6 +2063,8 @@ test('first-party Updates only shows scoped previews and confirms the same unrea
 })
 
 test('first-party calendar keeps personal, coach and reviewed match dates on the scoped route',async({page},info)=>{
+ // The highlight requires a future event. The last fixture today starts at 19:30.
+ await page.clock.setFixedTime(new Date(2026,10,18,12))
  await useFirstPartyNavigation(page)
  await page.goto(origin+'/?mixed-calendar=1&team-practice-review=1')
  await page.getByRole('button',{name:'More',exact:true}).click()
