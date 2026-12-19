@@ -6632,3 +6632,13 @@ dialog .tiq-week-report button{min-height:44px;min-width:0;width:100%;padding:8p
 dialog .tiq-week-report [data-week-body]{display:grid;grid-template-columns:minmax(0,1fr);gap:9px;padding:16px 0;line-height:1.4}
 dialog .tiq-week-report .tiq-form-label:not(:first-child){border-top:1px solid #436185;margin-top:5px;padding-top:14px}
 dialog .tiq-week-report .tiq-games strong{color:var(--premium-lime);font-size:1.15rem}
+
+dialog.practice-season .captain-period{display:grid;grid-template-columns:minmax(0,.8fr) repeat(2,minmax(0,1fr));gap:4px;padding:4px;background:#07192f;border:1px solid #38567c;border-radius:16px}
+dialog.practice-season .captain-period button{width:100%;min-width:0;min-height:46px;margin:0;padding:6px 1px;line-height:1.2;font-size:.875rem;white-space:normal;border:1px solid transparent;border-radius:12px;background:none;color:#bdcee7}
+dialog.practice-season .captain-period button[aria-pressed=true]{background:linear-gradient(145deg,#204477,#0d203d);color:white;border-color:#92c84e}
+dialog.practice-season .captain-dates{font-size:.9rem;text-align:center;color:#c4dbf9;margin:14px 0}
+dialog.practice-season .captain-week{line-height:1.45}
+dialog.practice-season .captain-week .tiq-form-label:not(:first-child){border-top:1px solid #41648e;margin-top:4px;padding-top:14px}
+dialog.practice-season .captain-week b{font-size:1.25rem}
+dialog.practice-season .captain-period button[aria-pressed=true]::before{content:none}
+dialog.practice-season .captain-period button[aria-pressed=true]{font-weight:700}

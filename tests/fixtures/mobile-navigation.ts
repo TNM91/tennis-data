@@ -601,6 +601,13 @@ window.fetch=async(input,init)=>{
     {ids:['10000000-0000-4000-8000-000000000001','77777777-7777-4777-8777-777777777777'],played:4,wins:2,losses:1,ties:1,won:19,total:32},
     {ids:['10000000-0000-4000-8000-000000000001','10000000-0000-4000-8000-000000000002'],played:5,wins:5,losses:0,ties:0,won:30,total:32}
    ]})
+   if(params.get('start')==='2026-12-14'&&params.get('end')==='2026-12-19'){
+    return Response.json({...base,result:{start:'2026-12-14',end:'2026-12-19',today:'2026-12-19',
+     count:2,rounds:2,present:7,marked:8,months:[{month:'2026-12',present:7,marked:8}],
+     players:['Sam','Alex','Kai','Rae'].map((name,i)=>({name,marked:2,present:i===3?1:2})),
+     pairs:[{name:'Sam & Alex',played:1,wins:1,losses:0,ties:0,won:6,total:10},{name:'Kai & Rae',played:1,wins:0,losses:1,ties:0,won:4,total:10}],
+     mix:[{name:'Sam & Kai',played:0,met:1}]}})
+   }
    return Response.json({...base,result:{start:params.get('start')||'2026-09-27',end:params.get('end')||'2026-12-19',today:'2026-12-19',
     count:params.has('start')?0:2,rounds:2,present:7,marked:8,months:[{month:'2026-10',present:3,marked:4},{month:'2026-12',present:4,marked:4}],
     pairs:[{name:'Sam & Alex',played:2,wins:1,losses:1,ties:0,won:10,total:19}],

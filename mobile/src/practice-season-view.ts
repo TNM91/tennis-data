@@ -1,3 +1,4 @@
+import {captainWeek,captainWeeklyReport} from './captain-practice-week'
 import type {SupabaseClient} from '@supabase/supabase-js'
 import {CapacitorHttp} from '@capacitor/core'
 import type {PracticeSeason} from '../../lib/practice-season'
@@ -34,7 +35,9 @@ export function openPracticeSeason(client:SupabaseClient,owner:string,scope:Team
  dialog.innerHTML=`<p class="stat-eyebrow">${html(scope.teamName)} · Captain only</p><h1 tabindex="-1" autofocus>Practice season</h1>
  <div data-season></div><button type="button" class="secondary" data-back>Back to practices</button>`
  const panel=dialog.querySelector<HTMLElement>('[data-season]')!
- async function load(range?:{start:string;end:string}){
+ type Period='season'|'week'|'previous'
+ let savedRange:{start:string;end:string}|undefined
+ async function load(range?:{start:string;end:string},period:Period='season'){
   panel.innerHTML='<p role="status">Loading practice records…</p>'
   try{
    const session=(await client.auth.getSession()).data.session
@@ -45,13 +48,23 @@ export function openPracticeSeason(client:SupabaseClient,owner:string,scope:Team
     data:{team:scope.teamName,league:scope.leagueName,flight:scope.flight,...range}})
    if((await client.auth.getSession()).data.session?.user.id!==owner||!active()||res.status!==200||!res.data?.ok||res.data.owner!==owner)throw Error()
    const r:PracticeSeason=res.data.result
-   panel.innerHTML=`<details><summary>${date(r.start)} – ${date(r.end)}</summary>
+   if(range&&(r.start!==range.start||r.end!==range.end))throw Error()
+   if(period==='season')savedRange=range
+   panel.innerHTML=`<div class="captain-period" role="group" aria-label="Report period">
+    ${(['season','week','previous'] as const).map(key=>`<button type="button" class="secondary" data-period="${key}" aria-pressed="${key===period}">${key==='season'?'Season':key==='week'?'This week':'Last week'}</button>`).join('')}
+   </div>`+(period==='season'?`<details><summary>${date(r.start)} – ${date(r.end)}</summary>
     <form><label>From<input type="date" name="start" required value="${html(r.start)}" max="${html(r.today)}"></label>
     <label>Through<input type="date" name="end" required value="${html(r.end)}" max="${html(r.today)}"></label>
     <p role="alert"></p><button>Apply dates</button><button type="button" class="secondary" data-reset>Last 12 weeks</button></form></details>
-    ${report(r)}`
+    ${report(r)}`:`<p class="captain-dates">${date(r.start)} – ${date(r.end)}</p>${captainWeeklyReport(r)}`)
+   panel.querySelectorAll<HTMLButtonElement>('[data-period]').forEach(button=>button.onclick=()=>{
+    if(!active()||!button.isConnected)return
+    const next=button.dataset.period as Period
+    if(next!==period)void load(next==='season'?savedRange:captainWeek(r.today,next==='previous'),next)
+   })
    dialog.querySelector('h1')!.focus({preventScroll:true})
    dialog.scrollTop=0
+   if(period!=='season')return
    panel.querySelector('form')!.onsubmit=event=>{
     event.preventDefault()
     const f=new FormData(event.currentTarget as HTMLFormElement),start=String(f.get('start')),end=String(f.get('end'))
@@ -64,8 +77,9 @@ export function openPracticeSeason(client:SupabaseClient,owner:string,scope:Team
    panel.querySelector('[data-reset]')!.addEventListener('click',()=>void load())
   }catch{
    if(!active())return
-   panel.innerHTML='<p role="alert">Couldn’t load practice records.</p><button>Try again</button>'
-   panel.querySelector('button')!.onclick=()=>void load(range)
+   panel.innerHTML='<p role="alert">Couldn’t load practice records.</p><button>Try again</button>'+ (period==='season'?'':'<button class="secondary" data-season-return>Back to season</button>')
+   panel.querySelector('[data-season-return]')?.addEventListener('click',()=>void load(savedRange))
+   panel.querySelector('button')!.onclick=()=>void load(range,period)
   }
  }
  dialog.oncancel=e=>{e.preventDefault();dispose()}

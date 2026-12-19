@@ -1,3 +1,4 @@
+import {captainWeek,captainWeeklyReport} from '../../mobile/src/captain-practice-week'
 import {weeklyProgress} from '../../mobile/src/practice-weekly-report'
 import {expect,it,vi,afterEach} from 'vitest'
 import type {PlayerPractice} from '../native-player-practice-contract'
@@ -56,4 +57,26 @@ it('compares matching weekdays and counts only completed drills up to now',()=>{
  expect(weeklyProgress([sample(10,true)],null,now,false).prior).toBeNull()
  expect(weeklyProgress([sample(10,true)],null,now,true)).toMatchObject({attended:1,drills:null})
  expect(weeklyProgress([],[],new Date(2027,0,1),false).monday).toBe('2026-12-28')
+})
+
+it('uses the team calendar Monday through today and the prior full week across years',()=>{
+ expect(captainWeek('2027-01-01',false)).toEqual({start:'2026-12-28',end:'2027-01-01'})
+ expect(captainWeek('2027-01-04',true)).toEqual({start:'2026-12-28',end:'2027-01-03'})
+ expect(captainWeek('2027-01-04',false)).toEqual({start:'2027-01-04',end:'2027-01-04'})
+})
+it('keeps scores separate from missing attendance and escapes weekly partnership names',()=>{
+ const players=['<Sam>','Lee','Kai','Sam'].map((name,key)=>({key,name,present:null as boolean|null}))
+ const session={day:'2026-12-16',players,games:[{a:6,b:3,seats:[0,1,2,3]}]}
+ const week=()=>practiceSeason({start:'2026-12-14',end:'2026-12-19',today:'2026-12-19',sessions:[session]})
+ const unmarked=captainWeeklyReport(week())
+ expect(unmarked).toContain('Attendance hasn’t been marked')
+ expect(unmarked).not.toContain('0%')
+ expect(unmarked).toContain('One round together')
+ expect(unmarked).not.toContain('<Sam>')
+ players[0].present=true
+ players[1].present=false
+ const marked=captainWeeklyReport(week())
+ expect(marked).toContain('1 player attended')
+ expect(marked).toContain('50%')
+ expect(marked).toContain('&lt;Sam&gt;')
 })
