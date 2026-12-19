@@ -1,0 +1,48 @@
+import {eventCalendarStart} from '../../lib/calendar-date'
+import type {CalendarOccurrence} from './calendar-data'
+
+export const scheduleTypes={
+ personal:'Personal',competition:'League',tournament:'Tournament',coach:'Coaching',team:'Team',hit:'Hitting'
+}
+export function scheduleType(e:CalendarOccurrence):keyof typeof scheduleTypes {
+ if(e.chatHit||e.hittingPlan||e.source==='chat')return 'hit'
+ if(e.source==='competition'&&e.kind==='tournament')return 'tournament'
+ return e.source
+}
+
+function playing(e:CalendarOccurrence){
+ return e.kind!=='availability'&&e.kind!=='reminder'&&e.teamStatus!=='cancelled'&&
+  !/^(Out|Can’t play|Waitlist|Cancelled)\b/.test(e.readiness)
+}
+
+// Treat an unknown duration as a start only. Never invent a match length.
+export function scheduleSummary(events:CalendarOccurrence[]){
+ const play=events.filter(playing)
+ const slots=play.flatMap(e=>{
+  if(!e.time)return []
+  const stamp=(time:string)=>e.timeZone?eventCalendarStart(e.date,time.slice(0,5),e.timeZone)?.getTime():Date.parse(e.date+'T'+time.slice(0,5))
+  const start=stamp(e.time)
+  if(start==null||!Number.isFinite(start))return []
+  const end=e.endTime?stamp(e.endTime):undefined
+  return [{key:e.key,start,end:end&&end>start?end:start+1}]
+ }).sort((a,b)=>a.start-b.start)
+ const conflicts=new Set<string>()
+ let latest:typeof slots[number]|undefined
+ for(const slot of slots){
+  if(latest&&slot.start<latest.end){conflicts.add(latest.key);conflicts.add(slot.key)}
+  if(!latest||slot.end>latest.end)latest=slot
+ }
+ return {conflicts,days:new Set(play.map(e=>e.date)).size,play:play.length}
+}
+
+// Add opt-in reminders to timed events only. Preserve all-day dates and escaped text.
+export function withCalendarAlerts(file:string,minutes:string){
+ if(!['15','30','60'].includes(minutes))return file
+ return file.replace(/^BEGIN:VEVENT\r\n[\s\S]*?^END:VEVENT(?=\r?$)/gm,entry=>{
+  if(!/^DTSTART(?:;[^:\r\n]*)?:\d{8}T/m.test(entry))return entry
+  return entry.slice(0,-10)+[
+   'BEGIN:VALARM','ACTION:DISPLAY','DESCRIPTION:Tennis starts soon',
+   'TRIGGER:-PT'+minutes+'M','END:VALARM','END:VEVENT',
+  ].join('\r\n')
+ })
+}

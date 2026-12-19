@@ -111,6 +111,7 @@ export function createCalendarHighlights(client:SupabaseClient,currentOwner:()=>
   const title=button.querySelector<HTMLElement>('[data-next-title]')!
   const details=button.querySelector<HTMLElement>('[data-next-details]')!
   const action=button.querySelector<HTMLElement>('[data-next-action]')!
+  if(!matchOnly)button.hidden=true
   const calendarButton=document.createElement('button')
   calendarButton.type='button'
   calendarButton.className='secondary lab-next-calendar'
@@ -230,6 +231,7 @@ export function createCalendarHighlights(client:SupabaseClient,currentOwner:()=>
     host.hidden=!event
     if(!event)return
    }
+   if(!matchOnly)button.hidden=!event
    button.dataset.calendarState=event?'event':'empty'
    const strip=host.querySelector<HTMLElement>('[data-lab-team]')
    if(strip&&strip.dataset.eventKey===event?.key){
@@ -262,7 +264,7 @@ export function createCalendarHighlights(client:SupabaseClient,currentOwner:()=>
   const afterClose=(changed:boolean)=>{
    if(!changed)return
    clear()
-   if(linked&&active())refresh()
+   if((linked||shortcuts?.team)&&active())refresh()
   }
   if(!matchOnly)refreshPractice=calendarChanged=>{
    if(calendarChanged)afterClose(true)

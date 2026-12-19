@@ -1,3 +1,6 @@
+import {privatePracticesHeader,practicesWarning} from '../native-calendar-practices-contract'
+import {nativeCalendarPractices} from '../native-calendar-practices'
+vi.mock('../native-calendar-practices',()=>({nativeCalendarPractices:vi.fn()}))
 import {afterEach,beforeEach,describe,it,expect,vi} from 'vitest'
 const state=vi.hoisted(()=>({verified:true,owner:'11111111-1111-4111-8111-111111111111',client:{}}))
 vi.mock('../mobile-account-auth',async original=>({...await original<typeof import('../mobile-account-auth')>(),verifiedAccount:async()=>state.verified?{user:{id:state.owner},token:'test-token'}:null,accountClient:()=>state.client}))
@@ -115,4 +118,21 @@ it('loads private team dates only for opted-in first-party range reads and keeps
  expect(loadCalendarTeamMatches).toHaveBeenCalledWith(state.client,state.owner,{from:'2026-10-26',to:'2026-11-01'})
  vi.mocked(loadCalendarTeamMatches).mockRejectedValueOnce(Error('private fixture data'))
  expect(await (await scopedGet(new Request(scoped+window,{headers}))).json()).toMatchObject({ok:true,personal:[],warnings:[TEAM_MATCH_DATES_UNAVAILABLE]})
+})
+
+it('adds private invitations only on supported first-party range reads and isolates failures',async()=>{
+ const scoped='https://synthetic.invalid/api/mobile/first-party/calendar'
+ const headers={[privatePracticesHeader]:'1'}
+ const range={from:'2026-10-26',to:'2026-11-01'}
+ vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY','test-service-role')
+ vi.mocked(nativeCalendarPractices).mockResolvedValueOnce({owner:state.owner,range,practices:[]})
+ await GET(new Request(base+window,{headers}))
+ await scopedGet(new Request(scoped+window))
+ expect(nativeCalendarPractices).not.toHaveBeenCalled()
+ expect(await (await scopedGet(new Request(scoped+window,{headers}))).json()).toMatchObject({practices:[]})
+ expect(nativeCalendarPractices).toHaveBeenCalledWith(state.client,state.owner,range,true)
+ vi.mocked(nativeCalendarPractices).mockRejectedValueOnce(Error('sensitive'))
+ const partial=await (await scopedGet(new Request(scoped+window,{headers}))).json()
+ expect(partial).toMatchObject({ok:true,personal:[],warnings:[practicesWarning]})
+ expect(partial).not.toHaveProperty('practices')
 })

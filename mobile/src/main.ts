@@ -108,7 +108,26 @@ accountEntry.type='button';accountEntry.className='secondary native-account-entr
 const updatesEntry=document.createElement('button')
 updatesEntry.type='button';updatesEntry.className='secondary native-updates-entry';updatesEntry.setAttribute('aria-label','Updates');updatesEntry.innerHTML='<span aria-hidden="true">'+websiteUi.icons.alerts+'</span><span class="updates-header-badge" aria-hidden="true" hidden></span>'
 accountEntry.innerHTML='<span aria-hidden="true">'+nativeActionIcon('settings')+'</span>'
-const headerActions=document.createElement('div');headerActions.className='native-header-actions';headerActions.hidden=true;headerActions.append(updatesEntry,accountEntry)
+const calendarEntry=document.createElement('button')
+calendarEntry.type='button'
+calendarEntry.className='secondary native-calendar-entry'
+calendarEntry.setAttribute('aria-label','Open calendar')
+calendarEntry.setAttribute('aria-haspopup','dialog')
+calendarEntry.innerHTML='<span aria-hidden="true"><svg viewBox="0 0 26 26" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><rect x="3" y="5" width="20" height="18" rx="4"/><path d="M8 3v4m10-4v4M3 10h20"/></svg><b></b></span>'
+function updateCalendarDate(){
+ calendarEntry.querySelector('b')!.textContent=String(new Date().getDate())
+}
+function scheduleDateChange(){
+ updateCalendarDate()
+ const tomorrow=new Date()
+ tomorrow.setHours(24,0,0,0)
+ window.setTimeout(scheduleDateChange,Math.max(1000,tomorrow.getTime()-Date.now()))
+}
+scheduleDateChange()
+document.addEventListener('visibilitychange',updateCalendarDate)
+window.addEventListener('focus',updateCalendarDate)
+calendarEntry.onclick=()=>launchCalendar(calendarEntry)
+const headerActions=document.createElement('div');headerActions.className='native-header-actions';headerActions.hidden=true;headerActions.append(calendarEntry,updatesEntry,accountEntry)
 document.querySelector('.app-header')!.append(headerActions)
 updatesEntry.onclick=()=>launchUpdates(updatesEntry)
 accountEntry.onclick=()=>launchAccount(accountEntry)
@@ -446,7 +465,7 @@ function openPlayerCalendar(owner:string,current:()=>boolean,trigger:HTMLElement
     coachNextAssignment.update(owner,work)
     onReturn()
    }})
-  })
+  },scope=>guardNavigation(()=>{if(current())openTeamRoom(scope)}))
 }
 function launchCalendar(trigger:HTMLElement,initial:CalendarStart='all'){
  if(!session||agenda?.isOpen()||connection?.isSaving()||document.querySelector('dialog[open]'))return
@@ -491,7 +510,7 @@ function launchUpdates(trigger:HTMLElement){
   }
   if(action.kind==='practice-reminder'){
    button.focus({preventScroll:true})
-   return openPlayerPractices(client,owner,action.scope,active,()=>{},'','Back to updates',action.eventId)
+   return openPlayerPractices(client,owner,action.scope,active,(_restore,replyAttempted)=>{if(replyAttempted&&current())calendarHighlights.refreshPractice(true)},'','Back to updates',action.eventId)
   }
   if(action.kind==='match-reminder'){
    button.focus({preventScroll:true})

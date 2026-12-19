@@ -1,3 +1,7 @@
+import {openPracticeSeason} from './practice-season-view'
+import {openPracticeCourts} from './practice-courts-view'
+import {openPracticeSeries} from './practice-series-view'
+import {openAttendance} from './practice-attendance-view'
 import {openScheduleAcknowledgement} from './schedule-acknowledgement-view'
 import {operationsSend} from './native-operations-transport'
 import {privateTeamRoomId,teamLeagueLabel} from '../../lib/private-team-contract'
@@ -82,7 +86,7 @@ export function practiceRosterHtml(p:NativePractice){
     ${p.status!=='completed'&&p.status!=='cancelled'&&x.response==='in'?`<button type="button" class="secondary" data-person="${html(x.id)}" data-confirmed="${!x.confirmedAt}">${x.confirmedAt?'Remove confirmation':'Confirm spot'}<span class="sr-only"> ${html(x.name)}</span></button>`:''}</li>`
   }).join('')}</ul>`:'<p>No players are recorded on this RSVP roster.</p>'}`
 }
-export function openCaptainPractices(client:SupabaseClient,owner:string,scope:TeamScope,current:()=>boolean,backLabel='Back to Captain',onChatPosted?:(id:string)=>void){const dialog=document.createElement('dialog');dialog.className='captain-lineup-dialog training-dialog captain-practice-dialog';dialog.style.overflowWrap='anywhere';dialog.setAttribute('aria-label','Captain practices');const previous=document.activeElement as HTMLElement|null;let editor:ReturnType<typeof openPracticeEditor>|ReturnType<typeof openPracticeCreate>|null=null;let disposed=false,version=0,busy=false,error=false,view:PracticeDateView='upcoming',data:PracticeSnapshot|null=null,selected='',rosterFilter='',unansweredOnly=false,pending:PracticeChange|null=null,attempted=false,conflict=false,leaving=false,notice='',postedMessageId='';const active=()=>!disposed&&current(),focus=()=>dialog.querySelector<HTMLElement>('h1')?.focus(),dispose=()=>{if(disposed)return;disposed=true;acknowledgement?.dispose();acknowledgement=null;editor?.dispose();editor=null;version++;data=null;pending=null;postedMessageId='';updateFollowups.clear();dialog.remove();if(current()&&previous?.isConnected)previous.focus({preventScroll:true})},close=()=>{if(acknowledgement?.isOpen()){acknowledgement.back();return}if(editor?.isOpen()){editor.back();return}if(busy)return;if(pending&&attempted){leaving=true;render();focus()}else{const messageId=postedMessageId;dispose();if(messageId&&current())onChatPosted?.(messageId)}};
+export function openCaptainPractices(client:SupabaseClient,owner:string,scope:TeamScope,current:()=>boolean,backLabel='Back to Captain',onChatPosted?:(id:string)=>void){const dialog=document.createElement('dialog');dialog.className='captain-lineup-dialog training-dialog captain-practice-dialog';dialog.style.overflowWrap='anywhere';dialog.setAttribute('aria-label','Captain practices');const previous=document.activeElement as HTMLElement|null;let editor:ReturnType<typeof openPracticeSeason>|ReturnType<typeof openPracticeSeries>|ReturnType<typeof openAttendance>|ReturnType<typeof openPracticeEditor>|ReturnType<typeof openPracticeCreate>|null=null;let disposed=false,version=0,busy=false,error=false,view:PracticeDateView='upcoming',data:PracticeSnapshot|null=null,selected='',rosterFilter='',rosterStatus='all',pending:PracticeChange|null=null,attempted=false,conflict=false,leaving=false,notice='',postedMessageId='';const active=()=>!disposed&&current(),focus=()=>dialog.querySelector<HTMLElement>('h1')?.focus(),dispose=()=>{if(disposed)return;disposed=true;acknowledgement?.dispose();acknowledgement=null;editor?.dispose();editor=null;version++;data=null;pending=null;postedMessageId='';updateFollowups.clear();dialog.remove();if(current()&&previous?.isConnected)previous.focus({preventScroll:true})},close=()=>{if(acknowledgement?.isOpen()){acknowledgement.back();return}if(editor?.isOpen()){editor.back();return}if(busy)return;if(pending&&attempted){leaving=true;render();focus()}else{const messageId=postedMessageId;dispose();if(messageId&&current())onChatPosted?.(messageId)}};
  let acknowledgement:ReturnType<typeof openScheduleAcknowledgement>|null=null
  const updateFollowups=new Map<string,PracticeUpdateSeed>()
  const pruneUpdateFollowups=(snapshot:PracticeSnapshot)=>{
@@ -94,7 +98,7 @@ export function openCaptainPractices(client:SupabaseClient,owner:string,scope:Te
  const showSignups=(practice:NativePractice,keepFilters=false)=>{
   if(!active()||busy||pending)return
   selected=practice.id
-  if(!keepFilters){rosterFilter='';unansweredOnly=false}
+  if(!keepFilters){rosterFilter='';rosterStatus='all'}
   void load().then(()=>{
    if(!active()||selected!==practice.id)return
    const heading=dialog.querySelector<HTMLElement>('[data-roster-heading]')
@@ -122,8 +126,8 @@ export function openCaptainPractices(client:SupabaseClient,owner:string,scope:Te
   editor=openPracticeCreate(client,owner,scope,active,saved=>{
    if(!active())return
    data={practices:[saved,...(data?.practices||[]).filter(row=>row.id!==saved.id)].slice(0,40),more:(data?.practices.length||0)>=40||data?.more||false}
-   selected=saved.id;rosterFilter='';unansweredOnly=false;notice='Practice created.';render()
-  },onChatPosted?saved=>openSharing(saved,'invitation'):undefined,{template,onOpenPractice:showSignups})
+   selected=saved.id;rosterFilter='';rosterStatus='all';notice='Practice created.';render()
+  },onChatPosted?saved=>openSharing(saved,'invitation'):undefined,{template,onOpenPractice:showSignups,history:data})
  }
  const finish=async(message:string)=>{pending=null;attempted=false;conflict=false;leaving=false;notice=message;await load()};
  const send=async(lookup:boolean)=>{if(!pending||busy||!active()||(!lookup&&conflict))return;const change=pending;busy=true;attempted=true;notice=lookup?'Checking the current practice...':'Saving the confirmation...';render();try{const latest=lookup?await loadPractices(client,owner,active,scope):null,p=latest?latest.practices.find(p=>practiceChangeMatches(change,p)):await savePracticeChange(client,owner,active,scope,change);if(!active())return;busy=false;if(p){data=latest||{practices:(data?.practices||[]).map(row=>row.id===p.id?p:row),more:data?.more||false};pending=null;attempted=false;conflict=false;leaving=false;notice=change.confirmed?'This spot is captain-confirmed.':'This captain confirmation is removed.';render();focus()}else{notice='The latest practice does not confirm this exact state. Discard and refresh to review it.';render()}}catch(e){if(active()){busy=false;conflict=conflict||e instanceof PracticeChangeError&&e.conflict;notice=conflict?'The practice or RSVP changed. Check current practice or discard and refresh.':'Change not confirmed. Check current practice before retrying the same change.';render()}}};
@@ -134,6 +138,7 @@ export function openCaptainPractices(client:SupabaseClient,owner:string,scope:Te
  <div class="captain-practice-heading"><span aria-hidden="true">${websiteUi.icons.calendar}</span><h1 tabindex="-1">Practices</h1></div>
  <button type="button" class="secondary captain-practice-refresh" data-refresh aria-label="Refresh practices" ${busy?'disabled':''}>Refresh</button>
  <p>${html([scope.teamName,teamLeagueLabel(scope),scope.flight].filter(Boolean).join(' · '))}</p>
+ ${!p&&firstPartyBuild&&privateTeamRoomId(scope.leagueName)?'<button type="button" class="secondary" data-practice-season>Practice season</button>':''}
  ${!p?`<button type="button" data-create ${busy?'disabled':''}>Create practice</button>`:''}
  </div>${busy?'<p role="status">Loading practices...</p>':error?'<p role="alert">Practices could not be loaded. Try refreshing the list.</p>':p?`<button type="button" class="secondary" data-back>Back to practices</button>
  <section class="captain-practice-session" data-practice-state="${p.status}"><p class="stat-eyebrow">${practiceStatus[p.status]}</p><h2>${html(p.title)}</h2>${practiceDetails(p)}</section>
@@ -142,14 +147,18 @@ export function openCaptainPractices(client:SupabaseClient,owner:string,scope:Te
  ${p.status==='cancelled'?'<p>This occurrence is cancelled. RSVPs are kept below for reference; no new replies or confirmations are accepted.</p>':''}${practiceUpdateFollowupHtml(updateFollowups.get(p.id),p)}<div class="captain-practice-roster">
   <h3 tabindex="-1" data-roster-heading aria-describedby="captain-practice-roster-context">Practice sign-ups</h3>
   <p id="captain-practice-roster-context" class="rating-context">${html(formatCaptainPracticeDate(p.date))} · ${html(practiceCourtDisplayLocation(p.facility)||'Location not set')}<br>${html(formatCaptainPracticeTimeRange(p.time,p.endTime)||'Time not set')}</p>
+  ${firstPartyBuild&&privateTeamRoomId(scope.leagueName)&&p.inviteId&&p.status!=='completed'&&p.status!=='cancelled'&&p.date>=day?'<button class="secondary" data-practice-courts>Assign courts</button><button class="secondary" data-practice-series>Practice series</button>':''}
+  ${firstPartyBuild&&privateTeamRoomId(scope.leagueName)&&p.inviteId&&p.status!=='cancelled'&&(p.date<day||p.status==='completed')?'<button class="secondary" data-practice-courts>Practice recap</button>':''}
+  ${firstPartyBuild&&privateTeamRoomId(scope.leagueName)&&p.date<=day&&p.status!=='cancelled'&&p.roster.length?'<button type="button" data-attendance>Take attendance</button>':''}
   ${p.inviteId? `<div class="match-filters captain-practice-roster-filters" role="group" aria-label="Filter practice sign-ups">
-   <button type="button" class="secondary" data-roster-status="all" aria-pressed="${!unansweredOnly}">All replies</button>
-   <button type="button" class="secondary" data-roster-status="unanswered" aria-pressed="${unansweredOnly}">No reply</button>
+   <button type="button" class="secondary" data-roster-status="all" aria-pressed="${rosterStatus==='all'}">All replies</button>
+   <button type="button" class="secondary" data-roster-status="unanswered" aria-pressed="${rosterStatus==='unanswered'}">No reply</button>
+   ${rosterStatus==='waitlist'||p.roster.some(r=>r.displayStatus==='waitlist')?`<button type="button" class="secondary" data-roster-status="waitlist" aria-pressed="${rosterStatus==='waitlist'}">Waitlist</button>`:''}
   </div><label>Find a practice player<input type="search" maxlength="120" data-roster-search value="${html(rosterFilter)}" placeholder="Player name"></label>
   <p data-roster-empty role="status" hidden></p>`:''}
   ${firstPartyBuild&&privateTeamRoomId(scope.leagueName)&&p.inviteId&&p.date>=day&&
-     (p.status==='proposed'||p.status==='confirmed')&&p.roster.some(person=>person.response==='unanswered')
-     ?'<button type="button" data-remind-players>Remind players</button>':''}
+     (p.status==='proposed'||p.status==='confirmed')&&p.roster.length
+     ?`<button type="button" data-remind-players class="${p.roster.some(person=>person.response==='unanswered')?'':'secondary'}">${p.roster.some(person=>person.response==='unanswered')?'Remind players':'Reminder settings'}</button>`:''}
   ${practiceRosterHtml(p)}
  </div>${practiceTools(p,scope)}`:data?practiceList(practices,view,data.more):''}<p role="status">${html(notice)}</p>${p?`<button type="button" data-create ${busy?'disabled':''}>Create practice</button>`:''}<details class="captain-practice-more"><summary>More options</summary><button type="button" class="secondary" data-web ${busy?'disabled':''}>Open practice tools on website</button></details><button type="button" class="secondary" data-close ${busy?'disabled':''}>${html(backLabel)}</button>`;
  dialog.querySelector<HTMLButtonElement>('[data-captain-schedule-ack]')?.addEventListener('click',click=>{if(!p||busy||!active()||acknowledgement?.isOpen())return;acknowledgement=openScheduleAcknowledgement(client,owner,'practice',p.id,active,operationsSend,click.currentTarget as HTMLButtonElement,undefined,{returnLabel:'Back to practice'})})
@@ -158,20 +167,31 @@ export function openCaptainPractices(client:SupabaseClient,owner:string,scope:Te
   const seed=updateFollowups.get(p.id),note=seed?matchingPracticeUpdateNote(seed,p):null
   if(note!==null)openSharing(p,'update',note)
  })
- dialog.querySelector('[data-repeat-practice]')?.addEventListener('click',()=>{if(!p||busy)return;editor=openPracticeRepeat(client,owner,scope,p,active,saved=>{if(!active())return;data={practices:[saved,...(data?.practices||[]).filter(row=>row.id!==saved.id)].slice(0,40),more:(data?.practices.length||0)>=40||data?.more||false};selected=saved.id;rosterFilter='';unansweredOnly=false;notice='Review the saved repeat below.';render()})});dialog.querySelector('[data-create]')?.addEventListener('click',event=>createPractice(undefined,event.currentTarget as HTMLButtonElement));dialog.querySelector('[data-copy-practice]')?.addEventListener('click',event=>{if(p)createPractice(p,event.currentTarget as HTMLButtonElement)});dialog.querySelector('[data-edit-practice]')?.addEventListener('click',()=>{if(!p||busy)return;editor=openPracticeEditor(client,owner,scope,p,active,saved=>{if(!active())return;data={practices:(data?.practices||[]).map(row=>row.id===saved.id?saved:row),more:data?.more||false};if(onChatPosted){const note=practiceChangeTeamNote(p,saved);if(note)updateFollowups.set(saved.id,Object.freeze({owner:saved.owner,eventId:saved.id,expectedUpdatedAt:saved.updatedAt,note}))}notice='Practice details saved.';render()},onChatPosted?(saved,note)=>openSharing(saved,'update',note):undefined)});dialog.querySelector('[data-cancel-practice]')?.addEventListener('click',()=>{if(!p||busy)return;editor=openPracticeCancellation(client,owner,scope,p,active,saved=>{if(!active())return;data={practices:(data?.practices||[]).map(row=>row.id===saved.id?saved:row),more:data?.more||false};notice='Practice cancelled.';render()},onChatPosted?saved=>openSharing(saved,'cancelled'):undefined)});dialog.querySelector('[data-share-practice]')?.addEventListener('click',()=>{if(!p||busy)return;openSharing(p)});
+ dialog.querySelector('[data-practice-series]')?.addEventListener('click',()=>{if(p&&!busy&&active()&&!editor?.isOpen())editor=openPracticeSeries(client,owner,scope,p,active,()=>void load(),(id,filter)=>{
+  selected=id;rosterFilter='';rosterStatus=filter;notice=''
+  void load(id).then(()=>{
+   if(!active()||selected!==id)return
+   const heading=dialog.querySelector<HTMLElement>('[data-roster-heading]')
+   heading?.focus({preventScroll:true});heading?.scrollIntoView({block:'start'})
+  })
+ })})
+ dialog.querySelector('[data-practice-season]')?.addEventListener('click',()=>{if(!busy&&active()&&!editor?.isOpen())editor=openPracticeSeason(client,owner,scope,active)})
+ dialog.querySelector('[data-practice-courts]')?.addEventListener('click',()=>{if(p&&!busy&&active()&&!editor?.isOpen())editor=openPracticeCourts(client,owner,scope,p,active,onChatPosted&&!scope.chatRoomId?id=>{dispose();onChatPosted(id)}:undefined)})
+ dialog.querySelector('[data-attendance]')?.addEventListener('click',()=>{if(p&&!busy&&active()&&!editor?.isOpen())editor=openAttendance(client,owner,scope,p,active)})
+ dialog.querySelector('[data-repeat-practice]')?.addEventListener('click',()=>{if(!p||busy)return;editor=openPracticeRepeat(client,owner,scope,p,active,saved=>{if(!active())return;data={practices:[saved,...(data?.practices||[]).filter(row=>row.id!==saved.id)].slice(0,40),more:(data?.practices.length||0)>=40||data?.more||false};selected=saved.id;rosterFilter='';rosterStatus='all';notice='Review the saved repeat below.';render()})});dialog.querySelector('[data-create]')?.addEventListener('click',event=>createPractice(undefined,event.currentTarget as HTMLButtonElement));dialog.querySelector('[data-copy-practice]')?.addEventListener('click',event=>{if(p)createPractice(p,event.currentTarget as HTMLButtonElement)});dialog.querySelector('[data-edit-practice]')?.addEventListener('click',()=>{if(!p||busy)return;editor=openPracticeEditor(client,owner,scope,p,active,saved=>{if(!active())return;data={practices:(data?.practices||[]).map(row=>row.id===saved.id?saved:row),more:data?.more||false};if(onChatPosted){const note=practiceChangeTeamNote(p,saved);if(note)updateFollowups.set(saved.id,Object.freeze({owner:saved.owner,eventId:saved.id,expectedUpdatedAt:saved.updatedAt,note}))}notice='Practice details saved.';render()},onChatPosted?(saved,note)=>openSharing(saved,'update',note):undefined)});dialog.querySelector('[data-cancel-practice]')?.addEventListener('click',()=>{if(!p||busy)return;editor=openPracticeCancellation(client,owner,scope,p,active,saved=>{if(!active())return;data={practices:(data?.practices||[]).map(row=>row.id===saved.id?saved:row),more:data?.more||false};notice='Practice cancelled.';render()},onChatPosted?saved=>openSharing(saved,'cancelled'):undefined)});dialog.querySelector('[data-share-practice]')?.addEventListener('click',()=>{if(!p||busy)return;openSharing(p)});
  const filterRoster=()=>{
   const query=rosterFilter.trim().toLocaleLowerCase()
   let visible=0
   dialog.querySelectorAll<HTMLElement>('[data-roster-person]').forEach(row=>{
    const person=p?.roster.find(player=>player.id===row.dataset.rosterPerson)
-   row.hidden=!person||unansweredOnly&&person.displayStatus!=='unanswered'||!person.name.toLocaleLowerCase().includes(query)
+   row.hidden=!person||rosterStatus!=='all'&&person.displayStatus!==rosterStatus||!person.name.toLocaleLowerCase().includes(query)
    if(!row.hidden)visible++
   })
   const empty=dialog.querySelector<HTMLElement>('[data-roster-empty]')
   if(empty){
    const hasRoster=Boolean(p?.roster.length)
    empty.hidden=visible>0||!hasRoster
-   empty.textContent=empty.hidden?'':query?'No players match your search.':'Everyone on this list has replied.'
+   empty.textContent=empty.hidden?'':query?'No players match your search.':rosterStatus==='waitlist'?'Nobody is on the waitlist.':'Everyone on this list has replied.'
   }
  }
  dialog.querySelector<HTMLInputElement>('[data-roster-search]')?.addEventListener('input',e=>{
@@ -180,7 +200,7 @@ export function openCaptainPractices(client:SupabaseClient,owner:string,scope:Te
  })
  dialog.querySelectorAll<HTMLButtonElement>('[data-roster-status]').forEach(button=>{
   button.onclick=()=>{
-   unansweredOnly=button.dataset.rosterStatus==='unanswered'
+   rosterStatus=button.dataset.rosterStatus||'all'
    dialog.querySelectorAll('[data-roster-status]').forEach(filter=>filter.setAttribute('aria-pressed',String(filter===button)))
    filterRoster()
   }
@@ -189,15 +209,15 @@ export function openCaptainPractices(client:SupabaseClient,owner:string,scope:Te
   if(p&&!busy&&active())editor=openPracticeReminder(client,owner,scope,p,active,()=>showSignups(p,true))
  })
  filterRoster()
- dialog.querySelector('[data-close]')?.addEventListener('click',close);dialog.querySelector('[data-keep]')?.addEventListener('click',()=>{leaving=false;render();focus()});dialog.querySelector('[data-discard]')?.addEventListener('click',()=>{void finish('Review your latest practice below.')});dialog.querySelector('[data-save]')?.addEventListener('click',()=>{void send(false)});dialog.querySelector('[data-check]')?.addEventListener('click',()=>{void send(true)});dialog.querySelector('[data-cancel]')?.addEventListener('click',()=>{if(attempted)void finish('Review your latest practice below.');else{pending=null;notice='';render();focus()}});dialog.querySelector('[data-refresh]')?.addEventListener('click',()=>{void load()});dialog.querySelector('[data-back]')?.addEventListener('click',()=>{selected='';unansweredOnly=false;notice='';render();focus()});dialog.querySelectorAll<HTMLButtonElement>('[data-view]').forEach(b=>{b.onclick=()=>{view=b.dataset.view==='cancelled'?'cancelled':b.dataset.view==='earlier'?'earlier':'upcoming';notice='';render();focus()}});dialog.querySelectorAll<HTMLButtonElement>('[data-person]').forEach(b=>{b.onclick=()=>{if(!p)return;try{pending=practiceChange(p,b.dataset.person||'',b.dataset.confirmed==='true');attempted=false;conflict=false;notice='';render();focus()}catch{notice='Refresh this practice before changing a spot.';render()}}});dialog.querySelector('[data-web]')?.addEventListener('click',()=>{void Browser.open({url:'https://www.tenaceiq.com/captain/practice?'+new URLSearchParams({team:scope.teamName,league:scope.leagueName,flight:scope.flight})}).catch(()=>{if(active()){notice='The website could not be opened. Try again when connected.';render()}})})
+ dialog.querySelector('[data-close]')?.addEventListener('click',close);dialog.querySelector('[data-keep]')?.addEventListener('click',()=>{leaving=false;render();focus()});dialog.querySelector('[data-discard]')?.addEventListener('click',()=>{void finish('Review your latest practice below.')});dialog.querySelector('[data-save]')?.addEventListener('click',()=>{void send(false)});dialog.querySelector('[data-check]')?.addEventListener('click',()=>{void send(true)});dialog.querySelector('[data-cancel]')?.addEventListener('click',()=>{if(attempted)void finish('Review your latest practice below.');else{pending=null;notice='';render();focus()}});dialog.querySelector('[data-refresh]')?.addEventListener('click',()=>{void load()});dialog.querySelector('[data-back]')?.addEventListener('click',()=>{selected='';rosterStatus='all';notice='';render();focus()});dialog.querySelectorAll<HTMLButtonElement>('[data-view]').forEach(b=>{b.onclick=()=>{view=b.dataset.view==='cancelled'?'cancelled':b.dataset.view==='earlier'?'earlier':'upcoming';notice='';render();focus()}});dialog.querySelectorAll<HTMLButtonElement>('[data-person]').forEach(b=>{b.onclick=()=>{if(!p)return;try{pending=practiceChange(p,b.dataset.person||'',b.dataset.confirmed==='true');attempted=false;conflict=false;notice='';render();focus()}catch{notice='Refresh this practice before changing a spot.';render()}}});dialog.querySelector('[data-web]')?.addEventListener('click',()=>{void Browser.open({url:'https://www.tenaceiq.com/captain/practice?'+new URLSearchParams({team:scope.teamName,league:scope.leagueName,flight:scope.flight})}).catch(()=>{if(active()){notice='The website could not be opened. Try again when connected.';render()}})})
  dialog.querySelectorAll<HTMLButtonElement>('[data-practice],[data-practice-unanswered]').forEach(button=>{
   button.onclick=()=>{
    selected=button.dataset.practice||button.dataset.practiceUnanswered||''
    rosterFilter=''
-   unansweredOnly=button.hasAttribute('data-practice-unanswered')
+   rosterStatus=button.hasAttribute('data-practice-unanswered')?'unanswered':'all'
    notice=''
    render()
-   if(unansweredOnly){
+   if(rosterStatus==='unanswered'){
     const heading=dialog.querySelector<HTMLElement>('[data-roster-heading]')
     heading?.focus({preventScroll:true})
     heading?.scrollIntoView({block:'start'})
@@ -205,6 +225,11 @@ export function openCaptainPractices(client:SupabaseClient,owner:string,scope:Te
   }
  })
  }
- const load=async()=>{if(!active())return;const attempt=++version;busy=true;error=false;render();try{const result=await loadPractices(client,owner,()=>active()&&attempt===version,scope);if(active()&&attempt===version){data=result;pruneUpdateFollowups(result);if(selected&&!result.practices.some(p=>p.id===selected)){selected='';notice='That practice is no longer available in this team view.'}}}catch{if(active()&&attempt===version){data=null;error=true}}finally{if(active()&&attempt===version){busy=false;render();focus()}}};
+ const load=async(eventId='')=>{if(!active())return;const attempt=++version;busy=true;error=false;render();try{const result=await loadPractices(client,owner,()=>active()&&attempt===version,scope,undefined,eventId);if(active()&&attempt===version){
+ if(eventId&&data){
+  const others=data.practices.filter(row=>row.id!==eventId)
+  data={practices:[...result.practices.filter(row=>row.id===eventId),...others].slice(0,40),more:data.more||others.length>=40}
+ }else data=result
+ pruneUpdateFollowups(data);if(selected&&!data.practices.some(p=>p.id===selected)){selected='';notice='That practice is no longer available in this team view.'}}}catch{if(active()&&attempt===version){data=null;error=true}}finally{if(active()&&attempt===version){busy=false;render();focus()}}};
  dialog.oncancel=e=>{e.preventDefault();close()};document.body.append(dialog);dialog.showModal();void load();return {dispose,back:close,isOpen:()=>!disposed}
 }

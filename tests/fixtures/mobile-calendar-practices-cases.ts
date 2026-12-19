@@ -57,7 +57,10 @@ for(const width of [320,390])test('Calendar team practices: readable dates, exac
  await child.locator('[data-response="out"]').click();expect(await page.evaluate(()=>(window as unknown as Preview).calendarTeamFixture.requests.filter(r=>r.method==='PATCH').length)).toBe(0)
  await expect(child).toContainText('Review your RSVP');await expect(brief).toContainText('Northside Tennis Center');await child.getByRole('button',{name:'Save RSVP',exact:true}).click();await expect(child).toContainText('Your RSVP is saved. Out.')
  await expect(child.locator('.player-practice-reply-status')).toHaveText('Out')
- await child.getByRole('button',{name:'Back to calendar',exact:true}).click();await expect(child).toHaveCount(0);await expect(d.getByRole('combobox',{name:'Show',exact:true})).toHaveValue('team');await expect(d.getByRole('button',{name:'Month',exact:true})).toHaveAttribute('aria-pressed','true');await expect(d.locator('[data-cal-event="team-practice:'+event+'"]')).toContainText('Out');await expect(openEvent).toBeFocused()
+ await child.getByRole('button',{name:'Back to calendar',exact:true}).click();await expect(child).toHaveCount(0);await expect(d.getByRole('combobox',{name:'Show',exact:true})).toHaveValue('team');await expect(d.getByRole('button',{name:'Month',exact:true})).toHaveAttribute('aria-pressed','true');await expect(d.locator('[data-cal-event="team-practice:'+event+'"]')).toContainText('Out')
+ // Declined practices stay editable in the list without taking the next-event spot.
+ await expect(openEvent).toHaveCount(0)
+ await expect(d.locator('[data-cal-event="team-practice:'+event+'"]')).toBeFocused()
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true)
  await expect(d.getByRole('searchbox',{name:'Find a date',exact:true})).toHaveValue('Baseline')
 })

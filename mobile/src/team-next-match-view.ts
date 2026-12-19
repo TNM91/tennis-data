@@ -4,7 +4,8 @@ import {lineupInsights} from './team-season'
 import {captainHistoryLoader} from './team-results-view'
 import type {TeamResults} from '../../lib/team-results-contract'
 import type {SupabaseClient} from '@supabase/supabase-js'
-import {teamLeagueLabel} from '../../lib/private-team-contract'
+import {loadPracticePairs} from './lineup-practice'
+import {privateTeamRoomId,teamLeagueLabel} from '../../lib/private-team-contract'
 import {formatCalendarDay} from '../../lib/calendar-date'
 import {nextMatchTime} from './team-match-time'
 export {nextMatchTime} from './team-match-time'
@@ -27,6 +28,7 @@ import {ownSharedCourtHtml, teamMatchReadiness, teamReadinessHtml, type Readines
 import {availableLineupReserves,lineupAvailabilityFollowup,lineupConfirmationReminder,lineupPlayerConfirmationReminder,lineupConfirmationSummary,lineupPublicationHtml,lineupPublishComparison,lineupPublishPreviewHtml,setLineupResponseView,type LineupResponseView} from './team-lineup-publication'
 import {lineupReplacementContext,lineupReplacementHtml,lineupReplacementTarget,replaceLineupPlayer,type LineupReplacementTarget} from './team-lineup-replacement'
 import {lineupSwapContext,lineupSwapReviewHtml,swapLineupPlayers,type LineupSwapReview} from './team-lineup-swap'
+import {lineupCheckHtml} from './lineup-preflight'
 import {privateCourtReviewNavigationHtml,privateLineupReview,privateLineupReviewHtml} from './team-lineup-private-review'
 import {captainMatchStatus} from './captain-match-status'
 import {playerAssignmentSnapshot,playerAssignmentChanges,playerAssignmentUpdateHtml,type PlayerAssignmentUpdate} from './player-assignment-review'
@@ -886,6 +888,7 @@ export function openTeamNextMatch(client:SupabaseClient,owner:string,room:TeamMa
     ${!busy&&!pendingConfirmation?'<button type="button" class="secondary" data-cancel-confirmation>Back to match</button>':''}`
     :publicationReview&&schedule?.nextMatch?`<div class="team-invite-preview">${teamNextMatchHtml(schedule.nextMatch)}</div>
     ${lineupPublishPreviewHtml(publicationReview.courts,replies?.lineupRoster??[],shared)}
+    ${lineupCheckHtml(publicationReview.courts,replies,true,Boolean(busy||pendingLineup||lineupConflict))}
     <p>${boardChoice?'Includes your selected tactics board.':'Court assignments only. You can add tactics later.'}</p>
     ${firstPartyBuild&&shared&&lineupPublishComparison(publicationReview.courts,replies?.lineupRoster??[],shared).changes.length?`<label class="publish-alert">
      <input type="checkbox" data-notify-changes ${publicationReview.notifyChanges?'checked':''} ${busy||pendingLineup?'disabled':''} aria-label="Notify affected players">
@@ -924,7 +927,8 @@ export function openTeamNextMatch(client:SupabaseClient,owner:string,room:TeamMa
         ${boardChoiceName?`<p>${html(boardChoiceName)}</p><button type="button" class="secondary" data-detach-tactics>Remove board</button>`:''}`}
        <p class="rating-context">Optional. Publish court assignments with or without a board.</p>
       </section>
-      ${lineup.length?`<button type="submit" data-review-publication>Review &amp; publish lineup</button>
+      ${lineup.length?`<div data-publish-check>${lineupCheckHtml(lineup,replies)}</div>
+       <button type="submit" data-review-publication>Review &amp; publish lineup</button>
        <button type="submit" class="secondary" data-save-lineup>Save lineup</button>
        <button type="submit" class="secondary" data-draft-lineup>Draft lineup in chat</button>`:''}
       <p class="rating-context">Save lineup keeps your edits private. Publish when you’re ready for teammates to see them.</p>
@@ -1012,7 +1016,7 @@ export function openTeamNextMatch(client:SupabaseClient,owner:string,room:TeamMa
     lineup=next;editingDirty=true;reviewingPrivateCourt=null
     notice='Private draft updated. Save or review before publishing.'
     render();focus('[data-build-courts]')
-   },boardPlans)
+   },boardPlans,firstPartyBuild&&privateTeamRoomId(room.leagueName)?()=>loadPracticePairs(client,owner,room,replies!.lineupRoster!.map(p=>p.id),valid):undefined,schedule?.revision??undefined)
   }
   const rotation=dialog.querySelector<HTMLDetailsElement>('[data-rotation]')
   const paintRotation=()=>{
@@ -1429,6 +1433,21 @@ export function openTeamNextMatch(client:SupabaseClient,owner:string,room:TeamMa
    }})
    wireCourtReviewNavigation()
   }
+  const wirePublishCheck=()=>{
+   dialog.querySelectorAll<HTMLButtonElement>('[data-fix-spot]').forEach(button=>{button.onclick=()=>{
+    if(!canNavigatePrivateReview()||!lineup||!captain||!button.isConnected)return
+    const key=button.dataset.fixSpot!
+    if(publicationReview){publicationReview=null;notice='';render()}
+    const [court,slot]=key.split(':').map(Number)
+    const select=dialog.querySelector<HTMLSelectElement>(`[data-match-lineup-player="${court}:${slot}"]`)
+    if(!select)return
+    reviewingPrivateCourt=court
+    wireCourtReviewNavigation()
+    select.focus({preventScroll:true})
+    select.scrollIntoView({block:'center'})
+   }})
+  }
+  wirePublishCheck()
   wirePrivateReview()
   dialog.querySelectorAll<HTMLSelectElement>('[data-match-lineup-player]').forEach(select=>{select.onchange=()=>{
    if(!lineup)return
@@ -1443,6 +1462,8 @@ export function openTeamNextMatch(client:SupabaseClient,owner:string,room:TeamMa
     privateReviewExpanded=dialog.querySelector<HTMLDetailsElement>('[data-private-lineup-review]')?.open??privateReviewExpanded
     review.innerHTML=privateLineupReviewHtml(lineup,replies,privateReviewExpanded,Boolean(busy||pendingLineup||lineupConflict));wirePrivateReview()
    }
+   const check=dialog.querySelector('[data-publish-check]')
+   if(check){check.innerHTML=lineupCheckHtml(lineup,replies);wirePublishCheck()}
    const reserveCopy=dialog.querySelector('.team-lineup-reserves p')
    const available=availableLineupReserves(lineup,replies?.lineupRoster??[])
    if(reserveCopy)reserveCopy.textContent=available.length?available.map(player=>player.name).join(' · '):'No unassigned teammates marked In.'

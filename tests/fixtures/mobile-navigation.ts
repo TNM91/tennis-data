@@ -1,3 +1,4 @@
+import {privatePracticesHeader} from '../../lib/native-calendar-practices-contract'
 import {coachUnreadFixture,coachUnreadCounts,coachUnreadMessages} from './mobile-coach-unread'
 import {sandboxWorkspaceFixture} from './mobile-sandbox-workspaces'
 Object.assign(window,{sandboxWorkspaceFixture})
@@ -183,6 +184,7 @@ if(tournamentShortcutFixture.enabled||scopedRegistration.enabled){
  Object.assign(window,{tournamentShortcutFixture})
 }
 if(new URL(location.href).searchParams.has('team-practice-review')){
+ if(new URL(location.href).searchParams.has('private-calendar-invite'))calendarTeamFixture.items[0].scope.leagueName='Private team 22222222-2222-4222-8222-222222222222'
  calendarTeamFixture.enabled=true
  calendarTeamFixture.items[0].title='Return + first ball'
 }
@@ -226,10 +228,12 @@ let privateTeam:(typeof chatTeam&{id:string;leagueLabel:string})|null=privateToo
  ...chatTeam,id:chatRoomId,leagueName:'Private team '+chatRoomId,leagueLabel:'Weekend Tennis',
 }:null
 const privateTeammate='22222222-2222-4222-8222-222222222222'
+let practicePoll:import('../../lib/team-poll-contract').TeamPoll|undefined
 const privateRoster=[{id:navigationOwner,playerId:'',name:'Sam'},{id:privateTeammate,playerId:'',name:'Alex'}]
 const practiceCopyScenario=new URL(location.href).searchParams.get('practice-copy')
 const practiceCopyFixture={roster:privateRoster,loseNextAnnouncement:false,replyOnAnnouncement:false,announcements:0,requests:[] as {path:string;method:string;body:unknown}[]}
 Object.assign(window,{practiceCopyFixture})
+const attendanceFixture=new Map<string,boolean|null>()
 let privatePractice:NativePractice|null=null
 let privateReply:PlayerPractice['mine']['response']='unanswered',privateReplyNote=''
 const privateRsvpPath=practiceRsvpPath('44444444-4444-4444-8444-444444444444')
@@ -274,6 +278,13 @@ const practiceTravelFixture={
 Object.assign(window,{practiceTravelFixture})
 const practicePlayerFixture={mode:new URL(location.href).searchParams.get('practice-player'),loseNextReply:false,requests:[] as {method:string;body:unknown}[]}
 Object.assign(window,{practicePlayerFixture})
+let staleSeries=location.search.includes('stale-series=1')
+let seriesReplies:PlayerPractice[]=[]
+const practiceScores:Record<string,unknown>={}
+let sharedPracticePlan:unknown[]=[],liveRound:Record<string,unknown>|null=null
+let inviteSent=false
+ let seriesDates:{date:string;time:string;upcoming:boolean;status:string}[]=[]
+let plannedReminder:{id:string;date:string;count:number}|null=null
 const practiceReminderScenario=new URL(location.href).searchParams.has('practice-reminder')
 const practiceReminderFixture={
  requests:[] as {method:string;body:unknown}[],loseNextSend:false,
@@ -285,7 +296,7 @@ if(privateTeam&&(new URL(location.href).searchParams.has('posted-practice')||pra
  privateReply=practiceReminderScenario?'unanswered':'in'
  privatePractice={
   id:'99999999-9999-4999-8999-999999999999',owner:navigationOwner,title:'Baseline Aces practice',
-  date:'2030-06-09',time:'18:00',endTime:'19:00',facility:'Court 3',recurrence:'',focus:'',
+  date:location.search.includes('practice-roll=1')?'2020-06-09':'2030-06-09',time:'18:00',endTime:'19:00',facility:'Court 3',recurrence:'',focus:'',
   status:'confirmed',updatedAt,capacity:2,inviteId:'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
   roster:privateRoster.map((person,index)=>{
    const response=index===1?privateReply:'unanswered'
@@ -520,15 +531,91 @@ window.fetch=async(input,init)=>{
  if(url.pathname==='/api/mobile/account'&&(!init?.method||init.method==='GET'))return Response.json({
   ok:true,email:'captain@example.test',fulfillment:'automated',reviewDays:7,verificationRequired:false,request:null,
  })
+ if(privateTeam&&url.pathname==='/api/team-rooms/polls'&&new URL(location.href).searchParams.has('practice-poll')){
+  if(init?.method==='POST'){
+   const a=JSON.parse(String(init.body))
+   if(a.action!=='create'||practicePoll)return Response.json({ok:false},{status:409})
+   practicePoll={id:a.id,roomId:privateTeam.id,question:a.question,options:a.options.map((label:string,index:number)=>({label,count:index===1?1:0})),total:1,mine:null,revision:1,closed:false,canClose:true}
+  }
+  return Response.json({ok:true,teamPoll:1,scope:privateTeam,owner:currentNavigationOwner(),poll:practicePoll})
+ }
  if(url.pathname.includes('/calendar'))calendarPaths.push(url.pathname)
  if(/^\/api\/(team-rooms(?:\/|$)|mobile\/(team-invites|captain\/invites|chats\/unread)$)/.test(url.pathname))firstPartyTeamFixture.integratedReads++
- if(privateTools&&privateTeam&&['/api/mobile/captain/practices','/api/mobile/captain/practices/create','/api/mobile/captain/practices/share','/api/mobile/captain/practices/reminder','/api/mobile/practices','/api/mobile/practices/calendar.ics'].includes(url.pathname)){
+ if(privateTools&&privateTeam&&['/api/mobile/captain/practices/season','/api/mobile/captain/practices/courts','/api/mobile/practices/series','/api/mobile/captain/practices/series','/api/mobile/captain/practices/attendance','/api/mobile/captain/practices','/api/mobile/captain/practices/create','/api/mobile/captain/practices/share','/api/mobile/captain/practices/reminder','/api/mobile/practices','/api/mobile/practices/calendar.ics'].includes(url.pathname)){
   if(practiceTravelFixture.enabled)practiceTravelFixture.requests.push({path:url.pathname,method:init?.method||'GET',body:init?.body?JSON.parse(String(init.body)):null})
   if(practiceCopyScenario)practiceCopyFixture.requests.push({path:url.pathname,method:init?.method||'GET',body:init?.body?JSON.parse(String(init.body)):null})
   const owner=currentNavigationOwner(),scope=privateTeam
-  if(url.searchParams.get('team')!==scope.teamName||url.searchParams.get('league')!==scope.leagueName||
-     url.searchParams.get('flight')!==scope.flight)return Response.json({ok:false},{status:403})
+  const params=url.pathname.endsWith('/captain/practices/series')||url.pathname.endsWith('/captain/practices/season')||url.pathname.endsWith('/captain/practices/courts')?new URLSearchParams(JSON.parse(String(init?.body))):url.searchParams
+  if(params.get('team')!==scope.teamName||params.get('league')!==scope.leagueName||
+     params.get('flight')!==scope.flight)return Response.json({ok:false},{status:403})
   const base={ok:true,owner,scope,more:false}
+  if(url.pathname.endsWith('/captain/practices/season')){
+   if(params.has('roster'))return Response.json({...base,pairs:[
+    {ids:['10000000-0000-4000-8000-000000000001','77777777-7777-4777-8777-777777777777'],played:4,wins:2,losses:1,ties:1,won:19,total:32},
+    {ids:['10000000-0000-4000-8000-000000000001','10000000-0000-4000-8000-000000000002'],played:5,wins:5,losses:0,ties:0,won:30,total:32}
+   ]})
+   return Response.json({...base,result:{start:params.get('start')||'2026-09-27',end:params.get('end')||'2026-12-19',today:'2026-12-19',
+    count:params.has('start')?0:2,rounds:2,present:7,marked:8,months:[{month:'2026-10',present:3,marked:4},{month:'2026-12',present:4,marked:4}],
+    pairs:[{name:'Sam & Alex',played:2,wins:1,losses:1,ties:0,won:10,total:19}],
+    players:[{name:'Alex',marked:2,present:2,won:10,total:19,early:{won:4,total:10},late:{won:6,total:9}}]}})
+  }
+  if(url.pathname.endsWith('/captain/practices/courts')){
+   const {eventId,plan}=JSON.parse(String(init?.body))
+   const players=['Sam','Alex','Kai','Rae'].map((name,i)=>({id:'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa'+i,name}))
+   const multi=location.search.includes('practice-rotations=1')
+   if(plan&&(!plan.every((x:{court:number;round?:number},i:number)=>x.court===3&&Object.keys(x).length===(multi?4:3)&&(!multi||x.round===1+Math.floor(i/4)))||plan.length!==(multi?12:4)))return Response.json({ok:false},{status:409})
+   const {action,minutes,score}=JSON.parse(String(init?.body))
+   if(action==='share')return Response.json({...base,eventId,result:{posted:crypto.randomUUID()}})
+   if(action==='score'){
+    const key=score.round+'-'+score.court
+    if(score.clear)delete practiceScores[key]
+    else practiceScores[key]={a:score.a,b:score.b}
+   }
+   if(multi){
+    if(plan)sharedPracticePlan=plan
+    if(action==='start')liveRound={round:1,endsAt:Date.now()+minutes*60000,finished:false}
+    if(action==='pause')liveRound={round:1,pausedMs:420000,finished:false}
+    if(action==='resume')liveRound={round:1,endsAt:Date.now()+420000,finished:false}
+    if(action==='next')liveRound={round:2,endsAt:Date.now()+600000,finished:false}
+    if(action==='finish')liveRound={round:2,finished:true}
+   }
+   return Response.json({...base,eventId,result:plan?{sent:3}:{players,date:'2030-06-09',archive:location.search.includes('practice-roll=1'),scores:practiceScores,attendance:{present:4,absent:1,unmarked:0},today:multi,live:liveRound,plan:sharedPracticePlan,snapshot:'c'.repeat(32)}})
+  }
+  if(url.pathname==='/api/mobile/practices/series'){
+   if(init?.method==='PATCH'){
+    if(staleSeries){staleSeries=false;return Response.json({ok:false},{status:409})}
+    const changes=JSON.parse(String(init.body)).changes
+    for(const change of changes){
+     const row=seriesReplies.find(r=>r.id===change.eventId)!
+     if(row.mine.note!==change.note)return Response.json({ok:false},{status:409})
+     row.mine.response=change.response;row.mine.displayStatus=change.response
+     if(row.id===privatePractice?.id)privateReply=change.response
+    }
+   }
+   return Response.json({...base,practices:seriesReplies})
+  }
+  if(privatePractice&&url.pathname.endsWith('/series')){
+   const revision=privatePractice.updatedAt,snapshot='a'.repeat(32)
+   const {step,total,action,eventId}=JSON.parse(String(init?.body))
+   const dates=Array.from({length:total},(_,i)=>({date:new Date(Date.parse('2030-06-09')+step*(i+1)*86400000).toISOString().slice(0,10),time:'18:00',conflict:false}))
+   if(action==='create'){
+    seriesDates=dates.map(d=>({...d,status:'proposed',upcoming:true}))
+    return Response.json({...base,eventId,result:{mode:'created',count:total,alerts:1}})
+   }
+   if(action==='stop'){
+    seriesDates=seriesDates.map(d=>({...d,status:'cancelled',upcoming:false}))
+    return Response.json({...base,eventId,result:{mode:'stopped',count:seriesDates.length}})
+   }
+   if(action==='offers')return Response.json({...base,eventId,result:{mode:'offers',people:[{id:'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',name:'Alex',waitingDate:seriesDates[1].date}]}})
+   if(action==='offer'&&JSON.parse(String(init?.body)).personId==='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'){inviteSent=true;return Response.json({...base,eventId,result:{mode:'offered'}})}
+   const dashboard=[{id:privatePractice.id,date:privatePractice.date,time:'18:00',status:'confirmed',upcoming:false,active:true,original:true,capacity:2,expected:0,confirmed:0,unanswered:2,waiting:0,maybe:0},
+    ...seriesDates.map((d,i)=>({...d,id:'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb'+i,invitations:inviteSent&&!i?[{name:'Alex',reply:'unanswered'}]:[],active:d.upcoming,offerable:true,original:false,capacity:i?1:2,expected:1,confirmed:0,unanswered:i?0:1,maybe:0,waiting:i?1:0}))]
+   return Response.json({...base,eventId,result:seriesDates.length?{mode:'existing',dates:dashboard,snapshot}:{mode:'preview',revision,snapshot,dates,names:['Sam','Alex']}})
+  }
+  if(privatePractice&&url.pathname.endsWith('/attendance')){
+   if(init?.method==='PATCH')for(const x of JSON.parse(String(init.body)).changes)attendanceFixture.set(x.id,x.present)
+   return Response.json({ok:true,owner,eventId:privatePractice.id,marks:privatePractice.roster.map(p=>({id:p.id,present:attendanceFixture.get(p.id)??null,marked:3,attended:2}))})
+  }
   if(url.pathname==='/api/mobile/practices/calendar.ics'){
    if(!privatePractice||owner!==privateTeammate||init?.method!=='POST')return Response.json({ok:false},{status:403})
    if(practiceTravelFixture.holdCalendar){practiceTravelFixture.holdCalendar=false;practiceTravelFixture.calendarWaiting=true;await new Promise<void>(resolve=>{practiceTravelFixture.releaseCalendar=()=>{practiceTravelFixture.calendarWaiting=false;resolve()}})}
@@ -559,8 +646,14 @@ window.fetch=async(input,init)=>{
     if(practicePlayerFixture.loseNextReply){practicePlayerFixture.loseNextReply=false;return Response.json({ok:false},{status:503})}
    }
    const practice:PlayerPractice={id,title,date,time,endTime,facility,focus,status,updatedAt,capacity,
-    inCount:privatePractice.roster.filter(p=>p.displayStatus==='in').length,waitlistCount:privatePractice.roster.filter(p=>p.displayStatus==='waitlist').length,mine:{id:person.id,name:person.name,response:privateReply,
+    inCount:privatePractice.roster.filter(p=>p.displayStatus==='in').length,waitlistCount:privatePractice.roster.filter(p=>p.displayStatus==='waitlist').length,mine:{...(location.search.includes('practice-recap=1')?{live:{round:2,finished:true},court:3,side:'Team B',results:[{round:1,court:3,won:4,lost:6},{round:2,court:4,won:5,lost:3}]}:location.search.includes('practice-rotations=1')?{live:{round:2,finished:false,endsAt:Date.now()+420000},court:3,side:'Team B',rounds:[{court:3,side:'Team B'},{court:5,side:'Team A'},{court:4,side:'Team B'}]}:location.search.includes('practice-court=1')?{court:3,side:'Team B'}:{}),id:person.id,name:person.name,response:privateReply,
      displayStatus:person.displayStatus,note:privateReplyNote,confirmedAt:person.confirmedAt,updatedAt}}
+   if(location.search.includes('player-series=1')){
+    practice.seriesDate=true
+    if(!seriesReplies.length)seriesReplies=[practice,{...practice,id:'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',date:'2030-06-16',mine:{...practice.mine,id:'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeef',note:'Bring balls'}}]
+    if(staleSeries){seriesReplies[0].mine={...practice.mine,response:'in',displayStatus:'in',confirmedAt:updatedAt};seriesReplies[1].inCount=2}
+    return Response.json({...base,practices:[seriesReplies[0]]})
+   }
    const practices=[practice]
    if(!requestedEvent&&(init?.method||'GET')==='GET'){
     practiceTravelFixture.listReads++
@@ -577,7 +670,12 @@ window.fetch=async(input,init)=>{
    const recipients=privatePractice.roster.filter(person=>person.id!==captainInviteeId&&person.response==='unanswered')
     .map(({id,name})=>({id,name}))
    const saved=firstPartyUpdatesFixture.practiceReminders[0]
-   if(init?.method!=='POST')return Response.json({...base,eventId,updatedAt,date:privatePractice.date,recipients,alreadySent:Boolean(saved)})
+   if(init?.method==='PATCH'){
+    const plan=JSON.parse(String(init.body))
+    if(plan.cancelId&&plan.cancelId!==plannedReminder?.id)return Response.json({ok:false},{status:409})
+    plannedReminder=plan.cancelId?null:{id:plan.requestId,date:new Date(Date.parse(privatePractice.date)-plan.days*86400000).toISOString().slice(0,10),count:plan.recipientIds.length}
+   }
+   if(init?.method!=='POST')return Response.json({...base,eventId,updatedAt,date:privatePractice.date,recipients,alreadySent:Boolean(saved),today:'2030-06-01',scheduled:plannedReminder})
    const intent=JSON.parse(String(init.body))
    const href=practiceReminderHref(scope,eventId,intent.requestId)
    if(saved)return saved.href===href?Response.json({...base,eventId,count:1}):Response.json({ok:false},{status:409})
@@ -641,6 +739,11 @@ window.fetch=async(input,init)=>{
     ?{...privatePractice,...fields,editReceipt:receipt,updatedAt}
     :{...privatePractice,status:'cancelled',cancelReceipt:receipt,updatedAt}
    return Response.json({...base,practice:privatePractice})
+  }
+  if(privatePractice&&seriesDates.length){
+   const children=seriesDates.map((d,i)=>({...privatePractice,...d,capacity:i?1:2,id:'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb'+i,roster:privatePractice!.roster.map((r,j)=>({...r,id:'cccccccc-cccc-4ccc-8ccc-cccccccccc'+i+j,...(j===0||i?{response:'in',displayStatus:i&&j?'waitlist':'in',respondedAt:privatePractice!.updatedAt}:{})}))}))
+   const requested=url.searchParams.get('eventId')
+   return Response.json({...base,practices:[privatePractice,...children].filter(row=>!requested||row.id===requested)})
   }
   return Response.json({...base,practices:privatePractice?[privatePractice]:[]})
  }
@@ -1075,12 +1178,20 @@ window.fetch=async(input,init)=>{
  if(url.pathname==='/api/mobile/captain')return Response.json({ok:true,scope:chatTeam,roster:[],matches:[],drafts:[]})
  if(url.pathname==='/api/mobile/calendar/practices'||url.pathname==='/api/mobile/practices')return calendarTeamPreview(init?.method||'GET',url,init?.body)
  if(url.pathname==='/api/mobile/calendar'||url.pathname==='/api/mobile/first-party/calendar'){
+  if(location.search.includes('player-series=1')&&url.searchParams.has('from')){
+   return Response.json({ok:true,owner:currentNavigationOwner(),releaseScope:'first-party',range:{from:url.searchParams.get('from'),to:url.searchParams.get('to')},
+    personal:[{...calendarFixture.personal[0],date:'2030-06-09',time:'18:20',recurrenceRule:''}],coach:[],competitions:[],warnings:[],practices:[]})
+  }
   const {enabled,revision,nextMatch}=manualScheduleFixture
   const match=readReviewedNextMatch(nextMatch)
   const include=new Headers(init?.headers).get(calendarTeamMatchesHeader)==='1'
   const teamMatches=include&&enabled&&revision&&match?[{roomId:chatRoomId,revision,match,scope:chatTeam}]:undefined
   const response=await calendarPreview(init?.method||'GET',url,init?.body,teamMatches,init?.headers)
   const hit=playerChatFixture.confirmedHit??playerChatFixture.hit,from=url.searchParams.get('from'),to=url.searchParams.get('to')
+  if(response.ok&&from&&to&&url.pathname==='/api/mobile/first-party/calendar'&&new Headers(init?.headers).get(privatePracticesHeader)==='1'&&new URL(location.href).searchParams.has('private-calendar-invite')){
+   const f=calendarTeamFixture
+   return Response.json({...await response.json(),practices:f.deny?[]:f.items.slice(0,1).filter(p=>p.date>=from&&p.date<=to)})
+  }
   if(response.ok&&hit?.status==='accepted'&&from&&to&&hit.date>=from&&hit.date<=to&&new Headers(init?.headers).get(chatHitsHeader)==='1'){
    return Response.json({...await response.json(),chatHits:[{...hit,partner:'Jamie'}]})
   }

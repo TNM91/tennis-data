@@ -1,3 +1,4 @@
+import {privatePracticesHeader,practicesWarning,readCalendarPractices} from '../../lib/native-calendar-practices-contract'
 import type {SupabaseClient} from '@supabase/supabase-js'
 import {practiceCompletionHeader,readPracticeCompletionSummary,type PracticeCompletionSummary} from '../../lib/practice-completion-contract'
 import {CapacitorHttp,type HttpOptions,type HttpResponse} from '@capacitor/core'
@@ -10,7 +11,7 @@ import {resolveCalendarLocation} from '../../lib/calendar-location'
 import {buildPracticeCalendarRange} from '../../lib/captain-practice-rsvp'
 import type {CalendarTeamPractice} from '../../lib/native-calendar-practices-contract'
 import {firstPartyBuild} from './build-scope'
-import {teamLeagueLabel} from '../../lib/private-team-contract'
+import {teamLeagueLabel,privateTeamRoomId} from '../../lib/private-team-contract'
 import {todayDateKey} from '../../lib/team-room-match-flow'
 import {hittingPlanConfirmed,hittingPlanTimeZone,type HittingPlan} from '../../lib/hitting-plan'
 import {hittingPlanCourt} from './explore-court-catalog'
@@ -30,7 +31,7 @@ const time=(v:unknown)=>{const s=text(v,20);if(s&&!/^([01]\d|2[0-3]):[0-5]\d(?::
 const unique=<T extends {id:string}>(list:T[])=>{if(new Set(list.map(e=>e.id)).size!==list.length)throw Error('Refresh the calendar.');return list}
 export function readCalendar(value:unknown,owner:string,range:CalendarRange):NativeCalendar{
  const r=obj(value),window=obj(r.range)
- if(r.ok!==true||r.owner!==owner||window.from!==range.from||window.to!==range.to||JSON.stringify(r).length>3000000||!Array.isArray(r.personal)||r.personal.length>500||!Array.isArray(r.competitions)||r.competitions.length>1000||!Array.isArray(r.coach)||r.coach.length>1000||!Array.isArray(r.warnings)||r.warnings.length>4)throw Error('Calendar account or dates changed. Refresh to try again.')
+ if(r.ok!==true||r.owner!==owner||window.from!==range.from||window.to!==range.to||JSON.stringify(r).length>3000000||!Array.isArray(r.personal)||r.personal.length>500||!Array.isArray(r.competitions)||r.competitions.length>1000||!Array.isArray(r.coach)||r.coach.length>1000||!Array.isArray(r.warnings)||r.warnings.length>5)throw Error('Calendar account or dates changed. Refresh to try again.')
  const personal=unique(r.personal.map(p=>{const item=readCalendarItem(p);if(!item)throw Error();return item}))
  const competitions=unique(r.competitions.map((raw):NativeCalendar['competitions'][number]=>{
   const e=obj(raw)
@@ -56,7 +57,15 @@ export function readCalendar(value:unknown,owner:string,range:CalendarRange):Nat
   try{chatHits=readCalendarChatHits(r.chatHits,range.from,range.to)}
   catch{warnings.push(CHAT_HIT_DATES_UNAVAILABLE)}
  }
- return {owner,range,personal,competitions,coach,warnings,...(teamMatches?{teamMatches}:{}),...(chatHits?{chatHits}:{})}
+ let practices:NativeCalendar['practices']
+ if(firstPartyBuild&&r.practices!==undefined&&!warnings.includes(practicesWarning)){
+  try{
+   const parsed=readCalendarPractices({ok:true,owner,range,practices:r.practices},owner,range)
+   if(parsed.some(p=>!privateTeamRoomId(p.scope.leagueName)))throw Error('Invalid practice scope')
+   practices=parsed
+  }catch{warnings.push(practicesWarning)}
+ }
+ return {owner,range,personal,competitions,coach,warnings,...(practices?{practices}:{}),...(warnings.includes(practicesWarning)?{practicesUnavailable:true}:{}),...(teamMatches?{teamMatches}:{}),...(chatHits?{chatHits}:{})}
 }
 export class CalendarRequestFault extends Error{constructor(public status:number,message:string){super(message)}}
 export async function calendarRequest(client:SupabaseClient,owner:string,current:()=>boolean,query:Record<string,string>={},intent?:CalendarIntent,send:(o:HttpOptions)=>Promise<HttpResponse>=o=>intent?CapacitorHttp.post(o):CapacitorHttp.get(o)){
@@ -66,7 +75,7 @@ export async function calendarRequest(client:SupabaseClient,owner:string,current
  const headers:Record<string,string>={Authorization:'Bearer '+session.access_token,'Cache-Control':'no-store',[calendarPracticeFocusHeader]:String(calendarPracticeFocusVersion)}
  if(firstPartyBuild)headers[practiceCompletionHeader]='1'
  if(intent)headers['Content-Type']='application/json'
- else if(firstPartyBuild&&query.from&&query.to){headers[calendarTeamMatchesHeader]='1';headers[chatHitsHeader]='1'}
+ else if(firstPartyBuild&&query.from&&query.to){headers[calendarTeamMatchesHeader]='1';headers[chatHitsHeader]='1';headers[privatePracticesHeader]='1'}
  const result=await send({url:endpoint+(Object.keys(query).length?'?'+new URLSearchParams(query):''),headers,...(intent?{data:intent}:{}),webFetchExtra:{cache:'no-store'},disableRedirects:true,responseType:'json',connectTimeout:12000,readTimeout:30000})
  await own()
  const r=obj(result.data)
@@ -140,7 +149,7 @@ export function calendarOccurrences(calendar:NativeCalendar):CalendarOccurrence[
   key:'team-match:'+roomId,id:roomId,source:'team',kind:'match',title:`${scope.teamName} vs ${match.opponent}`,date:match.date,
   time:match.time,timeZone:match.timeZone,location:match.facility,detail:teamLeagueLabel(scope),recurring:false,readiness:'Scheduled',
  })
- for(const p of calendar.practices||[])entries.push({key:'team-practice:'+p.id,id:p.id,source:'team',title:p.title,date:p.date,time:p.time,endTime:p.endTime,teamStatus:p.status,location:p.location,detail:[p.scope.teamName,p.scope.leagueName,p.scope.flight,p.status==='confirmed'?'Scheduled':p.status[0].toUpperCase()+p.status.slice(1)].filter(Boolean).join(' · '),kind:'practice',recurring:false,readiness:p.status==='cancelled'?'Cancelled':p.status==='completed'?'Completed':({in:'In',out:'Out',maybe:'Maybe',unanswered:'No reply yet',waitlist:'Waitlist'}[p.response])+(p.captainConfirmed?' · Captain-confirmed':'')})
+ for(const p of calendar.practices||[])entries.push({key:'team-practice:'+p.id,id:p.id,source:'team',title:p.title,date:p.date,time:p.time,endTime:p.endTime,teamStatus:p.status,location:p.location,detail:[p.scope.teamName,teamLeagueLabel(p.scope),p.scope.flight,p.status==='confirmed'?'Scheduled':p.status[0].toUpperCase()+p.status.slice(1)].filter(Boolean).join(' · '),kind:'practice',recurring:false,readiness:p.status==='cancelled'?'Cancelled':p.status==='completed'?'Completed':({in:'In',out:'Out',maybe:'Maybe',unanswered:'No reply yet',waitlist:'Waitlist'}[p.response])+(p.captainConfirmed?' · Captain-confirmed':'')})
  return entries.sort((a,b)=>(a.date+'T'+(a.time||'00:00')+a.title).localeCompare(b.date+'T'+(b.time||'00:00')+b.title))
 }
 export function isPracticeInProgress(event:CalendarOccurrence,now:Date){
@@ -150,7 +159,7 @@ export function isPracticeInProgress(event:CalendarOccurrence,now:Date){
 }
 
 export function isCurrentCalendarOccurrence(event:CalendarOccurrence,calendar:NativeCalendar,now:Date){
- if(event.practiceCompletion?.state==='completed')return false
+ if(event.practiceCompletion?.state==='completed'||event.source==='team'&&event.kind==='practice'&&event.readiness==='Out')return false
  if(event.source==='competition'&&calendar.competitions.some(match=>match.id===event.id&&match.status==='Completed'))return false
  if(event.chatHit)return Date.parse(event.chatHit.startsAt)>=now.getTime()
  if(event.timeZone){

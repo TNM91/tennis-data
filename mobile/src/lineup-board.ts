@@ -1,3 +1,5 @@
+import {substituteOptions,substituteList} from './lineup-substitutes'
+import {comparePlans} from './lineup-comparison'
 import {maxTeamLineupCourts,type MatchLineupCourt} from '../../lib/team-match-lineup-contract'
 import {teamReplyLabels,type TeamLineupPlayer} from '../../lib/team-match-replies-contract'
 import type {TeamResults} from '../../lib/team-results-contract'
@@ -5,10 +7,11 @@ import {html} from './html'
 import {courtLabels,lineupNames} from './team-match-lineup'
 import {seasonStats} from './team-season'
 import {fillLineup,movePlayer,partnerOptions} from './lineup-moves'
+import type {PracticePair} from '../../lib/practice-season'
 import './lineup-board.css'
 
 export function openLineupBoard(parent:HTMLDialogElement,initial:MatchLineupCourt[],roster:TeamLineupPlayer[],
- load:()=>Promise<TeamResults>,apply:(next:MatchLineupCourt[])=>void,plans:MatchLineupCourt[][]=[]){
+ load:()=>Promise<TeamResults>,apply:(next:MatchLineupCourt[])=>void,plans:MatchLineupCourt[][]=[],loadPractice?:()=>Promise<PracticePair[]>,fixtureId?:string){
  const board=document.createElement('dialog')
  board.className='lineup-board'
  board.setAttribute('aria-label','Lineup board')
@@ -37,27 +40,80 @@ export function openLineupBoard(parent:HTMLDialogElement,initial:MatchLineupCour
    <span class="lb-grip" aria-hidden="true">${html(Array.from(name(id).trim())[0]?.toUpperCase()??'•')}</span><span>${html(name(id))}<small>${reply}</small></span></button>`
  }
  let comparing=0
+ function refreshComparison(){
+  const comparison=body.querySelector<HTMLElement>('.lb-compare')
+  if(comparison&&plans[comparing])comparison.innerHTML=`<b>Plan ${comparing+1}</b><b>Working</b>`+
+   comparePlans(plans[comparing],courts,roster,name,stats,partial,failed,showPractice?practice:undefined)
+ }
  function planRows(){
   const reference=plans[comparing]
   if(!reference)return ''
-  const namesFor=(c?:MatchLineupCourt)=>c?c.players.map(id=>id?html(name(id)):'Open').join(' &amp; '):'—'
-  const totals=(plan:MatchLineupCourt[])=>{
-   const ids=plan.flatMap(c=>c.players)
-   const review=ids.filter(id=>id&&(state(id)!=='in'||ids.indexOf(id)!==ids.lastIndexOf(id))).length
-   return `<span>${ids.filter(id=>!id).length} open · ${review} to review</span>`
-  }
-  const saved=courtLabels(reference),working=courtLabels(courts)
-  const labels=[...new Set([...saved,...working])]
   return `<div class="lb-options">${plans.map((_,i)=>`<button type="button" data-compare-plan="${i}" aria-pressed="${comparing===i}">Plan ${i+1}</button>`).join('')}</div>
-   <div class="lb-compare"><b>Plan ${comparing+1}</b><b>Working</b>${totals(reference)}${totals(courts)}
-   ${labels.map(label=>{
-    const a=reference[saved.indexOf(label)],b=courts[working.indexOf(label)]
-    return `<small>${label}${JSON.stringify(a)!==JSON.stringify(b)?' · Changed':''}</small><span>${namesFor(a)}</span><span>${namesFor(b)}</span>`
-   }).join('')}</div>
+   <div class="lb-compare"></div>
    <div class="lb-options"><button type="button" data-restore-plan>Load plan ${comparing+1}</button><button type="button" data-drop-plan>Remove plan</button></div>`
+ }
+ let practice:PracticePair[]|undefined,showPractice=false,loading=false
+ function candidate(i:number){
+  return partnerOptions(courts,i,roster,practice??[])[0]
+ }
+ function practiceCard(i:number){
+  if(!showPractice||!practice)return ''
+  const ids=courts[i].players
+  const existing=practice.find(p=>p.ids.every(id=>ids.includes(id)))
+  const option=candidate(i)
+  const pair=option&&practice.find(p=>p.ids.every(id=>option.ids.includes(id)))||existing
+  if(!pair)return '<p class="lb-practice">Practice · '+(ids.every(id=>state(id)==='in')?'No shared doubles scores.':'No available pair with a practice win.')+'</p>'
+  const label=option?'Both In':'Practice record'
+  return `<div class="lb-practice"><small>${label} · 12&nbsp;weeks</small>
+   <strong>${(option?.ids??pair.ids).map(id=>html(name(id))).join(' &amp; ')}</strong>
+   <span>${pair.played} ${pair.played===1?'round':'rounds'} · ${pair.wins}W ${pair.losses}L ${pair.ties}T</span>
+   <span>${pair.won}/${pair.total} games won · ${Math.round(100*pair.won/pair.total)}%</span>
+   ${option?`<button type="button" data-practice-pick="${i}">Use practice pair</button>`:''}</div>`
+ }
+ async function togglePractice(){
+  if(!loadPractice||loading)return
+  if(practice){showPractice=!showPractice;render();return}
+  loading=true
+  const button=body.querySelector<HTMLButtonElement>('[data-practice-toggle]')!
+  button.disabled=true
+  button.textContent='Checking practice scores…'
+  try{
+   practice=await loadPractice()
+   showPractice=true
+  }catch{feedback.textContent='Couldn’t load practice scores. Try again.'}
+  finally{
+   loading=false
+   if(board.isConnected){
+    const toggle=body.querySelector<HTMLButtonElement>('[data-practice-toggle]')
+    if(toggle){
+     toggle.disabled=false
+     toggle.textContent=practice?'Hide practice pairs':'Retry practice pairs'
+     toggle.setAttribute('aria-pressed',String(showPractice))
+    }
+    body.querySelectorAll<HTMLElement>('[data-practice-card]').forEach(el=>el.innerHTML=practiceCard(Number(el.dataset.practiceCard)))
+    refreshComparison()
+    paintReserves()
+    if(practice)feedback.textContent=practice.length?'Practice records cover the last 12 weeks.':'No scored doubles pairs in the last 12 weeks.'
+   }
+  }
+ }
+ let history:TeamResults|undefined
+ function reserves(key:string){
+  const [court,slot]=key.split(':').map(Number)
+  return substituteOptions(courts,roster,court,slot,history,stats?.starts,showPractice?practice:undefined)
+ }
+ function paintReserves(){
+  body.querySelectorAll<HTMLDetailsElement>('details[data-replace][open]').forEach(el=>{
+   const list=el.querySelector<HTMLElement>('[data-reserves]')!
+   const focused=list.contains(document.activeElement)?(document.activeElement as HTMLElement).dataset.substitute:null
+   list.innerHTML=substituteList(reserves(el.dataset.replace!),name,history,failed)
+   if(focused)list.querySelector<HTMLElement>('[data-substitute="'+CSS.escape(focused)+'"]')?.focus({preventScroll:true})
+  })
  }
  function recommendations(){
   if(!board.isConnected)return
+  refreshComparison()
+  paintReserves()
   body.querySelectorAll<HTMLButtonElement>('[data-fill]').forEach(b=>b.disabled=!stats||!courts.some(c=>c.players.includes('')))
   const status=body.querySelector<HTMLElement>('[data-plan-status]')
   if(status)status.textContent=failed?'History unavailable. You can still save and compare plans.':!stats?'Checking court history…':
@@ -80,7 +136,8 @@ export function openLineupBoard(parent:HTMLDialogElement,initial:MatchLineupCour
   try{
    const results=await load()
    if(!board.isConnected)return
-   stats=seasonStats(results);partial=results.more
+   history=fixtureId?{...results,entries:results.entries.filter(e=>e.fixtureId!==fixtureId)}:results
+   stats=seasonStats(history);partial=results.more
   }catch{failed=true}
   recommendations()
  }
@@ -95,6 +152,7 @@ export function openLineupBoard(parent:HTMLDialogElement,initial:MatchLineupCour
   const slots=courts.flatMap(c=>c.players)
   const issues=slots.filter(id=>id&&(choices.get(id)!=='in'||slots.indexOf(id)!==slots.lastIndexOf(id))).length
   body.innerHTML=`<div class="lb-count"><span><b>${used.size}</b> assigned</span><span><b>${slots.filter(id=>!id).length}</b> open</span><span ${issues?'class="lb-warn"':''}><b>${issues}</b> to review</span><button type="button" data-find-bench>Bench ↓</button></div>
+   ${loadPractice&&courts.some(c=>c.format==='doubles')?`<button type="button" data-practice-toggle aria-pressed="${showPractice}" ${loading?'disabled':''}>${loading?'Checking practice scores…':showPractice?'Hide practice pairs':'Practice pairs · 12 weeks'}</button>`:''}
    <details class="lb-plans" ${expanded?'open':''}><summary>Build &amp; compare${plans.length?' · '+plans.length+' saved':''}</summary>
     ${slots.includes('')?`<div class="lb-options"><button type="button" data-fill="rotation">Rotation</button><button type="button" data-fill="pairs">Partnerships</button></div>
     <p data-plan-status></p>`:'<p>Open a spot to fill from the bench.</p>'}
@@ -106,11 +164,13 @@ export function openLineupBoard(parent:HTMLDialogElement,initial:MatchLineupCour
    ${courts.map((c,i)=>`<section aria-label="${labels[i]}"><div class="lb-title"><h3><svg width="40" height="26" viewBox="0 0 86 46" aria-hidden="true"><rect x="4" y="5" width="78" height="36" fill="#125bb3" stroke="#aedfff" stroke-width="2"/><path d="M4 9.5H82M4 36.5H82M22 9.5V36.5M64 9.5V36.5M22 23H64M43 3V43" stroke-width="1.8" stroke="#bce5ff"/>${c.format==='doubles'?'<circle cx="11" cy="29" r="5" fill="#c0f756"/><circle cx="34" cy="16" r="5" fill="#c0f756"/>':'<circle cx="11" cy="23" r="5" fill="#c0f756"/>'}</svg>${labels[i]}</h3><button type="button" data-remove="${i}" aria-label="Remove ${labels[i]}"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7"/></svg></button></div>
    ${c.players.filter(id=>id&&slots.indexOf(id)!==slots.lastIndexOf(id)).map(id=>'<p class="lb-warn">Double booked · '+html(name(id))+'</p>').join('')}
    <div class="lb-slots">${c.players.map((id,j)=>chip(id,i+':'+j,labels[i]+' spot '+(j+1))).join('')}</div>
-   ${c.format==='doubles'?`<div data-pair="${i}"></div>`:''}</section>`).join('')}
+   ${c.players.map((id,j)=>id&&(state(id)==='out'||state(id)==='removed')?`<details class="lb-replace" data-replace="${i}:${j}"><summary>Replace ${html(name(id))}</summary><div data-reserves></div></details>`:'').join('')}
+   ${c.format==='doubles'?`<div data-pair="${i}"></div><div data-practice-card="${i}">${practiceCard(i)}</div>`:''}</section>`).join('')}
    ${courts.length<maxTeamLineupCourts?'<div class="lb-add"><button type="button" data-add="singles">+ Singles</button><button type="button" data-add="doubles">+ Doubles</button></div>':''}
    <h3 tabindex="-1" data-bench-heading>Bench · ${available.filter(p=>p.choice==='in').length} in</h3>
    <div class="lb-slots">${available.map(p=>chip(p.id)).join('')||'No unassigned players.'}</div>
-   <p>Suggestions use wins from posted doubles results. Defaults don’t count.</p>`
+   <p>Match suggestions use posted doubles wins. Practice scores stay separate.</p>`
+  body.querySelectorAll<HTMLDetailsElement>('[data-replace]').forEach(el=>el.ontoggle=()=>{if(el.open&&el.isConnected)paintReserves()})
   recommendations()
   undo.disabled=!previous.length
   feedback.textContent=message
@@ -165,6 +225,16 @@ export function openLineupBoard(parent:HTMLDialogElement,initial:MatchLineupCour
   if('stay'in d){selected='';render();return}
   if('apply'in d){board.close();board.remove();if(previous.length)apply(courts);return}
   if('undo'in d&&previous.length){courts=previous.pop()!;selected='';render('Last edit undone.');return}
+  if(d.substitute){
+   const key=b.closest<HTMLElement>('[data-replace]')?.dataset.replace
+   if(!key||!b.isConnected||!reserves(key).some(p=>p.id===d.substitute))return
+   const next=movePlayer(courts,roster,d.substitute,key)
+   if(!next)return
+   const [i,j]=key.split(':').map(Number)
+   update(next,name(d.substitute)+' replaces '+name(courts[i].players[j])+' · Private draft')
+   body.querySelector<HTMLElement>('[data-slot="'+key+'"]')?.focus()
+   return
+  }
   if(d.fill&&stats){
    const next=fillLineup(courts,roster,stats,d.fill==='pairs'?'pairs':'rotation')
    if(JSON.stringify(next)===JSON.stringify(courts)){feedback.textContent='No unassigned players marked In.';return}
@@ -195,6 +265,12 @@ export function openLineupBoard(parent:HTMLDialogElement,initial:MatchLineupCour
    return
   }
   if(d.remove!==undefined){update(courts.filter((_,i)=>i!==Number(d.remove)),'Court removed.');return}
+  if('practiceToggle'in d){void togglePractice();return}
+  if(d.practicePick!==undefined&&showPractice){
+   const i=Number(d.practicePick),pair=candidate(i)
+   if(pair)update(courts.map((c,k)=>i===k?{...c,players:[...pair.ids]}:c),'Practice pair added to '+courtLabels(courts)[i]+'.')
+   return
+  }
   if(d.suggest&&stats){
    const i=Number(d.suggest),pair=partnerOptions(courts,i,roster,stats.pairs)[0]
    if(pair)update(courts.map((c,k)=>i===k?{...c,players:[...pair.ids]}:c),'Pair added to '+courtLabels(courts)[i]+'.')

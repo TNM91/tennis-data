@@ -1,3 +1,4 @@
+import {teamLeagueLabel} from '../../lib/private-team-contract'
 import type {NativeCalendar} from '../../lib/native-calendar-contract'
 import {calendarOccurrences} from './calendar-data'
 
@@ -13,7 +14,7 @@ export function createCalendarFinder(calendar:NativeCalendar){
   const matchDetail=entry.source==='team'&&entry.kind==='match'?entry.detail:''
   const hittingLabels=entry.hittingPlan||entry.chatHit?[entry.detail,entry.readiness]:[]
   const sourceName={coach:'Coach',personal:'Personal',competition:'Competition',chat:'Chat',team:entry.kind==='match'?'Team match':'Team practice'}
-  return {entry,fields:[entry.title,entry.location,entry.kind,matchDetail,sourceName[entry.source],competition?.competitionName||'',competition?.opponent||'',team?.teamName||'',team?.leagueName||'',team?.flight||'',...hittingLabels].map(normalize)}
+  return {entry,fields:[entry.title,entry.location,entry.kind,matchDetail,sourceName[entry.source],competition?.competitionName||'',competition?.opponent||'',team?.teamName||'',team?teamLeagueLabel(team):'',team?.flight||'',...hittingLabels].map(normalize)}
  })
  return {entries,find(query:string){const term=normalize(query.slice(0,160));return term?indexed.filter(row=>row.fields.some(field=>field.includes(term))).map(row=>row.entry):entries}}
 }

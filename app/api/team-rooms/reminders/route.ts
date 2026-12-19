@@ -50,7 +50,9 @@ export async function GET(request: Request) {
     sent += result.sent
     completed += result.completed ? 1 : 0
   }
-  return Response.json({ ok: true, schedules: completed, notifications: sent })
+  const plans = await service.rpc('run_practice_reply_plans').retry(false)
+  if (plans.error) return Response.json({ ok: false, message: 'Practice reminders could not be processed.' }, {status: 503})
+  return Response.json({ ok: true, schedules: completed, notifications: sent, practiceNotifications: plans.data })
 }
 
 async function processSchedule(service: SupabaseClient, schedule: DueScheduleRow, requestUrl: string) {

@@ -1,3 +1,4 @@
+import {practiceCard} from './practice-recap-card'
 import {nativeActionIcon as icon} from './native-action-icons'
 import {readAppLink} from './app-links'
 import {pollFields} from '../../lib/team-poll-contract'
@@ -36,6 +37,7 @@ export function sharedChatPlanHtml(body:string,privatePractice=false){
  return null
 }
 export function chatBodyHtml(body:string,plans:boolean|'private-practice'=false){
+ const recap=plans&&practiceCard(body);if(recap)return recap
  const shared=plans?sharedChatPlanHtml(body,plans==='private-practice'):null;if(shared)return shared
  return tokenizeTeamRoomMessageBody(body).map(part=>{const url=part.href&&chatWebLink(part.href),plan=url&&plans===true?chatPlanLink(url):null;return plan?chatPlanCardHtml(plan):url?`<button type="button" class="chat-web-link" data-chat-url="${html(url)}">${html(part.text)}</button>`:html(part.text)}).join('')
 }

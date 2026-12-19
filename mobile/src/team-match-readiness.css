@@ -112,3 +112,12 @@
 .team-court-review-shortcuts p>strong{color:var(--premium-white)}
 .team-next-match-dialog .team-court-review-shortcuts button.secondary{display:flex;align-items:center;justify-content:space-between;gap:10px;min-block-size:44px;margin:0;padding:10px 12px;font-size:.75rem;line-height:1.5;text-align:start;white-space:normal;background:transparent;border-color:var(--premium-line)}
 .team-court-review-shortcuts button>span{color:var(--premium-ice)}
+
+.team-next-match-dialog .lineup-check{display:grid;gap:7px;min-width:0;margin:14px 0;padding:14px;border:1px solid #406694;border-radius:18px;background:linear-gradient(115deg,#12315a,#091c35);overflow-wrap:anywhere}
+.lineup-check>div,.team-next-match-dialog .lineup-check button{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.lineup-check>div>span{font-size:.83rem;font-weight:750;color:#ffce86;white-space:nowrap}
+.lineup-check[data-state=ready]>div>span{color:#bcf362;font-size:1.1rem}
+.team-next-match-dialog .lineup-check p{margin:0;color:#bdd2eb;font-size:.86rem;line-height:1.4}
+.team-next-match-dialog .lineup-check button{width:100%;min-width:0;min-height:48px;padding:10px 0 4px;border:0;border-top:1px solid #3b5d82;border-radius:0;background:transparent;box-shadow:none;color:#f2f8ff;text-align:left;font-size:.91rem;white-space:normal}
+.lineup-check button small{display:block;color:#9fdcff;margin-bottom:4px}
+.lineup-check button span:last-child{color:#a8dfff;font-size:1.25rem}

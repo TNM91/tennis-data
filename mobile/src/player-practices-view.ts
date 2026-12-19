@@ -1,3 +1,5 @@
+import {bindPracticeClock,personalLive} from './practice-live'
+import {openPlayerSeries} from './player-series-view'
 import {openScheduleAcknowledgement} from './schedule-acknowledgement-view'
 import {operationsSend} from './native-operations-transport'
 import {teamLeagueLabel,privateTeamRoomId} from '../../lib/private-team-contract'
@@ -32,10 +34,17 @@ function practiceList(items:PlayerPractice[],section:PracticeSection,more:boolea
    <dl><div><dt>When</dt><dd><time datetime="${p.date}">${html(formatCaptainPracticeDate(p.date))} · ${html(p.date.slice(0,4))}</time><span>${html(formatCaptainPracticeTimeRange(p.time,p.endTime)||'Time not set')}</span></dd></div>
     <div><dt>Where</dt><dd>${html(practiceCourtDisplayLocation(p.facility)||'Location not set')}</dd></div></dl>
    <p class="player-practice-list-reply"><span>Your status</span> <strong>${html(playerPracticeStatus(p))}</strong></p>
-   <button type="button" class="secondary" data-practice="${html(p.id)}"><span>Open practice<span class="sr-only"> ${html(p.title)}</span></span><span class="player-practice-link-arrow" aria-hidden="true">›</span></button>
+   <button type="button" class="secondary" data-practice="${html(p.id)}"><span>${p.mine.results?.length?'Open recap':'Open practice'}<span class="sr-only"> ${html(p.title)}</span></span><span class="player-practice-link-arrow" aria-hidden="true">›</span></button>
   </li>`).join('')}</ul>`
 }
 
+function personalRecap(results:NonNullable<PlayerPractice['mine']['results']>){
+ const wins=results.filter(x=>x.won>x.lost).length,losses=results.filter(x=>x.won<x.lost).length
+ return `<section class="practice-seat personal-recap"><small>Your practice recap</small>
+ <strong>${wins}W · ${losses}L · ${results.length-wins-losses}T</strong>
+ ${results.map(x=>`<div class="rotation-seat"><span>Round ${x.round} · Court ${x.court}</span><strong>${x.won}–${x.lost}</strong></div>`).join('')}
+ <p>Your games first · Practice only. TiQ stays the same.</p></section>`
+}
 function practiceReplyPanel(p:PlayerPractice,note:string,busy:boolean){
  const capacity=p.capacity===null?'Capacity not set':p.capacity+(p.capacity===1?' spot':' spots')
  const open=p.status==='proposed'||p.status==='confirmed'
@@ -47,6 +56,9 @@ function practiceReplyPanel(p:PlayerPractice,note:string,busy:boolean){
   :p.mine.response==='maybe'?"You've marked Maybe. Update your reply when you know."
   :'Choose In, Out or Maybe, then review and save your reply.'
  return `<section class="player-practice-reply">
+  ${p.status!=='cancelled'&&p.mine.results?.length?personalRecap(p.mine.results):open?personalLive(p):''}
+  ${open&&p.mine.rounds?`<div class="practice-seat"><small>Your rotation</small>
+   ${p.mine.rounds.map((row,i)=>`<div class="rotation-seat"><span>Round ${i+1}</span><strong>Court ${row.court} · ${html(row.side)}</strong></div>`).join('')}</div>`:open&&p.mine.court?`<div class="practice-seat"><small>Your court</small><strong>Court ${p.mine.court} · ${html(p.mine.side||'')}</strong></div>`:''}
   <h3>Your RSVP · ${html(p.mine.name)}</h3>
   <div class="player-practice-saved"><span>Saved reply</span><p class="player-practice-reply-status">${html(playerPracticeStatus(p))}</p></div>
   ${open?`<div class="player-practice-responses match-filters" role="group" aria-label="Your practice response">
@@ -71,16 +83,19 @@ function practiceReplyPreview(p:PlayerPractice,reply:PlayerPracticeReply){
  </section>`
 }
 
-export function openPlayerPractices(client:SupabaseClient,owner:string,scope:TeamScope,current:()=>boolean,onClose:(restore:boolean)=>void,invite='',backLabel='Back to team',initialEventId=''){
+export function openPlayerPractices(client:SupabaseClient,owner:string,scope:TeamScope,current:()=>boolean,onClose:(restore:boolean,replyAttempted:boolean)=>void,invite='',backLabel='Back to team',initialEventId=''){
  if(initialEventId&&(!practiceId(initialEventId)||invite))throw Error('Choose a valid practice.')
  const dialog=document.createElement('dialog'),previous=document.activeElement as HTMLElement|null;dialog.className='captain-lineup-dialog training-dialog player-practice-dialog';dialog.setAttribute('aria-label','Team practices')
  let acknowledgement:ReturnType<typeof openScheduleAcknowledgement>|null=null
+ let series:ReturnType<typeof openPlayerSeries>|null=null
  let travel:ReturnType<typeof openPlayerPracticeTravel>|null=null
  let comparison:PracticeComparisonSnapshot|null=null
+ let stopClock=()=>{}
+ let replyAttempted=false
  let listNeedsRefresh=false
  let disposed=false,busy=false,version=0,data:{practices:PlayerPractice[];more:boolean}|null=null,selected=initialEventId,section:PracticeSection='upcoming',note='',pending:PlayerPracticeReply|null=null,attempted=false,conflict=false,leaving:LeaveDestination|null=null,notice=''
- const active=()=>!disposed&&current(),focus=()=>dialog.querySelector<HTMLElement>('h1')?.focus(),dispose=(restore=false)=>{if(disposed)return;disposed=true;acknowledgement?.dispose();acknowledgement=null;travel?.dispose();travel=null;version++;pending=null;data=null;comparison=null;note='';dialog.remove();onClose(restore);if(restore&&current()&&previous?.isConnected)previous.focus({preventScroll:true})}
- const send=async(lookup:boolean)=>{if(!pending||busy||!active()||conflict&&!lookup)return;const reply=pending;busy=true;attempted=true;notice=lookup?'Checking your saved reply...':'Saving your RSVP...';render();try{const result=await requestPlayerPractices(client,owner,active,scope,reply.eventId,lookup?null:reply),saved=result.practices.find(p=>playerPracticeReplyMatches(reply,p));if(!active())return;busy=false;if(!saved)throw new PlayerPracticeError(true);data={practices:(data?.practices||[]).map(p=>p.id===saved.id?saved:p),more:data?.more||false};pending=null;attempted=false;conflict=false;note=saved.mine.note;comparison=null;notice='Your RSVP is saved. '+playerPracticeStatus(saved)+'.';render();focus()}catch(e){if(active()){busy=false;conflict=conflict||e instanceof PlayerPracticeError&&e.conflict;notice=conflict?'The practice or your RSVP changed. Check your saved reply, or discard and refresh before replying again.':'RSVP not confirmed. Check your saved reply before retrying the same response.';render();focus()}}}
+ const active=()=>!disposed&&current(),focus=()=>dialog.querySelector<HTMLElement>('h1')?.focus(),dispose=(restore=false)=>{if(disposed)return;disposed=true;stopClock();document.removeEventListener('visibilitychange',resumeLive);series?.dispose();acknowledgement?.dispose();acknowledgement=null;travel?.dispose();travel=null;version++;pending=null;data=null;comparison=null;note='';dialog.remove();onClose(restore,replyAttempted);if(restore&&current()&&previous?.isConnected)previous.focus({preventScroll:true})}
+ const send=async(lookup:boolean)=>{if(!pending||busy||!active()||conflict&&!lookup)return;const reply=pending;busy=true;attempted=true;replyAttempted=true;notice=lookup?'Checking your saved reply...':'Saving your RSVP...';render();try{const result=await requestPlayerPractices(client,owner,active,scope,reply.eventId,lookup?null:reply),saved=result.practices.find(p=>playerPracticeReplyMatches(reply,p));if(!active())return;busy=false;if(!saved)throw new PlayerPracticeError(true);data={practices:(data?.practices||[]).map(p=>p.id===saved.id?saved:p),more:data?.more||false};pending=null;attempted=false;conflict=false;note=saved.mine.note;comparison=null;notice='Your RSVP is saved. '+playerPracticeStatus(saved)+'.';render();focus()}catch(e){if(active()){busy=false;conflict=conflict||e instanceof PlayerPracticeError&&e.conflict;notice=conflict?'The practice or your RSVP changed. Check your saved reply, or discard and refresh before replying again.':'RSVP not confirmed. Check your saved reply before retrying the same response.';render();focus()}}}
  const load=async(id=initialEventId,keepNote=false)=>{
   if(busy||!active())return
   const epoch=++version,previous=data?.practices.find(p=>p.id===(id||selected)),draft=note
@@ -116,7 +131,7 @@ export function openPlayerPractices(client:SupabaseClient,owner:string,scope:Tea
  }
  const leave=(destination:LeaveDestination)=>{if(busy||!active())return;if(pending||noteChanged()){leaving=destination;render();focus()}else if(destination==='close')dispose(true);else if(destination==='list')showList();else void load(selected)}
  const keepReply=()=>{if(busy||!active())return;leaving=null;render();const field=!pending&&noteChanged()?dialog.querySelector<HTMLTextAreaElement>('[data-note]'):null;if(field)field.focus();else focus()}
- const close=()=>{if(acknowledgement?.isOpen()){acknowledgement.back();return}if(travel?.isOpen()){travel.back();return}if(leaving)keepReply();else leave('close')}
+ const close=()=>{if(series?.isOpen()){series.back();return}if(acknowledgement?.isOpen()){acknowledgement.back();return}if(travel?.isOpen()){travel.back();return}if(leaving)keepReply();else leave('close')}
  const discardReply=()=>{if(busy||!active()||!leaving)return;const destination=leaving;pending=null;attempted=false;conflict=false;leaving=null;note='';if(destination==='list')showList();else void load(selected)}
  const render=()=>{if(!active())return;const p=data?.practices.find(p=>p.id===selected),today=new Date(),day=[today.getFullYear(),String(today.getMonth()+1).padStart(2,'0'),String(today.getDate()).padStart(2,'0')].join('-'),items=data?.practices.filter(p=>section==='cancelled'?p.status==='cancelled':p.status!=='cancelled'&&(section==='upcoming'?p.date>=day&&p.status!=='completed':p.date<day||p.status==='completed')).sort((a,b)=>section==='upcoming'?a.date.localeCompare(b.date)||a.time.localeCompare(b.time):b.date.localeCompare(a.date))||[]
  if(leaving)dialog.innerHTML=`<h1 tabindex="-1">${leaving==='refresh'?'Refresh this practice?':leaving==='list'?'Back to practices?':'Leave this RSVP?'}</h1><p>${attempted?'Your reply may already be saved. Refresh the practice before replying again.':leaving==='close'?'Your unsaved reply will be discarded.':'Your unsaved note will be discarded.'}${leaving==='close'?' Pending replies stay only while this screen is open.':''}</p><button type="button" data-keep>Keep reply</button>${leaving==='refresh'&&!pending?'<button type="button" class="secondary" data-refresh-keep-note>Refresh details, keep note</button>':''}<button type="button" class="secondary" data-discard>${leaving==='list'?'Discard note and go back':'Discard and refresh'}</button>`
@@ -130,6 +145,7 @@ export function openPlayerPractices(client:SupabaseClient,owner:string,scope:Tea
   </header>
   <p role="status" class="${notice.startsWith('Your RSVP is saved. ')?'player-practice-saved-feedback':''}">${html(notice)}</p>
   ${p?`${!invite&&!initialEventId?'<button type="button" class="secondary" data-list>Back to practices</button>':''}
+   ${p.seriesDate&&privateTeamRoomId(scope.leagueName)?'<button type="button" data-series>RSVP to series</button>':''}
    ${practiceBrief(p,false,playerPracticeChangeReviewHtml(comparison,p)+practiceReplyPanel(p,note,busy))}
    ${['proposed','confirmed'].includes(p.status)?`<button type="button" class="secondary player-practice-travel-link" data-practice-travel ${busy?'disabled':''}><span aria-hidden="true">${websiteUi.icons.calendar}</span><span>Directions & calendar</span><span class="player-practice-link-arrow" aria-hidden="true">›</span></button>`:''}
    ${privateTeamRoomId(scope.leagueName)?`<button type="button" class="secondary player-practice-quiet-action" data-practice-ack ${busy?'disabled':''}>Schedule confirmations</button>`:''}
@@ -140,6 +156,11 @@ export function openPlayerPractices(client:SupabaseClient,owner:string,scope:Tea
  }
  if(pending){const feedback=dialog.querySelector<HTMLElement>('[role="status"]');if(feedback)dialog.querySelector('h1')?.after(feedback)}
  dialog.querySelector<HTMLButtonElement>('[data-practice-ack]')?.addEventListener('click',click=>{if(!p||busy||!active()||acknowledgement?.isOpen())return;acknowledgement=openScheduleAcknowledgement(client,owner,'practice',p.id,active,operationsSend,click.currentTarget as HTMLButtonElement,undefined,{returnLabel:p.status==='proposed'||p.status==='confirmed'?'Back to RSVP':'Back to practice'})})
+ dialog.querySelector('[data-series]')?.addEventListener('click',()=>{
+  if(!p||busy||!active()||series?.isOpen())return
+  if(noteChanged()){notice='Save your note with a reply or clear the change before opening the series.';render();focus();return}
+  series=openPlayerSeries(client,owner,scope,p,active,()=>{replyAttempted=true;listNeedsRefresh=true;void load(p.id)})
+ })
  dialog.querySelector('[data-practice-travel]')?.addEventListener('click',()=>{
   if(!p||busy||pending||!active())return
   const dirty=noteChanged(),original=p
@@ -162,8 +183,14 @@ export function openPlayerPractices(client:SupabaseClient,owner:string,scope:Tea
    render()
   })
  })
+ stopClock();stopClock=bindPracticeClock(dialog)
+ dialog.querySelector('[data-live-refresh]')?.addEventListener('click',()=>{if(!busy&&p)void load(p.id,noteChanged()).then(()=>dialog.querySelector('.round-live')?.scrollIntoView({block:'center'}))})
  dialog.querySelector('[data-refresh-keep-note]')?.addEventListener('click',()=>{if(busy||pending||!active()||leaving!=='refresh')return;leaving=null;void load(selected,true)})
  dialog.querySelector('[data-close]')?.addEventListener('click',close);dialog.querySelector('[data-keep]')?.addEventListener('click',keepReply);dialog.querySelector('[data-discard]')?.addEventListener('click',discardReply);dialog.querySelector('[data-edit]')?.addEventListener('click',()=>{pending=null;notice='';render();focus()});dialog.querySelector('[data-save]')?.addEventListener('click',()=>{void send(false)});dialog.querySelector('[data-check]')?.addEventListener('click',()=>{void send(true)});dialog.querySelector('[data-refresh]')?.addEventListener('click',()=>leave('refresh'));dialog.querySelector('[data-list]')?.addEventListener('click',()=>leave('list'));dialog.querySelector<HTMLTextAreaElement>('[data-note]')?.addEventListener('input',e=>{note=(e.target as HTMLTextAreaElement).value;const draft=dialog.querySelector<HTMLElement>('[data-note-draft]');if(draft)draft.hidden=!noteChanged()});dialog.querySelectorAll<HTMLButtonElement>('[data-section]').forEach(b=>{b.onclick=()=>{section=b.dataset.section as typeof section;render();focus()}});dialog.querySelectorAll<HTMLButtonElement>('[data-practice]').forEach(b=>{b.onclick=()=>{selected=b.dataset.practice||'';comparison=null;note=data?.practices.find(p=>p.id===selected)?.mine.note||'';notice='';render();focus()}});dialog.querySelectorAll<HTMLButtonElement>('[data-response]').forEach(b=>{b.onclick=()=>{if(!p)return;try{pending=freezePlayerPracticeReply(p,b.dataset.response as PlayerPracticeReply['response'],note);attempted=false;conflict=false;notice='';render();focus()}catch{notice='Check your reply, then refresh this practice.';render();focus()}}})
  }
+ const resumeLive=()=>{
+  if(!document.hidden&&active()&&!busy&&!pending&&!leaving&&!noteChanged()&&!series?.isOpen()&&!travel?.isOpen()&&data?.practices.some(x=>x.id===selected&&x.mine.court))void load(selected)
+ }
+ document.addEventListener('visibilitychange',resumeLive)
  dialog.oncancel=e=>{e.preventDefault();close()};document.body.append(dialog);dialog.showModal();void load();return {dispose,back:close,isOpen:()=>!disposed}
 }

@@ -246,7 +246,8 @@ export function showTeamRoom(app:HTMLElement,client:SupabaseClient,userId:string
    else if(trigger?.matches('[data-team-plan="practice"]')&&snapshot?.room?.id===room.id)app.querySelector<HTMLElement>('[data-team-plan="practice"]')?.focus({preventScroll:true})
   }
   trigger?.focus({preventScroll:true})
-  practicesView=openPlayerPractices(client,userId,{teamName,leagueName,leagueLabel,flight},current,restore=>{
+  practicesView=openPlayerPractices(client,userId,{teamName,leagueName,leagueLabel,flight},current,(restore,replyAttempted)=>{
+   if(current()&&replyAttempted)results?.onScheduleChanged()
    if(!restore||!current()||tab!=='Conversation')return
    if(needsLiveRefresh){needsLiveRefresh=false;void refreshLive().catch(()=>{}).then(restoreCard)}
    else{previews.attach(app.querySelector<HTMLElement>('.team-conversation'));restoreCard()}
@@ -270,7 +271,7 @@ export function showTeamRoom(app:HTMLElement,client:SupabaseClient,userId:string
    void load(true,true).then(()=>{
     if(!current())return
     const message=Array.from(app.querySelectorAll<HTMLElement>('[data-chat-message]')).find(row=>row.dataset.chatMessage===id)
-    const card=message?.querySelector<HTMLElement>('[data-chat-practice-event]')
+    const card=message?.querySelector<HTMLElement>('[data-chat-practice-event],.shared-practice')
     card?.scrollIntoView({block:'nearest'})
     card?.focus({preventScroll:true})
    })

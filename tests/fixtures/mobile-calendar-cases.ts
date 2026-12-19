@@ -529,7 +529,8 @@ test('Calendar finder: hitting plans are searchable and only confirmed hits expo
  await exportButton.click()
  await expect(calendar).toContainText('1 date')
  await expect(calendar).toContainText('Confirm the proposed hit to include it in a future export.')
- await expect(calendar.getByRole('combobox')).toHaveCount(0)
+ await expect(calendar.locator('[data-cal-zone]')).toHaveCount(0)
+ await expect(calendar.locator('[data-cal-alert]')).toHaveValue('')
  const downloading=page.waitForEvent('download')
  await calendar.getByRole('button',{name:'Share calendar file',exact:true}).click()
  const file=await downloading,stream=await file.createReadStream(),chunks:Buffer[]=[]
@@ -666,4 +667,81 @@ test('Calendar finder: confirmed saves and recovered edits reveal the personal e
  await expect(d.getByRole('searchbox',{name:'Find a date',exact:true})).toHaveValue('');await expect(d.locator('.cal-event').filter({hasText:'Fresh footwork practice'})).toHaveCount(1)
  await d.getByRole('searchbox',{name:'Find a date',exact:true}).fill('Fresh footwork');await d.locator('.cal-event').click();await d.getByRole('textbox',{name:'Title',exact:true}).fill('Split step practice');await d.getByRole('button',{name:'Review event',exact:true}).click();await page.evaluate(()=>{(window as unknown as CalendarWindow).calendarFixture.loseWrite=true});await d.getByRole('button',{name:'Save changes',exact:true}).click();await d.getByRole('button',{name:'Check saved entry',exact:true}).click()
  await expect(d.getByRole('searchbox',{name:'Find a date',exact:true})).toHaveValue('');await expect(d.locator('.cal-event').filter({hasText:'Split step practice'})).toHaveCount(1)
+})
+
+test('Calendar: global shortcut, day selection and compact agenda',async({page},info)=>{
+ const now=new Date(2026,11,18,12)
+ await page.clock.setFixedTime(now)
+ await page.setViewportSize({width:320,height:700})
+ await page.goto(origin+'/?large=1')
+ const entry=page.locator('.native-calendar-entry')
+ await expect(entry).toBeVisible()
+ await expect(entry).toHaveText(String(now.getDate()))
+ expect(await page.locator('.app-header').evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true)
+ await page.screenshot({path:info.outputPath('calendar-header.png')})
+ await page.setViewportSize({width:390,height:844})
+ await entry.click()
+ const d=page.getByRole('dialog',{name:'Your calendar',exact:true})
+ await expect(d.locator('.cal-event')).toHaveCount(3)
+ await page.screenshot({path:info.outputPath('calendar-week.png')})
+ await d.locator('[data-cal-today]').click()
+ await expect(d.locator('[aria-current=date]')).toHaveAttribute('aria-pressed','true')
+ await d.locator('[data-cal-mode=agenda]').click()
+ await expect(d.locator('.cal-grid')).toHaveCount(0)
+ await expect(d.locator('.cal-event')).toHaveCount(5)
+ await d.locator('[data-cal-mode=week]').click()
+ await expect(d.locator('[data-cal-day]')).toHaveCount(7)
+ await d.locator('[data-cal-close]').click()
+ await expect(entry).toBeFocused()
+})
+
+test('Calendar: planning checks hidden dates and includes optional timed reminders',async({page})=>{
+ await page.clock.setFixedTime(new Date(2026,11,18,12))
+ const d=await calendarScreen(page)
+ await d.locator('.cal-planner summary').click()
+ await expect(d.locator('[data-cal-suggest]').first()).toHaveAttribute('data-cal-suggest','2026-12-19')
+ await d.locator('[data-cal-available]').click()
+ await expect(d.locator('[name=kind]')).toHaveValue('availability')
+ await d.locator('[data-cal-cancel]').click()
+ await d.locator('[data-cal-export-review]').click()
+ await d.locator('[data-cal-alert]').selectOption('30')
+ const download=page.waitForEvent('download')
+ await d.locator('[data-cal-export]').click()
+ const stream=await (await download).createReadStream(),chunks:Buffer[]=[]
+ for await(const chunk of stream)chunks.push(chunk)
+ expect(Buffer.concat(chunks).toString()).toContain('TRIGGER:-PT30M\r\nEND:VALARM\r\nEND:VEVENT')
+ await d.locator('[data-cal-agenda]').click()
+ await d.locator('[data-cal-filter]').selectOption('coach')
+ await d.locator('[data-cal-new]').click()
+ await d.locator('[name=title]').fill('Return practice')
+ await d.locator('[name=time]').fill('18:00')
+ await d.getByRole('button',{name:'Review event'}).click()
+ await expect(d.locator('.cal-clash')).toContainText('overlaps')
+})
+
+test('Calendar: share only selected availability without private titles or courts',async({page})=>{
+ await page.clock.setFixedTime(new Date(2026,11,18,12))
+ const d=await calendarScreen(page)
+ type Slots=Window&typeof import('./mobile-calendar')&{sent:ShareData[]}
+ await page.evaluate(()=>{
+  const state=window as unknown as Slots
+  const {calendarFixture:f}=state
+  state.sent=[]
+  Object.defineProperty(navigator,'share',{configurable:true,value:async(data:ShareData)=>{state.sent.push(data)}})
+  for(const [i,time] of ['10:00','15:00','16:00','17:00'].entries()){
+   f.personal.push({...f.personal[0],id:'player-calendar-'+crypto.randomUUID(),date:f.competitions[0].date,title:'Private work trip',
+    kind:'availability',availabilityStatus:i===3?'unavailable':'available',time,recurrenceRule:'',location:'Private address'})
+  }
+ })
+ await d.locator('[data-cal-refresh]').click()
+ await d.locator('.cal-planner summary').click()
+ const slots=d.locator('[data-cal-slot]')
+ await expect(slots).toHaveCount(2)
+ await expect(d.locator('[data-cal-send-slots]')).toBeDisabled()
+ await slots.first().check()
+ await d.locator('[data-cal-send-slots]').click()
+ const sent=await page.evaluate(()=>(window as unknown as Slots).sent)
+ expect(sent).toHaveLength(1)
+ expect(sent[0].text).toContain('15:00')
+ expect(JSON.stringify(sent)).not.toMatch(/Private|10:00|16:00|17:00|Northside/)
 })
