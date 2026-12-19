@@ -57,12 +57,23 @@ function practiceCard(p:NativePractice,isNext:boolean){
  </li>`
 }
 
+function practiceAvailability(practices:NativePractice[]){
+ const dates=practices.filter(p=>p.roster.length&&p.status!=='cancelled')
+  .sort((a,b)=>b.date.localeCompare(a.date)||b.time.localeCompare(a.time)).slice(0,6)
+ if(dates.length<2)return ''
+ const lines=dates.map(p=>({p,available:p.roster.filter(x=>x.displayStatus==='in'||x.displayStatus==='waitlist').length}))
+ return `<details class="tiq-form tiq-availability"><summary>Recent availability · ${dates.length} practices</summary>
+  <small>In replies include the waitlist. See Practice season for marked attendance.</small>
+  ${lines.map(({p,available})=>`<div class="tiq-games"><span>${html(formatCaptainPracticeDate(p.date))}</span><b>${available}/${p.roster.length} In</b></div><progress aria-label="Available players on ${p.date}" value="${available}" max="${p.roster.length}"></progress>`).join('')}
+ </details>`
+}
 function practiceList(practices:NativePractice[],view:PracticeDateView,more:boolean){
  return `<div class="match-filters" role="group" aria-label="Practice dates">
   <button type="button" class="secondary" data-view="upcoming" aria-pressed="${view==='upcoming'}">Upcoming</button>
   <button type="button" class="secondary" data-view="earlier" aria-pressed="${view==='earlier'}">Earlier</button>
   <button type="button" class="secondary" data-view="cancelled" aria-pressed="${view==='cancelled'}">Cancelled</button>
  </div>
+ ${view==='earlier'?practiceAvailability(practices):''}
  ${practices.length?`<ul class="captain-practice-list" role="list" aria-label="${view==='upcoming'?'Upcoming':view==='earlier'?'Earlier':'Cancelled'} practices">${practices.map((p,index)=>practiceCard(p,view==='upcoming'&&index===0)).join('')}</ul>`:`<section class="captain-practice-empty"><h2>${emptyPractices[view].title}</h2><p>${emptyPractices[view].detail}</p></section>`}
  ${more?'<p>Showing the latest 40 saved practices.</p>':''}`
 }

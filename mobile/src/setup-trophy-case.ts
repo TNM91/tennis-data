@@ -4,7 +4,7 @@ import {bindSeasonRecap} from './season-recap'
 import {bindPlayerCard} from './player-profile-card'
 import { weeklyHonors, weeklyChallenge } from './weekly-challenge'
 import { loadTrainingHistory } from './level-up-data'
-import { medalHtml, practiceMilestone, rememberPracticeAwards } from './practice-awards'
+import { teamPracticeMedal, medalHtml, practiceMilestone, rememberPracticeAwards } from './practice-awards'
 import { CapacitorHttp } from '@capacitor/core'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { ACCOUNT_HELP_LINKS } from '../../lib/account-privacy'
@@ -197,7 +197,7 @@ export function mountSetupTrophyCase(
         (button,pick)=>openAction('training',button,{...pick,onSaved:()=>{if(active())void loadPractice()}}))
       label.textContent = medals.reduce((sum, item) => sum + item.rank, 0) + ' of 9 medals earned'
       weeklyChallenge(owner, rows)
-      list.innerHTML = practiceMilestone(owner, rows) + weeklyHonors(owner) + medals.map(item => `<article data-earned="${item.rank > 0}">
+      list.innerHTML = practiceMilestone(owner, rows) + teamPracticeMedal(owner) + weeklyHonors(owner) + medals.map(item => `<article data-earned="${item.rank > 0}">
         ${medalHtml(item)}
         <div><h4>${item.name}</h4><small>${item.tier || 'Bronze challenge'}</small></div>
         <p>${item.next ? `<strong>${item.next} · ${item.count} of ${item.goal}</strong> ` : '<strong>Gold earned</strong> '}${item.detail}</p>

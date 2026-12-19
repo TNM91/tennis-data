@@ -1,7 +1,7 @@
 import {captainReadinessPanel,bindCaptainReadiness} from './calendar-practice-readiness'
 import {openCaptainPractices} from './captain-practices-view'
 import {bindPracticeArrival,practiceArrivalPanel} from './practice-arrival'
-import {calendarCountdown,withCalendarAlerts,scheduleSummary,scheduleType,scheduleTypes} from './calendar-planner'
+import {playing,calendarCountdown,withCalendarAlerts,scheduleSummary,scheduleType,scheduleTypes} from './calendar-planner'
 import {Clipboard} from '@capacitor/clipboard'
 import {Share} from '@capacitor/share'
 import type {SupabaseClient} from '@supabase/supabase-js'
@@ -108,6 +108,9 @@ export function openCalendar(client:SupabaseClient,owner:string,current:()=>bool
  let scheduledPracticeId=''
  let linkedPracticeRemoved=false
  let practiceClubSelection:string|undefined
+ const alertKey='calendar-export-lead:v1:'+owner
+ let preferredLead=''
+ try{preferredLead=localStorage.getItem(alertKey)||''}catch{/* Use calendar defaults. */}
  let weeklyReps=readCalendarWeeklyReps(owner)
  const isPersonalPractice=(event:CalendarOccurrence)=>event.source==='personal'&&event.kind==='practice'&&!event.recurring
  const canOpenPractice=(event:CalendarOccurrence)=>isPersonalPractice(event)&&(event.id===scheduledPracticeId||Boolean(openPractice&&(event.practiceFocus||weeklyReps.has(event.id))))
@@ -677,9 +680,22 @@ export function openCalendar(client:SupabaseClient,owner:string,current:()=>bool
   if(!calendar)return ''
   const {play,days}=day||query.trim()||filter!=='all'?scheduleSummary(visible(events)):fullSummary()
   const overlapping=visible(events).filter(e=>fullSummary().conflicts.has(e.key)).length
+  const list=visible(events)
+  const replies=list.filter(e=>needsMatchReply(e,new Date())||
+   (e.source==='team'&&e.kind==='practice'&&isCurrentCalendarOccurrence(e,calendar!,new Date())&&
+    calendar?.practices?.some(p=>p.id===e.id&&!p.organizer&&['confirmed','proposed'].includes(p.status)&&['maybe','unanswered'].includes(p.response))))
+  const clash=list.find(e=>fullSummary().conflicts.has(e.key))
+  const shortcuts=[replies.length?`<button type="button" data-plan-open="${html(replies[0].key)}">${replies.length} awaiting your reply · Review ›</button>`:'',
+   clash?`<button type="button" data-plan-open="${html(clash.key)}">Review overlap · ${html(clash.title)} ›</button>`:''].join('')
   const types=new Set(events.map(scheduleType))
-  const legend=Object.entries(scheduleTypes).filter(([type])=>types.has(type as keyof typeof scheduleTypes)).map(([type,name])=>`<span data-sport="${type}">${name}</span>`).join('')
-  return `<div class="cal-legend">${legend}</div>${play?`<p class="cal-load">${play} ${play===1?'session':'sessions'} · ${days} ${days===1?'day':'days'} of play${overlapping?`<strong>${overlapping} overlapping</strong>`:''}</p>`:''}`
+  const counts=new Map<string,number>()
+  for(const event of list.filter(playing)){
+   const key=scheduleType(event)
+   counts.set(key,(counts.get(key)??0)+1)
+  }
+  const legend=Object.entries(scheduleTypes).filter(([type])=>types.has(type as keyof typeof scheduleTypes))
+   .map(([type,name])=>`<span data-sport="${type}">${name}${counts.has(type)?' <b>'+counts.get(type)+'</b>':''}</span>`).join('')
+  return `<div class="cal-legend">${legend}</div>${play?`<p class="cal-load">${mode==='week'&&!day&&!query.trim()&&filter==='all'?'Week · ':''}${play} ${play===1?'session':'sessions'} · ${days} ${days===1?'day':'days'} of play${overlapping?`<strong>${overlapping} overlapping</strong>`:''}</p>`:''}${shortcuts?'<div class="cal-plan-actions">'+shortcuts+'</div>':''}`
  }
  const draftWarning=()=>{
   if(!draft||!calendar||!draft.time||['availability','reminder'].includes(draft.kind))return ''
@@ -842,7 +858,7 @@ export function openCalendar(client:SupabaseClient,owner:string,current:()=>bool
     ${hit?'<p>The file reserves 90 minutes for this hit. Export it again after a schedule change.</p>':single?'<p>The file reserves 90 minutes for this match. Later schedule changes won’t sync.</p>':onlyHits?'<p>Each confirmed hit exports as a 90-minute event in its club’s time zone. Export again after a schedule change.</p>':`<p>${venueTimeNote} Practices use their recorded end time when available. Other timed events use 90-minute slots; Coach lessons use 60 minutes. Dates without a time export as all day.</p><p>${firstPartyBuild?'':'Cancelled team practices and invalid time ranges are excluded. '}This is a one-time calendar file for the dates, type and search shown. Repeating entries export only occurrences in this view. Later changes won’t sync.</p>`}
     ${omittedHits?`<p>Confirm ${omittedHits===1?'the proposed hit to include it':`the ${omittedHits} proposed hits to include them`} in a future export.</p>`:''}
     ${!single&&calendar?.warnings.length?'<p class="cal-warning">Some sources are unavailable. This file includes only the dates that loaded.</p>':''}
-    ${list.some(e=>e.time)?'<label>Reminder for timed events<select data-cal-alert><option value="">Use calendar defaults</option><option value="15">15 minutes before</option><option value="30">30 minutes before</option><option value="60">1 hour before</option></select></label><p>Your calendar app controls imported alerts.</p>':''}
+    ${list.some(e=>e.time)?'<label>Reminder for timed events<select data-cal-alert><option value="">Use calendar defaults</option><option value="15">15 minutes before</option><option value="30">30 minutes before</option><option value="60">1 hour before</option></select></label><p>Your calendar app controls imported alerts. This device remembers your last export choice.</p>':''}
     <button data-cal-export ${busy||!list.length||!selectedZone?'disabled':''}>Share calendar file</button>
     <button class="secondary" ${single?'data-cal-match-back':'data-cal-agenda'} ${busy?'disabled':''}>${hit?'Back to hitting plan':single?'Back to match':'Back to calendar'}</button>
    </section>`
@@ -959,6 +975,12 @@ export function openCalendar(client:SupabaseClient,owner:string,current:()=>bool
  const bindAgenda=()=>{
   const input=dialog.querySelector<HTMLInputElement>('[data-cal-query]'),rows=dialog.querySelector<HTMLElement>('[data-cal-results]'),clear=dialog.querySelector<HTMLButtonElement>('[data-cal-clear]')
   if(!input||!rows)return
+  const plan=dialog.querySelector<HTMLElement>('[data-cal-plan]')
+  if(plan)plan.onclick=event=>{
+   if(!active()||busy||panel!=='agenda')return
+   const key=event.target instanceof Element?event.target.closest<HTMLButtonElement>('[data-plan-open]')?.dataset.planOpen:null
+   if(key)openAgendaEvent(key,'row')
+  }
   const highlight=dialog.querySelector<HTMLElement>('[data-cal-highlight]')
   if(highlight)highlight.onclick=event=>{
    if(!active()||busy||panel!=='agenda')return
@@ -1043,6 +1065,8 @@ export function openCalendar(client:SupabaseClient,owner:string,current:()=>bool
   on('[data-cal-all]',()=>selectAgendaDay(''))
   const select=dialog.querySelector<HTMLSelectElement>('[data-cal-filter]');if(select){select.value=filter;select.onchange=()=>{filter=select.value as CalendarFilter;shown=100;paintAgenda()}}
   bindAgenda()
+  const lead=dialog.querySelector<HTMLSelectElement>('[data-cal-alert]')
+  if(lead&&['15','30','60'].includes(preferredLead))lead.value=preferredLead
   const arrival=dialog.querySelector<HTMLElement>('.practice-arrival')
   const practiceDate=calendar?.practices?.find(row=>row.id===selected?.id)
   const captainPanel=dialog.querySelector<HTMLElement>('.cal-captain-ready')
@@ -1342,6 +1366,10 @@ export function openCalendar(client:SupabaseClient,owner:string,current:()=>bool
      if(!ics){notice='This match time is invalid in that time zone. Check the venue time zone and match details.';return}
      const blob=new Blob([withCalendarAlerts(ics,minutes)],{type:'text/calendar'})
      await exportCoachFile(owner,active,blob,filename)
+     if(active()&&events.some(e=>e.time)){
+      preferredLead=minutes
+      try{if(minutes)localStorage.setItem(alertKey,minutes);else localStorage.removeItem(alertKey)}catch{/* Current session only. */}
+     }
      if(active())notice='Calendar file prepared. Add it to your preferred calendar to finish.'
     }catch{if(active())notice='Calendar export wasn’t completed. You can try sharing again.'}
     finally{if(active()){busy=false;render()}}

@@ -1,3 +1,4 @@
+import {bindRecapFocus,personalRecap} from './practice-insights'
 import {bindPracticeClock,livePractice,remainingLabel} from './practice-live'
 import {html} from './html'
 import {CapacitorHttp} from '@capacitor/core'
@@ -19,10 +20,9 @@ export function playerRotationCard(raw:unknown){
  const live=livePractice(plan.live)
  if(live&&live.round!==plan.round)return ''
  if(live?.finished){
-  const scored=plan.rounds.filter(r=>[r.won,r.lost].every(n=>Number.isInteger(n)&&n>=0&&n<=99))
+  const scored=plan.rounds.filter(r=>[r.won,r.lost].every(n=>Number.isInteger(n)&&n>=0&&n<=99)&&r.won+r.lost>0)
   return `<div class="cal-seat-heading">Practice recap<button type="button" class="secondary" data-seat-refresh>Refresh</button></div>
-   <strong>${plan.attended===true?'Attended':plan.attended===false?'Marked absent':'Practice finished'}</strong>
-   ${scored.length?scored.map(r=>`<p>Round ${r.round} · Court ${r.court} · <b>${r.won}–${r.lost}</b></p>`).join(''):'<p>No scores recorded.</p>'}`
+   ${personalRecap(scored.map(r=>({...r,side:r.players===2?'Singles':'Team '+r.side})),typeof plan.attended==='boolean'?plan.attended:undefined)}`
  }
  const timer=live?`<div class="cal-seat-time"><span data-live-state>${live.pausedMs?'Paused':'Live'}</span>
  <b ${live.endsAt?'data-round-end="'+live.endsAt+'"':''}>${remainingLabel(live.pausedMs??((live.endsAt??0)-Date.now()))}</b></div>`:''
@@ -84,22 +84,26 @@ export function bindPracticeArrival(root:HTMLElement,p:CalendarTeamPractice,clie
    if(after.error||after.data.session?.user.id!==owner||response.status!==200||data?.ok!==true||data.owner!==owner||
     data.eventId!==p.id||!a||typeof a.revision!=='string'||!a.revision||![null,'here','late'].includes(a.state)||
     state&&a.state!==state||a.date!==p.date||a.time!==p.time||a.endTime!==p.endTime||a.location!==p.location)throw Error()
-   const expanded=seat.querySelector('details')?.open
+   const expanded=seat.querySelector('details[open]')
    const focused=!!refresh&&document.activeElement===refresh
    seat.innerHTML=playerRotationCard(a.rotations)
    seat.hidden=!seat.innerHTML
    bindPracticeClock(seat)
-   if(!seat.hidden&&livePractice(a.rotations?.live)?.finished){
-    revision=''
-    for(const item of Array.from(root.children))if(item instanceof HTMLElement&&item!==seat)item.hidden=true
-    return
-   }
    const details=seat.querySelector('details')
-   if(details&&expanded)details.open=true
+   if(details&&expanded&&details.className===expanded.className)details.open=true
    const update=seat.querySelector<HTMLButtonElement>('[data-seat-refresh]')
    if(update){
     update.onclick=()=>void sync()
     if(focused)update.focus({preventScroll:true})
+   }
+   if(!seat.hidden&&livePractice(a.rotations?.live)?.finished){
+    revision=''
+    bindRecapFocus(seat,client,owner,active)
+    root.setAttribute('aria-label','Practice recap')
+    const open=root.closest('.cal-event-panel')?.querySelector<HTMLButtonElement>('[data-cal-practice]')
+    if(open)open.textContent='View practice details'
+    for(const item of Array.from(root.children))if(item instanceof HTMLElement&&item!==seat)item.hidden=true
+    return
    }
    revision=a.revision
    status.textContent=a.state==='here'?'Checked in · Here':a.state==='late'?'Running late · Tap I’m here when you arrive.':'Choose your arrival status.'
@@ -110,7 +114,9 @@ export function bindPracticeArrival(root:HTMLElement,p:CalendarTeamPractice,clie
   }catch{
    if(!active())return
    revision=''
-   status.textContent='Arrival not confirmed. Reopen the practice to check.'
+   if(refresh?.isConnected)refresh.disabled=false
+   status.hidden=false
+   status.textContent=root.getAttribute('aria-label')==='Practice recap'?'Recap not refreshed. Try again.':'Arrival not confirmed. Reopen the practice to check.'
    buttons.forEach(b=>b.removeAttribute('aria-pressed'))
   }
  }

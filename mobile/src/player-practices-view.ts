@@ -1,3 +1,5 @@
+import {bindRecapFocus,personalRecap,practiceHistory,scoredRounds} from './practice-insights'
+import {teamPracticeMedal} from './practice-awards'
 import {bindPracticeClock,personalLive} from './practice-live'
 import {openPlayerSeries} from './player-series-view'
 import {openScheduleAcknowledgement} from './schedule-acknowledgement-view'
@@ -34,20 +36,14 @@ function practiceList(items:PlayerPractice[],section:PracticeSection,more:boolea
    <dl><div><dt>When</dt><dd><time datetime="${p.date}">${html(formatCaptainPracticeDate(p.date))} · ${html(p.date.slice(0,4))}</time><span>${html(formatCaptainPracticeTimeRange(p.time,p.endTime)||'Time not set')}</span></dd></div>
     <div><dt>Where</dt><dd>${html(practiceCourtDisplayLocation(p.facility)||'Location not set')}</dd></div></dl>
    <p class="player-practice-list-reply"><span>Your status</span> <strong>${html(playerPracticeStatus(p))}</strong></p>
-   <button type="button" class="secondary" data-practice="${html(p.id)}"><span>${p.mine.results?.length?'Open recap':'Open practice'}<span class="sr-only"> ${html(p.title)}</span></span><span class="player-practice-link-arrow" aria-hidden="true">›</span></button>
+   <button type="button" class="secondary" data-practice="${html(p.id)}"><span>${p.mine.live?.finished||p.status==='completed'&&typeof p.mine.attended==='boolean'?'Open recap':'Open practice'}<span class="sr-only"> ${html(p.title)}</span></span><span class="player-practice-link-arrow" aria-hidden="true">›</span></button>
   </li>`).join('')}</ul>`
 }
 
-function personalRecap(results:NonNullable<PlayerPractice['mine']['results']>){
- const wins=results.filter(x=>x.won>x.lost).length,losses=results.filter(x=>x.won<x.lost).length
- return `<section class="practice-seat personal-recap"><small>Your practice recap</small>
- <strong>${wins}W · ${losses}L · ${results.length-wins-losses}T</strong>
- ${results.map(x=>`<div class="rotation-seat"><span>Round ${x.round} · Court ${x.court}</span><strong>${x.won}–${x.lost}</strong></div>`).join('')}
- <p>Your games first · Practice only. TiQ stays the same.</p></section>`
-}
 function practiceReplyPanel(p:PlayerPractice,note:string,busy:boolean){
  const capacity=p.capacity===null?'Capacity not set':p.capacity+(p.capacity===1?' spot':' spots')
- const open=p.status==='proposed'||p.status==='confirmed'
+ const finished=p.mine.live?.finished||p.status==='completed'
+ const open=!finished&&(p.status==='proposed'||p.status==='confirmed')
  const spot=p.mine.displayStatus==='waitlist'?'waitlist':p.mine.response==='in'?p.mine.confirmedAt?'confirmed':'pending':p.mine.response
  const spotLabel={waitlist:'Waitlisted',confirmed:'Spot confirmed',pending:'Not captain-confirmed yet',out:'Not attending',maybe:'Undecided',unanswered:'RSVP needed'}[spot]
  const replyContext=p.mine.displayStatus==='waitlist'?"You're on the waitlist. Your captain can confirm a spot."
@@ -56,9 +52,10 @@ function practiceReplyPanel(p:PlayerPractice,note:string,busy:boolean){
   :p.mine.response==='maybe'?"You've marked Maybe. Update your reply when you know."
   :'Choose In, Out or Maybe, then review and save your reply.'
  return `<section class="player-practice-reply">
-  ${p.status!=='cancelled'&&p.mine.results?.length?personalRecap(p.mine.results):open?personalLive(p):''}
+  ${p.status!=='cancelled'&&finished&&(p.mine.results?.length||typeof p.mine.attended==='boolean'||p.mine.live?.finished)?personalRecap(scoredRounds(p),p.mine.attended):open?personalLive(p):''}
   ${open&&p.mine.rounds?`<div class="practice-seat"><small>Your rotation</small>
    ${p.mine.rounds.map((row,i)=>`<div class="rotation-seat"><span>Round ${i+1}</span><strong>Court ${row.court} · ${html(row.side)}</strong></div>`).join('')}</div>`:open&&p.mine.court?`<div class="practice-seat"><small>Your court</small><strong>Court ${p.mine.court} · ${html(p.mine.side||'')}</strong></div>`:''}
+  ${finished?'<details><summary>Saved RSVP · '+html(playerPracticeStatus(p))+'</summary>':''}
   <h3>Your RSVP · ${html(p.mine.name)}</h3>
   <div class="player-practice-saved"><span>Saved reply</span><p class="player-practice-reply-status">${html(playerPracticeStatus(p))}</p></div>
   ${open?`<div class="player-practice-responses match-filters" role="group" aria-label="Your practice response">
@@ -70,8 +67,9 @@ function practiceReplyPanel(p:PlayerPractice,note:string,busy:boolean){
     <summary>Note for your captain (optional)</summary>
     <textarea aria-label="Note for your captain" data-note maxlength="300" ${busy?'disabled':''}>${html(note)}</textarea>
     <p class="player-practice-note-draft" data-note-draft aria-live="polite" ${note===p.mine.note?'hidden':''}>Unsaved note. Tap In, Out or Maybe to review and save it.</p>
-   </details>`:`<p>This practice is ${p.status}. Replies are closed.</p>${note!==p.mine.note?'<label>Your unsaved note (not sent)<textarea aria-label="Your unsaved note" data-note readonly>'+html(note)+'</textarea></label>':p.mine.note?'<p class="training-note">'+html(p.mine.note)+'</p>':''}`}
+   </details>`:`<p>This practice is ${finished?'finished':p.status}. Replies are closed.</p>${note!==p.mine.note?'<label>Your unsaved note (not sent)<textarea aria-label="Your unsaved note" data-note readonly>'+html(note)+'</textarea></label>':p.mine.note?'<p class="training-note">'+html(p.mine.note)+'</p>':''}`}
   ${!open?`<p class="player-practice-capacity">${capacity} · ${p.inCount} In · ${p.waitlistCount} waitlisted</p>`:''}
+  ${finished?'</details>':''}
  </section>`
 }
 
@@ -106,7 +104,11 @@ export function openPlayerPractices(client:SupabaseClient,owner:string,scope:Tea
   try{
    const result=await requestPlayerPractices(client,owner,()=>active()&&epoch===version,scope,id,null,undefined,id?'':invite)
    if(!active()||epoch!==version)return
-   if(!id)listNeedsRefresh=false
+   if(!id){
+    listNeedsRefresh=false
+    const marked=result.practices.filter(p=>p.status!=='cancelled'&&p.mine.attended===true&&(p.status==='completed'||p.mine.live?.finished))
+    if(marked.length)teamPracticeMedal(owner,marked.length)
+   }
    const fresh=id?result.practices.find(p=>p.id===id):undefined
    if(id&&!fresh){
     comparison=null
@@ -138,7 +140,8 @@ export function openPlayerPractices(client:SupabaseClient,owner:string,scope:Tea
  const keepReply=()=>{if(busy||!active())return;leaving=null;render();const field=!pending&&noteChanged()?dialog.querySelector<HTMLTextAreaElement>('[data-note]'):null;if(field)field.focus();else focus()}
  const close=()=>{if(series?.isOpen()){series.back();return}if(acknowledgement?.isOpen()){acknowledgement.back();return}if(travel?.isOpen()){travel.back();return}if(leaving)keepReply();else leave('close')}
  const discardReply=()=>{if(busy||!active()||!leaving)return;const destination=leaving;pending=null;attempted=false;conflict=false;leaving=null;note='';if(destination==='list')showList();else void load(selected)}
- const render=()=>{if(!active())return;const p=data?.practices.find(p=>p.id===selected),today=new Date(),day=[today.getFullYear(),String(today.getMonth()+1).padStart(2,'0'),String(today.getDate()).padStart(2,'0')].join('-'),items=data?.practices.filter(p=>section==='cancelled'?p.status==='cancelled':p.status!=='cancelled'&&(section==='upcoming'?p.date>=day&&p.status!=='completed':p.date<day||p.status==='completed')).sort((a,b)=>section==='upcoming'?a.date.localeCompare(b.date)||a.time.localeCompare(b.time):b.date.localeCompare(a.date))||[]
+ const render=()=>{if(!active())return;const p=data?.practices.find(p=>p.id===selected),today=new Date(),day=[today.getFullYear(),String(today.getMonth()+1).padStart(2,'0'),String(today.getDate()).padStart(2,'0')].join('-'),items=data?.practices.filter(p=>section==='cancelled'?p.status==='cancelled':p.status!=='cancelled'&&(section==='upcoming'?p.date>=day&&p.status!=='completed'&&!p.mine.live?.finished:p.date<day||p.status==='completed'||p.mine.live?.finished)).sort((a,b)=>section==='upcoming'?a.date.localeCompare(b.date)||a.time.localeCompare(b.time):b.date.localeCompare(a.date))||[]
+ const history=!p&&section==='earlier'&&!listNeedsRefresh?practiceHistory(items):null
  if(leaving)dialog.innerHTML=`<h1 tabindex="-1">${leaving==='refresh'?'Refresh this practice?':leaving==='list'?'Back to practices?':'Leave this RSVP?'}</h1><p>${attempted?'Your reply may already be saved. Refresh the practice before replying again.':leaving==='close'?'Your unsaved reply will be discarded.':'Your unsaved note will be discarded.'}${leaving==='close'?' Pending replies stay only while this screen is open.':''}</p><button type="button" data-keep>Keep reply</button>${leaving==='refresh'&&!pending?'<button type="button" class="secondary" data-refresh-keep-note>Refresh details, keep note</button>':''}<button type="button" class="secondary" data-discard>${leaving==='list'?'Discard note and go back':'Discard and refresh'}</button>`
  else if(pending&&p)dialog.innerHTML=`<h1 tabindex="-1">Review your RSVP</h1>${practiceBrief(p)}${playerPracticeChangeReviewHtml(comparison,p)}${practiceReplyPreview(p,pending)}${p.mine.response==='in'&&p.mine.confirmedAt&&pending.response!=='in'?`<p class="player-practice-spot-change">Saving ${label[pending.response]} removes your captain-confirmed spot.</p>`:''}<details class="player-practice-reply-rules"><summary>How replies work</summary><p>In joins the RSVP queue. Your captain confirms spots separately. Out and Maybe remove any captain confirmation. Your captain can see your note.</p></details><p role="status">${html(notice)}</p><div class="player-practice-review-actions"><button type="button" data-save ${busy||conflict?'disabled':''}>${busy?'Working...':attempted?'Retry same RSVP':'Save RSVP'}</button><div>${attempted?`<button type="button" class="secondary" data-check ${busy?'disabled':''}>Check saved reply</button>`:'<button type="button" class="secondary" data-edit>Edit reply</button>'}<button type="button" class="secondary" data-close ${busy?'disabled':''}>Close RSVP</button></div></div>`
  else {
@@ -150,12 +153,12 @@ export function openPlayerPractices(client:SupabaseClient,owner:string,scope:Tea
   </header>
   <p role="status" class="${notice.startsWith('Your RSVP is saved. ')?'player-practice-saved-feedback':''}">${html(notice)}</p>
   ${p?`${!invite&&!initialEventId?'<button type="button" class="secondary" data-list>Back to practices</button>':''}
-   ${p.seriesDate&&privateTeamRoomId(scope.leagueName)?'<button type="button" data-series>RSVP to series</button>':''}
+   ${!p.mine.live?.finished&&p.seriesDate&&privateTeamRoomId(scope.leagueName)?'<button type="button" data-series>RSVP to series</button>':''}
    ${practiceBrief(p,false,playerPracticeChangeReviewHtml(comparison,p)+practiceReplyPanel(p,note,busy))}
-   ${['proposed','confirmed'].includes(p.status)?`<button type="button" class="secondary player-practice-travel-link" data-practice-travel ${busy?'disabled':''}><span aria-hidden="true">${websiteUi.icons.calendar}</span><span>Directions & calendar</span><span class="player-practice-link-arrow" aria-hidden="true">›</span></button>`:''}
-   ${privateTeamRoomId(scope.leagueName)?`<button type="button" class="secondary player-practice-quiet-action" data-practice-ack ${busy?'disabled':''}>Schedule confirmations</button>`:''}
+   ${!p.mine.live?.finished&&['proposed','confirmed'].includes(p.status)?`<button type="button" class="secondary player-practice-travel-link" data-practice-travel ${busy?'disabled':''}><span aria-hidden="true">${websiteUi.icons.calendar}</span><span>Directions & calendar</span><span class="player-practice-link-arrow" aria-hidden="true">›</span></button>`:''}
+   ${!p.mine.live?.finished&&privateTeamRoomId(scope.leagueName)?`<button type="button" class="secondary player-practice-quiet-action" data-practice-ack ${busy?'disabled':''}>Schedule confirmations</button>`:''}
    ${focusNote?`<section class="player-practice-focus"><h3>Practice focus</h3><p class="training-note">${html(focusNote)}</p></section>`:''}`
-   :data&&!listNeedsRefresh?`<div class="match-filters" role="group" aria-label="Practice dates">${(['upcoming','earlier','cancelled'] as const).map(v=>`<button type="button" class="secondary" data-section="${v}" aria-pressed="${section===v}">${v==='upcoming'?'Upcoming':v==='earlier'?'Earlier':'Cancelled'}</button>`).join('')}</div>${practiceList(items,section,data.more)}`:''}
+   :data&&!listNeedsRefresh?`<div class="match-filters" role="group" aria-label="Practice dates">${(['upcoming','earlier','cancelled'] as const).map(v=>`<button type="button" class="secondary" data-section="${v}" aria-pressed="${section===v}">${v==='upcoming'?'Upcoming':v==='earlier'?'Earlier':'Cancelled'}</button>`).join('')}</div>${history?.markup||''}${history?.count?teamPracticeMedal(owner,history.count):''}${practiceList(items,section,data.more)}`:''}
   ${!p&&selected&&note?'<label>Your note draft<textarea aria-label="Your note draft" data-note readonly>'+html(note)+'</textarea></label>':''}
   <button type="button" class="secondary" data-refresh ${busy?'disabled':''}>Refresh practices</button>`
  }
@@ -189,6 +192,7 @@ export function openPlayerPractices(client:SupabaseClient,owner:string,scope:Tea
   })
  })
  stopClock();stopClock=bindPracticeClock(dialog)
+ bindRecapFocus(dialog,client,owner,active)
  dialog.querySelector('[data-live-refresh]')?.addEventListener('click',()=>{if(!busy&&p)void load(p.id,noteChanged()).then(()=>dialog.querySelector('.round-live')?.scrollIntoView({block:'center'}))})
  dialog.querySelector('[data-refresh-keep-note]')?.addEventListener('click',()=>{if(busy||pending||!active()||leaving!=='refresh')return;leaving=null;void load(selected,true)})
  dialog.querySelector('[data-close]')?.addEventListener('click',close);dialog.querySelector('[data-keep]')?.addEventListener('click',keepReply);dialog.querySelector('[data-discard]')?.addEventListener('click',discardReply);dialog.querySelector('[data-edit]')?.addEventListener('click',()=>{pending=null;notice='';render();focus()});dialog.querySelector('[data-save]')?.addEventListener('click',()=>{void send(false)});dialog.querySelector('[data-check]')?.addEventListener('click',()=>{void send(true)});dialog.querySelector('[data-refresh]')?.addEventListener('click',()=>leave('refresh'));dialog.querySelector('[data-list]')?.addEventListener('click',()=>leave('list'));dialog.querySelector<HTMLTextAreaElement>('[data-note]')?.addEventListener('input',e=>{note=(e.target as HTMLTextAreaElement).value;const draft=dialog.querySelector<HTMLElement>('[data-note-draft]');if(draft)draft.hidden=!noteChanged()});dialog.querySelectorAll<HTMLButtonElement>('[data-section]').forEach(b=>{b.onclick=()=>{section=b.dataset.section as typeof section;render();focus()}});dialog.querySelectorAll<HTMLButtonElement>('[data-practice]').forEach(b=>{b.onclick=()=>{selected=b.dataset.practice||'';comparison=null;note=data?.practices.find(p=>p.id===selected)?.mine.note||'';notice='';render();focus()}});dialog.querySelectorAll<HTMLButtonElement>('[data-response]').forEach(b=>{b.onclick=()=>{if(!p)return;try{pending=freezePlayerPracticeReply(p,b.dataset.response as PlayerPracticeReply['response'],note);attempted=false;conflict=false;notice='';render();focus()}catch{notice='Check your reply, then refresh this practice.';render();focus()}}})

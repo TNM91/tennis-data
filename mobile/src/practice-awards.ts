@@ -71,8 +71,21 @@ export function practiceAwards(owner: string, sessions: TrainingSession[], now =
 }
 
 const key = (owner: string) => 'practice-trophies:v1:' + owner
+const courtKey=(owner:string)=>'team-practice-days:v1:'+owner
+export function teamPracticeMedal(owner:string,attended=0){
+ let best=attended
+ try{
+  const saved=Number(localStorage.getItem(courtKey(owner)))
+  if(Number.isInteger(saved)&&saved>0&&saved<=40)best=Math.max(best,saved)
+  if(best>saved)localStorage.setItem(courtKey(owner),String(best))
+ }catch{/* Keep the current achievement visible without storage. */}
+ const tier=best>=10?'Gold':best>=5?'Silver':best>=1?'Bronze':''
+ if(!tier)return ''
+ return `<div class="practice-milestone team-court-medal"><h4>Court regular · ${tier}</h4>
+ <small>${tier==='Gold'?'10':tier==='Silver'?'5':'1'}+ captain-marked practices with one team · Personal best on this device</small></div>`
+}
 export function clearPracticeAwards(owner: string) {
-  try { localStorage.removeItem(key(owner)) } catch { /* Storage may be disabled. */ }
+  try { localStorage.removeItem(courtKey(owner));localStorage.removeItem(key(owner)) } catch { /* Storage may be disabled. */ }
 }
 
 export function rememberPracticeAwards(owner: string, sessions: TrainingSession[]) {

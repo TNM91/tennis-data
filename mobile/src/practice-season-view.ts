@@ -14,6 +14,9 @@ function report(r:PracticeSeason){
  ${r.months.map(m=>`<div class="season-month"><span>${date(m.month+'-01').replace(' 1,','')}</span><strong>${m.present} / ${m.marked} present</strong>
  <progress class="season-track" aria-label="Attendance for ${html(m.month)}" value="${m.present}" max="${m.marked}"></progress></div>`).join('')}
  <small>Only marked attendance and saved scores from finished or past sessions count. Linked players only.</small></section>
+ ${r.mix?.length?`<section class="tiq-form"><div class="tiq-form-label">Try together next</div>
+  <small>Based on scored doubles rounds in this range.</small>
+  ${r.mix.map(pair=>`<div><b>${html(pair.name)}</b><small>Opponents ${pair.met}× · Partners ${pair.played}×</small></div>`).join('')}</section>`:''}
  <h2>Partnerships</h2>
  ${r.pairs.map(p=>`<div class="recap-row"><strong>${html(p.name)}</strong><b>${share(p)}</b><small>${p.played} ${p.played===1?'round':'rounds'} · ${p.wins}W ${p.losses}L ${p.ties}T · ${p.won}/${p.total} games won</small></div>`).join('')||'<p>Save a doubles score to see how pairs play together.</p>'}
  <h2>Player progress</h2><p>Games won across singles and doubles. Tap a player to compare the first and second halves of your date range.</p>

@@ -64,7 +64,24 @@ function aggregate({start,end,today,sessions}:{start:string;end:string;today:str
 type Source=Parameters<typeof aggregate>[0]
 export function practiceSeason(source:Source){
  const {pairs,...rest}=aggregate(source)
- return {...rest,pairs:pairs.map(({name,played,wins,losses,ties,won,total})=>({name,played,wins,losses,ties,won,total}))}
+ // Suggest pairs from the same scored doubles court who faced each other.
+ // Never join players by name or treat an unscored session as evidence.
+ const together=new Map(pairs.map(p=>[p.keys.join('-'),p.played]))
+ const opponents=new Map<string,{name:string;played:number;met:number}>()
+ for(const session of source.sessions){
+  const names=new Map(session.players.map(p=>[p.key,p.name]))
+  for(const {seats} of session.games){
+   if(seats.length!==4)continue
+   for(const a of seats.slice(0,2))for(const b of seats.slice(2)){
+    const keys=[a,b].sort((x,y)=>x-y)
+    const id=keys.join('-'),played=together.get(id)??0
+    if(played>1||!names.has(a)||!names.has(b)||names.get(a)===names.get(b))continue
+    opponents.set(id,{name:keys.map(k=>names.get(k)).join(' & '),played,met:(opponents.get(id)?.met??0)+1})
+   }
+  }
+ }
+ const mix=[...opponents.values()].sort((a,b)=>a.played-b.played||b.met-a.met||a.name.localeCompare(b.name)).slice(0,3)
+ return {...rest,mix,pairs:pairs.map(({name,played,wins,losses,ties,won,total})=>({name,played,wins,losses,ties,won,total}))}
 }
 // Positive keys are one-based positions in the requested roster. Never match on names.
 export function practiceLineupPairs(source:Source,roster:string[]){

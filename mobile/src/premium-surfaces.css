@@ -6575,3 +6575,52 @@ dialog.practice-roll .court-readiness .reported-arrival,dialog.practice-roll [da
 
 .native-calendar-screen .cal-player-seat .cal-seat-time{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;border-block:1px solid #79baff40;color:#c1f653;padding:8px 0;font-weight:700}
 .native-calendar-screen .cal-seat-time b{font-size:2rem;line-height:1.1;font-variant-numeric:tabular-nums;color:#fff}
+
+/* Personal scorecards and the captain's results sheet share the same hierarchy. */
+dialog .tiq-form,dialog.practice-courts .practice-recap.tiq-team-report{
+ display:grid;gap:10px;min-width:0;grid-template-columns:minmax(0,1fr);margin:14px 0;
+ padding:clamp(13px,4vw,22px);border:1px solid #41648e;border-radius:21px;overflow-wrap:anywhere;
+ background:radial-gradient(ellipse at right top,#1854a461,transparent 58%),linear-gradient(148deg,#102849,#07182f 85%);
+ color:#f4faff;box-shadow:inset 0 1px 0 #a5dbff21;font-variant-numeric:tabular-nums
+}
+dialog .tiq-form-label{font-weight:800;text-transform:uppercase;font-size:.75rem;letter-spacing:.12em;color:#9adfff}
+dialog .tiq-form-score{font-size:clamp(1.4rem,6.9vw,2.1rem);line-height:1.12;font-weight:800;letter-spacing:-.035em}
+dialog .tiq-games,dialog .tiq-form .rotation-seat{display:flex;align-items:center;justify-content:space-between;gap:6px 12px;flex-wrap:wrap;line-height:1.35}
+dialog .tiq-games{font-size:.95rem}
+dialog .tiq-form small,dialog .tiq-score-coverage small{display:block;color:#b7cfe9;font-size:.86rem;line-height:1.45}
+dialog .tiq-form progress,dialog .tiq-score-coverage progress{appearance:none;display:block;width:100%;height:6px;background:#284667;border:0;border-radius:6px;overflow:hidden;accent-color:var(--premium-lime)}
+dialog .tiq-score-coverage progress{margin:8px 0}
+dialog .tiq-form progress::-webkit-progress-bar,dialog .tiq-score-coverage progress::-webkit-progress-bar{background:#284667}
+dialog .tiq-form progress::-webkit-progress-value,dialog .tiq-score-coverage progress::-webkit-progress-value{background:linear-gradient(90deg,#82ceea,#b9ed48)}
+dialog .tiq-form .rotation-seat{border-top:1px solid #93c2f137;padding:10px 0 0;font-size:.94rem}
+dialog .tiq-form .rotation-seat strong{font-size:1.38rem;letter-spacing:-.02em;line-height:1.15}
+dialog .tiq-form [data-outcome=win] strong{color:var(--premium-lime)}
+dialog .tiq-form .tiq-next-drill{padding:0;border:0;border-top:1px solid #436185;background:none;border-radius:0}
+dialog .tiq-form .tiq-next-drill summary{min-height:44px;padding:12px 0 4px;font-weight:700;font-size:max(1rem,16px);color:#a8ddff}
+dialog .cal-player-seat .tiq-form{padding:0;border:0;background:none;box-shadow:none;margin:10px 0 0}
+dialog .cal-player-seat .tiq-form-label{display:none}
+.team-court-medal{border-inline-start:3px solid var(--premium-lime);padding-inline-start:12px;margin:12px 0}
+.team-court-medal h4{margin:0 0 4px;color:var(--premium-lime)}
+
+dialog .cal-plan-actions{display:grid;gap:7px;margin:10px 0;min-width:0;grid-template-columns:minmax(0,1fr)}
+dialog .cal-plan-actions button{display:block;white-space:normal;overflow-wrap:anywhere;text-align:left;min-height:46px;font-size:max(1rem,16px);padding:10px 12px;background:linear-gradient(108deg,#163a63,#0b203c);border:1px solid #476a94;border-radius:14px;color:#eaf6ff}
+dialog .cal-plan-actions button:active{border-color:var(--premium-lime)}
+dialog .player-practice-reply .personal-recap.tiq-form{background:radial-gradient(ellipse at 96% 0%,#195594,#0d2341 45%,#071830 100%);padding:14px;border-radius:18px}
+
+dialog .tiq-record-art{
+ display:grid;align-content:center;gap:4px;min-height:88px;isolation:isolate;position:relative;
+}
+dialog .tiq-record-art::before{
+ content:"";position:absolute;inset:0;z-index:-1;border-radius:12px;
+ background:linear-gradient(90deg,#0b213f 3%,#0b213fe6 42%,#0b213f14),url("./brand/tennis/results-v1.webp") right center/auto 100% no-repeat;
+}
+dialog .tiq-record-art>*{padding-left:4px;text-shadow:0 1px 5px #061326}
+dialog .tiq-record-art h2{margin:0}
+dialog .tiq-record-art p.stat-eyebrow{margin:0}
+dialog .tiq-availability summary{font-weight:700;padding:10px 0;min-height:44px}
+dialog .tiq-availability .tiq-games{margin:12px 0 6px}
+dialog .cal-player-seat .tiq-record-art{min-height:76px}
+
+dialog .tiq-form [data-recap-focus]{min-height:44px;margin:10px 0 0;width:100%;padding:10px;white-space:normal}
+dialog .tiq-form [data-recap-suggestion]:empty{display:none}
+dialog .tiq-form [data-recap-suggestion]{margin-top:10px;padding:10px 0;border-top:1px solid #41648e;line-height:1.4}

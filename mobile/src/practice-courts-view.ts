@@ -168,6 +168,7 @@ export function openPracticeCourts(client:SupabaseClient,owner:string,scope:Team
      ${players.map(x=>`<label>${html(x.name)}<input inputmode="decimal" data-score="${x.id}" placeholder="TiQ" value="${html(ratings.get(x.id)||'')}"></label>`).join('')}
      <button class="secondary" data-balance>Balance doubles</button></details>`:''}
     ${players.length>=4?`<label class="rotation-count">Rounds<select data-rounds>${[1,2,3,4,5,6].map(n=>'<option value="'+n+'" '+(count===n?'selected':'')+'>'+n+'</option>').join('')}</select></label>`:''}
+    ${players.length>=4&&courts.some(c=>c.players.length===4)?'<button type="button" class="secondary" data-mix-three>Preview 3 rounds · Mix partners</button>':''}
     ${count>1?'<p>Changing round 1 or the round count regenerates later rounds. Review to adjust individual pairings.</p>':''}
     <p>Tap two players to swap. Edit court numbers to match your booking.</p>`:review?'<p>Players see their own court and side. Eligible teammates get a private alert in Updates. RSVPs stay unchanged.</p>':''}
     ${count>1?'<h3>Round 1</h3>':''}
@@ -264,6 +265,11 @@ export function openPracticeCourts(client:SupabaseClient,owner:string,scope:Team
    dialog.querySelector<HTMLButtonElement>('[data-post-recap]')!.disabled=text.length>2400
   })
   dialog.querySelector('[data-post-recap]')?.addEventListener('click',()=>void request(false,'share'))
+  dialog.querySelector('[data-mix-three]')?.addEventListener('click',()=>{
+   if(!editing||review||busy)return
+   count=3
+   preview()
+  })
   dialog.querySelector<HTMLSelectElement>('[data-rounds]')?.addEventListener('change',e=>{
    count=Number((e.target as HTMLSelectElement).value);pick='';notice='';render();dialog.scrollTop=scroll
   })
@@ -343,14 +349,17 @@ export function openPracticeCourts(client:SupabaseClient,owner:string,scope:Team
     closeSwap()
    }
   }
-  dialog.querySelector('[data-publish]')?.addEventListener('click',()=>{
-   if(review){void request(true);return}
+  const preview=()=>{
    if(courts.some(c=>!c.number)||new Set(courts.map(c=>c.number)).size!==courts.length)notice='Use a different number from 1 to 999 for each court.'
    else{
     if(prior!==signature()){rounds=rotatePractice(courts,count,ratings);prior=signature()}
     review=true;pick='';notice=count>1?count+' rounds · One private alert per player.':''
    }
    render();dialog.scrollTop=0
+  }
+  dialog.querySelector('[data-publish]')?.addEventListener('click',()=>{
+   if(review)void request(true)
+   else preview()
   })
   if(!editing||live)dialog.scrollTop=0
  }

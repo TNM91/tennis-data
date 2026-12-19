@@ -35,10 +35,15 @@ export function recap(rounds:PracticeCourt[][],results:Results,finished:boolean)
  const {scores,attendance}=results
  const {played,rows,pairs}=summarize(rounds,scores)
  const total=attendance.present+attendance.absent
- return `<section class="practice-recap">
-  <p class="stat-eyebrow">Captain only · Practice</p>
-  <h2>${finished?'Practice recap':'Round scores'}</h2>
+ const eligible=rounds.flat().filter(c=>[2,4].includes(c.players.length)).length
+ const tight=rounds.flatMap((group,r)=>group.map(c=>scores[(r+1)+'-'+c.number])).filter(s=>s&&Math.abs(s.a-s.b)<=1).length
+ return `<section class="practice-recap ${finished?'tiq-team-report':''}">
+  <div class="${finished?'tiq-record-art':''}"><p class="stat-eyebrow">Captain only · Practice</p>
+  <h2>${finished?'Practice recap':'Round scores'}</h2></div>
   <div class="recap-stats"><div><b>${rounds.length}</b>Rounds</div><div><b>${played}</b>Scored</div><div><b>${total?attendance.present:'—'}</b>Present</div></div>
+  ${finished&&eligible?`<div class="tiq-score-coverage"><div class="tiq-games"><b>Scores logged</b><span>${played} of ${eligible}</span></div>
+   <progress aria-label="Scores logged" max="${eligible}" value="${played}"></progress>
+   <small>${played<eligible?'Open a round below to add missing scores.':tight?tight+' decided by one game or tied.':'Every scoring court is complete.'}</small></div>`:''}
   <p>${total?attendance.absent+' absent · '+attendance.unmarked+' unmarked':'Attendance not marked'} · Scores don’t affect TiQ.</p>
   ${played?`<details data-standings><summary>Standings</summary>
    <p>Win 2 pts · Tie 1 pt · Loss 0 pts. Game difference breaks ties.</p>

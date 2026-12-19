@@ -1,3 +1,4 @@
+import {todayDateKey} from '../../lib/team-room-match-flow'
 import {practiceDatePicker} from './practice-date-picker'
 import {teamLeagueLabel} from '../../lib/private-team-contract'
 import type {SupabaseClient} from '@supabase/supabase-js'
@@ -15,7 +16,7 @@ import {bindPracticeLocationPicker} from './practice-location-picker'
 import {practiceOccurrenceSummary} from './practice-occurrence-summary'
 import websiteUi from '../generated/website-ui.json'
 const createHeading=(title:string)=>`<div class="practice-occurrence-heading"><span aria-hidden="true">${websiteUi.icons.calendar}</span><h1 tabindex="-1">${html(title)}</h1></div>`
-type PracticeTemplate=Pick<NativePractice,'title'|'time'|'endTime'|'facility'|'focus'|'capacity'>
+type PracticeTemplate={date?:string}&Pick<NativePractice,'title'|'time'|'endTime'|'facility'|'focus'|'capacity'>
 type PracticeCreateOptions={history?:PracticeSnapshot|null;template?:PracticeTemplate;onOpenPractice?:(p:NativePractice)=>void}
 export function openPracticeCreate(client:SupabaseClient,owner:string,scope:TeamScope,current:()=>boolean,onCreated:(p:NativePractice)=>void,onShareInChat?:(p:NativePractice)=>void,options:PracticeCreateOptions={}){
  const template=options.template,heading=template?'Copy practice':'Create practice'
@@ -46,7 +47,20 @@ export function openPracticeCreate(client:SupabaseClient,owner:string,scope:Team
   <p class="practice-occurrence-notification">No push or email notification is sent. Share the RSVP link after saving.</p>
   <button type="button" data-save ${busy||conflict?'disabled':''}>${busy?'Working...':attempted?'Retry same request':'Create practice'}</button>${attempted?`<button type="button" class="secondary" data-check ${busy?'disabled':''}>Check this practice</button>`:'<button type="button" class="secondary" data-edit>Edit details</button>'}<button type="button" class="secondary" data-close ${busy?'disabled':''}>Close creation</button>
   <details class="practice-create-rules"><summary>Saving and repeats</summary><p>If you leave while saving, refresh practices before creating again. Open a saved practice to prepare its next occurrence.</p></details>`
- else dialog.innerHTML=`${createHeading(heading)}${teamContext}${busy?'<p role="status">Loading your team roster...</p>':error?'<p role="alert">The complete roster could not be loaded. Refresh before creating practice.</p><button type="button" data-refresh>Refresh roster</button>':`${template?`<p class="practice-occurrence-explanation">Details from ${html(template.title)}. Choose a date and review the repeat option. Replies start fresh.</p>`:''}<p class="practice-occurrence-explanation">${roster?.length||0} ${roster?.length===1?'player':'players'} on the current roster. You will review the practice before saving.</p>${picker?'<details class="practice-date-planner" data-practice-dates><summary>Find a practice day</summary><section></section></details>':''}<form class="practice-details-form">${practiceEditFormHtml(fields,owner)}<label>Capacity<input name="capacity" type="number" min="1" max="100" step="1" value="${html(capacity)}" placeholder="Not set"></label><p role="alert">${html(notice)}</p><button type="submit">Review practice</button></form>`}<button type="button" class="secondary" data-close ${busy?'disabled':''}>Back to practices</button>`
+ else dialog.innerHTML=`${createHeading(heading)}${teamContext}${busy?'<p role="status">Loading your team roster...</p>':error?'<p role="alert">The complete roster could not be loaded. Refresh before creating practice.</p><button type="button" data-refresh>Refresh roster</button>':`${template?`<p class="practice-occurrence-explanation">Details from ${html(template.title)}. Choose a date and review the repeat option. Replies start fresh.</p>${template.date?'<div class="cal-plan-actions" role="group" aria-label="Reuse practice schedule"><button type="button" class="secondary" data-cadence="7">Next weekly date</button><button type="button" class="secondary" data-cadence="14">Every other week</button></div>':''}`:''}<p class="practice-occurrence-explanation">${roster?.length||0} ${roster?.length===1?'player':'players'} on the current roster. You will review the practice before saving.</p>${picker?'<details class="practice-date-planner" data-practice-dates><summary>Find a practice day</summary><section></section></details>':''}<form class="practice-details-form">${practiceEditFormHtml(fields,owner)}<label>Capacity<input name="capacity" type="number" min="1" max="100" step="1" value="${html(capacity)}" placeholder="Not set"></label><p role="alert">${html(notice)}</p><button type="submit">Review practice</button></form>`}<button type="button" class="secondary" data-close ${busy?'disabled':''}>Back to practices</button>`
+ dialog.querySelectorAll<HTMLButtonElement>('[data-cadence]').forEach(button=>button.onclick=()=>{
+  if(!template?.date||busy||!active())return
+  const step=Number(button.dataset.cadence)
+  const start=Date.parse(template.date+'T00:00:00Z')
+  if(!Number.isFinite(start))return
+  const today=Date.parse(todayDateKey(new Date(),'America/Chicago')+'T00:00:00Z')
+  const interval=step*86400000
+  const date=new Date(start+Math.max(1,Math.ceil((today-start)/interval))*interval).toISOString().slice(0,10)
+  fields={...fields,date,recurrence:step===7?'weekly':'biweekly'}
+  dirty=true
+  render()
+  dialog.querySelector<HTMLInputElement>('input[name=date]')?.focus()
+ })
  picker?.bind(dialog)
  bindPracticeLocationPicker(dialog.querySelector('form'))
  const change=(e:Event)=>{dirty=true;const el=e.target as HTMLInputElement;if(el.name==='capacity')capacity=el.value;else if(el.name in fields)fields={...fields,[el.name]:el.value}}

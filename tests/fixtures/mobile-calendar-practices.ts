@@ -18,7 +18,7 @@ export async function calendarTeamPreview(method:string,url:URL,body:unknown){
   if(intent)arrivalState=String(intent.state)
   else courtReads++
   const rotations=location.search.includes('calendar-seats=1')?{started:true,round:courtReads===1?2:3,live:{round:courtReads===1?2:3,endsAt:Date.now()+90000,finished:courtReads>2},attended:true,rounds:[
-   {round:1,court:2,players:2,side:null,partner:null,won:6,lost:3},
+   {round:1,court:2,players:2,side:null,partner:null,won:6,lost:courtReads>3?4:3},
    {round:2,court:3,players:4,side:'B',partner:'Taylor'},
    {round:3,court:2,players:4,side:'A',partner:'Alex <img src=x>'}
   ]}:null
