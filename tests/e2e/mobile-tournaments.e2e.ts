@@ -696,7 +696,9 @@ test('competition operations: entry desk cancels to the same registration and ke
 })
 
 test('competition operations: entry desk applies promotion and partner changes by ID through reordered registrations',async({page})=>{
- test.setTimeout(45000)
+ // Two full reviews with a roster refresh between them.
+ multiStepJourney(page)
+ test.setTimeout(75000)
  const {desk,filter,search}=await openEntryDesk(page);await filter.selectOption('waitlisted');await search.fill('Riley')
  await desk.getByRole('button',{name:'Manage entry Riley Ace / Drew Return',exact:true}).click();await desk.getByRole('combobox',{name:'Entry status',exact:true}).selectOption('confirmed');await desk.getByLabel('Note to player').fill('A place is available and eligibility is checked.');await desk.getByRole('checkbox').check();await desk.getByRole('button',{name:'Review entry change',exact:true}).click()
  await expect(desk.getByText('Waitlisted → Confirmed',{exact:false})).toBeVisible();await expect(desk).not.toContainText('available court');await page.evaluate(()=>(window as unknown as {tournamentFixture:{operations:{day:EventDay}}}).tournamentFixture.operations.day.entries.reverse());await desk.getByRole('button',{name:'Save reviewed change',exact:true}).click()
@@ -1055,6 +1057,7 @@ for(const width of [320,390])test(`queue scheduling: fresh exact-match editor re
 })
 
 test('queue scheduling: a confirmed save updates only the selected match and refreshes the waiting queue',async({page})=>{
+ multiStepJourney(page)
  const {desk,row,filter,search,button,editor}=await openQueueSchedule(page,390,true);await button.click();await editor.getByLabel('Start time').fill('11:00');await editor.getByLabel('Court',{exact:true}).fill('Court 2');await editor.getByRole('button',{name:'Save time and court',exact:true}).click()
  await expect(editor).toHaveCount(0);await expect(filter).toBeFocused();await expect(filter).toHaveValue('waiting');await expect(search).toHaveValue('Riley');await expect(desk.locator('[data-desk-empty]')).toBeVisible()
  const traffic=await queueScheduleTraffic(page);expect(traffic.writes).toHaveLength(1);expect(traffic.writes[0]).toMatchObject({action:'slot',match:'r1-m2',slot:{date:'2099-12-12',time:'11:00',court:'Court 2'}});expect(traffic.deskWrites).toEqual([])
@@ -1292,6 +1295,7 @@ test('competition operations: weather delay recovers its saved receipt and inval
 })
 
 test('competition operations: entry changes require review, preserve form on Back and respect draw lock',async({page})=>{
+ multiStepJourney(page)
  const plan=await operationsPlan(page)
  await page.evaluate(()=>{(window as unknown as {tournamentFixture:{operations:{day:{plan:{divisions:{status:string}[]}}}}}).tournamentFixture.operations.day.plan.divisions[0].status='open'})
  await plan.getByRole('button',{name:'Event day & entries',exact:true}).click()
