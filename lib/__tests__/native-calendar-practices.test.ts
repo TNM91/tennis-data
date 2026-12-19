@@ -89,6 +89,9 @@ it('matches private room identity and excludes non-private invitations, removals
  metadata.leagueName=f.links[0].league_name='Private team '+room
  f.rooms[0].related_entity_id=buildTeamRoomScopeId(metadata)
  expect(await read()).toHaveLength(1)
+ expect((await read())[0].organizer).toBeUndefined()
+ f.own[0].event.created_by_user_id=f.invites[0].created_by_user_id=owner
+ expect((await read())[0].organizer).toBe(true)
  f.rooms[0].status='closed'
  expect(await read()).toEqual([])
  f.rooms[0].status='open'
