@@ -61,3 +61,26 @@ export function rotatePractice(first:PracticeCourt[],count:number,ratings=new Ma
  }
  return rounds
 }
+
+// Place the pair on the same side using swaps only. Preserve court numbers,
+// capacity and existing partners when the pair is already together.
+export function pairOpeningRound(first:PracticeCourt[],ids:string[]){
+ if(ids.length!==2||ids[0]===ids[1])return null
+ const all=first.flatMap(c=>c.players)
+ if(new Set(all.map(p=>p.id)).size!==all.length||!ids.every(id=>all.some(p=>p.id===id)))return null
+ const next=first.map(c=>({...c,players:[...c.players]}))
+ const doubles=next.filter(c=>c.players.length===4)
+ const court=doubles.find(c=>c.players.some(p=>ids.includes(p.id)))??doubles[0]
+ if(!court)return null
+ const anchor=court.players.findIndex(p=>ids.includes(p.id))
+ const seat=anchor<0?0:anchor
+ const order=anchor>=0&&court.players[seat].id===ids[1]?[ids[1],ids[0]]:ids
+ for(const [i,target] of [seat,seat^1].entries()){
+  const from=next.find(c=>c.players.some(p=>p.id===order[i]))!
+  const index=from.players.findIndex(p=>p.id===order[i])
+  const original=court.players[target]
+  court.players[target]=from.players[index]
+  from.players[index]=original
+ }
+ return {courts:next,number:court.number,side:seat<2?'A':'B'}
+}

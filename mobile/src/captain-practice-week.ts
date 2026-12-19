@@ -8,13 +8,15 @@ export function captainWeek(today:string,previous:boolean){
  return {start:shift(-offset-(previous?7:0)),end:previous?shift(-offset-1):today}
 }
 
-export function captainWeeklyReport(r:PracticeSeason){
+export function captainWeeklyReport(r:PracticeSeason,controls=''){
  if(!r.count)return '<p role="status">No practice records this week. Mark attendance or save a score to start your report.</p>'
  const present=r.players.filter(p=>p.present>0)
  const repeat=present.filter(p=>p.present>1).length
  const mix=r.mix?.find(p=>p.played===0)
  const emerging=r.pairs.filter(p=>p.played===1)
- const priority=!r.marked?'Mark attendance at your next practice to see how many players return.':
+ const priority=r.suggested?
+  `Pair ${html(r.suggested.name)} for round 1. ${r.suggested.met?'They faced each other but didn’t partner in these rounds.':'They played one round together.'}`:
+  !r.marked?'Mark attendance at your next practice to see how many players return.':
   !r.rounds?'Save one score per court to track how each pairing plays.':
   mix?`Pair ${html(mix.name)} for one round. They played ${mix.met===1?'one round':mix.met+' rounds'} as opponents and none as partners.`:
   emerging.length?`Give ${html(emerging[0].name)} another round together against different opponents.`:
@@ -27,7 +29,7 @@ export function captainWeeklyReport(r:PracticeSeason){
    <small>${r.present} present · ${r.marked-r.present} absent${r.count>1?' · '+repeat+' attended more than once':''}</small>`:'<small>Attendance hasn’t been marked.</small>'}
   <div class="tiq-games"><span>${r.count} practice${r.count===1?'':'s'}</span><span>${r.rounds} court score${r.rounds===1?'':'s'}</span></div>
   <small>Only marked attendance for linked players counts.</small>
-  <div class="tiq-form-label">Next practice</div><div>${priority}</div>
+  <div class="tiq-form-label">Next practice</div><div>${priority}</div>${controls}
  </section>
  ${r.pairs.length?`<h2>Partnerships</h2><p>Games won together</p>
  ${r.pairs.map(p=>`<div class="recap-row"><strong>${html(p.name)}</strong><b>${p.won}/${p.total}</b>

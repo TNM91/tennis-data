@@ -602,7 +602,9 @@ window.fetch=async(input,init)=>{
     {ids:['10000000-0000-4000-8000-000000000001','10000000-0000-4000-8000-000000000002'],played:5,wins:5,losses:0,ties:0,won:30,total:32}
    ]})
    if(params.get('start')==='2026-12-14'&&params.get('end')==='2026-12-19'){
-    return Response.json({...base,result:{start:'2026-12-14',end:'2026-12-19',today:'2026-12-19',
+    const target=params.get('eventId')===privatePractice?.id&&params.get('revision')===privatePractice?.updatedAt
+    const suggested=target?{name:'Sam & Kai',met:1,ids:['aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa0','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa2']}:undefined
+    return Response.json({...base,rotation:target?{eventId:privatePractice?.id,snapshot:(location.search.includes('stale-pair')?'d':'c').repeat(32)}:undefined,result:{suggested,start:'2026-12-14',end:'2026-12-19',today:'2026-12-19',
      count:2,rounds:2,present:7,marked:8,months:[{month:'2026-12',present:7,marked:8}],
      players:['Sam','Alex','Kai','Rae'].map((name,i)=>({name,marked:2,present:i===3?1:2})),
      pairs:[{name:'Sam & Alex',played:1,wins:1,losses:0,ties:0,won:6,total:10},{name:'Kai & Rae',played:1,wins:0,losses:1,ties:0,won:4,total:10}],

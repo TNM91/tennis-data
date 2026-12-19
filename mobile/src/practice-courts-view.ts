@@ -4,7 +4,7 @@ import {recapText,type RecapSource} from '../../lib/practice-recap-card'
 import {practiceCard} from './practice-recap-card'
 import {recap,gameEditor,type Results,type ScoreEdit} from './practice-results'
 import {livePractice,bindPracticeClock,captainLive} from './practice-live'
-import {rotatePractice} from './practice-rotations'
+import {rotatePractice,pairOpeningRound} from './practice-rotations'
 import type {SupabaseClient} from '@supabase/supabase-js'
 import {CapacitorHttp} from '@capacitor/core'
 import {formatCaptainPracticeDate,formatCaptainPracticeTime} from '../../lib/captain-practice-invite'
@@ -55,12 +55,13 @@ function arrange(players:Person[],singles:boolean){
  }
  return courts
 }
-export function openPracticeCourts(client:SupabaseClient,owner:string,scope:TeamScope,p:NativePractice,current:()=>boolean,onPosted?:(id:string)=>void){
+export function openPracticeCourts(client:SupabaseClient,owner:string,scope:TeamScope,p:NativePractice,current:()=>boolean,onPosted?:(id:string)=>void,weekly?:{ids:string[];snapshot:string}){
  const dialog=document.createElement('dialog'),previous=document.activeElement as HTMLElement|null
  dialog.className='captain-lineup-dialog training-dialog practice-roll practice-courts'
  dialog.setAttribute('aria-label','Practice courts')
  let closed=false,busy=false,review=false,done=false,snapshot='',notice='',pick='',singles=false
  let source:RecapSource|undefined,posted='',messageId=''
+ const fromReport=!!weekly
  const options={attendance:false,scores:false}
  let game:{round:number;court:number}|null=null,results:Results|undefined,archive=false
  let live:ReturnType<typeof livePractice>,today=false,ending=false,shared=false
@@ -108,6 +109,8 @@ export function openPracticeCourts(client:SupabaseClient,owner:string,scope:Team
     today=r.today===true;live=livePractice(r.live)
     if(archive&&!live){notice='No live rounds were recorded for this practice.';return}
     if(archive&&live)live.finished=true
+    const suggestion=weekly
+    weekly=undefined
     rounds=[];count=1;prior='';pick=''
     if(live&&players.length<2){courts=[];return}
     const saved:Seat[]=r.plan
@@ -120,6 +123,23 @@ export function openPracticeCourts(client:SupabaseClient,owner:string,scope:Team
      singles=courts.every(c=>c.players.length<4)
      shared=true;notice=score?('clear' in score?'Score removed.':'Score saved.'):live?'':'Showing shared courts.'
     }else if(saved.length)notice='Sign-ups changed. Review this new draft before sharing.'
+    if(suggestion&&!live&&!archive){
+     const opener=snapshot===suggestion.snapshot?pairOpeningRound(courts,suggestion.ids):null
+     if(!opener){
+      notice=snapshot!==suggestion.snapshot?'Sign-ups or courts changed. Refresh the weekly report to try again.':'This pair needs two signed-up players and a doubles court.'
+     }else{
+      courts=opener.courts
+      const booked=/(?:^| · )court\s*#?([1-9]\d{0,2})$/i.exec(p.facility.trim())
+      if(!shared&&courts.length===1&&booked)courts[0].number=Number(booked[1])
+      if(shared)rounds[0]=courts
+      else{count=3;rounds=rotatePractice(courts,count,ratings)}
+      prior=signature()
+      shared=false
+      review=true
+      const names=suggestion.ids.map(id=>players.find(x=>x.id===id)!.name).join(' & ')
+      notice=names+' · Round 1 · Court '+(courts.length===1?courts[0].number:opener.number)+' · Team '+opener.side+'. Draft only. Review before sharing.'
+     }
+    }
    }
   }catch{if(action){snapshot='';notice=action==='share'?'Post not confirmed. Check General before posting again.':score?'Score not confirmed. Reopen courts to check.':'Timer change not confirmed. Reopen practice courts to check.'}else notice=write?'Couldn’t confirm sharing. Reopen to check saved courts.':'Couldn’t load courts. Reopen to try again.'}
   finally{busy=false;if(active())render()}
@@ -180,7 +200,7 @@ export function openPracticeCourts(client:SupabaseClient,owner:string,scope:Team
     </section>`).join('')}
     ${editing?'':roundPreview(rounds,review,swapRound)}
     ${done||swapRound?'':`<button data-publish>${review?count>1?'Share '+count+' rounds':'Share courts':'Review & share'}</button>`}`:''}
-   <button class="secondary" data-back ${busy?'disabled':''}>${!game&&posted&&onPosted?'View in chat':game?'Cancel':swapRound?'Back to review':review?'Edit courts':'Back to practice'}</button>`
+   <button class="secondary" data-back ${busy?'disabled':''}>${!game&&posted&&onPosted?'View in chat':game?'Cancel':swapRound?'Back to review':review?'Edit courts':fromReport?'Back to weekly report':'Back to practice'}</button>`
   const status=dialog.querySelector<HTMLElement>('[data-arrivals]')
   const check=dialog.querySelector<HTMLButtonElement>('[data-arrival-check]')
   const cover=dialog.querySelector<HTMLButtonElement>('[data-cover]')

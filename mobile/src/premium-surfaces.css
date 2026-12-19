@@ -6642,3 +6642,8 @@ dialog.practice-season .captain-week .tiq-form-label:not(:first-child){border-to
 dialog.practice-season .captain-week b{font-size:1.25rem}
 dialog.practice-season .captain-period button[aria-pressed=true]::before{content:none}
 dialog.practice-season .captain-period button[aria-pressed=true]{font-weight:700}
+
+dialog.practice-season .week-rotation{display:grid;gap:10px;grid-template-columns:minmax(0,1fr);border-top:1px solid #436185;padding-top:12px}
+dialog.practice-season .week-rotation label{display:grid;gap:6px;min-width:0;font-weight:650}
+dialog.practice-season .week-rotation :is(button,select){width:100%;min-width:0;min-height:46px;box-sizing:border-box;margin:0}
+dialog.practice-season .week-rotation select{text-overflow:ellipsis;font-size:1rem}
