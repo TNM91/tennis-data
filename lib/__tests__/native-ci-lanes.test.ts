@@ -31,7 +31,7 @@ describe('independent native browser CI lanes',()=>{
    ...Array.from({length:7},(_,i)=>({name:`Native navigation (WebKit ${i+1}/8)`,suite:'navigation',browsers:'webkit',project:'mobile-webkit',workers:1,shard:`${i+1}/7`,navigation_group:'general'})),
    {name:'Native navigation (WebKit 8/8)',suite:'navigation',browsers:'webkit',project:'mobile-webkit',workers:1,shard:'1/1',navigation_group:'coach-practice'},
   ])
-  expect(job['runs-on']).toBe('ubuntu-24.04');expect(job['timeout-minutes']).toBe("${{ (matrix.tournament_player_results == true || matrix.navigation_group == 'coach-practice') && 40 || (matrix.tournament_event_day == true || matrix.shard == '3/7' || matrix.shard == '4/7') && 30 || 25 }}")
+  expect(job['runs-on']).toBe('ubuntu-24.04');expect(job['timeout-minutes']).toBe("${{ (matrix.tournament_player_results == true || matrix.navigation_group == 'coach-practice' || matrix.shard == '3/7') && 40 || (matrix.tournament_event_day == true || matrix.shard == '2/3' || matrix.shard == '4/7') && 30 || 25 }}")
   expect(job.strategy?.['fail-fast']).toBe(false)
   expect(job.if).toBeUndefined();expect(job['continue-on-error']).toBeUndefined()
   const checks=job.steps.filter(step=>step.if==="matrix.suite == 'navigation'"&&step.run)
@@ -128,7 +128,7 @@ describe('independent native browser CI lanes',()=>{
   expect(mobile.strategy?.matrix.include.filter(row=>row.tournament_draw_shard)).toEqual([
    {name:'Native Coach assessments (Chromium)',suite:'coach-assessment',browsers:'chromium webkit',project:'mobile-chrome',shard:'1/1',tournament_draw_shard:'2/2'},
   ])
-  expect(jobs['native-tournament-browser']['timeout-minutes']).toBe(20)
+  expect(jobs['native-tournament-browser']['timeout-minutes']).toBe(30)
 
   const matchDay=jobs['native-match-readiness-browser'].steps.filter(step=>step.run?.includes(config))
   const chromium=matchDay.filter(step=>step.env?.PLAYWRIGHT_TOURNAMENT_GROUP==='event-day')
@@ -153,7 +153,7 @@ describe('independent native browser CI lanes',()=>{
   expect(mobile.strategy?.matrix.include.filter(row=>row.tournament_event_day)).toEqual([
    {name:'Native Coach assessments (WebKit 3/3)',suite:'coach-assessment',browsers:'webkit',project:'mobile-webkit',shard:'3/3',tournament_event_day:true,tournament_event_day_group:'event-day-results-main'},
   ])
-  expect(mobile['runs-on']).toBe('ubuntu-24.04');expect(mobile['timeout-minutes']).toBe("${{ (matrix.tournament_player_results == true || matrix.navigation_group == 'coach-practice') && 40 || (matrix.tournament_event_day == true || matrix.shard == '3/7' || matrix.shard == '4/7') && 30 || 25 }}")
+  expect(mobile['runs-on']).toBe('ubuntu-24.04');expect(mobile['timeout-minutes']).toBe("${{ (matrix.tournament_player_results == true || matrix.navigation_group == 'coach-practice' || matrix.shard == '3/7') && 40 || (matrix.tournament_event_day == true || matrix.shard == '2/3' || matrix.shard == '4/7') && 30 || 25 }}")
   expect(mobile.strategy?.matrix.include.filter(row=>row.suite==='coach-assessment'&&row.project==='mobile-webkit').map(row=>row.shard)).toEqual(['1/3','2/3','3/3'])
   const assessment=mobile.steps.filter(step=>step.run?.includes('--config=tests/playwright.coach-assessment.config.ts'))
   expect(assessment).toHaveLength(1);expect(assessment[0].if).toBe("matrix.suite == 'coach-assessment'")
@@ -229,7 +229,7 @@ describe('independent native browser CI lanes',()=>{
   for(const lane of ['native-league-browser','native-match-readiness-browser','native-tournament-browser']){
    const job=jobs[lane],build=job.steps.findIndex(step=>step.run==='npm run build:bundled --prefix mobile'),test=job.steps.findIndex(step=>step.run?.includes('npx playwright test '))
    expect(build).toBeGreaterThan(-1);expect(test).toBeGreaterThan(build)
-   expect(job['timeout-minutes']).toBe(lane==='native-league-browser'?30:20)
+   expect(job['timeout-minutes']).toBe(lane==='native-match-readiness-browser'?20:30)
   }
  })
 

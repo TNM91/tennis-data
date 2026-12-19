@@ -797,6 +797,7 @@ test('competition operations: a division completing during review explains closu
 })
 
 for(const width of [320,390])test(`competition operations: check-in desk filters and counts fit at ${width}px`,async({page},info)=>{
+ multiStepJourney(page)
  const {desk,filter,search,rows}=await openCheckInDesk(page,width),before=await organizerTournamentQueueTraffic(page)
  await expect(desk.locator('[data-desk-arrival-totals]')).toHaveText('Checked in 2 of 4 entries.')
  await expect(filter.getByRole('option')).toHaveText(['All entries (4)','Not checked in (2)','Checked in (2)'])
@@ -1078,7 +1079,7 @@ for(const change of ['assigned','removed'])test(`queue scheduling: a ${change} m
 })
 
 test('queue scheduling: conflicts preserve the draft and an uncertain save retries only the same intent',async({page})=>{
- test.setTimeout(45000)
+ multiStepJourney(page)
  const {button,editor,row}=await openQueueSchedule(page);await change(page,{losePlanReply:true});await button.click();await editor.getByLabel('Start time').fill('11:00');await editor.getByLabel('Court',{exact:true}).fill('Court 9');await editor.getByRole('button',{name:'Save time and court',exact:true}).click();await expect(editor.getByRole('alert')).toContainText('already booked');await expect(editor.getByLabel('Court',{exact:true})).toHaveValue('Court 9')
  await editor.getByLabel('Court',{exact:true}).fill('Court 2');await editor.getByRole('button',{name:'Save time and court',exact:true}).click();await expect(editor.getByRole('alert')).toContainText('Couldn’t confirm the save');await expect(editor.getByRole('button',{name:'Refresh',exact:true})).toBeDisabled();await editor.getByRole('button',{name:'Retry save',exact:true}).click();await expect(editor).toHaveCount(0)
  await expect(row.locator('.fixture-schedule-time > span:last-child')).toHaveText('11:00 AM');await expect(row.locator('.fixture-location > span:last-child')).toHaveText('Court 2')

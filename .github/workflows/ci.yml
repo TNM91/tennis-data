@@ -413,7 +413,7 @@ jobs:
   native-mobile-browser:
     name: ${{ matrix.name }}
     runs-on: ubuntu-24.04
-    # Preserve the existing caps, including the third assessment lane's 30 minutes.
+    # Leave time for WebKit and artifact cleanup on the longer navigation and assessment lanes.
     # Event Day groups share the three already-installed WebKit runners below.
     timeout-minutes: ${{ (matrix.tournament_player_results == true || matrix.navigation_group == 'coach-practice' || matrix.shard == '3/7') && 40 || (matrix.tournament_event_day == true || matrix.shard == '2/3' || matrix.shard == '4/7') && 30 || 25 }}
     strategy:
