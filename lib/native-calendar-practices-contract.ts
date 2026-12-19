@@ -1,5 +1,7 @@
 import {calendarDate,calendarObject,calendarRange,calendarText,type CalendarRange} from './native-calendar-contract'
 import {practiceId} from './native-player-practice-contract'
+export const privatePracticesHeader='X-TenAceIQ-Private-Practices'
+export const practicesWarning='Private practice dates couldn’t load. Refresh to check your invitations.'
 export type CalendarTeamPractice={id:string;title:string;date:string;time:string;endTime:string;location:string;status:'proposed'|'confirmed'|'completed'|'cancelled';response:'in'|'out'|'maybe'|'unanswered'|'waitlist';captainConfirmed:boolean;scope:{teamName:string;leagueName:string;flight:string}}
 export function practiceCalendarTime(value:unknown){
  const raw=calendarText(value??'',80);if(!raw)return ''

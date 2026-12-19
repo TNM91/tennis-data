@@ -1,3 +1,4 @@
+import {privateTeamRoomId} from './private-team-contract'
 import 'server-only'
 import type {SupabaseClient} from '@supabase/supabase-js'
 import {buildTeamRoomScopeId,normalizeTeamRoomKey,type TeamRoomScope} from './team-room'
@@ -28,14 +29,16 @@ async function accessibleScopes(service:SupabaseClient,owner:string,scopes:TeamR
  ])
  const participants=rows(p,50),removals=rows(r,50)
  for(const list of [participants,removals])if(list.some(row=>row.profile_id!==owner||!conversationIds.includes(String(row.conversation_id)))||new Set(list.map(row=>row.conversation_id)).size!==list.length)throw unavailable()
- return new Set(linked.filter(scope=>open.some(room=>room.related_entity_id===buildTeamRoomScopeId(scope)&&participants.some(p=>p.conversation_id===room.id)&&!removals.some(r=>r.conversation_id===room.id))).map(scopeKey))
+ return new Set(linked.filter(scope=>open.some(room=>room.related_entity_id===buildTeamRoomScopeId(scope)&&(!privateTeamRoomId(scope.leagueName)||privateTeamRoomId(scope.leagueName)===room.id)&&participants.some(p=>p.conversation_id===room.id)&&!removals.some(r=>r.conversation_id===room.id))).map(scopeKey))
 }
 
-export async function nativeCalendarPractices(service:SupabaseClient,owner:string,range:CalendarRange){
+export async function nativeCalendarPractices(service:SupabaseClient,owner:string,range:CalendarRange,privateOnly=false){
  // The FK join filters by date before the owner-row limit, so old invitations do not hide this week.
- const own=rows(await service.from('captain_practice_invitees').select('id,event_id,invite_id,profile_id,event:internal_schedule_events!inner(id,event_type,title,scheduled_date,scheduled_time,facility,status,metadata,created_by_user_id)').eq('profile_id',owner).eq('event.event_type','captain_practice').gte('event.scheduled_date',range.from).lte('event.scheduled_date',range.to).order('event_id').limit(101).retry(false),100)
+ const query=service.from('captain_practice_invitees').select('id,event_id,invite_id,profile_id,event:internal_schedule_events!inner(id,event_type,title,scheduled_date,scheduled_time,facility,status,metadata,created_by_user_id)').eq('profile_id',owner).eq('event.event_type','captain_practice').gte('event.scheduled_date',range.from).lte('event.scheduled_date',range.to)
+ if(privateOnly)query.like('event.metadata->>leagueName','Private team %')
+ const own=rows(await query.order('event_id').limit(101).retry(false),100)
  if(own.some(person=>person.profile_id!==owner||!practiceId(person.id)||!practiceId(person.event_id)||!practiceId(person.invite_id))||new Set(own.map(p=>p.event_id)).size!==own.length)throw unavailable()
- const events=own.map(person=>{const event=calendarObject(person.event),scope=scopeOf(event.metadata),date=calendarDate(event.scheduled_date);if(event.created_by_user_id!==null&&!practiceId(event.created_by_user_id)||event.id!==person.event_id||event.event_type!=='captain_practice'||date<range.from||date>range.to)throw unavailable();return {person,event,scope}})
+ const events=own.map(person=>{const event=calendarObject(person.event),scope=scopeOf(event.metadata),date=calendarDate(event.scheduled_date);if(event.created_by_user_id!==null&&!practiceId(event.created_by_user_id)||event.id!==person.event_id||event.event_type!=='captain_practice'||date<range.from||date>range.to)throw unavailable();return {person,event,scope}}).filter(({scope})=>!privateOnly||privateTeamRoomId(scope.leagueName))
  if(!events.length)return {owner,range,practices:[] as CalendarTeamPractice[]}
  const access=await accessibleScopes(service,owner,[...new Map(events.map(row=>[scopeKey(row.scope),row.scope])).values()])
  const allowed=events.filter(row=>access.has(scopeKey(row.scope)))

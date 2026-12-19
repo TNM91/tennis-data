@@ -1,3 +1,5 @@
+import {nativeCalendarPractices} from './native-calendar-practices'
+import {privatePracticesHeader,practicesWarning} from './native-calendar-practices-contract'
 import { verifiedAccount, accountClient, accountResponse, readAccountJson } from './mobile-account-auth'
 import { supabaseKey } from './supabase-public-config'
 import { calendarId, calendarIntent, calendarRange, calendarTeamMatchesHeader, firstPartyPersonalCalendarId, TEAM_MATCH_DATES_UNAVAILABLE, CHAT_HIT_DATES_UNAVAILABLE } from './native-calendar-contract'
@@ -74,7 +76,7 @@ export async function handleNativeCalendar(request: Request, write: boolean, fir
     if (intent) return json({ ok: true, owner, ...await writeCalendarPersonal(client, owner, intent) })
     if (id) return json({ ok: true, owner, item: await calendarPersonal(client, owner, id) })
     if (!firstParty) return json({ ok: true, ...await loadNativeCalendar(client, owner, range!) })
-    const [result, teamMatches, chatHits] = await Promise.all([
+    const [base, teamMatches, chatHits, practiceDates] = await Promise.all([
       loadNativeCalendar(client, owner, range!, loadFirstPartyCalendarCompetitions),
       request.headers.get(calendarTeamMatchesHeader) === '1' ? (async () => {
         const key = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim()
@@ -88,7 +90,15 @@ export async function handleNativeCalendar(request: Request, write: boolean, fir
         }).retry(false)
         return error ? null : readCalendarChatHits(data,range!.from,range!.to)
       })().catch(()=>null) : undefined,
+      request.headers.get(privatePracticesHeader)==='1' ? (async()=>{
+        const key=process.env.SUPABASE_SERVICE_ROLE_KEY?.trim()
+        if(!key)return null
+        return (await nativeCalendarPractices(accountClient(key),owner,range!,true)).practices
+      })().catch(()=>null) : undefined,
     ])
+    const result={...base}
+    if(practiceDates===null)result.warnings=[...result.warnings,practicesWarning]
+    if(practiceDates)result.practices=practiceDates
     if (teamMatches === null) result.warnings = [...result.warnings, TEAM_MATCH_DATES_UNAVAILABLE]
     if (teamMatches) result.teamMatches = teamMatches
     if (chatHits === null) result.warnings = [...result.warnings, CHAT_HIT_DATES_UNAVAILABLE]

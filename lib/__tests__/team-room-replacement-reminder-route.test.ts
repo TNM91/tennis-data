@@ -10,7 +10,7 @@ function database(mode='current'){
  const state={metadata:{cardType:'projected_lineup',lineupChangedAt:'2026-10-24T11:00:00Z',lineupChangeNotice:{pending:false,response:'',publishedAnnouncementMessageId:mode==='current'?'old-request':'new-request',replacementPlayerName:'Riley',courtLabel:'D1'}} as Record<string,unknown>,raceOnWrite:false}
  const mutations:{table:string;method:string}[]=[]
  const schedule={id:'schedule',conversation_id:'room',message_id:'card',created_by_user_id:'captain',updated_at:'2026-10-24T10:00:00Z',targets:[{profileId:'old-player',needsLineupChangeResponse:true,needsResponse:mode==='mixed',...(mode!=='legacy'?{lineupChangeRequestId:'old-request'}:{})}]}
- const service={from:(table:string)=>{
+ const service={rpc:(name:string)=>{expect(name).toBe('run_practice_reply_plans');return {retry:async()=>({data:0,error:null})}},from:(table:string)=>{
   let action='read',payload:Record<string,unknown>={},expected=''
   const result=(single=false)=>{
    if(table==='internal_messages'&&action==='update'){

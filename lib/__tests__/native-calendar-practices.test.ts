@@ -1,3 +1,4 @@
+import {buildTeamRoomScopeId} from '../team-room'
 import {describe,it,expect,vi,afterEach} from 'vitest'
 import {createClient} from '@supabase/supabase-js'
 vi.mock('server-only',()=>({}))
@@ -78,4 +79,23 @@ describe('owned team practices in Calendar',()=>{
   vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY','synthetic-service-key');vi.mocked(accountClient).mockReturnValue(fixture().client)
   const response=await GET(new Request('https://www.tenaceiq.com/api/mobile/calendar/practices?'+new URLSearchParams(range)));expect(response.status).toBe(200);expect(response.headers.get('cache-control')).toBe('private, no-store');expect(response.headers.get('referrer-policy')).toBe('no-referrer');expect(await response.json()).toMatchObject({ok:true,owner,practices:[{id:event}]})
  })
+})
+
+it('matches private room identity and excludes non-private invitations, removals and closed rooms',async()=>{
+ const f=fixture()
+ const read=async()=>(await nativeCalendarPractices(f.client,owner,range,true)).practices
+ expect(await read()).toEqual([])
+ const metadata=f.own[0].event.metadata
+ metadata.leagueName=f.links[0].league_name='Private team '+room
+ f.rooms[0].related_entity_id=buildTeamRoomScopeId(metadata)
+ expect(await read()).toHaveLength(1)
+ f.rooms[0].status='closed'
+ expect(await read()).toEqual([])
+ f.rooms[0].status='open'
+ f.removals.push({profile_id:owner,conversation_id:room})
+ expect(await read()).toEqual([])
+ f.removals.pop()
+ metadata.leagueName=f.links[0].league_name='Private team '+other
+ f.rooms[0].related_entity_id=buildTeamRoomScopeId(metadata)
+ expect(await read()).toEqual([])
 })
