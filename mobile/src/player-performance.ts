@@ -59,3 +59,20 @@ export function monthBests(sessions:{day:string;seconds:number}[],matches:Match[
  }
  return {streak:best,longestSeconds:longest}
 }
+
+export function monthlyMilestones(dates:{day:string;seconds:number}[],matches:Match[],today:string,cutoff:string){
+ const start=today.slice(0,8)+'01'
+ const previousEnd=new Date(Date.parse(start)-86400000).toISOString().slice(0,10)
+ const previousStart=previousEnd.slice(0,8)+'01'
+ const previous=periodTotals(dates,matches,previousStart,previousEnd).days
+ const days=periodTotals(dates,matches,start,today).days
+ const wins=matches.filter(m=>m.match_date>=start&&m.match_date<=today&&m.outcome==='Won').length
+ const {streak}=monthBests(dates,matches,today)
+ const compare=cutoff<previousStart&&previous>0
+ return [
+  {id:'consistency',name:'On a Roll',count:streak,target:3,detail:'Play or train three days in a row.'},
+  {id:'improvement',name:'Raise the Bar',count:days,target:compare?previous+1:0,
+   detail:compare?'Beat last month’s '+previous+' active day'+(previous===1?'':'s')+'.':cutoff>=previousStart?'Last month’s history is incomplete.':'Log a full month of activity to set a baseline.'},
+  {id:'performance',name:'Triple Win',count:wins,target:3,detail:'Log three match wins this month.'}
+ ] as const
+}

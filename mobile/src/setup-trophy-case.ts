@@ -1,3 +1,5 @@
+import {playerMedals,personalMedalsHtml} from './player-medals'
+import {loadPersonalMatches} from './personal-match-data'
 import {coachMedalsHtml} from './coach-medals'
 import {mountMonthlyGoal,type GoalDrill} from './monthly-goal'
 import {bindSeasonRecap} from './season-recap'
@@ -68,6 +70,7 @@ export function mountSetupTrophyCase(
     <summary><strong>Trophy Case</strong><span>Coach awards, competition, practice and setup</span></summary>
     <p role="status" tabindex="-1" data-setup-status></p>
     <div data-player-profile-card></div>
+    <section class="personal-medals"><button type="button" class="secondary" aria-expanded="false">Monthly medals</button><div role="status" hidden></div></section>
     <div data-season-recap></div>
     <p role="status" data-medal-status hidden></p>
     <div data-coach-medals></div>
@@ -184,7 +187,36 @@ export function mountSetupTrophyCase(
   const practiceProgress = host.querySelector<HTMLButtonElement>('[data-practice-progress]')!
   practiceProgress.onclick = () => { if (active()) openAction('training-progress', practiceProgress) }
   let practiceRequest = 0
-  async function loadPractice() {
+  function loadPractice() {
+    const practice=readPractice()
+    const collection=host.querySelector<HTMLElement>('.personal-medals')!
+    const toggle=collection.querySelector('button')!
+    const results=collection.querySelector('div')!
+    const version=practiceRequest
+    let revision=0
+    const visible=()=>active()&&collection.isConnected&&!results.hidden&&version===practiceRequest
+    const showMedals=async()=>{
+      const ticket=++revision
+      if(!visible())return
+      results.textContent='Checking your month…'
+      try{
+        const [rows,log]=await Promise.all([practice,loadPersonalMatches(client,owner,visible)])
+        if(!visible()||ticket!==revision)return
+        if(!rows)throw Error('Unavailable')
+        const now=new Date()
+        results.innerHTML=personalMedalsHtml(playerMedals(owner,now,rows,log),now)
+      }catch{if(visible()&&ticket===revision)results.textContent='Monthly medals unavailable. Refresh Trophy Case to retry.'}
+    }
+    toggle.onclick=()=>{
+      results.hidden=!results.hidden
+      toggle.setAttribute('aria-expanded',String(!results.hidden))
+      toggle.textContent=results.hidden?'Monthly medals':'Close monthly medals'
+      void showMedals()
+    }
+    if(!results.hidden)void showMedals()
+    return practice
+  }
+  async function readPractice() {
     const request = ++practiceRequest
     const label = host.querySelector<HTMLElement>('[data-practice-status]')!
     const list = host.querySelector<HTMLElement>('[data-practice-awards]')!

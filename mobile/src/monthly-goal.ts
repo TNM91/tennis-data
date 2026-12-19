@@ -27,7 +27,14 @@ function save(owner:string,book:RecordBook){
  try{localStorage.setItem(key(owner),JSON.stringify(book));return true}catch{return false}
 }
 export function clearMonthlyGoal(owner:string){
- try{localStorage.removeItem(key(owner))}catch{ /* Storage unavailable. */ }
+ try{
+  localStorage.removeItem(key(owner))
+  localStorage.removeItem('tiq:monthly-medals:'+owner)
+  for(let i=localStorage.length-1;i>=0;i--){
+   const k=localStorage.key(i)
+   if(k?.startsWith('tiq:active-days:'+owner+':'))localStorage.removeItem(k)
+  }
+ }catch{ /* Storage unavailable. */ }
 }
 
 export function monthlyGoal(owner:string,history:TrainingSession[],now=new Date()){

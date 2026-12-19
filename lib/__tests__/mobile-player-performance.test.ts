@@ -1,5 +1,5 @@
 import {describe,expect,it} from 'vitest'
-import {matchPatterns,monthBests,periodTotals} from '../../mobile/src/player-performance'
+import {matchPatterns,monthBests,monthlyMilestones,periodTotals} from '../../mobile/src/player-performance'
 
 const lost={match_date:'2026-11-01',score:'6-3 6-2',outcome:'Lost',format:'singles'} as const
 describe('Personal tennis report',()=>{
@@ -18,6 +18,14 @@ describe('Personal tennis report',()=>{
   const dates=['2026-10-31','2026-11-02','2026-11-02','2026-11-03','2026-11-05','2026-11-08'].map((day,i)=>({day,seconds:[900,40,100,600,300,1200][i]}))
   expect(monthBests(dates,[lost,lost],'2026-11-06')).toEqual({streak:3,longestSeconds:600})
   expect(monthBests([],[],'2026-11-06')).toEqual({streak:0,longestSeconds:0})
+ })
+ it('counts only this month’s wins, compares complete months and handles January',()=>{
+  const dates=['2026-12-31','2027-01-02','2027-01-03'].map(day=>({day,seconds:30}))
+  const won={...lost,outcome:'Won' as const,match_date:'2027-01-01'}
+  const results=[won,won,won,{...won,match_date:'2027-01-09'}]
+  const medals=monthlyMilestones(dates,results,'2027-01-04','')
+  expect(medals.map(m=>[m.count,m.target])).toEqual([[3,3],[3,2],[3,3]])
+  expect(monthlyMilestones(dates,results,'2027-01-04','2026-12-10')[1].target).toBe(0)
  })
  it('counts distinct active dates inside inclusive boundaries',()=>{
   const dates=['2026-10-31','2026-11-01','2026-11-01','2026-11-06','2026-11-07'].map(day=>({day,seconds:120}))

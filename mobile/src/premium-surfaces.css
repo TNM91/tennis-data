@@ -6748,3 +6748,13 @@ body .player-week .recap-period button.secondary[aria-pressed=true]{background:l
 .player-week .month-bests{display:grid;gap:4px;color:#cee1f6;font-size:.875rem;margin:14px 0}
 .player-week .month-bests small{color:var(--premium-ice);font-weight:700;letter-spacing:.04em}
 .player-week .month-bests>div:last-child{border-bottom:0}
+
+.lab-trophy-case .personal-medals:has([aria-expanded=true]){margin:12px 0;padding:0 14px;border-radius:18px;background:linear-gradient(135deg,#143762,#081a31);border:1px solid #385b81;color:#e6f1ff;overflow-wrap:anywhere}
+.personal-medals button[aria-expanded=true]{margin-block:12px}
+.month-goal .month-wins{color:var(--premium-lime)}
+.personal-medals article{display:grid;grid-template-columns:46px minmax(0,1fr);align-items:center;gap:8px 12px;border-top:1px solid #385b81;margin-top:12px;padding:14px 0 6px}
+.personal-medals article p,.personal-medals article progress{grid-column:1/-1;font-size:.875rem;color:#c5daf1;margin:0;width:100%}
+.personal-medals article progress{accent-color:var(--premium-lime);height:7px}
+.personal-medals small{display:block;color:#adceef}
+.personal-medals article[data-earned=true] small{color:#ffe7a1}
+.personal-medals [role=status]{padding-bottom:12px}

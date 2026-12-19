@@ -1,3 +1,4 @@
+import {playerMedals} from './player-medals'
 import {Share} from '@capacitor/share'
 import type {SupabaseClient} from '@supabase/supabase-js'
 import {getWeeklyLevelUpPlanWeekStart} from '../../lib/level-up/weekly-plan'
@@ -155,6 +156,7 @@ export function bindPlayerWeekRecap(dialog:HTMLElement,client:SupabaseClient,own
    try{localStorage.setItem(key,picker.value);paintGoal()}catch{paintGoal(false)}
   }
   paintGoal()
+  let checkedMedals=false
   const monthlyGoal=body.querySelector<HTMLElement>('.month-goal')
   if(monthlyGoal){
    const select=monthlyGoal.querySelector('select')!
@@ -200,6 +202,17 @@ export function bindPlayerWeekRecap(dialog:HTMLElement,client:SupabaseClient,own
    tabs.forEach((tab,i)=>tab.setAttribute('aria-pressed',String(monthly===(i===1))))
    body.querySelector<HTMLElement>('[data-week-only]')!.hidden=monthly
    body.querySelector<HTMLElement>('[data-month-only]')!.hidden=!monthly
+   if(monthly&&!checkedMedals&&log&&monthlyGoal){
+    checkedMedals=true
+    const {medals,available}=playerMedals(owner,now,history,log)
+    const earned=medals.filter(m=>m.earned)
+    if(earned.length){
+     const note=document.createElement('small')
+     note.className='month-wins'
+     note.textContent=(available?'Trophy Case · ':'This month · ')+earned.map(m=>m.name).join(' · ')
+     monthlyGoal.append(note)
+    }
+   }
    const container=body.querySelector<HTMLElement>('[data-period-share]')!
    const canShare=monthly?!monthLimited&&(month.days||monthRating):shareable
    const selectedRating=monthly?monthRating:rating
