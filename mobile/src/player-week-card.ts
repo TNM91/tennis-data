@@ -11,11 +11,11 @@ export async function shareArtwork(scene:string){
 }
 export const weekArtwork=()=>shareArtwork('bench-v1')
 
-export function weekCard([scene,logo]:Awaited<ReturnType<typeof weekArtwork>>,range:string,stats:WeekStat[]){
+export function weekCard([scene,logo]:Awaited<ReturnType<typeof weekArtwork>>,range:string,stats:WeekStat[],monthly=false){
  const canvas=document.createElement('canvas')
  canvas.width=canvas.height=1080
  canvas.setAttribute('role','img')
- canvas.setAttribute('aria-label',['My tennis week',range,...stats.map(s=>s.label+' '+s.value)].join('. '))
+ canvas.setAttribute('aria-label',[monthly?'My tennis month':'My tennis week',range,...stats.map(s=>s.label+' '+s.value)].join('. '))
  const ctx=canvas.getContext('2d')!
  const navy=ctx.createLinearGradient(0,320,800,1080)
  navy.addColorStop(0,'#123675')
@@ -32,7 +32,7 @@ export function weekCard([scene,logo]:Awaited<ReturnType<typeof weekArtwork>>,ra
  ctx.fillStyle='#b9f342'
  ctx.fillRect(62,405,76,9)
  ink(range.toUpperCase(),162,424,40,'#c1f951')
- ink('MY TENNIS WEEK',58,522,84,'white',900)
+ ink(monthly?'MY TENNIS MONTH':'MY TENNIS WEEK',58,522,monthly?78:84,'white',900)
  const award=stats.find(s=>s.label==='Court Star')
  const metrics=stats.filter(s=>s!==award)
  const twoRows=metrics.length>2

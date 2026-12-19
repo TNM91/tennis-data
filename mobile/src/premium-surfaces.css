@@ -6724,3 +6724,18 @@ body[data-screen="lab"] .lab-today button[data-my-week]{min-height:44px;width:au
 .lab-today .today-heading>div span{display:block;margin-top:3px}
 .lab-skill-track>div{grid-template-columns:repeat(2,minmax(0,1fr))}
 .lab-skill-track strong{text-align:right}
+
+.player-week [data-week-only][hidden],.player-week [data-month-only][hidden]{display:none!important}
+.player-week .recap-period{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));padding:4px;gap:4px;margin:10px 0 16px;border:1px solid #345379;border-radius:18px;background:#081929}
+body .player-week .recap-period button.secondary{margin:0;width:100%;min-width:0;min-height:44px;border:1px solid transparent;border-radius:14px;padding:6px 3px;background:transparent;color:#c6daee;font-size:.84rem;white-space:normal;box-shadow:none}
+body .player-week .recap-period button.secondary[aria-pressed=true]{background:linear-gradient(115deg,#1a4065,#102642);border-color:#8cb855;color:white}
+.player-week .recap-compare,.player-week .recap-form{display:grid;gap:6px;margin-block:12px;color:#cee1f6;font-size:.88rem;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.player-week .recap-compare strong{color:var(--premium-ice)}
+.player-week .recap-form{padding:14px;border:1px solid #365b86;border-radius:18px;background:linear-gradient(130deg,#13345c,#091d34 78%)}
+.player-week .recap-form>small:first-child{font-weight:750;letter-spacing:.04em;color:var(--premium-ice)}
+.player-week .recap-form>div{display:flex;justify-content:space-between;gap:6px;align-items:baseline;padding:6px 0;border-bottom:1px solid #ffffff21}
+.player-week .recap-form b{color:white;flex-shrink:0}
+.player-week .recap-form p{margin:4px 0;line-height:1.45}
+.player-week .recap-form button{margin:0;min-width:0;white-space:normal;min-height:44px}
+.player-week .player-week-stats span{display:flex;flex-direction:column;gap:3px}
+.player-week .player-week-stats span b{margin-top:auto}

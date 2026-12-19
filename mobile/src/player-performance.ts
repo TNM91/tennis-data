@@ -1,0 +1,41 @@
+import {inferTiqBestOfThreeWinner,parseTennisScoreSets} from '../../lib/tiq-scoring'
+import {tiqSkills} from '../../lib/tiq-assessment-skills'
+import type {PersonalMatch} from './personal-match-data'
+
+type Match=Pick<PersonalMatch,'match_date'|'score'|'outcome'|'format'>
+export function recordOf(matches:Match[]){
+ const wins=matches.filter(row=>row.outcome==='Won').length
+ return wins+'W · '+(matches.length-wins)+'L'
+}
+
+export function matchPatterns(matches:Match[]){
+ const played=matches.flatMap(row=>{
+  const winner=inferTiqBestOfThreeWinner(row.score)
+  if(!winner)return []
+  const sets=parseTennisScoreSets(row.score)
+  if(sets.length!==2&&sets.length!==3)return []
+  const won=row.outcome==='Won'
+  // Some logs put the winner first. Relate the opening set to the recorded outcome.
+  const firstWinner=sets[0].sideAGames>sets[0].sideBGames?'A':'B'
+  return [{won,started:(firstWinner===winner)===won,decider:sets.length===3}]
+ })
+ const starts=played.filter(p=>p.started).length
+ const thirds=played.filter(p=>p.decider)
+ const closed=thirds.filter(p=>p.won).length
+ const focus=thirds.length>=2&&thirds.length-closed>=2&&closed*2<thirds.length?'points':
+  played.length>=3&&starts*2<played.length?'rally':undefined
+ const skill=tiqSkills.find(s=>s.id===focus)
+ const suggestion=skill?{...skill.drill,reason:focus==='points'?'You lost '+(thirds.length-closed)+' deciders. Practice closing out tight games.':'You dropped '+(played.length-starts)+' opening sets. Build rhythm before your next match.'}:null
+ const formats=(['singles','doubles'] as const).flatMap(format=>{
+  const rows=matches.filter(row=>row.format===format)
+  return rows.length?[{format,record:recordOf(rows)}]:[]
+ })
+ return {formats,scored:played.length,starts,deciders:thirds.length,closed,suggestion}
+}
+
+export function periodTotals(dates:{day:string;seconds:number}[],matches:Match[],from:string,to:string){
+ const sessions=dates.filter(row=>row.day>=from&&row.day<=to)
+ const log=matches.filter(row=>row.match_date>=from&&row.match_date<=to)
+ return {sessions:sessions.length,minutes:Math.round(sessions.reduce((n,x)=>n+x.seconds,0)/60),
+  matches:log.length,record:recordOf(log),days:new Set([...sessions.map(s=>s.day),...log.map(m=>m.match_date)]).size}
+}

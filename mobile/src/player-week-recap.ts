@@ -4,7 +4,8 @@ import {getWeeklyLevelUpPlanWeekStart} from '../../lib/level-up/weekly-plan'
 import {loadCalendarSources} from './calendar-practices-data'
 import {requestPlayerPractices} from './player-practices-data'
 import {practiceRecord,scoredRounds} from './practice-insights'
-import {calendarWindow,localCalendarDate} from './calendar-data'
+import {matchPatterns,periodTotals} from './player-performance'
+import {calendarWindow,localCalendarDate,shiftCalendarDay} from './calendar-data'
 import type {TrainingSession} from './level-up-data'
 import {html} from './match-details'
 import {loadPersonalMatches} from './personal-match-data'
@@ -34,7 +35,7 @@ async function teamWeek(client:SupabaseClient,owner:string,current:()=>boolean,s
  return {marked:marked.length,attended:marked.filter(p=>p.mine.attended).length,record,partial:items.length<dates.length}
 }
 
-export function bindPlayerWeekRecap(dialog:HTMLElement,client:SupabaseClient,owner:string,active:()=>boolean,history:TrainingSession[]){
+export function bindPlayerWeekRecap(dialog:HTMLElement,client:SupabaseClient,owner:string,active:()=>boolean,history:TrainingSession[],bindCards:(root:HTMLElement)=>void){
  const fold=dialog.querySelector<HTMLDetailsElement>('[data-player-week]')
  const body=fold?.querySelector<HTMLElement>('[data-week-content]')
  if(!fold||!body)return
@@ -57,7 +58,8 @@ export function bindPlayerWeekRecap(dialog:HTMLElement,client:SupabaseClient,own
   if(!current())return
   const matches=log?.matches.filter(row=>within(row.match_date))??[]
   const wins=matches.filter(row=>row.outcome==='Won').length
-  const partial=log?.more&&within(log.matches.at(-1)!.match_date)
+  const cutoff=log?.more?log.matches.at(-1)?.match_date??today:''
+  const partial=cutoff>=start
   const record=log?(partial?'Latest ':'')+wins+'W · '+(matches.length-wins)+'L':'Unavailable'
   const assessments=tiq?.items.filter(item=>item.date<=today)??[]
   const latest=assessments[0],prior=assessments.find(item=>item.date<start)
@@ -71,10 +73,35 @@ export function bindPlayerWeekRecap(dialog:HTMLElement,client:SupabaseClient,own
   const count=sessions.length+(sessions.length===1?' session':' sessions')
   const training=count+' · '+minutes+' min'
   const limited=history.length>=80&&sessions.length===history.length
+  const dates=history.filter(row=>row.playerUserId===owner&&Date.parse(row.completedAt)<=now.getTime())
+   .map(row=>({day:localCalendarDate(new Date(row.completedAt)),seconds:row.elapsedSeconds}))
+  const trainingCutoff=history.length>=80?dates.map(row=>row.day).sort()[0]??today:''
+  const previousStart=shiftCalendarDay(start,-7),previousEnd=shiftCalendarDay(today,-7)
+  const prev=periodTotals(dates,log?.matches??[],previousStart,previousEnd)
+  const monthStart=today.slice(0,8)+'01'
+  const month=periodTotals(dates,log?.matches??[],monthStart,today)
+  const monthRange=label(monthStart)+' – '+label(today)+', '+today.slice(0,4)
+  const monthLimited=trainingCutoff>=monthStart||cutoff>=monthStart||!log
+  const monthPrior=assessments.find(item=>item.date<monthStart)
+  const monthRating=latest&&latest.date>=monthStart?'Self-rated TiQ · '+(monthPrior?starterResult(monthPrior.answers).score+' → ':'')+starterResult(latest.answers).score+'/10':''
+  const formStart=shiftCalendarDay(today,-27)
+  const recent=log?.matches.filter(row=>row.match_date>=formStart&&row.match_date<=today)??[]
+  const form=matchPatterns(recent)
+  const suggestion=form.suggestion
+  const diff=minutes-prev.minutes
   const shareable=matches.length||sessions.length||earned||rating
   const unavailable=[!log&&'Match log',!tiq&&'TiQ',!work&&'Coach feedback'].filter(Boolean)
-  body.innerHTML=`<small class="stat-eyebrow">${range}</small>
+  body.innerHTML=`<div class="recap-period" role="group" aria-label="Report period">
+    <button type="button" class="secondary" aria-label="This week" aria-pressed="true">Week</button>
+    <button type="button" class="secondary" aria-label="This month" aria-pressed="false">Month</button>
+   </div>
+   <div data-week-only>
+   <small class="stat-eyebrow">${range}</small>
    <div class="player-week-stats"><span>Match log<b>${record}</b></span><span>${count}<b>${minutes}&nbsp;min</b></span></div>
+   ${trainingCutoff<previousStart&&cutoff<previousStart&&log&&(prev.sessions||prev.matches||sessions.length||matches.length)?
+    `<div class="recap-compare"><small>Last week · Same days · ${label(previousStart)} – ${label(previousEnd)}</small>
+     <span>${prev.record} · ${prev.sessions} drill${prev.sessions===1?'':'s'} · ${prev.minutes} min</span>
+     <strong>${diff===0?'Same training time':Math.abs(diff)+' min '+(diff>0?'more':'less')+' this week'}</strong></div>`:''}
    <div class="lab-week-goal"><label>Weekly drill goal
     <select aria-label="Weekly drill goal">${Array.from({length:7},(_,i)=>`<option value="${i+1}">${i+1} session${i?'s':''}</option>`).join('')}</select></label>
     <progress aria-label="Drill sessions completed"></progress><small role="status"></small></div>
@@ -84,13 +111,24 @@ export function bindPlayerWeekRecap(dialog:HTMLElement,client:SupabaseClient,own
    ${rating?`<p>${rating}</p>`:''}
    ${cue?`<p class="player-week-cue"><b>Private coach cue</b>${html(cue)}</p>`:''}
    ${unavailable.length?`<p>Unavailable · ${unavailable.join(', ')}. Reopen to retry.</p>`:''}
-   ${shareable?`<details class="player-week-preview"><summary>Preview &amp; share</summary>
-    ${rating?'<label><input type="checkbox"> Include my TiQ</label>':''}
-    <div data-week-card></div>
-    <button type="button" data-share-card hidden>Share weekly graphic</button>
-    <details class="player-week-text"><summary>Share as text</summary><p data-preview></p>
-    <button type="button" class="secondary" data-share-text>Share my week</button></details><small role="status"></small>
-   </details>`:''}`
+   </div>
+   <div data-month-only hidden>
+    <small class="stat-eyebrow">${monthRange}</small>
+    <div class="lab-insight"><small>Month to date</small><strong>${month.days} active day${month.days===1?'':'s'}</strong>
+     <span>Days with a logged match or a saved drill</span></div>
+    <div class="player-week-stats"><span>Match log<b>${log?month.record:'Unavailable'}</b></span><span>${month.sessions} drill${month.sessions===1?'':'s'}<b>${month.minutes} min</b></span></div>
+    ${monthRating?`<p>${monthRating}</p>`:''}
+    ${monthLimited?'<p>Only loaded records are shown. Sharing is off until the full month is available.</p>':!month.days&&!monthRating?'<p>Log a match or save a drill to start your month.</p>':''}
+   </div>
+   ${recent.length?`<div class="recap-form"><small>Match form · Last 28 days${cutoff>=formStart?' · Latest entries':''}</small>
+    ${form.formats.map(row=>`<div><span>${row.format==='singles'?'Singles':'Doubles'}</span><b>${row.record}</b></div>`).join('')}
+    ${form.scored?`<div><span>Opening sets won</span><b>${form.starts} / ${form.scored}</b></div>`:''}
+    ${form.deciders?`<div><span>Deciders won</span><b>${form.closed} / ${form.deciders}</b></div>`:''}
+    ${form.scored<recent.length?'<small>Set counts use complete best-of-three scores only.</small>':''}
+    ${suggestion?`<p>${html(suggestion.reason)}</p><button type="button" data-progress-control="week-pick-form" data-card="${html(suggestion.id)}">Try ${html(suggestion.title)}</button>`:''}
+   </div>`:''}
+   <div data-period-share></div>`
+  if(suggestion)bindCards(body)
   const goal=body.querySelector<HTMLElement>('.lab-week-goal')!
   const picker=goal.querySelector('select')!
   const key='tiq:weekly-drills:'+owner
@@ -125,68 +163,102 @@ export function bindPlayerWeekRecap(dialog:HTMLElement,client:SupabaseClient,own
     ${record.total?`<span>${record.won} of ${record.total} games won · ${record.share}%</span><progress aria-label="Team practice games won" value="${record.won}" max="${record.total}"></progress>`:''}
     ${partial?'<small>Some practices are missing. Check individual teams for full results.</small>':''}`
   })
-  const preview=body.querySelector<HTMLElement>('[data-preview]')
-  if(!preview)return
-  const include=body.querySelector<HTMLInputElement>('input')
-  const button=body.querySelector<HTMLButtonElement>('[data-share-text]')!
-  const graphic=body.querySelector<HTMLButtonElement>('[data-share-card]')!
-  const slot=body.querySelector<HTMLElement>('[data-week-card]')!
-  const panel=body.querySelector<HTMLDetailsElement>('.player-week-preview')!
-  const status=panel.querySelector<HTMLElement>('[role=status]')!
-  let art:Awaited<ReturnType<typeof weekArtwork>>|undefined
-  let pending=false
-  const update=()=>{
-   const lines=[matches.length?'Match log · '+record:'',sessions.length?(limited?'Latest ':'')+training:'',
-    earned?'Court Star earned':'',include?.checked?rating:''].filter(Boolean)
-   preview.textContent=lines.length?['My tennis week · '+range,...lines,'TenAceIQ'].join('\n'):'Select TiQ to include your assessment.'
-   button.disabled=!lines.length
-   graphic.hidden=true
-   slot.replaceChildren()
-   if(!lines.length){slot.textContent=preview.textContent;return}
-   if(!art)return
-   const stats:WeekStat[]=[]
-   if(matches.length)stats.push({label:partial?'Latest matches':'Match record',value:wins+'W · '+(matches.length-wins)+'L'})
-   if(sessions.length)stats.push({label:limited?'Latest sessions':'Sessions',value:String(sessions.length)},{label:'Practice',value:minutes+' min'})
-   if(include?.checked&&rating)stats.push({label:'Self-rated TiQ',value:rating.split(' · ')[1]})
-   if(earned)stats.push({label:'Court Star',value:'Earned'})
-   slot.append(weekCard(art,range,stats))
-   graphic.hidden=false
-  }
-  panel.ontoggle=async()=>{
-   if(!panel.open||art||pending)return
-   pending=true
-   try{
-    art=await weekArtwork()
-    if(current()&&panel.isConnected)update()
-   }catch{
-    if(current())status.textContent='Graphic unavailable. You can still share as text.'
-   }finally{pending=false}
-  }
-  if(include)include.onchange=update
-  update()
-  const share=async(image:boolean)=>{
-   if(!current()||button.disabled)return
-   status.textContent=''
-   button.disabled=graphic.disabled=true
-   if(include)include.disabled=true
-   try{
-    if(image){
-     const card=slot.querySelector('canvas')
-     if(!card)return
-     const blob=await new Promise<Blob|null>(resolve=>card.toBlob(resolve,'image/png'))
-     if(!blob)throw Error('Image unavailable')
-     await exportCoachFile(owner,()=>current()&&card.isConnected,blob,'TenAceIQ-week-'+start+'.png')
-    }else await Share.share({text:preview.textContent!})
+  const tabs=body.querySelectorAll<HTMLButtonElement>('.recap-period button')
+  const period=(monthly:boolean)=>{
+   fold.querySelector('summary')!.textContent=monthly?'My monthly recap':'My weekly recap'
+   tabs.forEach((tab,i)=>tab.setAttribute('aria-pressed',String(monthly===(i===1))))
+   body.querySelector<HTMLElement>('[data-week-only]')!.hidden=monthly
+   body.querySelector<HTMLElement>('[data-month-only]')!.hidden=!monthly
+   const container=body.querySelector<HTMLElement>('[data-period-share]')!
+   const canShare=monthly?!monthLimited&&(month.days||monthRating):shareable
+   const selectedRating=monthly?monthRating:rating
+   const selectedRange=monthly?monthRange:range
+   container.innerHTML=canShare?`<details class="player-week-preview"><summary>Preview &amp; share</summary>
+    ${selectedRating?'<label><input type="checkbox"> Include my TiQ</label>':''}
+    <div data-week-card></div>
+    <button type="button" data-share-card hidden>Share ${monthly?'monthly':'weekly'} graphic</button>
+    <details class="player-week-text"><summary>Share as text</summary><p data-preview></p>
+    <button type="button" class="secondary" data-share-text>Share my ${monthly?'month':'week'}</button></details><small role="status"></small>
+   </details>`:''
+   const preview=body.querySelector<HTMLElement>('[data-preview]')
+   if(!preview)return
+   const include=body.querySelector<HTMLInputElement>('input')
+   const button=body.querySelector<HTMLButtonElement>('[data-share-text]')!
+   const graphic=body.querySelector<HTMLButtonElement>('[data-share-card]')!
+   const slot=body.querySelector<HTMLElement>('[data-week-card]')!
+   const panel=body.querySelector<HTMLDetailsElement>('.player-week-preview')!
+   const status=panel.querySelector<HTMLElement>('[role=status]')!
+   let art:Awaited<ReturnType<typeof weekArtwork>>|undefined
+   let pending=false
+   const update=()=>{
+    const lines=monthly?[
+     month.matches?'Match log · '+month.record:'',
+     month.sessions?month.sessions+' saved drill'+(month.sessions===1?'':'s')+' · '+month.minutes+' min':'',
+     month.days?month.days+' active day'+(month.days===1?'':'s'):'',
+     include?.checked?monthRating:''
+    ].filter(Boolean):[matches.length?'Match log · '+record:'',sessions.length?(limited?'Latest ':'')+training:'',
+     earned?'Court Star earned':'',include?.checked?rating:''].filter(Boolean)
+    preview.textContent=lines.length?[(monthly?'My tennis month · ':'My tennis week · ')+selectedRange,...lines,'TenAceIQ'].join('\n'):'Select TiQ to include your assessment.'
+    button.disabled=!lines.length
+    graphic.hidden=true
+    slot.replaceChildren()
+    if(!lines.length){slot.textContent=preview.textContent;return}
+    if(!art)return
+    const stats:WeekStat[]=[]
+    if(monthly){
+     if(month.matches)stats.push({label:'Match record',value:month.record})
+     if(month.sessions&&include?.checked)stats.push({label:'Saved drills',value:month.sessions+' · '+month.minutes+' min'})
+     else if(month.sessions)stats.push({label:'Saved drills',value:String(month.sessions)},{label:'Practice',value:month.minutes+' min'})
+     if(include?.checked&&monthRating)stats.push({label:'Self-rated TiQ',value:monthRating.split(' · ')[1]})
+     if(month.days)stats.push({label:'Active days',value:String(month.days)})
+    }else{
+    if(matches.length)stats.push({label:partial?'Latest matches':'Match record',value:wins+'W · '+(matches.length-wins)+'L'})
+    if(sessions.length)stats.push({label:limited?'Latest sessions':'Sessions',value:String(sessions.length)},{label:'Practice',value:minutes+' min'})
+    if(include?.checked&&rating)stats.push({label:'Self-rated TiQ',value:rating.split(' · ')[1]})
+    if(earned)stats.push({label:'Court Star',value:'Earned'})
+    }
+    slot.append(weekCard(art,selectedRange,stats,monthly))
+    graphic.hidden=false
    }
-   catch(error){
-    if(current()&&!(error instanceof Error&&/cancel|abort/i.test(error.name+' '+error.message)))
-     status.textContent=image?'Couldn’t share the graphic. Try sharing as text.':'Sharing unavailable. Select and copy the preview above.'
-   }finally{
-    if(include)include.disabled=false
-    button.disabled=graphic.disabled=false
+   panel.ontoggle=async()=>{
+    if(!panel.open||art||pending)return
+    pending=true
+    try{
+     art=await weekArtwork()
+     if(current()&&panel.isConnected)update()
+    }catch{
+     if(current())status.textContent='Graphic unavailable. You can still share as text.'
+    }finally{pending=false}
    }
+   if(include)include.onchange=update
+   update()
+   const share=async(image:boolean)=>{
+    if(!current()||!panel.isConnected||button.disabled)return
+    status.textContent=''
+    button.disabled=graphic.disabled=true
+    if(include)include.disabled=true
+    try{
+     if(image){
+      const card=slot.querySelector('canvas')
+      if(!card)return
+      const blob=await new Promise<Blob|null>(resolve=>card.toBlob(resolve,'image/png'))
+      if(!blob)throw Error('Image unavailable')
+      await exportCoachFile(owner,()=>current()&&card.isConnected,blob,(monthly?'TenAceIQ-month-'+monthStart:'TenAceIQ-week-'+start)+'.png')
+     }else await Share.share({text:preview.textContent!})
+    }
+    catch(error){
+     if(current()&&!(error instanceof Error&&/cancel|abort/i.test(error.name+' '+error.message)))
+      status.textContent=image?'Couldn’t share the graphic. Try sharing as text.':'Sharing unavailable. Select and copy the preview above.'
+    }finally{
+     if(include)include.disabled=false
+     button.disabled=graphic.disabled=false
+    }
+   }
+   button.onclick=()=>share(false)
+   graphic.onclick=()=>share(true)
+
   }
-  button.onclick=()=>share(false)
-  graphic.onclick=()=>share(true)
+  tabs.forEach((tab,i)=>tab.onclick=()=>{if(tab.getAttribute('aria-pressed')!=='true')period(i===1)})
+  period(false)
  }
 }
