@@ -1,3 +1,4 @@
+import {Haptics,NotificationType} from '@capacitor/haptics'
 import {medalReceipts} from './coach-medals'
 import {coachMedals} from '../../lib/coach-medals'
 import {medalHtml} from './practice-awards'
@@ -49,7 +50,11 @@ export function createCoachNextAssignment(client:SupabaseClient,currentOwner:()=
    award.replaceChildren()
    if(newest){
     award.innerHTML=`${medalHtml({id:newest.medal,tier:'Coach'})}<span><small>${pending.length===1?'New coach medal':pending.length+' new coach medals'}</small><strong>${coachMedals[newest.medal]}</strong><span>${html(newest.title)}</span></span><span aria-hidden="true">›</span>`
-    award.onclick=()=>{if(active()&&award.isConnected)feedback(award,newest.id)}
+    award.onclick=()=>{
+     if(!active()||!award.isConnected)return
+     if(!matchMedia('(prefers-reduced-motion: reduce)').matches)void Haptics.notification({type:NotificationType.Success}).catch(()=>{})
+     feedback(award,newest.id)
+    }
    }
    host.replaceChildren()
    host.hidden=true

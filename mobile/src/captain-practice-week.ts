@@ -14,6 +14,8 @@ export function captainWeeklyReport(r:PracticeSeason,controls=''){
  const repeat=present.filter(p=>p.present>1).length
  const mix=r.mix?.find(p=>p.played===0)
  const emerging=r.pairs.filter(p=>p.played===1)
+ const repeated=r.pairs.filter(p=>p.played>=2&&p.total>0)
+ const best=[...repeated].sort((a,b)=>b.won/b.total-a.won/a.total||b.played-a.played)[0]
  const priority=r.suggested?
   `Pair ${html(r.suggested.name)} for round 1. ${r.suggested.met?'They faced each other but didn’t partner in these rounds.':'They played one round together.'}`:
   !r.marked?'Mark attendance at your next practice to see how many players return.':
@@ -31,8 +33,13 @@ export function captainWeeklyReport(r:PracticeSeason,controls=''){
   <small>Only marked attendance for linked players counts.</small>
   <div class="tiq-form-label">Next practice</div><div>${priority}</div>${controls}
  </section>
- ${r.pairs.length?`<h2>Partnerships</h2><p>Games won together</p>
+ ${r.pairs.length?`<h2>Partnerships</h2>
+ ${best?`<aside class="lab-insight"><small>Pair to revisit</small><strong>${html(best.name)}</strong>
+  <span>${Math.round(100*best.won/best.total)}% of games won across ${best.played} rounds. Try a new opponent to see how the pairing holds up.</span></aside>`:
+  '<p>Play a second scored round together to compare returning pairs.</p>'}
+ <p>Games won together</p>
  ${r.pairs.map(p=>`<div class="recap-row"><strong>${html(p.name)}</strong><b>${p.won}/${p.total}</b>
+  ${p.total?`<progress aria-label="${html(p.name)} games won together" max="${p.total}" value="${p.won}"></progress>`:''}
   <small>${p.played===1?'One round together':p.played+' rounds together'} · ${p.wins}W ${p.losses}L ${p.ties}T</small></div>`).join('')}`:''}
  ${r.marked?`<details><summary>Attendance by player</summary>${r.players.filter(p=>p.marked).map(p=>`<div class="recap-row"><strong>${html(p.name)}</strong><b>${p.present}/${p.marked}</b></div>`).join('')}</details>`:''}`
 }

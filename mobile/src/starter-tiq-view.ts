@@ -176,8 +176,16 @@ export function mountStarterTiq(
     const result = history ? starterResult(history.current.answers) : null
     const recommendedDrill = result?.focus.drill ?? previousLevel?.drill
     const previous = history?.previous
-    const previousScore = previous && starterResult(previous.answers).score
+    const last = previous && starterResult(previous.answers)
+    const previousScore = last?.score
     const viewing = step === null
+    const skills=viewing&&result ? `<details class="lab-skill-track"><summary>My six skills</summary>
+      ${result.skills.map(({skill,id,value})=>{
+        const before=last?.skills.find(row=>row.id===id)?.value
+        const change=before!==undefined&&before!==value?'<small>Previously '+tiqSkillLevels[before]+'</small>':''
+        return `<div><span>${html(skill)}</span><strong>${tiqSkillLevels[value]}</strong>
+          <meter min="0" max="4" value="${value+1}" aria-label="${html(skill)}" aria-valuetext="${tiqSkillLevels[value]}"></meter>${change}</div>`
+      }).join('')}</details>`:''
     host.innerHTML = `<section class="lab-starter-tiq" ${viewing?'data-lab-summary':''} aria-labelledby="starter-tiq-title" ${account ? `data-tiq-account="${accountHistory ? 'ready' : 'unavailable'}"` : ''}>
       <div class="starter-tiq-heading">
         <span class="starter-tiq-icon" aria-hidden="true">${websiteUi.icons.progress}</span>
@@ -201,7 +209,7 @@ export function mountStarterTiq(
         ${result ? `<p class="starter-tiq-focus">Assessment focus · <strong>${result.focus.skill}</strong></p>
           ${result.nextSkill ? `<p class="tiq-skill-goal">Next goal · “${html(result.nextSkill)}”</p>` : ''}
           ${'target' in result.focus ? `<p>${html(result.focus.target)}</p>` : ''}` : ''}
-        <div class="starter-tiq-actions lab-tiq-tools">
+        ${skills}<div class="starter-tiq-actions lab-tiq-tools">
           ${result && recommendedDrill ? `<button type="button" data-starter-drill>Try ${recommendedDrill.title}</button>` : ''}
           <button type="button" ${result && recommendedDrill ? 'class="secondary" ' : ''}data-starter-edit>${result ? 'Retake' : previousLevel ? 'Update my rating' : 'Find my level'}</button>
           ${!result && recommendedDrill ? `<button type="button" class="secondary" data-starter-drill>Try ${recommendedDrill.title}</button>` : ''}

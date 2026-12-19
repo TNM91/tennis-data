@@ -61,6 +61,7 @@ function highlightDateDetails(event:CalendarOccurrence,now:Date){
 }
 type OpenCalendarHighlight=(button:HTMLButtonElement,event:CalendarOccurrence|undefined,onClose:(changed:boolean)=>void)=>void
 type CalendarHighlightShortcuts={
+ today?:HTMLElement
  team?:(button:HTMLButtonElement,team:NonNullable<NativeCalendar['teamMatches']>[number],live:boolean)=>void
  replies?:{button:HTMLButtonElement;open:OpenCalendarHighlight}
  tournament?:{button:HTMLButtonElement;open:(button:HTMLButtonElement,entry:CalendarTournamentEntry,onClose:(changed:boolean)=>void)=>void}
@@ -190,6 +191,37 @@ export function createCalendarHighlights(client:SupabaseClient,currentOwner:()=>
     skippedDone=true
     return false
    }):undefined
+   const today=shortcuts?.today
+   if(today&&firstPartyBuild&&!matchOnly){
+    const remaining=calendar?events.filter(item=>isCurrentCalendarOccurrence(item,calendar,now)&&!linkedRep(item)?.progress?.completed):[]
+    const day=remaining.filter(item=>item.date===(item.timeZone?todayDateKey(now,item.timeZone):localCalendarDate(now)))
+    const pending=remaining.filter(item=>item.matchNeedsReply||item.source==='team'&&item.kind==='practice'&&item.readiness.startsWith('No reply yet'))
+    const next=pending[0]
+    const state=today.querySelector<HTMLElement>('[data-today-state]')!
+    const replies=today.querySelector<HTMLButtonElement>('[data-today-replies]')!
+    const list=today.querySelector<HTMLDetailsElement>('details')!
+    const summary=list.querySelector('summary')!
+    const focused=today.contains(document.activeElement)
+    state.textContent=incomplete?'Some dates unavailable':day.length?day.length+(day.length===1?' event today':' events today'):'No more events today'
+    if(!remaining.length&&!incomplete)state.textContent='Open day · Time for a drill'
+    replies.hidden=!next
+    today.querySelector<HTMLElement>('[data-my-week]')!.hidden=Boolean(next)
+    replies.textContent=pending.length+(pending.length===1?' reply due':' replies due')
+    if(next)replies.setAttribute('aria-label',replies.textContent+' in the next 7 days. Review '+next.title)
+    replies.onclick=()=>{if(active()&&next){replies.focus({preventScroll:true});open(replies,next,afterClose)}}
+    const extras=remaining.filter(item=>item!==event&&(day.includes(item)||pending.includes(item)))
+    list.hidden=!extras.length
+    summary.textContent=(extras.every(item=>day.includes(item))?'More today':extras.every(item=>pending.includes(item))?'Pending replies':'Today & replies')+' · '+extras.length
+    const rows=list.querySelector('div')!
+    rows.replaceChildren(...extras.map(item=>{
+     const b=document.createElement('button')
+     b.type='button';b.className='secondary'
+     b.innerHTML='<strong>'+html(item.title)+'</strong><span>'+html(highlightDateDetails(item,now))+'</span>'+(pending.includes(item)?'<b>Review &amp; reply</b>':'')
+     b.onclick=()=>{if(active()&&b.isConnected){b.focus({preventScroll:true});open(b,item,afterClose)}}
+     return b
+    }))
+    if(focused&&(!today.contains(document.activeElement)||document.activeElement?.closest('[hidden]')))today.querySelector<HTMLElement>('h2')?.focus({preventScroll:true})
+   }
    scheduledPractice=event&&practice?(event.practiceFocus??linkedRep(event)):undefined
    if(firstPartyBuild&&practice&&!matchOnly){
     upcomingPractice=calendar?events.find(item=>item.source==='personal'&&item.kind==='practice'&&!item.recurring&&item.practiceFocus&&!item.practiceCompletion&&isCurrentCalendarOccurrence(item,calendar,now)):undefined

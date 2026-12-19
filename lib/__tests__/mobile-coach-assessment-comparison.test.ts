@@ -1,6 +1,6 @@
 import {expect, it} from 'vitest'
 import type {CoachAssessment, CoachObservation} from '../native-coach-assessment-contract'
-import {assessmentComparison, comparableAssessmentContexts, contextAssessments} from '../../mobile/src/coach-assessment-comparison'
+import {coachNextCheck, assessmentComparison, comparableAssessmentContexts, contextAssessments} from '../../mobile/src/coach-assessment-comparison'
 
 const assessment = (id: string, createdAt: string, skills: CoachObservation['skills'], context: CoachObservation['context'] = 'drill'): CoachAssessment =>
   ({id, createdAt, coach: 'Morgan Courts', observation: {context, skills, focus: null, note: ''}})
@@ -48,4 +48,13 @@ it('never treats disjoint observations as gains or losses', () => {
   const a = {...earlier, observation: {...earlier.observation, skills: {serve: 3 as const}}}
   const b = {...later, observation: {...later.observation, skills: {net: 0 as const}}}
   expect(assessmentComparison([a, b], selection)).toMatchObject({comparable: 0, higher: 0, lower: 0, same: 0})
+})
+
+it('suggests a drill only for skills seen twice with the same coach and context',()=>{
+ const card=coachNextCheck([earlier,later])
+ expect(card).toContain('Movement')
+ expect(card).toContain('Under pressure → Building')
+ expect(coachNextCheck([earlier,{...later,coach:'Other'}])).toBe('')
+ expect(coachNextCheck([earlier,assessment('x',later.createdAt,{rally:1})])).toBe('')
+ expect(coachNextCheck([earlier,assessment('x',later.createdAt,{serve:1},'match')])).toBe('')
 })

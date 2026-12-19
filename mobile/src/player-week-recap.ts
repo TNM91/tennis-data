@@ -75,6 +75,9 @@ export function bindPlayerWeekRecap(dialog:HTMLElement,client:SupabaseClient,own
   const unavailable=[!log&&'Match log',!tiq&&'TiQ',!work&&'Coach feedback'].filter(Boolean)
   body.innerHTML=`<small class="stat-eyebrow">${range}</small>
    <div class="player-week-stats"><span>Match log<b>${record}</b></span><span>${count}<b>${minutes}&nbsp;min</b></span></div>
+   <div class="lab-week-goal"><label>Weekly drill goal
+    <select aria-label="Weekly drill goal">${Array.from({length:7},(_,i)=>`<option value="${i+1}">${i+1} session${i?'s':''}</option>`).join('')}</select></label>
+    <progress aria-label="Drill sessions completed"></progress><small role="status"></small></div>
    <div class="week-team" role="status">Checking team practices…</div>
    ${limited||partial?'<p>Only the latest loaded records are counted.</p>':''}
    ${earned?'<strong>Court Star earned</strong>':''}
@@ -88,6 +91,23 @@ export function bindPlayerWeekRecap(dialog:HTMLElement,client:SupabaseClient,own
     <details class="player-week-text"><summary>Share as text</summary><p data-preview></p>
     <button type="button" class="secondary" data-share-text>Share my week</button></details><small role="status"></small>
    </details>`:''}`
+  const goal=body.querySelector<HTMLElement>('.lab-week-goal')!
+  const picker=goal.querySelector('select')!
+  const key='tiq:weekly-drills:'+owner
+  let target=''
+  try{target=localStorage.getItem(key)??''}catch{/* Device storage may be unavailable. */}
+  picker.value=/^[1-7]$/.test(target)?target:'2'
+  const paintGoal=(saved=true)=>{
+   const aim=Number(picker.value),left=aim-sessions.length
+   const bar=goal.querySelector('progress')!
+   bar.max=aim;bar.value=Math.min(aim,sessions.length)
+   goal.querySelector('small')!.textContent=(left<=0?'Goal reached':left+' more session'+(left===1?'':'s')+' this week')+(saved?' · On this device':' · Couldn’t save goal')
+  }
+  picker.onchange=()=>{
+   if(!current())return
+   try{localStorage.setItem(key,picker.value);paintGoal()}catch{paintGoal(false)}
+  }
+  paintGoal()
   const team=body.querySelector<HTMLElement>('.week-team')!
   void practices.then(result=>{
    if(!current()||!team.isConnected)return

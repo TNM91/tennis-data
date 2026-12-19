@@ -8,7 +8,7 @@ import { tiqSkillLevels, tiqSkills } from '../../lib/tiq-assessment-skills'
 import { CoachAssessmentError, loadCoachAssessments, shareCoachAssessment } from './coach-assessments-data'
 import { assignCoachPractice, CoachWorkspaceError, type CoachSend } from './coach-workspace-data'
 import { html } from './match-details'
-import {comparableAssessmentContexts, mountAssessmentComparison, type AssessmentComparisonSelection} from './coach-assessment-comparison'
+import {coachNextCheck, comparableAssessmentContexts, mountAssessmentComparison, type AssessmentComparisonSelection} from './coach-assessment-comparison'
 import {openTiqAccountHistory} from './tiq-account-view'
 import {openTiqCoachAlignment} from './tiq-coach-alignment'
 
@@ -203,6 +203,7 @@ export function openCoachAssessments(client: SupabaseClient, owner: string, curr
       <button type="button" class="secondary" data-alignment ${busy ? 'disabled' : ''}>Player &amp; coach view</button>
       ${student ? `<button type="button" data-assessment-new ${busy ? 'disabled' : ''}>New assessment</button>
         ${student.linked && student.status !== 'paused' ? `<button type="button" class="secondary" data-player-tiq ${busy ? 'disabled' : ''}>Player self-assessments</button>` : ''}` : '<p>See what your connected coaches observed and what to practice next.</p>'}
+      ${student&&comparable?coachNextCheck(rows):''}
       ${comparable ? `<details class="coach-assessment-comparison" ${comparisonOpen ? 'open' : ''}><summary>Compare skill observations</summary><div data-assessment-comparison></div></details>`
         : student && rows.length ? '<p class="coach-assessment-scope">Share a later assessment in the same court context to compare observations.</p>' : ''}
       ${rows.length ? `<p class="coach-assessment-scope">${rows.length === 12 ? 'Latest 12 shared assessments' : rows.length + ' shared assessment' + (rows.length === 1 ? '' : 's')}</p>` : ''}

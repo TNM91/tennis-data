@@ -17,6 +17,24 @@ export function contextAssessments(rows: readonly CoachAssessment[], context: Co
   if (new Set(rows.map(row => row.id)).size !== rows.length) return []
   return rows.filter(row => row.observation.context === context && observationTime(row.createdAt) !== null).sort(timeOrder)
 }
+export function coachNextCheck(rows:readonly CoachAssessment[]){
+ const latest=rows.filter(row=>observationTime(row.createdAt)!==null).sort(timeOrder)[0]
+ if(!latest)return ''
+ const {context,skills,focus}=latest.observation
+ const prior=contextAssessments(rows,context).find(row=>older(row,latest))
+ if(!prior||prior.coach!==latest.coach)return ''
+ const changes=tiqSkills.flatMap(skill=>{
+  const before=prior.observation.skills[skill.id],after=skills[skill.id]
+  return before===undefined||after===undefined?[]:[{skill,before,after,delta:after-before}]
+ }).sort((a,b)=>a.delta-b.delta||a.after-b.after)
+ const pick=changes.find(row=>row.delta<0)??changes.find(row=>row.skill.id===focus)??changes[0]
+ if(!pick)return ''
+ const {skill,after,before,delta}=pick
+ return `<aside class="lab-insight"><small>Next check · ${html(assessmentContexts[context])}</small>
+  <strong>${html(skill.skill)} · ${delta?tiqSkillLevels[before]+' → ':''}${tiqSkillLevels[after]}</strong>
+  <span>${html(skill.check)}</span><span>Try ${html(skill.drill.title)}</span></aside>`
+}
+
 export function comparableAssessmentContexts(rows: readonly CoachAssessment[]) {
   return (Object.keys(assessmentContexts) as Context[]).filter(context => {
     const records = contextAssessments(rows, context)

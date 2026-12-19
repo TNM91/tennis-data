@@ -957,6 +957,24 @@ async function lab(entry?:'coach'|'trophies'|PlayerLink|{scorecard:CalendarScore
     if(scoreboard)scoreboard.after(calendar)
     else app.querySelector('#refresh')!.before(calendar)
     const active=()=>version===revision&&current.user.id===session?.user.id
+    const today=firstPartyBuild&&scoreboard?document.createElement('div'):undefined
+    if(today){
+      today.className='lab-today'
+      today.setAttribute('role','region')
+      today.setAttribute('aria-labelledby','lab-today-title')
+      today.innerHTML=`<div class="today-heading"><div><h2 id="lab-today-title" tabindex="-1">Your tennis today</h2>
+        <span data-today-state role="status">Checking your calendar…</span></div>
+        <button type="button" class="secondary" data-today-replies hidden></button>
+        <button type="button" class="secondary" data-my-week>My week</button></div>
+        <details hidden><summary></summary><div></div></details>`
+      const recap=today.querySelector<HTMLButtonElement>('[data-my-week]')!
+      recap.onclick=()=>{
+        if(!active()||connection?.isSaving()||document.querySelector('dialog[open]'))return
+        recap.focus({preventScroll:true})
+        training=openLevelUp(client,current.user.id,active,'recap')
+      }
+      calendar.before(today)
+    }
     if(firstPartyBuild){
       const challenge=document.createElement('section')
       challenge.hidden=true
@@ -976,6 +994,7 @@ async function lab(entry?:'coach'|'trophies'|PlayerLink|{scorecard:CalendarScore
     }
     calendarHighlights.mount(calendar,current.user.id,active,Boolean(scoreboard),
       (button,event,onClose)=>launchCalendar(button,{event,onClose}),'up-next',{
+       today,
        team:firstPartyBuild?(button,team,live)=>{
         if(!active()||connection?.isSaving()||document.querySelector('dialog[open]'))return
         const room={...team.scope,id:team.roomId,manualFixture:true,canScheduleMatch:false,scheduleLinked:false}
@@ -1089,6 +1108,23 @@ async function lab(entry?:'coach'|'trophies'|PlayerLink|{scorecard:CalendarScore
         button.focus({preventScroll:true})
         const owner=current.user.id
         training=openLevelUp(client,owner,active,{view:'coach',feedbackId,onClose:work=>coachNextAssignment.update(owner,work)})
+      })
+      const welcome=document.createElement('details')
+      welcome.className='lab-start'
+      welcome.innerHTML=`<summary>Get started by role</summary><p>Choose what you want to do first. You can use more than one role.</p>
+       <button type="button" class="secondary" data-role="player">Player <span>Find my level</span></button>
+       <button type="button" class="secondary" data-role="teams">Captain <span>Open team chats</span></button>
+       <button type="button" class="secondary" data-role="coach">Coach <span>Plan training</span></button>
+       <button type="button" class="secondary" data-role="compete">Organizer <span>Leagues &amp; tournaments</span></button>`
+      starterTiq.before(welcome)
+      welcome.querySelectorAll<HTMLButtonElement>('[data-role]').forEach(button=>button.onclick=()=>{
+       if(!active()||document.querySelector('dialog[open]'))return
+       const role=button.dataset.role
+       if(role==='player'){
+        const target=starterTiq.querySelector<HTMLButtonElement>('[data-starter-edit]')
+        if(target){target.click();starterTiq.scrollIntoView({block:'start'})}
+        else starterTiq.scrollIntoView({block:'start'})
+       }else if(role==='coach'||role==='teams'||role==='compete')openDestination(role,button)
       })
       const labHeader=app.querySelector('.lab-scoreboard')
       labHeader?.insertAdjacentHTML('beforeend',labQuickActions())

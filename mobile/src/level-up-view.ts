@@ -182,7 +182,9 @@ type TrainingStart='catalog'|'progress'|'inbox'
 type TrainingLaunch={cardId:string;identitySlug:string;pressure?:boolean;onSaved?:()=>void;onClose?:()=>void;starterWarmup?:{onFinish:(title:string,elapsedSeconds:number)=>void};
  returnTo?:{context?:'assessment';label:string;target:string;onReturn:(practice:TrainingSession|null)=>void}}
 
-export function openLevelUp(client:SupabaseClient,owner:string,current:()=>boolean,initial:TrainingStart='catalog',launch?:TrainingLaunch){
+export function openLevelUp(client:SupabaseClient,owner:string,current:()=>boolean,initial:TrainingStart|'recap'='catalog',launch?:TrainingLaunch){
+ let jumpToWeek=initial==='recap'
+ if(initial==='recap')initial='progress'
  const previous=document.activeElement instanceof HTMLElement?document.activeElement:null,dialog=document.createElement('dialog');dialog.className='captain-lineup-dialog training-dialog';dialog.setAttribute('aria-label','Level Up training')
  const weeksStart=typeof initial==='object'&&initial.view==='weeks'?initial:undefined
  const calendarRepStart=weeksStart?.calendarRep
@@ -787,6 +789,8 @@ export function openLevelUp(client:SupabaseClient,owner:string,current:()=>boole
   const previousDrill=dialog.querySelector<HTMLElement>('[data-training-drill-body]')
   const drillScroll=previousDrill?.scrollTop??0
   const openDrillFolds=Array.from(previousDrill?.querySelectorAll<HTMLDetailsElement>('[data-drill-fold][open]')??[],fold=>fold.dataset.drillFold)
+  // Access checks may repaint progress after the weekly data arrives.
+  const keepWeek=phase==='progress'&&dialog.querySelector<HTMLDetailsElement>('[data-player-week][open]')
   dialog.innerHTML=phase==='match-focus'?matchFocusHtml():phase==='inbox'?inboxHtml():phase==='progress'?progressScreenHtml():phase==='catalog'?catalogScreenHtml():phase==='modules'||phase==='module'?modulesScreenHtml(phase==='module'?practiceModule:null):phase==='card'&&selected?drillScreenHtml(selected):phase==='session'&&selected?sessionScreenHtml(selected,locked):phase==='warmup'&&selected?warmupScreenHtml(selected):planScreenHtml()
   if(phase==='inbox'&&inboxSection==='coach'&&requestedFeedbackId&&coachWork&&!coachBusy&&firstPartyBuild){
    const badge=dialog.querySelector('.training-coach-feedback .coach-medal')
@@ -900,7 +904,21 @@ export function openLevelUp(client:SupabaseClient,owner:string,current:()=>boole
    if(focusedTarget){targetInput.focus({preventScroll:true});targetInput.setSelectionRange(focusedTarget.selectionStart,focusedTarget.selectionEnd)}
   }
   bindMatchChoices()
-  if(phase==='progress'&&history)bindPlayerWeekRecap(dialog,client,owner,active,history)
+  if(phase==='progress'&&history){
+   const week=dialog.querySelector<HTMLDetailsElement>('[data-player-week]')
+   if(week&&keepWeek)week.replaceWith(keepWeek)
+   else bindPlayerWeekRecap(dialog,client,owner,active,history)
+   if(week&&jumpToWeek&&!keepWeek){
+    jumpToWeek=false
+    week.open=true
+    requestAnimationFrame(()=>{
+     if(active()&&week.isConnected&&week.open){
+      week.querySelector('summary')?.focus({preventScroll:true})
+      week.scrollIntoView({block:'start'})
+     }
+    })
+   }
+  }
   dialog.querySelector<HTMLButtonElement>('[data-match-focus-back]')?.addEventListener('click',()=>{
    phase='match-focus';notice='';render()
    const button=Array.from(dialog.querySelectorAll<HTMLButtonElement>('[data-match-focus]')).find(item=>item.dataset.matchFocus===(matchChoice===pick?.cardId?'recommended':matchChoice))

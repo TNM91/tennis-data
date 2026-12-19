@@ -6687,3 +6687,40 @@ body[data-screen="compete"] .compete-next-match .app-tool-icon:has(.match-day-st
 .player-week .week-team{display:grid;gap:5px;margin-block:12px;padding:12px 14px;background:linear-gradient(120deg,#103157,#0a1c32);border-radius:16px;border:1px solid #355578;color:#cbdff4;font-size:.875rem;overflow-wrap:anywhere}
 .player-week .week-team b{color:white}
 .player-week .week-team progress{width:100%;height:8px;accent-color:var(--premium-lime)}
+
+/* My Lab daily agenda and personal progress */
+body[data-screen="lab"] .lab-today{padding:0;margin:18px 0 10px;background:none;border:0;box-shadow:none}
+.lab-today .today-heading,.lab-week-goal label{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 10px}
+body[data-screen="lab"] .lab-today h2{font-size:1.15rem;margin:0;letter-spacing:-.025em}
+.lab-today [data-today-state],.lab-start p,.lab-skill-track small{font-size:.8125rem;color:#b6cbe4;line-height:1.5}
+body[data-screen="lab"] .lab-today button[data-today-replies]{width:auto;min-height:44px;margin:0;border-radius:14px;padding:8px 12px;background:#132f40;color:var(--premium-lime);border:1px solid #729352;font-size:.85rem}
+.lab-today [hidden]{display:none!important}
+.lab-today summary,.lab-skill-track summary,body[data-screen="lab"] .lab-start summary{padding:12px 0;min-height:44px;font-size:.875rem;font-weight:650;color:#a6dbff}
+body[data-screen="lab"] .lab-start,.lab-today details,.lab-skill-track{background:transparent;border:none;box-shadow:none;margin:0;padding:0}
+body[data-screen="lab"] .lab-start:has(+div .starter-tiq-level),body[data-screen="lab"] .lab-start:has(+div form){display:none}
+body[data-screen="lab"] :is(.lab-start,.lab-today details) button.secondary{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:4px 8px;background:#0c2340;border:1px solid #365982;border-radius:15px;padding:12px;min-height:48px;margin:6px 0;width:100%;text-align:left;font-size:.91rem;overflow-wrap:anywhere}
+.lab-today details button span,.lab-start button span{color:#bcdaf6;font-size:.8125rem;font-weight:500}
+.lab-today details button b{color:var(--premium-lime);font-size:.8125rem}
+.lab-skill-track>div,.lab-insight,.lab-week-goal{display:grid;gap:6px;margin-block:10px;padding:12px 14px;border-radius:16px;background:linear-gradient(115deg,#143760,#0b1d36);border:1px solid #385b81;font-size:.875rem;overflow-wrap:anywhere;color:#d3e8fc}
+.lab-skill-track>div{grid-template-columns:1fr auto;align-items:center}
+.lab-skill-track strong,.lab-insight strong{color:white}
+.lab-skill-track :is(meter,small),.captain-week~.recap-row progress{grid-column:1/-1;width:100%}
+.lab-skill-track meter{appearance:none;-webkit-appearance:none;height:7px;border:none;border-radius:6px;overflow:hidden;background:#304e70;mask-image:repeating-linear-gradient(90deg,#000 0 calc(25% - 4px),transparent calc(25% - 4px) 25%)}
+.lab-skill-track meter::-webkit-meter-bar{background:#304e70;height:7px;border:none;box-shadow:none}
+.lab-skill-track meter::-webkit-meter-optimum-value{background:#ace944}
+.lab-skill-track meter::-moz-meter-bar{background:#ace944}
+.lab-insight small{color:#aaddff;font-weight:700;letter-spacing:.04em}
+.training-dialog .lab-week-goal select{min-height:44px;width:auto;max-width:100%;font-size:.875rem;margin:0;background-color:#071c37;color:#e8f6ff;border:1px solid #4d749c;border-radius:12px;padding-inline:10px 26px}
+.lab-week-goal progress,.captain-week~.recap-row progress{width:100%;height:8px;accent-color:var(--premium-lime)}
+@media(prefers-reduced-motion:no-preference){
+ .lab-fast button,.lab-start button,.lab-today button{transition:transform .15s ease}
+ :is(.lab-fast,.lab-start,.lab-today) button:active{transform:scale(.97)}
+ .lab-medal-alert:not([hidden]) .tiq-feature-icon,.lab-medal-alert:not([hidden])>span:first-child{animation:lab-win .46s ease-out}
+ @keyframes lab-win{from{transform:translateY(4px) scale(.88)}65%{transform:scale(1.07)}to{transform:none}}
+}
+
+body[data-screen="lab"] .lab-today button[data-my-week]{min-height:44px;width:auto;margin:0;padding:8px 12px;border:1px solid #416697;background:#0e2542;color:#a7ddff;border-radius:14px;font-size:.8125rem}
+.lab-today .today-heading>div{flex:1 1 150px}
+.lab-today .today-heading>div span{display:block;margin-top:3px}
+.lab-skill-track>div{grid-template-columns:repeat(2,minmax(0,1fr))}
+.lab-skill-track strong{text-align:right}

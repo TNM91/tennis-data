@@ -188,6 +188,7 @@ if(new URL(location.href).searchParams.has('team-practice-review')){
  calendarTeamFixture.enabled=true
  calendarTeamFixture.items[0].title='Return + first ball'
  if(location.search.includes('player-arrival=1'))calendarTeamFixture.items[0].response='in'
+ if(location.search.includes('today-reply=1'))calendarTeamFixture.items[0].response='unanswered'
 }
 const calendarPaths:string[]=[]
 if(new URL(location.href).searchParams.has('empty-calendar')){

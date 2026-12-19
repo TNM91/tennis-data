@@ -1,3 +1,4 @@
+import {captainWeeklyReport} from '../../mobile/src/captain-practice-week'
 import {it,expect} from 'vitest'
 import {practiceLineupPairs,practiceSeason} from '../practice-season'
 it('tracks partners across seat swaps and separates unmarked attendance and namesakes',()=>{
@@ -23,4 +24,15 @@ it('only returns full pairs mapped to the requested roster and keeps ties separa
   {ids:['alex','morgan'],played:2,wins:0,ties:1,losses:1,won:7,total:17}
  ])
  expect(practiceSeason(source).pairs[0]).not.toHaveProperty('keys')
+})
+
+it('requires repeated scored doubles before recommending a pair to revisit',()=>{
+ const players=['Sam','Lee','Kai','Pat'].map((name,key)=>({name,key,present:true}))
+ const game={a:6,b:2,seats:[0,1,2,3]}
+ const report=(games:typeof game[])=>captainWeeklyReport(practiceSeason({
+  start:'2026-12-14',end:'2026-12-19',today:'2026-12-19',sessions:[{day:'2026-12-15',players,games}]
+ }))
+ expect(report([game])).not.toContain('Pair to revisit')
+ expect(report([game,game])).toContain('75% of games won across 2 rounds')
+ expect(report([game,game])).toContain('Sam &amp; Lee')
 })
