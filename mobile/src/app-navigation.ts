@@ -108,7 +108,7 @@ export function appHubHtml(hub:AppHub,{fromLab=false,browseFirst=false}={}){
    <h1 tabindex="-1">${title}</h1>${hub==='more'?'':'<p>'+note+'</p>'}
   </header>
   ${discoveryFirst?groupHtml[0]:''}
-  ${hub==='compete'?`<div class="compete-next-match" data-compete-next-match hidden></div><button type="button" class="secondary compete-replies" data-compete-replies hidden>Matches that need a reply <span aria-hidden="true">›</span></button>
+  ${hub==='compete'?`<div class="compete-next-match" data-compete-next-match hidden></div><button type="button" class="secondary compete-replies" data-compete-replies hidden><b data-reply-count aria-hidden="true"></b> Matches that need a reply <span aria-hidden="true">›</span></button>
    <button type="button" class="secondary app-tool compete-my-event" data-compete-my-event aria-labelledby="compete-my-event-title" aria-describedby="compete-my-event-name" hidden>
     <span class="app-tool-icon" aria-hidden="true">${websiteUi.icons.tournaments}</span><span class="app-tool-copy"><strong id="compete-my-event-title">My Event</strong><span id="compete-my-event-name" data-compete-event-name></span></span><span class="app-tool-arrow" aria-hidden="true">›</span>
    </button>

@@ -90,7 +90,7 @@ export function createCalendarHighlights(client:SupabaseClient,currentOwner:()=>
   const {replies,tournament,practice,scorecard}=shortcuts??{}
   const matchOnly=kind==='match'
   host.innerHTML=`<button type="button" class="secondary app-tool" data-calendar-state="loading">
-   <span class="app-tool-icon" aria-hidden="true">${websiteUi.icons.calendar}</span>
+   <span class="app-tool-icon" aria-hidden="true">${matchOnly?'<span class="match-day-stamp"><small></small><b></b></span>':websiteUi.icons.calendar}</span>
    <span class="app-tool-copy">
     <small data-next-kicker>${matchOnly?'Your next match':'Your calendar'}</small>
     <strong data-next-title>Open Calendar</strong>
@@ -217,7 +217,13 @@ export function createCalendarHighlights(client:SupabaseClient,currentOwner:()=>
     tournament.button.querySelector<HTMLElement>('[data-compete-event-name]')!.textContent=match?.competitionName??''
    }
    if(replies){
-    replyEvent=calendar?events.find(item=>item.matchNeedsReply&&isCurrentCalendarOccurrence(item,calendar,now)):undefined
+    const pending=calendar?events.filter(item=>item.matchNeedsReply&&isCurrentCalendarOccurrence(item,calendar,now)):[]
+    replyEvent=pending[0]
+    const count=replies.button.querySelector('[data-reply-count]')
+    if(count){
+     count.textContent=String(pending.length)
+     replies.button.setAttribute('aria-description',pending.length+' awaiting a reply in the next seven days')
+    }
     if(!replyEvent&&document.activeElement===replies.button){
      const destination=event?button:host.parentElement?.querySelector<HTMLElement>('h1')
      destination?.focus({preventScroll:true})
@@ -245,6 +251,12 @@ export function createCalendarHighlights(client:SupabaseClient,currentOwner:()=>
    else if(calendarButton.isConnected){
     if(document.activeElement===calendarButton)button.focus({preventScroll:true})
     calendarButton.remove()
+   }
+   const stamp=button.querySelector('.match-day-stamp')
+   if(stamp&&event){
+    const day=new Date(event.date+'T12:00:00Z')
+    stamp.querySelector('small')!.textContent=day.toLocaleDateString('en-US',{weekday:'short',timeZone:'UTC'})
+    stamp.querySelector('b')!.textContent=String(day.getUTCDate())
    }
    title.textContent=match?.opponent?'vs '+match.opponent:event?.title??'Open Calendar'
    action.hidden=!event

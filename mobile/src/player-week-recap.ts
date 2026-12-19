@@ -1,7 +1,10 @@
 import {Share} from '@capacitor/share'
 import type {SupabaseClient} from '@supabase/supabase-js'
 import {getWeeklyLevelUpPlanWeekStart} from '../../lib/level-up/weekly-plan'
-import {localCalendarDate} from './calendar-data'
+import {loadCalendarSources} from './calendar-practices-data'
+import {requestPlayerPractices} from './player-practices-data'
+import {practiceRecord,scoredRounds} from './practice-insights'
+import {calendarWindow,localCalendarDate} from './calendar-data'
 import type {TrainingSession} from './level-up-data'
 import {html} from './match-details'
 import {loadPersonalMatches} from './personal-match-data'
@@ -13,6 +16,23 @@ import {weekArtwork,weekCard,type WeekStat} from './player-week-card'
 import {exportCoachFile} from './native-coach-files'
 
 const label=(date:string)=>new Date(date+'T12:00:00Z').toLocaleDateString('en-US',{month:'short',day:'numeric',timeZone:'UTC'})
+
+// Keep the player's private practice results outside both sharing paths.
+async function teamWeek(client:SupabaseClient,owner:string,current:()=>boolean,start:string,today:string){
+ const {practices}=await loadCalendarSources(client,owner,current,calendarWindow(today,'week'))
+ if(!practices)throw Error('Practice dates unavailable')
+ const dates=practices.filter(p=>p.status!=='cancelled'&&p.date>=start&&p.date<=today)
+ const scopes=new Map(dates.map(({scope})=>[JSON.stringify([scope.leagueName,scope.teamName,scope.flight]),scope]))
+ // Bound the extra work for multi-team accounts, regardless of calendar size.
+ const lists=await Promise.all([...scopes.values()].slice(0,3).map(async scope=>{
+  const {practices}=await requestPlayerPractices(client,owner,current,scope)
+  return practices.filter(p=>p.status!=='cancelled'&&p.date>=start&&p.date<=today&&dates.some(d=>d.id===p.id))
+ }))
+ const items=[...new Map(lists.flat().map(p=>[p.id,p])).values()]
+ const marked=items.filter(p=>typeof p.mine.attended==='boolean')
+ const record=practiceRecord(items.flatMap(scoredRounds))
+ return {marked:marked.length,attended:marked.filter(p=>p.mine.attended).length,record,partial:items.length<dates.length}
+}
 
 export function bindPlayerWeekRecap(dialog:HTMLElement,client:SupabaseClient,owner:string,active:()=>boolean,history:TrainingSession[]){
  const fold=dialog.querySelector<HTMLDetailsElement>('[data-player-week]')
@@ -28,14 +48,13 @@ export function bindPlayerWeekRecap(dialog:HTMLElement,client:SupabaseClient,own
   const within=(date:string)=>date>=start&&date<=today
   const sessions=history.filter(row=>row.playerUserId===owner&&Date.parse(row.completedAt)<=now.getTime()&&within(localCalendarDate(new Date(row.completedAt))))
   const minutes=Math.round(sessions.reduce((sum,row)=>sum+row.elapsedSeconds,0)/60)
+  const practices=teamWeek(client,owner,current,start,today).catch(()=>null)
   const [log,tiq,work]=await Promise.all([
    loadPersonalMatches(client,owner,current).catch(()=>null),
    loadTiqAccount(client,owner,current).catch(()=>null),
    loadTrainingCoachWork(client,owner,current).catch(()=>null)
   ])
   if(!current())return
-  loading=false
-  loaded=Boolean(log&&tiq&&work)
   const matches=log?.matches.filter(row=>within(row.match_date))??[]
   const wins=matches.filter(row=>row.outcome==='Won').length
   const partial=log?.more&&within(log.matches.at(-1)!.match_date)
@@ -56,6 +75,7 @@ export function bindPlayerWeekRecap(dialog:HTMLElement,client:SupabaseClient,own
   const unavailable=[!log&&'Match log',!tiq&&'TiQ',!work&&'Coach feedback'].filter(Boolean)
   body.innerHTML=`<small class="stat-eyebrow">${range}</small>
    <div class="player-week-stats"><span>Match log<b>${record}</b></span><span>${count}<b>${minutes}&nbsp;min</b></span></div>
+   <div class="week-team" role="status">Checking team practices…</div>
    ${limited||partial?'<p>Only the latest loaded records are counted.</p>':''}
    ${earned?'<strong>Court Star earned</strong>':''}
    ${rating?`<p>${rating}</p>`:''}
@@ -67,7 +87,24 @@ export function bindPlayerWeekRecap(dialog:HTMLElement,client:SupabaseClient,own
     <button type="button" data-share-card hidden>Share weekly graphic</button>
     <details class="player-week-text"><summary>Share as text</summary><p data-preview></p>
     <button type="button" class="secondary" data-share-text>Share my week</button></details><small role="status"></small>
-   </details>`:!cue&&loaded?'<p>Log a match or save a drill to start your recap.</p>':''}`
+   </details>`:''}`
+  const team=body.querySelector<HTMLElement>('.week-team')!
+  void practices.then(result=>{
+   if(!current()||!team.isConnected)return
+   loaded=Boolean(log&&tiq&&work&&result)
+   loading=false
+   if(!result){team.textContent='Team practice unavailable. Reopen to retry.';return}
+   const {marked,attended,record,partial}=result
+   if(!marked&&!record.total&&!partial){
+    if(!cue&&!shareable&&loaded)team.textContent='Log a match or save a drill to start your recap.'
+    else team.remove()
+    return
+   }
+   team.innerHTML=`<b>Team practice · Private</b>
+    ${marked?`<span>Attended ${attended} of ${marked} marked</span>`:''}
+    ${record.total?`<span>${record.won} of ${record.total} games won · ${record.share}%</span><progress aria-label="Team practice games won" value="${record.won}" max="${record.total}"></progress>`:''}
+    ${partial?'<small>Some practices are missing. Check individual teams for full results.</small>':''}`
+  })
   const preview=body.querySelector<HTMLElement>('[data-preview]')
   if(!preview)return
   const include=body.querySelector<HTMLInputElement>('input')

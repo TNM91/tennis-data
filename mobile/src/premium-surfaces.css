@@ -6671,3 +6671,19 @@ body[data-screen="lab"] .lab-tiq-tools button{width:100%;min-height:46px;padding
 body[data-screen="lab"] .lab-tiq-tools button.secondary{font-size:.875rem;border-radius:13px}
 body[data-screen="lab"] .lab-tiq-tools button:first-child,body[data-screen="lab"] .lab-tiq-tools button:last-child:nth-child(even){grid-column:1/-1}
 body[data-screen="lab"] :is(#personal-matches-title,.lab-trophy-case>summary){scroll-margin-block-start:16px}
+
+/* Keep view controls together above the first conversation. */
+body[data-screen="teams"] .chats-inbox-toolbar{margin:2px 0 6px;gap:4px}
+body[data-screen="teams"] .chats-inbox-toolbar button[data-chat-inbox-hidden]{inline-size:auto;min-block-size:44px;margin:0;padding:6px 10px;font-size:.8125rem;border-radius:12px}
+body[data-screen="teams"] .chats-inbox-toolbar button[data-chat-inbox-hidden][aria-pressed=false]{background:transparent;color:var(--premium-ice);box-shadow:none;border-color:transparent}
+.chat-inbox-order[hidden]{display:none}
+.explore-other-events{grid-template-columns:repeat(2,minmax(0,1fr))}
+body[data-screen="explore"] .explore-other-events button.secondary{flex-direction:column;padding:8px 4px;gap:4px;font-size:.8125rem;min-inline-size:0;overflow-wrap:anywhere}
+body[data-screen="compete"] .compete-next-match .app-tool-icon:has(.match-day-stamp){width:auto;min-width:40px;height:auto}
+.match-day-stamp{display:grid;min-width:40px;overflow:hidden;text-align:center;background:#081931;border:1px solid #436895;border-radius:11px;line-height:1.25}
+.match-day-stamp small{background:#194982;color:white;letter-spacing:.08em;text-transform:uppercase;font-size:.6875rem;padding:3px}
+.match-day-stamp b{font-size:1.125rem;color:var(--premium-lime);padding:2px}
+.compete-replies [data-reply-count]{display:inline-grid;place-items:center;background:var(--premium-lime);color:#081931;border-radius:50px;min-width:1.6rem;min-height:1.6rem;padding:2px 5px}
+.player-week .week-team{display:grid;gap:5px;margin-block:12px;padding:12px 14px;background:linear-gradient(120deg,#103157,#0a1c32);border-radius:16px;border:1px solid #355578;color:#cbdff4;font-size:.875rem;overflow-wrap:anywhere}
+.player-week .week-team b{color:white}
+.player-week .week-team progress{width:100%;height:8px;accent-color:var(--premium-lime)}

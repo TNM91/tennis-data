@@ -86,6 +86,8 @@ export function mountNearbyExplore(overview:HTMLElement,client:SupabaseClient,cu
  const upcoming=overview.querySelector<HTMLElement>('[data-explore-event-list]')!
  const eventStatus=overview.querySelector<HTMLElement>('[data-explore-event-status]')!
  const followups=overview.querySelector<HTMLElement>('[data-explore-followups]')!
+ const browse=overview.querySelector<HTMLElement>('.explore-nearby-actions')!
+ const shortcuts=overview.querySelector<HTMLElement>('.explore-court-shortcuts')!
  let events:ExploreEvent[]=[]
  let loading=true
  let failed=false
@@ -111,6 +113,10 @@ export function mountNearbyExplore(overview:HTMLElement,client:SupabaseClient,cu
   const visible=events.filter(event=>!local||stLouisArea.test(event.location)).slice(0,4)
   const status=loading?'Checking upcoming play…':failed?'Some events couldn’t load.':visible.length?'':local?'No upcoming events listed in the St. Louis area.':'No upcoming events listed.'
   upcoming.innerHTML=visible.length?`<ul class="explore-event-list">${visible.map(eventHtml).join('')}</ul>`:''
+  const openPlay=!loading&&!failed&&!visible.length
+  const anchor=openPlay?shortcuts:upcoming.parentElement!
+  if(anchor.nextElementSibling!==browse)anchor.after(browse)
+  browse.classList.toggle('explore-other-events',openPlay)
   eventStatus.className=status?'explore-nearby-message':'sr-only'
   eventStatus.textContent=status||`${visible.length} upcoming ${visible.length===1?'event':'events'}`
   followups.innerHTML=(!loading&&local&&!visible.length?'<button class="secondary explore-nearby-followup" type="button" data-nearby-widen>Browse all areas</button>':'')+

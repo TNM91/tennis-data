@@ -12806,6 +12806,8 @@ test('Compete opens Needs reply in the first unanswered match’s week',async({p
  await expect(nextMatch).toContainText('View match · Available')
  const shortcut=page.getByRole('button',{name:'Matches that need a reply',exact:true})
  await expect(shortcut).toBeVisible()
+ await expect(nextMatch.locator('.match-day-stamp b')).toHaveText('8')
+ await expect(shortcut.locator('[data-reply-count]')).toHaveText('1')
  expect(await calendarRequestCount(page)).toBe(2)
  expect(await shortcut.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true)
  await shortcut.click()
@@ -15141,6 +15143,24 @@ for(const width of [320,390])test('Personal weekly recap previews only selected 
  await page.goto(origin+'/?training-inbox-review=1&training-assignment-feedback=1&drill-recommendation=1&tiq-account=1'+(width===320?'&large=1':''))
  await page.evaluate(owner=>{
   const {personalMatchFixture}=window as unknown as typeof import('../fixtures/mobile-personal-matches')
+  const original=window.fetch
+  let failPractice=window.innerWidth===320
+  const scope={teamName:'Test team',leagueName:'Private team '+crypto.randomUUID(),flight:'A'}
+  const updatedAt=new Date().toISOString()
+  const entry={id:crypto.randomUUID(),title:'Private session',date:'2026-11-04',status:'completed',time:'12:00',endTime:'13:00',scope}
+  window.fetch=async(input,init)=>{
+   const url=new URL(typeof input==='string'?input:input instanceof URL?input.href:input.url,location.href)
+   if(url.pathname==='/api/mobile/first-party/calendar'&&url.searchParams.get('from')==='2026-11-02')
+    return Response.json({ok:true,releaseScope:'first-party',owner,range:{from:'2026-11-02',to:'2026-11-08'},personal:[],competitions:[],coach:[],warnings:[],
+     practices:[{...entry,location:'Private club',response:'in',captainConfirmed:true}]})
+   if(url.pathname==='/api/mobile/practices'&&failPractice){failPractice=false;return Response.json({ok:false},{status:503})}
+   if(url.pathname==='/api/mobile/practices')return Response.json({ok:true,owner,scope,more:false,practices:[{
+    ...entry,updatedAt,facility:'Private club',focus:'',capacity:null,inCount:1,waitlistCount:0,
+    mine:{updatedAt,id:crypto.randomUUID(),name:'Private player',response:'in',displayStatus:'in',attended:true,note:'',confirmedAt:null,
+     live:{round:1,finished:true},results:[{round:1,court:1,won:6,lost:2}]}
+   }]})
+   return original(input,init)
+  }
   for(const day of [1,2,6]){
    personalMatchFixture.rows.push({id:crypto.randomUUID(),revision:crypto.randomUUID(),owner_user_id:owner,
     match_date:'2026-11-0'+day,opponent:'Private opponent',format:'singles',outcome:day===2?'Won':'Lost',
@@ -15154,14 +15174,24 @@ for(const width of [320,390])test('Personal weekly recap previews only selected 
  await recap.locator('summary').first().click()
  await expect(recap).toContainText('Recover toward the center after the return.')
  await expect(recap).toContainText('7 → 8/10')
+ if(width===320){
+  await expect(recap).toContainText('Team practice unavailable')
+  await expect(recap).toContainText('1W · 1L')
+  await recap.locator('summary').first().click()
+  await expect(recap).not.toHaveAttribute('open','')
+  await recap.locator('summary').first().click()
+ }
+ await expect(recap).toContainText('Attended 1 of 1 marked')
+ await expect(recap).toContainText('6 of 8 games won · 75%')
+ await recap.screenshot({path:info.outputPath('my-week-'+width+'.png')})
  await recap.getByText('Preview & share',{exact:true}).click()
  const canvas=recap.locator('canvas')
  await expect(canvas).toHaveAccessibleName(/Match record 1W · 1L/)
- await expect(canvas).not.toHaveAccessibleName(/TiQ|Recover|Private opponent/)
+ await expect(canvas).not.toHaveAccessibleName(/TiQ|Recover|Private opponent|Attended|games won|Private club/)
  const preview=recap.locator('[data-preview]')
  await expect(preview).toContainText('1W · 1L')
  await expect(preview).toContainText('2 sessions · 20 min')
- await expect(preview).not.toContainText(/TiQ|Recover|Private opponent|Build control/)
+ await expect(preview).not.toContainText(/TiQ|Recover|Private opponent|Build control|Attended|games won|Private club/)
  await recap.getByLabel('Include my TiQ').check()
  await expect(preview).toContainText('7 → 8/10')
  expect(await recap.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true)
@@ -16566,6 +16596,16 @@ for(const width of [320,430])test('first-party main tab layout at '+width+'px',a
  for(const title of ['Explore','Chats','Compete','More']){
   await nav.getByRole('button',{name:new RegExp('^'+title)}).click()
   await expect(nav.getByRole('button',{name:new RegExp('^'+title)})).toHaveAttribute('aria-current','page')
+  if(title==='Chats'){
+   const hidden=page.locator('[data-chat-inbox-hidden]')
+   const order=page.locator('[data-chat-inbox-order]')
+   expect(Math.abs((await hidden.boundingBox())!.y-(await order.boundingBox())!.y)).toBeLessThan(6)
+   await hidden.click()
+   await expect(order).toBeHidden()
+   await hidden.click()
+   await expect(order).toBeVisible()
+  }
+  if(title==='Explore')await expect(page.locator('.explore-other-events [data-nearby-leagues]')).toBeVisible()
   await inspect(title)
  }
 })

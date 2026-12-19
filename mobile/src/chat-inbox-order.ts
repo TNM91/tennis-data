@@ -241,6 +241,7 @@ export function mountChatInboxOrder(
     toolbar.hidden=finding&&!showHidden
     if(hiddenToggle){hiddenToggle.textContent=showHidden?'Back to chats':'Hidden chats';hiddenToggle.setAttribute('aria-pressed',String(showHidden))}
     unreadOnly.setAttribute('aria-pressed',String(filters.unreadOnly))
+    sort.parentElement!.hidden=showHidden
     sort.value=order.sort
     section(pinned,finding?[]:favorite)
     recent.hidden=finding||grouped
