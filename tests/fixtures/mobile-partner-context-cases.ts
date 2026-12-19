@@ -27,7 +27,12 @@ test.describe('Partner conditioning context',()=>{
  test('keeps partner context frozen through Close and an interrupted save on a small phone',async({page},info)=>{
   await page.setViewportSize({width:320,height:568});const training=await openPractice(page,'&training-session-lost-response=1&large=1');await training.getByRole('button',{name:'Preview Return +1 Conditioning',exact:true}).click();await training.getByRole('button',{name:'Start training',exact:true}).click()
   const context=training.getByRole('combobox',{name:'Training context',exact:true});await context.focus();await context.press('Escape');await training.getByRole('button',{name:'Keep training',exact:true}).click();await expect(context).toHaveValue('partner');await expect(context).toBeFocused();expect(await training.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true)
-  await training.getByRole('combobox',{name:'Self-rated proof (0–5)',exact:true}).selectOption('2');await training.getByRole('button',{name:'Save completed session',exact:true}).click();await expect(training.getByRole('button',{name:'Check whether this session saved',exact:true})).toBeVisible();await expect(context).toBeDisabled();await expect(context).toHaveValue('partner');await context.scrollIntoViewIfNeeded();await page.screenshot({path:info.outputPath('partner-context-small-phone.png')})
+  await training.getByRole('combobox',{name:'Self-rated proof (0–5)',exact:true}).selectOption('2');await training.getByRole('button',{name:'Save completed session',exact:true}).click();await expect(training.getByRole('button',{name:'Check whether this session saved',exact:true})).toBeVisible();await expect(context).toBeDisabled();await expect(context).toHaveValue('partner');await expect(async()=>{
+   await context.scrollIntoViewIfNeeded({timeout:1500})
+   await expect(context).toBeInViewport({timeout:1000})
+   await expect(context).toHaveValue('partner')
+  }).toPass({timeout:5000})
+  await page.screenshot({path:info.outputPath('partner-context-small-phone.png')})
   await training.getByRole('button',{name:'Check whether this session saved',exact:true}).click();await expect(training.locator('.training-history-latest')).toContainText('With a partner');expect(await writes(page)).toHaveLength(1)
  })
 })
