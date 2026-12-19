@@ -31,7 +31,15 @@ export async function loadPlayerPractices(service:SupabaseClient,owner:string,sc
  if(invites.error||!Array.isArray(invites.data)||invites.data.length!==ids.length||new Set(invites.data.map(p=>p.event_id)).size!==ids.length||invites.data.some(i=>!ids.includes(i.event_id)||i.created_by_user_id!==rows.find(e=>e.id===i.event_id)?.created_by_user_id||(i.capacity!==null&&(!Number.isInteger(i.capacity)||i.capacity<1||i.capacity>100))||!mine.some(p=>p.event_id===i.event_id&&p.invite_id===i.id)))return {ok:false as const,status:503}
  const roster=await service.from('captain_practice_invitees').select('id,event_id,invite_id,response_status,responded_at,captain_confirmed_at,updated_at').in('invite_id',invites.data.map(i=>i.id)).in('event_id',ids).limit(2001)
  if(roster.error||!Array.isArray(roster.data)||roster.data.length>2000||new Set(roster.data.map(p=>p.id)).size!==roster.data.length||roster.data.some(p=>!practiceId(p.id)||!invites.data.some(i=>i.id===p.invite_id&&i.event_id===p.event_id)||!['in','out','maybe','unanswered'].includes(p.response_status)||!practiceStamp(p.updated_at)||(p.responded_at!==null&&!practiceStamp(p.responded_at))||(p.captain_confirmed_at!==null&&!practiceStamp(p.captain_confirmed_at))))return {ok:false as const,status:503}
- const courts=privateTeamRoomId(scope.leagueName)?await service.rpc('my_practice_courts',{p_owner:owner,p_events:ids}):null
+ // Read only this owner's attendance marks. A missing mark is never an absence.
+ const [courts,marks]=privateTeamRoomId(scope.leagueName)?await Promise.all([
+  service.rpc('my_practice_courts',{p_owner:owner,p_events:ids}),
+  service.from('native_practice_attendance').select('invitee_id,present').in('invitee_id',mine.map(row=>row.id)).limit(mine.length)
+ ]):[null,null]
+ const attendance=new Map<string,boolean>()
+ if(!marks?.error&&Array.isArray(marks?.data))for(const mark of marks.data){
+  if(typeof mark.present==='boolean')attendance.set(mark.invitee_id,mark.present)
+ }
  const practices:PlayerPractice[]=[]
  for(const e of rows.filter(e=>ids.includes(e.id))){if(!practiceId(e.id)||e.event_type!=='captain_practice'||e.metadata?.teamName!==scope.teamName||e.metadata?.leagueName!==scope.leagueName||e.metadata?.flight!==scope.flight||id&&e.id!==id||!['proposed','confirmed','completed','cancelled'].includes(e.status)||!practiceStamp(e.updated_at)||!str(e.title,300,false)||!/^\d{4}-\d{2}-\d{2}$/.test(e.scheduled_date)||!Number.isFinite(Date.parse(e.scheduled_date))||new Date(e.scheduled_date).toISOString().slice(0,10)!==e.scheduled_date||!str(e.scheduled_time??'',80)||!str(e.facility??'',300)||!str(e.metadata?.practiceNotes??'',3000)||!str(e.metadata?.practiceEndTime??'',80))return {ok:false as const,status:503}
  const inv=invites.data.find(i=>i.event_id===e.id)!,self=mine.find(p=>p.event_id===e.id)!,people=roster.data.filter(p=>p.event_id===e.id);if(people.length>250||(!str(self.note,300)||!str(self.player_name,300,false)))return {ok:false as const,status:503}
@@ -42,7 +50,7 @@ export async function loadPlayerPractices(service:SupabaseClient,owner:string,sc
  const results=seats.filter(s=>s.live?.finished&&Number.isInteger(s.won)&&Number.isInteger(s.lost))
   .map(s=>({round:s.round_no,court:s.court,won:s.won,lost:s.lost}))
  // Names, profile identifiers, phone contacts and bearer tokens from other invitees never leave the server.
- practices.push({id:e.id,...(e.metadata?.nativeSeriesDate===true&&privateTeamRoomId(scope.leagueName)?{seriesDate:true}:{}),title:e.title,date:e.scheduled_date,time:e.scheduled_time||'',endTime:e.metadata?.practiceEndTime||'',facility:e.facility||'',focus:e.metadata?.practiceNotes||'',status:e.status,updatedAt:e.updated_at,capacity:inv.capacity,inCount:assigned.filter(p=>p.displayStatus==='in').length,waitlistCount:assigned.filter(p=>p.displayStatus==='waitlist').length,mine:{...(results.length?{results}:{}),...(rounds.length?{...(seats[0]?.live?{live:seats[0].live}:{}),...rounds[0],...(rounds.length>1?{rounds}:{})}:{}),id:self.id,name:self.player_name,response:person.response_status,displayStatus:person.displayStatus,note:self.note,confirmedAt:person.captain_confirmed_at,updatedAt:person.updated_at}})
+ practices.push({id:e.id,...(e.metadata?.nativeSeriesDate===true&&privateTeamRoomId(scope.leagueName)?{seriesDate:true}:{}),title:e.title,date:e.scheduled_date,time:e.scheduled_time||'',endTime:e.metadata?.practiceEndTime||'',facility:e.facility||'',focus:e.metadata?.practiceNotes||'',status:e.status,updatedAt:e.updated_at,capacity:inv.capacity,inCount:assigned.filter(p=>p.displayStatus==='in').length,waitlistCount:assigned.filter(p=>p.displayStatus==='waitlist').length,mine:{...(e.status!=='cancelled'&&attendance.has(self.id)?{attended:attendance.get(self.id)}:{}),...(results.length?{results}:{}),...(rounds.length?{...(seats[0]?.live?{live:seats[0].live}:{}),...rounds[0],...(rounds.length>1?{rounds}:{})}:{}),id:self.id,name:self.player_name,response:person.response_status,displayStatus:person.displayStatus,note:self.note,confirmedAt:person.captain_confirmed_at,updatedAt:person.updated_at}})
  }
  return {ok:true as const,status:200,owner,scope,more:result.data.length>40,practices}
 }
