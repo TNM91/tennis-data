@@ -18,7 +18,8 @@ export function bindPracticeClock(root:HTMLElement){
  if(!clock)return ()=>{}
  const deadline=Number(clock.dataset.roundEnd)
  function tick(){
-  if(!clock?.isConnected||document.hidden)return
+  if(!clock?.isConnected){window.clearInterval(timer);return}
+  if(document.hidden)return
   const remaining=deadline-Date.now()
   clock.textContent=remainingLabel(remaining)
   if(remaining<=0){

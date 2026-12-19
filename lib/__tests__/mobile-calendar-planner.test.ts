@@ -1,11 +1,18 @@
 import {describe,it,expect} from 'vitest'
 import type {CalendarOccurrence} from '../../mobile/src/calendar-data'
-import {scheduleSummary,withCalendarAlerts} from '../../mobile/src/calendar-planner'
+import {calendarCountdown,scheduleSummary,withCalendarAlerts} from '../../mobile/src/calendar-planner'
 
 function match(key:string,time:string,extra:Partial<CalendarOccurrence>={}):CalendarOccurrence{
  return {key,id:key,source:'team',date:'2026-12-18',kind:'match',time,title:key,location:'',detail:'',readiness:'Scheduled',recurring:false,timeZone:'America/Chicago',...extra}
 }
 describe('Tennis schedule',()=>{
+ it('counts down to the venue start, skipping proposals, waitlists and unknown times',()=>{
+  const now=new Date('2026-12-18T22:35:00Z')
+  expect(calendarCountdown(match('a','17:00'),now)).toBe('In 25m')
+  expect(calendarCountdown(match('a','17:00',{timeZone:'America/New_York'}),now)).toBe('')
+  for(const readiness of ['Out','Waitlist','Proposed'])expect(calendarCountdown(match('b','17:00',{readiness}),now)).toBe('')
+  expect(calendarCountdown(match('c',''),now)).toBe('')
+ })
  it('compares real start instants, respects the end boundary and ignores declined dates',()=>{
   const {conflicts,play}=scheduleSummary([
    match('a','17:00',{endTime:'18:00'}),match('b','18:15',{timeZone:'America/New_York'}),

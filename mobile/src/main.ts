@@ -34,6 +34,8 @@ import {mountBiometricSignIn} from './biometric-sign-in'
 import {showGuestExplore} from './guest-explore'
 import {welcomeHtml,signInHtml} from './welcome-view'
 import type {TeamChatDestination} from './team-room-data'
+import {openCoverReply} from './practice-cover'
+import {openCaptainPractices} from './captain-practices-view'
 import {openPlayerPractices} from './player-practices-view'
 import {nativeActionIcon} from './native-action-icons'
 import websiteUi from '../generated/website-ui.json'
@@ -507,6 +509,11 @@ function launchUpdates(trigger:HTMLElement){
   if(action.kind==='tournament-schedule'){
    return openTournamentEntry(client,owner,active,action.parent,action.division,()=>{},undefined,button,
     {backLabel:'Back to updates',receiptId:action.receiptId,matchId:action.matchId})
+  }
+  if(action.kind==='practice-cover')return openCoverReply(client,owner,active,action.eventId,action.offerId,action.captain)
+  if(action.kind==='captain-practice'){
+   button.focus({preventScroll:true})
+   return openCaptainPractices(client,owner,action.scope,active,'Back to updates',undefined,action.eventId)
   }
   if(action.kind==='practice-reminder'){
    button.focus({preventScroll:true})

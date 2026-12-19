@@ -6504,3 +6504,74 @@ dialog.practice-season details[open]>summary::after{content:'−'}
 .practice-season form{display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
 .practice-season form input{width:100%;min-width:0;box-sizing:border-box}
 .practice-season .recap-stats{margin-inline:-8px;font-size:.7rem}
+
+.native-calendar-screen .cal-start-strip{display:flex;align-items:center;gap:6px 12px;flex-wrap:wrap;justify-content:flex-end;min-width:0;font-size:.85rem;font-weight:700;color:#ffd496}
+.native-calendar-screen .cal-start-strip span{display:inline;color:#ffd496;flex:auto;text-align:right}
+.native-calendar-screen .cal-start-strip strong{color:var(--premium-lime);font-size:.89rem;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+dialog.practice-courts .court-readiness{margin:12px 0;padding:14px;background:linear-gradient(122deg,#142f57,#091c32);border:1px solid #395a83;border-radius:18px;overflow-wrap:anywhere}
+.court-readiness .court-check-title,.court-readiness small{color:#b8cee8;font-size:.83rem}
+.court-readiness .court-check-title{font-weight:750;letter-spacing:.02em}
+.court-readiness [data-state]{display:grid;gap:3px;padding-inline-start:10px;border-inline-start:3px solid #80cdf8;margin-block:10px}
+.court-readiness [data-state=short]{border-color:#ffc988}
+.court-readiness [data-state=ready]{border-color:var(--premium-lime)}
+dialog.practice-courts .court-readiness button{margin:8px 0 0;width:100%;min-height:44px}
+.native-calendar-screen .cal-hero [data-featured-map]{margin-block-start:8px;width:100%;min-height:44px}
+
+.court-readiness [data-arrival-check][hidden],.court-readiness [data-cover][hidden],.court-readiness [data-cover-result][hidden]{display:none}
+.court-readiness .practice-cover{white-space:normal;border-top:1px solid #416083;margin-top:12px;padding-top:12px;line-height:1.4}
+.court-readiness .practice-cover>strong{color:var(--premium-lime);font-size:.88rem}
+.court-readiness .practice-cover [role=list]{display:grid;margin:5px 0;padding:0;min-height:0;height:auto}
+.court-readiness .practice-cover [role=listitem]{margin:0;min-height:0;height:auto;padding:6px 0;display:grid;gap:2px}
+.court-readiness .practice-cover .cover-reason{font-size:.76rem;color:#91d7ff;font-weight:700;letter-spacing:.02em}
+.court-readiness .practice-cover [role=listitem]+[role=listitem]{border-top:1px solid #375474;margin-top:4px;padding-top:10px}
+.court-readiness .practice-cover>small{display:block;margin-top:5px}
+
+.practice-editor-dialog .rainout-tools{margin:12px 0;padding:0 14px;border-radius:18px;border:1px solid #41628b;background:linear-gradient(120deg,#173560,#091e36);overflow-wrap:anywhere}
+.practice-editor-dialog .rainout-tools summary{cursor:pointer;padding:14px 0;font-size:.95rem;font-weight:700;color:#f4f9ff}
+.practice-editor-dialog .rainout-tools strong{display:block;color:#a1d9ff;font-size:.82rem;margin:6px 0}
+.rainout-options{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,118px),1fr));gap:6px;margin-bottom:10px}
+.practice-editor-dialog .rainout-tools button{padding:9px 6px;min-height:44px;width:100%;margin:0;font-size:.87rem;white-space:normal}
+.practice-editor-dialog .rainout-tools>button{margin:8px 0 0}
+.practice-editor-dialog .rainout-tools small{display:block;font-size:.78rem;line-height:1.4;color:#c0d3eb}
+.practice-editor-dialog .rainout-tools>small:last-child{margin:6px 0 12px}
+.practice-editor-dialog .rainout-warning{color:#ffd496;font-size:.86rem}
+.practice-editor-dialog .rainout-warning:empty{display:none}
+.practice-editor-dialog .rainout-options button[aria-pressed=true]{background:linear-gradient(120deg,#234c8c,#132f56);border-color:#82ceff;box-shadow:inset 3px 0 #82ceff}
+.practice-editor-dialog [data-weather-note][aria-pressed=true]{border-color:var(--premium-lime);color:var(--premium-lime)}
+
+.native-calendar-screen .practice-arrival{display:grid;gap:8px;padding:14px;margin:12px 0;background:linear-gradient(125deg,#153459,#0b2039);border:1px solid #41648d;border-radius:18px}
+.native-calendar-screen .practice-arrival>.cal-arrival-actions{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,108px),1fr));gap:8px}
+.native-calendar-screen .practice-arrival button{margin:0;padding:10px 6px;min-height:46px;white-space:normal;line-height:1.25}
+.native-calendar-screen .practice-arrival button[aria-pressed=true]{opacity:1;border-color:var(--premium-lime);color:var(--premium-lime)}
+.native-calendar-screen .practice-arrival :is(p,small){margin:0;color:#bdd1ea;font-size:.85rem;line-height:1.4}
+dialog.practice-roll .court-readiness .reported-arrival,dialog.practice-roll [data-players] small.reported-arrival{color:#89d7ff;font-weight:650}
+
+.court-readiness .practice-cover .cover-status{font-size:.94rem;font-weight:700;margin:0 0 8px;color:#a6deff}
+.court-readiness .practice-cover [data-offer-cover]{white-space:normal;overflow-wrap:anywhere}
+
+.native-calendar-screen .cal-captain-ready{display:grid;gap:10px;margin:12px 0;padding:12px 14px 14px;background:linear-gradient(125deg,#153459,#0b2039);border:1px solid #41648d;border-radius:18px}
+.native-calendar-screen .cal-captain-ready .cal-ready-head{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap}
+.native-calendar-screen .cal-captain-ready button{margin:0;min-height:44px}
+.native-calendar-screen .cal-captain-ready [data-ready-refresh]{width:auto;background:none;border:none;box-shadow:none;padding:6px;color:#a6deff;font-size:.86rem}
+.native-calendar-screen .cal-captain-ready [hidden]{display:none}
+.cal-captain-ready .cal-ready-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));text-align:center;color:#bdd1ea;font-size:.8rem;gap:4px}
+.cal-ready-metrics span+span{border-left:1px solid #456380}
+.cal-ready-metrics b{display:block;color:white;font-size:1.2rem;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.native-calendar-screen .cal-captain-ready p{margin:12px 0 0;font-size:.86rem;line-height:1.4;color:#a6deff}
+.native-calendar-screen .cal-captain-ready p[data-short=true]{color:#ffcf91}
+
+.native-calendar-screen .cal-captain-ready [data-ready-counts] small{color:#bdd1ea;font-size:.81rem;line-height:1.4}
+.native-calendar-screen .cal-captain-ready [data-ready-counts] p{font-weight:700}
+
+.native-calendar-screen .practice-arrival .cal-player-seat{border:0;border-radius:0;box-shadow:none;background:none;border-bottom:1px solid #41648d;padding:0 0 12px;margin:0 0 4px;overflow-wrap:anywhere}
+.native-calendar-screen .cal-player-seat .cal-seat-heading{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;color:#99d9ff;font-size:.82rem;font-weight:700}
+.native-calendar-screen .practice-arrival .cal-seat-heading button{width:auto;min-height:44px;font-size:.82rem;padding:6px 10px}
+.native-calendar-screen .cal-player-seat>strong{display:block;font-size:1.65rem;letter-spacing:-.03em}
+.native-calendar-screen .practice-arrival .cal-player-seat p{font-size:1rem;color:white;margin:3px 0 8px}
+.native-calendar-screen .cal-player-seat summary{padding:12px 0 6px;min-height:44px;color:#a6deff;font-size:.9rem;font-weight:650}
+.native-calendar-screen .cal-player-seat ol{list-style:none;margin:0;padding:0}
+.native-calendar-screen .cal-player-seat li{display:grid;gap:2px;padding:9px 0;border-top:1px solid #355679;font-size:.9rem}
+.native-calendar-screen .cal-player-seat li[aria-current] span{color:var(--premium-lime);font-weight:700}
+
+.native-calendar-screen .cal-player-seat .cal-seat-time{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;border-block:1px solid #79baff40;color:#c1f653;padding:8px 0;font-weight:700}
+.native-calendar-screen .cal-seat-time b{font-size:2rem;line-height:1.1;font-variant-numeric:tabular-nums;color:#fff}

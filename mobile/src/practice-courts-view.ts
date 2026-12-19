@@ -1,3 +1,5 @@
+import {coverList,coverRequest,type CoverOffer} from './practice-cover'
+import {arrivalMarks,courtReadiness,practiceCover} from './practice-readiness'
 import {recapText,type RecapSource} from '../../lib/practice-recap-card'
 import {practiceCard} from './practice-recap-card'
 import {recap,gameEditor,type Results,type ScoreEdit} from './practice-results'
@@ -8,7 +10,7 @@ import {CapacitorHttp} from '@capacitor/core'
 import {formatCaptainPracticeDate,formatCaptainPracticeTime} from '../../lib/captain-practice-invite'
 import {practiceId} from '../../lib/native-player-practice-contract'
 import {html} from './html'
-import type {NativePractice} from './captain-practices-data'
+import {loadPractices,type NativePractice} from './captain-practices-data'
 import type {TeamScope} from './team-room-data'
 
 type Person={id:string;name:string}
@@ -65,6 +67,8 @@ export function openPracticeCourts(client:SupabaseClient,owner:string,scope:Team
  let stopClock=()=>{}
  let players:Person[]=[],courts:Court[]=[]
  let rounds:Court[][]=[],count=1,swapRound=0,prior=''
+ let reports=new Map<string,string>()
+ let arrivals:ReturnType<typeof arrivalMarks>|undefined,checkedAt=''
  const signature=()=>JSON.stringify([courts,count,Array.from(ratings)])
  const ratings=new Map<string,string>()
  const active=()=>!closed&&current()
@@ -86,6 +90,7 @@ export function openPracticeCourts(client:SupabaseClient,owner:string,scope:Team
    if(res.status===409){notice='Practice details or timer changed. Reopen practice courts to refresh.';snapshot='';review=false;return}
    const body=res.data,r=body?.result
    if(res.status!==200||body?.ok!==true||body.owner!==owner||body.eventId!==p.id||!r)throw Error()
+   arrivals=undefined
    if(action==='share'){
     if(!practiceId(r.posted))throw Error()
     posted=r.posted;notice='';return
@@ -134,6 +139,16 @@ export function openPracticeCourts(client:SupabaseClient,owner:string,scope:Team
  function render(){
   stopClock()
   const editing=!archive&&!live&&!busy&&!review&&!done&&snapshot&&courts.length
+  const checkRound=live?.round??1
+  const checkCourts=live?rounds[checkRound-1]:courts
+  const readyPanel=today&&!busy&&snapshot&&!archive&&!game&&!ending&&!live?.finished&&checkCourts?.length?
+   `<section class="court-readiness" aria-label="Court readiness">
+    <div class="court-check-title">Round ${checkRound} &middot; Attendance</div>
+    <div role="status" data-arrivals></div>
+    <div class="practice-cover" data-cover-result role="status" hidden></div>
+    <button type="button" data-cover hidden>Find cover</button>
+    <button class="secondary" data-arrival-check>${arrivals?'Refresh attendance':'Check attendance'}</button>
+   </section>`:''
   const scroll=dialog.scrollTop
   const editor=game&&rounds[game.round-1]?.find(c=>c.number===game?.court)
   const summary=live&&results&&!ending&&rounds.length?recap(rounds.slice(0,live.round),results,live.finished):''
@@ -141,6 +156,7 @@ export function openPracticeCourts(client:SupabaseClient,owner:string,scope:Team
    <h1 tabindex="-1">${done?'Courts shared':review?'Review courts':'Practice courts'}</h1>
    <p>${html(scope.teamName)} · ${html(p.facility||'Location TBD')}</p>
    <p role="status">${html(busy?(review?'Sharing courts…':'Checking sign-ups…'):notice)}</p>
+   ${readyPanel}
    ${!busy&&snapshot&&archive&&!live&&results?recap([],results,true):!busy&&snapshot&&live?editor&&game?gameEditor(editor,game.round,results?.scores[game.round+'-'+game.court]):captainLive(live,rounds,ending)+sharePanel()+summary:!busy&&snapshot&&courts.length?`<p>${players.length} in · ${courts.length} ${courts.length===1?'court':'courts'} · Waitlist excluded</p>
     ${today&&done?'<button data-reopen>Open live practice</button>':today&&shared&&editing&&signature()===prior?`<section class="round-live">
      <label>Minutes per round<select data-minutes>${[5,10,15,20,25,30,45,60].map(m=>'<option '+(m===15?'selected':'')+'>'+m+'</option>').join('')}</select></label>
@@ -164,6 +180,82 @@ export function openPracticeCourts(client:SupabaseClient,owner:string,scope:Team
     ${editing?'':roundPreview(rounds,review,swapRound)}
     ${done||swapRound?'':`<button data-publish>${review?count>1?'Share '+count+' rounds':'Share courts':'Review & share'}</button>`}`:''}
    <button class="secondary" data-back ${busy?'disabled':''}>${!game&&posted&&onPosted?'View in chat':game?'Cancel':swapRound?'Back to review':review?'Edit courts':'Back to practice'}</button>`
+  const status=dialog.querySelector<HTMLElement>('[data-arrivals]')
+  const check=dialog.querySelector<HTMLButtonElement>('[data-arrival-check]')
+  const cover=dialog.querySelector<HTMLButtonElement>('[data-cover]')
+  const suggestion=dialog.querySelector<HTMLElement>('[data-cover-result]')
+  let roster:NativePractice['roster']|undefined
+  let offers:CoverOffer[]|undefined
+  const savedCourts=()=>shared&&(!!live||signature()===prior)
+  const coverIntent={round:checkRound,stamp:p.updatedAt}
+  const paintArrivals=()=>{
+   if(cover&&suggestion&&arrivals){
+    cover.hidden=!checkCourts.some(c=>c.players.some(x=>arrivals?.get(x.id)===false))
+    if(check)check.hidden=!!roster&&!cover.hidden
+    cover.textContent=roster?'Refresh cover':'Find cover'
+    suggestion.hidden=!roster
+    if(roster){
+     suggestion.innerHTML=practiceCover(checkCourts,arrivals,roster,reports,savedCourts()?offers:undefined)
+     const offer=suggestion.querySelector<HTMLButtonElement>('[data-offer-cover]')
+     if(offer)offer.onclick=async()=>{
+      if(!active()||!savedCourts()||offer.disabled||cover.disabled)return
+      const {reserve,absent,court}=offer.dataset
+      offer.disabled=cover.disabled=true
+      offer.textContent='Sending…'
+      offers=undefined
+      try{
+       const result=await coverRequest(client,owner,()=>active()&&cover.isConnected,p.id,{...coverIntent,action:'offer',reserve,absent,court:Number(court)})
+       offers=coverList(result)
+       if(active()&&cover.isConnected)paintArrivals()
+      }catch{
+       if(active()&&cover.isConnected)suggestion.textContent='Offer not confirmed. Refresh cover before trying again.'
+      }finally{cover.disabled=false}
+     }
+    }
+   }
+   if(status&&arrivals)status.innerHTML='<small>Checked '+html(checkedAt)+'</small>'+courtReadiness(checkCourts,arrivals,reports)
+  }
+  paintArrivals()
+  const readAttendance=async(findCover:boolean)=>{
+   if(!check||!status||!cover||!suggestion)return
+   if(!active()||check.disabled)return
+   check.disabled=true;cover.disabled=true;arrivals=undefined;roster=undefined;suggestion.hidden=true
+   status.textContent=findCover?'Checking the waitlist and attendance…':'Checking attendance…'
+   try{
+    const session=await client.auth.getSession()
+    if(!active()||!check.isConnected||session.error||session.data.session?.user.id!==owner)throw Error()
+    const response=await CapacitorHttp.request({
+     method:'GET',url:'https://www.tenaceiq.com/api/mobile/captain/practices/attendance?'+new URLSearchParams({team:scope.teamName,league:scope.leagueName,flight:scope.flight,eventId:p.id,stamp:p.updatedAt,arrivals:'1'}),
+     headers:{Authorization:'Bearer '+session.data.session.access_token,'Cache-Control':'no-store'},
+     webFetchExtra:{cache:'no-store'},disableRedirects:true,responseType:'json',connectTimeout:12000,readTimeout:30000
+    })
+    const after=await client.auth.getSession()
+    if(!active()||!check.isConnected)return
+    const data=response.data
+    if(after.error||after.data.session?.user.id!==owner||response.status!==200||data?.ok!==true||data.owner!==owner||data.eventId!==p.id)throw Error()
+    const fresh=arrivalMarks(data.marks,checkCourts.flatMap(c=>c.players.map(x=>x.id)))
+    if(findCover){
+     const latest=await loadPractices(client,owner,()=>active()&&check.isConnected,scope,undefined,p.id)
+     if(!active()||!check.isConnected)return
+     const practice=latest.practices.find(x=>x.id===p.id)
+     if(!practice||practice.inviteId!==p.inviteId||practice.updatedAt!==p.updatedAt||
+        practice.status==='cancelled'||practice.status==='completed')throw Error()
+     offers=savedCourts()?coverList(await coverRequest(client,owner,()=>active()&&check.isConnected,p.id,{...coverIntent,action:'list'})):undefined
+     if(!active()||!check.isConnected)return
+     roster=practice.roster
+    }
+    reports=new Map(data.marks.map((m:{id:string;arrival:string})=>[m.id,m.arrival]))
+    arrivals=fresh
+    checkedAt=new Date().toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})
+    paintArrivals();check.textContent='Refresh attendance'
+   }catch{
+    check.hidden=false;cover.hidden=true
+    status.textContent='Attendance unavailable. Reopen practice to refresh the roster.'
+   }
+   finally{check.disabled=false;cover.disabled=false}
+  }
+  if(check)check.onclick=()=>void readAttendance(false)
+  if(cover)cover.onclick=()=>void readAttendance(true)
   dialog.querySelectorAll<HTMLInputElement>('[data-include]').forEach(box=>box.onchange=()=>{
    if(!source)return
    options[box.dataset.include==='scores'?'scores':'attendance']=box.checked
@@ -203,7 +295,7 @@ export function openPracticeCourts(client:SupabaseClient,owner:string,scope:Team
   dialog.querySelector('[data-end-live]')?.addEventListener('click',()=>{ending=true;render()})
   dialog.querySelector('[data-end-cancel]')?.addEventListener('click',()=>{ending=false;render()})
   dialog.querySelector('[data-back]')?.addEventListener('click',back)
-  dialog.querySelectorAll<HTMLInputElement>('[data-number]').forEach(el=>el.oninput=()=>{courts[Number(el.dataset.number)].number=/^[1-9]\d{0,2}$/.test(el.value)?Number(el.value):0})
+  dialog.querySelectorAll<HTMLInputElement>('[data-number]').forEach(el=>el.oninput=()=>{courts[Number(el.dataset.number)].number=/^[1-9]\d{0,2}$/.test(el.value)?Number(el.value):0;paintArrivals()})
   dialog.querySelectorAll<HTMLInputElement>('[data-score]').forEach(el=>el.oninput=()=>ratings.set(el.dataset.score!,el.value))
   dialog.querySelectorAll<HTMLButtonElement>('[data-mode]').forEach(el=>el.onclick=()=>{
    if(singles===(el.dataset.mode==='1'))return

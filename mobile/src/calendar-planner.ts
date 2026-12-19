@@ -46,3 +46,16 @@ export function withCalendarAlerts(file:string,minutes:string){
   ].join('\r\n')
  })
 }
+
+export function calendarCountdown(event:CalendarOccurrence,now:Date){
+ if(!event.time||!playing(event)||event.readiness==='Proposed')return ''
+ const time=event.time.slice(0,5)
+ const start=event.chatHit?Date.parse(event.chatHit.startsAt):event.timeZone
+  ?eventCalendarStart(event.date,time,event.timeZone)?.getTime():Date.parse(event.date+'T'+time)
+ if(start==null||!Number.isFinite(start))return ''
+ const minutes=Math.ceil((start-now.getTime())/60000)
+ if(minutes<0||minutes>=1440)return ''
+ if(!minutes)return 'Starting now'
+ const hours=Math.floor(minutes/60),rest=minutes%60
+ return 'In '+[hours?hours+'h':'',rest?rest+'m':''].filter(Boolean).join(' ')
+}

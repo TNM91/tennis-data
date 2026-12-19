@@ -1,4 +1,7 @@
-import {withCalendarAlerts,scheduleSummary,scheduleType,scheduleTypes} from './calendar-planner'
+import {captainReadinessPanel,bindCaptainReadiness} from './calendar-practice-readiness'
+import {openCaptainPractices} from './captain-practices-view'
+import {bindPracticeArrival,practiceArrivalPanel} from './practice-arrival'
+import {calendarCountdown,withCalendarAlerts,scheduleSummary,scheduleType,scheduleTypes} from './calendar-planner'
 import {Clipboard} from '@capacitor/clipboard'
 import {Share} from '@capacitor/share'
 import type {SupabaseClient} from '@supabase/supabase-js'
@@ -86,7 +89,7 @@ export function openCalendar(client:SupabaseClient,owner:string,current:()=>bool
  let practiceLookupFailed=false
  let failedRefresh:RefreshContext|null=null
  let filter:CalendarFilter=tournamentShortcut?'competition':typeof initial==='string'?initial:highlight?.filter??'all'
- let practiceView:ReturnType<typeof openPlayerPractices>|null=null
+ let practiceView:ReturnType<typeof openPlayerPractices>|ReturnType<typeof openCaptainPractices>|null=null
  let teamMatchView:ReturnType<typeof openTeamNextMatch>|null=null
  let competitionView:ReturnType<typeof openCompetitions>|null=null
  let practiceDrillView:ReturnType<OpenCalendarPractice>|null=null
@@ -191,6 +194,8 @@ export function openCalendar(client:SupabaseClient,owner:string,current:()=>bool
  const dispose=()=>{
   if(disposed)return
   disposed=true
+  window.clearInterval(agendaClock)
+  document.removeEventListener('visibilitychange',tickAgenda)
   window.removeEventListener(CALENDAR_WEEKLY_REP_CHANGED,updatePracticeStatus)
   practiceView?.dispose()
   practiceView=null
@@ -590,6 +595,10 @@ export function openCalendar(client:SupabaseClient,owner:string,current:()=>bool
   if(filter==='hitting-plans')return `${list.length} ${list.length===1?'plan':'plans'}`
   return list.length+' '+(query.trim()?'matching ':'')+(list.length===1?'date':'dates')
  }
+ const featuredClub=(event:CalendarOccurrence)=>event.chatHit?listedHittingClub(event.chatHit.clubId)
+  :event.hittingPlan?hittingPlanConfirmed(event)&&hittingPlanCourt(event)
+  :event.practiceFocus||event.teamStatus==='confirmed'&&event.kind==='practice'&&event.readiness.startsWith('In')
+   ?practiceCourtFromLocation(event.location)?.club:undefined
  const agendaHighlight=(list:CalendarOccurrence[],now=new Date())=>{
   const today=localCalendarDate(now)
   const snapshot=calendar
@@ -605,7 +614,12 @@ export function openCalendar(client:SupabaseClient,owner:string,current:()=>bool
   const details=`<button type="button" class="secondary" data-cal-open-event="${html(event.key)}" aria-describedby="cal-highlight-title${replyStatus?' cal-highlight-reply':''}">${invite?'Review RSVP':'Open event'}</button>`
   const scheduled=Boolean(openPractice&&canOpenPractice(event))
   const actions=scheduled?`<div class="cal-featured-practice">${practiceButton(event,'cal-highlight-title')}${details}</div>`:details
-  return top+`<h2 id="cal-highlight-title">${html(event.title)}</h2>${dateAndTime?'<p>'+html(dateAndTime)+'</p>':''}${event.location?'<p>'+html(event.location)+'</p>':''}${replyStatus}${scheduled?practiceStatus(event.id):''}${actions}`
+  const maps=featuredClub(event)?`<button type="button" class="secondary" data-featured-map="${html(event.key)}" aria-haspopup="dialog">Directions</button>`:''
+  const countdown=calendarCountdown(event,now)
+  const clash=fullSummary().conflicts.has(event.key)
+  const timing=countdown||clash?`<div class="cal-start-strip">${countdown?'<strong>'+countdown+'</strong>':''}${clash?'<span>Schedule overlap</span>':''}</div>`:''
+  const heading=timing?`<div class="cal-hero-top"><small class="stat-eyebrow">${eyebrow}</small>${timing}</div>`:top
+  return heading+`<h2 id="cal-highlight-title">${html(event.title)}</h2>${dateAndTime?'<p>'+html(dateAndTime)+'</p>':''}${event.location?'<p>'+html(event.location)+'</p>':''}${replyStatus}${scheduled?practiceStatus(event.id):''}${actions}${maps}`
  }
  const agendaRows=(list=visible())=>{
   if(!calendar)return '<p>'+(!busy?'Your dates are unavailable. Retry to check the calendar.':'Loading dates…')+'</p>'
@@ -747,7 +761,10 @@ export function openCalendar(client:SupabaseClient,owner:string,current:()=>bool
    const team=selectedTeamMatch()
    if(team)return `<section class="cal-panel cal-event-panel"><h2 tabindex="-1">Team match</h2>${details(selected,'Time to be confirmed',Boolean(venueHref()),nextMatchTime(team.match))}<button type="button" data-cal-team-match ${busy?'disabled':''}>Open match & availability</button><button type="button" class="secondary" data-cal-lineup ${busy?'disabled':''}>View lineup &amp; court</button>${openTeamChat?'<button type="button" class="secondary" data-cal-team-chat>Team chat</button>':''}<button class="secondary" data-cal-agenda ${busy?'disabled':''}>Back to calendar</button></section>`
    const closed=selected.teamStatus==='cancelled'||selected.teamStatus==='completed'
-   return `<section class="cal-panel cal-event-panel"><h2 tabindex="-1">Team practice</h2>${details(selected,'Time to be confirmed')}<p class="cal-event-readiness">${html(selected.readiness)}</p><p>${closed?'See the saved practice details and your reply.':'Open the practice to check the latest details and your place, then review your RSVP.'}</p><button data-cal-practice ${busy?'disabled':''}>${closed?'View practice':'Open practice & RSVP'}</button><button class="secondary" data-cal-agenda ${busy?'disabled':''}>Back to calendar</button></section>`
+   const teamPractice=calendar?.practices?.find(row=>row.id===selected?.id)
+   const captain=!busy&&firstPartyBuild?captainReadinessPanel(teamPractice):''
+   const checkIn=busy?'':practiceArrivalPanel(teamPractice)
+   return `<section class="cal-panel cal-event-panel"><h2 tabindex="-1">Team practice</h2>${details(selected,'Time to be confirmed')}<p class="cal-event-readiness">${html(selected.readiness)}</p>${captain}${checkIn||(closed?'<p>See the saved practice details and your reply.</p>':'<p>Open the practice to check the latest details and your place, then review your RSVP.</p>')}<button data-cal-practice ${busy?'disabled':''}>${closed?'View practice':'Open practice & RSVP'}</button><button class="secondary" data-cal-agenda ${busy?'disabled':''}>Back to calendar</button></section>`
   }
   if(panel==='respond'&&selected?.chatHit){
    const scorecard=openScorecard&&hittingPlanScorecardSeed(selected)
@@ -945,6 +962,13 @@ export function openCalendar(client:SupabaseClient,owner:string,current:()=>bool
   const highlight=dialog.querySelector<HTMLElement>('[data-cal-highlight]')
   if(highlight)highlight.onclick=event=>{
    if(!active()||busy||panel!=='agenda')return
+   const map=event.target instanceof Element?event.target.closest<HTMLButtonElement>('[data-featured-map]'):null
+   if(map){
+    const item=visible().find(e=>e.key===map.dataset.featuredMap)
+    const club=item&&featuredClub(item)
+    if(club&&!courtDirections?.isOpen())courtDirections=openCourtDirections(club,map,active)
+    return
+   }
    const button=event.target instanceof Element?event.target.closest<HTMLButtonElement>('[data-cal-open-event],[data-cal-open-rep]'):null
    if(button?.dataset.calOpenRep)openPracticeDrill(button)
    else if(button?.dataset.calOpenEvent)openAgendaEvent(button.dataset.calOpenEvent,'featured')
@@ -1019,11 +1043,21 @@ export function openCalendar(client:SupabaseClient,owner:string,current:()=>bool
   on('[data-cal-all]',()=>selectAgendaDay(''))
   const select=dialog.querySelector<HTMLSelectElement>('[data-cal-filter]');if(select){select.value=filter;select.onchange=()=>{filter=select.value as CalendarFilter;shown=100;paintAgenda()}}
   bindAgenda()
-  on('[data-cal-practice]',()=>{
+  const arrival=dialog.querySelector<HTMLElement>('.practice-arrival')
+  const practiceDate=calendar?.practices?.find(row=>row.id===selected?.id)
+  const captainPanel=dialog.querySelector<HTMLElement>('.cal-captain-ready')
+  if(captainPanel&&practiceDate)bindCaptainReadiness(captainPanel,practiceDate,client,owner,active,reload=>{
+   if(practiceView?.isOpen())return
+   practiceView=openCaptainPractices(client,owner,practiceDate.scope,active,'Back to calendar',undefined,practiceDate.id,reload)
+  })
+  if(arrival&&practiceDate)bindPracticeArrival(arrival,practiceDate,client,owner,active)
+  const showPractice=(reviewOut:boolean)=>{
    const p=calendar?.practices?.find(p=>p.id===selected?.id);if(!p||practiceView?.isOpen())return
    const context=focusFromEvent('team-practice:'+p.id)
-   practiceView=openPlayerPractices(client,owner,p.scope,active,(restore,replyAttempted)=>{practiceView=null;if(!active()||!restore)return;changed=changed||replyAttempted;selected=null;panel='agenda';void refresh(context)},'','Back to calendar',p.id)
-  })
+   practiceView=openPlayerPractices(client,owner,p.scope,active,(restore,replyAttempted)=>{practiceView=null;if(!active()||!restore)return;changed=changed||replyAttempted;selected=null;panel='agenda';void refresh(context)},'','Back to calendar',p.id,reviewOut)
+  }
+  on('[data-cal-practice]',()=>showPractice(false))
+  on('[data-review-out]',()=>showPractice(true))
   on('[data-cal-team-chat]',()=>{
    const team=selectedTeamMatch()
    if(team&&openTeamChat){dispose();openTeamChat(team.scope)}
@@ -1314,6 +1348,17 @@ export function openCalendar(client:SupabaseClient,owner:string,current:()=>bool
    })()
   })
  }
+ // Keep search, scroll position and keyboard focus intact during clock updates.
+ const tickAgenda=()=>{
+  if(document.hidden||!active()||panel!=='agenda'||busy||!calendar)return
+  const card=dialog.querySelector<HTMLElement>('[data-cal-highlight]')
+  if(!card||card.contains(document.activeElement))return
+  const updated=document.createElement('div')
+  updated.innerHTML=agendaHighlight(visible())
+  if(updated.innerHTML!==card.innerHTML)card.replaceChildren(...Array.from(updated.childNodes))
+ }
+ const agendaClock=window.setInterval(tickAgenda,30000)
+ document.addEventListener('visibilitychange',tickAgenda)
  window.addEventListener(CALENDAR_WEEKLY_REP_CHANGED,updatePracticeStatus)
  dialog.addEventListener('cancel',e=>{e.preventDefault();back()});document.body.append(dialog);dialog.showModal()
  if(practice)setDraft(undefined,'',practice.practiceTitle)

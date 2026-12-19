@@ -28,6 +28,7 @@ create function normalize_team_membership_text(text) returns text language sql i
 await sql(readFileSync('supabase/migrations/20261112000600_native_private_team_practice_roster.sql','utf8'))
 await sql(`create schema auth;create function auth.uid() returns uuid language sql as $$select '${player}'::uuid$$;
  create schema private;
+ create function private.mark_native_chat_hit_reminders_read(uuid[]) returns void language sql as $$select null::void$$;
  alter table captain_practice_invitees add column note text default '',add column updated_at timestamptz default now(),add column captain_confirmed_at timestamptz,add column captain_confirmed_by_user_id uuid;
  alter table internal_schedule_event_responses add column note text default '',add column updated_at timestamptz default now();
  alter table internal_conversation_participants add column muted boolean default false;
@@ -37,7 +38,7 @@ await sql(`create schema auth;create function auth.uid() returns uuid language s
  add column notification_type text,add column title text,add column body text,add column href text,
  add column conversation_id uuid,add column schedule_event_id uuid,add column read_at timestamptz,add column created_at timestamptz default now();
  create view native_first_party_updates as select id,recipient_profile_id,notification_type,title,body,href,conversation_id,schedule_event_id,read_at,created_at from internal_notifications where false;`)
-for(const file of ['20261112000700_native_practice_reminders','20261218000600_private_practice_attendance','20261218000800_private_practice_series','20261025000200_native_practice_reply','20261218000900_player_series_rsvp','20261218001000_practice_courts','20261218001100_practice_season'])await sql(readFileSync('supabase/migrations/'+file+'.sql','utf8').replace(/^\uFEFF/,''))
+for(const file of ['20261112000700_native_practice_reminders','20261218000600_private_practice_attendance','20261218000800_private_practice_series','20261025000200_native_practice_reply','20261218000900_player_series_rsvp','20261218001000_practice_courts','20261218001100_practice_season','20261219000100_practice_arrivals','20261219000200_practice_captain_alerts','20261219000300_practice_cover'])await sql(readFileSync('supabase/migrations/'+file+'.sql','utf8').replace(/^\uFEFF/,''))
 },30000)
 beforeEach(async()=>{await sql(`truncate profiles,team_profile_links,team_roster_members,internal_conversations,internal_conversation_participants,team_room_member_removals,internal_schedule_events,captain_practice_invites,captain_practice_invitees,internal_schedule_event_responses,internal_messages,internal_notifications cascade;
 insert into profiles(id,linked_player_id,message_search_enabled) values('${owner}',null,true),('${player}','${player}',true);
@@ -273,4 +274,175 @@ it('publishes only eligible practice courts, rejects stale edits and delivers pe
  await db.query("update captain_practice_invitees set response_status='out' where profile_id=$1",[player])
  expect(await mine()).toHaveLength(0)
  expect((await db.query("select * from native_first_party_updates")).rows).toHaveLength(0)
+})
+
+async function captainAlerts(key='practiceCaptain'){
+ await sql(`create or replace function auth.uid() returns uuid language sql as $$select '${owner}'::uuid$$`)
+ try{return (await db.query<{title:string;href:string}>("select title,href from native_first_party_updates where href like $1",['/team-room?'+key+'=%'])).rows}
+ finally{await sql(`create or replace function auth.uid() returns uuid language sql as $$select '${player}'::uuid$$`)}
+}
+it('alerts only the organizing captain when a confirmed place is released',async()=>{
+ const league=await setupPrivateTeam()
+ const preview=await call('preview',{league})
+ expect((await call('create',{league,roster:preview.roster})).ok).toBe(true)
+ await sql(`update internal_schedule_events set scheduled_date=current_date+2;
+ update captain_practice_invitees set response_status='in',responded_at=case when profile_id='${owner}' then now()-interval '1 hour' else now() end;
+ update captain_practice_invites set capacity=1;`)
+ const reply=(state:string)=>sql(`update captain_practice_invitees set response_status='${state}' where profile_id='${player}'`)
+ await reply('out')
+ expect(await captainAlerts()).toHaveLength(0)
+ await sql('update captain_practice_invites set capacity=2')
+ await reply('in')
+ await reply('out')
+ await reply('out')
+ const alerts=await captainAlerts()
+ const url=new URL(String(alerts[0]?.href),'https://www.tenaceiq.com')
+ expect(readPracticeReminderDestination(url,id,room,'practiceCaptain')).toEqual({eventId:id,scope:{teamName:'Aces',leagueName:league,flight:'4.0'}})
+ expect(readPracticeReminderDestination(url,id,room)).toBeNull()
+ expect(readPracticeReminderDestination(url,id,player,'practiceCaptain')).toBeNull()
+ expect(readPracticeReminderDestination(url,player,room,'practiceCaptain')).toBeNull()
+ expect(alerts).toEqual([{title:'Practice withdrawal',href:expect.stringContaining('?practiceCaptain='+id)}])
+ expect((await db.query('select * from private.practice_captain_updates()')).rows).toHaveLength(0)
+ await sql(`update team_profile_links set team_roles=array['player'] where profile_user_id='${owner}'`)
+ expect(await captainAlerts()).toHaveLength(0)
+ await sql(`update team_profile_links set team_roles=array['captain'] where profile_user_id='${owner}'`)
+ await reply('in')
+ expect(await captainAlerts()).toHaveLength(0)
+ await sql(`update internal_conversation_participants set muted=true where profile_id='${owner}'`)
+ await reply('out')
+ await sql('update internal_conversation_participants set muted=false')
+ expect(await captainAlerts()).toHaveLength(0)
+})
+it('keeps player arrival distinct from captain marks and rejects stale, removed and waitlisted players',async()=>{
+ const league=await setupPrivateTeam()
+ const preview=await call('preview',{league})
+ expect((await call('create',{league,roster:preview.roster})).ok).toBe(true)
+ await sql(`update internal_schedule_events set scheduled_date=(now() at time zone 'America/Chicago')::date,metadata=metadata-'practiceEndTime';
+ update captain_practice_invitees set response_status='in',responded_at=case when profile_id='${owner}' then now()-interval '1 hour' else now() end;`)
+ const report=async(state:string|null=null,expected:string|null=null)=> (await db.query<{r:{revision:string;state:string|null}|null}>('select practice_arrival($1,$2,$3,$4,$5) r',[player,room,id,state,expected])).rows[0].r
+ const roll=async()=> (await db.query<{r:{arrival:string|null;present:boolean|null}[]}>("select practice_roll_with_arrivals($1,'Aces',$2,'4.0',id,updated_at,null) r from internal_schedule_events where id=$3",[owner,league,id])).rows[0].r
+ expect((await db.query("select has_function_privilege('authenticated','practice_arrival(uuid,uuid,uuid,text,text)','execute') as allowed, has_table_privilege('anon','private.practice_arrivals','select') as readable")).rows[0]).toEqual({allowed:false,readable:false})
+ const first=await report()
+ expect(first?.state).toBeNull()
+ const late=await report('late',first!.revision)
+ expect(late?.state).toBe('late')
+ expect(await captainAlerts()).toEqual([{title:'Running late',href:expect.stringContaining('?practiceCaptain='+id)}])
+ expect(await report('here',first!.revision)).toBeNull()
+ expect((await roll()).some(x=>x.arrival==='late'&&x.present===null)).toBe(true)
+ expect((await report('here',late!.revision))?.state).toBe('here')
+ expect(await captainAlerts()).toHaveLength(0)
+ expect((await db.query('select * from native_practice_attendance')).rows).toHaveLength(0)
+ await sql("update internal_schedule_events set updated_at=updated_at+interval '1 hour'")
+ expect((await report())?.state).toBeNull()
+ expect((await roll()).every(x=>x.arrival===null)).toBe(true)
+ await sql('update captain_practice_invites set capacity=1')
+ expect(await report()).toBeNull()
+ await sql(`update captain_practice_invites set capacity=2;insert into team_room_member_removals values('${room}','${player}')`)
+ expect(await report()).toBeNull()
+})
+
+it.each(['accept','decline','expire','return','move'])('handles private temporary practice cover %s',async mode=>{
+ const league=await setupPrivateTeam()
+ const roster=(await call('preview',{league})).roster
+ expect((await call('create',{league,roster,capacity:2})).ok).toBe(true)
+ await sql(`update internal_schedule_events set scheduled_date=(now() at time zone 'America/Chicago')::date,metadata=metadata-'practiceEndTime';
+ update captain_practice_invites set capacity=1;
+ update captain_practice_invitees set response_status='in',responded_at=case when profile_id='${owner}' then now()-interval '1 hour' else now() end;
+ insert into native_practice_attendance select id,profile_id='${player}' from captain_practice_invitees;
+ insert into private.practice_courts(event_id,round_no,person,revision,court,seat)
+ select e.id,1,i.id,e.updated_at,3,1 from internal_schedule_events e join captain_practice_invitees i on i.event_id=e.id where i.profile_id='${owner}';`)
+ const act=async(user:string,action:string)=>(await db.query<{r:{status:string}|null}>(`select practice_cover_action($1,id,$2,
+ (select id from private.practice_cover limit 1),(select id from captain_practice_invitees where profile_id=$3),
+ (select id from captain_practice_invitees where profile_id=$4),1,3,updated_at) r from internal_schedule_events`,[user,action,player,owner])).rows[0].r
+ expect(await act(player,'readiness')).toBeNull()
+ expect(await act(owner,'readiness')).toMatchObject({signed:1,absent:1,here:0,waiting:1,open:0,pending:0,covered:0,round:1})
+ await sql("update team_profile_links set team_roles=array['player'] where team_role='captain'")
+ expect(await act(owner,'readiness')).toBeNull()
+ await sql("update team_profile_links set team_roles=array['captain'] where team_role='captain'")
+ expect(await act(player,'offer')).toBeNull()
+ expect(await act(owner,'offer')).toEqual([expect.objectContaining({status:'pending'})])
+ expect(await act(owner,'offer')).toBeNull()
+ expect(await act(owner,'readiness')).toMatchObject({pending:1,covered:0})
+ expect(await act(owner,'accept')).toBeNull()
+ expect((await db.query("select title from native_first_party_updates where title='Practice cover'")).rows).toHaveLength(1)
+ expect(await captainAlerts('practiceCoverReply')).toHaveLength(0)
+ if(mode==='expire')await sql("update private.practice_cover set expires=now()-interval '1 second'")
+ if(mode==='move')await sql('delete from private.practice_courts')
+ if(mode==='return')await sql('update native_practice_attendance set present=true')
+ const reply=await act(player,mode==='decline'?'decline':'accept')
+ if(mode==='move'||mode==='return')expect(reply).toBeNull()
+ else{
+  expect(reply?.status).toBe(mode==='accept'?'accepted':mode==='expire'?'expired':'declined')
+  expect(await act(player,'decline')).toEqual(reply)
+ }
+ expect(await act(owner,'readiness')).toMatchObject({pending:0,covered:mode==='accept'?1:0,absent:mode==='return'?0:1})
+ const alerts=await captainAlerts('practiceCoverReply')
+ expect(alerts).toHaveLength(mode==='move'||mode==='return'?0:1)
+ expect(await act(player,'reply')).toBeNull()
+ if(mode==='accept'||mode==='decline'){
+  expect(alerts[0].title).toBe(mode==='accept'?'Cover accepted':'Cover declined')
+  expect(await act(owner,'reply')).toMatchObject({status:reply!.status,next:null})
+  expect(await act(owner,'next')).toBeNull()
+  await sql('update internal_conversation_participants set muted=true')
+  expect(await captainAlerts('practiceCoverReply')).toHaveLength(0)
+  await sql('update internal_conversation_participants set muted=false')
+ }
+ if(mode==='expire'){
+  expect(alerts[0].title).toBe('Cover offer expired')
+  expect(await act(owner,'reply')).toMatchObject({status:'expired',next:null})
+  const key=new URL(alerts[0].href,'https://www.tenaceiq.com').searchParams.get('offer')
+  const read=()=>db.query('select read_at from native_first_party_mark_updates_read(array[$1::uuid])',[key])
+  await expect(read()).rejects.toThrow('Updates changed')
+  await sql(`create or replace function auth.uid() returns uuid language sql as $$select '${owner}'::uuid$$`)
+  try{
+   const receipt=(await read()).rows
+   expect(receipt).toEqual([{read_at:expect.any(Date)}])
+   expect((await read()).rows).toEqual(receipt)
+  }finally{await sql(`create or replace function auth.uid() returns uuid language sql as $$select '${player}'::uuid$$`)}
+ }
+ if(mode==='decline'||mode==='expire'){
+  const reserve=crypto.randomUUID()
+  await sql(`delete from team_room_member_removals;
+   insert into captain_practice_invitees(id,event_id,invite_id,player_name,profile_id,response_status,responded_at)
+    select '${reserve}',event_id,invite_id,'Taylor','77777777-7777-4777-8777-777777777777','in',now()+interval '1 minute'
+    from captain_practice_invitees limit 1;
+   insert into native_practice_attendance values('${reserve}',true)`)
+  expect(await act(owner,'reply')).toMatchObject({next:{name:'Taylor',id:reserve}})
+  expect(await act(owner,'next')).toBeNull()
+  const next=async()=> (await db.query(`select practice_cover_action($1,id,'next',
+   $3,$2,null,null,null,null) r from internal_schedule_events`,[owner,reserve,new URL(alerts[0].href,'https://www.tenaceiq.com').searchParams.get('offer')])).rows[0]
+  expect(await next()).toMatchObject({r:{status:'sent',player:'Taylor',court:3}})
+  expect(await next()).toEqual({r:null})
+  expect(await captainAlerts('practiceCoverReply')).toHaveLength(0)
+  return
+ }
+ expect((await db.query("select * from captain_practice_invitees where response_status='in'")).rows).toHaveLength(2)
+})
+
+it('returns only published player rotations and hides blocked, removed and withdrawn partners',async()=>{
+ const league=await setupPrivateTeam()
+ const roster=(await call('preview',{league})).roster
+ expect((await call('create',{league,roster,capacity:4})).ok).toBe(true)
+ const read=async()=> (await db.query<{r:unknown}>(`select practice_arrival($1,$2,$3,null,null)->'rotations' r`,[player,room,id])).rows[0].r
+ await sql(`update internal_schedule_events set scheduled_date=(now() at time zone 'America/Chicago')::date,metadata=metadata-'practiceEndTime';
+ update captain_practice_invitees set response_status='in',player_name=case when profile_id='${owner}' then 'Sam' else 'Alex' end;`)
+ expect(await read()).toBeNull()
+ await sql(`insert into captain_practice_invitees(event_id,invite_id,player_name,normalized_name,response_status)
+ select event_id,invite_id,n,n,'in' from captain_practice_invitees cross join (values('Opponent1'),('Opponent2')) names(n) where profile_id='${owner}';
+ insert into private.practice_courts(event_id,person,revision,round_no,court,seat)
+ select e.id,i.id,e.updated_at,r,2+r,case when i.profile_id='${player}' then 1 when i.profile_id='${owner}' then 2 when i.player_name='Opponent1' then 3 else 4 end
+ from internal_schedule_events e join captain_practice_invitees i on i.event_id=e.id cross join generate_series(1,2) r;
+ insert into private.practice_live(event_id,revision,state) select id,updated_at,'{"round":1,"finished":false}' from internal_schedule_events;
+ update private.practice_live set state='{"round":2,"finished":false}';
+ update private.practice_live set state=state;`)
+ expect((await db.query("select body from internal_notifications where title='Practice court'")).rows).toEqual([{body:'Court 4 · Open practice for details.'}])
+ expect(await read()).toEqual({round:2,started:true,live:{round:2,finished:false},attended:null,rounds:[1,2].map(round=>({round,won:null,lost:null,court:round+2,players:4,side:'A',partner:'Sam'}))})
+ await sql(`insert into team_chat_blocks values('${owner}','${player}')`)
+ expect(JSON.stringify(await read())).not.toContain('Sam')
+ await sql(`delete from team_chat_blocks;insert into team_room_member_removals values('${room}','${owner}')`)
+ expect(JSON.stringify(await read())).not.toContain('Sam')
+ await sql(`delete from team_room_member_removals;update captain_practice_invitees set response_status='out' where profile_id='${owner}'`)
+ expect(JSON.stringify(await read())).not.toContain('Sam')
+ await sql("update internal_schedule_events set updated_at=updated_at+interval '1 hour'")
+ expect(await read()).toBeNull()
 })

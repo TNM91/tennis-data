@@ -16,7 +16,7 @@ import type {TeamScope} from './team-room-data'
 import {coachActivityHeader, coachActivityVersion, readCoachActivityHref, type CoachActivity} from '../../lib/coach-activity'
 
 export {UPDATE_PAGE_SIZE,UPDATE_LOADED_LIMIT,updateCursorFilter,type UpdateFilter,type UpdateCursor} from '../../lib/native-updates-contract'
-export type UpdateAction={kind:'link';link:AppLink;label:string}|{kind:'tool';destination:'lab'|'coach'|'training-inbox'|'calendar'|'tournament-entries';label:string}|{kind:'conversation';id:string;label:string}|{kind:'coach-message';student:string;label:string}|{kind:'coach-plan';planId:string;label:string}|{kind:'tournament-entry';division:string;label:string}|{kind:'practice-reminder';eventId:string;scope:TeamScope;label:string}|{kind:'league-schedule';leagueId:string;matchId:string;label:string}|{kind:'league-score';leagueId:string;matchId:string;label:string}
+export type UpdateAction={kind:'link';link:AppLink;label:string}|{kind:'tool';destination:'lab'|'coach'|'training-inbox'|'calendar'|'tournament-entries';label:string}|{kind:'conversation';id:string;label:string}|{kind:'coach-message';student:string;label:string}|{kind:'coach-plan';planId:string;label:string}|{kind:'tournament-entry';division:string;label:string}|{kind:'practice-reminder';eventId:string;scope:TeamScope;label:string}|{kind:'practice-cover';captain:boolean;eventId:string;offerId:string;label:string}|{kind:'captain-practice';eventId:string;scope:TeamScope;label:string}|{kind:'league-schedule';leagueId:string;matchId:string;label:string}|{kind:'league-score';leagueId:string;matchId:string;label:string}
   |{kind:'tournament-schedule';parent:string;division:string;matchId:string;receiptId:string;label:string}
   |{kind:'league-entry';leagueId:string;receiptId:string;label:string}
   |{kind:'coach-activity';activity:CoachActivity;label:string}
@@ -128,6 +128,15 @@ export function updateAction(row:InternalNotification):UpdateAction|null{
       if(league&&!row.scheduleEventId&&!row.conversationId)return {kind:'league-schedule',...league,label:'Open league match'}
       const tournament=firstPartyBuild&&!row.scheduleEventId&&!row.conversationId?tournamentScheduleUpdateLink(u):null
       if(tournament)return {kind:'tournament-schedule',...tournament,label:'Open tournament match'}
+      if(firstPartyBuild&&u.pathname==='/team-room'&&!u.hash&&/^\?practiceCover(Reply)?=/.test(u.search)){
+       const reply=u.search.startsWith('?practiceCoverReply=')
+       const offerId=u.searchParams.get('offer')||''
+       if([...u.searchParams].length!==3||!updateId(offerId)||!updateId(row.conversationId)||!updateId(row.scheduleEventId)||
+        u.searchParams.get('room')!==row.conversationId||u.searchParams.get(reply?'practiceCoverReply':'practiceCover')!==row.scheduleEventId)return null
+       return {kind:'practice-cover',captain:reply,eventId:row.scheduleEventId,offerId,label:reply&&row.title!=='Cover offer expired'?'Review reply':'Review cover'}
+      }
+      const captain=firstPartyBuild&&readPracticeReminderDestination(u,row.scheduleEventId,row.conversationId,'practiceCaptain')
+      if(captain)return {kind:'captain-practice',...captain,label:'Review practice'}
       const practice=readPracticeReminderDestination(u,row.scheduleEventId,row.conversationId)
       if(practice)return {kind:'practice-reminder',...practice,label:'Open practice RSVP'}
       if (row.scheduleEventId&&row.conversationId) {

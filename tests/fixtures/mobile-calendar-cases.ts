@@ -5,7 +5,7 @@ type CalendarWindow=Window&{calendarFixture:{loseWrite:boolean;fail:boolean;fail
 async function calendarScreen(page:Page,width=390){
  await page.setViewportSize({width,height:844});await page.goto(origin+'/?large=1');await page.getByRole('button',{name:'More',exact:true}).click();await page.locator('[data-app-destination="calendar"]').click();const dialog=page.getByRole('dialog',{name:'Your calendar',exact:true});await expect(dialog.locator('.cal-event')).toHaveCount(3);return dialog
 }
-test('Calendar: the lead card advances to later events without removing earlier dates',async({page})=>{
+test('Calendar: the lead card advances to later events without removing earlier dates',async({page},info)=>{
  const now=new Date()
  now.setHours(12,0,0,0)
  await page.clock.setFixedTime(now)
@@ -13,6 +13,9 @@ test('Calendar: the lead card advances to later events without removing earlier 
  const highlight=calendar.locator('[data-cal-highlight]')
  const openEvent=highlight.getByRole('button',{name:'Open event',exact:true})
  await expect(openEvent).toHaveAccessibleDescription('Serve + first ball')
+ await expect(highlight.locator('.cal-start-strip strong')).toHaveText('In 6h')
+ await highlight.scrollIntoViewIfNeeded()
+ await page.screenshot({path:info.outputPath('calendar-today.png')})
 
  now.setHours(18,30)
  await page.clock.setFixedTime(now)
@@ -522,6 +525,13 @@ test('Calendar finder: hitting plans are searchable and only confirmed hits expo
  await expect(rows).toHaveCount(1)
  await expect(rows.first()).toContainText('Afternoon doubles hit')
  await expect(exportButton).toBeDisabled()
+ await expect(calendar.locator('[data-featured-map]')).toHaveCount(0)
+ await search.fill('Evening singles hit')
+ await calendar.locator('[data-featured-map]').click()
+ const directions=page.getByRole('dialog',{name:'Directions',exact:true})
+ await expect(directions).toContainText('Vetta Sunset')
+ await expect(directions.locator('[data-court-map]')).toHaveCount(2)
+ await directions.locator('[data-court-directions-close]').click()
  await calendar.getByRole('button',{name:'Clear calendar search',exact:true}).click()
  await filter.scrollIntoViewIfNeeded()
  expect(await calendar.locator('.cal-body').evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true)

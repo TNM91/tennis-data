@@ -30,13 +30,14 @@ export function practiceChangeReviewHtml(before:PracticeEditFields,after:Practic
  const changes=practiceDetailChanges(before,after)
  return changes.length?`<section class="practice-change-review" aria-label="Practice changes"><h2>${saved?'Saved changes':'What’s changing'}</h2>${practiceChangeRowsHtml(changes)}</section>`:''
 }
-export function practiceChangeTeamNote(before:PracticeEditFields,after:PracticeEditFields){
+export function practiceChangeTeamNote(before:PracticeEditFields,after:PracticeEditFields,weather=false){
  const changes=practiceDetailChanges(before,after)
  if(!changes.length)return ''
+ const prefix=weather&&changes.some(c=>['date','time','facility'].includes(c.field))?'Weather update. ':''
  const reminder='Please review your RSVP and update any saved calendar event.'
  const details=changes.map(change=>change.field==='date'||change.field==='time'?`${change.label}: ${change.before} → ${change.after}`:change.label.toLowerCase()).join('; ')
- const note=`Changed: ${details}. ${reminder}`.replace(/[\r\n]+/g,' ')
- return note.length<=300?note:`Changed: ${changes.map(change=>change.label.toLowerCase()).join(', ')}. ${reminder}`
+ const note=`${prefix}Changed: ${details}. ${reminder}`.replace(/[\r\n]+/g,' ')
+ return note.length<=300?note:`${prefix}Changed: ${changes.map(change=>change.label.toLowerCase()).join(', ')}. ${reminder}`
 }
 export function matchingPracticeUpdateNote(seed:PracticeUpdateSeed,p:Pick<PracticeDetails,'owner'|'id'|'updatedAt'|'status'>){
  return seed.owner===p.owner&&seed.eventId===p.id&&seed.expectedUpdatedAt===p.updatedAt&&['proposed','confirmed'].includes(p.status)&&

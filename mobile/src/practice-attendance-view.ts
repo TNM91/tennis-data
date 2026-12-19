@@ -5,7 +5,7 @@ import {html} from './match-details'
 import type {NativePractice} from './captain-practices-data'
 import type {TeamScope} from './team-room-data'
 
-type Mark={id:string;present:boolean|null;marked:number;attended:number}
+type Mark={arrival?:string;id:string;present:boolean|null;marked:number;attended:number}
 const replies={in:'In',out:'Out',maybe:'Maybe',unanswered:'No reply',waitlist:'Waitlisted'}
 
 export function openAttendance(client:SupabaseClient,owner:string,scope:TeamScope,p:NativePractice,current:()=>boolean){
@@ -58,7 +58,7 @@ export function openAttendance(client:SupabaseClient,owner:string,scope:TeamScop
    if(!active()||session.error||session.data.session?.user.id!==owner)throw Error()
    const response=await CapacitorHttp.request({
     method:write?'PATCH':'GET',
-    url:'https://www.tenaceiq.com/api/mobile/captain/practices/attendance?'+new URLSearchParams({team:scope.teamName,league:scope.leagueName,flight:scope.flight,eventId:p.id,stamp:p.updatedAt}),
+    url:'https://www.tenaceiq.com/api/mobile/captain/practices/attendance?'+new URLSearchParams({team:scope.teamName,league:scope.leagueName,flight:scope.flight,eventId:p.id,stamp:p.updatedAt,arrivals:'1'}),
     headers:{Authorization:'Bearer '+session.data.session.access_token,'Content-Type':'application/json','Cache-Control':'no-store'},
     webFetchExtra:{cache:'no-store'},disableRedirects:true,responseType:'json',connectTimeout:12000,readTimeout:30000,
     ...(write?{data:{changes:edits}}:{})
@@ -79,6 +79,7 @@ export function openAttendance(client:SupabaseClient,owner:string,scope:TeamScop
     p.roster.map(person=>{
      const m=marks.find(row=>row.id===person.id)!
      return `<section role="group" aria-label="${html(person.name)}"><strong>${html(person.name)}</strong>
+      ${m.arrival==='here'||m.arrival==='late'?`<small class="reported-arrival">Player report · ${m.arrival==='here'?'Here':'Running late'}</small>`:''}
       <small>RSVP · ${replies[person.displayStatus]} · ${m.marked?m.attended+' of '+m.marked+' attended':'No history'}</small>
       <div><button class="secondary" data-person="${html(m.id)}" value="here">Here</button>
       <button class="secondary" data-person="${html(m.id)}" value="absent">Absent</button></div></section>`

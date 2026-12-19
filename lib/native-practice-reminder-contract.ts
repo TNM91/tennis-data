@@ -21,13 +21,13 @@ export function practiceReminderHref(scope:TeamRoomScope,eventId:string,requestI
  }).toString()
 }
 
-export function readPracticeReminderDestination(url:URL,eventId:string,roomId:string){
- if(url.pathname!=='/team-room'||url.hash||!url.search.startsWith('?practiceReminder='))return null
+export function readPracticeReminderDestination(url:URL,eventId:string,roomId:string,key:'practiceReminder'|'practiceCaptain'='practiceReminder'){
+ if(url.pathname!=='/team-room'||url.hash||!url.search.startsWith('?'+key+'='))return null
  const params=url.searchParams
- const keys=['practiceReminder','team','league','flight','request']
+ const keys=[key,'team','league','flight','request']
  if([...params.keys()].length!==keys.length||keys.some(key=>params.getAll(key).length!==1))return null
  const teamName=params.get('team')!,leagueName=params.get('league')!,flight=params.get('flight')!
- if(!practiceId(eventId)||params.get('practiceReminder')!==eventId||!practiceId(params.get('request'))||
+ if(!practiceId(eventId)||params.get(key)!==eventId||!practiceId(params.get('request'))||
     !roomId||privateTeamRoomId(leagueName)!==roomId||!teamName.trim()||teamName.length>100||flight.length>60||
     /[\u0000-\u001f\u007f]/.test(teamName+flight))return null
  return {eventId,scope:{teamName,leagueName,flight}}

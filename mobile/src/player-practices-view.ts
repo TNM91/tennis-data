@@ -83,7 +83,7 @@ function practiceReplyPreview(p:PlayerPractice,reply:PlayerPracticeReply){
  </section>`
 }
 
-export function openPlayerPractices(client:SupabaseClient,owner:string,scope:TeamScope,current:()=>boolean,onClose:(restore:boolean,replyAttempted:boolean)=>void,invite='',backLabel='Back to team',initialEventId=''){
+export function openPlayerPractices(client:SupabaseClient,owner:string,scope:TeamScope,current:()=>boolean,onClose:(restore:boolean,replyAttempted:boolean)=>void,invite='',backLabel='Back to team',initialEventId='',reviewOut=false){
  if(initialEventId&&(!practiceId(initialEventId)||invite))throw Error('Choose a valid practice.')
  const dialog=document.createElement('dialog'),previous=document.activeElement as HTMLElement|null;dialog.className='captain-lineup-dialog training-dialog player-practice-dialog';dialog.setAttribute('aria-label','Team practices')
  let acknowledgement:ReturnType<typeof openScheduleAcknowledgement>|null=null
@@ -98,6 +98,8 @@ export function openPlayerPractices(client:SupabaseClient,owner:string,scope:Tea
  const send=async(lookup:boolean)=>{if(!pending||busy||!active()||conflict&&!lookup)return;const reply=pending;busy=true;attempted=true;replyAttempted=true;notice=lookup?'Checking your saved reply...':'Saving your RSVP...';render();try{const result=await requestPlayerPractices(client,owner,active,scope,reply.eventId,lookup?null:reply),saved=result.practices.find(p=>playerPracticeReplyMatches(reply,p));if(!active())return;busy=false;if(!saved)throw new PlayerPracticeError(true);data={practices:(data?.practices||[]).map(p=>p.id===saved.id?saved:p),more:data?.more||false};pending=null;attempted=false;conflict=false;note=saved.mine.note;comparison=null;notice='Your RSVP is saved. '+playerPracticeStatus(saved)+'.';render();focus()}catch(e){if(active()){busy=false;conflict=conflict||e instanceof PlayerPracticeError&&e.conflict;notice=conflict?'The practice or your RSVP changed. Check your saved reply, or discard and refresh before replying again.':'RSVP not confirmed. Check your saved reply before retrying the same response.';render();focus()}}}
  const load=async(id=initialEventId,keepNote=false)=>{
   if(busy||!active())return
+  const startOutReview=reviewOut&&id===initialEventId
+  reviewOut=false
   const epoch=++version,previous=data?.practices.find(p=>p.id===(id||selected)),draft=note
   if(id&&!data)listNeedsRefresh=true
   busy=true;notice='Loading your team practices...';render()
@@ -116,6 +118,9 @@ export function openPlayerPractices(client:SupabaseClient,owner:string,scope:Tea
     const shown=data.practices.find(p=>p.id===selected)
     comparison=shown?nextPracticeComparison(comparison,previous,shown):null
     note=keepNote?draft:shown?.mine.note||''
+    if(startOutReview&&shown&&shown.mine.displayStatus==='in'&&['confirmed','proposed'].includes(shown.status)){
+     pending=freezePlayerPracticeReply(shown,'out',note)
+    }
     notice=keepNote?previous&&shown&&!sameSavedPracticeReply(previous,shown)?'Your saved reply or spot changed. Your draft note is kept; review both before saving.':'Current details loaded. Your draft note is kept.':''
    }
   }catch{
