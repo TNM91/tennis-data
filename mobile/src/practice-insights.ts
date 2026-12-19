@@ -23,13 +23,17 @@ export function scoredRounds(p:PlayerPractice):Round[]{
   return {...r,side:seat?.court===r.court?seat.side:undefined}
  })
 }
-function nextDrill(rows:Round[]){
+export function suggestedDrill(rows:Round[]){
  const close=rows.some(r=>Math.abs(r.won-r.lost)<=1)
  const doubles=rows.filter(r=>format(r)==='Doubles').length>rows.length/2
  const [title,task]=close?['30-30 Pressure Game','Start each game at 30-all. Play four games and count how many you close out.']:
   doubles?['Serve Location Call','Call a target with your partner before each serve. Aim for six of ten together.']:
   ['Crosscourt Consistency','Rally crosscourt for ten shots. Reset after a miss and complete three rallies.']
- return `<details class="tiq-next-drill"><summary>Next drill · ${title}</summary><p>${task}</p><button type="button" class="primary" data-recap-open="${close?'30-30-pressure-game':doubles?'serve-location-call':'crosscourt-consistency'}">Open drill</button>
+ return {title,task,id:close?'30-30-pressure-game':doubles?'serve-location-call':'crosscourt-consistency'}
+}
+function nextDrill(rows:Round[]){
+ const {title,task,id}=suggestedDrill(rows)
+ return `<details class="tiq-next-drill"><summary>Next drill · ${title}</summary><p>${task}</p><button type="button" class="primary" data-recap-open="${id}">Open drill</button>
   <button type="button" class="secondary" data-recap-focus>Use my TiQ focus</button>
   <div role="status" data-recap-suggestion></div></details>`
 }

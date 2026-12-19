@@ -6624,3 +6624,11 @@ dialog .cal-player-seat .tiq-record-art{min-height:76px}
 dialog .tiq-form [data-recap-focus]{min-height:44px;margin:10px 0 0;width:100%;padding:10px;white-space:normal}
 dialog .tiq-form [data-recap-suggestion]:empty{display:none}
 dialog .tiq-form [data-recap-suggestion]{margin-top:10px;padding:10px 0;border-top:1px solid #41648e;line-height:1.4}
+
+dialog details.tiq-week-report{min-width:0;padding:0 14px;margin:14px 0;border:1px solid #38567c;border-radius:18px;background:linear-gradient(122deg,#13325a,#081b34 80%);overflow-wrap:anywhere}
+dialog .tiq-week-report summary{color:#f5faff;padding:15px 0;font-size:1.05rem;line-height:1.35;font-weight:750;cursor:pointer}
+dialog .tiq-week-report .match-filters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin:0}
+dialog .tiq-week-report button{min-height:44px;min-width:0;width:100%;padding:8px 6px;margin:0;white-space:normal}
+dialog .tiq-week-report [data-week-body]{display:grid;grid-template-columns:minmax(0,1fr);gap:9px;padding:16px 0;line-height:1.4}
+dialog .tiq-week-report .tiq-form-label:not(:first-child){border-top:1px solid #436185;margin-top:5px;padding-top:14px}
+dialog .tiq-week-report .tiq-games strong{color:var(--premium-lime);font-size:1.15rem}

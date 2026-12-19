@@ -1,3 +1,4 @@
+import {bindWeeklyReport,weeklyReportShell} from './practice-weekly-report'
 import {openLevelUp} from './level-up-view'
 import {bindRecapFocus,personalRecap,practiceHistory,scoredRounds} from './practice-insights'
 import {teamPracticeMedal} from './practice-awards'
@@ -160,7 +161,7 @@ export function openPlayerPractices(client:SupabaseClient,owner:string,scope:Tea
    ${!p.mine.live?.finished&&['proposed','confirmed'].includes(p.status)?`<button type="button" class="secondary player-practice-travel-link" data-practice-travel ${busy?'disabled':''}><span aria-hidden="true">${websiteUi.icons.calendar}</span><span>Directions & calendar</span><span class="player-practice-link-arrow" aria-hidden="true">›</span></button>`:''}
    ${!p.mine.live?.finished&&privateTeamRoomId(scope.leagueName)?`<button type="button" class="secondary player-practice-quiet-action" data-practice-ack ${busy?'disabled':''}>Schedule confirmations</button>`:''}
    ${focusNote?`<section class="player-practice-focus"><h3>Practice focus</h3><p class="training-note">${html(focusNote)}</p></section>`:''}`
-   :data&&!listNeedsRefresh?`<div class="match-filters" role="group" aria-label="Practice dates">${(['upcoming','earlier','cancelled'] as const).map(v=>`<button type="button" class="secondary" data-section="${v}" aria-pressed="${section===v}">${v==='upcoming'?'Upcoming':v==='earlier'?'Earlier':'Cancelled'}</button>`).join('')}</div>${history?.markup||''}${history?.count?teamPracticeMedal(owner,history.count):''}${practiceList(items,section,data.more)}`:''}
+   :data&&!listNeedsRefresh?`<div class="match-filters" role="group" aria-label="Practice dates">${(['upcoming','earlier','cancelled'] as const).map(v=>`<button type="button" class="secondary" data-section="${v}" aria-pressed="${section===v}">${v==='upcoming'?'Upcoming':v==='earlier'?'Earlier':'Cancelled'}</button>`).join('')}</div>${history?weeklyReportShell:''}${history?.markup||''}${history?.count?teamPracticeMedal(owner,history.count):''}${practiceList(items,section,data.more)}`:''}
   ${!p&&selected&&note?'<label>Your note draft<textarea aria-label="Your note draft" data-note readonly>'+html(note)+'</textarea></label>':''}
   <button type="button" class="secondary" data-refresh ${busy?'disabled':''}>Refresh practices</button>`
  }
@@ -194,7 +195,9 @@ export function openPlayerPractices(client:SupabaseClient,owner:string,scope:Tea
   })
  })
  stopClock();stopClock=bindPracticeClock(dialog)
- bindRecapFocus(dialog,client,owner,active,(cardId,onClose)=>{recapDrill=openLevelUp(client,owner,active,'catalog',{cardId,identitySlug:'',onClose})})
+ const launch=(cardId:string,onClose:()=>void)=>{recapDrill=openLevelUp(client,owner,active,'catalog',{cardId,identitySlug:'',onClose})}
+ if(history)bindWeeklyReport(dialog,items,!!data?.more,client,owner,active,launch)
+ else bindRecapFocus(dialog,client,owner,active,launch)
  dialog.querySelector('[data-live-refresh]')?.addEventListener('click',()=>{if(!busy&&p)void load(p.id,noteChanged()).then(()=>dialog.querySelector('.round-live')?.scrollIntoView({block:'center'}))})
  dialog.querySelector('[data-refresh-keep-note]')?.addEventListener('click',()=>{if(busy||pending||!active()||leaving!=='refresh')return;leaving=null;void load(selected,true)})
  dialog.querySelector('[data-close]')?.addEventListener('click',close);dialog.querySelector('[data-keep]')?.addEventListener('click',keepReply);dialog.querySelector('[data-discard]')?.addEventListener('click',discardReply);dialog.querySelector('[data-edit]')?.addEventListener('click',()=>{pending=null;notice='';render();focus()});dialog.querySelector('[data-save]')?.addEventListener('click',()=>{void send(false)});dialog.querySelector('[data-check]')?.addEventListener('click',()=>{void send(true)});dialog.querySelector('[data-refresh]')?.addEventListener('click',()=>leave('refresh'));dialog.querySelector('[data-list]')?.addEventListener('click',()=>leave('list'));dialog.querySelector<HTMLTextAreaElement>('[data-note]')?.addEventListener('input',e=>{note=(e.target as HTMLTextAreaElement).value;const draft=dialog.querySelector<HTMLElement>('[data-note-draft]');if(draft)draft.hidden=!noteChanged()});dialog.querySelectorAll<HTMLButtonElement>('[data-section]').forEach(b=>{b.onclick=()=>{section=b.dataset.section as typeof section;render();focus()}});dialog.querySelectorAll<HTMLButtonElement>('[data-practice]').forEach(b=>{b.onclick=()=>{selected=b.dataset.practice||'';comparison=null;note=data?.practices.find(p=>p.id===selected)?.mine.note||'';notice='';render();focus()}});dialog.querySelectorAll<HTMLButtonElement>('[data-response]').forEach(b=>{b.onclick=()=>{if(!p)return;try{pending=freezePlayerPracticeReply(p,b.dataset.response as PlayerPracticeReply['response'],note);attempted=false;conflict=false;notice='';render();focus()}catch{notice='Check your reply, then refresh this practice.';render();focus()}}})

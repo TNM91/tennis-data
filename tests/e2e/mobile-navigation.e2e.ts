@@ -16430,3 +16430,47 @@ test('player Calendar shows published rotations and refreshes the partner withou
  await expect(page.locator('[data-arrival=here]')).toHaveAttribute('aria-pressed','true')
  expect(await seat.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true)
 })
+
+test('weekly player progress combines this team and private drills',async({page},info)=>{
+ await useFirstPartyNavigation(page)
+ await page.setViewportSize({width:320,height:740})
+ test.setTimeout(35000)
+ await page.clock.setFixedTime(new Date('2030-06-09T21:00:00Z'))
+ await page.goto(origin+'/?private-team-tools=player&posted-practice=1&practice-recap=1')
+ await page.evaluate(()=>{
+  const original=window.fetch
+  let fail=true
+  window.fetch=async(input,init)=>{
+   const url=new URL(typeof input==='string'?input:input instanceof URL?input.href:input.url,location.href)
+   if(url.pathname!=='/api/player/level-up-sessions')return original(input,init)
+   if(fail){fail=false;return Response.json({ok:false},{status:503})}
+   return Response.json({ok:true,sessions:[{id:'drill-1',playerUserId:'22222222-2222-4222-8222-222222222222',focusId:'serve',focusTitle:'Serve',drillTitle:'Serve Target Call',note:'private training note',completedAt:new Date().toISOString(),rating:4,elapsedSeconds:600,context:'alone',feeling:'ready',accessMode:'free_preview',workType:'court',sharedWithCoach:false}]})
+  }
+ })
+ await expect(page.getByRole('navigation',{name:'Main navigation'})).toBeVisible()
+ await page.evaluate(()=>(window as unknown as {switchNavigationOwner:()=>void}).switchNavigationOwner())
+ await page.getByRole('navigation',{name:'Main navigation'}).getByRole('button',{name:/^Chats/}).click()
+ await page.getByRole('button',{name:/Baseline Aces.*Weekend Tennis/}).click()
+ await page.getByRole('group',{name:'Team plan'}).getByRole('button',{name:'Practice sign-ups'}).click()
+ const practices=page.getByRole('dialog',{name:'Team practices',exact:true})
+ await practices.locator('[data-section=earlier]').click()
+ const report=practices.locator('.tiq-week-report')
+ await report.locator('summary').click()
+ await expect(report).toContainText('9 of 18 games won')
+ await report.getByRole('button',{name:'Retry loading drills'}).click()
+ await expect(report).toContainText('Serve Target Call')
+ await expect(report).toContainText('10 min')
+ await expect(report).not.toContainText('private training note')
+ await report.getByRole('button',{name:'Last week'}).click()
+ await expect(report).toContainText('No drills saved')
+ await report.getByRole('button',{name:'This week'}).click()
+ expect(await report.evaluate(e=>e.scrollWidth<=e.clientWidth)).toBe(true)
+ await report.scrollIntoViewIfNeeded()
+ await page.screenshot({path:info.outputPath('weekly.png')})
+ await report.getByRole('button',{name:'Open drill'}).click()
+ const drill=page.getByRole('dialog',{name:'Level Up training'})
+ await expect(drill.getByRole('heading',{name:'Crosscourt Consistency',exact:true})).toBeVisible()
+ await drill.getByRole('button',{name:'Close Level Up'}).click()
+ await expect(report).toContainText('10 min')
+ await expect(report.locator('[data-goal]')).toBeFocused()
+})

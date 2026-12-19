@@ -1,3 +1,4 @@
+import {weeklyProgress} from '../../mobile/src/practice-weekly-report'
 import {expect,it,vi,afterEach} from 'vitest'
 import type {PlayerPractice} from '../native-player-practice-contract'
 import {practiceRecord,practiceHistory,personalRecap,scoredRounds} from '../../mobile/src/practice-insights'
@@ -43,4 +44,16 @@ it('finds doubles opponents with few shared rounds and excludes frequent pairs',
  sessions:[{day:'2026-12-11',players,games:[game,game,{...game,seats:[0,2,1,3]}]}]})
  expect(r.mix).toContainEqual({name:'Mia & Sam',played:0,met:3})
  expect(r.mix.map(p=>p.name)).not.toContain('Mia & Lee')
+})
+
+it('compares matching weekdays and counts only completed drills up to now',()=>{
+ const now=new Date(2026,11,16,12)
+ const session={drillTitle:'Serve',completedAt:new Date(2026,11,14,0,5).toISOString(),elapsedSeconds:180}
+ const rows=[sample(14,true),sample(15),sample(16,false),sample(17,true),{...sample(15,true),status:'cancelled' as const}]
+ const r=weeklyProgress(rows,[session,{...session,completedAt:new Date(2026,11,16,13).toISOString()}],now,false)
+ expect(r).toMatchObject({monday:'2026-12-14',end:'2026-12-16',marked:2,attended:1,minutes:3,prior:null,record:{total:30}})
+ expect(r.drills).toHaveLength(1)
+ expect(weeklyProgress([sample(10,true)],null,now,false).prior).toBeNull()
+ expect(weeklyProgress([sample(10,true)],null,now,true)).toMatchObject({attended:1,drills:null})
+ expect(weeklyProgress([],[],new Date(2027,0,1),false).monday).toBe('2026-12-28')
 })
