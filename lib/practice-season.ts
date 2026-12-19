@@ -62,9 +62,30 @@ function aggregate({start,end,today,sessions}:{start:string;end:string;today:str
    .sort((a,b)=>b.played-a.played||a.name.localeCompare(b.name))}
 }
 type Source=Parameters<typeof aggregate>[0]
-export function practiceSeason(source:Source){
+export function practiceSeason(source:Source,eligible:{id:string;name:string}[]=[]){
  const {pairs,...rest}=aggregate(source)
- return {...rest,pairs:pairs.map(({name,played,wins,losses,ties,won,total})=>({name,played,wins,losses,ties,won,total}))}
+ // Suggest pairs from the same scored doubles court who faced each other.
+ // Never join players by name or treat an unscored session as evidence.
+ const together=new Map(pairs.map(p=>[p.keys.join('-'),p.played]))
+ const opponents=new Map<string,{keys:number[];name:string;played:number;met:number}>()
+ for(const session of source.sessions){
+  const names=new Map(session.players.map(p=>[p.key,p.name]))
+  for(const {seats} of session.games){
+   if(seats.length!==4)continue
+   for(const a of seats.slice(0,2))for(const b of seats.slice(2)){
+    const keys=[a,b].sort((x,y)=>x-y)
+    const id=keys.join('-'),played=together.get(id)??0
+    if(played>1||!names.has(a)||!names.has(b)||names.get(a)===names.get(b))continue
+    opponents.set(id,{keys,name:keys.map(k=>names.get(k)).join(' & '),played,met:(opponents.get(id)?.met??0)+1})
+   }
+  }
+ }
+ const candidates=[...opponents.values()].sort((a,b)=>a.played-b.played||b.met-a.met||a.name.localeCompare(b.name))
+ const mix=candidates.slice(0,3).map(({name,played,met})=>({name,played,met}))
+ const available=(p:{keys:number[]})=>p.keys.every(k=>eligible[k-1])
+ const option=candidates.find(p=>!p.played&&available(p))??pairs.find(p=>p.played===1&&available(p))
+ const suggested=option?.keys.map(k=>eligible[k-1])
+ return {...rest,mix,...(option&&suggested?{suggested:{ids:suggested.map(p=>p.id),name:suggested.map(p=>p.name).join(' & '),met:'met' in option?option.met:0}}:{}),pairs:pairs.map(({name,played,wins,losses,ties,won,total})=>({name,played,wins,losses,ties,won,total}))}
 }
 // Positive keys are one-based positions in the requested roster. Never match on names.
 export function practiceLineupPairs(source:Source,roster:string[]){
