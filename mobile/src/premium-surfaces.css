@@ -6733,9 +6733,18 @@ body .player-week .recap-period button.secondary[aria-pressed=true]{background:l
 .player-week .recap-compare strong{color:var(--premium-ice)}
 .player-week .recap-form{padding:14px;border:1px solid #365b86;border-radius:18px;background:linear-gradient(130deg,#13345c,#091d34 78%)}
 .player-week .recap-form>small:first-child{font-weight:750;letter-spacing:.04em;color:var(--premium-ice)}
-.player-week .recap-form>div{display:flex;justify-content:space-between;gap:6px;align-items:baseline;padding:6px 0;border-bottom:1px solid #ffffff21}
+.player-week .recap-form>div,.player-week .month-bests>div{display:flex;justify-content:space-between;gap:6px;align-items:baseline;padding:6px 0;border-bottom:1px solid #ffffff21}
 .player-week .recap-form b{color:white;flex-shrink:0}
 .player-week .recap-form p{margin:4px 0;line-height:1.45}
 .player-week .recap-form button{margin:0;min-width:0;white-space:normal;min-height:44px}
 .player-week .player-week-stats span{display:flex;flex-direction:column;gap:3px}
 .player-week .player-week-stats span b{margin-top:auto}
+
+.player-week .month-goal strong{font-size:1.25rem;color:white;font-variant-numeric:tabular-nums}
+.player-week .month-goal [role=status]{font-weight:700;color:var(--premium-ice)}
+.player-week .month-goal.achieved{background:radial-gradient(ellipse at top right,#225054,transparent 70%),linear-gradient(120deg,#183f74,#0a1e35);border-color:#9ad451}
+.player-week .month-goal.achieved [role=status]{color:var(--premium-lime)}
+.player-week .month-goal.achieved [role=status]::before{content:"\2713";margin-right:.45em}
+.player-week .month-bests{display:grid;gap:4px;color:#cee1f6;font-size:.875rem;margin:14px 0}
+.player-week .month-bests small{color:var(--premium-ice);font-weight:700;letter-spacing:.04em}
+.player-week .month-bests>div:last-child{border-bottom:0}

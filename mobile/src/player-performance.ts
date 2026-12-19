@@ -39,3 +39,23 @@ export function periodTotals(dates:{day:string;seconds:number}[],matches:Match[]
  return {sessions:sessions.length,minutes:Math.round(sessions.reduce((n,x)=>n+x.seconds,0)/60),
   matches:log.length,record:recordOf(log),days:new Set([...sessions.map(s=>s.day),...log.map(m=>m.match_date)]).size}
 }
+
+export function monthBests(sessions:{day:string;seconds:number}[],matches:Match[],today:string){
+ const start=today.slice(0,8)+'01'
+ const inMonth=(day:string)=>day>=start&&day<=today
+ const days=new Set(matches.filter(m=>inMonth(m.match_date)).map(m=>m.match_date))
+ let longest=0
+ for(const session of sessions){
+  if(!inMonth(session.day))continue
+  days.add(session.day)
+  longest=Math.max(longest,session.seconds)
+ }
+ let streak=0,best=0,previous=0
+ for(const day of [...days].sort()){
+  const utc=Date.parse(day)
+  streak=utc-previous===86400000?streak+1:1
+  previous=utc
+  best=Math.max(streak,best)
+ }
+ return {streak:best,longestSeconds:longest}
+}

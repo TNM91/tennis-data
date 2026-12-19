@@ -4,7 +4,7 @@ import {getWeeklyLevelUpPlanWeekStart} from '../../lib/level-up/weekly-plan'
 import {loadCalendarSources} from './calendar-practices-data'
 import {requestPlayerPractices} from './player-practices-data'
 import {practiceRecord,scoredRounds} from './practice-insights'
-import {matchPatterns,periodTotals} from './player-performance'
+import {matchPatterns,monthBests,periodTotals} from './player-performance'
 import {calendarWindow,localCalendarDate,shiftCalendarDay} from './calendar-data'
 import type {TrainingSession} from './level-up-data'
 import {html} from './match-details'
@@ -82,6 +82,8 @@ export function bindPlayerWeekRecap(dialog:HTMLElement,client:SupabaseClient,own
   const month=periodTotals(dates,log?.matches??[],monthStart,today)
   const monthRange=label(monthStart)+' – '+label(today)+', '+today.slice(0,4)
   const monthLimited=trainingCutoff>=monthStart||cutoff>=monthStart||!log
+  const best=monthLimited?null:monthBests(dates,log?.matches??[],today)
+  const maxDays=new Date(Date.UTC(now.getFullYear(),now.getMonth()+1,0)).getUTCDate()
   const monthPrior=assessments.find(item=>item.date<monthStart)
   const monthRating=latest&&latest.date>=monthStart?'Self-rated TiQ · '+(monthPrior?starterResult(monthPrior.answers).score+' → ':'')+starterResult(latest.answers).score+'/10':''
   const formStart=shiftCalendarDay(today,-27)
@@ -114,8 +116,15 @@ export function bindPlayerWeekRecap(dialog:HTMLElement,client:SupabaseClient,own
    </div>
    <div data-month-only hidden>
     <small class="stat-eyebrow">${monthRange}</small>
-    <div class="lab-insight"><small>Month to date</small><strong>${month.days} active day${month.days===1?'':'s'}</strong>
-     <span>Days with a logged match or a saved drill</span></div>
+    ${best?`<div class="lab-week-goal month-goal">
+     <label>Monthly goal<select aria-label="Monthly active day goal">${Array.from({length:maxDays},(_,i)=>'<option value="'+(i+1)+'">'+(i+1)+(i?' days':' day')+'</option>').join('')}</select></label>
+     <strong>${month.days} active day${month.days===1?'':'s'}</strong>
+     <progress aria-label="Active days this month"></progress>
+     <span role="status"></span><small>Log a match or save a drill to count a day.</small>
+    </div>`:''}
+    ${best&&month.days?`<div class="month-bests"><small>Personal bests · ${now.toLocaleDateString('en-US',{month:'long'})}</small>
+     <div>Longest streak<b>${best.streak} day${best.streak===1?'':'s'}</b></div>
+     ${best.longestSeconds?`<div>Longest drill<b>${best.longestSeconds<60?'&lt;1':Math.round(best.longestSeconds/60)} min</b></div>`:''}</div>`:''}
     <div class="player-week-stats"><span>Match log<b>${log?month.record:'Unavailable'}</b></span><span>${month.sessions} drill${month.sessions===1?'':'s'}<b>${month.minutes} min</b></span></div>
     ${monthRating?`<p>${monthRating}</p>`:''}
     ${monthLimited?'<p>Only loaded records are shown. Sharing is off until the full month is available.</p>':!month.days&&!monthRating?'<p>Log a match or save a drill to start your month.</p>':''}
@@ -146,6 +155,28 @@ export function bindPlayerWeekRecap(dialog:HTMLElement,client:SupabaseClient,own
    try{localStorage.setItem(key,picker.value);paintGoal()}catch{paintGoal(false)}
   }
   paintGoal()
+  const monthlyGoal=body.querySelector<HTMLElement>('.month-goal')
+  if(monthlyGoal){
+   const select=monthlyGoal.querySelector('select')!
+   const storageKey='tiq:active-days:'+owner+':'+monthStart
+   let savedTarget=0
+   try{savedTarget=Number(localStorage.getItem(storageKey))}catch{/* Optional device storage. */}
+   select.value=String(Number.isInteger(savedTarget)&&savedTarget>0&&savedTarget<=maxDays?savedTarget:8)
+   const paintMonth=(saved=true)=>{
+    const target=Number(select.value),left=target-month.days
+    const progress=monthlyGoal.querySelector('progress')!
+    progress.max=target
+    progress.value=Math.min(month.days,target)
+    monthlyGoal.classList.toggle('achieved',left<=0)
+    const message=left<=0?'Monthly goal reached!':left+' more day'+(left===1?'':'s')+' to go'
+    monthlyGoal.querySelector('[role=status]')!.textContent=message+(saved?'':' · Couldn’t save goal')
+   }
+   select.onchange=()=>{
+    if(!current()||!select.isConnected)return
+    try{localStorage.setItem(storageKey,select.value);paintMonth()}catch{paintMonth(false)}
+   }
+   paintMonth()
+  }
   const team=body.querySelector<HTMLElement>('.week-team')!
   void practices.then(result=>{
    if(!current()||!team.isConnected)return
