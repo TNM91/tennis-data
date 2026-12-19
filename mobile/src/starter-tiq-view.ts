@@ -100,7 +100,7 @@ export function mountStarterTiq(
       accountHistory = page; pendingSave = pending; pendingChecked = true; accountNotice = ''
       if (step === null && !document.querySelector('dialog[open]')) {applyAccount(page); renderAccountRefresh()}
     } catch {
-      if (active()) {accountNotice = 'Account sync is unavailable. Device assessments are still available.'; if (step === null && !document.querySelector('dialog[open]')) renderAccountRefresh()}
+      if (active()) {accountNotice = 'Account sync is unavailable. You can still rate on this device.'; if (step === null && !document.querySelector('dialog[open]')) renderAccountRefresh()}
     } finally {accountLoading = false}
   }
 
@@ -178,14 +178,14 @@ export function mountStarterTiq(
     const previous = history?.previous
     const previousScore = previous && starterResult(previous.answers).score
     const viewing = step === null
-    host.innerHTML = `<section class="lab-starter-tiq" aria-labelledby="starter-tiq-title" ${account ? `data-tiq-account="${accountHistory ? 'ready' : 'unavailable'}"` : ''}>
+    host.innerHTML = `<section class="lab-starter-tiq" ${viewing?'data-lab-summary':''} aria-labelledby="starter-tiq-title" ${account ? `data-tiq-account="${accountHistory ? 'ready' : 'unavailable'}"` : ''}>
       <div class="starter-tiq-heading">
         <span class="starter-tiq-icon" aria-hidden="true">${websiteUi.icons.progress}</span>
         <div>
           <h2 id="starter-tiq-title">Your TiQ</h2>
           ${viewing && result && history ? `<p id="starter-tiq-context">Self-assessed · ${accountSource ? 'Saved to your account' : 'Private on this device'}</p>` : viewing && previousLevel ?
             `<p>Saved level · ${previousLevel.level}</p><p>Complete the updated assessment for a 1–10 rating.</p>` :
-            viewing ? '<p>Rate six tennis skills and find a drill to try next. Singles and doubles questions are optional.</p>' : ''}
+            viewing ? '<p>Rate six skills to get your TiQ and a drill picked for you. Singles and doubles are optional.</p>' : ''}
         </div>
       </div>
       ${viewing && result && history ? `<div class="starter-tiq-level" tabindex="-1" aria-describedby="starter-tiq-context starter-tiq-date">
@@ -201,7 +201,7 @@ export function mountStarterTiq(
         ${result ? `<p class="starter-tiq-focus">Assessment focus · <strong>${result.focus.skill}</strong></p>
           ${result.nextSkill ? `<p class="tiq-skill-goal">Next goal · “${html(result.nextSkill)}”</p>` : ''}
           ${'target' in result.focus ? `<p>${html(result.focus.target)}</p>` : ''}` : ''}
-        <div class="starter-tiq-actions">
+        <div class="starter-tiq-actions lab-tiq-tools">
           ${result && recommendedDrill ? `<button type="button" data-starter-drill>Try ${recommendedDrill.title}</button>` : ''}
           <button type="button" ${result && recommendedDrill ? 'class="secondary" ' : ''}data-starter-edit>${result ? 'Retake' : previousLevel ? 'Update my rating' : 'Find my level'}</button>
           ${!result && recommendedDrill ? `<button type="button" class="secondary" data-starter-drill>Try ${recommendedDrill.title}</button>` : ''}

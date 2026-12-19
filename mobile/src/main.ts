@@ -71,7 +71,7 @@ import {labTrainingOverview} from './lab-training-overview'
 import {showExplore as showPlayerDetail} from './explore'
 import {openLevelUp,type MatchFormRow} from './level-up-view'
 import {createTeamNavigationGuard} from './navigation-warning'
-import {labIdentityHtml,labActionsHtml,labFirstScorecardHtml,labScoreboardHtml,labTrainingActionsHtml,showLabWarmupReceipt} from './lab-home'
+import {labQuickActions,labIdentityHtml,labActionsHtml,labFirstScorecardHtml,labScoreboardHtml,labTrainingActionsHtml,showLabWarmupReceipt} from './lab-home'
 import {createNativePush} from './native-push'
 import {createCoachAlerts} from './coach-alerts'
 import {createCoachAlertHandoff} from './coach-alert-handoff'
@@ -1089,6 +1089,18 @@ async function lab(entry?:'coach'|'trophies'|PlayerLink|{scorecard:CalendarScore
         button.focus({preventScroll:true})
         const owner=current.user.id
         training=openLevelUp(client,owner,active,{view:'coach',feedbackId,onClose:work=>coachNextAssignment.update(owner,work)})
+      })
+      const labHeader=app.querySelector('.lab-scoreboard')
+      labHeader?.insertAdjacentHTML('beforeend',labQuickActions())
+      labHeader?.querySelectorAll<HTMLButtonElement>('[data-lab-fast]').forEach(button=>button.onclick=()=>{
+        if(!active()||document.querySelector('dialog[open]'))return
+        const action=button.dataset.labFast
+        if(action==='drills'){button.focus({preventScroll:true});openDestination('training',button);return}
+        const target=action==='matches'?matchLog.querySelector<HTMLElement>('#personal-matches-title'):trophies.querySelector<HTMLElement>('.lab-trophy-case>summary')
+        if(!target)return
+        if(action==='trophies'&&!target.closest('details')?.open)target.click()
+        target.focus({preventScroll:true})
+        target.scrollIntoView({block:'start'})
       })
       if(entry==='coach')focusLabCoachShortcut(shortcuts,calendar,starterTiq)
       return

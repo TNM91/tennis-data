@@ -1024,7 +1024,11 @@ export function openCalendar(client:SupabaseClient,owner:string,current:()=>bool
   dialog.innerHTML=`<header class="cal-heading"><div><small class="stat-eyebrow">Your tennis</small><h1 tabindex="-1">Calendar</h1></div><button class="secondary" data-cal-close${tournamentShortcut?' aria-label="Back to My Event"':''}>${tournamentShortcut?'My Event':'Close'}</button></header><div class="cal-body"><p id="cal-status" data-cal-status role="${failedRefresh||pending?'alert':'status'}">${html(notice)}</p>${content()}</div>${panel==='agenda'?'<footer class="cal-actions"><button data-cal-new '+(busy||!calendar?'disabled':'')+'>＋ Add event</button><button class="secondary" data-cal-export-review '+(busy||!exportableCalendarOccurrences(visible()).length?'disabled':'')+'>Export</button><button class="secondary" data-cal-refresh '+(busy?'disabled':'')+'>'+ (failedRefresh?'Retry':'Refresh')+'</button></footer>':''}`
   dialog.querySelector('.cal-body')!.scrollTop=scroll
   const on=(selector:string,fn:(button:HTMLButtonElement)=>void)=>dialog.querySelectorAll<HTMLButtonElement>(selector).forEach(button=>button.onclick=()=>{if(active()&&!busy)fn(button)})
-  dialog.querySelector('[data-cal-close]')!.addEventListener('click',back)
+  dialog.querySelector('[data-cal-close]')!.addEventListener('click',()=>{
+   // A practice opened from a highlight already has a separate Back to calendar action.
+   if(highlight?.event&&panel==='respond'&&selected?.id===highlight.event.id&&!busy&&!dirty()&&dialog.querySelector('[data-cal-practice]'))dispose()
+   else back()
+  })
   on('[data-cal-cancel]',cancelEditor)
   on('[data-cal-stay]',keepChange)
   on('[data-cal-discard]',()=>{if(discardDestination==='agenda')returnAgenda();else dispose()})

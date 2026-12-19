@@ -6647,3 +6647,27 @@ dialog.practice-season .week-rotation{display:grid;gap:10px;grid-template-column
 dialog.practice-season .week-rotation label{display:grid;gap:6px;min-width:0;font-weight:650}
 dialog.practice-season .week-rotation :is(button,select){width:100%;min-width:0;min-height:46px;box-sizing:border-box;margin:0}
 dialog.practice-season .week-rotation select{text-overflow:ellipsis;font-size:1rem}
+
+/* Keep common destinations in reach without competing with the next event. */
+body[data-screen="lab"] section.lab-scoreboard:has(.lab-fast){
+ --hero-height:clamp(92px,30vw,152px);padding:0 10px 10px;grid-template-columns:minmax(0,1fr);
+}
+body[data-screen="lab"] .lab-scoreboard:has(.lab-fast) .lab-scoreboard-intro{min-height:var(--hero-height);align-content:center;align-items:center;padding:10px 6px}
+.lab-fast{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;position:relative}
+body[data-screen="lab"] .lab-fast button.secondary{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:8px;line-height:1.25;min-width:0;width:100%;min-height:46px;padding:8px 2px;margin:0;background:linear-gradient(155deg,#15355d,#0a1c36);border:1px solid #39577b;border-radius:13px;font-size:.875rem;overflow-wrap:anywhere}
+body[data-screen="lab"] .lab-fast button.secondary>span,body[data-screen="lab"] .lab-fast button.secondary>span :is(.tiq-feature-icon,.tiq-feature-icon__glyph){display:grid;place-items:center;width:22px;height:22px;margin:0;flex-shrink:0}
+body[data-screen="lab"] .lab-fast .tiq-feature-icon__badge{display:none}
+.lab-fast button span{color:#a2dcff}
+body[data-screen="lab"] .lab-fast button.secondary:active{border-color:var(--premium-lime)}
+@media(max-width:410px){body[data-screen="lab"] .lab-fast button.secondary{flex-direction:column;gap:6px;font-size:.8125rem}}
+body[data-screen="lab"] .lab-starter-tiq[data-lab-summary]{background:radial-gradient(ellipse at 98% 0%,#193e70,transparent 65%),linear-gradient(155deg,#102748,#06152c);border:1px solid #365479}
+body[data-screen="lab"] .lab-starter-tiq[data-lab-summary] .starter-tiq-level{padding:0;margin:12px 0 8px;background:none;border:0}
+.lab-starter-tiq[data-lab-summary] .starter-tiq-score{font-size:3.25rem;letter-spacing:-.045em}
+.lab-starter-tiq[data-lab-summary] .starter-tiq-score span{letter-spacing:normal}
+.lab-starter-tiq[data-lab-summary] .starter-tiq-focus{padding-top:12px;border-top:1px solid #345072}
+.lab-starter-tiq[data-lab-summary] .starter-tiq-focus strong{color:#9addff}
+body[data-screen="lab"] .lab-starter-tiq[data-lab-summary]>.lab-tiq-tools{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+body[data-screen="lab"] .lab-tiq-tools button{width:100%;min-height:46px;padding:10px 6px;line-height:1.3;white-space:normal}
+body[data-screen="lab"] .lab-tiq-tools button.secondary{font-size:.875rem;border-radius:13px}
+body[data-screen="lab"] .lab-tiq-tools button:first-child,body[data-screen="lab"] .lab-tiq-tools button:last-child:nth-child(even){grid-column:1/-1}
+body[data-screen="lab"] :is(#personal-matches-title,.lab-trophy-case>summary){scroll-margin-block-start:16px}
