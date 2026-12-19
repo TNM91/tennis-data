@@ -56,7 +56,7 @@ export async function nativeCalendarPractices(service:SupabaseClient,owner:strin
   if(roster.length>250)throw unavailable()
   const mine=assignPracticeDisplayStatuses(roster.map(p=>({id:String(p.id),responseStatus:p.response_status as PlayerPractice['mine']['response'],respondedAt:String(p.responded_at||''),captainConfirmedAt:String(p.captain_confirmed_at||'')})),invite.capacity as number|null).find(p=>p.id===person.id)
   if(!mine||mine.captainConfirmedAt&&mine.responseStatus!=='in')throw unavailable()
-  return {id:event.id,title:event.title,date:event.scheduled_date,time:event.scheduled_time||'',endTime:calendarObject(event.metadata).practiceEndTime||'',location:event.facility||'',status:event.status,response:mine.displayStatus,captainConfirmed:!!mine.captainConfirmedAt,scope}
+  return {...(privateOnly&&event.created_by_user_id===owner?{organizer:true}:{}),id:event.id,title:event.title,date:event.scheduled_date,time:event.scheduled_time||'',endTime:calendarObject(event.metadata).practiceEndTime||'',location:event.facility||'',status:event.status,response:mine.displayStatus,captainConfirmed:!!mine.captainConfirmedAt,scope}
  })
  return {owner,range,practices:readCalendarPractices({ok:true,owner,range,practices},owner,range)}
 }

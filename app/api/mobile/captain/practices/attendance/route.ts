@@ -24,7 +24,7 @@ async function attendance(request:Request){
   const service=getCaptainAvailabilityServiceClient()
   const access=await authorizeNativeCaptainScope(service,auth.userId,{teamName,leagueName,flight})
   if(!access.ok)return json({ok:false},access.status)
-  const {data,error}=await service.rpc('native_practice_roll',{p_owner:auth.userId,p_team:teamName,p_league:leagueName,p_flight:flight,p_event:eventId,p_stamp:stamp,p_changes:changes})
+  const {data,error}=await service.rpc(params.get('arrivals')==='1'?'practice_roll_with_arrivals':'native_practice_roll',{p_owner:auth.userId,p_team:teamName,p_league:leagueName,p_flight:flight,p_event:eventId,p_stamp:stamp,p_changes:changes})
   if(error)return json({ok:false},503)
   if(!data)return json({ok:false},409)
   return json({ok:true,owner:auth.userId,eventId,marks:data})
