@@ -6758,3 +6758,12 @@ body .player-week .recap-period button.secondary[aria-pressed=true]{background:l
 .personal-medals small{display:block;color:#adceef}
 .personal-medals article[data-earned=true] small{color:#ffe7a1}
 .personal-medals [role=status]{padding-bottom:12px}
+
+.month-challenge{display:grid;gap:7px;border-top:1px solid #5479a2;padding-top:10px;margin-top:5px}
+.month-challenge small{font-weight:750;color:var(--premium-ice)}
+.month-goal .month-challenge button.secondary{margin:0;min-height:44px;white-space:normal;width:100%;font-size:.875rem}
+.medal-moment{display:flex;align-items:center;gap:12px;padding:14px 12px;border-radius:16px;background:radial-gradient(circle at 15% 28%,#47624866,transparent 43%),linear-gradient(120deg,#193c65,#0b1b37);border:1px solid #a1c56e;margin:10px 0;overflow-wrap:anywhere}
+.medal-moment .practice-medal{flex:none}
+.medal-moment strong{display:block;color:white;line-height:1.35}
+.medal-moment small{display:block;color:var(--premium-lime);font-weight:700}
+@media(prefers-reduced-motion:no-preference){.medal-moment .practice-medal{animation:practice-medal .45s ease-out}}

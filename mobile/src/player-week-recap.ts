@@ -1,11 +1,11 @@
-import {playerMedals} from './player-medals'
+import {medalCelebration,playerMedals} from './player-medals'
 import {Share} from '@capacitor/share'
 import type {SupabaseClient} from '@supabase/supabase-js'
 import {getWeeklyLevelUpPlanWeekStart} from '../../lib/level-up/weekly-plan'
 import {loadCalendarSources} from './calendar-practices-data'
 import {requestPlayerPractices} from './player-practices-data'
 import {practiceRecord,scoredRounds} from './practice-insights'
-import {matchPatterns,monthBests,periodTotals} from './player-performance'
+import {activeDayChallenge,matchPatterns,monthBests,periodTotals} from './player-performance'
 import {calendarWindow,localCalendarDate,shiftCalendarDay} from './calendar-data'
 import type {TrainingSession} from './level-up-data'
 import {html} from './match-details'
@@ -164,6 +164,10 @@ export function bindPlayerWeekRecap(dialog:HTMLElement,client:SupabaseClient,own
    let savedTarget=0
    try{savedTarget=Number(localStorage.getItem(storageKey))}catch{/* Optional device storage. */}
    select.value=String(Number.isInteger(savedTarget)&&savedTarget>0&&savedTarget<=maxDays?savedTarget:8)
+   const priorEnd=shiftCalendarDay(monthStart,-1),priorStart=priorEnd.slice(0,8)+'01'
+   const previousDays=trainingCutoff<priorStart&&cutoff<priorStart?
+    periodTotals(dates,log?.matches??[],priorStart,priorEnd).days:null
+   const challenge=activeDayChallenge(today,month.days,dates.some(d=>d.day===today)||matches.some(m=>m.match_date===today),previousDays)
    const paintMonth=(saved=true)=>{
     const target=Number(select.value),left=target-month.days
     const progress=monthlyGoal.querySelector('progress')!
@@ -175,7 +179,21 @@ export function bindPlayerWeekRecap(dialog:HTMLElement,client:SupabaseClient,own
    }
    select.onchange=()=>{
     if(!current()||!select.isConnected)return
+    monthlyGoal.querySelector('.month-challenge')?.remove()
     try{localStorage.setItem(storageKey,select.value);paintMonth()}catch{paintMonth(false)}
+   }
+   if(challenge&&!savedTarget){
+    const offer=document.createElement('div')
+    offer.className='month-challenge'
+    offer.innerHTML=`<small>Suggested challenge</small><span>${challenge.reason}</span>
+     <button type="button" class="secondary">Set goal · ${challenge.target} day${challenge.target===1?'':'s'}</button>`
+    offer.querySelector('button')!.onclick=()=>{
+     if(!current()||!offer.isConnected)return
+     select.value=String(challenge.target)
+     select.focus({preventScroll:true})
+     select.dispatchEvent(new Event('change'))
+    }
+    monthlyGoal.append(offer)
    }
    paintMonth()
   }
@@ -202,9 +220,12 @@ export function bindPlayerWeekRecap(dialog:HTMLElement,client:SupabaseClient,own
    tabs.forEach((tab,i)=>tab.setAttribute('aria-pressed',String(monthly===(i===1))))
    body.querySelector<HTMLElement>('[data-week-only]')!.hidden=monthly
    body.querySelector<HTMLElement>('[data-month-only]')!.hidden=!monthly
+   if(!monthly)body.querySelector('.medal-moment')?.remove()
    if(monthly&&!checkedMedals&&log&&monthlyGoal){
     checkedMedals=true
-    const {medals,available}=playerMedals(owner,now,history,log)
+    const result=playerMedals(owner,now,history,log)
+    const {medals,available}=result
+    monthlyGoal.insertAdjacentHTML('beforebegin',medalCelebration(result))
     const earned=medals.filter(m=>m.earned)
     if(earned.length){
      const note=document.createElement('small')

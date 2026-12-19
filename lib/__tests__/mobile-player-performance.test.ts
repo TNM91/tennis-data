@@ -1,5 +1,5 @@
 import {describe,expect,it} from 'vitest'
-import {matchPatterns,monthBests,monthlyMilestones,periodTotals} from '../../mobile/src/player-performance'
+import {activeDayChallenge,matchPatterns,monthBests,monthlyMilestones,periodTotals} from '../../mobile/src/player-performance'
 
 const lost={match_date:'2026-11-01',score:'6-3 6-2',outcome:'Lost',format:'singles'} as const
 describe('Personal tennis report',()=>{
@@ -26,6 +26,13 @@ describe('Personal tennis report',()=>{
   const medals=monthlyMilestones(dates,results,'2027-01-04','')
   expect(medals.map(m=>[m.count,m.target])).toEqual([[3,3],[3,2],[3,3]])
   expect(monthlyMilestones(dates,results,'2027-01-04','2026-12-10')[1].target).toBe(0)
+ })
+ it('offers reachable goals across short months and leap days',()=>{
+  expect(activeDayChallenge('2028-02-28',5,true,5)?.target).toBe(6)
+  expect(activeDayChallenge('2027-02-28',5,true,5)).toBeNull()
+  expect(activeDayChallenge('2026-12-31',2,false,20)?.target).toBe(3)
+  expect(activeDayChallenge('2026-12-01',0,false,null)?.target).toBe(4)
+  expect(activeDayChallenge('2026-12-01',2,false,8)?.target).toBe(9)
  })
  it('counts distinct active dates inside inclusive boundaries',()=>{
   const dates=['2026-10-31','2026-11-01','2026-11-01','2026-11-06','2026-11-07'].map(day=>({day,seconds:120}))

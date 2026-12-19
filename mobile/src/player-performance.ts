@@ -76,3 +76,16 @@ export function monthlyMilestones(dates:{day:string;seconds:number}[],matches:Ma
   {id:'performance',name:'Triple Win',count:wins,target:3,detail:'Log three match wins this month.'}
  ] as const
 }
+
+export function activeDayChallenge(today:string,days:number,playedToday:boolean,previous:number|null){
+ const end=new Date(Date.parse(today))
+ end.setUTCMonth(end.getUTCMonth()+1,0)
+ const left=end.getUTCDate()-Number(today.slice(-2))+(playedToday?0:1)
+ if(left<=0)return null
+ const beat=previous&&previous>=days&&previous+1<=days+left?previous+1:0
+ const target=beat||days+Math.min(left,days?2:4)
+ const more=target-days
+ return {target,reason:beat?'Beat last month’s '+previous+' active day'+(previous===1?'':'s')+'.':
+  days?'Play or train on '+more+' more day'+(more===1?'':'s')+' this month.':
+  'Start with '+target+' active day'+(target===1?'':'s')+' this month.'}
+}
