@@ -85,6 +85,21 @@ export function bindPlayerWeekRecap(dialog:HTMLElement,client:SupabaseClient,own
   const monthLimited=trainingCutoff>=monthStart||cutoff>=monthStart||!log
   const best=monthLimited?null:monthBests(dates,log?.matches??[],today)
   const maxDays=new Date(Date.UTC(now.getFullYear(),now.getMonth()+1,0)).getUTCDate()
+  const journey=new Map<string,string[]>()
+  const milestone=(date:string,text:string)=>{
+   if(date>=monthStart&&date<=today)journey.set(date,[...(journey.get(date)??[]),text])
+  }
+  assessments.forEach((item,i)=>{
+   const before=assessments[i+1]
+   milestone(item.date,'Self-rated TiQ '+(before?starterResult(before.answers).score+' → ':'')+starterResult(item.answers).score+'/10')
+  })
+  if(earned&&start>=monthStart)milestone(start,'Court Star · Week of '+label(start))
+  for(const date of new Set(dates.map(s=>s.day))){
+   const drills=dates.filter(d=>d.day===date)
+   milestone(date,drills.length+' drill'+(drills.length===1?'':'s')+' · '+Math.round(drills.reduce((sum,d)=>sum+d.seconds,0)/60)+' min')
+  }
+  for(const row of log?.matches??[])milestone(row.match_date,(row.format==='doubles'?'Doubles':'Singles')+' · '+row.outcome)
+  const timeline=[...journey].sort(([a],[b])=>b.localeCompare(a))
   const monthPrior=assessments.find(item=>item.date<monthStart)
   const monthRating=latest&&latest.date>=monthStart?'Self-rated TiQ · '+(monthPrior?starterResult(monthPrior.answers).score+' → ':'')+starterResult(latest.answers).score+'/10':''
   const formStart=shiftCalendarDay(today,-27)
@@ -128,6 +143,8 @@ export function bindPlayerWeekRecap(dialog:HTMLElement,client:SupabaseClient,own
      ${best.longestSeconds?`<div>Longest drill<b>${best.longestSeconds<60?'&lt;1':Math.round(best.longestSeconds/60)} min</b></div>`:''}</div>`:''}
     <div class="player-week-stats"><span>Match log<b>${log?month.record:'Unavailable'}</b></span><span>${month.sessions} drill${month.sessions===1?'':'s'}<b>${month.minutes} min</b></span></div>
     ${monthRating?`<p>${monthRating}</p>`:''}
+    ${timeline.length?`<details class="player-journey"><summary>Progress timeline · ${timeline.length} date${timeline.length===1?'':'s'}</summary>
+      <ol>${timeline.map(([day,entries])=>`<li><time datetime="${day}">${label(day)}</time><span>${entries.map(html).join('<br>')}</span></li>`).join('')}</ol></details>`:''}
     ${monthLimited?'<p>Only loaded records are shown. Sharing is off until the full month is available.</p>':!month.days&&!monthRating?'<p>Log a match or save a drill to start your month.</p>':''}
    </div>
    ${recent.length?`<div class="recap-form"><small>Match form · Last 28 days${cutoff>=formStart?' · Latest entries':''}</small>

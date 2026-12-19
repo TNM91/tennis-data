@@ -32,7 +32,7 @@ export function clearMonthlyGoal(owner:string){
   localStorage.removeItem('tiq:monthly-medals:'+owner)
   for(let i=localStorage.length-1;i>=0;i--){
    const k=localStorage.key(i)
-   if(k?.startsWith('tiq:active-days:'+owner+':'))localStorage.removeItem(k)
+   if(k?.startsWith('tiq:active-days:'+owner+':')||k?.startsWith('tiq:takeaway:'+owner+':'))localStorage.removeItem(k)
   }
  }catch{ /* Storage unavailable. */ }
 }

@@ -49,7 +49,7 @@ export function courtCalendarHtml(calendar:CourtCalendar,now=new Date()){
  const card=next?'<div class="website-ui website-lab">'+websiteUi.nextCourt.replace(/TIQ_EVENT_[A-Z]+/g,key=>html(values[key]||''))+'</div>':''
  return card+(calendar.competitionUnavailable?'<p role="alert">Competition dates are unavailable. These personal dates may not include your next match. Refresh to try again.</p>':'')+'<details id="lab-calendar-dates"><summary>Saved calendar dates</summary><p>Account calendar entries and league or tournament dates. Team-room practices and dates saved only in a browser are not included. Availability replies and calendar edits are available on the website.</p>'+(upcoming.length?upcoming.slice(0,100).map(e=>'<article><h3>'+html(e.title)+'</h3><p>'+html(dateLabel(e))+'</p><p>'+html([e.kind,e.location,e.detail,e.readiness].filter(Boolean).join(' · '))+'</p>'+(e.recurrence?'<p>Repeats '+html(e.recurrence.replace('FREQ=','').toLowerCase())+' from the saved date. Future occurrences are not expanded here.</p>':'')+'</article>').join('')+(upcoming.length>100?'<p>Showing the next 100 saved entries.</p>':''):'<p>No upcoming saved dates in the calendars loaded.</p>')+'</details>'
 }
-function highlightDateDetails(event:CalendarOccurrence,now:Date){
+export function highlightDateDetails(event:CalendarOccurrence,now:Date){
  const today=event.timeZone?todayDateKey(now,event.timeZone):localCalendarDate(now)
  const days=(Date.parse(event.date)-Date.parse(today))/86400000
  const label=new Date(event.date+'T12:00:00').toLocaleDateString(undefined,{weekday:'short',month:'short',day:'numeric'})
@@ -62,6 +62,7 @@ function highlightDateDetails(event:CalendarOccurrence,now:Date){
 type OpenCalendarHighlight=(button:HTMLButtonElement,event:CalendarOccurrence|undefined,onClose:(changed:boolean)=>void)=>void
 type CalendarHighlightShortcuts={
  today?:HTMLElement
+ dailySchedule?:(day:CalendarOccurrence[],open:(button:HTMLButtonElement,event:CalendarOccurrence)=>void)=>void
  team?:(button:HTMLButtonElement,team:NonNullable<NativeCalendar['teamMatches']>[number],live:boolean)=>void
  replies?:{button:HTMLButtonElement;open:OpenCalendarHighlight}
  tournament?:{button:HTMLButtonElement;open:(button:HTMLButtonElement,entry:CalendarTournamentEntry,onClose:(changed:boolean)=>void)=>void}
@@ -151,6 +152,23 @@ export function createCalendarHighlights(client:SupabaseClient,currentOwner:()=>
       <p>${html(highlightDateDetails(upcoming,now))}</p>
       </div><div class="md-pair"><button type="button" class="secondary">RSVP &amp; lineup</button><button type="button" class="secondary">Check-in &amp; scores</button></div>`
      strip.querySelectorAll('button').forEach((b,i)=>b.onclick=()=>{if(active()&&b.isConnected)shortcuts.team?.(b,team,i===1)})
+     const others=events.filter(item=>item.source==='team'&&item.kind==='match'&&item.id!==upcoming.id&&isCurrentCalendarOccurrence(item,calendar,now))
+     if(others.length){
+      const more=document.createElement('details')
+      more.className='daily-teams'
+      more.innerHTML='<summary>Other team matches · '+others.length+'</summary>'
+      for(const item of others){
+       const fixture=calendar.teamMatches?.find(m=>m.roomId===item.id)
+       if(!fixture)continue
+       const jump=document.createElement('button')
+       jump.type='button'
+       jump.className='secondary'
+       jump.innerHTML='<b>'+html(fixture.scope.teamName)+' vs '+html(fixture.match.opponent)+'</b><span>'+html(highlightDateDetails(item,now))+'</span>'
+       jump.onclick=()=>{if(active()&&jump.isConnected)shortcuts.team?.(jump,fixture,false)}
+       more.append(jump)
+      }
+      strip.append(more)
+     }
      host.append(strip)
     }
    }
@@ -195,6 +213,14 @@ export function createCalendarHighlights(client:SupabaseClient,currentOwner:()=>
    if(today&&firstPartyBuild&&!matchOnly){
     const remaining=calendar?events.filter(item=>isCurrentCalendarOccurrence(item,calendar,now)&&!linkedRep(item)?.progress?.completed):[]
     const day=remaining.filter(item=>item.date===(item.timeZone?todayDateKey(now,item.timeZone):localCalendarDate(now)))
+    const playable=day.filter(e=>e.source!=='competition'||calendar?.competitions.some(c=>c.id===e.id&&isScheduledCompetitionMatch(c)&&c.responseStatus==='available'&&!c.responseIsStale))
+    shortcuts?.dailySchedule?.(playable,(b,item)=>{
+     b.focus({preventScroll:true})
+     if(item===upcomingPractice&&start.isConnected){start.click();return}
+     const team=item.source==='team'&&item.kind==='match'&&calendar?.teamMatches?.find(m=>m.roomId===item.id)
+     if(team&&shortcuts.team){shortcuts.team(b,team,false);return}
+     open(b,item,afterClose)
+    })
     const pending=remaining.filter(item=>item.matchNeedsReply||item.source==='team'&&item.kind==='practice'&&item.readiness.startsWith('No reply yet'))
     const next=pending[0]
     const state=today.querySelector<HTMLElement>('[data-today-state]')!

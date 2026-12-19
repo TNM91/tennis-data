@@ -23,15 +23,38 @@ export function teamMatchReadiness(courts: MatchLineupCourt[] | undefined, repli
   hasLineup: Boolean(courts?.length)}
 }
 
+export function courtPriorities(courts:MatchLineupCourt[],replies:TeamMatchReplies){
+ const roster=new Map(replies.lineupRoster?.map(r=>[r.id,r.choice]))
+ const shared=replies.sharedLineup
+ const responses=new Map(replies.lineupReplies?.filter(r=>r.version===shared?.version).map(r=>[r.profileId,r.choice]))
+ const selected=courts.flatMap(c=>c.players).filter(Boolean)
+ const number={singles:0,doubles:0}
+ return courts.map(c=>{
+  const players=c.players.filter(Boolean)
+  const label=(c.format==='singles'?'Singles ':'Doubles ')+(++number[c.format])
+  const gaps=(c.format==='singles'?1:2)-players.length
+  const conflicts=players.some(id=>selected.indexOf(id)!==selected.lastIndexOf(id))
+  const problem=conflicts?'Double booked':players.some(id=>!roster.has(id))?'Check roster':
+   players.some(id=>roster.get(id)==='out')?'Player out':
+   shared&&players.some(id=>responses.get(id)==='needs_change')?'Change requested':
+   gaps>0?gaps+' open':players.some(id=>roster.get(id)!=='in')?'Check availability':
+   shared&&players.some(id=>responses.get(id)!=='confirmed')?'Check confirmations':''
+  return {label,attention:!!problem,detail:problem||(shared?'Confirmed':'Players in')}
+ }).sort((a,b)=>Number(b.attention)-Number(a.attention))
+}
+
 export type ReadinessAction = {key: 'time' | 'venue' | 'availability' | 'lineup' | 'publication' | 'reload'; label: string}
 export function teamReadinessHtml(replies: TeamMatchReplies | null, courts: MatchLineupCourt[] | undefined, editing = false, actions: ReadinessAction[] = [], status?:CaptainMatchStatus) {
  const ready = teamMatchReadiness(courts, replies)
  const selected = ready.confirmed === null ? 'Not checked' : ready.hasLineup ? `${ready.confirmed} of ${ready.seats}` : 'Not planned'
+ const priorities=status&&status.state!=='unchecked'&&replies?.lineupRoster&&courts?courtPriorities(courts,replies):[]
  const actionHtml=(items:ReadinessAction[],primary=false)=>items.length?`<div class="team-readiness-actions${primary?' team-readiness-primary':''}">${items.map(action=>`<button type="button" class="secondary" data-readiness-action="${action.key}">${html(action.label)}<span aria-hidden="true">›</span></button>`).join('')}</div>`:''
  return `<section class="team-readiness" aria-label="${editing ? 'Lineup readiness' : 'Match readiness'}">
   <h3>${editing ? 'Check your court plan' : 'Match readiness'}</h3>
   ${status?`<p class="team-readiness-status" data-match-readiness-state="${status.state}"><strong>${html(status.label)}</strong></p><p>${html(status.detail)}</p>`:''}
   ${status?actionHtml(actions.slice(0,1),true):''}
+  ${priorities.length?`<div class="court-priorities"><small>Captain · ${status?.published?'Published':'Private'} courts</small>
+   ${priorities.map(c=>`<div data-attention="${c.attention}"><span>${c.label}</span><b>${c.detail}</b></div>`).join('')}</div>`:''}
   <dl><div><dt>${status?status.published?'Published players In':'Private players In':'Assigned players in'}</dt><dd>${selected}</dd></div><div><dt>${status?'Assignment confirmations':'Awaiting replies'}</dt><dd>${status?html(status.confirmations):ready.awaiting ?? 'Not checked'}</dd></div></dl>
   ${status&&ready.awaiting!==0?`<p>Awaiting team availability replies · ${ready.awaiting ?? 'Not checked'}</p>`:''}
   ${ready.complete ? '' : `<p class="team-readiness-caveat">${replies ? 'Availability covers the teammates loaded here.' : 'Reload the match to check availability.'}</p>`}

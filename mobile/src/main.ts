@@ -1,3 +1,4 @@
+import {mountDailyFocus} from './daily-focus'
 import {openCalendar,type CalendarStart} from './calendar-view'
 import {openCoachLessons} from './coach-lesson-view'
 import {openUpdates} from './updates-view'
@@ -33,7 +34,7 @@ import {createNativeSignOut} from './native-sign-out'
 import {mountBiometricSignIn} from './biometric-sign-in'
 import {showGuestExplore} from './guest-explore'
 import {welcomeHtml,signInHtml} from './welcome-view'
-import type {TeamChatDestination} from './team-room-data'
+import {loadTeamRoom,type TeamChatDestination} from './team-room-data'
 import {openCoverReply} from './practice-cover'
 import {openCaptainPractices} from './captain-practices-view'
 import {openPlayerPractices} from './player-practices-view'
@@ -950,6 +951,7 @@ async function lab(entry?:'coach'|'trophies'|PlayerLink|{scorecard:CalendarScore
   app.querySelector('[data-open-imports]')?.addEventListener('click',()=>{void launchDataImports(current.user.id,()=>version===revision&&current.user.id===session?.user.id)})
   if(!firstPartyBuild)app.querySelector('[data-league-office]')?.addEventListener('click',()=>{if(leagueOffice?.isOpen()||training?.isOpen()||goals?.isOpen())return;leagueOffice=openLeagueOffice(client,current.user.id,()=>version===revision&&current.user.id===session?.user.id)})
   bindLabActions()
+  let dailyFocus:ReturnType<typeof mountDailyFocus>|undefined
   const calendar=document.createElement('div')
   if(!error){
     calendar.className='lab-up-next'
@@ -973,6 +975,15 @@ async function lab(entry?:'coach'|'trophies'|PlayerLink|{scorecard:CalendarScore
         recap.focus({preventScroll:true})
         training=openLevelUp(client,current.user.id,active,'recap')
       }
+      const focus=document.createElement('section')
+      focus.className='daily-focus'
+      focus.hidden=true
+      today.append(focus)
+      dailyFocus=mountDailyFocus(focus,current.user.id,active,(button,cardId)=>{
+        if(!active()||connection?.isSaving()||document.querySelector('dialog[open]'))return
+        button.focus({preventScroll:true})
+        training=openLevelUp(client,current.user.id,active,'catalog',{cardId,identitySlug:''})
+      })
       calendar.before(today)
     }
     if(firstPartyBuild){
@@ -994,13 +1005,25 @@ async function lab(entry?:'coach'|'trophies'|PlayerLink|{scorecard:CalendarScore
     }
     calendarHighlights.mount(calendar,current.user.id,active,Boolean(scoreboard),
       (button,event,onClose)=>launchCalendar(button,{event,onClose}),'up-next',{
-       today,
-       team:firstPartyBuild?(button,team,live)=>{
+       today,dailySchedule:dailyFocus?.schedule,
+       team:firstPartyBuild?async(button,team,live)=>{
         if(!active()||connection?.isSaving()||document.querySelector('dialog[open]'))return
+        if(button.disabled)return
         const room={...team.scope,id:team.roomId,manualFixture:true,canScheduleMatch:false,scheduleLinked:false}
+        const stillHere=()=>active()&&button.isConnected&&!document.querySelector('dialog[open]')&&!connection?.isSaving()
+        if(!live){
+          button.disabled=true
+          button.setAttribute('aria-busy','true')
+          try{
+            const verified=(await loadTeamRoom(client,current.user.id,stillHere,team.scope)).room
+            room.canScheduleMatch=verified?.id===team.roomId&&verified.manualFixture===true&&verified.canScheduleMatch===true
+          }catch{/* Keep the player view when captain access cannot be confirmed. */}
+          finally{button.disabled=false;button.removeAttribute('aria-busy')}
+          if(!stillHere())return
+        }
         const done=()=>{labTeamMatch=null;if(active()){button.focus({preventScroll:true});calendarHighlights.refreshPractice(true)}}
         labTeamMatch=live?openTeamCourtCheckIn(client,current.user.id,room,active,done):
-         openTeamNextMatch(client,current.user.id,room,active,done,()=>false,{focusSection:'availability'})
+         openTeamNextMatch(client,current.user.id,room,active,done,()=>false,room.canScheduleMatch?{}:{focusSection:'availability'})
        }:undefined,
        scorecard:firstPartyBuild&&!scorecard?seed=>guardNavigation(()=>{if(active())void lab({scorecard:seed})}):undefined,
        practice:(button,practice,event,startNow)=>{
@@ -1089,7 +1112,7 @@ async function lab(entry?:'coach'|'trophies'|PlayerLink|{scorecard:CalendarScore
       tiqAssessment=starterAssessment
       personalMatchLog=mountPersonalMatchLog(matchLog,client,current.user.id,active,personalMatchForm,{
         seed:scorecard,backToTeamResults:scorecardEntry?.backToTeamResults,requestNavigation:guardNavigation,scoreReviewShortcut,
-        onRecentScorecards:starterAssessment.showRecentMatches,
+        onRecentScorecards:starterAssessment.showRecentMatches,onFocusScores:dailyFocus?.scores,
         openPractice:(match,currentMatch,results)=>openScorecardPractice(current.user.id,currentMatch,match.match_date,match.format==='doubles',match.outcome==='Won'?'won':'lost',results),
         openRematchInvite:(source,trigger,currentMatch)=>openScorecardInvite(current.user.id,source,trigger,currentMatch),
       })

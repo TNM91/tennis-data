@@ -1,0 +1,104 @@
+import {highlightDateDetails} from './lab-calendar'
+import {scorecardFocusOptions} from '../../lib/level-up/scorecard-practice'
+import {localCalendarDate,shiftCalendarDay,type CalendarOccurrence} from './calendar-data'
+import {matchPatterns} from './player-performance'
+import type {PersonalMatch} from './personal-match-data'
+
+type Card=Pick<PersonalMatch,'id'|'match_date'|'score'|'format'|'outcome'>
+const key=(owner:string,id:string)=>'tiq:takeaway:'+owner+':'+id
+const tactics=[
+ 'Pick a serve target before the toss. Recover for the next ball.',
+ 'Return deep through the middle. Split-step as your opponent hits.',
+ 'Start crosscourt. Change direction on a short ball.',
+ 'Call the middle with your partner before the return.'
+]
+function read(owner:string,id:string){
+ try{return localStorage.getItem(key(owner,id))}catch{return null}
+}
+export function forgetTakeaway(owner:string,id:string){
+ try{localStorage.removeItem(key(owner,id))}catch{/* Storage disabled. */}
+}
+export function bindTakeaway(host:HTMLElement,owner:string,match:Card,active:()=>boolean,changed:()=>void){
+ const choices=scorecardFocusOptions.filter(item=>!('doublesOnly' in item)||match.format==='doubles')
+ host.innerHTML=`<label>What would you work on next?
+  <select aria-label="Next match focus"><option value="">No focus selected</option>
+   ${choices.map(c=>`<option value="${c.cardId}">${c.title}</option>`).join('')}
+  </select></label><small role="status"></small>`
+ const select=host.querySelector('select')!,status=host.querySelector('small')!
+ const saved=read(owner,match.id)
+ if(choices.some(c=>c.cardId===saved))select.value=saved!
+ const describe=()=>{
+  const index=scorecardFocusOptions.findIndex(c=>c.cardId===select.value)
+  status.textContent=index<0?'Private · On this device':tactics[index]+' · Saved on this device'
+ }
+ describe()
+ select.onchange=()=>{
+  if(!active()||!host.isConnected)return
+  try{
+   if(select.value)localStorage.setItem(key(owner,match.id),select.value)
+   else localStorage.removeItem(key(owner,match.id))
+  }catch{status.textContent='Couldn’t save on this device.';return}
+  describe()
+  changed()
+ }
+}
+export function dailyFocus(cards:readonly Card[],today:string,matchDay:boolean,focus:string|null){
+ const recent=cards.filter(c=>c.match_date<=today&&c.match_date>=shiftCalendarDay(today,-27))
+ const form=matchPatterns(recent)
+ const picked=scorecardFocusOptions.findIndex(c=>c.cardId===focus&&(!('doublesOnly' in c)||recent[0]?.format==='doubles'))
+ if(recent.length&&picked>=0)return {label:'Your last takeaway',cue:tactics[picked],cardId:scorecardFocusOptions[picked].cardId}
+ if(form.suggestion)return {label:'Recent results',cue:form.suggestion.reason,cardId:form.suggestion.id}
+ if(matchDay)return {label:'First four points',cue:tactics[1],cardId:'return-depth-lane'}
+ if(recent[0]?.format==='doubles')return {label:'Doubles focus',cue:tactics[3],cardId:'doubles-return-first-move'}
+ return {label:'Rally rhythm',cue:'Build a steady rally. Aim for ten clean hits in a row.',cardId:'wall-rally-rhythm'}
+}
+
+export function mountDailyFocus(host:HTMLElement,owner:string,active:()=>boolean,drill:(button:HTMLButtonElement,id:string)=>void){
+ let openMatch:((button:HTMLButtonElement,event:CalendarOccurrence)=>void)|undefined
+ let rows:readonly Card[]=[],ready=false,match:CalendarOccurrence|undefined,practice:CalendarOccurrence|undefined
+ const paint=()=>{
+  if(!ready||!active()||!host.isConnected)return
+  const today=localCalendarDate(new Date())
+  const last=rows.find(c=>c.match_date<=today)
+  const pick=dailyFocus(rows,today,!!match,last?read(owner,last.id):null)
+  const planned=!match&&practice?.practiceFocus
+  let goal=''
+  try{
+   const target=localStorage.getItem('tiq:active-days:'+owner+':'+today.slice(0,8)+'01')
+   if(target&&/^(?:[1-9]|[12][0-9]|3[01])$/.test(target))goal='Goal · '+target+' active day'+(target==='1'?'':'s')
+  }catch{/* Device preferences are optional. */}
+  const headline=match?'Match day':planned?'Planned drill':pick.label
+  const cue=planned?planned.target:pick.cue
+  const id=planned?planned.cardId:pick.cardId
+  host.dataset.mode=match?'match':planned?'planned':'training'
+  if(!host.firstElementChild)host.innerHTML='<div><small></small><strong></strong><span></span><p></p></div><div class="daily-actions"><button type="button" class="secondary" hidden>View match</button><button type="button" class="secondary"></button></div>'
+  host.querySelector('small')!.textContent=headline
+  const title=host.querySelector('strong')!
+  title.textContent=match?.title||(planned?practice?.title:'')||''
+  title.hidden=!title.textContent
+  const context=host.querySelector('span')!
+  context.textContent=match?highlightDateDetails(match,new Date()):goal
+  context.hidden=!context.textContent
+  host.querySelector('p')!.textContent=cue
+  const [view,button]=Array.from(host.querySelectorAll('button'))
+  view.hidden=!match
+  view.onclick=()=>{if(active()&&view.isConnected&&match)openMatch?.(view,match)}
+  button.textContent=match?'Warm up':planned?'Start planned drill':'Open drill'
+  button.onclick=()=>{
+   if(!active()||!button.isConnected)return
+   if(planned&&practice)openMatch?.(button,practice)
+   else drill(button,id)
+  }
+  host.hidden=false
+ }
+ return {
+  scores:(cards:readonly Card[])=>{rows=cards;paint()},
+  schedule:(day:CalendarOccurrence[],open:(button:HTMLButtonElement,event:CalendarOccurrence)=>void)=>{
+   openMatch=open
+   match=day.find(e=>(e.kind==='match'||e.source==='competition')&&!e.matchNeedsReply)
+   practice=day.find(e=>e.source==='personal'&&e.kind==='practice'&&!e.recurring&&e.practiceFocus&&!e.practiceCompletion)
+   ready=true
+   paint()
+  },
+ }
+}

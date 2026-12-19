@@ -1040,6 +1040,9 @@ test('past confirmed hits open a private prefilled scorecard and reopen the save
  const saved=page.getByRole('article',{name:'Saved scorecard',exact:true})
  await expect(saved).toContainText('6-4 6-3')
  await expect(saved).toContainText('From your hitting plan')
+ await saved.getByLabel('Next match focus').selectOption('return-depth-lane')
+ await expect(saved.locator('.match-takeaway')).toContainText('Saved on this device')
+ await expect(page.locator('.daily-focus')).toContainText('Return deep through the middle')
  const rematch=saved.getByRole('button',{name:'Plan another hit',exact:true})
  await rematch.click()
  const chat=page.getByRole('dialog',{name:'Jamie',exact:true})
@@ -3949,6 +3952,7 @@ test('first-party match readiness links to exact schedule fields, replies and th
  const match=page.getByRole('dialog',{name:'Next match',exact:true})
  const ready=match.getByRole('region',{name:'Match readiness',exact:true})
  await expect(ready).toContainText('1 of 2')
+ await expect(ready.locator('.court-priorities')).toContainText('Doubles 1')
  await expect(ready.getByRole('list',{name:'Assigned players to review'})).toContainText('Casey')
  expect(await ready.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true)
  await page.screenshot({path:info.outputPath('captain-match-readiness-large-text.png')})
@@ -14693,6 +14697,7 @@ for(const width of [320,390,768])test('Match centre opens a scheduled team match
   const f=(window as unknown as {manualScheduleFixture:AvailabilityFollowupFixture}).manualScheduleFixture
   f.revision='dddddddd-dddd-4ddd-8ddd-dddddddddddd'
   f.nextMatch={opponent:'Topspin Club',date:'2030-06-09',time:'18:00',facility:'City Club',timeZone:'America/Chicago'}
+  Object.assign(f,{captain:false})
  })
  await page.getByRole('navigation',{name:'Main navigation'}).getByRole('button',{name:'My Lab',exact:true}).click()
  const card=page.locator('[data-lab-team]')
@@ -14704,6 +14709,34 @@ for(const width of [320,390,768])test('Match centre opens a scheduled team match
  await highlight.screenshot({path:info.outputPath('team-'+width+'.png'),scale:'css'})
  await card.getByText('RSVP & lineup').click()
  await expect(page.locator('dialog[open]')).toContainText('Topspin Club')
+ await expect(page.locator('dialog[open] .team-readiness')).toHaveCount(0)
+})
+
+test('My Lab match day opens a warm-up and the scheduled team match',async({page},info)=>{
+ await page.setViewportSize({width:320,height:740})
+ await useFirstPartyNavigation(page)
+ await page.goto(origin+'/?manual-team-schedule=1&large=1')
+ const nav=page.getByRole('navigation',{name:'Main navigation'})
+ await nav.getByRole('button',{name:/^Explore/}).click()
+ await page.clock.setFixedTime(new Date('2030-06-09T15:00:00Z'))
+ await page.evaluate(()=>{
+  const f=(window as unknown as {manualScheduleFixture:AvailabilityFollowupFixture}).manualScheduleFixture
+  f.revision='dddddddd-dddd-4ddd-8ddd-dddddddddddd'
+  f.nextMatch={opponent:'Topspin Club',date:'2030-06-09',time:'18:00',facility:'City Club',timeZone:'America/Chicago'}
+ })
+ await nav.getByRole('button',{name:'My Lab',exact:true}).click()
+ const daily=page.locator('.daily-focus')
+ await expect(daily).toContainText('Topspin Club')
+ await expect(daily).toContainText('6:00 PM CDT')
+ await daily.evaluate(el=>el.scrollIntoView({block:'center'}))
+ await daily.screenshot({path:info.outputPath('daily-320.png')})
+ await daily.getByText('Warm up').click()
+ await expect(page.locator('dialog[open]')).toContainText('Return Depth Lane')
+ await page.getByRole('button',{name:'Close Level Up'}).click()
+ await daily.getByText('View match').click()
+ await expect(page.locator('dialog[open]')).toContainText('Topspin Club')
+ await expect(page.getByRole('region',{name:'Match readiness',exact:true})).toBeVisible()
+ await bounded(page)
 })
 
 test('Publish readiness links to exact spots and keeps uncertain replies visible in review',async({page},info)=>{
@@ -15222,6 +15255,13 @@ for(const width of [320,390])test('Personal weekly recap previews only selected 
  await expect(recap.locator('.recap-compare')).toContainText('0W · 0L')
  await recap.getByRole('button',{name:'This month'}).click()
  await expect(recap.locator('[data-month-only]')).toContainText('1W · 2L')
+ const journey=recap.locator('.player-journey')
+ await journey.locator('summary').click()
+ await expect(journey).toContainText('Self-rated TiQ 7 → 8/10')
+ await expect(journey).toContainText('Singles · Lost')
+ await expect(journey).not.toContainText('Private opponent')
+ await journey.screenshot({path:info.outputPath('journey-'+width+'.png')})
+ await journey.locator('summary').click()
  await expect(recap.locator('.recap-form')).toContainText('1 / 3')
  const monthlyGoal=recap.getByLabel('Monthly active day goal')
  await expect(monthlyGoal).toHaveValue('8')
@@ -15421,7 +15461,7 @@ for(const width of [320,390])test('My Lab quick practice checks date and shows a
  await page.locator('.lab-up-next').first().screenshot({path:info.outputPath('start-'+width+'.png')})
  const training=page.getByRole('dialog',{name:'Level Up training'})
  await page.evaluate(()=>{(window as unknown as CalendarPreviewWindow).calendarFixture.personal[0].time='19:30'})
- await start.click()
+ await page.locator('.daily-focus').getByText('Start planned drill').click()
  await expect(page.locator('.lab-practice-start')).toContainText('Practice changed')
  await expect(training).toHaveCount(0)
  await start.click()

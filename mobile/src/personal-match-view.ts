@@ -1,3 +1,4 @@
+import {bindTakeaway,forgetTakeaway} from './daily-focus'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { Clipboard } from '@capacitor/clipboard'
 import { confirmScorecardNavigation } from './navigation-warning'
@@ -131,13 +132,14 @@ type PersonalMatchLogOptions = {
   backToTeamResults?: () => void
   requestNavigation?: (action:()=>void) => void
   scoreReviewShortcut?: HTMLElement
+  onFocusScores?: (cards:LogScorecard[])=>void
   onRecentScorecards?: (scorecards: readonly Pick<PersonalMatch, 'format' | 'outcome'>[]) => void
   openPractice: (match: PersonalMatch, current: () => boolean, results: Pick<PersonalMatch,'match_date'|'outcome'>[]) => void
   openRematchInvite: (source: {hitId?: string; clubId?: string}, trigger: HTMLButtonElement, current: () => boolean) => void
 }
 
 export function mountPersonalMatchLog(host: HTMLElement, client: SupabaseClient, owner: string, current: () => boolean,
-  formSession: PersonalMatchFormSession, {seed, backToTeamResults, requestNavigation, scoreReviewShortcut, onRecentScorecards, openPractice, openRematchInvite}: PersonalMatchLogOptions) {
+  formSession: PersonalMatchFormSession, {seed, backToTeamResults, requestNavigation, scoreReviewShortcut, onRecentScorecards, onFocusScores, openPractice, openRematchInvite}: PersonalMatchLogOptions) {
   if (scoreReviewShortcut) {
     scoreReviewShortcut.innerHTML = `<button type="button" class="secondary app-tool" aria-controls="lab-team-scorecards">
       <span class="app-tool-icon" aria-hidden="true">${websiteUi.icons.tournaments}</span>
@@ -330,6 +332,7 @@ export function mountPersonalMatchLog(host: HTMLElement, client: SupabaseClient,
   function paintHistory() {
     const scorecards = loadedScorecards()
     mountPersonalRecentForm(formHost, scorecards, active, openScorecard)
+    onFocusScores?.(scorecards)
     onRecentScorecards?.(scorecards.slice(0, 5))
     searchBox.hidden = !scorecards.length
     search.oninput = () => { if (active()) paintScorecardRows(scorecards) }
@@ -477,12 +480,14 @@ export function mountPersonalMatchLog(host: HTMLElement, client: SupabaseClient,
         <div data-win-preview></div><p role="status">Preparing your graphic…</p>
         <button type="button" hidden>Share win graphic</button>
        </details>`:''}
+      <div class="match-takeaway"></div>
       ${scorecardCopyControls}
       <button type="button" class="secondary" data-edit-match>Edit scorecard</button>
       <button type="button" class="secondary" data-remove-match>Remove scorecard</button>
       <button type="button" class="secondary" data-close-scorecard>Back to match log</button>
     </article>`
     bindScorecardActions(match)
+    bindTakeaway(editor.querySelector<HTMLElement>('.match-takeaway')!,owner,match,active,()=>onFocusScores?.(loadedScorecards()))
     const win=editor.querySelector<HTMLDetailsElement>('[data-win]')
     if(win){
       const current=()=>active()&&win.isConnected&&win.open
@@ -882,6 +887,7 @@ export function mountPersonalMatchLog(host: HTMLElement, client: SupabaseClient,
         if (active()) remove.disabled = keep.disabled = add.disabled = false
       }
       if (!active() || !removed) return
+      forgetTakeaway(owner,match.id)
       rememberTeamScore(match.calendar_match_id, null)
       matches = matches.filter(row => row.id !== match.id)
       paintHistory()

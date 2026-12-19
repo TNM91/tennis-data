@@ -6767,3 +6767,47 @@ body .player-week .recap-period button.secondary[aria-pressed=true]{background:l
 .medal-moment strong{display:block;color:white;line-height:1.35}
 .medal-moment small{display:block;color:var(--premium-lime);font-weight:700}
 @media(prefers-reduced-motion:no-preference){.medal-moment .practice-medal{animation:practice-medal .45s ease-out}}
+
+/* Shared phone controls and daily tennis surfaces */
+body:is([data-screen=lab],[data-screen=teams],[data-screen=explore],[data-screen=compete],[data-screen=more],[data-screen=coach]) :is(button,summary,select,a):focus-visible{outline:2px solid #a6e1ff;outline-offset:3px}
+body[data-screen] :is(.app-tool,.daily-actions button,.team-readiness-actions button,.daily-teams button,button[data-screen]){touch-action:manipulation}
+body[data-screen] :is(.app-tool,.daily-actions button,.team-readiness-actions button,.daily-teams button,button[data-screen]):enabled:active{box-shadow:inset 0 0 0 2px #acd8ff85}
+@media(prefers-reduced-motion:no-preference){
+ body[data-screen] :is(.app-tool,.daily-actions button,.team-readiness-actions button,button[data-screen]){transition:background-color .15s,border-color .15s,box-shadow .15s}
+ body[data-screen] button[aria-busy=true]::after{content:"";display:inline-block;width:.85em;height:.85em;margin-inline-start:6px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:tiq-wait 1s linear infinite}
+ @keyframes tiq-wait{to{transform:rotate(1turn)}}
+}
+body[data-screen=lab] .lab-today .daily-focus,.lab-scorecard-view .match-takeaway,.team-readiness .court-priorities{
+ display:grid;gap:10px;min-width:0;margin:12px 0;padding:14px 16px;color:#c8dcf6;border:1px solid #385d88;border-radius:18px;background:radial-gradient(ellipse at top right,#1b549044,transparent 70%),linear-gradient(120deg,#102d54,#081b32);overflow-wrap:anywhere;text-align:left}
+body[data-screen=lab] .lab-today .daily-focus[hidden]{display:none}
+.daily-focus small,.court-priorities small{display:block;font-size:.73rem;font-weight:800;letter-spacing:.09em;text-transform:uppercase;color:var(--premium-ice)}
+.daily-focus strong{display:block;color:#fff;font-size:1.12rem;line-height:1.25;margin:5px 0}
+.daily-focus span,.match-takeaway small,.daily-teams span{font-size:.82rem;color:#b4cee9}
+body .lab-today .daily-focus p{margin:5px 0 0;color:#eef6ff;font-size:.93rem;line-height:1.42}
+.daily-actions{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,118px),1fr));gap:8px}
+body .lab-today .daily-actions button.secondary,body .daily-teams button.secondary{margin:0;min-height:44px;width:100%;font-size:.88rem;padding:9px;background:#123566;border:1px solid #5984c4;white-space:normal;border-radius:14px}
+body .lab-today .daily-actions button.secondary:last-child{background:#112b43;border-color:#97bc52;color:var(--premium-lime)}
+.daily-teams{grid-column:1/-1;min-width:0}
+.daily-teams summary{min-height:44px;padding-block:12px}
+body .daily-teams button.secondary{display:grid;gap:4px;text-align:left;margin-bottom:8px;overflow-wrap:anywhere}
+.match-takeaway label{font-size:.9rem;font-weight:650;color:white}
+.match-takeaway select{display:block;width:100%;min-height:44px;margin:8px 0 0;font-size:1rem;color:white;background:#07172f;border:1px solid #54789f;border-radius:12px;padding:8px}
+.player-week .player-journey{margin:12px 0;padding:0;background:none;border:none}
+.player-journey ol{list-style:none;padding:0;margin:0 0 0 6px;border-left:1px solid #486792}
+.player-journey li{position:relative;padding:0 0 14px 16px;display:grid;gap:4px;font-size:.88rem;line-height:1.5;overflow-wrap:anywhere}
+.player-journey time{font-weight:750;color:var(--premium-ice)}
+.player-journey li:before{content:"";position:absolute;left:-5px;top:.42em;width:9px;height:9px;border-radius:50%;background:#7fbcff;box-shadow:0 0 0 3px #122a50}
+.player-journey li:first-child:before{background:var(--premium-lime)}
+.court-priorities>div{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px;justify-content:space-between;border-top:1px solid #90b6e439;padding-top:8px;font-size:.875rem}
+.court-priorities b{color:#c2ed71}
+.court-priorities [data-attention=true] b{color:#ffd095}
+
+body[data-screen=lab] .lab-today .daily-focus[data-mode=match]{
+ position:relative;isolation:isolate;background:#0c2544}
+body[data-screen=lab] .lab-today .daily-focus[data-mode=match]::before{
+ content:"";position:absolute;inset:0 0 auto;z-index:-1;pointer-events:none;aspect-ratio:3/1;border-radius:17px 17px 0 0;
+ background:linear-gradient(transparent 50%,#0c2544),linear-gradient(100deg,#081b33 12%,#081c35e8 49%,#071e3d8c),url("./brand/tennis/timing-v1.webp") right top/contain no-repeat}
+body[data-screen=lab] .daily-focus[data-mode=match] small{color:var(--premium-lime)}
+.daily-focus .daily-actions,.court-priorities,.player-journey,.match-takeaway{scroll-margin-block:76px 110px}
+body[data-screen=lab] .lab-today .daily-focus .daily-actions{margin:0;padding:0}
+body[data-screen=lab] .lab-today .daily-focus button{scroll-margin-bottom:120px}
