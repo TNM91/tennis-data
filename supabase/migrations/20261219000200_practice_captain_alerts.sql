@@ -5,6 +5,7 @@ create table private.practice_captain_alerts(
  event_stamp timestamptz not null, reply_stamp timestamptz not null,
  kind text not null check(kind in ('late','out'))
 );
+alter table private.practice_captain_alerts enable row level security;
 revoke all on private.practice_captain_alerts from public,anon,authenticated;
 
 -- Reuse the same membership and privacy checks at send time and on every read.

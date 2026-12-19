@@ -14,6 +14,7 @@ create table private.practice_cover(
  alert uuid unique references public.internal_notifications on delete set null,
  unique(practice,round_no,reserve)
 );
+alter table private.practice_cover enable row level security;
 revoke all on private.practice_cover from public,anon,authenticated;
 
 -- A corrected attendance mark or reply permanently retires a pending offer.

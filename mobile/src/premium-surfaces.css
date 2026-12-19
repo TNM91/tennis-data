@@ -6527,12 +6527,12 @@ dialog.practice-courts .court-readiness button{margin:8px 0 0;width:100%;min-hei
 .court-readiness .practice-cover>small{display:block;margin-top:5px}
 
 .practice-editor-dialog .rainout-tools{margin:12px 0;padding:0 14px;border-radius:18px;border:1px solid #41628b;background:linear-gradient(120deg,#173560,#091e36);overflow-wrap:anywhere}
-.practice-editor-dialog .rainout-tools summary{cursor:pointer;padding:14px 0;font-size:.95rem;font-weight:700;color:#f4f9ff}
+.practice-editor-dialog .rainout-tools summary{cursor:pointer;padding:14px 0;font-size:max(1rem,16px);font-weight:700;color:#f4f9ff}
 .practice-editor-dialog .rainout-tools strong{display:block;color:#a1d9ff;font-size:.82rem;margin:6px 0}
 .rainout-options{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,118px),1fr));gap:6px;margin-bottom:10px}
-.practice-editor-dialog .rainout-tools button{padding:9px 6px;min-height:44px;width:100%;margin:0;font-size:.87rem;white-space:normal}
+.practice-editor-dialog .rainout-tools button{padding:9px 6px;min-height:44px;width:100%;margin:0;font-size:max(1rem,16px);white-space:normal}
 .practice-editor-dialog .rainout-tools>button{margin:8px 0 0}
-.practice-editor-dialog .rainout-tools small{display:block;font-size:.78rem;line-height:1.4;color:#c0d3eb}
+.practice-editor-dialog .rainout-tools small{display:block;font-size:max(1rem,16px);line-height:1.4;color:#c0d3eb}
 .practice-editor-dialog .rainout-tools>small:last-child{margin:6px 0 12px}
 .practice-editor-dialog .rainout-warning{color:#ffd496;font-size:.86rem}
 .practice-editor-dialog .rainout-warning:empty{display:none}
