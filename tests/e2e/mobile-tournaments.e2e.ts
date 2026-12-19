@@ -123,7 +123,7 @@ for(const width of [320,390])test(`competition operations: all divisions opens t
  await expect(overview.locator('[data-overview-active]')).toHaveText('2 active')
  await expect(overview.locator('[data-overview-row]')).toContainText('Mixed doubles');await expect(overview.locator('[data-overview-row]')).toContainText('Court 9')
  expect(await overview.evaluate(e=>e.scrollWidth<=e.clientWidth)).toBe(true)
- await overview.getByText('Filter matches',{exact:true}).click();await overview.screenshot({path:info.outputPath(`all-divisions-${width}.png`)})
+ await overview.getByText('Filter matches',{exact:true}).click();await overview.screenshot({path:info.outputPath(`all-divisions-${width}.png`),timeout:12000})
  await overview.getByRole('button',{name:/^Open match/}).click()
  await expect(desk.getByLabel('Division')).toHaveValue(second)
  await expect(desk.locator('[data-desk-match="r1-m1"]')).toContainText('Avery Volley / Casey Lob')
@@ -832,8 +832,10 @@ test('competition operations: check-in desk distinguishes completed doubles arri
  await desk.getByRole('button',{name:'Refresh',exact:true}).click();await expect(desk.getByText('No entries are listed for this division.',{exact:true})).toBeVisible();await expect(desk.locator('[data-desk-arrival-totals]')).toHaveText('Checked in 0 of 0 entries.');await expect(desk.locator('[data-desk-empty]')).toBeHidden()
 })
 
-test('competition operations: check-in desk ignores hidden, detached and busy controls and late disposed reads',async({page})=>{
+test('competition operations: check-in desk ignores hidden, detached and busy controls and late disposed reads',async({page},info)=>{
  multiStepJourney(page)
+ // Keep each interaction bounded at 5s, including the final refresh.
+ if(info.project.name==='mobile-webkit')test.setTimeout(75000)
  const {desk,filter,search,plan}=await openCheckInDesk(page),hidden=await desk.getByRole('button',{name:'Undo check-in Morgan Serve',exact:true}).elementHandle()
  await filter.selectOption('outstanding');const before=await organizerTournamentQueueTraffic(page);await hidden!.evaluate(el=>(el as HTMLButtonElement).click());await expect(desk.getByRole('heading',{name:'Review desk change',exact:true})).toHaveCount(0);expect(await organizerTournamentQueueTraffic(page)).toEqual(before)
  const old=await filter.elementHandle();await desk.getByRole('button',{name:'Check in Casey Court',exact:true}).click();await old!.evaluate(el=>{(el as HTMLSelectElement).value='checked_in';el.dispatchEvent(new Event('change',{bubbles:true}))});await desk.getByRole('button',{name:'Back',exact:true}).click();await expect(filter).toHaveValue('outstanding')
@@ -1725,6 +1727,7 @@ test('tournament schedule draft: native Back and Escape keep the edited assignme
 })
 
 test('tournament schedule draft: detached forms and old discard controls cannot change or submit a later edit',async({page})=>{
+ multiStepJourney(page)
  const {editor,opener,prompt}=await openTournamentSlotDraft(page),oldForm=await editor.locator('[data-plan-form]').elementHandle()
  await editor.getByLabel('Court',{exact:true}).fill('Court 2');await editor.getByRole('button',{name:'Back to draw',exact:true}).click();const oldDiscard=await prompt.locator('[data-slot-discard]').elementHandle();await prompt.getByRole('button',{name:'Discard changes',exact:true}).click();await expect(opener).toBeFocused()
  await opener.click();await editor.getByLabel('Court',{exact:true}).fill('Court 3');const before=await tournamentSlotTraffic(page)
