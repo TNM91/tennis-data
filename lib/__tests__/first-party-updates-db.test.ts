@@ -54,12 +54,13 @@ beforeAll(async () => {
   `)
   await db.exec(readFileSync('supabase/migrations/20261110000100_native_first_party_updates.sql', 'utf8'))
   await db.exec(readFileSync('supabase/migrations/20261112000700_native_practice_reminders.sql', 'utf8'))
+  await db.exec(readFileSync('supabase/migrations/20261218000700_practice_reply_schedule.sql','utf8'))
 }, 30000)
 afterAll(async () => db.close())
 
 beforeEach(async () => {
   await db.exec(`reset role; truncate internal_notifications, internal_conversations, internal_conversation_participants,
-    internal_messages, coach_player_links, level_up_weekly_plans, private.native_practice_reminders, internal_schedule_events,
+    internal_messages, coach_player_links, level_up_weekly_plans, private.practice_reply_schedule, private.native_practice_reminders, internal_schedule_events,
     native_private_teams, captain_practice_invites, captain_practice_invitees, team_profile_links, team_room_member_removals,
     team_chat_blocks, internal_notification_preferences;
     insert into coach_player_links values ('${student}', '${coach}', '${owner}', 'active');
@@ -85,7 +86,7 @@ beforeEach(async () => {
     set role authenticated; select set_config('request.jwt.claim.sub', '${owner}', false);`)
 })
 
-it('rechecks the previewed practice roster, saves one send, and only shows the verified recipient their reminder',async()=>{
+it.each(['manual','scheduled'])('rechecks the previewed practice roster, saves one %s send, and only shows the verified recipient their reminder',async(mode)=>{
   const room=notice(20), event=notice(21), invite=notice(22), revision='2026-11-12T17:00:00Z'
   const scope={teamName:'Aces & Friends',leagueName:'Private team '+room,flight:'4.5'}
   const requestId=notice(23),href=practiceReminderHref(scope,event,requestId)
@@ -108,6 +109,7 @@ it('rechecks the previewed practice roster, saves one send, and only shows the v
   }
   await db.query('insert into team_chat_blocks values ($1,$2)',[student,coach])
   const args=[coach,room,event,scope.teamName,scope.flight]
+  await db.query("update internal_schedule_events set scheduled_date=(now() at time zone 'America/Chicago')::date+5 where id=$1",[event])
   const preview=()=>db.query<{result:unknown}>('select native_private_practice_reminder($1,$2,$3,$4,$5) result',args)
   const send=(id=requestId,stamp=revision)=>db.query<{result:unknown}>(
     'select native_private_practice_reminder($1,$2,$3,$4,$5,$6,$7,$8,$9) result',
@@ -115,9 +117,20 @@ it('rechecks the previewed practice roster, saves one send, and only shows the v
   await db.exec('set role service_role')
   expect((await preview()).rows[0].result).toMatchObject({status:200,alreadySent:false,
     recipients:[{id:notice(30),name:'Player 0'},{id:notice(31),name:'Player 1'}]})
+  const schedule=()=>db.query<{r:unknown}>('select practice_reply_plan($1,$2,$3,$4,$5,$6,$7,$8,$9,2) r',
+   [...args,requestId,revision,[notice(30),notice(31)],href])
+  expect((await schedule()).rows[0].r).toMatchObject({scheduled:{id:requestId,count:2}})
+  expect((await schedule()).rows[0].r).toMatchObject({scheduled:{id:requestId,count:2}})
+  expect((await db.query('select run_practice_reply_plans() n')).rows[0]).toEqual({n:0})
+  await db.query('select practice_reply_plan($1,$2,$3,$4,$5,p_cancel=>$6)',[...args,requestId])
+  expect((await db.query('select * from private.practice_reply_schedule')).rows).toHaveLength(0)
+  await schedule()
+  await db.exec("update private.practice_reply_schedule set due=(now() at time zone 'America/Chicago')::date")
   expect((await send(requestId,'2026-11-12T16:00:00Z')).rows[0].result).toEqual({status:409})
   await db.query("update captain_practice_invitees set response_status='in' where profile_id=$1",[outsider])
-  expect((await send()).rows[0].result).toEqual({status:200,count:1})
+  if(mode==='manual')expect((await send()).rows[0].result).toEqual({status:200,count:1})
+  else expect((await db.query('select run_practice_reply_plans() n')).rows[0]).toEqual({n:1})
+  expect((await db.query('select run_practice_reply_plans() n')).rows[0]).toEqual({n:0})
   expect((await send()).rows[0].result).toEqual({status:200,count:1})
   expect((await send(notice(24))).rows[0].result).toEqual({status:409})
   expect((await db.query('select recipient_profile_id from internal_notifications where schedule_event_id=$1',[event])).rows)
