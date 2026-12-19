@@ -29,7 +29,7 @@ function nextDrill(rows:Round[]){
  const [title,task]=close?['30-30 Pressure Game','Start each game at 30-all. Play four games and count how many you close out.']:
   doubles?['Serve Location Call','Call a target with your partner before each serve. Aim for six of ten together.']:
   ['Crosscourt Consistency','Rally crosscourt for ten shots. Reset after a miss and complete three rallies.']
- return `<details class="tiq-next-drill"><summary>Next drill · ${title}</summary><p>${task}</p><small>Find it in My Lab · Level Up.</small>
+ return `<details class="tiq-next-drill"><summary>Next drill · ${title}</summary><p>${task}</p><button type="button" class="primary" data-recap-open="${close?'30-30-pressure-game':doubles?'serve-location-call':'crosscourt-consistency'}">Open drill</button>
   <button type="button" class="secondary" data-recap-focus>Use my TiQ focus</button>
   <div role="status" data-recap-suggestion></div></details>`
 }
@@ -74,14 +74,21 @@ export function practiceHistory(items:PlayerPractice[]){
 }
 
 
-export function bindRecapFocus(root:HTMLElement,client:SupabaseClient,owner:string,current:()=>boolean){
+export type RecapLaunch=(cardId:string,onClose:()=>void)=>void
+export function bindRecapFocus(root:HTMLElement,client:SupabaseClient,owner:string,current:()=>boolean,launch:RecapLaunch){
  const button=root.querySelector<HTMLButtonElement>('[data-recap-focus]')
  const message=root.querySelector<HTMLElement>('[data-recap-suggestion]')
- if(!button||!message)return
+ const open=root.querySelector<HTMLButtonElement>('[data-recap-open]')
+ if(!button||!message||!open)return
  const active=()=>current()&&message.isConnected&&button.isConnected
+ open.onclick=()=>{
+  if(!active()||open.disabled||!open.dataset.recapOpen)return
+  open.focus({preventScroll:true})
+  launch(open.dataset.recapOpen,()=>{if(active())open.focus({preventScroll:true})})
+ }
  button.onclick=async()=>{
   if(!active()||button.disabled)return
-  button.disabled=true
+  button.disabled=true;open.disabled=true
   message.textContent='Checking your assessment…'
   try{
    const account=firstPartyBuild?await loadTiqAccount(client,owner,active):null
@@ -98,8 +105,13 @@ export function bindRecapFocus(root:HTMLElement,client:SupabaseClient,owner:stri
     'doubles-patterns':'Call your first move with your partner and play five returns.'
    }[focus.id]
    message.innerHTML=`<p><b>${saved?'TiQ':'Device TiQ'} · ${html(focus.drill.title)}</b></p><p>${html(target)}</p>`
+   open.dataset.recapOpen=focus.drill.id
+   open.textContent='Open TiQ drill'
+   message.after(open)
    button.hidden=true
+   open.disabled=false
+   open.focus({preventScroll:true})
   }catch{if(active())message.textContent='Unable to load your TiQ. Try again.'}
-  finally{if(active())button.disabled=false}
+  finally{if(active()){button.disabled=false;open.disabled=false}}
  }
 }

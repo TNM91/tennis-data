@@ -1,4 +1,4 @@
-import {bindRecapFocus,personalRecap} from './practice-insights'
+import {bindRecapFocus,personalRecap,type RecapLaunch} from './practice-insights'
 import {bindPracticeClock,livePractice,remainingLabel} from './practice-live'
 import {html} from './html'
 import {CapacitorHttp} from '@capacitor/core'
@@ -49,7 +49,7 @@ export function practiceArrivalPanel(p?:CalendarTeamPractice,now=new Date()){
  </section>`
 }
 
-export function bindPracticeArrival(root:HTMLElement,p:CalendarTeamPractice,client:SupabaseClient,owner:string,current:()=>boolean){
+export function bindPracticeArrival(root:HTMLElement,p:CalendarTeamPractice,client:SupabaseClient,owner:string,current:()=>boolean,launch:RecapLaunch){
  const status=root.querySelector<HTMLElement>('[role=status]')!
  const seat=root.querySelector<HTMLElement>('.cal-player-seat')!
  const buttons=Array.from(root.querySelectorAll<HTMLButtonElement>('[data-arrival]'))
@@ -98,7 +98,7 @@ export function bindPracticeArrival(root:HTMLElement,p:CalendarTeamPractice,clie
    }
    if(!seat.hidden&&livePractice(a.rotations?.live)?.finished){
     revision=''
-    bindRecapFocus(seat,client,owner,active)
+    bindRecapFocus(seat,client,owner,active,launch)
     root.setAttribute('aria-label','Practice recap')
     const open=root.closest('.cal-event-panel')?.querySelector<HTMLButtonElement>('[data-cal-practice]')
     if(open)open.textContent='View practice details'

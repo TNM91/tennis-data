@@ -1,3 +1,4 @@
+import {openLevelUp} from './level-up-view'
 import {captainReadinessPanel,bindCaptainReadiness} from './calendar-practice-readiness'
 import {openCaptainPractices} from './captain-practices-view'
 import {bindPracticeArrival,practiceArrivalPanel} from './practice-arrival'
@@ -1074,7 +1075,7 @@ export function openCalendar(client:SupabaseClient,owner:string,current:()=>bool
    if(practiceView?.isOpen())return
    practiceView=openCaptainPractices(client,owner,practiceDate.scope,active,'Back to calendar',undefined,practiceDate.id,reload)
   })
-  if(arrival&&practiceDate)bindPracticeArrival(arrival,practiceDate,client,owner,active)
+  if(arrival&&practiceDate)bindPracticeArrival(arrival,practiceDate,client,owner,active,(cardId,onClose)=>{practiceDrillView=openLevelUp(client,owner,active,'catalog',{cardId,identitySlug:'',onClose})})
   const showPractice=(reviewOut:boolean)=>{
    const p=calendar?.practices?.find(p=>p.id===selected?.id);if(!p||practiceView?.isOpen())return
    const context=focusFromEvent('team-practice:'+p.id)
