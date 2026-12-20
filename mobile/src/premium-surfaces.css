@@ -6848,3 +6848,7 @@ body .daily-focus .match-prep .prep-time select{padding-right:24px;background-im
 body .player-week .week-next button{width:100%;min-width:0;white-space:normal;min-height:46px;border:1px solid var(--premium-lime);border-radius:14px;background:#0b203b;color:var(--premium-lime);margin:2px 0 0}
 .player-week .recap-form [data-form-drill][hidden]{display:none}
 .player-week .recap-form div[data-form-drill]:not([hidden]){display:grid;gap:8px}
+
+body .player-week .week-next button[data-week-schedule]{background:#142f51;color:#eaf5ff;border-color:#567ba6;font-size:.92rem}
+.week-next [data-week-receipt]{font-size:.85rem;color:var(--premium-ice);line-height:1.4}
+.week-next [data-week-receipt]:empty{display:none}

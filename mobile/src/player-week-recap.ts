@@ -38,7 +38,7 @@ async function teamWeek(client:SupabaseClient,owner:string,current:()=>boolean,s
  return {marked:marked.length,attended:marked.filter(p=>p.mine.attended).length,record,partial:items.length<dates.length}
 }
 
-export function bindPlayerWeekRecap(dialog:HTMLElement,client:SupabaseClient,owner:string,active:()=>boolean,history:TrainingSession[],bindCards:(root:HTMLElement)=>void){
+export function bindPlayerWeekRecap(dialog:HTMLElement,client:SupabaseClient,owner:string,active:()=>boolean,history:TrainingSession[],bindCards:(root:HTMLElement)=>void,bindSchedule:(root:HTMLElement,id:string,title:string,target:string)=>void){
  const fold=dialog.querySelector<HTMLDetailsElement>('[data-player-week]')
  const body=fold?.querySelector<HTMLElement>('[data-week-content]')
  if(!fold||!body)return
@@ -129,6 +129,8 @@ export function bindPlayerWeekRecap(dialog:HTMLElement,client:SupabaseClient,own
     <p>${html(next.target)}</p>
     <span>This drill · ${limited&&!next.completed?'No sessions in loaded history':(limited?'At least ':'')+next.completed+' session'+(next.completed===1?'':'s')+' this week'}</span>
     <button type="button" data-progress-control="week-pick-next" data-card="${html(card.id)}">${next.completed?'Repeat drill':'Open drill'}</button>
+    <button type="button" data-week-schedule aria-haspopup="dialog">Schedule practice</button>
+    <div data-week-receipt role="status"></div>
    </section>`:''}
    ${trainingCutoff<previousStart&&cutoff<previousStart&&log&&(prev.sessions||prev.matches||sessions.length||matches.length)?
     `<div class="recap-compare"><small>Last week · Same days · ${label(previousStart)} – ${label(previousEnd)}</small>
@@ -169,6 +171,7 @@ export function bindPlayerWeekRecap(dialog:HTMLElement,client:SupabaseClient,own
    </div>`:''}
    <div data-period-share></div>`
   if(suggestion||card)bindCards(body)
+  if(next&&card)bindSchedule(body,card.id,card.title,next.target)
   const goal=body.querySelector<HTMLElement>('.lab-week-goal')!
   const picker=goal.querySelector('select')!
   const key='tiq:weekly-drills:'+owner

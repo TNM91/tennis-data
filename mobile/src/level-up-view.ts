@@ -24,7 +24,8 @@ import {getWeeklyLevelUpPlanProgress,getWeeklyLevelUpPlanReps,type WeeklyLevelUp
 import {calendarWeeklyRepKey,notifyCalendarWeeklyRepChange,readScheduledPracticeLinks,syncCalendarWeeklyRepProgress,type CalendarWeeklyRep} from './calendar-weekly-reps'
 import {matchTargetLimit,readScorecardPractice,scorecardFocusOptions,calendarPracticeFocusVersion,type ScorecardPractice} from '../../lib/level-up/scorecard-practice'
 import {tiqSkills} from '../../lib/tiq-assessment-skills'
-import {calendarRequest,localCalendarDate,shiftCalendarDay} from './calendar-data'
+import {formatCaptainPracticeTimeRange} from '../../lib/captain-practice-invite'
+import {readCalendar,calendarRequest,localCalendarDate,shiftCalendarDay} from './calendar-data'
 export type MatchFormRow={match_date:string;outcome:'Won'|'Lost'}
 import {scheduledPracticeContextHtml,type ScheduledPracticeContext} from './scheduled-practice-context'
 import {practiceCourtFromLocation} from './practice-court'
@@ -297,6 +298,57 @@ export function openLevelUp(client:SupabaseClient,owner:string,current:()=>boole
   if(tacticsViewer?.isOpen()){tacticsViewer.dispose();return}if(replyEditor?.isOpen()){replyEditor.back();return}if(coachEditor?.isOpen()){coachEditor.back();return}if(practiceCalendar?.isOpen()){practiceCalendar.back();return}if(weekBusy){weekNotice='Wait for this request to finish before closing.';render();return}if(weekPending&&weekAttempted){weekLeaving=true;render();return}if(saving||checking){notice='Wait for this request to finish before closing.';render();return}if(phase==='session'){sessionScroll=dialog.scrollTop;sessionBodyScroll=dialog.querySelector('[data-court-body]')?.scrollTop??0;clock.pause();rest.pause();confirming=true;render();dialog.querySelector<HTMLElement>('[data-keep]')?.focus();return}returnToLaunch()
  }
  const accessCopy=()=>allowed===true?'Self-guided training saves privately to your account.':allowed===false?`${MEMBERSHIP_TIERS.player_plus.name} access is required to save self-guided training. You can still read the cards and your account history.`:accessError?'Account access could not be checked.':'Checking your player access…'
+ const bindRecapSchedule=(root:HTMLElement,id:string,title:string,target:string)=>{
+  const button=root.querySelector<HTMLButtonElement>('[data-week-schedule]')!
+  const status=root.querySelector<HTMLElement>('[data-week-receipt]')!
+  const present=()=>active()&&phase==='progress'&&button.isConnected&&dialog.contains(button)
+  let saved:AssignmentPracticeReceipt|null=null
+  const show=(message='')=>{
+   button.textContent=saved?'Review practice':'Schedule practice'
+   status.textContent=message||(saved?[formatWeekdayDate(saved.date),formatCaptainPracticeTimeRange(saved.time)||'All day',saved.location].filter(Boolean).join(' · '):'')
+  }
+  const remember=(item:import('../../lib/player-calendar-items').PlayerCalendarItem)=>{
+   saved=assignmentPracticeReceipt(item,id)
+  }
+  const finish=(message='')=>{
+   practiceCalendar=null
+   if(!present())return
+   show(message)
+   button.focus({preventScroll:true})
+   button.scrollIntoView({block:'nearest'})
+  }
+  button.onclick=async()=>{
+   if(!present()||weekDateBusy||practiceCalendar?.isOpen()||practiceCompletion?.isOpen())return
+   weekDateBusy=true
+   button.disabled=true
+   try{
+    const practiceFocus=readScorecardPractice({cardId:id,target})
+    if(!saved){
+     status.textContent='Checking your calendar…'
+     const from=localCalendarDate(),range={from,to:shiftCalendarDay(from,13)}
+     const data=await calendarRequest(client,owner,present,range)
+     if(!present()||button.getClientRects().length===0)return
+     if(data.practiceFocusVersion!==calendarPracticeFocusVersion)throw Error()
+     const existing=readCalendar(data,owner,range).personal
+      .filter(row=>row.date>=from&&row.date<=range.to&&(!row.time||new Date(row.date+'T'+row.time).getTime()>=Date.now())&&!row.recurrenceRule&&row.kind==='practice'&&row.practiceCompletion?.state!=='completed'&&row.practiceFocus?.cardId===id&&row.practiceFocus.target===target)
+      .sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time))[0]
+     if(existing)saved=assignmentPracticeReceipt(existing,id)
+    }
+    show()
+    if(saved){
+     practiceCalendar=openCalendar(client,owner,active,button,{practiceEventId:saved.id,focusPractice:true,expectedPracticeCardId:id,onPracticeItem:remember,
+      onPracticeClose:(changed,message,removed)=>{
+       if(removed||message&&!changed)saved=null
+       finish(removed?'Practice removed.':message)
+      }})
+    }else{
+     practiceCalendar=openCalendar(client,owner,active,button,{practiceTitle:title,practiceFocus,onPracticeSaved:remember,
+      onClose:changed=>finish(changed&&!saved?'Practice added to Calendar.':'')})
+    }
+   }catch{if(present())show('Could not check Calendar. Try again.')}
+   finally{weekDateBusy=false;button.disabled=false;if(status.textContent==='Checking your calendar…')show()}
+  }
+ }
  const bindCards=(root:HTMLElement=dialog)=>root.querySelectorAll<HTMLButtonElement>('[data-card]').forEach(button=>{button.onclick=()=>{
   if(!active()||!button.isConnected||!dialog.contains(button))return
   const card=LEVEL_UP_CARDS.find(item=>item.id===button.dataset.card)
@@ -909,7 +961,7 @@ export function openLevelUp(client:SupabaseClient,owner:string,current:()=>boole
   if(phase==='progress'&&history){
    const week=dialog.querySelector<HTMLDetailsElement>('[data-player-week]')
    if(week&&keepWeek)week.replaceWith(keepWeek)
-   else bindPlayerWeekRecap(dialog,client,owner,active,history,bindCards)
+   else bindPlayerWeekRecap(dialog,client,owner,active,history,bindCards,bindRecapSchedule)
    if(week&&jumpToWeek&&!keepWeek){
     jumpToWeek=false
     week.open=true
