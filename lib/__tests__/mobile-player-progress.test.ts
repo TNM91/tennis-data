@@ -1,6 +1,6 @@
 import {expect, it} from 'vitest'
 import type {CoachAssessment} from '../native-coach-assessment-contract'
-import {assessmentPractice, playerObservations, playerPracticePriority, savedPracticeWeek, selfSkill, type SelfAssessmentHistory} from '../../mobile/src/player-progress-model'
+import {developmentHighlights, assessmentPractice, playerObservations, playerPracticePriority, savedPracticeWeek, selfSkill, type SelfAssessmentHistory} from '../../mobile/src/player-progress-model'
 import type {TrainingSession} from '../../mobile/src/level-up-data'
 import type {TrainingCoachWork} from '../../mobile/src/training-inbox-data'
 const self: SelfAssessmentHistory = {history: {current: {date: '2026-11-19', answers: {serve: 1, return: 2, rally: 2, movement: 2, net: 2, points: 2}}, previous: null}, legacy: undefined}
@@ -58,4 +58,18 @@ it('counts saved practice days in local calendar time and excludes future or old
 it('can show an earlier latest session without counting it as practice in the current week', () => {
   const row = {completedAt: new Date(2026,9,1).toISOString(), elapsedSeconds: 300} as TrainingSession
   expect(savedPracticeWeek([row], new Date(2026,10,19))).toMatchObject({count: 0, activeDays: 0, minutes: 0, latest: row})
+})
+
+it('keeps personal highlights ordered and excludes paused feedback, future and other player sessions',()=>{
+  const now=new Date(2026,10,21,12)
+  const session=(day:number,playerUserId='me')=>({playerUserId,completedAt:new Date(2026,10,day,8).toISOString(),drillTitle:'Serve drill',elapsedSeconds:60,note:'Private note'} as TrainingSession)
+  const assignment:TrainingCoachWork['assignments'][number]={id:'review',studentLinkId:'link',status:'completed',title:'Serve',focus:'Toss',dueDate:null,updatedAt:now.toISOString(),
+    assignment:{coachReview:{note:'Well done',nextFocus:'Go wide',reviewedAt:'2026-11-18T12:00:00Z'}}}
+  const work:TrainingCoachWork={links:[{id:'link',status:'active',identitySlug:''}],assignments:[assignment]}
+  const rows=developmentHighlights(self,[session(20),session(21,'other'),session(22)],work,'me',now)
+  expect(rows.map(row=>row.day)).toEqual(['2026-11-20','2026-11-19','2026-11-18'])
+  expect(rows[2]).toMatchObject({title:'Go wide',feedbackId:'review'})
+  expect(JSON.stringify(rows)).not.toContain('Private note')
+  work.links[0].status='paused'
+  expect(developmentHighlights(null,[],work,'me',now)).toEqual([])
 })

@@ -1,3 +1,5 @@
+import {getCoachAssignmentReview} from '../../lib/coach-storage'
+import {trainingCoachFeedback} from './training-inbox-data'
 import {chatTimestamp} from '../../lib/chat-timestamp'
 import {assessmentContexts, type CoachAssessment} from '../../lib/native-coach-assessment-contract'
 import {tiqSkills, type TiqSkillId} from '../../lib/tiq-assessment-skills'
@@ -56,3 +58,27 @@ export function savedPracticeWeek(rows: readonly TrainingSession[], now = new Da
 export const skillLevelChange = (before: number | undefined, after: number | undefined) => before === undefined ? 'First observation'
   : after === undefined ? 'Not observed this time' : before === after ? 'Same observed level' : after > before ? 'Higher observed level' : 'Lower observed level'
 export const selfSkill = (self: SelfAssessmentHistory | null, id: TiqSkillId) => self?.history?.current.answers[id]
+
+export function developmentHighlights(self: SelfAssessmentHistory | null, sessions: readonly TrainingSession[],
+  work: TrainingCoachWork | null, owner: string, now = new Date()) {
+  const events: {day:string; label:string; title:string; feedbackId?:string}[] = []
+  const saved = self?.history
+  if (saved && saved.current.date <= localCalendarDate(now)) {
+    const previous = saved.previous && saved.previous.date <= saved.current.date ? starterResult(saved.previous.answers).score : null
+    const score = starterResult(saved.current.answers).score
+    events.push({day:saved.current.date,label:'Self-assessed TiQ', title:(previous === null ? '' : previous+' → ')+score+' / 10'})
+  }
+  const week = savedPracticeWeek(sessions.filter(row=>row.playerUserId===owner),now)
+  if (week.latest && week.count) {
+    events.push({day:localCalendarDate(new Date(week.latest.completedAt)),label:week.activeDays+' practice '+(week.activeDays===1?'day':'days')+' in 7 days',title:week.latest.drillTitle})
+  }
+  const feedback = work && trainingCoachFeedback({...work, assignments:work.assignments.filter(a=>
+    a.status==='completed' && work.links.some(link=>link.id===a.studentLinkId && link.status!=='paused')
+    && Date.parse(getCoachAssignmentReview(a.assignment)?.reviewedAt ?? '')<=now.getTime())})
+  if (feedback) {
+    const {assignment,review,sortTime}=feedback
+    events.push({day:localCalendarDate(new Date(sortTime)),label:review.nextFocus?'Coach focus':'Coach feedback',
+      title:review.nextFocus || review.note || assignment.title,feedbackId:assignment.id})
+  }
+  return events.sort((a,b)=>b.day.localeCompare(a.day))
+}

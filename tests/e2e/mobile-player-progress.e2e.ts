@@ -154,3 +154,18 @@ test('welcomes a free player without a rating or coach and starts the assessment
   await expect(dialog).toHaveCount(0)
   await expect(page.getByRole('heading', {name: 'Serve, return & rally', exact: true})).toBeFocused()
 })
+
+for(const width of [320,390]) test('development highlights open the exact coach feedback at '+width+'px',async({page},info)=>{
+  await page.setViewportSize({width,height:844})
+  await seed(page)
+  const dialog=await open(page,'&training-assignment-feedback=1&training-history-review=1&assessment-history=cap'+(width===320?'&large=1':''))
+  const timeline=dialog.getByRole('region',{name:'Your development'})
+  await expect(timeline).toContainText('4 → 7 / 10')
+  await expect(timeline).toContainText('Recover toward the center after the return.')
+  await expect(timeline.locator('.journey-source')).toContainText('Morgan Courts')
+  await expect(timeline.locator('[data-progress-goal]')).toBeVisible()
+  await fits(page)
+  await timeline.screenshot({path:info.outputPath('journey-'+width+'.png'),scale:'css'})
+  await timeline.getByRole('button',{name:'View feedback'}).click()
+  await expect(page.locator('.training-coach-feedback')).toContainText('Recover toward the center after the return.')
+})
