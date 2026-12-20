@@ -15890,7 +15890,16 @@ for(const width of [320,390])test('My Lab quick practice checks date and shows a
  await (await import('node:fs/promises')).writeFile(info.outputPath('medal-'+width+'.png'),Buffer.from(png.split(',')[1],'base64'))
  expect(await page.evaluate(()=>document.body.dataset.medalShare)).toBeUndefined()
  await graphic.getByRole('button',{name:'Share graphic'}).click()
- await expect.poll(()=>page.evaluate(expected=>document.body.dataset.medalShare===expected,png)).toBe(true)
+ // Chromium may encode identical canvas pixels differently with toBlob and toDataURL.
+ await expect.poll(()=>page.evaluate(()=>Boolean(document.body.dataset.medalShare))).toBe(true)
+ const shared=await page.evaluate(()=>document.body.dataset.medalShare!)
+ expect(shared.startsWith('data:image/png;base64,')).toBe(true)
+ const sharp=(await import('sharp')).default
+ const decode=(url:string)=>sharp(Buffer.from(url.split(',')[1],'base64')).ensureAlpha().raw().toBuffer({resolveWithObject:true})
+ const [preview,exported]=await Promise.all([decode(png),decode(shared)])
+ expect(exported.info).toMatchObject({width:1080,height:1080,channels:4})
+ expect(exported.info).toEqual(preview.info)
+ expect(exported.data.equals(preview.data)).toBe(true)
  await graphic.locator('summary').click()
  const sent=()=>page.evaluate(()=>(window as unknown as {firstPartyTeamFixture:{posts:string[]}}).firstPartyTeamFixture.posts)
  await win.getByRole('button',{name:'Share in team chat'}).click()
