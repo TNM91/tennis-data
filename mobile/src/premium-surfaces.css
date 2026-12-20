@@ -6811,3 +6811,8 @@ body[data-screen=lab] .daily-focus[data-mode=match] small{color:var(--premium-li
 .daily-focus .daily-actions,.court-priorities,.player-journey,.match-takeaway{scroll-margin-block:76px 110px}
 body[data-screen=lab] .lab-today .daily-focus .daily-actions{margin:0;padding:0}
 body[data-screen=lab] .lab-today .daily-focus button{scroll-margin-bottom:120px}
+
+.daily-focus .daily-switch{display:grid;align-items:center;grid-template-columns:44px minmax(0,1fr) 44px;gap:8px;text-align:center;font-size:.85rem;color:#d6eafa;font-variant-numeric:tabular-nums}
+body .lab-today .daily-switch button.secondary{padding:0;margin:0;width:44px;height:44px;min-width:0;min-height:44px;line-height:1;border:1px solid #527499;border-radius:50%;background:#0a1c34;color:#bce5ff;font-size:1.55rem}
+.daily-focus [data-daily-notice]:empty{display:none}
+.daily-focus [data-daily-notice]{font-size:.875rem;color:#cfe4ff}

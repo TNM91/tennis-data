@@ -216,7 +216,7 @@ export function createCalendarHighlights(client:SupabaseClient,currentOwner:()=>
     const playable=day.filter(e=>e.source!=='competition'||calendar?.competitions.some(c=>c.id===e.id&&isScheduledCompetitionMatch(c)&&c.responseStatus==='available'&&!c.responseIsStale))
     shortcuts?.dailySchedule?.(playable,(b,item)=>{
      b.focus({preventScroll:true})
-     if(item===upcomingPractice&&start.isConnected){start.click();return}
+     if(item.practiceFocus){void startPractice(b,item);return}
      const team=item.source==='team'&&item.kind==='match'&&calendar?.teamMatches?.find(m=>m.roomId===item.id)
      if(team&&shortcuts.team){shortcuts.team(b,team,false);return}
      open(b,item,afterClose)
@@ -346,27 +346,33 @@ export function createCalendarHighlights(client:SupabaseClient,currentOwner:()=>
    if(scheduledPractice&&practice&&event)practice(button,scheduledPractice,event)
    else open(button,event,afterClose)
   }
-  start.onclick=async()=>{
-   const original=upcomingPractice
-   if(!active()||!original||!practice||start.disabled)return
-   start.disabled=true;status.textContent='Checking practice…'
+  start.onclick=()=>{if(upcomingPractice)void startPractice(start,upcomingPractice)}
+  const startPractice=async(trigger:HTMLButtonElement,original:CalendarOccurrence)=>{
+   if(!active()||!practice||start.disabled||trigger.disabled)return
+   const daily=trigger.closest('.daily-focus')?.querySelector<HTMLElement>('[data-daily-notice]')
+   const report=(message:string)=>{
+    if(daily)daily.textContent=message
+    else status.textContent=message
+   }
+   start.disabled=trigger.disabled=true
+   report('Checking practice…')
    clear()
    const read=readWeek(owner)
    const fresh=await read
-   start.disabled=false
-   if(!active()||cached?.read!==read||!start.isConnected)return
-   if(!fresh){status.textContent='Couldn’t verify the date. Tap Start practice to retry.';return}
+   start.disabled=trigger.disabled=false
+   if(!active()||!trigger.isConnected)return
+   if(cached?.read!==read||!fresh){report('Couldn’t verify the date. Try again.');return}
    const item=calendarOccurrences(fresh).find(row=>row.source==='personal'&&row.id===original.id)
    const display=(row:CalendarOccurrence)=>[row.date,row.time,row.title,row.location,row.practiceFocus?.cardId,row.practiceFocus?.target]
    if(!item?.practiceFocus||item.kind!=='practice'||item.recurring||item.practiceCompletion||!isCurrentCalendarOccurrence(item,fresh,new Date())||
       display(item).some((value,i)=>value!==display(original)[i])){
     paint(fresh)
-    if(start.isConnected)status.textContent='Practice changed. Check the updated details before starting.'
-    else button.focus({preventScroll:true})
+    report('Practice changed. Check the updated details before starting.')
+    if(!trigger.isConnected)button.focus({preventScroll:true})
     return
    }
-   status.textContent=''
-   practice(start,item.practiceFocus,item,true)
+   report('')
+   practice(trigger,item.practiceFocus,item,true)
   }
   calendarButton.onclick=()=>{
    if(!active()||!event)return

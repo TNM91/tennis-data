@@ -1,3 +1,4 @@
+import {eventCalendarStart} from '../../lib/calendar-date'
 import {highlightDateDetails} from './lab-calendar'
 import {scorecardFocusOptions} from '../../lib/level-up/scorecard-practice'
 import {localCalendarDate,shiftCalendarDay,type CalendarOccurrence} from './calendar-data'
@@ -53,11 +54,46 @@ export function dailyFocus(cards:readonly Card[],today:string,matchDay:boolean,f
  return {label:'Rally rhythm',cue:'Build a steady rally. Aim for ten clean hits in a row.',cardId:'wall-rally-rhythm'}
 }
 
+export function dailyActivities(day:CalendarOccurrence[]){
+ const stamp=(e:CalendarOccurrence)=>{
+  if(!e.time)return Infinity
+  const time=e.time.slice(0,5)
+  return (e.timeZone?eventCalendarStart(e.date,time,e.timeZone):new Date(e.date+'T'+time))?.getTime()??Infinity
+ }
+ return day.filter(e=>((e.kind==='match'||e.source==='competition')&&!e.matchNeedsReply)||
+  (e.source==='personal'&&e.kind==='practice'&&!e.recurring&&e.practiceFocus&&!e.practiceCompletion))
+  .map(event=>({event,start:stamp(event)})).sort((a,b)=>a.start-b.start).map(row=>row.event)
+}
+
 export function mountDailyFocus(host:HTMLElement,owner:string,active:()=>boolean,drill:(button:HTMLButtonElement,id:string)=>void){
  let openMatch:((button:HTMLButtonElement,event:CalendarOccurrence)=>void)|undefined
- let rows:readonly Card[]=[],ready=false,match:CalendarOccurrence|undefined,practice:CalendarOccurrence|undefined
+ let rows:readonly Card[]=[],ready=false,events:CalendarOccurrence[]=[],selected=''
+ host.innerHTML=`<div class="daily-switch" hidden>
+  <button type="button" class="secondary" aria-label="Previous activity">‹</button>
+  <b></b><button type="button" class="secondary" aria-label="Next activity">›</button>
+ </div><div class="daily-copy" aria-live="polite"><small></small><strong></strong><span></span><p></p></div>
+ <div class="daily-actions"><button type="button" class="secondary" hidden>View match</button><button type="button" class="secondary"></button></div>
+ <div data-daily-notice role="status"></div>`
+ const controls=host.querySelector<HTMLElement>('.daily-switch')!
+ const [previous,next]=Array.from(controls.querySelectorAll('button'))
+ const [view,button]=Array.from(host.querySelectorAll<HTMLButtonElement>('.daily-actions button'))
+ const notice=host.querySelector<HTMLElement>('[data-daily-notice]')!
  const paint=()=>{
   if(!ready||!active()||!host.isConnected)return
+  const index=Math.max(0,events.findIndex(e=>e.key===selected))
+  const item=events[index]
+  const practice=item?.practiceFocus?item:undefined
+  const match=practice?undefined:item
+  controls.hidden=events.length<2
+  controls.querySelector('b')!.textContent='Today · '+(index+1)+' of '+events.length
+  const move=(step:number)=>{
+   if(!active()||!events.length||button.disabled||view.disabled)return
+   selected=events[(index+step+events.length)%events.length].key
+   notice.textContent=''
+   paint()
+  }
+  previous.onclick=()=>move(-1)
+  next.onclick=()=>move(1)
   const today=localCalendarDate(new Date())
   const last=rows.find(c=>c.match_date<=today)
   const pick=dailyFocus(rows,today,!!match,last?read(owner,last.id):null)
@@ -71,16 +107,14 @@ export function mountDailyFocus(host:HTMLElement,owner:string,active:()=>boolean
   const cue=planned?planned.target:pick.cue
   const id=planned?planned.cardId:pick.cardId
   host.dataset.mode=match?'match':planned?'planned':'training'
-  if(!host.firstElementChild)host.innerHTML='<div><small></small><strong></strong><span></span><p></p></div><div class="daily-actions"><button type="button" class="secondary" hidden>View match</button><button type="button" class="secondary"></button></div>'
   host.querySelector('small')!.textContent=headline
   const title=host.querySelector('strong')!
   title.textContent=match?.title||(planned?practice?.title:'')||''
   title.hidden=!title.textContent
   const context=host.querySelector('span')!
-  context.textContent=match?highlightDateDetails(match,new Date()):goal
+  context.textContent=item?highlightDateDetails(item,new Date()):goal
   context.hidden=!context.textContent
   host.querySelector('p')!.textContent=cue
-  const [view,button]=Array.from(host.querySelectorAll('button'))
   view.hidden=!match
   view.onclick=()=>{if(active()&&view.isConnected&&match)openMatch?.(view,match)}
   button.textContent=match?'Warm up':planned?'Start planned drill':'Open drill'
@@ -95,8 +129,8 @@ export function mountDailyFocus(host:HTMLElement,owner:string,active:()=>boolean
   scores:(cards:readonly Card[])=>{rows=cards;paint()},
   schedule:(day:CalendarOccurrence[],open:(button:HTMLButtonElement,event:CalendarOccurrence)=>void)=>{
    openMatch=open
-   match=day.find(e=>(e.kind==='match'||e.source==='competition')&&!e.matchNeedsReply)
-   practice=day.find(e=>e.source==='personal'&&e.kind==='practice'&&!e.recurring&&e.practiceFocus&&!e.practiceCompletion)
+   events=dailyActivities(day)
+   if(!events.some(e=>e.key===selected))selected=''
    ready=true
    paint()
   },

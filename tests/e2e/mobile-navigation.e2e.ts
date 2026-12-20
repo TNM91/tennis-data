@@ -15441,6 +15441,45 @@ test('Weekly priorities schedule, reschedule and export one private reminder',as
  await expect(panel.locator('[data-week-remind]')).toHaveCount(0)
 })
 
+for(const width of [320,390])test('My Lab busy day keeps the selected drill and match distinct at '+width,async({page},info)=>{
+ await useFirstPartyNavigation(page)
+ await page.clock.setFixedTime(new Date('2026-12-15T17:00:00Z'))
+ await page.setViewportSize({width,height:844})
+ await page.goto(origin+'/?unlinked=1&training-inbox-review=1&practice-completion-review=1'+(width===320?'&large=1':''))
+ await page.getByRole('button',{name:'More',exact:true}).click()
+ await page.evaluate(()=>{
+  const fixture=(window as unknown as CalendarPreviewWindow).calendarFixture
+  const drill={id:'player-calendar-aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',title:'Serve Target Call',date:'2026-12-15',time:'18:30',location:'Court 2',kind:'practice' as const,recurrenceRule:'' as const,availabilityStatus:'' as const,createdAt:'2026-12-10T12:00:00Z',updatedAt:'2026-12-10T12:00:00Z',practiceFocus:{cardId:'serve-target-call' as const,target:'Call the wide target before each serve.'}}
+  fixture.personal=[drill,{...drill,id:'player-calendar-bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',title:'Return Depth Lane',location:'Court 4',time:'19:30',practiceFocus:{cardId:'return-depth-lane',target:'Return through the middle.'}},
+   {...drill,id:'player-calendar-cccccccc-cccc-4ccc-8ccc-cccccccccccc',title:'Singles final',time:'20:30',kind:'match',practiceFocus:undefined}]
+  fixture.competitions=[];fixture.coach=[]
+ })
+ await page.clock.setFixedTime(new Date('2026-12-15T17:08:00Z'))
+ await page.getByRole('button',{name:'My Lab',exact:true}).click()
+ const daily=page.locator('.daily-focus')
+ await expect(daily).toContainText('Serve Target Call')
+ await daily.getByLabel('Previous activity').click()
+ await expect(daily).toContainText('Singles final')
+ await expect(daily.getByText('View match')).toBeVisible()
+ await daily.getByLabel('Previous activity').click()
+ await expect(daily).toContainText('Return Depth Lane')
+ await expect(daily).toContainText('Court 4')
+ await daily.evaluate(el=>el.scrollIntoView({block:'center'}))
+ await daily.screenshot({path:info.outputPath('busy-'+width+'.png')})
+ await page.evaluate(()=>{(window as unknown as CalendarPreviewWindow).calendarFixture.personal[1].location='Court 6'})
+ await daily.getByText('Start planned drill').click()
+ await expect(daily).toContainText('Practice changed')
+ await expect(daily).toContainText('Court 6')
+ await expect(page.locator('.lab-practice-start')).not.toContainText('Practice changed')
+ await expect(page.locator('dialog[open]')).toHaveCount(0)
+ await daily.getByLabel('Next activity').click()
+ await expect(daily).not.toContainText('Practice changed')
+ await daily.getByLabel('Previous activity').click()
+ await daily.getByText('Start planned drill').click()
+ await expect(page.locator('dialog[open]')).toContainText('Return Depth Lane')
+ await bounded(page)
+})
+
 for(const width of [320,390])test('My Lab quick practice checks date and shows a private recap at '+width+'px',async({page},info)=>{
  await useFirstPartyNavigation(page)
  if(width===390)await page.addInitScript(()=>{
@@ -15467,7 +15506,7 @@ for(const width of [320,390])test('My Lab quick practice checks date and shows a
  const training=page.getByRole('dialog',{name:'Level Up training'})
  await page.evaluate(()=>{(window as unknown as CalendarPreviewWindow).calendarFixture.personal[0].time='19:30'})
  await page.locator('.daily-focus').getByText('Start planned drill').click()
- await expect(page.locator('.lab-practice-start')).toContainText('Practice changed')
+ await expect(page.locator('.daily-focus')).toContainText('Practice changed')
  await expect(training).toHaveCount(0)
  await start.click()
  await expect(training.getByRole('heading',{name:'On-court practice'})).toBeVisible()
