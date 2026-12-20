@@ -6017,6 +6017,8 @@ body[data-screen] .app-court-backdrop{opacity:.14}
 .practice-week button small,.training-progress-screen .practice-week p { display:block;font-size:.75rem;line-height:1.45;color:var(--premium-copy);font-weight:500;margin:4px 0 0; }
 
 .practice-week .week-booking { margin-block:0 14px;padding:12px;border:1px solid var(--premium-line);border-radius:14px;background:#06182d; }
+.training-progress-screen .practice-week button[data-week-book][data-week-day]{display:flex;align-items:center;justify-content:space-between;gap:6px 12px;flex-wrap:wrap;background:linear-gradient(110deg,#15345e,#0b203e);border:1px solid var(--premium-line);padding:11px 14px;color:var(--premium-ice)}
+.practice-week [data-week-day] b{white-space:nowrap;color:var(--premium-white);font-variant-numeric:tabular-nums}
 .week-booking strong,.week-booking small { display:block;line-height:1.4;font-size:.8125rem; }
 .week-booking strong { color:var(--premium-lime); }
 .training-progress-screen .practice-week :is(button[data-week-book],.week-booking button) { display:block;width:100%;min-height:44px;white-space:normal;margin:6px 0 10px;padding:8px;font-size:.8125rem; }

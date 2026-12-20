@@ -8,7 +8,7 @@ import {monthlyGoal,monthlyMedal,goalProgress} from './monthly-goal'
 import {practiceCelebration} from './practice-celebration'
 import {medalHtml,rememberPracticeAwards,type MedalTarget} from './practice-awards'
 import {loadWeekDates,weekTarget,exportPracticeAlarm,type WeekDates} from './week-dates'
-import {suggestedWeekHtml,weeklyPace,type Focus} from './suggested-week'
+import {suggestedWeekHtml,practiceWeekPlan,type Focus} from './suggested-week'
 import {starterStorage,starterResult,starterQuestionGroups} from './starter-tiq'
 import {loadTiqAccount} from './tiq-account-data'
 import {bindDrillDemo} from './drill-demo'
@@ -1201,10 +1201,12 @@ export function openLevelUp(client:SupabaseClient,owner:string,current:()=>boole
       weekDates=fresh;weekDateNotice='Your calendar changed. Review this week’s practices.';render();return
      }
      status('')
-     const date=history&&!historyError?weeklyPace(monthlyGoal(owner,history),fresh)?.suggestions[0]:undefined
-     const due=coachWork?.assignments.find(a=>a.id===bookAssignment)?.dueDate
+     const date=practiceWeekPlan(historyError?[]:history??[],coachWork??null,weekFocus,new Date(),fresh,history&&!historyError?owner:undefined).days.get(id)
+     if(date!==button.dataset.weekDay){
+      weekDates=fresh;weekDateNotice='Your suggested dates changed. Review the updated week.';render();return
+     }
      practiceCalendar=openCalendar(client,owner,active,button,{practiceTitle:draft?.title??card.title,practiceFocus,
-      ...(date&&(!due||date<=due)?{practiceSeed:{date,time:'',location:''}}:{}),
+      ...(date?{practiceSeed:{date,time:'',location:''}}:{}),
       ...(draft?{editPracticeTarget:true,practiceTargetSource:{label:draft.sourceLabel,text:draft.sourceText}}:{}),
       onClose:changed=>void afterWeekEdit(changed?'Private practice saved. Only dates this week appear here.':'',id)})
     }catch{if(active())status('Could not check your calendar. Try again.')}

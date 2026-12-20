@@ -3,28 +3,33 @@ import type {PlayerCalendarItem} from '../../lib/player-calendar-items'
 import {calendarPracticeFocusVersion,readScorecardPractice,scorecardFocusOptions} from '../../lib/level-up/scorecard-practice'
 import {getWeeklyLevelUpPlanWeekStart} from '../../lib/level-up/weekly-plan'
 import {tiqSkills} from '../../lib/tiq-assessment-skills'
-import {calendarMatchExport,calendarRequest,localCalendarDate,readCalendar,readCalendarItem,shiftCalendarDay} from './calendar-data'
+import {calendarMatchExport,calendarOccurrences,calendarRequest,localCalendarDate,readCalendar,readCalendarItem,shiftCalendarDay} from './calendar-data'
 import {html} from './match-details'
 import {exportCoachFile} from './native-coach-files'
 
-export type WeekDates={items:PlayerCalendarItem[];start:string}
+export type WeekDates={items:PlayerCalendarItem[];start:string;occupied?:Set<string>;incomplete?:boolean}
 export async function loadWeekDates(client:SupabaseClient,owner:string,current:()=>boolean):Promise<WeekDates>{
  const start=getWeeklyLevelUpPlanWeekStart()
  const range={from:start,to:shiftCalendarDay(start,6)}
  const data=await calendarRequest(client,owner,current,range)
  if(data.practiceFocusVersion!==calendarPracticeFocusVersion)throw Error('Calendar unavailable')
- const items=readCalendar(data,owner,range).personal.filter(item=>item.kind==='practice'&&item.practiceFocus&&!item.recurrenceRule&&item.date>=start&&item.date<=range.to)
- return {items,start}
+ const calendar=readCalendar(data,owner,range)
+ const occupied=new Set(calendarOccurrences(calendar).filter(event=>event.teamStatus!=='cancelled').map(event=>event.date))
+ const items=calendar.personal.filter(item=>item.kind==='practice'&&item.practiceFocus&&!item.recurrenceRule&&item.date>=start&&item.date<=range.to)
+ return {items,start,occupied,incomplete:calendar.warnings.length>0}
 }
 export function weekTarget(id:string,pressure:boolean){
  const target=tiqSkills.find(skill=>skill.drill.id===id)?.target??scorecardFocusOptions.find(option=>option.cardId===id)?.target
  if(!target)return null
  return readScorecardPractice({cardId:id,target:(pressure?'Add pressure · ':'')+target})
 }
-export function weekDateHtml(dates:WeekDates,id:string,pressure:boolean,title:string,assignment?:string){
+export function weekDateHtml(dates:WeekDates,id:string,pressure:boolean,title:string,assignment?:string,suggested?:string){
  if(!weekTarget(id,pressure))return ''
  const items=dates.items.filter(item=>item.practiceFocus?.cardId===id).sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time))
- if(!items.length)return `<button type="button" class="secondary" aria-label="Schedule practice for ${html(title)}" data-week-book="${html(id)}" data-pressure="${pressure}" ${assignment?`data-book-assignment="${html(assignment)}"`:''}>Schedule practice</button>`
+ if(!items.length){
+  const day=suggested?new Date(suggested+'T12:00:00Z').toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric',timeZone:'UTC'}):''
+  return `<button type="button" class="secondary" aria-label="Schedule practice for ${html(title)}${day?' · Suggested '+html(day):''}" data-week-book="${html(id)}" data-pressure="${pressure}" ${assignment?`data-book-assignment="${html(assignment)}"`:''} ${day?`data-week-day="${suggested}"`:''}>${day?`<b>${html(day)}</b> Schedule practice`:'Schedule practice'}</button>`
+ }
  return items.map(item=>{
   const key=html(item.id),done=item.practiceCompletion?.state==='completed'
   const day=new Date(item.date+'T12:00:00Z').toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric',timeZone:'UTC'})

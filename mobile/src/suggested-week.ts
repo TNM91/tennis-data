@@ -1,4 +1,4 @@
-import {weekDateHtml,type WeekDates} from './week-dates'
+import {weekDateHtml,weekTarget,type WeekDates} from './week-dates'
 import {getCoachAssignmentPack} from '../../lib/coach-storage'
 import {LEVEL_UP_CARDS} from '../../lib/level-up/level-up-cards'
 import {getWeeklyLevelUpPlanWeekStart} from '../../lib/level-up/weekly-plan'
@@ -14,7 +14,7 @@ import {assignmentDrillId,isCoachChallenge} from './coach-challenge'
 
 export type Focus=ReturnType<typeof starterResult>['focus']
 const shortDay=(date:string)=>new Date(date+'T12:00:00Z').toLocaleDateString('en-US',{month:'short',day:'numeric',timeZone:'UTC'})
-type PickRow={coachCard?:string;title:string;reason:string;coach?:string;card?:string;version?:string;ids:string[]}
+type PickRow={due?:string;coachCard?:string;title:string;reason:string;coach?:string;card?:string;version?:string;ids:string[]}
 
 export function suggestedWeek(rows:TrainingSession[],work:TrainingCoachWork|null,focus:Focus|null,now:Date){
  const start=getWeeklyLevelUpPlanWeekStart(now),end=shiftCalendarDay(start,6)
@@ -32,7 +32,7 @@ export function suggestedWeek(rows:TrainingSession[],work:TrainingCoachWork|null
   const drillId=assignmentDrillId(a)
   if(typeof drillId==='string')ids.push(drillId)
   const reason=a.dueDate?'Coach · '+(a.dueDate<localCalendarDate(now)?'Overdue':'Due')+' '+shortDay(a.dueDate):'Coach assignment'
-  return {title:a.title,coach:a.id,coachCard:!getCoachAssignmentPack(a.assignment)&&ids.length===1?ids[0]:undefined,ids,reason}
+  return {title:a.title,due:a.dueDate||undefined,coach:a.id,coachCard:!getCoachAssignmentPack(a.assignment)&&ids.length===1?ids[0]:undefined,ids,reason}
  })
  const drill=focus?.drill
  if(drill&&LEVEL_UP_CARDS.some(card=>card.id===drill.id)){
@@ -72,7 +72,7 @@ export function weeklyPace(goal:ReturnType<typeof monthlyGoal>,dates?:WeekDates)
  const week=Array.from({length:7},(_,i)=>{
   const date=shiftCalendarDay(start,i)
   const status=!date.startsWith(month)?'outside':days.has(Number(date.slice(-2)))?'logged':
-   date<today?'past':booked.has(date)?'scheduled':'open'
+   date<today?'past':booked.has(date)?'scheduled':dates?.start===start&&dates.occupied?.has(date)?'busy':'open'
   return {date,status} as const
  })
  const remaining=earned?0:Math.max(0,target-count)
@@ -81,7 +81,7 @@ export function weeklyPace(goal:ReturnType<typeof monthlyGoal>,dates?:WeekDates)
  const available=max-count
  // Spread remaining days over the rest of the month, including today if unlogged.
  const pace=available?Math.ceil(remaining*(open.length+scheduled)/available):0
- const needed=Math.min(open.length,Math.max(0,pace-scheduled))
+ const needed=dates?.incomplete?0:Math.min(open.length,Math.max(0,pace-scheduled))
  // Keep practice days apart when possible. A booked day takes the place
  // of its nearest suggestion, leaving the rest of the plan stable.
  const slots=week.filter(day=>day.status==='open'||day.status==='scheduled')
@@ -103,7 +103,7 @@ export function weeklyPace(goal:ReturnType<typeof monthlyGoal>,dates?:WeekDates)
 function paceHtml(plan:NonNullable<ReturnType<typeof weeklyPace>>){
  const {week,remaining,scheduled,suggestions,short,earned,target,count}=plan
  const days=(n:number)=>n+(n===1?' day':' days')
- const labels={outside:'Outside goal month',logged:'Logged',past:'Past',scheduled:'Scheduled',open:'No drill planned',suggested:'Suggested'}
+ const labels={busy:'Calendar event',outside:'Outside goal month',logged:'Logged',past:'Past',scheduled:'Scheduled',open:'No drill planned',suggested:'Suggested'}
  return `<div class="week-pace" role="group" aria-label="Monthly practice goal">
   <strong>${earned?'Monthly goal met':count+' of '+days(target)+' this month'}</strong>
   <div class="week-track">${week.map(({date,status},i)=>{
@@ -117,7 +117,7 @@ function paceHtml(plan:NonNullable<ReturnType<typeof weeklyPace>>){
  </div>`
 }
 
-export function suggestedWeekHtml(rows:TrainingSession[],work:TrainingCoachWork|null,focus:Focus|null,now:Date,dates?:WeekDates,owner?:string){
+export function practiceWeekPlan(rows:TrainingSession[],work:TrainingCoachWork|null,focus:Focus|null,now:Date,dates?:WeekDates,owner?:string){
  const goal=owner?monthlyGoal(owner,rows,now):null
  const plan=goal&&weeklyPace(goal,dates)
  const {start,end,picks,logged,more}=suggestedWeek(rows,work,focus,now)
@@ -125,13 +125,44 @@ export function suggestedWeekHtml(rows:TrainingSession[],work:TrainingCoachWork|
   const drill=goalDrill(goal)
   picks.push({card:drill.cardId,title:drill.title,version:drill.pressure?'pressure':'control',ids:[drill.cardId],reason:drill.cue})
  }
+ const days=new Map<string,string>()
+ if(dates?.start===start&&!dates.incomplete){
+  const today=localCalendarDate(now)
+  const loggedDays=new Set(rows.map(row=>localCalendarDate(new Date(row.completedAt))))
+  const free=Array.from({length:7},(_,i)=>shiftCalendarDay(start,i)).filter(day=>
+   day>=today&&!dates.occupied?.has(day)&&!dates.items.some(item=>item.date===day))
+  const ordered=picks.slice().sort((a,b)=>(a.due||'9999').localeCompare(b.due||'9999'))
+  const remaining=ordered.filter(p=>{
+   const id=p.card||p.coachCard
+   return id&&weekTarget(id,p.version==='pressure')&&!dates.items.some(item=>item.practiceFocus?.cardId===id)
+  })
+  for(const [index,pick] of remaining.entries()){
+   const id=(pick.card||pick.coachCard)!
+   if(days.has(id))continue
+   const urgent=pick.due&&pick.due<=today
+   const options=free.filter(day=>(!pick.due||day<=pick.due||urgent&&day===today)&&(!loggedDays.has(day)||urgent))
+   if(!options.length)continue
+   const paced=plan?.suggestions.find(day=>options.includes(day))
+   const spaced=options.find(day=>![...days.values()].includes(shiftCalendarDay(day,-1)))
+   const day=pick.due?options[0]:paced??(options.length>remaining.length-index?spaced:undefined)??options[0]
+   days.set(id,day)
+   free.splice(free.indexOf(day),1)
+  }
+ }
+ return {start,end,picks,logged,more,plan,days}
+}
+
+export function suggestedWeekHtml(...args:Parameters<typeof practiceWeekPlan>){
+ const rows=args[0],dates=args[4]
+ const {start,end,picks,logged,more,plan,days}=practiceWeekPlan(...args)
  return `<section aria-label="Weekly practice suggestions" class="practice-week">
   <small>${shortDay(start)} – ${shortDay(end)}</small>
   <h2>This week’s priorities</h2>
   ${plan?paceHtml(plan):''}
+  ${days.size?'<p>Choose a date below to review or change it.</p>':dates?.incomplete?'<p>Some events are unavailable. Check your calendar before choosing a day.</p>':''}
   ${logged?`<p>${logged}${rows.length===80?'+':''} ${logged===1?'session':'sessions'} logged this week</p>`:''}
   ${picks.map((p,i)=>`<button type="button" class="secondary" data-progress-control="week-pick-${i}" ${p.coach?`data-inbox data-inbox-coach data-week-coach="${html(p.coach)}"`:`data-card="${html(p.card!)}" data-history-version="${p.version??'control'}"`}>
-   <span aria-hidden="true">0${i+1}</span><span><strong>${html(p.title)}</strong><small>${html(p.reason)}</small></span><span aria-hidden="true">›</span></button>${(p.card||p.coachCard)&&dates&&dates.start===start?weekDateHtml(dates,(p.card||p.coachCard)!,p.version==='pressure',p.title,p.coach):''}`).join('')}
+   <span aria-hidden="true">0${i+1}</span><span><strong>${html(p.title)}</strong><small>${html(p.reason)}</small></span><span aria-hidden="true">›</span></button>${(p.card||p.coachCard)&&dates&&dates.start===start?weekDateHtml(dates,(p.card||p.coachCard)!,p.version==='pressure',p.title,p.coach,days.get((p.card||p.coachCard)!)):''}`).join('')}
   ${more?`<button type="button" class="secondary" data-inbox data-inbox-coach>All coach assignments</button>`:''}
   <p>${picks.length?'Scheduling is private. Coach check-ins are separate.':'Complete Your TiQ or log drill rounds to get suggestions.'}</p>
  </section>`

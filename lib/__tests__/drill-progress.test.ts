@@ -5,7 +5,7 @@ import {comparisonWindow,recapPeriods} from '../../mobile/src/season-recap'
 import {weeklyChallenge,weeklyHonors,challengeStore} from '../../mobile/src/weekly-challenge'
 import {nextPracticeMedal,practiceAwards,practiceMilestone,rememberPracticeAwards,clearPracticeAwards} from '../../mobile/src/practice-awards'
 import {vi} from 'vitest'
-import {suggestedWeek,weeklyPace} from '../../mobile/src/suggested-week'
+import {practiceWeekPlan,suggestedWeek,weeklyPace} from '../../mobile/src/suggested-week'
 import {starterResult} from '../../mobile/src/starter-tiq'
 import {expect,it} from 'vitest'
 import {LEVEL_UP_CARDS} from '../level-up/level-up-cards'
@@ -204,6 +204,18 @@ it('paces distinct practice days around bookings and stops at the month boundary
  expect(plan?.week.filter(d=>d.status==='outside')).toHaveLength(3)
  expect(weeklyPace({...goal,target:4})?.short).toBe(true)
  expect(weeklyPace({...goal,target:1,earned:true})?.suggestions).toEqual([])
+})
+it('spaces TiQ and drill dates without a monthly goal and skips busy days and logged sessions',()=>{
+ const focus=starterResult({serve:2,return:2,rally:2,movement:2,net:0,points:2}).focus
+ const now=new Date(2026,10,17,12)
+ const rows=[row('recent','control',['7','8','6'],{completedAt:now.toISOString()})]
+ const dates={start:'2026-11-16',items:[],occupied:new Set(['2026-11-18'])}
+ const plan=practiceWeekPlan(rows,null,focus,now,dates)
+ expect([...plan.days]).toEqual([['volley-ready-split','2026-11-19'],['return-depth-lane','2026-11-21']])
+ expect(practiceWeekPlan(rows,null,focus,now,{...dates,incomplete:true}).days.size).toBe(0)
+ expect(practiceWeekPlan(rows,null,focus,now,{...dates,start:'2026-11-09'}).days.size).toBe(0)
+ const sunday=practiceWeekPlan(rows,null,focus,new Date(2026,10,22,10),dates)
+ expect([...sunday.days.values()]).toEqual(['2026-11-22'])
 })
 it('combines the TiQ focus with a counted drill and counts only this week’s practices',()=>{
  const focus=starterResult({serve:2,return:0,rally:2,movement:2,net:2,points:2}).focus
