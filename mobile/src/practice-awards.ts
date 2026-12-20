@@ -86,6 +86,7 @@ export function practiceAwards(owner: string, sessions: TrainingSession[], now =
   })
 }
 
+export type MedalTarget=NonNullable<ReturnType<typeof nextPracticeMedal>>
 // A saved tier is permanent, but a streak or weekly window can expire.
 export function nextPracticeMedal(owner:string, history:TrainingSession[], medals:ReturnType<typeof practiceAwards>, now=new Date()){
   const day=(date:Date)=>Date.UTC(date.getFullYear(),date.getMonth(),date.getDate())/86400000

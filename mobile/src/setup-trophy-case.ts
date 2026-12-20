@@ -7,7 +7,7 @@ import {bindPlayerCard} from './player-profile-card'
 import { weeklyMedal, weeklyHonors, weeklyChallenge } from './weekly-challenge'
 import { loadTrainingHistory } from './level-up-data'
 import { bindMedalCard, medalPreview } from './practice-medal-card'
-import { nextPracticeMedal, teamPracticeMedal, medalHtml, practiceMilestone, rememberPracticeAwards } from './practice-awards'
+import { type MedalTarget, nextPracticeMedal, teamPracticeMedal, medalHtml, practiceMilestone, rememberPracticeAwards } from './practice-awards'
 import { CapacitorHttp } from '@capacitor/core'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { ACCOUNT_HELP_LINKS } from '../../lib/account-privacy'
@@ -64,7 +64,7 @@ function competitionHtml(trophies: CompetitionTrophy[] | null, profileLinked: un
 
 export function mountSetupTrophyCase(
   host: HTMLElement, client: SupabaseClient, owner: string, current: () => boolean,
-  openAction: (action: SetupAction, trigger: HTMLButtonElement, drill?:GoalDrill & {onSaved:()=>void}) => void, reveal = false,
+  openAction: (action: SetupAction, trigger: HTMLButtonElement, drill?:GoalDrill & {medalTarget?:MedalTarget;onSaved:()=>void}) => void, reveal = false,
   openFeedback?: (trigger: HTMLButtonElement, assignmentId: string) => void,
 ) {
   host.innerHTML = `<details class="lab-trophy-case" ${reveal ? 'open' : ''}>
@@ -239,7 +239,7 @@ export function mountSetupTrophyCase(
         const button=next.querySelector('button')!
         button.onclick=()=>{
           if(active()&&disclosure.open&&request===practiceRequest)
-            openAction('training',button,{...pick,onSaved:()=>{if(active())void loadPractice()}})
+            openAction('training',button,{...pick,medalTarget:pick,onSaved:()=>{if(active())void loadPractice()}})
         }
         next.hidden=false
       }

@@ -1479,6 +1479,11 @@ dialog.roster-player-dialog:has(>[data-roster-player]) {
 }
 .training-session-track strong { color:var(--premium-white); }
 .training-session-screen [data-instructions]>*+* { margin-block-start:8px; }
+.training-dialog .training-medal-goal{display:grid;grid-template-columns:40px minmax(0,1fr);align-items:center;gap:9px 12px;margin:12px 0;padding:14px;border-radius:18px;border:1px solid var(--premium-line);background:radial-gradient(ellipse at top left,#204b88,transparent 80%),#091b34;overflow-wrap:anywhere}
+.training-medal-goal .practice-medal{width:40px}
+.training-medal-goal strong,.training-medal-goal span{display:block}
+.training-medal-goal span{margin-top:4px;color:var(--premium-copy);font-size:.875rem;line-height:1.4}
+.training-medal-goal b{grid-column:1/-1;color:var(--premium-lime);font-size:.875rem;line-height:1.4}
 .training-session-log p { margin:6px 0; }
 .training-session-log [data-proof] label { margin:12px 0 0;color:var(--premium-white);font-size:.875rem;font-weight:650; }
 .training-session-log [data-proof] :is(select,textarea) {

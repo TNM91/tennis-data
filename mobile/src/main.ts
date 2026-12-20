@@ -1122,7 +1122,7 @@ async function lab(entry?:'coach'|'trophies'|PlayerLink|{scorecard:CalendarScore
         if(drill){
           if(!active()||connection?.isSaving()||document.querySelector('dialog[open]'))return
           button.focus({preventScroll:true})
-          training=openLevelUp(client,current.user.id,active,'catalog',{cardId:drill.cardId,identitySlug:'',pressure:drill.pressure,onSaved:drill.onSaved})
+          training=openLevelUp(client,current.user.id,active,'catalog',{cardId:drill.cardId,identitySlug:'',pressure:drill.pressure,medalTarget:drill.medalTarget,onSaved:drill.onSaved})
         }else if(action==='chats')openTeamRoom()
         else if(action==='scorecard')matchLog.querySelector<HTMLButtonElement>('[data-log-match]')?.click()
         else openDestination(action,button)
