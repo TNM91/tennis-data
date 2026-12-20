@@ -1525,8 +1525,10 @@ export function openLevelUp(client:SupabaseClient,owner:string,current:()=>boole
   const prior=rememberPracticeAwards(owner,history.filter(item=>item.id!==row.id))
   const earned=rememberPracticeAwards(owner,history).filter((item,i)=>item.rank>prior[i].rank)
   challenge=weeklyChallenge(owner,history,undefined,new Date(),challenge?.challenge)
-  const unlocked=challenge?.unlocked?[...earned,weeklyMedal]:earned
-  const awards=firstPartyBuild&&monthlyGoal(owner,history).record()?[...unlocked,monthlyMedal]:unlocked
+  const unlocked=challenge?.unlocked?[...earned,{...weeklyMedal,achievement:challenge.challenge.target?
+   'You reached your weekly target of '+challenge.challenge.target+' hits in two rounds.':'You completed your weekly drill on two different days.'}]:earned
+  const month=firstPartyBuild?monthlyGoal(owner,history):null
+  const awards=month?.record()?[...unlocked,{...monthlyMedal,achievement:'You reached your monthly goal of '+month.target+' practice '+(month.target===1?'day.':'days.')}]:unlocked
   win=awards.length?practiceCelebration(awards,client,owner,active):null
   if(historyCardId)historyCardId=LEVEL_UP_CARDS.some(card=>card.id===drillHistoryKey(row))?drillHistoryKey(row):''
   const practicedRep=cardFromInbox&&inboxSection==='weeks'

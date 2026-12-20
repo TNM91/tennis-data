@@ -74,7 +74,15 @@ export function practiceAwards(owner: string, sessions: TrainingSession[], now =
     const goal = goals[target]
     const floor = rank && id !== 'precision' ? goals[rank-1] : 0
     const count = rank === 3 ? goal : Math.max(floor, score(target))
-    return { id, name, count, goal, rank, tier: tiers[rank], next: tiers[rank+1], detail: detail(goal, target) }
+    const reached=goals[rank-1]
+    const achievement=rank ? {
+      rhythm:`You practiced on ${reached} days in a seven-day stretch.`,
+      precision:`You hit ${7+rank}/10${rank===3?'':' or better'} in two rounds of one session.`,
+      pressure:`You hit 7/10 or better twice under pressure on ${reached} days.`,
+      record:`You set a new full-session best on ${reached===1?'one day':reached+' different days'}.`,
+      streak:`You practiced ${reached} days in a row.`
+    }[id] : ''
+    return { id, name, count, goal, achievement, rank, tier: tiers[rank], next: tiers[rank+1], detail: detail(goal, target) }
   })
 }
 

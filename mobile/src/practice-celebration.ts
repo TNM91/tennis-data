@@ -1,11 +1,12 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
+import {bindMedalCard} from './practice-medal-card'
 import { medalHtml } from './practice-awards'
 import { html } from './match-details'
 import { loadTeamRoom, type TeamScope } from './team-room-data'
 import { TeamChatDraft, postTeamChat } from './team-chat-send'
 
 
-export function practiceCelebration(earned: (Parameters<typeof medalHtml>[0] & { name:string })[], client: SupabaseClient,
+export function practiceCelebration(earned: (Parameters<typeof medalHtml>[0] & { name:string; achievement?:string })[], client: SupabaseClient,
   owner: string, active: () => boolean, coachAward?: { verify: () => Promise<boolean> }) {
   const panel = document.createElement('section')
   panel.className = 'practice-win'
@@ -13,6 +14,11 @@ export function practiceCelebration(earned: (Parameters<typeof medalHtml>[0] & {
   const names = coachAward ? earned[0].name : earned.map(item => item.tier + ' ' + item.name).join(' + ')
   const message = coachAward ? 'My coach awarded me ' + names + ' in TenAceIQ! 🏅' : 'I unlocked ' + names + ' in TenAceIQ! 🏆'
   panel.innerHTML = `<div role="status" tabindex="-1"><span aria-hidden="true">${earned.map(medalHtml).join('')}</span><small>${coachAward ? 'Medal from your coach' : earned.length === 1 ? 'Trophy unlocked' : earned.length + ' trophies unlocked'}</small><h2>${html(names)}</h2></div>
+    ${coachAward?'':`<div class="practice-reasons">${earned.map(item=>item.achievement?`<p>${earned.length>1?`<strong>${html(item.name)}</strong> `:''}${html(item.achievement)}</p>`:'').join('')}</div>
+    <details data-medal-preview><summary>Preview medal graphic</summary>
+      <button type="button" hidden>Share graphic</button>
+      <p role="status"></p>
+    </details>`}
     <button type="button" data-preview>Share in team chat</button>
     <div data-review hidden><p></p><label>Team · General<select></select></label>
     <button type="button" data-send disabled>Send to team</button>
@@ -25,6 +31,7 @@ export function practiceCelebration(earned: (Parameters<typeof medalHtml>[0] & {
   const cancel = panel.querySelector<HTMLButtonElement>('[data-cancel]')!
   const result = panel.querySelector<HTMLElement>('[data-result]')!
   const current = () => active() && panel.isConnected
+  if(!coachAward)bindMedalCard(panel,owner,current,earned)
   let teams: TeamScope[] = []
   let draft: TeamChatDraft | undefined
   review.querySelector('p')!.textContent = message

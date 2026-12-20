@@ -6109,6 +6109,18 @@ body[data-screen] .app-court-backdrop{opacity:.14}
 .training-dialog .practice-win :is(button,select) { width:100%;min-width:0;max-width:100%;min-height:46px;margin:6px 0; }
 .training-dialog .practice-win [hidden],.practice-win [data-result]:empty { display:none; }
 .practice-win [data-result] { font-size:.875rem;color:var(--premium-ice);margin:8px 0 0; }
+.training-dialog .practice-win .practice-reasons p{font-size:.9rem;line-height:1.45;margin:0 0 10px;color:var(--premium-copy)}
+.practice-reasons strong{display:block;color:var(--premium-ice)}
+.training-dialog .practice-win [data-medal-preview]{margin:14px 0 6px;border:1px solid var(--premium-line);border-radius:14px;overflow:hidden;background:#091b34}
+.practice-win [data-medal-preview] summary{cursor:pointer;color:var(--premium-ice);font-weight:700;padding:14px 8px;min-height:48px;overflow-wrap:anywhere}
+.practice-win [data-medal-preview] canvas{display:block;width:100%;height:auto}
+.training-dialog .practice-win [data-medal-preview] button{width:calc(100% - 16px);margin:8px}
+.practice-win [data-medal-preview] p:empty{display:none}
+.training-dialog .practice-win .practice-medal{width:clamp(54px,17vw,82px);position:relative;overflow:hidden}
+@media(prefers-reduced-motion:no-preference){
+ .practice-win .practice-medal::after{content:"";position:absolute;inset:-25%;background:linear-gradient(115deg,transparent 36%,#fff7,transparent 64%);animation:medal-glint .8s ease-in-out .25s both}
+ @keyframes medal-glint{from{transform:translateX(-110%)}to{transform:translateX(110%)}}
+}
 .practice-win [data-review] p { padding:12px;background:#05162e;border-radius:12px; }
 @media (prefers-reduced-motion:no-preference) {
  .practice-win [role=status]>span { animation:practice-medal .42s ease-out; }
