@@ -176,7 +176,7 @@ const trainingNoteLimit = 700
 type TrainingStart='catalog'|'progress'|'inbox'
  |{view:'weeks';planId?:string;calendarRep?:CalendarWeeklyRep;reviewRep?:boolean;fromCalendar?:boolean}
  |{view:'coach';assignmentId?:string;challengeRevision?:string;feedbackId?:string;onClose:(work:TrainingCoachWork|null)=>void}
- |{view:'scorecard';matchDate:string|null;doubles:boolean;outcome?:'won'|'lost';results?:MatchFormRow[]}
+ |{view:'scorecard';matchDate:string|null;doubles:boolean;outcome?:'won'|'lost';results?:MatchFormRow[];takeaway?:string|null}
  |{view:'scheduled-focus';startNow?:boolean;focus:ScorecardPractice;scheduled?:ScheduledPracticeContext;fromCalendar?:boolean;editDate?:()=>void;onClose?:()=>void}
 
 type TrainingLaunch={cardId:string;identitySlug:string;pressure?:boolean;onSaved?:()=>void;onClose?:()=>void;starterWarmup?:{onFinish:(title:string,elapsedSeconds:number)=>void};
@@ -533,8 +533,10 @@ export function openLevelUp(client:SupabaseClient,owner:string,current:()=>boole
   return answers
  }
  let pick:(ScorecardPractice & {card:LevelUpCard;skill:string;cue?:string})|undefined
+ const savedFocus=matchFocusChoices.find(choice=>choice.cardId===scorecardStart?.takeaway)
+ if(savedFocus)pick={...savedFocus,skill:savedFocus.title}
  const pickHtml=()=>pick?`<section class="match-pick" aria-label="Recommended practice">
-  <strong>TiQ focus · ${html(pick.skill)}</strong>
+  <strong>${savedFocus?'Your takeaway':'TiQ focus'} · ${html(pick.skill)}</strong>
   <h2>${html(pick.card.title)} · ${pick.card.durationMinutes} min</h2>
   <p>${html(pick.target)}</p>
   ${pick.cue?`<p class="match-pick-cue"><b>Coach’s cue</b> ${html(pick.cue)}</p>`:''}
@@ -575,7 +577,7 @@ export function openLevelUp(client:SupabaseClient,owner:string,current:()=>boole
   <h1 tabindex="-1">Next practice</h1><button type="button" class="secondary" data-close aria-label="Back to scorecard">Back</button>
  </header>
  <p class="training-scorecard-source">${html(scorecardLabel)}</p>
- <p>${scorecardStart?.outcome==='won'?'What worked in the win? Pick a skill to repeat.':scorecardStart?.outcome==='lost'?'Which shot would you like back?':'Choose one focus for your next session.'}</p>
+ <p>${savedFocus?'Start with your saved focus or choose another drill.':scorecardStart?.outcome==='won'?'What worked in the win? Pick a skill to repeat.':scorecardStart?.outcome==='lost'?'Which shot would you like back?':'Choose one focus for your next session.'}</p>
  <div data-match-pick aria-live="polite">${pickHtml()}</div>
  <ul class="training-catalog-list" role="list">${matchFocusChoices.filter(item=>item.cardId!==pick?.cardId).map(({title,card})=>`<li>
   <button type="button" class="secondary training-catalog-card" data-match-focus="${html(card.id)}" aria-labelledby="match-focus-${html(card.id)}" aria-describedby="match-focus-drill-${html(card.id)}">
@@ -1804,5 +1806,5 @@ export function openLevelUp(client:SupabaseClient,owner:string,current:()=>boole
   if(active()){pausedInBackground=wasRunning||pausedInBackground;paintTimerControls()}
  }
  const tick=setInterval(()=>{if(!active()){dispose();return}paintSessionClock();paintRestCountdown(dialog,rest.snapshot(),Boolean(payload)||saving||checking,currentRoundShortcut())},1000)
- document.addEventListener('visibilitychange',visibility);dialog.oncancel=e=>{e.preventDefault();if(confirming){confirming=false;render();restoreSession()}else requestClose()};document.body.append(dialog);render();dialog.showModal();focus();void readAccess();if(scorecardStart)void loadMatchPick();if(!scorecardStart&&!calendarRepStart&&!scheduledFocus)void readHistory();if(phase==='inbox'){inboxLoaded=true;void readPlans();if(!calendarRepStart)void readCoach()}return {dispose,isOpen:()=>!disposed,back:requestClose}
+ document.addEventListener('visibilitychange',visibility);dialog.oncancel=e=>{e.preventDefault();if(confirming){confirming=false;render();restoreSession()}else requestClose()};document.body.append(dialog);render();dialog.showModal();focus();void readAccess();if(scorecardStart&&!savedFocus)void loadMatchPick();if(!scorecardStart&&!calendarRepStart&&!scheduledFocus)void readHistory();if(phase==='inbox'){inboxLoaded=true;void readPlans();if(!calendarRepStart)void readCoach()}return {dispose,isOpen:()=>!disposed,back:requestClose}
 }

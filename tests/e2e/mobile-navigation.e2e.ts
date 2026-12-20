@@ -999,7 +999,7 @@ test('a hit reminder opens the confirmed plan and its directions during a propos
  await expect(reminder.getByRole('button',{name:'Open hitting plan',exact:true})).toBeFocused()
 })
 
-test('past confirmed hits open a private prefilled scorecard and reopen the saved result',async({page})=>{
+test('past confirmed hits open a private prefilled scorecard and reopen the saved result',async({page},info)=>{
  await useFirstPartyNavigation(page)
  await page.clock.setFixedTime(new Date('2026-11-18T23:50:00Z'))
  await page.goto(origin+'/?player-chat=1&chat-hit=1')
@@ -1040,7 +1040,17 @@ test('past confirmed hits open a private prefilled scorecard and reopen the save
  const saved=page.getByRole('article',{name:'Saved scorecard',exact:true})
  await expect(saved).toContainText('6-4 6-3')
  await expect(saved).toContainText('From your hitting plan')
+ await expect(saved.locator('.match-takeaway')).toContainText('You won both sets')
  await saved.getByLabel('Next match focus').selectOption('return-depth-lane')
+ await expect(saved.locator('#match-practice-detail')).toContainText('6 of 8 returns')
+ await saved.getByRole('button',{name:'Work on my game'}).click()
+ const drillPlan=page.getByRole('dialog',{name:'Level Up training'})
+ await expect(drillPlan.locator('.match-pick')).toContainText('Your takeaway')
+ await drillPlan.locator('.match-pick').screenshot({path:info.outputPath('daily-pick.png')})
+ await drillPlan.getByRole('button',{name:'Open drill',exact:true}).click()
+ await expect(drillPlan.getByRole('heading',{name:'Return Depth Lane',exact:true})).toBeVisible()
+ await drillPlan.getByRole('button',{name:'Change focus'}).click()
+ await drillPlan.getByRole('button',{name:'Back to scorecard'}).click()
  await expect(saved.locator('.match-takeaway')).toContainText('Saved on this device')
  await expect(page.locator('.daily-focus')).toContainText('Return deep through the middle')
  const rematch=saved.getByRole('button',{name:'Plan another hit',exact:true})

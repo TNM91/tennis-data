@@ -1,10 +1,17 @@
 import {leaveBy} from '../../mobile/src/match-prep'
 import {describe,it,expect} from 'vitest'
 import {courtPriorities} from '../../mobile/src/team-match-readiness'
-import {dailyActivities,dailyFocus} from '../../mobile/src/daily-focus'
+import {dailyActivities,dailyFocus,resultInsight} from '../../mobile/src/daily-focus'
 
 describe('daily tennis focus',()=>{
  const lost={id:'one',match_date:'2026-12-02',format:'singles',outcome:'Lost',score:'3-6 3-6'} as const
+ it('reflects the recorded outcome regardless of score order and skips incomplete results',()=>{
+  expect(resultInsight(lost)).toContain('dropped both')
+  expect(resultInsight({...lost,score:'6-4 6-2'})).toContain('dropped both')
+  expect(resultInsight({...lost,score:'6-4 2-6 3-6'})).toContain('won the opener')
+  expect(resultInsight({...lost,outcome:'Won',score:'4-6 6-2 6-3'})).toContain('came back')
+  for(const score of ['W/O','4-3 RET',''])expect(resultInsight({...lost,score})).toBe('')
+ })
  it('uses the last takeaway ahead of a score pattern, ignoring stale or mismatched choices',()=>{
   const cards=[lost,lost,lost]
   expect(dailyFocus(cards,'2026-12-10',true,'serve-target-ladder').cardId).toBe('serve-target-ladder')

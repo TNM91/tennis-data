@@ -15,23 +15,35 @@ const tactics=[
  'Start crosscourt. Change direction on a short ball.',
  'Call the middle with your partner before the return.'
 ]
-function read(owner:string,id:string){
+export function readTakeaway(owner:string,id:string){
  try{return localStorage.getItem(key(owner,id))}catch{return null}
 }
 export function forgetTakeaway(owner:string,id:string){
  try{localStorage.removeItem(key(owner,id))}catch{/* Storage disabled. */}
 }
+export function resultInsight(match:Card){
+ const form=matchPatterns([match])
+ if(!form.scored)return ''
+ const won=match.outcome==='Won'
+ if(!form.deciders)return won?'You won both sets. What would you repeat?':'You dropped both sets. What would you try in the opening games?'
+ if(won)return form.starts?'You won the deciding set. What helped you reset?':'You came back from a set down. What changed?'
+ return form.starts?'You won the opener. What would you carry into the second set?':'You forced a deciding set. What helped you level the match?'
+}
 export function bindTakeaway(host:HTMLElement,owner:string,match:Card,active:()=>boolean,changed:()=>void){
  const choices=scorecardFocusOptions.filter(item=>!('doublesOnly' in item)||match.format==='doubles')
- host.innerHTML=`<label>What would you work on next?
+ const insight=resultInsight(match)
+ host.innerHTML=`<b>Match takeaway</b>${insight?'<p>'+insight+'</p>':''}<label>Next practice focus
   <select aria-label="Next match focus"><option value="">No focus selected</option>
    ${choices.map(c=>`<option value="${c.cardId}">${c.title}</option>`).join('')}
   </select></label><small role="status"></small>`
  const select=host.querySelector('select')!,status=host.querySelector('small')!
- const saved=read(owner,match.id)
+ const detail=host.parentElement?.querySelector('#match-practice-detail')
+ const original=detail?.textContent??''
+ const saved=readTakeaway(owner,match.id)
  if(choices.some(c=>c.cardId===saved))select.value=saved!
  const describe=()=>{
   const index=scorecardFocusOptions.findIndex(c=>c.cardId===select.value)
+  if(detail)detail.textContent=index<0?original:scorecardFocusOptions[index].target
   status.textContent=index<0?'Private · On this device':tactics[index]+' · Saved on this device'
  }
  describe()
@@ -40,7 +52,7 @@ export function bindTakeaway(host:HTMLElement,owner:string,match:Card,active:()=
   try{
    if(select.value)localStorage.setItem(key(owner,match.id),select.value)
    else localStorage.removeItem(key(owner,match.id))
-  }catch{status.textContent='Couldn’t save on this device.';return}
+  }catch{select.value=readTakeaway(owner,match.id)??'';describe();status.textContent='Couldn\u2019t save on this device.';return}
   describe()
   changed()
  }
@@ -112,7 +124,7 @@ export function mountDailyFocus(host:HTMLElement,owner:string,active:()=>boolean
   next.onclick=()=>move(1)
   const today=localCalendarDate(new Date())
   const last=rows.find(c=>c.match_date<=today)
-  const pick=dailyFocus(rows,today,!!match,last?read(owner,last.id):null)
+  const pick=dailyFocus(rows,today,!!match,last?readTakeaway(owner,last.id):null)
   const planned=!match&&practice?.practiceFocus
   let goal=''
   try{

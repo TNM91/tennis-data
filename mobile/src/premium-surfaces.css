@@ -6834,3 +6834,7 @@ body .daily-focus .match-prep input[type=checkbox]{appearance:auto;width:21px;he
 
 body .daily-focus .match-prep .prep-time :is(select,input){appearance:none;height:2.5rem;line-height:1.2}
 body .daily-focus .match-prep .prep-time select{padding-right:24px;background-image:linear-gradient(45deg,transparent 50%,#a6dbff 50%),linear-gradient(135deg,#a6dbff 50%,transparent 50%);background-position:right 14px center,right 9px center;background-size:5px 5px;background-repeat:no-repeat}
+
+.lab-scorecard-view .match-takeaway>b{font-size:.76rem;letter-spacing:.09em;text-transform:uppercase;color:var(--premium-lime)}
+.lab-scorecard-view .match-takeaway>p{margin:0;color:#edf6ff;font-size:1rem;font-weight:600;line-height:1.4}
+.lab-scorecard-view .match-takeaway small{line-height:1.45}

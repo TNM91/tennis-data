@@ -466,6 +466,7 @@ export function mountPersonalMatchLog(host: HTMLElement, client: SupabaseClient,
       </button>` : ''}
       ${teamScore&&!postedScore&&isTeamResultScorecardKey(match.calendar_match_id)?`<details class="md-feedback"><summary>What needs work?</summary>
        <label>Pick a focus<select data-drill-choice><option value="">Choose a shot</option><option>Serve</option><option>Return</option><option>Rally depth</option><option>Volley</option></select></label><p aria-live="polite" data-drill-tip></p></details>`:''}
+      <div class="match-takeaway"></div>
       ${matchPracticeButtonHtml}
       ${venue ? `<section class="lab-court-feedback" aria-labelledby="lab-court-feedback-title">
         <h4 id="lab-court-feedback-title">Court ratings</h4>
@@ -480,7 +481,6 @@ export function mountPersonalMatchLog(host: HTMLElement, client: SupabaseClient,
         <div data-win-preview></div><p role="status">Preparing your graphic…</p>
         <button type="button" hidden>Share win graphic</button>
        </details>`:''}
-      <div class="match-takeaway"></div>
       ${scorecardCopyControls}
       <button type="button" class="secondary" data-edit-match>Edit scorecard</button>
       <button type="button" class="secondary" data-remove-match>Remove scorecard</button>

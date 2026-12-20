@@ -1,4 +1,4 @@
-import {mountDailyFocus} from './daily-focus'
+import {mountDailyFocus,readTakeaway} from './daily-focus'
 import {openCalendar,type CalendarStart} from './calendar-view'
 import {openCoachLessons} from './coach-lesson-view'
 import {openUpdates} from './updates-view'
@@ -450,9 +450,9 @@ function openScheduledPractice(owner:string,current:()=>boolean,button:HTMLEleme
   }:undefined,
  })
 }
-function openScorecardPractice(owner:string,current:()=>boolean,matchDate:string|null,doubles:boolean,outcome:'won'|'lost',results?:MatchFormRow[]){
+function openScorecardPractice(owner:string,current:()=>boolean,matchDate:string|null,doubles:boolean,outcome:'won'|'lost',results?:MatchFormRow[],takeaway?:string|null){
  if(!current()||training?.isOpen()||document.querySelector('dialog[open]'))return
- training=openLevelUp(client,owner,current,{view:'scorecard',matchDate,doubles,outcome,results})
+ training=openLevelUp(client,owner,current,{view:'scorecard',matchDate,doubles,outcome,results,takeaway})
  return training
 }
 function openPlayerCalendar(owner:string,current:()=>boolean,trigger:HTMLElement,initial?:CalendarStart){
@@ -1113,7 +1113,7 @@ async function lab(entry?:'coach'|'trophies'|PlayerLink|{scorecard:CalendarScore
       personalMatchLog=mountPersonalMatchLog(matchLog,client,current.user.id,active,personalMatchForm,{
         seed:scorecard,backToTeamResults:scorecardEntry?.backToTeamResults,requestNavigation:guardNavigation,scoreReviewShortcut,
         onRecentScorecards:starterAssessment.showRecentMatches,onFocusScores:dailyFocus?.scores,
-        openPractice:(match,currentMatch,results)=>openScorecardPractice(current.user.id,currentMatch,match.match_date,match.format==='doubles',match.outcome==='Won'?'won':'lost',results),
+        openPractice:(match,currentMatch,results)=>openScorecardPractice(current.user.id,currentMatch,match.match_date,match.format==='doubles',match.outcome==='Won'?'won':'lost',results,readTakeaway(current.user.id,match.id)),
         openRematchInvite:(source,trigger,currentMatch)=>openScorecardInvite(current.user.id,source,trigger,currentMatch),
       })
       const trophies = document.createElement('div')
