@@ -34,7 +34,7 @@ const assignmentRepContext=(assignment:CoachAssignment):TrainingAssignmentRep=>(
  recorded:assignment.status==='completed'||Boolean(getPlayerAssignmentCheckIn(assignment.assignment)),
 })
 
-function feedbackPractice(assignment:CoachAssignment){
+export function feedbackPractice(assignment:CoachAssignment){
  const pack=getCoachAssignmentPack(assignment.assignment)
  if(pack)return {isPack:true,drills:pack.items.slice(0,packDrillLimit).flatMap(({cardId,title,proof},slot)=>
   hasDrillCard(cardId)?[{key:feedbackDrillKey(assignment.id,cardId,slot),cardId,title,proof,slot}]:[])}

@@ -15180,6 +15180,64 @@ for(const width of [320,390])test('Practice recommendation opens pressure and re
  await expect(action).toBeFocused()
 })
 
+for(const pack of [true,false])test('Weekly feedback opens the review for '+(pack?'a pack':'a changed cue'),async({page})=>{
+ await useFirstPartyNavigation(page)
+ await page.setViewportSize({width:320,height:844})
+ await page.clock.setFixedTime(new Date('2026-11-06T21:00:00Z'))
+ await page.goto(origin+'/?training-inbox-review=1&training-assignment-feedback=1&practice-coach-review=1&large=1'+(pack?'&training-practice-pack=1':''))
+ await page.getByRole('button',{name:'More',exact:true}).click()
+ await page.locator('[data-app-destination="coach"]').click()
+ await page.locator('[data-app-destination="training-progress"]').click()
+ await page.locator('[data-player-week] summary').first().click()
+ const action=page.locator('[data-week-feedback]')
+ await expect(action).toHaveText(pack?'Open feedback':'Practice Split-Step Rhythm')
+ if(!pack)await page.evaluate(()=>{
+  const item=(window as unknown as typeof import('../fixtures/mobile-training-inbox')).practiceCoachFixture.assignments.find(a=>a.id==='training-finished')!
+  item.assignment.coachReview={note:'More consistent.',nextFocus:'Try a deeper return.',reviewedAt:'2026-11-06T20:00:00Z'}
+ })
+ await action.click()
+ const review=page.getByRole('region',{name:'Baseline recovery drill',exact:true})
+ await expect(review).toContainText(pack?'Revisit pack drills':'Try a deeper return.')
+ await expect(review.locator('[data-coach-feedback-focus]')).toBeFocused()
+})
+
+for(const width of [320,390])test('Weekly coach feedback keeps the cue in the drill and private calendar at '+width,async({page},info)=>{
+ await useFirstPartyNavigation(page)
+ await page.setViewportSize({width,height:844})
+ await page.clock.setFixedTime(new Date('2026-11-06T21:00:00Z'))
+ await page.goto(origin+'/?training-inbox-review=1&training-assignment-feedback=1&practice-coach-review=1&empty-calendar=1'+(width===320?'&large=1':''))
+ await page.getByRole('button',{name:'More',exact:true}).click()
+ await page.locator('[data-app-destination="coach"]').click()
+ await page.locator('[data-app-destination="training-progress"]').click()
+ await page.locator('[data-player-week] summary').first().click()
+ const card=page.getByRole('region',{name:'Coach feedback',exact:true})
+ const cue='Recover toward the center after the return.'
+ await expect(card).toContainText('Your first step stayed balanced under pressure.')
+ await expect(card).toContainText(cue)
+ expect(await card.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBeTruthy()
+ await card.screenshot({path:info.outputPath('feedback-'+width+'.png')})
+ const action=card.getByRole('button',{name:'Practice Split-Step Rhythm'})
+ if(width===320){
+  await page.evaluate(()=>{(window as unknown as typeof import('../fixtures/mobile-training-inbox')).practiceCoachFixture.failRead=true})
+  await action.click()
+  await expect(card).toContainText('Couldn’t load feedback')
+ }
+ await action.click()
+ await expect(page.getByRole('heading',{name:'Split-Step Rhythm',exact:true})).toBeVisible()
+ await expect(page.locator('.training-coach-cue')).toContainText(cue)
+ await page.locator('[data-schedule-match-practice]').click()
+ const calendar=page.locator('.native-calendar-screen')
+ await expect(calendar.locator('[name=practiceTarget]')).toHaveValue(cue)
+ await calendar.locator('[data-cal-cancel]').click()
+ const discard=calendar.locator('[data-cal-discard]')
+ if(await discard.isVisible())await discard.click()
+ await page.getByRole('button',{name:'Start training',exact:true}).click()
+ await expect(page.locator('.training-coach-cue')).toContainText(cue)
+ await page.getByRole('button',{name:'On-court view',exact:true}).click()
+ await expect(page.locator('.training-court-coach-cue')).toContainText(cue)
+ expect(await page.evaluate(()=>(window as unknown as typeof import('../fixtures/mobile-training-inbox')).practiceCoachFixture.writes)).toBe(0)
+})
+
 for(const width of [320,390])test('My Week reviews and sends only approved practice proof at '+width,async({page},info)=>{
  await useFirstPartyNavigation(page)
  await page.setViewportSize({width,height:844})

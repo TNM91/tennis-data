@@ -1,3 +1,4 @@
+import {feedbackPractice} from './training-inbox-view'
 import {practicePlan,weekAssignments} from './weekly-practice-plan'
 import {tiqSkills} from '../../lib/tiq-assessment-skills'
 import {weeklyPracticePick,weeklyResultsHtml,practiceRetryTarget} from './drill-progress'
@@ -17,7 +18,7 @@ import {html} from './match-details'
 import {loadPersonalMatches} from './personal-match-data'
 import {starterResult} from './starter-tiq'
 import {loadTiqAccount} from './tiq-account-data'
-import {loadTrainingCoachWork,trainingCoachFeedback} from './training-inbox-data'
+import {loadTrainingCoachWork,trainingCoachFeedback,type TrainingCoachWork} from './training-inbox-data'
 import {challengeStore} from './weekly-challenge'
 import {weekArtwork,weekCard,type WeekStat} from './player-week-card'
 import {exportCoachFile} from './native-coach-files'
@@ -41,7 +42,7 @@ async function teamWeek(client:SupabaseClient,owner:string,current:()=>boolean,s
  return {marked:marked.length,attended:marked.filter(p=>p.mine.attended).length,record,partial:items.length<dates.length}
 }
 
-export function bindPlayerWeekRecap(dialog:HTMLElement,client:SupabaseClient,owner:string,active:()=>boolean,history:TrainingSession[],bindCards:(root:HTMLElement)=>void,bindSchedule:(root:HTMLElement,id:string,title:string,target:string,changed:()=>void,assignmentId?:string)=>void,openAssignment:(id:string)=>void,checkIn:(id:string,updatedAt:string,button:HTMLButtonElement)=>void,returnToResult=''){
+export function bindPlayerWeekRecap(dialog:HTMLElement,client:SupabaseClient,owner:string,active:()=>boolean,history:TrainingSession[],bindCards:(root:HTMLElement)=>void,bindSchedule:(root:HTMLElement,id:string,title:string,target:string,changed:()=>void,assignmentId?:string)=>void,openAssignment:(id:string,feedback?:{work:TrainingCoachWork;key?:string})=>void,checkIn:(id:string,updatedAt:string,button:HTMLButtonElement)=>void,returnToResult=''){
  const fold=dialog.querySelector<HTMLDetailsElement>('[data-player-week]')
  const body=fold?.querySelector<HTMLElement>('[data-week-content]')
  if(!fold||!body)return
@@ -75,6 +76,8 @@ export function bindPlayerWeekRecap(dialog:HTMLElement,client:SupabaseClient,own
    work.links.some(link=>link.id===a.studentLinkId&&link.status==='active'))})
   const cue=feedback&&feedback.sortTime<=now.getTime()&&within(localCalendarDate(new Date(feedback.sortTime)))?
    feedback.review.nextFocus||feedback.review.note:''
+  const followUp=cue&&feedback?.review.nextFocus?feedbackPractice(feedback.assignment):null
+  const replay=followUp&&!followUp.isPack?followUp.drills[0]:undefined
   const earned=challengeStore(owner).read().wins.has(start)
   const range=start===today?label(today):label(start)+' – '+label(today)
   const count=sessions.length+(sessions.length===1?' session':' sessions')
@@ -140,6 +143,14 @@ export function bindPlayerWeekRecap(dialog:HTMLElement,client:SupabaseClient,own
     <button type="button" data-recap-book aria-haspopup="dialog">Schedule practice</button>
     <div data-week-receipt role="status"></div>
    </section>`:''}
+   ${cue&&feedback?`<section class="week-feedback" aria-label="Coach feedback">
+    <small>Coach feedback · ${label(localCalendarDate(new Date(feedback.sortTime)))}</small>
+    <strong>${html(feedback.assignment.title)}</strong>
+    ${feedback.review.note&&feedback.review.note!==feedback.review.nextFocus?`<p>${html(feedback.review.note)}</p>`:''}
+    ${feedback.review.nextFocus?`<div class="player-week-cue"><b>Next practice</b><p>${html(feedback.review.nextFocus)}</p></div>`:''}
+    <button type="button" class="secondary" data-week-feedback>${replay?'Practice '+html(replay.title):'Open feedback'}</button>
+    <div role="status"></div>
+   </section>`:''}
    <div class="lab-week-goal"><strong>Your training plan</strong><label>Weekly drill goal
     <select aria-label="Weekly drill goal">${Array.from({length:7},(_,i)=>`<option value="${i+1}">${i+1} session${i?'s':''}</option>`).join('')}</select></label>
     <progress aria-label="Drill sessions completed"></progress><small role="status"></small><div data-drill-plan>Checking dates…</div></div>
@@ -151,7 +162,6 @@ export function bindPlayerWeekRecap(dialog:HTMLElement,client:SupabaseClient,own
    <div class="week-team" role="status">Checking team practices…</div>
    ${limited||partial?'<p>Only the latest loaded records are counted.</p>':''}
    ${earned?'<strong>Court Star earned</strong>':''}
-   ${cue?`<p class="player-week-cue"><b>Private coach cue</b>${html(cue)}</p>`:''}
    ${unavailable.length?`<p>Unavailable · ${unavailable.join(', ')}. Reopen to retry.</p>`:''}
    </div>
    <div data-month-only hidden>
@@ -179,6 +189,27 @@ export function bindPlayerWeekRecap(dialog:HTMLElement,client:SupabaseClient,own
     ${suggestion?`<div data-form-drill><p>${html(suggestion.reason)}</p><button type="button" data-progress-control="week-pick-form" data-card="${html(suggestion.id)}">Try ${html(suggestion.title)}</button></div>`:''}
    </div>`:''}
    <div data-period-share></div>`
+  const follow=body.querySelector<HTMLButtonElement>('[data-week-feedback]')
+  if(follow&&feedback)follow.onclick=async()=>{
+   if(!current()||follow.disabled)return
+   const status=follow.parentElement!.querySelector<HTMLElement>('[role=status]')!
+   follow.disabled=true
+   status.textContent='Checking feedback…'
+   try{
+    const fresh=await loadTrainingCoachWork(client,owner,current)
+    if(!current()||!follow.isConnected)return
+    const updated=trainingCoachFeedback(fresh,feedback.assignment.id)
+    if(!updated||!fresh.links.some(link=>link.id===updated.assignment.studentLinkId&&link.status==='active')){
+     status.textContent='Feedback unavailable. Reopen My Week to refresh.'
+     return
+    }
+    const unchanged=updated.assignment.updatedAt===feedback.assignment.updatedAt&&updated.sortTime===feedback.sortTime&&
+     updated.review.nextFocus===feedback.review.nextFocus&&updated.review.note===feedback.review.note
+    status.textContent=''
+    openAssignment(updated.assignment.id,{work:fresh,key:unchanged?replay?.key:undefined})
+   }catch{if(current())status.textContent='Couldn’t load feedback. Try again.'}
+   finally{follow.disabled=false}
+  }
   bindCards(body)
   if(next&&card)bindSchedule(body.querySelector<HTMLElement>('.week-next')!,card.id,card.title,next.target,refreshDates)
   body.querySelectorAll<HTMLElement>('[data-retry-session]').forEach(root=>{

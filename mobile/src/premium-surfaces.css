@@ -6921,3 +6921,11 @@ body .player-week [data-drill-plan] .plan-assignment [data-plan-open]{display:fl
 .player-week [data-drill-plan] .plan-result strong{font-size:.9rem;line-height:1.45}
 body .player-week .plan-result button[data-plan-checkin]{margin:3px 0 0;padding:10px;min-height:46px;border-radius:14px;background:var(--premium-lime);color:#091c31;white-space:normal;font-size:.94rem;font-weight:750}
 .plan-result [data-plan-status]:empty{display:none}
+
+.player-week .week-feedback{display:grid;gap:9px;min-width:0;margin:14px 0;padding:15px;border:1px solid #416394;border-radius:18px;background:radial-gradient(ellipse at top right,#28599666,transparent 70%),#0b203b;overflow-wrap:anywhere}
+.player-week .week-feedback small{font-size:.78rem;letter-spacing:.04em;color:var(--premium-ice);font-weight:700}
+.player-week .week-feedback strong{font-size:1.08rem;color:#fff}
+.player-week .week-feedback p{font-size:.91rem;color:#d9ebff;line-height:1.45;margin:0;white-space:pre-line}
+.player-week .week-feedback b{font-size:.84rem;color:var(--premium-lime)}
+body .player-week .week-feedback button.secondary{min-height:46px;color:var(--premium-lime);background:#0b203b;border:1px solid #668db5;border-radius:14px;white-space:normal;width:100%;margin:3px 0 0;font-size:.92rem}
+.week-feedback [role=status]:empty{display:none}

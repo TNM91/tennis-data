@@ -995,8 +995,18 @@ export function openLevelUp(client:SupabaseClient,owner:string,current:()=>boole
   if(phase==='progress'&&history){
    const week=dialog.querySelector<HTMLDetailsElement>('[data-player-week]')
    if(week&&keepWeek)week.replaceWith(keepWeek)
-   else bindPlayerWeekRecap(dialog,client,owner,active,history,bindCards,bindRecapSchedule,id=>{
+   else bindPlayerWeekRecap(dialog,client,owner,active,history,bindCards,bindRecapSchedule,(id,feedback)=>{
     if(!active()||phase!=='progress'||practiceCalendar?.isOpen())return
+    if(feedback){
+     requestedAssignmentId=undefined;requestedFeedbackId=id;inboxSection='coach'
+     coachWork=feedback.work;coachError=false;focusRequestedFeedback=false
+     if(!inboxLoaded){inboxLoaded=true;void readPlans()}
+     if(feedback.key&&openInboxDrill(feedback.key))return
+     phase='inbox';practiceModule=null;notice='';render()
+     const heading=dialog.querySelector<HTMLElement>('[data-coach-feedback-focus]')
+     heading?.scrollIntoView({block:'nearest'});heading?.focus({preventScroll:true})
+     return
+    }
     requestedAssignmentId=id;requestedFeedbackId=undefined;inboxSection='coach'
     phase='inbox';practiceModule=null;notice='';coachWork=undefined;render();focus()
     if(!inboxLoaded){inboxLoaded=true;void readPlans()}
