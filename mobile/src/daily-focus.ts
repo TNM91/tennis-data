@@ -1,3 +1,4 @@
+import {scheduleSummary,type ScheduleWarning} from './calendar-planner'
 import {eventCalendarStart} from '../../lib/calendar-date'
 import {highlightDateDetails} from './lab-calendar'
 import {scorecardFocusOptions} from '../../lib/level-up/scorecard-practice'
@@ -67,21 +68,33 @@ export function dailyActivities(day:CalendarOccurrence[]){
 
 export function mountDailyFocus(host:HTMLElement,owner:string,active:()=>boolean,drill:(button:HTMLButtonElement,id:string)=>void){
  let openMatch:((button:HTMLButtonElement,event:CalendarOccurrence)=>void)|undefined
+ let warnings=new Map<string,ScheduleWarning>()
  let rows:readonly Card[]=[],ready=false,events:CalendarOccurrence[]=[],selected=''
  host.innerHTML=`<div class="daily-switch" hidden>
   <button type="button" class="secondary" aria-label="Previous activity">‹</button>
   <b></b><button type="button" class="secondary" aria-label="Next activity">›</button>
  </div><div class="daily-copy" aria-live="polite"><small></small><strong></strong><span></span><p></p></div>
  <div class="daily-actions"><button type="button" class="secondary" hidden>View match</button><button type="button" class="secondary"></button></div>
+ <aside class="daily-warning" hidden><b></b><div></div><button type="button" class="secondary">Review event</button></aside>
  <div data-daily-notice role="status"></div>`
  const controls=host.querySelector<HTMLElement>('.daily-switch')!
  const [previous,next]=Array.from(controls.querySelectorAll('button'))
  const [view,button]=Array.from(host.querySelectorAll<HTMLButtonElement>('.daily-actions button'))
+ const alertBox=host.querySelector<HTMLElement>('.daily-warning')!
+ const review=alertBox.querySelector('button')!
  const notice=host.querySelector<HTMLElement>('[data-daily-notice]')!
  const paint=()=>{
   if(!ready||!active()||!host.isConnected)return
   const index=Math.max(0,events.findIndex(e=>e.key===selected))
   const item=events[index]
+  const warning=item&&warnings.get(item.key)
+  alertBox.hidden=!warning
+  if(warning){
+   alertBox.querySelector('b')!.textContent=(warning.kind==='travel'?'Check travel · ':'')+warning.label
+   alertBox.querySelector('div')!.textContent=warning.other.title+' · '+highlightDateDetails(warning.other,new Date())
+   review.setAttribute('aria-label','Review '+warning.other.title+' in Calendar')
+   review.onclick=()=>{if(active()&&review.isConnected)openMatch?.(review,warning.other)}
+  }else review.onclick=null
   const practice=item?.practiceFocus?item:undefined
   const match=practice?undefined:item
   controls.hidden=events.length<2
@@ -129,6 +142,7 @@ export function mountDailyFocus(host:HTMLElement,owner:string,active:()=>boolean
   scores:(cards:readonly Card[])=>{rows=cards;paint()},
   schedule:(day:CalendarOccurrence[],open:(button:HTMLButtonElement,event:CalendarOccurrence)=>void)=>{
    openMatch=open
+   warnings=scheduleSummary(day).warnings
    events=dailyActivities(day)
    if(!events.some(e=>e.key===selected))selected=''
    ready=true

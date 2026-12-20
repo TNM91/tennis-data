@@ -6816,3 +6816,7 @@ body[data-screen=lab] .lab-today .daily-focus button{scroll-margin-bottom:120px}
 body .lab-today .daily-switch button.secondary{padding:0;margin:0;width:44px;height:44px;min-width:0;min-height:44px;line-height:1;border:1px solid #527499;border-radius:50%;background:#0a1c34;color:#bce5ff;font-size:1.55rem}
 .daily-focus [data-daily-notice]:empty{display:none}
 .daily-focus [data-daily-notice]{font-size:.875rem;color:#cfe4ff}
+
+.daily-focus .daily-warning{border-top:1px solid #6482a65e;padding-top:10px;display:grid;gap:6px;color:#d6e8fb;font-size:.875rem;line-height:1.4}
+.daily-focus .daily-warning b{color:#ffcf87}
+body .lab-today .daily-warning button.secondary{width:100%;margin:0;min-height:44px;border:1px solid #51729b;border-radius:14px;background:#102544;color:#e9f5ff;font-size:.875rem}

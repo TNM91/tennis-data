@@ -216,6 +216,7 @@ export function createCalendarHighlights(client:SupabaseClient,currentOwner:()=>
     const playable=day.filter(e=>e.source!=='competition'||calendar?.competitions.some(c=>c.id===e.id&&isScheduledCompetitionMatch(c)&&c.responseStatus==='available'&&!c.responseIsStale))
     shortcuts?.dailySchedule?.(playable,(b,item)=>{
      b.focus({preventScroll:true})
+     if(b.closest('.daily-warning')){open(b,item,afterClose);return}
      if(item.practiceFocus){void startPractice(b,item);return}
      const team=item.source==='team'&&item.kind==='match'&&calendar?.teamMatches?.find(m=>m.roomId===item.id)
      if(team&&shortcuts.team){shortcuts.team(b,team,false);return}

@@ -6,6 +6,25 @@ function match(key:string,time:string,extra:Partial<CalendarOccurrence>={}):Cale
  return {key,id:key,source:'team',date:'2026-12-18',kind:'match',time,title:key,location:'',detail:'',readiness:'Scheduled',recurring:false,timeZone:'America/Chicago',...extra}
 }
 describe('Tennis schedule',()=>{
+ it('uses venue time zones and only warns for tight changes of club',()=>{
+  const first=match('a','17:00',{endTime:'18:00',location:'West Club - Court 2'})
+  const second=match('b','19:00',{location:'East Club',timeZone:'America/New_York'})
+  const check=(extra:Partial<CalendarOccurrence>)=>scheduleSummary([{...second,...extra},first]).warnings
+  expect(check({}).get('a')?.label).toBe('No travel gap')
+  expect(check({time:'19:10'}).get('b')?.label).toBe('10 min between events')
+  expect(check({time:'19:30'}).size).toBe(0)
+  for(const location of ['','Court 6','TBD','WEST club, court 3'])expect(check({location}).size).toBe(0)
+  for(const readiness of ['Out','Proposed','Completed','No reply yet'])expect(check({readiness,time:'18:40'}).size).toBe(0)
+ })
+ it('describes unknown durations honestly and prioritizes overlaps',()=>{
+  const a=match('a','17:00',{location:'West'})
+  const b=match('b','17:20',{location:'East'})
+  expect(scheduleSummary([a,b]).warnings.get('a')).toMatchObject({label:'Starts 20 min apart',other:b})
+  const c=match('c','17:20')
+  const {warnings}=scheduleSummary([a,b,c])
+  expect(warnings.get('b')).toMatchObject({kind:'overlap',label:'Same start time',other:c})
+  expect(warnings.get('c')?.other).toBe(b)
+ })
  it('counts down to the venue start, skipping proposals, waitlists and unknown times',()=>{
   const now=new Date('2026-12-18T22:35:00Z')
   expect(calendarCountdown(match('a','17:00'),now)).toBe('In 25m')

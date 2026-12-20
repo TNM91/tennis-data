@@ -15441,7 +15441,7 @@ test('Weekly priorities schedule, reschedule and export one private reminder',as
  await expect(panel.locator('[data-week-remind]')).toHaveCount(0)
 })
 
-for(const width of [320,390])test('My Lab busy day keeps the selected drill and match distinct at '+width,async({page},info)=>{
+for(const width of [320,375,390])test('My Lab busy day keeps the selected drill and match distinct at '+width,async({page},info)=>{
  await useFirstPartyNavigation(page)
  await page.clock.setFixedTime(new Date('2026-12-15T17:00:00Z'))
  await page.setViewportSize({width,height:844})
@@ -15450,8 +15450,8 @@ for(const width of [320,390])test('My Lab busy day keeps the selected drill and 
  await page.evaluate(()=>{
   const fixture=(window as unknown as CalendarPreviewWindow).calendarFixture
   const drill={id:'player-calendar-aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',title:'Serve Target Call',date:'2026-12-15',time:'18:30',location:'Court 2',kind:'practice' as const,recurrenceRule:'' as const,availabilityStatus:'' as const,createdAt:'2026-12-10T12:00:00Z',updatedAt:'2026-12-10T12:00:00Z',practiceFocus:{cardId:'serve-target-call' as const,target:'Call the wide target before each serve.'}}
-  fixture.personal=[drill,{...drill,id:'player-calendar-bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',title:'Return Depth Lane',location:'Court 4',time:'19:30',practiceFocus:{cardId:'return-depth-lane',target:'Return through the middle.'}},
-   {...drill,id:'player-calendar-cccccccc-cccc-4ccc-8ccc-cccccccccccc',title:'Singles final',time:'20:30',kind:'match',practiceFocus:undefined}]
+  fixture.personal=[drill,{...drill,id:'player-calendar-bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',title:'Return Depth Lane',location:'East Club - Court 4',time:'19:30',practiceFocus:{cardId:'return-depth-lane',target:'Return through the middle.'}},
+   {...drill,id:'player-calendar-cccccccc-cccc-4ccc-8ccc-cccccccccccc',title:'Singles final',location:'West Club',time:'19:45',kind:'match',practiceFocus:undefined}]
   fixture.competitions=[];fixture.coach=[]
  })
  await page.clock.setFixedTime(new Date('2026-12-15T17:08:00Z'))
@@ -15460,16 +15460,29 @@ for(const width of [320,390])test('My Lab busy day keeps the selected drill and 
  await expect(daily).toContainText('Serve Target Call')
  await daily.getByLabel('Previous activity').click()
  await expect(daily).toContainText('Singles final')
+ await expect(daily.locator('.daily-warning')).toContainText('Starts 15 min apart')
+ await expect(daily.locator('.daily-warning')).toContainText('Return Depth Lane')
+ if(width===375){
+  await daily.getByRole('button',{name:'Review Return Depth Lane in Calendar'}).click()
+  const calendar=page.locator('.native-calendar-screen')
+  await expect(calendar).toContainText('Return Depth Lane')
+  await calendar.locator('[data-cal-agenda]').click()
+  await expect(calendar.locator('.cal-clash').filter({hasText:'Singles final'}).first()).toBeVisible()
+  await bounded(page)
+  return
+ }
  await expect(daily.getByText('View match')).toBeVisible()
  await daily.getByLabel('Previous activity').click()
  await expect(daily).toContainText('Return Depth Lane')
  await expect(daily).toContainText('Court 4')
+ await expect(daily.locator('.daily-warning')).toContainText('Singles final')
  await daily.evaluate(el=>el.scrollIntoView({block:'center'}))
  await daily.screenshot({path:info.outputPath('busy-'+width+'.png')})
  await page.evaluate(()=>{(window as unknown as CalendarPreviewWindow).calendarFixture.personal[1].location='Court 6'})
  await daily.getByText('Start planned drill').click()
  await expect(daily).toContainText('Practice changed')
  await expect(daily).toContainText('Court 6')
+ await expect(daily.locator('.daily-warning')).toBeHidden()
  await expect(page.locator('.lab-practice-start')).not.toContainText('Practice changed')
  await expect(page.locator('dialog[open]')).toHaveCount(0)
  await daily.getByLabel('Next activity').click()
