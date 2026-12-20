@@ -1,8 +1,23 @@
+import {scorecardFocusOptions} from '../../lib/level-up/scorecard-practice'
+import type {TiqAnswers} from '../../lib/tiq-self-assessment'
 import {inferTiqBestOfThreeWinner,parseTennisScoreSets} from '../../lib/tiq-scoring'
 import {tiqSkills} from '../../lib/tiq-assessment-skills'
 import type {PersonalMatch} from './personal-match-data'
 
 type Match=Pick<PersonalMatch,'match_date'|'score'|'outcome'|'format'>
+export function weeklyDrill(takeaway:string|null,format:string|undefined,pattern:ReturnType<typeof matchPatterns>['suggestion'],answers:TiqAnswers|undefined,sessions:readonly {cardId:string}[]){
+ const saved=scorecardFocusOptions.find(option=>option.cardId===takeaway&&(!('doublesOnly' in option)||format==='doubles'))
+ const counts=new Map<string,number>()
+ for(const {cardId} of sessions)counts.set(cardId,(counts.get(cardId)??0)+1)
+ const count=(id:string)=>counts.get(id)??0
+ if(saved)return {id:saved.cardId,reason:'Your match takeaway',context:'',target:saved.target,completed:count(saved.cardId)}
+ const skill=pattern?tiqSkills.find(item=>item.drill.id===pattern.id):answers&&[...tiqSkills].sort((a,b)=>
+  answers[a.id]-answers[b.id]||count(a.drill.id)-count(b.drill.id))[0]
+ if(!skill)return
+ return {id:skill.drill.id,reason:pattern?'Match form · Last 28 days':'Self-rated TiQ · '+skill.skill,
+  context:pattern?.reason??'',target:skill.target,completed:count(skill.drill.id)}
+}
+
 export function recordOf(matches:Match[]){
  const wins=matches.filter(row=>row.outcome==='Won').length
  return wins+'W · '+(matches.length-wins)+'L'

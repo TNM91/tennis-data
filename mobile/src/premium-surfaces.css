@@ -6838,3 +6838,13 @@ body .daily-focus .match-prep .prep-time select{padding-right:24px;background-im
 .lab-scorecard-view .match-takeaway>b{font-size:.76rem;letter-spacing:.09em;text-transform:uppercase;color:var(--premium-lime)}
 .lab-scorecard-view .match-takeaway>p{margin:0;color:#edf6ff;font-size:1rem;font-weight:600;line-height:1.4}
 .lab-scorecard-view .match-takeaway small{line-height:1.45}
+
+.player-week .week-rating{color:var(--premium-ice);font-weight:650}
+.player-week .week-next{display:grid;gap:8px;min-width:0;margin:12px 0;padding:14px;border-radius:18px;border:1px solid #3e6391;background:radial-gradient(ellipse at top right,#21468466,transparent 70%),linear-gradient(140deg,#122f55,#091d37);overflow-wrap:anywhere}
+.player-week .week-next small{color:var(--premium-lime);font-size:.75rem;text-transform:uppercase;letter-spacing:.07em;font-weight:750}
+.player-week .week-next strong{font-size:1.05rem;line-height:1.3;color:#fff}
+.player-week .week-next p,.player-week .week-next span{margin:0;font-size:.89rem;line-height:1.4;color:#d7e7fa}
+.player-week .week-next span{color:var(--premium-ice);font-size:.81rem}
+body .player-week .week-next button{width:100%;min-width:0;white-space:normal;min-height:46px;border:1px solid var(--premium-lime);border-radius:14px;background:#0b203b;color:var(--premium-lime);margin:2px 0 0}
+.player-week .recap-form [data-form-drill][hidden]{display:none}
+.player-week .recap-form div[data-form-drill]:not([hidden]){display:grid;gap:8px}

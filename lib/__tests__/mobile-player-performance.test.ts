@@ -1,8 +1,17 @@
 import {describe,expect,it} from 'vitest'
-import {activeDayChallenge,matchPatterns,monthBests,monthlyMilestones,periodTotals} from '../../mobile/src/player-performance'
+import {weeklyDrill,activeDayChallenge,matchPatterns,monthBests,monthlyMilestones,periodTotals} from '../../mobile/src/player-performance'
 
 const lost={match_date:'2026-11-01',score:'6-3 6-2',outcome:'Lost',format:'singles'} as const
 describe('Personal tennis report',()=>{
+ it('prioritizes a compatible takeaway, then match form, then a less practiced TiQ skill',()=>{
+  const answers={serve:1,return:1,rally:2,movement:3,net:2,points:2} as const
+  const sessions=[{cardId:'serve-target-call'},{cardId:'return-depth-lane'},{cardId:'serve-target-call'}]
+  const pattern=matchPatterns([lost,lost,lost]).suggestion
+  expect(weeklyDrill('return-depth-lane','singles',pattern,answers,sessions)).toMatchObject({id:'return-depth-lane',completed:1})
+  expect(weeklyDrill('doubles-return-first-move','singles',pattern,answers,sessions)?.id).toBe('wall-rally-rhythm')
+  expect(weeklyDrill(null,undefined,null,answers,sessions)?.id).toBe('return-depth-lane')
+  expect(weeklyDrill(null,undefined,null,undefined,[])).toBeUndefined()
+ })
  it('interprets winner-first scores and ignores incomplete sets',()=>{
   const form=matchPatterns([lost,{...lost,score:'2-6 4-6'},{...lost,outcome:'Won'},{...lost,score:'4-1'},{...lost,score:'W/O'}])
   expect(form).toMatchObject({scored:3,starts:1,deciders:0,suggestion:{id:'wall-rally-rhythm'}})

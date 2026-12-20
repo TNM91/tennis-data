@@ -1088,7 +1088,7 @@ export function openLevelUp(client:SupabaseClient,owner:string,current:()=>boole
    if(phase==='progress')render()
   })
   dialog.querySelector<HTMLButtonElement>('[data-progress-back]')?.addEventListener('click',()=>{
-   if(weekOrigin==='week-pick-form')jumpToWeek=true
+   if(weekOrigin==='week-pick-form'||weekOrigin==='week-pick-next')jumpToWeek=true
    phase='progress';notice='';render()
    const action=dialog.querySelector<HTMLButtonElement>(weekOrigin?`[data-progress-control="${weekOrigin}"]`:'.training-history-action')
    if(!action){focus();return}

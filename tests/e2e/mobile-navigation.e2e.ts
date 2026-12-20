@@ -15217,7 +15217,9 @@ for(const width of [320,390])test('Personal weekly recap previews only selected 
    return original(input,init)
   }
   for(const day of [1,2,6]){
-   personalMatchFixture.rows.push({id:crypto.randomUUID(),revision:crypto.randomUUID(),owner_user_id:owner,
+   const id=crypto.randomUUID()
+   if(day===6&&window.innerWidth===390)localStorage.setItem('tiq:takeaway:'+owner+':'+id,'return-depth-lane')
+   personalMatchFixture.rows.push({id,revision:crypto.randomUUID(),owner_user_id:owner,
     match_date:'2026-11-0'+day,opponent:'Private opponent',format:'singles',outcome:day===2?'Won':'Lost',
     score:day===2?'6-4 6-3':'4-6 3-6',calendar_match_id:null,created_at:new Date().toISOString()})
   }
@@ -15236,6 +15238,10 @@ for(const width of [320,390])test('Personal weekly recap previews only selected 
   await expect(recap).not.toHaveAttribute('open','')
   await recap.locator('summary').first().click()
  }
+ const pick=recap.locator('.week-next')
+ await expect(pick).toContainText(width===390?'Return Depth Lane':'Wall Rally Rhythm')
+ await expect(pick).toContainText('0 sessions this week')
+ await pick.screenshot({path:info.outputPath('my-week-focus-'+width+'.png')})
  await expect(recap).toContainText('Attended 1 of 1 marked')
  await expect(recap).toContainText('6 of 8 games won · 75%')
  await recap.getByLabel('Weekly drill goal').selectOption('3')
@@ -15248,7 +15254,7 @@ for(const width of [320,390])test('Personal weekly recap previews only selected 
  const preview=recap.locator('[data-preview]')
  await expect(preview).toContainText('1W · 1L')
  await expect(preview).toContainText('2 sessions · 20 min')
- await expect(preview).not.toContainText(/TiQ|Recover|Private opponent|Build control|Attended|games won|Private club/)
+ await expect(preview).not.toContainText(/TiQ|Recover|Private opponent|Build control|Return Depth Lane|Wall Rally Rhythm|Attended|games won|Private club/)
  await recap.getByLabel('Include my TiQ').check()
  await expect(preview).toContainText('7 → 8/10')
  expect(await recap.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true)
@@ -15316,7 +15322,8 @@ for(const width of [320,390])test('Personal weekly recap previews only selected 
  await expect.poll(()=>page.evaluate(()=>(window as unknown as {shares:ShareData[]}).shares.at(-1)?.text)).toEqual(await preview.textContent())
  await recap.getByRole('button',{name:'This week'}).click()
  await expect(preview).not.toContainText('TiQ')
- await recap.locator('[data-progress-control=week-pick-form]').click()
+ await pick.getByRole('button',{name:'Open drill'}).click()
+ await expect(page.getByRole('heading',{name:width===390?'Return Depth Lane':'Wall Rally Rhythm',exact:true})).toBeVisible()
  await page.locator('[data-progress-back]').click()
  await expect(recap).toHaveAttribute('open','')
  await recap.getByRole('button',{name:'This month'}).click()

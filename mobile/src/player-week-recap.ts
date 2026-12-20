@@ -1,3 +1,5 @@
+import {readTakeaway} from './daily-focus'
+import {LEVEL_UP_CARDS} from '../../lib/level-up/level-up-cards'
 import {medalCelebration,playerMedals} from './player-medals'
 import {Share} from '@capacitor/share'
 import type {SupabaseClient} from '@supabase/supabase-js'
@@ -5,7 +7,7 @@ import {getWeeklyLevelUpPlanWeekStart} from '../../lib/level-up/weekly-plan'
 import {loadCalendarSources} from './calendar-practices-data'
 import {requestPlayerPractices} from './player-practices-data'
 import {practiceRecord,scoredRounds} from './practice-insights'
-import {activeDayChallenge,matchPatterns,monthBests,periodTotals} from './player-performance'
+import {activeDayChallenge,weeklyDrill,matchPatterns,monthBests,periodTotals} from './player-performance'
 import {calendarWindow,localCalendarDate,shiftCalendarDay} from './calendar-data'
 import type {TrainingSession} from './level-up-data'
 import {html} from './match-details'
@@ -106,6 +108,9 @@ export function bindPlayerWeekRecap(dialog:HTMLElement,client:SupabaseClient,own
   const recent=log?.matches.filter(row=>row.match_date>=formStart&&row.match_date<=today)??[]
   const form=matchPatterns(recent)
   const suggestion=form.suggestion
+  const source=matches.map(m=>({match:m,choice:readTakeaway(owner,m.id)})).find(row=>row.choice)
+  const next=weeklyDrill(source?.choice??null,source?.match.format,suggestion,latest&&latest.date>=formStart?latest.answers:undefined,sessions)
+  const card=next&&LEVEL_UP_CARDS.find(item=>item.id===next.id)
   const diff=minutes-prev.minutes
   const shareable=matches.length||sessions.length||earned||rating
   const unavailable=[!log&&'Match log',!tiq&&'TiQ',!work&&'Coach feedback'].filter(Boolean)
@@ -116,6 +121,15 @@ export function bindPlayerWeekRecap(dialog:HTMLElement,client:SupabaseClient,own
    <div data-week-only>
    <small class="stat-eyebrow">${range}</small>
    <div class="player-week-stats"><span>Match log<b>${record}</b></span><span>${count}<b>${minutes}&nbsp;min</b></span></div>
+   ${rating?`<p class="week-rating">${rating}</p>`:''}
+   ${next&&card?`<section class="week-next" aria-label="Next practice">
+    <small>${html(next.reason)}</small>
+    <strong>${html(card.title)} · ${card.durationMinutes} min</strong>
+    ${next.context?`<p>${html(next.context)}</p>`:''}
+    <p>${html(next.target)}</p>
+    <span>This drill · ${limited&&!next.completed?'No sessions in loaded history':(limited?'At least ':'')+next.completed+' session'+(next.completed===1?'':'s')+' this week'}</span>
+    <button type="button" data-progress-control="week-pick-next" data-card="${html(card.id)}">${next.completed?'Repeat drill':'Open drill'}</button>
+   </section>`:''}
    ${trainingCutoff<previousStart&&cutoff<previousStart&&log&&(prev.sessions||prev.matches||sessions.length||matches.length)?
     `<div class="recap-compare"><small>Last week · Same days · ${label(previousStart)} – ${label(previousEnd)}</small>
      <span>${prev.record} · ${prev.sessions} drill${prev.sessions===1?'':'s'} · ${prev.minutes} min</span>
@@ -126,7 +140,6 @@ export function bindPlayerWeekRecap(dialog:HTMLElement,client:SupabaseClient,own
    <div class="week-team" role="status">Checking team practices…</div>
    ${limited||partial?'<p>Only the latest loaded records are counted.</p>':''}
    ${earned?'<strong>Court Star earned</strong>':''}
-   ${rating?`<p>${rating}</p>`:''}
    ${cue?`<p class="player-week-cue"><b>Private coach cue</b>${html(cue)}</p>`:''}
    ${unavailable.length?`<p>Unavailable · ${unavailable.join(', ')}. Reopen to retry.</p>`:''}
    </div>
@@ -152,10 +165,10 @@ export function bindPlayerWeekRecap(dialog:HTMLElement,client:SupabaseClient,own
     ${form.scored?`<div><span>Opening sets won</span><b>${form.starts} / ${form.scored}</b></div>`:''}
     ${form.deciders?`<div><span>Deciders won</span><b>${form.closed} / ${form.deciders}</b></div>`:''}
     ${form.scored<recent.length?'<small>Set counts use complete best-of-three scores only.</small>':''}
-    ${suggestion?`<p>${html(suggestion.reason)}</p><button type="button" data-progress-control="week-pick-form" data-card="${html(suggestion.id)}">Try ${html(suggestion.title)}</button>`:''}
+    ${suggestion?`<div data-form-drill><p>${html(suggestion.reason)}</p><button type="button" data-progress-control="week-pick-form" data-card="${html(suggestion.id)}">Try ${html(suggestion.title)}</button></div>`:''}
    </div>`:''}
    <div data-period-share></div>`
-  if(suggestion)bindCards(body)
+  if(suggestion||card)bindCards(body)
   const goal=body.querySelector<HTMLElement>('.lab-week-goal')!
   const picker=goal.querySelector('select')!
   const key='tiq:weekly-drills:'+owner
@@ -237,6 +250,8 @@ export function bindPlayerWeekRecap(dialog:HTMLElement,client:SupabaseClient,own
    tabs.forEach((tab,i)=>tab.setAttribute('aria-pressed',String(monthly===(i===1))))
    body.querySelector<HTMLElement>('[data-week-only]')!.hidden=monthly
    body.querySelector<HTMLElement>('[data-month-only]')!.hidden=!monthly
+   const formDrill=body.querySelector<HTMLElement>('[data-form-drill]')
+   if(formDrill)formDrill.hidden=!monthly&&!!card
    if(!monthly)body.querySelector('.medal-moment')?.remove()
    if(monthly&&!checkedMedals&&log&&monthlyGoal){
     checkedMedals=true
