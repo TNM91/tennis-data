@@ -133,7 +133,7 @@ export function bindPlayerWeekRecap(dialog:HTMLElement,client:SupabaseClient,own
     <button type="button" data-recap-book aria-haspopup="dialog">Schedule practice</button>
     <div data-week-receipt role="status"></div>
    </section>`:''}
-   ${weeklyResultsHtml(owner,sessions)}
+   ${weeklyResultsHtml(owner,sessions,history)}
    ${trainingCutoff<previousStart&&cutoff<previousStart&&log&&(prev.sessions||prev.matches||sessions.length||matches.length)?
     `<div class="recap-compare"><small>Last week · Same days · ${label(previousStart)} – ${label(previousEnd)}</small>
      <span>${prev.record} · ${prev.sessions} drill${prev.sessions===1?'':'s'} · ${prev.minutes} min</span>

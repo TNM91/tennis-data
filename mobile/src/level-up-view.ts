@@ -50,7 +50,7 @@ import {newDrillPractice,selectedDrillVersion,drillSetupHtml,drillDoseSummaryHtm
 import {drillGuidePage,moveDrillGuide,drillCourtGuideHtml} from './drill-court'
 import {drillCoachingHtml} from './drill-coaching'
 import {RestCountdown,restCountdownHtml,paintRestCountdown,restTabHtml,restDurations} from './drill-rest'
-import {practicePulseHtml,practiceRecommendationHtml,drillHistoryKey,selectDrillHistory,readDrillEvidence,drillHistoryControlsHtml,drillComparisonHtml} from './drill-progress'
+import {breakthroughHtml,practicePulseHtml,practiceRecommendationHtml,drillHistoryKey,selectDrillHistory,readDrillEvidence,drillHistoryControlsHtml,drillComparisonHtml} from './drill-progress'
 const trainingCueHtml=(card:LevelUpCard)=>`<p class="training-drill-cue"><strong>On-court cue</strong> ${html(card.cue)}</p>`
 const trainingClockText=(seconds:number)=>`${String(Math.floor(seconds/60)).padStart(2,'0')}:${String(seconds%60).padStart(2,'0')}`
 const trainingSafetyHtml=(card:LevelUpCard)=>card.safetyNote
@@ -465,7 +465,8 @@ export function openLevelUp(client:SupabaseClient,owner:string,current:()=>boole
   if(!saved||saved.playerUserId!==owner||!matchPracticeSaved||!history)return ''
   const card=LEVEL_UP_CARDS.find(item=>item.id===saved.cardId)
   if(!card)return ''
-  const choice=practiceGoals(owner).get(saved.id)
+  const goals=practiceGoals(owner)
+  const choice=goals.get(saved.id)
   const next=practiceRecommendationHtml([saved,...history.filter(row=>row.id!==saved.id)],card,choice)
   const cue=choice==='met'?'Repeat the target before adding pace. ':choice==='close'?'Keep the same target for one more round. ':choice==='retry'?'Slow down and reset between reps. ':''
   const prefix='Practice target: '
@@ -475,6 +476,7 @@ export function openLevelUp(client:SupabaseClient,owner:string,current:()=>boole
    <h2>${html(card.title)}</h2>
    ${goal?`<p class="recap-goal"><strong>Your goal</strong> ${html(goal)}</p>`:''}
    ${goal?goalCheckHtml(choice):''}
+   ${breakthroughHtml(saved,history,goals)}
    ${next||`<p>Self-rated proof · ${saved.rating}/5</p><p>${cue}${html(card.cue)}</p>
     ${trainingHistoryActionHtml(card,readDrillEvidence(card,saved)?.version)}`}
   </section>`

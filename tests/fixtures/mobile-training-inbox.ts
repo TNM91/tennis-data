@@ -97,6 +97,12 @@ if(new URL(location.href).searchParams.has('training-coach-update')){
 }
 const sessions:(TrainingSave&{playerUserId:string;sessionJson:{cardId:string}})[]=[]
 export const privateTrainingSessions=()=>sessions
+if(new URL(location.href).searchParams.has('past-target')){
+ const card=LEVEL_UP_CARDS.find(item=>item.id==='serve-target-call')!
+ const saved=freezeTrainingSave(card,3,'Practice target: Call the wide target before each serve.','alone','ready',600,
+  'level-up-11111111-1111-4111-8111-000000000099',new Date(Date.now()-8*86400000).toISOString(),identitySlug)
+ sessions.push({...saved,playerUserId:navigationOwner,sessionJson:{cardId:card.id}})
+}
 if(new URL(location.href).searchParams.has('match-form')){
  const card=LEVEL_UP_CARDS.find(item=>item.id==='split-step-rhythm')!
  for(const day of [10,15,18]){

@@ -127,7 +127,27 @@ export function practiceRetryTarget(row:TrainingSession){
  catch{return null}
 }
 
-export function weeklyResultsHtml(owner:string,sessions:TrainingSession[]){
+export function breakthroughHtml(current:TrainingSession,history:TrainingSession[],goals:ReadonlyMap<string,GoalChoice>){
+ if(goals.get(current.id)!=='met')return ''
+ const focus=practiceRetryTarget(current)
+ if(!focus)return ''
+ const now=Date.parse(current.completedAt)
+ const previous=history.filter(row=>row.playerUserId===current.playerUserId&&row.id!==current.id&&
+  drillHistoryKey(row)===focus.cardId&&Date.parse(row.completedAt)<now&&practiceRetryTarget(row)?.target===focus.target)
+  .sort((a,b)=>Date.parse(b.completedAt)-Date.parse(a.completedAt))[0]
+ const prior=previous&&goals.get(previous.id)
+ if(prior!=='close'&&prior!=='retry')return ''
+ const date=new Date(previous.completedAt).toLocaleDateString('en-US',{month:'short',day:'numeric'})
+ return `<div class="goal-breakthrough" role="status">
+  <svg viewBox="0 0 48 48" aria-hidden="true" fill="none" stroke="currentColor">
+   <circle cx="24" cy="24" r="22" stroke-opacity=".42"/><circle cx="24" cy="24" r="17" stroke-width="2"/>
+   <path d="m16 24 5 5 11-11" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+  </svg>
+  <div><b>Target reached!</b><span>${goalChoices[prior]} on ${html(date)} &rarr; Met it</span></div>
+ </div>`
+}
+
+export function weeklyResultsHtml(owner:string,sessions:TrainingSession[],history=sessions){
  const goals=practiceGoals(owner)
  const rows=sessions.filter(row=>row.playerUserId===owner).sort((a,b)=>Date.parse(b.completedAt)-Date.parse(a.completedAt))
  const seen=new Set<string>()
@@ -143,6 +163,7 @@ export function weeklyResultsHtml(owner:string,sessions:TrainingSession[]){
   const step=result&&drillStep(card,result)
   const change=previous&&result?result.clean-previous.clean:null
   const retry=goal==='retry'||goal==='close'
+  const breakthrough=breakthroughHtml(row,history,goals)
   const schedule=retry&&practiceRetryTarget(row)
   const pressure=!retry&&(step?.advance||result?.version==='pressure')
   const direction=retry?(goal==='retry'?'Slow down and reset between reps. ':'Keep the same target for another round. ')+card.cue:step?.direction??card.cue
@@ -155,7 +176,7 @@ export function weeklyResultsHtml(owner:string,sessions:TrainingSession[]){
     ${delta?`<span>${delta}</span>`:''}</div>
     ${previous?`<div class="week-bars" aria-hidden="true"><progress max="100" value="${previous.percent}"></progress><progress max="100" value="${result.percent}"></progress></div>`:''}
     <small>${html(card.playbook!.countLabel)}${previous?' · Same rounds and setting':''}${result.recorded<result.rounds?' · Partial session':''}</small>`:''}
-   ${goal?`<div class="week-personal">Personal target · ${goalChoices[goal]}</div>`:''}
+   ${breakthrough||(goal?`<div class="week-personal">Personal target · ${goalChoices[goal]}</div>`:'')}
    <p>${html(direction)}</p>
    <button type="button" class="secondary" data-progress-control="week-pick-result-${html(id)}" data-card="${html(id)}" data-history-version="${pressure?'pressure':'control'}">${pressure&&step?.advance?'Add pressure':'Repeat drill'}</button>
    ${schedule?`<div class="result-retry" data-retry-session="${html(row.id)}">

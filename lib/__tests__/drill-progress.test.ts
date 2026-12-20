@@ -10,7 +10,7 @@ import {expect,it} from 'vitest'
 import {LEVEL_UP_CARDS} from '../level-up/level-up-cards'
 import type {TrainingSession} from '../../mobile/src/level-up-data'
 import {drillSessionNote,newDrillPractice} from '../../mobile/src/drill-playbook'
-import {practiceRetryTarget,weeklyResultsHtml,practicePulseHtml,practiceRecommendationHtml,drillHistoryKey,drillHistoryChoices,selectDrillHistory,readDrillEvidence,recentDrillResults,drillHistoryControlsHtml,drillComparisonHtml} from '../../mobile/src/drill-progress'
+import {breakthroughHtml,practiceRetryTarget,weeklyResultsHtml,practicePulseHtml,practiceRecommendationHtml,drillHistoryKey,drillHistoryChoices,selectDrillHistory,readDrillEvidence,recentDrillResults,drillHistoryControlsHtml,drillComparisonHtml} from '../../mobile/src/drill-progress'
 import {trainingHistoryHtml} from '../../mobile/src/level-up-view'
 it('suggests reachable monthly goals and records one medal per account and month',()=>{
  const saved=new Map<string,string>()
@@ -269,5 +269,29 @@ it('schedules only a supported original target without private results or notes'
   expect(output).toContain('Schedule retry')
   expect(output).not.toContain('Private result')
   expect(weeklyResultsHtml('owner',[{...saved,note:'Private result'}])).not.toContain('Schedule retry')
+ }finally{vi.unstubAllGlobals()}
+})
+
+it('recognizes only a new success after an earlier miss on the exact same drill and target',()=>{
+ const note='Practice target: Hit the outside lane.\n\nPrivate practice note.'
+ const now=row('now','control',[],{note})
+ const before={...now,id:'before',completedAt:'2026-11-12T12:00:00Z'}
+ const goals=new Map<string,'met'|'retry'|'close'>([['now','met'],['before','retry']])
+ expect(breakthroughHtml(now,[before],goals)).toContain('Not yet on')
+ for(const wrong of [{playerUserId:'other'},{cardId:'serve-target-call'},{note:'Practice target: Different target'},{completedAt:now.completedAt},{completedAt:'2026-12-01T12:00:00Z'}]){
+  expect(breakthroughHtml(now,[{...before,...wrong}],goals)).toBe('')
+ }
+ const between={...before,id:'between',completedAt:'2026-11-21T12:00:00Z'}
+ goals.set('between','met')
+ expect(breakthroughHtml(now,[before,between],goals)).toBe('')
+ goals.set('now','close')
+ expect(breakthroughHtml(now,[before],goals)).toBe('')
+ goals.set('now','met')
+ vi.stubGlobal('localStorage',{getItem:()=>JSON.stringify([...goals])})
+ try{
+  const weekly=weeklyResultsHtml('owner',[now],[before,now])
+  expect(weekly).toContain('Target reached!')
+  expect(weekly).not.toContain('Private practice note')
+  expect(weeklyResultsHtml('owner',[now])).not.toContain('Target reached!')
  }finally{vi.unstubAllGlobals()}
 })

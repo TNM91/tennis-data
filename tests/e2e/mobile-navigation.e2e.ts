@@ -15596,12 +15596,13 @@ for(const width of [320,375,390])test('My Lab busy day keeps the selected drill 
 for(const width of [320,390])test('My Lab quick practice checks date and shows a private recap at '+width+'px',async({page},info)=>{
  await useFirstPartyNavigation(page)
  if(width===390)await page.addInitScript(()=>{
+  localStorage.setItem('tiq:practice-goals:11111111-1111-4111-8111-111111111111',JSON.stringify([['level-up-11111111-1111-4111-8111-000000000099','close']]))
   localStorage.setItem('practice-trophies:v1:11111111-1111-4111-8111-111111111111','precision')
   localStorage.setItem('practice-challenge:v1:11111111-1111-4111-8111-111111111111',JSON.stringify({challenge:{start:'2026-12-14',cardId:'serve-target-call',target:8,fromTiq:true},earned:[]}))
  })
  await page.clock.setFixedTime(new Date('2026-12-15T17:00:00Z'))
  await page.setViewportSize({width,height:844})
- await page.goto(origin+'/?unlinked=1&training-inbox-review=1&practice-completion-review=1'+(width===320?'&large=1':''))
+ await page.goto(origin+'/?unlinked=1&training-inbox-review=1&practice-completion-review=1'+(width===320?'&large=1':'&past-target=1'))
  await expect(page.locator('#app')).toHaveAttribute('data-state','ready')
  await page.getByRole('button',{name:'More',exact:true}).click()
  await page.evaluate(width=>{
@@ -15641,6 +15642,14 @@ for(const width of [320,390])test('My Lab quick practice checks date and shows a
  await expect(recap).toContainText('Slow down')
  await personal.getByText('Met it').click()
  await expect(personal.getByText('Met it')).toHaveAttribute('aria-pressed','true')
+ const moment=recap.locator('.goal-breakthrough')
+ if(width===390){
+  await expect(moment).toContainText('Close on Dec 7')
+  await personal.getByText('Met it').click()
+  await expect(moment).toHaveCount(0)
+  await personal.getByText('Met it').click()
+  await expect(moment).toContainText('Target reached!')
+ }else await expect(moment).toHaveCount(0)
  await expect(recap.getByRole('button',{name:'Add pressure'})).toBeVisible()
  const win=training.getByRole('region',{name:'Practice achievement'})
  await expect(win).toContainText(width===390?'Silver Pinpoint + Weekly Court Star':'Bronze Pinpoint')
