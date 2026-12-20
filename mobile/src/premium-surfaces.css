@@ -6870,6 +6870,21 @@ body .training-progress-screen .goal-check button[aria-pressed=true]{border-colo
 .week-results .week-score span,.week-results .week-personal{color:var(--premium-ice);font-size:.88rem;font-weight:650}
 body .player-week .week-results button.secondary{min-height:46px;margin:6px 0 0;width:100%;min-width:0;white-space:normal;border-radius:14px;background:#102849;color:var(--premium-lime);border:1px solid #55779a}
 
+.week-results details.drill-trend{margin:2px 0;padding:0;border:0;border-block:1px solid #314e70;border-radius:0;background:transparent;box-shadow:none}
+.week-results .drill-trend summary{display:flex;align-items:center;justify-content:space-between;min-height:44px;padding:0;color:var(--premium-ice);font-size:.94rem;font-weight:650;cursor:pointer}
+.drill-trend summary::-webkit-details-marker{display:none}
+.week-results .drill-trend summary::after{content:'+'}
+.week-results .drill-trend[open] summary::after{content:'−'}
+.week-results .drill-trend>div{display:grid;grid-template-columns:1fr auto;gap:4px 8px;padding:5px 0;align-items:center;min-height:34px;font-size:.84rem;font-variant-numeric:tabular-nums;color:#d9ebff}
+.drill-trend b,.drill-trend .no-score{text-align:right;grid-column:2;grid-row:1}
+.drill-trend .no-score{color:#abc2dc}
+.drill-trend>div:last-of-type{color:var(--premium-lime)}
+body .week-results .drill-trend progress{grid-column:1/-1;grid-row:2;appearance:none;width:100%;min-width:0;height:7px;margin:0;border:0;border-radius:5px;overflow:hidden;background:#304763;--bar:#82caff}
+body .week-results .drill-trend>div:last-of-type progress{--bar:var(--premium-lime)}
+.drill-trend progress::-webkit-progress-bar{background:#304763}
+.drill-trend progress::-webkit-progress-value{background:var(--bar)}
+.drill-trend progress::-moz-progress-bar{background:var(--bar)}
+
 .week-results .week-bars{display:grid;gap:5px;margin:4px 0}
 body .week-results .week-bars progress{appearance:none;height:6px;width:100%;border:0;border-radius:4px;overflow:hidden;margin:0;background:#324861;--score-fill:#88b7e2}
 body .week-results .week-bars progress:last-child{--score-fill:var(--premium-lime)}

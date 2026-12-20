@@ -295,3 +295,14 @@ it('recognizes only a new success after an earlier miss on the exact same drill 
   expect(weeklyResultsHtml('owner',[now])).not.toContain('Target reached!')
  }finally{vi.unstubAllGlobals()}
 })
+it('shows the latest comparable result per local week across New Year and distinguishes zero from missing',()=>{
+ const at=(day:number)=>new Date(2027,0,day,12).toISOString()
+ const current=row('today','control',['8','9','7'],{completedAt:at(4)})
+ const prior=(day:number,n:string)=>row(String(day),'control',[n,n,n],{completedAt:at(day)})
+ const history=[current,prior(0,'4'),prior(3,'5'),prior(-17,'0'),prior(-18,'9'),
+  {...prior(-5,'8'),playerUserId:'other'},{...prior(-6,'8'),context:'alone' as const},
+  row('partial','control',['9','9',''],{completedAt:at(-4)}),row('pressure','pressure',['7','7','7'],{completedAt:at(-3)})]
+ const trend=weeklyResultsHtml('owner',[current],history).split('class="drill-trend"')[1].split('</details>')[0]
+ expect(trend.replace(/<[^>]*>/g,'')).toMatch(/Dec 140\/30Dec 21No scoreDec 2815\/30This week24\/30/)
+ expect(trend).not.toContain('Keep depth')
+})

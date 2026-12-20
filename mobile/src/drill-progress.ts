@@ -1,3 +1,4 @@
+import {getWeeklyLevelUpPlanWeekStart} from '../../lib/level-up/weekly-plan'
 import {readScorecardPractice} from '../../lib/level-up/scorecard-practice'
 import {goalChoices,practiceGoals,type GoalChoice} from './practice-goal'
 import {LEVEL_UP_CARDS} from '../../lib/level-up/level-up-cards'
@@ -111,13 +112,42 @@ export function practiceRecommendationHtml(rows:TrainingSession[],card:LevelUpCa
  </section>`
 }
 
-function previousComparable(rows:TrainingSession[],card:LevelUpCard,latest:NonNullable<ReturnType<typeof readDrillEvidence>>){
+type DrillCounts=NonNullable<ReturnType<typeof readDrillEvidence>>
+function comparableCounts(row:TrainingSession,current:TrainingSession,card:LevelUpCard,latest:DrillCounts){
+ if(row.playerUserId!==current.playerUserId||row.context!==current.context)return null
+ const result=readDrillEvidence(card,row)
+ return result?.version===latest.version&&result.counts.every((value,i)=>(value===null)===(latest.counts[i]===null))?result:null
+}
+
+function previousComparable(rows:TrainingSession[],card:LevelUpCard,latest:DrillCounts){
  const current=rows[0]
- return rows.slice(1).filter(row=>row.playerUserId===current.playerUserId&&row.context===current.context&&
-  Date.parse(row.completedAt)<Date.parse(current.completedAt))
+ return rows.slice(1).filter(row=>Date.parse(row.completedAt)<Date.parse(current.completedAt))
   .sort((a,b)=>Date.parse(b.completedAt)-Date.parse(a.completedAt))
-  .map(row=>readDrillEvidence(card,row))
-  .find(result=>result?.version===latest.version&&result.counts.every((value,i)=>(value===null)===(latest.counts[i]===null)))
+  .map(row=>comparableCounts(row,current,card,latest)).find(result=>result!==null)
+}
+
+function fourWeekHtml(history:TrainingSession[],current:TrainingSession,card:LevelUpCard,latest:DrillCounts){
+ const monday=new Date(getWeeklyLevelUpPlanWeekStart(new Date(current.completedAt))+'T00:00:00')
+ const weeks=Array.from({length:4},(_,i)=>{
+  const start=new Date(monday)
+  start.setDate(start.getDate()-7*(3-i))
+  return {start,score:null as DrillCounts|null}
+ })
+ for(const row of history.filter(row=>drillHistoryKey(row)===card.id).sort((a,b)=>Date.parse(b.completedAt)-Date.parse(a.completedAt))){
+  const time=Date.parse(row.completedAt)
+  if(time>=monday.getTime()||time<weeks[0].start.getTime())continue
+  const week=weeks.slice(0,3).find((w,i)=>time>=w.start.getTime()&&time<weeks[i+1].start.getTime())
+  if(week&&!week.score)week.score=comparableCounts(row,current,card,latest)
+ }
+ weeks[3].score=latest
+ return `<details class="drill-trend"><summary>4-week progress</summary>
+  <small>Latest score each week · Same rounds, setting and drill version</small>
+  ${weeks.map(({start,score},i)=>{
+   const label=i===3?'This week':start.toLocaleDateString('en-US',{month:'short',day:'numeric'})
+   return `<div><span>${label}</span>${score?`<progress aria-hidden="true" max="${score.attempts}" value="${score.clean}"></progress><b>${score.clean}/${score.attempts}</b>`:'<span class="no-score">No score</span>'}</div>`
+  }).join('')}
+  ${history.length>=80?'<small>Based on your latest 80 sessions.</small>':''}
+ </details>`
 }
 
 export function practiceRetryTarget(row:TrainingSession){
@@ -177,6 +207,7 @@ export function weeklyResultsHtml(owner:string,sessions:TrainingSession[],histor
     ${previous?`<div class="week-bars" aria-hidden="true"><progress max="100" value="${previous.percent}"></progress><progress max="100" value="${result.percent}"></progress></div>`:''}
     <small>${html(card.playbook!.countLabel)}${previous?' · Same rounds and setting':''}${result.recorded<result.rounds?' · Partial session':''}</small>`:''}
    ${breakthrough||(goal?`<div class="week-personal">Personal target · ${goalChoices[goal]}</div>`:'')}
+   ${result?fourWeekHtml(history,row,card,result):''}
    <p>${html(direction)}</p>
    <button type="button" class="secondary" data-progress-control="week-pick-result-${html(id)}" data-card="${html(id)}" data-history-version="${pressure?'pressure':'control'}">${pressure&&step?.advance?'Add pressure':'Repeat drill'}</button>
    ${schedule?`<div class="result-retry" data-retry-session="${html(row.id)}">
