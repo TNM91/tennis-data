@@ -1,10 +1,12 @@
+import {findCoachPracticeStats} from './coach-check-in'
+import type {TrainingSession} from './level-up-data'
 import {shiftCalendarDay,type CalendarOccurrence} from './calendar-data'
 import {trainingAssignmentQueue,type TrainingCoachWork} from './training-inbox-data'
 import {trainingInboxLaunches} from './training-inbox-view'
 import {assignmentPracticeCalendar} from './assignment-practice-calendar'
 import {getCoachAssignmentPack} from '../../lib/coach-storage'
 
-export function weekAssignments(work:TrainingCoachWork|null,now:Date,end:string){
+export function weekAssignments(work:TrainingCoachWork|null,now:Date,end:string,player?:{owner:string;history:TrainingSession[]}){
  if(!work)return []
  const assignments=trainingAssignmentQueue(work,now).active.filter(a=>
   (!a.dueDate||a.dueDate<=end)&&work.links.some(link=>link.id===a.studentLinkId&&link.status==='active'))
@@ -13,7 +15,8 @@ export function weekAssignments(work:TrainingCoachWork|null,now:Date,end:string)
   const launch=launches.find(row=>row.checkInAssignmentId===a.id)
   const draft=launch&&assignmentPracticeCalendar(launch.cardId,launch.assignmentRep??null,launch.coachCue??'')
   const ids=getCoachAssignmentPack(a.assignment)?.items.map(item=>item.cardId)??(launch?[launch.cardId]:[])
-  return {id:a.id,title:a.title,due:a.dueDate,ids,drill:draft?.target?{id:draft.cardId,target:draft.target}:null}
+  const stats=player&&findCoachPracticeStats(a,player.history,player.owner)
+  return {id:a.id,updatedAt:a.updatedAt,stats,title:a.title,due:a.dueDate,ids,drill:draft?.target?{id:draft.cardId,target:draft.target}:null}
  })
 }
 

@@ -15,7 +15,7 @@ import {bindDrillDemo} from './drill-demo'
 import {bindDrillTargets,targetTrackerHtml} from './serve-targets'
 import {openWeeklyCoachReply} from './weekly-coach-reply-view'
 import {openCoachCheckIn} from './coach-check-in-view'
-import {findCoachPracticeStats} from './coach-check-in'
+import {appendCoachPracticeEvidence,findCoachPracticeStats} from './coach-check-in'
 import {getCoachAssignmentSummary,getPlayerAssignmentCheckIn} from '../../lib/coach-storage'
 import {newWeeklyChange,completionWeeklyChange,saveWeeklyChange,checkWeeklyChange,findSavedWeeklyPlan,weeklyChangeMatches,WeeklyChangeError,type WeeklyChange} from './weekly-plan-actions'
 import {Browser} from './native-browser'
@@ -1001,6 +1001,35 @@ export function openLevelUp(client:SupabaseClient,owner:string,current:()=>boole
     phase='inbox';practiceModule=null;notice='';coachWork=undefined;render();focus()
     if(!inboxLoaded){inboxLoaded=true;void readPlans()}
     void readCoach()
+   },async(id,updatedAt,button)=>{
+    const present=()=>active()&&phase==='progress'&&button.isConnected&&dialog.contains(button)&&!coachEditor?.isOpen()&&!practiceCalendar?.isOpen()
+    if(!present()||button.disabled)return
+    const status=button.parentElement!.querySelector<HTMLElement>('[data-plan-status]')!
+    button.disabled=true
+    status.textContent='Checking assignment…'
+    try{
+     const fresh=await loadTrainingCoachWork(client,owner,present)
+     if(!present())return
+     const assignment=fresh.assignments.find(a=>a.id===id&&a.updatedAt===updatedAt)
+     const link=fresh.links.find(l=>l.id===assignment?.studentLinkId&&l.status==='active')
+     const stats=assignment&&findCoachPracticeStats(assignment,history??[],owner)
+     if(!assignment||!link||!stats){
+      status.textContent='This assignment changed. Open it to see the latest details.'
+      return
+     }
+     status.textContent=''
+     button.disabled=false
+     button.focus({preventScroll:true})
+     coachEditor=openCoachCheckIn(client,owner,active,assignment,link,saved=>{
+      if(!active()||phase!=='progress')return
+      notice=saved?'Check-in sent to your coach.':'Review your latest assignments.'
+      coachWork=undefined
+      const recap=dialog.querySelector<HTMLDetailsElement>('[data-player-week]')
+      if(recap)recap.open=false
+      jumpToWeek=true;weekOrigin='';render()
+     },stats,{recap:'',evidence:appendCoachPracticeEvidence('',stats)??''})
+    }catch{if(present())status.textContent='Couldn’t check this assignment. Try again.'}
+    finally{button.disabled=false}
    },jumpToWeek&&weekOrigin.startsWith('week-pick-result-')?weekOrigin:'')
    if(week&&jumpToWeek&&!keepWeek){
     jumpToWeek=false

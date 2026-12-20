@@ -32,7 +32,7 @@ export function openCoachCheckIn(client:SupabaseClient,owner:string,current:()=>
  const practiceStats=practice?coachPracticeStatsText(practice):''
  let disposed=false,busy=false,attempted=false,conflict=false,leaving=false
  let recap=prefill?.recap.slice(0,coachCheckInRecapLimit)??'',evidence=prefill?.evidence.slice(0,evidenceLimit)??'',notice='',draft:CoachCheckIn|null=null
- let practiceUndo:{before:string;after:string}|null=null
+ let practiceUndo:{before:string;after:string}|null=practice&&evidence&&evidence===coachPracticeEvidencePreview('',practice).text?{before:'',after:evidence}:null
  let referenceOpen=false
  let writingPlace:{name:'recap'|'evidence';start:number;end:number;direction:'forward'|'backward'|'none';scrollTop:number}|null=null
  const active=()=>!disposed&&current()

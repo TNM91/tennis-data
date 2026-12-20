@@ -15180,6 +15180,62 @@ for(const width of [320,390])test('Practice recommendation opens pressure and re
  await expect(action).toBeFocused()
 })
 
+for(const width of [320,390])test('My Week reviews and sends only approved practice proof at '+width,async({page},info)=>{
+ await useFirstPartyNavigation(page)
+ await page.setViewportSize({width,height:844})
+ await page.clock.setFixedTime(new Date('2026-11-06T18:00:00Z'))
+ await page.goto(origin+'/?training-inbox-review=1&drill-recommendation=1&progress-assigned=1&practice-coach-review=1&weekly-retry=1&empty-calendar=1'+(width===320?'&large=1':''))
+ await page.getByRole('button',{name:'More',exact:true}).click()
+ await page.locator('[data-app-destination="coach"]').click()
+ await page.locator('[data-app-destination="training-progress"]').click()
+ const recap=page.locator('[data-player-week]')
+ await recap.locator('summary').first().click()
+ const result=recap.locator('.plan-result')
+ await expect(result).toContainText('21/30')
+ const row=recap.locator('[data-plan-coach]').filter({has:page.locator('.plan-result')})
+ await row.screenshot({path:info.outputPath('checkin-'+width+'.png')})
+ const review=result.locator('[data-plan-checkin]')
+ const writes=()=>page.evaluate(()=>(window as unknown as typeof import('../fixtures/mobile-training-inbox')).practiceCoachFixture.writes)
+ if(width===320){
+  await page.evaluate(()=>{(window as unknown as typeof import('../fixtures/mobile-training-inbox')).practiceCoachFixture.failRead=true})
+  await review.click()
+  await expect(result).toContainText('Couldn’t check')
+  const revision=await page.evaluate(()=>{
+   const item=(window as unknown as typeof import('../fixtures/mobile-training-inbox')).practiceCoachFixture.assignments.find(a=>a.assignment.cardId==='serve-target-call')!
+   const saved=item.updatedAt
+   item.updatedAt='2026-11-06T18:01:00Z'
+   return saved
+  })
+  await review.click()
+  await expect(result).toContainText('assignment changed')
+  expect(await writes()).toBe(0)
+  await page.evaluate(saved=>{
+   const item=(window as unknown as typeof import('../fixtures/mobile-training-inbox')).practiceCoachFixture.assignments.find(a=>a.assignment.cardId==='serve-target-call')!
+   item.updatedAt=saved
+  },revision)
+ }
+ await review.click()
+ const editor=page.getByRole('dialog',{name:'Coach assignment check-in',exact:true})
+ await expect(editor.locator('[name=recap]')).toHaveValue('')
+ await expect(editor.locator('[name=evidence]')).toHaveValue(/21\/30/)
+ await editor.locator('[data-undo-practice]').click()
+ await expect(editor.locator('[name=evidence]')).toHaveValue('')
+ if(width===390)await editor.locator('[data-add-practice]').click()
+ await editor.locator('[name=recap]').fill('I worked on wide serves.')
+ await editor.getByRole('button',{name:'Review check-in',exact:true}).click()
+ const preview=editor.locator('.coach-check-in-preview')
+ await expect(preview).toContainText('I worked on wide serves.')
+ await expect(preview).not.toContainText('Call the wide target')
+ if(width===390)await expect(preview).toContainText('21/30')
+ else await expect(preview).not.toContainText('21/30')
+ expect(await writes()).toBe(0)
+ await editor.locator('[data-send]').click()
+ await expect(editor).toHaveCount(0)
+ await expect(recap.locator('[data-plan-coach]').first()).toBeVisible()
+ await expect(recap.locator('[data-plan-checkin]')).toHaveCount(0)
+ expect(await writes()).toBe(1)
+})
+
 for(const width of [320,390])test('My Week schedules a coach drill once and opens its assignment at '+width,async({page},info)=>{
  await useFirstPartyNavigation(page)
  await page.setViewportSize({width,height:844})

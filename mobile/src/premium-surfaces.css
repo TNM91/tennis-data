@@ -6916,3 +6916,8 @@ body .player-week .lab-week-goal select{appearance:none;-webkit-appearance:none;
 body .player-week [data-drill-plan] .plan-assignment [data-plan-open]{display:flex;align-items:center;justify-content:space-between;gap:10px;text-align:left;overflow-wrap:anywhere;font-size:1rem;color:#fff;background:transparent;padding:4px 0;border:0;box-shadow:none;margin:0}
 .player-week .plan-assignment [data-plan-open] span:last-child{color:var(--premium-ice);font-size:1.45rem}
 .player-week [data-drill-plan] .plan-assignment>small:first-child{color:var(--premium-lime);font-weight:650}
+
+.player-week .plan-result{display:grid;gap:6px;padding:10px 0 10px 12px;border-left:3px solid var(--premium-ice);min-width:0}
+.player-week [data-drill-plan] .plan-result strong{font-size:.9rem;line-height:1.45}
+body .player-week .plan-result button[data-plan-checkin]{margin:3px 0 0;padding:10px;min-height:46px;border-radius:14px;background:var(--premium-lime);color:#091c31;white-space:normal;font-size:.94rem;font-weight:750}
+.plan-result [data-plan-status]:empty{display:none}

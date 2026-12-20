@@ -41,7 +41,7 @@ async function teamWeek(client:SupabaseClient,owner:string,current:()=>boolean,s
  return {marked:marked.length,attended:marked.filter(p=>p.mine.attended).length,record,partial:items.length<dates.length}
 }
 
-export function bindPlayerWeekRecap(dialog:HTMLElement,client:SupabaseClient,owner:string,active:()=>boolean,history:TrainingSession[],bindCards:(root:HTMLElement)=>void,bindSchedule:(root:HTMLElement,id:string,title:string,target:string,changed:()=>void,assignmentId?:string)=>void,openAssignment:(id:string)=>void,returnToResult=''){
+export function bindPlayerWeekRecap(dialog:HTMLElement,client:SupabaseClient,owner:string,active:()=>boolean,history:TrainingSession[],bindCards:(root:HTMLElement)=>void,bindSchedule:(root:HTMLElement,id:string,title:string,target:string,changed:()=>void,assignmentId?:string)=>void,openAssignment:(id:string)=>void,checkIn:(id:string,updatedAt:string,button:HTMLButtonElement)=>void,returnToResult=''){
  const fold=dialog.querySelector<HTMLDetailsElement>('[data-player-week]')
  const body=fold?.querySelector<HTMLElement>('[data-week-content]')
  if(!fold||!body)return
@@ -113,7 +113,7 @@ export function bindPlayerWeekRecap(dialog:HTMLElement,client:SupabaseClient,own
   const form=matchPatterns(recent)
   const suggestion=form.suggestion
   const source=matches.map(m=>({match:m,choice:readTakeaway(owner,m.id)})).find(row=>row.choice)
-  const assignments=weekAssignments(work,now,shiftCalendarDay(start,6))
+  const assignments=weekAssignments(work,now,shiftCalendarDay(start,6),{owner,history})
   const matchPick=weeklyDrill(source?.choice??null,source?.match.format,suggestion,undefined,sessions)
   const practice=matchPick?undefined:weeklyPracticePick(owner,history,now)
   const next=matchPick??practice??weeklyDrill(null,undefined,null,latest&&latest.date>=formStart?latest.answers:undefined,sessions)
@@ -201,26 +201,21 @@ export function bindPlayerWeekRecap(dialog:HTMLElement,client:SupabaseClient,own
   let events:ReturnType<typeof calendarOccurrences>|undefined|null=null
   const paintPlan=()=>{
    if(events===null)return
-   if(!events){
-    plan.textContent='Calendar unavailable. Reopen My Week to check dates.'
-    for(const a of assignments){
-     const button=document.createElement('button')
-     button.type='button';button.className='secondary'
-     button.textContent='Coach · '+a.title+(a.due?' · '+stamp(a.due):'')
-     button.onclick=()=>{if(current())openAssignment(a.id)}
-     plan.append(button)
-    }
-    return
-   }
    const time=new Date()
    if(localCalendarDate(time)!==today){plan.textContent='Reopen My Week for today’s plan.';return}
-   const {coach,booked,suggestions:dates,shortfall}=practicePlan(start,localCalendarDate(time),time.toTimeString().slice(0,5),Number(picker.value),
-    sessions.map(row=>localCalendarDate(new Date(row.completedAt))),events,suggestions,assignments)
-   plan.innerHTML=coach.map((a,i)=>{
+   const {coach,booked,suggestions:dates,shortfall}=practicePlan(start,localCalendarDate(time),time.toTimeString().slice(0,5),events?Number(picker.value):0,
+    sessions.map(row=>localCalendarDate(new Date(row.completedAt))),events??[],suggestions,assignments)
+   plan.innerHTML=(events?'':'<small>Calendar unavailable. Reopen My Week to check dates.</small>')+coach.map((a,i)=>{
     const due=a.due?(a.due===today?'Due today':(a.due<today?'Overdue · ':'Due ')+stamp(a.due).replace(/ (\d+)$/, '\u00a0$1')):'No due date'
     return `<div class="plan-assignment" data-plan-coach="${i}"${a.date?` data-plan-date="${a.date}"`:''}>
      <small>Coach · ${due}</small>
      <button type="button" class="secondary" data-plan-open aria-label="Open assignment: ${html(a.title)}"><span>${html(a.title)}</span><span aria-hidden="true">›</span></button>
+     ${a.stats?`<div class="plan-result">
+      <small>Saved · ${stamp(localCalendarDate(new Date(a.stats.completedAt)))}</small>
+      <strong>${html(a.stats.roundResult??a.stats.drillTitle)}</strong>
+      <button type="button" data-plan-checkin aria-haspopup="dialog">Check in</button>
+      <div role="status" data-plan-status></div>
+     </div>`:''}
      ${a.booking?`<small>Scheduled · ${stamp(a.booking.date)}${a.booking.time?' · '+html(a.booking.time.slice(0,5)):''}${a.due&&a.booking.date>a.due?' · After due date':''}</small>`:''}
      ${a.date?`<button type="button" class="secondary" data-recap-book aria-haspopup="dialog" aria-label="Schedule ${html(a.title)} on ${stamp(a.date)}">Schedule ${stamp(a.date).split(',')[0]}</button>
       <div data-week-receipt role="status"></div>`:''}
@@ -235,6 +230,8 @@ export function bindPlayerWeekRecap(dialog:HTMLElement,client:SupabaseClient,own
    plan.querySelectorAll<HTMLElement>('[data-plan-coach]').forEach((root,i)=>{
     const assignment=coach[i]
     root.querySelector<HTMLButtonElement>('[data-plan-open]')!.onclick=()=>{if(current())openAssignment(assignment.id)}
+    const review=root.querySelector<HTMLButtonElement>('[data-plan-checkin]')
+    if(review)review.onclick=()=>{if(current())checkIn(assignment.id,assignment.updatedAt,review)}
     if(assignment.date&&assignment.drill)bindSchedule(root,assignment.drill.id,assignment.title,assignment.drill.target,refreshDates,assignment.id)
    })
    plan.querySelectorAll<HTMLElement>('[data-plan-date]:not([data-plan-coach])').forEach((root,i)=>{
