@@ -1,3 +1,4 @@
+import {practiceGoals,recordPracticeGoal} from '../../mobile/src/practice-goal'
 import {monthlyGoal,clearMonthlyGoal,goalDrill} from '../../mobile/src/monthly-goal'
 import {comparisonWindow,recapPeriods} from '../../mobile/src/season-recap'
 import {weeklyChallenge,weeklyHonors,challengeStore} from '../../mobile/src/weekly-challenge'
@@ -212,4 +213,22 @@ it('holds the TiQ goal through Sunday and awards one Court Star per player per w
   challengeStore('owner').clear()
   expect(weeklyHonors('owner')).toBe('')
  } finally {vi.unstubAllGlobals()}
+})
+
+it('keeps personal target feedback per account and session, separately from measured benchmarks',()=>{
+ const store=new Map<string,string>()
+ vi.stubGlobal('localStorage',{getItem:(k:string)=>store.get(k),setItem:(k:string,v:string)=>store.set(k,v)})
+ try{
+  const session=row('one','control',['9','8','7'])
+  expect(recordPracticeGoal('player','one','close')).toBe(true)
+  expect(practiceGoals('other').size).toBe(0)
+  expect(practiceGoals('player').get('two')).toBeUndefined()
+  const result=practiceRecommendationHtml([session],card,practiceGoals('player').get('one'))
+  expect(result).toContain('Benchmark met')
+  expect(result).not.toContain('Add pressure')
+  expect(result).toContain('Keep the same target')
+  expect(recordPracticeGoal('player','one','close')).toBe(true)
+  expect(practiceGoals('player').size).toBe(0)
+  expect(recordPracticeGoal('player','one','unknown')).toBe(false)
+ }finally{vi.unstubAllGlobals()}
 })

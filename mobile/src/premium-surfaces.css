@@ -6852,3 +6852,9 @@ body .player-week .week-next button{width:100%;min-width:0;white-space:normal;mi
 body .player-week .week-next button[data-week-schedule]{background:#142f51;color:#eaf5ff;border-color:#567ba6;font-size:.92rem}
 .week-next [data-week-receipt]{font-size:.85rem;color:var(--premium-ice);line-height:1.4}
 .week-next [data-week-receipt]:empty{display:none}
+
+.training-progress-screen .goal-check{display:grid;gap:9px;margin:14px 0;padding-top:12px;border-top:1px solid #6482a65e;color:#edf6ff;font-size:.94rem}
+.goal-check [role=group]{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+body .training-progress-screen .goal-check button{margin:0;min-width:0;width:100%;padding:8px 3px;min-height:46px;background:#102849;color:#eaf5ff;border:1px solid #55779a;border-radius:14px;font-size:.85rem;font-weight:700;white-space:normal}
+body .training-progress-screen .goal-check button[aria-pressed=true]{border-color:var(--premium-lime);color:#0c2035;background:var(--premium-lime)}
+.goal-check small{font-size:.8rem;color:#bbd6ee;line-height:1.4}

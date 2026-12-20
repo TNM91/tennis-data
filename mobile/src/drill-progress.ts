@@ -1,3 +1,4 @@
+import type {GoalChoice} from './practice-goal'
 import {LEVEL_UP_CARDS} from '../../lib/level-up/level-up-cards'
 import type {LevelUpCard} from '../../lib/level-up/level-up-types'
 import type {TrainingSession} from './level-up-data'
@@ -86,12 +87,15 @@ export function drillStep(card:LevelUpCard,latest:NonNullable<ReturnType<typeof 
  return {met,advance,direction}
 }
 
-export function practiceRecommendationHtml(rows:TrainingSession[],card:LevelUpCard){
+export function practiceRecommendationHtml(rows:TrainingSession[],card:LevelUpCard,goal?:GoalChoice){
  if(!card.playbook)return ''
  const current=rows[0],latest=current&&readDrillEvidence(card,current)
  const step=latest&&drillStep(card,latest)
  if(!latest||!step)return ''
- const {met,advance,direction}=step
+ const {met}=step
+ const retry=goal==='close'||goal==='retry'
+ const advance=step.advance&&!retry
+ const direction=retry?(goal==='retry'?'Slow down and reset between reps. ':'Keep the same target for one more round. ')+html(card.cue):step.direction
  const prior=previousComparable(rows,card,latest)
  const change=prior?latest.clean-prior.clean:0
  const comparison=prior?(change===0?'Same total':Math.abs(change)+(change>0?' more':' fewer')+' on target')+' · previously '+prior.clean+'/'+prior.attempts:''
@@ -102,7 +106,7 @@ export function practiceRecommendationHtml(rows:TrainingSession[],card:LevelUpCa
   <div class="practice-splits">${latest.counts.map((n,i)=>`<div><span>Round ${i+1}</span><b>${n===null?'—':n+'/10'}</b>${n===null?'<small>Not logged</small>':`<meter min="0" max="10" value="${n}" aria-label="Round ${i+1}">${n}/10</meter>`}</div>`).join('')}</div>
   <strong class="practice-benchmark">${met>=2?'Benchmark met · '+met+' rounds at 7/10 or better':'Aim for 7/10 in two rounds'}</strong>
   <p>${direction}</p>
-  <button type="button" class="training-history-action" data-progress-control="next-drill" data-card="${html(card.id)}" data-history-version="${advance?'pressure':latest.version}">${advance?'Add pressure':'Practice this drill again'}</button>
+  <button type="button" class="training-history-action" data-progress-control="next-drill" data-card="${html(card.id)}" data-history-version="${advance?'pressure':retry?'control':latest.version}">${advance?'Add pressure':'Practice this drill again'}</button>
  </section>`
 }
 

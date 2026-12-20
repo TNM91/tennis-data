@@ -1,3 +1,4 @@
+import {practiceGoals,goalChoices,recordPracticeGoal,goalCheckHtml} from './practice-goal'
 import {medalReceipts} from './coach-medals'
 import {coachMedals} from '../../lib/coach-medals'
 import {weeklyChallenge,weeklyMedal} from './weekly-challenge'
@@ -144,7 +145,8 @@ export function trainingHistoryHtml(rows:TrainingSession[],complete=true,feature
  const timedWork=hours?`${hours}h ${trainingTime(progress.seconds%3600)}`:trainingTime(progress.seconds)
  const lastCardId=rows[0].cardId||rows[0].focusId
  const lastCard=LEVEL_UP_CARDS.find(card=>card.id===lastCardId)
- const nextPractice=lastCard&&rows[0].id!==featuredId?practiceRecommendationHtml(rows,lastCard):''
+ const goals=practiceGoals(rows[0].playerUserId)
+ const nextPractice=lastCard&&rows[0].id!==featuredId?practiceRecommendationHtml(rows,lastCard,goals.get(rows[0].id)):''
  return `<div class="training-history-overview">
   <dl aria-label="Practice totals">
    <div><dt>Saved sessions</dt><dd>${progress.count}</dd></div>
@@ -166,6 +168,7 @@ export function trainingHistoryHtml(rows:TrainingSession[],complete=true,feature
    </dl>
    <p class="training-history-context">${html(trainingContextLabel(row.context))} · Felt ${html(row.feeling)}${row.sharedWithCoach?' · Shared with coach':''}</p>
    ${row.identitySlug?`<p class="training-history-context">${html(trainingIdentity(row.identitySlug)?.title||row.identitySlug)}</p>`:''}
+   ${row.id!==featuredId&&row.playerUserId===rows[0].playerUserId&&goals.has(row.id)?`<p class="training-history-context">Personal target · ${goalChoices[goals.get(row.id)!]}</p>`:''}
    ${index===0?nextPractice:''}
    ${row.note?`<div class="training-history-note"><strong>Your note</strong><p class="training-note">${html(row.note)}</p></div>`:''}
    ${index===0&&!nextPractice&&row.id!==featuredId?trainingHistoryActionHtml(lastCard,lastCard?readDrillEvidence(lastCard,row)?.version:undefined):''}
@@ -458,17 +461,20 @@ export function openLevelUp(client:SupabaseClient,owner:string,current:()=>boole
  <div data-cards></div>`
  const feedbackForSave=()=>{
   const saved=history?.find(row=>row.id===savedScheduledSessionId)
-  if(!saved||!matchPracticeSaved||!scheduledFocus||!history)return ''
+  if(!saved||saved.playerUserId!==owner||!matchPracticeSaved||!history)return ''
   const card=LEVEL_UP_CARDS.find(item=>item.id===saved.cardId)
   if(!card)return ''
-  const next=practiceRecommendationHtml([saved,...history.filter(row=>row.id!==saved.id)],card)
+  const choice=practiceGoals(owner).get(saved.id)
+  const next=practiceRecommendationHtml([saved,...history.filter(row=>row.id!==saved.id)],card,choice)
+  const cue=choice==='met'?'Repeat the target before adding pace. ':choice==='close'?'Keep the same target for one more round. ':choice==='retry'?'Slow down and reset between reps. ':''
   const prefix='Practice target: '
   const goal=saved.note.startsWith(prefix)?saved.note.split('\n')[0].slice(prefix.length):''
   return `<section class="practice-recap" aria-label="Practice recap">
    <small class="stat-eyebrow">Session saved · Private</small>
    <h2>${html(card.title)}</h2>
    ${goal?`<p class="recap-goal"><strong>Your goal</strong> ${html(goal)}</p>`:''}
-   ${next||`<p>Self-rated proof · ${saved.rating}/5</p><p>${html(card.cue)}</p>
+   ${goal?goalCheckHtml(choice):''}
+   ${next||`<p>Self-rated proof · ${saved.rating}/5</p><p>${cue}${html(card.cue)}</p>
     ${trainingHistoryActionHtml(card,readDrillEvidence(card,saved)?.version)}`}
   </section>`
  }
@@ -958,6 +964,16 @@ export function openLevelUp(client:SupabaseClient,owner:string,current:()=>boole
    if(focusedTarget){targetInput.focus({preventScroll:true});targetInput.setSelectionRange(focusedTarget.selectionStart,focusedTarget.selectionEnd)}
   }
   bindMatchChoices()
+  dialog.querySelectorAll<HTMLButtonElement>('[data-goal-check]').forEach(button=>button.onclick=()=>{
+   if(!active()||phase!=='progress'||!button.isConnected||!savedScheduledSessionId||!matchPracticeSaved)return
+   const value=button.dataset.goalCheck!
+   if(!recordPracticeGoal(owner,savedScheduledSessionId,value)){
+    button.closest('.goal-check')!.querySelector('small')!.textContent='Could not save on this device.'
+    return
+   }
+   render()
+   dialog.querySelector<HTMLButtonElement>('[data-goal-check="'+value+'"]')?.focus({preventScroll:true})
+  })
   if(phase==='progress'&&history){
    const week=dialog.querySelector<HTMLDetailsElement>('[data-player-week]')
    if(week&&keepWeek)week.replaceWith(keepWeek)
@@ -1498,7 +1514,7 @@ export function openLevelUp(client:SupabaseClient,owner:string,current:()=>boole
  const accepted=(row:TrainingSession)=>{
   const assignmentSchedule=assignedSchedule()
   if(cardFromInbox)savedAssignmentPractice=assignmentSchedule&&assignmentCalendarKey&&selected?.id===row.cardId&&row.playerUserId===owner?{sourceKey:assignmentCalendarKey,receipt:assignmentSchedule,sessionId:row.id,sessionSummary:{drillTitle:row.drillTitle,rating:row.rating,elapsedSeconds:row.elapsedSeconds},completed:false}:null
-  if(scheduledContext&&row.cardId===scheduledFocus?.cardId)savedScheduledSessionId=row.id
+  savedScheduledSessionId=matchPractice&&matchPractice.cardId===row.cardId?row.id:''
   if(launch?.returnTo&&row.cardId===launch.cardId&&row.playerUserId===owner)returnPractice=row
   if(row.playerUserId===owner)savedDuringVisit=true
   if(practiceModule&&selected&&practiceModule.cardIds.includes(selected.id))completed.add(selected.id)
