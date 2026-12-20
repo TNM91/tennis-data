@@ -258,7 +258,7 @@ export function bindPlayerWeekRecap(dialog:HTMLElement,client:SupabaseClient,own
    container.innerHTML=canShare?`<details class="player-week-preview"><summary>Preview &amp; share</summary>
     ${selectedRating?'<label><input type="checkbox"> Include my TiQ</label>':''}
     <div data-week-card></div>
-    <button type="button" data-share-card hidden>Share ${monthly?'monthly':'weekly'} graphic</button>
+    <button type="button" data-share-card hidden>${monthly?'Share monthly graphic':'Share weekly graphic'}</button>
     <details class="player-week-text"><summary>Share as text</summary><p data-preview></p>
     <button type="button" class="secondary" data-share-text>Share my ${monthly?'month':'week'}</button></details><small role="status"></small>
    </details>`:''

@@ -15240,15 +15240,18 @@ for(const width of [320,390])test('Personal weekly recap previews only selected 
  await canvas.screenshot({path:info.outputPath('recap-'+width+'.png'),scale:'css'})
  const image=await canvas.evaluate(el=>(el as HTMLCanvasElement).toDataURL())
  await (await import('node:fs/promises')).writeFile(info.outputPath('weekly-card.png'),Buffer.from(image.split(',')[1],'base64'))
- await recap.getByRole('button',{name:'Share weekly graphic'}).click()
- await expect.poll(()=>page.evaluate(()=>(window as unknown as {shares:ShareData[]}).shares.length)).toBe(1)
- expect(await canvas.evaluate(async el=>{
-  const file=(window as unknown as {shares:ShareData[]}).shares.shift()?.files?.[0]
-  if(!file||file.type!=='image/png')return false
-  const reader=new FileReader()
-  const url=await new Promise(resolve=>{reader.onload=()=>resolve(reader.result);reader.readAsDataURL(file)})
-  return url===(el as HTMLCanvasElement).toDataURL()
- })).toBe(true)
+ const verifyGraphic=async(period:'weekly'|'monthly')=>{
+  await recap.getByRole('button',{name:'Share '+period+' graphic',exact:true}).click()
+  await expect.poll(()=>page.evaluate(()=>(window as unknown as {shares:ShareData[]}).shares.length)).toBe(period==='weekly'?1:2)
+  expect(await canvas.evaluate(async el=>{
+   const file=(window as unknown as {shares:ShareData[]}).shares.pop()?.files?.[0]
+   if(!file||file.type!=='image/png')return false
+   const reader=new FileReader()
+   const url=await new Promise(resolve=>{reader.onload=()=>resolve(reader.result);reader.readAsDataURL(file)})
+   return url===(el as HTMLCanvasElement).toDataURL()
+  })).toBe(true)
+ }
+ await verifyGraphic('weekly')
  await recap.getByText('Share as text',{exact:true}).click()
  await recap.getByRole('button',{name:'Share my week'}).click()
  await expect.poll(()=>page.evaluate(()=>(window as unknown as {shares:ShareData[]}).shares.map(row=>row.text))).toEqual([await preview.textContent()])
@@ -15281,8 +15284,10 @@ for(const width of [320,390])test('Personal weekly recap previews only selected 
  await expect(preview).toContainText('My tennis month')
  await expect(preview).not.toContainText(/goal|Longest|streak/i)
  await expect(canvas).not.toHaveAccessibleName(/goal|Longest|streak/i)
+ if(width===320)await verifyGraphic('monthly')
  await recap.getByLabel('Include my TiQ').check()
  await expect(canvas).toHaveAccessibleName(/Self-rated TiQ 7 → 8/)
+ if(width===390)await verifyGraphic('monthly')
  await canvas.screenshot({path:info.outputPath('month-card-'+width+'.png'),scale:'css'})
  expect(await recap.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true)
  await recap.getByText('Share as text',{exact:true}).click()
