@@ -1,4 +1,4 @@
-import {practicePlan} from './weekly-practice-plan'
+import {practicePlan,weekAssignments} from './weekly-practice-plan'
 import {tiqSkills} from '../../lib/tiq-assessment-skills'
 import {weeklyPracticePick,weeklyResultsHtml,practiceRetryTarget} from './drill-progress'
 import {readTakeaway} from './daily-focus'
@@ -41,7 +41,7 @@ async function teamWeek(client:SupabaseClient,owner:string,current:()=>boolean,s
  return {marked:marked.length,attended:marked.filter(p=>p.mine.attended).length,record,partial:items.length<dates.length}
 }
 
-export function bindPlayerWeekRecap(dialog:HTMLElement,client:SupabaseClient,owner:string,active:()=>boolean,history:TrainingSession[],bindCards:(root:HTMLElement)=>void,bindSchedule:(root:HTMLElement,id:string,title:string,target:string,changed:()=>void)=>void,returnToResult=''){
+export function bindPlayerWeekRecap(dialog:HTMLElement,client:SupabaseClient,owner:string,active:()=>boolean,history:TrainingSession[],bindCards:(root:HTMLElement)=>void,bindSchedule:(root:HTMLElement,id:string,title:string,target:string,changed:()=>void,assignmentId?:string)=>void,openAssignment:(id:string)=>void,returnToResult=''){
  const fold=dialog.querySelector<HTMLDetailsElement>('[data-player-week]')
  const body=fold?.querySelector<HTMLElement>('[data-week-content]')
  if(!fold||!body)return
@@ -113,10 +113,11 @@ export function bindPlayerWeekRecap(dialog:HTMLElement,client:SupabaseClient,own
   const form=matchPatterns(recent)
   const suggestion=form.suggestion
   const source=matches.map(m=>({match:m,choice:readTakeaway(owner,m.id)})).find(row=>row.choice)
+  const assignments=weekAssignments(work,now,shiftCalendarDay(start,6))
   const matchPick=weeklyDrill(source?.choice??null,source?.match.format,suggestion,undefined,sessions)
   const practice=matchPick?undefined:weeklyPracticePick(owner,history,now)
   const next=matchPick??practice??weeklyDrill(null,undefined,null,latest&&latest.date>=formStart?latest.answers:undefined,sessions)
-  const card=next&&LEVEL_UP_CARDS.find(item=>item.id===next.id)
+  const card=next&&!assignments.some(a=>a.ids.includes(next.id))&&LEVEL_UP_CARDS.find(item=>item.id===next.id)
   const diff=minutes-prev.minutes
   const shareable=matches.length||sessions.length||earned||rating
   const unavailable=[!log&&'Match log',!tiq&&'TiQ',!work&&'Coach feedback'].filter(Boolean)
@@ -197,21 +198,46 @@ export function bindPlayerWeekRecap(dialog:HTMLElement,client:SupabaseClient,own
    ...tiqSkills.map(skill=>({id:skill.drill.id,target:skill.target}))]
    .flatMap(item=>item?[{id:item.id,target:item.target}]:[])
   const stamp=(date:string)=>new Date(date+'T12:00:00Z').toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric',timeZone:'UTC'})
-  let events:ReturnType<typeof calendarOccurrences>|undefined
+  let events:ReturnType<typeof calendarOccurrences>|undefined|null=null
   const paintPlan=()=>{
-   if(!events)return
+   if(events===null)return
+   if(!events){
+    plan.textContent='Calendar unavailable. Reopen My Week to check dates.'
+    for(const a of assignments){
+     const button=document.createElement('button')
+     button.type='button';button.className='secondary'
+     button.textContent='Coach · '+a.title+(a.due?' · '+stamp(a.due):'')
+     button.onclick=()=>{if(current())openAssignment(a.id)}
+     plan.append(button)
+    }
+    return
+   }
    const time=new Date()
    if(localCalendarDate(time)!==today){plan.textContent='Reopen My Week for today’s plan.';return}
-   const {booked,suggestions:dates,shortfall}=practicePlan(start,localCalendarDate(time),time.toTimeString().slice(0,5),Number(picker.value),
-    sessions.map(row=>localCalendarDate(new Date(row.completedAt))),events,suggestions)
-   plan.innerHTML=booked.map(item=>`<div><small>Scheduled · ${stamp(item.date)}${item.time?' · '+html(item.time.slice(0,5)):''}</small><strong>${html(item.title)}</strong></div>`).join('')+
+   const {coach,booked,suggestions:dates,shortfall}=practicePlan(start,localCalendarDate(time),time.toTimeString().slice(0,5),Number(picker.value),
+    sessions.map(row=>localCalendarDate(new Date(row.completedAt))),events,suggestions,assignments)
+   plan.innerHTML=coach.map((a,i)=>{
+    const due=a.due?(a.due===today?'Due today':(a.due<today?'Overdue · ':'Due ')+stamp(a.due).replace(/ (\d+)$/, '\u00a0$1')):'No due date'
+    return `<div class="plan-assignment" data-plan-coach="${i}"${a.date?` data-plan-date="${a.date}"`:''}>
+     <small>Coach · ${due}</small>
+     <button type="button" class="secondary" data-plan-open aria-label="Open assignment: ${html(a.title)}"><span>${html(a.title)}</span><span aria-hidden="true">›</span></button>
+     ${a.booking?`<small>Scheduled · ${stamp(a.booking.date)}${a.booking.time?' · '+html(a.booking.time.slice(0,5)):''}${a.due&&a.booking.date>a.due?' · After due date':''}</small>`:''}
+     ${a.date?`<button type="button" class="secondary" data-recap-book aria-haspopup="dialog" aria-label="Schedule ${html(a.title)} on ${stamp(a.date)}">Schedule ${stamp(a.date).split(',')[0]}</button>
+      <div data-week-receipt role="status"></div>`:''}
+    </div>`
+   }).join('')+booked.map(item=>`<div><small>Scheduled · ${stamp(item.date)}${item.time?' · '+html(item.time.slice(0,5)):''}</small><strong>${html(item.title)}</strong></div>`).join('')+
     dates.map(({date,drill})=>{
      const card=LEVEL_UP_CARDS.find(c=>c.id===drill.id)!
      return `<div data-plan-date="${date}"><small>${stamp(date)} · ${card.durationMinutes} min</small><strong>${html(card.title)}</strong>
       <button type="button" class="secondary" data-recap-book aria-haspopup="dialog" aria-label="Schedule ${html(card.title)} on ${stamp(date)}">Schedule</button>
       <div data-week-receipt role="status"></div></div>`
     }).join('')+(shortfall?'<small>No more open days this week. Adjust your goal or choose a date in Calendar.</small>':'')
-   plan.querySelectorAll<HTMLElement>('[data-plan-date]').forEach((root,i)=>{
+   plan.querySelectorAll<HTMLElement>('[data-plan-coach]').forEach((root,i)=>{
+    const assignment=coach[i]
+    root.querySelector<HTMLButtonElement>('[data-plan-open]')!.onclick=()=>{if(current())openAssignment(assignment.id)}
+    if(assignment.date&&assignment.drill)bindSchedule(root,assignment.drill.id,assignment.title,assignment.drill.target,refreshDates,assignment.id)
+   })
+   plan.querySelectorAll<HTMLElement>('[data-plan-date]:not([data-plan-coach])').forEach((root,i)=>{
     const drill=dates[i].drill
     bindSchedule(root,drill.id,LEVEL_UP_CARDS.find(c=>c.id===drill.id)!.title,drill.target,refreshDates)
    })
@@ -221,9 +247,8 @@ export function bindPlayerWeekRecap(dialog:HTMLElement,client:SupabaseClient,own
    const request=++revision
    const data=await source
    if(!current()||request!==revision||!plan.isConnected)return
-   if(!data){events=undefined;plan.textContent='Calendar unavailable. Reopen My Week to check dates.';return}
    const restore=plan.contains(document.activeElement)
-   events=calendarOccurrences(data)
+   events=data?calendarOccurrences(data):undefined
    paintPlan()
    if(restore)picker.focus({preventScroll:true})
   }

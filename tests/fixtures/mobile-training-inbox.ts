@@ -35,7 +35,7 @@ if(new URL(location.href).searchParams.has('lab-challenge')){
  assignments.push({...assignments[1],id:'challenge-done',title:'Challenge · Return depth'})
 }
 if(new URL(location.href).searchParams.has('progress-assigned'))assignments.push({
- ...overdue,id:'cccccccc-cccc-4ccc-8ccc-000000000003',title:'Serve Target Call',
+ ...overdue,...(new URL(location.href).searchParams.has('week-coach-plan')?{dueDate:shiftCalendarDay(today,1)}:{}),id:'cccccccc-cccc-4ccc-8ccc-000000000003',title:'Serve Target Call',
  assignment:{cardId:'serve-target-call',detail:'Call a target before each second serve.',expectedEvidence:'Count serves in out of ten.'},
 })
 const practiceCoachReview=new URL(location.href).searchParams.has('practice-coach-review')

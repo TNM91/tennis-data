@@ -1,3 +1,4 @@
+import {weekAssignments} from './weekly-practice-plan'
 import {practiceGoals,goalChoices,recordPracticeGoal,goalCheckHtml} from './practice-goal'
 import {medalReceipts} from './coach-medals'
 import {coachMedals} from '../../lib/coach-medals'
@@ -301,7 +302,7 @@ export function openLevelUp(client:SupabaseClient,owner:string,current:()=>boole
   if(tacticsViewer?.isOpen()){tacticsViewer.dispose();return}if(replyEditor?.isOpen()){replyEditor.back();return}if(coachEditor?.isOpen()){coachEditor.back();return}if(practiceCalendar?.isOpen()){practiceCalendar.back();return}if(weekBusy){weekNotice='Wait for this request to finish before closing.';render();return}if(weekPending&&weekAttempted){weekLeaving=true;render();return}if(saving||checking){notice='Wait for this request to finish before closing.';render();return}if(phase==='session'){sessionScroll=dialog.scrollTop;sessionBodyScroll=dialog.querySelector('[data-court-body]')?.scrollTop??0;clock.pause();rest.pause();confirming=true;render();dialog.querySelector<HTMLElement>('[data-keep]')?.focus();return}returnToLaunch()
  }
  const accessCopy=()=>allowed===true?'Self-guided training saves privately to your account.':allowed===false?`${MEMBERSHIP_TIERS.player_plus.name} access is required to save self-guided training. You can still read the cards and your account history.`:accessError?'Account access could not be checked.':'Checking your player access…'
- const bindRecapSchedule=(root:HTMLElement,id:string,title:string,target:string,refreshDates:()=>void)=>{
+ const bindRecapSchedule=(root:HTMLElement,id:string,title:string,target:string,refreshDates:()=>void,assignmentId?:string)=>{
   const date=root.dataset.planDate
   const button=root.querySelector<HTMLButtonElement>('[data-recap-book]')!
   const label=button.textContent!
@@ -332,6 +333,16 @@ export function openLevelUp(client:SupabaseClient,owner:string,current:()=>boole
      status.textContent='Checking your calendar…'
      const from=localCalendarDate(),range={from,to:shiftCalendarDay(from,13)}
      if(date&&date<from){show('Reopen My Week to update this date.');return}
+     if(assignmentId&&date){
+      status.textContent='Checking your assignment…'
+      const fresh=await loadTrainingCoachWork(client,owner,present)
+      if(!present())return
+      const item=weekAssignments(fresh,new Date(),shiftCalendarDay(from,6)).find(a=>a.id===assignmentId)
+      if(!item||item.title!==title||item.drill?.id!==id||item.drill.target!==target||(item.due&&item.due<date)){
+       show('Assignment changed. Open it to review the latest details.');return
+      }
+      status.textContent='Checking your calendar…'
+     }
      const data=await calendarRequest(client,owner,present,range)
      if(!present()||button.getClientRects().length===0)return
      if(data.practiceFocusVersion!==calendarPracticeFocusVersion)throw Error()
@@ -984,7 +995,13 @@ export function openLevelUp(client:SupabaseClient,owner:string,current:()=>boole
   if(phase==='progress'&&history){
    const week=dialog.querySelector<HTMLDetailsElement>('[data-player-week]')
    if(week&&keepWeek)week.replaceWith(keepWeek)
-   else bindPlayerWeekRecap(dialog,client,owner,active,history,bindCards,bindRecapSchedule,jumpToWeek&&weekOrigin.startsWith('week-pick-result-')?weekOrigin:'')
+   else bindPlayerWeekRecap(dialog,client,owner,active,history,bindCards,bindRecapSchedule,id=>{
+    if(!active()||phase!=='progress'||practiceCalendar?.isOpen())return
+    requestedAssignmentId=id;requestedFeedbackId=undefined;inboxSection='coach'
+    phase='inbox';practiceModule=null;notice='';coachWork=undefined;render();focus()
+    if(!inboxLoaded){inboxLoaded=true;void readPlans()}
+    void readCoach()
+   },jumpToWeek&&weekOrigin.startsWith('week-pick-result-')?weekOrigin:'')
    if(week&&jumpToWeek&&!keepWeek){
     jumpToWeek=false
     week.open=true

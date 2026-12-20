@@ -6912,3 +6912,7 @@ body .week-results .week-bars progress:last-child{--score-fill:var(--premium-lim
 body .player-week [data-drill-plan] button.secondary{width:100%;min-height:44px;white-space:normal;border-radius:13px;font-size:.92rem;color:var(--premium-lime);background:#0c213d;border:1px solid #5278a0;margin:3px 0}
 body .player-week .lab-week-goal select{appearance:none;-webkit-appearance:none;background-color:#081e39;background-image:linear-gradient(45deg,transparent 50%,#a6dbff 50%),linear-gradient(135deg,#a6dbff 50%,transparent 50%);background-position:right 16px center,right 10px center;background-size:6px 6px;background-repeat:no-repeat;padding-inline:12px 32px;min-height:44px;border:1px solid #547ba5;border-radius:12px;color:#f6fbff}
 .player-week .lab-week-goal>strong:first-child{font-size:1.1rem;letter-spacing:-.015em}
+
+body .player-week [data-drill-plan] .plan-assignment [data-plan-open]{display:flex;align-items:center;justify-content:space-between;gap:10px;text-align:left;overflow-wrap:anywhere;font-size:1rem;color:#fff;background:transparent;padding:4px 0;border:0;box-shadow:none;margin:0}
+.player-week .plan-assignment [data-plan-open] span:last-child{color:var(--premium-ice);font-size:1.45rem}
+.player-week [data-drill-plan] .plan-assignment>small:first-child{color:var(--premium-lime);font-weight:650}
