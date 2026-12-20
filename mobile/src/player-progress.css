@@ -55,3 +55,6 @@
 .player-progress-dialog .progress-journey>button{margin-top:0;width:100%}
 
 .player-progress-body .journey-source{border-top:1px solid var(--premium-line);padding-top:10px;margin-top:0;color:var(--premium-ice)}
+
+.progress-journey [data-week-receipt]:empty{display:none}
+.player-progress-dialog .progress-journey>button.secondary{width:100%;margin-top:8px}

@@ -1,3 +1,5 @@
+import {bindDrillSchedule} from './drill-schedule'
+import {weekAssignments} from './weekly-practice-plan'
 import type {SupabaseClient} from '@supabase/supabase-js'
 import {formatCalendarDay} from '../../lib/calendar-date'
 import {getPlayerAssignmentCheckIn} from '../../lib/coach-storage'
@@ -24,9 +26,10 @@ export function openPlayerProgress(client: SupabaseClient, owner: string, curren
   const body = dialog.querySelector<HTMLElement>('.player-progress-body')!
   const self = source<SelfAssessmentHistory>(), observations = source<CoachAssessment[]>(), practice = source<TrainingSession[]>(), work = source<TrainingCoachWork>()
   let disposed = false, context: ProgressContext | undefined, changesOpen = false, restoreFocus = ''
-  let child: ReturnType<typeof openLevelUp> | null = null, returnKey = ''
+  let scheduleBusy = false
+  let child: Pick<ReturnType<typeof openLevelUp>, 'isOpen' | 'dispose' | 'back'> | null = null, returnKey = ''
   const active = () => !disposed && current() && trigger.isConnected && dialog.isConnected
-  const actionable = () => active() && !child?.isOpen()
+  const actionable = () => active() && !scheduleBusy && !child?.isOpen()
   function dispose() {
     if (disposed) return
     disposed = true; child?.dispose(); child = null
@@ -72,6 +75,8 @@ export function openPlayerProgress(client: SupabaseClient, owner: string, curren
     const assignment = priority ? assessmentPractice(work.value, priority.assessment, priority.drill.id) : undefined
     const summary = practice.value ? savedPracticeWeek(practice.value) : null
     const highlights = developmentHighlights(self.value,practice.value ?? [],work.value,owner)
+    const assignedPlan = assignment && weekAssignments(work.value,new Date(),'9999-12-31').find(item=>item.id===assignment.id)
+    const canSchedule = priority && !work.failed && (!assignment || assignedPlan?.drill?.id === priority.drill.id)
     const timeline = highlights.length && ![self,practice,work,observations].some(source=>source.busy) ? `
       <section class="progress-journey" aria-label="Your development">
         <small class="player-progress-eyebrow">My Lab · Latest highlights</small>
@@ -81,7 +86,8 @@ export function openPlayerProgress(client: SupabaseClient, owner: string, curren
           <strong>${html(item.label)}</strong><span>${html(item.title)}</span>
           ${item.feedbackId?'<button type="button" class="secondary" data-progress-key="feedback" data-progress-feedback>View feedback</button>':''}
         </li>`).join('')}</ol>
-        ${priority?`<p class="journey-source">${priority.source === 'coach' ? html(assessmentContexts[priority.assessment.observation.context])+' · '+html(priority.assessment.coach) : 'From your self-assessment'}</p><button type="button" data-progress-key="goal" data-progress-goal>${assignment?'Open assignment':'Preview drill'} · ${html(priority.drill.title)}</button>`:''}
+        ${priority?`<p class="journey-source">${priority.source === 'coach' ? html(assessmentContexts[priority.assessment.observation.context])+' · '+html(priority.assessment.coach) : 'From your self-assessment'}</p><button type="button" data-progress-key="goal" data-progress-goal>${assignment?'Open assignment':'Preview drill'} · ${html(priority.drill.title)}</button>
+        ${canSchedule?`<button type="button" class="secondary" data-recap-book data-progress-key="schedule" aria-haspopup="dialog">Schedule practice</button><p data-week-receipt role="status"></p>`:''}`:''}
       </section>` : ''
     body.innerHTML = `<section class="player-progress-self" aria-label="Self-assessment">
       <small class="player-progress-eyebrow">Self-assessed TiQ</small>
@@ -137,6 +143,15 @@ export function openPlayerProgress(client: SupabaseClient, owner: string, curren
     body.querySelector<HTMLButtonElement>('[data-progress-self]')!.onclick = () => {if (!actionable()) return; if (self.failed) void readSelf(); else {dispose(); retake()}}
     body.querySelector('[data-progress-observations]')?.addEventListener('click', event => {if (actionable()) {(event.currentTarget as HTMLElement).focus({preventScroll: true}); void readObservations()}})
     body.querySelector('[data-progress-history-retry]')?.addEventListener('click', event => {if (actionable()) {(event.currentTarget as HTMLElement).focus({preventScroll: true}); void readPractice()}})
+    const journey = body.querySelector<HTMLElement>('.progress-journey')
+    if (journey && priority && canSchedule) {
+      bindDrillSchedule(client,owner,{
+        active:()=>active() && journey.isConnected,
+        blocked:()=>!actionable(),
+        busy:value=>{scheduleBusy=value}, calendar:value=>{child=value}
+      },journey,priority.drill.id,assignedPlan?.title ?? priority.drill.title,
+      assignedPlan?.drill?.target ?? priority.target,()=>{},assignedPlan?.id)
+    }
     const goal = body.querySelector<HTMLButtonElement>('[data-progress-goal]')
     if (goal) goal.onclick = () => {if (goal.isConnected) startPractice(goal,'priority')}
     const feedback = body.querySelector<HTMLButtonElement>('[data-progress-feedback]')
