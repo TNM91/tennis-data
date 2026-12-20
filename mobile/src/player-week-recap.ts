@@ -1,3 +1,5 @@
+import {practicePlan} from './weekly-practice-plan'
+import {tiqSkills} from '../../lib/tiq-assessment-skills'
 import {weeklyPracticePick,weeklyResultsHtml,practiceRetryTarget} from './drill-progress'
 import {readTakeaway} from './daily-focus'
 import {LEVEL_UP_CARDS} from '../../lib/level-up/level-up-cards'
@@ -9,7 +11,7 @@ import {loadCalendarSources} from './calendar-practices-data'
 import {requestPlayerPractices} from './player-practices-data'
 import {practiceRecord,scoredRounds} from './practice-insights'
 import {activeDayChallenge,weeklyDrill,matchPatterns,monthBests,periodTotals} from './player-performance'
-import {calendarWindow,localCalendarDate,shiftCalendarDay} from './calendar-data'
+import {calendarOccurrences,calendarWindow,localCalendarDate,shiftCalendarDay} from './calendar-data'
 import type {TrainingSession} from './level-up-data'
 import {html} from './match-details'
 import {loadPersonalMatches} from './personal-match-data'
@@ -23,8 +25,8 @@ import {exportCoachFile} from './native-coach-files'
 const label=(date:string)=>new Date(date+'T12:00:00Z').toLocaleDateString('en-US',{month:'short',day:'numeric',timeZone:'UTC'})
 
 // Keep the player's private practice results outside both sharing paths.
-async function teamWeek(client:SupabaseClient,owner:string,current:()=>boolean,start:string,today:string){
- const {practices}=await loadCalendarSources(client,owner,current,calendarWindow(today,'week'))
+async function teamWeek(client:SupabaseClient,owner:string,current:()=>boolean,start:string,today:string,calendar:Awaited<ReturnType<typeof loadCalendarSources>>){
+ const {practices}=calendar
  if(!practices)throw Error('Practice dates unavailable')
  const dates=practices.filter(p=>p.status!=='cancelled'&&p.date>=start&&p.date<=today)
  const scopes=new Map(dates.map(({scope})=>[JSON.stringify([scope.leagueName,scope.teamName,scope.flight]),scope]))
@@ -39,7 +41,7 @@ async function teamWeek(client:SupabaseClient,owner:string,current:()=>boolean,s
  return {marked:marked.length,attended:marked.filter(p=>p.mine.attended).length,record,partial:items.length<dates.length}
 }
 
-export function bindPlayerWeekRecap(dialog:HTMLElement,client:SupabaseClient,owner:string,active:()=>boolean,history:TrainingSession[],bindCards:(root:HTMLElement)=>void,bindSchedule:(root:HTMLElement,id:string,title:string,target:string)=>void,returnToResult=''){
+export function bindPlayerWeekRecap(dialog:HTMLElement,client:SupabaseClient,owner:string,active:()=>boolean,history:TrainingSession[],bindCards:(root:HTMLElement)=>void,bindSchedule:(root:HTMLElement,id:string,title:string,target:string,changed:()=>void)=>void,returnToResult=''){
  const fold=dialog.querySelector<HTMLDetailsElement>('[data-player-week]')
  const body=fold?.querySelector<HTMLElement>('[data-week-content]')
  if(!fold||!body)return
@@ -53,7 +55,8 @@ export function bindPlayerWeekRecap(dialog:HTMLElement,client:SupabaseClient,own
   const within=(date:string)=>date>=start&&date<=today
   const sessions=history.filter(row=>row.playerUserId===owner&&Date.parse(row.completedAt)<=now.getTime()&&within(localCalendarDate(new Date(row.completedAt))))
   const minutes=Math.round(sessions.reduce((sum,row)=>sum+row.elapsedSeconds,0)/60)
-  const practices=teamWeek(client,owner,current,start,today).catch(()=>null)
+  const calendar=loadCalendarSources(client,owner,current,calendarWindow(today,'week')).catch(()=>null)
+  const practices=calendar.then(data=>data&&teamWeek(client,owner,current,start,today,data)).catch(()=>null)
   const [log,tiq,work]=await Promise.all([
    loadPersonalMatches(client,owner,current).catch(()=>null),
    loadTiqAccount(client,owner,current).catch(()=>null),
@@ -136,14 +139,14 @@ export function bindPlayerWeekRecap(dialog:HTMLElement,client:SupabaseClient,own
     <button type="button" data-recap-book aria-haspopup="dialog">Schedule practice</button>
     <div data-week-receipt role="status"></div>
    </section>`:''}
+   <div class="lab-week-goal"><strong>Your training plan</strong><label>Weekly drill goal
+    <select aria-label="Weekly drill goal">${Array.from({length:7},(_,i)=>`<option value="${i+1}">${i+1} session${i?'s':''}</option>`).join('')}</select></label>
+    <progress aria-label="Drill sessions completed"></progress><small role="status"></small><div data-drill-plan>Checking dates…</div></div>
    ${weeklyResultsHtml(owner,sessions,history)}
    ${trainingCutoff<previousStart&&cutoff<previousStart&&log&&(prev.sessions||prev.matches||sessions.length||matches.length)?
     `<div class="recap-compare"><small>Last week · Same days · ${label(previousStart)} – ${label(previousEnd)}</small>
      <span>${prev.record} · ${prev.sessions} drill${prev.sessions===1?'':'s'} · ${prev.minutes} min</span>
      <strong>${diff===0?'Same training time':Math.abs(diff)+' min '+(diff>0?'more':'less')+' this week'}</strong></div>`:''}
-   <div class="lab-week-goal"><label>Weekly drill goal
-    <select aria-label="Weekly drill goal">${Array.from({length:7},(_,i)=>`<option value="${i+1}">${i+1} session${i?'s':''}</option>`).join('')}</select></label>
-    <progress aria-label="Drill sessions completed"></progress><small role="status"></small></div>
    <div class="week-team" role="status">Checking team practices…</div>
    ${limited||partial?'<p>Only the latest loaded records are counted.</p>':''}
    ${earned?'<strong>Court Star earned</strong>':''}
@@ -176,12 +179,12 @@ export function bindPlayerWeekRecap(dialog:HTMLElement,client:SupabaseClient,own
    </div>`:''}
    <div data-period-share></div>`
   bindCards(body)
-  if(next&&card)bindSchedule(body.querySelector<HTMLElement>('.week-next')!,card.id,card.title,next.target)
+  if(next&&card)bindSchedule(body.querySelector<HTMLElement>('.week-next')!,card.id,card.title,next.target,refreshDates)
   body.querySelectorAll<HTMLElement>('[data-retry-session]').forEach(root=>{
    const session=sessions.find(item=>item.id===root.dataset.retrySession)
    const focus=session&&practiceRetryTarget(session)
    const drill=focus&&LEVEL_UP_CARDS.find(item=>item.id===focus.cardId)
-   if(focus&&drill)bindSchedule(root,focus.cardId,drill.title,focus.target)
+   if(focus&&drill)bindSchedule(root,focus.cardId,drill.title,focus.target,refreshDates)
   })
   const goal=body.querySelector<HTMLElement>('.lab-week-goal')!
   const picker=goal.querySelector('select')!
@@ -189,11 +192,51 @@ export function bindPlayerWeekRecap(dialog:HTMLElement,client:SupabaseClient,own
   let target=''
   try{target=localStorage.getItem(key)??''}catch{/* Device storage may be unavailable. */}
   picker.value=/^[1-7]$/.test(target)?target:'2'
+  const plan=goal.querySelector<HTMLElement>('[data-drill-plan]')!
+  const suggestions=[next,weeklyDrill(null,undefined,null,latest?.answers,sessions),practice??weeklyPracticePick(owner,history,now),
+   ...tiqSkills.map(skill=>({id:skill.drill.id,target:skill.target}))]
+   .flatMap(item=>item?[{id:item.id,target:item.target}]:[])
+  const stamp=(date:string)=>new Date(date+'T12:00:00Z').toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric',timeZone:'UTC'})
+  let events:ReturnType<typeof calendarOccurrences>|undefined
+  const paintPlan=()=>{
+   if(!events)return
+   const time=new Date()
+   if(localCalendarDate(time)!==today){plan.textContent='Reopen My Week for today’s plan.';return}
+   const {booked,suggestions:dates,shortfall}=practicePlan(start,localCalendarDate(time),time.toTimeString().slice(0,5),Number(picker.value),
+    sessions.map(row=>localCalendarDate(new Date(row.completedAt))),events,suggestions)
+   plan.innerHTML=booked.map(item=>`<div><small>Scheduled · ${stamp(item.date)}${item.time?' · '+html(item.time.slice(0,5)):''}</small><strong>${html(item.title)}</strong></div>`).join('')+
+    dates.map(({date,drill})=>{
+     const card=LEVEL_UP_CARDS.find(c=>c.id===drill.id)!
+     return `<div data-plan-date="${date}"><small>${stamp(date)} · ${card.durationMinutes} min</small><strong>${html(card.title)}</strong>
+      <button type="button" class="secondary" data-recap-book aria-haspopup="dialog" aria-label="Schedule ${html(card.title)} on ${stamp(date)}">Schedule</button>
+      <div data-week-receipt role="status"></div></div>`
+    }).join('')+(shortfall?'<small>No more open days this week. Adjust your goal or choose a date in Calendar.</small>':'')
+   plan.querySelectorAll<HTMLElement>('[data-plan-date]').forEach((root,i)=>{
+    const drill=dates[i].drill
+    bindSchedule(root,drill.id,LEVEL_UP_CARDS.find(c=>c.id===drill.id)!.title,drill.target,refreshDates)
+   })
+  }
+  let revision=0
+  const refreshPlan=async(source:typeof calendar)=>{
+   const request=++revision
+   const data=await source
+   if(!current()||request!==revision||!plan.isConnected)return
+   if(!data){events=undefined;plan.textContent='Calendar unavailable. Reopen My Week to check dates.';return}
+   const restore=plan.contains(document.activeElement)
+   events=calendarOccurrences(data)
+   paintPlan()
+   if(restore)picker.focus({preventScroll:true})
+  }
+  void refreshPlan(calendar)
+  function refreshDates(){
+   if(current())void refreshPlan(loadCalendarSources(client,owner,current,calendarWindow(today,'week')).catch(()=>null))
+  }
   const paintGoal=(saved=true)=>{
    const aim=Number(picker.value),left=aim-sessions.length
    const bar=goal.querySelector('progress')!
    bar.max=aim;bar.value=Math.min(aim,sessions.length)
-   goal.querySelector('small')!.textContent=(left<=0?'Goal reached':left+' more session'+(left===1?'':'s')+' this week')+(saved?' · On this device':' · Couldn’t save goal')
+   paintPlan()
+   goal.querySelector('small')!.textContent=sessions.length+' of '+aim+' completed · '+(left<=0?'Goal reached':left+' more session'+(left===1?'':'s')+' this week')+(saved?'':' · Couldn’t save goal')
   }
   picker.onchange=()=>{
    if(!current())return

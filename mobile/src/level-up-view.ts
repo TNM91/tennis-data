@@ -301,7 +301,8 @@ export function openLevelUp(client:SupabaseClient,owner:string,current:()=>boole
   if(tacticsViewer?.isOpen()){tacticsViewer.dispose();return}if(replyEditor?.isOpen()){replyEditor.back();return}if(coachEditor?.isOpen()){coachEditor.back();return}if(practiceCalendar?.isOpen()){practiceCalendar.back();return}if(weekBusy){weekNotice='Wait for this request to finish before closing.';render();return}if(weekPending&&weekAttempted){weekLeaving=true;render();return}if(saving||checking){notice='Wait for this request to finish before closing.';render();return}if(phase==='session'){sessionScroll=dialog.scrollTop;sessionBodyScroll=dialog.querySelector('[data-court-body]')?.scrollTop??0;clock.pause();rest.pause();confirming=true;render();dialog.querySelector<HTMLElement>('[data-keep]')?.focus();return}returnToLaunch()
  }
  const accessCopy=()=>allowed===true?'Self-guided training saves privately to your account.':allowed===false?`${MEMBERSHIP_TIERS.player_plus.name} access is required to save self-guided training. You can still read the cards and your account history.`:accessError?'Account access could not be checked.':'Checking your player access…'
- const bindRecapSchedule=(root:HTMLElement,id:string,title:string,target:string)=>{
+ const bindRecapSchedule=(root:HTMLElement,id:string,title:string,target:string,refreshDates:()=>void)=>{
+  const date=root.dataset.planDate
   const button=root.querySelector<HTMLButtonElement>('[data-recap-book]')!
   const label=button.textContent!
   const status=root.querySelector<HTMLElement>('[data-week-receipt]')!
@@ -330,11 +331,12 @@ export function openLevelUp(client:SupabaseClient,owner:string,current:()=>boole
     if(!saved){
      status.textContent='Checking your calendar…'
      const from=localCalendarDate(),range={from,to:shiftCalendarDay(from,13)}
+     if(date&&date<from){show('Reopen My Week to update this date.');return}
      const data=await calendarRequest(client,owner,present,range)
      if(!present()||button.getClientRects().length===0)return
      if(data.practiceFocusVersion!==calendarPracticeFocusVersion)throw Error()
      const existing=readCalendar(data,owner,range).personal
-      .filter(row=>row.date>=from&&row.date<=range.to&&(!row.time||new Date(row.date+'T'+row.time).getTime()>=Date.now())&&!row.recurrenceRule&&row.kind==='practice'&&row.practiceCompletion?.state!=='completed'&&row.practiceFocus?.cardId===id&&row.practiceFocus.target===target)
+      .filter(row=>(!date||row.date===date)&&row.date>=from&&row.date<=range.to&&(!row.time||new Date(row.date+'T'+row.time).getTime()>=Date.now())&&!row.recurrenceRule&&row.kind==='practice'&&row.practiceCompletion?.state!=='completed'&&row.practiceFocus?.cardId===id&&row.practiceFocus.target===target)
       .sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time))[0]
      if(existing)saved=assignmentPracticeReceipt(existing,id)
     }
@@ -344,10 +346,12 @@ export function openLevelUp(client:SupabaseClient,owner:string,current:()=>boole
       onPracticeClose:(changed,message,removed)=>{
        if(removed||message&&!changed)saved=null
        finish(removed?'Practice removed.':message)
+       if(changed||removed)refreshDates()
       }})
     }else{
      practiceCalendar=openCalendar(client,owner,active,button,{practiceTitle:title,practiceFocus,onPracticeSaved:remember,
-      onClose:changed=>finish(changed&&!saved?'Practice added to Calendar.':'')})
+      ...(date?{practiceSeed:{date,time:'',location:''}}:{}),
+      onClose:changed=>{finish(changed&&!saved?'Practice added to Calendar.':'');if(changed)refreshDates()}})
     }
    }catch{if(present())show('Could not check Calendar. Try again.')}
    finally{weekDateBusy=false;button.disabled=false;if(status.textContent==='Checking your calendar…')show()}
