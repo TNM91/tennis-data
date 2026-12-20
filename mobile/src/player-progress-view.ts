@@ -89,8 +89,8 @@ export function openPlayerProgress(client: SupabaseClient, owner: string, curren
           ${item.practiceId && challenge ? challenge.markup : ''}
           ${item.feedbackId?'<button type="button" class="secondary" data-progress-key="feedback" data-progress-feedback>View feedback</button>':''}
         </li>`).join('')}</ol>
-        ${priority?`<p class="journey-source">${priority.source === 'coach' ? html(assessmentContexts[priority.assessment.observation.context])+' · '+html(priority.assessment.coach) : 'From your self-assessment'}</p><button type="button" data-progress-key="goal" data-progress-goal>${assignment?'Open assignment':'Preview drill'} · ${html(priority.drill.title)}</button>
-        ${canSchedule?`<button type="button" class="secondary" data-recap-book data-progress-key="schedule" aria-haspopup="dialog">Schedule practice</button><p data-week-receipt role="status"></p>`:''}`:''}
+        ${priority && (assignment || challenge?.cardId !== priority.drill.id || !challenge.focus)?`<div data-assessment-goal><p class="journey-source">${priority.source === 'coach' ? html(assessmentContexts[priority.assessment.observation.context])+' · '+html(priority.assessment.coach) : 'From your self-assessment'}</p><button type="button" data-progress-key="goal" data-progress-goal>${assignment?'Open assignment':'Preview drill'} · ${html(priority.drill.title)}</button>
+        ${canSchedule?`<button type="button" class="secondary" data-recap-book data-progress-key="schedule" aria-haspopup="dialog">Schedule practice</button><p data-week-receipt role="status"></p>`:''}</div>`:''}
       </section>` : ''
     body.innerHTML = `<section class="player-progress-self" aria-label="Self-assessment">
       <small class="player-progress-eyebrow">Self-assessed TiQ</small>
@@ -147,13 +147,21 @@ export function openPlayerProgress(client: SupabaseClient, owner: string, curren
     body.querySelector('[data-progress-observations]')?.addEventListener('click', event => {if (actionable()) {(event.currentTarget as HTMLElement).focus({preventScroll: true}); void readObservations()}})
     body.querySelector('[data-progress-history-retry]')?.addEventListener('click', event => {if (actionable()) {(event.currentTarget as HTMLElement).focus({preventScroll: true}); void readPractice()}})
     const journey = body.querySelector<HTMLElement>('.progress-journey')
-    if (journey && priority && canSchedule) {
-      bindDrillSchedule(client,owner,{
+    if (journey) {
+      const host = {
         active:()=>active() && journey.isConnected,
         blocked:()=>!actionable(),
-        busy:value=>{scheduleBusy=value}, calendar:value=>{child=value}
-      },journey,priority.drill.id,assignedPlan?.title ?? priority.drill.title,
-      assignedPlan?.drill?.target ?? priority.target,()=>{},assignedPlan?.id)
+        busy:(value:boolean)=>{scheduleBusy=value}, calendar:(value:typeof child)=>{child=value}
+      }
+      const goalPanel=journey.querySelector<HTMLElement>('[data-assessment-goal]')
+      if (goalPanel && priority && canSchedule) {
+        bindDrillSchedule(client,owner,host,goalPanel,priority.drill.id,assignedPlan?.title ?? priority.drill.title,
+          assignedPlan?.drill?.target ?? priority.target,()=>{},assignedPlan?.id)
+      }
+      const challengePanel=journey.querySelector<HTMLElement>('.journey-challenge')
+      if (challengePanel && challenge?.focus) {
+        bindDrillSchedule(client,owner,host,challengePanel,challenge.cardId,challenge.title,challenge.focus.target,()=>{})
+      }
     }
     const retry = body.querySelector<HTMLButtonElement>('[data-progress-challenge]')
     if (retry && challenge) retry.onclick = () => {

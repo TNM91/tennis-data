@@ -1,3 +1,4 @@
+import {weekTarget} from './week-dates'
 import {getWeeklyLevelUpPlanWeekStart} from '../../lib/level-up/weekly-plan'
 import {readScorecardPractice} from '../../lib/level-up/scorecard-practice'
 import {goalChoices,practiceGoals,type GoalChoice} from './practice-goal'
@@ -106,12 +107,18 @@ export function timelineChallenge(owner:string,rows:TrainingSession[],saved:Trai
  if(saved.playerUserId!==owner)return null
  const card=LEVEL_UP_CARDS.find(item=>item.id===drillHistoryKey(saved))
  if(!card?.playbook)return null
- const result=savedDrillChallenge([saved,...rows.filter(row=>row.id!==saved.id)],card,practiceGoals(owner).get(saved.id))
+ const goal=practiceGoals(owner).get(saved.id)
+ const result=savedDrillChallenge([saved,...rows.filter(row=>row.id!==saved.id)],card,goal)
  if(!result)return null
  const {latest,prior,met,direction,version,advance}=result
  const delta=prior?latest.clean-prior.clean:0
  const comparison=prior?(delta===0?'Same total':Math.abs(delta)+(delta>0?' more':' fewer')+' on target')+' · previously '+prior.clean+'/'+prior.attempts:''
  const label=advance?'Add pressure':version==='pressure'?'Repeat pressure drill':'Build control'
+ const pressure=version==='pressure'
+ const retry=goal==='retry'||goal==='close'
+ const original=retry?practiceRetryTarget(saved):null
+ // Retries start in control mode, without the previous pressure marker.
+ const focus=original&&original.target!==weekTarget(card.id,true)?.target?original:weekTarget(card.id,pressure)
  const markup=`<div class="journey-challenge" role="group" aria-label="Your next challenge">
    <small>${html(latest.label)} · ${html(trainingContextLabel(saved.context))}</small>
    <div><b>${latest.clean}/${latest.attempts}</b> ${html(card.playbook.countLabel.toLowerCase())}</div>
@@ -119,8 +126,9 @@ export function timelineChallenge(owner:string,rows:TrainingSession[],saved:Trai
    <strong>${met>=2?'Benchmark met · '+met+' rounds at 7/10 or better':'Aim for 7/10 in two rounds'}</strong>
    <p>${html(direction)}</p>
    <button type="button" class="secondary" data-progress-key="challenge" data-progress-challenge>${label}</button>
+   ${focus?`<button type="button" class="secondary" data-recap-book aria-haspopup="dialog" data-progress-key="schedule-challenge">${retry?'Schedule retry':pressure?'Schedule pressure drill':'Schedule drill'}</button><p data-week-receipt role="status"></p>`:''}
  </div>`
- return {cardId:card.id,pressure:version==='pressure',markup}
+ return {cardId:card.id,title:card.title,pressure,focus,markup}
 }
 
 export function practiceRecommendationHtml(rows:TrainingSession[],card:LevelUpCard,goal?:GoalChoice){

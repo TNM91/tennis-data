@@ -1,3 +1,4 @@
+import {weekTarget} from '../../mobile/src/week-dates'
 import {practiceGoals,recordPracticeGoal} from '../../mobile/src/practice-goal'
 import {monthlyGoal,clearMonthlyGoal,goalDrill} from '../../mobile/src/monthly-goal'
 import {comparisonWindow,recapPeriods} from '../../mobile/src/season-recap'
@@ -227,6 +228,9 @@ it('keeps personal target feedback per account and session, separately from meas
   expect(result).toContain('Benchmark met')
   expect(result).not.toContain('Add pressure')
   expect(result).toContain('Keep the same target')
+  const pressure=row('one','pressure',['8','8','7'])
+  const saved={...pressure,playerUserId:'player',note:'Practice target: '+weekTarget(card.id,true)!.target+'\n\n'+pressure.note}
+  expect(timelineChallenge('player',[saved],saved)).toMatchObject({pressure:false,focus:weekTarget(card.id,false)})
   expect(recordPracticeGoal('player','one','close')).toBe(true)
   expect(practiceGoals('player').size).toBe(0)
   expect(recordPracticeGoal('player','one','unknown')).toBe(false)
