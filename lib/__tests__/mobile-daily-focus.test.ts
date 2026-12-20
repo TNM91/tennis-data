@@ -1,3 +1,4 @@
+import {leaveBy} from '../../mobile/src/match-prep'
 import {describe,it,expect} from 'vitest'
 import {courtPriorities} from '../../mobile/src/team-match-readiness'
 import {dailyActivities,dailyFocus} from '../../mobile/src/daily-focus'
@@ -23,4 +24,14 @@ describe('daily tennis focus',()=>{
   expect(rows.map(r=>r.detail)).toEqual(['1 open','Double booked','Double booked','Players in'])
   expect(rows[3].label).toBe('Singles 1')
  })
+})
+
+it('plans in venue time, including midnight and daylight saving changes',()=>{
+ const start={date:'2030-06-09',time:'18:00',timeZone:'America/Chicago'}
+ expect(leaveBy(start,25,20)).toContain('5:15 PM')
+ expect(leaveBy({...start,time:'00:15'},30,15)).toContain('Jun 8')
+ expect(leaveBy({...start,date:'2026-03-08',time:'03:15'},30,0)).toContain('1:45 AM')
+ expect(leaveBy({...start,time:''},15,20)).toBe('')
+ expect(leaveBy({...start,timeZone:'bad'},15,20)).toBe('')
+ expect(leaveBy(start,-1,20)).toBe('')
 })

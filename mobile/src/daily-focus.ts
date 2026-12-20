@@ -1,3 +1,4 @@
+import {mountMatchPrep} from './match-prep'
 import {scheduleSummary,type ScheduleWarning} from './calendar-planner'
 import {eventCalendarStart} from '../../lib/calendar-date'
 import {highlightDateDetails} from './lab-calendar'
@@ -76,7 +77,9 @@ export function mountDailyFocus(host:HTMLElement,owner:string,active:()=>boolean
  </div><div class="daily-copy" aria-live="polite"><small></small><strong></strong><span></span><p></p></div>
  <div class="daily-actions"><button type="button" class="secondary" hidden>View match</button><button type="button" class="secondary"></button></div>
  <aside class="daily-warning" hidden><b></b><div></div><button type="button" class="secondary">Review event</button></aside>
+ <details class="match-prep" hidden></details>
  <div data-daily-notice role="status"></div>`
+ const prep=mountMatchPrep(host.querySelector<HTMLDetailsElement>('.match-prep')!,owner,active)
  const controls=host.querySelector<HTMLElement>('.daily-switch')!
  const [previous,next]=Array.from(controls.querySelectorAll('button'))
  const [view,button]=Array.from(host.querySelectorAll<HTMLButtonElement>('.daily-actions button'))
@@ -128,6 +131,7 @@ export function mountDailyFocus(host:HTMLElement,owner:string,active:()=>boolean
   context.textContent=item?highlightDateDetails(item,new Date()):goal
   context.hidden=!context.textContent
   host.querySelector('p')!.textContent=cue
+  prep(match)
   view.hidden=!match
   view.onclick=()=>{if(active()&&view.isConnected&&match)openMatch?.(view,match)}
   button.textContent=match?'Warm up':planned?'Start planned drill':'Open drill'

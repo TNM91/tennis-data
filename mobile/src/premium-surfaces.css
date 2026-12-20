@@ -6820,3 +6820,17 @@ body .lab-today .daily-switch button.secondary{padding:0;margin:0;width:44px;hei
 .daily-focus .daily-warning{border-top:1px solid #6482a65e;padding-top:10px;display:grid;gap:6px;color:#d6e8fb;font-size:.875rem;line-height:1.4}
 .daily-focus .daily-warning b{color:#ffcf87}
 body .lab-today .daily-warning button.secondary{width:100%;margin:0;min-height:44px;border:1px solid #51729b;border-radius:14px;background:#102544;color:#e9f5ff;font-size:.875rem}
+
+body[data-screen=lab] .daily-focus details.match-prep{border-top:1px solid #6482a65e;min-width:0}
+.daily-focus .match-prep summary{cursor:pointer;color:#edf6ff;font-weight:700;min-height:44px}
+.daily-focus .match-prep summary b{float:right;color:var(--premium-lime);font-variant-numeric:tabular-nums}
+.match-prep .prep-time{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,110px),1fr));align-items:end;gap:10px}
+.match-prep .prep-time label,.match-prep .prep-step{margin:0;padding:0;min-width:0;display:grid;gap:6px;color:#d8eaff;font-size:.86rem;line-height:1.35}
+body .daily-focus .match-prep .prep-time :is(select,input){box-sizing:border-box;width:100%;min-width:0;min-height:44px;margin:0;background-color:#091d37;color:white;border:1px solid #4f7099;border-radius:12px;font-size:1rem;padding:8px}
+.match-prep output{display:block;color:var(--premium-ice);font-size:.9rem;font-weight:650;padding:10px 0}
+.match-prep label.prep-step{grid-template-columns:24px minmax(0,1fr);align-items:center;min-height:46px;padding:6px 0;border-top:1px solid #6583aa44;cursor:pointer}
+body .daily-focus .match-prep input[type=checkbox]{appearance:auto;width:21px;height:21px;min-height:0;min-width:0;margin:0;padding:0;accent-color:var(--premium-lime)}
+.match-prep .prep-note{color:#b4cee9;font-size:.78rem;margin-top:6px}
+
+body .daily-focus .match-prep .prep-time :is(select,input){appearance:none;height:2.5rem;line-height:1.2}
+body .daily-focus .match-prep .prep-time select{padding-right:24px;background-image:linear-gradient(45deg,transparent 50%,#a6dbff 50%),linear-gradient(135deg,#a6dbff 50%,transparent 50%);background-position:right 14px center,right 9px center;background-size:5px 5px;background-repeat:no-repeat}
