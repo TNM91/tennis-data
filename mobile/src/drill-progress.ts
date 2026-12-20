@@ -1,3 +1,4 @@
+import {readScorecardPractice} from '../../lib/level-up/scorecard-practice'
 import {goalChoices,practiceGoals,type GoalChoice} from './practice-goal'
 import {LEVEL_UP_CARDS} from '../../lib/level-up/level-up-cards'
 import type {LevelUpCard} from '../../lib/level-up/level-up-types'
@@ -119,6 +120,13 @@ function previousComparable(rows:TrainingSession[],card:LevelUpCard,latest:NonNu
   .find(result=>result?.version===latest.version&&result.counts.every((value,i)=>(value===null)===(latest.counts[i]===null)))
 }
 
+export function practiceRetryTarget(row:TrainingSession){
+ const first=row.note.split('\n\n',1)[0]
+ if(!first.startsWith('Practice target: '))return null
+ try{return readScorecardPractice({cardId:drillHistoryKey(row),target:first.slice('Practice target: '.length)})}
+ catch{return null}
+}
+
 export function weeklyResultsHtml(owner:string,sessions:TrainingSession[]){
  const goals=practiceGoals(owner)
  const rows=sessions.filter(row=>row.playerUserId===owner).sort((a,b)=>Date.parse(b.completedAt)-Date.parse(a.completedAt))
@@ -135,6 +143,7 @@ export function weeklyResultsHtml(owner:string,sessions:TrainingSession[]){
   const step=result&&drillStep(card,result)
   const change=previous&&result?result.clean-previous.clean:null
   const retry=goal==='retry'||goal==='close'
+  const schedule=retry&&practiceRetryTarget(row)
   const pressure=!retry&&(step?.advance||result?.version==='pressure')
   const direction=retry?(goal==='retry'?'Slow down and reset between reps. ':'Keep the same target for another round. ')+card.cue:step?.direction??card.cue
   const delta=change===null?'':change===0?'Same total':Math.abs(change)+(change>0?' more':' fewer')
@@ -149,6 +158,10 @@ export function weeklyResultsHtml(owner:string,sessions:TrainingSession[]){
    ${goal?`<div class="week-personal">Personal target · ${goalChoices[goal]}</div>`:''}
    <p>${html(direction)}</p>
    <button type="button" class="secondary" data-progress-control="week-pick-result-${html(id)}" data-card="${html(id)}" data-history-version="${pressure?'pressure':'control'}">${pressure&&step?.advance?'Add pressure':'Repeat drill'}</button>
+   ${schedule?`<div class="result-retry" data-retry-session="${html(row.id)}">
+    <button type="button" class="secondary" data-recap-book aria-haspopup="dialog">Schedule retry</button>
+    <div data-week-receipt role="status"></div>
+   </div>`:''}
   </li>`}]
  })
  if(!cards.length)return ''

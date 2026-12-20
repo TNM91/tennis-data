@@ -1,4 +1,4 @@
-import {weeklyResultsHtml} from './drill-progress'
+import {weeklyResultsHtml,practiceRetryTarget} from './drill-progress'
 import {readTakeaway} from './daily-focus'
 import {LEVEL_UP_CARDS} from '../../lib/level-up/level-up-cards'
 import {medalCelebration,playerMedals} from './player-medals'
@@ -130,7 +130,7 @@ export function bindPlayerWeekRecap(dialog:HTMLElement,client:SupabaseClient,own
     <p>${html(next.target)}</p>
     <span>This drill · ${limited&&!next.completed?'No sessions in loaded history':(limited?'At least ':'')+next.completed+' session'+(next.completed===1?'':'s')+' this week'}</span>
     <button type="button" data-progress-control="week-pick-next" data-card="${html(card.id)}">${next.completed?'Repeat drill':'Open drill'}</button>
-    <button type="button" data-week-schedule aria-haspopup="dialog">Schedule practice</button>
+    <button type="button" data-recap-book aria-haspopup="dialog">Schedule practice</button>
     <div data-week-receipt role="status"></div>
    </section>`:''}
    ${weeklyResultsHtml(owner,sessions)}
@@ -173,7 +173,13 @@ export function bindPlayerWeekRecap(dialog:HTMLElement,client:SupabaseClient,own
    </div>`:''}
    <div data-period-share></div>`
   bindCards(body)
-  if(next&&card)bindSchedule(body,card.id,card.title,next.target)
+  if(next&&card)bindSchedule(body.querySelector<HTMLElement>('.week-next')!,card.id,card.title,next.target)
+  body.querySelectorAll<HTMLElement>('[data-retry-session]').forEach(root=>{
+   const session=sessions.find(item=>item.id===root.dataset.retrySession)
+   const focus=session&&practiceRetryTarget(session)
+   const drill=focus&&LEVEL_UP_CARDS.find(item=>item.id===focus.cardId)
+   if(focus&&drill)bindSchedule(root,focus.cardId,drill.title,focus.target)
+  })
   const goal=body.querySelector<HTMLElement>('.lab-week-goal')!
   const picker=goal.querySelector('select')!
   const key='tiq:weekly-drills:'+owner

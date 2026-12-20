@@ -110,7 +110,8 @@ let historyReads=0
 if(new URL(location.href).searchParams.has('drill-recommendation')){
  const card=LEVEL_UP_CARDS.find(item=>item.id==='serve-target-call')!
  for(const [index,note] of ['R1 7/10; R2 8/10; R3 6/10. Total 21/30.','R1 5/10; R2 7/10; R3 6/10. Total 18/30.'].entries()){
-  const saved=freezeTrainingSave(card,4,'Build control · Serves on target: '+note,'alone','ready',600,
+  const target=new URL(location.href).searchParams.has('weekly-retry')&&index===0?'Practice target: Call the wide target before each serve.\n\n':''
+  const saved=freezeTrainingSave(card,4,target+'Build control · Serves on target: '+note,'alone','ready',600,
    'level-up-11111111-1111-4111-8111-00000000000'+index,new Date(Date.now()-index*86_400_000).toISOString(),identitySlug)
   sessions.push({...saved,playerUserId:navigationOwner,sessionJson:{cardId:card.id}})
  }

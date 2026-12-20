@@ -302,12 +302,13 @@ export function openLevelUp(client:SupabaseClient,owner:string,current:()=>boole
  }
  const accessCopy=()=>allowed===true?'Self-guided training saves privately to your account.':allowed===false?`${MEMBERSHIP_TIERS.player_plus.name} access is required to save self-guided training. You can still read the cards and your account history.`:accessError?'Account access could not be checked.':'Checking your player access…'
  const bindRecapSchedule=(root:HTMLElement,id:string,title:string,target:string)=>{
-  const button=root.querySelector<HTMLButtonElement>('[data-week-schedule]')!
+  const button=root.querySelector<HTMLButtonElement>('[data-recap-book]')!
+  const label=button.textContent!
   const status=root.querySelector<HTMLElement>('[data-week-receipt]')!
   const present=()=>active()&&phase==='progress'&&button.isConnected&&dialog.contains(button)
   let saved:AssignmentPracticeReceipt|null=null
   const show=(message='')=>{
-   button.textContent=saved?'Review practice':'Schedule practice'
+   button.textContent=saved?'Review practice':label
    status.textContent=message||(saved?[formatWeekdayDate(saved.date),formatCaptainPracticeTimeRange(saved.time)||'All day',saved.location].filter(Boolean).join(' · '):'')
   }
   const remember=(item:import('../../lib/player-calendar-items').PlayerCalendarItem)=>{

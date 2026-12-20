@@ -10,7 +10,7 @@ import {expect,it} from 'vitest'
 import {LEVEL_UP_CARDS} from '../level-up/level-up-cards'
 import type {TrainingSession} from '../../mobile/src/level-up-data'
 import {drillSessionNote,newDrillPractice} from '../../mobile/src/drill-playbook'
-import {weeklyResultsHtml,practicePulseHtml,practiceRecommendationHtml,drillHistoryKey,drillHistoryChoices,selectDrillHistory,readDrillEvidence,recentDrillResults,drillHistoryControlsHtml,drillComparisonHtml} from '../../mobile/src/drill-progress'
+import {practiceRetryTarget,weeklyResultsHtml,practicePulseHtml,practiceRecommendationHtml,drillHistoryKey,drillHistoryChoices,selectDrillHistory,readDrillEvidence,recentDrillResults,drillHistoryControlsHtml,drillComparisonHtml} from '../../mobile/src/drill-progress'
 import {trainingHistoryHtml} from '../../mobile/src/level-up-view'
 it('suggests reachable monthly goals and records one medal per account and month',()=>{
  const saved=new Map<string,string>()
@@ -253,5 +253,21 @@ it('keeps self-reported goals separate from measured weekly results and holds pr
   const manual=weeklyResultsHtml('owner',[row('one','control',[],{note:'Private note'})])
   expect(manual).toContain('Personal target')
   expect(manual).not.toContain('Private note')
+ }finally{vi.unstubAllGlobals()}
+})
+
+it('schedules only a supported original target without private results or notes',()=>{
+ const saved=row('one','control',[],{note:'Practice target: Aim deep.\n\nPrivate result'})
+ expect(practiceRetryTarget(saved)).toEqual({cardId:card.id,target:'Aim deep.'})
+ for(const note of ['Private note','Practice target: ','Practice target: Aim deep.\nPrivate note','Practice target: '+'a'.repeat(161)]){
+  expect(practiceRetryTarget({...saved,note})).toBeNull()
+ }
+ expect(practiceRetryTarget({...saved,cardId:'retired-drill'})).toBeNull()
+ vi.stubGlobal('localStorage',{getItem:()=>JSON.stringify([['one','close']])})
+ try{
+  const output=weeklyResultsHtml('owner',[saved])
+  expect(output).toContain('Schedule retry')
+  expect(output).not.toContain('Private result')
+  expect(weeklyResultsHtml('owner',[{...saved,note:'Private result'}])).not.toContain('Schedule retry')
  }finally{vi.unstubAllGlobals()}
 })

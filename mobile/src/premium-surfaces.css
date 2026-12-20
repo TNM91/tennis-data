@@ -6849,9 +6849,9 @@ body .player-week .week-next button{width:100%;min-width:0;white-space:normal;mi
 .player-week .recap-form [data-form-drill][hidden]{display:none}
 .player-week .recap-form div[data-form-drill]:not([hidden]){display:grid;gap:8px}
 
-body .player-week .week-next button[data-week-schedule]{background:#142f51;color:#eaf5ff;border-color:#567ba6;font-size:.92rem}
-.week-next [data-week-receipt]{font-size:.85rem;color:var(--premium-ice);line-height:1.4}
-.week-next [data-week-receipt]:empty{display:none}
+body .player-week .week-next button[data-recap-book],body .player-week .week-results button.secondary[data-recap-book]{background:#142f51;color:#eaf5ff;border-color:#567ba6;font-size:.92rem}
+.player-week [data-week-receipt]{font-size:.85rem;color:var(--premium-ice);line-height:1.4}
+.player-week [data-week-receipt]:empty{display:none}
 
 .training-progress-screen .goal-check{display:grid;gap:9px;margin:14px 0;padding-top:12px;border-top:1px solid #6482a65e;color:#edf6ff;font-size:.94rem}
 .goal-check [role=group]{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
@@ -6876,3 +6876,5 @@ body .week-results .week-bars progress:last-child{--score-fill:var(--premium-lim
 .week-results .week-bars progress::-webkit-progress-bar{background:#324861}
 .week-results .week-bars progress::-webkit-progress-value{background:var(--score-fill);border-radius:4px}
 .week-results .week-bars progress::-moz-progress-bar{background:var(--score-fill)}
+
+.player-week .result-retry [data-week-receipt]:not(:empty){margin-top:8px}

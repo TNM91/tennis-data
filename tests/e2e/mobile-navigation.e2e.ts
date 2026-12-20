@@ -15195,7 +15195,7 @@ for(const width of [320,390])test('Personal weekly recap previews only selected 
   Object.defineProperty(navigator,'canShare',{configurable:true,value:()=>true})
   Object.defineProperty(navigator,'share',{configurable:true,value:async(data:ShareData)=>{shares.push(data)}})
  })
- await page.goto(origin+'/?training-inbox-review=1&training-assignment-feedback=1&drill-recommendation=1&tiq-account=1'+(width===320?'&large=1':''))
+ await page.goto(origin+'/?training-inbox-review=1&training-assignment-feedback=1&drill-recommendation=1&weekly-retry=1&tiq-account=1'+(width===320?'&large=1':''))
  await page.evaluate(owner=>{
   const {personalMatchFixture}=window as unknown as typeof import('../fixtures/mobile-personal-matches')
   const original=window.fetch
@@ -15247,7 +15247,22 @@ for(const width of [320,390])test('Personal weekly recap previews only selected 
  await expect(results).toContainText('18/30 → 21/30')
  await expect(results).toContainText('3 more')
  if(width===390)await expect(results).toContainText('Personal target · Not yet')
- await expect(results.locator('button')).toHaveText(width===390?'Repeat drill':'Add pressure')
+ await expect(results.locator('[data-card]')).toHaveText(width===390?'Repeat drill':'Add pressure')
+ const retry=results.locator('[data-recap-book]')
+ if(width===390){
+  await retry.click()
+  const editor=page.locator('.native-calendar-screen')
+  await expect(editor.getByLabel('Title',{exact:true})).toHaveValue('Serve Target Call')
+  await expect(editor).toContainText('Call the wide target before each serve.')
+  await expect(editor).not.toContainText('Total 21/30')
+  await editor.locator('[name=date]').fill('2026-11-08')
+  await editor.locator('[name=time]').fill('10:00')
+  await editor.getByRole('button',{name:'Review practice',exact:true}).click()
+  await editor.getByRole('button',{name:'Save private practice',exact:true}).click()
+  await expect(retry).toHaveText('Review practice')
+  await expect(results.locator('[data-week-receipt]')).toContainText('10:00 AM')
+  await expect(pick.locator('[data-recap-book]')).toHaveText('Schedule practice')
+ }else await expect(retry).toHaveCount(0)
  await results.screenshot({path:info.outputPath('my-week-results-'+width+'.png')})
  await results.locator('summary').click()
  await pick.screenshot({path:info.outputPath('my-week-focus-'+width+'.png')})
@@ -15331,7 +15346,7 @@ for(const width of [320,390])test('Personal weekly recap previews only selected 
  await expect.poll(()=>page.evaluate(()=>(window as unknown as {shares:ShareData[]}).shares.at(-1)?.text)).toEqual(await preview.textContent())
  await recap.getByRole('button',{name:'This week'}).click()
  await expect(preview).not.toContainText('TiQ')
- const book=pick.locator('[data-week-schedule]')
+ const book=pick.locator('[data-recap-book]')
  const calendar=page.locator('.native-calendar-screen')
  const title=width===390?'Return Depth Lane':'Wall Rally Rhythm'
  const target=await pick.locator('p').last().innerText()
@@ -15368,10 +15383,16 @@ for(const width of [320,390])test('Personal weekly recap previews only selected 
  await expect(monthlyGoal).toHaveValue('4')
  await recap.getByRole('button',{name:'This week'}).click()
  await results.locator('summary').click()
- await results.locator('button').click()
+ await results.locator('[data-card]').click()
  await expect(page.getByRole('heading',{name:'Serve Target Call',exact:true})).toBeVisible()
  await page.locator('[data-progress-back]').click()
  await expect(results).toHaveAttribute('open','')
+ if(width===390){
+  await retry.click()
+  await expect(calendar.locator('[name=time]')).toHaveValue('10:00')
+  await calendar.locator('[data-cal-cancel]').click()
+  await expect(retry).toBeFocused()
+ }
 })
 
 for(const width of [320,390])test('Weekly challenge keeps coach work and Court Star together at '+width,async({page},info)=>{
