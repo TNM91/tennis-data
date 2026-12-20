@@ -102,6 +102,9 @@ for(const width of [320,390])for(const [batch,skills] of [tiqSkills.slice(0,2),t
  await page.locator('[data-app-destination="calendar"]').click()
  const calendar=page.getByRole('dialog',{name:'Your calendar',exact:true})
  const firstTitle=LEVEL_UP_CARDS.find(card=>card.id===skills[0].drill.id)!.title
+ const first=calendar.locator('[data-cal-event]').filter({has:page.getByText(firstTitle,{exact:true})})
+ await expect(first).toHaveAccessibleDescription(/Same start time/)
+ await expect(first).not.toHaveAccessibleName(new RegExp(skills[1].drill.title))
  await calendar.getByRole('button',{name:new RegExp(firstTitle)}).first().click()
  await calendar.getByRole('button',{name:'Open practice drill',exact:true}).click()
  await expect(training.getByRole('heading',{name:firstTitle,exact:true})).toBeVisible()
