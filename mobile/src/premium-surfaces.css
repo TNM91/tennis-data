@@ -6858,3 +6858,21 @@ body .player-week .week-next button[data-week-schedule]{background:#142f51;color
 body .training-progress-screen .goal-check button{margin:0;min-width:0;width:100%;padding:8px 3px;min-height:46px;background:#102849;color:#eaf5ff;border:1px solid #55779a;border-radius:14px;font-size:.85rem;font-weight:700;white-space:normal}
 body .training-progress-screen .goal-check button[aria-pressed=true]{border-color:var(--premium-lime);color:#0c2035;background:var(--premium-lime)}
 .goal-check small{font-size:.8rem;color:#bbd6ee;line-height:1.4}
+
+.player-week .week-results{min-width:0;border:0;border-block:1px solid #385577;border-radius:0;background:transparent;box-shadow:none;margin:14px 0;padding:0;overflow-wrap:anywhere}
+.week-results ul{list-style:none;margin:0;padding:0}
+.week-results li{display:grid;gap:6px;padding:15px 0}
+.week-results li+li{border-top:1px solid #385577}
+.week-results small,.week-results p{color:#bed5ed;font-size:.85rem;line-height:1.4;margin:0}
+.week-results strong{color:white;font-size:1.05rem}
+.week-results .week-score{display:flex;align-items:center;flex-wrap:wrap;gap:4px 12px;font-variant-numeric:tabular-nums}
+.week-results .week-score b{font-size:1.24rem;color:white}
+.week-results .week-score span,.week-results .week-personal{color:var(--premium-ice);font-size:.88rem;font-weight:650}
+body .player-week .week-results button.secondary{min-height:46px;margin:6px 0 0;width:100%;min-width:0;white-space:normal;border-radius:14px;background:#102849;color:var(--premium-lime);border:1px solid #55779a}
+
+.week-results .week-bars{display:grid;gap:5px;margin:4px 0}
+body .week-results .week-bars progress{appearance:none;height:6px;width:100%;border:0;border-radius:4px;overflow:hidden;margin:0;background:#324861;--score-fill:#88b7e2}
+body .week-results .week-bars progress:last-child{--score-fill:var(--premium-lime)}
+.week-results .week-bars progress::-webkit-progress-bar{background:#324861}
+.week-results .week-bars progress::-webkit-progress-value{background:var(--score-fill);border-radius:4px}
+.week-results .week-bars progress::-moz-progress-bar{background:var(--score-fill)}

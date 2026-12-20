@@ -10,7 +10,7 @@ import {expect,it} from 'vitest'
 import {LEVEL_UP_CARDS} from '../level-up/level-up-cards'
 import type {TrainingSession} from '../../mobile/src/level-up-data'
 import {drillSessionNote,newDrillPractice} from '../../mobile/src/drill-playbook'
-import {practicePulseHtml,practiceRecommendationHtml,drillHistoryKey,drillHistoryChoices,selectDrillHistory,readDrillEvidence,recentDrillResults,drillHistoryControlsHtml,drillComparisonHtml} from '../../mobile/src/drill-progress'
+import {weeklyResultsHtml,practicePulseHtml,practiceRecommendationHtml,drillHistoryKey,drillHistoryChoices,selectDrillHistory,readDrillEvidence,recentDrillResults,drillHistoryControlsHtml,drillComparisonHtml} from '../../mobile/src/drill-progress'
 import {trainingHistoryHtml} from '../../mobile/src/level-up-view'
 it('suggests reachable monthly goals and records one medal per account and month',()=>{
  const saved=new Map<string,string>()
@@ -230,5 +230,28 @@ it('keeps personal target feedback per account and session, separately from meas
   expect(recordPracticeGoal('player','one','close')).toBe(true)
   expect(practiceGoals('player').size).toBe(0)
   expect(recordPracticeGoal('player','one','unknown')).toBe(false)
+ }finally{vi.unstubAllGlobals()}
+})
+
+it('compares only the same player, version, setting and recorded rounds this week',()=>{
+ const session=(day:number,extra:Partial<TrainingSession>={})=>row(String(day),'control',['6','6','6'],{completedAt:new Date(2026,10,day,12).toISOString(),...extra})
+ const latest=session(7)
+ const other=[session(6,{playerUserId:'other'}),session(5,{context:'alone'}),session(4,{note:row('p','pressure',['5','5','5']).note}),session(3,{note:row('r','control',['2','','3']).note})]
+ expect(weeklyResultsHtml('owner',[...other,latest])).not.toContain('→')
+ expect(weeklyResultsHtml('owner',[...other,latest,session(1,{note:row('s','control',['7','7','7']).note})])).toContain('21/30 → 18/30')
+ expect(weeklyResultsHtml('owner',[session(1,{note:'No counts'})])).toBe('')
+ expect(weeklyResultsHtml('other',[latest])).toBe('')
+})
+it('keeps self-reported goals separate from measured weekly results and holds pressure',()=>{
+ vi.stubGlobal('localStorage',{getItem:()=>JSON.stringify([['one','retry']])})
+ try{
+  const output=weeklyResultsHtml('owner',[row('one','control',['9','8','7'])])
+  expect(output).toContain('24/30')
+  expect(output).toContain('Personal target · Not yet')
+  expect(output).toContain('data-history-version="control"')
+  expect(output).not.toContain('Add pressure')
+  const manual=weeklyResultsHtml('owner',[row('one','control',[],{note:'Private note'})])
+  expect(manual).toContain('Personal target')
+  expect(manual).not.toContain('Private note')
  }finally{vi.unstubAllGlobals()}
 })

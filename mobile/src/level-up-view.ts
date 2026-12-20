@@ -977,7 +977,7 @@ export function openLevelUp(client:SupabaseClient,owner:string,current:()=>boole
   if(phase==='progress'&&history){
    const week=dialog.querySelector<HTMLDetailsElement>('[data-player-week]')
    if(week&&keepWeek)week.replaceWith(keepWeek)
-   else bindPlayerWeekRecap(dialog,client,owner,active,history,bindCards,bindRecapSchedule)
+   else bindPlayerWeekRecap(dialog,client,owner,active,history,bindCards,bindRecapSchedule,jumpToWeek&&weekOrigin.startsWith('week-pick-result-')?weekOrigin:'')
    if(week&&jumpToWeek&&!keepWeek){
     jumpToWeek=false
     week.open=true
@@ -1156,7 +1156,7 @@ export function openLevelUp(client:SupabaseClient,owner:string,current:()=>boole
    if(phase==='progress')render()
   })
   dialog.querySelector<HTMLButtonElement>('[data-progress-back]')?.addEventListener('click',()=>{
-   if(weekOrigin==='week-pick-form'||weekOrigin==='week-pick-next')jumpToWeek=true
+   if(weekOrigin==='week-pick-form'||weekOrigin==='week-pick-next'||weekOrigin.startsWith('week-pick-result-'))jumpToWeek=true
    phase='progress';notice='';render()
    const action=dialog.querySelector<HTMLButtonElement>(weekOrigin?`[data-progress-control="${weekOrigin}"]`:'.training-history-action')
    if(!action){focus();return}

@@ -1,4 +1,4 @@
-import type {GoalChoice} from './practice-goal'
+import {goalChoices,practiceGoals,type GoalChoice} from './practice-goal'
 import {LEVEL_UP_CARDS} from '../../lib/level-up/level-up-cards'
 import type {LevelUpCard} from '../../lib/level-up/level-up-types'
 import type {TrainingSession} from './level-up-data'
@@ -119,6 +119,44 @@ function previousComparable(rows:TrainingSession[],card:LevelUpCard,latest:NonNu
   .find(result=>result?.version===latest.version&&result.counts.every((value,i)=>(value===null)===(latest.counts[i]===null)))
 }
 
+export function weeklyResultsHtml(owner:string,sessions:TrainingSession[]){
+ const goals=practiceGoals(owner)
+ const rows=sessions.filter(row=>row.playerUserId===owner).sort((a,b)=>Date.parse(b.completedAt)-Date.parse(a.completedAt))
+ const seen=new Set<string>()
+ const cards=rows.flatMap(row=>{
+  const id=drillHistoryKey(row)
+  if(seen.has(id))return []
+  const card=LEVEL_UP_CARDS.find(item=>item.id===id)
+  if(!card)return []
+  const result=readDrillEvidence(card,row),goal=goals.get(row.id)
+  if(!result&&!goal)return []
+  seen.add(id)
+  const previous=result&&previousComparable([row,...rows],card,result)
+  const step=result&&drillStep(card,result)
+  const change=previous&&result?result.clean-previous.clean:null
+  const retry=goal==='retry'||goal==='close'
+  const pressure=!retry&&(step?.advance||result?.version==='pressure')
+  const direction=retry?(goal==='retry'?'Slow down and reset between reps. ':'Keep the same target for another round. ')+card.cue:step?.direction??card.cue
+  const delta=change===null?'':change===0?'Same total':Math.abs(change)+(change>0?' more':' fewer')
+  const day=new Date(row.completedAt).toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric'})
+  return [{priority:retry?0:change!==null&&change<0?1:2,markup:`<li>
+   <strong>${html(card.title)}</strong>
+   <small>${html(day)} · ${html(trainingContextLabel(row.context))}${result?' · '+html(result.label):''}</small>
+   ${result?`<div class="week-score"><b>${previous?previous.clean+'/'+previous.attempts+' → ':''}${result.clean}/${result.attempts}</b>
+    ${delta?`<span>${delta}</span>`:''}</div>
+    ${previous?`<div class="week-bars" aria-hidden="true"><progress max="100" value="${previous.percent}"></progress><progress max="100" value="${result.percent}"></progress></div>`:''}
+    <small>${html(card.playbook!.countLabel)}${previous?' · Same rounds and setting':''}${result.recorded<result.rounds?' · Partial session':''}</small>`:''}
+   ${goal?`<div class="week-personal">Personal target · ${goalChoices[goal]}</div>`:''}
+   <p>${html(direction)}</p>
+   <button type="button" class="secondary" data-progress-control="week-pick-result-${html(id)}" data-card="${html(id)}" data-history-version="${pressure?'pressure':'control'}">${pressure&&step?.advance?'Add pressure':'Repeat drill'}</button>
+  </li>`}]
+ })
+ if(!cards.length)return ''
+ return `<details class="week-results"><summary>Drill results · ${cards.length}</summary>
+  <small>Private · Latest results this week</small>
+  <ul role="list">${cards.sort((a,b)=>a.priority-b.priority).map(item=>item.markup).join('')}</ul></details>`
+}
+
 export function practicePulseHtml(history:TrainingSession[],now=new Date()){
  const days=Array.from({length:7},(_,i)=>new Date(now.getFullYear(),now.getMonth(),now.getDate()-6+i))
  const rows=history.filter(row=>Date.parse(row.completedAt)>=days[0].getTime()&&Date.parse(row.completedAt)<=now.getTime())
@@ -136,7 +174,9 @@ export function practicePulseHtml(history:TrainingSession[],now=new Date()){
   seen.add(card.id)
   const step=drillStep(card,result)
   if(!step)continue
-  const action=`<button type="button" class="secondary" data-progress-control="pulse-drill" data-card="${html(card.id)}" data-history-version="${step.advance?'pressure':result.version}">${step.advance?'Add pressure':'Repeat'} · ${html(card.title)}</button>`
+  const goal=practiceGoals(row.playerUserId).get(row.id)
+  const retry=goal==='retry'||goal==='close'
+  const action=`<button type="button" class="secondary" data-progress-control="pulse-drill" data-card="${html(card.id)}" data-history-version="${retry?'control':step.advance?'pressure':result.version}">${step.advance&&!retry?'Add pressure':'Repeat'} · ${html(card.title)}</button>`
   const prior=previousComparable([row,...history],card,result)
   if(!pick)pick=action
   if(!prior)continue

@@ -1,3 +1,4 @@
+import {weeklyResultsHtml} from './drill-progress'
 import {readTakeaway} from './daily-focus'
 import {LEVEL_UP_CARDS} from '../../lib/level-up/level-up-cards'
 import {medalCelebration,playerMedals} from './player-medals'
@@ -38,7 +39,7 @@ async function teamWeek(client:SupabaseClient,owner:string,current:()=>boolean,s
  return {marked:marked.length,attended:marked.filter(p=>p.mine.attended).length,record,partial:items.length<dates.length}
 }
 
-export function bindPlayerWeekRecap(dialog:HTMLElement,client:SupabaseClient,owner:string,active:()=>boolean,history:TrainingSession[],bindCards:(root:HTMLElement)=>void,bindSchedule:(root:HTMLElement,id:string,title:string,target:string)=>void){
+export function bindPlayerWeekRecap(dialog:HTMLElement,client:SupabaseClient,owner:string,active:()=>boolean,history:TrainingSession[],bindCards:(root:HTMLElement)=>void,bindSchedule:(root:HTMLElement,id:string,title:string,target:string)=>void,returnToResult=''){
  const fold=dialog.querySelector<HTMLDetailsElement>('[data-player-week]')
  const body=fold?.querySelector<HTMLElement>('[data-week-content]')
  if(!fold||!body)return
@@ -132,6 +133,7 @@ export function bindPlayerWeekRecap(dialog:HTMLElement,client:SupabaseClient,own
     <button type="button" data-week-schedule aria-haspopup="dialog">Schedule practice</button>
     <div data-week-receipt role="status"></div>
    </section>`:''}
+   ${weeklyResultsHtml(owner,sessions)}
    ${trainingCutoff<previousStart&&cutoff<previousStart&&log&&(prev.sessions||prev.matches||sessions.length||matches.length)?
     `<div class="recap-compare"><small>Last week · Same days · ${label(previousStart)} – ${label(previousEnd)}</small>
      <span>${prev.record} · ${prev.sessions} drill${prev.sessions===1?'':'s'} · ${prev.minutes} min</span>
@@ -170,7 +172,7 @@ export function bindPlayerWeekRecap(dialog:HTMLElement,client:SupabaseClient,own
     ${suggestion?`<div data-form-drill><p>${html(suggestion.reason)}</p><button type="button" data-progress-control="week-pick-form" data-card="${html(suggestion.id)}">Try ${html(suggestion.title)}</button></div>`:''}
    </div>`:''}
    <div data-period-share></div>`
-  if(suggestion||card)bindCards(body)
+  bindCards(body)
   if(next&&card)bindSchedule(body,card.id,card.title,next.target)
   const goal=body.querySelector<HTMLElement>('.lab-week-goal')!
   const picker=goal.querySelector('select')!
@@ -360,5 +362,16 @@ export function bindPlayerWeekRecap(dialog:HTMLElement,client:SupabaseClient,own
   }
   tabs.forEach((tab,i)=>tab.onclick=()=>{if(tab.getAttribute('aria-pressed')!=='true')period(i===1)})
   period(false)
+  if(returnToResult&&fold.open){
+   const results=body.querySelector<HTMLDetailsElement>('.week-results')
+   const origin=Array.from(results?.querySelectorAll<HTMLButtonElement>('button')??[]).find(button=>button.dataset.progressControl===returnToResult)
+   if(results&&origin){
+    results.open=true
+    if(dialog.contains(document.activeElement)&&!body.contains(document.activeElement)){
+     origin.focus({preventScroll:true})
+     origin.scrollIntoView({block:'nearest'})
+    }
+   }
+  }
  }
 }
