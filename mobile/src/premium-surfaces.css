@@ -5996,7 +5996,13 @@ body[data-screen] .app-court-backdrop{opacity:.14}
 .lab-practice-start p:empty { display:none; }
 .lab-practice-start button[data-lab-start] { background:var(--premium-lime);color:#06182b;min-height:48px;margin:0;font-weight:750; }
 
-.training-progress-screen .practice-recap { margin:14px 0;overflow-wrap:anywhere; }
+.training-dialog.training-progress-screen .practice-recap { margin:14px 0;overflow-wrap:anywhere;padding:16px;border:1px solid var(--premium-line);border-radius:20px;background:radial-gradient(ellipse at top left,#163967,transparent 68%),#081b34; }
+.practice-recap .recap-comparison { display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:5px 10px;padding:10px 0;border-block:1px solid var(--premium-line);color:var(--premium-copy);font-size:.875rem;font-variant-numeric:tabular-nums; }
+.practice-recap .recap-comparison b { color:var(--premium-ice); }
+.practice-recap .recap-comparison[data-gain=true] b { color:var(--premium-lime); }
+.practice-recap .recap-comparison span+span { flex-basis:100%; }
+.practice-recap .practice-next .recap-next-title { margin:14px 0 0;font-size:1rem;color:var(--premium-white); }
+.practice-recap .recap-baseline { color:var(--premium-copy); }
 .training-progress-screen .practice-recap h2 { font-size:1.25rem;letter-spacing:-.02em;margin:6px 0; }
 .training-progress-screen .practice-recap>.practice-next { margin:10px 0 0;padding:12px 0 0;border:0;border-top:1px solid var(--premium-line);border-radius:0;background:transparent;box-shadow:none; }
 .practice-recap .recap-goal { margin:8px 0;color:var(--premium-copy);font-size:.875rem; }

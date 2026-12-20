@@ -130,6 +130,12 @@ it('compares matching rounds across the same player, drill, context and version'
  row('different','control',['7','7',''],earlier),row('prior','control',['4','','8'],earlier)]
  const markup=practiceRecommendationHtml(saved,card)
  expect(markup).toContain('3 more on target · previously 12/20')
+ const recap=practiceRecommendationHtml(saved,card,undefined,true)
+ expect(recap).toContain('Last time · 12/20')
+ expect(recap).toContain('Round 1 improved from 4/10 to 7/10.')
+ expect(practiceRecommendationHtml(saved.slice(0,-1),card,undefined,true)).toContain('Repeat these rounds')
+ expect(practiceRecommendationHtml([row('new','control',['1','','8']),...saved.slice(1)],card,undefined,true)).toContain('3 fewer on target')
+ expect(practiceRecommendationHtml([row('new','control',['4','','8']),...saved.slice(1)],card,undefined,true)).toContain('Same total')
  expect(markup).toContain('Not logged')
  expect(markup).toContain('Add pressure')
  expect(practiceRecommendationHtml(saved.slice(0,-1),card)).not.toContain('previously')

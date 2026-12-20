@@ -132,7 +132,22 @@ export function timelineChallenge(owner:string,rows:TrainingSession[],saved:Trai
  return {cardId:card.id,title:card.title,pressure,focus,markup}
 }
 
-export function practiceRecommendationHtml(rows:TrainingSession[],card:LevelUpCard,goal?:GoalChoice){
+function sessionComparison(latest:DrillCounts,prior?:DrillCounts){
+ if(!prior)return '<p class="recap-baseline">Repeat these rounds in the same setting and mode to compare scores.</p>'
+ const change=latest.clean-prior.clean
+ const delta=change===0?'Same total':Math.abs(change)+(change>0?' more':' fewer')+' on target'
+ const gains=latest.counts.flatMap((n,i)=>{
+  const before=prior.counts[i]
+  return n!==null&&before!==null&&n>before?[{round:i+1,before,n}]:[]
+ }).sort((a,b)=>(b.n-b.before)-(a.n-a.before))
+ const best=gains[0]
+ return `<div class="recap-comparison" data-gain="${change>0}">
+   <b>${delta}</b><span>Last time · ${prior.clean}/${prior.attempts}</span>
+   ${best?`<span>Round ${best.round} improved from ${best.before}/10 to ${best.n}/10.</span>`:''}
+ </div>`
+}
+
+export function practiceRecommendationHtml(rows:TrainingSession[],card:LevelUpCard,goal?:GoalChoice,recap=false){
  const result=savedDrillChallenge(rows,card,goal)
  if(!result||!card.playbook)return ''
  const current=rows[0],{latest,prior,met,advance,direction,version}=result
@@ -141,9 +156,10 @@ export function practiceRecommendationHtml(rows:TrainingSession[],card:LevelUpCa
  return `<section class="practice-next" aria-label="Next practice">
   <small>${html(latest.label)} · ${html(trainingContextLabel(current.context))}</small>
   <strong>${latest.clean} / ${latest.attempts} <span>${html(card.playbook.countLabel.toLowerCase())}</span></strong>
-  ${comparison?`<p class="practice-change">${comparison}</p>`:''}
+  ${recap?sessionComparison(latest,prior):comparison?`<p class="practice-change">${comparison}</p>`:''}
   <div class="practice-splits">${latest.counts.map((n,i)=>`<div><span>Round ${i+1}</span><b>${n===null?'—':n+'/10'}</b>${n===null?'<small>Not logged</small>':`<meter min="0" max="10" value="${n}" aria-label="Round ${i+1}">${n}/10</meter>`}</div>`).join('')}</div>
   <strong class="practice-benchmark">${met>=2?'Benchmark met · '+met+' rounds at 7/10 or better':'Aim for 7/10 in two rounds'}</strong>
+  ${recap?`<h3 class="recap-next-title">Next drill · ${version==='pressure'?'Pressure':'Control'}</h3>`:''}
   <p>${html(direction)}</p>
   <button type="button" class="training-history-action" data-progress-control="next-drill" data-card="${html(card.id)}" data-history-version="${version}">${advance?'Add pressure':'Practice this drill again'}</button>
  </section>`
