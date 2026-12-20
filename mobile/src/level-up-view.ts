@@ -987,6 +987,12 @@ export function openLevelUp(client:SupabaseClient,owner:string,current:()=>boole
   })
   if(phase==='progress'&&history){
    bindDrillTrend(dialog)
+   const trendBooking=dialog.querySelector<HTMLElement>('[data-trend-book]')
+   const trendCard=LEVEL_UP_CARDS.find(card=>card.id===historyCardId)
+   if(trendCard&&trendBooking?.dataset.trendBook)bindRecapSchedule(trendBooking,trendCard.id,trendCard.title,trendBooking.dataset.trendBook,()=>{
+    weekDates=undefined
+    if(weekOpen)void refreshDates()
+   })
    const booking=dialog.querySelector<HTMLElement>('.practice-recap [data-follow-up]')
    const saved=featuredPractice()
    const drill=saved&&LEVEL_UP_CARDS.find(card=>card.id===drillHistoryKey(saved))

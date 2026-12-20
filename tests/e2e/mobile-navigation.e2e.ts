@@ -15184,7 +15184,13 @@ for(const width of [320,390])test('Drill chart reviews full sessions and persona
  await chart.evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}))
  expect(await progress.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true)
  await chart.screenshot({path:info.outputPath('trend-'+width+'.png'),scale:'css'})
+ await chart.locator('summary').click()
+ const review=chart.locator('[data-round-review]:visible')
+ await expect(review.locator('meter')).toHaveCount(3)
+ const total=()=>review.locator('meter').evaluateAll(nodes=>nodes.reduce((sum,node)=>sum+Number(node.getAttribute('value')),0))
+ expect(await total()).toBe(21)
  await prev.click()
+ expect(await total()).toBe(18)
  await expect(score).toContainText('18/30')
  await expect(score).toContainText('4 fewer on target')
  await chart.locator('circle').first().click()
@@ -15192,8 +15198,19 @@ for(const width of [320,390])test('Drill chart reviews full sessions and persona
  await expect(prev).toHaveAttribute('aria-disabled','true')
  await next.press('Enter')
  await expect(score).toContainText('18/30')
+ await chart.screenshot({path:info.outputPath('trend-review-'+width+'.png'),scale:'css'})
+ expect(await progress.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true)
  await filter.selectOption('')
  await expect(chart).toHaveCount(0)
+ await filter.selectOption('serve-target-call')
+ await chart.locator('summary').click()
+ if(width===320){
+  await chart.getByRole('button',{name:'Repeat drill'}).click()
+  await expect(progress.getByRole('heading',{name:'Serve Target Call',level:2})).toBeVisible()
+ }else{
+  await chart.getByRole('button',{name:'Schedule drill'}).click()
+  await expect(page.locator('.native-calendar-screen').getByLabel('Title',{exact:true})).toHaveValue('Serve Target Call')
+ }
 })
 
 for(const width of [320,390])test('Training progress reopens the latest practice recap at '+width+'px',async({page},info)=>{

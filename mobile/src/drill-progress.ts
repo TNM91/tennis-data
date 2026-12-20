@@ -50,7 +50,7 @@ function matchingDrillResults(rows:TrainingSession[],card:LevelUpCard){
 export function recentDrillResults(rows:TrainingSession[],card:LevelUpCard){
  return matchingDrillResults(rows,card).slice(0,3)
 }
-function drillTrendHtml(results:ReturnType<typeof matchingDrillResults>,limited:boolean){
+function drillTrendHtml(card:LevelUpCard,results:ReturnType<typeof matchingDrillResults>,limited:boolean){
  const full=results.filter(({result})=>result.recorded===result.rounds)
  if(!full.length)return ''
  const best=full.reduce((a,b)=>a.result.clean>=b.result.clean?a:b)
@@ -59,7 +59,26 @@ function drillTrendHtml(results:ReturnType<typeof matchingDrillResults>,limited:
  const stamp=(row:TrainingSession)=>full.some(item=>item.row!==row&&localCalendarDate(new Date(item.row.completedAt))===localCalendarDate(new Date(row.completedAt)))
   ?date(row)+' · '+new Date(row.completedAt).toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'}):date(row)
  const record=`<div class="drill-best"><span>${limited?'Best in loaded history':'Personal best'}</span><strong>${best.result.clean}/${best.result.attempts}</strong><span>${html(stamp(best.row))}</span></div>`
- if(full.length===1)return `<div class="drill-curve">${record}<p>Log another full session in this setting and mode to see your trend.</p></div>`
+ const shown=full.slice(0,8).reverse()
+ const version=full[0].result.version
+ const focus=weekTarget(card.id,version==='pressure')
+ const review=`<details class="drill-review"><summary>Session details</summary>
+  <div aria-live="polite" aria-atomic="true">${shown.map(({row,result},i)=>{
+   const blocks=row.note.split('\n\n')
+   const target=blocks[0].startsWith('Practice target: ')?blocks.shift():null
+   const note=blocks.slice(1).join('\n\n').trim()
+   const reps=result.attempts/result.rounds
+   return `<div data-round-review ${i===shown.length-1?'':'hidden'}>
+    <strong>${html(stamp(row))} · ${html(card.playbook!.countLabel)}</strong>
+    ${result.counts.map((count,j)=>`<div class="drill-split"><span>Round ${j+1}</span><meter min="0" max="${reps}" value="${count}" aria-hidden="true"></meter><b>${count}/${reps}</b></div>`).join('')}
+    ${target?`<p>${html(target)}</p>`:''}
+    ${note?`<strong>Your note</strong><p class="training-note">${html(note)}</p>`:''}
+   </div>`
+  }).join('')}</div>
+  <button type="button" class="secondary" data-card="${html(card.id)}" data-history-version="${version}">Repeat drill</button>
+  ${focus?`<div data-trend-book="${html(focus.target)}"><button type="button" class="secondary" data-recap-book aria-haspopup="dialog">Schedule drill</button><p role="status" data-week-receipt></p></div>`:''}
+ </details>`
+ if(full.length===1)return `<div class="drill-curve">${record}<p>Log another full session in this setting and mode to see your trend.</p>${review}</div>`
  const points=full.slice(0,8).reverse().map(({row,result},i,all)=>({
   x:8+284*i/(all.length-1),y:98-88*result.clean/result.attempts,row,result,
  }))
@@ -85,6 +104,7 @@ function drillTrendHtml(results:ReturnType<typeof matchingDrillResults>,limited:
    }).join('')}</div>
    <button type="button" class="secondary" data-step="1" aria-label="Next session" aria-disabled="true">›</button>
   </div>
+  ${review}
  </div>`
 }
 
@@ -93,13 +113,16 @@ export function bindDrillTrend(host:HTMLElement){
  if(!chart)return
  const dots=chart.querySelectorAll('[data-trend-dot]')
  const sessions=chart.querySelectorAll<HTMLElement>('[data-trend-session]')
+ const reviews=chart.querySelectorAll<HTMLElement>('[data-round-review]')
  const steps=chart.querySelectorAll<HTMLButtonElement>('button[data-step]')
  let index=sessions.length-1
  const select=(next:number)=>{
   if(!chart.isConnected||next<0||next>=sessions.length||next===index)return
+  reviews[index].hidden=true
   sessions[index].hidden=true
   dots[index].classList.remove('current')
   index=next
+  reviews[index].hidden=false
   sessions[index].hidden=false
   dots[index].classList.add('current')
   steps.forEach(button=>button.setAttribute('aria-disabled',String(index+Number(button.dataset.step)<0||index+Number(button.dataset.step)>=sessions.length)))
@@ -129,7 +152,7 @@ export function drillComparisonHtml(rows:TrainingSession[],selected:string){
  return `<section class="training-drill-comparison" aria-label="Recent round results">
   <h2>Recent round results</h2>
   ${results.length?`<p>${html(results[0].result.label)} · ${html(trainingContextLabel(results[0].row.context))}</p>
-   ${drillTrendHtml(results,rows.length>=80)}
+   ${drillTrendHtml(card,results,rows.length>=80)}
    <ol role="list">${results.slice(0,3).map(({row,result},index)=>`<li>
     <div class="training-round-result-head"><strong>${result.clean} / ${result.attempts} ${html(card.playbook!.countLabel.toLowerCase())}</strong><span>${result.percent}%</span></div>
     <svg class="training-round-result-track" viewBox="0 0 100 6" preserveAspectRatio="none" aria-hidden="true" focusable="false"><rect width="100" height="6" rx="3"/><rect class="training-round-result-fill" width="${result.percent}" height="6" rx="3"/></svg>

@@ -1608,6 +1608,16 @@ dialog.roster-player-dialog:has(>[data-roster-player]) {
 .drill-curve circle.current{fill:var(--premium-lime);stroke:#102c54;stroke-width:2;r:7px}
 .drill-axis{display:flex;justify-content:space-between;gap:6px;flex-wrap:wrap}
 .drill-inspect{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;align-items:center;gap:4px;text-align:center;border-top:1px solid var(--premium-line);margin-top:12px;padding-top:12px}
+.drill-curve .drill-review{margin-top:12px;border-top:1px solid var(--premium-line);font-size:.875rem}
+.drill-review summary{padding:12px 0 4px;min-height:44px;color:#91d9ff;cursor:pointer;font-weight:700}
+.drill-review [data-round-review]>strong{display:block;margin:10px 0 6px}
+.drill-review .drill-split{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:center;min-height:32px}
+.drill-split meter{width:100%;min-width:0;height:12px}
+.drill-split meter::-webkit-meter-bar{background:#253f60;border:0}
+.drill-split meter::-webkit-meter-optimum-value{background:#85ceff;border-radius:8px}
+.drill-review .training-note{white-space:pre-wrap}
+.drill-curve .drill-review button.secondary{margin:10px 0 0;width:100%;min-width:0;font-size:.875rem;min-height:44px}
+.drill-review [data-week-receipt]:empty{display:none}
 .drill-inspect [hidden]{display:none}
 .drill-inspect strong,.drill-inspect span{display:block}
 .drill-inspect strong{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:center;gap:2px 8px;color:white;font-size:1rem;margin:3px 0}
