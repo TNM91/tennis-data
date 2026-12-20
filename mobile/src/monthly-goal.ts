@@ -2,7 +2,8 @@ import {localCalendarDate} from './calendar-data'
 import type {TrainingSession} from './level-up-data'
 import {medalHtml} from './practice-awards'
 import {LEVEL_UP_CARDS} from '../../lib/level-up/level-up-cards'
-import {drillHistoryKey,readDrillEvidence,drillStep} from './drill-progress'
+import {practiceGoals} from './practice-goal'
+import {drillHistoryKey,readDrillEvidence,savedDrillChallenge} from './drill-progress'
 import {html} from './match-details'
 
 export const monthlyMedal={id:'monthly',tier:'Monthly',name:'Court Champion'} as const
@@ -80,8 +81,8 @@ export function goalDrill({owner,history,now}:State){
  const last=latest&&LEVEL_UP_CARDS.find(card=>card.id===drillHistoryKey(latest))
  const card=last??LEVEL_UP_CARDS.find(item=>item.id==='wall-rally-rhythm')!
  const evidence=last&&readDrillEvidence(last,latest)
- const step=evidence&&drillStep(card,evidence)
- const pressure=Boolean(step?.advance||evidence?.version==='pressure')
+ const step=evidence&&savedDrillChallenge([latest,...history],card,practiceGoals(owner).get(latest.id))
+ const pressure=(step?.version??evidence?.version)==='pressure'
  return {cardId:card.id,title:card.title,pressure,cue:step?.advance?'You hit 7/10 or better in two rounds. Try adding pressure.':step?.direction??card.cue}
 }
 export type GoalDrill=ReturnType<typeof goalDrill>

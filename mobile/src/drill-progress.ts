@@ -172,26 +172,53 @@ const targets = new Map<string,[string,string]>([
  ['doubles-return-first-move',['Call the lane and recover together after the return.','If you covered the next ball together, vary serve pace but keep the same receiver.']],
 ])
 
-export function drillStep(card:LevelUpCard,latest:NonNullable<ReturnType<typeof readDrillEvidence>>){
+function recentForm(current:TrainingSession,history:TrainingSession[],card:LevelUpCard,latest:DrillCounts){
+ if(latest.recorded!==latest.rounds)return null
+ const scores=[latest],seen=new Set([current.id])
+ const earlier=history.filter(row=>Date.parse(row.completedAt)<Date.parse(current.completedAt)&&drillHistoryKey(row)===card.id)
+  .sort((a,b)=>Date.parse(b.completedAt)-Date.parse(a.completedAt))
+ for(const row of earlier){
+  if(seen.has(row.id))continue
+  const score=comparableCounts(row,current,card,latest)
+  if(!score)continue
+  seen.add(row.id)
+  scores.push(score)
+  if(scores.length===3)break
+ }
+ if(scores.length<3)return null
+ const passes=scores.filter(score=>qualifyingRounds(score)>=2).length
+ const weak=latest.counts.findIndex((_,i)=>scores.every(score=>Number(score.counts[i])<7))
+ return {passes,weak,totals:scores.reverse().map(score=>score.clean)}
+}
+
+const qualifyingRounds=(score:DrillCounts)=>score.counts.filter(n=>n!==null&&n>=7).length
+export function drillStep(card:LevelUpCard,latest:DrillCounts,current:TrainingSession,history:TrainingSession[]){
  const cues=targets.get(card.id)
  if(!cues||latest.attempts!==10*latest.recorded)return null
- const met=latest.counts.filter(n=>n!==null&&n>=7).length
- const advance=met>=2&&latest.version==='control'
- const direction=advance?cues[1]:met>=2?'Repeat at the same pace and aim to match or beat this total.':cues[0]
- return {met,advance,direction}
+ const met=qualifyingRounds(latest)
+ const form=recentForm(current,history,card,latest)
+ const advance=met>=2&&latest.version==='control'&&(!form||form.passes>=2)
+ const reset=latest.version==='pressure'&&form?.passes===0
+ const pressure=advance||(latest.version==='pressure'&&!reset)
+ const focus=form&&form.weak>=0?'Aim for 7/10 in round '+(form.weak+1)+'. ':''
+ const direction=advance?cues[1]:
+  reset?'Return to control for one session. '+focus+cues[0]:
+  met>=2&&latest.version==='control'?'Hit 7/10 in two rounds again before adding pressure. '+cues[0]:
+  met>=2?'Repeat at the same pace and aim to match or beat this total.':focus+cues[0]
+ return {met,advance,direction,form,reset,pressure}
 }
 
 export function savedDrillChallenge(rows:TrainingSession[],card:LevelUpCard,goal?:GoalChoice){
  if(!card.playbook)return null
  const current=rows[0],latest=current&&readDrillEvidence(card,current)
- const step=latest&&drillStep(card,latest)
+ const step=latest&&drillStep(card,latest,current,rows)
  if(!latest||!step)return null
  const retry=goal==='close'||goal==='retry'
  const advance=step.advance&&!retry
  const direction=retry?(goal==='retry'?'Slow down and reset between reps. ':'Keep the same target for one more round. ')+card.cue:step.direction
  const prior=previousComparable(rows,card,latest)
- const version=advance?'pressure':retry?'control':latest.version
- return {latest,prior,met:step.met,advance,direction,version}
+ const version=!retry&&step.pressure?'pressure':'control'
+ return {latest,prior,met:step.met,advance,direction,version,form:step.form,reset:step.reset&&!retry}
 }
 
 function followUpFocus(saved:TrainingSession,pressure:boolean,retry:boolean){
@@ -257,8 +284,9 @@ export function practiceRecommendationHtml(rows:TrainingSession[],card:LevelUpCa
   <div class="practice-splits">${latest.counts.map((n,i)=>`<div><span>Round ${i+1}</span><b>${n===null?'—':n+'/10'}</b>${n===null?'<small>Not logged</small>':`<meter min="0" max="10" value="${n}" aria-label="Round ${i+1}">${n}/10</meter>`}</div>`).join('')}</div>
   <strong class="practice-benchmark">${met>=2?'Benchmark met · '+met+' rounds at 7/10 or better':'Aim for 7/10 in two rounds'}</strong>
   ${recap?`<h3 class="recap-next-title">Next drill · ${version==='pressure'?'Pressure':'Control'}</h3>`:''}
+  ${result.form?`<div class="practice-form"><span>Last 3 · out of ${latest.attempts}</span><b>${result.form.totals.join(' → ')}</b><span>Target hit · ${result.form.passes} of 3</span></div>`:''}
   <p>${html(direction)}</p>
-  <button type="button" class="training-history-action" data-progress-control="next-drill" data-card="${html(card.id)}" data-history-version="${version}">${advance?'Add pressure':'Practice this drill again'}</button>
+  <button type="button" class="training-history-action" data-progress-control="next-drill" data-card="${html(card.id)}" data-history-version="${version}">${advance?'Add pressure':result.reset?'Build control':'Practice this drill again'}</button>
   ${focus?`<div class="recap-booking" data-follow-up="${html(focus.target)}">
    <button type="button" class="secondary" data-recap-book aria-haspopup="dialog">${retry?'Schedule retry':version==='pressure'?'Schedule pressure drill':'Schedule control drill'}</button>
    <p data-week-receipt role="status"></p>
@@ -350,7 +378,7 @@ export function weeklyPracticePick(owner:string,history:TrainingSession[],now:Da
   if(!card)return []
   const score=readDrillEvidence(card,row)
   if(!score)return []
-  const step=drillStep(card,score)
+  const step=drillStep(card,score,row,history)
   if(!step)return []
   const goal=goals.get(row.id)
   const retry=goal==='close'||goal==='retry'
@@ -360,14 +388,16 @@ export function weeklyPracticePick(owner:string,history:TrainingSession[],now:Da
   const before=prior&&readDrillEvidence(card,prior)
   const revisit=!completed
   const advance=!retry&&!revisit&&step.advance
-  const version=retry?'control':advance?'pressure':score.version
-  const reason=retry?'Retry your target':revisit?'Revisit this drill':advance?'Ready for pressure':'Repeat this drill'
-  const action=retry?'Retry drill':revisit?'Revisit drill':advance?'Add pressure':'Repeat drill'
+  const version=retry||step.reset?'control':advance?'pressure':score.version
+  const reason=retry?'Retry your target':step.reset?'Build control':revisit?'Revisit this drill':advance?'Ready for pressure':'Repeat this drill'
+  const action=retry?'Retry drill':step.reset?'Build control':revisit?'Revisit drill':advance?'Add pressure':'Repeat drill'
   const date=new Date(row.completedAt).toLocaleDateString('en-US',{month:'short',day:'numeric'})
   const total=score.clean+'/'+score.attempts
   const context=retry?'You marked your target “'+goalChoices[goal]+'” on '+date+'.':
+   step.reset?'Try control after three pressure sessions below target.':
    revisit?'You scored '+total+' on '+date+'. Try it again to see what changed.':
    advance?'You hit 7/10 or better in '+step.met+' rounds.':
+   step.met>=2&&score.version==='control'?'Meet the benchmark again to add pressure.':
    step.met>=2?'You hit the benchmark under pressure.':
    'Aim for 7/10 in two rounds.'
   const target=(retry&&practiceRetryTarget(row)?.target)||(revisit||retry?card.cue:step.direction)
@@ -449,12 +479,12 @@ export function weeklyResultsHtml(owner:string,sessions:TrainingSession[],histor
   if(!result&&!goal)return []
   seen.add(id)
   const previous=result&&previousComparable([row,...rows],card,result)
-  const step=result&&drillStep(card,result)
+  const step=result&&drillStep(card,result,row,history)
   const change=previous&&result?result.clean-previous.clean:null
   const retry=goal==='retry'||goal==='close'
   const breakthrough=breakthroughHtml(row,history,goals)
   const schedule=retry&&practiceRetryTarget(row)
-  const pressure=!retry&&(step?.advance||result?.version==='pressure')
+  const pressure=!retry&&(step?.pressure??(result?.version==='pressure'))
   const direction=retry?(goal==='retry'?'Slow down and reset between reps. ':'Keep the same target for another round. ')+card.cue:step?.direction??card.cue
   const delta=change===null?'':change===0?'Same total':Math.abs(change)+(change>0?' more':' fewer')
   const day=new Date(row.completedAt).toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric'})
@@ -468,7 +498,7 @@ export function weeklyResultsHtml(owner:string,sessions:TrainingSession[],histor
    ${breakthrough||(goal?`<div class="week-personal">Personal target · ${goalChoices[goal]}</div>`:'')}
    ${result?fourWeekHtml(history,row,card,result):''}
    <p>${html(direction)}</p>
-   <button type="button" class="secondary" data-progress-control="week-pick-result-${html(id)}" data-card="${html(id)}" data-history-version="${pressure?'pressure':'control'}">${pressure&&step?.advance?'Add pressure':'Repeat drill'}</button>
+   <button type="button" class="secondary" data-progress-control="week-pick-result-${html(id)}" data-card="${html(id)}" data-history-version="${pressure?'pressure':'control'}">${pressure&&step?.advance?'Add pressure':step?.reset&&!retry?'Build control':'Repeat drill'}</button>
    ${schedule?`<div class="result-retry" data-retry-session="${html(row.id)}">
     <button type="button" class="secondary" data-recap-book aria-haspopup="dialog">Schedule retry</button>
     <div data-week-receipt role="status"></div>
@@ -496,11 +526,11 @@ export function practicePulseHtml(history:TrainingSession[],now=new Date()){
   const result=card&&readDrillEvidence(card,row)
   if(!card||!result||seen.has(card.id))continue
   seen.add(card.id)
-  const step=drillStep(card,result)
+  const step=drillStep(card,result,row,history)
   if(!step)continue
   const goal=practiceGoals(row.playerUserId).get(row.id)
   const retry=goal==='retry'||goal==='close'
-  const action=`<button type="button" class="secondary" data-progress-control="pulse-drill" data-card="${html(card.id)}" data-history-version="${retry?'control':step.advance?'pressure':result.version}">${step.advance&&!retry?'Add pressure':'Repeat'} · ${html(card.title)}</button>`
+  const action=`<button type="button" class="secondary" data-progress-control="pulse-drill" data-card="${html(card.id)}" data-history-version="${!retry&&step.pressure?'pressure':'control'}">${step.advance&&!retry?'Add pressure':step.reset&&!retry?'Build control':'Repeat'} · ${html(card.title)}</button>`
   const prior=previousComparable([row,...history],card,result)
   if(!pick)pick=action
   if(!prior)continue

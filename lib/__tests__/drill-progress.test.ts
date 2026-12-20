@@ -170,6 +170,26 @@ it('compares matching rounds across the same player, drill, context and version'
  expect(markup).toContain('Add pressure')
  expect(practiceRecommendationHtml(saved.slice(0,-1),card)).not.toContain('previously')
 })
+it('uses three comparable full sessions and lets a player retry override progression',()=>{
+ const saved=(day:number,count:string)=>row('day'+day,'control',[count,count,'4'],{completedAt:new Date(2026,10,day,12).toISOString()})
+ const latest=saved(22,'8'),low=saved(20,'5'),older=saved(19,'6')
+ const mixed=[latest,older,{...saved(21,'9'),context:'alone'},{...saved(21,'9'),playerUserId:'someone'},saved(23,'9'),low,low]
+ expect(savedDrillChallenge(mixed,card)).toMatchObject({advance:false,version:'control',form:{passes:1,totals:[16,14,20]}})
+ expect(savedDrillChallenge([latest,low,low],card)?.form).toBeNull()
+ const ready=[latest,saved(21,'7'),low]
+ expect(savedDrillChallenge(ready,card)).toMatchObject({advance:true,version:'pressure'})
+ expect(savedDrillChallenge(ready,card,'close')).toMatchObject({advance:false,version:'control'})
+})
+it('offers a control session after three pressure misses and identifies a consistently difficult round',()=>{
+ const rows=[22,21,20].map(day=>row('day'+day,'pressure',day===21?['7','2','4']:['5','6','8'],{completedAt:new Date(2026,10,day,12).toISOString()}))
+ expect(savedDrillChallenge(rows,card)).toMatchObject({version:'control',form:{passes:0,weak:1}})
+ expect(savedDrillChallenge(rows.slice(0,2),card)?.version).toBe('pressure')
+ const markup=practiceRecommendationHtml(rows,card,undefined,true,true)
+ expect(markup).toContain('Aim for 7/10 in round 2.')
+ expect(markup).toContain('Schedule control drill')
+ expect(markup).toContain('data-history-version="control"')
+ expect(weeklyPracticePick('owner',rows,new Date(2026,10,22,18))).toMatchObject({version:'control',action:'Build control'})
+})
 it('requires two qualifying rounds, keeps pressure and never invents missing counts',()=>{
  expect(practiceRecommendationHtml([row('one','control',['10','6','0'])],card)).toContain('data-history-version="control"')
  expect(practiceRecommendationHtml([row('two','pressure',['7','8',''])],card)).toContain('Practice this drill again')
@@ -311,7 +331,11 @@ it('compares only the same player, version, setting and recorded rounds this wee
 it('keeps self-reported goals separate from measured weekly results and holds pressure',()=>{
  vi.stubGlobal('localStorage',{getItem:()=>JSON.stringify([['one','retry']])})
  try{
-  const output=weeklyResultsHtml('owner',[row('one','control',['9','8','7'])])
+  const rows=[row('one','control',['9','8','7'])]
+  const now=new Date(2026,10,23,12)
+  expect(goalDrill(monthlyGoal('owner',rows,now)).pressure).toBe(false)
+  expect(suggestedWeek(rows,null,null,now).picks[0].version).toBe('control')
+  const output=weeklyResultsHtml('owner',rows)
   expect(output).toContain('24/30')
   expect(output).toContain('Personal target · Not yet')
   expect(output).toContain('data-history-version="control"')

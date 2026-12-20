@@ -3,7 +3,8 @@ import {getCoachAssignmentPack} from '../../lib/coach-storage'
 import {LEVEL_UP_CARDS} from '../../lib/level-up/level-up-cards'
 import {getWeeklyLevelUpPlanWeekStart} from '../../lib/level-up/weekly-plan'
 import {localCalendarDate,shiftCalendarDay} from './calendar-data'
-import {drillHistoryKey,drillStep,readDrillEvidence} from './drill-progress'
+import {practiceGoals} from './practice-goal'
+import {drillHistoryKey,savedDrillChallenge} from './drill-progress'
 import type {TrainingSession} from './level-up-data'
 import {html} from './match-details'
 import {monthlyGoal,goalDrill} from './monthly-goal'
@@ -47,12 +48,13 @@ export function suggestedWeek(rows:TrainingSession[],work:TrainingCoachWork|null
   seen.add(id)
   const card=LEVEL_UP_CARDS.find(c=>c.id===id)
   if(!card)continue
-  const result=readDrillEvidence(card,session)
-  const step=result&&drillStep(card,result)
-  if(!result||!step)continue
+  const goal=practiceGoals(session.playerUserId).get(session.id)
+  const step=savedDrillChallenge([session,...rows],card,goal)
+  if(!step)continue
+  const result=step.latest
   const pick=picks.find(p=>p.ids.includes(id))
-  const reason=`${result.clean}/${result.attempts} · ${step.advance?'Add pressure':'Repeat '+result.label}`
-  const version=step.advance?'pressure':result.version
+  const reason=`${result.clean}/${result.attempts} · ${step.advance?'Add pressure':step.reset||goal==='close'||goal==='retry'?'Build control':'Repeat '+result.label}`
+  const version=step.version
   if(pick){
    pick.reason+=' · '+(pick.coach?`Last practice ${result.clean}/${result.attempts}`:reason)
    if(!pick.coach)pick.version=version
