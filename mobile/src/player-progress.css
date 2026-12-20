@@ -58,3 +58,11 @@
 
 .progress-journey [data-week-receipt]:empty{display:none}
 .player-progress-dialog .progress-journey>button.secondary{width:100%;margin-top:8px}
+
+.progress-journey .journey-challenge{display:grid;gap:6px;margin-top:6px;padding:12px;min-width:0;border-radius:14px;background:linear-gradient(125deg,#0c2546,#07182e);border:1px solid var(--premium-line)}
+.journey-challenge b{font-size:1.375rem;font-variant-numeric:tabular-nums}
+.journey-challenge small{font-size:.78rem;color:var(--premium-ice)}
+.journey-challenge [data-gain=true]{color:var(--premium-lime)}
+.player-progress-body .journey-challenge p{margin:0}
+.journey-challenge strong{margin-top:4px;padding-top:8px;border-top:1px solid var(--premium-line)}
+.player-progress-dialog .journey-challenge button.secondary{width:100%;border-color:var(--premium-ice)}

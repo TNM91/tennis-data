@@ -10,7 +10,7 @@ import {expect,it} from 'vitest'
 import {LEVEL_UP_CARDS} from '../level-up/level-up-cards'
 import type {TrainingSession} from '../../mobile/src/level-up-data'
 import {drillSessionNote,newDrillPractice} from '../../mobile/src/drill-playbook'
-import {weeklyPracticePick,breakthroughHtml,practiceRetryTarget,weeklyResultsHtml,practicePulseHtml,practiceRecommendationHtml,drillHistoryKey,drillHistoryChoices,selectDrillHistory,readDrillEvidence,recentDrillResults,drillHistoryControlsHtml,drillComparisonHtml} from '../../mobile/src/drill-progress'
+import {savedDrillChallenge,timelineChallenge,weeklyPracticePick,breakthroughHtml,practiceRetryTarget,weeklyResultsHtml,practicePulseHtml,practiceRecommendationHtml,drillHistoryKey,drillHistoryChoices,selectDrillHistory,readDrillEvidence,recentDrillResults,drillHistoryControlsHtml,drillComparisonHtml} from '../../mobile/src/drill-progress'
 import {trainingHistoryHtml} from '../../mobile/src/level-up-view'
 it('suggests reachable monthly goals and records one medal per account and month',()=>{
  const saved=new Map<string,string>()
@@ -328,4 +328,20 @@ it('revisits older drills, repeats below benchmark, and retires stale or unscore
  expect(weeklyPracticePick('owner',[older,session],new Date(2026,10,23))?.evidence).toBe('18/30')
  expect(pick(44)).toBeUndefined()
  expect(weeklyPracticePick('owner',[session,{...session,note:'No counts',completedAt:new Date(2026,10,23).toISOString()}],new Date(2026,10,24))).toBeUndefined()
+})
+
+it('offers pressure only after comparable scored practice and honors a retry',()=>{
+ const current=row('now','control',['7','8','6'])
+ const prior=row('prior','control',['5','7','6'],{completedAt:'2026-11-19T12:00:00Z'})
+ const other={...prior,id:'other',playerUserId:'elsewhere'}
+ const partial=row('partial','control',['7','','6'],{completedAt:prior.completedAt})
+ const different={...prior,context:'alone',id:'alone'}
+ expect(savedDrillChallenge([current,other,partial,different],card)?.prior).toBeUndefined()
+ expect(savedDrillChallenge([current,prior],card,'retry')).toMatchObject({version:'control',advance:false})
+ const next=timelineChallenge('owner',[prior,current],current)
+ expect(next?.pressure).toBe(true)
+ expect(next?.markup).toContain('3 more on target')
+ expect(next?.markup).not.toContain('Keep depth.')
+ expect(timelineChallenge('other',[prior],current)).toBeNull()
+ expect(timelineChallenge('owner',[prior],{...current,note:'Private note'})).toBeNull()
 })

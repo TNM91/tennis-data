@@ -89,16 +89,44 @@ export function drillStep(card:LevelUpCard,latest:NonNullable<ReturnType<typeof 
  return {met,advance,direction}
 }
 
-export function practiceRecommendationHtml(rows:TrainingSession[],card:LevelUpCard,goal?:GoalChoice){
- if(!card.playbook)return ''
+export function savedDrillChallenge(rows:TrainingSession[],card:LevelUpCard,goal?:GoalChoice){
+ if(!card.playbook)return null
  const current=rows[0],latest=current&&readDrillEvidence(card,current)
  const step=latest&&drillStep(card,latest)
- if(!latest||!step)return ''
- const {met}=step
+ if(!latest||!step)return null
  const retry=goal==='close'||goal==='retry'
  const advance=step.advance&&!retry
- const direction=retry?(goal==='retry'?'Slow down and reset between reps. ':'Keep the same target for one more round. ')+html(card.cue):step.direction
+ const direction=retry?(goal==='retry'?'Slow down and reset between reps. ':'Keep the same target for one more round. ')+card.cue:step.direction
  const prior=previousComparable(rows,card,latest)
+ const version=advance?'pressure':retry?'control':latest.version
+ return {latest,prior,met:step.met,advance,direction,version}
+}
+
+export function timelineChallenge(owner:string,rows:TrainingSession[],saved:TrainingSession){
+ if(saved.playerUserId!==owner)return null
+ const card=LEVEL_UP_CARDS.find(item=>item.id===drillHistoryKey(saved))
+ if(!card?.playbook)return null
+ const result=savedDrillChallenge([saved,...rows.filter(row=>row.id!==saved.id)],card,practiceGoals(owner).get(saved.id))
+ if(!result)return null
+ const {latest,prior,met,direction,version,advance}=result
+ const delta=prior?latest.clean-prior.clean:0
+ const comparison=prior?(delta===0?'Same total':Math.abs(delta)+(delta>0?' more':' fewer')+' on target')+' · previously '+prior.clean+'/'+prior.attempts:''
+ const label=advance?'Add pressure':version==='pressure'?'Repeat pressure drill':'Build control'
+ const markup=`<div class="journey-challenge" role="group" aria-label="Your next challenge">
+   <small>${html(latest.label)} · ${html(trainingContextLabel(saved.context))}</small>
+   <div><b>${latest.clean}/${latest.attempts}</b> ${html(card.playbook.countLabel.toLowerCase())}</div>
+   ${comparison?`<small data-gain="${delta>0}">${comparison}</small>`:''}
+   <strong>${met>=2?'Benchmark met · '+met+' rounds at 7/10 or better':'Aim for 7/10 in two rounds'}</strong>
+   <p>${html(direction)}</p>
+   <button type="button" class="secondary" data-progress-key="challenge" data-progress-challenge>${label}</button>
+ </div>`
+ return {cardId:card.id,pressure:version==='pressure',markup}
+}
+
+export function practiceRecommendationHtml(rows:TrainingSession[],card:LevelUpCard,goal?:GoalChoice){
+ const result=savedDrillChallenge(rows,card,goal)
+ if(!result||!card.playbook)return ''
+ const current=rows[0],{latest,prior,met,advance,direction,version}=result
  const change=prior?latest.clean-prior.clean:0
  const comparison=prior?(change===0?'Same total':Math.abs(change)+(change>0?' more':' fewer')+' on target')+' · previously '+prior.clean+'/'+prior.attempts:''
  return `<section class="practice-next" aria-label="Next practice">
@@ -107,8 +135,8 @@ export function practiceRecommendationHtml(rows:TrainingSession[],card:LevelUpCa
   ${comparison?`<p class="practice-change">${comparison}</p>`:''}
   <div class="practice-splits">${latest.counts.map((n,i)=>`<div><span>Round ${i+1}</span><b>${n===null?'—':n+'/10'}</b>${n===null?'<small>Not logged</small>':`<meter min="0" max="10" value="${n}" aria-label="Round ${i+1}">${n}/10</meter>`}</div>`).join('')}</div>
   <strong class="practice-benchmark">${met>=2?'Benchmark met · '+met+' rounds at 7/10 or better':'Aim for 7/10 in two rounds'}</strong>
-  <p>${direction}</p>
-  <button type="button" class="training-history-action" data-progress-control="next-drill" data-card="${html(card.id)}" data-history-version="${advance?'pressure':retry?'control':latest.version}">${advance?'Add pressure':'Practice this drill again'}</button>
+  <p>${html(direction)}</p>
+  <button type="button" class="training-history-action" data-progress-control="next-drill" data-card="${html(card.id)}" data-history-version="${version}">${advance?'Add pressure':'Practice this drill again'}</button>
  </section>`
 }
 

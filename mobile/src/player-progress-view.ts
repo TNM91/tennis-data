@@ -1,3 +1,4 @@
+import {timelineChallenge} from './drill-progress'
 import {bindDrillSchedule} from './drill-schedule'
 import {weekAssignments} from './weekly-practice-plan'
 import type {SupabaseClient} from '@supabase/supabase-js'
@@ -74,6 +75,7 @@ export function openPlayerProgress(client: SupabaseClient, owner: string, curren
     const latest = selected.latest, priority = playerPracticePriority(self.value, latest)
     const assignment = priority ? assessmentPractice(work.value, priority.assessment, priority.drill.id) : undefined
     const summary = practice.value ? savedPracticeWeek(practice.value) : null
+    const challenge = summary?.count && summary.latest && practice.value ? timelineChallenge(owner,practice.value,summary.latest) : null
     const highlights = developmentHighlights(self.value,practice.value ?? [],work.value,owner)
     const assignedPlan = assignment && weekAssignments(work.value,new Date(),'9999-12-31').find(item=>item.id===assignment.id)
     const canSchedule = priority && !work.failed && (!assignment || assignedPlan?.drill?.id === priority.drill.id)
@@ -84,6 +86,7 @@ export function openPlayerProgress(client: SupabaseClient, owner: string, curren
         <ol>${highlights.map(item=>`<li>
           <time datetime="${html(item.day)}">${html(formatCalendarDay(item.day))}</time>
           <strong>${html(item.label)}</strong><span>${html(item.title)}</span>
+          ${item.practiceId && challenge ? challenge.markup : ''}
           ${item.feedbackId?'<button type="button" class="secondary" data-progress-key="feedback" data-progress-feedback>View feedback</button>':''}
         </li>`).join('')}</ol>
         ${priority?`<p class="journey-source">${priority.source === 'coach' ? html(assessmentContexts[priority.assessment.observation.context])+' · '+html(priority.assessment.coach) : 'From your self-assessment'}</p><button type="button" data-progress-key="goal" data-progress-goal>${assignment?'Open assignment':'Preview drill'} · ${html(priority.drill.title)}</button>
@@ -151,6 +154,13 @@ export function openPlayerProgress(client: SupabaseClient, owner: string, curren
         busy:value=>{scheduleBusy=value}, calendar:value=>{child=value}
       },journey,priority.drill.id,assignedPlan?.title ?? priority.drill.title,
       assignedPlan?.drill?.target ?? priority.target,()=>{},assignedPlan?.id)
+    }
+    const retry = body.querySelector<HTMLButtonElement>('[data-progress-challenge]')
+    if (retry && challenge) retry.onclick = () => {
+      if (!actionable() || !retry.isConnected) return
+      returnKey = 'challenge'
+      child = openLevelUp(client,owner,active,'catalog',{cardId:challenge.cardId,identitySlug:'',
+        pressure:challenge.pressure,onClose:()=>finishPractice()})
     }
     const goal = body.querySelector<HTMLButtonElement>('[data-progress-goal]')
     if (goal) goal.onclick = () => {if (goal.isConnected) startPractice(goal,'priority')}

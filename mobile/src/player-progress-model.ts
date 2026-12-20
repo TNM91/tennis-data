@@ -61,7 +61,7 @@ export const selfSkill = (self: SelfAssessmentHistory | null, id: TiqSkillId) =>
 
 export function developmentHighlights(self: SelfAssessmentHistory | null, sessions: readonly TrainingSession[],
   work: TrainingCoachWork | null, owner: string, now = new Date()) {
-  const events: {day:string; label:string; title:string; feedbackId?:string}[] = []
+  const events: {day:string; label:string; title:string; practiceId?:string; feedbackId?:string}[] = []
   const saved = self?.history
   if (saved && saved.current.date <= localCalendarDate(now)) {
     const previous = saved.previous && saved.previous.date <= saved.current.date ? starterResult(saved.previous.answers).score : null
@@ -70,7 +70,7 @@ export function developmentHighlights(self: SelfAssessmentHistory | null, sessio
   }
   const week = savedPracticeWeek(sessions.filter(row=>row.playerUserId===owner),now)
   if (week.latest && week.count) {
-    events.push({day:localCalendarDate(new Date(week.latest.completedAt)),label:week.activeDays+' practice '+(week.activeDays===1?'day':'days')+' in 7 days',title:week.latest.drillTitle})
+    events.push({day:localCalendarDate(new Date(week.latest.completedAt)),label:week.activeDays+' practice '+(week.activeDays===1?'day':'days')+' in 7 days',practiceId:week.latest.id,title:week.latest.drillTitle})
   }
   const feedback = work && trainingCoachFeedback({...work, assignments:work.assignments.filter(a=>
     a.status==='completed' && work.links.some(link=>link.id===a.studentLinkId && link.status!=='paused')
