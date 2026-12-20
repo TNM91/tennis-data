@@ -1,5 +1,5 @@
 import { LEVEL_UP_CARDS } from '../../lib/level-up/level-up-cards'
-import { drillHistoryKey, readDrillEvidence } from './drill-progress'
+import { fullSessionGains, drillHistoryKey, readDrillEvidence } from './drill-progress'
 import type { TrainingSession } from './level-up-data'
 
 const tiers = ['', 'Bronze', 'Silver', 'Gold']
@@ -31,6 +31,8 @@ const awards = [
   { id: 'rhythm', name: 'Rally Rhythm', goals: [3,4,5], detail: (goal: number) => `Practice on ${goal} different days in any 7 days.` },
   { id: 'precision', name: 'Pinpoint', goals: [2,2,2], detail: (_goal: number, index: number) => `Hit ${8+index}/10${index === 2 ? '' : ' or better'} in two rounds of one session.` },
   { id: 'pressure', name: 'Pressure Proof', goals: [3,5,8], detail: (goal: number) => `In the same pressure drill, hit 7/10 or better in two rounds on each of ${goal} days.` },
+  { id: 'record', name: 'Personal Best', goals: [1,3,5], detail: (goal:number) => `Beat your best full drill score on ${goal === 1 ? 'one day' : goal+' days'}. Match the difficulty and playing setting.` },
+  { id: 'streak', name: 'Court Streak', goals: [2,3,5], detail: (goal:number) => `Save practice on ${goal} consecutive days.` },
 ] as const
 
 export function practiceAwards(owner: string, sessions: TrainingSession[], now = new Date(), saved: string[] = []) {
@@ -54,11 +56,17 @@ export function practiceAwards(owner: string, sessions: TrainingSession[], now =
     earned.add(day)
     pressure.set(card.id, earned)
   }
-  const dates = [...days]
+  const records = new Set(fullSessionGains(owner,sessions,now).filter(item=>item.best).map(item=>item.day)).size
+  const dates = [...days].sort((a,b)=>a-b)
+  let streak=0, run=0
+  dates.forEach((day,index)=>{
+    run=day===dates[index-1]+1 ? run+1 : 1
+    streak=Math.max(streak,run)
+  })
   const best = Math.max(0, ...dates.map(start => dates.filter(d => d >= start && d < start + 7).length))
   const pressureDays = Math.max(0, ...Array.from(pressure.values(), set => set.size))
   return awards.map(({ id, name, goals, detail }) => {
-    const score = (i: number) => id === 'rhythm' ? best : id === 'pressure' ? pressureDays : precision[i]
+    const score = (i: number) => ({rhythm:best,pressure:pressureDays,precision:precision[i],record:records,streak})[id]
     // Legacy IDs represent the original (bronze) thresholds.
     const rank = goals.reduce<number>((highest, goal, i) =>
       score(i) >= goal || saved.includes(i ? id + ':' + (i+1) : id) ? i+1 : highest, 0)
@@ -100,6 +108,8 @@ export function rememberPracticeAwards(owner: string, sessions: TrainingSession[
 }
 
 const motifs = {
+  record: '<path d="M8 32h24M10 28v-7h6v7m1 0V17h6v11m1 0V14h6v14"/><path d="m8 16 7-6 5 2 9-7m-6 0h6v6"/>',
+  streak: '<path d="M10 25a11 11 0 0 1 3-12l1 6c4-3 7-9 6-14 6 4 11 11 10 19a10 10 0 0 1-20 1Z"/><circle cx="20" cy="25" r="6"/><path d="M14 24q5 0 5 7m2-12q0 6 5 7"/>',
   monthly: '<rect x="7" y="9" width="26" height="24" rx="4"/><path d="M7 16h26M14 6v6m12-6v6M14 24l4 4 8-8"/>',
   improvement: '<path d="M8 30 18 20l5 4 10-15m-10 1 10-1-1 10M8 34h25"/>',
   consistency: '<path d="M9 18a11 11 0 0 1 20-4l2 3m0-8v8h-8M31 22a11 11 0 0 1-20 4l-2-3m0 8v-8h8"/>',

@@ -166,8 +166,20 @@ it('requires distinct days, matching drills and two accurate rounds in one sessi
  const other=LEVEL_UP_CARDS.find(c=>c.id==='serve-target-call')!
  const session={...pressureDay(24),cardId:other.id,note:drillSessionNote(other,{...newDrillPractice(other,'pressure')!,results:['8','7','6']},'')}
  const practice=[pressureDay(17),pressureDay(18),pressureDay(18),session,{...pressureDay(19),playerUserId:'other'},pressureDay(31)]
- expect(practiceAwards('owner',practice,now).map(a=>a.count)).toEqual([2,1,2])
- expect(practiceAwards('owner',[...practice,pressureDay(23),row('fine','control',['8','8',''],{completedAt:pressureDay(22).completedAt})],now).map(a=>a.rank)).toEqual([2,1,1])
+ expect(practiceAwards('owner',practice,now).map(a=>a.count)).toEqual([2,1,2,0,2])
+ expect(practiceAwards('owner',[...practice,pressureDay(23),row('fine','control',['8','8',''],{completedAt:pressureDay(22).completedAt})],now).map(a=>a.rank)).toEqual([2,1,1,0,2])
+})
+it('counts only distinct days with a new full-session best, across weeks and time changes',()=>{
+ const now=new Date(2026,10,30)
+ const scored=(day:number,hits:number,hour=12)=>row(String(day)+'-'+hour,'control',[String(hits),'6','7'],{completedAt:new Date(2026,10,day,hour).toISOString()})
+ const baseline=scored(1,3)
+ const first=[baseline,scored(2,4),scored(2,5,14),scored(3,5)]
+ const earned=(rows:TrainingSession[])=>practiceAwards('owner',rows,now).slice(-2).map(item=>item.rank)
+ expect(earned([baseline,scored(1,7),{...scored(2,8),playerUserId:'other'},scored(31,9)])).toEqual([0,0])
+ expect(earned(first)).toEqual([1,2])
+ expect(earned([...first,scored(4,6),scored(5,7)].reverse())).toEqual([2,3])
+ expect(earned([...first,scored(4,6),scored(5,7),scored(6,8),scored(7,9)])).toEqual([3,3])
+ expect(earned([baseline,scored(3,4),scored(5,3),scored(7,4)])).toEqual([1,0])
 })
 it('remembers earned badges without saving notes or carrying them across accounts',()=>{
  const saved=new Map<string,string>()
@@ -175,9 +187,9 @@ it('remembers earned badges without saving notes or carrying them across account
  try{
   const practices=[1,2,3].map(day=>({...pressureDay(day),completedAt:new Date(2020,1,day).toISOString()}))
   rememberPracticeAwards('owner',practices)
-  expect([...saved.values()]).toEqual(['rhythm,pressure'])
-  expect(rememberPracticeAwards('owner',[]).map(a=>a.count)).toEqual([3,0,3])
-  expect(rememberPracticeAwards('other',[]).map(a=>a.count)).toEqual([0,0,0])
+  expect([...saved.values()]).toEqual(['rhythm,pressure,streak:2'])
+  expect(rememberPracticeAwards('owner',[]).map(a=>a.count)).toEqual([3,0,3,0,3])
+  expect(rememberPracticeAwards('other',[]).map(a=>a.count)).toEqual([0,0,0,0,0])
   clearPracticeAwards('owner')
   expect(saved.size).toBe(0)
  }finally{vi.unstubAllGlobals()}
@@ -187,9 +199,9 @@ it('awards the highest qualifying level and tracks progress toward the next meda
  const now=new Date(2026,11,1)
  const rows=[1,2,3,4,5,6,7,8].map(pressureDay)
  const accurate=row('accurate','control',['9','9','0'])
- expect(practiceAwards('owner',[...rows.slice(0,4),{...accurate,completedAt:rows[0].completedAt}],now).map(a=>a.tier)).toEqual(['Silver','Silver','Bronze'])
- expect(practiceAwards('owner',[...rows,row('perfect','control',['10','10','0'])],now).map(a=>a.tier)).toEqual(['Gold','Gold','Gold'])
- expect(practiceAwards('owner',[],now,['rhythm','precision:2','pressure:3']).map(a=>a.rank)).toEqual([1,2,3])
+ expect(practiceAwards('owner',[...rows.slice(0,4),{...accurate,completedAt:rows[0].completedAt}],now).map(a=>a.tier)).toEqual(['Silver','Silver','Bronze','','Silver'])
+ expect(practiceAwards('owner',[...rows,row('perfect','control',['10','10','0'])],now).map(a=>a.tier)).toEqual(['Gold','Gold','Gold','','Gold'])
+ expect(practiceAwards('owner',[],now,['rhythm','precision:2','pressure:3']).map(a=>a.rank)).toEqual([1,2,3,0,0])
  expect(practiceAwards('owner',[accurate],now,['precision:3'])[1].rank).toBe(3)
 })
 

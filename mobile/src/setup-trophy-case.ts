@@ -227,7 +227,7 @@ export function mountSetupTrophyCase(
       const medals = rememberPracticeAwards(owner, rows)
       mountMonthlyGoal(host.querySelector<HTMLElement>('[data-monthly-goal]')!,owner,rows,active,
         (button,pick)=>openAction('training',button,{...pick,onSaved:()=>{if(active())void loadPractice()}}))
-      label.textContent = medals.reduce((sum, item) => sum + item.rank, 0) + ' of 9 medals earned'
+      label.textContent = medals.reduce((sum, item) => sum + item.rank, 0) + ' of ' + medals.length*3 + ' medals earned'
       weeklyChallenge(owner, rows)
       list.innerHTML = practiceMilestone(owner, rows) + teamPracticeMedal(owner) + weeklyHonors(owner) + medals.map(item => `<article data-earned="${item.rank > 0}">
         ${medalHtml(item)}

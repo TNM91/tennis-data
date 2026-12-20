@@ -260,6 +260,31 @@ export function weeklyPracticePick(owner:string,history:TrainingSession[],now:Da
  return picks.sort((a,b)=>a.priority-b.priority)[0]
 }
 
+// Compare complete sessions in the same drill, difficulty and playing setting.
+// Equal timestamps share one baseline so their input order cannot earn a medal.
+export function fullSessionGains(owner:string,history:TrainingSession[],now:Date){
+ const scored=history.flatMap(row=>{
+  const time=Date.parse(row.completedAt)
+  if(row.playerUserId!==owner||!Number.isFinite(time)||time>now.getTime())return []
+  const card=LEVEL_UP_CARDS.find(item=>item.id===drillHistoryKey(row))
+  if(!card)return []
+  const result=readDrillEvidence(card,row)
+  if(!result||result.recorded!==result.rounds)return []
+  return [{time,card,result,context:row.context}]
+ }).sort((a,b)=>a.time-b.time||b.result.clean-a.result.clean)
+ const groups=new Map<string,{time:number;last:number;best:number}>()
+ return scored.flatMap(({card,result,time,context})=>{
+  const key=JSON.stringify([card.id,result.version,context,result.attempts])
+  const prior=groups.get(key)
+  if(prior?.time===time)return []
+  groups.set(key,{time,last:result.clean,best:Math.max(result.clean,prior?.best??0)})
+  if(!prior||prior.last>=result.clean)return []
+  return [{day:localCalendarDate(new Date(time)),time,title:card.title,mode:result.label,setting:trainingContextLabel(context),
+   before:prior.last,after:result.clean,attempts:result.attempts,
+   gain:(result.clean-prior.last)/result.attempts,best:result.clean>prior.best}]
+ })
+}
+
 export function weeklyHighlights(owner:string,history:TrainingSession[],now=new Date()){
  const monday=getWeeklyLevelUpPlanWeekStart(now)
  const rows=history.filter(row=>row.playerUserId===owner&&Date.parse(row.completedAt)<=now.getTime())
@@ -272,19 +297,7 @@ export function weeklyHighlights(owner:string,history:TrainingSession[],now=new 
   run=day?run+1:0
   streak=Math.max(streak,run)
  }
- const gains=week.flatMap(row=>{
-  const card=LEVEL_UP_CARDS.find(item=>item.id===drillHistoryKey(row))
-  if(!card)return []
-  const result=readDrillEvidence(card,row)
-  if(!result||result.recorded!==result.rounds)return []
-  const earlier=rows.filter(other=>Date.parse(other.completedAt)<Date.parse(row.completedAt))
-   .flatMap(other=>comparableCounts(other,row,card,result)??[])
-  const prior=earlier[0]
-  if(!prior||prior.clean>=result.clean)return []
-  return [{title:card.title,mode:result.label,setting:trainingContextLabel(row.context),
-   before:prior.clean,after:result.clean,attempts:result.attempts,
-   gain:(result.clean-prior.clean)/result.attempts,best:earlier.every(item=>item.clean<result.clean)}]
- }).sort((a,b)=>b.gain-a.gain)
+ const gains=fullSessionGains(owner,rows,now).filter(item=>item.day>=monday).sort((a,b)=>b.gain-a.gain||b.time-a.time)
  return {played,days:days.size,streak,top:gains[0],best:gains.find(item=>item.best),limited:rows.length>=80}
 }
 
