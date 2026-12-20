@@ -50,13 +50,15 @@ export function playerProgress(assignments:readonly CoachAssignment[],now:Date){
 function playerProgressHtml(assignments:readonly CoachAssignment[],now:Date){
   const {weeks,completed,total,late}=playerProgress(assignments,now)
   if(!total)return ''
+  const peak = Math.max(1,...weeks.map(w=>w.count))
+  const activeWeeks = weeks.filter(w=>w.count).length
   return `<div class="coach-player-progress" role="group" aria-label="Player progress">
     <strong>${completed} of ${total} assignments complete</strong>
     <progress aria-label="Assignments complete" value="${completed}" max="${total}"></progress>
-    <strong>Shared check-ins</strong>
+    <strong>Shared check-ins</strong><small>Active in ${activeWeeks} of 4 weeks</small>
     <div class="coach-checkin-weeks">${weeks.map(({start,count},i)=>{
       const label=i===3?'This week':new Date(start+'T12:00:00').toLocaleDateString('en-US',{month:'short',day:'numeric'})
-      return `<div data-active="${count>0}"><small>${label}</small><b>${count}</b></div>`
+      return `<div data-active="${count>0}"><small>${label}</small><b>${count}</b><svg aria-hidden="true" class="coach-activity-track" viewBox="0 0 32 100" preserveAspectRatio="none"><rect y="${100-100*count/peak}" width="32" height="${100*count/peak}"/></svg></div>`
     }).join('')}</div>
     <small>Weeks start Monday. Private practice isn’t counted.</small>
     ${late?`<button type="button" class="secondary" data-practice-status="overdue" aria-pressed="false">Overdue (${late})</button>`:''}

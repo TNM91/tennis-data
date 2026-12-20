@@ -1,3 +1,4 @@
+import {suggestedFollowUp} from '../../mobile/src/coach-follow-up'
 import {vi} from 'vitest'
 import {medalReceipts} from '../../mobile/src/coach-medals'
 import {challengeFields,assignmentDrillId} from '../../mobile/src/coach-challenge'
@@ -101,4 +102,11 @@ it('keeps coach medal receipts per player and medal across feedback edits',()=>{
   player.clear()
   expect(values.size).toBe(0)
  }finally{vi.unstubAllGlobals()}
+})
+
+it('suggests the latest saved focus only after current work and reviews are cleared',()=>{
+  const ready=assignment('ready','completed',{assignment:{...checkedIn('2026-11-15T12:00:00Z'),coachReview:{note:'Good depth',nextFocus:'Split on contact',reviewedAt:'2026-11-16T12:00:00Z'}}})
+  expect(suggestedFollowUp([rows[2],ready,rows[4]])).toBe(ready)
+  for(const blocker of [rows[1],rows[5],rows[8]]) expect(suggestedFollowUp([ready,blocker])).toBeUndefined()
+  expect(suggestedFollowUp([rows[2]])).toBeUndefined()
 })

@@ -23,5 +23,12 @@ export function coachReviewQueueHtml(assignments: readonly CoachAssignment[], mo
     ${date ? `<time datetime="${date.toISOString()}">Checked in ${html(date.toLocaleDateString(undefined, {month: 'short', day: 'numeric', year: 'numeric'}))}</time>` : ''}
     <p class="coach-review-recap">${html(checkIn.recap || checkIn.evidence)}</p>
     <button type="button" class="secondary" data-coach-review-next="${html(next.id)}" aria-describedby="coach-review-next-title">Review next check-in</button>
+    ${queue.length > 1 ? `<details class="coach-waiting-list"><summary>Other check-ins (${queue.length-1})</summary>
+      ${queue.slice(1).map(row => {
+        const time = checkInTime(row)
+        const label = Number.isFinite(time) ? new Date(time).toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'}) : 'Date unavailable'
+        return `<button type="button" class="secondary coach-record" data-coach-review-next="${html(row.id)}"><span><strong>${html(row.title)}</strong><small>Review · ${html(label)}</small></span><span aria-hidden="true">›</span></button>`
+      }).join('')}
+    </details>` : ''}
   </section>`
 }

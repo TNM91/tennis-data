@@ -11,7 +11,7 @@ import {html} from './match-details'
 import {openCoachInvitations} from './coach-invites-view'
 import {openCoachAssessments} from './coach-assessments-view'
 import {coachReviewQueue, coachReviewQueueHtml} from './coach-review-queue'
-import {coachFollowUpFields, coachFollowUpHtml, coachFollowUpReferenceHtml} from './coach-follow-up'
+import {suggestedFollowUp, coachFollowUpFields, coachFollowUpHtml, coachFollowUpReferenceHtml} from './coach-follow-up'
 import {coachRosterStatuses, coachRosterConnections, emptyCoachRosterFilter, readCoachRosterFilter} from '../../lib/coach-roster-filter'
 import {emptyCoachPracticeFilter, mountCoachPracticeTracker} from './coach-practice-tracker'
 import {loadCoachGrowthOverview, coachGrowthOverviewHtml,priorityDraft,type PriorityFilter} from './coach-growth-overview'
@@ -368,7 +368,7 @@ export function openCoachWorkspace(client: SupabaseClient, owner: string, curren
     else if (view === 'assignment' && a) content = coachAssignmentHtml(a) + (s?.linked&&s.status!=='paused'&&a.status==='completed'&&getPlayerAssignmentCheckIn(a.assignment)?'<button type="button" data-challenge-recognize>Recognize in private chat</button>':'') + (s&&coachDraftPublishIntent(a,s)?'<button type="button" data-coach-publish-draft>Review and assign practice</button>':'') + (a.status!=='archived'?'<button type="button" class="secondary" data-coach-archive>Archive assignment</button>':'') + (!hasBlock?'<button type="button" class="secondary" data-coach-edit-assignment>Edit assignment</button>':editableBlock?'<button type="button" class="secondary" data-coach-edit-assignment>Edit practice block</button>':`<p>${!block?'Refresh this assignment to check its practice details.':s&&(!s.linked||s.status==='paused')?'Resume the player’s coaching connection to edit this block.':'Recorded work stays unchanged. Plan a new block in Player & coach view.'}</p>`) + (a.status === 'completed' && getPlayerAssignmentCheckIn(a.assignment) ? `<button type="button" data-coach-review>${getCoachAssignmentReview(a.assignment) ? 'Update feedback' : 'Review player check-in'}</button>` : '') + (coachFollowUpFields(a) ? `<button type="button" class="secondary" data-coach-follow-up="${html(a.id)}" ${s?.status === 'paused' ? 'disabled' : ''}>Plan follow-up</button>` : '')
     else if (s) content = `<p class="coach-student-meta">${html([s.level,PLAYER_DEVELOPMENT_IDENTITIES.find(i=>i.slug===s.identity)?.title||s.identity, statusLabel(s.status)].filter(Boolean).join(' · '))}</p><p class="coach-connection">${s.linked ? 'Connected to a player account' : 'Roster only · an accepted coach invitation is needed before work appears in the player’s app.'}</p>
       ${coachReviewQueueHtml(detail!.assignments, detail!.moreAssignments)}
-      ${coachFollowUpHtml(followUp, s.status === 'paused')}
+      ${coachFollowUpHtml(followUp ?? (detail!.moreAssignments || s.status === 'paused' ? undefined : suggestedFollowUp(detail!.assignments)), s.status === 'paused')}
       ${s.notes ? `<details><summary>Private coaching notes</summary><p class="coach-written">${html(s.notes)}</p></details>` : ''}<div class="coach-student-actions"><button type="button" class="secondary" data-coach-edit-student>Edit student</button><button type="button" data-coach-assign ${s.status === 'paused' ? 'disabled' : ''}>Assign practice</button></div>${s.status === 'paused' ? '<p>This connection is paused. Use Edit student to resume it before assigning work.</p>' : ''}${s.linked&&s.status!=='paused'?challengePicker(s.name,detail!.assignments,detail!.moreAssignments):''}<div data-coach-practice-tracker></div>`
     else if (snapshot) content = `<p class="coach-count">${snapshot.students.length}${snapshot.moreStudents ? '+' : ''} player${snapshot.students.length === 1 && !snapshot.moreStudents ? '' : 's'} shown · ${snapshot.students.filter(s => s.linked).length} connected</p><button type="button" data-coach-add>Add a student</button><div class="coach-record-list">${snapshot.students.map((s, i) => `<button type="button" class="secondary coach-record" data-coach-student="${i}"><span class="coach-avatar" aria-hidden="true">${html(s.name.trim().slice(0, 1).toUpperCase())}</span><span><strong>${html(s.name)}</strong><small>${html([s.level, statusLabel(s.status), s.linked ? 'Connected' : 'Roster only'].filter(Boolean).join(' · '))}</small></span><span aria-hidden="true">›</span></button>`).join('') || (rosterFilter.q || rosterFilter.status !== 'all' || rosterFilter.connection !== 'all' ? '<p>No players match these filters. Try another name or clear the filters.</p>' : '<p>No students are saved to your Coach account yet. Add a roster record to start planning.</p>')}</div>${snapshot.moreStudents ? '<p>Showing the first 100 matching players. Search by name or narrow the filters to find another player.</p>' : ''}`
     if (view === 'students' && !leaving) content = `<form class="coach-roster-filter" data-coach-roster role="search" aria-label="Find a player">
@@ -439,13 +439,13 @@ export function openCoachWorkspace(client: SupabaseClient, owner: string, curren
       followUpReference.open=followUpReferenceOpen
       followUpReference.ontoggle=()=>{if(active()&&followUpReference.isConnected&&followUpSourceId===followUp.id)followUpReferenceOpen=followUpReference.open}
     }
-    dialog.querySelector<HTMLButtonElement>('[data-coach-review-next]')?.addEventListener('click', event => {
+    dialog.querySelectorAll<HTMLButtonElement>('[data-coach-review-next]').forEach(action => action.addEventListener('click', event => {
       const button=event.currentTarget as HTMLButtonElement
       if (busy || !active() || leaving || view!=='student' || !button.isConnected || !dialog.contains(button) || snapshot?.detail!==detail) return
       const id = button.dataset.coachReviewNext
       const next = detail && coachReviewQueue(detail.assignments).find(assignment => assignment.id === id)
       if (next) begin('review', next)
-    })
+    }))
     dialog.querySelector('[data-coach-edit-student]')?.addEventListener('click',()=>begin('edit-student'))
     const editAssignment=dialog.querySelector<HTMLButtonElement>('[data-coach-edit-assignment]')
     editAssignment?.addEventListener('click',()=>{if(!editAssignment.isConnected||!active()||busy||leaving||view!=='assignment'||!a||!s||snapshot?.detail?.student!==s||snapshot.detail.assignments.find(row=>row.id===a.id)!==a||hasBlock&&!editableCoachPracticeBlock(a,s))return;begin('edit-assignment',a)})

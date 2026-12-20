@@ -1,4 +1,4 @@
-import {getCoachAssignmentReview, getPlayerAssignmentCheckIn, type CoachAssignment} from '../../lib/coach-storage'
+import {assignmentNeedsCoachReview, getCoachAssignmentReview, getPlayerAssignmentCheckIn, type CoachAssignment} from '../../lib/coach-storage'
 import {html} from './match-details'
 
 // Form limits use UTF-16 length; keep a whole character at the boundary.
@@ -9,6 +9,13 @@ export function coachFollowUpFields(source: CoachAssignment) {
   if (source.status !== 'completed' || !getPlayerAssignmentCheckIn(source.assignment) || !review?.nextFocus.trim()) return null
   const cue = review.nextFocus.trim()
   return {title: fit('Follow-up: ' + source.title, 180), focus: fit(cue, 300), instructions: fit(cue, 2000), dueDate: '', evidence: ''}
+}
+
+export function suggestedFollowUp(rows: readonly CoachAssignment[]) {
+  if (rows.some(row => row.status === 'assigned' || row.status === 'draft' || (row.status === 'completed' && assignmentNeedsCoachReview(row)))) return
+  const latest = rows.filter(row => row.status === 'completed' && getPlayerAssignmentCheckIn(row.assignment))
+    .sort((a,b) => Date.parse(getPlayerAssignmentCheckIn(b.assignment)!.completedAt) - Date.parse(getPlayerAssignmentCheckIn(a.assignment)!.completedAt))[0]
+  if (latest && coachFollowUpFields(latest)) return latest
 }
 
 export function coachFollowUpHtml(source: CoachAssignment | undefined, paused = false) {

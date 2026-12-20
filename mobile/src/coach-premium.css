@@ -466,7 +466,12 @@ dialog.native-tactics-screen[open]{
 .coach-player-progress{display:grid;gap:10px;padding:16px;background:linear-gradient(135deg,#15365f,#091a33);border:1px solid var(--premium-line);border-radius:18px;overflow-wrap:anywhere}
 .coach-player-progress progress{width:100%;min-width:0;height:8px;accent-color:var(--premium-lime);margin-bottom:6px}
 .coach-checkin-weeks{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
-.coach-checkin-weeks>div{display:grid;grid-template-rows:1fr auto;align-items:center;gap:5px;text-align:center;background:#08192f;border-radius:12px;padding:10px 2px}
+.coach-waiting-list summary{min-height:44px;align-content:center;color:var(--premium-ice);cursor:pointer}
+.coach-waiting-list button{width:100%;overflow-wrap:anywhere}
+.coach-activity-track{display:flex;align-items:end;justify-self:center;width:48%;height:42px;background:#132d50;border-radius:5px;overflow:hidden}
+.coach-activity-track rect{fill:var(--premium-ice)}
+.coach-checkin-weeks>div:last-child rect{fill:var(--premium-lime)}
+.coach-checkin-weeks>div{display:grid;grid-template-rows:1fr auto auto;align-items:center;gap:5px;text-align:center;background:#08192f;border-radius:12px;padding:10px 2px}
 .coach-player-progress small{font-size:.78rem;line-height:1.4;color:var(--premium-copy)}
 .coach-checkin-weeks b{font-size:1.25rem;color:var(--premium-copy)}
 .coach-checkin-weeks [data-active=true] b{color:var(--premium-lime)}
