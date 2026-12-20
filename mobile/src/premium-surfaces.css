@@ -6111,6 +6111,12 @@ body[data-screen] .app-court-backdrop{opacity:.14}
 .practice-win [data-result] { font-size:.875rem;color:var(--premium-ice);margin:8px 0 0; }
 .training-dialog .practice-win .practice-reasons p{font-size:.9rem;line-height:1.45;margin:0 0 10px;color:var(--premium-copy)}
 .practice-reasons strong{display:block;color:var(--premium-ice)}
+.practice-honors article .medal-earned{padding-bottom:10px;border-bottom:1px solid var(--premium-line);color:#eef6ff}
+.practice-honors [data-medal-preview]{grid-column:1/-1;min-width:0;border-radius:14px;border:1px solid var(--premium-line);background:#091b34;text-align:center;overflow:hidden}
+.practice-honors [data-medal-preview] summary{cursor:pointer;color:var(--premium-ice);font-size:.875rem;font-weight:700;padding:13px 6px;min-height:46px}
+.practice-honors [data-medal-preview] canvas{display:block;width:100%;height:auto}
+.practice-honors [data-medal-preview] button{width:calc(100% - 16px);margin:8px}
+.practice-honors [data-medal-preview] p:empty{display:none}
 .training-dialog .practice-win [data-medal-preview]{margin:14px 0 6px;border:1px solid var(--premium-line);border-radius:14px;overflow:hidden;background:#091b34}
 .practice-win [data-medal-preview] summary{cursor:pointer;color:var(--premium-ice);font-weight:700;padding:14px 8px;min-height:48px;overflow-wrap:anywhere}
 .practice-win [data-medal-preview] canvas{display:block;width:100%;height:auto}

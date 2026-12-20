@@ -1,11 +1,12 @@
 import {playerMedals,personalMedalsHtml} from './player-medals'
 import {loadPersonalMatches} from './personal-match-data'
 import {coachMedalsHtml} from './coach-medals'
-import {mountMonthlyGoal,type GoalDrill} from './monthly-goal'
+import {monthlyMedal,mountMonthlyGoal,type GoalDrill} from './monthly-goal'
 import {bindSeasonRecap} from './season-recap'
 import {bindPlayerCard} from './player-profile-card'
-import { weeklyHonors, weeklyChallenge } from './weekly-challenge'
+import { weeklyMedal, weeklyHonors, weeklyChallenge } from './weekly-challenge'
 import { loadTrainingHistory } from './level-up-data'
+import { bindMedalCard, medalPreview } from './practice-medal-card'
 import { teamPracticeMedal, medalHtml, practiceMilestone, rememberPracticeAwards } from './practice-awards'
 import { CapacitorHttp } from '@capacitor/core'
 import type { SupabaseClient } from '@supabase/supabase-js'
@@ -229,12 +230,22 @@ export function mountSetupTrophyCase(
         (button,pick)=>openAction('training',button,{...pick,onSaved:()=>{if(active())void loadPractice()}}))
       label.textContent = medals.reduce((sum, item) => sum + item.rank, 0) + ' of ' + medals.length*3 + ' medals earned'
       weeklyChallenge(owner, rows)
-      list.innerHTML = practiceMilestone(owner, rows) + teamPracticeMedal(owner) + weeklyHonors(owner) + medals.map(item => `<article data-earned="${item.rank > 0}">
+      list.innerHTML = practiceMilestone(owner, rows) + teamPracticeMedal(owner) + weeklyHonors(owner) + medals.map(item => `<article data-practice-id="${item.id}" data-earned="${item.rank > 0}">
         ${medalHtml(item)}
         <div><h4>${item.name}</h4><small>${item.tier || 'Bronze challenge'}</small></div>
-        <p>${item.next ? `<strong>${item.next} · ${item.count} of ${item.goal}</strong> ` : '<strong>Gold earned</strong> '}${item.detail}</p>
-        <progress value="${item.count}" max="${item.goal}" aria-label="${item.name} progress"></progress>
+        ${item.rank ? `<p class="medal-earned">${item.achievement}</p>` : ''}
+        ${item.next ? `<p><strong>Next · ${item.next} · ${item.count} of ${item.goal}</strong>${item.detail}</p>
+        <progress value="${item.count}" max="${item.goal}" aria-label="${item.name} progress toward ${item.next}"></progress>` : '<p><strong>Gold earned · All tiers complete</strong></p>'}
       </article>`).join('')
+      const preview=(panel:HTMLElement|null,award:{name:string;tier:string})=>{
+        if(!panel)return
+        panel.insertAdjacentHTML('beforeend',medalPreview)
+        panel.querySelector('summary')!.setAttribute('aria-label','Preview medal graphic for '+award.name)
+        bindMedalCard(panel,owner,()=>active()&&disclosure.open&&host.contains(panel),[award])
+      }
+      for(const medal of medals)if(medal.rank)preview(list.querySelector('[data-practice-id="'+medal.id+'"]'),medal)
+      preview(list.querySelector('[data-weekly-honor]'),weeklyMedal)
+      preview(host.querySelector('[data-monthly-goal] .monthly-progress[data-earned=true]'),monthlyMedal)
       return rows
     } catch {
       if (active() && request === practiceRequest) label.textContent = list.childElementCount ?

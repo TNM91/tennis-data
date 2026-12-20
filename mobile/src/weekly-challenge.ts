@@ -85,6 +85,6 @@ export function weeklyChallenge(owner:string, history:TrainingSession[], focusId
 
 export function weeklyHonors(owner:string) {
   const weeks=[...challengeStore(owner).read().wins].sort()
-  return weeks.length?`<article data-earned="true">${medalHtml(weeklyMedal)}<div><h4>Court Star</h4><small>${weeks.length} weekly ${weeks.length===1?'challenge':'challenges'} won</small></div>
+  return weeks.length?`<article data-weekly-honor data-earned="true">${medalHtml(weeklyMedal)}<div><h4>Court Star</h4><small>${weeks.length} weekly ${weeks.length===1?'challenge':'challenges'} won</small></div>
     <p>Latest · Week of ${dateLabel(weeks[weeks.length-1])}</p></article>`:''
 }

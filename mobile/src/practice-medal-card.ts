@@ -1,6 +1,11 @@
 import {shareArtwork} from './player-week-card'
 import {exportCoachFile} from './native-coach-files'
 
+export const medalPreview=`<details data-medal-preview><summary>Preview medal graphic</summary>
+      <button type="button" hidden>Share graphic</button>
+      <p role="status"></p>
+    </details>`
+
 type Award={tier:string;name:string}
 
 // Only the public award labels and standard medal symbols enter the image.
