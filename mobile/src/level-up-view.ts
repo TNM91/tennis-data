@@ -50,7 +50,7 @@ import {drillRoundTotals,newDrillPractice,selectedDrillVersion,drillSetupHtml,dr
 import {drillGuidePage,moveDrillGuide,drillCourtGuideHtml} from './drill-court'
 import {drillCoachingHtml} from './drill-coaching'
 import {RestCountdown,restCountdownHtml,paintRestCountdown,restTabHtml,restDurations} from './drill-rest'
-import {breakthroughHtml,practicePulseHtml,practiceRecommendationHtml,drillHistoryKey,selectDrillHistory,readDrillEvidence,drillHistoryControlsHtml,drillComparisonHtml} from './drill-progress'
+import {bindDrillTrend,breakthroughHtml,practicePulseHtml,practiceRecommendationHtml,drillHistoryKey,selectDrillHistory,readDrillEvidence,drillHistoryControlsHtml,drillComparisonHtml} from './drill-progress'
 const trainingCueHtml=(card:LevelUpCard)=>`<p class="training-drill-cue"><strong>On-court cue</strong> ${html(card.cue)}</p>`
 const trainingClockText=(seconds:number)=>`${String(Math.floor(seconds/60)).padStart(2,'0')}:${String(seconds%60).padStart(2,'0')}`
 const trainingSafetyHtml=(card:LevelUpCard)=>card.safetyNote
@@ -986,6 +986,7 @@ export function openLevelUp(client:SupabaseClient,owner:string,current:()=>boole
    dialog.querySelector<HTMLButtonElement>('[data-goal-check="'+value+'"]')?.focus({preventScroll:true})
   })
   if(phase==='progress'&&history){
+   bindDrillTrend(dialog)
    const booking=dialog.querySelector<HTMLElement>('.practice-recap [data-follow-up]')
    const saved=featuredPractice()
    const drill=saved&&LEVEL_UP_CARDS.find(card=>card.id===drillHistoryKey(saved))

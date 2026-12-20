@@ -41,12 +41,78 @@ export function readDrillEvidence(card:LevelUpCard,row:TrainingSession){
  const attempts=counts.length*mode.reps
  return {counts:practice.results.map(value=>value===''?null:Number(value)),version:mode.id,label:mode.label,clean,attempts,recorded:counts.length,rounds:mode.rounds,percent:Math.round(clean/attempts*100)}
 }
-export function recentDrillResults(rows:TrainingSession[],card:LevelUpCard){
+function matchingDrillResults(rows:TrainingSession[],card:LevelUpCard){
  const sessions=selectDrillHistory(rows,card.id).slice().sort((a,b)=>Date.parse(b.completedAt)-Date.parse(a.completedAt))
  const latest=sessions[0],reference=latest&&readDrillEvidence(card,latest)
  if(!reference)return []
- return sessions.flatMap(row=>{const result=readDrillEvidence(card,row);return result&&result.version===reference.version&&row.context===latest.context?[{row,result}]:[]}).slice(0,3)
+ return sessions.flatMap(row=>{const result=readDrillEvidence(card,row);return result&&row.playerUserId===latest.playerUserId&&result.version===reference.version&&row.context===latest.context?[{row,result}]:[]})
 }
+export function recentDrillResults(rows:TrainingSession[],card:LevelUpCard){
+ return matchingDrillResults(rows,card).slice(0,3)
+}
+function drillTrendHtml(results:ReturnType<typeof matchingDrillResults>,limited:boolean){
+ const full=results.filter(({result})=>result.recorded===result.rounds)
+ if(!full.length)return ''
+ const best=full.reduce((a,b)=>a.result.clean>=b.result.clean?a:b)
+ const acrossYears=new Date(full[0].row.completedAt).getFullYear()!==new Date(full[full.length-1].row.completedAt).getFullYear()
+ const date=(row:TrainingSession)=>new Date(row.completedAt).toLocaleDateString('en-US',{month:'short',day:'numeric',...(acrossYears?{year:'2-digit'}:{})})
+ const stamp=(row:TrainingSession)=>full.some(item=>item.row!==row&&localCalendarDate(new Date(item.row.completedAt))===localCalendarDate(new Date(row.completedAt)))
+  ?date(row)+' · '+new Date(row.completedAt).toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'}):date(row)
+ const record=`<div class="drill-best"><span>${limited?'Best in loaded history':'Personal best'}</span><strong>${best.result.clean}/${best.result.attempts}</strong><span>${html(stamp(best.row))}</span></div>`
+ if(full.length===1)return `<div class="drill-curve">${record}<p>Log another full session in this setting and mode to see your trend.</p></div>`
+ const points=full.slice(0,8).reverse().map(({row,result},i,all)=>({
+  x:8+284*i/(all.length-1),y:98-88*result.clean/result.attempts,row,result,
+ }))
+ const line=points.map(({x,y})=>x+','+y).join(' ')
+ const last=points.length-1
+ return `<div class="drill-curve" role="group" aria-label="Full session trend">
+  ${record}
+  <div class="drill-chart-title">Last ${points.length} full sessions</div>
+  <svg viewBox="0 0 300 108" aria-hidden="true" focusable="false">
+   <defs><linearGradient id="drill-chart-blue" x2="0" y2="1"><stop stop-color="#54bcff" stop-opacity=".52"/><stop offset="1" stop-color="#1255bb" stop-opacity=".07"/></linearGradient></defs>
+   <path d="M8 10H292M8 54H292M8 98H292" stroke="#42638b" stroke-dasharray="4 4"/>
+   <polygon points="8,98 ${line} 292,98" fill="url(#drill-chart-blue)"/>
+   <polyline points="${line}" fill="none" stroke="#91d9ff" stroke-width="3" stroke-linejoin="round"/>
+   ${points.map(({x,y},i)=>`<circle data-trend-dot cx="${x}" cy="${y}" r="5" class="${i===last?'current':''}"/>`).join('')}
+  </svg>
+  <div class="drill-axis"><span>${html(date(points[0].row))}</span><span>${html(date(points[last].row))}</span></div>
+  <div class="drill-inspect">
+   <button type="button" class="secondary" data-step="-1" aria-label="Previous session">‹</button>
+   <div aria-live="polite" aria-atomic="true">${points.map(({row,result},i)=>{
+    const diff=i?result.clean-points[i-1].result.clean:0
+    const change=!i?'First shown':diff===0?'Same total':Math.abs(diff)+(diff>0?' more':' fewer')+' on target'
+    return `<div data-trend-session ${i===last?'':'hidden'}><span>${html(stamp(row))}</span><strong>${result.clean}/${result.attempts}<b>${result.percent}%</b></strong><span>${change}</span></div>`
+   }).join('')}</div>
+   <button type="button" class="secondary" data-step="1" aria-label="Next session" aria-disabled="true">›</button>
+  </div>
+ </div>`
+}
+
+export function bindDrillTrend(host:HTMLElement){
+ const chart=host.querySelector<HTMLElement>('.drill-curve[role=group]')
+ if(!chart)return
+ const dots=chart.querySelectorAll('[data-trend-dot]')
+ const sessions=chart.querySelectorAll<HTMLElement>('[data-trend-session]')
+ const steps=chart.querySelectorAll<HTMLButtonElement>('button[data-step]')
+ let index=sessions.length-1
+ const select=(next:number)=>{
+  if(!chart.isConnected||next<0||next>=sessions.length||next===index)return
+  sessions[index].hidden=true
+  dots[index].classList.remove('current')
+  index=next
+  sessions[index].hidden=false
+  dots[index].classList.add('current')
+  steps.forEach(button=>button.setAttribute('aria-disabled',String(index+Number(button.dataset.step)<0||index+Number(button.dataset.step)>=sessions.length)))
+ }
+ steps.forEach(button=>button.onclick=()=>select(index+Number(button.dataset.step)))
+ const plot=chart.querySelector('svg')!
+ plot.onclick=event=>{
+  const bounds=plot.getBoundingClientRect()
+  if(!bounds.width)return
+  select(Math.round(((event.clientX-bounds.left)*300/bounds.width-8)*(sessions.length-1)/284))
+ }
+}
+
 export function drillHistoryControlsHtml(rows:TrainingSession[],selected:string){
  const choices=drillHistoryChoices(rows,selected)
  if(!choices.length)return ''
@@ -59,11 +125,12 @@ export function drillHistoryControlsHtml(rows:TrainingSession[],selected:string)
 export function drillComparisonHtml(rows:TrainingSession[],selected:string){
  const card=LEVEL_UP_CARDS.find(card=>card.id===selected)
  if(!card||!selectDrillHistory(rows,selected).length)return ''
- const results=recentDrillResults(rows,card)
+ const results=matchingDrillResults(rows,card)
  return `<section class="training-drill-comparison" aria-label="Recent round results">
   <h2>Recent round results</h2>
   ${results.length?`<p>${html(results[0].result.label)} · ${html(trainingContextLabel(results[0].row.context))}</p>
-   <ol role="list">${results.map(({row,result},index)=>`<li>
+   ${drillTrendHtml(results,rows.length>=80)}
+   <ol role="list">${results.slice(0,3).map(({row,result},index)=>`<li>
     <div class="training-round-result-head"><strong>${result.clean} / ${result.attempts} ${html(card.playbook!.countLabel.toLowerCase())}</strong><span>${result.percent}%</span></div>
     <svg class="training-round-result-track" viewBox="0 0 100 6" preserveAspectRatio="none" aria-hidden="true" focusable="false"><rect width="100" height="6" rx="3"/><rect class="training-round-result-fill" width="${result.percent}" height="6" rx="3"/></svg>
     <p>${index===0?'Latest · ':''}<time datetime="${html(row.completedAt)}">${html(new Date(row.completedAt).toLocaleString(undefined,{month:'short',day:'numeric',year:'numeric',hour:'numeric',minute:'2-digit'}))}</time> · ${result.recorded} of ${result.rounds} rounds logged</p>

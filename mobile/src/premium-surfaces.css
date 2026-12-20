@@ -1597,6 +1597,27 @@ dialog.roster-player-dialog:has(>[data-roster-player]) {
 .training-drill-comparison ol { list-style:none;margin:10px 0;padding:0; }
 .training-drill-comparison li { margin:0;padding-block:10px;border-block-end:1px solid var(--premium-line); }
 .training-drill-comparison li:last-child { border-block-end:0; }
+.training-drill-comparison .drill-curve{margin:14px 0;padding:14px;min-width:0;border:1px solid var(--premium-line);border-radius:18px;background:radial-gradient(ellipse at top left,#193f77,transparent 74%),#071932;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.drill-curve .drill-best{display:flex;align-items:baseline;gap:4px 10px;flex-wrap:wrap}
+.drill-best span:first-child{color:var(--premium-lime);font-size:.75rem;letter-spacing:.07em;text-transform:uppercase;font-weight:800;flex-basis:100%}
+.drill-best strong{font-size:1.65rem;letter-spacing:-.03em;color:white}
+.drill-curve span,.drill-chart-title{color:var(--premium-copy);font-size:.8125rem}
+.drill-chart-title{margin:14px 0 2px;font-weight:650}
+.drill-curve svg{display:block;width:100%;height:auto;cursor:pointer}
+.drill-curve circle{fill:#102c54;stroke:#91d9ff;stroke-width:3}
+.drill-curve circle.current{fill:var(--premium-lime);stroke:#102c54;stroke-width:2;r:7px}
+.drill-axis{display:flex;justify-content:space-between;gap:6px;flex-wrap:wrap}
+.drill-inspect{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;align-items:center;gap:4px;text-align:center;border-top:1px solid var(--premium-line);margin-top:12px;padding-top:12px}
+.drill-inspect [hidden]{display:none}
+.drill-inspect strong,.drill-inspect span{display:block}
+.drill-inspect strong{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:center;gap:2px 8px;color:white;font-size:1rem;margin:3px 0}
+.drill-inspect strong b{color:var(--premium-lime);font-size:.9em}
+.training-progress-screen .drill-inspect button.secondary{width:44px;height:44px;min-width:0;min-height:44px;border-radius:50%;margin:0;padding:0;line-height:1;font-size:1.5rem}
+.drill-inspect button[aria-disabled=true]{opacity:.45}
+@media(max-width:360px){
+ .training-drill-comparison .drill-curve{padding:10px}
+ .drill-inspect strong{font-size:.875rem}
+}
 .training-round-result-head { display:flex;justify-content:space-between;align-items:baseline;gap:8px;color:var(--premium-white);font-size:.875rem;line-height:1.4; }
 .training-round-result-head strong { min-inline-size:0; }
 .training-round-result-head>span { flex:none;color:var(--premium-lime);font-weight:700;font-variant-numeric:tabular-nums; }
