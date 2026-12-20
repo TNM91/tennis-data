@@ -7,7 +7,7 @@ import {bindPlayerCard} from './player-profile-card'
 import { weeklyMedal, weeklyHonors, weeklyChallenge } from './weekly-challenge'
 import { loadTrainingHistory } from './level-up-data'
 import { bindMedalCard, medalPreview } from './practice-medal-card'
-import { teamPracticeMedal, medalHtml, practiceMilestone, rememberPracticeAwards } from './practice-awards'
+import { nextPracticeMedal, teamPracticeMedal, medalHtml, practiceMilestone, rememberPracticeAwards } from './practice-awards'
 import { CapacitorHttp } from '@capacitor/core'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { ACCOUNT_HELP_LINKS } from '../../lib/account-privacy'
@@ -68,7 +68,8 @@ export function mountSetupTrophyCase(
   openFeedback?: (trigger: HTMLButtonElement, assignmentId: string) => void,
 ) {
   host.innerHTML = `<details class="lab-trophy-case" ${reveal ? 'open' : ''}>
-    <summary><strong>Trophy Case</strong><span>Coach awards, competition, practice and setup</span></summary>
+    <summary><strong>Trophy Case</strong><span>Next medal, coach awards and competition</span></summary>
+    <section class="lab-next-medal" aria-label="Next medal" hidden></section>
     <p role="status" tabindex="-1" data-setup-status></p>
     <div data-player-profile-card></div>
     <section class="personal-medals"><button type="button" class="secondary" aria-expanded="false">Monthly medals</button><div role="status" hidden></div></section>
@@ -221,11 +222,27 @@ export function mountSetupTrophyCase(
     const request = ++practiceRequest
     const label = host.querySelector<HTMLElement>('[data-practice-status]')!
     const list = host.querySelector<HTMLElement>('[data-practice-awards]')!
+    const next=host.querySelector<HTMLElement>('.lab-next-medal')!
+    next.hidden=true
     label.textContent = 'Checking practice results…'
     try {
       const rows = await loadTrainingHistory(client, owner, active)
       if (!active() || request !== practiceRequest) return
       const medals = rememberPracticeAwards(owner, rows)
+      const pick=nextPracticeMedal(owner,rows,medals)
+      if(pick){
+        const {medal,title,cue}=pick
+        next.innerHTML=`${medalHtml({id:medal.id,tier:medal.next})}
+          <div><small>Next medal · ${medal.next}</small><h4>${medal.name}</h4></div>
+          <p>${html(cue)}</p>
+          <button type="button" class="secondary">Open ${html(title)}${pick.pressure?' · Pressure':''}</button>`
+        const button=next.querySelector('button')!
+        button.onclick=()=>{
+          if(active()&&disclosure.open&&request===practiceRequest)
+            openAction('training',button,{...pick,onSaved:()=>{if(active())void loadPractice()}})
+        }
+        next.hidden=false
+      }
       mountMonthlyGoal(host.querySelector<HTMLElement>('[data-monthly-goal]')!,owner,rows,active,
         (button,pick)=>openAction('training',button,{...pick,onSaved:()=>{if(active())void loadPractice()}}))
       label.textContent = medals.reduce((sum, item) => sum + item.rank, 0) + ' of ' + medals.length*3 + ' medals earned'

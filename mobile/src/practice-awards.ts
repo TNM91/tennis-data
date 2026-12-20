@@ -86,6 +86,54 @@ export function practiceAwards(owner: string, sessions: TrainingSession[], now =
   })
 }
 
+// A saved tier is permanent, but a streak or weekly window can expire.
+export function nextPracticeMedal(owner:string, history:TrainingSession[], medals:ReturnType<typeof practiceAwards>, now=new Date()){
+  const day=(date:Date)=>Date.UTC(date.getFullYear(),date.getMonth(),date.getDate())/86400000
+  const today=day(now)
+  const rows=history.filter(row=>row.playerUserId===owner&&Date.parse(row.completedAt)<=now.getTime())
+    .sort((a,b)=>Date.parse(b.completedAt)-Date.parse(a.completedAt))
+  const days=new Set(rows.map(row=>day(new Date(row.completedAt))))
+  const cards=rows.map(row=>LEVEL_UP_CARDS.find(card=>card.id===drillHistoryKey(row)))
+  const control=(card:typeof cards[number])=>card?.playbook?.versions.some(mode=>mode.id==='control'&&mode.reps===10&&mode.rounds>=2)
+  const choice=cards.find(control)??LEVEL_UP_CARDS.find(card=>card.id==='wall-rally-rhythm'&&control(card))
+  if(!choice)return null
+  const pick=(medal:typeof medals[number],cue:string,card=choice,pressure=false)=>({
+    medal,cardId:card.id,title:card.title,pressure,cue,
+  })
+  const pending=medals.filter(m=>m.next)
+  if(!days.has(today)){
+    for(const id of ['streak','rhythm']){
+      const medal=pending.find(m=>m.id===id)
+      if(!medal)continue
+      const recent=Array.from({length:6},(_,i)=>days.has(today-i-1))
+      const ready=id==='streak'?recent.slice(0,medal.goal-1).every(Boolean):recent.filter(Boolean).length>=medal.goal-1
+      if(ready)return pick(medal,id==='streak'?'Save a session today for '+medal.goal+' days in a row.':'Save a session today for '+medal.goal+' practice days in a week.')
+    }
+  }
+  const pressure=pending.find(m=>m.id==='pressure')
+  const byCard=new Map<string,Set<number>>()
+  if(pressure){
+    for(const [i,row] of rows.entries()){
+      const card=cards[i]
+      if(!card)continue
+      const result=readDrillEvidence(card,row)
+      if(result?.version!=='pressure'||result.attempts!==10*result.recorded||result.counts.filter(n=>n!==null&&n>=7).length<2)continue
+      const qualified=byCard.get(card.id)??new Set<number>()
+      qualified.add(day(new Date(row.completedAt)))
+      byCard.set(card.id,qualified)
+      if(qualified.size===pressure.goal-1&&!qualified.has(today))return pick(pressure,'Hit 7/10 or better in two pressure rounds today.',card,true)
+    }
+  }
+  const precision=pending.find(m=>m.id==='precision')
+  if(precision)return pick(precision,precision.detail)
+  if(pressure){
+    const best=cards.filter(card=>card?.playbook?.versions.some(mode=>mode.id==='pressure'&&mode.reps===10&&mode.rounds>=2))
+      .sort((a,b)=>(byCard.get(b!.id)?.size??0)-(byCard.get(a!.id)?.size??0))[0]
+    if(best&&!days.has(today))return pick(pressure,pressure.detail,best,true)
+  }
+  return null
+}
+
 const key = (owner: string) => 'practice-trophies:v1:' + owner
 const courtKey=(owner:string)=>'team-practice-days:v1:'+owner
 export function teamPracticeMedal(owner:string,attended=0){

@@ -3,7 +3,7 @@ import {practiceGoals,recordPracticeGoal} from '../../mobile/src/practice-goal'
 import {monthlyGoal,clearMonthlyGoal,goalDrill} from '../../mobile/src/monthly-goal'
 import {comparisonWindow,recapPeriods} from '../../mobile/src/season-recap'
 import {weeklyChallenge,weeklyHonors,challengeStore} from '../../mobile/src/weekly-challenge'
-import {practiceAwards,practiceMilestone,rememberPracticeAwards,clearPracticeAwards} from '../../mobile/src/practice-awards'
+import {nextPracticeMedal,practiceAwards,practiceMilestone,rememberPracticeAwards,clearPracticeAwards} from '../../mobile/src/practice-awards'
 import {vi} from 'vitest'
 import {suggestedWeek,weeklyPace} from '../../mobile/src/suggested-week'
 import {starterResult} from '../../mobile/src/starter-tiq'
@@ -59,6 +59,20 @@ it('counts distinct local practice days this year and dates only verifiable mile
  expect(practiceMilestone('other',[],now)).toBe('')
 })
 const row=(id='one',version:'control'|'pressure'='pressure',results=['0','','8'],extra:Partial<TrainingSession>={}):TrainingSession=>({id,playerUserId:'owner',cardId:card.id,focusId:card.id,focusTitle:card.title,drillTitle:card.title,rating:2,note:extra.note??drillSessionNote(card,{...newDrillPractice(card,version)!,results},'Keep depth.'),elapsedSeconds:300,completedAt:'2026-11-22T12:00:00Z',context:'partner',feeling:'ready',accessMode:'player_plus',sharedWithCoach:false,workType:'court',...extra})
+it('targets a live medal window and keeps pressure days on one drill',()=>{
+ const now=new Date(2026,10,22,14)
+ const practice=(day:number,mode:'control'|'pressure'='control')=>row(String(day),mode,['7','7',''],{completedAt:new Date(2026,10,day,10).toISOString()})
+ const pick=(rows:TrainingSession[],saved:string[]=[])=>nextPracticeMedal('owner',rows,practiceAwards('owner',rows,now,saved),now)
+ expect(pick([])).toMatchObject({cardId:'wall-rally-rhythm',medal:{id:'precision',next:'Bronze'}})
+ expect(pick([practice(21)])?.medal.id).toBe('streak')
+ expect(pick([practice(16),practice(19)])?.medal.id).toBe('rhythm')
+ expect(pick([practice(10),practice(11),practice(23),{...practice(21),playerUserId:'other'}])?.medal.id).toBe('precision')
+ const pressure=[practice(2,'pressure'),practice(14,'pressure')]
+ expect(pick(pressure)).toMatchObject({pressure:true,cardId:card.id,medal:{id:'pressure'}})
+ expect(pick([...pressure,practice(22)])?.pressure).toBe(true)
+ expect(pick([...pressure,practice(22,'pressure')],['precision:2'])).toMatchObject({pressure:false,medal:{id:'precision',next:'Gold'}})
+ expect(pick(pressure,['precision:3','rhythm:3','pressure:3','streak:3','record:3'])).toBeNull()
+})
 it('suggests pressure only from the latest eligible practice and offers a solo start without history',()=>{
  const pick=(...rows:TrainingSession[])=>goalDrill(monthlyGoal('owner',rows,new Date('2026-11-24T12:00:00Z')))
  const met=row('met','control',['7','8','4'])

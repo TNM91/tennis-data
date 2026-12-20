@@ -16148,6 +16148,28 @@ for(const width of [320,390])test('Practice trophies link to training progress a
  await goal.screenshot({path:info.outputPath('earned-'+width+'.png'),scale:'css'})
 })
 
+for(const width of [320,390])test('Next medal opens a qualifying drill at '+width+'px',async({page},info)=>{
+ await useFirstPartyNavigation(page)
+ await page.clock.setFixedTime(new Date(2026,10,16,12))
+ await page.setViewportSize({width,height:844})
+ await page.goto(origin+'/?training-inbox-review=1&drill-recommendation=1'+(width===320?'&large=1':'&practice-trophy=1'))
+ await page.locator('.lab-trophy-case > summary').click()
+ const next=page.getByRole('region',{name:'Next medal',exact:true})
+ await expect(next).toContainText('Pinpoint')
+ await expect(next).toContainText(width===320?'8/10':'9/10')
+ const start=next.getByRole('button')
+ const title=(await start.innerText()).replace(/^Open /,'').trim()
+ expect(await next.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true)
+ await next.evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}))
+ expect(await next.evaluate(el=>parseFloat(getComputedStyle(el).paddingLeft))).toBeGreaterThanOrEqual(12)
+ await start.click({trial:true})
+ await next.screenshot({path:info.outputPath('next-'+width+'.png'),scale:'css'})
+ await start.click()
+ const training=page.getByRole('dialog',{name:'Level Up training'})
+ await expect(training.getByRole('heading',{name:title,exact:true})).toBeVisible()
+ await expect(training.locator('[data-drill-version]')).toHaveValue('control')
+})
+
 test('Monthly drill saves a new practice day from the Trophy Case',async({page})=>{
  await useFirstPartyNavigation(page)
  await page.clock.setFixedTime(new Date(2026,10,16,12))
