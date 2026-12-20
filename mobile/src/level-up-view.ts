@@ -447,7 +447,7 @@ export function openLevelUp(client:SupabaseClient,owner:string,current:()=>boole
   if(!card)return ''
   const goals=practiceGoals(owner)
   const choice=goals.get(saved.id)
-  const next=practiceRecommendationHtml([saved,...history.filter(row=>row.id!==saved.id)],card,choice,true)
+  const next=practiceRecommendationHtml([saved,...history.filter(row=>row.id!==saved.id)],card,choice,true,firstPartyBuild)
   const cue=choice==='met'?'Repeat the target before adding pace. ':choice==='close'?'Keep the same target for one more round. ':choice==='retry'?'Slow down and reset between reps. ':''
   const prefix='Practice target: '
   const goal=matchPracticeSaved&&saved.note.startsWith(prefix)?saved.note.split('\n')[0].slice(prefix.length):''
@@ -959,6 +959,13 @@ export function openLevelUp(client:SupabaseClient,owner:string,current:()=>boole
    dialog.querySelector<HTMLButtonElement>('[data-goal-check="'+value+'"]')?.focus({preventScroll:true})
   })
   if(phase==='progress'&&history){
+   const booking=dialog.querySelector<HTMLElement>('.practice-recap [data-follow-up]')
+   const saved=history.find(row=>row.id===recapId&&row.playerUserId===owner)
+   const drill=saved&&LEVEL_UP_CARDS.find(card=>card.id===drillHistoryKey(saved))
+   if(booking?.dataset.followUp&&drill)bindRecapSchedule(booking,drill.id,drill.title,booking.dataset.followUp,()=>{
+    weekDates=undefined
+    if(weekOpen)void refreshDates()
+   })
    const week=dialog.querySelector<HTMLDetailsElement>('[data-player-week]')
    if(week&&keepWeek)week.replaceWith(keepWeek)
    else bindPlayerWeekRecap(dialog,client,owner,active,history,bindCards,bindRecapSchedule,(id,feedback)=>{

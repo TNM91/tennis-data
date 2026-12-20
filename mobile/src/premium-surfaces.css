@@ -6002,6 +6002,9 @@ body[data-screen] .app-court-backdrop{opacity:.14}
 .practice-recap .recap-comparison[data-gain=true] b { color:var(--premium-lime); }
 .practice-recap .recap-comparison span+span { flex-basis:100%; }
 .practice-recap .practice-next .recap-next-title { margin:14px 0 0;font-size:1rem;color:var(--premium-white); }
+.training-dialog .recap-booking button.secondary{width:100%;margin:8px 0 0;min-height:46px;white-space:normal}
+.training-dialog .recap-booking [hidden],.training-dialog .recap-booking p:empty{display:none}
+.training-dialog .recap-booking [data-week-receipt]:not(:empty){padding:10px 4px;color:var(--premium-ice);font-weight:650;text-align:center;overflow-wrap:anywhere}
 .practice-recap .recap-baseline { color:var(--premium-copy); }
 .training-progress-screen .practice-recap h2 { font-size:1.25rem;letter-spacing:-.02em;margin:6px 0; }
 .training-progress-screen .practice-recap>.practice-next { margin:10px 0 0;padding:12px 0 0;border:0;border-top:1px solid var(--premium-line);border-radius:0;background:transparent;box-shadow:none; }

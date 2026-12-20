@@ -1,3 +1,5 @@
+import {exportPracticeAlarm} from './week-dates'
+import type {PlayerCalendarItem} from '../../lib/player-calendar-items'
 import type {SupabaseClient} from '@supabase/supabase-js'
 import {formatCaptainPracticeTimeRange} from '../../lib/captain-practice-invite'
 import {formatWeekdayDate} from '../../lib/captain-formatters'
@@ -23,12 +25,31 @@ export function bindDrillSchedule(client:SupabaseClient,owner:string,host:Schedu
   const status=root.querySelector<HTMLElement>('[data-week-receipt]')!
   const present=()=>active()&&button.isConnected&&root.contains(button)
   let saved:AssignmentPracticeReceipt|null=null
+  const reminder=root.querySelector<HTMLButtonElement>('[data-recap-reminder]')
+  const note=root.querySelector<HTMLElement>('[data-reminder-message]')
+  let event:PlayerCalendarItem|undefined
+  if(reminder&&note)reminder.onclick=async()=>{
+   const item=event
+   if(!present()||host.blocked()||!saved||!item||reminder.hidden)return
+   host.busy(true)
+   reminder.disabled=true
+   note.textContent='Preparing reminder…'
+   try{
+    await exportPracticeAlarm(client,owner,present,item)
+    if(present())note.textContent='Finish adding the event in your calendar. Update that copy if practice moves.'
+   }catch{
+    if(present())note.textContent='Reminder not exported. Review the practice date and try again.'
+   }finally{host.busy(false);reminder.disabled=false}
+  }
   const show=(message='')=>{
+   if(note)note.textContent=''
+   if(reminder)reminder.hidden=!(saved&&event?.time&&event.practiceCompletion?.state!=='completed'&&new Date(event.date+'T'+event.time).getTime()>Date.now()+1800000)
    button.textContent=saved?'Review practice':label
    status.textContent=message||(saved?[formatWeekdayDate(saved.date),formatCaptainPracticeTimeRange(saved.time)||'All day',saved.location].filter(Boolean).join(' · '):'')
   }
-  const remember=(item:import('../../lib/player-calendar-items').PlayerCalendarItem)=>{
+  const remember=(item:PlayerCalendarItem)=>{
    saved=assignmentPracticeReceipt(item,id)
+   event=item
   }
   const finish=(message='')=>{
    host.calendar(null)
@@ -63,7 +84,7 @@ export function bindDrillSchedule(client:SupabaseClient,owner:string,host:Schedu
      const existing=readCalendar(data,owner,range).personal
       .filter(row=>(!date||row.date===date)&&row.date>=from&&row.date<=range.to&&(!row.time||new Date(row.date+'T'+row.time).getTime()>=Date.now())&&!row.recurrenceRule&&row.kind==='practice'&&row.practiceCompletion?.state!=='completed'&&row.practiceFocus?.cardId===id&&row.practiceFocus.target===target)
       .sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time))[0]
-     if(existing)saved=assignmentPracticeReceipt(existing,id)
+     if(existing)remember(existing)
     }
     show()
     if(saved){

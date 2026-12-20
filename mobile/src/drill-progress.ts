@@ -104,6 +104,13 @@ export function savedDrillChallenge(rows:TrainingSession[],card:LevelUpCard,goal
  return {latest,prior,met:step.met,advance,direction,version}
 }
 
+function followUpFocus(saved:TrainingSession,pressure:boolean,retry:boolean){
+ const id=drillHistoryKey(saved)
+ const original=retry?practiceRetryTarget(saved):null
+ // Retries start in control mode, without the previous pressure marker.
+ return original&&original.target!==weekTarget(id,true)?.target?original:weekTarget(id,pressure)
+}
+
 export function timelineChallenge(owner:string,rows:TrainingSession[],saved:TrainingSession){
  if(saved.playerUserId!==owner)return null
  const card=LEVEL_UP_CARDS.find(item=>item.id===drillHistoryKey(saved))
@@ -117,9 +124,7 @@ export function timelineChallenge(owner:string,rows:TrainingSession[],saved:Trai
  const label=advance?'Add pressure':version==='pressure'?'Repeat pressure drill':'Build control'
  const pressure=version==='pressure'
  const retry=goal==='retry'||goal==='close'
- const original=retry?practiceRetryTarget(saved):null
- // Retries start in control mode, without the previous pressure marker.
- const focus=original&&original.target!==weekTarget(card.id,true)?.target?original:weekTarget(card.id,pressure)
+ const focus=followUpFocus(saved,pressure,retry)
  const markup=`<div class="journey-challenge" role="group" aria-label="Your next challenge">
    <small>${html(latest.label)} · ${html(trainingContextLabel(saved.context))}</small>
    <div><b>${latest.clean}/${latest.attempts}</b> ${html(card.playbook.countLabel.toLowerCase())}</div>
@@ -147,10 +152,12 @@ function sessionComparison(latest:DrillCounts,prior?:DrillCounts){
  </div>`
 }
 
-export function practiceRecommendationHtml(rows:TrainingSession[],card:LevelUpCard,goal?:GoalChoice,recap=false){
+export function practiceRecommendationHtml(rows:TrainingSession[],card:LevelUpCard,goal?:GoalChoice,recap=false,schedule=false){
  const result=savedDrillChallenge(rows,card,goal)
  if(!result||!card.playbook)return ''
  const current=rows[0],{latest,prior,met,advance,direction,version}=result
+ const retry=goal==='retry'||goal==='close'
+ const focus=recap&&schedule?followUpFocus(current,version==='pressure',retry):null
  const change=prior?latest.clean-prior.clean:0
  const comparison=prior?(change===0?'Same total':Math.abs(change)+(change>0?' more':' fewer')+' on target')+' · previously '+prior.clean+'/'+prior.attempts:''
  return `<section class="practice-next" aria-label="Next practice">
@@ -162,6 +169,12 @@ export function practiceRecommendationHtml(rows:TrainingSession[],card:LevelUpCa
   ${recap?`<h3 class="recap-next-title">Next drill · ${version==='pressure'?'Pressure':'Control'}</h3>`:''}
   <p>${html(direction)}</p>
   <button type="button" class="training-history-action" data-progress-control="next-drill" data-card="${html(card.id)}" data-history-version="${version}">${advance?'Add pressure':'Practice this drill again'}</button>
+  ${focus?`<div class="recap-booking" data-follow-up="${html(focus.target)}">
+   <button type="button" class="secondary" data-recap-book aria-haspopup="dialog">${retry?'Schedule retry':version==='pressure'?'Schedule pressure drill':'Schedule control drill'}</button>
+   <p data-week-receipt role="status"></p>
+   <button type="button" class="secondary" data-recap-reminder hidden>Export 30-min reminder</button>
+   <p role="status" data-reminder-message></p>
+  </div>`:''}
  </section>`
 }
 
