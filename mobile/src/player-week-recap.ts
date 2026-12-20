@@ -1,4 +1,4 @@
-import {weeklyResultsHtml,practiceRetryTarget} from './drill-progress'
+import {weeklyPracticePick,weeklyResultsHtml,practiceRetryTarget} from './drill-progress'
 import {readTakeaway} from './daily-focus'
 import {LEVEL_UP_CARDS} from '../../lib/level-up/level-up-cards'
 import {medalCelebration,playerMedals} from './player-medals'
@@ -110,7 +110,9 @@ export function bindPlayerWeekRecap(dialog:HTMLElement,client:SupabaseClient,own
   const form=matchPatterns(recent)
   const suggestion=form.suggestion
   const source=matches.map(m=>({match:m,choice:readTakeaway(owner,m.id)})).find(row=>row.choice)
-  const next=weeklyDrill(source?.choice??null,source?.match.format,suggestion,latest&&latest.date>=formStart?latest.answers:undefined,sessions)
+  const matchPick=weeklyDrill(source?.choice??null,source?.match.format,suggestion,undefined,sessions)
+  const practice=matchPick?undefined:weeklyPracticePick(owner,history,now)
+  const next=matchPick??practice??weeklyDrill(null,undefined,null,latest&&latest.date>=formStart?latest.answers:undefined,sessions)
   const card=next&&LEVEL_UP_CARDS.find(item=>item.id===next.id)
   const diff=minutes-prev.minutes
   const shareable=matches.length||sessions.length||earned||rating
@@ -126,10 +128,11 @@ export function bindPlayerWeekRecap(dialog:HTMLElement,client:SupabaseClient,own
    ${next&&card?`<section class="week-next" aria-label="Next practice">
     <small>${html(next.reason)}</small>
     <strong>${html(card.title)} · ${card.durationMinutes} min</strong>
+    ${practice?`<span class="pick-evidence">${html(practice.evidence)} · ${html(card.playbook!.countLabel)}</span>`:''}
     ${next.context?`<p>${html(next.context)}</p>`:''}
     <p>${html(next.target)}</p>
     <span>This drill · ${limited&&!next.completed?'No sessions in loaded history':(limited?'At least ':'')+next.completed+' session'+(next.completed===1?'':'s')+' this week'}</span>
-    <button type="button" data-progress-control="week-pick-next" data-card="${html(card.id)}">${next.completed?'Repeat drill':'Open drill'}</button>
+    <button type="button" data-progress-control="week-pick-next" data-card="${html(card.id)}" data-history-version="${practice?.version??'control'}">${practice?practice.action:next.completed?'Repeat drill':'Open drill'}</button>
     <button type="button" data-recap-book aria-haspopup="dialog">Schedule practice</button>
     <div data-week-receipt role="status"></div>
    </section>`:''}

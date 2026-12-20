@@ -15180,6 +15180,26 @@ for(const width of [320,390])test('Practice recommendation opens pressure and re
  await expect(action).toBeFocused()
 })
 
+for(const width of [320,390])test('My Week suggests a private drill from recent scores at '+width,async({page},info)=>{
+ await useFirstPartyNavigation(page)
+ await page.setViewportSize({width,height:844})
+ await page.clock.setFixedTime(new Date('2026-11-06T21:00:00Z'))
+ await page.goto(origin+'/?training-inbox-review=1&drill-recommendation=1&weekly-retry=1'+(width===320?'&large=1':''))
+ if(width===320)await page.evaluate(owner=>localStorage.setItem('tiq:practice-goals:'+owner,JSON.stringify([['level-up-11111111-1111-4111-8111-000000000000','close']])),tiqPlayer)
+ await page.getByRole('button',{name:'More',exact:true}).click()
+ await page.locator('[data-app-destination="coach"]').click()
+ await page.locator('[data-app-destination="training-progress"]').click()
+ const recap=page.locator('[data-player-week]')
+ await recap.locator('summary').first().click()
+ const pick=recap.locator('.week-next')
+ await expect(pick).toContainText('18/30 → 21/30')
+ await expect(pick).toContainText(width===320?'Call the wide target':'7/10 or better')
+ expect(await pick.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBeTruthy()
+ await pick.screenshot({path:info.outputPath('pick-'+width+'.png')})
+ await pick.getByRole('button',{name:width===320?'Retry drill':'Add pressure'}).click()
+ await expect(page.locator('[data-drill-version]')).toHaveValue(width===320?'control':'pressure')
+})
+
 for(const width of [320,390])test('Personal weekly recap previews only selected results at '+width,async({page},info)=>{
  test.setTimeout(60000)
  await useFirstPartyNavigation(page)

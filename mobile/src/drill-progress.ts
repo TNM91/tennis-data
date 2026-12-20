@@ -177,6 +177,52 @@ export function breakthroughHtml(current:TrainingSession,history:TrainingSession
  </div>`
 }
 
+// Use the same Monday boundaries and comparable rounds as the private chart.
+export function weeklyPracticePick(owner:string,history:TrainingSession[],now:Date){
+ const monday=new Date(getWeeklyLevelUpPlanWeekStart(now)+'T00:00:00')
+ const start=new Date(monday)
+ start.setDate(start.getDate()-21)
+ const rows=history.filter(row=>row.playerUserId===owner&&Date.parse(row.completedAt)>=start.getTime()&&Date.parse(row.completedAt)<=now.getTime())
+  .sort((a,b)=>Date.parse(b.completedAt)-Date.parse(a.completedAt))
+ const goals=practiceGoals(owner)
+ const seen=new Set<string>()
+ const picks=rows.flatMap(row=>{
+  const id=drillHistoryKey(row)
+  if(seen.has(id)||!targets.has(id))return []
+  seen.add(id)
+  const card=LEVEL_UP_CARDS.find(item=>item.id===id)
+  if(!card)return []
+  const score=readDrillEvidence(card,row)
+  if(!score)return []
+  const step=drillStep(card,score)
+  if(!step)return []
+  const goal=goals.get(row.id)
+  const retry=goal==='close'||goal==='retry'
+  const completed=rows.filter(item=>drillHistoryKey(item)===id&&Date.parse(item.completedAt)>=monday.getTime()).length
+  const sessionWeek=new Date(getWeeklyLevelUpPlanWeekStart(new Date(row.completedAt))+'T00:00:00').getTime()
+  const prior=rows.find(item=>Date.parse(item.completedAt)<sessionWeek&&comparableCounts(item,row,card,score))
+  const before=prior&&readDrillEvidence(card,prior)
+  const revisit=!completed
+  const advance=!retry&&!revisit&&step.advance
+  const version=retry?'control':advance?'pressure':score.version
+  const reason=retry?'Retry your target':revisit?'Revisit this drill':advance?'Ready for pressure':'Repeat this drill'
+  const action=retry?'Retry drill':revisit?'Revisit drill':advance?'Add pressure':'Repeat drill'
+  const date=new Date(row.completedAt).toLocaleDateString('en-US',{month:'short',day:'numeric'})
+  const total=score.clean+'/'+score.attempts
+  const context=retry?'You marked your target “'+goalChoices[goal]+'” on '+date+'.':
+   revisit?'You scored '+total+' on '+date+'. Try it again to see what changed.':
+   advance?'You hit 7/10 or better in '+step.met+' rounds.':
+   step.met>=2?'You hit the benchmark under pressure.':
+   'Aim for 7/10 in two rounds.'
+  const target=(retry&&practiceRetryTarget(row)?.target)||(revisit||retry?card.cue:step.direction)
+  const evidence=before?before.clean+'/'+before.attempts+' → '+total:total
+  const slipping=before&&score.clean<before.clean&&!advance
+  const priority=retry?0:slipping?1:advance?2:revisit?3:4
+  return [{id,completed,reason,context,target,version,action,evidence,priority}]
+ })
+ return picks.sort((a,b)=>a.priority-b.priority)[0]
+}
+
 export function weeklyResultsHtml(owner:string,sessions:TrainingSession[],history=sessions){
  const goals=practiceGoals(owner)
  const rows=sessions.filter(row=>row.playerUserId===owner).sort((a,b)=>Date.parse(b.completedAt)-Date.parse(a.completedAt))

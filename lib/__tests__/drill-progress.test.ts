@@ -10,7 +10,7 @@ import {expect,it} from 'vitest'
 import {LEVEL_UP_CARDS} from '../level-up/level-up-cards'
 import type {TrainingSession} from '../../mobile/src/level-up-data'
 import {drillSessionNote,newDrillPractice} from '../../mobile/src/drill-playbook'
-import {breakthroughHtml,practiceRetryTarget,weeklyResultsHtml,practicePulseHtml,practiceRecommendationHtml,drillHistoryKey,drillHistoryChoices,selectDrillHistory,readDrillEvidence,recentDrillResults,drillHistoryControlsHtml,drillComparisonHtml} from '../../mobile/src/drill-progress'
+import {weeklyPracticePick,breakthroughHtml,practiceRetryTarget,weeklyResultsHtml,practicePulseHtml,practiceRecommendationHtml,drillHistoryKey,drillHistoryChoices,selectDrillHistory,readDrillEvidence,recentDrillResults,drillHistoryControlsHtml,drillComparisonHtml} from '../../mobile/src/drill-progress'
 import {trainingHistoryHtml} from '../../mobile/src/level-up-view'
 it('suggests reachable monthly goals and records one medal per account and month',()=>{
  const saved=new Map<string,string>()
@@ -305,4 +305,27 @@ it('shows the latest comparable result per local week across New Year and distin
  const trend=weeklyResultsHtml('owner',[current],history).split('class="drill-trend"')[1].split('</details>')[0]
  expect(trend.replace(/<[^>]*>/g,'')).toMatch(/Dec 140\/30Dec 21No scoreDec 2815\/30This week24\/30/)
  expect(trend).not.toContain('Keep depth')
+})
+it('uses comparable prior weeks, keeps a missed target in control and excludes future or unrelated scores',()=>{
+ const now=new Date(2026,10,22,18)
+ const latest=row('recent','control',['8','7','6'])
+ const prior=row('past','control',['5','6','7'],{completedAt:new Date(2026,10,10).toISOString()})
+ const rows=[prior,latest,{...latest,playerUserId:'other',completedAt:new Date(2026,10,21).toISOString()},
+  {...latest,context:'alone' as const,completedAt:new Date(2026,10,12).toISOString()},
+  {...latest,note:'Future',completedAt:new Date(2026,10,23).toISOString()}]
+ expect(weeklyPracticePick('owner',rows,now)).toMatchObject({version:'pressure',action:'Add pressure',evidence:'18/30 → 21/30',completed:1})
+ vi.stubGlobal('localStorage',{getItem:()=>JSON.stringify([['recent','close']])})
+ try{
+  expect(weeklyPracticePick('owner',rows,now)).toMatchObject({action:'Retry drill',version:'control'})
+ }finally{vi.unstubAllGlobals()}
+})
+it('revisits older drills, repeats below benchmark, and retires stale or unscored results',()=>{
+ const session=row('work','control',['6','5','7'])
+ const pick=(day:number)=>weeklyPracticePick('owner',[session],new Date(2026,10,day,18))
+ expect(pick(22)).toMatchObject({action:'Repeat drill',version:'control'})
+ expect(pick(23)).toMatchObject({action:'Revisit drill',completed:0})
+ const older={...session,id:'earlier',completedAt:new Date(2026,10,21).toISOString()}
+ expect(weeklyPracticePick('owner',[older,session],new Date(2026,10,23))?.evidence).toBe('18/30')
+ expect(pick(44)).toBeUndefined()
+ expect(weeklyPracticePick('owner',[session,{...session,note:'No counts',completedAt:new Date(2026,10,23).toISOString()}],new Date(2026,10,24))).toBeUndefined()
 })
