@@ -198,7 +198,7 @@ export function openLevelUp(client:SupabaseClient,owner:string,current:()=>boole
  const scorecardStart=typeof initial==='object'&&initial.view==='scorecard'?initial:undefined
  const scheduledFocus=typeof initial==='object'&&initial.view==='scheduled-focus'?initial.focus:undefined
  const scheduledStart=typeof initial==='object'&&initial.view==='scheduled-focus'?initial:undefined
- let recapId=''
+ let recapId='',reviewLatest=false
  let savedScheduledSessionId='',scheduledCompleted=false
  let scheduledContext=typeof initial==='object'&&initial.view==='scheduled-focus'?initial.scheduled:undefined
  const fromScheduledCalendar=typeof initial==='object'&&initial.view==='scheduled-focus'&&initial.fromCalendar===true
@@ -440,8 +440,26 @@ export function openLevelUp(client:SupabaseClient,owner:string,current:()=>boole
  </details>
  <div class="training-catalog-results-bar"><p role="status" tabindex="-1" data-catalog-count></p><button type="button" class="secondary" data-catalog-clear hidden>Clear filters</button></div>
  <div data-cards></div>`
+ const latestPractice=()=>{
+  if(recapId||!historyComplete||historyError||historyBusy||!history)return
+  const row=selectDrillHistory(history,historyCardId)[0]
+  if(row?.playerUserId===owner&&LEVEL_UP_CARDS.some(card=>card.id===drillHistoryKey(row)))return row
+ }
+ const featuredPractice=()=>recapId?history?.find(row=>row.id===recapId&&row.playerUserId===owner):reviewLatest?latestPractice():undefined
+ const recapToggleHtml=()=>{
+  const row=latestPractice()
+  if(!row)return ''
+  const card=LEVEL_UP_CARDS.find(item=>item.id===drillHistoryKey(row))!
+  const score=readDrillEvidence(card,row)
+  const date=new Date(row.completedAt).toLocaleDateString('en-US',{month:'short',day:'numeric',...(new Date(row.completedAt).getFullYear()!==new Date().getFullYear()?{year:'numeric'}:{})})
+  return `<button type="button" class="secondary latest-practice-toggle" data-progress-control="latest-recap" aria-expanded="${reviewLatest}">
+   <span><small>Latest recap · ${html(date)}</small><strong>${html(card.title)}</strong></span>
+   ${score?`<b>${score.clean}/${score.attempts}</b>`:''}
+   <svg width="18" height="18" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="m5 8 5 5 5-5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+  </button>`
+ }
  const feedbackForSave=()=>{
-  const saved=history?.find(row=>row.id===recapId)
+  const saved=featuredPractice()
   if(!saved||saved.playerUserId!==owner||!history)return ''
   const card=LEVEL_UP_CARDS.find(item=>item.id===drillHistoryKey(saved))
   if(!card)return ''
@@ -450,9 +468,9 @@ export function openLevelUp(client:SupabaseClient,owner:string,current:()=>boole
   const next=practiceRecommendationHtml([saved,...history.filter(row=>row.id!==saved.id)],card,choice,true,firstPartyBuild)
   const cue=choice==='met'?'Repeat the target before adding pace. ':choice==='close'?'Keep the same target for one more round. ':choice==='retry'?'Slow down and reset between reps. ':''
   const prefix='Practice target: '
-  const goal=matchPracticeSaved&&saved.note.startsWith(prefix)?saved.note.split('\n')[0].slice(prefix.length):''
+  const goal=(matchPracticeSaved||reviewLatest)&&saved.note.startsWith(prefix)?saved.note.split('\n')[0].slice(prefix.length):''
   return `<section class="practice-recap" aria-label="Practice recap">
-   <small class="stat-eyebrow">Practice recap · Private</small>
+   <small class="stat-eyebrow">Practice recap · ${saved.sharedWithCoach?'Shared with coach':'Private'}</small>
    <h2>${html(card.title)}</h2>
    ${goal?`<p class="recap-goal"><strong>Your goal</strong> ${html(goal)}</p>`:''}
    ${goal?goalCheckHtml(choice):''}
@@ -469,6 +487,7 @@ export function openLevelUp(client:SupabaseClient,owner:string,current:()=>boole
   <button type="button" class="secondary" data-history data-progress-control="refresh" aria-label="Refresh account progress" aria-disabled="${historyBusy}">Refresh</button>
  </div>
  <p role="status" data-notice>${html(notice)}</p>
+ ${recapToggleHtml()}
  ${feedbackForSave()}
  ${scheduledContext&&matchPracticeSaved?scheduledPracticeContextHtml(scheduledContext,fromScheduledCalendar,true,{completed:scheduledCompleted,reviewCompletion:firstPartyBuild&&!!savedScheduledSessionId}):''}
  ${matchPracticeSaved?'<div class="training-scorecard-coach"><p>Use your practice result in a coach check-in when it relates to your assignment.</p><button type="button" class="secondary" data-inbox data-inbox-coach>Open coach assignments</button></div>':''}
@@ -488,7 +507,7 @@ export function openLevelUp(client:SupabaseClient,owner:string,current:()=>boole
  ${history&&(!historyError||history.length||historyCardId)?`${drillHistoryControlsHtml(history,historyCardId)}
   ${historyCardId?`<h2 class="training-history-selection">${html(LEVEL_UP_CARDS.find(card=>card.id===historyCardId)?.title??'Saved drill')}</h2>`:''}
   ${drillComparisonHtml(history,historyCardId)}
-  ${historyCardId&&!selectDrillHistory(history,historyCardId).length?'<div class="training-history-empty"><h2>No loaded sessions for this drill</h2><p>Choose another drill or refresh your account progress.</p></div>':trainingHistoryHtml(selectDrillHistory(history,historyCardId),historyComplete,recapId)}`:''}
+  ${historyCardId&&!selectDrillHistory(history,historyCardId).length?'<div class="training-history-empty"><h2>No loaded sessions for this drill</h2><p>Choose another drill or refresh your account progress.</p></div>':trainingHistoryHtml(selectDrillHistory(history,historyCardId),historyComplete,featuredPractice()?.id)}`:''}
  <details class="training-inbox-fold" data-inbox-fold="progress-tools"><summary data-progress-control="tools">More training tools</summary>
   ${trainingAccessHtml()}${trainingViews()}
   <button type="button" class="secondary" data-inbox>Weekly plans and coach work</button>
@@ -948,10 +967,18 @@ export function openLevelUp(client:SupabaseClient,owner:string,current:()=>boole
    if(focusedTarget){targetInput.focus({preventScroll:true});targetInput.setSelectionRange(focusedTarget.selectionStart,focusedTarget.selectionEnd)}
   }
   bindMatchChoices()
-  dialog.querySelectorAll<HTMLButtonElement>('[data-goal-check]').forEach(button=>button.onclick=()=>{
-   if(!active()||phase!=='progress'||!button.isConnected||!savedScheduledSessionId||!matchPracticeSaved)return
+  const toggleRecap=dialog.querySelector<HTMLButtonElement>('[data-progress-control="latest-recap"]')
+  if(toggleRecap)toggleRecap.onclick=()=>{
+   if(!active()||phase!=='progress'||!toggleRecap.isConnected||!latestPractice())return
+   reviewLatest=!reviewLatest
+   render()
+   dialog.querySelector<HTMLButtonElement>('[data-progress-control="latest-recap"]')?.focus({preventScroll:true})
+  }
+  dialog.querySelectorAll<HTMLButtonElement>('.practice-recap [data-goal-check]').forEach(button=>button.onclick=()=>{
+   const saved=featuredPractice()
+   if(!active()||phase!=='progress'||!button.isConnected||!saved||(!matchPracticeSaved&&!reviewLatest))return
    const value=button.dataset.goalCheck!
-   if(!recordPracticeGoal(owner,savedScheduledSessionId,value)){
+   if(!recordPracticeGoal(owner,saved.id,value)){
     button.closest('.goal-check')!.querySelector('small')!.textContent='Could not save on this device.'
     return
    }
@@ -960,7 +987,7 @@ export function openLevelUp(client:SupabaseClient,owner:string,current:()=>boole
   })
   if(phase==='progress'&&history){
    const booking=dialog.querySelector<HTMLElement>('.practice-recap [data-follow-up]')
-   const saved=history.find(row=>row.id===recapId&&row.playerUserId===owner)
+   const saved=featuredPractice()
    const drill=saved&&LEVEL_UP_CARDS.find(card=>card.id===drillHistoryKey(saved))
    if(booking?.dataset.followUp&&drill)bindRecapSchedule(booking,drill.id,drill.title,booking.dataset.followUp,()=>{
     weekDates=undefined
@@ -1204,7 +1231,7 @@ export function openLevelUp(client:SupabaseClient,owner:string,current:()=>boole
   const historyDrill=dialog.querySelector<HTMLSelectElement>('[data-history-drill]')
   historyDrill?.addEventListener('change',()=>{
    if(!active()||phase!=='progress'||!historyDrill.isConnected||!dialog.contains(historyDrill)||historyDrill.value&&!LEVEL_UP_CARDS.some(card=>card.id===historyDrill.value))return
-   historyCardId=historyDrill.value;render();dialog.querySelector<HTMLElement>('[data-history-drill]')?.focus({preventScroll:true})
+   reviewLatest=false;historyCardId=historyDrill.value;render();dialog.querySelector<HTMLElement>('[data-history-drill]')?.focus({preventScroll:true})
   })
   dialog.querySelector<HTMLButtonElement>('[data-modules]')?.addEventListener('click',()=>{phase='modules';practiceModule=null;notice='';render();focus()})
   dialog.querySelector<HTMLButtonElement>('[data-modules-back]')?.addEventListener('click',()=>{
@@ -1583,6 +1610,7 @@ export function openLevelUp(client:SupabaseClient,owner:string,current:()=>boole
   payload=null;selected=null;drillPractice=null;sessionField='note'
   onCourt=false;courtPane='instructions';courtPosition=0;sessionControl='';sessionBodyScroll=0
   phase=practiceModule?'module':cardFromInbox?'inbox':cardFromPlan?'plan':'progress'
+  reviewLatest=false
   recapId=phase==='progress'&&row.playerUserId===owner?row.id:''
   notice=checkInReady?'Practice saved privately. You can add its stats to your check-in.':matchPracticeSaved?'Practice saved privately with your target.':practicedRep?'':practiceModule?'Drill saved to your account.':'Session saved to your account. Your self-rated training proof is separate from your TIQ rating.'
   if(practicedRep&&calendarRepStart&&practicedRep.key===weeklyDrillKey(calendarRepStart.planId,calendarRepStart.repId)){

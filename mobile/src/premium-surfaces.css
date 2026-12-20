@@ -5996,6 +5996,19 @@ body[data-screen] .app-court-backdrop{opacity:.14}
 .lab-practice-start p:empty { display:none; }
 .lab-practice-start button[data-lab-start] { background:var(--premium-lime);color:#06182b;min-height:48px;margin:0;font-weight:750; }
 
+.training-progress-screen button.secondary.latest-practice-toggle{display:flex;align-items:center;gap:10px;width:100%;margin:8px 0 14px;padding:14px;text-align:left;white-space:normal;overflow-wrap:anywhere;border:1px solid var(--premium-line);border-radius:18px;background:linear-gradient(115deg,#173967,#081a32)}
+.latest-practice-toggle span{flex:1;min-width:0}
+.latest-practice-toggle small,.latest-practice-toggle strong{display:block}
+.latest-practice-toggle small{font-size:.75rem;font-weight:700;letter-spacing:.04em;color:var(--premium-ice)}
+.latest-practice-toggle strong{margin-top:4px;font-size:1rem;color:white}
+.latest-practice-toggle b{font-size:1.15rem;font-variant-numeric:tabular-nums;color:var(--premium-lime)}
+.latest-practice-toggle svg{flex:none}
+.latest-practice-toggle[aria-expanded=true] svg{transform:rotate(180deg)}
+@media(max-width:360px){
+ .training-progress-screen button.secondary.latest-practice-toggle{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 10px}
+ .latest-practice-toggle b{grid-column:1}
+ .latest-practice-toggle svg{grid-area:1/2/3/3}
+}
 .training-dialog.training-progress-screen .practice-recap { margin:14px 0;overflow-wrap:anywhere;padding:16px;border:1px solid var(--premium-line);border-radius:20px;background:radial-gradient(ellipse at top left,#163967,transparent 68%),#081b34; }
 .practice-recap .recap-comparison { display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:5px 10px;padding:10px 0;border-block:1px solid var(--premium-line);color:var(--premium-copy);font-size:.875rem;font-variant-numeric:tabular-nums; }
 .practice-recap .recap-comparison b { color:var(--premium-ice); }
