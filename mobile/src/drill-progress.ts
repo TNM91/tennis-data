@@ -1,3 +1,4 @@
+import {localCalendarDate,shiftCalendarDay} from './calendar-data'
 import {weekTarget} from './week-dates'
 import {getWeeklyLevelUpPlanWeekStart} from '../../lib/level-up/weekly-plan'
 import {readScorecardPractice} from '../../lib/level-up/scorecard-practice'
@@ -257,6 +258,50 @@ export function weeklyPracticePick(owner:string,history:TrainingSession[],now:Da
   return [{id,completed,reason,context,target,version,action,evidence,priority}]
  })
  return picks.sort((a,b)=>a.priority-b.priority)[0]
+}
+
+export function weeklyHighlights(owner:string,history:TrainingSession[],now=new Date()){
+ const monday=getWeeklyLevelUpPlanWeekStart(now)
+ const rows=history.filter(row=>row.playerUserId===owner&&Date.parse(row.completedAt)<=now.getTime())
+  .sort((a,b)=>Date.parse(b.completedAt)-Date.parse(a.completedAt))
+ const week=rows.filter(row=>localCalendarDate(new Date(row.completedAt))>=monday)
+ const days=new Set(week.map(row=>localCalendarDate(new Date(row.completedAt))))
+ const played=Array.from({length:7},(_,i)=>days.has(shiftCalendarDay(monday,i)))
+ let streak=0,run=0
+ for(const day of played){
+  run=day?run+1:0
+  streak=Math.max(streak,run)
+ }
+ const gains=week.flatMap(row=>{
+  const card=LEVEL_UP_CARDS.find(item=>item.id===drillHistoryKey(row))
+  if(!card)return []
+  const result=readDrillEvidence(card,row)
+  if(!result||result.recorded!==result.rounds)return []
+  const earlier=rows.filter(other=>Date.parse(other.completedAt)<Date.parse(row.completedAt))
+   .flatMap(other=>comparableCounts(other,row,card,result)??[])
+  const prior=earlier[0]
+  if(!prior||prior.clean>=result.clean)return []
+  return [{title:card.title,mode:result.label,setting:trainingContextLabel(row.context),
+   before:prior.clean,after:result.clean,attempts:result.attempts,
+   gain:(result.clean-prior.clean)/result.attempts,best:earlier.every(item=>item.clean<result.clean)}]
+ }).sort((a,b)=>b.gain-a.gain)
+ return {played,days:days.size,streak,top:gains[0],best:gains.find(item=>item.best),limited:rows.length>=80}
+}
+
+export function weeklyHighlightsHtml(owner:string,history:TrainingSession[],now:Date){
+ const {played,days,streak,top,best,limited}=weeklyHighlights(owner,history,now)
+ if(!days)return ''
+ const bestLabel=limited?'Best in loaded history':'Personal best'
+ return `<section class="week-highlights" aria-label="Practice highlights">
+   <div class="week-rhythm"><strong>${days} practice day${days===1?'':'s'}</strong>
+    ${streak>1?`<small>Best streak · ${streak} days</small>`:''}</div>
+   <ol aria-label="Practice days this week">${played.map((active,i)=>`<li data-active="${active}" aria-label="${['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'][i]}${active?', practiced':''}">${'MTWTFSS'[i]}</li>`).join('')}</ol>
+   ${top?`<div class="week-gain"><small>Biggest gain${top===best?' · '+bestLabel:''}</small>
+    <strong>${html(top.title)}</strong>
+    <b>${top.before}/${top.attempts} → ${top.after}/${top.attempts}</b>
+    <small>${html(top.mode)} · ${html(top.setting)} · vs. previous full session</small>
+    ${best&&best!==top?`<small>${bestLabel} · ${html(best.title)} · ${best.after}/${best.attempts} · ${html(best.mode)} · ${html(best.setting)}</small>`:''}</div>`:''}
+ </section>`
 }
 
 export function weeklyResultsHtml(owner:string,sessions:TrainingSession[],history=sessions){

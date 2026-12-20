@@ -15434,6 +15434,12 @@ for(const width of [320,390])test('Personal weekly recap previews only selected 
  await recap.locator('summary').first().click()
  await expect(recap).toContainText('Recover toward the center after the return.')
  await expect(recap).toContainText('7 → 8/10')
+ const highlights=recap.getByRole('region',{name:'Practice highlights'})
+ await expect(highlights).toContainText('Best streak · 2 days')
+ await expect(highlights).toContainText('Biggest gain · Personal best')
+ await expect(highlights).toContainText('18/30 → 21/30')
+ await expect(highlights.locator('li[data-active=true]')).toHaveCount(2)
+ await highlights.screenshot({path:info.outputPath('weekly-'+width+'.png'),scale:'css'})
  if(width===320){
   await expect(recap).toContainText('Team practice unavailable')
   await expect(recap).toContainText('1W · 1L')

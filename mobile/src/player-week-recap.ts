@@ -1,7 +1,7 @@
 import {feedbackPractice} from './training-inbox-view'
 import {practicePlan,weekAssignments} from './weekly-practice-plan'
 import {tiqSkills} from '../../lib/tiq-assessment-skills'
-import {weeklyPracticePick,weeklyResultsHtml,practiceRetryTarget} from './drill-progress'
+import {weeklyHighlightsHtml,weeklyPracticePick,weeklyResultsHtml,practiceRetryTarget} from './drill-progress'
 import {readTakeaway} from './daily-focus'
 import {LEVEL_UP_CARDS} from '../../lib/level-up/level-up-cards'
 import {medalCelebration,playerMedals} from './player-medals'
@@ -131,6 +131,7 @@ export function bindPlayerWeekRecap(dialog:HTMLElement,client:SupabaseClient,own
    <div data-week-only>
    <small class="stat-eyebrow">${range}</small>
    <div class="player-week-stats"><span>Match log<b>${record}</b></span><span>${count}<b>${minutes}&nbsp;min</b></span></div>
+   ${weeklyHighlightsHtml(owner,history,now)}
    ${rating?`<p class="week-rating">${rating}</p>`:''}
    ${next&&card?`<section class="week-next" aria-label="Next practice">
     <small>${html(next.reason)}</small>

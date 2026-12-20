@@ -11,7 +11,7 @@ import {expect,it} from 'vitest'
 import {LEVEL_UP_CARDS} from '../level-up/level-up-cards'
 import type {TrainingSession} from '../../mobile/src/level-up-data'
 import {drillSessionNote,newDrillPractice} from '../../mobile/src/drill-playbook'
-import {savedDrillChallenge,timelineChallenge,weeklyPracticePick,breakthroughHtml,practiceRetryTarget,weeklyResultsHtml,practicePulseHtml,practiceRecommendationHtml,drillHistoryKey,drillHistoryChoices,selectDrillHistory,readDrillEvidence,recentDrillResults,drillHistoryControlsHtml,drillComparisonHtml} from '../../mobile/src/drill-progress'
+import {weeklyHighlights,weeklyHighlightsHtml,savedDrillChallenge,timelineChallenge,weeklyPracticePick,breakthroughHtml,practiceRetryTarget,weeklyResultsHtml,practicePulseHtml,practiceRecommendationHtml,drillHistoryKey,drillHistoryChoices,selectDrillHistory,readDrillEvidence,recentDrillResults,drillHistoryControlsHtml,drillComparisonHtml} from '../../mobile/src/drill-progress'
 import {trainingHistoryHtml} from '../../mobile/src/level-up-view'
 it('suggests reachable monthly goals and records one medal per account and month',()=>{
  const saved=new Map<string,string>()
@@ -332,6 +332,18 @@ it('revisits older drills, repeats below benchmark, and retires stale or unscore
  expect(weeklyPracticePick('owner',[older,session],new Date(2026,10,23))?.evidence).toBe('18/30')
  expect(pick(44)).toBeUndefined()
  expect(weeklyPracticePick('owner',[session,{...session,note:'No counts',completedAt:new Date(2026,10,23).toISOString()}],new Date(2026,10,24))).toBeUndefined()
+})
+
+it('uses local Monday boundaries and comparable completed sessions for weekly highlights',()=>{
+ const now=new Date(2026,10,20,18)
+ const at=(day:number,counts:string[],extra:Partial<TrainingSession>={})=>row('day'+day,'control',counts,{completedAt:new Date(2026,10,day,12).toISOString(),...extra})
+ const sessions=[at(15,['4','5','6']),at(17,['6','7','7']),at(18,['8','','8']),at(19,['9','9','9'],{context:'alone'}),at(20,['8','8','7']),at(21,['10','10','10']),at(16,['9','9','9'],{playerUserId:'other'})]
+ const summary=weeklyHighlights('owner',sessions,now)
+ expect(summary).toMatchObject({days:4,streak:4,played:[false,true,true,true,true,false,false],top:{before:15,after:20,best:true}})
+ expect(weeklyHighlights('owner',[...sessions,at(10,['10','10','9'])],now).best).toBeUndefined()
+ expect(weeklyHighlights('owner',[sessions[1],sessions[1]],now)).toMatchObject({days:1,streak:1,top:undefined})
+ expect(weeklyHighlightsHtml('other',[],now)).toBe('')
+ expect(weeklyHighlightsHtml('owner',sessions,now)).not.toContain('Keep depth.')
 })
 
 it('offers pressure only after comparable scored practice and honors a retry',()=>{
