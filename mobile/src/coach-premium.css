@@ -529,3 +529,14 @@ dialog.native-tactics-screen[open]{
 .tiq-coach-assessments .coach-comparison-practice:empty{display:none}
 .tiq-coach-assessments .coach-comparison-practice button.secondary{margin:0;min-block-size:48px;background:var(--premium-lime);border:1px solid var(--premium-lime);border-radius:var(--premium-row-radius,14px);color:var(--premium-page);font-size:.9375rem}
 .tiq-coach-assessments .coach-assessment-comparison :focus-visible{outline:2px solid var(--premium-lime);outline-offset:3px}
+
+.tiq-coach-assessments .coach-trends{gap:4px;padding:16px;line-height:1.45}
+.coach-trends>strong{font-size:1.1rem}
+.coach-trends details{border-top:1px solid var(--premium-line);margin:0;padding:0}
+.coach-trends details:first-of-type{margin-top:8px}
+.tiq-coach-assessments .coach-trends details[data-trend=Higher] summary span{color:var(--premium-lime)}
+.tiq-coach-assessments .coach-trends details[data-trend=Lower] summary span{color:#ffd49b}
+.coach-trends details>div{display:grid;gap:5px;padding:12px;background:#081a32;border-radius:12px;margin-bottom:10px}
+.coach-trends details small{font-size:.75rem;text-transform:uppercase}
+.coach-trends details small+strong{font-size:1rem}
+.coach-trends details small:last-of-type{margin-top:6px}

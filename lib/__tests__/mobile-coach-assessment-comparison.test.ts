@@ -58,3 +58,15 @@ it('suggests a drill only for skills seen twice with the same coach and context'
  expect(coachNextCheck([earlier,assessment('x',later.createdAt,{rally:1})])).toBe('')
  expect(coachNextCheck([earlier,assessment('x',later.createdAt,{serve:1},'match')])).toBe('')
 })
+
+it('keeps a comparable drill pair visible after one match and excludes unpaired skills',()=>{
+ const card=coachNextCheck([assessment('match','2026-11-19T12:00:00Z',{serve:3},'match'),earlier,later])
+ expect(card).toEqual(coachNextCheck([later,earlier]))
+ expect(card).toContain('Higher · Building → Steady')
+ expect(card).toContain('Same · Steady')
+ expect(card).toContain('Lower · Under pressure → Building')
+ expect(card.indexOf('Movement')).toBeLessThan(card.indexOf('Serve'))
+ expect(card).not.toContain('Baseline rally')
+ expect(card).not.toContain('Net play')
+ expect(coachNextCheck([earlier,later,later])).toBe('')
+})

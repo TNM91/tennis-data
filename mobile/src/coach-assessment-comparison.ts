@@ -17,22 +17,34 @@ export function contextAssessments(rows: readonly CoachAssessment[], context: Co
   if (new Set(rows.map(row => row.id)).size !== rows.length) return []
   return rows.filter(row => row.observation.context === context && observationTime(row.createdAt) !== null).sort(timeOrder)
 }
-export function coachNextCheck(rows:readonly CoachAssessment[]){
- const latest=rows.filter(row=>observationTime(row.createdAt)!==null).sort(timeOrder)[0]
- if(!latest)return ''
- const {context,skills,focus}=latest.observation
- const prior=contextAssessments(rows,context).find(row=>older(row,latest))
- if(!prior||prior.coach!==latest.coach)return ''
- const changes=tiqSkills.flatMap(skill=>{
-  const before=prior.observation.skills[skill.id],after=skills[skill.id]
-  return before===undefined||after===undefined?[]:[{skill,before,after,delta:after-before}]
- }).sort((a,b)=>a.delta-b.delta||a.after-b.after)
- const pick=changes.find(row=>row.delta<0)??changes.find(row=>row.skill.id===focus)??changes[0]
- if(!pick)return ''
- const {skill,after,before,delta}=pick
- return `<aside class="lab-insight"><small>Next check · ${html(assessmentContexts[context])}</small>
-  <strong>${html(skill.skill)} · ${delta?tiqSkillLevels[before]+' → ':''}${tiqSkillLevels[after]}</strong>
-  <span>${html(skill.check)}</span><span>Try ${html(skill.drill.title)}</span></aside>`
+export function coachNextCheck(rows: readonly CoachAssessment[]) {
+  const context = comparableAssessmentContexts(rows)[0]
+  if (!context) return ''
+  const records = contextAssessments(rows, context)
+  const latest = records[0]
+  const prior = records.find(row => older(row, latest))
+  if (!prior || prior.coach !== latest.coach) return ''
+  const {skills, focus} = latest.observation
+  const changes = tiqSkills.flatMap(skill => {
+    const before = prior.observation.skills[skill.id], after = skills[skill.id]
+    return before === undefined || after === undefined ? [] : [{skill, before, after, delta: after - before}]
+  }).sort((a,b) => a.delta - b.delta || a.after - b.after)
+  const pick = changes.find(row => row.delta < 0) ?? changes.find(row => row.skill.id === focus) ?? changes[0]
+  if (!pick) return ''
+  const stamp = dateOnly(prior) === dateOnly(latest) ? date : dateOnly
+  return `<aside class="lab-insight coach-trends" aria-label="Skill trends">
+    <strong>Skill trends · ${html(assessmentContexts[context])}</strong>
+    <small>${html(stamp(prior))} → ${html(stamp(latest))}</small>
+    ${[pick,...changes.filter(row => row !== pick)].map(({skill,before,after,delta},index) => {
+      const direction = delta < 0 ? 'Lower' : delta > 0 ? 'Higher' : 'Same'
+      return `<details data-trend="${direction}" ${index === 0 ? 'open' : ''}>
+        <summary>${html(skill.skill)}<span>${direction} · ${delta ? tiqSkillLevels[before]+' → ' : ''}${tiqSkillLevels[after]}</span></summary>
+        <div><small>${index === 0 ? 'Priority drill' : 'Practice drill'}</small>
+          <strong>${html(skill.drill.title)}</strong>${html(skill.target)}
+          <small>Next check</small>${html(skill.check)}</div>
+      </details>`
+    }).join('')}
+  </aside>`
 }
 
 export function comparableAssessmentContexts(rows: readonly CoachAssessment[]) {
