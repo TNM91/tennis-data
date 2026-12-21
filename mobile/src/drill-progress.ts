@@ -198,14 +198,20 @@ export function drillStep(card:LevelUpCard,latest:DrillCounts,current:TrainingSe
  const met=qualifyingRounds(latest)
  const form=recentForm(current,history,card,latest)
  const advance=met>=2&&latest.version==='control'&&(!form||form.passes>=2)
- const reset=latest.version==='pressure'&&form?.passes===0
+ // Two very low full sessions warrant a reset before a third pressure attempt.
+ const prior=latest.version==='pressure'&&latest.recorded===latest.rounds&&latest.percent<50
+  ?history.filter(r=>Date.parse(r.completedAt)<Date.parse(current.completedAt)&&r.id!==current.id)
+    .sort((a,b)=>Date.parse(b.completedAt)-Date.parse(a.completedAt))
+    .map(r=>comparableCounts(r,current,card,latest)).find(Boolean):null
+ const earlyReset=!!prior&&prior.percent<50
+ const reset=latest.version==='pressure'&&(form?.passes===0||earlyReset)
  const pressure=advance||(latest.version==='pressure'&&!reset)
  const focus=form&&form.weak>=0?'Aim for 7/10 in round '+(form.weak+1)+'. ':''
  const direction=advance?cues[1]:
   reset?'Return to control for one session. '+focus+cues[0]:
   met>=2&&latest.version==='control'?'Hit 7/10 in two rounds again before adding pressure. '+cues[0]:
   met>=2?'Repeat at the same pace and aim to match or beat this total.':focus+cues[0]
- return {met,advance,direction,form,reset,pressure}
+ return {met,advance,direction,form,reset,pressure,earlyReset}
 }
 
 export function savedDrillChallenge(rows:TrainingSession[],card:LevelUpCard,goal?:GoalChoice){
@@ -420,6 +426,7 @@ export function weeklyPracticePick(owner:string,history:TrainingSession[],now:Da
   const date=new Date(row.completedAt).toLocaleDateString('en-US',{month:'short',day:'numeric'})
   const total=score.clean+'/'+score.attempts
   const context=retry?'You marked your target “'+goalChoices[goal]+'” on '+date+'.':
+   step.earlyReset?'Two pressure sessions below 50%. Rebuild your rhythm in control.':
    step.reset?'Try control after three pressure sessions below target.':
    revisit?'You scored '+total+' on '+date+'. Try it again to see what changed.':
    advance?'You hit 7/10 or better in '+step.met+' rounds.':
@@ -430,7 +437,12 @@ export function weeklyPracticePick(owner:string,history:TrainingSession[],now:Da
   const evidence=before?before.clean+'/'+before.attempts+' → '+total:total
   const slipping=before&&score.clean<before.clean&&!advance
   const priority=retry?0:slipping?1:advance?2:revisit?3:4
-  return [{id,completed,reason,context,target,version,action,evidence,priority}]
+  const trend=step.form?{
+   totals:step.form.totals,attempts:score.attempts,mode:score.label,weak:step.form.weak,
+   goal:step.form.weak>=0?'Round '+(step.form.weak+1)+' stayed below 7/10. Aim for seven clean reps.':
+    !retry&&!revisit&&version===score.version?'Aim for '+Math.min(score.clean+1,score.attempts)+'/'+score.attempts+' next time.':context
+  }:null
+  return [{id,completed,reason,context,target,version,action,evidence,priority,trend}]
  })
  return picks.sort((a,b)=>a.priority-b.priority)[0]
 }

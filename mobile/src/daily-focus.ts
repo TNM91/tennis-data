@@ -40,7 +40,7 @@ export function bindTakeaway(host:HTMLElement,owner:string,match:Card,active:()=
  host.innerHTML=`<b>Match takeaway</b>${insight?'<p>'+insight+'</p>':''}<label>Next practice focus
   <select aria-label="Next match focus"><option value="">No focus selected</option>
    ${choices.map(c=>`<option value="${c.cardId}">${c.title}</option>`).join('')}
-  </select></label><small role="status"></small>`
+  </select></label><strong class="takeaway-next" hidden></strong><small role="status"></small>`
  const select=host.querySelector('select')!,status=host.querySelector('small')!
  const detail=host.parentElement?.querySelector('#match-practice-detail')
  const original=detail?.textContent??''
@@ -49,6 +49,9 @@ export function bindTakeaway(host:HTMLElement,owner:string,match:Card,active:()=
  const describe=()=>{
   const index=scorecardFocusOptions.findIndex(c=>c.cardId===select.value)
   if(detail)detail.textContent=index<0?original:scorecardFocusOptions[index].target
+  const next=host.querySelector<HTMLElement>('.takeaway-next')!
+  next.hidden=index<0
+  next.textContent=index<0?'':'Next warm-up · '+scorecardFocusOptions[index].title
   status.textContent=index<0?'Private · On this device':tactics[index]+' · Saved on this device'
  }
  describe()
@@ -101,7 +104,7 @@ export function todayTraining(owner:string,history:TrainingSession[],now:Date){
  sessions.sort((a,b)=>b.time-a.time)
  const pick=weeklyPracticePick(owner,history,now)
  const card=pick&&LEVEL_UP_CARDS.find(c=>c.id===pick.id)
- const drill=card&&pick?{id:card.id,title:card.title,pressure:pick.version==='pressure',cue:pick.target,reason:pick.reason,evidence:pick.evidence}:null
+ const drill=card&&pick?{id:card.id,title:card.title,pressure:pick.version==='pressure',cue:pick.target,reason:pick.reason,evidence:pick.evidence,trend:pick.trend,context:pick.context}:null
  return {start,dates,sessions,drill,streak:weeklyStreak(owner,history,now),today:localCalendarDate(now)}
 }
 
@@ -115,6 +118,7 @@ export function mountDailyFocus(host:HTMLElement,owner:string,active:()=>boolean
   <b></b><button type="button" class="secondary" aria-label="Next activity">›</button>
  </div><div class="daily-copy" aria-live="polite"><small></small><strong></strong><span></span><p></p></div>
  <div class="daily-actions"><button type="button" class="secondary" hidden>View match</button><button type="button" class="secondary"></button></div>
+ <details class="training-why" hidden><summary></summary><div></div></details>
  <aside class="daily-warning" hidden><b></b><div></div><button type="button" class="secondary">Review event</button></aside>
  <details class="match-prep" hidden></details>
  <div class="daily-week" hidden><div></div><div class="week-track"></div>
@@ -225,7 +229,28 @@ export function mountDailyFocus(host:HTMLElement,owner:string,active:()=>boolean
   context.textContent=item?highlightDateDetails(item,new Date()):suggested?suggested.reason+' · '+suggested.evidence:goal
   context.hidden=!context.textContent
   host.querySelector('p')!.textContent=cue
-  prep(match)
+  const why=host.querySelector<HTMLDetailsElement>('.training-why')!
+  why.hidden=!suggested
+  const insight=why.querySelector('div')!
+  insight.replaceChildren()
+  if(suggested){
+   const {trend}=suggested
+   const delta=trend?trend.totals[2]-trend.totals[0]:0
+   why.querySelector('summary')!.textContent=trend?'TiQ insight · '+(trend.weak>=0?'Round '+(trend.weak+1):delta?(delta>0?'+':'')+delta+(Math.abs(delta)===1?' rep':' reps'):'Same total'):'Why this drill?'
+   if(trend){
+    const bars=document.createElement('div')
+    bars.className='training-bars'
+    for(const total of trend.totals){
+     const point=document.createElement('b')
+     point.textContent=total+'/'+trend.attempts
+     point.style.setProperty('--fill',100*total/trend.attempts+'%')
+     bars.append(point)
+    }
+    insight.append('Last three · '+trend.mode+' · oldest first',bars)
+   }
+   insight.append(trend?.goal??suggested.context)
+  }else why.open=false
+  prep(match,pick.cardId,pick.label)
   view.hidden=!match
   view.onclick=()=>{if(active()&&view.isConnected&&match)openMatch?.(view,match)}
   progress.hidden=!stats||!!item||(!stats.dates.size&&!suggested&&!stats.streak.count)

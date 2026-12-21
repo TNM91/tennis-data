@@ -222,6 +222,15 @@ it('paces distinct practice days around bookings and stops at the month boundary
  expect(weeklyPace({...goal,target:4})?.short).toBe(true)
  expect(weeklyPace({...goal,target:1,earned:true})?.suggestions).toEqual([])
 })
+it('steps back after two low pressure sessions and explains comparable form',()=>{
+ const now=new Date(2026,10,22,18)
+ const play=(day:number,score:string)=>row(String(day),'pressure',[score,score,score],{completedAt:new Date(2026,10,day,10).toISOString()})
+ const first=play(20,'8'),second=play(21,'3'),last=play(22,'4')
+ expect(weeklyPracticePick('owner',[last,{...second,playerUserId:'visitor'}],now)?.version).toBe('pressure')
+ expect(weeklyPracticePick('owner',[last,{...second,context:'alone'}],now)?.version).toBe('pressure')
+ expect(weeklyPracticePick('owner',[last,second,first],now)).toMatchObject({version:'control',trend:{totals:[24,9,12],attempts:30}})
+ expect(weeklyPracticePick('owner',[play(22,'5'),second],now)?.version).toBe('pressure')
+})
 it('counts Monday weeks across New Year and lets players keep a streak through Sunday',()=>{
  const now=new Date(2027,0,4,12)
  const play=(day:number)=>row(String(day),'control',['7','7',''],{completedAt:new Date(2027,0,day,10).toISOString()})

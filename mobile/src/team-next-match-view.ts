@@ -837,6 +837,11 @@ export function openTeamNextMatch(client:SupabaseClient,owner:string,room:TeamMa
   if(rosterFilter==='awaiting'&&replies?.team&&!replies.awaiting)rosterFilter='all'
   const zones=draft?[...new Set([draft.timeZone,localZone,'America/New_York','America/Chicago','America/Denver','America/Phoenix','America/Los_Angeles','America/Anchorage','Pacific/Honolulu'])]:[]
   const reusableVenue=draft&&!schedule?.nextMatch&&previousMatch?.facility?previousMatch:null
+  const repeatSlot=reusableVenue?.time?reusableVenue:null
+  const venueToday=repeatSlot?todayDateKey(new Date(),repeatSlot.timeZone):''
+  // Count calendar weeks in the venue zone, including when a result was posted late.
+  const weeksAhead=repeatSlot?Math.max(1,Math.floor((Date.parse(venueToday)-Date.parse(repeatSlot.date))/604800000)+1):0
+  const weeklyDate=repeatSlot?shiftCalendarDay(repeatSlot.date,7*weeksAhead):''
   const reusableTime=draft&&!schedule?.nextMatch?previousMatch?.time:''
   const shared=replies?.sharedLineup
   if(responseView==='revised'&&replies&&!replies.revisedCourts?.length)responseView='attention'
@@ -940,6 +945,9 @@ export function openTeamNextMatch(client:SupabaseClient,owner:string,room:TeamMa
     <label>Opponent<input name="opponent" type="text" maxlength="120" required value="${html(draft.opponent)}"></label>
     </fieldset>
     <fieldset class="team-match-editor-section"><legend>When</legend>
+    ${repeatSlot?`<button type="button" class="secondary weekly-slot" data-weekly-slot>
+     <strong>Reuse weekly slot</strong><span>${html(formatCalendarDay(weeklyDate))} · ${html(nextMatchTime({...repeatSlot,date:weeklyDate}))}</span>
+     <span>${html(repeatSlot.facility)}</span></button>`:''}
     <label>Match date<input name="date" type="date" required value="${html(draft.date)}"></label>
     <div class="team-match-date-shortcuts" role="group" aria-label="Date shortcuts">
      <button type="button" class="secondary" data-match-date-offset="0">Today</button>
@@ -1494,6 +1502,20 @@ export function openTeamNextMatch(client:SupabaseClient,owner:string,room:TeamMa
   })
   const form=dialog.querySelector<HTMLFormElement>('[data-match-form]')
   form?.addEventListener('input',()=>{editingDirty=true})
+  form?.querySelector('[data-weekly-slot]')?.addEventListener('click',()=>{
+   if(!repeatSlot||busy||!active())return
+   const status=dialog.querySelector<HTMLElement>('[role="status"]')!
+   const slot={date:weeklyDate,time:repeatSlot.time,facility:repeatSlot.facility,timeZone:repeatSlot.timeZone}
+   const fields=Object.entries(slot).map(([name,value])=>({name,value,input:form.querySelector<HTMLInputElement|HTMLSelectElement>('[name="'+name+'"]')!}))
+   if(fields.some(({name,value,input})=>input.value&&input.value!==value&&(name!=='timeZone'||input.value!==draft?.timeZone))){
+    status.textContent='Keep your changes or clear the date, time and venue to reuse the weekly slot.'
+    return
+   }
+   for(const {input,value} of fields)input.value=value
+   editingDirty=true
+   status.textContent='Weekly slot filled in. Review the match before sharing.'
+   form.querySelector<HTMLInputElement>('[name="opponent"]')?.focus()
+  })
   form?.querySelectorAll<HTMLButtonElement>('[data-match-date-offset]').forEach(button=>{button.onclick=()=>{
    const zone=form.querySelector<HTMLSelectElement>('[name="timeZone"]')!.value
    const day=shiftCalendarDay(todayDateKey(new Date(),zone),Number(button.dataset.matchDateOffset))

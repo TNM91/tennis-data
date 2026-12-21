@@ -106,7 +106,7 @@ export function showTeamRoom(app:HTMLElement,client:SupabaseClient,userId:string
  let initialMessageId=initialScope?.messageId||'',historyFocusId='',alertFocusId=''
  let joinWelcome:{roomId:string;focus:boolean;nextMatch?:Promise<ReviewedNextMatch|null>}|null=
   firstPartyBuild&&initialScope?.joinedRoomId?{roomId:initialScope.joinedRoomId,focus:true}:null
- let createdTeam:{roomId:string;invite:boolean}|null=null
+ let createdTeam:{roomId:string;action:import('./private-team-view').TeamSetupAction}|null=null
  let inbox=!initialScope
  let openPlansOnLoad=!firstPartyBuild&&entry?.view==='plans'
  let disposed=false,revision=0,selected:TeamScope|undefined=initialScope?{teamName:initialScope.teamName,leagueName:initialScope.leagueName,flight:initialScope.flight,...(initialScope.chatRoomId?{chatRoomId:initialScope.chatRoomId}:{})}:undefined,tab:'Match day'|'Conversation'|'Members'|'Captain'=!firstPartyBuild&&entry?.view==='match'?'Match day':!firstPartyBuild&&entry?.view==='captain'?'Captain':'Conversation',snapshot:NativeTeamData|null=null
@@ -719,10 +719,10 @@ export function showTeamRoom(app:HTMLElement,client:SupabaseClient,userId:string
     if(!valid()||!inbox||teamDialog?.isOpen())return
     const current=()=>valid()&&inbox
     trigger.focus({preventScroll:true})
-    teamDialog=openPrivateTeam(client,userId,current,({scope,roomId},invite)=>{
+    teamDialog=openPrivateTeam(client,userId,current,({scope,roomId},action)=>{
      teamDialog=null
      if(!current())return
-     freshDraft();inbox=false;selected=scope;tab='Conversation';createdTeam={roomId,invite}
+     freshDraft();inbox=false;selected=scope;tab='Conversation';createdTeam={roomId,action}
      void load()
     },()=>{
      teamDialog=null
@@ -840,11 +840,13 @@ export function showTeamRoom(app:HTMLElement,client:SupabaseClient,userId:string
    })
   }
   if(createdTeam?.roomId===room.id){
-   const {invite}=createdTeam
+   const {action}=createdTeam
    createdTeam=null
-   if(invite&&inviteTeammates){
+   const entry=action==='invite'?inviteTeammates:action==='roster'?manageChat:
+    action==='match'&&room.canScheduleMatch?app.querySelector<HTMLButtonElement>('#chat-next-match'):null
+   if(entry){
     app.querySelector<HTMLDetailsElement>('.chat-room-options')!.open=true
-    inviteTeammates.click()
+    entry.click()
    }else app.querySelector<HTMLElement>('.chat-room-heading h1')?.focus({preventScroll:true})
   }
   const roomsButton=app.querySelector<HTMLButtonElement>('#open-team-rooms')

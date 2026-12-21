@@ -5,9 +5,10 @@ import {firstPartyTeamRooms,matchesTeamReleaseScope} from './first-party-team-tr
 import {html} from './match-details'
 import type {TeamScope} from './team-room-data'
 
+export type TeamSetupAction='invite'|'chat'|'roster'|'match'
 type CreatedTeam={scope:TeamScope;roomId:string}
 
-export function openPrivateTeam(client:SupabaseClient,owner:string,current:()=>boolean,created:(team:CreatedTeam,invite:boolean)=>void,closed:()=>void){
+export function openPrivateTeam(client:SupabaseClient,owner:string,current:()=>boolean,created:(team:CreatedTeam,action:TeamSetupAction)=>void,closed:()=>void){
  const dialog=document.createElement('dialog')
  dialog.className='team-invite-dialog'
  dialog.setAttribute('aria-label','Create a team')
@@ -16,8 +17,8 @@ export function openPrivateTeam(client:SupabaseClient,owner:string,current:()=>b
  let fields={teamName:'',leagueLabel:'',flight:''}
  const active=()=>!disposed&&current()
  const dispose=()=>{disposed=true;dialog.remove()}
- const enter=(invite:boolean)=>{if(!result||!active())return;dispose();created(result,invite)}
- const close=()=>{if(busy||disposed)return;if(result){enter(false);return}dispose();closed()}
+ const enter=(action:TeamSetupAction)=>{if(!result||!active())return;dispose();created(result,action)}
+ const close=()=>{if(busy||disposed)return;if(result){enter('chat');return}dispose();closed()}
  const focus=(selector:string)=>dialog.querySelector<HTMLElement>(selector)?.focus({preventScroll:true})
  const create=async(input:PrivateTeamInput)=>{
   if(busy||!active())return
@@ -48,8 +49,13 @@ export function openPrivateTeam(client:SupabaseClient,owner:string,current:()=>b
  }
  const render=()=>{
   dialog.innerHTML=`<header class="team-invite-heading"><h2 tabindex="-1">${result?'Your team is ready':'Create a team'}</h2></header>
-   ${result?`<p><strong>${html(result.scope.teamName)}</strong></p><p>Share an invite link so your teammates can join the chat.</p>
+   ${result?`<div class="team-start-card"><small>Captain setup</small><strong>${html(result.scope.teamName)}</strong>
+     <p>Share an invite link so your teammates can join the chat. Check who joined in your roster.</p></div>
     <button type="button" data-create-invite>Invite teammates</button>
+    <div class="team-start-actions">
+     <button type="button" class="secondary" data-create-roster>View roster</button>
+     <button type="button" class="secondary" data-create-match>Plan first match</button>
+    </div>
     <button type="button" class="secondary" data-create-open>Open team chat</button>`:
     pending?'':`<p>Set up a private chat for any team you captain. Enter the details you want your teammates to see.</p>
     <form>
@@ -72,8 +78,10 @@ export function openPrivateTeam(client:SupabaseClient,owner:string,current:()=>b
   })
   dialog.querySelector('[data-create-retry]')?.addEventListener('click',()=>{if(pending)void create(pending)})
   dialog.querySelector('[data-create-close]')?.addEventListener('click',close)
-  dialog.querySelector('[data-create-invite]')?.addEventListener('click',()=>enter(true))
-  dialog.querySelector('[data-create-open]')?.addEventListener('click',()=>enter(false))
+  dialog.querySelector('[data-create-invite]')?.addEventListener('click',()=>enter('invite'))
+  dialog.querySelector('[data-create-open]')?.addEventListener('click',()=>enter('chat'))
+  dialog.querySelector('[data-create-roster]')?.addEventListener('click',()=>enter('roster'))
+  dialog.querySelector('[data-create-match]')?.addEventListener('click',()=>enter('match'))
  }
  dialog.addEventListener('cancel',event=>{event.preventDefault();close()})
  render();dialog.showModal();focus('h2')
