@@ -1,6 +1,14 @@
 import {fixtureId,readTeamNextMatchChange,type ReviewedNextMatch} from './team-fixtures-contract'
 import {isTeamMatchChoice,type TeamMatchChoice} from './team-match-replies-contract'
 
+export type LineupWatch={hours:number;needed:number;stamp:string|null}
+export function validLineupWatch(raw:unknown,empty=false):raw is LineupWatch{
+ if(!raw||typeof raw!=='object'||Array.isArray(raw))return false
+ const {hours,needed,stamp}=raw as LineupWatch
+ return Object.keys(raw).length===3&&[0,24,48,72].includes(hours)&&Number.isInteger(needed)&&
+  (needed>=1&&needed<=60||empty&&needed===0&&hours===0&&stamp===null)&&(stamp===null||fixtureId(stamp))
+}
+
 export type SeasonChange={kind:'list'}|{kind:'publish';matches:ReviewedNextMatch[]}|{kind:'reply';id:string;choice:TeamMatchChoice}|{kind:'cancel';id:string}|{kind:'activate';id:string;expected:string|null}
 export type SeasonRow={id:string;match:ReviewedNextMatch;choice:TeamMatchChoice|null;counts:number[]|null}
 function matchOf(nextMatch:unknown){

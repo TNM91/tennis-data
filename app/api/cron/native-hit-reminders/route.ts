@@ -12,8 +12,8 @@ export async function GET(request: Request) {
   // Reuse the existing 15-minute tick. This runs even when OS push is disabled.
   let teamsReady=false
   try {
-    const {error}=await accountClient(key).rpc('deliver_team_match_alerts').retry(false)
-    teamsReady=!error
+    const {data,error}=await accountClient(key).rpc('deliver_team_alert_batch').retry(false)
+    teamsReady=!error&&Number.isInteger(data?.shortages)&&Number.isInteger(data?.teams)
   } catch { teamsReady=false }
   if(!teamsReady)console.error('Team match reminders unavailable')
   if (!nativeHitPushConfigured()) return accountResponse({ok:teamsReady,state:'disabled'},teamsReady?200:503)
