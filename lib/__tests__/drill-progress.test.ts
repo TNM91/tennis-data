@@ -171,6 +171,22 @@ it('compares matching rounds across the same player, drill, context and version'
  expect(markup).toContain('Add pressure')
  expect(practiceRecommendationHtml(saved.slice(0,-1),card)).not.toContain('previously')
 })
+it('only celebrates an improvement over every comparable earlier full session',()=>{
+ const best=row('best','control',['9','9','6'])
+ const past=(id:string,counts:string[],extra:Partial<TrainingSession>={})=>row(id,'control',counts,{completedAt:'2026-11-21T12:00:00Z',...extra})
+ const prior=past('last',['7','7','5'])
+ const higher=['10','10','9']
+ const recap=(sessions:TrainingSession[],complete=true)=>practiceRecommendationHtml(sessions,card,undefined,true,false,complete)
+ const good=[best,prior,past('visitor',higher,{playerUserId:'other'}),past('solo',higher,{context:'alone'}),past('future',higher,{completedAt:'2026-11-23T12:00:00Z'}),past('partial',['10','10',''])]
+ expect(recap(good)).toContain('New personal best')
+ expect(recap(good)).toContain('Previous best · 19/30')
+ expect(recap(good,false)).not.toContain('New personal best')
+ expect(recap([best])).not.toContain('New personal best')
+ expect(recap([...good,past('tie',['8','8','8'])])).not.toContain('New personal best')
+ expect(recap([...good,past('higher',higher)])).not.toContain('New personal best')
+ expect(recap([best,...Array(79).fill(prior)])).toContain('Best in last 80 sessions')
+ expect(recap([row('part','control',['9','9','']),past('other',['8','8',''])])).not.toContain('New personal best')
+})
 it('uses three comparable full sessions and lets a player retry override progression',()=>{
  const saved=(day:number,count:string)=>row('day'+day,'control',[count,count,'4'],{completedAt:new Date(2026,10,day,12).toISOString()})
  const latest=saved(22,'8'),low=saved(20,'5'),older=saved(19,'6')

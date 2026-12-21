@@ -16340,6 +16340,19 @@ for(const width of [320,390])test('Next medal opens a qualifying drill at '+widt
  const recap=training.getByRole('region',{name:'Practice recap'})
  await expect(recap).toContainText(title)
  await expect(recap).toContainText(width===390?'3 more on target':'Repeat these rounds')
+ const highlight=recap.locator('.recap-highlight')
+ await expect(highlight.locator('.recap-ring')).toHaveText('80%')
+ if(width===390){
+  await expect(highlight).toContainText('New personal best')
+  await expect(highlight).toContainText('Previous best · 22/30')
+ }else{
+  await expect(highlight).toContainText('2 of 3 rounds')
+  await expect(highlight.locator('.recap-record')).toHaveCount(0)
+ }
+ await highlight.evaluate(el=>el.scrollIntoView({block:'center'}))
+ await highlight.screenshot({path:info.outputPath('recap-highlight-'+width+'.png'),scale:'css'})
+ await recap.getByRole('button',{name:'View '+name}).click()
+ await expect(training.locator('.practice-win [role=status]').first()).toBeFocused()
  if(width===390)await expect(recap).toContainText('Round 1 improved from 7/10 to 9/10.')
  await expect(training.getByRole('region',{name:'Next practice'})).toHaveCount(1)
  expect(await recap.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true)

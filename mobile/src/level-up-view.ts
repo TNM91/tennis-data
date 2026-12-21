@@ -468,7 +468,7 @@ export function openLevelUp(client:SupabaseClient,owner:string,current:()=>boole
   if(!card)return ''
   const goals=practiceGoals(owner)
   const choice=goals.get(saved.id)
-  const next=practiceRecommendationHtml([saved,...history.filter(row=>row.id!==saved.id)],card,choice,true,firstPartyBuild)
+  const next=practiceRecommendationHtml([saved,...history.filter(row=>row.id!==saved.id)],card,choice,true,firstPartyBuild,historyComplete&&!historyError&&!historyBusy)
   const cue=choice==='met'?'Repeat the target before adding pace. ':choice==='close'?'Keep the same target for one more round. ':choice==='retry'?'Slow down and reset between reps. ':''
   const prefix='Practice target: '
   const goal=(matchPracticeSaved||reviewLatest)&&saved.note.startsWith(prefix)?saved.note.split('\n')[0].slice(prefix.length):''
@@ -874,7 +874,24 @@ export function openLevelUp(client:SupabaseClient,owner:string,current:()=>boole
     if(coachWin?.id===id&&coachWin.medal===medal)badge.replaceWith(coachWin.panel)
    }
   }
-  if(win && ['progress','inbox','module','plan'].includes(phase))dialog.querySelector('[data-notice]')?.after(win)
+  const recap=dialog.querySelector('.practice-recap')
+  const highlight=recap?.querySelector('.recap-highlight')
+  if(highlight)recap?.querySelector('h2')?.after(highlight)
+  if(win && ['progress','inbox','module','plan'].includes(phase)){
+   if(recap&&recapId){
+    recap.after(win)
+    const jump=document.createElement('button')
+    jump.type='button';jump.className='secondary recap-awards'
+    jump.textContent='View '+(win.querySelector('h2')?.textContent||'achievement')
+    jump.onclick=()=>{
+     const status=win?.querySelector<HTMLElement>('[role="status"]')
+     if(!active()||!jump.isConnected||!status?.isConnected)return
+     status.scrollIntoView({block:'center'});status.focus({preventScroll:true})
+    }
+    const anchor=highlight??recap.querySelector('h2')
+    anchor?.after(jump)
+   }else dialog.querySelector('[data-notice]')?.after(win)
+  }
   const drillBody=dialog.querySelector<HTMLElement>('[data-training-drill-body]')
   if(drillBody)bindDrillDemo(drillBody)
   if(drillBody&&previousDrill){

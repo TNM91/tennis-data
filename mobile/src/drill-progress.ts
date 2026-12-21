@@ -269,7 +269,33 @@ function sessionComparison(latest:DrillCounts,prior?:DrillCounts){
  </div>`
 }
 
-export function practiceRecommendationHtml(rows:TrainingSession[],card:LevelUpCard,goal?:GoalChoice,recap=false,schedule=false){
+function recapHighlight(rows:TrainingSession[],card:LevelUpCard,latest:DrillCounts,prior:DrillCounts|undefined,complete:boolean){
+ const current=rows[0]
+ const full=latest.recorded===latest.rounds
+ const best=full&&prior&&complete?rows.reduce((high,row)=>{
+  if(row.id===current.id||!(Date.parse(row.completedAt)<Date.parse(current.completedAt)))return high
+  return Math.max(high,comparableCounts(row,current,card,latest)?.clean??-1)
+ },-1):-1
+ const record=best>=0&&latest.clean>best
+ const title=rows.length>=80?'Best in last 80 sessions':'New personal best'
+ const label=full?latest.label:latest.label+' · '+latest.recorded+' of '+latest.rounds+' rounds'
+ return `<div class="recap-highlight" data-record="${record}">
+  <div class="recap-score">
+   <div><small>${html(label)} · ${html(trainingContextLabel(current.context))}</small>
+    <strong>${latest.clean} / ${latest.attempts}</strong>
+    <span>${html(card.playbook!.countLabel.toLowerCase())}</span>
+   </div>
+   <div class="recap-ring"><svg viewBox="0 0 80 80" aria-hidden="true" focusable="false">
+    <circle cx="40" cy="40" r="35" fill="none" stroke="#27486e" stroke-width="6"/>
+    <circle cx="40" cy="40" r="35" fill="none" stroke="currentColor" stroke-width="6" pathLength="100" stroke-dasharray="${latest.percent} 100" transform="rotate(-90 40 40)"/>
+   </svg><b>${latest.percent}%</b></div>
+  </div>
+  ${record?`<div class="recap-record"><strong>${title}</strong><span>Previous best · ${best}/${latest.attempts}</span></div>`:''}
+  ${sessionComparison(latest,prior)}
+ </div>`
+}
+
+export function practiceRecommendationHtml(rows:TrainingSession[],card:LevelUpCard,goal?:GoalChoice,recap=false,schedule=false,complete=true){
  const result=savedDrillChallenge(rows,card,goal)
  if(!result||!card.playbook)return ''
  const current=rows[0],{latest,prior,met,advance,direction,version}=result
@@ -278,9 +304,9 @@ export function practiceRecommendationHtml(rows:TrainingSession[],card:LevelUpCa
  const change=prior?latest.clean-prior.clean:0
  const comparison=prior?(change===0?'Same total':Math.abs(change)+(change>0?' more':' fewer')+' on target')+' · previously '+prior.clean+'/'+prior.attempts:''
  return `<section class="practice-next" aria-label="Next practice">
-  <small>${html(latest.label)} · ${html(trainingContextLabel(current.context))}</small>
+  ${recap?recapHighlight(rows,card,latest,prior,complete):`<small>${html(latest.label)} · ${html(trainingContextLabel(current.context))}</small>
   <strong>${latest.clean} / ${latest.attempts} <span>${html(card.playbook.countLabel.toLowerCase())}</span></strong>
-  ${recap?sessionComparison(latest,prior):comparison?`<p class="practice-change">${comparison}</p>`:''}
+  ${comparison?`<p class="practice-change">${comparison}</p>`:''}` }
   <div class="practice-splits">${latest.counts.map((n,i)=>`<div><span>Round ${i+1}</span><b>${n===null?'—':n+'/10'}</b>${n===null?'<small>Not logged</small>':`<meter min="0" max="10" value="${n}" aria-label="Round ${i+1}">${n}/10</meter>`}</div>`).join('')}</div>
   <strong class="practice-benchmark">${met>=2?'Benchmark met · '+met+' rounds at 7/10 or better':'Aim for 7/10 in two rounds'}</strong>
   ${recap?`<h3 class="recap-next-title">Next drill · ${version==='pressure'?'Pressure':'Control'}</h3>`:''}
