@@ -6,7 +6,7 @@ import {weeklyChallenge,weeklyMedal} from './weekly-challenge'
 import {bindPlayerWeekRecap} from './player-week-recap'
 import {monthlyGoal,monthlyMedal,goalProgress} from './monthly-goal'
 import {practiceCelebration} from './practice-celebration'
-import {medalHtml,rememberPracticeAwards,type MedalTarget} from './practice-awards'
+import {medalHtml,rememberPracticeAwards,weeklyMilestoneHtml,type MedalTarget} from './practice-awards'
 import {loadWeekDates,weekTarget,exportPracticeAlarm,type WeekDates} from './week-dates'
 import {suggestedWeekHtml,practiceWeekPlan,type Focus} from './suggested-week'
 import {starterStorage,starterResult,starterQuestionGroups} from './starter-tiq'
@@ -477,6 +477,7 @@ export function openLevelUp(client:SupabaseClient,owner:string,current:()=>boole
    <h2>${html(card.title)}</h2>
    ${goal?`<p class="recap-goal"><strong>Your goal</strong> ${html(goal)}</p>`:''}
    ${goal?goalCheckHtml(choice):''}
+   ${historyComplete&&!historyError&&!historyBusy?weeklyMilestoneHtml(owner,history,saved):''}
    ${breakthroughHtml(saved,history,goals)}
    ${next||`<p>Self-rated proof · ${saved.rating}/5</p><p>${cue}${html(card.cue)}</p>
     ${trainingHistoryActionHtml(card,readDrillEvidence(card,saved)?.version)}`}

@@ -4,7 +4,7 @@ import {practiceGoals,recordPracticeGoal} from '../../mobile/src/practice-goal'
 import {monthlyGoal,clearMonthlyGoal,goalDrill} from '../../mobile/src/monthly-goal'
 import {comparisonWindow,recapPeriods} from '../../mobile/src/season-recap'
 import {weeklyChallenge,weeklyHonors,challengeStore} from '../../mobile/src/weekly-challenge'
-import {nextPracticeMedal,practiceAwards,practiceMilestone,rememberPracticeAwards,clearPracticeAwards} from '../../mobile/src/practice-awards'
+import {nextPracticeMedal,practiceAwards,practiceMilestone,weeklyStreak,weeklyMilestoneHtml,weeklyStreakHtml,rememberPracticeAwards,clearPracticeAwards} from '../../mobile/src/practice-awards'
 import {vi} from 'vitest'
 import {practiceWeekPlan,suggestedWeek,weeklyPace} from '../../mobile/src/suggested-week'
 import {starterResult} from '../../mobile/src/starter-tiq'
@@ -221,6 +221,31 @@ it('paces distinct practice days around bookings and stops at the month boundary
  expect(plan?.week.filter(d=>d.status==='outside')).toHaveLength(3)
  expect(weeklyPace({...goal,target:4})?.short).toBe(true)
  expect(weeklyPace({...goal,target:1,earned:true})?.suggestions).toEqual([])
+})
+it('counts Monday weeks across New Year and lets players keep a streak through Sunday',()=>{
+ const now=new Date(2027,0,4,12)
+ const play=(day:number)=>row(String(day),'control',['7','7',''],{completedAt:new Date(2027,0,day,10).toISOString()})
+ const previous=[play(3),play(1),play(-10),play(-17)]
+ const mixed=[...previous,play(5),{...play(4),playerUserId:'visitor'}]
+ const open=weeklyStreak('owner',mixed,now)
+ expect(open).toMatchObject({count:3,logged:false,milestone:false})
+ expect(weeklyStreakHtml(open)).toContain('by Sunday')
+ const first=play(4)
+ const full=[first,...mixed]
+ expect(weeklyStreak('owner',full,now)).toMatchObject({count:4,logged:true,milestone:true})
+ expect(weeklyMilestoneHtml('owner',full,first,now)).toContain('4 weeks in a row')
+ expect(weeklyMilestoneHtml('owner',full,play(5),new Date(2027,0,6))).toBe('')
+ expect(weeklyStreak('owner',previous,new Date(2027,0,10,23)).count).toBe(3)
+ expect(weeklyStreak('owner',previous,new Date(2027,0,11)).count).toBe(0)
+ expect(weeklyStreak('owner',[first,play(-10)],now).count).toBe(1)
+})
+it('uses local calendar weeks across daylight saving and qualifies capped history',()=>{
+ const now=new Date(2026,2,9,13)
+ const rows=[9,2].map(day=>row(String(day),'control',['7','7',''],{completedAt:new Date(2026,2,day,12).toISOString()}))
+ expect(weeklyStreak('owner',rows,now)).toMatchObject({count:2,milestone:true})
+ const limited=weeklyStreak('owner',[...rows,...Array(78).fill(rows[1])],now)
+ expect(limited).toMatchObject({count:2,limited:true,milestone:false})
+ expect(weeklyStreakHtml(limited)).toContain('2+ weeks')
 })
 it('counts distinct practice days for this player and week through now',()=>{
  const now=new Date(2026,10,18,12)

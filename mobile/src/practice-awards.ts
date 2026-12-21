@@ -1,8 +1,60 @@
+import { getWeeklyLevelUpPlanWeekStart } from '../../lib/level-up/weekly-plan'
+import { shiftCalendarDay } from './calendar-data'
 import { LEVEL_UP_CARDS } from '../../lib/level-up/level-up-cards'
 import { fullSessionGains, drillHistoryKey, readDrillEvidence } from './drill-progress'
 import type { TrainingSession } from './level-up-data'
 
 const tiers = ['', 'Bronze', 'Silver', 'Gold']
+
+export function weeklyStreak(owner:string,history:TrainingSession[],now=new Date()){
+  const current=getWeeklyLevelUpPlanWeekStart(now)
+  const weeks=new Set<string>()
+  let oldest=current
+  for(const session of history){
+    const when=new Date(session.completedAt)
+    if(session.playerUserId!==owner||!(when<=now))continue
+    const week=getWeeklyLevelUpPlanWeekStart(when)
+    weeks.add(week)
+    if(week<oldest)oldest=week
+  }
+  const logged=weeks.has(current)
+  let cursor=logged?current:shiftCalendarDay(current,-7)
+  let count=0
+  while(weeks.has(cursor)){
+    count++
+    cursor=shiftCalendarDay(cursor,-7)
+  }
+  // A gap inside the loaded window is known. An older week outside it isn't.
+  const limited=history.length>=80&&cursor<oldest
+  const milestone=logged&&!limited&&(count===2||count%4===0)
+  return {count,logged,limited,milestone}
+}
+
+export function weeklyStreakHtml(streak:ReturnType<typeof weeklyStreak>){
+  const {count,logged,limited,milestone}=streak
+  if(!count||count===1&&logged&&!limited)return ''
+  const next=count<2?2:4*(Math.floor(count/4)+1)
+  const title=count===1&&!limited?'Keep it going':count+(limited?'+':'')+' weeks in a row'
+  const cue=!logged?'Log a practice by Sunday to keep your streak.':
+    limited?'Based on your latest 80 sessions.':
+    milestone?'Weekly milestone reached!':'Next milestone · '+next+' weeks'
+  return `<div class="training-streak" data-milestone="${milestone}">
+    ${medalHtml({id:'streak',tier:milestone?'Weekly':''})}
+    <div><strong>${title}</strong><div>${cue}</div></div>
+  </div>`
+}
+
+export function weeklyMilestoneHtml(owner:string,history:TrainingSession[],saved:TrainingSession,now=new Date()){
+  if(saved.playerUserId!==owner)return ''
+  const when=new Date(saved.completedAt)
+  if(!(when<=now))return ''
+  const streak=weeklyStreak(owner,history,when)
+  if(!streak.milestone)return ''
+  const start=getWeeklyLevelUpPlanWeekStart(when)
+  if(history.some(row=>row.playerUserId===owner&&row.id!==saved.id&&Date.parse(row.completedAt)<=when.getTime()&&
+    getWeeklyLevelUpPlanWeekStart(new Date(row.completedAt))===start))return ''
+  return weeklyStreakHtml(streak)
+}
 
 export function practiceMilestone(owner:string,sessions:TrainingSession[],now=new Date()){
   const days=new Set<number>()

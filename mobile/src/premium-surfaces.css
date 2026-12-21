@@ -6881,6 +6881,12 @@ body[data-screen=lab] .lab-today .daily-focus[hidden]{display:none}
 .daily-focus strong{display:block;color:#fff;font-size:1.12rem;line-height:1.25;margin:5px 0}
 .daily-focus span,.match-takeaway small,.daily-teams span{font-size:.82rem;color:#b4cee9}
 body .lab-today .daily-focus p{margin:5px 0 0;color:#eef6ff;font-size:.93rem;line-height:1.42}
+.training-streak{display:grid;grid-template-columns:38px minmax(0,1fr);gap:12px;align-items:center;margin-top:12px;padding:10px 0;color:var(--premium-copy);font-size:.8125rem;font-weight:500;line-height:1.4;overflow-wrap:anywhere;text-align:left;grid-column:1/-1}
+.training-streak[data-milestone=true]{background:linear-gradient(115deg,#1b4972aa,transparent);padding:12px;border-radius:14px}
+.training-streak .practice-medal{width:38px}
+.training-streak[data-milestone=true] .practice-medal{--edge:#a0cf43;--shine:#e6fdaf;--shade:#4a6a16}
+.training-streak strong{display:block;color:var(--premium-white);font-size:.9375rem;letter-spacing:-.01em;margin-bottom:2px}
+.training-streak[data-milestone=true] strong{color:var(--premium-lime)}
 .daily-week{border-top:1px solid var(--premium-line);padding-top:10px;font-size:.8125rem;font-weight:700;color:var(--premium-copy)}
 .daily-week .week-track{margin:8px 0 0}
 body .lab-today .daily-week .week-track button[data-day]{display:block;align-self:start;width:100%;min-width:0;min-height:44px;margin:0;padding:0;border:0;background:none;box-shadow:none;color:var(--premium-copy);font:inherit;font-size:.78rem;line-height:inherit;text-align:center;font-variant-numeric:tabular-nums}

@@ -2,6 +2,7 @@ import {getWeeklyLevelUpPlanWeekStart} from '../../lib/level-up/weekly-plan'
 import {LEVEL_UP_CARDS} from '../../lib/level-up/level-up-cards'
 import {drillHistoryKey,readDrillEvidence,weeklyPracticePick} from './drill-progress'
 import type {TrainingSession} from './level-up-data'
+import {weeklyStreak,weeklyStreakHtml} from './practice-awards'
 import {mountMatchPrep} from './match-prep'
 import {scheduleSummary,type ScheduleWarning} from './calendar-planner'
 import {eventCalendarStart} from '../../lib/calendar-date'
@@ -101,7 +102,7 @@ export function todayTraining(owner:string,history:TrainingSession[],now:Date){
  const pick=weeklyPracticePick(owner,history,now)
  const card=pick&&LEVEL_UP_CARDS.find(c=>c.id===pick.id)
  const drill=card&&pick?{id:card.id,title:card.title,pressure:pick.version==='pressure',cue:pick.target,reason:pick.reason,evidence:pick.evidence}:null
- return {start,dates,sessions,drill,today:localCalendarDate(now)}
+ return {start,dates,sessions,drill,streak:weeklyStreak(owner,history,now),today:localCalendarDate(now)}
 }
 
 export function mountDailyFocus(host:HTMLElement,owner:string,active:()=>boolean,drill:(button:HTMLButtonElement,id:string,quick?:{pressure:boolean})=>void){
@@ -117,7 +118,7 @@ export function mountDailyFocus(host:HTMLElement,owner:string,active:()=>boolean
  <aside class="daily-warning" hidden><b></b><div></div><button type="button" class="secondary">Review event</button></aside>
  <details class="match-prep" hidden></details>
  <div class="daily-week" hidden><div></div><div class="week-track"></div>
-  <div id="daily-log" class="daily-log" hidden></div></div>
+  <div data-weekly-streak></div><div id="daily-log" class="daily-log" hidden></div></div>
  <div data-daily-notice role="status"></div>`
  const prep=mountMatchPrep(host.querySelector<HTMLDetailsElement>('.match-prep')!,owner,active)
  const controls=host.querySelector<HTMLElement>('.daily-switch')!
@@ -224,12 +225,13 @@ export function mountDailyFocus(host:HTMLElement,owner:string,active:()=>boolean
   prep(match)
   view.hidden=!match
   view.onclick=()=>{if(active()&&view.isConnected&&match)openMatch?.(view,match)}
-  progress.hidden=!stats||!!item||(!stats.dates.size&&!suggested)
+  progress.hidden=!stats||!!item||(!stats.dates.size&&!suggested&&!stats.streak.count)
   if(progress.hidden||displayed!==stats){
    displayed=undefined;track.replaceChildren();log.replaceChildren();log.hidden=true
   }
   if(stats&&!progress.hidden&&displayed!==stats){
    displayed=stats
+   progress.querySelector('[data-weekly-streak]')!.innerHTML=weeklyStreakHtml(stats.streak)
    progress.firstElementChild!.textContent=stats.dates.size+(stats.dates.size===1?' practice day':' practice days')+' this week'
    track.innerHTML=Array.from({length:7},(_,index)=>{
     const day=shiftCalendarDay(stats.start,index)
