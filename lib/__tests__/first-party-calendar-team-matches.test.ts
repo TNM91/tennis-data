@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { loadCalendarTeamMatches } from '../first-party-team-schedule'
+import { loadCalendarTeamMatches, loadSeasonCalendar } from '../first-party-team-schedule'
 import { buildTeamRoomScopeId } from '../team-room'
 
 const owner = '11111111-1111-4111-8111-111111111111'
@@ -19,6 +19,8 @@ describe('first-party private team calendar dates', () => {
     const rooms = Array.from({ length: 8 }, (_, index) => room(index + 1))
     vi.stubEnv('TIQ_FIRST_PARTY_TEAM_ROOMS', JSON.stringify(rooms.map((entry, i) => i === 4 ? { ...entry, scheduleLeagueId: 'reviewed-season' } : entry)))
     const tables: Record<string, Record<string, unknown>[]> = {
+      team_season_dates: rooms.slice(0,2).map(r=>({room_id:r.roomId,id:r.roomId,fixture,match_date:fixture.date,
+        'team_season_availability.profile_id':owner,team_season_availability:[{choice:'in'}]})),
       team_profile_links: rooms.map((entry, i) => ({ profile_user_id: i === 5 ? 'other-user' : owner, status: 'accepted', archived_at: null,
         source_type: 'manual_invite', team_role: 'player', team_name: entry.teamName, league_name: entry.leagueName, flight: entry.flight })),
       internal_conversations: rooms.map((entry, i) => ({ id: entry.roomId, related_entity_id: buildTeamRoomScopeId(entry),
@@ -33,6 +35,8 @@ describe('first-party private team calendar dates', () => {
       let rows = tables[table]
       const query = {
         select: () => query,
+        gte: (field:string,value:string)=>{rows=rows.filter(r=>String(r[field])>=value);return query},
+        lte: (field:string,value:string)=>{rows=rows.filter(r=>String(r[field])<=value);return query},
         eq: (field: string, value: unknown) => { rows = rows.filter(row => row[field] === value); return query },
         is: (field: string, value: unknown) => query.eq(field, value),
         in: (field: string, values: string[]) => {
@@ -50,5 +54,8 @@ describe('first-party private team calendar dates', () => {
       scope: { teamName: rooms[0].teamName, leagueName: rooms[0].leagueName, flight: rooms[0].flight },
     }])
     expect(reads).toEqual([[rooms[0].roomId, rooms[6].roomId, rooms[7].roomId]])
+    const shared=await loadSeasonCalendar(db,owner,range,now)
+    expect(shared.live).toHaveLength(1)
+    expect(shared.season).toMatchObject([{roomId:rooms[0].roomId,choice:'in'}])
   })
 })
