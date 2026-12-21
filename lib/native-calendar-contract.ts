@@ -13,9 +13,11 @@ export type CalendarSharedDate={id:string;title:string;date:string;time:string;l
 export type CalendarCompetitionView={id:string;divisionId?:string}
 export type NativeCalendarCompetition=PlayerCompetitionScheduleEvent&{publishedView?:CalendarCompetitionView;scorecardFormat?:'singles'|'doubles';timeZone?:string}
 export type CalendarTeamMatch={roomId:string;revision:string;match:ReviewedNextMatch;scope:TeamRoomScope&{leagueLabel?:string}}
-export type NativeCalendar={owner:string;range:CalendarRange;personal:PlayerCalendarItem[];competitions:NativeCalendarCompetition[];coach:CalendarSharedDate[];practices?:CalendarTeamPractice[];practicesUnavailable?:boolean;teamMatches?:CalendarTeamMatch[];chatHits?:CalendarChatHit[];warnings:string[]}
+export type CalendarSeasonMatch=CalendarTeamMatch&{choice:'in'|'maybe'|'out'|null}
+export type NativeCalendar={seasonMatches?:CalendarSeasonMatch[];owner:string;range:CalendarRange;personal:PlayerCalendarItem[];competitions:NativeCalendarCompetition[];coach:CalendarSharedDate[];practices?:CalendarTeamPractice[];practicesUnavailable?:boolean;teamMatches?:CalendarTeamMatch[];chatHits?:CalendarChatHit[];warnings:string[]}
 export const COMPETITION_DATES_UNAVAILABLE='League and tournament dates couldn’t load. Refresh to check them.'
 export const TEAM_MATCH_DATES_UNAVAILABLE='Team match dates couldn’t load. Refresh to check them.'
+export const seasonHeader='X-TenAceIQ-Team-Season'
 export const calendarTeamMatchesHeader='X-TenAceIQ-Team-Matches'
 export const CHAT_HIT_DATES_UNAVAILABLE='Hitting plans couldn’t load. Refresh to check them.'
 
@@ -33,6 +35,17 @@ export function readCalendarTeamMatches(value:unknown,range:CalendarRange):Calen
     /\p{Cc}/u.test(teamName+leagueName+flight+(leagueLabel??'')))throw Error(TEAM_MATCH_DATES_UNAVAILABLE)
   seen.add(roomId)
   return {roomId,revision,match,scope:{teamName,leagueName,flight,...(leagueLabel?{leagueLabel}:{})}}
+ })
+}
+export function readSeasonMatches(value:unknown,range:CalendarRange):CalendarSeasonMatch[]{
+ if(!Array.isArray(value)||value.length>500)throw Error(TEAM_MATCH_DATES_UNAVAILABLE)
+ const seen=new Set<string>()
+ return value.map(raw=>{
+  const [row]=readCalendarTeamMatches([raw],range)
+  const choice=raw.choice
+  if(seen.has(row.revision)||!(choice===null||choice==='in'||choice==='out'||choice==='maybe'))throw Error(TEAM_MATCH_DATES_UNAVAILABLE)
+  seen.add(row.revision)
+  return {...row,choice}
  })
 }
 export function readCalendarCompetitionView(event:PlayerCompetitionScheduleEvent,value:unknown):CalendarCompetitionView|undefined{

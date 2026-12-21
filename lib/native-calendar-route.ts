@@ -2,10 +2,10 @@ import {nativeCalendarPractices} from './native-calendar-practices'
 import {privatePracticesHeader,practicesWarning} from './native-calendar-practices-contract'
 import { verifiedAccount, accountClient, accountResponse, readAccountJson } from './mobile-account-auth'
 import { supabaseKey } from './supabase-public-config'
-import { calendarId, calendarIntent, calendarRange, calendarTeamMatchesHeader, firstPartyPersonalCalendarId, TEAM_MATCH_DATES_UNAVAILABLE, CHAT_HIT_DATES_UNAVAILABLE } from './native-calendar-contract'
+import { seasonHeader, calendarId, calendarIntent, calendarRange, calendarTeamMatchesHeader, firstPartyPersonalCalendarId, TEAM_MATCH_DATES_UNAVAILABLE, CHAT_HIT_DATES_UNAVAILABLE } from './native-calendar-contract'
 import { CalendarFault, calendarPersonal, loadNativeCalendar, respondNativeCalendar, writeCalendarPersonal } from './native-calendar'
 import { loadFirstPartyCalendarCompetitions } from './first-party-calendar'
-import { loadCalendarTeamMatches } from './first-party-team-schedule'
+import { loadCalendarTeamMatches, loadSeasonCalendar } from './first-party-team-schedule'
 import { chatHitsHeader, readCalendarChatHits } from './chat-hit-contract'
 import {calendarPracticeFocusHeader,calendarPracticeFocusVersion,scorecardFocusOptions} from './level-up/scorecard-practice'
 import type {PlayerCalendarItem} from './player-calendar-items'
@@ -76,9 +76,10 @@ export async function handleNativeCalendar(request: Request, write: boolean, fir
     if (intent) return json({ ok: true, owner, ...await writeCalendarPersonal(client, owner, intent) })
     if (id) return json({ ok: true, owner, item: await calendarPersonal(client, owner, id) })
     if (!firstParty) return json({ ok: true, ...await loadNativeCalendar(client, owner, range!) })
-    const [base, teamMatches, chatHits, practiceDates] = await Promise.all([
+    const withSeason=request.headers.get(seasonHeader)==='1'&&request.headers.get(calendarTeamMatchesHeader)==='1'
+    const [base, legacyMatches, chatHits, practiceDates, shared] = await Promise.all([
       loadNativeCalendar(client, owner, range!, loadFirstPartyCalendarCompetitions),
-      request.headers.get(calendarTeamMatchesHeader) === '1' ? (async () => {
+      !withSeason&&request.headers.get(calendarTeamMatchesHeader) === '1' ? (async () => {
         const key = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim()
         return key ? loadCalendarTeamMatches(accountClient(key), owner, range!) : null
       })().catch(() => null) : undefined,
@@ -95,11 +96,17 @@ export async function handleNativeCalendar(request: Request, write: boolean, fir
         if(!key)return null
         return (await nativeCalendarPractices(accountClient(key),owner,range!,true)).practices
       })().catch(()=>null) : undefined,
+      withSeason ? (async()=>{
+        const key=process.env.SUPABASE_SERVICE_ROLE_KEY?.trim()
+        return key?loadSeasonCalendar(accountClient(key),owner,range!):null
+      })().catch(()=>null) : undefined,
     ])
     const result={...base}
+    const teamMatches=withSeason?shared?.live??null:legacyMatches
+    if(shared?.season)result.seasonMatches=shared.season
     if(practiceDates===null)result.warnings=[...result.warnings,practicesWarning]
     if(practiceDates)result.practices=practiceDates
-    if (teamMatches === null) result.warnings = [...result.warnings, TEAM_MATCH_DATES_UNAVAILABLE]
+    if (teamMatches === null||shared?.season===null) result.warnings = [...result.warnings, TEAM_MATCH_DATES_UNAVAILABLE]
     if (teamMatches) result.teamMatches = teamMatches
     if (chatHits === null) result.warnings = [...result.warnings, CHAT_HIT_DATES_UNAVAILABLE]
     if (chatHits) result.chatHits = chatHits

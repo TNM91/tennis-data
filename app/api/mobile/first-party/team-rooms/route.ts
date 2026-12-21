@@ -1,3 +1,4 @@
+import { seasonChange, seasonRows } from '@/lib/team-season-contract'
 import { accountClient, accountResponse, readAccountJson, verifiedAccount } from '@/lib/mobile-account-auth'
 import { countFirstPartyChats, readFirstPartyChat, reviewedTeamOptions, writeFirstPartyChat } from '@/lib/first-party-team-chat'
 import { loadTeamLineupReplies, loadTeamMatchReplies, saveTeamLineupReply, saveTeamMatchReply } from '@/lib/first-party-team-replies'
@@ -237,6 +238,23 @@ export async function POST(request: Request) {
     const selected = teams.find(team => team.teamName === body.teamName &&
       team.leagueName === body.leagueName && team.flight === body.flight)
     if (!selected || !await findReviewedTeamConversation(service, selected)) return denied(403)
+    if (body.action === 'team_season') {
+      if (selected.scheduleLeagueId || body.roomId !== selected.roomId || body.chatRoomId !== undefined) return denied(403)
+      const change = seasonChange(body.change)
+      if (!change || Object.keys(body).length !== 6) return denied(400)
+      const access = await checkTeamChatAccess(service, owner, selected.roomId, false)
+      if (!access.ok) return denied(access.status)
+      const captain = selected.isCaptain && (await loadPlayerAccess(accountClient(supabaseKey, account.token), owner)).canUseCaptainWorkflow
+      if (!captain && change.kind !== 'list' && change.kind !== 'reply') return denied(403)
+      if (change.kind === 'publish' && change.matches.some(match => !upcomingTeamMatch(match))) return denied(400)
+      const {data,error} = await service.rpc('team_season_action', {
+        p_owner:owner,p_room:selected.roomId,p_team:selected.teamName,p_league:selected.leagueName,
+        p_flight:selected.flight,p_captain:captain,p_change:change,
+      }).retry(false)
+      if (error) return denied(error.code === '23514' ? 409 : 503)
+      if (data === 400 || data === 403 || data === 409) return denied(data)
+      return json({ok:true,owner,roomId:selected.roomId,rows:seasonRows(data).filter(row=>upcomingTeamMatch(row.match))})
+    }
     if (body.action === 'create_chat_room' || body.action === 'lookup_chat_room') {
       if (body.chatRoomId !== undefined || Object.keys(body).length !== 6) return denied(400)
       if (!selected.isCaptain) return denied(403)
