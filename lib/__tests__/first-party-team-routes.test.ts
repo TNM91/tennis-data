@@ -1,3 +1,4 @@
+import {GET as reviewReminder, POST as sendReminder} from '../../app/api/mobile/first-party/team-match-reminder/route'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { POST as invite } from '../../app/api/mobile/first-party/team-invites/route'
 import { GET as room, POST as write } from '../../app/api/mobile/first-party/team-rooms/route'
@@ -383,4 +384,23 @@ it('scopes Match Day to the active first-party team and derives permissions and 
  expect(response.status).toBe(200)
  expect(await response.json()).toMatchObject({owner,roomId:approved.roomId,day:{captain:true},releaseScope:'first-party'})
  expect(rpc).toHaveBeenLastCalledWith('native_team_match_day_v2',expect.objectContaining({p_captain:true}))
+})
+
+it('binds season reminder reads and sends to the approved team and rejects mixed targets',async()=>{
+ const url=root+query+'&seasonReminder='+token
+ access.mockResolvedValue({canUseCaptainWorkflow:true})
+ expect((await reviewReminder(new Request(url))).status).toBe(403)
+ links=[{...member,team_roles:['captain']}]
+ expect((await reviewReminder(new Request(url+'&lineupVersion='+token))).status).toBe(400)
+ expect((await reviewReminder(new Request(url+'&matchReminder='+token))).status).toBe(400)
+ expect(rpc).not.toHaveBeenCalled()
+ rpc.mockReturnValue({retry:async()=>({data:{status:200,alreadySent:false,recipients:[]}})})
+ expect(await (await reviewReminder(new Request(url))).json()).toMatchObject({ok:true,season:true,revision:token})
+ const delivery={requestId:fingerprint.inviteId,recipientIds:[fingerprint.creatorId]}
+ rpc.mockReturnValue({retry:async()=>({data:{status:200,count:1}})})
+ const res=await sendReminder(new Request(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(delivery)}))
+ expect(await res.json()).toMatchObject({ok:true,season:true,count:1})
+ expect(rpc).toHaveBeenLastCalledWith('native_team_season_reminder',expect.objectContaining({
+  p_room:approved.roomId,p_owner:owner,p_revision:token,p_recipients:delivery.recipientIds,p_href:'/team-room'+query+'&seasonReminder='+token
+ }))
 })
