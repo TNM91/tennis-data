@@ -59,7 +59,7 @@ export function playerChatsForAccount(client: SupabaseClient,owner: string,activ
 export function openPlayerChats(
   client: SupabaseClient,owner: string,current: () => boolean,onClose: () => void,
   initial: { token?: string; room?: string; hit?: string; rematch?: string; browser?: boolean; className?: string; compose?: boolean;
-    preferences?: ReturnType<typeof chatInboxOrder>; closeToSource?: boolean } = {},
+    preferences?: ReturnType<typeof chatInboxOrder>; closeToSource?: boolean; partnerId?:string } = {},
 ) {
   const dialog = document.createElement('dialog')
   dialog.className = 'team-invite-dialog player-chats-dialog'
@@ -259,10 +259,14 @@ export function openPlayerChats(
     page='inbox'; room=null; invitation=null; token=''; shared=null; inviteReturn=null
     return run(async ()=>{ inbox=await transport.inbox() })
   }
-  function refreshContacts() {
+  function refreshContacts(partnerId?:string) {
     return run(async ()=>{
       inbox=await transport.inbox()
       const available = new Set(inbox.contacts.map(contact=>contact.id))
+      if(partnerId&&page==='new'){
+        if(available.has(partnerId))selected.add(partnerId)
+        else notice='Your partner isn’t in your contacts yet. Share a contact invite first.'
+      }
       for (const id of selected) if (!available.has(id)) selected.delete(id)
     })
   }
@@ -990,7 +994,7 @@ export function openPlayerChats(
     if (initial.hit) await loadHit(initial.room!,initial.hit)
     else await loadRoom(initial.room!)
   })
-  else if (initial.compose) void refreshContacts()
+  else if (initial.compose) void refreshContacts(initial.partnerId)
   else void openInbox()
   return {isOpen:active,close:back,back,dispose,keepWhileHidden:true}
 }

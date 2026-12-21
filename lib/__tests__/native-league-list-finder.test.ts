@@ -1,6 +1,16 @@
 import {describe,it,expect} from 'vitest'
 import {emptyLeagueListFinder,filterLeagueParticipants,filterLeagueStandings,leagueParticipantsViewHtml,leagueStandingsViewHtml} from '../../mobile/src/league-list-finder'
 import {competitionDetail,competitionPlayerDetail} from '../../tests/fixtures/competitions-data'
+import {leagueForm} from '../../mobile/src/league-list-finder'
+import {conflictingSides} from '../../mobile/src/league-match-finder'
+it('flags only matching confirmed slots and keeps form in date order',()=>{
+ const f={id:'1',a:'East',b:'West',status:'confirmed',date:'2030-05-12',time:'9:30',facility:'Club'}
+ const other={...f,id:'2',a:'North',time:'09:30:00',status:'coordinator_set'}
+ expect(conflictingSides(f,[f,other])).toEqual(['West'])
+ expect(conflictingSides(f,[f,{...other,status:'cancelled'},{...other,time:'09:45'},{...other,status:'proposed'}])).toEqual([])
+ const r={...f,score:'',winner:'East',courts:[]}
+ expect(leagueForm([r,{...r,winner:''},{...r,winner:'West',date:'2030-05-20'}],'East')).toEqual(['L','W'])
+})
 const filters=(query='',status='')=>({query,status})
 describe('loaded league entry and standings search',()=>{
  it('normalizes Unicode width, case and whitespace while keeping punctuation literal',()=>{

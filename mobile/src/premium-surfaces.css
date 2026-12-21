@@ -7139,3 +7139,47 @@ body .team-match-planning-sheet .season-desk :is([data-short-only][aria-pressed=
 .team-match-planning-sheet .season-desk .lineup-watch summary span{font-weight:550;color:#96d9ff}
 .team-match-planning-sheet .season-desk .lineup-watch [data-watch-save]{margin:14px 0;color:var(--premium-lime);border-color:var(--premium-lime);background:#0b233e}
 .team-match-planning-sheet .season-desk .lineup-watch [data-watch-status]:not(:empty){margin-bottom:14px}
+
+/* Match Day and competition results */
+.team-day .recovery-plan{
+ display:grid;gap:8px;padding:16px;margin:14px 0;border:1px solid #396593;border-radius:20px;
+ background:radial-gradient(ellipse at 100% 0,#2155ae55,transparent 65%),linear-gradient(155deg,#102d54,#08192f);
+ color:#f3f9ff;overflow-wrap:anywhere
+}
+.team-day .recovery-plan>header{
+ display:grid;gap:7px;padding:18px 16px;margin:-16px -16px 0;border-radius:19px 19px 0 0;
+ background:linear-gradient(90deg,#06192e 5%,#06192ed9 45%,#06192e22),#06192e url("./brand/tennis/bench-v1.webp") right center / contain no-repeat
+}
+.team-day .recovery-plan>header small{color:#9ddaff;text-transform:uppercase;letter-spacing:.11em;font-size:.73rem;font-weight:750}
+.team-day .recovery-plan>header strong{font-size:1.28rem;letter-spacing:-.025em}
+.team-day .recovery-plan>div strong{font-size:1.14rem}
+.team-day .recovery-plan>div strong:before{content:'';display:inline-block;background:var(--premium-lime);width:8px;height:8px;border-radius:50%;margin:0 9px 3px 0}
+.team-day .recovery-plan>div{display:grid;gap:5px;padding:6px 0 4px;min-width:0}
+.team-day .recovery-plan>div+div{border-top:1px solid #48709988;padding-top:14px}
+.team-day .recovery-plan :is(span,div small){color:#bed4ef;font-size:.9rem;line-height:1.4}
+.team-day .recovery-plan button.secondary{margin:6px 0 0;min-height:46px;background:#153764;color:#fff;border:1px solid #517fb6;border-radius:14px}
+.md-pass .arrival-state{display:block;color:#a3ddff;font-size:.82rem}
+.standing-stats .match-form,.md-ready .match-form,.tournament-pass-results .match-form{
+ display:flex;align-items:center;flex-wrap:wrap;gap:6px 10px;margin:8px 0;color:#bed4ef;font-size:.8rem;font-weight:600
+}
+.match-form>span:last-child{display:flex;flex-wrap:wrap;gap:4px}
+.match-form b[data-form]{display:grid;place-items:center;background:#233d61;border-radius:7px;color:#deecff;min-width:1.65em;min-height:1.8em;font-size:.84rem}
+.match-form b[data-form=W]{background:#b7ec4520;color:var(--premium-lime)}
+.match-form b[data-form=T]{background:#234b72;color:#a7ddff}
+@media(prefers-reduced-motion:no-preference){
+ .match-form b[data-form],.team-day .recovery-plan>div{animation:tiq-match-in .2s ease-out}
+}
+@keyframes tiq-match-in{from{opacity:.5;transform:translateY(3px)}}
+.competition-fixture p.match-advisory{
+ margin:8px 0;padding:10px 14px;border-radius:14px;background:linear-gradient(115deg,#18427a80,#10244070);
+ color:#c3dbf9;font-size:.94rem;line-height:1.45;overflow-wrap:anywhere
+}
+.match-advisory strong{display:block;color:#9adaff}
+.competition-schedule-match .match-advisory strong{color:#ffce87}
+.md-pass button[data-partner-chat]{width:100%;min-height:46px;margin:6px 0;border:1px solid #426c9f;border-radius:14px;background:#0b223d;color:#e6f4ff}
+.league-team-dialog .season-scenario{border:1px solid #416994;border-radius:16px;padding:0 14px;background:linear-gradient(115deg,#102f56,#0b1d37);margin:12px 0;overflow-wrap:anywhere}
+.league-team-dialog .season-scenario summary{min-height:46px;padding:12px 0;font-weight:700;color:#a3ddff}
+.league-team-dialog .season-scenario :is(label,select,button,strong){display:block;max-width:100%;margin:10px 0;white-space:normal}
+.league-team-dialog .season-scenario :is(select,button){width:100%;min-height:46px}
+.league-team-dialog .season-scenario p:empty{display:none}
+.team-match-planning-sheet :is(.backup-record,.court-backups) small.pair-edge{display:block;color:var(--premium-lime);font-weight:700}

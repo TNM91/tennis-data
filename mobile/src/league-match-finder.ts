@@ -54,7 +54,15 @@ function nextLeagueMeetings(d:OfficeDetail,results:OfficeResult[]){
  return meetings
 }
 
-export function leagueFixtureHtml(f:OfficeFixture,view:'standalone'|'day-group'|'preview'='standalone') {
+export function conflictingSides(f:OfficeFixture,fixtures:OfficeFixture[]){
+ const time=fixtureClock(f.time),date=leagueFixtureDay(f)
+ const scheduled=(row:OfficeFixture)=>['confirmed','coordinator_set'].includes(row.status)
+ if(!scheduled(f)||!date||!time)return []
+ const other=fixtures.filter(r=>r.id!==f.id&&scheduled(r)&&leagueFixtureDay(r)===date&&
+  sortableTime(fixtureClock(r.time)??'')===sortableTime(time))
+ return [f.a,f.b].filter(name=>name.trim()&&other.some(r=>r.a===name||r.b===name))
+}
+export function leagueFixtureHtml(f:OfficeFixture,view:'standalone'|'day-group'|'preview'='standalone',conflicts:string[]=[]) {
  const savedTime=f.time.trim()
  const clock=fixtureClock(savedTime)
  const time=clock?formatCaptainPracticeTime(clock):savedTime
@@ -63,6 +71,7 @@ export function leagueFixtureHtml(f:OfficeFixture,view:'standalone'|'day-group'|
  const schedule=f.status==='postponed'?'':competitionScheduleHtml(grouped?'':matchDate(f.date),time||'Time to be confirmed',f.facility||'Venue to be confirmed')
  if(grouped)return `<article class="competition-fixture competition-schedule-match" data-competition-schedule-match="${html(f.id)}">
   <div class="fixture-heading">${status}</div>
+  ${conflicts.length?`<p class="match-advisory"><strong>Check start time</strong>${html(conflicts.join(' & '))} · Also scheduled in another match at this time.</p>`:''}
   ${competitionOpponentsHtml(f.a,f.b,'h5')}${schedule}
  </article>`
  return `<article class="competition-fixture">
@@ -109,7 +118,7 @@ export function leagueMatchViewHtml(d:OfficeDetail,view:LeagueMatchView,filters:
  const pending=fixtures.filter(f=>!['completed','cancelled'].includes(f.status))
  const progress=schedule?competitionProgressHtml('Schedule shown'+(limited?' · loaded sample':''),pending.filter(ready).length,pending.length,'with confirmed details','need details or confirmation'):''
  const cards=schedule?competitionMatchGroupsHtml(fixtures,fixture=>fixture.status==='postponed'?'postponed':leagueFixtureDay(fixture),
-  day=>day==='postponed'?'Awaiting a new date':formatCalendarDay(day),f=>leagueFixtureHtml(f,'day-group'),
+  day=>day==='postponed'?'Awaiting a new date':formatCalendarDay(day),f=>leagueFixtureHtml(f,'day-group',conflictingSides(f,d.fixtures)),
   (_day,rows)=>'<p class="competition-day-readiness">'+rows.filter(ready).length+' with confirmed details'+(rows.some(f=>f.status==='completed')?' · '+rows.filter(f=>f.status==='completed').length+' completed':'')+(rows.some(f=>f.status==='cancelled')?' · '+rows.filter(f=>f.status==='cancelled').length+' cancelled':'')+'</p>',
  ):results.map(r=>leagueResultHtml(r,d.league.format==='team',filters.query,meetings?.get(r.id))).join('')
  const noun=schedule?'matches':d.league.format==='team'?'team results':'player results'

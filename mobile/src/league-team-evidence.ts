@@ -1,4 +1,5 @@
 import type {OfficeDetail} from '../../lib/native-league-office-contract'
+import {Clipboard} from '@capacitor/clipboard'
 import {leagueFixtureHtml,leagueResultHtml} from './league-match-finder'
 import {html} from './match-details'
 import {openLeagueEvidenceDialog,restoreLeagueEvidenceFocus} from './league-evidence-dialog'
@@ -37,5 +38,43 @@ export function restoreLeagueTeamFocus(host:HTMLElement,team:LeagueTeamSelection
  const target=button||host.querySelector<HTMLElement>('h3,h2');restoreLeagueEvidenceFocus(host,target,scroll)
 }
 export function openLeagueTeamEvidence(initial:OfficeDetail,selection:LeagueTeamSelection,current:()=>boolean,refresh:(valid:()=>boolean)=>Promise<OfficeDetail>,onClose:()=>void,backLabel:string){
- const team={...selection};return openLeagueEvidenceDialog(initial,current,refresh,onClose,backLabel,{label:'Team season',noun:'team',format:'team',content:detail=>leagueTeamDetailHtml(detail,team)})
+ const team={...selection}
+ return openLeagueEvidenceDialog(initial,current,refresh,onClose,backLabel,{
+  label:'Team season',noun:'team',format:'team',content:detail=>leagueTeamDetailHtml(detail,team),
+  bind:(dialog,detail,active)=>{
+   const heading=dialog.querySelector('.league-team-heading')
+   const rows=detail.standings,index=rows.findIndex(row=>row.teamName===team.name)
+   if(!heading||!leagueTeamAvailable(detail,{...team,source:'standings'})||index<0)return
+   const row=rows[index]
+   const panel=document.createElement('details')
+   panel.className='season-scenario'
+   panel.innerHTML=`<summary>Season snapshot</summary>
+    <strong>Position ${index+1} of ${rows.length}</strong>
+    ${rows.length>1?`<label>What if the top teams advance?
+     <select aria-label="Teams advancing"><option value="">Choose a cutoff</option>
+      ${rows.slice(1).map((_,i)=>'<option value="'+(i+1)+'">Top '+(i+1)+'</option>').join('')}
+     </select></label><p aria-live="polite" data-projection></p>`:''}
+    <button type="button" class="secondary">Copy season recap</button><p role="status"></p>`
+   heading.after(panel)
+   const select=panel.querySelector('select')
+   if(select)select.onchange=()=>{
+    const cutoff=Number(select.value),position=index+1,distance=Math.abs(position-cutoff)
+    const outlook=position===cutoff?'At the cutoff':position<cutoff?'Inside the top '+cutoff:
+     distance+' place'+(distance===1?'':'s')+' below the cutoff'
+    panel.querySelector('[data-projection]')!.textContent=cutoff?outlook+' · Based on current standings only. League rules determine qualification.':''
+   }
+   const copy=panel.querySelector('button')!
+   copy.onclick=async()=>{
+    if(!active()||!panel.isConnected||copy.disabled)return
+    copy.disabled=true
+    const status=panel.querySelector('[role=status]')!
+    const text=[(detail.league.testMode?'Sample · ':'')+detail.league.name,team.name+' · #'+(index+1)+' of '+rows.length,
+     row.wins+'W '+row.losses+'L '+row.ties+'T · Courts '+row.lineWins+'–'+row.lineLosses,
+     Number(row.points.toFixed(2))+' points · TenAceIQ'].join('\n')
+    try{await Clipboard.write({string:text});status.textContent='Season recap copied.'}
+    catch{status.textContent='Couldn’t copy the recap. Try again.'}
+    finally{copy.disabled=false}
+   }
+  }
+ })
 }

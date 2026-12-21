@@ -12,6 +12,19 @@ function fixture(){
  const db={from:vi.fn((table:string)=>{filters.push(['from',table]);const query={select:(columns:string)=>{filters.push(['select',columns]);return query},eq:(key:string,value:string)=>{filters.push(['eq',key,value]);return query},limit:(limit:number)=>{filters.push(['limit',limit]);return query},abortSignal:async()=>({data:rows,error:fail?{}:null})};return query})} as unknown as SupabaseClient
  return {detail,call,rows,db,filters,fail:()=>{fail=true}}
 }
+it('previews only a verified next round without changing the booked match',()=>{
+ const {detail}=fixture()
+ detail.active!.format='single_elimination'
+ const match={...detail.matches[1],id:'r1-m1',round:1,winner:'',date:'2099-06-11'}
+ const final={...match,id:'r2-m1',round:2,label:'Final',a:'Winner R1.1',b:'Winner R1.2',court:'Court 7'}
+ detail.matches=[match,final]
+ const ticket=tournamentMyEvent(detail,match.a,true)
+ expect(ticket.content).toContain('With a win · Final')
+ expect(ticket.matchId).toBe(match.id)
+ final.a='Other player'
+ expect(tournamentMyEvent(detail,match.a,true).content).not.toContain('With a win')
+})
+
 it('returns only a current court phase using bounded event and division reads',async()=>{
  const f=fixture(),result=await loadTournamentProgress(f.db,f.detail)
  expect(result.matches[1].courtStatus).toBe('called');expect(result.courtStatusAvailable).toBe(true)

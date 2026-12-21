@@ -1,4 +1,5 @@
 import {calendarMatchExport} from './calendar-data'
+import {openPlayerChats} from './player-chats-view'
 import {exportCoachFile} from './native-coach-files'
 import {openSharedTactics} from './shared-tactics-view'
 import type {SupabaseClient} from '@supabase/supabase-js'
@@ -27,6 +28,7 @@ export function openTeamCourtCheckIn(client:SupabaseClient,owner:string,room:Tea
  let tactics:ReturnType<typeof openSharedTactics>|undefined
  let editor:ReturnType<typeof openTeamNextMatch>|undefined
  let live:ReturnType<typeof mountMatchDay>|undefined
+ let conversation:ReturnType<typeof openPlayerChats>|undefined
  const dialog=document.createElement('dialog')
  dialog.className='team-invite-dialog team-next-match-dialog team-match-planning-sheet'
  dialog.setAttribute('aria-label','Court check-in')
@@ -35,8 +37,8 @@ export function openTeamCourtCheckIn(client:SupabaseClient,owner:string,room:Tea
  let closed=false,busy=false,hidden=false,notice=''
  const active=()=>!closed&&current()
  let loadHistory=captainHistoryLoader(client,owner,room,active)
- const dispose=()=>{clearInterval(tick);editor?.dispose();tactics?.dispose();live?.dispose();closed=true;document.removeEventListener('visibilitychange',visibility);dialog.remove()}
- const close=()=>{if(editor?.isOpen()){editor.close();return}if(tactics?.isOpen()){tactics.dispose();return}if(busy||live?.busy())return;dispose();onClose()}
+ const dispose=()=>{clearInterval(tick);conversation?.dispose();editor?.dispose();tactics?.dispose();live?.dispose();closed=true;document.removeEventListener('visibilitychange',visibility);dialog.remove()}
+ const close=()=>{if(conversation?.isOpen()){conversation.back();return}if(editor?.isOpen()){editor.close();return}if(tactics?.isOpen()){tactics.dispose();return}if(busy||live?.busy())return;dispose();onClose()}
  const focus=(selector:string)=>dialog.querySelector<HTMLElement>(selector)?.focus({preventScroll:true})
  const focusResult=()=>{
   if(target&&snapshot?.arrivals.team&&focusCourtCheckIn(dialog,target.player))return
@@ -108,7 +110,7 @@ export function openTeamCourtCheckIn(client:SupabaseClient,owner:string,room:Tea
  function visibility(){
   if(!active())return
   if(document.visibilityState!=='visible'){hidden=true;return}
-  if(editor||live||tactics?.isOpen())return
+  if(editor||live||conversation||tactics?.isOpen())return
   if(hidden){hidden=false;if(!busy)void load()}
  }
  function render(){
@@ -132,6 +134,34 @@ export function openTeamCourtCheckIn(client:SupabaseClient,owner:string,room:Tea
   }
   const arrival=dialog.querySelector<HTMLButtonElement>('[data-my-arrival]')
   if(arrival)arrival.onclick=()=>jump('.team-own-court h3')
+  const message=dialog.querySelector<HTMLButtonElement>('[data-partner-chat]')
+  if(message){
+   message.disabled=busy||!!pending
+   message.onclick=async()=>{
+    if(!active()||busy||pending||conversation||!snapshot||!message.isConnected)return
+    const saved=snapshot
+    const partnerId=saved.lineup.courts.find(c=>c.players.includes(owner))?.players.find(id=>id!==owner)
+    if(!partnerId)return
+    busy=true
+    message.disabled=true
+    message.textContent='Checking partner…'
+    try{
+     const latest=await courtCheckInRequest(client,owner,active,room)
+     if(!active()||!message.isConnected)return
+     if(latest?.revision!==saved.revision||latest.lineup.version!==saved.lineup.version||
+      !latest.lineup.courts.some(c=>c.players.includes(owner)&&c.players.includes(partnerId))){
+      busy=false
+      await load()
+      return
+     }
+     conversation=openPlayerChats(client,owner,active,()=>{
+      conversation=undefined
+      if(active()){if(hidden){hidden=false;void load()}else message.focus()}
+     },{compose:true,closeToSource:true,partnerId})
+    }catch{if(active())warn('Couldn’t verify your partner. Reload check-ins and try again.')}
+    finally{busy=false;message.disabled=false;message.textContent='Message partner'}
+   }
+  }
   bindCourtOverview(dialog)
   if(snapshot&&!pending&&!busy)showCourtBackups(dialog,snapshot.lineup,replies,id=>openDay(id),loadHistory,snapshot.revision,true)
   const courts=dialog.querySelector<HTMLButtonElement>('[data-find-court]')

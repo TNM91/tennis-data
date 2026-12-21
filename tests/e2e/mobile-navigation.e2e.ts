@@ -4566,6 +4566,7 @@ for(const width of [320,390])test('court readiness finds a replacement without w
  const options=picker.locator('[data-choose-lineup-replacement]')
  if(width===390){
   await expect(options.first()).toHaveAccessibleName('Choose Morgan for Doubles 1')
+  await expect(options.first()).toContainText('Won together')
   await expect(options.first()).toHaveAccessibleDescription(/With Alex · 1W 0L/)
  }else{
   await expect(picker.getByRole('button',{name:'Compare team records'})).toBeEnabled()
@@ -14746,6 +14747,32 @@ test('assessment navigation reviews both forms once before returning to Team res
  expect(await page.evaluate(()=>(window as unknown as LabContinuityWindow).personalMatchFixture.rows[0].score)).toBe(original)
 })
 
+test('doubles check-in selects only the linked partner and rechecks a changed lineup',async({page})=>{
+ await openCaptainAssignmentFollowups(page,320,false)
+ await page.evaluate(()=>{
+  const lineup=Reflect.get(window,'manualScheduleFixture').publishedLineup
+  const partner=lineup.courts[0].players[1]
+  lineup.courts[0].players[0]='11111111-1111-4111-8111-111111111111'
+  delete lineup.names['10000000-0000-4000-8000-000000000001']
+  lineup.names['11111111-1111-4111-8111-111111111111']='Me'
+  Reflect.get(window,'courtCheckInFixture').enabled=true
+  Object.assign(Reflect.get(window,'playerChatFixture'),{enabled:true,player:partner})
+ })
+ const trigger=page.locator('#chat-court-check-in')
+ if(!await trigger.isVisible())await page.locator('.chat-room-options > summary').click()
+ await trigger.click()
+ const message=page.locator('[data-partner-chat]')
+ await message.click()
+ const chat=page.locator('dialog.player-chats-dialog')
+ await expect(chat.locator('input[name=players]:checked')).toHaveValue('10000000-0000-4000-8000-000000000002')
+ await page.keyboard.press('Escape')
+ await expect(chat).toHaveCount(0)
+ await page.evaluate(()=>{Reflect.get(window,'manualScheduleFixture').publishedLineup.version='22222222-2222-4222-8222-222222222226'})
+ await message.click()
+ await expect(page.locator('.md-change')).toBeVisible()
+ await expect(chat).toHaveCount(0)
+})
+
 test('court backups open the correct live court without sending an offer',async({page})=>{
  await openCaptainAssignmentFollowups(page,390,false)
  await page.evaluate(()=>{
@@ -14796,10 +14823,17 @@ test('Match Day prioritizes cover, confirms a private offer and updates the live
  await page.locator('[data-open-day]').click()
  const day=page.locator('.team-day')
  await expect(day.locator('article').first()).toContainText('Singles 1')
+ const recovery=day.getByRole('region',{name:'Lineup recovery'})
+ await expect(recovery).toContainText('Morgan')
+ await recovery.screenshot({path:info.outputPath('recovery.png'),scale:'css',animations:'disabled'})
+ await recovery.getByRole('button',{name:'Review request'}).click()
+ await expect(day.locator('[data-confirm]')).toContainText('Singles 1')
+ await day.getByRole('button',{name:'Go back',exact:true}).click()
  await day.getByText('Find a substitute').click()
  await day.getByText('Ask Morgan').click()
  await day.getByText('Send private request').click()
  await expect(day.getByText('Waiting for Morgan')).toBeVisible()
+ await expect(recovery).toHaveCount(0)
  await day.getByText('Update court').click()
  await day.getByText('Playing',{exact:true}).click()
  await expect(day.locator('article[data-phase=playing]')).toHaveCount(1)

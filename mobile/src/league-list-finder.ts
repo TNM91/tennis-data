@@ -6,6 +6,17 @@ import {leaguePlayerOpenHtml} from './league-player-evidence'
 import {competitionFiltersHtml} from './competition-filters'
 import {competitionStandingHtml} from './competition-standing'
 import {competitionEmptyHtml} from './competition-feedback'
+import type {Outcome} from './match-form'
+
+export function leagueForm(results:OfficeDetail['results'],name:string):Outcome[]{
+ return results.filter(r=>r.date&&(r.a===name||r.b===name)&&r.a!==r.b)
+ .sort((a,b)=>b.date.localeCompare(a.date)||a.id.localeCompare(b.id))
+ .flatMap((r):Outcome[]=>{
+  if(r.winner===r.a||r.winner===r.b)return [r.winner===name?'W':'L']
+  const a=r.courts.filter(c=>c.winner==='Side A').length
+  return !r.winner&&a&&a===r.courts.filter(c=>c.winner==='Side B').length?['T']:[]
+ }).slice(0,5)
+}
 
 export type LeagueListFilters={query:string;status:string}
 export const emptyLeagueListFilters=():LeagueListFilters=>({query:'',status:''})
@@ -40,6 +51,7 @@ export function leagueStandingsViewHtml(d:OfficeDetail,filters:LeagueListFilters
   const standings=rows.map(({row,position})=>{const played=row.wins+row.losses;return competitionStandingHtml({
    kind:'league',position,results:[row.wins,row.losses,0],name:row.name,record:`${row.wins} W · ${row.losses} L`,
    stats:`${played} ${played===1?'match':'matches'} recorded`,
+   form:d.moreResults?undefined:leagueForm(d.results,row.name),
    metric:{value:played?`${Math.round(100*row.wins/played)}%`:'—',label:'win rate'},
   })}).join('')
   return heading+'<p class="league-finder-context">Ranked by wins, then fewest losses. Only approved results count.</p>'+
@@ -56,6 +68,7 @@ export function leagueStandingsViewHtml(d:OfficeDetail,filters:LeagueListFilters
  const standings=rows.map(({row:p,position})=>competitionStandingHtml({
   kind:'league',position,results:[p.wins,p.losses,p.ties],name:p.teamName,record:`${p.wins} W · ${p.losses} L · ${p.ties} T`,
   stats:`Courts ${p.lineWins}–${p.lineLosses}`,
+  form:leagueForm(d.results,p.teamName),
   metric:{value:String(Number(p.points.toFixed(2))),label:'points'},
   actionAttributes:leagueTeamActionAttributes(d,p.teamName,'standings'),
  })).join('')

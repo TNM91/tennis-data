@@ -5,6 +5,8 @@ import {readTeamCourtScore} from '../../lib/team-results-contract'
 import type {TeamMatchReplies} from '../../lib/team-match-replies-contract'
 import {html} from './html'
 import {courtLabels} from './team-match-lineup'
+import {courtArrivalLabels} from '../../lib/native-team-court-check-in'
+import {matchForm} from './match-form'
 
 export function kickoff(match:CourtCheckInSnapshot['match'],now=Date.now()){
  const start=eventCalendarStart(match.date,match.time,match.timeZone)
@@ -53,9 +55,10 @@ export function matchPass(snap:CourtCheckInSnapshot,owner:string,changed:boolean
   <p>${html(formatCalendarDay(match.date,match.date.slice(0,4)!==String(new Date().getFullYear())))}${start?' · '+html(start.toLocaleTimeString('en-US',{timeZone:match.timeZone,hour:'numeric',minute:'2-digit',timeZoneName:'short'})):''}</p>
   ${match.facility.trim()?`<p>${html(match.facility)}</p>${/^(court|ct)\s*#?\d+$/i.test(match.facility.trim())?'':`<details><summary>Directions</summary><div class="md-pair"><button type="button" class="secondary" data-map="apple">Apple Maps</button><button type="button" class="secondary" data-map="google">Google Maps</button></div></details>`}`:'<p>Court to be confirmed</p>'}
   ${i>=0||arrivals?`<div class="md-pair md-shortcuts">
-   ${i>=0?'<button type="button" class="secondary" data-my-arrival>My check-in</button><button type="button" class="secondary" data-ticket-calendar>Add to calendar</button>':''}
+  ${i>=0?`<button type="button" class="secondary" data-my-arrival>My check-in${snap.arrivals.own?'<span class="arrival-state">'+courtArrivalLabels[snap.arrivals.own.status]+'</span>':''}</button><button type="button" class="secondary" data-ticket-calendar>Add to calendar</button>`:''}
    ${arrivals?`<button type="button" class="secondary" data-find-court>${attention}</button>`:''}
   </div>`:''}
+  ${partner?'<button class="secondary" type="button" data-partner-chat>Message partner</button>':''}
   ${i>=0?`<details class="md-plan"><summary>Game plan &amp; warm-up</summary>
     ${board?`<strong>${html(board.name)}</strong><p>${html(board.focus)}</p><p>${html(board.note)}</p><button type="button" class="secondary" data-game-plan>View tactics board</button>`:''}
     ${warmupPlan(lineup,owner)}
@@ -97,7 +100,7 @@ export function recordInsights(data:TeamResults,owner:string){
  }
  const wins=rows.filter(r=>r.won).length
  return `<section class="md-ready"><small>Your courts · ${data.more?'Loaded results':'Team season'}</small>
- <h3>${wins}W · ${rows.length-wins}L</h3><p>Latest first · ${rows.slice(0,5).map(r=>r.won?'W':'L').join(' · ')}</p>
+ <h3>${wins}W · ${rows.length-wins}L</h3>${matchForm(rows.map(r=>r.won?'W':'L'))}
  ${partners.size?`<details><summary>Doubles history · by listed pair</summary>${[...partners.values()].map(p=>`<p>${html(p.name)} · ${p.w}W · ${p.l}L</p>`).join('')}</details>`:''}</section>`
 }
 
@@ -130,13 +133,22 @@ export function coverRecord(option:ReturnType<typeof coverOptions>[number],names
  return [pair,`${doubles?'Doubles':'Singles'} · ${wins}W ${format-wins}L`].filter(Boolean).map(line=>`<small>${html(line)}</small>`).join('')
 }
 
+type CoverRecord=ReturnType<typeof coverOptions>[number]
+export function compareCover(a:CoverRecord,b:CoverRecord){
+ return b.pairWins-a.pairWins||b.wins-a.wins||
+  (a.together-a.pairWins)-(b.together-b.pairWins)||a.format-b.format
+}
+
 export function backupComparison(history:TeamResults|undefined,players:string[],candidates:{id:string;name:string}[],
  unavailable:string[],fixtureId:string|undefined,names:Record<string,string>){
- const options=coverOptions(history,players,candidates,unavailable,fixtureId)
+ const options=coverOptions(history,players,candidates,unavailable,fixtureId).sort(compareCover)
  const doubles=players.length===2,hasResults=options.some(p=>p.format)
  const empty=hasResults?`<small>No ${history?.more?'recent ':''}${doubles?'doubles':'singles'} results${history?.more?'':' yet'}</small>`:''
  return {
   caption:hasResults?(history?.more?'Marked In · Recent results':'Marked In · Team results'):'No matching court results yet.',
-  rows:options.map(p=>({...p,record:coverRecord(p,names,doubles)||empty})),
+  rows:options.map((p,index)=>{
+   const highlight=index===0&&p.pairWins>0&&p.pairWins>(options[1]?.pairWins??0)
+   return {...p,record:(highlight?'<small class="pair-edge">Won together</small>':'')+(coverRecord(p,names,doubles)||empty)}
+  }),
  }
 }

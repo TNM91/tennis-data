@@ -9,6 +9,8 @@ import {html} from './match-details'
 import type {TournamentPlayerSchedule,TournamentPlayerScheduleState} from '../../lib/tournament-player-schedule'
 import type {ScheduleChanges} from '../../lib/native-schedule-change-contract'
 import {scheduleChangesHtml} from './schedule-changes'
+import {matchForm} from './match-form'
+import {knockoutMatchConnections} from './tournament-knockout-draw'
 import {tournamentCourtLabel, tournamentDrawRoundLabel, tournamentEntrantMatches, tournamentScheduleDay, tournamentScheduleTime, tournamentViewMatches} from './tournament-match-filters'
 
 const opponent = (match: TournamentMatch, entrant: string) => match.a === entrant ? match.b : match.a
@@ -69,6 +71,8 @@ export function tournamentMyEvent(detail: TournamentDetail, entrant: string, all
   const progress=next&&(division.id.startsWith('tiq-native-division-')||detail.courtStatusAvailable!==undefined)
     ? next.winner?'Finished':detail.courtStatusAvailable!==true?'Court status unavailable':next.courtStatus==='on_court'?'On court':next.courtStatus==='called'?'Called to court':waitingForOpponent?'Waiting for opponent':date&&time&&court?'Scheduled · waiting for court call':'Awaiting time or court'
     : ''
+  const advance=division.format==='single_elimination'&&next&&!next.winner&&!waitingForOpponent&&
+    division.status!=='completed'&&detail.root.status!=='completed'?knockoutMatchConnections(next,detail.matches).next:null
   const content = `<section class="competition-fixture tournament-pass-ticket" aria-labelledby="tournament-next-match">
     <div class="tournament-pass-heading"><h3 id="tournament-next-match">${requested ? 'Match details' : 'Next match'}</h3>
     ${next ? `<p class="competition-date">${html(tournamentDrawRoundLabel(next))}</p>` : ''}</div>
@@ -80,6 +84,11 @@ export function tournamentMyEvent(detail: TournamentDetail, entrant: string, all
     ${playerSchedule&&confirmation==='unavailable'?'<p class="tournament-pass-note" role="status" data-player-confirmation-unavailable>Schedule confirmation unavailable. Refresh to check changes.</p>':''}
     ${canShowSlot ? competitionScheduleHtml(date ? formatTournamentEventDate(date) : 'Date to be confirmed', formatTournamentEventTime(time), court || 'Court to be confirmed','Court') : ''}
     ${time ? `<p class="tournament-pass-note">${zone ? `Event time · ${html(zone)}` : 'Event time zone to be confirmed'}</p>` : ''}
+    ${advance&&!advance.match.winner?`<p class="match-advisory"><strong>With a win · ${html(tournamentDrawRoundLabel(advance.match))}</strong>${html([
+     tournamentScheduleDay(advance.match)?formatTournamentEventDate(tournamentScheduleDay(advance.match)):'',
+     tournamentScheduleTime(advance.match.time)?formatTournamentEventTime(tournamentScheduleTime(advance.match.time)):'',
+     tournamentCourtLabel(advance.match.court)
+    ].filter(Boolean).join(' · ')||'Next round details pending')}</p>`:''}
     ${next && !next.winner && !next.courtStatus && hasPassed(next) ? '<p class="tournament-pass-note">The published start has passed. Check with the event desk for a new time or result.</p>' : ''}
     ${venueName || address ? `<p class="tournament-pass-venue"><span class="fixture-schedule-label">Venue</span><span>${html(venueName || address)}${venueName && address && address !== venueName ? `<br>${html(address)}` : ''}</span></p>` : ''}
     <div class="tournament-pass-actions">
@@ -91,6 +100,7 @@ export function tournamentMyEvent(detail: TournamentDetail, entrant: string, all
   </section>
   ${!requested || results.length ? `<div class="tournament-pass-results" aria-labelledby="tournament-my-results" role="region">
     <h3 id="tournament-my-results">Your results</h3>
+    ${!requested&&results.length>1?matchForm([...results].sort((a,b)=>b.round-a.round).map(m=>m.winner===entrant?'W':'L'),'Highest round first'):''}
     ${results.length ? `<ol role="list">${results.map(match=>playerResultHtml(match,entrant)).join('')}</ol>` : '<p>No results posted yet.</p>'}
   </div>` : ''}`
   return {content, calendarMatch, venueHref,matchId:next?.id,playerSchedule}

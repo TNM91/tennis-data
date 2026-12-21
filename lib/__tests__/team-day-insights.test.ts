@@ -1,9 +1,28 @@
 import {expect,it} from 'vitest'
 import {coverOptions,coverRecord,kickoff,recordInsights,readiness} from '../../mobile/src/team-day-insights'
 import type {TeamResults} from '../team-results-contract'
+import {recoveryPlan,recoveryHtml} from '../../mobile/src/lineup-recovery'
+import type {MatchDay} from '../team-match-day'
 const match={opponent:'Aces',date:'2026-12-17',time:'18:00',timeZone:'America/Chicago',facility:'Club'}
 const members=[{id:'a',name:'Alex'},{id:'b',name:'Ben'},{id:'c',name:'Chris'}]
 const results:TeamResults={canEdit:true,more:false,entries:[{fixtureId:'f',match,score:{revision:'r',won:1,lost:0,myCourt:1,courtScores:['6-3, 6-4'],courtPlayers:[[members[1],members[2]]]}}]}
+it('prioritizes a winning pair and never suggests the same reserve on two courts',()=>{
+ const courts=[{players:['out']},{players:['c','out2']}]
+ const day:MatchDay={captain:true,draft:false,reserves:[members[1],members[0],members[2]],progress:[],
+  requests:['out','out2'].map(player=>({player,stamp:player,offered:false,name:null,pending:false}))}
+ const plan=recoveryPlan(day,courts,results)
+ expect(plan.map(p=>p.pick?.id)).toEqual(['a','b'])
+ expect(recoveryHtml(plan,['Singles 1','Doubles 1'],{c:'Chris',out:'<Pat>',out2:'Sam'})).toContain('1W 0L with Chris')
+ expect(recoveryPlan({...day,captain:false},courts,results)).toEqual([])
+ expect(recoveryPlan({...day,draft:true},courts,results)).toEqual([])
+ expect(recoveryPlan(day,courts,results,'f')[0].pick?.id).toBe('b')
+ day.requests[0].pending=true
+ day.invitations=[{reserve:'b',player:'out',stamp:'x',mine:false,state:'waiting',name:'Ben'}]
+ expect(recoveryPlan(day,courts,results).map(p=>p.pick?.id)).toEqual(['a'])
+ day.progress=[{court:2,phase:'playing',stamp:'x',won:null,score:null}]
+ expect(recoveryPlan(day,courts,results)).toEqual([])
+})
+
 it('uses the club clock, and avoids a countdown for unscheduled matches',()=>{
  expect(kickoff(match,Date.parse('2026-12-17T23:29:20Z'))).toBe('In 31m')
  expect(kickoff({...match,time:''})).toBe('Time to be confirmed')
