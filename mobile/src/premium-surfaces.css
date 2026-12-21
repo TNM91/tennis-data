@@ -7088,3 +7088,19 @@ body :is(.app-tools-empty,.cal-empty,.captain-invite-empty,.competition-empty,.p
  .training-why[open]>div,.match-prep[open] .match-routine,.team-start-card{animation:practice-reveal .18s ease-out}
  @keyframes practice-reveal{from{opacity:.35;transform:translateY(3px)}to{opacity:1;transform:none}}
 }
+
+/* Private team season planner */
+.team-match-planning-sheet .season-desk{min-width:0;padding:0 14px;border:1px solid #365c87;border-radius:18px;background:linear-gradient(125deg,#143663,#0a203d 65%);overflow-wrap:anywhere}
+.season-desk summary{cursor:pointer;color:var(--premium-ice);padding:16px 0;line-height:1.3;font-weight:750}
+.team-match-planning-sheet .season-desk :is(p,label,span){color:var(--premium-copy);font-size:.875rem;line-height:1.45;margin:0}
+.season-desk [data-season-notice]:empty{display:none}
+.team-match-planning-sheet .season-desk :is(form,label,article,[data-season-preview]){display:grid;grid-template-columns:minmax(0,1fr);gap:10px;min-width:0;margin:10px 0}
+.team-match-planning-sheet .season-desk :is(input,select,textarea,button){box-sizing:border-box;width:100%;min-width:0;max-width:100%;min-height:44px;padding:10px;font:inherit;white-space:normal}
+.team-match-planning-sheet .season-desk :is(input,select,textarea){background:#071931;color:white;border-radius:12px;border:1px solid #4773aa;appearance:none;font-size:1rem}
+.season-desk .season-row{display:grid;gap:5px;padding:12px 0;border-top:1px solid var(--premium-line)}
+.season-row small{color:var(--premium-lime);font-size:.825rem;font-weight:750}
+.season-row strong{font-size:1.1rem;color:white}
+.team-match-planning-sheet .season-desk [data-season-notice]{padding:12px 0}
+.team-match-planning-sheet .season-desk button{font-weight:700}
+.season-desk [data-edit-season]>summary{font-size:.9rem;min-height:44px;padding:11px 0;text-align:center}
+.season-desk [data-confirm=yes]{color:#ffbfae}

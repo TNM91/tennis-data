@@ -1,3 +1,4 @@
+import {mountSeason,seasonDrafts} from './season-drafts'
 import {openLineupBoard} from './lineup-board'
 import {connectMatchAlerts} from './team-match-alert-options'
 import {lineupInsights} from './team-season'
@@ -228,6 +229,8 @@ export function openTeamNextMatch(client:SupabaseClient,owner:string,room:TeamMa
   focus(player?`[data-review-lineup-swap="${player}"]`:'.team-lineup-replacement h3')
  }
  const captain=room.manualFixture&&room.canScheduleMatch
+ const season=captain&&firstPartyBuild?seasonDrafts(owner,room.id):null
+ let selectedDraft:ReviewedNextMatch|null=null
  let startNew=Boolean(captain&&previousMatch)
  const blankMatch=():ReviewedNextMatch=>({opponent:'',date:'',time:'',timeZone:localZone,facility:''})
  const refreshReplies=async(snapshot:TeamNextMatchSchedule)=>{
@@ -312,6 +315,7 @@ export function openTeamNextMatch(client:SupabaseClient,owner:string,room:TeamMa
    if(startNew){
     startNew=false
     if(schedule.nextMatch)notice='Your next match is already scheduled.'
+    else if(season?.read().some(m=>m.date>=todayDateKey(new Date(),m.timeZone)))notice='Review a season draft or add a match.'
     else draft=blankMatch()
    }
    const repliesError=await refreshReplies(schedule)
@@ -355,6 +359,8 @@ export function openTeamNextMatch(client:SupabaseClient,owner:string,room:TeamMa
    previousSlot=change.nextMatch&&before?before:null
    scheduleAnnouncement=previousSlot&&schedule.revision?{revision:schedule.revision,previous:previousSlot}:null
    notice=change.nextMatch?(before?'Match updated. Teammates need to reply again.':'Match shared with your team.'):'Match removed from the team schedule.'
+   if(selectedDraft&&change.nextMatch&&!before&&!season?.remove(selectedDraft))notice+=' The private draft could not be cleared.'
+   selectedDraft=null
    await refreshReplies(schedule)
   }catch(cause){
    notice=cause instanceof TeamNextMatchError?cause.message:'The save could not be confirmed. Retry the same change.'
@@ -998,6 +1004,7 @@ export function openTeamNextMatch(client:SupabaseClient,owner:string,room:TeamMa
      `<button type="button" class="secondary" data-plan-lineup>${replies?.savedLineup?'Edit saved lineup':'Plan lineup'}</button>`:''}
     ${removing?`<p>Remove this match from the team schedule?</p><button type="button" data-match-remove-confirm>Remove from schedule</button><button type="button" class="secondary" data-match-cancel>Keep match</button>`
      :captain&&!busy&&!pendingReply?`<button type="button" data-match-edit>${schedule.nextMatch?'Edit match':'Add match'}</button>
+      ${season&&!needsRecheck?'<div data-season-host></div>':''}
       ${schedule.nextMatch?'<button type="button" class="secondary" data-match-remove>Remove match</button>':''}`:''}`:''}
    <p role="status" tabindex="-1" ${confirmationReceipt?'class="sr-only"':''}>${html(notice)}</p>
    ${!busy&&pending?'<button type="button" data-match-retry>Retry same change</button>':''}
@@ -1487,10 +1494,20 @@ export function openTeamNextMatch(client:SupabaseClient,owner:string,room:TeamMa
    if(!schedule?.revision||!replies||!isTeamMatchChoice(choice)||choice===replies.own?.choice)return
    void reply({choice,revision:schedule.revision,id:crypto.randomUUID(),expected:replies.own?.id??null})
   }})
+  const seasonHost=dialog.querySelector<HTMLElement>('[data-season-host]')
+  if(seasonHost&&season&&schedule){
+   mountSeason(seasonHost,season,schedule.nextMatch,localZone,active,match=>{
+    if(!active()||busy||!schedule||schedule.nextMatch||needsRecheck)return
+    selectedDraft=match;draft={...match};editingDirty=false;notice='Review before sharing with your team.'
+    render();focus('[name="opponent"]')
+   })
+  }
   dialog.querySelector<HTMLButtonElement>('[data-match-edit]')?.addEventListener('click',()=>{
+   selectedDraft=null
    notice='';readinessReturn=null;editingDirty=false;draft=schedule?.nextMatch??blankMatch();render();focus('[name="opponent"]')
   })
   dialog.querySelector<HTMLButtonElement>('[data-match-cancel]')?.addEventListener('click',()=>{
+   selectedDraft=null
    const target=removing?'[data-match-remove]':'[data-match-edit]'
    draft=null;removing=false;editingDirty=false;notice='';render();focus(readinessReturn?`[data-readiness-action="${readinessReturn}"]`:target);readinessReturn=null
   })
