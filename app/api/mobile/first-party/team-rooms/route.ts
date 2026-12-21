@@ -1,4 +1,4 @@
-import { seasonChange, seasonRows } from '@/lib/team-season-contract'
+import { seasonChange, seasonRows, validLineupWatch } from '@/lib/team-season-contract'
 import { accountClient, accountResponse, readAccountJson, verifiedAccount } from '@/lib/mobile-account-auth'
 import { countFirstPartyChats, readFirstPartyChat, reviewedTeamOptions, writeFirstPartyChat } from '@/lib/first-party-team-chat'
 import { loadTeamLineupReplies, loadTeamMatchReplies, saveTeamLineupReply, saveTeamMatchReply } from '@/lib/first-party-team-replies'
@@ -238,6 +238,23 @@ export async function POST(request: Request) {
     const selected = teams.find(team => team.teamName === body.teamName &&
       team.leagueName === body.leagueName && team.flight === body.flight)
     if (!selected || !await findReviewedTeamConversation(service, selected)) return denied(403)
+    if (body.action === 'lineup_watch') {
+      if (!selected.isCaptain || selected.scheduleLeagueId || body.roomId !== selected.roomId || body.chatRoomId !== undefined) return denied(403)
+      if (Object.keys(body).length !== 6 || (body.change !== null && !validLineupWatch(body.change))) return denied(400)
+      const access = await checkTeamChatAccess(service, owner, selected.roomId, false)
+      if (!access.ok) return denied(access.status)
+      if (!(await loadPlayerAccess(accountClient(supabaseKey, account.token),owner)).canUseCaptainWorkflow) return denied(403)
+      const {teamName,leagueName,flight}=selected
+      const {data,error}=await service.rpc('lineup_watch_settings',{
+        p_owner:owner,p_room:selected.roomId,p_team:teamName,p_league:leagueName,p_flight:flight,
+        p_link:'/team-room?'+new URLSearchParams({team:teamName,league:leagueName,flight,shortage:''}),p_edit:body.change,
+      }).retry(false)
+      if(error)return denied(503)
+      if(data?.status!==200)return denied([400,403,409].includes(data?.status)?data.status:503)
+      const watch={hours:data.hours,needed:data.needed,stamp:data.stamp}
+      if(!validLineupWatch(watch,true))return denied(503)
+      return json({ok:true,owner,roomId:selected.roomId,watch})
+    }
     if (body.action === 'team_season') {
       if (selected.scheduleLeagueId || body.roomId !== selected.roomId || body.chatRoomId !== undefined) return denied(403)
       const change = seasonChange(body.change)

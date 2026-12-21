@@ -404,3 +404,21 @@ it('binds season reminder reads and sends to the approved team and rejects mixed
   p_room:approved.roomId,p_owner:owner,p_revision:token,p_recipients:delivery.recipientIds,p_href:'/team-room'+query+'&seasonReminder='+token
  }))
 })
+
+it('scopes private lineup thresholds to verified captains and rejects invalid or stale edits',async()=>{
+ const change={hours:48,needed:8,stamp:null}
+ const payload={action:'lineup_watch',...approved,change}
+ access.mockResolvedValue({canUseCaptainWorkflow:true})
+ expect((await write(post(payload))).status).toBe(403)
+ links=[{...member,team_roles:['co_captain']}]
+ for(const bad of [{hours:12},{needed:0},{needed:61},{needed:2.5},{stamp:'bad'},{captain:owner}]){
+  expect((await write(post({...payload,change:{...change,...bad}}))).status).toBe(400)
+ }
+ expect(rpc).not.toHaveBeenCalled()
+ rpc.mockReturnValue({retry:async()=>({data:{status:200,...change,stamp:token}})})
+ const saved=await write(post(payload))
+ expect(await saved.json()).toMatchObject({ok:true,owner,watch:{...change,stamp:token}})
+ expect(rpc).toHaveBeenCalledWith('lineup_watch_settings',expect.objectContaining({p_owner:owner,p_room:approved.roomId,p_edit:change,p_link:'/team-room'+query+'&shortage='}))
+ rpc.mockReturnValue({retry:async()=>({data:{status:409}})})
+ expect((await write(post(payload))).status).toBe(409)
+})

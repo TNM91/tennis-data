@@ -127,6 +127,56 @@ it('privately reminds only outstanding season players and hides the alert after 
  }finally{await db.exec('rollback')}
 })
 
+it('sends one captain-only warning, updates counts and clears covered or revoked matches',async()=>{
+ await db.exec('begin; create table private.team_cover(room_id uuid,player uuid);')
+ try{
+  for(const file of ['20261217000200_team_match_alerts.sql','20261221000100_team_season_schedule.sql','20261221000300_captain_lineup_shortages.sql']){
+   if(file.startsWith('202612210001')&&(await db.query("select 1 where to_regclass('public.team_season_dates') is not null")).rows.length)continue
+   const sql=readFileSync('supabase/migrations/'+file,'utf8')
+   await db.exec(sql.slice(sql.indexOf(';')+1,sql.lastIndexOf('commit;')))
+  }
+  const date=id(901),prefix='/team-room?team=Aces&league=City&flight=4.0&shortage='
+  const set=async(actor:string,edit:object|null)=>(await db.query<{v:{status:number;stamp:string;hours:number}}>(
+   "select lineup_watch_settings($1,$2,'Aces','City','4.0',$3,$4) v",[actor,room,prefix,edit?JSON.stringify(edit):null])).rows[0].v
+  const fire=async()=> (await db.query<{n:number}>("select (deliver_team_alert_batch()->>'shortages')::int n")).rows[0].n
+  const visible=async(actor=captain)=>{
+   await db.query("select set_config('request.jwt.claim.sub',$1,true)",[actor])
+   return (await db.query("select href,body from native_first_party_updates where title='Lineup shortage'")).rows
+  }
+  const fixture=async(hours:number)=> (await db.query<{f:object}>(`select jsonb_build_object('date',t::date,'time',to_char(t,'HH24:MI'),'timeZone','UTC','opponent','Volley') f
+   from (select (now() at time zone 'UTC')+$1*interval '1 hour' as t) v`,[hours])).rows[0].f
+  const match=await fixture(36)
+  await db.query("insert into team_season_dates select $1,$2,($3::jsonb->>'date')::date,$3::jsonb",[date,room,JSON.stringify(match)])
+  expect(await fire()).toBe(0)
+  const edit={hours:24,needed:2,stamp:null}
+  expect((await set(awaiting,edit)).status).toBe(403)
+  const first=await set(captain,edit)
+  expect(first.status).toBe(200)
+  expect(await fire()).toBe(0)
+  expect((await set(captain,edit)).status).toBe(409)
+  const plan=await set(captain,{...edit,hours:48,stamp:first.stamp})
+  await db.query('update internal_conversation_participants set muted=true where profile_id=$1',[captain])
+  expect(await fire()).toBe(0)
+  await db.query('update internal_conversation_participants set muted=false where profile_id=$1',[captain])
+  await db.query("insert into team_season_availability values ($1,$2,$3,'in'),($1,$2,$4,'maybe'),($1,$2,$5,'in')",[room,date,awaiting,lateReply,removed])
+  expect(await fire()).toBe(1)
+  expect(await fire()).toBe(0)
+  expect(await visible(awaiting)).toEqual([])
+  expect(await visible()).toEqual([{href:prefix+date,body:expect.stringContaining('Need 1 more')}])
+  await db.query("update team_season_availability set choice='in' where profile_id=$1",[lateReply])
+  expect(await visible()).toEqual([])
+  await db.query('delete from team_season_dates where id=$1',[date])
+  await db.query('update native_team_next_fixtures set revision=$1,fixture=$2 where room_id=$3',[date,JSON.stringify(match),room])
+  expect(await fire()).toBe(0)
+  expect(await visible()).toEqual([{href:prefix+date,body:expect.stringContaining('Need 2 more')}])
+  await db.query("update team_profile_links set status='removed' where profile_user_id=$1",[captain])
+  expect(await visible()).toEqual([])
+  await db.query("update team_profile_links set status='accepted' where profile_user_id=$1",[captain])
+  expect((await set(captain,{...edit,hours:0,stamp:plan.stamp})).hours).toBe(0)
+  expect(await visible()).toEqual([])
+ }finally{await db.exec('rollback')}
+})
+
 it('schedules distinct private alerts, checks live replies and expires the plan on rescheduling',async()=>{
  const sql=readFileSync('supabase/migrations/20261217000200_team_match_alerts.sql','utf8')
  await db.exec("begin; create table private.team_cover(room_id uuid,player uuid);"+sql.slice(sql.indexOf(';')+1,sql.lastIndexOf('commit;')))
