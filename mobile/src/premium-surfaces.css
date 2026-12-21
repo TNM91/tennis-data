@@ -696,6 +696,9 @@ body[data-screen="lab"] .starter-tiq-form select {
 
 /* Compact insight navigation; labels can wrap to a second row at larger text sizes. */
 body[data-screen="lab"] :is(.lab-scoreboard,#recent-results) { scroll-margin-block-start:calc(env(safe-area-inset-top,0px) + 12px); }
+body[data-screen="lab"] :is(section[aria-labelledby="personal-matches-title"],.lab-trophy-case) {
+ scroll-margin-block-start:calc(env(safe-area-inset-top,0px) + 16px);
+}
 body[data-screen="lab"] #recent-results { padding:22px 16px;border-radius:24px;background:var(--premium-surface); }
 .lab-recent-heading { display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px 12px;margin-block-end:20px; }
 body[data-screen="lab"] #recent-results h2 { font-size:1.5rem;letter-spacing:-.035em;margin:0; }
@@ -745,6 +748,11 @@ body[data-screen="lab"] #recent-results h2 { font-size:1.5rem;letter-spacing:-.0
 [data-personal-editor] { overflow-wrap:anywhere; }
 [data-personal-editor]>:not(:empty) { margin-block:16px; }
 :is([data-match-editor],[data-court-form]) fieldset { border:0;min-inline-size:0;margin:0;padding:0; }
+[data-match-editor] input[type="date"] {
+ display:block;box-sizing:border-box;inline-size:100%;min-inline-size:0;max-inline-size:100%;
+ -webkit-appearance:none;appearance:none;text-align:start;
+}
+[data-match-editor] input[type="date"]::-webkit-date-and-time-value { min-inline-size:0;text-align:start; }
 :is([data-match-editor],[data-court-form]) select { display:block;inline-size:100%;min-block-size:50px;margin-block-start:8px;padding:12px;border:1px solid var(--premium-line);border-radius:10px;background:var(--premium-surface);color:inherit;font:inherit; }
 .captain-court-progress {
  display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:12px;
@@ -1234,6 +1242,9 @@ dialog.roster-player-dialog:has(>[data-roster-player]) {
  inset-block:var(--training-top-clearance) var(--training-bottom-clearance);
  max-height:calc(100dvh - var(--training-top-clearance) - var(--training-bottom-clearance));
  padding:16px;border-color:var(--premium-line);background:var(--premium-page);overflow-wrap:anywhere;
+}
+.training-dialog.training-catalog-screen {
+ --training-top-clearance:max(20px,calc(env(safe-area-inset-top,0px) + 16px));
 }
 .training-dialog.training-drill-screen[open] { display:flex;flex-direction:column;overflow:hidden; }
 .training-drill-header {

@@ -1126,7 +1126,7 @@ async function lab(entry?:'coach'|'trophies'|PlayerLink|{scorecard:CalendarScore
       },()=>{
         const heading = matchLog.querySelector<HTMLElement>('#personal-matches-title')
         heading?.focus({preventScroll:true})
-        heading?.scrollIntoView({block:'start'})
+        heading?.closest('section')?.scrollIntoView({block:'start'})
       },(trigger,self)=>{
         if(!active()||document.querySelector('dialog[open]'))return
         coachWorkspace=openCoachAssessments(client,current.user.id,active,{trigger,self})
@@ -1188,7 +1188,7 @@ async function lab(entry?:'coach'|'trophies'|PlayerLink|{scorecard:CalendarScore
         if(!target)return
         if(action==='trophies'&&!target.closest('details')?.open)target.click()
         target.focus({preventScroll:true})
-        target.scrollIntoView({block:'start'})
+        target.closest('section,details')?.scrollIntoView({block:'start'})
       })
       if(entry==='coach')focusLabCoachShortcut(shortcuts,calendar,starterTiq)
       return

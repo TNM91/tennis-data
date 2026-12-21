@@ -17654,6 +17654,40 @@ for(const stale of [false,true])test('weekly pair draft '+(stale?'guards changed
  await expect(season.locator('[data-apply-pair]')).toBeFocused()
 })
 
+for(const width of [320,390,430])test('My Lab shortcut clearance and match date at '+width+'px',async({page},info)=>{
+ await useFirstPartyNavigation(page)
+ await page.setViewportSize({width,height:width===320?640:844})
+ // Desktop WebKit reports zero for the iPhone safe area.
+ await page.route(origin+'/style.css',route=>route.fulfill({contentType:'text/css',body:stylesheet.replace(/env\(safe-area-inset-top[^)]*\)/g,'59px')}))
+ await page.goto(origin+'/?unlinked=1&empty-calendar=1')
+ const fast=page.getByRole('navigation',{name:'My Lab shortcuts'})
+ const checkTop=async(selector:string,name:string)=>{
+  const card=page.locator(selector)
+  await expect(card).toBeVisible()
+  await expect.poll(async()=>Math.round((await card.boundingBox())!.y)).toBeGreaterThanOrEqual(75)
+  expect((await card.boundingBox())!.y).toBeLessThan(100)
+  await page.screenshot({path:info.outputPath(name+'.png')})
+ }
+ await fast.getByRole('button',{name:'Matches'}).click()
+ await checkTop('section[aria-labelledby="personal-matches-title"]','matches-first')
+ await fast.getByRole('button',{name:'Drills'}).click()
+ await checkTop('dialog.training-catalog-screen','drills')
+ await page.getByRole('button',{name:'Close Level Up'}).click()
+ await fast.getByRole('button',{name:'Trophies'}).click()
+ await checkTop('.lab-trophy-case[open]','trophies')
+ await fast.getByRole('button',{name:'Matches'}).click()
+ await checkTop('section[aria-labelledby="personal-matches-title"]','matches')
+ await page.getByRole('button',{name:'Log a match',exact:true}).click()
+ const date=page.locator('[data-match-editor] input[name=match_date]')
+ await expect(date).toBeVisible()
+ const box=(await date.boundingBox())!,other=(await page.locator('[data-match-editor] input[name=opponent]').boundingBox())!
+ expect(Math.abs(box.x-other.x)).toBeLessThan(1)
+ expect(Math.abs(box.width-other.width)).toBeLessThan(1)
+ expect(await date.evaluate(el=>getComputedStyle(el).boxSizing)).toBe('border-box')
+ await bounded(page)
+ await page.screenshot({path:info.outputPath('date.png')})
+})
+
 for(const width of [320,430])test('first-party main tab layout at '+width+'px',async({page},info)=>{
  test.setTimeout(60000)
  await useFirstPartyNavigation(page)
