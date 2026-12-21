@@ -1,13 +1,18 @@
-# Apple purchases: first U.S. launch
+# Apple purchases for the U.S. launch
 
-The approved first launch offers Player ($1.99/month) and Captain ($4.99/month, including Player). Both belong to **TenAceIQ Memberships**, group `22523692`. Existing website members keep their access. No Coach, Full-Court, Family Sharing, multiseat, international or season product is offered by this candidate.
+Player is free. Existing website members keep their access. Verify the saved iOS submission contains exactly these three products. Check customer prices in StoreKit.
 
-| Product | Apple ID | Level | Period |
-| --- | --- | --- | --- |
-| `com.tenaceiq.app.player.monthly` | 6828145101 | 2 | ONE_MONTH |
-| `com.tenaceiq.app.captain.monthly` | 6828144041 | 1 | ONE_MONTH |
+| Product | Identifier | U.S. price |
+| --- | --- | --- |
+| Pro with Captain and Coach | `com.tenaceiq.app.pro.monthly` | $4.99 monthly |
+| League publishing | `com.tenaceiq.app.league.publish` | $25 per season up to 12 weeks |
+| Tournament publishing | `com.tenaceiq.app.tournament.publish` | $5 per event |
 
-The draft products have their exact U.S. prices, English metadata and USA-only availability, with future territories disabled. They remain unsubmitted and missing review metadata. Reuse these products. Customer prices always come from StoreKit; catalog prices are setup checks only.
+Build 436 still queries the two older subscription IDs. Starting with the next build, verify that membership lookup requests only Pro and that publishing requests only the chosen event product. Keep Player and Captain identifiers for historical transactions, restore and duplicate subscription prevention. Exclude both from review. Leave their App Store Connect records unchanged pending native verification.
+
+## Historical setup reference
+
+The following implementation and activation notes describe the original sandbox rollout. Use the catalog above and the physical device checks below for current release testing.
 
 The app is the final product. The current HTTPS host remains the shared backend during and after the public website transition; see [product direction](PRODUCT_DIRECTION.md). No website shutdown or redirect is part of this purchase candidate.
 
@@ -33,7 +38,7 @@ The three migrations below were applied and catalog-verified for the sandbox-onl
 
 Apple access is merged additively at `/api/auth/access` and paid server authorizers. Browser fallback reads this authenticated endpoint rather than raw profile flags. Apple events never overwrite Stripe-owned profile grants, roles or billing IDs. An Apple refund cannot remove a valid website grant. Account deletion still discloses that the member must cancel an Apple subscription in Apple settings; deletion does not cancel Apple billing or issue a refund.
 
-## Activation gates — off by default
+## Activation gates â€” off by default
 
 Local tests and a simulator build cannot prove a real purchase. Do not enable public sales or submit this dormant flow for public review.
 
@@ -53,8 +58,8 @@ The purchase candidate pins the official Apple server library to 3.1.0 and its b
 
 ## Physical-iPhone sandbox acceptance
 
-- Correct StoreKit monthly prices, expected Apple sandbox sheet and USA storefront; a non-allowlisted account has no purchase controls.
-- Player purchase unlocks My Lab/follows/matchups; Captain also unlocks owned lineup save/update. Player cannot save a Captain lineup; another account cannot read/write it.
+- Verify the U.S. Sandbox sheet for Pro, league publishing and tournament publishing separately. Confirm retired subscriptions cannot start checkout.
+- Verify Free access, Pro activation of Captain and Coach, and a return to Free on expiration. Check each publishing purchase unlocks only the intended draft. Verify an existing subscription prevents a duplicate purchase.
 - Cancel and Ask to Buy/pending grant nothing. Approved transactions recover without an automatic sign-in prompt.
 - Interrupt network/server delivery after Apple success; restart app, sync and restore without a second purchase. A server failure never finishes an unacknowledged transaction.
 - Restore after reinstall; account switch before/after Apple response; wrong account token; expired, renewal, upgrade/downgrade via Apple management and refunded/revoked status. Current Apple server status must drive access.

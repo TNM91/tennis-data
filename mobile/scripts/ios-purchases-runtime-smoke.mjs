@@ -175,7 +175,7 @@ export function instrumentPurchaseSmoke(source){
                                catch (error) { return error.code === code; }
                            };
                            const historyTimeout = await expires('pending', {tiqReadTimeoutSmoke: true}, 'purchase_history_timeout');
-                           const purchaseArgs = {productId:'com.tenaceiq.app.player.monthly', accountToken:'11111111-1111-4111-8111-111111111111', environment:'Sandbox', tiqReadTimeoutSmoke:true};
+                           const purchaseArgs = {productId:'com.tenaceiq.app.pro.monthly', accountToken:'11111111-1111-4111-8111-111111111111', environment:'Sandbox', tiqReadTimeoutSmoke:true};
                            const prepareTimeout = await expires('purchase', purchaseArgs, 'purchase_preparation_timeout');
                            const retryTimeout = await expires('purchase', purchaseArgs, 'purchase_preparation_timeout');
                            const diagnostic = async (kind, code, support) => {

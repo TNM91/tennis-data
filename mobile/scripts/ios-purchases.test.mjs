@@ -3,6 +3,14 @@ import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {iosPurchaseSources,iosPurchaseSceneDelegate} from './ios-purchases.mjs'
 import {instrumentPurchaseSmoke,verifyPurchaseSmoke} from './ios-purchases-runtime-smoke.mjs'
+test('StoreKit limits lookup and checkout to Pro and publishing while retaining older transactions',()=>{
+ const swift=readFileSync(new URL('../native/TenAceIQPurchases.swift',import.meta.url),'utf8')
+ assert.match(swift,/let proID = "com\.tenaceiq\.app\.pro\.monthly"/)
+ assert.equal(swift.split('id == proID || publishingPrices[id] != nil').length-1,2)
+ assert.match(swift,/let id = requestedProduct \?\? proID/)
+ assert.match(swift,/recognizedMemberships: Set<String> .*player\.monthly.*captain\.monthly/)
+ assert.match(swift,/self\.recognizedMemberships\.contains\(transaction\.productID\)/)
+})
 const project=`/* Begin PBXBuildFile section */
 /* Begin PBXFileReference section */
 504EC3061FED79650016851F /* App */ = {

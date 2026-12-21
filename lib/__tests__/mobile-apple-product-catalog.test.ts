@@ -2,14 +2,10 @@ import {describe,it,expect} from 'vitest'
 import {AppleProductError,appleProductError,appleProductNotice,parseAppleProducts} from '../../mobile/src/apple-product-catalog'
 const player={id:'com.tenaceiq.app.player.monthly',price:'$1.99'},captain={id:'com.tenaceiq.app.captain.monthly',price:'$4.99'}
 describe('Apple price discovery',()=>{
- it('shows a valid returned plan even when Apple omits the other plan',()=>{
-  expect(parseAppleProducts({available:true,products:[player]})).toMatchObject([{productId:player.id,name:'Player',price:'$1.99'}])
-  expect(parseAppleProducts({available:true,products:[captain,player]}).map(p=>p.productId)).toEqual([player.id,captain.id])
- })
- it('offers only the localized Pro product in the first-party build',()=>{
+ it('offers only localized Pro even when StoreKit returns older products',()=>{
   const pro={id:'com.tenaceiq.app.pro.monthly',price:'$4.99'}
-  expect(parseAppleProducts({available:true,products:[player,captain,pro]},true)).toMatchObject([{productId:pro.id,price:pro.price,expectedUSPriceCents:499}])
-  expect(()=>parseAppleProducts({available:true,products:[player,captain]},true)).toThrow('products_not_found')
+  expect(parseAppleProducts({available:true,products:[player,captain,pro]})).toMatchObject([{productId:pro.id,price:pro.price,expectedUSPriceCents:499}])
+  expect(()=>parseAppleProducts({available:true,products:[player,captain]})).toThrow('products_not_found')
  })
  it('never invents prices or accepts duplicate, unknown, empty or malformed products',()=>{
   for(const products of [[player,player],[{...player,id:'com.other.app'}],[{...player,price:''}],[{...player,price:'x'.repeat(65)}],[null],[],null])expect(()=>parseAppleProducts({available:true,products})).toThrow(AppleProductError)

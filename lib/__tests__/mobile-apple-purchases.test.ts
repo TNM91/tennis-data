@@ -2,12 +2,12 @@ import {describe,expect,it,vi} from 'vitest'
 import type {SupabaseClient} from '@supabase/supabase-js'
 import {appleStoreEnvironment,createApplePurchases,parseAppleContext,type AppleStore} from '../../mobile/src/apple-purchases'
 import {APPLE_ENVIRONMENT_HEADER} from '../apple-purchase-contract'
-const owner='11111111-1111-4111-8111-111111111111',token='33333333-3333-4333-8333-333333333333',sku='com.tenaceiq.app.player.monthly'
+const owner='11111111-1111-4111-8111-111111111111',token='33333333-3333-4333-8333-333333333333',sku='com.tenaceiq.app.pro.monthly'
 const tx={transactionId:'1002',accountToken:token,signedTransaction:'signed.receipt.sig'}
 function fixture(){
  let who=owner,status=200,receiptToken=token
  const client={auth:{getSession:vi.fn(async()=>({data:{session:{user:{id:who},access_token:'synthetic-token'}},error:null}))}} as unknown as SupabaseClient
- const store={products:vi.fn(async()=>({available:true,products:[{id:sku,price:'$1.99'},{id:'com.tenaceiq.app.captain.monthly',price:'$4.99'}]})),pending:vi.fn(async()=>({transactions:[]})),purchase:vi.fn(async()=>({state:'purchased' as const,...tx})),restore:vi.fn(async()=>({transactions:[tx]})),finish:vi.fn(async()=>({finished:true})),manage:vi.fn(async()=>{}),addListener:vi.fn(async()=>({remove:async()=>{}}))} satisfies AppleStore
+ const store={products:vi.fn(async()=>({available:true,products:[{id:sku,price:'$4.99'},{id:'com.tenaceiq.app.captain.monthly',price:'$4.99'}]})),pending:vi.fn(async()=>({transactions:[]})),purchase:vi.fn(async()=>({state:'purchased' as const,...tx})),restore:vi.fn(async()=>({transactions:[tx]})),finish:vi.fn(async()=>({finished:true})),manage:vi.fn(async()=>{}),addListener:vi.fn(async()=>({remove:async()=>{}}))} satisfies AppleStore
  const get=vi.fn(async()=>({status:200,data:{ok:true,applePurchases:1,enabled:false}}))
  const post=vi.fn(async(options:{data?:unknown})=>{const body=options.data as {action:string};return {status,data:body.action==='prepare'?{ok:true,applePurchases:1,productId:sku,accountToken:token,environment:'Sandbox'}:{ok:status===200,applePurchases:1,receipt:{transactionId:tx.transactionId,accountToken:receiptToken,environment:'Sandbox'}}}})
  const service=createApplePurchases(client,{store,http:{get,post} as never,available:true})
@@ -15,6 +15,16 @@ function fixture(){
 }
 
 describe('native StoreKit environment routing',()=>{
+ it('blocks retired purchases before preparation while recognizing legacy accounts for restore',async()=>{
+  const f=fixture()
+  const products=['com.tenaceiq.app.player.monthly','com.tenaceiq.app.captain.monthly'].map(id=>({id}))
+  for(const {id} of products){
+   await expect(f.service.purchase(owner,id)).rejects.toThrow('apple_unavailable')
+   expect(parseAppleContext({ok:true,applePurchases:1,enabled:true,environment:'Sandbox',canPurchase:true,webAccess:false,activeProductId:id,products})).toMatchObject({enabled:true,canPurchase:false,activeProductId:id})
+  }
+  expect(f.post).not.toHaveBeenCalled()
+  expect(f.store.purchase).not.toHaveBeenCalled()
+ })
  it('uses and caches the verified app environment independently of the signed-in account',async()=>{
   for(const environment of ['Sandbox','Production'] as const){
    const f=fixture(),read=vi.fn(async()=>({environment}))
@@ -65,7 +75,7 @@ describe('native Apple purchase delivery',()=>{
  it('syncs and finishes pending transactions only in the signed-in account environment',async()=>{
   const f=fixture()
   const context={ok:true,applePurchases:1,enabled:true,environment:'Sandbox',canPurchase:false,webAccess:false,
-   activeProductId:sku,products:[{id:sku},{id:'com.tenaceiq.app.captain.monthly'}]}
+   activeProductId:sku,products:[{id:sku}]}
   f.get.mockResolvedValueOnce({status:200,data:context})
   const sandbox={...tx,environment:'Sandbox'}
   const production={...tx,environment:'Production',signedTransaction:'other.receipt.sig'}
@@ -90,15 +100,15 @@ describe('native Apple purchase delivery',()=>{
 })
 
 it('price discovery never starts a purchase, restores, grants access or finishes a transaction',async()=>{
- const f=fixture();f.store.products.mockResolvedValueOnce({available:true,products:[{id:sku,price:'$1.99'}]})
- expect(await f.service.products(owner,'Sandbox')).toMatchObject([{productId:sku,price:'$1.99'}])
+ const f=fixture();f.store.products.mockResolvedValueOnce({available:true,products:[{id:sku,price:'$4.99'}]})
+ expect(await f.service.products(owner,'Sandbox')).toMatchObject([{productId:sku,price:'$4.99'}])
  expect(f.store.products).toHaveBeenCalledExactlyOnceWith({environment:'Sandbox'})
  for(const method of [f.store.purchase,f.store.restore,f.store.finish,f.post])expect(method).not.toHaveBeenCalled()
 })
 it('keeps safe native product failure details and refuses prices after an account switch',async()=>{
  const f=fixture();f.store.products.mockRejectedValueOnce({code:'products_request_failed',data:{supportCode:'ASDErrorDomain:500'},message:'private'})
  await expect(f.service.products(owner,'Sandbox')).rejects.toMatchObject({code:'products_request_failed',supportCode:'ASDErrorDomain:500'})
- const changed=fixture();changed.store.products.mockImplementationOnce(async()=>{changed.switchOwner();return {available:true,products:[{id:sku,price:'$1.99'}]}})
+ const changed=fixture();changed.store.products.mockImplementationOnce(async()=>{changed.switchOwner();return {available:true,products:[{id:sku,price:'$4.99'}]}})
  await expect(changed.service.products(owner,'Sandbox')).rejects.toThrow('owner_changed')
  expect(changed.store.purchase).not.toHaveBeenCalled();expect(changed.post).not.toHaveBeenCalled()
 })

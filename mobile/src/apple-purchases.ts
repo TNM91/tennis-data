@@ -1,7 +1,6 @@
 import {Capacitor,CapacitorHttp,registerPlugin,type HttpOptions,type HttpResponse,type PluginListenerHandle} from '@capacitor/core'
 import type {SupabaseClient} from '@supabase/supabase-js'
 import {APPLE_MEMBERSHIP_SCOPE_HEADER,APPLE_PRO_SCOPE,appleMembershipOffers,appleMembershipProduct} from '../../lib/apple-membership-products'
-import {firstPartyBuild} from './build-scope'
 import {APPLE_ENVIRONMENT_HEADER,isAppleEnvironment,appleUuid,appleTransactionId,type AppleEnvironment} from '../../lib/apple-purchase-contract'
 import {ApplePurchaseError,appleNativePurchaseError,appleNativeRestoreError,type ApplePurchasePhase} from './apple-purchase-progress'
 import {appleProductError,parseAppleProducts} from './apple-product-catalog'
@@ -26,7 +25,7 @@ export function transaction(value:unknown):value is AppleTransaction{
  return appleTransactionId(transactionId)&&appleUuid(accountToken)&&typeof signedTransaction==='string'&&signedTransaction.length<=24000
   &&(environment===undefined||environment==='Sandbox'||environment==='Production')
 }
-export function parseAppleContext(value:unknown,pro=firstPartyBuild):AppleContext{
+export function parseAppleContext(value:unknown,pro=true):AppleContext{
  if(!value||typeof value!=='object')throw Error('apple_unavailable')
  const r=value as Record<string,unknown>
  if(r.ok!==true||r.applePurchases!==1||typeof r.enabled!=='boolean')throw Error('apple_unavailable')
@@ -49,7 +48,7 @@ export function createApplePurchases(client:SupabaseClient,options:{store?:Apple
  async function request(expected:string,body?:Record<string,unknown>){
   const before=await session(expected),environment=await appleStoreEnvironment(store)
   await session(expected)
-  const settings={url:'https://www.tenaceiq.com/api/mobile/apple-purchases',headers:{Authorization:'Bearer '+before.access_token,...(environment?{[APPLE_ENVIRONMENT_HEADER]:environment}:{}),...(firstPartyBuild?{[APPLE_MEMBERSHIP_SCOPE_HEADER]:APPLE_PRO_SCOPE}:{}),...(body?{'Content-Type':'application/json'}:{})},responseType:'json' as const,disableRedirects:true,connectTimeout:12000,readTimeout:body?55000:12000}
+  const settings={url:'https://www.tenaceiq.com/api/mobile/apple-purchases',headers:{Authorization:'Bearer '+before.access_token,...(environment?{[APPLE_ENVIRONMENT_HEADER]:environment}:{}),[APPLE_MEMBERSHIP_SCOPE_HEADER]:APPLE_PRO_SCOPE,...(body?{'Content-Type':'application/json'}:{})},responseType:'json' as const,disableRedirects:true,connectTimeout:12000,readTimeout:body?55000:12000}
   const response=body?await http.post({...settings,data:body}):await http.get(settings)
   await session(expected)
   if(response.status!==200||response.data?.ok!==true)throw Error(['purchase_account_mismatch','existing_access','purchase_sync_pending','try_later','sign_in_required'].includes(response.data?.code)?response.data.code:'apple_unavailable')
@@ -106,7 +105,7 @@ export function createApplePurchases(client:SupabaseClient,options:{store?:Apple
    await session(expected);return parseAppleProducts(result)
   },
   async purchase(expected:string,productId:string,onProgress:(phase:ApplePurchasePhase)=>void=()=>{}){
-   if(!available||!appleMembershipOffers(firstPartyBuild).some(product=>product.productId===productId))throw Error('apple_unavailable')
+   if(!available||!appleMembershipOffers(true).some(product=>product.productId===productId))throw Error('apple_unavailable')
    if(purchaseRunning)throw new ApplePurchaseError('purchase_in_progress')
    purchaseRunning=true
    const progress=(phase:ApplePurchasePhase)=>{try{onProgress(phase)}catch{/* Display updates cannot interrupt transaction delivery. */}}
