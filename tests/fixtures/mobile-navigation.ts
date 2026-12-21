@@ -243,6 +243,9 @@ let privateLogoUrl=''
 const linkedSchedule=new URL(location.href).searchParams.get('team-schedule')
 const seasonPreview=new URL(location.href).searchParams.has('season-preview')
 let seasonTestRows:{id:string;match:Record<string,string>;choice:string|null;counts:number[]}[]=[]
+if(new URL(location.href).searchParams.has('season-reminder'))seasonTestRows=['Topspin Club','Net Rush'].map((opponent,i)=>({
+ id:crypto.randomUUID(),choice:null,counts:[2,1,0],match:{opponent,date:i?'2027-03-09':'2027-03-02',facility:'Court 3',timeZone:'America/Chicago',time:'18:00'}
+}))
 const manualScheduleFixture={enabled:new URL(location.href).searchParams.has('manual-team-schedule'),captain:true,
  matchReads:{schedule:0,replies:0},holdNextMatch:false,releaseNextMatch:null as (()=>void)|null,
  revision:null as string|null,nextMatch:null as Record<string,unknown>|null,loseNextSave:true,writes:[] as string[],
@@ -830,6 +833,17 @@ window.fetch=async(input,init)=>{
  if(url.pathname==='/api/mobile/first-party/team-match-reminder'){
   const owner=currentNavigationOwner(),revision=url.searchParams.get('matchReminder')
   if(owner!==navigationOwner||!manualScheduleFixture.captain)return Response.json({ok:false},{status:403})
+  const seasonId=url.searchParams.get('seasonReminder')
+  if(seasonId&&seasonTestRows.some(r=>r.id===seasonId)){
+   const data={ok:true,owner,revision:seasonId,roomId:chatRoomId,releaseScope:'first-party',season:true}
+   if(init?.method!=='POST')return Response.json({...data,alreadySent:false,recipients:[{id:privateTeammate,name:'Alex'}]})
+   const delivery=JSON.parse(String(init.body))
+   if(delivery.recipientIds.join(',')!==privateTeammate)return Response.json({ok:false},{status:400})
+   firstPartyUpdatesFixture.matchReminders.push({id:crypto.randomUUID(),recipient_profile_id:privateTeammate,notification_type:'schedule',
+    title:'Season RSVP reminder',body:'Can you play on March 9?',href:'/team-room'+url.search,conversation_id:chatRoomId,
+    schedule_event_id:null,read_at:null,created_at:'2027-03-01T15:00:00Z'})
+   return Response.json({...data,requestId:delivery.requestId,count:1})
+  }
   if(!revision||revision!==manualScheduleFixture.revision)return Response.json({ok:false},{status:409})
   const base={ok:true,owner,revision,roomId:chatRoomId,releaseScope:'first-party'}
   if(init?.method==='POST'){

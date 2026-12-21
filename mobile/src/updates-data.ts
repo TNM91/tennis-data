@@ -20,7 +20,7 @@ export type UpdateAction={kind:'link';link:AppLink;label:string}|{kind:'tool';de
   |{kind:'tournament-schedule';parent:string;division:string;matchId:string;receiptId:string;label:string}
   |{kind:'league-entry';leagueId:string;receiptId:string;label:string}
   |{kind:'coach-activity';activity:CoachActivity;label:string}
-  |{kind:'match-reminder';roomId:string;revision:string;lineupVersion?:string;scope:TeamScope;label:string}
+  |{kind:'match-reminder';season?:boolean;roomId:string;revision:string;lineupVersion?:string;scope:TeamScope;label:string}
   |{kind:'court-check-in';roomId:string;scope:TeamScope;target:CourtCheckInTarget;label:string}
 export type ResolvedUpdateAction=Exclude<UpdateAction,{kind:'conversation'|'tournament-entry'}>|{kind:'tournament-entry';parent:string;division:string;receiptId:string;label:string}
 export type UpdatePage={rows:InternalNotification[];more:boolean;cursor:UpdateCursor|null}
@@ -121,7 +121,7 @@ export function updateAction(row:InternalNotification):UpdateAction|null{
       const matchReminder=firstPartyBuild&&u.pathname==='/team-room'&&!u.hash&&!row.scheduleEventId&&
         updateId(row.conversationId)?matchReminderScope(u.searchParams):null
       if(matchReminder)return {kind:'match-reminder',roomId:row.conversationId,...matchReminder,
-        label:row.title==='Your lineup changed'
+        label:matchReminder.season?'Reply to season match':row.title==='Your lineup changed'
           ?(matchReminder.lineupVersion?'Review lineup change':'Open match')
           :(matchReminder.lineupVersion?'Open court assignment':'Open match RSVP')}
       const league=leagueScheduleUpdateLink(u)

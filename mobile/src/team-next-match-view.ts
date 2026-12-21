@@ -67,10 +67,10 @@ function matchRepliesHtml(replies:TeamMatchReplies,busy:boolean,pending:boolean,
 
 export function openTeamNextMatch(client:SupabaseClient,owner:string,room:TeamMatchRoom,current:()=>boolean,
  onClose:(changed:boolean,message?:string,kind?:'lineup'|'schedule')=>void,canDraftUpdate:()=>boolean,
- {previousMatch,calendarSchedule,openResults,focusSection,subReview,remindedRevision,remindedLineupVersion}:{
+ {previousMatch,calendarSchedule,openResults,focusSection,subReview,seasonReminder,remindedRevision,remindedLineupVersion}:{
   previousMatch?:ReviewedNextMatch;calendarSchedule?:TeamNextMatchSchedule;openResults?:(fixtureId?:string)=>void;focusSection?:TeamMatchSection
   subReview?:{revision:string;version:string;player:string;reserve:string;stamp:string}
-  remindedRevision?:string;remindedLineupVersion?:string
+  seasonReminder?:boolean;remindedRevision?:string;remindedLineupVersion?:string
  }={}){
  const dialog=document.createElement('dialog')
  dialog.className='team-invite-dialog team-next-match-dialog team-match-planning-sheet'
@@ -308,6 +308,10 @@ export function openTeamNextMatch(client:SupabaseClient,owner:string,room:TeamMa
   replies=null;draft=null;removing=false;schedule=null;notice='Loading your next match…';render()
   try{
    schedule=await teamNextMatchRequest(client,owner,active,room);notice=''
+   if(seasonReminder&&remindedRevision&&schedule.revision!==remindedRevision){
+    entrySection=undefined
+    return
+   }
    if(remindedRevision&&(!schedule.nextMatch||schedule.revision!==remindedRevision)){
     schedule=null
     notice='This reminder is for a match slot that has changed. Check your team’s latest schedule.'
@@ -832,6 +836,15 @@ export function openTeamNextMatch(client:SupabaseClient,owner:string,room:TeamMa
  }
  const render=()=>{
   if(!active())return
+  if(seasonReminder&&remindedRevision&&schedule&&schedule.revision!==remindedRevision){
+   dialog.innerHTML='<h2 tabindex="-1">Season RSVP</h2><div data-shared-season><details class="season-desk"><summary>Team season</summary><p aria-live="polite"></p><div data-season-list></div></details></div><button class="secondary" type="button" data-match-close>Back to updates</button>'
+   const host=dialog.querySelector<HTMLElement>('[data-shared-season]')!
+   dialog.querySelector('[data-match-close]')?.addEventListener('click',close)
+   mountSharedSeason(host,false,null,false,seasonTarget(owner,room.id),
+    change=>seasonRequest(client,owner,()=>active()&&host.isConnected,room,change),
+    ()=>{changed=true},undefined,remindedRevision)
+   return
+  }
   if(reminderReloadNotice&&(notice!==reminderReloadNotice||draft||lineup||confirmationReview||publicationReview||removing)){
    reminderReloadNotice=''
    if(entrySection==='publication')entrySection=undefined
@@ -1500,7 +1513,15 @@ export function openTeamNextMatch(client:SupabaseClient,owner:string,room:TeamMa
   const sharedHost=dialog.querySelector<HTMLElement>('[data-shared-season]')
   if(sharedHost&&schedule)mountSharedSeason(sharedHost,!!captain,schedule.revision,!!schedule.nextMatch,seasonTarget(owner,room.id,replies?.savedLineup?.courts),
    change=>seasonRequest(client,owner,()=>active()&&sharedHost.isConnected,room,change),
-   activated=>{changed=true;if(activated)void load()})
+   activated=>{changed=true;if(activated)void load()},(row,button)=>{
+    if(!captain||!active()||reminderView?.isOpen()||!button.isConnected)return
+    reminderView=openTeamMatchReminder(client,owner,room,row.id,row.match,active,sent=>{
+     reminderView=null
+     if(!active()||!button.isConnected)return
+     if(sent)button.textContent='Reminder sent'
+     button.focus({preventScroll:true})
+    },undefined,undefined,true)
+   })
   const seasonHost=dialog.querySelector<HTMLElement>('[data-season-host]')
   if(seasonHost&&season&&schedule){
    mountSeason(seasonHost,season,schedule.nextMatch,localZone,active,match=>{

@@ -11,7 +11,7 @@ class ReminderChanged extends Error {}
 
 export function openTeamMatchReminder(client: SupabaseClient, owner: string, room: TeamMatchRoom,
   revision: string, match: ReviewedNextMatch, current: () => boolean, onBack: (sent: boolean) => void,
-  lineupVersion?: string, revisedIds?: ReadonlySet<string>) {
+  lineupVersion?: string, revisedIds?: ReadonlySet<string>, season=false) {
   const dialog = document.createElement('dialog')
   dialog.className = 'captain-lineup-dialog training-dialog practice-reminder-dialog match-reminder-dialog'
   dialog.setAttribute('aria-label', lineupVersion ? 'Court assignment reminder' : 'Match RSVP reminder')
@@ -37,7 +37,7 @@ export function openTeamMatchReminder(client: SupabaseClient, owner: string, roo
   async function request(delivery?: MatchReminderSend) {
     const session = await checkedSession()
     const options = {
-      url: 'https://www.tenaceiq.com/api/mobile/first-party/team-match-reminder?' + matchReminderQuery(room, revision, lineupVersion),
+      url: 'https://www.tenaceiq.com/api/mobile/first-party/team-match-reminder?' + matchReminderQuery(room, revision, lineupVersion, season),
       headers: {Authorization: 'Bearer ' + session.access_token, 'Cache-Control': 'no-store', 'Content-Type': 'application/json'},
       responseType: 'json' as const, disableRedirects: true, connectTimeout: 12000, readTimeout: 20000,
       webFetchExtra: {cache: 'no-store' as const},
@@ -48,7 +48,7 @@ export function openTeamMatchReminder(client: SupabaseClient, owner: string, roo
     const value = result.data
     if (result.status !== 200 || value?.ok !== true || value.releaseScope !== 'first-party' ||
         value.owner !== owner || value.roomId !== room.id || value.revision !== revision ||
-        value.lineupVersion !== lineupVersion) throw Error('Reminder unavailable')
+        (value.season===true)!==season || value.lineupVersion !== lineupVersion) throw Error('Reminder unavailable')
     return value
   }
 
@@ -114,7 +114,7 @@ export function openTeamMatchReminder(client: SupabaseClient, owner: string, roo
         : review?.alreadySent ? `<section class="practice-reminder-outcome"><p>A reminder was already sent for this ${lineupVersion ? 'published lineup' : 'match slot'}.</p></section>`
         : recipients.length ? `<section class="practice-reminder-recipients" aria-labelledby="match-reminder-recipients">
           <h2 id="match-reminder-recipients">${recipients.length} ${recipients.length === 1 ? 'teammate' : 'teammates'} to remind</h2>
-          <p>${revisedIds ? 'Revised courts only. Sending uses the one private reminder for this published lineup.' : lineupVersion ? 'Players still awaiting confirmation get a private reminder in Updates.'
+          <p>${season ? 'One private reminder per season date. Anyone who replies before you send will be skipped.' : revisedIds ? 'Revised courts only. Sending uses the one private reminder for this published lineup.' : lineupVersion ? 'Players still awaiting confirmation get a private reminder in Updates.'
             : 'If they still haven’t replied when you send, they’ll get a reminder in Updates.'}</p>
           <ul role="list" aria-label="Reminder recipients">${recipients.map(item => {
             const initials = item.name.trim().split(/\s+/).slice(0, 2).map(word => Array.from(word)[0]).join('').toUpperCase()
@@ -126,7 +126,7 @@ export function openTeamMatchReminder(client: SupabaseClient, owner: string, roo
       <div class="practice-reminder-actions">
         ${recipients.length && count === null && !stale ? `<button type="button" data-send ${busy ? 'disabled' : ''}>${pending ? 'Retry same reminder' : 'Send reminder'}</button>` : ''}
         ${count === null && (stale || !pending && !recipients.length) && !review?.alreadySent ? `<button type="button" class="secondary" data-refresh ${busy ? 'disabled' : ''}>Refresh recipients</button>` : ''}
-        <button type="button" class="secondary" data-close ${busy ? 'disabled' : ''}>${lineupVersion ? 'Back to lineup' : 'Back to awaiting replies'}</button>
+        <button type="button" class="secondary" data-close ${busy ? 'disabled' : ''}>${season ? 'Back to season' : lineupVersion ? 'Back to lineup' : 'Back to awaiting replies'}</button>
       </div>`
     dialog.querySelector('[data-send]')?.addEventListener('click', () => { void send() })
     dialog.querySelector('[data-refresh]')?.addEventListener('click', () => { void load() })

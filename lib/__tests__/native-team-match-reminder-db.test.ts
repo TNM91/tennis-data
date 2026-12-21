@@ -87,6 +87,46 @@ beforeAll(async () => {
 }, 30000)
 afterAll(async () => { await db.close() })
 
+it('privately reminds only outstanding season players and hides the alert after a reply',async()=>{
+ for(const file of ['20261221000100_team_season_schedule.sql','20261221000200_team_season_reminders.sql'])
+  await db.exec(readFileSync('supabase/migrations/'+file,'utf8'))
+ await db.exec('begin')
+ try{
+  const date=id(401),other=id(402)
+  const link='/team-room?'+matchReminderQuery(scope,date,undefined,true)
+  const send=async(actor:string,operation:string|null=null,ids:string[]|null=null)=>(await db.query<{result:unknown}>(
+   "select native_team_season_reminder($1,$2,'Aces','City','4.0',$3,$4,$5,$6) result",[actor,room,date,link,operation,ids])).rows[0].result
+  for(const key of [date,other]){
+   const day=key===date?'2099-07-09':'2099-07-16'
+   await db.query('insert into team_season_dates values ($1,$2,$3,$4)',[key,room,day,JSON.stringify({date:day,timeZone:'America/Chicago',time:'17:00',opponent:'City'})])
+  }
+  const respond=(who:string,key=date)=>db.query("insert into team_season_availability values ($1,$2,$3,'maybe')",[room,key,who])
+  await respond(replied)
+  await respond(awaiting,other)
+  expect(await send(awaiting)).toEqual({status:403})
+  expect(await send(captain)).toEqual({status:200,alreadySent:false,recipients:[{id:awaiting,name:'Player 1'},{id:lateReply,name:'Player 3'}]})
+  await respond(lateReply)
+  const recipients=[awaiting,lateReply,blocked,muted,removed,optedOut,replied]
+  expect(await send(captain,request,recipients)).toEqual({status:200,count:1})
+  expect(await send(captain,request,recipients)).toEqual({status:200,count:1})
+  expect(await send(captain,retry,recipients)).toEqual({status:409})
+  const visible=async(who:string)=>{
+   await db.query("select set_config('request.jwt.claim.sub',$1,true)",[who])
+   return (await db.query('select href from native_first_party_updates where href=$1',[link])).rows
+  }
+  expect(await visible(lateReply)).toEqual([])
+  expect(await visible(awaiting)).toEqual([{href:link}])
+  const move=async(day:string)=>db.query("update team_season_dates set match_date=$1::date,fixture=fixture||jsonb_build_object('date',$1::date) where id=$2",[day,date])
+  await move('2000-01-01')
+  expect(await visible(awaiting)).toEqual([])
+  await move('2099-07-09')
+  await respond(awaiting)
+  expect(await visible(awaiting)).toEqual([])
+  await db.query('delete from team_season_dates where id=$1',[date])
+  expect(await send(captain)).toEqual({status:409})
+ }finally{await db.exec('rollback')}
+})
+
 it('schedules distinct private alerts, checks live replies and expires the plan on rescheduling',async()=>{
  const sql=readFileSync('supabase/migrations/20261217000200_team_match_alerts.sql','utf8')
  await db.exec("begin; create table private.team_cover(room_id uuid,player uuid);"+sql.slice(sql.indexOf(';')+1,sql.lastIndexOf('commit;')))

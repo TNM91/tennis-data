@@ -30,7 +30,8 @@ export function seasonChoices(choice:TeamMatchChoice|null){
 }
 
 export function mountSharedSeason(host:HTMLElement,captain:boolean,revision:string|null,live:boolean,preference:ReturnType<typeof seasonTarget>,
- send:(change:SeasonChange)=>Promise<SeasonRow[]>,updated:(activated:boolean)=>void){
+ send:(change:SeasonChange)=>Promise<SeasonRow[]>,updated:(activated:boolean)=>void,
+ remind?:(row:SeasonRow,button:HTMLButtonElement)=>void,targetId?:string){
  const desk=host.querySelector('details')!,body=host.querySelector<HTMLElement>('[data-season-list]')!,status=host.querySelector('p')!
  let pending=false
  let rows:SeasonRow[]=[],filter=false,opened='',target=preference.count,fromLineup=preference.fromLineup
@@ -46,6 +47,7 @@ export function mountSharedSeason(host:HTMLElement,captain:boolean,revision:stri
     ${open?`<div class="season-detail">
      ${seasonRowHtml(match)}
      ${seasonChoices(choice)}
+     ${captain&&remind?'<button type="button" class="secondary" data-season-remind>Remind nonresponders</button>':''}
      ${captain?`${!live&&index===0?'<button type="button" data-activate>Make next match</button>':''}
       <button type="button" class="secondary" data-cancel-date>Cancel team date</button>`:''}
     </div>`:''}
@@ -75,6 +77,8 @@ export function mountSharedSeason(host:HTMLElement,captain:boolean,revision:stri
     if(opened!==id){show(i);return}
     opened='';render();body.querySelectorAll<HTMLElement>('[data-date-toggle]')[i].focus({preventScroll:true})
    }
+   const reminder=entry.querySelector<HTMLButtonElement>('[data-season-remind]')
+   if(reminder)reminder.onclick=()=>remind?.(rows[i],reminder)
     entry.querySelectorAll<HTMLButtonElement>('[data-season-choice]').forEach(b=>b.onclick=()=>void load({kind:'reply',id,choice:b.dataset.seasonChoice as TeamMatchChoice}))
     entry.querySelectorAll<HTMLButtonElement>('[data-activate],[data-cancel-date]').forEach(b=>b.onclick=()=>{
      const activate=b.hasAttribute('data-activate')
@@ -94,10 +98,11 @@ export function mountSharedSeason(host:HTMLElement,captain:boolean,revision:stri
   body.querySelectorAll<HTMLButtonElement|HTMLSelectElement>('button,select').forEach(b=>b.disabled=true)
   try{
    rows=await send(change)
+   if(targetId)rows=rows.filter(row=>row.id===targetId)
    if(!host.isConnected)return
    if(change.kind!=='list')updated(change.kind==='activate')
    if(change.kind==='activate')return
-   status.textContent=!rows.length?'No upcoming season dates.':change.kind==='reply'?'Availability saved.':change.kind==='cancel'?'Match removed from team calendars.':captain?'':'Choose your availability for each date.'
+   status.textContent=!rows.length?(targetId?'This date has changed or is no longer available.':'No upcoming season dates.'):change.kind==='reply'?'Availability saved.':change.kind==='cancel'?'Match removed from team calendars.':captain?'':'Choose your availability for each date.'
    if(change.kind==='cancel')opened=''
    if(change.kind==='reply'&&filter&&!rows.some(r=>r.id===change.id&&r.counts&&coverage(r.counts,target).short))filter=false
    render()
@@ -106,5 +111,6 @@ export function mountSharedSeason(host:HTMLElement,captain:boolean,revision:stri
    status.textContent='Could not confirm this schedule. Close and reopen Team season to refresh.'
   }finally{pending=false}
  }
+ if(targetId)desk.open=true
  desk.ontoggle=()=>{if(desk.open)void load({kind:'list'})}
 }
