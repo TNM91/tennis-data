@@ -1,3 +1,4 @@
+import {seasonTarget} from './season-outlook'
 import {mountSharedSeason,seasonRequest} from './shared-season'
 import {mountSeason,seasonDrafts} from './season-drafts'
 import {openLineupBoard} from './lineup-board'
@@ -972,7 +973,7 @@ export function openTeamNextMatch(client:SupabaseClient,owner:string,room:TeamMa
     ${schedule?.nextMatch?'<p class="team-match-edit-notice">Saving changes asks teammates to reply again.</p>':''}
     <div class="team-match-editor-actions"><button type="submit">Save for team</button><button type="button" class="secondary" data-match-cancel>Cancel edit</button></div>
    </form>`:!pending&&schedule?`
-    ${firstPartyBuild&&room.manualFixture&&!busy&&!pendingReply&&!removing&&!needsRecheck?'<div data-shared-season><details class="season-desk"><summary>Team season</summary><p aria-live="polite"></p><section></section></details></div>':''}
+    ${firstPartyBuild&&room.manualFixture&&!busy&&!pendingReply&&!removing&&!needsRecheck?'<div data-shared-season><details class="season-desk"><summary>Team season</summary><p aria-live="polite"></p><div data-season-list></div></details></div>':''}
     ${schedule.nextMatch?`<div class="team-invite-preview team-match-overview">
      ${shared&&ownIndex>=0&&!removing?`<div class="md-ticket"><small>Your match · ${courtLabels(shared.courts)[ownIndex]}</small>
       <strong>${partner?'With '+html(shared.names[partner]):'Singles'}</strong></div>`:''}
@@ -1497,7 +1498,7 @@ export function openTeamNextMatch(client:SupabaseClient,owner:string,room:TeamMa
    void reply({choice,revision:schedule.revision,id:crypto.randomUUID(),expected:replies.own?.id??null})
   }})
   const sharedHost=dialog.querySelector<HTMLElement>('[data-shared-season]')
-  if(sharedHost&&schedule)mountSharedSeason(sharedHost,!!captain,schedule.revision,!!schedule.nextMatch,
+  if(sharedHost&&schedule)mountSharedSeason(sharedHost,!!captain,schedule.revision,!!schedule.nextMatch,seasonTarget(owner,room.id,replies?.savedLineup?.courts),
    change=>seasonRequest(client,owner,()=>active()&&sharedHost.isConnected,room,change),
    activated=>{changed=true;if(activated)void load()})
   const seasonHost=dialog.querySelector<HTMLElement>('[data-season-host]')
