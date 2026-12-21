@@ -9,6 +9,7 @@ import {html} from './match-details'
 import type {TournamentPlayerSchedule,TournamentPlayerScheduleState} from '../../lib/tournament-player-schedule'
 import type {ScheduleChanges} from '../../lib/native-schedule-change-contract'
 import {scheduleChangesHtml} from './schedule-changes'
+import {publishedMove,type LiveAssignment} from './tournament-live'
 import {matchForm} from './match-form'
 import {knockoutMatchConnections} from './tournament-knockout-draw'
 import {tournamentCourtLabel, tournamentDrawRoundLabel, tournamentEntrantMatches, tournamentScheduleDay, tournamentScheduleTime, tournamentViewMatches} from './tournament-match-filters'
@@ -24,7 +25,7 @@ function playerResultHtml(match:TournamentMatch,entrant:string) {
   </li>`
 }
 
-export function tournamentMyEvent(detail: TournamentDetail, entrant: string, allowCalendar: boolean, matchId?: string, checkedAt?:string,confirmation?:TournamentPlayerScheduleState,changes?:ScheduleChanges): {content: string; calendarMatch?: TournamentCalendarMatch; venueHref?: string; matchId?:string; playerSchedule?:TournamentPlayerSchedule} {
+export function tournamentMyEvent(detail: TournamentDetail, entrant: string, allowCalendar: boolean, matchId?: string, checkedAt?:string,confirmation?:TournamentPlayerScheduleState,changes?:ScheduleChanges): {content: string; calendarMatch?: TournamentCalendarMatch; venueHref?: string; matchId?:string; playerSchedule?:TournamentPlayerSchedule; live?:LiveAssignment} {
   const division = detail.active
   if (!division || detail.drawNotice) return {content:'<p role="status">Your draw details are unavailable. Refresh or check with the event desk.</p>'}
 
@@ -76,10 +77,10 @@ export function tournamentMyEvent(detail: TournamentDetail, entrant: string, all
   const content = `<section class="competition-fixture tournament-pass-ticket" aria-labelledby="tournament-next-match">
     <div class="tournament-pass-heading"><h3 id="tournament-next-match">${requested ? 'Match details' : 'Next match'}</h3>
     ${next ? `<p class="competition-date">${html(tournamentDrawRoundLabel(next))}</p>` : ''}</div>
-    ${progress?`<p class="tournament-pass-progress" role="status" data-player-court-status data-player-court-state="${html(next?.winner?'finished':detail.courtStatusAvailable!==true?'unavailable':next?.courtStatus||'pending')}">${html(progress)}</p>${checkedAt&&Number.isFinite(Date.parse(checkedAt))?`<p class="tournament-pass-note">Checked ${html(new Date(checkedAt).toLocaleTimeString())} · refresh for changes.</p>`:''}`:''}
+    ${progress?`<p class="tournament-pass-progress" role="status" data-player-court-status data-player-court-state="${html(next?.winner?'finished':detail.courtStatusAvailable!==true?'unavailable':next?.courtStatus||'pending')}">${html(progress)}</p>${checkedAt&&Number.isFinite(Date.parse(checkedAt))?`<p class="tournament-pass-note">Checked ${html(new Date(checkedAt).toLocaleTimeString())}</p>`:''}`:''}
     <p class="tournament-pass-opponent">${next ? waitingForOpponent ? 'Opponent to be confirmed' : `vs ${html(nextOpponent)}` : 'No upcoming match posted'}</p>
     ${playerSchedule&&confirmation==='changed'?'<div class="tournament-schedule-notice" role="status" data-player-schedule-changed><strong>Schedule changed</strong><p>These details changed since your last confirmation. Review the current schedule below.</p></div>':''}
-    ${playerSchedule&&confirmation!=='confirmed'&&confirmation!=='unavailable'?scheduleChangesHtml(changes,true):''}
+    ${playerSchedule&&confirmation!=='confirmed'&&confirmation!=='unavailable'?publishedMove(changes)+scheduleChangesHtml(changes,true):''}
     ${playerSchedule&&confirmation==='confirmed'?'<p class="tournament-schedule-confirmed" role="status" data-player-schedule-confirmed>Current schedule confirmed.</p>':''}
     ${playerSchedule&&confirmation==='unavailable'?'<p class="tournament-pass-note" role="status" data-player-confirmation-unavailable>Schedule confirmation unavailable. Refresh to check changes.</p>':''}
     ${canShowSlot ? competitionScheduleHtml(date ? formatTournamentEventDate(date) : 'Date to be confirmed', formatTournamentEventTime(time), court || 'Court to be confirmed','Court') : ''}
@@ -103,5 +104,7 @@ export function tournamentMyEvent(detail: TournamentDetail, entrant: string, all
     ${!requested&&results.length>1?matchForm([...results].sort((a,b)=>b.round-a.round).map(m=>m.winner===entrant?'W':'L'),'Highest round first'):''}
     ${results.length ? `<ol role="list">${results.map(match=>playerResultHtml(match,entrant)).join('')}</ol>` : '<p>No results posted yet.</p>'}
   </div>` : ''}`
-  return {content, calendarMatch, venueHref,matchId:next?.id,playerSchedule}
+  const live=next&&progress&&!next.winner&&division.status!=='completed'&&detail.root.status!=='completed'
+    ?{match:next.id,slot:playerSchedule,phase:progress}:undefined
+  return {content, calendarMatch, venueHref,matchId:next?.id,playerSchedule,live}
 }

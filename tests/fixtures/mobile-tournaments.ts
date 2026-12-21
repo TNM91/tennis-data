@@ -21,6 +21,7 @@ const nativePass=mode==='event-pass-native'
 const nativeEvent='tiq-native-event-10000000-0000-4000-8000-000000000001',nativeDivision='tiq-native-division-10000000-0000-4000-8000-000000000002'
 const state={owner,bracketChanged:false,bracketRemoved:false,historyMatchRemoved:false,active:true,offline:false,delay:false,calls:0,planCallRace:false,planWrites:[] as TournamentPlanWrite[],planReads:[] as (string|null)[],losePlanReply:true,operationsEnabled:false,entryPosts:0,entrySaved:false,entryLostReply:false,entryConflict:false,decisionSaved:false,declined:false,removeEntrant:false,prependStanding:false,removeGroup:false,withholdDraw:false,reorderCards:false,release:()=>{}}
 const pass={entry:'approved',court:'1',date:'2026-11-15',time:'10:00',drawUnavailable:false,knockout:false,calendarMissing:false,calendarReads:0,calendarWrites:0,divisionVenue:'',divisionAddress:'',courtStatus:'' as ''|'called'|'on_court',courtStatusAvailable:nativePass?true:undefined as boolean|undefined,
+ earlierRound:false,
  ackSaved:'earlier',ackReads:0,ackWrites:[] as string[],ackFailure:false,ackMismatch:false,ackDelay:false,ackRelease:()=>{},ackRace:false,changes:undefined as ScheduleChanges|undefined}
 const passRevision=()=>((pass.court==='1'&&pass.date==='2026-11-15'&&pass.time==='10:00')?'a':'b').repeat(32)
 const tournamentDraft = {
@@ -267,6 +268,10 @@ const send:ScenarioSend=async o=>{
    d.matches=[{...result,a:entrant,winner:entrant},{...next,a:entrant,date:pass.time?pass.date:'',court:pass.court,time:pass.time},
     {...next,id:'other-player',a:entrant+' Jr',b:'Unrelated Player'}]
    if(pass.courtStatusAvailable!==undefined){d.courtStatusAvailable=pass.courtStatusAvailable;if(pass.courtStatusAvailable&&pass.courtStatus)d.matches[1].courtStatus=pass.courtStatus}
+   if(pass.earlierRound){
+    d.active!.format='round_robin'
+    d.matches.push({...next,id:'r3-m1',a:entrant,b:'Another Opponent',round:3,date:pass.date,time:'10:15',court:'9'})
+   }
    if(pass.knockout){
     d.active!.format='single_elimination'
     d.matches.push({...next,id:'r3-m1',a:entrant,b:'Winner R2.2',label:'Final',round:3,date:'2026-11-16',court:'9'})

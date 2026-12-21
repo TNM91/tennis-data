@@ -9,6 +9,7 @@ import {formatTournamentEventDate} from '../../lib/tournament-event-presentation
 import {tournamentEntryRequest} from './tournament-entry-data'
 import {loadTournaments} from './tournaments-data'
 import {tournamentMyEvent} from './tournament-my-event'
+import {assignmentUpdate} from './tournament-live'
 import {readTournamentPlayerConfirmation} from './tournament-player-confirmation'
 import {matchesTournamentPlayerSchedule,tournamentPlayerScheduleState} from '../../lib/tournament-player-schedule'
 import {openCalendar} from './calendar-view'
@@ -53,7 +54,8 @@ export function openTournamentEntry(client:SupabaseClient,owner:string,current:(
  let acknowledgement:ReturnType<typeof openScheduleAcknowledgement>|null=null
  let calendar:ReturnType<typeof openCalendar>|null=null
  let needsScheduleRefresh=false
- const active=()=>!disposed&&current(),dispose=()=>{if(disposed)return;disposed=true;version++;acknowledgement?.dispose();acknowledgement=null;calendar?.dispose();calendar=null;snapshot=null;document.removeEventListener('visibilitychange',hidden);dialog.remove();onClose(needsScheduleRefresh);if(current()&&previous?.isConnected)previous.focus({preventScroll:true})},hidden=()=>{if(document.visibilityState==='hidden')dispose()},focus=()=>dialog.querySelector<HTMLElement>('[data-registration-notice]')?.focus({preventScroll:true})
+ let stopWatch=()=>{}
+ const active=()=>!disposed&&current(),dispose=()=>{if(disposed)return;disposed=true;stopWatch();version++;acknowledgement?.dispose();acknowledgement=null;calendar?.dispose();calendar=null;snapshot=null;document.removeEventListener('visibilitychange',hidden);dialog.remove();onClose(needsScheduleRefresh);if(current()&&previous?.isConnected)previous.focus({preventScroll:true})},hidden=()=>{if(document.visibilityState==='hidden')dispose()},focus=()=>dialog.querySelector<HTMLElement>('[data-registration-notice]')?.focus({preventScroll:true})
  const approvedEntry=()=>!organizer&&snapshot?.receipt?.status==='approved'&&snapshot.receipt.inDraw?snapshot.receipt:null
  const render=()=>{
   if(!active())return
@@ -100,30 +102,77 @@ export function openTournamentEntry(client:SupabaseClient,owner:string,current:(
   if(uncertain)dialog.querySelectorAll<HTMLButtonElement>('form button[type=submit]').forEach(b=>b.disabled=true)
  }
  const loadPass=async(attempt:number,entry:TournamentEntryReceipt,host:HTMLElement)=>{
+  stopWatch()
   const currentPass=()=>active()&&attempt===version&&host.isConnected
   let pass:ReturnType<typeof tournamentMyEvent>|undefined
   let checking=false,operation=0
+  let timer=0,remaining=0,liveNote='',watchedId=''
+  stopWatch=()=>{window.clearTimeout(timer);remaining=0}
   const controlsLive=(button:HTMLButtonElement)=>currentPass()&&!busy&&!checking&&!acknowledgement?.isOpen()&&!calendar?.isOpen()&&button.isConnected&&host.contains(button)&&!button.disabled
   const readPass=async(requested=matchId):Promise<ReturnType<typeof tournamentMyEvent>|undefined>=>{
    // A schedule can move between the draw and receipt reads. Retry that race once.
    for(let read=0;read<2;read++){
     const result=await loadTournaments(client,owner,currentPass,'',parent||division,parent?division:'',send)
     if(!result.detail)return undefined
-    const loaded=tournamentMyEvent(result.detail,entry.name,allowCalendar,matchId,result.checkedAt)
+    // A delayed round-robin match can move behind another match. Keep watching its ID.
+    const normal=tournamentMyEvent(result.detail,entry.name,allowCalendar,matchId,result.checkedAt)
+    const target=watchedId&&normal.matchId!==watchedId?watchedId:matchId
+    const loaded=target===matchId?normal:tournamentMyEvent(result.detail,entry.name,allowCalendar,target,result.checkedAt)
     if(requested&&requested!==matchId&&loaded.matchId!==requested)return {content:'<p role="status">Your next match changed. Refresh to review the current assignment.</p>'}
     if(!loaded.playerSchedule)return loaded
     try{
      const confirmation=await readTournamentPlayerConfirmation(client,owner,currentPass,loaded.playerSchedule.resource,send??operationsSend)
-     if(!matchesTournamentPlayerSchedule(loaded.playerSchedule,confirmation)&&read===0)continue
-     return tournamentMyEvent(result.detail,entry.name,allowCalendar,matchId,result.checkedAt,tournamentPlayerScheduleState(loaded.playerSchedule,confirmation),confirmation.changes)
+     if(!matchesTournamentPlayerSchedule(loaded.playerSchedule,confirmation)){
+      if(read===0)continue
+      return tournamentMyEvent(result.detail,entry.name,allowCalendar,target,result.checkedAt,'unavailable')
+     }
+     return tournamentMyEvent(result.detail,entry.name,allowCalendar,target,result.checkedAt,tournamentPlayerScheduleState(loaded.playerSchedule,confirmation),confirmation.changes)
     }catch{
      // A missing receipt can degrade gracefully; a changed account cannot.
      await scenarioOwner(client,owner,currentPass)
-     return tournamentMyEvent(result.detail,entry.name,allowCalendar,matchId,result.checkedAt,'unavailable')
+     return tournamentMyEvent(result.detail,entry.name,allowCalendar,target,result.checkedAt,'unavailable')
     }
    }
   }
   const status=(message:string)=>{const target=host.querySelector<HTMLElement>('[data-event-action-status]');if(target)target.textContent=message}
+  const showWatch=()=>{
+   const control=host.querySelector<HTMLButtonElement>('[data-watch-match]')
+   const note=host.querySelector<HTMLElement>('[data-watch-note]')
+   if(control){
+    control.setAttribute('aria-pressed',String(remaining>0))
+    control.textContent=remaining?'Stop live updates':'Watch match'
+   }
+   if(note)note.textContent=liveNote
+   const cadence=host.querySelector('.event-watch span')
+   if(cadence)cadence.textContent=remaining
+    ?remaining+(remaining===1?' check left':' checks left')+' · Every minute'
+    :'5 checks, one per minute while open'
+  }
+  // Bounded foreground watch. Skip any tick that would compete with a player action.
+  const scheduleWatch=()=>{
+   window.clearTimeout(timer)
+   if(!currentPass()||!remaining)return
+   timer=window.setTimeout(async()=>{
+    if(!currentPass()||!remaining||document.hidden)return
+    if(busy||checking||calendar?.isOpen()||acknowledgement?.isOpen()){scheduleWatch();return}
+    const previous=pass?.live
+    if(!previous){stopWatch();return}
+    const fresh=await refreshSelected(previous.match,'',true)
+    if(!currentPass()||!remaining)return
+    remaining--
+    if(!fresh?.live){
+     stopWatch()
+     if(fresh){needsScheduleRefresh=true;status('Match status changed. Review the current details.')}
+     return
+    }
+    const change=assignmentUpdate(previous,fresh.live)
+    if(change){needsScheduleRefresh=true;liveNote=change}
+    else if(!liveNote||liveNote==='Watching your match')liveNote='No changes yet'
+    if(!remaining)liveNote+=' · Watch ended'
+    showWatch()
+    scheduleWatch()
+   },60000)
+  }
   const paint=()=>{
    if(!currentPass())return
    host.innerHTML=(pass?.content??(matchId
@@ -133,6 +182,18 @@ export function openTournamentEntry(client:SupabaseClient,owner:string,current:(
    : '<p role="status">Your draw details are unavailable. Refresh or check with the event desk.</p>'))
    if(!host.querySelector('[data-event-action-status]'))host.insertAdjacentHTML('beforeend','<p role="status" class="tournament-pass-note" data-event-action-status></p>')
    host.setAttribute('aria-busy','false')
+   if(pass?.live){
+    host.querySelector('.tournament-pass-ticket')?.insertAdjacentHTML('beforeend',
+     '<div class="event-watch"><button type="button" class="secondary" data-watch-match></button><span>5 checks, one per minute while open</span><strong role="status" data-watch-note></strong></div>')
+    const watch=host.querySelector<HTMLButtonElement>('[data-watch-match]')
+    if(watch)watch.onclick=()=>{
+     if(!controlsLive(watch))return
+     if(remaining){stopWatch();liveNote='Live updates stopped.'}
+     else{watchedId=pass?.live?.match??'';remaining=5;liveNote='Watching your match';scheduleWatch()}
+     showWatch()
+    }
+    showWatch()
+   }
    const review=host.querySelector<HTMLButtonElement>('[data-event-ack]')
    if(review)review.onclick=()=>{
     if(!controlsLive(review)||!review.dataset.eventAck)return
@@ -167,10 +228,13 @@ export function openTournamentEntry(client:SupabaseClient,owner:string,current:(
     finally{checking=false;if(currentPass()&&button?.isConnected)button.disabled=false}
    }
   }
-  const refreshSelected=async(requested:string|undefined,focusSelector:string)=>{
+  const refreshSelected=async(requested:string|undefined,focusSelector:string,automatic=false)=>{
    if(!currentPass()||checking||acknowledgement?.isOpen()||calendar?.isOpen())return undefined
    const check=++operation,scroll=dialog.scrollTop
-   checking=true;host.setAttribute('aria-busy','true');host.querySelectorAll<HTMLButtonElement>('button').forEach(button=>button.disabled=true);status('Checking the latest match details…')
+   const restore=automatic?['data-watch-match','data-event-ack','data-event-calendar','data-event-venue']
+    .find(attr=>host.querySelector('['+attr+']')===document.activeElement):undefined
+   checking=true;host.setAttribute('aria-busy','true');host.querySelectorAll<HTMLButtonElement>('button').forEach(button=>button.disabled=true)
+   if(!automatic)status('Checking the latest match details…')
    try{
     const receipt=await tournamentEntryRequest(client,owner,currentPass,parent,division,false,undefined,send)
     if(!currentPass()||check!==operation)return undefined
@@ -180,11 +244,16 @@ export function openTournamentEntry(client:SupabaseClient,owner:string,current:(
     const fresh=await readPass(requested)
     if(!currentPass()||check!==operation)return undefined
     if(!fresh)throw Error('Current match details unavailable')
-    pass=fresh;paint();dialog.scrollTop=scroll;host.querySelector<HTMLElement>(focusSelector)?.focus({preventScroll:true})
+    pass=fresh
+    if(!automatic)liveNote=''
+    paint();dialog.scrollTop=scroll
+    if(focusSelector||restore)host.querySelector<HTMLElement>(focusSelector||'['+restore+']')?.focus({preventScroll:true})
     return fresh
    }catch{
-    if(currentPass()){
-     host.querySelectorAll('[data-player-schedule-confirmed],[data-player-schedule-changed]').forEach(notice=>notice.remove())
+    if(currentPass()&&automatic){
+     host.innerHTML='<p role="alert">Live updates paused. Refresh your entry to verify the latest court and start time.</p>'
+    }else if(currentPass()){
+     host.querySelectorAll('[data-player-schedule-confirmed],[data-player-schedule-changed],.event-shift,[data-schedule-change-comparison]').forEach(notice=>notice.remove())
      const review=host.querySelector<HTMLButtonElement>('[data-event-ack]')
      if(review){review.textContent='Check confirmation';review.classList.remove('tournament-schedule-review')}
      status('Couldn’t verify the latest match details. Refresh before trying again.')
@@ -212,6 +281,7 @@ export function openTournamentEntry(client:SupabaseClient,owner:string,current:(
  }
  const load=async()=>{
   if(!active()||busy)return
+  stopWatch()
   const attempt=++version
   const valid=()=>active()&&attempt===version
   busy=true;snapshot=null;selected='';notice='Checking entry status…';render()

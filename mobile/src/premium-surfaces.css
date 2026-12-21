@@ -7204,3 +7204,24 @@ body .team-match-planning-sheet .season-desk :is([data-short-only][aria-pressed=
 .tournament-entry-dialog .champion-receipt article>small{color:var(--premium-lime)}
 .tournament-entry-dialog .champion-receipt button[data-trophy-withdraw]{background:transparent;border-color:transparent;font-size:.9rem;color:#bdd2eb}
 .tournament-entry-dialog .champion-receipt button[data-trophy-withdraw]:focus-visible{outline:2px solid #9adaff}
+
+.tournament-entry-dialog .tournament-pass-ticket .event-watch{
+ display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px;
+ padding-top:12px;border-top:1px solid #345473;color:#bbd1eb;
+ font-size:.83rem;line-height:1.4;overflow-wrap:anywhere
+}
+.tournament-entry-dialog .event-watch span{flex:1 1 8rem}
+.tournament-entry-dialog .event-watch strong{flex:1 0 100%;min-width:0;color:#d7edff}
+.tournament-entry-dialog .event-watch button[data-watch-match]{
+ flex:1 1 8rem;min-height:44px;width:auto;margin:0;padding:9px 12px;
+ background:linear-gradient(120deg,#173c72,#10274a);border:1px solid #5486c2;
+ border-radius:16px;color:#f4faff;font-size:.94rem
+}
+.tournament-entry-dialog .event-watch button[aria-pressed=true]{border-color:var(--premium-lime);color:var(--premium-lime)}
+dialog p.event-shift{
+ margin:8px 0;padding:12px 14px;border-radius:16px;border:1px solid #395f92;
+ background:linear-gradient(108deg,#153764,#0e223f);color:#d1e2f8;
+ font-size:.92rem;line-height:1.45;overflow-wrap:anywhere
+}
+dialog p.event-shift strong,dialog [data-slot-change].event-shift{color:#99dbff}
+dialog p.event-shift:empty,.event-watch strong:empty{display:none}

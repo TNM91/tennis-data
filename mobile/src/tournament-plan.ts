@@ -1,3 +1,4 @@
+import {slotChange} from './tournament-live'
 import {openWeatherDelay} from './weather-delay-view'
 import {openSandboxEntries} from './sandbox-entries-view'
 import {openTournamentOperations,type TournamentDeskMatchTarget} from './tournament-operations-view'
@@ -478,6 +479,12 @@ ${!practice?'<button type="button" class="secondary" data-plan-operations>Event 
       const readDraft = () => {
         const fields = new FormData(form)
         slotDraft = { date: String(fields.get('date') ?? ''), time: String(fields.get('time') ?? ''), court: String(fields.get('court') ?? ''),reason:String(fields.get('reason')??'') }
+        const preview=form.querySelector<HTMLElement>('[data-slot-change]')
+        if(preview&&slotOriginal&&plan){
+          const {date,time,court}=slotDraft
+          preview.textContent=date&&time&&court.trim()&&form.matches(':valid')
+            ?slotChange({...slotOriginal,zone:plan.zone},{date,time,court:court.trim(),zone:plan.zone}):''
+        }
       }
       for (const name of ['input', 'change', 'focusin']) form.addEventListener(name, event => {
         if (!currentForm()) return
@@ -521,6 +528,7 @@ function matchForm(match: TournamentMatch, plan: TournamentPlan, locked: boolean
       <label>Court<input type="text" name="court" value="${html(draft.court)}" maxlength="40" placeholder="Court 1" required></label>
       ${match.date||match.time||match.court?`<label>Reason for the change <span class="rating-context">Optional</span><input type="text" name="reason" value="${html(draft.reason)}" maxlength="200" placeholder="e.g. Rain delay or court closure"></label>`:''}
     </fieldset>
+    ${reschedule?'<p class="event-shift" data-slot-change role="status"></p>':''}
     <button type="submit" ${locked ? 'disabled' : ''}>Save time and court</button>
     ${canClear ? `<button type="button" class="secondary" data-plan-clear ${locked ? 'disabled' : ''}>Clear assignment</button>` : ''}
   </form>`

@@ -72,6 +72,7 @@ it('protects the paid event desk, keeps reviewed entry changes before draw lock,
     await db.exec('alter table public.tiq_tournament_entries add column eligibility_status text, add column eligibility_review_note text, add column eligibility_reviewed_by uuid, add column eligibility_reviewed_at timestamptz')
     await db.exec('create table if not exists public.internal_notification_preferences(profile_id uuid,schedule_alerts_enabled boolean not null default true)')
     await migration('20261204000100_native_tournament_event_operations')
+    await migration('20261221000400_tournament_live_updates')
     await db.query('insert into auth.users values($1),($2),($3)',[owner,other,rival])
     await db.exec('insert into public.profiles(id) select id from auth.users')
     const rpc=async(fn:string,args:unknown[])=>(await db.query<{result:Record<string,unknown>}>('select public.'+fn+' as result',args)).rows[0].result
@@ -122,6 +123,36 @@ it('protects the paid event desk, keeps reviewed entry changes before draw lock,
     expect(published.code).toBeUndefined()
     const slot=await rpc('native_tournament_save_slot($1,$2,$3,$4,$5,$6,$7,false)',[owner,event,published.revision,division,'r1-m1',JSON.stringify({date:'2099-06-06',time:'10:00',court:'Court 1'}),['Morgan / Jordan','Avery / Riley']])
     expect(slot.code).toBeUndefined()
+    const updates=async(user:string)=>{
+      await db.exec('reset role')
+      await db.query("select set_config('request.jwt.claim.sub',$1,false)",[user])
+      const rows=(await db.query<{title:string;body:string;href:string}>('select title,body,href from private.native_tournament_schedule_updates() order by href')).rows
+      await db.query("select set_config('request.jwt.claim.sub',$1,false)",[owner])
+      await db.exec('set role service_role')
+      return rows
+    }
+    await db.exec('begin;reset role')
+    await db.query('insert into public.internal_notification_preferences(profile_id,schedule_alerts_enabled) values($1,false)',[rival])
+    await db.exec('set role service_role')
+    const moved=await rpc('native_tournament_save_slot($1,$2,$3,$4,$5,$6,$7,true)',[owner,event,slot.revision,division,'r1-m1',JSON.stringify({date:'2099-06-06',time:'10:00',court:'Court 7'}),['Morgan / Jordan','Avery / Riley']])
+    expect(moved.code).toBeUndefined()
+    expect(await updates(other)).toMatchObject([{title:'Your court changed',body:expect.stringContaining('Court 1 → Court 7')}])
+    expect(await updates(rival)).toEqual([])
+    await db.exec('reset role')
+    await db.query("update public.tiq_tournaments set schedule=schedule||jsonb_build_object('r2-m1',jsonb_build_object('date','2099-06-06','time','12:00','court','Court 2')) where id=$1",[division])
+    await db.exec('set role service_role')
+    const batch=await get()
+    const batchChanges=['r1-m1','r2-m1'].map((match,index)=>({division,match,sides:['Morgan / Jordan','Avery / Riley'],
+      slot:{date:'2099-06-06',time:index?'12:30':'10:30',court:index?'Court 2':'Court 7'}}))
+    const batchResult=await rpc('native_tournament_operations($1,$2,$3,$4,$5,$6)',[owner,event,'delay',batch.delayRevision,id(51),JSON.stringify({intent:{minutes:30,notify:true},division,changes:batchChanges})])
+    expect(batchResult.code).toBeUndefined()
+    const alerts=await updates(other)
+    expect(alerts.map(a=>a.title)).toEqual(['Your match · 30 min delay','Your match · 30 min delay'])
+    expect(alerts[0].href).toContain('r1-m1')
+    expect(alerts[1].href).toContain('r2-m1')
+    expect(await updates(rival)).toEqual([])
+    expect(await updates(owner)).toEqual([])
+    await db.exec('rollback')
     raw=await get();day=eventDayFromRaw(raw,owner,event,division)
     const locked=readEventDayWrite({action:'registration',request:id(23),revision:day.revision,division,id:day.entries[0].id,state:'withdrawn',partner:day.entries[0].two,partnerRating:4,note:'Withdraw',confirmed:true})
     expect(await post(locked,{entryId:day.entries[0].entryId,registrationId:day.entries[0].id})).toEqual({code:'closed'})
@@ -138,6 +169,7 @@ it('protects the paid event desk, keeps reviewed entry changes before draw lock,
     expect(delayed.code).toBeUndefined()
     expect((await rpc('native_tournament_operations($1,$2,$3,$4,$5,$6)',[owner,event,'delay',delayVersion,intent.request,JSON.stringify({intent})])).receipt).toBe(intent.request)
     day=eventDayFromRaw(delayed,owner,event,division)
+    expect(await updates(other)).toMatchObject([{title:'Your match · 60 min delay',body:expect.stringContaining('11:00 AM')}])
     expect(day.plan.matches[0].time).toBe('11:00')
     const match=day.plan.matches[0]
     expect(eventMatchPhase(day,match)).toBe('ready')
