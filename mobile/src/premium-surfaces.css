@@ -7183,3 +7183,24 @@ body .team-match-planning-sheet .season-desk :is([data-short-only][aria-pressed=
 .league-team-dialog .season-scenario :is(select,button){width:100%;min-height:46px}
 .league-team-dialog .season-scenario p:empty{display:none}
 .team-match-planning-sheet :is(.backup-record,.court-backups) small.pair-edge{display:block;color:var(--premium-lime);font-weight:700}
+.tournament-entry-dialog .title-finish{
+ padding:15px;margin:12px 0;border:1px solid #426994;border-radius:18px;
+ background:linear-gradient(120deg,#123564,#0a1e38);overflow-wrap:anywhere
+}
+.tournament-entry-dialog .title-finish label{display:grid;grid-template-columns:26px minmax(0,1fr);align-items:center;gap:10px;min-height:44px;margin:0}
+.tournament-entry-dialog .title-finish:has(:checked){border-color:var(--premium-lime)}
+.tournament-entry-dialog .title-finish input[type=checkbox]{appearance:auto;width:23px;height:23px;min-height:0;padding:0;margin:0;accent-color:var(--premium-lime)}
+.tournament-entry-dialog .title-finish small{display:block;font-weight:500;font-size:.9rem;line-height:1.4;margin-top:6px;color:#c9dff8}
+.tournament-entry-dialog .competition-hero.title-hero{
+ background:#071a32;position:relative;isolation:isolate;overflow:hidden;
+ border-radius:18px;padding:18px 16px;overflow-wrap:anywhere
+}
+.tournament-entry-dialog .title-hero::before{
+ content:"";position:absolute;inset:0 0 auto;aspect-ratio:3/1;z-index:-1;pointer-events:none;
+ background:linear-gradient(90deg,#071a32 10%,#071a32dc 48%,#071a3220),linear-gradient(0deg,#071a32,transparent 36%),url("./brand/tennis/honors-v2.webp") right top / contain no-repeat
+}
+.competitions-dialog .title-hero>small{color:var(--premium-lime);font-weight:700}
+.tournament-entry-dialog .champion-receipt article>strong{font-size:1.45rem;letter-spacing:-.025em;overflow-wrap:anywhere}
+.tournament-entry-dialog .champion-receipt article>small{color:var(--premium-lime)}
+.tournament-entry-dialog .champion-receipt button[data-trophy-withdraw]{background:transparent;border-color:transparent;font-size:.9rem;color:#bdd2eb}
+.tournament-entry-dialog .champion-receipt button[data-trophy-withdraw]:focus-visible{outline:2px solid #9adaff}

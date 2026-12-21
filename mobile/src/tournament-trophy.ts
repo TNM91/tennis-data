@@ -1,4 +1,5 @@
 import { Clipboard } from '@capacitor/clipboard'
+import {automaticTitle,type CompletedDraw} from '../../lib/native-tournament-trophy-contract'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { readTournamentTrophy, readTournamentTrophyPreview, type TournamentTrophyPreview, type TournamentTrophyWrite } from '../../lib/native-tournament-trophy-contract'
 import { scenarioOwner, type ScenarioSend } from './captain-scenarios-data'
@@ -14,6 +15,7 @@ export function openTournamentTrophy(
   client: SupabaseClient, owner: string, event: string, division: string, current: () => boolean,
   send: ScenarioSend, trigger: HTMLElement, close: () => void,
   practice?: (write?: TournamentTrophyWrite) => TournamentTrophyPreview,
+  completed?:CompletedDraw, returnToDesk=false,
 ) {
   const dialog = document.createElement('dialog')
   dialog.className = 'captain-lineup-dialog competitions-dialog league-entry-dialog tournament-entry-dialog'
@@ -70,14 +72,27 @@ export function openTournamentTrophy(
     return latest
   }
 
-  async function run(write?: TournamentTrophyWrite) {
+  async function run(write?: TournamentTrophyWrite, saved?:CompletedDraw) {
     if (!active() || busy || (write && (!preview || refreshRequired))) return
     busy = true
     error = false
     notice = write ? 'Saving trophy…' : 'Checking the division…'
     render()
     try {
-      const latest = await request(write)
+      let latest = await request(write)
+      if (!active()) return
+      if(saved){
+        const award=automaticTitle(latest,saved)
+        if(award){
+          preview=latest
+          write=award
+          notice='Awarding champion trophy…'
+          render()
+          latest=await request(award)
+        }else if(!latest.award&&!latest.tied){
+          throw Error('stale')
+        }
+      }
       if (!active()) return
       if (write && (write.action === 'award' ? latest.award?.champion !== write.champion : latest.award !== null)) throw Error('unavailable')
       preview = latest
@@ -105,10 +120,10 @@ export function openTournamentTrophy(
     const locked = busy || refreshRequired
     const disabled = locked ? ' disabled' : ''
     dialog.innerHTML = `<header class="competition-header">
-      <button type="button" class="secondary" data-trophy-back${busy ? ' disabled' : ''}>${withdraw ? 'Back to trophy' : 'Back to draw'}</button>
+      <button type="button" class="secondary" data-trophy-back${busy ? ' disabled' : ''}>${withdraw ? 'Back to trophy' : returnToDesk?'Back to event day':'Back to draw'}</button>
       <button type="button" class="secondary" data-trophy-refresh${busy ? ' disabled' : ''}>Refresh</button>
     </header>
-    <div class="competition-hero entry-hero"><h2 id="tournament-trophy-title" tabindex="-1">Champion trophy</h2>
+    <div class="competition-hero entry-hero title-hero">${completed?'<small>Result saved · Division complete</small>':''}<h2 id="tournament-trophy-title" tabindex="-1">Champion trophy</h2>
       ${preview ? `<p>${html(preview.eventName)} · ${html(preview.divisionName)}</p>` : ''}
     </div>
     <p role="${error ? 'alert' : 'status'}" data-trophy-status tabindex="-1"${notice ? '' : ' hidden'}>${html(notice)}</p>
@@ -117,7 +132,7 @@ export function openTournamentTrophy(
       <strong>Withdraw ${html(award.champion)}’s trophy?</strong>
       <p>${practice ? 'This clears the award from this practice tournament.' : preview?.testMode ? 'This clears the trophy from this private test event.' : 'This removes the trophy from each winner’s Trophy Case and disables any partner code.'}</p>
       <button type="button" data-trophy-confirm-withdraw${disabled}>Confirm withdrawal</button>
-    </article></section>` : award ? `<section class="entry-receipts" aria-label="Awarded trophy"><article>
+    </article></section>` : award ? `<section class="entry-receipts champion-receipt" aria-label="Awarded trophy"><article>
       <small>Champion · ${preview?.testMode ? 'Test award' : 'Awarded'}</small><strong>${html(award.champion)}</strong>
       ${award.paired && !preview?.testMode ? award.partnerClaimed ? '<p>The doubles partner claimed their trophy.</p>' :
         '<p>Share the one-time code with the doubles partner. They can claim their trophy in My Lab.</p><button type="button" class="secondary" data-trophy-copy>Copy partner code</button>' : ''}
@@ -164,6 +179,6 @@ export function openTournamentTrophy(
   dialog.oncancel = (event) => { event.preventDefault(); back() }
   document.body.append(dialog)
   dialog.showModal()
-  void run()
+  void run(undefined,completed)
   return { dispose, back, isOpen: () => !disposed }
 }

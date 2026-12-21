@@ -15,6 +15,7 @@ import {tournamentRescheduleGuard} from '../../lib/native-tournament-courts'
 import { openTournamentEntry } from './tournament-entry-view'
 import type { createTournamentPractice } from './tournament-practice'
 import { openTournamentTrophy } from './tournament-trophy'
+import type {CompletedDraw} from '../../lib/native-tournament-trophy-contract'
 import { tournamentCourtLabel } from './tournament-match-filters'
 
 const errors: Record<string, string> = {
@@ -31,7 +32,7 @@ const errors: Record<string, string> = {
   invalid: 'Choose a time and court on or after the tournament date.',
 }
 
-type ResultEditor = { match: TournamentMatch; draft: Omit<TournamentScore, 'side'> & { side: TournamentScore['side'] | '' } }
+type ResultEditor = { match: TournamentMatch; award?:boolean; draft: Omit<TournamentScore, 'side'> & { side: TournamentScore['side'] | '' } }
 type SlotDraft = { date: string; time: string; court: string;reason:string }
 
 export function openTournamentPlan(
@@ -215,6 +216,7 @@ export function openTournamentPlan(
 
   async function run(division?: string, write?: TournamentPlanWrite, reload = false) {
     if (!active() || busy || slotExit || samples?.isOpen()) return
+    let completed:CompletedDraw|undefined
     busy = true
     notice = write ? 'Saving…' : 'Loading draw and courts…'
     error = false
@@ -223,6 +225,12 @@ export function openTournamentPlan(
     try {
       plan = await request(division, write)
       if (!active()) return
+      const savedDivision=plan.divisions.find(item=>item.id===plan?.division)
+      if(write?.action==='result'&&resultEditor?.award&&resultEditor.match.id===write.match&&
+        savedDivision?.status==='completed'&&plan.division===write.division&&plan.matches.every(m=>m.winner)){
+        completed={division:write.division,revision:plan.revision,testMode:!!plan.testMode,
+          finalWinner:savedDivision.format==='single_elimination'?write.sides[write.result.side==='A'?0:1]:undefined}
+      }
       editor = null
       clearSlotDraft()
       resultEditor = null
@@ -255,7 +263,7 @@ export function openTournamentPlan(
       notice = write?.action === 'publish' ? (practice ? 'Practice draw published.' : 'Draw published. Entries are closed for this division.') :
         write?.action === 'slot' ? (write.slot ? 'Court assignment saved to the tournament schedule.' : 'Court assignment cleared.') :
         write?.action === 'result' ? 'Result saved. The draw is up to date.' : ''
-      if (target && (write?.action === 'slot' || write?.action === 'result')) { dispose(); return }
+      if (target && !completed && (write?.action === 'slot' || write?.action === 'result')) { dispose(); return }
     } catch (failure) {
       if (!active()) return
       const code = failure instanceof Error ? failure.message : ''
@@ -268,7 +276,13 @@ export function openTournamentPlan(
       busy = false
       if (active()) {
         render()
-        if (notice && (write || reload || error)) {
+        if(completed){
+          const trigger=dialog.querySelector<HTMLElement>('[data-plan-trophy]')??dialog
+          trophy=openTournamentTrophy(client,owner,event,completed.division,active,send,trigger,()=>{
+            trophy=null
+            if(target)dispose()
+          },practice?.trophy,completed,!!target)
+        }else if (notice && (write || reload || error)) {
           top()
           focus('[data-plan-notice]')
         }
@@ -312,7 +326,9 @@ export function openTournamentPlan(
         <strong>${html(division.name)}</strong><p>${practice ? 'Publish these sample pairings to start scheduling matches.' :
           'Players will see these pairings. Publishing closes entries for this division and locks its approved field.'}</p>
         <button type="button" data-plan-publish ${locked ? 'disabled' : ''}>Publish draw</button>
-      </article></section>` : resultEditor ? resultForm(resultEditor, locked) :
+      </article></section>` : resultEditor ? resultForm(resultEditor, locked,
+        division.status==='scheduled'&&!resultEditor.match.winner&&matches.every(m=>m.id===resultEditor?.match.id||m.winner),
+        !!practice||!!plan.testMode) :
       editor ? matchForm(editor, plan, locked, matches.some(match => match.id === editor?.id && !!match.court), slotDraft ?? undefined, target?.action==='reschedule') : `
 ${!practice?'<button type="button" class="secondary" data-plan-operations>Event day & entries</button><button type="button" class="secondary" data-plan-delay>Weather delay</button>':''}
       ${plan.testMode && plan.divisions.every(item=>item.entries===0&&item.pending===0) ? `<button type="button" class="secondary" data-plan-samples ${locked?'disabled':''}>Load sample participants</button>` : ''}
@@ -420,6 +436,7 @@ ${!practice?'<button type="button" class="secondary" data-plan-operations>Event 
       const currentForm = () => liveControl(scoreForm) && !locked && resultEditor === model && dialog.querySelector('[data-plan-result-form]') === scoreForm
       const read = () => {
         const fields = new FormData(scoreForm)
+        model.award=fields.has('award')
         const outcome = fields.get('outcome')
         const side = fields.get('side')
         draft.outcome = outcome === 'walkover' || outcome === 'retirement' ? outcome : 'played'
@@ -509,7 +526,7 @@ function matchForm(match: TournamentMatch, plan: TournamentPlan, locked: boolean
   </form>`
 }
 
-function resultForm(editor: ResultEditor, locked: boolean) {
+function resultForm(editor: ResultEditor, locked: boolean, last:boolean, privateEvent:boolean) {
   const { match, draft } = editor
   return `<form data-plan-result-form>
     <fieldset class="entry-fields" ${locked ? 'disabled' : ''}><legend>${html(match.a)} vs ${html(match.b)}</legend>
@@ -528,6 +545,11 @@ function resultForm(editor: ResultEditor, locked: boolean) {
             value="${html(draft.score)}" placeholder="${draft.outcome === 'retirement' ? '6-4, 2-1' : '6-4, 7-5'}">
         </label><p>Enter ${html(match.a)}’s games first in each set.</p>`}
     </fieldset>
+    ${last?`<div class="title-finish">
+      <label><input type="checkbox" name="award" aria-describedby="title-finish-note" ${editor.award?'checked':''} ${locked?'disabled':''}>
+      <strong>${privateEvent?'Award a sample trophy':'Award champion trophy'}</strong></label>
+      <small id="title-finish-note">Award on save unless there’s a tie. Withdraw the trophy before changing the winner.${privateEvent?' Stays in this event.':''}</small>
+    </div>`:''}
     <button type="submit" ${locked ? 'disabled' : ''}>Save result</button>
   </form>`
 }

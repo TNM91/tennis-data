@@ -44,6 +44,7 @@ test.beforeEach(async ({page}) => {
   }
   if (filename === 'style.css') return route.fulfill({ contentType:'text/css', body:stylesheet+(url.searchParams.has('large')?'\n:root{font-size:22px!important}':'') })
   if (filename === 'brand/courts/tiq-native-night-session.png') return route.fulfill({ contentType:'image/png', body:await readFile('public/brand/courts/tiq-native-night-session.png') })
+  if (filename === 'brand/tennis/honors-v2.webp') return route.fulfill({contentType:'image/webp',body:await readFile('mobile/bundled/brand/tennis/honors-v2.webp')})
   if (filename) return route.fulfill({ status:404, body:'' })
   const mode = url.searchParams.get('view') ?? ''
   const firstParty = ['draft','settings','publish','plan','plan-results','plan-trophy','plan-operations','claim-trophy','event-pass-native'].includes(mode)
@@ -1863,7 +1864,7 @@ test('Tournament Desk awards and withdraws the champion trophy for a completed d
  await dialog.getByRole('button',{name:'Back to draw',exact:true}).click()
  await expect(plan.getByRole('button',{name:'Champion trophy',exact:true})).toBeFocused()
 })
-test('the internal practice tournament rehearses match day offline and resets on exit', async ({ page }) => {
+for(const auto of [false,true])test('the internal practice tournament rehearses match day offline and resets on exit'+(auto?' with automatic title':''), async ({ page },info) => {
  // Allow the complete multi-step rehearsal while keeping each interaction short.
  test.setTimeout(45000)
  page.setDefaultTimeout(5000)
@@ -1895,6 +1896,7 @@ test('the internal practice tournament rehearses match day offline and resets on
  const score = page.getByRole('dialog', { name:'Record result', exact:true })
  await expect(record).toHaveCount(2)
  await record.first().click()
+ await expect(score.locator('[name=award]')).toHaveCount(0)
  await score.getByLabel('Set scores').fill('6-4, 6-3')
  await score.getByRole('button', { name:'Save result' }).click()
  await expect(record).toHaveCount(1)
@@ -1905,15 +1907,32 @@ test('the internal practice tournament rehearses match day offline and resets on
  await expect(plan.getByRole('region', { name:'Matches' })).toContainText('Walkover')
  await record.click()
  await score.getByLabel('Set scores').fill('6-2, 6-3')
+ const award=score.getByRole('checkbox',{name:/Award a sample trophy/})
+ await expect(award).not.toBeChecked()
+ if(auto){
+  await award.check()
+  expect(await score.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true)
+  await score.locator('.title-finish').screenshot({path:info.outputPath('award-option.png'),scale:'css'})
+ }
  await score.getByRole('button', { name:'Save result' }).click()
+ if(auto){
+  const receipt=page.getByRole('dialog',{name:'Champion trophy',exact:true})
+  await expect(receipt.getByRole('status')).toHaveText('Practice champion trophy awarded.')
+  expect(await receipt.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true)
+  await receipt.screenshot({path:info.outputPath('champion.png'),scale:'css'})
+  await receipt.getByRole('button',{name:'Back to draw'}).click()
+ }
  await expect(plan.getByRole('region', { name:'Draw status' })).toContainText('Division complete')
  expect(await plan.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true)
 
  await plan.getByRole('button', { name:'Champion trophy', exact:true }).click()
  const trophy = page.getByRole('dialog', { name:'Champion trophy', exact:true })
- await expect(trophy).toContainText('practice session only')
- await trophy.getByRole('button', { name:'Award champion trophy' }).click()
- await expect(trophy.getByRole('status')).toHaveText('Practice champion trophy awarded.')
+ if(auto)await expect(trophy.getByRole('region',{name:'Awarded trophy'})).toBeVisible()
+ else{
+  await expect(trophy).toContainText('practice session only')
+  await trophy.getByRole('button', { name:'Award champion trophy' }).click()
+  await expect(trophy.getByRole('status')).toHaveText('Practice champion trophy awarded.')
+ }
  await trophy.getByRole('button', { name:'Back to draw' }).click()
  await plan.getByRole('button', { name:'End practice' }).click()
  await expect(start).toBeFocused()

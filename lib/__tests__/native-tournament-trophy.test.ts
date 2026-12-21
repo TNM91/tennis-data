@@ -2,6 +2,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { GET, POST } from '../../app/api/mobile/first-party/tournaments/trophy/route'
 import { POST as claim } from '../../app/api/mobile/first-party/tournaments/trophy/claim/route'
 import { tournamentTitleContenders } from '../native-tournament-trophy'
+import { automaticTitle } from '../native-tournament-trophy-contract'
 import { buildRoundRobinPreview } from '../tournament-draw'
 
 const { account, rpc } = vi.hoisted(() => ({ account: vi.fn(), rpc: vi.fn() }))
@@ -19,6 +20,16 @@ const row = {id:division,name:'Singles',format:'single_elimination',entrants:[ma
   status:'completed',schedule:{},results:{'r1-m1':match}}
 const snapshot = {name:'Northside Open',revision,divisions:[row]}
 const award = {id:awardId,champion:'Casey Court',paired:false,partnerCode:null,partnerClaimed:false}
+it('automates only an unawarded, uncontested title from the saved division and exact results',()=>{
+ const saved={division,revision,finalWinner:match.winner,testMode:false}
+ const preview={division,revision,divisionName:'Singles',eventName:snapshot.name,award:null,tied:false,contenders:[match.winner]}
+ expect(automaticTitle(preview,saved)).toEqual({action:'award',champion:match.winner,revision})
+ expect(automaticTitle(preview,{...saved,finalWinner:undefined})).toBeTruthy()
+ for(const change of [{award},{division:division+'2'},{revision:'2'.repeat(32)},{testMode:true as const},
+  {contenders:[]},{contenders:[match.sideA]},{contenders:[match.sideA,match.sideB],tied:true}]){
+  expect(automaticTitle({...preview,...change},saved)).toBeNull()
+ }
+})
 const send = (body: object, path = url) => new Request(path,{method:'POST',
   headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})
 

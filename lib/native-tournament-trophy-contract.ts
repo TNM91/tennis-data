@@ -16,6 +16,18 @@ export type TournamentTrophyWrite =
   | { action: 'award'; revision: string; champion: string }
   | { action: 'withdraw'; awardId: string }
 
+export type CompletedDraw = {division:string;revision:string;finalWinner?:string;testMode:boolean}
+
+// A fresh preview must agree with the exact result just saved. Never choose
+// between tied entrants, retry an uncertain write, or replace an existing title.
+export function automaticTitle(preview:TournamentTrophyPreview,saved:CompletedDraw):TournamentTrophyWrite|null {
+  if(preview.division!==saved.division||preview.revision!==saved.revision||
+    Boolean(preview.testMode)!==saved.testMode||preview.award||preview.tied||preview.contenders.length!==1)return null
+  const champion=preview.contenders[0]
+  if(!champion||saved.finalWinner!==undefined&&saved.finalWinner!==champion)return null
+  return {action:'award',revision:preview.revision,champion}
+}
+
 const name = (value: unknown): value is string => typeof value === 'string' && !!value.trim() && value.length <= 256
 const record = (value: unknown): Record<string, unknown> => {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw Error('Trophy unavailable')
