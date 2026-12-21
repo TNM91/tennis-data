@@ -7130,3 +7130,12 @@ body .team-match-planning-sheet .season-desk button.season-score{display:grid;gr
 .season-score span{font-weight:500}
 body .team-match-planning-sheet .season-desk :is([data-short-only][aria-pressed=true],button.season-score[aria-expanded=true]){border-color:var(--premium-lime);background:#103052}
 .season-detail{display:grid;gap:8px;grid-template-columns:minmax(0,1fr)}
+
+.team-match-planning-sheet .season-desk .lineup-watch{border:1px solid #416994;border-radius:16px;background:linear-gradient(115deg,#102f56,#091d38);padding:0 14px;margin:12px 0}
+.team-match-planning-sheet .season-desk .lineup-watch summary{display:grid;gap:5px;position:relative;padding-right:21px;color:white}
+.lineup-watch summary::-webkit-details-marker{display:none}
+.lineup-watch summary:after{content:'';position:absolute;right:2px;top:21px;width:8px;height:8px;border-bottom:2px solid #96d9ff;border-right:2px solid #96d9ff;transform:rotate(45deg)}
+.lineup-watch[open] summary:after{transform:rotate(225deg)}
+.team-match-planning-sheet .season-desk .lineup-watch summary span{font-weight:550;color:#96d9ff}
+.team-match-planning-sheet .season-desk .lineup-watch [data-watch-save]{margin:14px 0;color:var(--premium-lime);border-color:var(--premium-lime);background:#0b233e}
+.team-match-planning-sheet .season-desk .lineup-watch [data-watch-status]:not(:empty){margin-bottom:14px}

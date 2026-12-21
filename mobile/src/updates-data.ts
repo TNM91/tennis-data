@@ -20,7 +20,7 @@ export type UpdateAction={kind:'link';link:AppLink;label:string}|{kind:'tool';de
   |{kind:'tournament-schedule';parent:string;division:string;matchId:string;receiptId:string;label:string}
   |{kind:'league-entry';leagueId:string;receiptId:string;label:string}
   |{kind:'coach-activity';activity:CoachActivity;label:string}
-  |{kind:'match-reminder';season?:boolean;roomId:string;revision:string;lineupVersion?:string;scope:TeamScope;label:string}
+  |{kind:'match-reminder';shortage?:boolean;season?:boolean;roomId:string;revision:string;lineupVersion?:string;scope:TeamScope;label:string}
   |{kind:'court-check-in';roomId:string;scope:TeamScope;target:CourtCheckInTarget;label:string}
 export type ResolvedUpdateAction=Exclude<UpdateAction,{kind:'conversation'|'tournament-entry'}>|{kind:'tournament-entry';parent:string;division:string;receiptId:string;label:string}
 export type UpdatePage={rows:InternalNotification[];more:boolean;cursor:UpdateCursor|null}
@@ -118,6 +118,15 @@ export function updateAction(row:InternalNotification):UpdateAction|null{
     if(row.notificationType==='schedule'){
       const checkIn=firstPartyBuild&&!row.scheduleEventId?readCourtCheckInLink(u):null
       if(checkIn&&checkIn.roomId===row.conversationId)return {kind:'court-check-in',...checkIn,label:checkIn.target.cover?'Review substitution':'Open court check-in'}
+      if(firstPartyBuild&&u.pathname==='/team-room'&&!u.hash&&!row.scheduleEventId&&updateId(row.conversationId)&&
+        u.searchParams.getAll('shortage').length===1&&[...u.searchParams].length===4){
+        const params=new URLSearchParams(u.searchParams)
+        params.set('matchReminder',params.get('shortage')!)
+        params.delete('shortage')
+        const gap=matchReminderScope(params)
+        if(gap&&!gap.season&&!gap.lineupVersion)return {kind:'match-reminder',roomId:row.conversationId,...gap,shortage:true,label:'Review lineup gap'}
+        return null
+      }
       const matchReminder=firstPartyBuild&&u.pathname==='/team-room'&&!u.hash&&!row.scheduleEventId&&
         updateId(row.conversationId)?matchReminderScope(u.searchParams):null
       if(matchReminder)return {kind:'match-reminder',roomId:row.conversationId,...matchReminder,

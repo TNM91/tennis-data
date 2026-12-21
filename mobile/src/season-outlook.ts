@@ -34,11 +34,11 @@ export function seasonOverview(rows:SeasonRow[],target:number,filter:boolean,fro
  const first=gaps[0]
  return `<div class="season-overview">
  <small>Season outlook</small>
- <strong aria-live="polite">${!target?'Check lineup numbers':gaps.length?`${gaps.length} of ${rows.length} short`:'Enough players for every date'}</strong>
+ <strong aria-live="polite">${!rows.length?'Next match alerts':!target?'Check lineup numbers':gaps.length?`${gaps.length} of ${rows.length} short`:'Enough players for every date'}</strong>
  ${first?`<button class="secondary" type="button" data-first-gap>First gap · ${html(gapDate.format(new Date(first.match.date+'T12:00:00Z')))}</button>`:''}
  <label>Players per match<select data-player-target>${!target?'<option value="0" disabled selected>Choose number</option>':''}${Array.from({length:maxPlayers},(_,i)=>`<option ${target===i+1?'selected':''} value="${i+1}">${i+1}</option>`).join('')}</select></label>
  <span>${fromLineup?'Based on your current lineup. ':''}Only “In” counts.</span>
- ${target?`<button type="button" class="secondary" data-short-only aria-pressed="${filter}">Show gaps (${gaps.length})</button>`:''}
+ ${target&&rows.length?`<button type="button" class="secondary" data-short-only aria-pressed="${filter}">Show gaps (${gaps.length})</button>`:''}
  </div>`
 }
 

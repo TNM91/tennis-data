@@ -1,5 +1,5 @@
 import {seasonTarget} from './season-outlook'
-import {mountSharedSeason,seasonRequest} from './shared-season'
+import {mountSharedSeason,seasonRequest,watchRequest} from './shared-season'
 import {mountSeason,seasonDrafts} from './season-drafts'
 import {openLineupBoard} from './lineup-board'
 import {connectMatchAlerts} from './team-match-alert-options'
@@ -67,10 +67,10 @@ function matchRepliesHtml(replies:TeamMatchReplies,busy:boolean,pending:boolean,
 
 export function openTeamNextMatch(client:SupabaseClient,owner:string,room:TeamMatchRoom,current:()=>boolean,
  onClose:(changed:boolean,message?:string,kind?:'lineup'|'schedule')=>void,canDraftUpdate:()=>boolean,
- {previousMatch,calendarSchedule,openResults,focusSection,subReview,seasonReminder,remindedRevision,remindedLineupVersion}:{
+ {previousMatch,calendarSchedule,openResults,focusSection,subReview,seasonReminder,shortageId,remindedRevision,remindedLineupVersion}:{
   previousMatch?:ReviewedNextMatch;calendarSchedule?:TeamNextMatchSchedule;openResults?:(fixtureId?:string)=>void;focusSection?:TeamMatchSection
   subReview?:{revision:string;version:string;player:string;reserve:string;stamp:string}
-  seasonReminder?:boolean;remindedRevision?:string;remindedLineupVersion?:string
+  shortageId?:string;seasonReminder?:boolean;remindedRevision?:string;remindedLineupVersion?:string
  }={}){
  const dialog=document.createElement('dialog')
  dialog.className='team-invite-dialog team-next-match-dialog team-match-planning-sheet'
@@ -230,7 +230,8 @@ export function openTeamNextMatch(client:SupabaseClient,owner:string,room:TeamMa
   swapReview=null;notice='';render()
   focus(player?`[data-review-lineup-swap="${player}"]`:'.team-lineup-replacement h3')
  }
- const captain=room.manualFixture&&room.canScheduleMatch
+ let captain=room.manualFixture&&room.canScheduleMatch
+ let jumpToGap=shortageId
  const season=captain&&firstPartyBuild?seasonDrafts(owner,room.id):null
  let selectedDraft:ReviewedNextMatch|null=null
  let startNew=Boolean(captain&&previousMatch)
@@ -267,6 +268,7 @@ export function openTeamNextMatch(client:SupabaseClient,owner:string,room:TeamMa
    draft={...schedule.nextMatch};readinessReturn=section
    return section==='time'?'[name="time"]':'[name="facility"]'
   }
+  if(section==='availability'&&shortageId&&replies?.team)return '[data-match-reply-roster]>summary'
   if(section==='availability'&&replies)return '#team-match-replies-title'
   if(section==='publication'&&remindedLineupVersion&&replies?.sharedLineup)return '.team-own-court h3'
   return section==='publication'?'.team-lineup-publication h3':'h2'
@@ -307,7 +309,15 @@ export function openTeamNextMatch(client:SupabaseClient,owner:string,room:TeamMa
   tacticsChoice=undefined;boardOptions=undefined
   replies=null;draft=null;removing=false;schedule=null;notice='Loading your next match…';render()
   try{
+   if(shortageId){
+    const plan=await watchRequest(client,owner,active,room,null)
+    if(!plan.hours){notice='Shortage alerts are off for this team.';return}
+    captain=true
+    room.canScheduleMatch=true
+   }
    schedule=await teamNextMatchRequest(client,owner,active,room);notice=''
+   if(jumpToGap&&jumpToGap!==schedule.revision)entrySection=undefined
+   if(jumpToGap===schedule.revision)jumpToGap=undefined
    if(seasonReminder&&remindedRevision&&schedule.revision!==remindedRevision){
     entrySection=undefined
     return
@@ -853,7 +863,8 @@ export function openTeamNextMatch(client:SupabaseClient,owner:string,room:TeamMa
   if(priorReview&&lineup)privateReviewExpanded=priorReview.open
   if(schedule?.revision&&schedule.revision!==responseViewRevision){
    responseView='attention';responseViewRevision=schedule.revision
-   rosterFilter='all';rosterExpanded=false
+   rosterExpanded=shortageId===schedule.revision&&!!replies?.team
+   rosterFilter=rosterExpanded&&replies?.awaiting?'awaiting':'all'
   }
   if(rosterFilter==='awaiting'&&replies?.team&&!replies.awaiting)rosterFilter='all'
   const zones=draft?[...new Set([draft.timeZone,localZone,'America/New_York','America/Chicago','America/Denver','America/Phoenix','America/Los_Angeles','America/Anchorage','Pacific/Honolulu'])]:[]
@@ -1028,7 +1039,7 @@ export function openTeamNextMatch(client:SupabaseClient,owner:string,room:TeamMa
    ${!busy&&pendingLineup?'<button type="button" data-match-lineup-retry>Retry same lineup</button>':''}
    ${!busy&&pendingConfirmation?'<button type="button" data-confirmation-retry>Retry same confirmation</button>':''}
    ${!confirmationReceipt&&!busy&&!draft&&(!lineup||pendingLineup||lineupConflict)&&(!confirmationReview||pendingConfirmation)&&(!publicationReview||pendingLineup)?`<button type="button" class="secondary" data-match-load>${reminderReloadNotice?'Recheck assignments':'Reload match'}</button>`:''}
-   ${!lineup&&!confirmationReview&&!confirmationReceipt?`<button type="button" class="secondary" data-match-close ${busy?'disabled':''}>${draft?'Back to match':remindedRevision?'Back to updates':'Close'}</button>`:''}`
+   ${!lineup&&!confirmationReview&&!confirmationReceipt?`<button type="button" class="secondary" data-match-close ${busy?'disabled':''}>${draft?'Back to match':remindedRevision||shortageId?'Back to updates':'Close'}</button>`:''}`
   const alerts=dialog.querySelector<HTMLDetailsElement>('[data-auto-alerts]')
   if(alerts&&schedule?.revision)connectMatchAlerts(alerts,client,owner,room,schedule.revision,()=>active()&&!needsRecheck&&!busy)
   const builder=dialog.querySelector<HTMLButtonElement>('[data-build-courts]')
@@ -1521,7 +1532,8 @@ export function openTeamNextMatch(client:SupabaseClient,owner:string,room:TeamMa
      if(sent)button.textContent='Reminder sent'
      button.focus({preventScroll:true})
     },undefined,undefined,true)
-   })
+   },undefined,edit=>watchRequest(client,owner,()=>active()&&sharedHost.isConnected,room,edit),jumpToGap)
+  if(sharedHost&&schedule)jumpToGap=undefined
   const seasonHost=dialog.querySelector<HTMLElement>('[data-season-host]')
   if(seasonHost&&season&&schedule){
    mountSeason(seasonHost,season,schedule.nextMatch,localZone,active,match=>{

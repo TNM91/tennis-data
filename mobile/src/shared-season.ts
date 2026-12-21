@@ -1,13 +1,13 @@
 import {seasonOverview,seasonSummary,coverage,type seasonTarget} from './season-outlook'
 import {CapacitorHttp} from '@capacitor/core'
 import type {SupabaseClient} from '@supabase/supabase-js'
-import {seasonRows,type SeasonChange,type SeasonRow} from '../../lib/team-season-contract'
+import {seasonRows,validLineupWatch,type LineupWatch,type SeasonChange,type SeasonRow} from '../../lib/team-season-contract'
 import {teamReplyLabels,type TeamMatchChoice} from '../../lib/team-match-replies-contract'
 import {firstPartyTeamRooms,matchesTeamReleaseScope} from './first-party-team-transport'
 import type {TeamMatchRoom} from './team-room-data'
 import {seasonRowHtml} from './season-drafts'
 
-export async function seasonRequest(client:SupabaseClient,owner:string,active:()=>boolean,room:TeamMatchRoom,change:SeasonChange){
+async function postSeason(client:SupabaseClient,owner:string,active:()=>boolean,room:TeamMatchRoom,action:'team_season'|'lineup_watch',change:SeasonChange|LineupWatch|null){
  const own=async()=>{
   const {data,error}=await client.auth.getSession()
   if(error||!active()||data.session?.user.id!==owner)throw Error('Sign in again.')
@@ -16,13 +16,36 @@ export async function seasonRequest(client:SupabaseClient,owner:string,active:()
  const token=await own()
  const {teamName,leagueName,flight}=room
  const r=await CapacitorHttp.post({url:firstPartyTeamRooms,headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},
-  data:{action:'team_season',roomId:room.id,teamName,leagueName,flight,change},responseType:'json',disableRedirects:true,connectTimeout:12000,readTimeout:15000})
+  data:{action,roomId:room.id,teamName,leagueName,flight,change},responseType:'json',disableRedirects:true,connectTimeout:12000,readTimeout:15000})
  await own()
  if(r.status===409)throw Error('Schedule changed. Refresh before trying again.')
  if(r.status===400)throw Error('Check the dates. Only upcoming matches can be shared.')
  if(r.status!==200||!matchesTeamReleaseScope(r.data,owner)||r.data?.ok!==true||r.data.roomId!==room.id)throw Error('Could not verify the schedule. Refresh to check.')
- return seasonRows(r.data.rows)
+ return r.data
 }
+export async function seasonRequest(client:SupabaseClient,owner:string,active:()=>boolean,room:TeamMatchRoom,change:SeasonChange){
+ return seasonRows((await postSeason(client,owner,active,room,'team_season',change)).rows)
+}
+export async function watchRequest(client:SupabaseClient,owner:string,active:()=>boolean,room:TeamMatchRoom,edit:LineupWatch|null){
+ const {watch}=await postSeason(client,owner,active,room,'lineup_watch',edit)
+ if(!validLineupWatch(watch,true))throw Error('Alert settings unavailable')
+ return watch
+}
+
+function alertPanel(plan:LineupWatch|undefined,target:number,message:string,open:boolean,draftHours?:number){
+ if(!plan)return '<p role="status">Couldn’t check shortage alerts. Reopen Team season to retry.</p>'
+ const summary=plan.hours?`On · ${plan.hours}h · ${plan.needed} players`:'Off'
+ return `<details class="lineup-watch" ${open?'open':''}>
+  <summary>Shortage alerts <span>${summary}</span></summary>
+  <p>Get one private alert in Updates per timed match. Your teammates won’t be notified.</p>
+  <label>Notify me<select data-watch-hours>${[0,72,48,24].map(h=>`<option value="${h}" ${h===(draftHours??plan.hours)?'selected':''}>${h?h+' hours before':'Off'}</option>`).join('')}</select></label>
+  <p>${target?`Alert below ${target} “In” ${target===1?'reply':'replies'}.`:'Choose players per match above.'}</p>
+  <button type="button" class="secondary" data-watch-save>Save alerts</button>
+  <p role="status" data-watch-status>${message}</p>
+ </details>`
+}
+
+
 
 export function seasonChoices(choice:TeamMatchChoice|null){
  return `<div role="group" aria-label="Your availability" class="season-choices">${(['in','maybe','out'] as const).map(c=>
@@ -31,15 +54,17 @@ export function seasonChoices(choice:TeamMatchChoice|null){
 
 export function mountSharedSeason(host:HTMLElement,captain:boolean,revision:string|null,live:boolean,preference:ReturnType<typeof seasonTarget>,
  send:(change:SeasonChange)=>Promise<SeasonRow[]>,updated:(activated:boolean)=>void,
- remind?:(row:SeasonRow,button:HTMLButtonElement)=>void,targetId?:string){
+ remind?:(row:SeasonRow,button:HTMLButtonElement)=>void,targetId?:string,
+ settings?:(edit:LineupWatch|null)=>Promise<LineupWatch>,jumpTo?:string){
  const desk=host.querySelector('details')!,body=host.querySelector<HTMLElement>('[data-season-list]')!,status=host.querySelector('p')!
- let pending=false
+ let pending=false,plan:LineupWatch|undefined,watchMessage='',editingWatch=false,draftHours:number|undefined
  let rows:SeasonRow[]=[],filter=false,opened='',target=preference.count,fromLineup=preference.fromLineup
  const render=()=>{
-  const overview=captain&&rows.length>0&&rows.every(row=>row.counts!==null)
+  const overview=captain&&rows.every(row=>row.counts!==null)
   const gap=(row:SeasonRow)=>!!row.counts&&coverage(row.counts,target).short>0
   if(!overview||!rows.some(gap))filter=false
-  body.innerHTML=(overview?seasonOverview(rows,target,filter,fromLineup):'')+rows.map((row,index)=>{
+  body.innerHTML=(overview?seasonOverview(rows,target,filter,fromLineup):'')+
+   (captain&&settings?alertPanel(plan,target,watchMessage,editingWatch,draftHours):'')+rows.map((row,index)=>{
    const {id,match,choice}=row
    const open=!overview||id===opened
    return `<article ${filter&&!gap(row)?'hidden':''}>
@@ -53,9 +78,36 @@ export function mountSharedSeason(host:HTMLElement,captain:boolean,revision:stri
     </div>`:''}
    </article>`
   }).join('')
+  const save=body.querySelector<HTMLButtonElement>('[data-watch-save]')
+  const hours=body.querySelector<HTMLSelectElement>('[data-watch-hours]')
+  const feedback=body.querySelector<HTMLElement>('[data-watch-status]')
+  if(hours&&feedback)hours.onchange=()=>{
+   draftHours=Number(hours.value);editingWatch=true;watchMessage='';feedback.textContent=''
+  }
+  if(save&&hours&&feedback&&settings)save.onclick=async()=>{
+   if(!plan||pending)return
+   if(!target&&!plan.needed){feedback.textContent='Choose players per match first.';return}
+   pending=true
+   body.querySelectorAll<HTMLButtonElement|HTMLSelectElement>('button,select').forEach(b=>b.disabled=true)
+   feedback.textContent='Saving…'
+   try{
+    const saved=await settings({hours:Number(hours.value),needed:target||plan.needed,stamp:plan.stamp})
+    if(!host.isConnected)return
+    plan=saved;draftHours=undefined
+    watchMessage=saved.hours?'Alerts saved.':'Shortage alerts are off.'
+    editingWatch=true
+    render()
+    body.querySelector<HTMLElement>('[data-watch-save]')?.focus({preventScroll:true})
+   }catch{
+    feedback.textContent='Couldn’t confirm settings. Reopen Team season to check.'
+    body.querySelectorAll<HTMLButtonElement|HTMLSelectElement>('button,select').forEach(b=>b.disabled=false)
+   }finally{pending=false}
+  }
   const select=body.querySelector<HTMLSelectElement>('[data-player-target]')
   if(select)select.onchange=()=>{
    target=Number(select.value);fromLineup=false
+   editingWatch=!!plan?.hours||!!body.querySelector('.lineup-watch[open]')
+   watchMessage=plan?.hours&&plan.needed!==target?'Save alert settings to use the new number.':''
    status.textContent=preference.save(target)?'Saved for this team on this device.':'Used for this view only.'
    render();body.querySelector<HTMLElement>('[data-player-target]')?.focus({preventScroll:true})
   }
@@ -97,20 +149,33 @@ export function mountSharedSeason(host:HTMLElement,captain:boolean,revision:stri
   status.textContent=change.kind==='list'?'Checking season…':'Saving…'
   body.querySelectorAll<HTMLButtonElement|HTMLSelectElement>('button,select').forEach(b=>b.disabled=true)
   try{
-   rows=await send(change)
+   if(change.kind==='list'&&captain&&settings){
+    ;[rows,plan]=await Promise.all([send(change),settings(null).catch(()=>undefined)])
+    watchMessage='';editingWatch=false;draftHours=undefined
+    if(plan?.hours){target=plan.needed;fromLineup=false}
+   }else rows=await send(change)
    if(targetId)rows=rows.filter(row=>row.id===targetId)
    if(!host.isConnected)return
    if(change.kind!=='list')updated(change.kind==='activate')
    if(change.kind==='activate')return
    status.textContent=!rows.length?(targetId?'This date has changed or is no longer available.':'No upcoming season dates.'):change.kind==='reply'?'Availability saved.':change.kind==='cancel'?'Match removed from team calendars.':captain?'':'Choose your availability for each date.'
    if(change.kind==='cancel')opened=''
+   if(jumpTo){
+    opened=jumpTo
+    if(!rows.some(row=>row.id===opened))status.textContent='This match is no longer on the season schedule.'
+   }
    if(change.kind==='reply'&&filter&&!rows.some(r=>r.id===change.id&&r.counts&&coverage(r.counts,target).short))filter=false
    render()
+   if(jumpTo){
+    jumpTo=undefined
+    const heading=body.querySelector<HTMLElement>('[data-date-toggle][aria-expanded=true]')??status
+    heading.focus({preventScroll:true});heading.scrollIntoView({block:'start'})
+   }
    if(change.kind==='reply')body.querySelectorAll('article')[rows.findIndex(r=>r.id===change.id)]?.querySelector<HTMLButtonElement>('[data-season-choice][aria-pressed=true]')?.focus({preventScroll:true})
   }catch{
    status.textContent='Could not confirm this schedule. Close and reopen Team season to refresh.'
   }finally{pending=false}
  }
- if(targetId)desk.open=true
+ if(targetId||jumpTo)desk.open=true
  desk.ontoggle=()=>{if(desk.open)void load({kind:'list'})}
 }

@@ -242,6 +242,7 @@ const privateRsvpPath=practiceRsvpPath('44444444-4444-4444-8444-444444444444')
 let privateLogoUrl=''
 const linkedSchedule=new URL(location.href).searchParams.get('team-schedule')
 const seasonPreview=new URL(location.href).searchParams.has('season-preview')
+let lineupWatch={needed:0,hours:0,stamp:null as string|null}
 let seasonTestRows:{id:string;match:Record<string,string>;choice:string|null;counts:number[]}[]=[]
 if(new URL(location.href).searchParams.has('season-reminder'))seasonTestRows=['Topspin Club','Net Rush'].map((opponent,i)=>({
  id:crypto.randomUUID(),choice:null,counts:[2,1,0],match:{opponent,date:i?'2027-03-09':'2027-03-02',facility:'Court 3',timeZone:'America/Chicago',time:'18:00'}
@@ -1033,6 +1034,21 @@ window.fetch=async(input,init)=>{
     }
     return Response.json({...base,roomId:chatRoomId,fixtureId:fixture.fixtureId,score:{...fixture.score,
      ...(Array.isArray(action.courtPlayerIds)?{courtPlayerIds:action.courtPlayerIds}:{})}})
+   }
+   if(seasonPreview&&action.action==='lineup_watch'){
+    if(!manualScheduleFixture.captain||owner!==navigationOwner)return Response.json({ok:false},{status:403})
+    if(action.change){
+     lineupWatch={...action.change,stamp:crypto.randomUUID()}
+     if(new URL(location.href).searchParams.has('promote-gap'))Object.assign(manualScheduleFixture,{
+      revision:seasonTestRows[1].id,nextMatch:seasonTestRows[1].match,
+      reply:{id:crypto.randomUUID(),choice:'in'},
+     })
+     if(lineupWatch.hours&&seasonTestRows[1])firstPartyUpdatesFixture.matchReminders.push({
+      id:crypto.randomUUID(),recipient_profile_id:owner,notification_type:'schedule',title:'Lineup shortage',body:'Need 6 more',
+      href:'/team-room?'+new URLSearchParams({team:action.teamName,league:action.leagueName,flight:action.flight,shortage:seasonTestRows[1].id}),
+      conversation_id:chatRoomId,schedule_event_id:null,read_at:null,created_at:'2027-03-01T15:00:00Z'})
+    }
+    return Response.json({...base,roomId:chatRoomId,watch:lineupWatch})
    }
    if(seasonPreview&&action.action==='team_season'){
     const change=action.change
