@@ -15916,6 +15916,34 @@ for(const width of [320,375,390])test('My Lab busy day keeps the selected drill 
  await bounded(page)
 })
 
+for(const width of [320,390])test('My Lab recommended drill starts on court at '+width+'px',async({page},info)=>{
+ await useFirstPartyNavigation(page)
+ await page.clock.setFixedTime(new Date('2026-12-15T17:00:00Z'))
+ await page.setViewportSize({width,height:844})
+ await page.goto(origin+'/?unlinked=1&training-inbox-review=1&drill-recommendation=1&practice-completion-review=1'+(width===320?'&large=1':''))
+ await expect(page.locator('#app')).toHaveAttribute('data-state','ready')
+ await page.getByRole('button',{name:'More',exact:true}).click()
+ await page.evaluate(()=>{
+  const fixture=(window as unknown as CalendarPreviewWindow).calendarFixture
+  fixture.personal=[];fixture.competitions=[];fixture.coach=[]
+ })
+ await page.getByRole('button',{name:'My Lab',exact:true}).click()
+ const daily=page.locator('.daily-focus')
+ await expect(daily).toContainText('Serve Target Call')
+ await expect(daily).toContainText('2 practice days this week')
+ await expect(daily.locator('[data-state=logged]')).toHaveCount(2)
+ await expect(daily).toContainText('Ready for pressure')
+ expect(await daily.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true)
+ await daily.evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}))
+ const nav=page.getByRole('navigation',{name:'Main navigation'})
+ expect(await daily.evaluate(el=>el.getBoundingClientRect().bottom)).toBeLessThanOrEqual(await nav.evaluate(el=>el.getBoundingClientRect().top))
+ await daily.screenshot({path:info.outputPath('daily-drill-'+width+'.png'),scale:'css'})
+ await daily.getByRole('button',{name:'Start drill'}).click()
+ const training=page.getByRole('dialog',{name:'Level Up training'})
+ await expect(training.locator('[data-court-pane="rounds"]')).toBeVisible()
+ await expect(training).toContainText('Serve Target Call')
+ await expect(training).toContainText('Add pressure')
+})
 for(const width of [320,390])test('My Lab quick practice checks date and shows a private recap at '+width+'px',async({page},info)=>{
  await useFirstPartyNavigation(page)
  if(width===390)await page.addInitScript(()=>{

@@ -1,3 +1,7 @@
+import {getWeeklyLevelUpPlanWeekStart} from '../../lib/level-up/weekly-plan'
+import {LEVEL_UP_CARDS} from '../../lib/level-up/level-up-cards'
+import {weeklyPracticePick} from './drill-progress'
+import type {TrainingSession} from './level-up-data'
 import {mountMatchPrep} from './match-prep'
 import {scheduleSummary,type ScheduleWarning} from './calendar-planner'
 import {eventCalendarStart} from '../../lib/calendar-date'
@@ -79,7 +83,18 @@ export function dailyActivities(day:CalendarOccurrence[]){
   .map(event=>({event,start:stamp(event)})).sort((a,b)=>a.start-b.start).map(row=>row.event)
 }
 
-export function mountDailyFocus(host:HTMLElement,owner:string,active:()=>boolean,drill:(button:HTMLButtonElement,id:string)=>void){
+export function todayTraining(owner:string,history:TrainingSession[],now:Date){
+ const start=getWeeklyLevelUpPlanWeekStart(now)
+ const dates=new Set(history.filter(row=>row.playerUserId===owner&&Date.parse(row.completedAt)<=now.getTime())
+  .map(row=>localCalendarDate(new Date(row.completedAt))).filter(day=>day>=start))
+ const pick=weeklyPracticePick(owner,history,now)
+ const card=pick&&LEVEL_UP_CARDS.find(c=>c.id===pick.id)
+ const drill=card&&pick?{id:card.id,title:card.title,pressure:pick.version==='pressure',cue:pick.target,reason:pick.reason,evidence:pick.evidence}:null
+ return {start,dates,drill,today:localCalendarDate(now)}
+}
+
+export function mountDailyFocus(host:HTMLElement,owner:string,active:()=>boolean,drill:(button:HTMLButtonElement,id:string,quick?:{pressure:boolean})=>void){
+ let training:ReturnType<typeof todayTraining>|undefined
  let openMatch:((button:HTMLButtonElement,event:CalendarOccurrence)=>void)|undefined
  let warnings=new Map<string,ScheduleWarning>()
  let rows:readonly Card[]=[],ready=false,events:CalendarOccurrence[]=[],selected=''
@@ -90,6 +105,7 @@ export function mountDailyFocus(host:HTMLElement,owner:string,active:()=>boolean
  <div class="daily-actions"><button type="button" class="secondary" hidden>View match</button><button type="button" class="secondary"></button></div>
  <aside class="daily-warning" hidden><b></b><div></div><button type="button" class="secondary">Review event</button></aside>
  <details class="match-prep" hidden></details>
+ <div class="daily-week" hidden><div></div><div class="week-track"></div></div>
  <div data-daily-notice role="status"></div>`
  const prep=mountMatchPrep(host.querySelector<HTMLDetailsElement>('.match-prep')!,owner,active)
  const controls=host.querySelector<HTMLElement>('.daily-switch')!
@@ -131,30 +147,44 @@ export function mountDailyFocus(host:HTMLElement,owner:string,active:()=>boolean
    const target=localStorage.getItem('tiq:active-days:'+owner+':'+today.slice(0,8)+'01')
    if(target&&/^(?:[1-9]|[12][0-9]|3[01])$/.test(target))goal='Goal · '+target+' active day'+(target==='1'?'':'s')
   }catch{/* Device preferences are optional. */}
-  const headline=match?'Match day':planned?'Planned drill':pick.label
-  const cue=planned?planned.target:pick.cue
-  const id=planned?planned.cardId:pick.cardId
+  const stats=training?.today===today?training:undefined
+  const suggested=!item&&pick.label!=='Your last takeaway'?stats?.drill:undefined
+  const headline=match?'Match day':planned?'Planned drill':suggested?"Today's drill":pick.label
+  const cue=planned?planned.target:suggested?.cue??pick.cue
+  const id=planned?planned.cardId:suggested?.id??pick.cardId
   host.dataset.mode=match?'match':planned?'planned':'training'
   host.querySelector('small')!.textContent=headline
   const title=host.querySelector('strong')!
-  title.textContent=match?.title||(planned?practice?.title:'')||''
+  title.textContent=match?.title||(planned?practice?.title:suggested?.title)||''
   title.hidden=!title.textContent
   const context=host.querySelector('span')!
-  context.textContent=item?highlightDateDetails(item,new Date()):goal
+  context.textContent=item?highlightDateDetails(item,new Date()):suggested?suggested.reason+' · '+suggested.evidence:goal
   context.hidden=!context.textContent
   host.querySelector('p')!.textContent=cue
   prep(match)
   view.hidden=!match
   view.onclick=()=>{if(active()&&view.isConnected&&match)openMatch?.(view,match)}
-  button.textContent=match?'Warm up':planned?'Start planned drill':'Open drill'
+  const progress=host.querySelector<HTMLElement>('.daily-week')!
+  progress.hidden=!stats||!!item||(!stats.dates.size&&!suggested)
+  if(stats&&!progress.hidden){
+   progress.firstElementChild!.textContent=stats.dates.size+(stats.dates.size===1?' practice day':' practice days')+' this week'
+   progress.lastElementChild!.innerHTML=Array.from({length:7},(_,index)=>{
+    const day=shiftCalendarDay(stats.start,index)
+    const logged=stats.dates.has(day)
+    const label=new Date(day+'T12:00:00Z').toLocaleDateString('en-US',{weekday:'long',day:'numeric',month:'short',timeZone:'UTC'})
+    return `<span role="img" data-state="${logged?'logged':'open'}" ${day===today?'aria-current="date"':''} aria-label="${label}${logged?' · Practice logged':''}">${'MTWTFSS'[index]}<b>${Number(day.slice(-2))}</b></span>`
+   }).join('')
+  }
+  button.textContent=match?'Warm up':planned?'Start planned drill':suggested?'Start drill':'Open drill'
   button.onclick=()=>{
    if(!active()||!button.isConnected)return
    if(planned&&practice)openMatch?.(button,practice)
-   else drill(button,id)
+   else drill(button,id,suggested?{pressure:suggested.pressure}:undefined)
   }
   host.hidden=false
  }
  return {
+  training:(summary:ReturnType<typeof todayTraining>|undefined)=>{training=summary;paint()},
   scores:(cards:readonly Card[])=>{rows=cards;paint()},
   schedule:(day:CalendarOccurrence[],open:(button:HTMLButtonElement,event:CalendarOccurrence)=>void)=>{
    openMatch=open

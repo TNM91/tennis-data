@@ -1,3 +1,4 @@
+import {todayTraining} from '../../mobile/src/daily-focus'
 import {weekTarget} from '../../mobile/src/week-dates'
 import {practiceGoals,recordPracticeGoal} from '../../mobile/src/practice-goal'
 import {monthlyGoal,clearMonthlyGoal,goalDrill} from '../../mobile/src/monthly-goal'
@@ -204,6 +205,14 @@ it('paces distinct practice days around bookings and stops at the month boundary
  expect(plan?.week.filter(d=>d.status==='outside')).toHaveLength(3)
  expect(weeklyPace({...goal,target:4})?.short).toBe(true)
  expect(weeklyPace({...goal,target:1,earned:true})?.suggestions).toEqual([])
+})
+it('counts distinct practice days for this player and week through now',()=>{
+ const now=new Date(2026,10,18,12)
+ const practice=(day:number,id:string,playerUserId='owner')=>row(id,'control',['8','8','8'],{playerUserId,completedAt:new Date(2026,10,day,10).toISOString()})
+ const summary=todayTraining('owner',[practice(15,'old'),practice(16,'a'),practice(16,'b'),practice(17,'other','visitor'),practice(18,'today'),practice(19,'future')],now)
+ expect([...summary.dates]).toEqual(['2026-11-16','2026-11-18'])
+ expect(summary.drill).toMatchObject({pressure:true,id:card.id})
+ expect(todayTraining('owner',[practice(17,'other','visitor')],now).drill).toBeNull()
 })
 it('spaces TiQ and drill dates without a monthly goal and skips busy days and logged sessions',()=>{
  const focus=starterResult({serve:2,return:2,rally:2,movement:2,net:0,points:2}).focus

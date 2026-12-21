@@ -1,4 +1,4 @@
-import {mountDailyFocus,readTakeaway} from './daily-focus'
+import {mountDailyFocus,readTakeaway,todayTraining} from './daily-focus'
 import {openCalendar,type CalendarStart} from './calendar-view'
 import {openCoachLessons} from './coach-lesson-view'
 import {openUpdates} from './updates-view'
@@ -59,7 +59,7 @@ import {openLeagueDraft} from './league-draft-view'
 import {openTournamentDraft} from './tournament-draft'
 import {createCalendarHighlights} from './lab-calendar'
 import {CALENDAR_WEEKLY_REP_CHANGED,type CalendarWeeklyRepChange} from './calendar-weekly-reps'
-import {personalCalendarOccurrence,type CalendarPractice,type CalendarOccurrence} from './calendar-data'
+import {localCalendarDate,personalCalendarOccurrence,type CalendarPractice,type CalendarOccurrence} from './calendar-data'
 import {scheduledPracticeContext} from './scheduled-practice-context'
 import {openCourtInvite} from './explore-court-invite'
 import {createCoachNextAssignment} from './coach-next-assignment'
@@ -175,6 +175,12 @@ window.addEventListener(CALENDAR_WEEKLY_REP_CHANGED,event=>{
 })
 const coachNextAssignment=createCoachNextAssignment(client,()=>session?.user.id)
 let revision = 0
+let recentTraining:{owner:string;loaded:number;summary:ReturnType<typeof todayTraining>}|undefined
+let refreshLabTraining:(()=>void)|undefined
+window.addEventListener('tenaceiq-training-saved',()=>{
+ recentTraining=undefined
+ refreshLabTraining?.()
+})
 let labTeamReturnVersion:number|undefined
 // Passive refreshes must keep inline scorecard work mounted; account changes still clear it.
 const hasOpenLabEdit=()=>labTeamReturnVersion===revision||Boolean(app.querySelector('.starter-tiq-form, [data-personal-editor] > *'))
@@ -951,6 +957,7 @@ async function lab(entry?:'coach'|'trophies'|PlayerLink|{scorecard:CalendarScore
   app.querySelector('[data-open-imports]')?.addEventListener('click',()=>{void launchDataImports(current.user.id,()=>version===revision&&current.user.id===session?.user.id)})
   if(!firstPartyBuild)app.querySelector('[data-league-office]')?.addEventListener('click',()=>{if(leagueOffice?.isOpen()||training?.isOpen()||goals?.isOpen())return;leagueOffice=openLeagueOffice(client,current.user.id,()=>version===revision&&current.user.id===session?.user.id)})
   bindLabActions()
+  refreshLabTraining=undefined
   let dailyFocus:ReturnType<typeof mountDailyFocus>|undefined
   const calendar=document.createElement('div')
   if(!error){
@@ -979,12 +986,30 @@ async function lab(entry?:'coach'|'trophies'|PlayerLink|{scorecard:CalendarScore
       focus.className='daily-focus'
       focus.hidden=true
       today.append(focus)
-      dailyFocus=mountDailyFocus(focus,current.user.id,active,(button,cardId)=>{
+      dailyFocus=mountDailyFocus(focus,current.user.id,active,(button,cardId,quick)=>{
         if(!active()||connection?.isSaving()||document.querySelector('dialog[open]'))return
         button.focus({preventScroll:true})
-        training=openLevelUp(client,current.user.id,active,'catalog',{cardId,identitySlug:''})
+        training=openLevelUp(client,current.user.id,active,'catalog',{cardId,identitySlug:'',pressure:quick?.pressure,startNow:!!quick})
       })
       calendar.before(today)
+      let generation=0
+      const owner=current.user.id
+      refreshLabTraining=()=>{
+        if(!active()||!focus.isConnected)return
+        const request=++generation
+        const valid=()=>active()&&focus.isConnected&&request===generation
+        if(recentTraining?.owner===owner&&recentTraining.summary.today===localCalendarDate()&&Date.now()-recentTraining.loaded<120000){
+          dailyFocus?.training(recentTraining.summary)
+          return
+        }
+        void loadTrainingHistory(client,owner,valid).then(rows=>{
+          if(!valid())return
+          const summary=todayTraining(owner,rows,new Date())
+          recentTraining={owner,summary,loaded:Date.now()}
+          dailyFocus?.training(summary)
+        }).catch(()=>{if(valid())dailyFocus?.training(undefined)})
+      }
+      refreshLabTraining()
     }
     if(firstPartyBuild){
       const challenge=document.createElement('section')
@@ -1252,7 +1277,7 @@ function clearAccountEntryViews(){
 client.auth.onAuthStateChange((_event, next) => {
   const ownerChanged=next?.user.id!==session?.user.id
   if(ownerChanged){
-    calendarHighlights.clear();coachNextAssignment.clear();linkedLabOwner=undefined;exploreSearch=undefined
+    calendarHighlights.clear();coachNextAssignment.clear();recentTraining=undefined;refreshLabTraining=undefined;linkedLabOwner=undefined;exploreSearch=undefined
     personalMatchForm={}
     teamScoreDrafts=firstPartyBuild&&next?createTeamScoreDraftSession(next.user.id):undefined
     if(!session&&next&&_event==='SIGNED_IN'&&guestExploreResume)guestExploreResume.owner=next.user.id

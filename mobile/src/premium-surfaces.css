@@ -6869,6 +6869,9 @@ body[data-screen=lab] .lab-today .daily-focus[hidden]{display:none}
 .daily-focus strong{display:block;color:#fff;font-size:1.12rem;line-height:1.25;margin:5px 0}
 .daily-focus span,.match-takeaway small,.daily-teams span{font-size:.82rem;color:#b4cee9}
 body .lab-today .daily-focus p{margin:5px 0 0;color:#eef6ff;font-size:.93rem;line-height:1.42}
+.daily-week{border-top:1px solid var(--premium-line);padding-top:10px;font-size:.8125rem;font-weight:700;color:var(--premium-copy)}
+.daily-week .week-track{margin:8px 0 0}
+.daily-week [aria-current=date] b{outline:1px solid var(--premium-ice);outline-offset:1px}
 .daily-actions{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,118px),1fr));gap:8px}
 body .lab-today .daily-actions button.secondary,body .daily-teams button.secondary{margin:0;min-height:44px;width:100%;font-size:.88rem;padding:9px;background:#123566;border:1px solid #5984c4;white-space:normal;border-radius:14px}
 body .lab-today .daily-actions button.secondary:last-child{background:#112b43;border-color:#97bc52;color:var(--premium-lime)}

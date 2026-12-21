@@ -183,7 +183,7 @@ type TrainingStart='catalog'|'progress'|'inbox'
  |{view:'scorecard';matchDate:string|null;doubles:boolean;outcome?:'won'|'lost';results?:MatchFormRow[];takeaway?:string|null}
  |{view:'scheduled-focus';startNow?:boolean;focus:ScorecardPractice;scheduled?:ScheduledPracticeContext;fromCalendar?:boolean;editDate?:()=>void;onClose?:()=>void}
 
-type TrainingLaunch={medalTarget?:MedalTarget;cardId:string;identitySlug:string;pressure?:boolean;onSaved?:()=>void;onClose?:()=>void;starterWarmup?:{onFinish:(title:string,elapsedSeconds:number)=>void};
+type TrainingLaunch={startNow?:boolean;medalTarget?:MedalTarget;cardId:string;identitySlug:string;pressure?:boolean;onSaved?:()=>void;onClose?:()=>void;starterWarmup?:{onFinish:(title:string,elapsedSeconds:number)=>void};
  returnTo?:{context?:'assessment';label:string;target:string;onReturn:(practice:TrainingSession|null)=>void}}
 
 export function openLevelUp(client:SupabaseClient,owner:string,current:()=>boolean,initial:TrainingStart|'recap'='catalog',launch?:TrainingLaunch){
@@ -314,7 +314,10 @@ export function openLevelUp(client:SupabaseClient,owner:string,current:()=>boole
    if(previous?.isConnected)previous.focus({preventScroll:true})
    if(lastCoachWork!==undefined)coachStart?.onClose(lastCoachWork)
    launch?.onClose?.()
-   if(savedDuringVisit)launch?.onSaved?.()
+   if(savedDuringVisit){
+    window.dispatchEvent(new Event('tenaceiq-training-saved'))
+    launch?.onSaved?.()
+   }
    scheduledStart?.onClose?.()
   }
  }
@@ -1698,7 +1701,8 @@ export function openLevelUp(client:SupabaseClient,owner:string,current:()=>boole
    clock.reset();clock.start();rest.setDuration(currentRestGuidance()?.seconds??60);notice='';render();focus()
    if(!historyComplete)void readHistory()
   }
- let quickPending=Boolean(scheduledStart?.startNow&&scheduledContext&&selected)
+ const quickId=scheduledStart?.startNow&&scheduledContext?scheduledFocus?.cardId:launch?.startNow?launch.cardId:undefined
+ let quickPending=Boolean(quickId&&selected)
  const readAccess=async()=>{
   if(accessBusy||!active())return
   accessBusy=true;accessError=false
@@ -1722,7 +1726,7 @@ export function openLevelUp(client:SupabaseClient,owner:string,current:()=>boole
   }finally{
    if(active()){
     accessBusy=false
-    const startNow=quickPending&&allowed===true&&phase==='card'&&selected?.id===scheduledFocus?.cardId&&
+    const startNow=quickPending&&allowed===true&&phase==='card'&&selected?.id===quickId&&
      !document.hidden&&dialog.open&&!practiceCalendar?.isOpen()&&!practiceDirections?.isOpen()
     quickPending=false
     if(startNow)beginPractice(true)
