@@ -16,6 +16,8 @@ import {loadCalendarSources} from './calendar-practices-data'
 import {createCalendarFinder} from './calendar-finder'
 import {CALENDAR_WEEKLY_REP_CHANGED,notifyCalendarWeeklyRepChange,readCalendarWeeklyReps,saveCalendarWeeklyRep,type CalendarWeeklyRep,type CalendarWeeklyRepChange} from './calendar-weekly-reps'
 import {openPlayerPractices} from './player-practices-view'
+import {seasonChoices,seasonRequest} from './shared-season'
+import {isTeamMatchChoice} from '../../lib/team-match-replies-contract'
 import {nextMatchTime,openTeamNextMatch} from './team-next-match-view'
 import {teamNextMatchRequest} from './team-room-data'
 import {openCompetitions} from './competitions-view'
@@ -152,6 +154,7 @@ export function openCalendar(client:SupabaseClient,owner:string,current:()=>bool
  const visible=(events=matchingEvents())=>day?events.filter(event=>event.date===day):events
  const selectedMatch=()=>selected?.source==='competition'?calendar?.competitions.find(match=>match.id===selected?.id):undefined
  const selectedPersonal=()=>selected?.source==='personal'?calendar?.personal.find(item=>item.id===selected?.id):undefined
+ const selectedSeason=()=>selected?.key.startsWith('season-match:')?calendar?.seasonMatches?.find(item=>item.revision===selected?.id):undefined
  const selectedTeamMatch=()=>selected?.source==='team'&&selected.kind==='match'?calendar?.teamMatches?.find(match=>match.roomId===selected?.id):undefined
  const scheduledMatch=()=>{
   const match=selectedMatch()
@@ -171,7 +174,7 @@ export function openCalendar(client:SupabaseClient,owner:string,current:()=>bool
  }
  const exportableMatch=()=>selected?.time&&(scheduledMatch()||exportableHit())?selected:null
  const venueHref=()=>{
-  const team=selectedTeamMatch()
+  const team=selectedSeason()??selectedTeamMatch()
   if(team)return calendarMatchVenueHref({location:team.match.facility})
   const match=scheduledMatch()
   return match&&match.date>=localCalendarDate()?calendarMatchVenueHref(match):''
@@ -778,6 +781,12 @@ export function openCalendar(client:SupabaseClient,owner:string,current:()=>bool
   if(panel==='delete'&&selected)return `<section class="cal-panel cal-event-panel"><h2 tabindex="-1">Delete ${selected.recurring?'repeating series':'personal event'}?</h2>${details(selected,'All day')}<p>${selected.recurring?'Every occurrence from this personal series will be removed.':'This removes this personal event from your saved calendar.'}</p><button data-cal-delete ${busy?'disabled':''}>Delete ${selected.recurring?'whole series':'event'}</button><button class="secondary" data-cal-agenda ${busy?'disabled':''}>Keep event</button></section>`
   if(panel==='respond'&&selected?.source==='team'){
    const team=selectedTeamMatch()
+   const future=selectedSeason()
+   if(future)return `<section class="cal-panel cal-event-panel"><h2 tabindex="-1">Season match</h2>
+    ${details(selected,'Time to be confirmed',Boolean(venueHref()),nextMatchTime(future.match))}
+    <p>Your availability · ${html(selected.readiness)}</p>${busy?'':seasonChoices(future.choice)}
+    ${openTeamChat?'<button type="button" class="secondary" data-cal-team-chat>Team chat</button>':''}
+    <button type="button" class="secondary" data-cal-agenda ${busy?'disabled':''}>Back to calendar</button></section>`
    if(team)return `<section class="cal-panel cal-event-panel"><h2 tabindex="-1">Team match</h2>${details(selected,'Time to be confirmed',Boolean(venueHref()),nextMatchTime(team.match))}<button type="button" data-cal-team-match ${busy?'disabled':''}>Open match & availability</button><button type="button" class="secondary" data-cal-lineup ${busy?'disabled':''}>View lineup &amp; court</button>${openTeamChat?'<button type="button" class="secondary" data-cal-team-chat>Team chat</button>':''}<button class="secondary" data-cal-agenda ${busy?'disabled':''}>Back to calendar</button></section>`
    const closed=selected.teamStatus==='cancelled'||selected.teamStatus==='completed'
    const teamPractice=calendar?.practices?.find(row=>row.id===selected?.id)
@@ -1089,8 +1098,21 @@ export function openCalendar(client:SupabaseClient,owner:string,current:()=>bool
   }
   on('[data-cal-practice]',()=>showPractice(false))
   on('[data-review-out]',()=>showPractice(true))
+  on('[data-season-choice]',async button=>{
+   const future=selectedSeason(),choice=button.dataset.seasonChoice
+   if(!future||busy||!selected||!isTeamMatchChoice(choice))return
+   const context=focusFromEvent(selected.key)
+   busy=true;notice='Saving availability…';render()
+   let message='Availability saved.'
+   try{
+    await seasonRequest(client,owner,active,{...future.scope,id:future.roomId,manualFixture:true},{kind:'reply',id:future.revision,choice})
+   }catch{message='Could not confirm availability. Check the latest team schedule.'}
+   if(!active())return
+   panel='agenda';selected=null;busy=false
+   await refresh({...context,message})
+  })
   on('[data-cal-team-chat]',()=>{
-   const team=selectedTeamMatch()
+   const team=selectedSeason()??selectedTeamMatch()
    if(team&&openTeamChat){dispose();openTeamChat(team.scope)}
   })
   on('[data-cal-suggest],[data-cal-available]',b=>{
@@ -1314,7 +1336,8 @@ export function openCalendar(client:SupabaseClient,owner:string,current:()=>bool
    const url=venueHref()
    if(!url||button.disabled)return
    const message=dialog.querySelector<HTMLElement>('.cal-venue-status')!
-   const team=selectedTeamMatch()
+   const future=selectedSeason()
+   const team=future??selectedTeamMatch()
    const matchButton=team&&dialog.querySelector<HTMLButtonElement>('[data-cal-team-match]')
    const stillOpen=()=>active()&&button.isConnected
    let checkingVenue=Boolean(team)
@@ -1323,10 +1346,12 @@ export function openCalendar(client:SupabaseClient,owner:string,current:()=>bool
    try{
     if(team){
      message.textContent='Checking the latest venue…'
-     const latest=await teamNextMatchRequest(client,owner,stillOpen,{...team.scope,id:team.roomId,manualFixture:true})
+     const room={...team.scope,id:team.roomId,manualFixture:true}
+     const latest=future?{revision:future.revision,nextMatch:(await seasonRequest(client,owner,stillOpen,room,{kind:'list'})).find(m=>m.id===future.revision)?.match}
+      :await teamNextMatchRequest(client,owner,stillOpen,room)
      if(!stillOpen())return
      if(latest.revision!==team.revision||latest.nextMatch?.facility!==team.match.facility){
-      const context=focusFromEvent('team-match:'+team.roomId)
+      const context=focusFromEvent(future?'season-match:'+future.revision:'team-match:'+team.roomId)
       panel='agenda';selected=null
       await refresh({...context,message:'The team schedule changed. Open the match to check the latest venue.'})
       return

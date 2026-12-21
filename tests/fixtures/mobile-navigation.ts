@@ -241,6 +241,8 @@ let privateReply:PlayerPractice['mine']['response']='unanswered',privateReplyNot
 const privateRsvpPath=practiceRsvpPath('44444444-4444-4444-8444-444444444444')
 let privateLogoUrl=''
 const linkedSchedule=new URL(location.href).searchParams.get('team-schedule')
+const seasonPreview=new URL(location.href).searchParams.has('season-preview')
+let seasonTestRows:{id:string;match:Record<string,string>;choice:string|null;counts:number[]}[]=[]
 const manualScheduleFixture={enabled:new URL(location.href).searchParams.has('manual-team-schedule'),captain:true,
  matchReads:{schedule:0,replies:0},holdNextMatch:false,releaseNextMatch:null as (()=>void)|null,
  revision:null as string|null,nextMatch:null as Record<string,unknown>|null,loseNextSave:true,writes:[] as string[],
@@ -1018,6 +1020,17 @@ window.fetch=async(input,init)=>{
     return Response.json({...base,roomId:chatRoomId,fixtureId:fixture.fixtureId,score:{...fixture.score,
      ...(Array.isArray(action.courtPlayerIds)?{courtPlayerIds:action.courtPlayerIds}:{})}})
    }
+   if(seasonPreview&&action.action==='team_season'){
+    const change=action.change
+    if(change.kind==='publish')seasonTestRows=change.matches.map((match:Record<string,string>)=>({match,id:crypto.randomUUID(),choice:null,counts:[0,0,0]}))
+    if(change.kind==='reply'){
+     const row=seasonTestRows.find(s=>s.id===change.id)!
+     row.choice=change.choice
+     row.counts=['in','maybe','out'].map(c=>Number(c===row.choice))
+    }
+    if(change.kind==='cancel')seasonTestRows=seasonTestRows.filter(s=>s.id!==change.id)
+    return Response.json({...base,roomId:chatRoomId,rows:seasonTestRows})
+   }
    if(action.action==='create_private_team'){
     if(!privateTeamFlow||owner!==navigationOwner)return Response.json({ok:false},{status:403})
     firstPartyTeamFixture.requests.push('create:'+action.id)
@@ -1253,6 +1266,10 @@ window.fetch=async(input,init)=>{
   const teamMatches=include&&enabled&&revision&&match?[{roomId:chatRoomId,revision,match,scope:chatTeam}]:undefined
   const response=await calendarPreview(init?.method||'GET',url,init?.body,teamMatches,init?.headers)
   const hit=playerChatFixture.confirmedHit??playerChatFixture.hit,from=url.searchParams.get('from'),to=url.searchParams.get('to')
+  if(response.ok&&from&&to&&seasonPreview&&new Headers(init?.headers).get('X-TenAceIQ-Team-Season')==='1'){
+   return Response.json({...await response.json(),seasonMatches:seasonTestRows.filter(s=>s.match.date>=from&&s.match.date<=to)
+    .map(s=>({roomId:chatRoomId,revision:s.id,match:s.match,choice:s.choice,scope:chatTeam}))})
+  }
   if(response.ok&&from&&to&&url.pathname==='/api/mobile/first-party/calendar'&&new Headers(init?.headers).get(privatePracticesHeader)==='1'&&new URL(location.href).searchParams.has('private-calendar-invite')){
    const f=calendarTeamFixture
    return Response.json({...await response.json(),practices:f.deny?[]:f.items.slice(0,1).filter(p=>p.date>=from&&p.date<=to)})

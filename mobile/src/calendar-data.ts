@@ -2,7 +2,7 @@ import {privatePracticesHeader,practicesWarning,readCalendarPractices} from '../
 import type {SupabaseClient} from '@supabase/supabase-js'
 import {practiceCompletionHeader,readPracticeCompletionSummary,type PracticeCompletionSummary} from '../../lib/practice-completion-contract'
 import {CapacitorHttp,type HttpOptions,type HttpResponse} from '@capacitor/core'
-import {calendarObject as obj,calendarText as text,calendarId as id,calendarDate as date,calendarRevision as revision,calendarRange,calendarDraft,readCalendarCompetitionView,readCalendarTeamMatches,calendarTeamMatchesHeader,TEAM_MATCH_DATES_UNAVAILABLE,CHAT_HIT_DATES_UNAVAILABLE,type CalendarRange,type NativeCalendar,type CalendarIntent} from '../../lib/native-calendar-contract'
+import {calendarObject as obj,calendarText as text,calendarId as id,calendarDate as date,calendarRevision as revision,calendarRange,calendarDraft,readCalendarCompetitionView,readCalendarTeamMatches,readSeasonMatches,seasonHeader,calendarTeamMatchesHeader,TEAM_MATCH_DATES_UNAVAILABLE,CHAT_HIT_DATES_UNAVAILABLE,type CalendarRange,type NativeCalendar,type CalendarIntent} from '../../lib/native-calendar-contract'
 import type {PlayerCalendarItem} from '../../lib/player-calendar-items'
 import type {PlayerCompetitionScheduleEvent} from '../../lib/player-competition-schedule'
 import {buildTennisCalendarFeed} from '../../lib/tiq-league-schedule-calendar'
@@ -47,6 +47,11 @@ export function readCalendar(value:unknown,owner:string,range:CalendarRange):Nat
  const coach=unique(r.coach.map(raw=>{const e=obj(raw);if(!['lesson','reminder'].includes(String(e.kind)))throw Error();return {id:id(e.id),title:text(e.title,2000),date:date(e.date),time:time(e.time),location:text(e.location,2000),detail:text(e.detail,8000),kind:e.kind as 'lesson'|'reminder'}}))
  if([...competitions,...coach].some(e=>e.date<range.from||e.date>range.to))throw Error('Calendar range changed.')
  const warnings=r.warnings.map(w=>text(w,300))
+ let seasonMatches:NativeCalendar['seasonMatches']
+ if(firstPartyBuild&&r.seasonMatches!==undefined){
+  try{seasonMatches=readSeasonMatches(r.seasonMatches,range)}
+  catch{warnings.push(TEAM_MATCH_DATES_UNAVAILABLE)}
+ }
  let teamMatches:NativeCalendar['teamMatches']
  if(firstPartyBuild&&r.teamMatches!==undefined){
   try{teamMatches=readCalendarTeamMatches(r.teamMatches,range)}
@@ -65,7 +70,7 @@ export function readCalendar(value:unknown,owner:string,range:CalendarRange):Nat
    practices=parsed
   }catch{warnings.push(practicesWarning)}
  }
- return {owner,range,personal,competitions,coach,warnings,...(practices?{practices}:{}),...(warnings.includes(practicesWarning)?{practicesUnavailable:true}:{}),...(teamMatches?{teamMatches}:{}),...(chatHits?{chatHits}:{})}
+ return {owner,range,personal,competitions,coach,warnings,...(practices?{practices}:{}),...(warnings.includes(practicesWarning)?{practicesUnavailable:true}:{}),...(seasonMatches?{seasonMatches}:{}),...(teamMatches?{teamMatches}:{}),...(chatHits?{chatHits}:{})}
 }
 export class CalendarRequestFault extends Error{constructor(public status:number,message:string){super(message)}}
 export async function calendarRequest(client:SupabaseClient,owner:string,current:()=>boolean,query:Record<string,string>={},intent?:CalendarIntent,send:(o:HttpOptions)=>Promise<HttpResponse>=o=>intent?CapacitorHttp.post(o):CapacitorHttp.get(o)){
@@ -75,7 +80,7 @@ export async function calendarRequest(client:SupabaseClient,owner:string,current
  const headers:Record<string,string>={Authorization:'Bearer '+session.access_token,'Cache-Control':'no-store',[calendarPracticeFocusHeader]:String(calendarPracticeFocusVersion)}
  if(firstPartyBuild)headers[practiceCompletionHeader]='1'
  if(intent)headers['Content-Type']='application/json'
- else if(firstPartyBuild&&query.from&&query.to){headers[calendarTeamMatchesHeader]='1';headers[chatHitsHeader]='1';headers[privatePracticesHeader]='1'}
+ else if(firstPartyBuild&&query.from&&query.to){headers[calendarTeamMatchesHeader]='1';headers[seasonHeader]='1';headers[chatHitsHeader]='1';headers[privatePracticesHeader]='1'}
  const result=await send({url:endpoint+(Object.keys(query).length?'?'+new URLSearchParams(query):''),headers,...(intent?{data:intent}:{}),webFetchExtra:{cache:'no-store'},disableRedirects:true,responseType:'json',connectTimeout:12000,readTimeout:30000})
  await own()
  const r=obj(result.data)
@@ -145,6 +150,11 @@ export function calendarOccurrences(calendar:NativeCalendar):CalendarOccurrence[
    kind:'practice',title:'Hit with '+hit.partner,date:hit.date,time:hit.time,location:club.name+' · '+club.destination,
    detail:'Hitting plan',recurring:false,readiness:'Confirmed'})
  }
+ for(const {revision,match,scope,choice} of calendar.seasonMatches||[])entries.push({
+  key:'season-match:'+revision,id:revision,source:'team',kind:'match',title:`${scope.teamName} vs ${match.opponent}`,date:match.date,
+  time:match.time,timeZone:match.timeZone,location:match.facility,detail:teamLeagueLabel(scope),recurring:false,
+  readiness:choice?({in:'In',out:'Out',maybe:'Maybe'})[choice]:'No reply yet',
+ })
  for(const {roomId,match,scope} of calendar.teamMatches||[])entries.push({
   key:'team-match:'+roomId,id:roomId,source:'team',kind:'match',title:`${scope.teamName} vs ${match.opponent}`,date:match.date,
   time:match.time,timeZone:match.timeZone,location:match.facility,detail:teamLeagueLabel(scope),recurring:false,readiness:'Scheduled',

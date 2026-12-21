@@ -70,6 +70,7 @@ it('connects first-party invites, Team Rally, and captain fixtures to real team 
   await sql(publicationSql.slice(0, publicationSql.indexOf('do $catalog$')) + '\ncommit;')
   await sql(readFileSync('supabase/migrations/20261110000800_native_private_teams.sql', 'utf8'))
   // This fixture exercises runtime permissions. The audited erasure fixture applies the complete migration.
+  await sql(readFileSync('supabase/migrations/20261221000100_team_season_schedule.sql', 'utf8'))
   const resultPlayersSql = readFileSync('supabase/migrations/20261110001000_native_team_result_players.sql', 'utf8')
   await sql(resultPlayersSql.slice(resultPlayersSql.indexOf('create table'), resultPlayersSql.indexOf('do $catalog$')))
   expect((await db.query(`select has_table_privilege('authenticated','native_team_next_fixtures','select') as reading,
@@ -147,6 +148,32 @@ it('connects first-party invites, Team Rally, and captain fixtures to real team 
     const publish = (token: string, body: object) => saveTeamMatch(request('team-rooms', token, body))
     const match = async () => (await teamRooms(request(fixtureUrl, teammateToken))).json()
     expect(await match()).toMatchObject({ nextMatch: null, revision: null })
+    await sql('begin')
+    try{
+      const send=(token:string,change:object)=>publish(token,{...scope,action:'team_season',roomId:room,change})
+      const plan={kind:'publish',matches:[fixture,{...fixture,date:'2030-06-16'}]}
+      expect((await send(teammateToken,plan)).status).toBe(403)
+      expect((await send(captainToken,{kind:'publish',matches:[fixture,fixture]})).status).toBe(400)
+      const posted=await send(captainToken,plan)
+      expect(posted.status).toBe(200)
+      const rows=(await posted.json()).rows
+      expect(rows).toHaveLength(2)
+      expect((await (await send(captainToken,plan)).json()).rows).toEqual(rows)
+      const id=rows[0].id
+      await db.exec("savepoint season_guard")
+      await expect(db.query("select set_native_team_next_fixture($1,$2,'Aces','City','4.0',null,$3,$4,false)",[captain,room,one,fixture])).rejects.toThrow('Existing season date')
+      await db.exec("rollback to season_guard")
+      expect((await send(teammateToken,{kind:'activate',id,expected:null})).status).toBe(403)
+      expect((await send(teammateToken,{kind:'cancel',id})).status).toBe(403)
+      expect((await (await send(teammateToken,{kind:'reply',id,choice:'in'})).json()).rows[0]).toMatchObject({choice:'in',counts:null})
+      expect((await (await send(captainToken,{kind:'list'})).json()).rows[0]).toMatchObject({choice:null,counts:[1,0,0]})
+      expect((await send(captainToken,{kind:'activate',id,expected:null})).status).toBe(200)
+      expect(await match()).toMatchObject({revision:id,nextMatch:fixture})
+      expect((await db.query('select fixture_revision,choice from native_team_fixture_replies')).rows).toEqual([{fixture_revision:id,choice:'in'}])
+      expect((await send(teammateToken,{kind:'reply',id,choice:'out'})).status).toBe(409)
+      expect((await send(captainToken,{kind:'activate',id:rows[1].id,expected:id})).status).toBe(409)
+      expect((await send(captainToken,{kind:'cancel',id:rows[1].id})).status).toBe(200)
+    }finally{await sql('rollback')}
     expect((await publish(teammateToken, change)).status).toBe(403)
     expect((await publish(captainToken, { ...change, roomId: owner })).status).toBe(403)
     account.access.mockResolvedValueOnce(buildProductAccessState('member', { captainSubscriptionActive: false }))
@@ -389,6 +416,7 @@ async function firstPartyFixtureFetch(input: RequestInfo | URL, options?: Reques
     const keys = name === 'native_first_party_captain_invites'
       ? ['p_owner', 'p_team', 'p_league', 'p_flight', 'p_action', 'p_id', 'p_room_id']
       : name === 'native_team_invite' ? ['p_owner', 'p_token', 'p_join', 'p_expected']
+      : name === 'team_season_action' ? ['p_owner','p_room','p_team','p_league','p_flight','p_captain','p_change']
       : name === 'set_native_team_next_fixture' ? ['p_owner', 'p_room', 'p_team', 'p_league', 'p_flight', 'p_expected', 'p_revision', 'p_fixture', 'p_archive']
       : name === 'reply_to_native_team_fixture' ? ['p_owner', 'p_room', 'p_team', 'p_league', 'p_flight', 'p_revision', 'p_expected', 'p_operation', 'p_choice']
       : name === 'save_native_team_lineup' ? ['p_owner', 'p_room', 'p_team', 'p_league', 'p_flight', 'p_revision', 'p_expected', 'p_version', 'p_courts']

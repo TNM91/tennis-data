@@ -1,7 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { eventCalendarStart } from './calendar-date'
 import { loadActiveReviewedTeamRoomIds, loadReviewedTeamLinks, readReviewedTeamRooms, type ReviewedTeamRoom } from './first-party-team-scopes'
-import { readCalendarTeamMatches, type CalendarRange } from './native-calendar-contract'
+import { readCalendarTeamMatches, readSeasonMatches, type CalendarRange } from './native-calendar-contract'
 import { loadFirstPartyNativeCompetitions } from './native-competitions'
 import { fixtureId, readReviewedNextMatch, type ReviewedNextMatch, type TeamNextMatchChange } from './team-fixtures-contract'
 import { readSavedTeamLineup } from './team-match-lineup-contract'
@@ -41,12 +41,38 @@ export async function loadManualTeamNextMatch(service: SupabaseClient, room: Rev
     ...(lineup ? { lineup } : {}), ...(publishedLineup ? { publishedLineup } : {}), ...(revisedCourts ? {revisedCourts} : {}) }
 }
 
+async function calendarTeams(service:SupabaseClient,owner:string){
+ const links=(await loadReviewedTeamLinks(service,owner,readReviewedTeamRooms(process.env.TIQ_FIRST_PARTY_TEAM_ROOMS))).filter(room=>!room.scheduleLeagueId)
+ const ids=await loadActiveReviewedTeamRoomIds(service,owner,links)
+ const scopes=new Map(links.map(({roomId,teamName,leagueName,leagueLabel,flight})=>[roomId,{teamName,leagueName,leagueLabel,flight}]))
+ return {ids,scopes}
+}
+
+export async function loadSeasonCalendar(service:SupabaseClient,owner:string,range:CalendarRange,now=new Date()){
+ const teams=await calendarTeams(service,owner)
+ const [live,season]=await Promise.all([
+  liveDates(service,teams,range,now).catch(()=>null),
+  seasonDates(service,owner,teams,range,now).catch(()=>null)
+ ])
+ return {live,season}
+}
+
+async function seasonDates(service:SupabaseClient,owner:string,{ids,scopes}:Awaited<ReturnType<typeof calendarTeams>>,range:CalendarRange,now:Date){
+ if(!ids.length)return []
+ const {data,error}=await service.from('team_season_dates')
+  .select('id,room_id,fixture,team_season_availability(choice)').in('room_id',ids)
+  .gte('match_date',range.from).lte('match_date',range.to).eq('team_season_availability.profile_id',owner).limit(501)
+ if(error||!Array.isArray(data)||data.some(d=>!ids.includes(d.room_id)))throw Error('Season unavailable')
+ return readSeasonMatches(data.map(d=>({roomId:d.room_id,revision:d.id,scope:scopes.get(d.room_id),match:d.fixture,
+  choice:d.team_season_availability[0]?.choice??null})),range).filter(d=>upcomingTeamMatch(d.match,now))
+}
+
 export async function loadCalendarTeamMatches(service: SupabaseClient, owner: string, range: CalendarRange, now = new Date()) {
-  const links = (await loadReviewedTeamLinks(service, owner, readReviewedTeamRooms(process.env.TIQ_FIRST_PARTY_TEAM_ROOMS)))
-    .filter(room => !room.scheduleLeagueId)
-  const ids = await loadActiveReviewedTeamRoomIds(service, owner, links)
-  if (!ids.length) return []
-  const scopes = new Map(links.map(({ roomId, teamName, leagueName, leagueLabel, flight }) => [roomId, { teamName, leagueName, leagueLabel, flight }]))
+ return liveDates(service,await calendarTeams(service,owner),range,now)
+}
+
+async function liveDates(service:SupabaseClient,{ids,scopes}:Awaited<ReturnType<typeof calendarTeams>>,range:CalendarRange,now:Date){
+  if(!ids.length)return []
   const { data, error } = await service.from('native_team_next_fixtures').select('room_id,revision,fixture')
     .in('room_id', ids).limit(ids.length)
   if (error || !Array.isArray(data) || data.some(row => !ids.includes(row.room_id))) throw Error('Team match dates unavailable')
@@ -69,6 +95,7 @@ export async function saveManualTeamNextMatch(service: SupabaseClient, owner: st
     p_owner: owner, p_room: room.roomId, p_team: room.teamName, p_league: room.leagueName, p_flight: room.flight,
     p_expected: change.expected, p_revision: change.revision, p_fixture: change.nextMatch, p_archive: Boolean(archive),
   }).retry(false)
+  if (error?.code==='23505'&&error.message.includes('season date'))return 409
   if (error || ![200, 400, 403, 409].includes(data)) throw Error('Team match could not be confirmed')
   return data as 200 | 400 | 403 | 409
 }

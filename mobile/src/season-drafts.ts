@@ -49,12 +49,12 @@ export function seasonDrafts(owner:string,room:string){
  return {read,write,remove}
 }
 
-const rowHtml=(match:Match)=>`<div class="season-row">
+export const seasonRowHtml=(match:Match)=>`<div class="season-row">
  <small>${html(formatCalendarDay(match.date))}</small>
  <strong>${html(match.opponent)}</strong>
  <span>${html(nextMatchTime(match)||'Time TBD')} · ${html(match.facility||'Venue TBD')}</span></div>`
 
-export function mountSeason(host:HTMLElement,store:ReturnType<typeof seasonDrafts>,live:Match|null,zone:string,active:()=>boolean,review:(match:Match)=>void){
+export function mountSeason(host:HTMLElement,store:ReturnType<typeof seasonDrafts>,live:Match|null,zone:string,active:()=>boolean,review:(match:Match)=>void,publish:(matches:Match[])=>Promise<void>){
  const rows=store.read()
  const timeZone=live?.timeZone||zone
  const today=todayDateKey(new Date(),timeZone)
@@ -62,8 +62,9 @@ export function mountSeason(host:HTMLElement,store:ReturnType<typeof seasonDraft
  const start=live?shiftCalendarDay(live.date,7):today
  const zones=[...new Set([timeZone,zone,'America/New_York','America/Chicago','America/Denver','America/Phoenix','America/Los_Angeles','America/Anchorage','Pacific/Honolulu'])]
  host.innerHTML=`<details class="season-desk"><summary>${rows.length?'Season drafts · '+rows.length:'Plan a season'}</summary>
- <p>Private on this device. Share one match at a time.${live?' Finish the current match before sharing another.':''}</p>
- ${rows.length?rows.map((match,i)=>`<article>${rowHtml(match)}
+ <p>Private until shared. Publish all dates to team calendars${live?'. The current match stays live.':' or review one match.'}</p>
+ ${rows.length?'<button type="button" data-publish-season>Share season with team</button>':''}
+ ${rows.length?rows.map((match,i)=>`<article>${seasonRowHtml(match)}
  ${!live&&match.date>=todayDateKey(new Date(),match.timeZone)?`<button type="button" class="${upcoming===i?'':'secondary'}" data-season-review="${i}">Review match</button>`:
  match.date<todayDateKey(new Date(),match.timeZone)?'<small>Past date</small>':''}
  <details data-edit-season="${i}"><summary>Edit draft</summary><div></div></details></article>`).join(''):
@@ -81,10 +82,25 @@ export function mountSeason(host:HTMLElement,store:ReturnType<typeof seasonDraft
  const feedback=host.querySelector<HTMLElement>('[data-season-notice]')!
  const current=()=>active()&&host.isConnected
  const refresh=(message:string)=>{
-  mountSeason(host,store,live,zone,active,review)
+  mountSeason(host,store,live,zone,active,review,publish)
   host.querySelector('details')!.open=true
   host.querySelector('[data-season-notice]')!.textContent=message
   host.querySelector('summary')!.focus()
+ }
+ const share=host.querySelector<HTMLButtonElement>('[data-publish-season]')
+ if(share)share.onclick=async()=>{
+  if(!current())return
+  if(share.dataset.confirm!=='yes'){
+   share.dataset.confirm='yes';share.textContent='Confirm sharing '+rows.length+' team dates'
+   return
+  }
+  share.disabled=true
+  try{
+   await publish(rows)
+   if(!current())return
+   if(JSON.stringify(store.read())===JSON.stringify(rows)&&store.write([]))refresh('Shared with the team. Open Team season to view replies.')
+   else feedback.textContent='Shared. Local drafts were kept.'
+  }catch{if(current()){share.disabled=false;feedback.textContent='Could not confirm sharing. Check Team season for conflicts and remove past dates before retrying.'}}
  }
  host.querySelectorAll<HTMLButtonElement>('[data-season-review]').forEach(button=>button.onclick=()=>{
   if(!current()||live)return
@@ -143,7 +159,7 @@ export function mountSeason(host:HTMLElement,store:ReturnType<typeof seasonDraft
   if(!plan.length){feedback.textContent='Check the start date and time. Include at least one opponent and use BYE for skipped dates.';return}
   if(live&&plan[0].date<=live.date){feedback.textContent='Start after your scheduled match.';return}
   feedback.textContent=''
-  preview.innerHTML=`<h3 tabindex="-1">${plan.length} ${plan.length===1?'match':'matches'}</h3>${plan.map(rowHtml).join('')}<button type="button">Save season drafts</button>`
+  preview.innerHTML=`<h3 tabindex="-1">${plan.length} ${plan.length===1?'match':'matches'}</h3>${plan.map(seasonRowHtml).join('')}<button type="button">Save season drafts</button>`
   preview.querySelector('h3')!.focus()
   preview.querySelector('button')!.onclick=()=>{
    if(!current())return

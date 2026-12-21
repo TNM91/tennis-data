@@ -8,6 +8,7 @@ const normalize=(text:string)=>text.normalize('NFKD').replace(/\p{M}/gu,'').norm
 export function createCalendarFinder(calendar:NativeCalendar){
  const entries=calendarOccurrences(calendar),competitions=new Map(calendar.competitions.map(e=>[e.id,e])),practices=new Map((calendar.practices||[]).map(e=>[e.id,e]))
  const teamMatches=new Map((calendar.teamMatches||[]).map(e=>[e.roomId,e]))
+ for(const match of calendar.seasonMatches??[])teamMatches.set(match.revision,match)
  const indexed=entries.map(entry=>{
   const competition=entry.source==='competition'?competitions.get(entry.id):undefined,practice=entry.source==='team'?practices.get(entry.id):undefined
   const team=entry.source==='team'?(entry.kind==='match'?teamMatches.get(entry.id)?.scope:practice?.scope):undefined

@@ -1,3 +1,4 @@
+import {mountSharedSeason,seasonRequest} from './shared-season'
 import {mountSeason,seasonDrafts} from './season-drafts'
 import {openLineupBoard} from './lineup-board'
 import {connectMatchAlerts} from './team-match-alert-options'
@@ -971,6 +972,7 @@ export function openTeamNextMatch(client:SupabaseClient,owner:string,room:TeamMa
     ${schedule?.nextMatch?'<p class="team-match-edit-notice">Saving changes asks teammates to reply again.</p>':''}
     <div class="team-match-editor-actions"><button type="submit">Save for team</button><button type="button" class="secondary" data-match-cancel>Cancel edit</button></div>
    </form>`:!pending&&schedule?`
+    ${firstPartyBuild&&room.manualFixture&&!busy&&!pendingReply&&!removing&&!needsRecheck?'<div data-shared-season><details class="season-desk"><summary>Team season</summary><p aria-live="polite"></p><section></section></details></div>':''}
     ${schedule.nextMatch?`<div class="team-invite-preview team-match-overview">
      ${shared&&ownIndex>=0&&!removing?`<div class="md-ticket"><small>Your match · ${courtLabels(shared.courts)[ownIndex]}</small>
       <strong>${partner?'With '+html(shared.names[partner]):'Singles'}</strong></div>`:''}
@@ -1494,12 +1496,21 @@ export function openTeamNextMatch(client:SupabaseClient,owner:string,room:TeamMa
    if(!schedule?.revision||!replies||!isTeamMatchChoice(choice)||choice===replies.own?.choice)return
    void reply({choice,revision:schedule.revision,id:crypto.randomUUID(),expected:replies.own?.id??null})
   }})
+  const sharedHost=dialog.querySelector<HTMLElement>('[data-shared-season]')
+  if(sharedHost&&schedule)mountSharedSeason(sharedHost,!!captain,schedule.revision,!!schedule.nextMatch,
+   change=>seasonRequest(client,owner,()=>active()&&sharedHost.isConnected,room,change),
+   activated=>{changed=true;if(activated)void load()})
   const seasonHost=dialog.querySelector<HTMLElement>('[data-season-host]')
   if(seasonHost&&season&&schedule){
    mountSeason(seasonHost,season,schedule.nextMatch,localZone,active,match=>{
     if(!active()||busy||!schedule||schedule.nextMatch||needsRecheck)return
     selectedDraft=match;draft={...match};editingDirty=false;notice='Review before sharing with your team.'
     render();focus('[name="opponent"]')
+   },async matches=>{
+    await seasonRequest(client,owner,()=>active()&&seasonHost.isConnected,room,{kind:'publish',matches})
+    changed=true
+    const panel=sharedHost?.querySelector('details')
+    if(panel)panel.open=false
    })
   }
   dialog.querySelector<HTMLButtonElement>('[data-match-edit]')?.addEventListener('click',()=>{
