@@ -114,6 +114,7 @@ test('opens the exact coach assignment and sends its check-in without raising Ti
 test('clears revoked observations on refresh while keeping local ratings and retryable practice failures separate', async ({page}) => {
   await seed(page); const dialog = await open(page, '&assessment-history=1&training-history-review=1')
   await dialog.getByLabel('Court context').selectOption('drill')
+  await page.evaluate(()=>{document.body.dataset.failHistoryOnce='yes'})
   await page.evaluate(() => (window as unknown as {coachAssessmentHistoryFixture: {failed: boolean}}).coachAssessmentHistoryFixture.failed = true)
   await dialog.getByRole('button', {name: 'Refresh progress', exact: true}).click()
   await expect(dialog.getByRole('button', {name: 'Refresh progress', exact: true})).toBeEnabled()

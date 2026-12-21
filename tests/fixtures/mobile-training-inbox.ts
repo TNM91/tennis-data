@@ -112,12 +112,12 @@ if(new URL(location.href).searchParams.has('match-form')){
  }
 }
 const historyPreview=new URL(location.href).searchParams.has('training-history-review')
-let historyReads=0
 if(new URL(location.href).searchParams.has('drill-recommendation')){
  const card=LEVEL_UP_CARDS.find(item=>item.id==='serve-target-call')!
  for(const [index,note] of ['R1 7/10; R2 8/10; R3 6/10. Total 21/30.','R1 5/10; R2 7/10; R3 6/10. Total 18/30.'].entries()){
   if(index===1&&new URL(location.href).searchParams.has('weekly-retry')){
-   const past=freezeTrainingSave(card,4,'Build control · Serves on target: '+note,'alone','ready',600,'level-up-'+crypto.randomUUID(),new Date(Date.now()-15*86_400_000).toISOString(),identitySlug)
+   // Keep the 18/30 comparison but meet the benchmark in two of the three sessions.
+   const past=freezeTrainingSave(card,4,'Build control · Serves on target: R1 7/10; R2 7/10; R3 4/10. Total 18/30.','alone','ready',600,'level-up-'+crypto.randomUUID(),new Date(Date.now()-15*86_400_000).toISOString(),identitySlug)
    sessions.push({...past,playerUserId:navigationOwner,sessionJson:{cardId:card.id}})
   }
   const target=new URL(location.href).searchParams.has('weekly-retry')&&index===0?'Practice target: Call the wide target before each serve.\n\n':''
@@ -146,7 +146,10 @@ export function trainingInboxPreview(url:URL,method:string,body?:BodyInit|null){
  if(!new URL(location.href).searchParams.has('training-inbox-review'))return null
  if(url.pathname==='/api/player/level-up-sessions'){
   if(method==='GET'){
-   if(historyPreview&&++historyReads===2)return Response.json({ok:false},{status:503})
+   if(historyPreview&&document.body.dataset.failHistoryOnce==='yes'){
+    delete document.body.dataset.failHistoryOnce
+    return Response.json({ok:false},{status:503})
+   }
    return Response.json({ok:true,sessions})
   }
   if(method!=='POST')return Response.json({ok:false},{status:405})

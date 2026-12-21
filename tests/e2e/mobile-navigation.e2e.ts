@@ -12350,6 +12350,7 @@ for(const width of [320,390])test(`My Lab reveals the saved next rep and keeps i
  await bounded(page)
  await identity.locator('[data-native-part="postRepReturn"]').evaluate(el=>el.scrollIntoView({block:'start'}))
  await page.screenshot({path:info.outputPath('my-lab-saved-next-rep.png')})
+ await page.evaluate(()=>{document.body.dataset.failHistoryOnce='yes'})
  await training.getByRole('button',{name:'Refresh saved practice',exact:true}).tap()
  await expect(training.getByRole('status')).toContainText('Couldn’t load saved practice')
  await expect(proof).toBeVisible()
@@ -13504,6 +13505,7 @@ test('Training progress highlights the latest session and keeps the loaded log a
  expect(await progress.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true)
  await page.screenshot({path:info.outputPath('training-progress.png')})
  const refresh=progress.getByRole('button',{name:'Refresh account progress',exact:true})
+ await page.evaluate(()=>{document.body.dataset.failHistoryOnce='yes'})
  await refresh.press('Enter')
  await expect(progress.getByRole('alert')).toHaveText('Showing your last loaded sessions. Refresh to try again.')
  await expect(refresh).toBeFocused()
@@ -17292,7 +17294,7 @@ test('weekly player progress combines this team and private drills',async({page}
   window.fetch=async(input,init)=>{
    const url=new URL(typeof input==='string'?input:input instanceof URL?input.href:input.url,location.href)
    if(url.pathname!=='/api/player/level-up-sessions')return original(input,init)
-   if(fail){fail=false;return Response.json({ok:false},{status:503})}
+   if(fail&&document.querySelector('.tiq-week-report')){fail=false;return Response.json({ok:false},{status:503})}
    return Response.json({ok:true,sessions:[{id:'drill-1',playerUserId:'22222222-2222-4222-8222-222222222222',focusId:'serve',focusTitle:'Serve',drillTitle:'Serve Target Call',note:'private training note',completedAt:new Date().toISOString(),rating:4,elapsedSeconds:600,context:'alone',feeling:'ready',accessMode:'free_preview',workType:'court',sharedWithCoach:false}]})
   }
  })
