@@ -7,19 +7,22 @@ export type MatchReminderSend = {requestId: string; recipientIds: string[]}
 
 export function matchReminderScope(params: URLSearchParams) {
   const lineupVersion = params.get('lineupVersion')
-  const keys = ['team', 'league', 'flight', 'matchReminder', ...(lineupVersion === null ? [] : ['lineupVersion'])]
+  const season = params.has('seasonReminder')
+  if (season && lineupVersion !== null) return null
+  const key = season ? 'seasonReminder' : 'matchReminder'
+  const keys = ['team', 'league', 'flight', key, ...(lineupVersion === null ? [] : ['lineupVersion'])]
   if ([...params].length !== keys.length || keys.some(key => params.getAll(key).length !== 1)) return null
   const teamName = params.get('team')!, leagueName = params.get('league')!, flight = params.get('flight')!
-  const revision = params.get('matchReminder')
+  const revision = params.get(key)
   if (!teamName.trim() || !leagueName.trim() || teamName.length > 160 || leagueName.length > 160 ||
       flight.length > 120 || /[\u0000-\u001f\u007f]/.test(teamName + leagueName + flight) || !fixtureId(revision) ||
       lineupVersion !== null && !fixtureId(lineupVersion)) return null
-  return {scope: {teamName, leagueName, flight}, revision, ...(lineupVersion ? {lineupVersion} : {})}
+  return {scope: {teamName, leagueName, flight}, revision, ...(season ? {season:true} : {}), ...(lineupVersion ? {lineupVersion} : {})}
 }
 
-export function matchReminderQuery(scope: TeamRoomScope, revision: string, lineupVersion?: string) {
+export function matchReminderQuery(scope: TeamRoomScope, revision: string, lineupVersion?: string, season=false) {
   return new URLSearchParams({team: scope.teamName, league: scope.leagueName, flight: scope.flight,
-    matchReminder: revision, ...(lineupVersion ? {lineupVersion} : {})})
+    [season?'seasonReminder':'matchReminder']: revision, ...(lineupVersion ? {lineupVersion} : {})})
 }
 
 export function readMatchReminderSend(input: Record<string, unknown> | null): MatchReminderSend | null {
