@@ -186,9 +186,10 @@ type TrainingStart='catalog'|'progress'|'inbox'
 type TrainingLaunch={startNow?:boolean;medalTarget?:MedalTarget;cardId:string;identitySlug:string;pressure?:boolean;onSaved?:()=>void;onClose?:()=>void;starterWarmup?:{onFinish:(title:string,elapsedSeconds:number)=>void};
  returnTo?:{context?:'assessment';label:string;target:string;onReturn:(practice:TrainingSession|null)=>void}}
 
-export function openLevelUp(client:SupabaseClient,owner:string,current:()=>boolean,initial:TrainingStart|'recap'='catalog',launch?:TrainingLaunch){
+export function openLevelUp(client:SupabaseClient,owner:string,current:()=>boolean,initial:TrainingStart|'recap'|'planner'='catalog',launch?:TrainingLaunch){
  let jumpToWeek=initial==='recap'
- if(initial==='recap')initial='progress'
+ const openPlanner=initial==='planner'
+ if(initial==='recap'||initial==='planner')initial='progress'
  const previous=document.activeElement instanceof HTMLElement?document.activeElement:null,dialog=document.createElement('dialog');dialog.className='captain-lineup-dialog training-dialog';dialog.setAttribute('aria-label','Level Up training')
  const weeksStart=typeof initial==='object'&&initial.view==='weeks'?initial:undefined
  const calendarRepStart=weeksStart?.calendarRep
@@ -819,6 +820,27 @@ export function openLevelUp(client:SupabaseClient,owner:string,current:()=>boole
    <button type="button" class="secondary" data-training-web="weekly">Manage saved weeks on website</button>
   </div>
   <details class="training-inbox-fold" data-inbox-fold="tools"><summary>Training tools</summary>${trainingAccessHtml()}${trainingViews()}</details>`
+ const refreshDates=async()=>{
+  weekDates=undefined;weekDateNotice=''
+  if(!firstPartyBuild)return
+  try{weekDates=await loadWeekDates(client,owner,active)}
+  catch{weekDateNotice='Calendar unavailable. Reopen weekly suggestions to retry.'}
+ }
+ const toggleSuggestions=async()=>{
+  if(!active()||phase!=='progress')return
+  weekOpen=!weekOpen
+  if(!weekOpen||weekLoading){render();return}
+  weekLoading=true;weekFocus=null;suggestionNotice='';render()
+  const assessment=async()=>{
+   const answers=await readAssessment(true)
+   if(active()&&answers)weekFocus=starterResult(answers).focus
+  }
+  await Promise.all([assessment(),refreshDates(),readCoach(),historyError||!history?readHistory():Promise.resolve()])
+  if(!active())return
+  if(history&&!historyError)challenge=weeklyChallenge(owner,history,(weekFocus as Focus|null)?.drill.id??'',new Date(),challenge?.challenge)
+  weekLoading=false
+  if(phase==='progress')render()
+ }
  const render=()=>{if(!active())return
   // Native toggle events can arrive after a close or panel change removes the details.
   // Capture on-court choices and feedback context before replacing the view.
@@ -1168,12 +1190,6 @@ export function openLevelUp(client:SupabaseClient,owner:string,current:()=>boole
    card.scrollIntoView({block:'nearest'});card.focus({preventScroll:true})
   })
   dialog.querySelector<HTMLButtonElement>('[data-progress]')?.addEventListener('click',()=>{phase='progress';notice='';render();focus()})
-  const refreshDates=async()=>{
-   weekDates=undefined;weekDateNotice=''
-   if(!firstPartyBuild)return
-   try{weekDates=await loadWeekDates(client,owner,active)}
-   catch{weekDateNotice='Calendar unavailable. Reopen weekly suggestions to retry.'}
-  }
   const afterWeekEdit=async(message:string,id:string)=>{
    if(!active())return
    practiceCalendar=null;practiceCompletion=null;weekDateBusy=true
@@ -1234,21 +1250,7 @@ export function openLevelUp(client:SupabaseClient,owner:string,current:()=>boole
     finally{weekDateBusy=false;button.disabled=false}
    }
   })
-  dialog.querySelector<HTMLButtonElement>('[data-suggest-week]')?.addEventListener('click',async()=>{
-   if(!active()||phase!=='progress')return
-   weekOpen=!weekOpen
-   if(!weekOpen||weekLoading){render();return}
-   weekLoading=true;weekFocus=null;suggestionNotice='';render()
-   const assessment=async()=>{
-    const answers=await readAssessment(true)
-    if(active()&&answers)weekFocus=starterResult(answers).focus
-   }
-   await Promise.all([assessment(),refreshDates(),readCoach(),historyError?readHistory():Promise.resolve()])
-   if(!active())return
-   if(history&&!historyError)challenge=weeklyChallenge(owner,history,(weekFocus as Focus|null)?.drill.id??'',new Date(),challenge?.challenge)
-   weekLoading=false
-   if(phase==='progress')render()
-  })
+  dialog.querySelector<HTMLButtonElement>('[data-suggest-week]')?.addEventListener('click',toggleSuggestions)
   dialog.querySelector<HTMLButtonElement>('[data-progress-back]')?.addEventListener('click',()=>{
    if(weekOrigin==='week-pick-form'||weekOrigin==='week-pick-next'||weekOrigin.startsWith('week-pick-result-'))jumpToWeek=true
    phase='progress';notice='';render()
@@ -1979,5 +1981,5 @@ export function openLevelUp(client:SupabaseClient,owner:string,current:()=>boole
   if(active()){pausedInBackground=wasRunning||pausedInBackground;paintTimerControls()}
  }
  const tick=setInterval(()=>{if(!active()){dispose();return}paintSessionClock();paintRestCountdown(dialog,rest.snapshot(),Boolean(payload)||saving||checking,currentRoundShortcut())},1000)
- document.addEventListener('visibilitychange',visibility);dialog.oncancel=e=>{e.preventDefault();if(confirming){confirming=false;render();restoreSession()}else requestClose()};document.body.append(dialog);render();dialog.showModal();focus();void readAccess();if(scorecardStart&&!savedFocus)void loadMatchPick();if(!scorecardStart&&!calendarRepStart&&!scheduledFocus)void readHistory();if(phase==='inbox'){inboxLoaded=true;void readPlans();if(!calendarRepStart)void readCoach()}return {dispose,isOpen:()=>!disposed,back:requestClose}
+ document.addEventListener('visibilitychange',visibility);dialog.oncancel=e=>{e.preventDefault();if(confirming){confirming=false;render();restoreSession()}else requestClose()};document.body.append(dialog);render();dialog.showModal();focus();void readAccess();if(scorecardStart&&!savedFocus)void loadMatchPick();if(openPlanner)void toggleSuggestions();else if(!scorecardStart&&!calendarRepStart&&!scheduledFocus)void readHistory();if(phase==='inbox'){inboxLoaded=true;void readPlans();if(!calendarRepStart)void readCoach()}return {dispose,isOpen:()=>!disposed,back:requestClose}
 }

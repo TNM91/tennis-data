@@ -105,7 +105,7 @@ export function todayTraining(owner:string,history:TrainingSession[],now:Date){
  return {start,dates,sessions,drill,streak:weeklyStreak(owner,history,now),today:localCalendarDate(now)}
 }
 
-export function mountDailyFocus(host:HTMLElement,owner:string,active:()=>boolean,drill:(button:HTMLButtonElement,id:string,quick?:{pressure:boolean})=>void){
+export function mountDailyFocus(host:HTMLElement,owner:string,active:()=>boolean,drill:(button:HTMLButtonElement,id:string,quick?:{pressure:boolean})=>void,plan:(button:HTMLButtonElement)=>void){
  let training:ReturnType<typeof todayTraining>|undefined
  let openMatch:((button:HTMLButtonElement,event:CalendarOccurrence)=>void)|undefined
  let warnings=new Map<string,ScheduleWarning>()
@@ -118,7 +118,8 @@ export function mountDailyFocus(host:HTMLElement,owner:string,active:()=>boolean
  <aside class="daily-warning" hidden><b></b><div></div><button type="button" class="secondary">Review event</button></aside>
  <details class="match-prep" hidden></details>
  <div class="daily-week" hidden><div></div><div class="week-track"></div>
-  <div data-weekly-streak></div><div id="daily-log" class="daily-log" hidden></div></div>
+  <div data-weekly-streak></div><div id="daily-log" class="daily-log" hidden></div>
+  <button type="button" class="secondary daily-plan">Plan this week</button></div>
  <div data-daily-notice role="status"></div>`
  const prep=mountMatchPrep(host.querySelector<HTMLDetailsElement>('.match-prep')!,owner,active)
  const controls=host.querySelector<HTMLElement>('.daily-switch')!
@@ -128,6 +129,8 @@ export function mountDailyFocus(host:HTMLElement,owner:string,active:()=>boolean
  const review=alertBox.querySelector('button')!
  const notice=host.querySelector<HTMLElement>('[data-daily-notice]')!
  const progress=host.querySelector<HTMLElement>('.daily-week')!
+ const planner=progress.querySelector<HTMLButtonElement>('.daily-plan')!
+ planner.onclick=()=>{if(active()&&planner.isConnected&&!progress.hidden)plan(planner)}
  const track=progress.querySelector<HTMLElement>('.week-track')!
  const log=progress.querySelector<HTMLElement>('.daily-log')!
  let displayed:typeof training

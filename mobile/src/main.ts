@@ -990,6 +990,10 @@ async function lab(entry?:'coach'|'trophies'|PlayerLink|{scorecard:CalendarScore
         if(!active()||connection?.isSaving()||document.querySelector('dialog[open]'))return
         button.focus({preventScroll:true})
         training=openLevelUp(client,current.user.id,active,'catalog',{cardId,identitySlug:'',pressure:quick?.pressure,startNow:!!quick})
+      },button=>{
+        if(!active()||connection?.isSaving()||document.querySelector('dialog[open]'))return
+        button.focus({preventScroll:true})
+        training=openLevelUp(client,current.user.id,active,'planner')
       })
       calendar.before(today)
       let generation=0
