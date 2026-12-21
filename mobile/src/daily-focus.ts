@@ -1,6 +1,6 @@
 import {getWeeklyLevelUpPlanWeekStart} from '../../lib/level-up/weekly-plan'
 import {LEVEL_UP_CARDS} from '../../lib/level-up/level-up-cards'
-import {weeklyPracticePick} from './drill-progress'
+import {drillHistoryKey,readDrillEvidence,weeklyPracticePick} from './drill-progress'
 import type {TrainingSession} from './level-up-data'
 import {mountMatchPrep} from './match-prep'
 import {scheduleSummary,type ScheduleWarning} from './calendar-planner'
@@ -85,12 +85,23 @@ export function dailyActivities(day:CalendarOccurrence[]){
 
 export function todayTraining(owner:string,history:TrainingSession[],now:Date){
  const start=getWeeklyLevelUpPlanWeekStart(now)
- const dates=new Set(history.filter(row=>row.playerUserId===owner&&Date.parse(row.completedAt)<=now.getTime())
-  .map(row=>localCalendarDate(new Date(row.completedAt))).filter(day=>day>=start))
+ const sessions=history.flatMap(row=>{
+  const time=new Date(row.completedAt)
+  if(row.playerUserId!==owner||!Number.isFinite(time.getTime())||time>now)return []
+  const day=localCalendarDate(time)
+  if(day<start)return []
+  const card=LEVEL_UP_CARDS.find(c=>c.id===drillHistoryKey(row))
+  const result=card&&readDrillEvidence(card,row)
+  const score=result?result.clean+'/'+result.attempts+' '+card!.playbook!.countLabel.toLowerCase():''
+  return [{day,time:time.getTime(),title:row.drillTitle,seconds:row.elapsedSeconds,score,
+   id:card?.id,version:result?.version,mode:result?.label}]
+ })
+ const dates=new Set(sessions.map(session=>session.day))
+ sessions.sort((a,b)=>b.time-a.time)
  const pick=weeklyPracticePick(owner,history,now)
  const card=pick&&LEVEL_UP_CARDS.find(c=>c.id===pick.id)
  const drill=card&&pick?{id:card.id,title:card.title,pressure:pick.version==='pressure',cue:pick.target,reason:pick.reason,evidence:pick.evidence}:null
- return {start,dates,drill,today:localCalendarDate(now)}
+ return {start,dates,sessions,drill,today:localCalendarDate(now)}
 }
 
 export function mountDailyFocus(host:HTMLElement,owner:string,active:()=>boolean,drill:(button:HTMLButtonElement,id:string,quick?:{pressure:boolean})=>void){
@@ -105,7 +116,8 @@ export function mountDailyFocus(host:HTMLElement,owner:string,active:()=>boolean
  <div class="daily-actions"><button type="button" class="secondary" hidden>View match</button><button type="button" class="secondary"></button></div>
  <aside class="daily-warning" hidden><b></b><div></div><button type="button" class="secondary">Review event</button></aside>
  <details class="match-prep" hidden></details>
- <div class="daily-week" hidden><div></div><div class="week-track"></div></div>
+ <div class="daily-week" hidden><div></div><div class="week-track"></div>
+  <div id="daily-log" class="daily-log" hidden></div></div>
  <div data-daily-notice role="status"></div>`
  const prep=mountMatchPrep(host.querySelector<HTMLDetailsElement>('.match-prep')!,owner,active)
  const controls=host.querySelector<HTMLElement>('.daily-switch')!
@@ -114,6 +126,54 @@ export function mountDailyFocus(host:HTMLElement,owner:string,active:()=>boolean
  const alertBox=host.querySelector<HTMLElement>('.daily-warning')!
  const review=alertBox.querySelector('button')!
  const notice=host.querySelector<HTMLElement>('[data-daily-notice]')!
+ const progress=host.querySelector<HTMLElement>('.daily-week')!
+ const track=progress.querySelector<HTMLElement>('.week-track')!
+ const log=progress.querySelector<HTMLElement>('.daily-log')!
+ let displayed:typeof training
+ const showDay=(day:string)=>{
+  const stats=displayed
+  if(!stats||!active()||!host.isConnected)return
+  const open=track.querySelector<HTMLButtonElement>('[aria-expanded=true]')
+  const expand=open?.dataset.day!==day
+  open?.setAttribute('aria-expanded','false')
+  log.replaceChildren()
+  log.hidden=!expand
+  if(!expand)return
+  const trigger=track.querySelector<HTMLButtonElement>('[data-day="'+day+'"]')!
+  trigger.setAttribute('aria-expanded','true')
+  const heading=document.createElement('h3')
+  heading.textContent=new Date(day+'T12:00:00Z').toLocaleDateString('en-US',{weekday:'long',month:'short',day:'numeric',timeZone:'UTC'})
+  log.append(heading)
+  for(const session of stats.sessions.filter(s=>s.day===day)){
+   const entry=document.createElement('div')
+   const stamp=new Date(session.time).toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'})
+   const minutes=Math.floor(session.seconds/60),seconds=session.seconds%60
+   const duration=[minutes?minutes+' min':'',seconds?seconds+' sec':''].filter(Boolean).join(' ')
+   const label=document.createElement('small')
+   label.textContent=[stamp,duration].filter(Boolean).join(' · ')
+   const name=document.createElement('strong')
+   name.textContent=session.title
+   entry.append(label,name)
+   if(session.score){
+    const score=document.createElement('p')
+    score.textContent=session.mode+' · '+session.score
+    entry.append(score)
+   }
+   const id=session.id
+   if(id){
+    const repeat=document.createElement('button')
+    repeat.type='button';repeat.className='secondary'
+    repeat.textContent=session.version?'Repeat drill':'Open drill'
+    repeat.setAttribute('aria-label',repeat.textContent+' · '+session.title+' · '+stamp)
+    repeat.onclick=()=>{
+     if(active()&&repeat.isConnected&&displayed===stats)drill(repeat,id,session.version?{pressure:session.version==='pressure'}:undefined)
+    }
+    entry.append(repeat)
+   }
+   log.append(entry)
+  }
+  log.scrollIntoView({block:'nearest'})
+ }
  const paint=()=>{
   if(!ready||!active()||!host.isConnected)return
   const index=Math.max(0,events.findIndex(e=>e.key===selected))
@@ -164,16 +224,23 @@ export function mountDailyFocus(host:HTMLElement,owner:string,active:()=>boolean
   prep(match)
   view.hidden=!match
   view.onclick=()=>{if(active()&&view.isConnected&&match)openMatch?.(view,match)}
-  const progress=host.querySelector<HTMLElement>('.daily-week')!
   progress.hidden=!stats||!!item||(!stats.dates.size&&!suggested)
-  if(stats&&!progress.hidden){
+  if(progress.hidden||displayed!==stats){
+   displayed=undefined;track.replaceChildren();log.replaceChildren();log.hidden=true
+  }
+  if(stats&&!progress.hidden&&displayed!==stats){
+   displayed=stats
    progress.firstElementChild!.textContent=stats.dates.size+(stats.dates.size===1?' practice day':' practice days')+' this week'
-   progress.lastElementChild!.innerHTML=Array.from({length:7},(_,index)=>{
+   track.innerHTML=Array.from({length:7},(_,index)=>{
     const day=shiftCalendarDay(stats.start,index)
     const logged=stats.dates.has(day)
     const label=new Date(day+'T12:00:00Z').toLocaleDateString('en-US',{weekday:'long',day:'numeric',month:'short',timeZone:'UTC'})
-    return `<span role="img" data-state="${logged?'logged':'open'}" ${day===today?'aria-current="date"':''} aria-label="${label}${logged?' · Practice logged':''}">${'MTWTFSS'[index]}<b>${Number(day.slice(-2))}</b></span>`
+    const content='MTWTFSS'[index]+'<b>'+Number(day.slice(-2))+'</b>'
+    const current=day===today?'aria-current="date"':''
+    return logged?`<button type="button" data-day="${day}" data-state="logged" ${current} aria-label="${label} · Practice logged" aria-controls="daily-log" aria-expanded="false">${content}</button>`:
+     `<span role="img" data-state="open" ${current} aria-label="${label}">${content}</span>`
    }).join('')
+   track.querySelectorAll<HTMLButtonElement>('button').forEach(day=>day.onclick=()=>showDay(day.dataset.day!))
   }
   button.textContent=match?'Warm up':planned?'Start planned drill':suggested?'Start drill':'Open drill'
   button.onclick=()=>{

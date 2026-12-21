@@ -228,6 +228,11 @@ it('counts distinct practice days for this player and week through now',()=>{
  const summary=todayTraining('owner',[practice(15,'old'),practice(16,'a'),practice(16,'b'),practice(17,'other','visitor'),practice(18,'today'),practice(19,'future')],now)
  expect([...summary.dates]).toEqual(['2026-11-16','2026-11-18'])
  expect(summary.drill).toMatchObject({pressure:true,id:card.id})
+ expect(summary.sessions.map(s=>s.day)).toEqual(['2026-11-18','2026-11-16','2026-11-16'])
+ expect(summary.sessions[0]).toMatchObject({version:'control',score:'24/30 deep returns'})
+ expect(JSON.stringify(summary.sessions)).not.toContain('Keep depth.')
+ const legacy=todayTraining('owner',[{...practice(18,'untracked'),cardId:'retired',note:'Private note'}],now)
+ expect(legacy.sessions[0]).toMatchObject({id:undefined,score:'',version:undefined})
  expect(todayTraining('owner',[practice(17,'other','visitor')],now).drill).toBeNull()
 })
 it('spaces TiQ and drill dates without a monthly goal and skips busy days and logged sessions',()=>{
