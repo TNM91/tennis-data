@@ -48,7 +48,7 @@ export function mountMatchPrep(panel:HTMLDetailsElement,owner:string,active:()=>
  return (match?:CalendarOccurrence,cardId='',source='')=>{
   const [warm,point]=routines[cardId]??['Start with short rallies, then move back to the baseline.','Pick a high-margin target and recover after contact.']
   routine.children[0].textContent=source==='Your last takeaway'?'From your last takeaway':source==='Recent results'?'From recent results':'Opening plan'
-  routine.children[1].textContent='Warm up · '+warm
+  routine.children[1].textContent='Before play · '+warm
   routine.children[2].textContent='First game · '+point
   panel.hidden=!match
   const id=match?JSON.stringify([match.key,match.date,match.time,match.timeZone,match.location]):''
