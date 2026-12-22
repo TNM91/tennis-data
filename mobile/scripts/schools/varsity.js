@@ -1,6 +1,7 @@
 import {coachPriorities} from './coach-practice.js'
 import {athleteArrival} from './dual-day.js'
 import {playerHome} from './athlete-home.js'
+import {familyHome} from './family-home.js'
 import {seasonView} from './match-season.mjs'
 import {reviseSchedule} from './schedule-change.mjs'
 import {resetAvailability} from './squad-board.js'
@@ -52,6 +53,26 @@ function workspaceHome(role){
  home.append(label,title,when,open,more)
  document.querySelector('#intro').append(home)
 }
+function postNotice(title,body,event=null,revision=null){
+ const at=Math.max(...views.coach.notices.map(n=>n.at),Date.parse(views.coach.schoolDay+'T15:00Z'))+60000
+ const notice={id:'demo-'+at,kind:'announce',author:views.coach.me.display,at,body:'Demo · '+title+' · '+body,event,revision,ack:null,preview:{title,body}}
+ const tracking=['athlete','guardian'].map(role=>({role,total:1,recipient:views[role].me.display,waiting:[views[role].me.display]}))
+ views.coach.notices.unshift({...notice,tracking})
+ views.athlete.notices.unshift({...notice})
+ views.guardian.notices.unshift({...notice})
+}
+function matchWeather(event,paused,venue){
+ if(!views.coach.supervised||event.cancelled||!event.started||event.pastDay)return
+ for(const view of Object.values(views)){
+  const live=view.events.find(e=>e.id===event.id)
+  if(!live)continue
+  live.venue=venue
+  live.rainDelay=paused
+  view.notices=view.notices.filter(n=>n.event!==live.id||!n.revision)
+ }
+ postNotice((paused?'Rain delay':'Play resumed')+' · '+event.title,
+  paused?'All courts paused at '+venue+'. Wait for the next team update.':'Play has resumed at '+venue+'. Check in with your coach.',event.id,event.rev)
+}
 function openRole(role,plan=null){
  const current=seasonView(views[role])
  document.querySelector('.schoolDock')?.remove()
@@ -68,9 +89,11 @@ function openRole(role,plan=null){
  workspaceHome(role)
  athleteArrival(views[role])
  playerHome(current)
+ if(role==='guardian')familyHome(current,seasonView(views.athlete))
  if(role==='coach'){
   setupTour(views.coach,views.athlete,views.guardian)
   coachPriorities(current,views.coach,group=>openRole('coach',group),plan,{
+   weather:matchWeather,
    identity(profile){
     for(const view of Object.values(views))view.profile={...profile}
     openRole('coach')
@@ -80,12 +103,7 @@ function openRole(role,plan=null){
      if(!reviseSchedule(views,change))return
      resetAvailability(change)
     }
-    const at=Math.max(...views.coach.notices.map(n=>n.at),Date.parse(current.schoolDay+'T15:00Z'))+60000
-    const notice={id:'demo-'+at,kind:'announce',author:current.me.display,at,body:'Demo · '+title+' · '+body,event:change?.id??null,revision:change?change.rev+1:null,ack:null,preview:{title,body}}
-    const tracking=['athlete','guardian'].map(role=>({role,total:1,recipient:views[role].me.display,waiting:[views[role].me.display]}))
-    views.coach.notices.unshift({...notice,tracking})
-    views.athlete.notices.unshift({...notice})
-    views.guardian.notices.unshift({...notice})
+    postNotice(title,body,change?.id,change?change.rev+1:null)
     openRole('coach')
     document.querySelector('.schoolDock [value=Updates]').click()
    }
@@ -149,6 +167,8 @@ function openRole(role,plan=null){
   if(!row||row.confirmed>=row.total||event.answers.some(a=>a.actor===views.guardian.me.id))return
   row.confirmed++
   event.answers.push({actor:views.guardian.me.id,role:'guardian',answer:'Acknowledged'})
+  const travel=document.querySelector('[data-family=travel] span')
+  if(travel)travel.textContent='Travel reviewed · '+event.travel
  })
  for(const b of roles.querySelectorAll('button'))b.setAttribute('aria-pressed',String(b.value===role))
  lockInputs()

@@ -1,5 +1,6 @@
+import {seasonStats} from './season-stats.mjs'
 // Use the coach's existing squad view only. Nothing is published by this helper.
-export function suggestLines(d,event,rows){
+export function suggestLines(d,event,rows,opportunities=false){
  if(d.me.role!=='coach'||!d.supervised||event.kind!=='Dual'||event.cancelled||event.dual?.final)return []
  const confirmed=new Set(event.answers.filter(a=>a.answer==='Going').map(a=>a.actor))
  const pool=d.roster.map(m=>m.id).filter(id=>confirmed.has(id))
@@ -27,6 +28,11 @@ export function suggestLines(d,event,rows){
  // A neutral starting record keeps one win from outweighing a strong season.
  const rating=r=>(r.won+2)/(r.won+r.lost+4)
  const display=r=>r.won+'–'+r.lost
+ const form=new Map(pool.map(id=>[id,seasonStats(d,id,event.starts)]))
+ function recent(id){
+  const {form:r,attendance:a}=form.get(id)
+  return (r.won+2)/(r.played+4)*.16+(a.total?a.present/a.total:.5)*.04
+ }
  const used={Singles:new Set(),Doubles:new Set()}
  rows.forEach(row=>row.players.filter(Boolean).forEach(id=>used[row.format].add(id)))
  const proposals=[]
@@ -39,7 +45,7 @@ export function suggestLines(d,event,rows){
    const s=record(records.Singles,id),d=record(records.Doubles,id)
    return s.won+s.lost+d.won+d.lost+Number(used.Singles.has(id))+Number(used.Doubles.has(id))
   }
-  const load=new Map(available.map(id=>[id,workload(id)]))
+  const load=new Map(pool.map(id=>[id,workload(id)]))
   const fixed=row.players.find(Boolean)
   let best
   function consider(a,b){
@@ -54,8 +60,10 @@ export function suggestLines(d,event,rows){
     if(balance(a,b)||balance(b,a)){score+=0.04;reason+=' · Complementary net and baseline skills'}
    }
    // For equal scores, spread opportunities across the squad. A fixed partner is constant.
+   score=score*.8+(b?(recent(a)+recent(b))/2:recent(a))
    const appearances=(load.get(a)||0)+(load.get(b)||0)
-   if(!best||score>best.score||(score===best.score&&appearances<best.appearances)){
+   const preferLoad=best&&opportunities&&appearances!==best.appearances
+   if(!best||(preferLoad?appearances<best.appearances:score>best.score||score===best.score&&appearances<best.appearances)){
     best={score,appearances,reason,players:b?[a,b]:[a]}
    }
   }

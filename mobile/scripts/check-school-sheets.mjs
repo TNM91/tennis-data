@@ -31,4 +31,23 @@ try{
  const count=pdf.toString('latin1').match(/\/Type\s*\/Page\b/g)?.length
  assert.equal(count,2)
  console.log('Standalone school lineup printed on two letter pages without controls.')
+ await page.emulateMedia({media:'screen'})
+ await page.reload()
+ await page.click('[data-board=celebrate]')
+ await page.evaluate(()=>{window.print=()=>{document.body.dataset.printRequested='yes'}})
+ for(const [kind,label] of [['team','team-report'],['player','player-summary'],['award','certificate']]){
+  await page.selectOption('[name=keepsake]',kind)
+  if(kind==='player')await page.selectOption('[name=recipient]',{label:'Taylor West'})
+  if(kind==='award')await page.selectOption('[name=honorIndex]','1')
+  await page.evaluate(()=>{delete document.body.dataset.printRequested})
+  await page.click('[data-program=print]')
+  assert.equal(await page.locator('body').getAttribute('data-print-requested'),'yes')
+  await page.emulateMedia({media:'print'})
+  assert.equal(await page.locator('button:visible,main:visible,select:visible').count(),0)
+  assert.equal(await page.locator('.paper-'+kind+':visible').count(),1)
+  const report=await page.pdf({format:'Letter',printBackground:true,margin:{top:'10mm',bottom:'10mm',left:'10mm',right:'10mm'},...(dir?{path:resolve(dir,'Schools-'+label+'.pdf')}:{})})
+  assert.equal(report.toString('latin1').match(/\/Type\s*\/Page\b/g)?.length,1,label)
+  await page.emulateMedia({media:'screen'})
+ }
+ console.log('Team report, player summary and award certificate printed on one letter page each.')
 }finally{await browser.close()}

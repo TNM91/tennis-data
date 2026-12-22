@@ -8,6 +8,7 @@ import {numbers,select,squadsFor} from './program-shell.js'
 import {seasonPulse} from './season-dashboard.mjs'
 import {seasonView} from './match-season.mjs'
 import {openDevelopment} from './player-development.js'
+import {lineupContext} from './season-stats.mjs'
 
 const drafts=new Map()
 export function resetAvailability(change){
@@ -53,6 +54,7 @@ export function lineupPreview(d,event,refresh,jv=[]){
  const manual=groups.map(group=>group.filter(m=>!reply(m)&&(event.rescheduled||jv.includes(m))))
  const views=[{...d,roster:groups[0]},seasonView({...d,roster:groups[1]},1)]
  let squad=0,confirmed,slots,match,view,undo,r,selected=null,origin=-1,drag
+ const opportunity=[false,false]
  function update(){
   r=rules[squad]
   view=views[squad]
@@ -95,14 +97,19 @@ export function lineupPreview(d,event,refresh,jv=[]){
    (short>0?'<p class="shortage">'+short+' more needed to fill this lineup</p>':'')+
    view.roster.filter(m=>out.has(m.id)).map(m=>'<button type="button" data-return="'+esc(m.id)+'">'+esc(m.display)+' out · Restore availability</button>').join('')+
    (count===slots.length?'<button type="button" data-cover>Find a substitute</button>':'')+
-   (count<slots.length?'<div class="planSettings"><button type="button" data-fill '+(!canFill?'disabled':'')+'>Singles first</button><button type="button" data-pairs '+(!canFill?'disabled':'')+'>Doubles first</button></div>':'')+
+   (count<slots.length?'<label class="check repsOption"><input type="checkbox" data-opportunity '+(opportunity[squad]?'checked':'')+'>Prioritize fewer appearances</label>'+
+   '<div class="planSettings"><button type="button" data-fill '+(!canFill?'disabled':'')+'>Singles first</button><button type="button" data-pairs '+(!canFill?'disabled':'')+'>Doubles first</button></div>'+
+   '<details class="pickEvidence"><summary>How picks work</summary><p>Only confirmed players can fill open spots. Singles follow the ladder when available. Other picks weigh season results, recent form and practice attendance. Doubles also factor in partner records and complementary skills.</p><p>Choose fewer appearances to give playing time priority over rank and results.</p></details>':'')+
    '<p role="status">'+(selected?esc(name(selected))+' selected. Tap a position.':r.both?'Tap a player, then a spot in the other format to play both.':count===slots.length?'Tap two players to swap positions.':squad?'Unranked players with no results fill in roster order.':'Fill open spots by ladder rank or prioritize doubles pairings.')+'</p>'+
    '<div class="lineTools"><button type="button" data-clear '+(!count?'disabled':'')+'>Clear</button><button type="button" data-undo '+(!undo?'disabled':'')+'>Undo</button>'+
    (selected&&origin>=0?'<button type="button" data-bench>Move to bench</button>':'')+'</div>'+
    (bench.length?'<div class="planSettings">'+bench.map(m=>player(m.id,-1)).join('')+'</div>':'')+
    lines(slots,r).map(row=>{
     const reason=lineReason(view,match,row)
-    return '<section class="courtStation"><small>'+row.format+' '+row.number+'</small><div>'+row.players.map((id,j)=>player(id,row.offset+j)).join('')+'</div>'+(reason?'<p>'+esc(reason)+'</p>':'')+'</section>'
+    const detail=lineupContext(view,match,row.players)
+    return '<section class="courtStation"><small>'+row.format+' '+row.number+'</small><div>'+row.players.map((id,j)=>player(id,row.offset+j)).join('')+'</div>'+(reason?'<p>'+esc(reason)+'</p>':'')+
+     (detail.length?'<details class="pickEvidence"><summary>Compare form &amp; attendance</summary>'+
+      detail.map(m=>'<p><b>'+esc(name(m.id))+'</b><br>'+esc(m.detail)+'</p>').join('')+'</details>':'')+'</section>'
    }).join('')+'<div class="draftActions"><button type="button" data-save>Save both drafts</button>'+
    (plans.some(p=>p.every(Boolean))?'<button type="button" data-rehearse>Save &amp; open Match Day</button>':'')+'</div><p>Complete a squad to rehearse its match. Nothing is published.</p>'
  }
@@ -112,6 +119,11 @@ export function lineupPreview(d,event,refresh,jv=[]){
  }
  host.onchange=e=>{
   const box=e.target
+  if(box.hasAttribute('data-opportunity')){
+   opportunity[squad]=box.checked
+   host.querySelector('[role=status]:not(.matchFormat [role=status])').textContent=box.checked?'Fill open spots with the fewest appearances first. Keep all current picks.':'Use ladder order for singles and partnership results for doubles.'
+   return
+  }
   if(box.closest('.matchFormat')){
    const next=formatChoice()
    host.querySelector('.matchFormat span').textContent=next.singles+' singles · '+next.doubles+' doubles · '+scoring[next.scoring]
@@ -179,7 +191,7 @@ export function lineupPreview(d,event,refresh,jv=[]){
   if(b.hasAttribute('data-bench')){undo=slots.slice();slots[origin]='';selected=null}
   if(b.hasAttribute('data-fill')||b.hasAttribute('data-pairs')){
    undo=slots.slice()
-   plans[squad]=buildLineup(view,match,slots,b.hasAttribute('data-pairs'),r)
+   plans[squad]=buildLineup(view,match,slots,b.hasAttribute('data-pairs'),r,opportunity[squad])
    selected=null
   }
   if(b.hasAttribute('data-slot')){

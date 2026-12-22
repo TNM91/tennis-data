@@ -50,9 +50,11 @@ if(schoolsDemo){
  const bundle=await build({entryPoints:[fileURLToPath(new URL('varsity.js',school))],write:false,
   platform:'browser',bundle:true,minify:true,target:'es2022',define:{TIQ_OFFLINE_SCHOOL:'true'}})
  const js=bundle.outputFiles[0].text.replace(/\r\n?/g,'\n')
- const art=await readFile(new URL('../public/brand/tennis/pennants-v1.webp',root))
- const css=(await readFile(new URL('styles.css',school),'utf8')).replace(/\r\n?/g,'\n')
-  .replace('./brand/tennis/pennants-v1.webp','data:image/webp;base64,'+art.toString('base64'))
+ let css=(await readFile(new URL('styles.css',school),'utf8')).replace(/\r\n?/g,'\n')
+ for(const name of ['pennants-v1','playerkit-v1','match-v1','honors-v2','practice-v2']){
+  const art=await readFile(new URL('../public/brand/tennis/'+name+'.webp',root))
+  css=css.replaceAll('./brand/tennis/'+name+'.webp','data:image/webp;base64,'+art.toString('base64'))
+ }
  const digest=text=>"'sha256-"+createHash('sha256').update(text).digest('base64')+"'"
  const html=(await readFile(new URL('varsity.html',school),'utf8'))
   .replace("script-src 'self'; style-src 'self'; img-src 'self' data:",'script-src '+digest(js)+'; style-src '+digest(css)+'; img-src data:')

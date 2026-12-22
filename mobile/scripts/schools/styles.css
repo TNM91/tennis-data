@@ -914,3 +914,108 @@ button[data-act=seasonHonors],button[data-act=seasonDevelopment]{margin:10px 0;b
  .athleteHome{grid-template-columns:repeat(2,minmax(0,1fr))}
  .courtRibbon,.myDrill:has(details[open]){grid-column:1/-1}
 }
+/* Courtside tools and school reports */
+.varsityDemo{
+ --kit-art:url('./brand/tennis/playerkit-v1.webp');
+ --match-art:url('./brand/tennis/match-v1.webp');
+ --honor-art:url('./brand/tennis/honors-v2.webp');
+ --practice-art:url('./brand/tennis/practice-v2.webp')
+}
+.scoreTools,.guideTrack,.recordStats{display:grid;gap:8px;grid-template-columns:repeat(2,minmax(0,1fr))}
+.scoreTools{margin-top:12px}
+.dualDay .scoreTools button{font-size:14px;padding:8px;background:#112a47;border:1px solid #5685b4;color:#d5efff;min-height:46px}
+.dualDay .scoreTools [data-dual=scores]{background:linear-gradient(125deg,#1d58a3,#173563);color:white}
+.scoreTools button:only-child{grid-column:1/-1}
+.rainBreak{color:#ffdb98;font-size:14px;margin:12px 0;padding:10px 14px;border-radius:12px;background:#352f39}
+.scoreboard .school,.seasonPaper .school{margin:0;border-radius:15px}
+.scoreMeta,.scoreGroup>div,.playerForm,.seasonLine{display:flex;align-items:center;gap:7px;flex-wrap:wrap;justify-content:space-between}
+.scoreMeta{font-size:13px;color:#d5eaff}
+.scoreMeta small,.familyLive small,.guideDay small,.weekLaunch small,.seasonContent small{color:#c4fa74}
+.scoreboard h2{font-size:23px;letter-spacing:-.6px}
+.scoreGroup{background:linear-gradient(145deg,#102f5b,#061c35);border:1px solid #3e689e;border-radius:18px;padding:14px;font-variant-numeric:tabular-nums}
+.scoreGroup h3{font-size:21px}
+.scoreGroup>div strong{font-size:34px;line-height:1;color:#c7fa71}
+.scoreGroup>p{margin:0 0 10px;font-size:13px}
+.programBody .scoreGroup button{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:7px;align-items:center;width:100%;text-align:left;background:transparent;border:0;border-top:1px solid #42638a;border-radius:0;padding:12px 1px;color:#fafdff;margin:0}
+.scoreGroup button strong{font-size:17px;max-width:94px;text-align:right}
+.scoreGroup button b,.weekLaunch b,.familyHub b,.familyHub span{display:block}
+.scoreGroup button b{font-size:15px;line-height:1.35}
+.scoreGroup button small{font-size:11px;letter-spacing:.35px;line-height:1.4;display:block;margin-bottom:4px}
+.programBody .scoreGroup .decider{border:1px solid #8abf78;background:linear-gradient(120deg,#154381,#0a294f);padding:10px;border-radius:13px}
+.programBody .scoreGroup .decider+button{border-top:0}
+.programBody .scoreGroup .lostLine strong{color:#add6f9}
+.decider small,.decider strong{color:#caff75}
+.programBody :is([data-program=weather],[data-program=try],[data-program=print]){background:linear-gradient(#d5fa80,#abe94c);color:#071b31;border:none}
+.repsOption{padding:9px 2px}
+.pickEvidence{margin-top:7px;padding:0}
+.pickEvidence summary{font-size:13px;color:#b8e5ff}
+.courtStation .pickEvidence b{background:none;color:#f1f7ff;padding:0;font-size:14px}
+.coachPriorities .weekLaunch{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:0 0 12px;padding:12px 15px;background:linear-gradient(112deg,#0f3260,#112843);border:1px solid #4270a6;text-align:left;width:100%;border-radius:16px}
+.weekLaunch strong{font-size:13px;color:#c8f880;flex:none}
+.weekLaunch b{font-size:16px;line-height:1.3;margin-top:2px}
+.guideTrack{grid-template-columns:repeat(5,minmax(0,1fr));gap:5px}
+.programBody .guideTrack button{padding:7px 0;font-size:13px;min-height:44px}
+.guideDay,.familyLive{background:linear-gradient(90deg,#07172cee,transparent),var(--day-art,var(--match-art)) right center/contain no-repeat,#081c39;border-radius:17px;border:1px solid #426691;padding:18px 14px}
+.day0,.day2{--day-art:var(--practice-art)}
+.day1,.day3{--day-art:var(--kit-art)}
+.day5{--day-art:var(--honor-art)}
+.guideDay h2{max-width:65%;margin-top:8px;line-height:1.15;font-size:23px}
+.weekGuide .weekHint{font-size:12px}
+.familyHub{display:grid;gap:10px;margin:14px 0 20px;grid-template-columns:minmax(0,1fr)}
+.familyHub button{border-radius:16px;text-align:left;position:relative;background:linear-gradient(135deg,#102f54,#0a1e3a);border:1px solid #35577d;color:#eef7ff;padding:14px 32px 14px 15px}
+.familyHub button:after{content:'›';position:absolute;right:13px;top:calc(50% - 14px);color:#94d7ff;font-size:22px}
+.familyHub span{margin-top:4px;font-size:14px;font-weight:450;color:#c4d9f0}
+.familyHub b{font-size:18px;line-height:1.3;margin-top:5px}
+.familyHub p{margin:8px 0;font-size:15px}
+.familyLive h3{max-width:70%;line-height:1.22;margin:6px 0 0}
+.familyLive small{max-width:69%;display:block}
+.playerDevelopment .developmentHero{background:linear-gradient(100deg,#061c3ced,transparent),var(--kit-art) top right/contain no-repeat,var(--tone,#10356b);border-color:var(--trim,#5491c6)}
+.playerDevelopment .developmentHero h2{max-width:73%}
+.recordStats{grid-template-columns:repeat(3,minmax(0,1fr));gap:2px;background:#02152bd9;border-radius:13px;margin:14px 0 10px;padding:10px 0}
+.recordStats span{font-size:12px;color:#c4dff6;text-align:center}
+.recordStats span+span{border-left:1px solid #456186}
+.recordStats b{display:block;font-size:22px;color:#f2fbff;font-variant-numeric:tabular-nums}
+.playerForm{justify-content:flex-start;font-size:13px;padding:5px 0 10px}
+.playerForm span:first-child{margin-right:auto;font-weight:600}
+.playerForm span:not(:first-child){display:grid;place-items:center;border-radius:8px;width:25px;height:26px;font-size:12px;font-weight:800}
+.formWin{background:#c7f779;color:#072433}
+.formLoss{background:#1b4263;color:#eff6ff;border:1px solid #6987aa}
+.awardRibbon{color:#ffe7af;font-weight:700;font-size:14px;margin-top:10px;border-top:1px solid #ffffff3d;padding-top:10px}
+.seasonPaper{background:#f8fbff;border-radius:18px;color:#09254c;padding:12px}
+.seasonPaper .school h1{color:white}
+.seasonPaper .school{padding-inline:10px;gap:10px}
+.seasonPaper .crest{width:48px;height:48px;font-size:17px;flex:none}
+.seasonPaper .school p{color:#e3efff}
+.seasonContent{padding:18px 8px 8px}
+.seasonContent h2{color:#102d51;font-size:24px;line-height:1.2;margin:5px 0 16px}
+.seasonContent small{color:#155c91}
+.seasonContent h3{margin:16px 0 6px;color:#154177;font-size:17px}
+.seasonContent p,.seasonPaper footer{color:#395673;margin:4px 0;line-height:1.35}
+.seasonLine{padding:12px 0 5px;border-top:1px solid #cbdcec}
+.programBody .seasonPaper .seasonLine strong{font-size:18px;color:#104787}
+.seasonContent progress{width:100%;height:10px;accent-color:#2160bf;margin:5px 0 8px}
+.seasonPaper footer{padding-top:10px;margin-top:5px;border-top:1px solid #c3d8ee;font-size:11px}
+.paper-award{background:#041732;color:#eef8ff}
+.paper-award .seasonArtwork{aspect-ratio:3;display:flex;align-items:center;padding-left:6%;background:var(--honor-art) right center/contain no-repeat}
+.seasonArtwork b{color:#ffe2a0;font-size:clamp(17px,5.5vw,30px);line-height:1.08;letter-spacing:-.025em}
+.seasonArtwork b::before{content:"";display:block;background:#dfb457;width:28px;height:2px;margin-bottom:7px}
+.paper-award .seasonContent{text-align:center;border:1px solid #af9254;border-radius:15px;padding:26px 12px}
+.paper-award :is(.seasonContent small,.seasonContent h3){color:#ffdf98}
+.paper-award .seasonContent h2{font-size:26px;color:#fff}
+.paper-award .seasonContent h3{font-size:22px}
+.paper-award .seasonContent p,.paper-award footer{color:#c2dcf9}
+@media print{
+ .seasonPaper{break-inside:avoid;padding:20pt;display:flex;flex-direction:column;min-height:9.45in}
+ .seasonPaper .school{padding:22pt}
+ .seasonPaper .school h1{font-size:21pt}
+ .seasonPaper .school p,.seasonPaper .school small{font-size:11pt}
+ .seasonPaper footer{font-size:11pt;text-align:center}
+ .seasonContent{padding:24pt;flex:auto}
+ .seasonContent h2,.paper-award .seasonContent h2{font-size:30pt}
+ .seasonContent p,.seasonContent .playerForm{font-size:13pt}
+ .seasonContent h3,.seasonLine b,.programBody .seasonPaper .seasonLine strong{font-size:17pt}
+ .seasonContent h3,.seasonLine{margin-top:22pt}
+ .paper-award .seasonContent{display:flex;flex-direction:column;justify-content:center;margin-bottom:16pt}
+ .paper-award .seasonContent h3{font-size:23pt;margin-top:8pt}
+ .seasonArtwork b{font-size:28pt}
+}

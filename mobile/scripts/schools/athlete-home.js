@@ -12,7 +12,7 @@ export function playerHome(d){
  if(notice){
   const alert=document.createElement('button')
   alert.className='coachUrgent changeAlert'
-  alert.innerHTML='<small>Schedule update · Review</small><b>'+esc(notice.preview.title)+' →</b>'
+  alert.innerHTML='<small>Team update · Review</small><b>'+esc(notice.preview.title)+' →</b>'
   alert.onclick=()=>{
    tab('Updates')
    const button=document.querySelector('[data-confirm="'+notice.id+'"]')

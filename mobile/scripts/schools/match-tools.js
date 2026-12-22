@@ -41,7 +41,9 @@ export function schedulePanel(state,lines,redraw,jump){
 export function substitutionPanel({side,state,lines,groups,event,rows,pairs,available,apply,initial,manual}){
  const host=panel('Substitutions')
  const players=new Map(rows.map(p=>[p.id,p.display]))
- const ids=new Set(lines.filter(l=>l.side===side&&l.result==='Pending'&&!state.locks.has(l.key)).flatMap(l=>l.players))
+ const locked=new Map(state.locks)
+ for(const key of state.waiting??[])locked.set(key,null)
+ const ids=new Set(lines.filter(l=>l.side===side&&l.result==='Pending'&&!locked.has(l.key)).flatMap(l=>l.players))
  const reply=id=>event.answers.find(a=>a.actor===id)?.answer
  const pool=[...groups[side],...groups[2]].filter(p=>!lines.some(l=>l.players.includes(p.id))&&!state.out.has(p.id))
  const check=pool.filter(p=>!reply(p.id)&&!available?.has(p.id)&&(!manual||manual.includes(p)))
@@ -55,7 +57,7 @@ export function substitutionPanel({side,state,lines,groups,event,rows,pairs,avai
  function review(){
   const out=find('select').value
   const going=new Set(pool.filter(p=>reply(p.id)==='Going'||!reply(p.id)&&(available?.has(p.id)||state.bench.has(p.id))).map(p=>p.id))
-  const result=replacements({lines,out,side,locks:state.locks,rows,going,arrived:state.arrived,scratched:state.out,pairs})
+  const result=replacements({lines,out,side,locks:locked,rows,going,arrived:state.arrived,scratched:state.out,pairs})
   const {affected,choices,conflicts}=result
   find('.subImpact').innerHTML='<small>'+affected.length+' affected · '+squadLabels[side]+'</small>'+
    affected.map(l=>'<p>'+l.format+' '+l.number+(l.players.length>1?' with '+esc(players.get(l.players.find(id=>id!==out))):'')+'</p>').join('')+

@@ -2,6 +2,9 @@ import {esc,drillGuide} from './ui.js'
 import {playerSessions,ratingName} from './courtside.js'
 import {practiceTrends} from './practice-summary.mjs'
 import {changeGoal,targets,playerInsights} from './player-insights.mjs'
+import {formStrip,honors} from './celebration.js'
+import {seasonStats,recordLabel} from './season-stats.mjs'
+import {seasonView} from './match-season.mjs'
 
 function dashboard(d,id,sessions){
  const {trends,current,drill,cue,feedback}=playerInsights(d,id,sessions)
@@ -39,8 +42,7 @@ function profile(d,player){
  const title=id=>esc(drill(id)?.title??'Practice drill')
  const strengths=[...latest(skills,'skill').filter(r=>d.development.levels.indexOf(r.level)>=2).map(r=>esc(r.skill)),
   ...current.filter(r=>r.rating===2).map(r=>title(r.station))]
- const awards=[...notes.filter(r=>r.honor).map(r=>[r.honor,'Practice '+r.practice]),
-  ...records.filter(r=>r.kind==='Award').concat(d.championships.filter(r=>r.student===player.id)).map(r=>[r.honor,r.body])]
+ const awards=honors(d,player.id).map(r=>[r.honor,r.body])
  const pending=practiceTrends(sessions,[]).pending
  const assigned=records.filter(r=>r.kind==='Assignment'&&r.drill&&!r.completed)
  const drills=new Set([...pending.map(r=>r.follow),...assigned.map(r=>r.drill)])
@@ -48,10 +50,13 @@ function profile(d,player){
  const history=notes.map(r=>'<article><small>Practice '+r.practice+' · '+ratingName(r.rating)+'</small><b>'+title(r.station)+'</b><p>'+esc(r.cue)+'</p></article>')
  const practices=sessions.filter(s=>s.length).length
  const total=notes.length+skills.length
- const result=d.matchDay.personal[player.id]
- return '<section class="developmentHero"><small>'+esc(d.season)+' · Development</small><h2>'+esc(player.display)+'</h2>'+
-  '<p>'+practices+(practices===1?' practice':' practices')+' rated · '+total+(total===1?' evaluation':' evaluations')+'</p>'+
-  (result?'<p class="playerRecord">Singles '+result.Singles.Won+'–'+result.Singles.Lost+' · Doubles '+result.Doubles.Won+'–'+result.Doubles.Lost+'</p>':'')+
+ const junior=d.me.role==='coach'&&!d.roster.some(m=>m.id===player.id)
+ const stats=seasonStats(junior?seasonView(d,1):d,player.id)
+ return '<section class="developmentHero '+esc(d.profile.palette)+'"><small>'+esc(d.season)+' · Development</small><h2>'+esc(player.display)+'</h2>'+
+  '<div class="recordStats"><span>Singles<b>'+recordLabel(stats.singles)+'</b></span><span>Doubles<b>'+recordLabel(stats.doubles)+'</b></span><span>Honors<b>'+awards.length+'</b></span></div>'+
+  formStrip(stats)+
+  '<p>'+(practices?practices+(practices===1?' practice':' practices')+' rated · ':'')+total+(total===1?' evaluation':' evaluations')+'</p>'+
+  (awards.length?'<div class="awardRibbon">'+esc(awards[0][0])+'</div>':'')+
   (strengths.length?'<small>Match ready</small><p>'+strengths.join(' · ')+'</p>':'')+'</section>'+
   dashboard(d,player.id,sessions)+
   '<details open><summary>Assigned drills · '+drills.size+'</summary>'+

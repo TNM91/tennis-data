@@ -1,6 +1,6 @@
 // One physical court pool for both squads. A wave is a projection, never a start time.
 const pending=line=>line.result==='Pending'
-export function courtPlan(lines,count,locks,first='Singles',previous=new Map()){
+export function courtPlan(lines,count,locks,first='Singles',previous=new Map(),waiting=new Set()){
  const open=lines.filter(pending)
  const spots=new Map(),waves=[]
  function seat(line,wave,court){
@@ -18,7 +18,7 @@ export function courtPlan(lines,count,locks,first='Singles',previous=new Map()){
   .sort((a,b)=>Number(b.format===first)-Number(a.format===first)||a.number-b.number))
  const order=Array.from({length:Math.max(...bySide.map(q=>q.length))},(_,i)=>bySide.map(q=>q[i])).flat().filter(Boolean)
  const ready=l=>previous.get(l.key)?.wave===0
- order.sort((a,b)=>Number(ready(b))-Number(ready(a)))
+ order.sort((a,b)=>Number(waiting.has(b.key))-Number(waiting.has(a.key))||Number(ready(b))-Number(ready(a)))
  for(const line of order){
   let wave=0
   while(waves[wave]&&(waves[wave].courts.size>=count||line.players.some(id=>waves[wave].players.has(id))))wave++

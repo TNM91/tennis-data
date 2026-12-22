@@ -35,7 +35,7 @@ export function place(slots,r,id,from,to){
 export function singlesRank(d,id){
  return (d.matchDay?.ladder?.positions??[]).indexOf(id)+1
 }
-export function buildLineup(d,event,current,pairsFirst=false,r=standard){
+export function buildLineup(d,event,current,pairsFirst=false,r=standard,opportunities=false){
  if(!d.supervised||d.me.role!=='coach'||event.kind!=='Dual'||event.cancelled||event.dual?.final)return current.slice()
  const pool=d.roster.filter(m=>event.answers.some(a=>a.actor===m.id&&a.answer==='Going'))
  const slots=uniqueSlots(current.map(id=>pool.some(m=>m.id===id)?id:''),r)
@@ -48,11 +48,11 @@ export function buildLineup(d,event,current,pairsFirst=false,r=standard){
   const single=row.format==='Singles'
   const used=!r.both?slots:single?slots.slice(0,r.singles):slots.slice(r.singles)
   const roster=pool.filter(m=>!used.includes(m.id)||row.players.includes(m.id))
-  if(single){
+  if(single&&!opportunities){
    const ranked=roster.filter(m=>singlesRank(d,m.id)).sort((a,b)=>singlesRank(d,a.id)-singlesRank(d,b.id))
    if(ranked.length){slots[row.offset]=ranked[0].id;continue}
   }
-  const pick=suggestLines({...d,roster},event,[row])[0]
+  const pick=suggestLines({...d,roster},event,[row],opportunities)[0]
   if(pick)slots.splice(row.offset,row.players.length,...pick.players)
  }
  return slots
