@@ -897,7 +897,9 @@ function playerCard(d,id){
   const delta=rank(history[0])-rank(history.at(-1))
   return '<div class="skillTrack"><b>'+esc(skill)+'</b><span>'+esc(history[0].level)+(delta?' · '+(delta>0?'+':'')+delta:'')+'</span><progress value="'+rank(history[0])+'" max="'+d.development.levels.length+'"></progress></div>'
  }).join('')
- return '<section class="playerBadge"><small>'+esc(d.me.squad)+' · Player card</small><h3>'+esc(name)+'</h3>'+(skills?skills+'<p>Change in levels since the first assessment</p>':'<p>Your first skill assessment will appear here.</p>')+'</section>'
+ const canView=typeof TIQ_OFFLINE_SCHOOL!=='undefined'&&TIQ_OFFLINE_SCHOOL&&(d.me.role==='coach'&&d.supervised||d.me.role==='athlete'&&d.me.id===id)
+ return '<section class="playerBadge"><small>'+esc(d.me.squad)+' · Player card</small><h3>'+esc(name)+'</h3>'+(skills?skills+'<p>Change in levels since the first assessment</p>':'<p>Your first skill assessment will appear here.</p>')+
+  (canView?'<button type="button" data-development="'+esc(id)+'">View development</button>':'')+'</section>'
 }
 function challengeControls(d){
  const q=d.challengeQueue

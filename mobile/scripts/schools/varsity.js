@@ -1,8 +1,13 @@
 import {coachPriorities} from './coach-practice.js'
+import {athleteArrival} from './dual-day.js'
+import {seasonView} from './match-season.mjs'
+import {openDevelopment} from './player-development.js'
 import {setupTour} from './setup-tour.js'
 import {schoolTabs} from './school-tabs.js'
 import {render} from './ui.js'
 import views from './varsity-demo.json'
+// Combined practices can use any drill, beyond the four seeded in the athlete's plan.
+views.athlete.drills=views.coach.drills
 const roles=document.getElementById('roles')
 if(window.parent!==window||location.hash==='#workspace'){
  document.body.classList.add('embeddedSchool')
@@ -43,17 +48,23 @@ function workspaceHome(role){
  home.append(label,title,when,open,more)
  document.querySelector('#intro').append(home)
 }
-function openRole(role){
+function openRole(role,plan=null){
+ const current=seasonView(views[role])
  document.querySelector('.schoolDock')?.remove()
+ document.getElementById('content').onclick=e=>{
+  const button=e.target.closest('[data-development]')
+  if(button)openDevelopment(current,button.dataset.development)
+ }
  document.querySelector('.schoolPage')?.remove()
  document.body.classList.remove('schoolPageOpen')
- render(views[role])
+ render(current)
  document.querySelector('#intro nav')?.remove()
  document.querySelector('#reporting')?.remove()
  workspaceHome(role)
+ athleteArrival(views[role])
  if(role==='coach'){
   setupTour(views.coach,views.athlete,views.guardian)
-  coachPriorities(views.coach)
+  coachPriorities(current,views.coach,group=>openRole('coach',group),plan)
   const menu=document.createElement('div')
   menu.className='tourMenu'
   const launch={
@@ -71,7 +82,7 @@ function openRole(role){
     if(!f.querySelector('[data-format=Doubles]'))f.querySelector('[data-line=Doubles]').click()
     f.querySelector('.suggestions').scrollIntoView({block:'center'})
    },
-   'Match Day':()=>document.querySelector('.command').scrollIntoView({block:'start'}),
+   'Match Day':()=>document.querySelector('[data-board=match]')?.click(),
    'Player card':()=>{
     const picker=document.querySelector('[name=profilePlayer]')
     picker.value=views.athlete.me.id
@@ -89,7 +100,7 @@ function openRole(role){
   document.querySelector('#intro').append(menu)
  }
  // The single fictional athlete and guardian share the same child in this demo.
- schoolTabs(views[role],id=>{
+ schoolTabs(current,id=>{
   if(role==='coach')return
   const d=views[role]
   const note=d.notices.find(n=>n.id===id&&n.kind==='announce')

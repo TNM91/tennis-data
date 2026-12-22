@@ -1,3 +1,4 @@
+import {practiceFeedback,practiceHonors} from './courtside.js'
 import {esc,schoolTime,locationLabel,drillGuide,snapshotBody} from './ui.js'
 
 const icons={
@@ -60,15 +61,17 @@ export function schoolTabs(d,confirmNotice,confirmTravel){
   for(const b of dock.children)b.setAttribute('aria-current',b.value===name?'page':'false')
   page.replaceChildren()
   if(!home){
-   page.innerHTML='<small>'+esc(d.school)+' · Varsity</small><h2>'+name+'</h2>'
+  page.innerHTML='<small>'+esc(d.school)+' · '+(d.me.role==='coach'&&['Awards','Drills'].includes(name)?'Varsity + JV':'Varsity')+'</small><h2>'+name+'</h2>'
+  if(name==='Drills')page.innerHTML+=practiceFeedback(d)
    if(name==='Awards'){
+    page.innerHTML+=practiceHonors(d)
     const certificates=document.querySelectorAll('#content .awardsNight .certificate')
     for(const cert of certificates){
      const copy=cert.cloneNode(true)
      copy.querySelector('[data-print]')?.remove()
      page.append(copy)
     }
-    if(!certificates.length)page.append('Your season awards will appear here.')
+    if(!page.querySelector('.certificate'))page.append('Your season awards will appear here.')
    }else if(name==='Progress'){
     page.innerHTML+=d.snapshot?'<article><small>Shared by '+esc(d.child)+'</small>'+snapshotBody(d.snapshot)+'</article>':'No progress shared yet.'
    }else page.innerHTML+=({Calendar:schedule,Updates:updates,Drills:drills})[name](d)

@@ -389,6 +389,20 @@ button[data-act=seasonHonors],button[data-act=seasonDevelopment]{margin:10px 0;b
 .courtStatus b{display:block}
 .courtStatus strong,.skillTrack span{color:#bbe680;font-size:14px}
 .playerBadge{margin:15px 0}
+.playerBadge [data-development],.practiceRecap [data-board=profiles]{margin-top:12px;width:100%;color:#e0f3ff;background:#123765;border:1px solid #527fb5}
+.playerDevelopment{overflow-wrap:anywhere}
+.playerDevelopment select{width:100%;min-width:0;margin:12px 0 0}
+.developmentHero{margin-top:14px;background:linear-gradient(115deg,#123f84,#102a52);border:1px solid #457ec1;border-radius:18px;padding:16px}
+.developmentHero h2{margin:5px 0;font-size:26px;letter-spacing:-.6px}
+.developmentHero small,.developmentGoal small{color:#c4fa7b}
+.developmentBody p{font-size:15px;line-height:1.45;margin:6px 0 10px}
+.developmentBody p:last-child{margin-bottom:0}
+.developmentGoal{padding:4px 12px;border-left:3px solid #b6ec56;margin:18px 0}
+.developmentBody>details{padding:0}
+.developmentBody article{border:1px solid #33567e;padding:12px 14px;margin:8px 0;border-radius:15px}
+.developmentBody article small,.developmentBody article b{display:block;margin-bottom:6px}
+.developmentBody .guide{border:0;padding:0;margin:0}
+.developmentBody .guide summary{color:#bfed7d}
 .playerBadge h3,.diploma h3{font-size:26px;margin:8px 0}
 .skillTrack{margin:15px 0;flex-wrap:wrap}
 .skillTrack progress{width:100%;height:8px;accent-color:#bef561}
@@ -490,10 +504,57 @@ button[data-act=seasonHonors],button[data-act=seasonDevelopment]{margin:10px 0;b
 .coachPriorities button,.practiceBoard button{margin:0;min-height:46px;font-size:14px;padding:9px 6px}
 .quickCounts button{font-size:13px;background:#071a32;border-color:#385d8b;line-height:1.25}
 .coachPriorities>button{width:100%;margin-top:9px}
+.coachPriorities [data-board=weekly]{background:linear-gradient(115deg,#183f78,#0b2547);border-color:#609ace}
+.weeklyReport{overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.weeklyReport h2{font-size:27px;letter-spacing:-.6px;margin:14px 0 0}
+.weeklyReport h3{font-size:19px;margin:5px 0 10px}
+.weeklyReport p{margin:6px 0 12px;line-height:1.45}
+.weeklyReport .weekScore{background:linear-gradient(125deg,#194987,#0b2549);border-radius:18px;border:1px solid #477ab2;padding:15px}
+.weekShortcuts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin-top:10px}
+.weekShortcuts [data-week]{display:grid;gap:5px;padding:11px;background:#10315a;border:1px solid #4375ae;color:white;text-align:left;border-radius:14px}
+.weekShortcuts span{color:#bde1ff;font-size:14px;font-weight:500}
+.weeklyReport [data-jump]{scroll-margin-top:14px;border-radius:10px}
+.weekScore small,.weekGroup small{color:#c4f880}
+.weekScore>div{display:grid;grid-template-columns:1fr auto;align-items:center;padding:12px 0;gap:4px;border-bottom:1px solid #416597}
+.weekScore strong{font-size:19px;letter-spacing:-.3px}
+.weekScore span{grid-column:1/-1;color:#c0daff;font-size:14px}
+.weekGroup{margin-top:18px}
+.weekGroup [data-week],.weekScore [data-week]{display:grid;width:100%;grid-template-columns:minmax(0,1fr) 14px;gap:4px 8px;align-items:center;text-align:left;padding:11px 12px;margin:7px 0 0;color:#f4f9ff;background:#0a203f;border:1px solid #325987;border-radius:14px}
+.weekGroup [data-week] span{grid-column:1;color:#bbd5fa;font-size:14px;line-height:1.4;font-weight:450}
+.weekGroup [data-week] b,.weekScore [data-week] b{font-size:16px}
+.weekGroup [data-week]::after,.weekScore [data-week]::after{content:'›';grid-column:2;grid-row:1/3;color:#9bdafa;font-size:22px}
+.weekGroup [data-week^=practice-]{background:linear-gradient(120deg,#154479,#102e54);border-color:#85af62}
 .coachPriorities [data-board=builder],.practiceBoard [data-board=build]{background:linear-gradient(#d0fa83,#b2ec55);color:#091b33;border:0}
 .practiceBoard{width:min(96vw,580px);max-height:calc(94dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom));margin:auto;overscroll-behavior:contain}
 .practiceBoard::backdrop{background:#020c1ce0;backdrop-filter:blur(7px)}
 .practiceBoard header button{width:auto;padding-inline:12px}
+.dualDay{overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.dualDay h2{margin:14px 0;font-size:23px}
+.dualTotals{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.dualDay .dualTotals button{border:1px solid #446789;border-radius:17px;color:#c9ddf8;background:#071932;padding:12px 5px;font-size:13px}
+.dualDay .dualTotals [aria-pressed=true]{border-color:#b7ed62;background:linear-gradient(125deg,#174a8c,#10294c);color:white}
+.dualTotals strong{display:block;font-size:34px;line-height:1.25;margin:3px 0;letter-spacing:-1px}
+.dualTotals [aria-pressed=true] small,.dualCourt small,.dualRecap small{color:#c7fb78}
+.dualDay .dualArrivals{margin:12px 0;padding:0}
+.dualArrivals button,.myArrival{width:100%}
+.dualDay .dualArrivals button{margin:4px 0}
+.dualArrivals [aria-pressed=true],.myArrival[aria-pressed=true]{color:#c7fb78;border-color:#b7ed62}
+.dualCourt,.dualRecap{padding:16px;margin:12px 0;border-radius:17px;border:1px solid #416592;background:linear-gradient(130deg,#103669,#0a203d)}
+.dualCourt h3,.dualRecap h3{margin:5px 0;font-size:19px}
+.dualCourt strong{display:block;font-size:28px;letter-spacing:.3px;white-space:pre-wrap}
+.dualCourt p,.dualRecap p{margin:6px 0}
+.dualCourt .planSettings{margin:10px 0 0}
+.dualCourt [data-dual^=us]{background:linear-gradient(#ccfa82,#afe948);color:#091c36;border:0}
+.dualDay [data-dual^=undo]{width:100%;background:transparent;border:0;color:#c1dbfc;margin-top:5px}
+.dualRecap{border-color:#95cf63;background:linear-gradient(120deg,#154475,#0c2745)}
+.dualRecap .seasonResult,.developmentHero .playerRecord{font-weight:700;color:#d0f99a;font-variant-numeric:tabular-nums}
+.dualDay [data-dual=practice]{width:100%;margin-top:10px;background:#bdf365;color:#061832}
+.dualStandings{padding:15px 16px;margin:12px 0;border:1px solid #4276af;border-radius:18px;background:linear-gradient(135deg,#143f77,#091d36);font-variant-numeric:tabular-nums}
+.dualStandings h3{font-size:24px;margin:6px 0}
+.dualStandings small,.dualStandings b{color:#c4fa7b}
+.dualStandings details{margin:0;padding:0}
+.dualStandings [data-record]{width:100%;text-align:left;padding:10px 12px;margin-bottom:6px}
+.dualStandings [data-record] span{display:block;color:#c3def8;margin-top:4px}
 .practiceBoard p{font-size:14px;color:#bed3ef}
 .practiceBoard output{display:block;color:#caff84;font-weight:700;padding:10px 0}
 .practiceBoard button[data-board=build],.planSettings{margin-bottom:12px}
@@ -508,6 +569,24 @@ button[data-act=seasonHonors],button[data-act=seasonDevelopment]{margin:10px 0;b
 .courtStation b{background:#061a34;border-radius:10px;padding:8px;font-size:13px;overflow-wrap:anywhere}
 @media(max-width:350px){.quickCounts{grid-template-columns:1fr 1fr}.quickCounts button:last-child{grid-column:1/-1}}
 .coachPriorities .planSettings{margin-top:9px;margin-bottom:0}
+.teamDevelopment{overflow-wrap:anywhere}
+.teamDevelopment h2{margin:14px 0}
+.squadCoverage,.squadSwitch{display:grid;gap:8px;grid-template-columns:repeat(2,minmax(0,1fr))}
+.squadCoverage section,.teamDevelopment article{background:linear-gradient(135deg,#153e73,#0a2444);border:1px solid #396494;border-radius:16px;padding:14px}
+.squadCoverage section{font-size:14px;color:#c8dafa}
+.squadCoverage strong{display:block;font-size:24px;color:white;letter-spacing:-.6px;margin-top:6px}
+.teamDevelopment p{font-size:15px;line-height:1.45}
+.teamDevelopment .squadSwitch+p{margin:12px 0 16px}
+.squadCoverage p{margin:10px 0 0;color:#fff}
+.squadSwitch{grid-template-columns:1.4fr 1fr .7fr;padding:4px;gap:2px;background:#071931;border-radius:16px;margin-top:16px}
+.squadSwitch button{border:1px solid transparent;background:transparent;color:#bed4ef}
+.squadSwitch [aria-pressed=true]{background:#164479;border-color:#85b8f4;color:white}
+.teamDevelopment article{margin:12px 0;background:#0d294a}
+.teamDevelopment article small{color:#c4fa7b}
+.teamDevelopment article h3{margin:6px 0;font-size:20px}
+.teamDevelopment article p{margin:6px 0 12px}
+.teamDevelopment article button{width:100%}
+.teamDevelopment article:first-of-type button{background:linear-gradient(#d3fa8b,#b6ec56);color:#091b32;border:0}
 .squadBoard [data-member]{width:100%;font-size:13px}
 .squadBoard [data-member][aria-pressed=true],.squadBoard [data-save]{color:#091c37;background:#bdf365}
 .squadBoard [data-save]{width:100%;margin-top:14px}
@@ -520,3 +599,73 @@ button[data-act=seasonHonors],button[data-act=seasonDevelopment]{margin:10px 0;b
 .squadBoard .courtStation{padding:10px 12px;margin-top:9px}
 .squadBoard .courtStation>div{margin-top:4px}
 .squadBoard p{margin:10px 0}
+.smartLineup{overflow-wrap:anywhere}
+.smartLineup h2{margin:12px 0 0;font-size:24px}
+.smartLineup [data-side]{background:#071b36;color:#c0d4ed;border-color:#345681}
+.smartLineup [data-side][aria-pressed=true]{color:white;border-color:#79bdff;background:linear-gradient(125deg,#1e5291,#123663)}
+.smartLineup .planSettings{margin:10px 0}
+.smartLineup .shortage{color:#ffda94}
+.smartLineup .lineTools{display:flex;gap:6px}
+.smartLineup .lineTools button{background:#0a2244;flex:1;color:#cde5ff;border-color:#395d86}
+.smartLineup .lineTools [data-bench]{flex:2}
+.smartLineup [data-fill],.smartLineup [data-pairs]{background:linear-gradient(125deg,#124075,#14305a);color:#e6f2ff;border-color:#659ad4}
+.smartLineup .courtStation p,.smartLineup [role=status]{font-size:14px;line-height:1.35;color:#bdd6f4;margin:8px 0 0}
+.smartLineup [role=status]{margin-bottom:10px}
+.smartLineup .courtStation [data-member]{background:#0a2244;border:1px solid #4674a7;color:white;font-size:15px}
+.smartLineup .courtStation [aria-pressed=true]{color:#071831;background:#bbef70}
+.smartLineup .courtStation [data-member=""]{border-style:dashed;color:#a9c9ee}
+.smartLineup .courtStation small{color:#c6f684}
+.smartLineup .jvCheck{max-height:38dvh;overflow:auto}
+.openCourts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;border:0;margin:12px 0;padding:0}
+.openCourts legend{color:#c3d9ef;font-size:14px;padding-bottom:6px}
+.openCourts label{display:flex;align-items:center;justify-content:center;gap:8px;min-height:44px;background:#071a32;border:1px solid #3f6089;border-radius:12px;font-weight:700}
+.openCourts label:has(:checked){background:#184277;color:white;border-color:#78afe9}
+.openCourts input{width:18px;height:18px;min-height:0;accent-color:#c1ef65;margin:0}
+.practiceBoard [data-board=start],.practiceBoard [data-board=nextPlan],.courtTimer button{background:linear-gradient(#d3fa8b,#b6ec56);color:#091b32;border:0}
+.practiceBoard [data-board=discard]{background:transparent;border-color:transparent;color:#bed4ef;font-size:14px}
+.practiceBoard>.practiceFocus small{color:#c4f981}
+.practiceBoard [data-board=edit]+[data-board=start]{margin-top:10px}
+.courtTimer{position:sticky;top:0;z-index:2;display:grid;grid-template-columns:1fr auto;align-items:center;gap:4px 10px;padding:14px;margin-bottom:12px;background:linear-gradient(118deg,#153d71,#091c36);border:1px solid #5080a8;border-radius:16px;box-shadow:0 5px 15px #02122677}
+.courtTimer small{grid-column:1/-1;color:#c6f980}
+.courtTimer time{font-size:clamp(32px,9vw,48px);line-height:1.2;font-weight:750;letter-spacing:-1px;font-variant-numeric:tabular-nums}
+.courtTimer button{padding-inline:16px}
+.practiceBoard [data-board=back]{margin-bottom:10px}
+.practiceBoard .courtPlayer{display:flex;align-items:center;justify-content:space-between;gap:4px;padding:8px 10px;background:#061a34;border:1px solid #456994;text-align:left;min-width:0}
+.courtPlayer b{padding:0;background:none}
+.courtPlayer span{color:#c3f972;font-size:19px}
+.practiceBoard .evaluationHint{font-size:13px;color:#c6e1ff}
+.courtReview header{margin-bottom:12px}
+.courtReview h2{margin-bottom:2px}
+.courtReview fieldset{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;padding:0;border:none;margin:12px 0}
+.courtReview legend{font-size:14px;padding:0 0 8px}
+.courtReview fieldset label{display:flex;align-items:center;justify-content:center;text-align:center;position:relative;border:1px solid #416995;background:#102b50;min-height:50px;border-radius:12px;font-size:13px;font-weight:650;color:white}
+.courtReview fieldset label:has(:checked){border-color:#b9eb69;background:#1d4563;color:#d3ff89}
+.courtReview fieldset label:focus-within{outline:2px solid #8edbff}
+.courtReview fieldset input{position:absolute;inset:0;opacity:0;width:100%;height:100%;margin:0;cursor:pointer}
+.courtReview>label{margin-top:12px}
+.courtReview select{width:100%;min-width:0;max-width:100%;text-overflow:ellipsis}
+.courtReview .cueText{font-size:14px;margin:6px 0;color:#e4f3ff}
+.courtReview .reviewHelp{margin:12px 0;color:#bfd4ef;font-size:13px}
+.courtReview [data-save-feedback]{position:sticky;bottom:0;width:100%;background:#c3f972;color:#061a34}
+.practiceFeedback strong{font-size:13px;color:#a8d9ff}
+@media(max-height:640px){.courtReview{padding:12px}.courtReview p{margin:6px 0}}
+.practiceBoard [data-board=finish]{width:100%;margin-top:10px;background:#bef062;color:#06182d}
+.practiceRecap>small,.practiceFocus small{color:#c4f981}
+.practiceRecap h2{margin-top:5px}
+.practiceRecap h3{margin:20px 0 10px}
+.practiceNumbers{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:14px}
+.practiceNumbers div{background:linear-gradient(125deg,#173f72,#0b2243);border:1px solid #456b97;border-radius:15px;padding:12px;color:#c7dff9;font-size:13px}
+.practiceNumbers strong{display:block;color:#fff;font-size:26px;line-height:1.2;letter-spacing:-.5px;font-variant-numeric:tabular-nums}
+.practiceNumbers div:first-child strong{color:#c4fa7b}
+.practiceFocus{background:linear-gradient(125deg,#144172,#0a213c);border:1px solid #4784ad;padding:14px;border-radius:16px;margin:8px 0 14px}
+.practiceFocus .guide{border:0;padding:0}
+.practiceFocus p,.practiceRecap .recapNote p{margin:6px 0}
+.practiceRecap>details{padding:0}
+.practiceRecap .playerTrends{margin:16px 0;overflow-wrap:anywhere}
+.playerTrends article{margin:10px 0;padding:14px;border:1px solid #365f8f;border-radius:16px;background:linear-gradient(120deg,#123960,#081e39)}
+.playerTrends article small{color:#c4fa7b}
+.playerTrends h4{font-size:18px;margin:6px 0}
+.playerTrends b{color:#abdcff}
+.playerTrends p{margin:6px 0;line-height:1.45}
+.practiceRecap .recapNote{padding:12px 0;border-top:1px solid #365479}
+.practiceRecap .courtPlayer{color:#c7e4ff;justify-content:center;width:100%}
