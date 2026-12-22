@@ -365,3 +365,49 @@ button[data-act=seasonHonors],button[data-act=seasonDevelopment]{margin:10px 0;b
 #roles button[aria-pressed=true]{background:#bef15d;color:#08182d;border-color:#bef15d}
 .varsityDemo :is(article,section,details,button,form,input,select,[tabindex]){scroll-margin-top:calc(125px + env(safe-area-inset-top))}
 .varsityDemo button:disabled{opacity:.65}
+
+/* Courtside coaching */
+.liveStudio,.playerBadge,.command,.diploma{
+ background:radial-gradient(ellipse at 96% 0%,#2054a1 0%,transparent 55%),linear-gradient(150deg,#0c274e,#061529);
+ border:1px solid #4775ae;border-radius:22px;padding:18px;color:#f6f9ff;overflow-wrap:anywhere
+}
+.liveStudio{width:min(94vw,580px);max-height:92dvh;margin:auto;overscroll-behavior:contain}
+.liveStudio::backdrop{background:#020915dc}
+.studioTop,.liveControls,.courtStatus,.matchMeter,.liveCourt>div,.skillTrack{display:flex;align-items:center;gap:8px;justify-content:space-between}
+.studioTop button,.liveCourt button{width:auto;min-height:44px;padding:8px;font-size:14px;margin:0}
+.liveClock,.matchMeter{border-block:1px solid #5778a5;margin:14px 0;text-align:center;padding:12px 0}
+.liveClock time,.matchMeter b{font-weight:800;font-size:clamp(36px,12vw,60px);color:#c4f465;font-variant-numeric:tabular-nums;letter-spacing:-.05em}
+.liveClock p{margin:0}
+.liveControls button{flex:1;min-width:0;padding:10px 5px;margin:4px 0}
+.liveControls [data-live=toggle],.liveControls [data-live=next]{background:#c2f665;color:#082043}
+.liveCourt,.command section{margin-top:16px;padding:13px;background:#07182cba;border-radius:16px}
+.liveCourt>div{padding-top:10px;flex-wrap:wrap}
+.liveCourt b{flex:1;min-width:88px}
+.matchMeter{flex-wrap:wrap;text-align:left}
+.matchMeter span{font-size:14px}
+.courtStatus{padding:12px 0;border-bottom:1px solid #31527c}
+.courtStatus b{display:block}
+.courtStatus strong,.skillTrack span{color:#bbe680;font-size:14px}
+.playerBadge{margin:15px 0}
+.playerBadge h3,.diploma h3{font-size:26px;margin:8px 0}
+.skillTrack{margin:15px 0;flex-wrap:wrap}
+.skillTrack progress{width:100%;height:8px;accent-color:#bef561}
+.playerBadge p{font-size:13px;margin-bottom:0}
+.challengeRequest{border-left:3px solid #bdf560;padding:10px 14px;background:#13315a;border-radius:0 14px 14px 0}
+.awardsNight,.certificate{padding:12px 0;border-top:1px solid #476891}
+.diploma{margin:16px 0;border:3px double #dcbc75;text-align:center;padding:30px 14px}
+.diploma h2,.diploma small{color:#ffdf97}
+#printAward{display:none}
+@media print{
+ body:has(#printAward)>:not(#printAward){display:none!important}
+ #printAward{display:block;print-color-adjust:exact;-webkit-print-color-adjust:exact;padding:12vh 6vw}
+ #printAward h2{font-size:34pt}
+ #printAward h3{font-size:28pt}
+}
+.coachLinks,.tourMenu{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:14px}
+.coachLinks:has(> :nth-child(3)){grid-template-columns:repeat(3,minmax(0,1fr))}
+.coachLinks button,.tourMenu button{font-size:14px;padding:10px 4px;min-height:46px;margin:0}
+.tourMenu{margin-bottom:16px}
+.tourMenu button{background:linear-gradient(130deg,#174074,#0b2445);border-color:#5582ac}
+.tourMenu button:first-child{background:#c2f364;color:#081b35}
+@media print{body:has(#printAward){background:white;padding:0}}

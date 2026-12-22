@@ -42,6 +42,8 @@ function firstDay(d){
  '<p>'+(family?'Check the calendar for travel plans and acknowledge changes. Your athlete sends their own availability.':'Reply to your next practice in the calendar. Open your player profile for assigned drills and use the training log to check in with both coaches.')+'</p><p>Use Report concern to choose a verified contact. This local pilot only records fictional reports.</p></details></article>'
 }
 function signIn(activate=false){
+ document.querySelector('.liveStudio')?.close()
+ live=null
  if($('returnMobile'))$('returnMobile').hidden=false
  key='';lastView=null;status('')
  $('intro').innerHTML=hero('School tennis','Private access for school teams and families.','TenAceIQ Schools')
@@ -173,7 +175,7 @@ function coachDay(d){
    if(next.plan){
     const {blocks,courts}=next.plan
     session+='<p>'+blocks.reduce((n,b)=>n+b.minutes,0)+' min · '+blocks.length+' drills · '+courts+' court'+(courts===1?'':'s')+'</p>'+
-     button('dayRun','View court rotations',next.id)
+     button('openLive','Run practice timer',next.id)+button('dayRun','View court rotations',next.id)
    }else session+=button('dayPlan','Plan drills',next.id)
   }else session+=button(next.dual?'dayScores':'dayLineup',next.dual?'Score courts · '+next.dual.won+'–'+next.dual.lost:'Set court assignments',next.id)
   if(!next.started&&next.answers.length<d.roster.length)session+=button('dayReplies','Review replies',next.id)
@@ -186,7 +188,9 @@ function coachDay(d){
  const insight=first?'First assessment · '+first.display:recent.skill+' · '+player.display+' · '+recent.level
  const follow='<div class="dayFocus"><small>Development · '+assessed.size+'/'+d.roster.length+' assessed</small>'+
   button('dayProfile',insight,player.id)+(practice?.plan?button('dayAssign','Assign drill or feedback · '+practice.title,practice.id):!d.records.some(r=>r.kind==='Assignment')?button('assign','Choose an athlete'):'')+'</div>'
- return '<article class="coachDay" aria-label="Coach today">'+session+follow+'</article>'
+ const dual=open.find(e=>e.kind==='Dual'&&!e.dual?.final)
+ return '<article class="coachDay" aria-label="Coach today">'+session+follow+
+  '<div class="coachLinks">'+button('goLadder','Ladder')+button('goAwards','Honors')+(dual?button('dayLineup','Lineup',dual.id):'')+'</div></article>'
 }
 function openCoachTool(action,id){
  if(lastView?.me.role!=='coach'||!lastView.supervised)return
@@ -714,6 +718,146 @@ function blockFields(drills,b){
  const options=drills.map(x=>'<option value="'+esc(x.id)+'" '+(x.id===b.drill?'selected':'')+'>'+esc(x.title)+' · '+x.players+'P</option>').join('')
  return '<fieldset><legend>Drill</legend><select aria-label="Drill" name="drill">'+options+'</select><div class="minuteRow"><label>Minutes<input type="number" min="5" max="30" required name="minutes" value="'+b.minutes+'"></label><button type="button" data-block="remove">Remove</button></div></fieldset>'
 }
+let live=null
+function practiceLive(id){
+ const d=lastView,e=d.events.find(x=>x.id===id&&!x.cancelled&&x.kind==='Practice')
+ if(d.me.role!=='coach'||!d.supervised||!e?.plan)return
+ const key=[d.me.id,id,e.rev,e.plan.version].join('/')
+ const {blocks,groups}=e.plan
+ if(live?.key!==key)live={key,index:0,left:blocks[0].minutes*60000,end:0}
+ const state=live
+ const modal=document.createElement('dialog')
+ modal.className='liveStudio'
+ document.body.append(modal)
+ const tick=()=>{
+  if(state.end){
+   state.left=Math.max(0,state.end-Date.now())
+   if(!state.left){state.end=0;draw();return}
+  }
+  const seconds=Math.ceil(state.left/1000)
+  modal.querySelector('time').textContent=Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0')
+ }
+ function draw(){
+  const block=blocks[state.index],drill=d.drills.find(x=>x.id===block.drill)
+  const stations=groups[state.index]
+  const control=(action,label,disabled=false)=>'<button type="button" data-live="'+action+'" '+(disabled?'disabled':'')+'>'+label+'</button>'
+  modal.innerHTML='<div class="studioTop"><small>Practice Live · '+(state.index+1)+' / '+blocks.length+'</small>'+control('close','Close')+'</div><h2>'+esc(drill.title)+'</h2>'+
+   '<div class="liveClock"><time></time><p role="status">'+(state.end?'On court':state.left?'Ready when you are':'Time to rotate')+'</p></div>'+
+   '<div class="liveControls">'+control('toggle',state.end?'Pause':state.left?'Start':'Restart')+control('reset','Reset')+'</div>'+
+   '<div class="liveControls">'+control('back','Previous',!state.index)+control('next',state.index===blocks.length-1?'Finish practice':'Next station')+'</div>'+
+   '<p>'+esc(drill.focus)+'</p>'+drillGuide(drill)+
+   (stations.map(g=>'<section class="liveCourt"><small>Court '+g.court+'</small>'+g.players.map(pid=>{
+    const player=d.roster.find(m=>m.id===pid)
+    return '<div><b>'+esc(player?.display)+'</b>'+control('note-'+pid,'Feedback')+control('award-'+pid,'Award')+'</div>'
+   }).join('')+'</section>').join('')||'<p>Needs '+drill.players+' confirmed players per court. Check replies before starting.</p>')+
+   '<p>Close to return to the calendar. The timer runs on this device only.</p>'
+  tick()
+ }
+ modal.onclick=ev=>{
+  const action=ev.target.closest('button')?.dataset.live
+  if(!action)return
+  tick()
+  if(action==='close')return modal.close()
+  if(action.startsWith('note-')||action.startsWith('award-')){
+   const student=action.slice(action.indexOf('-')+1)
+   modal.close()
+   if(action.startsWith('award-')){
+    openCoachTool('dayProfile',student)
+    const award=document.querySelector('#playerProgress form[data-kind=Award]')
+    if(award){award.closest('details').open=true;award.elements.honor.focus()}
+    else status('All individual awards have been given to this athlete.')
+    return
+   }
+   openCoachTool('dayAssign',id)
+   const f=$('event-'+id).querySelector('form[data-event]')
+   if(!f||f.elements.body.value.trim())return status('Finish your current coaching note first.')
+   f.elements.student.value=student
+   f.elements.kind.value='Feedback'
+   f.elements.drill.value=blocks[state.index].drill
+   f.elements.body.focus()
+   return
+  }
+  if(action==='toggle'){
+   if(!state.left)state.left=blocks[state.index].minutes*60000
+   state.end=state.end?0:Date.now()+state.left
+  }else{
+   if(action==='next'&&state.index===blocks.length-1){
+    live=null
+    modal.close()
+    if(e.started)openCoachTool('dayAttendance',id)
+    return status('Rotation complete. Review attendance and player feedback.')
+   }
+   state.index+=action==='back'?-1:action==='next'?1:0
+   state.end=0
+   state.left=blocks[state.index].minutes*60000
+  }
+  draw()
+  modal.scrollTop=0
+ }
+ draw()
+ modal.showModal()
+ const interval=setInterval(tick,500)
+ modal.onclose=()=>{clearInterval(interval);modal.remove()}
+}
+function matchCenter(d){
+ if(!d.supervised||d.me.role!=='coach')return ''
+ const duals=d.events.filter(e=>e.dual&&!e.cancelled&&!e.dual.final)
+ if(!duals.length)return ''
+ return '<article class="command"><small>'+esc(d.me.squad)+' · Match Day</small><h2>Command center</h2>'+duals.map(e=>{
+  const {lines,won,lost,total}=e.dual
+  const goal=Math.floor(total/2)+1
+  const left=total-won-lost
+  const summary=!left?'Ready to finalize':won>=goal?'Win secured':lost>=goal?'Opponent has clinched':goal-won>left?'Tie still possible':(goal-won)+' more to win'
+  return '<section><h3>'+esc(e.title)+'</h3><p>'+esc(schoolTime(e.starts))+'</p><div class="matchMeter"><b>'+won+' – '+lost+'</b><span>'+summary+'<br>'+left+' undecided</span></div>'+
+   [...lines].sort((a,b)=>Number(b.result==='Pending')-Number(a.result==='Pending')).map(l=>'<div class="courtStatus"><div><small>'+l.format+' '+l.number+'</small><b>'+esc(l.players.map(id=>d.roster.find(m=>m.id===id)?.display||'Former player').join(' / '))+'</b></div><strong>'+l.result+'</strong></div>').join('')+
+   button('dayScores',left?'Update court results':'Review final score',e.id)+'</section>'
+ }).join('')+'</article>'
+}
+function playerCard(d,id){
+ const name=d.roster?.find(m=>m.id===id)?.display||d.me.display
+ const rows=d.records.filter(r=>r.student===id&&r.skill)
+ const skills=d.development.skills.map(skill=>{
+  const history=rows.filter(r=>r.skill===skill)
+  if(!history.length)return ''
+  const rank=r=>d.development.levels.indexOf(r.level)+1
+  const delta=rank(history[0])-rank(history.at(-1))
+  return '<div class="skillTrack"><b>'+esc(skill)+'</b><span>'+esc(history[0].level)+(delta?' · '+(delta>0?'+':'')+delta:'')+'</span><progress value="'+rank(history[0])+'" max="'+d.development.levels.length+'"></progress></div>'
+ }).join('')
+ return '<section class="playerBadge"><small>'+esc(d.me.squad)+' · Player card</small><h3>'+esc(name)+'</h3>'+(skills?skills+'<p>Change in levels since the first assessment</p>':'<p>Your first skill assessment will appear here.</p>')+'</section>'
+}
+function challengeControls(d){
+ const q=d.challengeQueue
+ const rank=d.matchDay.ladder.rank
+ if(!q||!rank||rank<2)return ''
+ return '<div class="challengeRequest"><p>'+(q.pending?'Waiting for a coach to arrange your challenge.':'Ask a coach to arrange a match for position #'+(rank-1)+'.')+'</p>'+
+  form(q.pending?'closeChallenge':'requestChallenge','',q.pending?'Withdraw request':'Request challenge','data-rank="'+rank+'" data-version="'+q.version+'"')+'</div>'
+}
+function awardsNight(d){
+ const coach=d.me.role==='coach',letters=d.letters
+ const name=id=>d.roster?.find(m=>m.id===id)?.display||d.me.display
+ const titles=[...d.trophies.map(t=>({...t,team:true})),...d.records.filter(r=>r.kind==='Award'),...d.championships]
+ let rules=''
+ if(letters){
+  const {policy,rows,locked}=letters
+  const version='data-version="'+(policy?.version||0)+'"'
+  for(const r of rows)if(r.at)titles.push({...r,honor:'Varsity letter'})
+  const fields=(label,k)=>field(label,k,'number','min="0" max="200" step="1" value="'+(policy?.[k]??'')+'"')
+  rules='<h3>Varsity letters</h3>'+(coach&&!locked?'<details><summary>Set letter criteria</summary><p>Count practices attended or late and final duals played. A dual counts once even if an athlete plays twice. The first letter locks these criteria for the season.</p>'+
+   form('letterPolicy',fields('Minimum practices','practices')+fields('Minimum duals','duals'),'Save criteria',version)+'</details>':'')+
+   (policy?'<p>Required · '+policy.practices+' practices and '+policy.duals+' duals</p>'+rows.map(r=>entry(name(r.student),r.practices+' practices · '+r.duals+' duals · '+(r.at?'Letter awarded':r.eligible?'Eligible':'In progress'))+
+   (coach&&r.eligible&&!r.at?form('grantLetter',check('confirmed','Confirm the varsity letter for '+esc(name(r.student))+'.'),'Award letter',version+' data-student="'+r.student+'"'):'')).join(''):'<p>Season criteria have not been set.</p>')
+ }
+ return '<details class="awardsNight"><summary>'+(coach?'Awards night':'My certificates')+'</summary><p>Open one certificate at a time. Only the recipient, honor, school and season appear.</p>'+
+ titles.map(t=>'<details class="certificate"><summary>'+esc(t.team?d.me.squad:name(t.student))+' · '+esc(t.honor)+'</summary><div class="diploma"><small>'+esc(d.school)+'</small><h2>'+esc(t.honor)+'</h2><p>Presented to</p><h3>'+esc(t.team?d.me.squad:name(t.student))+'</h3><b>'+esc(d.season)+'</b></div><button type="button" data-print>Print certificate</button></details>').join('')+rules+'</details>'
+}
+document.addEventListener('click',e=>{
+ const b=e.target.closest('[data-print]')
+ if(!b)return
+ const copy=b.previousElementSibling.cloneNode(true)
+ copy.id='printAward'
+ document.body.append(copy)
+ try{window.print()}finally{copy.remove()}
+})
 function practicePanel(d,e){
  if(!d.supervised||e.kind!=='Practice')return ''
  const coach=d.me.role==='coach',plan=e.plan
@@ -731,7 +875,7 @@ function practicePanel(d,e){
    const empty=coach||e.answers.some(r=>r.answer==='Going')?'This drill needs '+drill.players+' confirmed '+(drill.players===1?'player.':'players.'):'Reply Going to join the rotation.'
    return '<section class="station"><small>'+start+' · '+b.minutes+' min</small>'+drillGuide(drill)+(courts||'<p>'+empty+'</p>')+'</section>'
   }).join('')
-  html='<div class="run"><small>Practice plan · '+offset+' min</small><h3>'+clock(0)+' – '+clock(offset)+'</h3><p>Rotations follow current replies. Refresh before play.</p>'+timeline+'</div>'
+  html=(coach?button('openLive','Practice Live',e.id):'')+'<div class="run"><small>Practice plan · '+offset+' min</small><h3>'+clock(0)+' – '+clock(offset)+'</h3><p>Rotations follow current replies. Refresh before play.</p>'+timeline+'</div>'
   if(coach&&d.roster.length){
    const options=Object.fromEntries(plan.blocks.map(b=>[b.drill,d.drills.find(x=>x.id===b.drill).title]))
    html+='<details><summary>Assign a drill or give feedback</summary><p>Only the selected athlete and both coaches can read this note.</p>'+form('record',
@@ -907,7 +1051,7 @@ function progressCard(d,student){
    '<p>Use match ready for consistent play in points and under pressure for repeatable execution on big points.</p>'+note('Next practice goal'),
    'Save assessment',who+' data-kind="Assessment"')+'</details>':''
  const give=coach&&remaining.length?'<details><summary>Recognize this athlete</summary>'+form('record',select('Individual award','honor',choices(...remaining))+note('What stood out'),'Give individual award',who+' data-kind="Award"')+'</details>':''
- return '<p class="privacy">Visible to the athlete and both assigned coaches.</p>'+seasonSnapshot(d,student)+seasonReport(d,student,awards)+assess+give+goal+rows+
+ return playerCard(d,student)+'<p class="privacy">Visible to the athlete and both assigned coaches.</p>'+seasonSnapshot(d,student)+seasonReport(d,student,awards)+assess+give+goal+rows+
   (awards.length?'<h3>Individual honors</h3>'+awards.map(r=>r.draw?'<div tabindex="-1" id="champion-'+r.draw+'">'+trophy(d,r.honor,r.at,r.body)+'</div>':trophy(d,r.honor||'Coach award',r.at,r.body)).join(''):'')
 }
 function trophy(d,honor,at,reason){
@@ -920,7 +1064,7 @@ function developmentPanel(d){
  const remaining=d.development.team.filter(name=>!d.trophies.some(t=>t.honor===name))
  const give=coach&&remaining.length?'<details><summary>Award the squad</summary>'+form('teamHonor',
   select('Team achievement','honor',choices(...remaining))+check('confirmed','Show this trophy to the entire squad. Each title can be awarded once per season.'),'Give team trophy')+'</details>':''
- const trophies=card(d.me.squad+' · '+d.season,'Team trophy case',d.trophies.map(t=>trophy(d,t.honor,t.at)).join('')+give+(!coach&&!d.trophies.length?'<p>Team honors will appear here.</p>':''))
+ const trophies=card(d.me.squad+' · '+d.season,'Team trophy case',awardsNight(d)+d.trophies.map(t=>trophy(d,t.honor,t.at)).join('')+give+(!coach&&!d.trophies.length?'<p>Team honors will appear here.</p>':''))
  const picker=coach&&d.roster.length?select('Player profile','profilePlayer',Object.fromEntries([['','Choose an athlete'],...d.roster.map(m=>[m.id,m.display])])):''
  const body=coach?(squadProgress(d)+picker||'<p>Enroll an athlete to start tracking progress.</p>'):progressCard(d,d.me.id)
  return card('Season progress',coach?'Athlete development':'My development',body+'<div id="playerProgress"></div>')+trophies
@@ -1106,19 +1250,21 @@ function seasonPanel(d){
  const name=id=>d.roster.find(m=>m.id===id)?.display||'Former player'
  const record=id=>['Singles','Doubles'].map(k=>k+' '+(personal[id]?.[k].Won??0)+'–'+(personal[id]?.[k].Lost??0)).join(' · ')
  const score=seasonHighlights(d)
- if(!coach)return card(d.me.squad+' · Final duals','Season record',score+entry('Your results',record(d.me.id))+(ladder.rank?entry('Challenge ladder','Your position · #'+ladder.rank):''))
+ if(!coach)return card(d.me.squad+' · Final duals','Season record',score+entry('Your results',record(d.me.id))+challengeControls(d)+(ladder.rank?entry('Challenge ladder','Your position · #'+ladder.rank):''))
  const remaining=d.roster.filter(m=>!ladder.positions.includes(m.id))
  const version='data-version="'+ladder.version+'"'
  const add=remaining.length?form('seed',select('Unranked athlete','student',Object.fromEntries(remaining.map(m=>[m.id,m.display]))),'Add to ladder',version):''
  const ladderRows=ladder.positions.map((id,i)=>{
   const defender=ladder.positions[i-1]
   const rank=entry('#'+(i+1)+' · '+name(id),record(id))
-  return rank+(i?'<details><summary>Record challenge vs #'+i+'</summary>'+form('challenge',select('Winner','winner',{'':'Choose winner',[id]:name(id),[defender]:name(defender)}),'Save challenge',version+' data-student="'+id+'" data-defender="'+defender+'"')+'</details>':'')
+  const pending=d.challengeQueue?.find(r=>r.student===id)
+  const request=pending?'<div class="challengeRequest"><strong>Requested · '+esc(time(pending.at))+'</strong>'+form('closeChallenge','','Close request',version+' data-student="'+id+'"')+'</div>':''
+  return rank+request+(i?'<details><summary>Record challenge vs #'+i+'</summary>'+form('challenge',select('Winner','winner',{'':'Choose winner',[id]:name(id),[defender]:name(defender)}),'Save challenge',version+' data-student="'+id+'" data-defender="'+defender+'"')+'</details>':'')
  }).join('')
  const history=ladder.history.map(h=>entry(name(h.challenger)+' vs '+name(h.defender),name(h.winner)+' won · '+time(h.at))).join('')
  return card(d.me.squad+' · Final duals','Season record',score+
   '<details><summary>Player records</summary>'+d.roster.map(m=>entry(m.display,record(m.id))).join('')+'</details>'+
-  '<details class="ladder"><summary>Challenge ladder</summary><p>Add players in seed order. A win over the next player up swaps positions. Challenges stay separate from dual results.</p>'+ladderRows+add+(history?'<h3>Recent challenges</h3>'+history:'')+'</details>')
+  (d.challengeQueue?.length?'<p class="challengeRequest">Challenge requests · '+d.challengeQueue.length+'</p>':'')+'<details class="ladder"><summary>Challenge ladder</summary><p>Add players in seed order. A win over the next player up swaps positions. Challenges stay separate from dual results.</p>'+ladderRows+add+(history?'<h3>Recent challenges</h3>'+history:'')+'</details>')
 }
 function schoolTime(value){
  return new Date(value+'Z').toLocaleString('en-US',{weekday:'short',month:'short',day:'numeric',hour:'numeric',minute:'2-digit',timeZone:'UTC'})+' CT'
@@ -1415,9 +1561,10 @@ function team(d){
  const people=d.coaches.map(c=>c.display).join(' and ')
  const notes=card('Supervised coaching','Training log',eligible?'<p>Visible to the athlete and both coaches, '+esc(people)+'. No links or contact information.</p>'+form('record',fields,'Share with group')+
  d.records.filter(r=>!r.skill&&r.kind!=='Award').map(r=>entry(r.kind+' · '+r.display+(coach?' → '+d.roster.find(m=>m.id===r.student)?.display:''),r.body)+linkedDrill(d,r)).join(''):'<p>Coaching needs an approved athlete, two active squad coaches and both safety contacts.</p>')
- return '<div class="stack">'+(coach?coachDay(d):athleteMatch(d))+noticePanel(d)+weeklyPlanner(d)+tournamentAgenda(d)+(coach?coachOverview(d):firstDay(d))+postseasonPanel(d)+schedule+seasonPanel(d)+report+'</div><div class="stack">'+tryoutPanel(d)+developmentPanel(d)+(coach?'':sharePanel(d))+notes+'</div>'
+ return '<div class="stack">'+(coach?coachDay(d):athleteMatch(d))+matchCenter(d)+noticePanel(d)+weeklyPlanner(d)+tournamentAgenda(d)+(coach?coachOverview(d):firstDay(d))+postseasonPanel(d)+schedule+seasonPanel(d)+report+'</div><div class="stack">'+tryoutPanel(d)+developmentPanel(d)+(coach?'':sharePanel(d))+notes+'</div>'
 }
 export function render(d){
+ document.querySelector('.liveStudio')?.close()
  if($('returnMobile'))$('returnMobile').hidden=true
  lastView=d
  $('intro').innerHTML='<section id="schoolBanner"></section><p class="signed">'+esc(d.me.display)+'</p>'+'<nav>'+button('view','Refresh')+(d.contacts?button('reporting','Report concern'):'')+button('logout','Sign out')+'</nav>'
@@ -1465,8 +1612,8 @@ async function act(p){
   target.scrollIntoView({block:'start'})
   return
  }
- if(p.action==='goLadder'||p.action==='goTryouts'){
-  const target=p.action==='goLadder'?document.querySelector('.ladder'):$('tryoutDay')
+ if(p.action==='goLadder'||p.action==='goTryouts'||p.action==='goAwards'){
+  const target=p.action==='goAwards'?document.querySelector('.awardsNight'):p.action==='goLadder'?document.querySelector('.ladder'):$('tryoutDay')
   if(target.tagName==='DETAILS')target.open=true
   ;(target.querySelector('summary')||target).focus({preventScroll:true})
   target.scrollIntoView({block:'start'})
@@ -1539,6 +1686,7 @@ async function act(p){
   target.scrollIntoView({block:'start'})
   return
  }
+ if(p.action==='openLive')return practiceLive(p.id)
  if(p.action.startsWith('day'))return openCoachTool(p.action,p.id)
  if(p.action==='weekDraft'||p.action==='weekAssign')return weekTool(p.action,p.id)
  if(p.action.startsWith('setup'))return setupAction(p.action,p.id)
@@ -1591,6 +1739,12 @@ async function act(p){
   }
   if(result.key)key=result.key
   render(p.action==='view'?result:await api({action:'view'}))
+  if(['grantLetter','letterPolicy','requestChallenge','closeChallenge','seed','challenge'].includes(p.action)){
+   const target=document.querySelector(['grantLetter','letterPolicy'].includes(p.action)?'.awardsNight':lastView.me.role==='coach'?'.ladder':'.challengeRequest')
+   if(target){if(target.tagName==='DETAILS')target.open=true;target.scrollIntoView({block:'start'})}
+   status('Saved.')
+   return
+  }
   if(['shareProgress','removeProgress'].includes(p.action)){
    const panel=$('shareProgress')
    panel.querySelector('details').open=true
@@ -1728,6 +1882,8 @@ document.addEventListener('submit',e=>{
  e.preventDefault()
  const form=e.target
  const p={...Object.fromEntries(new FormData(form)),...form.dataset}
+ if(p.action==='letterPolicy'){p.practices=Number(p.practices);p.duals=Number(p.duals)}
+ if(p.action==='requestChallenge')p.rank=Number(p.rank)
  if(p.action==='tryoutAttendance')p.handles=new FormData(form).getAll('present')
  if(p.action==='assignGroup')p.entries=[...form.querySelectorAll('[data-candidate]:checked')].map(el=>({id:el.dataset.candidate,rev:Number(el.dataset.rev)}))
  if(p.action==='bookCourt')p.minutes=Number(p.minutes)
@@ -1791,7 +1947,7 @@ async function recheck(){
    }
   }
   else if(key===session&&!busy&&((tryoutVersion!=null&&tryoutVersion!==lastView?.tryoutVersion)||(reportVersion!=null&&reportVersion!==lastView?.reportVersion)||(courtVersion!=null&&courtVersion!==lastView?.courtVersion)||(noticeVersion!=null&&noticeVersion!==lastView?.noticeVersion)||(scoreVersion!=null&&scoreVersion!==lastView?.scoreVersion))){
-   if(document.querySelector('details[open],form:focus-within,form[data-edited],#seasonBuilder[data-draft=yes]')||[...document.querySelectorAll('textarea')].some(el=>el.value)){
+   if(document.querySelector('dialog[open],details[open],form:focus-within,form[data-edited],#seasonBuilder[data-draft=yes]')||[...document.querySelectorAll('textarea')].some(el=>el.value)){
     const refresh=document.querySelector('[data-act=view]')
     if(refresh)refresh.textContent='New updates · Refresh'
    }else await act({action:'view'})

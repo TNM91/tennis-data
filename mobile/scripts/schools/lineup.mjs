@@ -5,6 +5,13 @@ export function suggestLines(d,event,rows){
  const pool=d.roster.map(m=>m.id).filter(id=>confirmed.has(id))
  const records={Singles:new Map(),Doubles:new Map(),pairs:new Map()}
  const pairKey=(a,b)=>JSON.stringify([a,b].sort())
+ const strengths=new Map()
+ for(const r of d.records||[]){
+  if(r.kind!=='Assessment'||!['Net play','Return','Groundstrokes'].includes(r.skill))continue
+  const key=r.student+'/'+r.skill
+  if(!strengths.has(key))strengths.set(key,['Match ready','Under pressure'].includes(r.level))
+ }
+ const balance=(a,b)=>strengths.get(a+'/Net play')&&(strengths.get(b+'/Return')||strengths.get(b+'/Groundstrokes'))
  function record(table,id){
   if(!table.has(id))table.set(id,{won:0,lost:0})
   return table.get(id)
@@ -44,6 +51,7 @@ export function suggestLines(d,event,rows){
     score=(score+rating(rb))/2
     if(pair)score=score*0.6+rating(pair)*0.4
     reason=pair?display(pair)+' together':ra.won+ra.lost+rb.won+rb.lost?'New pairing · '+display(ra)+' and '+display(rb)+' in doubles':'New pairing · No doubles results yet'
+    if(balance(a,b)||balance(b,a)){score+=0.04;reason+=' · Complementary net and baseline skills'}
    }
    // For equal scores, spread opportunities across the squad. A fixed partner is constant.
    const appearances=(load.get(a)||0)+(load.get(b)||0)
