@@ -1,21 +1,37 @@
 import {esc,schoolTime} from './ui.js'
 import {panel,coachOnly,action,select,numbers,squadsFor,squadLabels} from './program-shell.js'
 import {makeRotation,applyPracticeFocus} from './rotation-plan.mjs'
+import {seasonDates,practiceDrafts} from './season-plans.mjs'
 
 const plans=new Map()
+let savedSchedule
+export function practiceDefaults(d){
+ return savedSchedule??{days:d.events.filter(e=>e.kind==='Practice'&&!e.cancelled&&!e.started&&seasonDates(d.schoolDay).includes(e.starts.slice(0,10))).map(e=>e.starts.slice(0,10)),time:'15:30',courts:3,minutes:90}
+}
+export function seasonPractice(d,groups,week,apply=false){
+ const result=practiceDrafts(d,groups,week,plans)
+ if(apply){
+  savedSchedule=week
+  plans.clear()
+  for(const [key,value] of result.drafts)plans.set(key,value)
+ }
+ return result
+}
+export function weekCount(){return plans.size}
 export function privateWeek(d){
  if(!coachOnly(d)||!plans.size)return ''
  return '<details open><summary>Practice drafts · Coach only</summary>'+
   [...plans].sort(([a],[b])=>a.localeCompare(b)).map(([date,plan])=>'<article><small>'+esc(schoolTime(date+'T'+plan.time))+'</small><h3>'+esc(plan.skill)+'</h3><p>'+plan.ids.length+' players · '+plan.courts+' courts · '+plan.minutes+' min</p>'+
    '<button type="button" data-week-plan="'+date+'">Review plan</button></article>').join('')+'</details>'
 }
-export function planWeek(d,jv,blocked,run,date=d.schoolDay){
+export function planWeek(d,jv,blocked,run,date=d.schoolDay,refresh=()=>{}){
  if(!coachOnly(d))return
  const host=panel('Practice week')
  const find=q=>host.querySelector(q)
  const groups=squadsFor(d,jv)
  const people=[...d.roster,...jv]
- const days=Array.from({length:7},(_,i)=>new Date(Date.parse(d.schoolDay+'T00:00Z')+i*86400000).toISOString().slice(0,10))
+ const month=seasonDates(d.schoolDay,4)
+ let days
  const eventFor=day=>d.events.find(e=>e.starts.startsWith(day)&&!e.cancelled&&!e.started&&e.kind==='Practice')
  const drills=Object.fromEntries(d.drills.map(x=>[x.id,x.title]))
  let round=0,proposal,dirty=false
@@ -35,9 +51,13 @@ export function planWeek(d,jv,blocked,run,date=d.schoolDay){
   const attending=new Set(saved?.ids??groups[0].map(p=>p.id))
   const out=person=>event?.answers.some(a=>a.actor===person.id&&a.answer==='Unavailable')
   const focus=saved?.station??event?.plan?.blocks.find(b=>b.drill!=='split-step-rhythm'&&drills[b.drill])?.drill??'return-depth-lane'
-  host.innerHTML='<h2>Plan the next 7 days</h2><div class="weekStrip"></div><p class="weekKey">Blue · Practice &nbsp; Lime · Saved draft</p>'+
+  const index=Math.floor(month.indexOf(date)/7)
+  days=month.slice(index*7,(index+1)*7)
+  const weekNav=(n,label)=>'<button type="button" '+(month[n]?'data-day="'+month[n]+'"':'disabled')+'>'+label+'</button>'
+  host.innerHTML='<div class="weekNav">'+weekNav(index*7-7,'Earlier')+'<h2>Week '+(index+1)+'</h2>'+weekNav(index*7+7,'Later')+'</div><div class="weekStrip"></div><p class="weekKey">Blue · Practice &nbsp; Lime · Saved draft</p>'+
    '<section class="weekCard"><small>'+esc(new Date(date+'T00:00Z').toLocaleDateString('en-US',{weekday:'long',month:'short',day:'numeric',timeZone:'UTC'}))+'</small><h3>'+esc(event?.title??'Extra practice')+'</h3>'+
    (dual?'<p>Match day · '+esc(dual.title)+' · '+esc(dual.starts.slice(11))+'</p>':'')+
+   (event&&saved&&saved.time!==event.starts.slice(11,16)?'<p>Team calendar · '+esc(schoolTime(event.starts))+'</p>':'')+
    '<p>Private plan. Team events and RSVPs stay unchanged.</p></section>'+
    '<label>Practice starts · Central<input type="time" name="time" required value="'+(saved?.time??event?.starts.slice(11,16)??'15:30')+'"></label>'+
    '<div class="planSettings">'+select('minutes','Minutes',{60:60,75:75,90:90,120:120},saved?.minutes??90)+select('courts','Courts available',numbers(6,1),saved?.courts??3)+'</div>'+
@@ -87,7 +107,7 @@ export function planWeek(d,jv,blocked,run,date=d.schoolDay){
   }
   const key=b.dataset.program
   if(key==='discard')return draw()
-  if(key==='reset'){plans.delete(date);return draw()}
+  if(key==='reset'){plans.delete(date);refresh();return draw()}
   if(key==='group'){
    for(const box of host.querySelectorAll('.weekPlayers input:enabled'))box.checked=b.dataset.group==='2'||box.dataset.squad===b.dataset.group
    host.onchange()
@@ -98,6 +118,7 @@ export function planWeek(d,jv,blocked,run,date=d.schoolDay){
   }
   if((key==='save'||key==='run')&&proposal){
    plans.set(date,proposal)
+   refresh()
    dirty=false
    if(key==='run'&&!blocked()){
     host.closest('dialog').close()

@@ -2,12 +2,22 @@ import {esc,schoolTime} from './ui.js'
 import {buildLineup,lineReason,lines,standard,minimumPlayers,capacity,resize,place} from './smart-lineup.mjs'
 import {scoring} from './dual-score.mjs'
 import {mountMatchDay} from './dual-day.js'
+import {seasonLineup} from './season-plans.mjs'
 import {numbers,select,squadsFor} from './program-shell.js'
 import {seasonPulse} from './season-dashboard.mjs'
 import {seasonView} from './match-season.mjs'
 import {openDevelopment} from './player-development.js'
 
 const drafts=new Map()
+export function lineupSettings(e){
+ return drafts.get(e.id+':'+e.rev)?.rules??[standard,standard]
+}
+export function planSeasonMatch(e,groups,rules,apply=false){
+ const key=e.id+':'+e.rev
+ const {draft,changes}=seasonLineup(drafts.get(key),groups,rules)
+ if(apply)drafts.set(key,draft)
+ return changes
+}
 function panel(title){
  const el=document.createElement('dialog')
  el.className='practiceBoard squadBoard'

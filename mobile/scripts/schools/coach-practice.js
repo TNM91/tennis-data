@@ -2,13 +2,16 @@ import {practiceRecap} from './practice-recap.js'
 import {coachingReport} from './coaching-report.js'
 import {mountMatchDay} from './dual-day.js'
 import {openDevelopment} from './player-development.js'
+import {goalFor} from './player-insights.mjs'
 import {openTeamDevelopment} from './team-development.js'
 import {evaluatePlayer,playerButton,coachNotes,coachHistory,beginNextPractice} from './courtside.js'
 import {practiceSummary,practiceTrends} from './practice-summary.mjs'
 import {lineupPreview,vacancies,teamRecap,lineupCount,releasePicks} from './squad-board.js'
 import {rosterManager,squadsFor,squadLabels} from './program-shell.js'
 import {identity,familyPreview} from './school-spirit.js'
-import {planWeek} from './week-planner.js'
+import {planWeek,weekCount} from './week-planner.js'
+import {seasonSetup} from './season-setup.js'
+import {coachHome} from './coach-home.js'
 import {esc,drillGuide} from './ui.js'
 import {makeRotation,practicePhase,applyPracticeFocus} from './rotation-plan.mjs'
 const jv=['Ada Bell','Lily Ross','Tess Stone','Ella Hill','Ana Shah','Jo Park','Jane Wu','Ruby Gray','June Moss','Eve Cole','Leah Hunt','Zoe Ford','Ali King','Lucy Lin','Eva James','Maya Diaz']
@@ -58,7 +61,7 @@ function practiceBuilder(d,refresh,group){
    '<div class="planSettings">'+btn('all','All 24')+btn('short','19 arrived')+'</div>'+
    '<output aria-live="polite"></output>'+btn('build',saved?'Rebalance courts':'Build rotations')+(incomplete()?btn('discard','Discard draft'):saved?btn('back','Discard changes'):'')+
    squadsFor(d,people.slice(d.roster.length)).map((group,i)=>!group.length?'':'<details><summary>'+squadLabels[i]+' check-in</summary>'+group.map(m=>
-   '<label class="check"><input type="checkbox" value="'+esc(m.id)+'" '+(!saved||saved.ids.includes(m.id)?'checked':'')+'>'+esc(m.display)+'</label>').join('')+'</details>').join('')
+   '<label class="check"><input type="checkbox" value="'+esc(m.id)+'" '+((saved?saved.ids.includes(m.id):i<2)?'checked':'')+'>'+esc(m.display)+'</label>').join('')+'</details>').join('')
   dialog.onchange=preview
   preview()
   dialog.scrollTop=0
@@ -220,21 +223,26 @@ export function coachPriorities(d,original,refreshResults,plan,program){
  const events=d.events.filter(e=>!e.cancelled&&!e.closed)
  const live=events.find(e=>e.kind==='Dual'&&e.started&&!e.pastDay)
  const pending=events.find(e=>!e.started&&d.roster.some(m=>!e.answers.some(a=>a.actor===m.id)))
- const replies=pending?d.roster.filter(m=>!pending.answers.some(a=>a.actor===m.id)).length:0
- const roll=live?d.roster.filter(m=>!live.attendance.some(a=>a.student===m.id)).length:0
- const family=d.notices.flatMap(n=>n.tracking??[]).filter(g=>g.role==='guardian').reduce((n,g)=>n+g.waiting.length,0)
  const section=document.createElement('section')
  const away=events.find(e=>e.kind==='Dual'&&!e.started)
  const reserves=combinedRoster(d).slice(d.roster.length)
  const blocked=()=>draft?'Review or discard the current draft before planning another group.':session&&!session.finished?'Finish the current practice before planning a group.':saved&&!session?'Complete the current rotation plan before starting a group.':''
- section.className='coachPriorities'
- section.innerHTML='<small>Varsity · Today</small><h2>'+esc(live?.title??'Team check-in')+'</h2>'+
-  '<div class="quickCounts">'+(live?btn('roll',roll+' to mark'):'')+(pending?btn('rsvps',new Date(pending.starts+'Z').toLocaleDateString('en-US',{weekday:'short',timeZone:'UTC'})+' · '+replies+' RSVPs due'):'')+btn('family',family+' family replies due')+'</div>'+
-  (live?btn('match','Match Day · '+(live.dual?live.dual.won+'–'+live.dual.lost:'Build lineup')):'')+btn('builder','')
+ coachHome(d,section,live,pending,away)
+ const inbox=section.querySelector('.goalInbox')
+ function reviewQueue(){
+  const ready=combinedRoster(d).filter(m=>goalFor(d,m.id)?.stage==='practiced')
+  inbox.hidden=!ready.length
+  inbox.innerHTML=ready.map(m=>'<button type="button" data-review-goal="'+esc(m.id)+'"><small>Ready for review</small><b>'+esc(m.display)+' · '+esc(goalFor(d,m.id).skill)+'</b></button>').join('')
+ }
+ section.addEventListener('goalchange',reviewQueue)
+ reviewQueue()
   const refresh=()=>{
-   section.querySelector('[data-board=builder]').textContent=draft?'Review next practice':session?.finished?'View practice recap':saved?'Resume practice · '+saved.ids.length+' players':'Plan combined practice · 24 players'
-   if(away)section.querySelector('[data-board=lineup] span').textContent=vacancies(away)?'Lineup · '+vacancies(away)+' open':'Lineup · '+lineupCount(away)+'/'+lineupCount(away)
    const groups=squadsFor(d,reserves)
+   const active=groups[0].length+groups[1].length
+   section.querySelector('[data-board=builder]').textContent=draft?'Review next practice':session?.finished?'View practice recap':saved?'Resume practice · '+saved.ids.length+' players':'Plan combined practice · '+active+' players'
+   section.querySelector('[data-board=week] span').textContent=weekCount()?'Practice week · '+weekCount():'Practice week'
+   if(away)section.querySelector('[data-board=lineup] span').textContent=vacancies(away)?'Lineup · '+vacancies(away)+' open':'Lineup · '+lineupCount(away)+'/'+lineupCount(away)
+   if(away)section.querySelector('.homeAway strong').textContent=vacancies(away)?vacancies(away)+' varsity open':'Varsity filled'
    section.querySelector('.programCounts').textContent=groups.map((group,i)=>group.length+' '+squadLabels[i]).join(' · ')
   }
  section.insertAdjacentHTML('beforeend','<div class="programTools"><small>Team planning</small><p class="programCounts"></p><div class="planSettings">'+
@@ -243,9 +251,12 @@ export function coachPriorities(d,original,refreshResults,plan,program){
   '<div class="planSettings reports">'+btn('weekly','Weekly coaching report')+btn('recap','Season recap')+'</div>')
  refresh()
  section.onclick=e=>{
+  const goal=e.target.closest('[data-review-goal]')?.dataset.reviewGoal
+  if(goal)return openDevelopment(d,goal,combinedRoster(d))
   const key=e.target.closest('button')?.dataset.board
   if(key==='roster')rosterManager(d,reserves,releasePicks,refresh)
-  if(key==='week')planWeek(d,reserves,blocked,group=>practiceBuilder(d,refresh,group),e.target.closest('button').dataset.date)
+  if(key==='season')seasonSetup(d,reserves,away,program.identity)
+  if(key==='week')planWeek(d,reserves,blocked,group=>practiceBuilder(d,refresh,group),e.target.closest('button').dataset.date,refresh)
   if(key==='news')familyPreview(d,program.share)
   if(key==='identity')identity(d,program.identity)
   if(key==='weekly'){
@@ -262,7 +273,7 @@ export function coachPriorities(d,original,refreshResults,plan,program){
   if(key==='teamDevelopment'){
    openTeamDevelopment(d,combinedRoster(d),blocked(),group=>practiceBuilder(d,refresh,group))
   }
-  if(key==='lineup'&&away)lineupPreview(d,away,refresh,combinedRoster(d).slice(d.roster.length))
+  if((key==='lineup'||key==='reviewLineup')&&away)lineupPreview(d,away,refresh,reserves)
   if(key==='recap')teamRecap(d,combinedRoster(d).slice(d.roster.length))
   if(key==='family')document.querySelector('.schoolDock [value=Updates]').click()
   if(key==='match'&&!live.dual)document.querySelector('.command')?.scrollIntoView({block:'start'})
@@ -273,7 +284,6 @@ export function coachPriorities(d,original,refreshResults,plan,program){
    target.scrollIntoView({block:'start'})
   }
  }
- document.querySelector('.schoolToday').before(section)
  if(live)mountMatchDay(original,original.events.find(e=>e.id===live.id),combinedRoster(d).slice(d.roster.length),section.querySelector('[data-board=match]'),refreshResults,blocked)
  if(plan&&!blocked())practiceBuilder(d,refresh,plan)
 }

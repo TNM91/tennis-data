@@ -22,7 +22,7 @@ function workspaceHome(role){
  const home=document.createElement('section')
  home.className='schoolToday'
  const label=document.createElement('small'),title=document.createElement('h2'),when=document.createElement('p')
- label.textContent=coach?'Plan practice · '+practice.answers.filter(a=>a.answer==='Going').length+' going':family?d.child+' · Next practice':'My next practice'
+ label.textContent=coach?'Practice · '+practice.answers.filter(a=>a.answer==='Going').length+' going':family?d.child+' · Next practice':'My next practice'
  title.textContent=practice.title
  when.textContent=new Date(practice.starts+'Z').toLocaleString('en-US',{weekday:'short',month:'short',day:'numeric',hour:'numeric',minute:'2-digit',timeZone:'UTC'})+' CT · '+practice.venue
  const open=document.createElement('button'),more=document.createElement('button')

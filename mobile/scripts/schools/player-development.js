@@ -1,6 +1,32 @@
 import {esc,drillGuide} from './ui.js'
 import {playerSessions,ratingName} from './courtside.js'
 import {practiceTrends} from './practice-summary.mjs'
+import {changeGoal,targets,playerInsights} from './player-insights.mjs'
+
+function dashboard(d,id,sessions){
+ const {trends,current,drill,cue,feedback}=playerInsights(d,id,sessions)
+ const coach=d.me.role==='coach'&&d.supervised
+ const stage={assigned:'Coach goal',practiced:'Practiced · Ready for review',reviewed:'Reviewed by coach'}
+ const btn=(key,title)=>'<button type="button" data-goal="'+key+'">'+esc(title)+'</button>'
+ const options=targets.filter(([,station])=>d.drills.some(r=>r.id===station)).map(([skill,station,goal])=>
+  '<label class="check"><input type="radio" value="'+station+'" name="goal"><span><b>'+esc(skill)+'</b>'+esc(goal)+'</span></label>').join('')
+ const action=coach?'<details class="goalChoices"><summary>'+(current?'Change goal':'Set player goal')+'</summary>'+options+
+  btn('assign','Assign goal & drill')+(current?btn('remove','Remove current goal'):'')+'</details>':''
+ const status=current?.stage==='assigned'&&!coach?btn('practice','Mark practiced'):current?.stage==='practiced'&&coach?btn('review','Mark reviewed'):''
+ const markers=trends.map(t=>{
+  const levels=t.levels
+  const ratings=t.values.map(v=>levels[v]).join(' → ')
+  return '<div class="trendRow"><div><b>'+esc(t.title)+'</b><small>'+esc(t.direction)+'</small></div>'+
+   '<div class="levelTicks" aria-hidden="true">'+levels.map((_,n)=>'<i class="'+(n<=t.now?'filled':'')+'"></i>').join('')+'</div>'+
+   '<p>'+esc(ratings)+'</p></div>'
+ }).join('')
+ return '<section class="goalPanel"><small>'+(current?stage[current.stage]:'Next focus')+'</small>'+
+  '<h3>'+esc(cue||'Set a baseline at the next practice.')+'</h3>'+
+  (drill?'<small>'+(current?'Goal drill':'Recommended drill')+' · '+drill.minutes+' min</small>'+drillGuide(drill):'')+
+  status+action+'</section>'+
+  (feedback?'<section class="coachCue"><small>Latest coach feedback</small><p>'+esc(feedback)+'</p></section>':'')+
+  '<section class="growthPanel"><h3>Skill trends</h3>'+(markers||'<p>No ratings yet. Rate a drill in practice to start tracking it.</p>')+'</section>'
+}
 
 function profile(d,player){
  const sessions=playerSessions(d,player.id)
@@ -13,8 +39,6 @@ function profile(d,player){
  const title=id=>esc(drill(id)?.title??'Practice drill')
  const strengths=[...latest(skills,'skill').filter(r=>d.development.levels.indexOf(r.level)>=2).map(r=>esc(r.skill)),
   ...current.filter(r=>r.rating===2).map(r=>title(r.station))]
- const focus=current.find(r=>r.rating<2)
- const goal=focus?focus.cue:skills[0]?.body
  const awards=[...notes.filter(r=>r.honor).map(r=>[r.honor,'Practice '+r.practice]),
   ...records.filter(r=>r.kind==='Award').concat(d.championships.filter(r=>r.student===player.id)).map(r=>[r.honor,r.body])]
  const pending=practiceTrends(sessions,[]).pending
@@ -29,8 +53,7 @@ function profile(d,player){
   '<p>'+practices+(practices===1?' practice':' practices')+' rated · '+total+(total===1?' evaluation':' evaluations')+'</p>'+
   (result?'<p class="playerRecord">Singles '+result.Singles.Won+'–'+result.Singles.Lost+' · Doubles '+result.Doubles.Won+'–'+result.Doubles.Lost+'</p>':'')+
   (strengths.length?'<small>Match ready</small><p>'+strengths.join(' · ')+'</p>':'')+'</section>'+
-  '<section class="developmentGoal"><small>Next goal'+(focus?' · '+title(focus.station):skills.length?' · '+esc(skills[0].skill):'')+'</small>'+
-  '<p>'+esc(goal||'A coach can set a focus at the next evaluation.')+'</p></section>'+
+  dashboard(d,player.id,sessions)+
   '<details open><summary>Assigned drills · '+drills.size+'</summary>'+
   ([...drills].map(id=>'<article>'+(drill(id)?drillGuide(drill(id)):'<b>Ask your coach for the drill details.</b>')+
    (pending.some(r=>r.follow===id)?'<p>Ready for a coach check-in</p>':'')+
@@ -43,7 +66,7 @@ function profile(d,player){
   (awards.map(([honor,body])=>'<article><b>'+esc(honor)+'</b><p>'+esc(body||'Season honor')+'</p></article>').join('')||'<p>No awards yet.</p>')+'</details>'
 }
 
-export function openDevelopment(d,id,people=d.roster){
+export function openDevelopment(d,id,people=d.roster,onClose){
  const coach=d.me.role==='coach'&&d.supervised
  const roster=coach?people:d.me.role==='athlete'?[d.me]:[]
  if(!roster.some(m=>m.id===id))return
@@ -53,11 +76,30 @@ export function openDevelopment(d,id,people=d.roster){
  dialog.innerHTML='<header><small>Player profile</small><button type="button">Close</button></header>'+
   (coach?'<select aria-label="View player">'+roster.map(m=>'<option value="'+esc(m.id)+'">'+esc(m.display)+'</option>').join('')+'</select>':'')+
   '<div class="developmentBody"></div>'
+ let active=id
+ const body=dialog.querySelector('.developmentBody')
  const show=value=>{
   const player=roster.find(m=>m.id===value)
   if(!player)return
-  dialog.querySelector('.developmentBody').innerHTML=profile(d,player)
+  active=value
+  body.innerHTML=profile(d,player)
+  const assign=body.querySelector('[data-goal=assign]')
+  if(assign)assign.disabled=true
   dialog.scrollTop=0
+ }
+ body.onchange=e=>{
+  if(coach&&e.target.name==='goal')body.querySelector('[data-goal=assign]').disabled=false
+ }
+ body.onclick=e=>{
+  const command=e.target.closest('[data-goal]')?.dataset.goal
+  if(!command)return
+  const value=command==='assign'?body.querySelector('[name=goal]:checked')?.value:command
+  if(!changeGoal(d,active,value))return
+  document.querySelector('.coachPriorities')?.dispatchEvent(new Event('goalchange'))
+  show(active)
+  const feedback=body.querySelector('.goalPanel')
+  feedback.tabIndex=-1
+  feedback.focus({preventScroll:true})
  }
  if(coach){
   const picker=dialog.querySelector('select')
@@ -65,7 +107,7 @@ export function openDevelopment(d,id,people=d.roster){
   picker.onchange=()=>show(picker.value)
  }
  dialog.querySelector('button').onclick=()=>dialog.close()
- dialog.onclose=()=>dialog.remove()
+ dialog.onclose=()=>{dialog.remove();onClose?.()}
  document.body.append(dialog)
  show(id)
  dialog.showModal()

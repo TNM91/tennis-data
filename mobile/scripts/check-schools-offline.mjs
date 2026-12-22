@@ -93,7 +93,7 @@ try{
   await f.locator('[data-development]').click()
   await f.locator('.playerDevelopment h2').getByText('Taylor West').waitFor()
   assert.match(await f.locator('.developmentBody').textContent(),/Practice standout/)
-  await f.locator('.playerDevelopment button').click()
+  await f.locator('.playerDevelopment header button').click()
   await f.locator('#roles [value=athlete]').click()
   await f.getByText('My player card',{exact:true}).waitFor()
   await f.locator('.schoolDock [value=Drills]').click()

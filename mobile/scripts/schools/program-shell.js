@@ -3,6 +3,9 @@ import {esc} from './ui.js'
 export const coachOnly=d=>d.supervised&&d.me.role==='coach'
 export const squadLabels=['Varsity','JV','Alternates']
 const moves=new Map()
+export function setSquads(groups){
+ groups.forEach((g,i)=>g.forEach(p=>moves.set(p.id,i)))
+}
 export function squadsFor(d,jv){
  const groups=squadLabels.map(()=>[])
  for(const [side,people] of [d.roster,jv].entries()){

@@ -1,11 +1,13 @@
 import {teamDevelopment} from './team-development.mjs'
 import {coachHistory,coachNotes} from './courtside.js'
 import {esc} from './ui.js'
+import {openDevelopment} from './player-development.js'
+import {squadsFor} from './program-shell.js'
 
 export function openTeamDevelopment(d,people,blocked,build){
  if(!d.supervised||d.me.role!=='coach')return
  const notes=[...coachHistory(d).flat(),...coachNotes(d).reverse()]
- const squads=[people,d.roster,people.slice(d.roster.length)]
+ const squads=[people,...squadsFor(d,people.slice(d.roster.length)).slice(0,2)]
  const labels=['All players','Varsity','JV']
  const reports=squads.map(rows=>teamDevelopment(rows,d.records,d.development.levels,notes))
  const dialog=document.createElement('dialog')
@@ -18,6 +20,7 @@ export function openTeamDevelopment(d,people,blocked,build){
    '<h2>Team development</h2><div class="squadCoverage">'+reports.slice(1).map(({rated,groups},i)=>
     '<section><small>'+labels[i+1]+'</small><strong>'+rated.length+' / '+squads[i+1].length+'</strong>evaluated<p>'+esc(groups.length?'Focus · '+groups[0].skill:rated.length?'No open needs':'No ratings yet')+'</p></section>').join('')+'</div>'+
    '<div class="squadSwitch">'+labels.map((label,i)=>'<button type="button" data-squad="'+i+'" aria-pressed="'+(i===index)+'">'+label+'</button>').join('')+'</div>'+
+   '<button class="openPlayer" type="button" '+(!squads[index].length?'disabled':'')+'>Player goals &amp; progress →</button>'+
    '<p>Groups use each player’s latest skill ratings. Players who need more reps come first.</p>'+
    (blocked?'<p role="status">'+esc(blocked)+'</p>':'')+
    groups.map(({skill,players,station,urgent},i)=>{
@@ -33,6 +36,7 @@ export function openTeamDevelopment(d,people,blocked,build){
    (unrated.length?'<details><summary>Still to evaluate · '+unrated.length+'</summary><p>'+names(unrated)+'</p></details>':'')
   dialog.scrollTop=0
   dialog.onclick=e=>{
+   if(e.target.matches('.openPlayer'))return openDevelopment(d,squads[index][0].id,squads[index])
    const {squad,group,close}=e.target.dataset
    if(close!==undefined)dialog.close()
    if(squad!==undefined){show(+squad);dialog.querySelector('[aria-pressed=true]').focus({preventScroll:true})}

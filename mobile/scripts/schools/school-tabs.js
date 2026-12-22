@@ -1,5 +1,7 @@
 import {practiceFeedback,practiceHonors} from './courtside.js'
 import {privateWeek} from './week-planner.js'
+import {goalFor} from './player-insights.mjs'
+import {openDevelopment} from './player-development.js'
 import {esc,schoolTime,locationLabel,drillGuide,snapshotBody} from './ui.js'
 
 const icons={
@@ -63,7 +65,11 @@ export function schoolTabs(d,confirmNotice,confirmTravel){
   page.replaceChildren()
   if(!home){
   page.innerHTML='<small>'+esc(d.school)+' · '+(d.me.role==='coach'&&['Awards','Drills'].includes(name)?'Varsity + JV':'Varsity')+'</small><h2>'+name+'</h2>'
-  if(name==='Drills')page.innerHTML+=practiceFeedback(d)
+  if(name==='Drills'){
+   const goal=goalFor(d,d.me.id)
+   if(d.me.role==='athlete'&&goal)page.innerHTML+=row('My goal · '+goal.stage,goal.skill,goal.cue,'<button type="button" data-goal-view>Open goal &amp; drill</button>')
+   page.innerHTML+=practiceFeedback(d)
+  }
    if(name==='Awards'){
     page.innerHTML+=practiceHonors(d)
     const certificates=document.querySelectorAll('#content .awardsNight .certificate')
@@ -89,6 +95,7 @@ export function schoolTabs(d,confirmNotice,confirmTravel){
   dock.append(b)
  }
  page.onclick=e=>{
+  if(d.me.role==='athlete'&&e.target.closest('[data-goal-view]'))return openDevelopment(d,d.me.id,[d.me],()=>select('Drills'))
   const plan=e.target.closest('[data-week-plan]')
   if(plan&&d.me.role==='coach'){
    select('Home')

@@ -17,9 +17,9 @@ export function decorateAwards(d,root){
   cert.prepend(badge)
  }
 }
-export function identity(d,apply){
+export function identity(d,apply,step){
  if(!coachOnly(d))return
- const host=panel('Team identity')
+ const host=step??panel('Team identity')
  host.innerHTML='<h2>School colors &amp; crest</h2><div class="crestPreview"></div>'+
   '<label>Team name or mascot<input name="mascot" maxlength="32" autocomplete="off" placeholder="Falcons" value="'+esc(d.profile.mascot)+'"></label>'+
   '<div class="schoolColors">'+colors.map(c=>action('color',c,'class="school '+c+'" data-color="'+c+'"')).join('')+'</div>'+
@@ -30,6 +30,7 @@ export function identity(d,apply){
  const find=s=>host.querySelector(s)
  const photo=find('[type=file]'),consent=find('[type=checkbox]'),save=find('[data-program=apply]')
  const profile={...d.profile,custom:true},crest=find('.crestPreview')
+ if(step)save.textContent='Next · Team size'
  let loading=false
  function draw(){
   profile.mascot=find('[name=mascot]').value.trim()
@@ -74,7 +75,7 @@ export function identity(d,apply){
    find('output').textContent=''
   }
   if(b===save&&!save.disabled){
-   host.closest('dialog').close()
+   if(!step)host.closest('dialog').close()
    return apply(profile)
   }
   draw()
