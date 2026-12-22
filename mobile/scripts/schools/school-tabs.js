@@ -20,11 +20,19 @@ function schedule(d){
   (past.length?'<details><summary>Earlier events · '+past.length+'</summary>'+past.reverse().map(item).join('')+'</details>':'')
 }
 function updates(d){
+ const travel=d.events.filter(e=>!e.started&&!e.cancelled&&e.travel&&e.travel!=='No group travel').map(e=>{
+  const reviewed=e.travelReplies?.reduce((sum,r)=>sum+r.confirmed,0)
+  const total=e.travelReplies?.reduce((sum,r)=>sum+r.total,0)
+  const action=d.me.role==='coach'?'<b>'+reviewed+' of '+total+' guardians reviewed</b>':
+   d.me.role==='guardian'?(e.answers.some(a=>a.answer==='Acknowledged')?'<strong>Travel reviewed · Demo only</strong>':'<button type="button" data-bus="'+esc(e.id)+'">Confirm travel details</button>'):''
+  return row(e.travel,e.title,schoolTime(e.starts)+' · '+locationLabel(e),action)
+ }).join('')
  return '<p>Team announcements reach both coaches, athletes and guardians. No private messages.</p>'+
+  travel+
   d.notices.map(n=>{
    const event=d.events.find(e=>e.id===n.event)
    const tracking=n.tracking?.map(g=>'<span>'+esc(g.role==='guardian'?'Guardians':'Athletes')+' · '+(g.total-g.waiting.length)+' of '+g.total+' confirmed</span>').join('')||''
-   const confirm=d.me.role==='coach'||n.kind!=='announce'?'':n.ack!=null?'<strong>Confirmed · Demo only</strong>':'<button type="button" data-confirm="'+esc(n.id)+'">Confirm I’ve read this</button>'
+   const confirm=d.me.role==='coach'||n.kind!=='announce'?'':n.ack!=null?'<strong class="noticeReceipt">Confirmed · Demo only</strong>':'<button type="button" data-confirm="'+esc(n.id)+'">Confirm I’ve read this</button>'
    return row('Coach '+n.author,event?.title||'Varsity announcement',n.body,tracking+confirm+
     (event?'<button type="button" data-event-link="'+esc(event.id)+'">View event</button>':''))
   }).join('')
@@ -36,7 +44,7 @@ function drills(d){
  return work.map(r=>row(r.completed!=null?'Completed':'Assigned drill',d.roster?.find(m=>m.id===r.student)?.display||r.practice,r.body,guide(r.drill))).join('')+
   (practice?row('Next practice',practice.title,schoolTime(practice.starts),practice.plan.blocks.map(b=>guide(b.drill)).join('')):'')
 }
-export function schoolTabs(d,confirmNotice){
+export function schoolTabs(d,confirmNotice,confirmTravel){
  const family=d.me.role==='guardian'
  const tabs=['Home','Calendar','Updates',...(family?['Progress']:['Drills','Awards'])]
  const dock=document.createElement('nav'),page=document.createElement('section')
@@ -76,6 +84,8 @@ export function schoolTabs(d,confirmNotice){
   dock.append(b)
  }
  page.onclick=e=>{
+  const bus=e.target.closest('[data-bus]')
+  if(bus&&family){confirmTravel(bus.dataset.bus);select('Updates');return}
   const confirm=e.target.closest('[data-confirm]')
   if(confirm){
    confirmNotice(confirm.dataset.confirm)

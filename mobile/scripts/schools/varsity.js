@@ -1,3 +1,4 @@
+import {coachPriorities} from './coach-practice.js'
 import {setupTour} from './setup-tour.js'
 import {schoolTabs} from './school-tabs.js'
 import {render} from './ui.js'
@@ -52,6 +53,7 @@ function openRole(role){
  workspaceHome(role)
  if(role==='coach'){
   setupTour(views.coach,views.athlete,views.guardian)
+  coachPriorities(views.coach)
   const menu=document.createElement('div')
   menu.className='tourMenu'
   const launch={
@@ -100,9 +102,17 @@ function openRole(role){
   openRole(role)
   const updates=document.querySelector('.schoolDock [value=Updates]')
   updates.click()
-  const receipt=document.querySelector('.schoolPage strong')
+  const receipt=document.querySelector('.schoolPage .noticeReceipt')
   receipt.tabIndex=-1
   receipt.focus()
+ },id=>{
+  if(role!=='guardian')return
+  const event=views.guardian.events.find(e=>e.id===id&&!e.started&&!e.cancelled)
+  const target=views.coach.events.find(e=>e.id===id&&e.rev===event?.rev)
+  const row=target?.travelReplies?.find(r=>r.child===views.guardian.me.child)
+  if(!row||row.confirmed>=row.total||event.answers.some(a=>a.actor===views.guardian.me.id))return
+  row.confirmed++
+  event.answers.push({actor:views.guardian.me.id,role:'guardian',answer:'Acknowledged'})
  })
  for(const b of roles.querySelectorAll('button'))b.setAttribute('aria-pressed',String(b.value===role))
  lockInputs()

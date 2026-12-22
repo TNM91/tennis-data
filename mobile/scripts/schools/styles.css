@@ -482,3 +482,41 @@ button[data-act=seasonHonors],button[data-act=seasonDevelopment]{margin:10px 0;b
 .directorTour [data-reset]{font-size:14px;background:none;border:none;color:#afd8ff}
 .directorTour .demoNote{font-size:13px;margin:10px 0 0}
 @media(max-width:370px){.varsityDemo .setupLaunch{width:100%}}
+.coachPriorities,.practiceBoard{background:radial-gradient(ellipse at 100% 0,#16447c,transparent 65%),#091e3b;border:1px solid #43699b;border-radius:22px;color:#f5f9ff;padding:16px}
+.coachPriorities{margin-bottom:14px}
+.coachPriorities h2,.practiceBoard h2{font-size:22px;line-height:1.18;margin:4px 0 12px}
+.quickCounts,.planSettings,.courtStation>div,.roundStrip{display:grid;gap:8px;grid-template-columns:repeat(2,minmax(0,1fr))}
+.quickCounts{grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+.coachPriorities button,.practiceBoard button{margin:0;min-height:46px;font-size:14px;padding:9px 6px}
+.quickCounts button{font-size:13px;background:#071a32;border-color:#385d8b;line-height:1.25}
+.coachPriorities>button{width:100%;margin-top:9px}
+.coachPriorities [data-board=builder],.practiceBoard [data-board=build]{background:linear-gradient(#d0fa83,#b2ec55);color:#091b33;border:0}
+.practiceBoard{width:min(96vw,580px);max-height:calc(94dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom));margin:auto;overscroll-behavior:contain}
+.practiceBoard::backdrop{background:#020c1ce0;backdrop-filter:blur(7px)}
+.practiceBoard header button{width:auto;padding-inline:12px}
+.practiceBoard p{font-size:14px;color:#bed3ef}
+.practiceBoard output{display:block;color:#caff84;font-weight:700;padding:10px 0}
+.practiceBoard button[data-board=build],.planSettings{margin-bottom:12px}
+.practiceBoard .check{min-height:45px}
+.roundStrip{grid-template-columns:48px 1fr 48px;margin:12px 0;text-align:center}
+.roundStrip b{display:block;font-size:20px}
+.roundStrip button{font-size:24px}
+.courtStation{border:1px solid #365f8f;border-radius:17px;margin-top:12px;padding:14px;background:linear-gradient(135deg,#153966,#0b213f)}
+.courtStation small{color:#c1f777}
+.courtStation .guide{border:0;padding:0}
+.courtStation .guide summary{padding:8px 0;font-size:17px}
+.courtStation b{background:#061a34;border-radius:10px;padding:8px;font-size:13px;overflow-wrap:anywhere}
+@media(max-width:350px){.quickCounts{grid-template-columns:1fr 1fr}.quickCounts button:last-child{grid-column:1/-1}}
+.coachPriorities .planSettings{margin-top:9px;margin-bottom:0}
+.squadBoard [data-member]{width:100%;font-size:13px}
+.squadBoard [data-member][aria-pressed=true],.squadBoard [data-save]{color:#091c37;background:#bdf365}
+.squadBoard [data-save]{width:100%;margin-top:14px}
+.squadBoard .courtStation>div{margin-top:8px}
+.squadBoard .recapPlayer{margin-top:8px;text-align:left;padding:14px;display:grid;width:100%;gap:6px}
+.recapPlayer span{font-size:13px;font-weight:450;color:#c4d9ef}
+.recapPlayer progress{width:100%;height:7px;accent-color:#bdf365}
+.squadBoard .courtStation button:only-child{grid-column:1/-1}
+.squadBoard [data-save]{position:sticky;bottom:0;box-shadow:0 0 0 4px #091e3b}
+.squadBoard .courtStation{padding:10px 12px;margin-top:9px}
+.squadBoard .courtStation>div{margin-top:4px}
+.squadBoard p{margin:10px 0}
