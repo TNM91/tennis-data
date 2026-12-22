@@ -1,18 +1,70 @@
+import {setupTour} from './setup-tour.js'
+import {schoolTabs} from './school-tabs.js'
 import {render} from './ui.js'
 import views from './varsity-demo.json'
 const roles=document.getElementById('roles')
+if(location.hash==='#workspace'){
+ document.body.classList.add('embeddedSchool')
+ document.querySelector('.demoTop>div:first-child').remove()
+}
+function workspaceHome(role){
+ const d=views[role]
+ const practice=d.events.find(e=>!e.started&&!e.cancelled&&e.kind==='Practice')
+ if(!practice)return
+ const family=role==='guardian',coach=role==='coach'
+ const home=document.createElement('section')
+ home.className='schoolToday'
+ const label=document.createElement('small'),title=document.createElement('h2'),when=document.createElement('p')
+ label.textContent=coach?'Plan practice · '+practice.answers.filter(a=>a.answer==='Going').length+' going':family?d.child+' · Next practice':'My next practice'
+ title.textContent=practice.title
+ when.textContent=new Date(practice.starts+'Z').toLocaleString('en-US',{weekday:'short',month:'short',day:'numeric',hour:'numeric',minute:'2-digit',timeZone:'UTC'})+' CT · '+practice.venue
+ const open=document.createElement('button'),more=document.createElement('button')
+ open.type=more.type='button'
+ open.textContent=coach?'Run practice':family?'Practice details':'My practice'
+ more.textContent=coach?'Season dashboard':family?'Shared progress':'My player card'
+ function jump(el){
+  if(!el)return
+  for(let parent=el.parentElement;parent;parent=parent.parentElement)if(parent.tagName==='DETAILS')parent.open=true
+  el.tabIndex=-1
+  el.focus({preventScroll:true})
+  el.scrollIntoView({block:'start'})
+ }
+ open.onclick=()=>{
+  const event=document.getElementById('event-'+practice.id)
+  const live=coach&&event?.querySelector('[data-act=openLive]')
+  if(live)live.click()
+  else jump(event)
+ }
+ more.onclick=()=>{
+  if(coach)document.querySelector('[data-act=goPulse]').click()
+  else jump(document.querySelector(family?'#familyProgress':'.playerBadge'))
+ }
+ home.append(label,title,when,open,more)
+ document.querySelector('#intro').append(home)
+}
 function openRole(role){
+ document.querySelector('.schoolDock')?.remove()
+ document.querySelector('.schoolPage')?.remove()
+ document.body.classList.remove('schoolPageOpen')
  render(views[role])
  document.querySelector('#intro nav')?.remove()
  document.querySelector('#reporting')?.remove()
+ workspaceHome(role)
  if(role==='coach'){
+  setupTour(views.coach,views.athlete,views.guardian)
   const menu=document.createElement('div')
   menu.className='tourMenu'
   const launch={
-   'Practice Live':()=>document.querySelector('.eventItem [data-act=openLive]').click(),
+   'Attendance':()=>{
+    const prior=views.coach.events.filter(e=>e.kind==='Practice'&&e.started&&!e.cancelled).at(-1)
+    const roll=document.getElementById('event-'+prior.id).querySelector('.attendance')
+    const panel=roll.closest('details')
+    if(panel)panel.open=true
+    roll.scrollIntoView({block:'start'})
+   },
    'Challenge ladder':()=>document.querySelector('[data-act=goLadder]').click(),
    'Doubles picks':()=>{
-    const f=document.querySelector('form[data-action=dual]')
+    const f=[...document.querySelectorAll('form[data-action=dual]')].find(el=>el.querySelector('[data-line=Doubles]'))
     f.closest('details').open=true
     if(!f.querySelector('[data-format=Doubles]'))f.querySelector('[data-line=Doubles]').click()
     f.querySelector('.suggestions').scrollIntoView({block:'center'})
@@ -34,6 +86,24 @@ function openRole(role){
   }
   document.querySelector('#intro').append(menu)
  }
+ // The single fictional athlete and guardian share the same child in this demo.
+ schoolTabs(views[role],id=>{
+  if(role==='coach')return
+  const d=views[role]
+  const note=d.notices.find(n=>n.id===id&&n.kind==='announce')
+  const group=views.coach.notices.find(n=>n.id===id)?.tracking.find(g=>g.role===role)
+  if(!note||note.ack!=null||!group)return
+  const index=group.waiting.indexOf(d.child||d.me.display)
+  if(index<0)return
+  group.waiting.splice(index,1)
+  note.ack=note.at+60000
+  openRole(role)
+  const updates=document.querySelector('.schoolDock [value=Updates]')
+  updates.click()
+  const receipt=document.querySelector('.schoolPage strong')
+  receipt.tabIndex=-1
+  receipt.focus()
+ })
  for(const b of roles.querySelectorAll('button'))b.setAttribute('aria-pressed',String(b.value===role))
  lockInputs()
  document.getElementById('status').textContent=''

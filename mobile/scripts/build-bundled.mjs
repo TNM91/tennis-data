@@ -60,6 +60,7 @@ await writeFile(new URL('style.css',output),scopeNativeStyles(await readFile(new
 await copyFile(new URL('src/website-parity.css', root), new URL('website-parity.css', output))
 await copyFile(new URL('src/app-atmosphere.css', root), new URL('app-atmosphere.css', output))
 await writeFile(new URL('premium-surfaces.css',output),(await readFile(new URL('src/premium-surfaces.css',root),'utf8')).replace(/\r\n/g,'\n')+(android?'\n'+(await readFile(new URL('src/google-memberships.css',root),'utf8')).replace(/\r\n/g,'\n'):''))
+if(schoolsDemo)await writeFile(new URL('premium-surfaces.css',output),await readFile(new URL('src/school-workspace.css',root),'utf8'),{flag:'a'})
 await copyFile(new URL('generated/website-ui.css', root), new URL('website-ui.css', output))
 await mkdir(new URL('brand/tennis/',output),{recursive:true})
 const scenes={lineup:2,match:1,results:1,practice:2,bench:1,squad:1,timing:1,daybreak:1,pennants:1,playerkit:1,honors:2,standings:1,lab:2,coach:3,training:3,chats:2,leagues:3,tournaments:3,captain:3,empty:1}

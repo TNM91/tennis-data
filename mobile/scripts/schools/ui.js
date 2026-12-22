@@ -1,5 +1,7 @@
 import {suggestLines} from './lineup.mjs'
-import {practiceWeek} from './practice-week.mjs'
+export {esc,schoolTime,locationLabel,drillGuide,snapshotBody}
+import {seasonPulse} from './season-dashboard.mjs'
+import {practiceWeek,liveGroups} from './practice-week.mjs'
 const $=id=>document.getElementById(id)
 let key='',timer,lastView,busy=false
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';')
@@ -120,6 +122,28 @@ function bindEditor(d){
  }
  setLogo(undefined,$('photoStatus').textContent)
 }
+function seasonDashboard(d){
+ const pulse=seasonPulse(d)
+ if(!pulse)return ''
+ const {bars,trend,checks,gains,reassessed,results,best,next}=pulse
+ const change=trend===null?'':trend===0?'Steady':(trend>0?'+':'')+trend+' pts'
+ const partial=bars.some(b=>b.count<d.roster.length)
+ return '<details class="seasonPulse" id="seasonPulse"><summary>Season dashboard</summary>'+
+  '<div class="pulseBody"><small>'+esc(d.me.squad)+' · Coach only</small><h3>Practice attendance <b>'+change+'</b></h3>'+
+  (bars.length?'<div class="pulseBars">'+bars.map(b=>
+   '<button type="button" data-act="jumpEvent" data-id="'+esc(b.id)+'" aria-label="'+esc(b.title)+' '+b.date+', '+b.pct+'% attendance, '+b.count+' marked">'+
+   '<strong>'+b.pct+'%</strong><svg aria-hidden="true" width="14" height="62" viewBox="0 0 16 100" preserveAspectRatio="none"><rect width="16" height="100" rx="6" fill="#213f62"/><rect width="16" height="'+b.pct+'" y="'+(100-b.pct)+'" rx="6" fill="currentColor"/></svg>'+b.date+'</button>').join('')+'</div>'+
+   '<p>'+(trend!==null?'Last three vs. previous three. ':'')+'Present or late out of all marked, including excused. '+(partial?'Some dates have fewer marks than today’s roster. ':'')+'Tap a date for roll call.</p>':
+   '<p>Mark attendance at practice to start tracking turnout.</p>')+
+  '<h3>Check in with</h3>'+(checks.length?checks.map(m=>button('dayProfile',m.display+' · '+m.reasons.join(' · '),m.id)).join(''):'<p>No repeat absences or recent skill drops recorded.</p>')+
+  (checks.length?'<p>Two absences in the last three recorded practices or a lower skill rating since the last check.</p>':'')+
+  '<h3>Player progress</h3>'+(reassessed?'<p>'+gains.length+' of '+reassessed+' reassessed players improved since their first rating.</p>'+
+  gains.map(m=>button('dayProfile',m.display+' · '+m.skills.join(', '),m.id)).join(''):'<p>Rate a skill twice to see growth.</p>')+
+  '<h3>Lineup results</h3><p>Final duals · wins and losses</p><div class="pulseScores">'+
+  Object.entries(results).map(([label,score])=>'<span>'+label+' <strong>'+score.join('–')+'</strong></span>').join('')+'</div>'+
+  (best?'<p>Returning pair · '+esc(best.names.join(' + '))+' · '+best.score.join('–')+'</p>':'')+
+  (next?button('dayLineup','Review lineup · '+next.title,next.id):'')+'</div></details>'
+}
 function coachOverview(d){
  if(!d.supervised)return ''
  const events=d.events.filter(e=>!e.cancelled&&!e.closed)
@@ -142,7 +166,7 @@ function coachOverview(d){
    (m?'<strong>'+m.won+' – '+m.lost+'</strong><p>'+(waiting?waiting+' lines pending':'Ready to finalize')+(missing?' · '+missing+' lineup conflicts':'')+'</p>':'<p>'+e.answers.filter(r=>r.answer==='Going').length+' confirmed · Lineup needed</p>')+
    '<div class="courtPair">'+button('dayLineup',m?'Review lineup':'Plan lineup',e.id)+(m?button('dayScores','Court scores',e.id):'')+'</div></div>'
  }).join('')
- return '<article class="coachOverview"><small>'+esc(d.me.squad)+' · Coach dashboard</small><h2>Team priorities</h2>'+
+ return seasonDashboard(d)+'<article class="coachOverview"><small>'+esc(d.me.squad)+' · Coach dashboard</small><h2>Team priorities</h2>'+
   '<div class="courtStats"><div><strong>'+missing.length+'</strong>Attendance due</div><div><strong>'+open.length+'</strong>Open drills</div><div><strong>'+duals.length+'</strong>Open duals</div></div>'+
   (d.tryouts?.rows.length?button('goTryouts','Open Tryout Day'):'')+
   '<details id="dualHub"><summary>Match Day · '+duals.length+'</summary>'+button('goLadder','Open challenge ladder')+(matches||'<p>No open duals.</p>')+'</details>'+
@@ -190,7 +214,7 @@ function coachDay(d){
   button('dayProfile',insight,player.id)+(practice?.plan?button('dayAssign','Assign drill or feedback · '+practice.title,practice.id):!d.records.some(r=>r.kind==='Assignment')?button('assign','Choose an athlete'):'')+'</div>'
  const dual=open.find(e=>e.kind==='Dual'&&!e.dual?.final)
  return '<article class="coachDay" aria-label="Coach today">'+session+follow+
-  '<div class="coachLinks">'+button('goLadder','Ladder')+button('goAwards','Honors')+(dual?button('dayLineup','Lineup',dual.id):'')+'</div></article>'
+  '<div class="coachLinks">'+(d.matchDay?button('goPulse','Season dashboard'):'')+button('goLadder','Ladder')+button('goAwards','Honors')+(dual?button('dayLineup','Lineup',dual.id):'')+'</div></article>'
 }
 function openCoachTool(action,id){
  if(lastView?.me.role!=='coach'||!lastView.supervised)return
@@ -723,13 +747,52 @@ function practiceLive(id){
  const d=lastView,e=d.events.find(x=>x.id===id&&!x.cancelled&&x.kind==='Practice')
  if(d.me.role!=='coach'||!d.supervised||!e?.plan)return
  const key=[d.me.id,id,e.rev,e.plan.version].join('/')
- const {blocks,groups}=e.plan
+ const {blocks}=e.plan
+ const courts=Array.from({length:e.plan.courts},(_,i)=>(e.firstCourt||1)+i)
+ const original=d.roster.filter(m=>e.answers.some(a=>a.actor===m.id&&a.answer==='Going')).map(m=>m.id)
  if(live?.key!==key)live={key,index:0,left:blocks[0].minutes*60000,end:0}
  const state=live
+ const players=()=>state.players?.filter(id=>d.roster.some(m=>m.id===id))??original
+ const stationsFor=(ids,open)=>liveGroups(ids,open,d.drills.find(x=>x.id===blocks[state.index].drill).players,state.index)
+ function editRotation(){
+  state.end=0
+  const current=new Set(players())
+  const box=(name,value,label,on)=>'<label><input type="checkbox" name="'+name+'" value="'+esc(value)+'" '+(on?'checked':'')+'>'+esc(label)+'</label>'
+  modal.innerHTML='<div class="studioTop"><small>Practice Live</small><button type="button" data-live="cancel">Cancel</button></div>'+
+   '<h2>Adjust rotation</h2><p>Timer paused. Changes only affect this device. Attendance, RSVPs and the saved plan stay the same.</p>'+
+   '<fieldset class="rotationOptions"><legend>Open courts</legend>'+courts.map(n=>box('court',n,'Court '+n,(state.courts??courts).includes(n))).join('')+'</fieldset>'+
+   '<fieldset class="rotationOptions"><legend>Players on court</legend>'+d.roster.map(m=>box('person',m.id,m.display+(original.includes(m.id)?'':' · '+(e.answers.find(a=>a.actor===m.id)?.answer||'No RSVP')),current.has(m.id))).join('')+'</fieldset>'+
+   '<button type="button" data-live="restore">Use RSVPs and all courts</button>'+
+   '<div class="rotationApply"><output aria-live="polite"></output><button type="button" data-live="apply">Apply rotation</button></div>'
+  const read=name=>[...modal.querySelectorAll('[name='+name+']:checked')].map(el=>el.value)
+  const apply=modal.querySelector('[data-live=apply]')
+  const preview=()=>{
+   const ids=read('person'),open=read('court').map(Number)
+   const groups=stationsFor(ids,open)
+   apply.disabled=!groups.length
+   const min=d.drills.find(x=>x.id===blocks[state.index].drill).players
+   const sizes=groups.map(g=>g.players.length)
+   modal.querySelector('output').textContent=!open.length?'Select an open court.':!groups.length?'This drill needs at least '+min+' players.':
+    ids.length+' playing · '+groups.length+(groups.length===1?' court':' courts')+' in use · '+[...new Set(sizes)].sort((a,b)=>a-b).join('–')+' per court'
+  }
+  modal.onchange=preview
+  modal.querySelector('[data-live=restore]').onclick=()=>{
+   for(const input of modal.querySelectorAll('input'))input.checked=input.name==='court'||original.includes(input.value)
+   preview()
+  }
+  apply.onclick=()=>{
+   state.players=read('person')
+   state.courts=read('court').map(Number)
+  }
+  preview()
+  modal.scrollTop=0
+  modal.querySelector('[data-live=cancel]').focus()
+ }
  const modal=document.createElement('dialog')
  modal.className='liveStudio'
  document.body.append(modal)
  const tick=()=>{
+  if(!modal.querySelector('time'))return
   if(state.end){
    state.left=Math.max(0,state.end-Date.now())
    if(!state.left){state.end=0;draw();return}
@@ -739,17 +802,20 @@ function practiceLive(id){
  }
  function draw(){
   const block=blocks[state.index],drill=d.drills.find(x=>x.id===block.drill)
-  const stations=groups[state.index]
+  modal.onchange=null
+  const stations=stationsFor(players(),state.courts??courts)
+  if(!stations.length)state.end=0
   const control=(action,label,disabled=false)=>'<button type="button" data-live="'+action+'" '+(disabled?'disabled':'')+'>'+label+'</button>'
   modal.innerHTML='<div class="studioTop"><small>Practice Live · '+(state.index+1)+' / '+blocks.length+'</small>'+control('close','Close')+'</div><h2>'+esc(drill.title)+'</h2>'+
    '<div class="liveClock"><time></time><p role="status">'+(state.end?'On court':state.left?'Ready when you are':'Time to rotate')+'</p></div>'+
-   '<div class="liveControls">'+control('toggle',state.end?'Pause':state.left?'Start':'Restart')+control('reset','Reset')+'</div>'+
+   '<div class="liveControls">'+control('toggle',state.end?'Pause':state.left?'Start':'Restart',!stations.length)+control('reset','Reset')+'</div>'+
    '<div class="liveControls">'+control('back','Previous',!state.index)+control('next',state.index===blocks.length-1?'Finish practice':'Next station')+'</div>'+
+   '<div class="rotationBar"><small>'+players().length+(players().length===1?' player':' players')+' · '+stations.length+(stations.length===1?' court':' courts')+' in use</small>'+control('adjust','Adjust rotation')+'</div>'+
    '<p>'+esc(drill.focus)+'</p>'+drillGuide(drill)+
    (stations.map(g=>'<section class="liveCourt"><small>Court '+g.court+'</small>'+g.players.map(pid=>{
     const player=d.roster.find(m=>m.id===pid)
     return '<div><b>'+esc(player?.display)+'</b>'+control('note-'+pid,'Feedback')+control('award-'+pid,'Award')+'</div>'
-   }).join('')+'</section>').join('')||'<p>Needs '+drill.players+' confirmed players per court. Check replies before starting.</p>')+
+   }).join('')+'</section>').join('')||'<p>Needs at least '+drill.players+' players. Adjust the rotation or choose another station.</p>')+
    '<p>Close to return to the calendar. The timer runs on this device only.</p>'
   tick()
  }
@@ -758,6 +824,14 @@ function practiceLive(id){
   if(!action)return
   tick()
   if(action==='close')return modal.close()
+  if(action==='adjust')return editRotation()
+  if(action==='restore')return
+  if(action==='apply'||action==='cancel'){
+   draw()
+   modal.scrollTop=0
+   modal.querySelector('[data-live=adjust]').focus({preventScroll:true})
+   return
+  }
   if(action.startsWith('note-')||action.startsWith('award-')){
    const student=action.slice(action.indexOf('-')+1)
    modal.close()
@@ -1605,6 +1679,14 @@ async function api(p){
  return value
 }
 async function act(p){
+ if(p.action==='goPulse'){
+  const panel=$('seasonPulse')
+  if(!panel)return
+  panel.open=true
+  panel.querySelector('summary').focus({preventScroll:true})
+  panel.scrollIntoView({block:'start'})
+  return
+ }
  if(p.action==='planSetup'){
   const target=$('staffSetup')
   const next=target.querySelector('button')||target

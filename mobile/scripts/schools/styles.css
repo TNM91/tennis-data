@@ -411,3 +411,74 @@ button[data-act=seasonHonors],button[data-act=seasonDevelopment]{margin:10px 0;b
 .tourMenu button{background:linear-gradient(130deg,#174074,#0b2445);border-color:#5582ac}
 .tourMenu button:first-child{background:#c2f364;color:#081b35}
 @media print{body:has(#printAward){background:white;padding:0}}
+.rotationBar{margin:14px 0 10px;padding:12px;border-radius:16px;border:1px solid #426695;background:#0b2140}
+.rotationBar button{margin:7px 0 0}
+.rotationOptions{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(126px,100%),1fr));gap:6px;border:0;margin:14px 0;min-width:0;padding:0}
+.rotationOptions legend{padding:0 0 8px;font-weight:700}
+.rotationOptions label{display:flex;align-items:center;gap:9px;min-height:48px;padding:9px 6px;border-radius:12px;border:1px solid #3e5b81;background:#0b1b32;font-size:14px;cursor:pointer;margin:0}
+.rotationOptions label:has(:checked){background:#153963;border-color:#5c93cf}
+.rotationOptions input[type=checkbox]{width:20px;height:20px;min-height:0;flex:none;accent-color:#baf473;margin:0}
+.rotationApply{position:sticky;bottom:-18px;background:#091b34;padding:12px 4px 16px;border-top:1px solid #456487}
+.rotationApply output{font-size:14px;display:block}
+.rotationApply button{background:#c1f564;color:#07182d;margin-bottom:0}
+.rotationApply button:disabled{opacity:.45}
+.embeddedSchool main{padding-top:0}
+.embeddedSchool .demoTop{padding-top:4px}
+.demoNote{font-size:13px;color:#aac2dd;margin:2px 0 12px}
+.varsityDemo .signed{font-size:14px;color:#b4cde7}
+.schoolToday{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:14px;padding:18px;border-radius:22px;border:1px solid #39669b;background:linear-gradient(98deg,#071930 12%,#092045df 52%,#09204555),url('./brand/tennis/pennants-v1.webp') right center/contain no-repeat,#0a2246}
+.schoolToday :is(small,h2,p){grid-column:1/-1;margin:0}
+.schoolToday small{color:#c4f569}
+.schoolToday p{font-size:14px;margin-bottom:10px;color:#e1efff}
+.schoolToday button{padding:9px 5px;font-size:14px;min-height:48px;margin:0}
+.schoolToday button:first-of-type{background:#c0ef62;color:#061831}
+.varsityDemo .tourMenu button:first-child{background:linear-gradient(130deg,#174074,#0b2445);color:white;border-color:#5582ac}
+.seasonPulse{scroll-margin-top:76px;background:linear-gradient(146deg,#133663,#091c36 36%,#08182e);border:1px solid #406891;border-radius:22px;padding:16px;min-width:0}
+.seasonPulse summary{font-size:21px;letter-spacing:-.5px;min-height:44px;line-height:44px}
+.pulseBody small,.pulseBody h3 b{color:#c0f660}
+.pulseBody h3{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;margin:18px 0 8px;font-size:17px;border-top:1px solid #375778;padding-top:16px}
+.pulseBody p{color:#bed1e7;font-size:14px;line-height:1.45;margin:8px 0}
+.pulseBody button{width:100%;text-align:left;margin:4px 0}
+.pulseBars,.pulseScores{display:flex;gap:4px}
+.pulseBars button{flex:1;min-width:0;padding:6px 0;font-size:11px;background:none;border:0;color:#c6d9ee;display:grid;justify-items:center;gap:7px}
+.pulseBars svg{color:#75caff}
+.pulseBars button:last-child svg{color:#c1f657}
+.pulseBars strong{font-size:12px;color:white}
+.pulseScores span{flex:1;padding:12px;background:#132f53;border-radius:14px}
+.pulseScores strong{display:block;font-size:26px;color:#a6ddff}
+.varsityDemo main{padding-bottom:calc(96px + env(safe-area-inset-bottom))}
+.varsityDemo .schoolDock{display:flex;flex-wrap:nowrap;position:fixed;bottom:0;left:0;right:0;z-index:28;max-width:980px;margin:auto;gap:2px;padding:6px 6px calc(6px + env(safe-area-inset-bottom));border-top:1px solid #365578;background:linear-gradient(#0b203b,#061426);box-shadow:0 -8px 28px #04132966}
+.schoolDock button{flex:1;display:grid;place-items:center;gap:4px;min-width:0;padding:6px 0;margin:0;background:none;border:1px solid transparent;box-shadow:none;border-radius:14px;color:#bcd1ec;font-size:clamp(11px,3.1vw,14px)}
+.schoolDock button[aria-current=page]{background:linear-gradient(138deg,#20467a,#0c2342);border-color:#b4e958;color:white}
+.schoolDock button[aria-current=page] svg{color:#d1fc82}
+.schoolPageOpen :is(#intro,#content,#status){display:none}
+.schoolPage:not([hidden]){display:grid;gap:12px;padding-top:12px}
+.schoolPage :is(h2,h3,p){margin:0}
+.schoolPage h2{font-size:30px;letter-spacing:-1px}
+.schoolPage article{display:grid;gap:8px}
+.schoolPage article small{color:#bef264}
+.schoolPage article span{color:#a9dfff;font-size:14px}
+.schoolPage .certificate{padding:6px 16px;border-radius:18px;border:1px solid #436492;background:linear-gradient(125deg,#193e70,#0a1b36)}
+.schoolPage .certificate summary{color:#f5e2aa}
+.schoolPage details article+article{margin-top:10px}
+@media print{.schoolDock{display:none!important}}
+.varsityDemo .signed{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.varsityDemo .setupLaunch{width:auto;min-height:44px;padding:8px 12px;font-size:13px;color:#bde2ff;background:#10294b;border:1px solid #385e87;border-radius:14px}
+.directorTour{width:min(94vw,470px);margin:auto;max-height:calc(95dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom));padding:clamp(16px,5vw,26px);border:1px solid #4878ae;border-radius:24px;background:radial-gradient(ellipse at 100% 0,#164585,transparent 55%),#081a32;color:#f5faff;overscroll-behavior:contain}
+.directorTour::backdrop{background:#010915cf;backdrop-filter:blur(8px)}
+.directorTour header{margin-bottom:10px;gap:8px}
+.directorTour header button{width:auto;min-height:44px;font-size:14px;padding:6px 12px}
+.directorTour progress{display:block;width:100%;height:9px;accent-color:#bcef66;margin-bottom:20px}
+.directorTour h2{margin:4px 0 14px;font-size:clamp(23px,6vw,32px);letter-spacing:-.7px;line-height:1.17}
+.directorTour h2:focus{outline:none}
+.directorTour p{font-size:15px;color:#c2d7ef}
+.directorTour .tourPrice{font-weight:650;color:#c6f575}
+.directorTour .tourPrice strong{font-size:40px;letter-spacing:-1px}
+.tourLine{display:flex;justify-content:space-between;gap:12px;padding:13px 0;border-top:1px solid #345172;font-size:15px}
+.tourLine span{color:#a9d5fb;text-align:right}
+.directorTour label{display:flex;align-items:center;gap:12px;padding:14px;background:#102b50;border-radius:16px;color:#eef7ff}
+.directorTour input{appearance:auto;color-scheme:light;flex:none;width:22px;height:22px;min-height:22px;accent-color:#bcf263}
+.directorTour [data-next]{margin:16px 0 6px;background:linear-gradient(#cff889,#ade953);color:#071a32;border:0}
+.directorTour [data-reset]{font-size:14px;background:none;border:none;color:#afd8ff}
+.directorTour .demoNote{font-size:13px;margin:10px 0 0}
+@media(max-width:370px){.varsityDemo .setupLaunch{width:100%}}

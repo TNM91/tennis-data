@@ -41,3 +41,15 @@ export function practiceWeek(d){
   return {event,going:players.length,groups:[...groups.values()],unassessed}
  })
 }
+
+// Keep the same group together across blocks of the same size, even with gaps in court numbers.
+export function liveGroups(ids,courts,minimum,index){
+ const players=[...new Set(ids)].sort()
+ const open=[...new Set(courts)].sort((a,b)=>a-b)
+ if(!Number.isInteger(minimum)||minimum<1)return []
+ const count=Math.min(open.length,Math.floor(players.length/minimum))
+ if(!count)return []
+ const groups=Array.from({length:count},(_,i)=>({court:open[(i+index)%open.length],players:[]}))
+ players.forEach((id,i)=>groups[i%count].players.push(id))
+ return groups.sort((a,b)=>a.court-b.court)
+}

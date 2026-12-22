@@ -1,0 +1,94 @@
+import {esc,schoolTime,locationLabel,drillGuide,snapshotBody} from './ui.js'
+
+const icons={
+ Home:'M3 10 12 3l9 7v11h-6v-7H9v7H3Z',
+ Calendar:'M3 5h18v16H3ZM7 3v4m10-4v4M3 10h18M8 15h2m4 0h2',
+ Updates:'M4 4h16v13H9l-5 4ZM8 9h8m-8 4h5',
+ Drills:'M5 20 10 4h4l5 16M3 20h18M8 11h8m-9 5h10',
+ Awards:'M6 3h12v6a6 6 0 0 1-12 0ZM6 5H2q0 7 5 7m11-7h4q0 7-5 7M12 15v6m-5 0h10',
+ Progress:'M3 3v18h18M7 16l5-6 3 3 6-8'
+}
+function row(label,title,detail,action=''){
+ return '<article><small>'+esc(label)+'</small><h3>'+esc(title)+'</h3><p>'+esc(detail)+'</p>'+action+'</article>'
+}
+function schedule(d){
+ const events=d.events.filter(e=>!e.cancelled).sort((a,b)=>a.starts.localeCompare(b.starts))
+ const item=e=>row(e.kind+' · '+schoolTime(e.starts),e.title,locationLabel(e),
+  '<button type="button" data-event-link="'+esc(e.id)+'">Open '+(e.kind==='Dual'?'match':'practice')+' →</button>')
+ const current=events.filter(e=>!e.pastDay&&!e.closed),past=events.filter(e=>e.pastDay||e.closed)
+ return (current.map(item).join('')||'<p>No upcoming events.</p>')+
+  (past.length?'<details><summary>Earlier events · '+past.length+'</summary>'+past.reverse().map(item).join('')+'</details>':'')
+}
+function updates(d){
+ return '<p>Team announcements reach both coaches, athletes and guardians. No private messages.</p>'+
+  d.notices.map(n=>{
+   const event=d.events.find(e=>e.id===n.event)
+   const tracking=n.tracking?.map(g=>'<span>'+esc(g.role==='guardian'?'Guardians':'Athletes')+' · '+(g.total-g.waiting.length)+' of '+g.total+' confirmed</span>').join('')||''
+   const confirm=d.me.role==='coach'||n.kind!=='announce'?'':n.ack!=null?'<strong>Confirmed · Demo only</strong>':'<button type="button" data-confirm="'+esc(n.id)+'">Confirm I’ve read this</button>'
+   return row('Coach '+n.author,event?.title||'Varsity announcement',n.body,tracking+confirm+
+    (event?'<button type="button" data-event-link="'+esc(event.id)+'">View event</button>':''))
+  }).join('')
+}
+function drills(d){
+ const work=d.records.filter(r=>r.kind==='Assignment'&&r.drill)
+ const practice=d.events.find(e=>e.plan&&!e.cancelled&&!e.started)
+ const guide=id=>drillGuide(d.drills.find(x=>x.id===id))
+ return work.map(r=>row(r.completed!=null?'Completed':'Assigned drill',d.roster?.find(m=>m.id===r.student)?.display||r.practice,r.body,guide(r.drill))).join('')+
+  (practice?row('Next practice',practice.title,schoolTime(practice.starts),practice.plan.blocks.map(b=>guide(b.drill)).join('')):'')
+}
+export function schoolTabs(d,confirmNotice){
+ const family=d.me.role==='guardian'
+ const tabs=['Home','Calendar','Updates',...(family?['Progress']:['Drills','Awards'])]
+ const dock=document.createElement('nav'),page=document.createElement('section')
+ dock.className='schoolDock'
+ dock.setAttribute('aria-label','School workspace')
+ page.className='schoolPage'
+ page.hidden=true
+ document.querySelector('main').append(page,dock)
+ function select(name){
+  const home=name==='Home'
+  document.body.classList.toggle('schoolPageOpen',!home)
+  page.hidden=home
+  for(const b of dock.children)b.setAttribute('aria-current',b.value===name?'page':'false')
+  page.replaceChildren()
+  if(!home){
+   page.innerHTML='<small>'+esc(d.school)+' · Varsity</small><h2>'+name+'</h2>'
+   if(name==='Awards'){
+    const certificates=document.querySelectorAll('#content .awardsNight .certificate')
+    for(const cert of certificates){
+     const copy=cert.cloneNode(true)
+     copy.querySelector('[data-print]')?.remove()
+     page.append(copy)
+    }
+    if(!certificates.length)page.append('Your season awards will appear here.')
+   }else if(name==='Progress'){
+    page.innerHTML+=d.snapshot?'<article><small>Shared by '+esc(d.child)+'</small>'+snapshotBody(d.snapshot)+'</article>':'No progress shared yet.'
+   }else page.innerHTML+=({Calendar:schedule,Updates:updates,Drills:drills})[name](d)
+  }
+  window.scrollTo(0,0)
+ }
+ for(const name of tabs){
+  const b=document.createElement('button')
+  b.type='button'
+  b.value=name
+  b.innerHTML='<svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="'+icons[name]+'"/></svg>'+name
+  b.onclick=()=>select(name)
+  dock.append(b)
+ }
+ page.onclick=e=>{
+  const confirm=e.target.closest('[data-confirm]')
+  if(confirm){
+   confirmNotice(confirm.dataset.confirm)
+   return
+  }
+  const link=e.target.closest('[data-event-link]')
+  if(!link)return
+  const target=document.getElementById('event-'+link.dataset.eventLink)
+  if(!target)return
+  select('Home')
+  for(let el=target.parentElement;el;el=el.parentElement)if(el.tagName==='DETAILS')el.open=true
+  target.focus({preventScroll:true})
+  target.scrollIntoView({block:'start'})
+ }
+ select('Home')
+}

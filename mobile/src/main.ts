@@ -1,3 +1,4 @@
+import {workspacePicker,openSchoolWorkspace} from './school-workspace'
 import {mountDailyFocus,readTakeaway,todayTraining} from './daily-focus'
 import {openCalendar,type CalendarStart} from './calendar-view'
 import {openCoachLessons} from './coach-lesson-view'
@@ -676,7 +677,7 @@ async function launchDataImports(owner: string, current: () => boolean) {
 function openDestination(destination:AppDestination,trigger:HTMLButtonElement){
  if(typeof TIQ_SCHOOLS_PILOT!=='undefined'&&TIQ_SCHOOLS_PILOT&&destination==='schools'){
   if(typeof TIQ_SCHOOLS_DEMO!=='undefined'&&TIQ_SCHOOLS_DEMO&&session&&trigger.isConnected&&!connection?.isSaving()){
-   guardNavigation(()=>location.replace('./schools.html'))
+   guardNavigation(()=>openSchoolWorkspace(trigger))
    return
   }
   if(session&&trigger.isConnected&&!connection?.isSaving()&&location.origin==='http://127.0.0.1:4779')
@@ -920,7 +921,8 @@ async function lab(entry?:'coach'|'trophies'|PlayerLink|{scorecard:CalendarScore
     </div>
     <div id="results-content" aria-live="polite"></div>
   </section>`:''
-  app.innerHTML=identity+trainingContent+(!firstPartyBuild&&!error&&!playerId
+  const workspace=typeof TIQ_SCHOOLS_DEMO!=='undefined'&&TIQ_SCHOOLS_DEMO&&entry!=='coach'?workspacePicker:''
+  app.innerHTML=workspace+identity+trainingContent+(!firstPartyBuild&&!error&&!playerId
     ?`<details class="lab-setup-utilities"><summary>More My Lab tools</summary>${tools}${controls}</details>`
     :tools+matches+controls)
 
