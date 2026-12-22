@@ -55,7 +55,7 @@ function signIn(activate=false){
  $('content').innerHTML='<div class="grid">'+card('School account',activate?'Accept invitation':'Sign in',form(activate?'previewInvite':'login',fields,activate?'Review invitation':'Sign in'))+
  card('Access guide',activate?'How approval works':'Joining your team?',activate?'<p>Use the one-time code from your school and create a unique passphrase of at least 14 characters. Your school verifies your role after acceptance.</p>'+button('signIn','Back to sign in'):'<p>Use your school invitation first. Staff need a new code from the district for each sign-in. Codes expire in 10 minutes.</p>'+button('accept','Use invitation'))+'</div>'
 }
-function banner(el,d,profile,preview=false){
+export function banner(el,d,profile,preview=false){
  const {mascot,palette,logo}=profile
  const initials=d.school.split(/\s+/).slice(0,2).map(w=>w[0]).join('').toUpperCase()
  el.className='school '+palette
@@ -73,6 +73,23 @@ function schoolEditor(d){
  select('Squads','program',{'Varsity,JV':'Varsity and JV',Varsity:'Varsity only',JV:'JV only'})+
  '<label>School logo · PNG or JPEG, up to 2 MB<input id="photoFile" type="file" accept="image/png,image/jpeg"></label><p id="photoStatus" role="status">Use a school emblem without people or student details.</p><button type="button" id="clearLogo">Use initials</button><div id="permission" hidden>'+check('authorized','I have permission to use this school logo.')+'</div>',
  'Save school profile','data-rev="'+p.rev+'"')+'</details></article>'
+}
+export async function readSchoolLogo(file){
+ if(file.size>2097152||!['image/png','image/jpeg'].includes(file.type))throw Error()
+ const bytes=new Uint8Array(await file.slice(0,8).arrayBuffer())
+ if(!(bytes[0]===255&&bytes[1]===216&&bytes[2]===255)&&bytes.join()!=='137,80,78,71,13,10,26,10')throw Error()
+ const image=await createImageBitmap(file)
+ try{
+  const canvas=document.createElement('canvas')
+  canvas.width=canvas.height=128
+  const ctx=canvas.getContext('2d'),scale=128/Math.max(image.width,image.height)
+  const w=image.width*scale,h=image.height*scale
+  ctx.drawImage(image,(128-w)/2,(128-h)/2,w,h)
+  const pixels=ctx.getImageData(0,0,128,128).data
+  let binary=''
+  for(const byte of pixels)binary+=String.fromCharCode(byte)
+  return btoa(binary)
+ }finally{image.close()}
 }
 function bindEditor(d){
  const f=document.querySelector('form[data-action=profile]')
@@ -98,22 +115,8 @@ function bindEditor(d){
   if(!file)return
   save.disabled=true
   try{
-   if(file.size>2097152||!['image/png','image/jpeg'].includes(file.type))throw Error()
-   const bytes=new Uint8Array(await file.slice(0,8).arrayBuffer())
-   if(!(bytes[0]===255&&bytes[1]===216&&bytes[2]===255)&&bytes.join()!=='137,80,78,71,13,10,26,10')throw Error()
-   const image=await createImageBitmap(file)
-   try{
-    if(!f.isConnected||photo.files[0]!==file)return
-    const canvas=document.createElement('canvas')
-    canvas.width=canvas.height=128
-    const ctx=canvas.getContext('2d'),scale=128/Math.max(image.width,image.height)
-    const w=image.width*scale,h=image.height*scale
-    ctx.drawImage(image,(128-w)/2,(128-h)/2,w,h)
-    const pixels=ctx.getImageData(0,0,128,128).data
-    let binary=''
-    for(const byte of pixels)binary+=String.fromCharCode(byte)
-    setLogo(btoa(binary),'Preview ready. Confirm permission before saving.')
-   }finally{image.close()}
+   const logo=await readSchoolLogo(file)
+   if(f.isConnected&&photo.files[0]===file)setLogo(logo,'Preview ready. Confirm permission before saving.')
   }catch{
    if(!f.isConnected||photo.files[0]!==file)return
    photo.value=''

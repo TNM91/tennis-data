@@ -1,29 +1,59 @@
 import {suggestLines} from './lineup.mjs'
 
-export const lines=slots=>[slots.slice(0,1),slots.slice(1,2),slots.slice(2,4),slots.slice(4,6)].map(players=>({
- format:players.length===1?'Singles':'Doubles',players,result:'Pending'
-}))
-export const offsets=[0,1,2,4]
+export const standard={singles:2,doubles:2,both:false,scoring:'best'}
+export const capacity=r=>r.singles+2*r.doubles
+export const minimumPlayers=r=>r.both?Math.max(r.singles,2*r.doubles):capacity(r)
+export function lines(slots,r=standard){
+ return Array.from({length:r.singles+r.doubles},(_,i)=>{
+  const s=i<r.singles,offset=s?i:r.singles+2*(i-r.singles)
+  return {format:s?'Singles':'Doubles',number:s?i+1:i-r.singles+1,offset,
+   players:slots.slice(offset,offset+(s?1:2)),result:'Pending'}
+ })
+}
+export function uniqueSlots(slots,r){
+ const used=new Set()
+ return slots.map((id,i)=>{
+  const key=(r.both&&i>=r.singles?'D:':'S:')+id
+  if(!id||used.has(key))return ''
+  used.add(key)
+  return id
+ })
+}
+export function resize(slots,old,r){
+ const take=(start,n,limit)=>Array.from({length:n},(_,i)=>i<limit?slots[start+i]:'')
+ return uniqueSlots([...take(0,r.singles,old.singles),...take(old.singles,r.doubles*2,old.doubles*2)],r)
+}
+export function place(slots,r,id,from,to){
+ if(!id||to<0||to>=slots.length||!Number.isInteger(to)||from>=0&&slots[from]!==id)return slots
+ const next=slots.slice()
+ const cross=r.both&&from>=0&&(from<r.singles)!==(to<r.singles)
+ if(from>=0&&!cross)next[from]=slots[to]
+ next[to]=id
+ // A cross-discipline assignment keeps the player's other line.
+ return uniqueSlots(next,r).every((v,i)=>v===next[i])?next:slots
+}
 export function singlesRank(d,id){
  return (d.matchDay?.ladder?.positions??[]).indexOf(id)+1
 }
-export function buildLineup(d,event,current,pairsFirst=false){
+export function buildLineup(d,event,current,pairsFirst=false,r=standard){
  if(!d.supervised||d.me.role!=='coach'||event.kind!=='Dual'||event.cancelled||event.dual?.final)return current.slice()
  const pool=d.roster.filter(m=>event.answers.some(a=>a.actor===m.id&&a.answer==='Going'))
- const slots=current.map((id,i)=>pool.some(m=>m.id===id)&&current.indexOf(id)===i?id:'')
- const order=pairsFirst?[2,3,0,1]:[0,1,2,3]
+ const slots=uniqueSlots(current.map(id=>pool.some(m=>m.id===id)?id:''),r)
+ const rows=lines(slots,r)
+ const order=pairsFirst?[...rows.slice(r.singles),...rows.slice(0,r.singles)]:rows
  // Finish partial pairs first, so a lone partner isn't stranded by a shortage.
- const partial=order.filter(i=>i>=2&&lines(slots)[i].players.filter(Boolean).length===1)
- for(const i of [...partial,...order]){
-  const row=lines(slots)[i]
+ const partial=order.filter(row=>row.format==='Doubles'&&row.players.filter(Boolean).length===1)
+ for(const row of new Set([...partial,...order])){
   if(row.players.every(Boolean))continue
-  const roster=pool.filter(m=>!slots.includes(m.id)||row.players.includes(m.id))
-  if(i<2){
+  const single=row.format==='Singles'
+  const used=!r.both?slots:single?slots.slice(0,r.singles):slots.slice(r.singles)
+  const roster=pool.filter(m=>!used.includes(m.id)||row.players.includes(m.id))
+  if(single){
    const ranked=roster.filter(m=>singlesRank(d,m.id)).sort((a,b)=>singlesRank(d,a.id)-singlesRank(d,b.id))
-   if(ranked.length){slots[i]=ranked[0].id;continue}
+   if(ranked.length){slots[row.offset]=ranked[0].id;continue}
   }
   const pick=suggestLines({...d,roster},event,[row])[0]
-  if(pick)slots.splice(offsets[i],row.players.length,...pick.players)
+  if(pick)slots.splice(row.offset,row.players.length,...pick.players)
  }
  return slots
 }

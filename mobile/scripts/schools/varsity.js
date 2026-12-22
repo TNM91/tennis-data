@@ -4,6 +4,7 @@ import {seasonView} from './match-season.mjs'
 import {openDevelopment} from './player-development.js'
 import {setupTour} from './setup-tour.js'
 import {schoolTabs} from './school-tabs.js'
+import {decorateAwards} from './school-spirit.js'
 import {render} from './ui.js'
 import views from './varsity-demo.json'
 // Combined practices can use any drill, beyond the four seeded in the athlete's plan.
@@ -58,13 +59,29 @@ function openRole(role,plan=null){
  document.querySelector('.schoolPage')?.remove()
  document.body.classList.remove('schoolPageOpen')
  render(current)
+ decorateAwards(current,document.getElementById('content'))
  document.querySelector('#intro nav')?.remove()
  document.querySelector('#reporting')?.remove()
  workspaceHome(role)
  athleteArrival(views[role])
  if(role==='coach'){
   setupTour(views.coach,views.athlete,views.guardian)
-  coachPriorities(current,views.coach,group=>openRole('coach',group),plan)
+  coachPriorities(current,views.coach,group=>openRole('coach',group),plan,{
+   identity(profile){
+    for(const view of Object.values(views))view.profile={...profile}
+    openRole('coach')
+   },
+   share(title,body){
+    const at=Math.max(...views.coach.notices.map(n=>n.at),Date.parse(current.schoolDay+'T15:00Z'))+60000
+    const notice={id:'demo-'+at,kind:'announce',author:current.me.display,at,body:'Demo · '+title+' · '+body,event:null,ack:null,preview:{title,body}}
+    const tracking=['athlete','guardian'].map(role=>({role,total:1,waiting:[views.athlete.me.display]}))
+    views.coach.notices.unshift({...notice,tracking})
+    views.athlete.notices.unshift({...notice})
+    views.guardian.notices.unshift({...notice})
+    openRole('coach')
+    document.querySelector('.schoolDock [value=Updates]').click()
+   }
+  })
   const menu=document.createElement('div')
   menu.className='tourMenu'
   const launch={
@@ -113,7 +130,7 @@ function openRole(role,plan=null){
   openRole(role)
   const updates=document.querySelector('.schoolDock [value=Updates]')
   updates.click()
-  const receipt=document.querySelector('.schoolPage .noticeReceipt')
+  const receipt=[...document.querySelectorAll('.schoolPage .noticeReceipt')].find(el=>el.dataset.receipt===id)
   receipt.tabIndex=-1
   receipt.focus()
  },id=>{

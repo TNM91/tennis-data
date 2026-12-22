@@ -1,4 +1,5 @@
 import {practiceFeedback,practiceHonors} from './courtside.js'
+import {privateWeek} from './week-planner.js'
 import {esc,schoolTime,locationLabel,drillGuide,snapshotBody} from './ui.js'
 
 const icons={
@@ -17,7 +18,7 @@ function schedule(d){
  const item=e=>row(e.kind+' · '+schoolTime(e.starts),e.title,locationLabel(e),
   '<button type="button" data-event-link="'+esc(e.id)+'">Open '+(e.kind==='Dual'?'match':'practice')+' →</button>')
  const current=events.filter(e=>!e.pastDay&&!e.closed),past=events.filter(e=>e.pastDay||e.closed)
- return (current.map(item).join('')||'<p>No upcoming events.</p>')+
+ return privateWeek(d)+(current.map(item).join('')||'<p>No upcoming events.</p>')+
   (past.length?'<details><summary>Earlier events · '+past.length+'</summary>'+past.reverse().map(item).join('')+'</details>':'')
 }
 function updates(d){
@@ -33,8 +34,8 @@ function updates(d){
   d.notices.map(n=>{
    const event=d.events.find(e=>e.id===n.event)
    const tracking=n.tracking?.map(g=>'<span>'+esc(g.role==='guardian'?'Guardians':'Athletes')+' · '+(g.total-g.waiting.length)+' of '+g.total+' confirmed</span>').join('')||''
-   const confirm=d.me.role==='coach'||n.kind!=='announce'?'':n.ack!=null?'<strong class="noticeReceipt">Confirmed · Demo only</strong>':'<button type="button" data-confirm="'+esc(n.id)+'">Confirm I’ve read this</button>'
-   return row('Coach '+n.author,event?.title||'Varsity announcement',n.body,tracking+confirm+
+   const confirm=d.me.role==='coach'||n.kind!=='announce'?'':n.ack!=null?'<strong class="noticeReceipt" data-receipt="'+esc(n.id)+'">Confirmed · Demo only</strong>':'<button type="button" data-confirm="'+esc(n.id)+'">Confirm I’ve read this</button>'
+   return row('Coach '+n.author,n.preview?.title||event?.title||'Varsity announcement',n.preview?.body||n.body,tracking+confirm+
     (event?'<button type="button" data-event-link="'+esc(event.id)+'">View event</button>':''))
   }).join('')
 }
@@ -68,6 +69,7 @@ export function schoolTabs(d,confirmNotice,confirmTravel){
     const certificates=document.querySelectorAll('#content .awardsNight .certificate')
     for(const cert of certificates){
      const copy=cert.cloneNode(true)
+     if(cert.querySelector('canvas'))copy.querySelector('canvas').getContext('2d').drawImage(cert.querySelector('canvas'),0,0)
      copy.querySelector('[data-print]')?.remove()
      page.append(copy)
     }
@@ -87,6 +89,15 @@ export function schoolTabs(d,confirmNotice,confirmTravel){
   dock.append(b)
  }
  page.onclick=e=>{
+  const plan=e.target.closest('[data-week-plan]')
+  if(plan&&d.me.role==='coach'){
+   select('Home')
+   const launch=document.querySelector('[data-board=week]')
+   launch.dataset.date=plan.dataset.weekPlan
+   launch.click()
+   delete launch.dataset.date
+   return
+  }
   const bus=e.target.closest('[data-bus]')
   if(bus&&family){confirmTravel(bus.dataset.bus);select('Updates');return}
   const confirm=e.target.closest('[data-confirm]')
