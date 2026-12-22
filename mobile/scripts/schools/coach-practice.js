@@ -1,6 +1,7 @@
 import {practiceRecap} from './practice-recap.js'
 import {coachingReport} from './coaching-report.js'
-import {mountMatchDay} from './dual-day.js'
+import {mountMatchDay,currentLines} from './dual-day.js'
+import {playingPanel,seasonRows} from './match-tools.js'
 import {openDevelopment} from './player-development.js'
 import {goalFor} from './player-insights.mjs'
 import {openTeamDevelopment} from './team-development.js'
@@ -17,6 +18,7 @@ import {makeRotation,practicePhase,applyPracticeFocus} from './rotation-plan.mjs
 const jv=['Ada Bell','Lily Ross','Tess Stone','Ella Hill','Ana Shah','Jo Park','Jane Wu','Ruby Gray','June Moss','Eve Cole','Leah Hunt','Zoe Ford','Ali King','Lucy Lin','Eva James','Maya Diaz']
 const btn=(id,label)=>'<button type="button" data-board="'+id+'">'+esc(label)+'</button>'
 const toolIcons={
+ reps:'M3 20h18M6 16v-5m6 5V4m6 12V8',
  roster:'M2 20v-2a6 6 0 0 1 12 0v2M8 4a3 3 0 1 0 0 6 3 3 0 1 0 0-6M16 4a3 3 0 0 1 0 6m1 2a6 6 0 0 1 5 6v2',
  lineup:'M3 4h18v16H3zM6 4v16M18 4v16M2 12h20M6 8h12M6 16h12M12 8v8',
  week:'M3 5h18v16H3ZM3 10h18M7 3v4m10-4v4M8 15l3 3 5-5',
@@ -247,7 +249,7 @@ export function coachPriorities(d,original,refreshResults,plan,program){
   }
  section.insertAdjacentHTML('beforeend','<div class="programTools"><small>Team planning</small><p class="programCounts"></p><div class="planSettings">'+
   (away?teamTool('lineup','Lineup'):'')+teamTool('roster','Manage roster')+teamTool('week','Practice week')+teamTool('news','Family updates')+
-  teamTool('teamDevelopment','Team development')+teamTool('identity','Team identity')+'</div></div>'+
+  teamTool('teamDevelopment','Team development')+teamTool('identity','Team identity')+teamTool('reps','Playing time')+'</div></div>'+
   '<div class="planSettings reports">'+btn('weekly','Weekly coaching report')+btn('recap','Season recap')+'</div>')
  refresh()
  section.onclick=e=>{
@@ -255,6 +257,7 @@ export function coachPriorities(d,original,refreshResults,plan,program){
   if(goal)return openDevelopment(d,goal,combinedRoster(d))
   const key=e.target.closest('button')?.dataset.board
   if(key==='roster')rosterManager(d,reserves,releasePicks,refresh)
+  if(key==='reps')playingPanel(d,seasonRows(d,squadsFor(d,reserves),currentLines(live)),away?()=>lineupPreview(d,away,refresh,reserves):null)
   if(key==='season')seasonSetup(d,reserves,away,program.identity)
   if(key==='week')planWeek(d,reserves,blocked,group=>practiceBuilder(d,refresh,group),e.target.closest('button').dataset.date,refresh)
   if(key==='news')familyPreview(d,program.share)

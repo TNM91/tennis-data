@@ -1,7 +1,8 @@
 import {esc,schoolTime} from './ui.js'
 import {buildLineup,lineReason,lines,standard,minimumPlayers,capacity,resize,place} from './smart-lineup.mjs'
 import {scoring} from './dual-score.mjs'
-import {mountMatchDay} from './dual-day.js'
+import {mountMatchDay,currentLines} from './dual-day.js'
+import {seasonRows,substitutionPanel} from './match-tools.js'
 import {seasonLineup} from './season-plans.mjs'
 import {numbers,select,squadsFor} from './program-shell.js'
 import {seasonPulse} from './season-dashboard.mjs'
@@ -9,13 +10,20 @@ import {seasonView} from './match-season.mjs'
 import {openDevelopment} from './player-development.js'
 
 const drafts=new Map()
+export function resetAvailability(change){
+ const key=change.id+':'+change.rev
+ const old=drafts.get(key)
+ if(!old)return
+ drafts.delete(key)
+ if(!change.cancelled)drafts.set(change.id+':'+(change.rev+1),{rules:old.rules,plans:old.plans.map(p=>p.map(()=>'')),available:new Set()})
+}
 export function lineupSettings(e){
  return drafts.get(e.id+':'+e.rev)?.rules??[standard,standard]
 }
 export function planSeasonMatch(e,groups,rules,apply=false){
  const key=e.id+':'+e.rev
  const {draft,changes}=seasonLineup(drafts.get(key),groups,rules)
- if(apply)drafts.set(key,draft)
+ if(apply)drafts.set(key,{...draft,out:new Set(drafts.get(key)?.out)})
  return changes
 }
 function panel(title){
@@ -39,15 +47,16 @@ export function lineupPreview(d,event,refresh,jv=[]){
  const rules=saved?.rules.slice()??[standard,standard]
  const plans=saved?.plans.map(p=>p.slice())??rules.map(r=>Array(capacity(r)).fill(''))
  const available=new Set(saved?.available??[])
+ const out=new Set(saved?.out??[])
  const groups=squadsFor(d,jv)
  const reply=m=>event.answers.find(a=>a.actor===m.id)?.answer
- const manual=groups.map(group=>group.filter(m=>!reply(m)&&jv.includes(m)))
+ const manual=groups.map(group=>group.filter(m=>!reply(m)&&(event.rescheduled||jv.includes(m))))
  const views=[{...d,roster:groups[0]},seasonView({...d,roster:groups[1]},1)]
  let squad=0,confirmed,slots,match,view,undo,r,selected=null,origin=-1,drag
  function update(){
   r=rules[squad]
   view=views[squad]
-  confirmed=view.roster.filter(m=>reply(m)==='Going'||manual[squad].includes(m)&&available.has(m.id))
+  confirmed=view.roster.filter(m=>!out.has(m.id)&&(reply(m)==='Going'||manual[squad].includes(m)&&available.has(m.id)))
   match={...event,answers:confirmed.map(m=>({actor:m.id,answer:'Going'}))}
   slots=plans[squad]
   slots.forEach((id,i)=>{if(!confirmed.some(m=>m.id===id))slots[i]=''})
@@ -62,6 +71,7 @@ export function lineupPreview(d,event,refresh,jv=[]){
  }
  const player=(id,i)=>'<button type="button" draggable="'+!!id+'" data-member="'+esc(id)+'" data-slot="'+i+'" aria-pressed="'+!!(id&&selected===id&&origin===i)+'">'+esc(name(id))+'</button>'
  const format=()=>'<details class="matchFormat"><summary><b>Match format</b><span>'+r.singles+' singles · '+r.doubles+' doubles · '+scoring[r.scoring]+'</span></summary>'+
+  '<button type="button" data-nine>6 singles + 3 doubles</button>'+
   '<div class="planSettings">'+select('singles','Singles',numbers(8),r.singles)+select('doubles','Doubles',numbers(8),r.doubles)+'</div>'+
   select('scoring','Scoring',scoring,r.scoring)+
   '<label class="check"><input type="checkbox" name="both" '+(r.both?'checked':'')+'>Allow singles and doubles for the same player</label>'+
@@ -83,6 +93,8 @@ export function lineupPreview(d,event,refresh,jv=[]){
    (others.length?'<details><summary>'+confirmed.length+' going · '+others.length+' unconfirmed or out</summary>'+
     others.map(m=>'<p>'+esc(m.display)+' · '+(reply(m)==="Unavailable"?'Out':'Awaiting RSVP')+'</p>').join('')+'</details>':'')+
    (short>0?'<p class="shortage">'+short+' more needed to fill this lineup</p>':'')+
+   view.roster.filter(m=>out.has(m.id)).map(m=>'<button type="button" data-return="'+esc(m.id)+'">'+esc(m.display)+' out · Restore availability</button>').join('')+
+   (count===slots.length?'<button type="button" data-cover>Find a substitute</button>':'')+
    (count<slots.length?'<div class="planSettings"><button type="button" data-fill '+(!canFill?'disabled':'')+'>Singles first</button><button type="button" data-pairs '+(!canFill?'disabled':'')+'>Doubles first</button></div>':'')+
    '<p role="status">'+(selected?esc(name(selected))+' selected. Tap a position.':r.both?'Tap a player, then a spot in the other format to play both.':count===slots.length?'Tap two players to swap positions.':squad?'Unranked players with no results fill in roster order.':'Fill open spots by ladder rank or prioritize doubles pairings.')+'</p>'+
    '<div class="lineTools"><button type="button" data-clear '+(!count?'disabled':'')+'>Clear</button><button type="button" data-undo '+(!undo?'disabled':'')+'>Undo</button>'+
@@ -121,6 +133,29 @@ export function lineupPreview(d,event,refresh,jv=[]){
  host.onclick=e=>{
   const b=e.target.closest('button')
   if(!b)return
+  if(b.hasAttribute('data-nine')){
+   for(const [name,value] of [['singles','6'],['doubles','3']])host.querySelector('[name='+name+']').value=value
+   const both=host.querySelector('[name=both]')
+   both.checked=true
+   both.dispatchEvent(new Event('change',{bubbles:true}))
+   return
+  }
+  if(b.dataset.return)out.delete(b.dataset.return)
+  if(b.hasAttribute('data-cover')){
+   const live=d.events.find(e=>e.kind==='Dual'&&e.started&&!e.pastDay&&!e.cancelled)
+   const state={locks:new Map(),arrived:new Set(),out,bench:new Set()}
+   const board=lines(slots,r).map((l,i)=>({...l,key:squad+'-'+i,side:squad}))
+   // Alternates must move onto this squad to take a saved draft spot.
+   const pool=[groups[0],groups[1],[]]
+   return substitutionPanel({side:squad,state,lines:board,groups:pool,event,rows:seasonRows(d,pool,currentLines(live)),pairs:view.matchDay.pairs,
+    available,manual:manual[squad],initial:selected&&slots.includes(selected)?selected:null,apply:(absent,id)=>{
+     if(!reply({id}))available.add(id)
+     out.add(absent)
+     plans[squad]=slots.map(old=>old===absent?id:old)
+     selected=undo=null
+     draw()
+    }})
+  }
   if(b.hasAttribute('data-format-apply')){
    const next=formatChoice()
    if(!capacity(next))return
@@ -129,12 +164,12 @@ export function lineupPreview(d,event,refresh,jv=[]){
    selected=undo=null
   }
   if(b.hasAttribute('data-save')||b.hasAttribute('data-rehearse')){
-   drafts.set(key,{plans,rules,available})
+   drafts.set(key,{plans,rules,available,out})
    refresh()
    host.closest('dialog').close()
    if(b.hasAttribute('data-rehearse')){
     const boards=plans.map((p,i)=>p.every(Boolean)?lines(p,rules[i]):[])
-    mountMatchDay(d,event,jv,null,null,null,{boards,rules,side:boards[squad].length?squad:1-squad})
+    mountMatchDay(d,event,jv,null,null,null,{boards,rules,available,out,side:boards[squad].length?squad:1-squad})
    }
    return
   }

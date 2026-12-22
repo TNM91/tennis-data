@@ -832,3 +832,85 @@ button[data-act=seasonHonors],button[data-act=seasonDevelopment]{margin:10px 0;b
  .weekStrip button{border-radius:10px}
  .weekStrip small{font-size:9px}
 }
+/* Match Day · navy scoreboards with a single action accent */
+.matchBar{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin-top:12px}
+@media(min-width:360px){.matchBar:has([data-dual=sub]){grid-template-columns:repeat(3,minmax(0,1fr))}}
+.programBody .subChoices+button{position:sticky;bottom:0;box-shadow:0 0 0 4px #0b2241}
+.subChoices+button:disabled{position:static}
+.programBody .subChoices{scroll-margin-bottom:56px}
+.smartLineup [data-nine],.smartLineup [data-cover],.smartLineup [data-return]{width:100%;margin-block:6px;background:#163866;border:1px solid #4276af;color:#d8ebff}
+.dualDay .matchBar button,.dualDay [data-dual^=start],.dualDay [data-dual^=release]{padding:8px 5px;font-size:13px;background:#102c4d;border:1px solid #3f6492;color:#e0efff;min-height:44px}
+.dualDay .matchBar [data-dual=schedule]{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;text-align:left;padding:12px;background:linear-gradient(115deg,#194380,#0d274a);font-size:15px}
+.matchBar span{color:#c8ebff;font-size:12px}
+.dualDay :is([data-dual^=start],[data-dual^=release]){width:100%;margin-top:8px}
+.dualCourt:focus{outline:2px solid #c8f974;outline-offset:2px}
+.swapReceipt,.subImpact,.courtWave{padding:13px;border-radius:16px;background:linear-gradient(130deg,#153e72,#0a1d37);border:1px solid #385d87}
+.swapReceipt{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:10px;color:#defcad;font-size:14px}
+.swapReceipt button{width:auto;padding-inline:12px}
+.programBody .courtWave button{border:none;display:grid;align-items:center;grid-template-columns:36px minmax(0,1fr) auto;text-align:left;background:transparent;gap:10px;margin:0;padding:12px 0;color:#b3cde9;font-weight:500;font-size:12px;line-height:1.4;border-radius:0}
+.courtWave button+button,.repRow+.repRow{border-top:1px solid #34547a}
+.courtWave strong,.repRow strong{display:grid;place-items:center;font-size:19px;color:#cffb83;min-height:38px;min-width:34px;border-radius:10px;background:#061b32;border:1px solid #435f81}
+.courtWave b,.subPick b,.repRow b{display:block;color:#f5faff;font-size:15px}
+.courtWave em{font-weight:700;font-style:normal;color:#c7f975;max-width:55px}
+.courtWave small,.subPick small,.subImpact small{color:#c3f378}
+.subPick,.repRow{display:flex;align-items:center;gap:12px;line-height:1.5;padding:12px 2px}
+.subPick{padding:12px;border:1px solid #2f5280;margin-bottom:8px;border-radius:15px}
+.subPick span,.repRow span{display:block;font-size:13px;color:#bbd6ee}
+.subPick:has(:checked){background:linear-gradient(125deg,#153e76,#0d2446);border-color:#aeda69}
+.subPick input[type=radio]{flex:none;width:21px;min-height:21px;accent-color:#bef663}
+.repRow{justify-content:space-between;font-variant-numeric:tabular-nums}
+.programBody .lineSheet{background:#fff;color:#061a30;border-radius:16px;padding:12px;margin:0 0 12px}
+.lineSheet .school{margin:0;border-radius:12px;color:white}
+.programBody .lineSheet .school{padding:10px;gap:10px}
+.programBody .lineSheet .school h1{font-size:16px}
+.lineSheet .school .crest{height:44px;width:44px;flex:none;font-size:17px}
+.programBody .lineSheet .school p{font-size:11px;margin:3px 0 0}
+.lineSheet h3{margin:12px 0 3px;font-size:17px;color:inherit}
+.lineSheet>p,.lineSheet footer{font-size:11px;color:#2b4460;margin:4px 0 7px}
+.lineSheet table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:12px;margin:12px 0;color:#0b213e;line-height:1.35}
+.lineSheet :is(td,th){border:1px solid #9bb2c7;padding:7px 4px;text-align:left}
+.lineSheet thead th{color:#163960;background:#e2edf9;font-size:10px}
+.lineSheet th:first-child{width:22%}
+.lineSheet th:last-child{width:26%}
+.lineSheet td div{height:18px;border-bottom:1px dotted #8093a6}
+@media(max-width:359px){
+ .dualDay .matchBar button{font-size:12px}
+ .matchBar{grid-template-columns:1fr 1fr}
+ .matchBar :last-child:nth-child(4){grid-column:1/-1}
+}
+@media print{
+ html:has(.printSheets){background:#fff}
+ body:has(.printSheets)>:not(.printSheets),.printSheets>header,.printSheets .programBody>:not(.sheetStack){display:none!important}
+ body:has(.printSheets),dialog.printSheets{background:white;position:static;overflow:visible;display:block;padding:0;margin:0;max-height:none;width:100%;height:auto;max-width:none;border:0;box-shadow:none;print-color-adjust:exact;-webkit-print-color-adjust:exact}
+ dialog.printSheets::backdrop{display:none}
+ .printSheets .programBody{display:block}
+ .lineSheet{break-inside:avoid}
+ .lineSheet+.lineSheet{break-before:page}
+ .lineSheet :is(th,td),.lineSheet thead th,.lineSheet>p,.lineSheet footer{font-size:12pt;padding:6pt}
+ .lineSheet td div{height:25pt}
+ .lineSheet h3{font-size:18pt}
+ .programBody .lineSheet .school h1{font-size:19pt}
+ .lineSheet .sheetKey{font-size:10pt}
+ .lineSheet footer{border-top:1px solid #9bb2c7;padding-top:14pt;line-height:1.8}
+}
+.programBody input[type=datetime-local]{appearance:none;width:100%;display:block}
+.programBody output:empty{display:none}
+.changeAlert{width:100%;margin-bottom:12px}
+.schoolPage .readBy{font-size:13px;margin:4px 0;color:#c7dff8}
+.athleteHome{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;margin:0 0 18px}
+.athleteHome button,.myDrill,.courtRibbon{position:relative;text-align:left;padding:16px;margin:0;border:1px solid #315784;border-radius:18px;color:#f4f9ff;background:linear-gradient(115deg,#102f55,#0a1d38);overflow-wrap:anywhere}
+.athleteHome button{padding-right:34px}
+.athleteHome button:after{content:'›';position:absolute;right:14px;top:calc(50% - 16px);color:#9bdafa;font-size:24px}
+.athleteHome b,.athleteHome span{display:block}
+.athleteHome b{font-size:18px;line-height:1.25;margin-top:6px}
+.athleteHome span{font-size:14px;font-weight:450;line-height:1.45;margin-top:6px;color:#c1d7f3}
+.athleteHome small,.courtRibbon{font-size:12px;color:#b5e2ff}
+.courtRibbon{padding:10px 14px;font-size:14px}
+.athleteHome [data-player-home=goal] small,.athleteHome [data-player-home=Awards] small{color:#cbfa85}
+.athleteHome [data-player-home=Awards]{background:linear-gradient(115deg,#143554,#0e2850)}
+.athleteHome .guide{border:0;padding:0;margin:0}
+.athleteHome .guide summary{padding-bottom:0}
+@media(min-width:700px){
+ .athleteHome{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .courtRibbon,.myDrill:has(details[open]){grid-column:1/-1}
+}

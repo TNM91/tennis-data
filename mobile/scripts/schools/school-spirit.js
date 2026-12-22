@@ -1,5 +1,6 @@
 import {esc,banner,readSchoolLogo,schoolTime} from './ui.js'
 import {coachOnly,panel,select,action} from './program-shell.js'
+import {scheduleTypes,scheduleChange,venues} from './schedule-change.mjs'
 
 const colors=['Royal','Pine','Crimson','Violet','Gold']
 export function decorateAwards(d,root){
@@ -83,46 +84,62 @@ export function identity(d,apply,step){
  draw()
 }
 
-const types={weather:'Weather cancellation',bus:'Bus update',team:'Team announcement'}
+const types={...scheduleTypes,bus:'Bus update',team:'Team announcement'}
 export function familyPreview(d,share){
  if(!coachOnly(d))return
  const host=panel('Family updates')
  const events=d.events.filter(e=>!e.closed&&!e.started&&!e.cancelled)
  if(!events.length){host.textContent='No upcoming team events.';return}
  const find=q=>host.querySelector(q)
- host.innerHTML='<h2>Update the team</h2><p>Preview with the sample athlete and guardian. No messages leave the demo and the calendar stays unchanged.</p>'+
+ host.innerHTML='<h2>Update the team</h2><p>Review the change with the sample athlete and guardian. No messages leave this demo.</p>'+
   select('type','Update',types,'weather')+select('fixture','Event',events.map(e=>e.title),0)+
   '<label class="busTime">New departure · Central<input type="time" value="14:30"></label>'+
+  '<label class="newTime">New date and time · Central<input name="when" type="datetime-local"></label>'+
+  '<div class="newVenue">'+select('venue','New venue',venues,0)+'</div>'+
   '<label>Team note<textarea maxlength="200" placeholder="Use fictional details only"></textarea></label>'+
   '<section class="practiceFocus"><small>Family preview · Confirmation requested</small><h3></h3><p></p></section>'+
-  action('share','Add to demo Updates')
+  '<output role="status"></output>'+action('share','Add to demo Updates')
  const type=find('[name=type]'),fixture=find('[name=fixture]'),time=find('input'),note=find('textarea')
+ const when=find('[name=when]'),place=find('[name=venue]')
+ function reset(){
+  const event=events[+fixture.value]
+  when.value=event.starts
+  place.value=String(event.venue===venues.at(-1)?0:venues.length-1)
+ }
+ reset()
+ fixture.onchange=()=>{reset();preview()}
  function preview(){
   const event=events[+fixture.value]
   const bus=type.value==='bus'
   find('.busTime').hidden=!bus
+  find('.newTime').hidden=type.value!=='reschedule'
+  find('.newVenue').hidden=type.value!=='move'
+  const scheduled=Object.hasOwn(scheduleTypes,type.value)
+  const {change,error}=scheduled?scheduleChange(d,event,type.value,when.value,venues[+place.value]):{}
   const title=types[type.value]+' · '+event.title
   const text=type.value==='weather'?'Cancelled due to weather. Please skip the trip.':
-   bus&&time.value?'New departure · '+schoolTime(event.starts.slice(0,11)+time.value)+'.':''
-  const body=['Scheduled for '+schoolTime(event.starts)+'.',text,note.value.trim()].filter(Boolean).join(' ')
+   change?'Now '+schoolTime(change.starts)+' · '+change.venue+'.':bus&&time.value?'New departure · '+schoolTime(event.starts.slice(0,11)+time.value)+'.':''
+  const body=[(scheduled?'Previously ':'Scheduled for ')+schoolTime(event.starts)+' · '+event.venue+'.',text,note.value.trim()].filter(Boolean).join(' ')
   find('.practiceFocus h3').textContent=title
   find('.practiceFocus p').textContent=body
-  find('button').disabled=bus&&!time.value||type.value==='team'&&!note.value.trim()
-  return {title,body}
+  find('output').textContent=error||(scheduled?'Updates all demo calendars. Previous replies and reminders reset.'+(event.kind==='Dual'?' Lineup picks clear for fresh availability.':''):'')
+  find('button').textContent=scheduled?(type.value==='weather'?'Cancel event & notify':'Update calendar & notify'):'Add to demo Updates'
+  find('button').disabled=!!error||bus&&!time.value||type.value==='team'&&!note.value.trim()
+  return {title,body,change}
  }
  type.onchange=()=>{
   if(type.value==='bus'){
    const away=events.findIndex(e=>e.travel&&e.travel!=='No group travel')
-   if(away>=0)fixture.value=String(away)
+   if(away>=0){fixture.value=String(away);reset()}
   }
   preview()
  }
  host.oninput=preview
  find('button').onclick=()=>{
-  const {title,body}=preview()
+  const {title,body,change}=preview()
   if(find('button').disabled)return
   host.closest('dialog').close()
-  share(title,body)
+  share(title,body,change)
  }
  preview()
 }

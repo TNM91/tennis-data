@@ -1,6 +1,9 @@
 import {coachPriorities} from './coach-practice.js'
 import {athleteArrival} from './dual-day.js'
+import {playerHome} from './athlete-home.js'
 import {seasonView} from './match-season.mjs'
+import {reviseSchedule} from './schedule-change.mjs'
+import {resetAvailability} from './squad-board.js'
 import {openDevelopment} from './player-development.js'
 import {setupTour} from './setup-tour.js'
 import {schoolTabs} from './school-tabs.js'
@@ -17,17 +20,16 @@ if(window.parent!==window||location.hash==='#workspace'){
 function workspaceHome(role){
  const d=views[role]
  const practice=d.events.find(e=>!e.started&&!e.cancelled&&e.kind==='Practice')
- if(!practice)return
  const family=role==='guardian',coach=role==='coach'
  const home=document.createElement('section')
  home.className='schoolToday'
  const label=document.createElement('small'),title=document.createElement('h2'),when=document.createElement('p')
- label.textContent=coach?'Practice · '+practice.answers.filter(a=>a.answer==='Going').length+' going':family?d.child+' · Next practice':'My next practice'
- title.textContent=practice.title
- when.textContent=new Date(practice.starts+'Z').toLocaleString('en-US',{weekday:'short',month:'short',day:'numeric',hour:'numeric',minute:'2-digit',timeZone:'UTC'})+' CT · '+practice.venue
+ label.textContent=coach&&practice?'Practice · '+practice.answers.filter(a=>a.answer==='Going').length+' going':family?d.child+' · Next practice':coach?'Practice':practice?.starts.startsWith(views.coach.schoolDay)?'Today · Practice':'My next practice'
+ title.textContent=practice?.title??'No upcoming practice'
+ when.textContent=practice?new Date(practice.starts+'Z').toLocaleString('en-US',{weekday:'short',month:'short',day:'numeric',hour:'numeric',minute:'2-digit',timeZone:'UTC'})+' CT · '+practice.venue:'Check team updates for schedule changes.'
  const open=document.createElement('button'),more=document.createElement('button')
  open.type=more.type='button'
- open.textContent=coach?'Run practice':family?'Practice details':'My practice'
+ open.textContent=!practice?'Updates':coach?'Run practice':family?'Practice details':'My practice'
  more.textContent=coach?'Season dashboard':family?'Shared progress':'My player card'
  function jump(el){
   if(!el)return
@@ -37,6 +39,7 @@ function workspaceHome(role){
   el.scrollIntoView({block:'start'})
  }
  open.onclick=()=>{
+  if(!practice)return document.querySelector('.schoolDock [value=Updates]').click()
   const event=document.getElementById('event-'+practice.id)
   const live=coach&&event?.querySelector('[data-act=openLive]')
   if(live)live.click()
@@ -64,6 +67,7 @@ function openRole(role,plan=null){
  document.querySelector('#reporting')?.remove()
  workspaceHome(role)
  athleteArrival(views[role])
+ playerHome(current)
  if(role==='coach'){
   setupTour(views.coach,views.athlete,views.guardian)
   coachPriorities(current,views.coach,group=>openRole('coach',group),plan,{
@@ -71,10 +75,14 @@ function openRole(role,plan=null){
     for(const view of Object.values(views))view.profile={...profile}
     openRole('coach')
    },
-   share(title,body){
+   share(title,body,change){
+    if(change){
+     if(!reviseSchedule(views,change))return
+     resetAvailability(change)
+    }
     const at=Math.max(...views.coach.notices.map(n=>n.at),Date.parse(current.schoolDay+'T15:00Z'))+60000
-    const notice={id:'demo-'+at,kind:'announce',author:current.me.display,at,body:'Demo · '+title+' · '+body,event:null,ack:null,preview:{title,body}}
-    const tracking=['athlete','guardian'].map(role=>({role,total:1,waiting:[views.athlete.me.display]}))
+    const notice={id:'demo-'+at,kind:'announce',author:current.me.display,at,body:'Demo · '+title+' · '+body,event:change?.id??null,revision:change?change.rev+1:null,ack:null,preview:{title,body}}
+    const tracking=['athlete','guardian'].map(role=>({role,total:1,recipient:views[role].me.display,waiting:[views[role].me.display]}))
     views.coach.notices.unshift({...notice,tracking})
     views.athlete.notices.unshift({...notice})
     views.guardian.notices.unshift({...notice})
@@ -123,7 +131,7 @@ function openRole(role,plan=null){
   const note=d.notices.find(n=>n.id===id&&n.kind==='announce')
   const group=views.coach.notices.find(n=>n.id===id)?.tracking.find(g=>g.role===role)
   if(!note||note.ack!=null||!group)return
-  const index=group.waiting.indexOf(d.child||d.me.display)
+  const index=group.waiting.indexOf(note.preview?d.me.display:d.child||d.me.display)
   if(index<0)return
   group.waiting.splice(index,1)
   note.ack=note.at+60000

@@ -20,7 +20,8 @@ function schedule(d){
  const item=e=>row(e.kind+' · '+schoolTime(e.starts),e.title,locationLabel(e),
   '<button type="button" data-event-link="'+esc(e.id)+'">Open '+(e.kind==='Dual'?'match':'practice')+' →</button>')
  const current=events.filter(e=>!e.pastDay&&!e.closed),past=events.filter(e=>e.pastDay||e.closed)
- return privateWeek(d)+(current.map(item).join('')||'<p>No upcoming events.</p>')+
+ return d.events.filter(e=>e.cancelled&&e.rescheduled).map(e=>row('Cancelled · Weather',e.title,schoolTime(e.starts)+' · '+e.venue)).join('')+
+  privateWeek(d)+(current.map(item).join('')||'<p>No upcoming events.</p>')+
   (past.length?'<details><summary>Earlier events · '+past.length+'</summary>'+past.reverse().map(item).join('')+'</details>':'')
 }
 function updates(d){
@@ -37,8 +38,9 @@ function updates(d){
    const event=d.events.find(e=>e.id===n.event)
    const tracking=n.tracking?.map(g=>'<span>'+esc(g.role==='guardian'?'Guardians':'Athletes')+' · '+(g.total-g.waiting.length)+' of '+g.total+' confirmed</span>').join('')||''
    const confirm=d.me.role==='coach'||n.kind!=='announce'?'':n.ack!=null?'<strong class="noticeReceipt" data-receipt="'+esc(n.id)+'">Confirmed · Demo only</strong>':'<button type="button" data-confirm="'+esc(n.id)+'">Confirm I’ve read this</button>'
-   return row('Coach '+n.author,n.preview?.title||event?.title||'Varsity announcement',n.preview?.body||n.body,tracking+confirm+
-    (event?'<button type="button" data-event-link="'+esc(event.id)+'">View event</button>':''))
+   const people=n.preview&&d.me.role==='coach'?n.tracking.map(g=>'<p class="readBy">'+esc(g.role==='guardian'?'Guardian':'Athlete')+' · '+esc(g.waiting[0]??g.recipient)+' · '+(g.waiting.length?'Waiting':'Confirmed')+'</p>').join(''):''
+   return row('Coach '+n.author,n.preview?.title||event?.title||'Varsity announcement',n.preview?.body||n.body,tracking+people+confirm+
+    (event&&!event.cancelled?'<button type="button" data-event-link="'+esc(event.id)+'">View event</button>':''))
   }).join('')
 }
 function drills(d){
