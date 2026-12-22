@@ -1,6 +1,7 @@
 import './build-website-ui.mjs'
 import {scopeNativeStyles} from './style-scope.mjs'
 import {nativeWebsiteAdapters} from './native-website-adapters.mjs'
+import {createHash} from 'node:crypto'
 import { build } from 'esbuild'
 import { mkdir, copyFile, writeFile, readFile, rm } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
@@ -45,10 +46,22 @@ await copyFile(new URL('src/index.html', root), new URL('index.html', output))
 for(const ext of ['html','js','css'])await rm(new URL('schools.'+ext,output),{force:true})
 if(schoolsDemo){
  const school=new URL('scripts/schools/',root)
- await build({entryPoints:[fileURLToPath(new URL('varsity.js',school))],outfile:fileURLToPath(new URL('schools.js',output)),
+ // Sandboxed WKWebView frames cannot rely on loading sibling capacitor:// assets.
+ const bundle=await build({entryPoints:[fileURLToPath(new URL('varsity.js',school))],write:false,
   platform:'browser',bundle:true,minify:true,target:'es2022',define:{TIQ_OFFLINE_SCHOOL:'true'}})
- await copyFile(new URL('varsity.html',school),new URL('schools.html',output))
- await copyFile(new URL('styles.css',school),new URL('schools.css',output))
+ const js=bundle.outputFiles[0].text.replace(/\r\n?/g,'\n')
+ const art=await readFile(new URL('../public/brand/tennis/pennants-v1.webp',root))
+ const css=(await readFile(new URL('styles.css',school),'utf8')).replace(/\r\n?/g,'\n')
+  .replace('./brand/tennis/pennants-v1.webp','data:image/webp;base64,'+art.toString('base64'))
+ const digest=text=>"'sha256-"+createHash('sha256').update(text).digest('base64')+"'"
+ const html=(await readFile(new URL('varsity.html',school),'utf8'))
+  .replace("script-src 'self'; style-src 'self'; img-src 'self' data:",'script-src '+digest(js)+'; style-src '+digest(css)+'; img-src data:')
+  .replace('<link rel="stylesheet" href="./schools.css">',()=>'<style>'+css+'</style>')
+  .replace('<script src="./schools.js" defer></script>',()=>'<script>'+js+'</script>')
+ if(!html.includes('script-src '+digest(js))||!html.includes('<script>'+js+'</script>')||
+    !html.includes('<style>'+css+'</style>')||/<\/script/i.test(js)||/<\/style/i.test(css)||/url\((?!['"]?data:)/i.test(css))
+  throw Error('Schools must be a self-contained, hash-authorized document')
+ await writeFile(new URL('schools.html',output),html)
 }
 const scopeManifest = new URL('release-scope.json', output)
 if(firstParty)await writeFile(scopeManifest,JSON.stringify({profile:'first-party-full',version:1})+'\n')

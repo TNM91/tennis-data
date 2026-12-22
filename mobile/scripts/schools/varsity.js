@@ -3,7 +3,7 @@ import {schoolTabs} from './school-tabs.js'
 import {render} from './ui.js'
 import views from './varsity-demo.json'
 const roles=document.getElementById('roles')
-if(location.hash==='#workspace'){
+if(window.parent!==window||location.hash==='#workspace'){
  document.body.classList.add('embeddedSchool')
  document.querySelector('.demoTop>div:first-child').remove()
 }
