@@ -4,13 +4,18 @@ import {html} from './match-details'
 import {firstPartyBuild} from './build-scope'
 
 export type AppScreen='lab'|'explore'|'following'|'matchup'|'teams'|'compete'|'more'|'coach'
-export type AppDestination=AppScreen|'leagues'|'browse-leagues'|'tournaments'|'tournament-entries'|'tournament-desk'|'league-office'|'league-draft'|'imports'|'account'|'training'|'training-inbox'|'training-progress'|'coach-workspace'|'coach-connection'|'coach-tactics'|'coach-lessons'|'coach-calendar'|'coach-weeks'|'coach-proof'|'coach-video'|'coach-messages'|'coach-dates'|'updates'|'calendar'|'competition-calendar'
+export type AppDestination=AppScreen|'schools'|'leagues'|'browse-leagues'|'tournaments'|'tournament-entries'|'tournament-desk'|'league-office'|'league-draft'|'imports'|'account'|'training'|'training-inbox'|'training-progress'|'coach-workspace'|'coach-connection'|'coach-tactics'|'coach-lessons'|'coach-calendar'|'coach-weeks'|'coach-proof'|'coach-video'|'coach-messages'|'coach-dates'|'updates'|'calendar'|'competition-calendar'
+declare global {const TIQ_SCHOOLS_PILOT:boolean}
+declare global {const TIQ_SCHOOLS_DEMO:boolean}
 export type AppHub='compete'|'more'|'coach'
 export const mainTabs=[{screen:'lab',label:'My Lab',icon:'lab'},{screen:'explore',label:'Explore',icon:'explore'},{screen:'teams',label:'Chats',icon:'teams'},{screen:'compete',label:'Compete',icon:'compete'},{screen:'more',label:'More',icon:'more'}] as const
 export function currentTab(screen:AppScreen){return screen==='following'||screen==='matchup'||screen==='coach'?'more':screen}
 export function navigationHtml(){return mainTabs.map(t=>'<button type="button" data-screen="'+t.screen+'"><span class="nav-tab-icon" aria-hidden="true">'+(t.icon==='more'?nativeActionIcon('more'):websiteUi.icons[t.icon])+(t.screen==='teams'?'<span class="chat-unread-badge" data-chat-badge hidden></span>':'')+'</span><span>'+t.label+'</span></button>').join('')}
 type Tool={destination:AppDestination;title:string;detail:string;icon:keyof typeof websiteUi.icons;web?:boolean;keywords?:string}
 const tools:Record<string,Tool>={
+ ...(typeof TIQ_SCHOOLS_PILOT!=='undefined'&&TIQ_SCHOOLS_PILOT ? {
+  schools:{destination:'schools',title:'Schools',detail:typeof TIQ_SCHOOLS_DEMO!=='undefined'&&TIQ_SCHOOLS_DEMO?'Girls’ varsity demo · Coach, athlete & family':'Team practices, drills & awards. Sign in separately.',icon:'teams',keywords:'school varsity JV family'} as Tool
+ } : {}),
  personalCalendar:{destination:'calendar',title:'Calendar',detail:'Matches, lessons and practice.',icon:'calendar',keywords:'agenda schedule dates availability events personal plans competition coach sessions'},
  competitionCalendar:{destination:'competition-calendar',title:'Competition calendar',detail:'Review league and tournament dates and update availability.',icon:'calendar'},
  updates:{destination:'updates',title:'Updates',detail:'Your unread messages, schedule changes and account news.',icon:'alerts',keywords:'notifications unread alerts'},
@@ -73,6 +78,7 @@ export function appHubHtml(hub:AppHub,{fromLab=false,browseFirst=false}={}){
    ?[{title:'Your game plan',keys:['lessonDates','inbox','connection','training','progress'],lane:'player'},{title:'Coach studio',keys:['tactics','coachDesk','lessons','calendar','weeks','proof','video'],lane:'studio'}]
    :[{title:'Your game',keys:['personalCalendar','following','matchup','coach']},{title:'Your competitions',keys:['leagues','tournaments',...(firstPartyBuild?['leagueDraft','tournamentDesk']:['office']),'teams']},{title:'Your account',keys:['updates','imports','account']}]
  const title=hub==='compete'?'Compete':hub==='coach'?'Coach & training':'More'
+ if(typeof TIQ_SCHOOLS_PILOT!=='undefined'&&TIQ_SCHOOLS_PILOT&&hub==='more')groups[0].keys.unshift('schools')
  const note=discoveryFirst?'Find a league or tournament to play.':hub==='compete'?'Find events and follow your season.':'Lessons, practice and conversations.'
  if (firstPartyBuild) {
   const unavailable = new Set(['imports','following','matchup','office'])

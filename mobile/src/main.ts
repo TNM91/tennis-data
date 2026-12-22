@@ -674,6 +674,15 @@ async function launchDataImports(owner: string, current: () => boolean) {
  }
 }
 function openDestination(destination:AppDestination,trigger:HTMLButtonElement){
+ if(typeof TIQ_SCHOOLS_PILOT!=='undefined'&&TIQ_SCHOOLS_PILOT&&destination==='schools'){
+  if(typeof TIQ_SCHOOLS_DEMO!=='undefined'&&TIQ_SCHOOLS_DEMO&&session&&trigger.isConnected&&!connection?.isSaving()){
+   guardNavigation(()=>location.replace('./schools.html'))
+   return
+  }
+  if(session&&trigger.isConnected&&!connection?.isSaving()&&location.origin==='http://127.0.0.1:4779')
+   guardNavigation(()=>location.replace('http://127.0.0.1:4789/'))
+  return
+ }
  if(destination==='updates'){launchUpdates(trigger);return}
  if(destination==='calendar'||destination==='coach-dates'){launchCalendar(trigger,destination==='coach-dates'?'coach':'all');return}
  if(!session||!trigger.isConnected||connection?.isSaving())return

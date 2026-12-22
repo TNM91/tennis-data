@@ -10,13 +10,16 @@ import {nativeCompetitionPublishAdapter} from './native-competition-publish-adap
 
 const root = new URL('../', import.meta.url)
 const {preview,fullApp,firstParty,tournamentPractice,android,distribution,capacitorConfig} = nativeBundleTarget(process.argv.slice(2))
-const output = new URL(preview ? '../.next/mobile-first-party-preview/' : 'bundled/', root)
+const schoolsPilot = process.argv.includes('--schools-pilot')
+const schoolsDemo = fullApp && !android && distribution === 'internal'
+if (schoolsPilot && !preview) throw Error('Schools requires --first-party-preview')
+const output = new URL(schoolsPilot ? '../.next/mobile-schools-preview/' : preview ? '../.next/mobile-first-party-preview/' : 'bundled/', root)
 const result = await build({
   entryPoints: [fileURLToPath(new URL('src/main.ts', root))],
   outfile: fileURLToPath(new URL('app.js', output)),
   loader:{'.module.css':'local-css'}, jsx:'automatic',
   bundle: true, platform: 'browser', format: 'esm', target: 'es2022', minify: true,
-  define:{TIQ_FIRST_PARTY_BUILD:String(firstParty),TIQ_TOURNAMENT_PRACTICE:String(tournamentPractice)},
+  define:{TIQ_SCHOOLS_PILOT:String(schoolsPilot||schoolsDemo),TIQ_SCHOOLS_DEMO:String(schoolsDemo),TIQ_FIRST_PARTY_BUILD:String(firstParty),TIQ_TOURNAMENT_PRACTICE:String(tournamentPractice)},
   metafile:firstParty,
   write:!firstParty,
   plugins:[nativeMembershipAdapter(android),nativeCompetitionPublishAdapter(android),nativeWebsiteAdapters()],
@@ -39,6 +42,14 @@ if (firstParty) {
   for(const file of result.outputFiles)await writeFile(file.path,file.contents)
 }
 await copyFile(new URL('src/index.html', root), new URL('index.html', output))
+for(const ext of ['html','js','css'])await rm(new URL('schools.'+ext,output),{force:true})
+if(schoolsDemo){
+ const school=new URL('scripts/schools/',root)
+ await build({entryPoints:[fileURLToPath(new URL('varsity.js',school))],outfile:fileURLToPath(new URL('schools.js',output)),
+  platform:'browser',bundle:true,minify:true,target:'es2022',define:{TIQ_OFFLINE_SCHOOL:'true'}})
+ await copyFile(new URL('varsity.html',school),new URL('schools.html',output))
+ await copyFile(new URL('styles.css',school),new URL('schools.css',output))
+}
 const scopeManifest = new URL('release-scope.json', output)
 if(firstParty)await writeFile(scopeManifest,JSON.stringify({profile:'first-party-full',version:1})+'\n')
 else await rm(scopeManifest,{force:true})
@@ -74,7 +85,7 @@ await copyFile(new URL('../../public/brand/courts/tiq-court-approved-20261024-v2
 await copyFile(new URL('../../public/tiq/tokens/tennis-ball-reference.png',import.meta.url),new URL('tiq/tokens/tennis-ball-reference.png',output))
 await copyFile(new URL('../../public/brand/web/header-logo-transparent.png', import.meta.url), new URL('logo.png', output))
 if (preview) {
-  console.log('Built the full-app first-party preview in .next/mobile-first-party-preview. This preview has no native packaging target.')
+  console.log('Built the local preview in '+fileURLToPath(output)+'. This preview has no native packaging target.')
 } else {
   await writeFile(new URL('capacitor.config.json', root), JSON.stringify(capacitorConfig, null, 2) + '\n')
   console.log(fullApp?'Built the full-app first-party bundle for native packaging.':'Built bundled client. No development server URL. Run cap sync android before building the APK.')
