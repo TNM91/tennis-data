@@ -47,6 +47,7 @@ export function seasonCenter(d,jv,live,away,section,refresh,icons){
    '<button type="button" class="seasonLead" data-center="'+next.key+'"><small>'+(next.key==='live'?'Match Day':'Up next')+'</small><b>'+esc(next.key==='lineup'?away.title:next.title)+'</b>'+
    '<span>'+esc(next.detail)+'</span><strong>'+esc(next.action)+' ›</strong></button>'+
    '<div class="seasonList">'+
+   item('overview','Program overview',section.querySelector('.programStatus').textContent,icons.lineup)+
    (tryouts.length?item('trials','Tryout Day',trial,icons.week):'')+
    item('roster','Manage roster',squads.map((g,i)=>g.length+' '+squadLabels[i]).join(' · '),icons.roster)+
    (away?item('lineup',away.title+' · Lineup',fixture,icons.lineup):'')+

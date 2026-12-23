@@ -14,6 +14,7 @@ import {planWeek,weekCount} from './week-planner.js'
 import {seasonSetup} from './season-setup.js'
 import {seasonCenter} from './season-center.js'
 import {coachHome} from './coach-home.js'
+import {coverageLabel,programOverview,rotationCurrent} from './program-overview.js'
 import {celebrate} from './celebration.js'
 import {coachWeek} from './coaching-week.js'
 import {esc,drillGuide,schoolTime} from './ui.js'
@@ -54,7 +55,8 @@ function practiceBuilder(d,refresh,group){
   previous=session?{notes:[],pending:[],html:'<details class="previousRecap"><summary>Previous practice recap</summary>'+practiceRecap(d,people,session,saved.ids,true)+'</details>'}:null
   const ids=group.players.map(p=>p.id)
   const courts=Math.ceil(ids.length/4)
-  const open=group.courts?[1,2,3,4,5,6].slice(0,group.courts):(saved?.open??[1,2,3,4,5,6]).slice(0,courts)
+  const all=[1,2,3,4,5,6]
+  const open=group.coveragePlan?group.open.slice():(group.courts?all.slice(0,group.courts):(saved?.open??all).slice(0,courts))
   saved={ids,open,courts:open.length,minutes:group.minutes??saved?.minutes??60,target:group}
   session=null
   refresh()
@@ -65,7 +67,7 @@ function practiceBuilder(d,refresh,group){
  dialog.className='practiceBoard'
  dialog.setAttribute('aria-label','Practice builder')
  document.body.append(dialog)
- const header='<header><small>'+(saved?.target?.focus?'Match follow-up':'Varsity + JV · Practice')+'</small>'+btn('close','Close')+'</header>'
+ const header='<header><small>'+(saved?.target?.coveragePlan?squadLabels[saved.target.side]+' · Practice':saved?.target?.focus?'Match follow-up':'Varsity + JV · Practice')+'</small>'+btn('close','Close')+'</header>'
  let round=0,timer
  const elapsed=()=>session.elapsed+(session.start===null?0:Math.max(0,Date.now()-session.start))
  function pause(){
@@ -75,13 +77,17 @@ function practiceBuilder(d,refresh,group){
  function edit(){
   pause()
   const target=saved?.target
+  const checkInGroups=squadsFor(d,people.slice(d.roster.length)).map((roster,i)=>{
+   if(!target?.coveragePlan)return roster
+   return i===target.side?roster.filter(m=>target.players.some(p=>p.id===m.id)):[]
+  })
   dialog.innerHTML=header+'<h2>Who’s here?</h2>'+(target?.focus?'<p>'+esc(target.drill.title)+' · '+esc(target.focus.map(p=>p.display).join(', '))+'</p>':
    target?'<p>'+esc(target.skill)+' · '+esc(target.players.map(m=>m.display).join(', '))+'</p>':'<p>Plan a combined practice. Changes stay in this demo and leave RSVPs alone.</p>')+
    (session?'<p>Timer paused. Rebalancing keeps elapsed time and recalculates the current rotation.</p>':pick('minutes','Minutes',[60,75,90,120],saved?.minutes??90))+
-   '<fieldset class="openCourts"><legend>Open courts</legend>'+[1,2,3,4,5,6].map(n=>'<label><input name="openCourt" type="checkbox" value="'+n+'" '+(!saved||saved.open.includes(n)?'checked':'')+'>'+n+'</label>').join('')+'</fieldset>'+
-   (target?.focus?'':'<div class="planSettings">'+btn('all','All 24')+btn('short','19 arrived')+'</div>')+
+   '<fieldset class="openCourts"><legend>Open courts</legend>'+(target?.coveragePlan?target.open:[1,2,3,4,5,6]).map(n=>'<label><input name="openCourt" type="checkbox" value="'+n+'" '+(!saved||saved.open.includes(n)?'checked':'')+'>'+n+'</label>').join('')+'</fieldset>'+
+   (target?.focus||target?.coveragePlan?'':'<div class="planSettings">'+btn('all','All 24')+btn('short','19 arrived')+'</div>')+
    '<output aria-live="polite"></output>'+btn('build',saved?'Rebalance courts':'Build rotations')+(incomplete()?btn('discard','Discard draft'):saved?btn('back','Discard changes'):'')+
-   squadsFor(d,people.slice(d.roster.length)).map((group,i)=>!group.length?'':'<details'+(target?.focus&&i===target.side?' open':'')+'><summary>'+squadLabels[i]+' check-in</summary>'+group.map(m=>
+   checkInGroups.map((group,i)=>!group.length?'':'<details'+((target?.coveragePlan||target?.focus)&&i===target.side?' open':'')+'><summary>'+squadLabels[i]+' check-in</summary>'+group.map(m=>
    '<label class="check"><input type="checkbox" value="'+esc(m.id)+'" '+((saved?saved.ids.includes(m.id):i<2)?'checked':'')+'>'+esc(m.display)+
     (target?.focus?.some(p=>p.id===m.id)?'<small>Goal</small>':'')+'</label>').join('')+'</details>').join('')
   dialog.onchange=preview
@@ -125,6 +131,7 @@ function practiceBuilder(d,refresh,group){
   if(summary&&!saved.target)summary.assignments.push(...previous.pending.filter(r=>saved.ids.includes(r.player.id)))
   const picks=summary?applyPracticeFocus(rounds,summary,d.drills):[]
   const intro=draft?(focus?matchDraft(saved.target,people.filter(p=>saved.ids.includes(p.id))):'<section class="practiceFocus"><small>Next practice · Draft</small>'+
+   (saved.target?.coveragePlan?'<p><b>'+esc(saved.target.skill)+'</b></p>':'')+
    (picks.length?picks.map(({drill,reason,names})=>'<p><b>'+esc(drill.title)+'</b><br>'+reason+' · '+esc([...names.values()].join(', '))+'</p>').join(''):
     '<p>Balanced rotations. No follow-up drills fit the current groups.</p>')+
    '<p>Check attendance and courts before starting.</p></section>')+btn('edit','Adjust attendance or courts'):''
@@ -254,7 +261,9 @@ function practiceBuilder(d,refresh,group){
   const goal=goalFor(d,p.id)
   return saved.ids.includes(p.id)&&(!goal?.match||goal.stage!=='assigned'||goal.station!==saved.target.station)
  })
- if(changed?.length){
+ if(draft&&saved?.target?.coveragePlan&&!rotationCurrent(d,squadsFor(d,people.slice(d.roster.length)),saved.target.coveragePlan)){
+  dialog.innerHTML=header+'<h2>Practice coverage changed</h2><p>Check the schedule, players and open courts in Program overview before rebuilding rotations.</p>'+btn('discard','Discard draft')
+ }else if(changed?.length){
   dialog.innerHTML=header+'<h2>Match goals changed</h2><p>'+esc(changed.map(p=>p.display).join(', '))+
    ' · '+esc(saved.target.drill.title)+'</p><p>Review the latest goals before planning this group again.</p>'+
    btn('reviewGoals','Discard draft & review goals')
@@ -297,8 +306,9 @@ export function coachPriorities(d,original,refreshResults,plan,program){
    if(away)section.querySelector('[data-board=lineup] span').textContent=vacancies(away)?'Lineup · '+vacancies(away)+' open':'Lineup · '+lineupCount(away)+'/'+lineupCount(away)
    if(away)section.querySelector('.homeAway strong').textContent=vacancies(away)?vacancies(away)+' varsity open':'Varsity filled'
    section.querySelector('.programCounts').textContent=groups.map((group,i)=>group.length+' '+squadLabels[i]).join(' · ')
+   section.querySelector('.programStatus').textContent=coverageLabel(d,groups)
   }
- section.insertAdjacentHTML('beforeend','<div class="programTools"><small>Team planning</small><p class="programCounts"></p><div class="planSettings">'+
+ section.insertAdjacentHTML('beforeend','<div class="programTools"><small>Team planning</small><button type="button" class="programLink" data-board="overview" aria-haspopup="dialog"><span class="programStatus"></span><b>Program overview</b><span class="programCounts"></span></button><div class="planSettings">'+
   (away?teamTool('lineup','Lineup'):'')+teamTool('roster','Manage roster')+teamTool('week','Practice week')+teamTool('news','Family updates')+
   teamTool('teamDevelopment','Team development')+teamTool('identity','Team identity')+teamTool('reps','Playing time')+teamTool('celebrate','Season celebration')+'</div></div>'+
   '<div class="planSettings reports">'+btn('weekly','Weekly coaching report')+btn('recap','Season recap')+btn('season','Season setup')+'</div>')
@@ -308,6 +318,7 @@ export function coachPriorities(d,original,refreshResults,plan,program){
   if(goal)return openDevelopment(d,goal,combinedRoster(d))
   const key=e.target.closest('button')?.dataset.board
   if(key==='center')seasonCenter(d,reserves,fixture,away,section,refresh,toolIcons)
+  if(key==='overview')programOverview(d,reserves,refresh,blocked,group=>practiceBuilder(d,refresh,group))
   if(key==='roster')rosterManager(d,reserves,releasePicks,refresh)
   if(key==='reps')playingPanel(d,seasonRows(d,squadsFor(d,reserves),currentLines(live)),away?()=>lineupPreview(d,away,refresh,reserves):null)
   if(key==='season')seasonSetup(d,reserves,away,program.identity)

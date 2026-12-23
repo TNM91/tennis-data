@@ -1262,3 +1262,74 @@ button.medalRow::after{content:'›';font-size:22px;color:#b4defc}
  .familyHub{grid-template-columns:repeat(2,minmax(0,1fr))}
  .familyHub>small,.familyHub>details,.familyHub>.familyLive{grid-column:1/-1}
 }
+/* Staff planning and season development */
+.programTools .programLink{
+ position:relative;display:grid;gap:4px;margin-top:9px;padding:14px 30px 14px 14px;
+ background:linear-gradient(102deg,#113b71 5%,#0d2a51e8 58%,#081f3b94),var(--practice-art) right center/contain no-repeat,#081d39
+}
+.programLink b{font-size:18px;letter-spacing:-.4px}
+.programLink::after{content:'›';position:absolute;right:13px;top:50%;transform:translateY(-50%);font-size:25px;color:#a4d8ff}
+.programLink .programStatus,.programOverview .practiceSlot>small,.coverageTitle small{
+ color:#bff16d;text-transform:uppercase;font-size:11px;letter-spacing:1.1px;font-weight:800
+}
+.programTools .programLink .programCounts{margin:0;font-size:13px}
+.programOverview{gap:13px}
+.programOverview .programHero{--season-art:var(--practice-art);background-size:auto,auto,min(84%,318px) auto,auto}
+.programHero h2{max-width:67%;text-wrap:balance;line-height:1.08;font-size:clamp(21px,5.55vw,28px);margin:5px 0 18px;letter-spacing:-.7px}
+.squadTotals,.growthCounts{display:grid;grid-template-columns:1fr 1fr 1.25fr;align-items:start}
+.squadTotals span,.programOverview .growthCounts button{display:grid;text-align:center;font-size:13px;color:#c4dbf3;gap:2px}
+.squadTotals b,.growthCounts b{font-size:22px;color:#fff;font-variant-numeric:tabular-nums}
+.squadTotals span+span{border-left:1px solid #426589}
+.programSwitch,.staffPick{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+.programSwitch{grid-template-columns:1fr 1.22fr;padding:4px;gap:4px;background:#06182d;border:1px solid #395a80;border-radius:17px}
+.programSwitch button[aria-pressed=false]{background:none;border-color:transparent;color:#bdd3ea}
+.coverageHeading,.coachLine,.programOverview .practiceSlot button,.programOverview .growthList button{
+ display:flex;justify-content:space-between;align-items:center;gap:8px;text-align:left
+}
+.programOverview h3{font-size:18px;line-height:1.25;letter-spacing:-.3px;margin:0}
+.coverageHeading span,.coverageNote{font-size:13px;color:#bdd4ed}
+.programOverview .practiceSlot{margin:0;padding:15px;background:linear-gradient(125deg,#103567,#0a213f 80%);border-radius:17px;border:1px solid #416ea3}
+.practiceSlot h3{margin-top:5px}
+.programOverview p{font-size:14px;line-height:1.45;color:#c5dbef;margin:3px 0}
+.practiceSlot .coachLine{border-top:1px solid #345678;padding:9px 0;color:#c7dff5;font-size:13px}
+.coachLine b{color:white}
+.programOverview .practiceSlot button{margin:12px 0 0;padding:9px 14px}
+.programOverview button.planAction{background:linear-gradient(#d3fa8b,#ade852);color:#071934;border:0}
+.programOverview .practiceSlot button span{font-size:22px;line-height:1}
+.programOverview [data-overview=back]{background:none;color:#a8daff;border:none;justify-self:start;width:auto;padding:0}
+.coverageTitle h2{margin-top:4px}
+.programOverview .staffPick label{font-size:13px;align-content:space-between;line-height:1.25}
+.programOverview .staffPick select{padding-left:9px;padding-right:29px;font-size:15px;min-height:47px}
+.courtMap{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+.programOverview .courtMap button{
+ position:relative;display:grid;place-items:center;gap:4px;background:linear-gradient(155deg,#2258ad,#0b2a55);
+ box-shadow:none;border:1px solid #77bfff;padding:9px 5px
+}
+.programOverview .courtMap button[data-side="1"]{background:linear-gradient(155deg,#12605b,#092f40);border-color:#6edac6}
+.programOverview .courtMap button[data-side="-1"]{background:#081b30;border-style:dashed;border-color:#7a96af}
+.mapCourt{
+ width:90%;max-width:98px;aspect-ratio:78/36;border:1px solid #a7d7ff85;
+ background:linear-gradient(#c4e6ff66,#c4e6ff66) center/54% 1px no-repeat,
+ linear-gradient(90deg,transparent 22%,#bfddfc80 22% 23.5%,transparent 23.5% 76.5%,#bfddfc80 76.5% 78%,transparent 78%) center/100% 75% no-repeat,
+ linear-gradient(transparent 10%,#bddafa7a 10% 13%,transparent 13% 87%,#bddafa7a 87% 90%,transparent 90%),
+ linear-gradient(#daeaff88,#daeaff88) center/1px 100% no-repeat
+}
+[data-side="-1"] .mapCourt{opacity:.45}
+.courtMap b{position:absolute;top:calc(50% - 9px);transform:translateY(-50%);background:#061b39ed;border-radius:50%;width:24px;line-height:24px;color:white}
+.courtMap small{font-size:12px;color:#e2f2ff;line-height:1.1;text-transform:none;letter-spacing:0}
+.coverageInfo:empty{display:none}
+.coverageInfo .coverageError{color:#ffda99}
+.growthCounts{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.programOverview .growthCounts button{padding:9px 1px;background:#0a2141;border-color:#345780}
+.growthCounts button:nth-child(2) b,.growthCounts button[aria-pressed=true] b{color:#c0f56d}
+.programOverview .growthList button{background:none;border:none;border-top:1px solid #365775;border-radius:0;padding:13px 2px}
+.growthList b{font-size:16px}
+.growthList small{display:block;font-size:13px;font-weight:500;line-height:1.4;letter-spacing:0;text-transform:none;color:#b4d8f8;margin-top:3px}
+.growthList .followUp small{color:#c1f57a}
+.growthList span+span{color:#afe1ff;font-size:22px}
+@media(max-width:360px){
+ .programOverview .staffPick{grid-template-columns:1fr}
+ .programOverview .programHero,.programOverview .practiceSlot{padding:11px}
+ .programOverview .growthCounts button,.squadTotals span{font-size:12px}
+ .programOverview .programSwitch button{font-size:13px}
+}
