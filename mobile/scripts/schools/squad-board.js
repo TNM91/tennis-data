@@ -13,6 +13,7 @@ import {lineupContext} from './season-stats.mjs'
 import {matchPrep} from './match-prep.mjs'
 import {trackTripLineup} from './team-travel.mjs'
 import {squadCheck} from './season-readiness.mjs'
+import {lineupLab} from './lineup-lab.js'
 
 const drafts=new Map()
 export function releaseUnavailable(id,revision,player){
@@ -81,7 +82,7 @@ function panel(title){
  el.showModal()
  return el.querySelector('.squadBody')
 }
-export function lineupPreview(d,event,refresh,jv=[],initialSide=0){
+export function lineupPreview(d,event,refresh,jv=[],initialSide=0,simulate=false){
  if(!d.supervised||d.me.role!=='coach'||event.cancelled||event.dual?.final)return
  const host=panel('Lineup draft')
  host.previousElementSibling.querySelector('small').textContent='Match Day · Lineup'
@@ -132,6 +133,7 @@ export function lineupPreview(d,event,refresh,jv=[],initialSide=0){
   const checked=options.filter(m=>available.has(m.id)).length
   const canFill=count<slots.length&&buildLineup(view,match,slots,false,r).filter(Boolean).length>count
   host.innerHTML='<h2>'+esc(event.title)+'</h2><p>'+esc(schoolTime(event.starts))+'</p>'+
+   '<button type="button" class="compareLaunch" data-compare>Compare lineups ›</button>'+
    '<div class="planSettings">'+['Varsity','JV'].map((label,i)=>'<button type="button" data-side="'+i+'" aria-pressed="'+(i===squad)+'">'+label+' · '+plans[i].filter(Boolean).length+'/'+plans[i].length+'</button>').join('')+'</div>'+format()+
    (options.length?'<details class="jvCheck" '+(!checked?'open':'')+'><summary>'+(squad?'JV':'Varsity')+' availability · '+checked+' selected</summary><p>Set availability for this draft only. Recorded replies stay in effect.</p>'+
     options.map(m=>'<label class="check"><input type="checkbox" value="'+esc(m.id)+'" '+(available.has(m.id)?'checked':'')+'>'+esc(m.display)+'</label>').join('')+'</details>':'')+
@@ -155,6 +157,15 @@ export function lineupPreview(d,event,refresh,jv=[],initialSide=0){
       detail.map(m=>'<p><b>'+esc(name(m.id))+'</b><br>'+esc(m.detail)+'</p>').join('')+'</details>':'')+'</section>'
    }).join('')+'<div class="draftActions"><button type="button" data-save>Save both drafts</button>'+
    (plans.some(p=>p.every(Boolean))?'<button type="button" data-rehearse>Save &amp; open Match Day</button>':'')+'</div><p>Complete a squad to rehearse its match. Nothing is published.</p>'
+ }
+ function compare(){
+  const resume=()=>{draw();host.closest('dialog').scrollTop=0;host.querySelector('[data-compare]').focus({preventScroll:true})}
+  lineupLab(host,view,match,r,slots,next=>{
+   undo=slots.slice()
+   plans[squad]=next
+   selected=null
+   resume()
+  },resume)
  }
  function formatChoice(){
   const value=field=>host.querySelector('[name='+field+']').value
@@ -188,6 +199,7 @@ export function lineupPreview(d,event,refresh,jv=[],initialSide=0){
  host.onclick=e=>{
   const b=e.target.closest('button')
   if(!b)return
+  if(b.hasAttribute('data-compare'))return compare()
   if(b.hasAttribute('data-nine')){
    for(const [name,value] of [['singles','6'],['doubles','3']])host.querySelector('[name='+name+']').value=value
    const both=host.querySelector('[name=both]')
@@ -257,6 +269,7 @@ export function lineupPreview(d,event,refresh,jv=[],initialSide=0){
   if(drag)move(drag.member,Number(e.target.closest('[data-slot]')?.dataset.slot),+drag.slot)
  }
  draw()
+ if(simulate)compare()
 }
 export function lineupCount(e,side=0){
  const plan=drafts.get(e.id+':'+e.rev)?.plans[side]

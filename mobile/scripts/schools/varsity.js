@@ -11,7 +11,7 @@ import {completeAssignment,replyToEvent,updateSnapshot} from './personal-week.mj
 import {openDevelopment} from './player-development.js'
 import {setupTour} from './setup-tour.js'
 import {schoolTabs} from './school-tabs.js'
-import {decorateAwards} from './school-spirit.js'
+import {decorateAwards,teamIdentity} from './school-spirit.js'
 import {render} from './ui.js'
 import views from './varsity-demo.json'
 import {seedCoachCalendar} from './coach-follow-ups.mjs'
@@ -124,6 +124,7 @@ function openRole(role,plan=null){
  document.querySelector('.schoolPage')?.remove()
  document.body.classList.remove('schoolPageOpen')
  render(current)
+ teamIdentity(current)
  decorateAwards(current,document.getElementById('content'))
  document.querySelector('#intro nav')?.remove()
  document.querySelector('#reporting')?.remove()
@@ -131,7 +132,7 @@ function openRole(role,plan=null){
  athleteArrival(views[role])
  playerHome(current)
  let calendar
- if(role==='guardian')familyHome(current,seasonView(views.athlete))
+ if(role==='guardian')familyHome(current,seasonView(views.athlete),views.coach.schoolDay)
  if(role==='coach'){
   setupTour(views.coach,views.athlete,views.guardian)
   calendar=coachPriorities(current,views.coach,group=>openRole('coach',group),plan,{
@@ -140,6 +141,7 @@ function openRole(role,plan=null){
    weather:matchWeather,
    identity(profile){
     for(const view of Object.values(views))view.profile={...profile}
+    for(const e of views.coach.events)if(e.kind==='Practice'&&!e.started&&profile.practiceCourts)e.schoolCourts=profile.practiceCourts
     openRole('coach')
    },
    share(title,body,change){

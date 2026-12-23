@@ -7,6 +7,7 @@ import {seasonStats,recordLabel} from './season-stats.mjs'
 import {seasonView} from './match-season.mjs'
 import {showTimeline} from './player-timeline.js'
 import {showConference} from './player-conference.js'
+import {growthReport} from './growth-report.js'
 
 function dashboard(d,id,sessions){
  const {trends,current,drill,cue,feedback,progress}=playerInsights(d,id,sessions)
@@ -85,17 +86,21 @@ export function openDevelopment(d,id,people=d.roster,onClose,medal,initial='over
   (coach?'<select aria-label="View player">'+roster.map(m=>'<option value="'+esc(m.id)+'">'+esc(m.display)+'</option>').join('')+'</select>':'')+
   '<div class="profileSwitch" role="group" aria-label="Player view"><button type="button" data-profile-view="overview" aria-pressed="true">Overview</button>'+
   '<button type="button" data-profile-view="timeline" aria-pressed="false">Timeline</button>'+
-  (d.supervised?'<button type="button" data-profile-view="conference" aria-pressed="false">Conference</button>':'')+'</div>'+
-  '<div class="developmentBody"></div><div class="playerHistory" hidden></div><div class="playerConference" hidden></div>'
+  (d.supervised?'<button type="button" data-profile-view="report" aria-pressed="false">Report</button><button type="button" data-profile-view="conference" aria-pressed="false">Conference</button>':'')+'</div>'+
+  '<div class="developmentBody"></div><div class="playerHistory" hidden></div><div class="playerConference" hidden></div><div class="growthReport" hidden></div>'
  let active=id,view=d,mode=d.supervised?initial:'overview'
  const body=dialog.querySelector('.developmentBody')
  const history=dialog.querySelector('.playerHistory')
  const conference=dialog.querySelector('.playerConference')
+ const report=dialog.querySelector('.growthReport')
+ report.onclick=e=>{if(e.target.closest('[data-report-goal]'))viewGoal()}
  const tabs=dialog.querySelector('.profileSwitch')
  const changeView=next=>{
   mode=next
   dialog.classList.toggle('historyOpen',mode!=='overview')
   history.hidden=mode!=='timeline'
+  report.hidden=mode!=='report'
+  report.innerHTML=report.hidden?'':growthReport(view,roster.find(m=>m.id===active))
   conference.hidden=mode!=='conference'
   for(const tab of tabs.children)tab.setAttribute('aria-pressed',String(tab.dataset.profileView===mode))
   if(!history.hidden){

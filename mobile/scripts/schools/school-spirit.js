@@ -4,6 +4,21 @@ import {scheduleTypes,scheduleChange,departureChange,venues} from './schedule-ch
 import {travelClock} from './personal-week.mjs'
 
 const colors=['Royal','Pine','Crimson','Violet','Gold']
+export function teamIdentity(d){
+ document.body.classList.remove(...colors)
+ if(colors.includes(d.profile.palette))document.body.classList.add(d.profile.palette)
+ const banner=document.querySelector('#schoolBanner')
+ banner.classList.add('schoolHero')
+ if(coachOnly(d)){
+  const edit=document.createElement('button')
+  edit.type='button'
+  edit.className='editCrest'
+  edit.setAttribute('aria-label','Edit school identity')
+  edit.innerHTML='<svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path d="M4 16L16 4l4 4L8 20H4zM13 7l4 4" fill="none" stroke="currentColor" stroke-width="2"/></svg>'
+  edit.onclick=()=>document.querySelector('[data-board=identity]').click()
+  banner.append(edit)
+ }
+}
 export function decorateAwards(d,root){
  if(!d.profile.custom)return
  for(const cert of root.querySelectorAll('.diploma')){
@@ -25,6 +40,7 @@ export function identity(d,apply,step){
  host.innerHTML='<h2>School colors &amp; crest</h2><div class="crestPreview"></div>'+
   '<label>Team name or mascot<input name="mascot" maxlength="32" autocomplete="off" placeholder="Falcons" value="'+esc(d.profile.mascot)+'"></label>'+
   '<div class="schoolColors">'+colors.map(c=>action('color',c,'class="school '+c+'" data-color="'+c+'"')).join('')+'</div>'+
+  select('crest','Crest frame',{classic:'Varsity',round:'Round badge'},d.profile.crest??'classic')+
   '<label>School logo · PNG or JPEG up to 2 MB<input type="file" accept="image/png,image/jpeg"></label>'+
   '<p>Choose an authorized emblem without faces or student details. The image stays on this device until the demo reloads.</p>'+
   '<div hidden><label class="check"><input type="checkbox">I have permission to use this logo.</label></div>'+
@@ -36,6 +52,7 @@ export function identity(d,apply,step){
  let loading=false
  function draw(){
   profile.mascot=find('[name=mascot]').value.trim()
+  profile.crest=find('[name=crest]').value
   for(const b of host.querySelectorAll('[data-color]'))b.setAttribute('aria-pressed',String(profile.palette===b.dataset.color))
   banner(crest,d,profile,true)
   consent.parentElement.parentElement.hidden=!photo.files.length
@@ -43,6 +60,7 @@ export function identity(d,apply,step){
   save.disabled=loading||!!photo.files.length&&!consent.checked
  }
  find('[name=mascot]').oninput=draw
+ find('[name=crest]').onchange=draw
  consent.onchange=draw
  photo.onchange=async()=>{
   const file=photo.files[0]

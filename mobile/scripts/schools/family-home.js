@@ -1,11 +1,13 @@
 import {esc,schoolTime} from './ui.js'
 import {ownCourts} from './dual-day.js'
 import {travelLabel} from './personal-week.mjs'
+import {familyDigest} from './family-digest.js'
 
 // Only summarize results shared with this linked guardian. Never render the coach roster.
-export function familyHome(d,athlete){
+export function familyHome(d,athlete,day){
  if(d.me.role!=='guardian'||athlete.me.role!=='athlete'||d.me.child!==athlete.me.id)return
  const linked=d.permission?.granted&&athlete.familyLinks.find(g=>g.id===d.me.id&&g.shared)
+ if(day)familyDigest(d,day,linked)
  const upcoming=d.events.filter(e=>!e.cancelled&&!e.started&&!e.closed)
  const next=upcoming.find(e=>e.kind==='Dual')
  const bus=upcoming.find(e=>e.travel&&e.travel!=='No group travel')

@@ -68,10 +68,11 @@ export function celebrate(d,jv=[]){
  const view=m=>jv.includes(m)?junior:d
  const awards=[...d.trophies.map(t=>({name:d.me.squad,honor:t.honor})),
   ...roster.flatMap(m=>honors(d,m.id).map(a=>({name:m.display,honor:a.honor})))]
- const tabs={team:'Team report',player:'Player summary',...(awards.length?{award:'Award certificate'}:{})}
+ const tabs={team:'Team report',player:'Player summary',...(awards.length?{award:'Award certificate'}:{}),...(d.trophies.length?{banner:'Team honors banner'}:{})}
  host.innerHTML=select('keepsake','Season collection',tabs,'team')+
   '<div class="reportPlayer">'+select('recipient','Player',roster.map(m=>m.display),0)+'</div>'+
   '<div class="reportAward">'+select('honorIndex','Award',awards.map(a=>a.name+' · '+a.honor),0)+'</div>'+
+  '<div class="reportHonor">'+select('teamHonor','Team achievement',d.trophies.map(t=>t.honor),0)+'</div>'+
   '<div class="sheetStack"></div>'+(window.parent===window?action('print','Print / Save PDF'):'<p>Take a screenshot or print from the standalone demo.</p>')
  const find=q=>host.querySelector(q)
  function draw(){
@@ -80,7 +81,9 @@ export function celebrate(d,jv=[]){
   const award=awards[+find('[name=honorIndex]').value]
   find('.reportPlayer').hidden=type!=='player'
   find('.reportAward').hidden=type!=='award'
-  const content=type==='award'?'<small>Presented to</small><h2>'+esc(award.name)+'</h2><h3>'+esc(award.honor)+'</h3><p>'+esc(d.season)+'</p>':
+  find('.reportHonor').hidden=type!=='banner'||d.trophies.length<2
+  const content=type==='banner'?'<div class="honorsPennant"><small>'+esc(d.profile.mascot||d.school)+'</small><h2>'+esc(d.trophies[+find('[name=teamHonor]').value].honor)+'</h2><span>'+esc(d.season)+' · '+esc(d.me.squad)+'</span></div>':
+   type==='award'?'<small>Presented to</small><h2>'+esc(award.name)+'</h2><h3>'+esc(award.honor)+'</h3><p>'+esc(d.season)+'</p>':
    type==='player'?playerPage(view(player),player):
    '<small>Season in review</small><h2>'+esc(d.profile.mascot||'Team tennis')+'</h2>'+seasonLine('Varsity',d.matchDay.stats)+seasonLine('JV',junior.matchDay.stats)+
     '<h3>Team honors</h3><p>'+esc(d.trophies.map(t=>t.honor).join(' · ')||'No team awards yet')+'</p><p>'+awards.length+' total award'+(awards.length===1?'':'s')+' · '+letters+' varsity letter'+(letters===1?'':'s')+'</p>'

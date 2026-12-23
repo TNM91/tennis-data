@@ -6,9 +6,11 @@ import {practiceWeek,liveGroups} from './practice-week.mjs'
 const $=id=>document.getElementById(id)
 export function signPaper(page){
  const dark=page.matches('.paper-award,.diploma')
- const mark=dark?document.querySelector('.schoolBrand img[alt="TenAceIQ"]'):$('paperLogo')?.content.firstElementChild
+ const mark=dark?document.querySelector('.schoolBrand img:first-child'):
+  $(page.matches('.paper-banner')?'honorLogo':'paperLogo')?.content.firstElementChild
  if(!mark)return
  const signature=mark.cloneNode()
+ if(dark)signature.alt='TiQ'
  signature.className='sheetLogo'
  const target=page.querySelector('footer')||page
  target.append(signature)
@@ -74,6 +76,7 @@ export function banner(el,d,profile,preview=false){
   const pixels=Uint8ClampedArray.from(atob(logo),c=>c.charCodeAt(0))
   el.querySelector('canvas').getContext('2d').putImageData(new ImageData(pixels,128,128),0,0)
  }
+ if(profile.crest==='round')el.querySelector('.crest').classList.add('roundCrest')
 }
 function schoolEditor(d){
  const p=d.profile

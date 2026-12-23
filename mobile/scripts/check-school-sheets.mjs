@@ -103,7 +103,7 @@ try{
  await page.reload()
  await page.click('[data-board=celebrate]')
  await page.evaluate(()=>{window.print=()=>{document.body.dataset.printRequested='yes'}})
- for(const [kind,label] of [['team','team-report'],['player','player-summary'],['award','certificate']]){
+ for(const [kind,label] of [['team','team-report'],['player','player-summary'],['award','certificate'],['banner','honors-banner']]){
   await page.selectOption('[name=keepsake]',kind)
   if(kind==='player')await page.selectOption('[name=recipient]',{label:'Taylor West'})
   if(kind==='award')await page.selectOption('[name=honorIndex]','1')
@@ -115,12 +115,12 @@ try{
   assert.equal(await page.locator('.paper-'+kind+':visible').count(),1)
   const signature=await page.locator('.seasonPaper .sheetLogo').evaluate(async img=>{
    await img.decode()
-   return img.src===document.querySelector('.schoolBrand img[alt="TenAceIQ"]').src
+   return [img.naturalWidth,img.naturalHeight,img.alt,img.src===document.querySelector('.schoolBrand img:first-child').src]
   })
-  assert.equal(signature,kind==='award','Use the white wordmark only on the dark certificate')
+  assert.deepEqual(signature,['award','banner'].includes(kind)?[2400,1710,'TiQ',kind==='award']:[2400,450,'TenAceIQ',false])
   const report=await page.pdf({format:'Letter',printBackground:true,margin:{top:'10mm',bottom:'10mm',left:'10mm',right:'10mm'},...(dir?{path:resolve(dir,'Schools-'+label+'.pdf')}:{})})
   assert.equal(report.toString('latin1').match(/\/Type\s*\/Page\b/g)?.length,1,label)
   await page.emulateMedia({media:'screen'})
  }
- console.log('Team report, player summary and award certificate printed on one letter page each.')
+ console.log('Team report, player summary, certificate and banner each fit a single letter page with the correct signature.')
 }finally{await browser.close()}

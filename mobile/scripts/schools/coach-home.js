@@ -32,6 +32,24 @@ export function coachHome(d,section,live,pending,away){
  }
  practice.before(section)
  section.querySelector('.quickCounts').after(practice)
+ const icons={
+  auto:'M4 5h16v15H4zM8 5v15m8-15v15M3 12h18M8 8h8M8 16h8M12 8v8',
+  roll:'M3 6l2 2 3-4M3 13l2 2 3-4M3 20l2 2 3-4M12 6h9M12 13h9M12 20h9',
+  simulate:'M8 3h8v6H8zM3 15h6v6H3zm12 0h6v6h-6zM12 9v3H6v3m6-3h6v3',
+  announce:'M3 9h6l11-5v15L9 14H3zM9 9v5M5 14l2 6h3l-2-6'
+ }
+ const quick=document.createElement('div')
+ quick.className='coachQuick'
+ quick.setAttribute('role','group')
+ quick.setAttribute('aria-label','Coach quick actions')
+ const options=[['auto','Practice'],...(live?[['roll','Attendance']]:[]),...(away?[['simulate','Lineups']]:[]),['announce','Update']]
+ quick.innerHTML=options.map(([key,label])=>'<button type="button" data-fast="'+key+'"><svg aria-hidden="true" viewBox="0 0 24 25"><path d="'+icons[key]+'"/></svg>'+label+'</button>').join('')
+ quick.onclick=e=>{
+  const key=e.target.closest('button')?.dataset.fast
+  if(key==='roll')section.querySelector('[data-board=roll]').click()
+ }
+ for(const b of quick.children)if(b.dataset.fast!=='roll')b.dataset.board=b.dataset.fast
+ section.querySelector('.coachDate').after(quick)
  if(!live)return
  if(live.dual&&!live.dual.final){
   const card=section.querySelector('.homeMatch')
@@ -52,12 +70,35 @@ export function coachHome(d,section,live,pending,away){
  if(!details)return
  const tip=details.querySelector('p')
  tip.textContent='Choose a status to mark attendance for this demo. Match check-ins stay separate.'
+ const bulk=document.createElement('button')
+ bulk.type='button'
+ bulk.className='groupCheckIn'
+ const selects=()=>[...details.querySelectorAll('select')]
+ let batch=[]
+ function rollLabel(){
+  const remaining=selects().filter(s=>!s.value).length
+  bulk.disabled=!batch.length&&!remaining
+  bulk.textContent=batch.length?'Undo group check-in':remaining?'Mark remaining present · '+remaining:'Roll complete'
+ }
+ bulk.onclick=()=>{
+  const undo=batch.length>0
+  const changed=undo?batch:selects().filter(s=>!s.value)
+  for(const s of changed){
+   s.value=undo?'':'Present'
+   s.dispatchEvent(new Event('change'))
+  }
+  batch=undo?[]:changed
+  rollLabel()
+ }
+ tip.after(bulk)
  for(const form of details.querySelectorAll('form[data-action=attendance]')){
   const select=form.querySelector('select')
   const id=form.dataset.student
   const label=select.closest('label')
   form.replaceWith(label)
   select.onchange=()=>{
+   batch=batch.filter(s=>s!==select)
+   rollLabel()
    const index=live.attendance.findIndex(a=>a.student===id)
    if(index>=0)live.attendance.splice(index,1)
    if(d.attendanceOptions.includes(select.value))live.attendance.push({event:live.id,student:id,status:select.value,version:1})
@@ -65,6 +106,7 @@ export function coachHome(d,section,live,pending,away){
   }
  }
  const back=document.createElement('button')
+ rollLabel()
  back.type='button'
  back.textContent='Back to today'
  back.onclick=()=>{details.open=false;roll.focus({preventScroll:true});section.scrollIntoView({block:'start'})}

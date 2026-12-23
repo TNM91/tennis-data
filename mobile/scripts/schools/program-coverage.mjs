@@ -1,6 +1,7 @@
 import {seasonDates} from './season-plans.mjs'
 import {playerInsights} from './player-insights.mjs'
 import {blockedFrom,blockedUntil,endsAt} from './schedule-change.mjs'
+import {maxCourts} from './school-roster.mjs'
 
 const staffOnly=d=>d.me.role==='coach'&&d.supervised
 const openEvent=e=>!e.cancelled&&!e.started&&!e.closed&&!e.pastDay
@@ -15,10 +16,10 @@ export function programWeek(d){
  return programPractices(d).filter(e=>days.includes(e.starts.slice(0,10)))
 }
 
-// The demo has six school courts and three indoor courts. Honor a scheduled range first.
+// An explicit booking always wins over the school default.
 export function courtsFor(e){
- const first=e.firstCourt??1,last=e.lastCourt??(e.venue==='Indoor tennis center'?3:6)
- return Array.from({length:Math.min(6,Math.max(0,last-first+1))},(_,i)=>first+i)
+ const first=e.firstCourt??1,last=e.lastCourt??(e.venue==='Indoor tennis center'?3:e.venue==='School courts'?e.schoolCourts??6:6)
+ return Array.from({length:Math.min(maxCourts,Math.max(0,last-first+1))},(_,i)=>first+i)
 }
 function playersFor(e,groups){
  const out=new Set(e.answers.filter(a=>a.role==='athlete'&&a.answer==='Unavailable').map(a=>a.actor))

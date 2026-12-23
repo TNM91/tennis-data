@@ -6,6 +6,7 @@ import {lineupSettings,planSeasonMatch} from './squad-board.js'
 import {practiceDefaults,seasonPractice} from './week-planner.js'
 import {minimumPlayers,capacity,standard} from './smart-lineup.mjs'
 import {scoring} from './dual-score.mjs'
+import {combinedRoster,maxPlayers,maxCourts} from './school-roster.mjs'
 
 const dayLabel=date=>new Date(date+'T00:00Z').toLocaleDateString('en-US',{weekday:'short',day:'numeric',month:'short',timeZone:'UTC'})
 const choices=(label,values)=>'<div class="planSettings">'+select('singles'+label,'Singles',numbers(8),values.singles)+select('doubles'+label,'Doubles',numbers(8),values.doubles)+'</div>'+
@@ -32,21 +33,22 @@ export function seasonSetup(d,jv,away,finish){
   stages.map((_,i)=>fields(i)).join('')+'<div class="stepNav">'+action('prev','Back')+action('forward','Continue')+'</div>'
  identity(d,p=>{profile=p;show(1)},step(0))
  step(1).innerHTML='<h2>Size your squads</h2><p>Choose the active team for upcoming matches and practice. The other players stay available as alternates.</p>'+
-  '<div class="planSettings">'+select('active','Active players',numbers(groups.flat().length,2),total)+select('varsity','Varsity',numbers(total,1),Math.max(1,groups[0].length))+'</div><div class="seasonCounts"></div>'
+  '<div class="planSettings">'+select('active','Active players',numbers(maxPlayers,2),total)+select('varsity','Varsity',numbers(total,1),Math.max(1,groups[0].length))+'</div><p>Try up to '+maxPlayers+' players. Extra places use numbered demo athletes.</p><div class="seasonCounts"></div>'
  step(2).innerHTML='<h2>Set match formats</h2><p>One point per court. Your choices apply to the upcoming dual. Completed and live matches stay as they are.</p>'+
   current.map((rule,i)=>'<section class="formatGroup"><small>'+squadLabels[i]+'</small>'+choices(i,rule)+'<p role="status"></p></section>').join('')
  step(3).innerHTML='<h2>Practice schedule</h2><p>Pick your first week. Repeat those days as private calendar drafts.</p><div class="practiceDays">'+
   dates.map(day=>'<label class="check"><input type="checkbox" name="'+day+'" '+(schedule.days.includes(day)?'checked':'')+'>'+dayLabel(day)+'</label>').join('')+'</div>'+
   '<div class="planSettings">'+select('weeks','Schedule for',{1:'1 week',2:'2 weeks',3:'3 weeks',4:'4 weeks'},schedule.weeks??1)+
   '<label>Start time · CT<input name="start" type="time" value="'+schedule.time+'"></label></div><div class="planSettings">'+
-  select('duration','Minutes',{60:60,75:75,90:90,120:120},schedule.minutes)+select('courts','Courts',numbers(6,1),schedule.courts)+'</div><p class="scheduleStatus"></p>'
+  select('duration','Minutes',{60:60,75:75,90:90,120:120},schedule.minutes)+select('courts','Courts',numbers(maxCourts,1),schedule.courts)+'</div><p class="scheduleStatus"></p>'
  const next=find('[data-program=forward]')
  function validate(){
   const size=number('active')
   if(page===1){
    const varsity=Math.min(number('varsity'),size)
    input('varsity').innerHTML=Array.from({length:size},(_,i)=>'<option '+(i+1===varsity?'selected':'')+'>'+(i+1)+'</option>').join('')
-   preview=allocateSquads(groups,size,varsity)
+   const extras=combinedRoster(d,size).slice(groups.flat().length)
+   preview=allocateSquads([groups[0],groups[1],[...groups[2],...extras]],size,varsity)
    find('.seasonCounts').innerHTML=preview.map((group,i)=>'<details><summary>'+squadLabels[i]+' · '+group.length+'</summary><p>'+esc(group.map(m=>m.display).join(' · ')||'No players')+'</p></details>').join('')
   }
   next.disabled=false
@@ -100,7 +102,7 @@ export function seasonSetup(d,jv,away,finish){
   setSquads(preview)
   seasonPractice(d,preview,scheduleValue(),true)
   dialog.close()
-  finish(profile)
+  finish({...profile,rosterSize:preview.flat().length,practiceCourts:number('courts')})
  }
  show(0)
 }

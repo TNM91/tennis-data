@@ -368,7 +368,7 @@ button[data-act=seasonHonors],button[data-act=seasonDevelopment]{margin:10px 0;b
 .schoolBrand img{display:block;min-width:0;width:100%;max-width:none;height:auto;object-fit:contain}
 @media(min-width:650px){.schoolBrand{width:265px;grid-template-columns:minmax(0,55fr) minmax(0,200fr)}}
 .sheetLogo{display:block;width:104px;max-width:100%;height:auto;object-fit:contain;margin:12px auto 0}
-.diploma .sheetLogo{margin-top:24px}
+.diploma .sheetLogo,.paper-award .sheetLogo,.paper-banner .sheetLogo{width:36px;margin-top:14px}
 @media print{.sheetLogo{width:86pt;margin-top:8pt}}
 #roles button{flex:1;min-width:0;background:#122948;color:#e9f3ff;padding:10px 2px;font-size:14px;border:1px solid #41618b}
 #roles button[aria-pressed=true]{background:#bef15d;color:#08182d;border-color:#bef15d}
@@ -1810,4 +1810,115 @@ button.medalRow::after{content:'›';font-size:22px;color:#b4defc}
  .prepList{padding:0 10px}
  .prepList summary{gap:8px;padding:12px 0}
  .prepList summary b{font-size:15px}
+}
+
+/* School colors stay on the crest and coaching highlights. */
+.varsityDemo.Royal{--tone:#1249a1;--trim:#75cfff}
+.varsityDemo .schoolHero{gap:12px;padding:15px 14px;min-height:102px;border-radius:20px;background:linear-gradient(110deg,#07162e 0%,#081a34aa 58%,transparent),var(--tone)}
+.schoolHero .crest{width:clamp(46px,13vw,64px);border-radius:15px;font-size:20px}
+.schoolHero h1{font-size:clamp(19px,5.1vw,24px);margin-block:3px 5px}
+.schoolHero p{font-size:13px;line-height:1.3}
+.schoolHero .editCrest{margin-left:auto;flex:0 0 44px;min-height:44px;width:44px;background:#061932a3;color:white;border-color:#d1eaff6b;display:grid;place-items:center}
+.school .crest.roundCrest{border-radius:50%;outline:1px solid #ffffff40;outline-offset:3px}
+.varsityDemo .demoNote{line-height:1.4;font-size:12px;padding:2px 6px 4px}
+.varsityDemo .coachDate{margin-bottom:12px}
+.coachQuick{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:6px}
+.coachQuick button{display:grid;place-items:center;gap:6px;line-height:1.25;min-height:72px;padding:10px 1px;border-radius:15px;border:1px solid #537da780;background:linear-gradient(155deg,#204676,#0a203c);box-shadow:inset 0 1px #ffffff13;font-size:clamp(11px,3.06vw,14px);letter-spacing:-.18px}
+.coachQuick svg{width:25px;height:25px;stroke:var(--trim);fill:none;stroke-width:1.7;stroke-linejoin:round;stroke-linecap:round}
+.coachQuick button:active{background:var(--tone);border-color:var(--trim)}
+.coachPriorities .tourLaunch,.familyDigest{display:flex;justify-content:space-between;gap:8px;align-items:center;font-size:15px;text-align:left;margin:12px 0;padding:16px 14px;border:1px solid #5b86ac;border-radius:16px;background:linear-gradient(97deg,#071a34 12%,#0b2243d9 46%,#07183260 75%,#071930aa),var(--practice-art) center right/auto 140% no-repeat,var(--tone)}
+.tourLaunch small,.familyDigest small{display:block;letter-spacing:1.3px;color:#c2fa70}
+.tourLaunch b,.familyDigest b{display:block;font-size:18px;letter-spacing:-.4px;line-height:1.27;margin-top:4px}
+.tourLaunch strong,.familyDigest strong{flex:none;display:grid;place-items:center;background:#c4f56c;border-radius:22px;color:#0a1a34;padding:8px 13px;font-size:13px}
+.coachPriorities .weekLaunch{margin:14px 0}
+.coachTour .guideDay{min-height:127px;padding:18px 16px;display:flex;flex-direction:column;justify-content:center;background:linear-gradient(100deg,#041328 6%,#081d3bbd 55%,transparent),var(--day-art,var(--match-art)) center right/auto 117% no-repeat,var(--tone)}
+.coachTour .day2{--day-art:var(--match-art)}
+.coachTour .day4{--day-art:var(--honor-art)}
+.coachTour .guideDay h2{font-size:clamp(22px,6.2vw,28px);letter-spacing:-.7px;margin:5px 0 0}
+.coachTour>p{font-size:16px;line-height:1.5;color:#dfeaFA;padding:0 3px}
+.tourPrompt{background:#091c365e;border-block:1px solid #6d9ccf61;padding:12px 3px;display:grid;gap:4px}
+.tourPrompt b{line-height:1.38}
+.tourPrompt small,.coachTour .guideDay small{color:#c2f774}
+.coachTour .tourFoot{font-size:12px;text-align:center;color:#abc7e7}
+.coachTour .guideTrack [aria-pressed=true],.practiceBoard .compareGrid [data-use=B],.coachTour>[data-tour]:first-of-type,.attendance button.groupCheckIn{background:linear-gradient(#d3fa84,#afe948);color:#071c33;border-color:#c7ee71}
+.coachTour>[data-tour]:first-of-type{font-size:16px}
+.coachTour [data-tour=next]{background:var(--tone);border-color:var(--trim)}
+.coachTour .planSettings{margin:0}
+.autoIntro,.labHeading,.reportFace{position:relative;border-radius:17px;padding:15px;background:linear-gradient(110deg,#061832,#0c2953cc 50%,transparent),var(--practice-art) center right/auto 120% no-repeat,var(--tone);border:1px solid #5981af91}
+.autoIntro h2,.labHeading h2,.reportFace h2{font-size:23px;line-height:1.14;margin:5px 0;max-width:74%}
+.autoIntro p,.labHeading p{color:#cfe4fa;line-height:1.4;font-size:14px;max-width:78%}
+.autoIntro small,.labHeading small,.reportFace small{color:#c9fa76}
+.autoInputs,.autoMetrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));font-variant-numeric:tabular-nums;gap:8px}
+.practiceBoard .autoInputs{margin:14px 0}
+.autoInputs select{padding:9px}
+.autoMetrics{background:#051934d1;gap:0;padding:11px 0;border:1px solid #466993;border-radius:15px;margin:14px 0}
+.autoMetrics span{display:grid;text-align:center;align-content:start;color:#b8d4ee;font-size:12px;line-height:1.3;font-weight:600;padding:0 3px}
+.autoMetrics span+span{border-left:1px solid #40618f}
+.autoMetrics b{font-weight:800;letter-spacing:-.6px;font-size:21px;line-height:1.35;color:#fcfeff}
+.autoMetrics span:first-child b{color:#c4fa72}
+.autoReadout p{margin-bottom:6px}
+.autoReadout b{color:#f4faff}
+.autoReadout small{font-size:11px;letter-spacing:.8px}
+.practiceBoard:has(.autoInputs) .openCourts{margin-top:12px}
+.labHeading{background-image:linear-gradient(105deg,#061832,#091e3ccb 55%,transparent),var(--match-art)}
+.lineupLab,.compareBody,.growthReport:not([hidden]){display:grid;gap:12px;grid-template-columns:minmax(0,1fr)}
+.compareGrid,.reportTakeaways{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.compareGrid>div,.reportTakeaways>div{display:grid;gap:5px;align-content:start;border:1px solid #365c8a;background:#091e39;border-radius:14px;padding:11px;font-size:14px;line-height:1.35}
+.compareGrid>div:nth-child(2){background:linear-gradient(132deg,#1d447a,#102b50);border-color:#5086b6}
+.compareGrid>div:nth-child(2) small,.reportTakeaways>div:first-child small{color:#c5fa73}
+.compareGrid span{font-size:13px;color:#cbdef5}
+.compareGrid small,.compareLine small,.reportTakeaways small{letter-spacing:.8px}
+.compareLine{display:grid;gap:5px}
+.compareGrid>button{position:relative}
+.compareBody>p[role=status]{color:#c1f274;font-weight:650}
+.profileSwitch:has([data-profile-view=report]){grid-template-columns:1fr .94fr .8fr 1.24fr}
+.profileSwitch:has([data-profile-view=report]) button[data-profile-view]{font-size:clamp(12px,3.3vw,15px)}
+.playerDevelopment:has(.growthReport:not([hidden])) .developmentBody{display:none}
+.reportFace{margin-top:12px;background-image:linear-gradient(110deg,#041734,#081e40c7 54%,transparent),var(--kit-art)}
+.reportFace .autoMetrics{margin-bottom:0}
+.reportTrends>div{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:5px;padding:12px 0;border-bottom:1px solid #385b87}
+.reportTrends span{color:#9cdfff;font-size:13px;font-weight:600}
+.reportTrends p{grid-column:1/-1}
+.reportDrill,.digestDate{border-radius:16px;padding:14px;border:1px solid #436d9b;background:linear-gradient(140deg,#132f55,#091c38);display:grid;gap:7px}
+.reportDrill small,.digestDate small{color:var(--trim)}
+.familyDigest{background-image:linear-gradient(106deg,#091c37 12%,#102747d9 63%,transparent),var(--kit-art)}
+.familyDigest span span{display:block;margin-top:5px;color:#c2d9f2;font-size:14px}
+.familyDigest strong{width:34px;height:34px;padding:0;font-size:22px}
+.digestDate h3{font-size:18px;line-height:1.2}
+.paper-banner .honorsPennant{text-align:center;display:grid;justify-items:center;padding:30px 12px 56px;gap:12px;border-block:3px double var(--trim);background:linear-gradient(110deg,#06132899,#06132825),var(--tone);clip-path:polygon(0 0,100% 0,100% 100%,50% 85%,0 100%);print-color-adjust:exact}
+.paper-banner .honorsPennant:before{content:'★';font-size:36px;line-height:1;color:#f5d58d}
+.autoCustomize{margin-top:12px}
+.autoCustomize .planSettings{margin-bottom:10px}
+.practiceBoard .largePractice{margin:6px 0 0;background:none;border:0;color:#a9deff;font-weight:650}
+.practiceBoard .largePractice[hidden],.practiceBoard .autoCustomize [hidden]{display:none}
+.practiceBoard .splitTip{color:#ffda92}
+.waveList{border-block:1px solid #467298;margin:10px 0}
+.waveList>summary{color:#c4fa79}
+.waveList details summary{font-size:14px;padding:10px 3px}
+.waveList input{margin:8px 0}
+.waveList details div{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;color:#cbe2fc;padding:0 3px 10px;font-size:14px}
+.waveList [hidden]{display:none}
+.practiceBoard .openCourts:has(label:nth-of-type(10)){grid-template-columns:repeat(5,minmax(0,1fr));gap:5px}
+.practiceBoard .openCourts label{gap:3px}
+.autoInputs select{padding-inline:6px}
+.practiceBoard .autoIntro p{max-width:56%}
+.practiceBoard:has(.autoIntro)>output{font-size:14px;color:#c9def6}
+.practiceBoard:has(.autoIntro)>[data-board=build]{font-size:16px;min-height:50px}
+.practiceBoard:has(.autoIntro)>[data-board=build]:disabled{opacity:.53}
+.paper-banner .honorsPennant h2{color:#fff;margin:0;font-size:clamp(23px,6vw,32px);letter-spacing:-1px;line-height:1.1}
+.paper-banner .honorsPennant small{color:#f3d18b}
+.paper-banner .honorsPennant span{font-size:13px;color:white}
+@media(max-width:365px){
+ .varsityDemo .schoolHero{padding:12px 10px;gap:9px}
+ .profileSwitch:has([data-profile-view=report]){grid-template-columns:repeat(2,minmax(0,1fr))}
+ .coachQuick{gap:4px;margin-inline:-5px;grid-template-columns:1fr 1.25fr 1fr 1fr}
+ .coachQuick button{letter-spacing:-.36px;font-size:11px}
+ .coachPriorities .tourLaunch,.familyDigest{padding:13px 10px}
+ .tourLaunch b{font-size:16px}
+ .compareGrid>div,.reportTakeaways>div{padding:9px}
+}
+@media(min-width:750px){
+ .coachPriorities .tourLaunch{margin:0}
+ .coachQuick button{font-size:15px}
+ .coachQuick{gap:12px}
 }

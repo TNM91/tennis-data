@@ -4,6 +4,8 @@ import {makeRotation,applyPracticeFocus} from './rotation-plan.mjs'
 import {practiceWindow,seasonDates,practiceDrafts} from './season-plans.mjs'
 import {calendarRows} from './season-calendar.mjs'
 import {endsAt} from './schedule-change.mjs'
+import {maxCourts} from './school-roster.mjs'
+import {waveList,enableWaveSearch} from './practice-auto.js'
 
 const plans=new Map()
 let savedSchedule
@@ -61,10 +63,10 @@ export function planWeek(d,jv,blocked,run,date=d.schoolDay,refresh,calendarTools
    (event&&saved&&saved.time!==event.starts.slice(11,16)?'<p>Team calendar · '+esc(schoolTime(event.starts))+'</p>':'')+
    '<p>Private plan. Team events and RSVPs stay unchanged.</p></section>'+
    '<label>Practice starts · Central<input type="time" name="time" required value="'+(saved?.time??event?.starts.slice(11,16)??'15:30')+'"></label>'+
-   '<div class="planSettings">'+select('minutes','Minutes',{60:60,75:75,90:90,120:120},saved?.minutes??90)+select('courts','Courts available',numbers(6,1),saved?.courts??3)+'</div>'+
+   '<div class="planSettings">'+select('minutes','Minutes',{60:60,75:75,90:90,120:120},saved?.minutes??90)+select('courts','Courts available',numbers(maxCourts,1),saved?.courts??d.profile.practiceCourts??3)+'</div>'+
    '<div class="calFlags draftWarnings" role="status"></div>'+
    select('station','Focus drill',drills,focus)+
-   '<details class="weekPlayers"><summary></summary><div class="planSettings">'+['Varsity','JV','All 24','Clear'].map((label,i)=>action('group',label,'data-group="'+i+'"')).join('')+'</div>'+
+   '<details class="weekPlayers"><summary></summary><div class="planSettings">'+['Varsity','JV','All '+people.length,'Clear'].map((label,i)=>action('group',label,'data-group="'+i+'"')).join('')+'</div>'+
    groups.map((g,i)=>g.length?'<small>'+squadLabels[i]+'</small>'+g.map(p=>'<label class="check"><input type="checkbox" value="'+esc(p.id)+'" data-squad="'+i+'" '+(out(p)?'disabled':attending.has(p.id)?'checked':'')+'>'+esc(p.display)+(out(p)?' · Out':'')+'</label>').join(''):'').join('')+'</details>'+
    '<div class="weekRotation"></div><output aria-live="polite"></output>'+
    action('save','Save day')+action('run','Save & open rotations',blocked()?'disabled':'')+
@@ -95,8 +97,9 @@ export function planWeek(d,jv,blocked,run,date=d.schoolDay,refresh,calendarTools
   proposal=valid?{time,minutes,courts,ids,station,skill:drill.title}:null
   const current=rounds[round]
   find('.weekRotation').innerHTML=!valid?'':'<div class="row"><small>Round '+(round+1)+' of '+rounds.length+'</small>'+action('next','Next round')+'</div>'+
-   current.stations.map(g=>'<div class="rotationRow"><b>'+(g.court?'Court '+g.court:'Footwork')+'</b><div>'+esc(drills[g.drill])+'<p>'+esc(g.players.map(m=>m.display).join(' · '))+'</p></div></div>').join('')+
+   waveList(rounds,current)+current.stations.filter(g=>!current.wave||g.court).map(g=>'<div class="rotationRow"><b>'+(g.court?'Court '+g.court:'Footwork')+'</b><div>'+esc(drills[g.drill])+'<p>'+esc(g.players.map(m=>m.display).join(' · '))+'</p></div></div>').join('')+
    '<p>10 min warm-up · '+rounds.length+' rounds · 5 min cool-down</p>'
+  enableWaveSearch(host)
  }
  host.onchange=()=>{dirty=true;round=0;preview()}
  host.onclick=e=>{

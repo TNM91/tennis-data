@@ -47,7 +47,7 @@ export function coachWeek(d,section,read){
  launch.type='button'
  const label=()=>{
   const count=milestones(d,read()).filter(r=>r.done).length
-  launch.innerHTML='<span><small>'+(started?'Guided week · '+count+' of 5 complete':'Guided demo')+'</small><b>'+(started?(days[step]?.[1]??'Week recap'):'A week with your team')+'</b></span><strong>'+(started?'Continue':'Start')+' ›</strong>'
+  launch.innerHTML='<span><small>'+(started?'Guided week · '+count+' of 5 complete':'Extended walkthrough')+'</small><b>'+(started?(days[step]?.[1]??'Week recap'):'A week with your team')+'</b></span><strong>'+(started?'Continue':'Start')+' ›</strong>'
  }
  label()
  section.querySelector('.coachDate').after(launch)

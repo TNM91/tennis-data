@@ -12,6 +12,7 @@ export function inlineSchoolScenes(css){
 // access. Only embed the current exports, never a copy from a past demo.
 const sizes=new Map([
  ['web/home-watermark.png',[2400,1710]],
+ ['web/header-iq-light-bg.png',[2400,1710]],
  ['web/header-logo-transparent.png',[2400,450]],
  ['web/header-logo-light-bg.png',[2400,450]],
  ['icons/favicon-32.png',[32,32]],
