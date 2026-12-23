@@ -17,7 +17,7 @@ export function openCaptainImport(client:SupabaseClient,owner:string,room:TeamMa
   const root=host.attachShadow({mode:'open'})
   root.innerHTML=`<main>
     <header><span>Captain tools</span><button id="leave">Close</button></header>
-    <div class="hero"><img src="./brand/tennis/timing-v1.webp" alt="">
+    <div class="hero"><span class="timing"><img src="./brand/tennis/timing-v1.webp" alt=""><img class="dial" src="./brand/web/home-watermark.png" alt=""></span>
       <div><small>Roster &amp; schedule</small><h1></h1></div></div>
     <div id="app"></div><div id="message" role="alert"></div>
     <dialog aria-label="Review changes"></dialog>

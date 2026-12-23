@@ -14,7 +14,7 @@ await writeFile(resolve(out,'TenAceIQ-File-Reader.html'),`<!doctype html>
 <style>${css}</style></head>
 <body><main>
 <header><img alt="TenAceIQ" src="data:image/png;base64,${await asset('web/header-logo-transparent.png')}"><span>On this device</span></header>
-<div class="hero"><img alt="" src="data:image/webp;base64,${await asset('tennis/timing-v1.webp')}">
+<div class="hero"><span class="timing"><img alt="" src="data:image/webp;base64,${await asset('tennis/timing-v1.webp')}"><img class="dial" alt="" src="data:image/png;base64,${await asset('web/home-watermark.png')}"></span>
 <div><small>Team tools</small><h1>Import planner</h1></div></div>
 <div id="app"></div><div id="message" role="alert"></div><dialog></dialog>
 </main><script>${js.replaceAll('</script','<\\/script')}</script></body></html>`)

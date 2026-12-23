@@ -119,6 +119,18 @@ for(const engine of [webkit,chromium]){
     assert.deepEqual(await page.evaluate(()=>window.visibility),[true,false,false,false])
     await fit()
     await shot('start')
+    for(const width of [320,390,820]){
+      await page.setViewportSize({width,height:844})
+      await fit()
+      const mark=await page.locator('.timing .dial').evaluate(async logo=>{
+        const image=logo.previousElementSibling
+        await Promise.all([image.decode(),logo.decode()])
+        const a=image.getBoundingClientRect(),b=logo.getBoundingClientRect()
+        return {x:(b.x-a.x+b.width/2)/a.width,y:(b.y-a.y+b.height/2)/a.height,scale:b.width/a.width}
+      })
+      assert.ok(Math.abs(mark.x-932/1200)<.002&&Math.abs(mark.y-.61)<.002&&Math.abs(mark.scale-.065)<.002)
+    }
+    await page.setViewportSize({width:390,height:844})
     // A table-based .xls can have multiple metadata tables and external resources.
     const table=rows=>'<table>'+rows.map(r=>'<tr>'+r.map(v=>'<td>'+v+'</td>').join('')+'</tr>').join('')+'</table>'
     const exported=rows=>Buffer.from(`<!DOCTYPE HTML><html><head><link rel="stylesheet" href="https://invalid.example/font.css"></head>

@@ -49,7 +49,10 @@ header{padding:23px 0;justify-content:space-between;font-size:13px;color:var(--l
 header span:before{content:"";display:inline-block;background:var(--lime);width:7px;height:7px;border-radius:50%;margin-right:8px}
 header img{width:min(40%,159px);height:auto}
 .hero{position:relative;isolation:isolate;background:#020d1b;display:flex;align-items:center;min-height:clamp(105px,22vw,185px);border-radius:21px;border:1px solid var(--stroke);overflow:hidden;padding:18px clamp(15px,3vw,32px)}
-.hero img{position:absolute;right:0;width:auto;height:100%;z-index:-1}
+.hero .timing{position:absolute;right:0;top:50%;transform:translateY(-50%);height:100%;aspect-ratio:3;z-index:-1;pointer-events:none}
+.timing img{display:block;width:100%;height:auto;object-fit:contain}
+/* Dial centerline x=932, imprint center y=244 on the 1200 by 400 scene. */
+.timing .dial{position:absolute;left:77.667%;top:61%;width:6.5%;transform:translate(-50%,-50%);opacity:.62}
 .hero div{max-width:67%}
 h1,h2,h3,p{margin:0}
 h1,h2,h3{line-height:1.14;letter-spacing:-.035em;text-wrap:balance}
@@ -108,7 +111,7 @@ hr{border:none;border-top:1px solid var(--stroke);margin:18px 0}
  main{padding-inline:7px}
  header{padding:17px 3px}
  .hero{min-height:104px}
- .hero img{max-width:100%;height:auto;top:50%;transform:translateY(-50%)}
+ .hero .timing{width:100%;height:auto}
  .hero div{max-width:65%}
  .map{grid-template-columns:minmax(0,1fr) minmax(112px,47%);gap:8px}
  .map strong{font-size:15px}

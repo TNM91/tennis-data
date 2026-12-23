@@ -5901,6 +5901,14 @@ body[data-screen] .app-court-backdrop{opacity:.14}
   flex:1;min-inline-size:0;margin:0;--heading-photo:url("./brand/tennis/squad-v1.webp");
  }
  .team-match-planning-sheet .team-match-planning-heading{--match-art:url("./brand/tennis/timing-v1.webp")}
+ /* Match the 3:1 scene layer. Position the compact mark above the six o'clock tick. */
+ .team-match-planning-sheet .team-match-planning-heading::after,
+ body[data-screen=lab] .lab-today .daily-focus[data-mode=match]::after{
+  content:"";position:absolute;pointer-events:none;z-index:-1;right:0;top:50%;transform:translateY(-50%);
+  width:100%;aspect-ratio:3;opacity:.62;
+  background:url("./brand/web/home-watermark.png") 79.59% 62.78% / 6.5% auto no-repeat;
+ }
+ body[data-screen=lab] .lab-today .daily-focus[data-mode=match]::after{top:0;transform:none;opacity:.35}
  .team-results-sheet .team-results-heading{--match-art:url("./brand/tennis/pennants-v2.webp")}
  .team-results-sheet .team-results-heading,
  .team-match-planning-sheet .team-match-planning-heading{
