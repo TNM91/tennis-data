@@ -1,3 +1,4 @@
+import {openCaptainImport} from './captain-import-view'
 import {createCoachChatsInbox} from './coach-chats-inbox'
 import {Capacitor,type PluginListenerHandle} from '@capacitor/core'
 import {App} from '@capacitor/app'
@@ -828,6 +829,18 @@ export function showTeamRoom(app:HTMLElement,client:SupabaseClient,userId:string
   }
   const teamResults=app.querySelector<HTMLButtonElement>('#chat-team-results')
   if(teamResults)teamResults.onclick=()=>openResults(room,teamResults)
+  const importButton=app.querySelector<HTMLButtonElement>('#chat-team-import')
+  if(importButton)importButton.onclick=()=>{
+   if(!valid()||teamDialog?.isOpen()||snapshot?.room?.id!==room.id||!room.canScheduleMatch||room.chatRoom||busy||photoChoosing)return
+   const epoch=reactionEpoch
+   const current=()=>valid()&&epoch===reactionEpoch&&snapshot?.room?.id===room.id
+   teamDialog=openCaptainImport(client,userId,room,current,published=>{
+    teamDialog=null
+    if(!current())return
+    if(published){matchBrief.invalidate();results?.onScheduleChanged()}
+    if(importButton.isConnected)importButton.focus({preventScroll:true})
+   })
+  }
   const inviteTeammates=app.querySelector<HTMLButtonElement>('#chat-invite-teammates')
   if(inviteTeammates)inviteTeammates.onclick=()=>{
    if(!valid()||teamDialog?.isOpen()||snapshot?.room?.id!==room.id||!snapshot.room.canInviteTeammates)return

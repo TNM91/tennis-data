@@ -3,7 +3,7 @@ import {readFile,writeFile,mkdir} from 'node:fs/promises'
 import {resolve} from 'node:path'
 const out=resolve(process.argv[2]||'output/file-reader')
 const asset=async name=>(await readFile(new URL('../../../public/brand/'+name,import.meta.url))).toString('base64')
-const js=(await build({entryPoints:[resolve(import.meta.dirname,'ui.mjs')],bundle:true,write:false,platform:'browser',target:'es2022',minify:true})).outputFiles[0].text
+const js=(await build({entryPoints:[resolve(import.meta.dirname,'standalone.mjs')],bundle:true,write:false,platform:'browser',target:'es2022',minify:true})).outputFiles[0].text
 const css=await readFile(new URL('./style.css',import.meta.url),'utf8')
 await mkdir(out,{recursive:true})
 await writeFile(resolve(out,'TenAceIQ-File-Reader.html'),`<!doctype html>

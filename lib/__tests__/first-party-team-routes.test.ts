@@ -405,6 +405,32 @@ it('binds season reminder reads and sends to the approved team and rejects mixed
  }))
 })
 
+it('allows only confirmed roster additions by entitled captains in their exact room',async()=>{
+ const player={player:'Lee Hall',role:'Doubles',email:'',phone:''}
+ const change={kind:'add',confirmed:true,players:[player]}
+ const body={action:'captain_roster',...approved,change}
+ access.mockResolvedValue({canUseCaptainWorkflow:true})
+ expect((await write(post(body))).status).toBe(403)
+ links=[{...member,team_roles:['co_captain']}]
+ for(const other of [{roomId:token},{chatRoomId:token}]){
+  expect((await write(post({...body,...other}))).status).toBe(403)
+ }
+ access.mockResolvedValue({canUseCaptainWorkflow:false})
+ expect((await write(post(body))).status).toBe(403)
+ access.mockResolvedValue({canUseCaptainWorkflow:true})
+ for(const bad of [{confirmed:false},{players:[]},{players:[{...player,account:owner}]},{players:[{...player,email:'bad'}]},
+   {players:[player,{...player,player:'LEE  HALL'}]},{players:[{...player,phone:'123'}]},{players:Array(151).fill(player)}]){
+  expect((await write(post({...body,change:{...change,...bad}}))).status).toBe(400)
+ }
+ expect(rpc).not.toHaveBeenCalled()
+ const roster={contacts:[{id:token,...player}],joined:['Sam']}
+ rpc.mockReturnValue({retry:async()=>({data:roster})})
+ expect(await (await write(post(body))).json()).toMatchObject({ok:true,owner,roomId:approved.roomId,roster})
+ expect(rpc).toHaveBeenCalledWith('captain_roster_action',expect.objectContaining({p_owner:owner,p_room:approved.roomId,p_change:change}))
+ rpc.mockReturnValue({retry:async()=>({data:409})})
+ expect((await write(post(body))).status).toBe(409)
+})
+
 it('scopes private lineup thresholds to verified captains and rejects invalid or stale edits',async()=>{
  const change={hours:48,needed:8,stamp:null}
  const payload={action:'lineup_watch',...approved,change}

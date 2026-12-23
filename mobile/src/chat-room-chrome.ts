@@ -22,7 +22,9 @@ export function namedTeamPlanHtml(room:NativeTeamRoom,locked:boolean){
 }
 export function chatRoomHeaderHtml(room:NativeTeamRoom,teams:TeamScope[],tab:string,locked:boolean,switchLocked=locked,backLabel='All team chats'){
  const disabled=locked?'disabled':''
- const practiceTool=firstPartyBuild&&room.teamPractices?teamMenuButton('chat-practices','Practices',room.canPlanPractice?'Schedule practice and track sign-ups':'See practices and RSVP','catalog'):''
+ const importTool=firstPartyBuild&&room.chatReady&&room.canScheduleMatch&&room.manualFixture&&!room.chatRoom&&!room.scheduleLinked
+  ?teamMenuButton('chat-team-import','Roster & schedule','View players or import Excel and CSV files','leagues'):''
+ const practiceTool=(firstPartyBuild&&room.teamPractices?teamMenuButton('chat-practices','Practices',room.canPlanPractice?'Schedule practice and track sign-ups':'See practices and RSVP','catalog'):'')+importTool
  const arrivalTool=firstPartyBuild&&room.manualFixture?teamMenuButton('chat-court-check-in','Court check-in',room.canScheduleMatch?'Arrivals, substitutes & live score':'Arrival, cover & live score','leagues'):''
  const identity=teamToolsIdentity(room)
  const chatName=html(room.chatRoom?.name||'General')

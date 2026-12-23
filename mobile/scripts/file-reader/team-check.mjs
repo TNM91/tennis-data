@@ -1,0 +1,178 @@
+import {nativeWebsiteAdapters} from '../native-website-adapters.mjs'
+import {build} from 'esbuild'
+import {chromium,webkit} from '@playwright/test'
+import {existsSync,readFileSync,mkdirSync} from 'node:fs'
+import {resolve} from 'node:path'
+import assert from 'node:assert/strict'
+import {fixture} from './fixture.mjs'
+
+const out=resolve(process.argv[2]||'output/captain-import')
+mkdirSync(out,{recursive:true})
+const mobile=resolve(import.meta.dirname,'../..')
+const js=(await build({
+  stdin:{resolveDir:mobile,contents:`
+    import {chatRoomHeaderHtml} from './src/chat-room-chrome'
+    import {openCaptainImport} from './src/captain-import-view'
+    const owner='captain',room={id:'aces',teamName:'North Ridge',leagueName:'City',flight:'4.0',
+      chatReady:true,canScheduleMatch:true,manualFixture:true}
+    const client={auth:{getSession:async()=>({data:{session:{access_token:'test',user:{id:window.owner||owner}}}})}}
+    const trigger=other=>chatRoomHeaderHtml({...room,...other},[],'Conversation',false).includes('chat-team-import')
+    window.visibility=[trigger({}),trigger({canScheduleMatch:false}),trigger({scheduleLinked:true}),trigger({chatRoom:{name:'Sub'}})]
+    const id='00000000-0000-4000-8000-000000000001'
+    const roster={contacts:[],joined:['Taylor Lee']}
+    const rows=[]
+    window.writes=[]
+    const response=data=>({status:200,data:{ok:true,releaseScope:'first-party',owner,roomId:room.id,...data}})
+    // CapacitorHttp is a proxy. Mock its web transport in this local page only.
+    window.fetch=async(url,init)=>{
+      const data=async()=>{
+        if(!init.body)return response({revision:id,nextMatch:{date:'2098-05-01',time:'14:00',timeZone:'UTC',opponent:'Tigers',facility:'Club'}})
+        const body=JSON.parse(init.body)
+        const {action,change}=body
+        if(change.kind!=='list')window.writes.push(body)
+        if(action==='captain_roster'){
+          if(change.kind==='add')roster.contacts=change.players.map(p=>({...p,id}))
+          if(change.kind==='remove')roster.contacts=[]
+          return response({roster})
+        }
+        if(action!=='team_season')throw Error('Unknown action')
+        if(change.kind==='publish'){
+          if(!window.conflicted){
+            window.conflicted=true
+            rows.push({id,match:change.matches[0],choice:null,counts:[0,0,0]})
+            return {status:409,data:{}}
+          }
+          for(const match of change.matches)rows.push({id,match,choice:null,counts:[0,0,0]})
+        }
+        return response({rows})
+      }
+      const result=await data()
+      return new Response(JSON.stringify(result.data),{status:result.status,headers:{'Content-Type':'application/json'}})
+    }
+    window.openImport=()=>openCaptainImport(client,owner,room,()=>true,changed=>window.changed=changed)
+    window.openImport()
+  `},
+  outfile:'test.js',write:false,bundle:true,platform:'browser',jsx:'automatic',plugins:[nativeWebsiteAdapters()],
+  define:{TIQ_FIRST_PARTY_BUILD:'true',TIQ_TOURNAMENT_PRACTICE:'true',TIQ_SCHOOLS_PILOT:'false',TIQ_SCHOOLS_BETA:'false',TIQ_SCHOOLS_DEMO:'false'},
+})).outputFiles[0].text
+const html=readFileSync(resolve(mobile,'bundled/index.html'),'utf8').split('<body')[0]+'<body><script src="./check.js"></script></body></html>'
+for(const engine of [webkit,chromium]){
+  const browser=await engine.launch(engine===chromium&&!existsSync(chromium.executablePath())?{channel:'msedge'}:{})
+  const page=await browser.newPage({viewport:{width:390,height:844},timezoneId:'America/Chicago'})
+  page.setDefaultTimeout(6500)
+  const errors=[]
+  page.on('pageerror',e=>errors.push(e.message))
+  page.on('console',msg=>{if(msg.type()==='error')errors.push(msg.text().slice(0,220))})
+  // Playwright injects a temporary inline stylesheet on WebKit screenshots. Keep CSP strict.
+  const shot=name=>engine===chromium&&page.screenshot({caret:'initial',path:resolve(out,engine.name()+'-'+name+'.png')})
+  const fit=async()=>assert.ok(await page.locator('.captain-file-dialog').evaluate(e=>e.scrollWidth<=e.clientWidth+1))
+  const writes=()=>page.evaluate(()=>window.writes)
+  const start=async(name,buffer)=>{
+    await page.setInputFiles('#source',{name,mimeType:name.endsWith('.xlsx')?'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet':'text/csv',buffer})
+    assert.equal(await page.isDisabled('#read'),true)
+    await page.check('#permission')
+    await page.click('#read')
+    await page.waitForSelector('#review')
+    await fit()
+  }
+  try{
+    await page.route('**/*',route=>{
+      const u=new URL(route.request().url())
+      if(u.origin==='https://localhost'){
+        if(u.pathname==='/')return route.fulfill({contentType:'text/html',body:html})
+        if(u.pathname==='/check.js')return route.fulfill({contentType:'application/javascript',body:js})
+        if(/\.(css|webp|woff2|png)$/.test(u.pathname))return route.fulfill({path:resolve(mobile,'bundled',u.pathname.slice(1))})
+        if(u.pathname==='/favicon.ico')return route.fulfill({status:204})
+      }
+      errors.push('Unexpected network request '+u.pathname)
+      return route.abort()
+    })
+    await page.goto('https://localhost/')
+    await page.waitForSelector('#pick')
+    assert.deepEqual(await page.evaluate(()=>window.visibility),[true,false,false,false])
+    await fit()
+    await shot('start')
+    await start('winter.xlsx',fixture())
+    await page.selectOption('#sheet','1')
+    assert.equal(await page.inputValue('#kind'),'roster')
+    await page.click('#review')
+    await page.click('[data-edit="2"]')
+    await page.fill('#field-player','Taylor Lee')
+    await page.click('#apply')
+    assert.match(await page.innerText('.tile'),/already on the team/)
+    await page.click('[data-edit="2"]')
+    await page.fill('#field-player','Lee Green')
+    await page.fill('#field-role','Doubles')
+    await page.click('#apply')
+    await fit()
+    await shot('review')
+    assert.equal(await page.isDisabled('#save'),true)
+    assert.deepEqual(await writes(),[])
+    await page.check('#confirmed')
+    await page.click('#save')
+    await page.waitForSelector('[data-remove]')
+    assert.deepEqual((await writes())[0].change,{kind:'add',confirmed:true,players:[{player:'Lee Green',role:'Doubles',email:'',phone:''}]})
+    await page.click('#leave')
+    await page.evaluate(()=>{window.openImport()})
+    await page.click('#view-roster')
+    await page.click('[data-remove]')
+    await page.click('#remove')
+    await page.getByText('No imported players yet.').waitFor()
+    await page.click('#again')
+    await page.setViewportSize({width:320,height:755})
+    const file=Buffer.from('Date,Time,Home,Away,Site,Court,Notes\n2098-06-03,5 PM,North Ridge,Hawks,South Club,1,PRIVATE\n2098-06-02,6 PM,Bears,North Ridge,East Park,3,PRIVATE\n2098-06-02,6 PM,North Ridge,West,Other,2,PRIVATE\n2098-05-01,TBD,North Ridge,Old,Other,2,PRIVATE')
+    await start('dates.csv',file)
+    await page.click('#review')
+    await page.waitForSelector('[data-edit="2"]')
+    await fit()
+    assert.match(await page.innerText('#app'),/North Ridge vs Bears/)
+    assert.match(await page.innerText('#app'),/Date also on row 3/)
+    assert.match(await page.innerText('#app'),/after the current match/)
+    for(const n of [4,5]){
+      await page.click('[data-edit="'+n+'"]')
+      await page.click('#skip')
+    }
+    await page.click('[data-edit="2"]')
+    await page.fill('#field-venue','Lake Club')
+    await page.click('#apply')
+    await page.check('#confirmed')
+    await page.click('#leave')
+    await page.click('#cancel')
+    assert.equal((await writes()).length,2)
+    await page.click('#save')
+    await page.getByText(/Team refreshed/).waitFor()
+    assert.match(await page.innerText('#app'),/Date already in Team season/)
+    assert.equal(await page.isDisabled('#save'),true)
+    await fit()
+    await shot('conflict')
+    await page.click('[data-edit="3"]')
+    await page.click('#skip')
+    await page.check('#confirmed')
+    await page.click('#save')
+    await page.waitForSelector('#done')
+    const calls=await writes()
+    assert.equal(calls.length,4)
+    assert.equal(calls[2].change.matches[0].opponent,'Bears')
+    assert.deepEqual(calls[3].change,{kind:'publish',matches:[{date:'2098-06-03',time:'17:00',timeZone:'America/Chicago',opponent:'Hawks',facility:'Lake Club · Court 1'}]})
+    assert.ok(calls.every(c=>c.roomId==='aces'&&c.leagueName==='City'&&!JSON.stringify(c).includes('PRIVATE')))
+    await page.click('#done')
+    assert.equal(await page.evaluate(()=>window.changed),true)
+    await page.evaluate(()=>{window.openImport()})
+    await start('contacts.csv',Buffer.from('Name,Email,Phone\nLee Green,lee@example.org,5551234567'))
+    assert.equal(await page.inputValue('[data-col="1"]'),'')
+    assert.equal(await page.inputValue('[data-col="2"]'),'')
+    await page.click('#review')
+    await page.check('#confirmed')
+    await page.evaluate(()=>{window.owner='different'})
+    await page.click('#save')
+    await page.getByText(/Couldn’t confirm the import/).waitFor()
+    assert.equal((await writes()).length,4)
+    assert.equal(await page.isChecked('#confirmed'),false)
+    assert.deepEqual(errors,[])
+    console.log(engine.name(),'captain import passed')
+  }catch(e){
+    console.log(errors.slice(0,3),await page.locator('#message').allTextContents())
+    await shot('error')
+    throw e
+  }finally{await browser.close()}
+}

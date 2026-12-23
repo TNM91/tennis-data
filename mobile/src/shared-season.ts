@@ -1,3 +1,4 @@
+import {readCaptainRoster,type RosterChange} from '../../lib/captain-roster-contract'
 import {seasonOverview,seasonSummary,coverage,type seasonTarget} from './season-outlook'
 import {CapacitorHttp} from '@capacitor/core'
 import type {SupabaseClient} from '@supabase/supabase-js'
@@ -7,7 +8,7 @@ import {firstPartyTeamRooms,matchesTeamReleaseScope} from './first-party-team-tr
 import type {TeamMatchRoom} from './team-room-data'
 import {seasonRowHtml} from './season-drafts'
 
-async function postSeason(client:SupabaseClient,owner:string,active:()=>boolean,room:TeamMatchRoom,action:'team_season'|'lineup_watch',change:SeasonChange|LineupWatch|null){
+async function postSeason(client:SupabaseClient,owner:string,active:()=>boolean,room:TeamMatchRoom,action:'team_season'|'lineup_watch'|'captain_roster',change:SeasonChange|LineupWatch|RosterChange|null){
  const own=async()=>{
   const {data,error}=await client.auth.getSession()
   if(error||!active()||data.session?.user.id!==owner)throw Error('Sign in again.')
@@ -15,13 +16,23 @@ async function postSeason(client:SupabaseClient,owner:string,active:()=>boolean,
  }
  const token=await own()
  const {teamName,leagueName,flight}=room
+ const data={action,roomId:room.id,teamName,leagueName,flight,change}
+ if(new TextEncoder().encode(JSON.stringify(data)).length>32768)throw Error('Use a smaller batch. Skip some rows and import the rest separately.')
  const r=await CapacitorHttp.post({url:firstPartyTeamRooms,headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},
-  data:{action,roomId:room.id,teamName,leagueName,flight,change},responseType:'json',disableRedirects:true,connectTimeout:12000,readTimeout:15000})
+  data,responseType:'json',disableRedirects:true,connectTimeout:12000,readTimeout:15000})
  await own()
+ if(action==='captain_roster'){
+  if(r.status===409)throw Error('The roster changed. Check the latest names and emails.')
+  if(r.status!==200||!matchesTeamReleaseScope(r.data,owner)||r.data?.ok!==true||r.data.roomId!==room.id)throw Error('Could not verify the roster. Check your captain access and connection.')
+  return r.data
+ }
  if(r.status===409)throw Error('Schedule changed. Refresh before trying again.')
  if(r.status===400)throw Error('Check the dates. Only upcoming matches can be shared.')
  if(r.status!==200||!matchesTeamReleaseScope(r.data,owner)||r.data?.ok!==true||r.data.roomId!==room.id)throw Error('Could not verify the schedule. Refresh to check.')
  return r.data
+}
+export async function rosterRequest(client:SupabaseClient,owner:string,active:()=>boolean,room:TeamMatchRoom,change:RosterChange){
+ return readCaptainRoster((await postSeason(client,owner,active,room,'captain_roster',change)).roster)
 }
 export async function seasonRequest(client:SupabaseClient,owner:string,active:()=>boolean,room:TeamMatchRoom,change:SeasonChange){
  return seasonRows((await postSeason(client,owner,active,room,'team_season',change)).rows)
