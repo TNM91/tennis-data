@@ -69,6 +69,7 @@ function mappingView(){
   const {kind,header,order,mapping,guesses}=config
   show(`<section class="panel"><div class="row"><small>02 &nbsp; / &nbsp; Match columns</small><button class="plain" id="reset">Change file</button></div>
   <h2>Check your columns</h2><p>${esc(sheet.name)} · ${source.length-header-1} data rows</p>
+  ${header<0?'<p class="warn">No heading row selected. Check the first row and choose the fields to keep.</p>':header>0?`<p class="hint">Skipping ${header} ${header===1?'row':'rows'} above the selected headings.</p>`:''}
   ${sheet.omitted||sheet.skipped||sheet.hidden?`<p class="warn">Skipped ${sheet.omitted} formulas or errors, ${sheet.skipped} hidden rows and ${sheet.hidden} hidden columns. Check for missing values before saving.</p>`:''}
   <div class="grid">
   ${sheets.length>1?`<label>Worksheet<select id="sheet">${sheets.map((s,i)=>opt(i,s.name,index)).join('')}</select></label>`:''}
@@ -114,9 +115,9 @@ function review(focusRow){
   <div class="row"><h2>${kind==='roster'?'Roster':'Schedule'} draft</h2><button id="filter" aria-pressed="${filter}">${filter?'Show all':'Needs review'}</button></div>
   <div class="summary"><span><b>${included.length-issueCount}</b> ready</span><span class="warn">${issueCount} to check</span><span>${rows.length-included.length} skipped</span></div>
   ${visible.slice(page*size,(page+1)*size).map(({number:n,data:d,errors,skip})=>{
-    const title=kind==='roster'?d.player:[d.team,d.opponent].filter(Boolean).join(' vs ')||d.event||d.player
+    const title=kind==='roster'?d.player:[d.team,d.opponent].filter(Boolean).join(' vs ')||d.event||d.player||d.opposingPlayer
     const details=kind==='roster'?[d.team,d.role,d.email,d.phone]:[d.date,d.time,venueText(d),d.court&&'Court '+d.court]
-    const names=kind==='schedule'?[d.player,d.partner,d.opposingPlayer,d.opposingPartner].filter(Boolean):[]
+    const names=kind==='schedule'?[d.event!==title&&d.event,d.role,[d.player,d.partner].filter(Boolean).join(' & '),d.opposingPlayer&&'Against '+[d.opposingPlayer,d.opposingPartner].filter(Boolean).join(' & '),!d.opposingPlayer&&d.opposingPartner].filter(Boolean):[]
     return `<article class="tile" data-warning="${!!errors.length}"><div><small>Row ${n}${skip?' · Skipped':''}</small><h3>${esc(title||'Missing details')}</h3>
       <p>${esc(details.filter(Boolean).join(' · '))}</p>${names.length?`<p>${esc(names.join(' · '))}</p>`:''}
       ${errors.length?`<p class="warn">${esc(errors.join(' · '))}</p>`:''}</div>

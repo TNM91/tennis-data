@@ -38,6 +38,14 @@ test('manual field remapping and inferring values in unknown columns',()=>{
   assert.throws(()=>interpret({rows:[]},{mapping:['player','player']}))
   assert.deepEqual(readText('A,B\nfoo,bar')[1].values,['foo','bar'])
 })
+test('unrecognized headings never discard the first record by default',()=>{
+  const source=readText('2027-04-19,16:30,Park,A\n2027-04-20,17:00,Gym,B')
+  const config=infer(source)
+  assert.deepEqual(config,{header:-1,kind:'schedule'})
+  const data=interpret({rows:source},{...config,mapping:['date','time','venue','opponent']})
+  assert.equal(data.length,2)
+  assert.equal(data[0].number,1)
+})
 test('reject oversized, misquoted, binary and unsupported files',async()=>{
   assert.throws(()=>readText('A,B\n"broken,cell'))
   assert.throws(()=>readText('A,B\n\0,cell'))

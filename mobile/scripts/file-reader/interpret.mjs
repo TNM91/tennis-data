@@ -76,16 +76,17 @@ function headerKey(v){
   return aliases.get(s)||aliases.get(s.replace(/ (mm dd yyyy|dd mm yyyy|yyyy mm dd|local|optional|required)$/,''))
 }
 export function infer(rows){
-  let best=-1,header=0
+  let best=0,header=-1
   rows.slice(0,25).forEach(({values},i)=>{
     const known=new Set(values.map(headerKey).filter(Boolean)).size
+    if(!known)return
     const score=known*5+Math.min(3,values.filter(v=>/[A-Za-z]/.test(v)).length)
     if(score>best){best=score;header=i}
   })
   const keys=rows[header]?.values.map(headerKey)??[]
   const kind=keys.some(k=>['date','time','venue','opponent','event','court'].includes(k))?'schedule':
     keys.some(k=>['email','player','first','last','phone'].includes(k))?'roster':
-    rows.slice(header+1,header+12).some(r=>r.values.some(v=>typeof v==='string'&&dateParts(v,'mdy').date))?'schedule':'roster'
+    rows.slice(header+1,header+12).some(r=>r.values.some(v=>typeof v==='string'&&(dateParts(v,'mdy').date||dateParts(v,'dmy').date)))?'schedule':'roster'
   return {header,kind}
 }
 export function suggest(rows,header,kind){
