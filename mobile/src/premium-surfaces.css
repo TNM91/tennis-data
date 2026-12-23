@@ -7246,3 +7246,47 @@ body dialog.captain-file-dialog[open]{
   padding:env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);
   margin:auto;border:0;border-radius:0;background:#061327;color:#f7fbff;overscroll-behavior:contain;overflow:auto;
 }
+
+/* Team season · captain and player tools */
+[data-shared-season] [data-season-list][hidden]{display:none}
+[data-shared-season] .season-desk:has([data-season-list][hidden])>p{display:none}
+.season-center{container-type:inline-size;display:grid;grid-template-columns:minmax(0,1fr);gap:12px;padding-bottom:16px;color:#f5faff;line-height:1.4}
+.season-center:empty,.season-center [role=status]:empty{display:none}
+.season-center [role=status]{color:#caee97;font-weight:600}
+.season-center :is(.hub-section,.hub-person,.hub-court,.hub-save){display:grid;grid-template-columns:minmax(0,1fr);gap:8px;min-width:0}
+.season-center :is(.hub-section,.hub-person){padding:12px 0;border-top:1px solid #395b80}
+.season-center .hub-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,7rem),1fr));gap:8px;align-items:stretch}
+body .team-match-planning-sheet .season-center :is(button,select,input,label){margin:0;min-width:0;overflow-wrap:anywhere}
+body .team-match-planning-sheet .season-center button{min-height:46px;line-height:1.25;font-size:.94rem;padding:11px 8px;border-radius:14px}
+body .team-match-planning-sheet .season-center button.hub-primary{background:linear-gradient(160deg,#d2fa78,#a4de31);color:#06182c}
+body .team-match-planning-sheet .season-center .hub-hero{
+ display:grid;text-align:left;align-content:center;gap:5px;min-height:118px;padding:16px;isolation:isolate;border:1px solid #416e99;
+ border-radius:18px;background:linear-gradient(100deg,#051832 4%,#051832e0 53%,#05183221),#051832 url("./brand/tennis/captain-v4.webp") right center / cover no-repeat
+}
+.season-center .hub-hero strong{font-size:1.32rem;letter-spacing:-.035em;color:white;line-height:1.15}
+.season-center small{color:#b4ed50;font-size:.76rem;font-weight:800;text-transform:uppercase;letter-spacing:.095em}
+.season-center span{color:#c1d6ec;font-weight:500;font-size:.9rem}
+.season-center .hub-hero span{color:#e5f3ff;text-shadow:0 1px 4px #04142c}
+.season-center>strong,.season-center .hub-section>strong{font-size:1.1rem;letter-spacing:-.025em}
+body .team-match-planning-sheet .season-center select{
+ padding-right:30px;white-space:nowrap;text-overflow:ellipsis;
+ background:#071931 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3 6 8 11 13 6' fill='none' stroke='%239bdcff' stroke-width='2'/%3E%3C/svg%3E") right 10px center / 15px no-repeat
+}
+.season-center .hub-meter{display:flex;gap:10px;align-items:center;color:var(--premium-lime);font-variant-numeric:tabular-nums}
+.season-center meter{flex:1;min-width:0;border:none;accent-color:var(--premium-lime)}
+.season-center meter::-webkit-meter-bar{background:#233e65;border:0}
+.season-center meter::-webkit-meter-optimum-value{background:linear-gradient(90deg,#69cad5,#b6ec49)}
+body .team-match-planning-sheet .season-center .hub-fixture{display:grid;grid-template-columns:minmax(0,1fr);gap:5px;padding:14px;text-align:left;background:linear-gradient(125deg,#183963aa,#081b35);border:1px solid #3f6592}
+.season-center .hub-fixture strong{font-size:1.13rem}
+.season-center :is(.hub-warning,em){color:#ffcd84;font-style:normal}
+body .team-match-planning-sheet .season-center [data-hub=person]{text-align:left;position:relative;background:transparent;border:0;padding:4px 30px 4px 0;font-size:1.05rem;color:white;box-shadow:none}
+.season-center [data-hub=person]::after{content:'›';position:absolute;right:10px;top:50%;transform:translateY(-50%);color:#97d7ff;font-size:1.5rem}
+.season-center [data-hub=person][aria-expanded=true]::after{transform:translateY(-50%) rotate(90deg)}
+.season-center .hub-opponent{display:grid;gap:4px;min-width:0}
+.season-center .hub-court{border-left:3px solid #61c8fb;padding:5px 10px;gap:4px}
+.season-center .hub-court small{color:#9cdfff}
+.season-center .hub-save{position:sticky;bottom:0;background:#0a203d;padding:10px 0 calc(env(safe-area-inset-bottom) + 8px);z-index:1}
+.season-center :is(button,input,select){scroll-margin-block:75px}
+.season-center .hub-section .season-choices{margin:2px 0}
+.season-center [data-url]{text-overflow:ellipsis}
+@container (max-width:14rem){.season-center .season-choices{grid-template-columns:1fr}}

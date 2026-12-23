@@ -46,6 +46,11 @@ const js=(await build({
           if(action!=='list')throw Error('Existing link should be reused')
           return response({scope,nativeCaptainInvites:1,action,invites:[{id,token:id,active:true,acceptedCount:0,revokedAt:null,expiresAt:'2099-09-30T00:00:00Z'}]})
         }
+        if(action==='season_hub'&&change.kind==='invite-status'){
+          window.tracked=change.invited
+          const contacts=roster.contacts.map(c=>({...c,invited:change.invited,memberId:null,hasEmail:!!c.email}))
+          return response({desk:{contacts,members:[],rows,replies:[]}})
+        }
         if(change.kind!=='list')window.writes.push(body)
         if(action==='captain_roster'){
           if(change.kind==='add')roster.contacts=change.players.map(p=>({...p,id}))
@@ -297,6 +302,12 @@ for(const engine of [webkit,chromium]){
     assert.equal(await page.isVisible('#mail-invite'),false)
     await page.click('#share-invite')
     await page.waitForFunction(()=>window.shares.length===1)
+    assert.equal(await page.evaluate(()=>window.tracked),undefined)
+    await page.click('#track-invite')
+    await page.getByText('Undo invited').waitFor()
+    assert.equal(await page.evaluate(()=>window.tracked),true)
+    await page.click('#track-invite')
+    await page.waitForFunction(()=>window.tracked===false)
     assert.match(await page.evaluate(()=>window.shares[0]),/^https:\/\/www\.tenaceiq\.com\/team-room\/join\?token=/)
     await page.click('#availability')
     await page.getByText('Alex Brown').waitFor()

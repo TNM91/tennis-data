@@ -1,6 +1,5 @@
 import type {SupabaseClient} from '@supabase/supabase-js'
-import {eventCalendarStart} from '../../lib/calendar-date'
-import {buildTennisCalendarFeed} from '../../lib/tiq-league-schedule-calendar'
+import {teamSeasonCalendar} from '../../lib/manual-season-feed'
 import {readSeasonSetup,sameFixture} from '../../lib/captain-season-setup'
 import {captainInviteUrl} from '../../lib/native-captain-invite-contract'
 import {rosterKey} from '../../lib/captain-roster-contract'
@@ -8,7 +7,7 @@ import {captainInvitesRequest,shareCaptainInvite} from './captain-invite-data'
 import {exportCoachFile} from './native-coach-files'
 import {openTeamMatchReminder} from './team-match-reminder-view'
 import {teamNextMatchRequest,type TeamMatchRoom} from './team-room-data'
-import {rosterRequest,seasonRequest,setupRequest} from './shared-season'
+import {hubRequest,rosterRequest,seasonRequest,setupRequest} from './shared-season'
 import {seasonPlan,suggestCourts,type SetupSnapshot,type ImportRow} from './season-plan'
 
 export function seasonLaunch(client:SupabaseClient,owner:string,active:()=>boolean,
@@ -49,14 +48,12 @@ export function seasonLaunch(client:SupabaseClient,owner:string,active:()=>boole
   async calendar(){
    const season=await list()
    if(!season.length||!active())throw Error('No upcoming matches.')
-   const events=season.map(({id,match:m})=>{
-    const startsAt=m.time?eventCalendarStart(m.date,m.time,m.timeZone):null
-    if(m.time&&!startsAt)throw Error('Check match time.')
-    const side=m.side==='home'?'Home · ':m.side==='away'?'Away · ':''
-    return {id:'season-'+id,title:side+teamName+' vs '+m.opponent,date:m.date,location:m.facility,...(startsAt?{startsAt}:{})}
-   })
-   const content=buildTennisCalendarFeed(events,{calendarName:teamName+' · Team season',timeZone:season[0].match.timeZone})
+   const content=teamSeasonCalendar(teamName,season)
    await exportCoachFile(owner,active,new Blob([content],{type:'text/calendar'}),'TenAceIQ-season.ics')
+  },
+  async markInvited(contactId:string,invited:boolean){
+   const result=await hubRequest(client,owner,active,room,{kind:'invite-status',contactId,invited})
+   if(!result.desk?.contacts.some(c=>c.id===contactId&&c.invited===invited))throw Error('Check the invitation.')
   },
   async invite(contactId:string,mode:'email'|'share'){
    if(!room.canInviteTeammates||!active())throw Error('No invite access.')

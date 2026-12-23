@@ -1,5 +1,6 @@
 import {seasonTarget} from './season-outlook'
-import {mountSharedSeason,seasonRequest,watchRequest} from './shared-season'
+import {mountSharedSeason,seasonRequest,watchRequest,hubRequest} from './shared-season'
+import {seasonLaunch} from './season-launch'
 import {mountSeason,seasonDrafts} from './season-drafts'
 import {openLineupBoard} from './lineup-board'
 import {connectMatchAlerts} from './team-match-alert-options'
@@ -1532,7 +1533,12 @@ export function openTeamNextMatch(client:SupabaseClient,owner:string,room:TeamMa
      if(sent)button.textContent='Reminder sent'
      button.focus({preventScroll:true})
     },undefined,undefined,true)
-   },undefined,edit=>watchRequest(client,owner,()=>active()&&sharedHost.isConnected,room,edit),jumpToGap)
+   },undefined,edit=>watchRequest(client,owner,()=>active()&&sharedHost.isConnected,room,edit),jumpToGap,{
+    request:change=>hubRequest(client,owner,()=>active()&&sharedHost.isConnected,room,change),
+    invites:seasonLaunch(client,owner,()=>active()&&sharedHost.isConnected,room,()=>{changed=true}),
+    history:loadBackupHistory,
+    singles:replies?.savedLineup?.courts.filter(c=>c.format==='singles').length,
+   })
   if(sharedHost&&schedule)jumpToGap=undefined
   const seasonHost=dialog.querySelector<HTMLElement>('[data-season-host]')
   if(seasonHost&&season&&schedule){

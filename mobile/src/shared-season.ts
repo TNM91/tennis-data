@@ -1,4 +1,7 @@
 import type {SeasonSetup} from '../../lib/captain-season-setup'
+import {isCaptainChange,readSeasonDesk,type HubChange} from '../../lib/team-season-hub'
+import {fixtureId} from '../../lib/team-fixtures-contract'
+import {mountSeasonCenter,type SeasonTools} from './season-center'
 import {readCaptainRoster,type RosterChange} from '../../lib/captain-roster-contract'
 import {seasonOverview,seasonSummary,coverage,type seasonTarget} from './season-outlook'
 import {CapacitorHttp} from '@capacitor/core'
@@ -9,7 +12,7 @@ import {firstPartyTeamRooms,matchesTeamReleaseScope} from './first-party-team-tr
 import type {TeamMatchRoom} from './team-room-data'
 import {seasonRowHtml} from './season-drafts'
 
-async function postSeason(client:SupabaseClient,owner:string,active:()=>boolean,room:TeamMatchRoom,action:'team_season'|'lineup_watch'|'captain_roster'|'season_setup',change:SeasonChange|LineupWatch|RosterChange|SeasonSetup|null){
+async function postSeason(client:SupabaseClient,owner:string,active:()=>boolean,room:TeamMatchRoom,action:'team_season'|'lineup_watch'|'captain_roster'|'season_setup'|'season_hub',change:SeasonChange|LineupWatch|RosterChange|SeasonSetup|HubChange|null){
  const own=async()=>{
   const {data,error}=await client.auth.getSession()
   if(error||!active()||data.session?.user.id!==owner)throw Error('Sign in again.')
@@ -27,10 +30,27 @@ async function postSeason(client:SupabaseClient,owner:string,active:()=>boolean,
   if(r.status!==200||!matchesTeamReleaseScope(r.data,owner)||r.data?.ok!==true||r.data.roomId!==room.id)throw Error('Could not verify the roster. Check your captain access and connection.')
   return r.data
  }
+ if(action==='season_hub'&&r.status===409)throw Error('Team details changed. Refresh before trying again.')
  if(r.status===409)throw Error('Schedule changed. Refresh before trying again.')
  if(r.status===400)throw Error('Check the dates. Only upcoming matches can be shared.')
  if(r.status!==200||!matchesTeamReleaseScope(r.data,owner)||r.data?.ok!==true||r.data.roomId!==room.id)throw Error('Could not verify the schedule. Refresh to check.')
  return r.data
+}
+export async function hubRequest(client:SupabaseClient,owner:string,active:()=>boolean,room:TeamMatchRoom,change:HubChange){
+ const data=await postSeason(client,owner,active,room,'season_hub',change)
+ if(isCaptainChange(change))return {desk:readSeasonDesk(data.desk)}
+ if(change.kind==='answers'){
+  if(data.saved!==change.answers.length)throw Error('Check your replies.')
+  return {saved:change.answers.length}
+ }
+ if(data.stamp!==null&&!fixtureId(data.stamp)||change.kind==='revoke'&&data.stamp!==null)throw Error('Check the subscription.')
+ if(change.kind==='rotate'){
+  if(!data.stamp||typeof data.token!=='string'||!/^[A-Za-z0-9_-]{43}$/.test(data.token))throw Error('Check the link.')
+  const url=new URL('/api/mobile/first-party/team-season/calendar.ics',firstPartyTeamRooms)
+  url.searchParams.set('token',data.token)
+  return {stamp:String(data.stamp),url:url.href}
+ }
+ return {stamp:data.stamp as string|null}
 }
 export async function setupRequest(client:SupabaseClient,owner:string,active:()=>boolean,room:TeamMatchRoom,change:SeasonSetup){
  const {roster,rows,notified}=await postSeason(client,owner,active,room,'season_setup',change)
@@ -72,11 +92,19 @@ export function seasonChoices(choice:TeamMatchChoice|null){
 export function mountSharedSeason(host:HTMLElement,captain:boolean,revision:string|null,live:boolean,preference:ReturnType<typeof seasonTarget>,
  send:(change:SeasonChange)=>Promise<SeasonRow[]>,updated:(activated:boolean)=>void,
  remind?:(row:SeasonRow,button:HTMLButtonElement)=>void,targetId?:string,
- settings?:(edit:LineupWatch|null)=>Promise<LineupWatch>,jumpTo?:string){
+ settings?:(edit:LineupWatch|null)=>Promise<LineupWatch>,jumpTo?:string,tools?:SeasonTools){
  const desk=host.querySelector('details')!,body=host.querySelector<HTMLElement>('[data-season-list]')!,status=host.querySelector('p')!
  let pending=false,plan:LineupWatch|undefined,watchMessage='',editingWatch=false,draftHours:number|undefined
  let rows:SeasonRow[]=[],filter=false,opened='',target=preference.count,fromLineup=preference.fromLineup
+ const center=tools&&!targetId?mountSeasonCenter(body,captain,tools,()=>{
+  updated(false)
+  void load({kind:'list'})
+ },(id)=>{
+  jumpTo=id;filter=false
+  void load({kind:'list'})
+ }):undefined
  const render=()=>{
+  center?.refresh(rows,target)
   const overview=captain&&rows.every(row=>row.counts!==null)
   const gap=(row:SeasonRow)=>!!row.counts&&coverage(row.counts,target).short>0
   if(!overview||!rows.some(gap))filter=false
@@ -162,6 +190,7 @@ export function mountSharedSeason(host:HTMLElement,captain:boolean,revision:stri
  }
  const load=async(change:SeasonChange)=>{
   if(pending||!host.isConnected)return
+  center?.reset()
   pending=true
   status.textContent=change.kind==='list'?'Checking season…':'Saving…'
   body.querySelectorAll<HTMLButtonElement|HTMLSelectElement>('button,select').forEach(b=>b.disabled=true)

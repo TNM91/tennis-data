@@ -202,6 +202,8 @@ function launch({roster,rows,notified=0},{team,$,show,esc,opt,exit,run,report,re
       <p>Choose a player to prepare a team link. You review and send it.</p>
       <label>Player<select id="invite-player">${opt('','Choose a player','')+contacts.map(p=>opt(p.id,p.player)).join('')}</select></label>
       <div class="buttons"><button id="share-invite" disabled>Share link</button><button id="mail-invite" hidden>Draft email</button></div>
+      <button id="track-invite" hidden>Mark invited</button>
+      <p id="invite-help">After sending, mark the player invited. Confirm connections in Team season → Captain center.</p>
     </article>`:''}
     ${rows.length?`<article class="season-card"><h3>Request availability</h3>
       <p>Check who still needs to reply before sending a reminder.</p>
@@ -209,7 +211,7 @@ function launch({roster,rows,notified=0},{team,$,show,esc,opt,exit,run,report,re
       <div class="buttons"><button id="availability">Review recipients</button></div>
     </article>
     <article class="season-card"><h3>Take your schedule with you</h3>
-      <p>Save a copy for Apple Calendar or Google Calendar. Export again when dates change.</p>
+      <p>Export a copy or open Team season → Sync calendar for automatic updates.</p>
       <div class="buttons"><button id="export-season">Export calendar (.ics)</button></div>
     </article>`:''}
     <div class="buttons"><button class="primary" id="done">Back to team</button></div>
@@ -219,11 +221,25 @@ function launch({roster,rows,notified=0},{team,$,show,esc,opt,exit,run,report,re
   })
   if($('#invite-player')){
     const player=$('#invite-player')
+    const sent=new Set()
     player.onchange=()=>{
       const person=contacts.find(p=>p.id===player.value)
       $('#mail-invite').hidden=!person?.email
       $('#share-invite').disabled=!person
+      $('#track-invite').hidden=!person
+      $('#track-invite').textContent=sent.has(player.value)?'Undo invited':'Mark invited'
+      $('#invite-help').textContent=sent.has(player.value)?'Marked invited.':'Mark invited only after you send the link.'
     }
+    $('#track-invite').onclick=()=>handle(async()=>{
+      const id=player.value
+      const invited=!sent.has(id)
+      await api.markInvited(id,invited)
+      if(invited)sent.add(id)
+      else sent.delete(id)
+      if(player.value!==id)return
+      $('#track-invite').textContent=invited?'Undo invited':'Mark invited'
+      $('#invite-help').textContent=invited?'Marked invited. Confirm the connection in Captain center once they join.':'Invitation status cleared.'
+    },'Couldn’t update this player. Refresh the roster.')
     for(const mode of ['share','email'])$(mode==='share'?'#share-invite':'#mail-invite').onclick=()=>
       handle(()=>api.invite(player.value,mode),'Couldn’t prepare an invitation. Check the roster and team access.')
   }

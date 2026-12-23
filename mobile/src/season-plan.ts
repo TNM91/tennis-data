@@ -20,7 +20,7 @@ export function fixture(d:ImportRow['data'],timeZone:string,side?:ImportRow['sid
 const simple=(value:string)=>rosterKey(value).normalize('NFD').replace(/\p{M}/gu,'').replace(/[^\p{L}\p{N}]+/gu,' ').trim()
 const phone=(v:string)=>v.replace(/\D/g,'').replace(/^1(?=\d{10}$)/,'')
 const nameKey=(v:string)=>simple(v).split(' ').sort().join(' ')
-function possibleName(a:string,b:string){
+export function possibleName(a:string,b:string){
  const words=simple(a).split(' '),other=simple(b).split(' ')
  if(nameKey(a)===nameKey(b))return true
  if(words.length<2||other.length<2||words.at(-1)!==other.at(-1))return false

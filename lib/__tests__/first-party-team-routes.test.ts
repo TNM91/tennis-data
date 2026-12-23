@@ -407,6 +407,43 @@ it('binds season reminder reads and sends to the approved team and rejects mixed
  }))
 })
 
+it('keeps season connections captain-only and scopes batch replies and calendar links to the caller',async()=>{
+ const body={action:'season_hub',...approved}
+ const send=(change:unknown)=>write(post({...body,change}))
+ const expected={opponent:'Owls',facility:'Club',time:'09:30',date:'2099-04-08',timeZone:'America/Chicago',side:'home'}
+ const answer={id:token,previous:null,choice:'in',expected}
+ expect((await send({kind:'desk'})).status).toBe(403)
+ expect((await send({kind:'connect',contactId:token,memberId:token})).status).toBe(403)
+ for(const answers of [[],[answer,answer],[{...answer,previous:'in'}],[{...answer,userId:owner}]]){
+  expect((await send({kind:'answers',answers})).status).toBe(400)
+ }
+ expect((await send({kind:'rotate',stamp:null,hash:token})).status).toBe(400)
+ expect(rpc).not.toHaveBeenCalled()
+ rpc.mockReturnValue({retry:async()=>({data:{saved:1}})})
+ expect(await (await send({kind:'answers',answers:[answer]})).json()).toMatchObject({ok:true,saved:1})
+ rpc.mockReturnValue({retry:async()=>({data:{stamp:token}})})
+ const receipt=await (await send({kind:'rotate',stamp:null})).json()
+ expect(receipt.token).toHaveLength(43)
+ expect(rpc).toHaveBeenLastCalledWith('team_season_hub',expect.objectContaining({p_owner:owner,p_room:approved.roomId,
+  p_change:{kind:'rotate',stamp:null,hash:expect.stringMatching(/^[a-f0-9]{64}$/)}}))
+ const {GET}=await import('@/app/api/mobile/first-party/team-season/calendar.ics/route')
+ const url='https://www.tenaceiq.com/api/mobile/first-party/team-season/calendar.ics?token='+receipt.token
+ expect((await GET(new Request(url+'&x=1'))).status).toBe(404)
+ rpc.mockReturnValue({retry:async()=>({data:{team:'Aces',fixtures:[{id:token,match:expected}]}})})
+ const res=await GET(new Request(url))
+ expect(res.headers.get('cache-control')).toContain('no-store')
+ const calendar=await res.text()
+ expect(calendar).toContain('UID:season-'+token+'@tenaceiq.com')
+ expect(calendar).toContain('DTSTART:20990408T143000Z')
+ expect(calendar).not.toContain(receipt.token)
+ rpc.mockReturnValue({retry:async()=>({data:null})})
+ expect((await GET(new Request(url))).status).toBe(404)
+ links=[{...member,team_roles:['co_captain']}]
+ access.mockResolvedValue({canUseCaptainWorkflow:true})
+ rpc.mockReturnValue({retry:async()=>({data:{contacts:[],members:[],replies:[],rows:[]}})})
+ expect(await (await send({kind:'desk'})).json()).toMatchObject({ok:true,desk:{members:[]}})
+})
+
 it('guards combined roster and season writes, expected dates, team side and notification links',async()=>{
  const expected={opponent:'Owls',facility:'Club',time:'09:30',date:'2099-04-08',timeZone:'America/Chicago',side:'home'}
  const match={...expected,date:'2099-04-09',side:'away'}
