@@ -11,8 +11,9 @@ December 22, 2026 — B2 website, mobile, app icons and print pack
   Run node scripts/build-app-icons.mjs for icon exports and compatibility copies.
   Native iOS uses the 1024 tile. Capacitor sync installs the Android launcher layers.
   The web manifest continues to use the two purpose=any icons.
-  For print, use the four compact SVGs in apparel/tiq-solid/ and eight B2
-  wordmarks and stacks in apparel/b2/. These include navy and white artwork
+  For print, use the four compact SVGs in apparel/tiq-solid/ and twelve B2
+  wordmarks, stacks and horizontal pairs in apparel/b2/. Files 13 through 16
+  in the printer pack are the horizontal pairs. All designs come in navy and white
   with and without the outlined tagline. Run python scripts/build-production-pack.py
   for the printer pack and transparent PNGs. The 09-flat set is archived.
 

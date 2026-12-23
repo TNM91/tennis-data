@@ -14,6 +14,8 @@ describe('site header data upload shortcut', () => {
     expect(headerSource).toContain('data-header-upload-action="true"')
     expect(headerSource).toContain("aria-label={uploadOpen ? 'Close tennis data upload menu' : 'Upload tennis data'}")
     expect(headerSource).toContain('authenticated && resumePrimary && !isMobile')
+    expect(headerSource).toContain("minmax(0, 1fr) max-content")
+    expect(headerSource).toMatch(/aria-label="TenAceIQ home"[^>]+maxWidth: '100%'/)
   })
 
   it('opens an accessible chooser for the supported tennis data sources', () => {
