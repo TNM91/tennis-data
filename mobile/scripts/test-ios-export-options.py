@@ -1,14 +1,17 @@
 import datetime
 import json
+import os
 import pathlib
 import plistlib
 import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 import zipfile
 
 SCRIPTS = pathlib.Path(__file__).resolve().parent
+@patch.dict(os.environ, TIQ_SCHOOLS_BETA='false')
 class InternalBetaExport(unittest.TestCase):
     def test_profile_exports_internal_only(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -87,8 +90,17 @@ class InternalBetaExport(unittest.TestCase):
                 ('app-store', 'AppStore', True, True, False, ['--first-party-full'], False),
                 ('app-store', 'TestFlightInternalSandbox', False, True, False, ['--first-party-full'], False),
             ]
-            for distribution, channel, internal, include_scope, practice, args, ok in cases:
-                (root/'app.js').write_bytes(b'checked asset with data-desk-practice' if practice else b'checked asset')
+            # Exercise both the ordinary export and the explicitly opted-in Schools pilot.
+            exports = [(case, False, case[0] == 'internal', False, case[-1]) for case in cases]
+            exports.extend((cases[4], beta, school, guest, ok) for beta, school, guest, ok in [
+                (True, True, True, True), (True, False, True, False), (True, True, False, False),
+                (False, True, True, False), (False, True, False, False), (False, False, True, False),
+            ])
+            (root/'schools.html').write_bytes(b'fictional school')
+            for case, beta, school, guest, ok in exports:
+                distribution, channel, internal, include_scope, practice, args, _ = case
+                script = b'checked asset with data-desk-practice' if practice else b'checked asset'
+                (root/'app.js').write_bytes(script + (b' Try Schools demo' if guest else b''))
                 info = {'CFBundleIdentifier': 'com.tenaceiq.app', 'CFBundleShortVersionString': '1.0', 'CFBundleVersion': '256',
                         'TiqApplePurchaseChannel': channel, 'ITSAppUsesNonExemptEncryption': False}
                 with zipfile.ZipFile(root/'App.ipa', 'w') as ipa:
@@ -97,9 +109,12 @@ class InternalBetaExport(unittest.TestCase):
                     ipa.writestr(app + 'capacitor.config.json', '{"appId":"com.tenaceiq.app","webDir":"bundled"}')
                     for name in assets if include_scope else assets[:-1]:
                         ipa.write(root/name, app + 'public/' + name)
+                    if school:
+                        ipa.write(root/'schools.html', app + 'public/schools.html')
                 (root/'export.plist').write_bytes(plistlib.dumps({'method':'app-store-connect','testFlightInternalTestingOnly':internal}))
                 result = subprocess.run([sys.executable, str(SCRIPTS/'validate-ios-distribution.py'), distribution, '256',
-                                         str(root/'App.ipa'), str(root/'export.plist'), str(root), *args], capture_output=True)
+                                         str(root/'App.ipa'), str(root/'export.plist'), str(root), *args], capture_output=True,
+                                        env={**os.environ, 'TIQ_SCHOOLS_BETA': 'true' if beta else 'false'})
                 self.assertEqual(result.returncode == 0, ok, result.stderr)
 
     def test_offline_export_rejects_beta_resources_and_entitlements(self):
