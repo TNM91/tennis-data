@@ -348,6 +348,12 @@ function login(entry:'welcome'|'account'='welcome',message='',email='') {
   details = null
   app.dataset.state=entry==='account'?'sign-in':'signed-out'
   app.innerHTML=entry==='account'?signInHtml(storageUnavailable,message,email):welcomeHtml(storageUnavailable)
+  if(typeof TIQ_SCHOOLS_BETA!=='undefined'&&TIQ_SCHOOLS_BETA){
+    const schools=app.querySelector<HTMLButtonElement>('#welcome-schools')
+    if(schools)schools.onclick=()=>{
+      if(!session&&visit===revision&&schools.isConnected)openSchoolWorkspace(schools,true)
+    }
+  }
   const biometricHost=app.querySelector<HTMLElement>('.biometric-login')
   if(biometricHost)biometricLogin=mountBiometricSignIn(biometricHost,client,()=>visit===revision&&!session)
   app.querySelector('#browse-public')?.addEventListener('click',openGuest)

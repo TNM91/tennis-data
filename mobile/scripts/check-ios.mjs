@@ -70,6 +70,13 @@ if(firstParty){
   const scope = await read('App/public/release-scope.json').catch(error=>{if(error.code!=='ENOENT')throw error;return null})
   if(fullApp){
     assert.deepEqual(JSON.parse(scope),{profile:'first-party-full',version:1})
+    const beta=process.env.TIQ_SCHOOLS_BETA==='true'
+    const distribution=process.env.TIQ_IOS_DISTRIBUTION
+    const school=await read('App/public/schools.html').catch(error=>{if(error.code!=='ENOENT')throw error;return null})
+    assert.ok(!beta||distribution==='app-store','Wrong Schools beta channel')
+    assert.equal(app.includes('Try Schools demo'),beta,'Unexpected Schools guest entry')
+    assert.equal(!!school,beta||distribution==='internal','Unexpected Schools resources')
+    if(school)assert.equal(school,await readFile(new URL('bundled/schools.html',root),'utf8'))
     for(const file of ['app.js','release-scope.json'])assert.equal(await read('App/public/'+file),await readFile(new URL('bundled/'+file,root),'utf8'))
     for(const route of ['competitions','tournaments','team-rooms','team-invites','calendar','updates','setup'])assert.ok(app.includes('/api/mobile/first-party/'+route),'Missing scoped '+route+' route')
   }else assert.equal(scope,null,'A first-party bundle must use its dedicated signing profile')

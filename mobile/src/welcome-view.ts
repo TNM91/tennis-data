@@ -5,6 +5,7 @@ import {html} from './match-details'
 
 const storageNotice='<p role="alert">Secure sign-in storage is unavailable. Close the app and try again. You can still explore public tennis.</p>'
 const biometricEntry='<div class="biometric-login"></div>'
+declare global {const TIQ_SCHOOLS_BETA:boolean}
 
 export function welcomeHtml(storageUnavailable:boolean){
  return `<div class="native-welcome">
@@ -14,6 +15,11 @@ export function welcomeHtml(storageUnavailable:boolean){
    <p>Track your game. Find your next match.</p>
   </div>
   <div class="native-entry-list">
+   ${typeof TIQ_SCHOOLS_BETA!=='undefined'&&TIQ_SCHOOLS_BETA?`<button type="button" class="secondary app-tool native-entry-featured" id="welcome-schools" aria-haspopup="dialog">
+    <span class="app-tool-icon" aria-hidden="true">${websiteUi.icons.coach}</span>
+    <span class="app-tool-copy"><strong>Try Schools demo</strong><span>Fictional team · No sign-in needed</span></span>
+    <span aria-hidden="true">›</span>
+   </button>`:''}
    <button type="button" class="secondary app-tool native-entry-featured" id="browse-public" aria-labelledby="welcome-explore-title" aria-describedby="welcome-explore-detail">
     <span class="app-tool-icon" aria-hidden="true">${websiteUi.icons.explore}</span>
     <span class="app-tool-copy"><strong id="welcome-explore-title">Explore without signing in</strong><span id="welcome-explore-detail">Players, teams, leagues and TIQ rankings</span></span>

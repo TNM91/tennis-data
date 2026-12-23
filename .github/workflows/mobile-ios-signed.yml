@@ -25,6 +25,10 @@ on:
         type: choice
         default: standard
         options: [standard, first-party, first-party-full]
+      schools_beta:
+        description: Schools external TestFlight pilot only (first-party-full, app-store export)
+        type: boolean
+        default: false
       check_testflight:
         description: Check App Store Connect for a build that was already uploaded
         type: boolean
@@ -58,10 +62,16 @@ jobs:
     env:
       DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
       TIQ_IOS_DISTRIBUTION: ${{ inputs.distribution }}
+      TIQ_SCHOOLS_BETA: ${{ inputs.schools_beta && 'true' || 'false' }}
       TIQ_IOS_PROFILE: ${{ inputs.profile }}
       TIQ_IOS_PROJECT: ${{ inputs.profile == 'first-party' && 'mobile/ios-first-party/App/App.xcodeproj' || 'mobile/ios/App/App.xcodeproj' }}
       TIQ_BUILD_NUMBER: ${{ inputs.build_number }}
     steps:
+      - name: Validate Schools beta scope
+        if: inputs.schools_beta
+        run: |
+          test "$TIQ_IOS_PROFILE:$TIQ_IOS_DISTRIBUTION" = first-party-full:app-store
+          echo "Schools external beta only. Do not select this build for public release." >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/checkout@v7
         with:
           persist-credentials: false

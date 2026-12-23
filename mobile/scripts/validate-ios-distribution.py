@@ -1,5 +1,6 @@
 """Verify the signed IPA matches the intended store channel and checked bundle."""
 import json
+import os
 import pathlib
 import plistlib
 import sys
@@ -56,6 +57,13 @@ with zipfile.ZipFile(ipa_path) as ipa:
         else:
             assert scope not in ipa.namelist(), 'The standard IPA contains a first-party scope marker'
     practice = b'data-desk-practice' in ipa.read(app + 'public/app.js')
+    schools_beta = os.environ.get('TIQ_SCHOOLS_BETA') == 'true'
+    assert not schools_beta or (full_app and distribution == 'app-store'), 'Wrong Schools beta channel'
+    schools = full_app and (distribution == 'internal' or schools_beta)
+    assert (app + 'public/schools.html' in ipa.namelist()) == schools, 'Wrong Schools resources'
+    assert (b'Try Schools demo' in ipa.read(app + 'public/app.js')) == schools_beta, 'Wrong Schools guest entry'
+    if schools:
+        assets += ('schools.html',)
     assert not practice or (full_app and distribution == 'internal'), 'Tournament practice is limited to internal first-party builds'
     for path in assets:
         assert ipa.read(app + 'public/' + path) == (bundle / path).read_bytes(), f'Mismatched bundled file: {path}'

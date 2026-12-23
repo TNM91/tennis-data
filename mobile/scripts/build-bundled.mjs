@@ -11,9 +11,9 @@ import {nativeMembershipAdapter} from './native-membership-adapter.mjs'
 import {nativeCompetitionPublishAdapter} from './native-competition-publish-adapter.mjs'
 
 const root = new URL('../', import.meta.url)
-const {preview,fullApp,firstParty,tournamentPractice,android,distribution,capacitorConfig} = nativeBundleTarget(process.argv.slice(2))
+const {preview,fullApp,firstParty,tournamentPractice,android,distribution,schoolsBeta,capacitorConfig} = nativeBundleTarget(process.argv.slice(2))
 const schoolsPilot = process.argv.includes('--schools-pilot')
-const schoolsDemo = fullApp && !android && distribution === 'internal'
+const schoolsDemo = schoolsBeta || (fullApp && !android && distribution === 'internal')
 if (schoolsPilot && !preview) throw Error('Schools requires --first-party-preview')
 const output = new URL(schoolsPilot ? '../.next/mobile-schools-preview/' : preview ? '../.next/mobile-first-party-preview/' : 'bundled/', root)
 const result = await build({
@@ -21,7 +21,7 @@ const result = await build({
   outfile: fileURLToPath(new URL('app.js', output)),
   loader:{'.module.css':'local-css'}, jsx:'automatic',
   bundle: true, platform: 'browser', format: 'esm', target: 'es2022', minify: true,
-  define:{TIQ_SCHOOLS_PILOT:String(schoolsPilot||schoolsDemo),TIQ_SCHOOLS_DEMO:String(schoolsDemo),TIQ_FIRST_PARTY_BUILD:String(firstParty),TIQ_TOURNAMENT_PRACTICE:String(tournamentPractice)},
+  define:{TIQ_SCHOOLS_PILOT:String(schoolsPilot||schoolsDemo),TIQ_SCHOOLS_DEMO:String(schoolsDemo),TIQ_SCHOOLS_BETA:String(schoolsBeta),TIQ_FIRST_PARTY_BUILD:String(firstParty),TIQ_TOURNAMENT_PRACTICE:String(tournamentPractice)},
   metafile:firstParty,
   write:!firstParty,
   plugins:[nativeMembershipAdapter(android),nativeCompetitionPublishAdapter(android),nativeWebsiteAdapters()],
