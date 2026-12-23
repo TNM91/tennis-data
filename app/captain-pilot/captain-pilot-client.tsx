@@ -258,10 +258,10 @@ function CaptainPilotContent({ renewalDateLabel }: CaptainPilotPageProps) {
       <div className={styles.page}>
         <section className={styles.hero} aria-labelledby="captain-pilot-title">
           <Image
-            src="/brand/web/header-logo-transparent.png?v=20261024-approved-v1"
+            src="/brand/web/header-logo-transparent.png?v=20261222-b2-v3"
             alt="TenAceIQ"
-            width={2109}
-            height={461}
+            width={2400}
+            height={450}
             priority
             className={styles.logo}
           />

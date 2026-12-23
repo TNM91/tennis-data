@@ -12,8 +12,8 @@ self.addEventListener('push', (event) => {
   const tag = typeof payload.tag === 'string' ? payload.tag : 'tenaceiq-team-room'
   event.waitUntil(self.registration.showNotification(title, {
     body,
-    icon: '/brand/icons/pwa-192.png?v=20261024-approved-v1',
-    badge: '/brand/icons/pwa-192.png?v=20261024-approved-v1',
+    icon: '/brand/icons/pwa-192.png?v=20261222-b2-v3',
+    badge: '/brand/icons/pwa-192.png?v=20261222-b2-v3',
     tag,
     data: { href },
   }))

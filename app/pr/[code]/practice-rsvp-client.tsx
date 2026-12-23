@@ -135,7 +135,7 @@ export default function PracticeRsvpClient({ token }: { token: string }) {
   return (
     <main className={styles.page}>
       <header className={styles.brandBar}>
-        <Image src="/brand/web/header-logo-transparent.png?v=20261024-approved-v1" alt="TenAceIQ" width={2109} height={461} priority />
+        <Image src="/brand/web/header-logo-transparent.png?v=20261222-b2-v3" alt="TenAceIQ" width={2400} height={450} priority />
         <span>Practice RSVP</span>
       </header>
 

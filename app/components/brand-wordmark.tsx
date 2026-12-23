@@ -19,34 +19,34 @@ type BrandAsset = {
 
 const BRAND_ASSETS = {
   header: {
-    src: '/brand/web/header-logo-transparent.png?v=20261024-approved-v1',
-    width: 2109,
-    height: 461,
+    src: '/brand/web/header-logo-transparent.png?v=20261222-b2-v3',
+    width: 2400,
+    height: 450,
   },
   headerOnLight: {
-    src: '/brand/web/header-logo-light-bg.png?v=20261024-approved-v1',
-    width: 2158,
-    height: 483,
+    src: '/brand/web/header-logo-light-bg.png?v=20261222-b2-v3',
+    width: 2400,
+    height: 450,
   },
   compact: {
-    src: '/brand/approved/TiQ_White_Transparent_Refined.png?v=20261024-approved-v1',
-    width: 1774,
-    height: 887,
+    src: '/brand/web/home-watermark.png?v=20261222-b2-v3',
+    width: 2400,
+    height: 1710,
   },
   compactOnLight: {
-    src: '/brand/approved/TiQ_Navy_Transparent_Corrected.png?v=20261024-approved-v1',
-    width: 1774,
-    height: 887,
+    src: '/brand/web/header-iq-light-bg.png?v=20261222-b2-v3',
+    width: 2400,
+    height: 1710,
   },
   footer: {
-    src: '/brand/web/footer-logo-dark-bg.png?v=20261024-approved-v1',
-    width: 2109,
-    height: 461,
+    src: '/brand/web/footer-logo-dark-bg.png?v=20261222-b2-v3',
+    width: 2400,
+    height: 450,
   },
   footerOnLight: {
-    src: '/brand/web/footer-logo-light-bg.png?v=20261024-approved-v1',
-    width: 2158,
-    height: 483,
+    src: '/brand/web/footer-logo-light-bg.png?v=20261222-b2-v3',
+    width: 2400,
+    height: 450,
   },
 } satisfies Record<string, BrandAsset>
 

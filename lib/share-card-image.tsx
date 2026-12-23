@@ -16,7 +16,7 @@ export function renderTiqShareCard(input: {
     <div style={{ width: '100%', height: '100%', display: 'flex', padding: 56, background: 'linear-gradient(135deg,#06172f 0%,#0b2346 58%,#0d4852 100%)', color: '#fff', fontFamily: 'sans-serif' }}>
       <div style={{ width: '66%', display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={shareCardLogo} alt="TenAceIQ" width={260} height={73.125} style={{ objectFit: 'contain' }} />
+        <img src={shareCardLogo} alt="TenAceIQ" width={260} height={48.75} style={{ objectFit: 'contain' }} />
         <div style={{ display: 'flex', flexDirection: 'column' }}>
           <div style={{ display: 'flex', marginBottom: 16, color: '#9be11d', fontSize: 31, fontWeight: 900 }}>{getTiqShareCardLabel(input.kind)}</div>
           <div style={{ display: 'flex', fontSize: input.title.length > 34 ? 58 : 72, lineHeight: .98, fontWeight: 950 }}>{input.title}</div>
