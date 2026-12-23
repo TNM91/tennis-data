@@ -1,11 +1,17 @@
 import {practiceRecap} from './practice-recap.js'
+import {comparePlans,blockLabel} from './practice-schedule.js'
+import {accountForPlay} from './practice-schedule.mjs'
+import {recordPractice,removePractice,practiceParticipants} from './court-time.mjs'
+import {stationView} from './staff-courts.js'
+import {tryoutRoom} from './tryout-room.js'
+import {rotationNeeds} from './practice-auto.mjs'
 import {coachingReport} from './coaching-report.js'
 import {mountMatchDay,currentLines} from './dual-day.js'
 import {playingPanel,seasonRows} from './match-tools.js'
 import {openDevelopment} from './player-development.js'
 import {goalFor} from './player-insights.mjs'
 import {openTeamDevelopment} from './team-development.js'
-import {evaluatePlayer,playerButton,coachNotes,coachHistory,beginNextPractice,finishPractice} from './courtside.js'
+import {evaluatePlayer,playerButton,playerSessions,coachNotes,coachHistory,beginNextPractice,finishPractice} from './courtside.js'
 import {practiceSummary,practiceTrends} from './practice-summary.mjs'
 import {lineupPreview,vacancies,teamRecap,lineupCount,releasePicks,lineupSettings,savedSheets,lineupReadiness} from './squad-board.js'
 import {rosterManager,squadsFor,squadLabels} from './program-shell.js'
@@ -75,7 +81,7 @@ function practiceBuilder(d,refresh,group,autoMode=false){
  dialog.setAttribute('aria-label','Practice builder')
  document.body.append(dialog)
  const header='<header><small>'+(saved?.target?.coveragePlan?squadLabels[saved.target.side]+' · Practice':saved?.target?.focus?'Match follow-up':'Varsity + JV · Practice')+'</small>'+btn('close','Close')+'</header>'
- let round=0,timer
+ let round=0,timer,displayRounds
  const elapsed=()=>session.elapsed+(session.start===null?0:Math.max(0,Date.now()-session.start))
  function pause(){
   if(session){session.elapsed=elapsed();session.start=null}
@@ -84,19 +90,22 @@ function practiceBuilder(d,refresh,group,autoMode=false){
  function edit(){
   pause()
   const target=saved?.target
+  const sc=saved?.schedule
+  const block=sc?.blocks[sc.index]
   const checkInGroups=squadsFor(d,team.slice(d.roster.length)).map((roster,i)=>{
    if(!target?.coveragePlan)return roster
    return i===target.side?roster.filter(m=>target.players.some(p=>p.id===m.id)):[]
   })
-  const auto=(autoMode||saved?.theme)&&!session&&!draft&&!target
+  const auto=(autoMode||saved?.theme)&&!session&&!draft&&!target&&!sc
   if((auto||saved?.theme)&&!target)checkInGroups.push(people.slice(team.length))
+  if(block)checkInGroups.splice(0,checkInGroups.length,people.filter(p=>block.ids.includes(p.id)))
   dialog.innerHTML=header+(auto?autoControls(checkInGroups[0].length+checkInGroups[1].length,saved?.minutes??90,saved?.theme):'<h2>Who’s here?</h2>'+(target?.focus?'<p>'+esc(target.drill.title)+' · '+esc(target.focus.map(p=>p.display).join(', '))+'</p>':
-   target?'<p>'+esc(target.skill)+' · '+esc(target.players.map(m=>m.display).join(', '))+'</p>':'<p>Plan a combined practice. Changes stay in this demo and leave RSVPs alone.</p>')+
-   (session?'<p>Timer paused. Rebalancing keeps elapsed time and recalculates the current rotation.</p>':pick('minutes','Minutes',[60,75,90,120],saved?.minutes??90)))+
+   target?'<p>'+esc(target.skill)+' · '+esc(target.players.map(m=>m.display).join(', '))+'</p>':block?'<p>'+blockLabel(block)+' · Changes apply to this session.</p>':'<p>Plan a combined practice. Changes stay in this demo and leave RSVPs alone.</p>')+
+   (session?'<p>Timer paused. Rebalancing keeps elapsed time and recalculates the current rotation.</p>':block?'':pick('minutes','Minutes',[60,75,90,120],saved?.minutes??90)))+
    '<fieldset class="openCourts"><legend>Open courts</legend>'+(target?.coveragePlan?target.open:courtNumbers).map(n=>'<label><input name="openCourt" type="checkbox" value="'+n+'" '+((saved?saved.open.includes(n):n<=(d.profile.practiceCourts??6))?'checked':'')+'>'+n+'</label>').join('')+'</fieldset>'+
-   (target?.focus||target?.coveragePlan?'':'<div class="planSettings">'+btn('all','All '+team.length)+btn('short',team.length===24?'19 arrived':'Five absent')+'</div>')+
+   (target?.focus||target?.coveragePlan||block?'':'<div class="planSettings">'+btn('all','All '+team.length)+btn('short',team.length===24?'19 arrived':'Five absent')+'</div>')+
    '<output aria-live="polite"></output>'+btn('build',saved?'Rebalance courts':'Build rotations')+(incomplete()?btn('discard','Discard draft'):saved?btn('back','Discard changes'):'')+
-   checkInGroups.map((group,i)=>!group.length?'':'<details'+((target?.coveragePlan||target?.focus)&&i===target.side?' open':'')+'><summary>'+(squadLabels[i]??'Additional demo players')+' check-in</summary>'+group.map(m=>
+   checkInGroups.map((group,i)=>!group.length?'':'<details'+((target?.coveragePlan||target?.focus)&&i===target.side?' open':'')+'><summary>'+(block?block.name:squadLabels[i]??'Additional demo players')+' check-in</summary>'+group.map(m=>
    '<label class="check"><input type="checkbox" value="'+esc(m.id)+'" '+((saved?saved.ids.includes(m.id):i<2)?'checked':'')+'>'+esc(m.display)+
     (target?.focus?.some(p=>p.id===m.id)?'<small>Goal</small>':'')+'</label>').join('')+'</details>').join('')
   if(auto){
@@ -107,6 +116,7 @@ function practiceBuilder(d,refresh,group,autoMode=false){
    dialog.append(customize)
    const scale=dialog.querySelector('.largePractice')
    dialog.querySelector('[data-board=build]').after(scale)
+   dialog.querySelector('[data-board=build]').insertAdjacentHTML('beforebegin',btn('compare','Compare practice schedules ›'))
    const search=document.createElement('input')
    search.type='search'
    search.placeholder='Find a player'
@@ -136,7 +146,7 @@ function practiceBuilder(d,refresh,group,autoMode=false){
  const checked=selector=>[...dialog.querySelectorAll(selector+':checked')].map(el=>el.value)
  function settings(){
   const open=checked('[name=openCourt]').map(Number)
-  return {ids:checked('.check input'),open,courts:open.length,minutes:session?saved.minutes:+dialog.querySelector('[name=minutes]').value}
+  return {ids:checked('.check input'),open,courts:open.length,minutes:session||saved?.schedule?saved.minutes:+dialog.querySelector('[name=minutes]').value}
  }
  const plan=s=>makeRotation(people.filter(m=>s.ids.includes(m.id)),s.courts,s.minutes)
  function preview(){
@@ -153,13 +163,41 @@ function practiceBuilder(d,refresh,group,autoMode=false){
   const noFocus=draft&&saved?.target?.focus&&!saved.target.focus.some(p=>s.ids.includes(p.id))
   if(noFocus)dialog.querySelector('output').textContent='Keep at least one player with this match goal.'
   dialog.querySelector('[data-board=build]').disabled=!stations.length||short||!!noFocus
+  const comparison=dialog.querySelector('[data-board=compare]')
+  if(comparison)comparison.disabled=!stations.length
+ }
+ function openPracticeBlock(base,schedule){
+  const block=schedule.blocks[schedule.index]
+  const ids=block.present??block.ids
+  const subset=people.filter(p=>ids.includes(p.id))
+  const needs=rotationNeeds(d,subset,p=>playerSessions(d,p.id),base.theme)
+  schedule.open??=base.open.slice(0,schedule.courts)
+  const open=block.open??schedule.open
+  block.owners??=new Map()
+  block.drills??=new Map()
+  saved={...base,ids,schedule,needs,open,courts:open.length,owners:block.owners,drillOverrides:block.drills}
+  session=null
+  round=0
+  refresh()
+  show()
+ }
+ function nextBlock(){
+  const sc=saved.schedule
+  const index=sc?.index+1
+  if(!sc?.blocks[index])return ''
+  return btn('nextBlock','Next · '+blockLabel(sc.blocks[index]))
+ }
+ function logMinutes(){
+  accountForPlay(session.ledger,session.rounds,session.elapsed)
  }
  function finish(){
   pause()
   session.elapsed=Math.min(session.elapsed,saved.minutes*60000)
   session.finished=true
+  logMinutes()
+  recordPractice(session.ledger.key,session.ledger,session.seen)
   finishPractice(session.seen)
-  dialog.innerHTML=header+practiceRecap(d,people,session,saved.ids)+(previous?.html??'')+
+  dialog.innerHTML=header+nextBlock()+practiceRecap(d,people,session,saved.ids)+(previous?.html??'')+
    '<details><summary>Session options</summary><p>Restart with this roster, courts and feedback.</p>'+btn('reset','Reset timer')+'</details>'
   dialog.scrollTop=0
   refresh()
@@ -173,6 +211,12 @@ function practiceBuilder(d,refresh,group,autoMode=false){
   const summary=saved.needs??(saved.target?{target:true,priorities:[{station:saved.target.station,players:(focus??people).filter(p=>saved.ids.includes(p.id))}],assignments:[]}:previous&&practiceSummary(people,new Set(saved.ids),saved.ids,previous.notes))
   if(summary&&!saved.target&&!saved.needs)summary.assignments.push(...previous.pending.filter(r=>saved.ids.includes(r.player.id)))
   const picks=summary?applyPracticeFocus(rounds,summary,d.drills):[]
+  for(const r of rounds)for(const group of r.stations){
+   const override=saved.drillOverrides?.get(r.start+'-'+group.court)
+   if(override&&group.court)group.drill=override
+  }
+  displayRounds=rounds
+  if(session)session.rounds=rounds
   const intro=draft?(focus?matchDraft(saved.target,people.filter(p=>saved.ids.includes(p.id))):'<section class="practiceFocus"><small>Next practice · Draft</small>'+
    (saved.target?.coveragePlan?'<p><b>'+esc(saved.target.skill)+'</b></p>':'')+
    (picks.length?picks.map(({drill,reason,names})=>'<p><b>'+esc(drill.title)+'</b><br>'+reason+' · '+esc([...names.values()].join(', '))+'</p>').join(''):
@@ -186,9 +230,11 @@ function practiceBuilder(d,refresh,group,autoMode=false){
    btn('start','Start practice · 10 min warm-up')
   const clock=minute=>Math.floor(minute/60)+':'+String(minute%60).padStart(2,'0')
   dialog.innerHTML=header+'<h2>'+saved.ids.length+' players · '+saved.minutes+' min</h2>'+
+   (saved.schedule?'<div class="blockCard"><small>Session '+(saved.schedule.index+1)+' of '+saved.schedule.blocks.length+'</small><b>'+blockLabel(saved.schedule.blocks[saved.schedule.index])+'</b>'+
+    (!phase&&saved.schedule.blocks.length>1?'<div class="campGrid">'+saved.schedule.blocks.map((b,i)=>'<button type="button" data-session="'+i+'" aria-pressed="'+(saved.schedule.index===i)+'">'+esc(b.name)+'</button>').join('')+'</div>':'')+'</div>':'')+
    intro+controls+(draft?btn('discard',draft.session?'Return to recap & discard draft':'Discard draft'):'')+(phase?'':'<p>Preview rotations · Ends with a 5 min cool-down</p>'+
    '<div class="roundStrip">'+btn('prev','‹')+'<div aria-live="polite"><small>Round '+(round+1)+' of '+rounds.length+'</small><b>'+clock(current.start)+' – '+clock(current.start+current.minutes)+'</b></div>'+btn('next','›')+'</div>')+
-   waveList(rounds,current)+(draft?'':btn('edit','Adjust attendance or courts'))+(phase&&!running?btn('finish','Finish & view recap'):'')+
+   waveList(rounds,current)+(draft?'':(current?btn('staff','Court staff & drills ›'):'')+btn('edit','Adjust attendance or courts'))+(phase&&!running?btn('finish','Finish & view recap'):'')+
    (current&&!draft?'<p class="evaluationHint" role="status">Tap a player for feedback, a drill or an award.</p>':'')+
    (current?.stations??[]).filter(g=>!current.wave||g.court).map((g,i)=>{
     const drill=d.drills.find(x=>x.id===g.drill)
@@ -235,6 +281,23 @@ function practiceBuilder(d,refresh,group,autoMode=false){
    return
   }
   const action=e.target.closest('button')?.dataset.board
+  const block=e.target.closest('[data-session]')?.dataset.session
+  if(block!=null&&saved?.schedule&&!session)return openPracticeBlock(saved,{...saved.schedule,index:+block})
+  if(action==='compare'){
+   const s=settings()
+   const theme=dialog.querySelector('[name=practiceTheme]').value
+   return comparePlans(d,s,people.filter(p=>s.ids.includes(p.id)),sc=>openPracticeBlock({...s,theme},sc))
+  }
+  if(action==='nextBlock'&&session?.finished){
+   beginNextPractice(session.seen)
+   return openPracticeBlock(saved,{...saved.schedule,index:saved.schedule.index+1})
+  }
+  if(action==='staff'){
+   pause()
+   const index=session?practicePhase(displayRounds,elapsed()).index:round
+   if(session)show()
+   return stationView(d,saved,displayRounds[index],show)
+  }
   if(action==='close'){pause();dialog.close();return}
   const award=e.target.closest('[data-medalist]')?.dataset
   const result=award?.medalist??e.target.closest('[data-goal-result]')?.dataset.goalResult
@@ -253,7 +316,7 @@ function practiceBuilder(d,refresh,group,autoMode=false){
     notes,pending:practiceTrends(coachHistory(d),notes).pending,
     html:'<details class="previousRecap"><summary>Previous practice recap</summary>'+practiceRecap(d,people,session,saved.ids,true)+'</details>'
    }
-   saved={...saved,target:null,needs:null,ids:[...session.seen]}
+   saved={...saved,target:null,needs:null,schedule:null,owners:null,ids:[...session.seen]}
    session=null
    round=0
    refresh()
@@ -273,7 +336,7 @@ function practiceBuilder(d,refresh,group,autoMode=false){
   }
   if(action==='start'){
    if(draft){if(draft.session)beginNextPractice(draft.session.seen);draft=null}
-   session={elapsed:0,start:Date.now(),seen:new Set(saved.ids)}
+   session={elapsed:0,start:Date.now(),seen:new Set(saved.ids),rounds:displayRounds,ledger:{key:Symbol(),through:0,totals:new Map()}}
    refresh()
    show()
   }
@@ -283,15 +346,26 @@ function practiceBuilder(d,refresh,group,autoMode=false){
    else pause()
    show()
   }
-  if(action==='reset'){pause();finishPractice(null);session=null;round=0;refresh();show()}
+  if(action==='reset'){pause();removePractice(session.ledger.key);finishPractice(null);session=null;round=0;refresh();show()}
   if(action==='all'||action==='short'){
    dialog.querySelectorAll('.check input').forEach((el,i)=>{el.checked=i<team.length&&(action==='all'||![1,6,10,14,20].includes(i))})
    preview()
   }
   if(action==='build'){
    const s=settings()
+   if(session)logMinutes()
+   const sc=saved?.schedule
+   if(sc){
+    const block=sc.blocks[sc.index]
+    block.present=s.ids
+    block.open=s.open
+    block.owners=new Map()
+    block.drills=new Map()
+    if(!session)return openPracticeBlock(saved,sc)
+   }
    saved=dialog.querySelector('.autoInputs')?autoSettings(d,dialog,s,people.filter(p=>s.ids.includes(p.id))):
     {...s,target:saved?.target,theme:saved?.theme,needs:saved?.needs&&{...saved.needs,priorities:saved.needs.priorities.map(p=>({...p,players:p.players.filter(m=>s.ids.includes(m.id))})).filter(p=>p.players.length||!p.weight)}}
+   if(sc)saved.schedule=sc
    if(session)for(const id of saved.ids)session.seen.add(id)
    round=0
    refresh()
@@ -313,7 +387,7 @@ function practiceBuilder(d,refresh,group,autoMode=false){
   dialog.innerHTML=header+'<h2>Match goals changed</h2><p>'+esc(changed.map(p=>p.display).join(', '))+
    ' · '+esc(saved.target.drill.title)+'</p><p>Review the latest goals before planning this group again.</p>'+
    btn('reviewGoals','Discard draft & review goals')
- }else if(saved&&!incomplete()&&(!autoMode||draft||session||saved.target))show()
+ }else if(saved&&!incomplete()&&(!autoMode||draft||session||saved.target||saved.schedule))show()
  else edit()
  dialog.showModal()
 }
@@ -348,6 +422,8 @@ export function coachPriorities(d,original,refreshResults,plan,program){
  // The varsity projection can be final while JV is still playing the same dual.
  const fixture=live&&original.events.find(e=>e.id===live.id)
  coachHome(d,section,fixture,pending,away)
+ section.querySelector('.coachQuick').insertAdjacentHTML('afterend','<div class="campGrid coachExtras">'+
+  '<button type="button" data-board="trial">Tryout Day ›</button><button type="button" data-board="minutes">Court time ›</button></div>')
  const refreshWeek=coachWeek(d,section,()=>({
   practice:saved,goal:goalFor(d,program.athleteId),
   rules:away&&lineupSettings(away)[0],vacant:away&&vacancies(away),
@@ -399,7 +475,14 @@ export function coachPriorities(d,original,refreshResults,plan,program){
   if(key==='followUps')openFollowUps(d,reserves,refreshAgenda)
   if(key==='overview')programOverview(d,reserves,refresh,blocked,group=>practiceBuilder(d,refresh,group))
   if(key==='roster')rosterManager(d,reserves,releasePicks,refresh)
-  if(key==='reps')playingPanel(d,seasonRows(d,squadsFor(d,reserves),currentLines(live)),away?()=>lineupPreview(d,away,refresh,reserves):null)
+  if(key==='trial')tryoutRoom(d,reserves,releasePicks,refresh)
+  if(key==='reps'||key==='minutes'){
+   const groups=squadsFor(d,reserves)
+   const attendees=practiceParticipants()
+   const extras=combinedRoster(d,maxPlayers).slice(d.roster.length+reserves.length).filter(p=>attendees.has(p.id))
+   if(extras.length)groups.push(extras)
+   playingPanel(d,seasonRows(d,groups,currentLines(live)),away?()=>lineupPreview(d,away,refresh,reserves):null)
+  }
   if(key==='season')seasonSetup(d,reserves,away,program.identity)
   if(key==='week')draftDay(e.target.closest('button').dataset.date)
   if(key==='news')familyPreview(d,program.share)

@@ -1,5 +1,6 @@
 import {esc,drillGuide} from './ui.js'
 import {playerSessions,ratingName,goalReadout} from './courtside.js'
+import {passport} from './player-passport.js'
 import {practiceTrends} from './practice-summary.mjs'
 import {changeGoal,targets,playerInsights,goalFor} from './player-insights.mjs'
 import {formStrip,honors} from './celebration.js'
@@ -95,6 +96,14 @@ export function openDevelopment(d,id,people=d.roster,onClose,medal,initial='over
  const report=dialog.querySelector('.growthReport')
  report.onclick=e=>{if(e.target.closest('[data-report-goal]'))viewGoal()}
  const tabs=dialog.querySelector('.profileSwitch')
+ if(coach){
+  const launch=document.createElement('button')
+  launch.className='passportLink'
+  launch.type='button'
+  launch.textContent='Player passport ›'
+  launch.onclick=()=>passport(view,roster.find(m=>m.id===active),()=>viewGoal())
+  tabs.before(launch)
+ }
  const changeView=next=>{
   mode=next
   dialog.classList.toggle('historyOpen',mode!=='overview')

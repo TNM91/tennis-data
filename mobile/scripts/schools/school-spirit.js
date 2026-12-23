@@ -2,6 +2,7 @@ import {esc,banner,readSchoolLogo,schoolTime} from './ui.js'
 import {coachOnly,panel,select,action} from './program-shell.js'
 import {scheduleTypes,scheduleChange,departureChange,venues} from './schedule-change.mjs'
 import {travelClock} from './personal-week.mjs'
+import {editPhoto,showPhoto} from './school-photo.js'
 
 const colors=['Royal','Pine','Crimson','Violet','Gold']
 export function teamIdentity(d){
@@ -9,6 +10,7 @@ export function teamIdentity(d){
  if(colors.includes(d.profile.palette))document.body.classList.add(d.profile.palette)
  const banner=document.querySelector('#schoolBanner')
  banner.classList.add('schoolHero')
+ showPhoto(banner,d.profile)
  if(coachOnly(d)){
   const edit=document.createElement('button')
   edit.type='button'
@@ -44,7 +46,7 @@ export function identity(d,apply,step){
   '<label>School logo · PNG or JPEG up to 2 MB<input type="file" accept="image/png,image/jpeg"></label>'+
   '<p>Choose an authorized emblem without faces or student details. The image stays on this device until the demo reloads.</p>'+
   '<div hidden><label class="check"><input type="checkbox">I have permission to use this logo.</label></div>'+
-  '<output aria-live="polite"></output>'+action('clear','Use initials')+action('apply','Apply to team & awards')
+  '<output aria-live="polite"></output>'+action('clear','Use initials')+action('cover','Add home court photo')+action('apply','Apply to team & awards')
  const find=s=>host.querySelector(s)
  const photo=find('[type=file]'),consent=find('[type=checkbox]'),save=find('[data-program=apply]')
  const profile={...d.profile,custom:true},crest=find('.crestPreview')
@@ -55,6 +57,8 @@ export function identity(d,apply,step){
   profile.crest=find('[name=crest]').value
   for(const b of host.querySelectorAll('[data-color]'))b.setAttribute('aria-pressed',String(profile.palette===b.dataset.color))
   banner(crest,d,profile,true)
+  showPhoto(crest,profile)
+  find('[data-program=cover]').textContent=profile.cover?'Change home court photo':'Add home court photo'
   consent.parentElement.parentElement.hidden=!photo.files.length
   find('[data-program=clear]').hidden=!profile.logo&&!photo.files.length
   save.disabled=loading||!!photo.files.length&&!consent.checked
@@ -87,6 +91,7 @@ export function identity(d,apply,step){
  host.onclick=e=>{
   const b=e.target.closest('button')
   if(!b)return
+  if(b.dataset.program==='cover')return editPhoto(profile,draw)
   if(b.dataset.color)profile.palette=b.dataset.color
   if(b.dataset.program==='clear'){
    photo.value=''

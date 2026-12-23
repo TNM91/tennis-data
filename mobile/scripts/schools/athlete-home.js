@@ -6,6 +6,7 @@ import {playerInsights} from './player-insights.mjs'
 import {openDevelopment} from './player-development.js'
 import {conferenceState} from './player-conference.mjs'
 import {ownCourts} from './dual-day.js'
+import {passport} from './player-passport.js'
 
 export function playerHome(d){
  if(!['athlete','guardian'].includes(d.me.role))return
@@ -49,6 +50,7 @@ export function playerHome(d){
   const detail=progress?progress.label+' · '+progress.summary:current?cue:gain?
    'Up from '+gain.levels[gain.prev].toLowerCase():!same?cue:''
   home.innerHTML=(courts.length?'<p class="courtRibbon">'+esc(courts.join(' · '))+'</p>':'')+
+   '<button type="button" class="passportLaunch" data-player-home="passport"><small>'+esc(d.season)+'</small><b>My development passport ›</b><span>Goals, drills & honors</span></button>'+
    (prompt?'<button type="button" data-player-home="conference"><small>Midseason conference</small><b>'+prompt+'</b></button>':'')+
    '<button type="button" data-player-home="Calendar"><small>Next match</small><b>'+esc(next?.title??'Open calendar')+'</b>'+
    (next?'<span>'+esc(schoolTime(next.starts)+' · '+next.venue)+'</span>':'')+'</button>'+
@@ -64,6 +66,7 @@ export function playerHome(d){
  home.onclick=e=>{
   const key=e.target.closest('[data-player-home]')?.dataset.playerHome
   if(!key)return
+  if(key==='passport')return passport(d,d.me,()=>openDevelopment(d,id,[d.me],draw))
   if(key==='goal')return openDevelopment(d,id,[d.me],draw)
   if(key==='conference')return openDevelopment(d,id,[d.me],draw,null,'conference')
   tab(key)

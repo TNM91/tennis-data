@@ -1922,3 +1922,67 @@ button.medalRow::after{content:'›';font-size:22px;color:#b4defc}
  .coachQuick button{font-size:15px}
  .coachQuick{gap:12px}
 }
+
+/* The school palette lives on the demo shell. Keep the crest and wordmark clear. */
+.school .schoolCover{position:absolute;z-index:-2;inset:0;width:100%;height:100%;object-fit:cover}
+.school:has(.schoolCover):before{background:linear-gradient(100deg,#031126 3%,#031126db 49%,#03112666 100%),linear-gradient(25deg,var(--tone),transparent 70%)}
+.coverSample:has(img){overflow:hidden;border-radius:16px;aspect-ratio:3/1}
+.coverSample img{width:100%;height:100%;object-fit:cover}
+.campGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;align-items:end}
+.campGrid>*{min-width:0}
+.coachPriorities .coachExtras button,.practiceBoard .passportLink,.practiceBoard [data-board=staff],.practiceBoard [data-board=compare]{
+ font-size:14px;font-weight:700;line-height:1.3;color:#dcf2ff;background:linear-gradient(120deg,#102e54,#0a213b);border-color:#3e6797;border-radius:14px
+}
+.coachPriorities .coachExtras button{background:linear-gradient(120deg,#08182c,#06152dbb),var(--tone);border-color:#446791}
+.coachExtras{align-items:stretch;margin-bottom:12px}
+.academy .courtStation>div{margin-top:12px}
+.academy .courtStation select{margin-top:4px}
+.academy .courtStation label{color:#c5d8ed;font-size:14px}
+.academy .courtStation select:focus-visible{outline:2px solid #8dd6ff;outline-offset:2px}
+.practiceBoard .campHero h2{overflow-wrap:anywhere}
+.trialRow summary::-webkit-details-marker{display:none}
+.trialRow summary{list-style:none;position:relative;padding-right:20px}
+.trialRow summary:after{content:'+';position:absolute;top:0;right:0;color:#b8ed69;font-size:21px}
+.trialRow[open] summary:after{content:'−'}
+.campHero,.athleteHome .passportLaunch,.passportHonors{
+ padding:17px;border-radius:18px;overflow:hidden;border:1px solid #416798;
+ background:linear-gradient(102deg,#061730 9%,#092041db 60%,#0b275024),var(--practice-art) right center/cover no-repeat,var(--tone,#133d79)
+}
+.tryoutRoom .campHero,.athleteHome .passportLaunch{background-image:linear-gradient(110deg,#071a32 15%,#092042de 59%,#0b26502e),var(--kit-art)}
+.passport .campHero{background:linear-gradient(125deg,#0d1f3c,#091d3894),var(--tone)}
+.campHero small,.passportHonors small,.campGrid button[aria-pressed=true],.repRow .courtMins{color:#c0f66b}
+.practiceBoard .campHero h2{font-size:clamp(21px,5vw,27px);max-width:84%;line-height:1.12;letter-spacing:-.65px;margin:7px 0}
+.campHero p{max-width:84%;text-shadow:0 1px 5px #06172c}
+.programBody.academy,.scheduleOptions,.scheduleDetail,.blockCard,.trialBody,.trialList{display:grid;grid-template-columns:minmax(0,1fr);gap:11px;min-width:0}
+.blockCard,.trialRow{background:linear-gradient(120deg,#102d50,#091d35);border:1px solid #34587e;border-radius:17px;padding:13px;overflow-wrap:anywhere}
+.blockCard h3,.scheduleDetail h3,.trialRow p,.campHero p{margin:0}
+.practiceBoard .planPick{display:grid;grid-template-columns:minmax(0,1fr) auto;text-align:left;align-items:center;gap:5px 10px;padding:13px 14px;border-radius:17px;line-height:1.35}
+.planPick span span{display:block;color:#bdd2ea;font-size:13px;font-weight:500;margin-top:2px}
+.planPick strong{font-size:17px;letter-spacing:-.4px}
+.planPick small{grid-column:1/-1;letter-spacing:1px;font-size:10px}
+.practiceBoard .planPick[aria-pressed=true],.practiceBoard .campGrid button[aria-pressed=true]{border-color:#bcef68;background:linear-gradient(120deg,#1b416a,#0b2442)}
+.practiceBoard button.campGo,.scoreSkill button[aria-pressed=true]{background:linear-gradient(175deg,#d4fc91,#b3ed53);color:#07182e;border:1px solid #c0f66b}
+.practiceBoard .campGo:disabled{opacity:.52}
+.academy output:empty{display:none}
+.academy :is(select,input){font-size:16px;max-width:100%;min-width:0}
+.academy .campGrid label{font-weight:650;font-size:13px;color:#c2dbf6}
+.academy .campGrid select{padding-inline:7px;text-overflow:ellipsis;min-height:46px}
+.bib{display:flex;align-items:center;gap:12px;padding:10px 0}
+.bib strong{padding:10px;background:var(--tone);font:italic 850 21px/1 system-ui;letter-spacing:-.5px;color:white;border-radius:11px;box-shadow:inset 0 -3px var(--trim)}
+.scoreSkill{display:grid;grid-template-columns:minmax(0,1fr) repeat(4,44px);gap:4px;align-items:center}
+.scoreSkill span,.trialRow summary{font-weight:650;line-height:1.3;font-size:14px}
+.scoreSkill button{padding:4px;border-radius:12px;min-height:44px}
+.trialRow summary span,.trialRow summary b,.trialRow summary small{display:block;line-height:1.5}
+.trialRow summary b,.passportTrend span{color:var(--trim);font-size:13px}
+.comparisons>div{display:flex;gap:6px;justify-content:space-between;padding-block:6px;border-bottom:1px solid #365779}
+.comparisons b{white-space:nowrap}
+.passportTrend{border-left:3px solid var(--trim);padding-inline:10px;font-size:14px}
+.passportTrend span{display:block;font-weight:700}
+.passport .passportHonors{background-image:linear-gradient(100deg,#091d35 5%,#091d35ed 55%,#091d3566),var(--honor-art)}
+.athleteHome .passportLaunch{grid-column:1/-1}
+@media(max-width:370px){
+ .scoreSkill{grid-template-columns:repeat(4,minmax(0,1fr))}
+ .scoreSkill span{grid-column:1/-1}
+ .practiceBoard .planPick{grid-template-columns:minmax(0,1fr)}
+ .practiceBoard .campGrid button{padding-inline:5px}
+}

@@ -1,6 +1,7 @@
 import {banner,esc,schoolTime,locationLabel,signPaper} from './ui.js'
 import {action,coachOnly,numbers,panel,select,squadLabels} from './program-shell.js'
 import {playingTime,replacements} from './match-operations.mjs'
+import {opportunities} from './court-time.mjs'
 import {travelRoster,lineupTravel} from './team-travel.mjs'
 import {tripPages} from './trip-sheet.js'
 
@@ -95,16 +96,25 @@ export function seasonRows(d,groups,today=[]){
 export function playingPanel(d,rows,openLineup){
  if(!coachOnly(d))return
  const host=panel('Playing time')
- host.innerHTML='<h2>Playing time</h2>'+select('squad','Current roster',['All squads',...squadLabels],0)+'<div class="appearanceList"></div>'+
+ const stats=opportunities(rows)
+ const labels=rows.some(p=>p.side===3)?[...squadLabels,'Practice only']:squadLabels
+ const minutes=stats.reduce((total,p)=>total+p.minutes,0)
+ host.innerHTML='<div class="campHero"><small>Playing time · Season</small><h2>'+stats.filter(p=>p.minutes>0).length+' of '+stats.length+' with court time</h2><p>'+Math.round(minutes)+' player-minutes · '+stats.reduce((n,p)=>n+p.played,0)+' match appearances</p></div>'+
+  '<p>Practice time uses finished timers and court assignments in this demo. Warm-ups and off-court stations are excluded.</p>'+
+  '<div class="campGrid">'+select('squad','Current roster',['All squads',...labels],0)+select('sortTime','Fewest first',{matches:'Matches',minutes:'Court minutes'},'matches')+'</div>'+
+  '<input type="search" placeholder="Find a player" aria-label="Find playing time"><div class="appearanceList"></div>'+
   (openLineup?action('lineup','Plan next lineup'):'')
  function draw(){
   const side=+host.querySelector('select').value
-  const visible=rows.filter(p=>!side||p.side===side-1)
-  const due=visible.filter(p=>!p.played&&!p.scheduled)
-  host.querySelector('.appearanceList').innerHTML='<div class="subImpact"><small>Next opportunities</small><h3>'+due.length+' without a match</h3><p>Fewest appearances first. Each completed singles or doubles line counts once.</p></div>'+
-   visible.map(p=>'<div class="repRow"><div><b>'+esc(p.display)+'</b><span>'+squadLabels[p.side]+' · '+p.singles+' singles · '+p.doubles+' doubles</span><span>Varsity '+p.varsity+' · JV '+p.jv+(p.scheduled?' · '+p.scheduled+' pending':'')+'</span></div><strong>'+p.played+'</strong></div>').join('')
+  const term=host.querySelector('input').value.trim().toLowerCase()
+  const visible=stats.filter(p=>(!side||p.side===side-1)&&p.display.toLowerCase().includes(term))
+  if(host.querySelector('[name=sortTime]').value==='minutes')visible.sort((a,b)=>a.minutes-b.minutes)
+  const due=visible.filter(p=>p.side!==3&&!p.played&&!p.scheduled)
+  host.querySelector('.appearanceList').innerHTML=!visible.length?'<p>No players match.</p>':'<div class="subImpact"><small>Next opportunities</small><h3>'+due.length+' without a match</h3><p>Each completed singles or doubles line counts once.</p></div>'+
+   visible.map(p=>'<div class="repRow"><div><b>'+esc(p.display)+'</b><span>'+labels[p.side]+' · '+p.singles+' singles · '+p.doubles+' doubles</span><span>Varsity '+p.varsity+' · JV '+p.jv+(p.scheduled?' · '+p.scheduled+' pending':'')+'</span><span class="courtMins">'+p.minutes+' min on court · '+p.count+(p.count===1?' practice':' practices')+'</span></div><strong>'+p.played+'</strong></div>').join('')
  }
  host.onchange=draw
+ host.oninput=draw
  if(openLineup)host.querySelector('button').onclick=()=>{host.closest('dialog').close();openLineup()}
  draw()
 }
