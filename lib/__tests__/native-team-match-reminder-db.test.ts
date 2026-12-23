@@ -87,9 +87,60 @@ beforeAll(async () => {
 }, 30000)
 afterAll(async () => { await db.close() })
 
+it('isolates captain contacts from chat membership, atomically rejects conflicts and rechecks the captain',async()=>{
+  await db.exec(readFileSync('supabase/migrations/20261222000100_captain_roster.sql','utf8'))
+  const act=async (change:unknown,who=captain,team='Aces')=>(await db.query<{result:unknown}>(
+    "select captain_roster_action($1,$2,$3,'City','4.0',$4) result",[who,room,team,JSON.stringify(change)])).rows[0].result
+  const list={kind:'list'}
+  const player={player:'Jamie Lane',role:'Singles',phone:'',email:'jamie@example.org'}
+  const add={kind:'add',confirmed:true,players:[player]}
+  expect(await act(list,awaiting)).toBe(403)
+  expect(await act(list,captain,'Another')).toBe(403)
+  expect(await act({...add,confirmed:false})).toBe(400)
+  expect(await act({...add,players:[{...player,player:'Player 1'}]})).toBe(409)
+  const before=await act(list) as {joined:string[]}
+  expect(before.joined).toContain('Player 1')
+  expect(before.joined).not.toContain('Player 7')
+  expect(await db.query("select has_function_privilege('authenticated','public.captain_roster_action(uuid,uuid,text,text,text,jsonb)','execute') as allowed")).toMatchObject({rows:[{allowed:false}]})
+  const saved=await act(add) as {contacts:{id:string}[]}
+  expect(saved).toMatchObject({contacts:[player],joined:before.joined})
+  expect(await act({...add,players:[{...player,player:'New player',email:''},{...player,player:'JAMIE  lane',email:''}]})).toBe(409)
+  expect(await act({...add,players:[{...player,player:'Another',email:'JAMIE@example.org'}]})).toBe(409)
+  expect(await act(list)).toEqual(saved)
+  const remove={kind:'remove',id:saved.contacts[0].id}
+  expect(await act(remove,awaiting)).toBe(403)
+  await db.query('insert into team_room_member_removals values ($1,$2)',[room,captain])
+  expect(await act(remove)).toBe(403)
+  await db.query('delete from team_room_member_removals where conversation_id=$1 and profile_id=$2',[room,captain])
+  expect(await act(remove)).toEqual({...before,contacts:[]})
+  expect(await act(remove)).toBe(409)
+})
+
+it('adds reviewed matches to the team calendar in one batch without replacing existing replies',async()=>{
+  await db.exec(readFileSync('supabase/migrations/20261221000100_team_season_schedule.sql','utf8'))
+  await db.exec('begin')
+  try{
+    const act=async(change:unknown,who=captain)=>(await db.query<{result:unknown}>(
+      "select team_season_action($1,$2,'Aces','City','4.0',$3,$4) result",[who,room,who===captain,JSON.stringify(change)])).rows[0].result
+    const match={opponent:'North',date:'2099-06-12',time:'18:00',facility:'Park · Court 4',timeZone:'America/Chicago'}
+    const next={...match,opponent:'South',date:'2099-06-13'}
+    const batch={kind:'publish',matches:[match,next]}
+    expect(await act(batch,awaiting)).toBe(403)
+    expect(await act({kind:'publish',matches:[{...match,date:'2099-06-09'},next]})).toBe(409)
+    expect(await act({kind:'list'})).toEqual([])
+    const [first]=await act({kind:'publish',matches:[match]}) as {id:string}[]
+    await act({kind:'reply',id:first.id,choice:'in'},awaiting)
+    expect(await act({kind:'publish',matches:[{...match,opponent:'Changed'},next]})).toBe(409)
+    expect(await act({kind:'list'})).toMatchObject([{match,counts:[1,0,0]}])
+    for(let i=0;i<2;i++)expect(await act(batch)).toMatchObject([{match,counts:[1,0,0]},{match:next}])
+    expect(await act({kind:'list'},awaiting)).toMatchObject([{match,choice:'in'},{match:next}])
+  }finally{await db.exec('rollback')}
+})
+
 it('privately reminds only outstanding season players and hides the alert after a reply',async()=>{
- for(const file of ['20261221000100_team_season_schedule.sql','20261221000200_team_season_reminders.sql'])
-  await db.exec(readFileSync('supabase/migrations/'+file,'utf8'))
+ if(!(await db.query("select 1 where to_regclass('public.team_season_dates') is not null")).rows.length)
+  await db.exec(readFileSync('supabase/migrations/20261221000100_team_season_schedule.sql','utf8'))
+ await db.exec(readFileSync('supabase/migrations/20261221000200_team_season_reminders.sql','utf8'))
  await db.exec('begin')
  try{
   const date=id(401),other=id(402)
