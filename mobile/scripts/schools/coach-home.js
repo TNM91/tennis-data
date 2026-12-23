@@ -13,7 +13,7 @@ export function coachHome(d,section,live,pending,away){
  const urgent=d.notices.find(n=>n.preview&&outstanding(n))
  const metric=(key,n,label)=>'<button type="button" data-board="'+key+'"><strong>'+n+'</strong><span>'+label+'</span></button>'
  section.className='coachPriorities'
- section.innerHTML='<div class="coachDate"><div><small>Coach · Today</small><h2>'+date(d.schoolDay,'long')+'</h2></div><button type="button" data-board="season">Season setup</button></div>'+
+ section.innerHTML='<div class="coachDate"><div><small>Coach · Today</small><h2>'+date(d.schoolDay,'long')+'</h2></div><button type="button" data-board="center" aria-haspopup="dialog">Season center</button></div>'+
   (urgent?'<button class="coachUrgent" type="button" data-board="urgent"><small>Awaiting confirmation · '+outstanding(urgent)+'</small><b>'+esc(urgent.preview.title)+'</b></button>':'')+
   (live?'<div class="homeMatch"><small>'+time(live.starts)+' · '+esc(live.venue)+'</small><h3>'+esc(live.title)+'</h3><button type="button" data-board="match">Build lineup</button></div>':'')+
   '<div class="quickCounts">'+(live?metric('roll',0,'Attendance'):'')+

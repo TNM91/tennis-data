@@ -12,6 +12,7 @@ import {rosterManager,squadsFor,squadLabels} from './program-shell.js'
 import {identity,familyPreview} from './school-spirit.js'
 import {planWeek,weekCount} from './week-planner.js'
 import {seasonSetup} from './season-setup.js'
+import {seasonCenter} from './season-center.js'
 import {coachHome} from './coach-home.js'
 import {celebrate} from './celebration.js'
 import {coachWeek} from './coaching-week.js'
@@ -300,12 +301,13 @@ export function coachPriorities(d,original,refreshResults,plan,program){
  section.insertAdjacentHTML('beforeend','<div class="programTools"><small>Team planning</small><p class="programCounts"></p><div class="planSettings">'+
   (away?teamTool('lineup','Lineup'):'')+teamTool('roster','Manage roster')+teamTool('week','Practice week')+teamTool('news','Family updates')+
   teamTool('teamDevelopment','Team development')+teamTool('identity','Team identity')+teamTool('reps','Playing time')+teamTool('celebrate','Season celebration')+'</div></div>'+
-  '<div class="planSettings reports">'+btn('weekly','Weekly coaching report')+btn('recap','Season recap')+'</div>')
+  '<div class="planSettings reports">'+btn('weekly','Weekly coaching report')+btn('recap','Season recap')+btn('season','Season setup')+'</div>')
  refresh()
  section.onclick=e=>{
   const goal=e.target.closest('[data-review-goal]')?.dataset.reviewGoal
   if(goal)return openDevelopment(d,goal,combinedRoster(d))
   const key=e.target.closest('button')?.dataset.board
+  if(key==='center')seasonCenter(d,reserves,fixture,away,section,refresh,toolIcons)
   if(key==='roster')rosterManager(d,reserves,releasePicks,refresh)
   if(key==='reps')playingPanel(d,seasonRows(d,squadsFor(d,reserves),currentLines(live)),away?()=>lineupPreview(d,away,refresh,reserves):null)
   if(key==='season')seasonSetup(d,reserves,away,program.identity)

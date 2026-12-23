@@ -19,6 +19,11 @@ function day(event){
 export function currentLines(event){
  return event?day(event).lines??[]:[]
 }
+export function currentMatchShortcut(event){
+ const lines=currentLines(event)
+ if(!lines.length)return null
+ return matchShortcut(day(event),[0,1].map(side=>dualTotal(lines.filter(l=>l.side===side))))
+}
 export function ownCourts(d){
  if(d.me.role!=='athlete')return []
  const event=d.events.find(e=>e.kind==='Dual'&&e.started&&!e.pastDay&&!e.closed&&!e.cancelled)

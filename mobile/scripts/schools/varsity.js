@@ -31,7 +31,7 @@ function workspaceHome(role){
  const open=document.createElement('button'),more=document.createElement('button')
  open.type=more.type='button'
  open.textContent=!practice?'Updates':coach?'Run practice':family?'Practice details':'My practice'
- more.textContent=coach?'Season dashboard':family?'Shared progress':'My player card'
+ more.textContent=coach?'Season stats':family?'Shared progress':'My player card'
  function jump(el){
   if(!el)return
   for(let parent=el.parentElement;parent;parent=parent.parentElement)if(parent.tagName==='DETAILS')parent.open=true

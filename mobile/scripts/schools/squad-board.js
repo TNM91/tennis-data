@@ -213,12 +213,12 @@ export function lineupPreview(d,event,refresh,jv=[]){
  }
  draw()
 }
-export function lineupCount(e){
- const plan=drafts.get(e.id+':'+e.rev)?.plans[0]
+export function lineupCount(e,side=0){
+ const plan=drafts.get(e.id+':'+e.rev)?.plans[side]
  return plan?.length??capacity(standard)
 }
-export function vacancies(e){
- return lineupCount(e)-(drafts.get(e.id+':'+e.rev)?.plans[0].filter(Boolean).length??0)
+export function vacancies(e,side=0){
+ return lineupCount(e,side)-(drafts.get(e.id+':'+e.rev)?.plans[side].filter(Boolean).length??0)
 }
 export function releasePicks(people,apply){
  const ids=new Set(people.map(m=>m.id))
