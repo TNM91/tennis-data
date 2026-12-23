@@ -20,8 +20,8 @@ const sitemapSource = readFileSync(join(process.cwd(), 'app/sitemap.ts'), 'utf8'
 
 describe('product tour videos', () => {
   it('keeps the public Captain clip free of the private draft recording and uses valid caption cues', () => {
-    expect(PRODUCT_TOUR_VIDEOS.captain.src).toBe('/media/product-tours/captain.mp4?v=20261024-brand-v2')
-    expect(PRODUCT_TOUR_VIDEOS.captain.poster).toBe('/media/product-tours/captain-poster.jpg?v=20261024-brand-v2')
+    expect(PRODUCT_TOUR_VIDEOS.captain.src).toBe('/media/product-tours/captain.mp4?v=20261222-b2-v3')
+    expect(PRODUCT_TOUR_VIDEOS.captain.poster).toBe('/media/product-tours/captain-poster.jpg?v=20261222-b2-v3')
     const captions = readFileSync(join(process.cwd(), 'public/media/product-tours/captain.vtt'), 'utf8')
     const cues = captions.trim().split(/\r?\n\r?\n/).slice(1)
     expect(cues).toHaveLength(5)

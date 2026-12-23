@@ -21,8 +21,7 @@ export default function TiqLoader({
   size = "md",
 }: TiqLoaderProps) {
   const config = sizeMap[size];
-  // The dark UI mark uses the same 90% safe area as the navy app icon, so the
-  // visual iQ footprint stays identical across the two colorways.
+  // Reserve the same space around the tile in both loading shells.
   const visibleIconSize = Math.round(config.icon * 0.9)
 
   return (
@@ -33,7 +32,7 @@ export default function TiqLoader({
         aria-label={label || "Loading"}
       >
         <Image
-          src="/brand/web/header-iq-compact.png?v=20261024-approved-v1"
+          src="/brand/web/header-iq-compact.png?v=20261222-b2-v3"
           alt=""
           width={512}
           height={512}

@@ -10,8 +10,8 @@ import { buildOrganizationJsonLd, buildWebSiteJsonLd } from '@/lib/structured-da
 import './globals.css'
 
 const SITE_DESCRIPTION = `${PRODUCT_MOTTO} ${PLATFORM_POSITIONING}`
-const SOCIAL_BRAND_IMAGE = '/brand/social/og-approved-20261024.png?v=20261024-brand-v2'
-const BRAND_ICON_VERSION = '20261024-approved-v1'
+const SOCIAL_BRAND_IMAGE = '/brand/social/og-approved-20261024.png?v=20261222-b2-v3'
+const BRAND_ICON_VERSION = '20261222-b2-v3'
 const VERCEL_OBSERVABILITY_ENABLED = process.env.VERCEL === '1'
 
 export const viewport: Viewport = {

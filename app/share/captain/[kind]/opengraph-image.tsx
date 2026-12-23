@@ -62,7 +62,7 @@ export default async function Image({ params }: { params: Promise<{ kind: string
       <div style={{ position: 'absolute', right: -100, bottom: -130, display: 'flex', width: 610, height: 610, borderRadius: 999, border: `2px solid ${config.accent}`, opacity: 0.17 }} />
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
         <BrandImage
-          src="https://www.tenaceiq.com/brand/web/header-logo-transparent.png"
+          src="https://www.tenaceiq.com/brand/web/header-logo-transparent.png?v=20261222-b2-v3"
           alt="TenAceIQ"
           width="300"
           height="78"

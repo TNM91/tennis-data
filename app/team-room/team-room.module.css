@@ -2647,13 +2647,6 @@
   object-fit: contain;
 }
 
-.appTiqMark {
-  border: 1px solid color-mix(in srgb, var(--brand-green) 40%, var(--shell-panel-border));
-  border-radius: 10px;
-  background: #06172f;
-  padding: 3px;
-}
-
 .appTeamMark {
   width: 40px;
   height: 40px;

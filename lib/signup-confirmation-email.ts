@@ -160,7 +160,7 @@ export function buildSignupConfirmationEmail({ intent, firstName, confirmationUr
       <tr><td align="center" style="padding:28px 12px 38px;">
         <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="max-width:600px;background:#FFFFFF;border:1px solid #D7E0EC;border-radius:18px;overflow:hidden;">
           <tr><td style="padding:28px 34px 26px;background:#06172F;border-bottom:4px solid #9BE11D;">
-            <img src="https://www.tenaceiq.com/brand/web/header-logo-transparent.png" width="190" alt="TenAceiQ" style="display:block;width:190px;max-width:100%;height:auto;border:0;outline:none;text-decoration:none;" />
+            <img src="https://www.tenaceiq.com/brand/web/header-logo-transparent.png?v=20261222-b2-v3" width="190" alt="TenAceiQ" style="display:block;width:190px;max-width:100%;height:auto;border:0;outline:none;text-decoration:none;" />
           </td></tr>
           <tr><td style="padding:32px 34px 8px;">
             <div style="margin:0 0 12px;color:#639C0A;font-family:Arial,Helvetica,sans-serif;font-size:11px;font-weight:800;letter-spacing:1.8px;text-transform:uppercase;">${escapeHtml(story.eyebrow)}</div>

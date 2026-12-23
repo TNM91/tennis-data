@@ -11,7 +11,7 @@ export async function GET(request: Request) {
 
   return new ImageResponse(
     <div style={{ width: '100%', height: '100%', display: 'flex', flexDirection: 'column', justifyContent: 'space-between', padding: 58, background: 'linear-gradient(135deg, rgb(6, 23, 47) 0%, #09284b 58%, #0c3d4e 100%)', color: '#fff', fontFamily: 'sans-serif' }}>
-      <BrandImage src="https://www.tenaceiq.com/brand/web/header-logo-transparent.png" alt="TenAceIQ" width="300" height="78" style={{ width: 300, height: 78, objectFit: 'contain' }} />
+      <BrandImage src="https://www.tenaceiq.com/brand/web/header-logo-transparent.png?v=20261222-b2-v3" alt="TenAceIQ" width="300" height="78" style={{ width: 300, height: 78, objectFit: 'contain' }} />
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 40 }}>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 18, maxWidth: 690 }}>
           <div style={{ display: 'flex', color: '#60A5FA', fontSize: 28, fontWeight: 900 }}>FINAL SCORECARD</div>

@@ -49,9 +49,19 @@ const nextConfig: NextConfig = {
     formats: ['image/avif', 'image/webp'],
     localPatterns: [
       { pathname: '/**', search: '' },
-      { pathname: '/brand/**', search: '?v=20261024-approved-v1' },
-      { pathname: '/brand/**', search: '?v=20261024-brand-v2' },
-      { pathname: '/media/product-tours/**', search: '?v=20261024-brand-v2' },
+      { pathname: '/brand/icons/app-icon-1024.png', search: '?v=20261222-b2-v3' },
+      { pathname: '/brand/web/header-iq-compact.png', search: '?v=20261222-b2-v3' },
+      { pathname: '/brand/web/header-iq-light-bg.png', search: '?v=20261222-b2-v3' },
+      { pathname: '/brand/web/home-watermark.png', search: '?v=20261222-b2-v3' },
+      { pathname: '/brand/web/stacked-white.png', search: '?v=20261222-b2-v3' },
+      { pathname: '/brand/web/header-logo-transparent.png', search: '?v=20261222-b2-v3' },
+      { pathname: '/brand/web/header-logo-light-bg.png', search: '?v=20261222-b2-v3' },
+      { pathname: '/brand/web/footer-logo-dark-bg.png', search: '?v=20261222-b2-v3' },
+      { pathname: '/brand/web/footer-logo-light-bg.png', search: '?v=20261222-b2-v3' },
+      { pathname: '/brand/logos/tenaceiq-full-white.png', search: '?v=20261222-b2-v3' },
+      { pathname: '/brand/logos/tenaceiq-iq-for-light-bg.png', search: '?v=20261222-b2-v3' },
+      { pathname: '/brand/social/og-approved-20261024.png', search: '?v=20261222-b2-v3' },
+      { pathname: '/media/product-tours/**', search: '?v=20261222-b2-v3' },
     ],
     remotePatterns: [
       {

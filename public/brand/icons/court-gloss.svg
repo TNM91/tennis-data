@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 1000">
+  <defs>
+    <linearGradient id="court" gradientUnits="userSpaceOnUse" x1="425" y1="0" x2="647" y2="1030">
+      <stop stop-color="#1056A4"/>
+      <stop offset=".16" stop-color="#062B57"/>
+      <stop offset=".39" stop-color="#041731"/>
+      <stop offset=".67" stop-color="#021126"/>
+      <stop offset=".91" stop-color="#06386D"/>
+      <stop offset="1" stop-color="#0D5B9C"/>
+    </linearGradient>
+    <radialGradient id="light" gradientUnits="userSpaceOnUse" cx="170" cy="0" r="690">
+      <stop stop-color="#59C3FF"/>
+      <stop offset=".25" stop-color="#167CD1"/>
+      <stop offset=".51" stop-color="#0C4D94"/>
+      <stop offset=".8" stop-color="#082953"/>
+      <stop offset="1" stop-color="#0D518C"/>
+    </radialGradient>
+  </defs>
+  <rect width="1000" height="1000" fill="url(#court)"/>
+  <path d="M-10 -5H1020V19C645 40 262 192 -10 347Z" fill="url(#light)"/>
+  <g fill="none" stroke="#89D8FF">
+    <path d="M-10 347C262 192 645 40 1020 19" stroke-width="2.2" opacity=".55"/>
+    <path d="M-50 935L1080 548" stroke-width="5" opacity=".22"/>
+    <path d="M-40 695L780 1040" stroke-width="12" opacity=".7"/>
+    <path d="M-40 695L780 1040" stroke-width="23" opacity=".11"/>
+  </g>
+</svg>

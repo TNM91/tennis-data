@@ -1,19 +1,31 @@
 TENACEIQ BRAND IMPLEMENTATION
 
-Approved originals are in public/brand/approved/. Preserve them byte-for-byte.
-Use the full light wordmark on dark UI and the full dark wordmark on light UI.
-Use TiQ_White_Transparent_Refined.png for compact marks on dark UI and
-TiQ_Navy_Transparent_Corrected.png for compact marks on light UI. Keep the
-TiQ app icon for square icon tiles and device icons.
+Use public/brand/apparel/b2/ and public/brand/apparel/tiq-solid/ for approved
+production artwork. Preserve the archives in public/brand/approved/ unchanged.
+Use web/header-logo-transparent.png on dark UI and web/header-logo-light-bg.png
+on light UI. Use web/stacked-white.png for the stacked B2 on dark backgrounds.
+Use web/home-watermark.png for compact TiQ on dark UI and web/header-iq-light-bg.png
+on light UI. Use icons/app-icon-1024.png for glossy square tiles and device icons.
+The visible TiQ spans 87% of the square. Keep Android inside its adaptive safe circle.
+Run node scripts/build-app-icons.mjs for exports from the approved
+apparel/tiq-solid/05-TiQ-Solid-White-Plain.svg and icons/court-gloss.svg.
+Use ?v=20261222-b2-v3 for versioned logo, icon, share and tour URLs.
+Court surfaces use the canonical unversioned court path below.
+
+For apparel, pair the compact marks in apparel/tiq-solid/ with the approved
+TenAceIQ B2 wordmarks and stacked artwork in apparel/b2/. Use the numbered
+printer guide included in the B2 production pack.
 
 Preserve aspect ratios, supplied transparency, tennis-ball seams, colors,
 letter shapes, and spacing. Never redraw, recolor, crop, skew, stretch, filter,
 round, or regenerate supplied artwork. Use object-fit: contain and clear space.
 
-The dark header uses the full wordmark: 178px on phones and 200px on wider UI.
+Place compact white TiQ left of the B2 white name in dark web and app headers.
+Use a 10px gap with 42px and 153px widths on phones, 55px and 200px on wider UI.
+Scale the pair down together as needed for narrow navigation.
 The court net uses the transparent white TiQ mark centered on the existing net.
 Court geometry and interaction coordinates must remain unchanged.
-The social card mixes the full wordmark and transparent TiQ mark.
+The social card uses the white B2 stack.
 Tour posters and video lockups use approved artwork; retain narration,
 captions, timing, and CTA destinations.
 

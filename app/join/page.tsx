@@ -375,7 +375,7 @@ function JoinContent() {
         <div style={loadingCard}>
           <span style={authLoadingIconStyle}>
             <Image
-              src="/brand/icons/app-icon-1024.png?v=20261024-approved-v1"
+              src="/brand/icons/app-icon-1024.png?v=20261222-b2-v3"
               alt=""
               width={512}
               height={512}
@@ -684,7 +684,7 @@ const watermarkStyle: CSSProperties = {
   top: '-72px',
   width: 'min(310px, 62vw)',
   aspectRatio: '1552 / 1614',
-  background: 'url("/brand/approved/TiQ_White_Transparent_Refined.png") center / contain no-repeat',
+  background: 'url("/brand/web/home-watermark.png") center / contain no-repeat',
   opacity: 0.14,
   pointerEvents: 'none',
 }

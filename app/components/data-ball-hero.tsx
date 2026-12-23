@@ -207,10 +207,10 @@ export default function DataBallHero() {
           />
 
           <Image
-            src="/brand/web/header-iq-compact.png?v=20261024-approved-v1"
+            src="/brand/web/stacked-white.png?v=20261222-b2-v3"
             alt="TenAceIQ"
-            width={1254}
-            height={1254}
+            width={2400}
+            height={1693}
             priority
             style={{
               width: `${ballSize}px`,

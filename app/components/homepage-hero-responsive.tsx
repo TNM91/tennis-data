@@ -430,7 +430,7 @@ export default function HomePageHeroResponsive() {
               }}
             >
               <Image
-                src="/brand/web/header-iq-compact.png?v=20261024-approved-v1"
+                src="/brand/web/stacked-white.png?v=20261222-b2-v3"
                 alt="TenAceIQ"
                 fill
                 priority

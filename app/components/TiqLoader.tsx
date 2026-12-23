@@ -21,15 +21,14 @@ export default function TiqLoader({
   size = "md",
 }: TiqLoaderProps) {
   const config = sizeMap[size];
-  // Match the navy app icon's 90% safe area so both iQ colorways render at
-  // the same visible size on loading states.
+  // Reserve the same space around the tile in both loading shells.
   const visibleIconSize = Math.round(config.icon * 0.9)
 
   return (
     <div className="flex flex-col items-center justify-center gap-4 py-10">
       <div className={`relative grid place-items-center ${config.wrap}`} role="status" aria-label={label || "Loading"}>
         <Image
-          src="/brand/web/header-iq-compact.png?v=20261024-approved-v1"
+          src="/brand/web/header-iq-compact.png?v=20261222-b2-v3"
           alt=""
           width={512}
           height={512}

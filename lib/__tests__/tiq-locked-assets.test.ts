@@ -1,5 +1,6 @@
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path'
+import sharp from 'sharp'
 import { describe, expect, it } from 'vitest'
 
 const root = process.cwd()
@@ -37,6 +38,8 @@ const lockedAssets = [
   'public/brand/web/footer-logo-light-bg.png',
   'public/brand/web/header-iq-compact.png',
   'public/brand/web/header-logo-transparent.png',
+  'public/brand/web/header-logo-light-bg.png',
+  'public/brand/web/stacked-white.png',
   'public/brand/web/home-watermark.png',
 ]
 
@@ -76,6 +79,33 @@ describe('TenAceIQ locked brand assets', () => {
     }
   })
 
+  it('keeps the web and native display logos aligned with the B2 vectors', async () => {
+    const brand = join(root, 'public/brand')
+    for (const [source, ...aliases] of [
+      ['b2/TenAceIQ-B2-White-Plain.svg', 'web/header-logo-transparent.png', 'web/footer-logo-dark-bg.png', 'logos/tenaceiq-full-white.png'],
+      ['b2/TenAceIQ-B2-Navy-Plain.svg', 'web/header-logo-light-bg.png', 'web/footer-logo-light-bg.png', 'logos/tenaceiq-full-for-light-bg.png'],
+      ['b2/Stacked-B2-White-Plain.svg', 'web/stacked-white.png'],
+      ['tiq-solid/05-TiQ-Solid-White-Plain.svg', 'web/home-watermark.png'],
+      ['tiq-solid/01-TiQ-Solid-Navy-Plain.svg', 'web/header-iq-light-bg.png', 'logos/tenaceiq-iq-for-light-bg.png'],
+    ]) {
+      const reference = await sharp(join(brand, 'apparel', source), { density: 144 }).raw().toBuffer({ resolveWithObject: true })
+      const png = readFileSync(join(brand, aliases[0]))
+      const actual = await sharp(png).raw().toBuffer({ resolveWithObject: true })
+      expect(actual.info.width).toBe(reference.info.width)
+      expect(actual.info.height).toBe(reference.info.height)
+      // Allow for small edge differences across platform rasterizers.
+      let differences = 0
+      for (let i = 3; i < actual.data.length; i += 4) {
+        if (Math.abs(actual.data[i] - reference.data[i]) > 32) differences++
+      }
+      expect(differences, source).toBeLessThan(reference.info.width * reference.info.height * 0.005)
+      for (const alias of aliases.slice(1)) expect(png.equals(readFileSync(join(brand, alias))), alias).toBe(true)
+    }
+    const bundle = readFileSync(join(root, 'mobile/scripts/build-bundled.mjs'), 'utf8')
+    expect(bundle).toContain("public/brand/web/header-logo-transparent.png', import.meta.url), new URL('bundled/logo.png'")
+    expect(bundle).toContain('public/brand/web/home-watermark.png')
+  })
+
   it('renders the tactical board from the locked court image, not a recreated court', () => {
     const boardSource = readFileSync(join(root, 'components/tactical/TiqCourtBoard.tsx'), 'utf8')
 
@@ -113,23 +143,29 @@ describe('TenAceIQ locked brand assets', () => {
     expect(tacticalSources).not.toContain('tenaceiq-app-icon.svg')
   })
 
-  it('uses the approved full header at every breakpoint plus compact, footer, and light variants', () => {
+  it('pairs the compact TiQ and B2 name in the header at every breakpoint plus compact, footer, and light variants', () => {
     const brandSource = readFileSync(join(root, 'app/components/brand-wordmark.tsx'), 'utf8')
     const headerSource = readFileSync(join(root, 'app/components/site-header.tsx'), 'utf8')
     const globalsSource = readFileSync(join(root, 'app/globals.css'), 'utf8')
 
     expect(brandSource).toContain('/brand/web/header-logo-transparent.png')
-    expect(brandSource).toContain('/brand/approved/TiQ_White_Transparent_Refined.png')
+    expect(brandSource).toContain('/brand/web/home-watermark.png')
     expect(brandSource).toContain('/brand/web/footer-logo-dark-bg.png')
     expect(brandSource).toContain('/brand/web/footer-logo-light-bg.png')
     expect(brandSource).toContain('/brand/web/header-logo-light-bg.png')
-    expect(brandSource).toContain('width: 2158')
+    expect(brandSource).toContain('width: 2400')
+    expect(brandSource).toContain('height: 450')
+    expect(brandSource).toContain('height: 1710')
     expect(brandSource).toContain("objectFit: 'contain'")
     expect(brandSource).not.toMatch(/filter|rotate|skew|boxShadow|borderRadius/)
     expect(brandSource).toContain('src={BRAND_ASSETS.header.src}')
-    expect(brandSource).toContain('sizes="(max-width: 819px) 178px, 200px"')
+    expect(brandSource).toMatch(/site-header-brand-picture[\s\S]*?BRAND_ASSETS\.compact\.src[\s\S]*?alt=""[\s\S]*?BRAND_ASSETS\.header\.src/)
+    expect(brandSource).toContain('sizes="(max-width: 819px) 153px, 200px"')
+    const nativeStyles = readFileSync(join(root, 'mobile/src/website-parity.css'), 'utf8')
+    expect(nativeStyles).toMatch(/\.app-header::before\{[^}]*home-watermark\.png/)
+    expect(nativeStyles).toContain('.app-header img{display:block;width:153px;')
     expect(brandSource).not.toContain('getImageProps')
-    expect(globalsSource).toMatch(/@media \(max-width: 819px\)[\s\S]*?\.site-header-brand-picture \{[\s\S]*?width: 178px;[\s\S]*?height: 48px;/)
+    expect(globalsSource).toMatch(/@media \(max-width: 819px\)[\s\S]*?\.site-header-brand-picture \{[\s\S]*?width: 205px;[\s\S]*?height: 48px;/)
     expect(headerSource).toContain('<BrandWordmark responsiveHeader />')
   })
 })

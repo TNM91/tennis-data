@@ -7,10 +7,10 @@ import sharp from 'sharp'
 const work = '.codex-audit/brand-media-refresh'
 const originals = join(work, 'originals')
 await mkdir(originals, { recursive: true })
-const full = await readFile('public/brand/approved/TenAceIQ_Light_Transparent.png')
-const tiq = await readFile('public/brand/approved/TiQ_White_Transparent_Refined.png')
+const full = await readFile('public/brand/web/header-logo-transparent.png')
+const tiq = await readFile('public/brand/web/home-watermark.png')
+const stacked = await readFile('public/brand/web/stacked-white.png')
 const transparent = { r: 0, g: 0, b: 0, alpha: 0 }
-const rect = (width, height, x, y, w, h) => Buffer.from(`<svg width="${width}" height="${height}" xmlns="http://www.w3.org/2000/svg"><rect x="${x}" y="${y}" width="${w}" height="${h}" fill="#06172f"/></svg>`)
 const fit = (input, width) => sharp(input).resize({ width }).png().toBuffer()
 // Reuse the tour's existing code-native background, so replacements leave no opaque logo box.
 const tourGenerator = await readFile('scripts/generate-tenaceiq-premium-v2-assets.mjs', 'utf8')
@@ -38,17 +38,14 @@ await writeFile(join(work, 'center.png'), center)
 // Keep every court line and interaction coordinate unchanged. Only replace the net sponsor area.
 await mkdir('public/brand/courts', { recursive: true })
 const courtSource = 'public/brand/courts/tiq-court-base.png'
-try { await access(courtSource) } catch { await copyFile('public/tiq/courts/tiq-court-master.png', courtSource) }
 await sharp(courtSource).composite([
-  { input: rect(1448, 1086, 565, 374, 325, 84) },
   { input: await sharp(courtSource).extract({ left: 400, top: 374, width: 1, height: 84 }).resize(325, 84, { fit: 'fill' }).png().toBuffer(), left: 565, top: 374 },
-  { input: await fit(tiq, 160), left: 644, top: 374 },
+  { input: await fit(tiq, 90), left: 679, top: 380 },
 ]).png().toFile('public/brand/courts/tiq-court-approved-20261024-v2.png')
 
 // Social card uses the existing approved unbranded court background.
 await sharp('public/brand/social/og-background-v2.png').resize(1200, 630).composite([
-  { input: await fit(full, 580), left: 48, top: 86 },
-  { input: await fit(tiq, 180), left: 960, top: 52 },
+  { input: await fit(stacked, 588), left: 68, top: 108 },
 ]).png().toFile('public/brand/social/og-approved-20261024.png')
 
 const ids = ['teaser', 'platform-tour', 'free', 'player', 'coach', 'captain', 'league', 'full-court', 'club']
