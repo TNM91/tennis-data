@@ -11,6 +11,12 @@ import {openDevelopment} from './player-development.js'
 import {lineupContext} from './season-stats.mjs'
 
 const drafts=new Map()
+export function releaseUnavailable(id,revision,player){
+ const draft=drafts.get(id+':'+revision)
+ if(!draft)return
+ draft.available?.delete(player)
+ for(const slots of draft.plans)slots.forEach((member,i)=>{if(member===player)slots[i]=''})
+}
 export function resetAvailability(change){
  const key=change.id+':'+change.rev
  const old=drafts.get(key)

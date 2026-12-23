@@ -4,7 +4,9 @@ import {playerHome} from './athlete-home.js'
 import {familyHome} from './family-home.js'
 import {seasonView} from './match-season.mjs'
 import {reviseSchedule} from './schedule-change.mjs'
-import {resetAvailability} from './squad-board.js'
+import {resetAvailability,releaseUnavailable} from './squad-board.js'
+import {personalActions} from './personal-actions.js'
+import {completeAssignment,replyToEvent,updateSnapshot} from './personal-week.mjs'
 import {openDevelopment} from './player-development.js'
 import {setupTour} from './setup-tour.js'
 import {schoolTabs} from './school-tabs.js'
@@ -13,6 +15,8 @@ import {render} from './ui.js'
 import views from './varsity-demo.json'
 // Combined practices can use any drill, beyond the four seeded in the athlete's plan.
 views.athlete.drills=views.coach.drills
+// The fictional family starts with a shared snapshot and results, as in the original demo.
+for(const link of views.athlete.familyLinks)link.shareResults=!!link.shared
 const roles=document.getElementById('roles')
 if(window.parent!==window||location.hash==='#workspace'){
  document.body.classList.add('embeddedSchool')
@@ -73,8 +77,32 @@ function matchWeather(event,paused,venue){
  postNotice((paused?'Rain delay':'Play resumed')+' · '+event.title,
   paused?'All courts paused at '+venue+'. Wait for the next team update.':'Play has resumed at '+venue+'. Check in with your coach.',event.id,event.rev)
 }
+let actions
 function openRole(role,plan=null){
+ actions?.abort()
+ actions=new AbortController()
  const current=seasonView(views[role])
+ function reply(id,revision,answer){
+  if(!replyToEvent(views,role,id,revision,answer))return false
+  if(answer==='Unavailable')releaseUnavailable(id,revision,current.me.id)
+  return true
+ }
+ function refresh(tab,selector,message){
+  openRole(role)
+  if(tab!=='Home')document.querySelector('.schoolDock [value="'+tab+'"]').click()
+  const target=document.querySelector(selector)
+  if(!target)return
+  for(let p=target.parentElement;p;p=p.parentElement)if(p.tagName==='DETAILS')p.open=true
+  target.focus({preventScroll:true})
+  target.scrollIntoView({block:'center'})
+  if(message){
+   const note=document.createElement('output')
+   note.setAttribute('role','status')
+   note.className='personalReceipt'
+   note.textContent=message+' · Demo only'
+   target.after(note)
+  }
+ }
  document.querySelector('.schoolDock')?.remove()
  document.getElementById('content').onclick=e=>{
   const button=e.target.closest('[data-development]')
@@ -162,15 +190,14 @@ function openRole(role,plan=null){
   receipt.focus()
  },id=>{
   if(role!=='guardian')return
-  const event=views.guardian.events.find(e=>e.id===id&&!e.started&&!e.cancelled)
-  const target=views.coach.events.find(e=>e.id===id&&e.rev===event?.rev)
-  const row=target?.travelReplies?.find(r=>r.child===views.guardian.me.child)
-  if(!row||row.confirmed>=row.total||event.answers.some(a=>a.actor===views.guardian.me.id))return
-  row.confirmed++
-  event.answers.push({actor:views.guardian.me.id,role:'guardian',answer:'Acknowledged'})
-  const travel=document.querySelector('[data-family=travel] span')
-  if(travel)travel.textContent='Travel reviewed · '+event.travel
+  const event=current.events.find(e=>e.id===id)
+  if(event&&reply(id,event.rev,'Acknowledged'))refresh('Updates','[data-reviewed="'+id+'"]')
  })
+ personalActions(current,views.coach.schoolDay,{
+  signal:actions.signal,reply,
+  complete:(id,done)=>role==='athlete'&&completeAssignment(views,id,done),
+  share:(id,share,results)=>role==='athlete'&&updateSnapshot(views,id,share,results)
+ },refresh)
  for(const b of roles.querySelectorAll('button'))b.setAttribute('aria-pressed',String(b.value===role))
  lockInputs()
  document.getElementById('status').textContent=''

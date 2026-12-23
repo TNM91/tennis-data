@@ -1205,3 +1205,60 @@ button.medalRow::after{content:'›';font-size:22px;color:#b4defc}
  .seasonList{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:22px}
  .seasonList .seasonItem:nth-child(2){border-top:0}
 }
+/* Personal schedules and athlete-controlled family snapshots */
+.signed [data-agenda]{width:auto;max-width:100%;padding:10px 12px;font-size:14px;color:#d7f1ff;background:linear-gradient(128deg,#18477b,#102a53);border-color:#5893ce}
+#intro>.schoolToday,.weekHeader,.sharePreview,.schoolPage .sharedSeason{
+ background:linear-gradient(0deg,#091f3e 0%,#091f3e 32%,transparent 68%),linear-gradient(98deg,#09244a 8%,#0a2854db 40%,#06183214 95%),var(--kit-art) right top/contain no-repeat,#091f3e
+}
+#intro>.schoolToday h2{max-width:68%;line-height:1.15;text-wrap:balance}
+#intro>.schoolToday small{max-width:68%;letter-spacing:1.15px}
+#intro>.schoolToday p{margin:5px 0;line-height:1.5;text-shadow:0 1px 4px #061832}
+.weekHeader,.sharePreview{border:1px solid #3e6ca3;border-radius:18px;padding:17px 15px}
+.familyWeek .weekHeader{background-image:linear-gradient(0deg,#091f3e 0%,#091f3e 28%,transparent 58%),linear-gradient(98deg,#09244a 8%,#0a2854db 40%,#06183214 95%),var(--match-art)}
+.weekHeader h2{max-width:64%;margin:5px 0 13px;line-height:1.1;text-wrap:balance;font-size:clamp(21px,5.7vw,27px)}
+.weekHeader small,.myDrill small,.sharePreview small,.schoolPage .sharedSeason small{color:#c7f780}
+.weekHeader p,.personalWeek .fixtureTravel{font-size:14px;color:#d2e8ff}
+.personalWeek .weekFixture{padding:4px 0 14px;border-bottom:1px solid #37547c}
+.fixtureInfo{display:grid;grid-template-columns:46px minmax(0,1fr);gap:13px;align-items:start}
+.fixtureDate{border:1px solid #4d79ac;border-radius:14px;overflow:hidden;text-align:center;text-transform:uppercase;color:#aedaff;font-size:11px;letter-spacing:1px;font-weight:750;padding:6px 0 3px;background:linear-gradient(#1e497d,#0e2646)}
+.fixtureDate b{display:block;font-size:22px;color:#fff;letter-spacing:-.7px;line-height:1.35}
+.fixtureInfo small{font-size:10px;letter-spacing:1.1px;display:block}
+.fixtureInfo h3{font-size:17px;line-height:1.25;margin:3px 0}
+.fixtureInfo p,.personalWeek .personalHint,.sharePreview p{color:#c1d7ef;font-size:14px;line-height:1.45}
+.personalWeek .fixtureTravel{margin:8px 0 0}
+.weekFixture:has([aria-pressed=false]+[aria-pressed=false]) .fixtureInfo small{color:#ccfa87}
+.personalWeek .weekFixture>strong,.personalWeek output,.personalReceipt{display:block;font-weight:650;margin:9px 0 0;font-size:14px;color:#cbfa85}
+.personalWeek .weekFixture>button,.fixtureAnswers{margin-top:11px}
+.fixtureAnswers{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.personalWeek [data-response=Unavailable][aria-pressed=true]{border-color:#ffce95;box-shadow:none;color:#ffdbac}
+.personalWeek output:has(button){color:#ffdbac}
+.athleteHome [data-player-home=goal],.familyHub [data-family=progress]{background:linear-gradient(100deg,#0c2b54 35%,#0c2c54bf 62%,transparent),var(--practice-art) right center/contain no-repeat,#0c2b54}
+.athleteHome [data-player-home=Awards]{background:linear-gradient(100deg,#10294c 20%,#0d2345b5 59%,transparent),var(--honor-art) right center/contain no-repeat,#10294c}
+.athleteHome [data-player-home=Awards] b{max-width:68%}
+.athleteHome .myDrill p{color:#c4dcf6;font-size:14px;line-height:1.45;margin:9px 0}
+.athleteHome .myDrill small{color:#c7f780}
+.athleteHome .myDrill summary{padding:10px 0;font-size:17px}
+.athleteHome .myDrill button,.sharePreview [data-share=yes],.schoolPage [data-task],.personalWeek .weekFixture:has(.fixtureTravel)>[data-response=Acknowledged]{
+ display:block;padding:10px 12px;min-height:46px;text-align:center;color:#081e36;background:linear-gradient(#d0fb84,#b2ec55);border:0;border-radius:13px;font-weight:750
+}
+.athleteHome .myDrill button:after{content:none}
+.athleteHome .myDrill:has(.guide[open]){grid-column:1/-1}
+.sharePreview h2{font-size:22px;line-height:1.15;max-width:70%}
+.sharePreview>.coverageStats,.sharedSeason .coverageStats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;background:none;border:0;padding:0;margin:3px 0}
+.sharePreview .check{padding:10px 0;border-top:1px solid #335680}
+.sharePreview .check input{flex:none}
+.sharePreview .covered,.sharedSeason .covered{padding:10px 3px;background:#061932ed;border:1px solid #355f8f;border-radius:12px;text-align:center;color:#c1dcf4;font-size:12px}
+.sharePreview .covered b,.sharedSeason .covered b{display:block;font-size:20px;color:#fff}
+.schoolPage .sharedSeason h3{max-width:65%;margin-bottom:18px}
+.schoolPage .sharedSeason p{margin-top:9px}
+.familyHub [data-family=travel] small,.familyHub [data-family=progress] small{color:#ccfa87}
+@media(max-width:360px){
+ .fixtureInfo{gap:9px;grid-template-columns:42px minmax(0,1fr)}
+ .fixtureInfo p,.sharePreview p{font-size:13px}
+ .weekHeader,.sharePreview{padding:12px}
+ .signed [data-agenda]{font-size:13px;padding-inline:9px}
+}
+@media(min-width:720px){
+ .familyHub{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .familyHub>small,.familyHub>details,.familyHub>.familyLive{grid-column:1/-1}
+}

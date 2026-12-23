@@ -5,6 +5,7 @@ import {goalFor} from './player-insights.mjs'
 import {openDevelopment} from './player-development.js'
 import {weekReturn} from './coaching-week.js'
 import {esc,schoolTime,locationLabel,drillGuide,snapshotBody} from './ui.js'
+import {drillAction,replyLabel} from './personal-actions.js'
 
 const icons={
  Home:'M3 10 12 3l9 7v11h-6v-7H9v7H3Z',
@@ -20,7 +21,8 @@ function row(label,title,detail,action=''){
 function schedule(d){
  const events=d.events.filter(e=>!e.cancelled).sort((a,b)=>a.starts.localeCompare(b.starts))
  const item=e=>row(e.kind+' · '+schoolTime(e.starts),e.title,locationLabel(e),
-  '<button type="button" data-event-link="'+esc(e.id)+'">Open '+(e.kind==='Dual'?'match':'practice')+' →</button>')
+  '<button type="button" data-event-link="'+esc(e.id)+'">Open '+(e.kind==='Dual'?'match':'practice')+' →</button>'+
+  (!e.started&&!e.closed&&!e.pastDay&&d.me.role!=='coach'?'<button type="button" data-agenda="'+esc(e.id)+'">'+esc(replyLabel(d,e))+' ›</button>':''))
  const current=events.filter(e=>!e.pastDay&&!e.closed),past=events.filter(e=>e.pastDay||e.closed)
  return d.events.filter(e=>e.cancelled&&e.rescheduled).map(e=>row('Cancelled · Weather',e.title,schoolTime(e.starts)+' · '+e.venue)).join('')+
   privateWeek(d)+(current.map(item).join('')||'<p>No upcoming events.</p>')+
@@ -31,7 +33,7 @@ function updates(d){
   const reviewed=e.travelReplies?.reduce((sum,r)=>sum+r.confirmed,0)
   const total=e.travelReplies?.reduce((sum,r)=>sum+r.total,0)
   const action=d.me.role==='coach'?'<b>'+reviewed+' of '+total+' guardians reviewed</b>':
-   d.me.role==='guardian'?(e.answers.some(a=>a.answer==='Acknowledged')?'<strong>Travel reviewed · Demo only</strong>':'<button type="button" data-bus="'+esc(e.id)+'">Confirm travel details</button>'):''
+   d.me.role==='guardian'?(e.answers.some(a=>a.actor===d.me.id&&a.answer==='Acknowledged')?'<strong tabindex="-1" data-reviewed="'+esc(e.id)+'">Travel reviewed · Demo only</strong>':'<button type="button" data-bus="'+esc(e.id)+'">Confirm travel details</button>'):''
   return row(e.travel,e.title,schoolTime(e.starts)+' · '+locationLabel(e),action)
  }).join('')
  return '<p>Team announcements reach both coaches, athletes and guardians. No private messages.</p>'+
@@ -46,10 +48,10 @@ function updates(d){
   }).join('')
 }
 function drills(d){
- const work=d.records.filter(r=>r.kind==='Assignment'&&r.drill)
+ const work=d.records.filter(r=>r.kind==='Assignment'&&r.drill&&(d.me.role==='coach'||r.student===d.me.id))
  const practice=d.events.find(e=>e.plan&&!e.cancelled&&!e.started)
  const guide=id=>drillGuide(d.drills.find(x=>x.id===id))
- return work.map(r=>row(r.completed!=null?'Completed':'Assigned drill',d.roster?.find(m=>m.id===r.student)?.display||r.practice,r.body,guide(r.drill))).join('')+
+ return work.map(r=>row(r.completed!=null?'Completed':'Assigned drill',d.roster?.find(m=>m.id===r.student)?.display||r.practice,r.body,guide(r.drill)+(d.me.role==='athlete'?drillAction(r):''))).join('')+
   (practice?row('Next practice',practice.title,schoolTime(practice.starts),practice.plan.blocks.map(b=>guide(b.drill)).join('')):'')
 }
 export function schoolTabs(d,confirmNotice,confirmTravel){
@@ -87,7 +89,7 @@ export function schoolTabs(d,confirmNotice,confirmTravel){
     }
     if(!page.querySelector('.certificate'))page.append('Your season awards will appear here.')
    }else if(name==='Progress'){
-    page.innerHTML+=d.snapshot?'<article><small>Shared by '+esc(d.child)+'</small>'+snapshotBody(d.snapshot)+'</article>':'No progress shared yet.'
+    page.innerHTML+=d.snapshot?'<article class="sharedSeason"><small>Shared by '+esc(d.child)+'</small><h3>Season milestones</h3>'+snapshotBody(d.snapshot)+'<p>This snapshot changes when your athlete shares it again.</p></article>':'No progress shared yet.'
    }else page.innerHTML+=({Calendar:schedule,Updates:updates,Drills:drills})[name](d)
    weekReturn(page,name)
   }
@@ -120,7 +122,7 @@ export function schoolTabs(d,confirmNotice,confirmTravel){
    return
   }
   const bus=e.target.closest('[data-bus]')
-  if(bus&&family){confirmTravel(bus.dataset.bus);select('Updates');return}
+  if(bus&&family){confirmTravel(bus.dataset.bus);return}
   const confirm=e.target.closest('[data-confirm]')
   if(confirm){
    confirmNotice(confirm.dataset.confirm)
