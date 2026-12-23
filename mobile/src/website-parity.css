@@ -1,7 +1,16 @@
 /* Website layout adapters plus the native icon-blue palette below. Website component styles remain generated from source. */
 :root{font-family:var(--font-geist-sans);color:var(--foreground);background:var(--background);color-scheme:dark}
 body{background:var(--page-background);padding-left:max(12px,env(safe-area-inset-left));padding-right:max(12px,env(safe-area-inset-right));color:var(--foreground);line-height:1.5}
-.app-header{max-width:1180px;margin:0 auto;padding:12px 4px;border-bottom:1px solid var(--header-border);background:var(--header-bg)}.app-header img{display:block;width:178px;height:auto;object-fit:contain}
+.app-header{max-width:1180px;margin:0 auto;padding:12px 4px;border-bottom:1px solid var(--header-border);background:var(--header-bg)}
+.app-header-brand {
+ display:grid; grid-template-columns:minmax(0,42fr) minmax(0,153fr); gap:10px;
+ align-items:center; width:205px; max-width:100%; min-width:0;
+}
+.app-header-brand::before {
+ content:""; width:100%; aspect-ratio:2400/1710;
+ background:url("./brand/web/home-watermark.png") center / contain no-repeat;
+}
+.app-header-brand img { display:block; width:100%; min-width:0; height:auto; object-fit:contain; }
 main{max-width:1180px;padding-top:16px}body:has(.app-navigation:not([hidden])) main{padding-bottom:calc(100px + env(safe-area-inset-bottom))}
 :where(.website-ui *){box-sizing:border-box}:where(.website-ui button){appearance:none;font:inherit;text-align:inherit;color:inherit;background:transparent;border:0;padding:0;cursor:pointer}:where(.website-ui img){max-width:100%}.website-ui{min-width:0;color:var(--foreground-strong);line-height:1.5}.website-ui button:focus-visible{outline:3px solid var(--brand-green);outline-offset:4px}.website-ui button{touch-action:manipulation}
 /* Source command center has its own responsive layout. Avoid a second enclosing native card. */

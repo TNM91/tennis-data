@@ -11013,7 +11013,12 @@ for(const width of [320,390])test('Updates uses a readable header, local safe pr
  await page.screenshot({path:info.outputPath('updates-'+width+'.png')})
  await dialog.getByRole('button',{name:'Close',exact:true}).click();await expect(page.locator('.native-updates-entry')).toBeFocused()
  const logo=await page.locator('.app-header img').boundingBox(),bell=await page.locator('.native-updates-entry').boundingBox(),account=await page.getByRole('button',{name:'Account settings',exact:true}).boundingBox()
- expect(logo!.x+logo!.width).toBeLessThanOrEqual(bell!.x);expect(bell!.width).toBeGreaterThanOrEqual(44);expect(account!.x+account!.width).toBeLessThanOrEqual(width)
+ const calendar=await page.locator('.native-calendar-entry').boundingBox()
+ const mark=await page.locator('.app-header-brand').evaluate(el=>parseFloat(getComputedStyle(el,'::before').width))
+ expect(mark).toBeGreaterThan(20)
+ expect(Math.abs(mark/ logo!.width-42/153)).toBeLessThan(0.01)
+ expect(logo!.x+logo!.width+7).toBeLessThanOrEqual(calendar!.x)
+ expect(calendar!.width).toBeGreaterThanOrEqual(44);expect(bell!.width).toBeGreaterThanOrEqual(44);expect(account!.x+account!.width).toBeLessThanOrEqual(width)
  await page.screenshot({path:info.outputPath('updates-header-'+width+'.png')})
 })
 test('Updates opens the exact league and returns to its read row without discarding the inbox',async({page})=>{

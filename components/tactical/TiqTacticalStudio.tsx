@@ -1787,7 +1787,7 @@ async function exportScenarioPng(
   const [court, ballIcon, brandMark] = await Promise.all([
     overhead ? null : loadCanvasImage('/brand/courts/tiq-court-approved-20261024-v2.png'),
     loadCanvasImage('/tiq/tokens/tennis-ball-reference.png'),
-    overhead ? loadCanvasImage('/brand/approved/TiQ_White_Transparent_Refined.png') : null,
+    overhead ? loadCanvasImage('/brand/web/home-watermark.png') : null,
   ])
 
   if (court) {

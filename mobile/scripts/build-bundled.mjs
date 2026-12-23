@@ -85,10 +85,10 @@ for(const [art,version] of Object.entries(scenes)){
  await copyFile(new URL('../../public/'+asset,import.meta.url),new URL(asset,output))
 }
 await mkdir(new URL('brand/courts/',output),{recursive:true})
-await mkdir(new URL('brand/approved/',output),{recursive:true})
-await copyFile(new URL('../../public/brand/approved/TiQ_White_Transparent_Refined.png',import.meta.url),new URL('brand/approved/TiQ_White_Transparent_Refined.png',output))
 await mkdir(new URL('brand/icons/',output),{recursive:true})
 await mkdir(new URL('brand/web/',output),{recursive:true})
+await rm(new URL('brand/approved/TiQ_White_Transparent_Refined.png',output),{force:true})
+await copyFile(new URL('../../public/brand/web/home-watermark.png',import.meta.url),new URL('brand/web/home-watermark.png',output))
 await copyFile(new URL('../../public/brand/icons/app-icon-1024.png',import.meta.url),new URL('brand/icons/app-icon-1024.png',output))
 await copyFile(new URL('../../public/brand/web/header-logo-transparent.png',import.meta.url),new URL('brand/web/header-logo-transparent.png',output))
 await copyFile(new URL('../../public/brand/courts/tiq-native-ace-deuce-refined-20261031-v3.png',import.meta.url),new URL('brand/courts/tiq-native-ace-deuce-refined-20261031-v3.png',output))

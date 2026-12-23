@@ -3760,7 +3760,7 @@ body[data-screen] .app-header .tiq-feature-icon { inline-size:26px;block-size:26
 body[data-screen] .app-header .tiq-feature-icon__glyph { inline-size:21px;block-size:21px; }
 
 @media(min-width:650px) {
- body[data-screen]:not(.native-chat-conversation) .app-header>img { inline-size:200px; }
+ .app-header-brand { inline-size:265px; }
 }
 @media(max-width:360px) {
  .lab-scoreboard .lab-rating-chart>div:first-child { padding-inline:16px; }
@@ -6359,9 +6359,6 @@ body[data-screen] button.lab-medal-alert:not([hidden]) { display:grid;grid-templ
 .team-lineup-publication:has([data-assignment-view="revised"][aria-pressed=true]) :is([data-private-lineup-reminder],[data-draft-confirmation-reminder],[data-bulk-note]) { display:none }
 
 /* Global date shortcut and the tennis schedule */
-body[data-screen]:not(.native-chat-conversation) .app-header:has(.native-calendar-entry)>img{
- min-inline-size:0;max-inline-size:calc(100% - 152px);object-fit:contain;height:auto;
-}
 .native-calendar-entry span{position:relative}
 .native-calendar-entry b{position:absolute;top:11px;font:800 10px/11px system-ui;color:var(--premium-lime);font-variant-numeric:tabular-nums}
 dialog.native-calendar-screen{background:radial-gradient(ellipse at 100% 0,#102955,transparent 48%),#050f20;color:var(--premium-white)}
