@@ -3,7 +3,7 @@ import {mountReader} from '../scripts/file-reader/ui.mjs'
 import {captainImporter} from './captain-import'
 import type {TeamMatchRoom} from './team-room-data'
 
-export function openCaptainImport(client:SupabaseClient,owner:string,room:TeamMatchRoom,current:()=>boolean,
+export function openCaptainImport(client:SupabaseClient,owner:string,room:TeamMatchRoom&{canInviteTeammates?:boolean},current:()=>boolean,
   closed:(published:boolean)=>void){
   const dialog=document.createElement('dialog')
   dialog.className='captain-file-dialog'
@@ -11,7 +11,7 @@ export function openCaptainImport(client:SupabaseClient,owner:string,room:TeamMa
   let published=false
   const active=()=>dialog.open&&dialog.isConnected&&current()
   const importer=captainImporter(client,owner,active,room,()=>{published=true})
-  const dispose=()=>{dialog.close();dialog.remove()}
+  const dispose=()=>{importer.setup.dispose();dialog.close();dialog.remove()}
   const finish=()=>{dispose();closed(published)}
   const host=document.createElement('div')
   const root=host.attachShadow({mode:'open'})
@@ -35,7 +35,8 @@ export function openCaptainImport(client:SupabaseClient,owner:string,room:TeamMa
   root.prepend(sheet)
   dialog.append(host)
   document.body.append(dialog)
-  const close=mountReader(root,importer,finish)
+  const back=mountReader(root,importer,finish)
+  const close=()=>{if(!importer.setup.closeReminder())back()}
   root.querySelector<HTMLButtonElement>('#leave')!.onclick=close
   dialog.oncancel=e=>{e.preventDefault();close()}
   dialog.showModal()

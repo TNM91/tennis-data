@@ -12,6 +12,35 @@
 :host .hero div{overflow-wrap:anywhere}
 :host .hero small{text-shadow:0 1px 5px #000}
 :host .buttons>span{min-width:0;overflow-wrap:anywhere}
+:host .drop button{display:flex;width:100%}
+:host .drop button.plain{margin-top:6px}
+:host .chosen,.source-label{font-size:14px;overflow-wrap:anywhere;color:var(--low)}
+:host .season{margin-top:14px;overflow-wrap:anywhere}
+.season-board{border-radius:20px;border:1px solid #4471a8;background:radial-gradient(ellipse at 95% 0,#2159b8,transparent 63%),linear-gradient(128deg,#103164,#091d39);padding:18px}
+.season-board h2{font-size:clamp(23px,5.8vw,32px)}
+.season-board .metrics{display:grid;grid-template-columns:repeat(3,1fr);margin-top:17px;border-top:1px solid #688dc066;padding-top:13px;text-align:center;line-height:1.2}
+.metrics>div+div{border-left:1px solid #688dc066}
+.metrics strong{display:block;font-size:26px;font-variant-numeric:tabular-nums}
+.metrics span{display:block;margin-top:5px;font-size:12px;color:#c4dafa}
+.season nav{display:flex;gap:4px;padding:4px;border-radius:15px;border:1px solid var(--stroke);background:#05142a;margin:13px 0}
+.season nav button{flex:1;padding:6px 1px;font-size:clamp(13px,3.6vw,16px);border:1px solid transparent;background:none;color:var(--low);border-radius:11px}
+.season nav button[aria-pressed=true]{color:#fff;background:linear-gradient(125deg,#214784,#132c52);border-color:#82a7dd}
+.season-card{padding:16px;margin-top:12px;border-radius:18px;border:1px solid var(--stroke);background:linear-gradient(123deg,#102949,#0b1d37);scroll-margin-block:85px}
+.season-card small{margin:0;font-size:11px}
+.season-card .row{margin-bottom:9px}
+.season-card .row span,.season-card .series{font-size:13px;font-weight:550;color:var(--low);letter-spacing:0}
+.season-card[data-check=true]{border-color:#a2814c}
+.season-card[data-check=true] small{color:var(--amber)}
+.season-card:is([data-state=same],[data-state=skipped],[data-state=past],[data-state=held],[data-state=saved]) small{color:#a7cfff}
+.season-card p{font-size:15px}
+.season-card .old{border-left:2px solid #77a5eb;padding-left:10px;margin:10px 0;color:var(--low)}
+.season .candidate,.season-card .options{border-top:1px solid var(--stroke);padding-top:12px;margin-top:12px}
+.season-card label,.season-card>button,.season-board button,.season-card .options button{margin-top:10px}
+.season-card>button,.season-card .options button{width:100%}
+.season .map-links{display:flex;gap:9px;flex-wrap:wrap;margin-top:6px}
+.season .map-links a{font-size:14px;font-weight:600;background:transparent;border:none;padding:2px;color:#a2daff}
+.season .buttons{margin-top:12px}
+.season .buttons button{padding-inline:10px}
 :host #filter[aria-pressed=true]{border-color:var(--lime);color:var(--lime)}
 body{margin:0;background:radial-gradient(ellipse 90% 480px at 70% 0,#0e3168,transparent);min-height:100vh}
 main{width:min(95%,920px);padding:0 12px calc(36px + env(safe-area-inset-bottom));margin:auto}

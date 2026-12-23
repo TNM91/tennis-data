@@ -137,6 +137,39 @@ it('adds reviewed matches to the team calendar in one batch without replacing ex
   }finally{await db.exec('rollback')}
 })
 
+it('imports both lists atomically and moves a fixture without losing replies or alerting unrelated members',async()=>{
+  for(const [table,file] of [['private.captain_roster','20261222000100_captain_roster'],['public.team_season_dates','20261221000100_team_season_schedule']]){
+    if(!(await db.query('select 1 where to_regclass($1) is not null',[table])).rows.length)
+      await db.exec(readFileSync('supabase/migrations/'+file+'.sql','utf8'))
+  }
+  await db.exec(readFileSync('supabase/migrations/20261223000100_captain_season_setup.sql','utf8'))
+  await db.exec('begin')
+  try{
+    const match={date:'2099-09-20',time:'19:00',timeZone:'America/Chicago',opponent:'Lions',side:'away',facility:'West'}
+    const player={player:'Pat Green',email:'',phone:'',role:''}
+    const initial={confirmed:true,notify:false,players:[player],fixtures:[{id:null,expected:null,match}]}
+    const act=async(change:unknown,who=captain,links={})=>(await db.query<{result:unknown}>(
+      "select captain_season_setup($1,$2,'Aces','City','4.0',$3,$4) result",[who,room,JSON.stringify(change),JSON.stringify(links)])).rows[0].result
+    expect(await act(initial,awaiting)).toBe(403)
+    expect(await act({...initial,confirmed:false})).toBe(400)
+    const result=await act(initial) as {rows:{id:string}[]}
+    expect(result).toMatchObject({notified:0,roster:{contacts:[player]},rows:[{match}]})
+    const key=result.rows[0].id
+    const link='/team-room?'+matchReminderQuery(scope,key,undefined,true)
+    for(const member of [replied,blocked,muted,optedOut])await db.query("insert into team_season_availability values ($1,$2,$3,'in')",[room,key,member])
+    const changed={...match,date:'2099-09-27',time:'18:00',side:'home'}
+    const move={confirmed:true,notify:true,players:[],fixtures:[{id:key,expected:match,match:changed}]}
+    const links={[key]:link}
+    expect(await act(move,captain,links)).toMatchObject({notified:1,rows:[{id:key,match:changed}]})
+    expect(await act({...move,players:[{...player,player:'Stale update'}]},captain,links)).toBe(409)
+    expect((await db.query('select player from private.captain_roster where room_id=$1',[room])).rows).toEqual([{player:player.player}])
+    expect((await db.query('select choice from team_season_availability where match_id=$1',[key])).rows).toHaveLength(4)
+    await db.query("select set_config('request.jwt.claim.sub',$1,true)",[replied])
+    expect((await db.query('select title from native_first_party_updates where href=$1',[link])).rows).toEqual([{title:'Season match changed'}])
+    expect((await db.query('select revision from native_team_next_fixtures where room_id=$1',[room])).rows).toEqual([{revision}])
+  }finally{await db.exec('rollback')}
+})
+
 it('privately reminds only outstanding season players and hides the alert after a reply',async()=>{
  if(!(await db.query("select 1 where to_regclass('public.team_season_dates') is not null")).rows.length)
   await db.exec(readFileSync('supabase/migrations/20261221000100_team_season_schedule.sql','utf8'))

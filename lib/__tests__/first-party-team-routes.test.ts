@@ -23,7 +23,9 @@ vi.mock('@/lib/team-branding-storage', async importOriginal => ({
   saveTeamLogo: saveLogo,
   loadTeamLogoUrls: loadLogos,
 }))
-vi.mock('@/lib/first-party-team-schedule', () => ({ loadReviewedTeamNextMatch: schedule }))
+vi.mock('@/lib/first-party-team-schedule', async importOriginal => ({
+ ...await importOriginal<typeof import('@/lib/first-party-team-schedule')>(), loadReviewedTeamNextMatch: schedule,
+}))
 vi.mock('@/lib/first-party-team-chat', async importOriginal => ({
   ...await importOriginal<typeof import('@/lib/first-party-team-chat')>(),
   readFirstPartyChat: read,
@@ -403,6 +405,26 @@ it('binds season reminder reads and sends to the approved team and rejects mixed
  expect(rpc).toHaveBeenLastCalledWith('native_team_season_reminder',expect.objectContaining({
   p_room:approved.roomId,p_owner:owner,p_revision:token,p_recipients:delivery.recipientIds,p_href:'/team-room'+query+'&seasonReminder='+token
  }))
+})
+
+it('guards combined roster and season writes, expected dates, team side and notification links',async()=>{
+ const expected={opponent:'Owls',facility:'Club',time:'09:30',date:'2099-04-08',timeZone:'America/Chicago',side:'home'}
+ const match={...expected,date:'2099-04-09',side:'away'}
+ const edit={id:token,expected,match}
+ const change={confirmed:true,notify:true,players:[],fixtures:[edit]}
+ const body={action:'season_setup',...approved,change}
+ access.mockResolvedValue({canUseCaptainWorkflow:true})
+ expect((await write(post(body))).status).toBe(403)
+ links=[{...member,team_roles:['co_captain']}]
+ for(const bad of [{confirmed:false},{fixtures:[edit,edit]},{fixtures:[{...edit,match:{...match,side:'other'}}]},
+   {fixtures:[{...edit,match:{...match,opponent:'Different'}}]},{notify:'yes'},{links:{}},{players:[{userId:owner}]}]){
+  expect((await write(post({...body,change:{...change,...bad}}))).status).toBe(400)
+ }
+ expect(rpc).not.toHaveBeenCalled()
+ rpc.mockReturnValue({retry:async()=>({data:{rows:[{id:token,match,choice:null,counts:[1,0,0]}],roster:{contacts:[],joined:[]},notified:1}})})
+ expect(await (await write(post(body))).json()).toMatchObject({ok:true,notified:1,rows:[{match}]})
+ expect(rpc).toHaveBeenCalledWith('captain_season_setup',expect.objectContaining({
+  p_owner:owner,p_room:approved.roomId,p_links:{[token]:'/team-room'+query+'&seasonReminder='+token},p_change:change}))
 })
 
 it('allows only confirmed roster additions by entitled captains in their exact room',async()=>{

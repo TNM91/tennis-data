@@ -50,7 +50,7 @@ export function seasonDrafts(owner:string,room:string){
 }
 
 export const seasonRowHtml=(match:Match)=>`<div class="season-row">
- <small>${html(formatCalendarDay(match.date))}</small>
+ <small>${match.side==='home'?'Home · ':match.side==='away'?'Away · ':''}${html(formatCalendarDay(match.date))}</small>
  <strong>${html(match.opponent)}</strong>
  <span>${html(nextMatchTime(match)||'Time TBD')} · ${html(match.facility||'Venue TBD')}</span></div>`
 

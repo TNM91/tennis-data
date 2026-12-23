@@ -1,4 +1,5 @@
 import {readFile,readText} from './read.mjs'
+import {seasonDesk} from './season-desk.mjs'
 import {fields,label,infer,suggest,interpret,venueText,check,draft,samePlace,correctPlace,dateOrder,homeAwayTeams} from './interpret.mjs'
 
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
@@ -10,6 +11,7 @@ const examples={
 export function mountReader(root,team,exit){
 const $=q=>root.querySelector(q), app=$('#app'), modal=$('dialog')
 let sheets=[],index=0,config,rows=[],filter=false,page=0,busy=false
+let setup=null
 const columns=team?.fields||fields
 const report=text=>{
   $('#message').textContent=text
@@ -33,21 +35,25 @@ function show(content) {
   else window.scrollTo(0,0)
 }
 function home(){
-  sheets=[];rows=[];index=0;config=null;filter=false;page=0
-  show(`<section class="panel"><small>01 &nbsp; / &nbsp; Choose a file</small><h2>Start with your spreadsheet</h2>
-  <p>${team?'Add players or upcoming matches. The file stays on your device. Only rows you confirm are shared.':'Turn a schedule or roster into an editable draft. Your file stays in this browser.'}</p>
+  setup=null;sheets=[];rows=[];index=0;config=null;filter=false;page=0
+  show(`<section class="panel"><small>01 &nbsp; / &nbsp; Choose a file</small><h2>${team?'Smart season setup':'Start with your spreadsheet'}</h2>
+  <p>${team?'Choose your roster and schedule together, or compare one updated file. You decide which rows to save.':'Turn a schedule or roster into an editable draft. Your file stays in this browser.'}</p>
   <div class="drop"><svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.6" aria-hidden="true"><rect x="5" y="6" width="38" height="36" rx="6"/><path d="M5 17h38M5 29h38M18 17v25M30 17v25"/></svg>
-  <button id="pick" class="primary">Choose spreadsheet</button><input type="file" id="source" accept=".xlsx,.xls,.csv,.tsv,application/vnd.ms-excel" hidden>
+  ${team?'<button id="smart" class="primary">Choose season files</button><input type="file" multiple id="smart-files" accept=".xlsx,.xls,.csv,.tsv,application/vnd.ms-excel" hidden>':''}
+  <button id="pick" class="${team?'plain':'primary'}">${team?'Quick add from one file':'Choose spreadsheet'}</button><input type="file" id="source" accept=".xlsx,.xls,.csv,.tsv,application/vnd.ms-excel" hidden>
   <p>Excel (.xlsx), .xls table exports, CSV or TSV</p><p>5 MB · 1,500 rows per sheet · 80 columns</p></div>
-  <label class="check"><input type="checkbox" id="permission">I created this file or have permission to use these records here.</label>
+  <label class="check"><input type="checkbox" id="permission">I created these files or have permission to use these records here.</label>
   <div id="selected"></div></section>
   ${team?'<div class="buttons"><button id="view-roster">View team roster</button></div>':'<section><h3>Try a fictional team</h3><div class="buttons"><button id="sample">Sample schedule</button><button id="roster">Sample roster</button></div></section>'}`)
   const input=$('#source')
   $('#pick').onclick=()=>input.click()
   input.onchange=()=>pick(input.files[0])
   $('.drop').ondragover=e=>e.preventDefault()
-  $('.drop').ondrop=e=>{e.preventDefault();pick(e.dataTransfer.files[0])}
+  $('.drop').ondrop=e=>{e.preventDefault();pick(team?[...e.dataTransfer.files]:e.dataTransfer.files[0])}
   if(team){
+    const smart=$('#smart-files')
+    $('#smart').onclick=()=>smart.click()
+    smart.onchange=()=>{pick([...smart.files]);smart.value=''}
     $('#view-roster').onclick=()=>run(async()=>rosterView(await team.load('roster')))
     return
   }
@@ -58,10 +64,20 @@ function home(){
     }
   }
 }
-function pick(file){
-  if(!file)return
+function pick(source){
+  const smart=Array.isArray(source)
+  if(!source||smart&&!source.length)return
+  const files=smart?source:[source]
+  if(files.length>2){$('#selected').replaceChildren();return report('Choose one roster and one schedule at a time.')}
+  if($('#read'))$('#permission').checked=false
   $('#message').textContent=''
-  $('#selected').innerHTML=`<div class="buttons"><span>${esc(file.name)}</span><button class="primary" id="read">Read file</button></div>`
+  $('#selected').innerHTML=`<div class="chosen">${files.map(f=>'<p>'+esc(f.name)+'</p>').join('')}</div>
+    <div class="buttons">${smart&&files.length===1?'<button id="another">Add second file</button><input id="second" hidden type="file" accept=".xlsx,.xls,.csv,.tsv,application/vnd.ms-excel">':''}
+    <button class="primary" id="read">${smart?'Check files':'Read file'}</button></div>`
+  if($('#another')){
+    $('#another').onclick=()=>$('#second').click()
+    $('#second').onchange=e=>{if(e.target.files.length)pick([...files,e.target.files[0]])}
+  }
   const read=$('#read'), permission=$('#permission')
   permission.onchange=()=>{read.disabled=!permission.checked}
   permission.onchange()
@@ -70,9 +86,10 @@ function pick(file){
     read.disabled=true
     $('#message').textContent='Reading file…'
     try{
-      const result=await readFile(file)
+      const result=await Promise.all(files.map(f=>readFile(f)))
       if(!read.isConnected||!permission.checked){$('#message').textContent='';return}
-      sheets=result;configure(0)
+      if(smart)setup={files:files.map(f=>f.name),sets:result,step:0,configs:{},roster:[],schedule:[],zone:team.zones[0]}
+      sheets=result[0];configure(0)
     }catch(error){
       if(read.isConnected)$('#message').textContent=error.message
     }finally{read.disabled=!permission.checked}
@@ -131,11 +148,15 @@ function mappingView(){
       <select aria-label="Map ${esc(heading)}" data-col="${i}">${opt('','Ignore',key)+columns[kind].map(k=>opt(k,label(k),key)).join('')}</select></div>`)
   })
   show(`<section class="panel"><div class="row"><small>02 &nbsp; / &nbsp; Match columns</small><button class="plain" id="reset">Change file</button></div>
-  <h2>Check your columns</h2><p>${esc(sheet.name)} · ${source.length-header-1} data rows</p>
+  <h2>Check your columns</h2>
+  ${setup?`<p class="source-label">${setup.paired?'Worksheet':'File'} ${setup.step+1} of ${setup.files.length} · ${esc(setup.files[setup.step])}</p>`:''}
+  <p>${esc(sheet.name)} · ${source.length-header-1} data rows</p>
   ${header<0?'<p class="warn">No heading row selected. Check the first row and choose the fields to keep.</p>':header>0?`<p class="hint">Skipping ${header} ${header===1?'row':'rows'} above the selected headings.</p>`:''}
   ${skipped?`<p class="warn">Skipped ${skipped}. Check for missing values before saving.</p>`:''}
   <div class="grid">
   ${sheets.length>1?`<label>Worksheet<select id="sheet">${sheets.map((s,i)=>opt(i,s.name,index)).join('')}</select></label>`:''}
+  ${setup?.files.length===1&&sheets.length>1?`<label>Include another worksheet<select id="pair-sheet">
+    ${opt('','Only this worksheet','')+sheets.map((s,i)=>i===index?'':opt(i,s.name)).join('')}</select></label>`:''}
   <label>${team?'Add to':'Draft type'}<select id="kind">${opt('schedule','Schedule',kind)+opt('roster','Roster',kind)}</select></label>
   <label>Heading row<select id="header">${opt(-1,'No headings',header)+source.map((r,i)=>opt(i,'Row '+r.number,header)).join('')}</select></label>
   ${kind==='schedule'?`<label>Date order<select id="order"></select></label>`:''}
@@ -146,9 +167,10 @@ function mappingView(){
   ${extra.length?`<details class="other-fields"><summary>Other columns · ${extra.length}</summary>${extra.join('')}</details>`:''}
   ${team?`<p class="hint">${kind==='schedule'?'Use one match per date. Map Home to Team and Away to Opponent. We’ll switch sides when your team is away.':'Email and phone are ignored unless you choose them. Position is a label only. Team is used to check the destination.'}</p>`:''}
   <p class="hint">Only matched columns go into the draft. Changing the sheet, heading row or draft type resets suggestions.</p>
-  <div class="buttons"><button class="primary" id="review">Review rows →</button></div></section>`)
-  $('#reset').onclick=home
+  <div class="buttons"><button class="primary" id="review">${setup?setup.step+1<setup.files.length?'Next file':'Review season':'Review rows'} →</button></div></section>`)
+  $('#reset').onclick=()=>setup?.step?confirmDiscard(home):home()
   if($('#sheet'))$('#sheet').onchange=e=>configure(+e.target.value)
+  if($('#pair-sheet'))$('#pair-sheet').onchange=e=>{$('#review').textContent=e.target.value?'Next worksheet →':'Review season →'}
   $('#kind').onchange=e=>configure(index,{...config,kind:e.target.value})
   $('#header').onchange=e=>configure(index,{...config,header:+e.target.value})
   if($('#zone'))$('#zone').onchange=e=>config.zone=e.target.value
@@ -174,6 +196,33 @@ function mappingView(){
       rows=interpret(sheet,{...config,order:config.order==='auto'?config.detected:config.order})
       if(!rows.length)throw Error('No rows below these headings. Choose an earlier heading row or another sheet.')
       page=0;filter=false
+      if(setup){
+        if(setup.step&&setup.first===kind)return report('Choose one roster and one schedule. Check the file type or change files.')
+        if(setup.last&&setup.last!==kind){setup[setup.last]=[];delete setup.configs[setup.last]}
+        team.prepare(rows,kind,config.sourceTeam)
+        setup[kind]=rows
+        setup.configs[kind]=config
+        const other=$('#pair-sheet')?.value
+        if(other){
+          setup.paired=true
+          setup.files.push(setup.files[0])
+          setup.sets.push([sheets[Number(other)]])
+        }
+        if(kind==='schedule')setup.zone=config.zone
+        if(setup.step+1<setup.files.length){
+          setup.first=kind
+          sheets=setup.sets[++setup.step]
+          return configure(0)
+        }
+        setup.last=kind
+        return run(async()=>{
+          await team.setup.refresh()
+          setup.desk=seasonDesk(setup,{$,team,show,run,report,esc,opt,exit,reset:()=>confirmDiscard(home),
+            editRow:(type,row)=>{config=setup.configs[type];rows=setup[type];edit(row)},
+            release:()=>{setup=null;rows=[];config=null;sheets=[]}})
+          setup.desk.render()
+        })
+      }
       if(team)return run(async()=>{
         await team.load(kind)
         team.prepare(rows,kind,config.sourceTeam)
@@ -184,6 +233,7 @@ function mappingView(){
   }
 }
 function review(focusRow,notice=''){
+  if(setup?.desk)return setup.desk.render(focusRow)
   const {kind}=config
   const {included}=check(rows,kind)
   const limit=team?.check(included,kind,config.zone)
@@ -298,6 +348,7 @@ function edit(row){
     <p class="warn">${esc(row.errors.join(' · '))}</p>
     <details><summary>Original values</summary>${Object.entries(row.original).map(([k,v])=>`<p>${label(k)} · ${esc(v)}</p>`).join('')}</details>
     <div class="grid">${keys.map(k=>`<label>${label(k)}<input type="${type(k)}" autocomplete="off" id="field-${k}" maxlength="4000" value="${esc(row.data[k])}"></label>`).join('')}</div>
+    ${team&&schedule?`<label>Playing side<select id="field-side">${opt('','Unspecified',row.side)+opt('home','Home',row.side)+opt('away','Away',row.side)}</select></label>`:''}
     ${schedule?'<hr><p class="hint">Check the location in a map. Only the venue, address and city are sent when you open a link.</p><div id="maps" class="buttons"></div>':''}
     ${matches.length?`<hr><label class="check"><input type="checkbox" id="repeat">Use this location for ${matches.length} other ${matches.length===1?'row':'rows'} at ${esc(venueText(row.data))}. Keep each court number.</label>`:''}
     <p class="warn" role="alert" id="edit-error"></p>
@@ -313,13 +364,15 @@ function edit(row){
     maps()
   }
   $('#cancel').onclick=()=>modal.close()
-  $('#skip').onclick=()=>{row.skip=true;modal.close();review(row.number)}
+  $('#skip').onclick=()=>{row.skip=true;delete row.approved;delete row.resolve;modal.close();review(row.number)}
   $('#apply').onclick=()=>{
     const data=values()
     if($('#repeat')?.checked){
       try{correctPlace(matches,data)}catch(e){$('#edit-error').textContent=e.message;return}
+      for(const other of matches)delete other.approved
     }
-    if(data.team!==row.data.team||data.opponent!==row.data.opponent)delete row.side
+    if(schedule&&team)row.side=$('#field-side').value||undefined
+    delete row.approved;delete row.resolve
     row.data=data;row.issue='';modal.close();review(row.number)
   }
   modal.showModal();modal.scrollTop=0
@@ -328,7 +381,7 @@ home()
 return ()=>{
   if(busy)return
   if(modal.open){modal.close();return}
-  if(rows.length&&$('#back'))confirmDiscard(exit)
+  if(setup?.step||setup?.desk||rows.length&&$('#back'))confirmDiscard(exit)
   else exit()
 }
 }

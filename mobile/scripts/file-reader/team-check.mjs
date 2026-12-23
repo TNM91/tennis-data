@@ -14,7 +14,7 @@ const js=(await build({
     import {chatRoomHeaderHtml} from './src/chat-room-chrome'
     import {openCaptainImport} from './src/captain-import-view'
     const owner='captain',room={id:'aces',teamName:'North Ridge',leagueName:'City',flight:'4.0',
-      chatReady:true,canScheduleMatch:true,manualFixture:true}
+      chatReady:true,canScheduleMatch:true,manualFixture:true,canInviteTeammates:true}
     const client={auth:{getSession:async()=>({data:{session:{access_token:'test',user:{id:window.owner||owner}}}})}}
     const trigger=other=>chatRoomHeaderHtml({...room,...other},[],'Conversation',false).includes('chat-team-import')
     window.visibility=[trigger({}),trigger({canScheduleMatch:false}),trigger({scheduleLinked:true}),trigger({chatRoom:{name:'Sub'}})]
@@ -22,18 +22,45 @@ const js=(await build({
     const roster={contacts:[],joined:['Taylor Lee']}
     const rows=[]
     window.writes=[]
+    window.shares=[]
+    Object.defineProperty(navigator,'canShare',{value:()=>true,configurable:true})
+    Object.defineProperty(navigator,'share',{value:async payload=>{
+      if(payload.files?.length)window.shares.push(await payload.files[0].text())
+      else window.shares.push(payload.url)
+    },configurable:true})
     const response=data=>({status:200,data:{ok:true,releaseScope:'first-party',owner,roomId:room.id,...data}})
     // CapacitorHttp is a proxy. Mock its web transport in this local page only.
     window.fetch=async(url,init)=>{
       const data=async()=>{
+        if(String(url).includes('/team-match-reminder?')){
+          if(init.body)throw Error('Unexpected reminder delivery')
+          const revision=new URL(url).searchParams.get('seasonReminder')
+          if(!rows.some(r=>r.id===revision))throw Error('Unknown season match')
+          return response({revision,season:true,recipients:[{name:'Alex Brown',id}],alreadySent:false})
+        }
         if(!init.body)return response({revision:id,nextMatch:{date:'2098-05-01',time:'14:00',timeZone:'UTC',opponent:'Tigers',facility:'Club'}})
         const body=JSON.parse(init.body)
         const {action,change}=body
+        if(String(url).endsWith('/team-invites')){
+          const scope={teamName:room.teamName,leagueName:room.leagueName,flight:room.flight}
+          if(action!=='list')throw Error('Existing link should be reused')
+          return response({scope,nativeCaptainInvites:1,action,invites:[{id,token:id,active:true,acceptedCount:0,revokedAt:null,expiresAt:'2099-09-30T00:00:00Z'}]})
+        }
         if(change.kind!=='list')window.writes.push(body)
         if(action==='captain_roster'){
           if(change.kind==='add')roster.contacts=change.players.map(p=>({...p,id}))
           if(change.kind==='remove')roster.contacts=[]
           return response({roster})
+        }
+        if(action==='season_setup'){
+          if(window.stale){window.stale=false;return {status:409,data:{}}}
+          change.players.forEach(p=>roster.contacts.push({...p,id:crypto.randomUUID()}))
+          for(const edit of change.fixtures){
+            const saved=rows.find(r=>r.id===edit.id)
+            if(saved)saved.match=edit.match
+            else rows.push({id:crypto.randomUUID(),match:edit.match,choice:null,counts:[1,0,0]})
+          }
+          return response({roster,rows,notified:change.notify?1:0})
         }
         if(action!=='team_season')throw Error('Unknown action')
         if(change.kind==='publish'){
@@ -201,7 +228,7 @@ for(const engine of [webkit,chromium]){
     const calls=await writes()
     assert.equal(calls.length,4)
     assert.equal(calls[2].change.matches[0].opponent,'Bears')
-    assert.deepEqual(calls[3].change,{kind:'publish',matches:[{date:'2098-06-03',time:'17:00',timeZone:'America/Chicago',opponent:'Hawks',facility:'Lake Club · Court 1'}]})
+    assert.deepEqual(calls[3].change,{kind:'publish',matches:[{date:'2098-06-03',time:'17:00',timeZone:'America/Chicago',opponent:'Hawks',facility:'Lake Club · Court 1',side:'home'}]})
     assert.ok(calls.every(c=>c.roomId==='aces'&&c.leagueName==='City'&&!JSON.stringify(c).includes('PRIVATE')))
     await page.click('#done')
     assert.equal(await page.evaluate(()=>window.changed),true)
@@ -216,6 +243,109 @@ for(const engine of [webkit,chromium]){
     await page.getByText(/Couldn’t confirm the import/).waitFor()
     assert.equal((await writes()).length,4)
     assert.equal(await page.isChecked('#confirmed'),false)
+    assert.deepEqual(errors,[])
+    await page.reload()
+    const csv=(name,data)=>({name:name+'.csv',mimeType:'text/csv',buffer:Buffer.from(data)})
+    const people=csv('players','Name,Phone\nTaylor Lee,555-0101\nLee Taylor,555-0101\nJordan Hill,555-0102')
+    const games=csv('season','Date,Time,Home,Away,Site,Court\n2098-06-04,5 PM,North Ridge,Hawks,Vetta West,1\n2098-06-11,6 PM,Bears,North Ridge,Vetta West,2')
+    await page.setInputFiles('#smart-files',[people,games])
+    await page.check('#permission')
+    await page.click('#read')
+    await page.waitForSelector('#review')
+    assert.equal(await page.inputValue('#kind'),'roster')
+    await page.click('#review')
+    assert.equal(await page.inputValue('#kind'),'schedule')
+    await page.click('#review')
+    await page.waitForSelector('[data-state=possible]')
+    await fit()
+    await shot('season-summary')
+    assert.equal(await page.locator('[data-state=saved]').count(),1)
+    assert.doesNotMatch(await page.innerText('#app'),/555-/)
+    await page.click('[data-state=possible] [data-action=skip]')
+    await page.click('nav [data-action=courts]')
+    await page.setViewportSize({width:320,height:700})
+    await fit()
+    assert.match(await page.innerText('#app'),/1330 Harvestowne/)
+    assert.equal(await page.locator('.map-links').count()>=2,true)
+    await page.click('[data-action=place-0]')
+    await fit()
+    await page.setViewportSize({width:390,height:844})
+    await shot('season-matches')
+    await page.click('nav [data-action=finish]')
+    assert.deepEqual(await writes(),[])
+    assert.equal(await page.isDisabled('#publish-season'),true)
+    await page.check('#season-confirm')
+    await page.click('#publish-season')
+    await page.waitForSelector('#availability')
+    await fit()
+    await shot('season-launch')
+    assert.equal(await page.isDisabled('#share-invite'),true)
+    await page.selectOption('#invite-player',{index:1})
+    assert.equal(await page.isDisabled('#share-invite'),false)
+    assert.equal(await page.isVisible('#mail-invite'),false)
+    await page.click('#share-invite')
+    await page.waitForFunction(()=>window.shares.length===1)
+    assert.match(await page.evaluate(()=>window.shares[0]),/^https:\/\/www\.tenaceiq\.com\/team-room\/join\?token=/)
+    await page.click('#availability')
+    await page.getByText('Alex Brown').waitFor()
+    await page.click('.match-reminder-dialog [data-close]')
+    await page.click('#export-season')
+    await page.waitForFunction(()=>window.shares.length===2)
+    const calendar=await page.evaluate(()=>window.shares[1])
+    assert.equal(calendar.split('BEGIN:VEVENT').length,3)
+    assert.match(calendar,/Home · North Ridge vs Hawks/)
+    assert.match(calendar,/Away · North Ridge vs Bears/)
+    assert.match(calendar,/DTSTART:20980604T220000Z/)
+    assert.doesNotMatch(calendar,/Jordan Hill|555-/)
+    const setup=(await writes())[0]
+    assert.equal(setup.action,'season_setup')
+    assert.equal(setup.change.notify,false)
+    assert.deepEqual(setup.change.players,[{player:'Jordan Hill',phone:'',role:'',email:''}])
+    assert.deepEqual(setup.change.fixtures.map(e=>e.match.side),['home','away'])
+    assert.match(setup.change.fixtures[1].match.facility,/Harvestowne.*Court 2/)
+    await page.click('#done')
+    await page.evaluate(()=>{window.openImport();window.stale=true})
+    await page.setInputFiles('#smart-files',csv('moved','Date,Time,Home,Away,Site\n2098-06-05,6 PM,North Ridge,Hawks,City Club'))
+    await page.check('#permission')
+    await page.click('#read')
+    await page.click('#review')
+    await page.click('[data-action=move-0]')
+    await page.waitForSelector('[data-state=change]')
+    assert.match(await page.innerText('#app'),/Missing dates · 1 kept/)
+    await shot('season-reschedule')
+    for(let attempt=0;attempt<2;attempt++){
+      await page.click('[data-action=approve]')
+      await page.click('nav [data-action=finish]')
+      assert.equal(await page.isChecked('#notify-changes'),false)
+      await page.check('#notify-changes')
+      await page.check('#season-confirm')
+      await page.click('#publish-season')
+      if(attempt===0){
+        await page.click('#recheck')
+        await page.click('[data-action=move-0]')
+      }
+    }
+    await page.waitForSelector('#export-season')
+    assert.match(await page.innerText('#app'),/1 in-app update sent/)
+    assert.equal((await writes()).length,3)
+    const moved=(await writes())[2].change.fixtures[0]
+    assert.ok(moved.id)
+    assert.equal(moved.expected.date,'2098-06-04')
+    assert.equal(moved.match.date,'2098-06-05')
+    await page.click('#done')
+    await page.evaluate(()=>{window.openImport()})
+    await page.setInputFiles('#smart-files',{name:'workbook.xlsx',mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',buffer:fixture()})
+    await page.check('#permission')
+    await page.click('#read')
+    await page.selectOption('#pair-sheet','1')
+    await page.click('#review')
+    assert.equal(await page.inputValue('#kind'),'roster')
+    await page.click('#review')
+    await page.waitForSelector('nav [data-action=matches]')
+    assert.match(await page.innerText('.season'),/Lee Bell/)
+    await page.click('#leave')
+    await page.click('#discard')
+    assert.equal((await writes()).length,3)
     assert.deepEqual(errors,[])
     console.log(engine.name(),'captain import passed')
   }catch(e){

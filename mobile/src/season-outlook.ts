@@ -46,7 +46,7 @@ export function seasonSummary(row:SeasonRow,target:number,open:boolean){
  const [yes,maybe,out]=row.counts!
  const {short,label,followUp}=coverage(row.counts!,target)
  return `<button type="button" class="secondary season-score" data-date-toggle aria-expanded="${open}">
- <small>${html(day(row.match.date))}</small>
+ <small>${row.match.side==='home'?'Home · ':row.match.side==='away'?'Away · ':''}${html(day(row.match.date))}</small>
  <strong>${html(row.match.opponent)}</strong>
  ${target?`<meter min="0" max="${target}" value="${Math.min(target,yes)}" aria-label="Players available" aria-valuetext="${yes} in, ${target} needed"></meter>
  <b class="${short?'short':'covered'}">${label}</b>`:''}

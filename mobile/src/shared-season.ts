@@ -1,3 +1,4 @@
+import type {SeasonSetup} from '../../lib/captain-season-setup'
 import {readCaptainRoster,type RosterChange} from '../../lib/captain-roster-contract'
 import {seasonOverview,seasonSummary,coverage,type seasonTarget} from './season-outlook'
 import {CapacitorHttp} from '@capacitor/core'
@@ -8,7 +9,7 @@ import {firstPartyTeamRooms,matchesTeamReleaseScope} from './first-party-team-tr
 import type {TeamMatchRoom} from './team-room-data'
 import {seasonRowHtml} from './season-drafts'
 
-async function postSeason(client:SupabaseClient,owner:string,active:()=>boolean,room:TeamMatchRoom,action:'team_season'|'lineup_watch'|'captain_roster',change:SeasonChange|LineupWatch|RosterChange|null){
+async function postSeason(client:SupabaseClient,owner:string,active:()=>boolean,room:TeamMatchRoom,action:'team_season'|'lineup_watch'|'captain_roster'|'season_setup',change:SeasonChange|LineupWatch|RosterChange|SeasonSetup|null){
  const own=async()=>{
   const {data,error}=await client.auth.getSession()
   if(error||!active()||data.session?.user.id!==owner)throw Error('Sign in again.')
@@ -30,6 +31,11 @@ async function postSeason(client:SupabaseClient,owner:string,active:()=>boolean,
  if(r.status===400)throw Error('Check the dates. Only upcoming matches can be shared.')
  if(r.status!==200||!matchesTeamReleaseScope(r.data,owner)||r.data?.ok!==true||r.data.roomId!==room.id)throw Error('Could not verify the schedule. Refresh to check.')
  return r.data
+}
+export async function setupRequest(client:SupabaseClient,owner:string,active:()=>boolean,room:TeamMatchRoom,change:SeasonSetup){
+ const {roster,rows,notified}=await postSeason(client,owner,active,room,'season_setup',change)
+ if(!Number.isSafeInteger(notified)||notified<0)throw Error('Missing season receipt.')
+ return {roster:readCaptainRoster(roster),rows:seasonRows(rows),notified:Number(notified)}
 }
 export async function rosterRequest(client:SupabaseClient,owner:string,active:()=>boolean,room:TeamMatchRoom,change:RosterChange){
  return readCaptainRoster((await postSeason(client,owner,active,room,'captain_roster',change)).roster)

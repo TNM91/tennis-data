@@ -1,27 +1,18 @@
 import type {SupabaseClient} from '@supabase/supabase-js'
 import {eventCalendarStart} from '../../lib/calendar-date'
-import {rosterIssue,rosterKey,rosterLimit,type CaptainRoster,type RosterContact} from '../../lib/captain-roster-contract'
-import type {ReviewedNextMatch} from '../../lib/team-fixtures-contract'
+import {rosterIssue,rosterKey,rosterLimit,type CaptainRoster} from '../../lib/captain-roster-contract'
 import {seasonChange} from '../../lib/team-season-contract'
 import {rosterRequest,seasonRequest} from './shared-season'
 import {teamNextMatchRequest,type TeamMatchRoom} from './team-room-data'
 
+import {contact,fixture,type ImportRow as Row} from './season-plan'
+import {seasonLaunch} from './season-launch'
 type Kind='schedule'|'roster'
-type Row={number:number;data:Record<string,string>;errors:string[];side?:'home'|'away'|'unmatched'}
 type Snapshot={kind:'roster';roster:CaptainRoster}|{kind:'schedule';dates:string[];live?:string}
 const fields={
   roster:['player','first','last','team','role','email','phone'],
   schedule:['date','time','team','opponent','venue','address','city','court'],
 }
-function contact(d:Row['data']):RosterContact {
-  return {player:d.player||'',role:d.role||'',email:d.email||'',phone:d.phone||''}
-}
-function fixture(d:Row['data'],timeZone:string):ReviewedNextMatch {
-  const court=d.court && (/^court\b/i.test(d.court)?d.court:'Court '+d.court)
-  const place=[d.venue,d.address,d.city].filter(Boolean).join(', ')
-  return {date:d.date,time:d.time,opponent:d.opponent||'',facility:[place,court].filter(Boolean).join(' · '),timeZone}
-}
-
 export function checkCaptainRows(rows:Row[],snapshot:Snapshot,team:string,zone:string,now=new Date()){
   const seen=new Map<string,number>()
   const names=new Set(snapshot.kind==='roster'?[...snapshot.roster.joined,...snapshot.roster.contacts.map(c=>c.player)].map(rosterKey):[])
@@ -58,7 +49,7 @@ export function checkCaptainRows(rows:Row[],snapshot:Snapshot,team:string,zone:s
   return rows.length>slots?'Room for '+Math.max(0,slots)+' more '+(snapshot.kind==='roster'?'players':'dates')+'. Skip some rows to continue.':''
 }
 
-export function captainImporter(client:SupabaseClient,owner:string,active:()=>boolean,room:TeamMatchRoom,changed:()=>void){
+export function captainImporter(client:SupabaseClient,owner:string,active:()=>boolean,room:TeamMatchRoom&{canInviteTeammates?:boolean},changed:()=>void){
   if(!room.canScheduleMatch||!room.manualFixture||room.scheduleLinked)throw Error('Open a captain-managed team.')
   let snapshot:Snapshot|undefined
   const roster=(change:Parameters<typeof rosterRequest>[4])=>rosterRequest(client,owner,active,room,change)
@@ -67,7 +58,7 @@ export function captainImporter(client:SupabaseClient,owner:string,active:()=>bo
   const zones=[...new Set([deviceZone,'UTC',...(Intl.supportedValuesOf?.('timeZone')??
     ['America/New_York','America/Chicago','America/Denver','America/Los_Angeles','America/Phoenix','America/Anchorage','Pacific/Honolulu'])])]
   return {
-    name:room.teamName,fields,zones,
+    name:room.teamName,fields,zones,setup:seasonLaunch(client,owner,active,room,changed),
     async load(kind:Kind){
       if(kind==='roster'){
         const data=await roster({kind:'list'})
@@ -121,7 +112,7 @@ export function captainImporter(client:SupabaseClient,owner:string,active:()=>bo
           throw Error('Check the roster before trying again.')
         return result
       }
-      const matches=rows.map(row=>fixture(row.data,zone)).sort((a,b)=>a.date.localeCompare(b.date))
+      const matches=rows.map(row=>fixture(row.data,zone,row.side)).sort((a,b)=>a.date.localeCompare(b.date))
       const change=seasonChange({kind:'publish',matches})
       if(change?.kind!=='publish')throw Error('Check your dates, locations and opponents.')
       const result=await season(change)

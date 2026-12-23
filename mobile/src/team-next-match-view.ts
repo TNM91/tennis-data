@@ -46,7 +46,7 @@ import websiteUi from '../generated/website-ui.json'
 
 
 export function teamNextMatchHtml(match:ReviewedNextMatch){
- return `<strong>vs ${html(match.opponent)}</strong>
+ return `<strong>${match.side==='home'?'Home · ':match.side==='away'?'Away · ':''}vs ${html(match.opponent)}</strong>
   <p>${html(formatCalendarDay(match.date,false))} · ${html(nextMatchTime(match)||'Time to be confirmed')}</p>
   <p>${html(match.facility||'Court to be confirmed')}</p>`
 }
