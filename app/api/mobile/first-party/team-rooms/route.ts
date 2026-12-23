@@ -1,5 +1,6 @@
 import { seasonChange, seasonRows, validLineupWatch } from '@/lib/team-season-contract'
 import { readCaptainRoster, rosterChange } from '@/lib/captain-roster-contract'
+import { readSeasonSetup } from '@/lib/captain-season-setup'
 import { accountClient, accountResponse, readAccountJson, verifiedAccount } from '@/lib/mobile-account-auth'
 import { countFirstPartyChats, readFirstPartyChat, reviewedTeamOptions, writeFirstPartyChat } from '@/lib/first-party-team-chat'
 import { loadTeamLineupReplies, loadTeamMatchReplies, saveTeamLineupReply, saveTeamMatchReply } from '@/lib/first-party-team-replies'
@@ -239,6 +240,26 @@ export async function POST(request: Request) {
     const selected = teams.find(team => team.teamName === body.teamName &&
       team.leagueName === body.leagueName && team.flight === body.flight)
     if (!selected || !await findReviewedTeamConversation(service, selected)) return denied(403)
+    if (body.action === 'season_setup') {
+      if (!selected.isCaptain || selected.scheduleLeagueId || body.roomId !== selected.roomId || body.chatRoomId !== undefined) return denied(403)
+      const change = readSeasonSetup(body.change)
+      if (!change || Object.keys(body).length !== 6 || change.fixtures.some(row =>
+        !upcomingTeamMatch(row.match) || row.expected && !upcomingTeamMatch(row.expected) ||
+        row.match.opponent.toLowerCase() === selected.teamName.trim().toLowerCase())) return denied(400)
+      const access = await checkTeamChatAccess(service, owner, selected.roomId, false)
+      if (!access.ok) return denied(access.status)
+      if (!(await loadPlayerAccess(accountClient(supabaseKey, account.token), owner)).canUseCaptainWorkflow) return denied(403)
+      const links = change.notify ? Object.fromEntries(change.fixtures.filter(row => row.id).map(row =>
+        [row.id, '/team-room?' + matchReminderQuery(selected, row.id!, undefined, true)])) : {}
+      const {data,error} = await service.rpc('captain_season_setup', {
+        p_owner:owner,p_room:selected.roomId,p_team:selected.teamName,p_league:selected.leagueName,
+        p_flight:selected.flight,p_change:change,p_links:links,
+      }).retry(false)
+      if (error) return denied(error.code==='23514'||error.code==='23505'?409:503)
+      if (data===400||data===403||data===409) return denied(data)
+      return json({ok:true,owner,roomId:selected.roomId,roster:readCaptainRoster(data.roster),
+        rows:seasonRows(data.rows).filter(row=>upcomingTeamMatch(row.match)),notified:data.notified})
+    }
     if (body.action === 'captain_roster') {
       if (!selected.isCaptain || selected.scheduleLeagueId || body.roomId !== selected.roomId || body.chatRoomId !== undefined) return denied(403)
       const change = rosterChange(body.change)
