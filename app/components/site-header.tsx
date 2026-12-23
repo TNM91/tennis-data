@@ -520,7 +520,7 @@ export default function SiteHeader({ active, railLayout = false, onCompactMenuOp
           style={{
             display: 'grid',
             gridTemplateColumns: useCompactHeader
-              ? 'minmax(0, 1fr) minmax(0, auto)'
+              ? 'minmax(0, 1fr) max-content'
               : 'minmax(0, auto) minmax(0, 1fr) minmax(0, auto)',
             alignItems: 'center',
             gap: isMobile ? '8px' : useCompactHeader ? '12px' : '14px',
@@ -542,6 +542,7 @@ export default function SiteHeader({ active, railLayout = false, onCompactMenuOp
               display: 'inline-flex',
               alignItems: 'center',
               width: 'fit-content',
+              maxWidth: '100%',
               minWidth: 0,
               textDecoration: 'none',
             }}

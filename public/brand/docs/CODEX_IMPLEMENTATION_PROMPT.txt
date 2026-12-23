@@ -13,7 +13,9 @@ Use ?v=20261222-b2-v3 for versioned logo, icon, share and tour URLs.
 Court surfaces use the canonical unversioned court path below.
 
 For apparel, pair the compact marks in apparel/tiq-solid/ with the approved
-TenAceIQ B2 wordmarks and stacked artwork in apparel/b2/. Use the numbered
+TenAceIQ B2 wordmarks, stacks and horizontal pairs in apparel/b2/. For wide
+placements, use Horizontal-B2 in navy or white, plain or with the tagline.
+Keep TiQ aligned with the name when the tagline is present. Use the numbered
 printer guide included in the B2 production pack.
 
 Preserve aspect ratios, supplied transparency, tennis-ball seams, colors,

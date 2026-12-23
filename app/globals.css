@@ -342,6 +342,7 @@ footer {
 
 .site-header-brand-picture {
   display: inline-grid;
+  min-width: 0;
   grid-template-columns: minmax(0, 42fr) minmax(0, 153fr);
   align-items: center;
   gap: 10px;
