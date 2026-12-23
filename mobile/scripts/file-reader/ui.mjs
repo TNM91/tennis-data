@@ -1,5 +1,5 @@
 import {readFile,readText} from './read.mjs'
-import {fields,label,infer,suggest,interpret,venueText,check,draft,samePlace,correctPlace} from './interpret.mjs'
+import {fields,label,infer,suggest,interpret,venueText,check,draft,samePlace,correctPlace,dateOrder,homeAwayTeams} from './interpret.mjs'
 
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
 const opt=(key,value,chosen)=>`<option value="${esc(key)}"${chosen===key?' selected':''}>${esc(value)}</option>`
@@ -37,8 +37,8 @@ function home(){
   show(`<section class="panel"><small>01 &nbsp; / &nbsp; Choose a file</small><h2>Start with your spreadsheet</h2>
   <p>${team?'Add players or upcoming matches. The file stays on your device. Only rows you confirm are shared.':'Turn a schedule or roster into an editable draft. Your file stays in this browser.'}</p>
   <div class="drop"><svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.6" aria-hidden="true"><rect x="5" y="6" width="38" height="36" rx="6"/><path d="M5 17h38M5 29h38M18 17v25M30 17v25"/></svg>
-  <button id="pick" class="primary">Choose spreadsheet</button><input type="file" id="source" accept=".xlsx,.csv,.tsv" hidden>
-  <p>Or drop an Excel (.xlsx), CSV or TSV file here</p><p>5 MB · 1,500 rows per sheet · 80 columns</p></div>
+  <button id="pick" class="primary">Choose spreadsheet</button><input type="file" id="source" accept=".xlsx,.xls,.csv,.tsv,application/vnd.ms-excel" hidden>
+  <p>Excel (.xlsx), .xls table exports, CSV or TSV</p><p>5 MB · 1,500 rows per sheet · 80 columns</p></div>
   <label class="check"><input type="checkbox" id="permission">I created this file or have permission to use these records here.</label>
   <div id="selected"></div></section>
   ${team?'<div class="buttons"><button id="view-roster">View team roster</button></div>':'<section><h3>Try a fictional team</h3><div class="buttons"><button id="sample">Sample schedule</button><button id="roster">Sample roster</button></div></section>'}`)
@@ -81,32 +81,69 @@ function pick(file){
 function configure(i,previous){
   index=i
   const sheet=sheets[i], source=sheet.rows
-  config=previous??{...infer(source),order:'',zone:team?.zones[0]}
+  config=previous??{...infer(source),zone:team?.zones[0]}
+  config.order='auto'
+  config.sourceTeam=''
   config={...config,...suggest(source,config.header,config.kind)}
-  if(team)config.mapping=config.mapping.map(k=>columns[config.kind].includes(k)&&!['email','phone'].includes(k)?k:'')
+  config.optionalContacts=config.mapping.flatMap((k,i)=>['email','phone'].includes(k)?[i]:[])
+  config.mapping=config.mapping.map(k=>columns[config.kind].includes(k)&&!['email','phone'].includes(k)?k:'')
   mappingView()
+}
+function scheduleOptions(source){
+  if(!$('#order'))return
+  const detected=dateOrder(source.slice(config.header+1),config.mapping.indexOf('date'))
+  config.detected=detected
+  const auto=detected?'Auto · '+(detected==='mdy'?'Month first':'Day first'):'Auto · Flag unclear dates'
+  $('#order').innerHTML=opt('auto',auto,config.order)+opt('','Flag unclear dates',config.order)+
+    opt('mdy','Month / Day / Year',config.order)+opt('dmy','Day / Month / Year',config.order)
+  if(!team)return
+  const choices=homeAwayTeams(source,config)
+  $('#review').disabled=false
+  if(!choices.length){$('#sides').innerHTML='';config.sourceTeam='';return}
+  const exact=choices.find(c=>c.name.toLowerCase()===team.name.trim().toLowerCase())
+  const current=choices.find(c=>c.name===config.sourceTeam)||exact
+  config.sourceTeam=current?.name||''
+  $('#sides').innerHTML=`<label>My team in this file<select id="source-team">
+    ${opt('','Choose your team',config.sourceTeam)+choices.map(c=>opt(c.name,c.name,config.sourceTeam)).join('')}</select></label>
+    <p class="hint" id="pairings" role="status"></p>`
+  const describe=()=>{
+    const choice=choices.find(c=>c.name===config.sourceTeam)
+    $('#review').disabled=!choice
+    $('#pairings').textContent=choice?choice.name+' → '+team.name+' · '+choice.home+' home · '+choice.away+' away':
+      'Choose the name that represents '+team.name+' so each match shows the right opponent.'
+  }
+  $('#source-team').onchange=e=>{config.sourceTeam=e.target.value;describe()}
+  describe()
 }
 function mappingView(){
   const sheet=sheets[index],source=sheet.rows
-  const {kind,header,order,mapping,guesses}=config
+  const {kind,header,mapping,guesses}=config
+  const skipped=[[sheet.omitted,'hidden or unavailable cell'],[sheet.skipped,'hidden row'],[sheet.hidden,'hidden column']]
+    .filter(([count])=>count).map(([count,what])=>count+' '+what+(count===1?'':'s')).join(', ')
+  const sampleAt=i=>source.slice(header+1,header+21).map(r=>r.values[i]).find(v=>String(v??'').trim())
+  const main=[],extra=[]
+  mapping.forEach((key,i)=>{
+    const heading=source[header]?.values[i]||'Column '+(i+1)
+    const sample=sampleAt(i)
+    if(!source[header]?.values[i]&&sample===undefined&&!source.slice(header+1).some(r=>r.values[i]!==undefined&&r.values[i]!==''))return
+    const group=sheet.table&&!key&&!config.optionalContacts.includes(i)?extra:main
+    group.push(`<div class="map"><div><strong>${esc(heading)}</strong><p>${key?esc(String(sample??'').slice(0,80)):''}</p>${guesses.includes(i)&&key?'<p class="warn">Suggested from values</p>':''}</div>
+      <select aria-label="Map ${esc(heading)}" data-col="${i}">${opt('','Ignore',key)+columns[kind].map(k=>opt(k,label(k),key)).join('')}</select></div>`)
+  })
   show(`<section class="panel"><div class="row"><small>02 &nbsp; / &nbsp; Match columns</small><button class="plain" id="reset">Change file</button></div>
   <h2>Check your columns</h2><p>${esc(sheet.name)} · ${source.length-header-1} data rows</p>
   ${header<0?'<p class="warn">No heading row selected. Check the first row and choose the fields to keep.</p>':header>0?`<p class="hint">Skipping ${header} ${header===1?'row':'rows'} above the selected headings.</p>`:''}
-  ${sheet.omitted||sheet.skipped||sheet.hidden?`<p class="warn">Skipped ${sheet.omitted} formulas or errors, ${sheet.skipped} hidden rows and ${sheet.hidden} hidden columns. Check for missing values before saving.</p>`:''}
+  ${skipped?`<p class="warn">Skipped ${skipped}. Check for missing values before saving.</p>`:''}
   <div class="grid">
   ${sheets.length>1?`<label>Worksheet<select id="sheet">${sheets.map((s,i)=>opt(i,s.name,index)).join('')}</select></label>`:''}
   <label>${team?'Add to':'Draft type'}<select id="kind">${opt('schedule','Schedule',kind)+opt('roster','Roster',kind)}</select></label>
-  <label>Heading row<select id="header">${opt(-1,'No headings',header)+source.map((r,i)=>opt(i,r.number+' · '+r.values.filter(v=>String(v).trim()).join(' / ').slice(0,50),header)).join('')}</select></label>
-  ${kind==='schedule'?`<label>Date order<select id="order">${opt('','Flag unclear dates',order)+opt('mdy','Month / Day / Year',order)+opt('dmy','Day / Month / Year',order)}</select></label>`:''}
+  <label>Heading row<select id="header">${opt(-1,'No headings',header)+source.map((r,i)=>opt(i,'Row '+r.number,header)).join('')}</select></label>
+  ${kind==='schedule'?`<label>Date order<select id="order"></select></label>`:''}
   ${team&&kind==='schedule'?`<label>Match time zone<select id="zone">${team.zones.map(z=>opt(z,z.replaceAll('_',' '),config.zone)).join('')}</select></label>`:''}
-  </div><hr><div class="row meta"><strong>Column & sample</strong><strong>Use as</strong></div>
-  ${mapping.map((key,i)=>{
-    const heading=source[header]?.values[i]||'Column '+(i+1)
-    const sample=source.slice(header+1,header+21).map(r=>r.values[i]).find(v=>String(v??'').trim())
-    if(!source[header]?.values[i]&&sample===undefined&&!source.slice(header+1).some(r=>r.values[i]!==undefined&&r.values[i]!==''))return ''
-    return `<div class="map"><div><strong>${esc(heading)}</strong><p>${esc(String(sample??'').slice(0,80))}</p>${guesses.includes(i)?'<p class="warn">Suggested from values</p>':''}</div>
-      <select aria-label="Map ${esc(heading)}" data-col="${i}">${opt('','Ignore',key)+columns[kind].map(k=>opt(k,label(k),key)).join('')}</select></div>`
-  }).join('')}
+  </div>${team&&kind==='schedule'?'<div id="sides"></div>':''}
+  <hr><div class="row meta"><strong>Column & sample</strong><strong>Use as</strong></div>
+  ${main.join('')}
+  ${extra.length?`<details class="other-fields"><summary>Other columns · ${extra.length}</summary>${extra.join('')}</details>`:''}
   ${team?`<p class="hint">${kind==='schedule'?'Use one match per date. Map Home to Team and Away to Opponent. We’ll switch sides when your team is away.':'Email and phone are ignored unless you choose them. Position is a label only. Team is used to check the destination.'}</p>`:''}
   <p class="hint">Only matched columns go into the draft. Changing the sheet, heading row or draft type resets suggestions.</p>
   <div class="buttons"><button class="primary" id="review">Review rows →</button></div></section>`)
@@ -115,20 +152,31 @@ function mappingView(){
   $('#kind').onchange=e=>configure(index,{...config,kind:e.target.value})
   $('#header').onchange=e=>configure(index,{...config,header:+e.target.value})
   if($('#zone'))$('#zone').onchange=e=>config.zone=e.target.value
+  scheduleOptions(source)
   if($('#order'))$('#order').onchange=e=>config.order=e.target.value
   for(const select of app.querySelectorAll('[data-col]'))select.onchange=()=>{
-    config.mapping[+select.dataset.col]=select.value
+    const column=+select.dataset.col
+    config.mapping[column]=select.value
+    const sample=sampleAt(column)
+    select.closest('.map').querySelector('p').textContent=select.value?String(sample??'').slice(0,80):''
+    scheduleOptions(source)
     select.closest('.map').querySelector('.warn')?.remove()
     config.guesses=config.guesses.filter(i=>i!==+select.dataset.col)
   }
   $('#review').onclick=()=>{
     try{
-      rows=interpret(sheet,config)
+      if(sheet.merged)throw Error('This table has merged rows. Unmerge them in Excel and save as .xlsx or CSV.')
+      if($('#source-team')&&!config.sourceTeam){
+        $('#source-team').focus()
+        $('#source-team').scrollIntoView({block:'center'})
+        return
+      }
+      rows=interpret(sheet,{...config,order:config.order==='auto'?config.detected:config.order})
       if(!rows.length)throw Error('No rows below these headings. Choose an earlier heading row or another sheet.')
       page=0;filter=false
       if(team)return run(async()=>{
         await team.load(kind)
-        team.prepare(rows,kind)
+        team.prepare(rows,kind,config.sourceTeam)
         review()
       })
       review()
@@ -140,7 +188,8 @@ function review(focusRow,notice=''){
   const {included}=check(rows,kind)
   const limit=team?.check(included,kind,config.zone)
   const problems=included.filter(r=>r.errors.length)
-  const visible=filter?problems:rows
+  const past=team&&kind==='schedule'?included.filter(row=>team.past(row,config.zone)):[]
+  const visible=filter?problems:[...included,...rows.filter(r=>r.skip)]
   page=Math.max(0,Math.min(page,Math.ceil(visible.length/size)-1))
   const issueCount=problems.length
   const ready=!limit&&!issueCount&&included.length>0
@@ -155,11 +204,12 @@ function review(focusRow,notice=''){
   ${team?`<p class="hint">${esc(team.name)} · ${roster?'Captains only':esc(config.zone.replaceAll('_',' '))}</p>`:''}
   ${limit?`<p class="warn">${esc(limit)}</p>`:''}
   <div class="summary"><span><b>${included.length-issueCount}</b> ready</span><span class="warn">${issueCount} to check</span><span>${rows.length-included.length} skipped</span></div>
-  ${visible.slice(page*size,(page+1)*size).map(({number:n,data:d,errors,skip})=>{
+  ${past.length?`<div class="bulk"><p>Team season is for upcoming matches. You can still review skipped rows.</p><button id="skip-past">Skip ${past.length} past ${past.length===1?'match':'matches'}</button></div>`:''}
+  ${visible.slice(page*size,(page+1)*size).map(({number:n,data:d,errors,skip,side})=>{
     const title=kind==='roster'?d.player:[d.team,d.opponent].filter(Boolean).join(' vs ')||d.event||d.player||d.opposingPlayer
     const details=kind==='roster'?[d.team,d.role,d.email,d.phone]:[d.date,d.time,venueText(d),d.court&&(/^court\b/i.test(d.court)?d.court:'Court '+d.court)]
     const names=kind==='schedule'?[d.event!==title&&d.event,d.role,[d.player,d.partner].filter(Boolean).join(' & '),d.opposingPlayer&&'Against '+[d.opposingPlayer,d.opposingPartner].filter(Boolean).join(' & '),!d.opposingPlayer&&d.opposingPartner].filter(Boolean):[]
-    return `<article class="tile" data-warning="${!!errors.length}"><div><small>Row ${n}${skip?' · Skipped':''}</small><h3>${esc(title||'Missing details')}</h3>
+    return `<article class="tile" data-warning="${!!errors.length}"><div><small>Row ${n}${side==='home'?' · Home':side==='away'?' · Away':''}${skip?' · Skipped':''}</small><h3>${esc(title||'Missing details')}</h3>
       <p>${esc(details.filter(Boolean).join(' · '))}</p>${names.length?`<p>${esc(names.join(' · '))}</p>`:''}
       ${errors.length?`<p class="warn">${esc(errors.join(' · '))}</p>`:''}</div>
       <button data-edit="${n}">${skip?'Include':errors.length?'Fix':'Edit'}</button></article>`
@@ -171,6 +221,10 @@ function review(focusRow,notice=''){
   $('#back').onclick=()=>confirmDiscard(mappingView)
   $('#restart').onclick=()=>confirmDiscard(home)
   $('#filter').onclick=()=>{filter=!filter;page=0;review()}
+  if($('#skip-past'))$('#skip-past').onclick=()=>{
+    for(const row of past)row.skip=true
+    filter=false;page=0;review()
+  }
   if($('#prev')){
     $('#prev').onclick=()=>{page--;review()}
     $('#next').onclick=()=>{page++;review()}
@@ -265,6 +319,7 @@ function edit(row){
     if($('#repeat')?.checked){
       try{correctPlace(matches,data)}catch(e){$('#edit-error').textContent=e.message;return}
     }
+    if(data.team!==row.data.team||data.opponent!==row.data.opponent)delete row.side
     row.data=data;row.issue='';modal.close();review(row.number)
   }
   modal.showModal();modal.scrollTop=0

@@ -7,7 +7,7 @@ import {rosterRequest,seasonRequest} from './shared-season'
 import {teamNextMatchRequest,type TeamMatchRoom} from './team-room-data'
 
 type Kind='schedule'|'roster'
-type Row={number:number;data:Record<string,string>;errors:string[]}
+type Row={number:number;data:Record<string,string>;errors:string[];side?:'home'|'away'|'unmatched'}
 type Snapshot={kind:'roster';roster:CaptainRoster}|{kind:'schedule';dates:string[];live?:string}
 const fields={
   roster:['player','first','last','team','role','email','phone'],
@@ -82,14 +82,29 @@ export function captainImporter(client:SupabaseClient,owner:string,active:()=>bo
       if(data.contacts.some(row=>row.id===id))throw Error('Check the roster before trying again.')
       return data
     },
-    prepare(rows:Row[],kind:Kind){
-      // Home/away columns can switch sides from one week to the next.
-      if(kind==='schedule')for(const {data:d} of rows){
-        if(d.team&&d.opponent&&rosterKey(d.opponent)===rosterKey(room.teamName)){
-          const away=d.opponent
-          d.opponent=d.team
-          d.team=away
+    past(row:Row,zone:string){
+      const {date,time}=row.data
+      const start=date&&time&&eventCalendarStart(date,time,zone)
+      return !!start&&start<=new Date()
+    },
+    prepare(rows:Row[],kind:Kind,sourceTeam?:string){
+      if(kind!=='schedule')return
+      const source=rosterKey(sourceTeam||room.teamName)
+      for(const row of rows){
+        const d=row.data
+        const home=rosterKey(d.team||'')===source,away=rosterKey(d.opponent||'')===source
+        if(sourceTeam){
+          if(home===away){
+            row.side='unmatched'
+            // Require a deliberate opponent correction before including this fixture.
+            d.opponent=''
+            d.team=room.teamName
+            continue
+          }
+          row.side=home?'home':'away'
         }
+        if(away&&(d.team||sourceTeam))d.opponent=d.team
+        if(sourceTeam||away&&d.team)d.team=room.teamName
       }
     },
     check(rows:Row[],kind:Kind,zone:string){

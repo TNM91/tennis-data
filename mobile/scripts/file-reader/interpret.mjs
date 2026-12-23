@@ -1,7 +1,7 @@
 const dictionary={
-  date:['Date','match date','event date','day','practice date','game date','start date','date time','scheduled date','when','datetime','date and time','start datetime'],
-  time:['Start time','start','time','match time','scheduled time','event time','begins','practice time','time of day'],
-  venue:['Venue','location','facility','site','club','place','facility name','courts','where','host site','venue name','location name'],
+  date:['Date','match date','event date','day','practice date','game date','start date','date time','scheduled date','schedule date','when','datetime','date and time','start datetime'],
+  time:['Start time','start','time','match time','scheduled time','schedule time','event time','begins','practice time','time of day'],
+  venue:['Venue','location','facility','site','club','place','facility name','courts','where','host site','venue name','location name','facility/match site','match site'],
   address:['Address','street','venue address','street address','location address','club address'],
   city:['City','town','city state','city state zip'],
   court:['Court','court no','court number','court assignment','court name','court id'],
@@ -15,7 +15,7 @@ const dictionary={
   first:['First name','first','given name','firstname'],
   last:['Last name','last','family name','surname','lastname'],
   email:['Email','email address','e mail','player email','e mail address'],
-  phone:['Phone','phone number','cell','cell phone','mobile','mobile number'],
+  phone:['Phone','phone number','phone no','cell','cell phone','mobile','mobile number'],
   role:['Role','position','line','line number']
 }
 export const fields={
@@ -55,6 +55,20 @@ function dateParts(value,order,epoch){
   const dayFirst=order?order==='dmy':+a>12
   return {date:calendar(+c,dayFirst?+b:+a,dayFirst?+a:+b),time}
 }
+// Suggest an order only when at least one date requires it and none contradict it.
+export function dateOrder(rows,column){
+  let order=''
+  for(const {values} of rows){
+    const v=values[column]
+    if(typeof v!=='string')continue
+    const mdy=!!dateParts(v,'mdy').date,dmy=!!dateParts(v,'dmy').date
+    if(mdy===dmy)continue
+    const next=mdy?'mdy':'dmy'
+    if(order&&next!==order)return ''
+    order=next
+  }
+  return order
+}
 function clock(v){
   if(typeof v==='number'&&v>=0&&v<1){
     const mins=Math.round(v*1440)
@@ -74,6 +88,25 @@ function clock(v){
 function headerKey(v){
   const s=keyOf(v)
   return aliases.get(s)||aliases.get(s.replace(/ (mm dd yyyy|dd mm yyyy|yyyy mm dd|local|optional|required)$/,''))
+}
+export function homeAwayTeams(rows,{kind,header,mapping}){
+  const home=mapping.indexOf('team'),away=mapping.indexOf('opponent')
+  if(kind!=='schedule'||header<0||home<0||away<0)return []
+  const headings=rows[header].values
+  if(!/^home( team)?$/.test(keyOf(headings[home]))||
+    !/^(away|visiting|visitor)( team)?$/.test(keyOf(headings[away])))return []
+  const found=new Map()
+  function count(value,side){
+    const name=clean(value),key=name.toLowerCase()
+    if(!name)return
+    if(!found.has(key))found.set(key,{name,home:0,away:0})
+    found.get(key)[side]++
+  }
+  for(const {values} of rows.slice(header+1)){
+    count(values[home],'home')
+    count(values[away],'away')
+  }
+  return [...found.values()].sort((a,b)=>b.home+b.away-a.home-a.away||a.name.localeCompare(b.name))
 }
 export function infer(rows){
   let best=0,header=-1
@@ -159,6 +192,7 @@ export function check(rows,kind){
     row.errors=[]
     if(row.skip)continue
     if(kind==='schedule'){
+      if(row.side==='unmatched')row.errors.push('Neither side clearly matches your team. Fix the pairing or skip this row.')
       if(!d.date||dateParts(d.date).date!==d.date)row.errors.push(row.issue||'Check the date')
       if(!d.time||clock(d.time)!==d.time)row.errors.push(row.issue==='Two start times disagree'?row.issue:'Set a start time')
       if(!d.venue&&!d.address)row.errors.push('Add a location')

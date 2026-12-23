@@ -1,3 +1,5 @@
+import {infer,suggest} from './interpret.mjs'
+
 const mb = 1024 * 1024
 const maxRows = 1500, maxColumns = 80
 const utf8 = new TextDecoder('utf-8', {fatal:true})
@@ -157,17 +159,74 @@ async function workbook(bytes) {
   }
   return sheets
 }
+// Some spreadsheet exports are a web page saved as .xls. Keep all nodes in
+// inert template content. Only plain cell text ever leaves this function.
+function tableSheets(text){
+  requireValue(/^\s*(?:<!doctype\s+html\b|<html\b|<table\b|<head\b|<body\b)/i.test(text)&&!text.includes('\0'),
+    'This .xls isn’t a table export. Open it in Excel and save as .xlsx or CSV.')
+  requireValue(text.split('<',100001).length<=100000,'Too many elements. Save just the table as CSV.')
+  const template=document.implementation.createHTMLDocument('').createElement('template')
+  // Preserve visibility hints as data. Never ask the WebView to apply file CSS.
+  template.innerHTML=text.replace(/<[a-z][^<>]*>/gi,tag=>tag.replace(/(\s)style(?=\s*=)/gi,'$1data-export-style'))
+  const content=template.content
+  for(const el of content.querySelectorAll('script,style,link,svg,math,img,iframe,object,embed,input,select,textarea,button,template,noscript'))el.remove()
+  for(const el of content.querySelectorAll('[data-export-style],[style]')){
+    const css=el.getAttribute('data-export-style')||el.getAttribute('style')||''
+    if(/(?:^|;)\s*(display\s*:\s*none|visibility\s*:\s*(hidden|collapse)|mso-hide\s*:\s*all)\b/i.test(css))el.setAttribute('hidden','')
+  }
+  for(const el of content.querySelectorAll('br'))el.replaceWith(' ')
+  const tables=[...content.querySelectorAll('table')],sheets=[]
+  requireValue(tables.length<=128,'Too many tables. Save just the roster or schedule as CSV.')
+  // Process nested tables first so a layout table never duplicates their records.
+  for(let i=tables.length-1;i>=0;i--){
+    const table=tables[i]
+    if(table.closest('[hidden]')||!table.rows)continue
+    const rows=[]
+    let omitted=0,skipped=0,merged=false,number=0
+    for(const tr of table.rows){
+      number++
+      if(tr.closest('[hidden]')){skipped++;continue}
+      const values=[]
+      for(const cell of tr.cells){
+        requireValue(values.length+cell.colSpan<=maxColumns,'Choose a table with up to 80 columns.')
+        if(cell.rowSpan!==1)merged=true
+        const formula=cell.hasAttribute('x:fmla')||cell.hasAttribute('data-formula')
+        if(cell.hidden||formula)omitted++
+        for(const el of cell.querySelectorAll('[hidden]'))el.remove()
+        values.push(cell.hidden||formula?'':cell.textContent.replace(/\s+/g,' ').trim())
+        for(let j=1;j<cell.colSpan;j++)values.push('')
+      }
+      append(rows,number,values)
+    }
+    table.remove()
+    if(rows.length<2)continue
+    const {kind,header}=infer(rows)
+    const {mapping,guesses}=suggest(rows,header,kind)
+    const primary=kind==='schedule'?mapping.includes('date')&&mapping.some(k=>['opponent','venue','time'].includes(k)):
+      mapping.some(k=>['player','first','last'].includes(k))
+    if(!primary||header<0||header+1===rows.length)continue
+    const name=(kind==='schedule'?'Schedule':'Roster')+' · Table '+(i+1)
+    sheets.push({name,rows,table:true,merged,omitted,skipped,hidden:0,headings:mapping.filter(Boolean).length-guesses.length})
+  }
+  requireValue(sheets.length,'No roster or schedule table found. Save the table with column headings as .xlsx or CSV.')
+  return sheets.sort((a,b)=>b.headings-a.headings||b.rows.length-a.rows.length)
+}
 export async function readFile(file){
   requireValue(file.size<=5*mb,'Choose a file up to 5 MB.')
-  requireValue(/\.(xlsx|csv|tsv)$/i.test(file.name),'Save your spreadsheet as .xlsx, CSV or TSV first.')
+  requireValue(/\.(xlsx?|csv|tsv)$/i.test(file.name),'Choose an .xlsx, .xls table export, CSV or TSV file.')
+  requireValue(file.size,'This file is empty.')
   const bytes=new Uint8Array(await file.arrayBuffer())
   let sheets
   if(/\.xlsx$/i.test(file.name))sheets=await workbook(bytes)
   else{
     const encoding=bytes[0]===255&&bytes[1]===254?'utf-16le':bytes[0]===254&&bytes[1]===255?'utf-16be':'utf-8'
     let text
-    try{text=new TextDecoder(encoding,{fatal:true}).decode(bytes)}catch{throw Error('Save the file as UTF-8 CSV and try again.')}
-    sheets=[{name:file.name,rows:readText(text,/\.tsv$/i.test(file.name)?'\t':undefined)}]
+    const table=/\.xls$/i.test(file.name)
+    try{text=new TextDecoder(encoding,{fatal:true}).decode(bytes)}catch{
+      if(!table)throw Error('Save the file as UTF-8 CSV and try again.')
+      text=new TextDecoder('windows-1252').decode(bytes)
+    }
+    sheets=table?tableSheets(text):[{name:file.name,rows:readText(text,/\.tsv$/i.test(file.name)?'\t':undefined)}]
   }
   requireValue(sheets.some(s=>s.rows.length),'No visible data found. Check for hidden rows, blank sheets or formulas.')
   return sheets

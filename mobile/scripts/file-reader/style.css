@@ -50,12 +50,19 @@ select{white-space:nowrap;text-overflow:ellipsis}
 .map{display:grid;grid-template-columns:1fr 42%;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid var(--stroke)}
 .map strong,.map p,.tile div{min-width:0;overflow-wrap:anywhere}
 .map p,.hint,.meta,.drop p{font-size:14px}
+.other-fields summary{padding:14px 0;min-height:46px;color:#b9d6ff;font-weight:600;cursor:pointer}
+.other-fields .map:last-child{margin-bottom:14px}
 .buttons{margin-top:16px}
 .buttons>*{flex:1 1 auto}
 .row{justify-content:space-between}
 .meta{color:var(--low)}
 .summary{gap:20px;font-weight:650;padding:18px 0}
 .summary b{font-variant-numeric:tabular-nums;color:var(--lime)}
+#sides:not(:empty),.bulk{padding:15px;border:1px solid #4974a1;border-radius:16px;background:linear-gradient(120deg,#17395d,#0a203e)}
+#sides:not(:empty){margin-top:16px}
+.bulk{margin-bottom:16px}
+.bulk p{font-size:14px;margin:0 0 12px}
+.bulk button{width:100%;color:var(--lime)}
 .warn,#message{color:var(--amber)}
 #message{margin-top:10px}
 .tile{display:flex;gap:16px;align-items:center;justify-content:space-between;padding:18px;background:#0d2342;border-radius:16px;border:1px solid var(--stroke);margin-bottom:10px}

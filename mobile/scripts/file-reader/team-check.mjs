@@ -92,6 +92,54 @@ for(const engine of [webkit,chromium]){
     assert.deepEqual(await page.evaluate(()=>window.visibility),[true,false,false,false])
     await fit()
     await shot('start')
+    // A table-based .xls can have multiple metadata tables and external resources.
+    const table=rows=>'<table>'+rows.map(r=>'<tr>'+r.map(v=>'<td>'+v+'</td>').join('')+'</tr>').join('')+'</table>'
+    const exported=rows=>Buffer.from(`<!DOCTYPE HTML><html><head><link rel="stylesheet" href="https://invalid.example/font.css"></head>
+      <body><script>window.executed=true</script><img src="https://invalid.example/track" onerror="window.executed=true">
+      <table><tr><td>${table([['Captain name','Captain phone'],['PRIVATE','PRIVATE']])}</td></tr>
+      <tr><td>${table(rows).replace('</table>', '<tr style="display:none"><td>PRIVATE</td></tr><tr><td colspan="8">&nbsp;</td></tr></table>')}</td></tr></table></body></html>`)
+    await start('team.xls',exported([
+      ['Member #','Expiry Date','Player','Phone no','Total Matches'],
+      ['PRIVATE','2/6/2028','<a href="https://invalid.example/player">Avery&nbsp;Smith</a>','555-0101','22'],
+      ['PRIVATE','3/8/2028','Casey <span hidden>PRIVATE</span>Hall','555-0102','24']
+    ]))
+    assert.equal(await page.inputValue('#kind'),'roster')
+    assert.equal(await page.inputValue('[data-col="3"]'),'')
+    assert.doesNotMatch(await page.innerText('#app'),/PRIVATE|555-/)
+    await page.selectOption('[data-col="3"]','phone')
+    await page.click('#review')
+    await page.waitForSelector('#confirmed')
+    assert.match(await page.innerText('#app'),/Avery Smith/)
+    assert.match(await page.innerText('#app'),/555-0102/)
+    assert.doesNotMatch(await page.innerText('#app'),/PRIVATE/)
+    await page.click('#restart')
+    await page.click('#discard')
+    await start('season.xls',exported([
+      ['Match ID','Schedule Date','Schedule Time','Home Team','Captain/Phone','Visiting Team','Captain/Phone','Facility/Match Site'],
+      ['1','9/13/2020','2 PM','Club / North (A)','PRIVATE','Suns','PRIVATE','Club'],
+      ['2','1/3/2099','8 AM','Club / North (A)','PRIVATE','Lions','PRIVATE','South Hall'],
+      ['3','1/10/2099','4 PM','Bears','PRIVATE','Club / North (A)','PRIVATE','West &amp; East'],
+      ['4','1/17/2099','5 PM','Other','PRIVATE','Suns','PRIVATE','Park']
+    ]))
+    assert.equal(await page.isDisabled('#review'),true)
+    await page.selectOption('#source-team','Club / North (A)')
+    assert.match(await page.textContent('#pairings'),/2 home · 1 away/)
+    await fit()
+    await shot('season-file')
+    await page.click('#review')
+    await page.click('#skip-past')
+    assert.match(await page.innerText('#app'),/Neither side/)
+    await page.click('[data-edit="5"]')
+    await page.click('#skip')
+    assert.match(await page.innerText('.summary'),/2 ready.*2 skipped/s)
+    assert.match(await page.locator('.tile').first().textContent(),/Home.*North Ridge vs Lions.*2099-01-03.*08:00/s)
+    assert.match(await page.locator('.tile').nth(1).textContent(),/Away.*North Ridge vs Bears.*2099-01-10.*16:00.*West & East/s)
+    assert.equal(await page.evaluate(()=>!!window.executed),false)
+    assert.deepEqual(await writes(),[])
+    await page.click('[data-edit="2"]')
+    assert.equal(await page.locator('#confirmed').count(),0)
+    await page.click('#restart')
+    await page.click('#discard')
     await start('winter.xlsx',fixture())
     await page.selectOption('#sheet','1')
     assert.equal(await page.inputValue('#kind'),'roster')

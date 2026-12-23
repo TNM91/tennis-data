@@ -1,7 +1,7 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {readText,readFile} from './read.mjs'
-import {infer,suggest,interpret,draft,check,samePlace,correctPlace} from './interpret.mjs'
+import {infer,suggest,interpret,draft,check,samePlace,correctPlace,dateOrder,homeAwayTeams} from './interpret.mjs'
 
 function setup(text,order=''){
   const rows=readText(text)
@@ -46,13 +46,34 @@ test('unrecognized headings never discard the first record by default',()=>{
   assert.equal(data.length,2)
   assert.equal(data[0].number,1)
 })
+test('use the selected date column only, with consistent evidence across years',()=>{
+  const dates=readText('9/13/2026,13/9/2026\n1/3/2027,3/1/2027\n1/10/2027,10/1/2027')
+  assert.equal(dateOrder(dates,0),'mdy')
+  assert.equal(dateOrder(dates,1),'dmy')
+  assert.equal(dateOrder(dates.slice(1),0),'')
+  assert.equal(dateOrder(readText('1/3/2027\n13/1/2027\n1/13/2027'),0),'')
+  assert.equal(dateOrder(readText('2/29/2027\n1/3/2027\n2027-03-15'),0),'')
+})
+test('export headings, two sides and non-matching columns',()=>{
+  const source=readText('Match ID,Schedule Date,Schedule Time,Home Team,Captain/Phone,Visiting Team,Captain/Phone,Facility/Match Site\n1,9/13/2026,2 PM,Blue,PRIVATE,A,PRIVATE,Club\n2,1/3/2027,8 AM,B,PRIVATE,BLUE,PRIVATE,Park')
+  const config=infer(source)
+  Object.assign(config,suggest(source,config.header,config.kind))
+  assert.deepEqual(config.mapping,['','date','time','team','','opponent','','venue'])
+  assert.deepEqual(homeAwayTeams(source,config)[0],{name:'Blue',home:1,away:1})
+  assert.deepEqual(homeAwayTeams(source,{...config,mapping:['','','','opponent','','team']}),[])
+  const roster=readText('Member No,Expiry Date,Player,Phone no,Rating Date,Matches Played\n1,9/13/2026,Sam,555-0101,1/3/2027,0')
+  assert.equal(infer(roster).kind,'roster')
+  assert.deepEqual(suggest(roster,0,'roster').mapping,['','','player','phone','',''])
+})
 test('reject oversized, misquoted, binary and unsupported files',async()=>{
   assert.throws(()=>readText('A,B\n"broken,cell'))
   assert.throws(()=>readText('A,B\n\0,cell'))
   assert.throws(()=>readText('a'.repeat(4200)))
   assert.throws(()=>readText('a,'.repeat(100)))
   await assert.rejects(readFile({size:6*1024*1024,name:'a.xlsx'}))
-  await assert.rejects(readFile({size:0,name:'a.xls'}))
+  await assert.rejects(readFile({size:0,name:'a.xls'}),/empty/)
+  const bytes=Uint8Array.from([208,207,17,224,161,177,26,225])
+  await assert.rejects(readFile({size:bytes.length,name:'a.xls',arrayBuffer:async()=>bytes.buffer}),/Excel and save/)
 })
 test('Excel date system, noon, and fictitious leap day',()=>{
   const sheet={rows:[{number:1,values:['Date','Time']},{number:2,values:[60,0.5]},{number:3,values:[44927,0]}]}
