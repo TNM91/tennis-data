@@ -672,6 +672,7 @@ body[data-screen] .app-header .tiq-feature-icon { inline-size:26px;block-size:26
 body[data-screen] .app-header .tiq-feature-icon__glyph { inline-size:21px;block-size:21px; }
 
 @media(min-width:650px) {
+ body[data-screen]:not(.native-chat-conversation) .app-header::before { inline-size:55px; }
  body[data-screen]:not(.native-chat-conversation) .app-header>img { inline-size:200px; }
 }
 @media(max-width:360px) {

@@ -20,7 +20,9 @@ Preserve aspect ratios, supplied transparency, tennis-ball seams, colors,
 letter shapes, and spacing. Never redraw, recolor, crop, skew, stretch, filter,
 round, or regenerate supplied artwork. Use object-fit: contain and clear space.
 
-The dark header uses the full wordmark: 178px on phones and 200px on wider UI.
+Place compact white TiQ left of the B2 white name in dark web and app headers.
+Use a 10px gap with 42px and 153px widths on phones, 55px and 200px on wider UI.
+Scale the pair down together as needed for narrow navigation.
 The court net uses the transparent white TiQ mark centered on the existing net.
 Court geometry and interaction coordinates must remain unchanged.
 The social card uses the white B2 stack.

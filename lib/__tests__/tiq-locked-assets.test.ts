@@ -143,7 +143,7 @@ describe('TenAceIQ locked brand assets', () => {
     expect(tacticalSources).not.toContain('tenaceiq-app-icon.svg')
   })
 
-  it('uses the approved full header at every breakpoint plus compact, footer, and light variants', () => {
+  it('pairs the compact TiQ and B2 name in the header at every breakpoint plus compact, footer, and light variants', () => {
     const brandSource = readFileSync(join(root, 'app/components/brand-wordmark.tsx'), 'utf8')
     const headerSource = readFileSync(join(root, 'app/components/site-header.tsx'), 'utf8')
     const globalsSource = readFileSync(join(root, 'app/globals.css'), 'utf8')
@@ -159,9 +159,13 @@ describe('TenAceIQ locked brand assets', () => {
     expect(brandSource).toContain("objectFit: 'contain'")
     expect(brandSource).not.toMatch(/filter|rotate|skew|boxShadow|borderRadius/)
     expect(brandSource).toContain('src={BRAND_ASSETS.header.src}')
-    expect(brandSource).toContain('sizes="(max-width: 819px) 178px, 200px"')
+    expect(brandSource).toMatch(/site-header-brand-picture[\s\S]*?BRAND_ASSETS\.compact\.src[\s\S]*?alt=""[\s\S]*?BRAND_ASSETS\.header\.src/)
+    expect(brandSource).toContain('sizes="(max-width: 819px) 153px, 200px"')
+    const nativeStyles = readFileSync(join(root, 'mobile/src/website-parity.css'), 'utf8')
+    expect(nativeStyles).toMatch(/\.app-header::before\{[^}]*home-watermark\.png/)
+    expect(nativeStyles).toContain('.app-header img{display:block;width:153px;')
     expect(brandSource).not.toContain('getImageProps')
-    expect(globalsSource).toMatch(/@media \(max-width: 819px\)[\s\S]*?\.site-header-brand-picture \{[\s\S]*?width: 178px;[\s\S]*?height: 48px;/)
+    expect(globalsSource).toMatch(/@media \(max-width: 819px\)[\s\S]*?\.site-header-brand-picture \{[\s\S]*?width: 205px;[\s\S]*?height: 48px;/)
     expect(headerSource).toContain('<BrandWordmark responsiveHeader />')
   })
 })

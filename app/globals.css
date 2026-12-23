@@ -341,17 +341,18 @@ footer {
 }
 
 .site-header-brand-picture {
-  position: relative;
-  display: inline-flex;
+  display: inline-grid;
+  grid-template-columns: minmax(0, 42fr) minmax(0, 153fr);
   align-items: center;
-  width: 200px;
+  gap: 10px;
+  width: 265px;
+  max-width: 100%;
   height: 54px;
-  flex: 0 0 auto;
 }
 
 @media (max-width: 819px) {
   .site-header-brand-picture {
-    width: 178px;
+    width: 205px;
     height: 48px;
   }
 }

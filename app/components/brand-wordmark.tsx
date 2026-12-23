@@ -107,13 +107,22 @@ function ResponsiveHeaderBrand() {
   return (
     <span className="site-header-brand-picture">
       <Image
+        src={BRAND_ASSETS.compact.src}
+        alt=""
+        width={BRAND_ASSETS.compact.width}
+        height={BRAND_ASSETS.compact.height}
+        loading="eager"
+        sizes="(max-width: 819px) 42px, 55px"
+        style={{ display: 'block', width: '100%', height: 'auto', objectFit: 'contain' }}
+      />
+      <Image
         src={BRAND_ASSETS.header.src}
         alt="TenAceIQ"
         width={BRAND_ASSETS.header.width}
         height={BRAND_ASSETS.header.height}
         loading="eager"
         fetchPriority="high"
-        sizes="(max-width: 819px) 178px, 200px"
+        sizes="(max-width: 819px) 153px, 200px"
         style={{
           display: 'block',
           width: '100%',

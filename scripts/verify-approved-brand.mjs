@@ -30,7 +30,8 @@ try {
     await page.setViewportSize(viewport)
     for (const route of ['/', '/login', '/join', '/forget-password', '/reset-password']) {
       await page.goto(origin + route, { waitUntil: 'domcontentloaded' })
-      const logo = page.locator('.site-header-brand-picture img')
+      const mark = page.locator('.site-header-brand-picture img[alt=""]')
+      const logo = page.locator('.site-header-brand-picture img[alt="TenAceIQ"]')
       await logo.waitFor({ state: 'visible' })
       await logo.evaluate(image => image.decode())
       const state = await logo.evaluate(image => {
@@ -38,6 +39,14 @@ try {
         const style = getComputedStyle(image)
         return { complete: image.complete, naturalWidth: image.naturalWidth, naturalHeight: image.naturalHeight, src: image.currentSrc, fit: style.objectFit, filter: style.filter, radius: style.borderRadius, x: r.x, width: r.width, viewport: innerWidth }
       })
+      const emblem = await mark.evaluate(async image => {
+        await image.decode()
+        const r = image.getBoundingClientRect()
+        return { src: image.currentSrc, right: r.right, width: r.width, aspect: image.naturalWidth / image.naturalHeight }
+      })
+      assert.ok(emblem.src.includes('home-watermark.png') && emblem.src.includes('20261222-b2-v3'))
+      assert.ok(Math.abs(emblem.aspect - 2400 / 1710) < 0.05)
+      assert.ok(emblem.width > 0 && Math.abs(state.x - emblem.right - 10) < 1, 'TiQ must sit 10px left of the name')
       assert.ok(state.complete && state.naturalWidth > 0)
       assert.ok(state.src.includes('20261222-b2-v3'), 'header must bypass the historical optimized image cache')
       // Responsive natural dimensions are density-corrected and rounded by Chromium.
@@ -49,7 +58,7 @@ try {
       const icons = await page.locator('link[rel="icon"]').evaluateAll(links => links.map(link => link.getAttribute('href')))
       assert.ok(icons.some(href => href.includes('/favicon.ico')))
       await page.screenshot({ path: `${output}/${viewport.width}-${route.replaceAll('/', '') || 'home'}.png` })
-      results.push({ route, viewport: viewport.width, header: state, icons })
+      results.push({ route, viewport: viewport.width, header: state, emblem, icons })
     }
   }
   await page.setViewportSize({ width: 900, height: 600 })
