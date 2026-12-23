@@ -1,8 +1,18 @@
 import {suggestLines} from './lineup.mjs'
+import {travelLabel} from './personal-week.mjs'
 export {esc,schoolTime,locationLabel,drillGuide,snapshotBody}
 import {seasonPulse} from './season-dashboard.mjs'
 import {practiceWeek,liveGroups} from './practice-week.mjs'
 const $=id=>document.getElementById(id)
+export function signPaper(page){
+ const dark=page.matches('.paper-award,.diploma')
+ const mark=dark?document.querySelector('.schoolBrand img[alt="TenAceIQ"]'):$('paperLogo')?.content.firstElementChild
+ if(!mark)return
+ const signature=mark.cloneNode()
+ signature.className='sheetLogo'
+ const target=page.querySelector('footer')||page
+ target.append(signature)
+}
 let key='',timer,lastView,busy=false
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';')
 const roles={director:'Athletic director',coach:'Coach',safety:'School safety lead',alternate:'District alternate',backup:'Independent backup',guardian:'Guardian',athlete:'Athlete'}
@@ -1405,7 +1415,7 @@ function attendanceTools(d,e){
  return '<details class="attendance"><summary>Attendance · '+e.attendance.length+'/'+d.roster.length+'</summary><p>Record what happened. Guardians see only their athlete’s status. Recording attendance locks the schedule.</p>'+rows+'</details>'
 }
 function travelInfo(d,e){
- const label=e.travel==='No group travel'?'':'<p class="journey">Travel · '+esc(e.travel)+'</p>'
+ const label=e.travel==='No group travel'?'':'<p class="journey">Travel · '+esc(travelLabel(e))+'</p>'
  if(!label||!e.travelReplies?.length)return label
  return label+'<details><summary>Guardian travel confirmations</summary>'+e.travelReplies.map(r=>entry(d.roster.find(m=>m.id===r.child)?.display,r.confirmed+' of '+r.total+' reviewed')).join('')+'</details>'
 }
@@ -1650,6 +1660,7 @@ export function render(d){
  banner(document.getElementById('schoolBanner'),d,d.profile)
  const content=d.members?director(d):d.cases?safetyDesk(d):team(d)
  $('content').innerHTML='<div class="grid">'+content+'</div>'
+ $('content').querySelectorAll('.diploma').forEach(signPaper)
  document.querySelectorAll('form[data-action=dual]').forEach(f=>{
   renumber(f)
   const controls=f.querySelector('.lineButtons')

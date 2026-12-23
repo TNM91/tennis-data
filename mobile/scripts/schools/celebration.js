@@ -1,4 +1,4 @@
-import {banner,esc} from './ui.js'
+import {banner,esc,signPaper} from './ui.js'
 import {coachOnly,panel,select,action} from './program-shell.js'
 import {playerSessions,playerMedals,squadMedals} from './courtside.js'
 import {playerInsights} from './player-insights.mjs'
@@ -8,11 +8,11 @@ import {seasonView} from './match-season.mjs'
 export function honors(d,id){
  if(!coachOnly(d)&&!(d.me.role==='athlete'&&d.me.id===id))return []
  return [
-  ...playerSessions(d,id).flat().filter(r=>r.honor).map(r=>({honor:r.honor,body:'Practice award'})),
+  ...playerSessions(d,id).flatMap((session,i)=>session.filter(r=>r.honor).map(r=>({honor:r.honor,body:'Practice award',practice:i+1}))),
   ...playerMedals(d,id).filter(m=>m.practice).sort((a,b)=>b.practice-a.practice),
   ...d.records.filter(r=>r.kind==='Award'&&r.student===id),
   ...d.championships.filter(r=>r.student===id),
-  ...d.letters.rows.filter(r=>r.student===id&&r.at).map(()=>({honor:'Varsity letter',body:d.season}))
+  ...d.letters.rows.filter(r=>r.student===id&&r.at).map(r=>({honor:'Varsity letter',body:d.season,at:r.at}))
  ]
 }
 const emblems={
@@ -87,6 +87,7 @@ export function celebrate(d,jv=[]){
   const artwork=type==='award'?'<div class="seasonArtwork"><b>Season<br>honors</b></div>':''
   find('.sheetStack').innerHTML='<section class="seasonPaper paper-'+type+'"><div></div>'+artwork+'<div class="seasonContent">'+content+'</div><footer>'+esc(d.school)+' · '+esc(d.season)+'</footer></section>'
   banner(find('.seasonPaper').firstChild,d,d.profile)
+  signPaper(find('.seasonPaper'))
   find('.school small').textContent='School tennis'
   find('.school p').textContent=d.season
  }

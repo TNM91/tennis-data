@@ -2,9 +2,16 @@ import {webkit} from '@playwright/test'
 import {build} from 'esbuild'
 import assert from 'node:assert/strict'
 import {fileURLToPath} from 'node:url'
+import {readFileSync} from 'node:fs'
 
 // Run after building first-party-full with TIQ_IOS_DISTRIBUTION=internal.
 const base=fileURLToPath(new URL(process.argv[2]||'../bundled/',import.meta.url))
+for(const name of ['index.html','app.js','app.css','premium-surfaces.css','website-ui.css','schools.html']){
+ if(/brand\/(approved|masters)\/|20261024-approved-v1/.test(readFileSync(base+name,'utf8')))throw Error('Archived brand reference in '+name)
+}
+for(const [from,to] of [['web/header-logo-transparent.png','logo.png'],['web/home-watermark.png','brand/web/home-watermark.png'],['icons/app-icon-1024.png','brand/icons/app-icon-1024.png']]){
+ assert.deepEqual(readFileSync(base+to),readFileSync(new URL('../../public/brand/'+from,import.meta.url)),to)
+}
 const script=(await build({stdin:{contents:`import {workspacePicker,openSchoolWorkspace} from '../src/school-workspace'
 document.body.innerHTML=workspacePicker+'<div style="height:200vh"></div>'
 const b=document.querySelector('button')
@@ -31,6 +38,14 @@ try{
   const f=p.frameLocator('iframe')
   await f.getByText('Run practice',{exact:true}).waitFor()
   assert.equal(await f.locator('.demoTop a').count(),0)
+  const pair=await f.locator('.schoolBrand img').evaluateAll(images=>Promise.all(images.map(async img=>{
+   await img.decode()
+   const r=img.getBoundingClientRect()
+   return {size:[img.naturalWidth,img.naturalHeight],x:r.x,end:r.right,width:r.width,fit:getComputedStyle(img).objectFit}
+  })))
+  assert.deepEqual(pair.map(img=>img.size),[[2400,1710],[2400,450]])
+  assert(pair.every(img=>img.fit==='contain'&&img.x>=0&&img.width>0&&img.end<=width))
+  assert(Math.abs(pair[1].x-pair[0].end-10)<1)
   assert(await f.locator('body').evaluate(el=>el.scrollWidth<=innerWidth))
   assert.equal(await f.locator('.schoolToday').evaluate(el=>getComputedStyle(el).display),'grid')
   await f.locator('.setupLaunch').click()

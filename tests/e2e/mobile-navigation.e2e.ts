@@ -8334,7 +8334,7 @@ test('first-party teammate filters team results to their own courts',async({page
  const mine=results.getByRole('button',{name:'Your courts',exact:true})
  await expect(all).toHaveAttribute('aria-pressed','true')
  await expect(results.getByText('vs Drop Shot Club',{exact:true})).toBeVisible()
- expect(await results.locator('.team-results-heading').evaluate(el=>getComputedStyle(el,'::before').backgroundImage)).toContain('pennants-v1.webp')
+ expect(await results.locator('.team-results-heading').evaluate(el=>getComputedStyle(el,'::before').backgroundImage)).toContain('pennants-v2.webp')
  expect(await results.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true)
  await results.screenshot({path:info.outputPath('pennants.png')})
  await mine.click()
@@ -14822,7 +14822,7 @@ test('Match Day prioritizes cover, confirms a private offer and updates the live
  expect(await check.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true)
  await expect(check.locator('.md-pass img')).toHaveJSProperty('naturalWidth',1200)
  const gear=check.locator('.md-ready>small:first-child')
- await expect(gear).toHaveCSS('background-image',/captain-v3\.webp/)
+ await expect(gear).toHaveCSS('background-image',/captain-v4\.webp/)
  await gear.screenshot({path:info.outputPath('bag.png')})
  await check.screenshot({path:info.outputPath('command.png')})
  await page.locator('[data-open-day]').click()
@@ -15198,7 +15198,7 @@ for(const width of [320,390,768])test('Main tabs have distinct tennis headers at
   ['Explore','.explore-spotlight','daybreak-v1.webp','::before'],
   ['Compete','.app-hub-heading','results-v1.webp','::before'],
   ['Chats','.chats-organized-heading','chats-v2.webp',null],
-  ['More','.app-hub-heading-compact','captain-v3.webp',null],
+  ['More','.app-hub-heading-compact','captain-v4.webp',null],
  ] as const){
   await nav.getByRole('button',{name:new RegExp('^'+tab)}).click()
   const header=page.locator(selector)
@@ -15237,7 +15237,7 @@ for(const width of [320,390])test('Daylight artwork fits each tennis destination
  const check=async(selector:string,name:string)=>{
   const panel=page.locator(selector)
   await expect(panel).toBeVisible()
-  const file=name+(['leagues','tournaments','training','coach'].includes(name)?'-v3.webp':'-v2.webp')
+  const file=name+(['leagues','tournaments','training'].includes(name)?'-v4.webp':name==='coach'?'-v3.webp':'-v2.webp')
   if(name==='leagues'){
    // The directory replaces its loading heading when the league list arrives.
    await expect.poll(()=>panel.locator('.competition-directory-heading').evaluate(el=>getComputedStyle(el,'::before').backgroundImage)).toContain('/brand/tennis/'+file)

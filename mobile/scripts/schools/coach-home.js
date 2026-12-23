@@ -19,7 +19,10 @@ export function coachHome(d,section,live,pending,away){
   '<div class="quickCounts">'+(live?metric('roll',0,'Attendance'):'')+
   (pending?metric('rsvps',replies,'RSVPs due'):'')+metric('family',family,'Family replies due')+'</div>'+
   '<div class="goalInbox" hidden></div>'+
-  (away?'<button class="homeAway" type="button" data-board="reviewLineup"><span><small>Next dual · '+date(away.starts)+'</small><b>'+esc(away.title)+'</b></span><strong></strong></button>':'')+
+  '<button type="button" data-board="followUps" aria-haspopup="dialog"></button>'+
+  (away?'<div class="nextDual"><button class="homeAway" type="button" data-board="reviewLineup"><span><small>Next dual · '+date(away.starts)+'</small><b>'+esc(away.title)+'</b></span><strong></strong></button>'+
+   '<button type="button" data-board="prep" aria-haspopup="dialog"><b>Match prep</b><span></span></button>'+
+   '<button type="button" data-board="tripReview" aria-haspopup="dialog" hidden><span>Lineup changed</span><b>Review travel ›</b></button></div>':'')+
   '<button type="button" data-board="builder"></button>'
  if(pending)section.querySelector('[data-board=rsvps]').setAttribute('aria-label',replies+' replies due for '+pending.title+' on '+date(pending.starts))
  if(urgent)section.querySelector('[data-board=urgent]').onclick=()=>{

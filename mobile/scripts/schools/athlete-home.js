@@ -4,6 +4,7 @@ import {assignmentCard} from './personal-actions.js'
 import {playerMedals,playerSessions} from './courtside.js'
 import {playerInsights} from './player-insights.mjs'
 import {openDevelopment} from './player-development.js'
+import {conferenceState} from './player-conference.mjs'
 import {ownCourts} from './dual-day.js'
 
 export function playerHome(d){
@@ -40,12 +41,15 @@ export function playerHome(d){
  const stages={assigned:'Assigned',practiced:'Ready for review',reviewed:'Reviewed by coach'}
  function draw(){
   const {current,drill,cue,progress,trends}=playerInsights(d,id,sessions)
+  const conference=conferenceState(d,id)
+  const prompt={proposed:'Review your proposed goal',requested:'Change requested',agreed:'View your agreed goal',reschedule:'Check-in changed'}[conference]
   const gain=trends.find(t=>t.direction==='Improved')
   const same=assigned.some(a=>a.drill===drill?.id&&a.completed==null)
   const milestone=gain?gain.title+' · '+gain.levels[gain.now]:drill?.title
   const detail=progress?progress.label+' · '+progress.summary:current?cue:gain?
    'Up from '+gain.levels[gain.prev].toLowerCase():!same?cue:''
   home.innerHTML=(courts.length?'<p class="courtRibbon">'+esc(courts.join(' · '))+'</p>':'')+
+   (prompt?'<button type="button" data-player-home="conference"><small>Midseason conference</small><b>'+prompt+'</b></button>':'')+
    '<button type="button" data-player-home="Calendar"><small>Next match</small><b>'+esc(next?.title??'Open calendar')+'</b>'+
    (next?'<span>'+esc(schoolTime(next.starts)+' · '+next.venue)+'</span>':'')+'</button>'+
    '<button type="button" data-player-home="goal"><small>'+(current?'My goal · '+stages[current.stage]:gain?'Skill milestone':'My practice focus')+'</small><b>'+esc(current?.skill??milestone??'My progress')+'</b>'+
@@ -61,6 +65,7 @@ export function playerHome(d){
   const key=e.target.closest('[data-player-home]')?.dataset.playerHome
   if(!key)return
   if(key==='goal')return openDevelopment(d,id,[d.me],draw)
+  if(key==='conference')return openDevelopment(d,id,[d.me],draw,null,'conference')
   tab(key)
   if(key==='Updates'){
    const first=document.querySelector('.schoolPage [data-confirm]')

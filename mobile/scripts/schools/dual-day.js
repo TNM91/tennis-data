@@ -1,7 +1,11 @@
 import {esc} from './ui.js'
 import {courtScore,dualTotal,scoring,tiebreakAt} from './dual-score.mjs'
-import {syncFinal,seasonView,practicePick} from './match-season.mjs'
+import {syncFinal,seasonView} from './match-season.mjs'
+import {coachRecap} from './match-recap.mjs'
+import {recapMarkup} from './match-recap.js'
+import {openTripSheet} from './trip-sheet.js'
 import {courtPlan,canReopen,matchShortcut} from './match-operations.mjs'
+import {applyPrepCourts} from './match-prep.mjs'
 import {squadsFor} from './program-shell.js'
 import {scoreboard,weatherPanel} from './scoreboard.js'
 import {finalScorePanel} from './final-score.js'
@@ -49,9 +53,10 @@ export function athleteArrival(d){
  document.querySelector('.schoolToday')?.before(btn)
 }
 
-export function mountMatchDay(d,event,jv,launch,refresh,blocked,preview=null,weather=null,onFinalChange=null){
+export function mountMatchDay(d,event,jv,launch,refresh,blocked,preview=null,weather=null,onFinalChange=null,openReturn=null){
  if(!d.supervised||d.me.role!=='coach'||(!preview&&!event.dual)||event.dual?.final||event.cancelled)return
  const state=day(preview?{...event,id:JSON.stringify([event.id,preview.boards,preview.rules,[...preview.available],[...preview.out]])}:event)
+ if(preview)applyPrepCourts(state,preview.courts)
  if(preview)for(const id of preview.out)state.out.add(id)
  const {arrived,games,locks}=state
  const results=state.results??=new Map()
@@ -70,8 +75,9 @@ export function mountMatchDay(d,event,jv,launch,refresh,blocked,preview=null,wea
   const editable=line.result==='Pending'
   const original=editable?courtScore(history,mode(side)):null
   const score=results.get(key)?.score??original
+  const labels=line.players.map(name)
   return {key,side,index:i,history,editable,score,original,players:line.players,number:line.number,format:line.format,title:line.format+' '+line.number,
-   names:line.players.map(name).join(' / '),result:score?.result??line.result,
+   labels,names:labels.join(' / '),result:score?.result??line.result,
    games:score?.sets.map(set=>set.join('–')).join('  ')??'',tiebreak:score?.sets.at(-1).every(n=>n===tiebreakAt(mode(side)))}
  })
  const command=document.querySelector('.command')
@@ -123,6 +129,7 @@ export function mountMatchDay(d,event,jv,launch,refresh,blocked,preview=null,wea
   dialog.className='practiceBoard dualDay'
   dialog.setAttribute('aria-label','Match Day')
   let side=preview?.side??initialSide,changed=false,plan=null
+  let report,selected,priority
   const groups=squadsFor(d,jv)
   const button=(action,label,extra='')=>'<button type="button" data-dual="'+action+'" '+extra+'>'+label+'</button>'
   const rows=()=>seasonRows(d,groups,preview?currentLines(d.events.find(e=>e.kind==='Dual'&&e.started&&!e.pastDay)):state.lines)
@@ -144,6 +151,7 @@ export function mountMatchDay(d,event,jv,launch,refresh,blocked,preview=null,wea
   }
   const locked=l=>locks.has(l.key)||state.waiting?.has(l.key)
   function updateResult(court,readyKey){
+   priority=null
    const changedFinal=!preview&&syncFinal(event,side,cards(side))
    if(changedFinal)changed=true
    draw(readyKey)
@@ -172,7 +180,7 @@ export function mountMatchDay(d,event,jv,launch,refresh,blocked,preview=null,wea
     const target=dialog.querySelector('.dualRecap')??dialog.querySelector('[data-line-key="'+revised.key+'"]')
     target.tabIndex=-1
     target.focus({preventScroll:true})
-    target.scrollIntoView({block:'center'})
+    target.scrollIntoView({block:target.matches('.dualRecap')?'start':'center'})
    })
   }
   const undoable=()=>!state.paused&&state.undo&&state.undo.affected.every(l=>!locked(l))
@@ -192,25 +200,17 @@ export function mountMatchDay(d,event,jv,launch,refresh,blocked,preview=null,wea
    const roster=[...new Set(courts.flatMap(c=>c.players))]
    const totals=boards.map((_,i)=>dualTotal(cards(i)))
    const total=totals[side]
-   const pick=practicePick(courts,[...d.roster,...jv])
-   const {stats}=seasonView(d,side).matchDay
+   const expanded=report?.side===side?[...dialog.querySelectorAll('.recapPerson')].map(row=>row.open):[]
+   report=total.final?coachRecap(d,event,side,state.lines,jv,arrived,!!preview):null
+   selected=report?.priorities.find(option=>option.pick.station===priority)??report?.priorities[0]
    const here=roster.filter(id=>arrived.has(id)).length
    const checkOpen=dialog.querySelector('.dualArrivals')?.open
    const scroll=dialog.scrollTop
    const focus=document.activeElement?.dataset.dual
-   const recap=total.final?'<section class="dualRecap" role="status"><small>'+squads[side]+' · Final</small><h3>'+total.label+' · '+total.score+'</h3>'+
-    '<p>'+['Singles','Doubles'].map(format=>{
-     const lines=courts.filter(c=>c.title.startsWith(format))
-     return lines.length?format+' '+dualTotal(lines).score:''
-    }).filter(Boolean).join(' · ')+'</p><p>'+here+' of '+roster.length+' checked in</p>'+
-    (total.won?'<p>Winning courts · '+courts.filter(c=>c.result==='Won').map(c=>c.names).join(', ')+'</p>':'')+
-    (preview?'':'<p class="seasonResult">Season · '+stats.won+'W · '+stats.lost+'L · '+stats.tied+'T</p>')+'</section>'+
-    '<section class="practiceFocus"><small>Suggested practice</small><h3>'+esc(d.drills.find(x=>x.id===pick.station).title)+'</h3>'+
-    '<p>'+esc(pick.players.map(m=>m.display).join(' · '))+'</p><p>'+esc(pick.reason)+'</p>'+
-    (preview||state.paused?'':blocked()?'<p>'+esc(blocked())+'</p>':button('practice','Review practice plan'))+'</section>':''
+   const recap=report?recapMarkup(d,event,report,selected,preview?'':state.paused?'Resume play to plan practice.':blocked()):''
    dialog.innerHTML='<header><small>Match Day · Demo</small>'+button('close','Close')+'</header><h2>'+esc(event.title)+'</h2>'+
     '<div class="dualTotals">'+totals.map((t,i)=>button('side'+i,'<small>'+squads[i]+'</small><strong>'+t.score+'</strong>'+(boards[i].length?t.label.replace(' in play',' remaining'):'Draft incomplete'),'aria-pressed="'+(i===side)+'" '+(boards[i].length?'':'disabled'))).join('')+'</div>'+
-    '<div class="scoreTools">'+button('scores','All court scores')+(open.length?button('weather',state.paused?'Resume play':'Rain delay'):'')+'</div>'+
+    recap+'<div class="scoreTools">'+button('scores','All court scores')+(open.length?button('weather',state.paused?'Resume play':'Rain delay'):'')+'</div>'+
     (state.paused?'<p role="status" class="rainBreak">Rain delay · All courts paused</p>':state.venue?'<p class="rainBreak">Resumed · '+esc(state.venue)+'</p>':'')+
     '<div class="matchBar">'+(open.length&&!state.paused?button('schedule','<b>Court schedule</b><span>'+ready.length+' / '+state.count+' courts · '+(open.length-ready.length)+' waiting</span>'):'')+
     (!state.paused&&courts.some(l=>l.result==='Pending'&&!locked(l))?button('sub','Substitute'):'')+button('sheets','Lineup sheets')+button('reps','Playing time')+'</div>'+
@@ -218,7 +218,7 @@ export function mountMatchDay(d,event,jv,launch,refresh,blocked,preview=null,wea
     (preview?'<p>Rehearsal · '+scoring[mode(side)]+'<br>Changes stay out of saved drafts and season records.</p>':side?'<p>Sample JV lineup · No results are published.</p>':'')+
     '<details class="dualArrivals" '+(checkOpen?'open':'')+'><summary>Player check-in · '+here+'/'+roster.length+'</summary>'+
     roster.map(id=>button('here'+id,name(id)+' · '+(arrived.has(id)?'Here ✓':'Check in'),'aria-pressed="'+arrived.has(id)+'"')).join('')+
-    '<p>Match check-ins only. Official attendance stays separate.</p></details>'+recap+
+    '<p>Match check-ins only. Official attendance stays separate.</p></details>'+
     courts.sort((a,b)=>Number(b.result==='Pending')-Number(a.result==='Pending')).map(c=>{
      const live=c.result==='Pending'
      const spot=state.spots.get(c.key)
@@ -235,19 +235,31 @@ export function mountMatchDay(d,event,jv,launch,refresh,blocked,preview=null,wea
       (c.history.length&&!results.has(c.key)&&!state.paused&&!state.waiting?.has(c.key)?reopen?button('undo'+c.key,'Undo last game'):'<p>Court or player unavailable to reopen.</p>':'')+
       (results.has(c.key)&&c.original?.result==='Pending'&&!reopen&&!state.paused?'<p>Scores can be corrected. The court or a player is unavailable to reopen play.</p>':'')+'</section>'
     }).join('')+'<p>Scores stay in this demo until you reload.</p>'
+   if(expanded.length)dialog.querySelectorAll('.recapPerson').forEach((row,i)=>{row.open=expanded[i]})
    dialog.scrollTop=scroll
    if(focus)Array.from(dialog.querySelectorAll('button')).find(b=>b.dataset.dual===focus)?.focus({preventScroll:true})
   }
   dialog.onclick=e=>{
-   const action=e.target.closest('button')?.dataset.dual
+   const target=e.target.closest('button')
+   const action=target?.dataset.dual
    if(!action)return
    if(action==='close')return dialog.close()
    if(action==='scores')return scoreboard(d,event,state,jump)
-   if(action.startsWith('follow')){
-    const line=state.lines.find(l=>l.side===side&&'follow'+l.key===action)
-    if(!preview&&line)followUpPanel(d,event,line,jv,()=>{
-     dialog.querySelector('[data-dual="'+action+'"]').textContent=followUpLabel(d,event,line)
-    })
+   if(action==='trip'&&report?.trip){
+    if(preview)return openTripSheet(d,event)
+    openReturn?.()?.addEventListener('close',()=>{if(dialog.open)draw()},{once:true})
+    return
+   }
+   if(action==='priority'&&report){
+    priority=report.priorities[+target.dataset.index]?.pick.station
+    draw()
+    dialog.querySelector('[data-dual=priority][aria-pressed=true]')?.focus({preventScroll:true})
+    return
+   }
+   if(action.startsWith('follow')||action==='player'){
+    const person=action==='player'?report?.players[+target.dataset.person]:null
+    const line=person?person.lines[+target.dataset.result]?.line:state.lines.find(l=>l.side===side&&'follow'+l.key===action)
+    if(!preview&&line)followUpPanel(d,event,line,jv,()=>draw(),person?.id)
     return
    }
    if(action==='weather')return weatherPanel(event,state,preview,()=>{
@@ -255,17 +267,18 @@ export function mountMatchDay(d,event,jv,launch,refresh,blocked,preview=null,wea
     draw()
     dialog.scrollTop=0
    })
-   if(action==='sheets')return lineupSheets(d,{...event,venue:state.venue??event.venue},state.lines,state,preview,side)
+   if(action==='sheets')return lineupSheets(d,event,state.lines,state,{preview,side})
    if(action==='reps')return playingPanel(d,rows())
    if(state.paused&&!action.startsWith('side')&&!action.startsWith('here'))return
    if(action==='schedule')return schedulePanel(state,state.lines,draw,jump)
    if(action==='sub')return substitutionPanel({side,state,lines:state.lines,groups,event,rows:rows(),pairs:seasonView(d,side).matchDay.pairs,available:preview?.available,apply:swap})
    if(action==='restore'&&undoable())return swap(state.undo.id,state.undo.out,state.undo.affected)
-   if(action==='practice'&&!preview&&!blocked()){
-    plan=practicePick(cards(side),[...d.roster,...jv])
+   if(action==='practice'&&selected&&!preview&&!blocked()){
+    plan=selected.pick
     return dialog.close()
    }
    if(action.startsWith('side')){
+    priority=null
     side=Number(action.slice(-1))
     dialog.scrollTop=0
     dialog.querySelector('.dualArrivals').open=false
@@ -309,7 +322,7 @@ export function mountMatchDay(d,event,jv,launch,refresh,blocked,preview=null,wea
    const recap=dialog.querySelector('.dualRecap')
    recap.tabIndex=-1
    recap.focus({preventScroll:true})
-   recap.scrollIntoView({block:'center'})
+   recap.scrollIntoView({block:'start'})
   }
  }
  if(preview)return open()

@@ -1,6 +1,7 @@
 import {drillGuide,esc,locationLabel,schoolTime,snapshotBody} from './ui.js'
 import {panel} from './program-shell.js'
-import {assignments,hasTravel,response,snapshotPreview,weekEvents} from './personal-week.mjs'
+import {returnOptions} from './team-travel.js'
+import {assignments,hasTravel,response,snapshotPreview,travelLabel,weekEvents} from './personal-week.mjs'
 
 const button=(attr,label)=>'<button type="button" '+attr+'>'+esc(label)+'</button>'
 const dateLabel=value=>new Date(value.slice(0,10)+'T12:00Z').toLocaleDateString('en-US',{weekday:'short',timeZone:'UTC'})
@@ -19,7 +20,7 @@ export function assignmentCard(d,r){
  return '<div class="myDrill"><small>'+(r.completed!=null?'✓ Completed':'Assigned drill')+' · '+drill.minutes+' min</small>'+
   drillGuide(drill)+'<p>'+esc(r.body)+'</p>'+drillAction(r)+'</div>'
 }
-function eventRow(d,event){
+function eventRow(d,event,actions){
  const status=response(d,event),family=d.me.role==='guardian'
  const athlete=family?event.answers.find(r=>r.actor===d.me.child&&r.role==='athlete')?.answer:null
  const travel=hasTravel(event)
@@ -27,9 +28,11 @@ function eventRow(d,event){
  return '<section class="weekFixture" data-fixture="'+esc(event.id)+'"><div class="fixtureInfo">'+
   '<div class="fixtureDate" aria-hidden="true">'+dateLabel(event.starts)+'<b>'+Number(event.starts.slice(8,10))+'</b></div>'+
   '<div><small>'+text+'</small><h3>'+esc(event.title)+'</h3><p>'+esc(schoolTime(event.starts))+'</p><p>'+esc(locationLabel(event))+'</p></div></div>'+
-  (travel?'<p class="fixtureTravel">'+esc(event.travel)+(family?' · Review only. This does not authorize a ride.':'')+'</p>':'')+
+  (travel?'<p class="fixtureTravel">'+esc(travelLabel(event))+(family?' · Review only. This does not authorize a ride.':'')+'</p>':'')+
   (family?(status?'<strong>✓ '+(travel?'Travel reviewed':'Event reviewed')+'</strong>':button('data-response="Acknowledged"',travel?'Confirm travel review':'Mark reviewed')):
    '<div class="fixtureAnswers">'+['Going','Unavailable'].map(v=>button('data-response="'+v+'" aria-pressed="'+(status===v)+'"',(status===v?'✓ ':'')+(v==='Going'?'Going':'Can’t go'))).join('')+'</div>')+
+  (family&&travel&&status&&event.returnAt?(athlete==='Going'?returnOptions(actions.returnPlan(event.id)):
+   '<p class="personalHint">Return options are available when your athlete is going.</p>'):'')+
   '<output role="status"></output></section>'
 }
 
@@ -44,12 +47,25 @@ function openWeek(d,events,actions,launch,after,single){
   const n=due()
   host.innerHTML='<section class="weekHeader"><small>'+(single?'Schedule':'Next 7 days')+' · '+esc(d.me.squad)+'</small><h2>'+esc(family?d.child:d.me.display)+'</h2>'+
    '<p>'+(!events.length?'No upcoming events':!n?'All caught up':family?n+' to review':n+(n===1?' reply needed':' replies needed'))+'</p></section>'+
-   events.map(e=>eventRow(d,e)).join('')+
+   events.map(e=>eventRow(d,e,actions)).join('')+
    '<p class="personalHint">Demo only · Nothing is sent. Times are Central.</p>'
  }
  draw()
  dialog.addEventListener('close',()=>{if(changed)after(launch)})
  host.onclick=e=>{
+  const choice=e.target.closest('[data-return-choice]')
+  if(family&&choice){
+   const row=choice.closest('[data-fixture]'),id=row.dataset.fixture
+   const options=choice.closest('.returnOptions'),value=choice.dataset.returnChoice
+   if(choice.getAttribute('aria-pressed')==='true')return
+   if(!actions.chooseReturn(id,options.dataset.planVersion,value)){
+    row.querySelector('output').textContent='Reopen the latest trip to review your options.'
+    return
+   }
+   options.outerHTML=returnOptions(actions.returnPlan(id))
+   row.querySelector('[data-return-choice="'+(value||'bus')+'"]').focus({preventScroll:true})
+   return
+  }
   const b=e.target.closest('[data-response]')
   if(!b)return
   const {fixture:id}=b.closest('[data-fixture]').dataset

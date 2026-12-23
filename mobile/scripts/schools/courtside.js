@@ -46,7 +46,7 @@ const cues={
  'split-step-rhythm':'Land softly on the split and take one balanced recovery step.'
 }
 const ratings=['Needs reps','Building','Match ready']
-const meter=(n,total,needed)=>'<div class="repMeter" aria-hidden="true">'+Array.from({length:total},(_,i)=>
+export const meter=(n,total,needed)=>'<div class="repMeter" aria-hidden="true">'+Array.from({length:total},(_,i)=>
  '<i class="'+(i<n?'hit ':'')+(i+1===needed?'threshold':'')+'"></i>').join('')+'</div>'
 export function goalReadout(progress){
  if(!progress)return ''

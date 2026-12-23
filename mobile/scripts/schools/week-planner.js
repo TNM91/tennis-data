@@ -1,7 +1,9 @@
 import {esc,schoolTime} from './ui.js'
 import {panel,coachOnly,action,select,numbers,squadsFor,squadLabels} from './program-shell.js'
 import {makeRotation,applyPracticeFocus} from './rotation-plan.mjs'
-import {seasonDates,practiceDrafts} from './season-plans.mjs'
+import {practiceWindow,seasonDates,practiceDrafts} from './season-plans.mjs'
+import {calendarRows} from './season-calendar.mjs'
+import {endsAt} from './schedule-change.mjs'
 
 const plans=new Map()
 let savedSchedule
@@ -18,19 +20,18 @@ export function seasonPractice(d,groups,week,apply=false){
  return result
 }
 export function weekCount(){return plans.size}
-export function privateWeek(d){
- if(!coachOnly(d)||!plans.size)return ''
- return '<details open><summary>Practice drafts · Coach only</summary>'+
-  [...plans].sort(([a],[b])=>a.localeCompare(b)).map(([date,plan])=>'<article><small>'+esc(schoolTime(date+'T'+plan.time))+'</small><h3>'+esc(plan.skill)+'</h3><p>'+plan.ids.length+' players · '+plan.courts+' courts · '+plan.minutes+' min</p>'+
-   '<button type="button" data-week-plan="'+date+'">Review plan</button></article>').join('')+'</details>'
+export function calendarDrafts(d){
+ if(!coachOnly(d))return []
+ return [...plans].map(([date,p])=>({kind:'Draft',starts:date+'T'+p.time,title:p.skill,minutes:p.minutes,courts:p.courts,players:p.ids.length}))
 }
-export function planWeek(d,jv,blocked,run,date=d.schoolDay,refresh=()=>{}){
+export function planWeek(d,jv,blocked,run,date=d.schoolDay,refresh,calendarTools){
  if(!coachOnly(d))return
+ const month=practiceWindow(d)
+ if(!month.includes(date))return
  const host=panel('Practice week')
  const find=q=>host.querySelector(q)
  const groups=squadsFor(d,jv)
  const people=[...d.roster,...jv]
- const month=seasonDates(d.schoolDay,4)
  let days
  const eventFor=day=>d.events.find(e=>e.starts.startsWith(day)&&!e.cancelled&&!e.started&&e.kind==='Practice')
  const drills=Object.fromEntries(d.drills.map(x=>[x.id,x.title]))
@@ -61,6 +62,7 @@ export function planWeek(d,jv,blocked,run,date=d.schoolDay,refresh=()=>{}){
    '<p>Private plan. Team events and RSVPs stay unchanged.</p></section>'+
    '<label>Practice starts · Central<input type="time" name="time" required value="'+(saved?.time??event?.starts.slice(11,16)??'15:30')+'"></label>'+
    '<div class="planSettings">'+select('minutes','Minutes',{60:60,75:75,90:90,120:120},saved?.minutes??90)+select('courts','Courts available',numbers(6,1),saved?.courts??3)+'</div>'+
+   '<div class="calFlags draftWarnings" role="status"></div>'+
    select('station','Focus drill',drills,focus)+
    '<details class="weekPlayers"><summary></summary><div class="planSettings">'+['Varsity','JV','All 24','Clear'].map((label,i)=>action('group',label,'data-group="'+i+'"')).join('')+'</div>'+
    groups.map((g,i)=>g.length?'<small>'+squadLabels[i]+'</small>'+g.map(p=>'<label class="check"><input type="checkbox" value="'+esc(p.id)+'" data-squad="'+i+'" '+(out(p)?'disabled':attending.has(p.id)?'checked':'')+'>'+esc(p.display)+(out(p)?' · Out':'')+'</label>').join(''):'').join('')+'</details>'+
@@ -80,9 +82,14 @@ export function planWeek(d,jv,blocked,run,date=d.schoolDay,refresh=()=>{}){
   const drill=d.drills.find(x=>x.id===station)
   const rounds=ids.length>=2?makeRotation(players,courts,minutes):[]
   const picks=rounds.length&&applyPracticeFocus(rounds,{target:true,priorities:[{station,players}],assignments:[]},d.drills)
-  const valid=!!picks.length&&!!time
+  const candidate={starts:date+'T'+time,minutes,courts}
+  const outside=!!time&&endsAt(candidate)>d.expires
+  const warnings=outside?['Choose an earlier time so practice ends within the season.']:
+   time?calendarRows(d,[candidate],calendarTools).find(r=>r.draft).conflicts:[]
+  find('.draftWarnings').innerHTML=warnings.map(text=>'<p class="calConflict">'+esc(text)+'</p>').join('')
+  const valid=!!picks.length&&!!time&&!outside
   find('.weekPlayers summary').textContent=ids.length+' players · Adjust attendance'
-  find('output').textContent=!time?'Choose a start time.':!valid?'Plan at least '+Math.max(2,drill.players)+' per group. Adjust the roster, courts or drill.':dirty?'Save changes before switching days.':plans.has(date)?'Saved for this demo':''
+  find('output').textContent=!time?'Choose a start time.':outside?warnings[0]:!valid?'Plan at least '+Math.max(2,drill.players)+' per group. Adjust the roster, courts or drill.':dirty?'Save changes before switching days.':plans.has(date)?'Saved for this demo':''
   find('[data-program=save]').disabled=!valid
   find('[data-program=run]').disabled=!valid||!!blocked()
   proposal=valid?{time,minutes,courts,ids,station,skill:drill.title}:null

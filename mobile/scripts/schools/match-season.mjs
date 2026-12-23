@@ -48,9 +48,9 @@ export function seasonView(d,side=0){
  return {...d,events,matchDay:{...d.matchDay,stats,personal,pairs:[...pairs.values()]}}
 }
 
-export function practicePick(lines,people){
+export function practicePick(lines,people,preferSingles=false){
  if(!dualTotal(lines).final)return null
- const doubles=lines.find(l=>l.format==='Doubles'&&l.result==='Lost')
+ const doubles=preferSingles?null:lines.find(l=>l.format==='Doubles'&&l.result==='Lost')
  const singles=lines.filter(l=>l.format==='Singles')
  const focus=doubles??singles.find(l=>l.result==='Lost')??singles[0]??lines[0]
  const ids=[...new Set([...focus.players,...lines.flatMap(l=>l.players)])]

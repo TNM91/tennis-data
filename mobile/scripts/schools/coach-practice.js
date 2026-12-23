@@ -7,19 +7,24 @@ import {goalFor} from './player-insights.mjs'
 import {openTeamDevelopment} from './team-development.js'
 import {evaluatePlayer,playerButton,coachNotes,coachHistory,beginNextPractice,finishPractice} from './courtside.js'
 import {practiceSummary,practiceTrends} from './practice-summary.mjs'
-import {lineupPreview,vacancies,teamRecap,lineupCount,releasePicks,lineupSettings} from './squad-board.js'
+import {lineupPreview,vacancies,teamRecap,lineupCount,releasePicks,lineupSettings,savedSheets,lineupReadiness} from './squad-board.js'
 import {rosterManager,squadsFor,squadLabels} from './program-shell.js'
 import {identity,familyPreview} from './school-spirit.js'
 import {planWeek,weekCount} from './week-planner.js'
 import {seasonSetup} from './season-setup.js'
 import {seasonCenter} from './season-center.js'
+import {nextDual,seasonReadiness} from './season-readiness.mjs'
 import {coachHome} from './coach-home.js'
-import {coverageLabel,programOverview,rotationCurrent} from './program-overview.js'
+import {openFollowUps,refreshFollowUps} from './coach-follow-ups.js'
+import {matchPrep} from './match-prep.mjs'
+import {openMatchPrep,prepCount} from './match-prep.js'
+import {openTravel} from './team-travel.js'
+import {calendarCoverage,coverageLabel,programOverview,rotationCurrent} from './program-overview.js'
 import {celebrate} from './celebration.js'
 import {coachWeek} from './coaching-week.js'
 import {esc,drillGuide,schoolTime} from './ui.js'
 import {makeRotation,practicePhase,applyPracticeFocus} from './rotation-plan.mjs'
-const jv=['Ada Bell','Lily Ross','Tess Stone','Ella Hill','Ana Shah','Jo Park','Jane Wu','Ruby Gray','June Moss','Eve Cole','Leah Hunt','Zoe Ford','Ali King','Lucy Lin','Eva James','Maya Diaz']
+import {combinedRoster} from './school-roster.mjs'
 const btn=(id,label)=>'<button type="button" data-board="'+id+'">'+esc(label)+'</button>'
 const toolIcons={
  celebrate:'M7 3h10v7a5 5 0 0 1-10 0zM7 5H3q0 6 5 6m9-6h4q0 6-5 6M12 15v5M7 21h10',
@@ -34,7 +39,6 @@ const toolIcons={
 const teamTool=(id,title)=>'<button type="button" data-board="'+id+'"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="'+toolIcons[id]+'"/></svg><span>'+esc(title)+'</span></button>'
 const pick=(name,label,options,current)=>'<label>'+label+'<select name="'+name+'">'+options.map(v=>'<option '+(current===v?'selected':'')+'>'+v+'</option>').join('')+'</select></label>'
 let saved,session,previous,draft
-const combinedRoster=d=>[...d.roster,...jv.map((display,i)=>({display,id:'jv'+i}))]
 function matchDraft(target,attending){
  const isFocus=p=>target.focus.some(m=>m.id===p.id)
  const focus=attending.filter(isFocus)
@@ -277,8 +281,27 @@ export function coachPriorities(d,original,refreshResults,plan,program){
  const live=events.find(e=>e.kind==='Dual'&&e.started&&!e.pastDay)
  const pending=events.find(e=>!e.started&&d.roster.some(m=>!e.answers.some(a=>a.actor===m.id)))
  const section=document.createElement('section')
- const away=events.find(e=>e.kind==='Dual'&&!e.started)
+ const away=nextDual(d)
  const reserves=combinedRoster(d).slice(d.roster.length)
+ const calendarTools={
+  staff:e=>calendarCoverage(d,e,squadsFor(d,reserves)),
+  openLines:e=>[vacancies(e),vacancies(e,1)],
+  rules:lineupSettings,
+  lineup:(e,afterSave,side)=>lineupPreview(d,e,()=>{refresh();afterSave?.()},reserves,side),
+  sheets:e=>savedSheets(d,e,reserves),
+  update:(e,type,beforeShare)=>familyPreview(d,(...args)=>{beforeShare?.();program.share(...args)},e,type),
+  prep:(e,check)=>openMatchPrep(d,e,calendarTools,refresh,check),
+  travel:(e,afterSeen,beforeShare,initialTab)=>openTravel(d,e,close=>calendarTools.update(e,'bus',()=>{
+   close()
+   beforeShare?.()
+  }),()=>{refresh();afterSeen?.()},program.pickupGuardian,initialTab),
+  readiness:e=>matchPrep.read(d,e,calendarTools)
+ }
+ const readiness=()=>{
+  const groups=squadsFor(d,reserves)
+  return seasonReadiness(d,groups,away,away&&calendarTools.readiness(away),away&&lineupReadiness(away,reserves,groups))
+ }
+ const draftDay=date=>planWeek(d,reserves,blocked,group=>practiceBuilder(d,refresh,group),date,refresh,calendarTools)
  const blocked=()=>draft?'Review or discard the current draft before planning another group.':session&&!session.finished?'Finish the current practice before planning a group.':saved&&!session?'Complete the current rotation plan before starting a group.':''
  // The varsity projection can be final while JV is still playing the same dual.
  const fixture=live&&original.events.find(e=>e.id===live.id)
@@ -289,8 +312,10 @@ export function coachPriorities(d,original,refreshResults,plan,program){
   courts:currentLines(live).filter(l=>l.side===0)
  }))
  const inbox=section.querySelector('.goalInbox')
+ const refreshAgenda=()=>refreshFollowUps(d,reserves,section.querySelector('[data-board=followUps]'))
  function reviewQueue(){
   refreshWeek()
+  refreshAgenda()
   const ready=combinedRoster(d).filter(m=>goalFor(d,m.id)?.stage==='practiced')
   inbox.hidden=!ready.length
   inbox.innerHTML=ready.map(m=>'<button type="button" data-review-goal="'+esc(m.id)+'"><small>Ready for review</small><b>'+esc(m.display)+' · '+esc(goalFor(d,m.id).skill)+'</b></button>').join('')
@@ -299,31 +324,45 @@ export function coachPriorities(d,original,refreshResults,plan,program){
  reviewQueue()
   const refresh=()=>{
    refreshWeek()
+   refreshAgenda()
    const groups=squadsFor(d,reserves)
    const active=groups[0].length+groups[1].length
    section.querySelector('[data-board=builder]').textContent=draft?'Review next practice':session?.finished?'View practice recap':saved?'Resume practice · '+saved.ids.length+' players':'Plan combined practice · '+active+' players'
    section.querySelector('[data-board=week] span').textContent=weekCount()?'Practice week · '+weekCount():'Practice week'
    if(away)section.querySelector('[data-board=lineup] span').textContent=vacancies(away)?'Lineup · '+vacancies(away)+' open':'Lineup · '+lineupCount(away)+'/'+lineupCount(away)
    if(away)section.querySelector('.homeAway strong').textContent=vacancies(away)?vacancies(away)+' varsity open':'Varsity filled'
+   if(away){
+    const prep=calendarTools.readiness(away)
+    section.querySelector('[data-board=prep] span').textContent=prepCount(prep)
+    section.querySelector('[data-board=tripReview]').hidden=!prep.tripChanges
+   }
    section.querySelector('.programCounts').textContent=groups.map((group,i)=>group.length+' '+squadLabels[i]).join(' · ')
    section.querySelector('.programStatus').textContent=coverageLabel(d,groups)
+   const report=readiness()
+   section.querySelector('[data-board=readiness] span').textContent=away?
+    (report.checks.length-report.left)+' of '+report.checks.length+' ready · '+away.title:
+    report.reviews.length+' placements to review · No dual scheduled'
   }
  section.insertAdjacentHTML('beforeend','<div class="programTools"><small>Team planning</small><button type="button" class="programLink" data-board="overview" aria-haspopup="dialog"><span class="programStatus"></span><b>Program overview</b><span class="programCounts"></span></button><div class="planSettings">'+
   (away?teamTool('lineup','Lineup'):'')+teamTool('roster','Manage roster')+teamTool('week','Practice week')+teamTool('news','Family updates')+
   teamTool('teamDevelopment','Team development')+teamTool('identity','Team identity')+teamTool('reps','Playing time')+teamTool('celebrate','Season celebration')+'</div></div>'+
   '<div class="planSettings reports">'+btn('weekly','Weekly coaching report')+btn('recap','Season recap')+btn('season','Season setup')+'</div>')
+ section.querySelector('.programLink').insertAdjacentHTML('afterend','<button type="button" data-board="readiness" aria-haspopup="dialog"><b>Season readiness</b><span></span></button>')
  refresh()
  section.onclick=e=>{
   const goal=e.target.closest('[data-review-goal]')?.dataset.reviewGoal
   if(goal)return openDevelopment(d,goal,combinedRoster(d))
   const key=e.target.closest('button')?.dataset.board
-  if(key==='center')seasonCenter(d,reserves,fixture,away,section,refresh,toolIcons)
+  if(key==='center'||key==='readiness')seasonCenter(d,reserves,fixture,away,section,refresh,toolIcons,readiness,calendarTools,key)
+  if(key==='followUps')openFollowUps(d,reserves,refreshAgenda)
   if(key==='overview')programOverview(d,reserves,refresh,blocked,group=>practiceBuilder(d,refresh,group))
   if(key==='roster')rosterManager(d,reserves,releasePicks,refresh)
   if(key==='reps')playingPanel(d,seasonRows(d,squadsFor(d,reserves),currentLines(live)),away?()=>lineupPreview(d,away,refresh,reserves):null)
   if(key==='season')seasonSetup(d,reserves,away,program.identity)
-  if(key==='week')planWeek(d,reserves,blocked,group=>practiceBuilder(d,refresh,group),e.target.closest('button').dataset.date,refresh)
+  if(key==='week')draftDay(e.target.closest('button').dataset.date)
   if(key==='news')familyPreview(d,program.share)
+  if(key==='prep'&&away)calendarTools.prep(away)
+  if(key==='tripReview'&&away)calendarTools.travel(away)
   if(key==='identity')identity(d,program.identity)
   if(key==='weekly'){
    const sessions=coachHistory(d).slice()
@@ -351,7 +390,13 @@ export function coachPriorities(d,original,refreshResults,plan,program){
    target.scrollIntoView({block:'start'})
   }
  }
- if(fixture)mountMatchDay(original,fixture,reserves,section.querySelector('[data-board=match]'),refreshResults,blocked,null,program.weather,refreshWeek)
+ if(fixture)mountMatchDay(original,fixture,reserves,section.querySelector('[data-board=match]'),refreshResults,blocked,null,program.weather,refreshWeek,
+  ()=>calendarTools.travel(live,null,null,'return'))
  refreshWeek()
  if(plan&&!blocked())practiceBuilder(d,refresh,plan)
+ return {
+  ...calendarTools,
+  coverage:(e,duties)=>programOverview(d,reserves,refresh,blocked,group=>practiceBuilder(d,refresh,group),e,duties),
+  draft:draftDay
+ }
 }

@@ -12,7 +12,7 @@ export function followUpLabel(d,event,line){
  if(goals.length===1&&line.players.length===1)return stages[goals[0].stage]+' · View goal'
  return 'Player follow-up · '+goals.length+' of '+line.players.length
 }
-export function followUpPanel(d,event,line,jv,refresh){
+export function followUpPanel(d,event,line,jv,refresh,selectedId){
  if(!coachOnly(d)||!event.started||event.cancelled||!['Won','Lost'].includes(line.result))return
  const people=line.players.map(id=>[...d.roster,...jv].find(m=>m.id===id)).filter(Boolean)
  if(!people.length)return
@@ -23,7 +23,7 @@ export function followUpPanel(d,event,line,jv,refresh){
  const skills=Object.fromEntries(drills.map(([skill,key])=>[key,skill]))
  const goal=p=>goalFor(d,p.id)
  const priority=p=>goal(p)?.stage==='practiced'?0:fromCourt(goal(p),event,line)?2:1
- let player=[...people].sort((a,b)=>priority(a)-priority(b))[0]
+ let player=people.find(p=>p.id===selectedId)??[...people].sort((a,b)=>priority(a)-priority(b))[0]
  const drafts=new Map()
  function plan(station){
   const drill=d.drills.find(r=>r.id===station)

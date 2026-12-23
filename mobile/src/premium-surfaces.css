@@ -5755,7 +5755,7 @@ body.native-chat-conversation .chat-room-options-panel {
    #031427 var(--hero-art) right top / auto var(--hero-height) no-repeat;
  }
  .competitions-dialog .competition-directory:has(#tournament-directory-search) {
-  --directory-photo:url("./brand/tennis/tournaments-v3.webp");
+  --directory-photo:url("./brand/tennis/tournaments-v4.webp");
  }
  .competitions-dialog .competition-directory {
   --art-height:min(26vw,100px);
@@ -5764,7 +5764,7 @@ body.native-chat-conversation .chat-room-options-panel {
    #031427 var(--directory-photo,none) right top / auto var(--art-height) no-repeat;
  }
  .competitions-dialog .competition-directory:has(#league-directory-search) {
-  --league-scene:url("./brand/tennis/leagues-v3.webp");
+  --league-scene:url("./brand/tennis/leagues-v4.webp");
   background:#031427;
  }
  .competitions-dialog .competition-directory:has(#league-directory-search) .competition-directory-heading {
@@ -5794,14 +5794,14 @@ body.native-chat-conversation .chat-room-options-panel {
   background:linear-gradient(to left,#031427 80px,transparent 114px),
    linear-gradient(to left,transparent 32%,#031427 65%) right 78px center / calc(3 * var(--shoe-height)) var(--shoe-height) no-repeat,
    linear-gradient(#031427,transparent 20% 80%,#031427) right center / 100% var(--shoe-height) no-repeat,
-   #031427 url("./brand/tennis/training-v3.webp") right 78px center / auto var(--shoe-height) no-repeat;
+   #031427 url("./brand/tennis/training-v4.webp") right 78px center / auto var(--shoe-height) no-repeat;
  }
  .training-dialog:is(.training-catalog-screen,.training-inbox-screen)>.training-inbox-header h1 {
   max-inline-size:46%;overflow-wrap:anywhere;
  }
  body[data-screen="teams"] .chats-organized-heading,
  body[data-screen="more"] .app-tools-hub .app-hub-heading-compact {
-  --header-scene:url("./brand/tennis/captain-v3.webp");
+  --header-scene:url("./brand/tennis/captain-v4.webp");
   display:grid;grid-template-columns:minmax(0,1fr);align-content:center;gap:10px;
   min-block-size:clamp(96px,33vw,174px);padding:14px 16px;
   border:1px solid var(--premium-line);border-radius:var(--premium-panel-radius);
@@ -5835,13 +5835,13 @@ body.native-chat-conversation .chat-room-options-panel {
  .training-drill-screen .training-drill-overview>.stat-eyebrow{
   display:flex;align-items:center;min-block-size:60px;padding-inline-end:42%;overflow-wrap:anywhere;
   background:linear-gradient(to left,transparent 35%,#031427 58%),
-   url("./brand/tennis/practice-v2.webp") right center / contain no-repeat;
+   url("./brand/tennis/practice-v3.webp") right center / contain no-repeat;
   border-radius:10px;
  }
  .lab-trophy-case>summary{--scene:url("./brand/tennis/honors-v2.webp")}
  .team-match-planning-sheet .md-ready[aria-label="Captain readiness"]>small:first-child{
   --bag-height:clamp(62px,19vw,94px);
-  --scene:url("./brand/tennis/captain-v3.webp");
+  --scene:url("./brand/tennis/captain-v4.webp");
   --scene-size:auto var(--bag-height);
   display:flex;align-items:center;
  }
@@ -5901,7 +5901,7 @@ body[data-screen] .app-court-backdrop{opacity:.14}
   flex:1;min-inline-size:0;margin:0;--heading-photo:url("./brand/tennis/squad-v1.webp");
  }
  .team-match-planning-sheet .team-match-planning-heading{--match-art:url("./brand/tennis/timing-v1.webp")}
- .team-results-sheet .team-results-heading{--match-art:url("./brand/tennis/pennants-v1.webp")}
+ .team-results-sheet .team-results-heading{--match-art:url("./brand/tennis/pennants-v2.webp")}
  .team-results-sheet .team-results-heading,
  .team-match-planning-sheet .team-match-planning-heading{
   position:relative;isolation:isolate;overflow:hidden;--heading-photo:none;

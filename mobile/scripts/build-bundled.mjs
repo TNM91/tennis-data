@@ -1,4 +1,5 @@
 import './build-website-ui.mjs'
+import {inlineSchoolBrand,inlineSchoolScenes} from './school-brand.mjs'
 import {scopeNativeStyles} from './style-scope.mjs'
 import {nativeWebsiteAdapters} from './native-website-adapters.mjs'
 import {createHash} from 'node:crypto'
@@ -50,13 +51,9 @@ if(schoolsDemo){
  const bundle=await build({entryPoints:[fileURLToPath(new URL('varsity.js',school))],write:false,
   platform:'browser',bundle:true,minify:true,target:'es2022',define:{TIQ_OFFLINE_SCHOOL:'true'}})
  const js=bundle.outputFiles[0].text.replace(/\r\n?/g,'\n')
- let css=(await readFile(new URL('styles.css',school),'utf8')).replace(/\r\n?/g,'\n')
- for(const name of ['pennants-v1','playerkit-v1','match-v1','honors-v2','practice-v2']){
-  const art=await readFile(new URL('../public/brand/tennis/'+name+'.webp',root))
-  css=css.replaceAll('./brand/tennis/'+name+'.webp','data:image/webp;base64,'+art.toString('base64'))
- }
+ const css=inlineSchoolScenes((await readFile(new URL('styles.css',school),'utf8')).replace(/\r\n?/g,'\n'))
  const digest=text=>"'sha256-"+createHash('sha256').update(text).digest('base64')+"'"
- const html=(await readFile(new URL('varsity.html',school),'utf8'))
+ const html=inlineSchoolBrand(await readFile(new URL('varsity.html',school),'utf8'))
   .replace("script-src 'self'; style-src 'self'; img-src 'self' data:",'script-src '+digest(js)+'; style-src '+digest(css)+'; img-src data:')
   .replace('<link rel="stylesheet" href="./schools.css">',()=>'<style>'+css+'</style>')
   .replace('<script src="./schools.js" defer></script>',()=>'<script>'+js+'</script>')
@@ -78,7 +75,7 @@ await writeFile(new URL('premium-surfaces.css',output),(await readFile(new URL('
 if(schoolsDemo)await writeFile(new URL('premium-surfaces.css',output),await readFile(new URL('src/school-workspace.css',root),'utf8'),{flag:'a'})
 await copyFile(new URL('generated/website-ui.css', root), new URL('website-ui.css', output))
 await mkdir(new URL('brand/tennis/',output),{recursive:true})
-const scenes={lineup:2,match:1,results:1,practice:2,bench:1,squad:1,timing:1,daybreak:1,pennants:1,playerkit:1,honors:2,standings:1,lab:2,coach:3,training:3,chats:2,leagues:3,tournaments:3,captain:3,empty:1}
+const scenes={lineup:2,match:1,results:1,practice:3,bench:1,squad:1,timing:1,daybreak:1,pennants:2,playerkit:1,honors:2,standings:1,lab:2,coach:3,training:4,chats:2,leagues:4,tournaments:4,captain:4,empty:1}
 for(const [art,version] of Object.entries(scenes)){
  const asset='brand/tennis/'+art+'-v'+version+'.webp'
  for(let old=1;old<version;old++)await rm(new URL('brand/tennis/'+art+'-v'+old+'.webp',output),{force:true})

@@ -1,6 +1,7 @@
 import {esc,banner,readSchoolLogo,schoolTime} from './ui.js'
 import {coachOnly,panel,select,action} from './program-shell.js'
-import {scheduleTypes,scheduleChange,venues} from './schedule-change.mjs'
+import {scheduleTypes,scheduleChange,departureChange,venues} from './schedule-change.mjs'
+import {travelClock} from './personal-week.mjs'
 
 const colors=['Royal','Pine','Crimson','Violet','Gold']
 export function decorateAwards(d,root){
@@ -85,7 +86,7 @@ export function identity(d,apply,step){
 }
 
 const types={...scheduleTypes,bus:'Bus update',team:'Team announcement'}
-export function familyPreview(d,share){
+export function familyPreview(d,share,selected,update){
  if(!coachOnly(d))return
  const host=panel('Family updates')
  const events=d.events.filter(e=>!e.closed&&!e.started&&!e.cancelled)
@@ -93,17 +94,22 @@ export function familyPreview(d,share){
  const find=q=>host.querySelector(q)
  host.innerHTML='<h2>Update the team</h2><p>Review the change with the sample athlete and guardian. No messages leave this demo.</p>'+
   select('type','Update',types,'weather')+select('fixture','Event',events.map(e=>e.title),0)+
-  '<label class="busTime">New departure · Central<input type="time" value="14:30"></label>'+
+  '<div class="tripTimes"><label class="busTime">Leave school · CT<input type="time" value="14:30"></label>'+
+  '<label>Back at school · CT<input type="time" name="returnAt"></label></div>'+
   '<label class="newTime">New date and time · Central<input name="when" type="datetime-local"></label>'+
   '<div class="newVenue">'+select('venue','New venue',venues,0)+'</div>'+
   '<label>Team note<textarea maxlength="200" placeholder="Use fictional details only"></textarea></label>'+
   '<section class="practiceFocus"><small>Family preview · Confirmation requested</small><h3></h3><p></p></section>'+
   '<output role="status"></output>'+action('share','Add to demo Updates')
  const type=find('[name=type]'),fixture=find('[name=fixture]'),time=find('input'),note=find('textarea')
- const when=find('[name=when]'),place=find('[name=venue]')
+ const when=find('[name=when]'),place=find('[name=venue]'),back=find('[name=returnAt]')
+ if(selected&&events.includes(selected))fixture.value=String(events.indexOf(selected))
+ if(update&&Object.hasOwn(types,update))type.value=update
  function reset(){
   const event=events[+fixture.value]
   when.value=event.starts
+  back.value=event.returnAt?.slice(11)??''
+  time.value=event.departure?.slice(11)??new Date(Math.max(Date.parse(event.starts+'Z')-90*60000,Date.parse(event.starts.slice(0,10)+'T00:00Z'))).toISOString().slice(11,16)
   place.value=String(event.venue===venues.at(-1)?0:venues.length-1)
  }
  reset()
@@ -111,25 +117,26 @@ export function familyPreview(d,share){
  function preview(){
   const event=events[+fixture.value]
   const bus=type.value==='bus'
-  find('.busTime').hidden=!bus
+  find('.tripTimes').hidden=!bus
   find('.newTime').hidden=type.value!=='reschedule'
   find('.newVenue').hidden=type.value!=='move'
   const scheduled=Object.hasOwn(scheduleTypes,type.value)
-  const {change,error}=scheduled?scheduleChange(d,event,type.value,when.value,venues[+place.value]):{}
+  const {change,error}=scheduled?scheduleChange(d,event,type.value,when.value,venues[+place.value]):bus?departureChange(d,event,time.value,back.value):{}
   const title=types[type.value]+' · '+event.title
   const text=type.value==='weather'?'Cancelled due to weather. Please skip the trip.':
-   change?'Now '+schoolTime(change.starts)+' · '+change.venue+'.':bus&&time.value?'New departure · '+schoolTime(event.starts.slice(0,11)+time.value)+'.':''
+   change?.departure?((change.previous===change.departure?'Departure':'New departure')+' · '+schoolTime(change.departure)+'. '+
+    (change.returnAt?'Back at school around '+travelClock(change.returnAt)+' CT.':'Return time pending.')):change?'Now '+schoolTime(change.starts)+' · '+change.venue+'.':''
   const body=[(scheduled?'Previously ':'Scheduled for ')+schoolTime(event.starts)+' · '+event.venue+'.',text,note.value.trim()].filter(Boolean).join(' ')
   find('.practiceFocus h3').textContent=title
   find('.practiceFocus p').textContent=body
-  find('output').textContent=error||(scheduled?'Updates all demo calendars. Previous replies and reminders reset.'+(event.kind==='Dual'?' Lineup picks clear for fresh availability.':''):'')
+  find('output').textContent=error||(bus?'The return time is optional. Changing either time resets guardian reviews and pickup plans. Player replies and lineups stay in place.':scheduled?'Updates all demo calendars. Previous replies and reminders reset.'+(event.kind==='Dual'?' Lineup picks clear for fresh availability.':'')+(event.departure?' Set new trip times after this change.':''):'')
   find('button').textContent=scheduled?(type.value==='weather'?'Cancel event & notify':'Update calendar & notify'):'Add to demo Updates'
   find('button').disabled=!!error||bus&&!time.value||type.value==='team'&&!note.value.trim()
   return {title,body,change}
  }
  type.onchange=()=>{
   if(type.value==='bus'){
-   const away=events.findIndex(e=>e.travel&&e.travel!=='No group travel')
+   const away=events.findIndex(e=>e.travel==='School bus')
    if(away>=0){fixture.value=String(away);reset()}
   }
   preview()

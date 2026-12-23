@@ -1,6 +1,8 @@
-import {banner,esc,schoolTime,locationLabel} from './ui.js'
+import {banner,esc,schoolTime,locationLabel,signPaper} from './ui.js'
 import {action,coachOnly,numbers,panel,select,squadLabels} from './program-shell.js'
 import {playingTime,replacements} from './match-operations.mjs'
+import {travelRoster,lineupTravel} from './team-travel.mjs'
+import {tripPages} from './trip-sheet.js'
 
 export function courtStatus(spot){
  if(!spot)return 'Final'
@@ -107,34 +109,112 @@ export function playingPanel(d,rows,openLineup){
  draw()
 }
 
-export function lineupSheets(d,event,lines,state,preview,side){
- if(!coachOnly(d))return
+export function lineupSheets(d,event,lines,state,{preview,side,saved=false}){
+ if(!coachOnly(d)||!lines.length||event.cancelled)return
  const host=panel('Lineup sheets')
  const standalone=window.parent===window
  const squads=Object.fromEntries(squadLabels.slice(0,2).map((s,i)=>[i,s]).filter(([i])=>lines.some(l=>l.side===i)))
- host.innerHTML=select('sheetSide','Lineup',squads,side)+'<div class="sheetStack"></div>'+
-  (standalone?action('print','Print / Save PDF'):'<p>Capture a page with a screenshot. Print or save a PDF in the standalone demo.</p>')
- function draw(){
-  const squad=+host.querySelector('select').value
+ const sides=Object.keys(squads).map(Number)
+ const choices=sides.length>1?{...squads,both:'Varsity + JV'}:squads
+ const venue=state.venue??event.venue
+ const hasTrip=venue===event.venue&&travelRoster(d,event).length>0
+ const label=saved?'Saved draft':preview?'Rehearsal':'Demo'
+ const note=saved&&!state.spots.size?'Court numbers pending. Confirm courts in Match prep.':''
+ host.innerHTML='<div class="packetTools">'+
+  select('sheetSide','Lineups',choices,saved&&sides.length===2?'both':side??sides[0])+
+  (hasTrip?'<label class="packetChoice"><input type="checkbox" data-include-trip><span>Include trip sheet<small></small></span></label>':'')+
+  '<output class="packetSummary" aria-live="polite"></output>'+
+  '<div class="packetGap" hidden></div>'+
+  (standalone?action('print','Print / Save PDF'):'<p>Preview only. Print or save from the standalone demo.</p>')+'</div><div class="sheetStack"></div>'
+ const stack=host.querySelector('.sheetStack')
+ const selector=host.querySelector('select')
+ const checkbox=host.querySelector('[data-include-trip]')
+ const print=host.querySelector('[data-program=print]')
+ function courtSheets(squad){
   const list=lines.filter(l=>l.side===squad)
   const perPage=6
   const pages=Math.ceil(list.length/perPage)
-  host.querySelector('.sheetStack').innerHTML=Array.from({length:pages},(_,page)=>'<section class="lineSheet"><div></div><h3>'+esc(event.title)+'</h3><p>'+esc(schoolTime(event.starts))+' · '+esc(locationLabel(event))+'</p>'+
+  return Array.from({length:pages},(_,page)=>'<section class="lineSheet" data-sheet-squad="'+squad+'"><div></div><h3>'+esc(event.title)+'</h3><p>'+esc(schoolTime(event.starts))+' · '+esc(locationLabel({...event,venue}))+'</p>'+
    '<table><thead><tr><th>Line / Court</th><th>Player / Opponent</th><th>Score</th></tr></thead><tbody>'+
    list.slice(perPage*page,perPage*(page+1)).map(l=>{
     const spot=state.spots.get(l.key)
     const court=spot?.court??state.locks.get(l.key)
     return '<tr><th>'+l.format[0]+l.number+'<br>'+(court?'Ct '+court:'—')+(spot?.wave?' · W'+(spot.wave+1):'')+'</th><td>'+l.names+'<div></div></td><td>'+(l.history.length||l.result!=='Pending'?esc(l.games):'')+(l.result==='Pending'?'':' '+l.result)+'</td></tr>'
    }).join('')+'</tbody></table><p class="sheetKey">S · Singles &nbsp; D · Doubles &nbsp; W · Wave</p>'+
-   '<footer>Coach _______________ &nbsp; Final ___ – ___<br>'+(preview?'Rehearsal':'Demo')+' · '+(page+1)+' / '+pages+'</footer></section>').join('')
-  for(const page of host.querySelectorAll('.lineSheet')){
+   '<footer>Coach _______________ &nbsp; Final ___ – ___<br>'+label+' · '+(page+1)+' / '+pages+'</footer></section>').join('')
+ }
+ function draw(receipt=''){
+  const selected=selector.value==='both'?sides:[+selector.value]
+  const list=lines.filter(l=>selected.includes(l.side))
+  const travel=hasTrip?travelRoster(d,event):[]
+  if(checkbox)host.querySelector('.packetChoice small').textContent='Coach only · '+travel.length+' on roster'
+  const invited=new Set(travel.map(r=>r.child))
+  const missing=new Map()
+  if(checkbox?.checked)for(const line of list)line.players.forEach((id,i)=>{
+   if(!invited.has(id))missing.set(id,line.labels[i])
+  })
+  const outside=missing.size
+  const coverage=outside?outside+(outside===1?' player is':' players are')+' outside the travel roster. Confirm their plans.':''
+  const trip=checkbox?.checked?tripPages(d,event,coverage):''
+  if(checkbox?.checked&&!trip){host.closest('dialog').close();return false}
+  stack.innerHTML=selected.map(courtSheets).join('')+trip
+  for(const page of stack.querySelectorAll('.lineSheet')){
+   signPaper(page)
    banner(page.firstChild,d,d.profile)
-   page.querySelector('small').textContent=squads[squad]+' · Lineup'
+   page.querySelector('small').textContent=squads[page.dataset.sheetSquad]+' · Lineup'
    page.querySelector('.school p').textContent=[d.profile.mascot,d.season].filter(Boolean).join(' · ')
   }
+  stack.querySelectorAll('.tripPaper').forEach(signPaper)
+  const count=stack.childElementCount
+  const hints=[receipt,note]
+  if(saved&&sides.length===1)hints.push(squadLabels[1-sides[0]]+' has open spots. Only complete lineups are shown.')
+  if(trip)hints.push('Keep the trip sheet with staff.')
+  const gap=host.querySelector('.packetGap')
+  gap.hidden=!trip||!outside
+  gap.replaceChildren()
+  if(!gap.hidden){
+   const add=saved&&lineupTravel(d,event,list)
+   const options=[...missing].sort((a,b)=>a[1].localeCompare(b[1]))
+   gap.innerHTML='<details class="packetReview"><summary>'+outside+(outside===1?' player is':' players are')+' outside the travel roster</summary>'+
+    (add?'<p>Add players to both headcounts. Confirm plans through school channels. No invitations or approvals are sent.</p>'+
+     '<button type="button" data-trip-all>Select all</button>':'<p>Open Match prep → Match Day sheets to update the roster.</p>')+
+    '<ul>'+options.map(([,name],i)=>'<li>'+(add?'<label><input type="checkbox" data-trip-pick="'+i+'">'+name+'</label>':name)+'</li>').join('')+
+    '</ul>'+(add?'<button type="button" data-trip-add disabled>Add to roster</button>':'')+'</details>'
+   if(add){
+    const boxes=[...gap.querySelectorAll('[data-trip-pick]')]
+    const all=gap.querySelector('[data-trip-all]'),save=gap.querySelector('[data-trip-add]')
+    const selection=()=>boxes.filter(b=>b.checked).map(b=>options[+b.dataset.tripPick][0])
+    function update(){
+     const count=selection().length
+     all.textContent=count===boxes.length?'Clear selection':'Select all'
+     save.disabled=!count
+     save.textContent=count?'Add '+count+' to roster':'Add to roster'
+    }
+    all.onclick=()=>{
+     const value=selection().length!==boxes.length
+     for(const b of boxes)b.checked=value
+     update()
+    }
+    for(const box of boxes)box.onchange=update
+    save.onclick=()=>{
+     const ids=selection()
+     draw(add(ids)?ids.length+' added. Check departure in Travel roster.':'Trip changed. Review the roster again.')
+     checkbox.focus()
+    }
+   }
+  }
+  host.querySelector('.packetSummary').innerHTML='<b>'+(trip?'Coach packet':'Lineups only')+' · '+count+(count===1?' page':' pages')+'</b>'+
+   hints.filter(Boolean).map(h=>'<span>'+esc(h)+'</span>').join('')
+  if(print)print.textContent=trip?'Print coach packet':'Print / Save PDF'
+  return true
  }
- host.onchange=draw
- if(standalone)host.querySelector('button').onclick=()=>{
+ host.onchange=e=>{
+  if(e.target!==selector&&e.target!==checkbox)return
+  if(e.target===selector&&checkbox)checkbox.checked=false
+  draw()
+ }
+ if(print)print.onclick=()=>{
+  if(!draw())return
   host.closest('dialog').classList.add('printSheets')
   window.print()
  }

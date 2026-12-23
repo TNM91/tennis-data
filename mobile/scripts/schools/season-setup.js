@@ -96,7 +96,7 @@ export function seasonSetup(d,jv,away,finish){
  find('[data-program=prev]').onclick=()=>show(page-1)
  next.onclick=()=>{
   if(page<4)return show(page+1)
-  if(away)planSeasonMatch(away,preview,rules(),true)
+  if(away)planSeasonMatch(away,preview,rules(),d)
   setSquads(preview)
   seasonPractice(d,preview,scheduleValue(),true)
   dialog.close()

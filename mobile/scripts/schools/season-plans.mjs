@@ -23,6 +23,12 @@ export function seasonLineup(saved,groups,rules){
 export function seasonDates(start,weeks=1){
  return Array.from({length:7*weeks},(_,i)=>new Date(Date.parse(start+'T00:00Z')+i*86400000).toISOString().slice(0,10))
 }
+export function practiceWindow(d){
+ const remaining=d.expires-Date.parse(d.schoolDay+'T00:00Z')
+ // A practice needs at least an hour, including on the final day.
+ const days=Math.floor((remaining-3600000)/86400000)+1
+ return seasonDates(d.schoolDay,Math.ceil(days/7)).slice(0,days)
+}
 export function practiceDrafts(d,groups,week,existing){
  const dates=seasonDates(d.schoolDay,week.weeks??1)
  const drafts=new Map([...existing].filter(([,p])=>!p.fromSetup))

@@ -1,6 +1,8 @@
 import {practiceFeedback,practiceHonors,squadMedals} from './courtside.js'
 import {trophyCase} from './celebration.js'
-import {privateWeek} from './week-planner.js'
+import {seasonCalendar} from './season-calendar.js'
+import {travelLabel} from './personal-week.mjs'
+import {staffTrip} from './team-travel.mjs'
 import {goalFor} from './player-insights.mjs'
 import {openDevelopment} from './player-development.js'
 import {weekReturn} from './coaching-week.js'
@@ -20,21 +22,23 @@ function row(label,title,detail,action=''){
 }
 function schedule(d){
  const events=d.events.filter(e=>!e.cancelled).sort((a,b)=>a.starts.localeCompare(b.starts))
- const item=e=>row(e.kind+' · '+schoolTime(e.starts),e.title,locationLabel(e),
+ const item=e=>row(e.kind+' · '+schoolTime(e.starts),e.title,locationLabel(e)+(e.departure?' · '+travelLabel(e):''),
   '<button type="button" data-event-link="'+esc(e.id)+'">Open '+(e.kind==='Dual'?'match':'practice')+' →</button>'+
   (!e.started&&!e.closed&&!e.pastDay&&d.me.role!=='coach'?'<button type="button" data-agenda="'+esc(e.id)+'">'+esc(replyLabel(d,e))+' ›</button>':''))
  const current=events.filter(e=>!e.pastDay&&!e.closed),past=events.filter(e=>e.pastDay||e.closed)
  return d.events.filter(e=>e.cancelled&&e.rescheduled).map(e=>row('Cancelled · Weather',e.title,schoolTime(e.starts)+' · '+e.venue)).join('')+
-  privateWeek(d)+(current.map(item).join('')||'<p>No upcoming events.</p>')+
+  (current.map(item).join('')||'<p>No upcoming events.</p>')+
   (past.length?'<details><summary>Earlier events · '+past.length+'</summary>'+past.reverse().map(item).join('')+'</details>':'')
 }
 function updates(d){
- const travel=d.events.filter(e=>!e.started&&!e.cancelled&&e.travel&&e.travel!=='No group travel').map(e=>{
+ const travel=d.events.filter(e=>staffTrip(d,e)||(!e.started&&!e.cancelled&&e.travel&&e.travel!=='No group travel')).map(e=>{
   const reviewed=e.travelReplies?.reduce((sum,r)=>sum+r.confirmed,0)
   const total=e.travelReplies?.reduce((sum,r)=>sum+r.total,0)
   const action=d.me.role==='coach'?'<b>'+reviewed+' of '+total+' guardians reviewed</b>':
    d.me.role==='guardian'?(e.answers.some(a=>a.actor===d.me.id&&a.answer==='Acknowledged')?'<strong tabindex="-1" data-reviewed="'+esc(e.id)+'">Travel reviewed · Demo only</strong>':'<button type="button" data-bus="'+esc(e.id)+'">Confirm travel details</button>'):''
-  return row(e.travel,e.title,schoolTime(e.starts)+' · '+locationLabel(e),action)
+  const extra=e.travel!=='School bus'?'':d.me.role==='coach'&&total?'<button type="button" data-travel-roster="'+esc(e.id)+'">Travel roster ›</button>':
+   d.me.role==='guardian'&&e.returnAt&&e.answers.some(a=>a.actor===d.me.id&&a.answer==='Acknowledged')?'<button type="button" data-agenda="'+esc(e.id)+'">Return plans ›</button>':''
+  return row(travelLabel(e),e.title,schoolTime(e.starts)+' · '+locationLabel(e),action+extra)
  }).join('')
  return '<p>Team announcements reach both coaches, athletes and guardians. No private messages.</p>'+
   travel+
@@ -54,7 +58,7 @@ function drills(d){
  return work.map(r=>row(r.completed!=null?'Completed':'Assigned drill',d.roster?.find(m=>m.id===r.student)?.display||r.practice,r.body,guide(r.drill)+(d.me.role==='athlete'?drillAction(r):''))).join('')+
   (practice?row('Next practice',practice.title,schoolTime(practice.starts),practice.plan.blocks.map(b=>guide(b.drill)).join('')):'')
 }
-export function schoolTabs(d,confirmNotice,confirmTravel){
+export function schoolTabs(d,confirmNotice,confirmTravel,calendar){
  const family=d.me.role==='guardian'
  const tabs=['Home','Calendar','Updates',...(family?['Progress']:['Drills','Awards'])]
  const dock=document.createElement('nav'),page=document.createElement('section')
@@ -76,7 +80,9 @@ export function schoolTabs(d,confirmNotice,confirmTravel){
    if(d.me.role==='athlete'&&goal)page.innerHTML+=row('My goal · '+goal.stage,goal.skill,goal.cue,'<button type="button" data-goal-view>Open goal &amp; drill</button>')
    page.innerHTML+=practiceFeedback(d)
   }
-   if(name==='Awards'){
+   if(name==='Calendar'&&calendar){
+    seasonCalendar(page,d,calendar)
+   }else if(name==='Awards'){
     const goal=goalFor(d,d.me.id)
     page.innerHTML+=trophyCase(d)+(d.me.role==='athlete'&&goal?.match?
      '<button type="button" data-award-goal>View my '+esc(goal.skill.toLowerCase())+' goal ›</button>':'')+practiceHonors(d)
@@ -112,17 +118,14 @@ export function schoolTabs(d,confirmNotice,confirmTravel){
    return
   }
   if(d.me.role==='athlete'&&e.target.closest('[data-goal-view]'))return openDevelopment(d,d.me.id,[d.me],()=>select('Drills'))
-  const plan=e.target.closest('[data-week-plan]')
-  if(plan&&d.me.role==='coach'){
-   select('Home')
-   const launch=document.querySelector('[data-board=week]')
-   launch.dataset.date=plan.dataset.weekPlan
-   launch.click()
-   delete launch.dataset.date
-   return
-  }
   const bus=e.target.closest('[data-bus]')
   if(bus&&family){confirmTravel(bus.dataset.bus);return}
+  const roster=e.target.closest('[data-travel-roster]')
+  if(roster&&calendar){
+   const trip=d.events.find(event=>event.id===roster.dataset.travelRoster)
+   if(trip)calendar.travel(trip)
+   return
+  }
   const confirm=e.target.closest('[data-confirm]')
   if(confirm){
    confirmNotice(confirm.dataset.confirm)

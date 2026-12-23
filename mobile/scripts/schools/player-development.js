@@ -5,6 +5,8 @@ import {changeGoal,targets,playerInsights,goalFor} from './player-insights.mjs'
 import {formStrip,honors} from './celebration.js'
 import {seasonStats,recordLabel} from './season-stats.mjs'
 import {seasonView} from './match-season.mjs'
+import {showTimeline} from './player-timeline.js'
+import {showConference} from './player-conference.js'
 
 function dashboard(d,id,sessions){
  const {trends,current,drill,cue,feedback,progress}=playerInsights(d,id,sessions)
@@ -33,7 +35,7 @@ function dashboard(d,id,sessions){
   '<section class="growthPanel"><h3>Skill trends</h3>'+(markers||'<p>No ratings yet. Rate a drill in practice to start tracking it.</p>')+'</section>'
 }
 
-function profile(d,player){
+function profile(d,player,view){
  const sessions=playerSessions(d,player.id)
  const notes=sessions.flatMap((rows,i)=>rows.map(r=>({...r,practice:i+1}))).reverse()
  const records=d.records.filter(r=>r.student===player.id)
@@ -52,8 +54,7 @@ function profile(d,player){
  const history=notes.map(r=>'<article><small>Practice '+r.practice+' · '+ratingName(r.rating)+'</small><b>'+title(r.station)+'</b><p>'+esc(r.cue)+'</p></article>')
  const practices=sessions.filter(s=>s.length).length
  const total=notes.length+skills.length
- const junior=d.me.role==='coach'&&!d.roster.some(m=>m.id===player.id)
- const stats=seasonStats(junior?seasonView(d,1):d,player.id)
+ const stats=seasonStats(view,player.id)
  return '<section class="developmentHero '+esc(d.profile.palette)+'"><small>'+esc(d.season)+' · Development</small><h2>'+esc(player.display)+'</h2>'+
   '<div class="recordStats"><span>Singles<b>'+recordLabel(stats.singles)+'</b></span><span>Doubles<b>'+recordLabel(stats.doubles)+'</b></span><span>Honors<b>'+awards.length+'</b></span></div>'+
   formStrip(stats)+
@@ -73,7 +74,7 @@ function profile(d,player){
   (awards.map(a=>'<article'+(a.practice&&a.key?' data-earned="'+esc(a.key)+'" tabindex="-1"':'')+'><b>'+esc(a.honor)+'</b><p>'+esc(a.body||'Season honor')+'</p></article>').join('')||'<p>No awards yet.</p>')+'</details>'
 }
 
-export function openDevelopment(d,id,people=d.roster,onClose,medal){
+export function openDevelopment(d,id,people=d.roster,onClose,medal,initial='overview',initialFilter=''){
  const coach=d.me.role==='coach'&&d.supervised
  const roster=coach?people:d.me.role==='athlete'?[d.me]:[]
  if(!roster.some(m=>m.id===id))return
@@ -82,9 +83,59 @@ export function openDevelopment(d,id,people=d.roster,onClose,medal){
  dialog.setAttribute('aria-label','Player development')
  dialog.innerHTML='<header><small>Player profile</small><button type="button">Close</button></header>'+
   (coach?'<select aria-label="View player">'+roster.map(m=>'<option value="'+esc(m.id)+'">'+esc(m.display)+'</option>').join('')+'</select>':'')+
-  '<div class="developmentBody"></div>'
- let active=id
+  '<div class="profileSwitch" role="group" aria-label="Player view"><button type="button" data-profile-view="overview" aria-pressed="true">Overview</button>'+
+  '<button type="button" data-profile-view="timeline" aria-pressed="false">Timeline</button>'+
+  (d.supervised?'<button type="button" data-profile-view="conference" aria-pressed="false">Conference</button>':'')+'</div>'+
+  '<div class="developmentBody"></div><div class="playerHistory" hidden></div><div class="playerConference" hidden></div>'
+ let active=id,view=d,mode=d.supervised?initial:'overview'
  const body=dialog.querySelector('.developmentBody')
+ const history=dialog.querySelector('.playerHistory')
+ const conference=dialog.querySelector('.playerConference')
+ const tabs=dialog.querySelector('.profileSwitch')
+ const changeView=next=>{
+  mode=next
+  dialog.classList.toggle('historyOpen',mode!=='overview')
+  history.hidden=mode!=='timeline'
+  conference.hidden=mode!=='conference'
+  for(const tab of tabs.children)tab.setAttribute('aria-pressed',String(tab.dataset.profileView===mode))
+  if(!history.hidden){
+   showTimeline(history,view,active,initialFilter)
+   initialFilter=''
+  }
+  else history.replaceChildren()
+  if(!conference.hidden)showConference(conference,view,active,action=>{
+   if(action==='overview')return viewGoal()
+   if(action==='assign'){
+    body.innerHTML=profile(d,roster.find(m=>m.id===active),view)
+    updateChoices()
+   }
+   if(coach)document.querySelector('.coachPriorities')?.dispatchEvent(new Event('goalchange'))
+   changeView('conference')
+   const heading=conference.querySelector('h3')
+   heading.focus({preventScroll:true})
+   heading.scrollIntoView({block:'nearest'})
+  })
+  else conference.replaceChildren()
+  dialog.scrollTop=0
+ }
+ tabs.onclick=e=>{
+  const tab=e.target.closest('button')
+  if(tab&&tab.getAttribute('aria-pressed')!=='true')changeView(tab.dataset.profileView)
+ }
+ function viewGoal(){
+  changeView('overview')
+  const goal=body.querySelector('.goalPanel')
+  goal.tabIndex=-1
+  goal.focus({preventScroll:true})
+  goal.scrollIntoView({block:'start'})
+ }
+ history.onclick=e=>{
+  if(e.target.closest('[data-view-goal]'))viewGoal()
+  if(e.target.closest('[data-view-conference]')){
+   changeView('conference')
+   conference.querySelector('h3').focus({preventScroll:true})
+  }
+ }
  const updateChoices=()=>{
   const assign=body.querySelector('[data-goal=assign]')
   if(!assign)return
@@ -97,7 +148,10 @@ export function openDevelopment(d,id,people=d.roster,onClose,medal){
   const player=roster.find(m=>m.id===value)
   if(!player)return
   active=value
-  body.innerHTML=profile(d,player)
+  const junior=coach&&!d.roster.some(m=>m.id===active)
+  view=junior?seasonView(d,1):d
+  body.innerHTML=profile(d,player,view)
+  changeView(mode)
   updateChoices()
   dialog.scrollTop=0
  }

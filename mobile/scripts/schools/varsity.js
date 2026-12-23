@@ -6,6 +6,7 @@ import {seasonView} from './match-season.mjs'
 import {reviseSchedule} from './schedule-change.mjs'
 import {resetAvailability,releaseUnavailable} from './squad-board.js'
 import {personalActions} from './personal-actions.js'
+import {familyPlan,chooseReturn,pickupGuardian} from './team-travel.mjs'
 import {completeAssignment,replyToEvent,updateSnapshot} from './personal-week.mjs'
 import {openDevelopment} from './player-development.js'
 import {setupTour} from './setup-tour.js'
@@ -13,6 +14,15 @@ import {schoolTabs} from './school-tabs.js'
 import {decorateAwards} from './school-spirit.js'
 import {render} from './ui.js'
 import views from './varsity-demo.json'
+import {seedCoachCalendar} from './coach-follow-ups.mjs'
+// Fictional planning examples for the coach walkthrough only.
+const demoPlayer=name=>views.coach.roster.find(p=>p.display===name)?.id
+seedCoachCalendar(views.coach,[
+ [demoPlayer('Avery Fox'),'2027-04-14','Practice check-in'],
+ [demoPlayer('Grace Chen'),'2027-04-15','Midseason conference'],
+ [demoPlayer('Mia Reed'),'2027-04-17','Midseason conference'],
+ ['jv4','2027-04-19','Midseason conference']
+])
 // Combined practices can use any drill, beyond the four seeded in the athlete's plan.
 views.athlete.drills=views.coach.drills
 // The fictional family starts with a shared snapshot and results, as in the original demo.
@@ -20,7 +30,10 @@ for(const link of views.athlete.familyLinks)link.shareResults=!!link.shared
 const roles=document.getElementById('roles')
 if(window.parent!==window||location.hash==='#workspace'){
  document.body.classList.add('embeddedSchool')
- document.querySelector('.demoTop>div:first-child').remove()
+ const mast=document.querySelector('.schoolMast')
+ // The meeting guide supplies its own masthead above its embedded demo.
+ if(location.href==='about:srcdoc')mast.hidden=true
+ else mast.querySelector('a').replaceWith(Object.assign(document.createElement('small'),{textContent:'Schools'}))
 }
 function workspaceHome(role){
  const d=views[role]
@@ -57,9 +70,9 @@ function workspaceHome(role){
  home.append(label,title,when,open,more)
  document.querySelector('#intro').append(home)
 }
-function postNotice(title,body,event=null,revision=null){
+function postNotice(title,body,event=null,revision=null,busUpdate=false){
  const at=Math.max(...views.coach.notices.map(n=>n.at),Date.parse(views.coach.schoolDay+'T15:00Z'))+60000
- const notice={id:'demo-'+at,kind:'announce',author:views.coach.me.display,at,body:'Demo · '+title+' · '+body,event,revision,ack:null,preview:{title,body}}
+ const notice={id:'demo-'+at,kind:'announce',author:views.coach.me.display,at,body:'Demo · '+title+' · '+body,event,revision,busUpdate,ack:null,preview:{title,body}}
  const tracking=['athlete','guardian'].map(role=>({role,total:1,recipient:views[role].me.display,waiting:[views[role].me.display]}))
  views.coach.notices.unshift({...notice,tracking})
  views.athlete.notices.unshift({...notice})
@@ -117,11 +130,13 @@ function openRole(role,plan=null){
  workspaceHome(role)
  athleteArrival(views[role])
  playerHome(current)
+ let calendar
  if(role==='guardian')familyHome(current,seasonView(views.athlete))
  if(role==='coach'){
   setupTour(views.coach,views.athlete,views.guardian)
-  coachPriorities(current,views.coach,group=>openRole('coach',group),plan,{
+  calendar=coachPriorities(current,views.coach,group=>openRole('coach',group),plan,{
    athleteId:views.athlete.me.id,
+   pickupGuardian:(event,child)=>pickupGuardian(views,role,event,child),
    weather:matchWeather,
    identity(profile){
     for(const view of Object.values(views))view.profile={...profile}
@@ -130,9 +145,9 @@ function openRole(role,plan=null){
    share(title,body,change){
     if(change){
      if(!reviseSchedule(views,change))return
-     resetAvailability(change)
+     if(!change.departure)resetAvailability(change)
     }
-    postNotice(title,body,change?.id,change?change.rev+1:null)
+    postNotice(title,body,change?.id,change?change.rev+(change.departure?0:1):null,!!change?.departure)
     openRole('coach')
     document.querySelector('.schoolDock [value=Updates]').click()
    }
@@ -192,9 +207,11 @@ function openRole(role,plan=null){
   if(role!=='guardian')return
   const event=current.events.find(e=>e.id===id)
   if(event&&reply(id,event.rev,'Acknowledged'))refresh('Updates','[data-reviewed="'+id+'"]')
- })
+ },calendar)
  personalActions(current,views.coach.schoolDay,{
   signal:actions.signal,reply,
+  returnPlan:id=>familyPlan(views,role,id),
+  chooseReturn:(id,version,choice)=>chooseReturn(views,role,id,version,choice),
   complete:(id,done)=>role==='athlete'&&completeAssignment(views,id,done),
   share:(id,share,results)=>role==='athlete'&&updateSnapshot(views,id,share,results)
  },refresh)

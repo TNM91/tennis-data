@@ -1,17 +1,22 @@
 import {seasonDates} from './season-plans.mjs'
 import {playerInsights} from './player-insights.mjs'
+import {blockedFrom,blockedUntil,endsAt} from './schedule-change.mjs'
 
 const staffOnly=d=>d.me.role==='coach'&&d.supervised
 const openEvent=e=>!e.cancelled&&!e.started&&!e.closed&&!e.pastDay
 const squads=['Varsity','JV']
+export function programPractices(d){
+ if(!staffOnly(d))return []
+ return d.events.filter(e=>e.kind==='Practice'&&openEvent(e)&&e.starts>=d.schoolDay&&endsAt(e)<=d.expires).sort((a,b)=>a.starts.localeCompare(b.starts))
+}
 export function programWeek(d){
  if(!staffOnly(d))return []
  const days=seasonDates(d.schoolDay)
- return d.events.filter(e=>e.kind==='Practice'&&openEvent(e)&&days.includes(e.starts.slice(0,10))).sort((a,b)=>a.starts.localeCompare(b.starts))
+ return programPractices(d).filter(e=>days.includes(e.starts.slice(0,10)))
 }
 
 // The demo has six school courts and three indoor courts. Honor a scheduled range first.
-function courtsFor(e){
+export function courtsFor(e){
  const first=e.firstCourt??1,last=e.lastCourt??(e.venue==='Indoor tennis center'?3:6)
  return Array.from({length:Math.min(6,Math.max(0,last-first+1))},(_,i)=>first+i)
 }
@@ -23,7 +28,7 @@ export function planStamp(e,groups){
  return JSON.stringify([e.id,e.rev,e.starts,e.minutes,e.venue,courtsFor(e),playersFor(e,groups).map(g=>g.map(p=>p.id).sort())])
 }
 export function practiceProposal(d,e,groups,previous){
- if(!programWeek(d).includes(e))return null
+ if(!programPractices(d).includes(e))return null
  const stamp=planStamp(e,groups)
  if(previous?.revision===e.rev&&previous.venue===e.venue)return {...previous,stamp,staff:[...previous.staff],closed:[...previous.closed]}
  const players=playersFor(e,groups)
@@ -31,7 +36,7 @@ export function practiceProposal(d,e,groups,previous){
  return {stamp,revision:e.rev,venue:e.venue,staff:players.map(g=>g.length?d.coaches[index++]?.id??'':''),closed:[],split:null}
 }
 export function coverage(d,e,groups,plan){
- if(!plan||!programWeek(d).includes(e)||plan.stamp!==planStamp(e,groups))return null
+ if(!plan||!programPractices(d).includes(e)||plan.stamp!==planStamp(e,groups))return null
  const players=playersFor(e,groups)
  const courts=courtsFor(e),open=courts.filter(c=>!plan.closed.includes(c))
  const [v,j]=players.map(g=>g.length)
@@ -40,7 +45,7 @@ export function coverage(d,e,groups,plan){
  const split=v?j?Math.min(Math.max(min,plan.split??ideal),Math.max(0,max)):open.length:0
  const issues=[]
  const start=Date.parse(e.starts+'Z'),end=start+e.minutes*60000
- const overlap=d.events.find(x=>x.id!==e.id&&!x.cancelled&&!x.closed&&Date.parse(x.starts+'Z')<end&&Date.parse(x.starts+'Z')+x.minutes*60000>start)
+ const overlap=d.events.find(x=>x.id!==e.id&&!x.cancelled&&!x.closed&&Date.parse(blockedFrom(x)+'Z')<end&&blockedUntil(x)>start)
  if(overlap)issues.push('Overlaps '+overlap.title+'. Change the time in Family updates.')
  if(!v&&!j)issues.push('Both squads are empty.')
  if(open.length<min+(j?1:0))issues.push('Open at least one court for each active squad.')

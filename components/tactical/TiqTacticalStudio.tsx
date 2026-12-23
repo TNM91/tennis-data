@@ -1663,15 +1663,15 @@ function BrandLockup() {
       <Image
         alt=""
         height={1024}
-        src="/brand/icons/app-icon-1024.png?v=20261024-approved-v1"
+        src="/brand/icons/app-icon-1024.png?v=20261222-b2-v3"
         width={1024}
         className={styles.brandIcon}
       />
       <Image
         alt="TenAceIQ"
-        height={461}
-        src="/brand/web/header-logo-transparent.png?v=20261024-approved-v1"
-        width={2109}
+        height={450}
+        src="/brand/web/header-logo-transparent.png?v=20261222-b2-v3"
+        width={2400}
         className={styles.brandLockup}
       />
     </div>

@@ -6,7 +6,12 @@ const trials=[
  {id:'jv5',serve:5,returns:8,observation:'Consistent deep returns. Give the second serve another look.'},
  {id:'jv6',serve:7,returns:6,observation:'Recovers quickly after wide balls. Check the first volley under pressure.'}
 ]
-export function tryoutRows(groups,decisions){
+// Demo placements follow the player between Tryout Day and their coach profile.
+const placements=new Map()
+export function confirmTryout(id,side){
+ placements.set(id,side)
+}
+export function tryoutRows(groups,decisions=placements){
  return trials.flatMap(trial=>{
   const side=groups.findIndex(group=>group.some(p=>p.id===trial.id))
   if(side===-1)return []

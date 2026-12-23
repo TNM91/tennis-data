@@ -119,3 +119,15 @@ Equipment headers — December 17, 2026
   tennis/captain-v2.webp — team racket bag
   Use tennis equipment and court textures for decorative art. Keep figures
   subtle and reserve prominent portraits for members’ own content.
+
+Current TiQ Solid equipment headers — December 2026
+  tennis/captain-v4.webp — racket bag pocket, More and captain readiness
+  tennis/leagues-v4.webp — padded net post, Leagues
+  tennis/training-v4.webp — shoe heel, Training
+  tennis/tournaments-v4.webp — trophy plaque, Tournaments
+  tennis/practice-v3.webp — ball can, Drills and Schools
+  tennis/pennants-v2.webp — team banner, Results, league share cards and Schools
+  Run node scripts/build-equipment-art.mjs to compose the six 1200 × 400
+  lossless WebPs with web/home-watermark.png (white TiQ Solid). The preceding
+  versions are immutable scene masters. Only the current exports ship in the
+  mobile bundle. Offline Schools uses the same asset names as its stylesheet.

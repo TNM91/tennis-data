@@ -1,5 +1,6 @@
 import {esc,schoolTime} from './ui.js'
 import {ownCourts} from './dual-day.js'
+import {travelLabel} from './personal-week.mjs'
 
 // Only summarize results shared with this linked guardian. Never render the coach roster.
 export function familyHome(d,athlete){
@@ -19,7 +20,7 @@ export function familyHome(d,athlete){
  section.innerHTML='<small>Family · '+esc(d.child)+'</small>'+
   (live&&(scores.length||live.rainDelay)?'<div class="familyLive"><small>'+(live.rainDelay?'Rain delay':'Match Day')+' · '+esc(live.venue)+'</small><h3>'+esc(live.title)+'</h3><p>'+esc(scores.join(' · '))+'</p></div>':'')+
   (next?card('match','Next match',next.title,schoolTime(next.starts)+' · '+next.venue):'')+
-  (bus?card('travel','Transportation',bus.title,(read?'Travel reviewed · ':'Review travel · ')+bus.travel):'')+
+  (bus?card('travel','Transportation',bus.title,(read?'Travel reviewed · ':'Review travel · ')+travelLabel(bus)):'')+
   card('updates','Announcements',pending.length?pending.length+' to review':'Caught up',pending[0]?.preview?.title||pending[0]?.body||'Team updates')+
   (linked&&d.snapshot?card('progress','Shared progress',d.snapshot.skills.join(' · ')||'Season snapshot',
     d.snapshot.drills+(d.snapshot.drills===1?' drill':' drills')+' completed · '+d.snapshot.awards+(d.snapshot.awards===1?' award':' awards')):'')+

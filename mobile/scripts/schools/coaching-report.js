@@ -76,8 +76,7 @@ export function coachingReport(d,jv,sessions,options){
   }
   if(key.startsWith('player-')||key.startsWith('follow-')){
    const id=key.slice(7)
-   const view=jv.some(m=>m.id===id)?junior:d
-   return openDevelopment(view,id,view.roster,refreshGoals)
+   return openDevelopment(d,id,jv.some(m=>m.id===id)?jv:d.roster,refreshGoals)
   }
   if(key.startsWith('drill-')){
    const group=groups[Number(key.slice(6))]

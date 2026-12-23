@@ -2,6 +2,9 @@
 // Keep the projections separate. In particular, a family RSVP is not an athlete RSVP.
 const upcoming=e=>!e.started&&!e.closed&&!e.cancelled&&!e.pastDay
 export const hasTravel=e=>!!e.travel&&e.travel!=='No group travel'
+export const travelClock=value=>new Date(value+'Z').toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit',timeZone:'UTC'})
+export const travelLabel=e=>e.departure?e.travel+' · Leaves at '+travelClock(e.departure)+' CT'+
+ (e.returnAt?' · Back at school around '+travelClock(e.returnAt)+' CT':' · Return time pending'):e.travel
 export function weekEvents(d,day){
  if(!['athlete','guardian'].includes(d.me.role))return []
  const end=new Date(day+'T00:00Z')
@@ -12,11 +15,11 @@ export function weekEvents(d,day){
 export function response(d,event){
  return event.answers.find(a=>a.actor===d.me.id&&a.role===d.me.role)?.answer
 }
-function enrolled({coach,athlete}){
+export function enrolled({coach,athlete}){
  return coach.supervised&&athlete.supervised&&athlete.me.role==='athlete'&&coach.me.role==='coach'&&
   coach.roster.some(m=>m.id===athlete.me.id)
 }
-function linked({athlete,guardian}){
+export function linked({athlete,guardian}){
  if(guardian.me.role!=='guardian'||guardian.me.child!==athlete.me.id||!guardian.permission?.granted)return null
  return athlete.familyLinks.find(link=>link.id===guardian.me.id)
 }
@@ -29,12 +32,17 @@ export function replyToEvent(views,role,id,revision,answer){
  const source=views[role]
  const event=source.events.find(e=>e.id===id)
  const copies=family?[event]:[event,staff,...(linked(views)?[guardian.events.find(e=>e.id===id)]:[])]
- if(!staff||!event||[staff,...copies].some(e=>!e||!upcoming(e)||e.rev!==revision||e.starts!==staff.starts||e.venue!==staff.venue||e.travel!==staff.travel))return false
+ if(!staff||!event||[staff,...copies].some(e=>!e||!upcoming(e)||e.rev!==revision||e.starts!==staff.starts||e.venue!==staff.venue||
+  e.travel!==staff.travel||e.departure!==staff.departure||e.returnAt!==staff.returnAt||e.tripRev!==staff.tripRev))return false
  if(response(source,event)===answer)return false
  if(family&&hasTravel(event)){
   const row=staff.travelReplies?.find(r=>r.child===athlete.me.id)
   if(!row||row.confirmed>=row.total)return false
   row.confirmed++
+ }
+ if(!family&&answer==='Unavailable'){
+  const row=staff.travelReplies?.find(r=>r.child===athlete.me.id)
+  if(row){delete row.plan;row.planRev=(row.planRev??0)+1}
  }
  for(const e of copies){
   e.answers=e.answers.filter(a=>a.actor!==source.me.id)

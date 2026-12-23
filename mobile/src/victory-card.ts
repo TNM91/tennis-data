@@ -8,7 +8,7 @@ type Win=Pick<PersonalMatch,'score'|'format'|'match_date'>
 
 export async function victoryCard(result:CompetitionTrophy|Win){
  const honor='kind' in result
- const [scene,logo]=await shareArtwork(honor?(result.kind==='league'?'pennants-v1':'results-v1'):'match-v1')
+ const [scene,logo]=await shareArtwork(honor?(result.kind==='league'?'pennants-v2':'results-v1'):'match-v1')
  const title=honor?competitionPlacements[result.placement]:'Match win'
  const category=honor?(result.kind==='league'?'League':'Tournament'):(result.format==='singles'?'Singles':'Doubles')
  const date=matchDate(honor?result.awardedOn:result.match_date)

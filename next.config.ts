@@ -49,6 +49,8 @@ const nextConfig: NextConfig = {
     formats: ['image/avif', 'image/webp'],
     localPatterns: [
       { pathname: '/**', search: '' },
+      { pathname: '/brand/icons/app-icon-1024.png', search: '?v=20261222-b2-v3' },
+      { pathname: '/brand/web/header-logo-transparent.png', search: '?v=20261222-b2-v3' },
       { pathname: '/brand/**', search: '?v=20261024-approved-v1' },
       { pathname: '/brand/**', search: '?v=20261024-brand-v2' },
       { pathname: '/media/product-tours/**', search: '?v=20261024-brand-v2' },

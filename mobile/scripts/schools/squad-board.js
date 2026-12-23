@@ -2,13 +2,17 @@ import {esc,schoolTime} from './ui.js'
 import {buildLineup,lineReason,lines,standard,minimumPlayers,capacity,resize,place} from './smart-lineup.mjs'
 import {scoring} from './dual-score.mjs'
 import {mountMatchDay,currentLines} from './dual-day.js'
-import {seasonRows,substitutionPanel} from './match-tools.js'
+import {seasonRows,substitutionPanel,lineupSheets} from './match-tools.js'
+import {courtPlan} from './match-operations.mjs'
 import {seasonLineup} from './season-plans.mjs'
 import {numbers,select,squadsFor} from './program-shell.js'
 import {seasonPulse} from './season-dashboard.mjs'
 import {seasonView} from './match-season.mjs'
 import {openDevelopment} from './player-development.js'
 import {lineupContext} from './season-stats.mjs'
+import {matchPrep} from './match-prep.mjs'
+import {trackTripLineup} from './team-travel.mjs'
+import {squadCheck} from './season-readiness.mjs'
 
 const drafts=new Map()
 export function releaseUnavailable(id,revision,player){
@@ -27,10 +31,43 @@ export function resetAvailability(change){
 export function lineupSettings(e){
  return drafts.get(e.id+':'+e.rev)?.rules??[standard,standard]
 }
-export function planSeasonMatch(e,groups,rules,apply=false){
+function lineupAvailability(event,jv,groups,available,out){
+ const reply=m=>event.answers.find(a=>a.actor===m.id&&a.role==='athlete')?.answer
+ const manual=groups.map(group=>group.filter(m=>!reply(m)&&(event.rescheduled||jv.includes(m))))
+ const confirmed=side=>groups[side].filter(m=>!out.has(m.id)&&(reply(m)==='Going'||manual[side].includes(m)&&available.has(m.id)))
+ return {reply,manual,confirmed}
+}
+export function lineupReadiness(event,jv,groups){
+ const draft=drafts.get(event.id+':'+event.rev)
+ const {confirmed}=lineupAvailability(event,jv,groups,draft?.available??new Set(),draft?.out??new Set())
+ return lineupSettings(event).map((rule,i)=>squadCheck(groups[i],confirmed(i),rule,draft?.plans[i]))
+}
+// Use the saved draft without starting a rehearsal or borrowing its scores.
+export function savedSheets(d,event,jv){
+ if(!d.supervised||d.me.role!=='coach'||!d.events.includes(event)||event.cancelled||event.closed||event.started||event.pastDay||event.dual?.final)return
+ const draft=drafts.get(event.id+':'+event.rev)
+ if(!draft)return
+ const {confirmed}=lineupAvailability(event,jv,squadsFor(d,jv),draft.available??new Set(),draft.out??new Set())
+ const list=draft.plans.flatMap((plan,side)=>{
+  const names=new Map(confirmed(side).map(m=>[m.id,esc(m.display)]))
+  if(!plan.length||!plan.every(id=>names.has(id)))return []
+  return lines(plan,draft.rules[side]).map((l,i)=>{
+   const labels=l.players.map(id=>names.get(id))
+   return {...l,key:side+'-'+i,side,history:[],labels,names:labels.join(' / ')}
+  })
+ })
+ if(!list.length)return
+ const locks=new Map(),count=matchPrep.courts(d,event)
+ const spots=count?courtPlan(list,count,locks):new Map()
+ return ()=>lineupSheets(d,event,list,{spots,locks},{saved:true})
+}
+export function planSeasonMatch(e,groups,rules,coach){
  const key=e.id+':'+e.rev
  const {draft,changes}=seasonLineup(drafts.get(key),groups,rules)
- if(apply)drafts.set(key,{...draft,out:new Set(drafts.get(key)?.out)})
+ if(coach){
+  drafts.set(key,{...draft,out:new Set(drafts.get(key)?.out)})
+  trackTripLineup(coach,e,draft.plans)
+ }
  return changes
 }
 function panel(title){
@@ -44,7 +81,7 @@ function panel(title){
  el.showModal()
  return el.querySelector('.squadBody')
 }
-export function lineupPreview(d,event,refresh,jv=[]){
+export function lineupPreview(d,event,refresh,jv=[],initialSide=0){
  if(!d.supervised||d.me.role!=='coach'||event.cancelled||event.dual?.final)return
  const host=panel('Lineup draft')
  host.previousElementSibling.querySelector('small').textContent='Match Day · Lineup'
@@ -53,18 +90,18 @@ export function lineupPreview(d,event,refresh,jv=[]){
  const saved=drafts.get(key)
  const rules=saved?.rules.slice()??[standard,standard]
  const plans=saved?.plans.map(p=>p.slice())??rules.map(r=>Array(capacity(r)).fill(''))
+ const beforeCover=[]
  const available=new Set(saved?.available??[])
  const out=new Set(saved?.out??[])
  const groups=squadsFor(d,jv)
- const reply=m=>event.answers.find(a=>a.actor===m.id)?.answer
- const manual=groups.map(group=>group.filter(m=>!reply(m)&&(event.rescheduled||jv.includes(m))))
+ const {manual,reply,confirmed:players}=lineupAvailability(event,jv,groups,available,out)
  const views=[{...d,roster:groups[0]},seasonView({...d,roster:groups[1]},1)]
- let squad=0,confirmed,slots,match,view,undo,r,selected=null,origin=-1,drag
+ let squad=initialSide,confirmed,slots,match,view,undo,r,selected=null,origin=-1,drag
  const opportunity=[false,false]
  function update(){
   r=rules[squad]
   view=views[squad]
-  confirmed=view.roster.filter(m=>!out.has(m.id)&&(reply(m)==='Going'||manual[squad].includes(m)&&available.has(m.id)))
+  confirmed=players(squad)
   match={...event,answers:confirmed.map(m=>({actor:m.id,answer:'Going'}))}
   slots=plans[squad]
   slots.forEach((id,i)=>{if(!confirmed.some(m=>m.id===id))slots[i]=''})
@@ -167,6 +204,7 @@ export function lineupPreview(d,event,refresh,jv=[]){
    const pool=[groups[0],groups[1],[]]
    return substitutionPanel({side:squad,state,lines:board,groups:pool,event,rows:seasonRows(d,pool,currentLines(live)),pairs:view.matchDay.pairs,
     available,manual:manual[squad],initial:selected&&slots.includes(selected)?selected:null,apply:(absent,id)=>{
+     beforeCover[squad]??=slots.slice()
      if(!reply({id}))available.add(id)
      out.add(absent)
      plans[squad]=slots.map(old=>old===absent?id:old)
@@ -183,11 +221,12 @@ export function lineupPreview(d,event,refresh,jv=[]){
   }
   if(b.hasAttribute('data-save')||b.hasAttribute('data-rehearse')){
    drafts.set(key,{plans,rules,available,out})
+   trackTripLineup(d,event,plans,beforeCover)
    refresh()
    host.closest('dialog').close()
    if(b.hasAttribute('data-rehearse')){
     const boards=plans.map((p,i)=>p.every(Boolean)?lines(p,rules[i]):[])
-    mountMatchDay(d,event,jv,null,null,null,{boards,rules,available,out,side:boards[squad].length?squad:1-squad})
+    mountMatchDay(d,event,jv,null,null,null,{boards,rules,available,out,courts:matchPrep.courts(d,event),side:boards[squad].length?squad:1-squad})
    }
    return
   }
@@ -268,7 +307,7 @@ export function teamRecap(d,jv){
   }).join('')
  host.onclick=e=>{
   const id=e.target.closest('[data-record]')?.dataset.record
-  if(id)return openDevelopment(jv.some(m=>m.id===id)?junior:d,id)
+  if(id)return openDevelopment(d,id,jv.some(m=>m.id===id)?jv:d.roster)
   const b=e.target.closest('[data-card]')
   if(!b)return
   host.closest('dialog').close()
