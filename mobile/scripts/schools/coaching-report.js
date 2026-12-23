@@ -3,6 +3,8 @@ import {seasonView,practicePick} from './match-season.mjs'
 import {coachingWeek} from './coaching-week.mjs'
 import {ratingName} from './courtside.js'
 import {openDevelopment} from './player-development.js'
+import {goalFor,matchPracticeGroups,matchProgress} from './player-insights.mjs'
+import {squadsFor,squadLabels} from './program-shell.js'
 
 const date=value=>new Date(value+'T00:00:00Z').toLocaleDateString('en-US',{timeZone:'UTC',month:'short',day:'numeric'})
 const action=(key,label,detail='')=>'<button type="button" data-week="'+esc(key)+'"><b>'+esc(label)+'</b>'+(detail?'<span>'+esc(detail)+'</span>':'')+'</button>'
@@ -28,6 +30,7 @@ export function coachingReport(d,jv,sessions,options){
   action('recap','Season recap')+'</section>'+
   '<div class="weekShortcuts">'+action('attendance','Attendance',a.concerns.length?a.concerns.length+' to check on':'Review marks')+
   action('priorities','Week ahead',upcoming.length?upcoming.length+(upcoming.length===1?' event':' events'):'Practice ideas')+'</div>'+
+  '<section class="weekGroup matchAssignments" hidden></section>'+
   '<section class="weekGroup"><h3>Player improvements · '+gains.length+'</h3>'+
   (changes||'<p>No gains recorded yet. Rate the same skill again to compare.</p>')+'</section>'+
   '<section class="weekGroup" data-jump="attendance" tabindex="-1"><h3>Varsity attendance</h3><p>'+(marked?a.present+' of '+marked+' attended · '+Math.round(100*a.present/marked)+'%':'No attendance recorded')+
@@ -42,6 +45,26 @@ export function coachingReport(d,jv,sessions,options){
   (options.blocked&&plans.some(Boolean)?'<p>'+esc(options.blocked)+'</p>':'')+
   (plans.some(Boolean)?'':'<p>Check the latest ratings to group players by skill.</p>')+
   action('teamDevelopment','Review training groups')+'</section>'
+ const assignments=dialog.querySelector('.matchAssignments')
+ let groups=[]
+ function refreshGoals(){
+  const priority={practiced:0,assigned:1,reviewed:2}
+  const labels={practiced:'Ready for review',assigned:'Assigned',reviewed:'Reviewed'}
+  const items=[...d.roster,...jv].map(player=>({player,goal:goalFor(d,player.id)}))
+   .filter(({goal})=>goal?.match&&goal.match.day>=start&&goal.match.day<=today)
+   .sort((a,b)=>priority[a.goal.stage]-priority[b.goal.stage])
+  groups=matchPracticeGroups(d,squadsFor(d,jv),start,today)
+  const practice=options.blocked?action('builder','Open current practice',options.blocked):groups.map((g,i)=>
+   action('drill-'+i,(g.missing?'Choose partners':'Plan practice')+' · '+g.drill.title,
+    squadLabels[g.side]+' · '+g.focus.map(p=>p.display).join(', '))).join('')
+  assignments.hidden=!items.length
+  assignments.innerHTML=items.length?'<h3>Match follow-ups · '+items.length+'</h3>'+items.map(({player,goal})=>{
+   const progress=matchProgress(d,player.id,sessions)
+   return action('follow-'+player.id,player.display,goal.skill+' · '+labels[goal.stage]+(progress?' · '+progress.summary:''))
+  }).join('')+
+   (groups.length?'<div class="matchPlans"><small>Practice from match goals</small>'+practice+'</div>':''):''
+ }
+ refreshGoals()
  dialog.onclick=e=>{
   const key=e.target.closest('[data-week]')?.dataset.week
   if(!key)return
@@ -51,9 +74,16 @@ export function coachingReport(d,jv,sessions,options){
    target.scrollIntoView({block:'start'})
    return
   }
-  if(key.startsWith('player-')){
+  if(key.startsWith('player-')||key.startsWith('follow-')){
    const id=key.slice(7)
-   return openDevelopment(jv.some(m=>m.id===id)?junior:d,id)
+   const view=jv.some(m=>m.id===id)?junior:d
+   return openDevelopment(view,id,view.roster,refreshGoals)
+  }
+  if(key.startsWith('drill-')){
+   const group=groups[Number(key.slice(6))]
+   if(!group||options.blocked)return
+   dialog.close()
+   return options.practice(group)
   }
   dialog.close()
   if(key==='close')return

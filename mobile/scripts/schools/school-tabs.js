@@ -1,7 +1,9 @@
-import {practiceFeedback,practiceHonors} from './courtside.js'
+import {practiceFeedback,practiceHonors,squadMedals} from './courtside.js'
+import {trophyCase} from './celebration.js'
 import {privateWeek} from './week-planner.js'
 import {goalFor} from './player-insights.mjs'
 import {openDevelopment} from './player-development.js'
+import {weekReturn} from './coaching-week.js'
 import {esc,schoolTime,locationLabel,drillGuide,snapshotBody} from './ui.js'
 
 const icons={
@@ -73,7 +75,9 @@ export function schoolTabs(d,confirmNotice,confirmTravel){
    page.innerHTML+=practiceFeedback(d)
   }
    if(name==='Awards'){
-    page.innerHTML+=practiceHonors(d)
+    const goal=goalFor(d,d.me.id)
+    page.innerHTML+=trophyCase(d)+(d.me.role==='athlete'&&goal?.match?
+     '<button type="button" data-award-goal>View my '+esc(goal.skill.toLowerCase())+' goal ›</button>':'')+practiceHonors(d)
     const certificates=document.querySelectorAll('#content .awardsNight .certificate')
     for(const cert of certificates){
      const copy=cert.cloneNode(true)
@@ -85,6 +89,7 @@ export function schoolTabs(d,confirmNotice,confirmTravel){
    }else if(name==='Progress'){
     page.innerHTML+=d.snapshot?'<article><small>Shared by '+esc(d.child)+'</small>'+snapshotBody(d.snapshot)+'</article>':'No progress shared yet.'
    }else page.innerHTML+=({Calendar:schedule,Updates:updates,Drills:drills})[name](d)
+   weekReturn(page,name)
   }
   window.scrollTo(0,0)
  }
@@ -97,6 +102,13 @@ export function schoolTabs(d,confirmNotice,confirmTravel){
   dock.append(b)
  }
  page.onclick=e=>{
+  if(d.me.role==='athlete'&&e.target.closest('[data-award-goal]'))return openDevelopment(d,d.me.id,[d.me],()=>select('Awards'))
+  const award=e.target.closest('[data-medalist]')?.dataset
+  if(award){
+   const player=squadMedals(d).find(m=>m.player.id===award.medalist)?.player
+   if(player)openDevelopment(d,player.id,[player],null,award.medal)
+   return
+  }
   if(d.me.role==='athlete'&&e.target.closest('[data-goal-view]'))return openDevelopment(d,d.me.id,[d.me],()=>select('Drills'))
   const plan=e.target.closest('[data-week-plan]')
   if(plan&&d.me.role==='coach'){

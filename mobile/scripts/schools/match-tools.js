@@ -124,7 +124,7 @@ export function lineupSheets(d,event,lines,state,preview,side){
    list.slice(perPage*page,perPage*(page+1)).map(l=>{
     const spot=state.spots.get(l.key)
     const court=spot?.court??state.locks.get(l.key)
-    return '<tr><th>'+l.format[0]+l.number+'<br>'+(court?'Ct '+court:'—')+(spot?.wave?' · W'+(spot.wave+1):'')+'</th><td>'+l.names+'<div></div></td><td>'+(l.history.length?esc(l.games):'')+(l.result==='Pending'?'':' '+l.result)+'</td></tr>'
+    return '<tr><th>'+l.format[0]+l.number+'<br>'+(court?'Ct '+court:'—')+(spot?.wave?' · W'+(spot.wave+1):'')+'</th><td>'+l.names+'<div></div></td><td>'+(l.history.length||l.result!=='Pending'?esc(l.games):'')+(l.result==='Pending'?'':' '+l.result)+'</td></tr>'
    }).join('')+'</tbody></table><p class="sheetKey">S · Singles &nbsp; D · Doubles &nbsp; W · Wave</p>'+
    '<footer>Coach _______________ &nbsp; Final ___ – ___<br>'+(preview?'Rehearsal':'Demo')+' · '+(page+1)+' / '+pages+'</footer></section>').join('')
   for(const page of host.querySelectorAll('.lineSheet')){

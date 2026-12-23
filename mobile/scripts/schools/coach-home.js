@@ -30,6 +30,13 @@ export function coachHome(d,section,live,pending,away){
  practice.before(section)
  section.querySelector('.quickCounts').after(practice)
  if(!live)return
+ if(live.dual&&!live.dual.final){
+  const card=section.querySelector('.homeMatch')
+  card.classList.add('matchPulse')
+  card.innerHTML='<button type="button" data-board="match"><small>'+time(live.starts)+' · '+esc(live.venue)+'</small><b>'+esc(live.title)+'</b></button>'+
+   '<div class="homeSquadScores"><button type="button" data-match-side="0"></button><button type="button" data-match-side="1"></button></div>'+
+   '<button type="button" data-match-next></button>'
+ }
  const roll=section.querySelector('[data-board=roll]')
  const details=document.getElementById('event-'+live.id)?.querySelector('.attendance')
  const update=()=>{

@@ -8,7 +8,7 @@ export function syncFinal(event,side,lines){
  if(event.cancelled||!lines.length||lines.some(l=>!['Won','Lost'].includes(l.result))){
   return finals.delete(id)
  }
- const snapshot=lines.map(({format,players,result,number})=>({format,players:[...players],result,number}))
+ const snapshot=lines.map(({format,players,result,number,games})=>({format,players:[...players],result,number,...(games?{games}:{})}))
  if(JSON.stringify(finals.get(id))===JSON.stringify(snapshot))return false
  finals.set(id,snapshot)
  return true
@@ -42,7 +42,7 @@ export function seasonView(d,side=0){
     pairs.set(pairKey,pair)
    }
   }
-  const lines=coach?visible:visible.map(({format,number,result})=>({format,number,result}))
+  const lines=coach?visible:visible.map(({format,number,result,games})=>({format,number,result,...(games?{games}:{})}))
   return {...e,dual:{...e.dual,lines,won,lost,total:won+lost,final:true}}
  })
  return {...d,events,matchDay:{...d.matchDay,stats,personal,pairs:[...pairs.values()]}}

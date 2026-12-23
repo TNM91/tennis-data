@@ -545,6 +545,35 @@ button[data-act=seasonHonors],button[data-act=seasonDevelopment]{margin:10px 0;b
 .dualCourt p,.dualRecap p{margin:6px 0}
 .dualCourt .planSettings{margin:10px 0 0}
 .dualCourt [data-dual^=us]{background:linear-gradient(#ccfa82,#afe948);color:#091c36;border:0}
+.dualCourt [data-dual^=final]{margin-top:10px;border:1px solid #5886bb;background:#091f3d;color:#d9edff}
+.dualCourt [data-dual^=final]::after{content:"›";color:#b3ddff;margin-left:8px}
+.dualCourt [data-dual^=undo]{margin-top:4px;background:transparent;color:#b5cdea;border:0}
+.scoreEntry{font-variant-numeric:tabular-nums}
+.scoreEntryHeader{border-radius:16px;padding:14px;background:linear-gradient(105deg,#092346 25%,#07214bbb 64%,#02102947),var(--match-art) right center/contain no-repeat,#091b32;border:1px solid #3f6796}
+.scoreEntryHeader h2{font-size:21px;max-width:75%;margin:6px 0}
+.scoreEntryHeader small{color:#c6f782}
+.scoreEntryHeader p{margin:0;font-size:13px;line-height:1.4}
+.setMatrix,.gamePad,.scoreActions{display:grid;gap:7px;align-items:center}
+.setMatrix{grid-template-columns:minmax(48px,1fr) repeat(3,minmax(44px,1fr));padding:0 2px}
+.setMatrix.singleSet{grid-template-columns:1fr 2fr}
+.setMatrix small{text-align:center;font-size:11px;letter-spacing:.6px}
+.setMatrix span{font-size:14px;font-weight:650}
+.scoreEntry .setMatrix button{padding:6px 0;font-size:22px;color:#f1f7ff;background:#091c37;border:1px solid #426a95}
+.scoreEntry .setMatrix button.wonSet{color:#c4fa74}
+.scoreEntry .setMatrix button[aria-pressed=true]{border-color:#bbf666;background:#154576}
+.scoreEntry .setMatrix button:disabled{opacity:.35}
+.scoreEntry output{min-height:22px;color:#c6e4ff;font-size:15px}
+.scoreEntry output.invalidSet{color:#ffdc98}
+.scoreEntry output.scoreReady{color:#c5f879;white-space:pre-wrap}
+.gamePad{grid-template-columns:repeat(4,minmax(0,1fr))}
+.gamePad.proSet{grid-template-columns:repeat(5,minmax(0,1fr));gap:4px}
+.scoreEntry .gamePad button{font-size:20px;padding:7px 0;background:linear-gradient(#193f70,#113058);border-color:#466d9e;touch-action:manipulation}
+.gamePad button:active{color:#061a34;background:#c5f980}
+.scoreActions{grid-template-columns:2fr 3fr}
+.scoreEntry [data-program=clearSet]{background:transparent;border-color:#56759d}
+.scoreEntry .restoreFinal{padding:0}
+.scoreEntry .restoreFinal summary{color:#c5daed;font-size:14px;min-height:44px;padding:12px 0}
+.scoreEntry .restoreFinal p{margin:0 0 10px}
 .dualDay [data-dual^=undo]{width:100%;background:transparent;border:0;color:#c1dbfc;margin-top:5px}
 .dualRecap{border-color:#95cf63;background:linear-gradient(120deg,#154475,#0c2745)}
 .dualRecap .seasonResult,.developmentHero .playerRecord{font-weight:700;color:#d0f99a;font-variant-numeric:tabular-nums}
@@ -634,7 +663,11 @@ button[data-act=seasonHonors],button[data-act=seasonDevelopment]{margin:10px 0;b
 .courtPlayer b{padding:0;background:none}
 .courtPlayer span{color:#c3f972;font-size:19px}
 .practiceBoard .evaluationHint{font-size:13px;color:#c6e1ff}
-.courtReview header{margin-bottom:12px}
+.courtReview[open]{display:grid;grid-template-rows:auto minmax(0,1fr) auto;grid-template-columns:minmax(0,1fr);overflow:hidden;gap:10px}
+.courtReview header{margin:0}
+.reviewBody{min-height:0;overflow:auto;overscroll-behavior:contain}
+.reviewExtras{margin-top:12px;padding:0}
+.reviewExtras summary{font-size:15px;color:#b5e3ff}
 .courtReview h2{margin-bottom:2px}
 .courtReview fieldset{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;padding:0;border:none;margin:12px 0}
 .courtReview legend{font-size:14px;padding:0 0 8px}
@@ -642,11 +675,11 @@ button[data-act=seasonHonors],button[data-act=seasonDevelopment]{margin:10px 0;b
 .courtReview fieldset label:has(:checked){border-color:#b9eb69;background:#1d4563;color:#d3ff89}
 .courtReview fieldset label:focus-within{outline:2px solid #8edbff}
 .courtReview fieldset input{position:absolute;inset:0;opacity:0;width:100%;height:100%;margin:0;cursor:pointer}
-.courtReview>label{margin-top:12px}
+.reviewBody>label,.reviewExtras label+label{margin-top:12px}
 .courtReview select{width:100%;min-width:0;max-width:100%;text-overflow:ellipsis}
 .courtReview .cueText{font-size:14px;margin:6px 0;color:#e4f3ff}
 .courtReview .reviewHelp{margin:12px 0;color:#bfd4ef;font-size:13px}
-.courtReview [data-save-feedback]{position:sticky;bottom:0;width:100%;background:#c3f972;color:#061a34}
+.courtReview [data-save-feedback]{width:100%;background:linear-gradient(#d5fb84,#ace94b);color:#061a34;border:none;font-size:16px}
 .practiceFeedback strong{font-size:13px;color:#a8d9ff}
 @media(max-height:640px){.courtReview{padding:12px}.courtReview p{margin:6px 0}}
 .practiceBoard [data-board=finish]{width:100%;margin-top:10px;background:#bef062;color:#06182d}
@@ -742,7 +775,28 @@ button[data-act=seasonHonors],button[data-act=seasonDevelopment]{margin:10px 0;b
 .homeMatch{padding:15px 14px 13px;border-radius:17px;border:1px solid #4f87c3;background:linear-gradient(120deg,transparent 69%,#9ddcff15 69% 72%,transparent 72% 76%,#82d8ff24 76% 77%,transparent 77%),linear-gradient(110deg,#134787,#0a2752)}
 .homeMatch h3{font-size:clamp(18px,5vw,24px);letter-spacing:-.5px;line-height:1.2;margin:5px 0 12px}
 .homeMatch small{color:#c7f581;letter-spacing:1.25px}
-.coachPriorities .homeMatch [data-board=match]{background:#071c39e6;border:1px solid #588ac5;color:#fff}
+.coachPriorities .homeMatch:not(.matchPulse) [data-board=match]{background:#071c39e6;border:1px solid #588ac5;color:#fff}
+.homeMatch.matchPulse{padding:10px 12px 2px;background:linear-gradient(125deg,transparent 68%,#acd8ff0f 68% 71%,transparent 71% 74%,#a4cfff18 74% 74.5%,transparent 74.5%),radial-gradient(ellipse at 0 0,#1b579e,#0b2e5b 63%,#0b2243)}
+.coachPriorities .matchPulse button{background:none;border:0;padding:0;color:white;font-variant-numeric:tabular-nums;text-align:left}
+.matchPulse [data-board=match],.matchPulse [data-match-next]{display:grid;gap:4px 8px;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;line-height:1.3}
+.matchPulse [data-board=match] b{grid-column:1;font-size:clamp(17px,4.8vw,22px);letter-spacing:-.45px}
+.matchPulse small{font-size:11px;line-height:1.3;letter-spacing:.85px}
+.matchPulse [data-board=match]::after,.matchPulse [data-match-next]::after{content:"";grid-column:3;grid-row:1/-1;width:8px;height:8px;transform:rotate(45deg);border-top:2px solid #aad9ff;border-right:2px solid #aad9ff;margin-right:4px}
+.matchPulse [data-board=match]::after{grid-row:1/3}
+.homeSquadScores{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));background:#041937ba;border:1px solid #94c5ff47;border-radius:12px;margin-top:10px;padding:9px 0}
+.matchPulse .homeSquadScores button{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;padding:0 11px;gap:3px 4px;line-height:1.1}
+.matchPulse .homeSquadScores button+button{border-left:1px solid #5279a5;border-radius:0}
+.homeSquadScores strong{font-size:24px;letter-spacing:-.7px;color:#d1fa83}
+.homeSquadScores span:last-child{grid-column:1/-1;color:#b8d9f6;font-size:12px;font-weight:500;line-height:1.3}
+.matchPulse [data-match-next]{min-height:62px;padding:8px 1px}
+.matchPulse [data-match-next] b{display:block;margin-top:2px;font-size:14px}
+.matchPulse [data-match-next] strong{font-size:16px;max-width:78px}
+.matchPulse[data-state=weather] [data-match-next] small{color:#ffda97}
+.matchPulse button:active{background:#ffffff12}
+@media(max-width:359px){
+ .matchPulse .homeSquadScores button{grid-template-columns:1fr;padding:0 8px}
+ .matchPulse [data-match-next] strong{max-width:54px}
+}
 .coachPriorities .quickCounts{grid-template-columns:repeat(3,minmax(0,1fr));gap:0;margin:10px 0;padding:3px 0}
 .coachPriorities .quickCounts button{grid-column:auto;border:none;border-radius:0;background:none;display:grid;align-content:start;gap:4px;padding:2px 4px;font-size:12px;font-weight:550;color:#c7ddf4}
 .coachPriorities .quickCounts button+button{border-left:1px solid #385477}
@@ -961,6 +1015,18 @@ button[data-act=seasonHonors],button[data-act=seasonDevelopment]{margin:10px 0;b
 .day5{--day-art:var(--honor-art)}
 .guideDay h2{max-width:65%;margin-top:8px;line-height:1.15;font-size:23px}
 .weekGuide .weekHint{font-size:12px}
+.weekTask{display:grid;gap:5px;padding:4px 2px}
+.weekTask small{color:#c6f87e}
+.weekTask b{font-size:17px}
+.weekTask p{line-height:1.45}
+.programBody .weekResults button{display:grid;grid-template-columns:36px minmax(0,1fr) auto;align-items:center;gap:8px;padding:12px 3px;border:none;border-top:1px solid #416086;background:none;border-radius:0;text-align:left;font-size:13px;font-weight:500;line-height:1.4;color:#c6dff7}
+.weekResults span:first-child{color:#98d9ff;text-transform:uppercase;font-size:11px;font-weight:800;letter-spacing:.9px}
+.weekResults b{font-size:16px;display:block;color:white}
+.weekResults strong{color:#c4fa74;font-size:19px}
+.programBody [data-program=overview]{border:none;background:none;color:#b5e4ff}
+.programBody :is([data-program=confirmRole],[data-program=athlete]){background:linear-gradient(#d5fa80,#abe94c);color:#071b31;border:0}
+.programBody [data-program=athlete]+[data-program=try]{background:#133965;color:white;border:1px solid #648fc0}
+.weekReturn{background:#103461;border:1px solid #5d87b1;color:#cfeaff;font-size:14px}
 .familyHub{display:grid;gap:10px;margin:14px 0 20px;grid-template-columns:minmax(0,1fr)}
 .familyHub button{border-radius:16px;text-align:left;position:relative;background:linear-gradient(135deg,#102f54,#0a1e3a);border:1px solid #35577d;color:#eef7ff;padding:14px 32px 14px 15px}
 .familyHub button:after{content:'›';position:absolute;right:13px;top:calc(50% - 14px);color:#94d7ff;font-size:22px}
@@ -1018,4 +1084,79 @@ button[data-act=seasonHonors],button[data-act=seasonDevelopment]{margin:10px 0;b
  .paper-award .seasonContent{display:flex;flex-direction:column;justify-content:center;margin-bottom:16pt}
  .paper-award .seasonContent h3{font-size:23pt;margin-top:8pt}
  .seasonArtwork b{font-size:28pt}
+}
+.dualCourt [data-dual^=follow]{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-top:7px;text-align:left;background:transparent;border:0;padding:8px 4px;color:#bce4ff}
+.dualCourt [data-dual^=follow]::after{content:'›';font-size:21px;line-height:1;color:#c2fb6d}
+.matchFollow .followIntro{padding:17px 14px;border-radius:17px;background:linear-gradient(95deg,#0b2c59 10%,#092246ee 48%,#03142a33 100%),var(--practice-art) right center/auto 100% no-repeat,#081b37;border:1px solid #345b88}
+.followIntro :is(h2,p){width:72%;text-shadow:0 2px 8px #061329}
+.followIntro small,.followCurrent>small{color:#caf97f}
+.followPlayers{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.followPlayers span{display:block;font-size:12px;color:#b6d9f9;font-weight:500}
+.matchFollow .check span{font-size:14px}
+.matchFollow label{color:#e3f1ff;font-weight:600}
+.matchFollow select{font-weight:500}
+.followDrill,.matchPraise{border-radius:14px;padding:14px;background:linear-gradient(125deg,#13467f,#0d264a);box-shadow:inset 0 1px #9bdafa44}
+.followCurrent,.followDrill,.matchPraise{display:grid;gap:5px}
+.followDrill b{font-size:18px;letter-spacing:-.3px}
+.followCurrent .followDrill,.matchPraise{margin-top:8px}
+.matchPraise b{color:#e4fabc;font-size:15px}
+.matchFollow [data-program=giveDrill]{background:linear-gradient(#d4fa80,#ace94b);border:0;min-height:50px;color:#071b31;font-size:16px}
+.matchFollow [data-program=giveDrill]:disabled{color:#b5c7e0;background:#1a3455;opacity:1}
+.matchFollow :is([data-program=change],[data-program=cancel]){border:none;background:none;color:#b8e1ff}
+.matchPlans{margin:16px 0 18px}
+.matchPlans [data-week]{border-color:#5880a2;background:linear-gradient(122deg,#174780,#0d294c)}
+.matchPlans [data-week]::after{color:#c4fa73}
+.matchDraft{overflow:hidden;border:1px solid #476d99;border-radius:18px;background:linear-gradient(125deg,#143961,#0b213e 70%);margin:10px 0 14px}
+.matchDraft>div{background:linear-gradient(97deg,#10325e 26%,#0b264acf 58%,#081b3720),var(--kit-art) right center/auto 100% no-repeat;padding:13px 14px 17px}
+.matchDraft h3{font-size:21px;line-height:1.18;margin:5px 0 0;max-width:77%;letter-spacing:-.5px}
+.matchDraft small{color:#c6fb77}
+.matchDraft dl{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);gap:6px;margin:0 14px 12px;padding-top:12px;border-top:1px solid #496688;overflow-wrap:anywhere}
+.matchDraft dt{color:#aed5f8;font-size:13px}
+.matchDraft dd{margin:0;font-weight:700;font-size:14px;text-align:right}
+.matchDraft p{margin:0 14px 12px;font-size:13px}
+.matchDraft div+p{margin-top:12px;font-size:15px;color:#f1f7ff}
+.practiceBoard [data-board=reviewGoals]{margin-top:14px;color:#081b35;background:linear-gradient(#d4fa80,#ace94b);border:0}
+.courtPlayer b small{display:block;font-size:11px;letter-spacing:.6px;color:#c4fa79;margin-top:3px}
+.repPicker,.goalReadout,.recapGoals{border:1px solid #4876a6;border-radius:16px;background:linear-gradient(123deg,#143f74,#0a2241);margin:12px 0;padding:13px;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.repPicker small,.goalReadout small,.recapGoals small{color:#c8f976;letter-spacing:1px}
+.courtReview .repPicker p,.goalPanel .goalReadout p{margin:6px 0 0;font-size:14px;line-height:1.4;color:#d3e8ff}
+.repPicker label{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.35fr);align-items:center;font-size:14px;font-weight:650;gap:8px;color:#fff;margin-top:10px}
+.repPicker select{min-width:0;padding-inline:9px;background-color:#081e39}
+.repPreview b{display:block;font-size:13px;font-weight:650;color:#e3f2ff}
+.repMeter{display:flex;gap:4px;margin:10px 0}
+.repMeter i{height:9px;flex:1;background:#34577d;border-radius:3px}
+.repMeter .hit{background:linear-gradient(180deg,#d9ff90,#a9e94c)}
+.repMeter .threshold{outline:1px solid #f4fcff;outline-offset:1px}
+.repScore{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:4px 10px;margin-top:5px}
+.repScore strong{font-size:32px;letter-spacing:-1.1px;line-height:1.2;color:white}
+.repScore b{color:#c8edff;font-size:14px}
+.recapGoals :is(button,div){display:grid;gap:4px 8px;text-align:left;padding:10px 0 4px;grid-template-columns:minmax(0,1fr) auto;border:none;border-top:1px solid #54799d;background:none;border-radius:0;margin-top:9px}
+.recapGoals button::after{content:'›';color:#c5f476;grid-column:2;grid-row:1/3;align-self:center;font-size:22px}
+.recapGoals b{font-size:16px}
+.recapGoals span{grid-column:1;color:#d2e9ff;font-size:14px;font-weight:500}
+.athleteHome span.homeMeasure{color:#c8f976;font-weight:650}
+@media(max-width:360px){.repPicker label{grid-template-columns:1fr}.courtReview .repPicker{padding:12px}}
+.practiceMedals,.recapMedals{background:linear-gradient(143deg,#10376a,#0b2444 55%,#071b34);border:1px solid #40689a;border-radius:20px;overflow:hidden;min-width:0;overflow-wrap:anywhere}
+.practiceMedals .medalHero{padding:19px 16px;min-height:126px;display:grid;align-content:center;justify-items:start;gap:5px;background:linear-gradient(98deg,#0b2547 24%,#0b2547ed 41%,#06153222 83%),var(--honor-art) right center/contain no-repeat,#071934}
+.medalHero small,.recapMedals>small{color:#c9f67a}
+.schoolPage .medalHero h3{font-size:clamp(18px,5.4vw,24px);line-height:1.15;letter-spacing:-.45px;max-width:61%;text-wrap:balance}
+.medalHero b{font-size:14px;color:#e3efff;font-weight:600}
+.recapMedals{margin:14px 0}
+.recapMedals>small{display:block;padding:13px 14px 10px}
+.schoolPage .practiceMedals>p{padding:15px}
+:is(.practiceMedals,.practiceBoard .recapMedals) .medalRow{display:grid;align-items:center;grid-template-columns:46px minmax(0,1fr) auto;text-align:left;gap:12px;padding:14px;margin:0;border:none;border-top:1px solid #395981;border-radius:0;background:transparent}
+:is(.practiceMedals,.recapMedals) .medalEmblem{display:grid;place-items:center;width:46px;aspect-ratio:1;border-radius:50%;background:#112a4b;color:#a3c4e9;border:1px solid #4e7298;box-shadow:inset 0 0 0 4px #0b1d37}
+:is(.practiceMedals,.recapMedals) .earnedMedal .medalEmblem{background:linear-gradient(142deg,#ffedaf 0%,#c58834 32%,#fada8e 53%,#af6b26 89%);border-color:#f5c779;color:#422710;box-shadow:inset 0 0 0 3px #70431c77,inset 0 0 0 4px #ffdf8e,0 3px 9px #020b19a6}
+.medalRow b{display:block;color:white;font-size:16px;letter-spacing:-.15px;line-height:1.25}
+:is(.schoolPage,.practiceBoard) .medalRow span span{display:block;color:#c1d6eb;font-weight:450;font-size:14px;line-height:1.4;margin-top:4px}
+.medalRow small{font-size:10px;letter-spacing:.8px;color:#9dc2ea}
+.medalRow.earnedMedal small{color:#fbe0a1}
+button.medalRow::after{content:'›';font-size:22px;color:#b4defc}
+:is(.practiceMedals,.recapMedals) details{padding:0}
+:is(.practiceMedals,.recapMedals) summary{padding:14px}
+.developmentBody [data-earned]:focus{outline:2px solid #f2d08b;outline-offset:-2px;background:linear-gradient(135deg,#193f70,#091e39)}
+@media(max-width:420px){
+ .practiceMedals div.medalRow{grid-template-columns:46px minmax(0,1fr);gap:5px 12px}
+ .practiceMedals div.medalRow .medalEmblem{grid-row:1/3}
+ .practiceMedals div.medalRow small{grid-column:2}
 }

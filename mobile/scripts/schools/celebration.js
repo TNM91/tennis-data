@@ -1,6 +1,6 @@
 import {banner,esc} from './ui.js'
 import {coachOnly,panel,select,action} from './program-shell.js'
-import {playerSessions} from './courtside.js'
+import {playerSessions,playerMedals,squadMedals} from './courtside.js'
 import {playerInsights} from './player-insights.mjs'
 import {recordLabel,seasonStats} from './season-stats.mjs'
 import {seasonView} from './match-season.mjs'
@@ -9,10 +9,36 @@ export function honors(d,id){
  if(!coachOnly(d)&&!(d.me.role==='athlete'&&d.me.id===id))return []
  return [
   ...playerSessions(d,id).flat().filter(r=>r.honor).map(r=>({honor:r.honor,body:'Practice award'})),
+  ...playerMedals(d,id).filter(m=>m.practice).sort((a,b)=>b.practice-a.practice),
   ...d.records.filter(r=>r.kind==='Award'&&r.student===id),
   ...d.championships.filter(r=>r.student===id),
   ...d.letters.rows.filter(r=>r.student===id&&r.at).map(()=>({honor:'Varsity letter',body:d.season}))
  ]
+}
+const emblems={
+ target:'M21 12a9 9 0 1 1-9-9M17 12a5 5 0 1 1-5-5M12 12l9-9m-4 1v3h3',
+ progress:'M3 19h18M4 15l5-6 4 4 7-9m-6 0h6v6',
+ regular:'M4 5h16v16H4zM4 10h16M8 3v4m8-4v4m-8 8 3 3 5-6'
+}
+function medalIcon(key){
+ return '<span class="medalEmblem" aria-hidden="true"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="'+emblems[key]+'"/></svg></span>'
+}
+export function medalRow(m,readonly=false){
+ const content=medalIcon(m.key)+'<span><b>'+esc(m.honor)+'</b><span>'+esc(m.player?m.player.display:m.body)+'</span></span>'
+ if(m.player&&!readonly)return '<button type="button" data-medalist="'+esc(m.player.id)+'" data-medal="'+m.key+'" class="medalRow earnedMedal">'+content+'</button>'
+ return '<div class="medalRow'+(m.practice?' earnedMedal':'')+'">'+content+'<small>'+(m.practice?'Earned':'Next up')+'</small></div>'
+}
+export function trophyCase(d){
+ const coach=coachOnly(d)
+ if(!coach&&d.me.role!=='athlete')return ''
+ const medals=coach?squadMedals(d):playerMedals(d,d.me.id)
+ const count=medals.filter(m=>m.practice).length
+ const label=coach?count+(count===1?' medal earned':' medals earned'):count+' of '+medals.length+' earned'
+ const rows=medals.map(m=>medalRow(m))
+ return '<section class="practiceMedals" aria-label="Practice medals"><div class="medalHero"><small>'+(coach?'Team':'My')+' trophy case</small>'+
+  '<h3>Practice medals</h3><b>'+label+'</b></div>'+
+  (rows.slice(0,3).join('')||'<p>Finish practice to recognize goals reached, improvement and consistent practice.</p>')+
+  (rows.length>3?'<details><summary>More medals · '+(rows.length-3)+'</summary>'+rows.slice(3).join('')+'</details>':'')+'</section>'
 }
 export function formStrip(stats){
  if(!stats.recent.length)return '<p>No final results yet.</p>'

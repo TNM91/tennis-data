@@ -93,6 +93,7 @@ function openRole(role,plan=null){
  if(role==='coach'){
   setupTour(views.coach,views.athlete,views.guardian)
   coachPriorities(current,views.coach,group=>openRole('coach',group),plan,{
+   athleteId:views.athlete.me.id,
    weather:matchWeather,
    identity(profile){
     for(const view of Object.values(views))view.profile={...profile}

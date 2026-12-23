@@ -1,5 +1,17 @@
 // One physical court pool for both squads. A wave is a projection, never a start time.
 const pending=line=>line.result==='Pending'
+// Pick only a court the coach can actually score. Queued lines keep their place.
+export function matchShortcut(state,totals){
+ if(state.paused)return {action:'weather'}
+ const open=state.lines.filter(pending)
+ if(!open.length)return {action:'recap'}
+ const ready=open.filter(l=>state.spots.get(l.key)?.wave===0&&!state.waiting?.has(l.key))
+ const deciding=l=>totals[l.side].remaining===1&&totals[l.side].won===totals[l.side].lost
+ const rank=l=>(deciding(l)?2:0)+Number(state.spots.get(l.key).active)
+ const first=ready.sort((a,b)=>rank(b)-rank(a))[0]
+ if(!first)return {action:'scores'}
+ return {action:'court',line:first,spot:state.spots.get(first.key),deciding:deciding(first)}
+}
 export function courtPlan(lines,count,locks,first='Singles',previous=new Map(),waiting=new Set()){
  const open=lines.filter(pending)
  const spots=new Map(),waves=[]

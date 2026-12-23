@@ -1,5 +1,5 @@
 import {esc,schoolTime,drillGuide} from './ui.js'
-import {playerSessions} from './courtside.js'
+import {playerMedals,playerSessions} from './courtside.js'
 import {playerInsights} from './player-insights.mjs'
 import {openDevelopment} from './player-development.js'
 import {ownCourts} from './dual-day.js'
@@ -29,20 +29,23 @@ export function playerHome(d){
  const next=d.events.find(e=>!e.closed&&!e.cancelled&&!e.started&&e.kind==='Dual')
  const courts=ownCourts(d)
  const sessions=playerSessions(d,id)
+ const medals=playerMedals(d,id).filter(m=>m.practice).sort((a,b)=>b.practice-a.practice)
  const award=sessions.flat().reverse().find(r=>r.honor)?.honor??
   [...d.trophies,...d.records.filter(r=>r.student===id&&r.kind==='Award')].sort((a,b)=>b.at-a.at)[0]?.honor
  const assigned=d.records.filter(r=>r.student===id&&r.kind==='Assignment'&&r.drill&&!r.completed)
  const stages={assigned:'Assigned',practiced:'Ready for review',reviewed:'Reviewed by coach'}
  function draw(){
-  const {current,drill,cue}=playerInsights(d,id,sessions)
+  const {current,drill,cue,progress}=playerInsights(d,id,sessions)
   const focus=assigned.some(a=>a.drill===drill?.id)?'My next target':drill?.title
   home.innerHTML=(courts.length?'<p class="courtRibbon">'+esc(courts.join(' · '))+'</p>':'')+
    '<button type="button" data-player-home="Calendar"><small>Next match</small><b>'+esc(next?.title??'Open calendar')+'</b>'+
    (next?'<span>'+esc(schoolTime(next.starts)+' · '+next.venue)+'</span>':'')+'</button>'+
    '<button type="button" data-player-home="goal"><small>'+(current?'My goal · '+stages[current.stage]:'My practice focus')+'</small><b>'+esc(current?.skill??focus??'My progress')+'</b>'+
-   (cue?'<span>'+esc(cue)+'</span>':'')+'</button>'+
+   (current?.match?'<span>What worked · '+esc(current.match.strength)+'</span>':'')+
+   (progress?'<span class="homeMeasure">'+esc(progress.label+' · '+progress.summary)+'</span>':cue?'<span>'+esc(cue)+'</span>':'')+'</button>'+
    assigned.map(a=>d.drills.find(r=>r.id===a.drill)).filter(Boolean).map(drill=>'<div class="myDrill"><small>Assigned drill</small>'+drillGuide(drill)+'</div>').join('')+
-   (award?'<button type="button" data-player-home="Awards"><small>Latest honor</small><b>'+esc(award)+'</b></button>':'')
+   (medals.length?'<button type="button" data-player-home="Awards"><small>My trophy case</small><b>'+esc(medals[0].honor)+'</b><span>'+medals.length+(medals.length===1?' practice medal':' practice medals')+'</span></button>':
+    award?'<button type="button" data-player-home="Awards"><small>Latest honor</small><b>'+esc(award)+'</b></button>':'')
  }
  home.onclick=e=>{
   const key=e.target.closest('[data-player-home]')?.dataset.playerHome

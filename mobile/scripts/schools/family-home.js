@@ -21,7 +21,7 @@ export function familyHome(d,athlete){
   (next?card('match','Next match',next.title,schoolTime(next.starts)+' · '+next.venue):'')+
   (bus?card('travel','Transportation',bus.title,(read?'Travel reviewed · ':'Review travel · ')+bus.travel):'')+
   card('updates','Announcements',pending.length?pending.length+' to review':'Caught up',pending[0]?.preview?.title||'Team updates')+
-  (finals.length?'<details><summary>Recent results · '+finals.length+'</summary>'+finals.map(e=>'<p><b>'+esc(e.title)+'</b><br>'+esc(e.dual.lines.map(l=>l.format+' '+l.number+' · '+l.result).join(' / '))+'</p>').join('')+'</details>':'')
+  (finals.length?'<details><summary>Recent results · '+finals.length+'</summary>'+finals.map(e=>'<p><b>'+esc(e.title)+'</b><br>'+esc(e.dual.lines.map(l=>l.format+' '+l.number+' · '+l.result+(l.games?' · '+l.games:'')).join(' / '))+'</p>').join('')+'</details>':'')
  section.onclick=e=>{
   const key=e.target.closest('[data-family]')?.dataset.family
   if(!key)return

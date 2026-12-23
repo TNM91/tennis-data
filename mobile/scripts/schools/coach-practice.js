@@ -5,9 +5,9 @@ import {playingPanel,seasonRows} from './match-tools.js'
 import {openDevelopment} from './player-development.js'
 import {goalFor} from './player-insights.mjs'
 import {openTeamDevelopment} from './team-development.js'
-import {evaluatePlayer,playerButton,coachNotes,coachHistory,beginNextPractice} from './courtside.js'
+import {evaluatePlayer,playerButton,coachNotes,coachHistory,beginNextPractice,finishPractice} from './courtside.js'
 import {practiceSummary,practiceTrends} from './practice-summary.mjs'
-import {lineupPreview,vacancies,teamRecap,lineupCount,releasePicks} from './squad-board.js'
+import {lineupPreview,vacancies,teamRecap,lineupCount,releasePicks,lineupSettings} from './squad-board.js'
 import {rosterManager,squadsFor,squadLabels} from './program-shell.js'
 import {identity,familyPreview} from './school-spirit.js'
 import {planWeek,weekCount} from './week-planner.js'
@@ -15,7 +15,7 @@ import {seasonSetup} from './season-setup.js'
 import {coachHome} from './coach-home.js'
 import {celebrate} from './celebration.js'
 import {coachWeek} from './coaching-week.js'
-import {esc,drillGuide} from './ui.js'
+import {esc,drillGuide,schoolTime} from './ui.js'
 import {makeRotation,practicePhase,applyPracticeFocus} from './rotation-plan.mjs'
 const jv=['Ada Bell','Lily Ross','Tess Stone','Ella Hill','Ana Shah','Jo Park','Jane Wu','Ruby Gray','June Moss','Eve Cole','Leah Hunt','Zoe Ford','Ali King','Lucy Lin','Eva James','Maya Diaz']
 const btn=(id,label)=>'<button type="button" data-board="'+id+'">'+esc(label)+'</button>'
@@ -33,6 +33,19 @@ const teamTool=(id,title)=>'<button type="button" data-board="'+id+'"><svg width
 const pick=(name,label,options,current)=>'<label>'+label+'<select name="'+name+'">'+options.map(v=>'<option '+(current===v?'selected':'')+'>'+v+'</option>').join('')+'</select></label>'
 let saved,session,previous,draft
 const combinedRoster=d=>[...d.roster,...jv.map((display,i)=>({display,id:'jv'+i}))]
+function matchDraft(target,attending){
+ const isFocus=p=>target.focus.some(m=>m.id===p.id)
+ const focus=attending.filter(isFocus)
+ const partners=attending.filter(p=>!isFocus(p))
+ const suggested=partners.filter(p=>target.players.some(m=>m.id===p.id))
+ const names=players=>esc(players.map(p=>p.display).join(', '))
+ const unconfirmed=focus.filter(p=>target.unconfirmed.some(m=>m.id===p.id))
+ return '<section class="matchDraft"><div><small>'+squadLabels[target.side]+' · Practice draft</small><h3>'+esc(target.drill.title)+'</h3></div>'+
+  '<p>'+esc(target.cue)+'</p><dl><dt>Match goal</dt><dd>'+names(focus)+'</dd>'+
+  (partners.length?'<dt>Hitting '+(partners.length===1?'partner':'partners')+'</dt><dd>'+names(partners)+'</dd>':'')+'</dl>'+
+  (suggested.length?'<p>RSVPs · '+esc(schoolTime(target.practice))+'</p>':'')+
+  (unconfirmed.length?'<p>Check attendance · '+names(unconfirmed)+'</p>':'')+'</section>'
+}
 function practiceBuilder(d,refresh,group){
  const people=combinedRoster(d)
  if(group){
@@ -51,7 +64,7 @@ function practiceBuilder(d,refresh,group){
  dialog.className='practiceBoard'
  dialog.setAttribute('aria-label','Practice builder')
  document.body.append(dialog)
- const header='<header><small>Varsity + JV · Practice</small>'+btn('close','Close')+'</header>'
+ const header='<header><small>'+(saved?.target?.focus?'Match follow-up':'Varsity + JV · Practice')+'</small>'+btn('close','Close')+'</header>'
  let round=0,timer
  const elapsed=()=>session.elapsed+(session.start===null?0:Math.max(0,Date.now()-session.start))
  function pause(){
@@ -60,13 +73,16 @@ function practiceBuilder(d,refresh,group){
  }
  function edit(){
   pause()
-  dialog.innerHTML=header+'<h2>Who’s here?</h2>'+(saved?.target?'<p>'+esc(saved.target.skill)+' · '+esc(saved.target.players.map(m=>m.display).join(', '))+'</p>':'<p>Plan a combined practice. Changes stay in this demo and leave RSVPs alone.</p>')+
+  const target=saved?.target
+  dialog.innerHTML=header+'<h2>Who’s here?</h2>'+(target?.focus?'<p>'+esc(target.drill.title)+' · '+esc(target.focus.map(p=>p.display).join(', '))+'</p>':
+   target?'<p>'+esc(target.skill)+' · '+esc(target.players.map(m=>m.display).join(', '))+'</p>':'<p>Plan a combined practice. Changes stay in this demo and leave RSVPs alone.</p>')+
    (session?'<p>Timer paused. Rebalancing keeps elapsed time and recalculates the current rotation.</p>':pick('minutes','Minutes',[60,75,90,120],saved?.minutes??90))+
    '<fieldset class="openCourts"><legend>Open courts</legend>'+[1,2,3,4,5,6].map(n=>'<label><input name="openCourt" type="checkbox" value="'+n+'" '+(!saved||saved.open.includes(n)?'checked':'')+'>'+n+'</label>').join('')+'</fieldset>'+
-   '<div class="planSettings">'+btn('all','All 24')+btn('short','19 arrived')+'</div>'+
+   (target?.focus?'':'<div class="planSettings">'+btn('all','All 24')+btn('short','19 arrived')+'</div>')+
    '<output aria-live="polite"></output>'+btn('build',saved?'Rebalance courts':'Build rotations')+(incomplete()?btn('discard','Discard draft'):saved?btn('back','Discard changes'):'')+
-   squadsFor(d,people.slice(d.roster.length)).map((group,i)=>!group.length?'':'<details><summary>'+squadLabels[i]+' check-in</summary>'+group.map(m=>
-   '<label class="check"><input type="checkbox" value="'+esc(m.id)+'" '+((saved?saved.ids.includes(m.id):i<2)?'checked':'')+'>'+esc(m.display)+'</label>').join('')+'</details>').join('')
+   squadsFor(d,people.slice(d.roster.length)).map((group,i)=>!group.length?'':'<details'+(target?.focus&&i===target.side?' open':'')+'><summary>'+squadLabels[i]+' check-in</summary>'+group.map(m=>
+   '<label class="check"><input type="checkbox" value="'+esc(m.id)+'" '+((saved?saved.ids.includes(m.id):i<2)?'checked':'')+'>'+esc(m.display)+
+    (target?.focus?.some(p=>p.id===m.id)?'<small>Goal</small>':'')+'</label>').join('')+'</details>').join('')
   dialog.onchange=preview
   preview()
   dialog.scrollTop=0
@@ -81,15 +97,18 @@ function practiceBuilder(d,refresh,group){
   const s=settings(),n=s.ids.length
   const stations=n>=2&&s.courts?plan(s)[0].stations:[]
   const active=stations.filter(g=>g.court).length
-  dialog.querySelector('output').textContent=!s.courts?'Select an open court.':n<2?'Choose at least two players.':n+' players · '+active+' courts'+(stations.length>active?' · '+(stations.length-active)+' footwork stations':'')
+  dialog.querySelector('output').textContent=!s.courts?'Select an open court.':n<2?'Choose at least two players.':n+' players · '+active+(active===1?' court':' courts')+(stations.length>active?' · '+(stations.length-active)+' footwork stations':'')
   const short=stations.some(g=>g.players.length<required())
   if(short||s.courts&&n<required())dialog.querySelector('output').textContent='Choose at least '+required()+' players per group. Add players or reduce courts.'
-  dialog.querySelector('[data-board=build]').disabled=!stations.length||short
+  const noFocus=draft&&saved?.target?.focus&&!saved.target.focus.some(p=>s.ids.includes(p.id))
+  if(noFocus)dialog.querySelector('output').textContent='Keep at least one player with this match goal.'
+  dialog.querySelector('[data-board=build]').disabled=!stations.length||short||!!noFocus
  }
  function finish(){
   pause()
   session.elapsed=Math.min(session.elapsed,saved.minutes*60000)
   session.finished=true
+  finishPractice(session.seen)
   dialog.innerHTML=header+practiceRecap(d,people,session,saved.ids)+(previous?.html??'')+
    '<details><summary>Session options</summary><p>Restart with this roster, courts and feedback.</p>'+btn('reset','Reset timer')+'</details>'
   dialog.scrollTop=0
@@ -100,13 +119,14 @@ function practiceBuilder(d,refresh,group){
   clearInterval(timer)
   const rounds=plan(saved),phase=session&&practicePhase(rounds,elapsed())
   if(session?.finished||(phase&&!phase.left))return finish()
-  const summary=saved.target?{target:true,priorities:[{station:saved.target.station,players:people.filter(p=>saved.ids.includes(p.id))}],assignments:[]}:previous&&practiceSummary(people,new Set(saved.ids),saved.ids,previous.notes)
+  const focus=saved.target?.focus
+  const summary=saved.target?{target:true,priorities:[{station:saved.target.station,players:(focus??people).filter(p=>saved.ids.includes(p.id))}],assignments:[]}:previous&&practiceSummary(people,new Set(saved.ids),saved.ids,previous.notes)
   if(summary&&!saved.target)summary.assignments.push(...previous.pending.filter(r=>saved.ids.includes(r.player.id)))
   const picks=summary?applyPracticeFocus(rounds,summary,d.drills):[]
-  const intro=draft?'<section class="practiceFocus"><small>Next practice · Draft</small>'+
+  const intro=draft?(focus?matchDraft(saved.target,people.filter(p=>saved.ids.includes(p.id))):'<section class="practiceFocus"><small>Next practice · Draft</small>'+
    (picks.length?picks.map(({drill,reason,names})=>'<p><b>'+esc(drill.title)+'</b><br>'+reason+' · '+esc([...names.values()].join(', '))+'</p>').join(''):
     '<p>Balanced rotations. No follow-up drills fit the current groups.</p>')+
-   '<p>Check attendance and courts before starting.</p></section>'+btn('edit','Adjust attendance or courts'):''
+   '<p>Check attendance and courts before starting.</p></section>')+btn('edit','Adjust attendance or courts'):''
   const current=phase?(phase.index===null?null:rounds[phase.index]):rounds[round]
   const running=session?.start!=null
   const controls=phase?'<section class="courtTimer"><small role="status">'+phase.name+(phase.left&&!running?' · Paused':'')+'</small><time role="timer"></time>'+
@@ -122,7 +142,7 @@ function practiceBuilder(d,refresh,group){
    (current?.stations??[]).map((g,i)=>{
     const drill=d.drills.find(x=>x.id===g.drill)
     return '<section class="courtStation"><small>'+(g.court?'Court '+saved.open[g.court-1]:'Off court · Zone '+(i-saved.courts+1))+' · '+current.minutes+' min</small>'+
-     drillGuide(drill)+'<div>'+g.players.map(m=>draft?'<b>'+esc(m.display)+'</b>':playerButton(m,drill)).join('')+'</div></section>'
+     drillGuide(drill)+'<div>'+g.players.map(m=>draft?'<b>'+esc(m.display)+'</b>':playerButton(d,m,drill)).join('')+'</div></section>'
    }).join('')+(previous?.html??'')+(phase?'<details><summary>Session options</summary><p>Closing the board pauses the clock. Resetting keeps your roster and courts.</p>'+btn('reset','Reset timer')+'</details>':'')
   if(phase){
    const tick=()=>{
@@ -154,7 +174,7 @@ function practiceBuilder(d,refresh,group){
      if(notes){notes.open=true;notes.scrollIntoView({block:'start'})}
      return
     }
-    if(selected.isConnected)selected.outerHTML=playerButton(player,drill)
+    if(selected.isConnected)selected.outerHTML=playerButton(d,player,drill)
     const hint=dialog.querySelector('.evaluationHint')
     if(hint)hint.textContent='Saved for '+player.display+' · '+drill.title
     const focus=[...dialog.querySelectorAll('.courtPlayer')].find(b=>b.dataset.player===player.id)
@@ -164,10 +184,12 @@ function practiceBuilder(d,refresh,group){
   }
   const action=e.target.closest('button')?.dataset.board
   if(action==='close'){pause();dialog.close();return}
-  if(action==='profiles'){
+  const award=e.target.closest('[data-medalist]')?.dataset
+  const result=award?.medalist??e.target.closest('[data-goal-result]')?.dataset.goalResult
+  if(action==='profiles'||result){
    const attending=people.filter(m=>session.seen.has(m.id))
    const first=coachNotes(d).find(r=>session.seen.has(r.player.id))?.player??attending[0]
-   openDevelopment(d,first.id,attending)
+   openDevelopment(d,result??first.id,attending,finish,award?.medal)
    return
   }
   if(action==='edit')edit()
@@ -185,9 +207,15 @@ function practiceBuilder(d,refresh,group){
    refresh()
    show()
   }
-  if(action==='discard'){
+  if(action==='discard'||action==='reviewGoals'){
    ;({session,saved,previous}=draft)
    draft=null
+   if(action==='reviewGoals'){
+    refresh()
+    dialog.close()
+    document.querySelector('.coachPriorities [data-board=weekly]')?.click()
+    return
+   }
    if(session)finish()
    else{refresh();dialog.close()}
   }
@@ -203,7 +231,7 @@ function practiceBuilder(d,refresh,group){
    else pause()
    show()
   }
-  if(action==='reset'){pause();session=null;round=0;refresh();show()}
+  if(action==='reset'){pause();finishPractice(null);session=null;round=0;refresh();show()}
   if(action==='all'||action==='short'){
    dialog.querySelectorAll('.check input').forEach((el,i)=>{el.checked=action==='all'||![1,6,10,14,20].includes(i)})
    preview()
@@ -219,7 +247,17 @@ function practiceBuilder(d,refresh,group){
  }
  dialog.oncancel=pause
  dialog.onclose=()=>{clearInterval(timer);dialog.remove()}
- if(saved&&!incomplete())show()
+ // The demo lets an athlete complete a goal while a coach's draft is still saved.
+ // Keep a running practice intact, and recheck goals before resuming a draft.
+ const changed=draft&&saved?.target?.focus?.filter(p=>{
+  const goal=goalFor(d,p.id)
+  return saved.ids.includes(p.id)&&(!goal?.match||goal.stage!=='assigned'||goal.station!==saved.target.station)
+ })
+ if(changed?.length){
+  dialog.innerHTML=header+'<h2>Match goals changed</h2><p>'+esc(changed.map(p=>p.display).join(', '))+
+   ' · '+esc(saved.target.drill.title)+'</p><p>Review the latest goals before planning this group again.</p>'+
+   btn('reviewGoals','Discard draft & review goals')
+ }else if(saved&&!incomplete())show()
  else edit()
  dialog.showModal()
 }
@@ -232,10 +270,17 @@ export function coachPriorities(d,original,refreshResults,plan,program){
  const away=events.find(e=>e.kind==='Dual'&&!e.started)
  const reserves=combinedRoster(d).slice(d.roster.length)
  const blocked=()=>draft?'Review or discard the current draft before planning another group.':session&&!session.finished?'Finish the current practice before planning a group.':saved&&!session?'Complete the current rotation plan before starting a group.':''
- coachHome(d,section,live,pending,away)
- coachWeek(d,section)
+ // The varsity projection can be final while JV is still playing the same dual.
+ const fixture=live&&original.events.find(e=>e.id===live.id)
+ coachHome(d,section,fixture,pending,away)
+ const refreshWeek=coachWeek(d,section,()=>({
+  practice:saved,goal:goalFor(d,program.athleteId),
+  rules:away&&lineupSettings(away)[0],vacant:away&&vacancies(away),
+  courts:currentLines(live).filter(l=>l.side===0)
+ }))
  const inbox=section.querySelector('.goalInbox')
  function reviewQueue(){
+  refreshWeek()
   const ready=combinedRoster(d).filter(m=>goalFor(d,m.id)?.stage==='practiced')
   inbox.hidden=!ready.length
   inbox.innerHTML=ready.map(m=>'<button type="button" data-review-goal="'+esc(m.id)+'"><small>Ready for review</small><b>'+esc(m.display)+' · '+esc(goalFor(d,m.id).skill)+'</b></button>').join('')
@@ -243,6 +288,7 @@ export function coachPriorities(d,original,refreshResults,plan,program){
  section.addEventListener('goalchange',reviewQueue)
  reviewQueue()
   const refresh=()=>{
+   refreshWeek()
    const groups=squadsFor(d,reserves)
    const active=groups[0].length+groups[1].length
    section.querySelector('[data-board=builder]').textContent=draft?'Review next practice':session?.finished?'View practice recap':saved?'Resume practice · '+saved.ids.length+' players':'Plan combined practice · '+active+' players'
@@ -292,6 +338,7 @@ export function coachPriorities(d,original,refreshResults,plan,program){
    target.scrollIntoView({block:'start'})
   }
  }
- if(live)mountMatchDay(original,original.events.find(e=>e.id===live.id),reserves,section.querySelector('[data-board=match]'),refreshResults,blocked,null,program.weather)
+ if(fixture)mountMatchDay(original,fixture,reserves,section.querySelector('[data-board=match]'),refreshResults,blocked,null,program.weather,refreshWeek)
+ refreshWeek()
  if(plan&&!blocked())practiceBuilder(d,refresh,plan)
 }
