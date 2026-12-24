@@ -143,6 +143,7 @@ it('imports both lists atomically and moves a fixture without losing replies or 
       await db.exec(readFileSync('supabase/migrations/'+file+'.sql','utf8'))
   }
   await db.exec(readFileSync('supabase/migrations/20261223000100_captain_season_setup.sql','utf8'))
+  await db.exec(readFileSync('supabase/migrations/20261224000100_captain_contact_completion.sql','utf8'))
   await db.exec('begin')
   try{
     const match={date:'2099-09-20',time:'19:00',timeZone:'America/Chicago',opponent:'Lions',side:'away',facility:'West'}
@@ -154,6 +155,18 @@ it('imports both lists atomically and moves a fixture without losing replies or 
     expect(await act({...initial,confirmed:false})).toBe(400)
     const result=await act(initial) as {rows:{id:string}[]}
     expect(result).toMatchObject({notified:0,roster:{contacts:[player]},rows:[{match}]})
+    const contact=(await db.query<{id:string}>('select id from private.captain_roster where room_id=$1',[room])).rows[0].id
+    const fill={id:contact,player:player.player,email:'',phone:'555-555-0123'}
+    const finish=async(fills:unknown[],players:unknown[]=[],who=captain)=>(await db.query<{result:unknown}>(
+      "select captain_season_complete($1,$2,'Aces','City','4.0',$3,'{}') result",
+      [who,room,JSON.stringify({confirmed:true,notify:false,players,fixtures:[],fills})])).rows[0].result
+    expect(await finish([fill],[],awaiting)).toBe(403)
+    expect(await finish([{...fill,player:'Changed'}])).toBe(409)
+    expect(await finish([fill],[player])).toBe(409)
+    expect(await finish([fill])).toMatchObject({roster:{contacts:[fill]}})
+    expect(await finish([{...fill,phone:'555-555-0124'}])).toBe(409)
+    expect(await finish([{...fill,phone:'',email:'pat@example.org'}])).toMatchObject({roster:{contacts:[{...fill,email:'pat@example.org'}]}})
+    expect((await db.query("select has_function_privilege('authenticated','public.captain_season_complete(uuid,uuid,text,text,text,jsonb,jsonb)','execute') as allowed")).rows).toEqual([{allowed:false}])
     const key=result.rows[0].id
     const link='/team-room?'+matchReminderQuery(scope,key,undefined,true)
     for(const member of [replied,blocked,muted,optedOut])await db.query("insert into team_season_availability values ($1,$2,$3,'in')",[room,key,member])
