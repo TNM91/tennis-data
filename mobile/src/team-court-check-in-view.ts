@@ -12,6 +12,7 @@ import {courtArrivalLabels,isCourtArrival,type CourtCheckInChange,type CourtChec
 import {openTeamNextMatch} from './team-next-match-view'
 import {mountMatchDay} from './team-live-day'
 import {captainHistoryLoader} from './team-results-view'
+import {captainCoverLoader} from './captain-cover'
 import {html} from './html'
 import {bindCourtOverview,showCourtBackups,courtCheckInBoardHtml,courtCheckInChange,courtCheckInControlsHtml,focusCourtCheckIn} from './team-court-check-in'
 import {courtCheckInRequest,teamMatchRepliesRequest} from './team-match-replies-data'
@@ -36,7 +37,8 @@ export function openTeamCourtCheckIn(client:SupabaseClient,owner:string,room:Tea
  let snapshot:CourtCheckInSnapshot|null=null,pending:CourtCheckInChange|null=null
  let closed=false,busy=false,hidden=false,notice=''
  const active=()=>!closed&&current()
- let loadHistory=captainHistoryLoader(client,owner,room,active)
+ const coverLoader=()=>captainCoverLoader(client,owner,room,active,captainHistoryLoader(client,owner,room,active))
+ let loadCover=coverLoader()
  const dispose=()=>{clearInterval(tick);conversation?.dispose();editor?.dispose();tactics?.dispose();live?.dispose();closed=true;document.removeEventListener('visibilitychange',visibility);dialog.remove()}
  const close=()=>{if(conversation?.isOpen()){conversation.back();return}if(editor?.isOpen()){editor.close();return}if(tactics?.isOpen()){tactics.dispose();return}if(busy||live?.busy())return;dispose();onClose()}
  const focus=(selector:string)=>dialog.querySelector<HTMLElement>(selector)?.focus({preventScroll:true})
@@ -47,7 +49,7 @@ export function openTeamCourtCheckIn(client:SupabaseClient,owner:string,room:Tea
  async function load(){
   if(!active()||busy)return
   snapshot=null;pending=null;busy=true;notice='Loading court check-in…';render()
-  loadHistory=captainHistoryLoader(client,owner,room,active)
+  loadCover=coverLoader()
   try{
    const result=await courtCheckInRequest(client,owner,active,room,target)
    if(!active())return
@@ -68,7 +70,7 @@ export function openTeamCourtCheckIn(client:SupabaseClient,owner:string,room:Tea
       replies=data
       const box=dialog.querySelector('[data-readiness-summary]')
       if(box)box.innerHTML=readiness(snapshot,data)
-      showCourtBackups(dialog,snapshot.lineup,data,id=>openDay(id),loadHistory,snapshot.revision,true)
+      showCourtBackups(dialog,snapshot.lineup,data,id=>openDay(id),loadCover,snapshot.revision,true)
      }).catch(()=>{/* Keep check-in available without lineup replies. */})
     }
    }
@@ -99,7 +101,7 @@ export function openTeamCourtCheckIn(client:SupabaseClient,owner:string,room:Tea
   dialog.scrollTop=0
   live=mountMatchDay(host,client,owner,room,saved,active,()=>{
    live?.dispose();live=undefined;target=undefined;void load()
-  },results?()=>{dispose();onClose();results(saved.revision)}:undefined,loadHistory,target?.cover?target.player:undefined,courtPlayer??target?.player,(player,reserve,stamp)=>{
+  },results?()=>{dispose();onClose();results(saved.revision)}:undefined,loadCover,target?.cover?target.player:undefined,courtPlayer??target?.player,(player,reserve,stamp)=>{
    if(editor||!active())return
    live?.dispose();live=undefined
    editor=openTeamNextMatch(client,owner,{...room,canScheduleMatch:true},active,()=>{
@@ -163,7 +165,7 @@ export function openTeamCourtCheckIn(client:SupabaseClient,owner:string,room:Tea
    }
   }
   bindCourtOverview(dialog)
-  if(snapshot&&!pending&&!busy)showCourtBackups(dialog,snapshot.lineup,replies,id=>openDay(id),loadHistory,snapshot.revision,true)
+  if(snapshot&&!pending&&!busy)showCourtBackups(dialog,snapshot.lineup,replies,id=>openDay(id),loadCover,snapshot.revision,true)
   const courts=dialog.querySelector<HTMLButtonElement>('[data-find-court]')
   if(courts)courts.onclick=()=>{
    const list=dialog.querySelector('.team-court-check-ins')

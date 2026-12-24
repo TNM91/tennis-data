@@ -4792,6 +4792,89 @@ for(const width of [320,390])test('court readiness finds a replacement without w
  await expectNoAvailabilityFollowupWrites(page)
 })
 
+async function setCoverLinks(page:Page){
+ await page.evaluate(()=>{
+  const fixture=Reflect.get(window,'manualScheduleFixture')
+  fixture.extraPlayers.push({id:'88888888-8888-4888-8888-888888888888',name:'Bailey',choice:'in'})
+  fixture.coverLinks=[
+   {id:crypto.randomUUID(),player:'Morgan',role:'2D',memberId:'77777777-7777-4777-8777-777777777777'},
+   {id:crypto.randomUUID(),player:'Bailey',role:'Doubles',memberId:null},
+   {id:crypto.randomUUID(),player:'Riley',role:'Doubles',memberId:'22222222-2222-4222-8222-222222222222'},
+  ]
+  Reflect.get(window,'courtCheckInFixture').enabled=true
+ })
+}
+
+for(const width of [320,390])test('captain cover uses confirmed roster positions when Casey drops out at '+width,async({page},info)=>{
+ const {open,match}=await openCaptainAssignmentFollowups(page,width,false)
+ await setCoverLinks(page)
+ await page.evaluate(fail=>{Reflect.get(window,'teamResultFixture').failReads=fail},width===320)
+ await open()
+ const reads=()=>page.evaluate(()=>Reflect.get(window,'manualScheduleFixture').coverReads)
+ expect(await reads()).toEqual({desk:0,roster:0})
+ const backups=match.locator('.court-backups').filter({hasText:'Out ·'})
+ await backups.locator('summary').click()
+ await expect(backups.locator('li').first()).toContainText('Listed for doubles')
+ await expect(backups.locator('li').first()).toContainText('Morgan')
+ await backups.getByRole('button',{name:'Review replacement'}).click()
+ const picker=match.getByRole('region',{name:'Available replacements'})
+ const options=picker.locator('[data-choose-lineup-replacement]')
+ await expect(options).toHaveCount(2)
+ await expect(options.first()).toHaveAccessibleName('Choose Morgan for Doubles 1')
+ await expect(options.first()).toHaveAccessibleDescription(/Suggested.*Listed for doubles/)
+ await expect(options.last()).not.toContainText('Listed for')
+ await expect(picker).not.toContainText('private@example.org')
+ expect(await reads()).toEqual({desk:1,roster:1})
+ expect(await match.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true)
+ await picker.locator('[data-backup-list]').screenshot({path:info.outputPath('position-'+width+'.png'),scale:'css'})
+ await options.first().click()
+ const preview=match.getByRole('region',{name:'Replacement preview'})
+ await expect(preview).toContainText('Listed for doubles')
+ await expect(preview).not.toContainText('Suggested')
+ await page.evaluate(()=>{Reflect.get(window,'manualScheduleFixture').caseyChoice='in'})
+ await preview.getByRole('button',{name:'Apply to draft'}).click()
+ await expect(match.getByRole('status')).toContainText('no longer marked Out')
+ await expect(match.locator('[data-match-lineup-player="0:1"]')).toHaveValue('10000000-0000-4000-8000-000000000002')
+ await expectNoAvailabilityFollowupWrites(page)
+})
+
+test('captain cover ranks positions on the private lineup board',async({page})=>{
+ const {open,match}=await openCaptainAssignmentFollowups(page,390,false)
+ await setCoverLinks(page)
+ await open()
+ await match.locator('[data-plan-lineup]').click()
+ await match.getByText('Open lineup board').click()
+ const board=page.getByRole('dialog',{name:'Lineup board',exact:true})
+ const cover=board.locator('[data-replace="0:1"]')
+ await cover.locator('summary').click()
+ await expect(cover.locator('[data-substitute]').first()).toContainText('Listed for doubles')
+ await expect(cover.locator('[data-substitute]').first()).toContainText('Morgan')
+ await expectNoAvailabilityFollowupWrites(page)
+})
+
+test('captain cover recommends a linked reserve in live recovery before a private request',async({page},info)=>{
+ await openCaptainAssignmentFollowups(page,390,false)
+ await setCoverLinks(page)
+ await page.evaluate(()=>{
+  Reflect.set(window,'dayData',{captain:true,draft:false,progress:[],requests:[{
+   player:'10000000-0000-4000-8000-000000000002',stamp:crypto.randomUUID(),pending:false,offered:false,name:null}],
+   reserves:[{id:'88888888-8888-4888-8888-888888888888',name:'Bailey'},{id:'77777777-7777-4777-8777-777777777777',name:'Morgan'}]})
+ })
+ const trigger=page.locator('#chat-court-check-in')
+ if(!await trigger.isVisible())await page.locator('.chat-room-options > summary').click()
+ await trigger.click()
+ await page.locator('[data-open-day]').click()
+ const day=page.locator('.team-day')
+ const plan=day.getByRole('region',{name:'Lineup recovery'})
+ await expect(plan).toContainText('Morgan')
+ await expect(plan).toContainText('Listed for doubles')
+ await plan.screenshot({path:info.outputPath('live-recovery.png'),scale:'css',animations:'disabled'})
+ await day.getByText('Find a substitute').click()
+ await expect(day.locator('.md-cover [data-day^="offer/"]').first()).toHaveText('Ask Morgan')
+ await expect(day.locator('[data-confirm] button')).toHaveCount(0)
+ await expectNoAvailabilityFollowupWrites(page)
+})
+
 for(const width of [320,390])test('court backups rank previous partners and keep choices on history failure at '+width,async({page},info)=>{
  const match=await openRankedBackups(page,width)
  const reads=()=>page.evaluate(()=>Reflect.get(window,'teamResultFixture').reads)

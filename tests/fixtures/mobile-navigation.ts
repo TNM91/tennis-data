@@ -248,6 +248,7 @@ if(new URL(location.href).searchParams.has('season-reminder'))seasonTestRows=['T
  id:crypto.randomUUID(),choice:null,counts:[2,1,0],match:{opponent,date:i?'2027-03-09':'2027-03-02',facility:'Court 3',timeZone:'America/Chicago',time:'18:00'}
 }))
 const manualScheduleFixture={enabled:new URL(location.href).searchParams.has('manual-team-schedule'),captain:true,
+ coverLinks:[] as {id:string;player:string;memberId:string|null;role:string}[],coverReads:{desk:0,roster:0},
  matchReads:{schedule:0,replies:0},holdNextMatch:false,releaseNextMatch:null as (()=>void)|null,
  revision:null as string|null,nextMatch:null as Record<string,unknown>|null,loseNextSave:true,writes:[] as string[],
  reply:null as {id:string;choice:string}|null,loseNextReply:true,replyWrites:[] as string[],
@@ -1050,15 +1051,20 @@ window.fetch=async(input,init)=>{
     }
     return Response.json({...base,roomId:chatRoomId,watch:lineupWatch})
    }
-   if(seasonPreview&&action.action==='captain_roster'&&action.change.kind==='list'){
+   const links=manualScheduleFixture.coverLinks
+   if((seasonPreview||links.length)&&action.action==='captain_roster'&&action.change.kind==='list'){
     if(!manualScheduleFixture.captain||owner!==navigationOwner)return Response.json({ok:false},{status:403})
-    return Response.json({...base,roomId:chatRoomId,roster:{contacts:[],joined:[]}})
+    manualScheduleFixture.coverReads.roster++
+    const contacts=links.map(({id,player,role})=>({id,player,role,email:'private@example.org',phone:''}))
+    return Response.json({...base,roomId:chatRoomId,roster:{contacts,joined:[]}})
    }
-   if(seasonPreview&&action.action==='season_hub'&&action.change.kind==='desk'){
+   if((seasonPreview||links.length)&&action.action==='season_hub'&&action.change.kind==='desk'){
     if(!manualScheduleFixture.captain||owner!==navigationOwner)return Response.json({ok:false},{status:403})
+    manualScheduleFixture.coverReads.desk++
+    const contacts=links.map(({id,player,memberId})=>({id,player,memberId,invited:false,hasEmail:true}))
     const members=manualLineupRoster().map(({id,name})=>({id,name}))
     const replies=seasonTestRows.flatMap(row=>members.map(m=>({matchId:row.id,memberId:m.id,choice:'in'})))
-    return Response.json({...base,roomId:chatRoomId,desk:{contacts:[],members,replies,rows:seasonTestRows}})
+    return Response.json({...base,roomId:chatRoomId,desk:{contacts,members,replies,rows:seasonTestRows}})
    }
    if(seasonPreview&&action.action==='team_season'){
     const change=action.change

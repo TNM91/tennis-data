@@ -2,7 +2,7 @@ import {courtArrivalLabels,type CourtCheckIn,type CourtCheckInChange,type CourtC
 import type {SavedTeamLineup} from '../../lib/team-match-lineup-contract'
 import type {TeamMatchReplies} from '../../lib/team-match-replies-contract'
 import {availableLineupReserves} from './team-lineup-publication'
-import type {TeamResults} from '../../lib/team-results-contract'
+import type {LoadCover} from './captain-cover'
 import {backupComparison} from './team-day-insights'
 import {html} from './html'
 import './team-court-check-in.css'
@@ -47,7 +47,7 @@ export function bindCourtOverview(host:HTMLElement){
 }
 
 export function showCourtBackups(host:HTMLElement,lineup:SavedTeamLineup,replies:TeamMatchReplies|null|undefined,
- open:(player:string,button:HTMLButtonElement)=>void,loadHistory:()=>Promise<TeamResults>,fixtureId:string,live=false){
+ open:(player:string,button:HTMLButtonElement)=>void,loadCover:LoadCover,fixtureId:string,live=false){
  const board=host.querySelector('.team-court-check-ins')
  if(!board||!replies?.lineupRoster||replies.sharedLineup?.version!==lineup.version)return
  const backups=availableLineupReserves([...lineup.courts,...(replies.savedLineup?.courts??[])],replies.lineupRoster)
@@ -73,11 +73,12 @@ export function showCourtBackups(host:HTMLElement,lineup:SavedTeamLineup,replies
     loaded=true
     note.textContent='Checking team results…'
     try{
-     const history=await loadHistory()
+     const {history,positions}=await loadCover()
+     loaded=!!history
      if(!panel.isConnected)return
-     const comparison=backupComparison(history,court.players,backups,[...out,id],fixtureId,lineup.names)
+     const comparison=backupComparison(history,court.players,backups,[...out,id],fixtureId,lineup.names,positions)
      note.textContent=comparison.caption
-     list.innerHTML=comparison.rows.map(p=>`<li>${html(p.name)}${p.record}</li>`).join('')
+     list.innerHTML=comparison.rows.map(p=>`<li>${html(p.name)}${p.label}${p.record}</li>`).join('')
     }catch{
      loaded=false
      note.textContent='Team results unavailable.'

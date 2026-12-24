@@ -7198,7 +7198,18 @@ body .team-match-planning-sheet .season-desk :is([data-short-only][aria-pressed=
 .league-team-dialog .season-scenario :is(label,select,button,strong){display:block;max-width:100%;margin:10px 0;white-space:normal}
 .league-team-dialog .season-scenario :is(select,button){width:100%;min-height:46px}
 .league-team-dialog .season-scenario p:empty{display:none}
-.team-match-planning-sheet :is(.backup-record,.court-backups) small.pair-edge{display:block;color:var(--premium-lime);font-weight:700}
+.team-match-planning-sheet :is(.backup-record,.court-backups) small.pair-edge{
+ display:block;color:var(--premium-lime);font-size:.75rem;line-height:1.45;font-weight:750;letter-spacing:.015em;
+}
+.team-match-planning-sheet .team-lineup-replacement [data-backup-list] button.secondary:has(.pair-edge){
+ padding-inline:12px;background:linear-gradient(110deg,#17385e,#0e2542 70%,#102b48);
+ box-shadow:inset 2px 0 var(--premium-lime),inset 0 1px #95dfff29;
+}
+.team-match-planning-sheet .court-backups li:has(.pair-edge) small:not(.pair-edge){color:var(--premium-copy)}
+.team-match-planning-sheet .backup-record{display:grid;gap:3px}
+@media(forced-colors:active){
+ .team-match-planning-sheet .team-lineup-replacement [data-backup-list] button.secondary:has(.pair-edge){background:ButtonFace;border:1px solid ButtonText}
+}
 .tournament-entry-dialog .title-finish{
  padding:15px;margin:12px 0;border:1px solid #426994;border-radius:18px;
  background:linear-gradient(120deg,#123564,#0a1e38);overflow-wrap:anywhere

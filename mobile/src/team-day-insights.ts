@@ -1,6 +1,7 @@
 import {eventCalendarStart,formatCalendarDay} from '../../lib/calendar-date'
 import type {CourtCheckInSnapshot} from '../../lib/native-team-court-check-in'
 import type {TeamResults} from '../../lib/team-results-contract'
+import type {Position} from './season-prep'
 import {readTeamCourtScore} from '../../lib/team-results-contract'
 import type {TeamMatchReplies} from '../../lib/team-match-replies-contract'
 import {html} from './html'
@@ -104,8 +105,11 @@ export function recordInsights(data:TeamResults,owner:string){
  ${partners.size?`<details><summary>Doubles history · by listed pair</summary>${[...partners.values()].map(p=>`<p>${html(p.name)} · ${p.w}W · ${p.l}L</p>`).join('')}</details>`:''}</section>`
 }
 
-export function coverOptions(history:TeamResults|undefined,ids:string[],reserves:{id:string;name:string}[],out:string[],fixtureId?:string){
- const partner=ids.length===2?ids.find(id=>!out.includes(id)):undefined
+export type CoverPositions=ReadonlyMap<string,Position>
+type CoverRecord={id:string;name:string;format:number;together:number;wins:number;pairWins:number;partner?:string;position?:Position}
+export function coverOptions(history:TeamResults|undefined,ids:string[],reserves:{id:string;name:string}[],out:string[],fixtureId?:string,positions?:CoverPositions):CoverRecord[]{
+ const partner=ids.length===2?ids.find(id=>id&&!out.includes(id)):undefined
+ const court=ids.length===2?'doubles':'singles'
  return reserves.map(member=>{
   let together=0,format=0,wins=0,pairWins=0
   for(const entry of history?.entries??[]){
@@ -122,33 +126,41 @@ export function coverOptions(history:TeamResults|undefined,ids:string[],reserves
     }
    })
   }
-  return {...member,format,together,wins,pairWins,partner}
- }).sort((a,b)=>b.together-a.together||b.format-a.format)
+  const position:Position|undefined=positions?.get(member.id)===court?court:undefined
+  return {...member,format,together,wins,pairWins,partner,position}
+ }).sort(compareCover)
 }
 
-export function coverRecord(option:ReturnType<typeof coverOptions>[number],names:Record<string,string>,doubles:boolean){
- const {format,together,wins,pairWins,partner}=option
- if(!format)return ''
+export function coverRecord(option:CoverRecord,names:Record<string,string>,doubles:boolean){
+ const {format,together,wins,pairWins,partner,position}=option
  const pair=together&&partner?`With ${names[partner]||'partner'} · ${pairWins}W ${together-pairWins}L`:''
- return [pair,`${doubles?'Doubles':'Singles'} · ${wins}W ${format-wins}L`].filter(Boolean).map(line=>`<small>${html(line)}</small>`).join('')
+ const record=format?`${doubles?'Doubles':'Singles'} · ${wins}W ${format-wins}L`:''
+ return [position?'Listed for '+position:'',pair,record].filter(Boolean).map(line=>`<small>${html(line)}</small>`).join('')
 }
 
-type CoverRecord=ReturnType<typeof coverOptions>[number]
+export function compareFit(a:CoverRecord,b:CoverRecord){
+ return b.pairWins-a.pairWins||Number(!!b.position)-Number(!!a.position)
+}
 export function compareCover(a:CoverRecord,b:CoverRecord){
- return b.pairWins-a.pairWins||b.wins-a.wins||
+ return compareFit(a,b)||b.wins-a.wins||
   (a.together-a.pairWins)-(b.together-b.pairWins)||a.format-b.format
 }
 
 export function backupComparison(history:TeamResults|undefined,players:string[],candidates:{id:string;name:string}[],
- unavailable:string[],fixtureId:string|undefined,names:Record<string,string>){
- const options=coverOptions(history,players,candidates,unavailable,fixtureId).sort(compareCover)
+ unavailable:string[],fixtureId:string|undefined,names:Record<string,string>,positions?:CoverPositions){
+ const options=coverOptions(history,players,candidates,unavailable,fixtureId,positions)
  const doubles=players.length===2,hasResults=options.some(p=>p.format)
+ const hasPosition=options.some(p=>p.position)
  const empty=hasResults?`<small>No ${history?.more?'recent ':''}${doubles?'doubles':'singles'} results${history?.more?'':' yet'}</small>`:''
  return {
-  caption:hasResults?(history?.more?'Marked In · Recent results':'Marked In · Team results'):'No matching court results yet.',
+  caption:!history?'Team results unavailable.':hasResults?(history.more?'Marked In · Recent results':'Marked In · Team results'):
+   hasPosition?'Marked In · Roster positions':'No matching court results yet.',
   rows:options.map((p,index)=>{
-   const highlight=index===0&&p.pairWins>0&&p.pairWins>(options[1]?.pairWins??0)
-   return {...p,record:(highlight?'<small class="pair-edge">Won together</small>':'')+(coverRecord(p,names,doubles)||empty)}
+   // Never imply that an alphabetical tie or simply having fewer losses is a recommendation.
+   const second=options[1]
+   const suggested=index===0&&!!(p.pairWins||p.position||p.wins)&&(!second||compareFit(p,second)<0||p.wins>second.wins)
+   const label=suggested?`<small class="pair-edge">Suggested${p.pairWins?' · Won together':''}</small>`:''
+   return {...p,label,record:coverRecord(p,names,doubles)||(history?empty:'')}
   }),
  }
 }

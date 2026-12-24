@@ -1,7 +1,7 @@
 import {Haptics,NotificationType} from '@capacitor/haptics'
-import type {TeamResults} from '../../lib/team-results-contract'
-import {compareCover,coverOptions,coverRecord} from './team-day-insights'
-import {recoveryPlan,recoveryHtml} from './lineup-recovery'
+import type {CoverDetails,LoadCover} from './captain-cover'
+import {coverOptions,coverRecord} from './team-day-insights'
+import {dayBench,recoveryPlan,recoveryHtml} from './lineup-recovery'
 import {CapacitorHttp} from '@capacitor/core'
 import type {SupabaseClient} from '@supabase/supabase-js'
 import type {CourtCheckInSnapshot} from '../../lib/native-team-court-check-in'
@@ -35,9 +35,9 @@ export async function requestMatchDay(client:SupabaseClient,owner:string,room:Te
 }
 
 export function mountMatchDay(host:HTMLElement,client:SupabaseClient,owner:string,room:TeamMatchRoom,snap:CourtCheckInSnapshot,
- current:()=>boolean,back:()=>void,results:(()=>void)|undefined,loadHistory:()=>Promise<TeamResults>,target?:string,courtPlayer=target,review?:(player:string,reserve:string,stamp:string)=>void){
+ current:()=>boolean,back:()=>void,results:(()=>void)|undefined,loadCover:LoadCover,target?:string,courtPlayer=target,review?:(player:string,reserve:string,stamp:string)=>void){
  const {lineup,match}=snap,labels=courtLabels(lineup.courts)
- let history:TeamResults|undefined,triedHistory=false
+ let details:CoverDetails|undefined
  let day:MatchDay|undefined,busy=false,closed=false,notice='',timer=0,budget=10
  const active=()=>!closed&&current()&&host.isConnected
  const dispose=()=>{closed=true;clearTimeout(timer)}
@@ -79,10 +79,8 @@ export function mountMatchDay(host:HTMLElement,client:SupabaseClient,owner:strin
    }else{
     if(quiet&&host.querySelector('details[open], [data-confirm] button')){schedule();return}
     const unchanged=quiet&&JSON.stringify(day)===JSON.stringify(result.day)
-    if(result.day.captain&&result.day.reserves.length&&!triedHistory){
-     triedHistory=true
-     try{history=await loadHistory()}
-     catch{/* Keep eligible reserves available without history. */}
+    if(!details&&result.day.requests.some(r=>!r.pending&&!r.offered)&&dayBench(result.day,lineup.courts).length){
+     details=await loadCover()
      if(!active())return
      if(quiet&&host.querySelector('details[open], [data-confirm] button')){schedule();return}
     }
@@ -119,6 +117,7 @@ export function mountMatchDay(host:HTMLElement,client:SupabaseClient,owner:strin
   if(!day)return
   const {won,lost,remaining}=dayTotals(day,labels.length)
   const cap=day.captain
+  const bench=dayBench(day,lineup.courts)
   const clinch=won>lost+remaining?'Match clinched':lost>won+remaining?'Opponent clinched':''
   const live=day.progress.filter(p=>p.phase==='playing').length
   const rows=lineup.courts.map(({players},i)=>{
@@ -146,7 +145,7 @@ export function mountMatchDay(host:HTMLElement,client:SupabaseClient,owner:strin
      ${r.offered?btn('accept/'+n+'/'+player,'Accept & join lineup',true)+btn('decline/'+n+'/'+player,'Decline'):''}
      ${cap?(r.pending?`<p>Waiting for ${html(r.name??'a teammate')}</p>${btn('cancel/'+n+'/'+player,'Cancel request')}`:
        day!.draft?'<p>Resolve the private lineup draft before requesting cover.</p>':
-       day!.reserves.length?`<details><summary>Find a substitute</summary><p>Available · Not assigned. Check level and league eligibility before sending.</p>${coverOptions(history,players,day!.reserves,requests.map(x=>x.player),snap.revision).sort(compareCover).map(m=>btn('offer/'+n+'/'+player+'/'+m.id,'Ask '+m.name)+coverRecord(m,lineup.names,players.length===2)).join('')}</details>`:
+       bench.length?`<details><summary>Find a substitute</summary><p>Available · Not assigned. Check level and league eligibility before sending.</p>${coverOptions(details?.history,players,bench,requests.map(x=>x.player),snap.revision,details?.positions).map(m=>btn('offer/'+n+'/'+player+'/'+m.id,'Ask '+m.name)+coverRecord(m,lineup.names,players.length===2)).join('')}</details>`:
        '<p>No unassigned teammates marked In can receive requests.</p>'):''}
      ${player===owner?btn('return/'+n+'/'+player,'I can play again'):''}</div>`
    }).join('')
@@ -168,7 +167,7 @@ export function mountMatchDay(host:HTMLElement,client:SupabaseClient,owner:strin
    <div aria-hidden="true">${lineup.courts.map((_,i)=>{const p=day!.progress.find(x=>x.court===i+1);return `<i class="${p?.won===true?'win':p?.won===false?'loss':p?.phase==='playing'?'live':''}"></i>`}).join('')}</div>
    </section><small>${budget?'Updated':'Tap Refresh · Last update'} <time>${html(new Date().toLocaleTimeString([],{hour:'numeric',minute:'2-digit'}))}</time></small>
    ${cap&&day.draft?'<p>Resolve your private lineup draft before posting.</p>':''}
-   ${recoveryHtml(recoveryPlan(day,lineup.courts,history,snap.revision),labels,lineup.names)}
+   ${recoveryHtml(recoveryPlan(day,lineup.courts,details?.history,snap.revision,details?.positions),labels,lineup.names)}
    ${cap&&!remaining&&!day.draft?btn('post','Review team result',true):''}${rows.map(r=>r.markup).join('')}`)
  }
  host.onsubmit=e=>{
@@ -222,7 +221,7 @@ export function mountMatchDay(host:HTMLElement,client:SupabaseClient,owner:strin
   if(r&&(kind==='offer'||kind==='cancel'||kind==='accept'||kind==='decline')){
    const action:DayAction={kind,court,expected:r.stamp,player,reserve}
    if(kind==='offer'){
-    const candidate=day.reserves.find(x=>x.id===reserve)
+    const candidate=dayBench(day,lineup.courts).find(x=>x.id===reserve)
     if(!day.captain||day.draft||r.pending||!candidate||!lineup.courts[court-1]?.players.includes(player))return
     ask('Send private request',label+' · '+candidate.name+' for '+lineup.names[player]+'. Check eligibility first. If '+candidate.name+' accepts, the lineup updates automatically.',action)
    }

@@ -1,4 +1,5 @@
 import {substituteOptions,substituteList} from './lineup-substitutes'
+import type {CoverDetails} from './captain-cover'
 import {comparePlans} from './lineup-comparison'
 import {maxTeamLineupCourts,type MatchLineupCourt} from '../../lib/team-match-lineup-contract'
 import {teamReplyLabels,type TeamLineupPlayer} from '../../lib/team-match-replies-contract'
@@ -11,7 +12,7 @@ import type {PracticePair} from '../../lib/practice-season'
 import './lineup-board.css'
 
 export function openLineupBoard(parent:HTMLDialogElement,initial:MatchLineupCourt[],roster:TeamLineupPlayer[],
- load:()=>Promise<TeamResults>,apply:(next:MatchLineupCourt[])=>void,plans:MatchLineupCourt[][]=[],loadPractice?:()=>Promise<PracticePair[]>,fixtureId?:string){
+ load:(needsCover:boolean)=>Promise<CoverDetails>,apply:(next:MatchLineupCourt[])=>void,plans:MatchLineupCourt[][]=[],loadPractice?:()=>Promise<PracticePair[]>,fixtureId?:string){
  const board=document.createElement('dialog')
  board.className='lineup-board'
  board.setAttribute('aria-label','Lineup board')
@@ -98,9 +99,10 @@ export function openLineupBoard(parent:HTMLDialogElement,initial:MatchLineupCour
   }
  }
  let history:TeamResults|undefined
+ let positions:CoverDetails['positions']
  function reserves(key:string){
   const [court,slot]=key.split(':').map(Number)
-  return substituteOptions(courts,roster,court,slot,history,stats?.starts,showPractice?practice:undefined)
+  return substituteOptions(courts,roster,court,slot,history,stats?.starts,showPractice?practice:undefined,positions)
  }
  function paintReserves(){
   body.querySelectorAll<HTMLDetailsElement>('details[data-replace][open]').forEach(el=>{
@@ -134,8 +136,12 @@ export function openLineupBoard(parent:HTMLDialogElement,initial:MatchLineupCour
  async function check(){
   failed=false;recommendations()
   try{
-   const results=await load()
+   const needsCover=courts.some(c=>c.players.some(id=>id&&(state(id)==='removed'||state(id)==='out')))
+   const details=await load(needsCover)
    if(!board.isConnected)return
+   positions=details.positions
+   const results=details.history
+   if(!results)throw Error()
    history=fixtureId?{...results,entries:results.entries.filter(e=>e.fixtureId!==fixtureId)}:results
    stats=seasonStats(history);partial=results.more
   }catch{failed=true}

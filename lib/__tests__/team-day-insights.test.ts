@@ -1,5 +1,5 @@
 import {expect,it} from 'vitest'
-import {coverOptions,coverRecord,kickoff,recordInsights,readiness} from '../../mobile/src/team-day-insights'
+import {backupComparison,coverOptions,coverRecord,kickoff,recordInsights,readiness} from '../../mobile/src/team-day-insights'
 import type {TeamResults} from '../team-results-contract'
 import {recoveryPlan,recoveryHtml} from '../../mobile/src/lineup-recovery'
 import type {MatchDay} from '../team-match-day'
@@ -21,6 +21,31 @@ it('prioritizes a winning pair and never suggests the same reserve on two courts
  expect(recoveryPlan(day,courts,results).map(p=>p.pick?.id)).toEqual(['a'])
  day.progress=[{court:2,phase:'playing',stamp:'x',won:null,score:null}]
  expect(recoveryPlan(day,courts,results)).toEqual([])
+})
+
+it('puts a winning partner first, then uses the listed position without treating a tie as a recommendation',()=>{
+ const choices=members.slice(0,2)
+ const positions=new Map([['a','doubles'],['b','singles']] as const)
+ const compare=(history?:TeamResults,fixture?:string,out=['out'])=>
+  backupComparison(history,['c','out'],choices,out,fixture,{c:'Chris'},positions).rows
+ expect(compare(results)[0]).toMatchObject({id:'b',label:expect.stringContaining('Won together')})
+ expect(compare(results,'f')[0]).toMatchObject({id:'a',record:'<small>Listed for doubles</small>'})
+ expect(compare(undefined)[0].label).toContain('Suggested')
+ expect(compare(results,undefined,['c','out']).every(p=>!p.partner&&!p.pairWins)).toBe(true)
+ const singles=backupComparison(results,['out'],choices,['out'],undefined,{},positions)
+ expect(singles.rows[0]).toMatchObject({id:'b',position:'singles',format:0})
+ const tied=backupComparison(undefined,['out'],choices,['out'],undefined,{},new Map([['a','singles'],['b','singles']]))
+ expect(tied.rows.every(p=>!p.label)).toBe(true)
+ expect(backupComparison(undefined,['out'],choices,['out'],undefined,{}).rows.every(p=>!p.label)).toBe(true)
+})
+it('preserves a doubles specialist for the right court and skips active invitations',()=>{
+ const courts=[{players:['out']},{players:['c','out2']}]
+ const day:MatchDay={captain:true,draft:false,reserves:members,progress:[],
+  requests:['out','out2'].map(player=>({player,stamp:player,offered:false,name:null,pending:false}))}
+ const positions=new Map([['a','doubles'],['b','singles']] as const)
+ expect(recoveryPlan(day,courts,undefined,undefined,positions).map(r=>r.pick?.id)).toEqual(['b','a'])
+ day.invitations=[{player:'out',reserve:'a',stamp:'x',state:'available',name:'Alex',mine:false}]
+ expect(recoveryPlan(day,courts,undefined,undefined,positions).map(r=>r.pick?.id)).toEqual(['b',undefined])
 })
 
 it('uses the club clock, and avoids a countdown for unscheduled matches',()=>{

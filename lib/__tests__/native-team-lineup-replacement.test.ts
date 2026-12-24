@@ -23,6 +23,15 @@ describe('captain court replacements',()=>{
   expect(preview).toContain('Apply to draft')
   expect(plan[1].players).toEqual([''])
  })
+ it('holds back players still on the published lineup until the private plan is shared',()=>{
+  const plan=courts()
+  plan[1].players[0]=''
+  const target=lineupReplacementTarget(plan,0,1)!
+  expect(lineupReplacementContext(plan,roster(),target)?.candidates.map(p=>p.id)).toContain('riley')
+  target.cover={version:'published',assigned:new Set(['alex','casey','riley']),withdrawn:true}
+  expect(lineupReplacementContext(plan,roster(),target)?.candidates.map(p=>p.id)).toEqual(['morgan'])
+  expect(()=>replaceLineupPlayer(plan,roster(),target,'riley')).toThrow('already assigned')
+ })
  it('keeps a stale or already assigned candidate out of the confirmation step',()=>{
   const target=lineupReplacementTarget(courts(),0,1)!
   for(const preview of ['alex','missing','maybe','waiting']){
