@@ -170,6 +170,56 @@ it('imports both lists atomically and moves a fixture without losing replies or 
   }finally{await db.exec('rollback')}
 })
 
+it('confirms unique roster links, saves availability atomically and revokes private calendars',async()=>{
+ await db.exec(readFileSync('supabase/migrations/20261223000200_team_season_hub.sql','utf8'))
+ await db.exec('begin')
+ try{
+  const hub=async(change:unknown,user=captain)=>(await db.query<{result:unknown}>(
+   "select team_season_hub($1,$2,'Aces','City','4.0',$3) result",[user,room,JSON.stringify(change)])).rows[0].result
+  const feed=async(hash:string)=>(await db.query<{result:unknown}>('select read_team_season_feed($1) result',[hash])).rows[0].result
+  const contactId=id(810),other=id(811)
+  for(const key of [contactId,other])await db.query(
+   "insert into private.captain_roster values ($1,$2,$3,$4,'','private@example.'||$4,'')",[key,room,captain,key])
+  expect(await hub({kind:'desk'},awaiting)).toBe(403)
+  expect(await hub({kind:'feed'},removed)).toBe(403)
+  expect(JSON.stringify(await hub({kind:'desk'}))).not.toContain('private@example')
+  expect(await hub({kind:'invite-status',contactId,invited:true})).toMatchObject({contacts:expect.arrayContaining([expect.objectContaining({id:contactId,invited:true})])})
+  const connect={kind:'connect',contactId,memberId:awaiting}
+  expect(await hub({...connect,memberId:removed})).toBe(409)
+  expect(await hub(connect)).toMatchObject({contacts:expect.arrayContaining([expect.objectContaining({memberId:awaiting})])})
+  expect(await hub({...connect,contactId:other})).toBe(409)
+  expect(await hub({...connect,kind:'disconnect',memberId:replied})).toBe(409)
+  expect(await hub({...connect,kind:'disconnect'})).toMatchObject({contacts:expect.arrayContaining([expect.objectContaining({id:contactId,memberId:null})])})
+  const answers=[1,2].map(n=>({id:id(820+n),choice:'in',previous:null,
+   expected:{date:'2099-09-0'+n,time:'19:00',timeZone:'America/Chicago',opponent:'Lions',facility:'West'}}))
+  for(const a of answers)await db.query('insert into team_season_dates(id,room_id,match_date,fixture) values ($1,$2,$3,$4)',
+   [a.id,room,a.expected.date,JSON.stringify(a.expected)])
+  expect(await hub({kind:'answers',answers:[answers[0],{...answers[1],previous:'out'}]},awaiting)).toBe(409)
+  expect(await hub({kind:'desk'})).toMatchObject({replies:[]})
+  expect(await hub({kind:'answers',answers},awaiting)).toEqual({saved:2})
+  expect(await hub({kind:'answers',answers},awaiting)).toBe(409)
+  const hash='a'.repeat(64)
+  const {stamp}=await hub({kind:'rotate',stamp:null,hash},awaiting) as {stamp:string}
+  expect(await feed(hash)).toMatchObject({team:'Aces',fixtures:expect.arrayContaining([expect.objectContaining({id:answers[0].id})])})
+  expect(JSON.stringify(await feed(hash))).not.toContain(awaiting)
+  const [first,second]=answers
+  const moved={...first.expected,date:'2099-09-04',time:'15:00',facility:'East Court 2'}
+  await db.query("select captain_season_setup($1,$2,'Aces','City','4.0',$3,'{}')",[captain,room,JSON.stringify({
+   confirmed:true,notify:false,players:[],fixtures:[{id:first.id,match:moved,expected:first.expected}]
+  })])
+  expect(await feed(hash)).toMatchObject({fixtures:expect.arrayContaining([expect.objectContaining({id:first.id,match:moved})])})
+  expect(await hub({kind:'answers',answers:[{...first,previous:'in',choice:'maybe'}]},awaiting)).toBe(409)
+  await db.query("select team_season_action($1,$2,'Aces','City','4.0',true,$3)",[captain,room,JSON.stringify({kind:'cancel',id:second.id})])
+  expect(JSON.stringify(await feed(hash))).not.toContain(second.id)
+  expect(await hub({kind:'revoke',stamp},captain)).toBe(409)
+  expect(await hub({kind:'revoke',stamp},awaiting)).toEqual({stamp:null})
+  expect(await feed(hash)).toBeNull()
+  await hub({kind:'rotate',stamp:null,hash},awaiting)
+  await db.query('insert into team_room_member_removals values ($1,$2)',[room,awaiting])
+  expect(await feed(hash)).toBeNull()
+ }finally{await db.exec('rollback')}
+})
+
 it('privately reminds only outstanding season players and hides the alert after a reply',async()=>{
  if(!(await db.query("select 1 where to_regclass('public.team_season_dates') is not null")).rows.length)
   await db.exec(readFileSync('supabase/migrations/20261221000100_team_season_schedule.sql','utf8'))
