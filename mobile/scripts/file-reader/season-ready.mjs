@@ -1,4 +1,6 @@
-const plural=(n,label)=>n+' '+label+(n===1?'':'s')
+import {openKickoff} from './season-kickoff.mjs'
+
+const plural=(n,label)=>n+' '+label+(n===1?'':label.endsWith('match')?'es':'s')
 const day=new Intl.DateTimeFormat('en-US',{month:'short',day:'numeric',weekday:'short',timeZone:'UTC'})
 const matchLabel=({row:{match}})=>[day.format(new Date(match.date+'T12:00Z')),match.opponent,
   match.side==='home'?'Home':match.side==='away'?'Away':''].filter(Boolean).join(' · ')
@@ -15,7 +17,7 @@ export async function openReadiness(ui,reviewIds=[],receipt){
   const {team,$,show,esc,opt,exit,run,report}=ui
   const api=team.setup
   ui.release?.()
-  let state,target,fromAlerts
+  let state,target,fromAlerts,kickoff=false
   const success=receipt?'Import saved':'Captain tools'
   let notice=receipt?.notified?plural(receipt.notified,'in-app update')+' sent':''
   const load=async()=>{
@@ -53,15 +55,24 @@ export async function openReadiness(ui,reviewIds=[],receipt){
       <summary><span class="ready-symbol" aria-hidden="true">${api.icons[icon]}</span>
         <span><strong>${title}</strong><span>${esc(summary)}</span></span></summary>
       <div class="ready-content">${content}</div></details>`
-    const roster=section('players','teams','Player connections',
-      !contactCount?'No imported players':missing.length?plural(missing.length,'player')+' to connect':'All players connected',
-      contactCount>0&&!missing.length,missing.length?`
+    if(kickoff&&!pick)pick=groups.unsent[0]?.id||''
+    const players=missing.length?`
       <p>${groups.unsent.length} not invited · ${groups.invited.length} invited</p>
       <label>Roster player<select id="invite-player">${opt('','Choose a player',pick)+missing.map(p=>opt(p.id,p.player+(p.invited?' · Invited':''),pick)).join('')}</select></label>
       <div id="connection"></div>
       ${api.canInvite?`<div class="buttons"><button id="share-invite" disabled>Share link</button><button id="mail-invite" hidden>Draft email</button></div>
       <button id="track-invite" hidden>Mark invited</button><p id="invite-help">Mark invited only after sending a link.</p>`:''}`:
-      `<p>${contactCount?'All imported players are connected to team members.':'Choose a roster file to match players with teammates.'}</p>`)
+      `<p>${contactCount?'All imported players are connected to team members.':'Choose a roster file to match players with teammates.'}</p>`
+    if(kickoff){
+      openKickoff(ui,{dates,players,notice,matchLabel,plural,needsInvites:missing.length>0,
+        bind:()=>{if(missing.length)wirePlayers(missing,groups)},
+        back:()=>{kickoff=false;return run(load)}})
+      notice=''
+      return
+    }
+    const roster=section('players','teams','Player connections',
+      !contactCount?'No imported players':missing.length?plural(missing.length,'player')+' to connect':'All players connected',
+      contactCount>0&&!missing.length,players)
     const courts=section('courts','explore','Courts & venues',
       venues.length?plural(venues.length,'date')+' to check':dates.length?'All dates have a venue':'No dates yet',
       dates.length>0&&!venues.length,venues.length?`<label>Match<select id="venue-date">${pickDate(venues)}</select></label><div id="venue-edit"></div>`:
@@ -83,6 +94,7 @@ export async function openReadiness(ui,reviewIds=[],receipt){
         <small>${success}</small><h2>Season readiness</h2>
         <p>${plural(memberCount,'team member')} · ${plural(dates.length,'upcoming date')}</p>
         ${notice?`<p role="status" class="ready-result">${esc(notice)}</p>`:''}
+        ${missing.length||dates.length?'<button class="primary" id="start-kickoff">Start season kickoff <span aria-hidden="true">›</span></button>':''}
       </div>
       ${review.length?`<article class="season-card"><h3>Check saved dates</h3>
         <p>Still scheduled. Review replies before cancelling.</p>
@@ -91,10 +103,11 @@ export async function openReadiness(ui,reviewIds=[],receipt){
       <div class="checklist">${roster}${courts}${replies}${lineup}</div>
       <div class="buttons"><button id="refresh-ready">Refresh</button>
         ${dates.length?'<button id="export-season">Export calendar (.ics)</button>':''}
-        <button class="primary" id="done">Back to team</button></div>
+        <button id="done">Back to team</button></div>
     </section>`)
     notice=''
     $('#done').onclick=()=>exit()
+    if($('#start-kickoff'))$('#start-kickoff').onclick=()=>{kickoff=true;render()}
     $('#refresh-ready').onclick=()=>run(load)
     if(dates.length)$('#export-season').onclick=()=>perform(()=>api.calendar(),'Couldn’t export the calendar. Check the schedule and try again.')
     for(const button of $('.season').querySelectorAll('[data-review-date]')){
@@ -143,7 +156,8 @@ export async function openReadiness(ui,reviewIds=[],receipt){
       const person=selected()
       if(!person)return
       state=await api.markInvited(person.id,!person.invited)
-      render('players',person.id)
+      if(kickoff)notice=person.player+(person.invited?' moved back to your invite list.':' marked invited.')
+      render('players',kickoff&&!person.invited?'':person.id)
     },'Couldn’t update this player. Refresh the roster.')
     for(const mode of ['share','email'])$(mode==='share'?'#share-invite':'#mail-invite').onclick=()=>
       perform(()=>api.invite(player.value,mode),'Couldn’t prepare an invitation. Check the roster and team access.')

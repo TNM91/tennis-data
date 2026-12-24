@@ -8,6 +8,12 @@ The standalone planner and the signed-in captain tool share one spreadsheet read
 
 Location edits keep the original match and its replies. You can choose to notify teammates who replied. **Review recipients** opens a private reminder preview for teammates who have yet to respond. Nothing is sent when you open the checklist.
 
+From **Season readiness**, tap **Start season kickoff**. You can move between the three steps in any order.
+
+1. **Invite** shows uninvited contacts first. Connect existing teammates, or share a link or draft an email for one player. Mark them invited after sending.
+2. **Replies** lets you pick up to three dates and check the eligible recipients for each. A teammate missing replies for two matches can receive two private reminders in Updates. Review the totals and tap **Send** to confirm. Each date uses its one season reminder. Players who reply before delivery are skipped. If the connection drops, **Retry remaining reminders** keeps the original request IDs and skips confirmed deliveries.
+3. **Calendar** previews upcoming dates and flags missing locations. Share the .ics file for a snapshot without roster contacts or replies. Teammates can use **Team season → Sync calendar** for updates.
+
 For a revised schedule, use **Choose season files** and select the updated file. Map the match status column if the file has one. Tap **Changes** to focus on new or changed rows. Check the opponent, date, local time, side and venue before approving a move. A move keeps the match’s replies. **Add as rematch** creates a separate date. Manage the active match through **Next match**.
 
 Rows marked cancelled, postponed or bye are excluded from publishing. If two rows disagree on the status of the same match, check the source and skip the incorrect row. A missing date stays scheduled. After you finish, select a flagged date to check its replies in **Team season**. Cancelling a date there requires separate confirmation.

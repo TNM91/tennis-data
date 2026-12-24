@@ -81,6 +81,26 @@
 .ready-content p:first-child{margin-top:0}
 .ready-content b{color:white}
 .readiness #done{flex-basis:100%}
+.readiness #start-kickoff{width:100%;font-size:16px;justify-content:space-between;padding-inline:16px}
+.readiness #start-kickoff span{font-size:21px;line-height:1}
+.kick-heading{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.kick-heading small{margin:0}
+.kickoff h2{outline:none;font-size:clamp(24px,6vw,32px);line-height:1.15}
+.kickoff .kick-action,.kick-actions button{width:100%;margin-top:14px}
+.kick-invites label,.kick-invites #connection button{width:100%;margin-top:12px}
+.kick-invites .buttons button{font-size:15px;flex:1 1 110px}
+.kickoff .kick-good{color:var(--lime);font-weight:630}
+.kick-dates{display:grid;gap:9px;margin-top:14px;grid-template-columns:minmax(0,1fr)}
+.kick-date{display:flex;align-items:center;gap:13px;padding:14px;border:1px solid var(--stroke);border-radius:16px;background:linear-gradient(125deg,#102c50,#0a1c36)}
+.kick-date:has(input:checked){background:linear-gradient(125deg,#1b4269,#10274a);border-color:#9bcd70}
+.kick-date:has(input:disabled){opacity:.68}
+.kick-date strong,.kick-review strong{font-size:16px;line-height:1.35;display:block;color:#f4f9ff}
+.kick-date span span{display:block;margin-top:3px;font-weight:500;color:#c1d7f2;font-variant-numeric:tabular-nums}
+.kick-actions{position:sticky;bottom:0;padding:10px 0 max(12px,env(safe-area-inset-bottom));background:linear-gradient(transparent,#061327 30%)}
+.kick-review{margin-top:12px;border-top:1px solid var(--stroke);padding-top:12px}
+.kick-review p{margin-top:3px}
+.kickoff details summary{padding:15px 0 4px;min-height:46px;color:#a9d9ff}
+.kickoff .hint{margin:12px 4px;color:var(--low)}
 .season .candidate,.season-card .options{border-top:1px solid var(--stroke);padding-top:12px;margin-top:12px}
 .season-card label,.season-card>button,.season-board button,.season-card .options button{margin-top:10px}
 .season-card>button,.season-card .options button{width:100%}

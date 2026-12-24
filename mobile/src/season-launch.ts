@@ -7,6 +7,8 @@ import {rosterKey} from '../../lib/captain-roster-contract'
 import {captainInvitesRequest,shareCaptainInvite} from './captain-invite-data'
 import {exportCoachFile} from './native-coach-files'
 import {openTeamMatchReminder} from './team-match-reminder-view'
+import {matchReminderData} from './team-match-reminder-data'
+import {checkKickoffDates,kickoffLimit,reviewKickoff} from './season-kickoff'
 import {teamNextMatchRequest,type TeamMatchRoom} from './team-room-data'
 import {hubRequest,rosterRequest,seasonRequest,setupRequest,watchRequest} from './shared-season'
 import {seasonTarget} from './season-outlook'
@@ -36,6 +38,9 @@ export function seasonLaunch(client:SupabaseClient,owner:string,active:()=>boole
  return {
   courts:suggestCourts,plan,canInvite:!!room.canInviteTeammates,
   maxPlayers:maxTeamLineupCourts*2,icons:websiteUi.icons,
+  kickoffLimit,
+  reviewKickoff:(dates:ReturnType<typeof seasonReadiness>['dates'])=>reviewKickoff(dates,list,
+   id=>matchReminderData(client,owner,room,id,active,undefined,true),active),
   async readiness(){
    const {desk}=await hubRequest(client,owner,active,room,{kind:'desk'})
    const state=summary(desk)
@@ -77,10 +82,11 @@ export function seasonLaunch(client:SupabaseClient,owner:string,active:()=>boole
    snapshot=undefined
    return receipt
   },
-  async calendar(){
+  async calendar(expected?:SeasonRow[]){
    const season=await list()
    if(!season.length||!active())throw Error('No upcoming matches.')
-   const content=teamSeasonCalendar(teamName,season)
+   if(expected)checkKickoffDates(expected,season,{wholeCalendar:true})
+   const content=teamSeasonCalendar(teamName,expected??season)
    await exportCoachFile(owner,active,new Blob([content],{type:'text/calendar'}),'TenAceIQ-season.ics')
   },
   async markInvited(contactId:string,invited:boolean){
@@ -90,9 +96,10 @@ export function seasonLaunch(client:SupabaseClient,owner:string,active:()=>boole
   },
   async invite(contactId:string,mode:'email'|'share'){
    if(!room.canInviteTeammates||!active())throw Error('No invite access.')
-   const roster=await members()
+   const [roster,{desk}]=await Promise.all([members(),hubRequest(client,owner,active,room,{kind:'desk'})])
    const person=roster.contacts.find(p=>p.id===contactId)
-   if(!person||roster.joined.some(n=>rosterKey(n)===rosterKey(person.player)))throw Error('Refresh the roster.')
+   if(!person||!desk?.contacts.some(c=>c.id===contactId&&!c.memberId&&c.player===person.player)||
+     roster.joined.some(n=>rosterKey(n)===rosterKey(person.player)))throw Error('Refresh the roster.')
    if(mode==='email'&&!/^[a-z0-9._+-]+@[a-z0-9.-]+$/i.test(person.email))throw Error('Check the address.')
    const open=(await captainInvitesRequest(client,owner,active,scope,null)).invites.find(i=>
     i.active&&!i.revokedAt&&Date.parse(i.expiresAt)>Date.now())
