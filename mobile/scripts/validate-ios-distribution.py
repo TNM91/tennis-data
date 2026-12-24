@@ -9,6 +9,8 @@ import zipfile
 distribution, build_number, ipa_path, export_path, bundle_path, *args = sys.argv[1:]
 first_party = len(args) == 2 and args[0] == '--first-party'
 full_app = args == ['--first-party-full']
+version = os.environ.get('TIQ_IOS_VERSION', '1.0')
+assert version == '1.0' or (version == '1.1' and full_app), 'Unexpected iOS app version or profile'
 assert not args or first_party or full_app, 'Unknown iOS distribution validation option'
 channels = {'internal': 'TestFlightInternalSandbox', 'app-store': 'AppStore'}
 assert distribution in channels, 'Unknown iOS distribution'
@@ -26,7 +28,7 @@ with zipfile.ZipFile(ipa_path) as ipa:
     app = 'Payload/App.app/'
     info = plistlib.loads(ipa.read(app + 'Info.plist'))
     assert info.get('CFBundleIdentifier') == 'com.tenaceiq.app', 'Wrong app identity'
-    assert info.get('CFBundleShortVersionString') == '1.0', 'Wrong version'
+    assert info.get('CFBundleShortVersionString') == version, 'Wrong version'
     assert info.get('CFBundleVersion') == build_number, 'Wrong build number'
     assert info.get('ITSAppUsesNonExemptEncryption') is False, 'Unexpected encryption declaration'
     bundle = pathlib.Path(bundle_path)
@@ -69,4 +71,4 @@ with zipfile.ZipFile(ipa_path) as ipa:
         assert ipa.read(app + 'public/' + path) == (bundle / path).read_bytes(), f'Mismatched bundled file: {path}'
 
 profile = 'offline' if first_party else 'first-party full app' if full_app else 'standard'
-print(f'Validated signed TenAceIQ 1.0 ({build_number}) {profile} build for {distribution} distribution.')
+print(f'Validated signed TenAceIQ {version} ({build_number}) {profile} build for {distribution} distribution.')

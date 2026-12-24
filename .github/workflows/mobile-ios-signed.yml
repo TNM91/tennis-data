@@ -5,6 +5,11 @@ name: Mobile iOS signed build
 on:
   workflow_dispatch:
     inputs:
+      app_version:
+        description: iOS version to build or check (1.1 requires first-party-full)
+        type: choice
+        default: '1.0'
+        options: ['1.0', '1.1']
       build_number:
         description: Unique positive build number (at most nine digits)
         required: true
@@ -46,6 +51,7 @@ jobs:
   signed:
     if: >-
       github.repository == 'TNM91/tennis-data' && !inputs.check_testflight && !inputs.assign_previous_group &&
+      (inputs.app_version == '1.0' || (inputs.app_version == '1.1' && inputs.profile == 'first-party-full')) &&
       ((inputs.profile == 'standard' &&
         (github.ref == 'refs/heads/master' || (github.ref == 'refs/heads/codex/apple-mobile-build' && inputs.distribution == 'internal')) &&
         (inputs.distribution == 'internal' || (inputs.distribution == 'app-store' && inputs.upload))) ||
@@ -64,6 +70,7 @@ jobs:
       TIQ_IOS_DISTRIBUTION: ${{ inputs.distribution }}
       TIQ_SCHOOLS_BETA: ${{ inputs.schools_beta && 'true' || 'false' }}
       TIQ_IOS_PROFILE: ${{ inputs.profile }}
+      TIQ_IOS_VERSION: ${{ inputs.app_version }}
       TIQ_IOS_PROJECT: ${{ inputs.profile == 'first-party' && 'mobile/ios-first-party/App/App.xcodeproj' || 'mobile/ios/App/App.xcodeproj' }}
       TIQ_BUILD_NUMBER: ${{ inputs.build_number }}
     steps:
@@ -284,6 +291,8 @@ jobs:
           API_KEY_ID: ${{ secrets.APPLE_UPLOAD_API_KEY_ID }}
           API_ISSUER: ${{ secrets.APPLE_UPLOAD_API_ISSUER_ID }}
           TIQ_ASSIGN_PREVIOUS_GROUP: ${{ inputs.assign_previous_group }}
+          TIQ_IOS_VERSION: ${{ inputs.app_version }}
+          TIQ_IOS_PROFILE: ${{ inputs.profile }}
           TIQ_CHECK_BUILD_NUMBER: ${{ inputs.build_number }}
           TIQ_TESTFLIGHT_GROUP_ID: ${{ vars.TIQ_TESTFLIGHT_GROUP_ID }}
         run: node mobile/scripts/check-offline-testflight.mjs

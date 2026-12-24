@@ -9,6 +9,58 @@ import { createRequire } from 'node:module'
 const require = createRequire(new URL('../../package.json', import.meta.url))
 const { load } = require('js-yaml')
 
+test('a 1.1 build checks its own release line and uses 1.0 build 272 only to identify the original tester group',()=>{
+ const script=new URL('check-offline-testflight.mjs',import.meta.url)
+ const mock=`
+   import {generateKeyPairSync} from 'node:crypto'
+   process.env.API_KEY=generateKeyPairSync('ec',{namedCurve:'P-256'}).privateKey.export({type:'pkcs8',format:'pem'}).toString()
+   process.env.API_KEY=Buffer.from(process.env.API_KEY).toString('base64')
+   const builds=[]
+   globalThis.fetch=async(url,options)=>{
+    if(options.method)throw Error('Unexpected write')
+    const reply=body=>Response.json(body)
+    if(url.pathname==='/v1/apps')return reply({data:[{id:'app',attributes:{bundleId:'com.tenaceiq.app'}}]})
+    if(url.pathname==='/v1/apps/app/betaGroups')return reply({data:[{id:'team',type:'betaGroups',attributes:{name:'T1',isInternalGroup:true}}]})
+    if(url.pathname!=='/v1/builds')throw Error('Unexpected resource')
+    const number=url.searchParams.get('filter[version]')
+    builds.push(number)
+    const build=version=>({id:'build-'+version,attributes:{version:number,processingState:'VALID',buildAudienceType:'INTERNAL_ONLY'},
+     relationships:{preReleaseVersion:{data:{id:version}},buildBetaDetail:{data:{id:version}},betaGroups:{data:[{id:'team'}]}}})
+    const versions=number==='272'?['1.0']:['1.0','1.1']
+    return reply({data:versions.map(build),included:versions.flatMap(version=>[
+     {type:'preReleaseVersions',id:version,attributes:{platform:'IOS',version}},
+     {type:'buildBetaDetails',id:version,attributes:{internalBuildState:version==='1.1'?'IN_BETA_TESTING':'FAILED'}}
+    ])})
+   }
+   await import(${JSON.stringify(script.href)})
+   if(builds.join(',')!=='272,999')throw Error('Unexpected build lookup')
+ `
+ const result=spawnSync(process.execPath,['--input-type=module','-e',mock],{timeout:5000,encoding:'utf8',
+   env:{...process.env,TIQ_IOS_VERSION:'1.1',TIQ_IOS_PROFILE:'first-party-full',TIQ_CHECK_BUILD_NUMBER:'999',
+    TIQ_TESTFLIGHT_GROUP_ID:'',TIQ_ASSIGN_PREVIOUS_GROUP:'false',API_KEY_ID:'test',API_ISSUER:'test'}})
+ assert.equal(result.status,0,result.stderr)
+ const build=JSON.parse(result.stdout.trim().split('\n').at(-1))
+ assert.equal(build.version,'1.1')
+ assert.equal(build.installable,true)
+})
+
+test('the safety dependency blocks packaging when the family service is absent',()=>{
+ const script=new URL('check-first-party-api.mjs',import.meta.url)
+ for(const status of [401,404]){
+  const mock=`
+   globalThis.fetch=async url=>{
+    if(url.pathname==='/api/mobile/family')return Response.json({ok:false},{status:${status}})
+    const ok=url.pathname.endsWith('/competitions')
+    return Response.json({ok,scope:'first-party',releaseScope:'first-party'},{status:ok?200:401})
+   }
+   await import(${JSON.stringify(script.href)})
+  `
+  const r=spawnSync(process.execPath,['--input-type=module','-e',mock],{encoding:'utf8'})
+  assert.equal(r.status,status===401?0:1,r.stderr)
+  if(status===404)assert.match(r.stderr,/family returned HTTP 404/)
+ }
+})
+
 test('store preparation updates generated app identity and rejects unsafe input', async () => {
   const root = await mkdtemp(join(tmpdir(), 'tiq-store-'))
   try {
@@ -24,18 +76,22 @@ test('store preparation updates generated app identity and rejects unsafe input'
     const project = 'CODE_SIGN_STYLE = Automatic; PRODUCT_BUNDLE_IDENTIFIER = com.tenaceiq.prototype; CURRENT_PROJECT_VERSION = 1; MARKETING_VERSION = 1.0; IPHONEOS_DEPLOYMENT_TARGET = 15.0;\n'.repeat(2)
     await writeFile(join(root, 'ios/App/App.xcodeproj/project.pbxproj'), project)
     await writeFile(join(root, 'ios/App/App/Info.plist'), '<key>CFBundleDisplayName</key><string>TenAceIQ Prototype</string>')
-    const run = (number, distribution = 'internal') => spawnSync(process.execPath, [join(root,'scripts/prepare-ios-store.mjs')], {env:{...process.env, TIQ_BUILD_NUMBER:number,TIQ_IOS_DISTRIBUTION:distribution}, encoding:'utf8'})
+    const run = (number, distribution = 'internal', version='1.0', profile='standard') => spawnSync(process.execPath, [join(root,'scripts/prepare-ios-store.mjs')], {
+      env:{...process.env, TIQ_BUILD_NUMBER:number,TIQ_IOS_DISTRIBUTION:distribution,TIQ_IOS_VERSION:version,TIQ_IOS_PROFILE:profile}, encoding:'utf8'})
     assert.notEqual(run('1; echo unsafe').status, 0)
     assert.deepEqual(JSON.parse(await readFile(configPath, 'utf8')), config)
     await writeFile(configPath, JSON.stringify({...config, server:{url:'http://localhost'}}))
     assert.notEqual(run('12').status, 0)
     await writeFile(configPath, JSON.stringify(config))
     assert.notEqual(run('12', 'invalid').status, 0)
+    assert.notEqual(run('12','app-store','1.1').status,0)
+    assert.notEqual(run('12','app-store','1.2','first-party-full').status,0)
     const result = run('12')
     assert.equal(result.status, 0, result.stderr)
     assert.equal(JSON.parse(await readFile(configPath,'utf8')).appId, 'com.tenaceiq.app')
     assert.equal((await readFile(join(root,'ios/App/App.xcodeproj/project.pbxproj'),'utf8')).includes('CURRENT_PROJECT_VERSION = 12;'), true)
     const storeProject=await readFile(join(root,'ios/App/App.xcodeproj/project.pbxproj'),'utf8')
+    assert.equal((storeProject.match(/MARKETING_VERSION = 1\.0;/g)||[]).length,2)
     assert.equal((storeProject.match(/IPHONEOS_DEPLOYMENT_TARGET = 16\.0;/g)||[]).length,2)
     assert.equal((storeProject.match(/PROVISIONING_PROFILE_SPECIFIER = \"\$\(TIQ_APP_PROFILE\)\";/g) || []).length,2)
     assert.equal((storeProject.match(/DEVELOPMENT_TEAM = \"\$\(TIQ_APP_TEAM\)\";/g) || []).length,2)
@@ -46,8 +102,11 @@ test('store preparation updates generated app identity and rejects unsafe input'
     await writeFile(configPath, JSON.stringify(config))
     await writeFile(join(root,'ios/App/App.xcodeproj/project.pbxproj'), project)
     await writeFile(join(root,'ios/App/App/Info.plist'), '<key>CFBundleDisplayName</key><string>TenAceIQ Prototype</string>')
-    const release = run('13', 'app-store')
+    const release = run('13', 'app-store','1.1','first-party-full')
     assert.equal(release.status, 0, release.stderr)
+    const update=await readFile(join(root,'ios/App/App.xcodeproj/project.pbxproj'),'utf8')
+    assert.equal((update.match(/MARKETING_VERSION = 1\.1;/g)||[]).length,2)
+    assert.equal((update.match(/CURRENT_PROJECT_VERSION = 13;/g)||[]).length,2)
     assert.match(await readFile(join(root,'ios/App/App/Info.plist'),'utf8'), /<key>TiqApplePurchaseChannel<\/key>\s*<string>AppStore<\/string>/)
   } finally { await rm(root, {recursive:true, force:true}) }
 })
@@ -95,6 +154,9 @@ test('signed workflow restricts secret use and defaults to no upload', async () 
   const workflow = load(await readFile(new URL('../../.github/workflows/mobile-ios-signed.yml',import.meta.url),'utf8'))
   assert.deepEqual(Object.keys(workflow.on), ['workflow_dispatch'])
   assert.equal(workflow.on.workflow_dispatch.inputs.upload.default, false)
+  assert.equal(workflow.on.workflow_dispatch.inputs.app_version.default,'1.0')
+  assert.deepEqual(workflow.on.workflow_dispatch.inputs.app_version.options,['1.0','1.1'])
+  assert.equal(workflow.jobs.signed.env.TIQ_IOS_VERSION,'${{ inputs.app_version }}')
   assert.equal(workflow.on.workflow_dispatch.inputs.distribution.default, 'internal')
   assert.equal(workflow.on.workflow_dispatch.inputs.profile.default, 'standard')
   assert.equal(workflow.jobs.signed.environment, 'apple-testflight')
@@ -163,6 +225,7 @@ test('the build 255 status check skips signing and upload',async()=>{
  assert.match(job.if,/inputs\.profile == 'first-party' && inputs\.build_number == '255'/)
  assert.deepEqual(job.steps.filter(step=>step.run).map(step=>step.run),['node mobile/scripts/check-offline-testflight.mjs'])
  assert.equal(job.steps.find(step=>step.run).env.TIQ_ASSIGN_PREVIOUS_GROUP,'${{ inputs.assign_previous_group }}')
+ assert.equal(job.steps.find(step=>step.run).env.TIQ_IOS_VERSION,'${{ inputs.app_version }}')
 })
 
 test('the full-app first-party release validates the App Store export before uploading',async()=>{

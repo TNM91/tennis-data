@@ -97,11 +97,15 @@ class InternalBetaExport(unittest.TestCase):
                 (False, True, True, False), (False, True, False, False), (False, False, True, False),
             ])
             (root/'schools.html').write_bytes(b'fictional school')
-            for case, beta, school, guest, ok in exports:
+            scenarios = [(*entry, '1.0', '1.0') for entry in exports]
+            scenarios += [(cases[4], False, False, False, ok, requested, actual)
+                          for requested, actual, ok in [('1.1','1.1',True), ('1.1','1.0',False),
+                                                        ('1.0','1.1',False), ('1.2','1.2',False)]]
+            for case, beta, school, guest, ok, requested, actual in scenarios:
                 distribution, channel, internal, include_scope, practice, args, _ = case
                 script = b'checked asset with data-desk-practice' if practice else b'checked asset'
                 (root/'app.js').write_bytes(script + (b' Try Schools demo' if guest else b''))
-                info = {'CFBundleIdentifier': 'com.tenaceiq.app', 'CFBundleShortVersionString': '1.0', 'CFBundleVersion': '256',
+                info = {'CFBundleIdentifier': 'com.tenaceiq.app', 'CFBundleShortVersionString': actual, 'CFBundleVersion': '256',
                         'TiqApplePurchaseChannel': channel, 'ITSAppUsesNonExemptEncryption': False}
                 with zipfile.ZipFile(root/'App.ipa', 'w') as ipa:
                     app = 'Payload/App.app/'
@@ -114,7 +118,7 @@ class InternalBetaExport(unittest.TestCase):
                 (root/'export.plist').write_bytes(plistlib.dumps({'method':'app-store-connect','testFlightInternalTestingOnly':internal}))
                 result = subprocess.run([sys.executable, str(SCRIPTS/'validate-ios-distribution.py'), distribution, '256',
                                          str(root/'App.ipa'), str(root/'export.plist'), str(root), *args], capture_output=True,
-                                        env={**os.environ, 'TIQ_SCHOOLS_BETA': 'true' if beta else 'false'})
+                                        env={**os.environ, 'TIQ_IOS_VERSION': requested, 'TIQ_SCHOOLS_BETA': 'true' if beta else 'false'})
                 self.assertEqual(result.returncode == 0, ok, result.stderr)
 
     def test_offline_export_rejects_beta_resources_and_entitlements(self):

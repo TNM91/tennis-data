@@ -17,12 +17,16 @@ const checks = [
   ['calendar', 'GET', 401], ['updates', 'GET', 401], ['court-results', 'GET', 401], ['setup', 'GET', 401],
   ['practice-completion', 'GET', 401], ['practice-completion', 'POST', 401],
   ['../practices/calendar.ics', 'POST', 401],
+  // Every new sign-in checks permissions before entering the app. A missing
+  // family route would leave members on the connection error screen.
+  ['../family', 'GET', 401],
 ]
 const failures = (await Promise.all(checks.map(async ([path, method, status]) => {
   try {
     const response = await probe(path, method)
     if (response.status !== status) return `${path} returned HTTP ${response.status}`
     const data = await response.json()
+    if (path === '../family' && data?.ok !== false) return 'Unexpected signed-out family access response'
     if (/^(tournaments|leagues)\//.test(path) && data.scope !== 'first-party') return `${path} is missing its release scope`
     if (status === 200 && (data.ok !== true || data.releaseScope !== 'first-party') ||
         status === 401 && data.ok === true) return `${path} returned an unexpected response`

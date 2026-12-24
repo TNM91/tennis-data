@@ -3,6 +3,10 @@ import {setTimeout as sleep} from 'node:timers/promises'
 
 const bundleId = 'com.tenaceiq.app'
 const buildNumber = process.env.TIQ_CHECK_BUILD_NUMBER ?? ''
+const targetVersion = process.env.TIQ_IOS_VERSION ?? '1.0'
+if (targetVersion !== '1.0' && !(targetVersion === '1.1' && process.env.TIQ_IOS_PROFILE === 'first-party-full')) {
+ throw Error('Unexpected iOS app version or profile.')
+}
 if(!/^[1-9][0-9]{0,8}$/.test(buildNumber))throw Error('Provide a positive iOS build number of at most nine digits.')
 const referenceBuildNumber = '272'
 const origin = 'https://api.appstoreconnect.apple.com'
@@ -50,13 +54,13 @@ const apps = await read('/v1/apps',{'filter[bundleId]':bundleId,'fields[apps]':'
 const [app] = apps.data
 if(apps.data.length!==1 || app.attributes.bundleId!==bundleId)throw new Error('Could not resolve the exact TenAceIQ app.')
 
-async function readBuild(number){
+async function readBuild(number, expectedVersion){
  const reply = await read('/v1/builds',{'filter[app]':app.id,'filter[version]':number,
   include:'preReleaseVersion,buildBetaDetail,betaGroups',limit:'5'})
  const included = reply.included ?? []
  const builds = reply.data.filter(build=>{
   const version = included.find(item=>item.type==='preReleaseVersions' && item.id===build.relationships.preReleaseVersion?.data?.id)
-  return build.attributes.version===number && version?.attributes.platform==='IOS' && version.attributes.version==='1.0'
+  return build.attributes.version===number && version?.attributes.platform==='IOS' && version.attributes.version===expectedVersion
  })
  if(reply.links?.next || builds.length>1)throw new Error(`Build ${number} is ambiguous in App Store Connect.`)
  const [build] = builds
@@ -83,7 +87,7 @@ async function readUploadStatus(){
   limit:'10',
  })
  const matching=uploads.data.map(row=>row.attributes).filter(row=>
-  row?.cfBundleVersion===buildNumber&&row.cfBundleShortVersionString==='1.0'&&row.platform==='IOS')
+  row?.cfBundleVersion===buildNumber&&row.cfBundleShortVersionString===targetVersion&&row.platform==='IOS')
  const latest=matching.sort((a,b)=>String(b.uploadedDate||'').localeCompare(String(a.uploadedDate||'')))[0]
  const status=latest?.state
  const state=typeof status==='string'?status:status?.state
@@ -104,7 +108,7 @@ async function resolveInternalGroup(){
   if(!configured)throw Error('The configured TestFlight group is not an internal group for TenAceIQ.')
   return configured
  }
- const reference=await readBuild(referenceBuildNumber)
+ const reference=await readBuild(referenceBuildNumber,'1.0')
  if(!reference.id||reference.processing!=='VALID')throw Error('Could not verify the internal group from build 272.')
  const linked=internalGroups.filter(group=>reference.groupIds.has(group.id))
  const candidates=linked.length||internalGroups.length>4?linked:
@@ -120,11 +124,12 @@ let result
 let assignedByWorkflow = false
 const attempts=shouldAssign?waitMinutes+1:6
 for(let attempt=0;attempt<attempts;attempt++){
- const current = await readBuild(buildNumber)
+ const current = await readBuild(buildNumber,targetVersion)
  const assigned = current.groupIds.has(group.id) || Boolean(current.id && current.processing==='VALID'
   && await groupContainsBuild(group.id,current.id))
  result = {
   build:buildNumber,
+  version:targetVersion,
   processing:current.processing,
   audience:current.audience,
   internalState:current.internalState,
