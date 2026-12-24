@@ -7289,9 +7289,6 @@ body .team-match-planning-sheet .season-center .hub-fixture{display:grid;grid-te
 body .team-match-planning-sheet .season-center [data-hub=person]{text-align:left;position:relative;background:transparent;border:0;padding:4px 30px 4px 0;font-size:1.05rem;color:white;box-shadow:none}
 .season-center [data-hub=person]::after{content:'›';position:absolute;right:10px;top:50%;transform:translateY(-50%);color:#97d7ff;font-size:1.5rem}
 .season-center [data-hub=person][aria-expanded=true]::after{transform:translateY(-50%) rotate(90deg)}
-.season-center .hub-opponent{display:grid;gap:4px;min-width:0}
-.season-center .hub-court{border-left:3px solid #61c8fb;padding:5px 10px;gap:4px}
-.season-center .hub-court small{color:#9cdfff}
 .season-center .hub-save{position:sticky;bottom:0;background:#0a203d;padding:10px 0 calc(env(safe-area-inset-bottom) + 8px);z-index:1}
 .season-center :is(button,input,select){scroll-margin-block:75px}
 .season-center .hub-section .season-choices{margin:2px 0}

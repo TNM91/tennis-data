@@ -1,0 +1,31 @@
+.lineup-plan,.lineup-plan .hub-court,.lineup-plan .lineup-summary{
+ display:grid;grid-template-columns:minmax(0,1fr);gap:10px;min-width:0;overflow-wrap:anywhere
+}
+.lineup-plan .lineup-summary{
+ gap:4px;align-content:center;padding:14px 15px;min-height:110px;border-radius:16px;
+ background:linear-gradient(100deg,#041326 10%,#041326ee 42%,#04132626 95%),#041326 url("./brand/tennis/lineup-v2.webp") right center / contain no-repeat;
+ text-shadow:0 1px 5px #041326,0 0 6px #041326
+}
+.lineup-plan .lineup-summary strong{font-size:1.35rem;line-height:1.15;letter-spacing:-.035em;max-width:72%}
+.lineup-plan .lineup-format{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+#coverage .lineup-format label{margin-top:0}
+.lineup-plan :is(.lineup-summary,.hub-court) small{color:#9cdfff;font-size:.75rem;font-weight:800;text-transform:uppercase;letter-spacing:.09em}
+.lineup-plan span{font-size:.9rem;line-height:1.4;color:#c1d6ec}
+:is(.season-center,#coverage) .lineup-plan .lineup-summary span:last-child{color:#baf054;font-weight:750}
+:is(.season-center,#coverage) .lineup-plan .lineup-summary span.hub-warning:last-child,.lineup-plan em{color:#ffcd84;font-style:normal}
+.lineup-plan .hub-court{
+ border:1px solid #365b86;border-radius:16px;background:linear-gradient(120deg,#153763,#0a1b35);padding:12px 14px;gap:4px
+}
+.lineup-plan .hub-court[data-open=true]{border-style:dashed}
+.lineup-plan .hub-court strong{font-size:1.06rem;line-height:1.35}
+.lineup-plan b{color:#b5dafa;font-size:.9rem;font-weight:550}
+.lineup-plan .lineup-switch{
+ display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;border:1px solid #34537a;border-radius:16px;padding:4px;background:#06172f
+}
+:is(#coverage,.season-center) .lineup-plan .lineup-switch button{
+ margin:0;padding:6px 3px;min-width:0;min-height:44px;background:transparent;border:1px solid transparent;
+ border-radius:12px;color:#c1d6ec;box-shadow:none;line-height:1.25;font-size:.9rem;white-space:normal
+}
+:is(#coverage,.season-center) .lineup-plan .lineup-switch button[aria-pressed=true]{
+ background:linear-gradient(125deg,#214784,#132c52);border-color:#baf054;color:white
+}

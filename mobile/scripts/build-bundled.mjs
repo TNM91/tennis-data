@@ -74,6 +74,9 @@ await copyFile(new URL('src/website-parity.css', root), new URL('website-parity.
 await copyFile(new URL('src/app-atmosphere.css', root), new URL('app-atmosphere.css', output))
 await writeFile(new URL('premium-surfaces.css',output),(await readFile(new URL('src/premium-surfaces.css',root),'utf8')).replace(/\r\n/g,'\n')+(android?'\n'+(await readFile(new URL('src/google-memberships.css',root),'utf8')).replace(/\r\n/g,'\n'):''))
 if(schoolsDemo)await writeFile(new URL('premium-surfaces.css',output),await readFile(new URL('src/school-workspace.css',root),'utf8'),{flag:'a'})
+// The roster reader uses a shadow root, so include the same lineup styles in both sheets.
+const lineupCss='\n'+(await readFile(new URL('src/season-lineup.css',root),'utf8')).replace(/\r\n/g,'\n')
+for(const file of ['team-reader.css','premium-surfaces.css'])await writeFile(new URL(file,output),lineupCss,{flag:'a'})
 await copyFile(new URL('generated/website-ui.css', root), new URL('website-ui.css', output))
 await mkdir(new URL('brand/tennis/',output),{recursive:true})
 const scenes={lineup:2,match:1,results:1,practice:3,bench:1,squad:1,timing:1,daybreak:1,pennants:2,playerkit:1,honors:2,standings:1,lab:2,coach:3,training:4,chats:2,leagues:4,tournaments:4,captain:4,empty:1}

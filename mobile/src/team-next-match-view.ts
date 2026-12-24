@@ -1549,7 +1549,6 @@ export function openTeamNextMatch(client:SupabaseClient,owner:string,room:TeamMa
      })
     }:undefined,
     invites:seasonLaunch(client,owner,()=>active()&&sharedHost.isConnected,room,()=>{changed=true}),
-    history:loadBackupHistory,
     singles:replies?.savedLineup?.courts.filter(c=>c.format==='singles').length,
    })
   if(sharedHost&&schedule)jumpToGap=undefined

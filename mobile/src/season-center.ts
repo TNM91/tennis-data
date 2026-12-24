@@ -2,19 +2,18 @@ import type {SeasonDesk,SeasonMember,SeasonAnswer,HubChange} from '../../lib/tea
 import type {SeasonRow} from '../../lib/team-season-contract'
 import {teamReplyLabels,type TeamMatchChoice} from '../../lib/team-match-replies-contract'
 import {maxTeamLineupCourts} from '../../lib/team-match-lineup-contract'
-import type {TeamResults} from '../../lib/team-results-contract'
+import type {seasonLaunch} from './season-launch'
 import {html} from './html'
 import websiteUi from '../generated/website-ui.json'
-import {seasonStats} from './team-season'
+import type {lineupPreview} from './season-lineup'
 import {nextMatchTime} from './team-match-time'
-import {rosterGroups,singlesOptions,prepareDate} from './season-prep'
+import {rosterGroups,prepareDate} from './season-prep'
 
 export type SeasonTools={
  openImport?:(done:(published:boolean,reviewDate?:string)=>void)=>void
  request:(change:HubChange)=>Promise<{desk?:SeasonDesk;saved?:number;stamp?:string|null;url?:string}>
- history:()=>Promise<TeamResults>
  singles?:number
- invites:{canInvite:boolean;invite:(id:string,mode:'email'|'share')=>Promise<void>}
+ invites:Pick<ReturnType<typeof seasonLaunch>,'canInvite'|'invite'|'lineupDetails'>
 }
 type View='home'|'dashboard'|'roster'|'lineup'|'answers'|'feed'
 type Group='all'|'joined'|'invited'|'unsent'
@@ -89,27 +88,14 @@ function roster(desk:SeasonDesk,group:Group,filter:string,selected:string,invite
  ${groups.available.length?`<details><summary>Already on the team (${groups.available.length})</summary><span>These members have no roster connection yet.</span><p>${names(groups.available)}</p></details>`:''}`
 }
 
-function lineup(desk:SeasonDesk,selected:string,target:number,singles:number,stats?:ReturnType<typeof seasonStats>){
- const row=desk.rows.find(r=>r.id===selected)??desk.rows[0]
- if(!row)return '<span>No upcoming matches.</span>'
- const options=singlesOptions(target)
- const count=options.includes(singles)?singles:options[0]
- const {courts,available,maybe,awaiting,bench,short}=prepareDate(desk,row.id,target,count,stats)
+function lineup(desk:SeasonDesk,selected:string,target:number,singles:number,rotate:boolean,preview?:ReturnType<typeof lineupPreview>){
+ const row=selected?desk.rows.find(r=>r.id===selected):desk.rows[0]
+ if(!preview)return '<span>Refresh to check the latest replies.</span>'
+ if(!row)return '<span>Match unavailable. Return to Captain center to choose another date.</span>'
  return `<strong>Lineup preview</strong>
  <label>Match date<select data-date>${desk.rows.map(r=>option(r.id,date(r)+' '+r.match.date.slice(0,4),r===row)).join('')}</select></label>
- <div class="hub-opponent"><strong>${html(row.match.opponent)}</strong><span>${details(row)}</span></div>
- <div class="hub-grid"><label>Players<select data-size>${option('0','Choose',!target)}${Array.from({length:maxTeamLineupCourts*2},(_,i)=>option(String(i+1),String(i+1),target===i+1)).join('')}</select></label>
- ${target?`<label>Singles<select data-singles>${options.map(n=>option(String(n),String(n),n===count)).join('')}</select></label>`:''}</div>
- <div class="hub-section">
- <strong class="${short?'hub-warning':''}">${available.length} in${target?short?' · '+short+' short':' · Covered':''}</strong>
- ${maybe.length?`<span>Maybe · ${names(maybe)}</span>`:''}
- <span>${awaiting.length} awaiting replies</span>
- ${target?`<span>${count} singles · ${(target-count)/2} doubles</span>
- ${courts.map(({players,record,size},i)=>`<div class="hub-court">
- <small>${size===1?'Singles '+(i+1):'Doubles '+(i-count+1)}${record?' · '+record:''}</small>
- <strong>${[...players.map(p=>html(p.name)),...Array(size-players.length).fill('<em>Open</em>')].join(' + ')}</strong></div>`).join('')}
- ${bench.length?`<span>Reserves · ${names(bench)}</span>`:''}
- <span>${stats?'Winning pairs first, then fewer starts.':'Using replies only. History unavailable.'} Preview only. No assignments sent.</span>`:'<span>Choose a lineup size for this preview.</span>'}</div>
+ <label>Players per match<select data-size>${option('0','Choose',!target)}${Array.from({length:maxTeamLineupCourts*2},(_,i)=>option(String(i+1),String(i+1),target===i+1)).join('')}</select></label>
+ ${preview(row.id,target,singles,rotate)}
  ${btn('match','Open match & reminders',`data-id="${row.id}"`)}`
 }
 
@@ -139,7 +125,8 @@ export function mountSeasonCenter(list:HTMLElement,captain:boolean,tools:SeasonT
  const upload=captain&&tools.openImport?importButton:''
  host.className='season-center'
  list.before(host)
- let rows:SeasonRow[]=[],desk:SeasonDesk|undefined,stats:ReturnType<typeof seasonStats>|undefined
+ let rows:SeasonRow[]=[],desk:SeasonDesk|undefined
+ let preview:ReturnType<typeof lineupPreview>|undefined,rotate=false
  let view:View='home',group:Group='all',filter='',selected='',matchId='',target=0,singles=tools.singles??0
  let stamp:string|null=null,url='',busy=false,epoch=0,previewSize=0
  const draft=new Map<string,TeamMatchChoice>()
@@ -155,7 +142,7 @@ export function mountSeasonCenter(list:HTMLElement,captain:boolean,tools:SeasonT
    <div class="hub-grid">${rows.length?btn('answers','My replies'+(rows.some(r=>!r.choice)?' ('+rows.filter(r=>!r.choice).length+')':'')):''}${btn('feed','Sync calendar')}</div>`
   const content=view==='home'?home:view==='feed'?calendar(stamp,url):view==='answers'?availability(rows,draft):
    !desk?'':view==='dashboard'?dashboard(desk,target,upload):view==='roster'?roster(desk,group,filter,selected,tools.invites.canInvite,upload):
-    lineup(desk,matchId,previewSize,singles,stats)
+    lineup(desk,matchId,previewSize,singles,rotate,preview)
   host.innerHTML=`${view==='home'?'':`<div class="hub-grid">${btn('back',view==='roster'||view==='lineup'?'‹ Captain center':'‹ Team season')}${view==='dashboard'||view==='roster'||view==='lineup'?btn('refresh','Refresh'):''}</div>`}
    <span role="status" aria-live="polite">${html(message)}</span>${content}`
  }
@@ -212,6 +199,7 @@ export function mountSeasonCenter(list:HTMLElement,captain:boolean,tools:SeasonT
   if(el.matches('[data-group]')){group=el.value as Group;selected=''}
   if(el.matches('[data-size]'))previewSize=Number(el.value)
   if(el.matches('[data-singles]'))singles=Number(el.value)
+  if(el.matches('[data-doubles]'))singles=previewSize-2*Number(el.value)
   if(el.matches('[data-date]'))matchId=el.value
   const key=Object.keys(el.dataset)[0]
   paint();focus('[data-'+key+']')
@@ -220,6 +208,11 @@ export function mountSeasonCenter(list:HTMLElement,captain:boolean,tools:SeasonT
   const b=event.target instanceof Element?event.target.closest<HTMLButtonElement>('[data-hub]'):null
   if(!b||busy||b.disabled)return
   const action=b.dataset.hub,id=b.dataset.id
+  if(action==='strategy'){
+   rotate=b.dataset.strategy==='rotate'
+   paint();focus('[data-strategy][aria-pressed=true]')
+   return
+  }
   const contactId=b.closest<HTMLElement>('[data-contact]')?.dataset.contact
   const contact=desk?.contacts.find(c=>c.id===contactId)
   const personButton='[data-contact="'+contactId+'"] [data-hub=person]'
@@ -245,7 +238,21 @@ export function mountSeasonCenter(list:HTMLElement,captain:boolean,tools:SeasonT
    })
    return
   }
-  if(action==='dashboard'||action==='refresh')void run(async current=>{
+  if(action==='lineup'||(action==='refresh'&&view==='lineup'))void run(async current=>{
+   const result=await tools.invites.lineupDetails().catch(()=>null)
+   if(!current())return
+   if(!result){
+    if(view!=='lineup')throw Error('Could not load lineup.')
+    preview=undefined;paint('Couldn’t load the lineup.');focus('[data-hub=refresh]')
+    return
+   }
+   desk=result.desk;preview=result.preview
+   if(action==='lineup'){
+    previewSize=target;matchId=id||desk.rows[0]?.id||'';rotate=false
+   }
+   navigate('lineup')
+  })
+  else if(action==='dashboard'||action==='refresh')void run(async current=>{
    const result=await tools.request({kind:'desk'})
    if(!current())return
    desk=result.desk;selected=''
@@ -272,12 +279,6 @@ export function mountSeasonCenter(list:HTMLElement,captain:boolean,tools:SeasonT
     })
    }
   }
-  if(action==='lineup')void run(async current=>{
-   const data=await tools.history().catch(()=>undefined)
-   if(!current())return
-   stats=data?seasonStats(data):undefined
-   previewSize=target;matchId=id??'';navigate('lineup')
-  })
   if(action==='match'&&id){
    navigate('home');openMatch(id)
   }
@@ -324,7 +325,7 @@ export function mountSeasonCenter(list:HTMLElement,captain:boolean,tools:SeasonT
  function reset(){
   epoch++;busy=false;host.removeAttribute('aria-busy')
   host.replaceChildren();list.hidden=false
-  view='home';selected='';desk=undefined;url='';stamp=null;draft.clear()
+  view='home';selected='';desk=undefined;preview=undefined;url='';stamp=null;draft.clear()
  }
  return {reset,refresh(next:SeasonRow[],needed:number){
   rows=next;target=needed;paint(success);success=''

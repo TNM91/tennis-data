@@ -20,6 +20,7 @@ const js=(await build({
     window.visibility=[trigger({}),trigger({canScheduleMatch:false}),trigger({scheduleLinked:true}),trigger({chatRoom:{name:'Sub'}}),trigger({chatReady:false}),trigger({manualFixture:false})]
     const id='00000000-0000-4000-8000-000000000001'
     const roster={contacts:[],joined:['Taylor Lee']}
+    const players=['Jordan Hill','Alex Brown','Mia Wong','Zoe Ray'].map((name,i)=>({id:id.slice(0,-1)+(i+1),name}))
     const rows=[]
     window.writes=[]
     window.shares=[]
@@ -49,6 +50,12 @@ const js=(await build({
           }
           return response({revision,season:true,recipients:sent?[]:[{name:'Alex Brown',id:'00000000-0000-4000-8000-000000000002'}],alreadySent:!!sent})
         }
+        if(String(url).includes('op=team-results')){
+          if(window.failHistory)return {status:503,data:{}}
+          return response({results:{canEdit:true,more:false,entries:[{fixtureId:id,
+            match:{date:'2098-04-01',time:'14:00',timeZone:'UTC',opponent:'Foxes',facility:'Club'},
+            score:{revision:id,won:1,lost:0,courtScores:['6-2, 6-3'],courtPlayers:[players.slice(1,3)]}}]}})
+        }
         if(!init.body)return response({revision:id,nextMatch:{date:'2098-05-01',time:'14:00',timeZone:'UTC',opponent:'Tigers',facility:'Club'}})
         const body=JSON.parse(init.body)
         const {action,change}=body
@@ -64,8 +71,9 @@ const js=(await build({
           else if(change.kind==='connect')window.connected=change.memberId
           else if(change.kind!=='desk')throw Error('Unexpected desk write')
           const contacts=roster.contacts.map(c=>({...c,invited:!!window.tracked,memberId:window.connected||null,hasEmail:!!c.email}))
-          const members=[{id,name:'Jordan Hill'},{id:'00000000-0000-4000-8000-000000000002',name:'Alex Brown'}]
+          const members=window.advice?players:players.slice(0,2)
           const replies=rows.map(row=>({memberId:id,matchId:row.id,choice:'in'}))
+          if(window.advice)players.slice(1).forEach(p=>replies.push({memberId:p.id,matchId:rows[0].id,choice:'in'}))
           return response({desk:{contacts,members,rows,replies}})
         }
         if(change.kind!=='list')window.writes.push(body)
@@ -294,7 +302,7 @@ for(const engine of [webkit,chromium]){
     assert.deepEqual(errors,[])
     await page.reload()
     const csv=(name,data)=>({name:name+'.csv',mimeType:'text/csv',buffer:Buffer.from(data)})
-    const people=csv('players','Name,Phone\nTaylor Lee,555-0101\nLee Taylor,555-0101\nJordan Hill,555-0102')
+    const people=csv('players','Name,Phone,Position\nTaylor Lee,555-0101,\nLee Taylor,555-0101,\nJordan Hill,555-0102,Singles')
     const games=csv('season','Date,Time,Home,Away,Site,Court\n2098-06-04,5 PM,North Ridge,Hawks,Vetta West,1\n2098-06-11,6 PM,Bears,North Ridge,Vetta West,2')
     await page.setInputFiles('#smart-files',people)
     await page.click('[data-remove-file="0"]')
@@ -394,6 +402,46 @@ for(const engine of [webkit,chromium]){
     assert.equal(await page.evaluate(()=>window.connected),undefined)
     await page.click('#connect-player')
     await page.getByText('All players connected').waitFor()
+    const before=await writes()
+    await page.evaluate(()=>{window.advice=true})
+    await page.click('#ready-lineup summary')
+    await page.selectOption('#ready-size','3')
+    await page.selectOption('#lineup-date',{index:0})
+    await page.click('#suggest-lineup')
+    await page.waitForSelector('#coverage .hub-court')
+    assert.match(await page.innerText('#coverage'),/4 in · Covered/)
+    assert.match(await page.locator('#coverage .hub-court').first().innerText(),/Jordan Hill\s+Singles on roster/)
+    assert.match(await page.locator('#coverage .hub-court').last().innerText(),/Alex Brown \+ Mia Wong\s+1W · 0L together/)
+    assert.match(await page.innerText('#coverage'),/Reserves · Zoe Ray/)
+    assert.doesNotMatch(await page.innerText('#coverage'),/555-/)
+    const top=await page.locator('#coverage .lineup-summary').evaluate(el=>new Promise(resolve=>{
+      requestAnimationFrame(()=>requestAnimationFrame(()=>resolve(el.getBoundingClientRect().top)))
+    }))
+    assert.ok(top>=66&&top<160,'Opponent visible below the sticky header at '+top)
+    await fit()
+    await shot('lineup')
+    await page.setViewportSize({width:320,height:700})
+    await page.click('#coverage [data-strategy=rotate]')
+    assert.match(await page.innerText('#coverage'),/Zoe Ray \(0\)/)
+    assert.equal(await page.getAttribute('#coverage [data-strategy=rotate]','aria-pressed'),'true')
+    assert.doesNotMatch(await page.innerText('#coverage'),/1W/)
+    await fit()
+    await page.selectOption('#coverage [data-doubles]','0')
+    assert.equal(await page.inputValue('#coverage [data-singles]'),'3')
+    assert.equal(await page.locator('#coverage .hub-court').count(),3)
+    await page.selectOption('#lineup-date',{index:0})
+    assert.match(await page.innerText('#coverage'),/1 in · 2 short/)
+    assert.equal(await page.locator('#coverage em').count(),2)
+    await page.evaluate(()=>{window.failHistory=true})
+    await page.click('#suggest-lineup')
+    await page.getByText(/Match history unavailable/).waitFor()
+    await page.evaluate(()=>{window.failDesk=true})
+    await page.click('#suggest-lineup')
+    await page.waitForSelector('#retry-lineup')
+    assert.equal(await page.locator('#coverage .hub-court').count(),0)
+    assert.deepEqual(await writes(),before)
+    await page.evaluate(()=>{window.advice=false;window.failHistory=false})
+    await page.setViewportSize({width:390,height:844})
     await page.click('#export-season')
     await page.waitForFunction(()=>window.shares.length===2)
     const calendar=await page.evaluate(()=>window.shares[1])
@@ -405,7 +453,7 @@ for(const engine of [webkit,chromium]){
     const setup=(await writes())[0]
     assert.equal(setup.action,'season_setup')
     assert.equal(setup.change.notify,false)
-    assert.deepEqual(setup.change.players,[{player:'Jordan Hill',phone:'',role:'',email:''}])
+    assert.deepEqual(setup.change.players,[{player:'Jordan Hill',phone:'',role:'Singles',email:''}])
     assert.deepEqual(setup.change.fixtures.map(e=>e.match.side),['home','away'])
     assert.match(setup.change.fixtures[1].match.facility,/Harvestowne.*Court 2/)
     await page.click('#done')

@@ -1,6 +1,7 @@
 import {describe,it,expect} from 'vitest'
 import {readSeasonDesk,type SeasonDesk} from '../team-season-hub'
-import {locationChange,needsVenue,prepareDate,rosterGroups,seasonReadiness,singlesOptions} from '../../mobile/src/season-prep'
+import {linkedPositions,locationChange,needsVenue,prepareDate,rosterGroups,seasonReadiness,singlesOptions} from '../../mobile/src/season-prep'
+import {lineupPreview} from '../../mobile/src/season-lineup'
 
 const id=(n:number)=>'00000000-0000-4000-8000-'+String(n).padStart(12,'0')
 const desk:SeasonDesk={
@@ -40,6 +41,51 @@ describe('Captain center',()=>{
   expect(groups.joined).toHaveLength(1)
   expect(groups.available.map(m=>m.id)).not.toContain(id(4))
   expect(()=>readSeasonDesk({...desk,contacts:[...desk.contacts,{...desk.contacts[2],id:id(57)}]})).toThrow()
+ })
+ it('uses confirmed roster IDs and ignores ambiguous, unlinked or stale position fields',()=>{
+  const [unlinked,,linked]=desk.contacts
+  const position=(role:string)=>linkedPositions(desk,[{...linked,role},{...unlinked,role:'Singles'}])
+  for(const role of ['s','1S','Singles 2','#3 Singles'])expect([...position(role)]).toEqual([[id(4),'singles']])
+  for(const role of ['D2','Doubles #2','1-Doubles'])expect([...position(role)]).toEqual([[id(4),'doubles']])
+  for(const role of ['Captain','1','Singles/Doubles','555-0101','Assistant',''])expect(position(role).size).toBe(0)
+  expect(linkedPositions(desk,[{...linked,role:'D2',player:'New Player'},{...linked,id:id(61),role:'S2'}]).size).toBe(0)
+ })
+ it('respects position fit, surfacing pair evidence only for the selected players',()=>{
+  const history={starts:new Map([[id(3),4],[id(5),5]]),pairs:[[0,3],[3,5]].map(p=>({ids:p.map(id),played:4,wins:3}))}
+  const roles=new Map([[id(0),'singles'],[id(3),'doubles'],[id(5),'doubles']] as const)
+  const plan=prepareDate(desk,id(80),3,1,history,roles)
+  expect(plan.courts.map(c=>c.players.map(p=>p.id))).toEqual([[id(0)],[id(3),id(5)]])
+  expect(plan.courts[1].record).toBe('3W · 1L')
+  expect(plan.bench.map(p=>p.id)).toEqual([id(1)])
+  const rotated=prepareDate(desk,id(80),3,1,history,roles,true)
+  expect(rotated.bench.map(p=>p.id)).toEqual([id(5)])
+  expect(rotated.courts[1].record).toBeUndefined()
+  const singles=prepareDate(desk,id(80),4,4,history,roles)
+  expect(singles.courts.every(c=>c.players.length===1&&!c.record)).toBe(true)
+ })
+ it('keeps specialists on their preferred court when short and fills every possible spot',()=>{
+  const roles=new Map([[id(0),'singles'],[id(1),'singles'],[id(5),'doubles'],[id(3),'doubles']] as const)
+  const short=prepareDate(desk,id(80),5,3,undefined,roles)
+  expect(short.courts.map(c=>c.players.length)).toEqual([1,1,0,2])
+  const history={starts:new Map([[id(0),4]]),pairs:[{ids:[id(0),id(1)],wins:1,played:3}]}
+  for(const rotate of [true,false])for(let n=0;n<=7;n++)for(const singles of singlesOptions(n)){
+   const plan=prepareDate(desk,id(80),n,singles,history,roles,rotate)
+   const assigned=plan.courts.flatMap(c=>c.players)
+   expect(assigned.length).toBe(Math.min(n,4))
+   expect([...assigned,...plan.bench].map(m=>m.id).sort()).toEqual([0,1,3,5].map(id))
+  }
+ })
+ it('keeps a short-handed lineup useful without private positions or results and labels namesakes',()=>{
+  const copy={...desk,members:desk.members.map((m,i)=>i<2?{...m,name:'<Lee>'}:m)}
+  const markup=lineupPreview(copy,undefined)(id(80),5,1,true)
+  expect(markup).toContain('Roster positions unavailable')
+  expect(markup).toContain('Match history unavailable')
+  expect(markup).not.toContain('data-strategy')
+  expect(markup).not.toContain('<Lee>')
+  expect(markup).toContain('&lt;Lee&gt; (0000)')
+  expect(markup).toContain('&lt;Lee&gt; (0001)')
+  expect(markup).toContain('1 short')
+  expect(markup).not.toContain('K Morgan')
  })
  it('only suggests available partners, holds out reserves and never uses a player twice',()=>{
   const history={starts:new Map([[id(1),3]]),pairs:[[0,2],[0,3],[0,1]].map(p=>({ids:p.map(id),played:4,wins:3}))}

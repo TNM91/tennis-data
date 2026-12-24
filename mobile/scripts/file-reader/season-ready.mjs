@@ -8,7 +8,7 @@ function coverageSummary(dates,target){
   const short=target?dates.filter(d=>d.available.length<target):[]
   const label=!dates.length?'No dates yet':!target?'Choose players per match':
     short.length?'Short on '+plural(short.length,'date'):'Every date covered'
-  return {label,covered:!!dates.length&&!!target&&!short.length,items:short.length?short:dates}
+  return {label,covered:!!dates.length&&!!target&&!short.length,items:short.length?[...short,...dates.filter(d=>d.available.length>=target)]:dates}
 }
 
 // Saving the import and refreshing the checklist are separate operations. A failed
@@ -202,26 +202,70 @@ export async function openReadiness(ui,reviewIds=[],receipt){
   }
   function wireLineup(items){
     const picker=$('#lineup-date')
-    $('#ready-size').onchange=e=>{
-      target=Number(e.target.value);fromAlerts=false
-      const coverage=coverageSummary(state.dates,target)
+    let dates=state.dates,preview,singles=0,rotate=false,stale=false
+    function update(){
+      const coverage=coverageSummary(dates,target)
       $('#ready-lineup').dataset.clear=String(coverage.covered)
       $('#ready-lineup summary strong+span').textContent=coverage.label
-      $('#target-note').textContent=''
       items=coverage.items
       picker.innerHTML=pickDate(items,picker.value)
-      picker.onchange()
+      paint()
     }
-    picker.onchange=()=>{
+    $('#ready-size').onchange=e=>{
+      target=Number(e.target.value);fromAlerts=false
+      $('#target-note').textContent=''
+      update()
+    }
+    function paint(){
+      if(stale){
+        $('#ready-lineup').dataset.clear='false'
+        $('#ready-lineup summary strong+span').textContent='Check replies again'
+        $('#coverage').innerHTML='<p role="status">Refresh the checklist to check the latest replies.</p><button id="retry-lineup">Refresh checklist</button>'
+        $('#retry-lineup').onclick=()=>run(load)
+        return
+      }
       const {row,available,maybe}=items.find(d=>d.row.id===picker.value)
       const need=Math.max(0,target-available.length)
-      $('#coverage').innerHTML=`<p><b>${available.length} in${!target?'':need?' · Need '+need+' more':' · Covered'}</b></p>
+      const showing=preview&&target
+      const content=showing?preview(row.id,target,singles,rotate):`<p><b>${available.length} in${!target?'':need?' · Need '+need+' more':' · Covered'}</b></p>
         ${available.length?`<p>${names(available)}</p>`:''}
-        ${maybe.length?`<p>Maybe · ${names(maybe)}</p>`:''}
+        ${maybe.length?`<p>Maybe · ${names(maybe)}</p>`:''}`
+      $('#coverage').innerHTML=`${content}
+        ${target?`<button id="suggest-lineup" class="${showing?'':'primary'}">${showing?'Refresh lineup':'Suggest lineup'}</button>`:''}
         <button id="open-lineup-date">Open match &amp; reminders</button>`
       $('#open-lineup-date').onclick=()=>openDate(row.id)
+      if(target)$('#suggest-lineup').onclick=()=>perform(async()=>{
+        const fresh=await api.lineupDetails(row).catch(()=>null)
+        if(!picker.isConnected)return
+        if(!fresh){
+          stale=true;preview=undefined;paint()
+          $('#retry-lineup').scrollIntoView({block:'nearest'})
+          return
+        }
+        dates=fresh.dates;preview=fresh.preview
+        update()
+        requestAnimationFrame(()=>{
+          if(!picker.isConnected)return
+          $('#coverage .lineup-summary')?.focus({preventScroll:true})
+          $('#coverage').scrollIntoView({block:'start'})
+        })
+      },'Check the latest replies and schedule. Refresh the checklist to try again.')
     }
-    picker.onchange()
+    $('#coverage').onchange=e=>{
+      const doubles=e.target.matches('[data-doubles]')
+      singles=doubles?target-2*Number(e.target.value):Number(e.target.value)
+      paint()
+      $('#coverage '+(doubles?'[data-doubles]':'[data-singles]'))?.focus({preventScroll:true})
+    }
+    $('#coverage').onclick=e=>{
+      const choice=e.target.closest('[data-strategy]')
+      if(!choice)return
+      rotate=choice.dataset.strategy==='rotate'
+      paint()
+      $('#coverage [data-strategy][aria-pressed=true]')?.focus({preventScroll:true})
+    }
+    picker.onchange=paint
+    paint()
   }
   await load()
 }

@@ -79,6 +79,7 @@
 .ready-content p{line-height:1.4;margin-top:8px}
 .ready-content .check{min-height:44px}
 .ready-content p:first-child{margin-top:0}
+#coverage{margin-top:12px;scroll-margin-top:78px}
 .ready-content b{color:white}
 .readiness #done{flex-basis:100%}
 .readiness #start-kickoff{width:100%;font-size:16px;justify-content:space-between;padding-inline:16px}
