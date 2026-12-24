@@ -28,7 +28,7 @@ import {nativeActionIcon} from './native-action-icons'
 import {activeInvitesMarkup,openPersonalInvite,phoneInvitationButton} from './personal-invitations'
 import {canPickPlayers} from './team-contacts'
 import {exhibitionHeader} from '../../lib/chat-exhibition'
-import {exhibitionCalendar,exhibitionFields,exhibitionInvite,exhibitionMarkup,exhibitionRequest,slotsForFourth,type ExhibitionDraft} from './group-exhibition-card'
+import {exhibitionCalendar,exhibitionFields,exhibitionInvite,exhibitionMarkup,exhibitionRematch,exhibitionRequest,slotsForFourth,type ExhibitionDraft} from './group-exhibition-card'
 import {exportCoachFile} from './native-coach-files'
 
 type ComposerPage = 'new' | 'group'
@@ -63,7 +63,7 @@ export function playerChatsForAccount(client: SupabaseClient,owner: string,activ
 
 export function openPlayerChats(
   client: SupabaseClient,owner: string,current: () => boolean,onClose: () => void,
-  initial: { token?: string; room?: string; hit?: string; rematch?: string; browser?: boolean; className?: string; compose?: boolean;
+  initial: { token?: string; room?: string; hit?: string; exhibition?:string; rematch?: string; browser?: boolean; className?: string; compose?: boolean;
     preferences?: ReturnType<typeof chatInboxOrder>; closeToSource?: boolean; partnerId?:string } = {},
 ) {
   const dialog = document.createElement('dialog')
@@ -90,6 +90,7 @@ export function openPlayerChats(
   let hitDraft: ChatHitDraft | null = null
   let rematchClub: string | undefined
   let focusHit = false
+  let focusExhibition = false
   let directions: ReturnType<typeof openCourtDirections> | undefined
   let contactTimer: ReturnType<typeof setTimeout> | undefined
   let contactWatchUntil = 0,contactRequest = 0,lastContactCheck = -Infinity,contactForeground = true
@@ -495,6 +496,7 @@ export function openPlayerChats(
       if (input.action==='exhibition_create') notice='Match posted. You’re in.'
       if (input.action==='exhibition_reply') notice=input.playing?'You’re in.':'You’re off the list.'
       if (input.action==='exhibition_cancel') notice='Match cancelled.'
+      if (input.action==='exhibition_sub') notice='Request sent to eligible players in Updates.'
       if (input.action==='exhibition_score') notice='Your score is private.'
       if (input.action==='exhibition_clear') notice='Your score was deleted.'
       if ('room' in input && input.room) {
@@ -893,9 +895,21 @@ export function openPlayerChats(
       exhibitionDraft={kind:'plan',date:'',time:'',spots:4,clubId:listedHittingClub(readSavedCourts(owner).home)?.id??''}
       notice='';render();dialog.querySelector<HTMLElement>('#exhibition-heading')?.focus()
     })
+    click('[data-exhibition-rematch]',button=>{
+      const game=room?.exhibitions?.find(g=>!g.upcoming&&g.id===button.dataset.exhibitionRematch)
+      if (!room?.manage||!game||match) return
+      exhibitionDraft=exhibitionRematch(game)
+      notice='';render();dialog.querySelector<HTMLElement>('#exhibition-heading')?.focus()
+    })
     click('[data-exhibition-dismiss]',()=>{
       const edit=exhibitionDraft
       exhibitionDraft=undefined;notice='';render()
+      if (edit?.kind==='plan'&&edit.rematch) {
+        const history=dialog.querySelector<HTMLDetailsElement>('.exhibition-history')
+        if (history) history.open=true
+        dialog.querySelector<HTMLElement>('[data-exhibition-rematch="'+edit.rematch+'"]')?.focus()
+        return
+      }
       dialog.querySelector<HTMLElement>(edit?.kind==='score'?'[data-exhibition-edit="'+edit.id+'"]':'[data-exhibition-start]')?.focus()
     })
     click('[data-exhibition-reply]',button=>{
@@ -920,7 +934,12 @@ export function openPlayerChats(
         notice='Calendar file prepared. Changes won’t sync automatically.'
       })
     })
-    click('[data-exhibition-invite]',()=>{if (match&&slotsForFourth(match)) openPeople()})
+    click('[data-exhibition-sub]',()=>{
+      if (room?.manage&&match?.opening&&!match.requested) {
+        void act({action:'exhibition_sub',room:room.id,id:match.id,opening:match.opening})
+      }
+    })
+    click('[data-exhibition-invite]',()=>{if (room?.manage&&match&&(slotsForFourth(match)||match.opening)) openPeople()})
     click('[data-exhibition-ask]',()=>{
       if (!match||!slotsForFourth(match)||!room) return
       const id=room.id
@@ -1124,7 +1143,10 @@ export function openPlayerChats(
       draft=(event.currentTarget as HTMLTextAreaElement).value
       if(!initial.browser){const send=dialog.querySelector<HTMLButtonElement>('[data-player-send] button');if(send)send.disabled=!draft.trim()}
     })
-    if (focusHit && !busy) {
+    if (focusExhibition && !busy) {
+      focusExhibition=false
+      dialog.querySelector<HTMLElement>('#exhibition-heading')?.focus()
+    } else if (focusHit && !busy) {
       focusHit = false
       dialog.querySelector<HTMLElement>('#chat-hit-title')?.focus()
     } else if (focus) dialog.querySelector<HTMLElement>(notice?'[role=status]':'h2')?.focus({preventScroll:true})
@@ -1147,7 +1169,13 @@ export function openPlayerChats(
   else if (initial.room) void run(async ()=>{
     if (!initial.hit) inbox=await transport.inbox()
     if (initial.hit) await loadHit(initial.room!,initial.hit)
-    else await loadRoom(initial.room!)
+    else {
+      await loadRoom(initial.room!)
+      if (initial.exhibition) {
+        focusExhibition=!!room?.exhibitions?.some(g=>g.upcoming&&g.id===initial.exhibition)
+        if (!focusExhibition) notice='That exhibition is no longer upcoming. Check this chat for the latest plan.'
+      }
+    }
   })
   else if (initial.compose) void refreshContacts(initial.partnerId)
   else void openInbox()

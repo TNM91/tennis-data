@@ -8,7 +8,7 @@ import type {TeamChatDestination} from './team-room-data'
 import {playerChatInvitePath,playerChatInviteToken,playerChatPath} from '../../lib/player-chats-contract'
 import {scheduleConfirmationPath,scheduleConfirmationSelection,type ScheduleConfirmationSelection} from '../../lib/schedule-confirmation-link'
 
-export type AppLink = {kind:'coach-invite';href:string}|{kind:'team-invite';href:string}|{kind:'player-invite';token:string}|{kind:'player-chat';id:string;hit?:string}|{kind:'chat';scope:TeamChatDestination}|{kind:'league';id:string}|{kind:'tournament';id:string}|{kind:'match';id:string}|({kind:'schedule-confirmation'}&ScheduleConfirmationSelection)
+export type AppLink = {kind:'coach-invite';href:string}|{kind:'team-invite';href:string}|{kind:'player-invite';token:string}|{kind:'player-chat';id:string;hit?:string;exhibition?:string}|{kind:'chat';scope:TeamChatDestination}|{kind:'league';id:string}|{kind:'tournament';id:string}|{kind:'match';id:string}|({kind:'schedule-confirmation'}&ScheduleConfirmationSelection)
 const key=/^[a-zA-Z0-9_-]{1,80}$/
 // Only content routes owned by TenAceIQ. Auth callbacks, billing, arbitrary next
 // parameters and API URLs must never become app navigation or auth operations.

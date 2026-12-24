@@ -517,6 +517,10 @@ window.fetch=async(input,init)=>{
      game.count=game.players.length
     }
     if(game&&op.action==='exhibition_score')game.result={partner:op.partner,score:op.score,wins:1,losses:0}
+    if(game&&op.action==='exhibition_sub'){
+     if(game.opening!==op.opening||game.count===game.spots)throw Error('Wrong opening')
+     game.requested=true
+    }
     if(game&&op.action==='exhibition_clear')game.result=null
     if(op.action==='exhibition_cancel')state.exhibitions=state.exhibitions.filter(g=>g!==game)
     return Response.json(base)
@@ -566,6 +570,7 @@ window.fetch=async(input,init)=>{
   return Response.json({...base,contacts,rooms,personalInvites:state.personalInvites})
  }
  if(url.pathname==='/api/mobile/first-party/updates'){
+  if(playerChatFixture.exhibitions.length&&new Headers(init?.headers).get(exhibitionHeader)!=='1')throw Error('Missing match alert capability')
   const hit=playerChatFixture.confirmedHit??playerChatFixture.hit,owner=currentNavigationOwner()
   const rows=firstPartyUpdatesFixture.hitReminders
   if(hit?.status!=='accepted')rows.length=0

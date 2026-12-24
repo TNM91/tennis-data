@@ -3,7 +3,7 @@ import {GET,POST} from '../../app/api/mobile/first-party/player-chats/route'
 import {playerChatTransport} from '../player-chats-transport'
 import {playerChatEndpoint} from '../player-chats-contract'
 import {exhibitionHeader,exhibitionScore,readExhibitions} from '../chat-exhibition'
-import {exhibitionCalendar} from '../../mobile/src/group-exhibition-card'
+import {exhibitionCalendar,exhibitionRematch} from '../../mobile/src/group-exhibition-card'
 
 const {auth,rpc}=vi.hoisted(()=>({auth:vi.fn(),rpc:vi.fn()}))
 vi.mock('@/lib/native-hit-push',()=>({nativeHitPushConfigured:()=>false,sendDueNativeHitPush:vi.fn()}))
@@ -26,6 +26,32 @@ beforeEach(()=>{
  auth.mockResolvedValue({user:{id:owner}})
 })
 afterEach(()=>{vi.unstubAllEnvs()})
+
+it('keeps rematches on the same Central weekday across DST and starts with a new lineup',()=>{
+ const game={id:inviteId,startsAt:'2027-03-06T00:00:00Z',upcoming:false,spots:2 as const,clubId:'vetta-concord',
+  playing:true,players:[{id:owner,name:'You'},{id:inviteId,name:'Avery'}],count:2,result:{score:'6-4',partner:null,wins:1,losses:0}}
+ expect(exhibitionRematch(game,Date.parse('2027-03-13T00:00:00Z'))).toEqual({
+  kind:'plan',rematch:inviteId,date:'2027-03-19',time:'18:00',clubId:'vetta-concord',spots:2,
+ })
+ expect(exhibitionRematch(game,Date.parse('2027-03-19T21:00:00Z'))).toMatchObject({date:'2027-03-19',time:'18:00'})
+ expect(exhibitionRematch({...game,startsAt:'2027-03-07T08:30:00Z'},Date.parse('2027-03-08T00:00:00Z')))
+  .toMatchObject({date:'2027-03-14',time:''})
+})
+
+it('binds a private replacement request to one vacancy and accepts no recipient list',async()=>{
+ const action={action:'exhibition_sub',id:crypto.randomUUID(),room:inviteId,opening:crypto.randomUUID()}
+ for(const extra of [{owner},{opening:''},{target:owner},{recipients:[owner]},{message:'send this'}]){
+  expect((await write({...action,...extra})).status).toBe(400)
+ }
+ expect(rpc).not.toHaveBeenCalled()
+ for(const [code,status] of [['ok',200],['none',409],['stale',409],['forbidden',403]]){
+  respond({code})
+  expect((await write(action)).status).toBe(status)
+  expect(rpc).toHaveBeenLastCalledWith('native_request_exhibition_sub',{
+   p_owner:owner,p_room:inviteId,p_id:action.id,p_opening:action.opening,
+  })
+ }
+})
 
 it('restricts exhibitions to the signed-in account, a listed club and two or four players',async()=>{
  const plan={action:'exhibition_create',room:inviteId,id:crypto.randomUUID(),spots:4,clubId:'vetta-concord',date:'2030-01-01',time:'18:00'}

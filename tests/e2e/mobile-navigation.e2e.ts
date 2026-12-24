@@ -1705,6 +1705,43 @@ test('Recent catches up on tab return and app resume while keeping the visible c
  expect(await page.evaluate(()=>Reflect.get(window,'inboxActivityFixture').playerReads)).toBe(3)
 })
 
+test('exhibition alerts open the right court, request a sub privately and handle a stale link',async({page},info)=>{
+ await useFirstPartyNavigation(page)
+ await page.clock.setFixedTime(new Date('2026-11-18T23:50:00Z'))
+ await page.setViewportSize({width:390,height:844})
+ await page.goto(origin+'/?player-chat=1&group-practice=1')
+ await page.evaluate(()=>{
+  const f=Reflect.get(window,'playerChatFixture'),updates=Reflect.get(window,'firstPartyUpdatesFixture')
+  const id=crypto.randomUUID(),owner='11111111-1111-4111-8111-111111111111'
+  f.title='Wednesday singles';f.group=true
+  f.exhibitions.push({id,upcoming:true,clubId:'vetta-concord',spots:2,count:1,playing:true,players:[{id:owner,name:'Avery'}],
+   startsAt:'2026-11-19T00:00:00Z',opening:crypto.randomUUID(),requested:false,result:null})
+  const alert={id:crypto.randomUUID(),recipient_profile_id:owner,notification_type:'schedule',title:'Exhibition spot opened',
+   body:'Wednesday singles',href:'/chats?room='+f.room+'&exhibition='+id,conversation_id:f.room,
+   schedule_event_id:id,read_at:null,created_at:'2026-11-18T23:48:00Z'}
+  updates.matchReminders.push(alert,{...alert,id:crypto.randomUUID(),title:'Different room',conversation_id:crypto.randomUUID()})
+ })
+ await page.locator('.native-updates-entry').click()
+ const updates=page.getByRole('dialog',{name:'Updates',exact:true})
+ const reminder=updates.locator('.updates-item').filter({hasText:'Exhibition spot opened'})
+ await expect(updates.locator('.updates-item').filter({hasText:'Different room'}).getByText('Open match')).toHaveCount(0)
+ const open=reminder.getByRole('button',{name:'Open match',exact:true})
+ await open.click()
+ const dialog=page.locator('dialog.player-chats-dialog')
+ await expect(dialog.getByRole('heading',{name:'Singles · 1 of 2 in'})).toBeFocused()
+ await chatPlanPhoneLayout(page,info,'sub-request',390)
+ await dialog.getByRole('button',{name:'Request a sub'}).click()
+ await expect(dialog.getByText('Sub requested',{exact:true})).toBeVisible()
+ await expect(dialog.getByRole('button',{name:'Request a sub'})).toHaveCount(0)
+ expect(await page.evaluate(()=>Reflect.get(window,'playerChatFixture').outgoing.length)).toBe(0)
+ await dialog.getByRole('button',{name:'Close',exact:true}).click()
+ await expect(open).toBeFocused()
+ await expect(reminder).not.toHaveClass(/is-unread/)
+ await page.evaluate(()=>{Reflect.get(window,'playerChatFixture').exhibitions.length=0})
+ await open.click()
+ await expect(dialog.getByRole('status')).toContainText('no longer upcoming')
+})
+
 test('group exhibitions fill a fourth spot, preserve drafts and keep scores out of chat',async({page},info)=>{
  test.setTimeout(75000)
  page.setDefaultTimeout(8000)
@@ -1781,10 +1818,24 @@ test('group exhibitions fill a fourth spot, preserve drafts and keep scores out 
  await expect(dialog.getByText('With Jamie vs Morgan & Riley')).toBeVisible()
  await expect(dialog.getByText(/Head-to-head in this group/)).toContainText('1W 0L')
  await chatPlanPhoneLayout(page,info,'exhibition-results',390)
+ await button('Rematch').click()
+ await expect(dialog.getByLabel('Date',{exact:true})).toHaveValue('2026-11-27')
+ await expect(dialog.getByLabel('Start time (CT)',{exact:true})).toHaveValue('18:00')
+ await expect(dialog.getByRole('combobox',{name:'Club',exact:true})).toHaveValue('vetta-concord')
+ await expect(dialog.getByText('6-4, 3-6, 10-8',{exact:false})).toHaveCount(0)
+ await chatPlanPhoneLayout(page,info,'rematch',320)
+ await dialog.locator('[data-exhibition-dismiss]').click()
+ await expect(button('Rematch')).toBeFocused()
  await button('Edit my score').click()
  page.once('dialog',d=>d.accept())
  await button('Delete my score').click()
  await expect(button('Record score')).toBeVisible()
+ await button('Rematch').click()
+ await dialog.getByLabel('Start time (CT)',{exact:true}).fill('19:30')
+ await button('Post rematch').click()
+ await expect(dialog.getByText('Doubles · 1 of 4 in')).toBeVisible()
+ await expect(dialog.locator('.exhibition-card time')).toHaveAttribute('datetime','2026-11-28T01:30:00.000Z')
+ await expect(button('Rematch')).toHaveCount(0)
  expect(await page.evaluate(()=>Reflect.get(window,'playerChatFixture').outgoing.length)).toBe(0)
 })
 

@@ -5747,6 +5747,13 @@ body.native-chat-conversation .chat-room-options-panel {
 .player-chat-room-sheet .chat-plan-card.exhibition-card details:last-child { margin-bottom:-8px; }
 .player-chat-room-sheet .chat-plan-card.exhibition-card details[open]:last-child { margin-bottom:0; }
 .player-chat-room-sheet .exhibition-card .exhibition-find summary { color:#c1f653;font-weight:700; }
+.player-chat-room-sheet .exhibition-card .exhibition-vacancy { margin:14px 0 10px;padding:14px;border:1px solid #639ee765;border-radius:16px;background:linear-gradient(125deg,#1b4273aa,#0b1d39aa); }
+.player-chat-room-sheet .exhibition-card .exhibition-vacancy strong { display:flex;gap:9px;align-items:center;font-size:1rem;color:var(--premium-white); }
+.player-chat-room-sheet .exhibition-vacancy strong::before { content:'';flex:0 0 8px;height:8px;border-radius:50%;background:#c1f653;box-shadow:0 0 0 4px #bafb4b18; }
+.player-chat-room-sheet .exhibition-card .exhibition-vacancy p { margin:6px 0 0; }
+.player-chat-room-sheet .exhibition-card .exhibition-vacancy button { margin-top:12px; }
+.player-chat-room-sheet .exhibition-result .exhibition-tools button { min-width:0;margin:0;padding-inline:8px; }
+.player-chat-room-sheet .exhibition-result button[data-exhibition-rematch] { color:#c1f653;border-color:#b5eb583f; }
 .player-chat-room-sheet .exhibition-tools { display:grid;grid-template-columns:repeat(auto-fit,minmax(min(8rem,100%),1fr));gap:8px; }
 .player-chat-room-sheet .chat-plan-card :is(button[data-exhibition-cancel],button[data-exhibition-clear]) { background:transparent;box-shadow:none;color:#edb3ae;border-color:transparent; }
 .player-chat-room-sheet details.exhibition-history { padding:0;margin:8px 0;border:0;border-block-end:1px solid #8eb5e22b;border-radius:0;background:transparent; }

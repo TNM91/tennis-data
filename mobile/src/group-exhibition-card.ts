@@ -8,7 +8,7 @@ import { readSavedCourts } from './explore-saved-courts'
 import { html } from './html'
 
 export type ExhibitionDraft =
-  | {kind:'plan';date:string;time:string;clubId:string;spots:2|4}
+  | {kind:'plan';date:string;time:string;clubId:string;spots:2|4;rematch?:string}
   | {kind:'score';id:string;partner:string;score:string}
 
 const when=(game:Exhibition)=>new Intl.DateTimeFormat(undefined,{
@@ -23,6 +23,23 @@ export function exhibitionInvite(game:Exhibition) {
   return `We need one more for doubles at ${club(game).name} on ${when(game)}. Who’s in? Tap Join match to take the last spot.`
 }
 
+// Advance the club's calendar, not elapsed hours on the player's device.
+// A missing spring-forward time needs a new choice before posting.
+export function exhibitionRematch(game:Exhibition,now=Date.now()):ExhibitionDraft {
+  const wall=new Intl.DateTimeFormat('en-US',{timeZone:hittingPlanTimeZone,year:'numeric',month:'2-digit',
+    day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'})
+  const parts=(timestamp:number)=>Object.fromEntries(wall.formatToParts(timestamp).map(p=>[p.type,p.value]))
+  const day=(p:ReturnType<typeof parts>)=>Date.UTC(+p.year,+p.month-1,+p.day)
+  const original=parts(Date.parse(game.startsAt)),today=parts(now)
+  const week=7*86400000,time=original.hour+':'+original.minute
+  const weeks=Math.max(1,Math.ceil((day(today)-day(original))/week))
+  const proposed=day(original)+weeks*week
+  const dateAt=(stamp:number)=>new Date(stamp).toISOString().slice(0,10)
+  const next=hittingPlanStart({date:dateAt(proposed),time})
+  const date=dateAt(next&&next.getTime()<=now?proposed+week:proposed)
+  return {kind:'plan',rematch:game.id,date,time:hittingPlanStart({date,time})?time:'',clubId:game.clubId,spots:game.spots}
+}
+
 export function exhibitionCalendar(game:Exhibition) {
   const venue=club(game),startsAt=new Date(game.startsAt)
   return buildTennisCalendarFeed([{
@@ -35,7 +52,8 @@ export function exhibitionFields(form:HTMLFormElement):ExhibitionDraft {
   const data=new FormData(form)
   const field=(name:string)=>String(data.get(name)??'')
   if (form.dataset.exhibitionScore) return {kind:'score',id:form.dataset.exhibitionScore,score:field('score'),partner:field('partner')}
-  return {kind:'plan',date:field('date'),time:field('time'),clubId:field('clubId'),spots:field('spots')==='2'?2:4}
+  return {kind:'plan',date:field('date'),time:field('time'),clubId:field('clubId'),spots:field('spots')==='2'?2:4,
+    rematch:form.dataset.rematch}
 }
 
 export function exhibitionRequest(room:string,owner:string,cards:Exhibition[],draft:ExhibitionDraft):ExhibitionAction {
@@ -59,15 +77,15 @@ export function exhibitionRequest(room:string,owner:string,cards:Exhibition[],dr
 function plan(owner:string,draft:Extract<ExhibitionDraft,{kind:'plan'}>) {
   return `<section class="chat-plan-card exhibition-card" aria-labelledby="exhibition-heading">
     <span class="exhibition-label">Group exhibition</span>
-    <h3 id="exhibition-heading" tabindex="-1">Plan a match</h3>
-    <form data-exhibition-plan>
+    <h3 id="exhibition-heading" tabindex="-1">${draft.rematch?'Plan a rematch':'Plan a match'}</h3>
+    <form data-exhibition-plan${draft.rematch?' data-rematch="'+html(draft.rematch)+'"':''}>
       <fieldset class="exhibition-format"><legend class="sr-only">Match format</legend>
         ${([2,4] as const).map(spots=>`<label><input type="radio" name="spots" value="${spots}"${spots===draft.spots?' checked':''}><span>${spots===2?'Singles':'Doubles'}</span></label>`).join('')}
       </fieldset>
       ${practiceDateTime(draft,true)}
       <label>Club<select name="clubId" required><option value="">Choose a club</option>${hittingClubOptions(readSavedCourts(owner),draft.clubId)}</select></label>
-      <p>You take the first spot. Players in this chat can join. Book the court separately.</p>
-      <button type="submit">Post match</button>${action('Back','data-exhibition-dismiss')}
+      <p>${draft.rematch?'You’re in. Everyone else joins again.':'You take the first spot. Players in this chat can join.'} Book the court separately.</p>
+      <button type="submit">${draft.rematch?'Post rematch':'Post match'}</button>${action('Back','data-exhibition-dismiss')}
     </form></section>`
 }
 
@@ -76,6 +94,7 @@ function upcoming(game:Exhibition,owner:string,manage:boolean) {
   const full=count===spots
   const reply=playing?'You’re in':playing===false?'You declined':full?'Full':'Open'
   const find=slotsForFourth(game)
+  const replacement=manage&&game.opening&&!full
   return `<section class="chat-plan-card exhibition-card" aria-labelledby="exhibition-heading">
     <div class="exhibition-meta"><span class="exhibition-label">Exhibition</span><span class="exhibition-reply">${reply}</span></div>
     <h3 id="exhibition-heading" tabindex="-1">${format(game)} · ${count} of ${spots} in</h3>
@@ -84,12 +103,18 @@ function upcoming(game:Exhibition,owner:string,manage:boolean) {
     <p>${html(club(game).name)}</p>
     <p class="exhibition-names">${html([...players.map(p=>p.id===owner?'You':p.name),...(players.length<count?['Other player']:[])].join(' · ')||'No players yet')}</p>
     ${!playing&&!full?action('Join match','data-exhibition-reply="in"',true):''}
-    ${find?`<details class="exhibition-find" data-exhibition-open="find-${game.id}"><summary>Find a fourth</summary>
-      <p>Review a message before sending it to this group.</p>
-      ${action('Ask this group','data-exhibition-ask')}
+    ${replacement?`<aside class="exhibition-vacancy">
+      <strong>${game.requested?'Sub requested':'A spot opened'}</strong>
+      <p>${game.requested?'The spot stays open until someone joins.':'Send a private alert to group members who haven’t replied.'}</p>
+      ${game.requested?'':action('Request a sub','data-exhibition-sub',true)}
+    </aside>`:''}
+    ${find||replacement?`<details class="exhibition-find" data-exhibition-open="find-${game.id}"><summary>${replacement?'More ways to fill the spot':'Find a fourth'}</summary>
+      ${find?`<p>Review a message before sending it to this group.</p>
+      ${action('Ask this group','data-exhibition-ask')}`:''}
       ${manage?`<p>Adding a player gives them access to this chat. They still need to join the match.</p>${action('Choose a player or invite by link','data-exhibition-invite')}`:''}
     </details>`:''}
     <details data-exhibition-open="more-${game.id}"><summary>Match options</summary>
+      ${playing?'<p>For a reminder in Updates two hours before play, keep schedule alerts on and this chat unmuted.</p>':''}
       <div class="exhibition-tools">
         ${action('Directions','data-exhibition-directions')}
         ${action('Add to calendar','data-exhibition-calendar')}
@@ -102,7 +127,7 @@ function upcoming(game:Exhibition,owner:string,manage:boolean) {
 
 export const slotsForFourth=(game:Exhibition)=>game.upcoming&&game.spots===4&&game.count===3
 
-function recent(game:Exhibition,owner:string,draft?:ExhibitionDraft) {
+function recent(game:Exhibition,owner:string,canRematch:boolean,draft?:ExhibitionDraft) {
   const result=game.result,others=game.players.filter(p=>p.id!==owner)
   const editing=draft?.kind==='score'&&draft.id===game.id
   const partner=others.find(p=>p.id===result?.partner)
@@ -116,7 +141,10 @@ function recent(game:Exhibition,owner:string,draft?:ExhibitionDraft) {
     </form>`:`${result?`<h3>${exhibitionScore(result.score)?.won?'Won':'Lost'} · ${html(result.score)}</h3>
       <p>${partner?'With '+html(partner.name)+' vs ':'Against '}${html(opponents)}</p>
       <p class="exhibition-record">Head-to-head in this group <b>${result.wins}W ${result.losses}L</b></p>`:`<p>${html(others.map(p=>p.name).join(' · '))}</p>`}
-      ${action(result?'Edit my score':'Record score','data-exhibition-edit="'+game.id+'"')}`}
+      <div class="exhibition-tools">
+        ${action(result?'Edit my score':'Record score','data-exhibition-edit="'+game.id+'"')}
+        ${canRematch?action('Rematch','data-exhibition-rematch="'+game.id+'"'):''}
+      </div>`}
   </article>`
 }
 
@@ -128,6 +156,6 @@ export function exhibitionMarkup(cards:Exhibition[],owner:string,manage:boolean,
     (past.length?`<details class="chat-plan-card exhibition-history" data-exhibition-open="history"${open?' open':''}>
       <summary>My exhibitions · ${past.length}</summary>
       <p>Recent matches in this group. Only you see your scores.</p>
-      ${past.map(game=>recent(game,owner,draft)).join('')}
+      ${past.map(game=>recent(game,owner,manage&&!next&&!open,draft)).join('')}
     </details>`:'')
 }
