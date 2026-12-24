@@ -76,6 +76,8 @@ const playerChatFixture={
  inviteUnavailable:false,holdInvitePreview:false,invitePreviewPending:false,releaseInvitePreview:()=>{},
  holdInviteJoin:false,inviteJoinPending:false,releaseInviteJoin:()=>{},
  inviteCalls:[] as {action:string;token:string}[],
+ personalCalls:[] as Record<string,unknown>[],
+ personalInvites:[] as {id:string;expiresAt:string}[],
  enabled:new URL(location.href).searchParams.has('player-chat'),
  practices:new URL(location.href).searchParams.has('group-practice'),
  hitEnabled:new URL(location.href).searchParams.has('chat-hit'),
@@ -469,6 +471,17 @@ window.fetch=async(input,init)=>{
     state.groupMembers=body.members??[]
     return Response.json({...base,roomId:state.room})
    }
+   if(body.action==='personal_invite'){
+    state.personalCalls.push(body)
+    const link={id:crypto.randomUUID(),expiresAt:new Date(Date.now()+604800000).toISOString()}
+    state.personalInvites.push(link)
+    return Response.json({...base,inviteId:link.id,expiresAt:link.expiresAt})
+   }
+   if(body.action==='revoke_personal'){
+    state.personalCalls.push(body)
+    state.personalInvites=state.personalInvites.filter(link=>link.id!==body.id)
+    return Response.json(base)
+   }
    if(body.action==='invite')return Response.json({...base,expiresAt:'2026-11-20T10:00:00Z'})
    if(body.action==='preview'){
     const unavailable=state.inviteUnavailable,fail=state.invitePreviewFailures>0
@@ -530,7 +543,7 @@ window.fetch=async(input,init)=>{
    rooms.push({id:'91d60c11-2570-474f-8ff2-'+String(index+1).padStart(12,'0'),title:'Practice group '+(index+1),
     group:true,unread:false,logo:'',activityAt:new Date(Date.UTC(2026,10,13,22,-index)).toISOString()})
   }
-  return Response.json({...base,contacts,rooms})
+  return Response.json({...base,contacts,rooms,personalInvites:state.personalInvites})
  }
  if(url.pathname==='/api/mobile/first-party/updates'){
   const hit=playerChatFixture.confirmedHit??playerChatFixture.hit,owner=currentNavigationOwner()

@@ -159,6 +159,10 @@ export async function POST(request: Request) {
     }
     const reply = {ok:true,owner}
     if (input.action === 'preview') return json({...reply,invite:readPlayerChatInvitation(data)})
+    if (input.action === 'personal_invite') {
+      if (!teamChatMessageId(data.inviteId) || !updateTimestamp(data.expiresAt)) throw Error()
+      return json({...reply,inviteId:data.inviteId,expiresAt:data.expiresAt})
+    }
     if (input.action === 'invite' && updateTimestamp(data.expiresAt)) return json({...reply,expiresAt:data.expiresAt})
     if (['join','group','direct'].includes(input.action) && teamChatMessageId(data.roomId)) return json({...reply,roomId:data.roomId})
     if (input.action === 'join' && teamChatMessageId(data.contact)) return json({...reply,contact:data.contact})

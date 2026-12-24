@@ -11,6 +11,7 @@ export const playerChatPath = '/chats'
 const origin = 'https://www.tenaceiq.com'
 export const playerChatEndpoint = '/api/mobile/first-party/player-chats'
 export const playerChatAppDownload = 'https://apps.apple.com/app/id6826324431'
+export const playerAppLinks = playerChatAppDownload+' (iPhone)\nhttps://play.google.com/store/apps/details?id=com.tenaceiq.app (Android)'
 
 export const validPlayerChatInvite = (value: unknown): value is string =>
   typeof value === 'string' && /^[0-9a-f]{64}$/.test(value)
@@ -49,6 +50,8 @@ export type PlayerChatAction =
   | GroupPracticeAction
   | ChatHitAction
   | { action: 'invite'|'revoke'; room?: string; token: string }
+  | { action: 'personal_invite'; token: string }
+  | { action: 'revoke_personal'; id: string }
   | { action: 'preview'|'join'; token: string }
   | { action: 'direct'|'forget'; target: string }
   | { action: 'group'; id: string; text: string; members: string[] }
@@ -68,7 +71,11 @@ export function playerChatAction(value: unknown): PlayerChatAction {
       throw Error('Check the chat details.')
     }
   }
-  if (action === 'invite' || action === 'revoke' || action === 'preview' || action === 'join') {
+  if (action === 'revoke_personal') {
+    exact('id')
+    return {action,id:id(row.id)}
+  }
+  if (action === 'personal_invite' || action === 'invite' || action === 'revoke' || action === 'preview' || action === 'join') {
     const withRoom = (action === 'invite' || action === 'revoke') && row.room !== undefined
     exact('token', ...(withRoom ? ['room'] : []))
     if (!validPlayerChatInvite(row.token)) throw Error('Use the invite link you received.')
@@ -133,7 +140,8 @@ export type PlayerChatSummary = { id: string; title: string; group: boolean; unr
 export type PlayerChatRoom = Omit<PlayerChatSummary,'unread'> & {
   manage: boolean; messages: PlayerChatMessage[]; more: boolean; members: PlayerContact[]; practice?: GroupPractice | null; hit?: ChatHit | null; confirmedHit?: ChatHit; canSuggestHit?: boolean
 }
-export type PlayerChatInbox = { contacts: PlayerContact[]; rooms: PlayerChatSummary[] }
+export type PersonalInvite = {id:string;expiresAt:string}
+export type PlayerChatInbox = { contacts: PlayerContact[]; rooms: PlayerChatSummary[]; personalInvites?:PersonalInvite[] }
 const flag = (value: unknown) => {
   if (typeof value !== 'boolean') throw Error('Chat access changed.')
   return value
@@ -147,7 +155,11 @@ function list<T extends {id: string}>(value: unknown, limit: number, read: (row:
 const contact = (row: Record<string, unknown>): PlayerContact => ({ id:id(row.id),name:text(row.name,100) })
 export function readPlayerChatInbox(value: unknown): PlayerChatInbox {
   const row = lineupRecord(value)
-  return { contacts:list(row.contacts,100,contact), rooms:list(row.rooms,100,r=>({
+  const personalInvites=row.personalInvites===undefined?undefined:list(row.personalInvites,40,r=>{
+    if(!updateTimestamp(r.expiresAt))throw Error('Invite details changed.')
+    return {id:id(r.id),expiresAt:r.expiresAt}
+  })
+  return { ...(personalInvites?{personalInvites}:{}),contacts:list(row.contacts,100,contact), rooms:list(row.rooms,100,r=>({
     id:id(r.id),title:text(r.title,100),group:flag(r.group),unread:flag(r.unread),logo:readChatIcon(r.logo),
     activityAt:updateTimestamp(r.activityAt)?r.activityAt:undefined,
   })) }

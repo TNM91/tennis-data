@@ -1,6 +1,6 @@
 import {CapacitorHttp,type HttpOptions,type HttpResponse} from '@capacitor/core'
 import {Share} from '@capacitor/share'
-import {playerChatAppDownload} from '../../lib/player-chats-contract'
+import {playerAppLinks} from '../../lib/player-chats-contract'
 import type {SupabaseClient} from '@supabase/supabase-js'
 import type {TeamScope} from './team-room-data'
 import {captainInvite,captainInviteUrl,type CaptainInvite} from '../../lib/native-captain-invite-contract'
@@ -24,7 +24,7 @@ export async function captainInvitesRequest(client:SupabaseClient,owner:string,c
   return {invites:[],more:false,invite}
  }catch{throw new CaptainInviteError('The invite receipt could not be confirmed. Retry the same action.',Boolean(intent))}
 }
-export const teamDownloads=playerChatAppDownload+' (iPhone)\nhttps://play.google.com/store/apps/details?id=com.tenaceiq.app (Android)'
+export const teamDownloads=playerAppLinks
 export const teamInvitation=(teamName:string)=>'Join '+teamName+' on TenAceIQ to chat, see the schedule and share your availability. Open the team link or paste it in Chats → Join team.'
 export const teamInviteMessage=(teamName:string)=>teamInvitation(teamName)+'\n\nGet the app where available\n'+teamDownloads
 export async function shareCaptainInvite(invite:CaptainInvite,scope:TeamScope,current:()=>boolean,share:typeof Share=Share){

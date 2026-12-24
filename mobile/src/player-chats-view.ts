@@ -25,6 +25,8 @@ import {openChatManagement} from './chat-management'
 import {openChatVisibilityMenu} from './chat-visibility-menu'
 import {chatSheetButtonIcon,chatSheetHeader,chatSheetIdentity} from './chat-sheet-ui'
 import {nativeActionIcon} from './native-action-icons'
+import {activeInvitesMarkup,openPersonalInvite,phoneInvitationButton} from './personal-invitations'
+import {canPickPlayers} from './team-contacts'
 
 type ComposerPage = 'new' | 'group'
 const contactSearchKey = (value:string) => value.normalize('NFKD').replace(/\p{M}/gu,'').toLocaleLowerCase().trim()
@@ -75,6 +77,7 @@ export function openPlayerChats(
   let invitation: { group: boolean; title: string } | null = null
   let token = initial.token ?? '',shared: { token: string; room?: string; expiresAt: string } | null = null
   let pending: PlayerChatAction | null = null
+  let planOnOpen=false
   let live: ReturnType<typeof watchTeamChat> | null = null
   let watchedRoom: string | null = null
   let historyAnchor = 0
@@ -94,6 +97,7 @@ export function openPlayerChats(
   const transport = playerChatsForAccount(client,owner,active,initial.browser)
   const preferences = initial.preferences ?? chatInboxOrder(owner)
   let iconEditor: ReturnType<typeof openChatIconEditor> | null = null
+  let personalInvite:ReturnType<typeof openPersonalInvite>|undefined
   let management:ReturnType<typeof openChatManagement>|null=null,visibilityMenu:ReturnType<typeof openChatVisibilityMenu>|null=null
 
   function dispose() {
@@ -104,6 +108,7 @@ export function openPlayerChats(
     void resumeHandle?.remove()
     clearTimeout(contactTimer)
     iconEditor?.dispose()
+    personalInvite?.dispose()
     management?.dispose();visibilityMenu?.dispose()
     directions?.dispose()
     stopLive()
@@ -116,6 +121,7 @@ export function openPlayerChats(
     onClose()
   }
   function back() {
+    if(personalInvite?.isOpen()){personalInvite.close();return true}
     if(management?.isOpen()){management.close();return true}
     if(visibilityMenu?.isOpen()){visibilityMenu.dispose();visibilityMenu=null;return true}
     if (iconEditor?.isOpen()) { iconEditor.close(); return true }
@@ -272,7 +278,8 @@ export function openPlayerChats(
   }
   function isComposing() { return page==='new'||page==='group' }
   function canCheckContactInvite() {
-    return active() && contactForeground && isComposing() && shared && !shared.room && document.visibilityState==='visible'
+    return active() && !personalInvite?.isOpen() && contactForeground && isComposing() &&
+      ((shared&&!shared.room)||!!inbox?.personalInvites?.length) && document.visibilityState==='visible'
   }
   function scheduleContactCheck() {
     clearTimeout(contactTimer)
@@ -302,6 +309,12 @@ export function openPlayerChats(
   }
   function resumeContactCheck() {
     if (canCheckContactInvite()) void checkForNewContacts()
+    if(page==='inbox'&&inbox?.personalInvites?.length&&contactForeground&&document.visibilityState==='visible'&&
+      !dialog.querySelector('input:focus')&&!dialog.querySelector<HTMLInputElement>('[data-player-join] input')?.value&&
+      !personalInvite?.isOpen()&&!busy&&!pending&&active()&&Date.now()-lastContactCheck>=2000){
+      lastContactCheck=Date.now()
+      void refreshContacts()
+    }
     scheduleContactCheck()
   }
   function openComposer(next: ComposerPage) {
@@ -378,10 +391,11 @@ export function openPlayerChats(
     finally {if(valid()){previewing=false; busy=false; render(true)}}
   }
 
-  function act(input: PlayerChatAction) {
+  function act(input: PlayerChatAction,plan=false) {
     const hitChange = input.action==='hit_propose' || input.action==='hit_suggest' || input.action==='hit_reply' || input.action==='hit_cancel'
     return run(async ()=>{
       pending=input
+      planOnOpen=plan
       let result
       try { result=await transport.act(input) }
       catch (error) {
@@ -417,6 +431,15 @@ export function openPlayerChats(
           if (input.action === 'join') { token=''; invitation=null; inviteReturn=null }
           page='room'
           await loadRoom(result.roomId)
+          if(plan&&input.action==='direct'&&active()){
+            if(!room||room.group||room.hit===undefined)notice='The hitting plan couldn’t load. Refresh the chat to try again.'
+            else {
+              if(room.hit?.status!=='accepted'&&room.hit?.status!=='proposed'&&!room.confirmedHit){
+                hitDraft={date:'',time:'',clubId:listedHittingClub(readSavedCourts(owner).home)?.id??''}
+              }
+              focusHit=true
+            }
+          }
         } else if (input.action==='join' && result.contact) {
           token=''; invitation=null; page=inviteReturn??'inbox'; inviteReturn=null
           inbox=await transport.inbox()
@@ -432,6 +455,11 @@ export function openPlayerChats(
       if (input.action === 'leave' || input.action === 'forget') {
         stopLive()
         shared=null; room=null; page='inbox'; inbox=await transport.inbox()
+        return
+      }
+      if(input.action==='revoke_personal'){
+        if(inbox)inbox.personalInvites=inbox.personalInvites?.filter(item=>item.id!==input.id)
+        notice='Invitation closed.'
         return
       }
       if (input.action === 'revoke' || input.action === 'revoke_links') {
@@ -468,7 +496,7 @@ export function openPlayerChats(
   function sharedMarkup() {
     if (!shared) return ''
     return `<section class="player-chat-invite" aria-label="Share invitation"><label>Invite link<input readonly value="${html(playerChatInviteHref(shared.token))}"></label>
-      <p>Expires ${html(new Date(shared.expiresAt).toLocaleDateString())}. ${shared.room?'Anyone you share this link with can sign in and join.':'Share this link with one player. When they accept, you’ll appear in each other’s contacts.'}</p>
+      <p>Expires ${html(new Date(shared.expiresAt).toLocaleDateString())}. ${shared.room?'Anyone you share this link with can sign in and join.':'Share with one player. Creating another share link replaces this one.'}</p>
       <div class="player-chat-actions">${simpleButton('Share invite','data-player-share')}${simpleButton('Copy link','data-player-copy')}
       ${simpleButton('Revoke link','data-player-revoke')}</div></section>`
   }
@@ -484,23 +512,30 @@ export function openPlayerChats(
   function nativeInboxMarkup() {
     const contacts=inbox?.contacts??[],firstContact=!!inbox&&!contacts.length&&!shared
     const conversations=inbox?.rooms.filter(item=>!preferences.read().hidden?.includes(playerInboxKey(item.id)))
-    return `<p class="player-chat-hub-intro">Your players, practice groups and private conversations.</p>
+    const picker=phoneInvitationButton()
+    return `<p class="player-chat-hub-intro">Message a player or plan your next hit.</p>
       <div class="player-chat-hub-start">
         <button class="${firstContact||shared?'secondary':''}" type="button" data-player-new>${chatSheetButtonIcon('plus')}New chat</button>
         <button class="secondary" type="button" data-player-group>${chatSheetButtonIcon('members')}New group</button>
       </div>
       <section class="player-chat-section player-chat-hub-players" aria-labelledby="player-hub-players">
         <div class="player-chat-hub-section-heading"><h3 id="player-hub-players">My players${inbox?` <span class="player-chat-hub-count">${contacts.length}</span>`:''}</h3>
-          <button class="${firstContact?'':'secondary'}" type="button" data-player-invite>${chatSheetButtonIcon('plus')}Add contact</button></div>
+          <button class="${firstContact&&!picker?'':'secondary'}" type="button" data-player-invite>${picker?'Invite by link':chatSheetButtonIcon('plus')+'Add contact'}</button></div>
+        ${picker}
+        ${activeInvitesMarkup(inbox?.personalInvites)}
         ${sharedMarkup()}
         ${contacts.length?`<div class="player-chat-hub-search"><label class="sr-only" for="player-hub-search">Find a contact</label>
           <input id="player-hub-search" type="search" maxlength="100" autocomplete="off" placeholder="Find a contact" value="${html(hubQuery)}">
           <button class="secondary" type="button" data-hub-clear${hubQuery?'':' hidden'}>Clear search</button></div>
           <p class="player-chat-hub-search-status" data-hub-search-status aria-live="polite" aria-atomic="true"></p>
           <ul class="player-chat-hub-contacts">${contacts.map(contact=>`<li data-hub-contact-name="${html(contact.name)}">
-            <div class="player-chat-hub-person">${teamChatAvatarHtml(contact.name)}<strong>${html(contact.name)}</strong></div>
-            <div class="player-chat-actions">${simpleButton('Message<span class="sr-only"> '+html(contact.name)+'</span>','data-player-direct',contact.id)}
-              ${simpleButton('Remove<span class="sr-only"> '+html(contact.name)+'</span>','data-player-forget',contact.id)}</div></li>`).join('')}</ul>`:
+            <button type="button" class="secondary player-chat-hub-person" data-player-direct="${html(contact.id)}" aria-label="Message ${html(contact.name)}">${teamChatAvatarHtml(contact.name)}
+             <span><strong>${html(contact.name)}</strong><small>Message</small></span></button>
+            <div class="player-chat-actions">
+              ${firstPartyBuild?simpleButton('Plan a hit<span class="sr-only"> with '+html(contact.name)+'</span>','data-plan-player',contact.id):''}
+              <button class="secondary" type="button" data-hub-options aria-label="More options for ${html(contact.name)}" aria-expanded="false" aria-controls="player-tools-${html(contact.id)}">${nativeActionIcon('more')}</button>
+            </div>
+            <div id="player-tools-${html(contact.id)}" class="player-hub-tools" hidden>${simpleButton('Remove<span class="sr-only"> '+html(contact.name)+'</span>','data-player-forget',contact.id)}</div></li>`).join('')}</ul>`:
           `<p class="player-chat-hub-empty">${inbox?'Share a contact invite to save your first player. They can sign in or create a free account.':'Your saved players will appear here.'}</p>`}
       </section>
       <section class="player-chat-section player-chat-hub-rooms" aria-labelledby="player-hub-rooms"><div class="player-chat-hub-section-heading"><h3 id="player-hub-rooms">Conversations${conversations?` <span class="player-chat-hub-count">${conversations.length}</span>`:''}</h3></div>
@@ -582,7 +617,8 @@ export function openPlayerChats(
         ${contactPicker()}
         <button type="submit">${group?'Create group':'Start chat'}</button>
       </form>
-      <div class="player-chat-actions">${simpleButton('Add contact','data-player-invite')}${simpleButton('Refresh contacts','data-player-refresh-contacts')}</div>
+      ${phoneInvitationButton()}
+      <div class="player-chat-actions">${simpleButton(canPickPlayers()?'Invite by link':'Add contact','data-player-invite')}${simpleButton('Refresh contacts','data-player-refresh-contacts')}</div>
       ${sharedMarkup()}
       <details class="player-chat-paste-invite"><summary>Use a contact invite</summary>
         <form data-player-join><label>Invite link<input name="invite" type="url" autocomplete="off" placeholder="Paste invite link" required></label>
@@ -735,7 +771,7 @@ export function openPlayerChats(
       dialog.querySelector<HTMLInputElement>('#player-contact-search')?.focus({preventScroll:true})
     })
     click('[data-player-preview-retry]',()=>{if(token)void preview(token)})
-    click('[data-player-retry]',()=>{if(pending)void act(pending)})
+    click('[data-player-retry]',()=>{if(pending)void act(pending,planOnOpen)})
     click('[data-player-people]',openPeople)
     click('[data-player-management]',button=>{
       if(!room||management?.isOpen())return
@@ -781,6 +817,25 @@ export function openPlayerChats(
       button.title=pinned?'Unpin chat':'Pin chat'
       button.setAttribute('aria-pressed',String(pinned))
       button.setAttribute('aria-label',(pinned?'Unpin ':'Pin ')+room.title)
+    })
+    click('[data-personal-pick]',button=>{
+      if (!active()||busy||pending||personalInvite?.isOpen())return
+      contactRequest++
+      personalInvite=openPersonalInvite(transport,button,active,changed=>{
+        personalInvite=undefined
+        if(!changed||!active())return
+        void refreshContacts().then(()=>{
+          if(!active())return
+          if(isComposing()){contactWatchUntil=Date.now()+90_000;scheduleContactCheck()}
+          dialog.querySelector<HTMLButtonElement>('[data-personal-pick]')?.focus({preventScroll:true})
+        })
+      })
+    })
+    click('[data-personal-revoke]',button=>{
+      const id=button.dataset.personalRevoke
+      if(id&&inbox?.personalInvites?.some(link=>link.id===id)&&confirm('Revoke this connection link? Existing connections stay in place.')){
+        void act({action:'revoke_personal',id})
+      }
     })
     click('[data-player-invite]',()=>{void act({action:'invite',token:newPlayerChatInvite()})})
     click('[data-player-group-invite]',()=>{if(room)void act({action:'invite',room:room.id,token:newPlayerChatInvite()})})
@@ -856,6 +911,13 @@ export function openPlayerChats(
       if (court && !directions?.isOpen()) directions=openCourtDirections(court,button,active)
     })
     click('[data-player-direct]',button=>{if(button.dataset.playerDirect)void act({action:'direct',target:button.dataset.playerDirect})})
+    click('[data-plan-player]',button=>{if(button.dataset.planPlayer)void act({action:'direct',target:button.dataset.planPlayer},true)})
+    click('[data-hub-options]',button=>{
+      const tools=button.closest('li')?.querySelector<HTMLElement>('.player-hub-tools')
+      if(!tools)return
+      tools.hidden=!tools.hidden
+      button.setAttribute('aria-expanded',String(!tools.hidden))
+    })
     click('[data-player-forget]',button=>{
       if(button.dataset.playerForget && confirm('Remove this player from your contacts?'))void act({action:'forget',target:button.dataset.playerForget})
     })
