@@ -10187,7 +10187,7 @@ for(const guest of [false,true])test(`first-party Explore shows upcoming play an
  }
 })
 
-test('first-party Explore lets guests share a hitting invite from an empty events list',async({page},info)=>{
+test('first-party Explore lets guests share a hitting invite from an empty events list',{tag:coachPracticeNavigationTag},async({page},info)=>{
  await useFirstPartyNavigation(page)
  await page.clock.setFixedTime(new Date('2026-11-12T03:00:00Z'))
  await page.setViewportSize({width:390,height:844})
@@ -10300,7 +10300,7 @@ test('first-party Explore lets guests share a hitting invite from an empty event
  expect(await requestCount(page)).toBe(reads)
 })
 
-test('first-party My Lab plans another hit at the club from a saved scorecard',async({page},info)=>{
+test('first-party My Lab plans another hit at the club from a saved scorecard',{tag:coachPracticeNavigationTag},async({page},info)=>{
  await useFirstPartyNavigation(page)
  await page.clock.setFixedTime(new Date('2026-11-11T19:00:00Z'))
  await page.setViewportSize({width:320,height:740})
@@ -10430,7 +10430,7 @@ test('first-party My Lab plans another hit at the club from a saved scorecard',a
  await expect(scorecard).toHaveCount(0)
 })
 
-test('first-party Explore saves a club hit and carries it through Calendar to a private scorecard',async({page},info)=>{
+test('first-party Explore saves a club hit and carries it through Calendar to a private scorecard',{tag:coachPracticeNavigationTag},async({page},info)=>{
  await useFirstPartyNavigation(page)
  await page.clock.setFixedTime(new Date('2026-11-11T19:00:00Z'))
  await page.setViewportSize({width:320,height:740})
@@ -10610,7 +10610,7 @@ test.describe('Calendar shortcuts across club midnight',()=>{
  })
 })
 
-test('first-party Explore remembers favorite courts and opens an invite at the player’s home court',async({page},info)=>{
+test('first-party Explore remembers favorite courts and opens an invite at the player’s home court',{tag:coachPracticeNavigationTag},async({page},info)=>{
  await useFirstPartyNavigation(page)
  await page.setViewportSize({width:390,height:844})
  await page.goto(origin)
@@ -10641,7 +10641,7 @@ test('first-party Explore remembers favorite courts and opens an invite at the p
  await expect(court).toHaveValue('vetta-concord')
 })
 
-test('first-party Explore saves courts from results and shares those choices with invites',async({page},info)=>{
+test('first-party Explore saves courts from results and shares those choices with invites',{tag:coachPracticeNavigationTag},async({page},info)=>{
  await useFirstPartyNavigation(page)
  await page.setViewportSize({width:320,height:844})
  await page.goto(origin)
@@ -10696,7 +10696,7 @@ test('first-party Explore saves courts from results and shares those choices wit
  expect(await requestCount(page)).toBe(reads)
 })
 
-test('first-party Explore ranks courts locally and falls back to city or ZIP when location is declined',async({page},info)=>{
+test('first-party Explore ranks courts locally and falls back to city or ZIP when location is declined',{tag:coachPracticeNavigationTag},async({page},info)=>{
  await useFirstPartyNavigation(page)
  await page.setViewportSize({width:320,height:844})
  await page.addInitScript(()=>{
@@ -10779,7 +10779,7 @@ test('first-party Explore ranks courts locally and falls back to city or ZIP whe
  expect(await requestCount(page)).toBe(reads)
 })
 
-for(const large of [false,true])test('first-party Explore filters listed courts while preserving city and ZIP searches'+(large?' with larger text':''),async({page},info)=>{
+for(const large of [false,true])test('first-party Explore filters listed courts while preserving city and ZIP searches'+(large?' with larger text':''),{tag:coachPracticeNavigationTag},async({page},info)=>{
  await useFirstPartyNavigation(page)
  await page.setViewportSize({width:320,height:740})
  await page.goto(origin+'/?signedOut=1'+(large?'&large=1':''))
@@ -10853,7 +10853,7 @@ for(const large of [false,true])test('first-party Explore filters listed courts 
  expect(await requestCount(page)).toBe(reads)
 })
 
-test('first-party Explore shows the signed-in player’s latest rated visit on request',async({page},info)=>{
+test('first-party Explore shows the signed-in player’s latest rated visit on request',{tag:coachPracticeNavigationTag},async({page},info)=>{
  await useFirstPartyNavigation(page)
  await page.setViewportSize({width:320,height:740})
  await page.goto(origin+'/?unlinked=1')
@@ -10930,7 +10930,7 @@ test('first-party Explore shows the signed-in player’s latest rated visit on r
  expect((await reads()).at(-1)).toEqual(expected(other,'vetta-west'))
 })
 
-test('first-party Explore opens court actions and prepares a report with only listed venue details',async({page},info)=>{
+test('first-party Explore opens court actions and prepares a report with only listed venue details',{tag:coachPracticeNavigationTag},async({page},info)=>{
  await useFirstPartyNavigation(page)
  await page.setViewportSize({width:320,height:740})
  await page.goto(origin+'/?signedOut=1')
@@ -11014,7 +11014,7 @@ test('first-party Explore opens court actions and prepares a report with only li
  expect(await requestCount(page)).toBe(reads)
 })
 
-test('first-party Explore keeps an edited private home court out of hitting invites',async({page},info)=>{
+test('first-party Explore keeps an edited private home court out of hitting invites',{tag:coachPracticeNavigationTag},async({page},info)=>{
  await useFirstPartyNavigation(page)
  await page.goto(origin)
  const explore=page.getByRole('button',{name:'Explore',exact:true})
@@ -12272,7 +12272,7 @@ for(const width of [320,390])test('Matchup keeps format picks and lets players c
  await expect(compare).toBeEnabled()
  await bounded(page)
 })
-for(const width of [320,390])test('Coach & training separates player and studio tools and opens lesson dates at '+width+'px',async({page},info)=>{
+for(const width of [320,390])test('Coach & training separates player and studio tools and opens lesson dates at '+width+'px',{tag:coachPracticeNavigationTag},async({page},info)=>{
  const now=new Date()
  now.setHours(8,0,0,0)
  await page.clock.setFixedTime(now)
@@ -12333,7 +12333,7 @@ for(const width of [320,390])test('Coach & training separates player and studio 
  await expect(coaches).toHaveAttribute('aria-pressed','true')
  await expect(hub.locator('[data-app-destination="coach-lessons"]')).toBeFocused()
 })
-test('Coach lesson preview falls back to the filtered calendar after the lesson is removed',async({page})=>{
+test('Coach lesson preview falls back to the filtered calendar after the lesson is removed',{tag:coachPracticeNavigationTag},async({page})=>{
  const now=new Date()
  now.setHours(8,0,0,0)
  await page.clock.setFixedTime(now)
@@ -12359,7 +12359,7 @@ test('Coach lesson preview falls back to the filtered calendar after the lesson 
  await expect(calendar.getByRole('combobox',{name:'Show',exact:true})).toHaveValue('coach')
  await expect(calendar.locator('[data-cal-results]')).toContainText('Follow-up: Jordan Lee')
 })
-test('First-party Training Inbox keeps its close button below the iPhone status bar',async({page,browserName})=>{
+test('First-party Training Inbox keeps its close button below the iPhone status bar',{tag:coachPracticeNavigationTag},async({page,browserName})=>{
  test.skip(browserName!=='chromium','Safe-area inset emulation requires Chromium')
  await page.setViewportSize({width:390,height:844})
  const safeArea={top:62,bottom:34,left:0,right:0}
@@ -12386,7 +12386,7 @@ test('First-party Training Inbox keeps its close button below the iPhone status 
  await expect(entry).toBeFocused()
 })
 
-for(const width of [320,390])test('Coach hub opens the next assignment and advances after a confirmed check-in at '+width+'px',async({page},info)=>{
+for(const width of [320,390])test('Coach hub opens the next assignment and advances after a confirmed check-in at '+width+'px',{tag:coachPracticeNavigationTag},async({page},info)=>{
  await page.setViewportSize({width,height:844})
  await page.goto(origin+'/?large=1&training-inbox-review=1')
  await page.locator('.app-navigation [data-screen="more"]').click()
@@ -12481,7 +12481,7 @@ for(const width of [320,390])test('Coach hub opens the next assignment and advan
  await expect(entry).toBeFocused()
  await expect(entry).toContainText('Second-serve targets')
 })
-test('Coach feedback opens the exact review and carries the next focus into private practice',async({page},info)=>{
+test('Coach feedback opens the exact review and carries the next focus into private practice',{tag:coachPracticeNavigationTag},async({page},info)=>{
  await page.setViewportSize({width:320,height:844})
  await page.goto(origin+'/?large=1&training-inbox-review=1&training-assignment-feedback=1')
  await page.getByRole('button',{name:'More',exact:true}).click()
@@ -12521,7 +12521,7 @@ test('Coach feedback opens the exact review and carries the next focus into priv
  await expect(recent).toContainText('Place the second serve to the backhand.')
  await expect(recent.getByRole('button',{name:/Revisit/})).toHaveCount(0)
 })
-test('Coach pack feedback revisits the exact drill privately with the review cue',async({page},info)=>{
+test('Coach pack feedback revisits the exact drill privately with the review cue',{tag:coachPracticeNavigationTag},async({page},info)=>{
  await page.setViewportSize({width:320,height:844})
  await page.goto(origin+'/?large=1&training-inbox-review=1&training-assignment-feedback=1&training-practice-pack=1')
  await page.getByRole('button',{name:'More',exact:true}).click()
@@ -12561,7 +12561,7 @@ test('Coach pack feedback revisits the exact drill privately with the review cue
  expect(practiceSaves).toBe(1)
  expect(assignmentWrites).toBe(0)
 })
-test('Coach check-in can add confirmed drill stats while leaving the private note in Training Progress',async({page},info)=>{
+test('Coach check-in can add confirmed drill stats while leaving the private note in Training Progress',{tag:coachPracticeNavigationTag},async({page},info)=>{
  await page.setViewportSize({width:320,height:844})
  await page.goto(origin+'/?large=1&training-inbox-review=1&training-session-lost-response=1&training-check-in-lost-response=1')
  await page.getByRole('button',{name:'More',exact:true}).click()
@@ -12620,7 +12620,7 @@ test('Coach check-in can add confirmed drill stats while leaving the private not
  await page.locator('[data-app-destination="training-progress"]').click()
  await expect(inbox.locator('.training-history-note')).toContainText('Keep this timing cue private.')
 })
-test('Coach check-in keeps the pack review and checks for a saved result after an interrupted send',async({page})=>{
+test('Coach check-in keeps the pack review and checks for a saved result after an interrupted send',{tag:coachPracticeNavigationTag},async({page})=>{
  await page.goto(origin+'/?training-inbox-review=1&training-practice-pack=1&training-check-in-lost-response=1')
  await page.getByRole('button',{name:'More',exact:true}).click()
  await page.locator('[data-app-destination="coach"]').click()
@@ -12641,7 +12641,7 @@ test('Coach check-in keeps the pack review and checks for a saved result after a
  await expect(editor).toHaveCount(0)
  await expect(inbox.getByRole('status').filter({hasText:'Check-in sent to your coach.'})).toBeVisible()
 })
-test('Coach practice pack pairs the next drill with proof and returns to the exact drill in the pack',async({page},info)=>{
+test('Coach practice pack pairs the next drill with proof and returns to the exact drill in the pack',{tag:coachPracticeNavigationTag},async({page},info)=>{
  await page.setViewportSize({width:320,height:844})
  await page.goto(origin+'/?large=1&training-inbox-review=1&training-practice-pack=1')
  await page.getByRole('button',{name:'More',exact:true}).click()
@@ -12675,7 +12675,7 @@ test('Coach practice pack pairs the next drill with proof and returns to the exa
  await expect(warmup).toBeFocused()
  await expect(otherDrills).toHaveAttribute('open','')
 })
-for(const width of [320,390])test(`My Lab reveals the saved next rep and keeps it through a failed refresh at ${width}px`,async({page},info)=>{
+for(const width of [320,390])test(`My Lab reveals the saved next rep and keeps it through a failed refresh at ${width}px`,{tag:coachPracticeNavigationTag},async({page},info)=>{
  await page.setViewportSize({width,height:844})
  await page.goto(origin+'/?training-inbox-review=1&training-history-review=1'+(width===320?'&large=1':''))
  const identity=page.locator('#lab-identity')
@@ -12700,7 +12700,7 @@ for(const width of [320,390])test(`My Lab reveals the saved next rep and keeps i
  await drills.getByRole('button',{name:'Close Level Up',exact:true}).tap()
  await expect(next).toBeFocused()
 })
-test('My Lab opens saved weeks directly and returns to the shortcut on a narrow screen',async({page},info)=>{
+test('My Lab opens saved weeks directly and returns to the shortcut on a narrow screen',{tag:coachPracticeNavigationTag},async({page},info)=>{
  await page.setViewportSize({width:320,height:844})
  await page.goto(origin+'/?large=1&training-inbox-review=1')
  const training=page.getByRole('region',{name:'Your training',exact:true})
@@ -12717,7 +12717,7 @@ test('My Lab opens saved weeks directly and returns to the shortcut on a narrow 
  await inbox.getByRole('button',{name:'Close Level Up',exact:true}).click()
  await expect(shortcut).toBeFocused()
 })
-test('My Lab Up Next opens the next date directly and reuses a recent week across tabs',async({page},info)=>{
+test('My Lab Up Next opens the next date directly and reuses a recent week across tabs',{tag:coachPracticeNavigationTag},async({page},info)=>{
  const now=new Date()
  now.setHours(8,0,0,0)
  await page.clock.setFixedTime(now)
@@ -12749,7 +12749,7 @@ test('My Lab Up Next opens the next date directly and reuses a recent week acros
  await calendar.getByRole('button',{name:'Close',exact:true}).click()
  await expect(shortcut).toBeFocused()
 })
-test('My Lab Up Next opens a scheduled drill and advances after the rep is confirmed done',async({page},info)=>{
+test('My Lab Up Next opens a scheduled drill and advances after the rep is confirmed done',{tag:coachPracticeNavigationTag},async({page},info)=>{
  await page.clock.setFixedTime(new Date(2026,10,5,8))
  await page.setViewportSize({width:320,height:844})
  await page.goto(origin+'/?large=1&training-inbox-review=1&training-week-coach-cue=1')
@@ -12843,7 +12843,7 @@ test('My Lab Up Next opens a scheduled drill and advances after the rep is confi
  await expect(event).toBeVisible()
  expect(await calendarRequestCount(page)).toBe(requestsBeforeReopen)
 })
-test('My Lab Up Next checks moved dates and drops the previous account preview',async({page})=>{
+test('My Lab Up Next checks moved dates and drops the previous account preview',{tag:coachPracticeNavigationTag},async({page})=>{
  const now=new Date()
  now.setHours(8,0,0,0)
  await page.clock.setFixedTime(now)
@@ -13439,7 +13439,7 @@ test('Compete reopens a moved match when the player confirms an outdated availab
   {eventId:'league:city-league:match-one',response:'unavailable',snapshot:moved},
  ])
 })
-test('Schedule this rep opens a private Calendar draft and recovers a lost save without completing the rep',async({page},info)=>{
+test('Schedule this rep opens a private Calendar draft and recovers a lost save without completing the rep',{tag:coachPracticeNavigationTag},async({page},info)=>{
  await page.setViewportSize({width:320,height:844})
  await page.clock.setFixedTime(new Date('2026-11-05T17:00:00Z'))
  await page.goto(origin+'/?large=1&training-inbox-review=1')
@@ -13528,7 +13528,7 @@ test('Schedule this rep opens a private Calendar draft and recovers a lost save 
  await expect(schedule).toBeFocused()
  await expect(dateAction).toHaveCount(0)
 })
-test('Calendar reopens the exact coached practice after the app reloads and the event moves',async({page},info)=>{
+test('Calendar reopens the exact coached practice after the app reloads and the event moves',{tag:coachPracticeNavigationTag},async({page},info)=>{
  await page.setViewportSize({width:320,height:844})
  await page.clock.setFixedTime(new Date('2026-11-05T17:00:00Z'))
  await page.goto(origin+'/?large=1&training-inbox-review=1&training-week-coach-cue=1&training-session-lost-response=1&training-week-lost-response=1')
@@ -13652,7 +13652,7 @@ test('Calendar reopens the exact coached practice after the app reloads and the 
  await inbox.getByRole('button',{name:'Close Level Up',exact:true}).click()
  await expect(openDrill).toBeFocused()
 })
-for(const width of [320,390])test('Saved weeks highlights the next rep and restores the exact drill at '+width+'px',async({page},info)=>{
+for(const width of [320,390])test('Saved weeks highlights the next rep and restores the exact drill at '+width+'px',{tag:coachPracticeNavigationTag},async({page},info)=>{
  await page.setViewportSize({width,height:844})
  await page.goto(origin+'/?large=1&training-inbox-review=1')
  await page.locator('.app-navigation [data-screen="more"]').click()
@@ -13730,7 +13730,7 @@ for(const width of [320,390])test('Saved weeks highlights the next rep and resto
  await expect(inbox.getByRole('status').filter({hasText:'Rep marked done.'})).toBeVisible()
  await expect(weeks).toHaveAttribute('aria-pressed','true')
 })
-test('Saved weeks carries a replacement cue only into the exact coached rep',async({page},info)=>{
+test('Saved weeks carries a replacement cue only into the exact coached rep',{tag:coachPracticeNavigationTag},async({page},info)=>{
  await page.setViewportSize({width:320,height:844})
  await page.goto(origin+'/?large=1&training-inbox-review=1&training-week-coach-cue=1')
  await page.getByRole('button',{name:'Open saved weeks',exact:true}).click()
@@ -13770,7 +13770,7 @@ test('Saved weeks carries a replacement cue only into the exact coached rep',asy
  await expect(next).not.toContainText('Coach cue')
  await expect(week.locator('.training-week-progress')).toContainText('2 of 3 reps complete')
 })
-test('Training session keeps its log through pauses and returns a confirmed practice to the exact rep',async({page},info)=>{
+test('Training session keeps its log through pauses and returns a confirmed practice to the exact rep',{tag:coachPracticeNavigationTag},async({page},info)=>{
  await page.setViewportSize({width:320,height:844})
  await page.clock.install()
  await page.goto(origin+'/?large=1&training-inbox-review=1&training-session-lost-response=1')
@@ -13829,7 +13829,7 @@ test('Training session keeps its log through pauses and returns a confirmed prac
  await expect(inbox.locator('.training-week-progress').first()).toContainText('2 of 3 reps complete')
  await expect(inbox.locator('.training-week-rep-next').getByRole('heading',{name:'Serve to a target',exact:true})).toBeFocused()
 })
-test('Training progress highlights the latest session and keeps the loaded log after a refresh failure',async({page},info)=>{
+test('Training progress highlights the latest session and keeps the loaded log after a refresh failure',{tag:coachPracticeNavigationTag},async({page},info)=>{
  await page.setViewportSize({width:320,height:844})
  await page.goto(origin+'/?large=1&training-inbox-review=1&training-history-review=1')
  await page.getByRole('button',{name:'More',exact:true}).click()
@@ -13855,7 +13855,7 @@ test('Training progress highlights the latest session and keeps the loaded log a
  await expect(progress.getByRole('alert')).toHaveCount(0)
  await expect(latest.getByRole('heading',{name:'Split-Step Rhythm',exact:true})).toBeVisible()
 })
-test('Training cards combine search, setting and time, then restore the previewed result',async({page},info)=>{
+test('Training cards combine search, setting and time, then restore the previewed result',{tag:coachPracticeNavigationTag},async({page},info)=>{
  await page.setViewportSize({width:320,height:844})
  await page.goto(origin+'/?large=1&training-inbox-review=1')
  await page.getByRole('button',{name:'More',exact:true}).click()
@@ -13895,7 +13895,7 @@ test('Training cards combine search, setting and time, then restore the previewe
  await expect(count).toBeFocused()
  await expect(cards).toHaveCount(24)
 })
-test('Training direction keeps style and focus separate and returns to the recommended drill',async({page},info)=>{
+test('Training direction keeps style and focus separate and returns to the recommended drill',{tag:coachPracticeNavigationTag},async({page},info)=>{
  await page.setViewportSize({width:320,height:844})
  await page.goto(origin+'/?large=1&training-inbox-review=1')
  await page.getByRole('button',{name:'More',exact:true}).click()
@@ -13951,7 +13951,7 @@ async function openTrainingDirectionForWeek(page:Page,extra:string,kind:'style'|
  await training.getByRole('button',{name:`Train with this ${kind}`,exact:true}).click()
  return training
 }
-test('This week’s plan opens the exact saved direction and its next rep beyond the recent list',async({page})=>{
+test('This week’s plan opens the exact saved direction and its next rep beyond the recent list',{tag:coachPracticeNavigationTag},async({page})=>{
  const training=await openTrainingDirectionForWeek(page,'training-week-list-full=1','style','relentless-competitor-4-0')
  await training.getByRole('button',{name:'This week’s plan',exact:true}).click()
  const week=training.locator('[data-week-plan="training-week"]')
@@ -13961,7 +13961,7 @@ test('This week’s plan opens the exact saved direction and its next rep beyond
  await week.getByRole('button',{name:'Practice privately Split and recover',exact:true}).click()
  await expect(training.getByRole('heading',{name:'Split-Step Rhythm',exact:true})).toBeVisible()
 })
-test('This week’s plan reviews three private reps and opens the exact week after a recovered save',async({page},info)=>{
+test('This week’s plan reviews three private reps and opens the exact week after a recovered save',{tag:coachPracticeNavigationTag},async({page},info)=>{
  const training=await openTrainingDirectionForWeek(page,'training-week-lost-response=1','focus','serve-forward-finisher-4-0')
  const entry=training.getByRole('button',{name:'This week’s plan',exact:true})
  const review=training.getByRole('heading',{name:'Review this week’s plan',exact:true})
@@ -13985,7 +13985,7 @@ test('This week’s plan reviews three private reps and opens the exact week aft
  await expect(training.locator('[data-notice]')).toHaveText('Your private weekly plan is saved.')
  await expect(saved).toContainText('0 of 3 reps complete')
 })
-test('Practice modules return to the exact drill and advance after a confirmed save',async({page},info)=>{
+test('Practice modules return to the exact drill and advance after a confirmed save',{tag:coachPracticeNavigationTag},async({page},info)=>{
  await page.setViewportSize({width:320,height:844})
  await page.goto(origin+'/?large=1&training-inbox-review=1&training-session-lost-response=1')
  await page.getByRole('button',{name:'More',exact:true}).click()
@@ -14030,7 +14030,7 @@ test('Practice modules return to the exact drill and advance after a confirmed s
  await training.getByRole('button',{name:'Back to practice module',exact:true}).click()
  await expect(saved).toHaveAttribute('value','1')
 })
-for(const width of [320,375,390])test('Match recommendation opens a private drill at '+width,async({page},info)=>{
+for(const width of [320,375,390])test('Match recommendation opens a private drill at '+width,{tag:coachPracticeNavigationTag},async({page},info)=>{
  await useFirstPartyNavigation(page)
  await page.clock.setFixedTime(new Date(2026,11,18,14))
  await page.setViewportSize({width,height:844})
@@ -14077,7 +14077,7 @@ for(const width of [320,375,390])test('Match recommendation opens a private dril
  await expect(panel.getByRole('textbox',{name:'Practice target'})).toHaveValue('Split-step before the feed and get balanced for the next ball on each rep.')
 })
 
-test('Scorecard practice saves the target privately and returns to the scorecard',async({page},info)=>{
+test('Scorecard practice saves the target privately and returns to the scorecard',{tag:coachPracticeNavigationTag},async({page},info)=>{
  await page.setViewportSize({width:320,height:844})
  await page.goto(origin+'/?large=1&lab-opponents=1&training-inbox-review=1&training-session-lost-response=1')
  await page.getByRole('button',{name:'Recent scorecards',exact:true}).click()
@@ -14128,7 +14128,7 @@ test('Scorecard practice saves the target privately and returns to the scorecard
  await action.click()
  await expect(training.getByRole('button',{name:'Doubles first move',exact:true})).toBeVisible()
 })
-test('Training progress repeats the exact drill and saves a separate session',async({page},info)=>{
+test('Training progress repeats the exact drill and saves a separate session',{tag:coachPracticeNavigationTag},async({page},info)=>{
  await page.setViewportSize({width:320,height:844})
  await page.goto(origin+'/?large=1&training-inbox-review=1&training-history-review=1')
  await page.getByRole('button',{name:'More',exact:true}).click()
@@ -14156,7 +14156,7 @@ test('Training progress repeats the exact drill and saves a separate session',as
  await expect(latest).toContainText('Timed the split on contact.')
  await expect(progress.locator('.training-history-item').nth(1)).toContainText('Landed the split before contact.')
 })
-test('Saved weeks recovers a completed rep after an interrupted save',async({page})=>{
+test('Saved weeks recovers a completed rep after an interrupted save',{tag:coachPracticeNavigationTag},async({page})=>{
  await page.goto(origin+'/?training-inbox-review=1&training-week-lost-response=1')
  await page.getByRole('button',{name:'More',exact:true}).click()
  await page.locator('[data-app-destination="coach"]').click()
