@@ -464,6 +464,31 @@ it('guards combined roster and season writes, expected dates, team side and noti
   p_owner:owner,p_room:approved.roomId,p_links:{[token]:'/team-room'+query+'&seasonReminder='+token},p_change:change}))
 })
 
+it('only fills verified roster contacts for an entitled captain and surfaces stale details',async()=>{
+ const fill={id:token,player:'Lee Hall',email:'',phone:'555-555-0101'}
+ const change={confirmed:true,notify:false,players:[],fixtures:[],fills:[fill]}
+ const body={action:'season_setup',...approved,change}
+ access.mockResolvedValue({canUseCaptainWorkflow:true})
+ expect((await write(post(body))).status).toBe(403)
+ links=[{...member,team_roles:['co_captain']}]
+ expect((await write(post({...body,roomId:token}))).status).toBe(403)
+ access.mockResolvedValue({canUseCaptainWorkflow:false})
+ expect((await write(post(body))).status).toBe(403)
+ access.mockResolvedValue({canUseCaptainWorkflow:true})
+ for(const bad of [{confirmed:false},{notify:true},{fills:[]},{fills:[null]},{fills:[fill,fill]},
+  {fills:[{...fill,phone:''}]},{fills:[{...fill,email:'bad'}]},{fills:[{...fill,phone:123}]},
+  {fills:[{...fill,role:'captain'}]},{players:[{player:fill.player,role:'',email:'',phone:''}]}]){
+  expect((await write(post({...body,change:{...change,...bad}}))).status).toBe(400)
+ }
+ expect(rpc).not.toHaveBeenCalled()
+ rpc.mockReturnValue({retry:async()=>({data:409})})
+ expect((await write(post(body))).status).toBe(409)
+ rpc.mockReturnValue({retry:async()=>({data:{rows:[],roster:{contacts:[{...fill,role:'Singles'}],joined:[]},notified:0}})})
+ expect(await (await write(post(body))).json()).toMatchObject({ok:true,roster:{contacts:[fill]},notified:0})
+ expect(rpc).toHaveBeenCalledWith('captain_season_complete',expect.objectContaining({
+  p_owner:owner,p_room:approved.roomId,p_links:{},p_change:change}))
+})
+
 it('allows only confirmed roster additions by entitled captains in their exact room',async()=>{
  const player={player:'Lee Hall',role:'Doubles',email:'',phone:''}
  const change={kind:'add',confirmed:true,players:[player]}
