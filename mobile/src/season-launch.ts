@@ -9,7 +9,8 @@ import {exportCoachFile} from './native-coach-files'
 import {openTeamMatchReminder} from './team-match-reminder-view'
 import {matchReminderData} from './team-match-reminder-data'
 import {checkKickoffDates,kickoffLimit,reviewKickoff} from './season-kickoff'
-import {teamNextMatchRequest,type TeamMatchRoom} from './team-room-data'
+import {teamNextMatchRequest,type TeamMatchRoom,type TeamNextMatchSchedule} from './team-room-data'
+import {canActivatePlan,type SeasonHandoff} from './season-handoff'
 import {hubRequest,rosterRequest,seasonRequest,setupRequest,watchRequest} from './shared-season'
 import {seasonTarget} from './season-outlook'
 import {linkedPositions,locationChange,seasonReadiness} from './season-prep'
@@ -22,7 +23,7 @@ import type {SeasonRow} from '../../lib/team-season-contract'
 import {seasonPlan,suggestCourts,type SetupSnapshot,type ImportRow} from './season-plan'
 
 export function seasonLaunch(client:SupabaseClient,owner:string,active:()=>boolean,
- room:TeamMatchRoom&{canInviteTeammates?:boolean},changed:()=>void){
+ room:TeamMatchRoom&{canInviteTeammates?:boolean},changed:()=>void,loadedSchedule?:TeamNextMatchSchedule){
  const {teamName,leagueName,leagueLabel,flight}=room
  const scope={teamName,leagueName,leagueLabel,flight}
  const list=()=>seasonRequest(client,owner,active,room,{kind:'list'})
@@ -50,14 +51,26 @@ export function seasonLaunch(client:SupabaseClient,owner:string,active:()=>boole
    const dates=expected?summary(desk).dates:[]
    if(expected&&!dates.some(({row})=>row.id===expected.id&&sameFixture(row.match,expected.match)))
     throw Error('Refresh the schedule.')
-   const [positions,results]=await Promise.all([
+   const [positions,results,schedule]=await Promise.all([
     desk.contacts.some(c=>c.memberId)?members().then(r=>linkedPositions(desk,r.contacts)).catch(()=>undefined):linkedPositions(desk,[]),
-    captainHistoryLoader(client,owner,room,active)().catch(()=>undefined)
+    captainHistoryLoader(client,owner,room,active)().catch(()=>undefined),
+    loadedSchedule??teamNextMatchRequest(client,owner,active,room).catch(()=>undefined)
    ])
    if(!active())throw Error('Team changed.')
    const stats=results?seasonStats(results):undefined
    const history=stats?{starts:stats.starts,pairs:stats.pairs}:undefined
-   return {desk,dates,preview:lineupPreview(desk,positions,history,results?.more)}
+   return {desk,dates,preview:lineupPreview(desk,positions,history,results?.more,schedule)}
+  },
+  async activatePlan(plan:SeasonHandoff){
+   if(!active()||!room.manualFixture||room.scheduleLinked||!room.canScheduleMatch)throw Error('Check captain access.')
+   const [{desk},schedule]=await Promise.all([
+    hubRequest(client,owner,active,room,{kind:'desk'}),teamNextMatchRequest(client,owner,active,room)
+   ])
+   if(!active()||!desk||!canActivatePlan(plan,desk,schedule))return false
+   const rows=await seasonRequest(client,owner,active,room,{kind:'activate',id:plan.row.id,expected:plan.expected})
+   if(!active()||rows.some(row=>row.id===plan.row.id))throw Error('Check Next match.')
+   changed()
+   return true
   },
   async readiness(){
    const {desk}=await hubRequest(client,owner,active,room,{kind:'desk'})

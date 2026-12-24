@@ -6,6 +6,7 @@ import type {seasonLaunch} from './season-launch'
 import {html} from './html'
 import websiteUi from '../generated/website-ui.json'
 import type {lineupPreview} from './season-lineup'
+import type {SeasonHandoff} from './season-handoff'
 import {nextMatchTime} from './team-match-time'
 import {rosterGroups,prepareDate} from './season-prep'
 
@@ -13,7 +14,8 @@ export type SeasonTools={
  openImport?:(done:(published:boolean,reviewDate?:string)=>void)=>void
  request:(change:HubChange)=>Promise<{desk?:SeasonDesk;saved?:number;stamp?:string|null;url?:string}>
  singles?:number
- invites:Pick<ReturnType<typeof seasonLaunch>,'canInvite'|'invite'|'lineupDetails'>
+ editPlan:(plan:SeasonHandoff)=>void
+ invites:Pick<ReturnType<typeof seasonLaunch>,'canInvite'|'invite'|'lineupDetails'|'activatePlan'>
 }
 type View='home'|'dashboard'|'roster'|'lineup'|'answers'|'feed'
 type Group='all'|'joined'|'invited'|'unsent'
@@ -95,7 +97,7 @@ function lineup(desk:SeasonDesk,selected:string,target:number,singles:number,rot
  return `<strong>Lineup preview</strong>
  <label>Match date<select data-date>${desk.rows.map(r=>option(r.id,date(r)+' '+r.match.date.slice(0,4),r===row)).join('')}</select></label>
  <label>Players per match<select data-size>${option('0','Choose',!target)}${Array.from({length:maxTeamLineupCourts*2},(_,i)=>option(String(i+1),String(i+1),target===i+1)).join('')}</select></label>
- ${preview(row.id,target,singles,rotate)}
+ ${preview(row.id,target,singles,rotate).html}
  ${btn('match','Open match & reminders',`data-id="${row.id}"`)}`
 }
 
@@ -208,6 +210,20 @@ export function mountSeasonCenter(list:HTMLElement,captain:boolean,tools:SeasonT
   const b=event.target instanceof Element?event.target.closest<HTMLButtonElement>('[data-hub]'):null
   if(!b||busy||b.disabled)return
   const action=b.dataset.hub,id=b.dataset.id
+  if(action==='carry-lineup'&&captain&&view==='lineup'&&preview){
+   const plan=preview(matchId,previewSize,singles,rotate).draft
+   if(!plan)return
+   void run(async current=>{
+    const moved=await tools.invites.activatePlan(plan).catch(()=>null)
+    if(!current())return
+    if(moved){tools.editPlan(plan);return}
+    preview=undefined
+    paint(moved===false?'Match details or availability changed. Refresh your preview.':
+     'Couldn’t confirm the move. Reload Next match to check the schedule.')
+    focus('[data-hub=refresh]')
+   })
+   return
+  }
   if(action==='strategy'){
    rotate=b.dataset.strategy==='rotate'
    paint();focus('[data-strategy][aria-pressed=true]')

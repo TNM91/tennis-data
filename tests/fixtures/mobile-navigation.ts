@@ -1062,6 +1062,14 @@ window.fetch=async(input,init)=>{
    }
    if(seasonPreview&&action.action==='team_season'){
     const change=action.change
+    if(change.kind==='activate'){
+     const fixture=manualScheduleFixture,first=seasonTestRows[0]
+     if(!fixture.captain||owner!==navigationOwner||action.roomId!==chatRoomId||!first||first.id!==change.id||
+        fixture.nextMatch||fixture.revision!==change.expected)return Response.json({ok:false},{status:409})
+     fixture.revision=first.id;fixture.nextMatch=first.match
+     fixture.reply={id:crypto.randomUUID(),choice:'in'};fixture.caseyChoice='in'
+     seasonTestRows=seasonTestRows.slice(1)
+    }
     if(change.kind==='publish')seasonTestRows=change.matches.map((match:Record<string,string>)=>({match,id:crypto.randomUUID(),choice:null,counts:[0,0,0]}))
     if(change.kind==='reply'){
      const row=seasonTestRows.find(s=>s.id===change.id)!

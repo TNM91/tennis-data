@@ -2,9 +2,10 @@ import type {SupabaseClient} from '@supabase/supabase-js'
 import {mountReader} from '../scripts/file-reader/ui.mjs'
 import {captainImporter} from './captain-import'
 import type {TeamMatchRoom} from './team-room-data'
+import type {SeasonHandoff} from './season-handoff'
 
 export function openCaptainImport(client:SupabaseClient,owner:string,room:TeamMatchRoom&{canInviteTeammates?:boolean},current:()=>boolean,
-  closed:(published:boolean,reviewDate?:string)=>void){
+  closed:(published:boolean,reviewDate?:string,plan?:SeasonHandoff)=>void){
   const dialog=document.createElement('dialog')
   dialog.className='captain-file-dialog'
   dialog.setAttribute('aria-label','Roster and schedule import')
@@ -12,7 +13,7 @@ export function openCaptainImport(client:SupabaseClient,owner:string,room:TeamMa
   const active=()=>dialog.open&&dialog.isConnected&&current()
   const importer=captainImporter(client,owner,active,room,()=>{published=true})
   const dispose=()=>{importer.setup.dispose();dialog.close();dialog.remove()}
-  const finish=(reviewDate?:string)=>{dispose();closed(published,reviewDate)}
+  const finish=(reviewDate?:string,plan?:SeasonHandoff)=>{dispose();closed(published,reviewDate,plan)}
   const host=document.createElement('div')
   const root=host.attachShadow({mode:'open'})
   root.innerHTML=`<main>

@@ -2,16 +2,18 @@ import type {SeasonDesk,SeasonMember} from '../../lib/team-season-hub'
 import {html} from './html'
 import {lineupNames} from './team-match-lineup'
 import {nextMatchTime} from './team-match-time'
+import type {TeamNextMatchSchedule} from './team-room-data'
+import type {SeasonHandoff} from './season-handoff'
 import {prepareDate,singlesOptions,type Position,type LineupHistory} from './season-prep'
 
 // Both the import checklist and Captain center use the same read-only snapshot.
-export function lineupPreview(desk:SeasonDesk,positions:ReadonlyMap<string,Position>|undefined,history?:LineupHistory,limited=false){
+export function lineupPreview(desk:SeasonDesk,positions:ReadonlyMap<string,Position>|undefined,history?:LineupHistory,limited=false,schedule?:TeamNextMatchSchedule){
  const labels=lineupNames(desk.members)
  const name=(m:SeasonMember)=>html(labels.get(m.id))
  const starts=(m:SeasonMember)=>history?.starts.get(m.id)??0
- return (id:string,target:number,singles:number,rotate:boolean)=>{
+ return (id:string,target:number,singles:number,rotate:boolean):{html:string;draft?:SeasonHandoff}=>{
   const row=desk.rows.find(r=>r.id===id)
-  if(!row)return '<span>Refresh the schedule to check this match.</span>'
+  if(!row)return {html:'<span>Refresh the schedule to check this match.</span>'}
   const day=new Intl.DateTimeFormat('en-US',{weekday:'short',month:'short',day:'numeric',timeZone:'UTC'})
   const options=singlesOptions(target)
   const count=options.includes(singles)?singles:options[0]
@@ -41,7 +43,16 @@ export function lineupPreview(desk:SeasonDesk,positions:ReadonlyMap<string,Posit
    rotation?'Fewer starts first. Starts shown in parentheses.':canRotate?
     (positions?.size?'Roster positions and winning pairs first.':'Winning pairs first, then fewer starts.'):''
   ].filter(Boolean).join(' ')
-  return `<div class="lineup-plan">
+  const eligible=target>0&&available.length>0
+  const draft:SeasonHandoff|undefined=eligible&&schedule&&!schedule.nextMatch&&desk.rows[0]===row?{
+   row,expected:schedule.revision,courts:courts.map(({size,players})=>({
+    format:size===1?'singles':'doubles',
+    players:Array.from({length:size},(_,i)=>players[i]?.id??'')
+   }))
+  }:undefined
+  const next=!eligible?'':!schedule?'Refresh to check Match Day.':schedule.nextMatch?
+   'Finish the current match before starting another.':desk.rows[0]!==row?'Only the earliest match can move to Match Day.':''
+  return {draft,html:`<div class="lineup-plan">
    <div class="lineup-summary hub-opponent" tabindex="-1">
     <small>${day.format(new Date(row.match.date+'T12:00:00Z'))}${row.match.side==='home'?' · Home':row.match.side==='away'?' · Away':''}</small>
     <strong>${html(row.match.opponent)}</strong>
@@ -62,7 +73,13 @@ export function lineupPreview(desk:SeasonDesk,positions:ReadonlyMap<string,Posit
    '<span>Choose a lineup size for this preview.</span>'}
    ${maybe.length?`<span>Maybe · ${maybe.map(name).join(', ')}</span>`:''}
    ${awaiting.length?`<span>${awaiting.length} awaiting replies</span>`:''}
-   <span>Preview only. No assignments sent.</span>
-  </div>`
+   ${draft?`<details class="lineup-handoff">
+    <summary>Use in Match Day</summary>
+    <strong>${html(row.match.opponent)} · ${day.format(new Date(row.match.date+'T12:00:00Z'))}</strong>
+    <span>This makes it your team’s next match and carries over replies. Your lineup stays private until you publish.</span>
+    ${short?`<span>${short} open ${short===1?'spot':'spots'} to fill before saving.</span>`:''}
+    <button type="button" class="primary" data-hub="carry-lineup">Make next match &amp; edit</button>
+   </details>`:`<span>${next||'Preview only. No assignments sent.'}</span>`}
+  </div>`}
  }
 }

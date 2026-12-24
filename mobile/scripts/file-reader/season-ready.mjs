@@ -227,13 +227,23 @@ export async function openReadiness(ui,reviewIds=[],receipt){
       const {row,available,maybe}=items.find(d=>d.row.id===picker.value)
       const need=Math.max(0,target-available.length)
       const showing=preview&&target
-      const content=showing?preview(row.id,target,singles,rotate):`<p><b>${available.length} in${!target?'':need?' · Need '+need+' more':' · Covered'}</b></p>
+      const plan=showing?preview(row.id,target,singles,rotate):null
+      const content=plan?.html??`<p><b>${available.length} in${!target?'':need?' · Need '+need+' more':' · Covered'}</b></p>
         ${available.length?`<p>${names(available)}</p>`:''}
         ${maybe.length?`<p>Maybe · ${names(maybe)}</p>`:''}`
       $('#coverage').innerHTML=`${content}
         ${target?`<button id="suggest-lineup" class="${showing?'':'primary'}">${showing?'Refresh lineup':'Suggest lineup'}</button>`:''}
         <button id="open-lineup-date">Open match &amp; reminders</button>`
       $('#open-lineup-date').onclick=()=>openDate(row.id)
+      const carry=$('#coverage [data-hub=carry-lineup]')
+      if(carry&&plan?.draft)carry.onclick=()=>run(async()=>{
+        const moved=await api.activatePlan(plan.draft).catch(()=>null)
+        if(!picker.isConnected)return
+        if(moved){exit(undefined,plan.draft);return}
+        stale=true;preview=undefined;paint()
+        report(moved===false?'Match details or replies changed. Refresh your checklist.':
+          'Couldn’t confirm the move. Reopen Next match to check the schedule.')
+      })
       if(target)$('#suggest-lineup').onclick=()=>perform(async()=>{
         const fresh=await api.lineupDetails(row).catch(()=>null)
         if(!picker.isConnected)return

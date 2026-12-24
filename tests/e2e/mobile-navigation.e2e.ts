@@ -3765,6 +3765,90 @@ test('Captain center previews only available teammates and opens the requested m
  await expect(season.locator('[data-season-remind]')).toBeVisible()
 })
 
+for(const path of ['reader','center'])test('Suggested courts move from '+path+' to Match Day only after review',async({page},info)=>{
+ await useFirstPartyNavigation(page)
+ await page.setViewportSize({width:path==='reader'?390:320,height:844})
+ await page.clock.setFixedTime(new Date('2027-03-01T16:00:00Z'))
+ await page.goto(origin+'/?manual-team-schedule=1&season-preview=1&season-reminder=1')
+ const reserve='10000000-0000-4000-8000-000000000003'
+ await page.evaluate(id=>{
+  Object.assign(Reflect.get(window,'manualScheduleFixture'),{
+   extraPlayers:[{id,name:'Zoe',choice:'in'}],loseNextLineupSave:false,
+  })
+  Reflect.get(window,'teamAssignmentReminderFixture').loseNextReply=false
+ },reserve)
+ const state=()=>page.evaluate(()=>{
+  const f=Reflect.get(window,'manualScheduleFixture')
+  return {revision:f.revision,writes:f.lineupWrites.length,alerts:Reflect.get(window,'teamAssignmentReminderFixture').requests.length}
+ })
+ await page.getByRole('navigation',{name:'Main navigation'}).getByRole('button',{name:/^Chats/}).click()
+ await page.getByRole('button',{name:/^Baseline Aces/}).click()
+ await page.locator('.chat-room-options > summary').click()
+ const match=page.getByRole('dialog',{name:'Next match',exact:true})
+ const season=match.locator('[data-shared-season]')
+ const reader=page.locator('.captain-file-dialog')
+ if(path==='reader'){
+  await page.locator('#chat-team-import').click()
+  await reader.locator('#check-season').click()
+  await reader.locator('#ready-lineup summary').click()
+  await reader.locator('#ready-size').selectOption('2')
+  await reader.locator('#suggest-lineup').click()
+ }else{
+  await page.locator('#chat-next-match').click()
+  await season.locator('.season-desk > summary').click()
+  await season.getByLabel('Players per match').selectOption('2')
+  await season.locator('[data-hub=dashboard]').click()
+  await season.locator('[data-hub=lineup]').filter({hasText:'Topspin Club'}).click()
+ }
+ const host=path==='reader'?reader:season
+ await host.locator('.lineup-handoff summary').click()
+ await expect(host.locator('.lineup-handoff')).toContainText('carries over replies')
+ expect(await state()).toEqual({revision:null,writes:0,alerts:0})
+ const confirm=host.locator('[data-hub=carry-lineup]')
+ await confirm.evaluate(el=>el.scrollIntoView({block:'center'}))
+ expect(await host.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true)
+ await page.screenshot({path:info.outputPath('match-day-review.png')})
+ await confirm.click()
+ await expect(match.locator('.lineup-origin')).toContainText('Private draft')
+ await page.screenshot({path:info.outputPath('match-day-edit.png')})
+ expect(await match.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true)
+ await expect(match.locator('[data-match-lineup-player="0:0"]')).toHaveValue('10000000-0000-4000-8000-000000000001')
+ const second=match.locator('[data-match-lineup-player="0:1"]')
+ await expect(second).toHaveValue('10000000-0000-4000-8000-000000000002')
+ expect(await state()).toMatchObject({revision:expect.any(String),writes:0,alerts:0})
+ await second.selectOption(reserve)
+ await match.locator('[data-discard-lineup]').click()
+ const leave=match.getByRole('dialog',{name:'Keep match edits'})
+ await expect(leave).toContainText('match and replies stay in Match Day')
+ await leave.locator('[data-keep]').click()
+ await expect(second).toHaveValue(reserve)
+ await match.locator('[data-review-publication]').click()
+ await expect(match.locator('.team-lineup-publish-preview')).toContainText('Zoe')
+ expect(await state()).toMatchObject({writes:0,alerts:0})
+ if(path==='center'){
+  await page.evaluate(()=>{Reflect.get(window,'manualScheduleFixture').extraPlayers[0].choice='maybe'})
+  await match.locator('[data-publish-lineup]').click()
+  await expect(match).toContainText('Only players marked In can start this lineup')
+  expect(await state()).toMatchObject({writes:0,alerts:0})
+  await second.selectOption('10000000-0000-4000-8000-000000000002')
+  await match.locator('[data-save-lineup]').click()
+  await expect(match).toContainText('Private lineup saved')
+  expect(await state()).toMatchObject({writes:1,alerts:0})
+  return
+ }
+ await match.locator('[data-publish-lineup]').click()
+ await match.locator('[data-private-lineup-reminder]').click()
+ const reminder=page.getByRole('dialog',{name:'Court assignment reminder'})
+ await expect(reminder).toContainText('Zoe')
+ await expect(reminder).toContainText('Alex')
+ await expect(reminder).not.toContainText('Casey')
+ expect(await state()).toMatchObject({writes:1,alerts:0})
+ await reminder.locator('[data-send]').click()
+ await expect(reminder).toContainText('Reminder sent')
+ const recipients=await page.evaluate(()=>Reflect.get(window,'teamAssignmentReminderFixture').requests.map((r:{recipientIds:string[]})=>r.recipientIds.sort()))
+ expect(recipients).toEqual([['10000000-0000-4000-8000-000000000001',reserve]])
+})
+
 test('Shared season publishes distinct matches and saves an advance calendar reply',async({page},info)=>{
  await useFirstPartyNavigation(page)
  await page.setViewportSize({width:320,height:800})

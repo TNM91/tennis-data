@@ -2,6 +2,7 @@ import {describe,it,expect} from 'vitest'
 import {readSeasonDesk,type SeasonDesk} from '../team-season-hub'
 import {linkedPositions,locationChange,needsVenue,prepareDate,rosterGroups,seasonReadiness,singlesOptions} from '../../mobile/src/season-prep'
 import {lineupPreview} from '../../mobile/src/season-lineup'
+import {canActivatePlan,matchDayDraft} from '../../mobile/src/season-handoff'
 
 const id=(n:number)=>'00000000-0000-4000-8000-'+String(n).padStart(12,'0')
 const desk:SeasonDesk={
@@ -77,7 +78,7 @@ describe('Captain center',()=>{
  })
  it('keeps a short-handed lineup useful without private positions or results and labels namesakes',()=>{
   const copy={...desk,members:desk.members.map((m,i)=>i<2?{...m,name:'<Lee>'}:m)}
-  const markup=lineupPreview(copy,undefined)(id(80),5,1,true)
+  const markup=lineupPreview(copy,undefined)(id(80),5,1,true).html
   expect(markup).toContain('Roster positions unavailable')
   expect(markup).toContain('Match history unavailable')
   expect(markup).not.toContain('data-strategy')
@@ -86,6 +87,38 @@ describe('Captain center',()=>{
   expect(markup).toContain('&lt;Lee&gt; (0001)')
   expect(markup).toContain('1 short')
   expect(markup).not.toContain('K Morgan')
+ })
+ it('offers Match Day only for the next date and rechecks the slot, details and replies',()=>{
+  const row=desk.rows[0],later={...row,id:id(81),match:{...row.match,date:'2099-05-02'}}
+  const snapshot={...desk,rows:[row,later],replies:[...desk.replies,...desk.replies.map(r=>({...r,matchId:later.id}))]}
+  const empty={revision:id(90),nextMatch:null}
+  const preview=lineupPreview(snapshot,new Map(),undefined,false,empty)
+  const plan=preview(row.id,6,2,false).draft!
+  expect(plan.courts.map(c=>c.format)).toEqual(['singles','singles','doubles','doubles'])
+  expect(plan.courts[2].players).toEqual([id(5),id(3)])
+  expect(plan.courts[3].players).toEqual(['',''])
+  expect(preview(later.id,2,0,false).draft).toBeUndefined()
+  expect(preview(row.id,0,0,false).draft).toBeUndefined()
+  expect(lineupPreview(desk,new Map(),undefined,false,{revision:id(83),nextMatch:row.match})(row.id,2,0,false).draft).toBeUndefined()
+  expect(canActivatePlan(plan,snapshot,empty)).toBe(true)
+  expect(canActivatePlan(plan,snapshot,{...empty,revision:null})).toBe(false)
+  expect(canActivatePlan(plan,snapshot,{...empty,nextMatch:row.match})).toBe(false)
+  expect(canActivatePlan(plan,{...snapshot,rows:[later,row]},empty)).toBe(false)
+  expect(canActivatePlan(plan,{...snapshot,rows:[{...row,match:{...row.match,time:'17:00'}}]},empty)).toBe(false)
+  expect(canActivatePlan(plan,{...snapshot,replies:snapshot.replies.slice(1)},empty)).toBe(false)
+ })
+ it('keeps changed replies open and never replaces a different fixture or an existing lineup',()=>{
+  const row=desk.rows[0],live={revision:row.id,nextMatch:row.match}
+  const plan=lineupPreview(desk,new Map(),undefined,false,{revision:null,nextMatch:null})(row.id,2,0,false).draft!
+  const lineupRoster=desk.members.map(m=>({...m,choice:'in' as const}))
+  const existing={version:id(87),courts:plan.courts,names:{}}
+  expect(matchDayDraft(plan,live,{lineupRoster})).toEqual({changed:false,courts:plan.courts})
+  expect(matchDayDraft(plan,live,{lineupRoster:lineupRoster.slice(1)})).toEqual({changed:true,courts:[{format:'doubles',players:['',id(1)]}]})
+  expect(matchDayDraft(plan,live,{lineupRoster,savedLineup:existing})).toBeNull()
+  expect(matchDayDraft(plan,live,{lineupRoster,sharedLineup:existing})).toBeNull()
+  expect(matchDayDraft(plan,{...live,revision:id(89)},{lineupRoster})).toBeNull()
+  expect(matchDayDraft(plan,{...live,nextMatch:{...row.match,facility:'Different court'}},{lineupRoster})).toBeNull()
+  expect(matchDayDraft(plan,live,null)).toBeNull()
  })
  it('only suggests available partners, holds out reserves and never uses a player twice',()=>{
   const history={starts:new Map([[id(1),3]]),pairs:[[0,2],[0,3],[0,1]].map(p=>({ids:p.map(id),played:4,wins:3}))}
