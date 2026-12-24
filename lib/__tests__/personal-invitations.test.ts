@@ -1,0 +1,109 @@
+import {afterEach,beforeEach,expect,it,vi} from 'vitest'
+import {GET,POST} from '../../app/api/mobile/first-party/player-chats/route'
+import {playerChatTransport} from '../player-chats-transport'
+import {playerChatEndpoint} from '../player-chats-contract'
+import {exhibitionHeader,exhibitionScore,readExhibitions} from '../chat-exhibition'
+
+const {auth,rpc}=vi.hoisted(()=>({auth:vi.fn(),rpc:vi.fn()}))
+vi.mock('@/lib/native-hit-push',()=>({nativeHitPushConfigured:()=>false,sendDueNativeHitPush:vi.fn()}))
+vi.mock('@/lib/mobile-account-auth',async original=>({
+  ...await original<typeof import('@/lib/mobile-account-auth')>(),
+  verifiedAccount:auth,accountClient:()=>({rpc}),
+}))
+vi.mock('@/lib/team-branding-storage',()=>({loadTeamLogoUrls:async()=>new Map()}))
+
+const owner='10000000-0000-4000-8000-000000000001'
+const inviteId='10000000-0000-4000-8000-000000000002'
+const expiresAt='2030-01-01T00:00:00Z'
+const invite={action:'personal_invite' as const,token:'b'.repeat(64)}
+const path='https://example.test'+playerChatEndpoint
+const write=(data:object)=>POST(new Request(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)}))
+const respond=(data:object)=>rpc.mockReturnValueOnce({retry:async()=>({data,error:null})})
+beforeEach(()=>{
+ vi.resetAllMocks()
+ vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY','local-fixture')
+ auth.mockResolvedValue({user:{id:owner}})
+})
+afterEach(()=>{vi.unstubAllEnvs()})
+
+it('restricts exhibitions to the signed-in account, a listed club and two or four players',async()=>{
+ const plan={action:'exhibition_create',room:inviteId,id:crypto.randomUUID(),spots:4,clubId:'vetta-concord',date:'2030-01-01',time:'18:00'}
+ const result={action:'exhibition_score',room:inviteId,id:plan.id,score:'6–4  3-6 10-8',partner:inviteId}
+ for (const extra of [{owner},{spots:6},{spots:3},{clubId:'my house'},{date:'2030-02-31'},{league:inviteId},{players:[owner]}]) {
+  expect((await write({...plan,...extra})).status).toBe(400)
+ }
+ for (const extra of [{won:false},{score:'W-DEFAULT'},{score:'6-2, 3-6'},{score:'6-3,6-4,1-0'},{partner:'someone'}]) {
+  expect((await write({...result,...extra})).status).toBe(400)
+ }
+ expect(rpc).not.toHaveBeenCalled()
+ respond({code:'ok'})
+ expect((await write(plan)).status).toBe(200)
+ expect(rpc).toHaveBeenCalledWith('native_chat_exhibition_action',expect.objectContaining({
+  p_owner:owner,p_starts:'2030-01-02T00:00:00.000Z',p_club:'vetta-concord',p_spots:4,
+ }))
+ respond({code:'ok'})
+ expect((await write(result)).status).toBe(200)
+ expect(rpc).toHaveBeenLastCalledWith('native_chat_exhibition_action',expect.objectContaining({
+  p_owner:owner,p_score:'6-4, 3-6, 10-8',p_won:true,p_partner:inviteId,
+ }))
+ respond({code:'full'})
+ expect((await write({action:'exhibition_reply',room:inviteId,id:plan.id,playing:true})).status).toBe(409)
+ expect(exhibitionScore('4-6')).toEqual({score:'4-6',won:false})
+ expect(exhibitionScore('7-6')).toEqual({score:'7-6',won:true})
+ expect(exhibitionScore('6-5')).toBeNull()
+})
+
+it('only returns exhibitions to supported group rooms and omits private contact fields',async()=>{
+ const card={id:crypto.randomUUID(),startsAt:'2030-01-02T00:00:00Z',clubId:'vetta-concord',upcoming:true,
+  spots:2,count:1,playing:true,players:[{id:owner,name:'Avery',phone:'secret'}],result:null}
+ const room={id:inviteId,title:'Tennis',group:true,manage:true,more:false,messages:[],members:[],exhibitions:[card]}
+ const query=path+'?room='+inviteId
+ respond({code:'ok',room:{...room,exhibitions:undefined}})
+ expect((await (await GET(new Request(query))).json()).room.exhibitions).toBeUndefined()
+ expect(rpc).toHaveBeenLastCalledWith('native_player_chat_room_with_practice',expect.anything())
+ const get=async()=>GET(new Request(query,{headers:{[exhibitionHeader]:'1'}}))
+ rpc.mockReturnValueOnce({retry:async()=>({error:{code:'PGRST202'}})})
+ respond({code:'ok',room:{...room,exhibitions:undefined}})
+ expect((await (await get()).json()).room.id).toBe(inviteId)
+ expect(rpc).toHaveBeenLastCalledWith('native_player_chat_room_with_practice',expect.anything())
+ respond({code:'ok',room})
+ const data=await (await get()).json()
+ expect(rpc).toHaveBeenLastCalledWith('native_chat_with_exhibitions',expect.objectContaining({p_owner:owner,p_room:inviteId}))
+ expect(data.room.exhibitions[0].players).toEqual([{id:owner,name:'Avery'}])
+ respond({code:'ok',room:{...room,group:false}})
+ expect((await (await get()).json()).room.exhibitions).toBeUndefined()
+ for (const invalid of [[card,card],[{...card,count:3}],[{...card,upcoming:false}],[{...card,result:{score:'6-4'}}]]) {
+  expect(()=>readExhibitions(invalid)).toThrow()
+ }
+})
+
+it('rejects signed-out creation and refuses to receive a recipient, a room or another account',async()=>{
+ auth.mockResolvedValueOnce(null)
+ expect((await write(invite)).status).toBe(401)
+ for(const extra of [{phone:'5551234567'},{email:'player@example.test'},{name:'Sam'},{room:inviteId},{owner}]){
+  expect((await write({...invite,...extra})).status).toBe(400)
+ }
+ expect((await write({action:'revoke_personal',id:inviteId,token:invite.token})).status).toBe(400)
+ expect(rpc).not.toHaveBeenCalled()
+})
+
+it('exposes only revocable references to the sender and reuses the signed-in player for revocation',async()=>{
+ respond({code:'ok',inviteId,expiresAt})
+ const created=await write(invite)
+ expect(created.headers.get('cache-control')).toContain('no-store')
+ expect(await created.json()).toEqual({ok:true,owner,releaseScope:'first-party',inviteId,expiresAt})
+ expect(rpc).toHaveBeenCalledWith('native_player_chats_action',expect.objectContaining({p_action:'personal_invite',p_owner:owner,p_token:invite.token,p_room:null}))
+ respond({code:'ok',rooms:[],contacts:[],personalInvites:[{id:inviteId,expiresAt,token:invite.token,phone:'5551234567'}]})
+ const inbox=await GET(new Request(path))
+ expect(await inbox.json()).toEqual({ok:true,owner,releaseScope:'first-party',rooms:[],contacts:[],personalInvites:[{id:inviteId,expiresAt}]})
+ respond({code:'ok'})
+ expect((await write({action:'revoke_personal',id:inviteId})).status).toBe(200)
+ expect(rpc).toHaveBeenLastCalledWith('native_player_chats_action',expect.objectContaining({p_action:'revoke_personal',p_owner:owner,p_id:inviteId,p_token:null}))
+})
+
+it('does not prepare an invitation from an incomplete response or another session',async()=>{
+ for (const data of [{owner,expiresAt},{owner,inviteId},{owner:inviteId,inviteId,expiresAt}]){
+  const transport=playerChatTransport(owner,async()=>({status:200,data:{ok:true,releaseScope:'first-party',...data}}))
+  await expect(transport.act(invite)).rejects.toThrow()
+ }
+})

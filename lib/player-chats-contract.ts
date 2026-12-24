@@ -5,12 +5,14 @@ import { readChatIcon } from './chat-icon-url'
 import { parseGroupPracticeAction,readGroupPractice,type GroupPractice,type GroupPracticeAction } from './group-practice-contract'
 import { parseChatHitAction,readChatHit,type ChatHit,type ChatHitAction } from './chat-hit-contract'
 import { listedHittingClub } from './hitting-clubs'
+import { parseExhibitionAction,readExhibitions,type Exhibition,type ExhibitionAction } from './chat-exhibition'
 
 export const playerChatInvitePath = '/chats/join'
 export const playerChatPath = '/chats'
 const origin = 'https://www.tenaceiq.com'
 export const playerChatEndpoint = '/api/mobile/first-party/player-chats'
 export const playerChatAppDownload = 'https://apps.apple.com/app/id6826324431'
+export const playerAppLinks = playerChatAppDownload+' (iPhone)\nhttps://play.google.com/store/apps/details?id=com.tenaceiq.app (Android)'
 
 export const validPlayerChatInvite = (value: unknown): value is string =>
   typeof value === 'string' && /^[0-9a-f]{64}$/.test(value)
@@ -46,9 +48,12 @@ const text = (value: unknown, max: number, multiline = false) => {
 }
 
 export type PlayerChatAction =
+  | ExhibitionAction
   | GroupPracticeAction
   | ChatHitAction
   | { action: 'invite'|'revoke'; room?: string; token: string }
+  | { action: 'personal_invite'; token: string }
+  | { action: 'revoke_personal'; id: string }
   | { action: 'preview'|'join'; token: string }
   | { action: 'direct'|'forget'; target: string }
   | { action: 'group'; id: string; text: string; members: string[] }
@@ -59,6 +64,8 @@ export type PlayerChatAction =
 
 export function playerChatAction(value: unknown): PlayerChatAction {
   const row = lineupRecord(value), action = row.action
+  const exhibition = parseExhibitionAction(row)
+  if (exhibition) return exhibition
   const practice = parseGroupPracticeAction(row)
   if (practice) return practice
   const hit = parseChatHitAction(row)
@@ -68,7 +75,11 @@ export function playerChatAction(value: unknown): PlayerChatAction {
       throw Error('Check the chat details.')
     }
   }
-  if (action === 'invite' || action === 'revoke' || action === 'preview' || action === 'join') {
+  if (action === 'revoke_personal') {
+    exact('id')
+    return {action,id:id(row.id)}
+  }
+  if (action === 'personal_invite' || action === 'invite' || action === 'revoke' || action === 'preview' || action === 'join') {
     const withRoom = (action === 'invite' || action === 'revoke') && row.room !== undefined
     exact('token', ...(withRoom ? ['room'] : []))
     if (!validPlayerChatInvite(row.token)) throw Error('Use the invite link you received.')
@@ -131,9 +142,11 @@ export type PlayerContact = { id: string; name: string }
 export type PlayerChatMessage = { id: string; author: string; name: string; body: string; createdAt: string }
 export type PlayerChatSummary = { id: string; title: string; group: boolean; unread: boolean; logo?: string; activityAt?: string }
 export type PlayerChatRoom = Omit<PlayerChatSummary,'unread'> & {
+  exhibitions?:Exhibition[]
   manage: boolean; messages: PlayerChatMessage[]; more: boolean; members: PlayerContact[]; practice?: GroupPractice | null; hit?: ChatHit | null; confirmedHit?: ChatHit; canSuggestHit?: boolean
 }
-export type PlayerChatInbox = { contacts: PlayerContact[]; rooms: PlayerChatSummary[] }
+export type PersonalInvite = {id:string;expiresAt:string}
+export type PlayerChatInbox = { contacts: PlayerContact[]; rooms: PlayerChatSummary[]; personalInvites?:PersonalInvite[] }
 const flag = (value: unknown) => {
   if (typeof value !== 'boolean') throw Error('Chat access changed.')
   return value
@@ -147,7 +160,11 @@ function list<T extends {id: string}>(value: unknown, limit: number, read: (row:
 const contact = (row: Record<string, unknown>): PlayerContact => ({ id:id(row.id),name:text(row.name,100) })
 export function readPlayerChatInbox(value: unknown): PlayerChatInbox {
   const row = lineupRecord(value)
-  return { contacts:list(row.contacts,100,contact), rooms:list(row.rooms,100,r=>({
+  const personalInvites=row.personalInvites===undefined?undefined:list(row.personalInvites,40,r=>{
+    if(!updateTimestamp(r.expiresAt))throw Error('Invite details changed.')
+    return {id:id(r.id),expiresAt:r.expiresAt}
+  })
+  return { ...(personalInvites?{personalInvites}:{}),contacts:list(row.contacts,100,contact), rooms:list(row.rooms,100,r=>({
     id:id(r.id),title:text(r.title,100),group:flag(r.group),unread:flag(r.unread),logo:readChatIcon(r.logo),
     activityAt:updateTimestamp(r.activityAt)?r.activityAt:undefined,
   })) }
@@ -165,6 +182,10 @@ export function readPlayerChatRoom(value: unknown, room: string): PlayerChatRoom
     ...(hit!==undefined ? {hit} : {}),
     ...(confirmedHit ? {confirmedHit} : {}), ...(row.canSuggestHit===true && row.group===false ? {canSuggestHit:true} : {}),
     ...(Object.hasOwn(row,'practice') && row.group === true ? {practice:readGroupPractice(row.practice)} : {}),
+    ...(row.group===true && Array.isArray(row.exhibitions) ? {
+      // A retired venue must not prevent someone from opening their conversation.
+      exhibitions:readExhibitions(row.exhibitions.filter(card=>listedHittingClub(card?.clubId))),
+    } : {}),
     members:list(row.members,31,contact),messages:list(row.messages,40,m=>{
       if (!updateTimestamp(m.createdAt)) throw Error('Chat messages changed.')
       return { id:id(m.id),author:id(m.author),name:text(m.name,100),body:text(m.body,2400,true),createdAt:m.createdAt }
