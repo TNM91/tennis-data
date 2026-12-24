@@ -8,6 +8,7 @@ import { loadTeamLogoUrls } from '@/lib/team-branding-storage'
 import { chatIconModeHeader, chatIconModePresets } from '@/lib/chat-icon-presets'
 import { chatHitChangesHeader, chatHitsHeader, readChatHit } from '@/lib/chat-hit-contract'
 import { hittingPlanStart } from '@/lib/hitting-plan'
+import { exhibitionHeader,exhibitionScore } from '@/lib/chat-exhibition'
 import { after } from 'next/server'
 import { nativeHitPushConfigured,sendDueNativeHitPush } from '@/lib/native-hit-push'
 
@@ -51,9 +52,15 @@ export async function GET(request: Request) {
       if (!data) return failure('This hitting partner is no longer available in Chats.',404)
       return json({ok:true,owner,rematch:readPlayerChatRematch(data)})
     }
-    const {data,error} = await db.rpc(room ? 'native_player_chat_room_with_practice' : 'native_player_chats_read',{
+    const withMatches=room&&!before&&request.headers.get(exhibitionHeader)==='1'
+    const lookup=withMatches?'native_chat_with_exhibitions':room?'native_player_chat_room_with_practice':'native_player_chats_read'
+    const args={
       p_owner:owner,p_room:room,p_before_at:before?.createdAt??null,p_before_id:before?.id??null,
-    }).retry(false)
+    }
+    const response=await db.rpc(lookup,args).retry(false)
+    // Keep conversations available if the schema cache is behind the client.
+    const {data,error}=withMatches&&response.error?.code==='PGRST202'
+      ? await db.rpc('native_player_chat_room_with_practice',args).retry(false) : response
     if (error) throw Error()
     if (data?.code === 'forbidden') return failure(errors.forbidden[1],errors.forbidden[0])
     if (data?.code !== 'ok') throw Error()
@@ -96,6 +103,24 @@ export async function POST(request: Request) {
   } catch { return failure('Check the chat details.',400) }
   try {
     const owner = account.user.id
+    if (input.action==='exhibition_create'||input.action==='exhibition_reply'||input.action==='exhibition_cancel'||
+        input.action==='exhibition_score'||input.action==='exhibition_clear') {
+      const plan=input.action==='exhibition_create'?input:null
+      const result=input.action==='exhibition_score'?input:null
+      const {data,error}=await service().rpc('native_chat_exhibition_action',{
+        p_owner:owner,p_room:input.room,p_id:input.id,p_action:input.action,
+        p_starts:plan?hittingPlanStart(plan)!.toISOString():null,p_club:plan?.clubId??null,p_spots:plan?.spots??null,
+        p_playing:input.action==='exhibition_reply'?input.playing:null,p_partner:result?.partner??null,
+        p_score:result?.score??null,p_won:result?exhibitionScore(result.score)!.won:null,
+      }).retry(false)
+      if (error) throw Error()
+      if (data?.code==='ok') return json({ok:true,owner})
+      if (data?.code==='full') return failure('The last spot was just taken. Check back for an opening.',409)
+      if (data?.code==='stale'||data?.code==='unavailable') return failure('That match is no longer available. Check the latest card.',409)
+      if (data?.code==='invalid') return failure('Check the start time, players and score.',400)
+      if (data?.code==='forbidden') return failure(errors.forbidden[1],errors.forbidden[0])
+      throw Error()
+    }
     if (input.action==='hit_propose' || input.action==='hit_suggest' || input.action==='hit_reply' || input.action==='hit_cancel') {
       const schedule = input.action==='hit_propose' || input.action==='hit_suggest' ? input : null
       const parameters = {
@@ -159,6 +184,10 @@ export async function POST(request: Request) {
     }
     const reply = {ok:true,owner}
     if (input.action === 'preview') return json({...reply,invite:readPlayerChatInvitation(data)})
+    if (input.action === 'personal_invite') {
+      if (!teamChatMessageId(data.inviteId) || !updateTimestamp(data.expiresAt)) throw Error()
+      return json({...reply,inviteId:data.inviteId,expiresAt:data.expiresAt})
+    }
     if (input.action === 'invite' && updateTimestamp(data.expiresAt)) return json({...reply,expiresAt:data.expiresAt})
     if (['join','group','direct'].includes(input.action) && teamChatMessageId(data.roomId)) return json({...reply,roomId:data.roomId})
     if (input.action === 'join' && teamChatMessageId(data.contact)) return json({...reply,contact:data.contact})
