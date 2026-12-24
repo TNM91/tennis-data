@@ -2744,19 +2744,21 @@ dialog.team-chat-icon-dialog[open] {
 .chat-safety-actions { display:flex;flex-wrap:wrap;gap:8px;margin-block-start:14px; }
 .chat-safety-actions button { flex:1 1 8rem;min-block-size:44px;margin:0; }
 .chat-join-welcome {
- display:flex;flex-wrap:wrap;align-items:center;flex:none;gap:8px 16px;
- margin-block:4px 8px;padding:10px 12px;overflow-wrap:anywhere;
- border:1px solid var(--premium-line);border-inline-start:2px solid var(--premium-lime);
- border-radius:var(--premium-control-radius);background:var(--premium-surface);
+ display:grid;grid-template-columns:minmax(0,1fr);gap:10px;flex:none;
+ max-block-size:44dvh;box-sizing:border-box;overflow:auto;overscroll-behavior:contain;
+ margin-block:4px 8px;padding:8px 14px 14px;overflow-wrap:anywhere;
+ border:1px solid var(--premium-line);border-radius:20px;
+ background:linear-gradient(145deg,#132f54,#081a30 80%);box-shadow:inset 0 1px #cbecff1c;
 }
-.chat-join-welcome>div:first-child { flex:1 1 210px;min-inline-size:0; }
-.chat-join-welcome h2 { margin:0;font-size:1rem; }
-.chat-join-welcome p { margin:4px 0 0;font-size:.8125rem;color:var(--premium-copy); }
-.chat-join-actions { display:flex;flex-wrap:wrap;gap:8px; }
-.chat-join-actions button.secondary { inline-size:auto;min-block-size:44px;margin:0;padding:6px 12px;font-size:.8125rem; }
-.chat-join-actions [data-join-hello].secondary { border-color:var(--premium-line); }
+.chat-join-title { display:flex;align-items:center;justify-content:space-between;gap:8px; }
+.chat-join-welcome h2 { margin:0;font-size:1rem;line-height:1.3; }
+.chat-join-title button.secondary { flex:none;inline-size:auto;min-block-size:44px;padding:6px;margin:0;background:transparent;box-shadow:none;border-color:transparent;color:var(--premium-ice);font-size:.8125rem; }
+.chat-join-actions { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px; }
+.chat-join-actions button { inline-size:100%;min-inline-size:0;min-block-size:48px;margin:0;padding:8px 6px;font-size:.875rem;line-height:1.35;overflow-wrap:anywhere; }
+@media (width < 20rem) { .chat-join-actions { grid-template-columns:minmax(0,1fr); } }
+.chat-join-actions button.secondary { border-color:var(--premium-line);background:var(--premium-inset); }
 .chat-join-match {
- flex:1 0 100%;min-inline-size:0;border:1px solid var(--premium-line);
+ min-inline-size:0;border:1px solid var(--premium-line);
  border-radius:var(--premium-control-radius);background:var(--premium-inset);
 }
 .chat-join-match>summary { min-block-size:44px;padding:10px 12px;cursor:pointer;color:var(--premium-lime); }
@@ -4931,7 +4933,7 @@ body.native-chat-conversation .chat-room-options-panel {
 @media(forced-colors:active) { .captain-invites-dialog,.captain-invites-dialog button.captain-invite-row { background:Canvas;color:CanvasText;border-color:CanvasText; }.captain-invite-state[data-invite-state=active] { border-color:Highlight; } }
 
 /* One shared finish for team access, chat settings and personal visibility. */
-:is(.captain-invites-dialog,.chat-management-dialog,.player-chat-room-sheet,.player-chat-invite-sheet).native-chat-sheet[open] {
+:is(.captain-invites-dialog,.chat-management-dialog,.player-chat-room-sheet,.player-chat-invite-sheet,.team-join-sheet).native-chat-sheet[open] {
  padding:20px;isolation:isolate;border-color:#52729b;border-radius:24px;
  background:radial-gradient(ellipse at 100% 0,#285ac52b,transparent 46%),linear-gradient(165deg,#0c1f39,var(--premium-page) 56%);
  box-shadow:inset 0 1px #e7f2ff1c,0 24px 72px #0009;
@@ -5276,18 +5278,45 @@ body.native-chat-conversation .chat-room-options-panel {
 }
 
 /* Review an invitation on the same quiet surface before joining or saving. */
-.player-chats-dialog.player-chat-invite-sheet[open] { display:block;inline-size:min(520px,calc(100% - 24px));margin:auto; }
+.native-chat-sheet:is(.player-chat-invite-sheet,.team-join-sheet)[open] {
+ display:block;inline-size:min(460px,calc(100% - 24px));margin:auto;max-block-size:calc(100dvh - 48px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px));overscroll-behavior:contain;
+}
+.native-chat-sheet:is(.player-chat-invite-sheet,.team-join-sheet) .chat-sheet-heading h2 { margin:0; }
+.native-chat-sheet:is(.player-chat-invite-sheet,.team-join-sheet) .chat-sheet-heading .chat-sheet-close { min-inline-size:44px;min-block-size:44px;margin:0;font-size:.875rem!important; }
+.native-chat-sheet :is(.chat-invite-art,.player-invitation-details) { min-inline-size:0; }
+.native-chat-sheet .chat-invite-art { position:relative;margin:0 0 18px; }
+.native-chat-sheet .chat-invite-art img:first-child { display:block;inline-size:100%;block-size:auto;aspect-ratio:3/1;object-fit:contain; }
+.native-chat-sheet .chat-invite-mark { position:absolute;inset-inline-start:6%;inset-block-start:50%;transform:translateY(-50%);inline-size:21%;block-size:auto;object-fit:contain; }
+.team-join-sheet .team-invite-preview { margin:0 0 14px;padding:0 0 14px;border:0;border-bottom:1px solid #8eb5e239;border-radius:0;background:transparent;box-shadow:none; }
+.team-join-sheet .team-invite-preview dl { display:flex;flex-wrap:wrap;gap:8px 28px; }
+.team-join-sheet .team-invite-preview dl>div { min-inline-size:0; }
+.team-join-sheet .team-invite-preview dt { margin:0;font-size:.75rem;color:var(--premium-ice); }
+.team-join-sheet .team-invite-preview dd { font-size:1rem!important;font-weight:650;line-height:1.4;letter-spacing:normal; }
+.team-join-sheet p { margin:0 0 16px;font-size:.9375rem;line-height:1.5; }
+.team-join-sheet p.team-invite-expiry { margin:12px 0 0;font-size:.8125rem;text-align:center; }
+.team-join-sheet [data-invite-form] { display:grid;gap:14px; }
+.team-join-sheet [data-invite-form] label { display:grid;gap:8px;margin:0;color:var(--premium-white);font-weight:650; }
+.team-join-sheet #team-invite-input { font-size:1rem;min-block-size:48px;min-inline-size:0;margin:0; }
+.team-join-sheet :is(#team-invite-join,[data-invite-form] button,[data-invite-change]) { inline-size:100%;min-block-size:48px;margin:0;font-size:1rem; }
+.team-join-sheet button[data-invite-change].secondary { margin:8px 0 0;background:transparent;box-shadow:none;border-color:transparent;color:var(--premium-ice); }
+.team-join-sheet [data-invite-feedback]:not(:empty) { margin:12px 0 0;padding:8px 0 8px 12px;border-inline-start:2px solid var(--premium-ice); }
+:is(.team-join-sheet,.player-chat-invite-sheet,.chat-join-welcome) :is(button,input,summary):focus-visible { outline:3px solid var(--premium-ice);outline-offset:2px; }
+.player-chat-invite-sheet .player-invitation-preview>button+button { margin-block-start:10px; }
 .player-chat-invite-sheet section.player-invitation-preview { min-inline-size:0;margin:0;padding:0;border:0;border-radius:0;background:transparent;box-shadow:none; }
 .player-chat-invite-sheet .chat-sheet-identity { margin:0 0 20px; }
 .player-chat-invite-sheet .chat-sheet-identity-copy strong { font-size:1.125rem;line-height:1.4; }
 .player-invitation-details { margin:0 0 22px; }
-.player-chat-invite-sheet .player-invitation-details h3 { margin:0 0 8px;font-size:.9375rem;line-height:1.5;letter-spacing:-.015em; }
-.player-chat-invite-sheet .player-invitation-details p { margin:0;font-size:.8125rem;line-height:1.65; }
-.player-chat-invite-sheet .player-invitation-preview>button { inline-size:100%;min-block-size:48px;margin:0;padding:12px!important;font-size:.875rem!important;line-height:1.4; }
-.player-chat-invite-sheet .player-invitation-note { margin:12px 0 0;color:var(--premium-copy);font-size:.75rem;line-height:1.6; }
+.player-chat-invite-sheet .player-invitation-details h3,.team-join-sheet #team-invite-name { margin:0 0 10px;font-size:1.375rem;line-height:1.25;letter-spacing:-.02em;overflow-wrap:anywhere; }
+.player-chat-invite-sheet .player-invitation-details p { margin:0;font-size:.9375rem;line-height:1.5; }
+.player-chat-invite-sheet .player-invitation-preview>button { inline-size:100%;min-block-size:48px;margin:0;padding:12px!important;font-size:1rem!important;line-height:1.4; }
+.player-chat-invite-sheet .player-invitation-note { margin:12px 0 0;color:var(--premium-copy);font-size:.8125rem;line-height:1.6; }
 .player-chat-invite-sheet .player-chat-feedback:not(:empty) { margin:12px 0 18px;padding:10px 0 10px 12px;border-inline-start:2px solid var(--premium-ice);color:var(--premium-copy);font-size:.8125rem;line-height:1.6; }
 .player-chat-invite-sheet .player-chat-feedback.sr-only { margin:0;padding:0;border:0; }
 .player-chat-invite-sheet button[data-player-retry] { inline-size:100%;min-block-size:44px;margin:0 0 16px;padding:10px!important;font-size:.8125rem!important; }
+@media (forced-colors:active) {
+ .native-chat-sheet:is(.player-chat-invite-sheet,.team-join-sheet)[open],.chat-join-welcome { background:Canvas;color:CanvasText;box-shadow:none;border-color:CanvasText; }
+ :is(.team-join-sheet,.player-chat-invite-sheet,.chat-join-welcome) :is(button,input,summary):focus-visible { outline-color:Highlight; }
+}
 
 /* Practices use the chat sheet finish in empty, populated and RSVP states. */
 .captain-lineup-dialog:is(.captain-practice-dialog,.player-practice-dialog,.practice-form-dialog)[open] { box-sizing:border-box;inline-size:min(560px,calc(100% - 24px));max-block-size:calc(100dvh - 36px);margin:auto;padding:18px;border:1px solid var(--premium-line);border-radius:24px;background:linear-gradient(160deg,#102541,#06162a 55%);box-shadow:inset 0 1px #e7f2ff14,0 20px 64px #0006;color:var(--premium-white);overflow:auto;overscroll-behavior:contain; }

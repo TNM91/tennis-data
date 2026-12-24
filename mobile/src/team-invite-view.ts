@@ -4,8 +4,9 @@ import {nativeInviteToken,type NativeInviteReview} from '../../lib/native-team-i
 import {inviteRequest,InviteError} from './team-invite-data'
 import {html} from './match-details'
 import type {TeamChatDestination} from './team-room-data'
+import {chatInviteArtwork,chatSheetButtonIcon,chatSheetHeader} from './chat-sheet-ui'
 export function openTeamInvite(client:SupabaseClient,owner:string,current:()=>boolean,joined:(destination:TeamChatDestination)=>void,closed:(needsRefresh:boolean)=>void,initialLink=''){
- const dialog=document.createElement('dialog');dialog.className='team-invite-dialog';dialog.setAttribute('aria-label','Join a team');document.body.append(dialog)
+ const dialog=document.createElement('dialog');dialog.className='team-invite-dialog team-join-sheet native-chat-sheet';dialog.setAttribute('aria-label','Join a team');document.body.append(dialog)
  let disposed=false,busy=false,uncertain=false,token='',input=nativeInviteToken(initialLink)?initialLink:'',notice='',review:NativeInviteReview|null=null
  const valid=()=>!disposed && current()
  const dispose=()=>{disposed=true;dialog.remove()}
@@ -16,28 +17,29 @@ export function openTeamInvite(client:SupabaseClient,owner:string,current:()=>bo
  }
  const render=()=>{
   if(!valid())return
-  dialog.innerHTML=`<header class="team-invite-heading"><h2 tabindex="-1">Join your team</h2>
-   <button type="button" class="secondary" id="team-invite-close" ${busy&&review?'disabled':''}>Close</button></header>
+  const heading=review?.alreadyJoined?'Your team':'Join your team'
+  dialog.innerHTML=`${chatSheetHeader(heading,'TEAM INVITE','team',busy&&!!review)}
+   ${chatInviteArtwork('team')}
    ${review?`<section class="team-invite-preview" aria-labelledby="team-invite-name">
-    <small class="stat-eyebrow">Invite preview</small>
     <h3 id="team-invite-name" tabindex="-1">${html(review.teamName)}</h3>
-    <dl><div><dt>League</dt><dd>${html(teamLeagueLabel(review))}</dd></div><div><dt>Flight</dt><dd>${html(review.flight||'Not listed')}</dd></div></dl>
-    <p class="rating-context">Invite expires ${html(new Date(review.expiresAt).toLocaleDateString(undefined,{dateStyle:'medium'}))}.</p>
+    <dl><div><dt>League</dt><dd>${html(teamLeagueLabel(review))}</dd></div>${review.flight?`<div><dt>Flight</dt><dd>${html(review.flight)}</dd></div>`:''}</dl>
    </section>
-   <p>${review.alreadyJoined?'You’re already connected to this team.':'Your first team becomes your default. Teammates will see a join notice.'}</p>
-   ${review.alreadyJoined?'':'<p class="rating-context">Alerts use your app and email settings.</p>'}
-   <button type="button" id="team-invite-join" ${busy?'disabled':''}>${busy?'Joining…':uncertain?'Retry same join':review.alreadyJoined?'Open team':'Join as player'}</button>
+   <p>${review.alreadyJoined?'You’re already on this team. Open the team chat to catch up.':'Your first team becomes your default. Teammates will see a join notice. Alerts follow your app and email settings.'}</p>
+   <button type="button" id="team-invite-join" ${busy?'disabled':''}>${chatSheetButtonIcon('members')}${busy?'Joining…':uncertain?'Retry same join':review.alreadyJoined?'Open team':'Join as player'}</button>
+   ${review.alreadyJoined||uncertain?'':`<p class="team-invite-expiry">Invite expires ${html(new Date(review.expiresAt).toLocaleDateString(undefined,{dateStyle:'medium'}))}.</p>`}
    ${busy||uncertain?'':'<button type="button" class="secondary" data-invite-change>Use a different invite</button>'}`
-   :`<p>Paste the invite link or code your captain shared. You’ll see the team before you join.</p>
-    <form data-invite-form><label>Team invite<input id="team-invite-input" type="text" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="600" value="${html(input)}" ${busy?'disabled':''}></label>
-    <button type="submit" ${busy?'disabled':''}>${busy?'Checking…':'Review invite'}</button></form>`}
-   <p role="status" tabindex="-1" data-invite-feedback>${html(notice)}</p>`
+   :busy?'':`<p>Paste the link or code from your captain. You’ll see the team before you join.</p>
+    <form data-invite-form><label>Team invite<input id="team-invite-input" type="text" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="600" value="${html(input)}" placeholder="Paste link or code" ${notice?'aria-describedby="team-invite-feedback"':''}></label>
+    <button type="submit">Review invite</button></form>`}
+   <p role="status" tabindex="-1" id="team-invite-feedback" data-invite-feedback>${html(busy?review?'Joining team…':'Checking invite…':notice)}</p>`
   const field=dialog.querySelector<HTMLInputElement>('#team-invite-input')
   if(field)field.oninput=()=>{input=field.value;notice='';dialog.querySelector('[data-invite-feedback]')!.textContent=''}
   dialog.querySelector<HTMLButtonElement>('#team-invite-close')!.onclick=close
   dialog.querySelector('[data-invite-form]')?.addEventListener('submit',event=>{event.preventDefault();void preview()})
   dialog.querySelector('[data-invite-change]')?.addEventListener('click',()=>{
-   review=null;token='';notice='';render();dialog.querySelector<HTMLInputElement>('input')?.focus()
+   review=null;token='';notice='';render()
+   const inputField=dialog.querySelector<HTMLInputElement>('input')
+   inputField?.focus();inputField?.select()
   })
   dialog.querySelector<HTMLButtonElement>('#team-invite-join')?.addEventListener('click',()=>{void (async()=>{
    if(busy||!review)return
@@ -57,7 +59,7 @@ export function openTeamInvite(client:SupabaseClient,owner:string,current:()=>bo
   finally{
    if(valid()){
     busy=false;render()
-    if(review)dialog.querySelector<HTMLElement>('#team-invite-name')?.focus()
+    if(review){dialog.scrollTop=0;dialog.querySelector<HTMLElement>('#team-invite-name')?.focus()}
     else focusFeedback()
    }
   }

@@ -332,7 +332,10 @@ export function showTeamRoom(app:HTMLElement,client:SupabaseClient,userId:string
     kind==='schedule'?'Review your schedule update, then tap Send.':'Review your reminder, then tap Send.'))return
    if(changed&&joinWelcome?.roomId===room.id){
     render()
-    app.querySelector<HTMLElement>('.chat-room-options > summary')?.focus({preventScroll:true})
+    const shortcut=trigger.dataset.joinSeason
+    const source=shortcut&&app.querySelector<HTMLElement>(shortcut==='answers'?'[data-join-season="answers"]':'[data-join-season="schedule"]')
+    if(source)source.focus()
+    else app.querySelector<HTMLElement>('.chat-room-options > summary')?.focus({preventScroll:true})
    }else if(trigger.isConnected)trigger.focus({preventScroll:true})
   },()=>current()&&canDraftTeamUpdate(room),{
    previousMatch,focusSection,reviewDate,seasonPlan,seasonStart,openResults:results?fixtureId=>openResults(room,trigger,fixtureId?{scheduledMatch:fixtureId}:undefined):undefined,
@@ -977,11 +980,13 @@ export function showTeamRoom(app:HTMLElement,client:SupabaseClient,userId:string
      const welcome=document.createElement('section')
      welcome.className='chat-join-welcome'
      welcome.setAttribute('aria-labelledby','chat-join-title')
-     welcome.innerHTML=`<div><h2 id="chat-join-title" tabindex="-1">You joined the team</h2>
-      <p>Say hello and check your team’s practices.</p></div>
-      <div class="chat-join-actions"><button type="button" class="secondary" data-join-hello>Say hello</button>
-      <button type="button" class="secondary" data-join-practices>Team practices</button>
-      <button type="button" class="secondary" data-join-dismiss>Dismiss</button></div>`
+     welcome.innerHTML=`<div class="chat-join-title"><h2 id="chat-join-title" tabindex="-1">You joined the team</h2>
+      <button type="button" class="secondary" data-join-dismiss>Dismiss</button></div>
+      <div class="chat-join-actions">
+       ${room.manualFixture?`<button type="button" data-join-season="answers">My availability</button>
+       <button type="button" class="secondary" data-join-season="schedule">Team schedule</button>`:''}
+       <button type="button" class="secondary" data-join-practices>Team practices</button>
+       <button type="button" class="secondary" data-join-hello>Say hello</button></div>`
      app.querySelector('#chat-composer')!.before(welcome)
      const finish=(target:HTMLElement)=>{
       if(!valid()||!welcome.isConnected)return
@@ -990,6 +995,12 @@ export function showTeamRoom(app:HTMLElement,client:SupabaseClient,userId:string
       target.focus({preventScroll:true})
      }
      welcome.querySelector<HTMLButtonElement>('[data-join-hello]')!.onclick=()=>{if(!textarea.disabled)finish(textarea)}
+     welcome.querySelectorAll<HTMLButtonElement>('[data-join-season]').forEach(button=>{
+      button.onclick=()=>{
+       if(!welcome.isConnected||joinWelcome!==joined||!room.manualFixture)return
+       openNextMatch(room,button,undefined,undefined,undefined,undefined,button.dataset.joinSeason==='answers'?'answers':'schedule')
+      }
+     })
      const practices=welcome.querySelector<HTMLButtonElement>('[data-join-practices]')!
      practices.onclick=()=>{
       if(!valid()||!welcome.isConnected||joinWelcome!==joined||snapshot?.room?.id!==room.id)return
@@ -1016,8 +1027,7 @@ export function showTeamRoom(app:HTMLElement,client:SupabaseClient,userId:string
         reply.onclick=()=>openNextMatch(room,reply)
         details.querySelector('div')!.append(reply)
        }
-       welcome.querySelector('p')!.textContent='Say hello, RSVP to practice or check your next match.'
-       welcome.querySelector('.chat-join-actions')!.before(details)
+       welcome.append(details)
       })
      }
     }

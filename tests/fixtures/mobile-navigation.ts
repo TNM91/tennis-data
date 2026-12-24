@@ -74,6 +74,7 @@ const inboxActivityFixture={
 Object.assign(window,{inboxActivityFixture})
 const playerChatFixture={
  invitePreviewFailures:new URL(location.href).searchParams.has('invite-preview-fail')?1:0,
+ failJoinedRead:false,
  inviteUnavailable:false,holdInvitePreview:false,invitePreviewPending:false,releaseInvitePreview:()=>{},
  holdInviteJoin:false,inviteJoinPending:false,releaseInviteJoin:()=>{},
  inviteCalls:[] as {action:string;token:string}[],
@@ -541,6 +542,10 @@ window.fetch=async(input,init)=>{
     return Response.json({...base,messageId:body.id})
    }
    return Response.json(base)
+  }
+  if(state.failJoinedRead&&(state.savedNewContact||state.group&&url.searchParams.get('room')===state.room)){
+   state.failJoinedRead=false
+   return Response.json({...base,ok:false},{status:503})
   }
   if(url.searchParams.has('rematch')){
    const hit=state.rematchSource

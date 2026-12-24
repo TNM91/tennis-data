@@ -23,7 +23,7 @@ import { bindChatIconSupport, chatIconSupportHtml } from './chat-media-rights'
 import { chatInboxOrder,playerInboxKey } from './chat-inbox-order'
 import {openChatManagement} from './chat-management'
 import {openChatVisibilityMenu} from './chat-visibility-menu'
-import {chatSheetButtonIcon,chatSheetHeader,chatSheetIdentity} from './chat-sheet-ui'
+import {chatInviteArtwork,chatSheetButtonIcon,chatSheetHeader,chatSheetIdentity} from './chat-sheet-ui'
 import {nativeActionIcon} from './native-action-icons'
 import {activeInvitesMarkup,openPersonalInvite,phoneInvitationButton} from './personal-invitations'
 import {canPickPlayers} from './team-contacts'
@@ -78,6 +78,7 @@ export function openPlayerChats(
   let hubQuery = ''
   let inbox: PlayerChatInbox | null = null,room: PlayerChatRoom | null = null
   let invitation: { group: boolean; title: string } | null = null
+  let accepted: {kind:'player'|'group';id:string} | null = null
   let token = initial.token ?? '',shared: { token: string; room?: string; expiresAt: string } | null = null
   let pending: PlayerChatAction | null = null
   let planOnOpen=false
@@ -118,7 +119,7 @@ export function openPlayerChats(
     management?.dispose();visibilityMenu?.dispose()
     directions?.dispose()
     stopLive()
-    room = null; inbox = null; pending = null; shared = null; invitation = null; token = ''; draft = ''
+    room = null; inbox = null; pending = null; shared = null; invitation = null; accepted=null; token = ''; draft = ''
     dialog.remove()
   }
   function close() {
@@ -272,7 +273,7 @@ export function openPlayerChats(
     exhibitionDraft=undefined
     practiceDraft=null
     hitDraft=null
-    page='inbox'; room=null; invitation=null; token=''; shared=null; inviteReturn=null
+    page='inbox'; room=null; invitation=null; accepted=null; token=''; shared=null; inviteReturn=null
     return run(async ()=>{ inbox=await transport.inbox() })
   }
   function refreshContacts(partnerId?:string) {
@@ -394,12 +395,25 @@ export function openPlayerChats(
     if (!active() || busy) return
     if (!code) { notice='Paste a TenAceIQ chat invite link.'; render(true); return }
     if (page!=='invite') inviteReturn=page==='new'||page==='group'?page:null
-    token=code; page='invite'; invitation=null
+    token=code; page='invite'; invitation=null; accepted=null
     const request=++previewRevision,valid=()=>active()&&previewRevision===request&&page==='invite'
     contactRequest++; previewing=true; busy=true; notice=''; render()
     try {const result=await transport.preview(code); if(valid())invitation=result}
     catch(error) {if(valid())notice=message(error)}
     finally {if(valid()){previewing=false; busy=false; render(true)}}
+  }
+
+  // Joining succeeded. Only retry the follow-up read if connectivity drops.
+  async function finishInvitation() {
+    if (!accepted) return
+    const {kind,id}=accepted
+    if (kind==='group') {
+      await loadRoom(id)
+      accepted=null
+    } else {
+      const latest=await transport.inbox()
+      if(active())inbox=latest
+    }
   }
 
   function act(input: PlayerChatAction,plan=false) {
@@ -443,9 +457,16 @@ export function openPlayerChats(
       if (input.action === 'group' || input.action === 'direct' || input.action === 'join') {
         shared=null
         if (result.roomId) {
-          if (input.action === 'join') { token=''; invitation=null; inviteReturn=null }
-          page='room'
+          if (input.action === 'join') {
+            token=''; invitation=null; inviteReturn=null
+            if(!initial.browser){
+              accepted={kind:'group',id:result.roomId}
+              return finishInvitation()
+            }
+          }
+          if(!accepted)page='room'
           await loadRoom(result.roomId)
+          accepted=null
           if(plan&&input.action==='direct'&&active()){
             if(!room||room.group||room.hit===undefined)notice='The hitting plan couldn’t load. Refresh the chat to try again.'
             else {
@@ -456,7 +477,13 @@ export function openPlayerChats(
             }
           }
         } else if (input.action==='join' && result.contact) {
-          token=''; invitation=null; page=inviteReturn??'inbox'; inviteReturn=null
+          token=''; invitation=null
+          if(!initial.browser&&!inviteReturn){
+            accepted={kind:'player',id:result.contact}
+            inbox=null
+            return finishInvitation()
+          }
+          page=inviteReturn??'inbox'; inviteReturn=null
           inbox=await transport.inbox()
           if ((page==='new'||page==='group') && inbox.contacts.some(contact=>contact.id===result.contact)) {
             if (page==='new') selected.clear()
@@ -728,18 +755,36 @@ export function openPlayerChats(
     if(initial.browser)return invitation?`<p>${invitation.group?'Join':'Connect with'} <strong>${html(invitation.title)}</strong>.</p>
       <button type="button" data-player-accept>${invitation.group?'Join group':'Save player'}</button>`:
       token?'<p>Check who’s inviting you before joining a group or saving a player.</p><button type="button" data-player-preview-retry>'+ (previewing?'Checking invite…':'Retry invite')+'</button>':''
+    if(accepted){
+      const {kind,id}=accepted,group=kind==='group'
+      const player=!group&&inbox?.contacts.find(contact=>contact.id===id)
+      return `<section class="player-invitation-preview" data-invitation-state="accepted" aria-label="Invitation details" aria-busy="${busy}">
+        ${chatInviteArtwork(accepted.kind)}
+        ${player?`<div class="player-invitation-details"><h3 id="invite-identity">${html(player.name)}</h3><p>You’re in each other’s contacts.</p></div>
+          <button type="button" data-player-direct="${html(player.id)}">${chatSheetButtonIcon('plane')}Message<span class="sr-only"> ${html(player.name)}</span></button>
+          ${firstPartyBuild?`<button type="button" class="secondary" data-plan-player="${html(player.id)}">Plan a hit<span class="sr-only"> with ${html(player.name)}</span></button>`:''}`:
+        `<div class="player-invitation-details"><p>${group?'You joined the group. Reopen the chat to see its messages.':'Your connection is saved. Refresh contacts to see the player.'}</p></div>
+          <button type="button" data-retry-invitation-read>${group?'Open group chat':'Refresh contacts'}</button>`}
+      </section>`
+    }
     if(!token)return ''
     const state=previewing?'checking':invitation?'ready':'retry'
-    const context=invitation?chatSheetIdentity(invitation.title,invitation.group?'Group chat invitation':'Player contact invitation',invitation.group?'members':'profile'):
+    const context=invitation?chatInviteArtwork(invitation.group?'group':'player'):
       chatSheetIdentity(previewing?'Checking invitation':'Check this invitation',previewing?'Finding the player or group for this link.':'Retry this link or ask the sender for a new invitation.')
     return `<section class="player-invitation-preview" data-invitation-state="${state}" aria-label="Invitation details" aria-busy="${busy}">
       ${context}
-      ${invitation?`<div class="player-invitation-details"><h3>${invitation.group?'Join the conversation':'Save a player'}</h3>
-        <p>${invitation.group?'Plan hits and keep in touch with this group. Your chat name and messages are visible to members.':'You’ll appear in each other’s contacts and can start a private conversation.'}</p></div>
+      ${invitation?`<div class="player-invitation-details"><h3 id="invite-identity">${html(invitation.title)}</h3>
+        <p>${invitation.group?'Members can see your chat name and messages.':'You’ll appear in each other’s contacts. No message is sent.'}</p></div>
         <button type="button" data-player-accept>${chatSheetButtonIcon(invitation.group?'members':'plus')}${invitation.group?'Join group':'Save player'}</button>
-        <p class="player-invitation-note">${invitation.group?'You can leave or hide this group later.':inviteReturn?`After saving, you’ll return to your ${inviteReturn==='group'?'group setup':'new chat'} with this player selected.`:'Find your saved players in Contacts.'}</p>`:
+        ${invitation.group||inviteReturn?`<p class="player-invitation-note">${invitation.group?'You can leave or hide this group later.':`After saving, you’ll return to your ${inviteReturn==='group'?'group setup':'new chat'} with this player selected.`}</p>`:''}`:
         previewing?'':'<button type="button" data-player-preview-retry>Retry invite</button>'}
     </section>`
+  }
+
+  function invitationStatus() {
+    if(previewing)return 'Checking invite…'
+    if(accepted)return pending?.action==='direct'||accepted.kind==='group'?'Opening chat…':'Refreshing contacts…'
+    return invitation?.group?'Joining group…':'Saving player…'
   }
 
   function render(focus = false) {
@@ -748,7 +793,8 @@ export function openPlayerChats(
     const settingsOpen = dialog.querySelector<HTMLDetailsElement>('.player-chat-options')?.open
     const practiceListOpen = dialog.querySelector<HTMLDetailsElement>('.group-practice-card details')?.open
     const openMatches=new Set(Array.from(dialog.querySelectorAll<HTMLElement>('[data-exhibition-open][open]'),d=>d.dataset.exhibitionOpen))
-    const title = page==='room' ? room?.title ?? 'Conversation' : page==='group' ? 'New group' : page==='new' ? 'New chat' : page==='people' ? 'Add people' : page==='invite' ? 'Chat invitation' : 'Players & groups'
+    const inviteTitle=accepted?accepted.kind==='group'?'Group joined':'Player saved':invitation&&!initial.browser?invitation.group?'Group invitation':'Player invitation':'Chat invitation'
+    const title = page==='room' ? room?.title ?? 'Conversation' : page==='group' ? 'New group' : page==='new' ? 'New chat' : page==='people' ? 'Add people' : page==='invite' ? inviteTitle : 'Players & groups'
     const contents = page==='inbox' ? inboxMarkup() : isComposing() ? composerMarkup(page==='group') : page==='people' ? peopleMarkup() : page==='room' && room ? roomMarkup(room,settingsOpen&&room.id===renderedRoomId) :page==='invite'?invitationMarkup():''
     const sourceExit=initial.closeToSource&&page!=='people'&&!(page==='invite'&&inviteReturn)
     const backLabel = page==='inbox'||sourceExit||initial.compose&&page!=='invite'&&page!=='people'?'Close':'Back'
@@ -763,16 +809,17 @@ export function openPlayerChats(
     dialog.classList.toggle('player-chat-room-sheet',roomSheet)
     dialog.classList.toggle('native-chat-sheet',composeSheet||hubSheet||roomSheet||inviteSheet)
     dialog.classList.toggle('chat-management-dialog',composeSheet||hubSheet)
-    const heading=composeSheet||hubSheet||roomSheet||inviteSheet?chatSheetHeader(title,inviteSheet?'CHAT INVITE':roomSheet?room?.group?'GROUP CHAT':'PLAYER CHAT':'CHATS','management',busy&&!previewing):`<header class="team-invite-heading"><h2 id="player-chats-title" tabindex="-1">${page==='room'&&room?.logo?teamChatAvatarHtml(title,room.logo):''}${html(title)}</h2>
+    const heading=composeSheet||hubSheet||roomSheet||inviteSheet?chatSheetHeader(title,inviteSheet&&accepted?.kind==='player'?'MY PLAYERS':roomSheet?room?.group?'GROUP CHAT':'PLAYER CHAT':'CHATS','management',busy&&!previewing):`<header class="team-invite-heading"><h2 id="player-chats-title" tabindex="-1">${page==='room'&&room?.logo?teamChatAvatarHtml(title,room.logo):''}${html(title)}</h2>
       <div class="player-chat-header-actions">${page==='room'&&room?.manage&&!initial.browser?simpleButton('Add people','data-player-people'):''}
       <button class="secondary" type="button" data-player-back aria-label="${backName}"${busy&&!previewing?' disabled':''}>${backLabel}</button></div></header>`
-    const feedback=busy?inviteSheet?previewing?'Checking invite…':invitation?.group?'Joining group…':'Saving player…':'Working…':notice
+    const feedback=busy?inviteSheet?invitationStatus():'Working…':notice
     dialog.innerHTML = `${heading}<p class="player-chat-feedback${inviteSheet&&previewing?' sr-only':''}" tabindex="-1" role="status">${html(feedback)}</p>
       ${pending&&!busy?simpleButton('Retry same action','data-player-retry'):''}
       <fieldset class="player-chat-content"${busy||pending?' disabled':''}>${contents}
       ${page==='inbox'||page==='room'&&!roomSheet?simpleButton('Refresh','data-player-refresh'):''}</fieldset>`
     if(composeSheet||hubSheet||roomSheet||inviteSheet){
       dialog.querySelector('h2')!.id='player-chats-title'
+      if(inviteSheet&&dialog.querySelector('#invite-identity'))dialog.querySelector('h2')!.setAttribute('aria-describedby','invite-identity')
       const exit=dialog.querySelector<HTMLButtonElement>('[data-management-close]')!
       exit.removeAttribute('data-management-close');exit.setAttribute('data-player-back','');exit.setAttribute('aria-label',backName.replace('&amp;','&'));exit.textContent=backLabel
       if(roomSheet){
@@ -1059,6 +1106,7 @@ export function openPlayerChats(
     })
     click('[data-player-room]',button=>{if(button.dataset.playerRoom)void openRoom(button.dataset.playerRoom)})
     click('[data-player-accept]',()=>{if(token)void act({action:'join',token})})
+    click('[data-retry-invitation-read]',()=>{void run(finishInvitation)})
     click('[data-player-revoke]',()=>{if(shared&&(initial.browser||confirm('Revoke this invite link? Players who already joined will keep access.')))void act({action:'revoke',token:shared.token,...(shared.room?{room:shared.room}:{})})})
     click('[data-player-revoke-links]',()=>{if(room && confirm('Turn off links to this group?'))void act({action:'revoke_links',room:room.id})})
     click('[data-player-leave]',()=>{if(room&&confirm(room.manage?'Delete this group for everyone? This closes its conversation.':'Leave this group?'))void act({action:'leave',room:room.id})})
@@ -1178,7 +1226,10 @@ export function openPlayerChats(
     } else if (focusHit && !busy) {
       focusHit = false
       dialog.querySelector<HTMLElement>('#chat-hit-title')?.focus()
-    } else if (focus) dialog.querySelector<HTMLElement>(notice?'[role=status]':'h2')?.focus({preventScroll:true})
+    } else if (focus) {
+      if(inviteSheet)dialog.scrollTop=0
+      dialog.querySelector<HTMLElement>(notice?'[role=status]':'h2')?.focus({preventScroll:true})
+    }
   }
 
   if (!initial.browser) {
