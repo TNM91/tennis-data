@@ -5259,7 +5259,14 @@ body.native-chat-conversation .chat-room-options-panel {
 .player-chat-room-sheet .player-chat-post strong { min-inline-size:0;color:var(--premium-white);font-size:.75rem;line-height:1.5;overflow-wrap:anywhere; }
 .player-chat-room-sheet .player-chat-post time { margin:0;color:var(--premium-copy);font-size:.6875rem;line-height:1.5;overflow-wrap:anywhere; }
 .player-chat-room-sheet .player-chat-post p { margin:6px 0 0;color:var(--premium-white);font-size:.875rem;line-height:1.6;overflow-wrap:anywhere; }
-.player-chat-room-sheet .player-chat-post summary { min-block-size:44px;padding:10px 0;color:var(--premium-copy);font-size:.6875rem;line-height:1.5; }
+.player-chat-room-sheet .player-chat-post summary { min-block-size:44px;padding:10px 0;color:var(--premium-ice);font-size:.8125rem;line-height:1.5; }
+.player-chat-room-sheet .player-chat-post:has(details[open]) { inline-size:100%;max-inline-size:100%;box-sizing:border-box; }
+.player-chat-room-sheet .player-chat-post form p { margin:6px 0 12px;color:var(--premium-copy);font-size:.8125rem;line-height:1.5; }
+.player-chat-room-sheet .player-chat-post label.player-report-block { display:flex;align-items:center;gap:10px;min-block-size:48px;font-size:.9375rem;line-height:1.4;color:var(--premium-white); }
+.player-chat-room-sheet .player-report-block input[type=checkbox] { flex:none;min-block-size:0;inline-size:22px;block-size:22px;margin:0;accent-color:var(--premium-lime); }
+:is(.player-chat-room-sheet,.chat-safety-dialog) p.chat-safety-help { padding:10px 12px;border-inline-start:3px solid var(--premium-ice);font-size:.875rem;line-height:1.5;color:var(--premium-copy);overflow-wrap:anywhere; }
+:is(.player-chat-room-sheet,.chat-safety-dialog) p.chat-safety-help strong { font-size:inherit;color:var(--premium-white); }
+.player-chat-room-sheet .player-chat-post form :is(button,select,input):focus-visible { outline:3px solid var(--premium-ice);outline-offset:2px; }
 .player-chat-room-sheet .player-chat-post form { padding-block-end:4px; }
 .player-chat-room-sheet .player-chat-post :is(label,select) { min-inline-size:0;max-inline-size:100%;font-size:max(16px,.8125rem); }
 .player-chat-room-sheet .player-chat-post select { box-sizing:border-box;inline-size:100%;min-block-size:44px;margin-block:8px;padding:8px;border:1px solid #668ab04d;border-radius:10px;background:#041022;color:var(--premium-white); }

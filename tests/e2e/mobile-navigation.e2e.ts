@@ -715,6 +715,40 @@ test('New chat starts and pins a direct message from saved contacts',async({page
  await expect(dialog.getByRole('button',{name:'Unpin Jamie',exact:true})).toBeVisible()
 })
 
+test('Youth safety report and block retries the original message privately',async({page},info)=>{
+ await useFirstPartyNavigation(page)
+ await page.setViewportSize({width:320,height:740})
+ await page.goto(origin+'/?player-chat=1&large=1')
+ await page.getByRole('navigation',{name:'Main navigation'}).getByRole('button',{name:/^Chats/}).click()
+ await page.getByRole('button',{name:'Contacts',exact:true}).click()
+ const dialog=page.locator('dialog.player-chats-dialog')
+ await dialog.getByRole('button',{name:'Message Jamie',exact:true}).click()
+ await expect(dialog.getByRole('heading',{name:'Jamie',exact:true})).toBeVisible()
+ await page.evaluate(()=>{
+  const state=Reflect.get(window,'playerChatFixture')
+  state.failSafetyOnce=true
+  state.receive()
+ })
+ await dialog.getByText('Report message',{exact:true}).click()
+ const reason=dialog.getByRole('combobox',{name:'Reason',exact:true})
+ await expect(reason).toHaveValue('')
+ await reason.selectOption({label:'Safety of a minor'})
+ await expect(dialog).toContainText('Tell a trusted adult')
+ await dialog.getByRole('checkbox',{name:'Also block this player'}).check()
+ const submit=dialog.getByRole('button',{name:'Report and block',exact:true})
+ await submit.scrollIntoViewIfNeeded()
+ expect(await dialog.locator('[data-player-report]').evaluate(form=>form.scrollWidth-form.clientWidth)).toBeLessThanOrEqual(1)
+ await page.screenshot({path:info.outputPath('report.png'),scale:'css'})
+ const calls=()=>page.evaluate(()=>Reflect.get(window,'playerChatFixture').safetyCalls)
+ expect(await calls()).toEqual([])
+ await submit.click()
+ await dialog.getByRole('button',{name:'Retry same action'}).click()
+ await expect(dialog.getByText('Message reported. Player blocked.',{exact:true})).toBeVisible()
+ await expect(dialog.getByText('I can make Friday.',{exact:true})).toHaveCount(0)
+ const report={action:'report_block',room:'bb4f152f-bb10-4b30-a233-09f20121e463',id:'45526ebf-561c-477e-a6f7-9546ebf52cf4',text:'youth_safety'}
+ expect(await calls()).toEqual([report,report])
+})
+
 test('My players opens a club proposal and preserves the current plan when reopened',async({page},info)=>{
  await useFirstPartyNavigation(page)
  await page.setViewportSize({width:390,height:844})
@@ -726,6 +760,7 @@ test('My players opens a club proposal and preserves the current plan when reope
  const plan=hub.getByRole('button',{name:'Plan a hit with Jamie',exact:true})
  await plan.click()
  await expect(hub.getByRole('heading',{name:'Plan a hit'})).toBeFocused()
+ await expect(hub).toContainText('bring a trusted adult')
  expect(await page.evaluate(()=>Reflect.get(window,'playerChatFixture').hit)).toBeNull()
  await hub.getByLabel('Date',{exact:true}).fill('2026-11-18')
  await hub.getByLabel('Start time (CT)',{exact:true}).fill('18:00')

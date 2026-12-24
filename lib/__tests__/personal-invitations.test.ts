@@ -27,6 +27,23 @@ beforeEach(()=>{
 })
 afterEach(()=>{vi.unstubAllEnvs()})
 
+it('binds safety reports to the signed-in player and never trusts a supplied sender',async()=>{
+ const report={action:'report_block',room:inviteId,id:'10000000-0000-4000-8000-000000000003',text:'youth_safety'}
+ for(const invalid of [{...report,text:'unknown'},{...report,target:owner},{...report,owner:inviteId},{...report,body:'text'}]){
+  expect((await write(invalid)).status).toBe(400)
+ }
+ expect(rpc).not.toHaveBeenCalled()
+ respond({code:'ok'})
+ expect(await (await write(report)).json()).toEqual({ok:true,owner,releaseScope:'first-party'})
+ expect(rpc).toHaveBeenCalledWith('native_player_message_safety',{p_owner:owner,p_room:report.room,p_message:report.id,p_reason:'youth_safety',p_block:true})
+ respond({code:'forbidden'})
+ expect((await write({...report,action:'report'})).status).toBe(403)
+ expect(rpc).toHaveBeenLastCalledWith('native_player_message_safety',expect.objectContaining({p_block:false}))
+ rpc.mockReturnValueOnce({retry:async()=>({error:{code:'PGRST202'}})})
+ expect((await write(report)).status).toBe(503)
+ expect(rpc).toHaveBeenCalledTimes(3)
+})
+
 it('keeps rematches on the same Central weekday across DST and starts with a new lineup',()=>{
  const game={id:inviteId,startsAt:'2027-03-06T00:00:00Z',upcoming:false,spots:2 as const,clubId:'vetta-concord',
   playing:true,players:[{id:owner,name:'You'},{id:inviteId,name:'Avery'}],count:2,result:{score:'6-4',partner:null,wins:1,losses:0}}

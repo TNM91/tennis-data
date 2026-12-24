@@ -44,6 +44,10 @@ it('keeps contacts consensual and player chats private while delivering one noti
     await db.exec(await readFile('supabase/migrations/20261114001000_native_chat_recent_activity.sql','utf8'))
     await db.exec(await readFile('supabase/migrations/20261224000200_personal_player_invites.sql','utf8'))
     await db.exec(await readFile('supabase/migrations/20261224000300_player_group_exhibitions.sql','utf8'))
+    await db.exec(await readFile('supabase/migrations/20261224000500_player_youth_safety.sql','utf8'))
+    const reportSql='select public.native_player_message_safety($1,$2,$3,$4,$5) as value'
+    const report=async (user:string,chat:string,message:string,block=true,reason='youth_safety')=>
+      (await db.query<{value:{code:string}}>(reportSql,[user,chat,message,reason,block])).rows[0].value.code
     for (const [user,name] of [[owner,'Avery'],[contact,'Cam'],[guest,'Jamie'],[stranger,'Riley'],[unverified,'New player']]) {
       await db.query('insert into auth.users(id,email,email_confirmed_at,raw_user_meta_data) values($1,$2,$3,$4)',[
         user,user+'@example.test',user===unverified?null:new Date(),JSON.stringify({first_name:name}),
@@ -281,7 +285,24 @@ it('keeps contacts consensual and player chats private while delivering one noti
       expect((await db.query('select * from public.team_chat_signals')).rows).toEqual([])
       await expect(db.query('insert into public.internal_conversation_participants(conversation_id,profile_id) values($1,$2)',[direct,stranger])).rejects.toMatchObject({code:'42501'})
     })
+    await asUser(contact,async()=>{
+      await expect(db.query(reportSql,[contact,direct,post,'youth_safety',true])).rejects.toMatchObject({code:'42501'})
+    })
+    expect(await report(owner,direct,post)).toBe('forbidden')
+    expect(await report(stranger,direct,post)).toBe('forbidden')
+    expect(await report(contact,direct,groupPost)).toBe('forbidden')
+    expect(await report(contact,direct,post,true,'bad_reason')).toBe('invalid')
     expect(await action(contact,'report',{room:direct,request:post,text:'spam'})).toEqual({code:'ok'})
+    expect(await report(contact,direct,post,false)).toBe('ok')
+    expect(await read(contact,direct)).toMatchObject({code:'ok'})
+    await db.exec('begin')
+    expect(await report(contact,direct,post)).toBe('ok')
+    expect(await report(contact,direct,post)).toBe('ok')
+    expect((await db.query('select reason,reported_user_id,message_body,youth_priority from public.team_chat_reports where reporter_user_id=$1 and message_id=$2',[contact,post])).rows)
+      .toEqual([{reason:'youth_safety',reported_user_id:owner,message_body:send.text,youth_priority:true}])
+    expect(await read(contact,direct)).toEqual({code:'forbidden'})
+    expect(await action(owner,'send',{...send,request:id(99)})).toEqual({code:'forbidden'})
+    await db.exec('rollback')
     expect(await action(contact,'block',{room:direct,target:owner})).toEqual({code:'ok'})
     expect(await action(owner,'send',{...send,request:id(99)})).toEqual({code:'forbidden'})
     await asUser(contact,async ()=>{
@@ -469,6 +490,12 @@ it('keeps contacts consensual and player chats private while delivering one noti
     expect(await action(guest,'invite',{room:group,token:'c'.repeat(64)})).toEqual({code:'forbidden'})
     expect(await action(guest,'send',{room:group,request:groupPost,text:'Court 2 at 6 pm'})).toEqual({code:'ok',messageId:groupPost})
     expect(await read(stranger,group)).toMatchObject({room:{title:'Friday practice',messages:[{id:groupPost,author:guest,name:'Jamie'}]}})
+    await db.exec('begin')
+    expect(await report(stranger,group,post)).toBe('forbidden')
+    expect(await report(stranger,group,groupPost)).toBe('ok')
+    expect(await read(stranger,group)).toMatchObject({room:{messages:[]}})
+    expect(await read(owner,group)).toMatchObject({room:{messages:[{id:groupPost}]}})
+    await db.exec('rollback')
     expect(await action(owner,'remove',{room:group,target:stranger})).toEqual({code:'ok'})
     expect(await practiceRoom(owner)).toMatchObject({room:{practice:{mine:'in',inCount:1,players:[{name:'Avery'}]}}})
     expect(await practiceRoom(stranger)).toEqual({code:'forbidden'})

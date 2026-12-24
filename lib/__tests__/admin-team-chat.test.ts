@@ -26,6 +26,9 @@ describe('admin team-chat report review',()=>{
   expect(response.status).toBe(200);expect(response.headers.get('Cache-Control')).toContain('no-store')
   expect(db.calls).toContainEqual({table:'team_chat_reports',method:'limit',args:[50]})
   expect(db.calls).toContainEqual({table:'team_chat_reports',method:'eq',args:['status','open']})
+  expect(db.calls.filter(call=>call.method==='order').map(call=>call.args)).toEqual([
+   ['youth_priority',{ascending:false}],['created_at',{ascending:true}],['id',{ascending:true}],
+  ])
  })
  it('derives the removed post scope from the stored report and records the reviewer',async()=>{
   const db=database();auth.get.mockResolvedValue({ok:true,userId:'admin',service:db.service})

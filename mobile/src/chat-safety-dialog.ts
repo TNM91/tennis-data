@@ -1,4 +1,5 @@
-import type {ChatReportReason} from '../../lib/team-chat-safety'
+import type {ChatReportReason} from '../../lib/chat-report-reasons'
+import {reportAdvice,reportReasons} from './chat-safety-copy'
 import type {TeamMessage} from './team-room-data'
 import type {ChatAction} from './team-chat-send'
 import {firstPartyBuild} from './build-scope'
@@ -30,7 +31,7 @@ export function openChatSafety(message:TeamMessage,report:boolean,save:(action:C
    step==='reported'?`TenAceIQ received your private report. ${message.senderUserId?blockEffect:''}`:
    step==='blocked'?`You can undo this in Team → ${firstPartyBuild?'Chat safety':'Members & alerts'}.`:blockEffect
   dialog.innerHTML=`<h2 id="chat-safety-title" tabindex="-1">${title}</h2><p>${description}</p>
-   ${step==='report'?'<label>Reason<select name="reason" required><option value="" selected disabled>Choose a reason</option><option value="other">Unsafe meetup or other</option><option value="harassment">Harassment or bullying</option><option value="spam">Spam</option><option value="inappropriate">Inappropriate content</option></select></label>':''}
+   ${step==='report'?`<label>Reason<select name="reason" required>${reportReasons}</select></label>${reportAdvice}`:''}
    <p role="status"></p><div class="chat-safety-actions">
    ${action?`<button type="button" data-safety-save>${action}</button>`:''}
    <button type="button" class="secondary" data-safety-close>${step==='report'||step==='block'?'Cancel':'Done'}</button></div>`

@@ -1,4 +1,5 @@
 import type {TeamChatReactionKind} from '../../lib/team-chat-reaction-kinds'
+import type {ChatReportReason} from '../../lib/chat-report-reasons'
 import {readChatMentions,type ChatMention} from '../../lib/team-chat-mentions'
 import type {ChatPhoto} from './chat-photos'
 import {CapacitorHttp} from '@capacitor/core'
@@ -21,7 +22,7 @@ export type ChatAction =
   | {action:'set_chat_reaction';messageId:string;reaction:TeamChatReactionKind;active:boolean}
   | {action:'mark_chat_read';messageId:string}
   | {action:'send';clientMessageId:string;body:string;replyToMessageId:string;announcement?:true;mentions?:ChatMention[]}
-  | {action:'report_chat_message';messageId:string;reason:'harassment'|'spam'|'inappropriate'|'other'}
+  | {action:'report_chat_message';messageId:string;reason:ChatReportReason}
   | {action:'block_chat_member'|'unblock_chat_member';memberId:string}
 export class ChatActionError extends Error {
  constructor(message:string,readonly uncertain:boolean){super(message)}

@@ -75,6 +75,7 @@ Object.assign(window,{inboxActivityFixture})
 const playerChatFixture={
  invitePreviewFailures:new URL(location.href).searchParams.has('invite-preview-fail')?1:0,
  failJoinedRead:false,
+ failSafetyOnce:false,safetyCalls:[] as Record<string,unknown>[],
  inviteUnavailable:false,holdInvitePreview:false,invitePreviewPending:false,releaseInvitePreview:()=>{},
  holdInviteJoin:false,inviteJoinPending:false,releaseInviteJoin:()=>{},
  inviteCalls:[] as {action:string;token:string}[],
@@ -453,6 +454,14 @@ window.fetch=async(input,init)=>{
    const body=JSON.parse(String(init.body)) as {action:string;token?:string;id?:string;text?:string;members?:string[];target?:string;startsAt?:string;court?:string;capacity?:number;response?:'in'|'out';request?:string}
    // Only synthetic invitation tokens are recorded by this browser fixture.
    if((body.action==='preview'||body.action==='join')&&body.token)state.inviteCalls.push({action:body.action,token:body.token})
+   if(body.action==='report'||body.action==='report_block'){
+    state.safetyCalls.push(body)
+    if(state.failSafetyOnce){
+     state.failSafetyOnce=false
+     return Response.json({...base,ok:false},{status:503})
+    }
+    return Response.json(base)
+   }
    if(state.hitEnabled){
     const action=parseChatHitAction(body)
     if(action?.action==='hit_propose'||action?.action==='hit_suggest'){

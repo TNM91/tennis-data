@@ -24,6 +24,7 @@ import { chatInboxOrder,playerInboxKey } from './chat-inbox-order'
 import {openChatManagement} from './chat-management'
 import {openChatVisibilityMenu} from './chat-visibility-menu'
 import {chatInviteArtwork,chatSheetButtonIcon,chatSheetHeader,chatSheetIdentity} from './chat-sheet-ui'
+import {reportAdvice,reportReasons} from './chat-safety-copy'
 import {nativeActionIcon} from './native-action-icons'
 import {activeInvitesMarkup,openPersonalInvite,phoneInvitationButton} from './personal-invitations'
 import {canPickPlayers} from './team-contacts'
@@ -207,7 +208,7 @@ export function openPlayerChats(
     live = watchTeamChat(client,owner,id,()=>active() && page === 'room' && room?.id === id,async ()=>{
       const history = dialog.querySelector<HTMLElement>('.player-chat-messages')
       const readingHistory = history && history.scrollHeight - history.clientHeight - history.scrollTop > 24
-      if (busy || iconEditor || directions?.isOpen() || draft || practiceDraft || exhibitionDraft || hitDraft || readingHistory || dialog.contains(document.activeElement) && document.activeElement?.matches('input,textarea,select,summary,#chat-hit-title')) {
+      if (busy || iconEditor || directions?.isOpen() || draft || practiceDraft || exhibitionDraft || hitDraft || readingHistory || dialog.querySelector('details[open] > [data-player-report]') || dialog.contains(document.activeElement) && document.activeElement?.matches('input,textarea,select,summary,#chat-hit-title')) {
         const refresh = dialog.querySelector('[data-player-refresh]')
         if (refresh) {
           if(initial.browser)refresh.textContent='Check for updates'
@@ -508,6 +509,22 @@ export function openPlayerChats(
         shared=null; notice='Invite link revoked.'; return
       }
       if (input.action === 'report') { notice='Message reported.'; return }
+      if (input.action==='report_block' || input.action==='block') {
+        const confirmation=input.action==='report_block'?'Message reported. Player blocked.':'Player blocked.'
+        const group=room?.group
+        stopLive()
+        room=null; inbox=null; shared=null
+        if(!group){page='inbox';draft='';hitDraft=null}
+        try {
+          if(group)await loadRoom(input.room)
+          else inbox=await transport.inbox()
+          notice=confirmation
+        } catch {
+          notice=confirmation+' Refresh to reload your chats.'
+          page='inbox';draft='';practiceDraft=null;exhibitionDraft=undefined
+        }
+        return
+      }
       if (input.action === 'send') draft=''
       if (hitChange) {
         hitDraft=null
@@ -528,10 +545,7 @@ export function openPlayerChats(
       if (input.action==='exhibition_sub') notice='Request sent to eligible players in Updates.'
       if (input.action==='exhibition_score') notice='Your score is private.'
       if (input.action==='exhibition_clear') notice='Your score was deleted.'
-      if ('room' in input && input.room) {
-        if (input.action==='block' && room?.group===false) { stopLive();room=null; page='inbox'; inbox=await transport.inbox() }
-        else await loadRoom(input.room)
-      }
+      if ('room' in input && input.room) await loadRoom(input.room)
     },input.action !== 'send')
   }
 
@@ -724,8 +738,13 @@ export function openPlayerChats(
       <div><strong>${post.author===owner?'You':html(post.name)}</strong><time datetime="${html(post.createdAt)}">${html(new Date(post.createdAt).toLocaleString())}</time></div>
       <p>${html(post.body)}</p>
       ${post.author!==owner?`<details><summary>Report message</summary><form data-player-report="${html(post.id)}">
-      <label>Reason<select name="reason"><option value="harassment">Harassment</option><option value="spam">Spam</option>
-      <option value="inappropriate">Inappropriate content</option><option value="other">Other</option></select></label>
+      ${initial.browser?`<label>Reason<select name="reason"><option value="harassment">Harassment</option><option value="spam">Spam</option>
+      <option value="inappropriate">Inappropriate content</option><option value="other">Other</option></select></label>`:
+      `<label>Reason<select name="reason" required>${reportReasons}</select></label>
+      ${reportAdvice}
+      <p>TenAceIQ receives this message privately for review.</p>
+      <label class="player-report-block"><input type="checkbox" name="block">Also block this player</label>
+      <p>Blocking stops direct chat and hides their posts. You may still share groups or events.</p>`}
       <button type="submit" class="secondary">Report</button></form></details>`:''}</li>`).join('')
     const choices = (inbox?.contacts??[]).filter(contact=>!value.members.some(member=>member.id===contact.id))
     const matches=managed&&value.exhibitions&&!practiceDraft?exhibitionMarkup(value.exhibitions,owner,value.manage,exhibitionDraft):''
@@ -774,7 +793,7 @@ export function openPlayerChats(
     return `<section class="player-invitation-preview" data-invitation-state="${state}" aria-label="Invitation details" aria-busy="${busy}">
       ${context}
       ${invitation?`<div class="player-invitation-details"><h3 id="invite-identity">${html(invitation.title)}</h3>
-        <p>${invitation.group?'Members can see your chat name and messages.':'You’ll appear in each other’s contacts. No message is sent.'}</p></div>
+        <p>${invitation.group?'Only join groups you recognize. Members can see your chat name and messages.':'Only connect with someone you know. You’ll appear in each other’s contacts. No message is sent.'}</p></div>
         <button type="button" data-player-accept>${chatSheetButtonIcon(invitation.group?'members':'plus')}${invitation.group?'Join group':'Save player'}</button>
         ${invitation.group||inviteReturn?`<p class="player-invitation-note">${invitation.group?'You can leave or hide this group later.':`After saving, you’ll return to your ${inviteReturn==='group'?'group setup':'new chat'} with this player selected.`}</p>`:''}`:
         previewing?'':'<button type="button" data-player-preview-retry>Retry invite</button>'}
@@ -1204,8 +1223,14 @@ export function openPlayerChats(
         } else void act({action:'practice_create',...change,id:crypto.randomUUID()})
       } catch (error) { notice=message(error);render(true) }
     })
+    dialog.querySelectorAll<HTMLFormElement>('[data-player-report]').forEach(panel=>{
+      const block=panel.querySelector<HTMLInputElement>('[name=block]')
+      if(block)block.onchange=()=>{
+        panel.querySelector('button')!.textContent=block.checked?'Report and block':'Report'
+      }
+    })
     form('[data-player-report]',(fields,element)=>{
-      if(room&&element.dataset.playerReport)void act({action:'report',room:room.id,id:element.dataset.playerReport,text:String(fields.get('reason'))})
+      if(room&&element.dataset.playerReport)void act({action:fields.has('block')?'report_block':'report',room:room.id,id:element.dataset.playerReport,text:String(fields.get('reason'))})
     })
     form('[data-player-send]',fields=>{
       draft=String(fields.get('body')??'')

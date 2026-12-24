@@ -103,6 +103,16 @@ export async function POST(request: Request) {
   } catch { return failure('Check the chat details.',400) }
   try {
     const owner = account.user.id
+    if (input.action==='report_block' || (input.action==='report' && input.text==='youth_safety')) {
+      const {data,error}=await service().rpc('native_player_message_safety',{
+        p_owner:owner,p_room:input.room,p_message:input.id,p_reason:input.text,p_block:input.action==='report_block',
+      }).retry(false)
+      if(error)throw Error()
+      if(data?.code==='ok')return json({ok:true,owner})
+      if(data?.code==='forbidden')return failure('This message is no longer available to report.',403)
+      if(data?.code==='invalid')return failure('Choose a message and a reason.',400)
+      throw Error()
+    }
     if (input.action==='exhibition_sub') {
       const {data,error}=await service().rpc('native_request_exhibition_sub',{
         p_owner:owner,p_room:input.room,p_id:input.id,p_opening:input.opening,

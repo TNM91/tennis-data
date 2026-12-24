@@ -3,6 +3,7 @@ import { hittingPlanStart,hittingPlanTimeZone } from '../../lib/hitting-plan'
 import { listedHittingClub } from '../../lib/hitting-clubs'
 import { buildTennisCalendarFeed } from '../../lib/tiq-league-schedule-calendar'
 import { practiceDateTime } from './group-practice-card'
+import {meetupAdvice} from './chat-safety-copy'
 import { hittingClubOptions } from './hitting-club-picker'
 import { readSavedCourts } from './explore-saved-courts'
 import { html } from './html'
@@ -102,7 +103,7 @@ function upcoming(game:Exhibition,owner:string,manage:boolean) {
     <time datetime="${html(game.startsAt)}">${html(when(game))}</time>
     <p>${html(club(game).name)}</p>
     <p class="exhibition-names">${html([...players.map(p=>p.id===owner?'You':p.name),...(players.length<count?['Other player']:[])].join(' · ')||'No players yet')}</p>
-    ${!playing&&!full?action('Join match','data-exhibition-reply="in"',true):''}
+    ${!playing&&!full?meetupAdvice+action('Join match','data-exhibition-reply="in"',true):''}
     ${replacement?`<aside class="exhibition-vacancy">
       <strong>${game.requested?'Sub requested':'A spot opened'}</strong>
       <p>${game.requested?'The spot stays open until someone joins.':'Send a private alert to group members who haven’t replied.'}</p>
