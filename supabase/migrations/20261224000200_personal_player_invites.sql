@@ -33,11 +33,14 @@ begin
   if p_action in ('invite','preview','join','revoke') then$new$);
   original:=$old$    else
       update private.native_player_chat_invites set revoked_at=now() where owner_id=p_owner and room_id is null$old$;
+  -- Match the normalized catalog text even from a Windows checkout.
+  original:=replace(original,chr(13),'');
   if strpos(src,original)=0 then raise exception 'Player invitation replacement changed'; end if;
   src:=replace(src,original,$new$    elsif not personal then
       update private.native_player_chat_invites set revoked_at=now() where owner_id=p_owner and room_id is null and not personal_link$new$);
   original:=$old$insert into private.native_player_chat_invites(owner_id,room_id,token_digest,expires_at)
       values(p_owner,p_room,invite_key,now()+interval '7 days') returning * into invitation;$old$;
+  original:=replace(original,chr(13),'');
   if strpos(src,original)=0 then raise exception 'Player invitation insert changed'; end if;
   src:=replace(src,original,$new$insert into private.native_player_chat_invites(owner_id,room_id,token_digest,expires_at,personal_link)
       values(p_owner,p_room,invite_key,now()+interval '7 days',personal) returning * into invitation;$new$);
@@ -45,7 +48,7 @@ begin
     'if invitation.owner_id=p_owner and invitation.personal_link=personal and invitation.room_id is not distinct from p_room');
   if strpos(src,'invitation.personal_link=personal')=0 then raise exception 'Player invitation retry changed'; end if;
   src:=replace(src,$old$'expiresAt',invitation.expires_at$old$,$new$'expiresAt',invitation.expires_at,'inviteId',invitation.id$new$);
-  execute src;
+  execute replace(src,chr(13),'');
 
   src:=replace(pg_get_functiondef('public.native_player_chats_read(uuid,uuid,timestamptz,uuid)'::regprocedure),chr(13),'');
   original:=$old$return jsonb_build_object('code','ok','contacts',coalesce(($old$;
@@ -57,7 +60,7 @@ begin
         and i.used_by is null and i.revoked_at is null and i.expires_at>now()
       having count(*)>0
     ),'{}'::jsonb) || jsonb_build_object('code','ok','contacts',coalesce(($new$);
-  execute src;
+  execute replace(src,chr(13),'');
 end;
 $migration$;
 commit;
