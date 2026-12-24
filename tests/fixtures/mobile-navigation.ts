@@ -48,6 +48,7 @@ import {captainCourtPreview,captainCourtsFixture,captainFixtureId} from './mobil
 import {shiftCalendarDay} from '../../mobile/src/calendar-data'
 import {calendarTeamMatchesHeader} from '../../lib/native-calendar-contract'
 import {chatHitChangesHeader,chatHitsHeader,parseChatHitAction,type ChatHit} from '../../lib/chat-hit-contract'
+import {exhibitionHeader,parseExhibitionAction,type Exhibition} from '../../lib/chat-exhibition'
 import {hittingPlanStart} from '../../lib/hitting-plan'
 import type {LeagueDraftWrite,SavedLeagueDraft} from '../../lib/native-league-draft-contract'
 import {readReviewedNextMatch} from '../../lib/team-fixtures-contract'
@@ -80,6 +81,7 @@ const playerChatFixture={
  personalInvites:[] as {id:string;expiresAt:string}[],
  enabled:new URL(location.href).searchParams.has('player-chat'),
  practices:new URL(location.href).searchParams.has('group-practice'),
+ exhibitions:[] as Exhibition[],
  hitEnabled:new URL(location.href).searchParams.has('chat-hit'),
  hit:null as ChatHit|null,
  rematchSource:null as ChatHit|null,
@@ -502,6 +504,23 @@ window.fetch=async(input,init)=>{
     return Response.json({...base,contact:state.newContact.id})
    }
    if(body.action==='add'&&body.target&&!state.groupMembers.includes(body.target))state.groupMembers.push(body.target)
+   if (state.group&&body.action.startsWith('exhibition_')) {
+    const op=parseExhibitionAction(body)
+    if (!op) throw Error('Unknown exhibition action')
+    const game=state.exhibitions.find(g=>g.id===op.id)
+    const me={id:owner,name:'Avery'}
+    if(op.action==='exhibition_create')state.exhibitions.unshift({id:op.id,clubId:op.clubId,spots:op.spots,upcoming:true,
+     startsAt:hittingPlanStart(op)!.toISOString(),playing:true,count:1,players:[me],result:null})
+    if(game&&op.action==='exhibition_reply'){
+     game.playing=op.playing;game.players=game.players.filter(p=>p.id!==owner)
+     if(op.playing)game.players.push(me)
+     game.count=game.players.length
+    }
+    if(game&&op.action==='exhibition_score')game.result={partner:op.partner,score:op.score,wins:1,losses:0}
+    if(game&&op.action==='exhibition_clear')game.result=null
+    if(op.action==='exhibition_cancel')state.exhibitions=state.exhibitions.filter(g=>g!==game)
+    return Response.json(base)
+   }
    if(body.action==='practice_create'&&body.id&&body.startsAt&&body.court&&body.capacity){
     state.practice={id:body.id,revision:crypto.randomUUID(),startsAt:body.startsAt,court:body.court,capacity:body.capacity,mine:null,inCount:0,players:[]}
    }
@@ -532,6 +551,7 @@ window.fetch=async(input,init)=>{
    id:state.room,title:state.title,group:state.group,manage:state.group&&(!state.inviteGroup||!new URL(location.href).searchParams.has('link')),more:false,
    members:state.group?contacts.filter(player=>state.groupMembers.includes(player.id)):[contact],messages:state.outgoing,logo:state.logo,
    ...(state.group&&state.practices?{practice:state.practice}:{}),
+   ...(state.group&&state.practices&&new Headers(init?.headers).get(exhibitionHeader)==='1'?{exhibitions:state.exhibitions}:{}),
    ...(!state.group&&state.hitEnabled&&new Headers(init?.headers).get(chatHitsHeader)==='1'?
     new Headers(init?.headers).get(chatHitChangesHeader)==='1'?{hit:currentHit,confirmedHit,canSuggestHit:true}:
       {hit:confirmedHit??currentHit}:{}),

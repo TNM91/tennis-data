@@ -12,7 +12,7 @@ export type ChatHitDraft = {date:string;time:string;clubId:string;replaces?:stri
 const pad = (value:number) => String(value).padStart(2,'0')
 const planHeading=(title:string,id:string,topic:'calendar'|'matchup')=>`<header class="chat-plan-heading"><span class="chat-plan-symbol" aria-hidden="true">${websiteUi.icons[topic]}</span><h3 id="${html(id)}" tabindex="-1">${html(title)}</h3></header>`
 const planFacts=(startsAt:string,when:string,court:string)=>`<dl class="chat-plan-facts"><div><dt>When</dt><dd><time datetime="${html(startsAt)}">${html(when)}</time></dd></div><div><dt>Where</dt><dd>${html(court)}</dd></div></dl>`
-const practiceDateTime = (draft: Pick<GroupPracticeDraft,'date'|'time'>,central=false) => `<div class="group-practice-fields">
+export const practiceDateTime = (draft: Pick<GroupPracticeDraft,'date'|'time'>,central=false) => `<div class="group-practice-fields">
   <label>Date<input type="date" name="date" value="${html(draft.date)}" required></label>
   <label>${central?'Start time (CT)':'Start time'}<input type="time" name="time" value="${html(draft.time)}" required></label>
 </div>`

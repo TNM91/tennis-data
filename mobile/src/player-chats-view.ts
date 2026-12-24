@@ -27,6 +27,9 @@ import {chatSheetButtonIcon,chatSheetHeader,chatSheetIdentity} from './chat-shee
 import {nativeActionIcon} from './native-action-icons'
 import {activeInvitesMarkup,openPersonalInvite,phoneInvitationButton} from './personal-invitations'
 import {canPickPlayers} from './team-contacts'
+import {exhibitionHeader} from '../../lib/chat-exhibition'
+import {exhibitionCalendar,exhibitionFields,exhibitionInvite,exhibitionMarkup,exhibitionRequest,slotsForFourth,type ExhibitionDraft} from './group-exhibition-card'
+import {exportCoachFile} from './native-coach-files'
 
 type ComposerPage = 'new' | 'group'
 const contactSearchKey = (value:string) => value.normalize('NFKD').replace(/\p{M}/gu,'').toLocaleLowerCase().trim()
@@ -46,7 +49,7 @@ export function playerChatsForAccount(client: SupabaseClient,owner: string,activ
     const path = playerChatApiUrl(query), method = action ? 'POST' : 'GET'
     const headers = {Authorization:'Bearer '+data.session.access_token,'Cache-Control':'no-store',
       ...(browser?{}:chatIconHeaders),
-      ...(firstPartyBuild&&!browser&&query?.has('room')?{[chatHitsHeader]:'1',[chatHitChangesHeader]:'1'}:{}),
+      ...(firstPartyBuild&&!browser&&query?.has('room')?{[chatHitsHeader]:'1',[chatHitChangesHeader]:'1',[exhibitionHeader]:'1'}:{}),
       ...(action?{'Content-Type':'application/json'}:{})}
     const response = browser
       ? await fetch(path,{method,headers,body:action?JSON.stringify(action):undefined,cache:'no-store',redirect:'error',
@@ -83,6 +86,7 @@ export function openPlayerChats(
   let historyAnchor = 0
   let renderedRoomId: string | null = null
   let practiceDraft: GroupPracticeDraft | null = null
+  let exhibitionDraft:ExhibitionDraft|undefined
   let hitDraft: ChatHitDraft | null = null
   let rematchClub: string | undefined
   let focusHit = false
@@ -200,7 +204,7 @@ export function openPlayerChats(
     live = watchTeamChat(client,owner,id,()=>active() && page === 'room' && room?.id === id,async ()=>{
       const history = dialog.querySelector<HTMLElement>('.player-chat-messages')
       const readingHistory = history && history.scrollHeight - history.clientHeight - history.scrollTop > 24
-      if (busy || iconEditor || directions?.isOpen() || draft || practiceDraft || hitDraft || readingHistory || dialog.contains(document.activeElement) && document.activeElement?.matches('input,textarea,select,summary,#chat-hit-title')) {
+      if (busy || iconEditor || directions?.isOpen() || draft || practiceDraft || exhibitionDraft || hitDraft || readingHistory || dialog.contains(document.activeElement) && document.activeElement?.matches('input,textarea,select,summary,#chat-hit-title')) {
         const refresh = dialog.querySelector('[data-player-refresh]')
         if (refresh) {
           if(initial.browser)refresh.textContent='Check for updates'
@@ -222,6 +226,9 @@ export function openPlayerChats(
       throw error
     }
     if (!active()) return
+    const editing=exhibitionDraft
+    if (room?.id!==next.id || (editing?.kind==='plan'&&next.exhibitions?.some(g=>g.upcoming)) ||
+        (editing?.kind==='score'&&!next.exhibitions?.some(g=>g.id===editing.id))) exhibitionDraft=undefined
     room = next; page = 'room'
     watchRoom(id)
     const newest = next.messages.findLast(post=>post.author!==owner)
@@ -260,6 +267,7 @@ export function openPlayerChats(
   }
   function openInbox() {
     stopLive()
+    exhibitionDraft=undefined
     practiceDraft=null
     hitDraft=null
     page='inbox'; room=null; invitation=null; token=''; shared=null; inviteReturn=null
@@ -374,6 +382,7 @@ export function openPlayerChats(
   }
   function openRoom(id: string) {
     stopLive()
+    exhibitionDraft=undefined
     hitDraft=null
     draft=''; room=null; shared=null; page='room'
     return run(()=>loadRoom(id))
@@ -402,6 +411,9 @@ export function openPlayerChats(
         if (error instanceof PlayerChatError && error.status >= 400 && error.status < 500) {
           pending=null
           if (error.status===403 && page==='room' && !hitChange) room=null
+          if (error.status===409&&input.action.startsWith('exhibition_')&&room) {
+            await loadRoom(room.id).catch(()=>undefined)
+          }
           if (hitChange && (error.status===403 || error.status===409) && room) {
             hitDraft=null
             await loadRoom(room.id).catch(()=>undefined)
@@ -479,6 +491,12 @@ export function openPlayerChats(
       if (input.action === 'practice_edit') { practiceDraft=null; notice='Practice updated.' }
       if (input.action === 'practice_reply') notice=input.response==='in'?'You’re on the practice list.':'Your reply is saved.'
       if (input.action === 'practice_cancel') notice='Practice cancelled.'
+      if (input.action.startsWith('exhibition_')) exhibitionDraft=undefined
+      if (input.action==='exhibition_create') notice='Match posted. You’re in.'
+      if (input.action==='exhibition_reply') notice=input.playing?'You’re in.':'You’re off the list.'
+      if (input.action==='exhibition_cancel') notice='Match cancelled.'
+      if (input.action==='exhibition_score') notice='Your score is private.'
+      if (input.action==='exhibition_clear') notice='Your score was deleted.'
       if ('room' in input && input.room) {
         if (input.action==='block' && room?.group===false) { stopLive();room=null; page='inbox'; inbox=await transport.inbox() }
         else await loadRoom(input.room)
@@ -657,8 +675,12 @@ export function openPlayerChats(
       <option value="inappropriate">Inappropriate content</option><option value="other">Other</option></select></label>
       <button type="submit" class="secondary">Report</button></form></details>`:''}</li>`).join('')
     const choices = (inbox?.contacts??[]).filter(contact=>!value.members.some(member=>member.id===contact.id))
+    const matches=managed&&value.exhibitions&&!practiceDraft?exhibitionMarkup(value.exhibitions,owner,value.manage,exhibitionDraft):''
+    const practice=value.practice!==undefined&&!exhibitionDraft?groupPracticeCard(value.practice,value.manage,practiceDraft,!initial.browser):''
+    const plans=matches&&practice&&!value.exhibitions?.length&&!value.practice&&!exhibitionDraft&&!practiceDraft
+      ? '<div class="exhibition-launchers">'+matches+practice+'</div>' : matches+practice
     return `${initial.browser?roomActions(value):''}
-      ${value.practice!==undefined?groupPracticeCard(value.practice,value.manage,practiceDraft,!initial.browser):''}
+      ${plans}
       ${value.hit!==undefined?chatHitCard(value.hit,owner,hitDraft,readSavedCourts(owner),value.confirmedHit,value.canSuggestHit===true,!initial.browser):''}
       ${sharedMarkup()}
       <details class="player-chat-options"${settingsOpen?' open':''}><summary>${value.group?'Group settings':'Player settings'}</summary>
@@ -699,6 +721,7 @@ export function openPlayerChats(
     const roomScroll=!initial.browser&&page==='room'&&room?.id===renderedRoomId?dialog.querySelector<HTMLElement>('.player-chat-content')?.scrollTop??0:0
     const settingsOpen = dialog.querySelector<HTMLDetailsElement>('.player-chat-options')?.open
     const practiceListOpen = dialog.querySelector<HTMLDetailsElement>('.group-practice-card details')?.open
+    const openMatches=new Set(Array.from(dialog.querySelectorAll<HTMLElement>('[data-exhibition-open][open]'),d=>d.dataset.exhibitionOpen))
     const title = page==='room' ? room?.title ?? 'Conversation' : page==='group' ? 'New group' : page==='new' ? 'New chat' : page==='people' ? 'Add people' : page==='invite' ? 'Chat invitation' : 'Players & groups'
     const contents = page==='inbox' ? inboxMarkup() : isComposing() ? composerMarkup(page==='group') : page==='people' ? peopleMarkup() : page==='room' && room ? roomMarkup(room,settingsOpen&&room.id===renderedRoomId) :page==='invite'?invitationMarkup():''
     const sourceExit=initial.closeToSource&&page!=='people'&&!(page==='invite'&&inviteReturn)
@@ -746,6 +769,9 @@ export function openPlayerChats(
     }
     const practiceList = dialog.querySelector<HTMLDetailsElement>('.group-practice-card details')
     if (practiceList && practiceListOpen) practiceList.open = true
+    if (room?.id===renderedRoomId) dialog.querySelectorAll<HTMLDetailsElement>('[data-exhibition-open]').forEach(d=>{
+      if (openMatches.has(d.dataset.exhibitionOpen)) d.open=true
+    })
     const history = dialog.querySelector<HTMLElement>('.player-chat-messages')
     if (history) history.scrollTop = history.scrollHeight - historyAnchor
     if(roomSheet){
@@ -861,6 +887,73 @@ export function openPlayerChats(
         if (changed) void run(()=>loadRoom(target.id))
         else button.focus()
       })
+    })
+    const match=room?.exhibitions?.find(game=>game.upcoming)
+    click('[data-exhibition-start]',()=>{
+      exhibitionDraft={kind:'plan',date:'',time:'',spots:4,clubId:listedHittingClub(readSavedCourts(owner).home)?.id??''}
+      notice='';render();dialog.querySelector<HTMLElement>('#exhibition-heading')?.focus()
+    })
+    click('[data-exhibition-dismiss]',()=>{
+      const edit=exhibitionDraft
+      exhibitionDraft=undefined;notice='';render()
+      dialog.querySelector<HTMLElement>(edit?.kind==='score'?'[data-exhibition-edit="'+edit.id+'"]':'[data-exhibition-start]')?.focus()
+    })
+    click('[data-exhibition-reply]',button=>{
+      if (room&&match) void act({action:'exhibition_reply',room:room.id,id:match.id,playing:button.dataset.exhibitionReply==='in'})
+    })
+    click('[data-exhibition-cancel]',()=>{
+      if (room?.manage&&match&&confirm('Cancel this exhibition for everyone?')) void act({action:'exhibition_cancel',room:room.id,id:match.id})
+    })
+    click('[data-exhibition-directions]',button=>{
+      const court=listedHittingClub(match?.clubId)
+      if (court&&!directions?.isOpen()) directions=openCourtDirections(court,button,active)
+    })
+    click('[data-exhibition-calendar]',()=>{
+      if (!room||!match) return
+      const id=room.id
+      void run(async()=>{
+        await loadRoom(id)
+        const latest=room?.exhibitions?.find(g=>g.upcoming&&g.id===match.id)
+        if (!active()||!latest) throw Error('This match changed. Check the latest details.')
+        const calendar=exhibitionCalendar(latest)
+        await exportCoachFile(owner,active,new Blob([calendar],{type:'text/calendar'}),'TenAceIQ-exhibition.ics')
+        notice='Calendar file prepared. Changes won’t sync automatically.'
+      })
+    })
+    click('[data-exhibition-invite]',()=>{if (match&&slotsForFourth(match)) openPeople()})
+    click('[data-exhibition-ask]',()=>{
+      if (!match||!slotsForFourth(match)||!room) return
+      const id=room.id
+      void run(async()=>{
+        await loadRoom(id)
+        const latest=room?.exhibitions?.find(g=>g.id===match.id)
+        if (!latest||!slotsForFourth(latest)) throw Error('The lineup changed. Check the latest spots.')
+        if (draft.trim()) throw Error('Finish your draft before asking for a fourth.')
+        draft=exhibitionInvite(latest)
+      },false).then(()=>{
+        const box=dialog.querySelector<HTMLTextAreaElement>('#player-chat-message')
+        if (box&&draft) {box.focus();box.scrollIntoView({block:'center'})}
+      })
+    })
+    click('[data-exhibition-edit]',button=>{
+      const game=room?.exhibitions?.find(g=>g.id===button.dataset.exhibitionEdit)
+      if (!game) return
+      exhibitionDraft={kind:'score',id:game.id,score:game.result?.score??'',partner:game.result?.partner??''}
+      notice='';render();dialog.querySelector<HTMLElement>('[data-exhibition-score] :is(input,select)')?.focus()
+    })
+    click('[data-exhibition-clear]',button=>{
+      const id=button.dataset.exhibitionClear
+      if (room&&id&&confirm('Delete your private score and update your head-to-head record?')) void act({action:'exhibition_clear',room:room.id,id})
+    })
+    const exhibitionForm='[data-exhibition-plan],[data-exhibition-score]'
+    dialog.querySelector<HTMLFormElement>(exhibitionForm)?.addEventListener('input',event=>{
+      exhibitionDraft=exhibitionFields(event.currentTarget as HTMLFormElement)
+    })
+    form(exhibitionForm,(_,element)=>{
+      if (!room?.exhibitions) return
+      exhibitionDraft=exhibitionFields(element)
+      try {void act(exhibitionRequest(room.id,owner,room.exhibitions,exhibitionDraft))}
+      catch(error) {notice=message(error);render(true)}
     })
     click('[data-practice-start]',()=>{practiceDraft=newGroupPracticeDraft();render();dialog.querySelector<HTMLElement>('[data-group-practice] input')?.focus()})
     click('[data-practice-edit]',()=>{
