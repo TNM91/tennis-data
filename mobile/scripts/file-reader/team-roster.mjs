@@ -1,17 +1,17 @@
 // Show the message before creating a live invitation.
 export function invitePreview(api,esc){
   return `<div class="invite-preview">
-    <strong>From you · Invitation preview</strong>
-    <img src="brand/social/invites/team-v1.jpg" alt="" width="1200" height="630">
+    <img src="brand/social/invites/team-v1.jpg" alt="Join the team" width="1200" height="630">
+    <strong>From you</strong>
     <p>${esc(api.invitePreview)}</p>
-    <span>Includes one private team link. Share app downloads separately from the roster.</span>
+    <span>Includes a private team link.</span>
   </div>`
 }
 
 // Contacts belong to the captain's roster. Only verified membership unlocks team chat.
-export async function teamRoster(ui,saved,notice=''){
+export async function teamRoster(ui,saved,notice='',filters){
   const {$,team,esc,show,run,report,exit,home,add,ready,modal}=ui
-  const reload=(data,message)=>teamRoster(ui,data,message)
+  const reload=(data,message,selection)=>teamRoster(ui,data,message,selection)
   const [roster,desk]=await Promise.all([saved||team.load('roster'),team.links().catch(()=>undefined)])
   if(!team.active())return
   const {contacts,joined}=roster
@@ -52,6 +52,10 @@ export async function teamRoster(ui,saved,notice=''){
   </section>`)
   const list=$('#players')
   const search=$('.roster-search input'),filter=$('.roster-search select')
+  if(filters){
+    search.value=filters.query
+    if([...filter.options].some(o=>o.value===filters.status))filter.value=filters.status
+  }
   const render=()=>{
     const query=search.value.trim().toLowerCase()
     list.innerHTML=rows.map(({name,c,status,link},i)=>{
@@ -63,7 +67,7 @@ export async function teamRoster(ui,saved,notice=''){
         <div class="player-row">
           <span class="player-mark" aria-hidden="true">${esc(initials)}</span>
           <div><strong>${esc(name)}</strong><small>${status}${c?.role?' · '+esc(c.role):''}</small></div>
-          ${send?`<button data-invite="${i}" aria-label="Invite ${esc(name)}">${link.invited?'Resend':'Invite'}</button>`:''}
+          ${send?`<button data-invite="${i}" aria-label="${link.invited?'Resend invite to':'Invite'} ${esc(name)}">${link.invited?'Resend':'Invite'}</button>`:''}
         </div>
         ${c?`<details><summary>Contact details</summary><p>${esc(details||'No contact details saved. Import the roster again to fill missing details.')}</p>
           <button class="plain" data-remove="${i}">Remove contact</button></details>`:''}
@@ -94,29 +98,58 @@ export async function teamRoster(ui,saved,notice=''){
       return
     }
     const {c,link}=rows[Number(button.dataset.invite)]
-    modal.innerHTML=`<div class="row"><h2>Invite ${esc(c.player)}</h2><button id="cancel">Close</button></div>
+    const text=c.phone&&team.canTextPlayer()
+    modal.innerHTML=`<div class="invite-heading"><div><small>Team roster</small><h2 id="invite-name" tabindex="-1">Invite ${esc(c.player)}</h2></div><button id="cancel">Close</button></div>
       ${invitePreview(team.setup,esc)}
-      <div class="invite-choices">
-       ${c.phone&&team.canTextPlayer()?`<button class="primary" data-method="text">Text ${esc(c.phone)}</button>`:''}
-       ${c.email?`<button data-method="email">Email ${esc(c.email)}</button>`:''}
-       <button data-method="share">Share team link</button>
-       <button class="plain" id="track-invite">${link.invited?'Mark as not invited':'Mark as invited'}</button>
-      </div><p class="hint">Check the recipient and sender account in your messaging app. Mark as invited after you send.</p><p role="status"></p>`
+      <div class="invite-choices" role="group" aria-label="Send invitation">
+       ${text?`<button class="primary" data-method="text">Text <bdi>${esc(c.phone)}</bdi></button>`:''}
+       ${c.email?`<button class="${text?'':'primary'}" data-method="email">Email <bdi>${esc(c.email)}</bdi></button>`:''}
+       <button class="${text||c.email?'':'primary'}" data-method="share">Share team link</button>
+      </div>
+      <p class="invite-result" role="status" tabindex="-1" aria-atomic="true"></p>
+      <div class="invite-tracking">
+        <span id="invite-help">${link.invited?'Already marked as invited. Changing this won’t revoke the link.':'After sending, update the roster here.'}</span>
+        <button id="track-invite" aria-describedby="invite-help">${link.invited?'Mark as not invited':'Mark as invited'}</button>
+      </div>`
+    modal.setAttribute('aria-labelledby','invite-name')
+    modal.onclose=()=>{modal.removeAttribute('aria-labelledby');modal.onclose=null}
     modal.showModal()
+    $('#invite-name').focus()
     $('#cancel').onclick=()=>modal.close()
-    const act=action=>run(async()=>{
+    const act=(action,tracking=false)=>run(async()=>{
       const status=modal.querySelector('[role=status]')
-      modal.inert=true
-      status.textContent='Checking invitation…'
-      try{await action();status.textContent='';$('#message').textContent=''}
-      catch{status.textContent='Couldn’t confirm. Check the connection or try sharing the team link.';$('#message').textContent=''}
-      finally{modal.inert=false}
+      const controls=modal.querySelectorAll('button')
+      controls.forEach(b=>{b.disabled=true})
+      modal.oncancel=e=>e.preventDefault()
+      status.textContent=tracking?'Updating roster…':'Checking invitation…'
+      try{
+        await action()
+        if(!tracking)status.textContent=link.invited?'Already marked as invited.':'If you sent the invitation, tap Mark as invited.'
+        $('#message').textContent=''
+      }
+      catch{
+        const error=tracking?'Check the roster and try again.':'Couldn’t confirm. Check the connection or try sharing the team link.'
+        if(!modal.open){report(error);return}
+        status.textContent=error
+        $('#message').textContent=''
+      }
+      finally{
+        controls.forEach(b=>{b.disabled=false})
+        modal.oncancel=null
+        if(modal.open)status.focus()
+      }
     })
     for(const choice of modal.querySelectorAll('[data-method]'))choice.onclick=()=>act(()=>team.setup.invite(c.id,choice.dataset.method,c))
-    $('#track-invite').onclick=()=>act(async()=>{
-      await team.setup.markInvited(c.id,!link.invited)
-      modal.close()
-      await reload(roster,link.invited?'Invitation status cleared.':'Marked as invited.')
-    })
+    $('#track-invite').onclick=async()=>{
+      const selection={query:search.value,status:filter.value}
+      await act(async()=>{
+        await team.setup.markInvited(c.id,!link.invited)
+        modal.close()
+        await reload(roster,link.invited?'Invitation status cleared.':'Marked as invited.',selection)
+      },true)
+      if(modal.open||!team.active())return
+      const next=$(`[data-invite="${button.dataset.invite}"]`)||$('[data-invite]')||$('.roster-search select')
+      next?.focus()
+    }
   }
 }

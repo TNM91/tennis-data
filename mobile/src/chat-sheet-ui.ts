@@ -11,6 +11,6 @@ export function chatSheetIdentity(title:string,detail:string,kind:'members'|'pro
  return `<div class="chat-sheet-identity"><span class="chat-sheet-emblem" aria-hidden="true">${nativeActionIcon(kind)}</span><div class="chat-sheet-identity-copy"><strong>${html(title)}</strong><span>${html(detail)}</span></div></div>`
 }
 
-export function chatSheetButtonIcon(kind:'plus'|'send'|'back'|'members'){
+export function chatSheetButtonIcon(kind:'plus'|'send'|'back'|'members'|'plane'){
  return `<span class="chat-sheet-button-icon" aria-hidden="true">${nativeActionIcon(kind)}</span>`
 }

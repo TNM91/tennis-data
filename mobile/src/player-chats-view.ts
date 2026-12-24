@@ -90,6 +90,7 @@ export function openPlayerChats(
   let hitDraft: ChatHitDraft | null = null
   let rematchClub: string | undefined
   let focusHit = false
+  let focusInvite = false
   let focusExhibition = false
   let directions: ReturnType<typeof openCourtDirections> | undefined
   let contactTimer: ReturnType<typeof setTimeout> | undefined
@@ -432,6 +433,7 @@ export function openPlayerChats(
       if (input.action === 'invite' && 'token' in input) {
         if (!result.expiresAt) throw Error('Invite unavailable.')
         shared={token:input.token,room:input.room,expiresAt:result.expiresAt}
+        focusInvite=!initial.browser
         if (!input.room && isComposing()) {
           contactWatchUntil=Date.now()+90_000
           scheduleContactCheck()
@@ -515,6 +517,23 @@ export function openPlayerChats(
     ${simpleButton('Remove<span class="sr-only"> '+html(contact.name)+'</span>','data-player-forget',contact.id)}</div></li>`).join('')
   function sharedMarkup() {
     if (!shared) return ''
+    if (!initial.browser) {
+      const group=!!shared.room
+      const date=new Date(shared.expiresAt).toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'})
+      return `<section class="player-chat-invite native-share-card" aria-label="Share invitation">
+        <img src="brand/social/invites/${group?'group':'connect'}-v1.jpg" width="1200" height="630" alt="${group?'Join the chat':'Let’s connect'}">
+        <h3 tabindex="-1" data-invite-ready>${group?'Group invite ready':'Player invite ready'}</h3>
+        <p>${group?'Anyone with this link can sign in and join the group.':'Send to one player. A new link replaces this one.'} Expires ${html(date)}.</p>
+        <div class="share-options">
+          <button type="button" data-player-share>${chatSheetButtonIcon('plane')}Share invite</button>
+          ${simpleButton('Copy link','data-player-copy')}
+        </div>
+        <details class="share-details"><summary>View or revoke link</summary>
+          <label>Invite link<input readonly value="${html(playerChatInviteHref(shared.token))}"></label>
+          ${simpleButton('Revoke link','data-player-revoke')}
+        </details>
+      </section>`
+    }
     return `<section class="player-chat-invite" aria-label="Share invitation"><label>Invite link<input readonly value="${html(playerChatInviteHref(shared.token))}"></label>
       <p>Expires ${html(new Date(shared.expiresAt).toLocaleDateString())}. ${shared.room?'Anyone you share this link with can sign in and join.':'Share with one player. Creating another share link replaces this one.'}</p>
       <div class="player-chat-actions">${simpleButton('Share invite','data-player-share')}${simpleButton('Copy link','data-player-copy')}
@@ -540,8 +559,8 @@ export function openPlayerChats(
       </div>
       <section class="player-chat-section player-chat-hub-players" aria-labelledby="player-hub-players">
         <div class="player-chat-hub-section-heading"><h3 id="player-hub-players">My players${inbox?` <span class="player-chat-hub-count">${contacts.length}</span>`:''}</h3>
-          <button class="${firstContact&&!picker?'':'secondary'}" type="button" data-player-invite>${picker?'Invite by link':chatSheetButtonIcon('plus')+'Add contact'}</button></div>
-        ${picker}
+          ${!picker?`<button class="${firstContact?'':'secondary'}" type="button" data-player-invite>${chatSheetButtonIcon('plus')}Add contact</button>`:''}</div>
+        ${picker?`<div class="invite-paths" role="group" aria-label="Invite a player">${picker}<button class="secondary" type="button" data-player-invite>${chatSheetButtonIcon('plane')}Invite by link</button></div>`:''}
         ${activeInvitesMarkup(inbox?.personalInvites)}
         ${sharedMarkup()}
         ${contacts.length?`<div class="player-chat-hub-search"><label class="sr-only" for="player-hub-search">Find a contact</label>
@@ -646,15 +665,20 @@ export function openPlayerChats(
       </details>`
   }
   function peopleMarkup() {
+    const existing=shared&&shared.room===room?.id?sharedMarkup():''
+    const invite=existing&&!initial.browser?existing:`<section class="player-chat-invite">
+      <h3>Invite by link</h3>
+      <p>Players can sign in or create a free account, then join this group.</p>
+      ${existing||simpleButton('Create invite link','data-player-group-invite')}
+    </section>`
+    if(!initial.browser&&inbox&&!savedPlayers().length){
+      return chatSheetIdentity(room?.title??'Group chat','Group chat')+invite
+    }
     return `${initial.browser?'':chatSheetIdentity(room?.title??'Group chat','Choose players to add')}<form data-player-add-many data-player-pick>
       ${contactPicker()}
       <button type="submit">Add selected players</button>
     </form>
-    <section class="player-chat-invite">
-      <h3>Invite by link</h3>
-      <p>Players can sign in or create a free account, then join this group.</p>
-      ${shared&&shared.room===room?.id?sharedMarkup():simpleButton('Create invite link','data-player-group-invite')}
-    </section>`
+    ${invite}`
   }
   function roomActions(value: PlayerChatRoom) {
     const isPinned=preferences.read().pinned.includes(playerInboxKey(value.id))
@@ -1035,7 +1059,7 @@ export function openPlayerChats(
     })
     click('[data-player-room]',button=>{if(button.dataset.playerRoom)void openRoom(button.dataset.playerRoom)})
     click('[data-player-accept]',()=>{if(token)void act({action:'join',token})})
-    click('[data-player-revoke]',()=>{if(shared)void act({action:'revoke',token:shared.token,...(shared.room?{room:shared.room}:{})})})
+    click('[data-player-revoke]',()=>{if(shared&&(initial.browser||confirm('Revoke this invite link? Players who already joined will keep access.')))void act({action:'revoke',token:shared.token,...(shared.room?{room:shared.room}:{})})})
     click('[data-player-revoke-links]',()=>{if(room && confirm('Turn off links to this group?'))void act({action:'revoke_links',room:room.id})})
     click('[data-player-leave]',()=>{if(room&&confirm(room.manage?'Delete this group for everyone? This closes its conversation.':'Leave this group?'))void act({action:'leave',room:room.id})})
     click('[data-player-block]',button=>{
@@ -1143,7 +1167,12 @@ export function openPlayerChats(
       draft=(event.currentTarget as HTMLTextAreaElement).value
       if(!initial.browser){const send=dialog.querySelector<HTMLButtonElement>('[data-player-send] button');if(send)send.disabled=!draft.trim()}
     })
-    if (focusExhibition && !busy) {
+    if (focusInvite && !busy) {
+      focusInvite=false
+      const heading=dialog.querySelector<HTMLElement>('[data-invite-ready]')
+      heading?.focus({preventScroll:true})
+      heading?.closest('section')?.scrollIntoView({block:'nearest'})
+    } else if (focusExhibition && !busy) {
       focusExhibition=false
       dialog.querySelector<HTMLElement>('#exhibition-heading')?.focus()
     } else if (focusHit && !busy) {
