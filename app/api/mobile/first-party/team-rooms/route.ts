@@ -1,4 +1,6 @@
 import { seasonChange, seasonRows, validLineupWatch } from '@/lib/team-season-contract'
+import { isCaptainChange, readHubChange, readSeasonDesk } from '@/lib/team-season-hub'
+import { createCalendarFeedToken, hashCalendarFeedToken } from '@/lib/calendar-feed-tokens'
 import { readCaptainRoster, rosterChange } from '@/lib/captain-roster-contract'
 import { readSeasonSetup } from '@/lib/captain-season-setup'
 import { accountClient, accountResponse, readAccountJson, verifiedAccount } from '@/lib/mobile-account-auth'
@@ -240,6 +242,36 @@ export async function POST(request: Request) {
     const selected = teams.find(team => team.teamName === body.teamName &&
       team.leagueName === body.leagueName && team.flight === body.flight)
     if (!selected || !await findReviewedTeamConversation(service, selected)) return denied(403)
+    if (body.action === 'season_hub') {
+      if (selected.scheduleLeagueId || body.roomId !== selected.roomId || body.chatRoomId !== undefined) return denied(403)
+      const change = readHubChange(body.change)
+      if (!change || Object.keys(body).length !== 6) return denied(400)
+      const access = await checkTeamChatAccess(service, owner, selected.roomId, false)
+      if (!access.ok) return denied(access.status)
+      if (isCaptainChange(change) && (!selected.isCaptain ||
+        !(await loadPlayerAccess(accountClient(supabaseKey, account.token), owner)).canUseCaptainWorkflow)) return denied(403)
+      const token = change.kind === 'rotate' ? createCalendarFeedToken() : null
+      const {data,error} = await service.rpc('team_season_hub', {
+        p_owner:owner,p_room:selected.roomId,p_team:selected.teamName,p_league:selected.leagueName,
+        p_flight:selected.flight,p_change:token ? {...change,hash:hashCalendarFeedToken(token)} : change,
+      }).retry(false)
+      if (error) return denied(503)
+      if (data===400 || data===403 || data===409) return denied(data)
+      const receipt = {ok:true,owner,roomId:selected.roomId}
+      if (isCaptainChange(change)) {
+        const desk = readSeasonDesk(data)
+        desk.rows = desk.rows.filter(row=>upcomingTeamMatch(row.match))
+        const active = new Set(desk.rows.map(row=>row.id))
+        desk.replies = desk.replies.filter(reply=>active.has(reply.matchId))
+        return json({...receipt,desk})
+      }
+      if (change.kind==='answers') {
+        if (data?.saved!==change.answers.length) return denied(503)
+        return json({...receipt,saved:data.saved})
+      }
+      if (data?.stamp!==null && !fixtureId(data?.stamp) || token && !data.stamp) return denied(503)
+      return json({...receipt,stamp:data.stamp,...(token ? {token} : {})})
+    }
     if (body.action === 'season_setup') {
       if (!selected.isCaptain || selected.scheduleLeagueId || body.roomId !== selected.roomId || body.chatRoomId !== undefined) return denied(403)
       const change = readSeasonSetup(body.change)

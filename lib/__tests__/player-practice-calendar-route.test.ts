@@ -17,6 +17,8 @@ it('applies the private download policy after site-wide headers without changing
  expect(policy('/api/mobile/practices/calendar.ics')).toBe('no-referrer')
  expect(policy('/')).toBe('strict-origin-when-cross-origin')
  expect(policy('/api/mobile/first-party/calendar')).toBe('no-referrer')
+ expect(policy('/api/mobile/first-party/team-season/calendar.ics')).toBe('no-referrer')
+ expect(policy('/api/mobile/first-party/team-rooms')).toBe('no-referrer')
 })
 it('requires verified sign-in and valid bounded input before accessing private practice data',async()=>{
  expect((await POST(request())).status).toBe(401);expect(s.service).not.toHaveBeenCalled()
