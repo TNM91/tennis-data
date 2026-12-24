@@ -59,6 +59,21 @@ it('keeps school communication structured, scoped to the signed-in user, and out
  const data=await result.json()
  expect(data.board).toMatchObject({school:response.school,role:'guardian'})
  expect(data.board).not.toHaveProperty('emails')
+ const share={...base,intent:'lineupConsent',post:id,revision:1,enabled:true}
+ const matches={...response.matches,enabled:true,shared:true,consent:true,personal:{won:0,lost:0},code:'AB123456',
+  detail:{post:id,starts:'2028-03-15T01:00:00Z',revision:0,editable:false,started:false,closed:false,members:[],lines:[],totals:[]}}
+ const planning={kind:'family',revision:1,consent:true,ready:true}
+ rpc({...response,matches,planning:{...planning,players:[id]}})
+ const consent=await post(share)
+ expect(api.rpc).toHaveBeenCalledWith('native_school_lineup',{p_owner:id,p_input:share})
+ expect(consent.headers.get('Cache-Control')).toContain('no-store')
+ expect((await consent.json()).board.planning).toEqual(planning)
+ rpc({...response,matches,planning:{kind:'staff',players:[],pairs:[]}})
+ expect((await post({...base,intent:'match',post:id})).status).toBe(503)
+ const save={...base,intent:'saveLineup',post:id,revision:0,squad:'varsity',mode:'one',slots:[{court:1,player:id,partner:null}]}
+ rpc({code:'conflict'})
+ expect((await post(save)).status).toBe(409)
+ expect(api.rpc).toHaveBeenCalledWith('native_school_lineup',{p_owner:id,p_input:save})
  const season={...base,intent:'season'}
  rpc({...response,report:{teams:[],players:[],contacts:[id]}})
  const report=await post(season)

@@ -642,6 +642,53 @@ button[data-school-shortcut][hidden] { display:none }
 .school-board [data-follow][aria-pressed=true] { border-color:#c4f963; color:#d1f883 }
 .school-board .school-line [data-side] { padding-inline:6px }
 .school-board .school-line [data-remove-line] { font-size:.9rem; color:#ffcfb8; background:none; box-shadow:none; border-color:#685664 }
+.school-board .smart-lineup {
+ background:radial-gradient(ellipse at 100% 0,#17479670,transparent 45%),linear-gradient(140deg,#102d54,#071932);
+ border-color:#4073a6; border-radius:20px
+}
+.school-board .smart-lineup summary { font-size:1.16rem; letter-spacing:-.02em; line-height:1.6 }
+.school-board .smart-lineup summary span {
+ display:inline-block; margin-inline-start:6px; font-size:.85rem; color:#c9fa78; font-variant-numeric:tabular-nums; letter-spacing:0
+}
+.school-board .smart-lineup form[hidden],.school-board .smart-lineup [role=status]:empty { display:none }
+.school-board .smart-lineup [data-plan-setup] { gap:9px }
+.school-board .smart-lineup [data-plan-setup] :is([data-priority],[role=status]) { line-height:1.35 }
+.school-board .smart-lineup :is(p,label) { margin:0; font-size:.9rem }
+.school-board .smart-lineup label { color:#d6e8ff; font-weight:650 }
+.school-board .smart-lineup [role=status] { color:#cdfa76; font-size:.9rem; font-weight:650 }
+.school-board .smart-lineup [role=status].short { color:#ffcfb8 }
+.school-board .smart-lineup :is(.school-plan-fields,.draft-lines,.draft-court) { min-width:0; gap:10px }
+.school-board .smart-lineup .school-plan-fields { grid-template-columns:repeat(2,minmax(0,1fr)) }
+.school-board .smart-lineup h2 { scroll-margin-block-start:16px; font-size:1.4rem; letter-spacing:-.025em }
+.school-board .draft-lines { display:grid; grid-template-columns:minmax(0,1fr); font-variant-numeric:tabular-nums }
+.school-board .draft-court {
+ grid-template-columns:minmax(0,1fr); padding:12px; border-radius:16px; border:1px solid #47719c;
+ background:linear-gradient(135deg,#143972,#0a1f3c 68%)
+}
+.school-board .draft-court>div:first-child,.school-board .draft-court label {
+ display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:6px
+}
+.family-sheet .smart-lineup form [data-court-index] { width:72px; margin:0; font-weight:750 }
+.school-board .draft-court small { color:#c4e6ff; font-size:.72rem; letter-spacing:.08em }
+.school-board .draft-court button[data-slot] {
+ display:grid; grid-template-columns:minmax(0,1fr); gap:7px;
+ padding:11px 10px; min-height:64px; text-align:start; font-size:.93rem; background:#071b36;
+ border:1px solid #466692; border-radius:12px; box-shadow:none
+}
+.school-board .draft-court :is(.pick-title,.pick-detail) { display:flex; align-items:center; flex-wrap:wrap; justify-content:space-between; gap:4px }
+.school-board .draft-court .pick-title>span+span { color:#aed9ff; font-size:.81rem }
+.school-board .draft-court .pick-detail { font-size:.8rem; color:#bed4ee; font-weight:500 }
+.school-board .draft-court [data-slot][aria-expanded=true] { border-color:#bbed46 }
+.school-board .draft-court .form-marks { display:flex; flex-wrap:wrap; gap:3px; font-size:.72rem }
+.school-board .draft-court .form-marks b { display:grid; place-items:center; width:18px; height:20px; background:#243f65; color:#e0eafa; border-radius:5px }
+.school-board .draft-court .form-marks .mark-W { background:#173d40; color:#d4ff80 }
+.school-board .draft-court p { color:#cef697; font-size:.86rem }
+.school-board .draft-court [data-replace] { display:grid; grid-template-columns:minmax(0,1fr) }
+.school-board .draft-court input[type=search] {
+ min-width:0; width:100%; font-size:16px; color:#fff; background:#071930; min-height:46px;
+ border:1px solid #6992c5; border-radius:12px; padding:10px; box-sizing:border-box; appearance:none
+}
+.school-board .draft-court input[type=search]:focus-visible { outline:3px solid #98d3ff; outline-offset:2px }
 .school-board .school-round strong { color:#c4f963 }
 .school-board .school-round p { margin:0; font-variant-numeric:tabular-nums }
 .school-board section details { padding:0 14px }

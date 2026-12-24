@@ -27,7 +27,7 @@ it('scopes matches to an appointment, enforces consent, scores and recomputes th
    create table auth.users(id uuid primary key,email text,email_confirmed_at timestamptz);
    create function auth.uid() returns uuid language sql as $$ select null::uuid $$;
    create table public.account_deletion_requests(account_id uuid,status text);`)
-  for(const file of ['00600_native_family_access','01000_native_school_dashboard','01100_native_school_practices','01200_native_school_match_day','01300_native_school_season','01400_native_school_week'])
+  for(const file of ['00600_native_family_access','01000_native_school_dashboard','01100_native_school_practices','01200_native_school_match_day','01300_native_school_season','01400_native_school_week','01500_native_school_lineup'])
    await db.exec(await readFile('supabase/migrations/202612240'+file+'.sql','utf8'))
   for(const member of [staff,guardian,other,child,partner,sub,spare,co]){
    await db.query('insert into auth.users values($1,$2,now())',[member,member+'@example.test'])
@@ -181,6 +181,53 @@ it('scopes matches to an appointment, enforces consent, scores and recomputes th
   expect(current.pairs).toEqual([{a:second,b:third,won:2,lost:0}])
   expect(current.form).toEqual([second,third].map(handle=>({handle,won:2,lost:0,previous_wins:0,previous_losses:2})))
   expect(current.missed).toEqual([{handle:third,misses:2,post:current.sessions[0].post}])
+  const upcoming=id(26),open={intent:'match',post:upcoming}
+  async function plan(input:object,who=staff,scope=office){
+   const request=schoolRequest({action:'school',scope,...input})
+   if(!request)throw Error('Bad test action')
+   const row=(await db.query<{data:{code:string}}>('select public.native_school_lineup($1,$2) data',[who,JSON.stringify(request)])).rows[0].data
+   if(row.code!=='ok')throw Error(row.code)
+   return schoolBoard(row,scope,request.intent)
+  }
+  await db.exec(`reset role;insert into private.native_school_updates(id,office,request,topic,starts)
+   values('${upcoming}','${office}','${id(27)}','match',now()+interval '2 days');set role authenticated`)
+  await expect(plan(open)).rejects.toThrow(/permission denied/)
+  await db.exec('reset role; set role service_role')
+  await expect(plan(open,guardian,second)).rejects.toThrow('unavailable')
+  const share={intent:'lineupConsent',enabled:true,revision:1,post:upcoming}
+  const going={intent:'reply',answer:'going',post:upcoming,revision:0}
+  for(const [who,scope] of [[guardian,first],[other,second],[other,third]])await ok(going,who,scope)
+  await expect(plan(share,child,first)).rejects.toThrow('unavailable')
+  expect((await plan(share,guardian,first)).planning).toEqual({kind:'family',consent:true,revision:1,ready:false})
+  expect((await plan(open)).planning).toEqual({kind:'staff',players:[],pairs:[]})
+  await plan(share,co,coLink)
+  await plan(share,other,second)
+  await plan(share,other,third)
+  expect((await plan(open,child,first)).planning).toEqual({kind:'family',ready:true,consent:null,revision:1})
+  expect((await plan(open)).planning).toMatchObject({players:[{handle:first,form:''},{handle:second,form:'WWLLL'},{handle:third,form:'WWLLL'}],
+   pairs:[{a:second,b:third,won:2,lost:3}]})
+  const save={intent:'saveLineup',squad:'jv',mode:'one',revision:0,post:upcoming,
+   slots:[{court:1,player:first,partner:null},{court:10,player:second,partner:third}]}
+  await expect(plan(save,guardian,first)).rejects.toThrow('unavailable')
+  await ok({...going,revision:1,answer:'out'},other,third)
+  await expect(plan(save)).rejects.toThrow('conflict')
+  expect((await plan(open)).matches.detail?.lines).toEqual([])
+  await ok({...going,revision:2},other,third)
+  await expect(plan(share,other,third)).rejects.toThrow('conflict')
+  await expect(plan(save)).rejects.toThrow('conflict')
+  await plan({...share,revision:3},other,third)
+  await ok({...allow,enabled:false},co,coLink)
+  await ok(allow,co,coLink)
+  await expect(plan(save)).rejects.toThrow('conflict')
+  await plan(share,co,coLink)
+  const saved=await plan(save)
+  expect(saved.matches.detail).toMatchObject({revision:1,lines:save.slots})
+  expect((await plan(open,other,second)).matches.detail?.lines).toMatchObject([{court:10,player:null,partner:null}])
+  await expect(plan(save)).rejects.toThrow('conflict')
+  await expect(plan({...save,squad:'varsity',revision:1,slots:[{court:2,player:first,partner:null}]})).rejects.toThrow('conflict')
+  await db.exec(`reset role;update private.native_school_updates set starts=now()-interval '1 minute' where id='${upcoming}';set role service_role`)
+  expect((await plan(open)).planning).toBeNull()
+  await expect(plan(share,guardian,first)).rejects.toThrow('unavailable')
   await ok({...allow,enabled:false},other,third)
   expect((await week()).pairs).toHaveLength(0)
   expect((await week()).form).toMatchObject([{handle:second}])

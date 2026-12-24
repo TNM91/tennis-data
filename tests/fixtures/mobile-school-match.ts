@@ -1,10 +1,12 @@
 import {scoreLine,type Line,type MatchAction,type Matches} from '../../lib/school-match'
 import type {SeasonReport} from '../../lib/school-season'
 import type {SchoolWeek} from '../../lib/school-week'
+import type {PlanAction,Planning} from '../../lib/school-lineup'
 
 const enabled=new URL(location.href).searchParams.has('school-match')
-const post='4e51802b-565e-409a-abf0-2129ac45ddc1'
-const starts='2028-03-11T21:00:00Z'
+export const testLineup=new URL(location.href).searchParams.has('school-lineup')
+export const post='4e51802b-565e-409a-abf0-2129ac45ddc1'
+export const starts=testLineup?'2028-03-16T21:00:00Z':'2028-03-11T21:00:00Z'
 const members=Array.from({length:125},(_,i)=>({
  handle:(0xb31d02f8+i).toString(16)+'-0123-4123-9123-123456789012',hint:'Al•••',
 }))
@@ -54,8 +56,22 @@ if(enabled&&new URL(location.href).searchParams.has('ten-courts')){
  }
 }
 
-export function schoolMatchFixture(role:'athlete'|'guardian'|'staff',event:MatchAction):Matches{
+let lineupAllowed=false
+if(testLineup){lines=[];allowed=true}
+export function planFixture(role:'athlete'|'guardian'|'staff',event:MatchAction|PlanAction):Planning|null{
+ if(!testLineup||!('post' in event)||event.post!==post)return null
+ if(event.intent==='lineupConsent')lineupAllowed=event.enabled
+ if(role!=='staff')return {kind:'family',revision:1,consent:role==='guardian'?lineupAllowed:null,ready:lineupAllowed}
+ return {kind:'staff',players:members.map(({handle},i)=>({handle,sw:i<3?4:0,sl:i<3?1:0,dw:i===3||i===4?3:0,dl:0,
+  form:i<3?'WWLWW':i===3||i===4?'WWW':''})),pairs:[{a:members[3].handle,b:members[4].handle,won:3,lost:0}]}
+}
+export function schoolMatchFixture(role:'athlete'|'guardian'|'staff',event:MatchAction|PlanAction):Matches{
  const staff=role==='staff'
+ if(event.intent==='saveLineup'){
+  if(!testLineup||!staff||event.revision!==revision||event.post!==post)throw Error('Stale lineup')
+  lines.push(...event.slots.map(s=>({...s,id:crypto.randomUUID(),squad:event.squad,mode:event.mode,doubles:!!s.partner,games:''})))
+  revision++
+ }
  if(event.intent==='matchConsent')allowed=event.enabled
  const shared=enabled&&(role==='athlete'||role==='guardian'&&allowed)
  const consent=role==='guardian'?shared:null
@@ -82,11 +98,11 @@ export function schoolMatchFixture(role:'athlete'|'guardian'|'staff',event:Match
   const count=(outcome:string)=>results.filter(r=>r===outcome).length
   return results.length?[{squad,won:count('Won'),lost:count('Lost'),open:count('Pending')}]:[]
  })
- return {enabled,shared,consent,code:shared?'B31D02F8':null,recent:[item],
+ return {enabled,shared,consent,code:shared?'B31D02F8':null,recent:testLineup?[]:[item],
   season:closed?totals.map(({squad,won,lost})=>({squad,won:+(won>lost),lost:+(lost>won),tied:+(won===lost)})):[],
   personal:shared?{won:closed?1:0,lost:0}:null,
   detail:staff&&event.intent==='match'&&event.post===active?{post:active,starts:'2028-03-12T20:00:00Z',started:true,closed:false,
    revision,editable:true,members,lines:[{...lines[0],games:'0000'}],totals:[{squad:'varsity',won:0,lost:0,open:1}]}:
-  'post' in event&&event.post===post?{...item,started:true,revision,editable:staff,members:staff?members:[],totals,
+  'post' in event&&event.post===post?{...item,started:!testLineup,revision,editable:staff,members:staff?members:[],totals,
    lines:staff?lines:shared?lines.filter(l=>l.player===members[0].handle).map(l=>({...l,player:null,partner:null})):[]}:null}
 }

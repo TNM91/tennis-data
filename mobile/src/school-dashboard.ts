@@ -3,6 +3,7 @@ import {html} from './html'
 import {nativeActionIcon} from './native-action-icons'
 import {practiceHtml,practicePermission,bindPractice} from './school-practice'
 import {matchHtml,matchPermission,recentMatches,bindMatch} from './school-match'
+import {bindPlanner} from './school-lineup'
 import {seasonHtml,seasonLink,bindSeason} from './school-season'
 import {weeklyHtml,bindWeek} from './school-week'
 import type {SessionPlan} from '../../lib/school-practice'
@@ -31,7 +32,8 @@ function scheduleCard(b:SchoolBoard,p:SchoolPost,first:boolean){
    <div><small>${p.cancelled?'Cancelled':first?'Up next':'On the calendar'}</small><h2>${titles[p.topic]}</h2></div></div>
   <time datetime="${html(p.starts!)}">${stamp(p.starts!)}</time>
   ${b.coaching.enabled&&!p.cancelled&&p.topic==='practice'?button('Open practice',`data-practice="${p.id}"`):''}
-  ${b.matches.enabled&&!p.cancelled&&p.topic==='match'?button('Open Match Day',`data-match="${p.id}"`):''}
+  ${b.matches.enabled&&!p.cancelled&&p.topic==='match'?`${b.role==='guardian'&&p.answer==='going'?
+   '<p>Open Match Day to manage sharing this reply for lineup planning.</p>':''}${button('Open Match Day',`data-match="${p.id}"`)}`:''}
   ${p.cancelled?'<p>Removed from the schedule. Replies are closed.</p>':summary+
    (t?b.schedule?button('Cancel event','data-withdraw'):'':canReply?
     `<div role="group" class="school-choices" aria-label="Reply for ${titles[p.topic]} ${stamp(p.starts!)}">${(Object.keys(answers) as (keyof typeof answers)[]).map(k=>
@@ -60,7 +62,7 @@ function accessPanel(b:SchoolBoard){
    <p>Access ends ${dateLabel(b.expires)}. ${b.role==='staff'?'Contact your school office to change staff access.':'Manage family links to end access earlier.'}</p></section>
    ${practicePermission(b)}
    ${matchPermission(b)}
-   <section><h2>Shared with the team</h2><p>School staff post the same updates to every linked family. Staff see RSVP totals. Families see only their own replies. There are no private messages here.</p></section>`
+   <section><h2>Shared with the team</h2><p>School staff post the same updates to every linked family. Staff see RSVP totals. A coach can see an individual Going reply only when every linked guardian agrees for that match. Families see only their own replies. There are no private messages here.</p></section>`
 }
 
 function composer(b:SchoolBoard,page:Page){
@@ -146,6 +148,7 @@ export function openSchoolDashboard(
     ${matchHtml(b,!!followUntil)}${button('Refresh scores','data-school-refresh')}</div>`
    bind()
    bindMatch(dialog,d,action=>void load(action))
+   bindPlanner(dialog,b,action=>void load(action))
    const access=dialog.querySelector<HTMLButtonElement>('[data-match-access]')
    if(access)access.onclick=accessPage
    const follow=dialog.querySelector<HTMLButtonElement>('[data-follow]')
@@ -296,6 +299,7 @@ export function openSchoolDashboard(
    clearTimeout(expiry)
    expiry=setTimeout(()=>{if(live()&&n===serial)void load()},Math.min(delay,2147483647))
    const success={reply:'Family reply saved.',ack:'Update acknowledged.',publish:'Shared with linked families.',permission:'Permission updated.',withdraw:'Team updated.',overview:'',
+    lineupConsent:'Reply sharing updated.',saveLineup:'Lineup saved. Families can view their own courts.',
     week:'',season:'',practice:'',sharing:'Practice sharing updated.',plan:'Team plan saved.',record:'Player update saved.',
     match:'',matchConsent:'Match sharing updated.',lineup:'Lineup saved.',game:'Score updated.',removeLine:'Court removed.',
     finish:'Final result added to season records.',reopen:'Match reopened. Finalize again after corrections.'}
@@ -307,7 +311,7 @@ export function openSchoolDashboard(
    followUntil=0
    clearTimeout(timer)
    const detail=error instanceof Error&&error.message==='school_conflict'?
-    match?'The score or lineup changed, or the court or player is already in use. Refresh to check the current match.':'Someone already changed this entry. Refresh to see the latest version.':
+    match?'A reply, permission, court or score changed. Refresh to check the current match.':'Someone already changed this entry. Refresh to see the latest version.':
     'Refresh to check your access and the latest changes. If the link has ended, contact your school.'
    dialog.innerHTML=`<div class="family-home">${controls}<h1 tabindex="-1">Check school access</h1><p role="alert">${detail}</p>${button('Refresh','data-school-refresh')}</div>`
    bind()

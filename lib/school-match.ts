@@ -20,8 +20,8 @@ export type Meet=Item&{started:boolean;editable:boolean;revision:number;members:
 export type Matches={enabled:boolean;shared:boolean;consent:boolean|null;code:string|null;recent:Item[];detail:Meet|null
  season:(RecordWL&{squad:Squad;tied:number})[];personal:RecordWL|null}
 export const scoreLine=(l:Line)=>courtScore(Array.from(l.games,Number),l.mode)
-const squadKey=(v:unknown):v is Squad=>v==='varsity'||v==='jv'
-const modeKey=(v:unknown):v is Mode=>typeof v==='string'&&Object.hasOwn(scoring,v)
+export const squadKey=(v:unknown):v is Squad=>v==='varsity'||v==='jv'
+export const modeKey=(v:unknown):v is Mode=>typeof v==='string'&&Object.hasOwn(scoring,v)
 const count=(v:unknown):v is number=>typeof v==='number'&&Number.isSafeInteger(v)&&v>=0&&v<2147483647
 const number=(v:unknown):v is number=>count(v)&&v>0&&v<=10
 const handle=(v:unknown):v is string|null=>v===null||uuid(v)

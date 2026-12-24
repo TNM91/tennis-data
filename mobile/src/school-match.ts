@@ -2,6 +2,7 @@ import {scoring,tiebreakAt} from '../scripts/schools/dual-score.mjs'
 import {scoreLine,squads,type Meet,type MatchAction,type Matches,type Line} from '../../lib/school-match'
 import type {SchoolBoard} from '../../lib/school-dashboard'
 import {html} from './html'
+import {plannerHtml} from './school-lineup'
 
 const date=(s:string)=>html(new Date(s).toLocaleString(undefined,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}))
 const code=(handle:string)=>handle.slice(0,8).toUpperCase()
@@ -31,13 +32,13 @@ function scoreboard(b:SchoolBoard,d:Meet){
  const active=d.lines.length&&d.lines.some(l=>l.games&&scoreLine(l).result==='Pending')
  const status=d.closed?'Final':!d.started?'Upcoming':d.totals.length&&d.totals.every(t=>!t.open)?'Awaiting final':active?'In play':'Match Day'
  return `<header class="school-mast school-dual"><small>${html(b.school)}</small><h1 tabindex="-1">${status}</h1><p>${date(d.starts)}</p></header>
-  <div class="school-dual-totals" aria-label="Team scores" role="group">
+  ${b.planning&&!d.lines.length?'':`<div class="school-dual-totals" aria-label="Team scores" role="group">
    ${(['varsity','jv'] as const).map(k=>{
     const row=d.totals.find(t=>t.squad===k)
     return `<div><small>${squads[k]}</small><strong>${row?row.won+'–'+row.lost:'—'}</strong>
     <span>${!row?'No courts':row.open?row.open+(d.started?' unfinished':' scheduled'):row.won===row.lost?'Tie':row.won>row.lost?'Win':'Loss'}</span></div>`
    }).join('')}
-  </div><p class="school-score-note">Team scores show courts won and lost.</p>
+  </div><p class="school-score-note">Team scores show courts won and lost.</p>`}
   ${m.code?`<p>Your Match Day code · <b>${m.code}</b></p>`:''}`
 }
 
@@ -123,7 +124,8 @@ export function matchHtml(b:SchoolBoard,following:boolean){
     <p class="school-score-note">${following?'Refreshing every minute while open.':'Follow for a refresh every minute while open.'}</p>`:''}
   ${!staff&&!m.shared?'<button type="button" class="secondary" data-match-access>Review access</button>':''}
   ${staff?switcher(d):''}
-  ${canEdit?`<details class="school-compose" ${d.lines.length?'':'open'}><summary>Add a court</summary>${editor(d)}</details>
+  ${plannerHtml(b)}
+  ${canEdit?`<details class="school-compose" ${d.lines.length||b.planning?'':'open'}><summary>Add a court</summary>${editor(d)}</details>
    ${d.started?'':'<p>Scoring opens at match time. Refresh to start.</p>'}`:''}
   ${finish?'<button data-finish>Finalize match</button>':''}
   ${d.closed&&d.editable?'<button class="secondary" data-reopen>Reopen to correct</button>':''}

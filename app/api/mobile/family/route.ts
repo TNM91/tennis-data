@@ -1,5 +1,6 @@
 import {accountClient,accountResponse,readAccountJson,verifiedAccount} from '@/lib/mobile-account-auth'
 import {familyChange,familyState,safetyRequest,safetyItems} from '@/lib/family-contract'
+import {plannerIntent} from '@/lib/school-lineup'
 import {schoolRequest,schoolBoard} from '@/lib/school-dashboard'
 
 export const runtime='nodejs'
@@ -16,7 +17,8 @@ async function handle(request:Request,write:boolean){
  if(!key)return unavailable(503)
  try{
   if(intent.action==='school'){
-   const rpc=intent.intent==='week'?'native_school_week':intent.intent==='season'?'native_school_season':'native_school_program'
+   const rpc=plannerIntent(intent.intent)?'native_school_lineup':
+    intent.intent==='week'?'native_school_week':intent.intent==='season'?'native_school_season':'native_school_program'
    const {data,error}=await accountClient(key).rpc(rpc,{
     p_owner:account.user.id,p_input:intent
    }).retry(false)

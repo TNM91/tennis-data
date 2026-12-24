@@ -1,5 +1,5 @@
 import {privatePracticesHeader} from '../../lib/native-calendar-practices-contract'
-import {schoolMatchFixture,reportFixture,testSeason,testWeek,weekFixture} from './mobile-school-match'
+import {schoolMatchFixture,reportFixture,testSeason,testWeek,weekFixture,testLineup,planFixture,post as lineupPost,starts as lineupStarts} from './mobile-school-match'
 import {coachUnreadFixture,coachUnreadCounts,coachUnreadMessages} from './mobile-coach-unread'
 import {sandboxWorkspaceFixture} from './mobile-sandbox-workspaces'
 Object.assign(window,{sandboxWorkspaceFixture})
@@ -424,14 +424,17 @@ window.fetch=async(input,init)=>{
     const matches=schoolMatchFixture(role,event)
     return Response.json({ok:true,owner,board:{
      school:'North Ridge High',role,scope:event.scope,expires:'2030-01-05T00:00:00Z',
+     planning:planFixture(role,event),
      matches,report:['season','week'].includes(event.intent)&&testSeason?reportFixture(schoolOffice,schoolOffice||matches.shared,schoolOffice||shared?t.last:null):null,
      week:event.intent==='week'&&schoolOffice&&testWeek?weekFixture(t.last):null,
      coaching:{enabled:t.enabled,shared,consent:role==='guardian'?shared:null,
       recent:t.enabled?[{post:t.last,starts:t.starts}]:[],detail:practice},
      schedule:schoolOffice&&!new URL(location.href).searchParams.has('announcements'),
-     announce:schoolOffice&&new URL(location.href).searchParams.has('announcements'),students:schoolOffice?(testSeason?125:35):null,guardians:schoolOffice?(testSeason?148:44):null,
+     announce:schoolOffice&&new URL(location.href).searchParams.has('announcements'),students:schoolOffice?(testSeason||testLineup?125:35):null,guardians:schoolOffice?(testSeason||testLineup?148:44):null,
      permission:role==='guardian'?familyFixture.permission:null,athleteReplies:familyFixture.permission,
      posts:[
+      ...testLineup?[{...common,id:lineupPost,topic:'match',starts:lineupStarts,answer:schoolOffice?null:'going',
+       revision:schoolOffice?0:1,by:schoolOffice?null:'guardian',totals:schoolOffice?{going:125,maybe:0,out:0,seen:0}:null}]:[],
       {...common,id:'12e8aaad-5592-42cc-96c0-560d1e78d122',topic:'practice',starts:'2028-03-13T21:00:00Z',
        answer:familyFixture.answer,by:familyFixture.answer?role:null,revision:familyFixture.answer?1:0},
       {...common,id:'171b4c71-42c3-45d1-acae-5a529636b215',topic:'weather',starts:null,seen:familyFixture.ack},
