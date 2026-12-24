@@ -65,7 +65,7 @@ import {chatReactionButtons,type ChatReactionKind} from './chat-reactions'
 import {watchTeamChat,type TeamLiveStatus} from './team-chat-live'
 import {newerChatTime} from './team-chat-read'
 import type {SupabaseClient} from '@supabase/supabase-js'
-import {loadCaptainChatSetup,loadTeamRoom,teamNextMatchRequest,loadTeamChatUpdate,TeamRoomAccessError,type NativeTeamData,type NativeTeamRoom,type TeamScope,type TeamChatDestination} from './team-room-data'
+import {canImportTeamSeason,loadCaptainChatSetup,loadTeamRoom,teamNextMatchRequest,loadTeamChatUpdate,TeamRoomAccessError,type NativeTeamData,type NativeTeamRoom,type TeamScope,type TeamChatDestination} from './team-room-data'
 import type {CompeteTeamAction} from './compete-teams'
 import {ChatActionError,TeamChatDraft,postTeamChat,type ChatAction} from './team-chat-send'
 import {html} from './match-details'
@@ -831,7 +831,7 @@ export function showTeamRoom(app:HTMLElement,client:SupabaseClient,userId:string
   if(teamResults)teamResults.onclick=()=>openResults(room,teamResults)
   const importButton=app.querySelector<HTMLButtonElement>('#chat-team-import')
   if(importButton)importButton.onclick=()=>{
-   if(!valid()||teamDialog?.isOpen()||snapshot?.room?.id!==room.id||!room.canScheduleMatch||room.chatRoom||busy||photoChoosing)return
+   if(!valid()||teamDialog?.isOpen()||snapshot?.room?.id!==room.id||!canImportTeamSeason(snapshot.room)||busy||photoChoosing)return
    const epoch=reactionEpoch
    const current=()=>valid()&&epoch===reactionEpoch&&snapshot?.room?.id===room.id
    teamDialog=openCaptainImport(client,userId,room,current,published=>{

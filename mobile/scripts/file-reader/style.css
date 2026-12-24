@@ -15,6 +15,12 @@
 :host .drop button{display:flex;width:100%}
 :host .drop button.plain{margin-top:6px}
 :host .chosen,.source-label{font-size:14px;overflow-wrap:anywhere;color:var(--low)}
+:host #file-list:not(:empty){display:grid;gap:10px;margin:16px 0;scroll-margin-top:85px}
+:host .file-choice{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px;background:#071931;border:1px solid #385f8e;border-radius:14px;padding:8px 6px 8px 13px}
+:host .file-choice+.file-choice{margin-top:8px}
+:host .file-choice strong{color:#f0f6ff;line-height:1.4}
+:host .file-choice button{font-size:14px;color:#b2d9ff;background:transparent;border-color:transparent;padding:8px}
+:host #another{background:transparent;border:1px dashed #6890c4}
 :host .season{margin-top:14px;overflow-wrap:anywhere}
 .season-board{border-radius:20px;border:1px solid #4471a8;background:radial-gradient(ellipse at 95% 0,#2159b8,transparent 63%),linear-gradient(128deg,#103164,#091d39);padding:18px}
 .season-board h2{font-size:clamp(23px,5.8vw,32px)}

@@ -4,11 +4,13 @@ import {teamReplyLabels,type TeamMatchChoice} from '../../lib/team-match-replies
 import {maxTeamLineupCourts} from '../../lib/team-match-lineup-contract'
 import type {TeamResults} from '../../lib/team-results-contract'
 import {html} from './html'
+import websiteUi from '../generated/website-ui.json'
 import {seasonStats} from './team-season'
 import {nextMatchTime} from './team-match-time'
 import {rosterGroups,singlesOptions,prepareDate} from './season-prep'
 
 export type SeasonTools={
+ openImport?:(done:(published:boolean)=>void)=>void
  request:(change:HubChange)=>Promise<{desk?:SeasonDesk;saved?:number;stamp?:string|null;url?:string}>
  history:()=>Promise<TeamResults>
  singles?:number
@@ -31,7 +33,10 @@ const option=(id:string,text:string,selected=false)=>`<option value="${html(id)}
 const hero=(title:string,copy:string)=>`<div class="hub-hero"><small>Match prep</small><strong>${html(title)}</strong><span>${html(copy)}</span></div>`
 const groupLabels={all:'All contacts',unsent:'Not invited',invited:'Invited',joined:'Joined'}
 
-function dashboard(desk:SeasonDesk,target:number){
+const importButton=`<button type="button" class="secondary hub-import" data-hub="import" aria-haspopup="dialog">
+ <span aria-hidden="true">${websiteUi.icons.imports}</span><span>Import roster &amp; schedule<small>Excel or CSV</small></span></button>`
+
+function dashboard(desk:SeasonDesk,target:number,upload:string){
  const {contacts,rows,members}=desk
  const {joined,invited,unsent}=rosterGroups(desk)
  const upcoming=rows.map(row=>{
@@ -43,7 +48,8 @@ function dashboard(desk:SeasonDesk,target:number){
  <div class="hub-section">
  <strong>Roster connections</strong>
  ${contacts.length?`<div class="hub-meter"><meter min="0" max="${contacts.length}" value="${joined.length}" aria-label="Connected players"></meter>
- <b>${joined.length}/${contacts.length}</b></div><span>${unsent.length} not invited · ${invited.length} invited · ${joined.length} joined</span>`:'<span>Import a roster from the team menu to connect players.</span>'}
+ <b>${joined.length}/${contacts.length}</b></div><span>${unsent.length} not invited · ${invited.length} invited · ${joined.length} joined</span>`:'<span>Import a roster to connect players already on your team.</span>'}
+ ${upload}
  ${btn('roster','Review roster')}</div>
  <div class="hub-section"><strong>${!rows.length?'No upcoming team dates':!target?'Set a lineup size':gaps.length?plural(gaps.length,'date')+' short':'All dates covered'}</strong>
  ${rows.length?`<span>${target?target+' players per match · Only In counts.':'Choose players per match to see shortages.'}</span>${btn('lineup','Prepare lineups')}`:''}</div>
@@ -53,7 +59,7 @@ function dashboard(desk:SeasonDesk,target:number){
  <span>${available.length} in · ${awaiting.length} awaiting ›</span></button>`).join('')}`
 }
 
-function roster(desk:SeasonDesk,group:Group,filter:string,selected:string,invite:boolean){
+function roster(desk:SeasonDesk,group:Group,filter:string,selected:string,invite:boolean,upload:string){
  const groups=rosterGroups(desk)
  const rows=group==='all'?desk.contacts:groups[group]
  const contacts=rows.filter(c=>c.player.toLowerCase().includes(filter.trim().toLowerCase()))
@@ -61,6 +67,7 @@ function roster(desk:SeasonDesk,group:Group,filter:string,selected:string,invite
  const memberLabel=(m:SeasonMember)=>desk.members.some(other=>other.id!==m.id&&other.name===m.name)?m.name+' · '+m.id.slice(-4):m.name
  return `<strong>Roster connections</strong>
  <span>Match each imported player to a teammate. Connecting won’t change team access.</span>
+ ${upload}
  <label>Show<select data-group>${(Object.keys(groupLabels) as Group[]).map(g=>option(g,groupLabels[g]+' ('+(g==='all'?desk.contacts:groups[g]).length+')',g===group)).join('')}</select></label>
  ${desk.contacts.length>6?`<input type="search" data-search aria-label="Search roster" placeholder="Find a player" value="${html(filter)}">`:''}
  ${contacts.length?'':'<span>No contacts in this view.</span>'}
@@ -129,6 +136,7 @@ function calendar(stamp:string|null,url:string){
 
 export function mountSeasonCenter(list:HTMLElement,captain:boolean,tools:SeasonTools,reload:()=>void,openMatch:(id:string)=>void){
  const host=document.createElement('div')
+ const upload=captain&&tools.openImport?importButton:''
  host.className='season-center'
  list.before(host)
  let rows:SeasonRow[]=[],desk:SeasonDesk|undefined,stats:ReturnType<typeof seasonStats>|undefined
@@ -143,9 +151,10 @@ export function mountSeasonCenter(list:HTMLElement,captain:boolean,tools:SeasonT
  function paint(message=''){
   list.hidden=view!=='home'
   const home=`${captain?`<button type="button" data-hub="dashboard" class="secondary hub-hero"><small>Season tools</small><strong>Captain center ›</strong><span>Roster, invites & lineups</span></button>`:''}
+   ${upload}
    <div class="hub-grid">${rows.length?btn('answers','My replies'+(rows.some(r=>!r.choice)?' ('+rows.filter(r=>!r.choice).length+')':'')):''}${btn('feed','Sync calendar')}</div>`
   const content=view==='home'?home:view==='feed'?calendar(stamp,url):view==='answers'?availability(rows,draft):
-   !desk?'':view==='dashboard'?dashboard(desk,target):view==='roster'?roster(desk,group,filter,selected,tools.invites.canInvite):
+   !desk?'':view==='dashboard'?dashboard(desk,target,upload):view==='roster'?roster(desk,group,filter,selected,tools.invites.canInvite,upload):
     lineup(desk,matchId,previewSize,singles,stats)
   host.innerHTML=`${view==='home'?'':`<div class="hub-grid">${btn('back',view==='roster'||view==='lineup'?'‹ Captain center':'‹ Team season')}${view==='dashboard'||view==='roster'||view==='lineup'?btn('refresh','Refresh'):''}</div>`}
    <span role="status" aria-live="polite">${html(message)}</span>${content}`
@@ -218,6 +227,22 @@ export function mountSeasonCenter(list:HTMLElement,captain:boolean,tools:SeasonT
    if(draft.size&&!confirmButton(b,'Discard changes?'))return
    draft.clear();url='';selected=''
    navigate(view==='roster'||view==='lineup'?'dashboard':'home')
+  }
+  if(action==='import'&&captain&&tools.openImport){
+   const openedAt=epoch
+   tools.openImport(published=>{
+    if(epoch!==openedAt||!host.isConnected)return
+    if(published){success='Schedule updated.';reload();return}
+    if(view==='home'){focus('[data-hub=import]');return}
+    // Private contacts can change without a schedule being published.
+    void run(async current=>{
+     const result=await tools.request({kind:'desk'})
+     if(!current())return
+     desk=result.desk;selected='';paint()
+     focus('[data-hub=import]')
+    })
+   })
+   return
   }
   if(action==='dashboard'||action==='refresh')void run(async current=>{
    const result=await tools.request({kind:'desk'})

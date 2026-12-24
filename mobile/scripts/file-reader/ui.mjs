@@ -42,12 +42,13 @@ function home(){
   ${team?'<button id="smart" class="primary">Choose season files</button><input type="file" multiple id="smart-files" accept=".xlsx,.xls,.csv,.tsv,application/vnd.ms-excel" hidden>':''}
   <button id="pick" class="${team?'plain':'primary'}">${team?'Quick add from one file':'Choose spreadsheet'}</button><input type="file" id="source" accept=".xlsx,.xls,.csv,.tsv,application/vnd.ms-excel" hidden>
   <p>Excel (.xlsx), .xls table exports, CSV or TSV</p><p>5 MB · 1,500 rows per sheet · 80 columns</p></div>
-  <label class="check"><input type="checkbox" id="permission">I created these files or have permission to use these records here.</label>
+  <div id="file-list"></div>
+  <label class="check" ${team?'hidden':''}><input type="checkbox" id="permission">I created these files or have permission to use these records here.</label>
   <div id="selected"></div></section>
   ${team?'<div class="buttons"><button id="view-roster">View team roster</button></div>':'<section><h3>Try a fictional team</h3><div class="buttons"><button id="sample">Sample schedule</button><button id="roster">Sample roster</button></div></section>'}`)
   const input=$('#source')
   $('#pick').onclick=()=>input.click()
-  input.onchange=()=>pick(input.files[0])
+  input.onchange=()=>{pick(input.files[0]);input.value=''}
   $('.drop').ondragover=e=>e.preventDefault()
   $('.drop').ondrop=e=>{e.preventDefault();pick(team?[...e.dataTransfer.files]:e.dataTransfer.files[0])}
   if(team){
@@ -68,17 +69,33 @@ function pick(source){
   const smart=Array.isArray(source)
   if(!source||smart&&!source.length)return
   const files=smart?source:[source]
-  if(files.length>2){$('#selected').replaceChildren();return report('Choose one roster and one schedule at a time.')}
-  if($('#read'))$('#permission').checked=false
+  if(files.length>2)return report('Choose one roster and one schedule at a time.')
+  const permission=$('#permission')
+  if(team||$('#read'))permission.checked=false
   $('#message').textContent=''
-  $('#selected').innerHTML=`<div class="chosen">${files.map(f=>'<p>'+esc(f.name)+'</p>').join('')}</div>
-    <div class="buttons">${smart&&files.length===1?'<button id="another">Add second file</button><input id="second" hidden type="file" accept=".xlsx,.xls,.csv,.tsv,application/vnd.ms-excel">':''}
-    <button class="primary" id="read">${smart?'Check files':'Read file'}</button></div>`
+  if(team){
+    $('.drop').hidden=true
+    permission.closest('label').hidden=false
+  }
+  $('#file-list').innerHTML=`<div class="chosen">${files.map((f,i)=>team?
+    `<div class="file-choice"><strong>${esc(f.name)}</strong><button data-remove-file="${i}" aria-label="Remove ${esc(f.name)}">Remove</button></div>`:
+    '<p>'+esc(f.name)+'</p>').join('')}</div>
+    ${smart&&files.length===1?'<button id="another">Add second file</button><input id="second" hidden type="file" accept=".xlsx,.xls,.csv,.tsv,application/vnd.ms-excel">':''}`
+  $('#selected').innerHTML=`<div class="buttons"><button class="primary" id="read">${smart?'Check files':'Read file'}</button></div>`
+  $('#file-list').querySelectorAll('[data-remove-file]').forEach(button=>{
+    button.onclick=()=>{
+      const keep=files.filter((_,i)=>i!==Number(button.dataset.removeFile))
+      if(keep.length){pick(keep);$('#another').focus();return}
+      home()
+      $(smart?'#smart':'#pick').focus()
+    }
+  })
   if($('#another')){
     $('#another').onclick=()=>$('#second').click()
     $('#second').onchange=e=>{if(e.target.files.length)pick([...files,e.target.files[0]])}
   }
-  const read=$('#read'), permission=$('#permission')
+  const read=$('#read')
+  if(team)$('#file-list').scrollIntoView({block:'nearest'})
   permission.onchange=()=>{read.disabled=!permission.checked}
   permission.onchange()
   read.onclick=async()=>{

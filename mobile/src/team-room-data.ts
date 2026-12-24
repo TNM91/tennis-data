@@ -21,6 +21,9 @@ export type TeamChatOption=TeamScope & {teamLogoUrl?:string;activityAt?:string}
 export type NativeTeamRoom=TeamChatOption & {chatLogoUrl?:string;teamPractices?:boolean;canPlanPractice?:boolean;canManageTeamLogo?:boolean;chatRoom?:NamedChatRoom;canManage?:boolean;canInviteTeammates?:boolean;scheduleLinked?:boolean;manualFixture?:boolean;canScheduleMatch?:boolean;chatDisplayName?:string;id:string;subject:string;messages:TeamMessage[];members:{id?:string;playerName?:string;name:string;roles:string[]}[];finalLineupReview?:{announcementMessageId:string;currentUserRequired:boolean;currentUserSeen:boolean}|null;nextMatch:{matchDate:string;matchTime:string;opponent:string;facility:string}|null;activeCardId:string;activeCard:TeamMessage|null;muted:boolean;chatReady:boolean;lastReadAt:string;blockedMembers:{id:string;name:string}[]}
 export type NativeTeamData={teams:TeamChatOption[];room:NativeTeamRoom|null;nextCursor?:string}
 export type TeamMatchRoom=Pick<NativeTeamRoom,'id'|'teamName'|'leagueName'|'leagueLabel'|'flight'|'scheduleLinked'|'manualFixture'|'canScheduleMatch'>
+export function canImportTeamSeason(room:TeamMatchRoom & Partial<Pick<NativeTeamRoom,'chatReady'|'chatRoom'>>){
+ return Boolean(firstPartyBuild&&room.chatReady&&room.canScheduleMatch&&room.manualFixture&&!room.chatRoom&&!room.scheduleLinked)
+}
 const record=(value:unknown):Record<string,unknown>=>value && typeof value==='object'&&!Array.isArray(value)?value as Record<string,unknown>:{}
 const str=(value:unknown)=>typeof value==='string'?value:''
 const array=(value:unknown)=>Array.isArray(value)?value:[]

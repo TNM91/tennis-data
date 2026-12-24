@@ -7267,6 +7267,13 @@ body .team-match-planning-sheet .season-center .hub-hero{
 .season-center small{color:#b4ed50;font-size:.76rem;font-weight:800;text-transform:uppercase;letter-spacing:.095em}
 .season-center span{color:#c1d6ec;font-weight:500;font-size:.9rem}
 .season-center .hub-hero span{color:#e5f3ff;text-shadow:0 1px 4px #04142c}
+body .team-match-planning-sheet .season-center .hub-import{
+ display:grid;grid-template-columns:28px minmax(0,1fr);align-items:center;gap:12px;text-align:left;padding:13px 14px;
+ background:linear-gradient(115deg,#183d69,#0b2142);border:1px solid #49759b
+}
+.season-center .hub-import>span:first-child{display:grid;place-items:center;color:var(--premium-ice)}
+.season-center .hub-import>span:last-child{color:#f4f9ff;font-weight:700;font-size:1rem}
+.season-center .hub-import small{display:block;margin-top:3px;color:#adcef2;text-transform:none;letter-spacing:normal;font-size:.85rem;font-weight:550}
 .season-center>strong,.season-center .hub-section>strong{font-size:1.1rem;letter-spacing:-.025em}
 body .team-match-planning-sheet .season-center select{
  padding-right:30px;white-space:nowrap;text-overflow:ellipsis;

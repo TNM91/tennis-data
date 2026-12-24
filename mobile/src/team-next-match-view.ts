@@ -24,7 +24,8 @@ import {exportCoachFile} from './native-coach-files'
 import {warmupPlan} from './team-day-insights'
 import {courtLabels,matchLineupFields,matchLineupMessage,plannedLineupHtml,lineupNames} from './team-match-lineup'
 import {courtCheckInRequest,saveTeamLineupReplyRequest,saveTeamMatchLineupRequest,teamMatchRepliesRequest} from './team-match-replies-data'
-import {teamNextMatchRequest,TeamNextMatchError,type TeamMatchRoom,type TeamNextMatchSchedule} from './team-room-data'
+import {canImportTeamSeason,teamNextMatchRequest,TeamNextMatchError,type TeamMatchRoom,type TeamNextMatchSchedule} from './team-room-data'
+import {openCaptainImport} from './captain-import-view'
 import type {TacticalBoardReference} from '../../lib/tactical/board-reference'
 import {TacticsLibrary} from './coach-tactics-data'
 import {openSharedTactics} from './shared-tactics-view'
@@ -111,11 +112,12 @@ export function openTeamNextMatch(client:SupabaseClient,owner:string,room:TeamMa
  let boardOptions:{name:string;reference:TacticalBoardReference}[]|undefined
  let tacticsViewer:ReturnType<typeof openSharedTactics>|null=null
  let reminderView:ReturnType<typeof openTeamMatchReminder>|null=null
+ let importView:ReturnType<typeof openCaptainImport>|null=null
  let boardBack:(()=>void)|undefined
  let editingDirty=false,leavePrompt:HTMLDialogElement|null=null
  const active=()=>!disposed&&current()
  let loadBackupHistory=captainHistoryLoader(client,owner,room,active)
- const dispose=()=>{disposed=true;document.removeEventListener('visibilitychange',onVisibility);leavePrompt?.remove();leavePrompt=null;tacticsViewer?.dispose();reminderView?.dispose();dialog.remove()}
+ const dispose=()=>{disposed=true;document.removeEventListener('visibilitychange',onVisibility);leavePrompt?.remove();leavePrompt=null;tacticsViewer?.dispose();reminderView?.dispose();importView?.dispose();dialog.remove()}
  function onVisibility(){
   if(!active())return
   if(document.visibilityState!=='visible'){wasHidden=true;return}
@@ -149,6 +151,7 @@ export function openTeamNextMatch(client:SupabaseClient,owner:string,room:TeamMa
   focus(source==='confirmations'?'.team-lineup-publication h3':source?`[data-readiness-action="${source}"]`:'h2')
  }
  const close=()=>{
+  if(importView?.isOpen()){importView.close();return}
   if(reminderView?.isOpen()){reminderView.close();return}
   if(!active()){dispose();return}
   if(tacticsViewer?.isOpen()){tacticsViewer.dispose();return}
@@ -1535,6 +1538,14 @@ export function openTeamNextMatch(client:SupabaseClient,owner:string,room:TeamMa
     },undefined,undefined,true)
    },undefined,edit=>watchRequest(client,owner,()=>active()&&sharedHost.isConnected,room,edit),jumpToGap,{
     request:change=>hubRequest(client,owner,()=>active()&&sharedHost.isConnected,room,change),
+    openImport:captain&&canImportTeamSeason(room)?done=>{
+     const current=()=>active()&&sharedHost.isConnected&&canImportTeamSeason(room)
+     if(!current()||busy||importView?.isOpen()||reminderView?.isOpen())return
+     importView=openCaptainImport(client,owner,room,current,published=>{
+      importView=null
+      if(current())done(published)
+     })
+    }:undefined,
     invites:seasonLaunch(client,owner,()=>active()&&sharedHost.isConnected,room,()=>{changed=true}),
     history:loadBackupHistory,
     singles:replies?.savedLineup?.courts.filter(c=>c.format==='singles').length,

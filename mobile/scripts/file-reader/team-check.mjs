@@ -17,7 +17,7 @@ const js=(await build({
       chatReady:true,canScheduleMatch:true,manualFixture:true,canInviteTeammates:true}
     const client={auth:{getSession:async()=>({data:{session:{access_token:'test',user:{id:window.owner||owner}}}})}}
     const trigger=other=>chatRoomHeaderHtml({...room,...other},[],'Conversation',false).includes('chat-team-import')
-    window.visibility=[trigger({}),trigger({canScheduleMatch:false}),trigger({scheduleLinked:true}),trigger({chatRoom:{name:'Sub'}})]
+    window.visibility=[trigger({}),trigger({canScheduleMatch:false}),trigger({scheduleLinked:true}),trigger({chatRoom:{name:'Sub'}}),trigger({chatReady:false}),trigger({manualFixture:false})]
     const id='00000000-0000-4000-8000-000000000001'
     const roster={contacts:[],joined:['Taylor Lee']}
     const rows=[]
@@ -121,7 +121,7 @@ for(const engine of [webkit,chromium]){
     })
     await page.goto('https://localhost/')
     await page.waitForSelector('#pick')
-    assert.deepEqual(await page.evaluate(()=>window.visibility),[true,false,false,false])
+    assert.deepEqual(await page.evaluate(()=>window.visibility),[true,false,false,false,false,false])
     await fit()
     await shot('start')
     for(const width of [320,390,820]){
@@ -265,7 +265,24 @@ for(const engine of [webkit,chromium]){
     const csv=(name,data)=>({name:name+'.csv',mimeType:'text/csv',buffer:Buffer.from(data)})
     const people=csv('players','Name,Phone\nTaylor Lee,555-0101\nLee Taylor,555-0101\nJordan Hill,555-0102')
     const games=csv('season','Date,Time,Home,Away,Site,Court\n2098-06-04,5 PM,North Ridge,Hawks,Vetta West,1\n2098-06-11,6 PM,Bears,North Ridge,Vetta West,2')
-    await page.setInputFiles('#smart-files',[people,games])
+    await page.setInputFiles('#smart-files',people)
+    await page.click('[data-remove-file="0"]')
+    assert.ok(await page.isVisible('#smart'))
+    await page.setInputFiles('#smart-files',[people,csv('old-version','Wrong season')])
+    await page.check('#permission')
+    await page.click('[data-remove-file="1"]')
+    assert.equal(await page.isChecked('#permission'),false)
+    assert.equal(await page.isDisabled('#read'),true)
+    assert.match(await page.innerText('#file-list'),/players.csv/)
+    await page.check('#permission')
+    await page.setInputFiles('#second',games)
+    assert.equal(await page.isChecked('#permission'),false)
+    assert.equal(await page.isDisabled('#read'),true)
+    assert.equal(await page.locator('.file-choice').count(),2)
+    assert.equal(await page.isVisible('#smart'),false)
+    assert.equal((await writes()).length,0)
+    await fit()
+    await shot('season-files')
     await page.check('#permission')
     await page.click('#read')
     await page.waitForSelector('#review')

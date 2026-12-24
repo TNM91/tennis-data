@@ -3644,7 +3644,7 @@ test('Season reminder previews the roster and opens only the selected date in Up
  await match.getByText('Back to updates').click()
 })
 
-test('Captain imports reviewed spreadsheet dates from team chat into Team season',async({page})=>{
+test('Captain imports reviewed spreadsheet dates from team chat into Team season',async({page},info)=>{
  await useFirstPartyNavigation(page)
  await page.setViewportSize({width:375,height:812})
  await page.clock.setFixedTime(new Date('2027-03-01T16:00:00Z'))
@@ -3653,7 +3653,9 @@ test('Captain imports reviewed spreadsheet dates from team chat into Team season
  await page.getByRole('button',{name:/^Baseline Aces/}).click()
  const menu=page.locator('.chat-room-options')
  await menu.locator('summary').first().click()
- await page.locator('#chat-team-import').click()
+ await expect(menu.locator('#chat-team-import')).toBeInViewport()
+ await page.screenshot({path:info.outputPath('team-import-menu.png'),scale:'css'})
+ await menu.getByRole('button',{name:/Import roster & schedule/}).click()
  const d=page.locator('.captain-file-dialog')
  await d.locator('#source').setInputFiles({name:'schedule.csv',mimeType:'text/csv',
   buffer:Buffer.from('Opponent,Date,Start time,Location\nSouth Club,2027-04-17,5 PM,West Park')})
@@ -3674,6 +3676,21 @@ test('Captain imports reviewed spreadsheet dates from team chat into Team season
  await season.locator('summary').click()
  await expect(season).toContainText('South Side')
  await expect(season).not.toContainText('South Club')
+ await season.locator('.season-center').evaluate(el=>el.scrollIntoView({block:'center'}))
+ expect(await season.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true)
+ await page.screenshot({path:info.outputPath('team-season-shortcut.png'),scale:'css'})
+ await season.getByRole('button',{name:/Import roster & schedule/}).click()
+ await expect(d).toBeVisible()
+ await d.locator('#source').setInputFiles({name:'second-date.csv',mimeType:'text/csv',
+  buffer:Buffer.from('Opponent,Date,Start time,Location\nNorth Club,2027-04-24,5 PM,West Park')})
+ await d.locator('#permission').check()
+ await d.locator('#read').click()
+ await d.locator('#review').click()
+ await d.locator('#confirmed').check()
+ await d.locator('#save').click()
+ await d.locator('#done').click()
+ await expect(season).toContainText('North Club')
+ await expect(season).toContainText('Schedule updated.')
 })
 
 test('Captain center previews only available teammates and opens the requested match for reminders',async({page},info)=>{
@@ -3691,6 +3708,12 @@ test('Captain center previews only available teammates and opens the requested m
  await season.getByLabel('Players per match').selectOption('4')
  await season.getByRole('button',{name:/Captain center/}).click()
  await expect(season.locator('.season-center')).toContainText('2 dates short')
+ await season.getByRole('button',{name:/Import roster & schedule/}).click()
+ const importer=page.locator('.captain-file-dialog')
+ await expect(importer.locator('#smart')).toBeVisible()
+ await importer.locator('#leave').click()
+ await expect(importer).toHaveCount(0)
+ await expect(season.locator('[data-hub=import]')).toBeFocused()
  await season.getByRole('button',{name:/Net Rush/}).click()
  await expect(season.locator('.hub-opponent')).toContainText('Net Rush')
  await expect(season.locator('.hub-court').first()).toContainText('Alex')
