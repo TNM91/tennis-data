@@ -69,10 +69,10 @@ function matchRepliesHtml(replies:TeamMatchReplies,busy:boolean,pending:boolean,
 
 export function openTeamNextMatch(client:SupabaseClient,owner:string,room:TeamMatchRoom,current:()=>boolean,
  onClose:(changed:boolean,message?:string,kind?:'lineup'|'schedule')=>void,canDraftUpdate:()=>boolean,
- {previousMatch,calendarSchedule,openResults,focusSection,subReview,seasonReminder,shortageId,remindedRevision,remindedLineupVersion}:{
+ {previousMatch,calendarSchedule,openResults,focusSection,subReview,seasonReminder,shortageId,reviewDate,remindedRevision,remindedLineupVersion}:{
   previousMatch?:ReviewedNextMatch;calendarSchedule?:TeamNextMatchSchedule;openResults?:(fixtureId?:string)=>void;focusSection?:TeamMatchSection
   subReview?:{revision:string;version:string;player:string;reserve:string;stamp:string}
-  shortageId?:string;seasonReminder?:boolean;remindedRevision?:string;remindedLineupVersion?:string
+  shortageId?:string;reviewDate?:string;seasonReminder?:boolean;remindedRevision?:string;remindedLineupVersion?:string
  }={}){
  const dialog=document.createElement('dialog')
  dialog.className='team-invite-dialog team-next-match-dialog team-match-planning-sheet'
@@ -235,7 +235,7 @@ export function openTeamNextMatch(client:SupabaseClient,owner:string,room:TeamMa
   focus(player?`[data-review-lineup-swap="${player}"]`:'.team-lineup-replacement h3')
  }
  let captain=room.manualFixture&&room.canScheduleMatch
- let jumpToGap=shortageId
+ let jumpToGap=shortageId??reviewDate
  const season=captain&&firstPartyBuild?seasonDrafts(owner,room.id):null
  let selectedDraft:ReviewedNextMatch|null=null
  let startNew=Boolean(captain&&previousMatch)
@@ -1541,9 +1541,11 @@ export function openTeamNextMatch(client:SupabaseClient,owner:string,room:TeamMa
     openImport:captain&&canImportTeamSeason(room)?done=>{
      const current=()=>active()&&sharedHost.isConnected&&canImportTeamSeason(room)
      if(!current()||busy||importView?.isOpen()||reminderView?.isOpen())return
-     importView=openCaptainImport(client,owner,room,current,published=>{
+     importView=openCaptainImport(client,owner,room,current,(published,dateId)=>{
       importView=null
-      if(current())done(published)
+      if(!current())return
+      if(published)changed=true
+      done(published,dateId)
      })
     }:undefined,
     invites:seasonLaunch(client,owner,()=>active()&&sharedHost.isConnected,room,()=>{changed=true}),

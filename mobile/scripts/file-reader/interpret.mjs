@@ -12,6 +12,7 @@ const dictionary={
   opposingPlayer:['Opposing player','away player','opponent player','opponent 1','opposing players','opponent players'],
   opposingPartner:['Opposing partner','away partner','opponent partner','opponent 2'],
   event:['Event','title','activity','type','event name','match type','description'],
+  status:['Match status','status','fixture status','game status','schedule status','event status'],
   first:['First name','first','given name','firstname'],
   last:['Last name','last','family name','surname','lastname'],
   email:['Email','email address','e mail','player email','e mail address'],
@@ -19,7 +20,7 @@ const dictionary={
   role:['Role','position','line','line number']
 }
 export const fields={
-  schedule:['date','time','event','team','opponent','venue','address','city','court','player','partner','opposingPlayer','opposingPartner','role'],
+  schedule:['date','time','event','team','opponent','venue','address','city','court','status','player','partner','opposingPlayer','opposingPartner','role'],
   roster:['player','first','last','team','role','email','phone']
 }
 export const label=key=>dictionary[key][0]

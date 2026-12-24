@@ -17,6 +17,15 @@ export function fixture(d:ImportRow['data'],timeZone:string,side?:ImportRow['sid
   ...(side==='home'||side==='away'?{side}:{})}
 }
 
+// A status from a file can exclude a row. It can never cancel a saved match.
+export function fixtureNotice(data:ImportRow['data']){
+ const status=rosterKey(data.status||'')
+ if(/\bcancell?ed\b|\bcancel\b|\bcalled off\b|\babandoned\b/.test(status))return 'Cancelled'
+ if(/\bpostponed\b|\bppd\b|\brain(?:ed)?[ -]?out\b|\breschedule pending\b/.test(status))return 'Postponed'
+ if(/\bbye\b/.test(status)||[data.team,data.opponent].some(v=>v&&/^bye$/i.test(v.trim())))return 'Bye'
+ return ''
+}
+
 const simple=(value:string)=>rosterKey(value).normalize('NFD').replace(/\p{M}/gu,'').replace(/[^\p{L}\p{N}]+/gu,' ').trim()
 const phone=(v:string)=>v.replace(/\D/g,'').replace(/^1(?=\d{10}$)/,'')
 const nameKey=(v:string)=>simple(v).split(' ').sort().join(' ')
@@ -71,25 +80,46 @@ export function seasonPlan(snapshot:SetupSnapshot,team:string,roster:ImportRow[]
  const {players,cards}=matchPlayers(roster,snapshot.roster,team)
  const {season,live}=snapshot
  const matched=new Set<string>(),dates=new Set<string>(),edits:SeasonEdit[]=[]
- const reserved=new Set(season.filter(s=>schedule.some(row=>!row.skip&&row.data.date===s.match.date&&
-   rosterKey(row.data.opponent||'')===rosterKey(s.match.opponent))).map(s=>s.id))
+ const upcoming=season.filter(s=>{
+  if(live&&s.match.date<=live.date)return false
+  const start=eventCalendarStart(s.match.date,s.match.time,s.match.timeZone)
+  return !!start&&start>now
+ })
+ const keyOf=(date:string,opponent:string)=>date+'|'+rosterKey(opponent)
+ const listed=new Set<string>(),scheduled=new Set<string>(),flagged=new Set<string>()
+ for(const row of schedule){
+  const key=keyOf(row.data.date,row.data.opponent||'')
+  listed.add(key)
+  if(row.skip)continue
+  if(fixtureNotice(row.data))flagged.add(key)
+  else scheduled.add(key)
+ }
+ const reserved=new Set(upcoming.filter(s=>scheduled.has(keyOf(s.match.date,s.match.opponent))).map(s=>s.id))
  const games=schedule.map(row=>{
   const match=fixture(row.data,zone,row.side)
   const opponent=rosterKey(match.opponent)
   const sameDay=season.find(s=>s.match.date===match.date)
-  const candidates=season.filter(s=>rosterKey(s.match.opponent)===opponent&&(!reserved.has(s.id)||s===sameDay))
+  const candidates=upcoming.filter(s=>rosterKey(s.match.opponent)===opponent&&(!reserved.has(s.id)||s===sameDay))
   const previous=sameDay||candidates.find(s=>s.id===row.resolve)
   const card={row,match,previous,candidates}
   const start=match.date&&match.time&&eventCalendarStart(match.date,match.time,zone)
   if(row.skip)return {...card,state:'skipped',note:'Left out of this import'}
   if(start&&start<=now)return {...card,state:'past',note:'Past match · excluded'}
+  const notice=fixtureNotice(row.data)
+  if(notice){
+   const saved=sameDay&&upcoming.includes(sameDay)&&opponent===rosterKey(sameDay.match.opponent)&&row.side!=='unmatched'&&
+    (!row.data.team||rosterKey(row.data.team)===rosterKey(team))?sameDay:undefined
+   return {...card,previous:saved,state:'notice',note:notice}
+  }
   if(row.errors.length)return {...card,state:'fix',note:row.errors.join(' · ')}
   if(!start||!/^20\d\d-/.test(match.date))return {...card,state:'fix',note:'Check the start date and time.'}
   if(!opponent||opponent===rosterKey(team)||row.data.team&&rosterKey(row.data.team)!==rosterKey(team))
    return {...card,state:'fix',note:'Check your team and opponent.'}
   if(match.opponent.length>120||match.facility.length>160||/\p{Cc}/u.test(match.opponent+match.facility))
    return {...card,state:'fix',note:'Shorten the opponent or location.'}
-  if(live&&match.date<=live.date)return {...card,state:'held',note:'Protected · current match or earlier'}
+  if(live&&match.date<=live.date||sameDay&&!upcoming.includes(sameDay))return {...card,state:'held',note:'Protected · current match or earlier'}
+  if(flagged.has(keyOf(match.date,match.opponent)))
+   return {...card,state:'fix',note:'Conflicting status for this opponent and date. Check the file and skip the incorrect row.'}
   if(dates.has(match.date))return {...card,state:'fix',note:'Another row uses this date.'}
   dates.add(match.date)
   if(sameDay&&rosterKey(sameDay.match.opponent)!==opponent)
@@ -98,6 +128,8 @@ export function seasonPlan(snapshot:SetupSnapshot,team:string,roster:ImportRow[]
    return {...card,state:'fix',note:'This date is already matched. Reset your choice to compare again.'}
   if(!previous&&candidates.length&&row.resolve!=='new')
    return {...card,state:'link',note:'Rematch or reschedule? Choose a date to move or add a new match.'}
+  if(!previous&&live&&opponent===rosterKey(live.opponent)&&row.resolve!=='new')
+   return {...card,state:'link',note:'This opponent is in Match Day. Only add a separate match here. Edit the active date in Next match.'}
   if(previous){
    if(matched.has(previous.id))return {...card,state:'fix',note:'Another row already uses this fixture.'}
    matched.add(previous.id)
@@ -108,9 +140,14 @@ export function seasonPlan(snapshot:SetupSnapshot,team:string,roster:ImportRow[]
   edits.push({match,id:previous?.id??null,expected:previous?.match??null})
   return {...card,state:previous?'approved':'new',note:previous?'Update approved':'New match'}
  })
- const missing=schedule.length?season.filter(s=>!matched.has(s.id)&&!reserved.has(s.id)&&(!live||s.match.date>live.date)):[]
+ // A partial export, a skipped row or an unresolved move is not a cancellation.
+ const pendingMoves=new Set(games.filter(g=>g.state==='link').flatMap(g=>g.candidates.map(s=>s.id)))
+ const missing=games.some(g=>!['past','held','skipped','notice'].includes(g.state))?
+  upcoming.filter(s=>!matched.has(s.id)&&!pendingMoves.has(s.id)&&!listed.has(keyOf(s.match.date,s.match.opponent))):[]
+ const notices=games.flatMap(g=>g.state==='notice'&&g.previous&&!matched.has(g.previous.id)&&!pendingMoves.has(g.previous.id)?[g.previous]:[])
+ const reviewDates=[...new Set([...notices,...missing])]
  const problems=[...games,...cards].filter(c=>['fix','possible','duplicate','link','change'].includes(c.state)).length
  const limit=players.length+snapshot.roster.contacts.length>rosterLimit?'Your roster can hold 150 contacts.':
   edits.filter(e=>!e.id).length+season.length>52?'Team season can hold 52 dates.':''
- return {cards,games,players,edits,missing,problems,limit}
+ return {cards,games,players,edits,missing,reviewDates,problems,limit}
 }

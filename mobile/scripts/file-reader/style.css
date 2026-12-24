@@ -28,7 +28,7 @@
 .metrics>div+div{border-left:1px solid #688dc066}
 .metrics strong{display:block;font-size:26px;font-variant-numeric:tabular-nums}
 .metrics span{display:block;margin-top:5px;font-size:12px;color:#c4dafa}
-.season nav{display:flex;gap:4px;padding:4px;border-radius:15px;border:1px solid var(--stroke);background:#05142a;margin:13px 0}
+.season nav{display:flex;gap:4px;padding:4px;border-radius:15px;border:1px solid var(--stroke);background:#05142a;margin:13px 0;scroll-margin-top:74px}
 .season nav button{flex:1;padding:6px 1px;font-size:clamp(13px,3.6vw,16px);border:1px solid transparent;background:none;color:var(--low);border-radius:11px}
 .season nav button[aria-pressed=true]{color:#fff;background:linear-gradient(125deg,#214784,#132c52);border-color:#82a7dd}
 .season-card{padding:16px;margin-top:12px;border-radius:18px;border:1px solid var(--stroke);background:linear-gradient(123deg,#102949,#0b1d37);scroll-margin-block:85px}
@@ -39,7 +39,23 @@
 .season-card[data-check=true] small{color:var(--amber)}
 .season-card:is([data-state=same],[data-state=skipped],[data-state=past],[data-state=held],[data-state=saved]) small{color:#a7cfff}
 .season-card p{font-size:15px}
-.season-card .old{border-left:2px solid #77a5eb;padding-left:10px;margin:10px 0;color:var(--low)}
+.season .review-filter{display:grid;grid-template-columns:1fr 1fr;gap:4px;margin-top:12px;padding:4px;background:#06172f;border:1px solid var(--stroke);border-radius:16px}
+.season .review-filter button{padding:7px 3px;background:transparent;color:var(--low);border-color:transparent;font-size:14px;border-radius:11px;font-variant-numeric:tabular-nums}
+.season .review-filter [aria-pressed=true]{background:linear-gradient(120deg,#22477e,#142d53);border-color:#668fc2;color:white}
+.season-card .change-fields{font-weight:650;color:#a6d9ff;font-size:14px}
+.season-card .revision{margin:12px 0;display:grid;gap:8px;font-size:15px;font-variant-numeric:tabular-nums}
+.revision>div{border-left:2px solid #5276a8;padding:4px 0 4px 12px;color:var(--low)}
+.revision>div:last-child{border-left-color:var(--lime);color:white}
+.season-card .revision small{color:#a5cfff;margin-bottom:3px}
+.season-card .revision>div:last-child small{color:var(--lime)}
+.season-card .reply-note{color:#cae6ff;font-size:14px}
+.season-card[data-state=notice] small{color:var(--amber)}
+.season .kept-dates{padding-block:6px}
+.season .kept-dates summary,.season .change-list summary{cursor:pointer;min-height:46px;padding:12px 0;font-weight:650;line-height:1.4}
+.season .kept-dates summary{color:#ffda9d}
+.season .kept-dates div,.season .change-list p{border-top:1px solid var(--stroke);padding:10px 0;margin-top:6px;font-size:15px}
+.season .change-list{margin-top:5px;color:#b1d7ff}
+.season .change-list b{color:white}
 .season .candidate,.season-card .options{border-top:1px solid var(--stroke);padding-top:12px;margin-top:12px}
 .season-card label,.season-card>button,.season-board button,.season-card .options button{margin-top:10px}
 .season-card>button,.season-card .options button{width:100%}

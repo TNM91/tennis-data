@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { seasonPlan, suggestCourts, type ImportRow, type SetupSnapshot } from '../../mobile/src/season-plan'
 import { readSeasonSetup } from '../captain-season-setup'
+import { checkCaptainRows } from '../../mobile/src/captain-import'
 
 const zone='America/Chicago',now=new Date('2030-01-01T17:00Z')
 const empty:SetupSnapshot={roster:{contacts:[],joined:[]},season:[]}
@@ -44,6 +45,53 @@ describe('Smart season setup',()=>{
   const rematch=plan(snapshot,[],rows)
   expect(rematch.edits[0].id).toBeNull()
   expect(rematch.missing).toEqual([scheduled])
+ })
+ it('never publishes a cancelled or postponed match or bye, including quick add',()=>{
+  for(const status of ['Cancelled','CANCELED','Rain out','PPD','Postponed until May','Bye']){
+   const item=game(match.date)
+   item.data.status=status
+   const result=plan({...empty,season:[scheduled]},[],[item])
+   expect(result.games[0].state).toBe('notice')
+   expect(result.reviewDates).toEqual([scheduled])
+   expect(result.edits).toEqual([])
+   checkCaptainRows([item],{kind:'schedule',dates:[]},'Aces',zone,now)
+   expect(item.errors.join(' ')).toContain('skip this row')
+  }
+  expect(plan(empty,[],[row({...game(match.date).data,opponent:'BYE'})]).edits).toHaveLength(0)
+  expect(plan(empty,[],[row({...game(match.date).data,status:'Rescheduled'})]).edits).toHaveLength(1)
+ })
+ it('separates omitted dates from unresolved moves, skipped rows, protected matches and history',()=>{
+  const other={...scheduled,id:secondId,match:{...match,opponent:'East',date:'2030-04-06'}}
+  const snapshot={...empty,season:[scheduled,other]}
+  const moved=game('2030-03-20')
+  expect(plan(snapshot,[],[moved]).reviewDates).toEqual([other])
+  expect(plan(snapshot,[],[moved,row({...other.match},{skip:true})]).reviewDates).toEqual([])
+  expect(plan(snapshot,[],[]).reviewDates).toEqual([])
+  expect(plan(snapshot,[],[game(match.date,{skip:true})]).reviewDates).toEqual([])
+  const protectedMatch=plan({...snapshot,live:match},[],[moved])
+  expect(protectedMatch.games[0].state).toBe('link')
+  expect(protectedMatch.games[0].candidates).toEqual([])
+  expect(protectedMatch.edits).toEqual([])
+  expect(plan({...snapshot,live:match},[],[{...moved,resolve:'new'}]).edits[0].id).toBeNull()
+  expect(seasonPlan(snapshot,'Aces',[],[moved],zone,new Date('2030-03-15')).reviewDates).toEqual([other])
+ })
+ it('blocks conflicting statuses in either order until the captain excludes one',()=>{
+  const cancelled=row({...game(match.date).data,status:'Cancelled'})
+  const scheduledRow=game(match.date)
+  for(const rows of [[scheduledRow,cancelled],[cancelled,scheduledRow]]){
+   expect(plan(empty,[],rows)).toMatchObject({problems:1,edits:[]})
+  }
+  expect(plan(empty,[],[scheduledRow,{...cancelled,skip:true}]).edits).toHaveLength(1)
+  expect(plan(empty,[],[{...scheduledRow,skip:true},cancelled]).edits).toHaveLength(0)
+ })
+ it('reuses the original id when an old date is marked cancelled and a move is approved',()=>{
+  const cancelled=row({date:match.date,opponent:'West',status:'Cancelled'},{errors:['Set a start time']})
+  const moved=game('2030-03-15',{resolve:id,approved:true})
+  const result=plan({...empty,season:[scheduled]},[row({player:'Sam Green'})],[cancelled,moved])
+  expect(result.problems).toBe(0)
+  expect(result.edits).toEqual([{id,expected:match,match:{...match,date:'2030-03-15'}}])
+  expect(result.reviewDates).toEqual([])
+  expect(result.players.map(p=>p.player)).toEqual(['Sam Green'])
  })
  it('blocks occupied dates, invalid local times and ambiguous stale targets',()=>{
   const snapshot={...empty,season:[scheduled]}

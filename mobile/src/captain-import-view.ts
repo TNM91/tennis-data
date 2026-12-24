@@ -4,7 +4,7 @@ import {captainImporter} from './captain-import'
 import type {TeamMatchRoom} from './team-room-data'
 
 export function openCaptainImport(client:SupabaseClient,owner:string,room:TeamMatchRoom&{canInviteTeammates?:boolean},current:()=>boolean,
-  closed:(published:boolean)=>void){
+  closed:(published:boolean,reviewDate?:string)=>void){
   const dialog=document.createElement('dialog')
   dialog.className='captain-file-dialog'
   dialog.setAttribute('aria-label','Roster and schedule import')
@@ -12,7 +12,7 @@ export function openCaptainImport(client:SupabaseClient,owner:string,room:TeamMa
   const active=()=>dialog.open&&dialog.isConnected&&current()
   const importer=captainImporter(client,owner,active,room,()=>{published=true})
   const dispose=()=>{importer.setup.dispose();dialog.close();dialog.remove()}
-  const finish=()=>{dispose();closed(published)}
+  const finish=(reviewDate?:string)=>{dispose();closed(published,reviewDate)}
   const host=document.createElement('div')
   const root=host.attachShadow({mode:'open'})
   root.innerHTML=`<main>

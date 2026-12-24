@@ -10,7 +10,7 @@ import {nextMatchTime} from './team-match-time'
 import {rosterGroups,singlesOptions,prepareDate} from './season-prep'
 
 export type SeasonTools={
- openImport?:(done:(published:boolean)=>void)=>void
+ openImport?:(done:(published:boolean,reviewDate?:string)=>void)=>void
  request:(change:HubChange)=>Promise<{desk?:SeasonDesk;saved?:number;stamp?:string|null;url?:string}>
  history:()=>Promise<TeamResults>
  singles?:number
@@ -230,8 +230,9 @@ export function mountSeasonCenter(list:HTMLElement,captain:boolean,tools:SeasonT
   }
   if(action==='import'&&captain&&tools.openImport){
    const openedAt=epoch
-   tools.openImport(published=>{
+   tools.openImport((published,reviewDate)=>{
     if(epoch!==openedAt||!host.isConnected)return
+    if(reviewDate){navigate('home');openMatch(reviewDate);return}
     if(published){success='Schedule updated.';reload();return}
     if(view==='home'){focus('[data-hub=import]');return}
     // Private contacts can change without a schedule being published.

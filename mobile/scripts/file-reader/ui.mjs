@@ -328,7 +328,7 @@ function review(focusRow,notice=''){
           rows=[];sheets=[];config=null
           if(roster)return rosterView(saved,count)
           show(`<section class="panel"><small>Team season</small><h2>${count} ${count===1?'match':'matches'} published</h2><p>Open Next match → Team season to track replies or make the first date your next match.</p><div class="buttons"><button id="again">Import another file</button><button id="done" class="primary">Done</button></div></section>`)
-          $('#done').onclick=exit
+          $('#done').onclick=()=>exit()
           $('#again').onclick=home
         }catch(e){
           let message='Couldn’t confirm the import. Check the team before trying again.'

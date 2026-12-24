@@ -1050,6 +1050,10 @@ window.fetch=async(input,init)=>{
     }
     return Response.json({...base,roomId:chatRoomId,watch:lineupWatch})
    }
+   if(seasonPreview&&action.action==='captain_roster'&&action.change.kind==='list'){
+    if(!manualScheduleFixture.captain||owner!==navigationOwner)return Response.json({ok:false},{status:403})
+    return Response.json({...base,roomId:chatRoomId,roster:{contacts:[],joined:[]}})
+   }
    if(seasonPreview&&action.action==='season_hub'&&action.change.kind==='desk'){
     if(!manualScheduleFixture.captain||owner!==navigationOwner)return Response.json({ok:false},{status:403})
     const members=manualLineupRoster().map(({id,name})=>({id,name}))

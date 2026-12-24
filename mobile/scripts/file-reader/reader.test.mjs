@@ -14,6 +14,12 @@ test('title, quoted delimiter, escaped quote, embedded line break and extra colu
   assert.equal(settings.header,1)
   assert.deepEqual(draft(rows,'schedule',true).rows,[{sourceRow:3,date:'2027-03-02',time:'16:30',venue:'Club, "West"',team:'JV'}])
 })
+test('match status follows a schedule row without being inferred for player rosters',()=>{
+  const season=setup('Match Date,Opponent,Match status\n2027-03-02,Blue,Canceled')
+  assert.deepEqual(season.settings.mapping,['date','opponent','status'])
+  assert.equal(season.rows[0].data.status,'Canceled')
+  assert.deepEqual(setup('Name,Status\nSam Lee,Active').settings.mapping,['player',''])
+})
 test('no ambiguous date guesses, date-time conflicts, leap years, explicit correction',()=>{
   const text='Date;Start;Club;Opponent\n04/05/2028;4 PM;Park;A\n2027-02-29;16:00;Park;A\n2028-02-29 10:00;11:00;Park;A\n2028-02-29 00:00;;Park;B'
   const {rows}=setup(text)

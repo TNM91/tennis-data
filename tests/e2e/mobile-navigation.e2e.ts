@@ -3693,6 +3693,37 @@ test('Captain imports reviewed spreadsheet dates from team chat into Team season
  await expect(season).toContainText('Schedule updated.')
 })
 
+for(const from of ['chat','season'])test('Captain reviews a flagged match from '+from+' without cancelling it',async({page})=>{
+ await useFirstPartyNavigation(page)
+ await page.setViewportSize({width:375,height:812})
+ await page.clock.setFixedTime(new Date('2027-03-01T16:00:00Z'))
+ await page.goto(origin+'/?manual-team-schedule=1&season-preview=1&season-reminder=1')
+ await page.getByRole('navigation',{name:'Main navigation'}).getByRole('button',{name:/^Chats/}).click()
+ await page.getByRole('button',{name:/^Baseline Aces/}).click()
+ await page.locator('.chat-room-options > summary').click()
+ const season=page.locator('[data-shared-season]')
+ if(from==='season'){
+  await page.locator('#chat-next-match').click()
+  await season.locator('.season-desk > summary').click()
+  await season.locator('[data-hub=import]').click()
+ }else await page.locator('#chat-team-import').click()
+ const importer=page.locator('.captain-file-dialog')
+ await importer.locator('#smart-files').setInputFiles({name:'changed.csv',mimeType:'text/csv',
+  buffer:Buffer.from('Date,Opponent,Status\n2027-03-09,Net Rush,Postponed')})
+ await importer.locator('#permission').check()
+ await importer.locator('#read').click()
+ await importer.locator('#review').click()
+ await expect(importer.locator('[data-state=notice]')).toContainText('Postponed')
+ await importer.locator('nav [data-action=finish]').click()
+ await expect(importer.locator('#publish-season')).toHaveCount(0)
+ await importer.locator('[data-action=tools]').click()
+ await importer.locator('[data-review-date]').click()
+ await expect(importer).toHaveCount(0)
+ await expect(season.locator('[data-date-toggle][aria-expanded=true]')).toContainText('Net Rush')
+ await expect(season.locator('[data-cancel-date]')).toHaveText('Cancel team date')
+ await expect(season.locator('[data-date-toggle]')).toHaveCount(2)
+})
+
 test('Captain center previews only available teammates and opens the requested match for reminders',async({page},info)=>{
  await useFirstPartyNavigation(page)
  await page.setViewportSize({width:320,height:800})

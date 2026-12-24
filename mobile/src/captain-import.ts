@@ -5,13 +5,13 @@ import {seasonChange} from '../../lib/team-season-contract'
 import {rosterRequest,seasonRequest} from './shared-season'
 import {teamNextMatchRequest,type TeamMatchRoom} from './team-room-data'
 
-import {contact,fixture,type ImportRow as Row} from './season-plan'
+import {contact,fixture,fixtureNotice,type ImportRow as Row} from './season-plan'
 import {seasonLaunch} from './season-launch'
 type Kind='schedule'|'roster'
 type Snapshot={kind:'roster';roster:CaptainRoster}|{kind:'schedule';dates:string[];live?:string}
 const fields={
   roster:['player','first','last','team','role','email','phone'],
-  schedule:['date','time','team','opponent','venue','address','city','court'],
+  schedule:['date','time','team','opponent','venue','address','city','court','status'],
 }
 export function checkCaptainRows(rows:Row[],snapshot:Snapshot,team:string,zone:string,now=new Date()){
   const seen=new Map<string,number>()
@@ -33,6 +33,8 @@ export function checkCaptainRows(rows:Row[],snapshot:Snapshot,team:string,zone:s
       if(email)unique('email:'+email,'Email')
     }else{
       const match=fixture(d,zone)
+      const notice=fixtureNotice(d)
+      if(notice)errors.push(notice+' · skip this row or correct its match status.')
       if(!match.opponent||rosterKey(match.opponent)===rosterKey(team))errors.push('Add the opposing team')
       if(match.opponent.length>120||match.facility.length>160||/\p{Cc}/u.test(match.opponent+match.facility))errors.push('Check opponent (120 characters) and location with court (160)')
       if(!match.date)continue

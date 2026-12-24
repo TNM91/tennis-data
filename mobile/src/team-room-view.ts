@@ -315,7 +315,7 @@ export function showTeamRoom(app:HTMLElement,client:SupabaseClient,userId:string
   app.querySelector<HTMLTextAreaElement>('#chat-draft')?.focus({preventScroll:true})
   return true
  }
- const openNextMatch=(room:NativeTeamRoom,trigger:HTMLButtonElement,previousMatch?:ReviewedNextMatch,focusSection?:TeamMatchSection)=>{
+ const openNextMatch=(room:NativeTeamRoom,trigger:HTMLButtonElement,previousMatch?:ReviewedNextMatch,focusSection?:TeamMatchSection,reviewDate?:string)=>{
   if(!valid()||teamDialog?.isOpen()||snapshot?.room?.id!==room.id||draft.sending||draft.pending||busy||photoChoosing)return
   const epoch=reactionEpoch
   const current=()=>valid()&&epoch===reactionEpoch&&snapshot?.room?.id===room.id
@@ -334,7 +334,7 @@ export function showTeamRoom(app:HTMLElement,client:SupabaseClient,userId:string
     app.querySelector<HTMLElement>('.chat-room-options > summary')?.focus({preventScroll:true})
    }else if(trigger.isConnected)trigger.focus({preventScroll:true})
   },()=>current()&&canDraftTeamUpdate(room),{
-   previousMatch,focusSection,openResults:results?fixtureId=>openResults(room,trigger,fixtureId?{scheduledMatch:fixtureId}:undefined):undefined,
+   previousMatch,focusSection,reviewDate,openResults:results?fixtureId=>openResults(room,trigger,fixtureId?{scheduledMatch:fixtureId}:undefined):undefined,
   })
  }
  const openResults=(room:NativeTeamRoom,trigger:HTMLButtonElement,entryPoint?:TeamResultsEntryPoint)=>{
@@ -834,10 +834,11 @@ export function showTeamRoom(app:HTMLElement,client:SupabaseClient,userId:string
    if(!valid()||teamDialog?.isOpen()||snapshot?.room?.id!==room.id||!canImportTeamSeason(snapshot.room)||busy||photoChoosing)return
    const epoch=reactionEpoch
    const current=()=>valid()&&epoch===reactionEpoch&&snapshot?.room?.id===room.id
-   teamDialog=openCaptainImport(client,userId,room,current,published=>{
+   teamDialog=openCaptainImport(client,userId,room,current,(published,reviewDate)=>{
     teamDialog=null
     if(!current())return
     if(published){matchBrief.invalidate();results?.onScheduleChanged()}
+    if(reviewDate){openNextMatch(room,importButton,undefined,undefined,reviewDate);return}
     if(importButton.isConnected)importButton.focus({preventScroll:true})
    })
   }

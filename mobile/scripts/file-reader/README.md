@@ -4,6 +4,10 @@ The standalone planner and the signed-in captain tool share one spreadsheet read
 
 ## Team imports
 
+For a revised schedule, use **Choose season files** and select the updated file. Map the match status column if the file has one. Tap **Changes** to focus on new or changed rows. Check the opponent, date, local time, side and venue before approving a move. A move keeps the match’s replies. **Add as rematch** creates a separate date. Manage the active match through **Next match**.
+
+Rows marked cancelled, postponed or bye are excluded from publishing. If two rows disagree on the status of the same match, check the source and skip the incorrect row. A missing date stays scheduled. After you finish, select a flagged date to check its replies in **Team season**. Cancelling a date there requires separate confirmation.
+
 In Chats, open your captain-managed team’s General chat and tap Team → Import roster & schedule. You can also open the importer from Next match → Team season or Captain center. Choose season files accepts a roster and a schedule together. Use Add second file to pick them separately. Remove a file to replace it without losing the other selection. Quick add from one file is available for a single worksheet. Confirm permission, review the columns and choose the match time zone. Edit or skip flagged rows and check the destination and count before confirming. Leaving the draft discards it.
 
 - **Roster** accepts a player name or first and last name, an optional team check and a position label. Select email and phone columns explicitly to include them. View team roster shows joined teammates alongside captain-only contacts. Importing never creates an account, sends an invitation or grants a role. Remove deletes just the imported contact. Imported rows follow the importing captain’s room participation and are removed if that participation is deleted.
