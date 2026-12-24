@@ -86,29 +86,31 @@ export function bindMedalCard(panel:HTMLElement,owner:string,current:()=>boolean
  const fold=panel.querySelector<HTMLDetailsElement>('[data-medal-preview]')!
  const status=fold.querySelector<HTMLElement>('[role=status]')!
  const button=fold.querySelector('button')!
- let busy=false,card:HTMLCanvasElement|undefined
+ let busy=false,graphic:Blob|undefined
  fold.ontoggle=async()=>{
-  if(!current()||!fold.open||busy||card)return
+  if(!current()||!fold.open||busy||graphic)return
   busy=true
   status.textContent='Preparing graphic…'
   try{
    const image=await medalCard(earned.map(({name,tier})=>({name,tier})),Array.from(panel.querySelectorAll<SVGSVGElement>('.practice-medal svg')))
    if(!current())return
-   card=image
-   fold.insertBefore(card,button)
+   // Encode once while preparing the preview so sharing can begin in the tap handler.
+   const blob=await new Promise<Blob|null>(resolve=>image.toBlob(resolve,'image/png'))
+   if(!current())return
+   if(!blob)throw Error()
+   graphic=blob
+   fold.insertBefore(image,button)
    button.hidden=false
    status.textContent=''
   }catch{if(current())status.textContent='Close and reopen the preview to try again.'}
   finally{busy=false}
  }
  button.onclick=async()=>{
-  if(!current()||busy||!fold.open||!card)return
+  if(!current()||busy||!fold.open||!graphic)return
   busy=button.disabled=true
   status.textContent=''
   try{
-   const blob=await new Promise<Blob|null>(resolve=>card!.toBlob(resolve,'image/png'))
-   if(!blob)throw Error()
-   await exportCoachFile(owner,()=>current()&&fold.open,blob,'TenAceIQ-practice-honors.png')
+   await exportCoachFile(owner,()=>current()&&fold.open,graphic,'TenAceIQ-practice-honors.png')
   }catch(error){
    if(current()&&!(error instanceof Error&&error.name==='AbortError'))status.textContent='Couldn’t share this graphic. Try again.'
   }finally{busy=button.disabled=false}

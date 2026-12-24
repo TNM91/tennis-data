@@ -159,12 +159,25 @@ export function openTeamNextMatch(client:SupabaseClient,owner:string,room:TeamMa
    if(action){action.dataset.readinessAction='reload';if(action.firstChild)action.firstChild.textContent='Recheck match readiness'}
   }
  }
- const returnToMatch=()=>{
+ const returnToMatch=async(fallback='h2')=>{
   fromSeason=false
   const source=readinessReturn
-  draft=null;lineup=null;replacementTarget=null;swapReview=null;publicationReview=null;confirmationReview=null;editingDirty=false;reviewingPrivateCourt=null;readinessReturn=null;notice='';render()
+  const review=assignmentReviewReturn
+  const recheck=review&&lineup&&editingDirty&&!needsRecheck&&!lineupConflict&&schedule?.revision===review.revision?schedule:null
+  draft=null;lineup=null;replacementTarget=null;swapReview=null;publicationReview=null;confirmationReview=null;editingDirty=false;reviewingPrivateCourt=null;readinessReturn=null;notice=''
+  if(recheck){
+   // A player may have replied since the captain last checked the replacement.
+   busy=true;notice='Checking the latest replies…'
+   const request=refreshReplies(recheck)
+   render()
+   const error=await request
+   busy=false
+   if(!active()||schedule!==recheck||assignmentReviewReturn!==review)return
+   if(!error)notice=''
+  }
+  render()
   if(restoreAssignmentReviewReturn())return
-  focus(source==='confirmations'?'.team-lineup-publication h3':source?`[data-readiness-action="${source}"]`:'h2')
+  focus(source==='confirmations'?'.team-lineup-publication h3':source?`[data-readiness-action="${source}"]`:fallback)
  }
  const close=()=>{
   if(importView?.isOpen()){importView.close();return}
@@ -1477,9 +1490,7 @@ export function openTeamNextMatch(client:SupabaseClient,owner:string,room:TeamMa
   dialog.querySelector<HTMLButtonElement>('[data-discard-lineup]')?.addEventListener('click',event=>{
    if(!liveButton(event.currentTarget as HTMLButtonElement))return
    if(fromSeason){close();return}
-   const source=readinessReturn
-   lineup=null;editingDirty=false;notice='';readinessReturn=null;render()
-   if(!restoreAssignmentReviewReturn())focus(source==='confirmations'?'.team-lineup-publication h3':source==='lineup'?'[data-readiness-action="lineup"]':'[data-plan-lineup]')
+   void returnToMatch('[data-plan-lineup]')
   })
   dialog.querySelector('[data-load-tactics]')?.addEventListener('click',()=>{void chooseTactics()})
   dialog.querySelector('[data-detach-tactics]')?.addEventListener('click',()=>{tacticsChoice=null;editingDirty=true;render();focus('[data-load-tactics]')})

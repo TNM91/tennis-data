@@ -5627,10 +5627,11 @@ for(const width of [320,390])test(`captain court return keeps edits until discar
 
 for(const view of ['attention','all'] as const)test(`captain court return uses current responses when the player is resolved in ${view}`,async({page})=>{
  const {match,publication,row,picker}=await openCaptainCourtReturn(page,390,view)
- await page.evaluate(()=>{(window as unknown as {manualScheduleFixture:AvailabilityFollowupFixture}).manualScheduleFixture.caseyChoice='in'})
  await picker.getByRole('button',{name:'Choose Taylor for Doubles 1',exact:true}).click()
  await match.getByRole('button',{name:'Apply to draft',exact:true}).click()
  await expect(match.getByRole('status')).toContainText('Taylor selected')
+ // Cover checks a last-minute reply before applying. Here the reply arrives while the draft is open.
+ await page.evaluate(()=>{(window as unknown as {manualScheduleFixture:AvailabilityFollowupFixture}).manualScheduleFixture.caseyChoice='in'})
  await page.keyboard.press('Escape')
  await page.getByRole('dialog',{name:'Keep match edits',exact:true}).getByRole('button',{name:'Discard edits and return to match',exact:true}).click()
  await expect(row.locator('[data-review-lineup-player]')).toHaveCount(0)
@@ -16632,9 +16633,7 @@ for(const width of [320,390])test('My Lab quick practice checks date and shows a
   Object.defineProperty(navigator,'canShare',{configurable:true,value:()=>true})
   Object.defineProperty(navigator,'share',{configurable:true,value:async(data:ShareData)=>{
    const file=data.files?.[0]
-   if(file)document.body.dataset.medalShare=await new Promise<string>(resolve=>{
-    const reader=new FileReader();reader.onload=()=>resolve(String(reader.result));reader.readAsDataURL(file)
-   })
+   if(file)Reflect.set(window,'sharedMedalFile',file)
   }})
  })
  await graphic.locator('summary').click()
@@ -16644,11 +16643,17 @@ for(const width of [320,390])test('My Lab quick practice checks date and shows a
  await expect(medal).toHaveAttribute('aria-label',width===390?'Silver Pinpoint, Weekly Court Star':'Bronze Pinpoint')
  const png=await medal.evaluate(node=>(node as HTMLCanvasElement).toDataURL())
  await (await import('node:fs/promises')).writeFile(info.outputPath('medal-'+width+'.png'),Buffer.from(png.split(',')[1],'base64'))
- expect(await page.evaluate(()=>document.body.dataset.medalShare)).toBeUndefined()
+ expect(await page.evaluate(()=>Reflect.has(window,'sharedMedalFile'))).toBe(false)
  await graphic.getByRole('button',{name:'Share graphic'}).click()
  // Chromium may encode identical canvas pixels differently with toBlob and toDataURL.
- await expect.poll(()=>page.evaluate(()=>Boolean(document.body.dataset.medalShare))).toBe(true)
- const shared=await page.evaluate(()=>document.body.dataset.medalShare!)
+ await expect.poll(()=>page.evaluate(()=>Reflect.get(window,'sharedMedalFile') instanceof File)).toBe(true)
+ const shared=await page.evaluate(()=>new Promise<string>((resolve,reject)=>{
+  const file=Reflect.get(window,'sharedMedalFile') as File
+  const reader=new FileReader()
+  reader.onload=()=>resolve(String(reader.result))
+  reader.onerror=()=>reject(reader.error)
+  reader.readAsDataURL(file)
+ }))
  expect(shared.startsWith('data:image/png;base64,')).toBe(true)
  const sharp=(await import('sharp')).default
  const decode=(url:string)=>sharp(Buffer.from(url.split(',')[1],'base64')).ensureAlpha().raw().toBuffer({resolveWithObject:true})

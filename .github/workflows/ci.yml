@@ -415,7 +415,7 @@ jobs:
     runs-on: ubuntu-24.04
     # Leave time for WebKit and artifact cleanup on the longer navigation and assessment lanes.
     # Event Day groups share the three already-installed WebKit runners below.
-    timeout-minutes: ${{ (matrix.tournament_player_results == true || matrix.navigation_group == 'coach-practice' || matrix.shard == '3/7') && 40 || (matrix.tournament_event_day == true || matrix.shard == '2/3' || matrix.navigation_group == 'all' || matrix.shard == '4/7') && 30 || 25 }}
+    timeout-minutes: ${{ (matrix.tournament_player_results == true || matrix.navigation_group == 'coach-practice' || matrix.shard == '3/7') && 40 || (matrix.tournament_event_day == true || matrix.shard == '2/3' || matrix.navigation_group == 'all' || matrix.shard == '4/7' || matrix.shard == '7/7') && 30 || 25 }}
     strategy:
       fail-fast: false
       matrix:
@@ -459,7 +459,7 @@ jobs:
             workers: 2
             shard: 1/1
             navigation_group: all
-          # Keep the same eight Safari lanes, one worker and 25-minute job cap.
+          # Keep eight Safari lanes with one worker each. Practice coverage on 7/7 needs the 30-minute window.
           # Lanes 1-7 share general coverage; lane 8 isolates long coach/practice flows.
           - name: Native navigation (WebKit 1/8)
             suite: navigation
