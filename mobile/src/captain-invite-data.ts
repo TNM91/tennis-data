@@ -25,7 +25,8 @@ export async function captainInvitesRequest(client:SupabaseClient,owner:string,c
  }catch{throw new CaptainInviteError('The invite receipt could not be confirmed. Retry the same action.',Boolean(intent))}
 }
 export const teamDownloads=playerChatAppDownload+' (iPhone)\nhttps://play.google.com/store/apps/details?id=com.tenaceiq.app (Android)'
-export const teamInviteMessage=(teamName:string)=>'Join '+teamName+' on TenAceIQ for team chat, the schedule and match availability. Open the team link to join, or paste it in Chats → Join team.\n\nGet the app where available\n'+teamDownloads
+export const teamInvitation=(teamName:string)=>'Join '+teamName+' on TenAceIQ to chat, see the schedule and share your availability. Open the team link or paste it in Chats → Join team.'
+export const teamInviteMessage=(teamName:string)=>teamInvitation(teamName)+'\n\nGet the app where available\n'+teamDownloads
 export async function shareCaptainInvite(invite:CaptainInvite,scope:TeamScope,current:()=>boolean,share:typeof Share=Share){
  if(!invite.active||Date.parse(invite.expiresAt)<=Date.now()||!current())throw Error('Refresh this invite before sharing.')
  const available=await share.canShare();if(!current())return

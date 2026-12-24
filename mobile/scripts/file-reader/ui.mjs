@@ -283,7 +283,7 @@ function review(focusRow,notice=''){
   const ready=!limit&&!issueCount&&included.length>0
   const roster=kind==='roster'
   const destination=team?`<h3>${roster?'Add to roster':'Publish to Team season'}</h3><p>${roster?
-    'Only team captains see imported contacts. No invitations are sent and no one joins chat automatically.':
+    'Only captains see phone numbers and emails saved to this team. No invitations are sent.':
     'Players will see these matches in Team season and their calendars. Existing dates and replies stay in place.'}</p>`:
     '<h3>Save a local copy</h3><p>Only included rows will be saved. No messages, invites or team updates will be sent.</p>'
   show(`<section><div class="row"><small>03 &nbsp; / &nbsp; Review</small><button id="back" class="plain">${config.manual?'Back to roster':'Edit columns'}</button></div>
@@ -304,7 +304,7 @@ function review(focusRow,notice=''){
   }).join('')||'<p>All issues resolved. Show all rows to review the draft.</p>'}
   ${visible.length>size?`<div class="row"><button id="prev" ${page?'':'disabled'}>Previous</button>Page ${page+1} of ${Math.ceil(visible.length/size)}<button id="next" ${(page+1)*size>=visible.length?'disabled':''}>Next</button></div>`:''}</section>
   <section class="panel">${destination}<hr>
-  ${ready?`<label class="check"><input type="checkbox" id="confirmed">I reviewed the ${included.length} included ${included.length===1?'row':'rows'} and confirmed the details.${config.manual?' I have permission to add these contacts to the team.':''}${fills?' I checked the names for '+fills+' existing roster update'+(fills===1?'':'s')+'.':''}</label>`:'<p class="warn">Fix or skip flagged rows and include at least one record.</p>'}
+  ${ready?`<label class="check"><input type="checkbox" id="confirmed">I reviewed the ${included.length} included ${included.length===1?'row':'rows'} and confirmed the details.${team&&roster?' I have permission to add these contacts to the team.':''}${fills?' I checked the names for '+fills+' existing roster update'+(fills===1?'':'s')+'.':''}</label>`:'<p class="warn">Fix or skip flagged rows and include at least one record.</p>'}
   <div class="buttons"><button id="restart">Start over</button><button disabled class="primary" id="save">${team?(roster?'Import players':'Publish matches'):'Save draft (.json)'}</button></div></section>`)
   $('#back').onclick=()=>confirmDiscard(config.manual?()=>{rows=[];config=null;rosterView()}:mappingView)
   $('#restart').onclick=()=>confirmDiscard(home)

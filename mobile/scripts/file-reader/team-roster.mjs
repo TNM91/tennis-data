@@ -1,3 +1,12 @@
+// Show the message before creating a live invitation.
+export function invitePreview(api,esc){
+  return `<div class="invite-preview">
+    <strong>From you · Invitation preview</strong>
+    <p>${esc(api.invitePreview)}</p>
+    <span>Includes a private team link and app links for iPhone and Android.</span>
+  </div>`
+}
+
 // Contacts belong to the captain's roster. Only verified membership unlocks team chat.
 export async function teamRoster(ui,saved,notice=''){
   const {$,team,esc,show,run,report,exit,home,add,ready,modal}=ui
@@ -29,7 +38,7 @@ export async function teamRoster(ui,saved,notice=''){
       <button id="new-player" class="${team.canPickPlayers()?'':'primary'}">Add player</button>
       <button id="schedule-team">Team schedule</button><button id="answer-team">My availability</button>
     </div>
-    <p class="hint">Only captains see contact details. Invite a player to join team chat, view matches and reply.</p>
+    <p class="hint">Only team captains see saved phone numbers and emails. You choose whom to invite.</p>
     ${unavailable?'<p class="warn">Couldn’t verify all chat connections. Refresh the roster to check again.</p>':''}
     ${count('Check connection')?'<p class="hint">A teammate has the same name. Use Player connections to confirm the match.</p>':''}
     <div class="roster-links"><button id="connect-team">Player connections</button><button id="send-app">Share app links</button></div>
@@ -85,13 +94,13 @@ export async function teamRoster(ui,saved,notice=''){
     }
     const {c,link}=rows[Number(button.dataset.invite)]
     modal.innerHTML=`<div class="row"><h2>Invite ${esc(c.player)}</h2><button id="cancel">Close</button></div>
-      <p>Share a private link to ${esc(team.name)}. Includes team chat, the schedule, availability and app download links.</p>
+      ${invitePreview(team.setup,esc)}
       <div class="invite-choices">
        ${c.phone&&team.canTextPlayer()?`<button class="primary" data-method="text">Text ${esc(c.phone)}</button>`:''}
        ${c.email?`<button data-method="email">Email ${esc(c.email)}</button>`:''}
        <button data-method="share">Share team link</button>
        <button class="plain" id="track-invite">${link.invited?'Mark as not invited':'Mark as invited'}</button>
-      </div><p class="hint">Review the recipient before sending. Mark as invited after you send.</p><p role="status"></p>`
+      </div><p class="hint">Check the recipient and sender account in your messaging app. Mark as invited after you send.</p><p role="status"></p>`
     modal.showModal()
     $('#cancel').onclick=()=>modal.close()
     const act=action=>run(async()=>{

@@ -4,7 +4,7 @@ import {teamSeasonCalendar} from '../../lib/manual-season-feed'
 import {readSeasonSetup,sameFixture} from '../../lib/captain-season-setup'
 import {captainInviteUrl} from '../../lib/native-captain-invite-contract'
 import {rosterKey} from '../../lib/captain-roster-contract'
-import {captainInvitesRequest,shareCaptainInvite,teamInviteMessage} from './captain-invite-data'
+import {captainInvitesRequest,shareCaptainInvite,teamInvitation,teamInviteMessage} from './captain-invite-data'
 import {inviteText} from './team-contacts'
 import {exportCoachFile} from './native-coach-files'
 import {openTeamMatchReminder} from './team-match-reminder-view'
@@ -41,7 +41,7 @@ export function seasonLaunch(client:SupabaseClient,owner:string,active:()=>boole
   return seasonPlan(snapshot,teamName,roster,schedule,zone)
  }
  return {
-  courts:suggestCourts,plan,canInvite:!!room.canInviteTeammates,
+  courts:suggestCourts,plan,canInvite:!!room.canInviteTeammates,invitePreview:teamInvitation(teamName),
   maxPlayers:maxTeamLineupCourts*2,icons:websiteUi.icons,
   kickoffLimit,
   reviewKickoff:(dates:ReturnType<typeof seasonReadiness>['dates'])=>reviewKickoff(dates,list,

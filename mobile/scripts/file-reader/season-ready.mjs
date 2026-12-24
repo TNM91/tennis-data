@@ -1,4 +1,5 @@
 import {openKickoff} from './season-kickoff.mjs'
+import {invitePreview} from './team-roster.mjs'
 
 const plural=(n,label)=>n+' '+label+(n===1?'':label.endsWith('match')?'es':'s')
 const day=new Intl.DateTimeFormat('en-US',{month:'short',day:'numeric',weekday:'short',timeZone:'UTC'})
@@ -60,7 +61,7 @@ export async function openReadiness(ui,reviewIds=[],receipt){
       <p>${groups.unsent.length} not invited · ${groups.invited.length} invited</p>
       <label>Roster player<select id="invite-player">${opt('','Choose a player',pick)+missing.map(p=>opt(p.id,p.player+(p.invited?' · Invited':''),pick)).join('')}</select></label>
       <div id="connection"></div>
-      ${api.canInvite?`<div class="buttons"><button id="share-invite" disabled>Share link</button><button id="mail-invite" hidden>Draft email</button></div>
+      ${api.canInvite?`${invitePreview(api,esc)}<div class="buttons"><button id="share-invite" disabled>Share link</button><button id="mail-invite" hidden>Draft email</button></div>
       <button id="track-invite" hidden>Mark invited</button><p id="invite-help">Mark invited only after sending a link.</p>`:''}`:
       `<p>${contactCount?'All imported players are connected to team members.':'Choose a roster file to match players with teammates.'}</p>`
     if(kickoff){

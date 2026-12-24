@@ -146,9 +146,9 @@ export function seasonDesk(draft,ui){
             ${esc(when(e.match))}<br>${esc(e.match.facility)}</p>`).join('')}
         </details>`:''}
         ${notices?`<p class="warn">${plural(notices,'flagged row')} excluded. No matches will be cancelled.</p>`:''}
-        <p>${count?'Teammates see published dates. Contacts stay private. No invitations are sent.':'No changes to save. You can still open your team’s launch tools.'}</p>
+        <p>${count?'Teammates see published dates. Only captains see saved phone numbers and emails. No invitations are sent.':'No changes to save. You can still open your team’s launch tools.'}</p>
         ${pending?'<hr><label class="check"><input type="checkbox" id="notify-changes">Send a private in-app update to eligible teammates who replied to each changed match.</label>':''}
-        ${problems||limit?'':count?`<hr><label class="check"><input type="checkbox" id="season-confirm">I reviewed the names, dates and locations and can share these changes with this team.</label>
+        ${problems||limit?'':count?`<hr><label class="check"><input type="checkbox" id="season-confirm">I reviewed the changes and have permission to save them on this team.</label>
         <div class="buttons"><button class="primary" id="publish-season" disabled>${pending?'Save season changes':edits.length?'Save &amp; publish season':'Save roster'}</button></div>`:act(reviewIds.length?'Review saved dates':'Open launch tools','tools','primary')}</article>`
       const summary=tab==='players'?
         [tally(cards,'saved')+' on file',plural(unlinked,'new player')+' without email or phone',tally(cards,'skipped')+' skipped']:

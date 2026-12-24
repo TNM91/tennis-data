@@ -19,6 +19,10 @@
 .roster-page .player-line details{margin:0 0 0 50px}
 .roster-page .player-line summary{padding:11px 0;min-height:44px;font-size:.875rem;color:#a9dcff}
 .roster-page .player-line p{margin:0;overflow-wrap:anywhere}
+.invite-preview{margin-block:16px;padding:3px 0 3px 14px;border-inline-start:2px solid var(--lime);overflow-wrap:anywhere}
+.invite-preview strong{display:block;font-size:.875rem;color:var(--lime)}
+.invite-preview p{margin-block:7px;font-size:1rem;line-height:1.45;color:inherit}
+.invite-preview span{display:block;font-size:.875rem;line-height:1.4;color:var(--low)}
 .invite-choices{display:grid;gap:9px}
 .season-board #saved-roster{width:100%;margin-block:6px}
 @media(max-width:350px){
