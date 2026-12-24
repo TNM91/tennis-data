@@ -108,6 +108,16 @@ export function homeAwayTeams(rows,{kind,header,mapping}){
   }
   return [...found.values()].sort((a,b)=>b.home+b.away-a.home-a.away||a.name.localeCompare(b.name))
 }
+// A club prefix or flight suffix can hide the team’s familiar name in an export.
+// Keep the captain in control. Never resolve ambiguous names by frequency alone.
+export function teamNameSuggestion(choices,team){
+  const words=value=>clean(value).normalize('NFC').toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu,' ').trim()
+  const key=words(team)
+  if(!key.includes(' ')||key.replaceAll(' ','').length<5||!/\p{L}{3}/u.test(key))return null
+  const candidates=choices.filter(c=>(' '+words(c.name)+' ').includes(' '+key+' '))
+  if(candidates.length!==1||clean(candidates[0].name).toLowerCase()===clean(team).toLowerCase())return null
+  return candidates[0]
+}
 export function infer(rows){
   let best=0,header=-1
   rows.slice(0,25).forEach(({values},i)=>{

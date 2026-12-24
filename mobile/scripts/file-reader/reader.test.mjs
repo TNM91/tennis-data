@@ -1,7 +1,7 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {readText,readFile} from './read.mjs'
-import {infer,suggest,interpret,draft,check,samePlace,correctPlace,dateOrder,homeAwayTeams} from './interpret.mjs'
+import {infer,suggest,interpret,draft,check,samePlace,correctPlace,dateOrder,homeAwayTeams,teamNameSuggestion} from './interpret.mjs'
 
 function setup(text,order=''){
   const rows=readText(text)
@@ -54,6 +54,17 @@ test('use the selected date column only, with consistent evidence across years',
   assert.equal(dateOrder(readText('1/3/2027\n13/1/2027\n1/13/2027'),0),'')
   assert.equal(dateOrder(readText('2/29/2027\n1/3/2027\n2027-03-15'),0),'')
 })
+test('only suggests one whole team name inside a longer schedule label',()=>{
+  const team={name:'City TC / North-Ridge (A)',home:7,away:6}
+  const other={name:'North Ridgewood',home:1,away:3}
+  assert.equal(teamNameSuggestion([team,other],'North Ridge'),team)
+  assert.equal(teamNameSuggestion([other],'North Ridge'),null)
+  assert.equal(teamNameSuggestion([team,{name:'North Ridge B',home:1,away:1}],'North Ridge'),null)
+  assert.equal(teamNameSuggestion([team],'Ridge'),null)
+  assert.equal(teamNameSuggestion([team],' City TC / NORTH-RIDGE (A) '),null)
+  assert.equal(teamNameSuggestion([team],'4.5'),null)
+})
+
 test('export headings, two sides and non-matching columns',()=>{
   const source=readText('Match ID,Schedule Date,Schedule Time,Home Team,Captain/Phone,Visiting Team,Captain/Phone,Facility/Match Site\n1,9/13/2026,2 PM,Blue,PRIVATE,A,PRIVATE,Club\n2,1/3/2027,8 AM,B,PRIVATE,BLUE,PRIVATE,Park')
   const config=infer(source)

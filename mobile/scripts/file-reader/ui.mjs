@@ -1,6 +1,6 @@
 import {readFile,readText} from './read.mjs'
 import {seasonDesk} from './season-desk.mjs'
-import {fields,label,infer,suggest,interpret,venueText,check,draft,samePlace,correctPlace,dateOrder,homeAwayTeams} from './interpret.mjs'
+import {fields,label,infer,suggest,interpret,venueText,check,draft,samePlace,correctPlace,dateOrder,homeAwayTeams,teamNameSuggestion} from './interpret.mjs'
 
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
 const opt=(key,value,chosen)=>`<option value="${esc(key)}"${chosen===key?' selected':''}>${esc(value)}</option>`
@@ -135,16 +135,30 @@ function scheduleOptions(source){
   $('#review').disabled=false
   if(!choices.length){$('#sides').innerHTML='';config.sourceTeam='';return}
   const exact=choices.find(c=>c.name.toLowerCase()===team.name.trim().toLowerCase())
+  const suggested=teamNameSuggestion(choices,team.name)
   const current=choices.find(c=>c.name===config.sourceTeam)||exact
   config.sourceTeam=current?.name||''
-  $('#sides').innerHTML=`<label>My team in this file<select id="source-team">
+  $('#sides').innerHTML=`${suggested?`<div id="team-suggestion">
+    <small>Possible match</small>
+    <strong id="team-candidate">${esc(suggested.name)}</strong>
+    <span>${suggested.home} home · ${suggested.away} away</span>
+    <button id="use-team" type="button" class="primary" aria-describedby="team-candidate">Use this team</button>
+  </div>`:''}
+  <label>My team in this file<select id="source-team">
     ${opt('','Choose your team',config.sourceTeam)+choices.map(c=>opt(c.name,c.name,config.sourceTeam)).join('')}</select></label>
     <p class="hint" id="pairings" role="status"></p>`
   const describe=()=>{
     const choice=choices.find(c=>c.name===config.sourceTeam)
+    if(suggested)$('#team-suggestion').hidden=!!choice
     $('#review').disabled=!choice
     $('#pairings').textContent=choice?choice.name+' → '+team.name+' · '+choice.home+' home · '+choice.away+' away':
-      'Choose the name that represents '+team.name+' so each match shows the right opponent.'
+      suggested?'Confirm the suggestion or choose a different team.':'Choose the name that represents '+team.name+' so each match shows the right opponent.'
+  }
+  if(suggested)$('#use-team').onclick=()=>{
+    config.sourceTeam=suggested.name
+    $('#source-team').value=suggested.name
+    describe()
+    $('#source-team').focus({preventScroll:true})
   }
   $('#source-team').onchange=e=>{config.sourceTeam=e.target.value;describe()}
   describe()

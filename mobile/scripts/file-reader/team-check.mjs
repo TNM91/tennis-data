@@ -160,13 +160,27 @@ for(const engine of [webkit,chromium]){
     await page.click('#discard')
     await start('season.xls',exported([
       ['Match ID','Schedule Date','Schedule Time','Home Team','Captain/Phone','Visiting Team','Captain/Phone','Facility/Match Site'],
-      ['1','9/13/2020','2 PM','Club / North (A)','PRIVATE','Suns','PRIVATE','Club'],
-      ['2','1/3/2099','8 AM','Club / North (A)','PRIVATE','Lions','PRIVATE','South Hall'],
-      ['3','1/10/2099','4 PM','Bears','PRIVATE','Club / North (A)','PRIVATE','West &amp; East'],
+      ['1','9/13/2020','2 PM','City TC / North Ridge (A)','PRIVATE','Suns','PRIVATE','Club'],
+      ['2','1/3/2099','8 AM','City TC / North Ridge (A)','PRIVATE','Lions','PRIVATE','South Hall'],
+      ['3','1/10/2099','4 PM','Bears','PRIVATE','City TC / North Ridge (A)','PRIVATE','West &amp; East'],
       ['4','1/17/2099','5 PM','Other','PRIVATE','Suns','PRIVATE','Park']
     ]))
     assert.equal(await page.isDisabled('#review'),true)
-    await page.selectOption('#source-team','Club / North (A)')
+    assert.equal(await page.inputValue('#source-team'),'')
+    assert.match(await page.innerText('#team-suggestion'),/City TC .*North Ridge/)
+    await page.locator('#sides').evaluate(el=>el.scrollIntoView({block:'center'}))
+    await fit()
+    await shot('team-match')
+    await page.click('#use-team')
+    assert.equal(await page.inputValue('#source-team'),'City TC / North Ridge (A)')
+    assert.equal(await page.isVisible('#team-suggestion'),false)
+    assert.equal(await page.isDisabled('#review'),false)
+    await page.selectOption('#source-team','Bears')
+    assert.match(await page.textContent('#pairings'),/1 home · 0 away/)
+    await page.selectOption('#source-team','')
+    assert.equal(await page.isDisabled('#review'),true)
+    await page.click('#use-team')
+    assert.deepEqual(await writes(),[])
     assert.match(await page.textContent('#pairings'),/2 home · 1 away/)
     await fit()
     await shot('season-file')
