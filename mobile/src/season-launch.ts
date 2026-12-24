@@ -1,4 +1,5 @@
 import type {SupabaseClient} from '@supabase/supabase-js'
+import websiteUi from '../generated/website-ui.json'
 import {teamSeasonCalendar} from '../../lib/manual-season-feed'
 import {readSeasonSetup,sameFixture} from '../../lib/captain-season-setup'
 import {captainInviteUrl} from '../../lib/native-captain-invite-contract'
@@ -7,7 +8,12 @@ import {captainInvitesRequest,shareCaptainInvite} from './captain-invite-data'
 import {exportCoachFile} from './native-coach-files'
 import {openTeamMatchReminder} from './team-match-reminder-view'
 import {teamNextMatchRequest,type TeamMatchRoom} from './team-room-data'
-import {hubRequest,rosterRequest,seasonRequest,setupRequest} from './shared-season'
+import {hubRequest,rosterRequest,seasonRequest,setupRequest,watchRequest} from './shared-season'
+import {seasonTarget} from './season-outlook'
+import {locationChange,seasonReadiness} from './season-prep'
+import {maxTeamLineupCourts} from '../../lib/team-match-lineup-contract'
+import type {SeasonDesk} from '../../lib/team-season-hub'
+import type {SeasonRow} from '../../lib/team-season-contract'
 import {seasonPlan,suggestCourts,type SetupSnapshot,type ImportRow} from './season-plan'
 
 export function seasonLaunch(client:SupabaseClient,owner:string,active:()=>boolean,
@@ -19,12 +25,38 @@ export function seasonLaunch(client:SupabaseClient,owner:string,active:()=>boole
  let snapshot:SetupSnapshot|undefined
  let reminder:ReturnType<typeof openTeamMatchReminder>|undefined
  let pendingInvite:string|undefined
+ const summary=(desk?:SeasonDesk)=>{
+  if(!active()||!desk)throw Error('Refresh your team.')
+  return seasonReadiness(desk,owner)
+ }
  const plan=(roster:ImportRow[],schedule:ImportRow[],zone:string)=>{
   if(!snapshot)throw Error('Check the team again.')
   return seasonPlan(snapshot,teamName,roster,schedule,zone)
  }
  return {
   courts:suggestCourts,plan,canInvite:!!room.canInviteTeammates,
+  maxPlayers:maxTeamLineupCourts*2,icons:websiteUi.icons,
+  async readiness(){
+   const {desk}=await hubRequest(client,owner,active,room,{kind:'desk'})
+   const state=summary(desk)
+   const watch=state.dates.length?await watchRequest(client,owner,active,room,null).catch(()=>undefined):undefined
+   if(!active())throw Error('Team changed.')
+   return {state,target:watch?.hours?watch.needed:seasonTarget(owner,room.id).count,fromAlerts:!!watch?.hours}
+  },
+  async connect(contactId:string,memberId:string){
+   const {desk}=await hubRequest(client,owner,active,room,{kind:'connect',contactId,memberId})
+   if(!desk?.contacts.some(c=>c.id===contactId&&c.memberId===memberId))throw Error('Check the connection.')
+   return summary(desk)
+  },
+  canUpdateVenue:(row:SeasonRow,facility:string)=>!!locationChange(row,facility,false),
+  async updateVenue(row:SeasonRow,facility:string,notify:boolean){
+   const change=locationChange(row,facility,notify)
+   if(!change||!active())throw Error('Check the location.')
+   const receipt=await setupRequest(client,owner,active,room,change)
+   if(!active()||!receipt.rows.some(r=>r.id===row.id&&sameFixture(r.match,change.fixtures[0].match)))throw Error('Verify match location.')
+   changed()
+   return receipt
+  },
   async refresh(){
    snapshot=undefined
    const [roster,season,next]=await Promise.all([members(),list(),teamNextMatchRequest(client,owner,active,room)])
@@ -54,6 +86,7 @@ export function seasonLaunch(client:SupabaseClient,owner:string,active:()=>boole
   async markInvited(contactId:string,invited:boolean){
    const result=await hubRequest(client,owner,active,room,{kind:'invite-status',contactId,invited})
    if(!result.desk?.contacts.some(c=>c.id===contactId&&c.invited===invited))throw Error('Check the invitation.')
+   return summary(result.desk)
   },
   async invite(contactId:string,mode:'email'|'share'){
    if(!room.canInviteTeammates||!active())throw Error('No invite access.')

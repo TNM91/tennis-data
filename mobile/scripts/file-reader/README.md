@@ -4,6 +4,10 @@ The standalone planner and the signed-in captain tool share one spreadsheet read
 
 ## Team imports
 
+**Season readiness** opens after you save through **Choose season files**. You can also reopen it from **Import roster & schedule** without selecting a file. Confirm player connections, fill in missing venues, review who still needs to reply and check lineup coverage by date. A suggested name needs your confirmation. Only players who reply **In** count toward coverage. Changing the preview size leaves your alert settings alone.
+
+Location edits keep the original match and its replies. You can choose to notify teammates who replied. **Review recipients** opens a private reminder preview for teammates who have yet to respond. Nothing is sent when you open the checklist.
+
 For a revised schedule, use **Choose season files** and select the updated file. Map the match status column if the file has one. Tap **Changes** to focus on new or changed rows. Check the opponent, date, local time, side and venue before approving a move. A move keeps the match’s replies. **Add as rematch** creates a separate date. Manage the active match through **Next match**.
 
 Rows marked cancelled, postponed or bye are excluded from publishing. If two rows disagree on the status of the same match, check the source and skip the incorrect row. A missing date stays scheduled. After you finish, select a flagged date to check its replies in **Team season**. Cancelling a date there requires separate confirmation.

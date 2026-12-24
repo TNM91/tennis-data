@@ -1,6 +1,9 @@
 import type {SeasonContact,SeasonDesk,SeasonMember} from '../../lib/team-season-hub'
 import {maxTeamLineupCourts} from '../../lib/team-match-lineup-contract'
 import {possibleName} from './season-plan'
+import {eventCalendarStart} from '../../lib/calendar-date'
+import {readSeasonSetup} from '../../lib/captain-season-setup'
+import type {SeasonRow} from '../../lib/team-season-contract'
 import type {seasonStats} from './team-season'
 
 export function rosterGroups(desk:SeasonDesk){
@@ -11,6 +14,34 @@ export function rosterGroups(desk:SeasonDesk){
  const available=desk.members.filter(m=>!used.has(m.id))
  const suggestions=(contact:SeasonContact)=>available.filter(m=>possibleName(contact.player,m.name))
  return {joined,invited,unsent,available,suggestions}
+}
+
+// An actual venue is sufficient. A team can play on several courts at the same club.
+export function needsVenue(facility:string){
+ const place=facility.split('·')[0].trim()
+ return !/[\p{L}\p{N}]/u.test(place)||/^(?:t[. ]?b[. ]?[adc]\.?|pending|unknown|to be (?:confirmed|determined|announced)|n\/?a|home|away|location pending)(?:$|[\s,;:-])/i.test(place)||
+  /^(?:courts?(?:\s*(?:#|no\.?)?\s*[\da-z][\d,\s&/-]*)?|#?\d+)$/i.test(place)
+}
+
+export function locationChange(row:SeasonRow,value:string,notify:boolean){
+ const facility=value.trim()
+ if(needsVenue(facility)||!row.match.time)return null
+ return readSeasonSetup({confirmed:true,notify,players:[],fixtures:[
+  {id:row.id,expected:row.match,match:{...row.match,facility}}
+ ]})
+}
+
+export function seasonReadiness(desk:SeasonDesk,owner:string,now=new Date()){
+ const groups=rosterGroups(desk)
+ const dates=desk.rows.flatMap(row=>{
+  const {date,time,timeZone,facility}=row.match
+  const start=eventCalendarStart(date,time||'23:59',timeZone)
+  if(!start||start<=now)return []
+  const {available,awaiting,maybe}=prepareDate(desk,row.id,0,0)
+  return [{row,start:start.valueOf(),needsVenue:needsVenue(facility),available,maybe,
+   awaiting:awaiting.filter(m=>m.id!==owner),ownReplyNeeded:awaiting.some(m=>m.id===owner)}]
+ }).sort((a,b)=>a.start-b.start)
+ return {dates,groups,memberCount:desk.members.length,contactCount:desk.contacts.length}
 }
 
 export function singlesOptions(target:number){

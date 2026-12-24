@@ -56,6 +56,31 @@
 .season .kept-dates div,.season .change-list p{border-top:1px solid var(--stroke);padding:10px 0;margin-top:6px;font-size:15px}
 .season .change-list{margin-top:5px;color:#b1d7ff}
 .season .change-list b{color:white}
+.readiness .season-board{padding:16px 18px}
+.readiness .ready-result{color:var(--lime);font-weight:650}
+.checklist{margin:14px 0;display:grid;gap:9px;grid-template-columns:minmax(0,1fr)}
+.ready-step{background:linear-gradient(120deg,#112c53,#0c1f3a 82%);border:1px solid var(--stroke);border-radius:17px}
+.ready-step[open]{border-color:#6088ba}
+.ready-step summary{padding:14px 15px;list-style:none;display:grid;grid-template-columns:30px minmax(0,1fr) 10px;align-items:center;gap:12px;scroll-margin-block:84px 18px}
+.ready-step summary::-webkit-details-marker{display:none}
+.ready-step summary::after{content:'';width:7px;height:7px;border:solid #9fc8fc;border-width:0 2px 2px 0;transform:rotate(-45deg)}
+.ready-step[open] summary::after{transform:rotate(45deg)}
+.ready-symbol,.ready-symbol .tiq-feature-icon{display:flex;align-items:center;justify-content:center;color:#c4e4ff;position:relative}
+.ready-symbol .tiq-feature-icon{--tiq-icon-accent:var(--brand-green,#9be11d);width:30px;height:30px}
+.ready-symbol .tiq-feature-icon__badge{position:absolute;right:8%;bottom:8%}
+.ready-symbol svg{display:block}
+.ready-step summary strong{display:block;font-size:17px;line-height:1.22;letter-spacing:-.025em;font-weight:700}
+.ready-step summary strong+span{display:block;font-size:14px;margin-top:4px;color:#bad1ee;font-weight:500}
+.ready-step[data-clear=true] summary strong+span{color:var(--lime)}
+.ready-content{padding:13px 0 16px;margin-inline:15px;border-top:1px solid var(--stroke);font-size:15px}
+.ready-content button{margin-top:12px;width:100%;font-size:15px}
+.ready-content .buttons{margin-top:0}
+.ready-content label:not(:first-child),.ready-content #connection label{margin-top:12px}
+.ready-content p{line-height:1.4;margin-top:8px}
+.ready-content .check{min-height:44px}
+.ready-content p:first-child{margin-top:0}
+.ready-content b{color:white}
+.readiness #done{flex-basis:100%}
 .season .candidate,.season-card .options{border-top:1px solid var(--stroke);padding-top:12px;margin-top:12px}
 .season-card label,.season-card>button,.season-board button,.season-card .options button{margin-top:10px}
 .season-card>button,.season-card .options button{width:100%}

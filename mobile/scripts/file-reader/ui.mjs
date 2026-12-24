@@ -1,5 +1,6 @@
 import {readFile,readText} from './read.mjs'
 import {seasonDesk} from './season-desk.mjs'
+import {openReadiness} from './season-ready.mjs'
 import {fields,label,infer,suggest,interpret,venueText,check,draft,samePlace,correctPlace,dateOrder,homeAwayTeams,teamNameSuggestion} from './interpret.mjs'
 
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
@@ -45,7 +46,7 @@ function home(){
   <div id="file-list"></div>
   <label class="check" ${team?'hidden':''}><input type="checkbox" id="permission">I created these files or have permission to use these records here.</label>
   <div id="selected"></div></section>
-  ${team?'<div class="buttons"><button id="view-roster">View team roster</button></div>':'<section><h3>Try a fictional team</h3><div class="buttons"><button id="sample">Sample schedule</button><button id="roster">Sample roster</button></div></section>'}`)
+  ${team?'<div class="buttons"><button id="check-season">Season readiness</button><button id="view-roster">View team roster</button></div>':'<section><h3>Try a fictional team</h3><div class="buttons"><button id="sample">Sample schedule</button><button id="roster">Sample roster</button></div></section>'}`)
   const input=$('#source')
   $('#pick').onclick=()=>input.click()
   input.onchange=()=>{pick(input.files[0]);input.value=''}
@@ -56,6 +57,7 @@ function home(){
     $('#smart').onclick=()=>smart.click()
     smart.onchange=()=>{pick([...smart.files]);smart.value=''}
     $('#view-roster').onclick=()=>run(async()=>rosterView(await team.load('roster')))
+    $('#check-season').onclick=()=>run(()=>openReadiness({$,team,show,run,report,esc,opt,exit}))
     return
   }
   for(const [id,kind] of [['sample','schedule'],['roster','roster']]){
@@ -75,6 +77,7 @@ function pick(source){
   $('#message').textContent=''
   if(team){
     $('.drop').hidden=true
+    $('#check-season').closest('.buttons').hidden=true
     permission.closest('label').hidden=false
   }
   $('#file-list').innerHTML=`<div class="chosen">${files.map((f,i)=>team?

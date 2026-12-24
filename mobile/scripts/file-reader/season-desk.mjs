@@ -1,4 +1,5 @@
 import {check,venueText,correctPlace} from './interpret.mjs'
+import {openReadiness} from './season-ready.mjs'
 
 const needsReview=card=>['fix','possible','duplicate','link','change'].includes(card.state)
 const status={new:'New',possible:'Check name',duplicate:'Duplicate',fix:'Check row',saved:'On file',link:'Check date',
@@ -187,10 +188,7 @@ export function seasonDesk(draft,ui){
     for(const button of $('.season').querySelectorAll('[data-action]'))button.onclick=()=>{
       const action=button.dataset.action
       if(action==='reset')return reset()
-      if(action==='tools')return run(async()=>{
-        const {roster,season}=await api.refresh()
-        launch({roster,rows:season},ui,reviewIds)
-      })
+      if(action==='tools')return run(()=>openReadiness(ui,reviewIds))
       if(action==='all-rows'||action==='changes'){
         changesOnly[tab]=action==='changes';go(tab)
         $('.review-filter [aria-pressed=true]')?.focus()
@@ -235,82 +233,9 @@ export function seasonDesk(draft,ui){
           })
           return
         }
-        launch(result,ui,reviewIds)
+        await openReadiness(ui,reviewIds,result)
       })
     }
   }
   return {render}
-}
-
-function launch({roster,rows,notified=0},{team,$,show,esc,opt,exit,run,report,release},reviewIds){
-  release()
-  const review=rows.filter(r=>reviewIds.includes(r.id))
-  const api=team.setup
-  const joined=new Set(roster.joined.map(key))
-  const contacts=roster.contacts.filter(c=>!joined.has(key(c.player)))
-  show(`<section class="season">
-    <div class="season-board"><small>04 &nbsp; / &nbsp; Season launch</small>
-      <h2>${esc(team.name)}</h2><p>${plural(roster.contacts.length,'private contact')} · ${plural(rows.length,'team date')}</p>
-      ${notified?`<p>${plural(notified,'in-app update')} sent</p>`:''}
-    </div>
-    ${review.length?`<article class="season-card"><h3>Check saved dates</h3>
-      <p>These dates are still scheduled. Open a match to check replies or confirm a cancellation.</p>
-      ${review.map((s,i)=>`<button data-review-date="${i}">${esc(s.match.opponent)} · ${dateLabel(s.match.date)} ›</button>`).join('')}
-    </article>`:''}
-    ${api.canInvite&&contacts.length?`<article class="season-card"><h3>Invite a teammate</h3>
-      <p>Choose a player to prepare a team link. You review and send it.</p>
-      <label>Player<select id="invite-player">${opt('','Choose a player','')+contacts.map(p=>opt(p.id,p.player)).join('')}</select></label>
-      <div class="buttons"><button id="share-invite" disabled>Share link</button><button id="mail-invite" hidden>Draft email</button></div>
-      <button id="track-invite" hidden>Mark invited</button>
-      <p id="invite-help">After sending, mark the player invited. Confirm connections in Team season → Captain center.</p>
-    </article>`:''}
-    ${rows.length?`<article class="season-card"><h3>Request availability</h3>
-      <p>Check who still needs to reply before sending a reminder.</p>
-      <label>Match<select id="availability-date">${rows.map(r=>opt(r.id,[dateLabel(r.match.date),side(r.match),r.match.opponent].filter(Boolean).join(' · '))).join('')}</select></label>
-      <div class="buttons"><button id="availability">Review recipients</button></div>
-    </article>
-    <article class="season-card"><h3>Take your schedule with you</h3>
-      <p>Export a copy or open Team season → Sync calendar for automatic updates.</p>
-      <div class="buttons"><button id="export-season">Export calendar (.ics)</button></div>
-    </article>`:''}
-    <div class="buttons"><button class="primary" id="done">Back to team</button></div>
-  </section>`)
-  const handle=(action,text)=>run(async()=>{
-    try{await action();$('#message').textContent=''}catch{report(text)}
-  })
-  if($('#invite-player')){
-    const player=$('#invite-player')
-    const sent=new Set()
-    player.onchange=()=>{
-      const person=contacts.find(p=>p.id===player.value)
-      $('#mail-invite').hidden=!person?.email
-      $('#share-invite').disabled=!person
-      $('#track-invite').hidden=!person
-      $('#track-invite').textContent=sent.has(player.value)?'Undo invited':'Mark invited'
-      $('#invite-help').textContent=sent.has(player.value)?'Marked invited.':'Mark invited only after you send the link.'
-    }
-    $('#track-invite').onclick=()=>handle(async()=>{
-      const id=player.value
-      const invited=!sent.has(id)
-      await api.markInvited(id,invited)
-      if(invited)sent.add(id)
-      else sent.delete(id)
-      if(player.value!==id)return
-      $('#track-invite').textContent=invited?'Undo invited':'Mark invited'
-      $('#invite-help').textContent=invited?'Marked invited. Confirm the connection in Captain center once they join.':'Invitation status cleared.'
-    },'Couldn’t update this player. Refresh the roster.')
-    for(const mode of ['share','email'])$(mode==='share'?'#share-invite':'#mail-invite').onclick=()=>
-      handle(()=>api.invite(player.value,mode),'Couldn’t prepare an invitation. Check the roster and team access.')
-  }
-  if(rows.length){
-    $('#availability').onclick=()=>handle(()=>api.remind($('#availability-date').value,sent=>{
-      if(sent)report('Reminder sent for this match.')
-      $('#availability').focus({preventScroll:true})
-    }),'Check the latest match in Team season.')
-    $('#export-season').onclick=()=>handle(()=>api.calendar(),'Couldn’t export the calendar. Check the schedule and try again.')
-  }
-  for(const button of $('.season').querySelectorAll('[data-review-date]')){
-    button.onclick=()=>exit(review[Number(button.dataset.reviewDate)].id)
-  }
-  $('#done').onclick=()=>exit()
 }
