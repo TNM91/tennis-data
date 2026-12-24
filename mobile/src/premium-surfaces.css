@@ -405,7 +405,7 @@ body[data-screen="lab"] section.lab-scoreboard::before {
 .family-sheet .family-home form { grid-template-columns:minmax(0,1fr) }
 .family-sheet .family-home form label { min-width:0 }
 .family-sheet .family-home form :is(input[type=email],select) { appearance:none; background-color:#071930; color:#f5faff }
-.family-sheet .family-home form select,.family-sheet .school-roll [data-roll] select {
+.family-sheet .family-home form select,.family-sheet .school-roll :is([data-roll],[data-season-picker]) select {
  appearance:none; color:#f5faff;
  padding-right:36px; white-space:nowrap; text-overflow:ellipsis;
  background:#071930 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3 6 8 11 13 6' fill='none' stroke='%239bdcff' stroke-width='2'/%3E%3C/svg%3E") right 12px center / 16px no-repeat
@@ -513,6 +513,56 @@ button[data-school-shortcut][hidden] { display:none }
 .school-board [data-rep] { padding-top:14px; border-top:1px solid #416595 }
 .school-board .school-round { display:grid; gap:6px; padding:14px 0; border-top:1px solid #345580 }
 .school-board .school-round b { color:#e1f4ff }
+.school-board button.secondary.season-link {
+ display:flex; align-items:center; gap:10px; justify-content:space-between; text-align:start;
+ background:linear-gradient(113deg,#173b70,#0a1e3af0); padding:14px 17px; border:1px solid #527bb1; border-radius:17px
+}
+.school-board .season-link span span { display:block; font-size:.89rem; margin-top:4px; font-weight:500; color:#c5dcfa }
+.school-board .season-link b { color:#c8f95a; font-size:1.5rem }
+.school-board .season-mast {
+ background-image:linear-gradient(98deg,#071933 4%,#0a2244e8 37%,#081c3780 60%,transparent 89%),url("./brand/tennis/standings-v1.webp")
+}
+.school-board .season-next {
+ border-color:#5179ac; background:radial-gradient(ellipse at top right,#244d904d,transparent 72%),linear-gradient(130deg,#0f2d57,#0b1d38)
+}
+.school-board .season-next small { color:#c9f76d }
+.school-board .season-stations { display:grid; grid-template-columns:minmax(0,1fr); gap:7px }
+.school-board .season-stations details { padding:0 12px; border-radius:13px; background:#071a34 }
+.school-board .season-stations summary { padding:12px 0; line-height:1.35; min-height:44px; box-sizing:border-box }
+.school-board .season-stations details[open] { padding-bottom:12px }
+.school-board .season-stations ol { margin:10px 0; padding-inline-start:1.35rem }
+.school-board .season-stations li+li { margin-top:7px }
+.school-board :is(.season-squad,.season-profile,.season-form,[data-season-player]) {
+ display:grid; grid-template-columns:minmax(0,1fr); gap:11px; min-width:0
+}
+.school-board :is(.season-squad+.season-squad,.season-profile+.season-profile) { padding-top:16px; border-top:1px solid #426189 }
+.school-board .season-row {
+ display:flex; justify-content:space-between; flex-wrap:wrap; align-items:center; gap:5px;
+ color:#c5dbf6; font-variant-numeric:tabular-nums
+}
+.school-board .season-row strong { color:#cdf96c; font-size:1.04rem }
+.school-board .season-split {
+ display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); background:#061831; padding:12px 0; border-radius:14px;
+ color:#b6d3fb; font-size:.88rem; text-align:center
+}
+.school-board .season-split span { padding-inline:4px }
+.school-board .season-split span+span { border-inline-start:1px solid #36547a }
+.school-board .season-split b { color:#f4f8ff; display:block; font-size:1rem; font-variant-numeric:tabular-nums; margin-top:4px }
+.school-board .season-results details { border:none; border-radius:0; background:none; padding:0 }
+.school-board .season-results summary { min-height:44px; color:#bcd9ff; padding:10px 0; box-sizing:border-box; cursor:pointer }
+.school-board .season-results button[data-season-final] {
+ display:flex; flex-wrap:wrap; align-items:center; gap:8px; border-radius:12px; font-size:.94rem; padding:10px 12px; margin:4px 0
+}
+.school-board [data-season-final] b { margin-inline-start:auto }
+.school-board .season-form>div { display:flex; gap:6px; flex-wrap:wrap }
+.school-board .season-form b {
+ display:grid; place-items:center; width:34px; height:34px; border-radius:50%; font-size:.91rem;
+ background:#132f57; color:#f4f8ff; border:1px solid #6582ae
+}
+.school-board .season-form .is-win { color:#d7ff87; background:#1c3943; border-color:#80b555 }
+.school-board .season-profile h3 { font-size:1.05rem; color:#f0f7ff; margin:5px 0 0 }
+.school-board button[data-season-away][aria-pressed=true] { color:#d5ff80; border-color:#bbef69 }
+.school-board [data-season-player]:empty { display:none }
 .school-board .school-mast.school-dual {
  background-image:linear-gradient(105deg,#071b36 10%,#0b244be6 42%,#061b3877 64%,transparent 94%),url("./brand/tennis/match-v1.webp")
 }

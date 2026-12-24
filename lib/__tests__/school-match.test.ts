@@ -27,7 +27,7 @@ it('scopes matches to an appointment, enforces consent, scores and recomputes th
    create table auth.users(id uuid primary key,email text,email_confirmed_at timestamptz);
    create function auth.uid() returns uuid language sql as $$ select null::uuid $$;
    create table public.account_deletion_requests(account_id uuid,status text);`)
-  for(const file of ['00600_native_family_access','01000_native_school_dashboard','01100_native_school_practices','01200_native_school_match_day'])
+  for(const file of ['00600_native_family_access','01000_native_school_dashboard','01100_native_school_practices','01200_native_school_match_day','01300_native_school_season'])
    await db.exec(await readFile('supabase/migrations/202612240'+file+'.sql','utf8'))
   for(const member of [staff,guardian,other,child,partner,sub,spare,co]){
    await db.query('insert into auth.users values($1,$2,now())',[member,member+'@example.test'])
@@ -55,10 +55,17 @@ it('scopes matches to an appointment, enforces consent, scores and recomputes th
    if(typeof result==='string')throw Error(JSON.stringify(input)+' returned '+result)
    return result
   }
+  async function season(who=staff,scope=office){
+   const input={action:'school',scope,intent:'season'}
+   const row=(await db.query<{board:unknown}>('select public.native_school_season($1,$2) board',[who,JSON.stringify(input)])).rows[0].board
+   return schoolBoard(row,scope,true).report!
+  }
   const read={intent:'match',post},allow={intent:'matchConsent',enabled:true}
+  await expect(season()).rejects.toThrow()
   expect(await send(read)).toBe('unavailable')
   await db.exec('update private.native_school_offices set can_run_matches=true; set role authenticated')
   await expect(send(read)).rejects.toThrow(/permission denied/)
+  await expect(season()).rejects.toThrow(/permission denied/)
   await db.exec('reset role;set role service_role')
   expect((await ok(read)).detail?.members).toHaveLength(0)
   expect(await send(allow,child,first)).toBe('unavailable')
@@ -100,21 +107,51 @@ it('scopes matches to an appointment, enforces consent, scores and recomputes th
   for(let i=0;i<5;i++)await ok({...point,revision:revision++})
   for(let i=0;i<6;i++)await ok({...point,line:pair,side:'away',revision:revision++})
   expect((await ok(read)).season).toEqual([])
+  expect((await season()).teams).toEqual([])
   const finish={intent:'finish',post}
   const final=await ok({...finish,revision:revision++})
   expect(final.season).toEqual([{squad:'varsity',won:1,lost:0,tied:0},{squad:'jv',won:0,lost:1,tied:0}])
   expect((await ok(read,guardian,first)).personal).toEqual({won:1,lost:0})
+  const summary=await season()
+  expect(summary.teams).toMatchObject([{squad:'varsity',sw:1,sl:0},{squad:'jv',dw:0,dl:1}])
+  expect(summary.players.find(p=>p.handle===second)?.results?.pairs).toEqual([{partner:fourth,won:0,lost:1}])
+  await expect(season(guardian,second)).rejects.toThrow()
+  const home=await season(other,second)
+  expect(home.players).toMatchObject([{handle:null,hint:null,results:{form:'L',dl:1,pairs:[]},training:null}])
+  expect(JSON.stringify(home)).not.toContain(fourth)
+  await ok({...allow,enabled:false},other,fourth)
+  expect((await season()).players.find(p=>p.handle===second)?.results?.pairs).toEqual([])
+  expect((await season(other,fourth)).players).toEqual([])
+  expect((await season(other,fourth)).teams).toEqual(home.teams)
+  await ok(allow,other,fourth)
   expect(await send({...point,revision,side:'undo'})).toBe('unavailable')
   expect((await ok({intent:'reopen',post,revision:revision++})).season).toEqual([])
+  expect((await season()).teams).toEqual([])
   await ok({...point,revision:revision++,side:'undo'})
   for(let i=0;i<7;i++)await ok({...point,revision:revision++,side:'away'})
   expect((await ok({...finish,revision:revision++})).season[0]).toMatchObject({won:0,lost:1})
+  expect((await season(child,first)).players[0].results).toMatchObject({form:'L',sl:1,sw:0})
   await db.exec("reset role;update private.native_school_updates set starts=now()-interval '15 days'")
   expect(await send({intent:'reopen',post,revision})).toBe('unavailable')
   await db.exec('update private.native_school_updates set cancelled=now()')
   expect(await send(read)).toBe('unavailable')
   expect((await ok({intent:'overview'})).season).toEqual([])
+  expect((await season()).teams).toEqual([])
+  await db.exec(`update private.native_school_offices set can_coach=true;
+   insert into private.native_school_updates(id,office,request,topic,starts,cancelled)
+    select md5(i::text)::uuid,'${office}',md5('test'||i)::uuid,'practice',now()-i*interval '1 day',
+     case when i=3 then now() end from unnest(array[1,2,3,4,15]) i;
+   insert into private.native_school_reps(post,athlete,attendance,cue,drill,medal)
+    select md5(i::text)::uuid,'${child}',case i when 2 then 'away' when 4 then 'unmarked' else 'present' end,
+     'none','pressure-basket',case when i=1 then 'effort' else 'none' end from unnest(array[1,2,3,4,15]) i;
+   set role service_role`)
+  expect((await season(guardian,first)).players[0].training).toMatchObject({here:1,away:1,awards:1,medal:'effort',drill:'pressure-basket'})
+  await ok({intent:'sharing',enabled:false},co,coLink)
+  expect((await season(guardian,first)).players[0].training).toBeNull()
+  expect((await season()).players.find(p=>p.handle===first)?.training).toBeNull()
+  await db.exec('reset role')
   await db.exec('update private.native_school_offices set suspended=true')
+  await expect(season()).rejects.toThrow()
   expect(await send(read,child,first)).toBe('unavailable')
  }finally{await db.close()}
 },45000)

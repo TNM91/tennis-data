@@ -1,4 +1,5 @@
 import {scoreLine,type Line,type MatchAction,type Matches} from '../../lib/school-match'
+import type {SeasonReport} from '../../lib/school-season'
 
 const enabled=new URL(location.href).searchParams.has('school-match')
 const post='4e51802b-565e-409a-abf0-2129ac45ddc1'
@@ -9,6 +10,27 @@ const members=Array.from({length:125},(_,i)=>({
 let revision=1,allowed=false,closed=false
 let lines:Line[]=[{id:'ab83b580-a0ca-4293-bd3d-afd181e3a714',squad:'varsity',court:1,mode:'one',
  doubles:false,player:members[0].handle,partner:null,games:'00000'}]
+export const testSeason=new URL(location.href).searchParams.has('school-season')
+if(testSeason){
+ closed=allowed=true
+ lines[0].games='000000'
+ for(let i=1;i<=4;i++)lines.push({id:crypto.randomUUID(),squad:i===4?'jv':'varsity',court:i+1,mode:'one',
+  doubles:true,player:members[2*i].handle,partner:members[2*i+1].handle,games:i===4?'000000':'111111'})
+}
+export function reportFixture(staff:boolean,match:boolean,practice:string|null):SeasonReport{
+ const empty={sw:0,sl:0,dw:0,dl:0}
+ return {teams:[
+  {squad:'varsity',...empty,sw:1,dl:3,recent:[{post,starts,won:1,lost:3}]},
+  {squad:'jv',...empty,dw:1,recent:[{post,starts,won:1,lost:0}]},
+ ],players:members.slice(0,staff?125:match||practice?1:0).map(({handle,hint},i)=>{
+  const pair=i>=2&&i<=9
+  const won=i>=8?1:0
+  return {handle:staff?handle:null,hint:staff?hint:null,
+   results:!match?null:pair?{...empty,dw:won,dl:1-won,form:won?'W':'L',
+    pairs:[{partner:members[i^1].handle,won,lost:1-won}]}:{...empty,sw:i?0:1,form:i?'':'W',pairs:[]},
+   training:practice?{here:3,away:i===2?2:0,medal:'effort',awards:1,drill:'wall-rally-rhythm',practice}:null}
+ })}
+}
 if(enabled&&new URL(location.href).searchParams.has('ten-courts')){
  for(let court=2;court<=10;court++){
   const pair=court%3===0
@@ -24,7 +46,7 @@ export function schoolMatchFixture(role:'athlete'|'guardian'|'staff',event:Match
  const shared=enabled&&(role==='athlete'||role==='guardian'&&allowed)
  const consent=role==='guardian'?shared:null
  if(!enabled)return {enabled,shared,consent,code:null,recent:[],personal:null,season:[],detail:null}
- if('revision' in event){
+ if('revision' in event&&['lineup','game','removeLine','finish','reopen'].includes(event.intent)){
   if(!staff||event.revision!==revision||event.post!==post)throw Error('Stale match action')
   revision++
   if(event.intent==='lineup'){

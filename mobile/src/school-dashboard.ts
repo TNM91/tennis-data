@@ -3,6 +3,8 @@ import {html} from './html'
 import {nativeActionIcon} from './native-action-icons'
 import {practiceHtml,practicePermission,bindPractice} from './school-practice'
 import {matchHtml,matchPermission,recentMatches,bindMatch} from './school-match'
+import {seasonHtml,seasonLink,bindSeason} from './school-season'
+import type {SessionPlan} from '../../lib/school-practice'
 
 type Page='schedule'|'updates'|'access'
 const labels={schedule:'Schedule',updates:'Updates',access:'Access'}
@@ -79,13 +81,27 @@ export function openSchoolDashboard(
  let page:Page='schedule',serial=0,active=true,expiry:ReturnType<typeof setTimeout>|undefined
  let selected:string|undefined
  let match:string|undefined,followUntil=0,timer:ReturnType<typeof setTimeout>|undefined
- const returnToSchedule=()=>{selected=undefined;match=undefined;followUntil=0;page='schedule';void load()}
- const goBack=()=>selected||match?returnToSchedule():back()
+ let season=false,preview:SessionPlan['focus']|undefined
+ const goBack=()=>{
+  if(!selected&&!match&&!season)return back()
+  if(!selected&&!match)season=false
+  selected=match=preview=undefined
+  followUntil=0
+  page='schedule'
+  void load()
+ }
+ const accessPage=()=>{
+  season=false
+  selected=match=preview=undefined
+  followUntil=0
+  page='access'
+  void load()
+ }
  const live=()=>active&&valid()&&document.visibilityState!=='hidden'
  const controls=`<div class="school-toolbar">${button(nativeActionIcon('back')+'Family links','data-links')}${button('Done','data-close')}</div>`
  const bind=()=>{
   const previous=dialog.querySelector<HTMLButtonElement>('[data-links]')!
-  if(selected||match)previous.innerHTML=nativeActionIcon('back')+'Schedule'
+  if(selected||match||season)previous.innerHTML=nativeActionIcon('back')+(season&&(selected||match)?'Season hub':'Schedule')
   previous.onclick=goBack
   dialog.querySelector<HTMLButtonElement>('[data-close]')!.onclick=close
   const refresh=dialog.querySelector<HTMLButtonElement>('[data-school-refresh]')
@@ -94,6 +110,18 @@ export function openSchoolDashboard(
  function display(b:SchoolBoard,message:string,action:SchoolAction,passive=false){
   const focusId='post' in action?action.post:undefined,recorded=action.intent==='record'
   const detail=b.coaching.detail
+  if(season&&!selected&&!match){
+   dialog.innerHTML=`<div class="family-home school-board">${controls}${seasonHtml(b,athlete)}${button('Refresh','data-school-refresh')}</div>`
+   bind()
+   bindSeason(dialog,b,(target,post,focus)=>{
+    if(target==='match')match=post
+    else{selected=post;preview=focus}
+    void load()
+   },accessPage)
+   dialog.scrollTop=0
+   dialog.querySelector('h1')!.focus({preventScroll:true})
+   return
+  }
   if(match||b.matches.detail){
    const d=b.matches.detail
    if(!d||d.post!==match||detail||selected)throw Error()
@@ -108,7 +136,7 @@ export function openSchoolDashboard(
    bind()
    bindMatch(dialog,d,action=>void load(action))
    const access=dialog.querySelector<HTMLButtonElement>('[data-match-access]')
-   if(access)access.onclick=()=>{match=undefined;followUntil=0;page='access';void load()}
+   if(access)access.onclick=accessPage
    const follow=dialog.querySelector<HTMLButtonElement>('[data-follow]')
    if(follow)follow.onclick=()=>{
     clearTimeout(timer)
@@ -129,13 +157,15 @@ export function openSchoolDashboard(
   }
   if(selected||detail){
    if(!detail||detail.post!==selected)throw Error()
+   const focus=action.intent==='practice'&&!detail.started&&b.role==='staff'?preview:undefined
+   preview=undefined
    dialog.innerHTML=`<div class="family-home school-board">${controls}
     ${message&&!recorded?`<p class="school-confirmed" role="status">${html(message)}</p>`:''}
-    ${practiceHtml(b,recorded?message:'')}${button('Refresh','data-school-refresh')}</div>`
+    ${practiceHtml(b,recorded?message:'',focus)}${button('Refresh','data-school-refresh')}</div>`
    bind()
    bindPractice(dialog,detail,action=>void load(action))
    const access=dialog.querySelector<HTMLButtonElement>('[data-practice-access]')
-   if(access)access.onclick=()=>{selected=undefined;page='access';void load()}
+   if(access)access.onclick=accessPage
    dialog.scrollTop=0
    const saved=dialog.querySelector<HTMLElement>('[data-roll-status]')
    if(saved){
@@ -162,11 +192,14 @@ export function openSchoolDashboard(
    </header>
    <nav aria-label="School dashboard">${(Object.keys(labels) as Page[]).map(k=>button(labels[k]+(k==='updates'?newLabel:''),`data-page="${k}" aria-pressed="${page===k}"`)).join('')}</nav>
    ${message?`<p class="school-confirmed" role="status">${html(message)}</p>`:''}
+   ${page==='schedule'?seasonLink(b):''}
    ${content}
    ${page==='schedule'&&schedule.length===40?'<p>Showing the next 40 events.</p>':''}
    ${page==='updates'?'<p>Latest 20 updates from the past 14 days. Shared with all linked families.</p>':''}
    ${button('Refresh','data-school-refresh')}</div>`
   bind()
+  const hub=dialog.querySelector<HTMLButtonElement>('[data-season]')
+  if(hub)hub.onclick=()=>{season=true;void load()}
   dialog.querySelectorAll<HTMLButtonElement>('[data-page]').forEach(tab=>tab.onclick=()=>{
    page=tab.dataset.page as Page
    void load()
@@ -235,20 +268,20 @@ export function openSchoolDashboard(
   dialog.innerHTML=`<div class="family-home">${controls}<p role="status">Checking school access…</p></div>`
   bind()
  }
- async function load(action:SchoolAction=match?{intent:'match',post:match}:selected?{intent:'practice',post:selected}:{intent:'overview'},passive=false){
+ async function load(action:SchoolAction=match?{intent:'match',post:match}:selected?{intent:'practice',post:selected}:{intent:season?'season':'overview'},passive=false){
   if(!live())return
   if(passive){clearTimeout(timer);serial++}
   else clear()
   const n=serial
   try{
-   const board=schoolBoard(await read(action),scope)
+   const board=schoolBoard(await read(action),scope,action.intent==='season')
    if(!live()||n!==serial)return
    const delay=Date.parse(board.expires)-Date.now()
    if(board.role!==role||delay<=0)throw Error()
    clearTimeout(expiry)
    expiry=setTimeout(()=>{if(live()&&n===serial)void load()},Math.min(delay,2147483647))
    const success={reply:'Family reply saved.',ack:'Update acknowledged.',publish:'Shared with linked families.',permission:'Permission updated.',withdraw:'Team updated.',overview:'',
-    practice:'',sharing:'Practice sharing updated.',plan:'Team plan saved.',record:'Player update saved.',
+    season:'',practice:'',sharing:'Practice sharing updated.',plan:'Team plan saved.',record:'Player update saved.',
     match:'',matchConsent:'Match sharing updated.',lineup:'Lineup saved.',game:'Score updated.',removeLine:'Court removed.',
     finish:'Final result added to season records.',reopen:'Match reopened. Finalize again after corrections.'}
    const recorded=action.intent==='record'

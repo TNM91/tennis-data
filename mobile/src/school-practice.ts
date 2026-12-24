@@ -44,14 +44,16 @@ function familySummary(d:Practice,b:SchoolBoard){
   ${m.cue==='none'?'':`<small>Coach’s cue</small><p>${cues[m.cue]}</p>`}
   ${drill?`<small>Assigned drill · ${drill.durationMinutes} min</small>${routine(drill)}`:'<p>No assigned drill yet.</p>'}</section>`
 }
-function planner(d:Practice){
+function planner(d:Practice,preview?:SessionPlan['focus']){
  const p=d.plan
- return `<details class="school-compose" ${p?'':'open'}><summary>${p?'Edit plan & team award':'Build practice'}</summary>
-  <form data-plan>${select('Practice focus','focus',themes,p?.focus??'rally')}
+ return `<details class="school-compose" ${p&&!preview?'':'open'}><summary>${preview?'Review practice settings':p?'Edit plan & team award':'Build practice'}</summary>
+  <form data-plan>${preview?`<p class="school-confirmed">${p?'Saved focus · '+html(themes[p.focus])+'. ':''}Only you see this preview until you save.</p>`:''}
+  ${select('Practice focus','focus',themes,preview??p?.focus??'rally')}
   <div class="school-plan-fields">${select('Courts','courts',nums(Array.from({length:10},(_,i)=>i+1)),p?.courts??4)}
    ${select('Minutes','minutes',nums(durations),p?.minutes??90)}</div>
   ${d.started?select('Team award','honor',honors,p?.honor??'none'):''}
-  <p data-breakdown></p><p>Shared with all linked families.</p><button type="submit">Save team plan</button></form></details>`
+  <p data-breakdown></p>${preview?'<div class="season-stations" data-stations></div>':''}
+  <p>Saving shares this plan with all linked families.</p><button type="submit">Save team plan</button></form></details>`
 }
 
 function coachRoll(d:Practice,receipt:string){
@@ -132,16 +134,16 @@ function roundsHtml(p:SessionPlan,d:Practice,count:number){
   <p>Finish with 5 minutes of cool-down.</p></details>`
 }
 
-export function practiceHtml(b:SchoolBoard,receipt:string){
+export function practiceHtml(b:SchoolBoard,receipt:string,preview?:SessionPlan['focus']){
  const d=b.coaching.detail!,p=d.plan,staff=b.role==='staff'
  const time=new Date(d.starts).toLocaleString(undefined,{weekday:'short',month:'short',day:'numeric',hour:'numeric',minute:'2-digit',timeZoneName:'short'})
  const expected=Math.min(125,Math.max(2,b.posts.find(row=>row.id===d.post)?.totals?.going||b.students||2))
- return `<header class="school-mast school-session"><small>${html(b.school)}</small><h1 tabindex="-1">${p?themes[p.focus]:'Team practice'}</h1>
+ return `<header class="school-mast school-session"><small>${html(b.school)}</small><h1 tabindex="-1">${preview?'Practice preview':p?html(themes[p.focus]):'Team practice'}</h1>
   <p>${html(time)}</p></header>
   ${recognition(d,staff)}
-  ${staff?planner(d):familySummary(d,b)}
+  ${staff?planner(d,preview):familySummary(d,b)}
   ${staff?coachRoll(d,receipt):''}
-  ${p?`<section><small>Practice plan · ${p.minutes} min</small><h2>${p.courts} ${p.courts===1?'court':'courts'} · ${p.minutes-15} min of reps</h2>
+  ${p?`<section><small>${preview?'Saved plan':'Practice plan'} · ${p.minutes} min</small><h2>${p.courts} ${p.courts===1?'court':'courts'} · ${p.minutes-15} min of reps</h2>
   <p>Warm up for 10 minutes, rotate through the stations and cool down for 5 minutes.</p>
   ${staff?roundsHtml(p,d,expected):''}
   ${schoolStations(p.focus).map(routine).join('')}</section>`:staff?'':'<section><h2>Practice plan pending</h2><p>Check back when your coach has shared the drills.</p></section>'}`
@@ -157,7 +159,14 @@ export function bindPractice(host:HTMLElement,d:Practice,save:Save){
  }
  const preview=()=>{
   const p=fields()
-  form.querySelector('[data-breakdown]')!.textContent='10 min warm-up · '+(p.minutes-15)+' min stations · 5 min cool-down. '+schoolStations(p.focus).map(c=>c.title).join(' · ')
+  const stations=form.querySelector<HTMLElement>('[data-stations]')
+  const cards=schoolStations(p.focus)
+  const timing='10 min warm-up · '+(p.minutes-15)+' min stations · 5 min cool-down.'
+  form.querySelector('[data-breakdown]')!.textContent=stations?timing:timing+' '+cards.map(c=>c.title).join(' · ')
+  if(stations&&stations.dataset.focus!==p.focus){
+   stations.dataset.focus=p.focus
+   stations.innerHTML='<small>Proposed drills</small>'+cards.map(routine).join('')
+  }
  }
  form.onchange=preview
  preview()

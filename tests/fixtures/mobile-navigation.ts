@@ -1,5 +1,5 @@
 import {privatePracticesHeader} from '../../lib/native-calendar-practices-contract'
-import {schoolMatchFixture} from './mobile-school-match'
+import {schoolMatchFixture,reportFixture,testSeason} from './mobile-school-match'
 import {coachUnreadFixture,coachUnreadCounts,coachUnreadMessages} from './mobile-coach-unread'
 import {sandboxWorkspaceFixture} from './mobile-sandbox-workspaces'
 Object.assign(window,{sandboxWorkspaceFixture})
@@ -381,9 +381,9 @@ const familyFixture={band:new URL(location.href).searchParams.get('age')||'adult
  status:new URL(location.href).searchParams.has('program')?'linked':'guardian',revoked:false,conflict:false,permission:false,ack:false,answer:null as string|null}
 Object.assign(window,{familyFixture})
 const trainingFixture={
- enabled:new URL(location.href).searchParams.has('school-practice'),shared:false,
+ enabled:new URL(location.href).searchParams.has('school-practice'),shared:testSeason,
  last:'3e51802b-565e-409a-abf0-2129ac45ddc1',starts:'2028-03-10T21:00:00Z',
- plan:{focus:'net',minutes:90,courts:4,honor:'teamwork',revision:1},
+ plan:{focus:testSeason?'rally':'net',minutes:90,courts:4,honor:testSeason?'none':'teamwork',revision:1},
  entry:{attendance:'present',medal:'effort',cue:'recover',drill:'wall-rally-rhythm',revision:1},
  marked:new Map<string,Record<string,unknown>>(),
 }
@@ -420,13 +420,14 @@ window.fetch=async(input,init)=>{
     }:null
     const common={posted:'2028-03-12T14:00:00Z',cancelled:false,answer:null,by:null,revision:0,seen:false,
      totals:schoolOffice?{going:21,maybe:4,out:2,seen:19}:null}
+    const matches=schoolMatchFixture(role,event)
     return Response.json({ok:true,owner,board:{
      school:'North Ridge High',role,scope:event.scope,expires:'2030-01-05T00:00:00Z',
-     matches:schoolMatchFixture(role,event),
+     matches,report:event.intent==='season'&&testSeason?reportFixture(schoolOffice,schoolOffice||matches.shared,schoolOffice||shared?t.last:null):null,
      coaching:{enabled:t.enabled,shared,consent:role==='guardian'?shared:null,
       recent:t.enabled?[{post:t.last,starts:t.starts}]:[],detail:practice},
      schedule:schoolOffice&&!new URL(location.href).searchParams.has('announcements'),
-     announce:schoolOffice&&new URL(location.href).searchParams.has('announcements'),students:schoolOffice?35:null,guardians:schoolOffice?44:null,
+     announce:schoolOffice&&new URL(location.href).searchParams.has('announcements'),students:schoolOffice?(testSeason?125:35):null,guardians:schoolOffice?(testSeason?148:44):null,
      permission:role==='guardian'?familyFixture.permission:null,athleteReplies:familyFixture.permission,
      posts:[
       {...common,id:'12e8aaad-5592-42cc-96c0-560d1e78d122',topic:'practice',starts:'2028-03-13T21:00:00Z',

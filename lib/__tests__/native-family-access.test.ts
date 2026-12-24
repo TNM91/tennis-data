@@ -36,7 +36,7 @@ it('keeps school communication structured, scoped to the signed-in user, and out
  api.actor.mockResolvedValue({user:{id}})
  const base={action:'school',scope:id}
  for(const extra of [
-  {intent:'overview',role:'staff'},{intent:'permission',enabled:'true'},{intent:'ack',post:id,athlete:id},
+  {intent:'overview',role:'staff'},{intent:'season',athlete:id},{intent:'permission',enabled:'true'},{intent:'ack',post:id,athlete:id},
   {intent:'publish',request:id,topic:'weather',recipient:id},{intent:'publish',request:id,topic:'custom'},
   {intent:'sharing',enabled:1},{intent:'practice',post:id,handle:id},
   {intent:'plan',post:id,courts:11,minutes:90,honor:'none',revision:0,focus:'serve'},
@@ -58,6 +58,13 @@ it('keeps school communication structured, scoped to the signed-in user, and out
  const data=await result.json()
  expect(data.board).toMatchObject({school:response.school,role:'guardian'})
  expect(data.board).not.toHaveProperty('emails')
+ const season={...base,intent:'season'}
+ rpc({...response,report:{teams:[],players:[],contacts:[id]}})
+ const report=await post(season)
+ expect((await report.json()).board.report).toEqual({teams:[],players:[]})
+ expect(api.rpc).toHaveBeenCalledWith('native_school_season',{p_owner:id,p_input:season})
+ rpc({...response,report:{teams:[],players:[{handle:id}]}})
+ expect((await post(season)).status).toBe(503)
  for(const bad of [{scope:'invalid'},{announce:true},{students:3},{role:'admin'}]){
   rpc({...response,...bad})
   expect((await post(action)).status).toBe(503)
