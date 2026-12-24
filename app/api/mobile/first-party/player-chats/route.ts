@@ -103,6 +103,17 @@ export async function POST(request: Request) {
   } catch { return failure('Check the chat details.',400) }
   try {
     const owner = account.user.id
+    if (input.action==='exhibition_sub') {
+      const {data,error}=await service().rpc('native_request_exhibition_sub',{
+        p_owner:owner,p_room:input.room,p_id:input.id,p_opening:input.opening,
+      }).retry(false)
+      if (error) throw Error()
+      if (data?.code==='ok') return json({ok:true,owner})
+      if (data?.code==='forbidden') return failure(errors.forbidden[1],errors.forbidden[0])
+      if (data?.code==='none') return failure('No one else can be alerted. You can invite a player to the group.',409)
+      if (data?.code==='stale') return failure('That opening changed. Check the latest lineup.',409)
+      throw Error()
+    }
     if (input.action==='exhibition_create'||input.action==='exhibition_reply'||input.action==='exhibition_cancel'||
         input.action==='exhibition_score'||input.action==='exhibition_clear') {
       const plan=input.action==='exhibition_create'?input:null

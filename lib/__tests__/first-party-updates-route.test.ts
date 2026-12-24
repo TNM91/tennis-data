@@ -65,13 +65,17 @@ it('only invokes the scoped read action with reviewed IDs and confirms its recei
   expect(denied.status).toBe(409)
   expect(await denied.json()).toEqual({ ok: false, releaseScope: 'first-party' })
 })
-it('keeps coaching activity out of old clients’ lists and counts, and includes it for capable clients',async()=>{
+it('keeps badge counts and lists consistent with the chat and coaching links a client can open',async()=>{
   for(const query of ['', '?op=count']){
-    calls.length=0
-    expect((await GET(new Request(base+query))).status).toBe(200)
-    expect(calls.at(-1)!.url.searchParams.get('href')).toBe('not.like./coach?student=%')
-    calls.length=0
-    expect((await GET(new Request(base+query,{headers:{'x-tiq-coach-activity':'1'}}))).status).toBe(200)
-    expect(calls.at(-1)!.url.searchParams.has('href')).toBe(false)
+    const filters=async(headers:Record<string,string>)=>{
+      calls.length=0
+      expect((await GET(new Request(base+query,{headers}))).status).toBe(200)
+      return calls.at(-1)!.url.searchParams.getAll('href')
+    }
+    const coach='not.like./coach?student=%',matches='not.like./chats?room=%&exhibition=%'
+    expect(await filters({})).toEqual([coach,matches])
+    expect(await filters({'x-tiq-coach-activity':'1'})).toEqual([matches])
+    expect(await filters({'X-TenAceIQ-Exhibitions':'1'})).toEqual([coach])
+    expect(await filters({'x-tiq-coach-activity':'1','X-TenAceIQ-Exhibitions':'1'})).toEqual([])
   }
 })

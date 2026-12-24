@@ -298,7 +298,12 @@ it('keeps contacts consensual and player chats private while delivering one noti
     expect(await read(guest,group)).toEqual({code:'forbidden'})
     expect(await action(guest,'join',{token:groupToken})).toEqual({code:'ok',roomId:group})
     expect(await action(stranger,'join',{token:groupToken})).toEqual({code:'ok',roomId:group})
+    // Practice cover lives in the team suite. Keep its mixed-batch hook in this chat fixture.
+    await db.exec('create function private.mark_cover_expiry_read(uuid[]) returns void language sql as $$ select $$')
+    await db.exec(await readFile('supabase/migrations/20261224000400_exhibition_alerts.sql','utf8'))
     await asUser(guest,async()=>{
+      await expect(db.query('select * from private.player_exhibition_alerts')).rejects.toMatchObject({code:'42501'})
+      await expect(db.query('select native_request_exhibition_sub($1,$2,$3,$4)',[owner,group,post,groupPost])).rejects.toMatchObject({code:'42501'})
       await expect(db.query('select * from private.player_exhibition_entries')).rejects.toMatchObject({code:'42501'})
       await expect(db.query('select native_chat_with_exhibitions($1,$2,null,null)',[owner,group])).rejects.toMatchObject({code:'42501'})
     })
@@ -314,6 +319,11 @@ it('keeps contacts consensual and player chats private while delivering one noti
         [user,chat,game,'exhibition_'+op,start,spots,partner])).rows[0].code
     const cards=async(user:string)=>readExhibitions((await db.query<{value:unknown}>(
       "select native_chat_with_exhibitions($1,$2,null,null)#>'{room,exhibitions}' as value",[user,group])).rows[0].value)
+    const declineExhibition=(user:string)=>db.query("select native_chat_exhibition_action($1,$2,$3,'exhibition_reply',p_playing=>false)",[user,group,match])
+    const requestSub=async(user:string,opening:string)=>(await db.query<{code:string}>(
+      "select native_request_exhibition_sub($1,$2,$3,$4)->>'code' as code",[user,group,match,opening])).rows[0].code
+    const matchAlerts=async()=>(await db.query<{id:string;title:string;href:string;read_at:Date|null}>(
+      'select id,title,href,read_at from native_first_party_updates where schedule_event_id=$1',[match])).rows
     expect(await play(guest,'create')).toBe('forbidden')
     expect(await play(owner,'create',match,null,2,direct)).toBe('forbidden')
     expect(await play(owner,'create')).toBe('ok')
@@ -322,6 +332,73 @@ it('keeps contacts consensual and player chats private while delivering one noti
     expect(await play(guest,'cancel')).toBe('forbidden')
     expect(await play(contact,'reply')).toBe('forbidden')
     expect(await play(guest,'reply')).toBe('ok')
+    await db.exec('savepoint exhibition_alerts')
+    // Two hours before play, only opted-in players in this group see the reminder.
+    expect((await db.query(`select count(*)::integer as total from private.player_exhibition_alerts a
+      join private.player_exhibitions g on g.id=a.exhibition_id where a.exhibition_id=$1
+      and a.kind='reminder' and a.due_at=g.starts_at-interval '2 hours'`,[match])).rows).toEqual([{total:2}])
+    await asUser(guest,async()=>{expect(await matchAlerts()).toEqual([])})
+    await db.query("update private.player_exhibition_alerts set due_at=now() where exhibition_id=$1",[match])
+    const href='/chats?room='+group+'&exhibition='+match
+    let receipt=''
+    await asUser(guest,async()=>{
+      const rows=await matchAlerts()
+      expect(rows).toMatchObject([{title:'Exhibition coming up',href,read_at:null}])
+      receipt=rows[0].id
+      expect((await mark([receipt])).rows[0]).toMatchObject({id:receipt,read_at:expect.anything()})
+      expect((await matchAlerts())[0].read_at).toBeTruthy()
+    })
+    await asUser(stranger,async()=>{
+      expect(await matchAlerts()).toEqual([])
+      await db.exec('savepoint foreign_receipt')
+      await expect(mark([receipt])).rejects.toMatchObject({code:'P0001'})
+      await db.exec('rollback to foreign_receipt')
+    })
+    await db.query('update internal_conversation_participants set muted=true where profile_id=$1',[guest])
+    await asUser(guest,async()=>{expect(await matchAlerts()).toEqual([])})
+    await db.query('update internal_conversation_participants set muted=false where profile_id=$1',[guest])
+    await declineExhibition(stranger)
+    expect((await cards(owner))[0].opening).toBeUndefined()
+    await declineExhibition(guest)
+    await asUser(guest,async()=>{expect(await matchAlerts()).toEqual([])})
+    const opening=(await cards(owner))[0].opening!
+    expect(opening).toBeTruthy()
+    expect((await cards(guest))[0].opening).toBeUndefined()
+    await asUser(owner,async()=>{expect(await matchAlerts()).toEqual(expect.arrayContaining([expect.objectContaining({title:'Exhibition spot opened',href})]))})
+    expect(await requestSub(guest,opening)).toBe('forbidden')
+    expect(await requestSub(owner,id(710))).toBe('stale')
+    await db.query('insert into internal_notification_preferences(profile_id,schedule_alerts_enabled) values($1,false)',[fourth])
+    await db.query('insert into team_chat_blocks(owner_user_id,blocked_user_id) values($1,$2)',[fifth,owner])
+    expect(await requestSub(owner,opening)).toBe('none')
+    await db.query('delete from team_chat_blocks where owner_user_id=$1',[fifth])
+    expect(await requestSub(owner,opening)).toBe('ok')
+    expect(await requestSub(owner,opening)).toBe('ok')
+    expect((await cards(owner))[0].requested).toBe(true)
+    for(const user of [guest,stranger,fourth,contact]) await asUser(user,async()=>{expect(await matchAlerts()).toEqual([])})
+    await asUser(fifth,async()=>{expect(await matchAlerts()).toMatchObject([{title:'Sub needed',href}])})
+    await db.exec('savepoint close_match')
+    await db.query('update private.player_exhibitions set starts_at=now() where id=$1',[match])
+    for(const user of [fifth,owner]) await asUser(user,async()=>{expect(await matchAlerts()).toEqual([])})
+    expect(await requestSub(owner,opening)).toBe('stale')
+    await db.exec('rollback to close_match')
+    await db.exec('savepoint remove_host')
+    await db.query('delete from internal_conversation_participants where conversation_id=$1 and profile_id=$2',[group,owner])
+    expect((await db.query('select id from private.player_exhibition_alerts where exhibition_id=$1',[match])).rows).toEqual([])
+    await db.exec('rollback to remove_host')
+    await db.query('update internal_conversation_participants set muted=true where profile_id=$1',[fifth])
+    await asUser(fifth,async()=>{expect(await matchAlerts()).toEqual([])})
+    await db.query('update internal_conversation_participants set muted=false where profile_id=$1',[fifth])
+    for(const user of [guest,stranger,fourth]) expect(await play(user,'reply')).toBe('ok')
+    await asUser(fifth,async()=>{expect(await matchAlerts()).toEqual([])})
+    expect(await requestSub(owner,opening)).toBe('stale')
+    await declineExhibition(guest)
+    expect((await cards(owner))[0].opening).not.toBe(opening)
+    expect(await requestSub(owner,opening)).toBe('stale')
+    expect(await requestSub(owner,(await cards(owner))[0].opening!)).toBe('none')
+    await asUser(fifth,async()=>{expect(await matchAlerts()).toEqual([])})
+    expect(await play(owner,'cancel')).toBe('ok')
+    await asUser(owner,async()=>{expect(await matchAlerts()).toEqual([])})
+    await db.exec('rollback to exhibition_alerts')
     expect(await play(stranger,'reply')).toBe('ok')
     expect(await cards(guest)).toMatchObject([{count:3,playing:true,upcoming:true}])
     expect(await play(fourth,'reply')).toBe('ok')
@@ -329,9 +406,11 @@ it('keeps contacts consensual and player chats private while delivering one noti
     const signal=async()=>(await db.query('select revision from team_chat_signals where conversation_id=$1',[group])).rows
     const fullSignal=await signal()
     expect(await action(owner,'remove',{room:group,target:fourth})).toMatchObject({code:'ok'})
+    expect((await cards(owner))[0].opening).toBeTruthy()
     expect(await signal()).not.toEqual(fullSignal)
     expect(await play(fourth,'reply')).toBe('forbidden')
     expect(await play(fifth,'reply')).toBe('ok')
+    expect((await cards(owner))[0].opening).toBeUndefined()
     expect(await play(owner,'score',match,guest)).toBe('stale')
     const finish=async(game:string)=>db.query("update private.player_exhibitions set starts_at=now()-interval '2 hours' where id=$1",[game])
     await finish(match)
