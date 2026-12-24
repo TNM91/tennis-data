@@ -26,6 +26,21 @@ beforeEach(()=>{
 })
 afterEach(()=>{vi.unstubAllEnvs()})
 
+it('binds a private replacement request to one vacancy and accepts no recipient list',async()=>{
+ const action={action:'exhibition_sub',id:crypto.randomUUID(),room:inviteId,opening:crypto.randomUUID()}
+ for(const extra of [{owner},{opening:''},{target:owner},{recipients:[owner]},{message:'send this'}]){
+  expect((await write({...action,...extra})).status).toBe(400)
+ }
+ expect(rpc).not.toHaveBeenCalled()
+ for(const [code,status] of [['ok',200],['none',409],['stale',409],['forbidden',403]]){
+  respond({code})
+  expect((await write(action)).status).toBe(status)
+  expect(rpc).toHaveBeenLastCalledWith('native_request_exhibition_sub',{
+   p_owner:owner,p_room:inviteId,p_id:action.id,p_opening:action.opening,
+  })
+ }
+})
+
 it('restricts exhibitions to the signed-in account, a listed club and two or four players',async()=>{
  const plan={action:'exhibition_create',room:inviteId,id:crypto.randomUUID(),spots:4,clubId:'vetta-concord',date:'2030-01-01',time:'18:00'}
  const result={action:'exhibition_score',room:inviteId,id:plan.id,score:'6–4  3-6 10-8',partner:inviteId}

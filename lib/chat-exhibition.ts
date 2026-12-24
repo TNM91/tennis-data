@@ -9,12 +9,14 @@ type Target = { room:string; id:string }
 export type ExhibitionAction = Target & (
   | { action:'exhibition_create'; spots:2|4; date:string; time:string; clubId:string }
   | { action:'exhibition_reply'; playing:boolean }
+  | { action:'exhibition_sub'; opening:string }
   | { action:'exhibition_cancel'|'exhibition_clear' }
   | { action:'exhibition_score'; partner:string|null; score:string }
 )
 export type Exhibition = {
   id:string; startsAt:string; upcoming:boolean; clubId:string; spots:2|4
   playing:boolean|null; count:number; players:{id:string;name:string}[]
+  opening?:string; requested?:boolean
   result:{score:string;partner:string|null;wins:number;losses:number}|null
 }
 
@@ -37,6 +39,7 @@ export function parseExhibitionAction(row:Record<string,unknown>):ExhibitionActi
   const size=Object.keys(row).length
   if (action==='exhibition_create'&&size===7&&(spots===2||spots===4)) return {action,...target,spots,...readHitTime(row)}
   if (action==='exhibition_reply'&&size===4&&typeof playing==='boolean') return {action,...target,playing}
+  if (action==='exhibition_sub'&&size===4&&teamChatMessageId(row.opening)) return {action,...target,opening:row.opening.toLowerCase()}
   if ((action==='exhibition_cancel'||action==='exhibition_clear')&&size===3) return {action,...target}
   if (action==='exhibition_score'&&size===5&&(partner===null||teamChatMessageId(partner))) {
     const result=exhibitionScore(row.score)
@@ -66,6 +69,11 @@ export function readExhibitions(value:unknown):Exhibition[] {
       return {id:player.id,name:player.name}
     })
     const match:Exhibition={id,startsAt,upcoming,clubId,spots,playing,count:filled,players:roster,result:null}
+    if (card.opening!=null) {
+      if (!upcoming||filled>=spots||!teamChatMessageId(card.opening)||typeof card.requested!=='boolean') invalid()
+      match.opening=card.opening
+      match.requested=card.requested
+    }
     if (result===null) return match
     if (upcoming||!result||typeof result!=='object') invalid()
     const {partner,score,wins,losses}=result as Record<string,unknown>
