@@ -125,7 +125,14 @@ for(const width of [320,390])test('full-screen tactical engine, touch controls a
  const navigation=d.getByRole('navigation',{name:'Tactics workspace'})
  await expect(navigation).toBeVisible();await fits(page)
  await expect(navigation.locator('[data-tiq-tactics-glyph][aria-hidden="true"]')).toHaveCount(5)
- await expect(d.getByRole('img',{name:'TenAceIQ',exact:true})).toHaveJSProperty('naturalWidth',1774)
+ const mark=d.getByRole('img',{name:'TenAceIQ',exact:true})
+ const asset='/brand/web/home-watermark.png'
+ const approved=await readFile('public'+asset)
+ expect(approved.equals(await readFile('mobile/bundled'+asset))).toBe(true)
+ await expect(mark).toHaveAttribute('src',asset)
+ // PNG IHDR stores the approved pixel width and height at offsets 16 and 20.
+ await expect(mark).toHaveJSProperty('naturalWidth',approved.readUInt32BE(16))
+ await expect(mark).toHaveJSProperty('naturalHeight',approved.readUInt32BE(20))
  const court=d.getByTestId('tiq-court-surface');await expect(court).toBeVisible();for(const img of await d.locator('[data-token-role] img').all())expect((await img.boundingBox())!.width).toBeLessThanOrEqual(48)
  const bounds=court.locator('[data-tiq-court-bounds]')
  const dimensions=(await bounds.boundingBox())!
