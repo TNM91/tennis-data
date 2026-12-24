@@ -12,7 +12,7 @@ it('schools supervise a season, with one shared reply per athlete and no cross-f
    create table auth.users(id uuid primary key,email text,email_confirmed_at timestamptz);
    create function auth.uid() returns uuid language sql as $$ select null::uuid $$;
    create table public.account_deletion_requests(account_id uuid,status text);`)
-  for(const file of ['00600_native_family_access','01000_native_school_dashboard','01100_native_school_practices'])
+  for(const file of ['00600_native_family_access','01000_native_school_dashboard','01100_native_school_practices','01200_native_school_match_day'])
    await db.exec(await readFile('supabase/migrations/202612240'+file+'.sql','utf8'))
   for(const user of [staff,child,parent,second,other,otherChild,otherStaff]){
    await db.query('insert into auth.users values($1,$2,now())',[user,user+'@example.test'])
@@ -26,7 +26,7 @@ it('schools supervise a season, with one shared reply per athlete and no cross-f
    return links[0].id
   }
   const get=async(who:string,scope:string,action:object={})=>(await db.query<{result:{code:string;posts:Array<{id:string;topic:string;answer:string|null;totals:object|null;revision:number}>}}>(
-   'select public.native_school_workspace($1,$2) result',[who,JSON.stringify({scope,intent:'overview',...action})])).rows[0].result
+   'select public.native_school_program($1,$2) result',[who,JSON.stringify({scope,intent:'overview',...action})])).rows[0].result
   const deny={code:'unavailable'}
   const first=await request(child,parent)
   expect(await get(parent,first)).toEqual(deny)

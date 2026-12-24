@@ -47,12 +47,13 @@ it('keeps school communication structured, scoped to the signed-in user, and out
  expect(api.rpc).not.toHaveBeenCalled()
  const response={code:'ok',scope:id,school:'North Ridge High',role:'guardian',expires:'2030-01-01T00:00:00Z',
   coaching:{enabled:true,shared:false,consent:false,recent:[],detail:null},
+  matches:{enabled:false,shared:false,consent:false,code:null,recent:[],season:[],personal:null,detail:null},
   schedule:false,announce:false,athleteReplies:false,permission:false,students:null,guardians:null,posts:[]}
  const rpc=(data:unknown)=>api.rpc.mockReturnValue({retry:async()=>({data})})
  rpc({...response,emails:['private']})
  const action={...base,intent:'reply',post:id,answer:'going',revision:0}
  const result=await post(action)
- expect(api.rpc).toHaveBeenCalledWith('native_school_workspace',{p_owner:id,p_input:action})
+ expect(api.rpc).toHaveBeenCalledWith('native_school_program',{p_owner:id,p_input:action})
  expect(result.headers.get('Cache-Control')).toContain('no-store')
  const data=await result.json()
  expect(data.board).toMatchObject({school:response.school,role:'guardian'})

@@ -1,3 +1,4 @@
+import {matchAction,matchView,type MatchAction,type Matches} from './school-match'
 import {coachingView,practiceAction,uuid,type PracticeAction,type Coaching} from './school-practice'
 export const events={practice:'Practice',match:'Team match',meeting:'Team meeting'} as const
 export const notices={
@@ -10,6 +11,7 @@ export const answers={going:'Going',maybe:'Maybe',out:'Can’t go'} as const
 type Key<T>=keyof T
 export type Answer=Key<typeof answers>
 export type SchoolAction=
+ | MatchAction
  | PracticeAction
  | {intent:'overview'}
  | {intent:'publish';topic:Key<typeof events>;request:string;starts:string}
@@ -24,6 +26,7 @@ export type SchoolPost={
  totals:Record<Answer|'seen',number>|null
 }
 export type SchoolBoard={
+ matches:Matches
  coaching:Coaching
  school:string;scope:string;role:'staff'|'guardian'|'athlete';expires:string;posts:SchoolPost[]
  schedule:boolean;announce:boolean;athleteReplies:boolean;permission:boolean|null
@@ -37,6 +40,8 @@ export function schoolRequest(input:Record<string,unknown>|null):SchoolRequest|n
  const {intent,scope,enabled,topic,request,starts,post,answer,revision}=input
  const n=Object.keys(input).length
  const action='school' as const
+ const match=matchAction(input)
+ if(match)return {action,scope,...match}
  const practice=practiceAction(input)
  if(practice)return {action,scope,...practice}
  if(n===3&&intent==='overview')return {action,scope,intent}
@@ -71,5 +76,6 @@ export function schoolBoard(data:unknown,scope:string):SchoolBoard{
   return {id,topic,posted,starts,cancelled,answer,by,revision,seen,totals:t?{going:t.going,maybe:t.maybe,out:t.out,seen:t.seen}:null}
  })
  const {school,role,expires,schedule,announce,permission,athleteReplies,students,guardians}=b
- return {school,scope,role,expires,schedule,announce,permission,athleteReplies,students,guardians,posts,coaching:coachingView(b.coaching,role)}
+ return {school,scope,role,expires,schedule,announce,permission,athleteReplies,students,guardians,posts,
+  coaching:coachingView(b.coaching,role),matches:matchView(b.matches,role)}
 }

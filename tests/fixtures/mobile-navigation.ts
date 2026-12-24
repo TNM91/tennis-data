@@ -1,4 +1,5 @@
 import {privatePracticesHeader} from '../../lib/native-calendar-practices-contract'
+import {schoolMatchFixture} from './mobile-school-match'
 import {coachUnreadFixture,coachUnreadCounts,coachUnreadMessages} from './mobile-coach-unread'
 import {sandboxWorkspaceFixture} from './mobile-sandbox-workspaces'
 Object.assign(window,{sandboxWorkspaceFixture})
@@ -421,6 +422,7 @@ window.fetch=async(input,init)=>{
      totals:schoolOffice?{going:21,maybe:4,out:2,seen:19}:null}
     return Response.json({ok:true,owner,board:{
      school:'North Ridge High',role,scope:event.scope,expires:'2030-01-05T00:00:00Z',
+     matches:schoolMatchFixture(role,event),
      coaching:{enabled:t.enabled,shared,consent:role==='guardian'?shared:null,
       recent:t.enabled?[{post:t.last,starts:t.starts}]:[],detail:practice},
      schedule:schoolOffice&&!new URL(location.href).searchParams.has('announcements'),

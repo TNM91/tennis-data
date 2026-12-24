@@ -46,14 +46,14 @@ An active link opens the selected program's supervised schedule and updates. It 
 
 ## School dashboard in the local 1.1 candidate
 
-Each verified appointment represents one program and season. Use a new appointment for a new season. Do not recycle an office ID, extend an expired term or reassign an official over an existing audience. There is no staff self-service or delegation. After independent school authorization, an operator with private database access can grant just the approved rights. Scheduling, announcements and coaching all start off. Bind the appointment ID, official ID and three approved booleans. Check that exactly one row matches and record the change in the restricted staff process.
+Each verified appointment represents one program and season. Use a new appointment for a new season. Do not recycle an office ID, extend an expired term or reassign an official over an existing audience. There is no staff self-service or delegation. After independent school authorization, an operator with private database access can grant just the approved rights. Scheduling, announcements, coaching and Match Day all start off. Bind the appointment ID, official ID and four approved booleans. Check that exactly one row matches and record the change in the restricted staff process.
 
 ```sql
 update private.native_school_offices
-set can_schedule=$3::boolean, can_announce=$4::boolean, can_coach=$5::boolean
+set can_schedule=$3::boolean, can_announce=$4::boolean, can_coach=$5::boolean, can_run_matches=$6::boolean
 where id=$1::uuid and official=$2::uuid and not suspended
   and valid_until>now() and private.native_age_matches(official,'adult')
-returning id,can_schedule,can_announce,can_coach,valid_until;
+returning id,can_schedule,can_announce,can_coach,can_run_matches,valid_until;
 ```
 
 | View | Permitted actions | Limits |
@@ -76,9 +76,17 @@ A school needs to authorize coaching separately. The dashboard shows a team plan
 - **Recent practices** shows up to 20 sessions from the past 14 days. Cancellation, suspension, loss of access and expired sessions must all reject further operations. Record updates are revision checked. Test conflicts and link changes on separate devices. A coach should refresh after a roster change.
 - Before real use, obtain school authorization, review data handling and retention with counsel, and test role separation with synthetic accounts on a staged backend. The pilot keeps coaching inside the authenticated school program.
 
+## School Match Day
+
+- **School controls.** The verified staff appointment needs Match Day permission. Scheduling and coaching grants alone do not grant lineup or scoring access. The server accepts structured match actions only for a team match in the selected program. No opponent names, contact details, free text or private messages are needed.
+- **Guardian controls.** Match records start off, independently of practice records and replies. Every active guardian for the athlete in the program must opt in. Families see squad totals. Only a linked athlete and their guardians can see that athlete’s courts and personal record in the family view. The response omits partner identities and staff roster handles. Staff use codes and account hints to find eligible athletes. Verify against the school roster before assigning a court. A code does not prove identity.
+- **Withdrawal.** One guardian can turn sharing off. Individual records disappear on the next successful read. New assignments and scoring involving that athlete stop, and the staff view no longer provides the athlete’s code. An authorized official may substitute before play or remove an unfinished court after confirmation. Scores already recorded stay in the program and earlier individual results can reappear if consent is restored. Review retention and deletion with the school before rollout.
+- **Scoring.** Varsity and JV share ten physical courts and one player pool per match. Up to 40 assignments can be played in successive rounds. Scoring opens at the scheduled time. The last game can be reversed. A completed court can only be reopened if the court and players are free. A match requires at least one court and all courts finished before finalization. Finalized scores count once by squad, with individual records based on courts. Reopening removes the match from all records until the next final. Changes close 14 days after the scheduled start or earlier if appointment access ends. The schedule shows up to 40 recent matches.
+- **Refresh.** Family views offer manual refresh and an optional 15-minute session, up to 15 additional reads per follower at one-minute intervals. Requests stop on exit, finalization or a failed check. No background polling or push is required. Verify revocation, app backgrounding and stale-score recovery on physical devices before release.
+
 ## Rollout checklist
 
-- Coordinate the app, API and database release. Rehearse migrations `20261224000500` through `20261224001100` on an isolated database with the actual roles, grants and policies. Use synthetic accounts. Verify both private account reads and denials through the deployed API, including notification dispatch and legacy calendars.
+- Coordinate the app, API and database release. Rehearse migrations `20261224000500` through `20261224001200` on an isolated database with the actual roles, grants and policies. Use synthetic accounts. Verify both private account reads and denials through the deployed API, including notification dispatch and legacy calendars.
 - Prepare a compatible app upgrade and test the update path before enforcing the database rules. Old versions lack the age prompt. They cannot declare a range or complete new email registration under the new API. Existing accounts with no decision lose social access until they complete the check. Keep account access, purchase management, support and deletion available. Never mark existing members as adults by default.
 - Assign a privacy lead to review restricted accounts and handle incorrect selections, age transitions and appeals. Do not change a saved range through profile edits or automatic retries. Use independent verification, a documented decision and restricted administrative access. Reassess active links on any correction. A self-declaration cannot establish identity or prevent misrepresentation on a new account.
 - Test the protected path to report or block earlier player-chat activity without opening conversations. The list limits results to 60 historical incoming messages with sender and time. Support handles older reports. Confirm the monitoring and escalation process before rollout.

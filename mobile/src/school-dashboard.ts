@@ -2,6 +2,7 @@ import {answers,events,notices,schoolBoard,type SchoolAction,type SchoolBoard,ty
 import {html} from './html'
 import {nativeActionIcon} from './native-action-icons'
 import {practiceHtml,practicePermission,bindPractice} from './school-practice'
+import {matchHtml,matchPermission,recentMatches,bindMatch} from './school-match'
 
 type Page='schedule'|'updates'|'access'
 const labels={schedule:'Schedule',updates:'Updates',access:'Access'}
@@ -27,6 +28,7 @@ function scheduleCard(b:SchoolBoard,p:SchoolPost,first:boolean){
    <div><small>${p.cancelled?'Cancelled':first?'Up next':'On the calendar'}</small><h2>${titles[p.topic]}</h2></div></div>
   <time datetime="${html(p.starts!)}">${stamp(p.starts!)}</time>
   ${b.coaching.enabled&&!p.cancelled&&p.topic==='practice'?button('Open practice',`data-practice="${p.id}"`):''}
+  ${b.matches.enabled&&!p.cancelled&&p.topic==='match'?button('Open Match Day',`data-match="${p.id}"`):''}
   ${p.cancelled?'<p>Removed from the schedule. Replies are closed.</p>':summary+
    (t?b.schedule?button('Cancel event','data-withdraw'):'':canReply?
     `<div role="group" class="school-choices" aria-label="Reply for ${titles[p.topic]} ${stamp(p.starts!)}">${(Object.keys(answers) as (keyof typeof answers)[]).map(k=>
@@ -54,6 +56,7 @@ function accessPanel(b:SchoolBoard){
  return `<section><small>School permissions</small><h2>${b.role==='staff'?'Staff access':'Athlete RSVPs'}</h2>${body}
    <p>Access ends ${dateLabel(b.expires)}. ${b.role==='staff'?'Contact your school office to change staff access.':'Manage family links to end access earlier.'}</p></section>
    ${practicePermission(b)}
+   ${matchPermission(b)}
    <section><h2>Shared with the team</h2><p>School staff post the same updates to every linked family. Staff see RSVP totals. Families see only their own replies. There are no private messages here.</p></section>`
 }
 
@@ -75,19 +78,55 @@ export function openSchoolDashboard(
 ){
  let page:Page='schedule',serial=0,active=true,expiry:ReturnType<typeof setTimeout>|undefined
  let selected:string|undefined
- const returnToSchedule=()=>{selected=undefined;page='schedule';void load()}
+ let match:string|undefined,followUntil=0,timer:ReturnType<typeof setTimeout>|undefined
+ const returnToSchedule=()=>{selected=undefined;match=undefined;followUntil=0;page='schedule';void load()}
+ const goBack=()=>selected||match?returnToSchedule():back()
  const live=()=>active&&valid()&&document.visibilityState!=='hidden'
  const controls=`<div class="school-toolbar">${button(nativeActionIcon('back')+'Family links','data-links')}${button('Done','data-close')}</div>`
  const bind=()=>{
   const previous=dialog.querySelector<HTMLButtonElement>('[data-links]')!
-  if(selected)previous.innerHTML=nativeActionIcon('back')+'Schedule'
-  previous.onclick=selected?returnToSchedule:back
+  if(selected||match)previous.innerHTML=nativeActionIcon('back')+'Schedule'
+  previous.onclick=goBack
   dialog.querySelector<HTMLButtonElement>('[data-close]')!.onclick=close
   const refresh=dialog.querySelector<HTMLButtonElement>('[data-school-refresh]')
   if(refresh)refresh.onclick=()=>void load()
  }
- function display(b:SchoolBoard,message:string,focusId?:string,recorded=false){
+ function display(b:SchoolBoard,message:string,action:SchoolAction,passive=false){
+  const focusId='post' in action?action.post:undefined,recorded=action.intent==='record'
   const detail=b.coaching.detail
+  if(match||b.matches.detail){
+   const d=b.matches.detail
+   if(!d||d.post!==match||detail||selected)throw Error()
+   if(d.closed||!d.started||b.role==='staff'||followUntil<=Date.now())followUntil=0
+   const position=dialog.scrollTop
+   const followFocused=dialog.querySelector('[data-follow]')===document.activeElement
+   const line=action.intent==='game'?action.line:action.intent==='lineup'?
+    (action.line??d.lines.find(l=>l.court===action.court&&!l.games)?.id):undefined
+   dialog.innerHTML=`<div class="family-home school-board">${controls}
+    ${message?`<p class="school-confirmed" role="status">${html(message)}</p>`:''}
+    ${matchHtml(b,!!followUntil)}${button('Refresh scores','data-school-refresh')}</div>`
+   bind()
+   bindMatch(dialog,d,action=>void load(action))
+   const access=dialog.querySelector<HTMLButtonElement>('[data-match-access]')
+   if(access)access.onclick=()=>{match=undefined;followUntil=0;page='access';void load()}
+   const follow=dialog.querySelector<HTMLButtonElement>('[data-follow]')
+   if(follow)follow.onclick=()=>{
+    clearTimeout(timer)
+    followUntil=followUntil?0:Date.now()+15*60000
+    display(b,'',action,true)
+   }
+   if(followUntil)timer=setTimeout(()=>{if(live()&&match===d.post)void load({intent:'match',post:d.post},true)},60000)
+   if(passive){
+    dialog.scrollTop=position
+    if(followFocused)follow?.focus({preventScroll:true})
+   }else{
+    const card=line?dialog.querySelector<HTMLElement>(`[data-line="${line}"]`):null
+    dialog.scrollTop=0
+    ;(card??dialog.querySelector<HTMLElement>('h1'))?.focus({preventScroll:true})
+    if(card)card.scrollIntoView({block:'nearest'})
+   }
+   return
+  }
   if(selected||detail){
    if(!detail||detail.post!==selected)throw Error()
    dialog.innerHTML=`<div class="family-home school-board">${controls}
@@ -113,7 +152,7 @@ export function openSchoolDashboard(
   const empty=page==='schedule'?'No upcoming events':'No team updates'
   const recent=page==='schedule'&&b.coaching.recent.length?`<details class="school-compose school-recent"><summary>Recent practices · ${b.coaching.recent.length}</summary>
     ${b.coaching.recent.map(r=>button(stamp(r.starts,false),`data-practice="${r.post}"`)).join('')}</details>`:''
-  const content=page==='access'?accessPanel(b):composer(b,page)+recent+
+  const content=page==='access'?accessPanel(b):composer(b,page)+(page==='schedule'?recentMatches(b.matches):'')+recent+
    (page==='schedule'?schedule.length?schedule.map(p=>scheduleCard(b,p,p===next)).join(''):'':
      news.map(p=>noticeCard(b,p)).join(''))+
    ((page==='schedule'?schedule:news).length?'':`<section><h2>${empty}</h2><p>${page==='schedule'?'Practices, matches and team meetings will appear here.':'Check back here for the latest from school staff.'}</p></section>`)
@@ -133,6 +172,16 @@ export function openSchoolDashboard(
    void load()
   })
   const permission=dialog.querySelector<HTMLButtonElement>('[data-permission]')
+  const consent=dialog.querySelector<HTMLButtonElement>('[data-match-consent]')
+  if(consent)consent.onclick=()=>{
+   const enabled=!b.matches.consent
+   if(confirm(enabled?'Allow staff, the athlete and linked guardians to see individual assignments and results for this season?':'Stop new assignments and hide personal match records? Team totals will remain visible.'))
+    void load({intent:'matchConsent',enabled})
+  }
+  dialog.querySelectorAll<HTMLButtonElement>('[data-match]').forEach(btn=>btn.onclick=()=>{
+   match=btn.dataset.match
+   void load()
+  })
   const sharing=dialog.querySelector<HTMLButtonElement>('[data-sharing]')
   if(sharing)sharing.onclick=()=>{
    const enabled=!b.coaching.consent
@@ -180,29 +229,37 @@ export function openSchoolDashboard(
   if(target)target.scrollIntoView({block:'nearest'})
  }
  function clear(){
+  clearTimeout(timer)
   clearTimeout(expiry)
   serial++
   dialog.innerHTML=`<div class="family-home">${controls}<p role="status">Checking school access…</p></div>`
   bind()
  }
- async function load(action:SchoolAction=selected?{intent:'practice',post:selected}:{intent:'overview'}){
+ async function load(action:SchoolAction=match?{intent:'match',post:match}:selected?{intent:'practice',post:selected}:{intent:'overview'},passive=false){
   if(!live())return
-  clear()
+  if(passive){clearTimeout(timer);serial++}
+  else clear()
   const n=serial
   try{
    const board=schoolBoard(await read(action),scope)
    if(!live()||n!==serial)return
    const delay=Date.parse(board.expires)-Date.now()
    if(board.role!==role||delay<=0)throw Error()
+   clearTimeout(expiry)
    expiry=setTimeout(()=>{if(live()&&n===serial)void load()},Math.min(delay,2147483647))
    const success={reply:'Family reply saved.',ack:'Update acknowledged.',publish:'Shared with linked families.',permission:'Permission updated.',withdraw:'Team updated.',overview:'',
-    practice:'',sharing:'Practice sharing updated.',plan:'Team plan saved.',record:'Player update saved.'}
+    practice:'',sharing:'Practice sharing updated.',plan:'Team plan saved.',record:'Player update saved.',
+    match:'',matchConsent:'Match sharing updated.',lineup:'Lineup saved.',game:'Score updated.',removeLine:'Court removed.',
+    finish:'Final result added to season records.',reopen:'Match reopened. Finalize again after corrections.'}
    const recorded=action.intent==='record'
    const receipt=recorded?success.record+' · '+action.handle.slice(0,8).toUpperCase():success[action.intent]
-   display(board,receipt,'post' in action?action.post:undefined,recorded)
+   display(board,receipt,action,passive)
   }catch(error){
    if(!live()||n!==serial)return
-   const detail=error instanceof Error&&error.message==='school_conflict'?'Someone already changed this entry. Refresh to see the latest version.':
+   followUntil=0
+   clearTimeout(timer)
+   const detail=error instanceof Error&&error.message==='school_conflict'?
+    match?'The score or lineup changed, or the court or player is already in use. Refresh to check the current match.':'Someone already changed this entry. Refresh to see the latest version.':
     'Refresh to check your access and the latest changes. If the link has ended, contact your school.'
    dialog.innerHTML=`<div class="family-home">${controls}<h1 tabindex="-1">Check school access</h1><p role="alert">${detail}</p>${button('Refresh','data-school-refresh')}</div>`
    bind()
@@ -210,5 +267,5 @@ export function openSchoolDashboard(
   }
  }
  void load()
- return {back:()=>selected?returnToSchedule():back(),refresh:()=>{if(live())void load();else clear()},dispose:()=>{active=false;serial++;clearTimeout(expiry)}}
+ return {back:goBack,refresh:()=>{if(live())void load();else clear()},dispose:()=>{active=false;serial++;clearTimeout(expiry);clearTimeout(timer)}}
 }
