@@ -17,7 +17,7 @@ export function registerFirstPracticeCases(firstParty:(page:Page)=>Promise<void>
   await firstParty(page)
   await page.setViewportSize({width,height:844})
   await page.clock.setFixedTime(new Date('2026-12-03T17:00:00'))
-  await page.goto(origin+'/?signedOut=1&unlinked=1&free-training=1&large=1&link='+encodeURIComponent(link))
+  await page.goto(origin+'/?signedOut=1&age=unknown&unlinked=1&free-training=1&large=1&link='+encodeURIComponent(link))
   await page.evaluate(()=>{
    const w=window as unknown as Journey
    w.chatUnreadFixture.empty=true
@@ -27,6 +27,8 @@ export function registerFirstPracticeCases(firstParty:(page:Page)=>Promise<void>
   })
   await page.locator('[data-link-open]').click()
   await page.getByRole('button',{name:'Create account or use an email code',exact:true}).click()
+  await page.getByLabel('18 or older',{exact:true}).check()
+  await page.getByRole('button',{name:'Continue',exact:true}).click()
   const email=page.getByRole('textbox',{name:'Email',exact:true})
   await expect(page.getByRole('heading',{name:'Continue with email',exact:true})).toBeFocused()
   await expect(page.locator('.native-email-auth')).toContainText('Free account')
@@ -66,7 +68,8 @@ export function registerFirstPracticeCases(firstParty:(page:Page)=>Promise<void>
    const w=window as unknown as Journey
    return {codeRequests:w.signupJourneyFixture.codeRequests,invites:w.firstPartyTeamFixture.requests.filter(r=>r.startsWith('invite:')),posts:w.firstPartyTeamFixture.posts,integratedReads:w.firstPartyTeamFixture.integratedReads,replies:w.calendarTeamFixture.requests.filter(r=>r.method==='PATCH')}
   })
-  expect(result.codeRequests).toEqual([{email:'new-player@example.test',acceptedTerms:true}])
+  expect(result.codeRequests).toEqual([{email:'new-player@example.test',acceptedTerms:true,age:'adult'}])
+  expect(await page.evaluate(()=>Reflect.get(window,'familyFixture').calls)).toEqual([{action:'declare',band:'adult'}])
   expect(result.invites).toEqual(['invite:preview','invite:join'])
   expect(result.posts).toEqual([])
   expect(result.integratedReads).toBe(0)

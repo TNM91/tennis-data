@@ -1,4 +1,6 @@
 import {workspacePicker,openSchoolWorkspace} from './school-workspace'
+import {ageScreen,privateHome,readFamily,openFamily} from './family-access'
+import type {AgeChoice,FamilyState} from '../../lib/family-contract'
 import {mountDailyFocus,readTakeaway,todayTraining} from './daily-focus'
 import {openCalendar,type CalendarStart} from './calendar-view'
 import {openCoachLessons} from './coach-lesson-view'
@@ -199,10 +201,13 @@ let updates:ReturnType<typeof openUpdates>|null=null
 let agenda:ReturnType<typeof openCalendar>|null=null
 let courtInvite:ReturnType<typeof openCourtInvite>|null=null
 let authReady=false
+let privacyOwner:Session|null=null
+let privacyVisit=0
+let closeFamily:(()=>void)|undefined
 let openingOwner:string|null=null
 const incoming=document.createElement('aside');incoming.className='app-link-handoff';incoming.hidden=true;incoming.setAttribute('aria-label','Shared link');app.before(incoming)
 const appLinks=createAppLinkHandoff((link,cold)=>{
- incoming.hidden=!link
+ incoming.hidden=!link||!!privacyOwner
  if(!link){incoming.replaceChildren();return}
  incoming.innerHTML='<p role="status"><strong>'+appLinkTitle(link)+'</strong><span>'+(session?'Ready to open in TenAceIQ.':'Sign in to continue to your shared link.')+'</span></p><button type="button" data-link-open>'+(session?'Open link':'Sign in')+'</button><button type="button" class="secondary" data-link-dismiss aria-label="Dismiss shared link">×</button>'
  incoming.querySelector('[data-link-dismiss]')!.addEventListener('click',()=>appLinks.clear())
@@ -275,6 +280,8 @@ function resumeAppLink(){
 
 if (Capacitor.getPlatform() === 'android') {
   void App.addListener('backButton', () => {
+    const familySheet=document.querySelector<HTMLDialogElement>('dialog.family-sheet[open]')
+    if(familySheet){familySheet.querySelector<HTMLButtonElement>('[data-close]')?.click();return}
     if(labTeamMatch?.isOpen()){labTeamMatch.close();return}
     if(updates?.isOpen()){updates.back();return}
     if(playerChats?.isOpen()){playerChats.close();return}
@@ -365,7 +372,30 @@ function login(entry:'welcome'|'account'='welcome',message='',email='') {
   if(feedback)feedback.focus()
   else app.querySelector<HTMLElement>('h1')!.focus({preventScroll:true})
   const emailEntry=app.querySelector<HTMLButtonElement>('#email-sign-in')
-  if(emailEntry)emailEntry.onclick=()=>{if(session)return;biometricLogin?.dispose();const visit=++revision;emailAuth?.dispose();emailAuth=showEmailAuth(app,client,()=>visit===revision&&!session,()=>login('account'))}
+  if(emailEntry)emailEntry.onclick=()=>{
+    if(session||privacyOwner)return
+    biometricLogin?.dispose()
+    const visit=++revision
+    emailAuth?.dispose()
+    const current=()=>visit===revision&&!session&&!privacyOwner
+    const back=()=>login('account')
+    const stopped=()=>{
+      app.innerHTML=`<div class="family-home"><header class="family-title"><h1 tabindex="-1">Account help</h1><p>We can’t start an account here. Ask a parent or guardian for help. If you made a mistake, contact support.</p></header><button type="button" class="secondary">Back to sign in</button>${accountLinksHtml}</div>`
+      app.querySelector('button')!.onclick=back
+      bindAccountLinks(app)
+      app.querySelector('h1')!.focus()
+    }
+    // No email, phone number or birth date is sent for a stopped signup.
+    try{if(localStorage.getItem('tiq-signup-paused')){stopped();return}}catch{stopped();return}
+    ageScreen(app,age=>{
+      if(!current())return
+      if(age==='under13'){
+        try{localStorage.setItem('tiq-signup-paused','1')}catch{/* still stop */}
+        stopped();return
+      }
+      emailAuth=showEmailAuth(app,client,current,back,{age})
+    },back)
+  }
   const forgot=app.querySelector<HTMLButtonElement>('#forgot-password')
   if(forgot)forgot.onclick = () => {
     biometricLogin?.dispose()
@@ -1295,7 +1325,86 @@ function clearAccountEntryViews(){
  document.body.dataset.screen='loading';app.dataset.state='loading'
  app.innerHTML='<p class="app-opening-status" role="status">Opening TenAceIQ…</p>'
 }
-client.auth.onAuthStateChange((_event, next) => {
+// A real auth session is kept separate from the unrestricted app session until
+// an owner-specific decision arrives. Links and alerts cannot enter through a
+// different navigation path while an account is pending or restricted.
+function checkPrivacy(next:Session,preselection?:'teen'|'adult'){
+ const owner=next.user.id
+ const visit=++privacyVisit
+ const current=()=>privacyOwner?.user.id===owner&&visit===privacyVisit
+ const logout=createNativeSignOut(client,async()=>{},()=>privacyOwner?.user.id||null)
+ const exit=()=>logout(owner).catch(()=>{if(current())alert('Couldn’t log out. Check your connection and try again.')})
+ const settings=()=>{
+  if(current()&&!accountSettings?.isOpen())accountSettings=openAccountSettings(client,owner,current,exit,
+   app.querySelector<HTMLElement>('[data-settings]')??undefined,undefined,undefined,undefined,true)
+ }
+ const family=()=>{
+  const trigger=app.querySelector<HTMLElement>('[data-family]')
+  if(trigger&&current())closeFamily=openFamily(client,owner,current,trigger)
+ }
+ const home=(band:FamilyState['band']|'offline')=>{
+  if(!current())return
+  if(band!=='offline')appLinks.clear()
+  app.dataset.state='private'
+  privateHome(app,band,settings,()=>{if(privacyOwner)checkPrivacy(privacyOwner)},()=>void exit(),family,()=>current()?privacyOwner:null)
+ }
+ const check=async(choice?:AgeChoice)=>{
+  if(!current())return
+  app.innerHTML='<p class="app-opening-status" role="status">Checking privacy settings…</p>'
+  try{
+   let data=await readFamily(privacyOwner??next,choice?{action:'declare',band:choice}:undefined)
+   if(!current())return
+   if(data.band==='unknown'&&preselection&&!choice){
+    data=await readFamily(next,{action:'declare',band:preselection})
+    if(!current())return
+   }
+   if(data.band==='adult'){
+    const approved=privacyOwner??next
+    privacyOwner=null
+    applySession('SIGNED_IN',approved)
+   }else if(data.band==='unknown'){
+    ageScreen(app,band=>void check(band),()=>home('unknown'),true)
+   }else home(data.band)
+  }catch{home('offline')}
+ }
+ void check()
+}
+
+client.auth.onAuthStateChange((event,next)=>{
+ if(!next){
+  if(privacyOwner){++privacyVisit;privacyOwner=null;closeFamily?.();clearAccountEntryViews()}
+  applySession(event,null);return
+ }
+ if(session?.user.id===next.user.id){
+  applySession(event,next)
+  // A privacy hold can be placed while the app is open. Recheck on token
+  // rotation without interrupting an eligible member's draft or conversation.
+  if(event==='TOKEN_REFRESHED')setTimeout(async()=>{
+   if(session!==next)return
+   const stillEligible=await readFamily(next).then(data=>data.band==='adult',()=>false)
+   if(session===next&&!stillEligible)enterPrivacyCheck(next)
+  },0)
+  return
+ }
+ const preselection=emailAuth?.ageFor(next.user.email)
+ const same=privacyOwner?.user.id===next.user.id
+ if(same&&event==='TOKEN_REFRESHED'){privacyOwner=next;return}
+ enterPrivacyCheck(next,preselection)
+})
+
+function enterPrivacyCheck(next:Session,preselection?:'teen'|'adult'){
+ if(session){session=null;openingOwner=null;setNativeSession(null);guestExploreResume=undefined}
+ privacyOwner=next
+ authReady=false;incoming.hidden=true
+ ++revision
+ closeFamily?.();clearAccountEntryViews()
+ document.body.dataset.screen='welcome'
+ app.dataset.state='privacy'
+ const turn=++privacyVisit
+ setTimeout(()=>{if(turn===privacyVisit&&privacyOwner?.user.id===next.user.id)checkPrivacy(privacyOwner,preselection)},0)
+}
+
+function applySession(_event:string,next:Session|null){
   const ownerChanged=next?.user.id!==session?.user.id
   if(ownerChanged){
     calendarHighlights.clear();coachNextAssignment.clear();recentTraining=undefined;refreshLabTraining=undefined;linkedLabOwner=undefined;exploreSearch=undefined
@@ -1333,7 +1442,7 @@ client.auth.onAuthStateChange((_event, next) => {
       if(next?.user.id===session?.user.id){setNativeSession(session);authReady=true;if(session&&(resume||resumeLink))resumeAppLink();coachHandoff.resume();activityHandoff.resume()}
     })()
   }, 0)
-})
+}
 client.auth.getSession().catch(() => {
   storageUnavailable=true
   if(!session&&!guest)login()

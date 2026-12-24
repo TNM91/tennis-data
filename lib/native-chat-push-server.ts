@@ -1,4 +1,5 @@
 import 'server-only'
+import {eligibleRecipients} from './native-social-access'
 import {connect} from 'node:http2'
 import {createHash,createPublicKey,createPrivateKey,sign,type KeyObject} from 'node:crypto'
 import type {SupabaseClient} from '@supabase/supabase-js'
@@ -123,7 +124,11 @@ export async function loadNativeChatDevices(service:SupabaseClient,input:{conver
  const departed=new Set((removals.data || []).filter(row=>row.profile_id===row.removed_by_user_id).map(row=>row.profile_id))
  const accepted=new Set(links.data.filter(row=>(!input.parentConversationId||!row.archived_at&&row.team_name===input.scope.teamName&&row.league_name===input.scope.leagueName&&(row.flight||'')===input.scope.flight)&&buildTeamRoomScopeId({teamName:row.team_name,leagueName:row.league_name,flight:row.flight})===scopeId && (!removed.has(row.profile_user_id) || !input.parentConversationId&&!departed.has(row.profile_user_id)&&canManageTeamRoom(row.team_roles?.length?row.team_roles:[row.team_role]))).map(row=>row.profile_user_id))
  const members=(participants.data || []).filter(row=>candidates.includes(row.profile_id) && !row.muted && !roomMuted.has(row.profile_id) && accepted.has(row.profile_id)).map(row=>String(row.profile_id))
- const recipients=await chatNotificationRecipients(service,input.actorId,members)
+ const unblocked=await chatNotificationRecipients(service,input.actorId,members)
+ if(!unblocked.length)return []
+ const eligible=await eligibleRecipients(service,[input.actorId,...unblocked])
+ if(!eligible.has(input.actorId))return []
+ const recipients=unblocked.filter(id=>eligible.has(id))
  if(!recipients.length)return []
  const devices=await service.from('native_push_devices').select('installation_id,profile_id,device_token,updated_at').in('profile_id',recipients).eq('enabled',true).gt('expires_at',new Date().toISOString()).limit(100)
  if(devices.error)throw Error('devices')

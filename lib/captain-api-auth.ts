@@ -1,3 +1,4 @@
+import {requiresSocialAccess,restrictedSocialResponse,socialAccess} from './native-social-access'
 import {withAppleAccess} from './apple-effective-access'
 import 'server-only'
 
@@ -52,6 +53,7 @@ export async function getCaptainApiAuth(request: Request): Promise<CaptainApiAut
     }
   }
 
+  if(requiresSocialAccess(request)&&!await socialAccess(supabase))return {ok:false,response:restrictedSocialResponse()}
   const cachedRole = await readCachedServerAccountRole(userId)
   const { data: profile } = cachedRole === 'admin'
     ? { data: { role: 'admin' } }

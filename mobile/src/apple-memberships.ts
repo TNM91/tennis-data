@@ -5,7 +5,7 @@ import {accountLinksHtml,bindAccountLinks} from './account-actions'
 import {ApplePurchaseError,applePurchasePhaseText,applePurchaseFailureText,type ApplePurchasePhase} from './apple-purchase-progress'
 import {appleProductNotice} from './apple-product-catalog'
 const messages:Record<string,string>={owner_changed:'Sign in to the original account before continuing.',purchase_account_mismatch:'These purchases belong to another TenAceIQ account. Sign in to that account to restore them.',account_mismatch:'This Apple membership belongs to another TenAceIQ account.',existing_purchase:'Restore your Apple purchase, then manage your plan in Apple subscriptions.',existing_access:'Manage your current membership before starting another subscription.',purchase_sync_pending:'Your purchase is still syncing. Try Sync purchase shortly.',try_later:'Please wait before syncing again. Your Apple purchase is saved.',products_unavailable:'Apple memberships aren’t available for this account or storefront yet.'}
-export function mountAppleMemberships(host:HTMLElement,client:SupabaseClient,owner:string,isCurrent:()=>boolean,changed:()=>void,service:ApplePurchases=applePurchases(client)){
+export function mountAppleMemberships(host:HTMLElement,client:SupabaseClient,owner:string,isCurrent:()=>boolean,changed:()=>void,service:ApplePurchases=applePurchases(client),managementOnly=false){
  let disposed=false,busy=false,version=0,pendingApproval=false,needsSync=service.isBusy(),slowTimer:ReturnType<typeof setTimeout>|undefined
  const openOperationMessage='An Apple purchase or restore is still in progress. Finish or cancel any Apple confirmation, then use Sync purchase.'
  const current=()=>!disposed&&host.isConnected&&isCurrent()
@@ -34,7 +34,8 @@ export function mountAppleMemberships(host:HTMLElement,client:SupabaseClient,own
    if(!current()||visit!==version)return
    if(!context.enabled){content.innerHTML='<p>Apple memberships are coming soon. Your current tools remain available.</p>';status.textContent='';return}
    let offers='',productsError:unknown=null,products:Awaited<ReturnType<ApplePurchases['products']>>=[]
-   if(context.canPurchase){
+   if(managementOnly)offers='<p>You can manage or restore an existing membership. Your privacy limits still apply.</p>'
+   else if(context.canPurchase){
     try{products=await service.products(owner,context.environment)}catch(e){productsError=e}
     if(!current()||visit!==version)return
     if(service.isBusy())needsSync=true

@@ -1,10 +1,10 @@
 # Youth safety for player connections
 
-## Recommended launch policy
+## Local candidate and launch policy
 
 Keep individual practice available to teens. Reserve personal connections, private messaging, unmoderated groups and meeting arrangements for adults across Free and Pro. Use a separate, supervised school or team space for teen communication once supervision is working. A paid plan, roster spot, contact match, verified email or captain role cannot establish age.
 
-The current player chat service checks the account and email. The reporting patch below does **not** turn on an age screen, collect ages or verify guardians.
+The local app asks for an age range before email signup and checks returning accounts before opening personal features or acting on an incoming link. A private, account-bound record stores the range, decision time and review flag. No birth date is requested. A paid membership never overrides a restriction. These changes are local. Production and the version under Apple review still have their previous behavior.
 
 ### First question
 
@@ -16,16 +16,40 @@ The current player chat service checks the account and email. The reporting patc
 
 Use three equally prominent choices with no default. Allow cancel and use a separate Continue button. Ask before requesting a new account’s personal information. For existing members, protect inbound and outbound contact before asking at the next sign-in or social action. Keep reporting, blocking, leaving a chat, support and account deletion available even if the person declines.
 
-| State | Recommended access |
+| State | Access policy |
 | --- | --- |
 | Unknown, declined or conflicting signals | Restrict discovery, new contact, private chats, invitations, event sharing and location access until resolved. Never upgrade access on a failed check. |
 | Under 13 | For a general-audience launch, stop self-registration before collecting email, phone, contacts or location. For an existing account, restrict data use and route it to a trained privacy lead for prompt handling of existing information, including deletion or appropriate consent. |
-| 13–17 | Private drills and progress. Hold chat, contact matching, unsupervised groups and player meetups until a supervised path exists. No public roster, location, routine or contact information. |
+| 13–17 | Private solo drills with session-only progress and a family link. Hold chat, contact matching, unsupervised groups and player meetups until a supervised path exists. No public roster, location, routine or contact information. |
 | Adult, with the required assurance for the feature and region | Mutual connections and ordinary player tools. The other participant’s restrictions still apply. Adult status alone confers no access to a teen. |
 
 Self-declaration is a signal. Never label a self-declared user a verified adult. Evaluate platform age signals before enabling higher-risk actions. Store the minimum decision and its basis privately, avoid retaining birth dates or ID images, and prevent quick retries, reinstalls or profile edits from overriding restrictions. Provide a private correction process. Never show an age badge to other players.
 
 The [FTC’s COPPA FAQs, sections D and E](https://www.ftc.gov/business-guidance/resources/complying-coppa-frequently-asked-questions) explain neutral screening and how audience and knowledge affect obligations. Confirm the audience analysis separately for Schools and the general app. Have youth-privacy counsel review age assurance, consent, existing accounts, retention, incident reporting and launch regions before collecting ages. Evaluate [Apple’s age assurance options](https://developer.apple.com/support/age-assurance/) alongside the Android approach.
+
+## Schools family links
+
+1. Operations checks the school's authority and the designated official through an independent school channel. Record the authorization and season end in the restricted staff process. A Pro or coach account cannot self-provision. An authorized operator can use this parameterized statement after verification. Bind the confirmed official's account ID, school name and season end.
+
+   ```sql
+   insert into private.native_school_offices(official,school,valid_until)
+   select $1::uuid, $2, $3::timestamptz
+   where private.native_age_matches($1::uuid,'adult') and $3::timestamptz > now()
+   returning id;
+   ```
+
+2. The official checks the relationship against school records. In **Account settings → Schools · Family links**, they enter two existing verified account emails and attest to the check. The official, athlete and guardian must be separate accounts. Make sure the request goes to the right family before proceeding.
+3. The teen opens **Schools · Family links** from **Your practice**. They can decline or approve. Only after approval can the guardian see the request in their own account settings. The guardian can decline or confirm. Both parties see masked account hints. These are in-app requests. No text, email or push notification is sent.
+4. Pending links expire after seven days or at season end, whichever comes first. Any participant can end an active link. The link also stops working if an account loses eligibility, the school office is suspended or the season ends. For a staff departure or disputed relationship, suspend the office immediately and review the affected links before authorizing a new official.
+
+The family link records this relationship only. It grants no private messaging, team access, student records, score history, contact list, live location or access to the other account. The fictional Schools demo remains isolated. Operational verification of a relationship and legal consent for particular data uses are separate decisions.
+
+## Rollout checklist
+
+- Coordinate the app, API and database release. Rehearse migrations `20261224000500` through `20261224000900` on an isolated database with the actual roles, grants and policies. Use synthetic accounts. Verify both private account reads and denials through the deployed API, including notification dispatch and legacy calendars.
+- Prepare a compatible app upgrade and test the update path before enforcing the database rules. Old versions lack the age prompt. They cannot declare a range or complete new email registration under the new API. Existing accounts with no decision lose social access until they complete the check. Keep account access, purchase management, support and deletion available. Never mark existing members as adults by default.
+- Assign a privacy lead to review restricted accounts and handle incorrect selections, age transitions and appeals. Do not change a saved range through profile edits or automatic retries. Use independent verification, a documented decision and restricted administrative access. Reassess active links on any correction. A self-declaration cannot establish identity or prevent misrepresentation on a new account.
+- Test the protected path to report or block earlier player-chat activity without opening conversations. The list limits results to 60 historical incoming messages with sender and time. Support handles older reports. Confirm the monitoring and escalation process before rollout.
 
 ## Before enabling teen team chat
 

@@ -17,7 +17,7 @@ const messages:Record<string,string>={
  google_products_unavailable:'Google Play couldn’t load Pro. Check your connection and retry.',
  try_later:'Please wait before restoring again. Google Play keeps your purchase saved.',
 }
-export function mountGoogleMemberships(host:HTMLElement,client:SupabaseClient,owner:string,isCurrent:()=>boolean,changed:()=>void,service:GoogleMembershipService=googleMembershipService(client)){
+export function mountGoogleMemberships(host:HTMLElement,client:SupabaseClient,owner:string,isCurrent:()=>boolean,changed:()=>void,service:GoogleMembershipService=googleMembershipService(client),managementOnly=false){
  let disposed=false,busy=false,loading=false,version=0,pendingApproval=false,needsSync=false,needsReload=false,accessChanged=false,slow:ReturnType<typeof setTimeout>|undefined
  const current=()=>!disposed&&isCurrent()&&host.isConnected
  host.hidden=false;host.classList.add('google-membership-panel');host.setAttribute('aria-label','Pro membership')
@@ -61,7 +61,8 @@ export function mountGoogleMemberships(host:HTMLElement,client:SupabaseClient,ow
     content.innerHTML='<p>Google Play memberships aren’t available for this account yet. Your current tools remain available.</p><button type="button" class="secondary" data-google-retry>Check availability</button>'+recovery();status.textContent=message;bind();return
    }
    let offer='',priceError:unknown
-   if(context.active){pendingApproval=false;needsSync=false;offer='<p class="google-pro-active">Pro is active</p><p>Captain and Coach tools are available.</p>'}
+   if(managementOnly)offer='<p>You can manage or restore an existing membership. Your privacy limits still apply.</p>'
+   else if(context.active){pendingApproval=false;needsSync=false;offer='<p class="google-pro-active">Pro is active</p><p>Captain and Coach tools are available.</p>'}
    else if(context.otherAccess)offer='<p>Your current membership already includes paid tools. Manage it before starting another subscription.</p>'
    else if(context.manageRequired)offer='<p>Review or restore your Google Play purchase to check your access.</p>'
    else if(pendingApproval||needsSync)offer='<p>Restore your existing purchase before starting another subscription.</p>'

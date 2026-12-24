@@ -22,6 +22,14 @@ test.beforeEach(async({page})=>{
 type Fixture={calls:{products:number;purchase:number;reconcile:number;manage:number;operations:string[]};approve:()=>void;finish:()=>void;close:()=>void;open:()=>void;switchOwner:()=>void}
 const fixture=()=>((window as unknown as {googleMembershipFixture:Fixture}).googleMembershipFixture)
 
+test('Restricted membership allows Google Play recovery without offering a plan',async({page})=>{
+ await page.goto(origin+prefix+'?restricted=1')
+ await expect(page.getByText(/Your privacy limits still apply/)).toBeVisible()
+ await expect(page.locator('[data-google-buy]')).toHaveCount(0)
+ await expect(page.locator('[data-google-manage]')).toBeEnabled()
+ await expect(page.locator('[data-google-restore]')).toBeEnabled()
+ expect((await page.evaluate(fixture)).calls.products).toBe(0)
+})
 for(const width of [320,390])test(`Pro offers one verified plan and stays aligned at ${width}px`,async({page},info)=>{
  await page.setViewportSize({width,height:844});await page.goto(origin+prefix)
  const buy=page.getByRole('button',{name:'Get Pro · $4.99/month',exact:true});await expect(buy).toBeVisible();await expect(buy).toBeEnabled()

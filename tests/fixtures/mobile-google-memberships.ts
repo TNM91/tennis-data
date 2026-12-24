@@ -36,7 +36,7 @@ const controller=createGooglePlayPurchases(client,fulfillment,{store,platform:'a
 const service=createGoogleMembershipService(client,{controller,fulfillment,app:{addListener:async()=>({remove:async()=>{}})} as never});service.setOwner(owner)
 const dialog=document.querySelector<HTMLDialogElement>('dialog')!,host=document.querySelector<HTMLElement>('#membership')!
 let panel:ReturnType<typeof mountGoogleMemberships>|undefined
-function open(){panel=mountGoogleMemberships(host,client,owner,()=>currentOwner===owner,()=>{calls.accessChanged++},service);dialog.showModal()}
+function open(){panel=mountGoogleMemberships(host,client,owner,()=>currentOwner===owner,()=>{calls.accessChanged++},service,new URL(location.href).searchParams.has("restricted"));dialog.showModal()}
 function close(){panel?.dispose();dialog.close()}
 document.querySelector<HTMLButtonElement>('[data-close]')!.onclick=close
 Object.assign(window,{googleMembershipFixture:{calls,approve(){transactions=transactions.map(tx=>({...tx,state:'purchased'}));nativeChanged?.()},finish(){releaseCheckout?.()},close,open,switchOwner(){currentOwner=other;service.setOwner(other)}}})

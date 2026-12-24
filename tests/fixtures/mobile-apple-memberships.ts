@@ -23,7 +23,7 @@ const host=document.querySelector<HTMLElement>('#membership')!,main=document.que
 main.insertAdjacentHTML('afterbegin','<button type="button" data-fixture-close>Close account settings</button><button type="button" data-fixture-reopen hidden>Reopen account settings</button>')
 const close=main.querySelector<HTMLButtonElement>('[data-fixture-close]')!,reopen=main.querySelector<HTMLButtonElement>('[data-fixture-reopen]')!
 let visit=0
-const mount=()=>{const version=++visit;return mountAppleMemberships(host,client,owner,()=>state.active&&version===visit,()=>{},service)}
+const mount=()=>{const version=++visit;return mountAppleMemberships(host,client,owner,()=>state.active&&version===visit,()=>{},service,new URL(location.href).searchParams.has("restricted"))}
 let panel=mount()
 close.onclick=()=>{state.active=false;panel.dispose();host.hidden=true;close.hidden=true;reopen.hidden=false}
 reopen.onclick=()=>{state.active=true;host.hidden=false;close.hidden=false;reopen.hidden=true;panel=mount()}

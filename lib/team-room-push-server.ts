@@ -2,6 +2,7 @@ import 'server-only'
 
 import type { SupabaseClient } from '@supabase/supabase-js'
 import webpush from 'web-push'
+import { eligibleRecipients } from './native-social-access'
 
 type TeamRoomPushPayload = {
   title: string
@@ -12,6 +13,7 @@ type TeamRoomPushPayload = {
 
 type PushSubscriptionRow = {
   id: string
+  profile_id: string
   endpoint: string
   p256dh: string
   auth_key: string
@@ -29,15 +31,19 @@ export async function sendTeamRoomPush(
 
   const { data } = await service
     .from('team_room_push_subscriptions')
-    .select('id,endpoint,p256dh,auth_key')
+    .select('id,profile_id,endpoint,p256dh,auth_key')
     .in('profile_id', recipients)
 
   const subscriptions = (data ?? []) as PushSubscriptionRow[]
   if (!subscriptions.length) return { sent: 0, removed: 0 }
+  // A browser may have subscribed long before the member's current age decision.
+  const owners = subscriptions.map(row => row.profile_id).filter(id => recipients.includes(id))
+  const allowed = await eligibleRecipients(service, owners).catch(() => new Set<string>())
 
   const expiredIds: string[] = []
   let sent = 0
   await Promise.all(subscriptions.map(async (subscription) => {
+    if (!allowed.has(subscription.profile_id)) return
     try {
       await webpush.sendNotification({
         endpoint: subscription.endpoint,

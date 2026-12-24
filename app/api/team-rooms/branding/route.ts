@@ -1,3 +1,4 @@
+import {restrictedSocialResponse,socialAccess} from '@/lib/native-social-access'
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import { supabaseKey, supabaseUrl } from '@/lib/supabase'
 import {
@@ -107,8 +108,10 @@ async function getTeamBrandingAuth(request: Request) {
   if (!token) return { ok: false as const, response: Response.json({ ok: false, message: 'Sign in to update the team logo.' }, { status: 401 }) }
   const authClient = createClient(supabaseUrl, supabaseKey, {
     auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+    global: { headers: { Authorization: `Bearer ${token}` } },
   })
   const { data, error } = await authClient.auth.getUser(token)
+  if(!error&&data.user&&!await socialAccess(authClient))return {ok:false as const,response:restrictedSocialResponse()}
   if (error || !data.user) return { ok: false as const, response: Response.json({ ok: false, message: 'Sign in to update the team logo.' }, { status: 401 }) }
   const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim()
   if (!serviceKey) return { ok: false as const, response: Response.json({ ok: false, message: 'Team branding is not configured yet.' }, { status: 503 }) }

@@ -1,0 +1,178 @@
+import {CapacitorHttp} from '@capacitor/core'
+import type {Session,SupabaseClient} from '@supabase/supabase-js'
+import {familyState,safetyItems,type SafetyRequest,type FamilyChange,type FamilyState,type AgeChoice} from '../../lib/family-contract'
+import {html} from './html'
+import {nativeActionIcon} from './native-action-icons'
+import {accountLinksHtml,bindAccountLinks} from './account-actions'
+import {LEVEL_UP_CARDS} from '../../lib/level-up/level-up-cards'
+
+async function familyRequest(session:Session,change?:FamilyChange|SafetyRequest){
+ const options={url:'https://www.tenaceiq.com/api/mobile/family',headers:{Authorization:'Bearer '+session.access_token,'Content-Type':'application/json'},
+  responseType:'json' as const,disableRedirects:true,connectTimeout:12000,readTimeout:12000}
+ const response=change?await CapacitorHttp.post({...options,data:change}):await CapacitorHttp.get(options)
+ if(response.status!==200||response.data?.ok!==true||response.data.owner!==session.user.id)throw Error('Unable to verify access')
+ return response.data
+}
+export async function readFamily(session:Session,change?:FamilyChange):Promise<FamilyState>{
+ return familyState(await familyRequest(session,change))
+}
+
+function focus(host:HTMLElement){
+ const title=host.querySelector<HTMLElement>('h1,h2')
+ title?.focus({preventScroll:true})
+ if(!host.closest('dialog'))window.scrollTo(0,0)
+}
+
+function familyTitle(kicker:string,title:string,copy:string){
+ return `<header class="family-title"><div><small>${kicker}</small><h1 tabindex="-1">${title}</h1></div><span aria-hidden="true">${nativeActionIcon('members')}</span><p>${copy}</p></header>`
+}
+export function ageScreen(host:HTMLElement,choose:(band:AgeChoice)=>void,cancel:()=>void,existing=false){
+ host.innerHTML=`<div class="family-home">${familyTitle('Your privacy','What’s your age range?','We use this to set your privacy and communication options. Your answer stays private.')}
+ <form><fieldset><legend class="sr-only">Age range</legend>
+ ${([['under13','Under 13'],['teen','13–17'],['adult','18 or older']] as const).map(([value,label])=>
+  `<label class="age-choice"><input type="radio" name="band" value="${value}" required>${label}</label>`).join('')}
+ </fieldset><p>${existing?'Check your choice before continuing. Contact support to correct it later.':'We don’t need your birthday.'}</p>
+ <button disabled type="submit">Continue</button><button type="button" class="secondary" data-cancel>${existing?'Decide later':'Back'}</button></form>${accountLinksHtml}</div>`
+ const form=host.querySelector('form')!
+ form.onchange=()=>{form.querySelector('button')!.disabled=!form.checkValidity()}
+ form.onsubmit=e=>{
+  e.preventDefault()
+  if(!form.checkValidity())return
+  form.querySelector('button')!.disabled=true
+  choose(new FormData(form).get('band') as AgeChoice)
+ }
+ form.querySelector<HTMLButtonElement>('[data-cancel]')!.onclick=cancel
+ bindAccountLinks(host)
+ focus(host)
+}
+
+export function openFamily(client:SupabaseClient,owner:string,current:()=>boolean,trigger:HTMLElement){
+ const dialog=document.createElement('dialog')
+ dialog.className='family-sheet'
+ dialog.setAttribute('aria-label','Schools family links')
+ document.body.append(dialog)
+ dialog.showModal()
+ let turn=0
+ const valid=()=>current()&&dialog.open
+ const close=()=>{dialog.close();dialog.remove();if(current()&&trigger.isConnected)trigger.focus()}
+ dialog.oncancel=event=>{event.preventDefault();close()}
+ const footer='<button type="button" class="secondary" data-close>Done</button>'
+ let busy=false
+ async function load(change?:FamilyChange){
+  if(!valid()||busy)return
+  const visit=++turn
+  busy=true
+  dialog.innerHTML='<div class="family-home"><p role="status">Checking family links…</p></div>'
+  try{
+   const session=(await client.auth.getSession()).data.session
+   if(!valid()||!session||session.user.id!==owner)throw Error()
+   const state=await readFamily(session,change)
+   if(!valid()||visit!==turn)return
+   const cards=state.links.map(link=>{
+    const active=link.status==='linked',canApprove=link.status===link.role
+    const caption=active?'Linked':canApprove?'Your approval':link.status==='athlete'?'Waiting for athlete':'Waiting for guardian'
+    const when=new Date(link.expires).toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'})
+    return `<article class="family-link" data-id="${link.id}"><small>${caption}</small><h2>${html(link.school)}</h2>
+     <p>Athlete · ${html(link.athlete)}<br>Guardian · ${html(link.guardian)}</p>
+     <p>${active?'Linked through':'Respond by'} ${html(when)}</p>
+     ${canApprove?`<p>${link.role==='guardian'?'Confirm you’re this athlete’s parent or legal guardian.':'Confirm this is your parent or legal guardian.'} If you’re unsure, ask your school before approving.</p>
+       <button type="button" data-approve>${link.role==='guardian'?'Confirm guardianship':'Approve guardian'}</button>`:''}
+     <button type="button" class="secondary" data-end>${active?'Unlink accounts':canApprove?'Decline':'Cancel request'}</button></article>`
+   }).join('')
+   const request=state.offices.length?`<form><h2>Link a family</h2><label>School<select name="office">${state.offices.map(o=>`<option value="${o.id}">${html(o.school)}</option>`).join('')}</select></label>
+    <label>Athlete account<input name="athlete" autocomplete="off" type="email" maxlength="320" required></label>
+    <label>Guardian account<input name="guardian" autocomplete="off" type="email" maxlength="320" required></label>
+    <label class="age-choice"><input type="checkbox" required>I checked this relationship against school records.</label>
+    <button type="submit">Request approvals</button></form>`:''
+   dialog.innerHTML=`<div class="family-home">${familyTitle('Schools · Preview','Family links','The school confirms each family. The athlete approves first, then the guardian. This link shares no private chats, scores or locations.')}
+    ${change?'<p role="status">Family settings updated.</p>':''}
+    ${cards||'<p>No family links yet. Ask your school office to match the two TenAceIQ accounts.</p>'}
+    ${request}<button type="button" class="secondary" data-refresh>Refresh links</button>${footer}</div>`
+   dialog.querySelectorAll<HTMLElement>('[data-id]').forEach(card=>{
+    const id=card.dataset.id!
+    const approve=card.querySelector<HTMLButtonElement>('[data-approve]')
+    if(approve)approve.onclick=()=>void load({action:'approve',id})
+    card.querySelector<HTMLButtonElement>('[data-end]')!.onclick=()=>{
+     if(confirm('End this family link or request? Your school will need to start a new request to reconnect.'))void load({action:'end',id})
+    }
+   })
+   const form=dialog.querySelector('form')
+   if(form)form.onsubmit=e=>{
+    e.preventDefault()
+    const fields=new FormData(form)
+    void load({action:'request',office:String(fields.get('office')),athlete:String(fields.get('athlete')),guardian:String(fields.get('guardian')),checked:true})
+   }
+  }catch{
+   if(!valid()||visit!==turn)return
+   dialog.innerHTML=`<div class="family-home"><h2 tabindex="-1">Check family links</h2><p role="alert">We couldn’t confirm that request. Check your connection and refresh. If the link is missing, check with your school office.</p><button data-refresh>Refresh links</button>${footer}</div>`
+  }finally{busy=false}
+  dialog.querySelector<HTMLButtonElement>('[data-close]')!.onclick=close
+  dialog.querySelector<HTMLButtonElement>('[data-refresh]')!.onclick=()=>void load()
+  dialog.scrollTop=0
+  focus(dialog)
+ }
+ void load()
+ const refresh=()=>{if(valid()&&document.visibilityState==='visible')void load()}
+ document.addEventListener('visibilitychange',refresh)
+ dialog.onclose=()=>document.removeEventListener('visibilitychange',refresh)
+ return close
+}
+
+export function privateHome(host:HTMLElement,band:FamilyState['band']|'offline',account:()=>void,retry:()=>void,signOut:()=>void,family:()=>void,identity:()=>Session|null){
+ const teen=band==='teen',unknown=band==='unknown'||band==='offline'
+ const title=teen?'Your practice':band==='offline'?'Check your connection':band==='unknown'?'Your privacy':'Account help'
+ const intro=teen?'Solo drills and progress stay private. Personal chats, invitations and meetups are off.':
+  band==='offline'?'We couldn’t check your privacy settings. Try again when you’re connected.':
+  band==='unknown'?'Choose your age range to set up your tennis tools. Communication stays off until then.':
+  'This account is restricted. Contact support for help with your information or an incorrect age range.'
+ const drills=LEVEL_UP_CARDS.filter(c=>c.category==='solo-drill'&&!c.equipment.includes('partner')).slice(0,5)
+ host.innerHTML=`<div class="family-home">${familyTitle('TenAceIQ · Private',title,intro)}
+ ${unknown?'<button data-retry>'+ (band==='offline'?'Try again':'Choose age range')+'</button>':''}
+ ${teen?`<button type="button" data-family>Schools · Family links</button>
+ <section><h2>Solo drills</h2><p role="status" data-progress></p>${drills.map(d=>`<details><summary>${html(d.title)} · ${d.durationMinutes} min</summary>
+ <p>${html(d.tennisGoal)}</p><ol>${d.routine.map(step=>'<li>'+html(step)+'</li>').join('')}</ol>
+ ${d.safetyNote?'<p>'+html(d.safetyNote)+'</p>':''}<label class="age-choice"><input type="checkbox">Completed this session</label></details>`).join('')}</section>`:''}
+ <div data-earlier><button class="secondary" data-safety>Report or block a past message</button></div>
+ <button class="secondary" data-settings>Account &amp; deletion</button>
+ <button class="secondary" data-logout>Log out</button>${accountLinksHtml}</div>`
+ const bind=(key:string,handler:()=>void)=>{const btn=host.querySelector<HTMLButtonElement>('[data-'+key+']');if(btn)btn.onclick=handler}
+ bind('family',family);bind('retry',retry);bind('settings',account);bind('logout',signOut)
+ const prior=host.querySelector<HTMLElement>('[data-earlier]')!
+ async function history(intent:SafetyRequest['intent']='read',id?:string){
+  const session=identity()
+  if(!session||!prior.isConnected)return
+  prior.innerHTML='<p role="status">Checking earlier chats…</p>'
+  try{
+   if(intent!=='read'){
+    await familyRequest(session,{action:'safety',intent,id})
+    if(!prior.isConnected||!identity())return
+   }
+   const items=safetyItems((await familyRequest(session,{action:'safety',intent:'read'})).items)
+   if(!prior.isConnected||!identity())return
+   const status=intent==='read'?'':intent==='leave'?'Group left.':intent==='block'?'Player blocked.':intent==='report'?'Report sent.':'Report sent and player blocked.'
+   prior.innerHTML=`<section><h2 tabindex="-1">Earlier chats</h2><p role="status">${status}</p>
+   <p>${items.length?'Choose a sender and time. A safety report sends that message privately to TenAceIQ.':'No earlier messages available.'} Contact support for older messages. If you’re in danger, call local emergency services.</p>
+   ${items.map(item=>`<details data-id="${item.id}"><summary>${html(item.name)} · ${html(new Date(item.when).toLocaleString())}</summary>
+    ${item.reported?'<p>Reported</p>':'<button data-action="report">Report youth safety concern</button>'}
+    ${!item.reported&&!item.blocked?'<button data-action="report_block">Report and block</button>':''}
+    ${item.blocked?'<p>Blocked</p>':'<button class="secondary" data-action="block">Block player</button>'}
+    ${item.canLeave?'<button class="secondary" data-action="leave">Leave this group</button>':''}</details>`).join('')}</section>`
+   prior.querySelectorAll<HTMLButtonElement>('[data-action]').forEach(b=>b.onclick=()=>{
+    if(b.dataset.action==='leave'&&!confirm('Leave the group? You’ll lose access to its earlier messages.'))return
+    void history(b.dataset.action as SafetyRequest['intent'],b.closest('details')!.dataset.id)
+   })
+   prior.querySelector('h2')!.focus()
+  }catch{
+   prior.innerHTML='<p role="alert">Couldn’t confirm earlier chat activity.</p><button type="button" class="secondary">Check earlier chats</button>'
+   prior.querySelector('button')!.onclick=()=>void history()
+  }
+ }
+ bind('safety',()=>void history())
+ if(teen){
+  const count=()=>{host.querySelector('[data-progress]')!.textContent=host.querySelectorAll('input:checked').length+' of '+drills.length+' complete this session'}
+  host.querySelectorAll('input').forEach(el=>el.onchange=count)
+  count()
+ }
+ bindAccountLinks(host)
+ focus(host)
+}

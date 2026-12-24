@@ -35,6 +35,15 @@ test.beforeEach(async({page})=>{
   return route.fulfill({contentType:'text/html',body:'<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="./style.css"></head><body'+(url.searchParams.get('mode')?.startsWith('account-')?' data-screen="lab"':'')+'><main><p>QA fixture · no account or live purchase</p><section id="membership" class="apple-membership-panel"></section></main><script type="module" src="./'+(url.searchParams.get('mode')?.startsWith('account-')?'account.js':url.searchParams.get('mode')?.startsWith('pro')?'pro.js':'app.js')+'"></script></body></html>'})
  })
 })
+test('Restricted membership allows Apple recovery without offering a plan',async({page})=>{
+ await page.goto(origin+prefix+'?mode=pro&restricted=1')
+ await expect(page.getByText(/Your privacy limits still apply/)).toBeVisible()
+ await expect(page.locator('[data-apple-buy]')).toHaveCount(0)
+ await page.getByText('Restore or manage purchases',{exact:true}).click()
+ await expect(page.locator('[data-apple-manage]')).toBeEnabled()
+ await expect(page.locator('[data-apple-restore]')).toBeEnabled()
+ expect(await page.evaluate(()=>Reflect.get(window,'membershipFixture').productCalls)).toBe(0)
+})
 for(const environment of ['Sandbox','Production'] as const)test(`the first-party app offers a single Pro subscription with Captain and Coach tools in ${environment}`,async({page})=>{
  await page.setViewportSize({width:320,height:720})
  await page.goto(origin+prefix+'?mode='+(environment==='Production'?'pro-production':'pro'))

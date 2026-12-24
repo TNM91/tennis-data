@@ -1,4 +1,5 @@
 import {medalReceipts} from './coach-medals'
+import {openFamily} from './family-access'
 import {challengeStore} from './weekly-challenge'
 import {clearMonthlyGoal} from './monthly-goal'
 import {clearPracticeAwards} from './practice-awards'
@@ -18,7 +19,7 @@ import {showEmailAuth} from './email-auth'
 import {loadBillingPortal,readAccountSettings,type AccountSettings} from './account-settings-data'
 import {mountOpeningScreenSettings} from './opening-screen-settings'
 import {openingPreferences} from './opening-screen'
-export function openAccountSettings(client:SupabaseClient,owner:string,current:()=>boolean,logOut:()=>Promise<void>,opener?:HTMLElement,openTrophies?:()=>void,clearScoreDrafts?:()=>Promise<void>,mountNotifications?:(host:HTMLElement)=>{dispose:()=>void}){
+export function openAccountSettings(client:SupabaseClient,owner:string,current:()=>boolean,logOut:()=>Promise<void>,opener?:HTMLElement,openTrophies?:()=>void,clearScoreDrafts?:()=>Promise<void>,mountNotifications?:(host:HTMLElement)=>{dispose:()=>void},managementOnly=false){
  const previous=opener??(document.activeElement instanceof HTMLElement?document.activeElement:null),dialog=document.createElement('dialog'),host=document.createElement('div'),close=document.createElement('button')
  host.className='account-settings-body';dialog.className='account-settings-dialog';dialog.setAttribute('aria-label','Account settings');close.type='button';close.className='secondary account-dialog-close';close.textContent='Done';close.setAttribute('aria-label','Close account settings');const toolbar=document.createElement('div'),logout=document.createElement('button'),logoutError=document.createElement('p');toolbar.className='account-settings-toolbar';logout.type='button';logout.className='secondary';logout.textContent='Log out';logout.dataset.accountLogout='';logoutError.setAttribute('role','alert');logoutError.dataset.accountLogoutError='';toolbar.append(close,logout);dialog.append(toolbar,logoutError,host)
  const sectionPrefix='account-'+crypto.randomUUID()
@@ -28,12 +29,13 @@ export function openAccountSettings(client:SupabaseClient,owner:string,current:(
  let lockPanel:ReturnType<typeof mountBiometricSettings>|null=null
  let openingPanel:ReturnType<typeof mountOpeningScreenSettings>|null=null
  let notificationsPanel:{dispose:()=>void}|null=null
+ let closeFamily:(()=>void)|undefined
  const valid=()=>!disposed&&current()&&dialog.isConnected
  const clearDeviceData=()=>Promise.allSettled([forgetBiometricSignIn(owner),clearCoachDeviceData(owner),openingPreferences(owner).clear(),clearScoreDrafts?.(),
   ...(firstPartyBuild?[clearTournamentDraft(owner),clearStarterTiq(owner),clearPracticeAwards(owner),challengeStore(owner).clear(),clearMonthlyGoal(owner),medalReceipts(owner).clear()]:[])])
  const signOut=async()=>{if(!valid()||signingOut)return;signingOut=true;logout.disabled=true;logout.textContent='Logging out…';logoutError.textContent='';host.inert=true;host.setAttribute('aria-busy','true');try{await logOut();dispose()}catch{if(valid()){logoutError.textContent='Couldn’t log out. Check your connection and try again.';logoutError.focus({preventScroll:true})}}finally{if(valid()){signingOut=false;logout.disabled=false;logout.textContent='Log out';host.inert=false;host.removeAttribute('aria-busy')}}}
  logoutError.tabIndex=-1;logout.onclick=()=>{void signOut()}
- const clearChild=()=>{child?.dispose();child=null;accessPanel?.dispose();accessPanel=null;applePanel?.dispose();applePanel=null;lockPanel?.dispose();lockPanel=null;openingPanel?.dispose();openingPanel=null;notificationsPanel?.dispose();notificationsPanel=null}
+ const clearChild=()=>{closeFamily?.();closeFamily=undefined;child?.dispose();child=null;accessPanel?.dispose();accessPanel=null;applePanel?.dispose();applePanel=null;lockPanel?.dispose();lockPanel=null;openingPanel?.dispose();openingPanel=null;notificationsPanel?.dispose();notificationsPanel=null}
  const dispose=()=>{if(disposed)return;disposed=true;request++;clearChild();dialog.remove();if(current()&&previous?.isConnected)previous.focus({preventScroll:true})}
  const back=()=>{if(disposed)return false;if(signingOut){dispose();return true}if(pane!=='settings'){void load();return true}dispose();return true}
  close.onclick=dispose;dialog.oncancel=e=>{e.preventDefault();back()};document.body.append(dialog);dialog.showModal()
@@ -41,7 +43,15 @@ export function openAccountSettings(client:SupabaseClient,owner:string,current:(
   if(!valid()||!data)return;clearChild();request++;pane='settings'
   const pending=data.request
   host.innerHTML=`<header class="account-overview"><h1 tabindex="-1">Your account</h1><p class="account-email">${html(data.email)}</p></header><nav class="account-section-links" aria-label="Account sections"></nav><section class="account-access-panel" data-account-access data-account-section="tools" aria-label="Your tennis tools"></section><section class="apple-membership-panel" data-apple-membership data-account-section="membership" aria-label="Apple membership"></section><section class="account-controls" data-account-section="controls" aria-label="Account controls"><h2>Account controls</h2><div class="account-action-list"><button type="button" class="secondary" data-password><span>Reset password</span>${nativeActionIcon('down')}</button><button type="button" class="secondary" data-billing><span>Manage existing web billing</span>${nativeActionIcon('down')}</button><button type="button" class="secondary" data-delete><span>${pending?'Deletion request status':'Delete account'}</span>${nativeActionIcon('down')}</button></div><p role="alert" data-account-error></p>${pending?requestHtml(pending):''}</section>${accountLinksHtml}`
-  accessPanel=mountAccountAccess(host.querySelector<HTMLElement>('[data-account-access]')!,client,owner,()=>valid()&&pane==='settings')
+  const tools=host.querySelector<HTMLElement>('[data-account-access]')!
+  if(managementOnly)tools.remove()
+  else accessPanel=mountAccountAccess(tools,client,owner,()=>valid()&&pane==='settings')
+  if(!pending&&openTrophies){
+   const family=document.createElement('button')
+   family.type='button';family.className='secondary family-entry';family.textContent='Schools · Family links'
+   family.onclick=()=>{if(valid())closeFamily=openFamily(client,owner,valid,family)}
+   host.querySelector('.account-overview')!.append(family)
+  }
   if(openTrophies&&!pending){
    const trophyButton=document.createElement('button')
    trophyButton.type='button';trophyButton.className='secondary';trophyButton.textContent='Open Trophy Case'
@@ -50,14 +60,16 @@ export function openAccountSettings(client:SupabaseClient,owner:string,current:(
   }
   const membershipHost=host.querySelector<HTMLElement>('[data-apple-membership]')!
   membershipHost.setAttribute('aria-label',storeMembershipLabel)
-  applePanel=mountStoreMemberships(membershipHost,client,owner,()=>valid()&&pane==='settings',()=>accessPanel?.refresh())
+  applePanel=mountStoreMemberships(membershipHost,client,owner,()=>valid()&&pane==='settings',()=>accessPanel?.refresh(),undefined,managementOnly)
   if(!pending){
    if(mountNotifications){
     const notifications=document.createElement('section'),controls=document.createElement('div');notifications.className='account-access-panel';notifications.setAttribute('aria-label','Notifications');notifications.dataset.accountSection='notifications';notifications.append(controls)
     host.querySelector('[data-account-section=membership]')!.before(notifications);notificationsPanel=mountNotifications(controls)
    }
-   const openingHost=document.createElement('section');openingHost.className='account-access-panel opening-screen-settings';openingHost.setAttribute('aria-label','Opening screen');openingHost.dataset.accountSection='opening';host.querySelector('[data-account-section=controls]')!.before(openingHost)
-   openingPanel=mountOpeningScreenSettings(openingHost,owner,()=>valid()&&pane==='settings')
+   if(!managementOnly){
+    const openingHost=document.createElement('section');openingHost.className='account-access-panel opening-screen-settings';openingHost.setAttribute('aria-label','Opening screen');openingHost.dataset.accountSection='opening';host.querySelector('[data-account-section=controls]')!.before(openingHost)
+    openingPanel=mountOpeningScreenSettings(openingHost,owner,()=>valid()&&pane==='settings')
+   }
    const lockHost=document.createElement('section');lockHost.className='account-access-panel';lockHost.setAttribute('aria-label','Face ID sign-in');lockHost.dataset.accountSection='signin';host.querySelector('[data-account-section=controls]')!.before(lockHost)
    lockPanel=mountBiometricSettings(lockHost,client,owner,()=>valid()&&pane==='settings')
   }else{void clearDeviceData()}

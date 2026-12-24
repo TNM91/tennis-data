@@ -1,4 +1,5 @@
 import {getSignedInPlayerApiAuth} from '@/lib/player-api-auth'
+import {eligibleRecipients} from '@/lib/native-social-access'
 import {getCaptainAvailabilityServiceClient} from '@/lib/captain-availability-request-server'
 import {readAccountJson} from '@/lib/mobile-account-auth'
 import {loadPlayerPractices} from '@/lib/native-player-practices'
@@ -39,7 +40,9 @@ export async function GET(request:Request){
  if(query.size!==1||query.getAll('ticket').length!==1)return unavailable(404)
  try{
   const grant=openPracticeCalendarTicket(query.get('ticket')||'',secret());if(!grant)return unavailable(404)
-  const result=await loadPlayerPractices(getCaptainAvailabilityServiceClient(),grant.owner,grant.scope,grant.eventId)
+  const service=getCaptainAvailabilityServiceClient()
+  if(!(await eligibleRecipients(service,[grant.owner])).has(grant.owner))return unavailable(404)
+  const result=await loadPlayerPractices(service,grant.owner,grant.scope,grant.eventId)
   if(!result.ok)return unavailable(result.status)
   const p=result.practices.find(p=>p.id===grant.eventId)
   if(!p)return unavailable(404)

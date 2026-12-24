@@ -1,0 +1,52 @@
+import type {SupabaseClient} from '@supabase/supabase-js'
+import {afterEach,expect,it,vi} from 'vitest'
+import {familyChange,familyState} from '../family-contract'
+import {eligibleRecipients,requiresSocialAccess,socialAccess} from '../native-social-access'
+import {GET,POST} from '../../app/api/mobile/family/route'
+
+const api=vi.hoisted(()=>({rpc:vi.fn(),actor:vi.fn()}))
+vi.mock('../mobile-account-auth',async actual=>({...await actual<object>(),verifiedAccount:api.actor,accountClient:()=>({rpc:api.rpc})}))
+const id='11111111-1111-4111-8111-111111111111'
+const endpoint='https://www.tenaceiq.com/api/mobile/family'
+const post=(body:unknown)=>POST(new Request(endpoint,{method:'POST',body:JSON.stringify(body),headers:{'Content-Type':'application/json'}}))
+afterEach(()=>{vi.unstubAllEnvs();vi.clearAllMocks()})
+it('requires verified ownership, refuses injected roles and never accepts guardian approval by email',async()=>{
+ vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY','synthetic-key')
+ api.actor.mockResolvedValue(null)
+ expect((await GET(new Request(endpoint))).status).toBe(401)
+ api.actor.mockResolvedValue({user:{id}})
+ for(const row of [{action:'declare',band:'18+'},{action:'declare',band:'adult',owner:id},{action:'approve',id,role:'guardian'},
+    {action:'approve',guardian:'g@example.test'},{action:'request',office:id,athlete:'a@example.test',guardian:'g@example.test',checked:false}])
+   expect((await post(row)).status).toBe(400)
+ expect(api.rpc).not.toHaveBeenCalled()
+ const response={code:'ok',band:'teen',links:[],offices:[]}
+ api.rpc.mockReturnValue({retry:async()=>({data:response})})
+ const result=await post({action:'declare',band:'teen'})
+ expect(result.status).toBe(200)
+ expect(result.headers.get('Cache-Control')).toContain('no-store')
+ expect(api.rpc).toHaveBeenCalledWith('native_family_access',{p_owner:id,p_action:'declare',p_input:{band:'teen'}})
+ expect(await result.json()).toEqual({ok:true,owner:id,band:'teen',links:[],offices:[]})
+ api.rpc.mockReturnValue({retry:async()=>({data:{code:'unavailable'}})})
+ expect((await post({action:'approve',id})).status).toBe(403)
+ api.rpc.mockReturnValue({retry:async()=>({error:{message:'private service error'}})})
+ expect((await GET(new Request(endpoint))).status).toBe(503)
+})
+it('validates family response roles and supports exact verified addresses only',()=>{
+ expect(familyChange({action:'request',office:id,athlete:'a@example.test',guardian:' A@example.test ',checked:true})).toBeNull()
+ expect(familyChange({action:'request',office:id,athlete:'a@example.test',guardian:' G@example.test ',checked:true})).toMatchObject({guardian:'g@example.test'})
+ expect(()=>familyState({band:'teen',links:[],offices:[{id,school:'North Ridge'}]})).toThrow()
+ expect(()=>familyState({band:'unknown',offices:[],links:[{id,school:'North Ridge',role:'guardian',status:'guardian',athlete:'A',guardian:'G',expires:new Date().toISOString()}]})).toThrow()
+})
+it('requires adult status on all communication routes, even on older clients, but preserves account help',async()=>{
+ const check=(path:string)=>requiresSocialAccess(new Request('https://www.tenaceiq.com/api/'+path))
+ for(const path of ['mobile/coach/messages','mobile/practices','mobile/first-party/calendar','mobile/first-party/team-rooms','mobile/first-party/player-chats?invite=x','mobile/first-party/player-chats/branding','mobile/first-party/team-invites','mobile/captain','team-rooms'])expect(check(path)).toBe(true)
+ for(const path of ['mobile/account','mobile/email','mobile/family','mobile/apple-purchases'])expect(check(path)).toBe(false)
+ for(const path of ['player/calendar-items','player/coach-assignments'])expect(check(path)).toBe(true)
+ for(const value of [null,{},'true',false,true]){
+  expect(await socialAccess({rpc:async()=>({data:value})} as unknown as SupabaseClient)).toBe(value===true)
+ }
+ expect(await socialAccess({rpc:async()=>{throw Error()}} as unknown as SupabaseClient)).toBe(false)
+ const eligible=(data:string[])=>eligibleRecipients({rpc:()=>({abortSignal:()=>({retry:async()=>({data})})})} as unknown as SupabaseClient,[id,'restricted'])
+ expect(await eligible([id])).toEqual(new Set([id]))
+ await expect(eligible(['outsider'])).rejects.toThrow()
+})

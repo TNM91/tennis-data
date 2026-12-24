@@ -1,3 +1,4 @@
+import {restrictedSocialResponse,socialAccess} from '@/lib/native-social-access'
 import { createClient } from '@supabase/supabase-js'
 import {acceptCoachInvitation, CoachInviteAcceptanceFault} from '@/lib/coach-invite-acceptance'
 import {
@@ -94,6 +95,7 @@ export async function POST(request: Request, context: { params: Promise<{ token:
     global: { headers: { Authorization: `Bearer ${authToken}` } },
   })
   const { data: userData, error: userError } = await authClient.auth.getUser(authToken)
+  if(!userError&&userData.user&&!await socialAccess(authClient))return restrictedSocialResponse()
   const user = userData.user
   if (userError || !user) {
     return json({ ok: false, message: 'Sign in to accept this coach invite.' }, { status: 401 })

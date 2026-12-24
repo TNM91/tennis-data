@@ -24,9 +24,9 @@ export async function loadBillingPortal(client:SupabaseClient,owner:string,curre
  const session=await ownedSession(client,owner,current),response=await transport.post({url:'https://www.tenaceiq.com/api/checkout/portal',headers:{Authorization:'Bearer '+session.access_token,'Content-Type':'application/json'},data:{},responseType:'json',disableRedirects:true,connectTimeout:12000,readTimeout:12000});await ownedSession(client,owner,current)
  if(response.status===404)throw Error('billing_not_found');const url=safeBillingPortal(response.data?.url);if(response.status!==200||response.data?.ok!==true||!url)throw Error('Billing unavailable');return url
 }
-export async function requestAccountCode(email:string,acceptedTerms:boolean,client?:SupabaseClient,owner?:string,current:()=>boolean=()=>true,transport=CapacitorHttp){
+export async function requestAccountCode(email:string,acceptedTerms:boolean,client?:SupabaseClient,owner?:string,current:()=>boolean=()=>true,transport=CapacitorHttp,age?:'teen'|'adult'){
  if(!current())throw Error('Visit closed');const session=client&&owner?await ownedSession(client,owner,current):null
- const response=await transport.post({url:'https://www.tenaceiq.com/api/mobile/email',headers:{'Content-Type':'application/json',...(session?{Authorization:'Bearer '+session.access_token}:{})},data:session?{email}:{email,acceptedTerms},responseType:'json',disableRedirects:true,connectTimeout:12000,readTimeout:12000})
+ const response=await transport.post({url:'https://www.tenaceiq.com/api/mobile/email',headers:{'Content-Type':'application/json',...(session?{Authorization:'Bearer '+session.access_token}:{})},data:session?{email}:{email,acceptedTerms,age},responseType:'json',disableRedirects:true,connectTimeout:12000,readTimeout:12000})
  if(client&&owner)await ownedSession(client,owner,current);if(!current())throw Error('Visit closed')
  if(response.status===429)throw Error('code_rate_limited');if(response.status!==202||response.data?.ok!==true)throw Error('Code unavailable')
 }

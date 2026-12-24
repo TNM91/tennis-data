@@ -45,6 +45,8 @@ it('keeps contacts consensual and player chats private while delivering one noti
     await db.exec(await readFile('supabase/migrations/20261224000200_personal_player_invites.sql','utf8'))
     await db.exec(await readFile('supabase/migrations/20261224000300_player_group_exhibitions.sql','utf8'))
     await db.exec(await readFile('supabase/migrations/20261224000500_player_youth_safety.sql','utf8'))
+    await db.exec(await readFile('supabase/migrations/20261224000600_native_family_access.sql','utf8'))
+    await db.exec(await readFile('supabase/migrations/20261224000700_native_social_permissions.sql','utf8'))
     const reportSql='select public.native_player_message_safety($1,$2,$3,$4,$5) as value'
     const report=async (user:string,chat:string,message:string,block=true,reason='youth_safety')=>
       (await db.query<{value:{code:string}}>(reportSql,[user,chat,message,reason,block])).rows[0].value.code
@@ -67,6 +69,53 @@ it('keeps contacts consensual and player chats private while delivering one noti
       try { await check() } finally { await db.exec('reset role') }
     }
 
+    const family=async(member:string,op='read',input:Record<string,unknown>={})=>
+      (await db.query<{data:{code:string;band:string;links:{id:string;status:string}[]}}>(
+        'select public.native_family_access($1,$2,$3) data',[member,op,JSON.stringify(input)])).rows[0].data
+    expect(await family(owner)).toMatchObject({band:'unknown',links:[]})
+    expect(await action(owner,'invite',{token:contactToken})).toEqual({code:'forbidden'})
+    expect(await family(unverified,'declare',{band:'adult'})).toEqual({code:'unavailable'})
+    await asUser(owner,async()=>{
+      expect((await db.query('select native_social_eligible() allowed')).rows).toEqual([{allowed:false}])
+      await expect(family(owner,'declare',{band:'adult'})).rejects.toMatchObject({code:'42501'})
+    })
+    for(const member of [owner,contact,guest])expect(await family(member,'declare',{band:'adult'})).toMatchObject({band:'adult'})
+    await db.exec('begin')
+    expect(await family(stranger,'declare',{band:'under13'})).toMatchObject({band:'under13'})
+    expect(await family(stranger,'declare',{band:'adult'})).toEqual({code:'unavailable'})
+    await db.exec('rollback;begin')
+    expect(await family(stranger,'declare',{band:'teen'})).toMatchObject({band:'teen'})
+    expect(await family(stranger,'declare',{band:'adult'})).toEqual({code:'unavailable'})
+    await asUser(stranger,async()=>{
+      expect((await db.query('select native_social_eligible() allowed')).rows).toEqual([{allowed:false}])
+    })
+    const office=id(859)
+    await db.query("insert into private.native_school_offices(id,official,school,valid_until) values($1,$2,'North Ridge',now()+interval '60 days')",[office,owner])
+    const request={office,athlete:stranger+'@example.test',guardian:contact+'@example.test',checked:true}
+    for(const [actor,args] of [[guest,request],[owner,{...request,checked:false}],[owner,{...request,guardian:owner+'@example.test'}],[owner,{...request,athlete:guest+'@example.test'}]] as const)
+      expect(await family(actor,'request',args)).toEqual({code:'unavailable'})
+    const familyId=(await family(owner,'request',request)).links[0].id
+    const key={id:familyId}
+    expect((await family(owner,'request',request)).links).toHaveLength(1)
+    expect((await family(contact)).links).toHaveLength(0)
+    expect(await family(contact,'approve',key)).toEqual({code:'unavailable'})
+    expect(await family(owner,'approve',key)).toEqual({code:'unavailable'})
+    expect(await family(guest,'end',key)).toEqual({code:'unavailable'})
+    expect((await family(stranger,'approve',key)).links[0].status).toBe('guardian')
+    expect((await family(contact,'approve',key)).links[0].status).toBe('linked')
+    expect((await family(stranger)).links[0].status).toBe('linked')
+    expect((await family(guest)).links).toEqual([])
+    expect(await action(stranger,'group',{request:group,text:'No access',members:[]})).toEqual({code:'forbidden'})
+    await db.exec('update private.native_school_offices set suspended=true')
+    expect((await family(contact)).links).toEqual([])
+    await db.exec('update private.native_school_offices set suspended=false')
+    expect((await family(stranger,'end',key)).links).toEqual([])
+    expect(await family(contact,'approve',key)).toEqual({code:'unavailable'})
+    const expired=(await family(owner,'request',request)).links[0].id
+    await db.exec("update private.native_school_families set requested_at=now()-interval '8 days'")
+    expect(await family(stranger,'approve',{id:expired})).toEqual({code:'unavailable'})
+    await db.exec('rollback')
+    await family(stranger,'declare',{band:'adult'})
     expect(await action(stranger,'direct',{target:owner})).toEqual({code:'forbidden'})
     const firstLink='c'.repeat(64),secondLink='d'.repeat(64)
     const a=await action(owner,'personal_invite',{token:firstLink})
@@ -101,6 +150,13 @@ it('keeps contacts consensual and player chats private while delivering one noti
     expect(await read(contact)).toEqual({code:'ok',contacts:[{id:owner,name:'Avery'}],rooms:[]})
     const {roomId} = await action(owner,'direct',{target:contact})
     const direct = String(roomId)
+    await db.exec('begin')
+    await db.query('update private.native_age_decisions set review_required=true where member=$1',[contact])
+    expect(await read(contact,direct)).toEqual({code:'forbidden'})
+    expect(await read(owner,direct)).toEqual({code:'forbidden'})
+    expect(await action(contact,'join',{token:contactToken})).toEqual({code:'forbidden'})
+    expect(await action(owner,'direct',{target:contact})).toEqual({code:'forbidden'})
+    await db.exec('rollback')
     expect(await action(contact,'direct',{target:owner})).toEqual({code:'ok',roomId:direct})
     await db.exec(await readFile('supabase/migrations/20261114000300_native_direct_chat_hits.sql','utf8'))
     const hit = id(60), replacement = id(61)
@@ -292,6 +348,23 @@ it('keeps contacts consensual and player chats private while delivering one noti
     expect(await report(stranger,direct,post)).toBe('forbidden')
     expect(await report(contact,direct,groupPost)).toBe('forbidden')
     expect(await report(contact,direct,post,true,'bad_reason')).toBe('invalid')
+    await db.exec(await readFile('supabase/migrations/20261224000900_native_prior_chat_safety.sql','utf8'))
+    const safety=async(member:string,op:string,message:string|null=null)=>(await db.query<{value:{code:string;items:unknown[]}}>(
+      'select native_prior_chat_safety($1,$2,$3) value',[member,op,message])).rows[0].value
+    expect(await safety(contact,'read')).toEqual({code:'unavailable'})
+    await db.exec('begin')
+    await db.query('update private.native_age_decisions set review_required=true where member in ($1,$2)',[contact,stranger])
+    expect(await read(contact,direct)).toEqual({code:'forbidden'})
+    const earlier=await safety(contact,'read')
+    expect(earlier.items).toMatchObject([{id:post,blocked:false,reported:false}])
+    expect(JSON.stringify(earlier)).not.toContain(send.text)
+    expect(await safety(stranger,'report_block',post)).toEqual({code:'unavailable'})
+    expect(await safety(contact,'report_block',post)).toEqual({code:'ok'})
+    expect((await safety(contact,'read')).items).toMatchObject([{id:post,blocked:true,reported:true}])
+    await db.exec("update private.native_safety_cutoff set before_at='2000-01-01'")
+    expect((await safety(contact,'read')).items).toEqual([])
+    expect(await safety(contact,'report_block',post)).toEqual({code:'unavailable'})
+    await db.exec('rollback')
     expect(await action(contact,'report',{room:direct,request:post,text:'spam'})).toEqual({code:'ok'})
     expect(await report(contact,direct,post,false)).toBe('ok')
     expect(await read(contact,direct)).toMatchObject({code:'ok'})
@@ -332,6 +405,8 @@ it('keeps contacts consensual and player chats private while delivering one noti
     const fourth=id(701),fifth=id(702),match=id(703),later=id(704)
     for(const user of [fourth,fifth]){
       await db.query('insert into auth.users(id,email,email_confirmed_at) values($1,$2,now())',[user,user+'@example.test'])
+      expect(await action(user,'join',{token:groupToken})).toEqual({code:'forbidden'})
+      await family(user,'declare',{band:'adult'})
       expect(await action(user,'join',{token:groupToken})).toMatchObject({code:'ok'})
     }
     const start=new Date(Date.now()+86400000).toISOString()

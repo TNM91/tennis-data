@@ -376,8 +376,35 @@ Object.assign(window,{courtCheckInFixture})
 Object.assign(window,{chatUnreadFixture,matchDayFixture,calendarTeamFixture,coachChatFixture,coachUnreadFixture,coachAlertFixture,nativeCoachAlertFixture})
 Object.assign(window,{navigationFixture:fixtureState,calendarFixture,calendarPracticeFixture,calendarPaths,clearSyntheticCoachCache:clearCoachDeviceData,openSyntheticLink,updatesFixture,firstPartyUpdatesFixture,refreshNavigationSession,switchNavigationOwner,labProfileFixture,labDataReads,personalMatchFixture})
 Object.assign(window,{completionFixture,completionSnapshot,restoreCompletionSnapshot})
+const familyFixture={band:new URL(location.href).searchParams.get('age')||'adult',calls:[] as Record<string,unknown>[],status:'guardian'}
+Object.assign(window,{familyFixture})
 window.fetch=async(input,init)=>{
  const tiqUrl=new URL(typeof input==='string'?input:input instanceof URL?input.href:input.url,location.href)
+ if(tiqUrl.pathname==='/api/mobile/family'){
+  const owner=currentNavigationOwner()
+  if(familyFixture.band==='offline')return Response.json({ok:false},{status:503})
+  const schoolOffice=new URL(location.href).searchParams.has('school-office')
+  if(init?.body){
+   const event=JSON.parse(String(init.body))
+   familyFixture.calls.push(event)
+   if(event.action==='safety'){
+    const done=familyFixture.calls.some(call=>call.intent==='report_block')
+    return Response.json({ok:true,owner,items:[{id:'34b66874-8ade-4649-bb9d-f3fe4ab78b13',name:'Earlier player',
+     when:'2026-08-01T10:00:00Z',canLeave:false,reported:done,blocked:done}]})
+   }
+   if(event.action==='declare'&&familyFixture.band==='unknown')familyFixture.band=event.band
+   if(event.action==='approve')familyFixture.status='linked'
+   if(event.action==='request')familyFixture.status='athlete'
+   if(event.action==='end')familyFixture.status='ended'
+  }
+  const showLink=schoolOffice?familyFixture.status==='athlete':new URL(location.href).searchParams.has('school-link')
+  const links=['teen','adult'].includes(familyFixture.band)&&showLink&&familyFixture.status!=='ended'?[{
+   id:'1fbb42fa-fda8-4199-bf05-5d10c08baf0f',school:'North Ridge High',athlete:'Al•••@example.test',guardian:'Pa•••@example.test',
+   role:schoolOffice?'office':familyFixture.band==='teen'?'athlete':'guardian',status:familyFixture.status,expires:'2030-01-05T00:00:00Z',
+  }]:[]
+  const offices=schoolOffice?[{id:'ec99138c-f339-49b9-a129-991da1fc55b9',school:'North Ridge High'}]:[]
+  return Response.json({ok:true,owner,band:familyFixture.band,offices,links})
+ }
  if(tiqUrl.pathname==='/api/mobile/email'&&new URL(location.href).searchParams.has('launch-audit'))return Response.json({ok:true},{status:202})
  if(new URL(location.href).searchParams.has('tiq-growth')&&['/api/mobile/first-party/tiq','/api/mobile/first-party/tiq/plans','/api/mobile/coach/overview','/api/mobile/coach/assessments','/api/mobile/coach/connection','/api/mobile/coach','/api/player/coach-assignments','/api/player/level-up-sessions'].includes(tiqUrl.pathname)){
   const server=(window as unknown as {tiqGrowthServer:(request:{owner:string;method:string;url:string;write:unknown})=>Promise<{status:number;body:unknown}>}).tiqGrowthServer
