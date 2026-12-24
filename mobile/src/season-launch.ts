@@ -4,7 +4,7 @@ import {teamSeasonCalendar} from '../../lib/manual-season-feed'
 import {readSeasonSetup,sameFixture} from '../../lib/captain-season-setup'
 import {captainInviteUrl} from '../../lib/native-captain-invite-contract'
 import {rosterKey} from '../../lib/captain-roster-contract'
-import {captainInvitesRequest,shareCaptainInvite,teamInvitation,teamInviteMessage} from './captain-invite-data'
+import {captainInvitesRequest,shareCaptainInvite,teamInvitation} from './captain-invite-data'
 import {inviteText} from './team-contacts'
 import {exportCoachFile} from './native-coach-files'
 import {openTeamMatchReminder} from './team-match-reminder-view'
@@ -141,8 +141,8 @@ export function seasonLaunch(client:SupabaseClient,owner:string,active:()=>boole
    const invite=open??(await captainInvitesRequest(client,owner,active,scope,{action:'create',id:pendingInvite!})).invite
    if(!invite||!active()||!invite.active||invite.revokedAt||Date.parse(invite.expiresAt)<=Date.now())throw Error('Link unavailable.')
    pendingInvite=undefined
-   const message=teamInviteMessage(teamName)+'\n\nTeam link\n'+captainInviteUrl(invite)
-   if(mode==='text')await inviteText(person.phone,message)
+   const message=teamInvitation(teamName)+'\n'+captainInviteUrl(invite)
+   if(mode==='text')await inviteText(person.phone,message,'team')
    else if(mode==='email'){
     window.location.href='mailto:'+person.email+'?subject='+encodeURIComponent('Join '+teamName+' on TenAceIQ')+
      '&body='+encodeURIComponent(message)

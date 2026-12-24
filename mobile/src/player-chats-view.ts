@@ -1,7 +1,7 @@
 import { App } from '@capacitor/app'
 import { Capacitor,CapacitorHttp } from '@capacitor/core'
 import { Clipboard } from '@capacitor/clipboard'
-import { Share } from '@capacitor/share'
+import {shareInvitation} from './team-contacts'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import {
   newPlayerChatInvite,playerChatInviteHref,playerChatInviteToken,type PlayerChatAction,type PlayerChatInbox,type PlayerChatRoom,
@@ -1048,7 +1048,7 @@ export function openPlayerChats(
       await Clipboard.write({string:playerChatInviteHref(shared!.token)}); notice='Link copied.'
     })})
     click('[data-player-share]',()=>{if(shared)void run(async ()=>{
-      await Share.share({title:'TenAceIQ invitation',url:playerChatInviteHref(shared!.token)})
+      await shareInvitation(shared!.room?'group':'connect',{title:'TenAceIQ invitation',text:shared!.room?'Join our chat on TenAceIQ.':'Let’s connect on TenAceIQ.',url:playerChatInviteHref(shared!.token)})
     })})
     click('[data-player-earlier]',()=>{
       const previous=room,first=previous?.messages[0]

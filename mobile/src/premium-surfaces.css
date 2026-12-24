@@ -5109,6 +5109,7 @@ body.native-chat-conversation .chat-room-options-panel {
 }
 .native-chat-sheet.personal-invite .personal-preview { margin-block:15px 12px;padding:15px;background:linear-gradient(122deg,#143662,#0c2343);border:1px solid #3e6289;border-radius:17px; }
 .native-chat-sheet.personal-invite .personal-preview strong { color:var(--premium-ice);font-size:.75rem;letter-spacing:.07em;text-transform:uppercase; }
+.native-chat-sheet.personal-invite .personal-preview img { display:block;width:100%;height:auto;max-width:340px;margin:10px auto;border:1px solid #45668e;border-radius:13px;box-sizing:border-box; }
 .native-chat-sheet.personal-invite .personal-preview p { margin:8px 0;font-size:.9375rem;color:var(--premium-white);line-height:1.5; }
 .native-chat-sheet.personal-invite .personal-preview span { display:block;color:var(--premium-copy);font-size:.75rem;line-height:1.5; }
 .native-chat-sheet.personal-invite>button { display:flex;align-items:center;justify-content:center;gap:8px;inline-size:100%;margin-block-start:9px;min-block-size:48px; }

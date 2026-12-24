@@ -2,8 +2,9 @@
 export function invitePreview(api,esc){
   return `<div class="invite-preview">
     <strong>From you · Invitation preview</strong>
+    <img src="brand/social/invites/team-v1.jpg" alt="" width="1200" height="630">
     <p>${esc(api.invitePreview)}</p>
-    <span>Includes a private team link and app links for iPhone and Android.</span>
+    <span>Includes one private team link. Share app downloads separately from the roster.</span>
   </div>`
 }
 

@@ -1,13 +1,12 @@
-import {Share} from '@capacitor/share'
-import {newPlayerChatInvite,playerChatInviteHref,playerAppLinks,type PersonalInvite} from '../../lib/player-chats-contract'
+import {newPlayerChatInvite,playerChatInviteHref,type PersonalInvite} from '../../lib/player-chats-contract'
 import {PlayerChatError,type playerChatTransport} from '../../lib/player-chats-transport'
 import {chatSheetHeader,chatSheetIdentity,chatSheetButtonIcon} from './chat-sheet-ui'
 import {html} from './html'
-import {canPickPlayers,canTextPlayer,inviteText,pickPlayers} from './team-contacts'
+import {canPickPlayers,canTextPlayer,inviteText,pickPlayers,shareInvitation} from './team-contacts'
 
 type Person=Awaited<ReturnType<typeof pickPlayers>>[number]
 type Transport=ReturnType<typeof playerChatTransport>
-const intro='Let’s play tennis! Connect with me on TenAceIQ to chat and plan our next match.'
+const intro='Let’s connect on TenAceIQ and plan our next hit.'
 const reference=(id:string)=>id.slice(0,6).toUpperCase()
 
 // Never send selected address-book data to the player chat service.
@@ -60,8 +59,9 @@ export function openPersonalInvite(transport:Transport,trigger:HTMLElement,curre
   dialog.innerHTML=`${chatSheetHeader('Invite a player','MY PLAYERS','management',busy)}
    ${recipient}
    ${channels.length>1?`<label>Send via<select data-channel ${busy?'disabled':''}>${channels.map((c,i)=>`<option value="${i}" ${channel===i?'selected':''}>${c.kind==='share'?'Share another way':(c.kind==='text'?'Text · ':'Email · ')+html(c.value)}</option>`).join('')}</select></label>`:''}
-   <div class="personal-preview"><strong>Invitation preview</strong><p>${intro}</p>
-    <span>Includes a single-use connection link and both app download links.</span></div>
+   <div class="personal-preview"><strong>Invitation preview</strong>
+    <img src="brand/social/invites/connect-v1.jpg" alt="" width="1200" height="630">
+    <p>${intro}</p><span>Includes one private link to connect.</span></div>
    <p>Send privately. The first player to accept joins your contacts. Your phone contacts stay on this device.</p>
    <p role="status">${busy?'Preparing invitation…':html(notice)}</p>
    <button type="button" data-draft ${busy?'disabled':''}>${chatSheetButtonIcon('send')}${via.kind==='email'?'Open email':via.kind==='text'?'Open Messages':'Share invite'}</button>
@@ -91,10 +91,10 @@ export function openPersonalInvite(transport:Transport,trigger:HTMLElement,curre
     }
     if(Date.parse(link.expiresAt)<=Date.now()){notice='This invitation expired. Close and choose your contact again.';return}
     const code=reference(link.id)
-    const message=intro+'\n\nConnection '+code+'\n'+playerChatInviteHref(token)+'\n\nGet the app where available\n'+playerAppLinks
-    if(via.kind==='text')await inviteText(via.value,message)
+    const message=intro+'\n'+playerChatInviteHref(token)
+    if(via.kind==='text')await inviteText(via.value,message,'connect')
     else if(via.kind==='email')window.location.href='mailto:'+encodeURIComponent(via.value).replace('%40','@')+'?subject='+encodeURIComponent('Let’s play tennis')+'&body='+encodeURIComponent(message)
-    else await Share.share({title:'Connect on TenAceIQ',text:message})
+    else await shareInvitation('connect',{title:'Connect on TenAceIQ',text:message})
     notice='Link '+code+' is active. You can revoke it in My players.'
    }catch(error){
     notice=link?'Link ready. Choose another way to share or revoke it in My players.':

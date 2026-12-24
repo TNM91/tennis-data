@@ -5,6 +5,7 @@ import {bindPracticeArrival,practiceArrivalPanel} from './practice-arrival'
 import {playing,calendarCountdown,withCalendarAlerts,scheduleSummary,scheduleType,scheduleTypes} from './calendar-planner'
 import {Clipboard} from '@capacitor/clipboard'
 import {Share} from '@capacitor/share'
+import {shareInvitation} from './team-contacts'
 import type {SupabaseClient} from '@supabase/supabase-js'
 import {html} from './match-details'
 import {COMPETITION_DATES_UNAVAILABLE,calendarDraft,personalDraft,sameCalendarDraft,type CalendarDraft,type CalendarIntent,type NativeCalendar} from '../../lib/native-calendar-contract'
@@ -1135,7 +1136,7 @@ export function openCalendar(client:SupabaseClient,owner:string,current:()=>bool
    const selected=slots()
    if(!selected.length)return
    b.disabled=true
-   try{await Share.share({title:'Tennis availability',text:['I can play:',...selected].join('\n')})}
+   try{await shareInvitation('availability',{title:'Tennis availability',text:['I can play:',...selected].join('\n')})}
    catch{planStatus('Availability wasn’t shared. Try again.')}
    finally{if(b.isConnected)b.disabled=!slots().length}
   })
@@ -1230,7 +1231,8 @@ export function openCalendar(client:SupabaseClient,owner:string,current:()=>bool
    busy=true;manualHitCopy=false;notice='';render()
    try{
     if(copy)await Clipboard.write({string:message.text})
-    else await Share.share({title:canceling?'Tennis cancellation':'Tennis hitting plan',text:message.text,dialogTitle:canceling?'Share cancellation':'Share hitting plan'})
+    else if(canceling)await Share.share({title:'Tennis cancellation',text:message.text,dialogTitle:'Share cancellation'})
+    else await shareInvitation('play',{title:'Tennis hitting plan',text:message.text,dialogTitle:'Share hitting plan'})
     notice=copy?(canceling?'Cancellation copied.':'Plan copied.'):'Share sheet closed.'
    }catch(error){
     manualHitCopy=copy

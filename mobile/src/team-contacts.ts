@@ -1,17 +1,29 @@
 import {Capacitor,registerPlugin} from '@capacitor/core'
+import {Share,type ShareOptions,type ShareResult} from '@capacitor/share'
+
+type InvitationCard=keyof typeof import('../../lib/invitation-cards.json')
 
 type SelectedContact={name?:string|string[];tel?:string[];email?:string[]}
 type ContactPicker={select:(fields:string[],options:{multiple:boolean})=>Promise<SelectedContact[]>}
 const native=registerPlugin<{
  pick:()=>Promise<{contacts:SelectedContact[]}>
- draftText:(draft:{phone:string;message:string})=>Promise<void>
+ draftText:(draft:{phone:string;message:string;card:InvitationCard})=>Promise<void>
+ shareInvitation:(draft:{title:string;message:string;card:InvitationCard})=>Promise<ShareResult>
 }>('TiqTeamContacts')
 const webPicker=()=>(navigator as Navigator&{contacts?:ContactPicker}).contacts
 const enabled=()=>Capacitor.isPluginAvailable('TiqTeamContacts')
 
 export const canPickPlayers=()=>enabled()||!!webPicker()?.select
 export const canTextPlayer=()=>enabled()
-export const inviteText=(phone:string,message:string)=>native.draftText({phone:phone.replace(/[^+0-9]/g,''),message})
+export const inviteText=(phone:string,message:string,card:InvitationCard)=>native.draftText({phone:phone.replace(/[^+0-9]/g,''),message,card})
+
+// Keep the actual invitation in the text. A recipient can open it even if
+// their messaging app omits the image. Never render private data into art.
+export function shareInvitation(card:InvitationCard,options:ShareOptions){
+ if(Capacitor.getPlatform()!=='ios'||!enabled())return Share.share(options)
+ const message=[options.text,options.url].filter(Boolean).join('\n')
+ return native.shareInvitation({title:options.title||'TenAceIQ',message,card})
+}
 
 export async function pickPlayers(){
  const clean=(items?:string[])=>[...new Set((items??[]).map(v=>v.trim()).filter(Boolean))]

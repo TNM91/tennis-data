@@ -1,5 +1,6 @@
 import {CapacitorHttp} from '@capacitor/core'
-import {Share} from '@capacitor/share'
+import type {Share} from '@capacitor/share'
+import {shareInvitation} from './team-contacts'
 import {Clipboard} from '@capacitor/clipboard'
 import type {SupabaseClient} from '@supabase/supabase-js'
 import {scenarioOwner} from './captain-scenarios-data'
@@ -15,11 +16,11 @@ export async function coachInvitationsRequest(client: SupabaseClient, owner: str
  if (intent && !coachInviteMatches(snapshot, intent)) throw new CoachWorkspaceError(503)
  return snapshot
 }
-export async function shareCoachInvitation(invite: CoachInvitation, read: () => Promise<CoachInvitations>, current: () => boolean, copy: boolean, share: typeof Share.share = options => Share.share(options), write: typeof Clipboard.write = options => Clipboard.write(options)) {
+export async function shareCoachInvitation(invite: CoachInvitation, read: () => Promise<CoachInvitations>, current: () => boolean, copy: boolean, share: typeof Share.share = options => shareInvitation('coach',options), write: typeof Clipboard.write = options => Clipboard.write(options)) {
  const fresh = await read(), found = fresh.invites.find(i => i.id === invite.id)
  if (!current()) throw Error('Coach account changed')
  if (!found || fresh.student.linked || fresh.student.paused || !coachInviteShareable(found) || found.updatedAt !== invite.updatedAt || found.href !== invite.href || found.email !== invite.email || found.message !== invite.message) return {snapshot: fresh, done: false}
  if (copy) await write({string: found.href})
- else await share({title: 'Connect on TenAceIQ', text: 'Open your coach invitation in TenAceIQ and sign in with ' + found.email + ' to review it. You can also paste this link in More → Coach & training → Accept coach invitation.', url: found.href, dialogTitle: 'Share Coach invitation'})
+ else await share({title: 'Connect on TenAceIQ', text: 'Join me on TenAceIQ for coaching and practice plans.', url: found.href, dialogTitle: 'Share Coach invitation'})
  return {snapshot: fresh, done: true}
 }

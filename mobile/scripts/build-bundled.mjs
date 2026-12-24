@@ -79,6 +79,14 @@ const lineupCss='\n'+(await readFile(new URL('src/season-lineup.css',root),'utf8
 for(const file of ['team-reader.css','premium-surfaces.css'])await writeFile(new URL(file,output),lineupCss,{flag:'a'})
 await copyFile(new URL('generated/website-ui.css', root), new URL('website-ui.css', output))
 await mkdir(new URL('brand/tennis/',output),{recursive:true})
+// Invitations are shipped inside the app. No preview server or remote image requests.
+const invitationCards=JSON.parse(await readFile(new URL('../../lib/invitation-cards.json',import.meta.url),'utf8'))
+await mkdir(new URL('brand/social/invites/',output),{recursive:true})
+for(const kind of Object.keys(invitationCards)){
+ if(!/^[a-z]+$/.test(kind))throw Error('Invalid invitation artwork key')
+ const asset='brand/social/invites/'+kind+'-v1.jpg'
+ await copyFile(new URL('../../public/'+asset,import.meta.url),new URL(asset,output))
+}
 const scenes={lineup:2,match:1,results:1,practice:3,bench:1,squad:1,timing:1,daybreak:1,pennants:2,playerkit:1,honors:2,standings:1,lab:2,coach:3,training:4,chats:2,leagues:4,tournaments:4,captain:4,empty:1}
 for(const [art,version] of Object.entries(scenes)){
  const asset='brand/tennis/'+art+'-v'+version+'.webp'

@@ -2,6 +2,8 @@
 
 ## Destination
 
+December 24, 2026. Focus new work on the iPhone and Android apps. The public website will serve as the download landing page after the transition. Keep invitation artwork in the app bundle and use existing verified links. Preserve app link association files, account recovery, legal and support links, and the service endpoints that existing installations use. The landing page transition is a separate future release.
+
 TenAceIQ's app is the final product; Apple comes first and Android follows later. Bring the website's useful features, account data, role-based access, and premium brand experience into an app designed for phone use. Feature parity is a tracked release goal, not a claim that the current beta already has it. The owner reaffirmed on October 28, 2026 that a second full website product is not the end state.
 
 Keep the existing website working during migration. Once the app and member transition are ready, redirect public product pages to an app-download destination, retaining essential support, privacy, terms and account recovery. Keep the shared API, authentication, database, chat, notifications, import and Apple-purchase endpoints available for the app. A future redirect must exclude these service routes. Focus new feature work on the app and shared services; do not build another independent platform.

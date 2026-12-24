@@ -4,6 +4,7 @@ import CoreLocation
 import Contacts
 import ContactsUI
 import MessageUI
+import LinkPresentation
 import UIKit
 import Capacitor
 import StoreKit
@@ -28,6 +29,43 @@ final class TenAceIQBridgeViewController: CAPBridgeViewController {
     }
 }
 
+// Accept a fixed artwork name only. No arbitrary files, contact information
+// or private invitation URLs are passed to the link preview provider.
+private enum InvitationCard: String {
+    case connect, practice, availability, play, team, group, coach, season, lineup, room, live, app
+
+    var jpeg: Data? {
+        guard let url = Bundle.main.url(forResource: rawValue + "-v1", withExtension: "jpg",
+                                       subdirectory: "public/brand/social/invites") else { return nil }
+        return try? Data(contentsOf: url, options: .mappedIfSafe)
+    }
+}
+
+private final class InvitationArtwork: NSObject, UIActivityItemSource {
+    let image: UIImage
+    let title: String
+    init(_ image: UIImage, title: String) {
+        self.image = image
+        self.title = title
+        super.init()
+    }
+    func activityViewControllerPlaceholderItem(_ activityViewController: UIActivityViewController) -> Any {
+        image
+    }
+    func activityViewController(_ activityViewController: UIActivityViewController,
+                                itemForActivityType activityType: UIActivity.ActivityType?) -> Any? {
+        // Copy and other destinations keep the full text and tappable link.
+        if activityType == .message || activityType == .mail { return image }
+        return nil
+    }
+    func activityViewControllerLinkMetadata(_ activityViewController: UIActivityViewController) -> LPLinkMetadata? {
+        let metadata = LPLinkMetadata()
+        metadata.title = title
+        metadata.imageProvider = NSItemProvider(object: image)
+        return metadata
+    }
+}
+
 /// The system picker grants access only to contacts selected in this interaction.
 @objc(TenAceIQTeamContacts)
 public final class TenAceIQTeamContacts: CAPPlugin, CAPBridgedPlugin, CNContactPickerDelegate, MFMessageComposeViewControllerDelegate {
@@ -35,7 +73,8 @@ public final class TenAceIQTeamContacts: CAPPlugin, CAPBridgedPlugin, CNContactP
     public let jsName = "TiqTeamContacts"
     public let pluginMethods: [CAPPluginMethod] = [
         CAPPluginMethod(name: "pick", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "draftText", returnType: CAPPluginReturnPromise)
+        CAPPluginMethod(name: "draftText", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "shareInvitation", returnType: CAPPluginReturnPromise)
     ]
     private var pending: CAPPluginCall?
 
@@ -88,8 +127,38 @@ public final class TenAceIQTeamContacts: CAPPlugin, CAPBridgedPlugin, CNContactP
             composer.messageComposeDelegate = self
             composer.recipients = [phone]
             composer.body = message
+            if MFMessageComposeViewController.canSendAttachments(),
+               MFMessageComposeViewController.isSupportedAttachmentUTI("public.jpeg"),
+               let bytes = InvitationCard(rawValue: call.getString("card") ?? "")?.jpeg {
+                // The text remains usable if the device cannot attach this JPEG.
+                _ = composer.addAttachmentData(bytes, typeIdentifier: "public.jpeg", filename: "TenAceIQ.jpg")
+            }
             self.pending = call
             host.present(composer, animated: true)
+        }
+    }
+
+    @objc func shareInvitation(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            guard let host = self.bridge?.viewController, host.presentedViewController == nil,
+                  self.pending == nil, let message = call.getString("message"), !message.isEmpty
+            else { call.reject("Share unavailable"); return }
+            var items: [Any] = [message]
+            if let data = InvitationCard(rawValue: call.getString("card") ?? "")?.jpeg,
+               let image = UIImage(data: data) {
+                items.append(InvitationArtwork(image, title: call.getString("title") ?? "TenAceIQ"))
+            }
+            let sheet = UIActivityViewController(activityItems: items, applicationActivities: nil)
+            if let popover = sheet.popoverPresentationController {
+                popover.sourceView = host.view
+                popover.sourceRect = CGRect(x: host.view.bounds.midX, y: host.view.bounds.midY, width: 1, height: 1)
+                popover.permittedArrowDirections = []
+            }
+            sheet.completionWithItemsHandler = { activity, _, _, error in
+                if error != nil { call.reject("Sharing failed") }
+                else { call.resolve(["activityType": activity?.rawValue ?? ""]) }
+            }
+            host.present(sheet, animated: true)
         }
     }
 

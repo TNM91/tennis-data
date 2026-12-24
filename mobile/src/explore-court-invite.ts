@@ -1,5 +1,5 @@
 import {Clipboard} from '@capacitor/clipboard'
-import {Share} from '@capacitor/share'
+import {shareInvitation} from './team-contacts'
 import type {SupabaseClient} from '@supabase/supabase-js'
 import {isValidCalendarDate} from '../../lib/calendar-date'
 import {hittingPlanTimeZone as courtTimeZone} from '../../lib/hitting-plan'
@@ -198,7 +198,7 @@ export function openCourtInvite(trigger:HTMLElement,current:()=>boolean,owner?:s
   status.textContent='';manual.hidden=true
   try{
    if(copying)await Clipboard.write({string:text})
-   else await Share.share({title:'Tennis hitting invite',text,dialogTitle:'Share hitting invite'})
+   else await shareInvitation('play',{title:'Tennis hitting invite',text,dialogTitle:'Share hitting invite'})
    if(active())status.textContent=copying?'Invite copied.':'Share sheet closed.'
   }catch(error){
    if(!active())return

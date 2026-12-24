@@ -2,7 +2,7 @@ import {todayDateKey} from '../../lib/team-room-match-flow'
 import {practiceDatePicker} from './practice-date-picker'
 import {teamLeagueLabel} from '../../lib/private-team-contract'
 import type {SupabaseClient} from '@supabase/supabase-js'
-import {Share} from '@capacitor/share'
+import {shareInvitation} from './team-contacts'
 import {Clipboard} from '@capacitor/clipboard'
 import type {TeamScope} from './team-room-data'
 import type {NativePractice,PracticeSnapshot} from './captain-practices-data'
@@ -72,7 +72,7 @@ export function openPracticeCreate(client:SupabaseClient,owner:string,scope:Team
   dispose()
   onShareInChat(saved)
  })
- dialog.querySelector('[data-share]')?.addEventListener('click',()=>{const saved=created;if(!saved||!active())return;void Share.share({title:saved.practice.title,text:'Mark In, Out or Maybe for practice.',url:'https://www.tenaceiq.com'+saved.rsvpPath,dialogTitle:'Share practice RSVP'}).catch(()=>{if(active()){notice='Share was not completed. You can copy the RSVP link instead.';render();focus()}})})
+ dialog.querySelector('[data-share]')?.addEventListener('click',()=>{const saved=created;if(!saved||!active())return;void shareInvitation('practice',{title:saved.practice.title,text:'Mark In, Out or Maybe for practice.',url:'https://www.tenaceiq.com'+saved.rsvpPath,dialogTitle:'Share practice RSVP'}).catch(()=>{if(active()){notice='Share was not completed. You can copy the RSVP link instead.';render();focus()}})})
  dialog.querySelector('[data-copy]')?.addEventListener('click',()=>{const saved=created;if(!saved||!active())return;void Clipboard.write({string:'https://www.tenaceiq.com'+saved.rsvpPath}).then(()=>{if(active()){notice='RSVP link copied.';render();focus()}}).catch(()=>{if(active()){notice='The RSVP link could not be copied.';render();focus()}})})
  }
  dialog.oncancel=e=>{e.preventDefault();close()};document.body.append(dialog);dialog.showModal();void load();return {dispose,back:close,isOpen:()=>!disposed}
