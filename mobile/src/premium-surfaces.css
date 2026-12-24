@@ -525,6 +525,37 @@ button[data-school-shortcut][hidden] { display:none }
 .school-board .season-next {
  border-color:#5179ac; background:radial-gradient(ellipse at top right,#244d904d,transparent 72%),linear-gradient(130deg,#0f2d57,#0b1d38)
 }
+.school-board .week-mast {
+ background-image:linear-gradient(101deg,#061831 6%,#0a2242ef 36%,#07183175 66%,transparent 94%),url("./brand/tennis/timing-v1.webp")
+}
+.school-board .week-mast h1 { text-wrap:balance }
+.school-board button.secondary.week-link { background:linear-gradient(115deg,#173f73,#081e3a); border-color:#5289c4 }
+.school-board :is(.week-progress,.week-results,.week-tasks,.week-roll) { grid-template-columns:minmax(0,1fr); gap:10px }
+.school-board .week-teams { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:9px }
+.school-board .week-teams>div {
+ display:grid; align-content:start; gap:6px; padding:12px; border-radius:15px; min-width:0;
+ background:radial-gradient(ellipse at top left,#184075,#091b36 92%); border:1px solid #3b658e; font-variant-numeric:tabular-nums
+}
+.school-board .week-teams h2 { font-size:.96rem; color:#b8daff }
+.school-board .week-teams svg { display:block; width:100%; height:auto; margin-block:3px; overflow:hidden }
+.school-board .week-teams strong { font-size:clamp(1.04rem,4.4vw,1.28rem); line-height:1.22; letter-spacing:-.025em; color:#fff }
+.school-board .week-teams span { font-size:.85rem; color:#c9e1fa }
+.school-board .week-tasks small { color:#d6fa76 }
+.school-board button.secondary.week-action {
+ display:flex; align-items:center; justify-content:space-between; text-align:start; padding:12px; gap:5px;
+ font-size:1rem; line-height:1.3; border-radius:14px; border:1px solid #406695; background:#091e38
+}
+.school-board .week-action span span { display:block; color:#bed8f3; margin-top:4px; font-size:.9rem; font-weight:500 }
+.school-board .week-action b { font-size:1.3rem; color:#b7d7ff }
+.school-board :is(.week-more,.week-player) summary { cursor:pointer; min-height:44px; padding:11px 0; box-sizing:border-box; color:#e0efff }
+.school-board details.week-more { padding:0; border:0; background:none }
+.school-board details.week-more[open]>:is(button,details,div) { margin-top:8px }
+.school-board details.week-player { padding-inline:12px; border-radius:13px; background:#071932 }
+.school-board .week-player summary span { display:block; font-size:.91rem; color:#c4ddfe; font-weight:500; padding-top:4px }
+.school-board .week-player[open]>div { display:grid; gap:12px; padding:10px 0 14px; border-top:1px solid #315384 }
+.school-board .week-pair { display:grid; gap:8px; grid-template-columns:minmax(0,1fr) }
+.school-board .week-pair>strong { color:#d6fa76; font-variant-numeric:tabular-nums }
+.school-board .week-progress h2:not(:first-of-type) { padding-top:14px; border-top:1px solid #38577b }
 .school-board .season-next small { color:#c9f76d }
 .school-board .season-stations { display:grid; grid-template-columns:minmax(0,1fr); gap:7px }
 .school-board .season-stations details { padding:0 12px; border-radius:13px; background:#071a34 }

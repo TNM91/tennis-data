@@ -1,5 +1,5 @@
 import {privatePracticesHeader} from '../../lib/native-calendar-practices-contract'
-import {schoolMatchFixture,reportFixture,testSeason} from './mobile-school-match'
+import {schoolMatchFixture,reportFixture,testSeason,testWeek,weekFixture} from './mobile-school-match'
 import {coachUnreadFixture,coachUnreadCounts,coachUnreadMessages} from './mobile-coach-unread'
 import {sandboxWorkspaceFixture} from './mobile-sandbox-workspaces'
 Object.assign(window,{sandboxWorkspaceFixture})
@@ -378,7 +378,7 @@ Object.assign(window,{chatUnreadFixture,matchDayFixture,calendarTeamFixture,coac
 Object.assign(window,{navigationFixture:fixtureState,calendarFixture,calendarPracticeFixture,calendarPaths,clearSyntheticCoachCache:clearCoachDeviceData,openSyntheticLink,updatesFixture,firstPartyUpdatesFixture,refreshNavigationSession,switchNavigationOwner,labProfileFixture,labDataReads,personalMatchFixture})
 Object.assign(window,{completionFixture,completionSnapshot,restoreCompletionSnapshot})
 const familyFixture={band:new URL(location.href).searchParams.get('age')||'adult',calls:[] as Record<string,unknown>[],
- status:new URL(location.href).searchParams.has('program')?'linked':'guardian',revoked:false,conflict:false,permission:false,ack:false,answer:null as string|null}
+ status:new URL(location.href).searchParams.has('program')?'linked':'guardian',revoked:false,rollChanged:false,conflict:false,permission:false,ack:false,answer:null as string|null}
 Object.assign(window,{familyFixture})
 const trainingFixture={
  enabled:new URL(location.href).searchParams.has('school-practice'),shared:testSeason,
@@ -408,13 +408,14 @@ window.fetch=async(input,init)=>{
     if(event.intent==='plan')t.plan={...event,revision:event.revision+1}
     if(event.intent==='record')t.marked.set(event.handle,{...event,revision:event.revision+1})
     const shared=t.enabled&&!schoolOffice&&(t.shared||role==='athlete')
-    const recent=event.post===t.last
+    const recent=event.post===t.last||testWeek&&event.post==='a312a10b-aaaa-4aaa-9aaa-123456789012'
     const practice=['plan','record','practice'].includes(event.intent)?{
      post:event.post,starts:recent?t.starts:'2028-03-13T21:00:00Z',plan:t.plan,started:recent,checkIn:recent,
      members:Array.from({length:schoolOffice?125:shared?1:0},(_,i)=>{
-      const code=(0xa31d02f8+i).toString(16).toUpperCase()
-      const mark=i?{attendance:'unmarked',medal:'none',cue:'none',drill:'none',revision:0}:t.entry
-      const handle=code.toLowerCase()+'-0123-4123-9123-123456789012'
+      const code=((testWeek?0xb31d02f8:0xa31d02f8)+i).toString(16).toUpperCase()
+      const mark=i?{attendance:testWeek&&i===2?'away':'unmarked',medal:'none',cue:'none',drill:'none',revision:0}:t.entry
+      // The visible prefix is not a roster identity. Simulate a different link with the same prefix.
+      const handle=code.toLowerCase()+(testWeek&&i===2&&familyFixture.rollChanged?'-0123-4123-9123-123456789013':'-0123-4123-9123-123456789012')
       return {...(t.marked.get(handle)??mark),code,handle:schoolOffice?handle:null,hint:schoolOffice?'Al•••':null}
      }),
     }:null
@@ -423,7 +424,8 @@ window.fetch=async(input,init)=>{
     const matches=schoolMatchFixture(role,event)
     return Response.json({ok:true,owner,board:{
      school:'North Ridge High',role,scope:event.scope,expires:'2030-01-05T00:00:00Z',
-     matches,report:event.intent==='season'&&testSeason?reportFixture(schoolOffice,schoolOffice||matches.shared,schoolOffice||shared?t.last:null):null,
+     matches,report:['season','week'].includes(event.intent)&&testSeason?reportFixture(schoolOffice,schoolOffice||matches.shared,schoolOffice||shared?t.last:null):null,
+     week:event.intent==='week'&&schoolOffice&&testWeek?weekFixture(t.last):null,
      coaching:{enabled:t.enabled,shared,consent:role==='guardian'?shared:null,
       recent:t.enabled?[{post:t.last,starts:t.starts}]:[],detail:practice},
      schedule:schoolOffice&&!new URL(location.href).searchParams.has('announcements'),

@@ -16,13 +16,13 @@ async function handle(request:Request,write:boolean){
  if(!key)return unavailable(503)
  try{
   if(intent.action==='school'){
-   const season=intent.intent==='season'
-   const {data,error}=await accountClient(key).rpc(season?'native_school_season':'native_school_program',{
+   const rpc=intent.intent==='week'?'native_school_week':intent.intent==='season'?'native_school_season':'native_school_program'
+   const {data,error}=await accountClient(key).rpc(rpc,{
     p_owner:account.user.id,p_input:intent
    }).retry(false)
    if(error||!data)return unavailable(503)
    if(data.code!=='ok')return unavailable(data.code==='conflict'?409:403)
-   return accountResponse({ok:true,owner:account.user.id,board:schoolBoard(data,intent.scope,season)})
+   return accountResponse({ok:true,owner:account.user.id,board:schoolBoard(data,intent.scope,intent.intent)})
   }
   if(intent.action==='safety'){
    const {data,error}=await accountClient(key).rpc('native_prior_chat_safety',{

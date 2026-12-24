@@ -6,8 +6,8 @@ import {html} from './html'
 
 type Focus=SessionPlan['focus']
 type Open=(target:'practice'|'match',post:string,focus?:Focus)=>void
-const short=(id:string)=>id.slice(0,8).toUpperCase()
-const stamp=(s:string,time=false)=>html(new Date(s).toLocaleString(undefined,{month:'short',day:'numeric',
+export const short=(id:string)=>id.slice(0,8).toUpperCase()
+export const stamp=(s:string,time=false)=>html(new Date(s).toLocaleString(undefined,{month:'short',day:'numeric',
  ...(time?{hour:'numeric',minute:'2-digit'}:{})}))
 const wl=(w:number,l:number)=>w+l?w+'W · '+l+'L':'—'
 const split=(s:{sw:number;sl:number;dw:number;dl:number})=>`<div class="season-split">
@@ -43,7 +43,7 @@ function formRecent(form:string){
   <div>${Array.from(last,s=>`<b class="${s==='W'?'is-win':''}" aria-label="${s==='W'?'Win':'Loss'}">${s}</b>`).join('')}</div>
   ${form.length===10?`<p>Wins in five courts · ${wins(last)} now, ${wins(form.slice(5))} previously</p>`:''}</div>`
 }
-function profile(p:SeasonPlayer,staff:boolean){
+export function profile(p:SeasonPlayer,staff:boolean){
  const r=p.results,t=p.training
  return `${r?`<div class="season-profile"><small>Court record</small>${split(r)}${formRecent(r.form)}
    ${staff&&r.pairs.length?`<h3>Most played partners</h3>${r.pairs.map(pair=>`<div class="season-row">
@@ -81,7 +81,8 @@ export function seasonHtml(b:SchoolBoard,athlete:string){
  const family=report.players[0]
  return `<header class="school-mast season-mast"><small>${html(b.school)}</small><h1 tabindex="-1">Season hub</h1>
   <p>${staff?'Coach overview':b.role==='guardian'?'Athlete · '+html(athlete):'Your progress'}</p></header>
-  ${staff?teams(b)+nextPlan(b)+coachRoster(report):`
+  ${staff?`<button type="button" class="secondary season-link week-link" data-week><span>Weekly coaching report
+   <span>Last 7 days & what’s next</span></span><b aria-hidden="true">›</b></button>`+teams(b)+nextPlan(b)+coachRoster(report):`
    <section class="season-personal" aria-label="Athlete progress">
     ${family?profile(family,false):'<p>Individual records are off. Each linked guardian can review sharing in Access.</p>'}
     ${(b.matches.enabled&&!b.matches.shared)||(b.coaching.enabled&&!b.coaching.shared)?

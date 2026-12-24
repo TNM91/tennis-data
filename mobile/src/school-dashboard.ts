@@ -4,6 +4,7 @@ import {nativeActionIcon} from './native-action-icons'
 import {practiceHtml,practicePermission,bindPractice} from './school-practice'
 import {matchHtml,matchPermission,recentMatches,bindMatch} from './school-match'
 import {seasonHtml,seasonLink,bindSeason} from './school-season'
+import {weeklyHtml,bindWeek} from './school-week'
 import type {SessionPlan} from '../../lib/school-practice'
 
 type Page='schedule'|'updates'|'access'
@@ -81,18 +82,18 @@ export function openSchoolDashboard(
  let page:Page='schedule',serial=0,active=true,expiry:ReturnType<typeof setTimeout>|undefined
  let selected:string|undefined
  let match:string|undefined,followUntil=0,timer:ReturnType<typeof setTimeout>|undefined
- let season=false,preview:SessionPlan['focus']|undefined
+ let season:'season'|'week'|undefined,preview:SessionPlan['focus']|undefined,rollHandle:string|undefined
  const goBack=()=>{
   if(!selected&&!match&&!season)return back()
-  if(!selected&&!match)season=false
-  selected=match=preview=undefined
+  if(!selected&&!match)season=season==='week'?'season':undefined
+  selected=match=preview=rollHandle=undefined
   followUntil=0
   page='schedule'
   void load()
  }
  const accessPage=()=>{
-  season=false
-  selected=match=preview=undefined
+  season=undefined
+  selected=match=preview=rollHandle=undefined
   followUntil=0
   page='access'
   void load()
@@ -101,7 +102,10 @@ export function openSchoolDashboard(
  const controls=`<div class="school-toolbar">${button(nativeActionIcon('back')+'Family links','data-links')}${button('Done','data-close')}</div>`
  const bind=()=>{
   const previous=dialog.querySelector<HTMLButtonElement>('[data-links]')!
-  if(selected||match||season)previous.innerHTML=nativeActionIcon('back')+(season&&(selected||match)?'Season hub':'Schedule')
+  if(selected||match||season){
+   const destination=selected||match?season:season==='week'?'season':undefined
+   previous.innerHTML=nativeActionIcon('back')+(destination==='week'?'Weekly report':destination?'Season hub':'Schedule')
+  }
   previous.onclick=goBack
   dialog.querySelector<HTMLButtonElement>('[data-close]')!.onclick=close
   const refresh=dialog.querySelector<HTMLButtonElement>('[data-school-refresh]')
@@ -111,13 +115,20 @@ export function openSchoolDashboard(
   const focusId='post' in action?action.post:undefined,recorded=action.intent==='record'
   const detail=b.coaching.detail
   if(season&&!selected&&!match){
-   dialog.innerHTML=`<div class="family-home school-board">${controls}${seasonHtml(b,athlete)}${button('Refresh','data-school-refresh')}</div>`
+   const view=season==='week'?weeklyHtml(b):seasonHtml(b,athlete)
+   dialog.innerHTML=`<div class="family-home school-board">${controls}${view}${button('Refresh','data-school-refresh')}</div>`
    bind()
-   bindSeason(dialog,b,(target,post,focus)=>{
+   const open:Parameters<typeof bindWeek>[2]=(target,post,focus,handle)=>{
     if(target==='match')match=post
-    else{selected=post;preview=focus}
+    else{selected=post;preview=focus;rollHandle=handle}
     void load()
-   },accessPage)
+   }
+   if(season==='week')bindWeek(dialog,b,open)
+   else{
+    bindSeason(dialog,b,open,accessPage)
+    const week=dialog.querySelector<HTMLButtonElement>('[data-week]')
+    if(week)week.onclick=()=>{season='week';void load()}
+   }
    dialog.scrollTop=0
    dialog.querySelector('h1')!.focus({preventScroll:true})
    return
@@ -163,13 +174,17 @@ export function openSchoolDashboard(
     ${message&&!recorded?`<p class="school-confirmed" role="status">${html(message)}</p>`:''}
     ${practiceHtml(b,recorded?message:'',focus)}${button('Refresh','data-school-refresh')}</div>`
    bind()
-   bindPractice(dialog,detail,action=>void load(action))
+   const target=rollHandle
+   bindPractice(dialog,detail,action=>{rollHandle=undefined;void load(action)},target)
+   if(target)dialog.querySelector('[data-find]')?.addEventListener('input',()=>{rollHandle=undefined},{once:true})
    const access=dialog.querySelector<HTMLButtonElement>('[data-practice-access]')
    if(access)access.onclick=accessPage
    dialog.scrollTop=0
-   const saved=dialog.querySelector<HTMLElement>('[data-roll-status]')
+   const saved=dialog.querySelector<HTMLElement>(target?'[data-find]':'[data-roll-status]')
    if(saved){
-    saved.focus({preventScroll:true})
+    const heading=saved.closest('.school-roll')!.querySelector('h2')!
+    heading.tabIndex=-1
+    ;(target?heading:saved).focus({preventScroll:true})
     saved.closest('.school-roll')!.scrollIntoView({block:'start'})
    }else dialog.querySelector('h1')!.focus({preventScroll:true})
    return
@@ -199,7 +214,7 @@ export function openSchoolDashboard(
    ${button('Refresh','data-school-refresh')}</div>`
   bind()
   const hub=dialog.querySelector<HTMLButtonElement>('[data-season]')
-  if(hub)hub.onclick=()=>{season=true;void load()}
+  if(hub)hub.onclick=()=>{season='season';void load()}
   dialog.querySelectorAll<HTMLButtonElement>('[data-page]').forEach(tab=>tab.onclick=()=>{
    page=tab.dataset.page as Page
    void load()
@@ -268,20 +283,20 @@ export function openSchoolDashboard(
   dialog.innerHTML=`<div class="family-home">${controls}<p role="status">Checking school access…</p></div>`
   bind()
  }
- async function load(action:SchoolAction=match?{intent:'match',post:match}:selected?{intent:'practice',post:selected}:{intent:season?'season':'overview'},passive=false){
+ async function load(action:SchoolAction=match?{intent:'match',post:match}:selected?{intent:'practice',post:selected}:{intent:season??'overview'},passive=false){
   if(!live())return
   if(passive){clearTimeout(timer);serial++}
   else clear()
   const n=serial
   try{
-   const board=schoolBoard(await read(action),scope,action.intent==='season')
+   const board=schoolBoard(await read(action),scope,action.intent)
    if(!live()||n!==serial)return
    const delay=Date.parse(board.expires)-Date.now()
    if(board.role!==role||delay<=0)throw Error()
    clearTimeout(expiry)
    expiry=setTimeout(()=>{if(live()&&n===serial)void load()},Math.min(delay,2147483647))
    const success={reply:'Family reply saved.',ack:'Update acknowledged.',publish:'Shared with linked families.',permission:'Permission updated.',withdraw:'Team updated.',overview:'',
-    season:'',practice:'',sharing:'Practice sharing updated.',plan:'Team plan saved.',record:'Player update saved.',
+    week:'',season:'',practice:'',sharing:'Practice sharing updated.',plan:'Team plan saved.',record:'Player update saved.',
     match:'',matchConsent:'Match sharing updated.',lineup:'Lineup saved.',game:'Score updated.',removeLine:'Court removed.',
     finish:'Final result added to season records.',reopen:'Match reopened. Finalize again after corrections.'}
    const recorded=action.intent==='record'

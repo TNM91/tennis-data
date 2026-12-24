@@ -77,7 +77,7 @@ function editor(m:Participant,started:boolean){
   <p>Shared with this athlete and their linked guardians.</p><button type="submit">Save player update</button></form>`
 }
 
-function bindRoll(host:HTMLElement,d:Practice,save:Save){
+function bindRoll(host:HTMLElement,d:Practice,save:Save,target?:string){
  const search=host.querySelector<HTMLInputElement>('[data-find]')
  if(!search)return
  const list=host.querySelector<HTMLElement>('[data-roll]')!,panel=host.querySelector<HTMLElement>('[data-coach]')!
@@ -108,17 +108,22 @@ function bindRoll(host:HTMLElement,d:Practice,save:Save){
     drill:data.get('drill') as Participant['drill']})
   }
  }
- const filter=()=>{
+ const filter=(exact?:string)=>{
   const query=search!.value.trim().toUpperCase()
-  const rows=ranked.filter(m=>!query||m.code.includes(query)||m.hint?.toUpperCase().startsWith(query))
+  const rows=ranked.filter(m=>exact?m.handle===exact:!query||m.code.includes(query)||m.hint?.toUpperCase().startsWith(query))
   list.innerHTML=rows.length?select('Athlete','player',Object.fromEntries(rows.map(m=>[m.handle!,m.code+' · '+m.hint+' · '+attendance[m.attendance]])),rows[0].handle!):'<p>No athlete matches that code.</p>'
-  if(!rows.length){panel.innerHTML='';return}
+  if(!rows.length){
+   panel.innerHTML=''
+   if(exact)list.innerHTML='<p role="status">This athlete is no longer on the shared practice roll. Return to the weekly report to refresh.</p>'
+   return
+  }
   const pick=list.querySelector('select')!
   pick.onchange=()=>edit(rows[pick.selectedIndex])
   edit(rows[0])
  }
- search.oninput=filter
- filter()
+ search.oninput=()=>filter()
+ if(target)search.value=target.slice(0,8).toUpperCase()
+ filter(target)
 }
 
 function roundsHtml(p:SessionPlan,d:Practice,count:number){
@@ -149,7 +154,7 @@ export function practiceHtml(b:SchoolBoard,receipt:string,preview?:SessionPlan['
   ${schoolStations(p.focus).map(routine).join('')}</section>`:staff?'':'<section><h2>Practice plan pending</h2><p>Check back when your coach has shared the drills.</p></section>'}`
 }
 
-export function bindPractice(host:HTMLElement,d:Practice,save:Save){
+export function bindPractice(host:HTMLElement,d:Practice,save:Save,target?:string){
  const form=host.querySelector<HTMLFormElement>('[data-plan]')
  if(!form)return
  const fields=()=>{
@@ -174,5 +179,5 @@ export function bindPractice(host:HTMLElement,d:Practice,save:Save){
   e.preventDefault()
   save({intent:'plan',post:d.post,revision:d.plan?.revision??0,...fields()})
  }
- bindRoll(host,d,save)
+ bindRoll(host,d,save,target)
 }

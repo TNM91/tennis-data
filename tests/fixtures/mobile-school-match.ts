@@ -1,5 +1,6 @@
 import {scoreLine,type Line,type MatchAction,type Matches} from '../../lib/school-match'
 import type {SeasonReport} from '../../lib/school-season'
+import type {SchoolWeek} from '../../lib/school-week'
 
 const enabled=new URL(location.href).searchParams.has('school-match')
 const post='4e51802b-565e-409a-abf0-2129ac45ddc1'
@@ -11,22 +12,35 @@ let revision=1,allowed=false,closed=false
 let lines:Line[]=[{id:'ab83b580-a0ca-4293-bd3d-afd181e3a714',squad:'varsity',court:1,mode:'one',
  doubles:false,player:members[0].handle,partner:null,games:'00000'}]
 export const testSeason=new URL(location.href).searchParams.has('school-season')
+export const testWeek=new URL(location.href).searchParams.has('school-week')
+const active='1c03c142-51b4-4bd4-802e-c71a038738c0'
+export function weekFixture(last:string):SchoolWeek{
+ return {asOf:'2028-03-12T22:00:00Z',
+  finals:[{post,starts,squad:'varsity',sw:1,sl:0,dw:0,dl:3},{post,starts,squad:'jv',sw:0,sl:0,dw:2,dl:0}],
+  pending:[{post:active,starts:'2028-03-12T20:00:00Z',total:1,remaining:1}],
+  form:[{handle:members[8].handle,won:2,lost:0,previous_wins:1,previous_losses:1}],
+  pairs:[{a:members[8].handle,b:members[9].handle,won:2,lost:0}],
+  sessions:[{post:last,starts:'2028-03-10T21:00:00Z',here:23,away:1},
+   {post:'a312a10b-aaaa-4aaa-9aaa-123456789012',starts:'2028-03-08T21:00:00Z',here:22,away:2}],
+  missed:[{handle:members[2].handle,misses:2,post:last}]}
+}
 if(testSeason){
  closed=allowed=true
  lines[0].games='000000'
  for(let i=1;i<=4;i++)lines.push({id:crypto.randomUUID(),squad:i===4?'jv':'varsity',court:i+1,mode:'one',
   doubles:true,player:members[2*i].handle,partner:members[2*i+1].handle,games:i===4?'000000':'111111'})
+ if(testWeek)lines.push({...lines[4],id:crypto.randomUUID(),court:6})
 }
 export function reportFixture(staff:boolean,match:boolean,practice:string|null):SeasonReport{
  const empty={sw:0,sl:0,dw:0,dl:0}
  return {teams:[
   {squad:'varsity',...empty,sw:1,dl:3,recent:[{post,starts,won:1,lost:3}]},
-  {squad:'jv',...empty,dw:1,recent:[{post,starts,won:1,lost:0}]},
+  {squad:'jv',...empty,dw:testWeek?2:1,recent:[{post,starts,won:testWeek?2:1,lost:0}]},
  ],players:members.slice(0,staff?125:match||practice?1:0).map(({handle,hint},i)=>{
   const pair=i>=2&&i<=9
   const won=i>=8?1:0
   return {handle:staff?handle:null,hint:staff?hint:null,
-   results:!match?null:pair?{...empty,dw:won,dl:1-won,form:won?'W':'L',
+   results:!match?null:testWeek&&pair&&won?{...empty,dw:3,dl:1,form:'WWWL',pairs:[{partner:members[i^1].handle,won:2,lost:0}]}:pair?{...empty,dw:won,dl:1-won,form:won?'W':'L',
     pairs:[{partner:members[i^1].handle,won,lost:1-won}]}:{...empty,sw:i?0:1,form:i?'':'W',pairs:[]},
    training:practice?{here:3,away:i===2?2:0,medal:'effort',awards:1,drill:'wall-rally-rhythm',practice}:null}
  })}
@@ -71,6 +85,8 @@ export function schoolMatchFixture(role:'athlete'|'guardian'|'staff',event:Match
  return {enabled,shared,consent,code:shared?'B31D02F8':null,recent:[item],
   season:closed?totals.map(({squad,won,lost})=>({squad,won:+(won>lost),lost:+(lost>won),tied:+(won===lost)})):[],
   personal:shared?{won:closed?1:0,lost:0}:null,
-  detail:'post' in event&&event.post===post?{...item,started:true,revision,editable:staff,members:staff?members:[],totals,
+  detail:staff&&event.intent==='match'&&event.post===active?{post:active,starts:'2028-03-12T20:00:00Z',started:true,closed:false,
+   revision,editable:true,members,lines:[{...lines[0],games:'0000'}],totals:[{squad:'varsity',won:0,lost:0,open:1}]}:
+  'post' in event&&event.post===post?{...item,started:true,revision,editable:staff,members:staff?members:[],totals,
    lines:staff?lines:shared?lines.filter(l=>l.player===members[0].handle).map(l=>({...l,player:null,partner:null})):[]}:null}
 }

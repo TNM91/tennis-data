@@ -1,3 +1,4 @@
+import {weekView,type SchoolWeek} from './school-week'
 import {seasonView,type SeasonReport} from './school-season'
 import {matchAction,matchView,type MatchAction,type Matches} from './school-match'
 import {coachingView,practiceAction,uuid,type PracticeAction,type Coaching} from './school-practice'
@@ -14,7 +15,7 @@ export type Answer=Key<typeof answers>
 export type SchoolAction=
  | MatchAction
  | PracticeAction
- | {intent:'overview'|'season'}
+ | {intent:'overview'|'season'|'week'}
  | {intent:'publish';topic:Key<typeof events>;request:string;starts:string}
  | {intent:'publish';topic:Key<typeof notices>;request:string}
  | {intent:'reply';post:string;answer:Answer;revision:number}
@@ -27,6 +28,7 @@ export type SchoolPost={
  totals:Record<Answer|'seen',number>|null
 }
 export type SchoolBoard={
+ week:SchoolWeek|null
  report:SeasonReport|null
  matches:Matches
  coaching:Coaching
@@ -46,7 +48,7 @@ export function schoolRequest(input:Record<string,unknown>|null):SchoolRequest|n
  if(match)return {action,scope,...match}
  const practice=practiceAction(input)
  if(practice)return {action,scope,...practice}
- if(n===3&&(intent==='overview'||intent==='season'))return {action,scope,intent}
+ if(n===3&&(intent==='overview'||intent==='season'||intent==='week'))return {action,scope,intent}
  if(n===4&&intent==='permission'&&typeof enabled==='boolean')return {action,scope,intent,enabled}
  if(n===4&&(intent==='withdraw'||intent==='ack')&&uuid(post))return {action,scope,intent,post}
  if(n===6&&intent==='reply'&&uuid(post)&&count(revision)&&isKey(answers,answer))return {action,scope,intent,post,revision,answer}
@@ -59,7 +61,7 @@ export function schoolRequest(input:Record<string,unknown>|null):SchoolRequest|n
 
 // Validate and project every field in both directions. Never forward a recipient
 // list, an arbitrary message, or an unrecognized role from a database response.
-export function schoolBoard(data:unknown,scope:string,season=false):SchoolBoard{
+export function schoolBoard(data:unknown,scope:string,intent:SchoolAction['intent']='overview'):SchoolBoard{
  const b=data as SchoolBoard
  const staff=b?.role==='staff',guardian=b?.role==='guardian'
  if(!b||b.scope!==scope||!uuid(scope)||(!staff&&!guardian&&b.role!=='athlete')||
@@ -79,6 +81,8 @@ export function schoolBoard(data:unknown,scope:string,season=false):SchoolBoard{
  })
  const {school,role,expires,schedule,announce,permission,athleteReplies,students,guardians}=b
  const coaching=coachingView(b.coaching,role),matches=matchView(b.matches,role)
+ if(intent==='week'&&!staff)throw Error('Staff access required')
+ const report=intent==='season'||intent==='week'?seasonView(b.report!,staff,matches,coaching):null
  return {school,scope,role,expires,schedule,announce,permission,athleteReplies,students,guardians,posts,
-  coaching,matches,report:season?seasonView(b.report!,staff,matches,coaching):null}
+  coaching,matches,report,week:intent==='week'?weekView(b.week!,report!,matches.enabled,coaching.enabled):null}
 }

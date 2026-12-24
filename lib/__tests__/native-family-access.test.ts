@@ -36,7 +36,8 @@ it('keeps school communication structured, scoped to the signed-in user, and out
  api.actor.mockResolvedValue({user:{id}})
  const base={action:'school',scope:id}
  for(const extra of [
-  {intent:'overview',role:'staff'},{intent:'season',athlete:id},{intent:'permission',enabled:'true'},{intent:'ack',post:id,athlete:id},
+  {intent:'overview',role:'staff'},{intent:'week',role:'staff'},{intent:'week',athlete:id},
+  {intent:'season',athlete:id},{intent:'permission',enabled:'true'},{intent:'ack',post:id,athlete:id},
   {intent:'publish',request:id,topic:'weather',recipient:id},{intent:'publish',request:id,topic:'custom'},
   {intent:'sharing',enabled:1},{intent:'practice',post:id,handle:id},
   {intent:'plan',post:id,courts:11,minutes:90,honor:'none',revision:0,focus:'serve'},
@@ -63,6 +64,17 @@ it('keeps school communication structured, scoped to the signed-in user, and out
  const report=await post(season)
  expect((await report.json()).board.report).toEqual({teams:[],players:[]})
  expect(api.rpc).toHaveBeenCalledWith('native_school_season',{p_owner:id,p_input:season})
+ const weekly={...base,intent:'week'}
+ expect((await post(weekly)).status).toBe(503)
+ const week={asOf:'2028-03-15T01:00:00Z',finals:[],pending:[],form:[],pairs:[],sessions:[],missed:[]}
+ rpc({...response,role:'staff',students:10,guardians:12,permission:null,
+  coaching:{...response.coaching,consent:null},matches:{...response.matches,consent:null},
+  report:{teams:[],players:[]},week:{...week,contacts:[id]}})
+ const coach=await post(weekly)
+ expect(api.rpc).toHaveBeenCalledWith('native_school_week',{p_owner:id,p_input:weekly})
+ expect((await coach.json()).board.week).toEqual(week)
+ expect(coach.headers.get('Cache-Control')).toContain('no-store')
+ expect((await (await post(season)).json()).board.week).toBeNull()
  rpc({...response,report:{teams:[],players:[{handle:id}]}})
  expect((await post(season)).status).toBe(503)
  for(const bad of [{scope:'invalid'},{announce:true},{students:3},{role:'admin'}]){
