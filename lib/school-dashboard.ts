@@ -1,3 +1,4 @@
+import {squadAction,rosterIntent,rosterView,type SquadAction,type Roster} from './school-squads'
 import {planAction,planningView,plannerIntent,type PlanAction,type Planning} from './school-lineup'
 import {weekView,type SchoolWeek} from './school-week'
 import {seasonView,type SeasonReport} from './school-season'
@@ -14,6 +15,7 @@ export const answers={going:'Going',maybe:'Maybe',out:'Can’t go'} as const
 type Key<T>=keyof T
 export type Answer=Key<typeof answers>
 export type SchoolAction=
+ | SquadAction
  | PlanAction
  | MatchAction
  | PracticeAction
@@ -30,6 +32,7 @@ export type SchoolPost={
  totals:Record<Answer|'seen',number>|null
 }
 export type SchoolBoard={
+ roster:Roster|null
  planning:Planning|null
  week:SchoolWeek|null
  report:SeasonReport|null
@@ -47,6 +50,8 @@ export function schoolRequest(input:Record<string,unknown>|null):SchoolRequest|n
  const {intent,scope,enabled,topic,request,starts,post,answer,revision}=input
  const n=Object.keys(input).length
  const action='school' as const
+ const squad=squadAction(input)
+ if(squad)return {action,scope,...squad}
  const plan=planAction(input)
  if(plan)return {action,scope,...plan}
  const match=matchAction(input)
@@ -89,6 +94,7 @@ export function schoolBoard(data:unknown,scope:string,intent:SchoolAction['inten
  if(intent==='week'&&!staff)throw Error('Staff access required')
  const report=intent==='season'||intent==='week'?seasonView(b.report!,staff,matches,coaching):null
  return {school,scope,role,expires,schedule,announce,permission,athleteReplies,students,guardians,posts,
+  roster:plannerIntent(intent)?rosterView(b.roster,staff,matches,rosterIntent(intent)):null,
   planning:plannerIntent(intent)?planningView(b.planning,role,matches):null,
   coaching,matches,report,week:intent==='week'?weekView(b.week!,report!,matches.enabled,coaching.enabled):null}
 }

@@ -3,6 +3,8 @@ import {scoreLine,squads,type Meet,type MatchAction,type Matches,type Line} from
 import type {SchoolBoard} from '../../lib/school-dashboard'
 import {html} from './html'
 import {plannerHtml} from './school-lineup'
+import {readinessHtml} from './school-squads'
+import {eligible,type Roster} from '../../lib/school-squads'
 
 const date=(s:string)=>html(new Date(s).toLocaleString(undefined,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}))
 const code=(handle:string)=>handle.slice(0,8).toUpperCase()
@@ -88,7 +90,7 @@ function switcher(d:Meet){
    }).join('')}</div>`
 }
 
-function lineCard(d:Meet,l:Line){
+function lineCard(d:Meet,l:Line,locked:boolean){
  const score=scoreLine(l),final=score.result!=='Pending'
  const canEdit=d.editable&&!d.closed
  const blocked=d.editable&&(!l.player||(l.doubles&&!l.partner))
@@ -109,31 +111,33 @@ function lineCard(d:Meet,l:Line){
   ${actions&&l.games?'<button class="secondary" data-side="undo">Undo last game</button>':''}
   ${d.editable&&d.lines.length>1?'<button type="button" class="secondary" data-overview>Back to scoreboard</button>':''}
   ${canEdit&&blocked&&!final?'<p>Permission changed. Scoring is paused on this court.</p>':''}
-  ${canEdit&&!l.games?`<details class="school-compose"><summary>Edit or substitute</summary>${editor(d,l)}</details>`:''}
-  ${canEdit&&!final?'<button class="secondary" data-remove-line>Remove court</button>':''}
+  ${canEdit&&!locked&&!l.games?`<details class="school-compose"><summary>Edit or substitute</summary>${editor(d,l)}</details>`:''}
+  ${canEdit&&!locked&&!final?'<button class="secondary" data-remove-line>Remove court</button>':''}
  </article>`
 }
 
 export function matchHtml(b:SchoolBoard,following:boolean){
  const m=b.matches,d=m.detail!
- const staff=b.role==='staff',canEdit=d.editable&&!d.closed
+ const staff=b.role==='staff',canEdit=d.editable&&!d.closed,locked=!!b.roster?.locked
  const finish=canEdit&&d.totals.length>0&&d.totals.every(t=>!t.open)
  const familyCopy=m.shared?'No court assignment for this athlete.':'Individual match records are off.'
  return `${scoreboard(b,d)}
   ${!staff&&d.started&&!d.closed?`<button type="button" data-follow class="secondary" aria-pressed="${following}">${following?'Stop live updates':'Follow scores · 15 min'}</button>
     <p class="school-score-note">${following?'Refreshing every minute while open.':'Follow for a refresh every minute while open.'}</p>`:''}
   ${!staff&&!m.shared?'<button type="button" class="secondary" data-match-access>Review access</button>':''}
+  ${d.lines.length?readinessHtml(b):''}
   ${staff?switcher(d):''}
   ${plannerHtml(b)}
-  ${canEdit?`<details class="school-compose" ${d.lines.length||b.planning?'':'open'}><summary>Add a court</summary>${editor(d)}</details>
+  ${!d.lines.length?readinessHtml(b):''}
+  ${canEdit&&!locked?`<details class="school-compose" ${d.lines.length||b.planning?'':'open'}><summary>Add a court</summary>${editor(d)}</details>
    ${d.started?'':'<p>Scoring opens at match time. Refresh to start.</p>'}`:''}
   ${finish?'<button data-finish>Finalize match</button>':''}
   ${d.closed&&d.editable?'<button class="secondary" data-reopen>Reopen to correct</button>':''}
-  ${d.lines.length?d.lines.map(line=>lineCard(d,line)).join(''):`<p>${staff?'No courts assigned yet.':familyCopy}</p>`}
+  ${d.lines.length?d.lines.map(line=>lineCard(d,line,locked)).join(''):`<p>${staff?'No courts assigned yet.':familyCopy}</p>`}
   ${record(m)}`
 }
 
-export function bindMatch(host:HTMLElement,d:Meet,save:(action:MatchAction)=>void){
+export function bindMatch(host:HTMLElement,d:Meet,roster:Roster|null,save:(action:MatchAction)=>void){
  const common={post:d.post,revision:d.revision}
  const jump=(target:HTMLElement)=>{
   target.focus({preventScroll:true})
@@ -164,20 +168,28 @@ export function bindMatch(host:HTMLElement,d:Meet,save:(action:MatchAction)=>voi
    if(partner.value===select('player').value)partner.value=''
   }
   form.onchange=sync
-  form.querySelectorAll<HTMLInputElement>('[data-pick] input').forEach(input=>{
-   const box=input.parentElement!,choices=box.querySelector('select')!
+  const filters=Array.from(form.querySelectorAll<HTMLElement>('[data-pick]'),box=>{
+   const input=box.querySelector('input'),choices=box.querySelector('select')!
    const [placeholder,...all]=Array.from(choices.options)
-   const status=box.querySelector<HTMLElement>('[role=status]')!
-   input.oninput=()=>{
-    const query=input.value.trim().toUpperCase()
-    const rows=all.filter(opt=>code(opt.value).includes(query)||opt.text.toUpperCase().startsWith(query))
+   const status=box.querySelector<HTMLElement>('[role=status]')
+   const filter=()=>{
+    const query=input?.value.trim().toUpperCase()??''
+    const squad=select('squad').value as Line['squad']
+    const rows=all.filter(opt=>eligible(roster,squad,opt.value)&&
+     (code(opt.value).includes(query)||opt.text.toUpperCase().startsWith(query)))
     const previous=choices.value
     choices.replaceChildren(placeholder,...rows)
     choices.value=rows.some(opt=>opt.value===previous)?previous:''
     sync()
-    status.textContent=!query?'':rows.length===0?'No matching athlete.':rows.length===1?'1 match · Check the code below.':rows.length+' matches'
+    if(status)status.textContent=rows.length===0?'No matching athlete.':!query?'':rows.length===1?'1 match · Check the code below.':rows.length+' matches'
+    placeholder.textContent=rows.length?'Choose '+choices.name:'No eligible players'
    }
+   if(input)input.oninput=filter
+   return filter
   })
+  const refresh=()=>filters.forEach(filter=>filter())
+  select('squad').onchange=refresh
+  if(roster)refresh()
   sync()
   form.onsubmit=e=>{
    e.preventDefault()

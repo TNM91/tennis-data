@@ -1,0 +1,160 @@
+import type {SchoolBoard} from '../../lib/school-dashboard'
+import {scoreLine,squads} from '../../lib/school-match'
+import {coverOptions,eligible,groups,type Group,type Roster,type SquadAction} from '../../lib/school-squads'
+import {html} from './html'
+
+const keys=Object.keys(groups) as Group[]
+const code=(handle:string)=>handle.slice(0,8).toUpperCase()
+export const manageSquads='<button type="button" class="secondary" data-manage-squads>Manage squads</button>'
+
+export function squadHtml(b:SchoolBoard){
+ const members=b.roster!.members
+ const counts=keys.map(g=>`<button type="button" class="secondary" data-group="${g}" aria-pressed="false">
+  <b>${members.filter(m=>m.eligibility===g).length}</b>${groups[g]}${g==='varsity'||g==='jv'?' only':''}</button>`).join('')
+ return `<header class="school-mast squad-mast"><small>${html(b.school)}</small><h1 tabindex="-1">Squads</h1>
+  <p>${members.length} ${members.length===1?'athlete':'athletes'} · Season roster</p></header>
+  ${!members.length?'<section><h2>No players to assign</h2><p>Players appear once all linked guardians allow match records in Access.</p></section>':`
+   <div class="squad-filters" role="group" aria-label="Filter by squad">${counts}</div>
+   <p class="squad-note">Players start in Both. On hold keeps a player out of new lineups. Existing courts stay assigned.</p>
+   <form class="squad-manager">
+    <input type="search" maxlength="8" autocomplete="off" spellcheck="false" aria-label="Search roster by code or hint" placeholder="Find by code or hint">
+    <div class="squad-tools"><button type="button" class="secondary" data-select-page>Select page</button>
+     <button type="button" class="secondary" data-clear-picks>Clear picks</button></div>
+    <div data-group-action hidden>
+     <label>Eligibility<select name="eligibility">${keys.map(k=>`<option value="${k}">${groups[k]}</option>`).join('')}</select></label>
+     <button type="submit">Apply</button>
+     <details class="squad-review"><summary>Review picks</summary><div></div></details>
+    </div>
+    <span role="status"></span>
+    <div class="squad-rows"></div>
+    <button type="button" class="secondary" data-jump-picks hidden>Review picks</button>
+    <div class="school-plan-fields"><button type="button" class="secondary" data-prev>Previous</button>
+     <button type="button" class="secondary" data-next>Next</button></div>
+   </form>`}`
+}
+export function bindSquads(host:HTMLElement,roster:Roster,save:(action:SquadAction)=>void){
+ const form=host.querySelector<HTMLFormElement>('.squad-manager')
+ if(!form)return
+ const query=form.querySelector('input')!,box=form.querySelector<HTMLElement>('.squad-rows')!
+ const action=form.querySelector<HTMLElement>('[data-group-action]')!
+ const review=action.querySelector('details')!,jump=form.querySelector<HTMLButtonElement>('[data-jump-picks]')!
+ const button=(name:string)=>form.querySelector<HTMLButtonElement>(name)!
+ const previous=button('[data-prev]'),next=button('[data-next]'),clear=button('[data-clear-picks]'),page=button('[data-select-page]')
+ const selected=new Set<string>(),size=10
+ let start=0,filter:Group|undefined,visible:Roster['members']=[]
+ const all=host.querySelectorAll<HTMLButtonElement>('[data-group]')
+ const update=()=>{
+  const q=query.value.trim().toUpperCase()
+  const matches=roster.members.filter(m=>(!filter||m.eligibility===filter)&&
+   (code(m.handle).includes(q)||m.hint.toUpperCase().startsWith(q)))
+  visible=matches.slice(start,start+size)
+  previous.disabled=start===0
+  next.disabled=matches.length<=start+size
+  previous.parentElement!.hidden=matches.length<=size
+  clear.disabled=selected.size===0
+  action.hidden=selected.size===0
+  jump.hidden=selected.size===0
+  if(!selected.size)review.open=false
+  jump.textContent='Review picks · '+selected.size
+  review.querySelector('summary')!.textContent=jump.textContent
+  review.querySelector('div')!.innerHTML=Array.from(selected,h=>`<button type="button" class="secondary" data-unpick="${h}" aria-label="Remove ${code(h)} from picks">${code(h)} ×</button>`).join('')
+  review.querySelectorAll<HTMLButtonElement>('[data-unpick]').forEach(btn=>btn.onclick=()=>{
+   selected.delete(btn.dataset.unpick!)
+   update()
+   ;(selected.size?review.querySelector('summary')!:query).focus({preventScroll:true})
+  })
+  const rest=visible.filter(m=>!selected.has(m.handle)).length
+  page.disabled=!rest||rest+selected.size>32
+  const range=matches.length?(start+1)+'–'+(start+visible.length)+' of '+matches.length:'No matches'
+  form.querySelector('[role=status]')!.textContent=range+' · '+selected.size+' of 32 selected'
+  box.innerHTML=visible.map(m=>`<label>
+    <input type="checkbox" value="${m.handle}" ${selected.has(m.handle)?'checked':selected.size>=32?'disabled':''}>
+    <span>${html(m.hint)} · ${code(m.handle)}</span><b>${groups[m.eligibility]}</b></label>`).join('')
+  box.querySelectorAll('input').forEach(item=>item.onchange=()=>{
+   if(item.checked)selected.add(item.value)
+   else selected.delete(item.value)
+   update()
+   box.querySelector<HTMLInputElement>(`[value="${item.value}"]`)?.focus({preventScroll:true})
+  })
+ }
+ const first=()=>{start=0;update()}
+ all.forEach(btn=>btn.onclick=()=>{
+  filter=filter===btn.dataset.group?undefined:btn.dataset.group as Group
+  all.forEach(tab=>tab.setAttribute('aria-pressed',String(filter===tab.dataset.group)))
+  first()
+ })
+ query.oninput=first
+ query.onkeydown=e=>{if(e.key==='Enter')e.preventDefault()}
+ previous.onclick=()=>{start-=size;update();query.scrollIntoView({block:'start'})}
+ next.onclick=()=>{start+=size;update();query.scrollIntoView({block:'start'})}
+ clear.onclick=()=>{selected.clear();update()}
+ page.onclick=()=>{visible.forEach(m=>selected.add(m.handle));update()}
+ jump.onclick=()=>{
+  review.open=true
+  review.querySelector('summary')!.focus({preventScroll:true})
+  action.scrollIntoView({block:'start'})
+ }
+ form.onsubmit=e=>{
+  e.preventDefault()
+  const eligibility=form.querySelector('select')!.value as Group
+  if(selected.size&&confirm(`Set ${selected.size} selected ${selected.size===1?'player':'players'} to ${groups[eligibility]} for the season? Saved courts stay assigned.`))
+   save({intent:'setSquad',handles:[...selected],revision:roster.revision,eligibility})
+ }
+ update()
+}
+
+export function readinessHtml(b:SchoolBoard){
+ const r=b.roster,d=b.matches.detail,p=b.planning
+ if(!r||!d||!d.editable||d.closed)return ''
+ const active=d.lines.filter(l=>scoreLine(l).result==='Pending')
+ if(!active.length&&!r.locked)return manageSquads
+ const pool=p?.kind==='staff'?p:null
+ const going=new Set(pool?.players.map(v=>v.handle))
+ let conflict=false
+ const checks=active.flatMap(l=>{
+  const seats=l.doubles?['player','partner'] as const:['player'] as const
+  return seats.flatMap(seat=>{
+   const id=l[seat],allowed=eligible(r,l.squad,id)
+   if(allowed&&(!pool||going.has(id!)))return []
+   if(!allowed)conflict=true
+   const reason=!id?'Check match access':!allowed?'Check squad eligibility':'Recheck availability'
+   const choices=pool?coverOptions(d,pool,r,l,seat):[]
+   return [`<details class="week-player">
+    <summary>${squads[l.squad]} · Court ${l.court} · ${id?code(id):seat==='player'?'Player':'Partner'}<span>${reason}</span></summary>
+    <div>${r.locked?'<p>Unlock to review replacements.</p>':choices.length?
+     `<small>Suggested substitutes</small>${choices.map(v=>`<button type="button" class="secondary week-action" data-cover="${v.handle}" data-court-line="${l.id}" data-seat="${seat}">
+      <span>${code(v.handle)}<span>${v.pair?v.pair.won+'W · '+v.pair.lost+'L with partner':v.won+v.lost?
+        v.won+'W · '+v.lost+'L in '+(l.doubles?'doubles':'singles'):'Season debut'}</span></span><b aria-hidden="true">›</b></button>`).join('')}`:
+       '<p>No suggested substitute. Check the saved court.</p>'}
+     <button class="secondary" data-jump="${l.id}">View court ${l.court}</button></div>
+   </details>`]
+  })
+ })
+ return `<section class="squad-ready">
+   <small>${r.locked?'Lineup locked':'Lineup review'} · ${active.length} ${active.length===1?'court':'courts'}</small>
+   <h2>${checks.length?checks.length+(checks.length===1?' spot to check':' spots to check'):r.locked?'Assignments locked':pool?'All players confirmed':'Court assignments'}</h2>
+   ${checks.length&&pool?'<p>Only shared “Going” replies confirm availability. Check with the team before swapping.</p>':''}
+   ${checks.join('')}
+   ${r.locked?'<p>Scoring stays open at match time. Unlock to change assignments.</p>':''}
+   <div class="school-plan-fields">${manageSquads}
+    <button class="secondary" data-lineup-lock ${!r.locked&&conflict?'disabled':''}>${r.locked?'Unlock':'Lock'} lineup</button></div>
+   ${!r.locked&&conflict?'<p>Resolve squad or access issues before locking.</p>':''}
+  </section>`
+}
+export function bindReadiness(host:HTMLElement,b:SchoolBoard,save:(action:SquadAction)=>void){
+ const d=b.matches.detail,r=b.roster
+ if(!r||!d)return
+ const common={revision:d.revision,post:d.post}
+ const lock=host.querySelector<HTMLButtonElement>('[data-lineup-lock]')
+ if(lock)lock.onclick=()=>{
+  if(confirm(r.locked?'Allow changes to court assignments again?':'Lock all court assignments for this match? Scoring stays available.'))
+   save({...common,intent:'lockLineup',enabled:!r.locked})
+ }
+ host.querySelectorAll<HTMLButtonElement>('[data-cover]').forEach(btn=>btn.onclick=()=>{
+  const line=d.lines.find(l=>l.id===btn.dataset.courtLine)!
+  const seat=btn.dataset.seat as 'player'|'partner',handle=btn.dataset.cover!
+  const current=line[seat]
+  if(confirm(`Put ${code(handle)} in ${current?'for '+code(current):'the open spot'} on ${squads[line.squad]} court ${line.court}? Both families will see the change.`))
+   save({...common,intent:'substitute',handle,seat,line:line.id})
+ })
+}

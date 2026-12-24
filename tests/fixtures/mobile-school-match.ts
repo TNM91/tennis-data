@@ -2,6 +2,7 @@ import {scoreLine,type Line,type MatchAction,type Matches} from '../../lib/schoo
 import type {SeasonReport} from '../../lib/school-season'
 import type {SchoolWeek} from '../../lib/school-week'
 import type {PlanAction,Planning} from '../../lib/school-lineup'
+import type {Roster,SquadAction} from '../../lib/school-squads'
 
 const enabled=new URL(location.href).searchParams.has('school-match')
 export const testLineup=new URL(location.href).searchParams.has('school-lineup')
@@ -58,15 +59,38 @@ if(enabled&&new URL(location.href).searchParams.has('ten-courts')){
 
 let lineupAllowed=false
 if(testLineup){lines=[];allowed=true}
+const roster:Roster={revision:0,locked:false,members:members.map(m=>({...m,eligibility:'both'}))}
+const trySquads=new URL(location.href).searchParams.has('school-squads')
+if(trySquads){
+ lines=[{id:crypto.randomUUID(),squad:'varsity',court:3,mode:'one',doubles:true,player:members[0].handle,partner:members[4].handle,games:''}]
+ roster.members[1].eligibility='hold'
+ roster.members[2].eligibility='jv'
+}
+export function squadFixture(staff:boolean,event:SquadAction,detail:boolean){
+ if(!staff||!testLineup)return null
+ if(event.intent==='setSquad'){
+  if(roster.revision!==event.revision)throw Error('Stale roster')
+  for(const player of roster.members)if(event.handles.includes(player.handle))player.eligibility=event.eligibility
+  roster.revision++
+ }
+ if(event.intent==='setSquad'||event.intent==='squadRoster')return {...roster,locked:false}
+ return detail?roster:null
+}
 export function planFixture(role:'athlete'|'guardian'|'staff',event:MatchAction|PlanAction):Planning|null{
  if(!testLineup||!('post' in event)||event.post!==post)return null
  if(event.intent==='lineupConsent')lineupAllowed=event.enabled
  if(role!=='staff')return {kind:'family',revision:1,consent:role==='guardian'?lineupAllowed:null,ready:lineupAllowed}
  return {kind:'staff',players:members.map(({handle},i)=>({handle,sw:i<3?4:0,sl:i<3?1:0,dw:i===3||i===4?3:0,dl:0,
-  form:i<3?'WWLWW':i===3||i===4?'WWW':''})),pairs:[{a:members[3].handle,b:members[4].handle,won:3,lost:0}]}
+  form:i<3?'WWLWW':i===3||i===4?'WWW':''})).slice(trySquads?1:0),pairs:[{a:members[3].handle,b:members[4].handle,won:3,lost:0}]}
 }
-export function schoolMatchFixture(role:'athlete'|'guardian'|'staff',event:MatchAction|PlanAction):Matches{
+export function schoolMatchFixture(role:'athlete'|'guardian'|'staff',event:MatchAction|PlanAction|SquadAction):Matches{
  const staff=role==='staff'
+ if(event.intent==='lockLineup'||event.intent==='substitute'){
+  if(!staff||event.revision!==revision||event.post!==post)throw Error('Stale assignment')
+  if(event.intent==='lockLineup')roster.locked=event.enabled
+  else lines.find(l=>l.id===event.line)![event.seat]=event.handle
+  revision++
+ }
  if(event.intent==='saveLineup'){
   if(!testLineup||!staff||event.revision!==revision||event.post!==post)throw Error('Stale lineup')
   lines.push(...event.slots.map(s=>({...s,id:crypto.randomUUID(),squad:event.squad,mode:event.mode,doubles:!!s.partner,games:''})))
@@ -77,7 +101,7 @@ export function schoolMatchFixture(role:'athlete'|'guardian'|'staff',event:Match
  const consent=role==='guardian'?shared:null
  if(!enabled)return {enabled,shared,consent,code:null,recent:[],personal:null,season:[],detail:null}
  if('revision' in event&&['lineup','game','removeLine','finish','reopen'].includes(event.intent)){
-  if(!staff||event.revision!==revision||event.post!==post)throw Error('Stale match action')
+  if(!staff||event.revision!==revision||!('post' in event)||event.post!==post)throw Error('Stale match action')
   revision++
   if(event.intent==='lineup'){
    const {player,partner,squad,court,mode,line}=event

@@ -4,6 +4,7 @@ import {nativeActionIcon} from './native-action-icons'
 import {practiceHtml,practicePermission,bindPractice} from './school-practice'
 import {matchHtml,matchPermission,recentMatches,bindMatch} from './school-match'
 import {bindPlanner} from './school-lineup'
+import {bindReadiness,bindSquads,manageSquads,squadHtml} from './school-squads'
 import {seasonHtml,seasonLink,bindSeason} from './school-season'
 import {weeklyHtml,bindWeek} from './school-week'
 import type {SessionPlan} from '../../lib/school-practice'
@@ -83,9 +84,11 @@ export function openSchoolDashboard(
 ){
  let page:Page='schedule',serial=0,active=true,expiry:ReturnType<typeof setTimeout>|undefined
  let selected:string|undefined
+ let squadsOpen=false
  let match:string|undefined,followUntil=0,timer:ReturnType<typeof setTimeout>|undefined
  let season:'season'|'week'|undefined,preview:SessionPlan['focus']|undefined,rollHandle:string|undefined
  const goBack=()=>{
+  if(squadsOpen){squadsOpen=false;void load();return}
   if(!selected&&!match&&!season)return back()
   if(!selected&&!match)season=season==='week'?'season':undefined
   selected=match=preview=rollHandle=undefined
@@ -104,11 +107,14 @@ export function openSchoolDashboard(
  const controls=`<div class="school-toolbar">${button(nativeActionIcon('back')+'Family links','data-links')}${button('Done','data-close')}</div>`
  const bind=()=>{
   const previous=dialog.querySelector<HTMLButtonElement>('[data-links]')!
-  if(selected||match||season){
+  if(squadsOpen)previous.innerHTML=nativeActionIcon('back')+(match?'Match Day':'Schedule')
+  else if(selected||match||season){
    const destination=selected||match?season:season==='week'?'season':undefined
    previous.innerHTML=nativeActionIcon('back')+(destination==='week'?'Weekly report':destination?'Season hub':'Schedule')
   }
   previous.onclick=goBack
+  const squads=dialog.querySelector<HTMLButtonElement>('[data-manage-squads]')
+  if(squads)squads.onclick=()=>{squadsOpen=true;void load()}
   dialog.querySelector<HTMLButtonElement>('[data-close]')!.onclick=close
   const refresh=dialog.querySelector<HTMLButtonElement>('[data-school-refresh]')
   if(refresh)refresh.onclick=()=>void load()
@@ -116,6 +122,17 @@ export function openSchoolDashboard(
  function display(b:SchoolBoard,message:string,action:SchoolAction,passive=false){
   const focusId='post' in action?action.post:undefined,recorded=action.intent==='record'
   const detail=b.coaching.detail
+  if(squadsOpen){
+   if(!b.roster||b.role!=='staff'||b.matches.detail)throw Error()
+   dialog.innerHTML=`<div class="family-home school-board">${controls}
+    ${message?`<p class="school-confirmed" role="status">${html(message)}</p>`:''}
+    ${squadHtml(b)}${button('Refresh roster','data-school-refresh')}</div>`
+   bind()
+   bindSquads(dialog,b.roster,action=>void load(action))
+   dialog.scrollTop=0
+   dialog.querySelector('h1')!.focus({preventScroll:true})
+   return
+  }
   if(season&&!selected&&!match){
    const view=season==='week'?weeklyHtml(b):seasonHtml(b,athlete)
    dialog.innerHTML=`<div class="family-home school-board">${controls}${view}${button('Refresh','data-school-refresh')}</div>`
@@ -141,13 +158,14 @@ export function openSchoolDashboard(
    if(d.closed||!d.started||b.role==='staff'||followUntil<=Date.now())followUntil=0
    const position=dialog.scrollTop
    const followFocused=dialog.querySelector('[data-follow]')===document.activeElement
-   const line=action.intent==='game'?action.line:action.intent==='lineup'?
+   const line=action.intent==='game'||action.intent==='substitute'?action.line:action.intent==='lineup'?
     (action.line??d.lines.find(l=>l.court===action.court&&!l.games)?.id):undefined
    dialog.innerHTML=`<div class="family-home school-board">${controls}
     ${message?`<p class="school-confirmed" role="status">${html(message)}</p>`:''}
     ${matchHtml(b,!!followUntil)}${button('Refresh scores','data-school-refresh')}</div>`
    bind()
-   bindMatch(dialog,d,action=>void load(action))
+   bindMatch(dialog,d,b.roster,action=>void load(action))
+   bindReadiness(dialog,b,action=>void load(action))
    bindPlanner(dialog,b,action=>void load(action))
    const access=dialog.querySelector<HTMLButtonElement>('[data-match-access]')
    if(access)access.onclick=accessPage
@@ -211,6 +229,7 @@ export function openSchoolDashboard(
    <nav aria-label="School dashboard">${(Object.keys(labels) as Page[]).map(k=>button(labels[k]+(k==='updates'?newLabel:''),`data-page="${k}" aria-pressed="${page===k}"`)).join('')}</nav>
    ${message?`<p class="school-confirmed" role="status">${html(message)}</p>`:''}
    ${page==='schedule'?seasonLink(b):''}
+   ${page==='schedule'&&b.role==='staff'&&b.matches.enabled?manageSquads:''}
    ${content}
    ${page==='schedule'&&schedule.length===40?'<p>Showing the next 40 events.</p>':''}
    ${page==='updates'?'<p>Latest 20 updates from the past 14 days. Shared with all linked families.</p>':''}
@@ -286,7 +305,7 @@ export function openSchoolDashboard(
   dialog.innerHTML=`<div class="family-home">${controls}<p role="status">Checking school access…</p></div>`
   bind()
  }
- async function load(action:SchoolAction=match?{intent:'match',post:match}:selected?{intent:'practice',post:selected}:{intent:season??'overview'},passive=false){
+ async function load(action:SchoolAction=squadsOpen?{intent:'squadRoster'}:match?{intent:'match',post:match}:selected?{intent:'practice',post:selected}:{intent:season??'overview'},passive=false){
   if(!live())return
   if(passive){clearTimeout(timer);serial++}
   else clear()
@@ -300,6 +319,8 @@ export function openSchoolDashboard(
    expiry=setTimeout(()=>{if(live()&&n===serial)void load()},Math.min(delay,2147483647))
    const success={reply:'Family reply saved.',ack:'Update acknowledged.',publish:'Shared with linked families.',permission:'Permission updated.',withdraw:'Team updated.',overview:'',
     lineupConsent:'Reply sharing updated.',saveLineup:'Lineup saved. Families can view their own courts.',
+    squadRoster:'',setSquad:'Season roster updated.',substitute:'Substitution saved.',
+    lockLineup:board.roster?.locked?'Lineup locked.':'Lineup unlocked.',
     week:'',season:'',practice:'',sharing:'Practice sharing updated.',plan:'Team plan saved.',record:'Player update saved.',
     match:'',matchConsent:'Match sharing updated.',lineup:'Lineup saved.',game:'Score updated.',removeLine:'Court removed.',
     finish:'Final result added to season records.',reopen:'Match reopened. Finalize again after corrections.'}
@@ -311,7 +332,8 @@ export function openSchoolDashboard(
    followUntil=0
    clearTimeout(timer)
    const detail=error instanceof Error&&error.message==='school_conflict'?
-    match?'A reply, permission, court or score changed. Refresh to check the current match.':'Someone already changed this entry. Refresh to see the latest version.':
+    squadsOpen?'The roster changed. Refresh before selecting players again.':
+    match?'The lineup, eligibility, reply or score changed. Refresh to check the current match.':'Someone already changed this entry. Refresh to see the latest version.':
     'Refresh to check your access and the latest changes. If the link has ended, contact your school.'
    dialog.innerHTML=`<div class="family-home">${controls}<h1 tabindex="-1">Check school access</h1><p role="alert">${detail}</p>${button('Refresh','data-school-refresh')}</div>`
    bind()

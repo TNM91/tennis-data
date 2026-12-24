@@ -642,6 +642,65 @@ button[data-school-shortcut][hidden] { display:none }
 .school-board [data-follow][aria-pressed=true] { border-color:#c4f963; color:#d1f883 }
 .school-board .school-line [data-side] { padding-inline:6px }
 .school-board .school-line [data-remove-line] { font-size:.9rem; color:#ffcfb8; background:none; box-shadow:none; border-color:#685664 }
+.school-board .school-mast.squad-mast {
+ background-image:linear-gradient(100deg,#081a36 1%,#102847eb 38%,#0b214975 62%,transparent 95%),url("./brand/tennis/lineup-v2.webp")
+}
+.school-board :is(.squad-manager,.squad-ready) [hidden] { display:none }
+.school-board :is(.squad-filters,.squad-tools,.squad-ready .school-plan-fields) {
+ display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px
+}
+.school-board .squad-filters { grid-template-columns:repeat(4,minmax(0,1fr)); gap:5px }
+.school-board .squad-filters button.secondary {
+ font-size:.81rem; color:#c5ddff; background:linear-gradient(145deg,#173665,#0c2242);
+ border:1px solid #486b96; border-radius:14px; padding:10px 2px; display:grid; gap:3px
+}
+.school-board .squad-filters b { font-size:1.35rem; color:#fff; font-variant-numeric:tabular-nums }
+.school-board .squad-filters [aria-pressed=true].secondary { border-color:#c9f678; background:#153854 }
+.school-board .squad-filters [aria-pressed=true] b { color:#d6ff85 }
+.school-board :is(.squad-note,.squad-ready p) { font-size:.9rem; line-height:1.4 }
+.school-board .squad-manager input[type=search] {
+ width:100%; min-width:0; min-height:46px; padding:10px 12px; font-size:16px; color:#fff;
+ background:#06152c; border:1px solid #577fb1; border-radius:13px; box-sizing:border-box; appearance:none
+}
+.school-board .squad-manager :is(input[type=search]:focus-visible,.squad-rows label:focus-within) {
+ outline:3px solid #98d3ff; outline-offset:2px
+}
+.school-board :is(.squad-manager,.squad-ready) button { padding:9px 5px; font-size:.93rem; line-height:1.25 }
+.school-board .squad-manager :is(.squad-tools,.school-plan-fields) button { background:#0c264c; border-color:#416690 }
+.school-board .squad-manager [data-group-action]:not([hidden]) {
+ display:grid; grid-template-columns:minmax(0,1.45fr) minmax(0,1fr); align-items:end; gap:10px;
+ padding:12px; border:1px solid #4778b0; border-radius:16px; background:linear-gradient(145deg,#174076,#102747)
+}
+.school-board .squad-manager [data-group-action] label { margin:0; color:#d9e8ff; font-size:.88rem }
+.school-board .squad-manager .squad-review { grid-column:1/-1; padding:0; background:none; border:none }
+.school-board .squad-review summary { cursor:pointer; min-height:44px; padding-block:11px; box-sizing:border-box; color:#d4eaff }
+.school-board .squad-review>div { display:grid; gap:6px; grid-template-columns:repeat(auto-fit,minmax(min(104px,100%),1fr)) }
+.school-board .squad-review button[data-unpick] { font-variant-numeric:tabular-nums; font-size:.85rem; background:#0b2141 }
+.school-board .squad-manager [role=status] { font-size:.89rem; font-weight:650; color:#cfe9ff }
+.school-board .squad-rows { display:grid; grid-template-columns:minmax(0,1fr); gap:6px }
+.school-board .squad-rows label {
+ display:flex; align-items:center; gap:8px; cursor:pointer; min-height:52px; border:1px solid #365579;
+ padding:8px 10px; margin:0; border-radius:14px; box-sizing:border-box; background:#0c203c; color:#f5faff;
+ font-size:.94rem; font-weight:650; font-variant-numeric:tabular-nums
+}
+.school-board .squad-rows label:has(:checked) { background:linear-gradient(105deg,#1c4264,#0e294b); border-color:#9bc869 }
+.school-board .squad-rows input[type=checkbox] {
+ appearance:auto; accent-color:#c6f669; width:21px; height:21px; min-height:0; flex:none; margin:0
+}
+.school-board .squad-rows b { color:#b4d8ff; margin-left:auto; font-size:.85rem; flex:none }
+.school-board .squad-ready {
+ grid-template-columns:minmax(0,1fr); padding:14px; gap:10px;
+ background:radial-gradient(ellipse at top right,#174383,#0c223f 70%); border-color:#436991
+}
+.school-board .squad-ready small { color:#d5fa7a }
+.school-board .squad-ready .week-player summary { line-height:1.3; font-size:.96rem; padding:12px 0 }
+.school-board .squad-ready .week-player summary span { color:#ffdaa5 }
+.school-board .squad-ready .week-player button.week-action { font-variant-numeric:tabular-nums; padding:10px 12px }
+@media(max-width:350px) {
+ .school-board .squad-filters { grid-template-columns:repeat(2,minmax(0,1fr)) }
+ .school-board .squad-filters button.secondary { display:flex; justify-content:center; align-items:center; gap:6px }
+ .school-board .squad-rows label { font-size:.86rem }
+}
 .school-board .smart-lineup {
  background:radial-gradient(ellipse at 100% 0,#17479670,transparent 45%),linear-gradient(140deg,#102d54,#071932);
  border-color:#4073a6; border-radius:20px

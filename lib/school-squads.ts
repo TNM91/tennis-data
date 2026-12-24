@@ -1,0 +1,71 @@
+import {uuid} from './school-practice'
+import type {Line,Matches,Meet} from './school-match'
+import {appearances,openings,pairKey,type Pool} from './school-lineup'
+
+export const groups={varsity:'Varsity',jv:'JV',both:'Both',hold:'On hold'}
+export type Group=keyof typeof groups
+export type Roster={revision:number;locked:boolean;members:{handle:string;hint:string;eligibility:Group}[]}
+export type SquadAction=
+ | {intent:'squadRoster'}
+ | {intent:'setSquad';revision:number;eligibility:Group;handles:string[]}
+ | {intent:'lockLineup';revision:number;post:string;enabled:boolean}
+ | {intent:'substitute';revision:number;post:string;line:string;seat:'player'|'partner';handle:string}
+export const rosterIntent=(op:string)=>op==='squadRoster'||op==='setSquad'
+const group=(g:unknown):g is Group=>typeof g==='string'&&Object.hasOwn(groups,g)
+const version=(n:unknown):n is number=>typeof n==='number'&&Number.isInteger(n)&&n>=0&&n<2147483647
+
+export function squadAction(input:Record<string,unknown>):SquadAction|null{
+ const {intent,post,enabled,revision,eligibility,handles,line,seat,handle}=input
+ const n=Object.keys(input).length
+ if(intent==='squadRoster'&&n===3)return {intent}
+ if(!version(revision))return null
+ if(intent==='setSquad'&&n===6&&group(eligibility)&&Array.isArray(handles)&&handles.length>0&&handles.length<=32&&
+   handles.every(uuid)&&new Set(handles).size===handles.length)return {intent,revision,eligibility,handles}
+ if(!uuid(post))return null
+ if(intent==='lockLineup'&&n===6&&typeof enabled==='boolean')return {intent,post,revision,enabled}
+ if(intent==='substitute'&&n===8&&uuid(handle)&&uuid(line)&&(seat==='player'||seat==='partner'))return {intent,post,revision,line,handle,seat}
+ return null
+}
+
+export function rosterView(r:Roster|null,staff:boolean,m:Matches,standalone:boolean):Roster|null{
+ if(!r&&!standalone)return null
+ const d=m.detail
+ if(!staff||!m.enabled||!r||!version(r.revision)||typeof r.locked!=='boolean'||!Array.isArray(r.members)||
+   (standalone?!!d||r.locked:!d?.editable||d.closed||r.members.length!==d.members.length))throw Error('Roster unavailable')
+ const allowed=new Map(d?.members.map(p=>[p.handle,p.hint]))
+ const seen=new Set<string>()
+ const members=r.members.map(({handle,hint,eligibility})=>{
+  if(!uuid(handle)||seen.has(handle)||typeof hint!=='string'||!/^.{0,2}•••$/u.test(hint)||!group(eligibility)||
+    (d&&allowed.get(handle)!==hint))throw Error('Invalid squad member')
+  seen.add(handle)
+  return {handle,hint,eligibility}
+ })
+ return {revision:r.revision,locked:r.locked,members}
+}
+
+export function eligible(r:Roster|null,squad:Line['squad'],handle:string|null){
+ if(!handle)return false
+ if(!r)return true
+ const access=r.members.find(m=>m.handle===handle)?.eligibility
+ return access==='both'||access===squad
+}
+export function squadOpenings(d:Meet,p:Pool,r:Roster|null,squad:Line['squad']){
+ const free=openings(d,p)
+ return {...free,players:free.players.filter(v=>eligible(r,squad,v.handle))}
+}
+
+// Suggestions only use shared Going replies. An absent reply is never interpreted as a decline.
+export function coverOptions(d:Meet,p:Pool,r:Roster,l:Line,seat:'player'|'partner'){
+ if(d.started||d.closed||!d.editable||r.locked||l.games||(seat==='partner'&&!l.doubles))return []
+ const teammate=seat==='player'?l.partner:l.player
+ if(l.doubles&&!eligible(r,l.squad,teammate))return []
+ const free=squadOpenings(d,p,r,l.squad)
+ return free.players.map(v=>{
+  const pair=teammate?free.pairs.get(pairKey(teammate,v.handle)):undefined
+  const won=l.doubles?v.dw:v.sw,lost=l.doubles?v.dl:v.sl
+  const rate=(won+1)/(won+lost+2)
+  const chemistry=pair?(pair.won+1)/(pair.won+pair.lost+2):0.5
+  const score=rate+chemistry+0.25/(1+appearances(v))
+  return {handle:v.handle,score,won,lost,pair}
+ }).sort((a,b)=>b.score-a.score||a.handle.localeCompare(b.handle)).slice(0,3)
+}

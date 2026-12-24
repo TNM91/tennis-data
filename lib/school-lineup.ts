@@ -9,7 +9,8 @@ export type Candidate={handle:string;sw:number;sl:number;dw:number;dl:number;for
 type Pair={a:string;b:string;won:number;lost:number}
 export type Pool={kind:'staff';players:Candidate[];pairs:Pair[]}
 export type Planning=Pool|{kind:'family';revision:number;consent:boolean|null;ready:boolean}
-export const plannerIntent=(op:string)=>['match','lineupConsent','saveLineup','lineup','removeLine'].includes(op)
+export const plannerIntent=(op:string)=>['match','lineupConsent','saveLineup','lineup','removeLine','game','finish','reopen',
+ 'squadRoster','setSquad','lockLineup','substitute'].includes(op)
 const count=(n:unknown):n is number=>typeof n==='number'&&Number.isSafeInteger(n)&&n>=0&&n<2147483647
 
 export function planAction(input:Record<string,unknown>):PlanAction|null{

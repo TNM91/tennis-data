@@ -3,6 +3,7 @@ import {squads,type Meet,type Line} from '../../lib/school-match'
 import {appearances,openings,pairKey,priorities,suggest,type PlanAction,type Priority,type Slot} from '../../lib/school-lineup'
 import type {SchoolBoard} from '../../lib/school-dashboard'
 import {html} from './html'
+import {squadOpenings} from '../../lib/school-squads'
 
 const code=(handle:string)=>handle.slice(0,8).toUpperCase()
 const plural=(n:number,word:string)=>n+' '+word+(n===1?'':'s')
@@ -23,16 +24,19 @@ export function plannerHtml(b:SchoolBoard){
    ${plan.consent===null?'':`<button data-lineup-consent class="secondary">${plan.consent?'Stop sharing Going':'Share Going with coach'}</button>`}
    ${d.lines.length?'<p>Stopping sharing won’t remove a saved assignment.</p>':''}</section>`
  }
- const free=openings(d,plan),n=free.players.length,k=free.courts.length
+ if(b.roster?.locked)return ''
+ const varsity=squadOpenings(d,plan,b.roster,'varsity'),jv=squadOpenings(d,plan,b.roster,'jv')
+ const squad=jv.players.length&&(!varsity.players.length||d.lines.some(l=>l.squad==='varsity'))?'jv':'varsity'
+ const free=squad==='jv'?jv:varsity,n=free.players.length,k=free.courts.length
  if(!k)return ''
  const doubles=Math.min(3,Math.floor(n/2),Math.floor(k/2))
  const singles=Math.min(6,k-doubles,n-2*doubles)
  const counts=Array.from({length:k+1},(_,i)=>i)
  return `<details class="school-compose smart-lineup" data-smart-plan ${!d.lines.length?'open':''}>
-  <summary>Plan lineup <span>${n} available</span></summary>
+  <summary>Plan lineup <span data-ready-count>${n} available</span></summary>
   <form data-plan-setup>
    <p>${n?'Unassigned players with a shared “Going” reply.':'No unassigned players have shared “Going”. Every linked guardian must agree in Match Day. You can still add a court manually.'}</p>
-   ${n?`<label>Squad<select name="squad">${choices(squads,d.lines.some(l=>l.squad==='varsity')?'jv':'varsity')}</select></label>
+   ${n?`<label>Squad<select name="squad">${choices(squads,squad)}</select></label>
    <div class="school-plan-fields"><label>Singles<select name="singles">${numbers(counts,singles)}</select></label>
     <label>Doubles<select name="doubles">${numbers(counts,doubles)}</select></label></div>
    <label>Scoring<select name="mode">${choices(scoring,'one')}</select></label>
@@ -78,7 +82,7 @@ export function bindPlanner(host:HTMLElement,b:SchoolBoard,save:(action:PlanActi
  }
  const setup=host.querySelector<HTMLFormElement>('[data-plan-setup]')
  if(!setup||!setup.querySelector('select'))return
- const free=openings(d,plan)
+ const available={varsity:squadOpenings(d,plan,b.roster,'varsity'),jv:squadOpenings(d,plan,b.roster,'jv')}
  const preview=host.querySelector<HTMLFormElement>('[data-plan-preview]')!
  const value=(name:string)=>(setup.elements.namedItem(name) as HTMLSelectElement).value
  const submit=setup.querySelector('button')!
@@ -87,9 +91,11 @@ export function bindPlanner(host:HTMLElement,b:SchoolBoard,save:(action:PlanActi
   el.scrollIntoView({block:'nearest'})
  }
  const sync=()=>{
+  const squad=value('squad') as Line['squad'],free=available[squad]
+  host.querySelector('[data-ready-count]')!.textContent=free.players.length+' available · '+squads[squad]
   const singles=Number(value('singles')),doubles=Number(value('doubles'))
   const needed=singles+2*doubles,extra=needed-free.players.length,courts=singles+doubles
-  const problem=!courts?'Choose at least one court.':courts>free.courts.length?
+  const problem=!free.players.length?'No eligible players with a shared reply for this squad.':!courts?'Choose at least one court.':courts>free.courts.length?
     plural(free.courts.length,'court')+' open. Reduce the number of lines.':extra>0?'Need '+plural(extra,'more player')+'. Try fewer courts.':''
   setup.querySelector('[data-priority]')!.textContent={
    form:'Favor recent wins and results in each format.',
@@ -107,6 +113,7 @@ export function bindPlanner(host:HTMLElement,b:SchoolBoard,save:(action:PlanActi
   event.preventDefault()
   if(submit.disabled)return
   const squad=value('squad') as Line['squad'],mode=value('mode') as Line['mode']
+  const free=available[squad]
   const slots=suggest(free,Number(value('singles')),Number(value('doubles')),value('priority') as Priority)
   if(!slots.length)return
   setup.hidden=true
