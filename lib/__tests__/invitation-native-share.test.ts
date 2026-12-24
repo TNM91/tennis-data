@@ -49,14 +49,22 @@ describe('app invitations', () => {
     }
   })
 
-  it('pairs the native allowlist with local cards, including four dark navy ball prints', async () => {
+  it('pairs the two rackets with a separate TiQ mark above the wordmark', () => {
+    expect(cards.connect).toMatchObject({ scene: 'bench-v1', mark: { file: 'home-watermark' } })
+    const { x, width } = cards.connect.mark
+    expect(x + width / 2).toBeLessThan(400)
+    const scenes = Object.values(cards).map(card => card.scene)
+    expect(new Set(scenes).size).toBe(scenes.length)
+  })
+
+  it('pairs the native allowlist with local cards and verifies the remaining ball prints', async () => {
     const swift = readFileSync('mobile/native/TenAceIQPurchases.swift', 'utf8')
     const names = swift.match(/enum InvitationCard: String \{\s*case ([^\n\r]+)/)?.[1].split(', ')
     expect(names?.sort()).toEqual(Object.keys(cards).sort())
     expect(swift).toContain('composer.body = message')
     expect(swift).toContain('MFMessageComposeViewController.canSendAttachments()')
     expect(swift).toContain('subdirectory: "public/brand/social/invites"')
-    let prints = 0
+    const prints: string[] = []
     for (const [name, card] of Object.entries(cards)) {
       const data = readFileSync('public/brand/social/invites/' + name + '-v1.jpg')
       expect(data.length).toBeLessThan(300000)
@@ -72,8 +80,8 @@ describe('app invitations', () => {
         if (pixels[i] < 60 && pixels[i + 1] < 60 && pixels[i + 2] > pixels[i]) ink++
       }
       expect(ink / (width * width), name).toBeGreaterThan(0.15)
-      prints++
+      prints.push(name)
     }
-    expect(prints).toBe(4)
+    expect(prints.sort()).toEqual(['coach', 'play', 'season'])
   })
 })
