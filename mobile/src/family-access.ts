@@ -5,11 +5,14 @@ import {html} from './html'
 import {nativeActionIcon} from './native-action-icons'
 import {accountLinksHtml,bindAccountLinks} from './account-actions'
 import {LEVEL_UP_CARDS} from '../../lib/level-up/level-up-cards'
+import type {SchoolRequest} from '../../lib/school-dashboard'
+import {openSchoolDashboard} from './school-dashboard'
 
-async function familyRequest(session:Session,change?:FamilyChange|SafetyRequest){
+async function familyRequest(session:Session,change?:FamilyChange|SafetyRequest|SchoolRequest){
  const options={url:'https://www.tenaceiq.com/api/mobile/family',headers:{Authorization:'Bearer '+session.access_token,'Content-Type':'application/json'},
   responseType:'json' as const,disableRedirects:true,connectTimeout:12000,readTimeout:12000}
  const response=change?await CapacitorHttp.post({...options,data:change}):await CapacitorHttp.get(options)
+ if(response.status===409&&change?.action==='school')throw Error('school_conflict')
  if(response.status!==200||response.data?.ok!==true||response.data.owner!==session.user.id)throw Error('Unable to verify access')
  return response.data
 }
@@ -46,7 +49,16 @@ export function ageScreen(host:HTMLElement,choose:(band:AgeChoice)=>void,cancel:
  focus(host)
 }
 
-export function openFamily(client:SupabaseClient,owner:string,current:()=>boolean,trigger:HTMLElement){
+// A shortcut is only a hint. Recheck the owner and the actual links on every open.
+let shortcutOwner:string|undefined
+export const hasSchoolShortcut=(owner:string)=>shortcutOwner===owner
+export function updateSchoolShortcut(owner:string,state:FamilyState){
+ const show=state.band==='adult'&&(state.offices.length>0||state.links.some(l=>l.role==='guardian'&&l.status==='linked'))
+ shortcutOwner=show?owner:undefined
+ const shortcut=document.querySelector<HTMLButtonElement>('[data-school-shortcut]')
+ if(shortcut)shortcut.hidden=!show
+}
+export function openFamily(client:SupabaseClient,owner:string,current:()=>boolean,trigger:HTMLElement,direct=false){
  const dialog=document.createElement('dialog')
  dialog.className='family-sheet'
  dialog.setAttribute('aria-label','Schools family links')
@@ -54,8 +66,11 @@ export function openFamily(client:SupabaseClient,owner:string,current:()=>boolea
  dialog.showModal()
  let turn=0
  const valid=()=>current()&&dialog.open
- const close=()=>{dialog.close();dialog.remove();if(current()&&trigger.isConnected)trigger.focus()}
- dialog.oncancel=event=>{event.preventDefault();close()}
+ let board:ReturnType<typeof openSchoolDashboard>|undefined
+ const reset=()=>{board?.dispose();board=undefined}
+ const close=()=>{reset();dialog.close();dialog.remove();if(current()&&trigger.isConnected)trigger.focus()}
+ const back=()=>{reset();void load()}
+ dialog.oncancel=event=>{event.preventDefault();if(board)back();else close()}
  const footer='<button type="button" class="secondary" data-close>Done</button>'
  let busy=false
  async function load(change?:FamilyChange){
@@ -68,6 +83,7 @@ export function openFamily(client:SupabaseClient,owner:string,current:()=>boolea
    if(!valid()||!session||session.user.id!==owner)throw Error()
    const state=await readFamily(session,change)
    if(!valid()||visit!==turn)return
+   updateSchoolShortcut(owner,state)
    const cards=state.links.map(link=>{
     const active=link.status==='linked',canApprove=link.status===link.role
     const caption=active?'Linked':canApprove?'Your approval':link.status==='athlete'?'Waiting for athlete':'Waiting for guardian'
@@ -75,6 +91,7 @@ export function openFamily(client:SupabaseClient,owner:string,current:()=>boolea
     return `<article class="family-link" data-id="${link.id}"><small>${caption}</small><h2>${html(link.school)}</h2>
      <p>Athlete · ${html(link.athlete)}<br>Guardian · ${html(link.guardian)}</p>
      <p>${active?'Linked through':'Respond by'} ${html(when)}</p>
+     ${active&&link.role!=='office'?`<button type="button" data-school="${link.id}">Open dashboard</button>`:''}
      ${canApprove?`<p>${link.role==='guardian'?'Confirm you’re this athlete’s parent or legal guardian.':'Confirm this is your parent or legal guardian.'} If you’re unsure, ask your school before approving.</p>
        <button type="button" data-approve>${link.role==='guardian'?'Confirm guardianship':'Approve guardian'}</button>`:''}
      <button type="button" class="secondary" data-end>${active?'Unlink accounts':canApprove?'Decline':'Cancel request'}</button></article>`
@@ -84,10 +101,24 @@ export function openFamily(client:SupabaseClient,owner:string,current:()=>boolea
     <label>Guardian account<input name="guardian" autocomplete="off" type="email" maxlength="320" required></label>
     <label class="age-choice"><input type="checkbox" required>I checked this relationship against school records.</label>
     <button type="submit">Request approvals</button></form>`:''
-   dialog.innerHTML=`<div class="family-home">${familyTitle('Schools · Preview','Family links','The school confirms each family. The athlete approves first, then the guardian. This link shares no private chats, scores or locations.')}
+   dialog.innerHTML=`<div class="family-home">${familyTitle('Schools · Preview','Family links','The school checks each family. After the athlete and guardian approve, both can see team events, school updates and the athlete’s RSVP. Staff see reply totals.')}
     ${change?'<p role="status">Family settings updated.</p>':''}
+    ${state.offices.map(o=>`<button type="button" data-school="${o.id}">Manage ${html(o.school)}</button>`).join('')}
     ${cards||'<p>No family links yet. Ask your school office to match the two TenAceIQ accounts.</p>'}
     ${request}<button type="button" class="secondary" data-refresh>Refresh links</button>${footer}</div>`
+   dialog.querySelectorAll<HTMLButtonElement>('[data-school]').forEach(btn=>btn.onclick=()=>{
+    if(!valid()||busy||board)return
+    const scope=btn.dataset.school!
+    const office=state.offices.find(o=>o.id===scope)
+    const link=state.links.find(l=>l.id===scope&&l.status==='linked'&&l.role!=='office')
+    if(!office&&!link)return
+    const role=office?'staff':link?.role==='guardian'?'guardian':'athlete'
+    board=openSchoolDashboard(dialog,scope,role,link?.athlete??'',async action=>{
+     const session=(await client.auth.getSession()).data.session
+     if(!valid()||session?.user.id!==owner||!board)throw Error()
+     return (await familyRequest(session,{action:'school',scope,...action})).board
+    },valid,back,close)
+   })
    dialog.querySelectorAll<HTMLElement>('[data-id]').forEach(card=>{
     const id=card.dataset.id!
     const approve=card.querySelector<HTMLButtonElement>('[data-approve]')
@@ -108,13 +139,21 @@ export function openFamily(client:SupabaseClient,owner:string,current:()=>boolea
   }finally{busy=false}
   dialog.querySelector<HTMLButtonElement>('[data-close]')!.onclick=close
   dialog.querySelector<HTMLButtonElement>('[data-refresh]')!.onclick=()=>void load()
+  if(direct){
+   direct=false
+   const options=dialog.querySelectorAll<HTMLButtonElement>('[data-school]')
+   if(options.length===1&&!dialog.querySelector('[data-approve]')){options[0].click();return}
+  }
   dialog.scrollTop=0
   focus(dialog)
  }
  void load()
- const refresh=()=>{if(valid()&&document.visibilityState==='visible')void load()}
+ const refresh=()=>{
+  if(board)board.refresh()
+  else if(valid()&&document.visibilityState==='visible')void load()
+ }
  document.addEventListener('visibilitychange',refresh)
- dialog.onclose=()=>document.removeEventListener('visibilitychange',refresh)
+ dialog.onclose=()=>{reset();document.removeEventListener('visibilitychange',refresh)}
  return close
 }
 

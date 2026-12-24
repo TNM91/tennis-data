@@ -417,6 +417,79 @@ body[data-screen="lab"] section.lab-scoreboard::before {
 .family-home .account-links button { width:auto; flex:1 1 auto }
 .account-overview button.family-entry { display:block; width:100%; margin:14px 0 0 }
 
+/* Schools shares the family sheet, including the phone's safe-area bounds. */
+button.secondary[data-school-shortcut]:not([hidden]) {
+ display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:5px 16px;
+ width:100%; min-height:50px; margin:0 0 16px; padding:12px 16px; text-align:start;
+ background:linear-gradient(120deg,#163a70,#091c38); border:1px solid #5278a4; border-radius:16px
+}
+button[data-school-shortcut][hidden] { display:none }
+[data-school-shortcut] span { color:#b4dcff; font-size:.88rem }
+.family-sheet .school-toolbar { display:flex; align-items:center; justify-content:space-between; gap:8px }
+.family-sheet .school-toolbar button { width:auto; min-height:44px; padding:8px 12px; display:inline-flex; align-items:center; gap:6px; font-size:.95rem }
+.family-sheet .school-toolbar button[data-links] { background:none; border-color:transparent; box-shadow:none; padding-inline:0 6px; color:#b8dbff }
+.family-sheet .school-toolbar svg { width:20px; height:20px; flex:none }
+.family-sheet .school-board { grid-template-columns:minmax(0,1fr); gap:14px }
+.school-board .school-mast {
+ padding:19px 16px; border:1px solid #456795; border-radius:20px;
+ background:linear-gradient(95deg,#091e3c 2%,#092345ed 37%,#071b38aa 54%,transparent 75%),url("./brand/tennis/pennants-v2.webp") 64% center / cover no-repeat;
+ text-shadow:0 2px 5px #041228
+}
+.school-board .school-mast :is(h1,p,small) { display:block; max-width:64%; text-wrap:balance }
+.school-board .school-mast p { margin-top:9px; color:#e0edff; font-size:.9rem }
+.school-board nav,.school-board .school-choices {
+ display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); align-items:stretch;
+ gap:4px; background:#051328; padding:4px; border:1px solid #385778; border-radius:16px
+}
+.school-board :is(nav,.school-choices) button.secondary {
+ background:none; box-shadow:none; border:1px solid transparent; border-radius:12px; line-height:1.24;
+ font-size:clamp(.82rem,3.7vw,.96rem); padding:7px 1px; color:#c6dcf7; overflow-wrap:anywhere; text-wrap:balance
+}
+.school-board :is(nav,.school-choices) button.secondary[aria-pressed=true] {
+ background:linear-gradient(150deg,#214988,#0c2546); border-color:#94c9ff; color:#fff; font-weight:760
+}
+.school-board .school-count {
+ display:inline-grid; min-width:1.4em; min-height:1.4em; place-items:center; margin-left:4px;
+ color:#092342; background:#c3f45f; font-size:.82rem; font-weight:800; border-radius:99px
+}
+.school-board :is(.school-fixture,.school-bulletin) {
+ grid-template-columns:minmax(0,1fr); padding:clamp(12px,4vw,20px); border-radius:20px;
+ background:radial-gradient(ellipse at top left,#173a6b,#0b213e 72%); border:1px solid #365a85
+}
+.school-board .school-date { display:flex; align-items:center; gap:14px }
+.school-board .school-date>div:first-child {
+ flex:none; display:grid; justify-items:center; gap:2px; padding:8px; min-width:42px;
+ background:linear-gradient(145deg,#1546a1,#102e62); border-radius:15px; border:1px solid #568fda
+}
+.school-board .school-date>div:first-child small { letter-spacing:.06em; color:#e0f1ff }
+.school-board .school-date strong { line-height:1; font-size:1.65rem; font-variant-numeric:tabular-nums }
+.school-board .school-date h2 { font-size:1.37rem; letter-spacing:-.025em; margin-top:3px }
+.school-board :is(.school-confirmed,.school-date>div+div small,.school-stats strong) { color:#c4f963 }
+.school-board .is-off .school-date small { color:#ffcfb8 }
+.school-board time { color:#d2e9ff; font-size:.97rem; line-height:1.45 }
+.school-board .school-fixture :is(p,.school-stats) { padding-top:12px; border-top:1px solid #385677 }
+.school-board .school-fixture p strong { color:#fff }
+.school-board .school-stats { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); text-align:center; font-size:.79rem; gap:2px; color:#c1d9f6 }
+.school-board .school-stats strong { display:block; font-size:1.25rem; font-variant-numeric:tabular-nums }
+.school-board .school-compose { padding:0 15px; border-color:#5684ba }
+.school-board .school-compose summary { padding:14px 0; cursor:pointer }
+.school-board .school-compose form { padding-bottom:15px }
+.school-board .school-compose legend { font-weight:700; padding:5px 0 }
+.school-board .school-compose label.age-choice { margin:0 }
+.school-board .school-compose input[type=datetime-local] {
+ display:block; box-sizing:border-box; min-width:0; width:100%; max-width:100%; min-height:48px;
+ appearance:none; color-scheme:dark; background:#071930; border:1px solid #6992c5; border-radius:12px;
+ margin-top:8px; padding:8px; font-size:16px; color:#fff
+}
+.school-board .school-compose [data-error]:empty { display:none }
+.school-board .school-compose [data-error] { color:#ffcfb8 }
+@media (max-width:355px) {
+ .family-sheet .school-board { gap:11px }
+ .school-board .school-mast { padding:14px }
+ .school-board .school-mast h1 { font-size:1.32rem }
+ .school-board .school-stats { grid-template-columns:repeat(2,minmax(0,1fr)); row-gap:10px }
+}
+
 /* Loading reserves the scoreboard's space and never invents a rating. */
 .lab-profile-loading-line { display:block;block-size:1.355rem;margin-block-start:8px; }
 .lab-rating-loading { padding:8px 16px;min-block-size:236px; }

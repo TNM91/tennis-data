@@ -1,5 +1,5 @@
 import {workspacePicker,openSchoolWorkspace} from './school-workspace'
-import {ageScreen,privateHome,readFamily,openFamily} from './family-access'
+import {ageScreen,privateHome,readFamily,openFamily,hasSchoolShortcut,updateSchoolShortcut} from './family-access'
 import type {AgeChoice,FamilyState} from '../../lib/family-contract'
 import {mountDailyFocus,readTakeaway,todayTraining} from './daily-focus'
 import {openCalendar,type CalendarStart} from './calendar-view'
@@ -281,7 +281,7 @@ function resumeAppLink(){
 if (Capacitor.getPlatform() === 'android') {
   void App.addListener('backButton', () => {
     const familySheet=document.querySelector<HTMLDialogElement>('dialog.family-sheet[open]')
-    if(familySheet){familySheet.querySelector<HTMLButtonElement>('[data-close]')?.click();return}
+    if(familySheet){(familySheet.querySelector<HTMLButtonElement>('[data-links]')??familySheet.querySelector<HTMLButtonElement>('[data-close]'))?.click();return}
     if(labTeamMatch?.isOpen()){labTeamMatch.close();return}
     if(updates?.isOpen()){updates.back();return}
     if(playerChats?.isOpen()){playerChats.close();return}
@@ -957,11 +957,17 @@ async function lab(entry?:'coach'|'trophies'|PlayerLink|{scorecard:CalendarScore
     </div>
     <div id="results-content" aria-live="polite"></div>
   </section>`:''
-  const workspace=typeof TIQ_SCHOOLS_DEMO!=='undefined'&&TIQ_SCHOOLS_DEMO&&entry!=='coach'?workspacePicker:''
-  app.innerHTML=workspace+identity+trainingContent+(!firstPartyBuild&&!error&&!playerId
+  const workspace=firstPartyBuild&&entry!=='coach'?`<button type="button" class="secondary" data-school-shortcut ${hasSchoolShortcut(current.user.id)?'':'hidden'}>School tennis <span>Schedule &amp; updates ›</span></button>`:''
+  const demo=typeof TIQ_SCHOOLS_DEMO!=='undefined'&&TIQ_SCHOOLS_DEMO&&entry!=='coach'?workspacePicker:''
+  app.innerHTML=workspace+demo+identity+trainingContent+(!firstPartyBuild&&!error&&!playerId
     ?`<details class="lab-setup-utilities"><summary>More My Lab tools</summary>${tools}${controls}</details>`
     :tools+matches+controls)
 
+  const school=app.querySelector<HTMLButtonElement>('[data-school-shortcut]')
+  if(school)school.onclick=()=>{
+    const valid=()=>current.user.id===session?.user.id
+    if(valid()&&!document.querySelector('dialog[open]'))closeFamily=openFamily(client,current.user.id,valid,school,true)
+  }
   const labHeading=app.querySelector<HTMLElement>('h1')
   if(labHeading){labHeading.tabIndex=-1;if(entry!=='coach'||!(firstPartyBuild||playerId))labHeading.focus({preventScroll:true})}
   let selectedLabGoal:LabGoal|undefined
@@ -1309,6 +1315,7 @@ async function lab(entry?:'coach'|'trophies'|PlayerLink|{scorecard:CalendarScore
 }
 
 function clearAccountEntryViews(){
+ closeFamily?.();closeFamily=undefined
  personalMatchLog=undefined
  tiqAssessment=undefined
  agenda?.dispose();agenda=null;courtInvite?.dispose();courtInvite=null;labTeamMatch?.dispose();labTeamMatch=null;updates?.dispose();updates=null
@@ -1360,6 +1367,7 @@ function checkPrivacy(next:Session,preselection?:'teen'|'adult'){
    }
    if(data.band==='adult'){
     const approved=privacyOwner??next
+    updateSchoolShortcut(owner,data)
     privacyOwner=null
     applySession('SIGNED_IN',approved)
    }else if(data.band==='unknown'){
@@ -1372,7 +1380,7 @@ function checkPrivacy(next:Session,preselection?:'teen'|'adult'){
 
 client.auth.onAuthStateChange((event,next)=>{
  if(!next){
-  if(privacyOwner){++privacyVisit;privacyOwner=null;closeFamily?.();clearAccountEntryViews()}
+  if(privacyOwner){++privacyVisit;privacyOwner=null;clearAccountEntryViews()}
   applySession(event,null);return
  }
  if(session?.user.id===next.user.id){
@@ -1381,8 +1389,10 @@ client.auth.onAuthStateChange((event,next)=>{
   // rotation without interrupting an eligible member's draft or conversation.
   if(event==='TOKEN_REFRESHED')setTimeout(async()=>{
    if(session!==next)return
-   const stillEligible=await readFamily(next).then(data=>data.band==='adult',()=>false)
-   if(session===next&&!stillEligible)enterPrivacyCheck(next)
+   const state=await readFamily(next).catch(()=>null)
+   if(session!==next)return
+   if(state?.band==='adult')updateSchoolShortcut(next.user.id,state)
+   else enterPrivacyCheck(next)
   },0)
   return
  }
@@ -1397,7 +1407,7 @@ function enterPrivacyCheck(next:Session,preselection?:'teen'|'adult'){
  privacyOwner=next
  authReady=false;incoming.hidden=true
  ++revision
- closeFamily?.();clearAccountEntryViews()
+ clearAccountEntryViews()
  document.body.dataset.screen='welcome'
  app.dataset.state='privacy'
  const turn=++privacyVisit

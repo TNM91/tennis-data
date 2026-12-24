@@ -31,6 +31,37 @@ it('requires verified ownership, refuses injected roles and never accepts guardi
  api.rpc.mockReturnValue({retry:async()=>({error:{message:'private service error'}})})
  expect((await GET(new Request(endpoint))).status).toBe(503)
 })
+it('keeps school communication structured, scoped to the signed-in user, and out of caches',async()=>{
+ vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY','synthetic-key')
+ api.actor.mockResolvedValue({user:{id}})
+ const base={action:'school',scope:id}
+ for(const extra of [
+  {intent:'overview',role:'staff'},{intent:'permission',enabled:'true'},{intent:'ack',post:id,athlete:id},
+  {intent:'publish',request:id,topic:'weather',recipient:id},{intent:'publish',request:id,topic:'custom'},
+  {intent:'publish',request:id,topic:'practice',starts:'2028-01-01'},{intent:'publish',request:id,topic:'constructor'},
+  {intent:'reply',post:id,answer:'going',revision:-1},{intent:'reply',post:id,answer:'out',revision:0,text:'private'},
+ ])expect((await post({...base,...extra})).status).toBe(400)
+ expect(api.rpc).not.toHaveBeenCalled()
+ const response={code:'ok',scope:id,school:'North Ridge High',role:'guardian',expires:'2030-01-01T00:00:00Z',
+  schedule:false,announce:false,athleteReplies:false,permission:false,students:null,guardians:null,posts:[]}
+ const rpc=(data:unknown)=>api.rpc.mockReturnValue({retry:async()=>({data})})
+ rpc({...response,emails:['private']})
+ const action={...base,intent:'reply',post:id,answer:'going',revision:0}
+ const result=await post(action)
+ expect(api.rpc).toHaveBeenCalledWith('native_school_dashboard',{p_owner:id,p_input:action})
+ expect(result.headers.get('Cache-Control')).toContain('no-store')
+ const data=await result.json()
+ expect(data.board).toMatchObject({school:response.school,role:'guardian'})
+ expect(data.board).not.toHaveProperty('emails')
+ for(const bad of [{scope:'invalid'},{announce:true},{students:3},{role:'admin'}]){
+  rpc({...response,...bad})
+  expect((await post(action)).status).toBe(503)
+ }
+ rpc({code:'conflict'})
+ expect((await post(action)).status).toBe(409)
+ rpc({code:'unavailable'})
+ expect((await post({...base,intent:'overview'})).status).toBe(403)
+})
 it('validates family response roles and supports exact verified addresses only',()=>{
  expect(familyChange({action:'request',office:id,athlete:'a@example.test',guardian:' A@example.test ',checked:true})).toBeNull()
  expect(familyChange({action:'request',office:id,athlete:'a@example.test',guardian:' G@example.test ',checked:true})).toMatchObject({guardian:'g@example.test'})

@@ -376,7 +376,8 @@ Object.assign(window,{courtCheckInFixture})
 Object.assign(window,{chatUnreadFixture,matchDayFixture,calendarTeamFixture,coachChatFixture,coachUnreadFixture,coachAlertFixture,nativeCoachAlertFixture})
 Object.assign(window,{navigationFixture:fixtureState,calendarFixture,calendarPracticeFixture,calendarPaths,clearSyntheticCoachCache:clearCoachDeviceData,openSyntheticLink,updatesFixture,firstPartyUpdatesFixture,refreshNavigationSession,switchNavigationOwner,labProfileFixture,labDataReads,personalMatchFixture})
 Object.assign(window,{completionFixture,completionSnapshot,restoreCompletionSnapshot})
-const familyFixture={band:new URL(location.href).searchParams.get('age')||'adult',calls:[] as Record<string,unknown>[],status:'guardian'}
+const familyFixture={band:new URL(location.href).searchParams.get('age')||'adult',calls:[] as Record<string,unknown>[],
+ status:new URL(location.href).searchParams.has('program')?'linked':'guardian',revoked:false,conflict:false,permission:false,ack:false,answer:null as string|null}
 Object.assign(window,{familyFixture})
 window.fetch=async(input,init)=>{
  const tiqUrl=new URL(typeof input==='string'?input:input instanceof URL?input.href:input.url,location.href)
@@ -387,6 +388,27 @@ window.fetch=async(input,init)=>{
   if(init?.body){
    const event=JSON.parse(String(init.body))
    familyFixture.calls.push(event)
+   if(event.action==='school'){
+    if(familyFixture.revoked)return Response.json({ok:false},{status:403})
+    if(event.intent==='reply'&&familyFixture.conflict)return Response.json({ok:false},{status:409})
+    if(event.intent==='permission')familyFixture.permission=event.enabled
+    if(event.intent==='ack')familyFixture.ack=true
+    if(event.intent==='reply')familyFixture.answer=event.answer
+    const role=schoolOffice?'staff':familyFixture.band==='teen'?'athlete':'guardian'
+    const common={posted:'2028-03-12T14:00:00Z',cancelled:false,answer:null,by:null,revision:0,seen:false,
+     totals:schoolOffice?{going:21,maybe:4,out:2,seen:19}:null}
+    return Response.json({ok:true,owner,board:{
+     school:'North Ridge High',role,scope:event.scope,expires:'2030-01-05T00:00:00Z',
+     schedule:schoolOffice&&!new URL(location.href).searchParams.has('announcements'),
+     announce:schoolOffice&&new URL(location.href).searchParams.has('announcements'),students:schoolOffice?35:null,guardians:schoolOffice?44:null,
+     permission:role==='guardian'?familyFixture.permission:null,athleteReplies:familyFixture.permission,
+     posts:[
+      {...common,id:'12e8aaad-5592-42cc-96c0-560d1e78d122',topic:'practice',starts:'2028-03-13T21:00:00Z',
+       answer:familyFixture.answer,by:familyFixture.answer?role:null,revision:familyFixture.answer?1:0},
+      {...common,id:'171b4c71-42c3-45d1-acae-5a529636b215',topic:'weather',starts:null,seen:familyFixture.ack},
+     ],
+    }})
+   }
    if(event.action==='safety'){
     const done=familyFixture.calls.some(call=>call.intent==='report_block')
     return Response.json({ok:true,owner,items:[{id:'34b66874-8ade-4649-bb9d-f3fe4ab78b13',name:'Earlier player',

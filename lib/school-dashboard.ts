@@ -1,0 +1,71 @@
+export const events={practice:'Practice',match:'Team match',meeting:'Team meeting'} as const
+export const notices={
+ weather:'Weather delay. Wait for the school to confirm the next start time.',
+ indoors:'Practice moves indoors. Check the school plan before leaving.',
+ early:'Please arrive 15 minutes early for warm-up.',
+ equipment:'Bring your racket, a water bottle and court shoes.',
+} as const
+export const answers={going:'Going',maybe:'Maybe',out:'Can’t go'} as const
+type Key<T>=keyof T
+export type Answer=Key<typeof answers>
+export type SchoolAction=
+ | {intent:'overview'}
+ | {intent:'publish';topic:Key<typeof events>;request:string;starts:string}
+ | {intent:'publish';topic:Key<typeof notices>;request:string}
+ | {intent:'reply';post:string;answer:Answer;revision:number}
+ | {intent:'withdraw'|'ack';post:string}
+ | {intent:'permission';enabled:boolean}
+export type SchoolRequest={action:'school';scope:string}&SchoolAction
+export type SchoolPost={
+ id:string;topic:Key<typeof events>|Key<typeof notices>;starts:string|null;posted:string;cancelled:boolean
+ answer:Answer|null;by:'athlete'|'guardian'|null;revision:number;seen:boolean
+ totals:Record<Answer|'seen',number>|null
+}
+export type SchoolBoard={
+ school:string;scope:string;role:'staff'|'guardian'|'athlete';expires:string;posts:SchoolPost[]
+ schedule:boolean;announce:boolean;athleteReplies:boolean;permission:boolean|null
+ students:number|null;guardians:number|null
+}
+const uuid=(v:unknown):v is string=>typeof v==='string'&&/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(v)
+const date=(v:unknown):v is string=>typeof v==='string'&&v.length<48&&Number.isFinite(Date.parse(v))
+const count=(v:unknown):v is number=>typeof v==='number'&&Number.isSafeInteger(v)&&v>=0&&v<2147483647
+const isKey=<T extends object>(o:T,v:unknown):v is keyof T=>typeof v==='string'&&Object.hasOwn(o,v)
+export function schoolRequest(input:Record<string,unknown>|null):SchoolRequest|null{
+ if(input?.action!=='school'||!uuid(input.scope))return null
+ const {intent,scope,enabled,topic,request,starts,post,answer,revision}=input
+ const n=Object.keys(input).length
+ const action='school' as const
+ if(n===3&&intent==='overview')return {action,scope,intent}
+ if(n===4&&intent==='permission'&&typeof enabled==='boolean')return {action,scope,intent,enabled}
+ if(n===4&&(intent==='withdraw'||intent==='ack')&&uuid(post))return {action,scope,intent,post}
+ if(n===6&&intent==='reply'&&uuid(post)&&count(revision)&&isKey(answers,answer))return {action,scope,intent,post,revision,answer}
+ if(intent==='publish'&&uuid(request)){
+  if(n===5&&isKey(notices,topic))return {action,scope,intent,topic,request}
+  if(n===6&&isKey(events,topic)&&date(starts)&&new Date(starts).toISOString()===starts)return {action,scope,intent,topic,request,starts}
+ }
+ return null
+}
+
+// Validate and project every field in both directions. Never forward a recipient
+// list, an arbitrary message, or an unrecognized role from a database response.
+export function schoolBoard(data:unknown,scope:string):SchoolBoard{
+ const b=data as SchoolBoard
+ const staff=b?.role==='staff',guardian=b?.role==='guardian'
+ if(!b||b.scope!==scope||!uuid(scope)||(!staff&&!guardian&&b.role!=='athlete')||
+  typeof b.school!=='string'||!b.school.trim()||b.school.length>96||!date(b.expires)||
+  !Array.isArray(b.posts)||b.posts.length>60||
+  [b.announce,b.schedule,b.athleteReplies].some(v=>typeof v!=='boolean')||
+  (guardian?typeof b.permission!=='boolean':b.permission!==null)||
+  (staff?(!count(b.students)||!count(b.guardians)||b.athleteReplies):(b.students!==null||b.guardians!==null||b.schedule||b.announce)))throw Error('School access unavailable')
+ const posts=b.posts.map(row=>{
+  const {id,topic,posted,starts,cancelled,answer,by,revision,seen,totals:t}=row
+  const event=isKey(events,topic)
+  if(!uuid(id)||!date(posted)||typeof cancelled!=='boolean'||typeof seen!=='boolean'||!count(revision)||
+   (event?!date(starts):(!isKey(notices,topic)||starts!==null))||
+   (answer===null?(by!==null||revision!==0):(!event||staff||!isKey(answers,answer)||!['athlete','guardian'].includes(by??'')||revision<1))||
+   (staff?(!t||![t.going,t.maybe,t.out,t.seen].every(count)):t!==null))throw Error('School post unavailable')
+  return {id,topic,posted,starts,cancelled,answer,by,revision,seen,totals:t?{going:t.going,maybe:t.maybe,out:t.out,seen:t.seen}:null}
+ })
+ const {school,role,expires,schedule,announce,permission,athleteReplies,students,guardians}=b
+ return {school,scope,role,expires,schedule,announce,permission,athleteReplies,students,guardians,posts}
+}

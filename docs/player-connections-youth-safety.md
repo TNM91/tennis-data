@@ -42,11 +42,33 @@ The [FTC’s COPPA FAQs, sections D and E](https://www.ftc.gov/business-guidance
 3. The teen opens **Schools · Family links** from **Your practice**. They can decline or approve. Only after approval can the guardian see the request in their own account settings. The guardian can decline or confirm. Both parties see masked account hints. These are in-app requests. No text, email or push notification is sent.
 4. Pending links expire after seven days or at season end, whichever comes first. Any participant can end an active link. The link also stops working if an account loses eligibility, the school office is suspended or the season ends. For a staff departure or disputed relationship, suspend the office immediately and review the affected links before authorizing a new official.
 
-The family link records this relationship only. It grants no private messaging, team access, student records, score history, contact list, live location or access to the other account. The fictional Schools demo remains isolated. Operational verification of a relationship and legal consent for particular data uses are separate decisions.
+An active link opens the selected program's supervised schedule and updates. It grants no private messaging, personal team access, score history, contact list, live location or access to the other account. The fictional Schools demo remains isolated. Operational verification of a relationship and legal consent for particular data uses are separate decisions.
+
+## School dashboard in the local 1.1 candidate
+
+Each verified appointment represents one program and season. Use a new appointment for a new season. Do not recycle an office ID, extend an expired term or reassign an official over an existing audience. There is no staff self-service or delegation. After independent school authorization, an operator with private database access can grant just the approved posting rights. Both start off. Bind the appointment ID, official ID and the two approved booleans. Check that exactly one row matches and record the change in the restricted staff process.
+
+```sql
+update private.native_school_offices
+set can_schedule=$3::boolean, can_announce=$4::boolean
+where id=$1::uuid and official=$2::uuid and not suspended
+  and valid_until>now() and private.native_age_matches(official,'adult')
+returning id,can_schedule,can_announce,valid_until;
+```
+
+| View | Permitted actions | Limits |
+| --- | --- | --- |
+| School staff | Open the school from Family links. With permission, schedule or cancel a practice, match or meeting, and independently post or withdraw preset updates. | One appointment's linked families only. Aggregate replies and acknowledgments. No recipient picker, text field, directions or photos. |
+| Guardian | Open School tennis in My Lab or select the athlete in Family links. Respond to an event, acknowledge an update or change athlete RSVP permission in Access. | One shared reply per athlete and event. Acknowledgments are per guardian. The last reply shows who responded by role. |
+| Athlete | Go to Your practice → Schools · Family links → Open dashboard. Read the same schedule and team updates. | Replies start off. All active guardians for that athlete in that program must allow RSVPs. No written replies. |
+
+The dashboard reads the next 40 events and up to 20 announcements from the past 14 days. Posts stay in the app. The window limits what the app displays. It does not delete records. Decide retention and test purging before a real pilot. Revocation prevents new reads and writes. The app clears the open dashboard on backgrounding and rechecks on return, tab changes and actions. A foreground screen can show its previous view until refresh. No new background polling or push delivery is wired up.
+
+Use synthetic families to verify concurrent edits, staff rights changes, account holds, unlinking and school suspension. Test the calendar time zone, the announcement receipt count and the absence of other families' details. This pilot has no individual coaching threads. Existing personal team and player messaging remain unavailable to teens.
 
 ## Rollout checklist
 
-- Coordinate the app, API and database release. Rehearse migrations `20261224000500` through `20261224000900` on an isolated database with the actual roles, grants and policies. Use synthetic accounts. Verify both private account reads and denials through the deployed API, including notification dispatch and legacy calendars.
+- Coordinate the app, API and database release. Rehearse migrations `20261224000500` through `20261224001000` on an isolated database with the actual roles, grants and policies. Use synthetic accounts. Verify both private account reads and denials through the deployed API, including notification dispatch and legacy calendars.
 - Prepare a compatible app upgrade and test the update path before enforcing the database rules. Old versions lack the age prompt. They cannot declare a range or complete new email registration under the new API. Existing accounts with no decision lose social access until they complete the check. Keep account access, purchase management, support and deletion available. Never mark existing members as adults by default.
 - Assign a privacy lead to review restricted accounts and handle incorrect selections, age transitions and appeals. Do not change a saved range through profile edits or automatic retries. Use independent verification, a documented decision and restricted administrative access. Reassess active links on any correction. A self-declaration cannot establish identity or prevent misrepresentation on a new account.
 - Test the protected path to report or block earlier player-chat activity without opening conversations. The list limits results to 60 historical incoming messages with sender and time. Support handles older reports. Confirm the monitoring and escalation process before rollout.

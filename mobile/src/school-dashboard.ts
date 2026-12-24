@@ -1,0 +1,174 @@
+import {answers,events,notices,schoolBoard,type SchoolAction,type SchoolBoard,type SchoolPost} from '../../lib/school-dashboard'
+import {html} from './html'
+import {nativeActionIcon} from './native-action-icons'
+
+type Page='schedule'|'updates'|'access'
+const labels={schedule:'Schedule',updates:'Updates',access:'Access'}
+const titles={...events,...notices}
+const stamp=(s:string,zone=true)=>html(new Date(s).toLocaleString(undefined,{
+ weekday:'short',month:'short',day:'numeric',hour:'numeric',minute:'2-digit',...(zone?{timeZoneName:'short'}:{})
+}))
+const dateLabel=(s:string)=>html(new Date(s).toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'}))
+const button=(name:string,attrs:string,primary=false)=>`<button type="button" ${attrs} class="${primary?'':'secondary'}">${name}</button>`
+
+function scheduleCard(b:SchoolBoard,p:SchoolPost,first:boolean){
+ const current=new Date(p.starts!)
+ const day=html(current.toLocaleDateString(undefined,{day:'numeric'}))
+ const month=html(current.toLocaleDateString(undefined,{month:'short'}))
+ const canReply=b.role==='guardian'||b.athleteReplies
+ const t=p.totals
+ const answer=p.answer?answers[p.answer]:'Awaiting reply'
+ const summary=t?`<div class="school-stats">
+  ${[['Going',t.going],['Maybe',t.maybe],['Out',t.out],['Awaiting',Math.max(0,(b.students??0)-t.going-t.maybe-t.out)]].map(([label,n])=>`<div><strong>${n}</strong>${label}</div>`).join('')}
+ </div>`:`<p>${p.answer?'Reply · ':''}<strong>${answer}</strong>${p.by?' · '+(p.by==='guardian'?'Guardian':'Athlete'):''}</p>`
+ return `<article data-post="${p.id}" class="school-fixture${p.cancelled?' is-off':''}" tabindex="-1">
+  <div class="school-date"><div aria-hidden="true"><small>${month}</small><strong>${day}</strong></div>
+   <div><small>${p.cancelled?'Cancelled':first?'Up next':'On the calendar'}</small><h2>${titles[p.topic]}</h2></div></div>
+  <time datetime="${html(p.starts!)}">${stamp(p.starts!)}</time>
+  ${p.cancelled?'<p>Removed from the schedule. Replies are closed.</p>':summary+
+   (t?b.schedule?button('Cancel event','data-withdraw'):'':canReply?
+    `<div role="group" class="school-choices" aria-label="Reply for ${titles[p.topic]} ${stamp(p.starts!)}">${(Object.keys(answers) as (keyof typeof answers)[]).map(k=>
+      button(answers[k],`data-answer="${k}" aria-pressed="${p.answer===k}"`)).join('')}</div>`
+    :'<p>Your guardian can reply for you or enable athlete replies in Access.</p>')}
+ </article>`
+}
+function noticeCard(b:SchoolBoard,p:SchoolPost){
+ const count=p.totals?.seen??0
+ return `<article data-post="${p.id}" class="school-bulletin" tabindex="-1">
+  <small>${b.role==='guardian'&&!p.seen?'New · ':''}School staff</small><h2>${titles[p.topic]}</h2>
+  <time datetime="${html(p.posted)}">${stamp(p.posted,false)}</time>
+  ${b.role==='staff'?`<p>${count} of ${b.guardians} guardians acknowledged</p>`+(b.announce?button('Withdraw update','data-withdraw'):'')
+    :b.role==='guardian'?p.seen?'<p class="school-confirmed">Acknowledged</p>':button('Got it','data-ack',true):''}</article>`
+}
+
+function accessPanel(b:SchoolBoard){
+ const body=b.role==='staff'?`<p>${b.students} linked athletes · ${b.guardians} guardians</p>
+ <p>Schedule events · ${b.schedule?'Allowed':'View only'}<br>Post team updates · ${b.announce?'Allowed':'View only'}</p>
+ <p>Your school authorizes each permission separately. Only linked families can see team posts.</p>`:
+ `<p>${b.athleteReplies?'The athlete can reply to team events.':'Only guardians can reply to team events.'} All linked guardians and the athlete can see the same reply.</p>
+ ${b.role==='guardian'?`<p>Each linked guardian must allow athlete replies. You can change your choice any time.</p>
+  <p>Your choice · <strong>${b.permission?'Allowed':'Off'}</strong></p>
+  ${button(b.permission?'Turn off athlete replies':'Allow athlete replies','data-permission',!b.permission)}`:''}`
+ return `<section><small>School permissions</small><h2>${b.role==='staff'?'Staff access':'Athlete RSVPs'}</h2>${body}
+   <p>Access ends ${dateLabel(b.expires)}. ${b.role==='staff'?'Contact your school office to change staff access.':'Manage family links to end access earlier.'}</p></section>
+   <section><h2>Shared with the team</h2><p>School staff post the same updates to every linked family. Staff see response totals. Families see only their own replies. There are no private messages here.</p></section>`
+}
+
+function composer(b:SchoolBoard,page:Page){
+ const event=page==='schedule'
+ if(!(event?b.schedule:b.announce))return ''
+ const choices=Object.entries(event?events:notices)
+ return `<details class="school-compose"><summary>${event?'Add an event':'Post a team update'}</summary>
+  <form><fieldset><legend>${event?'Event type':'Choose a team message'}</legend>
+  ${choices.map(([key,label])=>`<label class="age-choice"><input type="radio" required name="topic" value="${key}">${label}</label>`).join('')}</fieldset>
+  ${event?`<label>Starts · ${html(Intl.DateTimeFormat().resolvedOptions().timeZone)}<input type="datetime-local" required name="starts"></label>`:''}
+  <p>Visible in the app to every linked family for ${html(b.school)}. No texts or emails are sent.</p>
+  <p data-error role="alert"></p><button type="submit">${event?'Add to schedule':'Publish update'}</button></form></details>`
+}
+
+export function openSchoolDashboard(
+ dialog:HTMLDialogElement,scope:string,role:SchoolBoard['role'],athlete:string,
+ read:(action:SchoolAction)=>Promise<unknown>,valid:()=>boolean,back:()=>void,close:()=>void,
+){
+ let page:Page='schedule',serial=0,active=true,expiry:ReturnType<typeof setTimeout>|undefined
+ const live=()=>active&&valid()&&document.visibilityState!=='hidden'
+ const controls=`<div class="school-toolbar">${button(nativeActionIcon('back')+'Family links','data-links')}${button('Done','data-close')}</div>`
+ const bind=()=>{
+  dialog.querySelector<HTMLButtonElement>('[data-links]')!.onclick=back
+  dialog.querySelector<HTMLButtonElement>('[data-close]')!.onclick=close
+  const refresh=dialog.querySelector<HTMLButtonElement>('[data-school-refresh]')
+  if(refresh)refresh.onclick=()=>void load()
+ }
+ function display(b:SchoolBoard,message:string,focusId?:string){
+  const schedule=b.posts.filter(p=>p.starts),news=b.posts.filter(p=>!p.starts)
+  const next=schedule.find(p=>!p.cancelled)
+  const unread=b.role==='guardian'?news.filter(p=>!p.seen).length:0
+  const newLabel=unread?`<span class="school-count">${unread}</span>`:''
+  const roleLabel={staff:'School staff',guardian:'Guardian',athlete:'Athlete'}[b.role]
+  const empty=page==='schedule'?'No upcoming events':'No team updates'
+  const content=page==='access'?accessPanel(b):composer(b,page)+
+   (page==='schedule'?schedule.length?schedule.map(p=>scheduleCard(b,p,p===next)).join(''):'':
+     news.map(p=>noticeCard(b,p)).join(''))+
+   ((page==='schedule'?schedule:news).length?'':`<section><h2>${empty}</h2><p>${page==='schedule'?'Practices, matches and team meetings will appear here.':'Check back here for the latest from school staff.'}</p></section>`)
+  dialog.innerHTML=`<div class="family-home school-board">${controls}
+   <header class="school-mast"><small>${roleLabel}</small><h1 tabindex="-1">${html(b.school)}</h1>
+    ${athlete?`<p>Athlete · ${html(athlete)}</p>`:`<p>${b.students} athletes · ${b.guardians} guardians</p>`}
+   </header>
+   <nav aria-label="School dashboard">${(Object.keys(labels) as Page[]).map(k=>button(labels[k]+(k==='updates'?newLabel:''),`data-page="${k}" aria-pressed="${page===k}"`)).join('')}</nav>
+   ${message?`<p class="school-confirmed" role="status">${html(message)}</p>`:''}
+   ${content}
+   ${page==='schedule'&&schedule.length===40?'<p>Showing the next 40 events.</p>':''}
+   ${page==='updates'?'<p>Latest 20 updates from the past 14 days. Shared with all linked families.</p>':''}
+   ${button('Refresh','data-school-refresh')}</div>`
+  bind()
+  dialog.querySelectorAll<HTMLButtonElement>('[data-page]').forEach(tab=>tab.onclick=()=>{
+   page=tab.dataset.page as Page
+   void load()
+  })
+  const permission=dialog.querySelector<HTMLButtonElement>('[data-permission]')
+  if(permission)permission.onclick=()=>void load({intent:'permission',enabled:!b.permission})
+  const form=dialog.querySelector<HTMLFormElement>('.school-compose form')
+  if(form)form.onsubmit=e=>{
+   e.preventDefault()
+   const data=new FormData(form),topic=String(data.get('topic')),request=crypto.randomUUID()
+   if(page==='schedule'){
+    const value=String(data.get('starts')),when=new Date(value)
+    const local=new Date(when.getTime()-when.getTimezoneOffset()*60000)
+    if(!Number.isFinite(when.getTime())||when.getTime()<=Date.now()||when>=new Date(b.expires)||
+      when.getTime()>Date.now()+180*86400000||local.toISOString().slice(0,16)!==value.slice(0,16)){
+     form.querySelector('[data-error]')!.textContent='Choose a valid future time within 180 days and before the season ends.'
+     return
+    }
+    if(confirm('Add '+events[topic as keyof typeof events]+' on '+when.toLocaleString()+' for all linked families?'))
+     void load({intent:'publish',topic:topic as keyof typeof events,request,starts:when.toISOString()})
+   }else if(confirm('Share this update with all linked families?'))void load({intent:'publish',topic:topic as keyof typeof notices,request})
+  }
+  for(const p of b.posts){
+   const card=dialog.querySelector<HTMLElement>(`[data-post="${p.id}"]`)
+   if(!card)continue
+   card.querySelectorAll<HTMLButtonElement>('[data-answer]').forEach(btn=>btn.onclick=()=>{
+    const answer=btn.dataset.answer as keyof typeof answers
+    if(answer!==p.answer)void load({intent:'reply',post:p.id,answer,revision:p.revision})
+   })
+   const ack=card.querySelector<HTMLButtonElement>('[data-ack]')
+   if(ack)ack.onclick=()=>void load({intent:'ack',post:p.id})
+   const cancel=card.querySelector<HTMLButtonElement>('[data-withdraw]')
+   if(cancel)cancel.onclick=()=>{
+    if(confirm(p.starts?'Cancel this event for every family?':'Withdraw this update for every family?'))void load({intent:'withdraw',post:p.id})
+   }
+  }
+  dialog.scrollTop=0
+  const target=focusId?dialog.querySelector<HTMLElement>(`[data-post="${focusId}"]`):null
+  ;(target??dialog.querySelector<HTMLElement>('h1'))?.focus({preventScroll:true})
+  if(target)target.scrollIntoView({block:'nearest'})
+ }
+ function clear(){
+  clearTimeout(expiry)
+  serial++
+  dialog.innerHTML=`<div class="family-home">${controls}<p role="status">Checking school access…</p></div>`
+  bind()
+ }
+ async function load(action:SchoolAction={intent:'overview'}){
+  if(!live())return
+  clear()
+  const n=serial
+  try{
+   const board=schoolBoard(await read(action),scope)
+   if(!live()||n!==serial)return
+   const delay=Date.parse(board.expires)-Date.now()
+   if(board.role!==role||delay<=0)throw Error()
+   expiry=setTimeout(()=>{if(live()&&n===serial)void load()},Math.min(delay,2147483647))
+   const success={reply:'Family reply saved.',ack:'Update acknowledged.',publish:'Shared with linked families.',permission:'Permission updated.',withdraw:'Team updated.',overview:''}
+   display(board,success[action.intent],'post' in action?action.post:undefined)
+  }catch(error){
+   if(!live()||n!==serial)return
+   const detail=error instanceof Error&&error.message==='school_conflict'?'Someone already changed this reply. Refresh to see their choice.':
+    'Refresh to check your access and the latest changes. If the link has ended, contact your school.'
+   dialog.innerHTML=`<div class="family-home">${controls}<h1 tabindex="-1">Check school access</h1><p role="alert">${detail}</p>${button('Refresh','data-school-refresh')}</div>`
+   bind()
+   dialog.querySelector('h1')!.focus()
+  }
+ }
+ void load()
+ return {refresh:()=>{if(live())void load();else clear()},dispose:()=>{active=false;serial++;clearTimeout(expiry)}}
+}
