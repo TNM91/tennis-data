@@ -13,6 +13,26 @@ const row=(data:Record<string,string>,options:Partial<ImportRow>={}):ImportRow=>
 const game=(date:string,options:Partial<ImportRow>={})=>row({date,time:'17:00',opponent:'West',venue:'Park'},options)
 const plan=(snapshot:SetupSnapshot,players:ImportRow[],games:ImportRow[])=>seasonPlan(snapshot,'Aces',players,games,zone,now)
 describe('Smart season setup',()=>{
+ it('fills missing information on a reviewed exact match without replacing existing details',()=>{
+  const roster={joined:[],contacts:[{id,player:'Jordan Hill',role:'Singles',email:'',phone:'555-0102'}]}
+  const player=row({player:'Jordan Hill',phone:'5550102',email:'jordan@example.org'})
+  expect(plan({roster,season:[]},[player],[])).toMatchObject({problems:1,players:[],fills:[]})
+  const result=plan({roster,season:[]},[{...player,approved:true}],[])
+  expect(result.fills).toEqual([{id,player:'Jordan Hill',email:'jordan@example.org',phone:''}])
+  expect(result.players).toEqual([])
+  const change={players:[],fixtures:[],notify:false,confirmed:true,fills:result.fills}
+  expect(readSeasonSetup(change)).toEqual(change)
+  for(const patch of [{email:'bad'},{role:'Coach'},{id:'x'},{email:''}]){
+   expect(readSeasonSetup({...change,fills:[{...result.fills[0],...patch}]})).toBeNull()
+  }
+  expect(readSeasonSetup({...change,fills:[...result.fills,...result.fills]})).toBeNull()
+  checkCaptainRows([player],{kind:'roster',roster},'Aces',zone)
+  expect(player.fill).toEqual(result.fills[0])
+  player.data.phone='555-0120'
+  checkCaptainRows([player],{kind:'roster',roster},'Aces',zone)
+  expect(player.fill).toBeUndefined()
+  expect(player.errors.length).toBeGreaterThan(0)
+ })
  it('keeps name, contact and roster conflicts private and never links accounts by approximation',()=>{
   const roster={joined:['Alex Lee'],contacts:[{player:'Sam Green',id,role:'',email:'sam@example.org',phone:'5551234567'}]}
   const players=[

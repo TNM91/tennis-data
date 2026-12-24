@@ -73,6 +73,7 @@ public class MainActivity extends BridgeActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         registerPlugin(TiqGooglePurchases.class);
+        registerPlugin(TiqTeamContacts.class);
         super.onCreate(savedInstanceState);
         WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG);
     }

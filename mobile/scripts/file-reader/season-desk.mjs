@@ -38,7 +38,8 @@ export function seasonDesk(draft,ui){
     const details=[email,phone].filter(Boolean).join(' · ')
     return `<h3>${esc(player||'Missing name')}</h3><p>${esc(note)}</p>
       ${['saved','skipped'].includes(state)?'':`<p class="hint">${esc(details||'No contact details selected')}</p>`}
-      ${state==='possible'?act('Add as a different player','new'):''}`
+      ${state==='possible'?act('Add as a different player','new'):''}
+      ${state==='change'?act('Confirm same player','approve','primary'):state==='approved'?act('Undo approval','undo'):''}`
   }
   function compare(before,after){
     const fields=differences(before,after)
@@ -93,15 +94,15 @@ export function seasonDesk(draft,ui){
   function render(focusRow){
     check(roster,'roster');check(schedule,'schedule')
     const plan=api.plan(roster,schedule,zone)
-    const {cards,games,edits,players,missing,reviewDates,problems,limit}=plan
+    const {cards,games,edits,players,fills,missing,reviewDates,problems,limit}=plan
     const places=groups(games)
     const pending=edits.filter(e=>e.id).length
     const added=edits.length-pending
-    const count=edits.length+players.length
+    const count=edits.length+players.length+fills.length
     const unlinked=players.filter(c=>!c.phone&&!c.email).length
     const playing=games.filter(g=>!['skipped','past','held','notice'].includes(g.state))
     const notices=tally(games,'notice')
-    const revised=games.filter(g=>['change','approved','link'].includes(g.state)).length
+    const revised=games.filter(g=>['change','approved','link'].includes(g.state)).length+fills.length
     const metrics=[[players.length,players.length===1?'New player':'New players'],[added,added===1?'New match':'New matches'],
       [revised,revised===1?'Update':'Updates']]
     if(!cards.length)metrics[0]=[tally(games,'same'),'Unchanged']
@@ -137,8 +138,10 @@ export function seasonDesk(draft,ui){
       if(tab==='finish')return `${kept}<article class="season-card">
         <small>Final review</small><h3>${esc(team.name)}</h3>
         <p>${plural(players.length,'private contact')} · ${added} new match${added===1?'':'es'} · ${plural(pending,'update')}</p>
+        ${fills.length?`<p>${plural(fills.length,'player')} · Add missing contact details</p>`:''}
         ${count?`<details class="change-list"><summary>What will be saved</summary>
           ${players.map(c=>`<p><b>New player</b> · ${esc(c.player)}</p>`).join('')}
+          ${fills.map(c=>`<p><b>${esc(c.player)}</b> · ${esc([c.email,c.phone].filter(Boolean).join(' · '))}</p>`).join('')}
           ${edits.map(e=>`<p><b>${esc(e.match.opponent)}</b> · ${e.id?differences(e.expected,e.match).map(f=>changedFields[f]).join(' · '):'New match'}<br>
             ${esc(when(e.match))}<br>${esc(e.match.facility)}</p>`).join('')}
         </details>`:''}

@@ -11,7 +11,8 @@ import {nextMatchTime} from './team-match-time'
 import {rosterGroups,prepareDate} from './season-prep'
 
 export type SeasonTools={
- openImport?:(done:(published:boolean,reviewDate?:string)=>void)=>void
+ start?:'schedule'|'answers'
+ openImport?:(done:(published:boolean,reviewDate?:string,start?:'schedule'|'answers')=>void)=>void
  request:(change:HubChange)=>Promise<{desk?:SeasonDesk;saved?:number;stamp?:string|null;url?:string}>
  singles?:number
  editPlan:(plan:SeasonHandoff)=>void
@@ -239,8 +240,9 @@ export function mountSeasonCenter(list:HTMLElement,captain:boolean,tools:SeasonT
   }
   if(action==='import'&&captain&&tools.openImport){
    const openedAt=epoch
-   tools.openImport((published,reviewDate)=>{
+   tools.openImport((published,reviewDate,start)=>{
     if(epoch!==openedAt||!host.isConnected)return
+    if(start){tools.start=start;reload();return}
     if(reviewDate){navigate('home');openMatch(reviewDate);return}
     if(published){success='Schedule updated.';reload();return}
     if(view==='home'){focus('[data-hub=import]');return}
@@ -343,7 +345,7 @@ export function mountSeasonCenter(list:HTMLElement,captain:boolean,tools:SeasonT
   host.replaceChildren();list.hidden=false
   view='home';selected='';desk=undefined;preview=undefined;url='';stamp=null;draft.clear()
  }
- return {reset,refresh(next:SeasonRow[],needed:number){
+ return {reset,answers:()=>navigate('answers'),refresh(next:SeasonRow[],needed:number){
   rows=next;target=needed;paint(success);success=''
  }}
 }

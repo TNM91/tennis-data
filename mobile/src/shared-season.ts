@@ -212,6 +212,13 @@ export function mountSharedSeason(host:HTMLElement,captain:boolean,revision:stri
    }
    if(change.kind==='reply'&&filter&&!rows.some(r=>r.id===change.id&&r.counts&&coverage(r.counts,target).short))filter=false
    render()
+   if(tools?.start){
+    const answers=tools.start==='answers'
+    tools.start=undefined
+    if(answers&&rows.length)center?.answers()
+    else desk.querySelector('summary')?.focus({preventScroll:true})
+    desk.scrollIntoView({block:'start'})
+   }
    if(jumpTo){
     jumpTo=undefined
     const heading=body.querySelector<HTMLElement>('[data-date-toggle][aria-expanded=true]')??status
@@ -222,6 +229,6 @@ export function mountSharedSeason(host:HTMLElement,captain:boolean,revision:stri
    status.textContent='Could not confirm this schedule. Close and reopen Team season to refresh.'
   }finally{pending=false}
  }
- if(targetId||jumpTo)desk.open=true
+ if(targetId||jumpTo||tools?.start)desk.open=true
  desk.ontoggle=()=>{if(desk.open)void load({kind:'list'})}
 }

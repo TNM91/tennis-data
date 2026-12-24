@@ -1,4 +1,30 @@
 *{box-sizing:border-box}
+.roster-page{min-width:0;padding-block:12px 24px}
+.roster-page .counts{margin:4px 0 16px;font-size:.875rem;color:var(--low);font-variant-numeric:tabular-nums}
+.roster-page .roster-receipt{color:var(--lime);font-weight:650}
+.roster-tools,.roster-search,.roster-links{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.roster-tools button,.roster-links button,.invite-choices button,.player-row button{padding:10px;line-height:1.25;font-size:.9375rem;white-space:normal;overflow-wrap:anywhere}
+.roster-tools button:first-child:nth-last-child(3){grid-column:1/-1}
+.roster-page .roster-links button{border:0;color:#a5d8ff;background:transparent;box-shadow:none}
+.roster-search{grid-template-columns:minmax(0,1fr) minmax(6.8rem,40%);margin-block:14px 10px}
+.roster-search input,.roster-search select{padding-inline:10px;width:100%;min-width:0;margin:0}
+.roster-page #players{border-block:1px solid #41628a99}
+.player-line{padding:14px 0 6px;scroll-margin-top:84px}
+.player-line+.player-line{border-top:1px solid #41628a80}
+.player-row{display:grid;grid-template-columns:40px minmax(0,1fr) auto;align-items:center;gap:10px}
+.player-row strong{display:block;line-height:1.35}
+.roster-page .player-row small{display:block;color:var(--low);text-transform:none;letter-spacing:0;font-size:.8125rem;margin-top:3px}
+.player-mark{display:grid;place-items:center;background:linear-gradient(140deg,#214b8d,#102850);border:1px solid #4976ae;border-radius:13px;aspect-ratio:1;font-weight:750}
+.player-row button{color:var(--lime);border-color:#7295bd88}
+.roster-page .player-line details{margin:0 0 0 50px}
+.roster-page .player-line summary{padding:11px 0;min-height:44px;font-size:.875rem;color:#a9dcff}
+.roster-page .player-line p{margin:0;overflow-wrap:anywhere}
+.invite-choices{display:grid;gap:9px}
+.season-board #saved-roster{width:100%;margin-block:6px}
+@media(max-width:350px){
+ .roster-tools button,.roster-links button,.player-row button{font-size:.875rem;padding:9px 6px}
+ .roster-search{grid-template-columns:minmax(0,1fr)}
+}
 :root,:host{color-scheme:dark;--navy:#061327;--blue:#102648;--stroke:#345480;--low:#b9cde9;--lime:#baf054;--amber:#ffcc82;font:16px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;background:var(--navy);color:#f7fbff}
 :host{display:block;text-align:left;overflow-wrap:anywhere;background:radial-gradient(ellipse 90% 480px at 70% 0,#0e3168,transparent)}
 :host([hidden]){display:none}

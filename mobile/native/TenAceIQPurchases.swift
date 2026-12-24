@@ -1,6 +1,9 @@
 import Foundation
 import CoreFoundation
 import CoreLocation
+import Contacts
+import ContactsUI
+import MessageUI
 import UIKit
 import Capacitor
 import StoreKit
@@ -18,8 +21,84 @@ final class TenAceIQBridgeViewController: CAPBridgeViewController {
         bridge?.registerPluginInstance(TenAceIQNotifications())
         bridge?.registerPluginInstance(TenAceIQBiometricSignIn())
         bridge?.registerPluginInstance(TenAceIQFiles())
+        bridge?.registerPluginInstance(TenAceIQTeamContacts())
         if Bundle.main.object(forInfoDictionaryKey: "NSLocationWhenInUseUsageDescription") != nil {
             bridge?.registerPluginInstance(TenAceIQCourtLocation())
+        }
+    }
+}
+
+/// The system picker grants access only to contacts selected in this interaction.
+@objc(TenAceIQTeamContacts)
+public final class TenAceIQTeamContacts: CAPPlugin, CAPBridgedPlugin, CNContactPickerDelegate, MFMessageComposeViewControllerDelegate {
+    public let identifier = "TenAceIQTeamContacts"
+    public let jsName = "TiqTeamContacts"
+    public let pluginMethods: [CAPPluginMethod] = [
+        CAPPluginMethod(name: "pick", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "draftText", returnType: CAPPluginReturnPromise)
+    ]
+    private var pending: CAPPluginCall?
+
+    @objc func pick(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            guard let host = self.bridge?.viewController, host.presentedViewController == nil,
+                  self.pending == nil else { call.reject("Picker unavailable"); return }
+            let picker = CNContactPickerViewController()
+            picker.delegate = self
+            picker.displayedPropertyKeys = [CNContactPhoneNumbersKey, CNContactEmailAddressesKey]
+            self.pending = call
+            host.present(picker, animated: true)
+        }
+    }
+
+    public func contactPickerDidCancel(_ picker: CNContactPickerViewController) {
+        let call = pending
+        pending = nil
+        call?.resolve(["contacts": []])
+    }
+
+    public func contactPicker(_ picker: CNContactPickerViewController, didSelect contacts: [CNContact]) {
+        let call = pending
+        pending = nil
+        guard contacts.count <= 150 else { call?.reject("Too many contacts"); return }
+        let rows: [[String: Any]] = contacts.map { contact in
+            let name: String
+            if contact.areKeysAvailable([CNContactFormatter.descriptorForRequiredKeys(for: .fullName)]) {
+                name = CNContactFormatter.string(from: contact, style: .fullName) ?? ""
+            } else {
+                let first = contact.isKeyAvailable(CNContactGivenNameKey) ? contact.givenName : ""
+                let last = contact.isKeyAvailable(CNContactFamilyNameKey) ? contact.familyName : ""
+                name = [first, last].filter { !$0.isEmpty }.joined(separator: " ")
+            }
+            let numbers = contact.isKeyAvailable(CNContactPhoneNumbersKey) ? contact.phoneNumbers.map { $0.value.stringValue } : []
+            let emails = contact.isKeyAvailable(CNContactEmailAddressesKey) ? contact.emailAddresses.map { $0.value as String } : []
+            return ["name": name, "tel": numbers, "email": emails]
+        }
+        call?.resolve(["contacts": rows])
+    }
+
+    @objc func draftText(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            guard let host = self.bridge?.viewController, host.presentedViewController == nil,
+                  self.pending == nil, MFMessageComposeViewController.canSendText(),
+                  let phone = call.getString("phone"), let message = call.getString("message") else {
+                call.reject("Use Share instead"); return
+            }
+            let composer = MFMessageComposeViewController()
+            composer.messageComposeDelegate = self
+            composer.recipients = [phone]
+            composer.body = message
+            self.pending = call
+            host.present(composer, animated: true)
+        }
+    }
+
+    public func messageComposeViewController(_ controller: MFMessageComposeViewController, didFinishWith result: MessageComposeResult) {
+        let call = pending
+        pending = nil
+        controller.dismiss(animated: true) {
+            if result == .failed { call?.reject("Could not send message") }
+            else { call?.resolve() }
         }
     }
 }

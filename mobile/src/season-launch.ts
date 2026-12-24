@@ -4,7 +4,8 @@ import {teamSeasonCalendar} from '../../lib/manual-season-feed'
 import {readSeasonSetup,sameFixture} from '../../lib/captain-season-setup'
 import {captainInviteUrl} from '../../lib/native-captain-invite-contract'
 import {rosterKey} from '../../lib/captain-roster-contract'
-import {captainInvitesRequest,shareCaptainInvite} from './captain-invite-data'
+import {captainInvitesRequest,shareCaptainInvite,teamInviteMessage} from './captain-invite-data'
+import {inviteText} from './team-contacts'
 import {exportCoachFile} from './native-coach-files'
 import {openTeamMatchReminder} from './team-match-reminder-view'
 import {matchReminderData} from './team-match-reminder-data'
@@ -20,7 +21,7 @@ import {lineupPreview} from './season-lineup'
 import {maxTeamLineupCourts} from '../../lib/team-match-lineup-contract'
 import type {SeasonDesk} from '../../lib/team-season-hub'
 import type {SeasonRow} from '../../lib/team-season-contract'
-import {seasonPlan,suggestCourts,type SetupSnapshot,type ImportRow} from './season-plan'
+import {seasonPlan,suggestCourts,verifyFills,type SetupSnapshot,type ImportRow} from './season-plan'
 
 export function seasonLaunch(client:SupabaseClient,owner:string,active:()=>boolean,
  room:TeamMatchRoom&{canInviteTeammates?:boolean},changed:()=>void,loadedSchedule?:TeamNextMatchSchedule){
@@ -101,11 +102,11 @@ export function seasonLaunch(client:SupabaseClient,owner:string,active:()=>boole
    return snapshot
   },
   async apply(roster:ImportRow[],schedule:ImportRow[],zone:string,notify:boolean,confirmed:boolean){
-   const {problems,limit,players,edits}=plan(roster,schedule,zone)
-   const change=readSeasonSetup({confirmed,players,fixtures:edits,notify})
+   const {problems,limit,players,fills,edits}=plan(roster,schedule,zone)
+   const change=readSeasonSetup({confirmed,players,fixtures:edits,notify,...(fills.length?{fills}:{})})
    if(!change||problems||limit||!active())throw Error('Review the season again.')
    const receipt=await setupRequest(client,owner,active,room,change)
-   if(!active()||!players.every(p=>receipt.roster.contacts.some(r=>r.player===p.player&&
+   if(!active()||!verifyFills(fills,receipt.roster)||!players.every(p=>receipt.roster.contacts.some(r=>r.player===p.player&&
     r.phone===p.phone&&r.email===p.email&&r.role===p.role))||
     !edits.every(e=>receipt.rows.some(r=>(!e.id||e.id===r.id)&&sameFixture(r.match,e.match))))
     throw Error('Check saved changes.')
@@ -125,22 +126,26 @@ export function seasonLaunch(client:SupabaseClient,owner:string,active:()=>boole
    if(!result.desk?.contacts.some(c=>c.id===contactId&&c.invited===invited))throw Error('Check the invitation.')
    return summary(result.desk)
   },
-  async invite(contactId:string,mode:'email'|'share'){
+  async invite(contactId:string,mode:'email'|'share'|'text',expected?:{player:string;email:string;phone:string}){
    if(!room.canInviteTeammates||!active())throw Error('No invite access.')
    const [roster,{desk}]=await Promise.all([members(),hubRequest(client,owner,active,room,{kind:'desk'})])
    const person=roster.contacts.find(p=>p.id===contactId)
    if(!person||!desk?.contacts.some(c=>c.id===contactId&&!c.memberId&&c.player===person.player)||
      roster.joined.some(n=>rosterKey(n)===rosterKey(person.player)))throw Error('Refresh the roster.')
    if(mode==='email'&&!/^[a-z0-9._+-]+@[a-z0-9.-]+$/i.test(person.email))throw Error('Check the address.')
+   if(expected&&(person.player!==expected.player||person.email!==expected.email||person.phone!==expected.phone))throw Error('Refresh the roster.')
+   if(mode==='text'&&(!expected||!person.phone))throw Error('Check the number.')
    const open=(await captainInvitesRequest(client,owner,active,scope,null)).invites.find(i=>
     i.active&&!i.revokedAt&&Date.parse(i.expiresAt)>Date.now())
    if(!open)pendingInvite??=crypto.randomUUID()
    const invite=open??(await captainInvitesRequest(client,owner,active,scope,{action:'create',id:pendingInvite!})).invite
    if(!invite||!active()||!invite.active||invite.revokedAt||Date.parse(invite.expiresAt)<=Date.now())throw Error('Link unavailable.')
    pendingInvite=undefined
-   if(mode==='email'){
+   const message=teamInviteMessage(teamName)+'\n\nTeam link\n'+captainInviteUrl(invite)
+   if(mode==='text')await inviteText(person.phone,message)
+   else if(mode==='email'){
     window.location.href='mailto:'+person.email+'?subject='+encodeURIComponent('Join '+teamName+' on TenAceIQ')+
-     '&body='+encodeURIComponent('Join our team to see the schedule and reply to matches. '+captainInviteUrl(invite))
+     '&body='+encodeURIComponent(message)
    }else await shareCaptainInvite(invite,scope,active)
   },
   async remind(id:string,onBack:(sent:boolean)=>void){

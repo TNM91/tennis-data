@@ -29,7 +29,7 @@ const js=(await build({
     Object.defineProperty(navigator,'canShare',{value:()=>true,configurable:true})
     Object.defineProperty(navigator,'share',{value:async payload=>{
       if(payload.files?.length)window.shares.push(await payload.files[0].text())
-      else window.shares.push(payload.url)
+      else {window.shares.push(payload.url);window.inviteText=payload.text}
     },configurable:true})
     const response=data=>({status:200,data:{ok:true,releaseScope:'first-party',owner,roomId:room.id,...data}})
     // CapacitorHttp is a proxy. Mock its web transport in this local page only.
@@ -78,12 +78,18 @@ const js=(await build({
         }
         if(change.kind!=='list')window.writes.push(body)
         if(action==='captain_roster'){
-          if(change.kind==='add')roster.contacts=change.players.map(p=>({...p,id}))
+          if(change.kind==='add')roster.contacts.push(...change.players.map(p=>({...p,id:crypto.randomUUID()})))
           if(change.kind==='remove')roster.contacts=[]
           return response({roster})
         }
         if(action==='season_setup'){
           if(window.stale){window.stale=false;return {status:409,data:{}}}
+          for(const fill of change.fills??[]){
+            const existing=roster.contacts.find(c=>c.id===fill.id)
+            if(!existing||existing.player!==fill.player||existing.phone&&fill.phone||existing.email&&fill.email)return {status:409,data:{}}
+            if(fill.phone)existing.phone=fill.phone
+            if(fill.email)existing.email=fill.email
+          }
           change.players.forEach(p=>roster.contacts.push({...p,id:crypto.randomUUID()}))
           for(const edit of change.fixtures){
             const saved=rows.find(r=>r.id===edit.id)
@@ -106,7 +112,7 @@ const js=(await build({
       const result=await data()
       return new Response(JSON.stringify(result.data),{status:result.status,headers:{'Content-Type':'application/json'}})
     }
-    window.openImport=()=>openCaptainImport(client,owner,room,()=>true,(changed,dateId)=>{window.changed=changed;window.reviewDate=dateId})
+    window.openImport=roster=>openCaptainImport(client,owner,room,()=>true,(changed,dateId,plan,start)=>{window.changed=changed;window.reviewDate=dateId;window.start=start},roster)
     window.openImport()
   `},
   outfile:'test.js',write:false,bundle:true,platform:'browser',jsx:'automatic',plugins:[nativeWebsiteAdapters()],
@@ -161,6 +167,63 @@ for(const engine of [webkit,chromium]){
       assert.ok(Math.abs(mark.x-932/1200)<.002&&Math.abs(mark.y-.61)<.002&&Math.abs(mark.scale-.065)<.002)
     }
     await page.setViewportSize({width:390,height:844})
+    await page.click('#leave')
+    await page.evaluate(()=>{
+      Object.defineProperty(navigator,'contacts',{configurable:true,value:{select:async()=>[
+        {name:['Morgan West'],tel:['555-0100','555-0101'],email:['morgan@example.org']},
+        {name:['Jamie Hill'],tel:['555-0112'],email:[]},
+      ]}})
+      window.openImport(true)
+    })
+    await page.click('#phone-add')
+    await page.click('[data-edit="1"]')
+    await page.selectOption('[data-choice=phone]','555-0101')
+    await page.click('#apply')
+    assert.deepEqual(await writes(),[])
+    await page.check('#confirmed')
+    await page.click('#save')
+    await page.getByRole('button',{name:'Invite Morgan West'}).waitFor()
+    const contacts=(await writes())[0].change.players
+    assert.equal(contacts.length,2)
+    assert.equal(contacts[0].phone,'555-0101')
+    assert.ok(!JSON.stringify(contacts).includes('555-0100'))
+    assert.deepEqual(await page.evaluate(()=>window.shares),[])
+    for(const width of [320,390]){
+      await page.setViewportSize({width,height:844})
+      await fit()
+      await shot('team-roster-'+width)
+    }
+    await page.fill('.roster-search input','morgan')
+    assert.equal(await page.locator('.player-line').count(),1)
+    await page.getByRole('button',{name:'Invite Morgan West'}).click()
+    await page.locator('[data-method=email]').waitFor()
+    await shot('team-invite')
+    await page.click('[data-method=share]')
+    await page.waitForFunction(()=>window.shares.length===1)
+    assert.match(await page.evaluate(()=>window.inviteText),/apps.apple.com.*\n.*play.google.com/)
+    assert.doesNotMatch(await page.evaluate(()=>window.inviteText),/555-|@example/)
+    await page.click('#cancel')
+    await page.click('#again')
+    await start('update.csv',Buffer.from('Name,Player Email,Mobile Phone\nJamie Hill,jamie@example.org,555-0112'))
+    await page.click('#review')
+    await page.getByText(/Fill missing details/).waitFor()
+    await page.check('#confirmed')
+    await page.click('#save')
+    await page.locator('.roster-receipt').waitFor()
+    assert.equal(await page.locator('[data-invite]').count(),2)
+    assert.equal((await writes())[1].change.fills[0].email,'jamie@example.org')
+    await page.evaluate(()=>{window.failDesk=true})
+    await page.click('#refresh-roster')
+    await page.getByText(/Couldn’t verify all chat connections/).waitFor()
+    assert.equal(await page.locator('[data-invite]').count(),0)
+    assert.doesNotMatch(await page.innerText('.roster-page .counts'),/to invite/)
+    await page.click('#refresh-roster')
+    await page.getByRole('button',{name:'Invite Morgan West'}).waitFor()
+    assert.equal(await page.locator('[data-invite]').count(),2)
+    await page.click('#answer-team')
+    assert.equal(await page.evaluate(()=>window.start),'answers')
+    await page.reload()
+    await page.waitForSelector('#pick')
     // A table-based .xls can have multiple metadata tables and external resources.
     const table=rows=>'<table>'+rows.map(r=>'<tr>'+r.map(v=>'<td>'+v+'</td>').join('')+'</tr>').join('')+'</table>'
     const exported=rows=>Buffer.from(`<!DOCTYPE HTML><html><head><link rel="stylesheet" href="https://invalid.example/font.css"></head>
@@ -173,8 +236,10 @@ for(const engine of [webkit,chromium]){
       ['PRIVATE','3/8/2028','Casey <span hidden>PRIVATE</span>Hall','555-0102','24']
     ]))
     assert.equal(await page.inputValue('#kind'),'roster')
-    assert.equal(await page.inputValue('[data-col="3"]'),'')
-    assert.doesNotMatch(await page.innerText('#app'),/PRIVATE|555-/)
+    assert.equal(await page.inputValue('[data-col="3"]'),'phone')
+    assert.doesNotMatch(await page.innerText('#app'),/PRIVATE/)
+    await page.selectOption('[data-col="3"]','')
+    assert.doesNotMatch(await page.innerText('#app'),/555-/)
     await page.selectOption('[data-col="3"]','phone')
     await page.click('#review')
     await page.waitForSelector('#confirmed')
@@ -241,11 +306,12 @@ for(const engine of [webkit,chromium]){
     assert.deepEqual(await writes(),[])
     await page.check('#confirmed')
     await page.click('#save')
-    await page.waitForSelector('[data-remove]')
+    await page.waitForSelector('.player-line details summary')
     assert.deepEqual((await writes())[0].change,{kind:'add',confirmed:true,players:[{player:'Lee Green',role:'Doubles',email:'',phone:''}]})
     await page.click('#leave')
     await page.evaluate(()=>{window.openImport()})
     await page.click('#view-roster')
+    await page.click('.player-line details summary')
     await page.click('[data-remove]')
     await page.click('#remove')
     await page.getByText('No imported players yet.').waitFor()
@@ -290,8 +356,8 @@ for(const engine of [webkit,chromium]){
     assert.equal(await page.evaluate(()=>window.changed),true)
     await page.evaluate(()=>{window.openImport()})
     await start('contacts.csv',Buffer.from('Name,Email,Phone\nLee Green,lee@example.org,5551234567'))
-    assert.equal(await page.inputValue('[data-col="1"]'),'')
-    assert.equal(await page.inputValue('[data-col="2"]'),'')
+    assert.equal(await page.inputValue('[data-col="1"]'),'email')
+    assert.equal(await page.inputValue('[data-col="2"]'),'phone')
     await page.click('#review')
     await page.check('#confirmed')
     await page.evaluate(()=>{window.owner='different'})
@@ -337,7 +403,7 @@ for(const engine of [webkit,chromium]){
     await fit()
     await shot('season-summary')
     assert.equal(await page.locator('[data-state=saved]').count(),1)
-    assert.doesNotMatch(await page.innerText('#app'),/555-/)
+    assert.match(await page.innerText('[data-state=new]'),/555-0102/)
     await page.click('[data-state=possible] [data-action=skip]')
     await page.click('nav [data-action=courts]')
     await page.setViewportSize({width:320,height:700})
@@ -453,7 +519,7 @@ for(const engine of [webkit,chromium]){
     const setup=(await writes())[0]
     assert.equal(setup.action,'season_setup')
     assert.equal(setup.change.notify,false)
-    assert.deepEqual(setup.change.players,[{player:'Jordan Hill',phone:'',role:'Singles',email:''}])
+    assert.deepEqual(setup.change.players,[{player:'Jordan Hill',phone:'555-0102',role:'Singles',email:''}])
     assert.deepEqual(setup.change.fixtures.map(e=>e.match.side),['home','away'])
     assert.match(setup.change.fixtures[1].match.facility,/Harvestowne.*Court 2/)
     await page.click('#done')

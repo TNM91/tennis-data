@@ -15,8 +15,8 @@ const dictionary={
   status:['Match status','status','fixture status','game status','schedule status','event status'],
   first:['First name','first','given name','firstname'],
   last:['Last name','last','family name','surname','lastname'],
-  email:['Email','email address','e mail','player email','e mail address'],
-  phone:['Phone','phone number','phone no','cell','cell phone','mobile','mobile number'],
+  email:['Email','email address','e mail','player email','player e mail','player email address','e mail address','primary email','personal email','email 1 value'],
+  phone:['Phone','phone number','phone no','cell','cell phone','mobile','mobile number','mobile phone','cell number','cell phone number','mobile phone number','primary phone','player phone','player phone number','player mobile','phone 1 value'],
   role:['Role','position','line','line number']
 }
 export const fields={

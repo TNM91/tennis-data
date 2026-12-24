@@ -5,15 +5,15 @@ import type {TeamMatchRoom} from './team-room-data'
 import type {SeasonHandoff} from './season-handoff'
 
 export function openCaptainImport(client:SupabaseClient,owner:string,room:TeamMatchRoom&{canInviteTeammates?:boolean},current:()=>boolean,
-  closed:(published:boolean,reviewDate?:string,plan?:SeasonHandoff)=>void){
+  closed:(published:boolean,reviewDate?:string,plan?:SeasonHandoff,start?:'schedule'|'answers')=>void,openRoster=false){
   const dialog=document.createElement('dialog')
   dialog.className='captain-file-dialog'
-  dialog.setAttribute('aria-label','Roster and schedule import')
+  dialog.setAttribute('aria-label',openRoster?'Team roster':'Roster and schedule import')
   let published=false
   const active=()=>dialog.open&&dialog.isConnected&&current()
   const importer=captainImporter(client,owner,active,room,()=>{published=true})
   const dispose=()=>{importer.setup.dispose();dialog.close();dialog.remove()}
-  const finish=(reviewDate?:string,plan?:SeasonHandoff)=>{dispose();closed(published,reviewDate,plan)}
+  const finish=(reviewDate?:string,plan?:SeasonHandoff,start?:'schedule'|'answers')=>{dispose();closed(published,reviewDate,plan,start)}
   const host=document.createElement('div')
   const root=host.attachShadow({mode:'open'})
   root.innerHTML=`<main>
@@ -36,10 +36,10 @@ export function openCaptainImport(client:SupabaseClient,owner:string,room:TeamMa
   root.prepend(sheet)
   dialog.append(host)
   document.body.append(dialog)
-  const back=mountReader(root,importer,finish)
+  dialog.showModal()
+  const back=mountReader(root,importer,finish,openRoster)
   const close=()=>{if(!importer.setup.closeReminder())back()}
   root.querySelector<HTMLButtonElement>('#leave')!.onclick=close
   dialog.oncancel=e=>{e.preventDefault();close()}
-  dialog.showModal()
   return {close,dispose,isOpen:()=>dialog.open,keepWhileHidden:true}
 }

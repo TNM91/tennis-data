@@ -1,6 +1,7 @@
 import {readFile,readText} from './read.mjs'
 import {seasonDesk} from './season-desk.mjs'
 import {openReadiness} from './season-ready.mjs'
+import {teamRoster} from './team-roster.mjs'
 import {fields,label,infer,suggest,interpret,venueText,check,draft,samePlace,correctPlace,dateOrder,homeAwayTeams,teamNameSuggestion} from './interpret.mjs'
 
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
@@ -9,7 +10,7 @@ const examples={
   schedule:'Summer schedule\nMatch date,Start,Home,Away,Site,Court,Home player,Away player\n2027-03-15,4:30 PM,North Ridge,Lakeview,North Ridge Courts,1,Jamie Bell,Lee Chen\n2027-03-22,TBD,North Ridge,Eastfield,Eastfield Park,2,Sam Lee,Blake Lane\n2027-03-29,16:00,North Ridge,West Grove,North Ridge Courts,3,Alex Taylor,Avery Hall',
   roster:'Given name,Last name,Squad,Position,Notes\nJamie,Bell,Varsity,Singles,Demo\nSam,Lee,JV,Doubles,Demo\nAlex,Taylor,Varsity,Doubles,Demo'
 }
-export function mountReader(root,team,exit){
+export function mountReader(root,team,exit,openRoster=false){
 const $=q=>root.querySelector(q), app=$('#app'), modal=$('dialog')
 let sheets=[],index=0,config,rows=[],filter=false,page=0,busy=false
 let setup=null
@@ -56,8 +57,8 @@ function home(){
     const smart=$('#smart-files')
     $('#smart').onclick=()=>smart.click()
     smart.onchange=()=>{pick([...smart.files]);smart.value=''}
-    $('#view-roster').onclick=()=>run(async()=>rosterView(await team.load('roster')))
-    $('#check-season').onclick=()=>run(()=>openReadiness({$,team,show,run,report,esc,opt,exit}))
+    $('#view-roster').onclick=rosterView
+    $('#check-season').onclick=readiness
     return
   }
   for(const [id,kind] of [['sample','schedule'],['roster','roster']]){
@@ -123,7 +124,8 @@ function configure(i,previous){
   config.sourceTeam=''
   config={...config,...suggest(source,config.header,config.kind)}
   config.optionalContacts=config.mapping.flatMap((k,i)=>['email','phone'].includes(k)?[i]:[])
-  config.mapping=config.mapping.map(k=>columns[config.kind].includes(k)&&!['email','phone'].includes(k)?k:'')
+  config.mapping=config.mapping.map((k,i)=>columns[config.kind].includes(k)&&
+    (!config.optionalContacts.includes(i)||team&&config.kind==='roster'&&!config.guesses.includes(i))?k:'')
   mappingView()
 }
 function scheduleOptions(source){
@@ -199,7 +201,7 @@ function mappingView(){
   <hr><div class="row meta"><strong>Column & sample</strong><strong>Use as</strong></div>
   ${main.join('')}
   ${extra.length?`<details class="other-fields"><summary>Other columns · ${extra.length}</summary>${extra.join('')}</details>`:''}
-  ${team?`<p class="hint">${kind==='schedule'?'Use one match per date. Map Home to Team and Away to Opponent. We’ll switch sides when your team is away.':'Email and phone are ignored unless you choose them. Position is a label only. Team is used to check the destination.'}</p>`:''}
+  ${team?`<p class="hint">${kind==='schedule'?'Use one match per date. Map Home to Team and Away to Opponent. We’ll switch sides when your team is away.':'Recognized phone and email columns are selected for captains. Choose Ignore to leave one out. Check each player before saving.'}</p>`:''}
   <p class="hint">Only matched columns go into the draft. Changing the sheet, heading row or draft type resets suggestions.</p>
   <div class="buttons"><button class="primary" id="review">${setup?setup.step+1<setup.files.length?'Next file':'Review season':'Review rows'} →</button></div></section>`)
   $('#reset').onclick=()=>setup?.step?confirmDiscard(home):home()
@@ -251,7 +253,7 @@ function mappingView(){
         setup.last=kind
         return run(async()=>{
           await team.setup.refresh()
-          setup.desk=seasonDesk(setup,{$,team,show,run,report,esc,opt,exit,reset:()=>confirmDiscard(home),
+          setup.desk=seasonDesk(setup,{$,team,show,run,report,esc,opt,exit,rosterView,reset:()=>confirmDiscard(home),
             editRow:(type,row)=>{config=setup.configs[type];rows=setup[type];edit(row)},
             release:()=>{setup=null;rows=[];config=null;sheets=[]}})
           setup.desk.render()
@@ -271,6 +273,8 @@ function review(focusRow,notice=''){
   const {kind}=config
   const {included}=check(rows,kind)
   const limit=team?.check(included,kind,config.zone)
+  for(const row of included)if(row.choices)row.errors.push('Choose a phone or email from this contact.')
+  const fills=included.filter(r=>r.fill).length
   const problems=included.filter(r=>r.errors.length)
   const past=team&&kind==='schedule'?included.filter(row=>team.past(row,config.zone)):[]
   const visible=filter?problems:[...included,...rows.filter(r=>r.skip)]
@@ -282,27 +286,27 @@ function review(focusRow,notice=''){
     'Only team captains see imported contacts. No invitations are sent and no one joins chat automatically.':
     'Players will see these matches in Team season and their calendars. Existing dates and replies stay in place.'}</p>`:
     '<h3>Save a local copy</h3><p>Only included rows will be saved. No messages, invites or team updates will be sent.</p>'
-  show(`<section><div class="row"><small>03 &nbsp; / &nbsp; Review</small><button id="back" class="plain">Edit columns</button></div>
+  show(`<section><div class="row"><small>03 &nbsp; / &nbsp; Review</small><button id="back" class="plain">${config.manual?'Back to roster':'Edit columns'}</button></div>
   ${notice?`<p class="warn" role="alert">${esc(notice)}</p>`:''}
   <div class="row"><h2>${kind==='roster'?'Roster':'Schedule'} draft</h2><button id="filter" aria-pressed="${filter}">${filter?'Show all':'Needs review'}</button></div>
   ${team?`<p class="hint">${esc(team.name)} · ${roster?'Captains only':esc(config.zone.replaceAll('_',' '))}</p>`:''}
   ${limit?`<p class="warn">${esc(limit)}</p>`:''}
   <div class="summary"><span><b>${included.length-issueCount}</b> ready</span><span class="warn">${issueCount} to check</span><span>${rows.length-included.length} skipped</span></div>
   ${past.length?`<div class="bulk"><p>Team season is for upcoming matches. You can still review skipped rows.</p><button id="skip-past">Skip ${past.length} past ${past.length===1?'match':'matches'}</button></div>`:''}
-  ${visible.slice(page*size,(page+1)*size).map(({number:n,data:d,errors,skip,side})=>{
+  ${visible.slice(page*size,(page+1)*size).map(({number:n,data:d,errors,skip,side,fill})=>{
     const title=kind==='roster'?d.player:[d.team,d.opponent].filter(Boolean).join(' vs ')||d.event||d.player||d.opposingPlayer
     const details=kind==='roster'?[d.team,d.role,d.email,d.phone]:[d.date,d.time,venueText(d),d.court&&(/^court\b/i.test(d.court)?d.court:'Court '+d.court)]
     const names=kind==='schedule'?[d.event!==title&&d.event,d.role,[d.player,d.partner].filter(Boolean).join(' & '),d.opposingPlayer&&'Against '+[d.opposingPlayer,d.opposingPartner].filter(Boolean).join(' & '),!d.opposingPlayer&&d.opposingPartner].filter(Boolean):[]
     return `<article class="tile" data-warning="${!!errors.length}"><div><small>Row ${n}${side==='home'?' · Home':side==='away'?' · Away':''}${skip?' · Skipped':''}</small><h3>${esc(title||'Missing details')}</h3>
-      <p>${esc(details.filter(Boolean).join(' · '))}</p>${names.length?`<p>${esc(names.join(' · '))}</p>`:''}
+      <p>${esc(details.filter(Boolean).join(' · '))}</p>${fill?'<p class="warn">Same name · Fill missing details on the saved player</p>':''}${names.length?`<p>${esc(names.join(' · '))}</p>`:''}
       ${errors.length?`<p class="warn">${esc(errors.join(' · '))}</p>`:''}</div>
       <button data-edit="${n}">${skip?'Include':errors.length?'Fix':'Edit'}</button></article>`
   }).join('')||'<p>All issues resolved. Show all rows to review the draft.</p>'}
   ${visible.length>size?`<div class="row"><button id="prev" ${page?'':'disabled'}>Previous</button>Page ${page+1} of ${Math.ceil(visible.length/size)}<button id="next" ${(page+1)*size>=visible.length?'disabled':''}>Next</button></div>`:''}</section>
   <section class="panel">${destination}<hr>
-  ${ready?`<label class="check"><input type="checkbox" id="confirmed">I reviewed the ${included.length} included ${included.length===1?'row':'rows'} and confirmed the details.</label>`:'<p class="warn">Fix or skip flagged rows and include at least one record.</p>'}
+  ${ready?`<label class="check"><input type="checkbox" id="confirmed">I reviewed the ${included.length} included ${included.length===1?'row':'rows'} and confirmed the details.${config.manual?' I have permission to add these contacts to the team.':''}${fills?' I checked the names for '+fills+' existing roster update'+(fills===1?'':'s')+'.':''}</label>`:'<p class="warn">Fix or skip flagged rows and include at least one record.</p>'}
   <div class="buttons"><button id="restart">Start over</button><button disabled class="primary" id="save">${team?(roster?'Import players':'Publish matches'):'Save draft (.json)'}</button></div></section>`)
-  $('#back').onclick=()=>confirmDiscard(mappingView)
+  $('#back').onclick=()=>confirmDiscard(config.manual?()=>{rows=[];config=null;rosterView()}:mappingView)
   $('#restart').onclick=()=>confirmDiscard(home)
   $('#filter').onclick=()=>{filter=!filter;page=0;review()}
   if($('#skip-past'))$('#skip-past').onclick=()=>{
@@ -329,7 +333,7 @@ function review(focusRow,notice=''){
           const saved=await team.save(included,kind,config.zone,$('#confirmed').checked)
           const count=included.length
           rows=[];sheets=[];config=null
-          if(roster)return rosterView(saved,count)
+          if(roster)return renderRoster(saved,[count>fills?(count-fills)+' added':'',fills?fills+' updated':'','No invites sent.'].filter(Boolean).join(' · '))
           show(`<section class="panel"><small>Team season</small><h2>${count} ${count===1?'match':'matches'} published</h2><p>Open Next match → Team season to track replies or make the first date your next match.</p><div class="buttons"><button id="again">Import another file</button><button id="done" class="primary">Done</button></div></section>`)
           $('#done').onclick=()=>exit()
           $('#again').onclick=home
@@ -352,20 +356,29 @@ function review(focusRow,notice=''){
     }
   }
 }
-function rosterView({contacts,joined},added=0){
-  show(`<section><div class="row"><h2>Team roster</h2><button id="again">Import file</button></div>
-    ${added?`<p role="status">${added} ${added===1?'player added':'players added'}. No invites sent.</p>`:''}
-    <details class="panel"><summary>Joined teammates · ${joined.length}</summary>${joined.map(name=>`<p>${esc(name)}</p>`).join('')}</details>
-    <h3>Imported · ${contacts.length}</h3><p>Only captains see this list. Use Invite teammates in Team to share a join link.</p><hr>
-    ${contacts.map((c,i)=>`<article class="tile"><div><h3>${esc(c.player)}</h3><p>${esc([c.role,c.email,c.phone].filter(Boolean).join(' · '))}</p></div><button data-remove="${i}" aria-label="Remove ${esc(c.player)}">Remove</button></article>`).join('')||'<p>No imported players yet.</p>'}</section>`)
-  $('#again').onclick=home
-  for(const button of app.querySelectorAll('[data-remove]'))button.onclick=()=>{
-    const {id,player}=contacts[+button.dataset.remove]
-    modal.innerHTML=`<h2>Remove ${esc(player)}?</h2><p>This deletes the imported contact for all captains. Team membership stays unchanged.</p><div class="buttons"><button id="cancel">Cancel</button><button id="remove">Remove contact</button></div>`
-    $('#cancel').onclick=()=>modal.close()
-    $('#remove').onclick=()=>{modal.close();run(async()=>rosterView(await team.remove(id)))}
-    modal.showModal()
-  }
+function readiness(){run(()=>openReadiness({$,team,show,run,report,esc,opt,exit,rosterView}))}
+function rosterView(){run(()=>renderRoster())}
+function renderRoster(saved,notice){
+  return teamRoster({$,team,show,run,report,esc,exit,home,add:addPlayers,ready:readiness,modal},saved,notice)
+}
+function addPlayers(fromPhone){
+  run(async()=>{
+    let selected
+    try{selected=fromPhone?await team.pickPlayers():[{player:'',phones:[],emails:[]}]}
+    catch{report('Couldn’t open contacts. Choose up to 150 players or use Add player.');return}
+    if(!team.active()||!selected.length){$('#message').textContent='';return}
+    await team.load('roster')
+    if(!team.active())return
+    config={kind:'roster',manual:true,mapping:[],zone:team.zones[0]}
+    rows=selected.map(({player,phones,emails},i)=>{
+      const data={player,phone:phones.length===1?phones[0]:'',email:emails.length===1?emails[0]:'',role:''}
+      const choices=phones.length>1||emails.length>1?{phone:phones,email:emails}:undefined
+      return {number:i+1,data,original:{...data},choices,skip:false,issue:''}
+    })
+    page=0;filter=false
+    review()
+    if(!fromPhone||rows.length===1&&rows[0].choices)edit(rows[0])
+  })
 }
 function confirmDiscard(action){
   modal.innerHTML='<h2>Leave this draft?</h2><p>Row edits and skips will be lost. Your original file stays unchanged.</p><div class="buttons"><button id="cancel">Keep editing</button><button id="discard">Discard edits</button></div>'
@@ -377,16 +390,18 @@ function edit(row){
   const kind=config.kind,schedule=kind==='schedule'
   const matches=schedule?samePlace(rows,row):[]
   const keys=columns[kind].filter(k=>!['first','last'].includes(k)&&(!team||k!=='team'||config.mapping.includes('team')))
-  const type=k=>k==='date'||k==='time'?k:'text'
-  modal.innerHTML=`<div class="row"><h2>Edit row ${row.number}</h2><button class="plain" id="cancel">Cancel</button></div>
+  const type=k=>k==='date'||k==='time'?k:k==='phone'?'tel':k==='email'?'email':'text'
+  modal.innerHTML=`<div class="row"><h2>${config.manual?'Player details':'Edit row '+row.number}</h2><button class="plain" id="cancel">Cancel</button></div>
     <p class="warn">${esc(row.errors.join(' · '))}</p>
     <details><summary>Original values</summary>${Object.entries(row.original).map(([k,v])=>`<p>${label(k)} · ${esc(v)}</p>`).join('')}</details>
+    ${row.choices?Object.entries(row.choices).map(([key,items])=>items.length>1?`<label>Choose ${label(key).toLowerCase()}<select data-choice="${key}"><option value="">Leave blank</option>${items.map(v=>opt(v,v)).join('')}</select></label>`:'').join(''):''}
     <div class="grid">${keys.map(k=>`<label>${label(k)}<input type="${type(k)}" autocomplete="off" id="field-${k}" maxlength="4000" value="${esc(row.data[k])}"></label>`).join('')}</div>
     ${team&&schedule?`<label>Playing side<select id="field-side">${opt('','Unspecified',row.side)+opt('home','Home',row.side)+opt('away','Away',row.side)}</select></label>`:''}
     ${schedule?'<hr><p class="hint">Check the location in a map. Only the venue, address and city are sent when you open a link.</p><div id="maps" class="buttons"></div>':''}
     ${matches.length?`<hr><label class="check"><input type="checkbox" id="repeat">Use this location for ${matches.length} other ${matches.length===1?'row':'rows'} at ${esc(venueText(row.data))}. Keep each court number.</label>`:''}
     <p class="warn" role="alert" id="edit-error"></p>
     <hr><div class="buttons"><button id="skip">Skip row</button><button id="apply" class="primary">Apply changes</button></div>`
+  for(const field of modal.querySelectorAll('[data-choice]'))field.onchange=()=>{$('#field-'+field.dataset.choice).value=field.value}
   const values=()=>Object.fromEntries(keys.map(k=>[k,$('#field-'+k).value.trim()]))
   if(schedule){
     const maps=()=>{
@@ -407,11 +422,11 @@ function edit(row){
     }
     if(schedule&&team)row.side=$('#field-side').value||undefined
     delete row.approved;delete row.resolve
-    row.data=data;row.issue='';modal.close();review(row.number)
+    delete row.choices;row.data=data;row.issue='';modal.close();review(row.number)
   }
   modal.showModal();modal.scrollTop=0
 }
-home()
+if(openRoster)rosterView();else home()
 return ()=>{
   if(busy)return
   if(modal.open){modal.close();return}

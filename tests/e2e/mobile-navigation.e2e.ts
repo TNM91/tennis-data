@@ -3644,6 +3644,35 @@ test('Season reminder previews the roster and opens only the selected date in Up
  await match.getByText('Back to updates').click()
 })
 
+for(const answers of [false,true])test('Captain roster shortcut opens '+(answers?'availability':'team schedule')+' from chat',async({page},info)=>{
+ await useFirstPartyNavigation(page)
+ await page.setViewportSize({width:answers?320:390,height:844})
+ await page.clock.setFixedTime(new Date('2027-03-01T16:00:00Z'))
+ await page.goto(origin+'/?manual-team-schedule=1&season-preview=1&season-reminder=1')
+ await page.getByRole('navigation',{name:'Main navigation'}).getByRole('button',{name:/^Chats/}).click()
+ await page.getByRole('button',{name:/^Baseline Aces/}).click()
+ const menu=page.locator('.chat-room-options')
+ await menu.locator('summary').first().click()
+ await menu.locator('#chat-team-roster').click()
+ const roster=page.getByRole('dialog',{name:'Team roster'})
+ await expect(roster.locator('#players')).toContainText('Alex')
+ expect(await roster.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true)
+ await page.screenshot({path:info.outputPath('roster.png'),scale:'css'})
+ await roster.locator(answers?'#answer-team':'#schedule-team').click()
+ await expect(roster).toHaveCount(0)
+ const season=page.locator('[data-shared-season]')
+ await expect(season.locator('details.season-desk')).toHaveAttribute('open','')
+ if(answers){
+  await expect(season).toContainText('Season availability')
+  await season.locator('[data-choice="in"]').first().click()
+  await season.locator('[data-hub="save"]').click()
+  await expect(season).toContainText('1 reply saved')
+ }else{
+  await expect(season.locator('[data-season-list]')).toContainText('Topspin Club')
+  await expect(season.locator('[data-season-list]')).toBeVisible()
+ }
+})
+
 test('Captain imports reviewed spreadsheet dates from team chat into Team season',async({page},info)=>{
  await useFirstPartyNavigation(page)
  await page.setViewportSize({width:375,height:812})

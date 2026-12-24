@@ -283,7 +283,7 @@ export async function POST(request: Request) {
       if (!(await loadPlayerAccess(accountClient(supabaseKey, account.token), owner)).canUseCaptainWorkflow) return denied(403)
       const links = change.notify ? Object.fromEntries(change.fixtures.filter(row => row.id).map(row =>
         [row.id, '/team-room?' + matchReminderQuery(selected, row.id!, undefined, true)])) : {}
-      const {data,error} = await service.rpc('captain_season_setup', {
+      const {data,error} = await service.rpc(change.fills?'captain_season_complete':'captain_season_setup', {
         p_owner:owner,p_room:selected.roomId,p_team:selected.teamName,p_league:selected.leagueName,
         p_flight:selected.flight,p_change:change,p_links:links,
       }).retry(false)

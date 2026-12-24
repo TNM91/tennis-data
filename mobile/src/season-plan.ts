@@ -1,11 +1,11 @@
 import {rosterIssue,rosterKey,rosterLimit,type CaptainRoster,type RosterContact} from '../../lib/captain-roster-contract'
-import {sameFixture,type SeasonEdit} from '../../lib/captain-season-setup'
+import {sameFixture,type SeasonEdit,type ContactFill} from '../../lib/captain-season-setup'
 import type {ReviewedNextMatch} from '../../lib/team-fixtures-contract'
 import type {SeasonRow} from '../../lib/team-season-contract'
 import {eventCalendarStart} from '../../lib/calendar-date'
 import {stLouisCourts} from './explore-court-catalog'
 
-export type ImportRow={number:number;data:Record<string,string>;errors:string[];side?:'home'|'away'|'unmatched';skip?:boolean;resolve?:string;approved?:boolean}
+export type ImportRow={number:number;data:Record<string,string>;errors:string[];side?:'home'|'away'|'unmatched';skip?:boolean;resolve?:string;approved?:boolean;fill?:ContactFill}
 export type SetupSnapshot={roster:CaptainRoster;season:SeasonRow[];live?:ReviewedNextMatch|null}
 export function contact(d:ImportRow['data']):RosterContact {
  return {player:d.player||'',role:d.role||'',email:d.email||'',phone:d.phone||''}
@@ -28,6 +28,22 @@ export function fixtureNotice(data:ImportRow['data']){
 
 const simple=(value:string)=>rosterKey(value).normalize('NFD').replace(/\p{M}/gu,'').replace(/[^\p{L}\p{N}]+/gu,' ').trim()
 const phone=(v:string)=>v.replace(/\D/g,'').replace(/^1(?=\d{10}$)/,'')
+export function missingDetails(c:RosterContact,roster:CaptainRoster):ContactFill|undefined{
+ const name=rosterKey(c.player)
+ const existing=roster.contacts.filter(r=>rosterKey(r.player)===name)
+ if(existing.length!==1)return
+ const saved=existing[0]
+ if(c.email&&saved.email&&rosterKey(c.email)!==rosterKey(saved.email)||
+    c.phone&&saved.phone&&phone(c.phone)!==phone(saved.phone))return
+ const email=saved.email?'':c.email,number=saved.phone?'':c.phone
+ if(!email&&!number||roster.contacts.some(other=>other.id!==saved.id&&
+   (email&&rosterKey(other.email)===rosterKey(email)||number&&phone(other.phone)===phone(number))))return
+ return {id:saved.id,player:saved.player,email,phone:number}
+}
+export function verifyFills(fills:ContactFill[],roster:CaptainRoster){
+ return fills.every(f=>roster.contacts.some(c=>c.id===f.id&&c.player===f.player&&
+  (!f.email||f.email===c.email)&&(!f.phone||f.phone===c.phone)))
+}
 const nameKey=(v:string)=>simple(v).split(' ').sort().join(' ')
 export function possibleName(a:string,b:string){
  const words=simple(a).split(' '),other=simple(b).split(' ')
@@ -51,11 +67,12 @@ function matchPlayers(rows:ImportRow[],existing:CaptainRoster,team:string){
  const saved=[...existing.joined.map(player=>({player,email:'',phone:'',joined:true})),
    ...existing.contacts.map(p=>({...p,joined:false}))]
  const players:RosterContact[]=[]
+ const fills:ContactFill[]=[]
  const cards=rows.map(row=>{
   const c=contact(row.data),name=rosterKey(c.player)
   const exact=saved.find(s=>rosterKey(s.player)===name)
   const seen=players.find(s=>rosterKey(s.player)===name)
-  const all=[...saved,...players]
+  const all=[...saved,...players,...fills]
   const email=c.email&&all.find(s=>rosterKey(c.email)===rosterKey(s.email))
   const shared=c.phone&&all.find(s=>phone(c.phone)===phone(s.phone))
   const possible=shared||all.find(s=>possibleName(s.player,c.player))
@@ -64,6 +81,14 @@ function matchPlayers(rows:ImportRow[],existing:CaptainRoster,team:string){
   if(row.skip)return {...card,state:'skipped',note:'Left out of this import'}
   if(issue)return {...card,state:'fix',note:issue}
   if(exact){
+   const fill=missingDetails(c,existing)
+   if(fill){
+    if(fills.some(f=>f.id===fill.id)||email&&rosterKey(email.player)!==name||shared&&rosterKey(shared.player)!==name)
+     return {...card,state:'duplicate',note:'Check this contact against the other rows.'}
+    if(!row.approved)return {...card,state:'change',note:'Same name on your roster. Confirm this player before adding missing details.'}
+    fills.push(fill)
+    return {...card,state:'approved',note:'Fill missing contact details · Keep existing information'}
+   }
    if(!exact.joined&&(c.email&&rosterKey(c.email)!==rosterKey(exact.email)||c.phone&&phone(c.phone)!==phone(exact.phone)))
     return {...card,state:'duplicate',note:'Contact details differ. Keep your saved player or edit the name for a different person.'}
    return {...card,state:'saved',note:exact.joined?'Already on the team':'Already in your private roster'}
@@ -74,10 +99,10 @@ function matchPlayers(rows:ImportRow[],existing:CaptainRoster,team:string){
   players.push(c)
   return {...card,state:'new',note:c.role||'Private contact'}
  })
- return {players,cards}
+ return {players,cards,fills}
 }
 export function seasonPlan(snapshot:SetupSnapshot,team:string,roster:ImportRow[],schedule:ImportRow[],zone:string,now=new Date()){
- const {players,cards}=matchPlayers(roster,snapshot.roster,team)
+ const {players,cards,fills}=matchPlayers(roster,snapshot.roster,team)
  const {season,live}=snapshot
  const matched=new Set<string>(),dates=new Set<string>(),edits:SeasonEdit[]=[]
  const upcoming=season.filter(s=>{
@@ -149,5 +174,5 @@ export function seasonPlan(snapshot:SetupSnapshot,team:string,roster:ImportRow[]
  const problems=[...games,...cards].filter(c=>['fix','possible','duplicate','link','change'].includes(c.state)).length
  const limit=players.length+snapshot.roster.contacts.length>rosterLimit?'Your roster can hold 150 contacts.':
   edits.filter(e=>!e.id).length+season.length>52?'Team season can hold 52 dates.':''
- return {cards,games,players,edits,missing,reviewDates,problems,limit}
+ return {cards,games,players,fills,edits,missing,reviewDates,problems,limit}
 }

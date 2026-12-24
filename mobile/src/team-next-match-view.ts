@@ -71,7 +71,8 @@ function matchRepliesHtml(replies:TeamMatchReplies,busy:boolean,pending:boolean,
 
 export function openTeamNextMatch(client:SupabaseClient,owner:string,room:TeamMatchRoom,current:()=>boolean,
  onClose:(changed:boolean,message?:string,kind?:'lineup'|'schedule')=>void,canDraftUpdate:()=>boolean,
- {previousMatch,calendarSchedule,openResults,focusSection,subReview,seasonReminder,shortageId,reviewDate,remindedRevision,remindedLineupVersion,seasonPlan}:{
+ {previousMatch,calendarSchedule,openResults,focusSection,subReview,seasonReminder,shortageId,reviewDate,remindedRevision,remindedLineupVersion,seasonPlan,seasonStart}:{
+  seasonStart?:'schedule'|'answers'
   seasonPlan?:SeasonHandoff
   previousMatch?:ReviewedNextMatch;calendarSchedule?:TeamNextMatchSchedule;openResults?:(fixtureId?:string)=>void;focusSection?:TeamMatchSection
   subReview?:{revision:string;version:string;player:string;reserve:string;stamp:string}
@@ -1609,23 +1610,24 @@ export function openTeamNextMatch(client:SupabaseClient,owner:string,room:TeamMa
      button.focus({preventScroll:true})
     },undefined,undefined,true)
    },undefined,edit=>watchRequest(client,owner,()=>active()&&sharedHost.isConnected,room,edit),jumpToGap,{
+    start:seasonStart,
     request:change=>hubRequest(client,owner,()=>active()&&sharedHost.isConnected,room,change),
     openImport:captain&&canImportTeamSeason(room)?done=>{
      const current=()=>active()&&sharedHost.isConnected&&canImportTeamSeason(room)
      if(!current()||busy||importView?.isOpen()||reminderView?.isOpen())return
-     importView=openCaptainImport(client,owner,room,current,(published,dateId,plan)=>{
+     importView=openCaptainImport(client,owner,room,current,(published,dateId,plan,start)=>{
       importView=null
       if(!current())return
       if(published)changed=true
       if(plan){void load(plan);return}
-      done(published,dateId)
+      done(published,dateId,start)
      })
     }:undefined,
     editPlan:plan=>{void load(plan)},
     invites:seasonLaunch(client,owner,()=>active()&&sharedHost.isConnected,room,()=>{changed=true},schedule),
     singles:replies?.savedLineup?.courts.filter(c=>c.format==='singles').length,
    })
-  if(sharedHost&&schedule)jumpToGap=undefined
+  if(sharedHost&&schedule){jumpToGap=undefined;seasonStart=undefined}
   const seasonHost=dialog.querySelector<HTMLElement>('[data-season-host]')
   if(seasonHost&&season&&schedule){
    mountSeason(seasonHost,season,schedule.nextMatch,localZone,active,match=>{

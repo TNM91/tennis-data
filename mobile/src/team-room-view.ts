@@ -316,7 +316,7 @@ export function showTeamRoom(app:HTMLElement,client:SupabaseClient,userId:string
   app.querySelector<HTMLTextAreaElement>('#chat-draft')?.focus({preventScroll:true})
   return true
  }
- const openNextMatch=(room:NativeTeamRoom,trigger:HTMLButtonElement,previousMatch?:ReviewedNextMatch,focusSection?:TeamMatchSection,reviewDate?:string,seasonPlan?:SeasonHandoff)=>{
+ const openNextMatch=(room:NativeTeamRoom,trigger:HTMLButtonElement,previousMatch?:ReviewedNextMatch,focusSection?:TeamMatchSection,reviewDate?:string,seasonPlan?:SeasonHandoff,seasonStart?:'schedule'|'answers')=>{
   if(!valid()||teamDialog?.isOpen()||snapshot?.room?.id!==room.id||draft.sending||draft.pending||busy||photoChoosing)return
   const epoch=reactionEpoch
   const current=()=>valid()&&epoch===reactionEpoch&&snapshot?.room?.id===room.id
@@ -335,7 +335,7 @@ export function showTeamRoom(app:HTMLElement,client:SupabaseClient,userId:string
     app.querySelector<HTMLElement>('.chat-room-options > summary')?.focus({preventScroll:true})
    }else if(trigger.isConnected)trigger.focus({preventScroll:true})
   },()=>current()&&canDraftTeamUpdate(room),{
-   previousMatch,focusSection,reviewDate,seasonPlan,openResults:results?fixtureId=>openResults(room,trigger,fixtureId?{scheduledMatch:fixtureId}:undefined):undefined,
+   previousMatch,focusSection,reviewDate,seasonPlan,seasonStart,openResults:results?fixtureId=>openResults(room,trigger,fixtureId?{scheduledMatch:fixtureId}:undefined):undefined,
   })
  }
  const openResults=(room:NativeTeamRoom,trigger:HTMLButtonElement,entryPoint?:TeamResultsEntryPoint)=>{
@@ -830,18 +830,17 @@ export function showTeamRoom(app:HTMLElement,client:SupabaseClient,userId:string
   }
   const teamResults=app.querySelector<HTMLButtonElement>('#chat-team-results')
   if(teamResults)teamResults.onclick=()=>openResults(room,teamResults)
-  const importButton=app.querySelector<HTMLButtonElement>('#chat-team-import')
-  if(importButton)importButton.onclick=()=>{
+  for(const importButton of app.querySelectorAll<HTMLButtonElement>('#chat-team-import,#chat-team-roster'))importButton.onclick=()=>{
    if(!valid()||teamDialog?.isOpen()||snapshot?.room?.id!==room.id||!canImportTeamSeason(snapshot.room)||busy||photoChoosing)return
    const epoch=reactionEpoch
    const current=()=>valid()&&epoch===reactionEpoch&&snapshot?.room?.id===room.id
-   teamDialog=openCaptainImport(client,userId,room,current,(published,reviewDate,plan)=>{
+   teamDialog=openCaptainImport(client,userId,room,current,(published,reviewDate,plan,start)=>{
     teamDialog=null
     if(!current())return
     if(published){matchBrief.invalidate();results?.onScheduleChanged()}
-    if(reviewDate||plan){openNextMatch(room,importButton,undefined,undefined,reviewDate,plan);return}
+    if(reviewDate||plan||start){openNextMatch(room,importButton,undefined,undefined,reviewDate,plan,start);return}
     if(importButton.isConnected)importButton.focus({preventScroll:true})
-   })
+   },importButton.id==='chat-team-roster')
   }
   const inviteTeammates=app.querySelector<HTMLButtonElement>('#chat-invite-teammates')
   if(inviteTeammates)inviteTeammates.onclick=()=>{

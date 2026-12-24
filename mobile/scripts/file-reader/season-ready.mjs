@@ -93,6 +93,7 @@ export async function openReadiness(ui,reviewIds=[],receipt){
       <div class="season-board">
         <small>${success}</small><h2>Season readiness</h2>
         <p>${plural(memberCount,'team member')} · ${plural(dates.length,'upcoming date')}</p>
+        ${ui.rosterView?`<button id="saved-roster">Team roster · ${plural(contactCount,'contact')} ›</button>`:''}
         ${notice?`<p role="status" class="ready-result">${esc(notice)}</p>`:''}
         ${missing.length||dates.length?'<button class="primary" id="start-kickoff">Start season kickoff <span aria-hidden="true">›</span></button>':''}
       </div>
@@ -106,6 +107,7 @@ export async function openReadiness(ui,reviewIds=[],receipt){
         <button id="done">Back to team</button></div>
     </section>`)
     notice=''
+    if($('#saved-roster'))$('#saved-roster').onclick=ui.rosterView
     $('#done').onclick=()=>exit()
     if($('#start-kickoff'))$('#start-kickoff').onclick=()=>{kickoff=true;render()}
     $('#refresh-ready').onclick=()=>run(load)

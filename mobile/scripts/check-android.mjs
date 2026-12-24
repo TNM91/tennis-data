@@ -20,9 +20,11 @@ assert.equal(hash(await readFile(new URL('../../public/brand/approved/TiQ_AppIco
 assert.match(await read('app/src/main/java/com/tenaceiq/app/MainActivity.java'),/setWebContentsDebuggingEnabled\(BuildConfig\.DEBUG\)/)
 assert.ok(gradle.includes(`implementation "com.android.billingclient:billing:${googleBillingVersion}"`))
 assert.equal(await read('app/src/main/java/com/tenaceiq/app/TiqGooglePurchases.java'),await googleBillingJava())
+assert.equal(await read('app/src/main/java/com/tenaceiq/app/TiqTeamContacts.java'),await readFile(new URL('../android-native/TiqTeamContacts.java',import.meta.url),'utf8'))
 assert.ok(gradle.includes('testImplementation "org.json:json:20250517"'))
 assert.deepEqual(await readFile(resolve(project,'app/src/test/java/com/tenaceiq/app/TiqGooglePurchasesTest.java')),await readFile(new URL('../android-native/TiqGooglePurchasesTest.java',import.meta.url)))
 const activity=await read('app/src/main/java/com/tenaceiq/app/MainActivity.java')
+assert.match(activity,/registerPlugin\(TiqTeamContacts.class\);\s*super.onCreate/)
 let firebase=null
 try { firebase=await readFile(resolve(project,'app/google-services.json')) } catch(error) { if(error?.code!=='ENOENT')throw error }
 if(firebase)checkAndroidFirebaseConfig(firebase)

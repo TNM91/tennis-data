@@ -1,0 +1,112 @@
+// Contacts belong to the captain's roster. Only verified membership unlocks team chat.
+export async function teamRoster(ui,saved,notice=''){
+  const {$,team,esc,show,run,report,exit,home,add,ready,modal}=ui
+  const reload=(data,message)=>teamRoster(ui,data,message)
+  const [roster,desk]=await Promise.all([saved||team.load('roster'),team.links().catch(()=>undefined)])
+  if(!team.active())return
+  const {contacts,joined}=roster
+  const links=new Map(desk?.contacts.map(c=>[c.id,c]))
+  const linked=new Set(desk?.contacts.filter(c=>c.memberId).map(c=>c.memberId))
+  const members=desk?desk.members.filter(m=>!linked.has(m.id)):joined.map(name=>({name}))
+  const key=name=>name.trim().replace(/\s+/g,' ').toLowerCase()
+  const joinedNames=new Set(joined.map(key))
+  const rows=contacts.map(c=>{
+    const link=links.get(c.id)
+    const status=!link?'Connection unavailable':link.memberId?'Joined':joinedNames.has(key(c.player))?'Check connection':link.invited?'Invited':'To invite'
+    return {c,name:c.player,status,link}
+  }).concat(members.map(m=>({name:m.name,status:'Joined'})))
+  const count=status=>rows.filter(r=>r.status===status).length
+  const summary=[(desk?.members.length??joined.length)+' joined']
+  if(desk)summary.push(count('To invite')+' to invite',count('Invited')+' invited')
+  if(count('Check connection'))summary.push(count('Check connection')+' to check')
+  const unavailable=!desk||count('Connection unavailable')>0
+  show(`<section class="roster-page">
+    <div class="row"><h2>Team roster</h2><button id="again">Import file</button></div>
+    <p class="counts">${summary.join(' · ')}</p>
+    ${notice?`<p class="roster-receipt" role="status">${esc(notice)}</p>`:''}
+    <div class="roster-tools">
+      ${team.canPickPlayers()?'<button id="phone-add" class="primary">From contacts</button>':''}
+      <button id="new-player" class="${team.canPickPlayers()?'':'primary'}">Add player</button>
+      <button id="schedule-team">Team schedule</button><button id="answer-team">My availability</button>
+    </div>
+    <p class="hint">Only captains see contact details. Invite a player to join team chat, view matches and reply.</p>
+    ${unavailable?'<p class="warn">Couldn’t verify all chat connections. Refresh the roster to check again.</p>':''}
+    ${count('Check connection')?'<p class="hint">A teammate has the same name. Use Player connections to confirm the match.</p>':''}
+    <div class="roster-links"><button id="connect-team">Player connections</button><button id="send-app">Share app links</button></div>
+    <div class="roster-search"><input type="search" placeholder="Find a player" aria-label="Find a player" autocomplete="off">
+      <select aria-label="Roster filter"><option value="">All players</option><option>To invite</option><option>Invited</option><option>Joined</option>${count('Check connection')?'<option>Check connection</option>':''}${count('Connection unavailable')?'<option>Connection unavailable</option>':''}</select>
+    </div>
+    <div id="players"></div>
+    ${contacts.length?'':'<p>No imported players yet.</p>'}
+    <button id="refresh-roster" class="plain">Refresh roster</button>
+  </section>`)
+  const list=$('#players')
+  const search=$('.roster-search input'),filter=$('.roster-search select')
+  const render=()=>{
+    const query=search.value.trim().toLowerCase()
+    list.innerHTML=rows.map(({name,c,status,link},i)=>{
+      if(filter.value&&filter.value!==status||query&&!name.toLowerCase().includes(query))return ''
+      const send=c&&link&&!link.memberId&&status!=='Check connection'&&team.setup.canInvite
+      const details=c?[c.role,c.phone,c.email].filter(Boolean).join(' · '):''
+      const initials=name.split(/\s+/).slice(0,2).map(n=>n[0]).join('').toUpperCase()
+      return `<article class="player-line">
+        <div class="player-row">
+          <span class="player-mark" aria-hidden="true">${esc(initials)}</span>
+          <div><strong>${esc(name)}</strong><small>${status}${c?.role?' · '+esc(c.role):''}</small></div>
+          ${send?`<button data-invite="${i}" aria-label="Invite ${esc(name)}">${link.invited?'Resend':'Invite'}</button>`:''}
+        </div>
+        ${c?`<details><summary>Contact details</summary><p>${esc(details||'No contact details saved. Import the roster again to fill missing details.')}</p>
+          <button class="plain" data-remove="${i}">Remove contact</button></details>`:''}
+      </article>`
+    }).join('')||(rows.length?'<p>No matching players.</p>':'')
+  }
+  search.oninput=filter.onchange=render
+  render()
+  $('#again').onclick=home
+  $('#new-player').onclick=()=>add(false)
+  if($('#phone-add'))$('#phone-add').onclick=()=>add(true)
+  $('#schedule-team').onclick=()=>exit(undefined,undefined,'schedule')
+  $('#answer-team').onclick=()=>exit(undefined,undefined,'answers')
+  $('#connect-team').onclick=ready
+  $('#refresh-roster').onclick=()=>run(()=>reload())
+  $('#send-app').onclick=()=>run(async()=>{
+    try{await team.shareApp();$('#message').textContent=''}catch{report('Couldn’t share the app links. Try again.')}
+  })
+  list.onclick=event=>{
+    const button=event.target.closest('button')
+    if(!button)return
+    if(button.dataset.remove){
+      const {c}=rows[Number(button.dataset.remove)]
+      modal.innerHTML=`<h2>Remove ${esc(c.player)}?</h2><p>This deletes the imported contact for all captains. Team membership stays unchanged.</p><div class="buttons"><button id="cancel">Cancel</button><button id="remove">Remove contact</button></div>`
+      $('#cancel').onclick=()=>modal.close()
+      $('#remove').onclick=()=>{modal.close();run(async()=>reload(await team.remove(c.id)))}
+      modal.showModal()
+      return
+    }
+    const {c,link}=rows[Number(button.dataset.invite)]
+    modal.innerHTML=`<div class="row"><h2>Invite ${esc(c.player)}</h2><button id="cancel">Close</button></div>
+      <p>Share a private link to ${esc(team.name)}. Includes team chat, the schedule, availability and app download links.</p>
+      <div class="invite-choices">
+       ${c.phone&&team.canTextPlayer()?`<button class="primary" data-method="text">Text ${esc(c.phone)}</button>`:''}
+       ${c.email?`<button data-method="email">Email ${esc(c.email)}</button>`:''}
+       <button data-method="share">Share team link</button>
+       <button class="plain" id="track-invite">${link.invited?'Mark as not invited':'Mark as invited'}</button>
+      </div><p class="hint">Review the recipient before sending. Mark as invited after you send.</p><p role="status"></p>`
+    modal.showModal()
+    $('#cancel').onclick=()=>modal.close()
+    const act=action=>run(async()=>{
+      const status=modal.querySelector('[role=status]')
+      modal.inert=true
+      status.textContent='Checking invitation…'
+      try{await action();status.textContent='';$('#message').textContent=''}
+      catch{status.textContent='Couldn’t confirm. Check the connection or try sharing the team link.';$('#message').textContent=''}
+      finally{modal.inert=false}
+    })
+    for(const choice of modal.querySelectorAll('[data-method]'))choice.onclick=()=>act(()=>team.setup.invite(c.id,choice.dataset.method,c))
+    $('#track-invite').onclick=()=>act(async()=>{
+      await team.setup.markInvited(c.id,!link.invited)
+      modal.close()
+      await reload(roster,link.invited?'Invitation status cleared.':'Marked as invited.')
+    })
+  }
+}

@@ -1066,6 +1066,14 @@ window.fetch=async(input,init)=>{
     const replies=seasonTestRows.flatMap(row=>members.map(m=>({matchId:row.id,memberId:m.id,choice:'in'})))
     return Response.json({...base,roomId:chatRoomId,desk:{contacts,members,replies,rows:seasonTestRows}})
    }
+   if(seasonPreview&&action.action==='season_hub'&&action.change.kind==='answers'){
+    for(const answer of action.change.answers){
+     const row=seasonTestRows.find(r=>r.id===answer.id)
+     if(!row||row.choice!==answer.previous)return Response.json({ok:false},{status:409})
+     row.choice=answer.choice
+    }
+    return Response.json({...base,roomId:chatRoomId,saved:action.change.answers.length})
+   }
    if(seasonPreview&&action.action==='team_season'){
     const change=action.change
     if(change.kind==='activate'){
