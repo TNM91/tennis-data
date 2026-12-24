@@ -38,17 +38,21 @@ it('keeps school communication structured, scoped to the signed-in user, and out
  for(const extra of [
   {intent:'overview',role:'staff'},{intent:'permission',enabled:'true'},{intent:'ack',post:id,athlete:id},
   {intent:'publish',request:id,topic:'weather',recipient:id},{intent:'publish',request:id,topic:'custom'},
+  {intent:'sharing',enabled:1},{intent:'practice',post:id,handle:id},
+  {intent:'plan',post:id,courts:11,minutes:90,honor:'none',revision:0,focus:'serve'},
+  {intent:'record',post:id,handle:id,revision:0,attendance:'present',cue:'text',drill:'none',medal:'none'},
   {intent:'publish',request:id,topic:'practice',starts:'2028-01-01'},{intent:'publish',request:id,topic:'constructor'},
   {intent:'reply',post:id,answer:'going',revision:-1},{intent:'reply',post:id,answer:'out',revision:0,text:'private'},
  ])expect((await post({...base,...extra})).status).toBe(400)
  expect(api.rpc).not.toHaveBeenCalled()
  const response={code:'ok',scope:id,school:'North Ridge High',role:'guardian',expires:'2030-01-01T00:00:00Z',
+  coaching:{enabled:true,shared:false,consent:false,recent:[],detail:null},
   schedule:false,announce:false,athleteReplies:false,permission:false,students:null,guardians:null,posts:[]}
  const rpc=(data:unknown)=>api.rpc.mockReturnValue({retry:async()=>({data})})
  rpc({...response,emails:['private']})
  const action={...base,intent:'reply',post:id,answer:'going',revision:0}
  const result=await post(action)
- expect(api.rpc).toHaveBeenCalledWith('native_school_dashboard',{p_owner:id,p_input:action})
+ expect(api.rpc).toHaveBeenCalledWith('native_school_workspace',{p_owner:id,p_input:action})
  expect(result.headers.get('Cache-Control')).toContain('no-store')
  const data=await result.json()
  expect(data.board).toMatchObject({school:response.school,role:'guardian'})

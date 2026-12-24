@@ -379,6 +379,13 @@ Object.assign(window,{completionFixture,completionSnapshot,restoreCompletionSnap
 const familyFixture={band:new URL(location.href).searchParams.get('age')||'adult',calls:[] as Record<string,unknown>[],
  status:new URL(location.href).searchParams.has('program')?'linked':'guardian',revoked:false,conflict:false,permission:false,ack:false,answer:null as string|null}
 Object.assign(window,{familyFixture})
+const trainingFixture={
+ enabled:new URL(location.href).searchParams.has('school-practice'),shared:false,
+ last:'3e51802b-565e-409a-abf0-2129ac45ddc1',starts:'2028-03-10T21:00:00Z',
+ plan:{focus:'net',minutes:90,courts:4,honor:'teamwork',revision:1},
+ entry:{attendance:'present',medal:'effort',cue:'recover',drill:'wall-rally-rhythm',revision:1},
+ marked:new Map<string,Record<string,unknown>>(),
+}
 window.fetch=async(input,init)=>{
  const tiqUrl=new URL(typeof input==='string'?input:input instanceof URL?input.href:input.url,location.href)
  if(tiqUrl.pathname==='/api/mobile/family'){
@@ -395,10 +402,27 @@ window.fetch=async(input,init)=>{
     if(event.intent==='ack')familyFixture.ack=true
     if(event.intent==='reply')familyFixture.answer=event.answer
     const role=schoolOffice?'staff':familyFixture.band==='teen'?'athlete':'guardian'
+    const t=trainingFixture
+    if(event.intent==='sharing')t.shared=event.enabled
+    if(event.intent==='plan')t.plan={...event,revision:event.revision+1}
+    if(event.intent==='record')t.marked.set(event.handle,{...event,revision:event.revision+1})
+    const shared=t.enabled&&!schoolOffice&&(t.shared||role==='athlete')
+    const recent=event.post===t.last
+    const practice=['plan','record','practice'].includes(event.intent)?{
+     post:event.post,starts:recent?t.starts:'2028-03-13T21:00:00Z',plan:t.plan,started:recent,checkIn:recent,
+     members:Array.from({length:schoolOffice?125:shared?1:0},(_,i)=>{
+      const code=(0xa31d02f8+i).toString(16).toUpperCase()
+      const mark=i?{attendance:'unmarked',medal:'none',cue:'none',drill:'none',revision:0}:t.entry
+      const handle=code.toLowerCase()+'-0123-4123-9123-123456789012'
+      return {...(t.marked.get(handle)??mark),code,handle:schoolOffice?handle:null,hint:schoolOffice?'Al•••':null}
+     }),
+    }:null
     const common={posted:'2028-03-12T14:00:00Z',cancelled:false,answer:null,by:null,revision:0,seen:false,
      totals:schoolOffice?{going:21,maybe:4,out:2,seen:19}:null}
     return Response.json({ok:true,owner,board:{
      school:'North Ridge High',role,scope:event.scope,expires:'2030-01-05T00:00:00Z',
+     coaching:{enabled:t.enabled,shared,consent:role==='guardian'?shared:null,
+      recent:t.enabled?[{post:t.last,starts:t.starts}]:[],detail:practice},
      schedule:schoolOffice&&!new URL(location.href).searchParams.has('announcements'),
      announce:schoolOffice&&new URL(location.href).searchParams.has('announcements'),students:schoolOffice?35:null,guardians:schoolOffice?44:null,
      permission:role==='guardian'?familyFixture.permission:null,athleteReplies:familyFixture.permission,

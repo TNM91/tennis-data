@@ -1,3 +1,4 @@
+import {coachingView,practiceAction,uuid,type PracticeAction,type Coaching} from './school-practice'
 export const events={practice:'Practice',match:'Team match',meeting:'Team meeting'} as const
 export const notices={
  weather:'Weather delay. Wait for the school to confirm the next start time.',
@@ -9,6 +10,7 @@ export const answers={going:'Going',maybe:'Maybe',out:'Can’t go'} as const
 type Key<T>=keyof T
 export type Answer=Key<typeof answers>
 export type SchoolAction=
+ | PracticeAction
  | {intent:'overview'}
  | {intent:'publish';topic:Key<typeof events>;request:string;starts:string}
  | {intent:'publish';topic:Key<typeof notices>;request:string}
@@ -22,11 +24,11 @@ export type SchoolPost={
  totals:Record<Answer|'seen',number>|null
 }
 export type SchoolBoard={
+ coaching:Coaching
  school:string;scope:string;role:'staff'|'guardian'|'athlete';expires:string;posts:SchoolPost[]
  schedule:boolean;announce:boolean;athleteReplies:boolean;permission:boolean|null
  students:number|null;guardians:number|null
 }
-const uuid=(v:unknown):v is string=>typeof v==='string'&&/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(v)
 const date=(v:unknown):v is string=>typeof v==='string'&&v.length<48&&Number.isFinite(Date.parse(v))
 const count=(v:unknown):v is number=>typeof v==='number'&&Number.isSafeInteger(v)&&v>=0&&v<2147483647
 const isKey=<T extends object>(o:T,v:unknown):v is keyof T=>typeof v==='string'&&Object.hasOwn(o,v)
@@ -35,6 +37,8 @@ export function schoolRequest(input:Record<string,unknown>|null):SchoolRequest|n
  const {intent,scope,enabled,topic,request,starts,post,answer,revision}=input
  const n=Object.keys(input).length
  const action='school' as const
+ const practice=practiceAction(input)
+ if(practice)return {action,scope,...practice}
  if(n===3&&intent==='overview')return {action,scope,intent}
  if(n===4&&intent==='permission'&&typeof enabled==='boolean')return {action,scope,intent,enabled}
  if(n===4&&(intent==='withdraw'||intent==='ack')&&uuid(post))return {action,scope,intent,post}
@@ -67,5 +71,5 @@ export function schoolBoard(data:unknown,scope:string):SchoolBoard{
   return {id,topic,posted,starts,cancelled,answer,by,revision,seen,totals:t?{going:t.going,maybe:t.maybe,out:t.out,seen:t.seen}:null}
  })
  const {school,role,expires,schedule,announce,permission,athleteReplies,students,guardians}=b
- return {school,scope,role,expires,schedule,announce,permission,athleteReplies,students,guardians,posts}
+ return {school,scope,role,expires,schedule,announce,permission,athleteReplies,students,guardians,posts,coaching:coachingView(b.coaching,role)}
 }

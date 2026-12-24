@@ -12,7 +12,7 @@ it('schools supervise a season, with one shared reply per athlete and no cross-f
    create table auth.users(id uuid primary key,email text,email_confirmed_at timestamptz);
    create function auth.uid() returns uuid language sql as $$ select null::uuid $$;
    create table public.account_deletion_requests(account_id uuid,status text);`)
-  for(const file of ['00600_native_family_access','01000_native_school_dashboard'])
+  for(const file of ['00600_native_family_access','01000_native_school_dashboard','01100_native_school_practices'])
    await db.exec(await readFile('supabase/migrations/202612240'+file+'.sql','utf8'))
   for(const user of [staff,child,parent,second,other,otherChild,otherStaff]){
    await db.query('insert into auth.users values($1,$2,now())',[user,user+'@example.test'])
@@ -26,7 +26,7 @@ it('schools supervise a season, with one shared reply per athlete and no cross-f
    return links[0].id
   }
   const get=async(who:string,scope:string,action:object={})=>(await db.query<{result:{code:string;posts:Array<{id:string;topic:string;answer:string|null;totals:object|null;revision:number}>}}>(
-   'select public.native_school_dashboard($1,$2) result',[who,JSON.stringify({scope,intent:'overview',...action})])).rows[0].result
+   'select public.native_school_workspace($1,$2) result',[who,JSON.stringify({scope,intent:'overview',...action})])).rows[0].result
   const deny={code:'unavailable'}
   const first=await request(child,parent)
   expect(await get(parent,first)).toEqual(deny)
@@ -89,6 +89,54 @@ it('schools supervise a season, with one shared reply per athlete and no cross-f
   expect(board.posts[0].totals).toMatchObject({out:1,going:0})
   expect(board.posts[1].totals).toMatchObject({seen:1})
   expect(JSON.stringify(board)).not.toContain(child)
+  const view={intent:'practice',post:match}
+  const sharing={intent:'sharing',enabled:true}
+  expect(await get(staff,program,view)).toEqual(deny)
+  expect(await get(child,first,sharing)).toEqual(deny)
+  expect(await get(parent,first,sharing)).toEqual(deny)
+  await db.exec('update private.native_school_offices set can_coach=true,can_schedule=false')
+  const practice=async(who:string,scope:string,action:object=view)=>schoolBoard(await get(who,scope,action),scope).coaching
+  expect((await practice(staff,program)).detail?.members).toEqual([])
+  expect((await practice(parent,first,sharing)).shared).toBe(false)
+  expect((await practice(second,sibling,sharing)).shared).toBe(true)
+  expect((await practice(other,otherLink,sharing)).shared).toBe(true)
+  const participants=(await practice(staff,program)).detail!.members
+  expect(participants).toHaveLength(2)
+  expect(JSON.stringify(participants)).not.toContain('@')
+  const plan={intent:'plan',post:match,courts:10,minutes:90,focus:'net',honor:'none',revision:0}
+  expect(await get(parent,first,plan)).toEqual(deny)
+  expect(await get(otherStaff,away,plan)).toEqual(deny)
+  expect(await get(staff,program,{...plan,honor:'energy'})).toEqual(deny)
+  expect((await practice(staff,program,plan)).detail?.plan).toMatchObject({courts:10,revision:1})
+  expect(await get(staff,program,plan)).toEqual({code:'conflict'})
+  const entry={intent:'record',post:match,handle:first,attendance:'present',drill:'wall-rally-rhythm',medal:'effort',cue:'recover',revision:0}
+  expect(await get(staff,program,entry)).toEqual(deny)
+  await db.query("update private.native_school_updates set starts=now()-interval '45 minutes' where id=$1",[match])
+  expect((await practice(parent,first,{intent:'overview'})).recent[0].post).toBe(match)
+  expect(await get(parent,first,entry)).toEqual(deny)
+  expect(await get(staff,program,{...entry,handle:away})).toEqual(deny)
+  const team={...plan,revision:1,honor:'energy'}
+  expect((await practice(staff,program,team)).detail?.plan?.honor).toBe('energy')
+  expect((await practice(staff,program,entry)).detail?.members.find(m=>m.handle===first)?.medal).toBe('effort')
+  expect(await get(staff,program,entry)).toEqual({code:'conflict'})
+  for(const [who,scope] of [[child,first],[parent,first],[second,sibling]]){
+   const detail=(await practice(who,scope)).detail!
+   expect(detail.members).toHaveLength(1)
+   expect(detail.members[0]).toMatchObject({drill:'wall-rally-rhythm',medal:'effort',hint:null,handle:null,revision:1})
+  }
+  expect((await practice(other,otherLink)).detail?.members[0].medal).toBe('none')
+  const correction={...entry,revision:1,attendance:'away',cue:'none',medal:'none'}
+  expect((await practice(staff,program,correction)).detail?.members.find(m=>m.handle===first)).toMatchObject({attendance:'away',revision:2})
+  await get(second,sibling,{intent:'sharing',enabled:false})
+  expect((await practice(parent,first)).detail?.members).toEqual([])
+  expect((await practice(staff,program)).detail?.members).toHaveLength(1)
+  expect(await get(staff,program,{...correction,revision:2})).toEqual(deny)
+  await db.query("update private.native_school_updates set starts=now()-interval '15 days' where id=$1",[match])
+  expect(await get(staff,program,view)).toEqual(deny)
+  await db.query("update private.native_school_updates set starts=now()+interval '1 hour' where id=$1",[match])
+  await db.exec('update private.native_school_offices set can_schedule=true,can_coach=false')
+  expect(await get(parent,first,view)).toEqual(deny)
+  expect(await get(staff,program,view)).toEqual(deny)
   const withdraw={intent:'withdraw',post:match}
   expect(await get(otherStaff,away,withdraw)).toEqual(deny)
   expect(await get(parent,first,withdraw)).toEqual(deny)

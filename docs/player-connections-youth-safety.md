@@ -46,14 +46,14 @@ An active link opens the selected program's supervised schedule and updates. It 
 
 ## School dashboard in the local 1.1 candidate
 
-Each verified appointment represents one program and season. Use a new appointment for a new season. Do not recycle an office ID, extend an expired term or reassign an official over an existing audience. There is no staff self-service or delegation. After independent school authorization, an operator with private database access can grant just the approved posting rights. Both start off. Bind the appointment ID, official ID and the two approved booleans. Check that exactly one row matches and record the change in the restricted staff process.
+Each verified appointment represents one program and season. Use a new appointment for a new season. Do not recycle an office ID, extend an expired term or reassign an official over an existing audience. There is no staff self-service or delegation. After independent school authorization, an operator with private database access can grant just the approved rights. Scheduling, announcements and coaching all start off. Bind the appointment ID, official ID and three approved booleans. Check that exactly one row matches and record the change in the restricted staff process.
 
 ```sql
 update private.native_school_offices
-set can_schedule=$3::boolean, can_announce=$4::boolean
+set can_schedule=$3::boolean, can_announce=$4::boolean, can_coach=$5::boolean
 where id=$1::uuid and official=$2::uuid and not suspended
   and valid_until>now() and private.native_age_matches(official,'adult')
-returning id,can_schedule,can_announce,valid_until;
+returning id,can_schedule,can_announce,can_coach,valid_until;
 ```
 
 | View | Permitted actions | Limits |
@@ -66,9 +66,19 @@ The dashboard reads the next 40 events and up to 20 announcements from the past 
 
 Use synthetic families to verify concurrent edits, staff rights changes, account holds, unlinking and school suspension. Test the calendar time zone, the announcement receipt count and the absence of other families' details. This pilot has no individual coaching threads. Existing personal team and player messaging remain unavailable to teens.
 
+### Supervised practices
+
+A school needs to authorize coaching separately. The dashboard shows a team plan and team award to every linked family when coaching is enabled. There is no posting to personal trophy cases, public profiles or chat. A verified official with coaching access uses **Open practice** or **Recent practices** to work with the session. They can set 1–10 courts, 60–120 minutes and a focus. An on-device rotation preview uses the expected group size until at least two athletes are marked present, then uses the codes of those present. It supports up to 125 participants and never changes anyone’s attendance automatically.
+
+- **Individual records** start off. Each active guardian has a separate choice under **Access**. All must agree before staff and the linked family can see that athlete’s records. This is separate from permission to reply to events. Families can see only their own athlete. Re-enabling sharing can reveal earlier records within the current window. Access changes do not delete history.
+- **Attendance** opens 30 minutes before the scheduled start. Check the code on the athlete’s screen. The masked hint and code help find an athlete and confer no access. The code can change if the earliest link ends. Never rely on a code alone for identity verification. No RSVP is treated as proof of attendance.
+- **Feedback and awards** use fixed choices. Coaches may assign a solo drill at check-in or later. Coaching cues and player awards require attendance and the practice start. A correction away from present clears both. A team award is possible from the start. All linked guardians can view the same personal update as the athlete.
+- **Recent practices** shows up to 20 sessions from the past 14 days. Cancellation, suspension, loss of access and expired sessions must all reject further operations. Record updates are revision checked. Test conflicts and link changes on separate devices. A coach should refresh after a roster change.
+- Before real use, obtain school authorization, review data handling and retention with counsel, and test role separation with synthetic accounts on a staged backend. The pilot keeps coaching inside the authenticated school program.
+
 ## Rollout checklist
 
-- Coordinate the app, API and database release. Rehearse migrations `20261224000500` through `20261224001000` on an isolated database with the actual roles, grants and policies. Use synthetic accounts. Verify both private account reads and denials through the deployed API, including notification dispatch and legacy calendars.
+- Coordinate the app, API and database release. Rehearse migrations `20261224000500` through `20261224001100` on an isolated database with the actual roles, grants and policies. Use synthetic accounts. Verify both private account reads and denials through the deployed API, including notification dispatch and legacy calendars.
 - Prepare a compatible app upgrade and test the update path before enforcing the database rules. Old versions lack the age prompt. They cannot declare a range or complete new email registration under the new API. Existing accounts with no decision lose social access until they complete the check. Keep account access, purchase management, support and deletion available. Never mark existing members as adults by default.
 - Assign a privacy lead to review restricted accounts and handle incorrect selections, age transitions and appeals. Do not change a saved range through profile edits or automatic retries. Use independent verification, a documented decision and restricted administrative access. Reassess active links on any correction. A self-declaration cannot establish identity or prevent misrepresentation on a new account.
 - Test the protected path to report or block earlier player-chat activity without opening conversations. The list limits results to 60 historical incoming messages with sender and time. Support handles older reports. Confirm the monitoring and escalation process before rollout.

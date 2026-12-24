@@ -1,6 +1,7 @@
 import {answers,events,notices,schoolBoard,type SchoolAction,type SchoolBoard,type SchoolPost} from '../../lib/school-dashboard'
 import {html} from './html'
 import {nativeActionIcon} from './native-action-icons'
+import {practiceHtml,practicePermission,bindPractice} from './school-practice'
 
 type Page='schedule'|'updates'|'access'
 const labels={schedule:'Schedule',updates:'Updates',access:'Access'}
@@ -25,6 +26,7 @@ function scheduleCard(b:SchoolBoard,p:SchoolPost,first:boolean){
   <div class="school-date"><div aria-hidden="true"><small>${month}</small><strong>${day}</strong></div>
    <div><small>${p.cancelled?'Cancelled':first?'Up next':'On the calendar'}</small><h2>${titles[p.topic]}</h2></div></div>
   <time datetime="${html(p.starts!)}">${stamp(p.starts!)}</time>
+  ${b.coaching.enabled&&!p.cancelled&&p.topic==='practice'?button('Open practice',`data-practice="${p.id}"`):''}
   ${p.cancelled?'<p>Removed from the schedule. Replies are closed.</p>':summary+
    (t?b.schedule?button('Cancel event','data-withdraw'):'':canReply?
     `<div role="group" class="school-choices" aria-label="Reply for ${titles[p.topic]} ${stamp(p.starts!)}">${(Object.keys(answers) as (keyof typeof answers)[]).map(k=>
@@ -51,7 +53,8 @@ function accessPanel(b:SchoolBoard){
   ${button(b.permission?'Turn off athlete replies':'Allow athlete replies','data-permission',!b.permission)}`:''}`
  return `<section><small>School permissions</small><h2>${b.role==='staff'?'Staff access':'Athlete RSVPs'}</h2>${body}
    <p>Access ends ${dateLabel(b.expires)}. ${b.role==='staff'?'Contact your school office to change staff access.':'Manage family links to end access earlier.'}</p></section>
-   <section><h2>Shared with the team</h2><p>School staff post the same updates to every linked family. Staff see response totals. Families see only their own replies. There are no private messages here.</p></section>`
+   ${practicePermission(b)}
+   <section><h2>Shared with the team</h2><p>School staff post the same updates to every linked family. Staff see RSVP totals. Families see only their own replies. There are no private messages here.</p></section>`
 }
 
 function composer(b:SchoolBoard,page:Page){
@@ -71,22 +74,46 @@ export function openSchoolDashboard(
  read:(action:SchoolAction)=>Promise<unknown>,valid:()=>boolean,back:()=>void,close:()=>void,
 ){
  let page:Page='schedule',serial=0,active=true,expiry:ReturnType<typeof setTimeout>|undefined
+ let selected:string|undefined
+ const returnToSchedule=()=>{selected=undefined;page='schedule';void load()}
  const live=()=>active&&valid()&&document.visibilityState!=='hidden'
  const controls=`<div class="school-toolbar">${button(nativeActionIcon('back')+'Family links','data-links')}${button('Done','data-close')}</div>`
  const bind=()=>{
-  dialog.querySelector<HTMLButtonElement>('[data-links]')!.onclick=back
+  const previous=dialog.querySelector<HTMLButtonElement>('[data-links]')!
+  if(selected)previous.innerHTML=nativeActionIcon('back')+'Schedule'
+  previous.onclick=selected?returnToSchedule:back
   dialog.querySelector<HTMLButtonElement>('[data-close]')!.onclick=close
   const refresh=dialog.querySelector<HTMLButtonElement>('[data-school-refresh]')
   if(refresh)refresh.onclick=()=>void load()
  }
- function display(b:SchoolBoard,message:string,focusId?:string){
+ function display(b:SchoolBoard,message:string,focusId?:string,recorded=false){
+  const detail=b.coaching.detail
+  if(selected||detail){
+   if(!detail||detail.post!==selected)throw Error()
+   dialog.innerHTML=`<div class="family-home school-board">${controls}
+    ${message&&!recorded?`<p class="school-confirmed" role="status">${html(message)}</p>`:''}
+    ${practiceHtml(b,recorded?message:'')}${button('Refresh','data-school-refresh')}</div>`
+   bind()
+   bindPractice(dialog,detail,action=>void load(action))
+   const access=dialog.querySelector<HTMLButtonElement>('[data-practice-access]')
+   if(access)access.onclick=()=>{selected=undefined;page='access';void load()}
+   dialog.scrollTop=0
+   const saved=dialog.querySelector<HTMLElement>('[data-roll-status]')
+   if(saved){
+    saved.focus({preventScroll:true})
+    saved.closest('.school-roll')!.scrollIntoView({block:'start'})
+   }else dialog.querySelector('h1')!.focus({preventScroll:true})
+   return
+  }
   const schedule=b.posts.filter(p=>p.starts),news=b.posts.filter(p=>!p.starts)
   const next=schedule.find(p=>!p.cancelled)
   const unread=b.role==='guardian'?news.filter(p=>!p.seen).length:0
   const newLabel=unread?`<span class="school-count">${unread}</span>`:''
   const roleLabel={staff:'School staff',guardian:'Guardian',athlete:'Athlete'}[b.role]
   const empty=page==='schedule'?'No upcoming events':'No team updates'
-  const content=page==='access'?accessPanel(b):composer(b,page)+
+  const recent=page==='schedule'&&b.coaching.recent.length?`<details class="school-compose school-recent"><summary>Recent practices · ${b.coaching.recent.length}</summary>
+    ${b.coaching.recent.map(r=>button(stamp(r.starts,false),`data-practice="${r.post}"`)).join('')}</details>`:''
+  const content=page==='access'?accessPanel(b):composer(b,page)+recent+
    (page==='schedule'?schedule.length?schedule.map(p=>scheduleCard(b,p,p===next)).join(''):'':
      news.map(p=>noticeCard(b,p)).join(''))+
    ((page==='schedule'?schedule:news).length?'':`<section><h2>${empty}</h2><p>${page==='schedule'?'Practices, matches and team meetings will appear here.':'Check back here for the latest from school staff.'}</p></section>`)
@@ -106,6 +133,16 @@ export function openSchoolDashboard(
    void load()
   })
   const permission=dialog.querySelector<HTMLButtonElement>('[data-permission]')
+  const sharing=dialog.querySelector<HTMLButtonElement>('[data-sharing]')
+  if(sharing)sharing.onclick=()=>{
+   const enabled=!b.coaching.consent
+   if(confirm(enabled?'Allow school staff and linked guardians to share this athlete’s practice records, including recent practices?':'Hide individual practice records for this athlete from the coach and family?'))
+    void load({intent:'sharing',enabled})
+  }
+  dialog.querySelectorAll<HTMLButtonElement>('[data-practice]').forEach(btn=>btn.onclick=()=>{
+   selected=btn.dataset.practice
+   void load()
+  })
   if(permission)permission.onclick=()=>void load({intent:'permission',enabled:!b.permission})
   const form=dialog.querySelector<HTMLFormElement>('.school-compose form')
   if(form)form.onsubmit=e=>{
@@ -148,7 +185,7 @@ export function openSchoolDashboard(
   dialog.innerHTML=`<div class="family-home">${controls}<p role="status">Checking school access…</p></div>`
   bind()
  }
- async function load(action:SchoolAction={intent:'overview'}){
+ async function load(action:SchoolAction=selected?{intent:'practice',post:selected}:{intent:'overview'}){
   if(!live())return
   clear()
   const n=serial
@@ -158,11 +195,14 @@ export function openSchoolDashboard(
    const delay=Date.parse(board.expires)-Date.now()
    if(board.role!==role||delay<=0)throw Error()
    expiry=setTimeout(()=>{if(live()&&n===serial)void load()},Math.min(delay,2147483647))
-   const success={reply:'Family reply saved.',ack:'Update acknowledged.',publish:'Shared with linked families.',permission:'Permission updated.',withdraw:'Team updated.',overview:''}
-   display(board,success[action.intent],'post' in action?action.post:undefined)
+   const success={reply:'Family reply saved.',ack:'Update acknowledged.',publish:'Shared with linked families.',permission:'Permission updated.',withdraw:'Team updated.',overview:'',
+    practice:'',sharing:'Practice sharing updated.',plan:'Team plan saved.',record:'Player update saved.'}
+   const recorded=action.intent==='record'
+   const receipt=recorded?success.record+' · '+action.handle.slice(0,8).toUpperCase():success[action.intent]
+   display(board,receipt,'post' in action?action.post:undefined,recorded)
   }catch(error){
    if(!live()||n!==serial)return
-   const detail=error instanceof Error&&error.message==='school_conflict'?'Someone already changed this reply. Refresh to see their choice.':
+   const detail=error instanceof Error&&error.message==='school_conflict'?'Someone already changed this entry. Refresh to see the latest version.':
     'Refresh to check your access and the latest changes. If the link has ended, contact your school.'
    dialog.innerHTML=`<div class="family-home">${controls}<h1 tabindex="-1">Check school access</h1><p role="alert">${detail}</p>${button('Refresh','data-school-refresh')}</div>`
    bind()
@@ -170,5 +210,5 @@ export function openSchoolDashboard(
   }
  }
  void load()
- return {refresh:()=>{if(live())void load();else clear()},dispose:()=>{active=false;serial++;clearTimeout(expiry)}}
+ return {back:()=>selected?returnToSchedule():back(),refresh:()=>{if(live())void load();else clear()},dispose:()=>{active=false;serial++;clearTimeout(expiry)}}
 }

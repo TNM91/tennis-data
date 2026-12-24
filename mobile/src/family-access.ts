@@ -70,7 +70,7 @@ export function openFamily(client:SupabaseClient,owner:string,current:()=>boolea
  const reset=()=>{board?.dispose();board=undefined}
  const close=()=>{reset();dialog.close();dialog.remove();if(current()&&trigger.isConnected)trigger.focus()}
  const back=()=>{reset();void load()}
- dialog.oncancel=event=>{event.preventDefault();if(board)back();else close()}
+ dialog.oncancel=event=>{event.preventDefault();if(board)board.back();else close()}
  const footer='<button type="button" class="secondary" data-close>Done</button>'
  let busy=false
  async function load(change?:FamilyChange){

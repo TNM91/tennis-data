@@ -405,7 +405,8 @@ body[data-screen="lab"] section.lab-scoreboard::before {
 .family-sheet .family-home form { grid-template-columns:minmax(0,1fr) }
 .family-sheet .family-home form label { min-width:0 }
 .family-sheet .family-home form :is(input[type=email],select) { appearance:none; background-color:#071930; color:#f5faff }
-.family-sheet .family-home form select {
+.family-sheet .family-home form select,.family-sheet .school-roll [data-roll] select {
+ appearance:none; color:#f5faff;
  padding-right:36px; white-space:nowrap; text-overflow:ellipsis;
  background:#071930 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3 6 8 11 13 6' fill='none' stroke='%239bdcff' stroke-width='2'/%3E%3C/svg%3E") right 12px center / 16px no-repeat
 }
@@ -483,6 +484,40 @@ button[data-school-shortcut][hidden] { display:none }
 }
 .school-board .school-compose [data-error]:empty { display:none }
 .school-board .school-compose [data-error] { color:#ffcfb8 }
+.school-board .school-mast.school-session {
+ background-image:linear-gradient(95deg,#091e3c 2%,#092345ef 38%,#071b38ba 59%,transparent 90%),url("./brand/tennis/practice-v3.webp")
+}
+.school-board .school-honor {
+ background:linear-gradient(100deg,#091e3c 8%,#102850eb 36%,#071b3877 65%,transparent),url("./brand/tennis/honors-v2.webp") 66% center / cover;
+ gap:6px; padding:24px 15px; border-radius:19px; border:1px solid #977943
+}
+.school-board .school-honor :is(small,h2) { max-width:59%; text-wrap:balance }
+.school-board .school-honor small { color:#ffe09e }
+.school-board .school-honor h2+small { margin-top:10px }
+.school-board .school-honor:has(h2+small) { padding-block:16px; background-position:60% center }
+.school-board .school-recent button { margin-bottom:12px }
+.school-board .school-plan-fields { display:grid; grid-template-columns:1fr 1fr; gap:12px }
+.school-board [data-quick][hidden] { display:none }
+.school-board .school-roll { scroll-margin-top:12px }
+@media (max-width:355px) {
+ .school-board .school-honor:has(h2+small) { background-position:74% center }
+}
+.school-board .school-roll :is(label,[data-earned]) { display:grid; min-width:0; gap:6px }
+.school-board .school-roll :is([data-earned][hidden],[data-coach]:empty) { display:none }
+.school-board .school-roll input[type=search] {
+ appearance:none; box-sizing:border-box; margin:4px 0; padding:10px; border-radius:12px;
+ color:#fff; font-size:16px; background:#06182e; width:100%; min-width:0; min-height:46px; border:1px solid #618cbe
+}
+.school-board .school-roll :is(select,input):focus-visible { outline:3px solid #98d3ff; outline-offset:2px }
+.school-board :is(.school-roll,section,.school-honor) { grid-template-columns:minmax(0,1fr) }
+.school-board [data-rep] { padding-top:14px; border-top:1px solid #416595 }
+.school-board .school-round { display:grid; gap:6px; padding:14px 0; border-top:1px solid #345580 }
+.school-board .school-round b { color:#e1f4ff }
+.school-board .school-round strong { color:#c4f963 }
+.school-board .school-round p { margin:0; font-variant-numeric:tabular-nums }
+.school-board section details { padding:0 14px }
+.school-board section summary { min-height:44px; box-sizing:border-box; padding:12px 0 }
+.school-board section details[open] { padding-bottom:14px }
 @media (max-width:355px) {
  .family-sheet .school-board { gap:11px }
  .school-board .school-mast { padding:14px }
