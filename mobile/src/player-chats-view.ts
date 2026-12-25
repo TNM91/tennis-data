@@ -14,7 +14,7 @@ import { groupPracticeStart } from '../../lib/group-practice-contract'
 import { chatHitCard,groupPracticeCard,newGroupPracticeDraft,type ChatHitDraft,type GroupPracticeDraft } from './group-practice-card'
 import { listedHittingClub } from '../../lib/hitting-clubs'
 import { chatHitChangesHeader, chatHitsHeader } from '../../lib/chat-hit-contract'
-import { hittingPlanStart } from '../../lib/hitting-plan'
+import { bindHitTimes, hitDraftIssue } from './chat-hit-times'
 import { openCourtDirections } from './explore-court-directions'
 import { readSavedCourts } from './explore-saved-courts'
 import { chatIconHeaders, firstPartyBuild } from './build-scope'
@@ -1189,18 +1189,20 @@ export function openPlayerChats(
       const response=button.dataset.practiceRsvp
       if (room?.practice && (response==='in'||response==='out')) void act({action:'practice_reply',room:room.id,id:room.practice.id,response})
     })
+    function editHit(next:ChatHitDraft){
+      hitDraft=next
+      focusHit=!initial.browser
+      render()
+      if(initial.browser)dialog.querySelector<HTMLInputElement>('[data-chat-hit-form] input')?.focus()
+    }
     click('[data-chat-hit-start]',()=>{
       const home=listedHittingClub(readSavedCourts(owner).home)
-      hitDraft={date:'',time:'',clubId:rematchClub??home?.id??''}
-      render()
-      dialog.querySelector<HTMLInputElement>('[data-chat-hit-form] input')?.focus()
+      editHit({date:'',time:'',clubId:rematchClub??home?.id??''})
     })
     click('[data-chat-hit-suggest]',()=>{
       const hit=room?.hit
       if (!hit || !room?.canSuggestHit) return
-      hitDraft={date:hit.date,time:hit.time,clubId:hit.clubId,replaces:hit.id}
-      render()
-      dialog.querySelector<HTMLInputElement>('[data-chat-hit-form] input')?.focus()
+      editHit({date:hit.date,time:hit.time,clubId:hit.clubId,replaces:hit.id})
     })
     click('[data-chat-hit-dismiss]',()=>{
       const suggesting=Boolean(hitDraft?.replaces)
@@ -1298,15 +1300,19 @@ export function openPlayerChats(
     const hitFields = (fields:FormData) => ({
       date:String(fields.get('date')??''),time:String(fields.get('time')??''),clubId:String(fields.get('clubId')??''),
     })
-    dialog.querySelector<HTMLFormElement>('[data-chat-hit-form]')?.addEventListener('input',event=>{
-      if (hitDraft) hitDraft={...hitDraft,...hitFields(new FormData(event.currentTarget as HTMLFormElement))}
+    const hitForm=dialog.querySelector<HTMLFormElement>('[data-chat-hit-form]')
+    if(hitForm&&!initial.browser)bindHitTimes(hitForm)
+    hitForm?.addEventListener('input',()=>{
+      if (hitDraft) hitDraft={...hitDraft,...hitFields(new FormData(hitForm))}
     })
-    form('[data-chat-hit-form]',fields=>{
+    form('[data-chat-hit-form]',(fields,element)=>{
       if (!room || room.group || !hitDraft) return
-      const next=hitFields(fields), start=hittingPlanStart(next)
-      if (!listedHittingClub(next.clubId) || !start || start.getTime()<=Date.now()) {
-        notice='Choose a listed club and an upcoming Central start time.'
-        render(true)
+      const next=hitFields(fields)
+      const problem=hitDraftIssue(next,hitDraft.replaces?room.hit??undefined:undefined,room.confirmedHit)
+      if(problem){
+        const warning=element.querySelector<HTMLElement>('[data-hit-issue]')
+        if(warning){warning.textContent=problem;warning.focus()}
+        else{notice=problem;render(true)}
         return
       }
       const request={room:room.id,id:crypto.randomUUID(),...next}

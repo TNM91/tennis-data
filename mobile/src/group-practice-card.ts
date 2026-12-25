@@ -1,8 +1,8 @@
 import type { GroupPractice } from '../../lib/group-practice-contract'
 import type { ChatHit } from '../../lib/chat-hit-contract'
 import { listedHittingClub } from '../../lib/hitting-clubs'
-import { hittingPlanTimeZone } from '../../lib/hitting-plan'
 import { hittingClubOptions } from './hitting-club-picker'
+import { chatHitWhen, quickHitMarkup } from './chat-hit-times'
 import type { SavedCourts } from './explore-saved-courts'
 import { html } from './html'
 import {meetupAdvice} from './chat-safety-copy'
@@ -62,21 +62,20 @@ export function groupPracticeCard(practice:GroupPractice|null,manage:boolean,dra
   </section>`
 }
 
-const chatHitWhen = (hit:ChatHit) => new Intl.DateTimeFormat(undefined,{
-  timeZone:hittingPlanTimeZone,weekday:'short',month:'short',day:'numeric',hour:'numeric',minute:'2-digit',timeZoneName:'short',
-}).format(new Date(hit.startsAt))
-
 export function chatHitCard(hit: ChatHit|null, owner: string, draft: ChatHitDraft|null, saved:SavedCourts,
   confirmedHit:ChatHit|undefined, canSuggest:boolean,native=false) {
   if (draft) return `<section class="group-practice-card${native?' chat-plan-card':''}" aria-labelledby="chat-hit-title">
     ${native?planHeading(draft.replaces?'Suggest another time':'Plan a hit','chat-hit-title','matchup'):`<h3 id="chat-hit-title" tabindex="-1">${draft.replaces?'Suggest another time':'Plan a hit'}</h3>`}
     <form data-chat-hit-form>
+      ${native?quickHitMarkup(draft.replaces && hit?.id===draft.replaces ? hit : undefined):''}
       ${practiceDateTime(draft,true)}
       <label>Club<select name="clubId" required>
         <option value="">Choose a club</option>${hittingClubOptions(saved,draft.clubId)}
       </select></label>
+      ${native?'<p data-hit-address aria-live="polite"></p>':''}
       ${draft.replaces&&(confirmedHit||hit?.status==='accepted')?'<p>Your confirmed hit stays on both calendars until the change is accepted.</p>':''}
       ${native?meetupAdvice:''}
+      ${native?'<p data-hit-issue tabindex="-1" role="alert"></p>':''}
       <button type="submit">${draft.replaces?'Send suggestion':'Send proposal'}</button>
       <button type="button" class="secondary" data-chat-hit-dismiss>Back</button>
     </form>

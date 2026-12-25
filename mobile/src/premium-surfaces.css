@@ -5937,11 +5937,17 @@ body.native-chat-conversation .chat-room-options-panel {
 
 /* Private player and group conversations share the quiet chat finish. */
 .player-chats-dialog.player-chat-room-sheet[open] { display:flex;flex-direction:column;inline-size:min(720px,calc(100% - 24px));block-size:min(900px,calc(100dvh - 24px - env(safe-area-inset-top) - env(safe-area-inset-bottom)));max-block-size:calc(100dvh - 24px - env(safe-area-inset-top) - env(safe-area-inset-bottom));margin:auto;overflow:hidden; }
-.player-chat-room-sheet .player-chat-room-heading { flex:none;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;margin:0 0 14px;padding-block-end:14px;border-block-end:1px solid #8eb5e22b; }
+.player-chat-room-sheet .player-chat-room-heading { container:room-heading / inline-size;flex:none;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;margin:0 0 14px;padding-block-end:14px;border-block-end:1px solid #8eb5e22b; }
 .player-chat-room-sheet .player-chat-room-heading h2 { display:flex;align-items:center;gap:10px;min-inline-size:0; }
 .player-chat-room-title { display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2;min-inline-size:0;overflow:hidden;overflow-wrap:anywhere; }
 .player-chat-room-heading .chats-team-avatar { flex:none;inline-size:40px;block-size:40px;border-radius:13px;font-size:1rem; }
 .player-chat-room-header-tools { display:flex;align-items:center;gap:4px; }
+@container room-heading (max-width:15rem) {
+ .player-chat-room-heading .chat-sheet-heading-copy { display:contents; }
+ .player-chat-room-heading .chat-sheet-eyebrow { margin:0; }
+ .player-chat-room-heading .player-chat-room-header-tools { grid-column:2;grid-row:1; }
+ .player-chat-room-sheet .player-chat-room-heading h2 { grid-column:1 / -1;grid-row:2;margin:0; }
+}
 .player-chat-room-sheet .player-chat-room-header-tools button[data-player-refresh] { flex:none;inline-size:44px;block-size:44px;margin:0;padding:8px!important;border-color:transparent;background:transparent;box-shadow:none;color:var(--premium-ice);font-size:1.375rem!important; }
 .player-chat-room-sheet .player-chat-room-header-tools button[data-player-updates] { position:relative;color:var(--premium-lime); }
 .player-chat-room-sheet button[data-player-updates]::after { content:"";position:absolute;inset-block-start:5px;inset-inline-end:5px;inline-size:6px;block-size:6px;border-radius:50%;background:currentColor; }
@@ -6586,12 +6592,37 @@ body.native-chat-conversation .chat-room-options-panel {
 .player-chat-room-sheet .chat-plan-card :is(input,select) { box-sizing:border-box;inline-size:100%;min-inline-size:0;max-inline-size:100%;min-block-size:48px;margin:0;padding:12px;border:1px solid #668ab04d;border-radius:12px;background:#04102280;color:var(--premium-white);font-family:inherit;font-size:max(16px,.875rem);font-weight:400; }
 .player-chat-room-sheet .chat-plan-card select { appearance:none;-webkit-appearance:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding-inline-end:32px;background-image:linear-gradient(45deg,transparent 50%,var(--premium-ice) 50%),linear-gradient(135deg,var(--premium-ice) 50%,transparent 50%);background-position:calc(100% - 18px) center,calc(100% - 13px) center;background-size:5px 5px;background-repeat:no-repeat; }
 .player-chat-room-sheet .chat-plan-card form>p { margin:0;color:var(--premium-copy);font-size:.75rem;line-height:1.6; }
+.player-chat-room-sheet .chat-plan-card [data-chat-hit-form] { gap:12px; }
+.player-chat-room-sheet .hit-time-picks { display:flex;flex-wrap:wrap;gap:6px;min-inline-size:0; }
+.hit-time-picks small { flex:0 0 100%;color:var(--premium-ice);font-size:.75rem;line-height:1.4;overflow-wrap:anywhere; }
+.player-chat-room-sheet .chat-plan-card .hit-time-picks button {
+ display:grid;flex:1 1 0;align-content:center;gap:2px;padding:7px 2px!important;border-radius:12px;
+ color:var(--premium-copy);background:#081a32;border:1px solid #739dca66;
+ font-variant-numeric:tabular-nums;letter-spacing:0;
+}
+.hit-time-picks span { font-size:.75rem;font-weight:500; }
+.hit-time-picks strong { font-size:.8125rem;color:var(--premium-white); }
+.player-chat-room-sheet .chat-plan-card .hit-time-picks button[aria-pressed=true] {
+ color:var(--premium-lime);border-color:currentColor;box-shadow:inset 0 0 0 1px currentColor;
+ background:linear-gradient(125deg,#1c425c,#102a42);
+}
+.player-chat-room-sheet .chat-plan-card [data-hit-address] { margin-block-start:-6px;overflow-wrap:anywhere; }
+.player-chat-room-sheet .chat-plan-card [data-hit-issue] { color:#ffce9d;font-weight:600; }
+.player-chat-room-sheet .chat-plan-card :is([data-hit-issue],[data-hit-address]):empty { display:none; }
 .player-chat-room-sheet .chat-plan-card form>button[type=submit] { min-block-size:48px;margin-block-start:4px; }
 .player-chat-room-sheet .chat-plan-card :is(button[data-practice-dismiss],button[data-chat-hit-dismiss]) { border-color:transparent;background:transparent;box-shadow:none;color:var(--premium-ice); }
 @container chat-plan (max-width:22rem) {
  .player-chat-room-sheet .chat-plan-card .group-practice-fields,.player-chat-room-sheet .chat-plan-card .player-chat-actions { grid-template-columns:minmax(0,1fr); }
 }
+@container chat-plan (min-width:17.5rem) {
+ .player-chat-room-sheet .chat-plan-card [data-chat-hit-form] .group-practice-fields { grid-template-columns:minmax(0,1.12fr) minmax(0,1fr); }
+ .player-chat-room-sheet .chat-plan-card [data-chat-hit-form] input { padding-inline:8px; }
+}
+@container chat-plan (max-width:13.25rem) {
+ .player-chat-room-sheet .chat-plan-card .hit-time-picks button { display:flex;flex-basis:100%;gap:10px;justify-content:center;align-items:center;flex-wrap:wrap; }
+}
 @media(forced-colors:active) {
+ .player-chat-room-sheet .chat-plan-card .hit-time-picks button[aria-pressed=true] { outline:2px solid Highlight;outline-offset:-4px; }
  .player-chat-room-sheet section.chat-plan-card { background:Canvas;color:CanvasText;border-color:CanvasText;box-shadow:none; }
  .player-chat-room-sheet .chat-plan-card :is(input,select) { background:Field;color:FieldText;border-color:FieldText; }
  .player-chat-room-sheet .chat-plan-status,.player-chat-room-sheet .chat-plan-status:is([data-plan-state=in],[data-plan-state=confirmed],[data-plan-state=accepted],[data-plan-state=proposed]) { color:CanvasText; }
