@@ -7,8 +7,11 @@ import {accountLinksHtml,bindAccountLinks} from './account-actions'
 import {LEVEL_UP_CARDS} from '../../lib/level-up/level-up-cards'
 import type {SchoolRequest} from '../../lib/school-dashboard'
 import {openSchoolDashboard} from './school-dashboard'
+import {refreshWorkspaces,watchWorkspaces,workspaceState} from './workspaces'
+import {workspaceMenu} from './workspace-menu'
+import {decorateSchool} from './school-crest'
 
-async function familyRequest(session:Session,change?:FamilyChange|SafetyRequest|SchoolRequest){
+export async function familyRequest(session:Session,change?:FamilyChange|SafetyRequest|SchoolRequest){
  const options={url:'https://www.tenaceiq.com/api/mobile/family',headers:{Authorization:'Bearer '+session.access_token,'Content-Type':'application/json'},
   responseType:'json' as const,disableRedirects:true,connectTimeout:12000,readTimeout:12000}
  const response=change?await CapacitorHttp.post({...options,data:change}):await CapacitorHttp.get(options)
@@ -49,16 +52,8 @@ export function ageScreen(host:HTMLElement,choose:(band:AgeChoice)=>void,cancel:
  focus(host)
 }
 
-// A shortcut is only a hint. Recheck the owner and the actual links on every open.
-let shortcutOwner:string|undefined
-export const hasSchoolShortcut=(owner:string)=>shortcutOwner===owner
-export function updateSchoolShortcut(owner:string,state:FamilyState){
- const show=state.band==='adult'&&(state.offices.length>0||state.links.some(l=>l.role==='guardian'&&l.status==='linked'))
- shortcutOwner=show?owner:undefined
- const shortcut=document.querySelector<HTMLButtonElement>('[data-school-shortcut]')
- if(shortcut)shortcut.hidden=!show
-}
-export function openFamily(client:SupabaseClient,owner:string,current:()=>boolean,trigger:HTMLElement,direct=false){
+// Scope selection only chooses which board to request. The server verifies each read and write.
+export function openFamily(client:SupabaseClient,owner:string,current:()=>boolean,trigger:HTMLElement,direct='',focusPost?:string){
  const dialog=document.createElement('dialog')
  dialog.className='family-sheet'
  dialog.setAttribute('aria-label','Schools family links')
@@ -67,8 +62,22 @@ export function openFamily(client:SupabaseClient,owner:string,current:()=>boolea
  let turn=0
  const valid=()=>current()&&dialog.open
  let board:ReturnType<typeof openSchoolDashboard>|undefined
- const reset=()=>{board?.dispose();board=undefined}
- const close=()=>{reset();dialog.close();dialog.remove();if(current()&&trigger.isConnected)trigger.focus()}
+ let scopeId='',menu:(()=>void)|undefined
+ const reset=()=>{menu?.();menu=undefined;scopeId='';board?.dispose();board=undefined;dialog.classList.remove('ws-school')}
+ const close=()=>{
+  unwatch();reset();dialog.close();dialog.remove()
+  document.removeEventListener('visibilitychange',refresh)
+  if(current()&&trigger.isConnected)trigger.focus({preventScroll:true})
+ }
+ const unwatch=watchWorkspaces(()=>{
+  if(!valid()||scopeId&&!workspaceState(owner).spaces.some(s=>s.id===scopeId))close()
+  else if(scopeId){
+   const {prefs}=workspaceState(owner)
+   decorateSchool(dialog,prefs.crests?.[scopeId])
+   const badge=dialog.querySelector<HTMLElement>('.ws-dock .school-count')
+   if(badge)badge.hidden=prefs.quiet.includes(scopeId)
+  }
+ })
  const back=()=>{reset();void load()}
  dialog.oncancel=event=>{event.preventDefault();if(board)board.back();else close()}
  const footer='<button type="button" class="secondary" data-close>Done</button>'
@@ -83,7 +92,8 @@ export function openFamily(client:SupabaseClient,owner:string,current:()=>boolea
    if(!valid()||!session||session.user.id!==owner)throw Error()
    const state=await readFamily(session,change)
    if(!valid()||visit!==turn)return
-   updateSchoolShortcut(owner,state)
+   refreshWorkspaces(owner,state)
+   const access=workspaceState(owner)
    const cards=state.links.map(link=>{
     const active=link.status==='linked',canApprove=link.status===link.role
     const caption=active?'Linked':canApprove?'Your approval':link.status==='athlete'?'Waiting for athlete':'Waiting for guardian'
@@ -91,7 +101,7 @@ export function openFamily(client:SupabaseClient,owner:string,current:()=>boolea
     return `<article class="family-link" data-id="${link.id}"><small>${caption}</small><h2>${html(link.school)}</h2>
      <p>Athlete · ${html(link.athlete)}<br>Guardian · ${html(link.guardian)}</p>
      <p>${active?'Linked through':'Respond by'} ${html(when)}</p>
-     ${active&&link.role!=='office'?`<button type="button" data-school="${link.id}">Open dashboard</button>`:''}
+     ${access.spaces.some(s=>s.id===link.id)?`<button type="button" data-school="${link.id}">Open dashboard</button>`:''}
      ${canApprove?`<p>${link.role==='guardian'?'Confirm you’re this athlete’s parent or legal guardian.':'Confirm this is your parent or legal guardian.'} If you’re unsure, ask your school before approving.</p>
        <button type="button" data-approve>${link.role==='guardian'?'Confirm guardianship':'Approve guardian'}</button>`:''}
      <button type="button" class="secondary" data-end>${active?'Unlink accounts':canApprove?'Decline':'Cancel request'}</button></article>`
@@ -109,15 +119,23 @@ export function openFamily(client:SupabaseClient,owner:string,current:()=>boolea
    dialog.querySelectorAll<HTMLButtonElement>('[data-school]').forEach(btn=>btn.onclick=()=>{
     if(!valid()||busy||board)return
     const scope=btn.dataset.school!
-    const office=state.offices.find(o=>o.id===scope)
-    const link=state.links.find(l=>l.id===scope&&l.status==='linked'&&l.role!=='office')
-    if(!office&&!link)return
-    const role=office?'staff':link?.role==='guardian'?'guardian':'athlete'
-    board=openSchoolDashboard(dialog,scope,role,link?.athlete??'',async action=>{
+    const space=workspaceState(owner).spaces.find(s=>s.id===scope)
+    if(!space)return
+    scopeId=scope
+    dialog.classList.add('ws-school')
+    const switcher=(button:HTMLElement)=>{
+     menu=workspaceMenu(owner,button,{current:scope,links:back,select:id=>{
+      if(!valid())return
+      if(!id){close();return}
+      direct=id;back()
+     }})
+    }
+    board=openSchoolDashboard(dialog,scope,space.role,space.athlete??'',async action=>{
      const session=(await client.auth.getSession()).data.session
      if(!valid()||session?.user.id!==owner||!board)throw Error()
      return (await familyRequest(session,{action:'school',scope,...action})).board
-    },valid,back,close)
+    },valid,back,close,switcher,()=>workspaceState(owner).prefs,focusPost)
+    focusPost=undefined
    })
    dialog.querySelectorAll<HTMLElement>('[data-id]').forEach(card=>{
     const id=card.dataset.id!
@@ -140,20 +158,26 @@ export function openFamily(client:SupabaseClient,owner:string,current:()=>boolea
   dialog.querySelector<HTMLButtonElement>('[data-close]')!.onclick=close
   dialog.querySelector<HTMLButtonElement>('[data-refresh]')!.onclick=()=>void load()
   if(direct){
-   direct=false
-   const options=dialog.querySelectorAll<HTMLButtonElement>('[data-school]')
-   if(options.length===1&&!dialog.querySelector('[data-approve]')){options[0].click();return}
+   const target=direct
+   direct=''
+   const option=Array.from(dialog.querySelectorAll<HTMLButtonElement>('[data-school]')).find(o=>o.dataset.school===target)
+   if(option&&workspaceState(owner).visible.some(s=>s.id===target)){option.click();return}
+   const notice=document.createElement('p')
+   notice.setAttribute('role','status')
+   notice.textContent='This workspace is no longer available. Check your links or ask your school office.'
+   dialog.querySelector('header')?.after(notice)
   }
   dialog.scrollTop=0
   focus(dialog)
  }
  void load()
  const refresh=()=>{
+  if(document.hidden)menu?.()
   if(board)board.refresh()
   else if(valid()&&document.visibilityState==='visible')void load()
  }
  document.addEventListener('visibilitychange',refresh)
- dialog.onclose=()=>{reset();document.removeEventListener('visibilitychange',refresh)}
+ dialog.onclose=()=>{unwatch();reset();document.removeEventListener('visibilitychange',refresh)}
  return close
 }
 
@@ -167,7 +191,7 @@ export function privateHome(host:HTMLElement,band:FamilyState['band']|'offline',
  const drills=LEVEL_UP_CARDS.filter(c=>c.category==='solo-drill'&&!c.equipment.includes('partner')).slice(0,5)
  host.innerHTML=`<div class="family-home">${familyTitle('TenAceIQ · Private',title,intro)}
  ${unknown?'<button data-retry>'+ (band==='offline'?'Try again':'Choose age range')+'</button>':''}
- ${teen?`<button type="button" data-family>Schools · Family links</button>
+ ${teen?`<div data-private-links hidden></div>
  <section><h2>Solo drills</h2><p role="status" data-progress></p>${drills.map(d=>`<details><summary>${html(d.title)} · ${d.durationMinutes} min</summary>
  <p>${html(d.tennisGoal)}</p><ol>${d.routine.map(step=>'<li>'+html(step)+'</li>').join('')}</ol>
  ${d.safetyNote?'<p>'+html(d.safetyNote)+'</p>':''}<label class="age-choice"><input type="checkbox">Completed this session</label></details>`).join('')}</section>`:''}
@@ -175,7 +199,9 @@ export function privateHome(host:HTMLElement,band:FamilyState['band']|'offline',
  <button class="secondary" data-settings>Account &amp; deletion</button>
  <button class="secondary" data-logout>Log out</button>${accountLinksHtml}</div>`
  const bind=(key:string,handler:()=>void)=>{const btn=host.querySelector<HTMLButtonElement>('[data-'+key+']');if(btn)btn.onclick=handler}
- bind('family',family);bind('retry',retry);bind('settings',account);bind('logout',signOut)
+ const links=host.querySelector<HTMLElement>('[data-private-links]')
+ if(links)links.onclick=family
+ bind('retry',retry);bind('settings',account);bind('logout',signOut)
  const prior=host.querySelector<HTMLElement>('[data-earlier]')!
  async function history(intent:SafetyRequest['intent']='read',id?:string){
   const session=identity()

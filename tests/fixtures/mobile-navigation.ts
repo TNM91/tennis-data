@@ -424,7 +424,7 @@ window.fetch=async(input,init)=>{
      totals:schoolOffice?{going:21,maybe:4,out:2,seen:19}:null}
     const matches=schoolMatchFixture(role,event)
     return Response.json({ok:true,owner,board:{
-     school:'North Ridge High',role,scope:event.scope,expires:'2030-01-05T00:00:00Z',
+     school:event.scope==='ec99138c-f339-49b9-a129-991da1fc55ba'?'West Valley Academy of Arts & Sciences · Girls’ Junior Varsity Tennis':'North Ridge High',role,scope:event.scope,expires:'2030-01-05T00:00:00Z',
      planning:planFixture(role,event),
      roster:squadFixture(schoolOffice,event,!!matches.detail),
      ...courtFixture(role,event,!!matches.detail),
@@ -461,6 +461,9 @@ window.fetch=async(input,init)=>{
    role:schoolOffice?'office':familyFixture.band==='teen'?'athlete':'guardian',status:familyFixture.status,expires:'2030-01-05T00:00:00Z',
   }]:[]
   const offices=schoolOffice?[{id:'ec99138c-f339-49b9-a129-991da1fc55b9',school:'North Ridge High'}]:[]
+  if(schoolOffice&&new URL(location.href).searchParams.has('two-offices')){
+   offices.push({id:'ec99138c-f339-49b9-a129-991da1fc55ba',school:'West Valley Academy of Arts & Sciences · Girls’ Junior Varsity Tennis'})
+  }
   return Response.json({ok:true,owner,band:familyFixture.band,offices,links})
  }
  if(tiqUrl.pathname==='/api/mobile/email'&&new URL(location.href).searchParams.has('launch-audit'))return Response.json({ok:true},{status:202})

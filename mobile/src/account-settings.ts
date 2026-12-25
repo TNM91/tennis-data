@@ -1,5 +1,7 @@
 import {medalReceipts} from './coach-medals'
 import {openFamily} from './family-access'
+import {clearWorkspaceChoices,watchWorkspaces,workspaceState} from './workspaces'
+import {workspaceMenu} from './workspace-menu'
 import {challengeStore} from './weekly-challenge'
 import {clearMonthlyGoal} from './monthly-goal'
 import {clearPracticeAwards} from './practice-awards'
@@ -31,11 +33,12 @@ export function openAccountSettings(client:SupabaseClient,owner:string,current:(
  let notificationsPanel:{dispose:()=>void}|null=null
  let closeFamily:(()=>void)|undefined
  const valid=()=>!disposed&&current()&&dialog.isConnected
- const clearDeviceData=()=>Promise.allSettled([forgetBiometricSignIn(owner),clearCoachDeviceData(owner),openingPreferences(owner).clear(),clearScoreDrafts?.(),
+ const clearDeviceData=()=>Promise.allSettled([forgetBiometricSignIn(owner),clearCoachDeviceData(owner),openingPreferences(owner).clear(),clearWorkspaceChoices(owner),clearScoreDrafts?.(),
   ...(firstPartyBuild?[clearTournamentDraft(owner),clearStarterTiq(owner),clearPracticeAwards(owner),challengeStore(owner).clear(),clearMonthlyGoal(owner),medalReceipts(owner).clear()]:[])])
  const signOut=async()=>{if(!valid()||signingOut)return;signingOut=true;logout.disabled=true;logout.textContent='Logging out…';logoutError.textContent='';host.inert=true;host.setAttribute('aria-busy','true');try{await logOut();dispose()}catch{if(valid()){logoutError.textContent='Couldn’t log out. Check your connection and try again.';logoutError.focus({preventScroll:true})}}finally{if(valid()){signingOut=false;logout.disabled=false;logout.textContent='Log out';host.inert=false;host.removeAttribute('aria-busy')}}}
  logoutError.tabIndex=-1;logout.onclick=()=>{void signOut()}
- const clearChild=()=>{closeFamily?.();closeFamily=undefined;child?.dispose();child=null;accessPanel?.dispose();accessPanel=null;applePanel?.dispose();applePanel=null;lockPanel?.dispose();lockPanel=null;openingPanel?.dispose();openingPanel=null;notificationsPanel?.dispose();notificationsPanel=null}
+ let stopWorkspaces:(()=>void)|undefined
+ const clearChild=()=>{stopWorkspaces?.();stopWorkspaces=undefined;closeFamily?.();closeFamily=undefined;child?.dispose();child=null;accessPanel?.dispose();accessPanel=null;applePanel?.dispose();applePanel=null;lockPanel?.dispose();lockPanel=null;openingPanel?.dispose();openingPanel=null;notificationsPanel?.dispose();notificationsPanel=null}
  const dispose=()=>{if(disposed)return;disposed=true;request++;clearChild();dialog.remove();if(current()&&previous?.isConnected)previous.focus({preventScroll:true})}
  const back=()=>{if(disposed)return false;if(signingOut){dispose();return true}if(pane!=='settings'){void load();return true}dispose();return true}
  close.onclick=dispose;dialog.oncancel=e=>{e.preventDefault();back()};document.body.append(dialog);dialog.showModal()
@@ -46,11 +49,22 @@ export function openAccountSettings(client:SupabaseClient,owner:string,current:(
   const tools=host.querySelector<HTMLElement>('[data-account-access]')!
   if(managementOnly)tools.remove()
   else accessPanel=mountAccountAccess(tools,client,owner,()=>valid()&&pane==='settings')
-  if(!pending&&openTrophies){
+  if(!pending){
+   const overview=host.querySelector('.account-overview')!
+   const settings=document.createElement('button')
+   settings.type='button';settings.className='secondary family-entry';settings.textContent='Workspaces'
    const family=document.createElement('button')
    family.type='button';family.className='secondary family-entry';family.textContent='Schools · Family links'
    family.onclick=()=>{if(valid())closeFamily=openFamily(client,owner,valid,family)}
-   host.querySelector('.account-overview')!.append(family)
+   settings.onclick=()=>{
+    if(valid())closeFamily=workspaceMenu(owner,settings,{settings:true,links:()=>family.click(),select:()=>{}})
+   }
+   const sync=()=>{
+    const {spaces,pending:request,visible}=workspaceState(owner)
+    if(spaces.length){if(!settings.isConnected)overview.append(settings)}else settings.remove()
+    if(request||visible.length){if(!family.isConnected)overview.append(family)}else family.remove()
+   }
+   stopWorkspaces=watchWorkspaces(sync);sync()
   }
   if(openTrophies&&!pending){
    const trophyButton=document.createElement('button')

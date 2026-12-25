@@ -21,7 +21,7 @@ const result = await build({
   outfile: fileURLToPath(new URL('app.js', output)),
   loader:{'.module.css':'local-css'}, jsx:'automatic',
   bundle: true, platform: 'browser', format: 'esm', target: 'es2022', minify: true,
-  define:{TIQ_SCHOOLS_PILOT:String(schoolsPilot||schoolsDemo),TIQ_SCHOOLS_DEMO:String(schoolsDemo),TIQ_SCHOOLS_BETA:String(schoolsBeta),TIQ_FIRST_PARTY_BUILD:String(firstParty),TIQ_TOURNAMENT_PRACTICE:String(tournamentPractice)},
+  define:{TIQ_SCHOOLS_PILOT:String(schoolsPilot||schoolsBeta),TIQ_SCHOOLS_DEMO:String(schoolsDemo),TIQ_SCHOOLS_BETA:String(schoolsBeta),TIQ_FIRST_PARTY_BUILD:String(firstParty),TIQ_TOURNAMENT_PRACTICE:String(tournamentPractice)},
   metafile:firstParty,
   write:!firstParty,
   plugins:[nativeMembershipAdapter(android),nativeCompetitionPublishAdapter(android),nativeWebsiteAdapters()],

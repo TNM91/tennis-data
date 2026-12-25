@@ -12,7 +12,8 @@ Prepare 1.1 separately. Apple requires 1.0 to reach [Ready for Distribution befo
 | --- | --- | --- |
 | 1.0 (438) submitted | Existing consumer version and reviewed purchase paths | Launch and sign-in against the release backend, store availability and receipt restoration |
 | 1.0 (466) internal, `a08a69d99` | Paired TiQ branding, invitations with artwork, contact selection, exhibitions, roster import, availability and lineup tools | Send and revoke a test link on real phones. Test recipient routing with the app installed and absent. |
-| 1.1 local | New invitation handoffs, report and block, age ranges, protected chat, family links, school schedules, guardian RSVPs, supervised updates, weekly coaching reports, squad eligibility, jersey numbers, lineup locks, substitution suggestions, guardian court confirmations and court check-ins | Deploy compatible services, test real devices and check review access before a signed distribution build |
+| 1.1 (467) internal, `9f6d6caea` | New invitation handoffs, report and block, age ranges, protected chat, family links, school schedules, guardian RSVPs, supervised updates, weekly coaching reports, squad eligibility, jersey numbers, lineup locks, substitution suggestions, guardian court confirmations and court check-ins | Test real devices and check review access before a signed distribution build |
+| 1.1 (468) local preview | Verified workspace switcher, role-specific navigation and device preferences. School dates can appear in an adult’s calendar separately from exportable dates. | Verify a signed build on an iPhone with unrelated, staff, athlete and guardian accounts. Confirm a second school or child opens the correct record. |
 
 Full first-party iOS only. Preserve **Free** and **Pro** access, the separately purchased league and tournament publishing options and existing receipts. Keep the fictional Schools walkthrough and tournament rehearsal in their designated test channels. The public update needs functional school tools with verifiable access. Keep new school pricing out of the listing until checkout and entitlement enforcement exist.
 
@@ -25,7 +26,7 @@ Full first-party iOS only. Preserve **Free** and **Pro** access, the separately 
 
 ## Full 1.1 backend rehearsal
 
-Keep build 466 on T1 until the complete 1.1 candidate has a compatible backend. The TiQ-only branch tip `e375feb99` was parked before signing. Its CI run was canceled. Start from the full 1.1 source when preparing the next beta and recheck the release branch and unused build number.
+Build 467 is the internal baseline for the full 1.1 app. The TiQ-only branch tip `e375feb99` was parked before signing. Its CI run was canceled. Start from the full 1.1 source when preparing the next beta and recheck the release branch and unused build number.
 
 Run `npx vitest run native-ios11-rehearsal-db native-account-api admin-team-chat native-player-chats-db --pool=threads --maxWorkers=1`. The combined test installs reviewed prerequisites and rehearses migrations `20261224000500` through `20261224002000` together, rolls them back, then reapplies their original files. It checks the account lifecycle, service permissions, school consent and revocation, teen chat restrictions, urgent reports, TiQ isolation, stale writes and cleanup.
 
@@ -48,6 +49,22 @@ Bring your tennis group together with player invitations and private match plann
 Add Schools copy after verifying the exact release features. Publish only the features a user can reach in the signed public build.
 
 ## Draft reviewer walkthrough
+
+### School workspaces from build 468
+
+The same account rules apply to all users. Supply ordinary synthetic test accounts for each role in the private review materials. Do not use a real student’s details.
+
+1. Sign in with an unrelated account. The personal tabs, My Lab, More and account settings have no school tools. Buying Pro does not grant school access.
+2. Use a school-verified staff account or a linked guardian or athlete account. Tap the TenAceIQ header and choose the named school. A pending request opens Family links for approval. The school workspace becomes available after both parties approve.
+3. Open Schedule, Updates and Access. A program with Match Day enabled has a Match Day tab. Staff can select Roster. Linked families can open Season when practice or match tools are enabled. Switch back to Personal Tennis. A teen returns to private practice.
+4. In Account settings, open Workspaces. Choose where to start on this device, manage update badges or hide a program. Adults can opt in to seeing school dates in the personal calendar. Tap a date to open the current school event. Personal calendar exports exclude these dates.
+5. Hide the program and restart. Restore it under Workspaces. Hiding preserves the relationship. To end a family link, select Manage family links and confirm Unlink accounts. The school office controls staff appointments.
+
+Verified staff can open School colors & crest under Workspaces and choose a color and an authorized PNG or JPEG emblem. The small re-encoded image stays on that device. Use initials removes it. The app sends neither the file nor its name to the school or to other people.
+
+The fictional team demo is for designated test builds. Use the real role paths above for distribution review. Device preferences do not grant access or change consent. School enrollment, billing and shared program branding need separate validation before rollout.
+
+### Player, captain and supervised team tools
 
 - In Chats, open Contacts, then Invite from contacts. Pick a test contact, check the destination and cancel before sending. Group invitations and participation in a specific match are separate actions.
 - In a private group, open a future doubles exhibition with three confirmed players. Find a fourth appears when one place is open. It does not book a court.

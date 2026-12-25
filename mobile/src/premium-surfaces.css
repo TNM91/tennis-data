@@ -419,6 +419,7 @@ body[data-screen="lab"] section.lab-scoreboard::before {
 .account-overview button.family-entry { display:block; width:100%; margin:14px 0 0 }
 
 /* Schools shares the family sheet, including the phone's safe-area bounds. */
+:root { --workspace-pennants:url("./brand/tennis/pennants-v2.webp") }
 button.secondary[data-school-shortcut]:not([hidden]) {
  display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:5px 16px;
  width:100%; min-height:50px; margin:0 0 16px; padding:12px 16px; text-align:start;
@@ -433,7 +434,7 @@ button[data-school-shortcut][hidden] { display:none }
 .family-sheet .school-board { grid-template-columns:minmax(0,1fr); gap:14px }
 .school-board .school-mast {
  padding:19px 16px; border:1px solid #456795; border-radius:20px;
- background:linear-gradient(95deg,#091e3c 2%,#092345ed 37%,#071b38aa 54%,transparent 75%),url("./brand/tennis/pennants-v2.webp") 64% center / cover no-repeat;
+ background:linear-gradient(95deg,#091e3c 2%,#092345ed 37%,#071b38aa 54%,transparent 75%),var(--workspace-pennants) 64% center / cover no-repeat;
  text-shadow:0 2px 5px #041228
 }
 .school-board .school-mast :is(h1,p,small) { display:block; max-width:64%; text-wrap:balance }
@@ -449,7 +450,8 @@ button[data-school-shortcut][hidden] { display:none }
 .school-board :is(nav,.school-choices) button.secondary[aria-pressed=true] {
  background:linear-gradient(150deg,#214988,#0c2546); border-color:#94c9ff; color:#fff; font-weight:760
 }
-.school-board .school-count {
+.school-board .school-count[hidden] { display:none }
+.school-board .school-count:not([hidden]) {
  display:inline-grid; min-width:1.4em; min-height:1.4em; place-items:center; margin-left:4px;
  color:#092342; background:#c3f45f; font-size:.82rem; font-weight:800; border-radius:99px
 }

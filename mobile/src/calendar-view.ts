@@ -1,4 +1,5 @@
 import {openLevelUp} from './level-up-view'
+import {workspaceCalendar} from './workspace-calendar'
 import {captainReadinessPanel,bindCaptainReadiness} from './calendar-practice-readiness'
 import {openCaptainPractices} from './captain-practices-view'
 import {bindPracticeArrival,practiceArrivalPanel} from './practice-arrival'
@@ -130,6 +131,7 @@ export function openCalendar(client:SupabaseClient,owner:string,current:()=>bool
  let agendaOpener:AgendaOpener|null=null
  let query='',agendaScroll=0,finderSource:NativeCalendar|null=null,finder:ReturnType<typeof createCalendarFinder>|null=null
  const active=()=>!disposed&&current()
+ const schoolDates=workspaceCalendar(client,owner,active,dialog)
  const range=()=>calendarWindow(anchor,mode)
  const findEvents=(search:string)=>{
   if(calendar!==finderSource){finderSource=calendar;finder=calendar?createCalendarFinder(calendar):null}
@@ -203,6 +205,7 @@ export function openCalendar(client:SupabaseClient,owner:string,current:()=>bool
   if(disposed)return
   disposed=true
   window.clearInterval(agendaClock)
+  schoolDates.dispose()
   document.removeEventListener('visibilitychange',tickAgenda)
   window.removeEventListener(CALENDAR_WEEKLY_REP_CHANGED,updatePracticeStatus)
   practiceView?.dispose()
@@ -365,6 +368,7 @@ export function openCalendar(client:SupabaseClient,owner:string,current:()=>bool
  }
  const refresh=async(context:RefreshContext={})=>{
   if(!active())return
+  void schoolDates.refresh()
   const {message='',reviewReply}=context
   const calendarPracticeSnapshot=calendar?.practices&&calendar.range.from===range().from&&calendar.range.to===range().to?JSON.stringify(calendar.practices):undefined
   busy=true;failedRefresh=null;calendar=null;notice=message||'Loading your tennis dates…';render()
@@ -731,6 +735,7 @@ export function openCalendar(client:SupabaseClient,owner:string,current:()=>bool
    <div data-cal-plan>${planSummary(events)}</div>
   </div>
   ${agendaOnly?'':`<section class="cal-hero"><div data-cal-highlight>${agendaHighlight(list,now)}</div></section>`}
+  ${filter==='all'?`<section data-ws-dates data-from="${day||window.from}" data-to="${day||window.to}" hidden></section>`:''}
   ${planningTools(dates,local)}
   <div class="cal-toolbar cal-filter-toolbar"><button class="secondary" data-cal-all aria-pressed="${!day}" ${busy?'disabled':''}>All dates</button><label class="cal-type"><span>Show</span><select data-cal-filter ${busy?'disabled':''}>${calendarFilterOptions}</select></label></div><div class="cal-search"><label for="cal-search">Find a date</label><div class="cal-search-field"><input id="cal-search" data-cal-query type="search" maxlength="160" autocomplete="off" placeholder="Match, practice, lesson or venue" aria-describedby="cal-search-help" value="${html(query)}" ${busy?'disabled':''}><button type="button" class="secondary" data-cal-clear aria-label="Clear calendar search" ${query?'':'hidden'} ${busy?'disabled':''}>Clear</button></div><p class="cal-search-help" id="cal-search-help">Search names, opponents and venues in this ${mode}.</p></div>${calendar?.warnings.map(w=>'<p class="cal-warning" role="alert">'+html(w)+'</p>').join('')||''}<div class="cal-agenda-title"><h2 tabindex="-1">${day?html(label(day)):'Your agenda'}</h2><span data-cal-count role="status" aria-live="polite" aria-atomic="true">${agendaCount(list)}</span></div><div data-cal-results>${agendaRows(list)}</div><p class="cal-footnote">Competition dates come from your approved entries. ${firstPartyBuild?'':'Team practices appear when you’re invited and have current team access. '}Personal availability notes don’t send an RSVP.</p>`
  }
@@ -880,6 +885,7 @@ export function openCalendar(client:SupabaseClient,owner:string,current:()=>bool
  }
  const paintAgenda=()=>{
   if(!active()||panel!=='agenda')return
+  schoolDates.paint()
   const events=matchingEvents(),list=visible(events),byDate=groupByDate(events)
   dialog.querySelectorAll<HTMLButtonElement>('[data-cal-day]').forEach(button=>{
    const date=button.dataset.calDay!,matches=byDate.get(date)??[]
@@ -1034,6 +1040,7 @@ export function openCalendar(client:SupabaseClient,owner:string,current:()=>bool
   if(!active())return
   const scroll=dialog.querySelector('.cal-body')?.scrollTop||0
   dialog.innerHTML=`<header class="cal-heading"><div><small class="stat-eyebrow">Your tennis</small><h1 tabindex="-1">Calendar</h1></div><button class="secondary" data-cal-close${tournamentShortcut?' aria-label="Back to My Event"':''}>${tournamentShortcut?'My Event':'Close'}</button></header><div class="cal-body"><p id="cal-status" data-cal-status role="${failedRefresh||pending?'alert':'status'}">${html(notice)}</p>${content()}</div>${panel==='agenda'?'<footer class="cal-actions"><button data-cal-new '+(busy||!calendar?'disabled':'')+'>＋ Add event</button><button class="secondary" data-cal-export-review '+(busy||!exportableCalendarOccurrences(visible()).length?'disabled':'')+'>Export</button><button class="secondary" data-cal-refresh '+(busy?'disabled':'')+'>'+ (failedRefresh?'Retry':'Refresh')+'</button></footer>':''}`
+  schoolDates.paint()
   dialog.querySelector('.cal-body')!.scrollTop=scroll
   const on=(selector:string,fn:(button:HTMLButtonElement)=>void)=>dialog.querySelectorAll<HTMLButtonElement>(selector).forEach(button=>button.onclick=()=>{if(active()&&!busy)fn(button)})
   dialog.querySelector('[data-cal-close]')!.addEventListener('click',()=>{

@@ -75,6 +75,11 @@ if(firstParty){
     const school=await read('App/public/schools.html').catch(error=>{if(error.code!=='ENOENT')throw error;return null})
     assert.ok(!beta||distribution==='app-store','Wrong Schools beta channel')
     assert.equal(app.includes('Try Schools demo'),beta,'Unexpected Schools guest entry')
+    assert.ok(app.includes('data-switch-workspace')&&app.includes('Show in switcher'),'Missing verified workspace switcher')
+    if(!beta){
+      assert.ok(!app.includes('Schools · Demo')&&!app.includes('Girls’ varsity demo'),'The fictional team must not be in personal navigation')
+      assert.equal(app.includes('Try fictional team demo'),distribution==='internal','Unexpected school walkthrough in workspace settings')
+    }
     assert.equal(!!school,beta||distribution==='internal','Unexpected Schools resources')
     if(school)assert.equal(school,await readFile(new URL('bundled/schools.html',root),'utf8'))
     for(const file of ['app.js','release-scope.json'])assert.equal(await read('App/public/'+file),await readFile(new URL('bundled/'+file,root),'utf8'))

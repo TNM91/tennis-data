@@ -1,5 +1,7 @@
-import {workspacePicker,openSchoolWorkspace} from './school-workspace'
-import {ageScreen,privateHome,readFamily,openFamily,hasSchoolShortcut,updateSchoolShortcut} from './family-access'
+import {openSchoolWorkspace} from './school-workspace'
+import {ageScreen,privateHome,readFamily,openFamily} from './family-access'
+import {forgetWorkspaces,loadWorkspaces,refreshWorkspaces,watchWorkspaces,workspaceState} from './workspaces'
+import {switchHeader,workspaceMenu} from './workspace-menu'
 import type {AgeChoice,FamilyState} from '../../lib/family-contract'
 import {mountDailyFocus,readTakeaway,todayTraining} from './daily-focus'
 import {openCalendar,type CalendarStart} from './calendar-view'
@@ -206,6 +208,46 @@ let authReady=false
 let privacyOwner:Session|null=null
 let privacyVisit=0
 let closeFamily:(()=>void)|undefined
+const brand=document.querySelector<HTMLElement>('.app-header-brand')
+function enterSpace(owner:string,trigger:HTMLElement,scope=''){
+ const valid=()=>owner===(session??privacyOwner)?.user.id
+ if(!valid()||document.querySelector('dialog[open]'))return
+ closeFamily=openFamily(client,owner,valid,trigger,scope)
+}
+function chooseSpace(owner:string,button:HTMLButtonElement){
+ if(document.querySelector('dialog[open]')||connection?.isSaving())return
+ closeFamily=workspaceMenu(owner,button,{
+  select:scope=>{if(scope)enterSpace(owner,button,scope)},
+  links:()=>enterSpace(owner,button),
+  demo:typeof TIQ_SCHOOLS_DEMO!=='undefined'&&TIQ_SCHOOLS_DEMO&&session?()=>openSchoolWorkspace(button):undefined
+ })
+}
+function syncWorkspaceEntries(){
+ const owner=(session??privacyOwner)?.user.id??''
+ const {visible,pending}=workspaceState(owner)
+ if(brand)switchHeader(brand,owner,button=>chooseSpace(owner,button))
+ const privateLinks=app.querySelector<HTMLElement>('[data-private-links]')
+ if(privateLinks){
+  privateLinks.hidden=!(visible.length||pending)
+  privateLinks.innerHTML=privateLinks.hidden?'':'<button type="button" data-family>Schools · Family links</button>'
+ }
+ const host=app.querySelector<HTMLElement>('[data-space-entry]')
+ if(!host)return
+ host.replaceChildren()
+ host.hidden=!(visible.length||pending)
+ if(host.hidden)return
+ const button=document.createElement('button')
+ button.type='button';button.className='secondary';button.dataset.schoolShortcut=''
+ button.innerHTML='School tennis <span></span>'
+ button.querySelector('span')!.textContent=pending?'Review family links ›':visible.length===1?visible[0].school+' ›':'Choose team ›'
+ button.onclick=()=>{
+  if(pending)enterSpace(owner,button)
+  else if(visible.length===1)enterSpace(owner,button,visible[0].id)
+  else chooseSpace(owner,button)
+ }
+ host.append(button)
+}
+watchWorkspaces(syncWorkspaceEntries)
 let openingOwner:string|null=null
 const incoming=document.createElement('aside');incoming.className='app-link-handoff';incoming.hidden=true;incoming.setAttribute('aria-label','Shared link');app.before(incoming)
 const appLinks=createAppLinkHandoff((link,cold)=>{
@@ -282,6 +324,8 @@ function resumeAppLink(){
 
 if (Capacitor.getPlatform() === 'android') {
   void App.addListener('backButton', () => {
+    const picker=document.querySelector<HTMLDialogElement>('dialog.ws-menu[open]')
+    if(picker){picker.querySelector<HTMLButtonElement>('[data-ws-close]')?.click();return}
     const familySheet=document.querySelector<HTMLDialogElement>('dialog.family-sheet[open]')
     if(familySheet){(familySheet.querySelector<HTMLButtonElement>('[data-links]')??familySheet.querySelector<HTMLButtonElement>('[data-close]'))?.click();return}
     if(labTeamMatch?.isOpen()){labTeamMatch.close();return}
@@ -959,17 +1003,12 @@ async function lab(entry?:'coach'|'trophies'|PlayerLink|{scorecard:CalendarScore
     </div>
     <div id="results-content" aria-live="polite"></div>
   </section>`:''
-  const workspace=firstPartyBuild&&entry!=='coach'?`<button type="button" class="secondary" data-school-shortcut ${hasSchoolShortcut(current.user.id)?'':'hidden'}>School tennis <span>Schedule &amp; updates ›</span></button>`:''
-  const demo=typeof TIQ_SCHOOLS_DEMO!=='undefined'&&TIQ_SCHOOLS_DEMO&&entry!=='coach'?workspacePicker:''
-  app.innerHTML=workspace+demo+identity+trainingContent+(!firstPartyBuild&&!error&&!playerId
+  const workspace=firstPartyBuild&&entry!=='coach'?'<div data-space-entry hidden></div>':''
+  app.innerHTML=workspace+identity+trainingContent+(!firstPartyBuild&&!error&&!playerId
     ?`<details class="lab-setup-utilities"><summary>More My Lab tools</summary>${tools}${controls}</details>`
     :tools+matches+controls)
 
-  const school=app.querySelector<HTMLButtonElement>('[data-school-shortcut]')
-  if(school)school.onclick=()=>{
-    const valid=()=>current.user.id===session?.user.id
-    if(valid()&&!document.querySelector('dialog[open]'))closeFamily=openFamily(client,current.user.id,valid,school,true)
-  }
+  syncWorkspaceEntries()
   const labHeading=app.querySelector<HTMLElement>('h1')
   if(labHeading){labHeading.tabIndex=-1;if(entry!=='coach'||!(firstPartyBuild||playerId))labHeading.focus({preventScroll:true})}
   let selectedLabGoal:LabGoal|undefined
@@ -1385,6 +1424,8 @@ function checkPrivacy(next:Session,preselection?:'teen'|'adult'){
   if(band!=='offline')appLinks.clear()
   app.dataset.state='private'
   privateHome(app,band,settings,()=>{if(privacyOwner)checkPrivacy(privacyOwner)},()=>void exit(),family,()=>current()?privacyOwner:null)
+  syncWorkspaceEntries()
+  if(band==='teen')openPreferredSpace(owner)
  }
  const check=async(choice?:AgeChoice)=>{
   if(!current())return
@@ -1396,9 +1437,12 @@ function checkPrivacy(next:Session,preselection?:'teen'|'adult'){
     data=await readFamily(next,{action:'declare',band:preselection})
     if(!current())return
    }
+   if(data.band==='adult'||data.band==='teen'){
+    await loadWorkspaces(owner,data)
+    if(!current())return
+   }
    if(data.band==='adult'){
     const approved=privacyOwner??next
-    updateSchoolShortcut(owner,data)
     privacyOwner=null
     applySession('SIGNED_IN',approved)
    }else if(data.band==='unknown'){
@@ -1411,6 +1455,7 @@ function checkPrivacy(next:Session,preselection?:'teen'|'adult'){
 
 client.auth.onAuthStateChange((event,next)=>{
  if(!next){
+  forgetWorkspaces()
   if(privacyOwner){++privacyVisit;privacyOwner=null;clearAccountEntryViews()}
   applySession(event,null);return
  }
@@ -1422,18 +1467,29 @@ client.auth.onAuthStateChange((event,next)=>{
    if(session!==next)return
    const state=await readFamily(next).catch(()=>null)
    if(session!==next)return
-   if(state?.band==='adult')updateSchoolShortcut(next.user.id,state)
+   if(state?.band==='adult')refreshWorkspaces(next.user.id,state)
    else enterPrivacyCheck(next)
   },0)
   return
  }
  const preselection=emailAuth?.ageFor(next.user.email)
  const same=privacyOwner?.user.id===next.user.id
- if(same&&event==='TOKEN_REFRESHED'){privacyOwner=next;return}
+ if(same&&event==='TOKEN_REFRESHED'){
+  privacyOwner=next
+  if(workspaceState(next.user.id).band==='teen')setTimeout(async()=>{
+   if(privacyOwner!==next)return
+   const state=await readFamily(next).catch(()=>null)
+   if(privacyOwner!==next)return
+   if(state?.band==='teen')refreshWorkspaces(next.user.id,state)
+   else enterPrivacyCheck(next)
+  },0)
+  return
+ }
  enterPrivacyCheck(next,preselection)
 })
 
 function enterPrivacyCheck(next:Session,preselection?:'teen'|'adult'){
+ forgetWorkspaces()
  if(session){session=null;openingOwner=null;setNativeSession(null);guestExploreResume=undefined}
  privacyOwner=next
  authReady=false;incoming.hidden=true
@@ -1445,6 +1501,11 @@ function enterPrivacyCheck(next:Session,preselection?:'teen'|'adult'){
  setTimeout(()=>{if(turn===privacyVisit&&privacyOwner?.user.id===next.user.id)checkPrivacy(privacyOwner,preselection)},0)
 }
 
+function openPreferredSpace(owner:string){
+ const {prefs}=workspaceState(owner)
+ const trigger=brand?.parentElement??app
+ if(prefs.start&&!appLinks.peek()&&!document.querySelector('dialog[open]'))enterSpace(owner,trigger,prefs.start)
+}
 function applySession(_event:string,next:Session|null){
   const ownerChanged=next?.user.id!==session?.user.id
   if(ownerChanged){
@@ -1478,6 +1539,7 @@ function applySession(_event:string,next:Session|null){
           openingOwner=owner
           if(appLinks.peek()||destination==='lab')await lab()
           else{app.dataset.state='ready';if(destination==='teams')openTeamRoom();else if(destination==='explore')openExplore();else showHub(destination)}
+          if(session?.user.id===owner&&!resume)openPreferredSpace(owner)
         }else await lab()
       }else login()
       if(next?.user.id===session?.user.id){setNativeSession(session);authReady=true;if(session&&(resume||resumeLink))resumeAppLink();coachHandoff.resume();activityHandoff.resume()}

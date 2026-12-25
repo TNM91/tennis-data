@@ -1,6 +1,9 @@
 import {answers,events,notices,schoolBoard,type SchoolAction,type SchoolBoard,type SchoolPost} from '../../lib/school-dashboard'
 import {html} from './html'
 import {nativeActionIcon} from './native-action-icons'
+import websiteUi from '../generated/website-ui.json'
+import {decorateSchool} from './school-crest'
+import type {WorkspaceChoices} from './workspaces'
 import {practiceHtml,practicePermission,bindPractice} from './school-practice'
 import {matchHtml,matchPermission,recentMatches,bindMatch} from './school-match'
 import {bindPlanner} from './school-lineup'
@@ -11,8 +14,18 @@ import {seasonHtml,seasonLink,bindSeason} from './school-season'
 import {weeklyHtml,bindWeek} from './school-week'
 import type {SessionPlan} from '../../lib/school-practice'
 
-type Page='schedule'|'updates'|'access'
-const labels={schedule:'Schedule',updates:'Updates',access:'Access'}
+type Page='schedule'|'updates'|'access'|'fixtures'
+function schoolDock(b:SchoolBoard,page:Page,badge:string){
+ const tab=(id:string,label:string,icon:string)=>`<button type="button" class="secondary" data-page="${id}" ${id==='fixtures'?'aria-label="Match Day schedule"':''} ${page===id?'aria-current="page"':''}>
+  <span aria-hidden="true">${icon}</span><span>${label}</span>${id==='updates'?badge:''}</button>`
+ const icons=websiteUi.icons
+ return `<nav class="ws-dock" aria-label="School dashboard">
+  ${tab('schedule','Schedule',icons.calendar)}
+  ${b.role==='staff'&&b.matches.enabled?tab('roster','Roster',nativeActionIcon('members')):b.coaching.enabled||b.matches.enabled?tab('season','Season',icons.progress):''}
+  ${tab('updates','Updates',icons.inbox)}
+  ${b.matches.enabled?tab('fixtures','Match Day',icons.compete):''}
+  ${tab('access','Access',nativeActionIcon('settings'))}</nav>`
+}
 const titles={...events,...notices}
 const stamp=(s:string,zone=true)=>html(new Date(s).toLocaleString(undefined,{
  weekday:'short',month:'short',day:'numeric',hour:'numeric',minute:'2-digit',...(zone?{timeZoneName:'short'}:{})
@@ -83,6 +96,7 @@ function composer(b:SchoolBoard,page:Page){
 export function openSchoolDashboard(
  dialog:HTMLDialogElement,scope:string,role:SchoolBoard['role'],athlete:string,
  read:(action:SchoolAction)=>Promise<unknown>,valid:()=>boolean,back:()=>void,close:()=>void,
+ switcher:(button:HTMLElement)=>void,prefs:()=>WorkspaceChoices,focusPost?:string,
 ){
  let page:Page='schedule',serial=0,active=true,expiry:ReturnType<typeof setTimeout>|undefined
  let selected:string|undefined
@@ -96,7 +110,7 @@ export function openSchoolDashboard(
   if(!selected&&!match)season=season==='week'?'season':undefined
   selected=match=preview=rollHandle=undefined
   followUntil=0
-  page='schedule'
+  if(page!=='fixtures')page='schedule'
   void load()
  }
  const accessPage=()=>{
@@ -107,15 +121,19 @@ export function openSchoolDashboard(
   void load()
  }
  const live=()=>active&&valid()&&document.visibilityState!=='hidden'
- const controls=`<div class="school-toolbar">${button(nativeActionIcon('back')+'Family links','data-links')}${button('Done','data-close')}</div>`
+ const controls=`<div class="school-toolbar">${button(nativeActionIcon('back')+'Family links','data-links')}
+  ${button('Switch'+nativeActionIcon('down'),'data-ws-switch aria-label="Switch workspace" aria-haspopup="dialog"')}
+  ${button('Done','data-close')}</div>`
  const bind=()=>{
   const previous=dialog.querySelector<HTMLButtonElement>('[data-links]')!
   if(squadsOpen)previous.innerHTML=nativeActionIcon('back')+(match?'Match Day':'Schedule')
   else if(selected||match||season){
    const destination=selected||match?season:season==='week'?'season':undefined
-   previous.innerHTML=nativeActionIcon('back')+(destination==='week'?'Weekly report':destination?'Season hub':'Schedule')
+   previous.innerHTML=nativeActionIcon('back')+(destination==='week'?'Weekly report':destination?'Season hub':page==='fixtures'?'Match Day':'Schedule')
   }
   previous.onclick=goBack
+  const picker=dialog.querySelector<HTMLButtonElement>('[data-ws-switch]')!
+  picker.onclick=()=>switcher(picker)
   const squads=dialog.querySelector<HTMLButtonElement>('[data-manage-squads]')
   if(squads)squads.onclick=()=>{squadsOpen=true;void load()}
   dialog.querySelector<HTMLButtonElement>('[data-close]')!.onclick=close
@@ -123,7 +141,8 @@ export function openSchoolDashboard(
   if(refresh)refresh.onclick=()=>void load()
  }
  function display(b:SchoolBoard,message:string,action:SchoolAction,passive=false){
-  const focusId='post' in action?action.post:undefined,recorded=action.intent==='record'
+  const focusId='post' in action?action.post:focusPost,recorded=action.intent==='record'
+  focusPost=undefined
   const detail=b.coaching.detail
   if(squadsOpen){
    if(!b.roster||b.role!=='staff'||b.matches.detail)throw Error()
@@ -224,23 +243,26 @@ export function openSchoolDashboard(
    }else dialog.querySelector('h1')!.focus({preventScroll:true})
    return
   }
-  const schedule=b.posts.filter(p=>p.starts),news=b.posts.filter(p=>!p.starts)
+  if(page==='fixtures'&&!b.matches.enabled)page='schedule'
+  const fixtures=page==='fixtures'
+  const schedule=b.posts.filter(p=>p.starts&&(!fixtures||p.topic==='match')),news=b.posts.filter(p=>!p.starts)
   const next=schedule.find(p=>!p.cancelled)
   const unread=(b.role==='guardian'?news.filter(p=>!p.seen).length:0)+b.courtNotices.filter(n=>!n.confirmed).length
-  const newLabel=unread?`<span class="school-count">${unread}</span>`:''
+  const newLabel=unread?`<span class="school-count" ${prefs().quiet.includes(scope)?'hidden':''}>${unread}</span>`:''
   const roleLabel={staff:'School staff',guardian:'Guardian',athlete:'Athlete'}[b.role]
-  const empty=page==='schedule'?'No upcoming events':'No team updates'
+  const empty=fixtures?'No upcoming matches':page==='schedule'?'No upcoming events':'No team updates'
   const recent=page==='schedule'&&b.coaching.recent.length?`<details class="school-compose school-recent"><summary>Recent practices · ${b.coaching.recent.length}</summary>
     ${b.coaching.recent.map(r=>button(stamp(r.starts,false),`data-practice="${r.post}"`)).join('')}</details>`:''
-  const content=page==='access'?accessPanel(b):composer(b,page)+(page==='schedule'?recentMatches(b.matches):'')+recent+
-   (page==='schedule'?schedule.length?schedule.map(p=>scheduleCard(b,p,p===next)).join(''):'':
+  const content=page==='access'?accessPanel(b):(fixtures?'<h2>Match Day</h2>':composer(b,page))+(page==='schedule'||fixtures?recentMatches(b.matches):'')+recent+
+   (page==='schedule'||fixtures?schedule.length?schedule.map(p=>scheduleCard(b,p,p===next)).join(''):'':
      news.map(p=>noticeCard(b,p)).join(''))+
-   ((page==='schedule'?schedule:news).length?'':`<section><h2>${empty}</h2><p>${page==='schedule'?'Practices, matches and team meetings will appear here.':'Check back here for the latest from school staff.'}</p></section>`)
+   ((page==='updates'?news:schedule).length?'':`<section><h2>${empty}</h2><p>${fixtures?'Team matches will appear here when scheduled.':page==='schedule'?'Practices, matches and team meetings will appear here.':'Check back here for the latest from school staff.'}</p></section>`)
   dialog.innerHTML=`<div class="family-home school-board">${controls}
    <header class="school-mast"><small>${roleLabel}</small><h1 tabindex="-1">${html(b.school)}</h1>
-    ${athlete?`<p>Athlete · ${html(athlete)}</p>`:`<p>${b.students} athletes · ${b.guardians} guardians</p>`}
+    ${b.role==='athlete'?'<p>Your team schedule &amp; updates</p>':athlete?`<p>Athlete · ${html(athlete)}</p>`:`<p>${b.students} athletes · ${b.guardians} guardians</p>`}
    </header>
-   <nav aria-label="School dashboard">${(Object.keys(labels) as Page[]).map(k=>button(labels[k]+(k==='updates'?newLabel:''),`data-page="${k}" aria-pressed="${page===k}"`)).join('')}</nav>
+   ${schoolDock(b,page,newLabel)}
+   ${focusId&&!b.posts.some(p=>p.id===focusId)?'<p role="status">This event is no longer on your schedule.</p>':''}
    ${message?`<p class="school-confirmed" role="status">${html(message)}</p>`:''}
    ${page==='access'?'':courtAlerts(b)}
    ${page==='schedule'?seasonLink(b):''}
@@ -250,9 +272,12 @@ export function openSchoolDashboard(
    ${page==='updates'?'<p>Latest 20 updates from the past 14 days. Shared with all linked families.</p>':''}
    ${button('Refresh','data-school-refresh')}</div>`
   bind()
+  decorateSchool(dialog,prefs().crests?.[scope])
   const hub=dialog.querySelector<HTMLButtonElement>('[data-season]')
   if(hub)hub.onclick=()=>{season='season';void load()}
   dialog.querySelectorAll<HTMLButtonElement>('[data-page]').forEach(tab=>tab.onclick=()=>{
+   if(tab.dataset.page==='roster'){squadsOpen=true;void load();return}
+   if(tab.dataset.page==='season'){season='season';void load();return}
    page=tab.dataset.page as Page
    void load()
   })
@@ -311,7 +336,7 @@ export function openSchoolDashboard(
   dialog.scrollTop=0
   const target=focusId?dialog.querySelector<HTMLElement>(`[data-post="${focusId}"]`):null
   ;(target??dialog.querySelector<HTMLElement>('h1'))?.focus({preventScroll:true})
-  if(target)target.scrollIntoView({block:'nearest'})
+  if(target)target.scrollIntoView({block:'center'})
  }
  function clear(){
   clearTimeout(timer)

@@ -1,4 +1,5 @@
 import '../fixtures/mobile-coach-unread-cases'
+import {registerSchoolWorkspaceCases} from '../fixtures/mobile-school-workspace-cases'
 import {evaluatePerformance} from '../../lib/tiq-performance'
 import {tiqAccountServer,tiqAnswers,tiqPlayer,type TiqFixtureRequest} from '../fixtures/tiq-account-server'
 import {registerLeagueScoreQueueCases} from '../fixtures/mobile-league-score-queue-cases'
@@ -89,6 +90,7 @@ async function useFirstPartyNavigation(page:Page) {
  await page.route(origin+'/app.js',route=>route.fulfill({contentType:'text/javascript',body:previewScript}))
 }
 registerInvitationRecoveryCases(useFirstPartyNavigation)
+registerSchoolWorkspaceCases(useFirstPartyNavigation,origin)
 registerNotificationStatusCases(useFirstPartyNavigation)
 registerMatchUpdateReturnCases(useFirstPartyNavigation)
 registerMatchResumeCases(useFirstPartyNavigation)
