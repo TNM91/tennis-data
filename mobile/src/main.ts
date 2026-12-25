@@ -647,7 +647,8 @@ function launchUpdates(trigger:HTMLElement){
   if(link.kind==='coach-invite')return openCoachConnection(client,owner,active,button,undefined,link.href)
   if(link.kind==='team-invite')return openTeamInvite(client,owner,active,scope=>{leave();guardNavigation(()=>{if(current())openTeamRoom(scope)})},()=>{},link.href)
   if(link.kind==='player-invite'||link.kind==='player-chat')return openPlayerChats(client,owner,active,()=>button.focus(),
-   link.kind==='player-invite'?{token:link.token,closeToSource:true}:{room:link.id,hit:link.hit,exhibition:link.exhibition,closeToSource:!!(link.hit||link.exhibition)})
+   link.kind==='player-invite'?{token:link.token,closeToSource:true}:{room:link.id,hit:link.hit,exhibition:link.exhibition,
+     practice:link.practice,closeToSource:!!(link.hit||link.exhibition||link.practice)})
   if(link.kind==='league')return openCompetitions(client,owner,active,'discover',()=>{leave();guardNavigation(()=>{if(current())openTeamRoom()})},undefined,button,link.id)
   if(link.kind==='tournament')return openTournaments(client,owner,active,()=>{},undefined,button,'Back to updates',link.id)
   if(link.kind==='schedule-confirmation')return openScheduleAcknowledgement(client,owner,link.source,link.resource,active,o=>CapacitorHttp.request(o),button)

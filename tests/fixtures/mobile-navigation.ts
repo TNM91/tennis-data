@@ -555,7 +555,7 @@ window.fetch=async(input,init)=>{
   const contact={id:state.player,name:'Jamie'}
   const contacts=state.emptyContacts?[]:[contact,...(state.savedNewContact?[state.newContact]:[]),...(state.inviteGroup?[state.thirdContact]:[])]
   if(init?.method==='POST'){
-   const body=JSON.parse(String(init.body)) as {action:string;token?:string;id?:string;text?:string;members?:string[];target?:string;startsAt?:string;court?:string;capacity?:number;response?:'in'|'out';request?:string}
+   const body=JSON.parse(String(init.body)) as {action:string;token?:string;id?:string;text?:string;members?:string[];target?:string;startsAt?:string;court?:string;capacity?:number;response?:'in'|'out';request?:string;revision?:string;ticket?:string}
    // Only synthetic invitation tokens are recorded by this browser fixture.
    if((body.action==='preview'||body.action==='join')&&body.token)state.inviteCalls.push({action:body.action,token:body.token})
    if(body.action==='report'||body.action==='report_block'){
@@ -685,6 +685,21 @@ window.fetch=async(input,init)=>{
    }
    if(body.action==='practice_edit'&&state.practice&&body.request&&body.startsAt&&body.court&&body.capacity){
     state.practice={...state.practice,revision:body.request,startsAt:body.startsAt,court:body.court,capacity:body.capacity}
+   }
+   if(['practice_wait','practice_leave_queue','practice_claim'].includes(body.action)){
+    const event=state.practice,q=event?.queue
+    if(!q||!event||event.id!==body.id||event.revision!==body.revision)return Response.json({ok:false},{status:409})
+    if(body.action==='practice_wait'){
+     q.mine={ticket:crypto.randomUUID(),position:++q.waiting,until:null}
+    }else{
+     if(!q.mine||q.mine.ticket!==body.ticket)return Response.json({ok:false},{status:409})
+     if(body.action==='practice_claim'){
+      event.mine='in';event.inCount++;event.players.push({id:owner,name:'Avery'})
+     }
+     if(q.mine.until)q.held--
+     q.waiting--;q.mine=null
+    }
+    return Response.json(base)
    }
    if(body.action==='practice_reply'&&state.practice&&body.response){
     const going=body.response==='in'

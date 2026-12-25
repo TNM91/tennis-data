@@ -73,7 +73,7 @@ export function playerChatsForAccount(client: SupabaseClient,owner: string,activ
 
 export function openPlayerChats(
   client: SupabaseClient,owner: string,current: () => boolean,onClose: () => void,
-  initial: { token?: string; room?: string; hit?: string; exhibition?:string; rematch?: string; browser?: boolean; className?: string; compose?: boolean;
+  initial: { token?: string; room?: string; hit?: string; exhibition?:string; practice?:string; rematch?: string; browser?: boolean; className?: string; compose?: boolean;
     preferences?: ReturnType<typeof chatInboxOrder>; closeToSource?: boolean; partnerId?:string;connection?:ConnectionIntent } = {},
 ) {
   const dialog = document.createElement('dialog')
@@ -114,6 +114,8 @@ export function openPlayerChats(
   let focusConnectionMessage=false
   let focusInvite = false
   let focusExhibition = false
+  let focusPractice = false
+  let practiceDeadline:ReturnType<typeof setTimeout>|undefined
   let directions: ReturnType<typeof openCourtDirections> | undefined
   let contactTimer: ReturnType<typeof setTimeout> | undefined
   let contactWatchUntil = 0,contactRequest = 0,lastContactCheck = -Infinity,contactForeground = true
@@ -146,6 +148,7 @@ export function openPlayerChats(
     listeners.abort()
     void resumeHandle?.remove()
     clearTimeout(contactTimer)
+    clearTimeout(practiceDeadline)
     iconEditor?.dispose()
     personalInvite?.dispose()
     management?.dispose();visibilityMenu?.dispose()
@@ -507,6 +510,9 @@ export function openPlayerChats(
             hitDraft=null
             await loadRoom(room.id).catch(()=>undefined)
           }
+          if(error.status===409 && input.action.startsWith('practice_') && input.action!=='practice_edit' && room){
+            await loadRoom(room.id).catch(()=>undefined)
+          }
           if (error.status===409 && input.action==='practice_edit' && room) {
             const attempted = practiceDraft
             await loadRoom(room.id).catch(()=>undefined)
@@ -629,6 +635,9 @@ export function openPlayerChats(
       if (input.action === 'practice_edit') { practiceDraft=null; notice='Practice updated.' }
       if (input.action === 'practice_reply') notice=input.response==='in'?'You’re on the practice list.':'Your reply is saved.'
       if (input.action === 'practice_cancel') notice='Practice cancelled.'
+      if (input.action === 'practice_wait') notice='You’re on the waitlist.'
+      if (input.action === 'practice_leave_queue') notice='You’ve left the waitlist.'
+      if (input.action === 'practice_claim') notice='Spot claimed. You’re on the list.'
       if (input.action.startsWith('poll_')) {
         practiceDraft=null
         ballot=undefined
@@ -1219,6 +1228,36 @@ export function openPlayerChats(
     click('[data-practice-cancel]',()=>{
       if (room?.practice && confirm('Cancel this practice for everyone?')) void act({action:'practice_cancel',room:room.id,id:room.practice.id})
     })
+    clearTimeout(practiceDeadline)
+    const deadline=room?.practice?.queue?.mine?.until
+    const offer=dialog.querySelector<HTMLElement>('[data-practice-offer]')
+    if(deadline&&offer){
+      // Expire the visible offer locally, even if live updates are paused while composing.
+      const expire=()=>{
+        const title=offer.querySelector('strong'),message=offer.querySelector('p')
+        if(title)title.textContent='This hold ended'
+        if(message)message.textContent='Refresh to see if another spot is open.'
+        offer.removeAttribute('data-practice-offer')
+        const claim=dialog.querySelector<HTMLButtonElement>('[data-practice-queue="claim"]')
+        if(claim){claim.dataset.practiceQueue='refresh';claim.textContent='Refresh practice'}
+        dialog.querySelector('[data-practice-queue="leave"]')?.remove()
+      }
+      const remaining=Date.parse(deadline)-Date.now()
+      if(remaining<=0)expire()
+      else practiceDeadline=setTimeout(expire,remaining)
+    }
+    click('[data-practice-queue]',button=>{
+      const practice=room?.practice
+      if(!room?.group||!practice?.revision||!practice.queue)return
+      const target={room:room.id,id:practice.id,revision:practice.revision}
+      const mine=practice.queue.mine,op=button.dataset.practiceQueue
+      if(op==='refresh'||(mine?.until&&Date.parse(mine.until)<=Date.now()))return void refreshRoom(room.id)
+      if(op==='wait'&&!mine)void act({action:'practice_wait',...target})
+      if(op==='claim'&&mine?.until)void act({action:'practice_claim',...target,ticket:mine.ticket})
+      if(op==='leave'&&mine&&(!mine.until||confirm('Pass this spot to the next player and leave the waitlist?'))){
+        void act({action:'practice_leave_queue',...target,ticket:mine.ticket})
+      }
+    })
     click('[data-practice-rsvp]',button=>{
       const response=button.dataset.practiceRsvp
       if (room?.practice && (response==='in'||response==='out')) void act({action:'practice_reply',room:room.id,id:room.practice.id,response})
@@ -1441,6 +1480,11 @@ export function openPlayerChats(
       const heading=dialog.querySelector<HTMLElement>('[data-invite-ready]')
       heading?.focus({preventScroll:true})
       heading?.closest('section')?.scrollIntoView({block:'nearest'})
+    } else if (focusPractice && !busy) {
+      focusPractice=false
+      const heading=dialog.querySelector<HTMLElement>('#group-practice-title')
+      heading?.focus({preventScroll:true})
+      heading?.closest('section')?.scrollIntoView({block:'start'})
     } else if (focusExhibition && !busy) {
       focusExhibition=false
       dialog.querySelector<HTMLElement>('#exhibition-heading')?.focus()
@@ -1476,6 +1520,10 @@ export function openPlayerChats(
     if (initial.hit) await loadHit(initial.room!,initial.hit)
     else {
       await loadRoom(initial.room!)
+      if (initial.practice) {
+        focusPractice=room?.practice?.id===initial.practice
+        if (!focusPractice) notice='This practice is no longer upcoming. Check the group for the latest plan.'
+      }
       if (initial.exhibition) {
         focusExhibition=!!room?.exhibitions?.some(g=>g.upcoming&&g.id===initial.exhibition)
         if (!focusExhibition) notice='That exhibition is no longer upcoming. Check this chat for the latest plan.'

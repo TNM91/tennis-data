@@ -6664,6 +6664,26 @@ body.native-chat-conversation .chat-room-options-panel {
 .player-chat-room-sheet .poll-builder [data-poll-count] { color:var(--premium-ice);font-weight:600; }
 .player-chat-room-sheet .poll-builder details { margin:0;border-block:1px solid #719dc338; }
 .player-chat-room-sheet .poll-builder [data-poll-custom] { margin-block:10px; }
+.player-chat-room-sheet section.practice-signup { display:grid;grid-template-columns:minmax(0,1fr);gap:12px; }
+.player-chat-room-sheet .practice-signup :is(.chat-plan-heading,.chat-plan-attendance,details,p.chat-safety-help,.player-chat-actions) { margin:0; }
+.player-chat-room-sheet .practice-signup .chat-plan-attendance { padding-block-start:12px; }
+.player-chat-room-sheet .practice-signup .chat-plan-attendance+details { margin-block:-8px; }
+.player-chat-room-sheet .chat-plan-card .practice-waitlist {
+  display:grid;gap:4px;min-inline-size:0;overflow-wrap:anywhere;
+  padding:13px 16px;border-radius:16px;border:1px solid #83cfff42;
+  background:linear-gradient(115deg,#21477977,#0b213b55);
+}
+.player-chat-room-sheet .chat-plan-card .practice-waitlist strong {
+  color:var(--premium-ice);font-size:1rem;line-height:1.35;letter-spacing:-.015em;
+}
+.player-chat-room-sheet .chat-plan-card .practice-waitlist[data-practice-offer] {
+  border-color:#bbec585e;background:linear-gradient(115deg,#153d4c,#102643);
+}
+.player-chat-room-sheet .chat-plan-card [data-practice-offer] strong { color:var(--premium-lime); }
+.player-chat-room-sheet .chat-plan-card .practice-waitlist p,
+.player-chat-room-sheet .chat-plan-card .practice-queue-count {
+  margin:0;font-size:.84rem;line-height:1.45;color:var(--premium-copy);font-variant-numeric:tabular-nums;
+}
 .player-chat-room-sheet .practice-poll { display:grid;grid-template-columns:minmax(0,1fr);gap:14px; }
 .player-chat-room-sheet .practice-poll .chat-plan-heading { margin:0; }
 .player-chat-room-sheet .practice-poll .poll-meta { display:grid;gap:3px;line-height:1.4;overflow-wrap:anywhere; }
@@ -6713,6 +6733,7 @@ body.native-chat-conversation .chat-room-options-panel {
  .player-chat-room-sheet .chat-plan-card .group-practice-fields,.player-chat-room-sheet .chat-plan-card .player-chat-actions { grid-template-columns:minmax(0,1fr); }
 }
 @container chat-plan (min-width:17.5rem) {
+ .player-chat-room-sheet .practice-signup .player-chat-actions:has([data-practice-queue="claim"]) { grid-template-columns:repeat(2,minmax(0,1fr)); }
  .player-chat-room-sheet .chat-plan-card [data-chat-hit-form] .group-practice-fields { grid-template-columns:minmax(0,1.12fr) minmax(0,1fr); }
  .player-chat-room-sheet .chat-plan-card [data-chat-hit-form] input { padding-inline:8px; }
 }

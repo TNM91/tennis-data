@@ -28,6 +28,27 @@ beforeEach(()=>{
 })
 afterEach(()=>{vi.unstubAllEnvs()})
 
+it('limits practice holds to the signed-in player, current revision and exact waitlist ticket',async()=>{
+ const id=crypto.randomUUID(),revision=crypto.randomUUID(),ticket=crypto.randomUUID()
+ const target={room:inviteId,id,revision}
+ for(const bad of [{action:'practice_claim'},{action:'practice_leave_queue',ticket:'bad'},
+   {action:'practice_wait',owner},{action:'practice_wait',revision:null},{action:'practice_wait',ticket}]){
+   expect((await write({...target,...bad})).status).toBe(400)
+ }
+ expect(rpc).not.toHaveBeenCalled()
+ for(const action of ['practice_wait','practice_claim','practice_leave_queue']){
+  respond({code:'ok'})
+  expect((await write({...target,action,...(action==='practice_wait'?{}:{ticket})})).status).toBe(200)
+  expect(rpc).toHaveBeenLastCalledWith('native_group_practice_waitlist',{
+   p_owner:owner,p_room:inviteId,p_id:id,p_revision:revision,p_ticket:action==='practice_wait'?null:ticket,p_action:action,
+  })
+ }
+ for(const code of ['forbidden','stale','full','open']){
+   respond({code})
+   expect((await write({...target,action:'practice_claim',ticket})).status).toBe(code==='forbidden'?403:409)
+ }
+})
+
 it('routes practice polls to a verified group member without accepting names, private calendars or unlisted courts',async()=>{
  const id=crypto.randomUUID(),starts=['2030-01-01T22:00:00.000Z','2030-01-02T00:00:00.000Z']
  const proposal={action:'poll_create',room:inviteId,id,clubId:'vetta-west',capacity:4,starts}

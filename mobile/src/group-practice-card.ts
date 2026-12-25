@@ -52,19 +52,32 @@ export function groupPracticeCard(practice:GroupPractice|null,manage:boolean,dra
   if (!practice) return manage ? '<button type="button" class="secondary" data-practice-start>Schedule practice</button>' : ''
   const starts = new Intl.DateTimeFormat(undefined,{weekday:'short',month:'short',day:'numeric',hour:'numeric',minute:'2-digit',timeZoneName:'short'})
     .format(new Date(practice.startsAt))
-  const full = practice.inCount>=practice.capacity
-  const response = practice.mine==='in'?'You’re on the list.':practice.mine==='out'?'You declined.':full?'All spots are taken.':''
+  const queue=native&&practice.revision?practice.queue:undefined
+  const spot=queue?.mine
+  const full = practice.inCount+(queue?.held??0)>=practice.capacity
+  const response = spot?'':practice.mine==='in'?'You’re on the list.':practice.mine==='out'?'You declined.':full&&!queue?'All spots are taken.':''
+  const canWait=queue&&full&&practice.mine!=='in'&&!spot
+  const expires=spot?.until?new Intl.DateTimeFormat(undefined,{hour:'numeric',minute:'2-digit',timeZoneName:'short'}).format(new Date(spot.until)):null
+  const waitlist=spot||canWait?`<div class="practice-waitlist" role="status" ${expires?'data-practice-offer':''}>
+    <strong>${expires?'Spot held for you':spot?'You’re #'+spot.position+' on the waitlist':queue?.held?'Open spots are reserved':'Practice is full'}</strong>
+    <p>${expires?'Claim by '+html(expires)+'.':spot?'Check here for your offer. You’ll have up to 30 minutes to claim.':
+      (queue?.waiting?queue.waiting+' waiting. ':'')+'Join for a private offer when a spot opens.'}</p>
+  </div>`:queue?.waiting?`<p class="practice-queue-count">${queue.waiting} on the waitlist${queue.held?' · '+queue.held+' held':''}</p>`:''
   const players = practice.players.map(player=>`<li>${html(player.name)}</li>`).join('')
-  return `<section class="group-practice-card${native?' chat-plan-card':''}" aria-labelledby="group-practice-title">
+  return `<section class="group-practice-card${native?' chat-plan-card':''}${queue?' practice-signup':''}" aria-labelledby="group-practice-title">
     ${native?planHeading('Upcoming practice','group-practice-title','calendar')+planFacts(practice.startsAt,starts,practice.court):`<h3 id="group-practice-title">Upcoming practice</h3><p><time datetime="${html(practice.startsAt)}">${html(starts)}</time></p>
     <p>${html(practice.court)}</p>
     `}
     ${native?`<div class="chat-plan-attendance"><strong>${practice.inCount} of ${practice.capacity} spots filled</strong>${response?`<span class="chat-plan-status" data-plan-state="${practice.mine??'full'}">${response}</span>`:''}</div>`:`<p><strong>${practice.inCount} of ${practice.capacity} spots filled</strong>${response?' · '+response:''}</p>`}
     ${players?`<details><summary>Who’s in</summary><ul role="list">${players}</ul></details>`:''}
-    ${native&&practice.mine!=='in'&&!full?meetupAdvice:''}
+    ${waitlist}
+    ${native&&practice.mine!=='in'&&(!full||expires)?meetupAdvice:''}
     <div class="player-chat-actions">
-      ${practice.mine!=='in'&&!full?'<button type="button" data-practice-rsvp="in">Join practice</button>':''}
-      ${practice.mine!=='out'?'<button type="button" class="secondary" data-practice-rsvp="out">Can’t make it</button>':''}
+      ${expires?'<button type="button" data-practice-queue="claim">Claim spot</button>':''}
+      ${spot?`<button type="button" class="secondary" data-practice-queue="leave">${expires?'Pass spot':'Leave waitlist'}</button>`:''}
+      ${canWait?'<button type="button" data-practice-queue="wait">Join waitlist</button>':''}
+      ${!spot&&practice.mine!=='in'&&!full?'<button type="button" data-practice-rsvp="in">Join practice</button>':''}
+      ${!spot&&practice.mine!=='out'?'<button type="button" class="secondary" data-practice-rsvp="out">Can’t make it</button>':''}
     </div>
     ${manage?`<div class="player-chat-actions${native?' chat-plan-admin':''}">${practice.revision?'<button type="button" class="secondary" data-practice-edit>Edit practice</button>':''}
       <button type="button" class="secondary" data-practice-cancel>Cancel practice</button></div>`:''}

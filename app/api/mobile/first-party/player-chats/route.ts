@@ -192,6 +192,18 @@ export async function POST(request: Request) {
       if(data?.code==='stale')return failure('That poll or time is no longer available. Check the latest practice.',409)
       throw Error()
     }
+    if(input.action==='practice_wait'||input.action==='practice_claim'||input.action==='practice_leave_queue'){
+      const {data,error}=await service().rpc('native_group_practice_waitlist',{
+        p_owner:owner,p_room:input.room,p_id:input.id,p_action:input.action,p_revision:input.revision,
+        p_ticket:input.action==='practice_wait'?null:input.ticket,
+      }).retry(false)
+      if(error)throw Error()
+      if(data?.code==='ok')return json({ok:true,owner})
+      if(data?.code==='forbidden')return failure(errors.forbidden[1],403)
+      if(data?.code==='open')return failure('A spot just opened. You can join practice now.',409)
+      if(data?.code==='stale'||data?.code==='full')return failure('Availability changed. Check the latest practice.',409)
+      throw Error()
+    }
     if (input.action === 'practice_edit') {
       const {data,error} = await service().rpc('native_edit_group_practice',{
         p_owner:owner,p_room:input.room,p_id:input.id,p_revision:input.revision,p_request:input.request,

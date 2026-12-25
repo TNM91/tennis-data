@@ -6,6 +6,7 @@ import {readAppLink,type AppLink} from './app-links'
 import {getMyTournamentEntries} from './tournament-entry-data'
 import {firstPartyBuild} from './build-scope'
 import {exhibitionHeader} from '../../lib/chat-exhibition'
+import {groupPracticeAlertsHeader} from '../../lib/group-practice-contract'
 import {readPracticeReminderDestination} from '../../lib/native-practice-reminder-contract'
 import {matchReminderScope} from '../../lib/native-team-match-reminder-contract'
 import {readCourtCheckInLink,type CourtCheckInTarget} from '../../lib/native-team-court-check-in'
@@ -35,7 +36,7 @@ export async function updateOwner(client:SupabaseClient,owner:string,current:()=
 async function firstPartyUpdatesRequest(client:SupabaseClient,owner:string,current:()=>boolean,token:string,params:Record<string,string>,ids?:readonly string[]){
   const url=new URL('https://www.tenaceiq.com/api/mobile/first-party/updates')
   url.search=new URLSearchParams(params).toString()
-  const options={url:url.href,headers:{Authorization:'Bearer '+token,'Cache-Control':'no-store',[coachActivityHeader]:coachActivityVersion,[exhibitionHeader]:'1'},responseType:'json' as const,
+  const options={url:url.href,headers:{Authorization:'Bearer '+token,'Cache-Control':'no-store',[coachActivityHeader]:coachActivityVersion,[exhibitionHeader]:'1',[groupPracticeAlertsHeader]:'1'},responseType:'json' as const,
     disableRedirects:true,connectTimeout:12000,readTimeout:12000,webFetchExtra:{cache:'no-store' as const}}
   const response=ids?await CapacitorHttp.post({...options,headers:{...options.headers,'Content-Type':'application/json'},data:{ids}}):await CapacitorHttp.get(options)
   await updateOwner(client,owner,current)
@@ -150,6 +151,11 @@ export function updateAction(row:InternalNotification):UpdateAction|null{
       const practice=readPracticeReminderDestination(u,row.scheduleEventId,row.conversationId)
       if(practice)return {kind:'practice-reminder',...practice,label:'Open practice RSVP'}
       if (row.scheduleEventId&&row.conversationId) {
+        if(firstPartyBuild&&updateId(row.conversationId)&&updateId(row.scheduleEventId)&&
+          href==='/chats?room='+row.conversationId+'&practice='+row.scheduleEventId){
+          return {kind:'link',link:{kind:'player-chat',id:row.conversationId,practice:row.scheduleEventId},
+            label:row.title==='Practice spot available'?'Review spot':'Open practice'}
+        }
         if(firstPartyBuild&&updateId(row.conversationId)&&updateId(row.scheduleEventId)&&
           href==='/chats?room='+row.conversationId+'&exhibition='+row.scheduleEventId){
           return {kind:'link',link:{kind:'player-chat',id:row.conversationId,exhibition:row.scheduleEventId},label:'Open match'}

@@ -3657,6 +3657,100 @@ test('Recent catches up on tab return and app resume while keeping the visible c
  expect(await page.evaluate(()=>Reflect.get(window,'inboxActivityFixture').playerReads)).toBe(3)
 })
 
+async function openWaitlistPractice(page:Page,offered:boolean){
+ await page.clock.setFixedTime(new Date('2026-11-18T23:50:00Z'))
+ await page.setViewportSize({width:390,height:844})
+ await page.goto(origin+'/?player-chat=1&group-practice=1')
+ await page.evaluate(held=>{
+  const f=Reflect.get(window,'playerChatFixture'),updates=Reflect.get(window,'firstPartyUpdatesFixture')
+  const id=crypto.randomUUID(),owner='11111111-1111-4111-8111-111111111111'
+  f.title='Evening doubles';f.group=true;f.practiceGuest=true
+  f.practice={id,revision:crypto.randomUUID(),startsAt:'2026-11-19T01:00:00Z',court:'Vetta West Racquet Sports',
+   capacity:4,inCount:held?3:4,players:['Taylor','Morgan','Sam'].map(name=>({name,id:crypto.randomUUID()})),mine:null,
+   queue:{waiting:1,held:held?1:0,mine:held?{ticket:crypto.randomUUID(),position:1,until:'2026-11-19T00:20:00Z'}:null}}
+  const alert={id:crypto.randomUUID(),recipient_profile_id:owner,notification_type:'schedule',
+   title:held?'Practice spot available':'Group practice coming up',body:'Evening doubles',
+   href:'/chats?room='+f.room+'&practice='+id,conversation_id:f.room,schedule_event_id:id,read_at:null,created_at:'2026-11-18T23:48:00Z'}
+  updates.matchReminders.push(alert,{...alert,id:crypto.randomUUID(),title:'Different room',conversation_id:crypto.randomUUID()})
+ },offered)
+ await page.locator('.native-updates-entry').click()
+ const updates=page.getByRole('dialog',{name:'Updates',exact:true})
+ const label=offered?'Review spot':'Open practice'
+ await expect(updates.locator('.updates-item').filter({hasText:'Different room'}).getByText(label)).toHaveCount(0)
+ const open=updates.getByRole('button',{name:label,exact:true})
+ await open.click()
+ const dialog=page.locator('dialog.player-chats-dialog')
+ await expect(dialog.getByRole('heading',{name:'Upcoming practice'})).toBeFocused()
+ return {open,dialog,button:(name:string)=>dialog.getByRole('button',{name,exact:true})}
+}
+
+test('group waitlist opens a private hold, claims it and handles an outdated alert',async({page},info)=>{
+ test.setTimeout(90000)
+ await useFirstPartyNavigation(page)
+ const {open,dialog,button}=await openWaitlistPractice(page,true)
+ await expect(dialog.getByText('Spot held for you')).toBeVisible()
+ await expect(dialog.getByText(/Claim by/)).toContainText(':20')
+ await expect(button('Join practice')).toHaveCount(0)
+ await dialog.locator('.chat-plan-card').evaluate(el=>el.scrollIntoView({block:'start'}))
+ await expect(button('Claim spot')).toBeInViewport({ratio:1})
+ await expect(button('Pass spot')).toBeInViewport({ratio:1})
+ await page.screenshot({path:info.outputPath('practice-offer.png'),scale:'css'})
+ await chatPlanPhoneLayout(page,info,'practice-hold',320)
+ await button('Claim spot').click()
+ await expect(dialog.getByText('4 of 4 spots filled')).toBeVisible()
+ await expect(dialog.getByText('You’re on the list.',{exact:true})).toBeVisible()
+ await expect(button('Claim spot')).toHaveCount(0)
+ expect(await page.evaluate(()=>Reflect.get(window,'playerChatFixture').outgoing.length)).toBe(0)
+ await button('Close').click()
+ await expect(open).toBeFocused()
+ await page.evaluate(()=>{Reflect.get(window,'playerChatFixture').practice=null})
+ await open.click()
+ await expect(dialog.getByRole('status')).toContainText('no longer upcoming')
+})
+
+test('group waitlist supports joining, leaving and passing a spot without posting to chat',async({page},info)=>{
+ test.setTimeout(90000)
+ await useFirstPartyNavigation(page)
+ const {dialog,button}=await openWaitlistPractice(page,false)
+ await button('Join waitlist').click()
+ await expect(dialog.getByText('You’re #2 on the waitlist')).toBeVisible()
+ await chatPlanPhoneLayout(page,info,'practice-waiting',320)
+ await button('Leave waitlist').click()
+ await button('Join waitlist').click()
+ await expect(dialog.getByText('You’re #2 on the waitlist')).toBeVisible()
+ await page.evaluate(()=>{
+  const practice=Reflect.get(window,'playerChatFixture').practice
+  practice.inCount=3;practice.queue.held=1;practice.queue.waiting=1
+  practice.queue.mine.position=1;practice.queue.mine.until='2026-11-19T00:20:00Z'
+ })
+ await button('Refresh').click()
+ page.once('dialog',message=>message.accept())
+ await button('Pass spot').click()
+ await expect(button('Join practice')).toBeVisible()
+ await expect(button('Pass spot')).toHaveCount(0)
+ expect(await page.evaluate(()=>Reflect.get(window,'playerChatFixture').outgoing.length)).toBe(0)
+})
+
+test('group waitlist refreshes an expired hold without claiming the spot',async({page})=>{
+ await useFirstPartyNavigation(page)
+ const {open,dialog,button}=await openWaitlistPractice(page,true)
+ await button('Close').click()
+ await page.clock.setFixedTime(new Date('2026-11-19T00:21:00Z'))
+ await open.click()
+ await expect(dialog.getByText('This hold ended')).toBeVisible()
+ await expect(button('Claim spot')).toHaveCount(0)
+ await expect(button('Pass spot')).toHaveCount(0)
+ // A draft pauses live refresh so the manual action can be exercised deterministically.
+ const message=dialog.getByRole('textbox',{name:'Message',exact:true})
+ await message.fill('Is anyone bringing balls?')
+ await page.evaluate(()=>{
+  Reflect.get(window,'playerChatFixture').practice.queue={waiting:0,held:0,mine:null}
+ })
+ await button('Refresh practice').click()
+ await expect(button('Join practice')).toBeVisible()
+ await expect(message).toHaveValue('Is anyone bringing balls?')
+})
+
 test('exhibition alerts open the right court, request a sub privately and handle a stale link',async({page},info)=>{
  await useFirstPartyNavigation(page)
  await page.clock.setFixedTime(new Date('2026-11-18T23:50:00Z'))

@@ -73,9 +73,12 @@ it('keeps badge counts and lists consistent with the chat and coaching links a c
       return calls.at(-1)!.url.searchParams.getAll('href')
     }
     const coach='not.like./coach?student=%',matches='not.like./chats?room=%&exhibition=%'
-    expect(await filters({})).toEqual([coach,matches])
-    expect(await filters({'x-tiq-coach-activity':'1'})).toEqual([matches])
-    expect(await filters({'X-TenAceIQ-Exhibitions':'1'})).toEqual([coach])
-    expect(await filters({'x-tiq-coach-activity':'1','X-TenAceIQ-Exhibitions':'1'})).toEqual([])
+    const practices='not.like./chats?room=%&practice=%'
+    expect(await filters({})).toEqual([coach,matches,practices])
+    expect(await filters({'x-tiq-coach-activity':'1'})).toEqual([matches,practices])
+    expect(await filters({'X-TenAceIQ-Exhibitions':'1'})).toEqual([coach,practices])
+    const previous={'x-tiq-coach-activity':'1','X-TenAceIQ-Exhibitions':'1'}
+    expect(await filters(previous)).toEqual([practices])
+    expect(await filters({...previous,'X-TenAceIQ-Group-Practice-Alerts':'1'})).toEqual([])
   }
 })
