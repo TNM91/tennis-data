@@ -1,11 +1,18 @@
 import {erasureConfiguration} from './account-erasure'
+import {requiresSocialAccess,socialAccess} from './native-social-access'
 import {createClient} from '@supabase/supabase-js'
 import {supabaseUrl,supabaseKey} from './supabase-public-config'
 export const accountResponse=(body:unknown,status=200,extra:Record<string,string>={})=>Response.json(body,{status,headers:{'Cache-Control':'private, no-store',...extra}})
 export function accountClient(key:string,token?:string){return createClient(supabaseUrl,key,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false},global:{fetch:(input,init)=>fetch(input,{...init,signal:init?.signal?AbortSignal.any([init.signal,AbortSignal.timeout(12000)]):AbortSignal.timeout(12000)}),...(token?{headers:{Authorization:'Bearer '+token}}:{})}})}
 export async function verifiedAccount(request:Request){
  const token=request.headers.get('authorization')?.match(/^Bearer ([^\s]+)$/i)?.[1];if(!token||token.length>8192)return null
- try{const client=accountClient(supabaseKey),{data,error}=await client.auth.getUser(token);return !error&&data.user?.email&&data.user.email_confirmed_at?{user:data.user,token,recent:recentAccountAuthentication(token,data.user.id)}:null}catch{return null}
+ try{
+  const client=accountClient(supabaseKey,token),{data,error}=await client.auth.getUser(token)
+  if(error||!data.user?.email||!data.user.email_confirmed_at)return null
+  const adultOnly=/^\/api\/mobile\/first-party\/tiq-(performance|progress)\/?$/.test(new URL(request.url).pathname)
+  if(requiresSocialAccess(request)&&!await socialAccess(client,adultOnly))return null
+  return {user:data.user,token,recent:recentAccountAuthentication(token,data.user.id)}
+ }catch{return null}
 }
 export async function readAccountJson(request:Request,limit=2048):Promise<Record<string,unknown>|null>{
  if(!request.headers.get('content-type')?.toLowerCase().startsWith('application/json')||Number(request.headers.get('content-length')||0)>limit)return null

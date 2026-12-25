@@ -1,3 +1,4 @@
+import {requiresSocialAccess,restrictedSocialResponse,socialAccess} from './native-social-access'
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import { buildProductAccessState } from './access-model-core'
 import { normalizeSubscriptionStatus } from './subscription-status'
@@ -61,6 +62,7 @@ export async function getCoachApiAuth(request: Request): Promise<CoachApiAuth> {
     }
   }
 
+  if(requiresSocialAccess(request)&&!await socialAccess(supabase))return {ok:false,response:restrictedSocialResponse()}
   let access: Awaited<ReturnType<typeof loadCoachAccess>>
   try {
     access = await loadCoachAccess(supabase, user.id)

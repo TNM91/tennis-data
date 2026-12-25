@@ -1,6 +1,7 @@
 import {createClient} from '@supabase/supabase-js'
+import {eligibleRecipients} from '@/lib/native-social-access'
 import {supabaseKey,supabaseUrl} from '@/lib/supabase'
-import {bindPushDevice} from '@/lib/mobile-push-device'
+import {bindPushDevice,parsePushDevice} from '@/lib/mobile-push-device'
 import {nativePushConfigured} from '@/lib/native-chat-push-server'
 export const runtime='nodejs'
 async function authenticate(request:Request){
@@ -25,6 +26,9 @@ export async function POST(request:Request){
  const key=process.env.SUPABASE_SERVICE_ROLE_KEY?.trim()
  if(!key)return Response.json({ok:false},{status:503})
  const service=createClient(supabaseUrl,key,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}})
+ const device=parsePushDevice(body)
+ if(!device)return Response.json({ok:false},{status:400})
+ if(device.enabled&&!(await eligibleRecipients(service,[userId]).catch(()=>new Set<string>())).has(userId))return Response.json({ok:false},{status:403})
  const result=await bindPushDevice(service,userId,body)
  return Response.json({ok:result.ok},{status:result.status,headers:{'Cache-Control':'private, no-store'}})
 }

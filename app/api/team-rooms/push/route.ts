@@ -1,3 +1,4 @@
+import {restrictedSocialResponse,socialAccess} from '@/lib/native-social-access'
 import { createClient } from '@supabase/supabase-js'
 import { supabaseKey, supabaseUrl } from '@/lib/supabase'
 
@@ -23,7 +24,7 @@ export async function POST(request: Request) {
     return Response.json({ ok: false, message: 'Invalid notification request.' }, { status: 400 })
   }
 
-  const endpoint = cleanText(body.endpoint)
+  const endpoint = cleanText(body?.endpoint)
   if (!endpoint.startsWith('https://') || endpoint.length > 2048) {
     return Response.json({ ok: false, message: 'This notification endpoint is invalid.' }, { status: 400 })
   }
@@ -38,6 +39,7 @@ export async function POST(request: Request) {
     return Response.json({ ok: true, subscribed: false })
   }
 
+  if (!await socialAccess(auth.authClient)) return restrictedSocialResponse()
   const p256dh = cleanText(body.keys?.p256dh)
   const authKey = cleanText(body.keys?.auth)
   if (!p256dh || !authKey || p256dh.length > 512 || authKey.length > 512) {
@@ -74,6 +76,7 @@ async function getPushAuth(request: Request) {
   }
   const authClient = createClient(supabaseUrl, supabaseKey, {
     auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+    global: { headers: { Authorization: `Bearer ${token}` } },
   })
   const { data, error } = await authClient.auth.getUser(token)
   if (error || !data.user) {
@@ -85,6 +88,7 @@ async function getPushAuth(request: Request) {
   }
   return {
     ok: true as const,
+    authClient,
     userId: data.user.id,
     service: createClient(supabaseUrl, serviceKey, {
       auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },

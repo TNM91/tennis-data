@@ -1,3 +1,4 @@
+import {requiresSocialAccess,restrictedSocialResponse,socialAccess} from './native-social-access'
 import {withAppleAccess} from './apple-effective-access'
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import { buildProductAccessState } from './access-model-core'
@@ -83,6 +84,7 @@ export async function getSignedInPlayerApiAuth(request: Request): Promise<Player
     }
   }
 
+  if(requiresSocialAccess(request)&&!await socialAccess(supabase))return {ok:false,response:restrictedSocialResponse()}
   return { ok: true, supabase, userId: user.id, emailVerified: Boolean(user.email && user.email_confirmed_at) }
 }
 

@@ -14,6 +14,7 @@ const service=()=>createClient('https://synthetic.invalid','synthetic-key',{auth
   if(name===fail)return Response.json({message:'private failure'},{status:503})
   if(name==='claim_native_coach_activity_push'){if(claimed)return Response.json([]);claimed=true;return Response.json([{notification_id:notice}])}
   if(name==='native_coach_activity_push_devices')return Response.json(devices)
+  if(name==='native_eligible_recipients')return Response.json(body.p_members)
   return new Response(null,{status:204})
 }}})
 beforeEach(()=>{calls=[];claimed=false;devices=[device];fail='';st.configured=true;st.after.mockReset();st.deliver.mockReset().mockImplementation(async requests=>requests.map((r:{device:unknown})=>({device:r.device,result:{status:200},expired:false})))})
