@@ -23,7 +23,7 @@ export function mountStarterTiq(
   openMatchLog: () => void,
   openAssessments: (trigger: HTMLButtonElement, self?: StarterAnswers) => void,
   openProgress?: (trigger: HTMLButtonElement) => void,
-  account?: {client: SupabaseClient; openPlan?: (trigger: HTMLElement) => void; openHistory: (trigger: HTMLElement, device: DeviceAssessment[], changed: (page: TiqHistory) => void, closed: () => void) => void},
+  account?: {client: SupabaseClient; review?: (card:Scorecard,trigger:HTMLButtonElement)=>boolean; openPlan?: (trigger: HTMLElement) => void; openHistory: (trigger: HTMLElement, device: DeviceAssessment[], changed: (page: TiqHistory) => void, closed: () => void) => void},
 ) {
   const storage = starterStorage(owner)
   const active = () => current() && host.isConnected
@@ -36,7 +36,7 @@ export function mountStarterTiq(
   let pendingLeave: (()=>void) | undefined
   let navigating = false
   let lastQuestion: keyof StarterAnswers | undefined
-  let recent: readonly Scorecard[] = []
+  let scoreHistory: readonly Scorecard[] = []
   let busy = false
   let deviceSaved: Awaited<ReturnType<typeof storage.read>> = saved
   let accountHistory: TiqHistory | null = null, accountSource = false, accountLoading = false, pendingChecked = false
@@ -111,6 +111,7 @@ export function mountStarterTiq(
   }
 
   function paintMatchForm() {
+    const recent=scoreHistory.slice(0,5)
     const context = host.querySelector<HTMLElement>('[data-starter-match-form]')
     if (!context || !active()) return
     const link = context.querySelector<HTMLButtonElement>('button')!
@@ -391,7 +392,7 @@ export function mountStarterTiq(
     }
     const performance=host.querySelector<HTMLButtonElement>('[data-tiq-performance]')
     if(performance&&account)performance.onclick=()=>{
-      if(active()&&!busy&&!document.querySelector('dialog[open]'))openPerformance(account.client,owner,active,performance,result,recent,openDrill)
+      if(active()&&!busy&&!document.querySelector('dialog[open]'))openPerformance(account.client,owner,active,performance,result,scoreHistory,openDrill,account.review)
     }
     paintMatchForm()
   }
@@ -407,7 +408,7 @@ export function mountStarterTiq(
     isEditing: () => active() && step !== null && !navigating,
     requestLeave,
     showRecentMatches(scorecards: readonly Scorecard[]) {
-      recent = scorecards.slice(0, 5)
+      scoreHistory = scorecards
       paintMatchForm()
     },
   }

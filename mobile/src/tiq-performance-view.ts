@@ -8,7 +8,7 @@ import {html} from './match-details'
 import {loadTrainingHistory,type TrainingSession} from './level-up-data'
 import {scenarioOwner} from './captain-scenarios-data'
 import {matchingDrillResults} from './drill-progress'
-import {reviewPattern,type ReviewCard} from './tiq-match-review'
+import {matchInsights,signalsHtml,type ReviewCard} from './tiq-match-review'
 import type {starterResult} from './starter-tiq'
 
 const score=(n:number)=>Number.isFinite(n)&&n>=1&&n<=10
@@ -78,22 +78,28 @@ function practiceResult(rows:TrainingSession[],id:string){
  if(!latest)return ''
  return `<p>${html(card.title)} · ${html(latest.result.label)}<br>${prior?'Previous '+prior.result.percent+'% → ':''}Latest ${latest.result.percent}% (${latest.result.clean}/${latest.result.attempts})</p>`
 }
+type OpenReview=(card:ReviewCard,trigger:HTMLButtonElement)=>boolean
 export function openPerformance(client:SupabaseClient,owner:string,current:()=>boolean,trigger:HTMLButtonElement,
- survey:Survey|null,cards:readonly ReviewCard[],openDrill:(id:string,trigger:HTMLButtonElement)=>void){
+ survey:Survey|null,cards:readonly ReviewCard[],openDrill:(id:string,trigger:HTMLButtonElement)=>void,review?:OpenReview){
  const dialog=document.createElement('dialog')
  dialog.className='tiq-report'
  dialog.setAttribute('aria-labelledby','tiq-heading')
  const active=()=>current()&&trigger.isConnected&&dialog.open
- const pattern=reviewPattern(owner,cards)
- const focus=pattern?.skill??survey?.focus
+ const mixed=cards.some(c=>c.format==='singles')&&cards.some(c=>c.format==='doubles')
  dialog.innerHTML=`<header><div><small>TiQ 2.0 · Private preview</small><h2 id="tiq-heading">Your game</h2></div><button type="button" class="secondary" autofocus>Done</button></header>
   <div class="tiq-body"><section class="tiq-panel"><small>Match performance</small>
    <div data-report aria-busy="true"><p role="status">Checking approved results…</p></div>
    <details><summary>What counts?</summary><p>Completed singles and doubles in eligible public TenAceIQ leagues over the last year. Everyone on court must have an adult account. Team courts need linked players at approval. Walkovers, retirements and private logs stay out.</p>
    <p>Each format starts at 5.50. Opponent strength, games won, recency and repeat matchups affect each step. Doubles uses both partners’ ratings. Overall weights each format by matches played. Results can change as matches age or are corrected.</p>
    <p>Your history reflects how often, how recently and with whom you’ve played. Even an extensive history can’t predict your next match. This estimate is experimental and never sets official standings.</p></details></section>
-   ${focus?`<section class="tiq-panel"><small>Next practice</small><h3>${html(pattern?.title??focus.skill)}</h3>
-   <p>${html('target' in focus?focus.target:focus.prompt)}</p><div data-practice></div><button type="button" data-next-drill>Open ${html(focus.drill.title)}</button></section>`:''}
+   <section class="tiq-panel tiq-insights" aria-label="Match insights">
+    <small>Private match log</small><h3>Match insights</h3>
+    ${mixed?`<div class="tiq-scope" role="group" aria-label="Scorecards to include">
+     <button class="secondary" type="button" data-scope="all">All</button>
+     <button class="secondary" type="button" data-scope="singles">Singles</button>
+     <button class="secondary" type="button" data-scope="doubles">Doubles</button></div>`:''}
+    <div data-analysis aria-live="polite"></div>
+   </section>
    <section class="tiq-panel"><small>Self-assessment</small>${survey?`<h3>${survey.score} / 10</h3>
     ${survey.skills.map(s=>`<div class="tiq-line"><strong>${s.skill}</strong>${tiqSkillLevels[s.value]}</div><progress max="3" value="${s.value}" aria-label="${s.skill}"></progress>`).join('')}`:
     '<p>Rate six skills in My Lab to see your starting point.</p>'}<p>Practice and self-ratings guide your next drill. They never change your match estimate.</p></section></div>`
@@ -125,14 +131,52 @@ export function openPerformance(client:SupabaseClient,owner:string,current:()=>b
   }).finally(()=>report.setAttribute('aria-busy','false'))
  }
  refresh()
- if(focus){
-  dialog.querySelector<HTMLButtonElement>('[data-next-drill]')!.onclick=()=>{
-   if(!active())return
+ const analysis=dialog.querySelector<HTMLElement>('[data-analysis]')!
+ const tabs=dialog.querySelectorAll<HTMLButtonElement>('[data-scope]')
+ let training:Promise<TrainingSession[]>|undefined
+ function insights(format?:Format){
+  if(!active())return
+  for(const tab of tabs)tab.setAttribute('aria-pressed',String(tab.dataset.scope===(format??'all')))
+  const data=matchInsights(owner,cards,format)
+  const {form,pick,latest}=data
+  const focus=pick?.skill??survey?.focus
+  const formats=(!mixed&&latest?latest.format:format)??''
+  const sample=form.scored?`<div class="tiq-set-record">
+   <div><b>${form.starts} / ${form.scored}</b><span>First sets won</span></div>
+   <div><b>${form.deciders?form.closed+' / '+form.deciders:'—'}</b><span>${form.deciders?'Deciders won':'No deciders'}</span></div>
+  </div>`:''
+  const title=pick?.title??'From your self-assessment'
+  analysis.innerHTML=`${latest?`<p>Last ${data.count} ${formats?formats+' ':''}${data.count===1?'match':'matches'} · ${data.reviewed} reviewed</p>
+   ${sample}
+   ${data.reviewed?signalsHtml(data):'<p>Review a match to track strengths, practice needs and big points.</p>'}
+   ${review?`<button type="button" class="secondary" data-review-latest>Review latest ${latest.format} match</button>`:''}`:
+   '<p>Save a scorecard in your match log to start tracking your game.</p>'}
+   ${focus?`<div class="tiq-next"><small>Next practice</small>
+    ${data.repeated?`<h3>${html(title)}</h3>`:`<h3>${html(focus.skill)}</h3><p>${html(title)}</p>`}
+    <p>${html('target' in focus?focus.target:focus.prompt)}</p><div data-practice></div>
+    <button type="button" data-next-drill>Open ${html(focus.drill.title)}</button></div>`:''}`
+  const latestButton=analysis.querySelector<HTMLButtonElement>('[data-review-latest]')
+  if(latestButton&&review)latestButton.onclick=()=>{
+   if(!active()||!latestButton.isConnected)return
+   if(review(latest,trigger)){
+    dialog.onclose=null;dialog.close();dialog.remove()
+   }else{
+    latestButton.disabled=true
+    latestButton.insertAdjacentHTML('afterend','<p>Finish any open scorecard edits and reopen Match performance to refresh.</p>')
+   }
+  }
+  if(!focus)return
+  const drill=analysis.querySelector<HTMLButtonElement>('[data-next-drill]')!
+  drill.onclick=()=>{
+   if(!active()||!drill.isConnected)return
    dialog.onclose=null;dialog.close();dialog.remove();openDrill(focus.drill.id,trigger)
   }
-  const area=dialog.querySelector<HTMLElement>('[data-practice]')!
-  loadTrainingHistory(client,owner,active).then(rows=>{
-   if(active())area.innerHTML=practiceResult(rows,focus.drill.id)
-  }).catch(()=>{if(active())area.textContent='Practice history unavailable.'})
+  const area=analysis.querySelector<HTMLElement>('[data-practice]')!
+  training??=loadTrainingHistory(client,owner,active)
+  training.then(rows=>{
+   if(active()&&area.isConnected)area.innerHTML=practiceResult(rows,focus.drill.id)
+  }).catch(()=>{if(active()&&area.isConnected)area.textContent='Practice history unavailable.'})
  }
+ for(const tab of tabs)tab.onclick=()=>insights(tab.dataset.scope==='all'?undefined:tab.dataset.scope as Format)
+ insights()
 }

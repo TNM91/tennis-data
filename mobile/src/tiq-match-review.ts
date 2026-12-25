@@ -1,7 +1,9 @@
 import {tiqSkills} from '../../lib/tiq-assessment-skills'
 import type {PersonalMatch} from './personal-match-data'
+import {matchPatterns} from './player-performance'
+import {html} from './html'
 
-export type ReviewCard=Pick<PersonalMatch,'id'|'match_date'|'score'|'format'|'outcome'>
+export type ReviewCard=Pick<PersonalMatch,'id'|'match_date'|'score'|'format'|'outcome'> & {calendar_match_id?:string|null}
 const pressure=['Composed','Mixed','Rushed']
 const key=(owner:string,id:string)=>'tiq:match-check:v1:'+owner+':'+id
 const fingerprint=(match:ReviewCard)=>[match.match_date,match.format,match.outcome,match.score].join('|')
@@ -17,45 +19,133 @@ export function readReview(owner:string,match:ReviewCard){
 export function clearReview(owner:string,id:string){
  try{localStorage.removeItem(key(owner,id))}catch{/* Storage disabled. */}
 }
-export function reviewPattern(owner:string,cards:readonly ReviewCard[]){
- const rows=Array.from(new Map(cards.map(m=>[m.id,m])).values()).slice(0,5).map(m=>readReview(owner,m))
- const counts=tiqSkills.map(s=>({skill:s,count:rows.filter(r=>r?.work===s).length}))
- const rushed=rows.filter(r=>r?.pressure==='Rushed').length
- const top=counts.sort((a,b)=>b.count-a.count)[0]
- if(top.count>=2)return {title:top.skill.skill+' was a focus after '+top.count+' matches',skill:top.skill}
- if(rushed>=2)return {title:'Rushed in '+rushed+' matches',skill:skill('points')!}
+type Skill=typeof tiqSkills[number]
+type Review=NonNullable<ReturnType<typeof readReview>>
+
+// The log puts the current captain result ahead of its private copy. Keep
+// that ordering, including when a score has been corrected.
+export function reviewWindow(cards:readonly ReviewCard[],format?:ReviewCard['format']){
+ const seen=new Set<string>(),recent:ReviewCard[]=[]
+ for(const card of cards){
+  const key=card.calendar_match_id||card.id
+  if(seen.has(key))continue
+  seen.add(key)
+  if(format&&card.format!==format)continue
+  recent.push(card)
+  if(recent.length===5)break
+ }
+ return recent
 }
-export function bindReview(host:HTMLElement,owner:string,match:ReviewCard,active:()=>boolean,practice?: (id:string)=>void){
+
+// Ties go to the most recently reported answer. A skipped question
+// contributes to neither the numerator nor the denominator.
+function frequent<T>(answers:(T|undefined)[]):{value:T;count:number;total:number}|undefined{
+ const counts=new Map<T,number>()
+ let total=0
+ for(const answer of answers)if(answer!==undefined){
+  total++
+  counts.set(answer,(counts.get(answer)??0)+1)
+ }
+ return Array.from(counts,([value,count])=>({value,count,total})).sort((a,b)=>b.count-a.count)[0]
+}
+function summarize(reviews:Review[]){
+ const best=frequent(reviews.map(r=>r.best)),work=frequent(reviews.map(r=>r.work))
+ const mood=frequent(reviews.map(r=>r.pressure))
+ const rushed=reviews.filter(r=>r.pressure==='Rushed').length
+ const repeated=work&&work.count>=2?{skill:work.value,title:work.value.skill+' was a focus after '+work.count+' matches'}:
+  rushed>=2?{skill:skill('points')!,title:'Rushed on big points in '+rushed+' matches'}:undefined
+ return {best,work,mood,repeated,reviewed:reviews.length}
+}
+function reviewsOf(owner:string,cards:ReviewCard[]){
+ return cards.flatMap(card=>{
+  const note=readReview(owner,card)
+  return note&&(note.best||note.work||note.pressure)?[note]:[]
+ })
+}
+export function reviewPattern(owner:string,cards:readonly ReviewCard[]){
+ return summarize(reviewsOf(owner,reviewWindow(cards))).repeated
+}
+
+export function matchInsights(owner:string,cards:readonly ReviewCard[],format?:ReviewCard['format']){
+ const matches=reviewWindow(cards,format)
+ const reviews=reviewsOf(owner,matches)
+ const signals=summarize(reviews)
+ const form=matchPatterns(matches)
+ const scorePick=tiqSkills.find(s=>s.drill.id===form.suggestion?.id)
+ const recent=reviews[0]
+ const direct=recent?.work??(recent?.pressure==='Rushed'?skill('points'):undefined)
+ const pick=signals.repeated??(direct?{skill:direct,title:'From your latest review'}:
+  scorePick&&form.suggestion?{skill:scorePick,title:form.suggestion.reason}:
+  signals.best&&signals.best.count>=2?{skill:signals.best.value,title:'Build on a strength'}:undefined)
+ return {...signals,form,pick,count:matches.length,latest:matches[0]}
+}
+
+function signal(label:string,value:string,count:number,total:number){
+ const tally=total===1?'One answer':count+' of '+total+' answers'
+ return `<div class="tiq-signal"><span>${label}</span><strong>${html(value)}</strong>
+  <span>${count===1&&total>1?'Latest · ':''}${tally}</span></div>`
+}
+export function signalsHtml(data:ReturnType<typeof summarize>){
+ const {best,work,mood}=data
+ return (best?signal('Held up',best.value.skill,best.count,best.total):'')+
+  (work?signal('Needs work',work.value.skill,work.count,work.total):'')+
+  (mood?signal('Big points',mood.value,mood.count,mood.total):'')
+}
+
+export function bindReview(host:HTMLElement,owner:string,match:ReviewCard,active:()=>boolean,
+ options:{practice?:(id:string)=>void;history:()=>ReviewCard[];changed:()=>void}){
  const saved=readReview(owner,match)
- const options='<option value="">Skip</option>'+tiqSkills.map(s=>`<option value="${s.id}">${s.skill}</option>`).join('')
+ const skillOptions='<option value="">Skip</option>'+tiqSkills.map(s=>`<option value="${s.id}">${s.skill}</option>`).join('')
  host.insertAdjacentHTML('beforeend',`<details class="tiq-check"><summary>Quick match review</summary>
-  <label>What held up?<span><select data-best>${options}</select></span></label>
-  <label>What needs work?<span><select data-work>${options}</select></span></label>
+  <label>What held up?<span><select data-best>${skillOptions}</select></span></label>
+  <label>What needs work?<span><select data-work>${skillOptions}</select></span></label>
   <div role="group" aria-label="On big points"><strong>On big points I felt</strong>
    <div class="tiq-pressure">${pressure.map(p=>`<button type="button" class="secondary" data-feeling="${p}">${p}</button>`).join('')}</div>
   </div>
-  <p role="status"></p><div data-tip></div></details>`)
+  <p role="status"></p></details><div data-tip aria-live="polite"></div>`)
  const root=host.querySelector<HTMLDetailsElement>('.tiq-check')!
  const [best,work]=Array.from(root.querySelectorAll('select'))
  const choices=root.querySelectorAll<HTMLButtonElement>('[data-feeling]')
  let mood=saved?.pressure??''
  best.value=saved?.best?.id??'';work.value=saved?.work?.id??''
- const status=root.querySelector('p')!,tip=root.querySelector<HTMLElement>('[data-tip]')!
+ const status=root.querySelector('p')!,tip=host.querySelector<HTMLElement>('[data-tip]')!
+ const practice=options.practice
  function render(){
   for(const b of choices)b.setAttribute('aria-pressed',String(b.dataset.feeling===mood))
   status.textContent=best.value||work.value||mood?'Saved on this device · Private':'Private on this device · Optional'
-  const next=skill(work.value)||(mood==='Rushed'?skill('points'):undefined)
-  tip.innerHTML=next?`<p>${next.target}</p>${practice?'<button type="button" class="secondary">Open '+next.drill.title+'</button>':''}`:''
+  const strength=skill(best.value),focus=skill(work.value)
+  const next=focus??(mood==='Rushed'?skill('points'):strength)
+  const previous=options.history().filter(c=>c.match_date<=match.match_date)
+  const sample=reviewWindow([match,...previous],match.format)
+  const others=reviewsOf(owner,sample.slice(1))
+  const repeated=(key:'best'|'work',s:Skill)=>1+others.filter(note=>note[key]===s).length
+  const context=(key:'best'|'work',s:Skill)=>{
+   const n=repeated(key,s)
+   return n>1?' · '+n+' '+match.format+' reviews':''
+  }
+  const held=strength?`<p><b>Held up</b> · ${strength.skill}${context('best',strength)}</p>`:''
+  const reason=focus?'Work on '+focus.skill.toLowerCase()+context('work',focus):
+   mood==='Rushed'?'Slow down on big points':'Keep it sharp'
+  tip.innerHTML=next?`${held}<small>${html(reason)}</small><p>${html(next.target)}</p>
+   ${practice?'<button type="button" class="secondary">Open '+next.drill.title+'</button>':''}`:
+   mood?`<p>Big points · ${html(mood)}</p>`:''
   const button=tip.querySelector('button')
   if(button&&next)button.onclick=()=>{if(active()&&button.isConnected)practice?.(next.drill.id)}
  }
  function save(){
   if(!active()||!root.isConnected)return
-  render()
   try{
    if(!best.value&&!work.value&&!mood)localStorage.removeItem(key(owner,match.id))
    else localStorage.setItem(key(owner,match.id),JSON.stringify({match:fingerprint(match),best:best.value,work:work.value,pressure:mood}))
-  }catch{status.textContent='Couldn’t save on this device.'}
+  }catch{
+   const last=readReview(owner,match)
+   best.value=last?.best?.id??'';work.value=last?.work?.id??'';mood=last?.pressure??''
+   render()
+   status.textContent='Couldn’t save on this device.'
+   return
+  }
+  render()
+  options.changed()
  }
  root.onchange=save
  for(const b of choices)b.onclick=()=>{mood=mood===b.dataset.feeling?'':b.dataset.feeling!;save()}

@@ -1188,7 +1188,7 @@ async function lab(entry?:'coach'|'trophies'|PlayerLink|{scorecard:CalendarScore
         coachWorkspace=openPlayerProgress(client,current.user.id,active,trigger,()=>{
           if(active())starterTiq.querySelector<HTMLButtonElement>('[data-starter-edit]')?.click()
         })
-      },{client,openPlan,openHistory:(trigger,device,changed,closed)=>{
+      },{client,openPlan,review:(card,trigger)=>personalMatchLog?.review(card,trigger)??false,openHistory:(trigger,device,changed,closed)=>{
         coachWorkspace=openTiqAccountHistory(client,current.user.id,active,trigger,{device,changed,closed})
       }})
       tiqAssessment=starterAssessment

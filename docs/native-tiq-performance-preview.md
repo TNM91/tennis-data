@@ -4,7 +4,11 @@
 
 In My Lab, open **Your TiQ → Match performance**. The six-skill self-assessment remains a personal starting point. The separate 1–10 match estimate appears after an eligible league result. Toggle singles and doubles to see the most recent 12 steps in each format. The plotted range adjusts to the points, spans at least one unit and is labelled on the left. The history lists the exact displayed values.
 
-From a saved scorecard, open **Quick match review**. Each answer is optional. The last two questions can suggest a drill. The performance view prioritizes a repeated training focus across the five latest scorecards, then repeated pressure concerns, then the assessment focus. It compares the last two complete counted attempts for the recommended drill in the same context and difficulty when available. Neither drill scores nor match notes award rating points.
+From a saved scorecard, open **Quick match review**. Pick what held up, what needs work and how big points felt. All answers are optional. A suggested drill can be opened directly from the scorecard, even after closing the questions. Personal entries also let you choose your own warm-up.
+
+**Match insights** in Match performance uses the five most recent distinct scorecards in the selected view. Choose All, Singles or Doubles when both formats are present. A team result and its private copy count once. First sets and deciding sets use complete scores only. Each answer count excludes skipped responses and ties favor the latest answer. Review latest opens the scorecard for that format. The private log remains useful when the rating service is unavailable.
+
+Practice suggestions prioritize a repeated focus, repeated pressure concerns, the latest review, a pattern in completed scores, a repeated strength and then the assessment focus. When available, practice history compares the last two counted attempts in the same context and difficulty. My Lab can also use a repeated focus from up to five matches in the last 28 days on non-match days. A chosen warm-up takes priority. Neither drill scores nor match notes award rating points.
 
 Reviews use account-scoped local device storage and do not sync. Select Skip in both menus and tap the selected pressure choice again to clear an entry. A changed date, score, format or outcome invalidates the old answers. Deleting a personal scorecard in the app clears its review.
 

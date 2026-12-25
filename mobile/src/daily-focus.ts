@@ -1,4 +1,4 @@
-import {bindReview,clearReview} from './tiq-match-review'
+import {clearReview,reviewPattern} from './tiq-match-review'
 import {getWeeklyLevelUpPlanWeekStart} from '../../lib/level-up/weekly-plan'
 import {LEVEL_UP_CARDS} from '../../lib/level-up/level-up-cards'
 import {drillHistoryKey,readDrillEvidence,weeklyPracticePick} from './drill-progress'
@@ -36,14 +36,13 @@ export function resultInsight(match:Card){
  if(won)return form.starts?'You won the deciding set. What helped you reset?':'You came back from a set down. What changed?'
  return form.starts?'You won the opener. What would you carry into the second set?':'You forced a deciding set. What helped you level the match?'
 }
-export function bindTakeaway(host:HTMLElement,owner:string,match:Card,active:()=>boolean,changed:()=>void,practice?:(id:string)=>void){
+export function bindTakeaway(host:HTMLElement,owner:string,match:Card,active:()=>boolean,changed:()=>void){
  const choices=scorecardFocusOptions.filter(item=>!('doublesOnly' in item)||match.format==='doubles')
- const insight=resultInsight(match)
- host.innerHTML=`<b>Match takeaway</b>${insight?'<p>'+insight+'</p>':''}<label>Next practice focus
-  <select aria-label="Next match focus"><option value="">No focus selected</option>
+ host.insertAdjacentHTML('beforeend',`<label>Next warm-up
+  <select data-warmup><option value="">No focus selected</option>
    ${choices.map(c=>`<option value="${c.cardId}">${c.title}</option>`).join('')}
-  </select></label><strong class="takeaway-next" hidden></strong><small role="status"></small>`
- const select=host.querySelector('select')!,status=host.querySelector('small')!
+  </select></label><small role="status" data-warmup-status></small>`)
+ const select=host.querySelector<HTMLSelectElement>('[data-warmup]')!,status=host.querySelector<HTMLElement>('[data-warmup-status]')!
  const detail=host.parentElement?.querySelector('#match-practice-detail')
  const original=detail?.textContent??''
  const saved=readTakeaway(owner,match.id)
@@ -51,13 +50,9 @@ export function bindTakeaway(host:HTMLElement,owner:string,match:Card,active:()=
  const describe=()=>{
   const index=scorecardFocusOptions.findIndex(c=>c.cardId===select.value)
   if(detail)detail.textContent=index<0?original:scorecardFocusOptions[index].target
-  const next=host.querySelector<HTMLElement>('.takeaway-next')!
-  next.hidden=index<0
-  next.textContent=index<0?'':'Next warm-up · '+scorecardFocusOptions[index].title
   status.textContent=index<0?'Private · On this device':tactics[index]+' · Saved on this device'
  }
  describe()
- bindReview(host,owner,match,active,practice)
  select.onchange=()=>{
   if(!active()||!host.isConnected)return
   try{
@@ -68,11 +63,13 @@ export function bindTakeaway(host:HTMLElement,owner:string,match:Card,active:()=
   changed()
  }
 }
-export function dailyFocus(cards:readonly Card[],today:string,matchDay:boolean,focus:string|null){
+export function dailyFocus(cards:readonly Card[],today:string,matchDay:boolean,focus:string|null,owner?:string){
  const recent=cards.filter(c=>c.match_date<=today&&c.match_date>=shiftCalendarDay(today,-27))
  const form=matchPatterns(recent)
  const picked=scorecardFocusOptions.findIndex(c=>c.cardId===focus&&(!('doublesOnly' in c)||recent[0]?.format==='doubles'))
  if(recent.length&&picked>=0)return {label:'Your last takeaway',cue:tactics[picked],cardId:scorecardFocusOptions[picked].cardId}
+ const pattern=owner&&reviewPattern(owner,recent)
+ if(pattern&&!matchDay)return {label:'Match insights',cue:pattern.title+'. '+pattern.skill.target,cardId:pattern.skill.drill.id}
  if(form.suggestion)return {label:'Recent results',cue:form.suggestion.reason,cardId:form.suggestion.id}
  if(matchDay)return {label:'First four points',cue:tactics[1],cardId:'return-depth-lane'}
  if(recent[0]?.format==='doubles')return {label:'Doubles focus',cue:tactics[3],cardId:'doubles-return-first-move'}
@@ -211,7 +208,7 @@ export function mountDailyFocus(host:HTMLElement,owner:string,active:()=>boolean
   next.onclick=()=>move(1)
   const today=localCalendarDate(new Date())
   const last=rows.find(c=>c.match_date<=today)
-  const pick=dailyFocus(rows,today,!!match,last?readTakeaway(owner,last.id):null)
+  const pick=dailyFocus(rows,today,!!match,last?readTakeaway(owner,last.id):null,owner)
   const planned=!match&&practice?.practiceFocus
   let goal=''
   try{
@@ -219,7 +216,7 @@ export function mountDailyFocus(host:HTMLElement,owner:string,active:()=>boolean
    if(target&&/^(?:[1-9]|[12][0-9]|3[01])$/.test(target))goal='Goal · '+target+' active day'+(target==='1'?'':'s')
   }catch{/* Device preferences are optional. */}
   const stats=training?.today===today?training:undefined
-  const suggested=!item&&pick.label!=='Your last takeaway'?stats?.drill:undefined
+  const suggested=!item&&pick.label!=='Your last takeaway'&&pick.label!=='Match insights'?stats?.drill:undefined
   const headline=match?'Match day':planned?'Planned drill':suggested?"Today's drill":pick.label
   const cue=planned?planned.target:suggested?.cue??pick.cue
   const id=planned?planned.cardId:suggested?.id??pick.cardId

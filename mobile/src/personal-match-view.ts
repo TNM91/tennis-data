@@ -1,5 +1,5 @@
 import {bindReview,type ReviewCard} from './tiq-match-review'
-import {bindTakeaway,forgetTakeaway} from './daily-focus'
+import {bindTakeaway,forgetTakeaway,resultInsight} from './daily-focus'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { Clipboard } from '@capacitor/clipboard'
 import { confirmScorecardNavigation } from './navigation-warning'
@@ -335,7 +335,7 @@ export function mountPersonalMatchLog(host: HTMLElement, client: SupabaseClient,
     const scorecards = loadedScorecards()
     mountPersonalRecentForm(formHost, scorecards, active, openScorecard)
     onFocusScores?.(scorecards)
-    onRecentScorecards?.(scorecards.slice(0, 5))
+    onRecentScorecards?.(scorecards)
     searchBox.hidden = !scorecards.length
     search.oninput = () => { if (active()) paintScorecardRows(scorecards) }
     paintScorecardRows(scorecards)
@@ -422,6 +422,15 @@ export function mountPersonalMatchLog(host: HTMLElement, client: SupabaseClient,
     }
   }
 
+  function matchReview(match:LogScorecard){
+    const box=editor.querySelector<HTMLElement>('.match-takeaway')!
+    const observation=resultInsight(match)
+    box.innerHTML=`<b>Match insights</b>${observation?'<p>'+html(observation)+'</p>':''}`
+    const changed=()=>onFocusScores?.(loadedScorecards())
+    bindReview(box,owner,match,active,{practice:openReviewDrill,history:loadedScorecards,changed})
+    if(!('scoreOrder' in match))bindTakeaway(box,owner,match,active,changed)
+  }
+
   function showScorecard(match: LogScorecard,
     { ownEntry, offerNextTeamReview = false }: { ownEntry?: PersonalMatch | null; offerNextTeamReview?: boolean } = {}) {
     if (!active() || writing || !match) return
@@ -437,7 +446,7 @@ export function mountPersonalMatchLog(host: HTMLElement, client: SupabaseClient,
         ${personal ? '<button type="button" class="secondary" data-personal-copy>View your private entry</button>' : ''}
         <button type="button" class="secondary" data-close-scorecard>Back to match log</button></article>`
       bindScorecardActions(match)
-      bindReview(editor.querySelector<HTMLElement>('.match-takeaway')!,owner,match,active,openReviewDrill)
+      matchReview(match)
       const copy = editor.querySelector<HTMLButtonElement>('[data-personal-copy]')
       if (copy && personal) copy.onclick = () => showScorecard(personal)
       return
@@ -468,8 +477,6 @@ export function mountPersonalMatchLog(host: HTMLElement, client: SupabaseClient,
       ${offerNextTeamReview && !postedScore ? `<button type="button" class="secondary" data-next-team-review ${teamReviewCount ? '' : 'hidden'}>
         Review next team score <span aria-hidden="true">›</span>
       </button>` : ''}
-      ${teamScore&&!postedScore&&isTeamResultScorecardKey(match.calendar_match_id)?`<details class="md-feedback"><summary>What needs work?</summary>
-       <label>Pick a focus<select data-drill-choice><option value="">Choose a shot</option><option>Serve</option><option>Return</option><option>Rally depth</option><option>Volley</option></select></label><p aria-live="polite" data-drill-tip></p></details>`:''}
       <div class="match-takeaway"></div>
       ${matchPracticeButtonHtml}
       ${venue ? `<section class="lab-court-feedback" aria-labelledby="lab-court-feedback-title">
@@ -491,7 +498,7 @@ export function mountPersonalMatchLog(host: HTMLElement, client: SupabaseClient,
       <button type="button" class="secondary" data-close-scorecard>Back to match log</button>
     </article>`
     bindScorecardActions(match)
-    bindTakeaway(editor.querySelector<HTMLElement>('.match-takeaway')!,owner,match,active,()=>onFocusScores?.(loadedScorecards()),openReviewDrill)
+    matchReview(match)
     const win=editor.querySelector<HTMLDetailsElement>('[data-win]')
     if(win){
       const current=()=>active()&&win.isConnected&&win.open
@@ -529,10 +536,6 @@ export function mountPersonalMatchLog(host: HTMLElement, client: SupabaseClient,
         }catch{if(current())status.textContent='Graphic unavailable. Reopen to retry.'}
         finally{pending=false}
       }
-    }
-    const choice=editor.querySelector<HTMLSelectElement>('[data-drill-choice]')
-    if(choice)choice.onchange=()=>{
-      editor.querySelector('[data-drill-tip]')!.textContent=['','Second serve ladder · Hit 10 serves from each side. Aim for 7 in before adding pace.','Return through the middle · Take 10 serves on each side. Land 6 past the service line.','Deep crosscourt · Rally 8 balls beyond the service line, then switch diagonals. Repeat 3 times.','First volley · Split as your partner feeds. Block 8 of 12 volleys deep through the middle.'][choice.selectedIndex]??''
     }
     const practice = editor.querySelector<HTMLButtonElement>('[data-match-practice]')!
     practice.onclick = () => {
@@ -955,5 +958,20 @@ export function mountPersonalMatchLog(host: HTMLElement, client: SupabaseClient,
   }
   if (seed) void openCalendarMatch(seed)
   else void readHistory()
-  return {isActive:()=>active()&&!leaving,requestLeave}
+  function review(card:ReviewCard,trigger:HTMLButtonElement){
+    if(!active()||leaving||writing||openingScorecard||history.hidden)return false
+    const match=loadedScorecards().find(row=>row.id===card.id)
+    if(!match||match.match_date!==card.match_date||match.outcome!==card.outcome||
+      match.format!==card.format||match.score!==card.score)return false
+    openScorecard(match,trigger)
+    const details=editor.querySelector<HTMLDetailsElement>('.tiq-check')!
+    details.open=true
+    queueMicrotask(()=>{
+      if(!active()||!details.isConnected)return
+      details.querySelector('summary')?.focus({preventScroll:true})
+      details.scrollIntoView({block:'center'})
+    })
+    return true
+  }
+  return {isActive:()=>active()&&!leaving,requestLeave,review}
 }

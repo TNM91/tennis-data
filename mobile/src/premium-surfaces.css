@@ -7985,8 +7985,38 @@ body .tiq-check .tiq-pressure{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px
 body .tiq-check .tiq-pressure button{min-width:0;width:auto;flex:1 1 auto;min-height:44px;padding:8px 9px;border:1px solid #416184;background:#0a1a33;border-radius:13px;font-size:.88rem;white-space:normal}
 body .tiq-check .tiq-pressure button[aria-pressed=true]{border-color:#b7eb4a;background:#173868;color:white;box-shadow:inset 0 -2px #b7eb4a}
 body .tiq-check p[role=status]{color:#acc8e8;font-size:.85rem;margin:10px 0}
-body .tiq-check [data-tip]:not(:empty){padding:14px;border-radius:16px;background:linear-gradient(125deg,#204582,#0d274a);border:1px solid #4771a1}
-body .tiq-check [data-tip] p{margin:0 0 10px;font-size:.95rem}
-body .tiq-check [data-tip] button{width:100%;min-height:44px;white-space:normal}
+body .match-takeaway [data-tip]:empty{display:none}
+body .match-takeaway [data-tip]:not(:empty){padding:14px;border-radius:16px;background:linear-gradient(125deg,#204582,#0d274a);border:1px solid #4771a1}
+body .match-takeaway [data-tip] p{margin:0 0 10px;font-size:.95rem}
+body .match-takeaway [data-tip] b{color:#baf24d}
+body .match-takeaway [data-tip] small{display:block;font-size:.88rem;font-weight:750;color:#a1dcff;margin-bottom:6px}
+body .match-takeaway [data-tip] button{width:100%;min-height:44px;white-space:normal;margin:4px 0 0}
+body .match-takeaway{grid-template-columns:minmax(0,1fr)}
+body .match-takeaway .tiq-check{margin:0}
+body .match-takeaway>label{display:grid;grid-template-columns:minmax(0,1fr);position:relative;margin:4px 0 0}
+body .match-takeaway>label select{max-width:100%;min-width:0;appearance:none;background-color:#081a33;padding-right:28px}
+body .match-takeaway>label:after{content:"";position:absolute;bottom:19px;right:15px;width:8px;height:8px;border:solid #a4d2fa;border-width:0 2px 2px 0;transform:rotate(45deg);pointer-events:none}
+body dialog.tiq-report .tiq-insights{container-type:inline-size;scroll-margin-top:12px;background:radial-gradient(ellipse at top right,#1452a566,transparent 58%),linear-gradient(142deg,#123664,#0a1d38 70%)}
+body dialog.tiq-report .tiq-insights h3{font-size:1.4rem;letter-spacing:-.03em}
+body dialog.tiq-report .tiq-scope{display:flex;gap:4px;flex-wrap:wrap;background:#071933;border:1px solid #3d5e86;border-radius:16px;padding:4px;margin:12px 0}
+body dialog.tiq-report .tiq-scope button{flex:1 1 0;font-size:.9rem;border-radius:12px;padding:8px 6px;border:1px solid transparent;color:#c6dbf6;background:transparent;box-shadow:none}
+body dialog.tiq-report .tiq-scope [aria-pressed=true]{color:#fff;background:#1a4381;border-color:#659bdb;box-shadow:inset 0 -2px #b6ec49}
+body dialog.tiq-report .tiq-set-record{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;background:#071932a6;border-radius:16px;margin:12px 0;padding:12px}
+body dialog.tiq-report .tiq-set-record div{display:grid;gap:4px;align-content:start;min-width:0}
+body dialog.tiq-report .tiq-set-record div+div{padding-left:12px;border-left:1px solid #415c81}
+body dialog.tiq-report .tiq-set-record b{font-size:1.4rem;line-height:1.1;color:#fff;font-variant-numeric:tabular-nums}
+body dialog.tiq-report .tiq-set-record span{color:#bcd5f2;font-size:.84rem}
+body dialog.tiq-report .tiq-signal{display:grid;grid-template-columns:1fr auto;align-items:center;gap:2px 12px;padding:7px 0;border-bottom:1px solid #335174}
+body dialog.tiq-report .tiq-signal strong{grid-column:1;font-size:1.05rem;color:#fff}
+body dialog.tiq-report .tiq-signal span{color:#a8c6ed;font-size:.86rem}
+body dialog.tiq-report .tiq-signal span:last-child{grid-column:2;grid-row:1/3;font-weight:700;color:#96dcff;text-align:right;font-variant-numeric:tabular-nums}
+body dialog.tiq-report :is([data-review-latest],[data-next-drill]){width:100%;margin-top:12px}
+body dialog.tiq-report .tiq-next{margin-top:18px;border-top:1px solid #46638a;padding-top:14px}
+body dialog.tiq-report .tiq-next small{font-size:.76rem;letter-spacing:.1em;font-weight:750;text-transform:uppercase;color:#baf24d}
+body dialog.tiq-report .tiq-next p{margin:.3em 0}
+@container (max-width:18rem){
+ body dialog.tiq-report .tiq-signal span:last-child{grid-column:1;grid-row:auto;text-align:left}
+ body dialog.tiq-report .tiq-scope button{flex-basis:auto;padding-inline:3px}
+}
 body .tiq-advice{margin:12px 0}
 body details.tiq-advice{padding-block:4px}
