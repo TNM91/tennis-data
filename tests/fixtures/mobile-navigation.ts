@@ -96,6 +96,7 @@ const playerChatFixture={
  confirmedHit:undefined as ChatHit|undefined,
  practice:null as import('../../lib/group-practice-contract').GroupPractice|null,
  practicePoll:null as PracticePoll|null,
+ pollVotes:[] as unknown[],
  practiceGuest:false,
  room:'bb4f152f-bb10-4b30-a233-09f20121e463',
  player:'ca2592d5-8135-4d6c-86ff-aef07ff620f0',
@@ -664,6 +665,7 @@ window.fetch=async(input,init)=>{
          capacity:pollAction.capacity,replies:0,voted:false,options:pollAction.starts.map(startsAt=>({startsAt,count:0,mine:false}))}
      }else if(!poll||poll.id!==pollAction.id)return Response.json({...base,ok:false},{status:409})
      else if(pollAction.action==='poll_vote'){
+       state.pollVotes.push(body)
        if(!poll.voted)poll.replies++
        poll.voted=true
        for(const slot of poll.options){

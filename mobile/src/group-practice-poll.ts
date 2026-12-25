@@ -73,12 +73,17 @@ export function practicePollCard(poll:PracticePoll,manage:boolean,ballot?:Ballot
   if(!options.length)return `${top}<p>All times have passed.</p><button type="button" class="secondary" data-poll-refresh>Refresh group</button></section>`
   return `${top}
     <div class="poll-meta"><strong>${html(poll.court)}</strong><span>${poll.capacity} spots · ${poll.replies} ${poll.replies===1?'reply':'replies'}</span></div>
-    <p>Pick every time you can play. The group sees totals only. Sign up once practice is posted.</p>
+    <p>Pick all times that work. The group sees totals only. Sign up after voting closes.</p>
+    <div class="poll-calendar" data-poll-calendar="${html(poll.id)}">
+      <button type="button" class="secondary" data-poll-check aria-describedby="poll-calendar-status">Check my calendar</button>
+      <span role="status" id="poll-calendar-status">Only you see your TenAceIQ conflicts.</span>
+    </div>
     <div class="poll-choices" role="group" aria-label="Your availability">
       ${options.map(({startsAt,count})=>`<button type="button" class="secondary" data-poll-slot="${html(startsAt)}" aria-pressed="${selected.includes(startsAt)}">
         <span class="poll-mark" aria-hidden="true">${selected.includes(startsAt)?'✓':''}</span>
         <span>${timeTag(startsAt)}<span class="poll-line">${best>0&&count===best?`<strong>${tied?'Tied for best':'Best turnout'}</strong>`:''}${count} available</span>
           <progress aria-hidden="true" value="${count}" max="${Math.max(1,poll.replies)}"></progress>
+          <span class="poll-check-result" hidden></span>
         </span>
       </button>`).join('')}
       <button class="secondary" type="button" data-poll-none aria-pressed="${empty&&!selected.length}">None of these times</button>
