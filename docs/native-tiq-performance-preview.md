@@ -117,6 +117,14 @@ The existing personal plan stores 4, 8 or 12 practices with review 28 local cale
 
 Weekly scores use complete drills linked to the plan and available in the player's training history. The final retest compares the latest full drill with the first available full drill from an earlier week only when the mode, playing context and attempt count match. Review the new self-assessment separately. Completing practices never increases TiQ automatically.
 
+### TiQ Progress Report
+
+Confirm a new assessment in a personal four-week plan to open the report. Return through **My Lab → View progress report** when the latest plan is a completed four-week plan, or select the reviewed plan under **Saved plans**. A current plan or pending update takes priority. Coach assignments use their existing check-in flow.
+
+Starting and review TiQ come from the two linked self-assessments. Each week shows confirmed logs against its own goal. Extra sessions in one week cannot make up a missed week. Only complete linked drills with matching setup and attempt count get a score comparison. The report compares loaded singles and doubles scorecards separately for equal periods immediately before and during the plan. Early reviews shorten both periods. Late reviews stop at day 28. A missing result is shown as a dash. A changed match log or missing training history can affect a reopened report.
+
+A unique recurring “Needs work” skill on two or more match days leads the next suggestion. Otherwise, when the focus improved, one clear lowest self-rated skill can take priority. Staying with the original skill can yield a repeat goal or one more successful rep. After four full weeks with fewer than three weekly goals met, the suggested pace drops by one practice per week, with a minimum of one. Players can edit the draft. Opening or cancelling it never writes a plan, sends a check-in or books time.
+
 ## Weekly development plan
 
 Open **My Lab → Match performance → Plan my week** under a recommended TiQ drill. The preview follows the current All, Singles or Doubles selection. All six core TiQ drills use the private practice history described below. With one recent complete session, the goal adds one successful rep up to the full count. A perfect score gets a repeat goal. With no recent complete session or unavailable history, the first practice sets a baseline.

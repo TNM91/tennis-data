@@ -6,6 +6,7 @@ import type {CoachSend} from './coach-workspace-data'
 import {growthDay} from './coach-growth-overview'
 import {html} from './match-details'
 import {loadGrowth, pendingGrowth} from './tiq-growth-data'
+import {fourWeekStart} from './tiq-agenda'
 
 type HomeState = {phase:'loading'|'unavailable'} | {phase:'ready';snapshot:GrowthSnapshot;pendingId:string|null;pendingUnavailable:boolean}
 
@@ -13,7 +14,14 @@ export function growthHomeHtml(state:HomeState,today:string) {
   if(state.phase!=='ready')return `<section class="lab-practice-focus" aria-label="Your practice focus"><h2>Your practice focus</h2><p role="status">${state.phase==='loading'?'Loading your saved plan…':'Your practice plan couldn’t load.'}</p>${state.phase==='unavailable'?'<div class="lab-practice-actions"><button type="button" class="secondary" data-plan-retry>Retry plan</button><button type="button" class="secondary" data-plan-open>Open plans</button></div>':''}</section>`
   const activePlan=state.snapshot.plans.find(row=>row.state==='active')
   const plan=state.pendingId&&state.pendingId!==activePlan?.id?undefined:activePlan
-  if(!plan&&!state.pendingId&&!state.pendingUnavailable)return ''
+  if(!plan&&!state.pendingId&&!state.pendingUnavailable){
+    const latest=state.snapshot.plans[0]
+    if(latest?.state!=='reviewed'||!fourWeekStart(latest))return ''
+    const skill=tiqSkills.find(s=>s.id===latest.skill)!
+    return `<section class="lab-practice-focus" aria-label="Your progress report">
+      <small class="stat-eyebrow">Four-week plan · Reviewed</small><h2>${html(skill.skill)}</h2>
+      <div class="lab-practice-actions"><button type="button" class="secondary" data-plan-open data-report-id="${html(latest.id)}">View progress report</button></div></section>`
+  }
   const needsRecovery=Boolean(state.pendingId)||state.pendingUnavailable
   const due=plan&&(plan.completed>=plan.sessions||plan.reviewDate<=today)
   return `<section class="lab-practice-focus" aria-label="Your practice focus"><header><div><small class="stat-eyebrow">Private practice plan</small><h2>${plan?html(tiqSkills.find(skill=>skill.id===plan.skill)!.skill):'Your practice focus'}</h2></div><button type="button" class="secondary lab-practice-refresh" data-plan-retry aria-label="Refresh plan focus">Refresh</button></header>
@@ -30,7 +38,7 @@ export function mountGrowthHome(host:HTMLElement,client:SupabaseClient,owner:str
     if(!active())return
     host.innerHTML=growthHomeHtml(state,growthDay());host.hidden=!host.innerHTML
     const opening=host.querySelector<HTMLButtonElement>('[data-plan-open]')
-    if(opening)opening.onclick=()=>{if(active()&&!document.querySelector('dialog[open]'))open(opening,state.phase==='ready'?state.pendingId??state.snapshot.plans.find(row=>row.state==='active')?.id:undefined)}
+    if(opening)opening.onclick=()=>{if(active()&&opening.isConnected&&!document.querySelector('dialog[open]'))open(opening,state.phase==='ready'?state.pendingId??state.snapshot.plans.find(row=>row.state==='active')?.id??opening.dataset.reportId:undefined)}
     host.querySelector<HTMLButtonElement>('[data-plan-retry]')?.addEventListener('click',()=>{void refresh()})
   }
   function update(snapshot:GrowthSnapshot|null,pendingId:string|null=null,pendingUnavailable=false){

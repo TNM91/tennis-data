@@ -31,11 +31,16 @@ export function planWeek(plan:GrowthPlan){
 }
 
 // Keep the dates anchored to review day, and only adapt 28-day personal plans.
-export function fourWeekSchedule(plan:GrowthPlan):PlanWeek[]{
- if(plan.sourceAssignment||![4,8,12].includes(plan.sessions))return []
+export function fourWeekStart(plan:Pick<GrowthPlan,'sourceAssignment'|'sessions'|'reviewDate'|'createdAt'>){
+ if(plan.sourceAssignment||![4,8,12].includes(plan.sessions))return
  const start=shiftCalendarDay(plan.reviewDate,-28)
  const created=localCalendarDate(new Date(plan.createdAt))
- if(created!==start)return []
+ if(created===start)return start
+}
+
+export function fourWeekSchedule(plan:GrowthPlan):PlanWeek[]{
+ const start=fourWeekStart(plan)
+ if(!start)return []
  const windows:PlanWeek[]=[]
  for(let i=0;i<4;i++){
   const segment=calendarWeek(plan,shiftCalendarDay(start,i*7),plan.sessions/4,i+1)

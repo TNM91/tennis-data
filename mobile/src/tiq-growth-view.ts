@@ -20,6 +20,8 @@ import {tiqAssessmentChoiceLabel} from './tiq-assessment-label'
 import {developmentHtml,followupWeek,practiceMilestones,toggleWeekMode,type DevelopmentWeek} from './tiq-development'
 import {fourWeekSchedule,planWeek} from './tiq-agenda'
 import {fourWeekBlock,fourWeekPreview,fourWeekRows} from './tiq-four-week'
+import {planReport,type PlanReport} from './tiq-plan-report'
+import {planReportHtml} from './tiq-plan-report-view'
 import {openPlanAgenda} from './tiq-agenda-view'
 
 const coachBlockDateMessage='This coach block needs a new review date. Cancel this draft and refresh after your coach updates it.'
@@ -43,7 +45,7 @@ export function practiceBlockDraft(form: HTMLFormElement): PracticeBlock {
   const data = new FormData(form)
   return {version:1, skill:String(data.get('skill')) as PracticeBlock['skill'], target:String(data.get('target')), sessions:Number(data.get('sessions')), reviewDate:String(data.get('reviewDate'))}
 }
-export function bindPracticeSkill(form: HTMLFormElement,week?:DevelopmentWeek) {
+export function bindPracticeSkill(form: HTMLFormElement,week?:DevelopmentWeek,recommended?:PracticeBlock) {
   const select=form.querySelector<HTMLSelectElement>('[name=skill]')!,target=form.querySelector<HTMLTextAreaElement>('[name=target]')!
   const roadmap=form.querySelector<HTMLElement>('[data-roadmap]')
   if(roadmap)form.addEventListener('change',e=>{
@@ -51,7 +53,7 @@ export function bindPracticeSkill(form: HTMLFormElement,week?:DevelopmentWeek) {
   })
   let previous=select.value
   select.addEventListener('change',()=>{
-    const goal=(id:string)=>roadmap?fourWeekBlock(id as PracticeBlock['skill'],growthDay()).target:week?.block.skill===id?week.block.target:tiqSkills.find(s=>s.id===id)!.target
+    const goal=(id:string)=>recommended?.skill===id?recommended.target:roadmap?fourWeekBlock(id as PracticeBlock['skill'],growthDay()).target:week?.block.skill===id?week.block.target:tiqSkills.find(s=>s.id===id)!.target
     if(target.value===goal(previous)){target.value=goal(select.value);target.dispatchEvent(new Event('input',{bubbles:true}))}
     previous=select.value
   })
@@ -70,6 +72,7 @@ export function openGrowthPlan(client: SupabaseClient, owner: string, current: (
   let cancelNew=false,newPlanValues:Record<string,string>|null=null,newPlanFocus:string|null=null
   type NewPlanOrigin='create'|'four'|'followup'|{assignment:string}
   let requestedSeason=options.season,seasonHint=''
+  let report:PlanReport|undefined,reportSeed:PracticeBlock|undefined
   let newPlanOrigin:NewPlanOrigin='create'
   let week=options.week
   let continuingPlanId:string|undefined
@@ -95,9 +98,11 @@ export function openGrowthPlan(client: SupabaseClient, owner: string, current: (
   function dispose() {if(disposed)return; disposed=true; generation++; agenda?.dispose(); checkIn?.dispose(); void cancelCoachFile(owner); snapshot=null;ratings=null;work=null;draft=null;pending=null;share=null;followup=null;returnPractice=null;preparedPracticeId=null;focusCurrent=false;logNote='';newPlanValues=null;newPlanFocus=null;newPlanOrigin='create';cancelNew=false;leaveAction=null;dialog.close();dialog.remove();if(current()){if(options.restoreFocus)options.restoreFocus();else if(trigger.isConnected)trigger.focus({preventScroll:true})}}
   function focusCurrentPlan(){if(!active())return;const target=dialog.querySelector<HTMLElement>('[data-current-focus]')??dialog.querySelector<HTMLElement>('h2');target?.focus({preventScroll:true});target?.scrollIntoView({block:'start'})}
   function beginNewPlan(origin:NewPlanOrigin){newPlanValues=null;newPlanFocus=null;newPlanOrigin=origin;cancelNew=false;leaveAction=null;dirty=false}
-  function beginFourWeeks(){
+  function beginFourWeeks(recommendation?:PracticeBlock){
     if(!snapshot||pending||pendingCorrupt||!ratings?.head||snapshot.plans.some(row=>row.state==='active'))return
-    fields=fourWeekBlock(options.season?.skill??week?.block.skill??snapshot.selected?.skill??'serve',growthDay())
+    fields=fourWeekBlock(recommendation?.skill??options.season?.skill??week?.block.skill??snapshot.selected?.skill??'serve',growthDay())
+    reportSeed=recommendation
+    if(recommendation)fields={...fields,target:recommendation.target,sessions:recommendation.sessions}
     source=null;followup=null;notice='';baseline=ratings.head.id
     beginNewPlan('four');view='new'
   }
@@ -132,7 +137,7 @@ export function openGrowthPlan(client: SupabaseClient, owner: string, current: (
   async function load(id: string | null = selectedPlanId,continueFrom?:GrowthPlan) {
     if(busy||!active())return
     selectedPlanId=id
-    const visit=++generation;busy=true;snapshot=null;ratings=null;work=null;workError=false;notice='Loading your plan…';render()
+    const visit=++generation;busy=true;snapshot=null;ratings=null;report=undefined;work=null;workError=false;notice='Loading your plan…';render()
     try {
       pendingCorrupt=false
       const [plan, history, saved] = await Promise.all([loadGrowth(client,owner,active,id,send),loadTiqAccount(client,owner,active,{},send),pendingGrowth(owner).catch(()=>{pendingCorrupt=true;return null})])
@@ -164,16 +169,26 @@ export function openGrowthPlan(client: SupabaseClient, owner: string, current: (
           else beginFourWeeks()
         }
       }
-      if(continueFrom&&options.matches&&!saved&&!pendingCorrupt&&!plan.plans.some(row=>row.state==='active')
-        &&plan.selected?.id===continueFrom.id&&!plan.selected.sourceAssignment&&plan.selected.state!=='active'){
-        const rows=await loadTrainingHistory(client,owner,active).catch(()=>null)
-        if(!active()||visit!==generation)return
+      const selected=plan.selected
+      const reviewed=selected?.state==='reviewed'?fourWeekSchedule(selected):[]
+      const continuing=continueFrom&&options.matches&&!saved&&!pendingCorrupt&&!plan.plans.some(row=>row.state==='active')
+        &&selected?.id===continueFrom.id&&!selected.sourceAssignment&&selected.state!=='active'
+      const [coach,rows]=await Promise.all([
+        loadTrainingCoachWork(client,owner,active,send?o=>send('GET',o):undefined).catch(()=>null),
+        continuing||reviewed[3]?.logs.length?loadTrainingHistory(client,owner,active).catch(()=>null):[]
+      ])
+      if(!active()||visit!==generation)return
+      work=coach;workError=!coach
+      if(selected&&(continuing||reviewed.length)){
         const now=new Date()
-        week=followupWeek(owner,options.matches(),countedPractices(owner,rows??[],now),growthDay(now),plan.selected.skill)
-        continuingPlanId=plan.selected.id
-        if(!rows)notice='Practice history couldn’t load. Start with a fresh baseline or refresh later.'
+        const matches=options.matches?.()??[]
+        report=planReport(selected,reviewed,owner,plan.baseline,plan.reassessment,matches,rows,now)
+        if(continuing){
+          week=followupWeek(owner,matches,countedPractices(owner,rows??[],now),growthDay(now),selected.skill)
+          continuingPlanId=selected.id
+          if(!rows)notice='Practice history couldn’t load. Start with a fresh baseline or refresh later.'
+        }
       }
-      try {work=await loadTrainingCoachWork(client,owner,active,send?o=>send('GET',o):undefined)} catch {workError=true}
     } catch(error) {snapshot=null;ratings=null;notice=error instanceof Error?error.message:'Your plan couldn’t load.';if(active()&&visit===generation)options.updated?.(null,null,false)}
     finally {if(active()&&visit===generation){busy=false;render();if(continueFrom&&week)focusWeek()}}
   }
@@ -257,6 +272,7 @@ export function openGrowthPlan(client: SupabaseClient, owner: string, current: (
     const next=plan?growthNextStep(plan,reviewChoices,growthDay()):null
     const calendarWeek=plan&&planWeek(plan)
     const course=plan?fourWeekSchedule(plan):[]
+    const summary=view==='plan'&&!week&&plan?.state==='reviewed'?report:undefined
     const four=newPlanOrigin==='four'
     const reviewId=draft?.kind==='review'?draft.assessment:null
     const proposedReview=reviewChoices.find(row=>row.id===reviewId)??null
@@ -275,7 +291,9 @@ export function openGrowthPlan(client: SupabaseClient, owner: string, current: (
       :`<p>${draft.kind==='log'?`Log practice on ${html(planDate(draft.session.date))}?` : draft.kind==='archive'?'Archive this plan? Your saved practice history stays in your account.':'Compare these assessments, then confirm to complete this plan.'}</p>${draft.kind==='log'?`<p class="coach-written">${html(draft.session.note)}</p>`:draft.kind==='review'&&plan?growthReviewHtml(plan,snapshot?.baseline??null,proposedReview):''}<button type="button" data-save ${busy||draft.kind==='review'&&!proposedReview?'disabled':''}>Confirm ${draft.kind==='log'?'practice':draft.kind==='archive'?'archive':'review'}</button>`
     else if(snapshot) {
       const activePlan=snapshot.plans.find(row=>row.state==='active')
-      body=`${growthCoachBlocksHtml(work,activePlan,locked||dirty,Boolean(ratings?.items.length))}${week&&!activePlan?developmentHtml(week):plan&&skill?`<section class="tiq-growth-focus"><small class="stat-eyebrow">${plan.state==='active'?'Your practice focus':plan.state==='reviewed'?'Reviewed plan':'Archived plan'}</small><h3${plan.state==='active'?' tabindex="-1" data-current-focus':''}>${skill.skill}</h3><p>${html(plan.target)}</p><p><strong>${plan.logs.length} / ${plan.sessions}</strong> practices · Review ${html(planDate(plan.reviewDate))}</p><progress max="${plan.sessions}" value="${Math.min(plan.logs.length,plan.sessions)}" aria-label="Planned practices completed"></progress>
+      body=`${summary?planReportHtml(summary,!activePlan&&!!ratings?.head,locked):''}
+        ${growthCoachBlocksHtml(work,activePlan,locked||dirty,Boolean(ratings?.items.length))}${week&&!activePlan?developmentHtml(week):plan&&skill?`${summary?'<details><summary>Plan &amp; weekly recaps</summary>':''}
+        <section class="tiq-growth-focus"><small class="stat-eyebrow">${plan.state==='active'?'Your practice focus':plan.state==='reviewed'?'Reviewed plan':'Archived plan'}</small><h3${plan.state==='active'?' tabindex="-1" data-current-focus':''}>${skill.skill}</h3><p>${html(plan.target)}</p><p><strong>${plan.logs.length} / ${plan.sessions}</strong> practices · Review ${html(planDate(plan.reviewDate))}</p><progress max="${plan.sessions}" value="${Math.min(plan.logs.length,plan.sessions)}" aria-label="Planned practices completed"></progress>
         ${practiceMilestones(plan)}
         ${fourWeekRows(course,growthDay(),locked)}
         ${calendarWeek?`<button type="button" class="secondary" data-agenda ${locked?'disabled':''}>${calendarWeek.active&&growthDay()<=calendarWeek.end?'Practice calendar':'Weekly recap'}</button>`:''}
@@ -283,6 +301,7 @@ export function openGrowthPlan(client: SupabaseClient, owner: string, current: (
         ${next?`<section class="tiq-growth-next" aria-label="Next practice step"><small class="stat-eyebrow">Up next</small><h4>${next.title}</h4><p>${html(next.copy)}</p><button type="button" data-growth-next ${locked?'disabled':''}>${next.label}</button></section>`:''}
         ${next?.action!=='drill'?`<button type="button" class="secondary" data-drill ${locked?'disabled':''}>Open ${skill.drill.title}</button>`:''}</section>
         ${plan.state==='reviewed'?growthReviewHtml(plan,snapshot.baseline,snapshot.reassessment):''}
+        ${summary?'</details>':''}
         ${options.matches&&!activePlan&&!plan.sourceAssignment&&plan.state!=='active'&&ratings?.items.length?`<button type="button" class="secondary" data-next-week ${locked?'disabled':''}>Plan next week</button>`:''}
         ${growthCoachHtml(plan,work,locked,!activePlan&&Boolean(ratings?.items.length))}
         ${plan.state==='active'?`<form data-log><h3>${preparedPracticeId?'Review saved practice':'Log a practice'}</h3>${preparedPracticeId?'<p>From your private training history. Review the date and note before adding one practice to this plan.</p>':''}<label>Practice date<input type="date" name="date" value="${growthDay()}" required ${locked?'disabled':''}></label><label>What happened on court?<textarea name="note" maxlength="160" rows="2" placeholder="For example: 7 of 10 second serves in" ${locked?'disabled':''}></textarea></label><button type="submit" ${locked||plan.logs.length>=24?'disabled':''}>Review practice log</button></form>
@@ -291,7 +310,7 @@ export function openGrowthPlan(client: SupabaseClient, owner: string, current: (
           <details><summary>Review reminder</summary><p>Add one review to your calendar. Your calendar controls its alert.</p><label>Time<input type="time" data-time value="18:00"></label><button type="button" class="secondary" data-remind ${locked?'disabled':''}>Add review to calendar</button></details>
           <button type="button" class="secondary" data-archive ${locked?'disabled':''}>Archive plan</button>`:''}
         <details><summary>Practice history (${plan.logs.length})</summary>${plan.logs.map(log=>`<p><strong>${html(planDate(log.date))}</strong> · ${html(log.note||'Practice completed')}</p>`).join('')||'<p>No practices logged yet.</p>'}</details>`:'<p>Make your next practice count. Start with a saved assessment and one measurable court target.</p>'}
-        ${!activePlan?`<button type="button" data-create ${locked||!ratings?.items.length?'disabled':''}>${week?'Customize my week':'Create improvement plan'}</button>${!ratings?.items.length?'<button type="button" class="secondary" data-retake>Save a self-assessment first</button>':`<button type="button" class="secondary" data-new-four ${locked?'disabled':''}>Plan four weeks</button>`}`:activePlan.id!==plan?.id?`<button type="button" class="secondary" data-select="${activePlan.id}">Open active plan</button>`:''}
+        ${!activePlan?`<button type="button" ${summary?'class="secondary" ':''}data-create ${locked||!ratings?.items.length?'disabled':''}>${week?'Customize my week':'Create improvement plan'}</button>${!ratings?.items.length?'<button type="button" class="secondary" data-retake>Save a self-assessment first</button>':summary?'':`<button type="button" class="secondary" data-new-four ${locked?'disabled':''}>Plan four weeks</button>`}`:activePlan.id!==plan?.id?`<button type="button" class="secondary" data-select="${activePlan.id}">Open active plan</button>`:''}
         ${workError?'<p>Coach practice blocks couldn’t load. Refresh to check them.</p>':''}
         ${week&&plan?`<button type="button" class="secondary" data-previous-week ${locked?'disabled':''}>Back to saved plan</button>`:''}
         <details><summary>Saved plans (${snapshot.plans.length}${snapshot.more?'+':''})</summary>${snapshot.plans.map(row=>`<button type="button" class="secondary" data-select="${row.id}">${html(tiqSkills.find(s=>s.id===row.skill)?.skill??'Practice')} · ${html(planDate(row.reviewDate))} · ${row.state} · ${row.completed} practices</button>`).join('')}${snapshot.more?'<p>Showing your latest 25 plans.</p>':''}</details>
@@ -300,7 +319,7 @@ export function openGrowthPlan(client: SupabaseClient, owner: string, current: (
     if(seasonHint&&!leaving&&view==='plan')body=`<p>${html(seasonHint)}</p>`+body
     const heading=leaving?cancelNew?'Discard new plan?':'Leave plan?':view==='share'?'Prepare check-in':view==='new'?four?'Four-week game plan':followup?'Next practice plan':'Create a plan':view==='confirm'
       ?draft?.kind==='review'?'Review progress':draft?.kind==='log'?'Confirm practice':draft?.kind==='archive'?'Archive plan':'Review plan'
-      :'Your practice plan'
+      :summary?'Progress report':'Your practice plan'
     dialog.innerHTML=`<header class="coach-workspace-header"><small>Your TiQ</small><h2 tabindex="-1">${heading}</h2><button type="button" class="secondary" data-close ${busy?'disabled':''}>Close</button></header>${body}<p role="status">${html(notice)}</p>
       ${pending?`<button type="button" data-retry ${busy?'disabled':''}>Retry pending update</button>`:''}${pending||pendingCorrupt?`<button type="button" class="secondary" data-forget ${busy?'disabled':''}>Discard retry and refresh</button>`:''}${!leaving&&view==='plan'?`<button type="button" class="secondary" data-refresh ${busy?'disabled':''}>Refresh plan</button>`:!leaving?`<button type="button" class="secondary" data-edit ${locked?'disabled':''}>${view==='confirm'&&draft?.kind==='new'?'Edit plan':view==='new'?'Cancel new plan':'Back to plan'}</button>`:''}`
     const button=(selector:string,action:()=>void)=>{dialog.querySelector(selector)?.addEventListener('click',action)}
@@ -332,7 +351,7 @@ export function openGrowthPlan(client: SupabaseClient, owner: string, current: (
     button('[data-save]',()=>{void save()});button('[data-retry]',()=>{void save()})
     button('[data-forget]',()=>{void clearGrowth(owner).then(()=>{if(active()){pending=null;draft=null;followup=null;dirty=false;view='plan';void load()}}).catch(()=>{notice='Retry details couldn’t be cleared.';render()})})
     button('[data-edit]',()=>{if(busy||pending||pendingCorrupt)return;if(view==='new'){reviewCancelNewPlan();return}if(draft?.kind==='new'){draft=null;dirty=true;view='new';notice='';render();return}const editingLog=draft?.kind==='log';draft=null;share=null;followup=null;dirty=editingLog&&Boolean(logNote||preparedPracticeId||logDate!==growthDay());view='plan';notice='';render()})
-    button('[data-new-four]',()=>{if(active()&&!locked&&!dirty){beginFourWeeks();render()}})
+    button('[data-new-four]',()=>{if(active()&&!locked&&!dirty){beginFourWeeks(summary?.next.block);render()}})
     button('[data-create]',()=>{
       if(!active()||locked||!ratings?.items.length||snapshot?.plans.some(row=>row.state==='active'))return
       fields=week?{...week.block}:defaultPracticeBlock()
@@ -369,7 +388,7 @@ export function openGrowthPlan(client: SupabaseClient, owner: string, current: (
     button('[data-block-refresh]',()=>{if(active()&&!busy&&!dirty&&!pending&&!pendingCorrupt&&view==='plan')void load(plan?.id??selectedPlanId)})
     dialog.querySelectorAll<HTMLButtonElement>('[data-adopt]').forEach(b=>b.onclick=()=>{if(!active()||busy||pending||pendingCorrupt||dirty||view!=='plan'||snapshot?.plans.some(row=>row.state==='active')||!ratings?.items.length)return;const selected=growthCoachBlocks(work).find(row=>row.assignment.id===b.dataset.adopt);if(selected){if(selected.timing!=='ready'){notice='This coach block needs a new review date. Ask your coach to update it, then refresh your plan.';render();return}fields={...selected.block};source=selected.assignment.id;followup=null;beginNewPlan({assignment:source});view='new';render()}else{notice='This practice block is unavailable.';render()}})
     const form=dialog.querySelector<HTMLFormElement>('[data-new]')
-    if(form){bindPracticeSkill(form,newPlanOrigin==='create'?week:undefined);if(source)form.querySelectorAll<HTMLInputElement|HTMLTextAreaElement|HTMLSelectElement>('[name]:not([name=baseline])').forEach(el=>el.disabled=true)}
+    if(form){bindPracticeSkill(form,newPlanOrigin==='create'?week:undefined,four?reportSeed:undefined);if(source)form.querySelectorAll<HTMLInputElement|HTMLTextAreaElement|HTMLSelectElement>('[name]:not([name=baseline])').forEach(el=>el.disabled=true)}
     if(form){
       const control=(name:typeof newPlanNames[number])=>form.querySelector<HTMLInputElement|HTMLTextAreaElement|HTMLSelectElement>('[name="'+name+'"]')!
       if(newPlanValues)for(const name of newPlanNames)control(name).value=newPlanValues[name]

@@ -5,6 +5,7 @@ import path from 'node:path'
 import {growthServer,growthPlayer,growthPeer,growthId,type GrowthRequest} from '../fixtures/tiq-growth-server'
 import type {CoachAssessment} from '../../lib/native-coach-assessment-contract'
 import {tiqSkills} from '../../lib/tiq-assessment-skills'
+import {localCalendarDate,shiftCalendarDay} from '../../mobile/src/calendar-data'
 const origin='http://127.0.0.1:4286'
 let javascript='',stylesheet='',shell=''
 type Server=Awaited<ReturnType<typeof growthServer>>
@@ -140,6 +141,78 @@ for(const width of [320,390])test('TiQ four-week plan turns Season Wrapped into 
   await expect(d.locator('[data-agenda]')).toHaveCount(4)
   await expect(d.locator('[data-agenda="1"]')).toContainText('1/1 logged')
   expect(await plans()).toBe(1)
+})
+for(const width of [320,390])test('TiQ progress report compares the saved four weeks and drafts the next goal privately at '+width,async({page,server},info)=>{
+  await page.setViewportSize({width,height:844})
+  const today=localCalendarDate(),day=(ago:number)=>shiftCalendarDay(today,-ago)
+  const id=growthId(100),block={version:1,skill:'serve',target:'Call wide or T.',sessions:8,reviewDate:today}
+  const write=async(change:unknown)=>expect((await server.db.query<{s:number}>('select write_native_tiq_growth($1,$2) s',[growthPlayer,JSON.stringify(change)])).rows[0].s).toBe(200)
+  await write({kind:'new',id,operation:growthId(101),expected:null,baseline:growthId(1),sourceAssignment:null,block})
+  // Move the fixture start back four weeks, then use the actual log and review writes.
+  const start=new Date(day(28)+'T12:00:00').toISOString()
+  await server.db.query("update my_lab_goals set payload=jsonb_set(payload,'{createdAt}',to_jsonb($1::text)) where user_id=$2",[start,growthPlayer])
+  await server.db.query('update private.tiq_self_assessments set assessed_on=$1,created_at=$2 where id=$3',[day(28),start,growthId(1)])
+  for(const [i,ago] of [27,24,19,10,8,2].entries()){
+    const key=growthId(600+i)
+    await write({kind:'log',id,operation:growthId(102+i),expected:growthId(101+i),session:{id:key,date:day(ago),note:'Private drill detail'}})
+    if(ago!==27&&ago!==2)continue
+    const counts=ago===27?'R1 7/10; R2 7/10; R3 6/10. Total 20/30.':'R1 9/10; R2 8/10; R3 8/10. Total 25/30.'
+    await server.request({url:origin+'/api/player/level-up-sessions',owner:growthPlayer,method:'POST',write:{session:{
+      id:'level-up-'+key,cardId:'serve-target-call',focusId:'serve',focusTitle:'Serve',drillTitle:'Serve Target Call',
+      completedAt:new Date(day(ago)+'T13:00:00').toISOString(),rating:4,context:'alone',workType:'court',accessMode:'player_plus',
+      sharedWithCoach:false,feeling:'ready',elapsedSeconds:540,note:'Build control · Serves on target: '+counts
+    }}})
+  }
+  await server.assess(growthPlayer,30,{serve:3,rally:3})
+  await open(page,width===320)
+  await page.evaluate(({owner,days})=>{
+    const {personalMatchFixture}=window as unknown as typeof import('../fixtures/mobile-personal-matches')
+    for(const [i,match_date] of days.entries()){
+      const id=crypto.randomUUID(),format=i===3?'doubles':'singles',outcome=i===0?'Lost':'Won',score=i===0?'4-6 4-6':'6-3 6-4'
+      personalMatchFixture.rows.push({id,revision:crypto.randomUUID(),owner_user_id:owner,calendar_match_id:null,
+        match_date,created_at:match_date+'T12:00:00.000Z',format,outcome,score,opponent:'Private rival'})
+      if(i===1||i===2)localStorage.setItem('tiq:match-check:v1:'+owner+':'+id,JSON.stringify({
+        match:[match_date,format,outcome,score].join('|'),work:'net',best:'serve',pressure:'Mixed'}))
+    }
+  },{owner:growthPlayer,days:[day(35),day(18),day(7),day(4)]})
+  await page.getByRole('button',{name:'More',exact:true}).click()
+  await page.getByRole('button',{name:'My Lab',exact:true}).click()
+  const d=await plan(page),report=d.locator('[data-plan-report]')
+  await d.getByLabel('New self-assessment').selectOption(growthId(30))
+  await d.getByRole('button',{name:'Review completed plan',exact:true}).click()
+  await expect(report).toHaveCount(0)
+  await d.getByRole('button',{name:'Confirm review',exact:true}).click()
+  await expect(report).toContainText('Steady → Under pressure')
+  await expect(report).toContainText('Weekly goal met 2 of 4 weeks')
+  await expect(report.locator('[data-retest]')).toContainText('20 → 25 / 30')
+  await expect(report.locator('tbody tr').first().locator('td')).toHaveText(['0W · 1L','2W · 0L'])
+  await expect(report.locator('tbody tr').last().locator('td')).toHaveText(['—','1W · 0L'])
+  await expect(report).not.toContainText(/Private rival|Private drill detail/)
+  const shot=async(name:string)=>{
+    expect(await d.evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThan(2)
+    await page.screenshot({path:info.outputPath('report-'+name+'-'+width+'.png'),scale:'css',animations:'disabled'})
+  }
+  await d.evaluate(el=>{el.scrollTop=0})
+  await shot('overview')
+  await report.locator('summary').click()
+  await expect(report.locator('dt')).toHaveCount(6)
+  await shot('skills')
+  await report.locator('summary').click()
+  await report.locator('[data-retest]').evaluate(el=>el.scrollIntoView({block:'start'}))
+  await shot('next')
+  const next=report.getByRole('button',{name:'Plan 1 practice a week'})
+  await next.click()
+  await expect(d.locator('[name=skill]')).toHaveValue('net')
+  await expect(d.locator('[name=sessions]')).toHaveValue('4')
+  await expect(d.locator('[name=baseline]')).toHaveValue(growthId(30))
+  await expect(d.locator('[name=reviewDate]')).toHaveValue(shiftCalendarDay(today,28))
+  await d.getByRole('button',{name:'Cancel new plan',exact:true}).click()
+  await expect(next).toBeFocused()
+  await d.getByRole('button',{name:'Close',exact:true}).click()
+  await page.getByRole('button',{name:'View progress report',exact:true}).click()
+  await expect(report).toContainText('20 → 25 / 30')
+  expect((await server.db.query('select payload from my_lab_goals where user_id=$1',[growthPlayer])).rows).toHaveLength(1)
+  expect(await page.evaluate(()=>(window as unknown as {calendarFixture:{requests:{method:string}[]}}).calendarFixture.requests.every(r=>r.method==='GET'))).toBe(true)
 })
 test('TiQ four-week plan also starts from My Lab and requires a fresh review across midnight',async({page,server})=>{
   await open(page)
