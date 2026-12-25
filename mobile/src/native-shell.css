@@ -94,6 +94,9 @@ body[data-screen=lab] :is(#starter-tiq-title,#personal-matches-title,#lab-today-
 }
 
 /* Keep Inbox space for conversations even at larger text sizes. */
+.player-chats-dialog.player-chat-room-sheet .player-chat-content {
+ scroll-padding-block:12px;padding-block-end:12px;
+}
 body[data-screen=teams] #chats-team-inbox .chats-section-heading {display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
 body[data-screen=teams] #chats-team-inbox .chats-section-heading #refresh-team {margin:0;width:auto;min-height:44px;padding:8px 10px}
 body[data-screen=teams] #chats-team-inbox details.chat-team-setup {
