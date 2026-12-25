@@ -11,6 +11,7 @@ import { teamChatCursor,teamChatMessageId } from '../../lib/team-chat-cursor'
 import { html } from './html'
 import { watchTeamChat } from './team-chat-live'
 import { groupPracticeStart } from '../../lib/group-practice-contract'
+import { bindPracticePoll,pollBuilder,practicePollCard,type Ballot } from './group-practice-poll'
 import { chatHitCard,groupPracticeCard,newGroupPracticeDraft,type ChatHitDraft,type GroupPracticeDraft } from './group-practice-card'
 import { listedHittingClub } from '../../lib/hitting-clubs'
 import { chatHitChangesHeader, chatHitsHeader, hitOption } from '../../lib/chat-hit-contract'
@@ -99,6 +100,7 @@ export function openPlayerChats(
   let historyAnchor = 0
   let renderedRoomId: string | null = null
   let practiceDraft: GroupPracticeDraft | null = null
+  let ballot: Ballot|undefined
   let exhibitionDraft:ExhibitionDraft|undefined
   let hitDraft: ChatHitDraft | null = null
   let selectedOffer: {id:string;start:string}|undefined
@@ -266,6 +268,8 @@ export function openPlayerChats(
     const editing=exhibitionDraft
     if (room?.id!==next.id || (editing?.kind==='plan'&&next.exhibitions?.some(g=>g.upcoming)) ||
         (editing?.kind==='score'&&!next.exhibitions?.some(g=>g.id===editing.id))) exhibitionDraft=undefined
+    if(ballot?.id!==next.practicePoll?.id)ballot=undefined
+    if(practiceDraft?.polling&&next.practicePoll!==null)practiceDraft=null
     room = next; page = 'room'
     watchRoom(id)
     const newest = next.messages.findLast(post=>post.author!==owner)
@@ -307,6 +311,7 @@ export function openPlayerChats(
     retryVisit=null
     exhibitionDraft=undefined
     practiceDraft=null
+    ballot=undefined
     hitDraft=null
     page='inbox'; room=null; invitation=null; accepted=null; token=''; shared=null; inviteReturn=null
     return run(async ()=>{ inbox=await readInbox() })
@@ -493,6 +498,11 @@ export function openPlayerChats(
           if (error.status===409&&input.action.startsWith('exhibition_')&&room) {
             await loadRoom(room.id).catch(()=>undefined)
           }
+          if (error.status===409&&input.action.startsWith('poll_')&&room) {
+            ballot=undefined
+            practiceDraft=null
+            await loadRoom(room.id).catch(()=>undefined)
+          }
           if (hitChange && (error.status===403 || error.status===409) && room) {
             hitDraft=null
             await loadRoom(room.id).catch(()=>undefined)
@@ -619,6 +629,12 @@ export function openPlayerChats(
       if (input.action === 'practice_edit') { practiceDraft=null; notice='Practice updated.' }
       if (input.action === 'practice_reply') notice=input.response==='in'?'You’re on the practice list.':'Your reply is saved.'
       if (input.action === 'practice_cancel') notice='Practice cancelled.'
+      if (input.action.startsWith('poll_')) {
+        practiceDraft=null
+        ballot=undefined
+        notice=input.action==='poll_create'?'Practice poll opened.':input.action==='poll_post'?'Practice posted. Sign-ups are open.':
+          input.action==='poll_cancel'?'Poll cancelled.':'Availability saved.'
+      }
       if (input.action.startsWith('exhibition_')) exhibitionDraft=undefined
       if (input.action==='exhibition_create') notice='Match posted. You’re in.'
       if (input.action==='exhibition_reply') notice=input.playing?'You’re in.':'You’re off the list.'
@@ -830,8 +846,12 @@ export function openPlayerChats(
       <button type="submit" class="secondary">Report</button></form></details>`:''}</li>`).join('')
     const choices = (inbox?.contacts??[]).filter(contact=>!value.members.some(member=>member.id===contact.id))
     const matches=managed&&value.exhibitions&&!practiceDraft?exhibitionMarkup(value.exhibitions,owner,value.manage,exhibitionDraft):''
-    const practice=value.practice!==undefined&&!exhibitionDraft?groupPracticeCard(value.practice,value.manage,practiceDraft,!initial.browser):''
-    const plans=matches&&practice&&!value.exhibitions?.length&&!value.practice&&!exhibitionDraft&&!practiceDraft
+    const canPoll=managed&&value.practicePoll===null
+    const practice=value.practice===undefined||exhibitionDraft?''
+      :managed&&value.practicePoll?practicePollCard(value.practicePoll,value.manage,ballot)
+      :canPoll&&value.manage&&practiceDraft?.polling&&practiceDraft.poll?pollBuilder(practiceDraft.poll,practiceDraft.capacity,readSavedCourts(owner))
+      :groupPracticeCard(value.practice,value.manage,practiceDraft,!initial.browser,canPoll)
+    const plans=matches&&practice&&!value.exhibitions?.length&&!value.practice&&!value.practicePoll&&!exhibitionDraft&&!practiceDraft
       ? '<div class="exhibition-launchers">'+matches+practice+'</div>' : matches+practice
     return `${initial.browser?roomActions(value):''}
       ${plans}
@@ -892,7 +912,7 @@ export function openPlayerChats(
     if (!active()) return
     const roomScroll=!initial.browser&&page==='room'&&room?.id===renderedRoomId?dialog.querySelector<HTMLElement>('.player-chat-content')?.scrollTop??0:0
     const settingsOpen = dialog.querySelector<HTMLDetailsElement>('.player-chat-options')?.open
-    const practiceListOpen = dialog.querySelector<HTMLDetailsElement>('.group-practice-card details')?.open
+    const openPracticeDetails=dialog.querySelector<HTMLDetailsElement>('.group-practice-card details[open]')?.closest('section')?.getAttribute('aria-labelledby')
     const openMatches=new Set(Array.from(dialog.querySelectorAll<HTMLElement>('[data-exhibition-open][open]'),d=>d.dataset.exhibitionOpen))
     const inviteTitle=accepted?accepted.kind==='group'?'Group joined':'Player saved':invitation&&!initial.browser?invitation.group?'Group invitation':'Player invitation':'Chat invitation'
     const title = page==='room' ? room?.title ?? 'Conversation' : page==='group' ? 'New group' : page==='new' ? 'New chat' : page==='people' ? 'Add people' : page==='invite' ? inviteTitle : 'Players & groups'
@@ -943,7 +963,7 @@ export function openPlayerChats(
       })
     }
     const practiceList = dialog.querySelector<HTMLDetailsElement>('.group-practice-card details')
-    if (practiceList && practiceListOpen) practiceList.open = true
+    if (practiceList && openPracticeDetails && practiceList.closest('section')?.getAttribute('aria-labelledby')===openPracticeDetails) practiceList.open = true
     if (room?.id===renderedRoomId) dialog.querySelectorAll<HTMLDetailsElement>('[data-exhibition-open]').forEach(d=>{
       if (openMatches.has(d.dataset.exhibitionOpen)) d.open=true
     })
@@ -1184,6 +1204,11 @@ export function openPlayerChats(
       catch(error) {notice=message(error);render(true)}
     })
     click('[data-practice-start]',()=>{practiceDraft=newGroupPracticeDraft();render();dialog.querySelector<HTMLElement>('[data-group-practice] input')?.focus()})
+    if(room?.group&&room.practicePoll!==undefined&&firstPartyBuild&&!initial.browser){
+      const currentRoom=room
+      bindPracticePoll(dialog,currentRoom,practiceDraft,ballot,readSavedCourts(owner).home??undefined,render,
+        value=>{ballot=value},act,()=>{ballot=undefined;void refreshRoom(currentRoom.id)})
+    }
     click('[data-practice-edit]',()=>{
       if (!room?.practice?.revision) return
       practiceDraft=newGroupPracticeDraft(room.practice)

@@ -28,6 +28,51 @@ beforeEach(()=>{
 })
 afterEach(()=>{vi.unstubAllEnvs()})
 
+it('routes practice polls to a verified group member without accepting names, private calendars or unlisted courts',async()=>{
+ const id=crypto.randomUUID(),starts=['2030-01-01T22:00:00.000Z','2030-01-02T00:00:00.000Z']
+ const proposal={action:'poll_create',room:inviteId,id,clubId:'vetta-west',capacity:4,starts}
+ const vote={action:'poll_vote',room:inviteId,id,starts:[]}
+ for(const change of [{capacity:1},{capacity:33},{capacity:2.5},{starts:[]},{starts:[...starts,...starts]},
+   {starts:[starts[1],starts[1]]},{clubId:'unlisted'},{court:'Home'},{calendar:[]},{player:owner}]){
+   expect((await write({...proposal,...change})).status).toBe(400)
+ }
+ expect((await write({...vote,player:owner})).status).toBe(400)
+ expect(rpc).not.toHaveBeenCalled()
+ respond({code:'ok'})
+ expect((await write({...proposal,starts:[...starts].reverse()})).status).toBe(200)
+ const target={p_owner:owner,p_room:inviteId,p_id:id}
+ expect(rpc).toHaveBeenLastCalledWith('native_group_practice_poll',{
+  ...target,p_action:'poll_create',p_starts:starts,p_court:'Vetta West Racquet Sports',p_capacity:4,
+ })
+ respond({code:'ok'})
+ expect((await write(vote)).status).toBe(200)
+ expect(rpc).toHaveBeenLastCalledWith('native_group_practice_poll',{
+  ...target,p_action:'poll_vote',p_starts:[],p_court:null,p_capacity:null,
+ })
+ respond({code:'forbidden'})
+ expect((await write({action:'poll_cancel',room:inviteId,id})).status).toBe(403)
+ respond({code:'stale'})
+ expect((await write({action:'poll_post',room:inviteId,id,choice:starts[0]})).status).toBe(409)
+ expect(rpc).toHaveBeenLastCalledWith('native_group_practice_poll',{
+  ...target,p_action:'poll_post',p_starts:[starts[0]],p_court:null,p_capacity:null,
+ })
+})
+
+it('returns poll totals and my own choices only, with no poll controls on older services or direct chats',async()=>{
+ const room={id:inviteId,title:'Friday',group:true,manage:true,more:false,messages:[],members:[],practice:null}
+ const get=async(fields:object)=>{
+   respond({code:'ok',room:{...room,...fields}})
+   return (await (await GET(new Request(path+'?room='+inviteId))).json()).room
+ }
+ const startsAt='2030-01-01T22:00:00.000Z'
+ const practicePoll={id:crypto.randomUUID(),court:'Vetta West',capacity:4,replies:2,voted:true,
+   options:[{startsAt,count:2,mine:true}]}
+ expect(await get({})).not.toHaveProperty('practicePoll')
+ expect(await get({practicePoll:null})).toHaveProperty('practicePoll',null)
+ expect(await get({practicePoll:{...practicePoll,players:['secret']}})).toHaveProperty('practicePoll',practicePoll)
+ expect(await get({group:false,practicePoll})).not.toHaveProperty('practicePoll')
+})
+
 it('offers times only with database support and shares just the offered starts and club',async()=>{
  const room={id:inviteId,title:'Jamie',group:false,manage:false,more:false,messages:[],members:[]}
  const read=async()=> (await GET(new Request(path+'?room='+inviteId,{headers:{[chatHitChangesHeader]:'1'}}))).json()

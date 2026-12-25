@@ -4,6 +4,7 @@ import { readTeamChatCursor, teamChatMessageId } from './team-chat-cursor'
 import { updateTimestamp } from './native-updates-contract'
 import { readChatIcon } from './chat-icon-url'
 import { parseGroupPracticeAction,readGroupPractice,type GroupPractice,type GroupPracticeAction } from './group-practice-contract'
+import { parsePracticePollAction,readPracticePoll,type PracticePoll,type PracticePollAction } from './group-practice-poll'
 import { parseChatHitAction,readChatHit,type ChatHit,type ChatHitAction } from './chat-hit-contract'
 import { listedHittingClub } from './hitting-clubs'
 import { parseExhibitionAction,readExhibitions,type Exhibition,type ExhibitionAction } from './chat-exhibition'
@@ -53,6 +54,7 @@ const text = (value: unknown, max: number, multiline = false) => {
 export type PlayerChatAction =
   | ExhibitionAction
   | GroupPracticeAction
+  | PracticePollAction
   | ChatHitAction
   | { action: 'invite'|'revoke'; room?: string; token: string }
   | { action: 'personal_invite'; token: string }
@@ -74,6 +76,8 @@ export function playerChatAction(value: unknown): PlayerChatAction {
   if (exhibition) return exhibition
   const practice = parseGroupPracticeAction(row)
   if (practice) return practice
+  const poll = parsePracticePollAction(row)
+  if (poll) return poll
   const hit = parseChatHitAction(row)
   if (hit) return hit
   const exact = (...keys: string[]) => {
@@ -158,7 +162,8 @@ export type PlayerChatMessage = { id: string; author: string; name: string; body
 export type PlayerChatSummary = { id: string; title: string; group: boolean; unread: boolean; logo?: string; activityAt?: string }
 export type PlayerChatRoom = Omit<PlayerChatSummary,'unread'> & {
   exhibitions?:Exhibition[]
-  manage: boolean; messages: PlayerChatMessage[]; more: boolean; members: PlayerContact[]; practice?: GroupPractice | null; hit?: ChatHit | null; confirmedHit?: ChatHit; canSuggestHit?: boolean; canOfferTimes?:boolean
+  manage: boolean; messages: PlayerChatMessage[]; more: boolean; members: PlayerContact[]; practice?: GroupPractice | null; practicePoll?:PracticePoll|null
+  hit?: ChatHit | null; confirmedHit?: ChatHit; canSuggestHit?: boolean; canOfferTimes?:boolean
 }
 export type PersonalInvite = {id:string;expiresAt:string}
 export type ConnectionCard = {id:string;favorite:boolean;played:number;lastPlayed?:string;shared?:number;tiq?:number}
@@ -224,6 +229,7 @@ export function readPlayerChatRoom(value: unknown, room: string): PlayerChatRoom
     ...(row.canOfferTimes===true&&row.group===false?{canOfferTimes:true}:{}),
     ...(confirmedHit ? {confirmedHit} : {}), ...(row.canSuggestHit===true && row.group===false ? {canSuggestHit:true} : {}),
     ...(Object.hasOwn(row,'practice') && row.group === true ? {practice:readGroupPractice(row.practice)} : {}),
+    ...(row.group===true && row.practice===null && row.practicePoll!==undefined ? {practicePoll:readPracticePoll(row.practicePoll)} : {}),
     ...(row.group===true && Array.isArray(row.exhibitions) ? {
       // A retired venue must not prevent someone from opening their conversation.
       exhibitions:readExhibitions(row.exhibitions.filter(card=>listedHittingClub(card?.clubId))),

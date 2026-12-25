@@ -9,10 +9,17 @@ import { html } from './html'
 import {meetupAdvice} from './chat-safety-copy'
 import websiteUi from '../generated/website-ui.json'
 
-export type GroupPracticeDraft = {date:string;time:string;court:string;capacity:string;revision?:string;id?:string;startsAt?:string}
+export type GroupPracticeDraft = {
+  date:string;time:string;court:string;capacity:string;revision?:string;id?:string;startsAt?:string
+  polling?:boolean;poll?:{starts:string[];clubId:string;date:string;time:string}
+}
 export type ChatHitDraft = {date:string;time:string;clubId:string;replaces?:string;options?:{startsAt:string;warning:boolean}[]}
 const pad = (value:number) => String(value).padStart(2,'0')
-const planHeading=(title:string,id:string,topic:'calendar'|'matchup')=>`<header class="chat-plan-heading"><span class="chat-plan-symbol" aria-hidden="true">${websiteUi.icons[topic]}</span><h3 id="${html(id)}" tabindex="-1">${html(title)}</h3></header>`
+export const planHeading=(title:string,id:string,topic:'calendar'|'matchup')=>`<header class="chat-plan-heading"><span class="chat-plan-symbol" aria-hidden="true">${websiteUi.icons[topic]}</span><h3 id="${html(id)}" tabindex="-1">${html(title)}</h3></header>`
+export const practiceMode=(poll:boolean)=>`<div class="practice-mode" role="group" aria-label="Scheduling method">
+  <button class="secondary" type="button" data-practice-mode="single" aria-pressed="${!poll}">One time</button>
+  <button class="secondary" type="button" data-practice-mode="poll" aria-pressed="${poll}">Poll group</button>
+</div>`
 const planFacts=(startsAt:string,when:string,court:string)=>`<dl class="chat-plan-facts"><div><dt>When</dt><dd><time datetime="${html(startsAt)}">${html(when)}</time></dd></div><div><dt>Where</dt><dd>${html(court)}</dd></div></dl>`
 export const practiceDateTime = (draft: Pick<GroupPracticeDraft,'date'|'time'>,central=false) => `<div class="group-practice-fields">
   <label>Date<input type="date" name="date" value="${html(draft.date)}" required></label>
@@ -28,11 +35,12 @@ export function newGroupPracticeDraft(practice?:GroupPractice):GroupPracticeDraf
   }
 }
 
-export function groupPracticeCard(practice:GroupPractice|null,manage:boolean,draft:GroupPracticeDraft|null,native=false) {
+export function groupPracticeCard(practice:GroupPractice|null,manage:boolean,draft:GroupPracticeDraft|null,native=false,canPoll=false) {
   const editing = Boolean(draft?.revision && draft.id===practice?.id)
   if (draft && manage && (editing || !practice && !draft.revision)) return `<section class="group-practice-card${native?' chat-plan-card':''}" aria-labelledby="group-practice-title">
     ${native?planHeading(editing?'Edit practice':'Schedule practice','group-practice-title','calendar'):`<h3 id="group-practice-title">${editing?'Edit practice':'Schedule practice'}</h3>`}
     <form data-group-practice>
+      ${canPoll&&!editing?practiceMode(false):''}
       ${practiceDateTime(draft)}
       <label>Court or club<input type="text" name="court" value="${html(draft.court)}" placeholder="Club name, court 2" maxlength="120" required></label>
       <label>Spots<input type="number" inputmode="numeric" name="capacity" value="${html(draft.capacity)}" min="2" max="32" required></label>

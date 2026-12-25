@@ -8,6 +8,7 @@ import { loadTeamLogoUrls } from '@/lib/team-branding-storage'
 import { chatIconModeHeader, chatIconModePresets } from '@/lib/chat-icon-presets'
 import { chatHitChangesHeader, chatHitsHeader, readChatHit } from '@/lib/chat-hit-contract'
 import { hittingPlanStart } from '@/lib/hitting-plan'
+import { listedHittingClub } from '@/lib/hitting-clubs'
 import { exhibitionHeader,exhibitionScore } from '@/lib/chat-exhibition'
 import { after } from 'next/server'
 import { nativeHitPushConfigured,sendDueNativeHitPush } from '@/lib/native-hit-push'
@@ -176,6 +177,20 @@ export async function POST(request: Request) {
       if (typeof data?.code!=='string' || !Object.hasOwn(errors,data.code)) throw Error()
       const [status,message] = errors[data.code as keyof typeof errors]
       return failure(message,status)
+    }
+    if (input.action==='poll_create'||input.action==='poll_vote'||input.action==='poll_post'||input.action==='poll_cancel') {
+      const {data,error}=await service().rpc('native_group_practice_poll',{
+        p_owner:owner,p_room:input.room,p_id:input.id,p_action:input.action,
+        p_starts:input.action==='poll_post'?[input.choice]:input.action==='poll_cancel'?[]:input.starts,
+        p_court:input.action==='poll_create'?listedHittingClub(input.clubId)!.name:null,
+        p_capacity:input.action==='poll_create'?input.capacity:null,
+      }).retry(false)
+      if(error)throw Error()
+      if(data?.code==='ok')return json({ok:true,owner})
+      if(data?.code==='forbidden')return failure(errors.forbidden[1],403)
+      if(data?.code==='invalid')return failure('Choose two or three different times in the next year.',400)
+      if(data?.code==='stale')return failure('That poll or time is no longer available. Check the latest practice.',409)
+      throw Error()
     }
     if (input.action === 'practice_edit') {
       const {data,error} = await service().rpc('native_edit_group_practice',{

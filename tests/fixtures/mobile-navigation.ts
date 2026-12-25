@@ -15,6 +15,7 @@ import {practiceRsvpPath} from '../../lib/captain-practice-rsvp'
 import {practiceAnnouncementText,privatePracticeChatPath} from '../../lib/native-practice-share-contract'
 import {practiceReminderHref} from '../../lib/native-practice-reminder-contract'
 import {stLouisHittingClubs} from '../../lib/hitting-clubs'
+import {parsePracticePollAction,type PracticePoll} from '../../lib/group-practice-poll'
 import {practiceCourtLocation} from '../../mobile/src/practice-court'
 import type {NativePractice} from '../../lib/native-captain-practices'
 import type {PlayerPractice} from '../../lib/native-player-practice-contract'
@@ -94,6 +95,8 @@ const playerChatFixture={
  rematchSource:null as ChatHit|null,
  confirmedHit:undefined as ChatHit|undefined,
  practice:null as import('../../lib/group-practice-contract').GroupPractice|null,
+ practicePoll:null as PracticePoll|null,
+ practiceGuest:false,
  room:'bb4f152f-bb10-4b30-a233-09f20121e463',
  player:'ca2592d5-8135-4d6c-86ff-aef07ff620f0',
  newContact:{id:'bcdcb9c8-bf8e-4420-a5ee-a06d0808450d',name:'Morgan'},
@@ -653,6 +656,30 @@ window.fetch=async(input,init)=>{
     if(op.action==='exhibition_cancel')state.exhibitions=state.exhibitions.filter(g=>g!==game)
     return Response.json(base)
    }
+   const pollAction=parsePracticePollAction(body)
+   if(pollAction){
+     const poll=state.practicePoll
+     if(pollAction.action==='poll_create'){
+       state.practicePoll={id:pollAction.id,court:stLouisHittingClubs.find(c=>c.id===pollAction.clubId)!.name,
+         capacity:pollAction.capacity,replies:0,voted:false,options:pollAction.starts.map(startsAt=>({startsAt,count:0,mine:false}))}
+     }else if(!poll||poll.id!==pollAction.id)return Response.json({...base,ok:false},{status:409})
+     else if(pollAction.action==='poll_vote'){
+       if(!poll.voted)poll.replies++
+       poll.voted=true
+       for(const slot of poll.options){
+         const mine=pollAction.starts.includes(new Date(slot.startsAt).toISOString())
+         slot.count+=Number(mine)-Number(slot.mine)
+         slot.mine=mine
+       }
+     }else{
+       if(pollAction.action==='poll_post'){
+         state.practice={id:poll.id,revision:crypto.randomUUID(),startsAt:pollAction.choice,court:poll.court,
+           capacity:poll.capacity,mine:null,inCount:0,players:[]}
+       }
+       state.practicePoll=null
+     }
+     return Response.json(base)
+   }
    if(body.action==='practice_create'&&body.id&&body.startsAt&&body.court&&body.capacity){
     state.practice={id:body.id,revision:crypto.randomUUID(),startsAt:body.startsAt,court:body.court,capacity:body.capacity,mine:null,inCount:0,players:[]}
    }
@@ -689,9 +716,9 @@ window.fetch=async(input,init)=>{
   }
   const partner=state.connectionCards&&!state.wrongPartner?contacts.find(p=>p.id===state.directVisits.at(-1)):undefined
   if(url.searchParams.get('room')===state.room)return Response.json({...base,room:{
-   id:state.room,title:state.title,group:state.group,manage:state.group&&(!state.inviteGroup||!new URL(location.href).searchParams.has('link')),more:false,
+   id:state.room,title:state.title,group:state.group,manage:state.group&&!state.practiceGuest&&(!state.inviteGroup||!new URL(location.href).searchParams.has('link')),more:false,
    members:state.group?contacts.filter(player=>state.groupMembers.includes(player.id)):[partner??contact],messages:state.outgoing,logo:state.logo,
-   ...(state.group&&state.practices?{practice:state.practice}:{}),
+   ...(state.group&&state.practices?{practice:state.practice,practicePoll:state.practicePoll}:{}),
    ...(state.group&&state.practices&&new Headers(init?.headers).get(exhibitionHeader)==='1'?{exhibitions:state.exhibitions}:{}),
    ...(!state.group&&state.hitEnabled&&new Headers(init?.headers).get(chatHitsHeader)==='1'?
     new Headers(init?.headers).get(chatHitChangesHeader)==='1'?{hit:currentHit,confirmedHit,canSuggestHit:true,canOfferTimes:true}:
