@@ -1,0 +1,189 @@
+import type { SupabaseClient } from '@supabase/supabase-js'
+import type { ChatHit } from '../../lib/chat-hit-contract'
+import { hittingPlanStart, hittingPlanTimeZone } from '../../lib/hitting-plan'
+import { addDaysToDateString } from '../../lib/tiq-league-calendar'
+import { calendarOccurrences, type CalendarOccurrence } from './calendar-data'
+import { playing, scheduleSlots } from './calendar-planner'
+import { loadCalendarSources } from './calendar-practices-data'
+
+type Slot = { start:number; finish:number|null; label:string; hitId?:string; lesson:boolean }
+type Check = { slots:Slot[]; partial:boolean }
+type Selection = Pick<ChatHit,'date'|'time'>
+const clock = new Intl.DateTimeFormat('en-US',{
+  timeZone:hittingPlanTimeZone,weekday:'short',hour:'numeric',minute:'2-digit',timeZoneName:'short',
+})
+
+// Keep only timing and generic categories in this dialog. No titles, names or locations.
+export function hitCalendarSlots(events:CalendarOccurrence[]):Slot[] {
+  const active=events.filter(e=>playing(e)&&e.practiceCompletion?.state!=='completed')
+  return scheduleSlots(active).map(({start,finish,event:e})=>({
+    start,finish,hitId:e.chatHit?.id,lesson:e.kind==='lesson',
+    label:e.chatHit||e.hittingPlan?'Hitting plan':e.kind==='lesson'?'Lesson':e.kind==='practice'?'Practice':
+      e.kind==='league'?'League match':e.kind==='tournament'?'Tournament':'Match',
+  }))
+}
+
+export function hitCalendarWarning(slots:Slot[], start:number, replacing?:string) {
+  const relevant=slots.filter(slot=>!replacing||slot.hitId!==replacing)
+  const overlap=relevant.find(slot=>slot.start===start || (slot.start<start && slot.finish!==null && slot.finish>start))
+  if(overlap)return {label:overlap.start===start?'Same start time':'Schedule overlap',event:overlap}
+  // Without a confirmed end, nearby starts are a heads-up, not a known overlap.
+  const nearby=relevant.filter(slot=>{
+    if(slot.start<start && slot.finish!==null)return false
+    const minutes=slot.start<start&&slot.lesson?60:90
+    return Math.abs(slot.start-start)<minutes*60000
+  }).sort((a,b)=>Math.abs(a.start-start)-Math.abs(b.start-start))[0]
+  if(nearby)return {label:'Starts '+Math.round(Math.abs(nearby.start-start)/60000)+' min apart',event:nearby}
+}
+
+// Offer a nearby edit on the same club day, never a reservation or an automatic reply.
+export function laterHitTime(slots:Slot[],slot:Selection,replacing?:string,now=Date.now()) {
+  const [hour,minute]=slot.time.split(':').map(Number)
+  const from=hour*60+minute
+  for(let minutes=from+30;minutes<=Math.min(from+120,21*60);minutes+=30){
+    if(minutes<7*60)continue
+    const time=String(Math.floor(minutes/60)).padStart(2,'0')+':'+String(minutes%60).padStart(2,'0')
+    const stamp=hittingPlanStart({date:slot.date,time})?.getTime()
+    if(!stamp||stamp<=now||stamp-now>365*86400000)continue
+    if(slots.some(s=>s.start===stamp&&s.hitId&&s.hitId===replacing))continue
+    if(!hitCalendarWarning(slots,stamp,replacing))return {time,stamp}
+  }
+}
+
+export const hitCalendarMarkup=`<div class="hit-calendar" data-hit-calendar hidden>
+  <div aria-live="polite" aria-atomic="true" tabindex="-1"></div>
+  <button type="button" class="secondary" data-hit-check-again hidden>Check again</button>
+  <button type="button" data-hit-later hidden></button>
+</div>`
+
+// Share one short-lived read across edits, quick picks and redraws of this player's chat.
+export function hitCalendarForChat(client:SupabaseClient,owner:string,active:()=>boolean) {
+  const ttl=60000
+  let cache: {from:string;to:string;until:number;result:Promise<Check|null>}|undefined
+  function read(date:string,force:boolean) {
+    if(!force&&cache&&cache.from<=date&&date<=cache.to&&cache.until>Date.now())return cache
+    const from=addDaysToDateString(date,-1),to=addDaysToDateString(date,7)
+    // Include adjacent days for venue zones that cross midnight.
+    const range={from:addDaysToDateString(from,-1),to:addDaysToDateString(to,1)}
+    const result=loadCalendarSources(client,owner,active,range).then(calendar=>({
+      slots:hitCalendarSlots(calendarOccurrences(calendar)),
+      partial:calendar.warnings.length>0||!!calendar.practicesUnavailable,
+    })).catch(()=>null)
+    cache={from,to,until:Date.now()+ttl,result}
+    return cache
+  }
+
+  return function bind(dialog:HTMLDialogElement,incoming?:ChatHit|null,replacing?:string,suggest?:(time:string)=>void) {
+    const panel=dialog.querySelector<HTMLElement>('[data-hit-calendar]')
+    if(!panel)return
+    const form=panel.closest('form')
+    const button=dialog.querySelector<HTMLButtonElement>('[data-chat-hit-form] button[type="submit"],[data-chat-hit-reply="accepted"]')!
+    const standard=button.textContent!
+    const status=panel.querySelector<HTMLElement>('[aria-live]')!
+    const retry=panel.querySelector<HTMLButtonElement>('[data-hit-check-again]')!
+    const later=panel.querySelector<HTMLButtonElement>('[data-hit-later]')!
+    const current=()=>active()&&panel.isConnected
+    const selected=():Selection|undefined=>form?{
+      date:form.querySelector<HTMLInputElement>('[name=date]')!.value,
+      time:form.querySelector<HTMLInputElement>('[name=time]')!.value,
+    }:incoming??undefined
+    let target='',readyUntil=0,revision=0
+    let timer:ReturnType<typeof setTimeout>
+    const show=(label:string,detail='',incomplete=false)=>{
+      panel.hidden=false
+      later.hidden=true
+      later.onclick=null
+      button.classList.toggle('secondary',!!detail||incomplete)
+      panel.dataset.state=detail?'warning':incomplete?'missing':'clear'
+      status.textContent=label
+      if(detail){
+        const line=document.createElement('strong')
+        line.textContent=detail
+        status.append(line)
+      }
+      retry.hidden=!incomplete
+    }
+    function expired() {
+      button.disabled=true
+      show('This start time has passed. Suggest a new time.')
+    }
+    const update=(force=false)=>{
+      const slot=selected(),start=slot&&hittingPlanStart(slot)
+      const key=start?start.toISOString():''
+      if(!force&&key===target)return
+      clearTimeout(timer)
+      const version=++revision
+      target=key
+      readyUntil=0
+      button.textContent=standard
+      button.disabled=false
+      if(!slot||!start||start.getTime()<=Date.now()){
+        if(!form)expired()
+        else{panel.hidden=true;button.classList.remove('secondary')}
+        return
+      }
+      button.disabled=true
+      show('Checking your TenAceIQ calendar…')
+      const finish=(check:Check|null,until:number)=>{
+        if(!current()||version!==revision)return
+        if(!form&&start.getTime()<=Date.now()){expired();return}
+        const conflict=check&&hitCalendarWarning(check.slots,start.getTime(),replacing)
+        const incomplete=!check||check.partial
+        if(conflict){
+          const event=conflict.event
+          show('Your calendar · '+conflict.label,event.label+' · '+clock.format(event.start),incomplete)
+          if(incomplete)status.append('Some dates couldn’t load.')
+          else if(check&&(form||suggest)){
+            const other=laterHitTime(check.slots,slot,replacing)
+            if(other){
+              later.hidden=false
+              later.textContent='Try '+clock.format(other.stamp)
+              later.onclick=()=>{
+                if(!current()||!later.isConnected||version!==revision)return
+                if(!form){suggest?.(other.time);return}
+                form.querySelector<HTMLInputElement>('[name=time]')!.value=other.time
+                form.dispatchEvent(new Event('input',{bubbles:true}))
+                status.focus()
+              }
+            }
+          }
+        }else if(incomplete)show(check?'Some dates couldn’t load.':'Your calendar couldn’t load.','',true)
+        else show(clock.format(start)+' · No conflicts found on your TenAceIQ calendar.')
+        button.textContent=conflict?(form?'Send anyway':'Accept anyway'):incomplete?(form?'Send without checking':'Accept without checking'):standard
+        readyUntil=until
+        button.disabled=false
+        if(force)status.focus()
+      }
+      timer=setTimeout(()=>{
+        if(!current())return
+        const request=read(slot.date,force)
+        timer=setTimeout(()=>{
+          finish(null,Date.now()+ttl)
+          revision++
+        },6500)
+        void request.result.then(check=>{
+          if(version!==revision)return
+          clearTimeout(timer)
+          finish(check,request.until)
+        })
+      },form&&!force?200:0)
+    }
+    retry.onclick=()=>update(true)
+    form?.addEventListener('input',()=>update())
+    update()
+    // Also cover implicit form submissions and an app resumed after a long break.
+    return ()=>{
+      if(!current())return false
+      const slot=selected(),start=slot&&hittingPlanStart(slot)
+      if(!start||start.getTime()<=Date.now()){
+        if(!form)expired()
+        return false
+      }
+      if(target!==start.toISOString()||Date.now()>=readyUntil){
+        if(!button.disabled)update(true)
+        return false
+      }
+      return true
+    }
+  }
+}

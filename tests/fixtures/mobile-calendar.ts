@@ -40,7 +40,8 @@ export async function calendarPreview(method:string,url:URL,body:unknown,teamMat
  const from=url.searchParams.get('from')!,to=url.searchParams.get('to')!
  if(calendarFixture.failRangeEnd===to){calendarFixture.failRangeEnd='';return Response.json({ok:false},{status:503})}
  const coach=new URL(location.href).searchParams.has('coach-calendar')?trainingCoachCalendarPreview():calendarFixture.coach
- return Response.json({ok:true,owner,...scope,range:{from,to},personal:calendarFixture.personal.filter(p=>(!scoped||firstPartyPersonalCalendarId(p.id))&&p.date<=to&&(p.date>=from||p.recurrenceRule)),competitions:calendarFixture.competitions.filter(e=>(!scoped||e.competitionId!=='imported-league')&&e.date>=from&&e.date<=to),coach:coach.filter(e=>e.date>=from&&e.date<=to),warnings:[],
+ const warnings=new URL(location.href).searchParams.has('partial-calendar')?['Team practices unavailable']:[]
+ return Response.json({ok:true,owner,...scope,range:{from,to},personal:calendarFixture.personal.filter(p=>(!scoped||firstPartyPersonalCalendarId(p.id))&&p.date<=to&&(p.date>=from||p.recurrenceRule)),competitions:calendarFixture.competitions.filter(e=>(!scoped||e.competitionId!=='imported-league')&&e.date>=from&&e.date<=to),coach:coach.filter(e=>e.date>=from&&e.date<=to),warnings,
   ...(scoped&&teamMatches?{teamMatches:teamMatches.filter(({match})=>match.date>=from&&match.date<=to)}:{})})
 }
 export function calendarSavedDraft(value:CalendarDraft){return {...value,createdAt:updated,updatedAt:updated}}

@@ -6609,6 +6609,18 @@ body.native-chat-conversation .chat-room-options-panel {
 .player-chat-room-sheet .chat-plan-card [data-hit-address] { margin-block-start:-6px;overflow-wrap:anywhere; }
 .player-chat-room-sheet .chat-plan-card [data-hit-issue] { color:#ffce9d;font-weight:600; }
 .player-chat-room-sheet .chat-plan-card :is([data-hit-issue],[data-hit-address]):empty { display:none; }
+.player-chat-room-sheet .chat-plan-card .hit-calendar {
+ font-size:.78rem;line-height:1.5;text-align:start;color:var(--premium-copy);overflow-wrap:anywhere;
+}
+.player-chat-room-sheet .chat-plan-card .hit-calendar:is([data-state=warning],[data-state=missing]) {
+ border:1px solid #ffce793b;border-radius:14px;padding:11px 13px;
+ color:#ffda96;background:linear-gradient(112deg,#4935298c,#192538);
+}
+.player-chat-room-sheet .hit-calendar [aria-live] { outline-offset:4px; }
+.player-chat-room-sheet .hit-calendar strong { display:block;font-size:.875rem;color:var(--premium-white);margin-top:2px; }
+.player-chat-room-sheet .chat-plan-card .hit-calendar button { margin-block-start:8px; }
+.player-chat-room-sheet .chat-plan-card :is(.hit-calendar,.hit-calendar button)[hidden] { display:none; }
+.player-chat-room-sheet .chat-plan-card :is([data-chat-hit-reply=accepted],button[type=submit]):disabled { opacity:.58; }
 .player-chat-room-sheet .chat-plan-card form>button[type=submit] { min-block-size:48px;margin-block-start:4px; }
 .player-chat-room-sheet .chat-plan-card :is(button[data-practice-dismiss],button[data-chat-hit-dismiss]) { border-color:transparent;background:transparent;box-shadow:none;color:var(--premium-ice); }
 @container chat-plan (max-width:22rem) {

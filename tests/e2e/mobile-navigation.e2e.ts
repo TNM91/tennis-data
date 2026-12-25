@@ -24,6 +24,7 @@ import '../fixtures/mobile-chat-catchup-cases'
 import '../fixtures/mobile-calendar-practices-cases'
 import '../fixtures/mobile-updates-finder-cases'
 import {registerInvitationRecoveryCases} from '../fixtures/mobile-invitation-recovery-cases'
+import {registerHitCalendarCases} from '../fixtures/mobile-hit-calendar-cases'
 import {registerNotificationStatusCases} from '../fixtures/mobile-notification-status-cases'
 import {registerMatchUpdateReturnCases} from '../fixtures/mobile-match-update-return-cases'
 import {registerMatchResumeCases} from '../fixtures/mobile-match-resume-cases'
@@ -90,6 +91,7 @@ async function useFirstPartyNavigation(page:Page) {
  await page.route(origin+'/app.js',route=>route.fulfill({contentType:'text/javascript',body:previewScript}))
 }
 registerInvitationRecoveryCases(useFirstPartyNavigation)
+registerHitCalendarCases(useFirstPartyNavigation,origin)
 registerSchoolWorkspaceCases(useFirstPartyNavigation,origin)
 registerNotificationStatusCases(useFirstPartyNavigation)
 registerMatchUpdateReturnCases(useFirstPartyNavigation)

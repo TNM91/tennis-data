@@ -24,9 +24,8 @@ function venue(value:string){
 }
 
 // Treat an unknown duration as a start only. Never invent a match length.
-export function scheduleSummary(events:CalendarOccurrence[]){
- const play=events.filter(playing)
- const slots=play.flatMap(e=>{
+export function scheduleSlots(play:CalendarOccurrence[]){
+ return play.flatMap(e=>{
   if(!e.time||e.readiness==='Proposed'||e.readiness==='Completed'||e.teamStatus==='completed'||e.matchNeedsReply||e.readiness.startsWith('No reply yet'))return []
   const stamp=(time:string)=>e.timeZone?eventCalendarStart(e.date,time.slice(0,5),e.timeZone)?.getTime():Date.parse(e.date+'T'+time.slice(0,5))
   const start=stamp(e.time)
@@ -34,6 +33,11 @@ export function scheduleSummary(events:CalendarOccurrence[]){
   const end=e.endTime?stamp(e.endTime):undefined
   return [{key:e.key,event:e,start,finish:end&&end>start?end:null,end:end&&end>start?end:start+1}]
  }).sort((a,b)=>a.start-b.start)
+}
+
+export function scheduleSummary(events:CalendarOccurrence[]){
+ const play=events.filter(playing)
+ const slots=scheduleSlots(play)
  const conflicts=new Set<string>()
  const warnings=new Map<string,ScheduleWarning>()
  let latest:typeof slots[number]|undefined

@@ -15,6 +15,7 @@ import { chatHitCard,groupPracticeCard,newGroupPracticeDraft,type ChatHitDraft,t
 import { listedHittingClub } from '../../lib/hitting-clubs'
 import { chatHitChangesHeader, chatHitsHeader } from '../../lib/chat-hit-contract'
 import { bindHitTimes, hitDraftIssue } from './chat-hit-times'
+import { hitCalendarForChat } from './chat-hit-calendar'
 import { openCourtDirections } from './explore-court-directions'
 import { readSavedCourts } from './explore-saved-courts'
 import { chatIconHeaders, firstPartyBuild } from './build-scope'
@@ -112,6 +113,7 @@ export function openPlayerChats(
   const lastRead = new Map<string,string>()
   const selected = new Set<string>()
   const active = () => !disposed && current()
+  const bindHitCalendar=firstPartyBuild&&!initial.browser?hitCalendarForChat(client,owner,active):undefined
   const transport = playerChatsForAccount(client,owner,active,initial.browser)
   const inviteNames=personalInviteNames(owner,initial.browser?undefined:getNativeAuthStorage())
   async function readInbox(){
@@ -1199,18 +1201,23 @@ export function openPlayerChats(
       const home=listedHittingClub(readSavedCourts(owner).home)
       editHit({date:'',time:'',clubId:rematchClub??home?.id??''})
     })
-    click('[data-chat-hit-suggest]',()=>{
+    function suggestHit(time?:string){
       const hit=room?.hit
       if (!hit || !room?.canSuggestHit) return
-      editHit({date:hit.date,time:hit.time,clubId:hit.clubId,replaces:hit.id})
-    })
+      editHit({date:hit.date,time:time??hit.time,clubId:hit.clubId,replaces:hit.id})
+    }
+    click('[data-chat-hit-suggest]',()=>suggestHit())
     click('[data-chat-hit-dismiss]',()=>{
       const suggesting=Boolean(hitDraft?.replaces)
       hitDraft=null;render()
       dialog.querySelector<HTMLButtonElement>(suggesting?'[data-chat-hit-suggest]':'[data-chat-hit-start]')?.focus()
     })
+    const replacing=room?.confirmedHit?.id??(room?.hit?.status==='accepted'?hitDraft?.replaces:undefined)
+    const calendarReady=!busy&&!pending&&!retryVisit
+      ?bindHitCalendar?.(dialog,room?.hit,replacing,room?.canSuggestHit?suggestHit:undefined):undefined
     click('[data-chat-hit-reply]',button=>{
       const response=button.dataset.chatHitReply
+      if(response==='accepted'&&calendarReady&&!calendarReady())return
       if (room?.hit && (response==='accepted'||response==='declined')) void act({action:'hit_reply',room:room.id,id:room.hit.id,response})
     })
     click('[data-chat-hit-cancel]',button=>{
@@ -1315,6 +1322,7 @@ export function openPlayerChats(
         else{notice=problem;render(true)}
         return
       }
+      if(calendarReady&&!calendarReady())return
       const request={room:room.id,id:crypto.randomUUID(),...next}
       void act(hitDraft.replaces?{action:'hit_suggest',replaces:hitDraft.replaces,...request}:{action:'hit_propose',...request})
     })

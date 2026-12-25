@@ -3,6 +3,7 @@ import type { ChatHit } from '../../lib/chat-hit-contract'
 import { listedHittingClub } from '../../lib/hitting-clubs'
 import { hittingClubOptions } from './hitting-club-picker'
 import { chatHitWhen, quickHitMarkup } from './chat-hit-times'
+import { hitCalendarMarkup } from './chat-hit-calendar'
 import type { SavedCourts } from './explore-saved-courts'
 import { html } from './html'
 import {meetupAdvice} from './chat-safety-copy'
@@ -75,6 +76,7 @@ export function chatHitCard(hit: ChatHit|null, owner: string, draft: ChatHitDraf
       ${native?'<p data-hit-address aria-live="polite"></p>':''}
       ${draft.replaces&&(confirmedHit||hit?.status==='accepted')?'<p>Your confirmed hit stays on both calendars until the change is accepted.</p>':''}
       ${native?meetupAdvice:''}
+      ${native?hitCalendarMarkup:''}
       ${native?'<p data-hit-issue tabindex="-1" role="alert"></p>':''}
       <button type="submit">${draft.replaces?'Send suggestion':'Send proposal'}</button>
       <button type="button" class="secondary" data-chat-hit-dismiss>Back</button>
@@ -96,7 +98,7 @@ export function chatHitCard(hit: ChatHit|null, owner: string, draft: ChatHitDraf
     ${confirmedHit&&confirmedClub?native?`<div class="chat-plan-confirmed"><p class="chat-plan-status" data-plan-state="confirmed"><strong>Currently confirmed</strong></p>${planFacts(confirmedHit.startsAt,chatHitWhen(confirmedHit),confirmedClub.name)}</div>`:`<p><strong>Currently confirmed</strong><br>
       <time datetime="${html(confirmedHit.startsAt)}">${html(chatHitWhen(confirmedHit))}</time> · ${html(confirmedClub.name)}</p>`:''}
     ${native?`<div class="chat-plan-current"><p class="chat-plan-status" data-plan-state="${hit.status}"><strong>${confirmedHit?'Proposed change · ':''}${status}</strong></p>${planFacts(hit.startsAt,chatHitWhen(hit),court.name)}</div>`:`<p><strong>${confirmedHit?'Proposed change · ':''}${status}</strong></p><p><time datetime="${html(hit.startsAt)}">${html(chatHitWhen(hit))}</time></p><p>${html(court.name)}</p>`}
-    ${native&&reply?meetupAdvice:''}
+    ${native&&reply?meetupAdvice+hitCalendarMarkup:''}
     <div class="player-chat-actions">
       ${reply?`<button type="button" data-chat-hit-reply="accepted">${confirmedHit?'Accept change':'Accept'}</button><button type="button" class="secondary" data-chat-hit-reply="declined">${confirmedHit?'Keep confirmed hit':'Decline'}</button>`:''}
       ${canSuggest&&(hit.status==='accepted'||hit.status==='proposed')?'<button type="button" class="secondary" data-chat-hit-suggest>Suggest another time</button>':''}
