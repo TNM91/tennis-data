@@ -58,8 +58,11 @@ let javascript='',stylesheet='',documentHtml=''
 // Multi-screen flows need room to finish on the Linux WebKit runner.
 test.describe.configure({retries:0,timeout:45000})
 const bundleNavigation=(firstParty=false)=>build({entryPoints:['tests/fixtures/mobile-navigation.ts'],bundle:true,platform:'browser',format:'esm',outfile:'fixture.js',write:false,jsx:'automatic',define:{TIQ_FIRST_PARTY_BUILD:String(firstParty)},loader:{'.module.css':'local-css'},alias:{'next/image':path.resolve('mobile/src/native-website-image.tsx'),'next/link':path.resolve('mobile/src/native-website-link.tsx')},plugins:[{name:'synthetic-account',setup(b){b.onResolve({filter:/^\.\.\/\.\.\/lib\/native-auth-storage$/},args=>args.importer.replace(/\\/g,'/').endsWith('/mobile/src/team-score-drafts.ts')?{path:path.resolve('tests/fixtures/mobile-native-draft-storage.ts')}:undefined);b.onResolve({filter:/^\.\/native-push$/},args=>args.importer.replace(/\\/g,"/").endsWith("/mobile/src/main.ts")?{path:path.resolve("tests/fixtures/mobile-native-coach-alerts.ts")}:undefined);b.onResolve({filter:/^@capacitor\/app$/},()=>({path:path.resolve('tests/fixtures/mobile-navigation-app.ts')}));b.onResolve({filter:/^@supabase\/supabase-js$/},()=>({path:path.resolve('tests/fixtures/mobile-navigation-client.ts')}))}}]})
+// Only cache the compiled assets in each worker. Each page still initializes its own accounts and storage.
+let standardBundle:ReturnType<typeof bundleNavigation>|undefined
+let firstPartyScript:Promise<string>|undefined
 test.beforeAll(async()=>{
- const bundle=await bundleNavigation()
+ const bundle=await (standardBundle??=bundleNavigation())
  javascript=bundle.outputFiles.find(file=>file.path.endsWith('.js'))!.text
  stylesheet=(await Promise.all(['style.css','website-ui.css','app.css','website-parity.css','app-atmosphere.css','premium-surfaces.css'].map(file=>file==='app.css'?Promise.resolve(bundle.outputFiles.find(file=>file.path.endsWith('.css'))!.text):readFile('mobile/bundled/'+file,'utf8')))).join('\n')+'\n.preview-controls{padding:24px 12px 120px}.preview-controls button{min-height:44px}'
  documentHtml=await readFile('mobile/bundled/index.html','utf8')
@@ -82,8 +85,7 @@ async function bounded(page:Page){
 const requestCount=(page:Page)=>page.evaluate(()=>(window as unknown as {navigationFixture:{requests:number}}).navigationFixture.requests)
 
 async function useFirstPartyNavigation(page:Page) {
- const preview = await bundleNavigation(true)
- const previewScript = preview.outputFiles.find(file => file.path.endsWith('.js'))!.text
+ const previewScript=await (firstPartyScript??=bundleNavigation(true).then(preview=>preview.outputFiles.find(file=>file.path.endsWith('.js'))!.text))
  await page.route(origin+'/app.js',route=>route.fulfill({contentType:'text/javascript',body:previewScript}))
 }
 registerInvitationRecoveryCases(useFirstPartyNavigation)
@@ -16756,7 +16758,10 @@ test('launch usability: captain creates a team and a teammate reviews and joins 
  const invites=page.getByRole('dialog',{name:'Captain team invites',exact:true});await invites.getByRole('button',{name:'Review new invite',exact:true}).click();await invites.getByRole('button',{name:'Create invite',exact:true}).click();await expect(invites.getByRole('button',{name:'Share invite',exact:true})).toBeEnabled();await invites.screenshot({path:info.outputPath('audit-captain-02-invite-ready.png')})
  await expect(invites).not.toContainText('Flight unavailable');await expect(invites.getByRole('button',{name:'Close',exact:true})).toBeInViewport()
  const link=await invites.getByLabel('Team invite link',{exact:true}).inputValue();await invites.getByRole('button',{name:'Close',exact:true}).click()
- await page.evaluate(()=>(window as unknown as {switchNavigationOwner:()=>void}).switchNavigationOwner());await incomingLink(page,link)
+ await page.evaluate(()=>(window as unknown as {switchNavigationOwner:()=>void}).switchNavigationOwner())
+ // A link received in the captain's session must never carry over to the teammate.
+ await expect(page.getByRole('navigation',{name:'Main navigation'})).toBeVisible()
+ await incomingLink(page,link)
  const join=page.getByRole('dialog',{name:'Join a team',exact:true}),handoff=page.getByRole('button',{name:'Open link',exact:true})
  await expect(join.or(handoff).first()).toBeVisible();if(!await join.isVisible())await handoff.click()
  await expect(join).toContainText('Friday Court Crew');await join.screenshot({path:info.outputPath('audit-captain-03-player-preview.png')});await join.getByRole('button',{name:'Join as player',exact:true}).click();await expect(join).toHaveCount(0)
