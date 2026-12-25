@@ -2563,6 +2563,58 @@ test('phone contacts preview one personal connection at a time without uploading
  await expect(hub.getByRole('heading',{name:'Friday doubles'})).toBeVisible()
 })
 
+test('new connection opens a hitting plan from Chats and retries only the room read',async({page},info)=>{
+ await useFirstPartyNavigation(page)
+ await page.setViewportSize({width:320,height:690})
+ await page.goto(origin+'/?player-chat=1&chat-hit=1&large=1')
+ await page.evaluate(()=>{
+  const f=Reflect.get(window,'playerChatFixture')
+  f.connectionCards=true;f.savedNewContact=true;f.failDirectRead=true
+ })
+ await page.getByRole('navigation',{name:'Main navigation'}).getByRole('button',{name:/^Chats/}).click()
+ const banner=page.locator('[data-connection-updates]'),chat=page.locator('dialog.player-chats-dialog')
+ await expect(banner).toContainText('Morgan accepted your invitation')
+ await expect.poll(()=>banner.evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThanOrEqual(1)
+ await page.screenshot({path:info.outputPath('quick-plan.png'),scale:'css'})
+ await banner.getByRole('button',{name:'Plan a hit with Morgan',exact:true}).click()
+ const snapshot=()=>page.evaluate(()=>{
+  const f=Reflect.get(window,'playerChatFixture')
+  return {seen:f.connectionSeen,direct:f.directVisits.length,hit:f.hit,sent:f.outgoing.length}
+ })
+ await expect(chat.getByRole('button',{name:'Retry opening plan'})).toBeVisible()
+ await expect.poll(snapshot).toEqual({seen:false,direct:1,hit:null,sent:0})
+ await chat.getByRole('button',{name:'Retry opening plan'}).click()
+ await expect(chat.getByRole('heading',{name:'Plan a hit'})).toBeFocused()
+ await expect.poll(snapshot).toEqual({seen:true,direct:1,hit:null,sent:0})
+ await chat.getByRole('button',{name:'Close',exact:true}).click()
+ await expect(banner).toBeHidden()
+ await expect(page.getByRole('button',{name:'Contacts',exact:true})).toBeFocused()
+})
+
+test('connection message verifies the partner before opening or clearing the alert',async({page},info)=>{
+ await useFirstPartyNavigation(page)
+ await page.setViewportSize({width:390,height:844})
+ await page.goto(origin+'/?player-chat=1&chat-hit=1')
+ await page.evaluate(()=>{
+  const f=Reflect.get(window,'playerChatFixture')
+  f.connectionCards=true;f.savedNewContact=true;f.wrongPartner=true
+ })
+ await page.getByRole('navigation',{name:'Main navigation'}).getByRole('button',{name:/^Chats/}).click()
+ const banner=page.locator('[data-connection-updates]'),chat=page.locator('dialog.player-chats-dialog')
+ await expect(banner).toBeVisible()
+ await page.screenshot({path:info.outputPath('new-connection.png'),scale:'css'})
+ await banner.getByRole('button',{name:'Message Morgan',exact:true}).click()
+ await expect(chat).toContainText('This connection changed')
+ await expect(chat.locator('#player-chat-message')).toHaveCount(0)
+ expect(await page.evaluate(()=>Reflect.get(window,'playerChatFixture').connectionSeen)).toBe(false)
+ await page.evaluate(()=>{Reflect.get(window,'playerChatFixture').wrongPartner=false})
+ await chat.getByRole('button',{name:'Retry opening chat'}).click()
+ await expect(chat.getByRole('heading',{name:/Morgan/}).first()).toBeVisible()
+ await expect(chat.locator('#player-chat-message')).toHaveValue('')
+ await expect(chat.locator('#player-chat-message')).toBeFocused()
+ await expect.poll(()=>page.evaluate(()=>Reflect.get(window,'playerChatFixture').connectionSeen)).toBe(true)
+})
+
 test('player connection cards show confirmed acceptances and sort favorites first',async({page},info)=>{
  await useFirstPartyNavigation(page)
  await page.setViewportSize({width:375,height:812})
@@ -17641,7 +17693,7 @@ for(const width of [320,390,768])test('Main tabs have distinct tennis headers at
   ['My Lab','.lab-scoreboard','lab-v2.webp',null],
   ['Explore','.explore-spotlight','daybreak-v1.webp','::before'],
   ['Compete','.app-hub-heading','results-v1.webp','::before'],
-  ['Chats','.chats-organized-heading','chats-v2.webp',null],
+  ['Chats','.chats-organized-heading','bench-v1.webp',null],
   ['More','.app-hub-heading-compact','captain-v4.webp',null],
  ] as const){
   await nav.getByRole('button',{name:new RegExp('^'+tab)}).click()

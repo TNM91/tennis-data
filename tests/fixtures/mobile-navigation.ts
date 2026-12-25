@@ -84,6 +84,7 @@ const playerChatFixture={
  personalCalls:[] as Record<string,unknown>[],
  personalInvites:[] as {id:string;expiresAt:string}[],
  connectionCards:false,connectionSeen:false,favorite:false,expired:true,
+ directVisits:[] as string[],failDirectRead:false,wrongPartner:false,
  sharedRating:undefined as number|undefined,
  enabled:new URL(location.href).searchParams.has('player-chat'),
  practices:new URL(location.href).searchParams.has('group-practice'),
@@ -578,6 +579,7 @@ window.fetch=async(input,init)=>{
     }
    }
    if(body.action==='group'||body.action==='direct'){
+    if(body.action==='direct'&&body.target)state.directVisits.push(body.target)
     state.group=body.action==='group'
     state.title=state.group?body.text??'':contacts.find(player=>player.id===body.target)?.name??'Jamie'
     state.groupMembers=body.members??[]
@@ -679,9 +681,14 @@ window.fetch=async(input,init)=>{
   }
   const currentHit=state.hit&&Date.parse(state.hit.startsAt)>Date.now()?state.hit:null
   const confirmedHit=state.confirmedHit&&Date.parse(state.confirmedHit.startsAt)>Date.now()?state.confirmedHit:undefined
+  if(state.failDirectRead&&url.searchParams.get('room')===state.room){
+   state.failDirectRead=false
+   return Response.json({...base,ok:false,message:'Connection interrupted.'},{status:503})
+  }
+  const partner=state.connectionCards&&!state.wrongPartner?contacts.find(p=>p.id===state.directVisits.at(-1)):undefined
   if(url.searchParams.get('room')===state.room)return Response.json({...base,room:{
    id:state.room,title:state.title,group:state.group,manage:state.group&&(!state.inviteGroup||!new URL(location.href).searchParams.has('link')),more:false,
-   members:state.group?contacts.filter(player=>state.groupMembers.includes(player.id)):[contact],messages:state.outgoing,logo:state.logo,
+   members:state.group?contacts.filter(player=>state.groupMembers.includes(player.id)):[partner??contact],messages:state.outgoing,logo:state.logo,
    ...(state.group&&state.practices?{practice:state.practice}:{}),
    ...(state.group&&state.practices&&new Headers(init?.headers).get(exhibitionHeader)==='1'?{exhibitions:state.exhibitions}:{}),
    ...(!state.group&&state.hitEnabled&&new Headers(init?.headers).get(chatHitsHeader)==='1'?

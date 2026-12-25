@@ -51,7 +51,7 @@ import type {TeamScoreDraftSession} from './team-score-drafts'
 import type {CalendarScorecardSeed} from './personal-match-data'
 import {openPrivateTeam} from './private-team-view'
 import {openPlayerChats,playerChatsForAccount} from './player-chats-view'
-import {newConnections} from './player-connection-cards'
+import {showConnectionUpdate,type ConnectionIntent} from './player-connection-cards'
 import {chatInboxOrder,mountChatInboxOrder,teamChatVisibilityKey,type ChatInboxFilters} from './chat-inbox-order'
 import {openCaptainInvites} from './captain-invite-view'
 import {chooseTeamGif} from './chat-gif-library-picker'
@@ -704,28 +704,28 @@ export function showTeamRoom(app:HTMLElement,client:SupabaseClient,userId:string
     })
    })
    const notifications=app.querySelector<HTMLElement>('[data-chat-notifications]');if(notifications&&alerts)alerts.mountNotifications(notifications)
-   const openPlayer=(id:string|undefined,trigger:HTMLButtonElement,compose=false)=>{
+   const openPlayer=(id:string|undefined,trigger:HTMLButtonElement,compose=false,connection?:ConnectionIntent)=>{
     if(!valid()||!inbox||teamDialog?.isOpen())return
     teamDialog=openPlayerChats(client,userId,()=>valid()&&inbox,()=>{
      teamDialog=null
      if(trigger.isConnected)trigger.focus({preventScroll:true})
      if(!inboxNeedsRefresh||!refreshInbox())organizedInbox?.refreshAfterConversation()
-    },{room:id,compose,preferences:inboxOrder??undefined})
+    },{room:id,compose,connection,closeToSource:!!connection,preferences:inboxOrder??undefined})
    }
    const players=app.querySelector<HTMLButtonElement>('[data-player-chats]')
    if(players)players.onclick=()=>openPlayer(undefined,players)
    if(inboxOrder){
     const ownerChats=playerChatsForAccount(client,userId,()=>valid()&&inbox)
-    const alertButton=app.querySelector<HTMLButtonElement>('[data-connection-alert]')
-    if(alertButton)alertButton.onclick=()=>openPlayer(undefined,alertButton)
+    const updates=app.querySelector<HTMLElement>('[data-connection-updates]')
     let request=0
     organizedInbox=mountChatInboxOrder(app,snapshot.teams,inboxOrder,async()=>{
      const current=++request
-     const latest=await ownerChats.inbox()
-     if(alertButton?.isConnected&&valid()&&inbox&&current===request){
-      const updates=newConnections(latest)
-      alertButton.hidden=!updates.length
-      alertButton.textContent=updates.length>1?updates.length+' new connections ›':updates.length?updates[0].name+' accepted your invitation ›':''
+     const latest=await ownerChats.inbox().catch(error=>{
+      if(updates&&current===request){updates.hidden=true;updates.replaceChildren()}
+      throw error
+     })
+     if(updates?.isConnected&&players&&valid()&&inbox&&current===request){
+      showConnectionUpdate(updates,latest,trigger=>openPlayer(undefined,trigger),action=>openPlayer(undefined,players,false,action))
      }
      return latest.rooms
     },openPlayer,openTeam,

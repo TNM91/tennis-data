@@ -1,5 +1,6 @@
 import type {ConnectionCard,PlayerChatInbox} from '../../lib/player-chats-contract'
 import {html} from './html'
+import {teamChatAvatarHtml} from './team-chat-icon'
 import type {PersonalInviteNames} from './personal-invite-names'
 
 export function newConnections(inbox?:PlayerChatInbox|null){
@@ -7,6 +8,34 @@ export function newConnections(inbox?:PlayerChatInbox|null){
     const player=inbox.contacts.find(person=>person.id===link.player)
     return player?[{...player,invite:link.id}]:[]
   })??[]
+}
+
+export type ConnectionIntent={id:string;invite:string;plan:boolean}
+
+// Keep the name and the action attached to the same verified inbox snapshot.
+export function showConnectionUpdate(host:HTMLElement,inbox:PlayerChatInbox|null,
+  openContacts:(trigger:HTMLButtonElement)=>void,open:(request:ConnectionIntent)=>void){
+  const updates=newConnections(inbox),next=updates[0]
+  host.hidden=!next
+  if(!next){host.replaceChildren();return}
+  const name=html(next.name)
+  const markup=`<button type="button" class="secondary" data-connection-alert>
+    ${teamChatAvatarHtml(next.name)}
+    <span><small>${updates.length===1?'New connection':updates.length+' new connections'}</small>
+    <strong><bdi>${name}</bdi> accepted your invitation</strong></span><span aria-hidden="true">›</span>
+    </button>
+    <div><button type="button" class="secondary" data-connection-message aria-label="Message ${name}">Message</button>
+    <button type="button" class="secondary" data-connection-plan aria-label="Plan a hit with ${name}">Plan a hit</button></div>`
+  if(host.dataset.invite===next.invite&&host.dataset.count===String(updates.length)&&
+    host.querySelector('bdi')?.textContent===next.name&&host.childElementCount)return
+  host.dataset.invite=next.invite
+  host.dataset.count=String(updates.length)
+  host.innerHTML=markup
+  const header=host.querySelector<HTMLButtonElement>('[data-connection-alert]')!
+  header.onclick=()=>openContacts(header)
+  for(const button of host.querySelectorAll<HTMLButtonElement>('[data-connection-message],[data-connection-plan]')){
+    button.onclick=()=>{if(button.isConnected)open({id:next.id,invite:next.invite,plan:button.hasAttribute('data-connection-plan')})}
+  }
 }
 
 export function connectionAlerts(inbox?:PlayerChatInbox|null){

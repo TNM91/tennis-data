@@ -27,7 +27,7 @@ import {chatInviteArtwork,chatSheetButtonIcon,chatSheetHeader,chatSheetIdentity}
 import {reportAdvice,reportReasons} from './chat-safety-copy'
 import {nativeActionIcon} from './native-action-icons'
 import {activeInvitesMarkup,bindInviteNames,openPersonalInvite,phoneInvitationButton} from './personal-invitations'
-import {connectionAlerts,connectionHistory,playerSummary,playerTools} from './player-connection-cards'
+import {connectionAlerts,connectionHistory,newConnections,playerSummary,playerTools,type ConnectionIntent} from './player-connection-cards'
 import {loadTiqAccount} from './tiq-account-data'
 import {starterResult} from './starter-tiq'
 import {personalInviteNames} from './personal-invite-names'
@@ -71,7 +71,7 @@ export function playerChatsForAccount(client: SupabaseClient,owner: string,activ
 export function openPlayerChats(
   client: SupabaseClient,owner: string,current: () => boolean,onClose: () => void,
   initial: { token?: string; room?: string; hit?: string; exhibition?:string; rematch?: string; browser?: boolean; className?: string; compose?: boolean;
-    preferences?: ReturnType<typeof chatInboxOrder>; closeToSource?: boolean; partnerId?:string } = {},
+    preferences?: ReturnType<typeof chatInboxOrder>; closeToSource?: boolean; partnerId?:string;connection?:ConnectionIntent } = {},
 ) {
   const dialog = document.createElement('dialog')
   dialog.className = 'team-invite-dialog player-chats-dialog'
@@ -79,7 +79,7 @@ export function openPlayerChats(
   dialog.setAttribute('aria-labelledby','player-chats-title')
   let disposed = false,busy = false,notice = '',draft = '',groupName = ''
   let previewing = false,previewRevision = 0
-  let page: 'inbox'|'room'|'invite'|'people'|ComposerPage = initial.token ? 'invite' : initial.room || initial.rematch ? 'room' : initial.compose ? 'new' : 'inbox'
+  let page: 'inbox'|'room'|'invite'|'people'|ComposerPage = initial.token ? 'invite' : initial.room || initial.rematch || initial.connection ? 'room' : initial.compose ? 'new' : 'inbox'
   let inviteReturn: ComposerPage | null = null
   let contactQuery = ''
   let hubQuery = ''
@@ -90,6 +90,8 @@ export function openPlayerChats(
   const playerCard=(id:string)=>inbox?.connections?.cards.find(card=>card.id===id)
   let pending: PlayerChatAction | null = null
   let planOnOpen=false
+  type DirectVisit={roomId:string;target:string;plan:boolean;invite?:string}
+  let retryVisit:DirectVisit|null=null
   let live: ReturnType<typeof watchTeamChat> | null = null
   let watchedRoom: string | null = null
   let historyAnchor = 0
@@ -99,6 +101,7 @@ export function openPlayerChats(
   let hitDraft: ChatHitDraft | null = null
   let rematchClub: string | undefined
   let focusHit = false
+  let focusConnectionMessage=false
   let focusInvite = false
   let focusExhibition = false
   let directions: ReturnType<typeof openCourtDirections> | undefined
@@ -238,7 +241,7 @@ export function openPlayerChats(
       await refreshRoom(id,true)
     },()=>undefined)
   }
-  async function loadRoom(id: string) {
+  async function loadRoom(id: string,expectedPartner?:string) {
     let next
     try { next = await transport.room(id) }
     catch (error) {
@@ -249,6 +252,8 @@ export function openPlayerChats(
       throw error
     }
     if (!active()) return
+    if(expectedPartner&&(next.group||!next.members.some(member=>member.id===expectedPartner)))
+      throw Error('This connection changed. Reopen Contacts to check the player.')
     const editing=exhibitionDraft
     if (room?.id!==next.id || (editing?.kind==='plan'&&next.exhibitions?.some(g=>g.upcoming)) ||
         (editing?.kind==='score'&&!next.exhibitions?.some(g=>g.id===editing.id))) exhibitionDraft=undefined
@@ -290,6 +295,7 @@ export function openPlayerChats(
   }
   function openInbox() {
     stopLive()
+    retryVisit=null
     exhibitionDraft=undefined
     practiceDraft=null
     hitDraft=null
@@ -436,6 +442,34 @@ export function openPlayerChats(
     }
   }
 
+  // A direct chat may already exist. Retry only its read if the network drops.
+  async function visitPlayer(visit:DirectVisit){
+    const {roomId,target,plan,invite}=visit
+    retryVisit=visit
+    await loadRoom(roomId,invite?target:undefined)
+    if(!active()||!room)return
+    accepted=null
+    if(plan){
+      if(room.group||room.hit===undefined){
+        notice='The hitting plan couldn’t load. Try opening it again.'
+        return
+      }
+      if(room.hit?.status!=='accepted'&&room.hit?.status!=='proposed'&&!room.confirmedHit){
+        hitDraft={date:'',time:'',clubId:listedHittingClub(readSavedCourts(owner).home)?.id??''}
+      }
+      focusHit=true
+    }
+    retryVisit=null
+    if(!invite)return
+    focusConnectionMessage=!plan
+    // An acknowledgement failure must never prevent sending a message or drafting a plan.
+    void transport.act({action:'seen_connection',id:invite}).then(()=>{
+      if(!active())return
+      const item=inbox?.connections?.history.find(row=>row.id===invite&&row.player===target)
+      if(item)item.seen=true
+    }).catch(()=>undefined)
+  }
+
   function act(input: PlayerChatAction,plan=false) {
     const hitChange = input.action==='hit_propose' || input.action==='hit_suggest' || input.action==='hit_reply' || input.action==='hit_cancel'
     return run(async ()=>{
@@ -505,18 +539,14 @@ export function openPlayerChats(
               return finishInvitation()
             }
           }
+          if(input.action==='direct'&&!initial.browser){
+            const invite=initial.connection?.id===input.target?initial.connection.invite:
+              newConnections(inbox).find(person=>person.id===input.target)?.invite
+            return visitPlayer({roomId:result.roomId,target:input.target,plan,invite})
+          }
           if(!accepted)page='room'
           await loadRoom(result.roomId)
           accepted=null
-          if(plan&&input.action==='direct'&&active()){
-            if(!room||room.group||room.hit===undefined)notice='The hitting plan couldn’t load. Refresh the chat to try again.'
-            else {
-              if(room.hit?.status!=='accepted'&&room.hit?.status!=='proposed'&&!room.confirmedHit){
-                hitDraft={date:'',time:'',clubId:listedHittingClub(readSavedCourts(owner).home)?.id??''}
-              }
-              focusHit=true
-            }
-          }
         } else if (input.action==='join' && result.contact) {
           token=''; invitation=null
           if(!initial.browser&&!inviteReturn){
@@ -877,7 +907,8 @@ export function openPlayerChats(
     const feedback=busy?inviteSheet?invitationStatus():'Working…':notice
     dialog.innerHTML = `${heading}<p class="player-chat-feedback${inviteSheet&&previewing?' sr-only':''}" tabindex="-1" role="status">${html(feedback)}</p>
       ${pending&&!busy?simpleButton('Retry same action','data-player-retry'):''}
-      <fieldset class="player-chat-content"${busy||pending?' disabled':''}>${contents}
+      ${retryVisit&&!busy?simpleButton(retryVisit.plan?'Retry opening plan':'Retry opening chat','data-retry-visit'):''}
+      <fieldset class="player-chat-content"${busy||pending||retryVisit?' disabled':''}>${contents}
       ${page==='inbox'||page==='room'&&!roomSheet?simpleButton('Refresh','data-player-refresh'):''}</fieldset>`
     if(composeSheet||hubSheet||roomSheet||inviteSheet){
       dialog.querySelector('h2')!.id='player-chats-title'
@@ -891,7 +922,7 @@ export function openPlayerChats(
         const tools=document.createElement('div');tools.className='player-chat-room-header-tools';exit.replaceWith(tools);tools.append(exit)
         tools.insertAdjacentHTML('beforeend','<button type="button" class="secondary" data-player-refresh aria-label="Refresh" title="Refresh messages"><span aria-hidden="true">↻</span></button>')
         if(room)header.insertAdjacentHTML('beforeend',roomActions(room))
-        header.querySelectorAll<HTMLButtonElement>('.player-chat-room-actions button,[data-player-refresh]').forEach(button=>{button.disabled=busy||Boolean(pending)})
+        header.querySelectorAll<HTMLButtonElement>('.player-chat-room-actions button,[data-player-refresh]').forEach(button=>{button.disabled=busy||Boolean(pending||retryVisit)})
       }
     }
     const click = (selector: string,handler: (button: HTMLButtonElement) => void) => {
@@ -933,6 +964,10 @@ export function openPlayerChats(
     })
     click('[data-player-preview-retry]',()=>{if(token)void preview(token)})
     click('[data-player-retry]',()=>{if(pending)void act(pending,planOnOpen)})
+    click('[data-retry-visit]',()=>{
+      const visit=retryVisit
+      if(visit)void run(()=>visitPlayer(visit))
+    })
     click('[data-player-people]',openPeople)
     click('[data-player-management]',button=>{
       if(!room||management?.isOpen())return
@@ -1323,6 +1358,9 @@ export function openPlayerChats(
     } else if (focusExhibition && !busy) {
       focusExhibition=false
       dialog.querySelector<HTMLElement>('#exhibition-heading')?.focus()
+    } else if(focusConnectionMessage&&!busy){
+      focusConnectionMessage=false
+      dialog.querySelector<HTMLElement>('#player-chat-message')?.focus()
     } else if (focusHit && !busy) {
       focusHit = false
       dialog.querySelector<HTMLElement>('#chat-hit-title')?.focus()
@@ -1346,6 +1384,7 @@ export function openPlayerChats(
   openConversations.set(dialog,{owner,refreshHit})
   if (initial.token) void preview(initial.token)
   else if (initial.rematch) void openRematch(initial.rematch)
+  else if (initial.connection) void act({action:'direct',target:initial.connection.id},initial.connection.plan)
   else if (initial.room) void run(async ()=>{
     if (!initial.hit) inbox=await readInbox()
     if (initial.hit) await loadHit(initial.room!,initial.hit)
