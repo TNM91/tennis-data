@@ -9,7 +9,7 @@ import {html} from './match-details'
 import {loadTrainingHistory} from './level-up-data'
 import {scenarioOwner} from './captain-scenarios-data'
 import {matchInsights,signalsHtml,type ReviewCard} from './tiq-match-review'
-import {countedPractices,drillComparison,initialPractice,progressMatches,type CountedPractice} from './tiq-practice-progress'
+import {countedPractices,drillComparison,fitsPractice,initialPractice,progressMatches,type CountedPractice} from './tiq-practice-progress'
 import {renderProgress} from './tiq-practice-view'
 import {localCalendarDate} from './calendar-data'
 import {developmentWeek,type DevelopmentWeek} from './tiq-development'
@@ -163,7 +163,7 @@ export function openPerformance(client:SupabaseClient,owner:string,current:()=>b
  const drillFromReport=(id:string)=>leave(()=>openDrill(id,trigger))
  const gamePlan=mountGamePlan(dialog.querySelector<HTMLElement>('.tiq-game')!,active,{focusChanged,openDrill:drillFromReport})
  let training:Promise<CountedPractice[]>|undefined
- let sessionIndex:number|undefined
+ let session:CountedPractice|undefined
  function openReview(card:ReviewCard,button:HTMLButtonElement){
   if(!active()||!button.isConnected||!review)return
   if(review(card,trigger)){
@@ -214,7 +214,7 @@ export function openPerformance(client:SupabaseClient,owner:string,current:()=>b
   if(show||showWeek)void ensureTraining().catch(()=>{})
   body.scrollTop=show||showWeek?0:reportScroll
  }
- function insights(format?:Format){
+ function insights(format?:Format,focusImpact=false){
   if(!active())return
   if(scope!==format)scopeChanged=true
   scope=format
@@ -272,9 +272,20 @@ export function openPerformance(client:SupabaseClient,owner:string,current:()=>b
     if(focus&&latest)area.innerHTML='<p>Save all rounds of this drill to compare matches before and after practice.</p>'
     return
    }
-   sessionIndex??=initialPractice(practices,matches)
-   renderProgress(progress,owner,practices,matches,format??(!mixed?latest?.format:undefined),
-    sessionIndex,i=>{sessionIndex=i},review?openReview:undefined)
+   const filter=format??(!mixed?latest?.format:undefined)
+   const eligible=filter?practices.filter(p=>fitsPractice(p,filter)):practices
+   const retained=session?eligible.indexOf(session):-1
+   const initial=retained<0?initialPractice(eligible,filter?matches.filter(m=>m.format===filter):matches):retained
+   if(eligible.length)session=eligible[initial]
+   renderProgress(progress,owner,eligible,matches,filter,initial,i=>{session=eligible[i]},localCalendarDate(now),actions,f=>insights(f,true))
+   if(focusImpact){
+    const title=progress.querySelector('h3')
+    if(title){
+     title.tabIndex=-1
+     title.focus({preventScroll:true})
+     progress.scrollIntoView({block:'start'})
+    }
+   }
   },()=>{if(active()&&area.isConnected){area.textContent='Practice history unavailable.';planLink([])}})
  }
  for(const tab of tabs)tab.onclick=()=>insights(tab.dataset.scope==='all'?undefined:tab.dataset.scope as Format)

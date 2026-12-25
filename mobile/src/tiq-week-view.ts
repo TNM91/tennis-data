@@ -6,6 +6,8 @@ import {developmentWeek,type DevelopmentWeek} from './tiq-development'
 import {milestoneHtml} from './tiq-milestones-view'
 import type {ReviewCard} from './tiq-match-review'
 import type {CountedPractice} from './tiq-practice-progress'
+import {practiceOutings,weekOuting} from './tiq-practice-impact'
+import {mountImpact} from './tiq-practice-impact-view'
 
 type Actions={
  review?:(card:ReviewCard,button:HTMLButtonElement)=>void;log?:()=>void;drill:(id:string)=>void
@@ -26,6 +28,11 @@ export function mountWeekReport(host:HTMLElement,client:SupabaseClient,owner:str
   const notice=body.querySelector<HTMLElement>('[data-session-count]')!
   notice.textContent=practice?`${practice.rows.length} full drill ${practice.rows.length===1?'session':'sessions'}`:practices===null?'Practice history unavailable.':'Checking practice history…'
   if(practices===undefined)return
+  if(practice?.compatible.length){
+   const outings=practiceOutings(owner,cards,practice.compatible,today,data.format)
+   const latest=weekOuting(outings,data.start)
+   if(latest)mountImpact(body.querySelector<HTMLElement>('[data-week-impact]')!,outings,latest,today,data.format,actions,true)
+  }
   const plan=body.querySelector<HTMLButtonElement>('[data-weekly-plan]')
   if(plan&&actions.plan){
    const proposal=priority&&practice&&!actions.existing?.()?developmentWeek(priority.drill.id,reason,practice.compatible,today):undefined
@@ -59,7 +66,7 @@ export function mountWeekReport(host:HTMLElement,client:SupabaseClient,owner:str
      <button type="button" data-weekly-drill>Open ${priority.drill.title}</button>`:
      '<p>Mark what held up and what needs work in a match review to get your next drill.</p>'}
     <button type="button" class="secondary" data-weekly-plan hidden></button></section>
-   <div data-week-share></div><div data-week-awards></div>
+   <div data-week-impact></div><div data-week-share></div><div data-week-awards></div>
    <p class="week-source">From loaded ${format} scorecards and full drills. Solo and partner drills count in both formats. Match reviews stay on this device.</p>`
   const review=body.querySelector<HTMLButtonElement>('[data-week-review]')
   if(review&&missing)review.onclick=()=>{if(active()&&review.isConnected)actions.review?.(missing,review)}

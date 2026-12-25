@@ -26,6 +26,10 @@ export function countedPractices(owner:string,rows:TrainingSession[],now:Date){
 }
 export type CountedPractice=ReturnType<typeof countedPractices>[number]
 
+export function fitsPractice(p:CountedPractice,format:ReviewCard['format']){
+ return p.context==='alone'||p.context==='partner'||p.context===format
+}
+
 export function drillComparison(practices:CountedPractice[],id:string){
  const [latest,...older]=practices.filter(s=>s.skill.drill.id===id)
  const prior=older.find(s=>s.result.version===latest.result.version&&s.context===latest.context)
@@ -61,7 +65,7 @@ export function practiceFollowUp(owner:string,cards:readonly ReviewCard[],practi
   const last=shiftCalendarDay(before.match_date,28)
   const first=shiftCalendarDay(after?.match_date??today,-28)
   const drill=practices.find(p=>p.skill.id===focus.id&&
-   (p.context==='alone'||p.context==='partner'||p.context===before.format)&&p.day>before.match_date&&p.day<=last&&
+   fitsPractice(p,before.format)&&p.day>before.match_date&&p.day<=last&&
    p.day>=first&&p.day<=today&&(!after||p.day<after.match_date))
   if(!drill)return
   const review=after&&readReview(owner,after)
@@ -76,13 +80,13 @@ export type PracticeFollowUp=ReturnType<typeof practiceFollowUp>
 function summarize(owner:string,cards:ReviewCard[],practice:CountedPractice){
  const reviews=cards.map(card=>readReview(owner,card))
  function count(key:'best'|'work'){
-  const answered=reviews.flatMap(r=>r?.[key]?[r[key]]:[])
+  const answered=reviews.flatMap(r=>r?.[key]&&r.best!==r.work?[r[key]]:[])
   return {hits:answered.filter(s=>s.id===practice.skill.id).length,total:answered.length}
  }
  return {
   played:cards.length,won:cards.filter(c=>c.outcome==='Won').length,starts:matchPatterns(cards).starts,
   held:count('best'),work:count('work'),
-  missing:cards.find((_,i)=>!reviews[i]?.work)
+  missing:cards.find((_,i)=>!reviews[i]?.work||reviews[i]?.work===reviews[i]?.best)
  }
 }
 

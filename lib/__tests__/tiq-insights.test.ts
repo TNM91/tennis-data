@@ -12,6 +12,7 @@ import {tennisDna,dnaDrill} from '../../mobile/src/tiq-dna'
 import {evolution} from '../../mobile/src/tiq-evolution'
 import {coachDraft,coachHighlights,weekActivity,weekReport,weekPractice} from '../../mobile/src/tiq-week-report'
 import {milestones} from '../../mobile/src/tiq-milestones'
+import {practiceOutings,practiceImpact,weekOuting} from '../../mobile/src/tiq-practice-impact'
 import {clearPracticeAwards} from '../../mobile/src/practice-awards'
 
 const member='member'
@@ -190,6 +191,52 @@ describe('Practice progress',()=>{
    context:'alone',feeling:'ready',accessMode:'player_plus',sharedWithCoach:false,workType:'court',...changes}
  }
  const practice=()=>countedPractices(member,[session()],now)[0]
+ it('uses the first later match in that format even when unanswered and separates feedback from wins',()=>{
+  const same=card(8),other=card(7,{format:'doubles'}),first=card(6,{outcome:'Lost',score:'3-6 1-6'}),latest=card(0)
+  const cards=[same,other,latest,first],p=practice()
+  const check=()=>practiceOutings(member,cards,[p],date,'singles')[0]
+  answer(latest,{best:'serve'})
+  expect(check()).toMatchObject({state:'To review',match:first})
+  answer(first,{best:'serve'})
+  expect(check().state).toBe('Held up')
+  expect(practiceOutings('elsewhere',cards,[p],date,'singles')[0].state).toBe('To review')
+  answer(first,{best:'serve',work:'serve'})
+  expect(check().state).toBe('Mixed')
+  expect(comparePractice(member,progressMatches([first],date),p).after.work.total).toBe(0)
+  answer(first,{best:'net',work:'return'})
+  expect(check().state).toBe('Other skills')
+  answer(first,{work:'serve'})
+  expect(check().state).toBe('Needs work')
+  cards.push(card(6,{id:'two'}))
+  expect(check()).toMatchObject({state:'Same day',match:undefined})
+  expect(practiceOutings(member,cards,[p],date,'doubles')[0].match).toBe(other)
+ })
+ it('keeps a single follow-up per skill and match across repeated sessions without combining formats',()=>{
+  const p=practice(),earlier={...p,day:'2026-12-15',time:p.time-86400000},later={...p,day:'2026-12-20',time:p.time+4*86400000}
+  const cards=[card(6),card(3),card(1)]
+  answer(cards[0],{best:'serve'});answer(cards[1],{work:'serve'})
+  const rows=practiceOutings(member,cards,[earlier,p,later,{...later,skill:tiqSkills[1]},{...later,context:'doubles'}],date,'singles')
+  expect(rows).toHaveLength(4)
+  const summary=practiceImpact(rows,rows[1],date)
+  expect(summary).toMatchObject({held:1,work:1,other:0})
+  expect(summary.history.map(h=>h.practice)).toEqual([later,p])
+  expect(weekOuting(rows,'2026-12-20')?.match).toBe(cards[1])
+  expect(weekOuting(rows,'2026-12-22')).toBeUndefined()
+  expect(practiceImpact(rows,rows[3],date)).toMatchObject({held:0,work:0,other:1})
+  expect(practiceImpact(rows,rows[1],'2027-04-02').history).toHaveLength(0)
+ })
+ it('honors the 28-day limit, current captain score and active session when waiting for a result',()=>{
+  const p=practice(),last=card(0,{match_date:'2027-01-13',calendar_match_id:'team'})
+  answer(last,{best:'serve'})
+  const run=(cards:ReviewCard[],today:string)=>practiceOutings(member,cards,[p],today,'singles')[0]
+  expect(run([last],'2027-01-12').state).toBe('Waiting')
+  expect(run([last],'2027-01-13').state).toBe('Held up')
+  expect(run([{...last,match_date:'2027-01-14'}],'2027-01-14').state).toBe('No match')
+  expect(run([{...last,score:'RET'},last],'2027-01-14').state).toBe('No match')
+  const waiting=run([],date)
+  expect(weekOuting([waiting],'2026-12-16')).toBe(waiting)
+  expect(weekOuting([waiting],'2026-12-18')).toBeUndefined()
+ })
  it('separates specific sessions, counts shared drill days once and keeps scores out of drafts',()=>{
   const report=weekReport(member,[],date,'singles'),p=practice()
   const data=weekPractice(report,[p,{...p,day:date},{...p,day:date,context:'partner'},{...p,day:date,context:'doubles'},{...p,day:'2026-12-25'}])

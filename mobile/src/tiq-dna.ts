@@ -2,7 +2,7 @@ import {tiqSkills,type TiqSkillId} from '../../lib/tiq-assessment-skills'
 import type {Format} from '../../lib/tiq-performance'
 import {shiftCalendarDay} from './calendar-data'
 import {readReview,type ReviewCard} from './tiq-match-review'
-import {progressMatches,type CountedPractice} from './tiq-practice-progress'
+import {progressMatches,fitsPractice,type CountedPractice} from './tiq-practice-progress'
 
 type Skill=typeof tiqSkills[number]
 type Answer={skill:Skill;day:string}
@@ -52,6 +52,5 @@ export type TennisDna=ReturnType<typeof tennisDna>
 
 // Drills inform the practice suggestion, never the match profile.
 export function dnaDrill(profile:TennisDna,skill:TiqSkillId,practices:readonly CountedPractice[]){
- return practices.find(p=>p.skill.id===skill&&p.day>=profile.start&&
-  (p.context==='alone'||p.context==='partner'||p.context===profile.format))
+ return practices.find(p=>p.skill.id===skill&&p.day>=profile.start&&fitsPractice(p,profile.format))
 }

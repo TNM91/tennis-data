@@ -3,7 +3,7 @@ import {shiftCalendarDay} from './calendar-data'
 import {tennisDna,reviewAnswers,recurring} from './tiq-dna'
 import {evolution,changeText} from './tiq-evolution'
 import type {ReviewCard} from './tiq-match-review'
-import {progressMatches,type CountedPractice} from './tiq-practice-progress'
+import {progressMatches,fitsPractice,type CountedPractice} from './tiq-practice-progress'
 
 export function weekActivity(cards:readonly ReviewCard[],today:string,format?:Format){
  const start=shiftCalendarDay(today,-6),lastStart=shiftCalendarDay(start,-7)
@@ -29,7 +29,7 @@ export function weekReport(owner:string,cards:readonly ReviewCard[],today:string
 export type WeekReport=ReturnType<typeof weekReport>
 
 export function weekPractice(report:WeekReport,practices:readonly CountedPractice[]){
- const compatible=practices.filter(p=>p.day<=report.today&&(p.context==='alone'||p.context==='partner'||p.context===report.format))
+ const compatible=practices.filter(p=>p.day<=report.today&&fitsPractice(p,report.format))
  const rows=compatible.filter(p=>p.day>=report.start)
  return {compatible,rows,days:new Set(rows.map(p=>p.day)).size}
 }

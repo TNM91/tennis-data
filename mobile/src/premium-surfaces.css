@@ -8376,6 +8376,49 @@ body .tiq-report .tiq-progress progress::-webkit-progress-bar{background:transpa
 body .tiq-report .tiq-progress progress::-webkit-progress-value{background:var(--bar);border-radius:5px}
 body .tiq-report .tiq-progress progress::-moz-progress-bar{background:var(--bar);border-radius:5px}
 body dialog.tiq-report .tiq-progress button{width:100%}
+body dialog.tiq-report .tiq-progress h3{font-size:1.58rem;letter-spacing:-.04em}
+body dialog.tiq-report .tiq-progress h4{font-size:1.06rem;line-height:1.25;margin:18px 0 4px;color:white}
+body dialog.tiq-report .impact-choice{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(124px,100%),1fr));gap:7px}
+body dialog.tiq-report .impact-choice button.secondary{padding:10px 5px;font-size:.9rem}
+body dialog.tiq-report .impact-card,body dialog.tiq-report details.impact-week{
+ --signal:#abe1ff;overflow-wrap:anywhere;min-width:0;margin:10px 0;padding:14px;
+ border:1px solid #4874ad;border-radius:18px;color:white;
+ background:radial-gradient(ellipse at 100% 0,#256adc85,transparent 69%),linear-gradient(125deg,#143c77,#0b2243 82%);
+ box-shadow:inset 0 1px #99c8ff36
+}
+body dialog.tiq-report .impact-card[data-signal="Held up"]{--signal:#c4fb60}
+body dialog.tiq-report .impact-card :is(strong,small),body dialog.tiq-report .impact-week summary :is(strong,small){display:block}
+body dialog.tiq-report .impact-card small,body dialog.tiq-report .impact-week summary small{
+ letter-spacing:.065em;line-height:1.45;font-weight:740;font-size:.76rem;text-transform:uppercase;color:#b6e5ff
+}
+body dialog.tiq-report .impact-card strong{font-size:1.24rem;letter-spacing:-.025em;margin:6px 0;line-height:1.22;color:var(--signal)}
+body dialog.tiq-report .impact-card p{color:#d4e6fc;margin:6px 0 0;font-size:.94rem;line-height:1.43}
+body dialog.tiq-report .impact-card button{width:100%;margin-top:12px;min-height:46px;white-space:normal;overflow-wrap:anywhere;padding:10px}
+body dialog.tiq-report .impact-card button.secondary{background:#0a2040;border:1px solid #5c89bb;color:#edf8ff;font-size:.92rem}
+body dialog.tiq-report details.impact-week{margin:0;padding:0 14px}
+body dialog.tiq-report .impact-week summary,body dialog.tiq-report .impact-history summary{
+ position:relative;display:block;list-style:none;padding:14px 28px 14px 0;cursor:pointer;line-height:1.36
+}
+body dialog.tiq-report :is(.impact-week,.impact-history) summary::-webkit-details-marker{display:none}
+body dialog.tiq-report :is(.impact-week,.impact-history)>summary::after{
+ content:"";position:absolute;inset:22px 5px auto auto;width:9px;height:9px;transform:rotate(45deg);border:solid #bef461;border-width:0 2px 2px 0
+}
+body dialog.tiq-report :is(.impact-week,.impact-history)[open]>summary::after{transform:rotate(225deg);top:26px}
+body dialog.tiq-report .impact-week summary strong{color:white;font-size:1.08rem;letter-spacing:-.02em;margin-top:4px}
+body dialog.tiq-report .impact-week .impact-card{margin:0;padding:12px 0 14px;background:none;border:none;border-top:1px solid #5381ab;border-radius:0;box-shadow:none}
+body dialog.tiq-report .impact-week .impact-card strong{display:none}
+body dialog.tiq-report details.impact-history{margin:8px 0 12px;border-block:1px solid #385c84}
+body dialog.tiq-report details.impact-history summary{padding-right:0}
+body dialog.tiq-report details.impact-history summary>span{display:block;color:#bdd6f0;font-size:.82rem;font-weight:600}
+body dialog.tiq-report details.impact-history summary>span:first-child{padding-right:24px}
+body dialog.tiq-report .impact-history summary strong{display:block;margin-top:4px;color:white;font-size:.96rem}
+body dialog.tiq-report .impact-history summary svg{display:block;width:100%;height:6px;border-radius:6px;overflow:hidden;margin:10px 0}
+body dialog.tiq-report .impact-history p{font-size:.89rem;margin:0 0 12px}
+body dialog.tiq-report details.impact-history button.secondary{
+ width:100%;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:5px;
+ margin:0;padding:10px 0;border:0;border-top:1px solid #36557a;border-radius:0;font-size:.91rem;background:none;box-shadow:none;color:white
+}
+body dialog.tiq-report .impact-history button b{color:#9fdbff}
 body .tiq-report .tiq-progress :focus-visible{outline:2px solid #baf24d;outline-offset:3px}
 @container (max-width:15rem){
  body .tiq-report .tiq-progress :is(th,td){padding-inline:1px;font-size:.8rem}

@@ -59,9 +59,15 @@ The plan uses up to five completed, deduplicated scorecards in the chosen format
 
 On a matching scorecard, **Quick match review** offers **Held up** and **Needs work** only when both skill answers are blank. Tapping one records that answer through the existing private review. Edit or clear it with the usual menus. Opening a scorecard records nothing. These answers affect recommendations without changing TiQ ratings.
 
-## Practice progress
+## Practice Impact
 
-In **Match performance → Before & after**, choose a saved session for any of the six TiQ drills. The picker starts with the most recent complete session that has played matches both before and after it, or the latest session when no comparison is ready. Selection depends only on dates and complete scores. Changing the match format above keeps the selected session.
+In **Match performance → Practice Impact**, choose a saved session for any of the six TiQ drills. The picker starts with the most recent complete session that has played matches both before and after it, or the latest session when no comparison is ready. Selection depends only on dates and complete scores. Changing the format keeps the selected session when compatible. Solo and partner sessions work in either format.
+
+The skill check uses the first completed match in the selected format on a later day within 28 days. If several matches share that first date, the check stays unresolved. A missing answer never moves the check to a later match. Only an explicit answer for this skill counts toward **Held up** or **Needs work**. Other skills, skipped answers and mixed reviews remain separate from these two counts. Wins and losses do not determine the check.
+
+**Weekly report → Practice Impact** highlights the latest follow-up from the report week, or a drill still waiting for a match. Players can go directly to an unanswered review or repeat a drill. With multiple follow-up matches in the last 90 days, open the summary to see each date and revisit the exact scorecard. Multiple sessions for the same skill leading to a single match count once. The follow-up history stays out of coach drafts and has no effect on ratings.
+
+### Before & after
 
 The app reads the most recent 80 saved sessions once per report and uses only full recorded rounds. It compares up to five of the nearest completed scorecards in the 28 days before and after practice, using local calendar dates. Practice day is excluded because match times are unknown. Only loaded scorecards count. Load older matches in the log and reopen the report to include them.
 
