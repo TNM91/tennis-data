@@ -22,6 +22,27 @@ A pattern needs at least three answers in that column. The leading skill must ha
 
 Tap a skill to see a target and open its drill. The latest counted session within the window appears when available. Solo and partner sessions can appear in either format, while format-specific sessions stay separate. The profile reuses the match log, device reviews and practice history already loaded for Match performance. It saves no profile and makes no additional requests.
 
+### Tennis DNA Evolution
+
+**My Lab → Your TiQ** shows a seven-day record for all formats, with direct links to Match performance, Tennis DNA and Weekly report. Tennis DNA and Weekly use the same singles or doubles selection when moving directly between them.
+
+Evolution splits the 90-day sample into two groups as close in size as possible, keeping each match day together. If the 12-match cutoff splits a day, that day drops out of this comparison. Each question needs at least three answers across at least two days on each side. A skill must appear on at least two days on one side to be shown. The comparison uses the change in the share of answers, with counts for both groups. A change in leading strength requires a distinct leader in each group. These are patterns in player reviews and never affect an official result or rating.
+
+### Weekly report and coach feedback
+
+The weekly report compares the last seven local calendar days through today with the preceding seven. It counts loaded, completed scorecards and full practice sessions. Solo and partner sessions are included in either format. A format-specific practice counts only in that format. The player can review the latest incomplete match review, practice the recommended skill, or preview an editable three-session plan. An existing plan takes precedence.
+
+**Ask my coach** lets the player choose a named connection and individual highlights. All choices start empty. Only checked aggregates and a question go into an editable message. Opponent names, scores, notes, individual reviews and identifiers stay out. The connection is checked again before opening the conversation, and the chat must still show the player role on the same link. Only **Send message** shares the draft. This sends a one-time message and grants no access to future reports or private history.
+
+### Personal milestones
+
+**Trophy Case → Practice trophies** and **Weekly report** show the same four milestones. Each award is kept as an ID for the current account on this device. Clearing local practice awards clears these IDs. Current evidence can earn them again. They are excluded from public profile cards.
+
+- **Three on court** counts three distinct drill days within any seven-day span.
+- **Raise the bar** compares the same drill, mode, setting and attempt count with the previous completed session on an earlier day.
+- **Match tested** needs a matching drill between consecutive same-format scorecards, with the skill changing from Needs work to Held up. The existing follow-up rules exclude ambiguous same-day results.
+- **Finding form** needs a higher share of strength mentions and two or more recent days naming the skill.
+
 ## Match Day game plan
 
 Open **My Lab → Match performance → Match Day game plan** or **Game plan** on today's match in My Lab. The game plan uses the selected match format. The player chooses singles or doubles if the calendar does not specify one. Match prep keeps travel time, arrival buffer and gear checks separately. Changing a personal focus leaves the captain's shared tactics untouched.

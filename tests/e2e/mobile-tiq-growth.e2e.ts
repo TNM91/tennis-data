@@ -195,7 +195,7 @@ for(const width of [320,390])test('TiQ adaptive coaching offers a new week after
   expect(saved.find(row=>row.state==='active')?.block.target).toBe(target)
   await expect(next).toHaveCount(0)
 })
-for(const width of [320,390])test('TiQ development week uses match feedback and saves only after review at '+width,async({page,server},info)=>{
+for(const [width,weekly] of [[320,false],[390,false],[390,true]] as const)test('TiQ development week uses match feedback and saves only after review at '+width+(weekly?' from weekly report':''),async({page,server},info)=>{
   await page.setViewportSize({width,height:width===320?740:844})
   await server.request({url:origin+'/api/player/level-up-sessions',owner:growthPlayer,method:'POST',write:{session:{
     id:'level-up-'+growthId(900),cardId:'serve-target-call',focusId:'serve',focusTitle:'Serve',drillTitle:'Serve Target Call',
@@ -216,12 +216,12 @@ for(const width of [320,390])test('TiQ development week uses match feedback and 
   await nav.getByRole('button',{name:'Explore',exact:true}).click()
   await nav.getByRole('button',{name:'My Lab',exact:true}).click()
   await expect(page.getByRole('button',{name:'Open scorecard for Private opponent 1',exact:true})).toHaveCount(1)
-  const report=page.locator('[data-tiq-performance]')
+  const report=page.locator(weekly?'[data-lab-page=week]':'[data-tiq-performance]')
   await report.click()
-  await page.getByRole('button',{name:'Plan my week',exact:true}).click()
+  await page.locator('dialog.tiq-report').getByRole('button',{name:weekly?'Plan next week':'Plan my week',exact:true}).click()
   const d=page.getByRole('dialog',{name:'My improvement plan',exact:true})
   const week=d.getByRole('region',{name:'Suggested training week'})
-  await expect(week).toContainText('Serve was a focus after 2 matches')
+  await expect(week).toContainText(weekly?'Latest practice need':'Serve was a focus after 2 matches')
   await expect(week).toContainText('21 → 22 / 30')
   await expect(week.locator('li')).toHaveCount(3)
   expect(await d.evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThan(2)

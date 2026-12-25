@@ -5,6 +5,7 @@ import {tennisDna,dnaDrill,type TennisDna} from './tiq-dna'
 import type {ReviewCard} from './tiq-match-review'
 import type {CountedPractice} from './tiq-practice-progress'
 import {loadTrainingChoices,trainingIdentity} from './training-identity'
+import {evolution,type Evolution} from './tiq-evolution'
 
 // Example plays viewed from behind the near baseline. Coordinates are in feet.
 const patterns:Record<TiqSkillId,{title:string;cue:string;from:string;to:string}>={
@@ -32,7 +33,13 @@ function court(id:TiqSkillId){
  </svg>`
 }
 
-function headline(data:TennisDna){
+function headline(data:TennisDna,trend?:Evolution){
+ if(trend?.shift&&!data.style&&!data.mixed){
+  const skill=trend.shift.current,play=patterns[skill.id]
+  return `<small>Emerging strength</small><h3>${skill.skill}</h3>
+   <p>Your most frequent strength in the last ${trend.recent} matches. Your overall style is still taking shape.</p>
+   <span class="dna-cue">Try this</span><p>${play.cue}</p>${court(skill.id)}`
+ }
  if(data.style){
   const skill=data.style,play=patterns[skill.id],hits=data.rows.find(row=>row.skill===skill)!.held
   return `<small>Match style</small><h3>${play.title}</h3>
@@ -46,6 +53,24 @@ function headline(data:TennisDna){
   <p>${!data.played?'Log a completed '+data.format+' match and pick what held up in Quick match review.':
    left>0?'Answer “What held up?” on '+left+' more '+data.format+' '+(left===1?'scorecard':'scorecards')+' to look for a pattern.':
    'Your strengths vary. Look for a skill that stands out across different match days.'}</p>`
+}
+
+function evolutionHtml(result:Evolution|undefined){
+ if(!result)return `<details class="dna-wait"><summary>Tennis DNA Evolution</summary>
+  <p>Review six or more matches in this format across at least four days. A repeated skill in your answers will show how your game is changing.</p></details>`
+ const {changes,shift}=result
+ const line=(row:typeof changes[number])=>`<div class="dna-change">
+  <div><strong>${row.skill.skill}</strong><span>${row.label}</span></div>
+  ${[row.earlier,row.recent].map((group,i)=>`<div><span>${i?'Recent':'Earlier'}</span>
+   <strong>${group.hits} / ${group.total}</strong><svg aria-hidden="true" width="100%" height="5"><rect fill="currentColor" rx="2" height="5" width="${group.hits/group.total*100}%"/></svg></div>`).join('')}
+ </div>`
+ return `<div class="dna-evolution" role="group" aria-label="Tennis DNA Evolution"><small>Tennis DNA Evolution</small>
+  ${shift?`<p>Top strength · <b>${shift.previous.skill} → ${shift.current.skill}</b></p>`:''}
+  ${line(changes[0])}
+  <details><summary>${changes.length>1?'Compare all patterns':'How to read this'}</summary>
+   ${changes.slice(1).map(line).join('')}
+   <p>Earlier ${result.earlier} matches vs. latest ${result.recent}. Each side needs three answers across two or more days. We keep each match day together and show skills that recurred on different days in at least one group. Your TiQ stays the same.</p>
+  </details></div>`
 }
 
 function breakdown(data:TennisDna,selected:TiqSkillId){
@@ -88,6 +113,7 @@ export function mountDna(host:HTMLElement,owner:string,cards:readonly ReviewCard
   if(!active())return
   select.value=format
   const data=tennisDna(owner,cards,today,format)
+  const trend=evolution(owner,cards,today,format)
   profile=data
   selected=data.focus?.id
   let chosen
@@ -95,13 +121,13 @@ export function mountDna(host:HTMLElement,owner:string,cards:readonly ReviewCard
   const missing=data.missing
   const date=missing&&new Date(missing.match_date+'T12:00:00').toLocaleDateString('en-US',{month:'short',day:'numeric'})
   body.innerHTML=`<div class="dna-hero">
-    <div>${headline(data)}</div>
+    <div>${headline(data,trend)}</div>
     <span role="status">${format==='singles'?'Singles':'Doubles'} · ${data.played} ${data.played===1?'match':'matches'} · ${data.reviewed} reviewed</span>
     ${data.priority?`<button type="button" class="secondary" data-dna-next>Next focus · ${data.priority.skill}<span aria-hidden="true">↓</span></button>`:''}
    </div>
    ${missing&&actions.review?`<button type="button" class="secondary" data-dna-review>Review ${date} ${format} match</button>`:
     !data.played&&actions.log?'<button type="button" class="secondary" data-dna-log>Open match log</button>':''}
-   ${selected?breakdown(data,selected)+'<div data-dna-training aria-live="polite"></div>':''}
+   ${selected?evolutionHtml(trend)+breakdown(data,selected)+'<div data-dna-training aria-live="polite"></div>':''}
    ${chosen?`<p class="dna-chosen">Your chosen style in Level Up · <b>${html(chosen.title.replace(/^The /,''))}</b></p>`:''}
    <details><summary>How your profile works</summary>
     <p>Your latest 12 completed ${format} scorecards in the last 90 days count here. Only loaded matches are included. Each answer counts once. Skips and a skill marked both ways are left out.</p>

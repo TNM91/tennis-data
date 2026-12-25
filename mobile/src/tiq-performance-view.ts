@@ -13,6 +13,7 @@ import {localCalendarDate} from './calendar-data'
 import {developmentWeek,type DevelopmentWeek} from './tiq-development'
 import {mountGamePlan} from './tiq-game-plan'
 import {mountDna} from './tiq-dna-view'
+import {mountWeekReport} from './tiq-week-view'
 import {readTakeaway} from './daily-focus'
 import type {starterResult} from './starter-tiq'
 
@@ -84,7 +85,8 @@ function practiceResult(practices:CountedPractice[],id:string){
 type OpenReview=(card:ReviewCard,trigger:HTMLButtonElement)=>boolean
 export type WeeklyPlanAction={existing:()=>boolean;open:(trigger:HTMLElement,week?:DevelopmentWeek)=>void}
 export function openPerformance(client:SupabaseClient,owner:string,current:()=>boolean,trigger:HTMLButtonElement,
- survey:Survey|null,cards:readonly ReviewCard[],openDrill:(id:string,trigger:HTMLButtonElement)=>void,review?:OpenReview,weekly?:WeeklyPlanAction,focusChanged?:()=>void,openLog?:()=>void){
+ survey:Survey|null,cards:readonly ReviewCard[],openDrill:(id:string,trigger:HTMLButtonElement)=>void,review?:OpenReview,weekly?:WeeklyPlanAction,focusChanged?:()=>void,openLog?:()=>void,
+ options?:{page:'dna'|'week'|'report';message?:(trigger:HTMLButtonElement,id:string,name:string,draft:string)=>void}){
  const dialog=document.createElement('dialog')
  dialog.className='tiq-report'
  dialog.setAttribute('aria-labelledby','tiq-heading')
@@ -94,6 +96,7 @@ export function openPerformance(client:SupabaseClient,owner:string,current:()=>b
   <div class="tiq-pages" role="group" aria-label="Your game views">
    <button type="button" class="secondary" data-page="report" aria-pressed="true">Performance</button>
    <button type="button" class="secondary" data-page="dna" aria-pressed="false">Tennis DNA</button>
+   <button type="button" class="secondary" data-page="week" aria-pressed="false">Weekly</button>
   </div>
   <div class="tiq-body"><section class="tiq-panel"><small>Match performance</small>
    <div data-report aria-busy="true"><p role="status">Checking approved results…</p></div>
@@ -117,8 +120,13 @@ export function openPerformance(client:SupabaseClient,owner:string,current:()=>b
     <div class="dna-filter"><small>Last 90 days</small><span><select aria-label="Tennis DNA format" data-dna-format>
      <option value="singles">Singles</option><option value="doubles">Doubles</option></select></span></div>
     <div data-dna-content></div>
+   </div>
+   <div class="tiq-week" role="region" aria-label="Weekly report" hidden>
+    <div class="dna-filter"><small>Last 7 days</small><span><select aria-label="Weekly report format" data-week-format>
+     <option value="singles">Singles</option><option value="doubles">Doubles</option></select></span></div>
+    <div data-week-content></div>
    </div></div>`
- trigger.parentElement!.append(dialog)
+ ;(trigger.closest('.lab-starter-tiq')??trigger.parentElement!).append(dialog)
  dialog.onclose=()=>{dialog.remove();if(current()&&trigger.isConnected)trigger.focus({preventScroll:true})}
  dialog.querySelector('button')!.onclick=()=>dialog.close()
  dialog.showModal()
@@ -145,7 +153,7 @@ export function openPerformance(client:SupabaseClient,owner:string,current:()=>b
    report.querySelector('button')!.onclick=refresh
   }).finally(()=>report.setAttribute('aria-busy','false'))
  }
- refresh()
+ let requested=false
  const analysis=dialog.querySelector<HTMLElement>('[data-analysis]')!
  const progress=dialog.querySelector<HTMLElement>('.tiq-progress')!
  const tabs=dialog.querySelectorAll<HTMLButtonElement>('[data-scope]')
@@ -169,23 +177,44 @@ export function openPerformance(client:SupabaseClient,owner:string,current:()=>b
  }
  const body=dialog.querySelector<HTMLElement>('.tiq-body')!
  const profile=body.querySelector<HTMLElement>('.tiq-dna')!
- const dna=mountDna(profile,owner,cards,localCalendarDate(now),active,{
+ const actions={
   review:review?openReview:undefined,drill:drillFromReport,log:openLog?()=>leave(openLog):undefined
+ }
+ const dna=mountDna(profile,owner,cards,localCalendarDate(now),active,actions)
+ const weekHost=body.querySelector<HTMLElement>('.tiq-week')!
+ const summary=mountWeekReport(weekHost,client,owner,cards,localCalendarDate(now),active,{
+  ...actions,existing:weekly?.existing,plan:weekly?proposal=>leave(()=>weekly.open(trigger,proposal)):undefined,
+  compose:options?.message?(id,name,draft)=>leave(()=>options.message?.(trigger,id,name,draft)):undefined
  })
+ function ensureTraining(){
+  return training??=loadTrainingHistory(client,owner,active).then(rows=>{
+   const practices=countedPractices(owner,rows,now)
+   if(active()){dna.training(practices);summary.training(practices)}
+   return practices
+  },error=>{if(active())summary.training(null);throw error})
+ }
  const pages=dialog.querySelectorAll<HTMLButtonElement>('.tiq-pages button')
  let reportScroll=0,scope:Format|undefined,scopeChanged=false
+ const visitReport=()=>{if(!requested){requested=true;refresh();insights()}}
  for(const button of pages)button.onclick=()=>{
   if(!active()||button.getAttribute('aria-pressed')==='true')return
-  const show=button.dataset.page==='dna'
-  if(show)reportScroll=body.scrollTop
+  const show=button.dataset.page==='dna',showWeek=button.dataset.page==='week'
+  if(profile.hidden&&weekHost.hidden)reportScroll=body.scrollTop
+  const source=profile.hidden?weekHost:profile
+  const previous=source.hidden?undefined:source.querySelector('select')!.value
+  const format=previous==='singles'||previous==='doubles'?previous:scope??matches[0]?.format??'singles'
   for(const page of pages)page.setAttribute('aria-pressed',String(page===button))
   profile.hidden=!show
-  body.classList.toggle('show-dna',show)
+  weekHost.hidden=!showWeek
+  body.classList.toggle('show-dna',show||showWeek)
+  if(!showWeek)summary.hide()
   if(show){
-   dna.open(scope??matches[0]?.format??'singles',scopeChanged)
+   dna.open(format,scopeChanged||!!previous)
    scopeChanged=false
-  }
-  body.scrollTop=show?0:reportScroll
+  }else if(showWeek)summary.open(format)
+  else visitReport()
+  if(show||showWeek)void ensureTraining().catch(()=>{})
+  body.scrollTop=show||showWeek?0:reportScroll
  }
  function insights(format?:Format){
   if(!active())return
@@ -236,12 +265,7 @@ export function openPerformance(client:SupabaseClient,owner:string,current:()=>b
   }
   const area=analysis.querySelector<HTMLElement>('[data-practice]')!
   if(!focus&&!latest){planLink([]);return}
-  training??=loadTrainingHistory(client,owner,active).then(rows=>{
-   const practices=countedPractices(owner,rows,now)
-   if(active())dna.training(practices)
-   return practices
-  })
-  training.then(practices=>{
+  ensureTraining().then(practices=>{
    if(!active()||!area.isConnected)return
    updatePlan(practices)
    planLink(practices)
@@ -256,5 +280,6 @@ export function openPerformance(client:SupabaseClient,owner:string,current:()=>b
   },()=>{if(active()&&area.isConnected){area.textContent='Practice history unavailable.';planLink([])}})
  }
  for(const tab of tabs)tab.onclick=()=>insights(tab.dataset.scope==='all'?undefined:tab.dataset.scope as Format)
- insights()
+ if(options&&options.page!=='report')dialog.querySelector<HTMLButtonElement>(`[data-page="${options.page}"]`)!.click()
+ else visitReport()
 }

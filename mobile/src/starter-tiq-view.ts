@@ -7,6 +7,7 @@ import { localCalendarDate } from './calendar-data'
 import { html } from './match-details'
 import type { ReviewCard as Scorecard } from './tiq-match-review'
 import {openPerformance,type WeeklyPlanAction} from './tiq-performance-view'
+import {weekActivity} from './tiq-week-report'
 import {loadTiqAccount, writeTiqAccount, readPendingTiq, rememberPendingTiq, clearPendingTiq, TiqAccountError} from './tiq-account-data'
 import type {DeviceAssessment} from './tiq-account-view'
 import {
@@ -23,7 +24,8 @@ export function mountStarterTiq(
   openMatchLog: () => void,
   openAssessments: (trigger: HTMLButtonElement, self?: StarterAnswers) => void,
   openProgress?: (trigger: HTMLButtonElement) => void,
-  account?: {client: SupabaseClient; weekly?:WeeklyPlanAction; focusChanged?:()=>void; review?: (card:Scorecard,trigger:HTMLButtonElement)=>boolean; openPlan?: (trigger: HTMLElement) => void; openHistory: (trigger: HTMLElement, device: DeviceAssessment[], changed: (page: TiqHistory) => void, closed: () => void) => void},
+  account?: {client: SupabaseClient; weekly?:WeeklyPlanAction; focusChanged?:()=>void; review?: (card:Scorecard,trigger:HTMLButtonElement)=>boolean; openPlan?: (trigger: HTMLElement) => void; openHistory: (trigger: HTMLElement, device: DeviceAssessment[], changed: (page: TiqHistory) => void, closed: () => void) => void
+    message?:(trigger:HTMLButtonElement,id:string,name:string,draft:string)=>void},
 ) {
   const storage = starterStorage(owner)
   const active = () => current() && host.isConnected
@@ -111,6 +113,12 @@ export function mountStarterTiq(
   }
 
   function paintMatchForm() {
+    const pulse=host.querySelector<HTMLElement>('[data-lab-week]')
+    if(pulse&&active()){
+      const {week}=weekActivity(scoreHistory,localCalendarDate())
+      pulse.innerHTML=week.count?`<strong>${week.wins}W · ${week.count-week.wins}L</strong><span>Last 7 days · All formats</span>`:
+        '<span>See your match patterns and next drill</span>'
+    }
     const recent=scoreHistory.slice(0,5)
     const context = host.querySelector<HTMLElement>('[data-starter-match-form]')
     if (!context || !active()) return
@@ -210,8 +218,13 @@ export function mountStarterTiq(
         ${result ? `<p class="starter-tiq-focus">Assessment focus · <strong>${result.focus.skill}</strong></p>
           ${result.nextSkill ? `<p class="tiq-skill-goal">Next goal · “${html(result.nextSkill)}”</p>` : ''}
           ${'target' in result.focus ? `<p>${html(result.focus.target)}</p>` : ''}` : ''}
-        ${account?`<button class="secondary" type="button" data-tiq-performance>
-          <span><small>TiQ 2.0 · Preview</small>Match performance</span><span aria-hidden="true">›</span></button>`:''}
+        ${account?`<div class="lab-game" role="group" aria-label="Your game">
+          <button class="secondary" type="button" data-tiq-performance data-lab-page="report">
+           <span><small>TiQ 2.0 · Preview</small>Match performance</span><span aria-hidden="true">›</span></button>
+          <div data-lab-week></div>
+          <button type="button" class="secondary" data-lab-page="dna">Tennis DNA</button>
+          <button type="button" class="secondary" data-lab-page="week">Weekly report</button>
+        </div>`:''}
         ${skills}<div class="starter-tiq-actions lab-tiq-tools">
           ${result && recommendedDrill ? `<button type="button" data-starter-drill>Try ${recommendedDrill.title}</button>` : ''}
           <button type="button" ${result && recommendedDrill ? 'class="secondary" ' : ''}data-starter-edit>${result ? 'Retake' : previousLevel ? 'Update my rating' : 'Find my level'}</button>
@@ -390,9 +403,10 @@ export function mountStarterTiq(
         clear.disabled = false
       }
     }
-    const performance=host.querySelector<HTMLButtonElement>('[data-tiq-performance]')
-    if(performance&&account)performance.onclick=()=>{
-      if(active()&&!busy&&!document.querySelector('dialog[open]'))openPerformance(account.client,owner,active,performance,result,scoreHistory,openDrill,account.review,account.weekly,account.focusChanged,openMatchLog)
+    if(account)for(const button of host.querySelectorAll<HTMLButtonElement>('[data-lab-page]'))button.onclick=()=>{
+      const tab=button.dataset.labPage
+      if(active()&&!busy&&!document.querySelector('dialog[open]'))openPerformance(account.client,owner,active,button,result,scoreHistory,openDrill,account.review,account.weekly,account.focusChanged,openMatchLog,
+        {page:tab==='dna'||tab==='week'?tab:'report',message:account.message})
     }
     paintMatchForm()
   }

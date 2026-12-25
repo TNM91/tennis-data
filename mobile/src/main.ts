@@ -1192,13 +1192,17 @@ async function lab(entry?:'coach'|'trophies'|PlayerLink|{scorecard:CalendarScore
           if(active())starterTiq.querySelector<HTMLButtonElement>('[data-starter-edit]')?.click()
         })
       },{client,openPlan,focusChanged:dailyFocus?.refreshGamePlan,weekly:{existing:practicePlan.hasPlan,open:(trigger,week)=>openPlan(trigger,undefined,null,week)},
+        message:(button,id,name,draft)=>{
+          if(!active()||document.querySelector('dialog[open]'))return
+          coachWorkspace=openCoachMessages(client,current.user.id,active,button,undefined,id,undefined,()=>{void chatUnread.refresh()},{body:draft,coach:name})
+        },
         review:(card,trigger)=>personalMatchLog?.review(card,trigger)??false,openHistory:(trigger,device,changed,closed)=>{
         coachWorkspace=openTiqAccountHistory(client,current.user.id,active,trigger,{device,changed,closed})
       }})
       tiqAssessment=starterAssessment
       personalMatchLog=mountPersonalMatchLog(matchLog,client,current.user.id,active,personalMatchForm,{
         seed:scorecard,backToTeamResults:scorecardEntry?.backToTeamResults,requestNavigation:guardNavigation,scoreReviewShortcut,
-        onRecentScorecards:starterAssessment.showRecentMatches,onFocusScores:dailyFocus?.scores,
+        onRecentScorecards:cards=>{starterAssessment.showRecentMatches(cards);syncMilestones()},onFocusScores:dailyFocus?.scores,
         practices:()=>recentTraining?.owner===current.user.id&&recentTraining.summary.today===localCalendarDate()?recentTraining.summary.practices:[],
         scheduleReviewDrill(panel,skill){
           const button=panel.querySelector<HTMLButtonElement>('[data-recap-book]')!
@@ -1217,7 +1221,7 @@ async function lab(entry?:'coach'|'trophies'|PlayerLink|{scorecard:CalendarScore
       })
       const trophies = document.createElement('div')
       matchLog.after(trophies)
-      mountSetupTrophyCase(trophies,client,current.user.id,active,(action,button,drill)=>{
+      const syncMilestones=mountSetupTrophyCase(trophies,client,current.user.id,active,(action,button,drill)=>{
         if(drill){
           if(!active()||connection?.isSaving()||document.querySelector('dialog[open]'))return
           button.focus({preventScroll:true})
@@ -1230,7 +1234,7 @@ async function lab(entry?:'coach'|'trophies'|PlayerLink|{scorecard:CalendarScore
         button.focus({preventScroll:true})
         const owner=current.user.id
         training=openLevelUp(client,owner,active,{view:'coach',feedbackId,onClose:work=>coachNextAssignment.update(owner,work)})
-      })
+      },starterAssessment.matchHistory)
       const welcome=document.createElement('details')
       welcome.className='lab-start'
       welcome.innerHTML=`<summary>Get started by role</summary><p>Choose what you want to do first. You can use more than one role.</p>

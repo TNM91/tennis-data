@@ -9,6 +9,10 @@ import {tiqSkills} from '../tiq-assessment-skills'
 import {readPracticeBlock} from '../tiq-growth'
 import {developmentWeek,developmentHtml} from '../../mobile/src/tiq-development'
 import {tennisDna,dnaDrill} from '../../mobile/src/tiq-dna'
+import {evolution} from '../../mobile/src/tiq-evolution'
+import {coachDraft,coachHighlights,weekActivity,weekReport,weekPractice} from '../../mobile/src/tiq-week-report'
+import {milestones} from '../../mobile/src/tiq-milestones'
+import {clearPracticeAwards} from '../../mobile/src/practice-awards'
 
 const member='member'
 const store=new Map<string,string>()
@@ -97,6 +101,43 @@ describe('Tennis DNA',()=>{
   return match
  }
  const profile=(cards:ReviewCard[])=>tennisDna(member,cards,today,'singles')
+ it('compares consecutive groups in one format without putting a match day on both sides',()=>{
+  const cards=Array.from({length:8},(_,i)=>rated(i,i<4?'serve':'return','net',i===4?{match_date:'2026-12-21'}:{}))
+  const trend=evolution(member,cards,today,'singles')!
+  expect(trend.recent).toBe(3)
+  expect(trend.earlier).toBe(5)
+  expect(trend.shift).toMatchObject({previous:{id:'return'},current:{id:'serve'}})
+  expect(trend.changes[0]).toMatchObject({column:'held',earlier:{hits:1,total:5},recent:{hits:3,total:3},difference:.8})
+  expect(evolution(member,cards,today,'doubles')).toBeUndefined()
+  expect(evolution('other',cards,today,'singles')).toBeUndefined()
+  expect(evolution(member,cards.slice(0,5),today,'singles')).toBeUndefined()
+  expect(evolution(member,cards.slice(0,5).flatMap(c=>[c,c]),today,'singles')).toBeUndefined()
+ })
+ it('withholds thin evidence and discards the partial match day at the sample limit',()=>{
+  const cards=Array.from({length:13},(_,i)=>rated(i,'net',undefined,i===12?{match_date:'2026-12-13'}:{}))
+  const trend=evolution(member,cards,today,'singles')!
+  expect(trend.earlier+trend.recent).toBe(11)
+  expect(trend.changes[0].difference).toBe(0)
+  expect(trend.shift).toBeUndefined()
+  const busy=[0,1,2,3,4,5].map(n=>rated(n,'net','serve',{match_date:n<3?today:'2026-12-22'}))
+  expect(evolution(member,busy,today,'singles')).toBeUndefined()
+  const few=[0,1,2,3,4,5].map(n=>rated(n,'net',n<3?'serve':undefined))
+  expect(evolution(member,few,today,'singles')!.changes.map(c=>c.column)).toEqual(['held'])
+  expect(evolution(member,[...few.slice(0,5),{...few[5],score:'7-6 6-3'}],today,'singles')).toBeUndefined()
+ })
+ it('compares rolling local weeks without counting retirements, future results or duplicate courts',()=>{
+  const cards=[0,1,6,7,13,14].map(n=>rated(n,'net','serve'))
+  cards.push(card(2,{format:'doubles'}),card(3,{score:'RET'}),card(4,{match_date:'2026-12-25'}),card(0))
+  expect(weekActivity(cards,today).week.count).toBe(4)
+  const report=weekReport(member,cards,today,'singles')
+  expect(report).toMatchObject({week:{count:3},prior:{count:2},reviewed:3,priority:{id:'serve'},strength:{id:'net'}})
+  const items=coachHighlights(report)
+  expect(coachDraft(report,items,[])).toBe('')
+  expect(coachDraft(report,items,['names','notes'])).toBe('')
+  const text=coachDraft(report,items,['priority','priority','notes'])
+  expect(text.split('\n')).toEqual(['My Tennis DNA · Singles · Dec 24, 2026','Next practice · Serve · Serve Target Call','What should I focus on in our next session?'])
+  expect(coachHighlights(weekReport(member,[],today,'singles'))).toEqual([])
+ })
  it('keeps each of the six skill patterns private and separates formats and answer counts',()=>{
   for(const [index,skill] of tiqSkills.entries()){
    const need=tiqSkills[(index+1)%tiqSkills.length]
@@ -149,6 +190,28 @@ describe('Practice progress',()=>{
    context:'alone',feeling:'ready',accessMode:'player_plus',sharedWithCoach:false,workType:'court',...changes}
  }
  const practice=()=>countedPractices(member,[session()],now)[0]
+ it('separates specific sessions, counts shared drill days once and keeps scores out of drafts',()=>{
+  const report=weekReport(member,[],date,'singles'),p=practice()
+  const data=weekPractice(report,[p,{...p,day:date},{...p,day:date,context:'partner'},{...p,day:date,context:'doubles'},{...p,day:'2026-12-25'}])
+  expect(data.days).toBe(1)
+  expect(data.rows).toHaveLength(2)
+  expect(coachHighlights(report,data)).toEqual([{id:'practice',text:'Last 7 days · 2 full drill sessions across 1 day'}])
+ })
+ it('keeps earned milestones per player, clears them with practice awards and works without storage',()=>{
+  vi.stubGlobal('localStorage',{getItem:(k:string)=>store.get(k)??null,setItem:(k:string,v:string)=>store.set(k,v),removeItem:(k:string)=>store.delete(k)})
+  const p=practice(),later={...p,day:'2026-12-18',result:{...p.result,clean:p.result.clean+2}}
+  const cards=[0,1,4,10,11,12].map(n=>card(n))
+  for(const m of cards)answer(m,Number(m.id)<10?{best:'serve',work:'net'}:{best:'return',work:'serve'})
+  const awarded=milestones(member,cards,date,[later,{...p,day:'2026-12-17'},p])
+  expect(awarded.filter(a=>a.earned)).toHaveLength(4)
+  expect(milestones(member,[],date,[])).toEqual(awarded)
+  expect(milestones('other',[],date,[]).some(a=>a.earned)).toBe(false)
+  clearPracticeAwards(member)
+  expect(milestones(member,[],date,[]).some(a=>a.earned)).toBe(false)
+  vi.stubGlobal('localStorage',{getItem(){throw Error()},setItem(){throw Error()}})
+  expect(milestones(member,[],date,[later,p]).filter(a=>a.earned).map(a=>a.id)).toEqual(['improvement'])
+  expect(milestones(member,[],date,[{...later,context:'partner'},p,p]).some(a=>a.earned)).toBe(false)
+ })
  it('shows only recent counted practice in a compatible setting for the selected DNA skill',()=>{
   const data=tennisDna(member,[card(0)],date,'singles')
   const drill=practice()

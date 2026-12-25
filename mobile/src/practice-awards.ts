@@ -1,3 +1,4 @@
+import {clearTiqMilestones} from './tiq-milestones'
 import { getWeeklyLevelUpPlanWeekStart } from '../../lib/level-up/weekly-plan'
 import { shiftCalendarDay } from './calendar-data'
 import { LEVEL_UP_CARDS } from '../../lib/level-up/level-up-cards'
@@ -202,7 +203,7 @@ export function teamPracticeMedal(owner:string,attended=0){
  <small>${tier==='Gold'?'10':tier==='Silver'?'5':'1'}+ captain-marked practices with one team · Personal best on this device</small></div>`
 }
 export function clearPracticeAwards(owner: string) {
-  try { localStorage.removeItem(courtKey(owner));localStorage.removeItem(key(owner)) } catch { /* Storage may be disabled. */ }
+  try { localStorage.removeItem(courtKey(owner));localStorage.removeItem(key(owner));clearTiqMilestones(owner) } catch { /* Storage may be disabled. */ }
 }
 
 export function rememberPracticeAwards(owner: string, sessions: TrainingSession[]) {

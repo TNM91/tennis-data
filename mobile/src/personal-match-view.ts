@@ -431,7 +431,7 @@ export function mountPersonalMatchLog(host: HTMLElement, client: SupabaseClient,
     const box=editor.querySelector<HTMLElement>('.match-takeaway')!
     const observation=resultInsight(match)
     box.innerHTML=`<b>Match insights</b>${observation?'<p>'+html(observation)+'</p>':''}`
-    const changed=()=>onFocusScores?.(loadedScorecards())
+    const changed=()=>{const cards=loadedScorecards();onFocusScores?.(cards);onRecentScorecards?.(cards)}
     refreshPractice=bindReview(box,owner,match,active,{
       practice:openReviewDrill,schedule:scheduleReviewDrill,history:loadedScorecards,changed,review,
       followUp:()=>practiceFollowUp(owner,loadedScorecards(),practices?.()??[],match,localCalendarDate())
