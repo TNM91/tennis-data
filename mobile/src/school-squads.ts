@@ -4,6 +4,7 @@ import {coverOptions,eligible,groups,type Group,type Roster,type SquadAction} fr
 import {html} from './html'
 import {bindNumbers} from './school-courts'
 import {jerseyLabel} from '../../lib/school-courts'
+import {arrivalLabels} from '../../lib/school-arrivals'
 
 const keys=Object.keys(groups) as Group[]
 const code=(handle:string)=>handle.slice(0,8).toUpperCase()
@@ -137,11 +138,13 @@ export function readinessHtml(b:SchoolBoard){
   const seats=l.doubles?['player','partner'] as const:['player'] as const
   return seats.flatMap(seat=>{
    const id=l[seat],allowed=eligible(r,l.squad,id)
-   if(allowed&&(!pool||going.has(id!)))return []
+   const state=b.arrivals.find(a=>a.line===l.id&&a.seat===seat)?.status
+   const concern=state==='out'||state==='late'
+   if(allowed&&(!pool||going.has(id!)||state==='here')&&(!concern||d.started))return []
    if(!allowed)conflict=true
-   const reason=!id?'Check match access':!allowed?'Check squad eligibility':'Recheck availability'
+   const reason=!id?'Check match access':!allowed?'Check squad eligibility':concern?arrivalLabels[state]:'Recheck availability'
    const choices=pool?coverOptions(d,pool,r,l,seat):[]
-   return [`<details class="week-player">
+   return [`<details class="week-player" data-check-cover="${l.id}-${seat}">
     <summary>${squads[l.squad]} · Court ${l.court} · ${id?jerseyLabel(r,id):seat==='player'?'Player':'Partner'}<span>${reason}</span></summary>
     <div>${r.locked?'<p>Unlock to review replacements.</p>':choices.length?
      `<small>Suggested substitutes</small>${choices.map(v=>`<button type="button" class="secondary week-action" data-cover="${v.handle}" data-court-line="${l.id}" data-seat="${seat}">
@@ -155,7 +158,7 @@ export function readinessHtml(b:SchoolBoard){
  return `<section class="squad-ready">
    <small>${r.locked?'Lineup locked':'Lineup review'} · ${active.length} ${active.length===1?'court':'courts'}</small>
    <h2>${checks.length?checks.length+(checks.length===1?' spot to check':' spots to check'):r.locked?'Assignments locked':pool?'All players available':'Court assignments'}</h2>
-   ${checks.length&&pool?'<p>Only shared “Going” replies confirm availability. Check with the team before swapping.</p>':''}
+   ${checks.length&&pool?'<p>Substitutes come from shared “Going” replies. Check with the team before swapping.</p>':''}
    ${checks.join('')}
    ${r.locked?'<p>Scoring stays open at match time. Unlock to change assignments.</p>':''}
    <div class="school-plan-fields">${manageSquads}
@@ -177,7 +180,8 @@ export function bindReadiness(host:HTMLElement,b:SchoolBoard,save:(action:SquadA
   const line=d.lines.find(l=>l.id===btn.dataset.courtLine)!
   const seat=btn.dataset.seat as 'player'|'partner',handle=btn.dataset.cover!
   const current=line[seat]
+  const mark=b.arrivals.find(a=>a.line===line.id&&a.seat===seat)?.mark
   if(confirm(`Put ${jerseyLabel(r,handle)} in ${current?'for '+jerseyLabel(r,current):'the open spot'} on ${squads[line.squad]} court ${line.court}? Lock the lineup to alert families in Schools.`))
-   save({...common,intent:'substitute',handle,seat,line:line.id})
+   save({...common,intent:'substitute',handle,seat,line:line.id,...(mark?{mark}:{})})
  })
 }

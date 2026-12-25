@@ -1,5 +1,5 @@
 import {privatePracticesHeader} from '../../lib/native-calendar-practices-contract'
-import {courtFixture} from './mobile-school-match'
+import {courtFixture,arrivalFixture} from './mobile-school-match'
 import {schoolMatchFixture,reportFixture,testSeason,testWeek,weekFixture,testLineup,planFixture,squadFixture,post as lineupPost,starts as lineupStarts} from './mobile-school-match'
 import {coachUnreadFixture,coachUnreadCounts,coachUnreadMessages} from './mobile-coach-unread'
 import {sandboxWorkspaceFixture} from './mobile-sandbox-workspaces'
@@ -428,6 +428,7 @@ window.fetch=async(input,init)=>{
      planning:planFixture(role,event),
      roster:squadFixture(schoolOffice,event,!!matches.detail),
      ...courtFixture(role,event,!!matches.detail),
+     arrivals:arrivalFixture(role,event,matches),
      matches,report:['season','week'].includes(event.intent)&&testSeason?reportFixture(schoolOffice,schoolOffice||matches.shared,schoolOffice||shared?t.last:null):null,
      week:event.intent==='week'&&schoolOffice&&testWeek?weekFixture(t.last):null,
      coaching:{enabled:t.enabled,shared,consent:role==='guardian'?shared:null,

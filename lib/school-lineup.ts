@@ -10,7 +10,7 @@ type Pair={a:string;b:string;won:number;lost:number}
 export type Pool={kind:'staff';players:Candidate[];pairs:Pair[]}
 export type Planning=Pool|{kind:'family';revision:number;consent:boolean|null;ready:boolean}
 export const plannerIntent=(op:string)=>['match','lineupConsent','saveLineup','lineup','removeLine','game','finish','reopen',
- 'squadRoster','setSquad','lockLineup','substitute','setJersey','confirmCourt'].includes(op)
+ 'squadRoster','setSquad','lockLineup','substitute','setJersey','confirmCourt','arrival'].includes(op)
 export const dashboardIntent=(op:string)=>['overview','permission','publish','reply','withdraw','ack','sharing','matchConsent'].includes(op)
 const count=(n:unknown):n is number=>typeof n==='number'&&Number.isSafeInteger(n)&&n>=0&&n<2147483647
 

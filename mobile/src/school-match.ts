@@ -5,6 +5,8 @@ import {html} from './html'
 import {plannerHtml} from './school-lineup'
 import {readinessHtml} from './school-squads'
 import {courtReceipts,familyCourt} from './school-courts'
+import {arrivalHtml} from './school-arrivals'
+import {arrivalCourts,arrivalLabels} from '../../lib/school-arrivals'
 import {jerseyLabel} from '../../lib/school-courts'
 import {eligible,type Roster} from '../../lib/school-squads'
 
@@ -16,7 +18,7 @@ export function matchPermission(b:SchoolBoard){
   <p>The school approves match access separately. Only athletes with permission from every linked guardian appear in the lineup builder.</p></section>`
  if(!m.enabled&&!m.consent)return ''
  return `<section><small>Match Day</small><h2>Individual results · ${m.shared?'On':'Off'}</h2>
-  <p>When all linked guardians agree, school staff can assign this athlete to courts. Staff, the athlete and linked guardians can see the athlete’s match history for the season.</p>
+  <p>When all linked guardians agree, school staff can assign this athlete to courts. Staff, the athlete and linked guardians can see the athlete’s check-in and match history. Only staff and guardians can mark arrivals.</p>
   <p>Turning this off hides personal results and stops new assignments. Team totals remain visible. Saved scores are retained.</p>
   ${b.role==='guardian'?`<p>Your choice · <strong>${m.consent?'Allowed':'Off'}</strong></p>
    <button class="secondary" type="button" data-match-consent>${m.consent?'Stop sharing match records':'Allow match records'}</button>`:''}</section>`
@@ -79,25 +81,25 @@ function editor(d:Meet,roster:Roster|null,l?:Line){
  </form>`
 }
 
-function switcher(d:Meet){
+function switcher(d:Meet,waiting:Map<string,string>){
  const open=d.lines.filter(l=>scoreLine(l).result==='Pending')
  if(open.length<2)return ''
  return `<div class="school-switch" role="group" aria-label="Jump to court">
    ${open.map(l=>{
     const score=scoreLine(l).sets.map((set:number[])=>set.join('–')).join(' · ')
     return `<button type="button" class="secondary" data-jump="${l.id}">
-     <span>${squads[l.squad]} · Court ${l.court}</span><strong>${l.games?score:'Ready'}</strong>
+     <span>${squads[l.squad]} · Court ${l.court}</span><strong>${l.games?score:waiting.get(l.id)??'Ready'}</strong>
     </button>`
    }).join('')}</div>`
 }
 
-function lineCard(d:Meet,l:Line,roster:Roster|null){
+function lineCard(d:Meet,l:Line,roster:Roster|null,arrival?:string){
  const locked=!!roster?.locked
  const score=scoreLine(l),final=score.result!=='Pending'
  const canEdit=d.editable&&!d.closed
  const blocked=d.editable&&(!l.player||(l.doubles&&!l.partner))
  const tied=score.sets.at(-1)!.every((n:number)=>n===tiebreakAt(l.mode))
- const label=final?score.result:!l.games?'Ready':tied?'Tiebreak':'In play'
+ const label=final?score.result:!l.games?arrival??'Ready':tied?'Tiebreak':'In play'
  const lineLabel='Court '+l.court
  const actors=l.doubles?[l.player,l.partner]:[l.player]
  const actions=canEdit&&d.started&&!blocked
@@ -124,21 +126,24 @@ export function matchHtml(b:SchoolBoard,following:boolean){
  const finish=canEdit&&d.totals.length>0&&d.totals.every(t=>!t.open)
  const familyCopy=m.shared?'No court assignment for this athlete.':'Individual match records are off.'
  const ticket=familyCourt(b)
+ const waiting=new Map(arrivalCourts(d.lines,b.arrivals).map(({line,status})=>[line.id,status==='here'?'Ready':arrivalLabels[status]]))
+ if(!staff&&b.arrivals.length)waiting.set(b.arrivals[0].line,arrivalLabels[b.arrivals[0].status])
  return `${scoreboard(b,d)}
   ${ticket}
+  ${arrivalHtml(b)}
   ${!staff&&d.started&&!d.closed?`<button type="button" data-follow class="secondary" aria-pressed="${following}">${following?'Stop live updates':'Follow scores · 15 min'}</button>
     <p class="school-score-note">${following?'Refreshing every minute while open.':'Follow for a refresh every minute while open.'}</p>`:''}
   ${!staff&&!m.shared?'<button type="button" class="secondary" data-match-access>Review access</button>':''}
   ${d.lines.length?readinessHtml(b):''}
   ${courtReceipts(b)}
-  ${staff?switcher(d):''}
+  ${staff&&(!waiting.size||d.lines.some(l=>!waiting.has(l.id)))?switcher(d,waiting):''}
   ${plannerHtml(b)}
   ${!d.lines.length?readinessHtml(b):''}
   ${canEdit&&!locked?`<details class="school-compose" ${d.lines.length||b.planning?'':'open'}><summary>Add a court</summary>${editor(d,b.roster)}</details>
    ${d.started?'':'<p>Scoring opens at match time. Refresh to start.</p>'}`:''}
   ${finish?'<button data-finish>Finalize match</button>':''}
   ${d.closed&&d.editable?'<button class="secondary" data-reopen>Reopen to correct</button>':''}
-  ${ticket?'':d.lines.length?d.lines.map(line=>lineCard(d,line,b.roster)).join(''):`<p>${staff?'No courts assigned yet.':familyCopy}</p>`}
+  ${ticket?'':d.lines.length?d.lines.map(line=>lineCard(d,line,b.roster,waiting.get(line.id))).join(''):`<p>${staff?'No courts assigned yet.':familyCopy}</p>`}
   ${record(m)}`
 }
 

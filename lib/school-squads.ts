@@ -1,3 +1,4 @@
+import {validArrival,type ArrivalAction} from './school-arrivals'
 import {uuid} from './school-practice'
 import {jerseyNumber} from './school-courts'
 import type {Line,Matches,Meet} from './school-match'
@@ -7,12 +8,13 @@ export const groups={varsity:'Varsity',jv:'JV',both:'Both',hold:'On hold'}
 export type Group=keyof typeof groups
 export type Roster={revision:number;locked:boolean;members:{handle:string;hint:string;eligibility:Group;jersey?:number|null}[]}
 export type SquadAction=
+ | ArrivalAction
  | {intent:'squadRoster'}
  | {intent:'setJersey';revision:number;handle:string;jersey:number|null}
  | {intent:'confirmCourt';post:string;ticket:string}
  | {intent:'setSquad';revision:number;eligibility:Group;handles:string[]}
  | {intent:'lockLineup';revision:number;post:string;enabled:boolean}
- | {intent:'substitute';revision:number;post:string;line:string;seat:'player'|'partner';handle:string}
+ | {intent:'substitute';revision:number;post:string;line:string;seat:'player'|'partner';handle:string;mark?:string}
 export const rosterIntent=(op:string)=>op==='squadRoster'||op==='setSquad'||op==='setJersey'
 const group=(g:unknown):g is Group=>typeof g==='string'&&Object.hasOwn(groups,g)
 const version=(n:unknown):n is number=>typeof n==='number'&&Number.isInteger(n)&&n>=0&&n<2147483647
@@ -20,6 +22,8 @@ const version=(n:unknown):n is number=>typeof n==='number'&&Number.isInteger(n)&
 export function squadAction(input:Record<string,unknown>):SquadAction|null{
  const {intent,post,enabled,revision,eligibility,handles,line,seat,handle}=input
  const n=Object.keys(input).length
+ if(intent==='arrival'&&n===7&&uuid(post)&&uuid(line)&&uuid(input.mark)&&validArrival(input.status))
+   return {intent,post,line,mark:input.mark,status:input.status}
  if(intent==='squadRoster'&&n===3)return {intent}
  if(intent==='confirmCourt'&&n===5&&uuid(post)&&uuid(input.ticket))return {intent,post,ticket:input.ticket}
  if(!version(revision))return null
@@ -29,7 +33,10 @@ export function squadAction(input:Record<string,unknown>):SquadAction|null{
    handles.every(uuid)&&new Set(handles).size===handles.length)return {intent,revision,eligibility,handles}
  if(!uuid(post))return null
  if(intent==='lockLineup'&&n===6&&typeof enabled==='boolean')return {intent,post,revision,enabled}
- if(intent==='substitute'&&n===8&&uuid(handle)&&uuid(line)&&(seat==='player'||seat==='partner'))return {intent,post,revision,line,handle,seat}
+ if(intent==='substitute'&&uuid(handle)&&uuid(line)&&(seat==='player'||seat==='partner')){
+  if(n===8)return {intent,post,revision,line,handle,seat}
+  if(n===9&&uuid(input.mark))return {intent,post,revision,line,handle,seat,mark:input.mark}
+ }
  return null
 }
 

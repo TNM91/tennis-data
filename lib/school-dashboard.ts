@@ -1,4 +1,5 @@
 import {courtView,type CourtUpdates} from './school-courts'
+import {arrivalView,type Arrival} from './school-arrivals'
 import {squadAction,rosterIntent,rosterView,type SquadAction,type Roster} from './school-squads'
 import {planAction,planningView,plannerIntent,type PlanAction,type Planning} from './school-lineup'
 import {weekView,type SchoolWeek} from './school-week'
@@ -33,6 +34,7 @@ export type SchoolPost={
  totals:Record<Answer|'seen',number>|null
 }
 export type SchoolBoard=CourtUpdates&{
+ arrivals:Arrival[]
  roster:Roster|null
  planning:Planning|null
  week:SchoolWeek|null
@@ -96,7 +98,7 @@ export function schoolBoard(data:unknown,scope:string,intent:SchoolAction['inten
  const report=intent==='season'||intent==='week'?seasonView(b.report!,staff,matches,coaching):null
  const roster=plannerIntent(intent)?rosterView(b.roster,staff,matches,rosterIntent(intent)):null
  return {school,scope,role,expires,schedule,announce,permission,athleteReplies,students,guardians,posts,
-  roster,...courtView(b,staff,matches,roster,posts),
+  roster,...courtView(b,staff,matches,roster,posts),arrivals:arrivalView(b.arrivals,role,matches),
   planning:plannerIntent(intent)?planningView(b.planning,role,matches):null,
   coaching,matches,report,week:intent==='week'?weekView(b.week!,report!,matches.enabled,coaching.enabled):null}
 }

@@ -3,6 +3,7 @@ import type {SeasonReport} from '../../lib/school-season'
 import type {SchoolWeek} from '../../lib/school-week'
 import type {PlanAction,Planning} from '../../lib/school-lineup'
 import type {Roster,SquadAction} from '../../lib/school-squads'
+import type {Arrival} from '../../lib/school-arrivals'
 
 const enabled=new URL(location.href).searchParams.has('school-match')
 export const testLineup=new URL(location.href).searchParams.has('school-lineup')
@@ -62,6 +63,31 @@ if(testLineup){lines=[];allowed=true}
 const roster:Roster={revision:0,locked:false,members:members.map(m=>({...m,eligibility:'both'}))}
 const trySquads=new URL(location.href).searchParams.has('school-squads')
 const noticeCase=new URL(location.href).searchParams.get('court-notice')
+const checkIn=new URL(location.href).searchParams.has('school-check-in')
+const seatState=new Map<string,Arrival>()
+if(checkIn){
+ roster.members[0].jersey=17
+ roster.members[4].jersey=41
+ lines=Array.from({length:10},(_,i)=>({id:crypto.randomUUID(),court:i+1,
+  squad:i>=6?'jv':'varsity',mode:'one',doubles:i===2,
+  player:members[i===2?0:i+10].handle,partner:i===2?members[4].handle:null,games:''}))
+ for(const line of lines)for(const seat of ['player','partner'] as const){
+  if(line[seat])seatState.set(line[seat],{seat,line:line.id,mark:crypto.randomUUID(),
+   status:line.court===10?'out':line.court===3&&seat==='player'?'late':line.court===2?'pending':'here'})
+ }
+}
+export function arrivalFixture(role:'guardian'|'athlete'|'staff',event:SquadAction,matches:Matches){
+ if(!checkIn||!matches.detail)return []
+ const staff=role==='staff'
+ if(event.intent==='arrival'){
+  const entry=[...seatState].find(([,a])=>a.mark===event.mark&&a.line===event.line)
+  if(!entry||role==='athlete'||!staff&&entry[0]!==members[0].handle)throw Error('Bad arrival')
+  entry[1].status=event.status
+  entry[1].mark=crypto.randomUUID()
+ }
+ return [...seatState].flatMap(([handle,a])=>staff?[a]:
+  matches.shared&&handle===members[0].handle?[{...a,seat:'self',mark:role==='guardian'?a.mark:null}]:[])
+}
 const ticket='10d102f8-0123-4123-9123-123456789012'
 let reviewed=false
 if(noticeCase){
@@ -114,7 +140,15 @@ export function schoolMatchFixture(role:'athlete'|'guardian'|'staff',event:Match
  if(event.intent==='lockLineup'||event.intent==='substitute'){
   if(!staff||event.revision!==revision||event.post!==post)throw Error('Stale assignment')
   if(event.intent==='lockLineup')roster.locked=event.enabled
-  else lines.find(l=>l.id===event.line)![event.seat]=event.handle
+  else{
+   const l=lines.find(l=>l.id===event.line)!
+   if(checkIn){
+    if(seatState.get(l[event.seat]!)?.mark!==event.mark)throw Error('Stale arrival')
+    seatState.delete(l[event.seat]!)
+    seatState.set(event.handle,{seat:event.seat,line:l.id,mark:crypto.randomUUID(),status:'pending'})
+   }
+   l[event.seat]=event.handle
+  }
   revision++
  }
  if(event.intent==='saveLineup'){

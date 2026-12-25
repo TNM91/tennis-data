@@ -5,6 +5,7 @@ import {practiceHtml,practicePermission,bindPractice} from './school-practice'
 import {matchHtml,matchPermission,recentMatches,bindMatch} from './school-match'
 import {bindPlanner} from './school-lineup'
 import {courtAlerts} from './school-courts'
+import {bindArrivals,focusArrival} from './school-arrivals'
 import {bindReadiness,bindSquads,manageSquads,squadHtml,type SquadView} from './school-squads'
 import {seasonHtml,seasonLink,bindSeason} from './school-season'
 import {weeklyHtml,bindWeek} from './school-week'
@@ -171,6 +172,12 @@ export function openSchoolDashboard(
    const notice=b.courtNotices.find(n=>n.post===d.post)
    if(confirmCourt&&notice&&role==='guardian')confirmCourt.onclick=()=>void load({intent:'confirmCourt',ticket:notice.ticket,post:d.post})
    bindMatch(dialog,d,b.roster,action=>void load(action))
+   bindArrivals(dialog,b,change=>void load(change),async()=>{
+    const open=dialog.querySelector<HTMLElement>('[data-check-line][open]')?.dataset.checkLine
+    await load()
+    if(!live()||match!==d.post||open&&focusArrival(dialog,open))return
+    dialog.querySelector<HTMLButtonElement>('[data-arrival-refresh]')?.focus()
+   })
    bindReadiness(dialog,b,action=>void load(action))
    bindPlanner(dialog,b,action=>void load(action))
    const access=dialog.querySelector<HTMLButtonElement>('[data-match-access]')
@@ -182,6 +189,7 @@ export function openSchoolDashboard(
     display(b,'',action,true)
    }
    if(followUntil)timer=setTimeout(()=>{if(live()&&match===d.post)void load({intent:'match',post:d.post},true)},60000)
+   if(action.intent==='arrival'&&focusArrival(dialog,action.line))return
    if(passive){
     dialog.scrollTop=position
     if(followFocused)follow?.focus({preventScroll:true})
@@ -252,7 +260,7 @@ export function openSchoolDashboard(
   const consent=dialog.querySelector<HTMLButtonElement>('[data-match-consent]')
   if(consent)consent.onclick=()=>{
    const enabled=!b.matches.consent
-   if(confirm(enabled?'Allow staff, the athlete and linked guardians to see individual assignments and results for this season?':'Stop new assignments and hide personal match records? Team totals will remain visible.'))
+   if(confirm(enabled?'Allow staff, the athlete and linked guardians to see individual assignments, check-ins and results for this season?':'Stop new assignments and hide personal match records? Team totals will remain visible.'))
     void load({intent:'matchConsent',enabled})
   }
   dialog.querySelectorAll<HTMLButtonElement>('[data-match]').forEach(btn=>btn.onclick=()=>{
@@ -328,6 +336,7 @@ export function openSchoolDashboard(
     lineupConsent:'Reply sharing updated.',saveLineup:'Lineup saved. Families can view their own courts.',
     squadRoster:'',setSquad:'Season roster updated.',substitute:'Substitution saved.',
     setJersey:'Jersey number updated.',confirmCourt:'Review saved for your family.',
+    arrival:'Check-in updated.',
     lockLineup:board.roster?.locked?'Lineup locked.':'Lineup unlocked.',
     week:'',season:'',practice:'',sharing:'Practice sharing updated.',plan:'Team plan saved.',record:'Player update saved.',
     match:'',matchConsent:'Match sharing updated.',lineup:'Lineup saved.',game:'Score updated.',removeLine:'Court removed.',
@@ -342,6 +351,7 @@ export function openSchoolDashboard(
    const detail=error instanceof Error&&error.message==='school_conflict'?
     action.intent==='setJersey'?'The roster changed or that number is taken. Refresh and choose an available number.':
     action.intent==='confirmCourt'?'The assignment changed. Refresh to review your latest court.':
+    action.intent==='arrival'||action.intent==='substitute'?'The court or check-in changed. Refresh before trying again.':
     squadsOpen?'The roster changed. Refresh before selecting players again.':
     match?'The lineup, eligibility, reply or score changed. Refresh to check the current match.':'Someone already changed this entry. Refresh to see the latest version.':
     'Refresh to check your access and the latest changes. If the link has ended, contact your school.'

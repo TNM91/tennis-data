@@ -27,7 +27,7 @@ it('scopes matches to an appointment, enforces consent, scores and recomputes th
    create table auth.users(id uuid primary key,email text,email_confirmed_at timestamptz);
    create function auth.uid() returns uuid language sql as $$ select null::uuid $$;
    create table public.account_deletion_requests(account_id uuid,status text);`)
-  for(const file of ['00600_native_family_access','01000_native_school_dashboard','01100_native_school_practices','01200_native_school_match_day','01300_native_school_season','01400_native_school_week','01500_native_school_lineup','01600_native_school_squads','01700_native_school_courts'])
+  for(const file of ['00600_native_family_access','01000_native_school_dashboard','01100_native_school_practices','01200_native_school_match_day','01300_native_school_season','01400_native_school_week','01500_native_school_lineup','01600_native_school_squads','01700_native_school_courts','01800_native_school_arrivals'])
    await db.exec(await readFile('supabase/migrations/202612240'+file+'.sql','utf8'))
   for(const member of [staff,guardian,other,child,partner,sub,spare,co]){
    await db.query('insert into auth.users values($1,$2,now())',[member,member+'@example.test'])
@@ -274,7 +274,31 @@ it('scopes matches to an appointment, enforces consent, scores and recomputes th
   await ok({...going,revision:3,answer:'out'},other,third)
   await expect(plan({...subIn,revision:3,handle:first})).rejects.toThrow('conflict')
   await expect(plan({...subIn,revision:3},other,fourth)).rejects.toThrow('unavailable')
-  const replaced=await plan({...subIn,revision:3})
+  // The school server controls the check-in window, even on an unlocked lineup.
+  expect((await plan(open)).arrivals).toEqual([])
+  const check={intent:'arrival',line:subIn.line,post:upcoming,status:'late',mark:id(345)}
+  await expect(plan(check)).rejects.toThrow('conflict')
+  await db.exec(`reset role;update private.native_school_updates set starts=now()+interval '30 minutes' where id='${upcoming}';set role service_role`)
+  const seats=(await plan(open)).arrivals
+  expect(seats).toHaveLength(3)
+  const lead=seats.find(a=>a.line===subIn.line&&a.seat==='player')!
+  const partnerMark=seats.find(a=>a.seat==='partner')!.mark
+  const familyView=(await plan(open,other,third)).arrivals
+  expect(familyView).toEqual([{line:subIn.line,seat:'self',mark:partnerMark,status:'pending'}])
+  const late={...check,mark:partnerMark}
+  await expect(plan(late,other,second)).rejects.toThrow('conflict')
+  await expect(plan(late,child,first)).rejects.toThrow('unavailable')
+  expect((await plan(late,other,third)).arrivals[0].status).toBe('late')
+  await expect(plan(late)).rejects.toThrow('conflict')
+  const beforeSwap=await plan({...check,mark:lead.mark,status:'here'})
+  expect(beforeSwap.matches.detail?.revision).toBe(3)
+  expect(beforeSwap.arrivals.find(a=>a.seat==='partner')?.status).toBe('late')
+  await expect(plan({...subIn,revision:3,mark:partnerMark})).rejects.toThrow('conflict')
+  await expect(plan({...subIn,revision:3})).rejects.toThrow('conflict')
+  const replaced=await plan({...subIn,revision:3,mark:beforeSwap.arrivals.find(a=>a.seat==='partner')!.mark})
+  expect(replaced.arrivals.find(a=>a.seat==='partner')?.status).toBe('pending')
+  expect(replaced.arrivals.find(a=>a.line===subIn.line&&a.seat==='player')?.status).toBe('here')
+  expect((await plan(open,other,third)).arrivals).toEqual([])
   expect(replaced.matches.detail?.lines[1]).toMatchObject({court:10,player:second,partner:fourth,doubles:true,mode:'one'})
   expect((await plan(open,other,third)).matches.detail?.lines).toEqual([])
   expect((await plan(open,other,fourth)).matches.detail?.lines).toMatchObject([{court:10,player:null,partner:null}])
@@ -297,19 +321,44 @@ it('scopes matches to an appointment, enforces consent, scores and recomputes th
   expect((await plan(open,other,fourth)).myJersey).toBeNull()
   await plan({...number,revision:5,jersey:null})
   expect((await plan(open,guardian,first)).myJersey).toBeNull()
+  const single=(await plan(open,guardian,first)).arrivals[0]
+  const singleIn={...check,line:single.line,mark:single.mark,status:'here'}
+  const arrived=await plan(singleIn,guardian,first)
+  expect(arrived.courtNotices[0].confirmed).toBe(true)
+  expect((await plan(open,child,first)).arrivals).toEqual([{seat:'self',line:single.line,status:'here',mark:null}])
+  await expect(plan({...singleIn,mark:arrived.arrivals[0].mark},child,first)).rejects.toThrow('unavailable')
   await ok({...allow,enabled:false},co,coLink)
+  expect((await plan(open,guardian,first)).arrivals).toEqual([])
+  await expect(plan({...singleIn,mark:arrived.arrivals[0].mark},guardian,first)).rejects.toThrow('unavailable')
   expect((await plan(open,guardian,first)).courtNotices).toEqual([])
   await ok(allow,co,coLink)
   await expect(plan(receipt,guardian,first)).rejects.toThrow('conflict')
+  expect((await plan(open,guardian,first)).arrivals[0].status).toBe('pending')
+  await expect(plan({...singleIn,mark:arrived.arrivals[0].mark},guardian,first)).rejects.toThrow('conflict')
   expect((await plan(open,guardian,first)).courtNotices[0].confirmed).toBe(false)
   await db.exec(`reset role;update private.native_school_updates set starts=now()-interval '1 minute' where id='${upcoming}';set role service_role`)
   const scored=await plan({intent:'game',line:subIn.line,post:upcoming,side:'home',revision:5})
   expect(scored.roster?.locked).toBe(true)
   expect(scored.matches.detail?.lines[1].games).toBe('0')
+  expect(scored.arrivals).toHaveLength(1)
+  expect((await plan(open,other,second)).arrivals).toEqual([])
+  await expect(plan({...check,mark:relocked.arrivals.find(a=>a.seat==='partner')!.mark})).rejects.toThrow('conflict')
   await plan({...lock,enabled:false,revision:6})
   await expect(plan({...subIn,revision:7})).rejects.toThrow('conflict')
   expect((await plan(open)).planning).toBeNull()
   await expect(plan(share,guardian,first)).rejects.toThrow('unavailable')
+  // The other court can still check in while the first has games.
+  const activeSingle={...singleIn,mark:scored.arrivals[0].mark,status:'out'}
+  const unavailable=await plan(activeSingle,guardian,first)
+  expect(unavailable.arrivals[0].status).toBe('out')
+  const clear={...activeSingle,mark:unavailable.arrivals[0].mark,status:'pending'}
+  expect((await plan(clear)).arrivals[0].status).toBe('pending')
+  const latest={...singleIn,mark:(await plan(open)).arrivals[0].mark}
+  await db.exec(`reset role;update private.native_school_updates set starts=now()-interval '7 hours' where id='${upcoming}';set role service_role`)
+  expect((await plan(open)).arrivals).toEqual([])
+  await expect(plan(latest,guardian,first)).rejects.toThrow('conflict')
+  await db.exec(`reset role;update private.native_school_updates set starts=now(),cancelled=now() where id='${upcoming}';set role service_role`)
+  await expect(plan(latest,guardian,first)).rejects.toThrow('unavailable')
   await ok({...allow,enabled:false},other,third)
   expect((await week()).pairs).toHaveLength(0)
   expect((await week()).form).toMatchObject([{handle:second}])
