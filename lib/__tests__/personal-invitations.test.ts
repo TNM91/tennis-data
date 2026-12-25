@@ -2,6 +2,7 @@ import {afterEach,beforeEach,expect,it,vi} from 'vitest'
 import {GET,POST} from '../../app/api/mobile/first-party/player-chats/route'
 import {playerChatTransport} from '../player-chats-transport'
 import {playerChatEndpoint} from '../player-chats-contract'
+import {chatHitChangesHeader} from '../chat-hit-contract'
 import {exhibitionHeader,exhibitionScore,readExhibitions} from '../chat-exhibition'
 
 const {auth,rpc}=vi.hoisted(()=>({auth:vi.fn(),rpc:vi.fn()}))
@@ -25,6 +26,101 @@ beforeEach(()=>{
  auth.mockResolvedValue({user:{id:owner}})
 })
 afterEach(()=>{vi.unstubAllEnvs()})
+
+it('limits practice holds to the signed-in player, current revision and exact waitlist ticket',async()=>{
+ const id=crypto.randomUUID(),revision=crypto.randomUUID(),ticket=crypto.randomUUID()
+ const target={room:inviteId,id,revision}
+ for(const bad of [{action:'practice_claim'},{action:'practice_leave_queue',ticket:'bad'},
+   {action:'practice_wait',owner},{action:'practice_wait',revision:null},{action:'practice_wait',ticket}]){
+   expect((await write({...target,...bad})).status).toBe(400)
+ }
+ expect(rpc).not.toHaveBeenCalled()
+ for(const action of ['practice_wait','practice_claim','practice_leave_queue']){
+  respond({code:'ok'})
+  expect((await write({...target,action,...(action==='practice_wait'?{}:{ticket})})).status).toBe(200)
+  expect(rpc).toHaveBeenLastCalledWith('native_group_practice_waitlist',{
+   p_owner:owner,p_room:inviteId,p_id:id,p_revision:revision,p_ticket:action==='practice_wait'?null:ticket,p_action:action,
+  })
+ }
+ for(const code of ['forbidden','stale','full','open']){
+   respond({code})
+   expect((await write({...target,action:'practice_claim',ticket})).status).toBe(code==='forbidden'?403:409)
+ }
+})
+
+it('routes practice polls to a verified group member without accepting names, private calendars or unlisted courts',async()=>{
+ const id=crypto.randomUUID(),starts=['2030-01-01T22:00:00.000Z','2030-01-02T00:00:00.000Z']
+ const proposal={action:'poll_create',room:inviteId,id,clubId:'vetta-west',capacity:4,starts}
+ const vote={action:'poll_vote',room:inviteId,id,starts:[]}
+ for(const change of [{capacity:1},{capacity:33},{capacity:2.5},{starts:[]},{starts:[...starts,...starts]},
+   {starts:[starts[1],starts[1]]},{clubId:'unlisted'},{court:'Home'},{calendar:[]},{player:owner}]){
+   expect((await write({...proposal,...change})).status).toBe(400)
+ }
+ expect((await write({...vote,player:owner})).status).toBe(400)
+ expect(rpc).not.toHaveBeenCalled()
+ respond({code:'ok'})
+ expect((await write({...proposal,starts:[...starts].reverse()})).status).toBe(200)
+ const target={p_owner:owner,p_room:inviteId,p_id:id}
+ expect(rpc).toHaveBeenLastCalledWith('native_group_practice_poll',{
+  ...target,p_action:'poll_create',p_starts:starts,p_court:'Vetta West Racquet Sports',p_capacity:4,
+ })
+ respond({code:'ok'})
+ expect((await write(vote)).status).toBe(200)
+ expect(rpc).toHaveBeenLastCalledWith('native_group_practice_poll',{
+  ...target,p_action:'poll_vote',p_starts:[],p_court:null,p_capacity:null,
+ })
+ respond({code:'forbidden'})
+ expect((await write({action:'poll_cancel',room:inviteId,id})).status).toBe(403)
+ respond({code:'stale'})
+ expect((await write({action:'poll_post',room:inviteId,id,choice:starts[0]})).status).toBe(409)
+ expect(rpc).toHaveBeenLastCalledWith('native_group_practice_poll',{
+  ...target,p_action:'poll_post',p_starts:[starts[0]],p_court:null,p_capacity:null,
+ })
+})
+
+it('returns poll totals and my own choices only, with no poll controls on older services or direct chats',async()=>{
+ const room={id:inviteId,title:'Friday',group:true,manage:true,more:false,messages:[],members:[],practice:null}
+ const get=async(fields:object)=>{
+   respond({code:'ok',room:{...room,...fields}})
+   return (await (await GET(new Request(path+'?room='+inviteId))).json()).room
+ }
+ const startsAt='2030-01-01T22:00:00.000Z'
+ const practicePoll={id:crypto.randomUUID(),court:'Vetta West',capacity:4,replies:2,voted:true,
+   options:[{startsAt,count:2,mine:true}]}
+ expect(await get({})).not.toHaveProperty('practicePoll')
+ expect(await get({practicePoll:null})).toHaveProperty('practicePoll',null)
+ expect(await get({practicePoll:{...practicePoll,players:['secret']}})).toHaveProperty('practicePoll',practicePoll)
+ expect(await get({group:false,practicePoll})).not.toHaveProperty('practicePoll')
+})
+
+it('offers times only with database support and shares just the offered starts and club',async()=>{
+ const room={id:inviteId,title:'Jamie',group:false,manage:false,more:false,messages:[],members:[]}
+ const read=async()=> (await GET(new Request(path+'?room='+inviteId,{headers:{[chatHitChangesHeader]:'1'}}))).json()
+ respond({code:'ok',room})
+ respond({hit:null})
+ expect((await read()).room.canOfferTimes).toBe(false)
+ const id=crypto.randomUUID()
+ const offeredStarts=['2030-01-01T22:00:00.000Z','2030-01-02T00:00:00.000Z']
+ const proposal={action:'hit_propose',room:inviteId,id,date:'2030-01-01',time:'18:00',clubId:'vetta-west',offeredStarts}
+ respond({code:'ok',room})
+ respond({hit:{...proposal,proposedBy:owner,status:'proposed',startsAt:offeredStarts[1]},canOfferTimes:true})
+ expect((await read()).room).toMatchObject({canOfferTimes:true,hit:{offeredStarts}})
+ expect((await write({...proposal,calendar:[]})).status).toBe(400)
+ respond({code:'ok'})
+ expect((await write(proposal)).status).toBe(200)
+ expect(rpc).toHaveBeenLastCalledWith('native_chat_hit_options',{
+  p_owner:owner,p_room:inviteId,p_hit:id,p_action:'hit_propose',p_club:'vetta-west',p_starts:offeredStarts,
+ })
+ const reply={action:'hit_reply',room:inviteId,id,response:'accepted',choice:offeredStarts[0]}
+ respond({code:'hit_stale'})
+ expect((await write(reply)).status).toBe(409)
+ expect(rpc).toHaveBeenLastCalledWith('native_chat_hit_options',{
+  p_owner:owner,p_room:inviteId,p_hit:id,p_action:'hit_reply',p_club:null,p_starts:[reply.choice],
+ })
+ respond({code:'ok'})
+ expect((await write({action:'hit_reply',room:inviteId,id,response:'accepted'})).status).toBe(200)
+ expect(rpc).toHaveBeenLastCalledWith('native_write_chat_hit',expect.objectContaining({p_response:'accepted'}))
+})
 
 it('binds safety reports to the signed-in player and never trusts a supplied sender',async()=>{
  const report={action:'report_block',room:inviteId,id:'10000000-0000-4000-8000-000000000003',text:'youth_safety'}

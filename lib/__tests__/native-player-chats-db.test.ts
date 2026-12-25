@@ -248,6 +248,57 @@ it('keeps contacts consensual and player chats private while delivering one noti
     expect(await writeHit(contact,'hit_reply',counter,'accepted')).toBe('ok')
 
     await db.exec(await readFile('supabase/migrations/20261114000500_native_chat_hit_reminders.sql','utf8'))
+    await db.exec(await readFile('supabase/migrations/20261225000200_chat_hit_options.sql','utf8'))
+    await db.exec('begin')
+    try {
+      const event=id(880)
+      const offered=['16:00','17:00','18:00'].map(time=>hittingPlanStart({date:playDate,time})!.toISOString())
+      const choose=async(user:string,times:string[],propose=false)=>(await db.query<{value:{code:string}}>(
+        'select public.native_chat_hit_options($1,$2,$3,$4,$5,$6::timestamptz[]) value',
+        [user,direct,event,propose?'hit_propose':'hit_reply',propose?'vetta-west':null,times])).rows[0].value.code
+      expect((await db.query(`select has_function_privilege('authenticated',
+        'public.native_chat_hit_options(uuid,uuid,uuid,text,text,timestamptz[])','EXECUTE') allowed`)).rows).toEqual([{allowed:false}])
+      expect(await choose(owner,offered,true)).toBe('hit_stale')
+      expect(await writeHit(owner,'hit_cancel',counter)).toBe('ok')
+      expect(await choose(stranger,offered,true)).toBe('forbidden')
+      expect(await choose(owner,[offered[0],offered[0]],true)).toBe('invalid')
+      expect(await choose(owner,[...offered].reverse(),true)).toBe('invalid')
+      expect(await choose(owner,['2020-01-01T00:00:00Z',offered[0]],true)).toBe('invalid')
+      expect(await choose(owner,offered,true)).toBe('ok')
+      expect(await choose(owner,offered,true)).toBe('ok')
+      expect(await choose(owner,offered.slice(1),true)).toBe('hit_stale')
+      const state=await readHitState(contact) as {hit:unknown}
+      expect(state).toMatchObject({canOfferTimes:true})
+      expect(readChatHit(state.hit)).toMatchObject({offeredStarts:offered,status:'proposed',time:'18:00'})
+      expect(await readHit(stranger)).toBeNull()
+      expect(await choose(owner,[offered[0]])).toBe('forbidden')
+      expect(await choose(stranger,[offered[0]])).toBe('forbidden')
+      expect(await choose(contact,[new Date(Date.parse(offered[0])+60000).toISOString()])).toBe('hit_stale')
+      expect(await hitsOnCalendar(owner)).toEqual([])
+      expect(await hitsOnCalendar(contact)).toEqual([])
+      await db.exec('savepoint pending')
+      await db.query('update private.native_chat_hits set offered_starts[1]=$2 where id=$1',[event,'2020-01-01T00:00:00Z'])
+      expect(await choose(contact,['2020-01-01T00:00:00Z'])).toBe('hit_stale')
+      expect(await hitsOnCalendar(owner)).toEqual([])
+      await db.exec('rollback to pending')
+      expect(await writeHit(contact,'hit_reply',event,'accepted')).toBe('ok')
+      expect(await hitsOnCalendar(owner)).toMatchObject([{id:event,time:'18:00'}])
+      await db.exec('rollback to pending')
+      expect(await writeHit(owner,'hit_cancel',event)).toBe('ok')
+      expect(await choose(contact,[offered[1]])).toBe('hit_stale')
+      await db.exec('rollback to pending')
+      expect(await choose(contact,[offered[1]])).toBe('ok')
+      expect(await choose(contact,[offered[1]])).toBe('ok')
+      expect(await choose(contact,[offered[2]])).toBe('hit_stale')
+      expect(await readHit(owner)).not.toHaveProperty('offeredStarts')
+      for(const user of [owner,contact])expect(await hitsOnCalendar(user)).toMatchObject([{id:event,time:'17:00'}])
+      expect((await db.query(`select status from private.native_chat_hit_notices where hit_id=$1 order by status`,[event])).rows)
+        .toEqual([{status:'accepted'},{status:'proposed'}])
+      expect((await db.query(`select due_at=$2::timestamptz-interval '2 hours' correct
+        from private.native_chat_hit_reminders where hit_id=$1`,[event,offered[1]])).rows).toEqual([{correct:true},{correct:true}])
+    } finally {
+      await db.exec('rollback')
+    }
     const remind = async (event: string) => {
       const {rows} = await db.query<{id:string;recipient_profile_id:string}>(
         'update private.native_chat_hit_reminders set due_at=now() where hit_id=$1 returning id,recipient_profile_id',[event])
@@ -296,7 +347,7 @@ it('keeps contacts consensual and player chats private while delivering one noti
     })
     expect(await readHitState(contact)).toMatchObject({hit:{id:change,status:'proposed'},confirmedHit:{id:counter,status:'accepted'}})
     expect(readChatHit(await readHit(contact))).toMatchObject({id:counter,status:'accepted'})
-    expect(await readHitState(stranger)).toEqual({hit:null,confirmedHit:null})
+    expect(await readHitState(stranger)).toEqual({hit:null,confirmedHit:null,canOfferTimes:true})
     for (const user of [owner,contact]) expect(await hitsOnCalendar(user)).toMatchObject([{id:counter,time:'20:00'}])
     expect(await writeHit(contact,'hit_reply',change,'accepted')).toBe('ok')
     expect(await writeHit(contact,'hit_reply',change,'accepted')).toBe('ok')
@@ -604,6 +655,177 @@ it('keeps contacts consensual and player chats private while delivering one noti
     expect(await practiceRoom(stranger)).toEqual({code:'forbidden'})
     expect(await changePractice(stranger,'practice_reply','in')).toEqual({code:'forbidden'})
     await db.exec(await readFile('supabase/migrations/20261114000100_native_group_practice_edit.sql','utf8'))
+    await db.exec(await readFile('supabase/migrations/20261225000300_group_practice_polls.sql','utf8'))
+    await db.exec(await readFile('supabase/migrations/20261225000400_group_practice_waitlist.sql','utf8'))
+    await db.exec('begin')
+    try {
+      for(const user of [fourth,fifth]){
+        await db.query('insert into auth.users(id,email,email_confirmed_at) values($1,$2,now())',[user,user+'@example.test'])
+        await family(user,'screen')
+        await family(user,'declare',{band:'adult'})
+        expect(await action(user,'join',{token:groupToken})).toMatchObject({code:'ok'})
+      }
+      const current=async(user:string)=>(await practiceRoom(user) as {
+        room:{practice:{revision:string;queue:{waiting:number;held:number;mine:{ticket:string;position:number;until:string|null}|null}}}
+      }).room.practice
+      const version=(await current(owner)).revision
+      const seat=async(user:string,op='practice_wait',ticket:string|null=null,rev=version)=>(await db.query<{value:{code:string}}>(
+        'select public.native_group_practice_waitlist($1,$2,$3,$4,$5,$6) as value',[user,group,practice,op,rev,ticket])).rows[0].value.code
+      const alerts=async(user:string)=>{
+        let notices:{id:string;title:string;href:string;read_at:unknown}[]=[]
+        await asUser(user,async()=>{
+          notices=(await db.query<typeof notices[number]>(`select id,title,href,read_at from native_first_party_updates
+            where schedule_event_id=$1 and href like '%&practice=%'`,[practice])).rows
+        })
+        return notices
+      }
+      expect(await seat(guest)).toBe('open')
+      expect(await changePractice(guest,'practice_reply','in')).toEqual({code:'ok'})
+      expect(await seat(stranger)).toBe('forbidden')
+      expect(await seat(owner)).toBe('stale')
+      expect(await seat(fourth)).toBe('ok')
+      expect(await seat(fourth)).toBe('ok')
+      expect(await seat(fifth)).toBe('ok')
+      const ticket=(await current(fourth)).queue.mine!.ticket
+      const second=(await current(fifth)).queue.mine!.ticket
+      expect((await current(fifth)).queue.mine).toMatchObject({position:2,until:null})
+      expect((await current(owner)).queue).toEqual({waiting:2,held:0,mine:null})
+      expect(await seat(fourth,'practice_claim',ticket)).toBe('stale')
+      expect(await alerts(guest)).toEqual([])
+      expect(await alerts(fourth)).toEqual([])
+      await db.exec('savepoint full_practice')
+      expect(await changePractice(owner,'practice_reply','out')).toEqual({code:'ok'})
+      expect(await changePractice(owner,'practice_reply','in')).toEqual({code:'full'})
+      expect(await changePractice(fifth,'practice_reply','in')).toEqual({code:'full'})
+      expect(await seat(fifth,'practice_claim',ticket)).toBe('stale')
+      expect(await seat(fifth,'practice_claim',second)).toBe('stale')
+      expect(await current(fourth)).toMatchObject({inCount:1,queue:{held:1,mine:{ticket,until:expect.any(String)}}})
+      expect(await alerts(fifth)).toEqual([])
+      const vacancy=await alerts(fourth)
+      expect(vacancy).toMatchObject([{id:ticket,title:'Practice spot available',href:'/chats?room='+group+'&practice='+practice}])
+      await asUser(fourth,async()=>{expect((await mark([ticket])).rows).toHaveLength(1)})
+      expect((await alerts(fourth))[0].read_at).not.toBeNull()
+      await db.query('update internal_conversation_participants set muted=true where conversation_id=$1 and profile_id=$2',[group,fourth])
+      expect(await alerts(fourth)).toEqual([])
+      await db.query('update internal_conversation_participants set muted=false where conversation_id=$1 and profile_id=$2',[group,fourth])
+      await db.exec('savepoint held_seat')
+      await db.query('insert into team_chat_blocks(owner_user_id,blocked_user_id) values($1,$2)',[fourth,owner])
+      expect(await alerts(fourth)).toEqual([])
+      expect(await practiceRoom(fourth)).toMatchObject({room:{practice:null}})
+      expect(await seat(fourth,'practice_claim',ticket)).toBe('stale')
+      expect(await changePractice(fourth,'practice_reply','in')).toEqual({code:'stale'})
+      await db.exec('rollback to held_seat')
+      await db.query(`update private.native_group_practices set starts_at=now()+interval '10 minutes' where id=$1`,[practice])
+      expect((await db.query(`select id from private.group_practice_alerts where practice_id=$1 and kind='wait'
+        and ends_at=now()+interval '10 minutes'`,[practice])).rows).toEqual([{id:ticket}])
+      expect(await alerts(fifth)).toEqual([])
+      await db.exec('rollback to held_seat')
+      expect(await seat(fourth,'practice_leave_queue',ticket)).toBe('ok')
+      expect(await alerts(fourth)).toEqual([])
+      expect(await alerts(fifth)).toMatchObject([{id:second}])
+      expect(await seat(fifth,'practice_claim',second)).toBe('ok')
+      expect(await seat(fifth,'practice_claim',second)).toBe('ok')
+      expect(await current(fifth)).toMatchObject({inCount:2,mine:'in',queue:{waiting:0,held:0}})
+      expect(await alerts(fifth)).toEqual([])
+      await db.exec('rollback to held_seat')
+      await db.query(`update private.group_practice_alerts set due_at=due_at-interval '31 minutes',
+        ends_at=ends_at-interval '31 minutes' where practice_id=$1 and kind='wait'`,[practice])
+      expect(await alerts(fourth)).toEqual([])
+      expect(await seat(fourth,'practice_claim',ticket)).toBe('stale')
+      expect(await alerts(fifth)).toMatchObject([{id:second}])
+      expect((await current(fifth)).queue.mine?.position).toBe(1)
+      await db.exec('rollback to held_seat')
+      expect(await action(owner,'remove',{room:group,target:fourth})).toEqual({code:'ok'})
+      expect(await alerts(fifth)).toMatchObject([{id:second}])
+      expect(await seat(fourth,'practice_claim',ticket)).toBe('forbidden')
+      await db.exec('rollback to full_practice')
+      expect(await action(owner,'remove',{room:group,target:guest})).toEqual({code:'ok'})
+      expect(await alerts(fourth)).toMatchObject([{id:ticket}])
+      await db.exec('rollback to full_practice')
+      await db.query(`update private.native_group_practices set capacity=4,starts_at=now()+interval '90 minutes',revision=gen_random_uuid() where id=$1`,[practice])
+      expect((await current(owner)).queue).toMatchObject({waiting:2,held:2})
+      expect(await alerts(fourth)).toHaveLength(1)
+      expect(await alerts(fifth)).toHaveLength(1)
+      expect(await alerts(guest)).toMatchObject([{title:'Group practice coming up'}])
+      expect(await seat(fourth,'practice_claim',ticket)).toBe('stale')
+      await db.query('insert into internal_notification_preferences(profile_id,schedule_alerts_enabled) values($1,false)',[guest])
+      expect(await alerts(guest)).toEqual([])
+      await db.query(`update private.native_group_practices set starts_at=now()+interval '3 days' where id=$1`,[practice])
+      expect(await alerts(owner)).toEqual([])
+      expect(await changePractice(owner,'practice_cancel')).toEqual({code:'ok'})
+      expect(await alerts(fifth)).toEqual([])
+      expect((await db.query('select id from private.group_practice_alerts where practice_id=$1',[practice])).rows).toEqual([])
+    } finally {
+      await db.exec('rollback')
+    }
+    await db.exec('begin')
+    try {
+      const pollId=id(910)
+      const times=[1,2,3].map(day=>new Date(Math.floor(Date.now()/60000)*60000+day*86400000).toISOString())
+      const poll=async(user:string,op:string,slots:string[],event=pollId,room=group)=>
+        (await db.query<{value:{code:string}}>('select public.native_group_practice_poll($1,$2,$3,$4,$5,$6,$7) as value',
+          [user,room,event,op,slots,op==='poll_create'?'Vetta West':null,op==='poll_create'?4:null])).rows[0].value.code
+      expect((await db.query(`select has_function_privilege('authenticated',
+        'public.native_group_practice_poll(uuid,uuid,uuid,text,timestamptz[],text,integer)','EXECUTE') allowed`)).rows).toEqual([{allowed:false}])
+      expect(await poll(owner,'poll_create',times)).toBe('stale')
+      expect(await changePractice(owner,'practice_cancel')).toEqual({code:'ok'})
+      expect(await practiceRoom(owner)).toMatchObject({room:{practice:null,practicePoll:null}})
+      expect(await poll(guest,'poll_create',times)).toBe('forbidden')
+      expect(await poll(owner,'poll_create',times,pollId,direct)).toBe('forbidden')
+      expect(await poll(owner,'poll_create',[times[0],times[0]])).toBe('invalid')
+      expect(await poll(owner,'poll_create',['2020-01-01T00:00:00Z',times[0]])).toBe('invalid')
+      expect(await poll(owner,'poll_create',times)).toBe('ok')
+      expect(await poll(owner,'poll_create',times)).toBe('ok')
+      expect(await poll(owner,'poll_create',times,id(911))).toBe('stale')
+      expect(await poll(stranger,'poll_vote',times)).toBe('forbidden')
+      expect(await poll(guest,'poll_post',[times[1]])).toBe('forbidden')
+      expect(await poll(guest,'poll_cancel',[])).toBe('forbidden')
+      expect(await poll(guest,'poll_vote',['2030-01-01T00:00:00Z'])).toBe('stale')
+      expect(await poll(guest,'poll_vote',[])).toBe('ok')
+      expect(await practiceRoom(guest)).toMatchObject({room:{practicePoll:{voted:true,replies:1,options:[
+        {mine:false,count:0},{mine:false,count:0},{mine:false,count:0}]}}})
+      expect(await poll(guest,'poll_vote',times.slice(0,2))).toBe('ok')
+      expect(await poll(guest,'poll_vote',times.slice(0,2))).toBe('ok')
+      expect(await poll(owner,'poll_vote',times.slice(1))).toBe('ok')
+      const snapshot=(await practiceRoom(owner) as {room:{practicePoll:unknown}}).room.practicePoll
+      expect(snapshot).toMatchObject({id:pollId,voted:true,replies:2,options:[
+        {mine:false,count:1},{mine:true,count:2},{mine:true,count:1}]})
+      expect(JSON.stringify(snapshot)).not.toContain(guest)
+      await db.exec('savepoint open_poll')
+      await db.query('insert into team_chat_blocks(owner_user_id,blocked_user_id) values($1,$2)',[guest,owner])
+      expect(await practiceRoom(guest)).toMatchObject({room:{practicePoll:null}})
+      expect(await practiceRoom(owner)).toMatchObject({room:{practicePoll:{replies:1}}})
+      expect(await poll(guest,'poll_vote',times)).toBe('stale')
+      await db.exec('rollback to open_poll')
+      await db.query(`update private.group_practice_polls set starts[1]='2020-01-01T00:00:00Z' where id=$1`,[pollId])
+      expect(await poll(guest,'poll_vote',['2020-01-01T00:00:00Z'])).toBe('stale')
+      expect(await poll(owner,'poll_post',['2020-01-01T00:00:00Z'])).toBe('stale')
+      expect(await practiceRoom(owner)).toMatchObject({room:{practicePoll:{options:[{count:2},{count:1}]}}})
+      await db.exec('rollback to open_poll')
+      expect((await db.query<{value:{code:string}}>(`select native_group_practice_action($1,$2,$3,
+        'practice_create',$4,'Court 2',4,null) as value`,[owner,group,id(912),times[0]])).rows[0].value.code).toBe('ok')
+      expect(await poll(owner,'poll_post',[times[1]])).toBe('stale')
+      expect(await poll(guest,'poll_vote',[])).toBe('stale')
+      await db.exec('rollback to open_poll')
+      expect(await action(owner,'remove',{room:group,target:guest})).toEqual({code:'ok'})
+      expect(await practiceRoom(owner)).toMatchObject({room:{practicePoll:{replies:1}}})
+      expect(await poll(guest,'poll_vote',[])).toBe('forbidden')
+      await db.exec('rollback to open_poll')
+      expect(await poll(owner,'poll_cancel',[])).toBe('ok')
+      expect(await poll(owner,'poll_post',[times[0]])).toBe('stale')
+      expect(await practiceRoom(guest)).toMatchObject({room:{practicePoll:null,practice:null}})
+      await db.exec('rollback to open_poll')
+      expect(await poll(owner,'poll_post',[times[1]])).toBe('ok')
+      expect(await poll(owner,'poll_post',[times[1]])).toBe('ok')
+      expect(await poll(owner,'poll_post',[times[2]])).toBe('stale')
+      expect(await poll(guest,'poll_vote',[])).toBe('stale')
+      expect(await practiceRoom(guest)).toMatchObject({room:{practice:{id:pollId,court:'Vetta West',capacity:4,inCount:0,mine:null}}})
+      expect((await db.query('select * from private.group_practice_votes where poll_id=$1',[pollId])).rows).toEqual([])
+      expect((await db.query('select starts_at from private.native_group_practices where id=$1',[pollId])).rows)
+        .toEqual([{starts_at:new Date(times[1])}])
+    } finally {
+      await db.exec('rollback')
+    }
     const practiceRevision = async () => (await db.query<{revision:string}>(
       'select revision from private.native_group_practices where id=$1',[practice])).rows[0].revision
     const revision = await practiceRevision()
