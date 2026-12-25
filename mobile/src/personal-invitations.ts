@@ -4,6 +4,7 @@ import {chatSheetHeader,chatSheetButtonIcon} from './chat-sheet-ui'
 import {nativeActionIcon} from './native-action-icons'
 import {html} from './html'
 import {canPickPlayers,canTextPlayer,inviteText,pickPlayers,shareInvitation} from './team-contacts'
+import {inviteName,type PersonalInviteNames} from './personal-invite-names'
 
 type Person=Awaited<ReturnType<typeof pickPlayers>>[number]
 type Transport=ReturnType<typeof playerChatTransport>
@@ -21,12 +22,99 @@ export function phoneInvitationButton(){
  return canPickPlayers()?`<button type="button" class="secondary" data-personal-pick>${chatSheetButtonIcon('plus')}Invite from contacts</button>`:''
 }
 
-export function activeInvitesMarkup(links:PersonalInvite[]=[]){
+function recipientMarkup(link:PersonalInvite,names:PersonalInviteNames){
+ const name=names.get(link.id)
+ const label=html(name||'Invite '+reference(link.id))
+ const expires=html(new Date(link.expiresAt).toLocaleDateString(undefined,{month:'short',day:'numeric'}))
+ return `<div class="invite-recipient">
+   <span class="invite-monogram" aria-hidden="true">${name?html(Array.from(name)[0].toUpperCase()):nativeActionIcon('profile')}</span>
+   <span><strong dir="auto">${label}</strong><small>Pending · Expires ${expires}</small></span>
+  </div>
+  <div class="invite-name-actions">
+    <button type="button" class="secondary" data-personal-edit aria-label="${name?'Edit name for':'Add name to'} ${label}">${name?'Edit name':'Add name'}</button>
+    <button type="button" class="secondary" data-personal-revoke aria-label="Revoke invitation for ${label}">Revoke</button>
+  </div>`
+}
+
+export function activeInvitesMarkup(links:PersonalInvite[]=[],names:PersonalInviteNames,expanded?:boolean){
  if(!links.length)return ''
- return `<details class="personal-links"><summary>Active invitations · ${links.length}</summary>
-   <p>Each link works once. Use the reference shown after you create an invite to find it here.</p>
-   ${links.map(link=>`<div><span><strong>${reference(link.id)}</strong>Expires ${html(new Date(link.expiresAt).toLocaleDateString(undefined,{month:'short',day:'numeric'}))}</span>
-    <button type="button" class="secondary" data-personal-revoke="${html(link.id)}" aria-label="Revoke ${reference(link.id)}">Revoke</button></div>`).join('')}</details>`
+ return `<details class="personal-links"${(expanded??links.length<=3)?' open':''}><summary>Active invitations · ${links.length}</summary>
+   ${links.map(link=>`<div data-personal-row="${html(link.id)}">${recipientMarkup(link,names)}</div>`).join('')}
+   <p data-name-note>${nameNote(names)}</p></details>`
+}
+
+const nameNote=(names:PersonalInviteNames)=>names.temporary()
+ ?'Names are temporary here. Each link works once.'
+ :'Names are private to this device. Each link works once.'
+
+export function bindInviteNames(host:HTMLElement,links:PersonalInvite[],names:PersonalInviteNames,current:()=>boolean,revoke:(id:string)=>void){
+ const list=host.querySelector<HTMLDetailsElement>('.personal-links')
+ if(!list)return
+ for(const row of list.querySelectorAll<HTMLElement>('[data-personal-row]')){
+  const link=links.find(item=>item.id===row.dataset.personalRow)
+  if(!link)continue
+  const active=()=>current()&&row.isConnected
+  const restore=()=>{
+   row.innerHTML=recipientMarkup(link,names)
+   bind()
+   row.querySelector<HTMLButtonElement>('[data-personal-edit]')!.focus({preventScroll:true})
+  }
+  const bind=()=>{
+   row.querySelector<HTMLButtonElement>('[data-personal-revoke]')!.onclick=()=>{
+    const name=names.get(link.id)||'invite '+reference(link.id)
+    if(active()&&confirm('Revoke the link for '+name+'? Existing connections stay in place.'))revoke(link.id)
+   }
+   row.querySelector<HTMLButtonElement>('[data-personal-edit]')!.onclick=()=>{
+    if(!active())return
+    const previous=names.get(link.id)
+    row.innerHTML=`<form class="invite-name-form">
+      <label>Invitation name<input type="text" maxlength="80" autocomplete="off" placeholder="Player name" dir="auto"></label>
+      ${canPickPlayers()?'<button type="button" class="secondary" data-name-contact>Choose from contacts</button>':''}
+      <p>Only the label changes. Anyone with the link can still accept it once.</p>
+      <p role="status"></p>
+      <div class="invite-name-actions"><button type="submit">Save</button>
+       <button type="button" class="secondary" data-name-cancel>Cancel</button>
+       ${previous?'<button type="button" class="secondary" data-name-clear>Clear name</button>':''}
+      </div></form>`
+    const form=row.querySelector('form')!,field=form.querySelector('input')!
+    const status=form.querySelector<HTMLElement>('[role=status]')!
+    const picker=form.querySelector<HTMLButtonElement>('[data-name-contact]')
+    const clear=form.querySelector<HTMLButtonElement>('[data-name-clear]')
+    field.value=previous
+    field.focus()
+    form.querySelector<HTMLButtonElement>('[data-name-cancel]')!.onclick=restore
+    if(picker)picker.onclick=async()=>{
+     picker.disabled=true
+     status.textContent=''
+     try{
+      const people=await pickPlayers()
+      if(!active()||!form.isConnected||!people.length)return
+      const name=people.length===1?inviteName(people[0].player):''
+      if(!name){status.textContent='Choose one contact with a name or type a name.';return}
+      field.value=name
+      field.focus()
+     }catch{status.textContent='Contacts are unavailable. Type a name instead.'}
+     finally{picker.disabled=false}
+    }
+    const save=async(name:string)=>{
+     if(!active()||!form.isConnected)return
+     form.querySelectorAll('button,input').forEach(control=>control.setAttribute('disabled',''))
+     await names.set(link.id,name)
+     if(!active()||!form.isConnected)return
+     list.querySelector<HTMLElement>('[data-name-note]')!.textContent=nameNote(names)
+     restore()
+    }
+    if(clear)clear.onclick=()=>void save('')
+    form.onsubmit=event=>{
+     event.preventDefault()
+     const name=inviteName(field.value)
+     if(name)void save(name)
+     else{status.textContent='Enter a name without a phone number or email.';field.focus()}
+    }
+   }
+  }
+  bind()
+ }
 }
 
 // Keep the OS picker and let the selected value wrap, even for long addresses.
@@ -43,7 +131,7 @@ function inviteField(field:'person'|'channel',label:string,values:string[],selec
  </div>`
 }
 
-export function openPersonalInvite(transport:Transport,trigger:HTMLElement,current:()=>boolean,done:(changed:boolean)=>void){
+export function openPersonalInvite(transport:Transport,names:PersonalInviteNames,trigger:HTMLElement,current:()=>boolean,done:(changed:boolean)=>void){
  const dialog=document.createElement('dialog')
  dialog.className='chat-post-dialog chat-management-dialog native-chat-sheet personal-invite'
  dialog.setAttribute('aria-label','Invite a player')
@@ -70,9 +158,9 @@ export function openPersonalInvite(transport:Transport,trigger:HTMLElement,curre
   const channels=invitationChannels(person,canTextPlayer())
   const via=channels[channel]
   dialog.querySelector('figcaption')!.textContent=via.kind==='email'?intro:'Share one private link to connect.'
-  const names=people.map((p,i)=>p.player||'Contact '+(i+1))
+  const displayNames=people.map((p,i)=>p.player||'Contact '+(i+1))
   const options=channels.map(c=>c.kind==='share'?(channels.length>1?'Share another way':'Share sheet'):(c.kind==='text'?'Text · ':'Email · ')+c.value)
-  dialog.querySelector('.invite-fields')!.innerHTML=inviteField('person','Invite one player',names,index)+inviteField('channel','Send via',options,channel)
+  dialog.querySelector('.invite-fields')!.innerHTML=inviteField('person','Invite one player',displayNames,index)+inviteField('channel','Send via',options,channel)
   const draft=dialog.querySelector<HTMLButtonElement>('[data-draft]')!
   draft.innerHTML=chatSheetButtonIcon('plane')+(via.kind==='email'?'Open email':via.kind==='text'?'Open Messages':'Share invite')
   const recipient=dialog.querySelector<HTMLSelectElement>('[data-person]')
@@ -103,14 +191,16 @@ export function openPersonalInvite(transport:Transport,trigger:HTMLElement,curre
      link={id:result.inviteId,expiresAt:result.expiresAt}
     }
     if(Date.parse(link.expiresAt)<=Date.now()){notice='This invitation expired. Close and choose your contact again.';return}
-    const code=reference(link.id)
+    const name=inviteName(person.player)
+    if(name)await names.set(link.id,name)
+    if(!active())return
     const url=playerChatInviteHref(token)
     if(via.kind==='text')await inviteText(via.value,url,'connect')
     else if(via.kind==='email')window.location.href='mailto:'+encodeURIComponent(via.value).replace('%40','@')+'?subject='+encodeURIComponent('Let’s play tennis')+'&body='+encodeURIComponent(intro+'\n'+url)
     else await shareInvitation('connect',{title:'Connect on TenAceIQ',url})
-    notice='Link '+code+' is active. Revoke it anytime in My players → Active invitations.'
+    notice=(name?'The invite for '+name:'Link '+reference(link.id))+' is active. Manage it in My players → Active invitations.'
    }catch(error){
-    notice=link?'Link '+reference(link.id)+' is ready. Try another way to share or revoke it in My players.':
+    notice=link?'Your link is ready. Try another way to share or revoke it in My players.':
      error instanceof PlayerChatError?error.message:'Couldn’t confirm the link. Try again.'
    }finally{
     busy=false

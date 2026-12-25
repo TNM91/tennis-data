@@ -1,7 +1,8 @@
 const prefix = 'synthetic-native:'
 
 export function getNativeAuthStorage() {
-  if (!new URL(location.href).searchParams.has('secure-score-drafts')) return undefined
+  const query = new URL(location.href).searchParams
+  if (!query.has('secure-score-drafts') && !query.has('secure-invite-names')) return undefined
   return {
     getItem: (key: string) => sessionStorage.getItem(prefix + key),
     setItem: (key: string, value: string) => sessionStorage.setItem(prefix + key, value),

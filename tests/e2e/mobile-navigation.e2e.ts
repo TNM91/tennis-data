@@ -58,7 +58,7 @@ const origin='http://127.0.0.1:4283'
 let javascript='',stylesheet='',documentHtml=''
 // Multi-screen flows need room to finish on the Linux WebKit runner.
 test.describe.configure({retries:0,timeout:45000})
-const bundleNavigation=(firstParty=false)=>build({entryPoints:['tests/fixtures/mobile-navigation.ts'],bundle:true,platform:'browser',format:'esm',outfile:'fixture.js',write:false,jsx:'automatic',define:{TIQ_FIRST_PARTY_BUILD:String(firstParty)},loader:{'.module.css':'local-css'},alias:{'next/image':path.resolve('mobile/src/native-website-image.tsx'),'next/link':path.resolve('mobile/src/native-website-link.tsx')},plugins:[{name:'synthetic-account',setup(b){b.onResolve({filter:/^\.\.\/\.\.\/lib\/native-auth-storage$/},args=>args.importer.replace(/\\/g,'/').endsWith('/mobile/src/team-score-drafts.ts')?{path:path.resolve('tests/fixtures/mobile-native-draft-storage.ts')}:undefined);b.onResolve({filter:/^\.\/native-push$/},args=>args.importer.replace(/\\/g,"/").endsWith("/mobile/src/main.ts")?{path:path.resolve("tests/fixtures/mobile-native-coach-alerts.ts")}:undefined);b.onResolve({filter:/^@capacitor\/app$/},()=>({path:path.resolve('tests/fixtures/mobile-navigation-app.ts')}));b.onResolve({filter:/^@supabase\/supabase-js$/},()=>({path:path.resolve('tests/fixtures/mobile-navigation-client.ts')}))}}]})
+const bundleNavigation=(firstParty=false)=>build({entryPoints:['tests/fixtures/mobile-navigation.ts'],bundle:true,platform:'browser',format:'esm',outfile:'fixture.js',write:false,jsx:'automatic',define:{TIQ_FIRST_PARTY_BUILD:String(firstParty)},loader:{'.module.css':'local-css'},alias:{'next/image':path.resolve('mobile/src/native-website-image.tsx'),'next/link':path.resolve('mobile/src/native-website-link.tsx')},plugins:[{name:'synthetic-account',setup(b){b.onResolve({filter:/^\.\.\/\.\.\/lib\/native-auth-storage$/},args=>/(?:team-score-drafts|player-chats-view)\.ts$/.test(args.importer)?{path:path.resolve('tests/fixtures/mobile-native-draft-storage.ts')}:undefined);b.onResolve({filter:/^\.\/native-push$/},args=>args.importer.replace(/\\/g,"/").endsWith("/mobile/src/main.ts")?{path:path.resolve("tests/fixtures/mobile-native-coach-alerts.ts")}:undefined);b.onResolve({filter:/^@capacitor\/app$/},()=>({path:path.resolve('tests/fixtures/mobile-navigation-app.ts')}));b.onResolve({filter:/^@supabase\/supabase-js$/},()=>({path:path.resolve('tests/fixtures/mobile-navigation-client.ts')}))}}]})
 // Only cache the compiled assets in each worker. Each page still initializes its own accounts and storage.
 let standardBundle:ReturnType<typeof bundleNavigation>|undefined
 let firstPartyScript:Promise<string>|undefined
@@ -2442,11 +2442,11 @@ test('phone contacts preview one personal connection at a time without uploading
  await useFirstPartyNavigation(page)
  await page.setViewportSize({width:390,height:844})
  await page.addInitScript(()=>{
-  const phone={cancel:true,drafts:[] as {phone:string;message:string}[]}
+  const phone={cancel:true,single:false,drafts:[] as {phone:string;message:string}[]}
   Object.assign(window,{phone,Capacitor:{
    PluginHeaders:[{name:'TiqTeamContacts',methods:['pick','draftText'].map(name=>({name,rtype:'promise'}))}],
    nativePromise:async(plugin:string,method:string,args:{phone:string;message:string})=>{
-    if(plugin==='TiqTeamContacts'&&method==='pick')return {contacts:phone.cancel?[]:[
+    if(plugin==='TiqTeamContacts'&&method==='pick')return {contacts:phone.cancel?[]:phone.single?[{name:'Alex Lane',tel:['(314) 555-0100']}]:[
      {name:'Alex Lane',tel:['(314) 555-0100']},
      {name:'Morgan West',tel:['+1 (314) 555-0101','+1 314 555 0102','+1 314 555 0102','3145550102,911'],email:['morgan@example.test','bad@example.test?cc=someone@example.test']},
     ]}
@@ -2455,7 +2455,7 @@ test('phone contacts preview one personal connection at a time without uploading
    },
   }})
  })
- await page.goto(origin+'/?player-chat=1')
+ await page.goto(origin+'/?player-chat=1&secure-invite-names=1')
  await page.getByRole('navigation',{name:'Main navigation'}).getByRole('button',{name:/^Chats/}).click()
  await page.getByRole('button',{name:'Contacts',exact:true}).click()
  const hub=page.locator('dialog.player-chats-dialog'),button=hub.getByRole('button',{name:'Invite from contacts'})
@@ -2507,13 +2507,43 @@ test('phone contacts preview one personal connection at a time without uploading
  expect(await preview.locator('.personal-preview img').evaluate((img:HTMLImageElement)=>img.naturalWidth)).toBe(1200)
  expect(draft.message).not.toMatch(/Morgan|example.test|314555/)
  await preview.getByRole('button',{name:'Done'}).click()
- await hub.getByText('Active invitations · 1').click()
+ await expect(hub.getByText('Active invitations · 1')).toBeVisible()
  await expect(hub.locator('[data-hub-contact-name]')).toHaveCount(1)
- await expect(hub).not.toContainText('Morgan')
+ const invitations=hub.locator('.personal-links')
+ await expect(invitations.getByText('Morgan West',{exact:true})).toBeVisible()
+ await expect(invitations).toContainText('Pending')
+ await expect(invitations).toContainText('Names are private to this device')
+ await expect(invitations.locator('.invite-monogram')).toHaveCSS('width','42px')
+ await expect(invitations).not.toContainText(/314|example\.test|Alex Lane/)
+ await page.setViewportSize({width:390,height:844})
+ await invitations.scrollIntoViewIfNeeded()
  await page.screenshot({path:info.outputPath('active-links.png'),scale:'css'})
+ await invitations.getByRole('button',{name:'Edit name for Morgan West'}).click()
+ const label=invitations.getByRole('textbox',{name:'Invitation name'})
+ await page.screenshot({path:info.outputPath('edit-name.png'),scale:'css'})
+ await label.fill('Morgan <West> & Co')
+ await invitations.getByRole('button',{name:'Save',exact:true}).click()
+ await hub.getByRole('button',{name:'Close',exact:true}).click()
+ await page.getByRole('button',{name:'Contacts',exact:true}).click()
+ await expect(invitations.getByText('Morgan <West> & Co',{exact:true})).toBeVisible()
+ await invitations.getByRole('button',{name:/^Edit name/}).click()
+ await invitations.getByRole('button',{name:'Clear name'}).click()
+ await expect(invitations).not.toContainText('Morgan')
+ await invitations.getByRole('button',{name:/^Add name to Invite/}).click()
+ await page.evaluate(()=>{Reflect.get(window,'phone').single=true})
+ await invitations.getByRole('button',{name:'Choose from contacts'}).click()
+ await expect(label).toHaveValue('Alex Lane')
+ await invitations.getByRole('button',{name:'Save',exact:true}).click()
+ await expect(invitations.getByText('Alex Lane',{exact:true})).toBeVisible()
+ await invitations.getByRole('button',{name:/^Edit name/}).click()
+ await label.fill('First Last')
+ await invitations.getByRole('button',{name:'Cancel',exact:true}).click()
+ await expect(invitations.getByText('Alex Lane',{exact:true})).toBeVisible()
+ expect(await calls()).toEqual([first])
  page.once('dialog',event=>void event.accept())
  await hub.getByRole('button',{name:/^Revoke /}).click()
  await expect(hub.locator('.personal-links')).toHaveCount(0)
+ expect(await page.evaluate(()=>Object.keys(sessionStorage).filter(key=>key.includes('player-invite-names')))).toEqual([])
  expect((await calls())[1]).toEqual({action:'revoke_personal',id:expect.any(String)})
  await hub.getByRole('button',{name:'New group'}).click()
  const name=hub.getByRole('textbox',{name:'Group name'})
@@ -2531,6 +2561,39 @@ test('phone contacts preview one personal connection at a time without uploading
  await hub.getByRole('checkbox',{name:'Morgan'}).check()
  await hub.getByRole('button',{name:'Create group'}).click()
  await expect(hub.getByRole('heading',{name:'Friday doubles'})).toBeVisible()
+})
+
+test('existing pending invite can be named without contact access, even at large text sizes',async({page},info)=>{
+ await useFirstPartyNavigation(page)
+ await page.setViewportSize({width:320,height:640})
+ await page.goto(origin+'/?player-chat=1')
+ await page.evaluate(()=>{
+  Reflect.get(window,'playerChatFixture').personalInvites=[{id:'f75e3001-1234-4321-9abc-000000000001',expiresAt:new Date(Date.now()+600000).toISOString()}]
+ })
+ await page.getByRole('navigation',{name:'Main navigation'}).getByRole('button',{name:/^Chats/}).click()
+ await page.getByRole('button',{name:'Contacts',exact:true}).click()
+ const panel=page.locator('dialog.player-chats-dialog'),list=panel.locator('.personal-links')
+ const largeText=origin+'/__pending-invite-large.css'
+ await page.route(largeText,route=>route.fulfill({contentType:'text/css',body:':root{font-size:22px!important}'}))
+ await page.addStyleTag({url:largeText})
+ await list.getByRole('button',{name:'Add name to Invite F75E30'}).click()
+ await expect(list.getByRole('button',{name:'Choose from contacts'})).toHaveCount(0)
+ const name=list.getByRole('textbox',{name:'Invitation name'})
+ await name.fill('a@example.test')
+ await list.getByRole('button',{name:'Save',exact:true}).click()
+ await expect(list.getByRole('status')).toContainText('without a phone number or email')
+ await name.fill('Alexandra-Longname'.repeat(3))
+ await list.getByRole('button',{name:'Save',exact:true}).click()
+ await expect(list.locator('strong')).toHaveText('Alexandra-Longname'.repeat(3))
+ expect(await panel.evaluate(element=>element.scrollWidth<=element.clientWidth)).toBe(true)
+ for(const control of await list.getByRole('button').all()){
+  const box=await control.boundingBox()
+  expect(box!.height).toBeGreaterThanOrEqual(44)
+  expect(box!.x+box!.width).toBeLessThanOrEqual(320)
+ }
+ await list.scrollIntoViewIfNeeded()
+ await page.screenshot({path:info.outputPath('pending-large.png'),scale:'css'})
+ expect(await page.evaluate(()=>Reflect.get(window,'playerChatFixture').personalCalls)).toEqual([])
 })
 
 test('a new group can include a saved contact and a player added during setup',async({page},info)=>{

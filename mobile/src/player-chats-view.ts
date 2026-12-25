@@ -26,7 +26,9 @@ import {openChatVisibilityMenu} from './chat-visibility-menu'
 import {chatInviteArtwork,chatSheetButtonIcon,chatSheetHeader,chatSheetIdentity} from './chat-sheet-ui'
 import {reportAdvice,reportReasons} from './chat-safety-copy'
 import {nativeActionIcon} from './native-action-icons'
-import {activeInvitesMarkup,openPersonalInvite,phoneInvitationButton} from './personal-invitations'
+import {activeInvitesMarkup,bindInviteNames,openPersonalInvite,phoneInvitationButton} from './personal-invitations'
+import {personalInviteNames} from './personal-invite-names'
+import {getNativeAuthStorage} from '../../lib/native-auth-storage'
 import {canPickPlayers} from './team-contacts'
 import {exhibitionHeader} from '../../lib/chat-exhibition'
 import {exhibitionCalendar,exhibitionFields,exhibitionInvite,exhibitionMarkup,exhibitionRematch,exhibitionRequest,slotsForFourth,type ExhibitionDraft} from './group-exhibition-card'
@@ -103,6 +105,13 @@ export function openPlayerChats(
   const selected = new Set<string>()
   const active = () => !disposed && current()
   const transport = playerChatsForAccount(client,owner,active,initial.browser)
+  const inviteNames=personalInviteNames(owner,initial.browser?undefined:getNativeAuthStorage())
+  async function readInbox(){
+    const revision=contactRequest
+    const latest=await transport.inbox()
+    if(!initial.browser&&active()&&revision===contactRequest)await inviteNames.reconcile(latest.personalInvites)
+    return latest
+  }
   const preferences = initial.preferences ?? chatInboxOrder(owner)
   let iconEditor: ReturnType<typeof openChatIconEditor> | null = null
   let personalInvite:ReturnType<typeof openPersonalInvite>|undefined
@@ -130,6 +139,8 @@ export function openPlayerChats(
   }
   function back() {
     if(personalInvite?.isOpen()){personalInvite.close();return true}
+    const cancelName=dialog.querySelector<HTMLButtonElement>('.personal-links[open] [data-name-cancel]')
+    if(cancelName){cancelName.click();return true}
     if(management?.isOpen()){management.close();return true}
     if(visibilityMenu?.isOpen()){visibilityMenu.dispose();visibilityMenu=null;return true}
     if (iconEditor?.isOpen()) { iconEditor.close(); return true }
@@ -275,11 +286,11 @@ export function openPlayerChats(
     practiceDraft=null
     hitDraft=null
     page='inbox'; room=null; invitation=null; accepted=null; token=''; shared=null; inviteReturn=null
-    return run(async ()=>{ inbox=await transport.inbox() })
+    return run(async ()=>{ inbox=await readInbox() })
   }
   function refreshContacts(partnerId?:string) {
     return run(async ()=>{
-      inbox=await transport.inbox()
+      inbox=await readInbox()
       const available = new Set(inbox.contacts.map(contact=>contact.id))
       if(partnerId&&page==='new'){
         if(available.has(partnerId))selected.add(partnerId)
@@ -304,7 +315,7 @@ export function openPlayerChats(
     lastContactCheck=Date.now()
     const request = ++contactRequest, invite = shared?.token
     try {
-      const latest = await transport.inbox()
+      const latest = await readInbox()
       if (!canCheckContactInvite() || request!==contactRequest || shared?.token!==invite) return
       const previous = inbox?.contacts ?? []
       if (latest.contacts.length===previous.length &&
@@ -322,7 +333,7 @@ export function openPlayerChats(
   function resumeContactCheck() {
     if (canCheckContactInvite()) void checkForNewContacts()
     if(page==='inbox'&&inbox?.personalInvites?.length&&contactForeground&&document.visibilityState==='visible'&&
-      !dialog.querySelector('input:focus')&&!dialog.querySelector<HTMLInputElement>('[data-player-join] input')?.value&&
+      !dialog.querySelector('input:focus,.invite-name-form')&&!dialog.querySelector<HTMLInputElement>('[data-player-join] input')?.value&&
       !personalInvite?.isOpen()&&!busy&&!pending&&active()&&Date.now()-lastContactCheck>=2000){
       lastContactCheck=Date.now()
       void refreshContacts()
@@ -343,7 +354,7 @@ export function openPlayerChats(
     const id=room.id
     selected.clear(); contactQuery=''; page='people'; stopLive()
     void run(async ()=>{
-      const [latest,contacts] = await Promise.all([transport.room(id),transport.inbox()])
+      const [latest,contacts] = await Promise.all([transport.room(id),readInbox()])
       if (!active()) return
       if (!latest.manage) { room=latest; page='room'; watchRoom(id); throw Error('Only the group owner can add people.') }
       room=latest; inbox=contacts
@@ -412,7 +423,7 @@ export function openPlayerChats(
       await loadRoom(id)
       accepted=null
     } else {
-      const latest=await transport.inbox()
+      const latest=await readInbox()
       if(active())inbox=latest
     }
   }
@@ -485,7 +496,7 @@ export function openPlayerChats(
             return finishInvitation()
           }
           page=inviteReturn??'inbox'; inviteReturn=null
-          inbox=await transport.inbox()
+          inbox=await readInbox()
           if ((page==='new'||page==='group') && inbox.contacts.some(contact=>contact.id===result.contact)) {
             if (page==='new') selected.clear()
             selected.add(result.contact)
@@ -497,11 +508,12 @@ export function openPlayerChats(
       }
       if (input.action === 'leave' || input.action === 'forget') {
         stopLive()
-        shared=null; room=null; page='inbox'; inbox=await transport.inbox()
+        shared=null; room=null; page='inbox'; inbox=await readInbox()
         return
       }
       if(input.action==='revoke_personal'){
         if(inbox)inbox.personalInvites=inbox.personalInvites?.filter(item=>item.id!==input.id)
+        await inviteNames.set(input.id,'')
         notice='Invitation closed.'
         return
       }
@@ -517,7 +529,7 @@ export function openPlayerChats(
         if(!group){page='inbox';draft='';hitDraft=null}
         try {
           if(group)await loadRoom(input.room)
-          else inbox=await transport.inbox()
+          else inbox=await readInbox()
           notice=confirmation
         } catch {
           notice=confirmation+' Refresh to reload your chats.'
@@ -602,7 +614,7 @@ export function openPlayerChats(
         <div class="player-chat-hub-section-heading"><h3 id="player-hub-players">My players${inbox?` <span class="player-chat-hub-count">${contacts.length}</span>`:''}</h3>
           ${!picker?`<button class="${firstContact?'':'secondary'}" type="button" data-player-invite>${chatSheetButtonIcon('plus')}Add contact</button>`:''}</div>
         ${picker?`<div class="invite-paths" role="group" aria-label="Invite a player">${picker}<button class="secondary" type="button" data-player-invite>${chatSheetButtonIcon('plane')}Invite by link</button></div>`:''}
-        ${activeInvitesMarkup(inbox?.personalInvites)}
+        ${activeInvitesMarkup(inbox?.personalInvites,inviteNames,dialog.querySelector<HTMLDetailsElement>('.personal-links')?.open)}
         ${sharedMarkup()}
         ${contacts.length?`<div class="player-chat-hub-search"><label class="sr-only" for="player-hub-search">Find a contact</label>
           <input id="player-hub-search" type="search" maxlength="100" autocomplete="off" placeholder="Find a contact" value="${html(hubQuery)}">
@@ -616,7 +628,7 @@ export function openPlayerChats(
               <button class="secondary" type="button" data-hub-options aria-label="More options for ${html(contact.name)}" aria-expanded="false" aria-controls="player-tools-${html(contact.id)}">${nativeActionIcon('more')}</button>
             </div>
             <div id="player-tools-${html(contact.id)}" class="player-hub-tools" hidden>${simpleButton('Remove<span class="sr-only"> '+html(contact.name)+'</span>','data-player-forget',contact.id)}</div></li>`).join('')}</ul>`:
-          `<p class="player-chat-hub-empty">${inbox?'Share a contact invite to save your first player. They can sign in or create a free account.':'Your saved players will appear here.'}</p>`}
+          inbox?.personalInvites?.length?'':`<p class="player-chat-hub-empty">${inbox?'Share a contact invite to save your first player. They can sign in or create a free account.':'Your saved players will appear here.'}</p>`}
       </section>
       <section class="player-chat-section player-chat-hub-rooms" aria-labelledby="player-hub-rooms"><div class="player-chat-hub-section-heading"><h3 id="player-hub-rooms">Conversations${conversations?` <span class="player-chat-hub-count">${conversations.length}</span>`:''}</h3></div>
         ${conversations?.length?`<ul>${conversations.map(item=>`<li><button class="secondary" type="button" data-player-room="${html(item.id)}">${teamChatAvatarHtml(item.title,item.logo)}<span class="player-chat-hub-room-title">${html(item.title)}</span>${item.unread?'<small>New</small>':''}<span class="player-chat-hub-chevron" aria-hidden="true">›</span></button></li>`).join('')}</ul>`:
@@ -939,7 +951,7 @@ export function openPlayerChats(
     click('[data-personal-pick]',button=>{
       if (!active()||busy||pending||personalInvite?.isOpen())return
       contactRequest++
-      personalInvite=openPersonalInvite(transport,button,active,changed=>{
+      personalInvite=openPersonalInvite(transport,inviteNames,button,active,changed=>{
         personalInvite=undefined
         if(!changed||!active())return
         void refreshContacts().then(()=>{
@@ -949,11 +961,8 @@ export function openPlayerChats(
         })
       })
     })
-    click('[data-personal-revoke]',button=>{
-      const id=button.dataset.personalRevoke
-      if(id&&inbox?.personalInvites?.some(link=>link.id===id)&&confirm('Revoke this connection link? Existing connections stay in place.')){
-        void act({action:'revoke_personal',id})
-      }
+    if(hubSheet&&inbox?.personalInvites?.length)bindInviteNames(dialog,inbox.personalInvites,inviteNames,active,id=>{
+      if(inbox?.personalInvites?.some(link=>link.id===id))void act({action:'revoke_personal',id})
     })
     click('[data-player-invite]',()=>{void act({action:'invite',token:newPlayerChatInvite()})})
     click('[data-player-group-invite]',()=>{if(room)void act({action:'invite',room:room.id,token:newPlayerChatInvite()})})
@@ -1272,7 +1281,7 @@ export function openPlayerChats(
   if (initial.token) void preview(initial.token)
   else if (initial.rematch) void openRematch(initial.rematch)
   else if (initial.room) void run(async ()=>{
-    if (!initial.hit) inbox=await transport.inbox()
+    if (!initial.hit) inbox=await readInbox()
     if (initial.hit) await loadHit(initial.room!,initial.hit)
     else {
       await loadRoom(initial.room!)
