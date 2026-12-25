@@ -22,11 +22,23 @@ Wins and first sets use complete scores. The skill rows count only answered ques
 
 ## Weekly development plan
 
-Open **My Lab → Match performance → Plan my week** under a recommended TiQ drill. The preview follows the current All, Singles or Doubles selection. It uses the latest full session of that drill in the past 28 calendar days, including today. The goal adds one successful rep at the same difficulty and setting, capped at the full count. A perfect score gets a repeat goal. With no recent complete session or unavailable history, the first practice sets a baseline. This shortcut is available for the six core TiQ drills.
+Open **My Lab → Match performance → Plan my week** under a recommended TiQ drill. The preview follows the current All, Singles or Doubles selection. All six core TiQ drills use the private practice history described below. With one recent complete session, the goal adds one successful rep up to the full count. A perfect score gets a repeat goal. With no recent complete session or unavailable history, the first practice sets a baseline.
 
 The three suggested practice dates are today, three days from today and six days from today, with review on day seven. **Customize my week** opens the existing private improvement plan editor. Choose a saved assessment, edit the skill, target, practice count and review date, then review and explicitly save. The weekly suggestion creates no calendar entries, assignments or messages. The practice target contains the goal and coaching cue. The match answers and rationale stay on the device.
 
 My Lab resumes the saved plan. Three-practice personal plans show Baseline, Repeat and Compare. Dates appear only when the review is seven days after creation in local time. Each confirmed practice log advances the current step. Reaching the session goal or review date opens the existing reassessment path. An active plan, a coach assignment or an unconfirmed write keeps its existing controls. Recommendations do not overwrite any of them.
+
+### Adaptive coaching
+
+From a reviewed or archived personal plan, choose **Plan next week**. The app checks for an active plan, pending updates and the latest saved training history. It uses up to five recent, completed scorecards from the loaded match log across both formats, within 28 calendar days including today. Two or more mentions of a skill in “Needs work” take priority, followed by repeatedly feeling rushed on big points and patterns of lost deciders or opening sets. Otherwise the plan keeps the previous skill. The shortcut is unavailable on coach assignments and while another plan is active.
+
+For the selected drill, compare the latest full session with the most recent full session on a different day at the same difficulty, setting and rep count. Both must be within the last 28 days. The round comparison shows the counts without using personal notes.
+
+- Offer pressure after two qualifying control days. Each requires two rounds of at least 8/10 for rally or movement, 7/10 for the other four drills. Keep solo players in control when pressure needs a partner.
+- When both days are below 50%, suggest control after pressure or an easier setup in control. Changes of difficulty and easier setups start a fresh baseline. The player can keep their original difficulty.
+- If the same round falls short on both days without meeting the two-day benchmark, call out that round and repeat the latest total. Hold a declining total steady too. Otherwise aim for one more successful rep, capped at the full count.
+
+These are practice suggestions. Only confirming a new plan saves it. Earlier plans, assignments and TiQ ratings stay unchanged. The match rationale and round comparison stay in the preview.
 
 ### Practice calendar and weekly recap
 

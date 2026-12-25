@@ -139,6 +139,62 @@ test('TiQ plan calendar fails closed when availability is missing or changes bef
   await expect(agenda.getByRole('button',{name:'Choose a date and time'})).toBeVisible()
   expect(await page.evaluate(()=>(window as unknown as {calendarFixture:{requests:{method:string}[]}}).calendarFixture.requests.every(r=>r.method==='GET'))).toBe(true)
 })
+for(const width of [320,390])test('TiQ adaptive coaching offers a new week after review with a choice of difficulty at '+width,async({page,server},info)=>{
+  await page.setViewportSize({width,height:width===320?740:844})
+  for(const daysAgo of [1,4]){
+    const counts=daysAgo===1?'R1 9/10; R2 8/10; R3 8/10. Total 25/30.':'R1 7/10; R2 7/10; R3 6/10. Total 20/30.'
+    await server.request({url:origin+'/api/player/level-up-sessions',owner:growthPlayer,method:'POST',write:{session:{
+      id:'level-up-'+growthId(800+daysAgo),cardId:'serve-target-call',focusId:'serve',focusTitle:'Serve',drillTitle:'Serve Target Call',
+      completedAt:new Date(Date.now()-daysAgo*86400000).toISOString(),rating:4,context:'alone',workType:'court',accessMode:'player_plus',
+      sharedWithCoach:false,feeling:'ready',elapsedSeconds:540,note:'Build control · Serves on target: '+counts
+    }}})
+  }
+  await open(page,width===320)
+  const d=await create(page)
+  const next=d.getByRole('button',{name:'Plan next week',exact:true})
+  await expect(next).toHaveCount(0)
+  await server.assess(growthPlayer,30)
+  await d.getByRole('button',{name:'Refresh plan',exact:true}).click()
+  await d.getByLabel('New self-assessment').selectOption(growthId(30))
+  await d.getByRole('button',{name:'Review completed plan',exact:true}).click()
+  await d.getByRole('button',{name:'Confirm review',exact:true}).click()
+  await expect(next).toBeEnabled()
+  const plans=async()=>(await server.db.query<{payload:{state:string;block:{target:string}}}>('select payload from my_lab_goals where user_id=$1',[growthPlayer])).rows.map(r=>r.payload)
+  const original=await plans()
+  await next.click()
+  const week=d.getByRole('region',{name:'Suggested training week'})
+  await expect(week).toContainText('Try a pressure week')
+  await expect(week).toContainText('20 → 25 / 30')
+  await expect(week.locator('.tiq-week-goal')).toContainText('Add pressure')
+  await week.getByText('Compare rounds').click()
+  await expect(week.getByRole('img',{name:'Round 1, 9 of 10'})).toBeVisible()
+  await expect(week.getByRole('img',{name:'Round 1, 9 of 10'}).locator('svg rect').last()).toHaveAttribute('width','90')
+  await week.evaluate(el=>el.scrollIntoView({block:'start'}))
+  expect(await d.evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThan(2)
+  await page.screenshot({path:info.outputPath('adaptive-'+width+'.png'),scale:'css'})
+  await week.getByRole('button',{name:/Keep current mode/}).click()
+  await expect(week.locator('.tiq-week-goal')).toContainText('Repeat 25 / 30')
+  await expect(week.getByRole('button',{name:/Use suggested mode/})).toBeFocused()
+  if(width===390){
+    await week.getByRole('button',{name:/Use suggested mode/}).click()
+    await d.getByRole('button',{name:'Back to saved plan'}).click()
+    await expect(next).toBeFocused()
+    await next.click()
+    await expect(week.locator('.tiq-week-goal')).toContainText('Add pressure')
+  }
+  await d.getByRole('button',{name:'Customize my week'}).click()
+  const target=await d.getByLabel('Measurable target').inputValue()
+  if(width===390)expect(target).toMatch(/^Add pressure · Serves on target.*first score/)
+  else expect(target).toMatch(/^Serves on target.*Repeat 25 of 30/)
+  await d.getByRole('button',{name:'Review plan',exact:true}).click()
+  expect(await plans()).toEqual(original)
+  await d.getByRole('button',{name:'Save improvement plan',exact:true}).click()
+  await expect(d.getByRole('button',{name:'Start this drill'})).toBeEnabled()
+  const saved=await plans()
+  expect(saved).toContainEqual(original[0])
+  expect(saved.find(row=>row.state==='active')?.block.target).toBe(target)
+  await expect(next).toHaveCount(0)
+})
 for(const width of [320,390])test('TiQ development week uses match feedback and saves only after review at '+width,async({page,server},info)=>{
   await page.setViewportSize({width,height:width===320?740:844})
   await server.request({url:origin+'/api/player/level-up-sessions',owner:growthPlayer,method:'POST',write:{session:{

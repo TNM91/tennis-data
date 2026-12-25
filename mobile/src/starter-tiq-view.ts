@@ -406,6 +406,7 @@ export function mountStarterTiq(
   })
   return {
     isEditing: () => active() && step !== null && !navigating,
+    matchHistory: () => active()?scoreHistory:[],
     requestLeave,
     showRecentMatches(scorecards: readonly Scorecard[]) {
       scoreHistory = scorecards
