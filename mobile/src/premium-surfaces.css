@@ -8268,7 +8268,26 @@ body dialog.tiq-report details.tiq-match-day summary{color:#abe1ff}
 body .tiq-game .tiq-game-switch:not([hidden]){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;padding:4px;border:1px solid #36557b;border-radius:16px;background:#07192f;margin:0 0 10px}
 body .tiq-game .tiq-game-switch button.secondary{min-height:44px;margin:0;padding:8px 4px;line-height:1.2;font-size:.91rem;background:none;color:#bad2ec;border:1px solid transparent;box-shadow:none;border-radius:12px}
 body .tiq-game .tiq-game-switch button[aria-pressed=true]{color:#fff;background:linear-gradient(125deg,#1e5395,#14335b);border-color:#6db8ff;box-shadow:inset 0 -2px #8acbfd}
-body .tiq-game .tiq-game-heading{padding:15px;border-radius:17px;border:1px solid #4275ad;background:linear-gradient(127deg,transparent 75%,#84c8ff36 75% 75.8%,transparent 75.8% 85%,#84c8ff25 85% 85.8%,transparent 85.8%),linear-gradient(111deg,#184989,#0c2549 90%)}
+body .tiq-game .tiq-game-heading{
+ padding:15px;border-radius:18px 18px 0 0;border:1px solid #4275ad;border-bottom:0;
+ background:radial-gradient(ellipse at 98% 0,#2962ce80,transparent 64%),linear-gradient(135deg,#15437f,#0b2345 85%)
+}
+body .tiq-game .prep-advantage{padding-bottom:11px;margin-bottom:12px;border-bottom:1px solid #89bfee55}
+body .tiq-game .prep-strength{display:flex;align-items:center;flex-wrap:wrap;gap:6px 12px;margin:6px 0}
+body .tiq-game .prep-strength strong{margin:0;line-height:1.15;color:white;font-size:1.45rem;letter-spacing:-.03em}
+body .tiq-game .prep-marks{display:flex;max-width:100%;align-items:stretch;gap:3px;padding:0 4px;transform:skew(-17deg)}
+body .tiq-game .prep-marks i{width:7px;height:.95rem;border-radius:1px;background:#8dc5ff59}
+body .tiq-game .prep-marks .hit{background:var(--premium-lime)}
+body .tiq-game .prep-evidence,body .tiq-game .prep-history{color:#bddfff;font-size:.84rem;line-height:1.4;font-variant-numeric:tabular-nums}
+body .tiq-game .prep-history{margin-top:8px}
+body .tiq-game .prep-cue{margin:8px 0 0;font-size:.94rem;color:#f2f8ff}
+body .tiq-game [data-game-body] .tiq-game-heading button.secondary{
+ display:flex;align-items:center;gap:8px;justify-content:space-between;text-align:left;min-height:44px;
+ border:0;background:none;box-shadow:none;color:#c5f965;padding:6px 0 2px;font-size:.91rem;border-radius:6px
+}
+body .tiq-game [data-play-strength] span{color:inherit;font-size:1.2rem}
+body .tiq-game .tiq-game-heading:has(.prep-advantage)>small{color:#9cdcff}
+body .tiq-game :is(button,select):focus-visible{outline:2px solid #ace7ff;outline-offset:2px}
 body .tiq-game .tiq-game-heading small,body .tiq-game-reflect small{display:block;letter-spacing:.09em;text-transform:uppercase;font-size:.76rem;color:var(--premium-lime);font-weight:750}
 body .tiq-game .tiq-game-heading label{display:block;margin:0;position:relative;min-width:0}
 body .tiq-game .tiq-game-heading select{display:block;appearance:none;-webkit-appearance:none;box-shadow:none;border:none;color:white;background:none;line-height:1.2;width:100%;min-width:0;max-width:100%;min-height:44px;margin:0;padding:4px 24px 4px 0;font-size:1.27rem;font-weight:800;letter-spacing:-.025em;text-overflow:ellipsis}
@@ -8282,6 +8301,7 @@ body .tiq-game li+li{border-top:1px solid #41658982}
 body .tiq-game li b{font-weight:760;font-size:1.06rem;letter-spacing:-.04em;font-variant-numeric:tabular-nums;color:#8fd7ff}
 body .tiq-game :is(li,.tiq-game-warm) strong,body .tiq-game-reflect strong{display:block;font-size:1.01rem;color:#fff;letter-spacing:-.01em;margin:0 0 3px;line-height:1.38}
 body .tiq-game .tiq-game-warm,body .tiq-game-reflect{padding:13px 14px;background:linear-gradient(125deg,#153665,#0f2545);border:1px solid #385e89;border-radius:16px;margin-bottom:12px;font-size:.93rem}
+body .tiq-game .tiq-game-warm{background:#0c233f;border-color:#4275ad;border-top-color:#578bbf80;border-radius:0 0 18px 18px;margin:0;padding:14px 15px}
 body .tiq-game .tiq-game-warm strong{color:#beef5d}
 body .tiq-game [data-game-body] button{width:100%;min-width:0;min-height:46px;white-space:normal;margin:0;padding:10px;line-height:1.3;font-size:.93rem}
 body .tiq-game [data-game-body] [data-game-drill]{margin-top:10px}

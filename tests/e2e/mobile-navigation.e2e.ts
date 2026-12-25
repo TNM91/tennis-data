@@ -718,14 +718,15 @@ for(const width of [320,390])test('TiQ Match Day game plan keeps formats separat
   const owner='11111111-1111-4111-8111-111111111111'
   const {personalMatchFixture}=window as unknown as typeof import('../fixtures/mobile-personal-matches')
   let key=''
-  for(const day of [24,23,22,21]){
+  for(const day of [24,23,22,21,20]){
    const format=day===21?'singles':'doubles'
    const id=crypto.randomUUID(),match_date='2026-12-'+day,score='6-3 6-2'
    personalMatchFixture.rows.push({id,match_date,format,outcome:'Won',score,opponent:'Opponent '+day,owner_user_id:owner,
      calendar_match_id:null,created_at:match_date+'T15:00:00Z',revision:crypto.randomUUID()})
    const k='tiq:match-check:v1:'+owner+':'+id
    if(day===24)key=k
-   else localStorage.setItem(k,JSON.stringify({match:[match_date,format,'Won',score].join('|'),work:day===21?'rally':'net'}))
+   else localStorage.setItem(k,JSON.stringify({match:[match_date,format,'Won',score].join('|'),
+    best:day===20?'movement':'serve',work:day===21?'rally':day===20?'points':'net'}))
   }
   return key
  })
@@ -739,16 +740,30 @@ for(const width of [320,390])test('TiQ Match Day game plan keeps formats separat
  await expect(game.getByLabel('Match focus')).toHaveValue('net')
  await expect(game.getByRole('listitem')).toHaveCount(3)
  await expect(game).toContainText('Net play was a focus after 2 matches')
+ await expect(game.locator('.prep-advantage')).toContainText('2 of 3 strength picks')
+ await expect(game.locator('.prep-advantage')).toContainText('agree on a poach or stay')
+ await expect(game.locator('[data-game-drill]')).toHaveText('Open Volley Ready Split')
  await expect(game).toContainText('With your partner')
  await expect(game).toContainText('Cover the lob when your partner closes')
  await expect(game).not.toContainText('Opponent')
  await game.evaluate(el=>el.scrollIntoView({block:'start'}))
  await page.screenshot({path:info.outputPath('game-plan-'+width+'.png'),scale:'css'})
  expect(await game.evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThan(2)
+ await game.getByRole('button',{name:'Focus on serve'}).click()
+ await expect(game.getByLabel('Match focus')).toHaveValue('serve')
+ await expect(game.locator('[data-game-drill]')).toHaveText('Open Serve Target Call')
+ await expect(game.locator('[data-play-strength]')).toHaveCount(0)
+ expect(await page.evaluate(()=>localStorage.getItem('tiq:match-focus:v1:11111111-1111-4111-8111-111111111111'))).toBeNull()
+ await game.getByRole('button',{name:'Back to suggestion'}).click()
+ await expect(game.getByLabel('Match focus')).toHaveValue('net')
  await game.getByLabel('Match focus').selectOption('serve')
  await game.getByRole('button',{name:'Use for today’s doubles'}).click()
  await expect(game.locator('[data-game-status]')).toContainText('Serve saved')
+ await game.getByLabel('Match focus').selectOption('return')
+ await game.getByRole('button',{name:'Back to saved focus'}).click()
+ await expect(game.getByLabel('Match focus')).toHaveValue('serve')
  await panel.locator('[data-scope=singles]').click()
+ await expect(game.locator('.prep-advantage')).toHaveCount(0)
  await expect(game.getByLabel('Match focus')).toHaveValue('rally')
  await expect(game).toContainText('Recover toward the open angle')
  await expect(game).not.toContainText('With your partner')
@@ -770,6 +785,43 @@ for(const width of [320,390])test('TiQ Match Day game plan keeps formats separat
  await expect(saved.locator('.tiq-game-reflect')).toBeHidden()
  await expect(saved.locator('[data-work]')).toHaveValue('serve')
 })
+test('Personalized match prep pairs a warm-up with the first match after that exact drill',async({page},info)=>{
+ await useFirstPartyNavigation(page)
+ await page.setViewportSize({width:390,height:844})
+ await page.clock.setFixedTime(new Date(2026,11,21,12))
+ await page.goto(origin+'/?unlinked=1&training-inbox-review=1&drill-recommendation=1')
+ const nav=page.getByRole('navigation',{name:'Main navigation'})
+ await nav.getByRole('button',{name:'Explore',exact:true}).click()
+ await page.clock.setFixedTime(new Date(2026,11,24,12))
+ await page.evaluate(owner=>{
+  const {personalMatchFixture}=window as unknown as typeof import('../fixtures/mobile-personal-matches')
+  for(const [day,best,work] of [[23,'serve','return'],[22,'net','serve'],[17,'net','serve'],[14,'net','movement']] as const){
+   const id=crypto.randomUUID(),match_date='2026-12-'+day,format='singles',outcome='Won',score='6-3 6-4'
+   personalMatchFixture.rows.push({id,match_date,format,outcome,score,opponent:'Practice rival '+day,owner_user_id:owner,
+    calendar_match_id:null,created_at:match_date+'T15:00:00Z',revision:crypto.randomUUID()})
+   localStorage.setItem('tiq:match-check:v1:'+owner+':'+id,JSON.stringify({match:[match_date,format,outcome,score].join('|'),best,work}))
+  }
+ },tiqPlayer)
+ await nav.getByRole('button',{name:'My Lab',exact:true}).click()
+ await expect(page.getByRole('button',{name:'Open scorecard for Practice rival 23',exact:true})).toHaveCount(1)
+ await page.locator('[data-tiq-performance]').click()
+ const game=page.locator('.tiq-insights .tiq-game')
+ await page.getByText('Match Day game plan',{exact:true}).click()
+ await game.getByRole('button',{name:'Singles',exact:true}).click()
+ await expect(game.locator('.prep-advantage')).toContainText('Net play')
+ await expect(game.getByLabel('Match focus')).toHaveValue('serve')
+ await expect(game.locator('.prep-history')).toContainText('Dec 21 drill · 21/30')
+ await expect(game.locator('.prep-history')).toContainText('Dec 22 match · Needs work')
+ await expect(game).not.toContainText('Practice rival')
+ await game.locator('.tiq-game-heading').evaluate(el=>el.scrollIntoView({block:'start'}))
+ await page.screenshot({path:info.outputPath('prep-history-390.png'),scale:'css'})
+ await game.getByRole('button',{name:'Focus on net play'}).click()
+ await expect(game.locator('.prep-history')).toHaveCount(0)
+ await game.getByRole('button',{name:'Back to suggestion'}).click()
+ await game.getByRole('button',{name:'Open Serve Target Call'}).click()
+ await expect(page.getByRole('dialog',{name:'Level Up training'}).getByRole('heading',{name:'Serve Target Call',exact:true})).toBeVisible()
+})
+
 for(const width of [320,390])test('TiQ Match Insights filters private reviews and opens the right scorecard and drill at '+width,async({page},info)=>{
  await useFirstPartyNavigation(page)
  await page.setViewportSize({width,height:width===320?740:844})
@@ -17190,6 +17242,9 @@ test('My Lab match day opens a warm-up and the scheduled team match',async({page
  await game.getByRole('button',{name:'Clear today’s focus'}).click()
  await expect(game).not.toContainText('Your saved focus')
  await game.getByLabel('Match focus').selectOption('serve')
+ await game.getByRole('button',{name:'Open Serve Target Call',exact:true}).click()
+ await expect(page.getByRole('dialog',{name:'Level Up training'}).getByRole('heading',{name:'Serve Target Call',exact:true})).toBeVisible()
+ await page.getByRole('button',{name:'Close Level Up'}).click()
  await game.locator('summary').click()
  await expect(prep).toContainText('Tell your partner the serve target')
  await expect(prep).toContainText('Leave by 5:20 PM CDT')

@@ -1,9 +1,12 @@
 import {tiqSkills,type TiqSkillId} from '../../lib/tiq-assessment-skills'
+import {LEVEL_UP_CARDS} from '../../lib/level-up/level-up-cards'
 import {localCalendarDate,shiftCalendarDay} from './calendar-data'
 import {html} from './html'
+import {tennisDna} from './tiq-dna'
 import {matchInsights,type ReviewCard} from './tiq-match-review'
 import {readMatchFocus,saveMatchFocus,type GameFormat} from './tiq-match-focus'
-import {progressMatches,type CountedPractice} from './tiq-practice-progress'
+import {fitsPractice,progressMatches,type CountedPractice} from './tiq-practice-progress'
+import {practiceOutings} from './tiq-practice-impact'
 
 const plays:Record<TiqSkillId,{warm:string;singles:string;doubles:string;next:string;pair:string;reset:string}>={
  serve:{warm:'Call wide or body. Hit two serves to each side, then two second serves.',
@@ -54,23 +57,48 @@ export function matchDayPlan(source:PlanSource,format:GameFormat,choice?:TiqSkil
  const start=shiftCalendarDay(today,-27)
  const matches=progressMatches(cards,today).filter(c=>c.match_date>=start&&c.format===format)
  const {pick,latest}=matchInsights(owner,matches,format)
+ // A single recent answer can suggest a focus. Only the longer Tennis DNA
+ // sample can establish a recurring strength across separate match days.
+ const dna=tennisDna(owner,cards,today,format)
+ const weapon=dna.rows.find(row=>row.skill===dna.style)
+ const advantage=weapon?{skill:weapon.skill,hits:weapon.held,total:dna.held,cue:plays[weapon.skill.id][format]}:undefined
  const key=latest&&takeaway(latest.id)
  const selected=key&&Object.hasOwn(takeawaySkills,key)&&(format==='doubles'||key!=='doubles-return-first-move')?takeawaySkills[key]:undefined
  const saved=readMatchFocus(owner,today,format)
- const recent=practices.filter(p=>p.day>=start&&p.day<=today&&
-  (!['singles','doubles'].includes(p.context)||format===p.context))
- const recommended=selected??pick?.skill.id??recent[0]?.skill.id??'return'
- const skill=tiqSkills.find(s=>s.id===(choice??saved?.id??recommended))!
- const reason=choice&&choice!==saved?.id?'Your choice':saved?'Your saved focus':
-  selected?'Your last warm-up choice':pick?.title??(recent.length?'From your latest drill':'Start with the return')
- const practice=recent.find(p=>p.skill.id===skill.id)
+ const recent=practices.filter(p=>p.day>=start&&p.day<=today&&fitsPractice(p,format))
+ const recommended=selected??pick?.skill.id??dna.priority?.id??recent[0]?.skill.id??dna.style?.id??'return'
+ const original=saved?.id??recommended
+ const skill=tiqSkills.find(s=>s.id===(choice??original))!
+ const reason=skill.id!==original?'Your choice':saved?'Your saved focus':
+  selected?'Your last warm-up choice':pick?.title??(dna.priority?'Recurring focus in Tennis DNA':
+   recent.length?'From your latest drill':dna.style?'Build on your strength':'Start with the return')
  const play=plays[skill.id]
  const drillId=selected===skill.id&&key?key:skill.drill.id
+ const drillTitle=LEVEL_UP_CARDS.find(c=>c.id===drillId)?.title??skill.drill.title
+ // A custom scorecard warm-up may exercise the same skill with a different drill.
+ const practice=recent.find(p=>p.skill.drill.id===drillId)
+ const outing=practice&&practiceOutings(owner,matches,[practice],today,format)[0]
+ const followUp=outing?.match&&(outing.state==='Held up'||outing.state==='Needs work')
+  ?{day:outing.match.match_date,answer:outing.state}:undefined
  const priorities=[{label:'First game',cue:play[format]},format==='doubles'?{label:'With your partner',cue:play.pair}:{label:'Next ball',cue:play.next},
   {label:'Under pressure',cue:play.reset}]
- return {skill,format,drillId,reason,practice,priorities,warm:play.warm,saved:saved?.id}
+ return {skill,format,drillId,drillTitle,reason,practice,followUp,advantage,priorities,warm:play.warm,saved:saved?.id,original}
 }
 export type GamePlan=ReturnType<typeof matchDayPlan>
+
+const shortDay=(day:string)=>new Date(day+'T12:00:00').toLocaleDateString('en-US',{month:'short',day:'numeric'})
+function advantageHtml({advantage,skill,format}:GamePlan){
+ if(!advantage)return ''
+ const {skill:strength,hits,total,cue}=advantage
+ const marks=Array.from({length:total},(_,i)=>`<i${i<hits?' class="hit"':''}></i>`).join('')
+ return `<div class="prep-advantage">
+   <small>Your advantage · ${format}</small>
+   <div class="prep-strength"><strong>${strength.skill}</strong><div class="prep-marks" aria-hidden="true">${marks}</div></div>
+   <div class="prep-evidence">${hits} of ${total} strength picks · Last 90 days</div>
+   ${strength===skill?'':`<div class="prep-cue">${cue}</div>
+    <button type="button" class="secondary" data-play-strength>Focus on ${strength.skill.toLowerCase()} <span aria-hidden="true">→</span></button>`}
+  </div>`
+}
 
 export function mountGamePlan(host:HTMLElement,active:()=>boolean,options:{
  onChange?:(plan?:GamePlan)=>void;openDrill?:(id:string,trigger:HTMLButtonElement)=>void;focusChanged?:()=>void
@@ -91,7 +119,7 @@ export function mountGamePlan(host:HTMLElement,active:()=>boolean,options:{
   status.textContent=''
   for(const side of sides)side.setAttribute('aria-pressed',String(side.dataset.side===format))
   if(!format){
-   body.innerHTML='<p>Pick your format for three priorities and a warm-up.</p>'
+   body.innerHTML='<p>Choose your format for a match focus, opening plays and a warm-up.</p>'
    options.onChange?.()
    return
   }
@@ -99,22 +127,32 @@ export function mountGamePlan(host:HTMLElement,active:()=>boolean,options:{
   if(stored!==savedChoice)choice=undefined
   stored=savedChoice
   const plan=matchDayPlan(source,format,choice)
-  const {skill,priorities,reason,practice,saved}=plan
+  const {skill,priorities,reason,practice,saved,followUp,advantage}=plan
   const pinned=saved===skill.id
-  body.innerHTML=`<div class="tiq-game-heading"><small>${format} · Match focus</small>
+  body.innerHTML=`<div class="tiq-game-heading">${advantageHtml(plan)}
+    <small>${advantage?'Your focus':format+' · Your focus'}</small>
     <label><select aria-label="Match focus">${tiqSkills.map(s=>`<option value="${s.id}" ${s.id===skill.id?'selected':''}>${s.skill}</option>`).join('')}</select></label>
-    <p>${html(reason)}${practice?` · Last drill ${practice.result.clean}/${practice.result.attempts}`:''}</p></div>
-   <ol aria-label="Three priorities">${priorities.map((p,i)=>`<li><b aria-hidden="true">0${i+1}</b><div><strong>${p.label}</strong>${p.cue}</div></li>`).join('')}</ol>
+    <p>${html(reason)}</p>
+    ${skill.id===plan.original?'':`<button type="button" class="secondary" data-restore-plan>${saved?'Back to saved focus':'Back to suggestion'}</button>`}</div>
    <div class="tiq-game-warm"><strong>On-court warm-up</strong>${plan.warm}
-    ${options.openDrill?'<button class="secondary" type="button" data-game-drill>Open warm-up drill</button>':''}</div>
+    ${practice?`<div class="prep-history">${shortDay(practice.day)} drill · ${practice.result.clean}/${practice.result.attempts}
+     ${followUp?`<br>${shortDay(followUp.day)} match · ${followUp.answer}`:''}</div>`:''}
+    ${options.openDrill?`<button class="secondary" type="button" data-game-drill>Open ${html(plan.drillTitle)}</button>`:''}</div>
+   <ol aria-label="Three priorities">${priorities.map((p,i)=>`<li><b aria-hidden="true">0${i+1}</b><div><strong>${p.label}</strong>${p.cue}</div></li>`).join('')}</ol>
    <button type="button" class="${pinned?'secondary':''}" data-keep-focus>${pinned?'Clear today’s focus':saved?'Replace today’s focus':'Use for today’s '+format}</button>
-   <p>${pinned?'Saved on this device. Review this focus on today’s '+format+' scorecards.':'Save a private prompt for today’s '+format+' scorecards on this device.'}</p>`
+   <p>${pinned?'Saved on this device. Review this focus on today’s '+format+' scorecards.':'Save a private prompt for today’s '+format+' scorecards on this device.'}</p>
+   ${advantage?'':`<p class="prep-hint">Pick what held up in your ${format} reviews. A recurring strength across match days will appear here.</p>`}`
   const select=body.querySelector('select')!
-  select.onchange=()=>{
+  const preview=(value?:TiqSkillId)=>{
    if(!valid()||!select.isConnected)return
-   choice=tiqSkills.find(s=>s.id===select.value)?.id
+   choice=value
    paint();body.querySelector('select')?.focus({preventScroll:true})
   }
+  select.onchange=()=>preview(tiqSkills.find(s=>s.id===select.value)?.id)
+  const useStrength=body.querySelector<HTMLButtonElement>('[data-play-strength]')
+  if(useStrength)useStrength.onclick=()=>preview(advantage?.skill.id)
+  const reset=body.querySelector<HTMLButtonElement>('[data-restore-plan]')
+  if(reset)reset.onclick=()=>preview()
   const save=body.querySelector<HTMLButtonElement>('[data-keep-focus]')!
   save.onclick=()=>{
    if(!source||!valid()||!save.isConnected)return

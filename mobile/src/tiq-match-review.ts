@@ -61,6 +61,9 @@ function summarize(reviews:Review[]){
 function reviewsOf(owner:string,cards:ReviewCard[]){
  return cards.flatMap(card=>{
   const note=readReview(owner,card)
+  if(note?.best&&note.best===note.work){
+   return note.pressure?[{...note,best:undefined,work:undefined}]:[]
+  }
   return note&&(note.best||note.work||note.pressure)?[note]:[]
  })
 }
