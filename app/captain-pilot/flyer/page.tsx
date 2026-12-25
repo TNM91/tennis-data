@@ -11,12 +11,12 @@ export const metadata: Metadata = {
   openGraph: {
     title: 'Fall Captain Pilot | TenAceIQ',
     description: 'Three months of Captain free for eligible local tennis captains.',
-    images: ['/brand/social/og-approved-20261024.png?v=20261222-b2-v3'],
+    images: ['/brand/social/invites/app-v1.jpg'],
   },
   twitter: {
     title: 'Fall Captain Pilot | TenAceIQ',
     description: 'Three months of Captain free for eligible local tennis captains.',
-    images: ['/brand/social/og-approved-20261024.png?v=20261222-b2-v3'],
+    images: ['/brand/social/invites/app-v1.jpg'],
   },
 }
 

@@ -64,7 +64,7 @@ describe('short personal availability links', () => {
     expect(response.headers.get('x-robots-tag')).toContain('noindex')
     expect(response.headers.get('content-type')).toBe('text/html; charset=utf-8')
     const html = await response.text()
-    expect(html).toContain('property="og:image" content="https://www.tenaceiq.com/availability/opengraph-image?v=20261005"')
+    expect(html).toContain('property="og:image" content="https://www.tenaceiq.com/brand/social/invites/availability-v1.jpg"')
     expect(html).toContain('property="og:url" content="https://www.tenaceiq.com/a/' + code + '"')
     expect(html).toContain('window.location.replace("/availability/' + token + '")')
     expect(html).not.toContain('evil.test')

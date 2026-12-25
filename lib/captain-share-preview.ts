@@ -1,4 +1,5 @@
 import type { Metadata } from 'next'
+import { invitationImage, type InvitationKind } from './invitation-preview'
 
 export const CAPTAIN_SHARE_KINDS = [
   'lineup',
@@ -11,6 +12,11 @@ export const CAPTAIN_SHARE_KINDS = [
 ] as const
 
 export type CaptainShareKind = (typeof CAPTAIN_SHARE_KINDS)[number]
+
+const captainCards = {
+  lineup: 'lineup', availability: 'availability', practice: 'practice',
+  'live-scorecard': 'live', 'team-room': 'room', 'team-invite': 'team',
+} satisfies Record<Exclude<CaptainShareKind, 'final-result'>, InvitationKind>
 
 type CaptainShareConfig = {
   eyebrow: string
@@ -131,8 +137,6 @@ export function buildCaptainShareMetadata(input: {
   const title = matchup ? `${config.eyebrow}: ${matchup}` : config.title
   const description = input.detail?.trim() || config.description
   const path = safeCaptainSharePath(input.sharePath, input.kind)
-  const image = input.kind === 'availability' ? '/availability/opengraph-image?v=20261005' : `${path}/opengraph-image`
-  const previewImage = input.kind === 'availability' ? image : `/share/captain/${input.kind}/opengraph-image`
   const finalScore = input.kind === 'final-result' ? getCaptainFinalScore(input.detail || '', input.teamName) : null
   const selectedImage = input.kind === 'final-result'
     ? `/share/captain/final-result/score-image?${new URLSearchParams({
@@ -140,7 +144,7 @@ export function buildCaptainShareMetadata(input: {
         ...(input.teamName ? { team: input.teamName } : {}),
         ...(input.opponent ? { opponent: input.opponent } : {}),
       }).toString()}`
-    : input.sharePath ? previewImage : image
+    : invitationImage(captainCards[input.kind])
 
   return {
     title: { absolute: `${title} | TenAceIQ` },

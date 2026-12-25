@@ -26,10 +26,12 @@ export function playerChatInviteToken(value: unknown) {
     const token = u.searchParams.get('invite')
     return u.protocol === 'https:' && ['www.tenaceiq.com','tenaceiq.com'].includes(u.hostname) &&
       !u.username && !u.password && !u.port && !u.hash && u.pathname === playerChatInvitePath &&
-      u.searchParams.size === 1 && validPlayerChatInvite(token) ? token : ''
+      (u.searchParams.size === 1 || (u.searchParams.size === 2 && u.searchParams.get('group') === '1')) &&
+      validPlayerChatInvite(token) ? token : ''
   } catch { return '' }
 }
-export const playerChatInviteHref = (token: string) => origin + playerChatInvitePath + '?invite=' + token
+export const playerChatInviteHref = (token: string, group = false) =>
+  origin + playerChatInvitePath + '?invite=' + token + (group ? '&group=1' : '')
 export const isPlayerChatInviteNext = (href: string) =>
   href.startsWith(playerChatInvitePath+'?') && Boolean(playerChatInviteToken(origin+href))
 export function newPlayerChatInvite() {
