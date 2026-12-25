@@ -1,7 +1,7 @@
 import {formatCalendarDay,isValidCalendarDate} from '../../lib/calendar-date'
 import {hittingPlanConfirmed,hittingPlanStart,hittingPlanTimeZone,type HittingPlan} from '../../lib/hitting-plan'
 import type {ExploreCourt} from './explore-court-catalog'
-import {courtDirections} from './explore-court-directions'
+import {listedHittingClub} from '../../lib/hitting-clubs'
 
 const courtTimeFormat=new Intl.DateTimeFormat('en-US',{timeZone:hittingPlanTimeZone,hour:'numeric',minute:'2-digit',timeZoneName:'short'})
 
@@ -17,8 +17,10 @@ export function courtInviteMessage(court:ExploreCourt,schedule:{date:string;time
  const body=start&&hittingPlanConfirmed(schedule)
   ?`Tennis at ${court.name}${when}.`
   :`Want to hit at ${court.name}${when}?${start?'':' What time works for you?'}`
- const {apple,google}=courtDirections(court)
- return {body,directions:`Apple Maps: ${apple}\nGoogle Maps: ${google}`,start}
+ // The link contains only a known club ID. The time stays in the reviewed message.
+ const club=listedHittingClub(court.id)
+ if(!club||club.destination!==court.destination)throw Error('Choose a listed tennis club.')
+ return {body,directions:`https://www.tenaceiq.com/hit/${club.id}`,start}
 }
 
 export function courtCancellationMessage(court:ExploreCourt,schedule:{date:string;time:string}){

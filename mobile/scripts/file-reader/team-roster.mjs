@@ -42,7 +42,7 @@ export async function teamRoster(ui,saved,notice='',filters){
     <p class="hint">Only team captains see saved phone numbers and emails. You choose whom to invite.</p>
     ${unavailable?'<p class="warn">Couldn’t verify all chat connections. Refresh the roster to check again.</p>':''}
     ${count('Check connection')?'<p class="hint">A teammate has the same name. Use Player connections to confirm the match.</p>':''}
-    <div class="roster-links"><button id="connect-team">Player connections</button><button id="send-app">Share app links</button></div>
+    <div class="roster-links"><button id="connect-team">Player connections</button><button id="send-app">Share app link</button></div>
     <div class="roster-search"><input type="search" placeholder="Find a player" aria-label="Find a player" autocomplete="off">
       <select aria-label="Roster filter"><option value="">All players</option><option>To invite</option><option>Invited</option><option>Joined</option>${count('Check connection')?'<option>Check connection</option>':''}${count('Connection unavailable')?'<option>Connection unavailable</option>':''}</select>
     </div>
@@ -84,7 +84,7 @@ export async function teamRoster(ui,saved,notice='',filters){
   $('#connect-team').onclick=ready
   $('#refresh-roster').onclick=()=>run(()=>reload())
   $('#send-app').onclick=()=>run(async()=>{
-    try{await team.shareApp();$('#message').textContent=''}catch{report('Couldn’t share the app links. Try again.')}
+    try{await team.shareApp();$('#message').textContent=''}catch{report('Couldn’t share the app link. Try again.')}
   })
   list.onclick=event=>{
     const button=event.target.closest('button')

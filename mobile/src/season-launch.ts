@@ -141,11 +141,11 @@ export function seasonLaunch(client:SupabaseClient,owner:string,active:()=>boole
    const invite=open??(await captainInvitesRequest(client,owner,active,scope,{action:'create',id:pendingInvite!})).invite
    if(!invite||!active()||!invite.active||invite.revokedAt||Date.parse(invite.expiresAt)<=Date.now())throw Error('Link unavailable.')
    pendingInvite=undefined
-   const message=teamInvitation(teamName)+'\n'+captainInviteUrl(invite)
-   if(mode==='text')await inviteText(person.phone,message,'team')
+   const url=captainInviteUrl(invite)
+   if(mode==='text')await inviteText(person.phone,url,'team')
    else if(mode==='email'){
     window.location.href='mailto:'+person.email+'?subject='+encodeURIComponent('Join '+teamName+' on TenAceIQ')+
-     '&body='+encodeURIComponent(message)
+     '&body='+encodeURIComponent(teamInvitation(teamName)+'\n'+url)
    }else await shareCaptainInvite(invite,scope,active)
   },
   async remind(id:string,onBack:(sent:boolean)=>void){

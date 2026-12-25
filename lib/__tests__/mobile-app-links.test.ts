@@ -17,6 +17,8 @@ describe('native content links',()=>{
   expect(readAppLink(root+'/coach/invite/test-token')).toEqual({kind:'coach-invite',href:root+'/coach/invite/test-token'})
   expect(readAppLink(root+'/team-room/join?token='+id)?.kind).toBe('team-invite')
   expect(readAppLink(root+'/chats/join?invite='+playerInvite)).toEqual({kind:'player-invite',token:playerInvite})
+  expect(readAppLink(root+'/chats/join?invite='+playerInvite+'&group=1')).toEqual({kind:'player-invite',token:playerInvite})
+  expect(readAppLink(root+'/chats/join?invite='+playerInvite+'&group=1&next=/account')).toBeNull()
   expect(readAppLink(root+'/chats?room='+id)).toEqual({kind:'player-chat',id})
   expect(readAppLink(root+'/chats/join?invite='+playerInvite+'&next=/account')).toBeNull()
   expect(readAppLink(root+'/chats?room='+id+'&room='+id)).toBeNull()

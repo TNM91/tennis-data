@@ -1,4 +1,5 @@
 import { availabilityRedirectHeaders, expandAvailabilityToken } from '@/lib/availability-short-links'
+import { invitationImage } from '@/lib/invitation-preview'
 
 export async function GET(_request: Request, { params }: { params: Promise<{ code: string }> }) {
   const { code } = await params
@@ -6,7 +7,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ cod
   if (!token) return new Response('This link is incomplete. Ask your captain to resend it.', { status: 404, headers: availabilityRedirectHeaders })
   const destination = '/availability/' + token
   const url = 'https://www.tenaceiq.com/a/' + code
-  const image = 'https://www.tenaceiq.com/availability/opengraph-image?v=20261005'
+  const image = 'https://www.tenaceiq.com' + invitationImage('availability')
   // Messaging crawlers receive the preview on their first request. Browsers
   // continue to the original page, whose API enforces scope and expiry.
   return new Response(`<!doctype html>
@@ -19,7 +20,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ cod
 <meta property="og:title" content="Are you available to play?">
 <meta property="og:description" content="Reply In, Out, or Maybe so your captain can build the lineup.">
 <meta property="og:url" content="${url}">
-<meta property="og:image" content="${image}"><meta property="og:image:type" content="image/png">
+<meta property="og:image" content="${image}"><meta property="og:image:type" content="image/jpeg">
 <meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="Match Availability — Are you in?">
 <meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="Are you available to play?">

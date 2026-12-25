@@ -570,12 +570,12 @@ export function openPlayerChats(
           ${simpleButton('Copy link','data-player-copy')}
         </div>
         <details class="share-details"><summary>View or revoke link</summary>
-          <label>Invite link<input readonly value="${html(playerChatInviteHref(shared.token))}"></label>
+          <label>Invite link<input readonly value="${html(playerChatInviteHref(shared.token,group))}"></label>
           ${simpleButton('Revoke link','data-player-revoke')}
         </details>
       </section>`
     }
-    return `<section class="player-chat-invite" aria-label="Share invitation"><label>Invite link<input readonly value="${html(playerChatInviteHref(shared.token))}"></label>
+    return `<section class="player-chat-invite" aria-label="Share invitation"><label>Invite link<input readonly value="${html(playerChatInviteHref(shared.token,!!shared.room))}"></label>
       <p>Expires ${html(new Date(shared.expiresAt).toLocaleDateString())}. ${shared.room?'Anyone you share this link with can sign in and join.':'Share with one player. Creating another share link replaces this one.'}</p>
       <div class="player-chat-actions">${simpleButton('Share invite','data-player-share')}${simpleButton('Copy link','data-player-copy')}
       ${simpleButton('Revoke link','data-player-revoke')}</div></section>`
@@ -1136,10 +1136,10 @@ export function openPlayerChats(
       if(room&&button.dataset.playerRemove&&confirm('Remove this player from the group?'))void act({action:'remove',room:room.id,target:button.dataset.playerRemove})
     })
     click('[data-player-copy]',()=>{if(shared)void run(async ()=>{
-      await Clipboard.write({string:playerChatInviteHref(shared!.token)}); notice='Link copied.'
+      await Clipboard.write({string:playerChatInviteHref(shared!.token,!!shared!.room)}); notice='Link copied.'
     })})
     click('[data-player-share]',()=>{if(shared)void run(async ()=>{
-      await shareInvitation(shared!.room?'group':'connect',{title:'TenAceIQ invitation',text:shared!.room?'Join our chat on TenAceIQ.':'Let’s connect on TenAceIQ.',url:playerChatInviteHref(shared!.token)})
+      await shareInvitation(shared!.room?'group':'connect',{title:'TenAceIQ invitation',url:playerChatInviteHref(shared!.token,!!shared!.room)})
     })})
     click('[data-player-earlier]',()=>{
       const previous=room,first=previous?.messages[0]

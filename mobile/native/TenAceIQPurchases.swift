@@ -41,27 +41,33 @@ private enum InvitationCard: String {
     }
 }
 
-private final class InvitationArtwork: NSObject, UIActivityItemSource {
-    let image: UIImage
+// A single URL is the entire shared item. The local art decorates the sender's
+// share sheet only. Messages fetches the recipient's card from the destination.
+private final class InvitationLink: NSObject, UIActivityItemSource {
+    let url: URL
+    let card: InvitationCard?
     let title: String
-    init(_ image: UIImage, title: String) {
-        self.image = image
+    init(_ url: URL, card: InvitationCard?, title: String) {
+        self.url = url
+        self.card = card
         self.title = title
         super.init()
     }
     func activityViewControllerPlaceholderItem(_ activityViewController: UIActivityViewController) -> Any {
-        image
+        url
     }
     func activityViewController(_ activityViewController: UIActivityViewController,
                                 itemForActivityType activityType: UIActivity.ActivityType?) -> Any? {
-        // Copy and other destinations keep the full text and tappable link.
-        if activityType == .message || activityType == .mail { return image }
-        return nil
+        url
     }
     func activityViewControllerLinkMetadata(_ activityViewController: UIActivityViewController) -> LPLinkMetadata? {
         let metadata = LPLinkMetadata()
+        metadata.originalURL = url
+        metadata.url = url
         metadata.title = title
-        metadata.imageProvider = NSItemProvider(object: image)
+        if let data = card?.jpeg, let image = UIImage(data: data) {
+            metadata.imageProvider = NSItemProvider(object: image)
+        }
         return metadata
     }
 }
@@ -127,12 +133,6 @@ public final class TenAceIQTeamContacts: CAPPlugin, CAPBridgedPlugin, CNContactP
             composer.messageComposeDelegate = self
             composer.recipients = [phone]
             composer.body = message
-            if MFMessageComposeViewController.canSendAttachments(),
-               MFMessageComposeViewController.isSupportedAttachmentUTI("public.jpeg"),
-               let bytes = InvitationCard(rawValue: call.getString("card") ?? "")?.jpeg {
-                // The text remains usable if the device cannot attach this JPEG.
-                _ = composer.addAttachmentData(bytes, typeIdentifier: "public.jpeg", filename: "TenAceIQ.jpg")
-            }
             self.pending = call
             host.present(composer, animated: true)
         }
@@ -143,12 +143,15 @@ public final class TenAceIQTeamContacts: CAPPlugin, CAPBridgedPlugin, CNContactP
             guard let host = self.bridge?.viewController, host.presentedViewController == nil,
                   self.pending == nil, let message = call.getString("message"), !message.isEmpty
             else { call.reject("Share unavailable"); return }
-            var items: [Any] = [message]
-            if let data = InvitationCard(rawValue: call.getString("card") ?? "")?.jpeg,
-               let image = UIImage(data: data) {
-                items.append(InvitationArtwork(image, title: call.getString("title") ?? "TenAceIQ"))
+            let item: Any
+            if call.getBool("isLink") == true, let url = URL(string: message),
+               url.scheme == "https", url.host == "www.tenaceiq.com" {
+                item = InvitationLink(url, card: InvitationCard(rawValue: call.getString("card") ?? ""),
+                                      title: call.getString("title") ?? "TenAceIQ")
+            } else {
+                item = message
             }
-            let sheet = UIActivityViewController(activityItems: items, applicationActivities: nil)
+            let sheet = UIActivityViewController(activityItems: [item], applicationActivities: nil)
             if let popover = sheet.popoverPresentationController {
                 popover.sourceView = host.view
                 popover.sourceRect = CGRect(x: host.view.bounds.midX, y: host.view.bounds.midY, width: 1, height: 1)

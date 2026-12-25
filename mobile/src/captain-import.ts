@@ -4,7 +4,6 @@ import {rosterIssue,rosterKey,rosterLimit,type CaptainRoster} from '../../lib/ca
 import {seasonChange} from '../../lib/team-season-contract'
 import {hubRequest,rosterRequest,seasonRequest,setupRequest} from './shared-season'
 import {canPickPlayers,canTextPlayer,pickPlayers,shareInvitation} from './team-contacts'
-import {teamDownloads} from './captain-invite-data'
 import {readSeasonSetup} from '../../lib/captain-season-setup'
 import {teamNextMatchRequest,type TeamMatchRoom} from './team-room-data'
 
@@ -74,7 +73,7 @@ export function captainImporter(client:SupabaseClient,owner:string,active:()=>bo
     },
     async shareApp(){
       if(!active())return
-      await shareInvitation('app',{title:'Get TenAceIQ',text:'Get TenAceIQ where available\n'+teamDownloads,dialogTitle:'Share app links'})
+      await shareInvitation('app',{title:'Get TenAceIQ',url:'https://www.tenaceiq.com/get-app',dialogTitle:'Share app link'})
     },
     async load(kind:Kind){
       if(kind==='roster'){

@@ -40,7 +40,7 @@ describe('public SEO metadata', () => {
       url: '/coaches',
       images: [
         {
-          url: '/brand/social/og-approved-20261024.png?v=20261024-brand-v2',
+          url: '/brand/social/invites/app-v1.jpg',
           width: 1200,
           height: 630,
         },
@@ -50,7 +50,7 @@ describe('public SEO metadata', () => {
       card: 'summary_large_image',
       title: 'Coaches',
       description: 'Find tennis coaching support and see how Coach Hub helps players and coaches keep development moving between lessons.',
-      images: ['/brand/social/og-approved-20261024.png?v=20261024-brand-v2'],
+      images: ['/brand/social/invites/app-v1.jpg'],
     })
   })
 

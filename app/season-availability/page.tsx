@@ -1,8 +1,8 @@
-import type { Metadata } from 'next'
+import { invitationPreview } from '@/lib/invitation-preview'
 import { AuthProvider } from '@/app/components/auth-provider'
 import SeasonAvailabilityClient from './season-availability-client'
 
-export const metadata: Metadata = { title: 'Plan your tennis season', robots: { index: false, follow: false }, referrer: 'no-referrer' }
+export const metadata = invitationPreview('season')
 export default function SeasonAvailabilityPage() {
   return <AuthProvider><SeasonAvailabilityClient /></AuthProvider>
 }

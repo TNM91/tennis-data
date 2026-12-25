@@ -22,18 +22,24 @@ vi.mock('../../mobile/node_modules/@capacitor/core', () => mocks.core)
 vi.mock('../../mobile/node_modules/@capacitor/share', () => mocks.sharing)
 
 describe('app invitations', () => {
-  it('gives Messages the existing app link even when the recipient cannot display an attachment', async () => {
+  it('sends one URL through Messages and one URL item through the iOS share sheet', async () => {
     const url = 'https://www.tenaceiq.com/chats/join?invite=' + 'a'.repeat(64)
     await inviteText('+1 (314) 555-0101', url, 'connect')
     expect(phone.draftText).toHaveBeenCalledWith({ phone: '+13145550101', message: url, card: 'connect' })
-    await shareInvitation('group', { title: 'Invitation', text: 'Join our chat.', url })
+    await shareInvitation('group', { title: 'Invitation', text: 'Join our chat.', url: url + '&group=1' })
     expect(phone.shareInvitation).toHaveBeenCalledWith({
-      title: 'Invitation', message: 'Join our chat.\n' + url, card: 'group',
+      title: 'Invitation', message: url + '&group=1', card: 'group', isLink: true,
     })
     expect(phone.share).not.toHaveBeenCalled()
   })
 
-  it('leaves Android and other sharing destinations a usable text and link', async () => {
+  it('preserves the reviewed time and location when sharing a hitting plan', async () => {
+    const text = 'Tennis at Vetta West tomorrow at 5 PM.\nhttps://www.tenaceiq.com/hit/vetta-west'
+    await shareInvitation('play', { title: 'Tennis', text })
+    expect(phone.shareInvitation).toHaveBeenCalledWith({ title: 'Tennis', message: text, card: 'play', isLink: false })
+  })
+
+  it('sends just the link on Android and the generic share sheet too', async () => {
     const options = { title: 'Practice', text: 'Can you play?', url: 'https://www.tenaceiq.com/pr/test' }
     try {
       phone.platform = 'android'
@@ -42,7 +48,7 @@ describe('app invitations', () => {
       phone.available = false
       await shareInvitation('practice', options)
       expect(phone.share).toHaveBeenCalledTimes(2)
-      expect(phone.share).toHaveBeenCalledWith(options)
+      expect(phone.share).toHaveBeenCalledWith({title: options.title, url: options.url, dialogTitle: undefined})
     } finally {
       phone.platform = 'ios'
       phone.available = true
@@ -62,7 +68,9 @@ describe('app invitations', () => {
     const names = swift.match(/enum InvitationCard: String \{\s*case ([^\n\r]+)/)?.[1].split(', ')
     expect(names?.sort()).toEqual(Object.keys(cards).sort())
     expect(swift).toContain('composer.body = message')
-    expect(swift).toContain('MFMessageComposeViewController.canSendAttachments()')
+    expect(swift).not.toMatch(/composer\.addAttachment|InvitationArtwork/)
+    expect(swift).toContain('UIActivityViewController(activityItems: [item]')
+    expect(swift).toContain('metadata.originalURL = url')
     expect(swift).toContain('subdirectory: "public/brand/social/invites"')
     const prints: string[] = []
     for (const [name, card] of Object.entries(cards)) {

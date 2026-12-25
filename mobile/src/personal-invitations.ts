@@ -69,6 +69,7 @@ export function openPersonalInvite(transport:Transport,trigger:HTMLElement,curre
   if(!person)return
   const channels=invitationChannels(person,canTextPlayer())
   const via=channels[channel]
+  dialog.querySelector('figcaption')!.textContent=via.kind==='email'?intro:'Share one private link to connect.'
   const names=people.map((p,i)=>p.player||'Contact '+(i+1))
   const options=channels.map(c=>c.kind==='share'?(channels.length>1?'Share another way':'Share sheet'):(c.kind==='text'?'Text · ':'Email · ')+c.value)
   dialog.querySelector('.invite-fields')!.innerHTML=inviteField('person','Invite one player',names,index)+inviteField('channel','Send via',options,channel)
@@ -103,10 +104,10 @@ export function openPersonalInvite(transport:Transport,trigger:HTMLElement,curre
     }
     if(Date.parse(link.expiresAt)<=Date.now()){notice='This invitation expired. Close and choose your contact again.';return}
     const code=reference(link.id)
-    const message=intro+'\n'+playerChatInviteHref(token)
-    if(via.kind==='text')await inviteText(via.value,message,'connect')
-    else if(via.kind==='email')window.location.href='mailto:'+encodeURIComponent(via.value).replace('%40','@')+'?subject='+encodeURIComponent('Let’s play tennis')+'&body='+encodeURIComponent(message)
-    else await shareInvitation('connect',{title:'Connect on TenAceIQ',text:message})
+    const url=playerChatInviteHref(token)
+    if(via.kind==='text')await inviteText(via.value,url,'connect')
+    else if(via.kind==='email')window.location.href='mailto:'+encodeURIComponent(via.value).replace('%40','@')+'?subject='+encodeURIComponent('Let’s play tennis')+'&body='+encodeURIComponent(intro+'\n'+url)
+    else await shareInvitation('connect',{title:'Connect on TenAceIQ',url})
     notice='Link '+code+' is active. Revoke it anytime in My players → Active invitations.'
    }catch(error){
     notice=link?'Link '+reference(link.id)+' is ready. Try another way to share or revoke it in My players.':
@@ -134,7 +135,7 @@ export function openPersonalInvite(transport:Transport,trigger:HTMLElement,curre
     <div class="invite-fields"></div>
     <figure class="personal-preview" aria-label="Invitation preview">
       <img src="brand/social/invites/connect-v1.jpg" alt="Let’s connect" width="1200" height="630">
-      <figcaption>${intro}</figcaption>
+      <figcaption></figcaption>
     </figure>
     <p class="invite-privacy" id="invite-privacy">Only the first player to accept this private link can connect. Your contacts stay on your phone.</p>
     <p role="status" tabindex="-1" aria-atomic="true"></p>

@@ -51,7 +51,7 @@ describe('captain contextual share previews', () => {
     expect(getCaptainShareConfig('team-invite').title).toBe('Join your team on TenAceIQ')
     expect(getCaptainShareConfig('lineup').accent).not.toBe(getCaptainShareConfig('final-result').accent)
     expect(buildCaptainShareMetadata({ kind: 'practice' }).openGraph?.images).toEqual([
-      expect.objectContaining({ url: '/share/captain/practice/opengraph-image' }),
+      expect.objectContaining({ url: '/brand/social/invites/practice-v1.jpg' }),
     ])
   })
 
@@ -77,6 +77,6 @@ describe('captain contextual share previews', () => {
     expect(shortRoute).toContain('shareUrl: `${new URL(request.url).origin}/s/${token}`')
     expect(shortPage).toContain('sharePath: `/s/${share.token}`')
     expect(buildCaptainShareMetadata({ kind: 'lineup', sharePath: '/s/abc123456789' }).openGraph?.images)
-      .toEqual([expect.objectContaining({ url: '/share/captain/lineup/opengraph-image' })])
+      .toEqual([expect.objectContaining({ url: '/brand/social/invites/lineup-v1.jpg' })])
   })
 })

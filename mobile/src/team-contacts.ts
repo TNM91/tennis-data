@@ -8,21 +8,23 @@ type ContactPicker={select:(fields:string[],options:{multiple:boolean})=>Promise
 const native=registerPlugin<{
  pick:()=>Promise<{contacts:SelectedContact[]}>
  draftText:(draft:{phone:string;message:string;card:InvitationCard})=>Promise<void>
- shareInvitation:(draft:{title:string;message:string;card:InvitationCard})=>Promise<ShareResult>
+ shareInvitation:(draft:{title:string;message:string;card:InvitationCard;isLink:boolean})=>Promise<ShareResult>
 }>('TiqTeamContacts')
 const webPicker=()=>(navigator as Navigator&{contacts?:ContactPicker}).contacts
 const enabled=()=>Capacitor.isPluginAvailable('TiqTeamContacts')
 
 export const canPickPlayers=()=>enabled()||!!webPicker()?.select
 export const canTextPlayer=()=>enabled()
-export const inviteText=(phone:string,message:string,card:InvitationCard)=>native.draftText({phone:phone.replace(/[^+0-9]/g,''),message,card})
+export const inviteText=(phone:string,url:string,card:InvitationCard)=>native.draftText({phone:phone.replace(/[^+0-9]/g,''),message:url,card})
 
-// Keep the actual invitation in the text. A recipient can open it even if
-// their messaging app omits the image. Never render private data into art.
+// The invitation URL supplies both the action and its preview. A free-form
+// schedule or hitting plan carries details that must survive sharing intact.
 export function shareInvitation(card:InvitationCard,options:ShareOptions){
- if(Capacitor.getPlatform()!=='ios'||!enabled())return Share.share(options)
- const message=[options.text,options.url].filter(Boolean).join('\n')
- return native.shareInvitation({title:options.title||'TenAceIQ',message,card})
+ const {title,url,dialogTitle}=options
+ const isLink=!!url?.startsWith('https://www.tenaceiq.com/')
+ if(Capacitor.getPlatform()!=='ios'||!enabled())return Share.share(isLink?{title,url,dialogTitle}:options)
+ const message=isLink?url!:[options.text,url].filter(Boolean).join('\n')
+ return native.shareInvitation({title:title||'TenAceIQ',message,card,isLink})
 }
 
 export async function pickPlayers(){
