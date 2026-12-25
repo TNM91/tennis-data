@@ -5,6 +5,8 @@ import {drillHistoryKey,readDrillEvidence,weeklyPracticePick} from './drill-prog
 import type {TrainingSession} from './level-up-data'
 import {weeklyStreak,weeklyStreakHtml} from './practice-awards'
 import {mountMatchPrep} from './match-prep'
+import {countedPractices} from './tiq-practice-progress'
+import type {GamePlan} from './tiq-game-plan'
 import {scheduleSummary,type ScheduleWarning} from './calendar-planner'
 import {eventCalendarStart} from '../../lib/calendar-date'
 import {highlightDateDetails} from './lab-calendar'
@@ -105,7 +107,7 @@ export function todayTraining(owner:string,history:TrainingSession[],now:Date){
  const pick=weeklyPracticePick(owner,history,now)
  const card=pick&&LEVEL_UP_CARDS.find(c=>c.id===pick.id)
  const drill=card&&pick?{id:card.id,title:card.title,pressure:pick.version==='pressure',cue:pick.target,reason:pick.reason,evidence:pick.evidence,trend:pick.trend,context:pick.context}:null
- return {start,dates,sessions,drill,streak:weeklyStreak(owner,history,now),today:localCalendarDate(now)}
+ return {start,dates,sessions,drill,practices:countedPractices(owner,history,now),streak:weeklyStreak(owner,history,now),today:localCalendarDate(now)}
 }
 
 export function mountDailyFocus(host:HTMLElement,owner:string,active:()=>boolean,drill:(button:HTMLButtonElement,id:string,quick?:{pressure:boolean})=>void,plan:(button:HTMLButtonElement)=>void){
@@ -120,12 +122,18 @@ export function mountDailyFocus(host:HTMLElement,owner:string,active:()=>boolean
  <div class="daily-actions"><button type="button" class="secondary" hidden>View match</button><button type="button" class="secondary"></button></div>
  <details class="training-why" hidden><summary></summary><div></div></details>
  <aside class="daily-warning" hidden><b></b><div></div><button type="button" class="secondary">Review event</button></aside>
+ <details class="daily-game-plan" hidden><summary>Game plan</summary><div class="tiq-game"></div></details>
  <details class="match-prep" hidden></details>
  <div class="daily-week" hidden><div></div><div class="week-track"></div>
   <div data-weekly-streak></div><div id="daily-log" class="daily-log" hidden></div>
   <button type="button" class="secondary daily-plan">Plan this week</button></div>
  <div data-daily-notice role="status"></div>`
- const prep=mountMatchPrep(host.querySelector<HTMLDetailsElement>('.match-prep')!,owner,active)
+ let gamePlan:GamePlan|undefined
+ let defaultCue=''
+ const prep=mountMatchPrep(host.querySelector<HTMLDetailsElement>('.match-prep')!,host.querySelector<HTMLDetailsElement>('.daily-game-plan')!,owner,active,selectedPlan=>{
+  gamePlan=selectedPlan
+  host.querySelector<HTMLElement>('.daily-copy p')!.textContent=gamePlan?.priorities[0].cue??defaultCue
+ })
  const controls=host.querySelector<HTMLElement>('.daily-switch')!
  const [previous,next]=Array.from(controls.querySelectorAll('button'))
  const [view,button]=Array.from(host.querySelectorAll<HTMLButtonElement>('.daily-actions button'))
@@ -228,7 +236,7 @@ export function mountDailyFocus(host:HTMLElement,owner:string,active:()=>boolean
   const context=host.querySelector('span')!
   context.textContent=item?highlightDateDetails(item,new Date()):suggested?suggested.reason+' · '+suggested.evidence:goal
   context.hidden=!context.textContent
-  host.querySelector('p')!.textContent=cue
+  defaultCue=cue
   const why=host.querySelector<HTMLDetailsElement>('.training-why')!
   why.hidden=!suggested
   const insight=why.querySelector('div')!
@@ -250,7 +258,7 @@ export function mountDailyFocus(host:HTMLElement,owner:string,active:()=>boolean
    }
    insight.append(trend?.goal??suggested.context)
   }else why.open=false
-  prep(match,pick.cardId,pick.label)
+  prep(match,{owner,cards:rows,today,practices:stats?.practices,takeaway:key=>readTakeaway(owner,key)},cue)
   view.hidden=!match
   view.onclick=()=>{if(active()&&view.isConnected&&match)openMatch?.(view,match)}
   progress.hidden=!stats||!!item||(!stats.dates.size&&!suggested&&!stats.streak.count)
@@ -276,12 +284,13 @@ export function mountDailyFocus(host:HTMLElement,owner:string,active:()=>boolean
   button.onclick=()=>{
    if(!active()||!button.isConnected)return
    if(planned&&practice)openMatch?.(button,practice)
-   else drill(button,id,suggested?{pressure:suggested.pressure}:undefined)
+   else drill(button,match&&gamePlan?gamePlan.drillId:id,suggested?{pressure:suggested.pressure}:undefined)
   }
   host.hidden=false
  }
  return {
   training:(summary:ReturnType<typeof todayTraining>|undefined)=>{training=summary;paint()},
+  refreshGamePlan:paint,
   scores:(cards:readonly Card[])=>{rows=cards;paint()},
   schedule:(day:CalendarOccurrence[],open:(button:HTMLButtonElement,event:CalendarOccurrence)=>void)=>{
    openMatch=open

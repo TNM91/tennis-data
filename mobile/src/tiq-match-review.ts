@@ -2,6 +2,7 @@ import {tiqSkills} from '../../lib/tiq-assessment-skills'
 import type {PersonalMatch} from './personal-match-data'
 import {matchPatterns} from './player-performance'
 import {html} from './html'
+import {readMatchFocus} from './tiq-match-focus'
 
 export type ReviewCard=Pick<PersonalMatch,'id'|'match_date'|'score'|'format'|'outcome'> & {calendar_match_id?:string|null}
 const pressure=['Composed','Mixed','Rushed']
@@ -95,8 +96,13 @@ export function signalsHtml(data:ReturnType<typeof summarize>){
 export function bindReview(host:HTMLElement,owner:string,match:ReviewCard,active:()=>boolean,
  options:{practice?:(id:string)=>void;history:()=>ReviewCard[];changed:()=>void}){
  const saved=readReview(owner,match)
+ const prompt=readMatchFocus(owner,match.match_date,match.format)
  const skillOptions='<option value="">Skip</option>'+tiqSkills.map(s=>`<option value="${s.id}">${s.skill}</option>`).join('')
  host.insertAdjacentHTML('beforeend',`<details class="tiq-check"><summary>Quick match review</summary>
+  ${prompt?`<div class="tiq-game-reflect"><small>${match.format} · Match Day</small>
+   <strong>How did your ${prompt.skill.toLowerCase()} hold up?</strong>
+   <div class="tiq-pressure"><button type="button" class="secondary" data-reflect="best">Held up</button>
+    <button type="button" class="secondary" data-reflect="work">Needs work</button></div></div>`:''}
   <label>What held up?<span><select data-best>${skillOptions}</select></span></label>
   <label>What needs work?<span><select data-work>${skillOptions}</select></span></label>
   <div role="group" aria-label="On big points"><strong>On big points I felt</strong>
@@ -108,9 +114,11 @@ export function bindReview(host:HTMLElement,owner:string,match:ReviewCard,active
  const choices=root.querySelectorAll<HTMLButtonElement>('[data-feeling]')
  let mood=saved?.pressure??''
  best.value=saved?.best?.id??'';work.value=saved?.work?.id??''
- const status=root.querySelector('p')!,tip=host.querySelector<HTMLElement>('[data-tip]')!
+ const status=root.querySelector<HTMLElement>('[role=status]')!,tip=host.querySelector<HTMLElement>('[data-tip]')!
+ const reflection=root.querySelector<HTMLElement>('.tiq-game-reflect')
  const practice=options.practice
  function render(){
+  if(reflection)reflection.hidden=!!(best.value||work.value)
   for(const b of choices)b.setAttribute('aria-pressed',String(b.dataset.feeling===mood))
   status.textContent=best.value||work.value||mood?'Saved on this device · Private':'Private on this device · Optional'
   const strength=skill(best.value),focus=skill(work.value)
@@ -148,6 +156,17 @@ export function bindReview(host:HTMLElement,owner:string,match:ReviewCard,active
   options.changed()
  }
  root.onchange=save
+ if(prompt)for(const b of root.querySelectorAll<HTMLButtonElement>('[data-reflect]'))b.onclick=()=>{
+  if(!active()||!root.isConnected||best.value||work.value)return
+  if(readMatchFocus(owner,match.match_date,match.format)?.id!==prompt.id){
+   if(reflection)reflection.hidden=true
+   status.textContent='Your focus changed. Reopen this scorecard to refresh.'
+   return
+  }
+  const field=b.dataset.reflect==='best'?best:work
+  field.value=prompt.id;save()
+  if(field.value)field.focus({preventScroll:true})
+ }
  for(const b of choices)b.onclick=()=>{mood=mood===b.dataset.feeling?'':b.dataset.feeling!;save()}
  render()
 }

@@ -100,7 +100,7 @@ export function shiftCalendarPeriod(day:string,mode:'week'|'month',direction:num
  const d=new Date(day.slice(0,7)+'-01T12:00:00Z');d.setUTCMonth(d.getUTCMonth()+direction);return d.toISOString().slice(0,10)
 }
 export type CalendarPractice=CalendarWeeklyRep|ScorecardPractice
-export type CalendarOccurrence={key:string;id:string;source:'personal'|'competition'|'coach'|'team'|'chat';endTime?:string;timeZone?:string;teamStatus?:CalendarTeamPractice['status'];title:string;date:string;time:string;location:string;detail:string;kind:string;recurring:boolean;readiness:string;matchNeedsReply?:boolean;hittingPlan?:HittingPlan;practiceFocus?:ScorecardPractice;practiceCompletion?:PracticeCompletionSummary;chatHit?:CalendarChatHit}
+export type CalendarOccurrence={scorecardFormat?:'singles'|'doubles';key:string;id:string;source:'personal'|'competition'|'coach'|'team'|'chat';endTime?:string;timeZone?:string;teamStatus?:CalendarTeamPractice['status'];title:string;date:string;time:string;location:string;detail:string;kind:string;recurring:boolean;readiness:string;matchNeedsReply?:boolean;hittingPlan?:HittingPlan;practiceFocus?:ScorecardPractice;practiceCompletion?:PracticeCompletionSummary;chatHit?:CalendarChatHit}
 export function calendarCoachAssignmentId(event:Pick<CalendarOccurrence,'id'|'kind'|'source'>){
  if(event.source!=='coach')return
  const prefix=event.kind==='lesson'?'coach-lesson-':event.kind==='reminder'?'coach-assignment-':''
@@ -137,6 +137,7 @@ export function calendarOccurrences(calendar:NativeCalendar):CalendarOccurrence[
   const readiness=c.status==='Completed'?'Completed':c.responseIsStale?'Schedule changed · Reply again':c.responseStatus==='available'?'Available':c.responseStatus==='unavailable'?'Can’t play':'No reply yet'
   entries.push({
    key:'competition:'+c.id,id:c.id,source:'competition',title:c.title,date:c.date,time:c.time,location:c.location,
+   ...(c.scorecardFormat?{scorecardFormat:c.scorecardFormat}:{}),
    ...(c.timeZone?{timeZone:c.timeZone}:{}),
    detail:[c.competitionName,c.detail,c.status].filter(Boolean).join(' · '),kind:c.kind,recurring:false,readiness,
    matchNeedsReply:isScheduledCompetitionMatch(c)&&(!c.responseStatus||Boolean(c.responseIsStale)),

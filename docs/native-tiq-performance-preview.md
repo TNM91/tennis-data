@@ -12,6 +12,16 @@ Practice suggestions prioritize a repeated focus, repeated pressure concerns, th
 
 Reviews use account-scoped local device storage and do not sync. Select Skip in both menus and tap the selected pressure choice again to clear an entry. A changed date, score, format or outcome invalidates the old answers. Deleting a personal scorecard in the app clears its review.
 
+## Match Day game plan
+
+Open **My Lab → Match performance → Match Day game plan** or **Game plan** on today's match in My Lab. The game plan uses the selected match format. The player chooses singles or doubles if the calendar does not specify one. Match prep keeps travel time, arrival buffer and gear checks separately. Changing a personal focus leaves the captain's shared tactics untouched.
+
+The plan uses up to five completed, deduplicated scorecards in the chosen format over the last 28 days. A saved focus for this day and format takes priority. Otherwise, the most recent eligible scorecard’s chosen warm-up comes first, followed by match insights, a recent completed TiQ drill and finally a return routine. The player can choose any of the six TiQ skills. Each has an opening play, a follow-up or partner cue, a pressure reset and a warm-up. The drill button follows the chosen focus.
+
+**Use for today’s singles** or **Use for today’s doubles** saves only a day, format and skill on this device under the current account. The latest 14 choices are retained. Clearing a choice removes the prompt. Multiple matches on the same date and in the same format can share this prompt. It never links a result automatically.
+
+On a matching scorecard, **Quick match review** offers **Held up** and **Needs work** only when both skill answers are blank. Tapping one records that answer through the existing private review. Edit or clear it with the usual menus. Opening a scorecard records nothing. These answers affect recommendations without changing TiQ ratings.
+
 ## Practice progress
 
 In **Match performance → Before & after**, choose a saved session for any of the six TiQ drills. The picker starts with the most recent complete session that has played matches both before and after it, or the latest session when no comparison is ready. Selection depends only on dates and complete scores. Changing the match format above keeps the selected session.

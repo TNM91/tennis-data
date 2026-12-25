@@ -1,3 +1,4 @@
+import {clearMatchFocus} from './tiq-match-focus'
 import {localCalendarDate} from './calendar-data'
 import type {TrainingSession} from './level-up-data'
 import {medalHtml} from './practice-awards'
@@ -31,6 +32,7 @@ export function clearMonthlyGoal(owner:string){
  try{
   localStorage.removeItem(key(owner))
   localStorage.removeItem('tiq:monthly-medals:'+owner)
+  clearMatchFocus(owner)
   for(let i=localStorage.length-1;i>=0;i--){
    const k=localStorage.key(i)
    if(k?.startsWith('tiq:active-days:'+owner+':')||k?.startsWith('tiq:takeaway:'+owner+':'))localStorage.removeItem(k)

@@ -23,7 +23,7 @@ export function mountStarterTiq(
   openMatchLog: () => void,
   openAssessments: (trigger: HTMLButtonElement, self?: StarterAnswers) => void,
   openProgress?: (trigger: HTMLButtonElement) => void,
-  account?: {client: SupabaseClient; weekly?:WeeklyPlanAction; review?: (card:Scorecard,trigger:HTMLButtonElement)=>boolean; openPlan?: (trigger: HTMLElement) => void; openHistory: (trigger: HTMLElement, device: DeviceAssessment[], changed: (page: TiqHistory) => void, closed: () => void) => void},
+  account?: {client: SupabaseClient; weekly?:WeeklyPlanAction; focusChanged?:()=>void; review?: (card:Scorecard,trigger:HTMLButtonElement)=>boolean; openPlan?: (trigger: HTMLElement) => void; openHistory: (trigger: HTMLElement, device: DeviceAssessment[], changed: (page: TiqHistory) => void, closed: () => void) => void},
 ) {
   const storage = starterStorage(owner)
   const active = () => current() && host.isConnected
@@ -392,7 +392,7 @@ export function mountStarterTiq(
     }
     const performance=host.querySelector<HTMLButtonElement>('[data-tiq-performance]')
     if(performance&&account)performance.onclick=()=>{
-      if(active()&&!busy&&!document.querySelector('dialog[open]'))openPerformance(account.client,owner,active,performance,result,scoreHistory,openDrill,account.review,account.weekly)
+      if(active()&&!busy&&!document.querySelector('dialog[open]'))openPerformance(account.client,owner,active,performance,result,scoreHistory,openDrill,account.review,account.weekly,account.focusChanged)
     }
     paintMatchForm()
   }

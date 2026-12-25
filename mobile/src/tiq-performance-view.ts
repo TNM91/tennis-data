@@ -11,6 +11,8 @@ import {countedPractices,drillComparison,initialPractice,progressMatches,type Co
 import {renderProgress} from './tiq-practice-view'
 import {localCalendarDate} from './calendar-data'
 import {developmentWeek,type DevelopmentWeek} from './tiq-development'
+import {mountGamePlan} from './tiq-game-plan'
+import {readTakeaway} from './daily-focus'
 import type {starterResult} from './starter-tiq'
 
 const score=(n:number)=>Number.isFinite(n)&&n>=1&&n<=10
@@ -81,7 +83,7 @@ function practiceResult(practices:CountedPractice[],id:string){
 type OpenReview=(card:ReviewCard,trigger:HTMLButtonElement)=>boolean
 export type WeeklyPlanAction={existing:()=>boolean;open:(trigger:HTMLElement,week?:DevelopmentWeek)=>void}
 export function openPerformance(client:SupabaseClient,owner:string,current:()=>boolean,trigger:HTMLButtonElement,
- survey:Survey|null,cards:readonly ReviewCard[],openDrill:(id:string,trigger:HTMLButtonElement)=>void,review?:OpenReview,weekly?:WeeklyPlanAction){
+ survey:Survey|null,cards:readonly ReviewCard[],openDrill:(id:string,trigger:HTMLButtonElement)=>void,review?:OpenReview,weekly?:WeeklyPlanAction,focusChanged?:()=>void){
  const dialog=document.createElement('dialog')
  dialog.className='tiq-report'
  dialog.setAttribute('aria-labelledby','tiq-heading')
@@ -99,6 +101,7 @@ export function openPerformance(client:SupabaseClient,owner:string,current:()=>b
      <button class="secondary" type="button" data-scope="all">All</button>
      <button class="secondary" type="button" data-scope="singles">Singles</button>
      <button class="secondary" type="button" data-scope="doubles">Doubles</button></div>`:''}
+    <details class="tiq-match-day"><summary>Match Day game plan</summary><div class="tiq-game"></div></details>
     <div data-analysis aria-live="polite"></div>
    </section>
    <section class="tiq-panel tiq-progress" aria-label="Practice progress" hidden></section>
@@ -137,6 +140,10 @@ export function openPerformance(client:SupabaseClient,owner:string,current:()=>b
  const progress=dialog.querySelector<HTMLElement>('.tiq-progress')!
  const tabs=dialog.querySelectorAll<HTMLButtonElement>('[data-scope]')
  const now=new Date(),matches=progressMatches(cards,localCalendarDate(now))
+ const gamePlan=mountGamePlan(dialog.querySelector<HTMLElement>('.tiq-game')!,active,{focusChanged,openDrill:(id)=>{
+  if(!active())return
+  dialog.onclose=null;dialog.close();dialog.remove();openDrill(id,trigger)
+ }})
  let training:Promise<CountedPractice[]>|undefined
  let sessionIndex:number|undefined
  function openReview(card:ReviewCard,button:HTMLButtonElement){
@@ -152,6 +159,9 @@ export function openPerformance(client:SupabaseClient,owner:string,current:()=>b
   if(!active())return
   for(const tab of tabs)tab.setAttribute('aria-pressed',String(tab.dataset.scope===(format??'all')))
   const data=matchInsights(owner,cards,format)
+  const updatePlan=(practices:CountedPractice[])=>gamePlan({owner,cards,today:localCalendarDate(now),practices,
+   takeaway:key=>readTakeaway(owner,key)},'report',format)
+  updatePlan([])
   const {form,pick,latest}=data
   const focus=pick?.skill??survey?.focus
   const formats=(!mixed&&latest?latest.format:format)??''
@@ -195,6 +205,7 @@ export function openPerformance(client:SupabaseClient,owner:string,current:()=>b
   training??=loadTrainingHistory(client,owner,active).then(rows=>countedPractices(owner,rows,now))
   training.then(practices=>{
    if(!active()||!area.isConnected)return
+   updatePlan(practices)
    planLink(practices)
    if(focus)area.innerHTML=practiceResult(practices,focus.drill.id)
    if(!practices.length){
