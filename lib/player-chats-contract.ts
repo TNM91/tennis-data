@@ -158,7 +158,7 @@ export type PlayerChatMessage = { id: string; author: string; name: string; body
 export type PlayerChatSummary = { id: string; title: string; group: boolean; unread: boolean; logo?: string; activityAt?: string }
 export type PlayerChatRoom = Omit<PlayerChatSummary,'unread'> & {
   exhibitions?:Exhibition[]
-  manage: boolean; messages: PlayerChatMessage[]; more: boolean; members: PlayerContact[]; practice?: GroupPractice | null; hit?: ChatHit | null; confirmedHit?: ChatHit; canSuggestHit?: boolean
+  manage: boolean; messages: PlayerChatMessage[]; more: boolean; members: PlayerContact[]; practice?: GroupPractice | null; hit?: ChatHit | null; confirmedHit?: ChatHit; canSuggestHit?: boolean; canOfferTimes?:boolean
 }
 export type PersonalInvite = {id:string;expiresAt:string}
 export type ConnectionCard = {id:string;favorite:boolean;played:number;lastPlayed?:string;shared?:number;tiq?:number}
@@ -221,6 +221,7 @@ export function readPlayerChatRoom(value: unknown, room: string): PlayerChatRoom
   }
   return { id:room,title:text(row.title,100),group:flag(row.group),manage:flag(row.manage),more:flag(row.more),logo:readChatIcon(row.logo),
     ...(hit!==undefined ? {hit} : {}),
+    ...(row.canOfferTimes===true&&row.group===false?{canOfferTimes:true}:{}),
     ...(confirmedHit ? {confirmedHit} : {}), ...(row.canSuggestHit===true && row.group===false ? {canSuggestHit:true} : {}),
     ...(Object.hasOwn(row,'practice') && row.group === true ? {practice:readGroupPractice(row.practice)} : {}),
     ...(row.group===true && Array.isArray(row.exhibitions) ? {

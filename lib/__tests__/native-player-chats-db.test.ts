@@ -248,6 +248,57 @@ it('keeps contacts consensual and player chats private while delivering one noti
     expect(await writeHit(contact,'hit_reply',counter,'accepted')).toBe('ok')
 
     await db.exec(await readFile('supabase/migrations/20261114000500_native_chat_hit_reminders.sql','utf8'))
+    await db.exec(await readFile('supabase/migrations/20261225000200_chat_hit_options.sql','utf8'))
+    await db.exec('begin')
+    try {
+      const event=id(880)
+      const offered=['16:00','17:00','18:00'].map(time=>hittingPlanStart({date:playDate,time})!.toISOString())
+      const choose=async(user:string,times:string[],propose=false)=>(await db.query<{value:{code:string}}>(
+        'select public.native_chat_hit_options($1,$2,$3,$4,$5,$6::timestamptz[]) value',
+        [user,direct,event,propose?'hit_propose':'hit_reply',propose?'vetta-west':null,times])).rows[0].value.code
+      expect((await db.query(`select has_function_privilege('authenticated',
+        'public.native_chat_hit_options(uuid,uuid,uuid,text,text,timestamptz[])','EXECUTE') allowed`)).rows).toEqual([{allowed:false}])
+      expect(await choose(owner,offered,true)).toBe('hit_stale')
+      expect(await writeHit(owner,'hit_cancel',counter)).toBe('ok')
+      expect(await choose(stranger,offered,true)).toBe('forbidden')
+      expect(await choose(owner,[offered[0],offered[0]],true)).toBe('invalid')
+      expect(await choose(owner,[...offered].reverse(),true)).toBe('invalid')
+      expect(await choose(owner,['2020-01-01T00:00:00Z',offered[0]],true)).toBe('invalid')
+      expect(await choose(owner,offered,true)).toBe('ok')
+      expect(await choose(owner,offered,true)).toBe('ok')
+      expect(await choose(owner,offered.slice(1),true)).toBe('hit_stale')
+      const state=await readHitState(contact) as {hit:unknown}
+      expect(state).toMatchObject({canOfferTimes:true})
+      expect(readChatHit(state.hit)).toMatchObject({offeredStarts:offered,status:'proposed',time:'18:00'})
+      expect(await readHit(stranger)).toBeNull()
+      expect(await choose(owner,[offered[0]])).toBe('forbidden')
+      expect(await choose(stranger,[offered[0]])).toBe('forbidden')
+      expect(await choose(contact,[new Date(Date.parse(offered[0])+60000).toISOString()])).toBe('hit_stale')
+      expect(await hitsOnCalendar(owner)).toEqual([])
+      expect(await hitsOnCalendar(contact)).toEqual([])
+      await db.exec('savepoint pending')
+      await db.query('update private.native_chat_hits set offered_starts[1]=$2 where id=$1',[event,'2020-01-01T00:00:00Z'])
+      expect(await choose(contact,['2020-01-01T00:00:00Z'])).toBe('hit_stale')
+      expect(await hitsOnCalendar(owner)).toEqual([])
+      await db.exec('rollback to pending')
+      expect(await writeHit(contact,'hit_reply',event,'accepted')).toBe('ok')
+      expect(await hitsOnCalendar(owner)).toMatchObject([{id:event,time:'18:00'}])
+      await db.exec('rollback to pending')
+      expect(await writeHit(owner,'hit_cancel',event)).toBe('ok')
+      expect(await choose(contact,[offered[1]])).toBe('hit_stale')
+      await db.exec('rollback to pending')
+      expect(await choose(contact,[offered[1]])).toBe('ok')
+      expect(await choose(contact,[offered[1]])).toBe('ok')
+      expect(await choose(contact,[offered[2]])).toBe('hit_stale')
+      expect(await readHit(owner)).not.toHaveProperty('offeredStarts')
+      for(const user of [owner,contact])expect(await hitsOnCalendar(user)).toMatchObject([{id:event,time:'17:00'}])
+      expect((await db.query(`select status from private.native_chat_hit_notices where hit_id=$1 order by status`,[event])).rows)
+        .toEqual([{status:'accepted'},{status:'proposed'}])
+      expect((await db.query(`select due_at=$2::timestamptz-interval '2 hours' correct
+        from private.native_chat_hit_reminders where hit_id=$1`,[event,offered[1]])).rows).toEqual([{correct:true},{correct:true}])
+    } finally {
+      await db.exec('rollback')
+    }
     const remind = async (event: string) => {
       const {rows} = await db.query<{id:string;recipient_profile_id:string}>(
         'update private.native_chat_hit_reminders set due_at=now() where hit_id=$1 returning id,recipient_profile_id',[event])
@@ -296,7 +347,7 @@ it('keeps contacts consensual and player chats private while delivering one noti
     })
     expect(await readHitState(contact)).toMatchObject({hit:{id:change,status:'proposed'},confirmedHit:{id:counter,status:'accepted'}})
     expect(readChatHit(await readHit(contact))).toMatchObject({id:counter,status:'accepted'})
-    expect(await readHitState(stranger)).toEqual({hit:null,confirmedHit:null})
+    expect(await readHitState(stranger)).toEqual({hit:null,confirmedHit:null,canOfferTimes:true})
     for (const user of [owner,contact]) expect(await hitsOnCalendar(user)).toMatchObject([{id:counter,time:'20:00'}])
     expect(await writeHit(contact,'hit_reply',change,'accepted')).toBe('ok')
     expect(await writeHit(contact,'hit_reply',change,'accepted')).toBe('ok')

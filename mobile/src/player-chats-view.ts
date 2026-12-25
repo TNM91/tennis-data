@@ -13,7 +13,8 @@ import { watchTeamChat } from './team-chat-live'
 import { groupPracticeStart } from '../../lib/group-practice-contract'
 import { chatHitCard,groupPracticeCard,newGroupPracticeDraft,type ChatHitDraft,type GroupPracticeDraft } from './group-practice-card'
 import { listedHittingClub } from '../../lib/hitting-clubs'
-import { chatHitChangesHeader, chatHitsHeader } from '../../lib/chat-hit-contract'
+import { chatHitChangesHeader, chatHitsHeader, hitOption } from '../../lib/chat-hit-contract'
+import { hittingPlanStart } from '../../lib/hitting-plan'
 import { bindHitTimes, hitDraftIssue } from './chat-hit-times'
 import { hitCalendarForChat } from './chat-hit-calendar'
 import { openCourtDirections } from './explore-court-directions'
@@ -100,6 +101,12 @@ export function openPlayerChats(
   let practiceDraft: GroupPracticeDraft | null = null
   let exhibitionDraft:ExhibitionDraft|undefined
   let hitDraft: ChatHitDraft | null = null
+  let selectedOffer: {id:string;start:string}|undefined
+  function chosenStart(value:PlayerChatRoom) {
+    const hit=value.hit
+    if(!selectedOffer||hit?.id!==selectedOffer.id||hit.status!=='proposed'||hit.proposedBy===owner)return
+    if(hit.offeredStarts?.includes(selectedOffer.start)&&Date.parse(selectedOffer.start)>Date.now())return selectedOffer.start
+  }
   let rematchClub: string | undefined
   let focusHit = false
   let focusConnectionMessage=false
@@ -828,7 +835,7 @@ export function openPlayerChats(
       ? '<div class="exhibition-launchers">'+matches+practice+'</div>' : matches+practice
     return `${initial.browser?roomActions(value):''}
       ${plans}
-      ${value.hit!==undefined?chatHitCard(value.hit,owner,hitDraft,readSavedCourts(owner),value.confirmedHit,value.canSuggestHit===true,!initial.browser):''}
+      ${value.hit!==undefined?chatHitCard(value.hit,owner,hitDraft,readSavedCourts(owner),value.confirmedHit,value.canSuggestHit===true,!initial.browser,value.canOfferTimes,chosenStart(value)):''}
       ${sharedMarkup()}
       <details class="player-chat-options"${settingsOpen?' open':''}><summary>${value.group?'Group settings':'Player settings'}</summary>
       ${managed?`<p class="player-chat-management-hint">${value.group?'Members and chat options are in Manage chat.':'Hide this conversation in Manage chat.'}</p>`:simpleButton('Hide from my chats','data-player-hide')}
@@ -1201,8 +1208,17 @@ export function openPlayerChats(
       const home=listedHittingClub(readSavedCourts(owner).home)
       editHit({date:'',time:'',clubId:rematchClub??home?.id??''})
     })
+    click('[data-hit-option]',button=>{
+      const start=button.dataset.hitOption
+      if(!start||!room?.hit?.offeredStarts?.includes(start))return
+      selectedOffer={id:room.hit.id,start}
+      render()
+      dialog.querySelector<HTMLButtonElement>('[data-hit-option][aria-pressed=true]')?.focus({preventScroll:true})
+    })
+    const choice=room&&chosenStart(room)
+    const incoming=choice&&room?.hit?{...room.hit,...hitOption(choice)}:room?.hit
     function suggestHit(time?:string){
-      const hit=room?.hit
+      const hit=incoming
       if (!hit || !room?.canSuggestHit) return
       editHit({date:hit.date,time:time??hit.time,clubId:hit.clubId,replaces:hit.id})
     }
@@ -1214,11 +1230,13 @@ export function openPlayerChats(
     })
     const replacing=room?.confirmedHit?.id??(room?.hit?.status==='accepted'?hitDraft?.replaces:undefined)
     const calendarReady=!busy&&!pending&&!retryVisit
-      ?bindHitCalendar?.(dialog,room?.hit,replacing,room?.canSuggestHit?suggestHit:undefined):undefined
+      ?bindHitCalendar?.(dialog,incoming,replacing,room?.canSuggestHit?suggestHit:undefined):undefined
     click('[data-chat-hit-reply]',button=>{
       const response=button.dataset.chatHitReply
       if(response==='accepted'&&calendarReady&&!calendarReady())return
-      if (room?.hit && (response==='accepted'||response==='declined')) void act({action:'hit_reply',room:room.id,id:room.hit.id,response})
+      if(!room?.hit||room.hit.id!==incoming?.id||(response!=='accepted'&&response!=='declined'))return
+      if(response==='accepted'&&room.hit.offeredStarts&&(!choice||chosenStart(room)!==choice))return
+      void act({action:'hit_reply',room:room.id,id:room.hit.id,response,...(response==='accepted'&&choice?{choice}:{})})
     })
     click('[data-chat-hit-cancel]',button=>{
       const hit=button.dataset.chatHitCancel==='confirmed'?room?.confirmedHit:room?.hit
@@ -1312,20 +1330,49 @@ export function openPlayerChats(
     hitForm?.addEventListener('input',()=>{
       if (hitDraft) hitDraft={...hitDraft,...hitFields(new FormData(hitForm))}
     })
-    form('[data-chat-hit-form]',(fields,element)=>{
-      if (!room || room.group || !hitDraft) return
+    click('[data-hit-remove]',button=>{
+      if(!hitDraft?.options)return
+      editHit({...hitDraft,options:hitDraft.options.filter((_,i)=>i!==Number(button.dataset.hitRemove))})
+    })
+    click('[data-hit-undo]',()=>{
+      if(!hitDraft?.options?.length)return
+      const last=hitOption(hitDraft.options[hitDraft.options.length-1].startsAt)
+      editHit({...hitDraft,date:last.date,time:last.time,options:hitDraft.options.slice(0,-1)})
+    })
+    function offerHit(fields:FormData,add:boolean) {
+      if (!hitForm || !room || room.group || !hitDraft) return
       const next=hitFields(fields)
+      const options=hitDraft.options??[]
+      const start=hittingPlanStart(next)?.toISOString()
       const problem=hitDraftIssue(next,hitDraft.replaces?room.hit??undefined:undefined,room.confirmedHit)
+        ||(options.some(slot=>Date.parse(slot.startsAt)<=Date.now())?'Remove the time that has passed.':'')
+        ||(options.some(slot=>slot.startsAt===start)?'You’ve already added this time. Pick another.':'')
       if(problem){
-        const warning=element.querySelector<HTMLElement>('[data-hit-issue]')
+        const warning=hitForm.querySelector<HTMLElement>('[data-hit-issue]')
         if(warning){warning.textContent=problem;warning.focus()}
         else{notice=problem;render(true)}
         return
       }
-      if(calendarReady&&!calendarReady())return
+      if(!start||calendarReady&&!calendarReady())return
+      if(add){
+        if(!room.canOfferTimes||hitDraft.replaces||options.length>=2)return
+        const warning=hitForm.querySelector<HTMLElement>('[data-hit-calendar]')?.dataset.state!=='clear'
+        editHit({clubId:next.clubId,date:'',time:'',options:[...options,{startsAt:start,warning}]})
+        return
+      }
       const request={room:room.id,id:crypto.randomUUID(),...next}
+      if(options.length&&room.canOfferTimes&&!hitDraft.replaces){
+        const offeredStarts=[...options.map(slot=>slot.startsAt),start].sort()
+        const {date,time}=hitOption(offeredStarts[offeredStarts.length-1])
+        void act({action:'hit_propose',...request,date,time,offeredStarts})
+        return
+      }
       void act(hitDraft.replaces?{action:'hit_suggest',replaces:hitDraft.replaces,...request}:{action:'hit_propose',...request})
+    }
+    click('[data-hit-add]',()=>{
+      if(hitForm)offerHit(new FormData(hitForm),true)
     })
+    form('[data-chat-hit-form]',fields=>offerHit(fields,false))
     const practiceFields = (fields:FormData) => ({
       date:String(fields.get('date')??''),time:String(fields.get('time')??''),
       court:String(fields.get('court')??''),capacity:String(fields.get('capacity')??''),

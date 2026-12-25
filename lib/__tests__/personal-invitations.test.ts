@@ -2,6 +2,7 @@ import {afterEach,beforeEach,expect,it,vi} from 'vitest'
 import {GET,POST} from '../../app/api/mobile/first-party/player-chats/route'
 import {playerChatTransport} from '../player-chats-transport'
 import {playerChatEndpoint} from '../player-chats-contract'
+import {chatHitChangesHeader} from '../chat-hit-contract'
 import {exhibitionHeader,exhibitionScore,readExhibitions} from '../chat-exhibition'
 import {exhibitionCalendar,exhibitionRematch} from '../../mobile/src/group-exhibition-card'
 
@@ -26,6 +27,35 @@ beforeEach(()=>{
  auth.mockResolvedValue({user:{id:owner}})
 })
 afterEach(()=>{vi.unstubAllEnvs()})
+
+it('offers times only with database support and shares just the offered starts and club',async()=>{
+ const room={id:inviteId,title:'Jamie',group:false,manage:false,more:false,messages:[],members:[]}
+ const read=async()=> (await GET(new Request(path+'?room='+inviteId,{headers:{[chatHitChangesHeader]:'1'}}))).json()
+ respond({code:'ok',room})
+ respond({hit:null})
+ expect((await read()).room.canOfferTimes).toBe(false)
+ const id=crypto.randomUUID()
+ const offeredStarts=['2030-01-01T22:00:00.000Z','2030-01-02T00:00:00.000Z']
+ const proposal={action:'hit_propose',room:inviteId,id,date:'2030-01-01',time:'18:00',clubId:'vetta-west',offeredStarts}
+ respond({code:'ok',room})
+ respond({hit:{...proposal,proposedBy:owner,status:'proposed',startsAt:offeredStarts[1]},canOfferTimes:true})
+ expect((await read()).room).toMatchObject({canOfferTimes:true,hit:{offeredStarts}})
+ expect((await write({...proposal,calendar:[]})).status).toBe(400)
+ respond({code:'ok'})
+ expect((await write(proposal)).status).toBe(200)
+ expect(rpc).toHaveBeenLastCalledWith('native_chat_hit_options',{
+  p_owner:owner,p_room:inviteId,p_hit:id,p_action:'hit_propose',p_club:'vetta-west',p_starts:offeredStarts,
+ })
+ const reply={action:'hit_reply',room:inviteId,id,response:'accepted',choice:offeredStarts[0]}
+ respond({code:'hit_stale'})
+ expect((await write(reply)).status).toBe(409)
+ expect(rpc).toHaveBeenLastCalledWith('native_chat_hit_options',{
+  p_owner:owner,p_room:inviteId,p_hit:id,p_action:'hit_reply',p_club:null,p_starts:[reply.choice],
+ })
+ respond({code:'ok'})
+ expect((await write({action:'hit_reply',room:inviteId,id,response:'accepted'})).status).toBe(200)
+ expect(rpc).toHaveBeenLastCalledWith('native_write_chat_hit',expect.objectContaining({p_response:'accepted'}))
+})
 
 it('binds safety reports to the signed-in player and never trusts a supplied sender',async()=>{
  const report={action:'report_block',room:inviteId,id:'10000000-0000-4000-8000-000000000003',text:'youth_safety'}

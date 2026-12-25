@@ -10,7 +10,7 @@ import {meetupAdvice} from './chat-safety-copy'
 import websiteUi from '../generated/website-ui.json'
 
 export type GroupPracticeDraft = {date:string;time:string;court:string;capacity:string;revision?:string;id?:string;startsAt?:string}
-export type ChatHitDraft = {date:string;time:string;clubId:string;replaces?:string}
+export type ChatHitDraft = {date:string;time:string;clubId:string;replaces?:string;options?:{startsAt:string;warning:boolean}[]}
 const pad = (value:number) => String(value).padStart(2,'0')
 const planHeading=(title:string,id:string,topic:'calendar'|'matchup')=>`<header class="chat-plan-heading"><span class="chat-plan-symbol" aria-hidden="true">${websiteUi.icons[topic]}</span><h3 id="${html(id)}" tabindex="-1">${html(title)}</h3></header>`
 const planFacts=(startsAt:string,when:string,court:string)=>`<dl class="chat-plan-facts"><div><dt>When</dt><dd><time datetime="${html(startsAt)}">${html(when)}</time></dd></div><div><dt>Where</dt><dd>${html(court)}</dd></div></dl>`
@@ -63,12 +63,34 @@ export function groupPracticeCard(practice:GroupPractice|null,manage:boolean,dra
   </section>`
 }
 
+function hitOptions(starts:string[],reply:boolean,choice?:string) {
+  const available=starts.filter(start=>Date.parse(start)>Date.now())
+  if(!available.length)return '<p>These times have passed.</p>'
+  return `<div class="hit-options" role="group" aria-label="Offered times">
+    <small>${reply?'Pick a time to check your calendar':'Times offered'}</small>
+    ${available.map(startsAt=>{
+      const time=`<time datetime="${html(startsAt)}">${html(chatHitWhen({startsAt}))}</time>`
+      return reply?`<button type="button" class="secondary" data-hit-option="${html(startsAt)}" aria-pressed="${startsAt===choice}">
+        ${time}<span aria-hidden="true">${startsAt===choice?'✓':''}</span></button>`:time
+    }).join('')}
+  </div>`
+}
+
 export function chatHitCard(hit: ChatHit|null, owner: string, draft: ChatHitDraft|null, saved:SavedCourts,
-  confirmedHit:ChatHit|undefined, canSuggest:boolean,native=false) {
+  confirmedHit:ChatHit|undefined, canSuggest:boolean,native=false,canOffer=false,choice?:string) {
+  const multi=native&&canOffer&&!draft?.replaces
+  const options=multi?draft?.options??[]:[]
   if (draft) return `<section class="group-practice-card${native?' chat-plan-card':''}" aria-labelledby="chat-hit-title">
     ${native?planHeading(draft.replaces?'Suggest another time':'Plan a hit','chat-hit-title','matchup'):`<h3 id="chat-hit-title" tabindex="-1">${draft.replaces?'Suggest another time':'Plan a hit'}</h3>`}
     <form data-chat-hit-form>
-      ${native?quickHitMarkup(draft.replaces && hit?.id===draft.replaces ? hit : undefined):''}
+      ${multi?'<p>Offer up to three times at one club. Your partner picks one for both calendars.</p>':''}
+      ${options.length?`<div class="hit-options" role="group" aria-label="Times to offer">
+        ${options.map((slot,i)=>`<div class="hit-option-saved">
+          <time datetime="${html(slot.startsAt)}">${html(chatHitWhen(slot))}${slot.warning?'<small>Check your calendar</small>':''}</time>
+          <button type="button" class="secondary" data-hit-remove="${i}" aria-label="Remove ${html(chatHitWhen(slot))}">Remove</button>
+        </div>`).join('')}
+      </div>`:''}
+      ${native?quickHitMarkup(draft.replaces && hit?.id===draft.replaces ? hit : undefined,options.map(slot=>slot.startsAt)):''}
       ${practiceDateTime(draft,true)}
       <label>Club<select name="clubId" required>
         <option value="">Choose a club</option>${hittingClubOptions(saved,draft.clubId)}
@@ -78,8 +100,10 @@ export function chatHitCard(hit: ChatHit|null, owner: string, draft: ChatHitDraf
       ${native?meetupAdvice:''}
       ${native?hitCalendarMarkup:''}
       ${native?'<p data-hit-issue tabindex="-1" role="alert"></p>':''}
-      <button type="submit">${draft.replaces?'Send suggestion':'Send proposal'}</button>
-      <button type="button" class="secondary" data-chat-hit-dismiss>Back</button>
+      ${multi&&options.length<2?'<button type="button" class="secondary" data-hit-add>+ Add another time</button>':''}
+      <button type="submit">${draft.replaces?'Send suggestion':options.length?`Send ${options.length+1} times`:'Send proposal'}</button>
+      ${options.length?'<button type="button" class="secondary" data-hit-undo>Cancel extra time</button>':
+        '<button type="button" class="secondary" data-chat-hit-dismiss>Back</button>'}
     </form>
   </section>`
   const start = '<button type="button" class="secondary" data-chat-hit-start>Plan a hit</button>'
@@ -91,16 +115,17 @@ export function chatHitCard(hit: ChatHit|null, owner: string, draft: ChatHitDraf
     declined:'Declined',cancelled:'Cancelled',
   }[hit.status]
   const reply = hit.status==='proposed' && !own
+  const offers=native&&hit.status==='proposed'?hit.offeredStarts:undefined
   const cancel = hit.status==='accepted' || (hit.status==='proposed' && own)
   const confirmedClub=listedHittingClub(confirmedHit?.clubId)
   return `<section class="group-practice-card${native?' chat-plan-card':''}" aria-labelledby="chat-hit-title">
     ${native?planHeading('Hitting plan','chat-hit-title','matchup'):'<h3 id="chat-hit-title" tabindex="-1">Hitting plan</h3>'}
     ${confirmedHit&&confirmedClub?native?`<div class="chat-plan-confirmed"><p class="chat-plan-status" data-plan-state="confirmed"><strong>Currently confirmed</strong></p>${planFacts(confirmedHit.startsAt,chatHitWhen(confirmedHit),confirmedClub.name)}</div>`:`<p><strong>Currently confirmed</strong><br>
       <time datetime="${html(confirmedHit.startsAt)}">${html(chatHitWhen(confirmedHit))}</time> · ${html(confirmedClub.name)}</p>`:''}
-    ${native?`<div class="chat-plan-current"><p class="chat-plan-status" data-plan-state="${hit.status}"><strong>${confirmedHit?'Proposed change · ':''}${status}</strong></p>${planFacts(hit.startsAt,chatHitWhen(hit),court.name)}</div>`:`<p><strong>${confirmedHit?'Proposed change · ':''}${status}</strong></p><p><time datetime="${html(hit.startsAt)}">${html(chatHitWhen(hit))}</time></p><p>${html(court.name)}</p>`}
-    ${native&&reply?meetupAdvice+hitCalendarMarkup:''}
+    ${native?`<div class="chat-plan-current"><p class="chat-plan-status" data-plan-state="${hit.status}"><strong>${confirmedHit?'Proposed change · ':''}${status}</strong></p>${offers?`<strong>${html(court.name)}</strong>${hitOptions(offers,reply,choice)}`:planFacts(hit.startsAt,chatHitWhen(hit),court.name)}</div>`:`<p><strong>${confirmedHit?'Proposed change · ':''}${status}</strong></p><p><time datetime="${html(hit.startsAt)}">${html(chatHitWhen(hit))}</time></p><p>${html(court.name)}</p>`}
+    ${native&&reply?meetupAdvice+(!offers||choice?hitCalendarMarkup:''):''}
     <div class="player-chat-actions">
-      ${reply?`<button type="button" data-chat-hit-reply="accepted">${confirmedHit?'Accept change':'Accept'}</button><button type="button" class="secondary" data-chat-hit-reply="declined">${confirmedHit?'Keep confirmed hit':'Decline'}</button>`:''}
+      ${reply?`<button type="button" data-chat-hit-reply="accepted" ${offers&&!choice?'disabled':''}>${confirmedHit?'Accept change':offers?'Confirm time':'Accept'}</button><button type="button" class="secondary" data-chat-hit-reply="declined">${confirmedHit?'Keep confirmed hit':'Decline'}</button>`:''}
       ${canSuggest&&(hit.status==='accepted'||hit.status==='proposed')?'<button type="button" class="secondary" data-chat-hit-suggest>Suggest another time</button>':''}
       ${hit.status==='accepted'||hit.status==='proposed'?`<button type="button" class="secondary" data-chat-hit-directions>${confirmedHit?'Directions to proposed club':'Directions'}</button>`:''}
       ${cancel?`<button type="button" class="secondary" data-chat-hit-cancel>${confirmedHit?'Withdraw suggestion':hit.status==='proposed'?'Withdraw proposal':'Cancel hit'}</button>`:''}

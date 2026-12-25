@@ -51,20 +51,23 @@ export function hitDraftIssue(next:Selection, original?:ChatHit, confirmed?:Chat
   return ''
 }
 
-export function quickHitMarkup(original?:ChatHit) {
+export function quickHitMarkup(original?:ChatHit,added:readonly string[]=[]) {
   const choices=quickHitTimes(original)
   if (!choices.length) return ''
   const caption=original?(original.status==='accepted'?'Confirmed':'Proposed')+' · '+chatHitWhen(original):'Quick picks · CT'
   return `<div class="hit-time-picks" role="group" aria-label="Quick times in Central time">
     <small>${html(caption)}</small>
-    ${choices.map(({date,time,start})=>`<button class="secondary" type="button" data-hit-date="${date}" data-hit-time="${time}"
-      aria-pressed="false" aria-label="${html(fullLabel.format(start))}">
-      <span>${html(weekday.format(start))} ${Number(date.slice(-2))}</span><strong>${html(timeLabel.format(start))}</strong>
-    </button>`).join('')}
+    ${choices.map(({date,time,start})=>{
+      const saved=added.includes(start.toISOString())
+      return `<button class="secondary" type="button" data-hit-date="${date}" data-hit-time="${time}"
+        ${saved?'disabled':''} aria-pressed="false" aria-label="${html(fullLabel.format(start))}${saved?', already added':''}">
+        <span>${html(weekday.format(start))} ${Number(date.slice(-2))}</span><strong>${saved?'✓ Added':html(timeLabel.format(start))}</strong>
+      </button>`
+    }).join('')}
   </div>`
 }
 
-export const chatHitWhen = (hit:ChatHit) => new Intl.DateTimeFormat(undefined,{
+export const chatHitWhen = (hit:Pick<ChatHit,'startsAt'>) => new Intl.DateTimeFormat(undefined,{
   ...clubTime,weekday:'short',month:'short',day:'numeric',hour:'numeric',minute:'2-digit',timeZoneName:'short',
 }).format(new Date(hit.startsAt))
 

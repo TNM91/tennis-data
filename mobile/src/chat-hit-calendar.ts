@@ -79,6 +79,7 @@ export function hitCalendarForChat(client:SupabaseClient,owner:string,active:()=
     const form=panel.closest('form')
     const button=dialog.querySelector<HTMLButtonElement>('[data-chat-hit-form] button[type="submit"],[data-chat-hit-reply="accepted"]')!
     const standard=button.textContent!
+    const add=form?.querySelector<HTMLButtonElement>('[data-hit-add]')
     const status=panel.querySelector<HTMLElement>('[aria-live]')!
     const retry=panel.querySelector<HTMLButtonElement>('[data-hit-check-again]')!
     const later=panel.querySelector<HTMLButtonElement>('[data-hit-later]')!
@@ -117,12 +118,14 @@ export function hitCalendarForChat(client:SupabaseClient,owner:string,active:()=
       readyUntil=0
       button.textContent=standard
       button.disabled=false
+      if(add){add.textContent='+ Add another time';add.disabled=false}
       if(!slot||!start||start.getTime()<=Date.now()){
         if(!form)expired()
         else{panel.hidden=true;button.classList.remove('secondary')}
         return
       }
       button.disabled=true
+      if(add)add.disabled=true
       show('Checking your TenAceIQ calendar…')
       const finish=(check:Check|null,until:number)=>{
         if(!current()||version!==revision)return
@@ -150,6 +153,10 @@ export function hitCalendarForChat(client:SupabaseClient,owner:string,active:()=
         }else if(incomplete)show(check?'Some dates couldn’t load.':'Your calendar couldn’t load.','',true)
         else show(clock.format(start)+' · No conflicts found on your TenAceIQ calendar.')
         button.textContent=conflict?(form?'Send anyway':'Accept anyway'):incomplete?(form?'Send without checking':'Accept without checking'):standard
+        if(add){
+          add.textContent=conflict?'Add this time anyway':incomplete?'Add without checking':'+ Add another time'
+          add.disabled=false
+        }
         readyUntil=until
         button.disabled=false
         if(force)status.focus()

@@ -49,7 +49,7 @@ import {personalMatchFixture} from './mobile-personal-matches'
 import {captainCourtPreview,captainCourtsFixture,captainFixtureId} from './mobile-captain-courts'
 import {shiftCalendarDay} from '../../mobile/src/calendar-data'
 import {calendarTeamMatchesHeader} from '../../lib/native-calendar-contract'
-import {chatHitChangesHeader,chatHitsHeader,parseChatHitAction,type ChatHit} from '../../lib/chat-hit-contract'
+import {chatHitChangesHeader,chatHitsHeader,hitOption,parseChatHitAction,type ChatHit} from '../../lib/chat-hit-contract'
 import {exhibitionHeader,parseExhibitionAction,type Exhibition} from '../../lib/chat-exhibition'
 import {hittingPlanStart} from '../../lib/hitting-plan'
 import type {LeagueDraftWrite,SavedLeagueDraft} from '../../lib/native-league-draft-contract'
@@ -570,7 +570,9 @@ window.fetch=async(input,init)=>{
      state.hit={...action,startsAt:hittingPlanStart(action)!.toISOString(),proposedBy:owner,status:'proposed'}
     }
     if(action?.action==='hit_reply'&&state.hit){
-     state.hit=action.response==='declined'&&state.confirmedHit?state.confirmedHit:{...state.hit,status:action.response}
+     if(action.choice&&!state.hit.offeredStarts?.includes(action.choice))return Response.json({error:'Invalid choice'},{status:409})
+     state.hit=action.response==='declined'&&state.confirmedHit?state.confirmedHit:{
+       ...state.hit,...(action.choice?hitOption(action.choice):{}),offeredStarts:undefined,status:action.response}
      state.confirmedHit=undefined
     }
     if(action?.action==='hit_cancel'&&state.hit){
@@ -692,7 +694,7 @@ window.fetch=async(input,init)=>{
    ...(state.group&&state.practices?{practice:state.practice}:{}),
    ...(state.group&&state.practices&&new Headers(init?.headers).get(exhibitionHeader)==='1'?{exhibitions:state.exhibitions}:{}),
    ...(!state.group&&state.hitEnabled&&new Headers(init?.headers).get(chatHitsHeader)==='1'?
-    new Headers(init?.headers).get(chatHitChangesHeader)==='1'?{hit:currentHit,confirmedHit,canSuggestHit:true}:
+    new Headers(init?.headers).get(chatHitChangesHeader)==='1'?{hit:currentHit,confirmedHit,canSuggestHit:true,canOfferTimes:true}:
       {hit:confirmedHit??currentHit}:{}),
   }})
   inboxActivityFixture.playerReads++

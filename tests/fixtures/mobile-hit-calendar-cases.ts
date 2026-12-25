@@ -40,6 +40,98 @@ export function registerHitCalendarCases(firstParty:(page:Page)=>Promise<void>,o
     return {chat,panel}
   }
 
+  test('hit calendar offers three private times and confirms only the selected start',async({page},info)=>{
+    const {chat,panel}=await setup(page,'draft')
+    await expect(panel).toContainText('Same start time')
+    await chat.getByRole('button',{name:'Add this time anyway'}).click()
+    await expect(chat.getByRole('group',{name:'Times to offer'})).toContainText('Check your calendar')
+    await expect(chat.locator('[data-hit-date="2026-11-18"]')).toBeDisabled()
+    await chat.getByLabel('Date',{exact:true}).fill('2026-11-18')
+    await chat.getByLabel('Start time (CT)').fill('18:00')
+    await expect(panel).toContainText('Same start time')
+    await chat.getByRole('button',{name:'Send anyway'}).click()
+    await expect(chat.locator('[data-hit-issue]')).toContainText('already added')
+    await chat.locator('[data-hit-date="2026-11-16"]').click()
+    await chat.getByRole('button',{name:'Add another time'}).click()
+    await expect(chat.locator('[data-hit-add]')).toHaveCount(0)
+    await chat.locator('[data-hit-date="2026-11-17"]').click()
+    await expect(panel).toContainText('No conflicts found')
+    await chat.getByRole('heading',{name:'Plan a hit'}).evaluate(el=>el.scrollIntoView({block:'start'}))
+    await page.screenshot({path:info.outputPath('offer-times.png'),scale:'css'})
+    await chat.getByRole('button',{name:'Send 3 times'}).click()
+    await expect(chat.getByRole('group',{name:'Offered times'}).locator('time')).toHaveCount(3)
+    await expect(chat.locator('[data-hit-option]')).toHaveCount(0)
+    const hit=()=>page.evaluate(()=>(window as unknown as Preview).playerChatFixture.hit)
+    const times=['17','18','19'].map(day=>'2026-11-'+day+'T00:00:00.000Z')
+    expect(await hit()).toMatchObject({status:'proposed',offeredStarts:times,date:'2026-11-18'})
+    expect(JSON.stringify(await hit())).not.toMatch(/warning|lesson|coach|calendar/i)
+    await chat.getByRole('button',{name:'Back to players & groups'}).click()
+    await page.evaluate(()=>{
+      const fixture=(window as unknown as Preview).playerChatFixture
+      fixture.hit!.proposedBy=fixture.player
+    })
+    await chat.getByRole('button',{name:'Plan a hit with Jamie'}).click()
+    await expect(chat.getByRole('button',{name:'Confirm time'})).toBeDisabled()
+    await expect(panel).toHaveCount(0)
+    const choices=chat.locator('[data-hit-option]')
+    await choices.last().click()
+    await expect(panel).toContainText('Same start time')
+    await choices.nth(1).click()
+    await expect(panel).toContainText('No conflicts found')
+    await expect(choices.nth(1)).toHaveAttribute('aria-pressed','true')
+    await expect(choices.last()).toHaveAttribute('aria-pressed','false')
+    expect((await hit())?.status).toBe('proposed')
+    await page.screenshot({path:info.outputPath('choose-time.png'),scale:'css'})
+    const aligned=()=>choices.first().evaluate(el=>{
+      const confirm=el.closest('.chat-plan-card')!.querySelector('[data-chat-hit-reply]')!
+      return Math.abs(el.clientWidth-confirm.clientWidth)<3
+    })
+    expect(await aligned()).toBe(true)
+    await page.setViewportSize({width:320,height:740})
+    expect(await chat.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true)
+    expect(await aligned()).toBe(true)
+    await chat.getByRole('button',{name:'Confirm time'}).click()
+    await expect(chat).toContainText('On both calendars')
+    expect(await hit()).toMatchObject({status:'accepted',date:'2026-11-17',time:'18:00',startsAt:times[1]})
+    await expect(chat.locator('.chat-plan-current time')).toHaveCount(1)
+  })
+
+  test('hit calendar omits elapsed options and guards a time that expires while open',async({page})=>{
+    const {chat,panel}=await setup(page,'reply')
+    await chat.getByRole('button',{name:'Back to players & groups'}).click()
+    await page.evaluate(()=>{
+      const {playerChatFixture:chat,calendarFixture:cal}=window as unknown as Preview
+      cal.fail=false
+      chat.hit!.offeredStarts=['2026-11-16T17:00:00Z','2026-11-16T18:01:00Z',chat.hit!.startsAt]
+    })
+    await chat.getByRole('button',{name:'Plan a hit with Jamie'}).click()
+    await expect(chat.locator('[data-hit-option]')).toHaveCount(2)
+    await chat.locator('[data-hit-option]').first().click()
+    await expect(panel).toContainText('No conflicts found')
+    await page.clock.setFixedTime(new Date('2026-11-16T18:01:10Z'))
+    await chat.getByRole('button',{name:'Confirm time'}).click()
+    await expect(panel).toContainText('has passed')
+    expect(await page.evaluate(()=>(window as unknown as Preview).playerChatFixture.hit?.status)).toBe('proposed')
+    await chat.locator('[data-hit-option]').last().click()
+    await expect(chat.locator('[data-hit-option]')).toHaveCount(1)
+    await expect(panel).toContainText('Same start time')
+  })
+
+  test('hit calendar can remove or undo extra times without sending anything',async({page})=>{
+    const {chat,panel}=await setup(page,'draft')
+    await chat.locator('[data-hit-date="2026-11-16"]').click()
+    await chat.getByRole('button',{name:'Add another time'}).click()
+    await chat.getByRole('button',{name:'Cancel extra time'}).click()
+    await expect(chat.getByLabel('Date',{exact:true})).toHaveValue('2026-11-16')
+    await expect(panel).toContainText('No conflicts found')
+    await chat.getByRole('button',{name:'Add another time'}).click()
+    await chat.locator('[data-hit-date="2026-11-17"]').click()
+    await chat.locator('[data-hit-remove]').click()
+    await expect(chat.getByRole('button',{name:'Send proposal'})).toBeEnabled()
+    await expect(chat.getByLabel('Date',{exact:true})).toHaveValue('2026-11-17')
+    expect(await page.evaluate(()=>(window as unknown as Preview).playerChatFixture.hit)).toBeNull()
+  })
+
   test('hit calendar warns privately before sending, reuses one read and clears on edit',async({page},info)=>{
     const {chat,panel}=await setup(page,'draft')
     await expect(panel).toContainText('Same start time')

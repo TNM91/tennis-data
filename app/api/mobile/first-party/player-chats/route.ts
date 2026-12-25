@@ -83,6 +83,7 @@ export async function GET(request: Request) {
           selected.hit=state.data?.hit ? readChatHit(state.data.hit) : null
           selected.confirmedHit=state.data?.confirmedHit ? readChatHit(state.data.confirmedHit) : undefined
           selected.canSuggestHit=true
+          selected.canOfferTimes=state.data?.canOfferTimes===true
         }
       }
       if (!before && selected.hit===undefined && request.headers.get(chatHitsHeader)==='1') {
@@ -155,7 +156,11 @@ export async function POST(request: Request) {
         p_starts:schedule?hittingPlanStart(schedule)!.toISOString():null,
       }
       const db = service()
-      const {data,error} = input.action==='hit_suggest'
+      const starts=input.action==='hit_propose'?input.offeredStarts:input.action==='hit_reply'&&input.choice?[input.choice]:undefined
+      const {data,error} = starts
+        ? await db.rpc('native_chat_hit_options',{p_owner:owner,p_room:input.room,p_hit:input.id,
+          p_action:input.action,p_club:schedule?.clubId??null,p_starts:starts}).retry(false)
+        : input.action==='hit_suggest'
         ? await db.rpc('native_suggest_chat_hit',{...parameters,p_replaces:input.replaces}).retry(false)
         : await db.rpc('native_write_chat_hit',{
           ...parameters,p_action:input.action,p_response:input.action==='hit_reply'?input.response:null,
