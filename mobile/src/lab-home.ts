@@ -30,7 +30,10 @@ export function labQuickActions(){
 export function labScoreboardHtml(profile:LabProfile|null,justConnected=false){
  if(firstPartyBuild)return `<section class="tab-hero lab-stat-panel lab-scoreboard" aria-labelledby="lab-ratings-title">
   <header class="lab-scoreboard-intro"><div><small class="stat-eyebrow" id="lab-ratings-title"><span class="sr-only">Your game</span><span aria-hidden="true">${new Date().toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric'})}</span></small>
-  <h1 tabindex="-1">My Lab</h1></div></header>
+  <h1 tabindex="-1">My Lab</h1>
+  <button class="secondary lab-rating-jump" type="button" aria-controls="starter-tiq-title" disabled>
+   <span data-lab-rating>Checking TiQ…</span><span aria-hidden="true">›</span>
+  </button></div></header>
  </section>`
  const name=profile?.linked_player_name
  return `<section class="tab-hero lab-stat-panel lab-scoreboard" aria-labelledby="lab-ratings-title">

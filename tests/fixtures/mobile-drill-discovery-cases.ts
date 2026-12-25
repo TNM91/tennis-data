@@ -5,7 +5,9 @@ async function openCatalog(page:Page,query=''){
  await page.getByRole('button',{name:'More',exact:true}).click()
  await page.locator('[data-app-destination="coach"]').click()
  await page.locator('[data-app-destination="training"]').click()
- return page.getByRole('dialog',{name:'Level Up training',exact:true})
+ const training=page.getByRole('dialog',{name:'Level Up training',exact:true})
+ await training.locator('.training-filters>summary').click()
+ return training
 }
 const trainingWrites=(page:Page)=>page.evaluate(()=>(window as unknown as {navigationFixture:{trainingWrites:number}}).navigationFixture.trainingWrites)
 test.describe('Drill discovery',()=>{
@@ -87,6 +89,7 @@ test.describe('Drill discovery',()=>{
   await page.getByRole('button',{name:'More',exact:true}).click()
   await page.locator('[data-app-destination="coach"]').click();await page.locator('[data-app-destination="training"]').click()
   await expect(training.getByRole('searchbox',{name:'Find a drill',exact:true})).toHaveValue('')
+  await training.locator('.training-filters>summary').click()
   await expect(training.getByRole('button',{name:'All setups',exact:true})).toHaveAttribute('aria-pressed','true')
   await expect(training.getByRole('button',{name:'Round tracking',exact:true})).toHaveAttribute('aria-pressed','false')
   expect(await trainingWrites(page)).toBe(0)

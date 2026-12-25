@@ -87,7 +87,7 @@ export function chatsInboxHtml(data:NativeTeamData){
    <span class="chats-shortcut-copy"><strong>${html(label)}</strong><small data-chats-jump-status>${description}</small></span>
   </button>`).join('')}</div>
  <section id="chats-team-inbox"${firstPartyBuild?' class="native-section-group"':''} aria-labelledby="chats-teams-title"><div class="chats-section-heading"><h2 id="chats-teams-title" tabindex="-1">Your teams</h2>
- ${!firstPartyBuild&&data.teams.length?'<button type="button" class="secondary" id="join-team">Join team</button>':''}</div>
+ ${firstPartyBuild?'<button type="button" class="secondary" id="refresh-team" aria-label="Refresh teams">Refresh</button>':data.teams.length?'<button type="button" class="secondary" id="join-team">Join team</button>':''}</div>
  ${firstPartyBuild?'':`<details class="chats-filter-drawer" data-team-chat-filters ${data.teams.length?'':'hidden'}>
   <summary>Search &amp; filter teams<span class="chats-filter-active" data-team-filter-active hidden>Active</span></summary>
   <div class="chats-inbox-tools">
@@ -107,7 +107,7 @@ export function chatsInboxHtml(data:NativeTeamData){
   <ol>${[setupSteps.team,setupSteps.invite,setupSteps.teammate].map(step=>`<li><strong>${html(step.title)}</strong><p>${html(step.detail)}</p></li>`).join('')}</ol>
   <p class="rating-context">Track these steps toward your Team Rally trophy in My Lab.</p>
  </details>`:''}
- <button type="button" class="secondary" id="refresh-team">Refresh teams</button></section><div id="chats-coach-inbox" data-coach-chats></div><section class="chat-notification-settings" data-chat-notifications aria-label="${firstPartyBuild?'Practice & coaching alerts':'Chat notifications'}"></section>`
+ ${firstPartyBuild?'':'<button type="button" class="secondary" id="refresh-team">Refresh teams</button>'}</section><div id="chats-coach-inbox" data-coach-chats></div><section class="chat-notification-settings" data-chat-notifications aria-label="${firstPartyBuild?'Practice & coaching alerts':'Chat notifications'}"></section>`
 }
 
 /** Filters and room jumps use the current authorized count snapshot; opening still reloads room access. */

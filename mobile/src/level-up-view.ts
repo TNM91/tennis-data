@@ -227,7 +227,7 @@ export function openLevelUp(client:SupabaseClient,owner:string,current:()=>boole
  let weekPracticeRep:TrainingWeekRep|null=null
  let disposed=false,version=0,historyVersion=0,phase:'match-focus'|'inbox'|'plan'|'catalog'|'modules'|'module'|'card'|'session'|'warmup'|'progress'=scorecardStart?'match-focus':typeof initial==='object'?'inbox':initial,practiceModule:LevelUpModule|null=null,selected:LevelUpCard|null=null,allowed:boolean|null=null,accessError=false,history:TrainingSession[]|null=null,historyError=false,historyComplete=false,historyBusy=false,accessBusy=false,saving=false,checking=false,confirming=false,notice='',instructionsOpen=false,sessionScroll=0,rating='',note='',context='alone',feeling='ready',payload:Readonly<TrainingSave>|null=null
  let query='',setting='',maxMinutes=Infinity,catalogLimit=catalogPageSize,catalogReturnCard=''
- let catalogFormat:TrainingFormat='',catalogTracked=false
+ let catalogFormat:TrainingFormat='',catalogTracked=false,filtersExpanded=false
  let choices=(()=>{try{return loadTrainingChoices(owner,window.localStorage)}catch{return emptyTrainingChoices()}})(),choiceStored=true,cardFromPlan=false,cardFromProgress=false
  if(initial==='catalog'&&choices.active)phase='plan'
  let weekDates:WeekDates|undefined,weekDateNotice='',weekDateBusy=false
@@ -428,8 +428,9 @@ export function openLevelUp(client:SupabaseClient,owner:string,current:()=>boole
   <h1 tabindex="-1">Training cards</h1><button type="button" class="secondary" data-close aria-label="Close Level Up">Close</button>
  </header>
  <div class="training-catalog-controls">
-  <small class="stat-eyebrow">Level Up</small>
-  <label>Find a drill<input type="search" maxlength="80" data-search value="${html(query)}" placeholder="Serve, return, footwork…"></label>
+  <label>Find a drill<input type="search" maxlength="80" data-search value="${html(query)}" placeholder="Serve, return…"></label>
+  <details class="training-filters" ${filtersExpanded?'open':''}>
+  <summary>Drill filters <span data-filter-summary></span></summary>
   <div class="training-setup-filter" role="group" aria-label="Practice setup">
    <span>Practice setup</span><div class="training-setup-options">${trainingFormats.map(format=>`<button type="button" class="secondary" data-training-format="${format.id}" aria-pressed="${format.id===catalogFormat}">${format.label}</button>`).join('')}</div>
   </div>
@@ -439,6 +440,7 @@ export function openLevelUp(client:SupabaseClient,owner:string,current:()=>boole
    <label>Practice setting<select data-setting><option value="">Any setting</option>${Object.entries(catalogSettings).map(([key,label])=>`<option value="${key}" ${key===setting?'selected':''}>${label}</option>`).join('')}</select></label>
    <label>Time available<select data-catalog-time><option value="Infinity">Any length</option>${[5,8,10,15].map(minutes=>`<option value="${minutes}" ${minutes===maxMinutes?'selected':''}>Up to ${minutes} min</option>`).join('')}</select></label>
   </div>
+  </details>
  </div>
  <details class="training-inbox-fold" data-inbox-fold="catalog-tools"><summary>More training tools</summary>
   ${trainingViews()}<button type="button" class="secondary" data-inbox>Weekly plans and coach work</button>
@@ -1429,6 +1431,9 @@ export function openLevelUp(client:SupabaseClient,owner:string,current:()=>boole
    const formatButtons=Array.from(dialog.querySelectorAll<HTMLButtonElement>('[data-training-format]'))
    const trackedButton=dialog.querySelector<HTMLButtonElement>('[data-catalog-tracked]')!
    const catalogActive=()=>active()&&phase==='catalog'&&catalogResults.isConnected&&dialog.contains(catalogResults)
+   const filters=dialog.querySelector<HTMLDetailsElement>('.training-filters')!
+   const filterSummary=filters.querySelector<HTMLElement>('[data-filter-summary]')!
+   filters.ontoggle=()=>{if(catalogActive()&&filters.isConnected)filtersExpanded=filters.open}
    const paintCatalog=()=>{
     if(!catalogActive())return
     const matches=trainingSelection(LEVEL_UP_CARDS,query,setting,maxMinutes,catalogFormat,catalogTracked)
@@ -1437,6 +1442,13 @@ export function openLevelUp(client:SupabaseClient,owner:string,current:()=>boole
     clear.hidden=!query&&!setting&&maxMinutes===Infinity&&!catalogFormat&&!catalogTracked
     for(const button of formatButtons)button.setAttribute('aria-pressed',String(button.dataset.trainingFormat===catalogFormat))
     trackedButton.setAttribute('aria-pressed',String(catalogTracked))
+    const selected=[
+     catalogFormat&&trainingFormats.find(format=>format.id===catalogFormat)?.label,
+     catalogTracked&&'Round tracking',setting&&settingSelect.selectedOptions[0]?.textContent,
+     maxMinutes!==Infinity&&timeSelect.selectedOptions[0]?.textContent,
+    ].filter(Boolean)
+    filterSummary.textContent=selected.length?selected.join(' · '):'Setup, setting & time'
+    filters.toggleAttribute('data-filtered',selected.length>0)
     catalogResults.innerHTML=catalogCardsHtml(matches,catalogLimit)
     bindCards()
     const more=catalogResults.querySelector<HTMLButtonElement>('[data-catalog-more]')

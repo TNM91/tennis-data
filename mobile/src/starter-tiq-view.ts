@@ -25,6 +25,7 @@ export function mountStarterTiq(
   openAssessments: (trigger: HTMLButtonElement, self?: StarterAnswers) => void,
   openProgress?: (trigger: HTMLButtonElement) => void,
   account?: {client: SupabaseClient; weekly?:WeeklyPlanAction; focusChanged?:()=>void; review?: (card:Scorecard,trigger:HTMLButtonElement)=>boolean; openPlan?: (trigger: HTMLElement) => void; openHistory: (trigger: HTMLElement, device: DeviceAssessment[], changed: (page: TiqHistory) => void, closed: () => void) => void
+    ratingChanged?:(score:number|undefined,editing:boolean)=>void
     assignment?:(trigger:HTMLButtonElement,id:string)=>void;message?:(trigger:HTMLButtonElement,id:string,name:string,draft:string)=>void},
 ) {
   const storage = starterStorage(owner)
@@ -188,6 +189,7 @@ export function mountStarterTiq(
     const last = previous && starterResult(previous.answers)
     const previousScore = last?.score
     const viewing = step === null
+    account?.ratingChanged?.(result?.score,!viewing)
     const skills=viewing&&result ? `<details class="lab-skill-track"><summary>My six skills</summary>
       ${result.skills.map(({skill,id,value})=>{
         const before=last?.skills.find(row=>row.id===id)?.value
@@ -199,7 +201,7 @@ export function mountStarterTiq(
       <div class="starter-tiq-heading">
         <span class="starter-tiq-icon" aria-hidden="true">${websiteUi.icons.progress}</span>
         <div>
-          <h2 id="starter-tiq-title">Your TiQ</h2>
+          <h2 id="starter-tiq-title" tabindex="-1">Your TiQ</h2>
           ${viewing && result && history ? `<p id="starter-tiq-context">Self-assessed · ${accountSource ? 'Saved to your account' : 'Private on this device'}</p>` : viewing && previousLevel ?
             `<p>Saved level · ${previousLevel.level}</p><p>Complete the updated assessment for a 1–10 rating.</p>` :
             viewing ? '<p>Rate six skills to get your TiQ and a drill picked for you. Singles and doubles are optional.</p>' : ''}

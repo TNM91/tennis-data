@@ -1,0 +1,211 @@
+/* Shared surfaces for the five native tabs and their detail views. */
+body[data-screen] {
+ --shell-edge:#80b4ef42;
+ --shell-rule:#99c6ff2e;
+ --shell-sky:#9fd9ff;
+ --shell-panel:linear-gradient(120deg,#112f55,#0a203e 68%,#091b35);
+ --shell-tile:linear-gradient(115deg,#10294a,#0a1c36);
+ --shell-radius:18px;
+}
+body[data-screen] .app-header .native-header-actions button.secondary {
+ background:linear-gradient(150deg,#173b66,#0a1f3a 78%);border-color:#77b3ef66;
+}
+body[data-screen] .app-header .native-header-actions button.secondary:active,
+body[data-screen] .app-navigation button:active {color:var(--premium-lime)}
+body[data-screen] :is(.app-hub-heading,.chats-organized-heading,.explore-spotlight,.lab-scoreboard):has(h1) {
+ border-color:#6ea5e269;box-shadow:inset 0 1px #a0caff1c,0 8px 22px #000c1c33;
+}
+body[data-screen] :is(.app-hub-heading,.chats-organized-heading,.explore-spotlight) h1 {
+ letter-spacing:-.045em;line-height:1.1;text-wrap:balance;
+}
+body[data-screen] :is(.chats-section-heading,.app-hub-group,.explore-nearby-section,.compete-teams,.lab-today,.chat-inbox-organized) h2 {
+ line-height:1.25;text-wrap:balance;
+}
+body[data-screen] :is(.app-hub-group,.app-hub-tools) .app-tool-copy>span,
+body[data-screen] .chat-organized-row .chats-team-copy>span {
+ font-size:.84rem;line-height:1.4;color:#c3d8f0;
+}
+body[data-screen] .app-hub-group>h2 {
+ font-size:.78rem;letter-spacing:.085em;text-transform:uppercase;color:var(--shell-sky);margin-block:0 10px;
+}
+body[data-screen] .app-tools-hub .app-hub-tools {
+ border-color:var(--shell-edge);background:var(--shell-tile);border-radius:var(--shell-radius);
+}
+body[data-screen] .app-hub-tools button.app-tool+.app-tool {border-top-color:var(--shell-rule)}
+body[data-screen] .app-hub-tools .app-tool-arrow {color:var(--shell-sky)}
+body[data-screen] .app-hub-tools :is(.app-tool-icon,.tool-icon) {color:#b6dfff}
+body[data-screen] .app-hub-tools .app-tool-copy strong {font-size:1rem;letter-spacing:-.015em}
+body[data-screen=coach] .app-tools-hub[data-hub=coach] .app-hub-tools {
+ border:0;box-shadow:none;background:none;
+}
+
+/* An event has a date, a destination and one response path. */
+body[data-screen=lab] .lab-today .today-heading {margin-bottom:10px}
+body[data-screen=lab] .lab-today button[data-my-week] {
+ background:none;box-shadow:none;border-color:transparent;color:var(--shell-sky);padding-inline:8px;
+}
+body[data-screen=lab] .lab-today .lab-up-next {margin-block:0 12px}
+body[data-screen=lab] .lab-today .lab-up-next:not(:has(> :not([hidden]))) {margin:0}
+body[data-screen] :is(.lab-today .lab-up-next,.compete-next-match,.coach-next-assignment) button.app-tool {
+ align-items:center;gap:14px;padding:16px;
+ border-radius:var(--shell-radius);border:1px solid #6baaf570;background:radial-gradient(ellipse at 95% 0,#205eaa55,transparent 58%),var(--shell-panel);
+ box-shadow:inset 0 1px #aad5ff1a;
+}
+body[data-screen] :is(.lab-today .lab-up-next,.compete-next-match) .app-tool-icon:has(.match-day-stamp) {
+ width:auto;min-width:44px;height:auto;
+}
+body[data-screen] .match-day-stamp {
+ min-width:44px;border-radius:12px;border-color:#77b3f267;background:#061831;font-variant-numeric:tabular-nums;
+}
+body[data-screen] .match-day-stamp small {font-size:.75rem;padding:4px;background:#2357a0}
+body[data-screen] .match-day-stamp b {font-size:1.35rem;line-height:1.35;color:white}
+body[data-screen] :is(.lab-today .lab-up-next,.compete-next-match,.coach-next-assignment) .app-tool-copy {gap:4px}
+body[data-screen] :is(.lab-today .lab-up-next,.compete-next-match,.coach-next-assignment) .app-tool-copy strong {
+ font-size:1.125rem;line-height:1.24;letter-spacing:-.025em;
+}
+body[data-screen] :is(.lab-today .lab-up-next,.compete-next-match,.coach-next-assignment) .app-tool-copy small {
+ font-size:.72rem;letter-spacing:.105em;color:var(--shell-sky);
+}
+body[data-screen] :is(.lab-today .lab-up-next,.compete-next-match) [data-next-details] {
+ display:block;font-size:.875rem;line-height:1.5;color:#f3f8ff;font-variant-numeric:tabular-nums;text-wrap:balance;
+}
+[data-next-details] .next-venue {display:block;color:#bed6f2;text-wrap:pretty}
+body[data-screen] :is(.lab-today .lab-up-next,.compete-next-match) .app-tool-copy [data-next-action][data-reply-needed] {
+ border:0;background:none;padding:3px 0 0;line-height:1.4;font-size:.875rem;
+}
+body[data-screen=lab] .lab-today .daily-focus[data-mode=training] {
+ border-color:var(--shell-edge);background:var(--shell-tile);padding:16px;gap:12px;
+}
+body[data-screen=lab] .daily-copy small {color:var(--shell-sky)}
+body[data-screen=lab] .lab-today .daily-actions button.secondary:last-child {
+ background:var(--premium-lime);color:#07182e;border-color:transparent;box-shadow:inset 0 1px #fff4;
+}
+body[data-screen=lab] .lab-today:has([data-today-replies]:not([hidden])) .daily-focus[data-mode=training] {
+ padding:8px 4px 14px;background:none;border:0;border-radius:0;border-bottom:1px solid var(--shell-rule);box-shadow:none;
+}
+body[data-screen=lab] .lab-today:has([data-today-replies]:not([hidden])) .daily-actions button.secondary:last-child {
+ background:#112a48;border:1px solid #7ab8fa59;color:#d8edff;box-shadow:none;
+}
+body[data-screen=lab] .lab-starter-tiq[data-lab-summary] .starter-tiq-level {font-variant-numeric:tabular-nums}
+body[data-screen=lab] .lab-starter-tiq[data-lab-summary] .starter-tiq-heading {align-items:center}
+body[data-screen=lab] .lab-starter-tiq[data-lab-summary] {border-color:var(--shell-edge)}
+body[data-screen=lab] :is(#starter-tiq-title,#personal-matches-title,#lab-today-title):focus-visible {
+ border-radius:8px;outline:2px solid var(--shell-sky);outline-offset:3px;
+}
+
+/* Keep Inbox space for conversations even at larger text sizes. */
+body[data-screen=teams] #chats-team-inbox .chats-section-heading {display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+body[data-screen=teams] #chats-team-inbox .chats-section-heading #refresh-team {margin:0;width:auto;min-height:44px;padding:8px 10px}
+body[data-screen=teams] #chats-team-inbox details.chat-team-setup {
+ margin:4px 0 0;border:0;padding:0;background:none;box-shadow:none;
+}
+body[data-screen=teams] #chats-team-inbox details.chat-team-setup>summary {
+ padding:12px 4px;font-size:.875rem;font-weight:600;color:var(--shell-sky);line-height:1.45;
+}
+body[data-screen=teams] .chat-organized-row .chats-team-copy strong {letter-spacing:-.015em}
+body[data-screen=teams] .chat-organized-row .chats-team-avatar {
+ background:linear-gradient(145deg,#2459a3,#112f62);
+}
+@container chat-inbox-row (width < 20rem) {
+ body[data-screen=teams]:not(.native-chat-conversation) .chat-organized-row>button.chats-team-card.secondary {
+  display:grid;grid-template-columns:44px minmax(0,1fr);align-items:center;gap:0 12px;padding:10px 4px 10px 10px;
+ }
+ .chat-organized-row .chats-team-card .chats-team-avatar {grid-area:1 / 1}
+ .chat-organized-row .chats-team-card .chats-team-copy {grid-area:1 / 2;text-align:start}
+ .chat-organized-row .chats-team-card .chat-unread-badge {
+  grid-area:1 / 1;align-self:center;justify-self:center;position:relative;top:19px;z-index:1;
+  font-size:.7rem;line-height:1.15;box-shadow:0 0 0 2px #0d2443;
+ }
+ .chat-organized-row .chats-team-card>span[aria-hidden=true]:last-child {display:none}
+}
+
+/* Discovery, team actions and on-court tools */
+body[data-screen=explore] .explore-nearby-section .explore-nearby-message {
+ border:0;background:none;box-shadow:none;padding:0;font-size:.875rem;line-height:1.45;color:#c2d6f2;
+}
+body[data-screen=explore] .explore-nearby-section .explore-other-events button.secondary,
+body[data-screen=explore] .explore-nearby-section .explore-find-courts {
+ background:var(--shell-panel);border-color:var(--shell-edge);
+}
+body[data-screen=compete] .compete-teams article.compete-team-card {
+ background:var(--shell-tile);border:1px solid var(--shell-edge);border-radius:var(--shell-radius);padding:14px 16px;
+}
+body[data-screen=compete] .compete-teams .compete-team-card:has([data-team-action=chat]:only-child) {
+ display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 10px;align-items:center;
+}
+.compete-team-card:has([data-team-action=chat]:only-child) .compete-team-actions {
+ grid-area:1 / 2 / 3 / 3;display:block;margin:0;
+}
+.compete-team-card .compete-team-actions button.secondary[data-team-action=chat]:only-child {
+ margin:0;padding:8px 12px;max-width:8rem;min-height:44px;background:#133760;border-color:#80bdff61;color:#e7f5ff;
+}
+body .training-dialog .training-catalog-controls {
+ padding:0 0 12px;border:0;border-bottom:1px solid var(--shell-rule);border-radius:0;box-shadow:none;background:none;
+}
+body .training-dialog .training-catalog-controls details.training-filters {
+ margin:0;border:0;background:none;box-shadow:none;border-radius:0;padding:0;
+}
+body .training-dialog .training-filters>summary {
+ font-size:.94rem;font-weight:700;padding:12px 0;line-height:1.4;min-height:46px;color:#ebf6ff;overflow-wrap:anywhere;
+}
+.training-filters [data-filter-summary] {
+ margin-inline-start:10px;font-size:.8125rem;line-height:1.5;color:var(--shell-sky);font-weight:500;
+}
+.training-filters[data-filtered] [data-filter-summary] {color:var(--premium-lime)}
+.training-filters[open] [data-filter-summary] {display:none}
+.training-filters[open] :is(.training-setup-filter,.training-tracked-filter,#training-tracked-help) {margin-bottom:10px}
+body .training-dialog .training-catalog-controls:not(:has(details[open])) {padding-bottom:0;border-bottom:0}
+@media(max-width:360px) {
+ .training-filters:not([open]) [data-filter-summary] {display:block;margin-inline:18px 0}
+}
+body .training-dialog .training-catalog-controls button.secondary[aria-pressed=true] {
+ background:#1a416c;border-color:#8dd9ff;color:white;box-shadow:inset 0 -3px var(--premium-lime);
+}
+body .training-dialog .training-catalog-controls #training-tracked-help {font-size:.8125rem;color:#c2d8f4}
+body :is(.competitions-dialog,.training-dialog,.native-calendar-screen) :is(.competition-directory,.training-catalog-card,.competition-card,.cal-hero) {
+ border-color:var(--shell-edge);
+}
+body .competitions-dialog .competition-directory :is(label,input,button[type=submit]) {font-size:.9375rem}
+body :is(.competitions-dialog,.training-dialog) :is(.competition-directory,.training-catalog-controls) :is(input,select) {
+ min-height:46px;font-size:max(16px,1rem);max-width:100%;box-sizing:border-box;min-width:0;
+}
+body :is(.app-tools-empty,.cal-empty,.captain-invite-empty,.competition-empty,.player-chat-hub-empty,.training-history-empty,.updates-empty,.training-catalog-empty):not([hidden]) {
+ border:1px solid var(--shell-edge);border-radius:var(--shell-radius);background:var(--shell-tile);padding:16px;
+}
+@media(max-width:360px) {
+ body[data-screen=compete] .compete-teams .compete-team-card:has([data-team-action=chat]:only-child) {display:block}
+ .compete-team-card:has([data-team-action=chat]:only-child) .compete-team-actions {margin-top:8px}
+ .compete-team-card .compete-team-actions button.secondary[data-team-action=chat]:only-child {max-width:none}
+ body[data-screen] :is(.lab-today .lab-up-next,.compete-next-match) button.app-tool {gap:10px;padding:12px}
+}
+
+/* Captain tools and account sheets */
+.captain-practice-dialog .captain-practice-header [data-practice-season] {
+ grid-column:1 / -1;min-height:44px;width:100%;margin:0;padding:8px 12px;
+}
+.captain-practice-dialog .captain-practice-header [data-practice-season]+[data-create] {margin-top:0}
+.account-settings-dialog .account-access-panel[data-account-section=notifications] [data-coach-alerts] {
+ margin:18px 0 0;padding:18px 0 0;background:none;border:0;border-top:1px solid var(--shell-rule);border-radius:0;box-shadow:none;
+}
+.account-settings-dialog [data-coach-alerts] h3 {margin:0 0 10px;font-size:1.0625rem}
+.account-settings-dialog .account-section-links button.secondary {font-size:.875rem;line-height:1.3}
+.account-settings-dialog :is(.account-access-panel,.account-controls) {background:var(--shell-tile);border-color:var(--shell-edge)}
+body :is(.player-chat-hub-sheet,.chat-room-options-panel) :is(button,summary) {min-block-size:44px}
+
+/* Interaction feedback without moving navigation or obscuring the keyboard focus ring. */
+body[data-screen] :is(button,a[href],input,select,textarea,summary,[tabindex="0"]):focus-visible {
+ outline:2px solid #a2e5ff;outline-offset:-3px;
+}
+body[data-screen] :is(button,summary,a[href]) {touch-action:manipulation}
+@media(prefers-reduced-motion:no-preference) {
+ body[data-screen] :is(.app-header,.app-hub-tools,.chats-compose-actions,.app-navigation,.lab-up-next,.compete-next-match) button {
+  transition:background-color .15s ease,border-color .15s ease,transform .15s ease;
+ }
+ body[data-screen] :is(.app-header,.app-hub-tools,.chats-compose-actions,.lab-up-next,.compete-next-match) button:enabled:active {transform:scale(.985)}
+ .lab-rating-jump:disabled [data-lab-rating],.lab-today:has([data-calendar-state=loading]) [data-today-state] {
+  animation:premium-loading 1.4s ease-in-out alternate infinite;
+ }
+}
+@media(prefers-reduced-transparency:reduce) {
+ body[data-screen] :is(.lab-up-next,.compete-next-match,.app-hub-tools) button.app-tool {background-color:#102747}
+}

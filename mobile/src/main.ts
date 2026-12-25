@@ -1081,7 +1081,7 @@ async function lab(entry?:'coach'|'trophies'|PlayerLink|{scorecard:CalendarScore
         <span data-today-state role="status">Checking your calendar…</span></div>
         <button type="button" class="secondary" data-today-replies hidden></button>
         <button type="button" class="secondary" data-my-week>My week</button></div>
-        <details hidden><summary></summary><div></div></details>`
+        <details class="today-agenda" hidden><summary></summary><div></div></details>`
       const recap=today.querySelector<HTMLButtonElement>('[data-my-week]')!
       recap.onclick=()=>{
         if(!active()||connection?.isSaving()||document.querySelector('dialog[open]'))return
@@ -1102,6 +1102,7 @@ async function lab(entry?:'coach'|'trophies'|PlayerLink|{scorecard:CalendarScore
         training=openLevelUp(client,current.user.id,active,'planner')
       },{client,compose:coachDraft,assignment:coachAssignment})
       calendar.before(today)
+      today.querySelector('.today-heading')!.after(calendar)
       let generation=0
       const owner=current.user.id
       refreshLabTraining=()=>{
@@ -1127,7 +1128,8 @@ async function lab(entry?:'coach'|'trophies'|PlayerLink|{scorecard:CalendarScore
       challenge.hidden=true
       challenge.className='lab-coach-challenge'
       challenge.setAttribute('aria-label','Coach challenge')
-      calendar.after(challenge)
+      const labAgenda=today??calendar
+      labAgenda.after(challenge)
       const owner=current.user.id
       coachNextAssignment.mountChallenge(challenge,owner,active,(button,assignmentId,challengeRevision)=>{
         if(!active()||connection?.isSaving()||document.querySelector('dialog[open]'))return
@@ -1200,7 +1202,8 @@ async function lab(entry?:'coach'|'trophies'|PlayerLink|{scorecard:CalendarScore
   if (!error&&(firstPartyBuild||playerId)) {
     const shortcuts=document.createElement('div');shortcuts.innerHTML=homeShortcutsHtml()
     if(firstPartyBuild){
-      calendar.after(shortcuts)
+      const labAgenda=calendar.closest<HTMLElement>('.lab-today')??calendar
+      labAgenda.after(shortcuts)
       const scoreReviewShortcut = !entry ? document.createElement('div') : undefined
       if (scoreReviewShortcut) {
         scoreReviewShortcut.className = 'lab-up-next lab-score-review-shortcut'
@@ -1213,6 +1216,13 @@ async function lab(entry?:'coach'|'trophies'|PlayerLink|{scorecard:CalendarScore
       const active = () => version===revision&&current.user.id===session?.user.id
       const starterTiq = document.createElement('div')
       shortcuts.before(starterTiq)
+      const ratingJump=app.querySelector<HTMLButtonElement>('.lab-rating-jump')
+      if(ratingJump)ratingJump.onclick=()=>{
+        if(!active()||document.querySelector('dialog[open]'))return
+        const title=starterTiq.querySelector<HTMLElement>('#starter-tiq-title')
+        title?.focus({preventScroll:true})
+        title?.closest('section')?.scrollIntoView({block:'start'})
+      }
       const practiceFocus=document.createElement('div');starterTiq.after(practiceFocus)
       const openPlan=(trigger:HTMLElement,planId?:string,practice?:TrainingSession|null,week?:DevelopmentWeek,season?:{skill?:import('../../lib/tiq-assessment-skills').TiqSkillId}):void=>{
         if(!active()||document.querySelector('dialog[open]'))return
@@ -1244,6 +1254,19 @@ async function lab(entry?:'coach'|'trophies'|PlayerLink|{scorecard:CalendarScore
           if(active())starterTiq.querySelector<HTMLButtonElement>('[data-starter-edit]')?.click()
         })
       },{client,openPlan,focusChanged:dailyFocus?.refreshGamePlan,weekly:{existing:practicePlan.hasPlan,open:(trigger,week)=>openPlan(trigger,undefined,null,week)},
+        ratingChanged:(score,editing)=>{
+          if(!ratingJump||!active())return
+          const label=editing?'Resume assessment':score===undefined?'Find my TiQ':'TiQ'
+          const value=ratingJump.querySelector<HTMLElement>('[data-lab-rating]')!
+          value.textContent=label
+          if(!editing&&score!==undefined){
+            const number=document.createElement('b')
+            number.textContent=String(score)
+            value.append(number,' / 10')
+            ratingJump.setAttribute('aria-label',`TiQ ${score} out of 10, self-assessed. View your rating`)
+          }else ratingJump.removeAttribute('aria-label')
+          ratingJump.disabled=false
+        },
         message:coachDraft,assignment:coachAssignment,
         review:(card,trigger)=>personalMatchLog?.review(card,trigger)??false,openHistory:(trigger,device,changed,closed)=>{
         coachWorkspace=openTiqAccountHistory(client,current.user.id,active,trigger,{device,changed,closed})
@@ -1313,7 +1336,7 @@ async function lab(entry?:'coach'|'trophies'|PlayerLink|{scorecard:CalendarScore
         target.focus({preventScroll:true})
         target.closest('section,details')?.scrollIntoView({block:'start'})
       })
-      if(entry==='coach')focusLabCoachShortcut(shortcuts,calendar,starterTiq)
+      if(entry==='coach')focusLabCoachShortcut(shortcuts,labAgenda,starterTiq)
       return
     }
     const active = () => version===revision && current.user.id===session?.user.id

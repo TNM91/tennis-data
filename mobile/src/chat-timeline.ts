@@ -41,7 +41,9 @@ export function applyChatTimeline(list:HTMLElement,messages:TeamMessage[],runSta
   }
   if(row.startsDay){
    let divider=dividers.get(row.id)
-   if(!divider){divider=document.createElement('li');divider.className='chat-date-divider';divider.dataset.chatDateFor=row.id;divider.setAttribute('role','presentation')}
+   // Each message already announces its full date and time. Keep decorative
+   // separators out of the message count and retain valid ordered-list items.
+   if(!divider){divider=document.createElement('li');divider.className='chat-date-divider';divider.dataset.chatDateFor=row.id;divider.setAttribute('aria-hidden','true')}
    divider.textContent=row.dayLabel
    if(item.previousElementSibling!==divider)item.before(divider)
    dividers.delete(row.id)

@@ -7,7 +7,10 @@ async function openPractice(page:Page,query=''){
   window.fetch=async(input,init)=>{const url=new URL(typeof input==='string'?input:input instanceof URL?input.href:input.url,location.href);if(url.pathname==='/api/player/level-up-sessions'&&init?.method==='POST')writes.push(String(init.body));return original(input,init)}
  })
  await page.getByRole('button',{name:'More',exact:true}).click();await page.locator('[data-app-destination="coach"]').click();await page.locator('[data-app-destination="training"]').click()
- const training=page.getByRole('dialog',{name:'Level Up training',exact:true});await training.getByRole('searchbox',{name:'Find a drill',exact:true}).fill('Return +1 Conditioning');return training
+ const training=page.getByRole('dialog',{name:'Level Up training',exact:true})
+ await training.getByRole('searchbox',{name:'Find a drill',exact:true}).fill('Return +1 Conditioning')
+ await training.locator('.training-filters>summary').click()
+ return training
 }
 const writes=(page:Page)=>page.evaluate(()=>(window as unknown as {partnerContextWrites:string[]}).partnerContextWrites)
 test.describe('Partner conditioning context',()=>{

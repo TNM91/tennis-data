@@ -1,4 +1,5 @@
 import '../fixtures/mobile-coach-unread-cases'
+import {registerNativeVisualReview} from '../fixtures/mobile-visual-review'
 import {registerSchoolWorkspaceCases} from '../fixtures/mobile-school-workspace-cases'
 import {evaluatePerformance} from '../../lib/tiq-performance'
 import {tiqAccountServer,tiqAnswers,tiqPlayer,type TiqFixtureRequest} from '../fixtures/tiq-account-server'
@@ -91,6 +92,7 @@ async function useFirstPartyNavigation(page:Page) {
  await page.route(origin+'/app.js',route=>route.fulfill({contentType:'text/javascript',body:previewScript}))
 }
 registerInvitationRecoveryCases(useFirstPartyNavigation)
+if(process.env.TIQ_VISUAL_REVIEW==='1')registerNativeVisualReview(useFirstPartyNavigation,origin)
 registerHitCalendarCases(useFirstPartyNavigation,origin)
 registerSchoolWorkspaceCases(useFirstPartyNavigation,origin)
 registerNotificationStatusCases(useFirstPartyNavigation)
@@ -15122,7 +15124,8 @@ test('My Lab Up Next opens the next date directly and reuses a recent week acros
  const shortcut=page.locator('.lab-up-next button')
  await expect(page.locator('.lab-scoreboard + .lab-up-next')).toContainText('Up next')
  await expect(shortcut).toContainText('Lesson: Jordan Lee')
- await expect(shortcut).toContainText('Today · 8:30 AM · Court 2')
+ await expect(shortcut.locator('[data-next-details]')).toContainText('Today · 8:30 AM')
+ await expect(shortcut.locator('.next-venue')).toHaveText('Court 2')
  expect(await calendarRequestCount(page)).toBe(1)
  await page.getByRole('button',{name:'Explore',exact:true}).click()
  await page.getByRole('button',{name:'My Lab',exact:true}).click()
@@ -15590,7 +15593,8 @@ test('Compete opens the next match, updates availability and hides a withdrawn m
  await page.getByRole('button',{name:'Compete',exact:true}).click()
  const nextMatch=page.locator('[data-compete-next-match] button')
  await expect(nextMatch.locator('[data-next-title]')).toHaveText('vs Riverside Rally')
- await expect(nextMatch).toContainText('Today · 7:30 PM · Northside Tennis Center')
+ await expect(nextMatch.locator('[data-next-details]')).toContainText('Today · 7:30 PM')
+ await expect(nextMatch.locator('.next-venue')).toHaveText('Northside Tennis Center · Court 3')
  await expect(nextMatch).toContainText('No reply yet')
  expect(await calendarRequestCount(page)).toBe(1)
  await bounded(page)
@@ -15698,7 +15702,8 @@ test('Compete keeps the exact match open when it moves within the same week',asy
  await page.goto(origin+'/?large=1')
  await page.getByRole('button',{name:'Compete',exact:true}).click()
  const nextMatch=page.locator('[data-compete-next-match] button')
- await expect(nextMatch).toContainText('Today · 7:30 PM · Northside Tennis Center')
+ await expect(nextMatch.locator('[data-next-details]')).toContainText('Today · 7:30 PM')
+ await expect(nextMatch.locator('.next-venue')).toHaveText('Northside Tennis Center · Court 3')
  const updated={date:'2026-11-06',time:'18:15',location:'Riverside Tennis Center · Court 4'}
  const previousReply='2026-11-02T10:00:00.123456+00:00'
  await page.evaluate(({updated,previousReply})=>{
@@ -15729,7 +15734,8 @@ test('Compete keeps the exact match open when it moves within the same week',asy
  expect(writes[0]).toMatchObject({eventId:'league:city-league:match-one',snapshot:updated,expectedResponseUpdatedAt:previousReply})
  await calendar.getByRole('button',{name:'Close',exact:true}).click()
  await expect(nextMatch).toBeFocused()
- await expect(nextMatch).toContainText('Fri, Nov 6 · 6:15 PM · Riverside Tennis Center')
+ await expect(nextMatch.locator('[data-next-details]')).toContainText('Fri, Nov 6 · 6:15 PM')
+ await expect(nextMatch.locator('.next-venue')).toHaveText('Riverside Tennis Center · Court 4')
 })
 test('Compete follows a match into another week and opens that week in Calendar',async({page})=>{
  await page.clock.setFixedTime(new Date(2026,10,8,8))
@@ -15737,7 +15743,8 @@ test('Compete follows a match into another week and opens that week in Calendar'
  await page.goto(origin+'/?large=1')
  await page.getByRole('button',{name:'Compete',exact:true}).click()
  const nextMatch=page.locator('[data-compete-next-match] button')
- await expect(nextMatch).toContainText('Today · 7:30 PM · Northside Tennis Center')
+ await expect(nextMatch.locator('[data-next-details]')).toContainText('Today · 7:30 PM')
+ await expect(nextMatch.locator('.next-venue')).toHaveText('Northside Tennis Center · Court 3')
  const moved={date:'2026-11-10',time:'18:15',location:'Riverside Tennis Center · Court 4'}
  await page.evaluate(moved=>{
   const fixture=(window as unknown as CalendarPreviewWindow).calendarFixture
@@ -16269,6 +16276,7 @@ test('Training cards combine search, setting and time, then restore the previewe
  await expect(cards).toHaveCount(48)
  await expect(cards.nth(24)).toBeFocused()
  await search.fill('Jump Rope Intervals')
+ await training.locator('.training-filters>summary').click()
  await setting.selectOption('garage')
  await time.selectOption('5')
  await expect(count).toHaveText('0 drills')
@@ -20396,6 +20404,8 @@ for(const width of [320,390,430])test('My Lab shortcut clearance and match date 
   expect((await card.boundingBox())!.y).toBeLessThan(100)
   await page.screenshot({path:info.outputPath(name+'.png')})
  }
+ await page.locator('.lab-rating-jump').click()
+ await checkTop('.lab-starter-tiq','rating')
  await fast.getByRole('button',{name:'Matches'}).click()
  await checkTop('section[aria-labelledby="personal-matches-title"]','matches-first')
  await fast.getByRole('button',{name:'Drills'}).click()
@@ -20455,6 +20465,13 @@ for(const width of [320,430])test('first-party main tab layout at '+width+'px',a
  await expect(page.locator('.starter-tiq-score')).toBeVisible()
  await expect(welcome).toBeHidden()
  await inspect('rated')
+ const rating=page.locator('.lab-rating-jump')
+ await expect(rating).toHaveAccessibleName(/TiQ 7 out of 10, self-assessed/)
+ await rating.click()
+ const heading=page.getByRole('heading',{name:'Your TiQ',exact:true})
+ await expect(heading).toBeFocused()
+ await expect(heading).toBeInViewport()
+ expect((await heading.boundingBox())!.y).toBeGreaterThan(0)
  const skills=page.locator('.lab-skill-track')
  await skills.locator('summary').click()
  await expect(skills.locator('meter')).toHaveCount(6)
@@ -20498,6 +20515,11 @@ test('My Lab daily agenda opens the pending reply and weekly recap directly',asy
  const daily=page.getByRole('region',{name:'Your tennis today'})
  const reply=daily.getByRole('button',{name:/1 reply due.*Return/})
  await expect(reply).toBeVisible()
+ const event=daily.locator('[data-calendar-state=event]')
+ await expect(event.locator('.match-day-stamp b')).toHaveText('18')
+ await expect(event).toBeInViewport({ratio:1})
+ await expect(daily.locator('.daily-focus')).toBeVisible()
+ expect((await event.boundingBox())!.y).toBeLessThan((await daily.locator('.daily-focus').boundingBox())!.y)
  await page.screenshot({path:info.outputPath('today-390.png')})
  await reply.click()
  const calendar=page.locator('.native-calendar-screen')

@@ -49,7 +49,7 @@ export function courtCalendarHtml(calendar:CourtCalendar,now=new Date()){
  const card=next?'<div class="website-ui website-lab">'+websiteUi.nextCourt.replace(/TIQ_EVENT_[A-Z]+/g,key=>html(values[key]||''))+'</div>':''
  return card+(calendar.competitionUnavailable?'<p role="alert">Competition dates are unavailable. These personal dates may not include your next match. Refresh to try again.</p>':'')+'<details id="lab-calendar-dates"><summary>Saved calendar dates</summary><p>Account calendar entries and league or tournament dates. Team-room practices and dates saved only in a browser are not included. Availability replies and calendar edits are available on the website.</p>'+(upcoming.length?upcoming.slice(0,100).map(e=>'<article><h3>'+html(e.title)+'</h3><p>'+html(dateLabel(e))+'</p><p>'+html([e.kind,e.location,e.detail,e.readiness].filter(Boolean).join(' · '))+'</p>'+(e.recurrence?'<p>Repeats '+html(e.recurrence.replace('FREQ=','').toLowerCase())+' from the saved date. Future occurrences are not expanded here.</p>':'')+'</article>').join('')+(upcoming.length>100?'<p>Showing the next 100 saved entries.</p>':''):'<p>No upcoming saved dates in the calendars loaded.</p>')+'</details>'
 }
-export function highlightDateDetails(event:CalendarOccurrence,now:Date){
+function highlightDateParts(event:CalendarOccurrence,now:Date){
  const today=event.timeZone?todayDateKey(now,event.timeZone):localCalendarDate(now)
  const days=(Date.parse(event.date)-Date.parse(today))/86400000
  const label=new Date(event.date+'T12:00:00').toLocaleDateString(undefined,{weekday:'short',month:'short',day:'numeric'})
@@ -57,7 +57,12 @@ export function highlightDateDetails(event:CalendarOccurrence,now:Date){
  const time=formatCaptainPracticeTimeRange(event.time.slice(0,5),event.endTime)
  const start=event.timeZone&&time&&!event.hittingPlan?eventCalendarStart(event.date,event.time.slice(0,5),event.timeZone):null
  const zone=event.hittingPlan?'CT':start?new Intl.DateTimeFormat('en-US',{timeZone:event.timeZone,timeZoneName:'short'}).formatToParts(start).find(part=>part.type==='timeZoneName')?.value:''
- return [date,time&&zone?time+' '+zone:time,hittingPlanCourt(event)?.destination??event.location].filter(Boolean).join(' · ')
+ const when=[date,time&&zone?time+' '+zone:time].filter(Boolean).join(' · ')
+ return {when,where:hittingPlanCourt(event)?.destination??event.location}
+}
+export function highlightDateDetails(event:CalendarOccurrence,now:Date){
+ const {when,where}=highlightDateParts(event,now)
+ return [when,where].filter(Boolean).join(' · ')
 }
 type OpenCalendarHighlight=(button:HTMLButtonElement,event:CalendarOccurrence|undefined,onClose:(changed:boolean)=>void)=>void
 type CalendarHighlightShortcuts={
@@ -92,7 +97,7 @@ export function createCalendarHighlights(client:SupabaseClient,currentOwner:()=>
   const {replies,tournament,practice,scorecard}=shortcuts??{}
   const matchOnly=kind==='match'
   host.innerHTML=`<button type="button" class="secondary app-tool" data-calendar-state="loading">
-   <span class="app-tool-icon" aria-hidden="true">${matchOnly?'<span class="match-day-stamp"><small></small><b></b></span>':websiteUi.icons.calendar}</span>
+   <span class="app-tool-icon" aria-hidden="true">${matchOnly||shortcuts?.today?'<span class="match-day-stamp"><small></small><b></b></span>':websiteUi.icons.calendar}</span>
    <span class="app-tool-copy">
     <small data-next-kicker>${matchOnly?'Your next match':'Your calendar'}</small>
     <strong data-next-title>Open Calendar</strong>
@@ -226,9 +231,20 @@ export function createCalendarHighlights(client:SupabaseClient,currentOwner:()=>
     const next=pending[0]
     const state=today.querySelector<HTMLElement>('[data-today-state]')!
     const replies=today.querySelector<HTMLButtonElement>('[data-today-replies]')!
-    const list=today.querySelector<HTMLDetailsElement>('details')!
+    const list=today.querySelector<HTMLDetailsElement>('.today-agenda')!
     const summary=list.querySelector('summary')!
     const focused=today.contains(document.activeElement)
+    // Keep the next court and the answer it needs ahead of optional training.
+    // On an open day a distant event can wait until after today's drill.
+    const focus=today.querySelector<HTMLElement>('.daily-focus')
+    const lead=Boolean(next||day.length)
+    if(focus&&host.parentElement===today&&lead!==(focus.previousElementSibling===list)){
+     if(focus.contains(document.activeElement)){
+      if(lead)focus.before(host,list)
+      else focus.after(host,list)
+     }else if(lead)list.after(focus)
+     else host.before(focus)
+    }
     state.textContent=incomplete?'Some dates unavailable':day.length?day.length+(day.length===1?' event today':' events today'):'No more events today'
     if(!remaining.length&&!incomplete)state.textContent='Open day · Time for a drill'
     replies.hidden=!next
@@ -326,7 +342,14 @@ export function createCalendarHighlights(client:SupabaseClient,currentOwner:()=>
    if(teamPractice)action.textContent=(needsReply?'RSVP':'View practice')+' · '+event.readiness
    else if(matchOnly||event.source==='competition'&&calendar?.competitions.some(item=>item.id===event?.id&&item.eventType==='match'))action.textContent=(needsReply?'Review match':'View match')+' · '+event.readiness
    else action.textContent=scheduledPractice?'Open practice drill':event.hittingPlan?'View plan · '+event.readiness:event.source==='team'?'View match':'View event'
-   details.textContent=[match?.opponent?match.competitionName:'',highlightDateDetails(event,now)].filter(Boolean).join(' · ')
+   const {when,where}=highlightDateParts(event,now)
+   details.textContent=[match?.opponent?match.competitionName:'',when].filter(Boolean).join(' · ')
+   if(where){
+    const venue=document.createElement('span')
+    venue.className='next-venue'
+    venue.textContent=where
+    details.append(' ',venue)
+   }
   }
   const refresh=()=>{
    const read=readWeek(owner)

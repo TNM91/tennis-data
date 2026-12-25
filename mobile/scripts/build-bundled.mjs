@@ -74,6 +74,9 @@ await copyFile(new URL('src/website-parity.css', root), new URL('website-parity.
 await copyFile(new URL('src/app-atmosphere.css', root), new URL('app-atmosphere.css', output))
 await writeFile(new URL('premium-surfaces.css',output),(await readFile(new URL('src/premium-surfaces.css',root),'utf8')).replace(/\r\n/g,'\n')+(android?'\n'+(await readFile(new URL('src/google-memberships.css',root),'utf8')).replace(/\r\n/g,'\n'):''))
 if(schoolsDemo)await writeFile(new URL('premium-surfaces.css',output),await readFile(new URL('src/school-workspace.css',root),'utf8'),{flag:'a'})
+// Keep the shared navigation and interaction styles in the offline bundle.
+const shellCss=await readFile(new URL('src/native-shell.css',root),'utf8')
+await writeFile(new URL('premium-surfaces.css',output),'\n'+shellCss.replace(/\r\n/g,'\n'),{flag:'a'})
 // The roster reader uses a shadow root, so include the same lineup styles in both sheets.
 const lineupCss='\n'+(await readFile(new URL('src/season-lineup.css',root),'utf8')).replace(/\r\n/g,'\n')
 for(const file of ['team-reader.css','premium-surfaces.css'])await writeFile(new URL(file,output),lineupCss,{flag:'a'})
