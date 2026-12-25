@@ -27,6 +27,9 @@ import {chatInviteArtwork,chatSheetButtonIcon,chatSheetHeader,chatSheetIdentity}
 import {reportAdvice,reportReasons} from './chat-safety-copy'
 import {nativeActionIcon} from './native-action-icons'
 import {activeInvitesMarkup,bindInviteNames,openPersonalInvite,phoneInvitationButton} from './personal-invitations'
+import {connectionAlerts,connectionHistory,playerSummary,playerTools} from './player-connection-cards'
+import {loadTiqAccount} from './tiq-account-data'
+import {starterResult} from './starter-tiq'
 import {personalInviteNames} from './personal-invite-names'
 import {getNativeAuthStorage} from '../../lib/native-auth-storage'
 import {canPickPlayers} from './team-contacts'
@@ -52,6 +55,7 @@ export function playerChatsForAccount(client: SupabaseClient,owner: string,activ
     const path = playerChatApiUrl(query), method = action ? 'POST' : 'GET'
     const headers = {Authorization:'Bearer '+data.session.access_token,'Cache-Control':'no-store',
       ...(browser?{}:chatIconHeaders),
+      ...(firstPartyBuild&&!browser&&!query&&!action?{'X-TiQ-Connections':'1'}:{}),
       ...(firstPartyBuild&&!browser&&query?.has('room')?{[chatHitsHeader]:'1',[chatHitChangesHeader]:'1',[exhibitionHeader]:'1'}:{}),
       ...(action?{'Content-Type':'application/json'}:{})}
     const response = browser
@@ -82,7 +86,8 @@ export function openPlayerChats(
   let inbox: PlayerChatInbox | null = null,room: PlayerChatRoom | null = null
   let invitation: { group: boolean; title: string } | null = null
   let accepted: {kind:'player'|'group';id:string} | null = null
-  let token = initial.token ?? '',shared: { token: string; room?: string; expiresAt: string } | null = null
+  let token = initial.token ?? '',shared: { token: string; room?: string; expiresAt: string; personalId?:string } | null = null
+  const playerCard=(id:string)=>inbox?.connections?.cards.find(card=>card.id===id)
   let pending: PlayerChatAction | null = null
   let planOnOpen=false
   let live: ReturnType<typeof watchTeamChat> | null = null
@@ -109,7 +114,10 @@ export function openPlayerChats(
   async function readInbox(){
     const revision=contactRequest
     const latest=await transport.inbox()
-    if(!initial.browser&&active()&&revision===contactRequest)await inviteNames.reconcile(latest.personalInvites)
+    if(!initial.browser&&active()&&revision===contactRequest){
+      await inviteNames.reconcile(latest.personalInvites,latest.connections?.history.filter(item=>!item.player))
+      if(shared?.personalId&&!latest.personalInvites?.some(link=>link.id===shared?.personalId))shared=null
+    }
     return latest
   }
   const preferences = initial.preferences ?? chatInboxOrder(owner)
@@ -456,6 +464,27 @@ export function openPlayerChats(
       }
       if (!active()) return
       pending=null
+      if (input.action==='personal_invite'||input.action==='renew_link') {
+        if(!result.inviteId||!result.expiresAt)throw Error('Invite unavailable.')
+        const name=input.action==='renew_link'?inviteNames.get(input.id):''
+        if(name)await inviteNames.set(result.inviteId,name)
+        if(!active())return
+        shared={token:input.token,expiresAt:result.expiresAt,personalId:result.inviteId}
+        focusInvite=true
+        if(isComposing()){contactWatchUntil=Date.now()+90_000;scheduleContactCheck()}
+        if(input.action==='renew_link'){
+          try{await shareInvitation('connect',{title:'TenAceIQ invitation',url:playerChatInviteHref(input.token)})}
+          catch{notice='Your new link is ready. Share or copy it below.'}
+        }
+        if(active())inbox=await readInbox()
+        return
+      }
+      if (input.action==='favorite'||input.action==='unfavorite'||input.action==='share_rating'||input.action==='hide_rating'||input.action==='seen_connection'){
+        inbox=await readInbox()
+        notice=input.action==='favorite'?'Favorite saved. Favorites appear first.':input.action==='unfavorite'?'Favorite removed.':
+          input.action==='share_rating'?'TiQ shared with this player.':input.action==='hide_rating'?'TiQ hidden.':''
+        return
+      }
       if (input.action === 'invite' && 'token' in input) {
         if (!result.expiresAt) throw Error('Invite unavailable.')
         shared={token:input.token,room:input.room,expiresAt:result.expiresAt}
@@ -512,6 +541,7 @@ export function openPlayerChats(
         return
       }
       if(input.action==='revoke_personal'){
+        if(shared?.personalId===input.id)shared=null
         if(inbox)inbox.personalInvites=inbox.personalInvites?.filter(item=>item.id!==input.id)
         await inviteNames.set(input.id,'')
         notice='Invitation closed.'
@@ -576,7 +606,7 @@ export function openPlayerChats(
       return `<section class="player-chat-invite native-share-card" aria-label="Share invitation">
         <img src="brand/social/invites/${group?'group':'connect'}-v1.jpg" width="1200" height="630" alt="${group?'Join the chat':'Let’s connect'}">
         <h3 tabindex="-1" data-invite-ready>${group?'Group invite ready':'Player invite ready'}</h3>
-        <p>${group?'Anyone with this link can sign in and join the group.':'Send to one player. A new link replaces this one.'} Expires ${html(date)}.</p>
+        <p>${group?'Anyone with this link can sign in and join the group.':shared.personalId?'Send to one player. This link works once.':'Send to one player. A new link replaces this one.'} Expires ${html(date)}.</p>
         <div class="share-options">
           <button type="button" data-player-share>${chatSheetButtonIcon('plane')}Share invite</button>
           ${simpleButton('Copy link','data-player-copy')}
@@ -605,7 +635,7 @@ export function openPlayerChats(
     const contacts=inbox?.contacts??[],firstContact=!!inbox&&!contacts.length&&!shared
     const conversations=inbox?.rooms.filter(item=>!preferences.read().hidden?.includes(playerInboxKey(item.id)))
     const picker=phoneInvitationButton()
-    return `<p class="player-chat-hub-intro">Message a player or plan your next hit.</p>
+    return `${connectionAlerts(inbox)}<p class="player-chat-hub-intro">Message a player or plan your next hit.</p>
       <div class="player-chat-hub-start">
         <button class="${firstContact||shared?'secondary':''}" type="button" data-player-new>${chatSheetButtonIcon('plus')}New chat</button>
         <button class="secondary" type="button" data-player-group>${chatSheetButtonIcon('members')}New group</button>
@@ -614,7 +644,8 @@ export function openPlayerChats(
         <div class="player-chat-hub-section-heading"><h3 id="player-hub-players">My players${inbox?` <span class="player-chat-hub-count">${contacts.length}</span>`:''}</h3>
           ${!picker?`<button class="${firstContact?'':'secondary'}" type="button" data-player-invite>${chatSheetButtonIcon('plus')}Add contact</button>`:''}</div>
         ${picker?`<div class="invite-paths" role="group" aria-label="Invite a player">${picker}<button class="secondary" type="button" data-player-invite>${chatSheetButtonIcon('plane')}Invite by link</button></div>`:''}
-        ${activeInvitesMarkup(inbox?.personalInvites,inviteNames,dialog.querySelector<HTMLDetailsElement>('.personal-links')?.open)}
+        ${activeInvitesMarkup(inbox?.personalInvites,inviteNames,dialog.querySelector<HTMLDetailsElement>('.personal-links:not(.connection-history)')?.open,!!inbox?.connections)}
+        ${connectionHistory(inbox,inviteNames)}
         ${sharedMarkup()}
         ${contacts.length?`<div class="player-chat-hub-search"><label class="sr-only" for="player-hub-search">Find a contact</label>
           <input id="player-hub-search" type="search" maxlength="100" autocomplete="off" placeholder="Find a contact" value="${html(hubQuery)}">
@@ -622,12 +653,12 @@ export function openPlayerChats(
           <p class="player-chat-hub-search-status" data-hub-search-status aria-live="polite" aria-atomic="true"></p>
           <ul class="player-chat-hub-contacts">${contacts.map(contact=>`<li data-hub-contact-name="${html(contact.name)}">
             <button type="button" class="secondary player-chat-hub-person" data-player-direct="${html(contact.id)}" aria-label="Message ${html(contact.name)}">${teamChatAvatarHtml(contact.name)}
-             <span><strong>${html(contact.name)}</strong><small>Message</small></span></button>
+             <span><strong>${html(contact.name)}</strong><small>${html(playerSummary(playerCard(contact.id)))}</small></span></button>
             <div class="player-chat-actions">
               ${firstPartyBuild?simpleButton('Plan a hit<span class="sr-only"> with '+html(contact.name)+'</span>','data-plan-player',contact.id):''}
               <button class="secondary" type="button" data-hub-options aria-label="More options for ${html(contact.name)}" aria-expanded="false" aria-controls="player-tools-${html(contact.id)}">${nativeActionIcon('more')}</button>
             </div>
-            <div id="player-tools-${html(contact.id)}" class="player-hub-tools" hidden>${simpleButton('Remove<span class="sr-only"> '+html(contact.name)+'</span>','data-player-forget',contact.id)}</div></li>`).join('')}</ul>`:
+            <div id="player-tools-${html(contact.id)}" class="player-hub-tools" hidden>${playerTools(playerCard(contact.id))}${simpleButton('Remove<span class="sr-only"> '+html(contact.name)+'</span>','data-player-forget',contact.id)}</div></li>`).join('')}</ul>`:
           inbox?.personalInvites?.length?'':`<p class="player-chat-hub-empty">${inbox?'Share a contact invite to save your first player. They can sign in or create a free account.':'Your saved players will appear here.'}</p>`}
       </section>
       <section class="player-chat-section player-chat-hub-rooms" aria-labelledby="player-hub-rooms"><div class="player-chat-hub-section-heading"><h3 id="player-hub-rooms">Conversations${conversations?` <span class="player-chat-hub-count">${conversations.length}</span>`:''}</h3></div>
@@ -667,7 +698,7 @@ export function openPlayerChats(
     const focused = list.contains(document.activeElement) ? (document.activeElement as HTMLInputElement).value : ''
     list.innerHTML=choices.map(contact=>
       `<label class="player-chat-contact" data-contact-name="${html(contact.name)}">
-        ${teamChatAvatarHtml(contact.name)}<span>${html(contact.name)}</span>
+        ${teamChatAvatarHtml(contact.name)}<span>${playerCard(contact.id)?.favorite?'<span class="connection-star" aria-label="Favorite">★ </span>':''}${html(contact.name)}</span>
         <input type="${page==='new'?'radio':'checkbox'}" name="players" value="${html(contact.id)}"${selected.has(contact.id)?' checked':''}>
       </label>`).join('')
     filterSavedPlayers()
@@ -964,7 +995,42 @@ export function openPlayerChats(
     if(hubSheet&&inbox?.personalInvites?.length)bindInviteNames(dialog,inbox.personalInvites,inviteNames,active,id=>{
       if(inbox?.personalInvites?.some(link=>link.id===id))void act({action:'revoke_personal',id})
     })
-    click('[data-player-invite]',()=>{void act({action:'invite',token:newPlayerChatInvite()})})
+    click('[data-player-invite]',()=>{void act({action:!initial.browser&&inbox?.connections?'personal_invite':'invite',token:newPlayerChatInvite()})})
+    for(const list of dialog.querySelectorAll<HTMLElement>('.personal-links'))list.onclick=event=>{
+      const button=(event.target as HTMLElement).closest<HTMLButtonElement>('[data-renew-link]')
+      const id=button?.dataset.renewLink
+      if(!button||!id||button.disabled||busy||pending||!active())return
+      const expired=inbox?.connections?.history.some(item=>!item.player&&item.id===id)
+      if(!expired&&!inbox?.personalInvites?.some(item=>item.id===id))return
+      const name=inviteNames.get(id)||'this player'
+      if(confirm(expired?'Create a new invitation for '+name+'?':'Replace the old link for '+name+'? It will stop working, even if you cancel sharing.'))
+        void act({action:'renew_link',id,token:newPlayerChatInvite()})
+    }
+    click('[data-connection-seen]',button=>{
+      const id=button.dataset.connectionSeen
+      if(id)void act({action:'seen_connection',id})
+    })
+    click('[data-connection-star]',button=>{
+      const id=button.dataset.connectionStar
+      if(id&&playerCard(id))void act({action:playerCard(id)?.favorite?'unfavorite':'favorite',id})
+    })
+    click('[data-connection-hide]',button=>{
+      const id=button.dataset.connectionHide
+      if(id)void act({action:'hide_rating',id})
+    })
+    click('[data-connection-tiq]',button=>{
+      const id=button.dataset.connectionTiq,person=inbox?.contacts.find(p=>p.id===id)
+      if(!id||!person||!active()||busy||pending)return
+      button.disabled=true
+      const current=()=>active()&&button.isConnected&&!busy&&!pending
+      void loadTiqAccount(client,owner,current).then(({head})=>{
+        if(!current())return
+        if(!head){notice='Complete your TiQ assessment in My Lab first.';render(true);return}
+        const rating=starterResult(head.answers).score
+        if(confirm('Share your TiQ of '+rating+' with '+person.name+'? Only this score is shared. You can hide it later.'))
+          void act({action:'share_rating',id,rating})
+      }).catch(()=>{if(current()){notice='Couldn’t load your TiQ. Try again.';render(true)}}).finally(()=>{button.disabled=false})
+    })
     click('[data-player-group-invite]',()=>{if(room)void act({action:'invite',room:room.id,token:newPlayerChatInvite()})})
     click('[data-player-icon]',button=>{
       const target=room
@@ -1135,7 +1201,7 @@ export function openPlayerChats(
     click('[data-player-room]',button=>{if(button.dataset.playerRoom)void openRoom(button.dataset.playerRoom)})
     click('[data-player-accept]',()=>{if(token)void act({action:'join',token})})
     click('[data-retry-invitation-read]',()=>{void run(finishInvitation)})
-    click('[data-player-revoke]',()=>{if(shared&&(initial.browser||confirm('Revoke this invite link? Players who already joined will keep access.')))void act({action:'revoke',token:shared.token,...(shared.room?{room:shared.room}:{})})})
+    click('[data-player-revoke]',()=>{if(shared&&(initial.browser||confirm('Revoke this invite link? Players who already joined will keep access.')))void act(shared.personalId?{action:'revoke_personal',id:shared.personalId}:{action:'revoke',token:shared.token,...(shared.room?{room:shared.room}:{})})})
     click('[data-player-revoke-links]',()=>{if(room && confirm('Turn off links to this group?'))void act({action:'revoke_links',room:room.id})})
     click('[data-player-leave]',()=>{if(room&&confirm(room.manage?'Delete this group for everyone? This closes its conversation.':'Leave this group?'))void act({action:'leave',room:room.id})})
     click('[data-player-block]',button=>{

@@ -51,6 +51,7 @@ import type {TeamScoreDraftSession} from './team-score-drafts'
 import type {CalendarScorecardSeed} from './personal-match-data'
 import {openPrivateTeam} from './private-team-view'
 import {openPlayerChats,playerChatsForAccount} from './player-chats-view'
+import {newConnections} from './player-connection-cards'
 import {chatInboxOrder,mountChatInboxOrder,teamChatVisibilityKey,type ChatInboxFilters} from './chat-inbox-order'
 import {openCaptainInvites} from './captain-invite-view'
 import {chooseTeamGif} from './chat-gif-library-picker'
@@ -715,7 +716,19 @@ export function showTeamRoom(app:HTMLElement,client:SupabaseClient,userId:string
    if(players)players.onclick=()=>openPlayer(undefined,players)
    if(inboxOrder){
     const ownerChats=playerChatsForAccount(client,userId,()=>valid()&&inbox)
-    organizedInbox=mountChatInboxOrder(app,snapshot.teams,inboxOrder,async()=> (await ownerChats.inbox()).rooms,openPlayer,openTeam,
+    const alertButton=app.querySelector<HTMLButtonElement>('[data-connection-alert]')
+    if(alertButton)alertButton.onclick=()=>openPlayer(undefined,alertButton)
+    let request=0
+    organizedInbox=mountChatInboxOrder(app,snapshot.teams,inboxOrder,async()=>{
+     const current=++request
+     const latest=await ownerChats.inbox()
+     if(alertButton?.isConnected&&valid()&&inbox&&current===request){
+      const updates=newConnections(latest)
+      alertButton.hidden=!updates.length
+      alertButton.textContent=updates.length>1?updates.length+' new connections ›':updates.length?updates[0].name+' accepted your invitation ›':''
+     }
+     return latest.rooms
+    },openPlayer,openTeam,
      chatFilters,{snapshot:coachInbox.searchSnapshot,open:coachInbox.openConnection,setPins:coachInbox.setPins,setHidden:coachInbox.setHidden},
      ()=>Promise.all([alerts?.refresh(),coachInbox.refresh()]))
     organizedInbox.updateUnread(alerts?.unread()??null)

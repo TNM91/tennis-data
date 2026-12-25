@@ -8762,3 +8762,42 @@ body .tiq-report .tiq-progress :focus-visible{outline:2px solid #baf24d;outline-
 }
 body .tiq-advice{margin:12px 0}
 body details.tiq-advice{padding-block:4px}
+
+/* Private player connections in Chats and My players */
+body .connection-update[hidden]{display:none}
+body button.connection-update,.player-chat-hub-sheet .connection-alert,
+.player-chat-hub-sheet .connection-card{
+ display:grid;gap:8px;min-width:0;max-width:100%;padding:14px 16px;
+ background:linear-gradient(118deg,#163b66 0%,#102744 60%,#0a1d35);
+ border:1px solid #7fb7e45e;border-radius:18px;box-shadow:inset 0 1px #ffffff12;
+ text-align:start;overflow-wrap:anywhere;color:#f5faff
+}
+body button.connection-update{width:100%;min-height:48px;font-size:.9rem;margin-block:8px}
+.player-chat-hub-sheet .connection-alert{margin-block:0 14px}
+.player-chat-hub-sheet .connection-alert small,.connection-star{color:#c2ee5b;font-weight:750;letter-spacing:.08em}
+.player-chat-hub-sheet .connection-alert small{font-size:.72rem}
+.player-chat-hub-sheet .connection-alert>div,.player-chat-hub-sheet .connection-card>div{
+ display:flex;flex-wrap:wrap;align-items:center;gap:6px
+}
+.player-chat-hub-sheet .connection-alert button,.player-chat-hub-sheet .connection-past button{
+ flex:1 1 auto;width:auto;min-height:44px;margin:0;padding:8px!important;font-size:.8rem!important
+}
+.player-chat-hub-sheet .connection-alert [data-connection-seen]{
+ background:transparent;border-color:transparent;box-shadow:none;color:#cadef4
+}
+.player-chat-hub-sheet .connection-card{margin-block:4px 8px}
+.player-chat-hub-sheet .connection-card p{margin:0;color:#d6ebff}
+.player-chat-hub-sheet .connection-card small,.player-chat-hub-sheet .personal-links small{
+ display:block;color:#c3d5e8;line-height:1.5;font-size:.8rem
+}
+.player-chat-hub-sheet .personal-links .invite-recipient+.invite-name-actions{
+ padding-inline:0;gap:6px;justify-content:start
+}
+.player-chat-hub-sheet .personal-links [data-renew-link]:enabled,
+.player-chat-hub-sheet .connection-card [aria-pressed="true"]{color:#c2ee5b}
+.player-chat-hub-sheet .connection-past{
+ display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding-block:10px;
+ border-top:1px solid #8eb5e22e;overflow-wrap:anywhere
+}
+.player-chat-hub-sheet .connection-past>span{flex:1 1 124px;min-width:0}
+.player-chat-hub-sheet .connection-past button{flex-grow:0}

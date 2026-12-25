@@ -83,6 +83,8 @@ const playerChatFixture={
  inviteCalls:[] as {action:string;token:string}[],
  personalCalls:[] as Record<string,unknown>[],
  personalInvites:[] as {id:string;expiresAt:string}[],
+ connectionCards:false,connectionSeen:false,favorite:false,expired:true,
+ sharedRating:undefined as number|undefined,
  enabled:new URL(location.href).searchParams.has('player-chat'),
  practices:new URL(location.href).searchParams.has('group-practice'),
  exhibitions:[] as Exhibition[],
@@ -581,7 +583,21 @@ window.fetch=async(input,init)=>{
     state.groupMembers=body.members??[]
     return Response.json({...base,roomId:state.room})
    }
-   if(body.action==='personal_invite'){
+   if(body.action==='share_rating'||body.action==='hide_rating'){
+    state.personalCalls.push(body)
+    state.sharedRating=body.action==='share_rating'?Reflect.get(body,'rating'):undefined
+    return Response.json(base)
+   }
+   if(body.action==='favorite'||body.action==='unfavorite'||body.action==='seen_connection'){
+    if(body.action==='seen_connection')state.connectionSeen=true
+    else state.favorite=body.action==='favorite'
+    return Response.json(base)
+   }
+   if(body.action==='personal_invite'||body.action==='renew_link'){
+    if(body.action==='renew_link'){
+     if(body.id==='ddee9876-1234-4321-9abc-000000000111')state.expired=false
+     state.personalInvites=state.personalInvites.filter(item=>item.id!==body.id)
+    }
     state.personalCalls.push(body)
     const link={id:crypto.randomUUID(),expiresAt:new Date(Date.now()+604800000).toISOString()}
     state.personalInvites.push(link)
@@ -679,7 +695,13 @@ window.fetch=async(input,init)=>{
    rooms.push({id:'91d60c11-2570-474f-8ff2-'+String(index+1).padStart(12,'0'),title:'Practice group '+(index+1),
     group:true,unread:false,logo:'',activityAt:new Date(Date.UTC(2026,10,13,22,-index)).toISOString()})
   }
-  return Response.json({...base,contacts,rooms,personalInvites:state.personalInvites})
+  const connections=state.connectionCards?{
+   cards:contacts.map(c=>({id:c.id,played:c.name==='Morgan'?3:0,favorite:c.name==='Morgan'&&state.favorite,
+    ...(c.name==='Morgan'?{tiq:6.4,shared:state.sharedRating,lastPlayed:'2026-11-20T13:30:00.000Z'}:{})})),
+   history:[{id:'eebb7890-1234-4321-9abc-000000000111',player:state.newContact.id,seen:state.connectionSeen,expiresAt:new Date().toISOString()},
+    ...(state.expired?[{id:'ddee9876-1234-4321-9abc-000000000111',seen:false,expiresAt:new Date(Date.now()-86400000).toISOString()}]:[])]
+  }:undefined
+  return Response.json({...base,contacts,rooms,personalInvites:state.personalInvites,connections})
  }
  if(url.pathname==='/api/mobile/first-party/updates'){
   if(playerChatFixture.exhibitions.length&&new Headers(init?.headers).get(exhibitionHeader)!=='1')throw Error('Missing match alert capability')

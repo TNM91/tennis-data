@@ -22,24 +22,28 @@ export function phoneInvitationButton(){
  return canPickPlayers()?`<button type="button" class="secondary" data-personal-pick>${chatSheetButtonIcon('plus')}Invite from contacts</button>`:''
 }
 
-function recipientMarkup(link:PersonalInvite,names:PersonalInviteNames){
+function recipientMarkup(link:PersonalInvite,names:PersonalInviteNames,renew=false){
  const name=names.get(link.id)
  const label=html(name||'Invite '+reference(link.id))
  const expires=html(new Date(link.expiresAt).toLocaleDateString(undefined,{month:'short',day:'numeric'}))
+ const available=Date.parse(link.expiresAt)-6*86400000
+ const wait=available>Date.now()
+ const next=new Date(available).toLocaleString(undefined,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})
  return `<div class="invite-recipient">
    <span class="invite-monogram" aria-hidden="true">${name?html(Array.from(name)[0].toUpperCase()):nativeActionIcon('profile')}</span>
    <span><strong dir="auto">${label}</strong><small>Pending · Expires ${expires}</small></span>
   </div>
   <div class="invite-name-actions">
+    ${renew?`<button type="button" class="secondary" data-renew-link="${html(link.id)}" aria-label="Resend invitation for ${label}"${wait?' disabled':''}>Resend</button>`:''}
     <button type="button" class="secondary" data-personal-edit aria-label="${name?'Edit name for':'Add name to'} ${label}">${name?'Edit name':'Add name'}</button>
     <button type="button" class="secondary" data-personal-revoke aria-label="Revoke invitation for ${label}">Revoke</button>
-  </div>`
+  </div>${wait&&renew?`<small>Resend available ${html(next)}</small>`:''}`
 }
 
-export function activeInvitesMarkup(links:PersonalInvite[]=[],names:PersonalInviteNames,expanded?:boolean){
+export function activeInvitesMarkup(links:PersonalInvite[]=[],names:PersonalInviteNames,expanded?:boolean,renew=false){
  if(!links.length)return ''
  return `<details class="personal-links"${(expanded??links.length<=3)?' open':''}><summary>Active invitations · ${links.length}</summary>
-   ${links.map(link=>`<div data-personal-row="${html(link.id)}">${recipientMarkup(link,names)}</div>`).join('')}
+   ${links.map(link=>`<div data-personal-row="${html(link.id)}">${recipientMarkup(link,names,renew)}</div>`).join('')}
    <p data-name-note>${nameNote(names)}</p></details>`
 }
 
@@ -48,17 +52,18 @@ const nameNote=(names:PersonalInviteNames)=>names.temporary()
  :'Names are private to this device. Each link works once.'
 
 export function bindInviteNames(host:HTMLElement,links:PersonalInvite[],names:PersonalInviteNames,current:()=>boolean,revoke:(id:string)=>void){
- const list=host.querySelector<HTMLDetailsElement>('.personal-links')
+ const list=host.querySelector<HTMLDetailsElement>('.personal-links:not(.connection-history)')
  if(!list)return
  for(const row of list.querySelectorAll<HTMLElement>('[data-personal-row]')){
   const link=links.find(item=>item.id===row.dataset.personalRow)
   if(!link)continue
   const active=()=>current()&&row.isConnected
   const restore=()=>{
-   row.innerHTML=recipientMarkup(link,names)
+   row.innerHTML=recipientMarkup(link,names,renew)
    bind()
    row.querySelector<HTMLButtonElement>('[data-personal-edit]')!.focus({preventScroll:true})
   }
+  const renew=!!row.querySelector('[data-renew-link]')
   const bind=()=>{
    row.querySelector<HTMLButtonElement>('[data-personal-revoke]')!.onclick=()=>{
     const name=names.get(link.id)||'invite '+reference(link.id)

@@ -60,7 +60,8 @@ export function chatsInboxHtml(data:NativeTeamData){
  <button type="button" class="secondary" data-player-chats>Contacts</button>
  <button type="button" class="secondary" data-chat-start aria-haspopup="dialog"><span aria-hidden="true">${nativeActionIcon('plus')}</span>New</button>
  </div>`:''}</header>
- ${firstPartyBuild?`<div class="chats-inbox-find" role="search" aria-label="Chat inbox">
+ ${firstPartyBuild?`<button type="button" class="secondary connection-update" data-connection-alert hidden></button>
+ <div class="chats-inbox-find" role="search" aria-label="Chat inbox">
  <label class="chats-inbox-search" for="chat-inbox-search">${nativeActionIcon('search')}<span class="sr-only">Search chats</span>
  <input type="search" id="chat-inbox-search" placeholder="Search chats" maxlength="160" autocomplete="off" enterkeyhint="search"></label>
  <button type="button" class="secondary" data-inbox-unread aria-pressed="false">Unread</button>

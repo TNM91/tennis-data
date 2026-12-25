@@ -28,6 +28,7 @@ const errors = {
   hit_stale:[409,'The hitting plan changed. Review the latest plan.'],
   hit_unchanged:[400,'Choose a different time or club.'],
   unavailable:[404,'This invite is unavailable. Ask for a fresh link.'],
+  cooldown:[429,'Wait 24 hours between invitation links for this player.'],
 } as const
 const service = () => {
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim()
@@ -57,10 +58,14 @@ export async function GET(request: Request) {
     const args={
       p_owner:owner,p_room:room,p_before_at:before?.createdAt??null,p_before_id:before?.id??null,
     }
-    const response=await db.rpc(lookup,args).retry(false)
+    const extended=!room&&request.headers.get('X-TiQ-Connections')==='1'
+    const response=extended
+      ? await db.rpc('native_player_connections',{p_owner:owner,p_action:'inbox'}).retry(false)
+      : await db.rpc(lookup,args).retry(false)
     // Keep conversations available if the schema cache is behind the client.
     const {data,error}=withMatches&&response.error?.code==='PGRST202'
-      ? await db.rpc('native_player_chat_room_with_practice',args).retry(false) : response
+      ? await db.rpc('native_player_chat_room_with_practice',args).retry(false)
+      : extended && response.error?.code==='PGRST202' ? await db.rpc(lookup,args).retry(false) : response
     if (error) throw Error()
     if (data?.code === 'forbidden') return failure(errors.forbidden[1],errors.forbidden[0])
     if (data?.code !== 'ok') throw Error()
@@ -191,7 +196,11 @@ export async function POST(request: Request) {
       const [status,message] = errors[data.code as keyof typeof errors]
       return failure(message,status)
     }
-    const {data,error} = await service().rpc('native_player_chats_action',{
+    const connectionAction=['renew_link','seen_connection','favorite','unfavorite','share_rating','hide_rating'].includes(input.action)
+    const {data,error} = connectionAction && 'id' in input ? await service().rpc('native_player_connections',{
+      p_owner:owner,p_action:input.action,p_id:input.id,p_token:input.action==='renew_link'?input.token:null,
+      p_rating:input.action==='share_rating'?input.rating:null,
+    }).retry(false) : await service().rpc('native_player_chats_action',{
       p_owner:owner,p_action:input.action,p_room:'room' in input?input.room??null:null,
       p_id:'id' in input?input.id:null,p_target:'target' in input?input.target:null,
       p_members:'members' in input?input.members:null,p_text:'text' in input?input.text:null,
@@ -205,7 +214,7 @@ export async function POST(request: Request) {
     }
     const reply = {ok:true,owner}
     if (input.action === 'preview') return json({...reply,invite:readPlayerChatInvitation(data)})
-    if (input.action === 'personal_invite') {
+    if (input.action === 'personal_invite' || input.action==='renew_link') {
       if (!teamChatMessageId(data.inviteId) || !updateTimestamp(data.expiresAt)) throw Error()
       return json({...reply,inviteId:data.inviteId,expiresAt:data.expiresAt})
     }

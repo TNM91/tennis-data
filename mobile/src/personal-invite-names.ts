@@ -23,7 +23,7 @@ export function personalInviteNames(owner: string, storage?: SupportedStorage) {
       if (!loaded && storage) {
         try {
           const rows: unknown = JSON.parse(await storage.getItem(key) || '[]')
-          if (Array.isArray(rows)) for (const row of rows.slice(-40)) {
+          if (Array.isArray(rows)) for (const row of rows.slice(-120)) {
             const name = inviteName(row?.name)
             if (name && teamChatMessageId(row?.id)) names.set(row.id,name)
           }
@@ -37,7 +37,7 @@ export function personalInviteNames(owner: string, storage?: SupportedStorage) {
       if (!change() || !storage) return
       try {
         if (!names.size) await storage.removeItem(key)
-        else await storage.setItem(key, JSON.stringify(Array.from(names,([id,name])=>({id,name})).slice(-40)))
+        else await storage.setItem(key, JSON.stringify(Array.from(names,([id,name])=>({id,name})).slice(-120)))
         temporary = false
       } catch { temporary = true }
     })
@@ -57,8 +57,9 @@ export function personalInviteNames(owner: string, storage?: SupportedStorage) {
       })
     },
     // Called only with a successfully loaded, complete personal invitation list.
-    reconcile(links: PersonalInvite[] = []) {
+    reconcile(links: PersonalInvite[] = [],expired:PersonalInvite[] = []) {
       const active = new Set(links.filter(link=>Date.parse(link.expiresAt)>Date.now()).map(link=>link.id))
+      for(const link of expired)if(Date.parse(link.expiresAt)>Date.now()-30*86400000)active.add(link.id)
       return update(() => {
         const size = names.size
         for (const id of names.keys()) if (!active.has(id)) names.delete(id)
