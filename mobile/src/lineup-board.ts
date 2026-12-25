@@ -128,9 +128,12 @@ export function openLineupBoard(parent:HTMLDialogElement,initial:MatchLineupCour
    }
    const together=stats.pairs.find(p=>p.ids.every(id=>ids.includes(id)))
    const record=(p:{wins:number;played:number})=>p.wins+'W · '+(p.played-p.wins)+'L together'+(partial?' (loaded results)':'')
-   const suggestion=partnerOptions(courts,i,roster,stats.pairs)[0]
+   const [suggestion,alternate]=partnerOptions(courts,i,roster,stats.pairs)
    box.innerHTML=suggestion?`<button type="button" data-suggest="${i}"><small>Suggested pair · both In</small>${suggestion.ids.map(id=>html(name(id))).join(' &amp; ')}<span>${record(suggestion)}</span><b>Use pair</b></button>`:
     together?record(together):ids.every(Boolean)?'No shared results recorded.':'No available pair with a recorded win.'
+   if(suggestion)box.insertAdjacentHTML('beforeend',`<details class="tiq-advice"><summary>Why this pair?</summary>
+    <p>Both replied In and are free for this court. Small samples count closer to even. ${suggestion.played<3?'Early read · fewer than three matches.':'Ranked by adjusted win rate together.'}</p>
+    ${alternate?`<button type="button" class="secondary" data-alternate="${i}">Try ${alternate.ids.map(id=>html(name(id))).join(' &amp; ')}<span>${record(alternate)}</span></button>`:''}</details>`)
   })
  }
  async function check(){
@@ -277,8 +280,8 @@ export function openLineupBoard(parent:HTMLDialogElement,initial:MatchLineupCour
    if(pair)update(courts.map((c,k)=>i===k?{...c,players:[...pair.ids]}:c),'Practice pair added to '+courtLabels(courts)[i]+'.')
    return
   }
-  if(d.suggest&&stats){
-   const i=Number(d.suggest),pair=partnerOptions(courts,i,roster,stats.pairs)[0]
+  if((d.suggest||d.alternate)&&stats){
+   const i=Number(d.suggest??d.alternate),pair=partnerOptions(courts,i,roster,stats.pairs)[d.alternate===undefined?0:1]
    if(pair)update(courts.map((c,k)=>i===k?{...c,players:[...pair.ids]}:c),'Pair added to '+courtLabels(courts)[i]+'.')
    return
   }

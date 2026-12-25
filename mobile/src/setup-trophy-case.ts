@@ -1,4 +1,8 @@
 import {playerMedals,personalMedalsHtml} from './player-medals'
+import {milestoneHtml} from './tiq-milestones-view'
+import {localCalendarDate} from './calendar-data'
+import {countedPractices,type CountedPractice} from './tiq-practice-progress'
+import type {ReviewCard} from './tiq-match-review'
 import {loadPersonalMatches} from './personal-match-data'
 import {coachMedalsHtml} from './coach-medals'
 import {monthlyMedal,mountMonthlyGoal,type GoalDrill} from './monthly-goal'
@@ -66,6 +70,8 @@ export function mountSetupTrophyCase(
   host: HTMLElement, client: SupabaseClient, owner: string, current: () => boolean,
   openAction: (action: SetupAction, trigger: HTMLButtonElement, drill?:GoalDrill & {medalTarget?:MedalTarget;onSaved:()=>void}) => void, reveal = false,
   openFeedback?: (trigger: HTMLButtonElement, assignmentId: string) => void,
+  cards?:()=>readonly ReviewCard[],
+  openSeasonPlan?:import('./tiq-season-view').SeasonPlan,
 ) {
   host.innerHTML = `<details class="lab-trophy-case" ${reveal ? 'open' : ''}>
     <summary><strong>Trophy Case</strong><span>Next medal, coach awards and competition</span></summary>
@@ -92,6 +98,7 @@ export function mountSetupTrophyCase(
     </section>
     <section aria-label="Practice trophies" class="practice-honors">
       <h3>Practice trophies</h3>
+      <div data-tiq-honors></div>
       <p role="status" data-practice-status></p>
       <div data-monthly-goal></div>
       <div data-practice-awards></div>
@@ -218,6 +225,14 @@ export function mountSetupTrophyCase(
     if(!results.hidden)void showMedals()
     return practice
   }
+  let practices:CountedPractice[]|undefined
+  function syncMilestones(){
+    if(!cards||!active()||!practices)return
+    const slot=host.querySelector<HTMLElement>('[data-tiq-honors]')!
+    const open=slot.querySelector('details')?.open
+    slot.innerHTML=milestoneHtml(owner,cards(),localCalendarDate(),practices)
+    if(open)slot.querySelector('details')!.open=true
+  }
   async function readPractice() {
     const request = ++practiceRequest
     const label = host.querySelector<HTMLElement>('[data-practice-status]')!
@@ -229,6 +244,8 @@ export function mountSetupTrophyCase(
       const rows = await loadTrainingHistory(client, owner, active)
       if (!active() || request !== practiceRequest) return
       const medals = rememberPracticeAwards(owner, rows)
+      practices=countedPractices(owner,rows,new Date())
+      syncMilestones()
       const pick=nextPracticeMedal(owner,rows,medals)
       if(pick){
         const {medal,title,cue}=pick
@@ -265,6 +282,7 @@ export function mountSetupTrophyCase(
       preview(host.querySelector('[data-monthly-goal] .monthly-progress[data-earned=true]'),monthlyMedal)
       return rows
     } catch {
+      if(active()&&request===practiceRequest){practices??=[];syncMilestones()}
       if (active() && request === practiceRequest) label.textContent = list.childElementCount ?
         'Showing your last practice results. Refresh to retry.' : 'Practice results unavailable. Refresh to retry.'
     }
@@ -290,7 +308,8 @@ export function mountSetupTrophyCase(
       if (!stale) medals.innerHTML = coachMedalsHtml(data.coachMedals,Boolean(openFeedback))
       const trophies = readHonors(data.competitionTrophies)
       if(disclosure.open)bindPlayerCard(playerCard,client,owner,active,trophies??[],async()=>readCompetitionTrophies((await readTrophyCase()).competitionTrophies))
-      bindSeasonRecap(recap,client,owner,active,practice,{trophies,medals:data.coachMedals})
+      bindSeasonRecap(recap,client,owner,active,practice,{trophies,medals:data.coachMedals},cards??(()=>[]),
+        (button,pick)=>openAction('training',button,{...pick,onSaved:()=>{if(active())void load()}}),openSeasonPlan)
       if (trophies !== null || !hasLoadedHonors) {
         awards.innerHTML = competitionHtml(trophies, data.competitionProfileLinked)
         hasLoadedHonors = trophies !== null
@@ -358,4 +377,5 @@ export function mountSetupTrophyCase(
     disclosure.querySelector<HTMLElement>('summary')?.focus()
     void load()
   }
+  return syncMilestones
 }

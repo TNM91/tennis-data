@@ -1,3 +1,4 @@
+import {placementAdvice} from './tiq-decisions'
 import type {SupabaseClient} from '@supabase/supabase-js'
 import type {OfficeSnapshot,OfficeDetail} from '../../lib/native-league-office-contract'
 import {openLeagueDecisions} from './league-decisions-view'
@@ -16,7 +17,7 @@ export function officeSectionHtml(d:OfficeDetail,view:View,filters:LeagueMatchFi
  if(view==='home')return officeHomeHtml(d)
  if(view==='participants')return leagueParticipantsViewHtml(d,listFilters,true)
  if(view==='fixtures'||view==='results')return leagueMatchViewHtml(d,view,filters)
- if(view==='standings')return leagueStandingsViewHtml(d,listFilters)
+ if(view==='standings')return leagueStandingsViewHtml(d,listFilters)+placementAdvice(d)
  return ''
 }
 export function openLeagueOffice(client:SupabaseClient,owner:string,current:()=>boolean,send?:ScenarioSend){

@@ -39,7 +39,7 @@ it('suggests reachable monthly goals and records one medal per account and month
 
 it('compares the same days across January and leap February and includes all days in completed months',()=>{
  const january=new Date(2026,0,12)
- expect(recapPeriods(january).slice(1,3).map(p=>p.key)).toEqual(['2026-01','2025-12'])
+ expect(recapPeriods(january).slice(0,4).map(p=>p.key)).toEqual(['2026','2025','2026-01','2025-12'])
  expect(comparisonWindow('2026-01',january)).toMatchObject({before:'2025-12',through:12})
  expect(comparisonWindow('2024-03',new Date(2024,2,30)).through).toBe(29)
  expect(comparisonWindow('2025-03',new Date(2025,2,30)).through).toBe(28)

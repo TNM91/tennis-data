@@ -1,3 +1,4 @@
+import {formWeight} from './tiq-decisions'
 import type {MatchLineupCourt} from '../../lib/team-match-lineup-contract'
 import type {TeamLineupPlayer} from '../../lib/team-match-replies-contract'
 import type {seasonStats} from './team-season'
@@ -11,7 +12,7 @@ export function partnerOptions(courts:MatchLineupCourt[],index:number,roster:Tea
  const required=court.players.filter(id=>available.has(id))
  if(required.length===2)return []
  return pairs.filter(p=>p.wins>0&&p.ids[0]!==p.ids[1]&&p.ids.every(id=>available.has(id))&&required.every(id=>p.ids.includes(id)))
-  .sort((a,b)=>b.wins-a.wins||a.played-b.played)
+  .sort((a,b)=>formWeight(b.wins,b.played)-formWeight(a.wins,a.played)||b.played-a.played)
   .map(p=>({...p,ids:required.length&&court.players.indexOf(required[0])!==p.ids.indexOf(required[0])?[...p.ids].reverse():p.ids}))
 }
 

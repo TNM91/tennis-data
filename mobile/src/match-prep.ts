@@ -1,5 +1,7 @@
 import {eventCalendarStart} from '../../lib/calendar-date'
 import type {CalendarOccurrence} from './calendar-data'
+import {mountGamePlan,type GamePlan} from './tiq-game-plan'
+import type {CoachLoopOptions} from './tiq-coach-loop-view'
 
 type Start=Pick<CalendarOccurrence,'date'|'time'|'timeZone'>
 export function leaveBy(event:Start,travel:number,early:number){
@@ -14,17 +16,12 @@ export function leaveBy(event:Start,travel:number,early:number){
  return (day.format(start)!==day.format(departure)?day.format(departure)+' · ':'')+clock.format(departure)
 }
 
-const routines:Record<string,string[]>={
- 'serve-target-ladder':['Split six serves between wide and body.','Aim at the body, then play deep to the open side.'],
- 'return-depth-lane':['Block four returns deep through the middle.','Start with a compact return. Recover before the next shot.'],
- 'crosscourt-consistency':['Build two rallies of eight crosscourt balls.','Stay crosscourt until you get a short ball.'],
- 'doubles-return-first-move':['Rehearse the return and first move with your partner.','Agree on the middle ball before each return.']
-}
-export function mountMatchPrep(panel:HTMLDetailsElement,owner:string,active:()=>boolean){
+export function mountMatchPrep(panel:HTMLDetailsElement,game:HTMLDetailsElement,owner:string,active:()=>boolean,
+ onChange:(plan?:GamePlan)=>void,openDrill:(id:string,trigger:HTMLButtonElement)=>void,coach?:CoachLoopOptions){
  const storageKey='tiq:match-prep:'+owner
  const steps=['Rackets and court shoes','Water and towel','Warm-up drill complete']
  panel.innerHTML=`<summary>Match prep <b></b></summary>
- <div class="match-routine"><small></small><div></div><div></div></div>
+ <div class="match-routine"><small>First game</small><div></div></div>
  <div class="prep-time">
   <label>Travel (min)<input type="text" inputmode="numeric" maxlength="3" placeholder="Min" autocomplete="off"></label>
   <label>Arrive early<select>${[0,10,15,20,30,45,60].map(n=>'<option value="'+n+'">'+n+' min</option>').join('')}</select></label>
@@ -44,17 +41,23 @@ export function mountMatchPrep(panel:HTMLDetailsElement,owner:string,active:()=>
    if(typeof id==='string'&&typeof plan?.travel==='string'&&typeof plan.early==='string'&&Array.isArray(plan.done))plans.set(id,plan)
   }
  }catch{/* The checklist also works in memory. */}
- const routine=panel.querySelector<HTMLElement>('.match-routine')!
- return (match?:CalendarOccurrence,cardId='',source='')=>{
-  const [warm,point]=routines[cardId]??['Start with short rallies, then move back to the baseline.','Pick a high-margin target and recover after contact.']
-  routine.children[0].textContent=source==='Your last takeaway'?'From your last takeaway':source==='Recent results'?'From recent results':'Opening plan'
-  routine.children[1].textContent='Before play · '+warm
-  routine.children[2].textContent='First game · '+point
+ const first=panel.querySelector<HTMLElement>('.match-routine div')!
+ let defaultCue=''
+ const routine=mountGamePlan(game.querySelector<HTMLElement>('.tiq-game')!,active,{openDrill,coach,onChange:plan=>{
+  first.textContent=plan?.priorities[0].cue??defaultCue
+  onChange(plan)
+ }})
+ return (match:CalendarOccurrence|undefined,data:Parameters<typeof routine>[0],cue:string)=>{
+  defaultCue=cue
   panel.hidden=!match
+  game.hidden=!match
   const id=match?JSON.stringify([match.key,match.date,match.time,match.timeZone,match.location]):''
+  if(match)routine(data,id,match.scorecardFormat)
+  else onChange()
   if(current===id)return
   current=id
   panel.open=false
+  game.open=false
   if(!match)return
   const saved=plans.get(id)
   travel.value=saved?.travel??''

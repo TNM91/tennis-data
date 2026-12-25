@@ -3827,7 +3827,82 @@ body[data-screen] .app-header .tiq-feature-icon__glyph { inline-size:21px;block-
 :is(.tiq-growth-dialog,.tiq-alignment-dialog) [role=status]:empty { display:none; }
 .tiq-growth-focus { padding:18px; border:1px solid var(--premium-line); border-radius:20px; background:var(--premium-card); }
 .tiq-growth-focus h3 { font-size:1.5rem; margin-block:8px; }
-.tiq-growth-focus progress { width:100%; accent-color:var(--premium-lime); }
+.tiq-growth-focus progress { display:block;appearance:none;width:100%;height:7px;border:0;border-radius:8px;background:#29466a;overflow:hidden;accent-color:var(--premium-lime) }
+.tiq-growth-focus progress::-webkit-progress-bar { background:transparent }
+.tiq-growth-focus progress::-webkit-progress-value { background:linear-gradient(90deg,#72c7f9,#b4ee54);border-radius:8px }
+.tiq-growth-focus progress::-moz-progress-bar { background:linear-gradient(90deg,#72c7f9,#b4ee54);border-radius:8px }
+.tiq-agenda { overflow-wrap:anywhere; }
+.tiq-agenda .tiq-agenda-focus { margin:10px 0 0; padding:18px; border:1px solid #426fa3; border-radius:20px; background:linear-gradient(121deg,transparent 72%,#75baff38 72% 72.6%,transparent 72.6% 83%,#75baff22 83% 83.6%,transparent 83.6%),linear-gradient(108deg,#153c72,#0a203e); }
+.tiq-agenda .tiq-agenda-focus small { color:var(--premium-lime); font-weight:700; letter-spacing:.035em; font-size:.87rem; }
+.tiq-agenda .tiq-agenda-focus h3 { font-size:1.4rem; letter-spacing:-.025em; line-height:1.2; margin:6px 0 0; }
+.tiq-agenda [role=status]:empty { display:none; }
+.tiq-agenda [role=status]:not(:empty) { padding:10px 12px; margin:14px 0; font-size:.92rem; line-height:1.4; color:#d9edff; background:#0e2845; border:1px solid #335a81; border-radius:14px; }
+.tiq-agenda [role=status]:focus { outline:2px solid #82caff; outline-offset:2px; }
+.tiq-agenda [data-week-content] section { padding:0; background:none; box-shadow:none; border:0; border-radius:0; margin:20px 0; }
+.tiq-agenda [data-week-content] h3 { margin:0; }
+.tiq-agenda [data-week-content] p { margin:6px 0 10px; line-height:1.45; font-size:.94rem; color:var(--premium-copy); }
+.tiq-agenda [data-week-content] button { margin:0; width:100%; min-width:0; white-space:normal; line-height:1.3; min-height:46px; }
+.tiq-agenda [data-week-content] .tiq-agenda-slot { display:flex; flex-wrap:wrap; gap:6px 10px; justify-content:space-between; align-items:center; margin-top:8px; border:1px solid #436389; background:linear-gradient(110deg,#132e53,#0d213f); text-align:start; padding:14px; font-size:1rem; }
+.tiq-agenda-slot span { flex:1 0 7rem; }
+.tiq-agenda-slot strong { color:#ace0ff; font-variant-numeric:tabular-nums; }
+.tiq-agenda-slot small { display:block; font-size:.8rem; color:var(--premium-copy); }
+.tiq-agenda-slot b { color:var(--premium-lime); font-size:1.3rem; }
+.tiq-agenda-booking { display:grid; gap:5px; padding:14px 0; border-top:1px solid var(--premium-line); }
+.tiq-agenda-booking>div { display:flex; flex-wrap:wrap; gap:8px; margin-top:6px; }
+.tiq-agenda [data-week-content] .tiq-agenda-booking button { flex:1 1 8rem; padding:8px; font-size:.9rem; }
+.tiq-agenda [data-week-content] .tiq-agenda-booking button[data-alarm] { flex:2 1 11rem; color:#bdeaff; }
+.tiq-agenda [data-week-content] .tiq-agenda-recap { border-top:1px solid var(--premium-line); padding-top:18px; }
+.tiq-agenda-recap>div { margin-top:5px; }
+.tiq-agenda-recap>div strong,.tiq-agenda-recap>b { font-variant-numeric:tabular-nums; font-size:1.35rem; color:var(--premium-lime); }
+body dialog.tiq-report button[data-tiq-week]{width:100%;margin-top:8px;color:#e6f3ff;background:#112c50;border:1px solid #507daa}
+body .tiq-growth-dialog .tiq-week{
+ container-type:inline-size;
+ min-width:0;overflow-wrap:anywhere;border-radius:22px;padding:clamp(14px,4vw,20px);border:1px solid #406794;
+ background:radial-gradient(ellipse at 94% 0,#195cb180,transparent 48%),linear-gradient(146deg,#113967,#091d38 69%)
+}
+body .tiq-week>small{display:block;color:#a4dcff;font-size:.76rem;letter-spacing:.12em;text-transform:uppercase;font-weight:800}
+body .tiq-growth-dialog .tiq-week h3{font-size:1.52rem;line-height:1.13;letter-spacing:-.035em;color:#fff;margin:7px 0}
+body .tiq-growth-dialog .tiq-week p{font-size:.94rem;line-height:1.42;margin:5px 0;color:#c4d9f2}
+body .tiq-week-goal{display:flex;flex-wrap:wrap;gap:8px 14px;justify-content:space-between;align-items:center;background:#061932ca;border-radius:16px;padding:14px;margin:14px 0}
+body .tiq-week-goal span{display:block;font-size:.84rem;color:#b6d5f9}
+body .tiq-week-goal b{font-size:1.32rem;letter-spacing:-.025em;color:#bef364;font-variant-numeric:tabular-nums}
+body .tiq-week-coaching{margin:16px 0;padding:14px 0 0;border-block:1px solid #49678c}
+body .tiq-week-coaching>div{display:flex;align-items:center;justify-content:space-between;gap:6px 12px;flex-wrap:wrap;font-size:.86rem;color:#bcd7f6;font-weight:650}
+body .tiq-week-coaching>div strong{color:#d8f5ff;font-size:1.13rem;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+body .tiq-week-coaching h4{font-size:1.18rem;letter-spacing:-.02em;color:var(--premium-lime);margin:12px 0 5px;line-height:1.2}
+body .tiq-growth-dialog .tiq-week-coaching details{margin:0;background:transparent;border:0;box-shadow:none;padding:0}
+body .tiq-growth-dialog .tiq-week-coaching summary{padding:12px 0;min-height:44px;color:#a3d8ff;font-size:.9rem;line-height:1.35}
+body .tiq-week-rounds{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:0 0 12px;color:#e6f4ff;font-size:.84rem;font-variant-numeric:tabular-nums}
+body .tiq-week-rounds time{flex:1 0 4rem;color:#bdd5f1}
+body .tiq-week-rounds span{display:block;flex:1 1 2.8rem;padding:7px 7px 6px;border-radius:9px;text-align:center;background:#071b34;font-weight:750}
+body .tiq-week-rounds svg{display:block;width:100%;height:4px;margin-top:6px;border-radius:3px}
+body .tiq-growth-dialog .tiq-week button[data-week-mode]{width:100%;margin:0 0 6px;padding:10px 12px;font-size:.94rem;line-height:1.35;min-height:46px;white-space:normal}
+@container(max-width:16rem){body .tiq-week-rounds time{flex-basis:100%}}
+body .tiq-growth-dialog .tiq-week ol{padding:0;margin:20px 0 0;list-style:none}
+body .tiq-week li{position:relative;display:grid;grid-template-columns:4.4rem minmax(0,1fr);gap:12px;line-height:1.3;padding-bottom:10px}
+body .tiq-week li:not(:last-child):before{content:"";position:absolute;left:3.98rem;top:.72rem;bottom:-.72rem;width:1px;background:#4876a9}
+body .tiq-week li:after{content:"";position:absolute;left:3.73rem;top:.45rem;width:.5rem;height:.5rem;background:#87d1ff;border-radius:50%;box-shadow:0 0 0 4px #123462}
+body .tiq-week li:first-child:after{background:#b8f150;box-shadow:0 0 0 4px #335952}
+body .tiq-week time{color:#aaddff;font-size:.84rem;font-weight:700;padding-top:.15rem;max-width:3.5rem}
+body .tiq-week strong{font-size:1rem;color:white}
+body .tiq-growth-dialog .tiq-week>p:last-child{margin:0;padding-top:12px;border-top:1px solid #39577b;font-size:.85rem}
+body .tiq-growth-dialog .tiq-dates-label{display:block;color:#b3d4f8;font-weight:600;font-size:.85rem;margin-top:12px}
+body .tiq-steps{display:flex;gap:5px;flex-wrap:wrap;list-style:none;margin:8px 0 14px;padding:0}
+body .tiq-steps time{display:block;font-size:.78rem;margin-bottom:2px;color:#bddbf8}
+body .tiq-steps li{flex:1 1 auto;font-size:.81rem;border-radius:10px;padding:7px 5px;text-align:center;background:#091b34;color:#b5c7e3;font-weight:650}
+body .tiq-steps li.done{color:#bcf363}
+body .tiq-steps li[aria-current]{color:#fff;background:#214985;box-shadow:inset 0 -2px #86cfff}
+@container (max-width:16rem){
+ body .tiq-week li{display:block;padding:0 0 12px 1.1rem}
+ body .tiq-week time{display:block;max-width:none;margin-bottom:4px}
+ body .tiq-week li:after{left:.05rem}
+ body .tiq-week li:not(:last-child):before{left:.3rem}
+}
+@media(max-width:350px){
+ body .tiq-growth-dialog .coach-workspace-header h2{font-size:1.2rem;margin-top:16px;text-wrap:balance}
+ body .tiq-steps li{flex-basis:100%;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:4px;padding-inline:10px}
+ body .tiq-steps time{margin-bottom:0}
+}
 .lab-practice-focus { margin-block:18px; padding:20px; border:1px solid var(--premium-line); border-radius:22px; background:var(--premium-card); color:var(--premium-copy); overflow-wrap:anywhere; }
 .lab-practice-focus header { display:flex; flex-wrap:wrap; align-items:start; justify-content:space-between; gap:8px; max-width:none; margin:0; padding:0; border:0; }
 .lab-practice-focus h2 { margin:5px 0 0; color:var(--premium-white); font-size:1.125rem; line-height:1.3; }
@@ -3842,6 +3917,146 @@ body[data-screen] .app-header .tiq-feature-icon__glyph { inline-size:21px;block-
 .lab-practice-actions button { flex:1 1 auto; width:auto; min-height:44px; max-width:100%; margin:0; padding:10px 14px; white-space:normal; }
 .lab-practice-focus button.lab-practice-refresh { width:auto; min-height:44px; margin:0; padding:8px; background:none; border-color:transparent; box-shadow:none; color:var(--premium-copy); font-size:.8rem; }
 .tiq-growth-fields { display:grid; grid-template-columns:minmax(0,.7fr) minmax(0,1.3fr); gap:12px; }
+.lab-trophy-case .wrap-story .wrap-next button[data-wrap-plan] {
+ width:100%;min-height:48px;margin:14px 0 0;border-radius:14px;white-space:normal;
+ background:linear-gradient(#cff77f,var(--premium-lime));color:#071c33;border:0;font-weight:750;
+}
+.tiq-growth-dialog .tiq-four {
+ margin-block:18px;min-width:0;border-radius:18px;overflow-wrap:anywhere;
+ background:#081b32;border:1px solid #335982;color:#f3f8ff;
+}
+.tiq-growth-dialog .four-cover {
+ display:grid;gap:6px;align-content:center;min-height:98px;padding:16px 37% 16px 15px;
+ background:linear-gradient(90deg,#0a2346 4%,#0a2346e6 40%,#0a23464d 74%,transparent),
+   url("./brand/tennis/practice-v3.webp") right center / contain no-repeat,#07192f;
+ border-radius:17px 17px 0 0;
+}
+.tiq-growth-dialog .four-cover small {
+ color:var(--premium-lime);font-size:.75rem;text-transform:uppercase;font-weight:750;letter-spacing:.1em;
+}
+.tiq-growth-dialog .four-cover strong {font-size:1.18rem;line-height:1.15;letter-spacing:-.03em;text-wrap:balance}
+.tiq-growth-dialog .tiq-four ol {display:grid;gap:10px;list-style:none;margin:0;padding:16px}
+.tiq-growth-dialog .tiq-four li {display:flex;align-items:baseline;gap:13px;font-weight:650;line-height:1.25}
+.tiq-growth-dialog .tiq-four li span {font-size:.85rem;font-variant-numeric:tabular-nums;color:var(--premium-ice)}
+.tiq-growth-dialog .tiq-four p {margin:0;border-top:1px solid #305074;padding:13px 16px;color:var(--premium-copy);font-size:.93rem}
+.tiq-growth-dialog .tiq-four p span {display:inline-block}
+.coach-workspace-dialog.tiq-growth-dialog .tiq-four button[data-agenda] {
+ width:100%;box-sizing:border-box;display:grid;grid-template-columns:minmax(0,1fr);gap:5px;
+ margin:0;padding:15px;text-align:left;color:#f5faff;background:transparent;
+ border:0;border-top:1px solid #284769;border-radius:0;box-shadow:none;line-height:1.32;
+}
+.coach-workspace-dialog.tiq-growth-dialog .tiq-four button[data-agenda]:last-child {border-radius:0 0 17px 17px}
+.coach-workspace-dialog.tiq-growth-dialog .tiq-four button[aria-current=step] {
+ background:linear-gradient(118deg,#173f72,#0e294e);box-shadow:inset 3px 0 var(--premium-lime);
+}
+.tiq-growth-dialog .tiq-four button :is(small,b) {display:flex;align-items:baseline;flex-wrap:wrap;justify-content:space-between;gap:3px 8px}
+.tiq-growth-dialog .tiq-four button small {font-size:.82rem;font-weight:650;color:#b7ccea}
+.tiq-growth-dialog .tiq-four button time {font-weight:500}
+.tiq-growth-dialog .tiq-four button strong {font-weight:720;font-size:1.05rem;letter-spacing:-.015em}
+.tiq-growth-dialog .tiq-four button span {color:#d0def2;font-weight:450;font-size:.95rem}
+.tiq-growth-dialog .tiq-four button b {color:var(--premium-ice);font-size:.86rem;font-weight:650}
+.tiq-growth-dialog .tiq-four button[aria-current=step] b {color:var(--premium-lime)}
+.tiq-growth-dialog .tiq-four :is(i,em) {font-style:normal}
+.tiq-growth-dialog .tiq-four button:focus-visible {outline:3px solid #c0e8ff;outline-offset:-4px}
+.tiq-growth-dialog .tiq-plan-report {
+ --report-pad:clamp(14px,4vw,22px);
+ color:#f2f7ff;background:linear-gradient(162deg,#102d50,#091c36 48%,#081a32);
+ border:1px solid #355c87;border-radius:21px;overflow-wrap:anywhere;font-variant-numeric:tabular-nums;
+}
+.tiq-plan-report .report-cover {
+ padding:20px 40% 20px var(--report-pad);border-radius:20px 20px 0 0;
+ background:linear-gradient(90deg,#0b2648 3%,#0b2648df 38%,#0b264820 68%,transparent),
+  url("./brand/tennis/training-v4.webp") right center/contain no-repeat,#07192e;
+}
+.tiq-growth-dialog .tiq-plan-report :is(.report-cover,.report-next)>small {
+ display:block;text-transform:uppercase;letter-spacing:.105em;font-weight:750;font-size:.72rem;line-height:1.35;color:var(--premium-lime);
+}
+.tiq-growth-dialog .tiq-plan-report h3 {color:white;margin:7px 0;font-size:1.65rem;line-height:1.08;letter-spacing:-.04em}
+.tiq-growth-dialog .tiq-plan-report time {font-size:.88rem;line-height:1.4;color:#d9ebff}
+.tiq-plan-report .report-body {padding:0 var(--report-pad)}
+.tiq-plan-report .report-rating {
+ display:grid;grid-template-columns:1fr auto 1fr;gap:8px;align-items:center;text-align:center;padding:18px 0 6px;
+}
+.tiq-plan-report .report-rating small,.tiq-plan-report .report-weeks small {color:#c0d7f1;font-weight:600;font-size:.86rem}
+.tiq-plan-report .report-rating strong {display:block;font-size:2.4rem;line-height:1.12;margin-top:4px;letter-spacing:-.045em}
+.tiq-plan-report .report-rating div:last-child strong {color:var(--premium-lime)}
+.tiq-plan-report .report-rating span {font-size:1.5rem;color:var(--premium-ice)}
+.tiq-growth-dialog .tiq-plan-report p {margin:7px 0 0;color:#c8d9ee;font-size:.94rem;line-height:1.42}
+.tiq-growth-dialog .tiq-plan-report .report-body>p {text-align:center;font-weight:600;color:#ebf6ff;text-wrap:balance}
+.tiq-growth-dialog .tiq-plan-report .report-body>.report-source {margin:0 0 12px;font-size:.82rem;color:#bdd6ec;font-weight:500}
+.tiq-growth-dialog:has([data-plan-report]) .coach-workspace-header {background:none;border-color:transparent;padding-block:8px 6px;padding-inline-start:0;box-shadow:none}
+.tiq-growth-dialog:has([data-plan-report]) .coach-workspace-header button {inset-block-start:7px;inset-inline-end:0}
+.tiq-growth-dialog .tiq-plan-report details {background:none;border:0;box-shadow:none;padding:0;margin:2px 0 8px}
+.tiq-growth-dialog .tiq-plan-report summary {color:var(--premium-ice);font-size:.94rem;text-align:center;cursor:pointer}
+.tiq-plan-report dl {margin:10px 0 16px}
+.tiq-plan-report dl>div {display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 12px;border-top:1px solid #28496a;padding:10px 0}
+.tiq-plan-report :is(dt,dd) {margin:0;font-size:.91rem;line-height:1.28}
+.tiq-plan-report dt {font-weight:700}
+.tiq-plan-report dd {color:#c7dff7}
+.tiq-plan-report .report-part {padding:17px 0;border-top:1px solid #2e506f}
+.tiq-growth-dialog .tiq-plan-report h4 {font-size:1.14rem;font-weight:730;letter-spacing:-.02em;margin:0;line-height:1.22}
+.tiq-plan-report .report-weeks {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px;margin-top:15px;text-align:center}
+.tiq-plan-report .report-weeks progress {display:block;appearance:none;width:100%;height:7px;border-radius:8px;border:0;background:#25476b;overflow:hidden;margin:8px 0}
+.tiq-plan-report .report-weeks progress::-webkit-progress-bar {background:transparent}
+.tiq-plan-report .report-weeks progress::-webkit-progress-value {background:linear-gradient(90deg,#69c7ff,#bdf04f);border-radius:8px}
+.tiq-plan-report .report-weeks progress::-moz-progress-bar {background:linear-gradient(90deg,#69c7ff,#bdf04f);border-radius:8px}
+.tiq-plan-report .report-weeks b {font-size:.95rem}
+.tiq-plan-report [data-retest] small {color:#ceefff;font-size:.9rem}
+.tiq-plan-report [data-retest] strong {display:block;margin:5px 0;font-size:1.6rem;color:#edfcff;letter-spacing:-.025em}
+.tiq-plan-report table {width:100%;border-collapse:collapse;table-layout:fixed;margin:12px 0}
+.tiq-plan-report :is(th,td) {color:white;background:none;border:0;padding:7px 0;font-size:.91rem;text-align:right;line-height:1.28}
+.tiq-plan-report th:first-child {text-align:left}
+.tiq-plan-report thead th {color:#b8d9fc;font-weight:600;font-size:.85rem}
+.tiq-plan-report tbody tr {border-top:1px solid #23405f}
+.tiq-plan-report td:last-child {font-weight:700;color:var(--premium-ice)}
+.tiq-growth-dialog .tiq-plan-report table~p {font-size:.85rem}
+.tiq-plan-report .report-next {background:linear-gradient(115deg,#193f70,#0e284a);padding:var(--report-pad);border-top:1px solid #3c6086;border-radius:0 0 20px 20px}
+.tiq-plan-report .report-next small {margin-bottom:7px}
+.tiq-growth-dialog .tiq-plan-report .report-next button {margin:15px 0 0;min-height:48px;width:100%}
+.tiq-growth-dialog .report-offer {
+ border:1px solid #4877a2;border-radius:18px;background:linear-gradient(115deg,#173969,#0b1f38);
+ padding:14px 16px 6px;margin:12px 0 16px;overflow-wrap:anywhere;
+}
+.tiq-growth-dialog .report-offer p {margin:4px 0 8px}
+.tiq-growth-dialog .report-offer :is(details,article) {padding:0;background:none;border:0;box-shadow:none;margin:0}
+.tiq-growth-dialog .report-offer article {border-top:1px solid var(--premium-line);padding-block:14px}
+.tiq-growth-dialog .report-offer article small {display:block;color:var(--premium-ice);font-weight:650}
+.tiq-growth-dialog .report-offer h4 {margin:6px 0}
+.tiq-growth-dialog .report-offer summary {color:var(--premium-lime)}
+.tiq-growth-dialog .report-offer time,.tiq-alignment-dialog time {display:inline-block}
+.tiq-growth-dialog .tiq-plan-report details.week-coach {
+ margin:0;padding:0 var(--report-pad);border-top:1px solid #325b82;background:linear-gradient(105deg,#123556,#0d2844);
+}
+.tiq-growth-dialog .tiq-plan-report .week-coach summary {min-height:52px;padding:15px 0;text-align:left;font-weight:700;color:#fff}
+.tiq-growth-dialog .tiq-plan-report .week-coach summary::marker {color:var(--premium-lime)}
+.tiq-growth-dialog .tiq-plan-report .week-coach[open] {padding-bottom:14px}
+.tiq-growth-dialog .tiq-plan-report .week-coach fieldset {border:0;margin:12px 0 0;padding:0;min-width:0}
+.tiq-growth-dialog .tiq-plan-report .week-coach legend {padding:0 0 8px;font-weight:700}
+.tiq-growth-dialog .tiq-plan-report .week-coach fieldset label {
+ grid-template-columns:22px minmax(0,1fr);align-items:center;min-height:48px;gap:12px;line-height:1.38;
+ border-top:1px solid #335578;padding:12px 0;margin:0;cursor:pointer;font-size:.94rem;
+}
+.tiq-growth-dialog .tiq-plan-report .week-coach input[type=checkbox] {
+ width:22px;height:22px;min-height:0;accent-color:var(--premium-lime);margin:0;
+}
+.tiq-growth-dialog .tiq-plan-report .week-coach label:has(input:checked) {color:white}
+.tiq-plan-report .week-coach [data-preview] {background:#06192f;padding:14px;border-radius:15px;margin-block:10px}
+.tiq-plan-report .week-coach [data-preview] small {color:var(--premium-lime);font-weight:700}
+.tiq-plan-report .week-coach [data-preview] p {white-space:pre-wrap}
+.tiq-growth-dialog .tiq-plan-report .week-coach button {width:100%;margin:10px 0 0}
+.tiq-growth-dialog .tiq-plan-report .week-coach [data-open-draft]:enabled {background:var(--premium-lime);border-color:transparent;color:#081d35}
+@media(max-width:360px) {
+ .tiq-growth-dialog .tiq-plan-report h3 {font-size:1.28rem}
+ .tiq-plan-report .report-weeks {gap:6px}
+ .tiq-plan-report .report-rating {gap:4px}
+ .tiq-plan-report .report-rating small,.tiq-plan-report .report-weeks small {font-size:.78rem}
+ .tiq-plan-report :is(th,td),.tiq-plan-report thead th {font-size:.78rem}
+}
+@media(max-width:360px) {
+ .tiq-growth-dialog .tiq-growth-focus:has(.tiq-four) {padding:12px}
+ .tiq-growth-dialog .four-cover {padding:14px 36% 14px 12px}
+ .tiq-growth-dialog .four-cover strong {font-size:1rem}
+}
 .tiq-growth-due { color:var(--premium-lime); }
 .tiq-alignment-table { border:1px solid var(--premium-line); border-radius:16px; overflow:hidden; }
 .tiq-alignment-table [role=row] { display:grid; grid-template-columns:1fr 1fr 1fr; gap:8px; padding:12px; border-bottom:1px solid var(--premium-line); }
@@ -6272,6 +6487,57 @@ body[data-screen] .app-court-backdrop{opacity:.14}
 }
 .lab-trophy-case [data-season-recap] p { color:var(--premium-copy);font-size:.875rem;line-height:1.45; }
 .lab-trophy-case [data-season-recap] p:empty { display:none; }
+.lab-trophy-case [data-season-recap] button[hidden]{display:none}
+.lab-trophy-case [data-wrap-story]{container-type:inline-size;min-width:0}
+.lab-trophy-case .wrap-story{
+ background:linear-gradient(148deg,#163d77 0%,#0b2345 52%,#071931 100%);
+ border:1px solid #42668f;border-radius:20px;overflow:hidden;box-shadow:0 12px 22px #0310214d,inset 0 1px #ffffff1a;
+ color:#f4f9ff;margin-bottom:20px;--wrap-space:clamp(12px,5cqi,20px);font-variant-numeric:tabular-nums;
+}
+.lab-trophy-case .wrap-cover{
+ padding:var(--wrap-space);min-height:33.34cqi;box-sizing:border-box;
+ background:linear-gradient(0deg,#113467,transparent 35%) left bottom/100% 100% no-repeat,
+  url("./brand/tennis/tournaments-v4.webp") top center/100% auto no-repeat,#081831
+}
+.lab-trophy-case .wrap-story :is(.wrap-cover span,li small,.wrap-next small){
+ display:block;font-size:.73rem;line-height:1.35;letter-spacing:.1em;font-weight:760;text-transform:uppercase;color:#9cdbff
+}
+.lab-trophy-case .wrap-story .wrap-cover span{color:var(--premium-lime)}
+.lab-trophy-case .wrap-cover h4{color:#fff;font-size:clamp(1.5rem,9.5cqi,2.8rem);letter-spacing:-.04em;line-height:1.03;font-weight:850;margin:7px 0 0}
+.lab-trophy-case .wrap-story .wrap-limits{margin:10px var(--wrap-space);color:#c6e3ff;font-size:.81rem}
+.lab-trophy-case .wrap-data{padding:var(--wrap-space);background:linear-gradient(145deg,#113467,#0a2246)}
+.lab-trophy-case .wrap-total{display:flex;gap:12px;align-items:center;font-size:1rem;line-height:1.28;font-weight:740}
+.lab-trophy-case .wrap-total strong{font-size:clamp(2.6rem,16cqi,4.6rem);letter-spacing:-.045em;line-height:1;color:var(--premium-lime)}
+.lab-trophy-case .wrap-total small{display:block;margin-top:2px;color:#b5ceeb;font-size:.8rem;font-weight:510}
+.lab-trophy-case .wrap-rhythm [role=img]{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:clamp(3px,1.7cqi,8px);margin:18px 0 6px}
+.lab-trophy-case .wrap-rhythm span{display:flex;flex-direction:column;justify-content:flex-end;align-items:center;height:78px;font-size:.72rem;color:#b0c8e5;gap:6px}
+.lab-trophy-case .wrap-rhythm svg{display:block;height:60px;width:100%;max-width:22px;fill:#79c6ff}
+.lab-trophy-case .wrap-rhythm rect[height="2"]{fill:#57769b}
+.lab-trophy-case .wrap-rhythm span[data-peak=true] svg{fill:var(--premium-lime)}
+.lab-trophy-case .wrap-story .wrap-rhythm p{font-size:.82rem;color:#d4e5fb;margin:0}
+.lab-trophy-case .wrap-data dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,6.25rem),1fr));gap:10px;margin:14px 0 0}
+.lab-trophy-case .wrap-data dl div{border-top:1px solid #4771a3;padding-top:10px}
+.lab-trophy-case .wrap-data dt{color:#b3d0ef;text-transform:capitalize;font-size:.84rem}
+.lab-trophy-case .wrap-data dd{margin:3px 0 0;font-size:1.15rem;color:#fff;font-weight:770;letter-spacing:-.025em}
+.lab-trophy-case .wrap-story ol{margin:0;padding:0 var(--wrap-space);list-style:none}
+.lab-trophy-case .wrap-story li{position:relative;padding:16px 0 16px 17px;border-bottom:1px solid #365781}
+.lab-trophy-case .wrap-story li::before{content:"";position:absolute;top:21px;left:0;width:7px;height:7px;border-radius:50%;background:var(--premium-ice)}
+.lab-trophy-case .wrap-story :is(li,.wrap-next) strong{display:block;color:#fff;font-size:1.1rem;line-height:1.24;letter-spacing:-.02em;margin-top:5px}
+.lab-trophy-case .wrap-story p{margin:5px 0 0;font-size:.91rem;color:#c3daf5}
+.lab-trophy-case .wrap-next{padding:var(--wrap-space);background:linear-gradient(110deg,#163c6899,#081a36)}
+.lab-trophy-case .wrap-story .wrap-next small{color:var(--premium-lime)}
+.lab-trophy-case .wrap-story .wrap-next button.secondary{white-space:normal;overflow-wrap:anywhere;margin:14px 0 0;padding:12px;font-size:.96rem;border:1px solid #5987bc;border-radius:14px;background:#15345a;color:#fff;line-height:1.3}
+.lab-trophy-case [data-wrap-pair]{padding:0 var(--wrap-space);color:#e6f4ff}
+.lab-trophy-case [data-wrap-pair] summary{cursor:pointer;font-weight:700;font-size:.98rem;line-height:1.35;padding:15px 0;min-height:44px}
+.lab-trophy-case [data-wrap-pair][open]{padding-bottom:12px}
+.lab-trophy-case [data-wrap-options]{margin:8px 0}
+.lab-trophy-case [data-wrap-options] label{display:flex;align-items:center;gap:9px;padding:10px 0;margin:0;min-height:46px;border-bottom:1px solid #325277;font-size:.87rem;line-height:1.4}
+.lab-trophy-case [data-pair-result]{display:block;color:var(--premium-lime);font-size:.95rem;line-height:1.5}
+@container (max-width:265px){
+ .lab-trophy-case .wrap-cover h4{font-size:1.4rem}
+ .lab-trophy-case .wrap-story .wrap-cover span{letter-spacing:.03em;font-size:.7rem}
+ .lab-trophy-case .wrap-total{align-items:flex-start;flex-direction:column;gap:4px}
+}
 .lab-trophy-case [data-recap-comparison] { margin:20px 0;padding:16px;overflow-wrap:anywhere;background:linear-gradient(135deg,#143359,#091d38);border:1px solid #355477;border-radius:18px; }
 .recap-compare-heading { display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap; }
 .recap-compare-heading h4 { color:white;font-size:1.125rem;letter-spacing:-.025em;margin:0; }
@@ -7424,3 +7690,542 @@ body .team-match-planning-sheet .season-center [data-hub=person]{text-align:left
 .season-center .hub-section .season-choices{margin:2px 0}
 .season-center [data-url]{text-overflow:ellipsis}
 @container (max-width:14rem){.season-center .season-choices{grid-template-columns:1fr}}
+
+/* TiQ 2.0 · personal performance and on-court decisions */
+body .lab-starter-tiq .lab-game,body .tiq-panel,body .tiq-advice{
+  background:linear-gradient(136deg,#173b70,#0b2141 62%,#0a1a33);
+  border:1px solid #41658f;border-radius:19px;padding:clamp(14px,4vw,20px);
+  color:#f6fbff;text-align:left;overflow-wrap:anywhere;box-sizing:border-box;min-width:0;
+}
+body .lab-starter-tiq .lab-game{
+ display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;width:100%;margin-top:12px;
+ background:radial-gradient(ellipse at 104% -8%,#2563ca75,transparent 66%),linear-gradient(135deg,#112f5b,#081c39);
+ box-shadow:inset 0 1px #ffffff1f
+}
+body .lab-starter-tiq .lab-game button[data-tiq-performance]{
+ grid-column:1/-1;width:100%;display:flex;justify-content:space-between;align-items:center;gap:8px;
+ background:none;box-shadow:none;padding:0;text-align:left;border:none;border-radius:8px;color:#fff;
+ white-space:normal;font-size:1.12rem;min-width:0
+}
+body .lab-game>[data-lab-week]{grid-column:1/-1;display:flex;align-items:center;flex-wrap:wrap;gap:3px 12px;color:#c9dff8;font-size:.9rem;line-height:1.35;padding:2px 0 6px}
+body .lab-game>[data-lab-week] strong{font-size:1.33rem;color:#c2f662;font-weight:800;font-variant-numeric:tabular-nums}
+body .lab-starter-tiq .lab-game button.secondary:not([data-tiq-performance]){
+ background:#0a2344;border:1px solid #436e9f;box-shadow:none;border-radius:13px;padding:8px 5px;
+ color:white;min-width:0;font-size:.91rem;line-height:1.25;white-space:normal;overflow-wrap:anywhere;min-height:46px
+}
+body .lab-starter-tiq [data-tiq-performance] small,body dialog.tiq-report header small,body dialog.tiq-report section>small,body .tiq-advice>small{
+  display:block;color:#96daff;letter-spacing:.105em;font-size:.74rem;text-transform:uppercase;font-weight:750;line-height:1.5;
+}
+body .lab-starter-tiq [data-tiq-performance]>span:last-child{color:#bffa52;font-size:1.55rem}
+body dialog.tiq-report{
+  background:#061426;color:#f5f9ff;box-sizing:border-box;width:min(100%,34rem);max-width:100%;
+  height:100dvh;max-height:100dvh;padding:0;border:none;overflow:hidden;margin:auto;line-height:1.42;
+}
+body dialog.tiq-report[open]{display:flex;flex-direction:column;align-items:stretch;gap:0}
+body dialog.tiq-report header>div{flex:1;min-width:0}
+body dialog.tiq-report header{width:100%;box-sizing:border-box}
+body dialog.tiq-report header button{flex:none}
+body dialog.tiq-report::backdrop{background:#020b18cb}
+body dialog.tiq-report header{display:flex;align-items:center;justify-content:space-between;gap:10px;border-bottom:1px solid #314d71;
+  padding:calc(12px + env(safe-area-inset-top)) 16px 12px;background:#0b203e;flex-wrap:wrap}
+body dialog.tiq-report .tiq-body{display:grid;grid-template-columns:minmax(0,1fr);padding:14px 12px calc(28px + env(safe-area-inset-bottom));gap:14px;overflow:auto;overscroll-behavior:contain}
+body dialog.tiq-report .tiq-panel{margin:0;display:block}
+body dialog.tiq-report .tiq-body.show-dna>.tiq-panel{display:none}
+body dialog.tiq-report details.tiq-sync{
+ padding:0 15px;border-color:#395f8b;min-width:0;
+ background:radial-gradient(ellipse at -5% 0,#20519299,transparent 65%),linear-gradient(120deg,#102c53,#091d38);
+ box-shadow:inset 0 1px #ffffff12;
+}
+body dialog.tiq-report details.tiq-sync[open]{padding-bottom:14px}
+body dialog.tiq-report .tiq-sync summary{
+ display:flex;align-items:center;gap:11px;padding:14px 0;cursor:pointer;
+ list-style:none;color:#f4f9ff;font-size:1.03rem;line-height:1.32;font-weight:730;letter-spacing:-.017em
+}
+body dialog.tiq-report .tiq-sync summary::-webkit-details-marker{display:none}
+body dialog.tiq-report .tiq-sync summary::after{content:'';margin:0 5px 4px auto;width:8px;height:8px;border:solid #a6d9ff;border-width:0 2px 2px 0;transform:rotate(45deg);flex:none}
+body dialog.tiq-report .tiq-sync[open]>summary::after,body dialog.tiq-report .tiq-sync .sync-changes[open]>summary::after{transform:rotate(225deg);margin-top:8px}
+body dialog.tiq-report .tiq-sync .sync-changes{border-block:1px solid #355477;margin:0}
+body dialog.tiq-report .tiq-sync .sync-changes summary{font-size:.92rem;color:#a5d7ff;padding:12px 0;min-height:44px;box-sizing:border-box}
+body dialog.tiq-report .tiq-sync .sync-changes ul{list-style:none;padding:0;margin:0;font-size:.92rem}
+body dialog.tiq-report .tiq-sync .sync-changes li{padding:0 0 11px}
+body dialog.tiq-report .tiq-sync .sync-changes small{display:block;letter-spacing:0;font-size:.8rem;color:#b3cde9;line-height:1.45;margin:0 0 3px}
+body dialog.tiq-report .tiq-sync svg{width:28px;height:28px;flex:none;color:#9ed9ff}
+body dialog.tiq-report .tiq-sync summary small{display:block;margin-top:3px;font-size:.82rem;color:#b3cde9;letter-spacing:0;font-weight:550}
+body dialog.tiq-report .tiq-sync p,body dialog.tiq-report .tiq-sync [role=status],
+body dialog.tiq-report .tiq-sync [aria-live]{margin:0 0 9px;color:#e3effe;font-size:.94rem;line-height:1.42}
+body dialog.tiq-report .tiq-sync .sync-caption{font-size:.85rem;color:#b5cde8}
+body dialog.tiq-report .tiq-sync [role=status]:empty{display:none}
+body dialog.tiq-report .tiq-sync [role=status]{color:#beef72;font-weight:650;border-top:1px solid #375b83;padding-top:11px;margin-top:12px;scroll-margin:20px}
+body dialog.tiq-report .tiq-sync [data-sync-content]{display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
+body dialog.tiq-report .tiq-sync button{width:100%;min-height:46px;white-space:normal;overflow-wrap:anywhere;margin:0;padding:10px 12px;line-height:1.35}
+body dialog.tiq-report .tiq-sync button.primary{background:var(--premium-lime);color:#081d32;font-weight:750}
+body dialog.tiq-report .tiq-sync button[hidden]{display:none}
+body dialog.tiq-report .tiq-sync button.sync-remove{color:#ffbcb3;background:none;box-shadow:none;border-color:transparent;font-size:.92rem}
+body dialog.tiq-report .tiq-sync .sync-totals{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(7.4rem,100%),1fr));gap:8px;margin-bottom:10px}
+body dialog.tiq-report .tiq-sync .sync-totals div{border-radius:14px;padding:12px;background:#05162b8a;border:1px solid #345779}
+body dialog.tiq-report .tiq-sync .sync-totals span{color:#9ed9ff;font-size:.84rem}
+body dialog.tiq-report .tiq-sync .sync-totals strong{display:block;color:white;font-size:1.06rem;font-variant-numeric:tabular-nums}
+body dialog.tiq-report .tiq-sync .sync-totals b{color:#ffcab4;display:block;font-size:.85rem}
+body dialog.tiq-report .tiq-sync fieldset{border:none;padding:0;min-width:0;margin:0 0 8px}
+body dialog.tiq-report .tiq-sync legend{padding:0;font-size:.91rem;font-weight:700}
+body dialog.tiq-report .tiq-sync fieldset button{margin-top:7px;text-align:left;font-size:.91rem;font-weight:450}
+body dialog.tiq-report .tiq-sync fieldset strong{display:block;font-size:.94rem;color:#a5d7ff;margin-bottom:3px}
+body dialog.tiq-report .tiq-sync fieldset [aria-pressed=true]{border-color:var(--premium-lime);box-shadow:inset 4px 0 var(--premium-lime)}
+body dialog.tiq-report .tiq-sync fieldset [aria-pressed=true] strong{color:var(--premium-lime)}
+body dialog.tiq-report .tiq-pages{display:grid;grid-template-columns:minmax(0,1.36fr) minmax(0,1.15fr) minmax(0,.88fr);gap:3px;background:#07192e;border:1px solid #355676;border-radius:17px;padding:4px;flex:none;margin:10px 12px 0}
+body dialog.tiq-report .tiq-pages button.secondary{border:1px solid transparent;border-radius:13px;padding:7px 2px;line-height:1.25;color:#bcd1ea;box-shadow:none;background:transparent;font-weight:700;font-size:clamp(.8rem,3.85vw,.95rem);min-height:44px;min-width:0;white-space:normal;overflow-wrap:anywhere}
+body dialog.tiq-report .tiq-pages button.secondary[aria-pressed=true]{background:linear-gradient(125deg,#1d4981,#163560);border-color:#507fba;color:#fff;box-shadow:inset 0 -2px var(--premium-lime)}
+body dialog.tiq-report .tiq-dna{min-width:0;container-type:inline-size;overflow-wrap:anywhere;align-self:start}
+body dialog.tiq-report .dna-filter{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;margin:0 2px 10px}
+body dialog.tiq-report .tiq-dna :is(small,.dna-cue){display:block;font-size:.76rem;font-weight:780;line-height:1.4;letter-spacing:.095em;text-transform:uppercase;color:#9ddcff}
+body dialog.tiq-report .dna-filter>span{position:relative;max-width:100%;min-width:0}
+body dialog.tiq-report .dna-filter>span::after{content:"";width:7px;height:7px;border:solid #acd7ff;border-width:0 2px 2px 0;position:absolute;right:15px;top:45%;transform:translateY(-50%) rotate(45deg);pointer-events:none}
+body dialog.tiq-report .dna-filter select{appearance:none;-webkit-appearance:none;min-height:44px;width:auto;max-width:100%;color:#f3faff;border-radius:13px;background:#0d2445;border:1px solid #486b98;font-size:1rem;font-weight:650;padding:8px 36px 8px 12px}
+body dialog.tiq-report .dna-hero{
+ background:radial-gradient(ellipse at 100% 20%,#236fe1a6,transparent 57%),linear-gradient(125deg,#143b76,#0b2447 75%);
+ border-radius:21px;padding:17px 17px 12px;color:white;border:1px solid #436da1;box-shadow:inset 0 1px #87bdff30
+}
+body dialog.tiq-report .dna-hero>div:has(svg){display:grid;grid-template-columns:minmax(0,1fr) min(27%,110px);column-gap:12px;align-items:center}
+body dialog.tiq-report .dna-hero>div:has(svg)>:not(svg){grid-column:1}
+body dialog.tiq-report .dna-hero .dna-court{width:100%;grid-column:2;grid-row:1/6;display:block;filter:drop-shadow(0 7px 9px #02122685)}
+body dialog.tiq-report .dna-hero small,body dialog.tiq-report [data-dna-training] small{color:var(--premium-lime)}
+body dialog.tiq-report .dna-hero h3{font-size:1.65rem;font-weight:780;letter-spacing:-.036em;margin:5px 0 0}
+body dialog.tiq-report .dna-hero p,body dialog.tiq-report [data-dna-training] p{margin:6px 0 0;line-height:1.42;font-size:.94rem;color:#e1eeff}
+body dialog.tiq-report .dna-hero b{color:white;font-weight:760;white-space:nowrap}
+body dialog.tiq-report .dna-hero button.secondary[data-dna-next]{
+ display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;min-height:44px;padding:6px 0 0;margin:0;box-shadow:none;border:none;
+ background:transparent;color:var(--premium-lime);font-size:.97rem;text-align:left
+}
+body dialog.tiq-report .dna-hero [data-dna-next] span{font-size:1.3em}
+body dialog.tiq-report .dna-hero .dna-cue{margin-top:12px}
+body dialog.tiq-report .dna-hero [role=status]{display:block;border-top:1px solid #8cc0ff44;padding-top:10px;margin-top:12px;font-size:.86rem;color:#c4ddfb;font-weight:600}
+body dialog.tiq-report .tiq-dna button[data-dna-log],body dialog.tiq-report .tiq-dna button[data-dna-review]{width:100%;margin-top:10px;border:1px solid #436692;border-radius:15px;background:#0c2241;color:#dff3ff;font-size:.95rem}
+body dialog.tiq-report .dna-chart{margin:15px 0 12px}
+body dialog.tiq-report .dna-chart>*{box-sizing:border-box;display:grid;grid-template-columns:minmax(0,1.15fr) repeat(2,minmax(0,1fr));gap:12px;align-items:center;padding:6px 10px;text-align:left}
+body dialog.tiq-report .dna-chart>div{color:#d2e3f8;font-size:.82rem;font-weight:650;line-height:1.25}
+body dialog.tiq-report .dna-chart>div span:first-of-type{color:var(--premium-lime)}
+body dialog.tiq-report .dna-chart>div span:last-of-type{color:#8fd7ff}
+body dialog.tiq-report .dna-chart>button.secondary{width:100%;margin:0;min-height:46px;border-radius:12px;border:1px solid transparent;background:transparent;box-shadow:none;color:#e6f0ff;font-size:.92rem}
+body dialog.tiq-report .dna-chart>button.secondary[aria-pressed=true]{border-color:#5485c4;background:linear-gradient(120deg,#1d447c,#0e2749)}
+body dialog.tiq-report .dna-chart button strong{font-weight:650;line-height:1.22}
+body dialog.tiq-report .dna-chart button span{display:grid;grid-template-columns:minmax(0,1fr) 2ch;align-items:center;gap:4px;font-variant-numeric:tabular-nums;text-align:right}
+body dialog.tiq-report .dna-chart svg{background:#294464;color:var(--premium-lime);border-radius:8px}
+body dialog.tiq-report .dna-chart span:last-child svg{color:#86cdff}
+body dialog.tiq-report [data-dna-training]{padding:14px 16px;border:1px solid #3d6593;background:linear-gradient(135deg,#163967,#0d2444);border-radius:17px;scroll-margin-bottom:10px}
+body dialog.tiq-report [data-dna-training] button{width:100%;font-size:.96rem;margin-top:12px}
+body dialog.tiq-report [data-dna-score]:not(:empty){display:block;font-size:.88rem;color:#acdfff;margin-top:8px}
+body dialog.tiq-report .tiq-dna .dna-chosen{font-size:.88rem;margin:14px 2px}
+body dialog.tiq-report .dna-evolution{margin:16px 0;padding:16px 1px 0;border-block:1px solid #325477}
+body dialog.tiq-report .dna-evolution p{margin:8px 0}
+body dialog.tiq-report .dna-evolution details{margin:0;padding:0;border:none;background:none}
+body dialog.tiq-report .dna-change{display:grid;grid-template-columns:minmax(0,1.35fr) repeat(2,minmax(0,1fr));gap:10px;align-items:center;padding:10px 0;font-variant-numeric:tabular-nums}
+body dialog.tiq-report .dna-change>div{display:grid;gap:3px;min-width:0}
+body dialog.tiq-report .dna-change span{font-size:.82rem;color:#bcd2eb}
+body dialog.tiq-report .dna-change>div:last-child strong{color:#c2f960}
+body dialog.tiq-report .dna-change svg{color:#88caff;background:#244365;border-radius:6px}
+body dialog.tiq-report .dna-change>div:last-child svg{color:#c2f960}
+body dialog.tiq-report .tiq-week{min-width:0;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+body dialog.tiq-report .tiq-week [data-week-content]{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
+body dialog.tiq-report .tiq-week [data-week-content]>div:empty{display:none}
+body dialog.tiq-report .tiq-week small,body .tiq-milestones small{display:block;color:#9ddcff;font-weight:760;letter-spacing:.09em;text-transform:uppercase;font-size:.76rem}
+body dialog.tiq-report .tiq-week section{padding:17px;border-radius:20px;border:1px solid #3e6593;margin:0;display:block}
+body dialog.tiq-report .tiq-week .week-score{
+ background:radial-gradient(ellipse at 105% 3%,#3076e2ab,transparent 60%),linear-gradient(137deg,#153d79,#0c2242 78%);
+ box-shadow:inset 0 1px 0 #b4d9ff35
+}
+body dialog.tiq-report .tiq-week h3{font-size:1.45rem;letter-spacing:-.03em;color:#fff;line-height:1.15;margin:5px 0}
+body dialog.tiq-report .week-score h3{font-size:clamp(1.8rem,9vw,2.5rem);font-weight:820}
+body dialog.tiq-report .tiq-week p{color:#c9def7;margin:6px 0 0;font-size:.96rem;line-height:1.45}
+body dialog.tiq-report .tiq-week .week-source{font-size:.85rem;color:#acc6df;padding:0 3px}
+body dialog.tiq-report .week-score [data-session-count]{font-size:.85rem;text-align:center;color:#b8d7fc}
+body dialog.tiq-report .week-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));padding:13px 0 5px;border-top:1px solid #5076a8;margin-top:14px;font-size:.85rem;text-align:center;color:#c3dbf5}
+body dialog.tiq-report .week-stats>div+div{border-left:1px solid #345881}
+body dialog.tiq-report .week-stats b{display:block;line-height:1.2;color:#fff;font-size:1.5rem}
+body dialog.tiq-report .week-focus{background:linear-gradient(130deg,#102d51,#091d37)}
+body dialog.tiq-report .week-focus small,body dialog.tiq-report .week-strength b{color:#c0fa56}
+body dialog.tiq-report .tiq-week .week-strength{padding-left:12px;border-left:3px solid #97d4ff;margin:3px 2px}
+body dialog.tiq-report .tiq-week button{width:100%;min-height:46px;white-space:normal;overflow-wrap:anywhere}
+body dialog.tiq-report .tiq-week :is(section,details) button{margin-top:12px}
+body dialog.tiq-report details.week-coach,body .tiq-week details.tiq-milestones,body details.tiq-milestones{
+ display:block;border:1px solid #365b87;border-radius:16px;background:#0b2140;margin:0;padding:0 14px;min-width:0;text-align:left;overflow-wrap:anywhere
+}
+body dialog.tiq-report details.week-coach summary,body details.tiq-milestones summary{
+ color:white;line-height:1.35;font-weight:700;min-height:48px;padding:13px 0;box-sizing:border-box;font-size:1rem;cursor:pointer
+}
+body dialog.tiq-report details.week-coach[open],body details.tiq-milestones[open]{padding-bottom:14px}
+body dialog.tiq-report .week-coach fieldset{border:none;padding:0;min-width:0;margin:14px 0}
+body dialog.tiq-report .week-coach legend{font-weight:700;padding:0;margin-bottom:6px}
+body dialog.tiq-report .week-coach label{display:grid;gap:8px;margin-top:12px}
+body dialog.tiq-report .week-coach [data-compose]>label{position:relative;grid-template-columns:minmax(0,1fr)}
+body dialog.tiq-report .week-coach [data-compose]>label::after{
+ content:"";position:absolute;bottom:20px;right:17px;width:8px;height:8px;pointer-events:none;
+ border:solid #acd7ff;border-width:0 2px 2px 0;transform:rotate(45deg)
+}
+body dialog.tiq-report .week-coach select{
+ appearance:none;-webkit-appearance:none;box-sizing:border-box;width:100%;min-width:0;min-height:46px;font-size:1rem;
+ background:#071b36;color:#f7fbff;border:1px solid #4b78a2;border-radius:13px;padding:9px 38px 9px 12px
+}
+body dialog.tiq-report .week-coach fieldset label{grid-template-columns:24px minmax(0,1fr);gap:10px;align-items:center;border-top:1px solid #315171;min-height:46px;padding:10px 0;margin:0;font-size:.95rem;line-height:1.35}
+body dialog.tiq-report .week-coach input[type=checkbox]{width:22px;height:22px;min-height:0;padding:0;accent-color:#c2f65b;margin:0}
+body dialog.tiq-report .week-coach [data-preview]{padding:12px;background:#04182e;border-radius:14px;margin:8px 0}
+body dialog.tiq-report .week-coach [data-preview] p{white-space:pre-wrap;line-height:1.55}
+body .tiq-milestones [data-tiqa]{display:grid;grid-template-columns:46px minmax(0,1fr);gap:12px;align-items:start;padding:12px 0;border-top:1px solid #325272}
+body .tiq-milestones [data-tiqa] .practice-medal{width:44px;height:44px;min-width:0;margin:0;justify-self:center}
+body .tiq-milestones [data-unlocked=false] .practice-medal{opacity:.55}
+body .tiq-milestones [data-unlocked=true] small{color:#c1f861}
+body .tiq-milestones strong{display:block;color:#fff;font-size:1rem}
+body .tiq-milestones p,body dialog.tiq-report .tiq-milestones p{color:#bfdaef;font-size:.89rem;margin:4px 0 10px;line-height:1.4}
+@container (max-width:20rem){
+ body dialog.tiq-report .dna-hero{padding:13px}
+ body dialog.tiq-report .dna-hero h3{font-size:1.34rem}
+ body dialog.tiq-report .dna-hero>div:has(svg){grid-template-columns:minmax(0,1fr) 24%;column-gap:8px}
+ body dialog.tiq-report .dna-hero .dna-court{grid-row:1/4}
+ body dialog.tiq-report .dna-hero>div:has(svg)>.dna-cue,body dialog.tiq-report .dna-hero>div:has(svg)>p:last-of-type{grid-column:1/-1}
+ body dialog.tiq-report .dna-chart>*{grid-template-columns:minmax(0,1.5fr) repeat(2,minmax(0,1fr));gap:7px;padding:7px 6px}
+ body dialog.tiq-report .dna-chart>button.secondary{font-size:.85rem}
+}
+body dialog.tiq-report :is(h2,h3){color:#f6fbff;margin:.22em 0;letter-spacing:-.025em;text-wrap:balance;line-height:1.16}
+body dialog.tiq-report h2{font-size:1.5rem}
+body dialog.tiq-report h3{font-size:1.22rem}
+body dialog.tiq-report p,body .tiq-advice p{font-size:.96rem;line-height:1.5;color:#c5d8f0;margin:.6em 0}
+body dialog.tiq-report :is(small,b){color:#b9d8ff}
+body dialog.tiq-report .tiq-total{display:flex;gap:12px;align-items:baseline;flex-wrap:wrap;color:#bfdbf7;font-weight:600;margin:6px 0 14px}
+body dialog.tiq-report .tiq-total strong{font-size:clamp(2.4rem,14vw,4.2rem);letter-spacing:-.055em;line-height:1.08;font-variant-numeric:tabular-nums;color:#fff}
+body dialog.tiq-report .tiq-split{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+body dialog.tiq-report button{width:auto;min-height:44px;white-space:normal;min-width:0;padding:10px 12px;line-height:1.35}
+body dialog.tiq-report .tiq-split button{display:block;font-size:.94rem;color:#c8daf3;background:#071933;border:1px solid #3c5e85;padding:10px 4px}
+body dialog.tiq-report .tiq-split strong{display:block;color:white;font-size:1.38rem}
+body dialog.tiq-report .tiq-split [aria-pressed=true]{background:#174686;border-color:#aff143;box-shadow:inset 0 -3px #aff143;color:white}
+body dialog.tiq-report .journey-panel{
+ background:radial-gradient(ellipse 94% 20rem at 100% 0%,#226eda88,transparent 75%),linear-gradient(140deg,#12376a,#091e3b 59%,#081a34);
+ box-shadow:inset 0 1px #92d2ff38;border-color:#406fa4;border-radius:22px;font-variant-numeric:tabular-nums
+}
+body dialog.tiq-report .journey-panel>small{color:#a1e0ff;letter-spacing:.13em}
+body dialog.tiq-report .journey-panel [data-split]{container-type:inline-size}
+body dialog.tiq-report .journey-panel .tiq-total{margin:4px 0 12px}
+body dialog.tiq-report .journey-panel .tiq-total strong{font-size:clamp(2.35rem,12vw,3.6rem)}
+body dialog.tiq-report .journey-panel .tiq-split button{
+ display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:1px 8px;padding:9px 3px;border-radius:14px;
+ font-size:.92rem;line-height:1.3;background:#071a36;border:1px solid #426891;box-shadow:none
+}
+body dialog.tiq-report .journey-panel .tiq-split strong{font-size:1.15rem}
+@container (max-width:18rem){
+ body dialog.tiq-report .journey-panel .tiq-split button{flex-direction:column;gap:0}
+}
+body dialog.tiq-report .journey-panel .tiq-split button[aria-pressed=true]{
+ color:white;background:linear-gradient(135deg,#245baf,#113467);border-color:#87bcf1;box-shadow:inset 0 -2px #b9ef52
+}
+body dialog.tiq-report .journey-stats{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;margin:17px 2px 8px}
+body dialog.tiq-report .journey-stats>div:last-child{text-align:end}
+body dialog.tiq-report .journey-stats small{display:block;font-size:.85rem;color:#bdd8f4}
+body dialog.tiq-report .journey-stats strong{display:block;font-size:1.44rem;letter-spacing:-.03em;line-height:1.3}
+body dialog.tiq-report .journey-stats [data-sign="1"]{color:#bffa58}
+body dialog.tiq-report .journey-stats [data-sign="-1"]{color:#ffbf9c}
+body dialog.tiq-report .journey-plot{
+ --axis:2.65rem;position:relative;display:grid;grid-template-columns:var(--axis) minmax(0,1fr);grid-template-rows:126px auto;
+ align-items:stretch;direction:ltr;margin:0 0 12px;font-size:.8rem
+}
+body dialog.tiq-report .journey-axis{display:flex;flex-direction:column;justify-content:space-between;align-items:start;color:#b8d5f4}
+body dialog.tiq-report .journey-line{position:relative;margin:10px}
+body dialog.tiq-report .journey-line svg{display:block;width:100%;height:100%;overflow:visible}
+body dialog.tiq-report .journey-line i{
+ position:absolute;transform:translate(-50%,-50%);width:7px;height:7px;box-sizing:content-box;
+ border-radius:50%;background:#d7f6ff;border:2px solid #113262
+}
+body dialog.tiq-report .journey-line i.selected{
+ width:12px;height:12px;background:#c3fa62;box-shadow:0 0 0 5px #bcfa6138,0 0 20px #c3fa624d
+}
+body dialog.tiq-report .journey-plot input[type=range]{
+ appearance:none;-webkit-appearance:none;position:absolute;inset:0 0 auto var(--axis);width:calc(100% - var(--axis));height:126px;
+ cursor:pointer;touch-action:pan-y;opacity:0;box-sizing:border-box;min-width:0;padding:0;border:0;margin:0
+}
+body dialog.tiq-report .journey-plot input::-webkit-slider-thumb{-webkit-appearance:none;width:20px;height:126px}
+body dialog.tiq-report .journey-plot input::-moz-range-thumb{width:20px;height:126px;border:0}
+body dialog.tiq-report .journey-plot:focus-within{outline:2px solid #9edfff;outline-offset:4px;border-radius:9px}
+body dialog.tiq-report .journey-dates{grid-column:2;display:flex;justify-content:space-between;color:#b8d5f4;gap:8px;margin-top:2px}
+body dialog.tiq-report .journey-scrub{display:flex;align-items:center;gap:6px;background:#061932;border-radius:17px;border:1px solid #355d88;padding:9px 6px}
+body dialog.tiq-report .journey-scrub .secondary{flex:none;width:44px;height:44px;padding:0;border-radius:50%;font-size:1.65rem;line-height:1;background:#143561;border:1px solid #416795;color:#b5e0ff}
+body dialog.tiq-report .journey-scrub .secondary[aria-disabled=true]{opacity:.46}
+body dialog.tiq-report [data-step-label]{min-width:0;flex:1;text-align:center;line-height:1.35;display:grid;gap:2px}
+body dialog.tiq-report [data-step-label] span{color:#c0d9fc;font-size:.87rem}
+body dialog.tiq-report [data-step-label] strong{color:white;font-weight:760;font-size:1.13rem}
+body dialog.tiq-report [data-step-reason]{font-size:.91rem;line-height:1.44;margin:10px 2px;color:#c3d8f2}
+body dialog.tiq-report [data-step-reason] b{color:#a8e5ff}
+body dialog.tiq-report .journey-history button.secondary{
+ display:flex;width:100%;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:4px;
+ background:transparent;box-shadow:none;border:none;border-top:1px solid #305176;border-radius:0;
+ color:#d3e5ff;font-size:.9rem;font-weight:600;text-align:start;padding:12px 3px
+}
+body dialog.tiq-report .journey-history button.secondary[aria-pressed=true]{color:#c0fb5e}
+body dialog.tiq-report .journey-history small{display:block;color:#94dafa}
+body dialog.tiq-report .journey-panel details{margin-top:4px}
+body dialog.tiq-report .journey-panel details summary{color:#cce2fd}
+body dialog.tiq-report .journey-panel button[data-review-journey]{
+ display:flex;gap:8px;width:100%;align-items:center;justify-content:space-between;text-align:start;margin:12px 0;
+ color:#e6f3ff;background:linear-gradient(120deg,#19467e,#0e284e);border-radius:15px;padding:13px;border:1px solid #4373b3
+}
+body dialog.tiq-report [data-review-journey]>span{display:grid;min-width:0;gap:4px;overflow-wrap:anywhere}
+body dialog.tiq-report [data-review-journey] small{font-size:.79rem;color:#b4dfff}
+body dialog.tiq-report [data-review-journey]>b{color:#bff958;font-size:1.6rem}
+body dialog.tiq-report [data-review-journey] span span:last-child{font-size:.91rem;color:#c3f877}
+body dialog.tiq-report .tiq-line,body .tiq-advice .tiq-line{display:flex;justify-content:space-between;flex-wrap:wrap;gap:4px 8px;align-items:baseline;font-size:.9rem;margin-top:12px}
+body dialog.tiq-report progress{width:100%;accent-color:#9ee848;height:9px}
+body dialog.tiq-report details,body .tiq-check{border-top:1px solid #466385;margin-top:12px;background:transparent;padding:0}
+body dialog.tiq-report summary,body .tiq-check summary,body details.tiq-advice summary{line-height:1.4;min-height:44px;box-sizing:border-box;padding:12px 0;font-weight:700;color:#d5e7ff;cursor:pointer}
+body .tiq-check label{display:grid;grid-template-columns:minmax(0,1fr);gap:6px;margin:10px 0}
+body .tiq-check label span{position:relative;min-width:0}
+body .tiq-check label span:after{content:"";position:absolute;top:40%;right:18px;width:8px;height:8px;border:solid #a4d2fa;border-width:0 2px 2px 0;transform:rotate(45deg);pointer-events:none}
+body .tiq-check select{appearance:none;-webkit-appearance:none;max-width:100%;min-width:0;width:100%;min-height:48px;
+   background:#081a33;color:#fff;margin:0;padding:10px 36px 10px 12px;box-sizing:border-box;font:inherit;font-size:1rem}
+body .tiq-check [role=group] strong{font-size:.9rem}
+body .tiq-check .tiq-pressure{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+body .tiq-check .tiq-pressure button{min-width:0;width:auto;flex:1 1 auto;min-height:44px;padding:8px 9px;border:1px solid #416184;background:#0a1a33;border-radius:13px;font-size:.88rem;white-space:normal}
+body .tiq-check .tiq-pressure button[aria-pressed=true]{border-color:#b7eb4a;background:#173868;color:white;box-shadow:inset 0 -2px #b7eb4a}
+body .tiq-check p[role=status]{color:#acc8e8;font-size:.85rem;margin:10px 0}
+body .tiq-game,body .tiq-game-reflect{color:#d8e9fa;min-width:0;overflow-wrap:anywhere;line-height:1.43;container-type:inline-size}
+body .daily-game-plan{border-top:1px solid #6482a65e;min-width:0}
+body .daily-game-plan summary{cursor:pointer;color:#edf6ff;font-weight:700;line-height:1.35;min-height:44px;padding:12px 0}
+body .daily-game-plan .tiq-game{margin-bottom:12px}
+body dialog.tiq-report details.tiq-match-day{border:0;border-bottom:1px solid #405c80;margin:4px 0 12px}
+body dialog.tiq-report details.tiq-match-day summary{color:#abe1ff}
+body .tiq-game .tiq-game-switch:not([hidden]){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;padding:4px;border:1px solid #36557b;border-radius:16px;background:#07192f;margin:0 0 10px}
+body .tiq-game .tiq-game-switch button.secondary{min-height:44px;margin:0;padding:8px 4px;line-height:1.2;font-size:.91rem;background:none;color:#bad2ec;border:1px solid transparent;box-shadow:none;border-radius:12px}
+body .tiq-game .tiq-game-switch button[aria-pressed=true]{color:#fff;background:linear-gradient(125deg,#1e5395,#14335b);border-color:#6db8ff;box-shadow:inset 0 -2px #8acbfd}
+body .tiq-game .tiq-game-heading{
+ padding:15px;border-radius:18px 18px 0 0;border:1px solid #4275ad;border-bottom:0;
+ background:radial-gradient(ellipse at 98% 0,#2962ce80,transparent 64%),linear-gradient(135deg,#15437f,#0b2345 85%)
+}
+body .tiq-game .prep-advantage{padding-bottom:11px;margin-bottom:12px;border-bottom:1px solid #89bfee55}
+body .tiq-game button[data-show-coach].secondary{
+ display:flex;align-items:center;justify-content:space-between;width:100%;min-height:44px;border:0;box-shadow:none;border-radius:8px;
+ margin:0 0 6px;background:transparent;padding:7px 4px;color:#afe0ff;font-size:.96rem;font-weight:740
+}
+body .tiq-game [data-show-coach]::after{
+ content:"";width:8px;height:8px;margin-inline:6px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(45deg)
+}
+body .tiq-game [data-show-coach][aria-expanded=true]::after{transform:rotate(225deg);color:var(--premium-lime)}
+body .tiq-game .prep-coach,body .coach-workspace-dialog details.coach-match-builder{
+ min-width:0;overflow-wrap:anywhere;padding:14px;margin:0 0 14px;border:1px solid #4a77aa;border-radius:18px;
+ background:radial-gradient(ellipse at 90% 0%,#2258ac77,transparent 58%),linear-gradient(135deg,#12366a,#091d37 65%);
+ color:#e8f5ff;line-height:1.43;font-size:.94rem
+}
+body .coach-workspace-dialog details.coach-match-builder{margin-top:14px}
+body .coach-workspace-dialog details.coach-match-builder summary{min-height:44px;padding:10px 0;font-weight:760;cursor:pointer;font-size:1.02rem;color:#fff}
+body .coach-workspace-dialog details.coach-match-builder p{margin:4px 0 12px;font-size:.91rem;color:#cce0fa}
+body .coach-match-builder [data-match-target],body .tiq-game [data-coach-progress]{
+ border-top:1px solid #8cc6ff59;padding-top:12px;margin-top:13px
+}
+body .coach-match-builder [data-match-target]{margin-bottom:14px}
+body .coach-workspace-dialog details.coach-match-builder label{
+ display:grid;position:relative;grid-template-columns:minmax(0,1fr);gap:6px;margin:0;color:#c9e6ff;font-weight:650;font-size:.9rem
+}
+body .coach-workspace-dialog details.coach-match-builder label::after{
+ content:"";position:absolute;pointer-events:none;bottom:20px;right:16px;width:8px;height:8px;
+ border:solid #acd7ff;border-width:0 2px 2px 0;transform:rotate(45deg)
+}
+body .coach-workspace-dialog details.coach-match-builder select{
+ appearance:none;-webkit-appearance:none;box-sizing:border-box;width:100%;min-width:0;min-height:46px;max-width:100%;margin:0;border-radius:12px;padding:9px 36px 9px 12px;
+ font-size:1rem;line-height:1.38;text-overflow:ellipsis;border:1px solid #5888bc;color:white;background:#071c35
+}
+body .tiq-game .prep-coach strong,body .coach-match-builder [data-match-target] strong{display:block;color:white;font-size:1.12rem;font-weight:760;margin:3px 0 6px}
+body .tiq-game .prep-coach small{font-weight:750;color:#c3f866;font-size:.79rem;letter-spacing:.04em}
+body .tiq-game .prep-coach button,body .coach-match-builder button{
+ white-space:normal;min-width:0;width:100%;line-height:1.3;min-height:46px;margin:0;padding:10px 8px;font-size:.93rem
+}
+body .tiq-game .prep-coach button+button{margin-top:10px}
+body .tiq-game .prep-coach button:is([data-choose-drill],[data-drill-choice]){
+ text-align:left;overflow-wrap:anywhere;margin-top:8px;background:#091c34;color:white;border:1px solid #5784b6;border-radius:12px;padding:10px 12px
+}
+body .tiq-game .prep-coach [data-choose-drill]{display:grid;align-items:center;gap:10px;grid-template-columns:minmax(0,1fr) 14px}
+body .tiq-game .prep-coach [data-choose-drill]::after{
+ content:"";width:8px;height:8px;border:solid #a6d6ff;border-width:0 2px 2px 0;transform:rotate(45deg)
+}
+body .tiq-game .prep-coach [data-choose-drill][aria-expanded=true]::after{transform:rotate(225deg)}
+body .tiq-game .prep-coach [data-drill-choice] span{display:block;margin-top:4px;color:#b9d6f6;font-size:.84rem;font-weight:550}
+body .tiq-game .prep-coach button[data-drill-choice][aria-pressed=true]{background:#164370;border-color:#baf451}
+body .tiq-game .prep-follow{margin-top:16px;padding-top:14px;border-top:1px solid #7391be77}
+body .tiq-game .prep-tally{display:flex;flex-wrap:wrap;gap:4px 14px}
+body .tiq-game .prep-tally span{font-size:.93rem;color:#a5deff;font-weight:730;font-variant-numeric:tabular-nums}
+body .tiq-game .prep-follow fieldset{min-inline-size:0;border:0;padding:0;margin:0}
+body .tiq-game .prep-follow legend{font-weight:730;padding:0}
+body .tiq-game .prep-follow label{display:flex;align-items:center;gap:9px;min-height:46px;margin:0;padding:7px 0}
+body .tiq-game .prep-follow label span{font-size:.92rem;color:#e2f3ff}
+body .tiq-game .prep-follow input[type=checkbox]{appearance:auto;flex:none;width:22px;height:22px;min-height:0;padding:0;accent-color:#beef5d;margin:0}
+body .tiq-game .prep-follow [data-coach-preview]{border-radius:12px;padding:12px;white-space:pre-wrap;background:#05182f}
+body .tiq-game .prep-coach .prep-instruction{white-space:pre-line}
+body .tiq-game .prep-strength{display:flex;align-items:center;flex-wrap:wrap;gap:6px 12px;margin:6px 0}
+body .tiq-game .prep-strength strong{margin:0;line-height:1.15;color:white;font-size:1.45rem;letter-spacing:-.03em}
+body .tiq-game .prep-marks{display:flex;max-width:100%;align-items:stretch;gap:3px;padding:0 4px;transform:skew(-17deg)}
+body .tiq-game .prep-marks i{width:7px;height:.95rem;border-radius:1px;background:#8dc5ff59}
+body .tiq-game .prep-marks .hit{background:var(--premium-lime)}
+body .tiq-game .prep-evidence,body .tiq-game .prep-history{color:#bddfff;font-size:.84rem;line-height:1.4;font-variant-numeric:tabular-nums}
+body .tiq-game .prep-history{margin-top:8px}
+body .tiq-game .prep-cue{margin:8px 0 0;font-size:.94rem;color:#f2f8ff}
+body .tiq-game [data-game-body] .tiq-game-heading button.secondary{
+ display:flex;align-items:center;gap:8px;justify-content:space-between;text-align:left;min-height:44px;
+ border:0;background:none;box-shadow:none;color:#c5f965;padding:6px 0 2px;font-size:.91rem;border-radius:6px
+}
+body .tiq-game [data-play-strength] span{color:inherit;font-size:1.2rem}
+body .tiq-game .tiq-game-heading:has(.prep-advantage)>small{color:#9cdcff}
+body .tiq-game :is(button,select):focus-visible{outline:2px solid #ace7ff;outline-offset:2px}
+body .tiq-game .tiq-game-heading small,body .tiq-game-reflect small{display:block;letter-spacing:.09em;text-transform:uppercase;font-size:.76rem;color:var(--premium-lime);font-weight:750}
+body .tiq-game .tiq-game-heading label{display:block;margin:0;position:relative;min-width:0}
+body .tiq-game .tiq-game-heading select{display:block;appearance:none;-webkit-appearance:none;box-shadow:none;border:none;color:white;background:none;line-height:1.2;width:100%;min-width:0;max-width:100%;min-height:44px;margin:0;padding:4px 24px 4px 0;font-size:1.27rem;font-weight:800;letter-spacing:-.025em;text-overflow:ellipsis}
+body .tiq-game .tiq-game-heading label:after{content:"";width:9px;height:9px;border-right:2px solid #bce3ff;border-bottom:2px solid #bce3ff;position:absolute;right:6px;top:33%;transform:rotate(45deg);pointer-events:none}
+body :is(.lab-today .daily-focus,dialog.tiq-report) .tiq-game p,body .tiq-game [data-game-status]{font-size:.87rem;color:#bdd8f6;line-height:1.4;margin:6px 0 12px}
+body :is(.lab-today .daily-focus,dialog.tiq-report) .tiq-game-heading p{margin:0;color:#deedff}
+body .tiq-game [data-game-status]:empty{display:none}
+body .tiq-game ol{list-style:none;margin:4px 0;padding:0}
+body .tiq-game li{position:relative;display:grid;grid-template-columns:auto minmax(0,1fr);gap:12px;font-size:.94rem;line-height:1.45;margin:0;padding:13px 0}
+body .tiq-game li+li{border-top:1px solid #41658982}
+body .tiq-game li b{font-weight:760;font-size:1.06rem;letter-spacing:-.04em;font-variant-numeric:tabular-nums;color:#8fd7ff}
+body .tiq-game :is(li,.tiq-game-warm) strong,body .tiq-game-reflect strong{display:block;font-size:1.01rem;color:#fff;letter-spacing:-.01em;margin:0 0 3px;line-height:1.38}
+body .tiq-game .tiq-game-warm,body .tiq-game-reflect{padding:13px 14px;background:linear-gradient(125deg,#153665,#0f2545);border:1px solid #385e89;border-radius:16px;margin-bottom:12px;font-size:.93rem}
+body .tiq-game .tiq-game-warm{background:#0c233f;border-color:#4275ad;border-top-color:#578bbf80;border-radius:0 0 18px 18px;margin:0;padding:14px 15px}
+body .tiq-game .tiq-game-warm strong{color:#beef5d}
+body .tiq-game [data-game-body] button{width:100%;min-width:0;min-height:46px;white-space:normal;margin:0;padding:10px;line-height:1.3;font-size:.93rem}
+body .tiq-game [data-game-body] [data-game-drill]{margin-top:10px}
+body .tiq-game-reflect strong{margin-top:6px}
+@container(max-width:14rem){
+ body .tiq-game .tiq-game-switch:not([hidden]){grid-template-columns:minmax(0,1fr)}
+ body .tiq-game .tiq-game-heading select{font-size:1rem}
+ body .tiq-game li{gap:7px}
+}
+body .match-takeaway [data-tip]:empty{display:none}
+body .match-takeaway [data-tip]:not(:empty){padding:14px;border-radius:16px;background:linear-gradient(125deg,#204582,#0d274a);border:1px solid #4771a1}
+body .match-takeaway [data-tip] p{margin:0 0 10px;font-size:.95rem}
+body .match-takeaway [data-tip] b{color:#baf24d}
+body .match-takeaway [data-tip] small{display:block;font-size:.88rem;font-weight:750;color:#a1dcff;margin-bottom:6px}
+body .match-takeaway [data-tip] button{width:100%;min-height:44px;white-space:normal;margin:4px 0 0}
+body .match-takeaway [data-tip]:has([data-review-actions]){
+ min-width:0;overflow-wrap:anywhere;line-height:1.4;
+ background:radial-gradient(ellipse at 100% 0,#24559866,transparent 65%),linear-gradient(145deg,#133564,#0a203d 80%);
+ border-color:#406998;box-shadow:inset 0 1px #9ed2ff16
+}
+body .match-takeaway [data-tip]>strong{display:block;font-size:1.12rem;letter-spacing:-.015em;margin-bottom:5px;color:#fff}
+body .match-takeaway [data-tip]>p{color:#d4e4f7;line-height:1.44}
+body .match-takeaway [data-review-actions]{display:flex;gap:8px;flex-wrap:wrap}
+body .match-takeaway [data-tip] [data-review-actions] button{flex:1 1 7rem;padding:10px 8px;font-size:.91rem;line-height:1.25;border-radius:13px;margin:0}
+body .match-takeaway [data-tip] [data-review-actions] [data-recap-book]{flex:1.6 1 9.6rem;background:linear-gradient(#d3fc79,#ade83e);color:#081d31;border:1px solid #c4f461}
+body .match-takeaway [data-week-receipt]:not(:empty),body .tiq-game-reflect [data-after-practice]:not(:empty){
+ display:block;color:#cce7ff;margin-top:7px;font-size:.88rem;line-height:1.45
+}
+body .match-takeaway [data-practice-check]:not([hidden]){
+ display:grid;gap:7px;border-top:1px solid #54769d;margin:14px 0;padding-top:12px;color:#daebff;font-size:.92rem
+}
+body .match-takeaway [data-practice-check] ol{padding:0;margin:0;list-style:none}
+body .match-takeaway [data-practice-check] li{display:grid;grid-template-columns:3.4em 12px minmax(0,1fr);gap:5px;align-items:center;min-height:2.15em;font-size:.88rem}
+body .match-takeaway [data-practice-check] li::before{content:"";grid-column:2;grid-row:1;width:7px;height:7px;border-radius:50%;border:2px solid #a8d5ff;background:#133564;justify-self:center;z-index:1}
+body .match-takeaway [data-practice-check] li:nth-child(2)::before{background:#a8d5ff}
+body .match-takeaway [data-practice-check] li::after{content:"";grid-column:2;grid-row:1;place-self:stretch center;width:1px;background:#6796bf}
+body .match-takeaway [data-practice-check] li:first-child::after{height:50%;align-self:end}
+body .match-takeaway [data-practice-check] li:last-child::after{height:50%;align-self:start}
+body .match-takeaway [data-practice-check] time{grid-column:1;grid-row:1;color:#c2d9f3;font-variant-numeric:tabular-nums}
+body .match-takeaway [data-practice-check] strong{grid-column:3;grid-row:1;line-height:1.35;padding:3px 0}
+body .match-takeaway [data-tip] [data-practice-check] small{margin:0;letter-spacing:.05em;text-transform:uppercase;font-size:.76rem;color:var(--premium-lime)}
+body .match-takeaway [data-tip] [data-practice-check] button{font-size:.93rem;padding:10px}
+body .match-takeaway{grid-template-columns:minmax(0,1fr)}
+body .match-takeaway .tiq-check{margin:0}
+body .match-takeaway>label{display:grid;grid-template-columns:minmax(0,1fr);position:relative;margin:4px 0 0}
+body .match-takeaway>label select{max-width:100%;min-width:0;appearance:none;background-color:#081a33;padding-right:28px}
+body .match-takeaway>label:after{content:"";position:absolute;bottom:19px;right:15px;width:8px;height:8px;border:solid #a4d2fa;border-width:0 2px 2px 0;transform:rotate(45deg);pointer-events:none}
+body dialog.tiq-report .tiq-insights{container-type:inline-size;scroll-margin-top:12px;background:radial-gradient(ellipse at top right,#1452a566,transparent 58%),linear-gradient(142deg,#123664,#0a1d38 70%)}
+body dialog.tiq-report .tiq-insights h3{font-size:1.4rem;letter-spacing:-.03em}
+body dialog.tiq-report .tiq-scope{display:flex;gap:4px;flex-wrap:wrap;background:#071933;border:1px solid #3d5e86;border-radius:16px;padding:4px;margin:12px 0}
+body dialog.tiq-report .tiq-scope button{flex:1 1 0;font-size:.9rem;border-radius:12px;padding:8px 6px;border:1px solid transparent;color:#c6dbf6;background:transparent;box-shadow:none}
+body dialog.tiq-report .tiq-scope [aria-pressed=true]{color:#fff;background:#1a4381;border-color:#659bdb;box-shadow:inset 0 -2px #b6ec49}
+body dialog.tiq-report .tiq-set-record{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;background:#071932a6;border-radius:16px;margin:12px 0;padding:12px}
+body dialog.tiq-report .tiq-set-record div{display:grid;gap:4px;align-content:start;min-width:0}
+body dialog.tiq-report .tiq-set-record div+div{padding-left:12px;border-left:1px solid #415c81}
+body dialog.tiq-report .tiq-set-record b{font-size:1.4rem;line-height:1.1;color:#fff;font-variant-numeric:tabular-nums}
+body dialog.tiq-report .tiq-set-record span{color:#bcd5f2;font-size:.84rem}
+body dialog.tiq-report .tiq-signal{display:grid;grid-template-columns:1fr auto;align-items:center;gap:2px 12px;padding:7px 0;border-bottom:1px solid #335174}
+body dialog.tiq-report .tiq-signal strong{grid-column:1;font-size:1.05rem;color:#fff}
+body dialog.tiq-report .tiq-signal span{color:#a8c6ed;font-size:.86rem}
+body dialog.tiq-report .tiq-signal span:last-child{grid-column:2;grid-row:1/3;font-weight:700;color:#96dcff;text-align:right;font-variant-numeric:tabular-nums}
+body dialog.tiq-report :is([data-review-latest],[data-next-drill]){width:100%;margin-top:12px}
+body dialog.tiq-report .tiq-next{margin-top:18px;border-top:1px solid #46638a;padding-top:14px}
+body dialog.tiq-report .tiq-next small{font-size:.76rem;letter-spacing:.1em;font-weight:750;text-transform:uppercase;color:#baf24d}
+body dialog.tiq-report .tiq-next p{margin:.3em 0}
+body dialog.tiq-report .tiq-progress[hidden]{display:none}
+body dialog.tiq-report .tiq-progress{
+ container-type:inline-size;background:radial-gradient(ellipse at 95% 0,#1654a987,transparent 52%),linear-gradient(157deg,#102f5a,#081c38 65%);
+}
+body dialog.tiq-report .tiq-progress h3{font-size:1.45rem;letter-spacing:-.03em}
+body .tiq-report .tiq-window{color:#bad3ed;font-size:.88rem}
+body .tiq-report .tiq-session{display:block;position:relative;margin:12px 0}
+body .tiq-report .tiq-session select{
+ width:100%;min-width:0;min-height:48px;max-width:100%;appearance:none;box-sizing:border-box;text-overflow:ellipsis;
+ font:inherit;font-weight:650;color:white;padding:10px 36px 10px 12px;background:#081c38;border:1px solid #567fad;border-radius:14px
+}
+body .tiq-report .tiq-session:after{content:"";position:absolute;top:38%;right:16px;width:8px;height:8px;border:solid #8fcdff;border-width:0 2px 2px 0;transform:rotate(45deg);pointer-events:none}
+body .tiq-report .tiq-workout{display:flex;align-items:center;flex-wrap:wrap;gap:4px 12px;margin:14px 0}
+body .tiq-report .tiq-workout div{flex:1 1 10rem}
+body .tiq-report .tiq-workout strong{color:white;font-size:1.06rem}
+body .tiq-report .tiq-workout span{display:block;font-size:.86rem;color:#b9d7f4}
+body dialog.tiq-report .tiq-workout b{color:#bef36b;font-size:1.55rem;letter-spacing:-.025em}
+body .tiq-report .tiq-progress table{table-layout:fixed;width:100%;border-collapse:collapse;margin:8px 0 14px;font-variant-numeric:tabular-nums}
+body .tiq-report .tiq-progress :is(th,td){padding:9px 4px;font-size:.92rem;text-align:center;color:white;border-bottom:1px solid #345071;white-space:normal}
+body .tiq-report .tiq-progress th{font-size:.86rem;font-weight:600;color:#bdd6f5}
+body .tiq-report .tiq-progress th:first-child{width:39%;text-align:left;padding-left:0}
+body .tiq-report .tiq-progress th:last-child{color:#94dcff}
+body .tiq-report .tiq-progress td{font-weight:700}
+body .tiq-report .tiq-progress progress{display:block;width:88%;height:5px;margin:5px auto 0;appearance:none;background:#263f62;overflow:hidden;border-radius:5px;border:0;--bar:#9fbbdf}
+body .tiq-report .tiq-progress td:last-child progress{--bar:#65c9ff}
+body .tiq-report .tiq-progress progress::-webkit-progress-bar{background:transparent}
+body .tiq-report .tiq-progress progress::-webkit-progress-value{background:var(--bar);border-radius:5px}
+body .tiq-report .tiq-progress progress::-moz-progress-bar{background:var(--bar);border-radius:5px}
+body dialog.tiq-report .tiq-progress button{width:100%}
+body dialog.tiq-report .tiq-progress h3{font-size:1.58rem;letter-spacing:-.04em}
+body dialog.tiq-report .tiq-progress h4{font-size:1.06rem;line-height:1.25;margin:18px 0 4px;color:white}
+body dialog.tiq-report .impact-choice{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(124px,100%),1fr));gap:7px}
+body dialog.tiq-report .impact-choice button.secondary{padding:10px 5px;font-size:.9rem}
+body dialog.tiq-report .impact-card,body dialog.tiq-report details.impact-week{
+ --signal:#abe1ff;overflow-wrap:anywhere;min-width:0;margin:10px 0;padding:14px;
+ border:1px solid #4874ad;border-radius:18px;color:white;
+ background:radial-gradient(ellipse at 100% 0,#256adc85,transparent 69%),linear-gradient(125deg,#143c77,#0b2243 82%);
+ box-shadow:inset 0 1px #99c8ff36
+}
+body dialog.tiq-report .impact-card[data-signal="Held up"]{--signal:#c4fb60}
+body dialog.tiq-report .impact-card :is(strong,small),body dialog.tiq-report .impact-week summary :is(strong,small){display:block}
+body dialog.tiq-report .impact-card small,body dialog.tiq-report .impact-week summary small{
+ letter-spacing:.065em;line-height:1.45;font-weight:740;font-size:.76rem;text-transform:uppercase;color:#b6e5ff
+}
+body dialog.tiq-report .impact-card strong{font-size:1.24rem;letter-spacing:-.025em;margin:6px 0;line-height:1.22;color:var(--signal)}
+body dialog.tiq-report .impact-card p{color:#d4e6fc;margin:6px 0 0;font-size:.94rem;line-height:1.43}
+body dialog.tiq-report .impact-card button{width:100%;margin-top:12px;min-height:46px;white-space:normal;overflow-wrap:anywhere;padding:10px}
+body dialog.tiq-report .impact-card button.secondary{background:#0a2040;border:1px solid #5c89bb;color:#edf8ff;font-size:.92rem}
+body dialog.tiq-report details.impact-week{margin:0;padding:0 14px}
+body dialog.tiq-report .impact-week summary,body dialog.tiq-report .impact-history summary{
+ position:relative;display:block;list-style:none;padding:14px 28px 14px 0;cursor:pointer;line-height:1.36
+}
+body dialog.tiq-report :is(.impact-week,.impact-history) summary::-webkit-details-marker{display:none}
+body dialog.tiq-report :is(.impact-week,.impact-history)>summary::after{
+ content:"";position:absolute;inset:22px 5px auto auto;width:9px;height:9px;transform:rotate(45deg);border:solid #bef461;border-width:0 2px 2px 0
+}
+body dialog.tiq-report :is(.impact-week,.impact-history)[open]>summary::after{transform:rotate(225deg);top:26px}
+body dialog.tiq-report .impact-week summary strong{color:white;font-size:1.08rem;letter-spacing:-.02em;margin-top:4px}
+body dialog.tiq-report .impact-week .impact-card{margin:0;padding:12px 0 14px;background:none;border:none;border-top:1px solid #5381ab;border-radius:0;box-shadow:none}
+body dialog.tiq-report .impact-week .impact-card strong{display:none}
+body dialog.tiq-report details.impact-history{margin:8px 0 12px;border-block:1px solid #385c84}
+body dialog.tiq-report details.impact-history summary{padding-right:0}
+body dialog.tiq-report details.impact-history summary>span{display:block;color:#bdd6f0;font-size:.82rem;font-weight:600}
+body dialog.tiq-report details.impact-history summary>span:first-child{padding-right:24px}
+body dialog.tiq-report .impact-history summary strong{display:block;margin-top:4px;color:white;font-size:.96rem}
+body dialog.tiq-report .impact-history summary svg{display:block;width:100%;height:6px;border-radius:6px;overflow:hidden;margin:10px 0}
+body dialog.tiq-report .impact-history p{font-size:.89rem;margin:0 0 12px}
+body dialog.tiq-report details.impact-history button.secondary{
+ width:100%;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:5px;
+ margin:0;padding:10px 0;border:0;border-top:1px solid #36557a;border-radius:0;font-size:.91rem;background:none;box-shadow:none;color:white
+}
+body dialog.tiq-report .impact-history button b{color:#9fdbff}
+body .tiq-report .tiq-progress :focus-visible{outline:2px solid #baf24d;outline-offset:3px}
+@container (max-width:15rem){
+ body .tiq-report .tiq-progress :is(th,td){padding-inline:1px;font-size:.8rem}
+}
+@container (max-width:18rem){
+ body dialog.tiq-report .tiq-signal span:last-child{grid-column:1;grid-row:auto;text-align:left}
+ body dialog.tiq-report .tiq-scope button{flex-basis:auto;padding-inline:3px}
+}
+body .tiq-advice{margin:12px 0}
+body details.tiq-advice{padding-block:4px}

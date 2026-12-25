@@ -1,9 +1,14 @@
+import {clearReview,reviewPattern} from './tiq-match-review'
+import {takeawayKey as key} from './tiq-progress-keys'
 import {getWeeklyLevelUpPlanWeekStart} from '../../lib/level-up/weekly-plan'
 import {LEVEL_UP_CARDS} from '../../lib/level-up/level-up-cards'
 import {drillHistoryKey,readDrillEvidence,weeklyPracticePick} from './drill-progress'
 import type {TrainingSession} from './level-up-data'
 import {weeklyStreak,weeklyStreakHtml} from './practice-awards'
 import {mountMatchPrep} from './match-prep'
+import {countedPractices} from './tiq-practice-progress'
+import type {GamePlan} from './tiq-game-plan'
+import type {CoachLoopOptions} from './tiq-coach-loop-view'
 import {scheduleSummary,type ScheduleWarning} from './calendar-planner'
 import {eventCalendarStart} from '../../lib/calendar-date'
 import {highlightDateDetails} from './lab-calendar'
@@ -13,7 +18,6 @@ import {matchPatterns} from './player-performance'
 import type {PersonalMatch} from './personal-match-data'
 
 type Card=Pick<PersonalMatch,'id'|'match_date'|'score'|'format'|'outcome'>
-const key=(owner:string,id:string)=>'tiq:takeaway:'+owner+':'+id
 const tactics=[
  'Pick a serve target before the toss. Recover for the next ball.',
  'Return deep through the middle. Split-step as your opponent hits.',
@@ -24,6 +28,7 @@ export function readTakeaway(owner:string,id:string){
  try{return localStorage.getItem(key(owner,id))}catch{return null}
 }
 export function forgetTakeaway(owner:string,id:string){
+ clearReview(owner,id)
  try{localStorage.removeItem(key(owner,id))}catch{/* Storage disabled. */}
 }
 export function resultInsight(match:Card){
@@ -36,12 +41,11 @@ export function resultInsight(match:Card){
 }
 export function bindTakeaway(host:HTMLElement,owner:string,match:Card,active:()=>boolean,changed:()=>void){
  const choices=scorecardFocusOptions.filter(item=>!('doublesOnly' in item)||match.format==='doubles')
- const insight=resultInsight(match)
- host.innerHTML=`<b>Match takeaway</b>${insight?'<p>'+insight+'</p>':''}<label>Next practice focus
-  <select aria-label="Next match focus"><option value="">No focus selected</option>
+ host.insertAdjacentHTML('beforeend',`<label>Next warm-up
+  <select data-warmup><option value="">No focus selected</option>
    ${choices.map(c=>`<option value="${c.cardId}">${c.title}</option>`).join('')}
-  </select></label><strong class="takeaway-next" hidden></strong><small role="status"></small>`
- const select=host.querySelector('select')!,status=host.querySelector('small')!
+  </select></label><small role="status" data-warmup-status></small>`)
+ const select=host.querySelector<HTMLSelectElement>('[data-warmup]')!,status=host.querySelector<HTMLElement>('[data-warmup-status]')!
  const detail=host.parentElement?.querySelector('#match-practice-detail')
  const original=detail?.textContent??''
  const saved=readTakeaway(owner,match.id)
@@ -49,9 +53,6 @@ export function bindTakeaway(host:HTMLElement,owner:string,match:Card,active:()=
  const describe=()=>{
   const index=scorecardFocusOptions.findIndex(c=>c.cardId===select.value)
   if(detail)detail.textContent=index<0?original:scorecardFocusOptions[index].target
-  const next=host.querySelector<HTMLElement>('.takeaway-next')!
-  next.hidden=index<0
-  next.textContent=index<0?'':'Next warm-up · '+scorecardFocusOptions[index].title
   status.textContent=index<0?'Private · On this device':tactics[index]+' · Saved on this device'
  }
  describe()
@@ -65,11 +66,13 @@ export function bindTakeaway(host:HTMLElement,owner:string,match:Card,active:()=
   changed()
  }
 }
-export function dailyFocus(cards:readonly Card[],today:string,matchDay:boolean,focus:string|null){
+export function dailyFocus(cards:readonly Card[],today:string,matchDay:boolean,focus:string|null,owner?:string){
  const recent=cards.filter(c=>c.match_date<=today&&c.match_date>=shiftCalendarDay(today,-27))
  const form=matchPatterns(recent)
  const picked=scorecardFocusOptions.findIndex(c=>c.cardId===focus&&(!('doublesOnly' in c)||recent[0]?.format==='doubles'))
  if(recent.length&&picked>=0)return {label:'Your last takeaway',cue:tactics[picked],cardId:scorecardFocusOptions[picked].cardId}
+ const pattern=owner&&reviewPattern(owner,recent)
+ if(pattern&&!matchDay)return {label:'Match insights',cue:pattern.title+'. '+pattern.skill.target,cardId:pattern.skill.drill.id}
  if(form.suggestion)return {label:'Recent results',cue:form.suggestion.reason,cardId:form.suggestion.id}
  if(matchDay)return {label:'First four points',cue:tactics[1],cardId:'return-depth-lane'}
  if(recent[0]?.format==='doubles')return {label:'Doubles focus',cue:tactics[3],cardId:'doubles-return-first-move'}
@@ -105,10 +108,10 @@ export function todayTraining(owner:string,history:TrainingSession[],now:Date){
  const pick=weeklyPracticePick(owner,history,now)
  const card=pick&&LEVEL_UP_CARDS.find(c=>c.id===pick.id)
  const drill=card&&pick?{id:card.id,title:card.title,pressure:pick.version==='pressure',cue:pick.target,reason:pick.reason,evidence:pick.evidence,trend:pick.trend,context:pick.context}:null
- return {start,dates,sessions,drill,streak:weeklyStreak(owner,history,now),today:localCalendarDate(now)}
+ return {start,dates,sessions,drill,practices:countedPractices(owner,history,now),streak:weeklyStreak(owner,history,now),today:localCalendarDate(now)}
 }
 
-export function mountDailyFocus(host:HTMLElement,owner:string,active:()=>boolean,drill:(button:HTMLButtonElement,id:string,quick?:{pressure:boolean})=>void,plan:(button:HTMLButtonElement)=>void){
+export function mountDailyFocus(host:HTMLElement,owner:string,active:()=>boolean,drill:(button:HTMLButtonElement,id:string,quick?:{pressure:boolean})=>void,plan:(button:HTMLButtonElement)=>void,coach?:CoachLoopOptions){
  let training:ReturnType<typeof todayTraining>|undefined
  let openMatch:((button:HTMLButtonElement,event:CalendarOccurrence)=>void)|undefined
  let warnings=new Map<string,ScheduleWarning>()
@@ -120,12 +123,18 @@ export function mountDailyFocus(host:HTMLElement,owner:string,active:()=>boolean
  <div class="daily-actions"><button type="button" class="secondary" hidden>View match</button><button type="button" class="secondary"></button></div>
  <details class="training-why" hidden><summary></summary><div></div></details>
  <aside class="daily-warning" hidden><b></b><div></div><button type="button" class="secondary">Review event</button></aside>
+ <details class="daily-game-plan" hidden><summary>Game plan</summary><div class="tiq-game"></div></details>
  <details class="match-prep" hidden></details>
  <div class="daily-week" hidden><div></div><div class="week-track"></div>
   <div data-weekly-streak></div><div id="daily-log" class="daily-log" hidden></div>
   <button type="button" class="secondary daily-plan">Plan this week</button></div>
  <div data-daily-notice role="status"></div>`
- const prep=mountMatchPrep(host.querySelector<HTMLDetailsElement>('.match-prep')!,owner,active)
+ let gamePlan:GamePlan|undefined
+ let defaultCue=''
+ const prep=mountMatchPrep(host.querySelector<HTMLDetailsElement>('.match-prep')!,host.querySelector<HTMLDetailsElement>('.daily-game-plan')!,owner,active,selectedPlan=>{
+  gamePlan=selectedPlan
+  host.querySelector<HTMLElement>('.daily-copy p')!.textContent=gamePlan?.priorities[0].cue??defaultCue
+ },(id,trigger)=>drill(trigger,id),coach)
  const controls=host.querySelector<HTMLElement>('.daily-switch')!
  const [previous,next]=Array.from(controls.querySelectorAll('button'))
  const [view,button]=Array.from(host.querySelectorAll<HTMLButtonElement>('.daily-actions button'))
@@ -208,7 +217,7 @@ export function mountDailyFocus(host:HTMLElement,owner:string,active:()=>boolean
   next.onclick=()=>move(1)
   const today=localCalendarDate(new Date())
   const last=rows.find(c=>c.match_date<=today)
-  const pick=dailyFocus(rows,today,!!match,last?readTakeaway(owner,last.id):null)
+  const pick=dailyFocus(rows,today,!!match,last?readTakeaway(owner,last.id):null,owner)
   const planned=!match&&practice?.practiceFocus
   let goal=''
   try{
@@ -216,7 +225,7 @@ export function mountDailyFocus(host:HTMLElement,owner:string,active:()=>boolean
    if(target&&/^(?:[1-9]|[12][0-9]|3[01])$/.test(target))goal='Goal · '+target+' active day'+(target==='1'?'':'s')
   }catch{/* Device preferences are optional. */}
   const stats=training?.today===today?training:undefined
-  const suggested=!item&&pick.label!=='Your last takeaway'?stats?.drill:undefined
+  const suggested=!item&&pick.label!=='Your last takeaway'&&pick.label!=='Match insights'?stats?.drill:undefined
   const headline=match?'Match day':planned?'Planned drill':suggested?"Today's drill":pick.label
   const cue=planned?planned.target:suggested?.cue??pick.cue
   const id=planned?planned.cardId:suggested?.id??pick.cardId
@@ -228,7 +237,7 @@ export function mountDailyFocus(host:HTMLElement,owner:string,active:()=>boolean
   const context=host.querySelector('span')!
   context.textContent=item?highlightDateDetails(item,new Date()):suggested?suggested.reason+' · '+suggested.evidence:goal
   context.hidden=!context.textContent
-  host.querySelector('p')!.textContent=cue
+  defaultCue=cue
   const why=host.querySelector<HTMLDetailsElement>('.training-why')!
   why.hidden=!suggested
   const insight=why.querySelector('div')!
@@ -250,7 +259,7 @@ export function mountDailyFocus(host:HTMLElement,owner:string,active:()=>boolean
    }
    insight.append(trend?.goal??suggested.context)
   }else why.open=false
-  prep(match,pick.cardId,pick.label)
+  prep(match,{owner,cards:rows,today,practices:stats?.practices,takeaway:key=>readTakeaway(owner,key)},cue)
   view.hidden=!match
   view.onclick=()=>{if(active()&&view.isConnected&&match)openMatch?.(view,match)}
   progress.hidden=!stats||!!item||(!stats.dates.size&&!suggested&&!stats.streak.count)
@@ -276,12 +285,13 @@ export function mountDailyFocus(host:HTMLElement,owner:string,active:()=>boolean
   button.onclick=()=>{
    if(!active()||!button.isConnected)return
    if(planned&&practice)openMatch?.(button,practice)
-   else drill(button,id,suggested?{pressure:suggested.pressure}:undefined)
+   else drill(button,match&&gamePlan?gamePlan.drillId:id,suggested?{pressure:suggested.pressure}:undefined)
   }
   host.hidden=false
  }
  return {
   training:(summary:ReturnType<typeof todayTraining>|undefined)=>{training=summary;paint()},
+  refreshGamePlan:paint,
   scores:(cards:readonly Card[])=>{rows=cards;paint()},
   schedule:(day:CalendarOccurrence[],open:(button:HTMLButtonElement,event:CalendarOccurrence)=>void)=>{
    openMatch=open

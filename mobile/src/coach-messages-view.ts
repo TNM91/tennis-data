@@ -4,7 +4,8 @@ import {App} from '@capacitor/app'
 import {scenarioOwner} from './captain-scenarios-data'
 import {coachId,coachRecord} from '../../lib/native-coach-contract'
 import {html} from './match-details'
-import type {CoachSend} from './coach-workspace-data'
+import {loadCoachWorkspace,type CoachSend} from './coach-workspace-data'
+import {openTiqCoachAlignment} from './tiq-coach-alignment'
 import {readCoachChatConnections,markCoachChatRead,type CoachChatConnection} from './coach-chats-data'
 import {openLevelUp} from './level-up-view'
 import {firstPartyBuild} from './build-scope'
@@ -19,10 +20,10 @@ import {readAppLink} from './app-links'
 import './coach-premium.css'
 type ChatMessage=CoachHistoryMessage
 class CoachAutoCatchupCancelled extends Error{}
-export function openCoachMessages(client:SupabaseClient,owner:string,current:()=>boolean,trigger?:HTMLElement,send?:CoachSend,initialStudent?:string,onClose?:()=>void,onRead?:()=>void,openingDraft?:string){
+export function openCoachMessages(client:SupabaseClient,owner:string,current:()=>boolean,trigger?:HTMLElement,send?:CoachSend,initialStudent?:string,onClose?:()=>void,onRead?:()=>void,openingDraft?:string|{body:string;coach:string}){
  const dialog=document.createElement('dialog');dialog.className='native-coach-screen coach-messages-screen';dialog.setAttribute('aria-label','Coach messages')
  let disposed=false,busy=false,selected='',notice='',text='',leaving=false,leaveAction:(()=>void)|null=null,pending:{id:string;body:string}|null=null,messages:ChatMessage[]=[],connections:CoachChatConnection[]=[],more=false,checked=false
- let training:ReturnType<typeof openLevelUp>|null=null
+ let training:ReturnType<typeof openLevelUp>|ReturnType<typeof openTiqCoachAlignment>|null=null
  let readPending=false,readTried='',readNotice='',nativeActive=true,readObserver:IntersectionObserver|null=null,appHandle:PluginListenerHandle|null=null
  let summary:ChatUnread|null=null,refreshing=false,stopCounts=()=>{},refreshFocus:HTMLTextAreaElement|null=null
  let searching=false,query='',matchId='',searchReturn:HTMLElement|null=null
@@ -68,9 +69,13 @@ export function openCoachMessages(client:SupabaseClient,owner:string,current:()=
    const reply=await request(write,automatic);if(!active())return
    if(!selected){
     connections=readCoachChatConnections(reply,owner).connections
+    if(openingDraft&&typeof openingDraft!=='string'){
+     const name=openingDraft.coach
+     connections=connections.filter(c=>c.id===initialStudent&&c.role==='player').map(c=>({...c,name}))
+    }
     selected=initialStudent?(connections.some(c=>c.id===initialStudent)?initialStudent:''):connections[0]?.id||''
     if(selected && selected===initialStudent && openingDraft && !text && !pending){
-     text=openingDraft
+     text=typeof openingDraft==='string'?openingDraft:openingDraft.body
      openingDraft=undefined
     }
     follow=!!selected;notice=selected?'':initialStudent?'This conversation is no longer available. Choose a current connection.':'No active coach connections yet.'
@@ -210,6 +215,33 @@ export function openCoachMessages(client:SupabaseClient,owner:string,current:()=
   dialog.querySelector('[data-coach-search-step="-1"]')?.addEventListener('click',()=>searchStep(-1))
   dialog.querySelector('[data-coach-search-panel]')?.addEventListener('submit',event=>{event.preventDefault();searchStep(1)})
   const composer=dialog.querySelector('[data-chat-form]')
+  const player=connections.find(c=>c.id===selected&&c.role==='coach')
+  if(firstPartyBuild&&composer&&player&&!pending){
+   const action=document.createElement('button')
+   action.type='button';action.className='secondary coach-chat-plan';action.dataset.proposePlan=''
+   action.innerHTML='<span>Propose a practice plan</span><span aria-hidden="true">›</span>'
+   composer.before(action)
+   action.onclick=async()=>{
+    const valid=()=>active()&&selected===player.id&&action.isConnected&&!pending&&!leaving
+    if(!valid()||action.disabled||training?.isOpen())return
+    action.disabled=true;notice='Checking player connection…';paintActivity()
+    try{
+     const data=await loadCoachWorkspace(client,owner,valid,player.id,send)
+     if(!valid())return
+     const student=data.detail?.student
+     if(!student?.linked||student.id!==player.id||student.status==='paused'||student.name!==player.name){
+      notice='This player connection changed. Reopen the conversation to check it.';return
+     }
+     notice=''
+     training=openTiqCoachAlignment(client,owner,()=>active()&&selected===student.id,action,{
+      student,fromChat:true,assigned:()=>{
+       if(valid()){notice='Practice plan assigned. Your player can review it in My Lab.';paintActivity()}
+      }
+     },send)
+    }catch{if(valid())notice='Couldn’t confirm this player. Check your coach access and try again.'}
+    finally{if(valid()){action.disabled=false;paintActivity()}}
+   }
+  }
   if(firstPartyBuild&&composer&&!pending&&connections.some(c=>c.id===selected&&c.role==='player')){
    const student=selected
    const panel=document.createElement('details')

@@ -11,6 +11,19 @@ it('resumes the active plan from saved counts without exposing assessment refere
   expect(output).toContain('8 of 10 second serves in');expect(output).toContain('2 / 3 practices');expect(output).toContain('Resume practice plan')
   expect(output).toContain('datetime="2026-11-27"');expect(output).not.toContain('private-assessment');expect(output).not.toContain('Review ready');expect(JSON.stringify(snapshot)).toBe(before)
 })
+it('only links the latest personal four-week report and keeps active and pending plans first',()=>{
+  const report:GrowthSummary={...plan,id:'reviewed',state:'reviewed',reviewDate:'2026-12-18',
+    createdAt:new Date(2026,10,20,12).toISOString(),sessions:8,assessment:'review-rating'}
+  const home=(plans:GrowthSummary[],id:string|null=null)=>growthHomeHtml(ready({plans},id),'2026-12-18')
+  expect(home([report])).toContain('View progress report')
+  expect(home([report])).not.toMatch(/private-assessment|review-rating|8 of 10/)
+  expect(home([report,plan])).toContain('Review practice plan')
+  expect(home([report,{...plan,reviewDate:'2026-12-25'}])).toContain('Resume practice plan')
+  expect(home([report,plan])).not.toContain('View progress report')
+  expect(home([report],report.id)).toContain('Confirm plan update')
+  expect(home([{...report,sourceAssignment:'coach'}])).toBe('')
+  expect(home([{...report,state:'archived'},report])).toBe('')
+})
 it('marks a review as ready by date or count without claiming a TiQ improvement',()=>{
   for(const candidate of [plan,{...plan,completed:4}]){
     const output=growthHomeHtml(ready({plans:[candidate]}),candidate.completed===4?'2026-11-20':'2026-11-27')

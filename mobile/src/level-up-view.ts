@@ -7,6 +7,7 @@ import {bindPlayerWeekRecap} from './player-week-recap'
 import {monthlyGoal,monthlyMedal,goalProgress} from './monthly-goal'
 import {practiceCelebration} from './practice-celebration'
 import {medalHtml,rememberPracticeAwards,weeklyMilestoneHtml,type MedalTarget} from './practice-awards'
+import {pressurePrefix} from './tiq-development'
 import {loadWeekDates,weekTarget,exportPracticeAlarm,type WeekDates} from './week-dates'
 import {suggestedWeekHtml,practiceWeekPlan,type Focus} from './suggested-week'
 import {starterStorage,starterResult,starterQuestionGroups} from './starter-tiq'
@@ -254,7 +255,7 @@ export function openLevelUp(client:SupabaseClient,owner:string,current:()=>boole
  let reviewingScheduledPractice=false
  let pausedInBackground=false
  let returnPractice:TrainingSession|null=null
- let drillPractice:DrillPractice|null=selected&&(launch?.pressure||scheduledFocus&&scheduledFocus.target===weekTarget(selected.id,true)?.target)?newDrillPractice(selected,'pressure'):null,sessionField='note'
+ let drillPractice:DrillPractice|null=selected&&(launch?.pressure||scheduledFocus?.target.startsWith(pressurePrefix))?newDrillPractice(selected,'pressure'):null,sessionField='note'
  let savedDuringVisit=false
  let onCourt=false,courtPane:'instructions'|'rounds'|'rest'='instructions',courtPosition=0,sessionControl='',sessionBodyScroll=0
  let coachingOpen=false
