@@ -1164,6 +1164,8 @@ test('shows dated coach and shared player sources, then clears them when access 
 test('launch usability: coach invitation through assigned practice, player check-in and reviewed feedback',async({page,server},info)=>{
   await open(page)
   await page.evaluate(()=>(window as unknown as {switchNavigationOwner:()=>void}).switchNavigationOwner())
+  // Deliver the invitation to the player after their own privacy check completes.
+  await expect(page.locator('.lab-starter-tiq')).toBeVisible()
   await page.evaluate(()=>(window as unknown as {openSyntheticLink:(url:string)=>void}).openSyntheticLink('https://www.tenaceiq.com/coach/invite/growth-invite'))
   const invite=page.getByRole('dialog',{name:'Accept coach invitation',exact:true}),handoff=page.getByRole('button',{name:'Open link',exact:true});await expect(invite.or(handoff).first()).toBeVisible();if(!await invite.isVisible())await handoff.click();await expect(invite.getByRole('button',{name:'Connect my account'})).toBeEnabled();await invite.screenshot({path:info.outputPath('audit-coach-01-invitation.png')});await invite.getByRole('button',{name:'Connect my account'}).click();await expect(invite).toContainText('You’re connected');await invite.getByRole('button',{name:'Close',exact:true}).click()
   await page.evaluate(()=>(window as unknown as {switchNavigationOwner:(restore:boolean)=>void}).switchNavigationOwner(true))
@@ -1188,10 +1190,10 @@ for(const width of [320,390])test('Coach roster priorities open the right assign
     [growthPlayer,JSON.stringify({playerCheckIn:{recap:'Done',completedAt:server.day+'T00:00:00Z'}}),
     JSON.stringify({playerCheckIn:{recap:'Good',completedAt:server.day+'T00:00:00Z'},coachReview:{note:'Nice',nextFocus:'Feet',reviewedAt:server.day+'T01:00:00Z'}})])
   await open(page,width===320)
-  await page.evaluate(()=>{(window as unknown as {coachChatFixture:{enabled:boolean}}).coachChatFixture.enabled=true})
   const w=await workspace(page),panel=w.locator('.tiq-growth-attention')
   const chat=page.getByRole('dialog',{name:'Coach messages'})
-  const messages=()=>page.evaluate(()=>(window as unknown as {coachChatFixture:{messages:{body:string}[]}}).coachChatFixture.messages)
+  // TiQ growth sends coach messages through the linked player fixture, not the generic chat stub.
+  const messages=async()=>((await server.request({url:origin+'/api/mobile/coach/messages?student=student-one',method:'GET',owner:growthPeer,write:null})).body as {messages:{body:string}[]}).messages
   for(const [key,title] of [['feedback','Deep returns'],['overdue','Serve placement'],['recognition','Volley control']]){
     await panel.locator('[data-priority-filter="'+key+'"]').click()
     await expect(panel.locator('[data-player-priority]')).toContainText(title)
@@ -1209,12 +1211,13 @@ for(const width of [320,390])test('Coach roster priorities open the right assign
       await expect(input).toHaveValue(/was due/)
       await chat.locator('[data-close]').click()
       await chat.locator('[data-discard]').click()
-      await page.evaluate(()=>{(window as unknown as {coachChatFixture:{removed:boolean}}).coachChatFixture.removed=true})
+      await server.db.query("update coach_player_links set status='paused' where id='student-one'")
       await action.click()
-      await expect(chat).toContainText('This conversation is no longer available')
-      await expect(chat.locator('[name=body]')).toHaveCount(0)
-      await chat.locator('[data-close]').click()
-      await page.evaluate(()=>{(window as unknown as {coachChatFixture:{removed:boolean}}).coachChatFixture.removed=false})
+      await expect(panel).toContainText('This assignment or connection changed. Refresh records before messaging.')
+      await expect(chat).toHaveCount(0)
+      expect((await server.request({url:origin+'/api/mobile/coach/messages?student=student-one',method:'GET',owner:growthPlayer,write:null})).status).toBe(403)
+      await server.db.query("update coach_player_links set status='active' where id='student-one'")
+      expect(await messages()).toHaveLength(0)
       await server.db.exec("update coach_assignments set status='completed' where id='late-one'")
       await action.click()
       await expect(panel).toContainText('assignment or connection changed')
@@ -1611,6 +1614,8 @@ test('launch usability: new email signup through the first saved assessment and 
   await server.db.query('delete from private.tiq_self_assessments where owner_id=$1',[growthPlayer])
   await page.setViewportSize({width:390,height:844});await page.goto(origin+'/?tiq-growth=1&signedOut=1&unlinked=1&launch-audit=1')
   await page.getByRole('button',{name:'Sign in or join',exact:true}).click();await page.getByRole('button',{name:'Create account or use an email code',exact:true}).click()
+  await page.getByLabel('18 or older',{exact:true}).check()
+  await page.getByRole('button',{name:'Continue',exact:true}).click()
   await page.getByLabel('Email',{exact:true}).fill('new-tennis-player@example.test');await page.getByRole('checkbox').check();await page.screenshot({path:info.outputPath('audit-player-01-email-signup.png')});await page.getByRole('button',{name:'Send sign-in code',exact:true}).click();await page.getByLabel('Verification code').fill('123456');await page.getByRole('button',{name:'Verify and continue',exact:true}).click()
   const card=page.locator('.lab-starter-tiq');await card.getByRole('button',{name:'Find my level',exact:true}).click();await card.screenshot({path:info.outputPath('audit-player-02-first-assessment.png')})
   for(let step=0;step<2;step++){for(const select of await card.getByRole('combobox').all())await select.selectOption('2');await card.getByRole('button',{name:'Continue',exact:true}).click()}
