@@ -67,7 +67,7 @@ export function mountWeekReport(host:HTMLElement,client:SupabaseClient,owner:str
      '<p>Mark what held up and what needs work in a match review to get your next drill.</p>'}
     <button type="button" class="secondary" data-weekly-plan hidden></button></section>
    <div data-week-impact></div><div data-week-share></div><div data-week-awards></div>
-   <p class="week-source">From loaded ${format} scorecards and full drills. Solo and partner drills count in both formats. Match reviews stay on this device.</p>`
+   <p class="week-source">From loaded ${format} scorecards and full drills. Solo and partner drills count in both formats. Sync private reviews from Performance.</p>`
   const review=body.querySelector<HTMLButtonElement>('[data-week-review]')
   if(review&&missing)review.onclick=()=>{if(active()&&review.isConnected)actions.review?.(missing,review)}
   const log=body.querySelector<HTMLButtonElement>('[data-week-log]')
@@ -79,6 +79,7 @@ export function mountWeekReport(host:HTMLElement,client:SupabaseClient,owner:str
  select.onchange=()=>paint(select.value==='doubles'?'doubles':'singles')
  return {
   open:(format:Format)=>{if(report?.format!==format)paint(format)},
+  invalidate:()=>{report=undefined},
   hide:()=>{const share=body.querySelector('details.week-coach');if(share)share.removeAttribute('open')},
   training:(rows:CountedPractice[]|null)=>{practices=rows;if(active()&&report)trainingSummary(report)}
  }

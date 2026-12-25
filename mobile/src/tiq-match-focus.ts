@@ -1,9 +1,9 @@
 import {isValidCalendarDate} from '../../lib/calendar-date'
+import {matchFocusKey as storageKey} from './tiq-progress-keys'
 import {tiqSkills,type TiqSkillId} from '../../lib/tiq-assessment-skills'
 
 export type GameFormat='singles'|'doubles'
 type Selection={day:string;format:GameFormat;skill:TiqSkillId}
-const storageKey=(owner:string)=>'tiq:match-focus:v1:'+owner
 export const clearMatchFocus=(owner:string)=>localStorage.removeItem(storageKey(owner))
 const validSkill=(id:unknown)=>tiqSkills.find(s=>s.id===id)
 function selections(owner:string):Selection[]{

@@ -4,6 +4,7 @@ import type {Format,FormatRating,Performance} from '../../lib/tiq-performance'
 import {isValidCalendarDate} from '../../lib/calendar-date'
 import {consistentJourney} from './tiq-journey'
 import {mountJourney,mountJourneyReview} from './tiq-journey-view'
+import {mountProgressSync} from './tiq-private-sync-view'
 import {tiqSkillLevels} from '../../lib/tiq-assessment-skills'
 import {html} from './match-details'
 import {loadTrainingHistory} from './level-up-data'
@@ -87,6 +88,7 @@ export function openPerformance(client:SupabaseClient,owner:string,current:()=>b
    <p>Each format starts at 5.50. Opponent strength, games won, recency and repeat matchups affect each step. Doubles uses both partners’ ratings. Overall weights each format by matches played. Results can change as matches age or are corrected.</p>
    <p>The line shows your score after each of your latest 12 rated matches in the chosen format. Change starts just before the first match shown. The next mark is the next half point on the scale.</p>
    <p>Your history reflects how often, how recently and with whom you’ve played. Even an extensive history can’t predict your next match. This estimate is experimental and never sets official standings.</p></details></section>
+   <details class="tiq-panel tiq-sync" data-private-sync></details>
    <section class="tiq-panel tiq-insights" aria-label="Match insights">
     <small>Private match log</small><h3>Match insights</h3>
     ${mixed?`<div class="tiq-scope" role="group" aria-label="Scorecards to include">
@@ -292,6 +294,14 @@ export function openPerformance(client:SupabaseClient,owner:string,current:()=>b
   },()=>{if(active()&&area.isConnected){area.textContent='Practice history unavailable.';planLink([])}})
  }
  for(const tab of tabs)tab.onclick=()=>insights(tab.dataset.scope==='all'?undefined:tab.dataset.scope as Format)
+ mountProgressSync(body.querySelector<HTMLElement>('[data-private-sync]')!,client,owner,cards,active,()=>{
+  scopeChanged=true
+  summary.invalidate()
+  insights(scope)
+  const format=report.querySelector<HTMLElement>('[data-format-view][aria-pressed=true]')?.dataset.formatView??matches[0]?.format
+  if((format==='singles'||format==='doubles')&&report.querySelector('[data-journey-review]'))linkReviews(format)
+  focusChanged?.()
+ })
  if(options&&options.page!=='report')dialog.querySelector<HTMLButtonElement>(`[data-page="${options.page}"]`)!.click()
  else visitReport()
 }

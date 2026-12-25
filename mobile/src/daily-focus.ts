@@ -1,4 +1,5 @@
 import {clearReview,reviewPattern} from './tiq-match-review'
+import {takeawayKey as key} from './tiq-progress-keys'
 import {getWeeklyLevelUpPlanWeekStart} from '../../lib/level-up/weekly-plan'
 import {LEVEL_UP_CARDS} from '../../lib/level-up/level-up-cards'
 import {drillHistoryKey,readDrillEvidence,weeklyPracticePick} from './drill-progress'
@@ -17,7 +18,6 @@ import {matchPatterns} from './player-performance'
 import type {PersonalMatch} from './personal-match-data'
 
 type Card=Pick<PersonalMatch,'id'|'match_date'|'score'|'format'|'outcome'>
-const key=(owner:string,id:string)=>'tiq:takeaway:'+owner+':'+id
 const tactics=[
  'Pick a serve target before the toss. Recover for the next ball.',
  'Return deep through the middle. Split-step as your opponent hits.',

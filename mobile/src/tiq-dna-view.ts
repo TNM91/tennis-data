@@ -133,7 +133,7 @@ export function mountDna(host:HTMLElement,owner:string,cards:readonly ReviewCard
     <p>Your latest 12 completed ${format} scorecards in the last 90 days count here. Only loaded matches are included. Each answer counts once. Skips and a skill marked both ways are left out.</p>
     <p>${data.held} answers about strengths · ${data.work} about practice needs. Each bar shows the share of answers in its column.</p>
     <p>A skill needs a clear lead, at least three answers in its column and a third of those answers across two or more days. The court shows a suggested play. No shots are tracked.</p>
-    <p>Reviews stay on this device. Your TiQ rating and chosen style stay the same.</p>
+    <p>Sync private reviews from Performance. Your TiQ rating and chosen style stay the same.</p>
    </details>`
   const review=body.querySelector<HTMLButtonElement>('[data-dna-review]')
   if(review&&missing)review.onclick=()=>{if(active()&&review.isConnected)actions.review?.(missing,review)}

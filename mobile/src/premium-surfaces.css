@@ -8049,6 +8049,47 @@ body dialog.tiq-report header{display:flex;align-items:center;justify-content:sp
 body dialog.tiq-report .tiq-body{display:grid;grid-template-columns:minmax(0,1fr);padding:14px 12px calc(28px + env(safe-area-inset-bottom));gap:14px;overflow:auto;overscroll-behavior:contain}
 body dialog.tiq-report .tiq-panel{margin:0;display:block}
 body dialog.tiq-report .tiq-body.show-dna>.tiq-panel{display:none}
+body dialog.tiq-report details.tiq-sync{
+ padding:0 15px;border-color:#395f8b;min-width:0;
+ background:radial-gradient(ellipse at -5% 0,#20519299,transparent 65%),linear-gradient(120deg,#102c53,#091d38);
+ box-shadow:inset 0 1px #ffffff12;
+}
+body dialog.tiq-report details.tiq-sync[open]{padding-bottom:14px}
+body dialog.tiq-report .tiq-sync summary{
+ display:flex;align-items:center;gap:11px;padding:14px 0;cursor:pointer;
+ list-style:none;color:#f4f9ff;font-size:1.03rem;line-height:1.32;font-weight:730;letter-spacing:-.017em
+}
+body dialog.tiq-report .tiq-sync summary::-webkit-details-marker{display:none}
+body dialog.tiq-report .tiq-sync summary::after{content:'';margin:0 5px 4px auto;width:8px;height:8px;border:solid #a6d9ff;border-width:0 2px 2px 0;transform:rotate(45deg);flex:none}
+body dialog.tiq-report .tiq-sync[open]>summary::after,body dialog.tiq-report .tiq-sync .sync-changes[open]>summary::after{transform:rotate(225deg);margin-top:8px}
+body dialog.tiq-report .tiq-sync .sync-changes{border-block:1px solid #355477;margin:0}
+body dialog.tiq-report .tiq-sync .sync-changes summary{font-size:.92rem;color:#a5d7ff;padding:12px 0;min-height:44px;box-sizing:border-box}
+body dialog.tiq-report .tiq-sync .sync-changes ul{list-style:none;padding:0;margin:0;font-size:.92rem}
+body dialog.tiq-report .tiq-sync .sync-changes li{padding:0 0 11px}
+body dialog.tiq-report .tiq-sync .sync-changes small{display:block;letter-spacing:0;font-size:.8rem;color:#b3cde9;line-height:1.45;margin:0 0 3px}
+body dialog.tiq-report .tiq-sync svg{width:28px;height:28px;flex:none;color:#9ed9ff}
+body dialog.tiq-report .tiq-sync summary small{display:block;margin-top:3px;font-size:.82rem;color:#b3cde9;letter-spacing:0;font-weight:550}
+body dialog.tiq-report .tiq-sync p,body dialog.tiq-report .tiq-sync [role=status],
+body dialog.tiq-report .tiq-sync [aria-live]{margin:0 0 9px;color:#e3effe;font-size:.94rem;line-height:1.42}
+body dialog.tiq-report .tiq-sync .sync-caption{font-size:.85rem;color:#b5cde8}
+body dialog.tiq-report .tiq-sync [role=status]:empty{display:none}
+body dialog.tiq-report .tiq-sync [role=status]{color:#beef72;font-weight:650;border-top:1px solid #375b83;padding-top:11px;margin-top:12px;scroll-margin:20px}
+body dialog.tiq-report .tiq-sync [data-sync-content]{display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
+body dialog.tiq-report .tiq-sync button{width:100%;min-height:46px;white-space:normal;overflow-wrap:anywhere;margin:0;padding:10px 12px;line-height:1.35}
+body dialog.tiq-report .tiq-sync button.primary{background:var(--premium-lime);color:#081d32;font-weight:750}
+body dialog.tiq-report .tiq-sync button[hidden]{display:none}
+body dialog.tiq-report .tiq-sync button.sync-remove{color:#ffbcb3;background:none;box-shadow:none;border-color:transparent;font-size:.92rem}
+body dialog.tiq-report .tiq-sync .sync-totals{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(7.4rem,100%),1fr));gap:8px;margin-bottom:10px}
+body dialog.tiq-report .tiq-sync .sync-totals div{border-radius:14px;padding:12px;background:#05162b8a;border:1px solid #345779}
+body dialog.tiq-report .tiq-sync .sync-totals span{color:#9ed9ff;font-size:.84rem}
+body dialog.tiq-report .tiq-sync .sync-totals strong{display:block;color:white;font-size:1.06rem;font-variant-numeric:tabular-nums}
+body dialog.tiq-report .tiq-sync .sync-totals b{color:#ffcab4;display:block;font-size:.85rem}
+body dialog.tiq-report .tiq-sync fieldset{border:none;padding:0;min-width:0;margin:0 0 8px}
+body dialog.tiq-report .tiq-sync legend{padding:0;font-size:.91rem;font-weight:700}
+body dialog.tiq-report .tiq-sync fieldset button{margin-top:7px;text-align:left;font-size:.91rem;font-weight:450}
+body dialog.tiq-report .tiq-sync fieldset strong{display:block;font-size:.94rem;color:#a5d7ff;margin-bottom:3px}
+body dialog.tiq-report .tiq-sync fieldset [aria-pressed=true]{border-color:var(--premium-lime);box-shadow:inset 4px 0 var(--premium-lime)}
+body dialog.tiq-report .tiq-sync fieldset [aria-pressed=true] strong{color:var(--premium-lime)}
 body dialog.tiq-report .tiq-pages{display:grid;grid-template-columns:minmax(0,1.36fr) minmax(0,1.15fr) minmax(0,.88fr);gap:3px;background:#07192e;border:1px solid #355676;border-radius:17px;padding:4px;flex:none;margin:10px 12px 0}
 body dialog.tiq-report .tiq-pages button.secondary{border:1px solid transparent;border-radius:13px;padding:7px 2px;line-height:1.25;color:#bcd1ea;box-shadow:none;background:transparent;font-weight:700;font-size:clamp(.8rem,3.85vw,.95rem);min-height:44px;min-width:0;white-space:normal;overflow-wrap:anywhere}
 body dialog.tiq-report .tiq-pages button.secondary[aria-pressed=true]{background:linear-gradient(125deg,#1d4981,#163560);border-color:#507fba;color:#fff;box-shadow:inset 0 -2px var(--premium-lime)}

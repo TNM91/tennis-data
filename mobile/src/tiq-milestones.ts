@@ -1,15 +1,15 @@
 import {shiftCalendarDay} from './calendar-data'
+import {milestoneKey as key} from './tiq-progress-keys'
 import {evolution} from './tiq-evolution'
 import {practiceFollowUp,progressMatches,type CountedPractice} from './tiq-practice-progress'
 import type {ReviewCard} from './tiq-match-review'
 
-const medals=[
+export const milestoneAwards=[
  {id:'consistency',title:'Three on court',detail:'Finish counted drills on three days within seven days.'},
  {id:'improvement',title:'Raise the bar',detail:'Beat your last full drill score on another day in the same setting and mode.'},
  {id:'performance',title:'Match tested',detail:'Practice a skill marked Needs work, then mark it Held up in your next match in that format.'},
  {id:'record',title:'Finding form',detail:'Name a strength at least twice on different days and more often than in the earlier review group.'}
 ] as const
-const key=(owner:string)=>'tiq:milestones:v1:'+owner
 export const clearTiqMilestones=(owner:string)=>localStorage.removeItem(key(owner))
 
 export function milestones(owner:string,cards:readonly ReviewCard[],today:string,practices:readonly CountedPractice[]){
@@ -28,7 +28,7 @@ export function milestones(owner:string,cards:readonly ReviewCard[],today:string
  let saved=''
  try{saved=localStorage.getItem(key(owner))??''}catch{/* Use current evidence. */}
  const kept=saved.split(',')
- const awards=medals.map(m=>({...m,earned:earned[m.id]||kept.includes(m.id)}))
+ const awards=milestoneAwards.map(m=>({...m,earned:earned[m.id]||kept.includes(m.id)}))
  const unlocked=awards.filter(m=>m.earned).map(m=>m.id).join(',')
  try{if(owner&&unlocked&&saved!==unlocked)localStorage.setItem(key(owner),unlocked)}catch{/* Current visit only. */}
  return awards

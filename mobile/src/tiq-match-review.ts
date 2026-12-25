@@ -3,17 +3,17 @@ import type {PersonalMatch} from './personal-match-data'
 import {matchPatterns} from './player-performance'
 import {html} from './html'
 import {readMatchFocus} from './tiq-match-focus'
+import {reviewKey as key} from './tiq-progress-keys'
 import type {PracticeFollowUp} from './tiq-practice-progress'
 
 export type ReviewCard=Pick<PersonalMatch,'id'|'match_date'|'score'|'format'|'outcome'> & {calendar_match_id?:string|null}
 const pressure=['Composed','Mixed','Rushed']
-const key=(owner:string,id:string)=>'tiq:match-check:v1:'+owner+':'+id
-const fingerprint=(match:ReviewCard)=>[match.match_date,match.format,match.outcome,match.score].join('|')
+export const reviewFingerprint=(match:ReviewCard)=>[match.match_date,match.format,match.outcome,match.score].join('|')
 const skill=(id:string)=>tiqSkills.find(s=>s.id===id)
 export function readReview(owner:string,match:ReviewCard){
  try{
   const data=JSON.parse(localStorage.getItem(key(owner,match.id))??'null')
-  if(data?.match===fingerprint(match))return {
+  if(data?.match===reviewFingerprint(match))return {
    best:skill(data.best),work:skill(data.work),pressure:pressure.find(p=>p===data.pressure)
   }
  }catch{/* Optional device storage. */}
@@ -204,7 +204,7 @@ export function bindReview(host:HTMLElement,owner:string,match:ReviewCard,active
   if(!active()||!root.isConnected)return
   try{
    if(!best.value&&!work.value&&!mood)localStorage.removeItem(key(owner,match.id))
-   else localStorage.setItem(key(owner,match.id),JSON.stringify({match:fingerprint(match),best:best.value,work:work.value,pressure:mood}))
+   else localStorage.setItem(key(owner,match.id),JSON.stringify({match:reviewFingerprint(match),best:best.value,work:work.value,pressure:mood}))
   }catch{
    const last=readReview(owner,match)
    best.value=last?.best?.id??'';work.value=last?.work?.id??'';mood=last?.pressure??''

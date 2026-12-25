@@ -707,6 +707,91 @@ for(const width of [320,390])test('TiQ scorecard practice saves privately and ch
  expect(await saved.evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThan(2)
  expect(await writes()).toHaveLength(1)
 })
+for(const width of [320,390])test('TiQ private progress sync previews edits, restores, resolves a conflict and removes only the account copy at '+width,async({page},info)=>{
+ await useFirstPartyNavigation(page)
+ await page.setViewportSize({width,height:width===320?740:844})
+ await page.clock.setFixedTime(new Date(2026,11,24,12))
+ let copy:import('../../lib/tiq-private-progress').ProgressCopy|null=null,calls=0
+ const writes:string[]=[]
+ await page.exposeFunction('privateProgressServer',(write:import('../../lib/tiq-private-progress').ProgressWrite|null)=>{
+  calls++
+  if(write){
+   writes.push(JSON.stringify(write))
+   if(write.expected!==(copy?.revision??null))return {status:409,body:{ok:false}}
+   copy=write.kind==='save'?{items:write.items,revision:crypto.randomUUID(),savedAt:'2026-12-24T16:45:00Z'}:null
+  }
+  return {status:200,body:{ok:true,releaseScope:'first-party',owner:tiqPlayer,copy}}
+ })
+ await page.goto(origin+'/?unlinked=1&free-training=1'+(width===320?'&large=1':''))
+ const nav=page.getByRole('navigation',{name:'Main navigation'})
+ await nav.getByRole('button',{name:'Explore',exact:true}).click()
+ const keys=await page.evaluate(owner=>{
+  const {personalMatchFixture}=window as unknown as typeof import('../fixtures/mobile-personal-matches')
+  const id=crypto.randomUUID(),match_date='2026-12-22',format='singles',outcome='Won',score='6-3 6-4'
+  personalMatchFixture.rows.push({id,match_date,format,outcome,score,opponent:'Private rival',owner_user_id:owner,
+   calendar_match_id:null,created_at:match_date+'T15:00:00Z',revision:crypto.randomUUID()})
+  const review='tiq:match-check:v1:'+owner+':'+id,focus='tiq:match-focus:v1:'+owner,warm='tiq:takeaway:'+owner+':'+id
+  localStorage.setItem(review,JSON.stringify({match:[match_date,format,outcome,score].join('|'),best:'serve',work:'net',pressure:'Mixed'}))
+  localStorage.setItem(warm,'return-depth-lane')
+  localStorage.setItem(focus,JSON.stringify([{day:match_date,format,skill:'serve'}]))
+  return {review,focus,warm,baseline:'tiq:sync:v1:'+owner,id}
+ },tiqPlayer)
+ await nav.getByRole('button',{name:'My Lab',exact:true}).click()
+ await expect(page.getByRole('button',{name:'Open scorecard for Private rival',exact:true})).toHaveCount(1)
+ await page.locator('[data-tiq-performance]').click()
+ const sync=page.locator('[data-private-sync]')
+ const action=(name:string)=>sync.getByRole('button',{name,exact:true})
+ await sync.locator(':scope > summary').click()
+ expect(calls).toBe(0)
+ await action('Review sync').click()
+ await expect(sync).toContainText('3 updates')
+ expect(writes).toHaveLength(0)
+ await sync.evaluate(el=>el.scrollIntoView({block:'center'}))
+ await page.screenshot({path:info.outputPath('sync-preview-'+width+'.png'),scale:'css'})
+ await sync.getByText('See changes').click()
+ await expect(sync.locator('li')).toHaveCount(3)
+ await expect(sync.locator('ul')).toContainText('Held up · Serve')
+ await expect(sync.locator('ul')).toContainText('Return depth')
+ await expect(sync.locator('ul')).not.toContainText('Private rival')
+ await sync.getByText('See changes').click()
+ await action('Sync now').click()
+ await expect(sync).toContainText('Progress synced')
+ expect(writes).toHaveLength(1)
+ expect(writes[0]).not.toMatch(/Private rival|6-3|6-4|owner|[a-z]+@/)
+ expect(writes[0]).not.toContain(keys.id)
+ await page.evaluate(({focus,warm,baseline,review})=>{
+  for(const k of [focus,warm,baseline,review])localStorage.removeItem(k)
+ },keys)
+ await action('Review sync').click()
+ await expect(sync.locator('.sync-totals div').last()).toContainText('3 updates')
+ await action('Sync now').click()
+ await expect(sync).toContainText('Progress synced')
+ expect(writes).toHaveLength(1)
+ expect(await page.evaluate(k=>localStorage.getItem(k),keys.review)).toContain('"work":"net"')
+ await page.evaluate(({baseline,focus})=>{
+  localStorage.removeItem(baseline)
+  localStorage.setItem(focus,JSON.stringify([{day:'2026-12-22',format:'singles',skill:'movement'}]))
+ },keys)
+ await action('Review sync').click()
+ await expect(action('Sync now')).toBeDisabled()
+ await sync.getByRole('button',{name:/Account.*Serve/}).click()
+ await expect(action('Sync now')).toBeEnabled()
+ await sync.locator('fieldset').evaluate(el=>el.scrollIntoView({block:'center'}))
+ await page.screenshot({path:info.outputPath('sync-choices-'+width+'.png'),scale:'css',animations:'disabled'})
+ expect(await sync.evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThan(2)
+ await action('Sync now').click()
+ await expect(sync).toContainText('Progress synced')
+ expect(await page.evaluate(k=>localStorage.getItem(k),keys.focus)).toContain('"skill":"serve"')
+ await action('Review sync').click()
+ await expect(sync).toContainText('Your loaded progress matches')
+ await action('Remove account copy').click()
+ expect(writes).toHaveLength(1)
+ await action('Confirm removal').click()
+ await expect(sync).toContainText('Account copy removed')
+ expect(writes).toHaveLength(2)
+ expect(copy).toBeNull()
+ expect(await page.evaluate(k=>localStorage.getItem(k),keys.warm)).toBe('return-depth-lane')
+})
 for(const width of [320,390])test('TiQ Match Day game plan keeps formats separate and reflects only after a tap at '+width,async({page},info)=>{
  await useFirstPartyNavigation(page)
  await page.setViewportSize({width,height:width===320?740:844})

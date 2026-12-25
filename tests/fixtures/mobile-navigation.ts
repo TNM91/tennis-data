@@ -473,6 +473,12 @@ window.fetch=async(input,init)=>{
   const api=(window as unknown as {performanceServer?:()=>Promise<unknown>}).performanceServer
   return api?Response.json(await api()):Response.json({ok:false},{status:503})
  }
+ if(tiqUrl.pathname==='/api/mobile/first-party/tiq-progress'){
+  const server=(window as unknown as {privateProgressServer?:(write:unknown)=>Promise<{status:number;body:unknown}>}).privateProgressServer
+  if(!server)return Response.json({ok:false},{status:503})
+  const r=await server(init?.body?JSON.parse(String(init.body)):null)
+  return Response.json(r.body,{status:r.status})
+ }
  if(tiqUrl.pathname==='/api/mobile/first-party/tiq'&&new URL(location.href).searchParams.has('tiq-account')){
   const server=(window as unknown as {tiqAccountServer:(request:{owner:string;method:string;student:string|null;cursor:string|null;write:unknown})=>Promise<{status:number;body:unknown}>}).tiqAccountServer
   const result=await server({owner:currentNavigationOwner(),method:init?.method??'GET',student:tiqUrl.searchParams.get('student'),cursor:tiqUrl.searchParams.get('cursor'),write:init?.body?JSON.parse(String(init.body)):null})

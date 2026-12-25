@@ -16,7 +16,17 @@ From a saved scorecard, open **Quick match review**. Pick what held up, what nee
 
 Practice suggestions prioritize a repeated focus, repeated pressure concerns, the latest review, a pattern in completed scores, a repeated strength and then the assessment focus. When available, practice history compares the last two counted attempts in the same context and difficulty. My Lab can also use a repeated focus from up to five matches in the last 28 days on non-match days. A chosen warm-up takes priority. Neither drill scores nor match notes award rating points.
 
-Reviews use account-scoped local device storage and do not sync. Select Skip in both menus and tap the selected pressure choice again to clear an entry. A changed date, score, format or outcome invalidates the old answers. Deleting a personal scorecard in the app clears its review.
+Reviews stay on this device until you choose to sync. Select Skip in both menus and tap the selected pressure choice again to clear an entry. A changed date, score, format or outcome invalidates the old answers. Deleting a personal scorecard in the app clears its local review.
+
+## Private progress sync
+
+Open **My Lab → Match performance → Performance → Private progress sync**. On your first device, choose **Review sync**, expand **See changes**, then choose **Sync now**. Sign in to the same account on the second device, load the relevant scorecards and repeat. Sync is manual on each device. Opening the report or the disclosure sends no sync request.
+
+The preview shows changes going each way. When two edits conflict, pick a version for each choice before continuing. Removals expand the list automatically. The latest 14 priorities across singles and doubles are kept by date. Personal milestones are combined. **Remove account copy** requires a second confirmation and leaves every device’s local progress intact.
+
+Only the signed-in owner can use the route. The account copy stores preset match answers, warm-up choices, dated format priorities and milestone IDs. The match tag combines the owner, scorecard ID and review fingerprint, so a changed score cannot inherit an old review. Unloaded or unmatched choices stay in the account copy until a matching card is loaded or the player removes that copy. The copy accepts up to 1,024 review and warm-up choices combined. Opponent names, raw scores, notes, messages, coach links and permissions are excluded. The match estimate and sharing choices stay independent.
+
+The app compares local choices against locally stored tags of the last confirmed values. An outdated account revision or changed device state requires another preview. A download rechecks the account revision before applying changes. If storage fails after a server save, the account copy may be newer than the device. Review again before retrying.
 
 ## Tennis DNA
 
@@ -91,7 +101,7 @@ Wins and first sets use complete scores. The skill rows count only answered ques
 
 Open **My Lab → Match performance → Plan my week** under a recommended TiQ drill. The preview follows the current All, Singles or Doubles selection. All six core TiQ drills use the private practice history described below. With one recent complete session, the goal adds one successful rep up to the full count. A perfect score gets a repeat goal. With no recent complete session or unavailable history, the first practice sets a baseline.
 
-The three suggested practice dates are today, three days from today and six days from today, with review on day seven. **Customize my week** opens the existing private improvement plan editor. Choose a saved assessment, edit the skill, target, practice count and review date, then review and explicitly save. The weekly suggestion creates no calendar entries, assignments or messages. The practice target contains the goal and coaching cue. The match answers and rationale stay on the device.
+The three suggested practice dates are today, three days from today and six days from today, with review on day seven. **Customize my week** opens the existing private improvement plan editor. Choose a saved assessment, edit the skill, target, practice count and review date, then review and explicitly save. The weekly suggestion creates no calendar entries, assignments or messages. The practice target contains the goal and coaching cue. It excludes the match answers and rationale.
 
 My Lab resumes the saved plan. Three-practice personal plans show Baseline, Repeat and Compare. Dates appear only when the review is seven days after creation in local time. Each confirmed practice log advances the current step. Reaching the session goal or review date opens the existing reassessment path. An active plan, a coach assignment or an unconfirmed write keeps its existing controls. Recommendations do not overwrite any of them.
 
@@ -170,5 +180,7 @@ The synthetic check exercises mechanics. The weights remain provisional. For fie
 - In Schools the existing authorized season profile suggests a ten-rep practice check after three results in a format. No personal TiQ or school leaderboard is created.
 
 ## Release boundary
+
+Private progress sync requires `20261224002000_native_tiq_private_progress.sql` and the authenticated `/api/mobile/first-party/tiq-progress` route before a future client release. Rehearse with two isolated accounts and separate devices. Verify a clean restore, independent edits, conflicts, a corrected score, stale previews, account copy removal, deletion of the account and an interrupted save. Confirm that coach views and sharing settings remain unchanged.
 
 Local only. Before a future release, rehearse `20261224001900_native_tiq_evidence.sql` against a current isolated schema, check service-only privileges and query costs, test linked singles and doubles with adult test accounts and test an ineligible participant. Apply the migration before releasing the API and client. If the API is unreachable, the client shows an unavailable state and keeps the assessment and practice path available. No current store submission or live environment needs to change for this preview.
