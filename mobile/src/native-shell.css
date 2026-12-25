@@ -48,7 +48,7 @@ body[data-screen=lab] .lab-today .lab-up-next {margin-block:0 12px}
 body[data-screen=lab] .lab-today .lab-up-next:not(:has(> :not([hidden]))) {margin:0}
 body[data-screen] :is(.lab-today .lab-up-next,.compete-next-match,.coach-next-assignment) button.app-tool {
  align-items:center;gap:14px;padding:16px;
- border-radius:var(--shell-radius);border:1px solid #6baaf570;background:radial-gradient(ellipse at 95% 0,#205eaa55,transparent 58%),var(--shell-panel);
+ border-radius:var(--shell-radius);border:1px solid var(--premium-line);background:radial-gradient(ellipse at 95% 0,#205eaa55,transparent 58%),var(--shell-panel);
  box-shadow:inset 0 1px #aad5ff1a;
 }
 body[data-screen] :is(.lab-today .lab-up-next,.compete-next-match) .app-tool-icon:has(.match-day-stamp) {

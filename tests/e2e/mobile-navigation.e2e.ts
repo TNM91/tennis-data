@@ -17737,16 +17737,20 @@ test('Captain lineup board keeps manual editing available without history and re
  await expect(match.locator('[data-publish-lineup]')).toHaveCount(0)
 })
 
+const destinationArt={
+ lab:'lab-v2.webp',chats:'bench-v1.webp',coach:'coach-v3.webp',
+ training:'training-v4.webp',leagues:'leagues-v4.webp',tournaments:'tournaments-v4.webp',
+} as const
 for(const width of [320,390,768])test('Main tabs have distinct tennis headers at '+width,async({page},info)=>{
  await useFirstPartyNavigation(page)
  await page.setViewportSize({width,height:844})
  await page.goto(origin+(width===320?'/?large=1':'/'))
  const nav=page.getByRole('navigation',{name:'Main navigation'})
  for(const [tab,selector,file,pseudo] of [
-  ['My Lab','.lab-scoreboard','lab-v2.webp',null],
+  ['My Lab','.lab-scoreboard',destinationArt.lab,null],
   ['Explore','.explore-spotlight','daybreak-v1.webp','::before'],
   ['Compete','.app-hub-heading','results-v1.webp','::before'],
-  ['Chats','.chats-organized-heading','bench-v1.webp',null],
+  ['Chats','.chats-organized-heading',destinationArt.chats,null],
   ['More','.app-hub-heading-compact','captain-v4.webp',null],
  ] as const){
   await nav.getByRole('button',{name:new RegExp('^'+tab)}).click()
@@ -17783,10 +17787,10 @@ for(const width of [320,390,768])test('Main tabs have distinct tennis headers at
 for(const width of [320,390])test('Daylight artwork fits each tennis destination at '+width+'px',async({page},info)=>{
  await useFirstPartyNavigation(page)
  await page.setViewportSize({width,height:844})
- const check=async(selector:string,name:string)=>{
+ const check=async(selector:string,name:keyof typeof destinationArt)=>{
   const panel=page.locator(selector)
   await expect(panel).toBeVisible()
-  const file=name+(['leagues','tournaments','training'].includes(name)?'-v4.webp':name==='coach'?'-v3.webp':'-v2.webp')
+  const file=destinationArt[name]
   if(name==='leagues'){
    // The directory replaces its loading heading when the league list arrives.
    await expect.poll(()=>panel.locator('.competition-directory-heading').evaluate(el=>getComputedStyle(el,'::before').backgroundImage)).toContain('/brand/tennis/'+file)
@@ -17808,7 +17812,7 @@ for(const width of [320,390])test('Daylight artwork fits each tennis destination
  await check('.app-hub-heading','coach')
  await page.locator('[data-app-destination="training"]').click()
  await check('.training-catalog-screen>.training-inbox-header','training')
- for(const name of ['leagues','tournaments']){
+ for(const name of ['leagues','tournaments'] as const){
   await page.goto(origin+(name==='leagues'?'/?scoped-league-entry=1':'/'))
   await page.getByRole('button',{name:'Compete',exact:true}).click()
   await page.getByRole('button',{name:new RegExp('^Browse '+name)}).click()
