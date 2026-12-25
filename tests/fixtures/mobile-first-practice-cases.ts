@@ -69,7 +69,7 @@ export function registerFirstPracticeCases(firstParty:(page:Page)=>Promise<void>
    return {codeRequests:w.signupJourneyFixture.codeRequests,invites:w.firstPartyTeamFixture.requests.filter(r=>r.startsWith('invite:')),posts:w.firstPartyTeamFixture.posts,integratedReads:w.firstPartyTeamFixture.integratedReads,replies:w.calendarTeamFixture.requests.filter(r=>r.method==='PATCH')}
   })
   expect(result.codeRequests).toEqual([{email:'new-player@example.test',acceptedTerms:true,age:'adult'}])
-  expect(await page.evaluate(()=>Reflect.get(window,'familyFixture').calls)).toEqual([{action:'declare',band:'adult'}])
+  expect(await page.evaluate(()=>Reflect.get(window,'familyFixture').calls)).toEqual([{action:'screen'},{action:'declare',band:'adult'}])
   expect(result.invites).toEqual(['invite:preview','invite:join'])
   expect(result.posts).toEqual([])
   expect(result.integratedReads).toBe(0)
