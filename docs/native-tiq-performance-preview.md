@@ -109,6 +109,14 @@ The app reads the most recent 80 saved sessions once per report and uses only fu
 
 Wins and first sets use complete scores. The skill rows count only answered questions on those matches. A missing response links to its scorecard, with later matches first. The report compares how often a skill comes up in “Needs work” only with at least three answers on each side and a single match format. Differences describe those matches and do not establish the cause. No review answers are sent to the server or used in ratings.
 
+## Four-week game plan
+
+In **My Lab → Trophy Case → Season & monthly recaps**, open the annual recap and choose **Plan four weeks**. A suggested focus carries over when available. Players can also start from **My improvement plan**. Choose a saved assessment, adjust the skill, target and weekly pace, then review and save. An active plan or pending write takes precedence. Opening a draft never books time or sends messages.
+
+The existing personal plan stores 4, 8 or 12 practices with review 28 local calendar days after creation. Matching personal plans get four seven-day views, each with one to three practices. Coach assignments stay separate. The weeks cover baseline, consistency, pressure and retesting. Select a week to check availability, review a time and explicitly book a private practice. Calendar entries do not count toward practice totals. Confirm each log in the plan.
+
+Weekly scores use complete drills linked to the plan and available in the player's training history. The final retest compares the latest full drill with the first available full drill from an earlier week only when the mode, playing context and attempt count match. Review the new self-assessment separately. Completing practices never increases TiQ automatically.
+
 ## Weekly development plan
 
 Open **My Lab → Match performance → Plan my week** under a recommended TiQ drill. The preview follows the current All, Singles or Doubles selection. All six core TiQ drills use the private practice history described below. With one recent complete session, the goal adds one successful rep up to the full count. A perfect score gets a repeat goal. With no recent complete session or unavailable history, the first practice sets a baseline.

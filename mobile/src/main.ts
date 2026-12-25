@@ -1175,10 +1175,10 @@ async function lab(entry?:'coach'|'trophies'|PlayerLink|{scorecard:CalendarScore
       const starterTiq = document.createElement('div')
       shortcuts.before(starterTiq)
       const practiceFocus=document.createElement('div');starterTiq.after(practiceFocus)
-      const openPlan=(trigger:HTMLElement,planId?:string,practice?:TrainingSession|null,week?:DevelopmentWeek):void=>{
+      const openPlan=(trigger:HTMLElement,planId?:string,practice?:TrainingSession|null,week?:DevelopmentWeek,season?:{skill?:import('../../lib/tiq-assessment-skills').TiqSkillId}):void=>{
         if(!active()||document.querySelector('dialog[open]'))return
         coachWorkspace=openGrowthPlan(client,current.user.id,active,trigger,{
-          planId,practice,week,matches:()=>starterAssessment.matchHistory(),updated:(snapshot,pendingId,pendingUnavailable)=>practicePlan.update(snapshot,pendingId,pendingUnavailable),
+          planId,practice,week,season,matches:()=>starterAssessment.matchHistory(),updated:(snapshot,pendingId,pendingUnavailable)=>practicePlan.update(snapshot,pendingId,pendingUnavailable),
           restoreFocus:()=>{const target=trigger.isConnected?trigger:practiceFocus.querySelector<HTMLElement>('[data-plan-open]')??starterTiq.querySelector<HTMLElement>('[data-starter-plan]');target?.focus({preventScroll:true})},
           retake:()=>{if(active())starterTiq.querySelector<HTMLButtonElement>('[data-starter-edit]')?.click()},
           drill:(cardId,plan)=>{if(active())training=openLevelUp(client,current.user.id,active,'catalog',{cardId,identitySlug:'',pressure:plan.target.startsWith(pressurePrefix),returnTo:{
@@ -1243,7 +1243,7 @@ async function lab(entry?:'coach'|'trophies'|PlayerLink|{scorecard:CalendarScore
         button.focus({preventScroll:true})
         const owner=current.user.id
         training=openLevelUp(client,owner,active,{view:'coach',feedbackId,onClose:work=>coachNextAssignment.update(owner,work)})
-      },starterAssessment.matchHistory)
+      },starterAssessment.matchHistory,(button,skill)=>openPlan(button,undefined,null,undefined,{skill}))
       const welcome=document.createElement('details')
       welcome.className='lab-start'
       welcome.innerHTML=`<summary>Get started by role</summary><p>Choose what you want to do first. You can use more than one role.</p>

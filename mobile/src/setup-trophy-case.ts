@@ -71,6 +71,7 @@ export function mountSetupTrophyCase(
   openAction: (action: SetupAction, trigger: HTMLButtonElement, drill?:GoalDrill & {medalTarget?:MedalTarget;onSaved:()=>void}) => void, reveal = false,
   openFeedback?: (trigger: HTMLButtonElement, assignmentId: string) => void,
   cards?:()=>readonly ReviewCard[],
+  openSeasonPlan?:import('./tiq-season-view').SeasonPlan,
 ) {
   host.innerHTML = `<details class="lab-trophy-case" ${reveal ? 'open' : ''}>
     <summary><strong>Trophy Case</strong><span>Next medal, coach awards and competition</span></summary>
@@ -308,7 +309,7 @@ export function mountSetupTrophyCase(
       const trophies = readHonors(data.competitionTrophies)
       if(disclosure.open)bindPlayerCard(playerCard,client,owner,active,trophies??[],async()=>readCompetitionTrophies((await readTrophyCase()).competitionTrophies))
       bindSeasonRecap(recap,client,owner,active,practice,{trophies,medals:data.coachMedals},cards??(()=>[]),
-        (button,pick)=>openAction('training',button,{...pick,onSaved:()=>{if(active())void load()}}))
+        (button,pick)=>openAction('training',button,{...pick,onSaved:()=>{if(active())void load()}}),openSeasonPlan)
       if (trophies !== null || !hasLoadedHonors) {
         awards.innerHTML = competitionHtml(trophies, data.competitionProfileLinked)
         hasLoadedHonors = trophies !== null

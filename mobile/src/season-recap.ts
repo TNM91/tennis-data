@@ -10,7 +10,7 @@ import {loadTiqAccount} from './tiq-account-data'
 import {exportCoachFile} from './native-coach-files'
 import type {ReviewCard} from './tiq-match-review'
 import {seasonLog,seasonWrapped,type SeasonStat} from './tiq-season-wrapped'
-import {renderSeason,wrappedCard,type SeasonPractice} from './tiq-season-view'
+import {renderSeason,wrappedCard,type SeasonPractice,type SeasonPlan} from './tiq-season-view'
 
 type Results=Awaited<ReturnType<typeof loadPersonalMatches>>
 type TrophyData={trophies:CompetitionTrophy[]|null;medals:unknown}
@@ -146,7 +146,7 @@ function drawCard(period:Period,rows:Stat[],bench:HTMLImageElement,logo:HTMLImag
 }
 
 export function bindSeasonRecap(host:HTMLElement,client:SupabaseClient,owner:string,active:()=>boolean,practice:Promise<TrainingSession[]|undefined>,
- data:TrophyData,cards:()=>readonly ReviewCard[],openPractice:SeasonPractice){
+ data:TrophyData,cards:()=>readonly ReviewCard[],openPractice:SeasonPractice,openPlan?:SeasonPlan){
  host.innerHTML='<button class="secondary" type="button" data-recap-toggle aria-expanded="false" aria-controls="season-preview">Season Wrapped &amp; monthly recaps</button><div id="season-preview" hidden></div>'
  const toggle=host.querySelector('button')!,panel=host.querySelector<HTMLElement>('#season-preview')!
  let revision=0
@@ -232,7 +232,9 @@ export function bindSeasonRecap(host:HTMLElement,client:SupabaseClient,owner:str
       history?.next?'Recent assessments':null,missing.length?'Unavailable · '+missing.join(', '):null].filter((v):v is string=>!!v)
      if(season.days||stats.length||rating)renderSeason(story,period.key,season,limits,pair,(button,pick)=>{
       if(current()&&button.isConnected&&!picker.disabled)openPractice(button,pick)
-     })
+     },openPlan?(button,skill)=>{
+      if(current()&&button.isConnected&&!picker.disabled)openPlan(button,skill)
+     }:undefined)
      deciders=season.deciders
      if(deciders)stats.push(deciders)
     }

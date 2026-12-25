@@ -8,11 +8,9 @@ import {playing} from './calendar-planner'
 import type {TrainingSession} from './level-up-data'
 import {countedPractices,drillComparison} from './tiq-practice-progress'
 
-export function planWeek(plan:GrowthPlan){
- if(plan.sourceAssignment||plan.sessions!==3)return
- const start=localCalendarDate(new Date(plan.createdAt))
+function calendarWeek(plan:GrowthPlan,start:string,goal:number,stage?:number){
  const skill=tiqSkills.find(s=>s.id===plan.skill)
- if(!skill||shiftCalendarDay(start,7)!==plan.reviewDate)return
+ if(!skill)return
  const end=shiftCalendarDay(start,6)
  const target=plan.target.replace(/\p{Cc}+/gu,' ').trim()
  if(!target)return
@@ -20,10 +18,31 @@ export function planWeek(plan:GrowthPlan){
  const focus=readScorecardPractice({cardId:skill.drill.id,target:shortened?
   target.slice(0,matchTargetLimit-1).replace(/[\uD800-\uDBFF]$/,'').trimEnd()+'…':target})
  const logs=plan.logs.filter(log=>log.date>=start&&log.date<=end).sort((a,b)=>a.date.localeCompare(b.date))
- return {start,end,skill,focus,shortened,logs,active:plan.state==='active',
-  range:{from:shiftCalendarDay(start,-1),to:plan.reviewDate}}
+ const priorLogs=stage?plan.logs.filter(log=>log.date>=shiftCalendarDay(plan.reviewDate,-28)&&log.date<start):[]
+ return {start,end,skill,focus,shortened,logs,priorLogs,goal,stage,active:plan.state==='active',
+  range:{from:shiftCalendarDay(start,-1),to:shiftCalendarDay(start,7)}}
 }
-export type PlanWeek=NonNullable<ReturnType<typeof planWeek>>
+export type PlanWeek=NonNullable<ReturnType<typeof calendarWeek>>
+
+export function planWeek(plan:GrowthPlan){
+ if(plan.sourceAssignment||plan.sessions!==3)return
+ const start=localCalendarDate(new Date(plan.createdAt))
+ if(shiftCalendarDay(start,7)===plan.reviewDate)return calendarWeek(plan,start,3)
+}
+
+// Keep the dates anchored to review day, and only adapt 28-day personal plans.
+export function fourWeekSchedule(plan:GrowthPlan):PlanWeek[]{
+ if(plan.sourceAssignment||![4,8,12].includes(plan.sessions))return []
+ const start=shiftCalendarDay(plan.reviewDate,-28)
+ const created=localCalendarDate(new Date(plan.createdAt))
+ if(created!==start)return []
+ const windows:PlanWeek[]=[]
+ for(let i=0;i<4;i++){
+  const segment=calendarWeek(plan,shiftCalendarDay(start,i*7),plan.sessions/4,i+1)
+  if(segment)windows.push(segment)
+ }
+ return windows
+}
 
 // Include adjacent days when translating a club's clock to the player's local day.
 // Days with play are reserved in full. Many events have no reliable finish time.
@@ -56,7 +75,7 @@ export function practiceAgenda(week:PlanWeek,calendar:NativeCalendar,now:Date){
  }
  const planned=new Set(items.filter(item=>item.date>=today&&item.practiceCompletion?.state!=='completed'&&
   (!item.time||Date.parse(item.date+'T'+item.time)>now.getTime())&&!logs.some(log=>log.date===item.date)).map(item=>item.date))
- const remaining=Math.max(0,3-logs.length-planned.size)
+ const remaining=Math.max(0,week.goal-logs.length-planned.size)
  const suggestions:{date:string;time:string;preferred:boolean}[]=[]
  if(week.active&&!incomplete&&remaining){
   const days=Array.from({length:7},(_,i)=>shiftCalendarDay(start,i))
@@ -69,8 +88,8 @@ export function practiceAgenda(week:PlanWeek,calendar:NativeCalendar,now:Date){
    return time?[{date,index,time,preferred:preferred.has(date)}]:[]
   })
   // Keep sessions spread across the week. A saved date takes the nearest milestone.
-  const goals=[0,3,6].slice(logs.length)
-  for(const date of planned){
+  const goals=week.goal===1?[3]:week.goal===2?[1,5]:[0,3,6]
+  for(const date of [...logs.map(log=>log.date),...planned]){
    const distance=(n:number)=>Math.abs(n-days.indexOf(date))
    goals.sort((a,b)=>distance(a)-distance(b)).shift()
   }
@@ -86,7 +105,17 @@ export function practiceAgenda(week:PlanWeek,calendar:NativeCalendar,now:Date){
 
 // Only compare complete rounds the player explicitly added to this plan.
 export function weekComparison(week:PlanWeek,owner:string,rows:TrainingSession[],now:Date){
- const ids=new Map(week.logs.map(log=>[log.id,log.date]))
+ const ids=new Map([...week.priorLogs,...week.logs].map(log=>[log.id,log.date]))
  const linked=rows.filter(row=>row.cardId===week.focus.cardId&&ids.get(row.id.replace(/^level-up-/,''))===localCalendarDate(new Date(row.completedAt)))
- return drillComparison(countedPractices(owner,linked,now),week.focus.cardId)
+ const practices=countedPractices(owner,linked,now)
+ const result=drillComparison(practices,week.focus.cardId)
+ if(!result.latest||result.latest.day<week.start)return {latest:undefined,prior:undefined}
+ // Retest against the first complete score, not the most recent pressure drill.
+ if(week.stage===4){
+  const baseline=practices.at(-1)
+  const comparable=baseline&&baseline.day<week.start&&baseline.result.version===result.latest.result.version&&
+   baseline.context===result.latest.context&&baseline.result.attempts===result.latest.result.attempts
+  return {latest:result.latest,prior:comparable?baseline:undefined}
+ }
+ return result
 }

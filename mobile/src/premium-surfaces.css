@@ -4392,6 +4392,52 @@ body .tiq-steps li[aria-current]{color:#fff;background:#214985;box-shadow:inset 
 .lab-practice-actions button { flex:1 1 auto; width:auto; min-height:44px; max-width:100%; margin:0; padding:10px 14px; white-space:normal; }
 .lab-practice-focus button.lab-practice-refresh { width:auto; min-height:44px; margin:0; padding:8px; background:none; border-color:transparent; box-shadow:none; color:var(--premium-copy); font-size:.8rem; }
 .tiq-growth-fields { display:grid; grid-template-columns:minmax(0,.7fr) minmax(0,1.3fr); gap:12px; }
+.lab-trophy-case .wrap-story .wrap-next button[data-wrap-plan] {
+ width:100%;min-height:48px;margin:14px 0 0;border-radius:14px;white-space:normal;
+ background:linear-gradient(#cff77f,var(--premium-lime));color:#071c33;border:0;font-weight:750;
+}
+.tiq-growth-dialog .tiq-four {
+ margin-block:18px;min-width:0;border-radius:18px;overflow-wrap:anywhere;
+ background:#081b32;border:1px solid #335982;color:#f3f8ff;
+}
+.tiq-growth-dialog .four-cover {
+ display:grid;gap:6px;align-content:center;min-height:98px;padding:16px 37% 16px 15px;
+ background:linear-gradient(90deg,#0a2346 4%,#0a2346e6 40%,#0a23464d 74%,transparent),
+   url("./brand/tennis/practice-v3.webp") right center / contain no-repeat,#07192f;
+ border-radius:17px 17px 0 0;
+}
+.tiq-growth-dialog .four-cover small {
+ color:var(--premium-lime);font-size:.75rem;text-transform:uppercase;font-weight:750;letter-spacing:.1em;
+}
+.tiq-growth-dialog .four-cover strong {font-size:1.18rem;line-height:1.15;letter-spacing:-.03em;text-wrap:balance}
+.tiq-growth-dialog .tiq-four ol {display:grid;gap:10px;list-style:none;margin:0;padding:16px}
+.tiq-growth-dialog .tiq-four li {display:flex;align-items:baseline;gap:13px;font-weight:650;line-height:1.25}
+.tiq-growth-dialog .tiq-four li span {font-size:.85rem;font-variant-numeric:tabular-nums;color:var(--premium-ice)}
+.tiq-growth-dialog .tiq-four p {margin:0;border-top:1px solid #305074;padding:13px 16px;color:var(--premium-copy);font-size:.93rem}
+.tiq-growth-dialog .tiq-four p span {display:inline-block}
+.coach-workspace-dialog.tiq-growth-dialog .tiq-four button[data-agenda] {
+ width:100%;box-sizing:border-box;display:grid;grid-template-columns:minmax(0,1fr);gap:5px;
+ margin:0;padding:15px;text-align:left;color:#f5faff;background:transparent;
+ border:0;border-top:1px solid #284769;border-radius:0;box-shadow:none;line-height:1.32;
+}
+.coach-workspace-dialog.tiq-growth-dialog .tiq-four button[data-agenda]:last-child {border-radius:0 0 17px 17px}
+.coach-workspace-dialog.tiq-growth-dialog .tiq-four button[aria-current=step] {
+ background:linear-gradient(118deg,#173f72,#0e294e);box-shadow:inset 3px 0 var(--premium-lime);
+}
+.tiq-growth-dialog .tiq-four button :is(small,b) {display:flex;align-items:baseline;flex-wrap:wrap;justify-content:space-between;gap:3px 8px}
+.tiq-growth-dialog .tiq-four button small {font-size:.82rem;font-weight:650;color:#b7ccea}
+.tiq-growth-dialog .tiq-four button time {font-weight:500}
+.tiq-growth-dialog .tiq-four button strong {font-weight:720;font-size:1.05rem;letter-spacing:-.015em}
+.tiq-growth-dialog .tiq-four button span {color:#d0def2;font-weight:450;font-size:.95rem}
+.tiq-growth-dialog .tiq-four button b {color:var(--premium-ice);font-size:.86rem;font-weight:650}
+.tiq-growth-dialog .tiq-four button[aria-current=step] b {color:var(--premium-lime)}
+.tiq-growth-dialog .tiq-four :is(i,em) {font-style:normal}
+.tiq-growth-dialog .tiq-four button:focus-visible {outline:3px solid #c0e8ff;outline-offset:-4px}
+@media(max-width:360px) {
+ .tiq-growth-dialog .tiq-growth-focus:has(.tiq-four) {padding:12px}
+ .tiq-growth-dialog .four-cover {padding:14px 36% 14px 12px}
+ .tiq-growth-dialog .four-cover strong {font-size:1rem}
+}
 .tiq-growth-due { color:var(--premium-lime); }
 .tiq-alignment-table { border:1px solid var(--premium-line); border-radius:16px; overflow:hidden; }
 .tiq-alignment-table [role=row] { display:grid; grid-template-columns:1fr 1fr 1fr; gap:8px; padding:12px; border-bottom:1px solid var(--premium-line); }

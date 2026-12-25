@@ -1,7 +1,10 @@
 import {describe,expect,it} from 'vitest'
 import {newDrillPractice,drillSessionNote} from '../../mobile/src/drill-playbook'
 import type {TrainingSession} from '../../mobile/src/level-up-data'
-import {planWeek,practiceAgenda,weekComparison} from '../../mobile/src/tiq-agenda'
+import {fourWeekSchedule,planWeek,practiceAgenda,weekComparison} from '../../mobile/src/tiq-agenda'
+import {fourWeekBlock,fourWeekTip} from '../../mobile/src/tiq-four-week'
+import {tiqSkills} from '../tiq-assessment-skills'
+import {readPracticeBlock} from '../tiq-growth'
 import {practiceAlarm} from '../../mobile/src/week-dates'
 import {LEVEL_UP_CARDS} from '../level-up/level-up-cards'
 import type {NativeCalendar} from '../native-calendar-contract'
@@ -13,12 +16,46 @@ const plan:GrowthPlan={createdAt:stamp,updatedAt:stamp,revision:'revision',sourc
  target:'Add pressure · Deep to the backhand',id:'plan',skill:'serve',sessions:3,baseline:'baseline',state:'active',
  assessment:null,reviewDate:'2027-01-04',logs:[]}
 const week=planWeek(plan)!
+const month={...plan,...fourWeekBlock('serve',week.start)}
 const item:PlayerCalendarItem={id:'practice',title:'Serve Target Call',kind:'practice',recurrenceRule:'',availabilityStatus:'',
  date:'2026-12-31',time:'14:00',createdAt:stamp,updatedAt:stamp,location:'Stadium Court',practiceFocus:week.focus}
 const cal:NativeCalendar={owner:'player',range:week.range,coach:[],competitions:[],personal:[],warnings:[]}
 const availability:PlayerCalendarItem={...item,kind:'availability',availabilityStatus:'available',practiceFocus:undefined,date:'2026-12-29',time:'12:45'}
 
 describe('TiQ practice calendar',()=>{
+ it('builds four distinct rolling weeks with a counted target for every skill',()=>{
+  for(const skill of tiqSkills){
+   const block=fourWeekBlock(skill.id,week.start)
+   expect(readPracticeBlock(block)).toEqual(block)
+   expect(block.target).toMatch(/score out of \d+/)
+   expect(block.target.length).toBeLessThanOrEqual(160)
+   const weeks=fourWeekSchedule({...plan,...block})
+   expect(weeks.map(w=>[w.start,w.end])).toEqual([['2026-12-28','2027-01-03'],['2027-01-04','2027-01-10'],
+    ['2027-01-11','2027-01-17'],['2027-01-18','2027-01-24']])
+   expect(weeks.every(w=>w.focus.cardId===skill.drill.id&&w.goal===2)).toBe(true)
+   expect(new Set(weeks.map(fourWeekTip)).size).toBe(4)
+  }
+  for(const change of [{sourceAssignment:'coach'},{sessions:7},{reviewDate:'2027-01-24'}])
+   expect(fourWeekSchedule({...month,...change})).toEqual([])
+  expect(planWeek(month)).toBeUndefined()
+ })
+ it('reserves open dates per week without crediting bookings or carrying over extra logs',()=>{
+  for(const goal of [1,2,3]){
+   const [first,second]=fourWeekSchedule({...month,sessions:4*goal,logs:[{date:week.end,id:'one',note:''}]})
+   const calendar={...cal,range:second.range}
+   expect(first.logs).toHaveLength(1)
+   expect(second.logs).toHaveLength(0)
+   const slots=practiceAgenda(second,calendar,now).suggestions
+   expect(slots).toHaveLength(goal)
+   expect(slots.every(slot=>slot.date>=second.start&&slot.date<=second.end)).toBe(true)
+   const booking={...item,date:slots[0].date,practiceFocus:second.focus}
+   const other=practiceAgenda(second,{...calendar,personal:[booking]},now)
+   expect(other.suggestions).toHaveLength(goal-1)
+   expect(other.suggestions.some(s=>s.date===booking.date)).toBe(false)
+   expect(practiceAgenda(second,cal,now).suggestions).toHaveLength(0)
+   expect(practiceAgenda({...second,active:false},calendar,now).suggestions).toHaveLength(0)
+  }
+ })
  it('limits suggestions to seven-day personal plans across year boundaries',()=>{
   expect(planWeek({...plan,sourceAssignment:'coach'})).toBeUndefined()
   expect(planWeek({...plan,sessions:4})).toBeUndefined()
@@ -75,6 +112,16 @@ describe('TiQ weekly recap',()=>{
  }
  const logged=planWeek({...plan,logs:[{id:'a',date:'2026-12-28',note:'mine'},{id:'b',date:'2026-12-29',note:'next'}]})!
  const compare=(second:TrainingSession)=>weekComparison(logged,'player',[session('a',28),second],new Date(2026,11,31))
+ it('compares linked scores across weeks and retests against the original setting only',()=>{
+  const weeks=fourWeekSchedule({...month,logs:['2026-12-28','2027-01-04','2027-01-18'].map((date,i)=>({id:String(i),date,note:''}))})
+  const rows=[session('0',28),session('1',35),session('2',49)]
+  const end=new Date(2027,0,25)
+  expect(weekComparison(weeks[1],'player',rows,end).prior?.day).toBe(week.start)
+  expect(weekComparison(weeks[2],'player',rows,end).latest).toBeUndefined()
+  expect(weekComparison(weeks[3],'player',rows,end).prior?.day).toBe(week.start)
+  expect(weekComparison(weeks[3],'player',[session('0',28,{context:'partner'}),...rows.slice(1)],end).prior).toBeUndefined()
+  expect(weekComparison(weeks[3],'peer',rows,end).latest).toBeUndefined()
+ })
  it('uses full, explicitly logged practices from the same player, date, drill and setting',()=>{
   expect(compare(session('b',29)).prior?.day).toEqual(week.start)
   for(const other of [session('b',29,{playerUserId:'peer'}),session('b',29,{note:'10/10'}),session('c',29),

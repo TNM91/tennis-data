@@ -3,6 +3,7 @@ import type {GoalDrill} from './monthly-goal'
 import {partnerRecord,type SeasonWrapped,type SeasonStat} from './tiq-season-wrapped'
 
 export type SeasonPractice=(trigger:HTMLButtonElement,drill:GoalDrill)=>void
+export type SeasonPlan=(trigger:HTMLButtonElement,skill?:import('../../lib/tiq-assessment-skills').TiqSkillId)=>void
 const plural=(n:number)=>n===1?'day':'days'
 const monthNames=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec']
 function rhythm(season:SeasonWrapped){
@@ -55,7 +56,7 @@ function pairPicker(host:HTMLDetailsElement,season:SeasonWrapped,selected:Set<st
  show()
 }
 
-export function renderSeason(host:HTMLElement,year:string,season:SeasonWrapped,limits:string[],pair:Set<string>,openPractice:SeasonPractice){
+export function renderSeason(host:HTMLElement,year:string,season:SeasonWrapped,limits:string[],pair:Set<string>,openPractice:SeasonPractice,openPlan?:SeasonPlan){
  const {days,formats,next,doubles,highlights}=season
  host.innerHTML=`<div role="region" class="wrap-story" aria-label="Season Wrapped">
   <div class="wrap-cover"><span>${html(year)} · Private</span><h4>Season<br>Wrapped</h4></div>
@@ -68,12 +69,15 @@ export function renderSeason(host:HTMLElement,year:string,season:SeasonWrapped,l
    <p>Pick the matches you played with one partner. Your selection stays in this recap and off your card.</p>
    <div data-wrap-options></div><strong aria-live="polite" data-pair-result></strong>
    <button class="secondary" type="button">Clear selection</button></details>`:''}
-  ${next?`<div class="wrap-next"><small>Next season’s focus</small><strong>${html(next.skill.skill)}</strong>
-   <p>${html(next.why)} ${html(next.skill.target)}</p>
-   <button type="button" class="secondary" data-wrap-drill>Open ${html(next.skill.drill.title)}</button></div>`:''}
+  ${next||openPlan?`<div class="wrap-next"><small>Next season’s focus</small><strong>${next?html(next.skill.skill):'Choose your next skill'}</strong>
+   ${next?`<p>${html(next.why)} ${html(next.skill.target)}</p>`:''}
+   ${openPlan?'<button type="button" data-wrap-plan>Plan four weeks</button>':''}
+   ${next?`<button type="button" class="secondary" data-wrap-drill>Open ${html(next.skill.drill.title)}</button>`:''}</div>`:''}
  </div>`
  if(doubles.length)pairPicker(host.querySelector<HTMLDetailsElement>('[data-wrap-pair]')!,season,pair)
  const drill=host.querySelector<HTMLButtonElement>('[data-wrap-drill]')
+ const plan=host.querySelector<HTMLButtonElement>('[data-wrap-plan]')
+ if(plan&&openPlan)plan.onclick=()=>openPlan(plan,next?.skill.id)
  if(drill&&next)drill.onclick=()=>openPractice(drill,{cardId:next.skill.drill.id,title:next.skill.drill.title,pressure:false,cue:next.skill.target})
 }
 

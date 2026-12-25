@@ -8,7 +8,7 @@ import {progressMatches,type CountedPractice} from './tiq-practice-progress'
 import {matchInsights,type ReviewCard} from './tiq-match-review'
 import {weeklyCoaching} from './tiq-week-coaching'
 
-const cue:Record<TiqSkillId,string>={
+export const cue:Record<TiqSkillId,string>={
  serve:'Call wide or T before you start your service motion.',
  return:'Split at contact and aim deep through the middle.',
  rally:'Pick a window and reset your feet after each shot.',

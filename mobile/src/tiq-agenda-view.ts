@@ -7,6 +7,7 @@ import {openCalendar} from './calendar-view'
 import {loadTrainingHistory} from './level-up-data'
 import {html} from './match-details'
 import {practiceAgenda,weekComparison,type PlanWeek} from './tiq-agenda'
+import {fourWeekTip} from './tiq-four-week'
 import {exportPracticeAlarm} from './week-dates'
 
 type Agenda=ReturnType<typeof practiceAgenda>
@@ -20,15 +21,20 @@ function recap(week:PlanWeek,comparison?:ReturnType<typeof weekComparison>){
  const last=logs.at(-1)
  const {latest,prior}=comparison??{}
  const change=latest&&prior?latest.result.clean-prior.result.clean:0
+ const scoreTip=week.stage===4?'A retest needs an earlier full drill in the same mode and setting.':'Log another full drill in the same setting to compare.'
+ const compared=week.stage===4?'since your first full drill on '+dateLabel(prior?.day??week.start)+'.':
+  prior&&prior.day<week.start?'since '+dateLabel(prior.day)+'.':'across your last two comparable drills.'
  return `<section class="tiq-agenda-recap" aria-label="Weekly recap">
   <small class="stat-eyebrow">Weekly recap</small>
-  <div><strong>${logs.length} / 3</strong> practices logged · ${days} ${days===1?'day':'days'}</div>
+  <div><strong>${logs.length} / ${week.goal}</strong> practices logged · ${days} ${days===1?'day':'days'}</div>
   ${latest?`<p>${html(latest.result.label)} · ${html(trainingContextLabel(latest.context))}</p>
     <b>${prior?prior.result.clean+' → ':''}${latest.result.clean} / ${latest.result.attempts}</b>
-    <p>${prior?`${change===0?'Same score':Math.abs(change)+(change>0?' more':' fewer')+' on target'} across your last two comparable drills.`:'Log another full drill in the same setting to compare.'}</p>`:
+    <p>${prior?`${change===0?'Same score':Math.abs(change)+(change>0?' more':' fewer')+' on target'} ${compared}`:scoreTip}</p>`:
     last&&!comparison?'<p>Drill scores couldn’t load. Your log is still here.</p>':''}
   ${last?`<p><strong>${dateLabel(last.date)}</strong> · ${html(last.note)}</p>`:''}
-  <p>${!week.active?'Only practices logged during these seven days count here.':logs.length>=3?'Your three practices are in. Return to your plan to reassess.':'After practice, log it in your plan. Booking alone won’t count.'}</p>
+  <p>${!week.active||localCalendarDate()>week.end?'Only practices logged during these seven days count here.':logs.length>=week.goal?
+    week.stage?'Weekly goal met. Review what worked before your next practice.':'Your three practices are in. Return to your plan to reassess.':
+    'After practice, log it in your plan. Booking alone won’t count.'}</p>
  </section>`
 }
 
@@ -64,7 +70,8 @@ export function openPlanAgenda(client:SupabaseClient,owner:string,current:()=>bo
  dialog.className='captain-lineup-dialog coach-workspace-dialog tiq-growth-dialog tiq-agenda'
  dialog.setAttribute('aria-label','Practice week')
  dialog.innerHTML=`<header class="coach-workspace-header"><small>Your TiQ</small><h2>Practice week</h2><button class="secondary" data-close>Back</button></header>
-   <div class="tiq-agenda-focus"><small>${dateLabel(week.start)} – ${dateLabel(week.end)}</small><h3>${html(week.skill.drill.title)}</h3></div>
+   <div class="tiq-agenda-focus"><small>${week.stage?'Week '+week.stage+' · ':''}${dateLabel(week.start)} – ${dateLabel(week.end)}</small><h3>${html(week.skill.drill.title)}</h3></div>
+   ${week.stage?`<p>${html(fourWeekTip(week))}</p>`:''}
    <p role="status" tabindex="-1"></p><div data-week-content></div>`
  const content=dialog.querySelector<HTMLElement>('[data-week-content]')!
  const status=dialog.querySelector<HTMLElement>('[role=status]')!
@@ -96,7 +103,7 @@ export function openPlanAgenda(client:SupabaseClient,owner:string,current:()=>bo
    }
    let saved:PlayerCalendarItem|undefined
    editor=openCalendar(client,owner,active,button,{practiceTitle:week.skill.drill.title,practiceFocus:week.focus,
-    practiceSeed:{date:slot?.date??localCalendarDate(),time:slot?.time??'',location:''},
+    practiceSeed:{date:slot?.date??(week.start>localCalendarDate()?week.start:localCalendarDate()),time:slot?.time??'',location:''},
     onPracticeSaved:item=>{saved=item},
     onClose:changed=>{
      if(!active())return
@@ -115,7 +122,7 @@ export function openPlanAgenda(client:SupabaseClient,owner:string,current:()=>bo
   }catch{if(active())show(agenda,'Reminder couldn’t export. Refresh and check the practice time.')}
  }
  let agenda:Agenda|undefined,comparison:ReturnType<typeof weekComparison>|undefined
- const scheduling=()=>week.active&&localCalendarDate()<=week.end&&localCalendarDate()>=week.start
+ const scheduling=()=>week.active&&localCalendarDate()<=week.end&&(!!week.stage||localCalendarDate()>=week.start)
  function show(data?:Agenda,message='',returnSlot?:string){
   agenda=data
   status.textContent=message
