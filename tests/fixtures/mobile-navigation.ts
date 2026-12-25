@@ -1,4 +1,5 @@
 import {privatePracticesHeader} from '../../lib/native-calendar-practices-contract'
+import {courtFixture} from './mobile-school-match'
 import {schoolMatchFixture,reportFixture,testSeason,testWeek,weekFixture,testLineup,planFixture,squadFixture,post as lineupPost,starts as lineupStarts} from './mobile-school-match'
 import {coachUnreadFixture,coachUnreadCounts,coachUnreadMessages} from './mobile-coach-unread'
 import {sandboxWorkspaceFixture} from './mobile-sandbox-workspaces'
@@ -426,6 +427,7 @@ window.fetch=async(input,init)=>{
      school:'North Ridge High',role,scope:event.scope,expires:'2030-01-05T00:00:00Z',
      planning:planFixture(role,event),
      roster:squadFixture(schoolOffice,event,!!matches.detail),
+     ...courtFixture(role,event,!!matches.detail),
      matches,report:['season','week'].includes(event.intent)&&testSeason?reportFixture(schoolOffice,schoolOffice||matches.shared,schoolOffice||shared?t.last:null):null,
      week:event.intent==='week'&&schoolOffice&&testWeek?weekFixture(t.last):null,
      coaching:{enabled:t.enabled,shared,consent:role==='guardian'?shared:null,

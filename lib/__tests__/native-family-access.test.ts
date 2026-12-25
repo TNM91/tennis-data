@@ -54,7 +54,7 @@ it('keeps school communication structured, scoped to the signed-in user, and out
  rpc({...response,emails:['private']})
  const action={...base,intent:'reply',post:id,answer:'going',revision:0}
  const result=await post(action)
- expect(api.rpc).toHaveBeenCalledWith('native_school_program',{p_owner:id,p_input:action})
+ expect(api.rpc).toHaveBeenCalledWith('native_school_lineup',{p_owner:id,p_input:action})
  expect(result.headers.get('Cache-Control')).toContain('no-store')
  const data=await result.json()
  expect(data.board).toMatchObject({school:response.school,role:'guardian'})

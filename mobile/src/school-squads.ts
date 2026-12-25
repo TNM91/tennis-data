@@ -2,6 +2,8 @@ import type {SchoolBoard} from '../../lib/school-dashboard'
 import {scoreLine,squads} from '../../lib/school-match'
 import {coverOptions,eligible,groups,type Group,type Roster,type SquadAction} from '../../lib/school-squads'
 import {html} from './html'
+import {bindNumbers} from './school-courts'
+import {jerseyLabel} from '../../lib/school-courts'
 
 const keys=Object.keys(groups) as Group[]
 const code=(handle:string)=>handle.slice(0,8).toUpperCase()
@@ -17,7 +19,7 @@ export function squadHtml(b:SchoolBoard){
    <div class="squad-filters" role="group" aria-label="Filter by squad">${counts}</div>
    <p class="squad-note">Players start in Both. On hold keeps a player out of new lineups. Existing courts stay assigned.</p>
    <form class="squad-manager">
-    <input type="search" maxlength="8" autocomplete="off" spellcheck="false" aria-label="Search roster by code or hint" placeholder="Find by code or hint">
+    <input type="search" maxlength="8" autocomplete="off" spellcheck="false" aria-label="Search roster by jersey, code or hint" placeholder="Find by #, code or hint">
     <div class="squad-tools"><button type="button" class="secondary" data-select-page>Select page</button>
      <button type="button" class="secondary" data-clear-picks>Clear picks</button></div>
     <div data-group-action hidden>
@@ -32,7 +34,8 @@ export function squadHtml(b:SchoolBoard){
      <button type="button" class="secondary" data-next>Next</button></div>
    </form>`}`
 }
-export function bindSquads(host:HTMLElement,roster:Roster,save:(action:SquadAction)=>void){
+export type SquadView={query:string;filter?:Group;selected:string[];eligibility:Group;handle:string}
+export function bindSquads(host:HTMLElement,roster:Roster,save:(action:SquadAction,view?:SquadView)=>void,view?:SquadView){
  const form=host.querySelector<HTMLFormElement>('.squad-manager')
  if(!form)return
  const query=form.querySelector('input')!,box=form.querySelector<HTMLElement>('.squad-rows')!
@@ -40,13 +43,20 @@ export function bindSquads(host:HTMLElement,roster:Roster,save:(action:SquadActi
  const review=action.querySelector('details')!,jump=form.querySelector<HTMLButtonElement>('[data-jump-picks]')!
  const button=(name:string)=>form.querySelector<HTMLButtonElement>(name)!
  const previous=button('[data-prev]'),next=button('[data-next]'),clear=button('[data-clear-picks]'),page=button('[data-select-page]')
- const selected=new Set<string>(),size=10
- let start=0,filter:Group|undefined,visible:Roster['members']=[]
+ const selected=new Set(view?.selected.filter(id=>roster.members.some(m=>m.handle===id))),size=10
+ let start=0,filter=view?.filter,visible:Roster['members']=[]
  const all=host.querySelectorAll<HTMLButtonElement>('[data-group]')
+ const group=form.querySelector('select')!
+ if(view){
+  group.value=view.eligibility
+  query.value=view.query
+  all.forEach(tab=>tab.setAttribute('aria-pressed',String(filter===tab.dataset.group)))
+ }
  const update=()=>{
   const q=query.value.trim().toUpperCase()
   const matches=roster.members.filter(m=>(!filter||m.eligibility===filter)&&
-   (code(m.handle).includes(q)||m.hint.toUpperCase().startsWith(q)))
+   (jerseyLabel(roster,m.handle).includes(q)||m.hint.toUpperCase().startsWith(q)))
+  if(view)start=Math.max(0,Math.floor(matches.findIndex(m=>m.handle===view!.handle)/size))*size
   visible=matches.slice(start,start+size)
   previous.disabled=start===0
   next.disabled=matches.length<=start+size
@@ -67,9 +77,15 @@ export function bindSquads(host:HTMLElement,roster:Roster,save:(action:SquadActi
   page.disabled=!rest||rest+selected.size>32
   const range=matches.length?(start+1)+'–'+(start+visible.length)+' of '+matches.length:'No matches'
   form.querySelector('[role=status]')!.textContent=range+' · '+selected.size+' of 32 selected'
-  box.innerHTML=visible.map(m=>`<label>
+  box.innerHTML=visible.map(m=>`<div class="squad-member">
+   <button type="button" class="secondary" data-number-for="${m.handle}" aria-expanded="false"
+    aria-label="${m.jersey==null?'Add jersey number':'Edit jersey '+m.jersey} for ${code(m.handle)}">${m.jersey==null?'# +':'#'+m.jersey}</button><label>
     <input type="checkbox" value="${m.handle}" ${selected.has(m.handle)?'checked':selected.size>=32?'disabled':''}>
-    <span>${html(m.hint)} · ${code(m.handle)}</span><b>${groups[m.eligibility]}</b></label>`).join('')
+    <span>${html(m.hint)} · ${code(m.handle)}</span><b>${groups[m.eligibility]}</b></label></div>`).join('')
+  bindNumbers(box,roster,(handle,jersey)=>save({intent:'setJersey',handle,jersey,revision:roster.revision},{
+   handle,filter,selected:[...selected],eligibility:group.value as Group,
+   query:query.value.trim().startsWith('#')?(jersey==null?code(handle):'#'+jersey):query.value
+  }))
   box.querySelectorAll('input').forEach(item=>item.onchange=()=>{
    if(item.checked)selected.add(item.value)
    else selected.delete(item.value)
@@ -96,11 +112,17 @@ export function bindSquads(host:HTMLElement,roster:Roster,save:(action:SquadActi
  }
  form.onsubmit=e=>{
   e.preventDefault()
-  const eligibility=form.querySelector('select')!.value as Group
+  const eligibility=group.value as Group
   if(selected.size&&confirm(`Set ${selected.size} selected ${selected.size===1?'player':'players'} to ${groups[eligibility]} for the season? Saved courts stay assigned.`))
    save({intent:'setSquad',handles:[...selected],revision:roster.revision,eligibility})
  }
  update()
+ if(view){
+  const target=box.querySelector<HTMLButtonElement>(`[data-number-for="${view.handle}"]`)??query
+  view=undefined
+  target.focus({preventScroll:true})
+  target.scrollIntoView({block:'center'})
+ }
 }
 
 export function readinessHtml(b:SchoolBoard){
@@ -120,10 +142,10 @@ export function readinessHtml(b:SchoolBoard){
    const reason=!id?'Check match access':!allowed?'Check squad eligibility':'Recheck availability'
    const choices=pool?coverOptions(d,pool,r,l,seat):[]
    return [`<details class="week-player">
-    <summary>${squads[l.squad]} · Court ${l.court} · ${id?code(id):seat==='player'?'Player':'Partner'}<span>${reason}</span></summary>
+    <summary>${squads[l.squad]} · Court ${l.court} · ${id?jerseyLabel(r,id):seat==='player'?'Player':'Partner'}<span>${reason}</span></summary>
     <div>${r.locked?'<p>Unlock to review replacements.</p>':choices.length?
      `<small>Suggested substitutes</small>${choices.map(v=>`<button type="button" class="secondary week-action" data-cover="${v.handle}" data-court-line="${l.id}" data-seat="${seat}">
-      <span>${code(v.handle)}<span>${v.pair?v.pair.won+'W · '+v.pair.lost+'L with partner':v.won+v.lost?
+      <span>${jerseyLabel(r,v.handle)}<span>${v.pair?v.pair.won+'W · '+v.pair.lost+'L with partner':v.won+v.lost?
         v.won+'W · '+v.lost+'L in '+(l.doubles?'doubles':'singles'):'Season debut'}</span></span><b aria-hidden="true">›</b></button>`).join('')}`:
        '<p>No suggested substitute. Check the saved court.</p>'}
      <button class="secondary" data-jump="${l.id}">View court ${l.court}</button></div>
@@ -132,7 +154,7 @@ export function readinessHtml(b:SchoolBoard){
  })
  return `<section class="squad-ready">
    <small>${r.locked?'Lineup locked':'Lineup review'} · ${active.length} ${active.length===1?'court':'courts'}</small>
-   <h2>${checks.length?checks.length+(checks.length===1?' spot to check':' spots to check'):r.locked?'Assignments locked':pool?'All players confirmed':'Court assignments'}</h2>
+   <h2>${checks.length?checks.length+(checks.length===1?' spot to check':' spots to check'):r.locked?'Assignments locked':pool?'All players available':'Court assignments'}</h2>
    ${checks.length&&pool?'<p>Only shared “Going” replies confirm availability. Check with the team before swapping.</p>':''}
    ${checks.join('')}
    ${r.locked?'<p>Scoring stays open at match time. Unlock to change assignments.</p>':''}
@@ -147,14 +169,15 @@ export function bindReadiness(host:HTMLElement,b:SchoolBoard,save:(action:SquadA
  const common={revision:d.revision,post:d.post}
  const lock=host.querySelector<HTMLButtonElement>('[data-lineup-lock]')
  if(lock)lock.onclick=()=>{
-  if(confirm(r.locked?'Allow changes to court assignments again?':'Lock all court assignments for this match? Scoring stays available.'))
+  if(confirm(r.locked?'Allow changes to assignments? Family confirmations pause until you lock the lineup again.':
+    d.started?'Lock court assignments? Scoring stays available.':'Lock assignments and show each linked family its own update in Schools?'))
    save({...common,intent:'lockLineup',enabled:!r.locked})
  }
  host.querySelectorAll<HTMLButtonElement>('[data-cover]').forEach(btn=>btn.onclick=()=>{
   const line=d.lines.find(l=>l.id===btn.dataset.courtLine)!
   const seat=btn.dataset.seat as 'player'|'partner',handle=btn.dataset.cover!
   const current=line[seat]
-  if(confirm(`Put ${code(handle)} in ${current?'for '+code(current):'the open spot'} on ${squads[line.squad]} court ${line.court}? Both families will see the change.`))
+  if(confirm(`Put ${jerseyLabel(r,handle)} in ${current?'for '+jerseyLabel(r,current):'the open spot'} on ${squads[line.squad]} court ${line.court}? Lock the lineup to alert families in Schools.`))
    save({...common,intent:'substitute',handle,seat,line:line.id})
  })
 }

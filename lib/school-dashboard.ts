@@ -1,3 +1,4 @@
+import {courtView,type CourtUpdates} from './school-courts'
 import {squadAction,rosterIntent,rosterView,type SquadAction,type Roster} from './school-squads'
 import {planAction,planningView,plannerIntent,type PlanAction,type Planning} from './school-lineup'
 import {weekView,type SchoolWeek} from './school-week'
@@ -31,7 +32,7 @@ export type SchoolPost={
  answer:Answer|null;by:'athlete'|'guardian'|null;revision:number;seen:boolean
  totals:Record<Answer|'seen',number>|null
 }
-export type SchoolBoard={
+export type SchoolBoard=CourtUpdates&{
  roster:Roster|null
  planning:Planning|null
  week:SchoolWeek|null
@@ -93,8 +94,9 @@ export function schoolBoard(data:unknown,scope:string,intent:SchoolAction['inten
  const coaching=coachingView(b.coaching,role),matches=matchView(b.matches,role)
  if(intent==='week'&&!staff)throw Error('Staff access required')
  const report=intent==='season'||intent==='week'?seasonView(b.report!,staff,matches,coaching):null
+ const roster=plannerIntent(intent)?rosterView(b.roster,staff,matches,rosterIntent(intent)):null
  return {school,scope,role,expires,schedule,announce,permission,athleteReplies,students,guardians,posts,
-  roster:plannerIntent(intent)?rosterView(b.roster,staff,matches,rosterIntent(intent)):null,
+  roster,...courtView(b,staff,matches,roster,posts),
   planning:plannerIntent(intent)?planningView(b.planning,role,matches):null,
   coaching,matches,report,week:intent==='week'?weekView(b.week!,report!,matches.enabled,coaching.enabled):null}
 }

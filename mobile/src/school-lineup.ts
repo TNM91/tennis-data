@@ -3,9 +3,9 @@ import {squads,type Meet,type Line} from '../../lib/school-match'
 import {appearances,openings,pairKey,priorities,suggest,type PlanAction,type Priority,type Slot} from '../../lib/school-lineup'
 import type {SchoolBoard} from '../../lib/school-dashboard'
 import {html} from './html'
-import {squadOpenings} from '../../lib/school-squads'
+import {squadOpenings,type Roster} from '../../lib/school-squads'
+import {jerseyLabel} from '../../lib/school-courts'
 
-const code=(handle:string)=>handle.slice(0,8).toUpperCase()
 const plural=(n:number,word:string)=>n+' '+word+(n===1?'':'s')
 const choices=(options:Record<string,string>,selected:string)=>Object.entries(options)
  .map(([key,value])=>`<option value="${html(key)}"${key===selected?' selected':''}>${html(value)}</option>`).join('')
@@ -48,13 +48,13 @@ export function plannerHtml(b:SchoolBoard){
 }
 
 type Available=ReturnType<typeof openings>
-function courtCards(d:Meet,free:Available,slots:Slot[]){
+function courtCards(d:Meet,free:Available,slots:Slot[],roster:Roster|null){
  const members=new Map(d.members.map(m=>[m.handle,m.hint]))
  const player=(id:string,side:'player'|'partner',i:number)=>{
   const p=free.players.find(v=>v.handle===id)!
   const recent=p.form?`<span class="form-marks" aria-label="Latest results first">${[...p.form].map(v=>`<b class="mark-${v}">${v}</b>`).join('')}</span>`:''
   return `<button type="button" class="secondary" data-slot="${i}" data-side-pick="${side}" aria-expanded="false">
-   <span class="pick-title"><span>${html(members.get(id)!)} · ${code(id)}</span><span>Change</span></span>
+   <span class="pick-title"><span>${html(members.get(id)!)} · ${jerseyLabel(roster,id)}</span><span>Change</span></span>
    <span class="pick-detail"><span>${p.form?plural(appearances(p),'court'):'Season debut'}</span>${recent}</span></button>`
  }
  return slots.map(({player:a,partner:b,court},i)=>{
@@ -133,7 +133,7 @@ export function bindPlanner(host:HTMLElement,b:SchoolBoard,save:(action:PlanActi
    jump(setup.querySelector('select')!)
   }
   function render(){
-   lines.innerHTML=courtCards(d!,free,slots)
+   lines.innerHTML=courtCards(d!,free,slots,b.roster)
    lines.querySelectorAll<HTMLSelectElement>('[data-court-index]').forEach(select=>{
     select.onchange=()=>{
      const index=Number(select.dataset.courtIndex),court=Number(select.value)
@@ -163,11 +163,11 @@ export function bindPlanner(host:HTMLElement,b:SchoolBoard,save:(action:PlanActi
      const choicesFor=free.players.filter(p=>p.handle!==previous).map(({handle})=>{
       const hint=d!.members.find(m=>m.handle===handle)!.hint
       const owner=slots.find(s=>s.player===handle||s.partner===handle)
-      return {handle,hint,label:code(handle)+' · '+hint+(owner?' · Swap C'+owner.court:' · Available')}
+      return {handle,hint,label:jerseyLabel(b.roster,handle)+' · '+hint+(owner?' · Swap C'+owner.court:' · Available')}
      })
      const update=()=>{
       const query=filter?.value.trim().toUpperCase()??''
-      const found=choicesFor.filter(p=>code(p.handle).includes(query)||p.hint.toUpperCase().startsWith(query))
+      const found=choicesFor.filter(p=>jerseyLabel(b.roster,p.handle).includes(query)||p.hint.toUpperCase().startsWith(query))
       select.replaceChildren(new Option('Choose player',''),...found.map(row=>new Option(row.label,row.handle)))
       select.disabled=!found.length
       box.querySelector('span')!.textContent=found.length?'':'No other players found.'

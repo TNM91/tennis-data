@@ -61,6 +61,26 @@ let lineupAllowed=false
 if(testLineup){lines=[];allowed=true}
 const roster:Roster={revision:0,locked:false,members:members.map(m=>({...m,eligibility:'both'}))}
 const trySquads=new URL(location.href).searchParams.has('school-squads')
+const noticeCase=new URL(location.href).searchParams.get('court-notice')
+const ticket='10d102f8-0123-4123-9123-123456789012'
+let reviewed=false
+if(noticeCase){
+ roster.locked=true
+ roster.members[0].jersey=17
+ roster.members[4].jersey=41
+ if(noticeCase!=='removed')lines=[{id:crypto.randomUUID(),squad:'varsity',court:3,mode:'one',doubles:true,
+  player:members[0].handle,partner:members[4].handle,games:''}]
+}
+export function courtFixture(role:'athlete'|'staff'|'guardian',event:SquadAction,detail:boolean){
+ if(!noticeCase)return {}
+ if(role==='staff')return detail&&roster.locked?{courtReceipts:lines.flatMap(l=>[
+  {seat:'player',line:l.id,confirmed:false},{seat:'partner',line:l.id,confirmed:true}])}:{}
+ if(event.intent==='confirmCourt'){
+  if(role!=='guardian'||event.post!==post||event.ticket!==ticket)throw Error('No receipt')
+  reviewed=true
+ }
+ return {myJersey:17,courtNotices:[{post,ticket,state:noticeCase,confirmed:reviewed}]}
+}
 if(trySquads){
  lines=[{id:crypto.randomUUID(),squad:'varsity',court:3,mode:'one',doubles:true,player:members[0].handle,partner:members[4].handle,games:''}]
  roster.members[1].eligibility='hold'
@@ -68,6 +88,12 @@ if(trySquads){
 }
 export function squadFixture(staff:boolean,event:SquadAction,detail:boolean){
  if(!staff||!testLineup)return null
+ if(event.intent==='setJersey'){
+  if(event.revision!==roster.revision)throw Error('Roster changed')
+  roster.members.find(m=>m.handle===event.handle)!.jersey=event.jersey
+  roster.revision++
+  return {...roster,locked:false}
+ }
  if(event.intent==='setSquad'){
   if(roster.revision!==event.revision)throw Error('Stale roster')
   for(const player of roster.members)if(event.handles.includes(player.handle))player.eligibility=event.eligibility

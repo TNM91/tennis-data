@@ -4,7 +4,8 @@ import {nativeActionIcon} from './native-action-icons'
 import {practiceHtml,practicePermission,bindPractice} from './school-practice'
 import {matchHtml,matchPermission,recentMatches,bindMatch} from './school-match'
 import {bindPlanner} from './school-lineup'
-import {bindReadiness,bindSquads,manageSquads,squadHtml} from './school-squads'
+import {courtAlerts} from './school-courts'
+import {bindReadiness,bindSquads,manageSquads,squadHtml,type SquadView} from './school-squads'
 import {seasonHtml,seasonLink,bindSeason} from './school-season'
 import {weeklyHtml,bindWeek} from './school-week'
 import type {SessionPlan} from '../../lib/school-practice'
@@ -85,6 +86,7 @@ export function openSchoolDashboard(
  let page:Page='schedule',serial=0,active=true,expiry:ReturnType<typeof setTimeout>|undefined
  let selected:string|undefined
  let squadsOpen=false
+ let squadView:SquadView|undefined
  let match:string|undefined,followUntil=0,timer:ReturnType<typeof setTimeout>|undefined
  let season:'season'|'week'|undefined,preview:SessionPlan['focus']|undefined,rollHandle:string|undefined
  const goBack=()=>{
@@ -128,9 +130,10 @@ export function openSchoolDashboard(
     ${message?`<p class="school-confirmed" role="status">${html(message)}</p>`:''}
     ${squadHtml(b)}${button('Refresh roster','data-school-refresh')}</div>`
    bind()
-   bindSquads(dialog,b.roster,action=>void load(action))
    dialog.scrollTop=0
    dialog.querySelector('h1')!.focus({preventScroll:true})
+   bindSquads(dialog,b.roster,(change,view)=>{squadView=view;void load(change)},action.intent==='setJersey'?squadView:undefined)
+   squadView=undefined
    return
   }
   if(season&&!selected&&!match){
@@ -162,8 +165,11 @@ export function openSchoolDashboard(
     (action.line??d.lines.find(l=>l.court===action.court&&!l.games)?.id):undefined
    dialog.innerHTML=`<div class="family-home school-board">${controls}
     ${message?`<p class="school-confirmed" role="status">${html(message)}</p>`:''}
-    ${matchHtml(b,!!followUntil)}${button('Refresh scores','data-school-refresh')}</div>`
+    ${matchHtml(b,!!followUntil)}${button(d.started?'Refresh scores':'Refresh lineup','data-school-refresh')}</div>`
    bind()
+   const confirmCourt=dialog.querySelector<HTMLButtonElement>('[data-confirm-court]')
+   const notice=b.courtNotices.find(n=>n.post===d.post)
+   if(confirmCourt&&notice&&role==='guardian')confirmCourt.onclick=()=>void load({intent:'confirmCourt',ticket:notice.ticket,post:d.post})
    bindMatch(dialog,d,b.roster,action=>void load(action))
    bindReadiness(dialog,b,action=>void load(action))
    bindPlanner(dialog,b,action=>void load(action))
@@ -212,7 +218,7 @@ export function openSchoolDashboard(
   }
   const schedule=b.posts.filter(p=>p.starts),news=b.posts.filter(p=>!p.starts)
   const next=schedule.find(p=>!p.cancelled)
-  const unread=b.role==='guardian'?news.filter(p=>!p.seen).length:0
+  const unread=(b.role==='guardian'?news.filter(p=>!p.seen).length:0)+b.courtNotices.filter(n=>!n.confirmed).length
   const newLabel=unread?`<span class="school-count">${unread}</span>`:''
   const roleLabel={staff:'School staff',guardian:'Guardian',athlete:'Athlete'}[b.role]
   const empty=page==='schedule'?'No upcoming events':'No team updates'
@@ -228,6 +234,7 @@ export function openSchoolDashboard(
    </header>
    <nav aria-label="School dashboard">${(Object.keys(labels) as Page[]).map(k=>button(labels[k]+(k==='updates'?newLabel:''),`data-page="${k}" aria-pressed="${page===k}"`)).join('')}</nav>
    ${message?`<p class="school-confirmed" role="status">${html(message)}</p>`:''}
+   ${page==='access'?'':courtAlerts(b)}
    ${page==='schedule'?seasonLink(b):''}
    ${page==='schedule'&&b.role==='staff'&&b.matches.enabled?manageSquads:''}
    ${content}
@@ -320,6 +327,7 @@ export function openSchoolDashboard(
    const success={reply:'Family reply saved.',ack:'Update acknowledged.',publish:'Shared with linked families.',permission:'Permission updated.',withdraw:'Team updated.',overview:'',
     lineupConsent:'Reply sharing updated.',saveLineup:'Lineup saved. Families can view their own courts.',
     squadRoster:'',setSquad:'Season roster updated.',substitute:'Substitution saved.',
+    setJersey:'Jersey number updated.',confirmCourt:'Review saved for your family.',
     lockLineup:board.roster?.locked?'Lineup locked.':'Lineup unlocked.',
     week:'',season:'',practice:'',sharing:'Practice sharing updated.',plan:'Team plan saved.',record:'Player update saved.',
     match:'',matchConsent:'Match sharing updated.',lineup:'Lineup saved.',game:'Score updated.',removeLine:'Court removed.',
@@ -332,6 +340,8 @@ export function openSchoolDashboard(
    followUntil=0
    clearTimeout(timer)
    const detail=error instanceof Error&&error.message==='school_conflict'?
+    action.intent==='setJersey'?'The roster changed or that number is taken. Refresh and choose an available number.':
+    action.intent==='confirmCourt'?'The assignment changed. Refresh to review your latest court.':
     squadsOpen?'The roster changed. Refresh before selecting players again.':
     match?'The lineup, eligibility, reply or score changed. Refresh to check the current match.':'Someone already changed this entry. Refresh to see the latest version.':
     'Refresh to check your access and the latest changes. If the link has ended, contact your school.'

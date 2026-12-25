@@ -1,16 +1,19 @@
 import {uuid} from './school-practice'
+import {jerseyNumber} from './school-courts'
 import type {Line,Matches,Meet} from './school-match'
 import {appearances,openings,pairKey,type Pool} from './school-lineup'
 
 export const groups={varsity:'Varsity',jv:'JV',both:'Both',hold:'On hold'}
 export type Group=keyof typeof groups
-export type Roster={revision:number;locked:boolean;members:{handle:string;hint:string;eligibility:Group}[]}
+export type Roster={revision:number;locked:boolean;members:{handle:string;hint:string;eligibility:Group;jersey?:number|null}[]}
 export type SquadAction=
  | {intent:'squadRoster'}
+ | {intent:'setJersey';revision:number;handle:string;jersey:number|null}
+ | {intent:'confirmCourt';post:string;ticket:string}
  | {intent:'setSquad';revision:number;eligibility:Group;handles:string[]}
  | {intent:'lockLineup';revision:number;post:string;enabled:boolean}
  | {intent:'substitute';revision:number;post:string;line:string;seat:'player'|'partner';handle:string}
-export const rosterIntent=(op:string)=>op==='squadRoster'||op==='setSquad'
+export const rosterIntent=(op:string)=>op==='squadRoster'||op==='setSquad'||op==='setJersey'
 const group=(g:unknown):g is Group=>typeof g==='string'&&Object.hasOwn(groups,g)
 const version=(n:unknown):n is number=>typeof n==='number'&&Number.isInteger(n)&&n>=0&&n<2147483647
 
@@ -18,7 +21,10 @@ export function squadAction(input:Record<string,unknown>):SquadAction|null{
  const {intent,post,enabled,revision,eligibility,handles,line,seat,handle}=input
  const n=Object.keys(input).length
  if(intent==='squadRoster'&&n===3)return {intent}
+ if(intent==='confirmCourt'&&n===5&&uuid(post)&&uuid(input.ticket))return {intent,post,ticket:input.ticket}
  if(!version(revision))return null
+ if(intent==='setJersey'&&n===6&&uuid(handle)&&(input.jersey===null||jerseyNumber(input.jersey)))
+  return {intent,handle,revision,jersey:input.jersey}
  if(intent==='setSquad'&&n===6&&group(eligibility)&&Array.isArray(handles)&&handles.length>0&&handles.length<=32&&
    handles.every(uuid)&&new Set(handles).size===handles.length)return {intent,revision,eligibility,handles}
  if(!uuid(post))return null
@@ -34,11 +40,16 @@ export function rosterView(r:Roster|null,staff:boolean,m:Matches,standalone:bool
    (standalone?!!d||r.locked:!d?.editable||d.closed||r.members.length!==d.members.length))throw Error('Roster unavailable')
  const allowed=new Map(d?.members.map(p=>[p.handle,p.hint]))
  const seen=new Set<string>()
- const members=r.members.map(({handle,hint,eligibility})=>{
+ const numbers=new Set<number>()
+ const members=r.members.map(({handle,hint,eligibility,jersey})=>{
   if(!uuid(handle)||seen.has(handle)||typeof hint!=='string'||!/^.{0,2}•••$/u.test(hint)||!group(eligibility)||
     (d&&allowed.get(handle)!==hint))throw Error('Invalid squad member')
   seen.add(handle)
-  return {handle,hint,eligibility}
+  if(jersey!=null){
+   if(!jerseyNumber(jersey)||numbers.has(jersey))throw Error('Invalid jersey')
+   numbers.add(jersey)
+  }
+  return {handle,hint,eligibility,jersey}
  })
  return {revision:r.revision,locked:r.locked,members}
 }
