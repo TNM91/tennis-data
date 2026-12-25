@@ -44,20 +44,28 @@ test('a 1.1 build checks its own release line and uses 1.0 build 272 only to ide
  assert.equal(build.installable,true)
 })
 
-test('the safety dependency blocks packaging when the family service is absent',()=>{
+test('full builds require installed family, match rating and private progress services that reject signed-out access',()=>{
  const script=new URL('check-first-party-api.mjs',import.meta.url)
- for(const status of [401,404]){
+ for(const [path,method,status,ok] of [
+   ['/api/mobile/family','GET',401,false],
+   ['/api/mobile/family','GET',404,false],
+   ['/api/mobile/first-party/tiq-performance','GET',404,false],
+   ['/api/mobile/first-party/tiq-progress','GET',404,false],
+   ['/api/mobile/first-party/tiq-progress','POST',405,false],
+   ['/api/mobile/first-party/tiq-progress','GET',401,true],
+ ]){
   const mock=`
-   globalThis.fetch=async url=>{
-    if(url.pathname==='/api/mobile/family')return Response.json({ok:false},{status:${status}})
+   globalThis.fetch=async (url,init)=>{
+    if(url.pathname==='${path}'&&init.method==='${method}')return Response.json({ok:${ok}},{status:${status}})
     const ok=url.pathname.endsWith('/competitions')
     return Response.json({ok,scope:'first-party',releaseScope:'first-party'},{status:ok?200:401})
    }
    await import(${JSON.stringify(script.href)})
   `
   const r=spawnSync(process.execPath,['--input-type=module','-e',mock],{encoding:'utf8'})
-  assert.equal(r.status,status===401?0:1,r.stderr)
-  if(status===404)assert.match(r.stderr,/family returned HTTP 404/)
+  const valid=status===401&&!ok
+  assert.equal(r.status,valid?0:1,method+' '+path+' '+r.stderr)
+  if(!valid)assert.ok(r.stderr.includes(path.split('/').at(-1)+' returned '+(status===401?'an unexpected signed-out response':'HTTP '+status)),r.stderr)
  }
 })
 

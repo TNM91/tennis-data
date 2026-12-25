@@ -20,13 +20,18 @@ const checks = [
   // Every new sign-in checks permissions before entering the app. A missing
   // family route would leave members on the connection error screen.
   ['../family', 'GET', 401],
+  ['tiq-performance', 'GET', 401],
+  ['tiq-progress', 'GET', 401],
+  ['tiq-progress', 'POST', 401],
 ]
 const failures = (await Promise.all(checks.map(async ([path, method, status]) => {
   try {
     const response = await probe(path, method)
     if (response.status !== status) return `${path} returned HTTP ${response.status}`
     const data = await response.json()
-    if (path === '../family' && data?.ok !== false) return 'Unexpected signed-out family access response'
+    if (['../family','tiq-performance','tiq-progress'].includes(path) && data?.ok !== false) {
+      return `${method} ${path} returned an unexpected signed-out response`
+    }
     if (/^(tournaments|leagues)\//.test(path) && data.scope !== 'first-party') return `${path} is missing its release scope`
     if (status === 200 && (data.ok !== true || data.releaseScope !== 'first-party') ||
         status === 401 && data.ok === true) return `${path} returned an unexpected response`
