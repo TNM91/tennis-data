@@ -23,15 +23,27 @@ The authenticated GET endpoint accepts no player identifiers. The service-only d
 Each format opens at 5.50 internally. A player with no match has no displayed rating. The win expectation uses the mean of each side and a base-10 logistic curve with divisor 3. Each player's change is actual outcome minus expected outcome, multiplied by these factors.
 
 1. Singles 0.64 or doubles 0.48.
-2. 0.8 plus the absolute game margin as a fraction of games played, capped at 0.4 extra. Match tiebreak points do not inflate games.
+2. 0.8 plus the winner’s positive net game margin divided by total games, capped at 0.4 extra. A win with equal or fewer games earns the base factor. Match tiebreak points do not inflate games.
 3. Half weight per 180 days of age.
 4. Inverse square root of one plus the mean number of previous opposing-player encounters.
 
 Scores stay between 1 and 10. Overall is the format average weighted by match count. Each displayed change describes a single step in today's replay, so the overall number can move after corrections and as matches age.
 
-Confidence is a coverage label. Developing requires three matches across two days, two opponents and at least one match within 90 days. Established requires eight, four days, four opponents, three recent matches and two doubles partners for doubles. High confidence requires 16, eight days, eight opponents, six recent matches and three doubles partners for doubles.
+The match history label describes coverage. The preview displays Provisional as Limited and High confidence as Extensive. Developing requires three matches across two days, two opponents and at least one match within 90 days. Established requires eight, four days, four opponents, three recent matches and two doubles partners for doubles. Extensive requires 16, eight days, eight opponents, six recent matches and three doubles partners for doubles.
 
-These thresholds and weights are provisional. Synthetic tests verify behavior, not predictive accuracy. The evaluator returns a separate offline Brier score for steps where both sides already have history. It is never sent to the client. Before a public rating rollout, measure date-separated holdout performance by format and sample size against even odds and a simple record baseline. Keep whole match days together, check doubles partner effects and test replay stability after corrections. Do not claim equivalence to an external rating.
+Displayed step changes use the difference between displayed ratings so the history adds up. Calculations retain full precision until display. A correction replaces the old result and the engine replays everything that followed. If two versions disagree on player assignments, all competing claims for the same seat are excluded in either input order.
+
+## Local season checks
+
+Run `node --import tsx scripts/verify-tiq-season.ts` with Node 22 for a reproducible synthetic test. Add `--example` for a fictional player’s week-by-week singles and doubles snapshots with a reversed week-eight score in each format. The exercise has no credentials or outside data sources.
+
+Three 24-week seasons use 24 fictional players each. Each player plays once per week per format. Partners rotate every two weeks. The first season keeps player skill stable, the second changes skill midway and the third gives every player the same chance of winning each game. Each season contributes 432 results. Eighteen opening matches per season have no prior evidence.
+
+`replaySeason` takes the complete eligible season sample within the 365-day window. For each date, it rebuilds ratings with decay measured on that date, using earlier dates only. It withholds every match that day until all predictions for that day are scored. Every participant must have prior play in the same format. A court counts once. The experience groups use the least experienced participant (1–4, 5–11 or 12+ prior matches). Doubles counts as returning only if both pairs previously played together.
+
+Compare mean squared probability error (Brier score, lower is better) against 0.25 for even odds and a simple record estimate. The latter uses each player's wins plus two divided by starts plus four, averages the partners' rates and compares the two sides' odds. No forecast or rating network goes to a client. The server request uses only the ordinary rating calculation.
+
+The synthetic check exercises mechanics. The weights remain provisional. For field validation, use only authorized, dated first-party snapshots with approval and correction timestamps and the actual comparison pools available at prediction time. A replay of today's corrected records cannot reconstruct what was known then. Measure performance across separate seasons, check reliability by cohort and avoid claims of equivalence to external ratings.
 
 ## Role-specific use
 

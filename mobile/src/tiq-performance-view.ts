@@ -56,17 +56,18 @@ function chart(r:FormatRating){
 const change=(v:number)=>(v>0?'+':'')+v.toFixed(2)
 function breakdown(p:Performance,f:Format){
  const r=p[f],last=r.history[0]
+ const coverage={Provisional:'Limited',Developing:'Developing',Established:'Established','High confidence':'Extensive'}[r.confidence]
  const next=!r.recent?'Play a recent match':r.opponents<2?'Face a different opponent':
   f==='doubles'&&r.partners<2?'Play with a second partner':'Play on different days against a mix of opponents'
  return `<div class="tiq-split">${(['singles','doubles'] as const).map(k=>`<button type="button" class="secondary" data-format-view="${k}" aria-pressed="${f===k}">
   ${k==='singles'?'Singles':'Doubles'}<strong>${p[k].value?.toFixed(2)??'—'}</strong></button>`).join('')}</div>
-  <div aria-live="polite">${last?`<p><b>${r.confidence}</b> · ${r.count} played · ${r.recent} in 90 days</p>
+  <div aria-live="polite">${last?`<p><b>${coverage} match history</b><br>${r.count} ${r.count===1?'match':'matches'} · ${r.recent} in the last 90 days</p>
   ${chart(r)}
   <h3>${last.won?'Win':'Loss'} · ${change(last.change)}</h3>
   <p>${formatCalendarDay(last.day)} · Court ${last.court}. ${last.opposition==='similar'?'Both sides were rated similarly.':last.opposition==='stronger'?'You faced a higher-rated side.':'You faced a lower-rated side.'} ${last.close?'A tight game margin softened the change.':''} ${last.repeat?'Repeat opponents carry less weight.':''}</p>
   <details><summary>How your score moved</summary>
   ${r.history.map(h=>`<div class="tiq-line"><span>${formatCalendarDay(h.day)} · ${h.won?'Win':'Loss'}</span><b>${change(h.change)} → ${h.after.toFixed(2)}</b></div>`).join('')}</details>
-  <p>${r.opponents} distinct opponents${f==='doubles'?' · '+r.partners+' partners':''}. ${r.confidence!=='High confidence'&&!p.limited?next+' to build confidence.':''}</p>`:
+  <p>${r.opponents} ${r.opponents===1?'opponent':'different opponents'}${f==='doubles'?' · '+r.partners+(r.partners===1?' partner':' partners'):''}. ${r.confidence!=='High confidence'&&!p.limited?next+' to broaden your match history.':''}</p>`:
   `<h3>No rated ${f} yet</h3><p>Your first eligible league score appears after coordinator approval. Your own match log stays private.</p>`}</div>`
 }
 type Survey=ReturnType<typeof starterResult>
@@ -90,7 +91,7 @@ export function openPerformance(client:SupabaseClient,owner:string,current:()=>b
    <div data-report aria-busy="true"><p role="status">Checking approved results…</p></div>
    <details><summary>What counts?</summary><p>Completed singles and doubles in eligible public TenAceIQ leagues over the last year. Everyone on court must have an adult account. Team courts need linked players at approval. Walkovers, retirements and private logs stay out.</p>
    <p>Each format starts at 5.50. Opponent strength, games won, recency and repeat matchups affect each step. Doubles uses both partners’ ratings. Overall weights each format by matches played. Results can change as matches age or are corrected.</p>
-   <p>Confidence describes how much recent, varied play you have. This estimate is experimental and never sets official standings.</p></details></section>
+   <p>Your history reflects how often, how recently and with whom you’ve played. Even an extensive history can’t predict your next match. This estimate is experimental and never sets official standings.</p></details></section>
    ${focus?`<section class="tiq-panel"><small>Next practice</small><h3>${html(pattern?.title??focus.skill)}</h3>
    <p>${html('target' in focus?focus.target:focus.prompt)}</p><div data-practice></div><button type="button" data-next-drill>Open ${html(focus.drill.title)}</button></section>`:''}
    <section class="tiq-panel"><small>Self-assessment</small>${survey?`<h3>${survey.score} / 10</h3>

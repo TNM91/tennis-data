@@ -1,9 +1,8 @@
-import {describe,expect,it} from 'vitest'
-import {evaluatePerformance,type CourtEvidence} from '../tiq-performance'
+import {describe,expect,it,vi} from 'vitest'
+import {evaluatePerformance,replaySeason,type CourtEvidence} from '../tiq-performance'
 import {checkSkill,formWeight,placementAdvice,schoolDevelopment,seedAdvice} from '../../mobile/src/tiq-decisions'
 import type {OfficeDetail} from '../native-league-office-contract'
 import {readReview,reviewPattern,type ReviewCard} from '../../mobile/src/tiq-match-review'
-import {vi} from 'vitest'
 
 const id=(n:number)=>'11111111-1111-4111-8111-'+String(n).padStart(12,'0')
 const day='2026-12-24',owner=id(1)
@@ -51,6 +50,60 @@ describe('Context-specific decisions',()=>{
  })
 })
 describe('TiQ 2.0',()=>{
+ it('replays the prediction as it stood on each match date, independent of later matches and the report date',()=>{
+  const rows=[row(1),row(2,{b:[id(2)]})]
+  const forecast=replaySeason(rows,day)
+  expect(forecast).toEqual(replaySeason(rows,rows[1].day))
+  expect(forecast).toEqual(replaySeason([...rows,row(25)],day))
+  expect(forecast).toEqual(replaySeason([...rows,...rows],day))
+  expect(forecast.singles).toMatchObject({forecasts:1,coldStarts:1,even:.25})
+  expect(forecast.singles.record).toBeCloseTo((1-9/13)**2)
+  expect(forecast.doubles.brier).toBeNull()
+  expect(JSON.stringify(forecast)).not.toContain(owner)
+ })
+ it('uses the same prior play for both matches of a doubleheader and skips first appearances',()=>{
+  const again=row(2,{b:[id(2)]}),reverse=row(3,{day:again.day,b:[id(2)],winner:'B',score:'3-6 4-6'})
+  const sample=replaySeason([row(1),again,reverse,row(4)],day).singles
+  expect(sample).toMatchObject({forecasts:2,coldStarts:2})
+  const first=replaySeason([row(1),again],day).singles.brier!
+  expect(sample.brier).toBeCloseTo((first+(1-Math.sqrt(first))**2)/2)
+ })
+ it('separates first-time doubles teams from returning pairs and never uses a singles history to fill in',()=>{
+  const a=[owner,id(2)],b=[id(3),id(4)]
+  const first=row(1,{format:'doubles',a,b}),repeat=row(2,{format:'doubles',a,b})
+  const rotate=row(3,{format:'doubles',a:[a[0],b[1]],b:[a[1],b[0]]})
+  const data=replaySeason([first,repeat,rotate,row(4,{b:[id(3)]})],day)
+  expect(data.doubles).toMatchObject({forecasts:2,returning:{forecasts:1},newPair:{forecasts:1}})
+  expect(data.singles.forecasts).toBe(0)
+ })
+ it('keeps every displayed change consistent with the two displayed ratings',()=>{
+  const history=read(...Array.from({length:23},(_,i)=>row(i+1))).singles.history
+  for(let i=1;i<history.length;i++)expect(history[i].after+history[i-1].change).toBeCloseTo(history[i-1].after,8)
+ })
+ it('never gives a margin bonus to the side that won fewer games',()=>{
+  const close=read(row(1,{score:'6-4 4-6 10-8'}))
+  const comeback=read(row(1,{score:'0-6 7-6 10-8'}))
+  expect(comeback.overall).toBe(close.overall)
+  expect(read(row(1,{score:'6-0 6-7 8-10',winner:'B'})).overall).toBe(read(row(1,{score:'4-6 6-4 8-10',winner:'B'})).overall)
+ })
+ it('holds the entire date out when forecasting a doubleheader',()=>{
+  const rematch=row(2,{day:row(1).day,b:[id(2)]})
+  expect(replaySeason([row(1),rematch],day).singles.forecasts).toBe(0)
+ })
+ it('does not depend on input order when two court revisions disagree about a player',()=>{
+  const original=row(1),revision=row(1,{a:[id(3)]}),other=row(1,{court:2,b:[id(4)]})
+  expect(read(original,revision,other)).toEqual(read(revision,original,other))
+  expect(read(original,revision,other).overall).toBeNull()
+ })
+ it('replays from scratch when a correction replaces a win or a court disappears',()=>{
+  const played=[row(1),row(2),row(3)]
+  const first=read(...played)
+  const corrected=read(row(1,{score:'3-6 4-6',winner:'B'}),...played.slice(1))
+  expect(corrected.singles.count).toBe(3)
+  expect(corrected.overall).toBeLessThan(first.overall!)
+  expect(read(...played)).toEqual(first)
+  expect(read(...played.slice(1)).singles.count).toBe(2)
+ })
  it('withholds results on invalid or conflicting courts',()=>{
   expect(read(row(1,{day:'2025-12-24'}),row(2,{winner:'B'}),row(3,{score:'W/O'}),row(4,{a:[id(5)]}),
    row(5,{day:'2026-12-25'}),row(6,{score:'4-2 RET'}),row(7),row(7,{b:[id(45)]}),row(8),row(8,{court:2})).overall).toBeNull()
@@ -75,8 +128,9 @@ describe('TiQ 2.0',()=>{
   expect(read(rivals,row(3)).overall).toBeGreaterThan(read(row(3)).overall!)
   const repeat=evaluatePerformance([row(1),row(2,{b:[id(2)]})],owner,day)
   expect(repeat.report.singles.history[0].repeat).toBe(true)
-  expect(repeat.validation.forecasts).toBe(1)
-  expect(repeat.validation.brier).toBeLessThan(.25)
+  const validation=replaySeason([row(1),row(2,{b:[id(2)]})],day).singles
+  expect(validation.forecasts).toBe(1)
+  expect(validation.brier).toBeLessThan(.25)
  })
  it('limits confidence for partial samples, repeated opponents and a single doubles partner',()=>{
   const rows=Array.from({length:18},(_,i)=>row(i+1))

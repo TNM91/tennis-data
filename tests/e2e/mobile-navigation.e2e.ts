@@ -1,4 +1,5 @@
 import '../fixtures/mobile-coach-unread-cases'
+import {evaluatePerformance} from '../../lib/tiq-performance'
 import {tiqAccountServer,tiqAnswers,tiqPlayer,type TiqFixtureRequest} from '../fixtures/tiq-account-server'
 import {registerLeagueScoreQueueCases} from '../fixtures/mobile-league-score-queue-cases'
 import {registerLeagueFollowupSearchCases} from '../fixtures/mobile-league-followup-search-cases'
@@ -436,8 +437,14 @@ for(const width of [320,390])test('TiQ 2.0 private preview at '+width+'px',async
  await page.addInitScript(()=>localStorage.setItem('starter-tiq:v2:11111111-1111-4111-8111-111111111111',JSON.stringify({
   current:{date:'2026-11-15',answers:{serve:2,return:2,rally:2,movement:2,net:0,points:2}},previous:null
  })))
- let valid=true
- await page.exposeFunction('performanceServer',()=>({ok:true,owner:valid?'11111111-1111-4111-8111-111111111111':'other',report:{
+ const owner='11111111-1111-4111-8111-111111111111'
+ const id=(n:number)=>'11111111-1111-4111-8111-'+String(n).padStart(12,'0')
+ const season=evaluatePerformance(Array.from({length:16},(_,i)=>({
+  day:'2026-12-'+String(i+1).padStart(2,'0'),fixture:id(i+20),court:1,format:'doubles' as const,
+  a:[owner,id(50+i%3)],b:[id(i),id(60+i)],score:'6-3 6-4',winner:'A' as const
+ })),owner,'2026-12-24').report
+ let valid=true,complete=false
+ await page.exposeFunction('performanceServer',()=>({ok:true,owner:valid?owner:'other',report:complete?season:{
   version:2,asOf:'2026-12-24',limited:false,overall:6.08,
   singles:{value:6.08,count:4,recent:4,confidence:'Developing',partners:0,opponents:3,history:[6.08,5.78,6.05,5.8].map((after,i)=>({
    after,day:'2026-12-'+(20-i),court:1,won:i!==1,change:[.30,-.27,.25,.30][i],repeat:false,close:false,opposition:'similar'
@@ -460,9 +467,13 @@ for(const width of [320,390])test('TiQ 2.0 private preview at '+width+'px',async
  await button.click()
  await expect(report).toContainText('Match estimate unavailable')
  await expect(report).not.toContainText('6.08')
- valid=true
+ valid=true;complete=true
  await report.getByText('Try again').click()
- await expect(report).toContainText('Developing')
+ await expect(report).toContainText('Extensive match history')
+ await expect(report).toContainText('32 different opponents · 3 partners')
+ await expect(report).not.toContainText('High confidence')
+ await report.getByText('What counts?',{exact:true}).click()
+ await expect(report.getByText(/Even an extensive history/)).toBeVisible()
  await report.locator('[data-next-drill]').click()
  await expect(page.getByRole('dialog',{name:'Level Up training'})).toBeVisible()
 })
