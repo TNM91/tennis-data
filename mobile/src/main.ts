@@ -48,6 +48,7 @@ import {mountSetupTrophyCase} from './setup-trophy-case'
 import {mountStarterTiq} from './starter-tiq-view'
 import {openTiqAccountHistory} from './tiq-account-view'
 import {openGrowthPlan} from './tiq-growth-view'
+import {pressurePrefix,type DevelopmentWeek} from './tiq-development'
 import {mountGrowthHome} from './tiq-growth-home'
 import {openCoachAssessments} from './coach-assessments-view'
 import {openPlayerProgress} from './player-progress-view'
@@ -1160,13 +1161,13 @@ async function lab(entry?:'coach'|'trophies'|PlayerLink|{scorecard:CalendarScore
       const starterTiq = document.createElement('div')
       shortcuts.before(starterTiq)
       const practiceFocus=document.createElement('div');starterTiq.after(practiceFocus)
-      const openPlan=(trigger:HTMLElement,planId?:string,practice?:TrainingSession|null):void=>{
+      const openPlan=(trigger:HTMLElement,planId?:string,practice?:TrainingSession|null,week?:DevelopmentWeek):void=>{
         if(!active()||document.querySelector('dialog[open]'))return
         coachWorkspace=openGrowthPlan(client,current.user.id,active,trigger,{
-          planId,practice,updated:(snapshot,pendingId,pendingUnavailable)=>practicePlan.update(snapshot,pendingId,pendingUnavailable),
+          planId,practice,week,updated:(snapshot,pendingId,pendingUnavailable)=>practicePlan.update(snapshot,pendingId,pendingUnavailable),
           restoreFocus:()=>{const target=trigger.isConnected?trigger:practiceFocus.querySelector<HTMLElement>('[data-plan-open]')??starterTiq.querySelector<HTMLElement>('[data-starter-plan]');target?.focus({preventScroll:true})},
           retake:()=>{if(active())starterTiq.querySelector<HTMLButtonElement>('[data-starter-edit]')?.click()},
-          drill:(cardId,plan)=>{if(active())training=openLevelUp(client,current.user.id,active,'catalog',{cardId,identitySlug:'',returnTo:{
+          drill:(cardId,plan)=>{if(active())training=openLevelUp(client,current.user.id,active,'catalog',{cardId,identitySlug:'',pressure:plan.target.startsWith(pressurePrefix),returnTo:{
             label:'Back to plan',target:plan.target,onReturn:saved=>{if(active()){training=null;openPlan(trigger,plan.id,saved)}},
           }})},
         })
@@ -1188,7 +1189,8 @@ async function lab(entry?:'coach'|'trophies'|PlayerLink|{scorecard:CalendarScore
         coachWorkspace=openPlayerProgress(client,current.user.id,active,trigger,()=>{
           if(active())starterTiq.querySelector<HTMLButtonElement>('[data-starter-edit]')?.click()
         })
-      },{client,openPlan,review:(card,trigger)=>personalMatchLog?.review(card,trigger)??false,openHistory:(trigger,device,changed,closed)=>{
+      },{client,openPlan,weekly:{existing:practicePlan.hasPlan,open:(trigger,week)=>openPlan(trigger,undefined,null,week)},
+        review:(card,trigger)=>personalMatchLog?.review(card,trigger)??false,openHistory:(trigger,device,changed,closed)=>{
         coachWorkspace=openTiqAccountHistory(client,current.user.id,active,trigger,{device,changed,closed})
       }})
       tiqAssessment=starterAssessment

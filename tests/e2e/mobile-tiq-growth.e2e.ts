@@ -54,6 +54,71 @@ async function reviewedCoachPlan(page:Page,server:Server,cue='8 of 10 second ser
   const original=(await server.db.query<{payload:Record<string,unknown>}>('select payload from my_lab_goals where user_id=$1',[growthPeer])).rows[0].payload
   return {p,original,cue}
 }
+for(const width of [320,390])test('TiQ development week uses match feedback and saves only after review at '+width,async({page,server},info)=>{
+  await page.setViewportSize({width,height:width===320?740:844})
+  await server.request({url:origin+'/api/player/level-up-sessions',owner:growthPlayer,method:'POST',write:{session:{
+    id:'level-up-'+growthId(900),cardId:'serve-target-call',focusId:'serve',focusTitle:'Serve',drillTitle:'Serve Target Call',
+    completedAt:new Date(Date.now()-86400000).toISOString(),rating:4,context:'alone',workType:'court',accessMode:'player_plus',
+    sharedWithCoach:false,feeling:'ready',elapsedSeconds:540,note:'Build control · Serves on target: R1 7/10; R2 8/10; R3 6/10. Total 21/30.'
+  }}})
+  await open(page,width===320)
+  await page.evaluate(({owner,day})=>{
+    const {personalMatchFixture}=window as unknown as typeof import('../fixtures/mobile-personal-matches')
+    for(const index of [1,2]){
+      const id=crypto.randomUUID(),score='4-6 4-6'
+      personalMatchFixture.rows.push({id,score,opponent:'Private opponent '+index,match_date:day,format:'singles',
+        outcome:'Lost',owner_user_id:owner,revision:crypto.randomUUID(),calendar_match_id:null,created_at:day+'T14:00:00Z'})
+      localStorage.setItem('tiq:match-check:v1:'+owner+':'+id,JSON.stringify({match:day+'|singles|Lost|'+score,work:'serve'}))
+    }
+  },{owner:growthPlayer,day:server.day})
+  const nav=page.getByRole('navigation',{name:'Main navigation'})
+  await nav.getByRole('button',{name:'Explore',exact:true}).click()
+  await nav.getByRole('button',{name:'My Lab',exact:true}).click()
+  await expect(page.getByRole('button',{name:'Open scorecard for Private opponent 1',exact:true})).toHaveCount(1)
+  const report=page.locator('[data-tiq-performance]')
+  await report.click()
+  await page.getByRole('button',{name:'Plan my week',exact:true}).click()
+  const d=page.getByRole('dialog',{name:'My improvement plan',exact:true})
+  const week=d.getByRole('region',{name:'Suggested training week'})
+  await expect(week).toContainText('Serve was a focus after 2 matches')
+  await expect(week).toContainText('21 → 22 / 30')
+  await expect(week.locator('li')).toHaveCount(3)
+  expect(await d.evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThan(2)
+  await page.screenshot({path:info.outputPath('week-'+width+'.png'),scale:'css'})
+  await d.getByRole('button',{name:'Customize my week'}).click()
+  const field=d.getByLabel('Measurable target')
+  await expect(field).toHaveValue(/22 of 30/)
+  await expect(d.getByLabel('Practices',{exact:true})).toHaveValue('3')
+  const skill=d.getByRole('combobox',{name:'Skill',exact:true})
+  await skill.selectOption('net')
+  await expect(field).toHaveValue(tiqSkills.find(s=>s.id==='net')!.target)
+  await skill.selectOption('serve')
+  await expect(field).toHaveValue(/22 of 30/)
+  const goal=await field.inputValue()
+  await d.getByRole('button',{name:'Review plan',exact:true}).click()
+  await expect(d).toContainText(goal)
+  const plans=()=>server.db.query("select * from my_lab_goals where user_id=$1 and player_id='tiq-growth:v1'",[growthPlayer])
+  expect((await plans()).rows).toHaveLength(0)
+  await d.getByRole('button',{name:'Save improvement plan'}).click()
+  await expect(d.getByRole('button',{name:'Start this drill'})).toBeEnabled()
+  const milestones=d.getByRole('list',{name:'Practice milestones'})
+  await expect(milestones.locator('[aria-current=step] span')).toHaveText('Baseline')
+  await expect(milestones.locator('time')).toHaveCount(3)
+  await d.getByLabel('What happened on court?').fill('Called the target before the toss.')
+  await d.getByRole('button',{name:'Review practice log'}).click()
+  await d.getByRole('button',{name:'Confirm practice',exact:true}).click()
+  await expect(milestones.locator('[aria-current=step] span')).toHaveText('Repeat')
+  await d.evaluate(el=>{el.scrollTop=0})
+  await page.screenshot({path:info.outputPath('saved-week-'+width+'.png'),scale:'css'})
+  await d.getByRole('button',{name:'Close',exact:true}).click()
+  await report.click()
+  await page.getByRole('button',{name:'Open my practice plan',exact:true}).click()
+  await expect(d).toContainText(goal)
+  await expect(milestones.locator('[aria-current=step] span')).toHaveText('Repeat')
+  await expect(week).toHaveCount(0)
+  expect((await plans()).rows).toHaveLength(1)
+})
+
 test.describe('assessment choices',()=>{
   test.use({timezoneId:'Pacific/Kiritimati'})
   for(const width of [320,390]){

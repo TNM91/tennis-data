@@ -20,6 +20,14 @@ The app reads the most recent 80 saved sessions once per report and uses only fu
 
 Wins and first sets use complete scores. The skill rows count only answered questions on those matches. A missing response links to its scorecard, with later matches first. The report compares how often a skill comes up in “Needs work” only with at least three answers on each side and a single match format. Differences describe those matches and do not establish the cause. No review answers are sent to the server or used in ratings.
 
+## Weekly development plan
+
+Open **My Lab → Match performance → Plan my week** under a recommended TiQ drill. The preview follows the current All, Singles or Doubles selection. It uses the latest full session of that drill in the past 28 calendar days, including today. The goal adds one successful rep at the same difficulty and setting, capped at the full count. A perfect score gets a repeat goal. With no recent complete session or unavailable history, the first practice sets a baseline. This shortcut is available for the six core TiQ drills.
+
+The three suggested practice dates are today, three days from today and six days from today, with review on day seven. **Customize my week** opens the existing private improvement plan editor. Choose a saved assessment, edit the skill, target, practice count and review date, then review and explicitly save. The weekly suggestion creates no calendar entries, assignments or messages. The practice target contains the goal and coaching cue. The match answers and rationale stay on the device.
+
+My Lab resumes the saved plan. Three-practice personal plans show Baseline, Repeat and Compare. Dates appear only when the review is seven days after creation in local time. Each confirmed practice log advances the current step. Reaching the session goal or review date opens the existing reassessment path. An active plan, a coach assignment or an unconfirmed write keeps its existing controls. Recommendations do not overwrite any of them.
+
 ## Rating evidence
 
 The authenticated GET endpoint accepts no player identifiers. The service-only database function resolves the signed-in member's current first-party league sample. The phone receives the owner's aggregate and recent steps without participant IDs, fixture IDs, other people's ratings or raw data. The endpoint has no scheduled work, persistent rating table or shared cache. It is called when the player opens the preview or retries.

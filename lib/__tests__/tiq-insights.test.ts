@@ -6,6 +6,8 @@ import {newDrillPractice,drillSessionNote} from '../../mobile/src/drill-playbook
 import type {TrainingSession} from '../../mobile/src/level-up-data'
 import {LEVEL_UP_CARDS} from '../level-up/level-up-cards'
 import {tiqSkills} from '../tiq-assessment-skills'
+import {readPracticeBlock} from '../tiq-growth'
+import {developmentWeek,developmentHtml} from '../../mobile/src/tiq-development'
 
 const member='member'
 const store=new Map<string,string>()
@@ -99,6 +101,37 @@ describe('Practice progress',()=>{
    context:'alone',feeling:'ready',accessMode:'player_plus',sharedWithCoach:false,workType:'court',...changes}
  }
  const practice=()=>countedPractices(member,[session()],now)[0]
+ it('makes a seven-day draft for each TiQ drill without inventing a starting score',()=>{
+  for(const skill of tiqSkills){
+   const week=developmentWeek(skill.drill.id,'Assessment',[],'2026-12-29')!
+   expect(week.steps.map(s=>s.day)).toEqual(['2026-12-29','2027-01-01','2027-01-04'])
+   expect(week.reps).toBe(skill.id==='points'?20:30)
+   expect(week.block.target).toContain('first score out of '+week.reps)
+   expect(readPracticeBlock(week.block)).toMatchObject({skill:skill.id,sessions:3,reviewDate:'2027-01-05'})
+   expect(week.previous).toBeUndefined()
+  }
+  expect(developmentWeek('unknown','',[],date)).toBeUndefined()
+ })
+ it('uses recent counted reps, caps the new goal, and keeps the reason private',()=>{
+  const {result,...base}=practice()
+  const build=(n:number)=>developmentWeek('serve-target-call','<Private match>',[{...base,result:{...result,clean:n}}],date)!
+  expect(build(0).target).toBe(1)
+  expect(build(21).block.target).toContain('22 of 30')
+  expect(build(30).block.target).toContain('Repeat 30 of 30')
+  expect(build(21).block.target).not.toContain('Private match')
+  expect(developmentHtml(build(21))).not.toContain('<Private match>')
+  expect(developmentWeek('serve-target-call','',[practice()],'2027-01-13')!.previous).toBeUndefined()
+  expect(developmentWeek('return-depth-lane','',[practice()],date)!.previous).toBeUndefined()
+ })
+ it('keeps pressure practice in pressure mode without carrying over any personal notes',()=>{
+  const drill=LEVEL_UP_CARDS.find(c=>c.id==='serve-target-call')!
+  const pressure=newDrillPractice(drill,'pressure')!
+  pressure.results.fill('8')
+  const rows=countedPractices(member,[session({note:drillSessionNote(drill,pressure,'Private note')})],now)
+  const week=developmentWeek(drill.id,'From your last match',rows,date)!
+  expect(week.block.target).toMatch(/^Add pressure · Serves on target.*25 of 30/)
+  expect(week.block.target).not.toContain('Private note')
+ })
  it('recognizes all six TiQ practice drills and ignores partial, foreign, future and duplicate sessions',()=>{
   const sessions=tiqSkills.map(s=>session({id:s.id,cardId:s.drill.id}))
   const counts=countedPractices(member,[...sessions,...sessions,session({playerUserId:'other'}),

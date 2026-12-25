@@ -15,8 +15,10 @@ import {prepareGrowthPractice} from './tiq-practice-return'
 import type {TrainingSession} from './level-up-data'
 import {growthCoachContext, growthCoachHtml, growthCoachFollowup, growthCoachFollowupHtml, growthCoachBlocks, growthCoachBlocksHtml, growthCoachBlockTiming} from './tiq-growth-coach'
 import {tiqAssessmentChoiceLabel} from './tiq-assessment-label'
+import {developmentHtml,practiceMilestones,type DevelopmentWeek} from './tiq-development'
 
 const coachBlockDateMessage='This coach block needs a new review date. Cancel this draft and refresh after your coach updates it.'
+const planDate=(day:string)=>new Date(day+'T12:00:00Z').toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric',timeZone:'UTC'})
 
 export function practiceBlockFields(block: PracticeBlock) {
   return `<label>Skill<select name="skill">${tiqSkills.map(skill => `<option value="${skill.id}" ${block.skill === skill.id ? 'selected' : ''}>${skill.skill}</option>`).join('')}</select></label>
@@ -34,16 +36,17 @@ export function practiceBlockDraft(form: HTMLFormElement): PracticeBlock {
   const data = new FormData(form)
   return {version:1, skill:String(data.get('skill')) as PracticeBlock['skill'], target:String(data.get('target')), sessions:Number(data.get('sessions')), reviewDate:String(data.get('reviewDate'))}
 }
-export function bindPracticeSkill(form: HTMLFormElement) {
+export function bindPracticeSkill(form: HTMLFormElement,week?:DevelopmentWeek) {
   const select=form.querySelector<HTMLSelectElement>('[name=skill]')!,target=form.querySelector<HTMLTextAreaElement>('[name=target]')!
   let previous=select.value
   select.addEventListener('change',()=>{
-    if(target.value===tiqSkills.find(s=>s.id===previous)?.target){target.value=tiqSkills.find(s=>s.id===select.value)!.target;target.dispatchEvent(new Event('input',{bubbles:true}))}
+    const goal=(id:string)=>week?.block.skill===id?week.block.target:tiqSkills.find(s=>s.id===id)!.target
+    if(target.value===goal(previous)){target.value=goal(select.value);target.dispatchEvent(new Event('input',{bubbles:true}))}
     previous=select.value
   })
 }
 export function openGrowthPlan(client: SupabaseClient, owner: string, current: () => boolean, trigger: HTMLElement,
-  options: {retake: () => void; drill: (id: string, plan:Pick<GrowthPlan,'id'|'target'>) => void;planId?:string;practice?:TrainingSession|null;updated?:(snapshot:GrowthSnapshot|null,pendingId:string|null,pendingUnavailable:boolean)=>void;restoreFocus?:()=>void}, send?: CoachSend) {
+  options: {retake: () => void; drill: (id: string, plan:Pick<GrowthPlan,'id'|'target'>) => void;planId?:string;practice?:TrainingSession|null;week?:DevelopmentWeek;updated?:(snapshot:GrowthSnapshot|null,pendingId:string|null,pendingUnavailable:boolean)=>void;restoreFocus?:()=>void}, send?: CoachSend) {
   const dialog = document.createElement('dialog'); dialog.className = 'captain-lineup-dialog coach-workspace-dialog tiq-growth-dialog'; dialog.setAttribute('aria-label','My improvement plan')
   let disposed = false, busy = false, dirty = false, leaving = false, view: 'plan'|'new'|'confirm'|'share' = 'plan', notice = '', generation = 0
   let snapshot: GrowthSnapshot | null = null, ratings: TiqHistory | null = null, work: TrainingCoachWork | null = null, workError = false
@@ -55,6 +58,7 @@ export function openGrowthPlan(client: SupabaseClient, owner: string, current: (
   let cancelNew=false,newPlanValues:Record<string,string>|null=null,newPlanFocus:string|null=null
   type NewPlanOrigin='create'|'followup'|{assignment:string}
   let newPlanOrigin:NewPlanOrigin='create'
+  let week=options.week
   const newPlanNames=['baseline','skill','target','sessions','reviewDate'] as const
   let pendingCorrupt=false
   let selectedPlanId=options.planId??null,returning=Boolean(options.planId),returnPractice=options.practice??null
@@ -114,6 +118,7 @@ export function openGrowthPlan(client: SupabaseClient, owner: string, current: (
       if(!active()||visit!==generation)return
       snapshot=plan;ratings=history;pending=saved;notice=saved?'An update needs confirmation. Retry it before changing this plan.':pendingCorrupt?'Device retry details couldn’t load. Discard those retry details and refresh your account plan before editing.':''
       options.updated?.(plan,saved?.id??null,pendingCorrupt)
+      if(saved||pendingCorrupt||plan.plans.some(row=>row.state==='active'))week=undefined
       if(snapshot.selected)selectedPlanId=snapshot.selected.id
       if(returning){
         returning=false
@@ -213,12 +218,13 @@ export function openGrowthPlan(client: SupabaseClient, owner: string, current: (
     else if(view==='new')body=`<p>${followup?'Turn your coach’s focus into a measurable court target. This follow-up plan is private.':'Choose one skill, a court target and when to review it. Only you can see this plan.'}</p>${followup?growthCoachFollowupHtml(followup):source?'<p>Using your coach’s practice block. Your assessment and practice logs stay private.</p>':''}
       <form data-new><label>Starting assessment<select name="baseline" required>${assessments.map(row=>`<option value="${row.id}" ${baseline===row.id?'selected':''}>${html(tiqAssessmentChoiceLabel(row,assessments))}</option>`).join('')}</select></label>
       ${practiceBlockFields(fields)}<button type="submit" ${locked?'disabled':''}>Review plan</button></form>`
-    else if(view==='confirm'&&draft)body=draft.kind==='new'?`<h3>${html(tiqSkills.find(s=>s.id===proposed?.skill)?.skill??'Practice')}</h3><p>${html(draft.block.target)}</p><p>${draft.block.sessions} practices · Review ${html(draft.block.reviewDate)}</p><p>Your baseline and logs stay private. Practice completion does not change your TiQ.</p><button type="button" data-save ${busy?'disabled':''}>Save improvement plan</button>`
-      :`<p>${draft.kind==='log'?`Log practice on ${html(draft.session.date)}?` : draft.kind==='archive'?'Archive this plan? Your saved practice history stays in your account.':'Compare these assessments, then confirm to complete this plan.'}</p>${draft.kind==='log'?`<p class="coach-written">${html(draft.session.note)}</p>`:draft.kind==='review'&&plan?growthReviewHtml(plan,snapshot?.baseline??null,proposedReview):''}<button type="button" data-save ${busy||draft.kind==='review'&&!proposedReview?'disabled':''}>Confirm ${draft.kind==='log'?'practice':draft.kind==='archive'?'archive':'review'}</button>`
+    else if(view==='confirm'&&draft)body=draft.kind==='new'?`<h3>${html(tiqSkills.find(s=>s.id===proposed?.skill)?.skill??'Practice')}</h3><p>${html(draft.block.target)}</p><p>${draft.block.sessions} practices · Review ${html(planDate(draft.block.reviewDate))}</p><p>Your baseline and logs stay private. Practice completion does not change your TiQ.</p><button type="button" data-save ${busy?'disabled':''}>Save improvement plan</button>`
+      :`<p>${draft.kind==='log'?`Log practice on ${html(planDate(draft.session.date))}?` : draft.kind==='archive'?'Archive this plan? Your saved practice history stays in your account.':'Compare these assessments, then confirm to complete this plan.'}</p>${draft.kind==='log'?`<p class="coach-written">${html(draft.session.note)}</p>`:draft.kind==='review'&&plan?growthReviewHtml(plan,snapshot?.baseline??null,proposedReview):''}<button type="button" data-save ${busy||draft.kind==='review'&&!proposedReview?'disabled':''}>Confirm ${draft.kind==='log'?'practice':draft.kind==='archive'?'archive':'review'}</button>`
     else if(snapshot) {
       const activePlan=snapshot.plans.find(row=>row.state==='active')
-      body=`${growthCoachBlocksHtml(work,activePlan,locked||dirty,Boolean(ratings?.items.length))}${plan&&skill?`<section class="tiq-growth-focus"><small class="stat-eyebrow">${plan.state==='active'?'Your practice focus':plan.state==='reviewed'?'Reviewed plan':'Archived plan'}</small><h3${plan.state==='active'?' tabindex="-1" data-current-focus':''}>${skill.skill}</h3><p>${html(plan.target)}</p><p><strong>${plan.logs.length} / ${plan.sessions}</strong> practices · Review ${html(plan.reviewDate)}</p><progress max="${plan.sessions}" value="${Math.min(plan.logs.length,plan.sessions)}" aria-label="Planned practices completed"></progress>
-        ${plan.state!=='reviewed'?`<p>Baseline · ${snapshot.baseline?`${html(snapshot.baseline.date)} · ${tiqSkillLevels[snapshot.baseline.answers[plan.skill]]}`:'Assessment removed'}</p>`:''}
+      body=`${growthCoachBlocksHtml(work,activePlan,locked||dirty,Boolean(ratings?.items.length))}${week&&!activePlan?developmentHtml(week):plan&&skill?`<section class="tiq-growth-focus"><small class="stat-eyebrow">${plan.state==='active'?'Your practice focus':plan.state==='reviewed'?'Reviewed plan':'Archived plan'}</small><h3${plan.state==='active'?' tabindex="-1" data-current-focus':''}>${skill.skill}</h3><p>${html(plan.target)}</p><p><strong>${plan.logs.length} / ${plan.sessions}</strong> practices · Review ${html(planDate(plan.reviewDate))}</p><progress max="${plan.sessions}" value="${Math.min(plan.logs.length,plan.sessions)}" aria-label="Planned practices completed"></progress>
+        ${practiceMilestones(plan)}
+        ${plan.state!=='reviewed'?`<p>Baseline · ${snapshot.baseline?`${html(planDate(snapshot.baseline.date))} · ${tiqSkillLevels[snapshot.baseline.answers[plan.skill]]}`:'Assessment removed'}</p>`:''}
         ${next?`<section class="tiq-growth-next" aria-label="Next practice step"><small class="stat-eyebrow">Up next</small><h4>${next.title}</h4><p>${html(next.copy)}</p><button type="button" data-growth-next ${locked?'disabled':''}>${next.label}</button></section>`:''}
         ${next?.action!=='drill'?`<button type="button" class="secondary" data-drill ${locked?'disabled':''}>Open ${skill.drill.title}</button>`:''}</section>
         ${plan.state==='reviewed'?growthReviewHtml(plan,snapshot.baseline,snapshot.reassessment):''}
@@ -228,10 +234,10 @@ export function openGrowthPlan(client: SupabaseClient, owner: string, current: (
           <form data-review><label>New self-assessment<select name="assessment" required><option value="">Choose a new assessment</option>${reviewChoices.map(row=>`<option value="${row.id}">${html(tiqAssessmentChoiceLabel(row,assessments))}</option>`).join('')}</select></label><button type="submit" ${locked||!reviewChoices.length?'disabled':''}>Review completed plan</button></form></section>
           <details><summary>Review reminder</summary><p>Add one review to your calendar. Your calendar controls its alert.</p><label>Time<input type="time" data-time value="18:00"></label><button type="button" class="secondary" data-remind ${locked?'disabled':''}>Add review to calendar</button></details>
           <button type="button" class="secondary" data-archive ${locked?'disabled':''}>Archive plan</button>`:''}
-        <details><summary>Practice history (${plan.logs.length})</summary>${plan.logs.map(log=>`<p><strong>${html(log.date)}</strong> · ${html(log.note||'Practice completed')}</p>`).join('')||'<p>No practices logged yet.</p>'}</details>`:'<p>Make your next practice count. Start with a saved assessment and one measurable court target.</p>'}
-        ${!activePlan?`<button type="button" data-create ${locked||!ratings?.items.length?'disabled':''}>Create improvement plan</button>${!ratings?.items.length?'<button type="button" class="secondary" data-retake>Save a self-assessment first</button>':''}`:activePlan.id!==plan?.id?`<button type="button" class="secondary" data-select="${activePlan.id}">Open active plan</button>`:''}
+        <details><summary>Practice history (${plan.logs.length})</summary>${plan.logs.map(log=>`<p><strong>${html(planDate(log.date))}</strong> · ${html(log.note||'Practice completed')}</p>`).join('')||'<p>No practices logged yet.</p>'}</details>`:'<p>Make your next practice count. Start with a saved assessment and one measurable court target.</p>'}
+        ${!activePlan?`<button type="button" data-create ${locked||!ratings?.items.length?'disabled':''}>${week?'Customize my week':'Create improvement plan'}</button>${!ratings?.items.length?'<button type="button" class="secondary" data-retake>Save a self-assessment first</button>':''}`:activePlan.id!==plan?.id?`<button type="button" class="secondary" data-select="${activePlan.id}">Open active plan</button>`:''}
         ${workError?'<p>Coach practice blocks couldn’t load. Refresh to check them.</p>':''}
-        <details><summary>Saved plans (${snapshot.plans.length}${snapshot.more?'+':''})</summary>${snapshot.plans.map(row=>`<button type="button" class="secondary" data-select="${row.id}">${html(tiqSkills.find(s=>s.id===row.skill)?.skill??'Practice')} · ${html(row.reviewDate)} · ${row.state} · ${row.completed} practices</button>`).join('')}${snapshot.more?'<p>Showing your latest 25 plans.</p>':''}</details>
+        <details><summary>Saved plans (${snapshot.plans.length}${snapshot.more?'+':''})</summary>${snapshot.plans.map(row=>`<button type="button" class="secondary" data-select="${row.id}">${html(tiqSkills.find(s=>s.id===row.skill)?.skill??'Practice')} · ${html(planDate(row.reviewDate))} · ${row.state} · ${row.completed} practices</button>`).join('')}${snapshot.more?'<p>Showing your latest 25 plans.</p>':''}</details>
         ${ratings?.next?'<button type="button" class="secondary" data-earlier>Load earlier self-assessments</button>':''}`
     }
     const heading=leaving?cancelNew?'Discard new plan?':'Leave plan?':view==='share'?'Prepare check-in':view==='new'?followup?'Next practice plan':'Create a plan':view==='confirm'
@@ -245,7 +251,11 @@ export function openGrowthPlan(client: SupabaseClient, owner: string, current: (
     button('[data-refresh]',()=>{void load(plan?.id??selectedPlanId)});button('[data-save]',()=>{void save()});button('[data-retry]',()=>{void save()})
     button('[data-forget]',()=>{void clearGrowth(owner).then(()=>{if(active()){pending=null;draft=null;followup=null;dirty=false;view='plan';void load()}}).catch(()=>{notice='Retry details couldn’t be cleared.';render()})})
     button('[data-edit]',()=>{if(busy||pending||pendingCorrupt)return;if(view==='new'){reviewCancelNewPlan();return}if(draft?.kind==='new'){draft=null;dirty=true;view='new';notice='';render();return}const editingLog=draft?.kind==='log';draft=null;share=null;followup=null;dirty=editingLog&&Boolean(logNote||preparedPracticeId||logDate!==growthDay());view='plan';notice='';render()})
-    button('[data-create]',()=>{fields=defaultPracticeBlock();source=null;followup=null;beginNewPlan('create');view='new';render()})
+    button('[data-create]',()=>{
+      if(!active()||locked||!ratings?.items.length||snapshot?.plans.some(row=>row.state==='active'))return
+      fields=week?{...week.block}:defaultPracticeBlock()
+      source=null;followup=null;beginNewPlan('create');view='new';render()
+    })
     button('[data-coach-followup]',()=>{void startCoachFollowup()})
     const openDrill=()=>{if(skill&&plan&&!locked&&!dirty){const selected={id:plan.id,target:plan.target};dispose();options.drill(skill.drill.id,selected)}}
     button('[data-retake]',()=>{dispose();options.retake()});button('[data-drill]',openDrill)
@@ -272,12 +282,12 @@ export function openGrowthPlan(client: SupabaseClient, owner: string, current: (
     }
     button('[data-archive]',()=>{if(plan)selectWrite({kind:'archive',id:plan.id,operation:crypto.randomUUID(),expected:plan.revision})})
     button('[data-remind]',()=>{if(!plan||busy)return;const time=dialog.querySelector<HTMLInputElement>('[data-time]')!.value;busy=true;notice='Preparing calendar review…';render();void Promise.resolve().then(()=>growthReminderCalendar(plan,time,owner)).then(ics=>exportCoachFile(owner,active,new Blob([ics],{type:'text/calendar'}),'tiq-progress-review.ics')).then(()=>{notice='Finish adding the review in your calendar. Your calendar controls the alert.'}).catch(error=>{notice=error instanceof Error?error.message:'Calendar export unavailable.'}).finally(()=>{if(active()){busy=false;render()}})})
-    dialog.querySelectorAll<HTMLButtonElement>('[data-select]').forEach(b=>b.onclick=()=>{if(!busy&&!dirty)void load(b.dataset.select)})
+    dialog.querySelectorAll<HTMLButtonElement>('[data-select]').forEach(b=>b.onclick=()=>{if(!busy&&!dirty){week=undefined;void load(b.dataset.select)}})
     button('[data-open-current]',()=>{if(!active()||busy||dirty||pending||pendingCorrupt)return;const currentPlan=snapshot?.plans.find(row=>row.state==='active');if(!currentPlan)return;if(snapshot?.selected?.id===currentPlan.id){focusCurrentPlan();return}focusCurrent=true;void load(currentPlan.id)})
     button('[data-block-refresh]',()=>{if(active()&&!busy&&!dirty&&!pending&&!pendingCorrupt&&view==='plan')void load(plan?.id??selectedPlanId)})
     dialog.querySelectorAll<HTMLButtonElement>('[data-adopt]').forEach(b=>b.onclick=()=>{if(!active()||busy||pending||pendingCorrupt||dirty||view!=='plan'||snapshot?.plans.some(row=>row.state==='active')||!ratings?.items.length)return;const selected=growthCoachBlocks(work).find(row=>row.assignment.id===b.dataset.adopt);if(selected){if(selected.timing!=='ready'){notice='This coach block needs a new review date. Ask your coach to update it, then refresh your plan.';render();return}fields={...selected.block};source=selected.assignment.id;followup=null;beginNewPlan({assignment:source});view='new';render()}else{notice='This practice block is unavailable.';render()}})
     const form=dialog.querySelector<HTMLFormElement>('[data-new]')
-    if(form){bindPracticeSkill(form);if(source)form.querySelectorAll<HTMLInputElement|HTMLTextAreaElement|HTMLSelectElement>('[name]:not([name=baseline])').forEach(el=>el.disabled=true)}
+    if(form){bindPracticeSkill(form,newPlanOrigin==='create'?week:undefined);if(source)form.querySelectorAll<HTMLInputElement|HTMLTextAreaElement|HTMLSelectElement>('[name]:not([name=baseline])').forEach(el=>el.disabled=true)}
     if(form){
       const control=(name:typeof newPlanNames[number])=>form.querySelector<HTMLInputElement|HTMLTextAreaElement|HTMLSelectElement>('[name="'+name+'"]')!
       if(newPlanValues)for(const name of newPlanNames)control(name).value=newPlanValues[name]

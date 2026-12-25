@@ -10,6 +10,7 @@ import {matchInsights,signalsHtml,type ReviewCard} from './tiq-match-review'
 import {countedPractices,drillComparison,initialPractice,progressMatches,type CountedPractice} from './tiq-practice-progress'
 import {renderProgress} from './tiq-practice-view'
 import {localCalendarDate} from './calendar-data'
+import {developmentWeek,type DevelopmentWeek} from './tiq-development'
 import type {starterResult} from './starter-tiq'
 
 const score=(n:number)=>Number.isFinite(n)&&n>=1&&n<=10
@@ -78,8 +79,9 @@ function practiceResult(practices:CountedPractice[],id:string){
  return `<p>${html(latest.skill.drill.title)} · ${html(latest.result.label)}<br>${prior?'Previous '+prior.result.percent+'% → ':''}Latest ${latest.result.percent}% (${latest.result.clean}/${latest.result.attempts})</p>`
 }
 type OpenReview=(card:ReviewCard,trigger:HTMLButtonElement)=>boolean
+export type WeeklyPlanAction={existing:()=>boolean;open:(trigger:HTMLElement,week?:DevelopmentWeek)=>void}
 export function openPerformance(client:SupabaseClient,owner:string,current:()=>boolean,trigger:HTMLButtonElement,
- survey:Survey|null,cards:readonly ReviewCard[],openDrill:(id:string,trigger:HTMLButtonElement)=>void,review?:OpenReview){
+ survey:Survey|null,cards:readonly ReviewCard[],openDrill:(id:string,trigger:HTMLButtonElement)=>void,review?:OpenReview,weekly?:WeeklyPlanAction){
  const dialog=document.createElement('dialog')
  dialog.className='tiq-report'
  dialog.setAttribute('aria-labelledby','tiq-heading')
@@ -169,16 +171,31 @@ export function openPerformance(client:SupabaseClient,owner:string,current:()=>b
     <button type="button" data-next-drill>Open ${html(focus.drill.title)}</button></div>`:'<div data-practice></div>'}`
   const latestButton=analysis.querySelector<HTMLButtonElement>('[data-review-latest]')
   if(latestButton&&review)latestButton.onclick=()=>openReview(latest,latestButton)
-  if(!focus&&!latest)return
+  function planLink(practices:CountedPractice[]){
+   if(!weekly||!area.isConnected||!active())return
+   const week=focus&&!weekly.existing()?developmentWeek(focus.drill.id,title,practices,localCalendarDate(now)):undefined
+   if(!week&&!weekly.existing())return
+   const plan=document.createElement('button')
+   plan.type='button';plan.className='secondary';plan.dataset.tiqWeek=''
+   plan.textContent=week?'Plan my week':'Open my practice plan'
+   plan.onclick=()=>{
+    if(!active()||!plan.isConnected)return
+    dialog.onclose=null;dialog.close();dialog.remove()
+    weekly.open(trigger,week)
+   }
+   ;(drill??area).after(plan)
+  }
   const drill=analysis.querySelector<HTMLButtonElement>('[data-next-drill]')
   if(drill&&focus)drill.onclick=()=>{
    if(!active()||!drill.isConnected)return
    dialog.onclose=null;dialog.close();dialog.remove();openDrill(focus.drill.id,trigger)
   }
   const area=analysis.querySelector<HTMLElement>('[data-practice]')!
+  if(!focus&&!latest){planLink([]);return}
   training??=loadTrainingHistory(client,owner,active).then(rows=>countedPractices(owner,rows,now))
   training.then(practices=>{
    if(!active()||!area.isConnected)return
+   planLink(practices)
    if(focus)area.innerHTML=practiceResult(practices,focus.drill.id)
    if(!practices.length){
     if(focus&&latest)area.innerHTML='<p>Save all rounds of this drill to compare matches before and after practice.</p>'
@@ -187,7 +204,7 @@ export function openPerformance(client:SupabaseClient,owner:string,current:()=>b
    sessionIndex??=initialPractice(practices,matches)
    renderProgress(progress,owner,practices,matches,format??(!mixed?latest?.format:undefined),
     sessionIndex,i=>{sessionIndex=i},review?openReview:undefined)
-  }).catch(()=>{if(active()&&area.isConnected)area.textContent='Practice history unavailable.'})
+  },()=>{if(active()&&area.isConnected){area.textContent='Practice history unavailable.';planLink([])}})
  }
  for(const tab of tabs)tab.onclick=()=>insights(tab.dataset.scope==='all'?undefined:tab.dataset.scope as Format)
  insights()

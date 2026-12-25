@@ -2,6 +2,7 @@ import {expect, it} from 'vitest'
 import type {GrowthPlan} from '../tiq-growth'
 import type {TiqAssessment, TiqAnswer} from '../tiq-self-assessment'
 import {growthNextStep, growthReviewChoices, growthReviewHtml} from '../../mobile/src/tiq-growth-review'
+import {practiceMilestones} from '../../mobile/src/tiq-development'
 
 const id=(n:number)=>'aaaaaaaa-aaaa-4aaa-8aaa-'+String(n).padStart(12,'0')
 const assessment=(n:number,serve:TiqAnswer,date='2026-11-20',createdAt='2026-11-20T13:00:00Z'):TiqAssessment=>({
@@ -17,6 +18,17 @@ it('excludes the baseline, pre-plan saves and backdated assessments, then choose
   const tooEarly=assessment(7,3,'2026-11-21',plan.createdAt)
   expect(growthReviewChoices(plan,baseline,[recent,backdated,baseline,later,tooEarly]).map(row=>row.id)).toEqual([later.id,recent.id])
   expect(growthReviewChoices(plan,null,[backdated]).map(row=>row.id)).toEqual([backdated.id])
+})
+
+it('keeps suggested dates on private weekly plans and respects other schedules and coach blocks',()=>{
+  const weekly={...plan,createdAt:new Date(2026,10,20,9).toISOString()}
+  const steps=practiceMilestones(weekly)
+  for(const day of [20,23,26])expect(steps).toContain('datetime="2026-11-'+day+'"')
+  expect(steps).not.toContain('class="done"')
+  expect(practiceMilestones({...weekly,reviewDate:'2026-12-10'})).not.toContain('<time')
+  expect(practiceMilestones({...weekly,sourceAssignment:'coach-block'})).toBe('')
+  expect(practiceMilestones({...weekly,sessions:5})).toBe('')
+  expect(practiceMilestones({...weekly,state:'archived'})).toBe('')
 })
 
 it('guides practice and logging without claiming a practice was completed',()=>{

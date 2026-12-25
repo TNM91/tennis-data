@@ -18,9 +18,11 @@ export function growthNextStep(plan: GrowthPlan, choices: TiqAssessment[], today
     return {action: 'retake', title: plan.logs.length >= plan.sessions ? 'Your planned practices are logged' : 'Your review date is here',
       copy: 'Try your court target, then take a fresh self-assessment. Practice totals do not change your TiQ.', label: 'Start progress review'} as const
   }
-  return plan.logs.length === 0
-    ? {action: 'drill', title: 'Take your target to court', copy: 'Open the drill for this skill. After you practice, record what happened below.', label: 'Start this drill'} as const
-    : {action: 'log', title: 'Keep building your court evidence', copy: `${plan.logs.length} of ${plan.sessions} planned practices logged. Add your next completed practice and its court result.`, label: 'Log next practice'} as const
+  if(!plan.logs.length)return {action: 'drill', title: 'Take your target to court', copy: 'Open the drill for this skill. After you practice, record what happened below.', label: 'Start this drill'} as const
+  const final=plan.logs.length+1===plan.sessions
+  const cue=final?'Compare your result with your first practice.':'Record your result and one cue that helped.'
+  return {action:'log',title:final?'Check your progress':'Repeat the pattern',
+    copy:`${plan.logs.length} of ${plan.sessions} practices logged. ${cue}`,label:'Log next practice'} as const
 }
 
 export function growthReviewHtml(plan: GrowthPlan, baseline: TiqAssessment | null, reassessment: TiqAssessment | null) {

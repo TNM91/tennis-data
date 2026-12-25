@@ -48,5 +48,7 @@ export function mountGrowthHome(host:HTMLElement,client:SupabaseClient,owner:str
     }catch{if(active()&&visit===generation)update(null)}
   }
   paint();void refresh()
-  return {update}
+  return {update,hasPlan:()=>state.phase==='ready'&&Boolean(
+    state.pendingId||state.pendingUnavailable||state.snapshot.plans.some(plan=>plan.state==='active')
+  )}
 }
