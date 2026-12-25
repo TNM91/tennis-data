@@ -125,6 +125,16 @@ Starting and review TiQ come from the two linked self-assessments. Each week sho
 
 A unique recurring “Needs work” skill on two or more match days leads the next suggestion. Otherwise, when the focus improved, one clear lowest self-rated skill can take priority. Staying with the original skill can yield a repeat goal or one more successful rep. After four full weeks with fewer than three weekly goals met, the suggested pace drops by one practice per week, with a minimum of one. Players can edit the draft. Opening or cancelling it never writes a plan, sends a check-in or books time.
 
+### TiQ Coach Review
+
+Open **My Lab → View progress report → Request coach review** in a reviewed personal four-week plan. Choose one linked coach. The checklist starts empty. Available highlights include the skill self-rating, self-rated TiQ, weekly practice totals, comparable drill scores, singles and doubles records, and the next suggested drill. Check only the items you want to discuss. The preview leaves out private notes, opponents and individual scorecards.
+
+**Open coach draft** rechecks the connection and saved plan before opening the private conversation. Edit the message and use **Send message** when ready. Sending a message gives the coach no ongoing access to the report. **Read coach replies** opens the same conversation without preparing a new message.
+
+From a linked player's conversation, the coach can reply or choose **Propose a practice plan**. The coach sets a skill, court target, practice count and review date. The starting suggestion is eight practices over four weeks. The coach reviews the player and details before choosing **Assign practice block**.
+
+The player can open the offer above the report, choose **Review coach plan**, select a baseline assessment, then review and save. The assigned target and dates stay intact. Discuss changes in the same conversation. The assignment cannot replace an active plan or change a TiQ score. Players choose separately what to send in their eventual check-in.
+
 ## Weekly development plan
 
 Open **My Lab → Match performance → Plan my week** under a recommended TiQ drill. The preview follows the current All, Singles or Doubles selection. All six core TiQ drills use the private practice history described below. With one recent complete session, the goal adds one successful rep up to the full count. A perfect score gets a repeat goal. With no recent complete session or unavailable history, the first practice sets a baseline.

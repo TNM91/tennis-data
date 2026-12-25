@@ -324,6 +324,12 @@
 .coach-chat-training button span:first-child{min-width:0}
 .coach-chat-training button small{display:block;color:var(--premium-ice);font-size:.8rem;margin-bottom:4px}
 .coach-chat-training button span:last-child{color:var(--premium-lime)}
+.coach-messages-screen button.secondary.coach-chat-plan {
+ display:flex;align-items:center;justify-content:space-between;gap:12px;text-align:left;margin:10px 0;
+ padding:12px 15px;min-height:48px;width:100%;border-radius:16px;white-space:normal;
+ background:linear-gradient(115deg,#153660,#091a33);border:1px solid var(--premium-line);color:var(--premium-white);
+}
+.coach-messages-screen .coach-chat-plan span:last-child{color:var(--premium-lime);font-size:1.3rem}
 .coach-messages-screen .coach-conversation-actions button{padding:8px 11px!important}
 .coach-conversation-search{flex:1 0 100%;padding:12px 0 0;border-top:1px solid #294a63}
 .coach-conversation-search[hidden]{display:none!important}

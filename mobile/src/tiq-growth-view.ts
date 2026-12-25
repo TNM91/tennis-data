@@ -15,17 +15,18 @@ import {prepareGrowthPractice} from './tiq-practice-return'
 import {loadTrainingHistory,type TrainingSession} from './level-up-data'
 import {countedPractices} from './tiq-practice-progress'
 import type {ReviewCard} from './tiq-match-review'
-import {growthCoachContext, growthCoachHtml, growthCoachFollowup, growthCoachFollowupHtml, growthCoachBlocks, growthCoachBlocksHtml, growthCoachBlockTiming} from './tiq-growth-coach'
+import {growthCoachContext, growthCoachHtml, growthCoachFollowup, growthCoachFollowupHtml, growthCoachBlocks, growthCoachBlocksHtml, growthCoachBlockTiming, planDate} from './tiq-growth-coach'
 import {tiqAssessmentChoiceLabel} from './tiq-assessment-label'
 import {developmentHtml,followupWeek,practiceMilestones,toggleWeekMode,type DevelopmentWeek} from './tiq-development'
 import {fourWeekSchedule,planWeek} from './tiq-agenda'
 import {fourWeekBlock,fourWeekPreview,fourWeekRows} from './tiq-four-week'
 import {planReport,type PlanReport} from './tiq-plan-report'
 import {planReportHtml} from './tiq-plan-report-view'
+import {planCoachDraft,planCoachHighlights} from './tiq-plan-coach'
+import {mountCoachSelection} from './tiq-coach-draft'
 import {openPlanAgenda} from './tiq-agenda-view'
 
 const coachBlockDateMessage='This coach block needs a new review date. Cancel this draft and refresh after your coach updates it.'
-const planDate=(day:string)=>new Date(day+'T12:00:00Z').toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric',timeZone:'UTC'})
 
 export function practiceBlockFields(block: PracticeBlock,four=false) {
   return `<label>Skill<select name="skill">${tiqSkills.map(skill => `<option value="${skill.id}" ${block.skill === skill.id ? 'selected' : ''}>${skill.skill}</option>`).join('')}</select></label>
@@ -59,12 +60,15 @@ export function bindPracticeSkill(form: HTMLFormElement,week?:DevelopmentWeek,re
   })
 }
 export function openGrowthPlan(client: SupabaseClient, owner: string, current: () => boolean, trigger: HTMLElement,
-  options: {retake: () => void; drill: (id: string, plan:Pick<GrowthPlan,'id'|'target'>) => void;planId?:string;practice?:TrainingSession|null;week?:DevelopmentWeek;season?:{skill?:PracticeBlock['skill']};matches?:()=>readonly ReviewCard[];updated?:(snapshot:GrowthSnapshot|null,pendingId:string|null,pendingUnavailable:boolean)=>void;restoreFocus?:()=>void}, send?: CoachSend) {
+  options: {retake: () => void; drill: (id: string, plan:Pick<GrowthPlan,'id'|'target'>) => void;planId?:string;practice?:TrainingSession|null;week?:DevelopmentWeek;season?:{skill?:PracticeBlock['skill']};matches?:()=>readonly ReviewCard[];updated?:(snapshot:GrowthSnapshot|null,pendingId:string|null,pendingUnavailable:boolean)=>void;restoreFocus?:()=>void
+    coachMessage?:(trigger:HTMLElement,id:string,name:string,body:string)=>{isOpen:()=>boolean;back:()=>void;dispose:()=>void}
+  }, send?: CoachSend) {
   const dialog = document.createElement('dialog'); dialog.className = 'captain-lineup-dialog coach-workspace-dialog tiq-growth-dialog'; dialog.setAttribute('aria-label','My improvement plan')
   let disposed = false, busy = false, dirty = false, leaving = false, view: 'plan'|'new'|'confirm'|'share' = 'plan', notice = '', generation = 0
   let snapshot: GrowthSnapshot | null = null, ratings: TiqHistory | null = null, work: TrainingCoachWork | null = null, workError = false
   let draft: GrowthWrite | null = null, pending: GrowthWrite | null = null, fields = defaultPracticeBlock(), baseline = '', source: string | null = null
   let checkIn: ReturnType<typeof openCoachCheckIn> | null = null
+  let message:ReturnType<NonNullable<typeof options.coachMessage>>|undefined
   let agenda: ReturnType<typeof openPlanAgenda> | undefined
   let logDate=growthDay(),logNote=''
   let lastHeading=''
@@ -95,7 +99,7 @@ export function openGrowthPlan(client: SupabaseClient, owner: string, current: (
     if(refresh)blockAction(refresh,busy||dirty)
   }
   const active = () => !disposed && current()
-  function dispose() {if(disposed)return; disposed=true; generation++; agenda?.dispose(); checkIn?.dispose(); void cancelCoachFile(owner); snapshot=null;ratings=null;work=null;draft=null;pending=null;share=null;followup=null;returnPractice=null;preparedPracticeId=null;focusCurrent=false;logNote='';newPlanValues=null;newPlanFocus=null;newPlanOrigin='create';cancelNew=false;leaveAction=null;dialog.close();dialog.remove();if(current()){if(options.restoreFocus)options.restoreFocus();else if(trigger.isConnected)trigger.focus({preventScroll:true})}}
+  function dispose() {if(disposed)return; disposed=true; generation++; message?.dispose();message=undefined;report=undefined;reportSeed=undefined;agenda?.dispose(); checkIn?.dispose(); void cancelCoachFile(owner); snapshot=null;ratings=null;work=null;draft=null;pending=null;share=null;followup=null;returnPractice=null;preparedPracticeId=null;focusCurrent=false;logNote='';newPlanValues=null;newPlanFocus=null;newPlanOrigin='create';cancelNew=false;leaveAction=null;dialog.close();dialog.remove();if(current()){if(options.restoreFocus)options.restoreFocus();else if(trigger.isConnected)trigger.focus({preventScroll:true})}}
   function focusCurrentPlan(){if(!active())return;const target=dialog.querySelector<HTMLElement>('[data-current-focus]')??dialog.querySelector<HTMLElement>('h2');target?.focus({preventScroll:true});target?.scrollIntoView({block:'start'})}
   function beginNewPlan(origin:NewPlanOrigin){newPlanValues=null;newPlanFocus=null;newPlanOrigin=origin;cancelNew=false;leaveAction=null;dirty=false}
   function beginFourWeeks(recommendation?:PracticeBlock){
@@ -126,6 +130,7 @@ export function openGrowthPlan(client: SupabaseClient, owner: string, current: (
     if(dirty){cancelNew=true;leaveAction=null;leaving=true;render()}else cancelNewPlan()
   }
   function back() {
+    if (message?.isOpen()) {message.back(); return true}
     if (agenda?.isOpen()) {agenda.back(); return true}
     if (checkIn?.isOpen()) {checkIn.back(); return true}
     if(busy)return true
@@ -291,8 +296,11 @@ export function openGrowthPlan(client: SupabaseClient, owner: string, current: (
       :`<p>${draft.kind==='log'?`Log practice on ${html(planDate(draft.session.date))}?` : draft.kind==='archive'?'Archive this plan? Your saved practice history stays in your account.':'Compare these assessments, then confirm to complete this plan.'}</p>${draft.kind==='log'?`<p class="coach-written">${html(draft.session.note)}</p>`:draft.kind==='review'&&plan?growthReviewHtml(plan,snapshot?.baseline??null,proposedReview):''}<button type="button" data-save ${busy||draft.kind==='review'&&!proposedReview?'disabled':''}>Confirm ${draft.kind==='log'?'practice':draft.kind==='archive'?'archive':'review'}</button>`
     else if(snapshot) {
       const activePlan=snapshot.plans.find(row=>row.state==='active')
-      body=`${summary?planReportHtml(summary,!activePlan&&!!ratings?.head,locked):''}
-        ${growthCoachBlocksHtml(work,activePlan,locked||dirty,Boolean(ratings?.items.length))}${week&&!activePlan?developmentHtml(week):plan&&skill?`${summary?'<details><summary>Plan &amp; weekly recaps</summary>':''}
+      const now=new Date()
+      const offer=summary&&growthCoachBlocks(work,activePlan?.sourceAssignment,now).length>0
+      const blocks=growthCoachBlocksHtml(work,activePlan,locked||dirty,Boolean(ratings?.items.length),now,{report:!!offer,coaches:ratings?.coaches??[]})
+      body=`${offer?`<div class="report-offer">${blocks}</div>`:''}${summary?planReportHtml(summary,!activePlan&&!!ratings?.head,locked):''}
+        ${offer?'':blocks}${week&&!activePlan?developmentHtml(week):plan&&skill?`${summary?'<details><summary>Plan &amp; weekly recaps</summary>':''}
         <section class="tiq-growth-focus"><small class="stat-eyebrow">${plan.state==='active'?'Your practice focus':plan.state==='reviewed'?'Reviewed plan':'Archived plan'}</small><h3${plan.state==='active'?' tabindex="-1" data-current-focus':''}>${skill.skill}</h3><p>${html(plan.target)}</p><p><strong>${plan.logs.length} / ${plan.sessions}</strong> practices · Review ${html(planDate(plan.reviewDate))}</p><progress max="${plan.sessions}" value="${Math.min(plan.logs.length,plan.sessions)}" aria-label="Planned practices completed"></progress>
         ${practiceMilestones(plan)}
         ${fourWeekRows(course,growthDay(),locked)}
@@ -324,6 +332,20 @@ export function openGrowthPlan(client: SupabaseClient, owner: string, current: (
       ${pending?`<button type="button" data-retry ${busy?'disabled':''}>Retry pending update</button>`:''}${pending||pendingCorrupt?`<button type="button" class="secondary" data-forget ${busy?'disabled':''}>Discard retry and refresh</button>`:''}${!leaving&&view==='plan'?`<button type="button" class="secondary" data-refresh ${busy?'disabled':''}>Refresh plan</button>`:!leaving?`<button type="button" class="secondary" data-edit ${locked?'disabled':''}>${view==='confirm'&&draft?.kind==='new'?'Edit plan':view==='new'?'Cancel new plan':'Back to plan'}</button>`:''}`
     const button=(selector:string,action:()=>void)=>{dialog.querySelector(selector)?.addEventListener('click',action)}
     syncEditControls()
+    const coachHost=dialog.querySelector<HTMLElement>('[data-report-coach]')
+    const compose=options.coachMessage
+    if(coachHost&&compose&&summary&&plan&&snapshot&&!locked&&!dirty){
+      const saved=snapshot
+      mountCoachSelection(coachHost,client,owner,()=>active()&&snapshot===saved&&!busy&&!dirty&&!message?.isOpen(),
+        planCoachHighlights(summary),checked=>planCoachDraft(summary,checked),(id,name,body)=>{
+          message=compose(coachHost.querySelector('summary')!,id,name,body)
+          coachHost.querySelector('details')!.open=false
+        },async valid=>{
+          const latest=await loadGrowth(client,owner,valid,plan.id,send)
+          return latest.selected?.id===plan.id&&latest.selected.state==='reviewed'&&latest.selected.revision===plan.revision&&
+            latest.baseline?.id===saved.baseline?.id&&latest.reassessment?.id===saved.reassessment?.id
+        })
+    }
     button('[data-next-week]',()=>{if(active()&&plan&&!busy&&!locked&&!dirty)void load(plan.id,plan)})
     button('[data-week-mode]',()=>{
       if(!active()||!week?.alternative||locked||dirty)return
@@ -407,6 +429,7 @@ export function openGrowthPlan(client: SupabaseClient, owner: string, current: (
   dialog.oncancel=e=>{e.preventDefault();back()};document.body.append(dialog);dialog.showModal();void load()
   return {dispose,back,isOpen:()=>!disposed,requestLeave:(action?:()=>void)=>{
     if(busy)return
+    if(message?.isOpen()){message.back();return}
     if(checkIn?.isOpen()){checkIn.back();return}
     if(agenda?.isOpen()){agenda.back();return}
     if(dirty||view==='confirm'){cancelNew=false;leaving=true;leaveAction=action??null;render()}else{dispose();action?.()}

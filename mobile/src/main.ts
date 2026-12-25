@@ -1178,6 +1178,7 @@ async function lab(entry?:'coach'|'trophies'|PlayerLink|{scorecard:CalendarScore
       const openPlan=(trigger:HTMLElement,planId?:string,practice?:TrainingSession|null,week?:DevelopmentWeek,season?:{skill?:import('../../lib/tiq-assessment-skills').TiqSkillId}):void=>{
         if(!active()||document.querySelector('dialog[open]'))return
         coachWorkspace=openGrowthPlan(client,current.user.id,active,trigger,{
+          coachMessage:(button,id,coach,body)=>openCoachMessages(client,current.user.id,active,button,undefined,id,undefined,()=>{void chatUnread.refresh()},{body,coach}),
           planId,practice,week,season,matches:()=>starterAssessment.matchHistory(),updated:(snapshot,pendingId,pendingUnavailable)=>practicePlan.update(snapshot,pendingId,pendingUnavailable),
           restoreFocus:()=>{const target=trigger.isConnected?trigger:practiceFocus.querySelector<HTMLElement>('[data-plan-open]')??starterTiq.querySelector<HTMLElement>('[data-starter-plan]');target?.focus({preventScroll:true})},
           retake:()=>{if(active())starterTiq.querySelector<HTMLButtonElement>('[data-starter-edit]')?.click()},

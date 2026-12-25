@@ -4488,6 +4488,38 @@ body .tiq-steps li[aria-current]{color:#fff;background:#214985;box-shadow:inset 
 .tiq-plan-report .report-next {background:linear-gradient(115deg,#193f70,#0e284a);padding:var(--report-pad);border-top:1px solid #3c6086;border-radius:0 0 20px 20px}
 .tiq-plan-report .report-next small {margin-bottom:7px}
 .tiq-growth-dialog .tiq-plan-report .report-next button {margin:15px 0 0;min-height:48px;width:100%}
+.tiq-growth-dialog .report-offer {
+ border:1px solid #4877a2;border-radius:18px;background:linear-gradient(115deg,#173969,#0b1f38);
+ padding:14px 16px 6px;margin:12px 0 16px;overflow-wrap:anywhere;
+}
+.tiq-growth-dialog .report-offer p {margin:4px 0 8px}
+.tiq-growth-dialog .report-offer :is(details,article) {padding:0;background:none;border:0;box-shadow:none;margin:0}
+.tiq-growth-dialog .report-offer article {border-top:1px solid var(--premium-line);padding-block:14px}
+.tiq-growth-dialog .report-offer article small {display:block;color:var(--premium-ice);font-weight:650}
+.tiq-growth-dialog .report-offer h4 {margin:6px 0}
+.tiq-growth-dialog .report-offer summary {color:var(--premium-lime)}
+.tiq-growth-dialog .report-offer time,.tiq-alignment-dialog time {display:inline-block}
+.tiq-growth-dialog .tiq-plan-report details.week-coach {
+ margin:0;padding:0 var(--report-pad);border-top:1px solid #325b82;background:linear-gradient(105deg,#123556,#0d2844);
+}
+.tiq-growth-dialog .tiq-plan-report .week-coach summary {min-height:52px;padding:15px 0;text-align:left;font-weight:700;color:#fff}
+.tiq-growth-dialog .tiq-plan-report .week-coach summary::marker {color:var(--premium-lime)}
+.tiq-growth-dialog .tiq-plan-report .week-coach[open] {padding-bottom:14px}
+.tiq-growth-dialog .tiq-plan-report .week-coach fieldset {border:0;margin:12px 0 0;padding:0;min-width:0}
+.tiq-growth-dialog .tiq-plan-report .week-coach legend {padding:0 0 8px;font-weight:700}
+.tiq-growth-dialog .tiq-plan-report .week-coach fieldset label {
+ grid-template-columns:22px minmax(0,1fr);align-items:center;min-height:48px;gap:12px;line-height:1.38;
+ border-top:1px solid #335578;padding:12px 0;margin:0;cursor:pointer;font-size:.94rem;
+}
+.tiq-growth-dialog .tiq-plan-report .week-coach input[type=checkbox] {
+ width:22px;height:22px;min-height:0;accent-color:var(--premium-lime);margin:0;
+}
+.tiq-growth-dialog .tiq-plan-report .week-coach label:has(input:checked) {color:white}
+.tiq-plan-report .week-coach [data-preview] {background:#06192f;padding:14px;border-radius:15px;margin-block:10px}
+.tiq-plan-report .week-coach [data-preview] small {color:var(--premium-lime);font-weight:700}
+.tiq-plan-report .week-coach [data-preview] p {white-space:pre-wrap}
+.tiq-growth-dialog .tiq-plan-report .week-coach button {width:100%;margin:10px 0 0}
+.tiq-growth-dialog .tiq-plan-report .week-coach [data-open-draft]:enabled {background:var(--premium-lime);border-color:transparent;color:#081d35}
 @media(max-width:360px) {
  .tiq-growth-dialog .tiq-plan-report h3 {font-size:1.28rem}
  .tiq-plan-report .report-weeks {gap:6px}

@@ -14,14 +14,26 @@ export function growthCoachBlocks(work:TrainingCoachWork|null,activeSource:strin
   })
 }
 
-export function growthCoachBlocksHtml(work:TrainingCoachWork|null,activePlan:GrowthSummary|undefined,locked:boolean,hasAssessment:boolean,now=new Date()){
+export const planDate=(day:string)=>new Date(day+'T12:00:00Z').toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric',timeZone:'UTC'})
+
+export function growthCoachBlocksHtml(work:TrainingCoachWork|null,activePlan:GrowthSummary|undefined,locked:boolean,hasAssessment:boolean,now=new Date(),
+  context?:{report:boolean;coaches:readonly {id:string;name:string}[]}){
   const blocks=growthCoachBlocks(work,activePlan?.sourceAssignment,now),ready=blocks.filter(row=>row.timing==='ready').length,needsDate=blocks.length-ready
   if(!work||activePlan&&!blocks.length)return ''
   const reason={past:'Ask your coach to set a new review date, then refresh your plan.',future:'Ask your coach to choose a nearer review date, then refresh your plan.',unavailable:'The review date could not be checked. Refresh your plan before starting this block.'}
   return `<div role="region" aria-label="Coach practice blocks">${ready?`<p><strong>${ready} coach practice ${ready===1?'block':'blocks'} ready</strong></p>`:''}${needsDate?`<p><strong>${needsDate} coach practice ${needsDate===1?'block needs a new review date':'blocks need new review dates'}</strong></p>`:''}
     ${activePlan?`<p>${ready?'Finish or archive your current plan before starting a coach block.':'Continue your current plan while your coach updates this block.'}</p><button type="button" class="secondary" data-open-current ${locked?'disabled':''}>Open current plan</button>`:ready&&!hasAssessment?'<p>Save a self-assessment before starting a coach block.</p>':''}
     ${needsDate?`<button type="button" class="secondary" data-block-refresh ${locked?'disabled':''}>Refresh coach blocks</button>`:''}
-    <details><summary>Coach practice blocks</summary>${blocks.map(({assignment,block,timing},index)=>`<article data-coach-block="${html(assignment.id)}"><h4>${html(assignment.title)}</h4><p class="coach-written">${html(block.target)}</p><p>${block.sessions} ${block.sessions===1?'practice':'practices'} · Review <time datetime="${html(block.reviewDate)}">${html(formatCalendarDay(block.reviewDate))}</time></p>${timing!=='ready'?`<p id="coach-block-date-${index}">${reason[timing]}</p>`:''}${!activePlan?`<button type="button" class="secondary" data-adopt="${html(assignment.id)}"${timing!=='ready'?` aria-describedby="coach-block-date-${index}"`:''} ${locked||!hasAssessment||timing!=='ready'?'disabled':''}>Use ${html(assignment.title)}</button>`:''}</article>`).join('')||'<p>No open practice blocks from your coaches.</p>'}</details></div>`
+    <details><summary>${context?.report&&blocks.length?(blocks.length===1?'View coach’s plan':'View coach plans'):'Coach practice blocks'}</summary>${blocks.map(({assignment,block,timing},index)=>{
+      const coach=context?.coaches.find(c=>c.id===assignment.studentLinkId)
+      const review=context?.report?planDate(block.reviewDate):formatCalendarDay(block.reviewDate)
+      return `<article data-coach-block="${html(assignment.id)}">
+        ${coach?`<small>From ${html(coach.name)}</small>`:''}<h4>${html(assignment.title)}</h4>
+        <p class="coach-written">${html(block.target)}</p>
+        <p>${block.sessions} ${block.sessions===1?'practice':'practices'} · Review <time datetime="${html(block.reviewDate)}">${html(review)}</time></p>
+        ${timing!=='ready'?`<p id="coach-block-date-${index}">${reason[timing]}</p>`:''}
+        ${!activePlan?`<button type="button" class="secondary" data-adopt="${html(assignment.id)}"${timing!=='ready'?` aria-describedby="coach-block-date-${index}"`:''} ${locked||!hasAssessment||timing!=='ready'?'disabled':''}>${context?.report?'Review coach plan':'Use '+html(assignment.title)}</button>`:''}</article>`
+    }).join('')||'<p>No open practice blocks from your coaches.</p>'}</details></div>`
 }
 
 export function growthCoachContext(plan: GrowthPlan, work: TrainingCoachWork | null) {

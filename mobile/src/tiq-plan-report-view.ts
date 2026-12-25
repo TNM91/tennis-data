@@ -68,6 +68,7 @@ export function planReportHtml(report:PlanReport,canStart:boolean,locked:boolean
     '<p>No completed matches loaded for these dates. Load earlier scorecards in My Lab, then refresh.</p>'}
    </div>
   </div>
+  <div data-report-coach></div>
   <div class="report-next"><small>Next four weeks</small><h4>${html(next.skill.drill.title)}</h4>
    <p>${html(next.why)}</p>
    ${canStart?`<button type="button" data-new-four data-report-plan ${locked?'disabled':''}>Plan ${perWeek} ${perWeek===1?'practice':'practices'} a week</button>`:''}

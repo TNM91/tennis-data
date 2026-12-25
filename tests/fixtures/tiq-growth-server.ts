@@ -13,6 +13,7 @@ export async function growthServer(){
   let loseReply=false,loseTrainingReply=false,loseCheckInReply=false,revoked=false,failRead=false,hold=false,connected=false,release:(()=>void)|null=null
   let planReads=0,holdPlanReply=false,planReplyHeld=false
   const practices=new Map<string,Record<string,unknown>>()
+  const messages:{id:string;body:string;owner:string;createdAt:string}[]=[]
   await db.exec(`create role anon;create role authenticated;create role service_role;create schema auth;create schema private;
     create table auth.users(id uuid primary key);
     create table coach_player_links(id text primary key,coach_user_id uuid,player_user_id uuid,updated_at timestamptz,status text,player_name text);
@@ -48,6 +49,21 @@ export async function growthServer(){
     const url=new URL(r.url),response=(body:unknown,status=200)=>({body,status})
     if(hold){hold=false;await new Promise<void>(resolve=>{release=resolve})}
     if(failRead&&r.method==='GET')return response({ok:false},503)
+    if(url.pathname==='/api/mobile/coach/messages'){
+      const link=(await db.query<{id:string;player_name:string;coach_user_id:string}>(
+        "select * from coach_player_links where (coach_user_id=$1 or player_user_id=$1) and status<>'paused'",[r.owner])).rows[0]
+      const coach=link?.coach_user_id===r.owner,student=url.searchParams.get('student')
+      if(!student)return response({ok:true,owner:r.owner,more:false,connections:link?[{
+        id:link.id,name:coach?link.player_name:'Your coach',role:coach?'coach':'player'}]:[]})
+      if(!link||student!==link.id)return response({ok:false},403)
+      const write=r.write as {id:string;body:string;message:string}
+      if(r.method==='PATCH')return response({ok:true,owner:r.owner,student,through:write.message})
+      if(r.method==='POST'&&!messages.some(m=>m.id===write.id)){
+        messages.push({id:write.id,body:write.body,owner:r.owner,createdAt:new Date().toISOString()})
+      }
+      const rows=messages.map(({owner,...m})=>({...m,mine:owner===r.owner}))
+      return response({ok:true,owner:r.owner,student,more:false,messages:rows,checked:rows.find(m=>m.id===url.searchParams.get('message'))??null})
+    }
     if(revoked&&(url.searchParams.has('student')||url.pathname==='/api/mobile/coach/assessments'))return response({ok:false},403)
     if(url.pathname==='/api/player/level-up-sessions'){
       if(r.method==='POST'){const session=(r.write as {session:Record<string,unknown>}).session;const saved={...session,playerUserId:r.owner,sessionJson:{cardId:session.cardId}};practices.set(r.owner+':'+session.id,saved);if(loseTrainingReply){loseTrainingReply=false;return response({ok:false},503)}return response({ok:true,session:saved})}

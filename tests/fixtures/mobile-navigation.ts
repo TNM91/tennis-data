@@ -464,7 +464,7 @@ window.fetch=async(input,init)=>{
   return Response.json({ok:true,owner,band:familyFixture.band,offices,links})
  }
  if(tiqUrl.pathname==='/api/mobile/email'&&new URL(location.href).searchParams.has('launch-audit'))return Response.json({ok:true},{status:202})
- if(new URL(location.href).searchParams.has('tiq-growth')&&['/api/mobile/first-party/tiq','/api/mobile/first-party/tiq/plans','/api/mobile/coach/overview','/api/mobile/coach/assessments','/api/mobile/coach/connection','/api/mobile/coach','/api/player/coach-assignments','/api/player/level-up-sessions'].includes(tiqUrl.pathname)){
+ if(new URL(location.href).searchParams.has('tiq-growth')&&['/api/mobile/first-party/tiq','/api/mobile/first-party/tiq/plans','/api/mobile/coach/overview','/api/mobile/coach/assessments','/api/mobile/coach/connection','/api/mobile/coach','/api/player/coach-assignments','/api/player/level-up-sessions','/api/mobile/coach/messages'].includes(tiqUrl.pathname)){
   const server=(window as unknown as {tiqGrowthServer:(request:{owner:string;method:string;url:string;write:unknown})=>Promise<{status:number;body:unknown}>}).tiqGrowthServer
   const result=await server({owner:currentNavigationOwner(),method:init?.method??'GET',url:tiqUrl.href,write:init?.body?JSON.parse(String(init.body)):null})
   return Response.json(result.body,{status:result.status})

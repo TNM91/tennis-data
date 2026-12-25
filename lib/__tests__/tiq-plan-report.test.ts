@@ -3,6 +3,7 @@ import {fourWeekSchedule} from '../../mobile/src/tiq-agenda'
 import {fourWeekBlock} from '../../mobile/src/tiq-four-week'
 import {planReport} from '../../mobile/src/tiq-plan-report'
 import {planReportHtml} from '../../mobile/src/tiq-plan-report-view'
+import {planCoachDraft,planCoachHighlights} from '../../mobile/src/tiq-plan-coach'
 import {reviewFingerprint,type ReviewCard} from '../../mobile/src/tiq-match-review'
 import {reviewKey} from '../../mobile/src/tiq-progress-keys'
 import type {TrainingSession} from '../../mobile/src/level-up-data'
@@ -25,6 +26,22 @@ const saved=(cards:ReviewCard[],skills:string[])=>{
 afterEach(()=>vi.unstubAllGlobals())
 
 describe('private four-week progress report',()=>{
+ it('keeps coach selections independent and excludes raw answers, notes, scores and identifiers',()=>{
+  const result=report(plan,[card(start),card('2027-01-06',{format:'doubles'})])
+  expect(planCoachDraft(result,[])).toBe('')
+  expect(planCoachDraft(result,['raw','target','notes'])).toBe('')
+  const items=planCoachHighlights(result)
+  expect(items.map(i=>i.id)).toEqual(['skill','tiq','practice','singles','doubles','next'])
+  for(const item of items){
+   const draft=planCoachDraft(result,[item.id,item.id])
+   expect(draft.split('\n')).toHaveLength(3)
+   expect(draft).toContain(item.text)
+   expect(draft).not.toMatch(/Private note|6-2|2026|2027|Record a full score/)
+   for(const other of items)if(other!==item)expect(draft).not.toContain(other.text)
+  }
+  const missing=planReport(plan,fourWeekSchedule(plan),'me',null,last,[],null,now)!
+  expect(planCoachHighlights(missing).map(row=>row.id)).toEqual(['practice','next'])
+ })
  it('keeps other plans, including coach assignments, on their existing review path',()=>{
   expect(report({...plan,sourceAssignment:'coach'})).toBeUndefined()
   expect(report({...plan,state:'active',assessment:null})).toBeUndefined()
