@@ -1,0 +1,92 @@
+import {eventCalendarStart} from '../../lib/calendar-date'
+import {matchTargetLimit,readScorecardPractice} from '../../lib/level-up/scorecard-practice'
+import type {NativeCalendar} from '../../lib/native-calendar-contract'
+import {tiqSkills} from '../../lib/tiq-assessment-skills'
+import type {GrowthPlan} from '../../lib/tiq-growth'
+import {calendarOccurrences,localCalendarDate,shiftCalendarDay} from './calendar-data'
+import {playing} from './calendar-planner'
+import type {TrainingSession} from './level-up-data'
+import {countedPractices,drillComparison} from './tiq-practice-progress'
+
+export function planWeek(plan:GrowthPlan){
+ if(plan.sourceAssignment||plan.sessions!==3)return
+ const start=localCalendarDate(new Date(plan.createdAt))
+ const skill=tiqSkills.find(s=>s.id===plan.skill)
+ if(!skill||shiftCalendarDay(start,7)!==plan.reviewDate)return
+ const end=shiftCalendarDay(start,6)
+ const target=plan.target.replace(/\p{Cc}+/gu,' ').trim()
+ if(!target)return
+ const shortened=target.length>matchTargetLimit
+ const focus=readScorecardPractice({cardId:skill.drill.id,target:shortened?
+  target.slice(0,matchTargetLimit-1).replace(/[\uD800-\uDBFF]$/,'').trimEnd()+'…':target})
+ const logs=plan.logs.filter(log=>log.date>=start&&log.date<=end).sort((a,b)=>a.date.localeCompare(b.date))
+ return {start,end,skill,focus,shortened,logs,active:plan.state==='active',
+  range:{from:shiftCalendarDay(start,-1),to:plan.reviewDate}}
+}
+export type PlanWeek=NonNullable<ReturnType<typeof planWeek>>
+
+// Include adjacent days when translating a club's clock to the player's local day.
+// Days with play are reserved in full. Many events have no reliable finish time.
+export function practiceAgenda(week:PlanWeek,calendar:NativeCalendar,now:Date){
+ const {start,end,logs,focus}=week
+ const today=localCalendarDate(now)
+ const items=calendar.personal.filter(item=>item.date>=start&&item.date<=end&&
+  item.kind==='practice'&&!item.recurrenceRule&&item.practiceFocus?.cardId===focus.cardId&&item.practiceFocus.target===focus.target)
+  .sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time))
+ const blocked=new Set(logs.map(log=>log.date))
+ const preferred=new Map<string,string[]>()
+ const availability=new Map(calendar.personal.filter(item=>item.kind==='availability').map(item=>[item.id,item.availabilityStatus]))
+ let incomplete=calendar.warnings.length>0||calendar.range.from>week.range.from||calendar.range.to<week.range.to
+ for(const event of calendarOccurrences(calendar)){
+  if(event.kind==='availability'){
+   if(availability.get(event.id)==='available')preferred.set(event.date,[...(preferred.get(event.date)??[]),event.time])
+   else blocked.add(event.date)
+   continue
+  }
+  if(!playing(event))continue
+  blocked.add(event.date)
+  if(event.timeZone&&event.time){
+   for(const time of [event.time,event.endTime]){
+    if(!time)continue
+    const stamp=eventCalendarStart(event.date,time.slice(0,5),event.timeZone)
+    if(!stamp){incomplete=true;continue}
+    blocked.add(localCalendarDate(stamp))
+   }
+  }
+ }
+ const planned=new Set(items.filter(item=>item.date>=today&&item.practiceCompletion?.state!=='completed'&&
+  (!item.time||Date.parse(item.date+'T'+item.time)>now.getTime())&&!logs.some(log=>log.date===item.date)).map(item=>item.date))
+ const remaining=Math.max(0,3-logs.length-planned.size)
+ const suggestions:{date:string;time:string;preferred:boolean}[]=[]
+ if(week.active&&!incomplete&&remaining){
+  const days=Array.from({length:7},(_,i)=>shiftCalendarDay(start,i))
+  const candidates=days.flatMap((date,index)=>{
+   if(date<today||blocked.has(date))return []
+   const weekend=[0,6].includes(new Date(date+'T12:00:00').getDay())
+   const marked=preferred.get(date)
+   const times=marked&&!marked.includes('')?marked.sort():weekend?['09:00','14:00','17:30']:['17:30','19:00']
+   const time=times.find(t=>Date.parse(date+'T'+t)>now.getTime()+1800000)
+   return time?[{date,index,time,preferred:preferred.has(date)}]:[]
+  })
+  // Keep sessions spread across the week. A saved date takes the nearest milestone.
+  const goals=[0,3,6].slice(logs.length)
+  for(const date of planned){
+   const distance=(n:number)=>Math.abs(n-days.indexOf(date))
+   goals.sort((a,b)=>distance(a)-distance(b)).shift()
+  }
+  for(const day of goals.sort((a,b)=>a-b)){
+   const pick=candidates.sort((a,b)=>Number(b.preferred)-Number(a.preferred)||
+    Math.abs(a.index-day)-Math.abs(b.index-day)||a.index-b.index).shift()
+   if(pick)suggestions.push({date:pick.date,time:pick.time,preferred:pick.preferred})
+  }
+  suggestions.sort((a,b)=>a.date.localeCompare(b.date))
+ }
+ return {items,suggestions,incomplete,remaining}
+}
+
+// Only compare complete rounds the player explicitly added to this plan.
+export function weekComparison(week:PlanWeek,owner:string,rows:TrainingSession[],now:Date){
+ const ids=new Map(week.logs.map(log=>[log.id,log.date]))
+ const linked=rows.filter(row=>row.cardId===week.focus.cardId&&ids.get(row.id.replace(/^level-up-/,''))===localCalendarDate(new Date(row.completedAt)))
+ return drillComparison(countedPractices(owner,linked,now),week.focus.cardId)
+}

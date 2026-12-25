@@ -28,6 +28,16 @@ The three suggested practice dates are today, three days from today and six days
 
 My Lab resumes the saved plan. Three-practice personal plans show Baseline, Repeat and Compare. Dates appear only when the review is seven days after creation in local time. Each confirmed practice log advances the current step. Reaching the session goal or review date opens the existing reassessment path. An active plan, a coach assignment or an unconfirmed write keeps its existing controls. Recommendations do not overwrite any of them.
 
+### Practice calendar and weekly recap
+
+Open **My Lab → My improvement plan → Practice calendar** on a saved personal plan with three practices and a review seven days after creation. The milestones show the original target dates. Tap a suggested time to review the drill, date, time and location. Only **Save private practice** writes the event. The plan and calendar are checked again before opening the editor. Changes in the editor still need a final check by the player.
+
+Suggestions use the TenAceIQ calendar only. They favor marked availability, respect specific times, skip days with play or unavailable notes and leave at least 30 minutes before the start. Missing calendar sources suppress suggestions. If every day is busy, the player can pick a time manually. A suggestion reserves no court and sends no invitation.
+
+The week lists one-time private practices with the same drill and calendar target. Calendar targets over 160 characters get a shortened preview. Matching uses the target and drill within the week, so an independently scheduled practice with both can appear. A date moved outside the week remains in Calendar. **Export 30-min reminder** checks the saved event and exports a single calendar event with an alert, excluding the target and practice notes. The player must finish adding it and update that copy after any reschedule.
+
+**Weekly recap** counts only confirmed plan logs dated within those seven days. It shows practice days and the latest note. Score comparisons use only complete rounds linked by training session ID, player, date and drill in the loaded history, at the same difficulty and in the same setting. Scheduling or completing a calendar entry alone adds no log and changes no rating. The recap remains available on the saved plan after the week ends.
+
 ## Rating evidence
 
 The authenticated GET endpoint accepts no player identifiers. The service-only database function resolves the signed-in member's current first-party league sample. The phone receives the owner's aggregate and recent steps without participant IDs, fixture IDs, other people's ratings or raw data. The endpoint has no scheduled work, persistent rating table or shared cache. It is called when the player opens the preview or retries.

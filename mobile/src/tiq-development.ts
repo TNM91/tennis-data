@@ -56,7 +56,7 @@ export function practiceMilestones(plan:GrowthPlan){
   return `<li ${done?'class="done"':i===plan.logs.length?'aria-current="step"':''}>
    ${day?`<time datetime="${day}">${shortDate(day)}</time>`:''}<span>${done?'✓ ':''}${title}</span></li>`
  })
- return `${weekly?'<small class="tiq-dates-label">Suggested practice dates</small>':''}<ol class="tiq-steps" aria-label="Practice milestones">${items.join('')}</ol>`
+ return `${weekly?'<small class="tiq-dates-label">Original target dates</small>':''}<ol class="tiq-steps" aria-label="Practice milestones">${items.join('')}</ol>`
 }
 export function developmentHtml(week:DevelopmentWeek){
  const {skill,steps,reason,metric,mode,players,previous,target,reps,setting,block}=week
