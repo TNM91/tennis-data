@@ -69,7 +69,7 @@ type OpenReview=(card:ReviewCard,trigger:HTMLButtonElement)=>boolean
 export type WeeklyPlanAction={existing:()=>boolean;open:(trigger:HTMLElement,week?:DevelopmentWeek)=>void}
 export function openPerformance(client:SupabaseClient,owner:string,current:()=>boolean,trigger:HTMLButtonElement,
  survey:Survey|null,cards:readonly ReviewCard[],openDrill:(id:string,trigger:HTMLButtonElement)=>void,review?:OpenReview,weekly?:WeeklyPlanAction,focusChanged?:()=>void,openLog?:()=>void,
- options?:{page:'dna'|'week'|'report';message?:(trigger:HTMLButtonElement,id:string,name:string,draft:string)=>void}){
+ options?:{page:'dna'|'week'|'report';assignment?:(trigger:HTMLButtonElement,id:string)=>void;message?:(trigger:HTMLButtonElement,id:string,name:string,draft:string)=>void}){
  const dialog=document.createElement('dialog')
  dialog.className='tiq-report'
  dialog.setAttribute('aria-labelledby','tiq-heading')
@@ -161,7 +161,9 @@ export function openPerformance(client:SupabaseClient,owner:string,current:()=>b
   dialog.onclose=null;dialog.close();dialog.remove();action()
  }
  const drillFromReport=(id:string)=>leave(()=>openDrill(id,trigger))
- const gamePlan=mountGamePlan(dialog.querySelector<HTMLElement>('.tiq-game')!,active,{focusChanged,openDrill:drillFromReport})
+ const gamePlan=mountGamePlan(dialog.querySelector<HTMLElement>('.tiq-game')!,active,{focusChanged,openDrill:drillFromReport,
+  coach:{client,assignment:options?.assignment?(_,id)=>leave(()=>options.assignment?.(trigger,id)):undefined,
+   compose:options?.message?(_,id,name,draft)=>leave(()=>options.message?.(trigger,id,name,draft)):undefined}})
  let training:Promise<CountedPractice[]>|undefined
  let session:CountedPractice|undefined
  function openReview(card:ReviewCard,button:HTMLButtonElement){
@@ -196,6 +198,7 @@ export function openPerformance(client:SupabaseClient,owner:string,current:()=>b
  const visitReport=()=>{if(!requested){requested=true;refresh();insights()}}
  for(const button of pages)button.onclick=()=>{
   if(!active()||button.getAttribute('aria-pressed')==='true')return
+  body.querySelector<HTMLDetailsElement>('.tiq-match-day')!.open=false
   const show=button.dataset.page==='dna',showWeek=button.dataset.page==='week'
   if(profile.hidden&&weekHost.hidden)reportScroll=body.scrollTop
   const source=profile.hidden?weekHost:profile

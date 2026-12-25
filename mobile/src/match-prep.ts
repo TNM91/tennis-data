@@ -1,6 +1,7 @@
 import {eventCalendarStart} from '../../lib/calendar-date'
 import type {CalendarOccurrence} from './calendar-data'
 import {mountGamePlan,type GamePlan} from './tiq-game-plan'
+import type {CoachLoopOptions} from './tiq-coach-loop-view'
 
 type Start=Pick<CalendarOccurrence,'date'|'time'|'timeZone'>
 export function leaveBy(event:Start,travel:number,early:number){
@@ -16,7 +17,7 @@ export function leaveBy(event:Start,travel:number,early:number){
 }
 
 export function mountMatchPrep(panel:HTMLDetailsElement,game:HTMLDetailsElement,owner:string,active:()=>boolean,
- onChange:(plan?:GamePlan)=>void,openDrill:(id:string,trigger:HTMLButtonElement)=>void){
+ onChange:(plan?:GamePlan)=>void,openDrill:(id:string,trigger:HTMLButtonElement)=>void,coach?:CoachLoopOptions){
  const storageKey='tiq:match-prep:'+owner
  const steps=['Rackets and court shoes','Water and towel','Warm-up drill complete']
  panel.innerHTML=`<summary>Match prep <b></b></summary>
@@ -42,7 +43,7 @@ export function mountMatchPrep(panel:HTMLDetailsElement,game:HTMLDetailsElement,
  }catch{/* The checklist also works in memory. */}
  const first=panel.querySelector<HTMLElement>('.match-routine div')!
  let defaultCue=''
- const routine=mountGamePlan(game.querySelector<HTMLElement>('.tiq-game')!,active,{openDrill,onChange:plan=>{
+ const routine=mountGamePlan(game.querySelector<HTMLElement>('.tiq-game')!,active,{openDrill,coach,onChange:plan=>{
   first.textContent=plan?.priorities[0].cue??defaultCue
   onChange(plan)
  }})

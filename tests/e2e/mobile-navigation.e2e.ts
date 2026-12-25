@@ -19040,6 +19040,121 @@ for(const width of [320,390])test('Player opens training from coach chat and kee
  await expect(panel).toHaveCount(0)
 })
 
+for(const width of [320,390])test('Match Day coach reviews and assigns an exact drill at '+width,async({page},info)=>{
+ await useFirstPartyNavigation(page)
+ await page.setViewportSize({width,height:844})
+ await page.goto(origin+'/?unlinked=1&coach-challenge=1'+(width===320?'&large=1':''))
+ await page.getByRole('navigation',{name:'Main navigation'}).getByRole('button',{name:'More',exact:true}).click()
+ await page.locator('[data-app-destination="coach"]').click()
+ await page.getByRole('button',{name:'For coaches',exact:true}).click()
+ await page.locator('[data-app-destination="coach-workspace"]').click()
+ const workspace=page.getByRole('dialog',{name:'Coach workspace',exact:true})
+ await workspace.getByRole('button',{name:/Alex Rivera/}).click()
+ const panel=workspace.locator('.coach-match-builder')
+ await panel.locator('summary').click()
+ await expect(panel.locator('option')).toHaveCount(6)
+ await panel.getByLabel('Match skill').selectOption('return')
+ await expect(panel).toContainText('Return Depth Lane')
+ await panel.evaluate(el=>el.scrollIntoView({block:'center'}))
+ expect(await panel.evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThan(2)
+ await page.screenshot({path:info.outputPath('coach-build-'+width+'.png'),scale:'css'})
+ await panel.getByRole('button',{name:'Customize practice'}).click()
+ await expect(workspace.locator('#coach-title')).toHaveValue('Match Day · Return')
+ await expect(workspace.locator('#coach-instructions')).toHaveValue(/Return ten serves/)
+ await workspace.locator('#coach-title').fill('Deep returns on second serves')
+ await workspace.getByRole('button',{name:'Review assignment'}).click()
+ await expect(workspace).toContainText('Linked drill · Return Depth Lane')
+ await workspace.getByRole('button',{name:'Edit details'}).click()
+ await workspace.getByRole('button',{name:'Review assignment'}).click()
+ await workspace.getByRole('button',{name:'Assign practice',exact:true}).click()
+ await expect(workspace).toContainText('Practice assigned')
+ await expect(workspace.locator('[data-coach-practice-saved]')).toContainText('Deep returns on second serves')
+})
+
+for(const width of [320,390])test('Match Day player previews coach drills and shares only selected follow-up counts at '+width,async({page},info)=>{
+ const account=tiqAccountServer()
+ await page.exposeFunction('tiqAccountServer',async(request:TiqFixtureRequest)=>{
+  const reply=await account.request(request)
+  const [coach]=(reply.body as {coaches?:{id:string}[]}).coaches??[]
+  if(coach)coach.id='student-two'
+  return reply
+ })
+ await useFirstPartyNavigation(page)
+ await page.setViewportSize({width,height:844})
+ await page.clock.setFixedTime(new Date(2026,11,24,12))
+ await page.goto(origin+'/?unlinked=1&training-inbox-review=1&chat-training=1&practice-coach-review=1&tiq-account=1'+(width===320?'&large=1':''))
+ const nav=page.getByRole('navigation',{name:'Main navigation'})
+ await nav.getByRole('button',{name:'Explore',exact:true}).click()
+ await page.evaluate(owner=>{
+  const {practiceCoachFixture}=window as unknown as typeof import('../fixtures/mobile-training-inbox')
+  const finished=practiceCoachFixture.assignments.find(row=>row.status==='completed')!
+  finished.title='Second serve control'
+  finished.assignment={cardId:'serve-target-call',detail:'Call wide or body before the toss.',
+   coachReview:{reviewedAt:'2026-12-21T16:00:00Z',note:'Private feedback',nextFocus:'Keep the toss steady.'},
+   playerCheckIn:{completedAt:'2026-12-20T16:00:00Z',recap:'Private recap',evidence:'Private evidence'}}
+  const {personalMatchFixture}=window as unknown as typeof import('../fixtures/mobile-personal-matches')
+  ;(window as unknown as typeof import('../fixtures/mobile-coach-chats')).coachChatFixture.enabled=true
+  for(const day of [23,22,20,18,16]){
+   const id=crypto.randomUUID(),match_date='2026-12-'+day,format='singles',outcome='Lost',score='2-6 3-6'
+   personalMatchFixture.rows.push({id,match_date,format,outcome,score,opponent:'Private rival '+day,owner_user_id:owner,
+    calendar_match_id:null,created_at:match_date+'T15:00:00Z',revision:crypto.randomUUID()})
+   localStorage.setItem('tiq:match-check:v1:'+owner+':'+id,JSON.stringify({
+    match:[match_date,format,outcome,score].join('|'),best:day>20?'serve':'net',work:day>20?'net':'serve'
+   }))
+  }
+ },tiqPlayer)
+ await nav.getByRole('button',{name:'My Lab',exact:true}).click()
+ await expect(page.getByRole('button',{name:'Open scorecard for Private rival 23',exact:true})).toHaveCount(1)
+ await page.locator('[data-tiq-performance]').click()
+ await page.getByText('Match Day game plan',{exact:true}).click()
+ const plan=page.locator('dialog .tiq-game'),panel=plan.locator('.prep-coach')
+ await plan.getByRole('button',{name:'Singles',exact:true}).click()
+ await expect(panel).toBeHidden()
+ await plan.locator('[data-show-coach]').click()
+ await expect(panel.locator('[data-drill-choice]')).toHaveCount(2)
+ await expect(panel).not.toContainText('Other coach')
+ await panel.locator('[data-try-coach]').click()
+ await expect(plan.getByLabel('Match focus')).toHaveValue('movement')
+ expect(await page.evaluate(owner=>localStorage.getItem('tiq:match-focus:v1:'+owner),tiqPlayer)).toBeNull()
+ await plan.locator('[data-show-coach]').click()
+ await panel.locator('[data-choose-drill]').click()
+ await panel.getByRole('button',{name:/Second serve control/}).click()
+ await expect(panel).toContainText('Keep the toss steady.')
+ await expect(panel).toContainText('2 before')
+ await expect(panel).toContainText('Held up · 0 of 2 before, 2 of 2 after')
+ const draft=panel.locator('[data-coach-update]')
+ await expect(draft).toBeDisabled()
+ await panel.locator('input[value=held]').check()
+ const preview=(await panel.locator('[data-coach-preview]').textContent())!
+ await expect(panel.locator('[data-coach-preview]')).toHaveCSS('white-space','pre-wrap')
+ expect(preview.split('\n')).toHaveLength(4)
+ expect(preview).toContain('Held up · 0 of 2 before, 2 of 2 after')
+ expect(preview).not.toMatch(/Needs work|Private|Call wide|toss|2-6|2026|student-two/)
+ await panel.locator('.prep-follow').evaluate(el=>el.scrollIntoView({block:'center'}))
+ await page.screenshot({path:info.outputPath('coach-share-'+width+'.png'),scale:'css'})
+ expect(await panel.evaluate(el=>[el,...el.querySelectorAll('*')].filter(item=>item.clientWidth&&item.scrollWidth-item.clientWidth>1)
+  .map(item=>item.tagName+'.'+item.className+' '+item.scrollWidth+'/'+item.clientWidth))).toEqual([])
+ if(width===320){
+  await page.evaluate(()=>{
+   const {practiceCoachFixture}=window as unknown as typeof import('../fixtures/mobile-training-inbox')
+   practiceCoachFixture.assignments.find(row=>row.status==='completed')!.updatedAt='2026-12-24T20:00:00Z'
+  })
+  await draft.click()
+  await expect(panel).toContainText('Nothing was sent')
+  await expect(page.locator('[data-chat-form]')).toHaveCount(0)
+  await panel.getByRole('button',{name:'Check again'}).click()
+  await panel.getByRole('button',{name:'Practice & check in'}).click()
+  await expect(page.locator('[data-coach-assignment-focus]')).toContainText('Return depth under pressure')
+  await expect(page.locator('[data-coach-checkin="training-return"]')).toBeVisible()
+ }else{
+  await draft.click()
+  await expect(page.locator('dialog [data-connection]')).toHaveValue('student-two')
+  await expect(page.locator('dialog [data-connection]')).toBeDisabled()
+  await expect(page.locator('[data-chat-form] textarea')).toHaveValue(preview)
+ }
+ expect(await page.evaluate(()=>(window as unknown as typeof import('../fixtures/mobile-coach-chats')).coachChatFixture.messages)).toEqual([])
+})
+
 for(const width of [320,390])test('Coach challenge setup and recognition at '+width+'px',async({page},info)=>{
  await useFirstPartyNavigation(page)
  await page.setViewportSize({width,height:844})

@@ -25,7 +25,7 @@ export function mountStarterTiq(
   openAssessments: (trigger: HTMLButtonElement, self?: StarterAnswers) => void,
   openProgress?: (trigger: HTMLButtonElement) => void,
   account?: {client: SupabaseClient; weekly?:WeeklyPlanAction; focusChanged?:()=>void; review?: (card:Scorecard,trigger:HTMLButtonElement)=>boolean; openPlan?: (trigger: HTMLElement) => void; openHistory: (trigger: HTMLElement, device: DeviceAssessment[], changed: (page: TiqHistory) => void, closed: () => void) => void
-    message?:(trigger:HTMLButtonElement,id:string,name:string,draft:string)=>void},
+    assignment?:(trigger:HTMLButtonElement,id:string)=>void;message?:(trigger:HTMLButtonElement,id:string,name:string,draft:string)=>void},
 ) {
   const storage = starterStorage(owner)
   const active = () => current() && host.isConnected
@@ -406,7 +406,7 @@ export function mountStarterTiq(
     if(account)for(const button of host.querySelectorAll<HTMLButtonElement>('[data-lab-page]'))button.onclick=()=>{
       const tab=button.dataset.labPage
       if(active()&&!busy&&!document.querySelector('dialog[open]'))openPerformance(account.client,owner,active,button,result,scoreHistory,openDrill,account.review,account.weekly,account.focusChanged,openMatchLog,
-        {page:tab==='dna'||tab==='week'?tab:'report',message:account.message})
+        {page:tab==='dna'||tab==='week'?tab:'report',message:account.message,assignment:account.assignment})
     }
     paintMatchForm()
   }

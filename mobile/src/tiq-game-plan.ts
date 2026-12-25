@@ -7,6 +7,7 @@ import {matchInsights,type ReviewCard} from './tiq-match-review'
 import {readMatchFocus,saveMatchFocus,type GameFormat} from './tiq-match-focus'
 import {fitsPractice,progressMatches,type CountedPractice} from './tiq-practice-progress'
 import {practiceOutings} from './tiq-practice-impact'
+import {mountCoachLoop,type CoachLoopOptions} from './tiq-coach-loop-view'
 
 const plays:Record<TiqSkillId,{warm:string;singles:string;doubles:string;next:string;pair:string;reset:string}>={
  serve:{warm:'Call wide or body. Hit two serves to each side, then two second serves.',
@@ -102,6 +103,7 @@ function advantageHtml({advantage,skill,format}:GamePlan){
 
 export function mountGamePlan(host:HTMLElement,active:()=>boolean,options:{
  onChange?:(plan?:GamePlan)=>void;openDrill?:(id:string,trigger:HTMLButtonElement)=>void;focusChanged?:()=>void
+ coach?:CoachLoopOptions
 }){
  let format:GameFormat|undefined,choice:TiqSkillId|undefined,identity=''
  let source:PlanSource|undefined,stored:TiqSkillId|undefined
@@ -109,7 +111,11 @@ export function mountGamePlan(host:HTMLElement,active:()=>boolean,options:{
  host.innerHTML=`<div class="tiq-game-switch" role="group" aria-label="Game plan format">
    <button type="button" class="secondary" data-side="singles">Singles</button>
    <button type="button" class="secondary" data-side="doubles">Doubles</button></div>
-  <div data-game-body></div><div role="status" data-game-status></div>`
+  <div data-coach-loop></div><div data-game-body></div><div role="status" data-game-status></div>`
+ const coachHost=host.querySelector<HTMLElement>('[data-coach-loop]')!
+ let coachKey='',coachCards:PlanSource['cards']|undefined,closeCoach:(()=>void)|undefined
+ const container=host.closest('details')
+ container?.addEventListener('toggle',()=>{if(!container.open)closeCoach?.()})
  const group=host.querySelector<HTMLElement>('.tiq-game-switch')!
  const body=host.querySelector<HTMLElement>('[data-game-body]')!
  const status=host.querySelector<HTMLElement>('[data-game-status]')!
@@ -118,6 +124,19 @@ export function mountGamePlan(host:HTMLElement,active:()=>boolean,options:{
   if(!source||!valid())return
   status.textContent=''
   for(const side of sides)side.setAttribute('aria-pressed',String(side.dataset.side===format))
+  if(options.coach&&(coachKey!==identity+format||coachCards!==source.cards)){
+   coachKey=identity+format
+   coachCards=source.cards
+   coachHost.replaceChildren()
+   closeCoach=format?mountCoachLoop(coachHost,source,format,valid,options.coach,id=>{
+    choice=id
+    paint()
+    const select=body.querySelector('select')
+    select?.focus({preventScroll:true})
+    select?.scrollIntoView({block:'nearest'})
+    status.textContent='Preview only. Save the focus to use it on today’s scorecards.'
+   },options.openDrill):undefined
+  }
   if(!format){
    body.innerHTML='<p>Choose your format for a match focus, opening plays and a warm-up.</p>'
    options.onChange?.()

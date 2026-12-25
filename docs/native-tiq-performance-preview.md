@@ -63,6 +63,16 @@ Open **My Lab → Match performance → Match Day game plan** or **Game plan** o
 
 On a matching scorecard, **Quick match review** offers **Held up** and **Needs work** only when both skill answers are blank. Tapping one records that answer through the existing private review. Edit or clear it with the usual menus. Opening a scorecard records nothing. These answers affect recommendations without changing TiQ ratings.
 
+### Coach drills and match follow-up
+
+From **Coach studio → Students & assignments**, open a connected, active student and choose **Set a Match Day focus**. Pick one of the six TiQ skills, customize the target and due date, then review the recipient, drill and instructions before assigning. The linked drill stays attached when the title changes. It uses the existing practice assignment, player check-in and feedback tools.
+
+From a **Game plan** in My Lab or Match performance, choose singles or doubles and open **Coach drills**. The list checks current player connections on demand. It includes assigned drills and check-ins from the last 90 days with a matching TiQ drill ID. Multi-drill packs, paused connections and ambiguous coach names stay out. **Practice & check in** opens the selected assignment in Training inbox. On a completed drill, the coach’s next focus or feedback appears when available. The player can repeat the drill or preview the skill. Only saving a focus changes today's prompt.
+
+After a player checks in, compare up to five completed scorecards per side in the four weeks before and after the check-in. The check-in day is excluded. If a day falls across the sample limit, the whole day drops out. Each question uses only its own explicit answers. Skipped and conflicting answers are excluded. These counts describe the player's reviews and cannot establish what caused a change.
+
+The player can select **Held up**, **Needs work** or both for one coach message. Neither is selected by default. The draft contains the drill, format, comparison window, selected counts and a question. It omits the assignment text, names, scores, dates, match notes and check-in details. The app checks the coach connection and assignment again before opening the editable draft, and Coach Messages requires the player role on the same link. Only the player can send the message. There is no ongoing access to private scorecards or ratings.
+
 ## Practice Impact
 
 In **Match performance → Practice Impact**, choose a saved session for any of the six TiQ drills. The picker starts with the most recent complete session that has played matches both before and after it, or the latest session when no comparison is ready. Selection depends only on dates and complete scores. Changing the format keeps the selected session when compatible. Solo and partner sessions work in either format.

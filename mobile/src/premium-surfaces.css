@@ -8273,6 +8273,63 @@ body .tiq-game .tiq-game-heading{
  background:radial-gradient(ellipse at 98% 0,#2962ce80,transparent 64%),linear-gradient(135deg,#15437f,#0b2345 85%)
 }
 body .tiq-game .prep-advantage{padding-bottom:11px;margin-bottom:12px;border-bottom:1px solid #89bfee55}
+body .tiq-game button[data-show-coach].secondary{
+ display:flex;align-items:center;justify-content:space-between;width:100%;min-height:44px;border:0;box-shadow:none;border-radius:8px;
+ margin:0 0 6px;background:transparent;padding:7px 4px;color:#afe0ff;font-size:.96rem;font-weight:740
+}
+body .tiq-game [data-show-coach]::after{
+ content:"";width:8px;height:8px;margin-inline:6px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(45deg)
+}
+body .tiq-game [data-show-coach][aria-expanded=true]::after{transform:rotate(225deg);color:var(--premium-lime)}
+body .tiq-game .prep-coach,body .coach-workspace-dialog details.coach-match-builder{
+ min-width:0;overflow-wrap:anywhere;padding:14px;margin:0 0 14px;border:1px solid #4a77aa;border-radius:18px;
+ background:radial-gradient(ellipse at 90% 0%,#2258ac77,transparent 58%),linear-gradient(135deg,#12366a,#091d37 65%);
+ color:#e8f5ff;line-height:1.43;font-size:.94rem
+}
+body .coach-workspace-dialog details.coach-match-builder{margin-top:14px}
+body .coach-workspace-dialog details.coach-match-builder summary{min-height:44px;padding:10px 0;font-weight:760;cursor:pointer;font-size:1.02rem;color:#fff}
+body .coach-workspace-dialog details.coach-match-builder p{margin:4px 0 12px;font-size:.91rem;color:#cce0fa}
+body .coach-match-builder [data-match-target],body .tiq-game [data-coach-progress]{
+ border-top:1px solid #8cc6ff59;padding-top:12px;margin-top:13px
+}
+body .coach-match-builder [data-match-target]{margin-bottom:14px}
+body .coach-workspace-dialog details.coach-match-builder label{
+ display:grid;position:relative;grid-template-columns:minmax(0,1fr);gap:6px;margin:0;color:#c9e6ff;font-weight:650;font-size:.9rem
+}
+body .coach-workspace-dialog details.coach-match-builder label::after{
+ content:"";position:absolute;pointer-events:none;bottom:20px;right:16px;width:8px;height:8px;
+ border:solid #acd7ff;border-width:0 2px 2px 0;transform:rotate(45deg)
+}
+body .coach-workspace-dialog details.coach-match-builder select{
+ appearance:none;-webkit-appearance:none;box-sizing:border-box;width:100%;min-width:0;min-height:46px;max-width:100%;margin:0;border-radius:12px;padding:9px 36px 9px 12px;
+ font-size:1rem;line-height:1.38;text-overflow:ellipsis;border:1px solid #5888bc;color:white;background:#071c35
+}
+body .tiq-game .prep-coach strong,body .coach-match-builder [data-match-target] strong{display:block;color:white;font-size:1.12rem;font-weight:760;margin:3px 0 6px}
+body .tiq-game .prep-coach small{font-weight:750;color:#c3f866;font-size:.79rem;letter-spacing:.04em}
+body .tiq-game .prep-coach button,body .coach-match-builder button{
+ white-space:normal;min-width:0;width:100%;line-height:1.3;min-height:46px;margin:0;padding:10px 8px;font-size:.93rem
+}
+body .tiq-game .prep-coach button+button{margin-top:10px}
+body .tiq-game .prep-coach button:is([data-choose-drill],[data-drill-choice]){
+ text-align:left;overflow-wrap:anywhere;margin-top:8px;background:#091c34;color:white;border:1px solid #5784b6;border-radius:12px;padding:10px 12px
+}
+body .tiq-game .prep-coach [data-choose-drill]{display:grid;align-items:center;gap:10px;grid-template-columns:minmax(0,1fr) 14px}
+body .tiq-game .prep-coach [data-choose-drill]::after{
+ content:"";width:8px;height:8px;border:solid #a6d6ff;border-width:0 2px 2px 0;transform:rotate(45deg)
+}
+body .tiq-game .prep-coach [data-choose-drill][aria-expanded=true]::after{transform:rotate(225deg)}
+body .tiq-game .prep-coach [data-drill-choice] span{display:block;margin-top:4px;color:#b9d6f6;font-size:.84rem;font-weight:550}
+body .tiq-game .prep-coach button[data-drill-choice][aria-pressed=true]{background:#164370;border-color:#baf451}
+body .tiq-game .prep-follow{margin-top:16px;padding-top:14px;border-top:1px solid #7391be77}
+body .tiq-game .prep-tally{display:flex;flex-wrap:wrap;gap:4px 14px}
+body .tiq-game .prep-tally span{font-size:.93rem;color:#a5deff;font-weight:730;font-variant-numeric:tabular-nums}
+body .tiq-game .prep-follow fieldset{min-inline-size:0;border:0;padding:0;margin:0}
+body .tiq-game .prep-follow legend{font-weight:730;padding:0}
+body .tiq-game .prep-follow label{display:flex;align-items:center;gap:9px;min-height:46px;margin:0;padding:7px 0}
+body .tiq-game .prep-follow label span{font-size:.92rem;color:#e2f3ff}
+body .tiq-game .prep-follow input[type=checkbox]{appearance:auto;flex:none;width:22px;height:22px;min-height:0;padding:0;accent-color:#beef5d;margin:0}
+body .tiq-game .prep-follow [data-coach-preview]{border-radius:12px;padding:12px;white-space:pre-wrap;background:#05182f}
+body .tiq-game .prep-coach .prep-instruction{white-space:pre-line}
 body .tiq-game .prep-strength{display:flex;align-items:center;flex-wrap:wrap;gap:6px 12px;margin:6px 0}
 body .tiq-game .prep-strength strong{margin:0;line-height:1.15;color:white;font-size:1.45rem;letter-spacing:-.03em}
 body .tiq-game .prep-marks{display:flex;max-width:100%;align-items:stretch;gap:3px;padding:0 4px;transform:skew(-17deg)}

@@ -1014,6 +1014,18 @@ async function lab(entry?:'coach'|'trophies'|PlayerLink|{scorecard:CalendarScore
   bindLabActions()
   refreshLabTraining=undefined
   let dailyFocus:ReturnType<typeof mountDailyFocus>|undefined
+  const coachAssignment=(button:HTMLButtonElement,id:string)=>{
+    const active=()=>version===revision&&current.user.id===session?.user.id
+    if(!active()||!button.isConnected||connection?.isSaving()||document.querySelector('dialog[open]'))return
+    button.focus({preventScroll:true})
+    training=openLevelUp(client,current.user.id,active,{view:'coach',assignmentId:id,
+      onClose:work=>{if(active())coachNextAssignment.update(current.user.id,work)}})
+  }
+  const coachDraft=(button:HTMLButtonElement,id:string,name:string,draft:string)=>{
+    const active=()=>version===revision&&current.user.id===session?.user.id
+    if(!active()||!button.isConnected||document.querySelector('dialog[open]'))return
+    coachWorkspace=openCoachMessages(client,current.user.id,active,button,undefined,id,undefined,()=>{void chatUnread.refresh()},{body:draft,coach:name})
+  }
   const calendar=document.createElement('div')
   if(!error){
     calendar.className='lab-up-next'
@@ -1049,7 +1061,7 @@ async function lab(entry?:'coach'|'trophies'|PlayerLink|{scorecard:CalendarScore
         if(!active()||connection?.isSaving()||document.querySelector('dialog[open]'))return
         button.focus({preventScroll:true})
         training=openLevelUp(client,current.user.id,active,'planner')
-      })
+      },{client,compose:coachDraft,assignment:coachAssignment})
       calendar.before(today)
       let generation=0
       const owner=current.user.id
@@ -1192,10 +1204,7 @@ async function lab(entry?:'coach'|'trophies'|PlayerLink|{scorecard:CalendarScore
           if(active())starterTiq.querySelector<HTMLButtonElement>('[data-starter-edit]')?.click()
         })
       },{client,openPlan,focusChanged:dailyFocus?.refreshGamePlan,weekly:{existing:practicePlan.hasPlan,open:(trigger,week)=>openPlan(trigger,undefined,null,week)},
-        message:(button,id,name,draft)=>{
-          if(!active()||document.querySelector('dialog[open]'))return
-          coachWorkspace=openCoachMessages(client,current.user.id,active,button,undefined,id,undefined,()=>{void chatUnread.refresh()},{body:draft,coach:name})
-        },
+        message:coachDraft,assignment:coachAssignment,
         review:(card,trigger)=>personalMatchLog?.review(card,trigger)??false,openHistory:(trigger,device,changed,closed)=>{
         coachWorkspace=openTiqAccountHistory(client,current.user.id,active,trigger,{device,changed,closed})
       }})

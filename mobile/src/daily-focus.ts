@@ -7,6 +7,7 @@ import {weeklyStreak,weeklyStreakHtml} from './practice-awards'
 import {mountMatchPrep} from './match-prep'
 import {countedPractices} from './tiq-practice-progress'
 import type {GamePlan} from './tiq-game-plan'
+import type {CoachLoopOptions} from './tiq-coach-loop-view'
 import {scheduleSummary,type ScheduleWarning} from './calendar-planner'
 import {eventCalendarStart} from '../../lib/calendar-date'
 import {highlightDateDetails} from './lab-calendar'
@@ -110,7 +111,7 @@ export function todayTraining(owner:string,history:TrainingSession[],now:Date){
  return {start,dates,sessions,drill,practices:countedPractices(owner,history,now),streak:weeklyStreak(owner,history,now),today:localCalendarDate(now)}
 }
 
-export function mountDailyFocus(host:HTMLElement,owner:string,active:()=>boolean,drill:(button:HTMLButtonElement,id:string,quick?:{pressure:boolean})=>void,plan:(button:HTMLButtonElement)=>void){
+export function mountDailyFocus(host:HTMLElement,owner:string,active:()=>boolean,drill:(button:HTMLButtonElement,id:string,quick?:{pressure:boolean})=>void,plan:(button:HTMLButtonElement)=>void,coach?:CoachLoopOptions){
  let training:ReturnType<typeof todayTraining>|undefined
  let openMatch:((button:HTMLButtonElement,event:CalendarOccurrence)=>void)|undefined
  let warnings=new Map<string,ScheduleWarning>()
@@ -133,7 +134,7 @@ export function mountDailyFocus(host:HTMLElement,owner:string,active:()=>boolean
  const prep=mountMatchPrep(host.querySelector<HTMLDetailsElement>('.match-prep')!,host.querySelector<HTMLDetailsElement>('.daily-game-plan')!,owner,active,selectedPlan=>{
   gamePlan=selectedPlan
   host.querySelector<HTMLElement>('.daily-copy p')!.textContent=gamePlan?.priorities[0].cue??defaultCue
- },(id,trigger)=>drill(trigger,id))
+ },(id,trigger)=>drill(trigger,id),coach)
  const controls=host.querySelector<HTMLElement>('.daily-switch')!
  const [previous,next]=Array.from(controls.querySelectorAll('button'))
  const [view,button]=Array.from(host.querySelectorAll<HTMLButtonElement>('.daily-actions button'))
