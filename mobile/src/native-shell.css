@@ -194,7 +194,7 @@ body :is(.player-chat-hub-sheet,.chat-room-options-panel) :is(button,summary) {m
 
 /* Interaction feedback without moving navigation or obscuring the keyboard focus ring. */
 body[data-screen] :is(button,a[href],input,select,textarea,summary,[tabindex="0"]):focus-visible {
- outline:2px solid #a2e5ff;outline-offset:-3px;
+ outline:2px solid var(--premium-ice);outline-offset:-3px;
 }
 body[data-screen] :is(button,summary,a[href]) {touch-action:manipulation}
 @media(prefers-reduced-motion:no-preference) {
