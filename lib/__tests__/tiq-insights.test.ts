@@ -1,6 +1,11 @@
 import {afterEach,beforeEach,describe,expect,it,vi} from 'vitest'
 import {dailyFocus} from '../../mobile/src/daily-focus'
 import {clearReview,matchInsights,reviewWindow,type ReviewCard} from '../../mobile/src/tiq-match-review'
+import {comparePractice,countedPractices,drillComparison,progressMatches} from '../../mobile/src/tiq-practice-progress'
+import {newDrillPractice,drillSessionNote} from '../../mobile/src/drill-playbook'
+import type {TrainingSession} from '../../mobile/src/level-up-data'
+import {LEVEL_UP_CARDS} from '../level-up/level-up-cards'
+import {tiqSkills} from '../tiq-assessment-skills'
 
 const member='member'
 const store=new Map<string,string>()
@@ -78,5 +83,82 @@ describe('Match insights',()=>{
   expect(data.work).toBeUndefined()
   expect(data.pick).toMatchObject({title:'Build on a strength',skill:{id:'net'}})
   expect(matchInsights(member,[]).count).toBe(0)
+ })
+})
+
+describe('Practice progress',()=>{
+ const now=new Date(2026,11,24,12)
+ const date='2026-12-24'
+ function session(changes:Partial<TrainingSession>={}):TrainingSession{
+  const cardId=changes.cardId??'serve-target-call'
+  const drill=LEVEL_UP_CARDS.find(c=>c.id===cardId)!
+  const practice=newDrillPractice(drill)!
+  practice.results.fill('1')
+  return {id:'drill',cardId,playerUserId:member,focusId:cardId,focusTitle:drill.title,drillTitle:drill.title,rating:3,
+   elapsedSeconds:300,completedAt:new Date(2026,11,16,10).toISOString(),note:drillSessionNote(drill,practice,''),
+   context:'alone',feeling:'ready',accessMode:'player_plus',sharedWithCoach:false,workType:'court',...changes}
+ }
+ const practice=()=>countedPractices(member,[session()],now)[0]
+ it('recognizes all six TiQ practice drills and ignores partial, foreign, future and duplicate sessions',()=>{
+  const sessions=tiqSkills.map(s=>session({id:s.id,cardId:s.drill.id}))
+  const counts=countedPractices(member,[...sessions,...sessions,session({playerUserId:'other'}),
+   session({completedAt:'2026-12-29T16:00:00Z'}),session({completedAt:'invalid'}),
+   session({note:'Good serve day'}),session({note:'Build control · Serves on target: R1 7/10. Total 7/10.'})],now)
+  expect(counts.map(c=>c.skill.id)).toEqual(tiqSkills.map(s=>s.id))
+  expect(counts[0].day).toBe('2026-12-16')
+ })
+ it('compares completed drills only in the same setting and difficulty',()=>{
+  const latest=practice(),prior={...latest,time:latest.time-4000}
+  const changed={...latest,result:{...latest.result,version:'pressure' as const}}
+  const drills=[latest,{...latest,context:'partner'},changed,prior]
+  expect(drillComparison(drills,'serve-target-call')).toEqual({latest,prior})
+  expect(drillComparison(drills,'return-depth-lane').latest).toBeUndefined()
+ })
+ it('uses the nearest five played matches on either side, excluding the practice date',()=>{
+  const matches=progressMatches(Array.from({length:17},(_,i)=>card(i,{outcome:i===1||i===15?'Won':'Lost'})),date)
+  const {before,after}=comparePractice(member,matches,practice())
+  expect(before).toMatchObject({played:5,won:0,starts:0})
+  expect(after).toMatchObject({played:5,won:0,starts:0})
+ })
+ it('bounds play by local dates and excludes superseded copies, invalid scores and future matches',()=>{
+  const first=card(2,{calendar_match_id:'one',score:'RET'})
+  const cards=[first,card(3,{calendar_match_id:'one'}),card(4,{score:'W/O'}),card(5,{score:'6-3 4-2'}),
+   card(6,{match_date:'2026-12-25'}),card(7,{match_date:'2026-11-31'}),
+   card(8,{match_date:'2026-11-18'}),card(9,{match_date:'2026-11-17'})]
+  const matches=progressMatches(cards,date)
+  expect(matches.map(m=>m.id)).toEqual(['8','9'])
+  const report=comparePractice(member,matches,practice())
+  expect(report.before.played).toBe(1)
+  expect(report.after.played).toBe(0)
+  expect(report.insight).toContain('No completed scorecards')
+ })
+ it('counts each answered question separately and offers the most recent missing follow-up',()=>{
+  const matches=progressMatches([2,3,4,5,9,10,11,12].map(n=>card(n)),date)
+  matches.forEach((m,i)=>answer(m,i===1?{best:'serve'}:{work:i>=4?'serve':'return'}))
+  const result=comparePractice(member,matches,practice())
+  expect(result.before.work).toEqual({hits:4,total:4})
+  expect(result.after.held).toEqual({hits:1,total:1})
+  expect(result.after.work).toEqual({hits:0,total:3})
+  expect(result.missing?.id).toBe('3')
+  expect(result.insight).toContain('less often')
+  expect(comparePractice('other',matches,practice()).after.work.total).toBe(0)
+  clearReview(member,matches[0].id)
+  expect(comparePractice(member,matches,practice()).insight).toContain('three answers')
+ })
+ it('compares shares rather than raw totals and avoids interpreting a mixed-format sample',()=>{
+  const cards=[2,3,4,9,10,11,12].map(n=>card(n))
+  cards.forEach((m,i)=>answer(m,{work:i===2||i>=5?'serve':'return'}))
+  const compare=()=>comparePractice(member,progressMatches(cards,date),practice())
+  expect(compare().insight).toContain('less often')
+  answer(cards[1],{work:'serve'})
+  // Two mentions on each side, but 2/3 after is more frequent than 2/4 before.
+  expect(compare().insight).toContain('more often')
+  answer(cards[0],{work:'serve'})
+  answer(cards[3],{work:'serve'})
+  answer(cards[4],{work:'serve'})
+  expect(compare().insight).toContain('just as often')
+  cards[2].format='doubles'
+  expect(compare().insight).toContain('Singles or Doubles')
+  expect(comparePractice(member,progressMatches(cards,date),practice(),'doubles').before.played).toBe(0)
  })
 })

@@ -8014,6 +8014,39 @@ body dialog.tiq-report :is([data-review-latest],[data-next-drill]){width:100%;ma
 body dialog.tiq-report .tiq-next{margin-top:18px;border-top:1px solid #46638a;padding-top:14px}
 body dialog.tiq-report .tiq-next small{font-size:.76rem;letter-spacing:.1em;font-weight:750;text-transform:uppercase;color:#baf24d}
 body dialog.tiq-report .tiq-next p{margin:.3em 0}
+body dialog.tiq-report .tiq-progress[hidden]{display:none}
+body dialog.tiq-report .tiq-progress{
+ container-type:inline-size;background:radial-gradient(ellipse at 95% 0,#1654a987,transparent 52%),linear-gradient(157deg,#102f5a,#081c38 65%);
+}
+body dialog.tiq-report .tiq-progress h3{font-size:1.45rem;letter-spacing:-.03em}
+body .tiq-report .tiq-window{color:#bad3ed;font-size:.88rem}
+body .tiq-report .tiq-session{display:block;position:relative;margin:12px 0}
+body .tiq-report .tiq-session select{
+ width:100%;min-width:0;min-height:48px;max-width:100%;appearance:none;box-sizing:border-box;text-overflow:ellipsis;
+ font:inherit;font-weight:650;color:white;padding:10px 36px 10px 12px;background:#081c38;border:1px solid #567fad;border-radius:14px
+}
+body .tiq-report .tiq-session:after{content:"";position:absolute;top:38%;right:16px;width:8px;height:8px;border:solid #8fcdff;border-width:0 2px 2px 0;transform:rotate(45deg);pointer-events:none}
+body .tiq-report .tiq-workout{display:flex;align-items:center;flex-wrap:wrap;gap:4px 12px;margin:14px 0}
+body .tiq-report .tiq-workout div{flex:1 1 10rem}
+body .tiq-report .tiq-workout strong{color:white;font-size:1.06rem}
+body .tiq-report .tiq-workout span{display:block;font-size:.86rem;color:#b9d7f4}
+body dialog.tiq-report .tiq-workout b{color:#bef36b;font-size:1.55rem;letter-spacing:-.025em}
+body .tiq-report .tiq-progress table{table-layout:fixed;width:100%;border-collapse:collapse;margin:8px 0 14px;font-variant-numeric:tabular-nums}
+body .tiq-report .tiq-progress :is(th,td){padding:9px 4px;font-size:.92rem;text-align:center;color:white;border-bottom:1px solid #345071;white-space:normal}
+body .tiq-report .tiq-progress th{font-size:.86rem;font-weight:600;color:#bdd6f5}
+body .tiq-report .tiq-progress th:first-child{width:39%;text-align:left;padding-left:0}
+body .tiq-report .tiq-progress th:last-child{color:#94dcff}
+body .tiq-report .tiq-progress td{font-weight:700}
+body .tiq-report .tiq-progress progress{display:block;width:88%;height:5px;margin:5px auto 0;appearance:none;background:#263f62;overflow:hidden;border-radius:5px;border:0;--bar:#9fbbdf}
+body .tiq-report .tiq-progress td:last-child progress{--bar:#65c9ff}
+body .tiq-report .tiq-progress progress::-webkit-progress-bar{background:transparent}
+body .tiq-report .tiq-progress progress::-webkit-progress-value{background:var(--bar);border-radius:5px}
+body .tiq-report .tiq-progress progress::-moz-progress-bar{background:var(--bar);border-radius:5px}
+body dialog.tiq-report .tiq-progress button{width:100%}
+body .tiq-report .tiq-progress :focus-visible{outline:2px solid #baf24d;outline-offset:3px}
+@container (max-width:15rem){
+ body .tiq-report .tiq-progress :is(th,td){padding-inline:1px;font-size:.8rem}
+}
 @container (max-width:18rem){
  body dialog.tiq-report .tiq-signal span:last-child{grid-column:1;grid-row:auto;text-align:left}
  body dialog.tiq-report .tiq-scope button{flex-basis:auto;padding-inline:3px}

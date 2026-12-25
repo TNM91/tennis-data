@@ -12,6 +12,14 @@ Practice suggestions prioritize a repeated focus, repeated pressure concerns, th
 
 Reviews use account-scoped local device storage and do not sync. Select Skip in both menus and tap the selected pressure choice again to clear an entry. A changed date, score, format or outcome invalidates the old answers. Deleting a personal scorecard in the app clears its review.
 
+## Practice progress
+
+In **Match performance → Before & after**, choose a saved session for any of the six TiQ drills. The picker starts with the most recent complete session that has played matches both before and after it, or the latest session when no comparison is ready. Selection depends only on dates and complete scores. Changing the match format above keeps the selected session.
+
+The app reads the most recent 80 saved sessions once per report and uses only full recorded rounds. It compares up to five of the nearest completed scorecards in the 28 days before and after practice, using local calendar dates. Practice day is excluded because match times are unknown. Only loaded scorecards count. Load older matches in the log and reopen the report to include them.
+
+Wins and first sets use complete scores. The skill rows count only answered questions on those matches. A missing response links to its scorecard, with later matches first. The report compares how often a skill comes up in “Needs work” only with at least three answers on each side and a single match format. Differences describe those matches and do not establish the cause. No review answers are sent to the server or used in ratings.
+
 ## Rating evidence
 
 The authenticated GET endpoint accepts no player identifiers. The service-only database function resolves the signed-in member's current first-party league sample. The phone receives the owner's aggregate and recent steps without participant IDs, fixture IDs, other people's ratings or raw data. The endpoint has no scheduled work, persistent rating table or shared cache. It is called when the player opens the preview or retries.

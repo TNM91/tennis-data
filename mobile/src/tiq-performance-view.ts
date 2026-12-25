@@ -3,12 +3,13 @@ import type {SupabaseClient} from '@supabase/supabase-js'
 import type {Format,FormatRating,Performance} from '../../lib/tiq-performance'
 import {isValidCalendarDate,formatCalendarDay} from '../../lib/calendar-date'
 import {tiqSkillLevels} from '../../lib/tiq-assessment-skills'
-import {LEVEL_UP_CARDS} from '../../lib/level-up/level-up-cards'
 import {html} from './match-details'
-import {loadTrainingHistory,type TrainingSession} from './level-up-data'
+import {loadTrainingHistory} from './level-up-data'
 import {scenarioOwner} from './captain-scenarios-data'
-import {matchingDrillResults} from './drill-progress'
 import {matchInsights,signalsHtml,type ReviewCard} from './tiq-match-review'
+import {countedPractices,drillComparison,initialPractice,progressMatches,type CountedPractice} from './tiq-practice-progress'
+import {renderProgress} from './tiq-practice-view'
+import {localCalendarDate} from './calendar-data'
 import type {starterResult} from './starter-tiq'
 
 const score=(n:number)=>Number.isFinite(n)&&n>=1&&n<=10
@@ -71,12 +72,10 @@ function breakdown(p:Performance,f:Format){
   `<h3>No rated ${f} yet</h3><p>Your first eligible league score appears after coordinator approval. Your own match log stays private.</p>`}</div>`
 }
 type Survey=ReturnType<typeof starterResult>
-function practiceResult(rows:TrainingSession[],id:string){
- const card=LEVEL_UP_CARDS.find(c=>c.id===id)
- if(!card)return ''
- const [latest,prior]=matchingDrillResults(rows,card).filter(({result})=>result.rounds===result.recorded)
+function practiceResult(practices:CountedPractice[],id:string){
+ const {latest,prior}=drillComparison(practices,id)
  if(!latest)return ''
- return `<p>${html(card.title)} · ${html(latest.result.label)}<br>${prior?'Previous '+prior.result.percent+'% → ':''}Latest ${latest.result.percent}% (${latest.result.clean}/${latest.result.attempts})</p>`
+ return `<p>${html(latest.skill.drill.title)} · ${html(latest.result.label)}<br>${prior?'Previous '+prior.result.percent+'% → ':''}Latest ${latest.result.percent}% (${latest.result.clean}/${latest.result.attempts})</p>`
 }
 type OpenReview=(card:ReviewCard,trigger:HTMLButtonElement)=>boolean
 export function openPerformance(client:SupabaseClient,owner:string,current:()=>boolean,trigger:HTMLButtonElement,
@@ -100,6 +99,7 @@ export function openPerformance(client:SupabaseClient,owner:string,current:()=>b
      <button class="secondary" type="button" data-scope="doubles">Doubles</button></div>`:''}
     <div data-analysis aria-live="polite"></div>
    </section>
+   <section class="tiq-panel tiq-progress" aria-label="Practice progress" hidden></section>
    <section class="tiq-panel"><small>Self-assessment</small>${survey?`<h3>${survey.score} / 10</h3>
     ${survey.skills.map(s=>`<div class="tiq-line"><strong>${s.skill}</strong>${tiqSkillLevels[s.value]}</div><progress max="3" value="${s.value}" aria-label="${s.skill}"></progress>`).join('')}`:
     '<p>Rate six skills in My Lab to see your starting point.</p>'}<p>Practice and self-ratings guide your next drill. They never change your match estimate.</p></section></div>`
@@ -132,8 +132,20 @@ export function openPerformance(client:SupabaseClient,owner:string,current:()=>b
  }
  refresh()
  const analysis=dialog.querySelector<HTMLElement>('[data-analysis]')!
+ const progress=dialog.querySelector<HTMLElement>('.tiq-progress')!
  const tabs=dialog.querySelectorAll<HTMLButtonElement>('[data-scope]')
- let training:Promise<TrainingSession[]>|undefined
+ const now=new Date(),matches=progressMatches(cards,localCalendarDate(now))
+ let training:Promise<CountedPractice[]>|undefined
+ let sessionIndex:number|undefined
+ function openReview(card:ReviewCard,button:HTMLButtonElement){
+  if(!active()||!button.isConnected||!review)return
+  if(review(card,trigger)){
+   dialog.onclose=null;dialog.close();dialog.remove()
+  }else{
+   button.disabled=true
+   button.insertAdjacentHTML('afterend','<p>Finish any open scorecard edits and reopen Match performance to refresh.</p>')
+  }
+ }
  function insights(format?:Format){
   if(!active())return
   for(const tab of tabs)tab.setAttribute('aria-pressed',String(tab.dataset.scope===(format??'all')))
@@ -154,27 +166,27 @@ export function openPerformance(client:SupabaseClient,owner:string,current:()=>b
    ${focus?`<div class="tiq-next"><small>Next practice</small>
     ${data.repeated?`<h3>${html(title)}</h3>`:`<h3>${html(focus.skill)}</h3><p>${html(title)}</p>`}
     <p>${html('target' in focus?focus.target:focus.prompt)}</p><div data-practice></div>
-    <button type="button" data-next-drill>Open ${html(focus.drill.title)}</button></div>`:''}`
+    <button type="button" data-next-drill>Open ${html(focus.drill.title)}</button></div>`:'<div data-practice></div>'}`
   const latestButton=analysis.querySelector<HTMLButtonElement>('[data-review-latest]')
-  if(latestButton&&review)latestButton.onclick=()=>{
-   if(!active()||!latestButton.isConnected)return
-   if(review(latest,trigger)){
-    dialog.onclose=null;dialog.close();dialog.remove()
-   }else{
-    latestButton.disabled=true
-    latestButton.insertAdjacentHTML('afterend','<p>Finish any open scorecard edits and reopen Match performance to refresh.</p>')
-   }
-  }
-  if(!focus)return
-  const drill=analysis.querySelector<HTMLButtonElement>('[data-next-drill]')!
-  drill.onclick=()=>{
+  if(latestButton&&review)latestButton.onclick=()=>openReview(latest,latestButton)
+  if(!focus&&!latest)return
+  const drill=analysis.querySelector<HTMLButtonElement>('[data-next-drill]')
+  if(drill&&focus)drill.onclick=()=>{
    if(!active()||!drill.isConnected)return
    dialog.onclose=null;dialog.close();dialog.remove();openDrill(focus.drill.id,trigger)
   }
   const area=analysis.querySelector<HTMLElement>('[data-practice]')!
-  training??=loadTrainingHistory(client,owner,active)
-  training.then(rows=>{
-   if(active()&&area.isConnected)area.innerHTML=practiceResult(rows,focus.drill.id)
+  training??=loadTrainingHistory(client,owner,active).then(rows=>countedPractices(owner,rows,now))
+  training.then(practices=>{
+   if(!active()||!area.isConnected)return
+   if(focus)area.innerHTML=practiceResult(practices,focus.drill.id)
+   if(!practices.length){
+    if(focus&&latest)area.innerHTML='<p>Save all rounds of this drill to compare matches before and after practice.</p>'
+    return
+   }
+   sessionIndex??=initialPractice(practices,matches)
+   renderProgress(progress,owner,practices,matches,format??(!mixed?latest?.format:undefined),
+    sessionIndex,i=>{sessionIndex=i},review?openReview:undefined)
   }).catch(()=>{if(active()&&area.isConnected)area.textContent='Practice history unavailable.'})
  }
  for(const tab of tabs)tab.onclick=()=>insights(tab.dataset.scope==='all'?undefined:tab.dataset.scope as Format)

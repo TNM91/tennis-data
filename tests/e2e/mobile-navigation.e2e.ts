@@ -492,6 +492,67 @@ for(const width of [320,390])test('TiQ Match Insights filters private reviews an
  await expect(page.getByRole('dialog',{name:'Level Up training'}).getByRole('heading',{name:'Return Depth Lane',exact:true})).toBeVisible()
 })
 
+for(const width of [320,390])test('TiQ practice progress compares matched drills and follows up on missing reviews at '+width,async({page},info)=>{
+ await useFirstPartyNavigation(page)
+ await page.setViewportSize({width,height:width===320?740:844})
+ await page.clock.setFixedTime(new Date(2026,11,24,12))
+ await page.goto(origin+'/?unlinked=1&training-inbox-review=1&drill-recommendation=1&month-comparison=1'+(width===320?'&large=1':''))
+ await page.evaluate(()=>{
+  const owner='11111111-1111-4111-8111-111111111111'
+  const {personalMatchFixture}=window as unknown as typeof import('../fixtures/mobile-personal-matches')
+  for(const day of [27,26,25,24,23,22,21,20,19,18,17]){
+   const format=day===27||day===17?'doubles':'singles',outcome=day===18||day>=24?'Won':'Lost'
+   const id=crypto.randomUUID(),match_date='2026-11-'+day,score=outcome==='Won'?'6-3 6-2':'4-6 4-6'
+   personalMatchFixture.rows.push({id,match_date,format,outcome,score,opponent:'Private match '+day,owner_user_id:owner,
+    calendar_match_id:null,created_at:match_date+'T15:00:00Z',revision:crypto.randomUUID()})
+   if(day!==25)localStorage.setItem('tiq:match-check:v1:'+owner+':'+id,JSON.stringify({
+    match:[match_date,format,outcome,score].join('|'),best:day>=24&&day<27?'serve':'rally',work:day>=24&&day<27?'movement':'serve'
+   }))
+  }
+ })
+ const nav=page.getByRole('navigation',{name:'Main navigation'})
+ await nav.getByRole('button',{name:'Explore',exact:true}).click()
+ await nav.getByRole('button',{name:'My Lab',exact:true}).click()
+ await expect(page.getByRole('button',{name:'Open scorecard for Private match 27',exact:true})).toHaveCount(1)
+ await page.locator('[data-tiq-performance]').click()
+ const panel=page.getByRole('region',{name:'Practice progress'})
+ const session=panel.getByRole('combobox',{name:'Practice session'})
+ await expect(session.locator('option')).toHaveCount(4)
+ await expect(session).toHaveValue('2')
+ await expect(page.locator('.tiq-insights [data-practice]')).toContainText('Previous 60% → Latest 70% (21/30)')
+ await session.selectOption({index:0})
+ await expect(panel).toContainText('No completed scorecards yet')
+ await session.selectOption({index:2})
+ await expect(panel).toContainText('Choose Singles or Doubles')
+ await page.locator('[data-scope=singles]').click()
+ await expect(session).toHaveValue('2')
+ await expect(panel).toContainText('Serve came up less often')
+ await expect(panel).not.toContainText('Private match')
+ const wins=panel.getByRole('row').filter({hasText:'Matches won'})
+ await expect(wins.getByRole('cell')).toHaveText(['1 of 4','3 of 4'])
+ await expect(panel.getByRole('row').filter({hasText:'Needs work'}).getByRole('cell')).toHaveText(['4 of 4','1 of 3'])
+ await panel.evaluate(el=>el.scrollIntoView({block:'start'}))
+ await page.mouse.move(1,1)
+ expect(await panel.evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThan(2)
+ await page.screenshot({path:info.outputPath('progress-'+width+'.png')})
+ await panel.getByText('How to read this').click()
+ await expect(panel).toContainText('Same-day matches are left out')
+ await page.locator('[data-scope=doubles]').click()
+ await expect(wins.getByRole('cell')).toHaveText(['0 of 1','1 of 1'])
+ await expect(panel.getByRole('button',{name:/Review/})).toHaveCount(0)
+ await page.locator('[data-scope=singles]').click()
+ await panel.getByRole('button',{name:'Review Nov 25, 2026 singles match'}).click()
+ const saved=page.getByRole('article',{name:'Saved scorecard',exact:true})
+ await expect(saved).toContainText('Private match 25')
+ await expect(saved.locator('.tiq-check summary')).toBeFocused()
+ await saved.locator('[data-work]').selectOption('return')
+ await page.locator('[data-tiq-performance]').click()
+ await page.locator('[data-scope=singles]').click()
+ await expect(session).toHaveValue('2')
+ await expect(panel.getByRole('row').filter({hasText:'Needs work'}).getByRole('cell')).toHaveText(['4 of 4','1 of 4'])
+ await expect(panel.getByRole('button',{name:/Review/})).toHaveCount(0)
+})
+
 for(const width of [320,390])test('TiQ 2.0 private preview at '+width+'px',async({page},info)=>{
  await useFirstPartyNavigation(page)
  await page.setViewportSize({width,height:width===320?710:844})
