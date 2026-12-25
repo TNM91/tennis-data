@@ -243,10 +243,6 @@ sender_name = "TenAceIQ"
 subject = "Welcome to TenAceIQ — confirm your email"
 content_path = "./supabase/templates/confirmation.html"
 
-[auth.email.template.magic_link]
-subject = "Your TenAceIQ sign-in code"
-content_path = "./supabase/templates/sign-in-code.html"
-
 [auth.email.template.recovery]
 subject = "Reset your TenAceiQ password"
 content_path = "./supabase/templates/recovery.html"

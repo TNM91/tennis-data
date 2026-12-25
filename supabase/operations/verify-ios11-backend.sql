@@ -27,6 +27,9 @@ begin
     end if;
   end loop;
   if not has_function_privilege('authenticated','public.native_social_eligible()','execute')
+      or not has_function_privilege('authenticated','public.native_adult_eligible()','execute')
+      or has_function_privilege('anon','public.native_adult_eligible()','execute')
+      or has_function_privilege('authenticated','private.native_communication_allowed(uuid)','execute')
       or has_function_privilege('anon','public.native_social_eligible()','execute')
       or not has_table_privilege('service_role','public.team_chat_reports','select') then
     raise exception 'Social access or report review permissions do not match';

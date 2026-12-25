@@ -8,7 +8,7 @@ create or replace function public.read_team_season_feed(p_hash text) returns jso
         and (fixture->>'date')::date>=current_date-1
     ) d),'[]'))
   from private.season_feeds f join public.internal_conversations c on c.id=f.room_id
-  where f.token_hash=p_hash and private.native_age_matches(f.owner_id,'adult') and c.status='open' and c.related_entity_type='team_room'
+  where f.token_hash=p_hash and private.native_communication_allowed(f.owner_id) and c.status='open' and c.related_entity_type='team_room'
     and c.related_entity_id=concat_ws('__',btrim(regexp_replace(lower(f.team),'[^a-z0-9]+',' ','g')),
       btrim(regexp_replace(lower(f.league),'[^a-z0-9]+',' ','g')),btrim(regexp_replace(lower(f.flight),'[^a-z0-9]+',' ','g')))
     and exists(select from private.season_members(f.room_id,f.team,f.league,f.flight) where id=f.owner_id)

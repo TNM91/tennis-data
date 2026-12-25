@@ -20,6 +20,7 @@ const checks = [
   // Every new sign-in checks permissions before entering the app. A missing
   // family route would leave members on the connection error screen.
   ['../family', 'GET', 401],
+  ['../family', 'POST', 401],
   ['tiq-performance', 'GET', 401],
   ['tiq-progress', 'GET', 401],
   ['tiq-progress', 'POST', 401],

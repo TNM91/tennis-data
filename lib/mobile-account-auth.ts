@@ -9,7 +9,8 @@ export async function verifiedAccount(request:Request){
  try{
   const client=accountClient(supabaseKey,token),{data,error}=await client.auth.getUser(token)
   if(error||!data.user?.email||!data.user.email_confirmed_at)return null
-  if(requiresSocialAccess(request)&&!await socialAccess(client))return null
+  const adultOnly=/^\/api\/mobile\/first-party\/tiq-(performance|progress)\/?$/.test(new URL(request.url).pathname)
+  if(requiresSocialAccess(request)&&!await socialAccess(client,adultOnly))return null
   return {user:data.user,token,recent:recentAccountAuthentication(token,data.user.id)}
  }catch{return null}
 }

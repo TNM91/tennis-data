@@ -12,23 +12,16 @@ it('stops restricted or malformed age choices before generating any code',async(
  expect(fake.otp).not.toHaveBeenCalled()
  expect(fake.generateLink).not.toHaveBeenCalled()
 })
-it('accepts the 438 request for sign-in only without creating users, exposing membership or granting access',async()=>{
+it('preserves the older email flow without giving an age decision or granting access',async()=>{
  const send=()=>emailPost(request('/api/mobile/email',{email:address,acceptedTerms:true},null))
- for(const error of [null,{status:422,code:'signup_disabled'},{status:400,code:'user_not_found'}]){
-  fake.otp.mockResolvedValueOnce({error})
-  const response=await send()
-  expect(response.status).toBe(202)
-  expect(await response.json()).toEqual({ok:true})
-  expect(fake.otp).toHaveBeenLastCalledWith({email:address,options:{shouldCreateUser:false}})
- }
- fake.otp.mockResolvedValueOnce({error:{status:503}})
- expect((await send()).status).toBe(503)
+ const response=await send()
+ expect(response.status).toBe(202)
+ expect(await response.json()).toEqual({ok:true})
  expect(fake.rpc.mock.calls.every(([name])=>['native_account_lifecycle_config','consume_native_email_auth'].includes(name))).toBe(true)
  fake.rpc.mockResolvedValueOnce({data:{version:2,deletionReviewDays:7,fulfillment:'automated',queueReady:true}}).mockResolvedValueOnce({data:false})
  expect((await send()).status).toBe(429)
- expect(fake.otp).toHaveBeenCalledTimes(4)
- expect(fake.generateLink).not.toHaveBeenCalled()
- expect(mail).not.toHaveBeenCalled()
+ expect(fake.generateLink).toHaveBeenCalledTimes(1)
+ expect(mail).toHaveBeenCalledTimes(1)
 })
 const owner='11111111-1111-4111-8111-111111111111',id='22222222-2222-4222-8222-222222222222',address='player@example.test'
 const stamp=new Date().toISOString(),due=new Date(Date.now()+7*86400000).toISOString()

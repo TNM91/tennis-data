@@ -185,7 +185,7 @@ it('imports both lists atomically and moves a fixture without losing replies or 
 
 it('confirms unique roster links, saves availability atomically and revokes private calendars',async()=>{
  await db.exec(readFileSync('supabase/migrations/20261223000200_team_season_hub.sql','utf8'))
- await db.exec("create function private.native_age_matches(uuid,text) returns boolean language sql stable as $$ select $2='adult' and current_setting('test.restricted',true) is distinct from $1::text $$")
+ await db.exec("create function private.native_communication_allowed(uuid) returns boolean language sql stable as $$ select current_setting('test.restricted',true) is distinct from $1::text $$")
  await db.exec(readFileSync('supabase/migrations/20261224000800_native_family_calendar.sql','utf8'))
  await db.exec('begin')
  try{

@@ -24,7 +24,7 @@ export function safetyItems(data:unknown):SafetyItem[]{
   return {id,name,when,canLeave,blocked,reported}
  })
 }
-export type FamilyChange={action:'declare';band:AgeChoice}
+export type FamilyChange={action:'screen'}|{action:'declare';band:AgeChoice}
  | {action:'request';office:string;athlete:string;guardian:string;checked:true}
  | {action:'approve'|'end';id:string}
 const uuid=(v:unknown):v is string=>typeof v==='string'&&/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(v)
@@ -33,6 +33,7 @@ export const ageChoice=(v:unknown):v is AgeChoice=>ageChoices.some(age=>age===v)
 export function familyChange(row:Record<string,unknown>|null):FamilyChange|null{
  if(!row)return null
  const count=Object.keys(row).length
+ if(count===1&&row.action==='screen')return {action:'screen'}
  if(count===2&&row.action==='declare'&&ageChoice(row.band))return {action:row.action,band:row.band}
  if(count===2&&(row.action==='approve'||row.action==='end')&&uuid(row.id))return {action:row.action,id:row.id}
  if(count===5&&row.action==='request'&&uuid(row.office)&&row.checked===true&&text(row.athlete)&&text(row.guardian)){

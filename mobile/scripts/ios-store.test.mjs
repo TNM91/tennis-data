@@ -49,6 +49,7 @@ test('full builds require installed family, match rating and private progress se
  for(const [path,method,status,ok] of [
    ['/api/mobile/family','GET',401,false],
    ['/api/mobile/family','GET',404,false],
+   ['/api/mobile/family','POST',405,false],
    ['/api/mobile/first-party/tiq-performance','GET',404,false],
    ['/api/mobile/first-party/tiq-progress','GET',404,false],
    ['/api/mobile/first-party/tiq-progress','POST',405,false],
@@ -137,13 +138,14 @@ test('offline store preparation preserves the first-party scope and forbids publ
     const project = 'CODE_SIGN_STYLE = Automatic; PRODUCT_BUNDLE_IDENTIFIER = com.tenaceiq.prototype; CURRENT_PROJECT_VERSION = 1; MARKETING_VERSION = 1.0;\n'.repeat(2)
     await writeFile(projectPath,project)
     await writeFile(infoPath,'<key>CFBundleDisplayName</key><string>TenAceIQ Prototype</string>')
-    const run = distribution => spawnSync(process.execPath,[join(root,'scripts/prepare-ios-store.mjs'),'--first-party'],{
-      env:{...process.env,TIQ_BUILD_NUMBER:'255',TIQ_IOS_DISTRIBUTION:distribution},encoding:'utf8',
+    const run = (distribution,version='1.0') => spawnSync(process.execPath,[join(root,'scripts/prepare-ios-store.mjs'),'--first-party'],{
+      env:{...process.env,TIQ_BUILD_NUMBER:'255',TIQ_IOS_PROFILE:'first-party',TIQ_IOS_VERSION:version,TIQ_IOS_DISTRIBUTION:distribution},encoding:'utf8',
     })
     await writeFile(configPath,JSON.stringify({...config,packageClassList:['CAPCameraPlugin']}))
     assert.notEqual(run('internal').status,0)
     await writeFile(configPath,JSON.stringify(config))
     assert.notEqual(run('app-store').status,0)
+    assert.notEqual(run('internal','1.1').status,0)
     assert.equal(await readFile(projectPath,'utf8'),project)
     const result = run('internal')
     assert.equal(result.status,0,result.stderr)

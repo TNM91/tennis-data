@@ -1528,7 +1528,7 @@ test('Family privacy restricts existing accounts before an invite and keeps solo
  await page.screenshot({path:info.outputPath('family.png'),scale:'css'})
  await page.getByRole('button',{name:'Done',exact:true}).click()
  await expect(page.locator('.app-navigation')).toBeHidden()
- expect(await page.evaluate(()=>Reflect.get(window,'familyFixture').calls)).toEqual([{action:'declare',band:'teen'}])
+ expect(await page.evaluate(()=>Reflect.get(window,'familyFixture').calls)).toEqual([{action:'screen'},{action:'declare',band:'teen'}])
  await page.getByRole('button',{name:'Report or block a past message'}).click()
  await page.locator('[data-earlier] summary').filter({hasText:'Earlier player'}).click()
  await page.getByRole('button',{name:'Report and block',exact:true}).click()
@@ -2338,14 +2338,14 @@ test('Family privacy requires school staff to check records before asking the at
  await submit.scrollIntoViewIfNeeded()
  await page.screenshot({path:info.outputPath('school-request.png'),scale:'css'})
  await submit.click()
- expect(await page.evaluate(()=>Reflect.get(window,'familyFixture').calls)).toEqual([])
+ expect(await page.evaluate(()=>Reflect.get(window,'familyFixture').calls)).toEqual([{action:'screen'}])
  await sheet.getByRole('checkbox').check()
  await submit.click()
  await expect(sheet.getByText('Waiting for athlete',{exact:true})).toBeVisible()
  await expect(sheet.getByRole('button',{name:'Approve guardian'})).toHaveCount(0)
  expect(await sheet.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true)
  await page.screenshot({path:info.outputPath('school-office.png'),scale:'css'})
- expect(await page.evaluate(()=>Reflect.get(window,'familyFixture').calls)).toEqual([{
+ expect(await page.evaluate(()=>Reflect.get(window,'familyFixture').calls)).toEqual([{action:'screen'},{
   action:'request',office:'ec99138c-f339-49b9-a129-991da1fc55b9',athlete:'alex@example.test',guardian:'parent@example.test',checked:true,
  }])
 })

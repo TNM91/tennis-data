@@ -72,7 +72,7 @@ it('keeps contacts consensual and player chats private while delivering one noti
     const family=async(member:string,op='read',input:Record<string,unknown>={})=>
       (await db.query<{data:{code:string;band:string;links:{id:string;status:string}[]}}>(
         'select public.native_family_access($1,$2,$3) data',[member,op,JSON.stringify(input)])).rows[0].data
-    expect(await family(owner)).toMatchObject({band:'unknown',links:[]})
+    expect(await family(owner,'screen')).toMatchObject({band:'unknown',links:[]})
     expect(await action(owner,'invite',{token:contactToken})).toEqual({code:'forbidden'})
     expect(await family(unverified,'declare',{band:'adult'})).toEqual({code:'unavailable'})
     await asUser(owner,async()=>{
@@ -405,6 +405,7 @@ it('keeps contacts consensual and player chats private while delivering one noti
     const fourth=id(701),fifth=id(702),match=id(703),later=id(704)
     for(const user of [fourth,fifth]){
       await db.query('insert into auth.users(id,email,email_confirmed_at) values($1,$2,now())',[user,user+'@example.test'])
+      expect(await family(user,'screen')).toMatchObject({band:'unknown'})
       expect(await action(user,'join',{token:groupToken})).toEqual({code:'forbidden'})
       await family(user,'declare',{band:'adult'})
       expect(await action(user,'join',{token:groupToken})).toMatchObject({code:'ok'})

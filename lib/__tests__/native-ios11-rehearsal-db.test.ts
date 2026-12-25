@@ -131,26 +131,22 @@ function connect(db:PGlite){
   native_tiq_evidence:['p_owner'],
   native_tiq_private_progress:['p_owner','p_kind','p_expected','p_items'],
   native_social_eligible:[],
+  native_adult_eligible:[],
  }
  vi.stubGlobal('fetch',async(input:RequestInfo|URL,init?:RequestInit)=>{
   const request=new Request(input,init)
   const path=new URL(request.url).pathname
   const token=request.headers.get('authorization')?.slice(7)
   try{
-   if(path==='/auth/v1/otp'){
-    expect(token).not.toBe(key)
-    expect(await request.json()).toMatchObject({email:email(staff),create_user:false})
-    deliveries.push('existing only')
-    return Response.json({})
-   }
    if(path==='/auth/v1/admin/generate_link'){
     expect(token).toBe(key)
-    expect(await request.json()).toMatchObject({email:email(guardian),type:'magiclink'})
-    deliveries.push('age screened')
-    return Response.json({id:guardian,email:email(guardian),email_otp:'12345678'})
+    const who=deliveries.length?guardian:staff
+    expect(await request.json()).toMatchObject({email:email(who),type:'magiclink'})
+    deliveries.push(who)
+    return Response.json({id:who,email:email(who),email_otp:'12345678'})
    }
    if(request.url==='https://api.resend.com/emails'){
-    expect(await request.json()).toMatchObject({to:[email(guardian)],html:expect.stringContaining('12345678')})
+    expect(await request.json()).toMatchObject({to:[email(deliveries.at(-1)!)],html:expect.stringContaining('12345678')})
     deliveries.push('code')
     return Response.json({})
    }
@@ -188,7 +184,7 @@ function connect(db:PGlite){
    expect(response.status).toBe(202)
    expect(await response.json()).toEqual({ok:true})
   }
-  expect(deliveries).toEqual(['existing only','age screened','code'])
+  expect(deliveries).toEqual([staff,'code',guardian,'code'])
  }
  const call=async(path:'family'|'tiq-performance'|'tiq-progress',user:string,body?:object,status=200)=>{
   const url='https://localhost/api/mobile/'+(path==='family'?'':'first-party/')+path
@@ -250,12 +246,23 @@ it('rehearses the 1.1 rollout on one database with the existing app schema',asyn
   for(const path of ['family','tiq-performance','tiq-progress'] as const)await call(path,'',undefined,401)
   expect(await call('family',staff)).toMatchObject({band:'unknown',links:[]})
   await call('tiq-performance',staff,undefined,401)
+  const access=async(user:string)=>(await db.query(`select private.native_communication_allowed($1) chat,
+    private.native_age_matches($1,'adult') adult`,[user])).rows[0]
+  expect(await access(staff)).toEqual({chat:true,adult:false})
+  await call('family',staff,{action:'screen',owner:other},400)
+  expect(await call('family',staff,{action:'screen'})).toMatchObject({band:'unknown'})
+  expect(await access(staff)).toEqual({chat:false,adult:false})
+  expect(await access(other)).toEqual({chat:true,adult:false})
   for(const user of [staff,athlete,guardian,other]){
    const band=user===athlete?'teen':'adult'
    expect(await call('family',user,{action:'declare',band})).toMatchObject({owner:user,band})
   }
   await call('tiq-progress',athlete,undefined,401)
   await call('family',athlete,{action:'declare',band:'adult'},403)
+  await call('family',athlete,{action:'screen'})
+  expect(await access(athlete)).toEqual({chat:false,adult:false})
+  await call('family',staff,{action:'screen'})
+  expect(await access(staff)).toEqual({chat:true,adult:true})
   await moderation(db)
   await db.query(`insert into private.native_school_offices(id,official,school,valid_until)
     values($1,$2,'North',now()+interval '6 months')`,[office,staff])

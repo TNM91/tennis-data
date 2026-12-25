@@ -3,7 +3,7 @@ begin;
 -- Private, owner-bound decisions. Never use profile JSON, payment or chat roles as age signals.
 create table private.native_age_decisions (
   member uuid primary key references auth.users(id) on delete cascade,
-  band text not null check (band in ('under13','teen','adult')),
+  band text not null check (band in ('unknown','under13','teen','adult')),
   recorded_at timestamptz not null default now(),
   review_required boolean not null default false
 );
@@ -41,9 +41,30 @@ language sql stable security definer set search_path='' as $$
 $$;
 revoke all on function private.native_age_matches(uuid,text) from public,anon,authenticated;
 
-create function public.native_social_eligible() returns boolean
+-- During coexistence only members who have never entered the new privacy
+-- flow retain the old communication contract. An unfinished screen is a
+-- restriction. Switching clients, deleting app data or sending an old
+-- request cannot clear it. This does not establish adult status for Schools
+-- or TiQ. Remove the legacy branch after all supported apps can screen.
+create function private.native_communication_allowed(member_id uuid) returns boolean
+language sql stable security definer set search_path='' as $$
+ select private.native_age_matches(member_id,'adult') or (
+   not exists(select 1 from private.native_age_decisions where member=member_id)
+   and exists(select 1 from auth.users where id=member_id and email_confirmed_at is not null)
+   and not exists(select 1 from public.account_deletion_requests where account_id=member_id and status<>'completed')
+ )
+$$;
+revoke all on function private.native_communication_allowed(uuid) from public,anon,authenticated,service_role;
+create function public.native_adult_eligible() returns boolean
 language sql stable security definer set search_path='' as $$
  select private.native_age_matches(auth.uid(),'adult');
+$$;
+revoke all on function public.native_adult_eligible() from public,anon;
+grant execute on function public.native_adult_eligible() to authenticated;
+
+create function public.native_social_eligible() returns boolean
+language sql stable security definer set search_path='' as $$
+ select private.native_communication_allowed(auth.uid());
 $$;
 revoke all on function public.native_social_eligible() from public,anon;
 grant execute on function public.native_social_eligible() to authenticated;
@@ -62,14 +83,19 @@ declare
   result jsonb;
 begin
   if p_owner is null or not exists(select 1 from auth.users where id=p_owner and email_confirmed_at is not null)
-    or p_action is null or p_action not in ('read','declare','request','approve','end') then return denied; end if;
+    or p_action is null or p_action not in ('read','screen','declare','request','approve','end') then return denied; end if;
 
-  if p_action='declare' then
+  if p_action='screen' then
+    insert into private.native_age_decisions(member,band) values(p_owner,'unknown') on conflict do nothing;
+    p_action:='read';
+  elsif p_action='declare' then
     decision:=p_input->>'band';
     if decision is null or decision not in ('under13','teen','adult') then return denied; end if;
     -- No self-upgrade, including concurrent submissions, new devices and lost acknowledgements.
     insert into private.native_age_decisions(member,band,review_required)
-      values(p_owner,decision,decision='under13') on conflict do nothing;
+      values(p_owner,decision,decision='under13') on conflict(member) do update
+        set band=excluded.band,recorded_at=now(),review_required=excluded.review_required
+        where native_age_decisions.band='unknown' and not native_age_decisions.review_required;
   end if;
   select case when review_required and band<>'under13' then 'review' else band end into band_now
     from private.native_age_decisions where member=p_owner;

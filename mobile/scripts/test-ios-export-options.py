@@ -11,7 +11,8 @@ from unittest.mock import patch
 import zipfile
 
 SCRIPTS = pathlib.Path(__file__).resolve().parent
-@patch.dict(os.environ, TIQ_SCHOOLS_BETA='false')
+# Legacy IPA fixtures are 1.0 even when this suite runs inside a 1.1 signing job.
+@patch.dict(os.environ, TIQ_SCHOOLS_BETA='false', TIQ_IOS_VERSION='1.0')
 class InternalBetaExport(unittest.TestCase):
     def test_profile_exports_internal_only(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -98,6 +99,8 @@ class InternalBetaExport(unittest.TestCase):
             ])
             (root/'schools.html').write_bytes(b'fictional school')
             scenarios = [(*entry, '1.0', '1.0') for entry in exports]
+            scenarios += [(cases[0], False, True, False, ok, '1.1', actual)
+                          for actual, ok in [('1.1', True), ('1.0', False)]]
             scenarios += [(cases[4], False, False, False, ok, requested, actual)
                           for requested, actual, ok in [('1.1','1.1',True), ('1.1','1.0',False),
                                                         ('1.0','1.1',False), ('1.2','1.2',False)]]

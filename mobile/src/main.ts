@@ -1390,7 +1390,7 @@ function checkPrivacy(next:Session,preselection?:'teen'|'adult'){
   if(!current())return
   app.innerHTML='<p class="app-opening-status" role="status">Checking privacy settings…</p>'
   try{
-   let data=await readFamily(privacyOwner??next,choice?{action:'declare',band:choice}:undefined)
+   let data=await readFamily(privacyOwner??next,choice?{action:'declare',band:choice}:{action:'screen'})
    if(!current())return
    if(data.band==='unknown'&&preselection&&!choice){
     data=await readFamily(next,{action:'declare',band:preselection})

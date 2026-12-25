@@ -2,9 +2,9 @@ import type {SupabaseClient} from '@supabase/supabase-js'
 
 // Check the bearer-bound database identity on each protected request. Never
 // infer age from a subscription, editable user metadata or a client header.
-export async function socialAccess(client:SupabaseClient) {
+export async function socialAccess(client:SupabaseClient,adultOnly=false) {
   try {
-    const result=await client.rpc('native_social_eligible')
+    const result=await client.rpc(adultOnly?'native_adult_eligible':'native_social_eligible')
     return !result.error && result.data===true
   } catch { return false }
 }
