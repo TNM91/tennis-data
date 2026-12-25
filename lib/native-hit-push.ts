@@ -1,4 +1,5 @@
 import 'server-only'
+import {eligibleRecipients} from './native-social-access'
 import type {SupabaseClient} from '@supabase/supabase-js'
 import {deliverActivityNotifications,nativeActivityPushConfiguration} from './native-activity-push-server'
 import {nativeActivityPushToken} from './native-activity-push-token'
@@ -30,7 +31,8 @@ export async function sendDueNativeHitPush(service:SupabaseClient,hit?:string) {
   }).abortSignal(AbortSignal.timeout(4000)).retry(false)
   if (current.error || !Array.isArray(current.data) || current.data.length>rows.length) throw Error('Hit reminder eligibility unavailable')
   const eligible=new Set(current.data.map(row=>row.attempt_id))
-  const outcomes=await deliverActivityNotifications(rows.filter(row=>eligible.has(row.attempt_id)&&Date.parse(row.starts_at)>Date.now()).map(row=>({
+  const allowed=await eligibleRecipients(service,rows.filter(row=>eligible.has(row.attempt_id)).map(row=>row.profile_id))
+  const outcomes=await deliverActivityNotifications(rows.filter(row=>allowed.has(row.profile_id)&&eligible.has(row.attempt_id)&&Date.parse(row.starts_at)>Date.now()).map(row=>({
     device:row,href:'/chats?room='+row.room_id+'&hit='+row.hit_id,collapseId:row.room_id,
     expiresAt:0,
   })),config,nativeHitPayload)

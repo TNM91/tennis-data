@@ -26,7 +26,9 @@ it('keeps pending scores private, returns corrections, and posts one official re
         select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid
       $$;
       create table public.account_deletion_requests(account_id uuid,status text);
-      create table public.native_captain_court_results(fixture_id uuid);
+      create table public.native_captain_court_results(fixture_id uuid,court_number smallint,revision uuid,league_id text,
+        match_date date,room_a uuid,room_b uuid,a1 uuid,a2 uuid,b1 uuid,b2 uuid,posted_by uuid,format text,winner text,score text);
+      create function private.native_age_matches(uuid,text) returns boolean language sql as $$ select $1 is not null and $2='adult' $$;
       create view public.native_first_party_updates as
         select id,recipient_profile_id,notification_type,title,body,href,conversation_id,schedule_event_id,read_at,created_at
         from public.internal_notifications where false;
@@ -48,6 +50,9 @@ it('keeps pending scores private, returns corrections, and posts one official re
       '20261115001300_native_league_paired_match_day']){
       await db.exec(await readFile('supabase/migrations/'+migration+'.sql','utf8'))
     }
+    await db.exec(await readFile('supabase/migrations/20261224001900_native_tiq_evidence.sql','utf8'))
+    expect((await db.query(`select has_function_privilege('anon','native_tiq_evidence(uuid)','execute') as anon,
+       has_function_privilege('authenticated','native_tiq_evidence(uuid)','execute') as signed_in`)).rows).toEqual([{anon:false,signed_in:false}])
     for (const owner of [director, captain, stranger, otherCaptain]) {
       await db.query('insert into auth.users(id,email) values($1,$2)', [owner, owner+'@example.test'])
       await db.query('insert into profiles(id,email,role) values($1,$2,$3)', [owner, owner+'@example.test', owner===director?'admin':'member'])
@@ -290,8 +295,25 @@ async function checkPublishedOperations(db:PGlite) {
   expect(await review(otherCaptain,null)).toMatchObject({matches:[{id:match}]})
   expect(await score(captain,'approve',id(56),57,first)).toEqual({code:'forbidden'})
   expect(await score(otherCaptain,'return',id(56),57,[],'Check the first set.')).toMatchObject({code:'saved'})
-  expect(await score(captain,'submit',id(57),58,corrected)).toMatchObject({code:'saved',card:{state:'pending'}})
-  expect(await score(otherCaptain,'approve',id(58),59,corrected)).toMatchObject({code:'saved',card:{state:'approved'}})
+  const doubles=[leagueScoreLine('doubles','4-6, 3-6')]
+  expect(await score(captain,'submit',id(57),58,doubles)).toMatchObject({code:'saved',card:{state:'pending'}})
+  await db.exec('reset role')
+  await db.query(`insert into native_captain_court_results(fixture_id,court_number,revision,league_id,match_date,room_a,room_b,a1,b1,posted_by,format,winner,score,a2,b2)
+    values($1,1,$2,$3,current_date-1,$4,$5,$6,$7,$6,'doubles','B','4-6 3-6',$8,$9)`,[match,id(92),league,room,id(93),captain,director,stranger,otherCaptain])
+  await db.exec('set role service_role')
+  expect(await score(otherCaptain,'approve',id(58),59,doubles)).toMatchObject({code:'saved',card:{state:'approved'}})
+  const readCourts=async()=> (await db.query<{e:{rows:unknown[]}}>('select native_tiq_evidence($1) e',[captain])).rows[0].e.rows
+  expect(await readCourts()).toMatchObject([{a:[captain,stranger],b:[director,otherCaptain],format:'doubles',winner:'B'}])
+  await db.exec('reset role; begin')
+  await db.query(`create or replace function private.native_age_matches(uuid,text) returns boolean language sql
+    as $$ select $1 <> '${stranger}'::uuid $$`)
+  await db.exec('set role service_role')
+  expect(await readCourts()).toEqual([])
+  await db.exec('rollback')
+  await db.exec('reset role')
+  await db.query('update native_captain_court_results set b1=$2 where fixture_id=$1',[match,id(94)])
+  await db.exec('set role service_role')
+  expect(await readCourts()).toEqual([])
   const results=(await db.query<{result:OfficeResult[]}>(
     'select native_league_approved_results($1,$2) as result',[league,version])).rows[0].result
   expect(results).toMatchObject([{a:'Aces',b:'Rallies',winner:'Rallies'}])
@@ -348,11 +370,18 @@ async function checkIndividualOperations(db:PGlite){
   expect(await published()).toEqual([])
   expect(await desk(otherCaptain,null)).toMatchObject({matches:[{id:match}]})
   expect(await score(captain,'approve',id(64),66,first)).toEqual({code:'forbidden'})
+  const evidence=async()=> (await db.query<{e:{rows:unknown[]}}>('select native_tiq_evidence($1) e',[captain])).rows[0].e.rows
+  expect(await evidence()).toEqual([])
+  await db.exec('begin')
+  expect(await score(otherCaptain,'approve',id(64),99,first)).toMatchObject({code:'saved'})
+  expect(await evidence()).toMatchObject([{a:[captain],b:[director],winner:'A',format:'singles'}])
+  await db.exec('rollback')
   expect(await score(otherCaptain,'return',id(64),66,[],'Please verify the last set.')).toMatchObject({code:'saved'})
   expect(await matchDay(captain)).toMatchObject({matches:[{id:match,action:'fix'}]})
   const retirement=[leagueScoreLine('singles','2-4','retirement','B')]
   expect(await score(captain,'submit',id(66),67,retirement)).toMatchObject({code:'saved',card:{state:'pending'}})
   const approved=await score(otherCaptain,'approve',id(67),68,retirement)
+  expect(await evidence()).toEqual([])
   expect(approved).toMatchObject({code:'saved',card:{state:'approved'}})
   expect(await score(otherCaptain,'approve',id(67),68,retirement)).toEqual(approved)
   const results=await published()

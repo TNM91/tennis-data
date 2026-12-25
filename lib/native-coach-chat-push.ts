@@ -1,4 +1,5 @@
 import 'server-only'
+import {eligibleRecipients} from './native-social-access'
 import type {SupabaseClient} from '@supabase/supabase-js'
 import {coachConversationId} from './native-coach-chat-unread'
 import {chatTimestamp} from './chat-timestamp'
@@ -27,6 +28,8 @@ export async function loadNativeCoachDevices(service:SupabaseClient,input:Input)
  const blocks=await service.from('team_chat_blocks').select('owner_user_id').or('and(owner_user_id.eq.'+recipientId+',blocked_user_id.eq.'+actorId+'),and(owner_user_id.eq.'+actorId+',blocked_user_id.eq.'+recipientId+')').limit(2).abortSignal(deadline).retry(false)
  if(blocks.error||!Array.isArray(blocks.data))throw Error('Coach safety unavailable')
  if(blocks.data.length)return []
+ const eligible=await eligibleRecipients(service,[actorId,recipientId])
+ if(!eligible.has(actorId)||!eligible.has(recipientId))return []
  const devices=await service.from('native_push_devices').select('installation_id,profile_id,device_token,updated_at').eq('profile_id',recipientId).eq('enabled',true).gt('expires_at',new Date().toISOString()).limit(4).abortSignal(deadline).retry(false)
  if(devices.error||!Array.isArray(devices.data)||devices.data.length>3||devices.data.some(d=>d.profile_id!==recipientId||!uuid(d.installation_id)||typeof d.device_token!=='string'||!/^[a-f0-9]{64,256}$/.test(d.device_token)||typeof d.updated_at!=='string')||new Set(devices.data.map(d=>d.installation_id)).size!==devices.data.length)throw Error('Coach devices unavailable')
  return devices.data as {installation_id:string;profile_id:string;device_token:string;updated_at:string}[]

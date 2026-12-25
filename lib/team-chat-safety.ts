@@ -1,9 +1,6 @@
 import type {SupabaseClient} from '@supabase/supabase-js'
-export const chatReportReasons = ['harassment', 'spam', 'inappropriate', 'other'] as const
-export type ChatReportReason = typeof chatReportReasons[number]
-export function isChatReportReason(value: unknown): value is ChatReportReason {
-  return chatReportReasons.some(reason => reason === value)
-}
+import {isChatReportReason} from './chat-report-reasons'
+export {chatReportReasons, isChatReportReason, type ChatReportReason} from './chat-report-reasons'
 export async function loadChatBlocks(service: SupabaseClient, userId: string) {
   const result = await service.from('team_chat_blocks').select('blocked_user_id').eq('owner_user_id', userId).limit(1000)
   if (result.error || !result.data || result.data.length >= 1000) throw Error('Chat safety settings are unavailable. Try again later.')
@@ -28,6 +25,15 @@ export async function chatSafetyAction(service: SupabaseClient, userId: string, 
   if (target.error) return {ok: false, status: 503, message: 'Could not check this message.'}
   if (!target.data || target.data.sender_user_id === userId) return {ok: false, status: 404, message: 'This message cannot be reported.'}
   const saved = await service.from('team_chat_reports').upsert({reporter_user_id: userId, message_id: target.data.id, conversation_id: conversationId, reported_user_id: target.data.sender_user_id, reason: body.reason, message_body: String(target.data.body).slice(0,2400)}, {onConflict: 'reporter_user_id,message_id', ignoreDuplicates: true})
+  if (!saved.error && body.reason === 'youth_safety') {
+    // Escalate an earlier report without overwriting its original evidence or
+    // reopening an already reviewed youth report when a response is retried.
+    const escalated = await service.from('team_chat_reports')
+      .update({reason: body.reason, status: 'open', reviewed_by: null, reviewed_at: null})
+      .eq('reporter_user_id', userId).eq('conversation_id', conversationId)
+      .eq('message_id', target.data.id).neq('reason', body.reason)
+    if (escalated.error) return {ok: false, status: 503, message: 'Could not confirm the report priority. Try again.'}
+  }
   return saved.error ? {ok: false, status: 503, message: 'Your report could not be saved. Please try again.'} : {ok: true, status: 200}
 }
 export async function chatNotificationRecipients(service: SupabaseClient, actorId: string, recipientIds: string[]) {

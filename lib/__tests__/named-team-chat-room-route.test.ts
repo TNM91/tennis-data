@@ -15,7 +15,7 @@ let departed=false
 beforeEach(()=>{
  vi.resetAllMocks();vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY','synthetic-service');calls=[];closed=false;departed=false
  const service={from:(table:string)=>{const result=()=>({data:table==='team_profile_links'?[{id:'link',profile_user_id:owner,team_name:'Aces',normalized_team_name:'aces',league_name:'City',flight:'4.0',team_role:'captain',team_roles:['captain']}]:table==='internal_conversations'?{id,status:closed?'closed':'open'}:table==='team_room_member_removals'&&departed?[{profile_id:owner,removed_by_user_id:owner}]:[],error:null}),q:Record<string,unknown>={then:(resolve:(v:unknown)=>unknown)=>Promise.resolve(resolve(result())),maybeSingle:async()=>result()};for(const method of ['select','eq','order','in','is','limit'])q[method]=(...args:unknown[])=>{calls.push({table,method,args});return q};return q}}
- m.create.mockImplementation((_url:string,key:string)=>key==='synthetic-service'?service:{auth:{getUser:vi.fn().mockResolvedValue({data:{user:{id:owner}},error:null})}})
+ m.create.mockImplementation((_url:string,key:string)=>key==='synthetic-service'?service:{rpc:async(name:string)=>({data:name==='native_social_eligible',error:null}),auth:{getUser:vi.fn().mockResolvedValue({data:{user:{id:owner}},error:null})}})
  m.named.mockResolvedValue({ok:true,status:200,namedRooms:1,parentId:parent,teamMuted:false,id,name:'Practice',replayed:false})
  m.access.mockResolvedValue({ok:true,lastReadAt:''});m.rows.mockResolvedValue({ok:true,beforeCursor:'',nextCursor:'',rows:[],blockedUserIds:[],lastReadAt:''});m.reactions.mockResolvedValue(new Map());m.setReaction.mockResolvedValue({ok:true,status:200,messageId:'post',reaction:'heart',active:true})
 })

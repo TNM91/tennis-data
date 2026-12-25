@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest'
 
 const db = vi.hoisted(() => ({ getUser: vi.fn(), from: vi.fn() }))
-vi.mock('@supabase/supabase-js', () => ({ createClient: () => ({ auth: db, from: db.from }) }))
+vi.mock('@supabase/supabase-js', () => ({ createClient: () => ({ auth: db, from: db.from, rpc: async(name:string)=>({data:name==='native_social_eligible'}) }) }))
 vi.mock('server-only', () => ({}))
 
 import { GET } from '../../app/api/team-rooms/teams/route'

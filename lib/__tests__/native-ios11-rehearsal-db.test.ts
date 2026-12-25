@@ -1,0 +1,300 @@
+import {PGlite} from '@electric-sql/pglite'
+import {readdir,readFile} from 'node:fs/promises'
+import {expect,it,vi} from 'vitest'
+import * as family from '../../app/api/mobile/family/route'
+import {POST as emailPost} from '../../app/api/mobile/email/route'
+import * as progress from '../../app/api/mobile/first-party/tiq-progress/route'
+import * as performance from '../../app/api/mobile/first-party/tiq-performance/route'
+
+// All data is synthetic. This stays in memory and never opens a network connection.
+async function install(db:PGlite){
+ const dir='supabase/migrations/'
+ const migrations=(await readdir(dir)).filter(file=>file.endsWith('.sql')).sort()
+ async function migration(id:string){
+   const found=migrations.filter(file=>file.startsWith(id+'_'))
+   expect(found,id).toHaveLength(1)
+   const sql=(await readFile(dir+found[0],'utf8')).replaceAll('\r\n','\n')
+   return sql
+ }
+ async function apply(...ids:string[]){
+  for(const id of ids){
+   try{await db.exec(await migration(id))}catch(e){throw Error(id+' '+(e as Error).message)}
+  }
+ }
+ // Start with the same column and FK snapshot as the account erasure suite.
+ await db.exec(await readFile('lib/__tests__/fixtures/account-erasure-audited-schema.sql','utf8'))
+ await db.exec(`create function auth.uid() returns uuid language sql stable as $$
+   select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid $$;
+   alter table public.internal_conversation_participants add unique(conversation_id,profile_id);`)
+ await apply('20261028000100','20261028000200','20261028000300','20261028000400','20261030000100','20261031000100',
+  '20261110000100','20261110000200','20261110000300','20261110000400','20261110000700','20261110000800',
+  '20261110000900','20261110001000','20261112000100','20261112000200','20261112000300','20261112000400','20261112000500')
+ await db.exec(`create schema private;
+  create function private.is_profile_team_member(uuid,text,text,text) returns boolean language sql as 'select false';
+  create function private.named_room_unread(uuid,uuid) returns integer language sql as 'select 0';
+  alter table public.team_chat_rooms add unique(parent_conversation_id,name_key);
+  alter table auth.users add column raw_user_meta_data jsonb;
+  alter table public.team_chat_blocks add unique(owner_user_id,blocked_user_id);
+  alter table public.team_room_member_removals add unique(conversation_id,profile_id);
+  alter table public.team_chat_reports add unique(reporter_user_id,message_id);`)
+ await apply('20261114000200','20261114000600','20261113001100','20261113001200','20261114000300','20261114000800',
+  '20261114000900','20261114001000','20261117000100','20261118000100','20261119000200','20261120000100','20261120000200','20261128000100')
+ expect((await db.query('select account_erasure_catalog_ready() ok')).rows).toEqual([{ok:true}])
+ // This snapshot predates the two public team season tables. Exercise the
+ // report change on the audited snapshot before adding those dependencies.
+ const youth=await readFile(dir+'20261224000500_player_youth_safety.sql','utf8')
+ await db.exec(youth.replace(/commit;\s*$/i,''))
+ expect((await db.query("select native_account_lifecycle_config()->'queueReady' ok")).rows).toEqual([{ok:true}])
+ await db.exec('rollback')
+ await apply('20260507174500','20261113000400','20261113000600','20261113000700','20261113000800',
+  '20261113000900','20261113001000','20260902190000','20260902191500','20261115000800','20261115000900')
+ await db.exec(`grant usage on schema private,auth to authenticated;
+   grant select on public.team_chat_reports to service_role;
+   grant select on public.native_first_party_updates,public.internal_notifications,public.team_chat_signals,
+      public.internal_messages,public.internal_conversation_participants,public.coach_player_links to authenticated;
+   create function private.mark_cover_expiry_read(uuid[]) returns void language sql as $$ select $$;`)
+ await apply('20261216000100','20261216000200','20261221000100','20261222000100',
+  '20261223000100','20261223000200','20261224000100','20261224000200',
+  '20261224000300','20261224000400')
+ for(const table of ['internal_notifications','team_chat_signals','internal_messages','internal_conversation_participants','coach_player_links']){
+  await db.exec(`alter table public.${table} enable row level security;
+    create policy fixture_prior_select on public.${table} for select to authenticated using(true);`)
+ }
+ const batch=Array.from({length:16},(_,i)=>'20261224'+String(i+5).padStart(4,'0')+'00')
+ const columns=async()=>(await db.query(`select table_name,column_name,data_type,is_nullable
+  from information_schema.columns where table_schema='public' order by table_name,column_name`)).rows
+ const before=await columns()
+ // Only for this in-memory fixture. Pin the pre-upgrade catalog to include
+ // the eight columns of team_season_dates and team_season_availability.
+ // Neither the live audit nor the 1.1 migrations should rewrite this guard.
+ const definition=async()=>(await db.query<{source:string}>(`select pg_get_functiondef(
+  'public.account_erasure_catalog_ready()'::regprocedure) source`)).rows[0].source
+ const original=await definition()
+ const previous='aca77f0e3f85bd0e768b45fa29204fc2'
+ const withSeasons='ee5b356d44f64ce4c8764c1d3131bb81'
+ expect(original.split(previous)).toHaveLength(2)
+ await db.exec(original.replace(previous,withSeasons))
+ const baseline=await definition()
+ const ready=async()=>(await db.query("select native_account_lifecycle_config()->'queueReady' ok")).rows
+ expect(await ready()).toEqual([{ok:true}])
+ const installed=async()=>(await db.query(`select proname from pg_proc
+  where pronamespace='public'::regnamespace and proname in
+  ('native_family_access','native_tiq_private_progress','native_tiq_evidence','native_open_chat_reports')`)).rows
+ expect(await installed()).toHaveLength(0)
+ const verify=await readFile('supabase/operations/verify-ios11-backend.sql','utf8')
+ await db.exec('begin')
+ for(const version of batch){
+  const sql=await migration(version)
+  expect(sql.match(/^(begin|commit);/gmi)).toEqual(['begin;','commit;'])
+  await db.exec(sql.replace(/^begin;/m,'').replace(/^commit;/m,''))
+ }
+ expect(await installed()).toHaveLength(4)
+ await db.exec(verify)
+ expect(await ready()).toEqual([{ok:true}])
+ await db.exec('rollback')
+ expect(await installed()).toHaveLength(0)
+ expect(await ready()).toEqual([{ok:true}])
+ await apply(...batch)
+ await db.exec(verify)
+ await db.exec('begin;grant execute on function public.native_tiq_evidence(uuid) to authenticated')
+ await expect(db.exec(verify)).rejects.toThrow('incorrectly exposed function native_tiq_evidence')
+ await db.exec('rollback')
+ expect(await definition()).toBe(baseline)
+ expect(await ready()).toEqual([{ok:true}])
+ expect(await columns()).toEqual(before)
+ await db.exec('begin;alter table public.team_chat_reports add column unexpected boolean')
+ expect(await ready()).toEqual([{ok:false}])
+ await db.exec('rollback')
+}
+
+const id=(n:number)=>'aaaaaaaa-aaaa-4aaa-9aaa-'+String(n).padStart(12,'0')
+const [staff,athlete,guardian,other,office]=[1,2,3,4,5].map(id)
+const email=(user:string)=>user+'@example.test'
+
+// Only the network boundary is simulated. Use the real route handlers,
+// Supabase client, request validators, SQL roles, grants and functions.
+function connect(db:PGlite){
+ const key='synthetic-service'
+ vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY',key)
+ vi.stubEnv('ACCOUNT_ERASURE_ENABLED','true')
+ vi.stubEnv('ACCOUNT_ERASURE_MAX_JWT_SECONDS','3600')
+ vi.stubEnv('CRON_SECRET','synthetic-cron')
+ vi.stubEnv('RESEND_API_KEY','synthetic-mail')
+ const deliveries:string[]=[]
+ const failures:string[]=[]
+ const functions:Record<string,string[]>={
+  native_account_lifecycle_config:[],
+  consume_native_email_auth:['p_email_hash','p_ip_hash'],
+  native_family_access:['p_owner','p_action','p_input'],
+  native_school_lineup:['p_owner','p_input'],
+  native_prior_chat_safety:['p_owner','p_action','p_message'],
+  native_tiq_evidence:['p_owner'],
+  native_tiq_private_progress:['p_owner','p_kind','p_expected','p_items'],
+  native_social_eligible:[],
+  native_adult_eligible:[],
+ }
+ vi.stubGlobal('fetch',async(input:RequestInfo|URL,init?:RequestInit)=>{
+  const request=new Request(input,init)
+  const path=new URL(request.url).pathname
+  const token=request.headers.get('authorization')?.slice(7)
+  try{
+   if(path==='/auth/v1/admin/generate_link'){
+    expect(token).toBe(key)
+    const who=deliveries.length?guardian:staff
+    expect(await request.json()).toMatchObject({email:email(who),type:'magiclink'})
+    deliveries.push(who)
+    return Response.json({id:who,email:email(who),email_otp:'12345678'})
+   }
+   if(request.url==='https://api.resend.com/emails'){
+    expect(await request.json()).toMatchObject({to:[email(deliveries.at(-1)!)],html:expect.stringContaining('12345678')})
+    deliveries.push('code')
+    return Response.json({})
+   }
+   if(path==='/auth/v1/user'){
+    const user=(await db.query('select id,email,email_confirmed_at from auth.users where id=$1',[token])).rows[0]
+    return user?Response.json(user):Response.json({message:'Unknown test identity'},{status:401})
+   }
+   const name=path.replace(/^\/rest\/v1\/rpc\//,'')
+   if(!Object.hasOwn(functions,name)||path===name||!token)throw Error('Unexpected call '+path)
+   const args=await request.json()
+   const fields=functions[name]
+   expect(Object.keys(args).sort()).toEqual([...fields].sort())
+   const values=fields.map(field=>args[field]!==null&&typeof args[field]==='object'?JSON.stringify(args[field]):args[field])
+   const result=await db.transaction(async tx=>{
+    if(token===key)await tx.exec('set local role service_role')
+    else{
+     await tx.exec('set local role authenticated')
+     await tx.query("select set_config('request.jwt.claim.sub',$1,true)",[token])
+    }
+    const params=fields.map((field,i)=>field+'=> $'+(i+1)).join(',')
+    return (await tx.query<{data:unknown}>(`select public.${name}(${params}) as data`,values)).rows[0].data
+   })
+   return Response.json(result)
+  }catch(e){
+   failures.push(path+' '+(e as Error).message)
+   return Response.json({message:'Test transport error'},{status:400})
+  }
+ })
+ const signIn=async()=>{
+  for(const body of [{email:email(staff),acceptedTerms:true},{email:email(guardian),acceptedTerms:true,age:'adult'}]){
+   const response=await emailPost(new Request('https://localhost/api/mobile/email',{
+    method:'POST',headers:{'content-type':'application/json',origin:'capacitor://localhost'},body:JSON.stringify(body)
+   }))
+   expect(failures).toEqual([])
+   expect(response.status).toBe(202)
+   expect(await response.json()).toEqual({ok:true})
+  }
+  expect(deliveries).toEqual([staff,'code',guardian,'code'])
+ }
+ const call=async(path:'family'|'tiq-performance'|'tiq-progress',user:string,body?:object,status=200)=>{
+  const url='https://localhost/api/mobile/'+(path==='family'?'':'first-party/')+path
+  const headers=new Headers({'content-type':'application/json'})
+  if(user)headers.set('authorization','Bearer '+user)
+  const req=new Request(url,{headers,method:body?'POST':'GET',body:JSON.stringify(body)})
+  const response=await (path==='tiq-performance'?performance.GET(req):(path==='family'?family:progress)[body?'POST':'GET'](req))
+  expect(failures).toEqual([])
+  expect(response.status,JSON.stringify([path,body])).toBe(status)
+  expect(response.headers.get('cache-control')).toContain('no-store')
+  return response.json()
+ }
+ return {call,signIn}
+}
+
+async function moderation(db:PGlite){
+ await db.exec(`insert into public.profiles(id) select id from auth.users;
+  insert into public.internal_conversations(id,created_by_user_id,related_entity_type,status)
+   values('${id(6)}','${staff}','team_room','open');
+  insert into public.internal_conversation_participants(conversation_id,profile_id)
+   values('${id(6)}','${staff}'),('${id(6)}','${athlete}');
+  insert into public.internal_messages(conversation_id,sender_user_id,body)
+   select '${id(6)}','${staff}',n::text from generate_series(1,53) n;
+  insert into public.team_chat_reports(reporter_user_id,reported_user_id,conversation_id,message_id,reason,message_body,status,created_at)
+   select '${guardian}',sender_user_id,conversation_id,id,
+    case when body::int>51 then 'youth_safety' else 'spam' end,body,
+    case when body='53' then 'resolved' else 'open' end,now()+body::int*interval '1 second'
+   from public.internal_messages where conversation_id='${id(6)}'`)
+ await expect(db.query('insert into public.internal_messages(conversation_id,sender_user_id) values($1,$2)',[id(6),athlete])).rejects.toThrow('Communication restricted')
+ for(const role of ['anon','authenticated']){
+  await db.exec('set role '+role)
+  await expect(db.query('select public.native_open_chat_reports()')).rejects.toThrow('permission denied')
+  await expect(db.query('select public.native_tiq_evidence($1)',[staff])).rejects.toThrow('permission denied')
+  await expect(db.query('select public.native_tiq_private_progress($1,$2,null,null)',[staff,'read'])).rejects.toThrow('permission denied')
+  await expect(db.query('select public.native_family_access($1,$2,null)',[staff,'read'])).rejects.toThrow('permission denied')
+  await db.exec('reset role')
+ }
+ await db.exec('set role authenticated')
+ for(const user of [athlete,staff]){
+  await db.query("select set_config('request.jwt.claim.sub',$1,false)",[user])
+  const rows=(await db.query('select body from public.internal_messages')).rows
+  expect(rows).toHaveLength(user===staff?53:0)
+ }
+ await db.exec('reset role;set role service_role')
+ const reports=(await db.query<{queue:{message_body:string}[]}>('select public.native_open_chat_reports() queue')).rows[0].queue
+ expect(reports.map(row=>row.message_body)).toEqual(['52',...Array.from({length:49},(_,i)=>String(i+1))])
+ expect(Object.keys(reports[0]).sort()).toEqual(['conversation_id','created_at','id','message_body','message_id','reason'])
+ await db.exec('reset role')
+}
+
+it('rehearses the 1.1 rollout on one database with the existing app schema',async()=>{
+ const db=new PGlite()
+ try{
+  await install(db)
+  for(const user of [staff,athlete,guardian,other])
+   await db.query('insert into auth.users(id,email,email_confirmed_at) values($1,$2,now())',[user,email(user)])
+  const {call,signIn}=connect(db)
+  await signIn()
+  for(const path of ['family','tiq-performance','tiq-progress'] as const)await call(path,'',undefined,401)
+  expect(await call('family',staff)).toMatchObject({band:'unknown',links:[]})
+  await call('tiq-performance',staff,undefined,401)
+  const access=async(user:string)=>(await db.query(`select private.native_communication_allowed($1) chat,
+    private.native_age_matches($1,'adult') adult`,[user])).rows[0]
+  expect(await access(staff)).toEqual({chat:true,adult:false})
+  await call('family',staff,{action:'screen',owner:other},400)
+  expect(await call('family',staff,{action:'screen'})).toMatchObject({band:'unknown'})
+  expect(await access(staff)).toEqual({chat:false,adult:false})
+  expect(await access(other)).toEqual({chat:true,adult:false})
+  for(const user of [staff,athlete,guardian,other]){
+   const band=user===athlete?'teen':'adult'
+   expect(await call('family',user,{action:'declare',band})).toMatchObject({owner:user,band})
+  }
+  await call('tiq-progress',athlete,undefined,401)
+  await call('family',athlete,{action:'declare',band:'adult'},403)
+  await call('family',athlete,{action:'screen'})
+  expect(await access(athlete)).toEqual({chat:false,adult:false})
+  await call('family',staff,{action:'screen'})
+  expect(await access(staff)).toEqual({chat:true,adult:true})
+  await moderation(db)
+  await db.query(`insert into private.native_school_offices(id,official,school,valid_until)
+    values($1,$2,'North',now()+interval '6 months')`,[office,staff])
+  const request={action:'request',office,athlete:email(athlete),guardian:email(guardian),checked:true}
+  await call('family',other,request,403)
+  const link=(await call('family',staff,request)).links[0].id
+  const view={action:'school',scope:link,intent:'overview'}
+  const approve={action:'approve',id:link}
+  await call('family',athlete,approve)
+  await call('family',guardian,view,403)
+  await call('family',guardian,approve)
+  await call('family',other,view,403)
+  expect(await call('family',guardian,view)).toMatchObject({ok:true,board:{}})
+  await call('family',athlete,view)
+  await call('family',guardian,{action:'end',id:link})
+  await call('family',athlete,view,403)
+  expect(await call('tiq-performance',staff)).toMatchObject({owner:staff,report:{version:2,limited:false}})
+  const save={kind:'save',expected:null,items:{'focus:2026-12-21:singles':'serve'}}
+  const {copy}=await call('tiq-progress',staff,save)
+  expect(copy.items).toEqual(save.items)
+  expect((await call('tiq-progress',other)).copy).toBeNull()
+  await call('tiq-progress',staff,save,409)
+  expect((await call('tiq-progress',staff)).copy).toEqual(copy)
+  await call('tiq-progress',staff,{kind:'remove',expected:copy.revision})
+  expect((await call('tiq-progress',staff)).copy).toBeNull()
+  await call('tiq-progress',other,save)
+  await db.query('delete from auth.users where id=$1',[other])
+  expect((await db.query('select 1 from private.native_tiq_private_progress where owner_id=$1',[other])).rows).toEqual([])
+  expect((await db.query('select 1 from private.native_age_decisions where member=$1',[other])).rows).toEqual([])
+ }finally{
+  vi.unstubAllGlobals()
+  vi.unstubAllEnvs()
+  await db.close()
+ }
+},80000)

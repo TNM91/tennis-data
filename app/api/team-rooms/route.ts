@@ -1,3 +1,4 @@
+import {restrictedSocialResponse,socialAccess} from '@/lib/native-social-access'
 import {publishNativeAvailability,canReplyNativeAvailability} from '@/lib/native-availability-requests'
 import {namedTeamChatRooms,type NamedChatRoom} from '@/lib/named-team-chat-rooms'
 import {loadTeamFixtures} from '@/lib/team-fixtures'
@@ -4949,6 +4950,7 @@ async function getTeamRoomAuth(request: Request) {
     global: { headers: { Authorization: `Bearer ${token}` } },
   })
   const { data, error } = await authClient.auth.getUser(token)
+  if(!error&&data.user&&!await socialAccess(authClient))return {ok:false as const,response:restrictedSocialResponse()}
   if (error || !data.user) {
     return { ok: false as const, response: Response.json({ ok: false, message: 'Sign in to open your Team Room.' }, { status: 401 }) }
   }

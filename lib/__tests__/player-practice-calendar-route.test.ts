@@ -9,7 +9,7 @@ import nextConfig from '../../next.config'
 const endpoint='https://www.tenaceiq.com/api/mobile/practices/calendar.ics'
 const p=()=>({id:event,title:'Practice\nBEGIN:VEVENT',date:'2026-12-04',time:'18:00',endTime:'19:30',facility:'Vetta West · Court 3',focus:'Deep returns',status:'confirmed',updatedAt:revision,capacity:1,inCount:1,waitlistCount:0,mine:{id:'55555555-5555-4555-8555-555555555555',name:'Private name',note:'Never export this note',response:'in',displayStatus:'in',confirmedAt:null,updatedAt:revision}})
 const request=(body:unknown={eventId:event,eventUpdatedAt:revision})=>new Request(endpoint+'?team=Aces&league=City&flight=4.0',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})
-beforeEach(()=>{vi.clearAllMocks();s.allowed=false;vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY','synthetic-calendar-secret-not-a-real-service-key');s.load.mockResolvedValue({ok:true,status:200,owner,practices:[p()]})})
+beforeEach(()=>{vi.clearAllMocks();s.allowed=false;s.service.mockReturnValue({rpc:()=>({abortSignal:()=>({retry:()=>({data:[owner],error:null})})})});vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY','synthetic-calendar-secret-not-a-real-service-key');s.load.mockResolvedValue({ok:true,status:200,owner,practices:[p()]})})
 afterEach(()=>{vi.restoreAllMocks();vi.unstubAllEnvs()})
 it('applies the private download policy after site-wide headers without changing the public default',async()=>{
  const rules=await nextConfig.headers!()

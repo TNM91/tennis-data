@@ -1,12 +1,14 @@
+import {socialAccess} from './native-social-access'
 import {createClient,type SupabaseClient} from '@supabase/supabase-js'
 import {supabaseKey,supabaseUrl} from './supabase'
 import {nativeInviteToken,nativeInviteReview} from './native-team-invite-contract'
 export async function nativeInviteAuth(request:Request){
  const header=request.headers.get('authorization')||'',token=/^Bearer /i.test(header)?header.slice(7).trim():''
  if(!token)return {ok:false as const,status:401}
- const auth=createClient(supabaseUrl,supabaseKey,{auth:{persistSession:false,autoRefreshToken:false}})
+ const auth=createClient(supabaseUrl,supabaseKey,{auth:{persistSession:false,autoRefreshToken:false},global:{headers:{Authorization:'Bearer '+token}}})
  const result=await auth.auth.getUser(token)
  if(result.error || !result.data.user)return {ok:false as const,status:401}
+ if(!await socialAccess(auth))return {ok:false as const,status:403}
  if(!process.env.SUPABASE_SERVICE_ROLE_KEY)return {ok:false as const,status:503}
  return {ok:true as const,owner:result.data.user.id,service:createClient(supabaseUrl,process.env.SUPABASE_SERVICE_ROLE_KEY,{auth:{persistSession:false,autoRefreshToken:false}})}
 }

@@ -1,4 +1,5 @@
 import { lineupRecord } from './native-captain-lineup-contract'
+import { isChatReportReason } from './chat-report-reasons'
 import { readTeamChatCursor, teamChatMessageId } from './team-chat-cursor'
 import { updateTimestamp } from './native-updates-contract'
 import { readChatIcon } from './chat-icon-url'
@@ -60,7 +61,7 @@ export type PlayerChatAction =
   | { action: 'add'|'remove'|'block'; room: string; target: string }
   | { action: 'read'; room: string; id: string }
   | { action: 'leave'|'revoke_links'; room: string }
-  | { action: 'report'|'send'; room: string; id: string; text: string }
+  | { action: 'report'|'report_block'|'send'; room: string; id: string; text: string }
 
 export function playerChatAction(value: unknown): PlayerChatAction {
   const row = lineupRecord(value), action = row.action
@@ -108,10 +109,10 @@ export function playerChatAction(value: unknown): PlayerChatAction {
     exact('room','id')
     return { action, room: id(row.room), id: id(row.id) }
   }
-  if (action === 'send' || action === 'report') {
+  if (action === 'send' || action === 'report' || action === 'report_block') {
     exact('room','id','text')
     const message = text(row.text,action === 'send' ? 2400 : 25,action === 'send')
-    if (action === 'report' && !['harassment','spam','inappropriate','other'].includes(message)) throw Error('Choose why you’re reporting this message.')
+    if (action !== 'send' && !isChatReportReason(message)) throw Error('Choose why you’re reporting this message.')
     return { action, room: id(row.room), id: id(row.id), text: message }
   }
   throw Error('Choose a chat action.')

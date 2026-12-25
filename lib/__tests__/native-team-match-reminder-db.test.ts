@@ -185,6 +185,8 @@ it('imports both lists atomically and moves a fixture without losing replies or 
 
 it('confirms unique roster links, saves availability atomically and revokes private calendars',async()=>{
  await db.exec(readFileSync('supabase/migrations/20261223000200_team_season_hub.sql','utf8'))
+ await db.exec("create function private.native_communication_allowed(uuid) returns boolean language sql stable as $$ select current_setting('test.restricted',true) is distinct from $1::text $$")
+ await db.exec(readFileSync('supabase/migrations/20261224000800_native_family_calendar.sql','utf8'))
  await db.exec('begin')
  try{
   const hub=async(change:unknown,user=captain)=>(await db.query<{result:unknown}>(
@@ -214,6 +216,9 @@ it('confirms unique roster links, saves availability atomically and revokes priv
   const hash='a'.repeat(64)
   const {stamp}=await hub({kind:'rotate',stamp:null,hash},awaiting) as {stamp:string}
   expect(await feed(hash)).toMatchObject({team:'Aces',fixtures:expect.arrayContaining([expect.objectContaining({id:answers[0].id})])})
+  await db.query("select set_config('test.restricted',$1,true)",[awaiting])
+  expect(await feed(hash)).toBeNull()
+  await db.exec("select set_config('test.restricted','',true)")
   expect(JSON.stringify(await feed(hash))).not.toContain(awaiting)
   const [first,second]=answers
   const moved={...first.expected,date:'2099-09-04',time:'15:00',facility:'East Court 2'}

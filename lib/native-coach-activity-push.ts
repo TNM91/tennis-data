@@ -1,4 +1,5 @@
 import 'server-only'
+import {eligibleRecipients} from './native-social-access'
 import {after} from 'next/server'
 import type {SupabaseClient} from '@supabase/supabase-js'
 import {accountClient} from './mobile-account-auth'
@@ -30,6 +31,9 @@ export async function sendNativeCoachActivityPush(service: SupabaseClient, input
     const devices = result.data as Device[]
     if (devices.some(d => !d || !updateId(d.installation_id) || !updateId(d.profile_id) || !nativeActivityPushToken(d.device_token) || !updateTimestamp(d.updated_at)) ||
       new Set(devices.map(d => d.installation_id)).size !== devices.length || new Set(devices.map(d => d.device_token)).size !== devices.length || new Set(devices.map(d => d.profile_id)).size > 1) throw Error('Invalid activity devices')
+    if(!devices.length)return {attempted:0,failed:0}
+    const eligible=await eligibleRecipients(service,[input.actor,devices[0].profile_id])
+    if(!eligible.has(input.actor)||!eligible.has(devices[0].profile_id))return {attempted:0,failed:0}
     const outcomes = await deliverActivityNotifications(devices.map(device => ({device, href: coachActivityPushHref(notice), collapseId: notice, expiresAt: 0})), config, nativeCoachActivityPayload)
     await Promise.all(outcomes.filter(o => o.expired).map(({device}) => service.rpc('expire_native_coach_activity_device', {p_notice: notice, p_installation: device.installation_id, p_version: device.updated_at}).abortSignal(AbortSignal.timeout(3000)).retry(false)))
     const failed = outcomes.filter(o => o.result.status !== 200).length

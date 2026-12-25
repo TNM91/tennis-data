@@ -1,3 +1,4 @@
+import {restrictedSocialResponse,socialAccess} from '@/lib/native-social-access'
 import {teamRoomJoinExclusion} from '@/lib/team-room-join-exclusion'
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import { supabaseKey, supabaseUrl } from '@/lib/supabase'
@@ -294,6 +295,7 @@ async function getJoinAuth(request: Request) {
     global: { headers: { Authorization: `Bearer ${token}` } },
   })
   const { data, error } = await authClient.auth.getUser(token)
+  if(!error&&data.user&&!await socialAccess(authClient))return {ok:false as const,response:restrictedSocialResponse()}
   if (error || !data.user) {
     return { ok: false as const, response: Response.json({ ok: false, message: 'Sign in to join this team.' }, { status: 401 }) }
   }
