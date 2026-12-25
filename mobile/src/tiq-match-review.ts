@@ -3,6 +3,7 @@ import type {PersonalMatch} from './personal-match-data'
 import {matchPatterns} from './player-performance'
 import {html} from './html'
 import {readMatchFocus} from './tiq-match-focus'
+import type {PracticeFollowUp} from './tiq-practice-progress'
 
 export type ReviewCard=Pick<PersonalMatch,'id'|'match_date'|'score'|'format'|'outcome'> & {calendar_match_id?:string|null}
 const pressure=['Composed','Mixed','Rushed']
@@ -93,16 +94,20 @@ export function signalsHtml(data:ReturnType<typeof summarize>){
   (mood?signal('Big points',mood.value,mood.count,mood.total):'')
 }
 
+export type ReviewSchedule=(panel:HTMLElement,skill:Skill)=>void
+const shortDate=(date:string)=>new Date(date+'T12:00:00').toLocaleDateString('en-US',{month:'short',day:'numeric'})
+
 export function bindReview(host:HTMLElement,owner:string,match:ReviewCard,active:()=>boolean,
- options:{practice?:(id:string)=>void;history:()=>ReviewCard[];changed:()=>void}){
+ options:{practice?:(id:string)=>void;schedule?:ReviewSchedule;history:()=>ReviewCard[];changed:()=>void
+  followUp:()=>PracticeFollowUp;review:(card:ReviewCard,trigger:HTMLButtonElement)=>boolean}){
  const saved=readReview(owner,match)
- const prompt=readMatchFocus(owner,match.match_date,match.format)
+ const gameFocus=()=>readMatchFocus(owner,match.match_date,match.format)
  const skillOptions='<option value="">Skip</option>'+tiqSkills.map(s=>`<option value="${s.id}">${s.skill}</option>`).join('')
  host.insertAdjacentHTML('beforeend',`<details class="tiq-check"><summary>Quick match review</summary>
-  ${prompt?`<div class="tiq-game-reflect"><small>${match.format} · Match Day</small>
-   <strong>How did your ${prompt.skill.toLowerCase()} hold up?</strong>
+  <div class="tiq-game-reflect" hidden><small></small>
+   <strong></strong><span data-after-practice></span>
    <div class="tiq-pressure"><button type="button" class="secondary" data-reflect="best">Held up</button>
-    <button type="button" class="secondary" data-reflect="work">Needs work</button></div></div>`:''}
+    <button type="button" class="secondary" data-reflect="work">Needs work</button></div></div>
   <label>What held up?<span><select data-best>${skillOptions}</select></span></label>
   <label>What needs work?<span><select data-work>${skillOptions}</select></span></label>
   <div role="group" aria-label="On big points"><strong>On big points I felt</strong>
@@ -115,10 +120,45 @@ export function bindReview(host:HTMLElement,owner:string,match:ReviewCard,active
  let mood=saved?.pressure??''
  best.value=saved?.best?.id??'';work.value=saved?.work?.id??''
  const status=root.querySelector<HTMLElement>('[role=status]')!,tip=host.querySelector<HTMLElement>('[data-tip]')!
- const reflection=root.querySelector<HTMLElement>('.tiq-game-reflect')
+ const reflection=root.querySelector<HTMLElement>('.tiq-game-reflect')!
  const practice=options.practice
+ let prompt:Skill|undefined
+ function refresh(){
+  if(!active()||!root.isConnected)return
+  const {previous,next}=options.followUp()
+  prompt=gameFocus()??previous?.focus
+  const prior=previous?.focus===prompt?previous:undefined
+  const rated=!!(best.value||work.value)
+  reflection.hidden=!prompt||rated&&!prior
+  if(prompt&&!reflection.hidden){
+   reflection.querySelector('small')!.textContent=match.format+(prior?' · After practice':' · Match Day')
+   reflection.querySelector('strong')!.textContent=rated?prompt.skill+' · '+(prior?.answer??'Not rated'):
+    'How did your '+prompt.skill.toLowerCase()+' hold up?'
+   reflection.querySelector('[data-after-practice]')!.textContent=prior?
+    'Needs work on '+shortDate(prior.before.match_date)+' · '+prompt.drill.title+' on '+shortDate(prior.drill.day):''
+   reflection.querySelector<HTMLElement>('.tiq-pressure')!.hidden=rated
+  }
+  const panel=tip.querySelector<HTMLElement>('[data-practice-check]')
+  if(!panel)return
+  panel.hidden=!next||next.focus.id!==work.value
+  if(!next||panel.hidden)return
+  const {after,drill,answer}=next
+  const step=(date:string,label:string)=>`<li><time datetime="${date}">${shortDate(date)}</time><strong>${label}</strong></li>`
+  panel.innerHTML=`<small>${next.focus.skill} · ${match.format}</small>
+   <ol aria-label="From match to practice">
+    ${step(next.before.match_date,'Needs work')}
+    ${step(drill.day,'Drill · '+drill.result.clean+'/'+drill.result.attempts)}
+    ${after?step(after.match_date,answer??'Not rated'):''}
+   </ol>
+   ${!after?'<span>Check back after your next '+match.format+' match.</span>':
+    answer?'':'<button class="secondary" type="button">Review '+shortDate(after.match_date)+' '+match.format+'</button>'}`
+  const link=panel.querySelector('button')
+  if(after&&link)link.onclick=()=>{
+   if(!active()||!link.isConnected)return
+   if(!options.review(after,link))panel.textContent='Reopen the match log to check the latest score.'
+  }
+ }
  function render(){
-  if(reflection)reflection.hidden=!!(best.value||work.value)
   for(const b of choices)b.setAttribute('aria-pressed',String(b.dataset.feeling===mood))
   status.textContent=best.value||work.value||mood?'Saved on this device · Private':'Private on this device · Optional'
   const strength=skill(best.value),focus=skill(work.value)
@@ -134,11 +174,28 @@ export function bindReview(host:HTMLElement,owner:string,match:ReviewCard,active
   const held=strength?`<p><b>Held up</b> · ${strength.skill}${context('best',strength)}</p>`:''
   const reason=focus?'Work on '+focus.skill.toLowerCase()+context('work',focus):
    mood==='Rushed'?'Slow down on big points':'Keep it sharp'
-  tip.innerHTML=next?`${held}<small>${html(reason)}</small><p>${html(next.target)}</p>
-   ${practice?'<button type="button" class="secondary">Open '+next.drill.title+'</button>':''}`:
-   mood?`<p>Big points · ${html(mood)}</p>`:''
-  const button=tip.querySelector('button')
-  if(button&&next)button.onclick=()=>{if(active()&&button.isConnected)practice?.(next.drill.id)}
+  // Preserve the calendar receipt when another answer changes but the drill stays the same.
+  if(!next){
+   tip.innerHTML=mood?`<p>Big points · ${html(mood)}</p>`:''
+   delete tip.dataset.drill
+  }else{
+   if(tip.dataset.drill!==next.drill.id){
+    tip.dataset.drill=next.drill.id
+    tip.innerHTML=`<div data-drill-reason></div>
+     <strong>${next.drill.title}</strong><p>${html(next.target)}</p>
+     <div data-practice-check hidden></div>
+     <div data-review-actions>
+      ${options.schedule?'<button type="button" class="primary" data-recap-book aria-haspopup="dialog">Schedule practice</button>':''}
+      ${practice?'<button type="button" class="secondary" data-open-drill aria-haspopup="dialog" aria-label="Open '+next.drill.title+'">Open drill</button>':''}
+     </div>
+     <span data-week-receipt></span>`
+    const button=tip.querySelector<HTMLButtonElement>('[data-open-drill]')
+    if(button)button.onclick=()=>{if(active()&&button.isConnected)practice?.(next.drill.id)}
+    options.schedule?.(tip,next)
+   }
+   tip.querySelector('[data-drill-reason]')!.innerHTML=held+'<small>'+html(reason)+'</small>'
+  }
+  refresh()
  }
  function save(){
   if(!active()||!root.isConnected)return
@@ -156,10 +213,12 @@ export function bindReview(host:HTMLElement,owner:string,match:ReviewCard,active
   options.changed()
  }
  root.onchange=save
- if(prompt)for(const b of root.querySelectorAll<HTMLButtonElement>('[data-reflect]'))b.onclick=()=>{
-  if(!active()||!root.isConnected||best.value||work.value)return
-  if(readMatchFocus(owner,match.match_date,match.format)?.id!==prompt.id){
-   if(reflection)reflection.hidden=true
+ for(const b of root.querySelectorAll<HTMLButtonElement>('[data-reflect]'))b.onclick=()=>{
+  if(!active()||!root.isConnected||!prompt||best.value||work.value)return
+  const latest=gameFocus()??options.followUp().previous?.focus
+  const existing=readReview(owner,match)
+  if(latest!==prompt||existing?.best||existing?.work){
+   reflection.hidden=true
    status.textContent='Your focus changed. Reopen this scorecard to refresh.'
    return
   }
@@ -169,4 +228,5 @@ export function bindReview(host:HTMLElement,owner:string,match:ReviewCard,active
  }
  for(const b of choices)b.onclick=()=>{mood=mood===b.dataset.feeling?'':b.dataset.feeling!;save()}
  render()
+ return refresh
 }

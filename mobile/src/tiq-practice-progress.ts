@@ -44,6 +44,35 @@ export function progressMatches(cards:readonly ReviewCard[],today:string){
  }).sort((a,b)=>b.match_date.localeCompare(a.match_date))
 }
 
+// Compare consecutive, completed scorecards in one format. Never choose a
+// result by its outcome or guess the order of matches played on the same day.
+export function practiceFollowUp(owner:string,cards:readonly ReviewCard[],practices:readonly CountedPractice[],match:ReviewCard,today:string){
+ if(!practices.length)return {}
+ const matches=progressMatches(cards,today).filter(card=>card.format===match.format)
+ const index=matches.findIndex(card=>card.id===match.id&&card.match_date===match.match_date&&
+  card.score===match.score&&card.outcome===match.outcome)
+ if(index<0)return {}
+ function pair(i:number){
+  const before=matches[i],after:ReviewCard|undefined=i>0?matches[i-1]:undefined
+  if(!before||matches[i+1]?.match_date===before.match_date||after&&
+   (after.match_date===before.match_date||matches[i-2]?.match_date===after.match_date))return
+  const focus=readReview(owner,before)?.work
+  if(!focus)return
+  const last=shiftCalendarDay(before.match_date,28)
+  const first=shiftCalendarDay(after?.match_date??today,-28)
+  const drill=practices.find(p=>p.skill.id===focus.id&&
+   (p.context==='alone'||p.context==='partner'||p.context===before.format)&&p.day>before.match_date&&p.day<=last&&
+   p.day>=first&&p.day<=today&&(!after||p.day<after.match_date))
+  if(!drill)return
+  const review=after&&readReview(owner,after)
+  const held=review?.best===focus,work=review?.work===focus
+  const answer=held&&work?'Mixed':held?'Held up':work?'Needs work':undefined
+  return {focus,drill,before,after,answer}
+ }
+ return {previous:pair(index+1),next:pair(index)}
+}
+export type PracticeFollowUp=ReturnType<typeof practiceFollowUp>
+
 function summarize(owner:string,cards:ReviewCard[],practice:CountedPractice){
  const reviews=cards.map(card=>readReview(owner,card))
  function count(key:'best'|'work'){

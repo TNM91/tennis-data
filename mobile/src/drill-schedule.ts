@@ -13,6 +13,7 @@ import {weekAssignments} from './weekly-practice-plan'
 type ScheduleHost = {
  active:()=>boolean
  blocked:()=>boolean
+ canPresent?:()=>boolean
  busy:(value:boolean)=>void
  calendar:(value:ReturnType<typeof openCalendar>|null)=>void
 }
@@ -79,7 +80,7 @@ export function bindDrillSchedule(client:SupabaseClient,owner:string,host:Schedu
       status.textContent='Checking your calendar…'
      }
      const data=await calendarRequest(client,owner,present,range)
-     if(!present()||button.getClientRects().length===0)return
+     if(!present()||button.getClientRects().length===0||host.canPresent?.()===false)return
      if(data.practiceFocusVersion!==calendarPracticeFocusVersion)throw Error()
      const existing=readCalendar(data,owner,range).personal
       .filter(row=>(!date||row.date===date)&&row.date>=from&&row.date<=range.to&&(!row.time||new Date(row.date+'T'+row.time).getTime()>=Date.now())&&!row.recurrenceRule&&row.kind==='practice'&&row.practiceCompletion?.state!=='completed'&&row.practiceFocus?.cardId===id&&row.practiceFocus.target===target)

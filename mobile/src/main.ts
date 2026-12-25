@@ -3,6 +3,7 @@ import {ageScreen,privateHome,readFamily,openFamily,hasSchoolShortcut,updateScho
 import type {AgeChoice,FamilyState} from '../../lib/family-contract'
 import {mountDailyFocus,readTakeaway,todayTraining} from './daily-focus'
 import {openCalendar,type CalendarStart} from './calendar-view'
+import {bindDrillSchedule} from './drill-schedule'
 import {openCoachLessons} from './coach-lesson-view'
 import {openUpdates} from './updates-view'
 import {openLeagueScores} from './league-score-view'
@@ -1065,6 +1066,7 @@ async function lab(entry?:'coach'|'trophies'|PlayerLink|{scorecard:CalendarScore
           const summary=todayTraining(owner,rows,new Date())
           recentTraining={owner,summary,loaded:Date.now()}
           dailyFocus?.training(summary)
+          personalMatchLog?.refreshPractice()
         }).catch(()=>{if(valid())dailyFocus?.training(undefined)})
       }
       refreshLabTraining()
@@ -1197,6 +1199,16 @@ async function lab(entry?:'coach'|'trophies'|PlayerLink|{scorecard:CalendarScore
       personalMatchLog=mountPersonalMatchLog(matchLog,client,current.user.id,active,personalMatchForm,{
         seed:scorecard,backToTeamResults:scorecardEntry?.backToTeamResults,requestNavigation:guardNavigation,scoreReviewShortcut,
         onRecentScorecards:starterAssessment.showRecentMatches,onFocusScores:dailyFocus?.scores,
+        practices:()=>recentTraining?.owner===current.user.id&&recentTraining.summary.today===localCalendarDate()?recentTraining.summary.practices:[],
+        scheduleReviewDrill(panel,skill){
+          const button=panel.querySelector<HTMLButtonElement>('[data-recap-book]')!
+          const canPresent=()=>!connection?.isSaving()&&!document.querySelector('dialog[open]')
+          let busy=false
+          bindDrillSchedule(client,current.user.id,{
+            active:()=>active()&&button.isConnected,blocked:()=>busy||!canPresent(),canPresent,
+            busy:value=>{busy=value},calendar:value=>{agenda=value}
+          },panel,skill.drill.id,skill.drill.title,skill.target,()=>calendarHighlights.refreshPractice(true))
+        },
         openReviewDrill(cardId){
           if(active()&&!document.querySelector('dialog[open]'))training=openLevelUp(client,current.user.id,active,'catalog',{cardId,identitySlug:''})
         },

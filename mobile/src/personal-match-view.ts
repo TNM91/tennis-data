@@ -1,4 +1,5 @@
-import {bindReview,type ReviewCard} from './tiq-match-review'
+import {bindReview,type ReviewCard,type ReviewSchedule} from './tiq-match-review'
+import {practiceFollowUp,type CountedPractice} from './tiq-practice-progress'
 import {bindTakeaway,forgetTakeaway,resultInsight} from './daily-focus'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { Clipboard } from '@capacitor/clipboard'
@@ -136,12 +137,14 @@ type PersonalMatchLogOptions = {
   onFocusScores?: (cards:LogScorecard[])=>void
   onRecentScorecards?: (scorecards: readonly ReviewCard[]) => void
   openReviewDrill?: (id:string)=>void
+  scheduleReviewDrill?: ReviewSchedule
+  practices?: ()=>readonly CountedPractice[]
   openPractice: (match: PersonalMatch, current: () => boolean, results: Pick<PersonalMatch,'match_date'|'outcome'>[]) => void
   openRematchInvite: (source: {hitId?: string; clubId?: string}, trigger: HTMLButtonElement, current: () => boolean) => void
 }
 
 export function mountPersonalMatchLog(host: HTMLElement, client: SupabaseClient, owner: string, current: () => boolean,
-  formSession: PersonalMatchFormSession, {seed, backToTeamResults, requestNavigation, scoreReviewShortcut, onRecentScorecards, onFocusScores, openPractice, openReviewDrill, openRematchInvite}: PersonalMatchLogOptions) {
+  formSession: PersonalMatchFormSession, {seed, backToTeamResults, requestNavigation, scoreReviewShortcut, onRecentScorecards, onFocusScores, openPractice, openReviewDrill, scheduleReviewDrill, practices, openRematchInvite}: PersonalMatchLogOptions) {
   if (scoreReviewShortcut) {
     scoreReviewShortcut.innerHTML = `<button type="button" class="secondary app-tool" aria-controls="lab-team-scorecards">
       <span class="app-tool-icon" aria-hidden="true">${websiteUi.icons.tournaments}</span>
@@ -185,6 +188,7 @@ export function mountPersonalMatchLog(host: HTMLElement, client: SupabaseClient,
   const back = host.querySelector<HTMLButtonElement>('[data-back-team-results]')
   const active = () => host.isConnected && current()
   let matches: PersonalMatch[] = []
+  let refreshPractice: (()=>void)|undefined
   let posted: PostedCourtScorecard[] = []
   let teamCards: TeamCourtScorecard[] = []
   const savedTeamScores = new Map<string, TeamScore | null>()
@@ -336,6 +340,7 @@ export function mountPersonalMatchLog(host: HTMLElement, client: SupabaseClient,
     mountPersonalRecentForm(formHost, scorecards, active, openScorecard)
     onFocusScores?.(scorecards)
     onRecentScorecards?.(scorecards)
+    refreshPractice?.()
     searchBox.hidden = !scorecards.length
     search.oninput = () => { if (active()) paintScorecardRows(scorecards) }
     paintScorecardRows(scorecards)
@@ -427,7 +432,10 @@ export function mountPersonalMatchLog(host: HTMLElement, client: SupabaseClient,
     const observation=resultInsight(match)
     box.innerHTML=`<b>Match insights</b>${observation?'<p>'+html(observation)+'</p>':''}`
     const changed=()=>onFocusScores?.(loadedScorecards())
-    bindReview(box,owner,match,active,{practice:openReviewDrill,history:loadedScorecards,changed})
+    refreshPractice=bindReview(box,owner,match,active,{
+      practice:openReviewDrill,schedule:scheduleReviewDrill,history:loadedScorecards,changed,review,
+      followUp:()=>practiceFollowUp(owner,loadedScorecards(),practices?.()??[],match,localCalendarDate())
+    })
     if(!('scoreOrder' in match))bindTakeaway(box,owner,match,active,changed)
   }
 
@@ -973,5 +981,5 @@ export function mountPersonalMatchLog(host: HTMLElement, client: SupabaseClient,
     })
     return true
   }
-  return {isActive:()=>active()&&!leaving,requestLeave,review}
+  return {isActive:()=>active()&&!leaving,requestLeave,review,refreshPractice:()=>refreshPractice?.()}
 }

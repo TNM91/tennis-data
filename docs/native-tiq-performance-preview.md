@@ -60,6 +60,14 @@ The week lists one-time private practices with the same drill and calendar targe
 
 **Weekly recap** counts only confirmed plan logs dated within those seven days. It shows practice days and the latest note. Score comparisons use only complete rounds linked by training session ID, player, date and drill in the loaded history, at the same difficulty and in the same setting. Scheduling or completing a calendar entry alone adds no log and changes no rating. The recap remains available on the saved plan after the week ends.
 
+## From a match review to the next match
+
+In **My Lab → Match log**, open a saved or captain-posted scorecard. **Quick match review** suggests a drill from **Needs work**, then a rushed big-point response, then a strength. **Open drill** starts from the drill details. **Schedule practice** checks the next 14 calendar days for an upcoming, unfinished, one-time private practice with the same drill and target. If one exists, Calendar opens it for review. Otherwise, check the proposed drill and target, choose a date, time and location, and confirm **Save private practice**. No opponent name, result or review answers are copied into Calendar. The receipt reopens the saved practice.
+
+When a player marks a skill **Needs work**, the scorecard can show a timeline with the match, a full counted drill and the next completed match in that format. The drill must come after the first match and before the second, within 28 days of each. Solo and partner drills apply to either format. A singles or doubles drill applies only to that format. The timeline uses the latest qualifying drill from loaded practice history. A booking alone never counts. Matches on the drill date and ambiguous same-day results are excluded.
+
+Open the later scorecard from the timeline to answer **Held up** or **Needs work**. An explicit Match Day focus has priority. The prompt never replaces existing skill answers. A skipped skill stays unrated and conflicting answers appear as mixed. The comparison uses the player's private answers, regardless of the winner, and changes no rating. It creates no permanent link between scorecards, drills or bookings.
+
 ## Rating evidence
 
 The authenticated GET endpoint accepts no player identifiers. The service-only database function resolves the signed-in member's current first-party league sample. The phone receives the owner's aggregate and recent steps without participant IDs, fixture IDs, other people's ratings or raw data. The endpoint has no scheduled work, persistent rating table or shared cache. It is called when the player opens the preview or retries.

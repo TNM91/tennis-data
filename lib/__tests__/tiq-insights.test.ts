@@ -1,7 +1,7 @@
 import {afterEach,beforeEach,describe,expect,it,vi} from 'vitest'
 import {dailyFocus} from '../../mobile/src/daily-focus'
 import {clearReview,matchInsights,reviewWindow,type ReviewCard} from '../../mobile/src/tiq-match-review'
-import {comparePractice,countedPractices,drillComparison,progressMatches} from '../../mobile/src/tiq-practice-progress'
+import {comparePractice,countedPractices,drillComparison,progressMatches,practiceFollowUp} from '../../mobile/src/tiq-practice-progress'
 import {newDrillPractice,drillSessionNote} from '../../mobile/src/drill-playbook'
 import type {TrainingSession} from '../../mobile/src/level-up-data'
 import {LEVEL_UP_CARDS} from '../level-up/level-up-cards'
@@ -101,6 +101,62 @@ describe('Practice progress',()=>{
    context:'alone',feeling:'ready',accessMode:'player_plus',sharedWithCoach:false,workType:'court',...changes}
  }
  const practice=()=>countedPractices(member,[session()],now)[0]
+ it('follows all six skills into the next match in the same format, independently of wins',()=>{
+  for(const skill of tiqSkills){
+   const before=card(9),after=card(6,{outcome:'Lost',score:'2-6 3-6'}),cards=[after,card(7,{format:'doubles'}),before]
+   answer(before,{work:skill.id})
+   answer(after,{best:skill.id})
+   const practices=countedPractices(member,[session({cardId:skill.drill.id})],now)
+   const result=practiceFollowUp(member,cards,practices,before,date)
+   expect(result.next).toMatchObject({after,answer:'Held up',focus:skill})
+   expect(practiceFollowUp(member,cards,practices,after,date).previous).toEqual(result.next)
+   expect(practiceFollowUp('other',cards,practices,after,date).previous).toBeUndefined()
+  }
+ })
+ it('shows a logged drill while waiting, without inferring an answer or skipping to a better result',()=>{
+  const before=card(9),after=card(7),latest=card(6)
+  answer(before,{work:'serve'})
+  answer(latest,{best:'serve'})
+  const check=(cards:ReviewCard[])=>practiceFollowUp(member,[before,...cards],[practice()],before,date).next
+  expect(check([])?.drill.day).toBe('2026-12-16')
+  expect(check([])?.after).toBeUndefined()
+  expect(check([latest,after])).toMatchObject({after,answer:undefined})
+  answer(after,{work:'serve'})
+  expect(check([latest,after])?.answer).toBe('Needs work')
+  answer(after,{best:'serve',work:'serve'})
+  expect(check([latest,after])?.answer).toBe('Mixed')
+  answer(after,{best:'return'})
+  expect(check([latest,after])?.answer).toBeUndefined()
+  clearReview(member,before.id)
+  expect(check([after])).toBeUndefined()
+ })
+ it('requires a matching full drill strictly between matches and skips ambiguous dates',()=>{
+  const before=card(9),after=card(7)
+  answer(before,{work:'serve'})
+  const check=(rows=[practice()],extra:ReviewCard[]=[])=>practiceFollowUp(member,[before,after,...extra],rows,before,date).next
+  expect(check([])).toBeUndefined()
+  for(const day of [before.match_date,after.match_date,date])expect(check([{...practice(),day}])).toBeUndefined()
+  expect(check([{...practice(),context:'doubles'}])).toBeUndefined()
+  expect(check([{...practice(),skill:tiqSkills[2]}])).toBeUndefined()
+  expect(check(undefined,[{...after,id:'second'}])).toBeUndefined()
+  expect(check(undefined,[{...before,id:'first'}])).toBeUndefined()
+  expect(check(undefined,[card(8,{score:'RET'})])?.after).toEqual(after)
+  expect(check(undefined,[before,after])?.after).toEqual(after)
+ })
+ it('respects corrections, captain precedence and the four-week windows on both sides',()=>{
+  const before=card(9,{calendar_match_id:'fixture'}),after=card(7)
+  answer(before,{work:'serve'})
+  const corrected={...before,score:'6-2 6-3'}
+  const run=(cards:ReviewCard[],anchor=after)=>practiceFollowUp(member,cards,[practice()],anchor,'2027-02-01')
+  expect(run([corrected,before,after]).previous).toBeUndefined()
+  expect(run([before,after],corrected).next).toBeUndefined()
+  const old={...before,match_date:'2026-11-17'}
+  answer(old,{work:'serve'})
+  expect(run([old,after]).previous).toBeUndefined()
+  answer(before,{work:'serve'})
+  expect(run([before,{...after,match_date:'2027-01-14'}],before).next).toBeUndefined()
+  expect(run([before,{...after,match_date:'2027-01-13'}],before).next?.after?.id).toBe(after.id)
+ })
  it('makes a seven-day draft for each TiQ drill without inventing a starting score',()=>{
   for(const skill of tiqSkills){
    const week=developmentWeek(skill.drill.id,'Assessment',[],'2026-12-29')!
