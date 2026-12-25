@@ -4,10 +4,9 @@ export const runtime='nodejs'
 export async function GET(request:Request) {
  const auth=await getAdminApiAuth(request)
  if(!auth.ok)return auth.response
- const result=await auth.service.from('team_chat_reports').select('id,message_id,conversation_id,reason,message_body,created_at')
-  .eq('status','open').order('youth_priority',{ascending:false}).order('created_at',{ascending:true}).order('id',{ascending:true}).limit(50)
- if(result.error)return Response.json({ok:false,message:'Chat reports are unavailable.'},{status:503})
- return Response.json({ok:true,reports:result.data || []},{headers:{'Cache-Control':'private, no-store'}})
+ const result=await auth.service.rpc('native_open_chat_reports')
+ if(result.error||!Array.isArray(result.data)||result.data.length>50)return Response.json({ok:false,message:'Chat reports are unavailable.'},{status:503})
+ return Response.json({ok:true,reports:result.data},{headers:{'Cache-Control':'private, no-store'}})
 }
 export async function POST(request:Request) {
  const auth=await getAdminApiAuth(request)

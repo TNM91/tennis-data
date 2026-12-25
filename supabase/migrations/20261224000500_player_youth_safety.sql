@@ -5,11 +5,24 @@ begin;
 alter table public.team_chat_reports
   drop constraint if exists team_chat_reports_reason_check,
   add constraint team_chat_reports_reason_check
-    check (reason in ('harassment','spam','inappropriate','other','youth_safety')),
-  add column youth_priority boolean generated always as (reason = 'youth_safety') stored;
+    check (reason in ('harassment','spam','inappropriate','other','youth_safety'));
 
+-- Keep the audited account-erasure column set intact. Prioritize before
+-- limiting the queue, even when there are more than 50 older reports.
 create index team_chat_reports_priority_idx on public.team_chat_reports
-  (youth_priority desc,created_at,id) where status='open';
+  ((reason='youth_safety') desc,created_at,id) where status='open';
+
+create function public.native_open_chat_reports()
+returns jsonb language sql stable security invoker set search_path='' as $$
+ select coalesce(jsonb_agg(to_jsonb(r) order by (r.reason='youth_safety') desc,r.created_at,r.id),'[]'::jsonb)
+ from (
+   select id,message_id,conversation_id,reason,message_body,created_at
+   from public.team_chat_reports where status='open'
+   order by (reason='youth_safety') desc,created_at,id limit 50
+ ) r
+$$;
+revoke all on function public.native_open_chat_reports() from public,anon,authenticated;
+grant execute on function public.native_open_chat_reports() to service_role;
 
 -- Save evidence and, when requested, block its author in a single transaction.
 -- The authenticated API supplies the owner. The client never names the author.

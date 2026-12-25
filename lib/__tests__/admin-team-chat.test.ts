@@ -5,7 +5,7 @@ import {GET,POST} from '../../app/api/admin/team-chat/route'
 const id='1959be10-4557-4a03-87bd-584ba14ff519'
 function database(){
  const calls:{table:string;method:string;args:unknown[]}[]=[]
- const service={from:(table:string)=>{
+ const service={rpc:vi.fn().mockResolvedValue({data:[],error:null}),from:(table:string)=>{
   const q:Record<string,unknown>={then:(resolve:(value:unknown)=>unknown)=>Promise.resolve(resolve({data:[],error:null}))}
   for(const method of ['select','eq','order','limit','update'])q[method]=(...args:unknown[])=>{calls.push({table,method,args});return q}
   q.maybeSingle=vi.fn().mockResolvedValue({data:{id,message_id:'reported-post',conversation_id:'verified-room',reported_user_id:'reported-member'},error:null})
@@ -24,11 +24,11 @@ describe('admin team-chat report review',()=>{
   const db=database();auth.get.mockResolvedValue({ok:true,userId:'admin',service:db.service})
   const response=await GET(new Request('https://app.invalid/api/admin/team-chat'))
   expect(response.status).toBe(200);expect(response.headers.get('Cache-Control')).toContain('no-store')
-  expect(db.calls).toContainEqual({table:'team_chat_reports',method:'limit',args:[50]})
-  expect(db.calls).toContainEqual({table:'team_chat_reports',method:'eq',args:['status','open']})
-  expect(db.calls.filter(call=>call.method==='order').map(call=>call.args)).toEqual([
-   ['youth_priority',{ascending:false}],['created_at',{ascending:true}],['id',{ascending:true}],
-  ])
+  expect(db.service.rpc).toHaveBeenCalledWith('native_open_chat_reports')
+  for(const result of [{data:null,error:{}},{data:Array(51).fill({}),error:null}]){
+   db.service.rpc.mockResolvedValueOnce(result)
+   expect((await GET(new Request('https://app.invalid/api/admin/team-chat'))).status).toBe(503)
+  }
  })
  it('derives the removed post scope from the stored report and records the reviewer',async()=>{
   const db=database();auth.get.mockResolvedValue({ok:true,userId:'admin',service:db.service})

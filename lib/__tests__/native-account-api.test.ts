@@ -1,15 +1,34 @@
 vi.mock('next/server',()=>({after:vi.fn()}))
 import {beforeEach,afterEach,expect,it,vi} from 'vitest'
-const fake=vi.hoisted(()=>({getUser:vi.fn(),getUserById:vi.fn(),generateLink:vi.fn(),deleteUser:vi.fn(),rpc:vi.fn(),from:vi.fn(),role:'admin'}))
-vi.mock('@supabase/supabase-js',()=>({createClient:vi.fn(()=>({auth:{getUser:fake.getUser,admin:{getUserById:fake.getUserById,generateLink:fake.generateLink,deleteUser:fake.deleteUser}},rpc:fake.rpc,from:fake.from}))}))
+const fake=vi.hoisted(()=>({otp:vi.fn(),getUser:vi.fn(),getUserById:vi.fn(),generateLink:vi.fn(),deleteUser:vi.fn(),rpc:vi.fn(),from:vi.fn(),role:'admin'}))
+vi.mock('@supabase/supabase-js',()=>({createClient:vi.fn(()=>({auth:{signInWithOtp:fake.otp,getUser:fake.getUser,admin:{getUserById:fake.getUserById,generateLink:fake.generateLink,deleteUser:fake.deleteUser}},rpc:fake.rpc,from:fake.from}))}))
 import {GET as accountGet,POST as accountPost} from '../../app/api/mobile/account/route'
 import {POST as emailPost} from '../../app/api/mobile/email/route'
 import {GET as adminGet,POST as adminPost} from '../../app/api/admin/account-deletions/route'
 import {GET as erasureCron} from '../../app/api/cron/account-erasure/route'
 import {recentAccountAuthentication} from '../mobile-account-auth'
-it('stops a missing or restricted age before generating an account code',async()=>{
- for(const age of [undefined,'under13','review',true,'18'])expect((await emailPost(request('/api/mobile/email',{email:address,acceptedTerms:true,age},null))).status).toBe(400)
+it('stops restricted or malformed age choices before generating any code',async()=>{
+ for(const age of [null,'under13','review',true,'18'])expect((await emailPost(request('/api/mobile/email',{email:address,acceptedTerms:true,age},null))).status).toBe(400)
+ expect(fake.otp).not.toHaveBeenCalled()
  expect(fake.generateLink).not.toHaveBeenCalled()
+})
+it('accepts the 438 request for sign-in only without creating users, exposing membership or granting access',async()=>{
+ const send=()=>emailPost(request('/api/mobile/email',{email:address,acceptedTerms:true},null))
+ for(const error of [null,{status:422,code:'signup_disabled'},{status:400,code:'user_not_found'}]){
+  fake.otp.mockResolvedValueOnce({error})
+  const response=await send()
+  expect(response.status).toBe(202)
+  expect(await response.json()).toEqual({ok:true})
+  expect(fake.otp).toHaveBeenLastCalledWith({email:address,options:{shouldCreateUser:false}})
+ }
+ fake.otp.mockResolvedValueOnce({error:{status:503}})
+ expect((await send()).status).toBe(503)
+ expect(fake.rpc.mock.calls.every(([name])=>['native_account_lifecycle_config','consume_native_email_auth'].includes(name))).toBe(true)
+ fake.rpc.mockResolvedValueOnce({data:{version:2,deletionReviewDays:7,fulfillment:'automated',queueReady:true}}).mockResolvedValueOnce({data:false})
+ expect((await send()).status).toBe(429)
+ expect(fake.otp).toHaveBeenCalledTimes(4)
+ expect(fake.generateLink).not.toHaveBeenCalled()
+ expect(mail).not.toHaveBeenCalled()
 })
 const owner='11111111-1111-4111-8111-111111111111',id='22222222-2222-4222-8222-222222222222',address='player@example.test'
 const stamp=new Date().toISOString(),due=new Date(Date.now()+7*86400000).toISOString()
