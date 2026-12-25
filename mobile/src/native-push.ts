@@ -81,6 +81,7 @@ export function createNativePush(client:SupabaseClient,onOpen:(scope:TeamChatDes
   host.replaceChildren()
   if(!supported||!current||disposed)continue
   const user=current.user.id,epoch=version
+  if(host.tagName==='DIV'&&!host.hasAttribute('role'))host.setAttribute('role','region')
   host.setAttribute('aria-label',hitAlerts?'Practice & coaching alerts':'Chat notifications')
   const title=document.createElement('h2');title.textContent=hitAlerts?'Practice & coaching alerts':'Chat notifications'
   const text=document.createElement('p');text.textContent=hitAlerts?'Get reminders for upcoming hitting plans. Choose coaching activity alerts below. '+(android?'Android notification settings control':'iPhone Settings controls')+' banners and sounds.':'Allow chat notifications on this iPhone. iPhone Settings controls banners, sounds and badges. Team and room mute settings still apply. Coach & player alerts are a separate choice below. Message text stays private.'

@@ -35,8 +35,15 @@ export function applyChatTimeline(list:HTMLElement,messages:TeamMessage[],runSta
   if(host){
    let time=host.querySelector('time')
    if(!time){time=document.createElement('time');host.replaceChildren(time)}
-   time.textContent=row.timeLabel+(message.editedAt&&!message.deletedAt?' · edited':'')
-   time.setAttribute('aria-label',row.fullTime+(message.editedAt&&!message.deletedAt?' · edited':''))
+   // Some screen readers skip aria-label on <time>. Expose the full date as
+   // text while keeping just the short clock time visible in the bubble.
+   const suffix=message.editedAt&&!message.deletedAt?' · edited':''
+   const clock=document.createElement('span'),spoken=document.createElement('span')
+   clock.setAttribute('aria-hidden','true')
+   clock.textContent=row.timeLabel+suffix
+   spoken.className='sr-only'
+   spoken.textContent=row.fullTime+suffix
+   time.replaceChildren(clock,spoken)
    if(row.day)time.dateTime=message.createdAt;else time.removeAttribute('datetime')
   }
   if(row.startsDay){

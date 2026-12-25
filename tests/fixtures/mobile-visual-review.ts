@@ -51,6 +51,7 @@ export function registerNativeVisualReview(setFirstPartyProfile:(page:Page)=>Pro
   await expect(settings.getByRole('button',{name:'Notifications',exact:true})).toBeVisible()
   await snapshot('account')
   await settings.getByRole('button',{name:'Notifications',exact:true}).click()
+  await expect(settings.getByRole('region',{name:'Practice & coaching alerts',exact:true})).toBeVisible()
   await snapshot('notifications')
   await inbox('player-chat=1&chat-hit=1')
   await page.getByRole('button',{name:'Contacts',exact:true}).click()
