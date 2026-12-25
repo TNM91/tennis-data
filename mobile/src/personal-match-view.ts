@@ -1,3 +1,4 @@
+import {bindReview,type ReviewCard} from './tiq-match-review'
 import {bindTakeaway,forgetTakeaway} from './daily-focus'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { Clipboard } from '@capacitor/clipboard'
@@ -133,13 +134,14 @@ type PersonalMatchLogOptions = {
   requestNavigation?: (action:()=>void) => void
   scoreReviewShortcut?: HTMLElement
   onFocusScores?: (cards:LogScorecard[])=>void
-  onRecentScorecards?: (scorecards: readonly Pick<PersonalMatch, 'format' | 'outcome'>[]) => void
+  onRecentScorecards?: (scorecards: readonly ReviewCard[]) => void
+  openReviewDrill?: (id:string)=>void
   openPractice: (match: PersonalMatch, current: () => boolean, results: Pick<PersonalMatch,'match_date'|'outcome'>[]) => void
   openRematchInvite: (source: {hitId?: string; clubId?: string}, trigger: HTMLButtonElement, current: () => boolean) => void
 }
 
 export function mountPersonalMatchLog(host: HTMLElement, client: SupabaseClient, owner: string, current: () => boolean,
-  formSession: PersonalMatchFormSession, {seed, backToTeamResults, requestNavigation, scoreReviewShortcut, onRecentScorecards, onFocusScores, openPractice, openRematchInvite}: PersonalMatchLogOptions) {
+  formSession: PersonalMatchFormSession, {seed, backToTeamResults, requestNavigation, scoreReviewShortcut, onRecentScorecards, onFocusScores, openPractice, openReviewDrill, openRematchInvite}: PersonalMatchLogOptions) {
   if (scoreReviewShortcut) {
     scoreReviewShortcut.innerHTML = `<button type="button" class="secondary app-tool" aria-controls="lab-team-scorecards">
       <span class="app-tool-icon" aria-hidden="true">${websiteUi.icons.tournaments}</span>
@@ -431,9 +433,11 @@ export function mountPersonalMatchLog(host: HTMLElement, client: SupabaseClient,
         <p>${html(matchDate(match.match_date))} · ${formatName(match.format)}</p>
         ${scorecardResultHtml(match.score, match.outcome, 'Captain score', match.scoreOrder)}
         ${scorecardCopyControls}
+        <div class="match-takeaway"></div>
         ${personal ? '<button type="button" class="secondary" data-personal-copy>View your private entry</button>' : ''}
         <button type="button" class="secondary" data-close-scorecard>Back to match log</button></article>`
       bindScorecardActions(match)
+      bindReview(editor.querySelector<HTMLElement>('.match-takeaway')!,owner,match,active,openReviewDrill)
       const copy = editor.querySelector<HTMLButtonElement>('[data-personal-copy]')
       if (copy && personal) copy.onclick = () => showScorecard(personal)
       return
@@ -487,7 +491,7 @@ export function mountPersonalMatchLog(host: HTMLElement, client: SupabaseClient,
       <button type="button" class="secondary" data-close-scorecard>Back to match log</button>
     </article>`
     bindScorecardActions(match)
-    bindTakeaway(editor.querySelector<HTMLElement>('.match-takeaway')!,owner,match,active,()=>onFocusScores?.(loadedScorecards()))
+    bindTakeaway(editor.querySelector<HTMLElement>('.match-takeaway')!,owner,match,active,()=>onFocusScores?.(loadedScorecards()),openReviewDrill)
     const win=editor.querySelector<HTMLDetailsElement>('[data-win]')
     if(win){
       const current=()=>active()&&win.isConnected&&win.open

@@ -106,6 +106,17 @@ async function playerAlignment(page:Page){
   await page.getByRole('dialog',{name:'Coach assessments',exact:true}).getByRole('button',{name:'Player & coach view',exact:true}).click()
   const d=page.getByRole('dialog',{name:'Player and coach view',exact:true});await expect(d.getByLabel('Player self-assessment')).toBeEnabled();return d
 }
+test('TiQ 2.0 coach turns the largest shared difference into a private practice draft',async({page,server})=>{
+  coachObservations(server,[coachObservation(81,'2026-11-20T12:00:00.000001Z','return')])
+  await open(page)
+  const d=await alignment(page)
+  await expect(d.locator('[data-gap]')).toContainText('serve')
+  await d.locator('[data-gap]').click()
+  await expect(d.getByRole('combobox',{name:'Skill',exact:true})).toHaveValue('serve')
+  await expect(d.locator('[name=target]')).toHaveValue(tiqSkills[0].target)
+  expect((await server.db.query('select * from coach_assignments')).rows).toHaveLength(0)
+})
+
 test('coach observation choices distinguish two same-day observations before planning practice',async({page,server})=>{
   const earlier=coachObservation(81,'2026-11-20T12:00:00.000001Z','return'),later=coachObservation(82,'2026-11-20T12:00:00.000002Z')
   coachObservations(server,[later,earlier]);await open(page);const d=await alignment(page),select=d.getByLabel('Coach observation')

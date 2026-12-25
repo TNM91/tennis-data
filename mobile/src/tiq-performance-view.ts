@@ -1,0 +1,137 @@
+import {CapacitorHttp} from '@capacitor/core'
+import type {SupabaseClient} from '@supabase/supabase-js'
+import type {Format,FormatRating,Performance} from '../../lib/tiq-performance'
+import {isValidCalendarDate,formatCalendarDay} from '../../lib/calendar-date'
+import {tiqSkillLevels} from '../../lib/tiq-assessment-skills'
+import {LEVEL_UP_CARDS} from '../../lib/level-up/level-up-cards'
+import {html} from './match-details'
+import {loadTrainingHistory,type TrainingSession} from './level-up-data'
+import {scenarioOwner} from './captain-scenarios-data'
+import {matchingDrillResults} from './drill-progress'
+import {reviewPattern,type ReviewCard} from './tiq-match-review'
+import type {starterResult} from './starter-tiq'
+
+const score=(n:number)=>Number.isFinite(n)&&n>=1&&n<=10
+const count=(n:number)=>Number.isInteger(n)&&n>=0&&n<=1001
+function valid(r:FormatRating){
+ return !!r&&[r.count,r.recent,r.opponents,r.partners].every(count)&&r.recent<=r.count&&
+  (r.count?score(r.value!):r.value===null)&&['Provisional','Developing','Established','High confidence'].includes(r.confidence)&&
+  Array.isArray(r.history)&&r.history.length===Math.min(12,r.count)&&r.history.every(h=>h&&typeof h.day==='string'&&
+   isValidCalendarDate(h.day)&&score(h.after)&&Number.isFinite(h.change)&&Math.abs(h.change)<=1&&count(h.court)&&
+   ['stronger','similar','lower'].includes(h.opposition)&&[h.repeat,h.close,h.won].every(b=>typeof b==='boolean'))
+}
+export function checkedReport(data:{ok:boolean;owner:string;report:Performance},owner:string){
+ const p=data?.report
+ if(data?.ok!==true||data.owner!==owner||p?.version!==2||typeof p.asOf!=='string'||!isValidCalendarDate(p.asOf)||
+   typeof p.limited!=='boolean'||!valid(p.singles)||!valid(p.doubles)||
+   (p.singles.count+p.doubles.count?!score(p.overall!):p.overall!==null))throw Error('Invalid performance report')
+ return p
+}
+async function load(client:SupabaseClient,owner:string,active:()=>boolean){
+ const session=await scenarioOwner(client,owner,active)
+ const response=await CapacitorHttp.get({url:'https://www.tenaceiq.com/api/mobile/first-party/tiq-performance',
+  headers:{Authorization:'Bearer '+session.access_token,'Cache-Control':'no-store'},webFetchExtra:{cache:'no-store'},
+  disableRedirects:true,responseType:'json',connectTimeout:12000,readTimeout:20000})
+ await scenarioOwner(client,owner,active)
+ if(response.status!==200)throw Error('Unavailable')
+ return checkedReport(response.data,owner)
+}
+function chart(r:FormatRating){
+ if(r.history.length<2)return ''
+ const values=r.history.map(h=>h.after)
+ const lo=Math.max(1,Math.min(...values)-.25),hi=Math.min(10,Math.max(...values)+.25)
+ const span=Math.max(1,hi-lo)
+ const floor=Math.min(10-span,Math.max(1,(hi+lo-span)/2))
+ const points=values.reverse().map((after,i)=>({x:38+253*i/(r.history.length-1),y:10+(floor+span-after)*86/span}))
+ const path=points.map(p=>p.x+','+p.y).join(' ')
+ return `<svg class="tiq-trend" viewBox="0 0 300 106" aria-hidden="true">
+  <defs><linearGradient id="tiq-light" x2="0" y2="1"><stop stop-color="#5fcaff" stop-opacity=".55"/><stop offset="1" stop-color="#327aff" stop-opacity="0"/></linearGradient></defs>
+  <path d="M38 10H292M38 53H292M38 96H292" stroke="#4f6892" stroke-dasharray="4 5"/>
+  <g fill="#bdd3ee" font-size="12"><text x="0" y="14">${(floor+span).toFixed(1)}</text><text x="0" y="100">${floor.toFixed(1)}</text></g>
+  <polygon points="38,103 ${path} 291,103" fill="url(#tiq-light)"/>
+  <polyline points="${path}" fill="none" stroke="#81dcff" stroke-linejoin="round" stroke-width="3"/>
+  ${points.map(({x,y},i)=>`<circle cx="${x}" cy="${y}" r="${i===points.length-1?6:3}" fill="${i===points.length-1?'#bcf449':'#edfbff'}"/>`).join('')}</svg>
+  <small>Last ${points.length} matches · Oldest to latest</small>`
+}
+const change=(v:number)=>(v>0?'+':'')+v.toFixed(2)
+function breakdown(p:Performance,f:Format){
+ const r=p[f],last=r.history[0]
+ const next=!r.recent?'Play a recent match':r.opponents<2?'Face a different opponent':
+  f==='doubles'&&r.partners<2?'Play with a second partner':'Play on different days against a mix of opponents'
+ return `<div class="tiq-split">${(['singles','doubles'] as const).map(k=>`<button type="button" class="secondary" data-format-view="${k}" aria-pressed="${f===k}">
+  ${k==='singles'?'Singles':'Doubles'}<strong>${p[k].value?.toFixed(2)??'—'}</strong></button>`).join('')}</div>
+  <div aria-live="polite">${last?`<p><b>${r.confidence}</b> · ${r.count} played · ${r.recent} in 90 days</p>
+  ${chart(r)}
+  <h3>${last.won?'Win':'Loss'} · ${change(last.change)}</h3>
+  <p>${formatCalendarDay(last.day)} · Court ${last.court}. ${last.opposition==='similar'?'Both sides were rated similarly.':last.opposition==='stronger'?'You faced a higher-rated side.':'You faced a lower-rated side.'} ${last.close?'A tight game margin softened the change.':''} ${last.repeat?'Repeat opponents carry less weight.':''}</p>
+  <details><summary>How your score moved</summary>
+  ${r.history.map(h=>`<div class="tiq-line"><span>${formatCalendarDay(h.day)} · ${h.won?'Win':'Loss'}</span><b>${change(h.change)} → ${h.after.toFixed(2)}</b></div>`).join('')}</details>
+  <p>${r.opponents} distinct opponents${f==='doubles'?' · '+r.partners+' partners':''}. ${r.confidence!=='High confidence'&&!p.limited?next+' to build confidence.':''}</p>`:
+  `<h3>No rated ${f} yet</h3><p>Your first eligible league score appears after coordinator approval. Your own match log stays private.</p>`}</div>`
+}
+type Survey=ReturnType<typeof starterResult>
+function practiceResult(rows:TrainingSession[],id:string){
+ const card=LEVEL_UP_CARDS.find(c=>c.id===id)
+ if(!card)return ''
+ const [latest,prior]=matchingDrillResults(rows,card).filter(({result})=>result.rounds===result.recorded)
+ if(!latest)return ''
+ return `<p>${html(card.title)} · ${html(latest.result.label)}<br>${prior?'Previous '+prior.result.percent+'% → ':''}Latest ${latest.result.percent}% (${latest.result.clean}/${latest.result.attempts})</p>`
+}
+export function openPerformance(client:SupabaseClient,owner:string,current:()=>boolean,trigger:HTMLButtonElement,
+ survey:Survey|null,cards:readonly ReviewCard[],openDrill:(id:string,trigger:HTMLButtonElement)=>void){
+ const dialog=document.createElement('dialog')
+ dialog.className='tiq-report'
+ dialog.setAttribute('aria-labelledby','tiq-heading')
+ const active=()=>current()&&trigger.isConnected&&dialog.open
+ const pattern=reviewPattern(owner,cards)
+ const focus=pattern?.skill??survey?.focus
+ dialog.innerHTML=`<header><div><small>TiQ 2.0 · Private preview</small><h2 id="tiq-heading">Your game</h2></div><button type="button" class="secondary" autofocus>Done</button></header>
+  <div class="tiq-body"><section class="tiq-panel"><small>Match performance</small>
+   <div data-report aria-busy="true"><p role="status">Checking approved results…</p></div>
+   <details><summary>What counts?</summary><p>Completed singles and doubles in eligible public TenAceIQ leagues over the last year. Everyone on court must have an adult account. Team courts need linked players at approval. Walkovers, retirements and private logs stay out.</p>
+   <p>Each format starts at 5.50. Opponent strength, games won, recency and repeat matchups affect each step. Doubles uses both partners’ ratings. Overall weights each format by matches played. Results can change as matches age or are corrected.</p>
+   <p>Confidence describes how much recent, varied play you have. This estimate is experimental and never sets official standings.</p></details></section>
+   ${focus?`<section class="tiq-panel"><small>Next practice</small><h3>${html(pattern?.title??focus.skill)}</h3>
+   <p>${html('target' in focus?focus.target:focus.prompt)}</p><div data-practice></div><button type="button" data-next-drill>Open ${html(focus.drill.title)}</button></section>`:''}
+   <section class="tiq-panel"><small>Self-assessment</small>${survey?`<h3>${survey.score} / 10</h3>
+    ${survey.skills.map(s=>`<div class="tiq-line"><strong>${s.skill}</strong>${tiqSkillLevels[s.value]}</div><progress max="3" value="${s.value}" aria-label="${s.skill}"></progress>`).join('')}`:
+    '<p>Rate six skills in My Lab to see your starting point.</p>'}<p>Practice and self-ratings guide your next drill. They never change your match estimate.</p></section></div>`
+ trigger.parentElement!.append(dialog)
+ dialog.onclose=()=>{dialog.remove();if(current()&&trigger.isConnected)trigger.focus({preventScroll:true})}
+ dialog.querySelector('button')!.onclick=()=>dialog.close()
+ dialog.showModal()
+ const report=dialog.querySelector<HTMLElement>('[data-report]')!
+ function refresh(){
+  report.setAttribute('aria-busy','true')
+  report.innerHTML='<p role="status">Checking approved results…</p>'
+  load(client,owner,active).then(p=>{
+   if(!active())return
+   report.innerHTML=`<div class="tiq-total"><strong>${p.overall?.toFixed(2)??'—'}</strong> Overall / 10</div>
+    ${p.limited?'<p>Partial match history · Provisional</p>':''}<div data-split></div>`
+   const area=report.querySelector<HTMLElement>('[data-split]')!
+   function format(f:Format,focus=false){
+    area.innerHTML=breakdown(p,f)
+    for(const btn of area.querySelectorAll<HTMLButtonElement>('[data-format-view]')){
+     btn.onclick=()=>format(btn.dataset.formatView==='singles'?'singles':'doubles',true)
+     if(focus&&btn.getAttribute('aria-pressed')==='true')btn.focus({preventScroll:true})
+    }
+   }
+   format(p.singles.count>=p.doubles.count?'singles':'doubles')
+  }).catch(()=>{
+   if(!active())return
+   report.innerHTML='<p role="status">Match estimate unavailable. Your assessment is unchanged.</p><button type="button" class="secondary">Try again</button>'
+   report.querySelector('button')!.onclick=refresh
+  }).finally(()=>report.setAttribute('aria-busy','false'))
+ }
+ refresh()
+ if(focus){
+  dialog.querySelector<HTMLButtonElement>('[data-next-drill]')!.onclick=()=>{
+   if(!active())return
+   dialog.onclose=null;dialog.close();dialog.remove();openDrill(focus.drill.id,trigger)
+  }
+  const area=dialog.querySelector<HTMLElement>('[data-practice]')!
+  loadTrainingHistory(client,owner,active).then(rows=>{
+   if(active())area.innerHTML=practiceResult(rows,focus.drill.id)
+  }).catch(()=>{if(active())area.textContent='Practice history unavailable.'})
+ }
+}

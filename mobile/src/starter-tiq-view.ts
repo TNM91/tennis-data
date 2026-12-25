@@ -5,7 +5,8 @@ import { tiqSkillLevels } from '../../lib/tiq-assessment-skills'
 import websiteUi from '../generated/website-ui.json'
 import { localCalendarDate } from './calendar-data'
 import { html } from './match-details'
-import type { PersonalMatch } from './personal-match-data'
+import type { ReviewCard as Scorecard } from './tiq-match-review'
+import {openPerformance} from './tiq-performance-view'
 import {loadTiqAccount, writeTiqAccount, readPendingTiq, rememberPendingTiq, clearPendingTiq, TiqAccountError} from './tiq-account-data'
 import type {DeviceAssessment} from './tiq-account-view'
 import {
@@ -13,7 +14,6 @@ import {
   type StarterAnswers,
 } from './starter-tiq'
 
-type Scorecard = Pick<PersonalMatch, 'format' | 'outcome'>
 const formatLabels = { singles: 'Singles', doubles: 'Doubles' } as const
 const formats = ['singles', 'doubles'] as const
 
@@ -209,6 +209,8 @@ export function mountStarterTiq(
         ${result ? `<p class="starter-tiq-focus">Assessment focus · <strong>${result.focus.skill}</strong></p>
           ${result.nextSkill ? `<p class="tiq-skill-goal">Next goal · “${html(result.nextSkill)}”</p>` : ''}
           ${'target' in result.focus ? `<p>${html(result.focus.target)}</p>` : ''}` : ''}
+        ${account?`<button class="secondary" type="button" data-tiq-performance>
+          <span><small>TiQ 2.0 · Preview</small>Match performance</span><span aria-hidden="true">›</span></button>`:''}
         ${skills}<div class="starter-tiq-actions lab-tiq-tools">
           ${result && recommendedDrill ? `<button type="button" data-starter-drill>Try ${recommendedDrill.title}</button>` : ''}
           <button type="button" ${result && recommendedDrill ? 'class="secondary" ' : ''}data-starter-edit>${result ? 'Retake' : previousLevel ? 'Update my rating' : 'Find my level'}</button>
@@ -386,6 +388,10 @@ export function mountStarterTiq(
         busy = false
         clear.disabled = false
       }
+    }
+    const performance=host.querySelector<HTMLButtonElement>('[data-tiq-performance]')
+    if(performance&&account)performance.onclick=()=>{
+      if(active()&&!busy&&!document.querySelector('dialog[open]'))openPerformance(account.client,owner,active,performance,result,recent,openDrill)
     }
     paintMatchForm()
   }

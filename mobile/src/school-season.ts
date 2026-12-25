@@ -1,3 +1,4 @@
+import {schoolDevelopment} from './tiq-decisions'
 import type {SchoolBoard} from '../../lib/school-dashboard'
 import {seasonFocus,type SeasonPlayer,type SeasonReport} from '../../lib/school-season'
 import {drills,medals,themes,type SessionPlan} from '../../lib/school-practice'
@@ -46,6 +47,7 @@ function formRecent(form:string){
 export function profile(p:SeasonPlayer,staff:boolean){
  const r=p.results,t=p.training
  return `${r?`<div class="season-profile"><small>Court record</small>${split(r)}${formRecent(r.form)}
+   ${schoolDevelopment(r)}
    ${staff&&r.pairs.length?`<h3>Most played partners</h3>${r.pairs.map(pair=>`<div class="season-row">
     <span>${short(pair.partner)}</span><strong>${wl(pair.won,pair.lost)}</strong></div>`).join('')}`:''}</div>`:''}
   ${t?`<div class="season-profile"><small>Practice · Last 14 days</small>

@@ -4,6 +4,7 @@ import {readCoachCreate} from '../../lib/native-coach-contract'
 import type {CoachAssessment} from '../../lib/native-coach-assessment-contract'
 import type {TiqHistory} from '../../lib/tiq-self-assessment'
 import {formatCalendarDay} from '../../lib/calendar-date'
+import {checkSkill} from './tiq-decisions'
 import {tiqSkills, tiqSkillLevels} from '../../lib/tiq-assessment-skills'
 import type {PracticeBlock} from '../../lib/tiq-growth'
 import {loadTiqAccount} from './tiq-account-data'
@@ -42,6 +43,7 @@ export function openTiqCoachAlignment(client: SupabaseClient, owner: string, cur
   function render(){if(!active())return
     const assessments=history?.items??[]
     const self=assessments.find(row=>row.id===selfId),coach=observations.find(row=>row.id===coachId),student=options.student
+    const gap=self&&coach?checkSkill(self.answers,coach.observation.skills):undefined
     let body=''
     if(leaving)body='<p>Your unsent practice block will be discarded. If you already tried assigning it, refresh the student’s assignments to check whether it saved.</p><button type="button" data-keep>Keep editing</button><button type="button" class="secondary" data-discard>Discard edits</button>'
     else if(view==='plan')body=`<p>Give ${html(student?.name??'your player')} one measurable focus. Their assessment and practice logs remain private unless they share them.</p><form data-block>${practiceBlockFields(block)}<p id="coach-practice-date-error" role="alert" ${dateError?'':'hidden'}>${html(dateError)}</p><button type="submit">Review practice block</button></form>`
@@ -54,6 +56,8 @@ export function openTiqCoachAlignment(client: SupabaseClient, owner: string, cur
       ${self||coach?`<p class="tiq-alignment-context">${self?`<span id="tiq-alignment-player-context"><strong>Player:</strong> ${html(tiqAssessmentChoiceLabel(self,assessments))}<br>Saved ${html(new Date(self.createdAt).toLocaleString())}</span>`:''}${self&&coach?'<br>':''}${coach?`<span id="tiq-alignment-coach-context"><strong>Coach observation:</strong> ${html(coachAssessmentChoiceLabel(coach,observations))}<br>Recorded ${html(new Date(coach.createdAt).toLocaleString())}</span>`:''}</p>`:''}
       ${self&&coach?`<div class="tiq-alignment-table" role="table" aria-label="Player and coach skill comparison"><div role="row"><span role="columnheader">Skill</span><span role="columnheader">Player</span><span role="columnheader">Coach</span></div>${tiqSkills.map(skill=>{const observed=coach.observation.skills[skill.id];return `<div role="row"><strong role="rowheader">${skill.skill}</strong><span role="cell">${tiqSkillLevels[self.answers[skill.id]]}</span><span role="cell">${observed===undefined?'Not observed':tiqSkillLevels[observed]}</span></div>`}).join('')}</div>
         <p>${tiqSkills.filter(s=>coach.observation.skills[s.id]===self.answers[s.id]).length} matching · ${tiqSkills.filter(s=>coach.observation.skills[s.id]!==undefined&&coach.observation.skills[s.id]!==self.answers[s.id]).length} different · ${tiqSkills.filter(s=>coach.observation.skills[s.id]===undefined).length} not observed</p><p>These are observations, not a verified rating. Discuss a difference and use a court check to choose what to practise.</p>`:'<p>Select a player assessment and a coach observation to compare the six skills.</p>'}
+      ${gap?`<aside class="tiq-advice"><small>Compare on court</small><strong>${gap.skill}</strong><p>${gap.check}</p>
+       ${student?.linked&&student.status!=='paused'?`<button type="button" class="secondary" data-gap>Plan a ${gap.skill.toLowerCase()} check</button>`:''}</aside>`:''}
       ${coach?.observation.note?`<p class="coach-written">${html(coach.observation.note)}</p>`:''}
       ${coach?.observation.focus?`<p><strong>Coach’s practice priority:</strong> ${html(tiqSkills.find(s=>s.id===coach.observation.focus)!.skill)}</p>`:''}
       ${student?.linked&&student.status!=='paused'?'<button type="button" data-plan>Plan practice block</button>':''}
@@ -63,7 +67,14 @@ export function openTiqCoachAlignment(client: SupabaseClient, owner: string, cur
     on('[data-close]',back);on('[data-done]',()=>{if(!busy&&view==='saved')dispose()});on('[data-back]',()=>{if(busy||attempted)return;if(view==='saved'){receipt=null;view='compare';notice='';render();restoreBlockFocus()}else if(draft){draft=null;view='plan';render();restoreBlockFocus()}else back()});on('[data-keep]',keepEditing);on('[data-discard]',()=>{if(busy)return;dirty=false;leaving=false;attempted=false;clearBlock();view='compare';notice='';render();restoreBlockFocus()})
     on('[data-refresh]',()=>{void load()});on('[data-assign]',()=>{void assign()})
     for(const [selector,change] of [['[data-self]',(v:string)=>{selfId=v}],['[data-coach]',(v:string)=>{coachId=v}]] as const){const select=dialog.querySelector<HTMLSelectElement>(selector);if(select)select.onchange=()=>{change(select.value);render();dialog.querySelector<HTMLElement>(selector)?.focus()}}
-    on('[data-plan]',()=>{if(busy)return;receipt=null;clearBlock();const skill=tiqSkills.find(s=>s.id===coach?.observation.focus);if(skill)block={...block,skill:skill.id,target:skill.target};view='plan';notice='';render()})
+    const plan=(skill:typeof gap)=>{
+      if(busy||!student?.linked||student.status==='paused')return
+      receipt=null;clearBlock()
+      if(skill)block={...block,skill:skill.id,target:skill.target}
+      view='plan';notice='';render();restoreBlockFocus()
+    }
+    on('[data-plan]',()=>plan(tiqSkills.find(s=>s.id===coach?.observation.focus)))
+    on('[data-gap]',()=>plan(gap))
     const form=dialog.querySelector<HTMLFormElement>('[data-block]');if(form){
       const control=(name:typeof blockNames[number])=>form.querySelector<HTMLInputElement|HTMLTextAreaElement|HTMLSelectElement>('[name="'+name+'"]')!
       if(blockValues)for(const name of blockNames)control(name).value=blockValues[name]

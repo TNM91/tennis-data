@@ -1195,6 +1195,9 @@ async function lab(entry?:'coach'|'trophies'|PlayerLink|{scorecard:CalendarScore
       personalMatchLog=mountPersonalMatchLog(matchLog,client,current.user.id,active,personalMatchForm,{
         seed:scorecard,backToTeamResults:scorecardEntry?.backToTeamResults,requestNavigation:guardNavigation,scoreReviewShortcut,
         onRecentScorecards:starterAssessment.showRecentMatches,onFocusScores:dailyFocus?.scores,
+        openReviewDrill(cardId){
+          if(active()&&!document.querySelector('dialog[open]'))training=openLevelUp(client,current.user.id,active,'catalog',{cardId,identitySlug:''})
+        },
         openPractice:(match,currentMatch,results)=>openScorecardPractice(current.user.id,currentMatch,match.match_date,match.format==='doubles',match.outcome==='Won'?'won':'lost',results,readTakeaway(current.user.id,match.id)),
         openRematchInvite:(source,trigger,currentMatch)=>openScorecardInvite(current.user.id,source,trigger,currentMatch),
       })

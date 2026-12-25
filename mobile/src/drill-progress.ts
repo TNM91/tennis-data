@@ -41,7 +41,7 @@ export function readDrillEvidence(card:LevelUpCard,row:TrainingSession){
  const attempts=counts.length*mode.reps
  return {counts:practice.results.map(value=>value===''?null:Number(value)),version:mode.id,label:mode.label,clean,attempts,recorded:counts.length,rounds:mode.rounds,percent:Math.round(clean/attempts*100)}
 }
-function matchingDrillResults(rows:TrainingSession[],card:LevelUpCard){
+export function matchingDrillResults(rows:TrainingSession[],card:LevelUpCard){
  const sessions=selectDrillHistory(rows,card.id).slice().sort((a,b)=>Date.parse(b.completedAt)-Date.parse(a.completedAt))
  const latest=sessions[0],reference=latest&&readDrillEvidence(card,latest)
  if(!reference)return []

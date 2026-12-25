@@ -1,3 +1,4 @@
+import {seedAdvice} from './tiq-decisions'
 import {openTournamentOverview} from './tournament-overview-view'
 import {openScheduleAcknowledgement} from './schedule-acknowledgement-view'
 import type {SupabaseClient} from '@supabase/supabase-js'
@@ -197,7 +198,7 @@ export function openTournamentOperations(client:SupabaseClient,owner:string,even
    return `<p class="entry-desk-intro">Review withdrawals, waitlists and partner changes before publishing the draw.</p><ul class="event-day-list entry-review-list">${day.entries.map(entry=>tournamentDeskEntryCardHtml(entry,selectedDivision.name,selectedDivision.status==='open',locked)).join('')}</ul>${!day.entries.length?'<p>No entry records are available for this division.</p>':''}`
   }
   const matches=[...day.plan.matches].sort((a,b)=>['on_court','called','ready','waiting','finished'].indexOf(eventMatchPhase(day!,a))-['on_court','called','ready','waiting','finished'].indexOf(eventMatchPhase(day!,b))||a.date.localeCompare(b.date)||a.time.localeCompare(b.time)||a.id.localeCompare(b.id))
-  return `<p>Division totals: ${matches.filter(m=>eventMatchPhase(day!,m)==='ready').length} ready · ${matches.filter(m=>eventMatchPhase(day!,m)==='on_court').length} on court</p><ul class="event-day-list tournament-desk-matches">${matches.map(match=>{
+  return `${divisionComplete()?seedAdvice(matches):''}<p>Division totals: ${matches.filter(m=>eventMatchPhase(day!,m)==='ready').length} ready · ${matches.filter(m=>eventMatchPhase(day!,m)==='on_court').length} on court</p><ul class="event-day-list tournament-desk-matches">${matches.map(match=>{
    const phase=eventMatchPhase(day!,match)
    return `<li data-desk-row data-desk-match="${html(match.id)}" data-desk-phase="${phase}" data-desk-name="${html(deskSearchKey(match.a+' '+match.b+' '+match.court))}">
     <div class="fixture-heading"><p class="competition-date">${html(match.label)}</p><span class="competition-phase" data-phase="${phase}">${deskMatchPhases[phase]}</span></div>

@@ -430,6 +430,43 @@ test('Coach shares an observed skill and the linked player compares it with Your
  await expect(inbox.getByRole('button',{name:/Open check-in/})).toBeVisible()
 })
 
+for(const width of [320,390])test('TiQ 2.0 private preview at '+width+'px',async({page},info)=>{
+ await useFirstPartyNavigation(page)
+ await page.setViewportSize({width,height:width===320?710:844})
+ await page.addInitScript(()=>localStorage.setItem('starter-tiq:v2:11111111-1111-4111-8111-111111111111',JSON.stringify({
+  current:{date:'2026-11-15',answers:{serve:2,return:2,rally:2,movement:2,net:0,points:2}},previous:null
+ })))
+ let valid=true
+ await page.exposeFunction('performanceServer',()=>({ok:true,owner:valid?'11111111-1111-4111-8111-111111111111':'other',report:{
+  version:2,asOf:'2026-12-24',limited:false,overall:6.08,
+  singles:{value:6.08,count:4,recent:4,confidence:'Developing',partners:0,opponents:3,history:[6.08,5.78,6.05,5.8].map((after,i)=>({
+   after,day:'2026-12-'+(20-i),court:1,won:i!==1,change:[.30,-.27,.25,.30][i],repeat:false,close:false,opposition:'similar'
+  }))},doubles:{value:null,count:0,recent:0,confidence:'Provisional',partners:0,opponents:0,history:[]}
+ }}))
+ await page.goto(origin+'/?unlinked=1&free-training=1'+(width===320?'&large=1':''))
+ const button=page.locator('[data-tiq-performance]'),report=page.locator('dialog.tiq-report')
+ await button.click()
+ await expect(report).toContainText('Developing')
+ await expect(report).toContainText('Net play')
+ expect(await report.locator('.tiq-body').evaluate(e=>e.scrollWidth-e.clientWidth)).toBeLessThan(2)
+ await report.screenshot({path:info.outputPath('tiq-'+width+'.png')})
+ await report.getByText('How your score moved').click()
+ await expect(report).toContainText('-0.27')
+ await report.locator('[data-format-view=doubles]').click()
+ await expect(report).toContainText('No rated doubles yet')
+ await report.getByRole('button',{name:'Done'}).click()
+ await expect(button).toBeFocused()
+ valid=false
+ await button.click()
+ await expect(report).toContainText('Match estimate unavailable')
+ await expect(report).not.toContainText('6.08')
+ valid=true
+ await report.getByText('Try again').click()
+ await expect(report).toContainText('Developing')
+ await report.locator('[data-next-drill]').click()
+ await expect(page.getByRole('dialog',{name:'Level Up training'})).toBeVisible()
+})
+
 test('Your TiQ scores skills and formats privately and tracks retakes alongside match form',async({page},info)=>{
  await useFirstPartyNavigation(page)
  await page.setViewportSize({width:320,height:720})
@@ -2048,6 +2085,7 @@ test('a hit reminder opens the confirmed plan and its directions during a propos
 
 test('past confirmed hits open a private prefilled scorecard and reopen the saved result',async({page},info)=>{
  await useFirstPartyNavigation(page)
+ await page.setViewportSize({width:390,height:844})
  await page.clock.setFixedTime(new Date('2026-11-18T23:50:00Z'))
  await page.goto(origin+'/?player-chat=1&chat-hit=1')
  const hit='a3407652-e697-4388-aa96-0ea474852368'
@@ -2088,6 +2126,15 @@ test('past confirmed hits open a private prefilled scorecard and reopen the save
  await expect(saved).toContainText('6-4 6-3')
  await expect(saved).toContainText('From your hitting plan')
  await expect(saved.locator('.match-takeaway')).toContainText('You won both sets')
+ await saved.getByText('Quick match review',{exact:true}).click()
+ await saved.locator('[data-best]').selectOption('serve')
+ await saved.locator('[data-work]').selectOption('rally')
+ await saved.getByRole('button',{name:'Rushed'}).click()
+ await expect(saved.getByRole('button',{name:'Rushed'})).toHaveAttribute('aria-pressed','true')
+ await expect(saved.locator('[data-tip]')).toContainText('Wall Rally Rhythm')
+ await saved.locator('.tiq-check').evaluate(el=>el.scrollIntoView({block:'center'}))
+ await saved.locator('.tiq-check').screenshot({path:info.outputPath('tiq-check.png')})
+ await saved.getByText('Quick match review',{exact:true}).click()
  await saved.getByLabel('Next match focus').selectOption('return-depth-lane')
  await expect(saved.locator('#match-practice-detail')).toContainText('6 of 8 returns')
  await saved.getByRole('button',{name:'Work on my game'}).click()
@@ -2099,6 +2146,8 @@ test('past confirmed hits open a private prefilled scorecard and reopen the save
  await drillPlan.getByRole('button',{name:'Change focus'}).click()
  await drillPlan.getByRole('button',{name:'Back to scorecard'}).click()
  await expect(saved.locator('.match-takeaway')).toContainText('Saved on this device')
+ await expect(saved.locator('[data-work]')).toHaveValue('rally')
+ await expect(saved.locator('[data-feeling=Rushed]')).toHaveAttribute('aria-pressed','true')
  await expect(page.locator('.daily-focus')).toContainText('Return deep through the middle')
  const rematch=saved.getByRole('button',{name:'Plan another hit',exact:true})
  await rematch.click()
@@ -3689,6 +3738,9 @@ test('first-party captain doubles corrections survive a lost receipt and count o
  await court.getByRole('button',{name:'Log my score in My Lab',exact:true}).click()
  const posted=page.getByRole('article',{name:'Captain scorecard',exact:true})
  await expect(posted.getByText('6-4 6-3',{exact:true})).toBeVisible()
+ await posted.getByText('Quick match review',{exact:true}).click()
+ await posted.locator('[data-work]').selectOption('net')
+ await expect(posted.locator('[data-tip]')).toContainText('Volley Ready Split')
  const form=page.getByRole('region',{name:'Recent form',exact:true})
  await expect(form.getByText('1W · 0L',{exact:true}).first()).toBeVisible()
  await expect(page.getByRole('button',{name:'Open scorecard for Rally Crew',exact:true})).toHaveCount(1)
@@ -3707,6 +3759,7 @@ test('first-party captain doubles corrections survive a lost receipt and count o
  await expect(court.getByText(/Score posted to the confirmed players/)).toBeVisible()
  await court.getByRole('button',{name:'Log my score in My Lab',exact:true}).click()
  await expect(posted.getByText('4-6 3-6',{exact:true})).toBeVisible()
+ await expect(posted.locator('[data-work]')).toHaveValue('')
  await posted.getByRole('button',{name:'Copy scorecard',exact:true}).click()
  await expect(posted.getByText('Scorecard copied.',{exact:true})).toBeVisible()
  expect(await page.evaluate(() => (window as unknown as {scorecardCopies:string[]}).scorecardCopies)).toEqual([
@@ -16607,6 +16660,9 @@ for(const width of [320,390])test('Captain lineup board moves and suggests playe
  const slot=(key:string)=>board.locator('[data-slot="'+key+'"]')
  await expect(slot('0:1')).toContainText('Out')
  await expect(board.locator('[data-suggest]')).toContainText('1W · 0L')
+ await board.getByText('Why this pair?',{exact:true}).click()
+ await expect(board.locator('.tiq-advice[open]')).toContainText('Early read')
+ await board.getByText('Why this pair?',{exact:true}).click()
  const cover=board.locator('[data-replace="0:1"]')
  await cover.locator('summary').click()
  await expect(cover.locator('[data-substitute]')).toHaveCount(1)

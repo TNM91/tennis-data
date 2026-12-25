@@ -1,3 +1,4 @@
+import {bindReview,clearReview} from './tiq-match-review'
 import {getWeeklyLevelUpPlanWeekStart} from '../../lib/level-up/weekly-plan'
 import {LEVEL_UP_CARDS} from '../../lib/level-up/level-up-cards'
 import {drillHistoryKey,readDrillEvidence,weeklyPracticePick} from './drill-progress'
@@ -24,6 +25,7 @@ export function readTakeaway(owner:string,id:string){
  try{return localStorage.getItem(key(owner,id))}catch{return null}
 }
 export function forgetTakeaway(owner:string,id:string){
+ clearReview(owner,id)
  try{localStorage.removeItem(key(owner,id))}catch{/* Storage disabled. */}
 }
 export function resultInsight(match:Card){
@@ -34,7 +36,7 @@ export function resultInsight(match:Card){
  if(won)return form.starts?'You won the deciding set. What helped you reset?':'You came back from a set down. What changed?'
  return form.starts?'You won the opener. What would you carry into the second set?':'You forced a deciding set. What helped you level the match?'
 }
-export function bindTakeaway(host:HTMLElement,owner:string,match:Card,active:()=>boolean,changed:()=>void){
+export function bindTakeaway(host:HTMLElement,owner:string,match:Card,active:()=>boolean,changed:()=>void,practice?:(id:string)=>void){
  const choices=scorecardFocusOptions.filter(item=>!('doublesOnly' in item)||match.format==='doubles')
  const insight=resultInsight(match)
  host.innerHTML=`<b>Match takeaway</b>${insight?'<p>'+insight+'</p>':''}<label>Next practice focus
@@ -55,6 +57,7 @@ export function bindTakeaway(host:HTMLElement,owner:string,match:Card,active:()=
   status.textContent=index<0?'Private · On this device':tactics[index]+' · Saved on this device'
  }
  describe()
+ bindReview(host,owner,match,active,practice)
  select.onchange=()=>{
   if(!active()||!host.isConnected)return
   try{

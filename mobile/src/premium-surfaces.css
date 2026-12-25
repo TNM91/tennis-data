@@ -7933,3 +7933,60 @@ body .team-match-planning-sheet .season-center [data-hub=person]{text-align:left
 .season-center .hub-section .season-choices{margin:2px 0}
 .season-center [data-url]{text-overflow:ellipsis}
 @container (max-width:14rem){.season-center .season-choices{grid-template-columns:1fr}}
+
+/* TiQ 2.0 · personal performance and on-court decisions */
+body .lab-starter-tiq button[data-tiq-performance],body .tiq-panel,body .tiq-advice{
+  background:linear-gradient(136deg,#173b70,#0b2141 62%,#0a1a33);
+  border:1px solid #41658f;border-radius:19px;padding:clamp(14px,4vw,20px);
+  color:#f6fbff;text-align:left;overflow-wrap:anywhere;box-sizing:border-box;min-width:0;
+}
+body .lab-starter-tiq button[data-tiq-performance]{width:100%;display:flex;justify-content:space-between;align-items:center;gap:8px;white-space:normal}
+body .lab-starter-tiq [data-tiq-performance] small,body dialog.tiq-report header small,body dialog.tiq-report section>small,body .tiq-advice>small{
+  display:block;color:#96daff;letter-spacing:.105em;font-size:.74rem;text-transform:uppercase;font-weight:750;line-height:1.5;
+}
+body .lab-starter-tiq [data-tiq-performance]>span:last-child{color:#bffa52;font-size:1.55rem}
+body dialog.tiq-report{
+  background:#061426;color:#f5f9ff;box-sizing:border-box;width:min(100%,34rem);max-width:100%;
+  height:100dvh;max-height:100dvh;padding:0;border:none;overflow:hidden;margin:auto;line-height:1.42;
+}
+body dialog.tiq-report[open]{display:flex;flex-direction:column;align-items:stretch;gap:0}
+body dialog.tiq-report header>div{flex:1;min-width:0}
+body dialog.tiq-report header{width:100%;box-sizing:border-box}
+body dialog.tiq-report header button{flex:none}
+body dialog.tiq-report::backdrop{background:#020b18cb}
+body dialog.tiq-report header{display:flex;align-items:center;justify-content:space-between;gap:10px;border-bottom:1px solid #314d71;
+  padding:calc(12px + env(safe-area-inset-top)) 16px 12px;background:#0b203e;flex-wrap:wrap}
+body dialog.tiq-report .tiq-body{display:grid;grid-template-columns:minmax(0,1fr);padding:14px 12px calc(28px + env(safe-area-inset-bottom));gap:14px;overflow:auto;overscroll-behavior:contain}
+body dialog.tiq-report .tiq-panel{margin:0;display:block}
+body dialog.tiq-report :is(h2,h3){color:#f6fbff;margin:.22em 0;letter-spacing:-.025em;text-wrap:balance;line-height:1.16}
+body dialog.tiq-report h2{font-size:1.5rem}
+body dialog.tiq-report h3{font-size:1.22rem}
+body dialog.tiq-report p,body .tiq-advice p{font-size:.96rem;line-height:1.5;color:#c5d8f0;margin:.6em 0}
+body dialog.tiq-report :is(small,b){color:#b9d8ff}
+body dialog.tiq-report .tiq-total{display:flex;gap:12px;align-items:baseline;flex-wrap:wrap;color:#bfdbf7;font-weight:600;margin:6px 0 14px}
+body dialog.tiq-report .tiq-total strong{font-size:clamp(2.4rem,14vw,4.2rem);letter-spacing:-.055em;line-height:1.08;font-variant-numeric:tabular-nums;color:#fff}
+body dialog.tiq-report .tiq-split{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+body dialog.tiq-report button{width:auto;min-height:44px;white-space:normal;min-width:0;padding:10px 12px;line-height:1.35}
+body dialog.tiq-report .tiq-split button{display:block;font-size:.94rem;color:#c8daf3;background:#071933;border:1px solid #3c5e85;padding:10px 4px}
+body dialog.tiq-report .tiq-split strong{display:block;color:white;font-size:1.38rem}
+body dialog.tiq-report .tiq-split [aria-pressed=true]{background:#174686;border-color:#aff143;box-shadow:inset 0 -3px #aff143;color:white}
+body dialog.tiq-report .tiq-trend{display:block;width:100%;height:auto;margin-top:6px}
+body dialog.tiq-report .tiq-line,body .tiq-advice .tiq-line{display:flex;justify-content:space-between;flex-wrap:wrap;gap:4px 8px;align-items:baseline;font-size:.9rem;margin-top:12px}
+body dialog.tiq-report progress{width:100%;accent-color:#9ee848;height:9px}
+body dialog.tiq-report details,body .tiq-check{border-top:1px solid #466385;margin-top:12px;background:transparent;padding:0}
+body dialog.tiq-report summary,body .tiq-check summary,body details.tiq-advice summary{line-height:1.4;min-height:44px;box-sizing:border-box;padding:12px 0;font-weight:700;color:#d5e7ff;cursor:pointer}
+body .tiq-check label{display:grid;grid-template-columns:minmax(0,1fr);gap:6px;margin:10px 0}
+body .tiq-check label span{position:relative;min-width:0}
+body .tiq-check label span:after{content:"";position:absolute;top:40%;right:18px;width:8px;height:8px;border:solid #a4d2fa;border-width:0 2px 2px 0;transform:rotate(45deg);pointer-events:none}
+body .tiq-check select{appearance:none;-webkit-appearance:none;max-width:100%;min-width:0;width:100%;min-height:48px;
+   background:#081a33;color:#fff;margin:0;padding:10px 36px 10px 12px;box-sizing:border-box;font:inherit;font-size:1rem}
+body .tiq-check [role=group] strong{font-size:.9rem}
+body .tiq-check .tiq-pressure{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+body .tiq-check .tiq-pressure button{min-width:0;width:auto;flex:1 1 auto;min-height:44px;padding:8px 9px;border:1px solid #416184;background:#0a1a33;border-radius:13px;font-size:.88rem;white-space:normal}
+body .tiq-check .tiq-pressure button[aria-pressed=true]{border-color:#b7eb4a;background:#173868;color:white;box-shadow:inset 0 -2px #b7eb4a}
+body .tiq-check p[role=status]{color:#acc8e8;font-size:.85rem;margin:10px 0}
+body .tiq-check [data-tip]:not(:empty){padding:14px;border-radius:16px;background:linear-gradient(125deg,#204582,#0d274a);border:1px solid #4771a1}
+body .tiq-check [data-tip] p{margin:0 0 10px;font-size:.95rem}
+body .tiq-check [data-tip] button{width:100%;min-height:44px;white-space:normal}
+body .tiq-advice{margin:12px 0}
+body details.tiq-advice{padding-block:4px}
