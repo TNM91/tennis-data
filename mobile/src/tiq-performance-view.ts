@@ -12,6 +12,7 @@ import {renderProgress} from './tiq-practice-view'
 import {localCalendarDate} from './calendar-data'
 import {developmentWeek,type DevelopmentWeek} from './tiq-development'
 import {mountGamePlan} from './tiq-game-plan'
+import {mountDna} from './tiq-dna-view'
 import {readTakeaway} from './daily-focus'
 import type {starterResult} from './starter-tiq'
 
@@ -83,13 +84,17 @@ function practiceResult(practices:CountedPractice[],id:string){
 type OpenReview=(card:ReviewCard,trigger:HTMLButtonElement)=>boolean
 export type WeeklyPlanAction={existing:()=>boolean;open:(trigger:HTMLElement,week?:DevelopmentWeek)=>void}
 export function openPerformance(client:SupabaseClient,owner:string,current:()=>boolean,trigger:HTMLButtonElement,
- survey:Survey|null,cards:readonly ReviewCard[],openDrill:(id:string,trigger:HTMLButtonElement)=>void,review?:OpenReview,weekly?:WeeklyPlanAction,focusChanged?:()=>void){
+ survey:Survey|null,cards:readonly ReviewCard[],openDrill:(id:string,trigger:HTMLButtonElement)=>void,review?:OpenReview,weekly?:WeeklyPlanAction,focusChanged?:()=>void,openLog?:()=>void){
  const dialog=document.createElement('dialog')
  dialog.className='tiq-report'
  dialog.setAttribute('aria-labelledby','tiq-heading')
  const active=()=>current()&&trigger.isConnected&&dialog.open
  const mixed=cards.some(c=>c.format==='singles')&&cards.some(c=>c.format==='doubles')
  dialog.innerHTML=`<header><div><small>TiQ 2.0 · Private preview</small><h2 id="tiq-heading">Your game</h2></div><button type="button" class="secondary" autofocus>Done</button></header>
+  <div class="tiq-pages" role="group" aria-label="Your game views">
+   <button type="button" class="secondary" data-page="report" aria-pressed="true">Performance</button>
+   <button type="button" class="secondary" data-page="dna" aria-pressed="false">Tennis DNA</button>
+  </div>
   <div class="tiq-body"><section class="tiq-panel"><small>Match performance</small>
    <div data-report aria-busy="true"><p role="status">Checking approved results…</p></div>
    <details><summary>What counts?</summary><p>Completed singles and doubles in eligible public TenAceIQ leagues over the last year. Everyone on court must have an adult account. Team courts need linked players at approval. Walkovers, retirements and private logs stay out.</p>
@@ -107,7 +112,12 @@ export function openPerformance(client:SupabaseClient,owner:string,current:()=>b
    <section class="tiq-panel tiq-progress" aria-label="Practice progress" hidden></section>
    <section class="tiq-panel"><small>Self-assessment</small>${survey?`<h3>${survey.score} / 10</h3>
     ${survey.skills.map(s=>`<div class="tiq-line"><strong>${s.skill}</strong>${tiqSkillLevels[s.value]}</div><progress max="3" value="${s.value}" aria-label="${s.skill}"></progress>`).join('')}`:
-    '<p>Rate six skills in My Lab to see your starting point.</p>'}<p>Practice and self-ratings guide your next drill. They never change your match estimate.</p></section></div>`
+    '<p>Rate six skills in My Lab to see your starting point.</p>'}<p>Practice and self-ratings guide your next drill. They never change your match estimate.</p></section>
+   <div class="tiq-dna" role="region" aria-label="Tennis DNA" hidden>
+    <div class="dna-filter"><small>Last 90 days</small><span><select aria-label="Tennis DNA format" data-dna-format>
+     <option value="singles">Singles</option><option value="doubles">Doubles</option></select></span></div>
+    <div data-dna-content></div>
+   </div></div>`
  trigger.parentElement!.append(dialog)
  dialog.onclose=()=>{dialog.remove();if(current()&&trigger.isConnected)trigger.focus({preventScroll:true})}
  dialog.querySelector('button')!.onclick=()=>dialog.close()
@@ -140,10 +150,12 @@ export function openPerformance(client:SupabaseClient,owner:string,current:()=>b
  const progress=dialog.querySelector<HTMLElement>('.tiq-progress')!
  const tabs=dialog.querySelectorAll<HTMLButtonElement>('[data-scope]')
  const now=new Date(),matches=progressMatches(cards,localCalendarDate(now))
- const gamePlan=mountGamePlan(dialog.querySelector<HTMLElement>('.tiq-game')!,active,{focusChanged,openDrill:(id)=>{
+ function leave(action:()=>void){
   if(!active())return
-  dialog.onclose=null;dialog.close();dialog.remove();openDrill(id,trigger)
- }})
+  dialog.onclose=null;dialog.close();dialog.remove();action()
+ }
+ const drillFromReport=(id:string)=>leave(()=>openDrill(id,trigger))
+ const gamePlan=mountGamePlan(dialog.querySelector<HTMLElement>('.tiq-game')!,active,{focusChanged,openDrill:drillFromReport})
  let training:Promise<CountedPractice[]>|undefined
  let sessionIndex:number|undefined
  function openReview(card:ReviewCard,button:HTMLButtonElement){
@@ -155,8 +167,30 @@ export function openPerformance(client:SupabaseClient,owner:string,current:()=>b
    button.insertAdjacentHTML('afterend','<p>Finish any open scorecard edits and reopen Match performance to refresh.</p>')
   }
  }
+ const body=dialog.querySelector<HTMLElement>('.tiq-body')!
+ const profile=body.querySelector<HTMLElement>('.tiq-dna')!
+ const dna=mountDna(profile,owner,cards,localCalendarDate(now),active,{
+  review:review?openReview:undefined,drill:drillFromReport,log:openLog?()=>leave(openLog):undefined
+ })
+ const pages=dialog.querySelectorAll<HTMLButtonElement>('.tiq-pages button')
+ let reportScroll=0,scope:Format|undefined,scopeChanged=false
+ for(const button of pages)button.onclick=()=>{
+  if(!active()||button.getAttribute('aria-pressed')==='true')return
+  const show=button.dataset.page==='dna'
+  if(show)reportScroll=body.scrollTop
+  for(const page of pages)page.setAttribute('aria-pressed',String(page===button))
+  profile.hidden=!show
+  body.classList.toggle('show-dna',show)
+  if(show){
+   dna.open(scope??matches[0]?.format??'singles',scopeChanged)
+   scopeChanged=false
+  }
+  body.scrollTop=show?0:reportScroll
+ }
  function insights(format?:Format){
   if(!active())return
+  if(scope!==format)scopeChanged=true
+  scope=format
   for(const tab of tabs)tab.setAttribute('aria-pressed',String(tab.dataset.scope===(format??'all')))
   const data=matchInsights(owner,cards,format)
   const updatePlan=(practices:CountedPractice[])=>gamePlan({owner,cards,today:localCalendarDate(now),practices,
@@ -202,7 +236,11 @@ export function openPerformance(client:SupabaseClient,owner:string,current:()=>b
   }
   const area=analysis.querySelector<HTMLElement>('[data-practice]')!
   if(!focus&&!latest){planLink([]);return}
-  training??=loadTrainingHistory(client,owner,active).then(rows=>countedPractices(owner,rows,now))
+  training??=loadTrainingHistory(client,owner,active).then(rows=>{
+   const practices=countedPractices(owner,rows,now)
+   if(active())dna.training(practices)
+   return practices
+  })
   training.then(practices=>{
    if(!active()||!area.isConnected)return
    updatePlan(practices)

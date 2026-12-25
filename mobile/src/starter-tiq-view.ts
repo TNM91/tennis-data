@@ -392,7 +392,7 @@ export function mountStarterTiq(
     }
     const performance=host.querySelector<HTMLButtonElement>('[data-tiq-performance]')
     if(performance&&account)performance.onclick=()=>{
-      if(active()&&!busy&&!document.querySelector('dialog[open]'))openPerformance(account.client,owner,active,performance,result,scoreHistory,openDrill,account.review,account.weekly,account.focusChanged)
+      if(active()&&!busy&&!document.querySelector('dialog[open]'))openPerformance(account.client,owner,active,performance,result,scoreHistory,openDrill,account.review,account.weekly,account.focusChanged,openMatchLog)
     }
     paintMatchForm()
   }

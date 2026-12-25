@@ -8,6 +8,7 @@ import {LEVEL_UP_CARDS} from '../level-up/level-up-cards'
 import {tiqSkills} from '../tiq-assessment-skills'
 import {readPracticeBlock} from '../tiq-growth'
 import {developmentWeek,developmentHtml} from '../../mobile/src/tiq-development'
+import {tennisDna,dnaDrill} from '../../mobile/src/tiq-dna'
 
 const member='member'
 const store=new Map<string,string>()
@@ -88,6 +89,53 @@ describe('Match insights',()=>{
  })
 })
 
+describe('Tennis DNA',()=>{
+ const today='2026-12-24'
+ function rated(n:number,best?:string,work?:string,fields:Partial<ReviewCard>={}){
+  const match=card(n,fields)
+  answer(match,{best,work})
+  return match
+ }
+ const profile=(cards:ReviewCard[])=>tennisDna(member,cards,today,'singles')
+ it('keeps each of the six skill patterns private and separates formats and answer counts',()=>{
+  for(const [index,skill] of tiqSkills.entries()){
+   const need=tiqSkills[(index+1)%tiqSkills.length]
+   const singles=[rated(0,skill.id,need.id),rated(1,skill.id,need.id),rated(2,skill.id),rated(3,need.id,'points'===need.id?'net':'points')]
+   const doubles=[4,5,6].map(n=>rated(n,need.id,skill.id,{format:'doubles'}))
+   const cards=[...singles,...doubles]
+   const dna=profile(cards)
+   expect(dna).toMatchObject({style:skill,priority:need,focus:need,played:4,reviewed:4,held:4,work:3,missing:singles[2]})
+   expect(dna.rows[index].held).toBe(3)
+   expect(tennisDna(member,cards,today,'doubles').style).toBe(need)
+   expect(tennisDna('another',cards,today,'singles').reviewed).toBe(0)
+  }
+ })
+ it('holds back a style on sparse, tied, contradictory and same-day answers',()=>{
+  const pair=[rated(0,'serve'),rated(1,'serve')]
+  expect(profile(pair).style).toBeUndefined()
+  expect(profile([...pair,rated(2,'net'),rated(3,'net')]).style).toBeUndefined()
+  expect(profile([...pair,rated(2,'serve','serve')])).toMatchObject({held:2,work:0,reviewed:2})
+  expect(profile([0,1,2].map(n=>rated(n,'serve',undefined,{match_date:today}))).style).toBeUndefined()
+  const mixed=profile([rated(0,'net','return'),rated(1,'net','serve'),rated(2,'serve','net'),rated(3,'rally','net')])
+  expect(mixed).toMatchObject({mixed:true,style:undefined,priority:{id:'net'}})
+ })
+ it('uses no more than 12 eligible matches within 90 days, including the first day',()=>{
+  const many=Array.from({length:15},(_,n)=>rated(n,n<12?'net':'return'))
+  expect(profile(many.reverse())).toMatchObject({played:12,held:12,style:{id:'net'}})
+  const cards=['2026-09-25','2026-09-26','2026-12-24','2026-12-25'].map((match_date,n)=>rated(n,'serve',undefined,{match_date}))
+  expect(profile(cards)).toMatchObject({played:2,held:2})
+ })
+ it('skips unplayed results and cannot reuse a superseded or corrected review',()=>{
+  const played=rated(1,'return','movement',{calendar_match_id:'court'})
+  const posted=card(0,{calendar_match_id:'court'})
+  const edited={...rated(2,'return','movement'),score:'7-6 6-4'}
+  const cards=[posted,played,edited,rated(3,'net','serve',{score:'W/O'}),rated(4,'net','serve',{score:'RET'})]
+  expect(profile(cards)).toMatchObject({played:2,held:0,work:0,missing:posted})
+  vi.stubGlobal('localStorage',{getItem(){throw Error()}})
+  expect(profile([played]).style).toBeUndefined()
+ })
+})
+
 describe('Practice progress',()=>{
  const now=new Date(2026,11,24,12)
  const date='2026-12-24'
@@ -101,6 +149,14 @@ describe('Practice progress',()=>{
    context:'alone',feeling:'ready',accessMode:'player_plus',sharedWithCoach:false,workType:'court',...changes}
  }
  const practice=()=>countedPractices(member,[session()],now)[0]
+ it('shows only recent counted practice in a compatible setting for the selected DNA skill',()=>{
+  const data=tennisDna(member,[card(0)],date,'singles')
+  const drill=practice()
+  expect(dnaDrill(data,'serve',[{...drill,context:'doubles'},{...drill,day:'2025-12-24'}])).toBeUndefined()
+  expect(dnaDrill(data,'serve',[drill])).toBe(drill)
+  expect(dnaDrill(data,'net',[drill])).toBeUndefined()
+  expect(data.style).toBeUndefined()
+ })
  it('follows all six skills into the next match in the same format, independently of wins',()=>{
   for(const skill of tiqSkills){
    const before=card(9),after=card(6,{outcome:'Lost',score:'2-6 3-6'}),cards=[after,card(7,{format:'doubles'}),before]

@@ -8033,6 +8033,59 @@ body dialog.tiq-report header{display:flex;align-items:center;justify-content:sp
   padding:calc(12px + env(safe-area-inset-top)) 16px 12px;background:#0b203e;flex-wrap:wrap}
 body dialog.tiq-report .tiq-body{display:grid;grid-template-columns:minmax(0,1fr);padding:14px 12px calc(28px + env(safe-area-inset-bottom));gap:14px;overflow:auto;overscroll-behavior:contain}
 body dialog.tiq-report .tiq-panel{margin:0;display:block}
+body dialog.tiq-report .tiq-body.show-dna>.tiq-panel{display:none}
+body dialog.tiq-report .tiq-pages{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;background:#07192e;border:1px solid #355676;border-radius:17px;padding:4px;flex:none;margin:10px 12px 0}
+body dialog.tiq-report .tiq-pages button.secondary{border:1px solid transparent;border-radius:13px;padding:7px 3px;line-height:1.25;color:#bcd1ea;box-shadow:none;background:transparent;font-weight:700;font-size:.94rem}
+body dialog.tiq-report .tiq-pages button.secondary[aria-pressed=true]{background:linear-gradient(125deg,#1d4981,#163560);border-color:#507fba;color:#fff;box-shadow:inset 0 -2px var(--premium-lime)}
+body dialog.tiq-report .tiq-dna{min-width:0;container-type:inline-size;overflow-wrap:anywhere;align-self:start}
+body dialog.tiq-report .dna-filter{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;margin:0 2px 10px}
+body dialog.tiq-report .tiq-dna :is(small,.dna-cue){display:block;font-size:.76rem;font-weight:780;line-height:1.4;letter-spacing:.095em;text-transform:uppercase;color:#9ddcff}
+body dialog.tiq-report .dna-filter>span{position:relative;max-width:100%;min-width:0}
+body dialog.tiq-report .dna-filter>span::after{content:"";width:7px;height:7px;border:solid #acd7ff;border-width:0 2px 2px 0;position:absolute;right:15px;top:45%;transform:translateY(-50%) rotate(45deg);pointer-events:none}
+body dialog.tiq-report .dna-filter select{appearance:none;-webkit-appearance:none;min-height:44px;width:auto;max-width:100%;color:#f3faff;border-radius:13px;background:#0d2445;border:1px solid #486b98;font-size:1rem;font-weight:650;padding:8px 36px 8px 12px}
+body dialog.tiq-report .dna-hero{
+ background:radial-gradient(ellipse at 100% 20%,#236fe1a6,transparent 57%),linear-gradient(125deg,#143b76,#0b2447 75%);
+ border-radius:21px;padding:17px 17px 12px;color:white;border:1px solid #436da1;box-shadow:inset 0 1px #87bdff30
+}
+body dialog.tiq-report .dna-hero>div:has(svg){display:grid;grid-template-columns:minmax(0,1fr) min(27%,110px);column-gap:12px;align-items:center}
+body dialog.tiq-report .dna-hero>div:has(svg)>:not(svg){grid-column:1}
+body dialog.tiq-report .dna-hero .dna-court{width:100%;grid-column:2;grid-row:1/6;display:block;filter:drop-shadow(0 7px 9px #02122685)}
+body dialog.tiq-report .dna-hero small,body dialog.tiq-report [data-dna-training] small{color:var(--premium-lime)}
+body dialog.tiq-report .dna-hero h3{font-size:1.65rem;font-weight:780;letter-spacing:-.036em;margin:5px 0 0}
+body dialog.tiq-report .dna-hero p,body dialog.tiq-report [data-dna-training] p{margin:6px 0 0;line-height:1.42;font-size:.94rem;color:#e1eeff}
+body dialog.tiq-report .dna-hero b{color:white;font-weight:760;white-space:nowrap}
+body dialog.tiq-report .dna-hero button.secondary[data-dna-next]{
+ display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;min-height:44px;padding:6px 0 0;margin:0;box-shadow:none;border:none;
+ background:transparent;color:var(--premium-lime);font-size:.97rem;text-align:left
+}
+body dialog.tiq-report .dna-hero [data-dna-next] span{font-size:1.3em}
+body dialog.tiq-report .dna-hero .dna-cue{margin-top:12px}
+body dialog.tiq-report .dna-hero [role=status]{display:block;border-top:1px solid #8cc0ff44;padding-top:10px;margin-top:12px;font-size:.86rem;color:#c4ddfb;font-weight:600}
+body dialog.tiq-report .tiq-dna button[data-dna-log],body dialog.tiq-report .tiq-dna button[data-dna-review]{width:100%;margin-top:10px;border:1px solid #436692;border-radius:15px;background:#0c2241;color:#dff3ff;font-size:.95rem}
+body dialog.tiq-report .dna-chart{margin:15px 0 12px}
+body dialog.tiq-report .dna-chart>*{box-sizing:border-box;display:grid;grid-template-columns:minmax(0,1.15fr) repeat(2,minmax(0,1fr));gap:12px;align-items:center;padding:6px 10px;text-align:left}
+body dialog.tiq-report .dna-chart>div{color:#d2e3f8;font-size:.82rem;font-weight:650;line-height:1.25}
+body dialog.tiq-report .dna-chart>div span:first-of-type{color:var(--premium-lime)}
+body dialog.tiq-report .dna-chart>div span:last-of-type{color:#8fd7ff}
+body dialog.tiq-report .dna-chart>button.secondary{width:100%;margin:0;min-height:46px;border-radius:12px;border:1px solid transparent;background:transparent;box-shadow:none;color:#e6f0ff;font-size:.92rem}
+body dialog.tiq-report .dna-chart>button.secondary[aria-pressed=true]{border-color:#5485c4;background:linear-gradient(120deg,#1d447c,#0e2749)}
+body dialog.tiq-report .dna-chart button strong{font-weight:650;line-height:1.22}
+body dialog.tiq-report .dna-chart button span{display:grid;grid-template-columns:minmax(0,1fr) 2ch;align-items:center;gap:4px;font-variant-numeric:tabular-nums;text-align:right}
+body dialog.tiq-report .dna-chart svg{background:#294464;color:var(--premium-lime);border-radius:8px}
+body dialog.tiq-report .dna-chart span:last-child svg{color:#86cdff}
+body dialog.tiq-report [data-dna-training]{padding:14px 16px;border:1px solid #3d6593;background:linear-gradient(135deg,#163967,#0d2444);border-radius:17px;scroll-margin-bottom:10px}
+body dialog.tiq-report [data-dna-training] button{width:100%;font-size:.96rem;margin-top:12px}
+body dialog.tiq-report [data-dna-score]:not(:empty){display:block;font-size:.88rem;color:#acdfff;margin-top:8px}
+body dialog.tiq-report .tiq-dna .dna-chosen{font-size:.88rem;margin:14px 2px}
+@container (max-width:20rem){
+ body dialog.tiq-report .dna-hero{padding:13px}
+ body dialog.tiq-report .dna-hero h3{font-size:1.34rem}
+ body dialog.tiq-report .dna-hero>div:has(svg){grid-template-columns:minmax(0,1fr) 24%;column-gap:8px}
+ body dialog.tiq-report .dna-hero .dna-court{grid-row:1/4}
+ body dialog.tiq-report .dna-hero>div:has(svg)>.dna-cue,body dialog.tiq-report .dna-hero>div:has(svg)>p:last-of-type{grid-column:1/-1}
+ body dialog.tiq-report .dna-chart>*{grid-template-columns:minmax(0,1.5fr) repeat(2,minmax(0,1fr));gap:7px;padding:7px 6px}
+ body dialog.tiq-report .dna-chart>button.secondary{font-size:.85rem}
+}
 body dialog.tiq-report :is(h2,h3){color:#f6fbff;margin:.22em 0;letter-spacing:-.025em;text-wrap:balance;line-height:1.16}
 body dialog.tiq-report h2{font-size:1.5rem}
 body dialog.tiq-report h3{font-size:1.22rem}

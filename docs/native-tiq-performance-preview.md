@@ -12,6 +12,16 @@ Practice suggestions prioritize a repeated focus, repeated pressure concerns, th
 
 Reviews use account-scoped local device storage and do not sync. Select Skip in both menus and tap the selected pressure choice again to clear an entry. A changed date, score, format or outcome invalidates the old answers. Deleting a personal scorecard in the app clears its review.
 
+## Tennis DNA
+
+Open **My Lab → Your TiQ → Match performance → Tennis DNA**. Select Singles or Doubles to see the latest 12 completed, distinct, loaded scorecards in that format from the last 90 calendar days. The initial view uses the match insights filter when set, or the latest eligible format. A current captain result takes precedence over its private copy. Review the latest missing skill answer directly or open the match log if there are no eligible scorecards.
+
+Each of the six skill rows shows counts and shares of **Held up** and **Needs work** answers. The denominators are independent. A dash means there were no answers in that column. A skipped field is excluded. A skill named both ways in the same review is left out of both counts. Pressure answers and match outcomes do not identify a playing style.
+
+A pattern needs at least three answers in that column. The leading skill must have more mentions than any other, at least one third of answers, and mentions on two distinct days. A leading strength suggests a match style and an example play. A recurring practice need offers a shortcut to its drill. If the same skill leads both columns, the profile reports mixed results. These are coaching heuristics based on private reviews. They never change the player's chosen Level Up style, TiQ score or match-day focus.
+
+Tap a skill to see a target and open its drill. The latest counted session within the window appears when available. Solo and partner sessions can appear in either format, while format-specific sessions stay separate. The profile reuses the match log, device reviews and practice history already loaded for Match performance. It saves no profile and makes no additional requests.
+
 ## Match Day game plan
 
 Open **My Lab → Match performance → Match Day game plan** or **Game plan** on today's match in My Lab. The game plan uses the selected match format. The player chooses singles or doubles if the calendar does not specify one. Match prep keeps travel time, arrival buffer and gear checks separately. Changing a personal focus leaves the captain's shared tactics untouched.

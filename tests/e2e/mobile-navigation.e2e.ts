@@ -431,6 +431,95 @@ test('Coach shares an observed skill and the linked player compares it with Your
  await expect(inbox.getByRole('button',{name:/Open check-in/})).toBeVisible()
 })
 
+for(const width of [320,390])test('Tennis DNA separates styles, drill evidence and private review handoffs at '+width,async({page},info)=>{
+ await useFirstPartyNavigation(page)
+ await page.setViewportSize({width,height:width===320?740:844})
+ await page.clock.setFixedTime(new Date(2026,11,24,12))
+ await page.goto(origin+'/?unlinked=1&training-inbox-review=1&drill-recommendation=1'+(width===320?'&large=1':''))
+ const nav=page.getByRole('navigation',{name:'Main navigation'})
+ await nav.getByRole('button',{name:'Explore',exact:true}).click()
+ const style=await page.evaluate(()=>{
+  const owner='11111111-1111-4111-8111-111111111111'
+  const {personalMatchFixture}=window as unknown as typeof import('../fixtures/mobile-personal-matches')
+  const slug='consistent-builder-4-0'
+  localStorage.setItem('tenaceiq:native-training:v1:'+owner,JSON.stringify({version:1,style:slug,focus:'',active:slug}))
+  for(const day of [24,23,22,21,20,19,18,17,16,15]){
+   const match_date='2026-12-'+day,format=day>=19?'singles':'doubles'
+   const id=crypto.randomUUID(),score='6-3 6-4'
+   personalMatchFixture.rows.push({id,match_date,format,outcome:'Won',score,opponent:'Private rival '+day,owner_user_id:owner,
+    calendar_match_id:null,created_at:match_date+'T15:00:00Z',revision:crypto.randomUUID()})
+   if(day===18)continue
+   const [best,work]=format==='doubles'?['net','return']:day===20?['movement','rally']:day===19?['points','net']:day===23?['serve','return']:['serve','net']
+   localStorage.setItem('tiq:match-check:v1:'+owner+':'+id,JSON.stringify({match:[match_date,format,'Won',score].join('|'),work,best}))
+  }
+  return slug
+ })
+ await nav.getByRole('button',{name:'My Lab',exact:true}).click()
+ await expect(page.getByRole('button',{name:'Open scorecard for Private rival 24',exact:true})).toHaveCount(1)
+ const launch=page.locator('[data-tiq-performance]'),report=page.locator('dialog.tiq-report')
+ const dna=report.getByRole('region',{name:'Tennis DNA'}),toggle=report.getByRole('button',{name:'Tennis DNA'})
+ const format=dna.getByLabel('Tennis DNA format')
+ await launch.click()
+ await expect(report.locator('[data-report]')).toContainText('Match estimate unavailable')
+ await toggle.click()
+ await expect(report.locator('[data-report]')).toBeHidden()
+ await expect(dna).toContainText('Serve first')
+ await expect(dna).toContainText('4 of 6')
+ await expect(dna.locator('[data-dna-training]')).toContainText('Recurring focus · Net play')
+ await expect(dna).toContainText('Consistent Builder')
+ await expect(dna).not.toContainText('Private rival')
+ await expect(dna.locator('[data-dna-skill]')).toHaveCount(6)
+ await page.screenshot({path:info.outputPath('dna-singles-'+width+'.png'),scale:'css'})
+ for(const skill of ['net','return','rally','movement','points','serve']){
+  const row=dna.locator('[data-dna-skill='+skill+']')
+  await row.click()
+  await expect(row).toHaveAttribute('aria-pressed','true')
+  expect(await row.evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThan(2)
+ }
+ await expect(dna.locator('[data-dna-score]')).toContainText('21/30')
+ await expect(dna.locator('[data-dna-drill]')).toContainText('Serve Target Call')
+ expect(await report.locator('.tiq-body').evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThan(2)
+ await page.screenshot({path:info.outputPath('dna-drill-'+width+'.png'),scale:'css'})
+ await dna.getByRole('button',{name:'Next focus · Net play'}).click()
+ await expect(dna.locator('[data-dna-drill]')).toBeFocused()
+ await expect(dna.locator('[data-dna-drill]')).toContainText('Volley Ready Split')
+ await format.selectOption('doubles')
+ await expect(dna).toContainText('Net pressure')
+ await expect(dna.locator('[data-dna-training]')).toContainText('Return Depth Lane')
+ await report.locator('.tiq-body').evaluate(el=>{el.scrollTop=0})
+ await page.screenshot({path:info.outputPath('dna-doubles-'+width+'.png'),scale:'css'})
+ await report.locator('[data-page=report]').click()
+ await expect(report.locator('[data-report]')).toBeVisible()
+ await toggle.click()
+ await expect(format).toHaveValue('doubles')
+ await dna.getByRole('button',{name:'Review Dec 18 doubles match'}).click()
+ const saved=page.getByRole('article',{name:'Saved scorecard',exact:true})
+ await expect(saved).toContainText('Private rival 18')
+ await expect(saved.locator('[data-best]')).toHaveValue('')
+ await saved.locator('[data-best]').selectOption('net')
+ await saved.locator('[data-work]').selectOption('return')
+ await launch.click()
+ await report.locator('[data-scope=doubles]').click()
+ await toggle.click()
+ await expect(format).toHaveValue('doubles')
+ await expect(dna).toContainText('4 of 4')
+ await dna.locator('[data-dna-drill]').click()
+ await expect(page.getByRole('dialog',{name:'Level Up training'}).getByRole('heading',{name:'Return Depth Lane',exact:true})).toBeVisible()
+ expect(await page.evaluate(()=>JSON.parse(localStorage.getItem('tenaceiq:native-training:v1:11111111-1111-4111-8111-111111111111')!).style)).toBe(style)
+})
+
+test('Tennis DNA opens the match log without inventing a style for a new player',async({page})=>{
+ await useFirstPartyNavigation(page)
+ await page.goto(origin+'/?unlinked=1&free-training=1')
+ await page.locator('[data-tiq-performance]').click()
+ await page.getByRole('button',{name:'Tennis DNA'}).click()
+ const dna=page.getByRole('region',{name:'Tennis DNA'})
+ await expect(dna).toContainText('Start with a match')
+ await expect(dna.locator('[data-dna-drill]')).toHaveCount(0)
+ await dna.getByRole('button',{name:'Open match log'}).click()
+ await expect(page.locator('#personal-matches-title')).toBeFocused()
+})
+
 for(const width of [320,390])test('TiQ scorecard practice saves privately and checks a later match at '+width,async({page},info)=>{
  await useFirstPartyNavigation(page)
  await page.setViewportSize({width,height:width===320?740:844})
