@@ -2,7 +2,13 @@
 
 ## Player experience
 
-In My Lab, open **Your TiQ → Match performance**. The six-skill self-assessment remains a personal starting point. The separate 1–10 match estimate appears after an eligible league result. Toggle singles and doubles to see the most recent 12 steps in each format. The plotted range adjusts to the points, spans at least one unit and is labelled on the left. The history lists the exact displayed values.
+Open **My Lab → Your TiQ → Match performance** for **TiQ Progress Journey**. The six-skill self-assessment remains a personal starting point. The separate 1–10 match estimate appears after an eligible league result. The large overall estimate covers both formats. Choose Singles or Doubles to explore the most recent 12 approved results for that format. The plotted range adjusts to the points, spans at least one unit and is labelled on the left.
+
+Tap or drag on the graph, use the arrow buttons or select a row in **How your score moved**. The selected step shows the court, date, outcome, change and before-and-after values. The graph advances one match per point in the order supplied by the rating service, including same-day matches. With one result, the app shows its details without drawing a trend. A missing or inconsistent rating history offers a retry.
+
+The change above the chart covers the displayed matches, starting from the estimate immediately before the earliest displayed result. The next mark is the next half point in that format up to 10.00. Crossing a mark or recording the largest positive change in the displayed results appears in the timeline. These markers do not grant trophies or imply a permanent best.
+
+The private review shortcut uses the player's own match reviews, separately from the rating service. It opens Tennis DNA in the selected format and can still offer a practice focus without rated results. No additional server requests, stored rating snapshots or disclosure to coaches are required.
 
 From a saved scorecard, open **Quick match review**. Pick what held up, what needs work and how big points felt. All answers are optional. A suggested drill can be opened directly from the scorecard, even after closing the questions. Personal entries also let you choose your own warm-up.
 

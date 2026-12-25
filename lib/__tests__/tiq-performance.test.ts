@@ -1,5 +1,6 @@
 import {describe,expect,it,vi} from 'vitest'
 import {evaluatePerformance,replaySeason,type CourtEvidence} from '../tiq-performance'
+import {consistentJourney,progressJourney} from '../../mobile/src/tiq-journey'
 import {checkSkill,formWeight,placementAdvice,schoolDevelopment,seedAdvice} from '../../mobile/src/tiq-decisions'
 import type {OfficeDetail} from '../native-league-office-contract'
 import {readReview,reviewPattern,type ReviewCard} from '../../mobile/src/tiq-match-review'
@@ -11,6 +12,45 @@ const row=(n:number,change:Partial<CourtEvidence>={}):CourtEvidence=>({
  a:[owner],b:[id(n+1)],winner:'A',format:'singles',score:'6-3 6-4',...change,
 })
 const read=(...rows:CourtEvidence[])=>evaluatePerformance(rows,owner,day).report
+describe('TiQ Progress Journey',()=>{
+ it('uses only the displayed matches and includes the initial change in its total',()=>{
+  const r=read(...Array.from({length:16},(_,n)=>row(n+1))).singles
+  const original=structuredClone(r)
+  expect(consistentJourney(r,day)).toBe(true)
+  const data=progressJourney(r)!
+  expect(data.steps).toHaveLength(12)
+  expect(data.steps[0].day).toBe('2026-12-05')
+  expect(data.opening).toBe(read(row(1),row(2),row(3),row(4)).singles.value)
+  expect(data.net).toBeCloseTo(r.value!-data.opening)
+  expect(data.steps[0].x).toBe(0)
+  expect(data.steps.at(-1)?.x).toBe(100)
+  expect(data.steps.every(s=>s.y>=0&&s.y<=100)).toBe(true)
+  expect(data.ceiling-data.floor).toBeGreaterThanOrEqual(1)
+  expect(r).toEqual(original)
+ })
+ it('handles a first result, a drop, a tie at a half point and the scale limits',()=>{
+  const report=read(row(1,{score:'2-6 3-6',winner:'B'}))
+  expect(progressJourney(report.doubles)).toBeUndefined()
+  const r=report.singles
+  expect(progressJourney(r)).toMatchObject({opening:5.5,net:r.history[0].change,target:5.5,steps:[{bestGain:false,crossed:null,x:50}]})
+  const result=(after:number,change:number)=>progressJourney({...r,value:after,history:[{...r.history[0],won:change>0,after,change}]})!
+  expect(result(6,.01)).toMatchObject({target:6.5,steps:[{crossed:6}]})
+  expect(result(5.99,.49).target).toBe(6)
+  expect(result(1,-.01).floor).toBe(1)
+  expect(result(10,.24)).toMatchObject({target:null,ceiling:10,steps:[{crossed:10}]})
+ })
+ it('keeps same-day matches in order and rejects broken, future or inconsistent estimates',()=>{
+  const r=read(row(1,{day}),row(2,{day,court:2})).singles
+  expect(consistentJourney(r,day)).toBe(true)
+  expect(progressJourney(r)?.steps.map(s=>s.court)).toEqual([1,2])
+  const [recent,older]=r.history
+  expect(consistentJourney({...r,value:5},day)).toBe(false)
+  expect(consistentJourney(r,'2026-12-23')).toBe(false)
+  expect(consistentJourney({...r,history:[recent,{...older,after:5.2}]},day)).toBe(false)
+  expect(consistentJourney({...r,history:[{...recent,won:false},older]},day)).toBe(false)
+  expect(consistentJourney({...r,history:[{...recent,day:'2026-12-20'},older]},day)).toBe(false)
+ })
+})
 describe('Context-specific decisions',()=>{
  it('only suggests a check on a skill observed by both people',()=>{
   expect(checkSkill({serve:3,return:2,net:3},{serve:1,return:3})?.id).toBe('serve')

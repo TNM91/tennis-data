@@ -220,7 +220,7 @@ export function mountStarterTiq(
           ${'target' in result.focus ? `<p>${html(result.focus.target)}</p>` : ''}` : ''}
         ${account?`<div class="lab-game" role="group" aria-label="Your game">
           <button class="secondary" type="button" data-tiq-performance data-lab-page="report">
-           <span><small>TiQ 2.0 · Preview</small>Match performance</span><span aria-hidden="true">›</span></button>
+           <span><small>TiQ Progress Journey</small>Match performance</span><span aria-hidden="true">›</span></button>
           <div data-lab-week></div>
           <button type="button" class="secondary" data-lab-page="dna">Tennis DNA</button>
           <button type="button" class="secondary" data-lab-page="week">Weekly report</button>

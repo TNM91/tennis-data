@@ -916,12 +916,38 @@ for(const width of [320,390])test('TiQ 2.0 private preview at '+width+'px',async
  await button.click()
  await expect(report).toContainText('Developing')
  await expect(report).toContainText('Net play')
+ const timeline=report.getByRole('slider',{name:'Singles match timeline'})
+ const current=report.locator('[data-step-label]')
+ await expect(timeline).toHaveAttribute('aria-valuetext',/Match 4 of 4.*Win.*6.08/)
+ await expect(report.locator('.journey-stats')).toContainText('+0.58')
+ await expect(report.locator('.journey-stats')).toContainText('6.50')
+ await expect(report.locator('[data-step-forward]')).toHaveAttribute('aria-disabled','true')
+ const sizes=await report.locator('[data-format-view] strong').evaluateAll(nodes=>nodes.map(n=>n.getBoundingClientRect().top))
+ expect(Math.abs(sizes[1]-sizes[0])).toBeLessThan(2)
  expect(await report.locator('.tiq-body').evaluate(e=>e.scrollWidth-e.clientWidth)).toBeLessThan(2)
  await report.screenshot({path:info.outputPath('tiq-'+width+'.png')})
+ await report.getByRole('button',{name:'Previous rated match'}).click()
+ await expect(current).toContainText('Loss · -0.27')
+ await expect(current).toContainText('6.05 → 5.78')
+ await expect(timeline).toHaveValue('2')
+ await timeline.press('Home')
+ await expect(current).toContainText('5.50 → 5.80')
+ await expect(report.locator('[data-step-back]')).toHaveAttribute('aria-disabled','true')
+ await timeline.press('ArrowRight')
+ await expect(current).toContainText('5.80 → 6.05')
+ await expect(report.locator('[data-step-reason]')).toContainText('Reached 6.00')
+ const box=(await timeline.boundingBox())!
+ await page.touchscreen.tap(box.x+box.width-12,box.y+box.height/2)
+ await expect(timeline).toHaveValue('3')
  await report.getByText('How your score moved').click()
  await expect(report).toContainText('-0.27')
+ await report.locator('[data-pick-step="2"]').click()
+ await expect(timeline).toHaveValue('2')
+ await expect(timeline).toBeFocused()
+ await expect(current).toContainText('Loss · -0.27')
  await report.locator('[data-format-view=doubles]').click()
  await expect(report).toContainText('No rated doubles yet')
+ await expect(report.locator('[data-journey]')).toHaveCount(0)
  await report.getByRole('button',{name:'Done'}).click()
  await expect(button).toBeFocused()
  valid=false
@@ -931,12 +957,59 @@ for(const width of [320,390])test('TiQ 2.0 private preview at '+width+'px',async
  valid=true;complete=true
  await report.getByText('Try again').click()
  await expect(report).toContainText('Extensive match history')
+ await expect(report.getByRole('slider',{name:'Doubles match timeline'})).toHaveValue('11')
+ await expect(report.locator('[data-pick-step]')).toHaveCount(12)
+ await report.screenshot({path:info.outputPath('journey-doubles-'+width+'.png')})
  await expect(report).toContainText('32 different opponents · 3 partners')
  await expect(report).not.toContainText('High confidence')
  await report.getByText('What counts?',{exact:true}).click()
  await expect(report.getByText(/Even an extensive history/)).toBeVisible()
  await report.locator('[data-next-drill]').click()
  await expect(page.getByRole('dialog',{name:'Level Up training'})).toBeVisible()
+})
+
+test('TiQ journey keeps a single result separate from private review guidance and opens the right format',async({page},info)=>{
+ await useFirstPartyNavigation(page)
+ await page.setViewportSize({width:390,height:844})
+ await page.clock.setFixedTime(new Date(2026,11,24,12))
+ const peer='11111111-1111-4111-8111-111111111112'
+ const report=evaluatePerformance([{day:'2026-12-21',court:1,fixture:crypto.randomUUID(),format:'singles',
+  a:[tiqPlayer],b:[peer],winner:'A',score:'6-4 7-5'}],tiqPlayer,'2026-12-24').report
+ let available=true
+ await page.exposeFunction('performanceServer',()=>available?{ok:true,owner:tiqPlayer,report}:{ok:false})
+ await page.goto(origin+'/?unlinked=1')
+ const nav=page.getByRole('navigation',{name:'Main navigation'})
+ await nav.getByRole('button',{name:'Explore',exact:true}).click()
+ await page.evaluate(owner=>{
+  const {personalMatchFixture}=window as unknown as typeof import('../fixtures/mobile-personal-matches')
+  for(const day of [24,23,22]){
+   const match_date='2026-12-'+day,format='doubles',id=crypto.randomUUID(),score='6-3 6-4'
+   personalMatchFixture.rows.push({id,match_date,format,outcome:'Won',score,opponent:'Private rival '+day,owner_user_id:owner,
+    calendar_match_id:null,created_at:match_date+'T15:00:00Z',revision:crypto.randomUUID()})
+   localStorage.setItem('tiq:match-check:v1:'+owner+':'+id,JSON.stringify({match:[match_date,format,'Won',score].join('|'),work:'net',best:'return'}))
+  }
+ },tiqPlayer)
+ await nav.getByRole('button',{name:'My Lab',exact:true}).click()
+ await expect(page.getByRole('button',{name:'Open scorecard for Private rival 24',exact:true})).toHaveCount(1)
+ const launch=page.locator('[data-tiq-performance]'),panel=page.locator('.journey-panel')
+ await launch.click()
+ await expect(panel.locator('[data-step-label]')).toContainText('5.50 →')
+ await expect(panel.locator('input[type=range]')).toHaveCount(0)
+ await expect(panel.locator('[data-review-journey]')).toHaveCount(0)
+ await panel.locator('[data-format-view=doubles]').click()
+ await expect(panel).toContainText('No rated doubles yet')
+ await expect(panel).toContainText('Next focus · Net play')
+ await expect(panel).not.toContainText('Private rival')
+ await page.screenshot({path:info.outputPath('journey-reviews-390.png'),scale:'css'})
+ await panel.locator('[data-review-journey]').click()
+ await expect(page.locator('[data-dna-format]')).toHaveValue('doubles')
+ await expect(page.locator('.dna-hero')).toContainText('Return pressure')
+ await page.locator('dialog.tiq-report header button').click()
+ available=false
+ await launch.click()
+ await expect(panel).toContainText('Match estimate unavailable')
+ await expect(panel.locator('[data-review-journey]')).toContainText('Strength · Return')
+ await expect(panel.locator('.tiq-total')).toHaveCount(0)
 })
 
 test('Your TiQ scores skills and formats privately and tracks retakes alongside match form',async({page},info)=>{

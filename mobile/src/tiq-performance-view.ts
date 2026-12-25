@@ -1,7 +1,9 @@
 import {CapacitorHttp} from '@capacitor/core'
 import type {SupabaseClient} from '@supabase/supabase-js'
 import type {Format,FormatRating,Performance} from '../../lib/tiq-performance'
-import {isValidCalendarDate,formatCalendarDay} from '../../lib/calendar-date'
+import {isValidCalendarDate} from '../../lib/calendar-date'
+import {consistentJourney} from './tiq-journey'
+import {mountJourney,mountJourneyReview} from './tiq-journey-view'
 import {tiqSkillLevels} from '../../lib/tiq-assessment-skills'
 import {html} from './match-details'
 import {loadTrainingHistory} from './level-up-data'
@@ -30,6 +32,7 @@ export function checkedReport(data:{ok:boolean;owner:string;report:Performance},
  const p=data?.report
  if(data?.ok!==true||data.owner!==owner||p?.version!==2||typeof p.asOf!=='string'||!isValidCalendarDate(p.asOf)||
    typeof p.limited!=='boolean'||!valid(p.singles)||!valid(p.doubles)||
+   !consistentJourney(p.singles,p.asOf)||!consistentJourney(p.doubles,p.asOf)||
    (p.singles.count+p.doubles.count?!score(p.overall!):p.overall!==null))throw Error('Invalid performance report')
  return p
 }
@@ -42,24 +45,6 @@ async function load(client:SupabaseClient,owner:string,active:()=>boolean){
  if(response.status!==200)throw Error('Unavailable')
  return checkedReport(response.data,owner)
 }
-function chart(r:FormatRating){
- if(r.history.length<2)return ''
- const values=r.history.map(h=>h.after)
- const lo=Math.max(1,Math.min(...values)-.25),hi=Math.min(10,Math.max(...values)+.25)
- const span=Math.max(1,hi-lo)
- const floor=Math.min(10-span,Math.max(1,(hi+lo-span)/2))
- const points=values.reverse().map((after,i)=>({x:38+253*i/(r.history.length-1),y:10+(floor+span-after)*86/span}))
- const path=points.map(p=>p.x+','+p.y).join(' ')
- return `<svg class="tiq-trend" viewBox="0 0 300 106" aria-hidden="true">
-  <defs><linearGradient id="tiq-light" x2="0" y2="1"><stop stop-color="#5fcaff" stop-opacity=".55"/><stop offset="1" stop-color="#327aff" stop-opacity="0"/></linearGradient></defs>
-  <path d="M38 10H292M38 53H292M38 96H292" stroke="#4f6892" stroke-dasharray="4 5"/>
-  <g fill="#bdd3ee" font-size="12"><text x="0" y="14">${(floor+span).toFixed(1)}</text><text x="0" y="100">${floor.toFixed(1)}</text></g>
-  <polygon points="38,103 ${path} 291,103" fill="url(#tiq-light)"/>
-  <polyline points="${path}" fill="none" stroke="#81dcff" stroke-linejoin="round" stroke-width="3"/>
-  ${points.map(({x,y},i)=>`<circle cx="${x}" cy="${y}" r="${i===points.length-1?6:3}" fill="${i===points.length-1?'#bcf449':'#edfbff'}"/>`).join('')}</svg>
-  <small>Last ${points.length} matches · Oldest to latest</small>`
-}
-const change=(v:number)=>(v>0?'+':'')+v.toFixed(2)
 function breakdown(p:Performance,f:Format){
  const r=p[f],last=r.history[0]
  const coverage={Provisional:'Limited',Developing:'Developing',Established:'Established','High confidence':'Extensive'}[r.confidence]
@@ -67,14 +52,12 @@ function breakdown(p:Performance,f:Format){
   f==='doubles'&&r.partners<2?'Play with a second partner':'Play on different days against a mix of opponents'
  return `<div class="tiq-split">${(['singles','doubles'] as const).map(k=>`<button type="button" class="secondary" data-format-view="${k}" aria-pressed="${f===k}">
   ${k==='singles'?'Singles':'Doubles'}<strong>${p[k].value?.toFixed(2)??'—'}</strong></button>`).join('')}</div>
-  <div aria-live="polite">${last?`<p><b>${coverage} match history</b><br>${r.count} ${r.count===1?'match':'matches'} · ${r.recent} in the last 90 days</p>
-  ${chart(r)}
-  <h3>${last.won?'Win':'Loss'} · ${change(last.change)}</h3>
-  <p>${formatCalendarDay(last.day)} · Court ${last.court}. ${last.opposition==='similar'?'Both sides were rated similarly.':last.opposition==='stronger'?'You faced a higher-rated side.':'You faced a lower-rated side.'} ${last.close?'A tight game margin softened the change.':''} ${last.repeat?'Repeat opponents carry less weight.':''}</p>
-  <details><summary>How your score moved</summary>
-  ${r.history.map(h=>`<div class="tiq-line"><span>${formatCalendarDay(h.day)} · ${h.won?'Win':'Loss'}</span><b>${change(h.change)} → ${h.after.toFixed(2)}</b></div>`).join('')}</details>
-  <p>${r.opponents} ${r.opponents===1?'opponent':'different opponents'}${f==='doubles'?' · '+r.partners+(r.partners===1?' partner':' partners'):''}. ${r.confidence!=='High confidence'&&!p.limited?next+' to broaden your match history.':''}</p>`:
-  `<h3>No rated ${f} yet</h3><p>Your first eligible league score appears after coordinator approval. Your own match log stays private.</p>`}</div>`
+  <div>${last?`<div class="tiq-journey" data-journey></div>
+   <details class="journey-evidence"><summary>${coverage} match history</summary>
+   <p>${r.count} ${r.count===1?'match':'matches'} · ${r.recent} in the last 90 days</p>
+   <p>${r.opponents} ${r.opponents===1?'opponent':'different opponents'}${f==='doubles'?' · '+r.partners+(r.partners===1?' partner':' partners'):''}. ${r.confidence!=='High confidence'&&!p.limited?next+' to broaden your match history.':''}</p></details>`:
+  `<h3>No rated ${f} yet</h3><p>Your first eligible league score appears after coordinator approval. Your own match log stays private.</p>`}</div>
+  <div data-journey-review></div>`
 }
 type Survey=ReturnType<typeof starterResult>
 function practiceResult(practices:CountedPractice[],id:string){
@@ -98,10 +81,11 @@ export function openPerformance(client:SupabaseClient,owner:string,current:()=>b
    <button type="button" class="secondary" data-page="dna" aria-pressed="false">Tennis DNA</button>
    <button type="button" class="secondary" data-page="week" aria-pressed="false">Weekly</button>
   </div>
-  <div class="tiq-body"><section class="tiq-panel"><small>Match performance</small>
+  <div class="tiq-body"><section class="tiq-panel journey-panel" aria-label="TiQ Progress Journey"><small>TiQ Progress Journey</small>
    <div data-report aria-busy="true"><p role="status">Checking approved results…</p></div>
    <details><summary>What counts?</summary><p>Completed singles and doubles in eligible public TenAceIQ leagues over the last year. Everyone on court must have an adult account. Team courts need linked players at approval. Walkovers, retirements and private logs stay out.</p>
    <p>Each format starts at 5.50. Opponent strength, games won, recency and repeat matchups affect each step. Doubles uses both partners’ ratings. Overall weights each format by matches played. Results can change as matches age or are corrected.</p>
+   <p>The line shows your score after each of your latest 12 rated matches in the chosen format. Change starts just before the first match shown. The next mark is the next half point on the scale.</p>
    <p>Your history reflects how often, how recently and with whom you’ve played. Even an extensive history can’t predict your next match. This estimate is experimental and never sets official standings.</p></details></section>
    <section class="tiq-panel tiq-insights" aria-label="Match insights">
     <small>Private match log</small><h3>Match insights</h3>
@@ -131,26 +115,40 @@ export function openPerformance(client:SupabaseClient,owner:string,current:()=>b
  dialog.querySelector('button')!.onclick=()=>dialog.close()
  dialog.showModal()
  const report=dialog.querySelector<HTMLElement>('[data-report]')!
+ function linkReviews(f:Format){
+  const panel=report.querySelector<HTMLElement>('[data-journey-review]')!
+  mountJourneyReview(panel,owner,cards,localCalendarDate(now),f,()=>{
+   if(!active()||!panel.isConnected)return
+   const button=dialog.querySelector<HTMLButtonElement>('[data-page=dna]')!
+   button.click()
+   dna.open(f,true)
+   button.focus({preventScroll:true})
+  })
+ }
  function refresh(){
   report.setAttribute('aria-busy','true')
   report.innerHTML='<p role="status">Checking approved results…</p>'
   load(client,owner,active).then(p=>{
    if(!active())return
-   report.innerHTML=`<div class="tiq-total"><strong>${p.overall?.toFixed(2)??'—'}</strong> Overall / 10</div>
+   report.innerHTML=`${p.overall===null?'':`<div class="tiq-total"><strong>${p.overall.toFixed(2)}</strong> Overall / 10</div>`}
     ${p.limited?'<p>Partial match history · Provisional</p>':''}<div data-split></div>`
    const area=report.querySelector<HTMLElement>('[data-split]')!
    function format(f:Format,focus=false){
     area.innerHTML=breakdown(p,f)
+    const journey=area.querySelector<HTMLElement>('[data-journey]')
+    if(journey)mountJourney(journey,p[f],f)
+    linkReviews(f)
     for(const btn of area.querySelectorAll<HTMLButtonElement>('[data-format-view]')){
      btn.onclick=()=>format(btn.dataset.formatView==='singles'?'singles':'doubles',true)
      if(focus&&btn.getAttribute('aria-pressed')==='true')btn.focus({preventScroll:true})
     }
    }
-   format(p.singles.count>=p.doubles.count?'singles':'doubles')
+   format(p.singles.count===p.doubles.count?matches[0]?.format??'singles':p.singles.count>p.doubles.count?'singles':'doubles')
   }).catch(()=>{
    if(!active())return
-   report.innerHTML='<p role="status">Match estimate unavailable. Your assessment is unchanged.</p><button type="button" class="secondary">Try again</button>'
+   report.innerHTML='<div data-journey-review></div><p role="status">Match estimate unavailable. Your assessment is unchanged.</p><button type="button" class="secondary">Try again</button>'
    report.querySelector('button')!.onclick=refresh
+   if(matches[0])linkReviews(matches[0].format)
   }).finally(()=>report.setAttribute('aria-busy','false'))
  }
  let requested=false
