@@ -13,7 +13,7 @@ import { HOME_HERO_STORY, PRODUCT_MOTTO } from '@/lib/product-story'
 
 const homeDescription =
   'TenAceIQ helps the tennis community improve, compete, and manage the game with less friction.'
-const socialBrandImage = '/brand/social/og-approved-20261024.png?v=20261222-b2-v3'
+const socialBrandImage = '/brand/social/invites/app-v1.jpg'
 
 export const metadata: Metadata = {
   title: PRODUCT_MOTTO,
@@ -30,7 +30,7 @@ export const metadata: Metadata = {
         url: socialBrandImage,
         width: 1200,
         height: 630,
-        alt: 'TenAceIQ: More Tennis. One App.',
+        alt: 'TenAceIQ · Let’s play tennis',
       },
     ],
   },

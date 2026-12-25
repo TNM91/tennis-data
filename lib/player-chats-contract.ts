@@ -26,10 +26,12 @@ export function playerChatInviteToken(value: unknown) {
     const token = u.searchParams.get('invite')
     return u.protocol === 'https:' && ['www.tenaceiq.com','tenaceiq.com'].includes(u.hostname) &&
       !u.username && !u.password && !u.port && !u.hash && u.pathname === playerChatInvitePath &&
-      u.searchParams.size === 1 && validPlayerChatInvite(token) ? token : ''
+      (u.searchParams.size === 1 || (u.searchParams.size === 2 && u.searchParams.get('group') === '1')) &&
+      validPlayerChatInvite(token) ? token : ''
   } catch { return '' }
 }
-export const playerChatInviteHref = (token: string) => origin + playerChatInvitePath + '?invite=' + token
+export const playerChatInviteHref = (token: string, group = false) =>
+  origin + playerChatInvitePath + '?invite=' + token + (group ? '&group=1' : '')
 export const isPlayerChatInviteNext = (href: string) =>
   href.startsWith(playerChatInvitePath+'?') && Boolean(playerChatInviteToken(origin+href))
 export function newPlayerChatInvite() {
@@ -54,6 +56,9 @@ export type PlayerChatAction =
   | ChatHitAction
   | { action: 'invite'|'revoke'; room?: string; token: string }
   | { action: 'personal_invite'; token: string }
+  | { action:'renew_link'; id:string; token:string }
+  | { action:'favorite'|'unfavorite'|'seen_connection'|'hide_rating'; id:string }
+  | { action:'share_rating'; id:string; rating:number }
   | { action: 'revoke_personal'; id: string }
   | { action: 'preview'|'join'; token: string }
   | { action: 'direct'|'forget'; target: string }
@@ -76,7 +81,16 @@ export function playerChatAction(value: unknown): PlayerChatAction {
       throw Error('Check the chat details.')
     }
   }
-  if (action === 'revoke_personal') {
+  if (action==='renew_link') {
+    exact('id','token')
+    if (!validPlayerChatInvite(row.token)) throw Error('Choose a new link.')
+    return {action,id:id(row.id),token:row.token}
+  }
+  if (action==='share_rating') {
+    exact('id','rating')
+    return {action,id:id(row.id),rating:readRating(row.rating)}
+  }
+  if (action === 'revoke_personal' || action==='favorite' || action==='unfavorite' || action==='hide_rating' || action==='seen_connection') {
     exact('id')
     return {action,id:id(row.id)}
   }
@@ -147,7 +161,14 @@ export type PlayerChatRoom = Omit<PlayerChatSummary,'unread'> & {
   manage: boolean; messages: PlayerChatMessage[]; more: boolean; members: PlayerContact[]; practice?: GroupPractice | null; hit?: ChatHit | null; confirmedHit?: ChatHit; canSuggestHit?: boolean
 }
 export type PersonalInvite = {id:string;expiresAt:string}
-export type PlayerChatInbox = { contacts: PlayerContact[]; rooms: PlayerChatSummary[]; personalInvites?:PersonalInvite[] }
+export type ConnectionCard = {id:string;favorite:boolean;played:number;lastPlayed?:string;shared?:number;tiq?:number}
+export type ConnectionHistory = PersonalInvite & {player?:string;seen:boolean}
+export type PlayerChatInbox = { contacts: PlayerContact[]; rooms: PlayerChatSummary[]; personalInvites?:PersonalInvite[]
+  connections?:{cards:ConnectionCard[];history:ConnectionHistory[]} }
+function readRating(value:unknown){
+  if(typeof value!=='number'||!(value>=1&&value<=10)||!Number.isInteger(value*10))throw Error('Use a TiQ between 1 and 10.')
+  return value
+}
 const flag = (value: unknown) => {
   if (typeof value !== 'boolean') throw Error('Chat access changed.')
   return value
@@ -165,7 +186,26 @@ export function readPlayerChatInbox(value: unknown): PlayerChatInbox {
     if(!updateTimestamp(r.expiresAt))throw Error('Invite details changed.')
     return {id:id(r.id),expiresAt:r.expiresAt}
   })
-  return { ...(personalInvites?{personalInvites}:{}),contacts:list(row.contacts,100,contact), rooms:list(row.rooms,100,r=>({
+  const contacts=list(row.contacts,100,contact)
+  const visible=new Set(contacts.map(player=>player.id))
+  const extra=row.connections===undefined?undefined:lineupRecord(row.connections)
+  const connections=extra?{
+    cards:list(extra.cards,100,(r):ConnectionCard=>{
+      if(typeof r.played!=='number'||!Number.isSafeInteger(r.played)||r.played<0)throw Error('Match count changed.')
+      return {id:id(r.id),favorite:flag(r.favorite),played:r.played,
+        lastPlayed:updateTimestamp(r.lastPlayed)?r.lastPlayed:undefined,
+        shared:r.shared===undefined?undefined:readRating(r.shared),tiq:r.tiq===undefined?undefined:readRating(r.tiq)}
+    }).filter(card=>visible.has(card.id)),
+    history:list(extra.history,80,(r):ConnectionHistory=>{
+      if(!updateTimestamp(r.expiresAt))throw Error('Invite details changed.')
+      return {id:id(r.id),expiresAt:r.expiresAt,player:r.player===undefined?undefined:id(r.player),seen:flag(r.seen)}
+    }).filter(item=>!item.player||visible.has(item.player)),
+  }:undefined
+  if(connections){
+    const favorites=new Set(connections.cards.filter(c=>c.favorite).map(c=>c.id))
+    contacts.sort((a,b)=>Number(favorites.has(b.id))-Number(favorites.has(a.id)))
+  }
+  return { ...(connections?{connections}:{}),...(personalInvites?{personalInvites}:{}),contacts, rooms:list(row.rooms,100,r=>({
     id:id(r.id),title:text(r.title,100),group:flag(r.group),unread:flag(r.unread),logo:readChatIcon(r.logo),
     activityAt:updateTimestamp(r.activityAt)?r.activityAt:undefined,
   })) }

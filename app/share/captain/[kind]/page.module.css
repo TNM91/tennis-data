@@ -3,7 +3,7 @@
   display: grid;
   place-items: center;
   padding: 24px;
-  background: #06172f url('/brand/social/og-background-v2.png') center / cover no-repeat;
+  background: #06172f radial-gradient(ellipse at 80% 10%, #123669, transparent 65%);
   color: #fff;
 }
 

@@ -23,7 +23,7 @@ describe('SEO and share readiness smoke', () => {
       'application\\/ld\\+json',
       '/robots.txt',
       '/sitemap.xml',
-      '/brand/social/og-approved-20261024.png',
+      '/brand/social/invites/app-v1.jpg',
       '/pricing',
       '/explore',
       '/players',

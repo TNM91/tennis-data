@@ -85,9 +85,9 @@ export default function manifest(): MetadataRoute.Manifest {
     ],
     screenshots: [
       {
-        src: '/brand/social/og-approved-20261024.png?v=20261222-b2-v3',
+        src: '/brand/social/invites/app-v1.jpg',
         sizes: '1200x630',
-        type: 'image/png',
+        type: 'image/jpeg',
       },
     ],
   }

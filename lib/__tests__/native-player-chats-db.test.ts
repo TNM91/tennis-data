@@ -47,6 +47,10 @@ it('keeps contacts consensual and player chats private while delivering one noti
     await db.exec(await readFile('supabase/migrations/20261224000500_player_youth_safety.sql','utf8'))
     await db.exec(await readFile('supabase/migrations/20261224000600_native_family_access.sql','utf8'))
     await db.exec(await readFile('supabase/migrations/20261224000700_native_social_permissions.sql','utf8'))
+    await db.exec(await readFile('supabase/migrations/20261225000100_player_connection_cards.sql','utf8'))
+    const connections=async (user:string,op='inbox',ref:unknown=null,token:string|null=null,rating:number|null=null) =>
+      (await db.query<{value:{code:string;inviteId?:string;connections?:unknown}}>(
+        'select public.native_player_connections($1,$2,$3,$4,$5) as value',[user,op,ref,token,rating])).rows[0].value
     const reportSql='select public.native_player_message_safety($1,$2,$3,$4,$5) as value'
     const report=async (user:string,chat:string,message:string,block=true,reason='youth_safety')=>
       (await db.query<{value:{code:string}}>(reportSql,[user,chat,message,reason,block])).rows[0].value.code
@@ -138,6 +142,27 @@ it('keeps contacts consensual and player chats private while delivering one noti
     expect(await action(stranger,'join',{token:secondLink})).toEqual({code:'unavailable'})
     expect(await read(owner)).toEqual({code:'ok',contacts:[],rooms:[],personalInvites:[active[0]]})
     expect(await action(contact,'join',{token:firstLink})).toEqual({code:'ok',contact:owner})
+    await db.exec('begin')
+    expect((await connections(owner)).connections).toMatchObject({history:[{player:contact,seen:false}],cards:[{id:contact,played:0,favorite:false}]})
+    expect((await connections(owner,'seen_connection',a.inviteId)).code).toBe('ok')
+    expect((await connections(owner,'favorite',contact)).code).toBe('ok')
+    expect((await connections(owner,'share_rating',contact,null,7.4)).code).toBe('ok')
+    expect((await connections(owner)).connections).toMatchObject({history:[{seen:true}],cards:[{favorite:true,shared:7.4}]})
+    expect((await connections(contact)).connections).toMatchObject({history:[],cards:[{favorite:false,tiq:7.4}]})
+    expect((await connections(stranger)).connections).toEqual({cards:[],history:[]})
+    expect((await connections(stranger,'favorite',contact)).code).toBe('forbidden')
+    expect((await connections(owner,'hide_rating',contact)).code).toBe('ok')
+    expect((await connections(contact)).connections).toEqual({history:[],cards:[{id:owner,favorite:false,played:0}]})
+    const old=await action(owner,'personal_invite',{token:'7'.repeat(64)})
+    const fresh='8'.repeat(64)
+    expect((await connections(owner,'renew_link',old.inviteId,fresh)).code).toBe('cooldown')
+    await db.query("update private.native_player_chat_invites set expires_at=now()-interval '1 day' where id=$1",[old.inviteId])
+    expect((await connections(owner)).connections).toMatchObject({history:[{player:contact},{id:old.inviteId}]})
+    expect((await connections(stranger,'renew_link',old.inviteId,fresh)).code).toBe('unavailable')
+    expect((await connections(owner,'renew_link',old.inviteId,fresh)).code).toBe('ok')
+    expect((await connections(owner,'renew_link',old.inviteId,fresh)).code).toBe('unavailable')
+    expect((await connections(owner)).connections).toMatchObject({history:[{player:contact}]})
+    await db.exec('rollback')
     expect(await action(stranger,'join',{token:firstLink})).toEqual({code:'unavailable'})
     expect(await action(owner,'revoke_personal',{request:String(a.inviteId)})).toEqual({code:'ok'})
     expect(await read(owner)).toEqual({code:'ok',contacts:[{id:contact,name:'Cam'}],rooms:[]})
@@ -152,6 +177,8 @@ it('keeps contacts consensual and player chats private while delivering one noti
     const direct = String(roomId)
     await db.exec('begin')
     await db.query('update private.native_age_decisions set review_required=true where member=$1',[contact])
+    expect((await connections(contact)).code).toBe('forbidden')
+    expect((await connections(owner)).connections).toEqual({cards:[],history:[]})
     expect(await read(contact,direct)).toEqual({code:'forbidden'})
     expect(await read(owner,direct)).toEqual({code:'forbidden'})
     expect(await action(contact,'join',{token:contactToken})).toEqual({code:'forbidden'})
