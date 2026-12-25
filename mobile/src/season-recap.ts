@@ -8,10 +8,13 @@ import type {TrainingSession} from './level-up-data'
 import {loadPersonalMatches} from './personal-match-data'
 import {loadTiqAccount} from './tiq-account-data'
 import {exportCoachFile} from './native-coach-files'
+import type {ReviewCard} from './tiq-match-review'
+import {seasonLog,seasonWrapped,type SeasonStat} from './tiq-season-wrapped'
+import {renderSeason,wrappedCard,type SeasonPractice} from './tiq-season-view'
 
 type Results=Awaited<ReturnType<typeof loadPersonalMatches>>
 type TrophyData={trophies:CompetitionTrophy[]|null;medals:unknown}
-type Stat={label:string;value:string;detail:string}
+type Stat=SeasonStat
 type Period={key:string;label:string;month?:string}
 type Comparison={label:string;before:string;after:string;change:string;up:boolean}
 
@@ -27,7 +30,7 @@ export function comparisonWindow(key:string,now:Date){
 }
 
 export function recapPeriods(now:Date):Period[]{
- const periods:Period[]=[{key:String(now.getFullYear()),label:'Season · '+now.getFullYear()}]
+ const periods:Period[]=[0,1].map(offset=>({key:String(now.getFullYear()-offset),label:'Season · '+(now.getFullYear()-offset)}))
  for(let offset=0;offset<12;offset++){
   const date=new Date(now.getFullYear(),now.getMonth()-offset,1)
   const month=date.toLocaleDateString('en-US',{month:'long'})
@@ -36,7 +39,7 @@ export function recapPeriods(now:Date):Period[]{
  return periods
 }
 
-export function seasonStats(owner:string,now:Date,sessions:TrainingSession[]|undefined,results:Results|null,history:TiqHistory|null,data:TrophyData,period=String(now.getFullYear()),through=31){
+export function seasonStats(owner:string,now:Date,sessions:TrainingSession[]|undefined,results:{matches:ReviewCard[];more:boolean}|null,history:TiqHistory|null,data:TrophyData,period=String(now.getFullYear()),through=31){
  const today=localCalendarDate(now)
  const inSeason=(date:string)=>date.startsWith(period+'-')&&date<=today&&Number(date.slice(-2))<=through
  const stats:Stat[]=[]
@@ -54,7 +57,7 @@ export function seasonStats(owner:string,now:Date,sessions:TrainingSession[]|und
  const matches=results?.matches.filter(row=>inSeason(row.match_date))??[]
  const wins=matches.filter(m=>m.outcome==='Won').length
  if(matches.length){
-  stats.push({label:'Match record',value:wins+'W · '+(matches.length-wins)+'L',detail:results?.more?'From last 20 scorecards':'From my saved scorecards'})
+  stats.push({label:'Match record',value:wins+'W · '+(matches.length-wins)+'L',detail:results?.more?'From loaded scorecards · Partial history':'From my loaded scorecards'})
  }
  const honors=data.trophies?.filter(t=>inSeason(t.awardedOn))??[]
  const medals=Array.isArray(data.medals)?data.medals.slice(0,50).filter(row=>{
@@ -70,7 +73,7 @@ export function seasonStats(owner:string,now:Date,sessions:TrainingSession[]|und
  const scores=entries.map(entry=>estimateTiqScore(tiqSkills.map(skill=>entry.answers[skill.id])))
  const rating=scores.length?{label:'Self-rated TiQ',value:scores.length===1?scores[0]+'/10':scores.at(-1)+' → '+scores[0],
   detail:scores.length===1?'Latest account assessment':history?.next?'Recent assessments · First to latest':'First to latest assessment'}:null
- return {stats,rating,days:days.size,wins,matches:matches.length,score:scores[0]}
+ return {stats,rating,days:days.size,wins,matches:matches.length,score:scores[0],entries,awards:honors.length+medals}
 }
 
 function monthComparison(key:string,now:Date,owner:string,sessions:TrainingSession[]|undefined,results:Results|null,history:TiqHistory|null,selected:Stat[]){
@@ -142,8 +145,9 @@ function drawCard(period:Period,rows:Stat[],bench:HTMLImageElement,logo:HTMLImag
  return canvas
 }
 
-export function bindSeasonRecap(host:HTMLElement,client:SupabaseClient,owner:string,active:()=>boolean,practice:Promise<TrainingSession[]|undefined>,data:TrophyData){
- host.innerHTML='<button class="secondary" type="button" data-recap-toggle aria-expanded="false" aria-controls="season-preview">Season &amp; monthly recaps</button><div id="season-preview" hidden></div>'
+export function bindSeasonRecap(host:HTMLElement,client:SupabaseClient,owner:string,active:()=>boolean,practice:Promise<TrainingSession[]|undefined>,
+ data:TrophyData,cards:()=>readonly ReviewCard[],openPractice:SeasonPractice){
+ host.innerHTML='<button class="secondary" type="button" data-recap-toggle aria-expanded="false" aria-controls="season-preview">Season Wrapped &amp; monthly recaps</button><div id="season-preview" hidden></div>'
  const toggle=host.querySelector('button')!,panel=host.querySelector<HTMLElement>('#season-preview')!
  let revision=0
  toggle.onclick=async()=>{
@@ -152,29 +156,33 @@ export function bindSeasonRecap(host:HTMLElement,client:SupabaseClient,owner:str
   const current=()=>active()&&toggle.isConnected&&revision===request&&!panel.hidden
   panel.hidden=!panel.hidden
   toggle.setAttribute('aria-expanded',String(!panel.hidden))
-  toggle.textContent=panel.hidden?'Season & monthly recaps':'Close recap'
+  toggle.textContent=panel.hidden?'Season Wrapped & monthly recaps':'Close recap'
   panel.replaceChildren()
   if(panel.hidden)return
   panel.innerHTML='<p role="status">Preparing your season…</p>'
   try{
-   const [sessions,results,history,bench,logo]=await Promise.all([practice,
+   const [sessions,initial,history,bench,logo,banners]=await Promise.all([practice,
     loadPersonalMatches(client,owner,current).catch(()=>null),loadTiqAccount(client,owner,current).catch(()=>null),
-    artwork('brand/tennis/bench-v1.webp'),artwork('brand/web/header-logo-transparent.png')])
+    artwork('brand/tennis/bench-v1.webp'),artwork('brand/web/header-logo-transparent.png'),artwork('brand/tennis/pennants-v2.webp')])
    if(!current())return
+   let results=initial
    const now=new Date(),periods=recapPeriods(now)
    const missing=[!sessions?'practice':'',!results?'matches':'',!history?'TiQ':'',!data.trophies||!Array.isArray(data.medals)?'awards':''].filter(Boolean)
    const warning=missing.length?'Unavailable · '+missing.join(', ')+'. Refresh Trophy Case to retry.':''
    panel.innerHTML=`<div data-recap-period><select aria-label="Recap period"></select></div>
+    <button type="button" class="secondary" data-wrap-older hidden>Load older matches</button><div data-wrap-story></div>
     <fieldset><legend>Show on my card</legend><div data-recap-options></div></fieldset>
-    <div data-card></div><p role="status"></p><button type="button">Share season card</button>
+    <div data-card></div><p role="status"></p><button type="button" data-recap-share>Share season card</button>
     <p data-recap-note></p><div role="region" data-recap-comparison aria-label="Monthly change" hidden></div>`
    const options=panel.querySelector('fieldset')!,grid=options.querySelector('div')!
-   const card=panel.querySelector<HTMLElement>('[data-card]')!,message=panel.querySelector('p')!,share=panel.querySelector('button')!
+   const card=panel.querySelector<HTMLElement>('[data-card]')!,message=panel.querySelector<HTMLElement>('[role=status]')!,share=panel.querySelector<HTMLButtonElement>('[data-recap-share]')!
+   const story=panel.querySelector<HTMLElement>('[data-wrap-story]')!,older=panel.querySelector<HTMLButtonElement>('[data-wrap-older]')!
    const note=panel.querySelector('[data-recap-note]')!
    const comparison=panel.querySelector<HTMLElement>('[data-recap-comparison]')!
    const picker=panel.querySelector('select')!
    for(const period of periods)picker.add(new Option(period.label,period.key))
    const excluded=new Set<string>()
+   const pair=new Set<string>()
    let choices:{input:HTMLInputElement;stat:Stat}[]=[]
    const paint=()=>{
     const period=periods[picker.selectedIndex]
@@ -194,27 +202,46 @@ export function bindSeasonRecap(host:HTMLElement,client:SupabaseClient,owner:str
      message.textContent=[empty,warning].filter(Boolean).join(' ')
      return
     }
-    const canvas=drawCard(period,rows,bench,logo)
+    const canvas=period.month?drawCard(period,rows,bench,logo):wrappedCard(period.key,rows,banners)
     card.append(canvas)
     share.onclick=async()=>{
      if(!current()||!canvas.isConnected||share.disabled)return
-     toggle.disabled=share.disabled=options.disabled=picker.disabled=true
+     older.disabled=toggle.disabled=share.disabled=options.disabled=picker.disabled=true
      try{
       const blob=await new Promise<Blob|null>(resolve=>canvas.toBlob(resolve,'image/png'))
       if(!blob)throw Error('Image unavailable')
       await exportCoachFile(owner,current,blob,'TenAceIQ-'+(period.month?'month':'season')+'-'+period.key+'.png')
      }catch(error){
       if(current()&&!(error instanceof Error&&error.name==='AbortError'))message.textContent='Couldn’t share your card. Try again.'
-     }finally{if(current())toggle.disabled=share.disabled=options.disabled=picker.disabled=false}
+     }finally{if(current())older.disabled=toggle.disabled=share.disabled=options.disabled=picker.disabled=false}
     }
    }
-   const selectPeriod=()=>{
-    const {stats,rating}=seasonStats(owner,now,sessions,results,history,data,picker.value)
+   const selectPeriod=(loadingMore=false)=>{
+    const period=periods[picker.selectedIndex]
+    const log=seasonLog(results?.matches??[],cards())
+    const start=period.key+(period.month?'-01':'-01-01')
+    const partial=!!results?.more&&results.matches.at(-1)!.match_date>=start
+    older.hidden=!partial
+    const {stats,rating,entries,awards}=seasonStats(owner,now,sessions,period.month?results:{matches:log,more:partial||!results},history,data,period.key)
+    story.replaceChildren()
+    story.hidden=!!period.month
+    let deciders:Stat|undefined
+    if(!period.month){
+     const season=seasonWrapped(owner,period.key,now,log,sessions??[],entries,awards)
+     const limits=[partial?'Partial match history':null,sessions?.length===80?'Last 80 practices':null,
+      history?.next?'Recent assessments':null,missing.length?'Unavailable · '+missing.join(', '):null].filter((v):v is string=>!!v)
+     if(season.days||stats.length||rating)renderSeason(story,period.key,season,limits,pair,(button,pick)=>{
+      if(current()&&button.isConnected&&!picker.disabled)openPractice(button,pick)
+     })
+     deciders=season.deciders
+     if(deciders)stats.push(deciders)
+    }
+    const optedIn=new Set(loadingMore?choices.filter(c=>c.input.checked).map(c=>c.stat.label):[])
     grid.replaceChildren()
     choices=(rating?[...stats,rating]:stats).map(stat=>{
      const label=document.createElement('label'),input=document.createElement('input')
      input.type='checkbox'
-     input.checked=stat!==rating&&!excluded.has(stat.label)
+     input.checked=stat===rating||stat===deciders?optedIn.has(stat.label):!excluded.has(stat.label)
      input.onchange=()=>{
       if(input.checked)excluded.delete(stat.label)
       else excluded.add(stat.label)
@@ -227,7 +254,28 @@ export function bindSeasonRecap(host:HTMLElement,client:SupabaseClient,owner:str
     options.hidden=!choices.length
     paint()
    }
-   picker.onchange=selectPeriod
+   picker.onchange=()=>{pair.clear();selectPeriod()}
+   older.onclick=async()=>{
+    if(!current()||older.disabled||!results?.more)return
+    const after=results.matches.at(-1)
+    if(!after)return
+    older.disabled=picker.disabled=options.disabled=share.disabled=true
+    older.textContent='Loading matches…'
+    try{
+     const page=await loadPersonalMatches(client,owner,current,after)
+     if(!current())return
+     results={matches:[...results.matches,...page.matches],more:page.more}
+     selectPeriod(true)
+     if(older.hidden)picker.focus({preventScroll:true})
+    }catch{if(current())message.textContent='Couldn’t load older matches. Your current recap is still available.'}
+    finally{
+     if(current()){
+      older.disabled=picker.disabled=options.disabled=false
+      share.disabled=!card.childElementCount
+      older.textContent='Load older matches'
+     }
+    }
+   }
    selectPeriod()
   }catch{if(current())panel.textContent='Couldn’t prepare your card. Close the recap and try again.'}
  }

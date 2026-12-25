@@ -307,7 +307,8 @@ export function mountSetupTrophyCase(
       if (!stale) medals.innerHTML = coachMedalsHtml(data.coachMedals,Boolean(openFeedback))
       const trophies = readHonors(data.competitionTrophies)
       if(disclosure.open)bindPlayerCard(playerCard,client,owner,active,trophies??[],async()=>readCompetitionTrophies((await readTrophyCase()).competitionTrophies))
-      bindSeasonRecap(recap,client,owner,active,practice,{trophies,medals:data.coachMedals})
+      bindSeasonRecap(recap,client,owner,active,practice,{trophies,medals:data.coachMedals},cards??(()=>[]),
+        (button,pick)=>openAction('training',button,{...pick,onSaved:()=>{if(active())void load()}}))
       if (trophies !== null || !hasLoadedHonors) {
         awards.innerHTML = competitionHtml(trophies, data.competitionProfileLinked)
         hasLoadedHonors = trophies !== null

@@ -28,6 +28,18 @@ Only the signed-in owner can use the route. The account copy stores preset match
 
 The app compares local choices against locally stored tags of the last confirmed values. An outdated account revision or changed device state requires another preview. A download rechecks the account revision before applying changes. If storage fails after a server save, the account copy may be newer than the device. Review again before retrying.
 
+## Season Wrapped
+
+Open **My Lab → Trophy Case → Season Wrapped & monthly recaps**. Pick this calendar year, last year or any of the latest twelve months. The year view combines practice days and match days using local dates. Two sessions and a match on the same date count as one active day. A tie for peak month shows the earliest tied month and marks every peak on the chart.
+
+The year uses loaded personal scorecards and any current captain postings already in the match log. The captain result takes precedence over a private copy for the same fixture. **Load older matches** reads one more page on demand. Practice history covers up to 80 sessions. The recap flags partial match history, recent assessments, capped practice history and unavailable sources. Award totals use dated competition honors and coach medals. Undated personal milestones are excluded.
+
+The match spotlight looks for wins after dropping the opening set, then deciding-set wins, then straight-set wins. It uses completed best-of-three scores and never estimates opponent strength. Drill gains compare consecutive full sessions in the same year with identical drill, mode, setting and attempt count. When a comparable gain is unavailable, the recap can show a self-rated skill increase between different dates. The next drill uses a repeated review focus first, then score patterns, a single focus or a lower self-rated skill.
+
+**Doubles with a partner** counts only the matches the player selects. Personal scorecards do not establish partner identity. Selections stay in memory while loading more matches and clear on period change or closing the recap. Partner records, opponent names, scores, individual dates, reviews, drill notes and suggested goals stay out of the share image. **Self-rated TiQ** and **Deciding sets** require separate opt-in. The share action exports the previewed PNG.
+
+This addition uses the existing app data sources. It needs no new database migration or API deployment.
+
 ## Tennis DNA
 
 Open **My Lab → Your TiQ → Match performance → Tennis DNA**. Select Singles or Doubles to see the latest 12 completed, distinct, loaded scorecards in that format from the last 90 calendar days. The initial view uses the match insights filter when set, or the latest eligible format. A current captain result takes precedence over its private copy. Review the latest missing skill answer directly or open the match log if there are no eligible scorecards.
