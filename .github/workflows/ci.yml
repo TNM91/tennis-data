@@ -34,6 +34,9 @@ jobs:
         run: npm ci
 
       - name: Verify
+        # The combined web and native TypeScript project exceeds Node's default 4 GiB heap.
+        env:
+          NODE_OPTIONS: --max-old-space-size=6144
         run: npm run verify
 
       - name: Check named lineup ownership in isolated PostgreSQL
