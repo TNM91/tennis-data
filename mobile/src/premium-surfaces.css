@@ -9275,3 +9275,85 @@ body .connection-update [data-connection-plan]{color:#c2ee5b}
 }
 .player-chat-hub-sheet .connection-past>span{flex:1 1 124px;min-width:0}
 .player-chat-hub-sheet .connection-past button{flex-grow:0}
+
+/* Match Day actions sit inside the captain's existing match and score sheets. */
+.team-match-planning-sheet .captain-match-strip {
+ display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,145px),1fr));gap:8px;
+ margin:12px 0;min-inline-size:0;align-items:stretch;overflow-wrap:anywhere;
+}
+.team-match-planning-sheet .captain-match-strip strong { grid-column:1/-1;color:var(--premium-ice);font-size:.94rem; }
+.team-match-planning-sheet .captain-match-strip button.secondary,
+.team-match-planning-sheet button.secondary[data-captain-share],
+.team-results-sheet button.secondary[data-edit-names] {
+ min-inline-size:0;inline-size:100%;min-block-size:48px;padding:11px 8px;margin:0;
+ font-size:.9rem;white-space:normal;overflow-wrap:anywhere;
+}
+.team-match-planning-sheet .captain-match-strip button[data-plan-lineup],
+.team-match-planning-sheet button.secondary[data-captain-share],
+.team-results-sheet button.secondary:is([data-posted-result-share],[data-result-share]) {
+ border-color:#84c9ff80;background:linear-gradient(115deg,#1a3b68,#122745);
+}
+.team-results-sheet .captain-note,.captain-courtside .captain-preview {
+ padding:14px;border:1px solid #75acdf55;border-radius:16px;background:linear-gradient(145deg,#112c4e,#091b34);
+ line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere;
+}
+.team-invite-dialog.captain-courtside[open] {
+ box-sizing:border-box;display:grid;grid-template-columns:minmax(0,1fr);gap:16px;
+ block-size:fit-content;grid-auto-rows:max-content;align-content:start;
+ inline-size:min(520px,calc(100% - 24px));max-block-size:calc(100dvh - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px) - 32px);
+ overflow:auto;overscroll-behavior:contain;padding:clamp(16px,5vw,24px);border:1px solid #5982ad;
+ border-radius:26px;color:#f1f7ff;background:radial-gradient(ellipse at 96% -5%,#173962,transparent 44%),#07152a;
+ overflow-wrap:anywhere;
+}
+.captain-courtside :is(form,.captain-channel,fieldset,[data-names-list]) { display:grid;grid-template-columns:minmax(0,1fr);gap:12px;min-inline-size:0; }
+.captain-courtside :is(.captain-channel,fieldset) { padding:12px 0 0;border:0;border-block-start:1px solid #668ab066;margin:0; }
+.captain-head { display:grid;grid-template-columns:40px minmax(0,1fr);gap:4px 12px;align-items:center; }
+.captain-head span { grid-row:1/3;display:grid;place-items:center;color:#9fdcff; }
+.captain-head svg { inline-size:36px;block-size:36px; }
+.captain-courtside .captain-head h2 { font-size:1.32rem;line-height:1.16; }
+.captain-courtside .captain-preview { display:grid;gap:6px;white-space:normal;line-height:1.35; }
+.captain-preview span:first-child { font-weight:750; }
+.captain-preview strong { font-size:1.25rem;color:#b5ed49; }
+.captain-courtside [data-invite-copy] { white-space:pre-line;overflow-wrap:anywhere; }
+.captain-courtside :is(h2,h3,p,label,button,input,select),.team-results-sheet .captain-note { margin:0; }
+.captain-courtside :is(h3,legend) { color:#fff;font-size:1.05rem;font-weight:750; }
+.captain-courtside p { font-size:.92rem;color:#c3d6ea;line-height:1.45; }
+.captain-courtside p:empty { display:none; }
+.captain-courtside small,.team-results-sheet .captain-note small { display:block;text-transform:uppercase;letter-spacing:.12em;color:var(--premium-ice);font-weight:800;font-size:.74rem; }
+.captain-courtside label { display:grid;grid-template-columns:minmax(0,1fr);gap:6px;color:#dceafb;font-size:.93rem; }
+.captain-courtside :is(button,select,input[type=text]) {
+ box-sizing:border-box;min-inline-size:0;inline-size:100%;min-block-size:48px;font-size:1rem;margin:0;
+}
+.captain-courtside button { white-space:normal;overflow-wrap:anywhere; }
+body dialog.team-invite-dialog.captain-courtside select {
+ appearance:none;-webkit-appearance:none;padding:12px 38px 12px 14px;text-overflow:ellipsis;color:#f3f8ff;
+ background:linear-gradient(45deg,transparent 50%,#b3dbff 50%) right 21px center / 7px 7px no-repeat,
+  linear-gradient(135deg,#b3dbff 50%,transparent 50%) right 14px center / 7px 7px no-repeat,#091b34;
+}
+.captain-courtside .captain-invite { display:flex;align-items:center;gap:12px;min-block-size:44px; }
+.captain-courtside .captain-invite input { flex:none;inline-size:22px;block-size:22px;min-block-size:0;accent-color:#b6ed45; }
+.captain-courtside :is(button,input,select):focus-visible { outline:2px solid var(--premium-ice);outline-offset:2px; }
+@media(forced-colors:active) {
+ body dialog.team-invite-dialog.captain-courtside select { appearance:auto;background:Canvas;color:CanvasText; }
+ .team-invite-dialog.captain-courtside[open],.captain-courtside .captain-preview,.team-results-sheet .captain-note { background:Canvas;color:CanvasText;border-color:CanvasText; }
+}
+.team-match-planning-sheet button.lineup-access-button {
+ display:grid;grid-template-columns:28px minmax(0,1fr) auto;gap:12px;align-items:center;
+ text-align:left;white-space:normal;overflow-wrap:anywhere;padding:14px;width:100%;box-sizing:border-box;
+}
+.lineup-access-button svg { width:26px;height:26px;color:var(--premium-ice); }
+.lineup-access-button small { display:block;margin-top:3px;color:#bfdbf5;font-weight:500;line-height:1.35; }
+.lineup-access-button span:last-child { font-size:1.55rem;color:var(--premium-ice); }
+.lineup-editors :is(details,.editor-court) { min-width:0; }
+.lineup-editors .captain-head { grid-template-columns:32px minmax(0,1fr) auto;gap:4px 10px; }
+.lineup-editors .captain-head [data-close-editor] { grid-column:3;grid-row:1/3;width:44px;min-block-size:44px;padding:0;border-radius:50%;font-size:1.5rem; }
+.lineup-editors .editor-court span { display:block;color:#bdd0e4;font-size:.9rem; }
+.lineup-editors summary { cursor:pointer;font-weight:700;line-height:1.35;padding:12px 0;color:#bbdfff; }
+.lineup-editors .editor-court { padding:10px 0;border-top:1px solid #668ab066; }
+.lineup-editors .editor-court small { margin-bottom:5px; }
+.lineup-editors .editor-change { color:#bbef63; }
+.team-invite-dialog.lineup-editors fieldset.lineup-court { padding:12px;gap:10px;background:#08162b;border:1px solid #426183;border-radius:18px; }
+.lineup-editors .lineup-court legend { padding:0 8px;color:var(--premium-ice); }
+.lineup-editors .lineup-court [data-remove-lineup-court] { background:transparent;border-color:transparent;color:#b7d8ff; }
+.team-invite-dialog.lineup-editors select { border:1px solid #51759c;border-radius:14px; }
+.lineup-editors [role=status]:focus { outline:none; }

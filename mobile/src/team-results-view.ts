@@ -14,7 +14,9 @@ import {localCalendarDate} from './calendar-data'
 import {html} from './match-details'
 import {plannedLineupHtml} from './team-match-lineup'
 import {loadSavedTeamScores,teamScoreDiffers,type CalendarScorecardSeed,type TeamScore} from './personal-match-data'
-import type {CourtDraft,ScoreDraft,TeamScoreDraftSession} from './team-score-drafts'
+import type {CourtDraft,ScoreDraft,TeamScoreDraftSession,CourtNames} from './team-score-drafts'
+import {matchRecap,openCaptainShare} from './captain-match-share'
+import {openCourtNames} from './captain-court-names'
 import {teamNextMatchHtml} from './team-next-match-view'
 import {TeamNextMatchError,type NativeTeamRoom} from './team-room-data'
 import websiteUi from '../generated/website-ui.json'
@@ -122,11 +124,13 @@ function courtScoreFields(index:number,score:string,bySet:boolean){
  </div>`
 }
 
-function courtFields(courts:CourtDraft[],roster:TeamResultPlayer[],showPlayers:boolean,assigningPlayers:boolean,bySet:boolean){
+function courtFields(courts:CourtDraft[],roster:TeamResultPlayer[],showPlayers:boolean,assigningPlayers:boolean,bySet:boolean,notes:CourtNames[]){
  const nameCounts=new Map<string,number>()
  const names=new Map(roster.map(({id,name})=>[id,name]))
  for(const player of roster){const key=player.name.toLowerCase();nameCounts.set(key,(nameCounts.get(key)??0)+1)}
  return courts.map(({score,outcome,players},index)=>`<div>
+  ${notes[index]?.team||notes[index]?.opponent?`<p class="captain-note"><small>Private · Court ${index+1}</small>
+    ${html(notes[index].team||'Our side')} vs ${html(notes[index].opponent||'Opponents')}</p>`:''}
   ${assigningPlayers?`<p class="team-result-locked-score"><strong>Court ${index+1}</strong> · ${outcome==='played'?html(score):teamCourtDefaults[outcome]}</p>`:`
   <label>Court ${index+1} result<select data-court-outcome="${index}">${Object.entries(courtOutcomeLabels).map(([value,label])=>
    `<option value="${value}" ${outcome===value?'selected':''}>${label}</option>`).join('')}</select></label>
@@ -186,7 +190,7 @@ function personalCourtHtml(entry:TeamResultEntry,court:NonNullable<ReturnType<ty
  </div>`
 }
 
-function teamResultsListHtml(owner:string,data:TeamResults,filter:ResultFilter,busy:boolean,canOpenPersonal:boolean,getDraft:(entry:TeamResultEntry)=>ScoreDraft|undefined,canAskCaptain:boolean){
+function teamResultsListHtml(owner:string,data:TeamResults,filter:ResultFilter,busy:boolean,canOpenPersonal:boolean,getDraft:(entry:TeamResultEntry)=>ScoreDraft|undefined,canAskCaptain:boolean,hasNotes:(entry:TeamResultEntry)=>boolean){
  const rows=data.entries.map((entry,index)=>({entry,index,court:myPlayedCourt(entry.score),draft:data.canEdit?getDraft(entry):undefined}))
  const mine=filter==='mine'
  const visible=mine?rows.filter(row=>row.court):rows
@@ -213,6 +217,8 @@ function teamResultsListHtml(owner:string,data:TeamResults,filter:ResultFilter,b
     ${unassigned&&!draft?`<button type="button" class="secondary" data-result-edit="${index}" data-result-assign>Add players<span class="sr-only"> vs ${html(match.opponent)}</span></button>`:''}
     ${data.canEdit?`<button type="button" ${score&&!draft?'class="secondary" ':''}data-result-edit="${index}">${draft?(draft.assigningPlayers?'Resume player assignments':'Resume score draft'):score?'Correct score':'Enter score'}<span class="sr-only"> vs ${html(match.opponent)}</span></button>`:''}
     ${data.canEdit&&score?`<button type="button" class="secondary" data-result-draft="${index}">Draft result in chat<span class="sr-only"> vs ${html(match.opponent)}</span></button>`:''}
+    ${data.canEdit&&score?`<button type="button" class="secondary" data-result-share="${index}">Share recap<span class="sr-only"> vs ${html(match.opponent)}</span></button>`:''}
+    ${data.canEdit&&hasNotes(entry)?`<button type="button" class="secondary" data-result-names="${index}">Courtside names<span class="sr-only"> vs ${html(match.opponent)}</span></button>`:''}
    </div>`:''}</li>`
  }
  return `${canFilter?`<div class="team-result-filters" role="group" aria-label="Results view">
@@ -296,12 +302,14 @@ export function openTeamResults(client:SupabaseClient,owner:string,room:NativeTe
  let savedScores:ReadonlyMap<string,TeamScore|null>|undefined
  const active=()=>!disposed&&current()
  const draftKey=(entry:TeamResultEntry)=>teamResultScorecardKey(room.id,entry.fixtureId)
+ const hasNotes=(entry:TeamResultEntry)=>drafts.names(draftKey(entry)).length>0
  const currentDraft=(entry:TeamResultEntry)=>{
   const draft=drafts.get(draftKey(entry))
   return draft?.expected===(entry.score?.revision??null)?draft:undefined
  }
- const dispose=()=>{if(!disposed){remember();void drafts.flush();disposed=true;dialog.remove()}}
- const close=()=>{if(!disposed&&!busy){dispose();onClose()}}
+ let captainSheet:ReturnType<typeof openCaptainShare>|undefined
+ const dispose=()=>{if(!disposed){captainSheet?.dispose();remember();void drafts.flush();disposed=true;dialog.remove()}}
+ const close=()=>{if(captainSheet){captainSheet.close();return}if(!disposed&&!busy){dispose();onClose()}}
  const focus=(target='h2',scroll=false)=>{
   const field=dialog.querySelector<HTMLElement>(target)
   field?.focus({preventScroll:true})
@@ -584,19 +592,27 @@ export function openTeamResults(client:SupabaseClient,owner:string,room:NativeTe
   }catch{notice='Couldn’t open this reply. Try again or reply from the conversation.'}
   finally{if(active()){busy=false;render();focus('[role="status"]',true)}}
  }
- const draftResult=async(entry:TeamResultEntry,updated=false)=>{
+ const draftResult=async(entry:TeamResultEntry,updated=false,share=false)=>{
   if(!active()||busy||pending||!data?.canEdit||!entry.score)return
   const draftNotice='Finish your current chat draft before drafting a result.'
-  if(!canDraft()){notice=draftNotice;render();focus('[role="status"]');return}
+  if(!share&&!canDraft()){notice=draftNotice;render();focus('[role="status"]');return}
   busy=true;notice='Checking the latest score…';render()
   try{
    const latest=await loadResults()
    if(!active())return
    data=latest
-   if(!latest.canEdit){notice='Captain access is required to draft a team result.';return}
+   if(!latest.canEdit){notice=share?'Captain access is required to share a recap.':'Captain access is required to draft a team result.';return}
    const result=latest.entries.find(item=>item.fixtureId===entry.fixtureId)
    if(!result?.score||result.score.revision!==entry.score.revision){
-    notice='The score changed. Review the latest result before drafting.'
+    notice=share?'The score changed. Review the latest result before sharing.':'The score changed. Review the latest result before drafting.'
+    return
+   }
+   if(share){
+    notice=''
+    captainSheet=openCaptainShare(client,owner,active,'result',matchRecap(room.teamName,result),()=>{
+     captainSheet=undefined
+     focus(postedResult?'[data-posted-result-share]':`[data-result-share="${latest.entries.indexOf(result)}"]`)
+    })
     return
    }
    if(!canDraft()){notice=draftNotice;return}
@@ -607,7 +623,7 @@ export function openTeamResults(client:SupabaseClient,owner:string,room:NativeTe
    onClose(message)
   }catch(cause){
    notice=cause instanceof TeamNextMatchError?cause.message:'Couldn’t check the latest score. Reload the results.'
-  }finally{if(active()){busy=false;render();focus('[role="status"]')}}
+  }finally{if(active()){busy=false;render();if(!captainSheet)focus('[role="status"]')}}
  }
  const logMyCourt=async(entry:TeamResultEntry)=>{
   if(!active()||busy||!openPersonal||!myCourtScorecard(room.id,entry))return
@@ -682,19 +698,21 @@ export function openTeamResults(client:SupabaseClient,owner:string,room:NativeTe
      <button type="button" class="secondary" data-posted-result-review ${busy?'disabled':''}>Review score</button>
      ${unassigned?`<button type="button" class="secondary" data-posted-result-players ${busy?'disabled':''}>Confirm who played</button>`:''}
      <button type="button" class="secondary" data-posted-result-draft ${busy?'disabled':''}>${postedResult?.updated?'Draft updated result in chat':'Draft result in chat'}</button>
+     <button type="button" class="secondary" data-posted-result-share ${busy?'disabled':''}>Share recap</button>
      ${chatFixture===wrapUp.fixtureId&&readQuestionReply?`<button type="button" class="secondary" data-question-reply ${busy?'disabled':''}>Reply in chat</button>`:''}
      ${postedResult?.scheduleNext?`<button type="button" class="secondary" data-schedule-next-match ${busy?'disabled':''}>Schedule next match</button>`:''}
     </div>${chatFixture===wrapUp.fixtureId?questionMessage:''}</section>`:''}
    ${!pending&&edit?`<div class="team-invite-preview">${teamNextMatchHtml(edit.match)}
     ${edit.plannedLineup?plannedLineupHtml(edit.plannedLineup,plannedLineupExpanded):''}</div>
     <form data-result-form>
+     <button type="button" class="secondary" data-edit-names ${busy||loadingPlayers?'disabled':''}>Courtside names</button>
      ${courts?`${assigningPlayers?'':`<div class="team-result-filters" role="group" aria-label="Score entry">
       <button type="button" class="secondary" data-score-entry="text" aria-pressed="${!scoreBySet}">Type score</button>
       <button type="button" class="secondary" data-score-entry="sets" aria-pressed="${scoreBySet}">By set</button>
      </div><p>${scoreBySet?'Use Set 3 for a deciding set or match tiebreak.':'Enter your team’s score first in each set. Use completed best-of-three scores like 6-4, 4-6, 10-8.'}</p>`}
       ${hasPlayedCourt?`<p>Assign players so they can find their scores under Your courts.${showPlayers?' Leave player 2 empty for singles.':''}</p>
        ${showPlayers?'':`<button type="button" class="secondary" data-result-players ${loadingPlayers?'disabled':''}>${confirmedPlayers||edit.score?.courtPlayers?'Edit who played':'Confirm who played'}</button>`}`:''}
-      <div class="team-result-court-fields">${courtFields(courts,availablePlayers(),showPlayers,assigningPlayers,scoreBySet)}</div>
+      <div class="team-result-court-fields">${courtFields(courts,availablePlayers(),showPlayers,assigningPlayers,scoreBySet,drafts.names(draftKey(edit)))}</div>
       <p data-court-tally aria-live="polite">${courtTallyText(courts)}</p>
       <p id="result-player-coverage" aria-live="polite"></p>
       ${assigningPlayers?'':`${courts.length<maxTeamResultCourts?'<button type="button" class="secondary" data-add-result-court>Add another court</button>':''}
@@ -705,7 +723,7 @@ export function openTeamResults(client:SupabaseClient,owner:string,room:NativeTe
      ${edit.score?.courtScores?.length?'<p>Posting totals clears the saved court scores.</p>':''}
      <button type="button" class="secondary" data-result-court-mode>Add court scores</button>`}
      <button type="submit" ${loadingPlayers||assigningPlayers&&!showPlayers?'disabled':''}>${assigningPlayers?'Save player assignments':'Post team score'}</button><button type="button" class="secondary" data-result-cancel>Discard changes</button>
-    </form>`:!pending&&data?teamResultsListHtml(owner,data,filter,busy,Boolean(openPersonal),currentDraft,Boolean(canDraftQuestion)):''}
+    </form>`:!pending&&data?teamResultsListHtml(owner,data,filter,busy,Boolean(openPersonal),currentDraft,Boolean(canDraftQuestion),hasNotes):''}
    ${wrapUp||chatStatus?'':status}
    ${!busy&&pending?`<button type="button" data-result-retry>${assigningPlayers?'Retry player assignments':'Retry same score'}</button>`:''}
    ${!busy&&!edit?'<button type="button" class="secondary" data-result-load>Reload results</button>':''}
@@ -749,6 +767,25 @@ export function openTeamResults(client:SupabaseClient,owner:string,room:NativeTe
   dialog.querySelector('[data-posted-result-review]')?.addEventListener('click',()=>{void reviewPostedResult()})
   dialog.querySelector('[data-posted-result-players]')?.addEventListener('click',()=>{void reviewPostedResult(true)})
   dialog.querySelector('[data-posted-result-draft]')?.addEventListener('click',()=>{if(wrapUp)void draftResult(wrapUp,Boolean(postedResult?.updated))})
+  dialog.querySelector('[data-posted-result-share]')?.addEventListener('click',()=>{if(wrapUp)void draftResult(wrapUp,false,true)})
+  dialog.querySelectorAll<HTMLButtonElement>('[data-result-share]').forEach(button=>{button.onclick=()=>{
+   const entry=data?.entries[Number(button.dataset.resultShare)]
+   if(entry)void draftResult(entry,false,true)
+  }})
+  dialog.querySelectorAll<HTMLButtonElement>('[data-edit-names],[data-result-names]').forEach(button=>{button.onclick=()=>{
+   const row=button.dataset.resultNames
+   const entry=row===undefined?edit:data?.entries[Number(row)]
+   if(!active()||busy||captainSheet||!entry||!data?.canEdit||drafts.owner!==owner)return
+   const count=(entry===edit?courts?.length:entry.score?.courtScores?.length)||entry.plannedLineup?.courts.length||1
+   captainSheet=openCourtNames(drafts,draftKey(entry),entry.match.opponent+' · '+formatCalendarDay(entry.match.date),
+    count,active,()=>{
+     captainSheet=undefined
+     if(active()){
+      render()
+      focus(row===undefined?'[data-edit-names]':hasNotes(entry)?`[data-result-names="${row}"]`:`[data-result-edit="${row}"]`)
+     }
+    })
+  }})
   dialog.querySelector('[data-result-load]')?.addEventListener('click',()=>{void load()})
   dialog.querySelector('[data-result-retry]')?.addEventListener('click',()=>{if(pending)void save(pending)})
   dialog.querySelectorAll<HTMLButtonElement>('[data-result-filter]').forEach(button=>{button.onclick=()=>{
@@ -791,7 +828,8 @@ export function openTeamResults(client:SupabaseClient,owner:string,room:NativeTe
    if(!form||!edit)return
    const fields=new FormData(form)
    won=String(fields.get('won')??'');lost=String(fields.get('lost')??'')
-   courts=edit.score?.courtScores?.length?recordedCourts(edit)!:edit.plannedLineup?.courts.map(({players})=>courtDraft('',[],players))??[courtDraft()]
+   courts=edit.score?.courtScores?.length?recordedCourts(edit)!:edit.plannedLineup?.courts.map(({players})=>courtDraft('',[],players))??
+    Array.from({length:Math.max(1,drafts.names(draftKey(edit)).length)},()=>courtDraft())
    changed()
    notice='';render();focusCourt(0)
   })

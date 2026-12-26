@@ -21,6 +21,32 @@ function memoryStorage() {
 }
 
 describe('private team score drafts', () => {
+  it('keeps editable local names per fixture after posting, without changing the score or crossing accounts', async () => {
+    const storage = memoryStorage()
+    const first = createTeamScoreDraftSession(owner, storage)
+    await first.load()
+    const names = [{team:'Jen',opponent:'Cam & Taylor'}]
+    first.setNames(scoreKey, names)
+    first.set(scoreKey, draft)
+    expect(first.get(scoreKey)).toEqual(draft)
+    first.delete(scoreKey)
+    await first.flush()
+    const resumed = createTeamScoreDraftSession(owner, storage)
+    await resumed.load()
+    expect(resumed.names(scoreKey)).toEqual(names)
+    expect(resumed.names(teamResultScorecardKey(owner, fixture))).toEqual([])
+    const other = createTeamScoreDraftSession(fixture, storage)
+    await other.load()
+    expect(other.names(scoreKey)).toEqual([])
+    const updated = resumed.names(scoreKey)
+    updated[0].team = 'Jen Jones'
+    expect(resumed.names(scoreKey)).toEqual(names)
+    resumed.setNames(scoreKey, updated)
+    expect(resumed.names(scoreKey)).toEqual(updated)
+    await resumed.clear()
+    expect(resumed.names(scoreKey)).toEqual([])
+    expect(storage.data.size).toBe(0)
+  })
   it('restores partial courts and an exact retry payload for the same account', async () => {
     const storage = memoryStorage()
     const original = createTeamScoreDraftSession(owner, storage)

@@ -42,6 +42,10 @@ async function checkPanelWidths(page:Page,name:string){
  })
  expect.soft(issues,name+' nested controls').toEqual([])
 }
+export async function checkNativePanel(page:Page,info:TestInfo,name:string){
+ await checkPanelWidths(page,name)
+ await accessibility(page,info,name)
+}
 export function registerNativeVisualReview(setFirstPartyProfile:(page:Page)=>Promise<void>,origin:string){
  const prepare=async(page:Page)=>{
   await setFirstPartyProfile(page)

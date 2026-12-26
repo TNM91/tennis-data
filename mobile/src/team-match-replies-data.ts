@@ -1,18 +1,22 @@
 import {CapacitorHttp} from '@capacitor/core'
 import type {SupabaseClient} from '@supabase/supabase-js'
-import {readTeamMatchReplies,type TeamMatchReplies,type TeamMatchReplyChange} from '../../lib/team-match-replies-contract'
+import {readLineupRoster,readTeamMatchReplies,type TeamMatchReplies,type TeamMatchReplyChange} from '../../lib/team-match-replies-contract'
 import {readSavedTeamLineup,readTeamLineupReply,type TeamLineupChange,type TeamLineupReplyChange} from '../../lib/team-match-lineup-contract'
 import {sameTacticalBoardReference} from '../../lib/tactical/board-reference'
 import {firstPartyTeamRooms,matchesTeamReleaseScope} from './first-party-team-transport'
+import {firstPartyBuild} from './build-scope'
+import {lineupAccessHeader,readLineupAccess,type LineupAccessChange,type LineupAccess} from '../../lib/match-lineup-access'
+import type {TeamLineupPlayer} from '../../lib/team-match-replies-contract'
+import type {SavedTeamLineup} from '../../lib/team-match-lineup-contract'
 import {TeamNextMatchError,type TeamMatchRoom} from './team-room-data'
 import {readCourtCheckInSnapshot,type CourtCheckInChange,type CourtCheckInTarget} from '../../lib/native-team-court-check-in'
 
 async function matchRequest(client:SupabaseClient,owner:string,current:()=>boolean,room:TeamMatchRoom,revision:string,
- unavailable:()=>TeamNextMatchError,conflict:string,body?:Record<string,unknown>){
+ unavailable:()=>TeamNextMatchError,conflict:string,body?:Record<string,unknown>,withAccess=false){
  const {data,error}=await client.auth.getSession()
  if(!room.manualFixture||error||data.session?.user.id!==owner||!current())throw new TeamNextMatchError('Your team access could not be confirmed.')
  const {teamName,leagueName,flight}=room
- const headers={Authorization:'Bearer '+data.session.access_token}
+ const headers={Authorization:'Bearer '+data.session.access_token,...(firstPartyBuild&&withAccess?{[lineupAccessHeader]:'1'}:{})}
  const options={responseType:'json' as const,disableRedirects:true,connectTimeout:12000,readTimeout:15000}
  const query=new URLSearchParams({op:'match-replies',team:teamName,league:leagueName,flight,revision,arrivals:'1'})
  let response
@@ -29,6 +33,29 @@ async function matchRequest(client:SupabaseClient,owner:string,current:()=>boole
  if(response.status!==200||reply?.ok!==true||reply.roomId!==room.id||reply.revision!==revision||
     !matchesTeamReleaseScope(reply,owner))throw unavailable()
  return reply
+}
+
+export type MatchDesk={grant:LineupAccess;roster:TeamLineupPlayer[];draft?:SavedTeamLineup}
+export async function matchDeskRequest(client:SupabaseClient,owner:string,current:()=>boolean,
+ room:TeamMatchRoom,revision:string,change?:LineupAccessChange):Promise<{replies:TeamMatchReplies;desk?:MatchDesk}>{
+ const failure=()=>new TeamNextMatchError(change?'Reopen the lineup to check if your change saved.':'Availability couldn’t load. Reload the match.',!!change)
+ if(change)await matchRequest(client,owner,current,room,revision,failure,
+  'This draft, match or access changed. Check the latest lineup.',{action:'lineup_access',revision,change})
+ const result=await matchRequest(client,owner,current,room,revision,failure,'The match changed. Reload the match.',undefined,true)
+ try{
+  const replies=readTeamMatchReplies(result.replies,owner)
+  if(!result.collaboration)return {replies}
+  const grant=readLineupAccess(result.collaboration.grant)
+  if(grant.mode!=='editor'){
+   if(!replies.lineupRoster)throw Error()
+   return {replies,desk:{grant,roster:replies.lineupRoster,draft:replies.savedLineup}}
+  }
+  if(grant.editor!==owner||replies.lineupRoster)throw Error()
+  const roster=readLineupRoster(result.collaboration.roster)
+  const draft=readSavedTeamLineup(result.collaboration.draft)??undefined
+  if(draft?.tactics)throw Error()
+  return {replies,desk:{grant,roster,draft}}
+ }catch{throw failure()}
 }
 
 export async function teamMatchRepliesRequest(client:SupabaseClient,owner:string,current:()=>boolean,

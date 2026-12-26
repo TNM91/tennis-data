@@ -76,6 +76,7 @@ export function playerChatsForAccount(client: SupabaseClient,owner: string,activ
 export function openPlayerChats(
   client: SupabaseClient,owner: string,current: () => boolean,onClose: () => void,
   initial: { token?: string; room?: string; hit?: string; exhibition?:string; practice?:string; rematch?: string; browser?: boolean; className?: string; compose?: boolean;
+    captainDraft?: { target: string; text: string }
     preferences?: ReturnType<typeof chatInboxOrder>; closeToSource?: boolean; partnerId?:string;connection?:ConnectionIntent } = {},
 ) {
   const dialog = document.createElement('dialog')
@@ -84,7 +85,8 @@ export function openPlayerChats(
   dialog.setAttribute('aria-labelledby','player-chats-title')
   let disposed = false,busy = false,notice = '',draft = '',groupName = ''
   let previewing = false,previewRevision = 0
-  let page: 'inbox'|'room'|'invite'|'people'|ComposerPage = initial.token ? 'invite' : initial.room || initial.rematch || initial.connection ? 'room' : initial.compose ? 'new' : 'inbox'
+  let captainDraft = initial.captainDraft
+  let page: 'inbox'|'room'|'invite'|'people'|ComposerPage = initial.token ? 'invite' : initial.room || initial.rematch || initial.connection || captainDraft ? 'room' : initial.compose ? 'new' : 'inbox'
   let inviteReturn: ComposerPage | null = null
   let contactQuery = ''
   let hubQuery = ''
@@ -472,8 +474,14 @@ export function openPlayerChats(
   async function visitPlayer(visit:DirectVisit){
     const {roomId,target,plan,invite}=visit
     retryVisit=visit
-    await loadRoom(roomId,invite?target:undefined)
+    const handoff = captainDraft?.target === target ? captainDraft : undefined
+    await loadRoom(roomId,invite || handoff ? target : undefined)
     if(!active()||!room)return
+    if(handoff && !draft){
+      draft=handoff.text
+      focusConnectionMessage=true
+    }
+    captainDraft=undefined
     accepted=null
     if(plan){
       if(room.group||room.hit===undefined){
@@ -1672,6 +1680,7 @@ export function openPlayerChats(
   openConversations.set(dialog,{owner,refreshHit})
   if (initial.token) void preview(initial.token)
   else if (initial.rematch) void openRematch(initial.rematch)
+  else if (captainDraft) void act({action:'direct',target:captainDraft.target})
   else if (initial.connection) void act({action:'direct',target:initial.connection.id},initial.connection.plan)
   else if (initial.room) void run(async ()=>{
     if (!initial.hit) inbox=await readInbox()

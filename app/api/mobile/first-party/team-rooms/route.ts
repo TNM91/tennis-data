@@ -16,6 +16,7 @@ import { supabaseKey } from '@/lib/supabase-public-config'
 import { fixtureId, readTeamNextMatchChange } from '@/lib/team-fixtures-contract'
 import { readSavedTeamLineup, readTeamLineupChange, readTeamLineupReplyChange } from '@/lib/team-match-lineup-contract'
 import { readTeamMatchReplyChange } from '@/lib/team-match-replies-contract'
+import { lineupAccessHeader, readLineupAccess, readLineupAccessChange } from '@/lib/match-lineup-access'
 import { matchReminderQuery } from '@/lib/native-team-match-reminder-contract'
 import { readTeamResultChange } from '@/lib/team-results-contract'
 import { loadSharedTacticsBoard } from '@/lib/shared-tactics'
@@ -156,14 +157,31 @@ export async function GET(request: Request) {
       }
       const schedule = await loadManualTeamNextMatch(service, selected, true)
       if (!schedule.nextMatch || !schedule.revision || schedule.revision !== arrivalRevision) return denied(409)
-      const [replies, confirmations, checkIn] = await Promise.all([
+      const [replies, confirmations, checkIn, permission] = await Promise.all([
         loadTeamMatchReplies(service, selected, owner, schedule.revision, captain),
         loadTeamLineupReplies(service, selected, owner, schedule.revision, schedule.publishedLineup, captain),
         params.has('arrivals') && schedule.publishedLineup ? teamCourtCheckIn(service, owner, selected, captain,
           { revision: schedule.revision, lineupVersion: schedule.publishedLineup.version }) : null,
+        request.headers.get(lineupAccessHeader)==='1' ? service.rpc('native_match_lineup_access',{
+          p_owner:owner,p_room:selected.roomId,p_team:selected.teamName,p_league:selected.leagueName,p_flight:selected.flight,
+          p_revision:schedule.revision,p_change:{kind:'read'},
+        }).retry(false) : null,
       ])
       if (checkIn && !checkIn.ok) return denied(checkIn.status)
-      return json({ ok: true, owner, roomId: selected.roomId, revision: schedule.revision,
+      // An editor gets only names, availability and positions, never a captain's
+      // private tactics, confirmations, contact list or match-management flag.
+      const grant = !permission?.error && permission?.data?.status===200 && permission.data.access
+        ? readLineupAccess(permission.data.access) : null
+      let collaboration
+      if (grant && grant.mode!=='editor' && captain) collaboration={grant}
+      if (grant?.mode==='editor' && grant.editor===owner && !selected.isCaptain &&
+          (await loadPlayerAccess(accountClient(supabaseKey,account.token),owner)).canUseCaptainWorkflow) {
+        const {lineupRoster}=await loadTeamMatchReplies(service,selected,owner,schedule.revision,true)
+        const plan=schedule.lineup
+        collaboration={grant,roster:lineupRoster,
+          ...(plan?{draft:{version:plan.version,courts:plan.courts,names:plan.names}}:{})}
+      }
+      return json({ ok: true, owner, roomId: selected.roomId, revision: schedule.revision, ...(collaboration?{collaboration}:{}),
         replies: { ...replies, ...confirmations, ...(checkIn?.snapshot ? { arrivals: checkIn.snapshot.arrivals } : {}),
           ...(captain && schedule.lineup ? { savedLineup: schedule.lineup } : {}),
           ...(captain && schedule.revisedCourts ? { revisedCourts: schedule.revisedCourts } : {}),
@@ -384,6 +402,25 @@ export async function POST(request: Request) {
       const captain = selected.isCaptain && (await loadPlayerAccess(accountClient(supabaseKey, account.token), owner)).canUseCaptainWorkflow
       const result = await teamCourtCheckIn(service, owner, selected, captain, change, change)
       return result.ok ? json({ ...result, owner, roomId: selected.roomId }) : denied(result.status)
+    }
+    if (body.action === 'lineup_access') {
+      if (selected.scheduleLeagueId || body.roomId!==selected.roomId || body.chatRoomId!==undefined) return denied(403)
+      if (Object.keys(body).length!==7 || !fixtureId(body.revision)) return denied(400)
+      const change=readLineupAccessChange(body.change,body.revision)
+      if (!change) return denied(400)
+      if ((change.kind==='set')!==selected.isCaptain) return denied(403)
+      const access=await checkTeamChatAccess(service,owner,selected.roomId,false)
+      if (!access.ok) return denied(access.status)
+      if (!(await loadPlayerAccess(accountClient(supabaseKey,account.token),owner)).canUseCaptainWorkflow) return denied(403)
+      const match=await loadManualTeamNextMatch(service,selected)
+      if (!match.nextMatch || match.revision!==body.revision) return denied(409)
+      const {data,error}=await service.rpc('native_match_lineup_access',{
+        p_owner:owner,p_room:selected.roomId,p_team:selected.teamName,p_league:selected.leagueName,p_flight:selected.flight,
+        p_revision:body.revision,p_change:change,
+      }).retry(false)
+      if(error||![200,400,403,409].includes(data?.status))return denied(503)
+      if(data.status!==200)return denied(data.status)
+      return json({ok:true,owner,roomId:selected.roomId,revision:body.revision})
     }
     if (body.action === 'save_match_lineup') {
       if (selected.scheduleLeagueId || selected.roomId !== body.roomId || !selected.isCaptain) return denied(403)

@@ -9,8 +9,11 @@ import type {lineupPreview} from './season-lineup'
 import type {SeasonHandoff} from './season-handoff'
 import {nextMatchTime} from './team-match-time'
 import {rosterGroups,prepareDate} from './season-prep'
+import {matchLineupMessage} from './team-match-lineup'
+import {formatCalendarDay} from '../../lib/calendar-date'
 
 export type SeasonTools={
+ sharePreview?:{team:string;open:(text:string,done:()=>void)=>void}
  start?:'schedule'|'answers'
  openImport?:(done:(published:boolean,reviewDate?:string,start?:'schedule'|'answers')=>void)=>void
  request:(change:HubChange)=>Promise<{desk?:SeasonDesk;saved?:number;stamp?:string|null;url?:string}>
@@ -91,14 +94,16 @@ function roster(desk:SeasonDesk,group:Group,filter:string,selected:string,invite
  ${groups.available.length?`<details><summary>Already on the team (${groups.available.length})</summary><span>These members have no roster connection yet.</span><p>${names(groups.available)}</p></details>`:''}`
 }
 
-function lineup(desk:SeasonDesk,selected:string,target:number,singles:number,rotate:boolean,preview?:ReturnType<typeof lineupPreview>){
+function lineup(desk:SeasonDesk,selected:string,target:number,singles:number,rotate:boolean,preview?:ReturnType<typeof lineupPreview>,canShare=false){
  const row=selected?desk.rows.find(r=>r.id===selected):desk.rows[0]
  if(!preview)return '<span>Refresh to check the latest replies.</span>'
  if(!row)return '<span>Match unavailable. Return to Captain center to choose another date.</span>'
+ const plan=preview(row.id,target,singles,rotate)
  return `<strong>Lineup preview</strong>
  <label>Match date<select data-date>${desk.rows.map(r=>option(r.id,date(r)+' '+r.match.date.slice(0,4),r===row)).join('')}</select></label>
  <label>Players per match<select data-size>${option('0','Choose',!target)}${Array.from({length:maxTeamLineupCourts*2},(_,i)=>option(String(i+1),String(i+1),target===i+1)).join('')}</select></label>
- ${preview(row.id,target,singles,rotate).html}
+ ${plan.html}
+ ${canShare&&plan.pairings?btn('share-preview','Share with co-captain'):''}
  ${btn('match','Open match & reminders',`data-id="${row.id}"`)}`
 }
 
@@ -145,7 +150,7 @@ export function mountSeasonCenter(list:HTMLElement,captain:boolean,tools:SeasonT
    <div class="hub-grid">${rows.length?btn('answers','My replies'+(rows.some(r=>!r.choice)?' ('+rows.filter(r=>!r.choice).length+')':'')):''}${btn('feed','Sync calendar')}</div>`
   const content=view==='home'?home:view==='feed'?calendar(stamp,url):view==='answers'?availability(rows,draft):
    !desk?'':view==='dashboard'?dashboard(desk,target,upload):view==='roster'?roster(desk,group,filter,selected,tools.invites.canInvite,upload):
-    lineup(desk,matchId,previewSize,singles,rotate,preview)
+    lineup(desk,matchId,previewSize,singles,rotate,preview,!!tools.sharePreview)
   host.innerHTML=`${view==='home'?'':`<div class="hub-grid">${btn('back',view==='roster'||view==='lineup'?'‹ Captain center':'‹ Team season')}${view==='dashboard'||view==='roster'||view==='lineup'?btn('refresh','Refresh'):''}</div>`}
    <span role="status" aria-live="polite">${html(message)}</span>${content}`
  }
@@ -211,6 +216,31 @@ export function mountSeasonCenter(list:HTMLElement,captain:boolean,tools:SeasonT
   const b=event.target instanceof Element?event.target.closest<HTMLButtonElement>('[data-hub]'):null
   if(!b||busy||b.disabled)return
   const action=b.dataset.hub,id=b.dataset.id
+  if(action==='share-preview'&&captain&&view==='lineup'&&preview&&tools.sharePreview&&desk){
+   const share=tools.sharePreview
+   const row=desk.rows.find(r=>r.id===matchId)
+   const picks=preview(matchId,previewSize,singles,rotate).pairings
+   if(!row||!picks)return
+   const names=(snapshot:SeasonDesk)=>picks.flatMap(c=>c.players.map(id=>snapshot.members.find(m=>m.id===id)?.name))
+   const reviewed=names(desk)
+   void run(async current=>{
+    const fresh=await tools.invites.lineupDetails(row)
+    if(!current())return
+    const latest=fresh.preview(matchId,previewSize,singles,rotate).pairings
+    if(JSON.stringify(latest)!==JSON.stringify(picks)||names(fresh.desk).some((name,index)=>name!==reviewed[index])){
+     desk=fresh.desk;preview=fresh.preview
+     paint('Availability changed. Review the new lineup before sharing.');focus('[data-date]');return
+    }
+    const label=share.team+' vs '+row.match.opponent+' on '+formatCalendarDay(row.match.date)+' '+nextMatchTime(row.match)
+    const replies=new Map(fresh.desk.replies.filter(r=>r.matchId===matchId).map(r=>[r.memberId,r.choice]))
+    const players=fresh.desk.members.filter(member=>replies.get(member.id)==='in').map(member=>({...member,choice:'in' as const}))
+    try{
+     const message=matchLineupMessage(picks,players,label.trim(),true)
+     say('');share.open(message,()=>focus('[data-hub=share-preview]'))
+    }catch{say('Check the lineup size and players before sharing.')}
+   })
+   return
+  }
   if(action==='carry-lineup'&&captain&&view==='lineup'&&preview){
    const plan=preview(matchId,previewSize,singles,rotate).draft
    if(!plan)return

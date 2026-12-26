@@ -4,6 +4,20 @@ import { isTeamCourtDefault, isTeamResultScorecardKey, maxTeamResultCourts, read
   type TeamCourtDefault, type TeamResultChange, type TeamResultPlayer } from '../../lib/team-results-contract'
 
 export type CourtDraft = { score: string; outcome: 'played' | TeamCourtDefault; players: string[]; plannedPlayers?: string[] }
+export type CourtNames = { team: string; opponent: string }
+export const courtNameLimit = 160
+
+// Personal notes follow a fixture and court number. Never add them to a score change or a roster.
+function readNames(value: unknown): CourtNames[] | undefined {
+  if (!Array.isArray(value) || value.length > maxTeamResultCourts) return
+  const names: CourtNames[] = []
+  for (const row of value) {
+    if (!row || [row.team, row.opponent].some(s => typeof s !== 'string' || s.length > courtNameLimit)) return
+    names.push({ team: row.team, opponent: row.opponent })
+  }
+  while (names.length && !names.at(-1)!.team.trim() && !names.at(-1)!.opponent.trim()) names.pop()
+  return names
+}
 export type ScoreDraft = {
   expected: string | null; lineupVersion?: string; won: string; lost: string; courts: CourtDraft[] | null
   assigningPlayers: boolean; confirmedPlayers: boolean; players: TeamResultPlayer[]; pending: TeamResultChange | null
@@ -37,6 +51,7 @@ function readDraft(key: string, value: unknown): ScoreDraft | undefined {
 export function createTeamScoreDraftSession(owner: string, storage = getNativeAuthStorage()) {
   const key = 'team-score-drafts:v1:' + owner
   const drafts = new Map<string, ScoreDraft>()
+  const notes = new Map<string, CourtNames[]>()
   let loaded = !storage, generation = 0, dirty = false
   let reading: Promise<void> | undefined
   let writing = Promise.resolve()
@@ -51,6 +66,11 @@ export function createTeamScoreDraftSession(owner: string, storage = getNativeAu
       let saved
       try { saved = value ? JSON.parse(value) : null } catch { return }
       if (saved?.owner === owner && Array.isArray(saved.drafts)) {
+        if (Array.isArray(saved.notes)) for (const row of saved.notes) {
+          if (!Array.isArray(row) || typeof row[0] !== 'string' || !isTeamResultScorecardKey(row[0])) continue
+          const names = readNames(row[1])
+          if (names?.length) notes.set(row[0], names)
+        }
         for (const row of saved.drafts) {
           if (!Array.isArray(row) || typeof row[0] !== 'string' || !isTeamResultScorecardKey(row[0])) continue
           const draft = readDraft(row[0], row[1])
@@ -65,7 +85,7 @@ export function createTeamScoreDraftSession(owner: string, storage = getNativeAu
     clearTimeout(timer)
     if (!storage || !loaded || !dirty) return writing
     dirty = false
-    const value = drafts.size ? JSON.stringify({ owner, drafts: [...drafts] }) : null
+    const value = drafts.size || notes.size ? JSON.stringify({ owner, drafts: [...drafts], notes: [...notes] }) : null
     const version = generation
     writing = writing.then(async () => {
       if (version !== generation) return
@@ -84,12 +104,22 @@ export function createTeamScoreDraftSession(owner: string, storage = getNativeAu
 
   return {
     owner, load, flush,
+    namesPersisted: () => Boolean(storage && loaded && !dirty),
+    names: (key: string) => structuredClone(notes.get(key) ?? []),
+    setNames(key: string, rows: CourtNames[]) {
+      const names = readNames(rows)
+      if (!isTeamResultScorecardKey(key) || !names) return
+      if (names.length) notes.set(key, names)
+      else notes.delete(key)
+      changed()
+    },
     get: (key: string) => drafts.get(key),
     set(key: string, draft: ScoreDraft) { drafts.set(key, draft); changed() },
     delete(key: string) { if (drafts.delete(key)) changed() },
     clear() {
       generation++
       drafts.clear()
+      notes.clear()
       loaded = true
       dirty = true
       return flush()

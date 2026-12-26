@@ -11,7 +11,7 @@ export function lineupPreview(desk:SeasonDesk,positions:ReadonlyMap<string,Posit
  const labels=lineupNames(desk.members)
  const name=(m:SeasonMember)=>html(labels.get(m.id))
  const starts=(m:SeasonMember)=>history?.starts.get(m.id)??0
- return (id:string,target:number,singles:number,rotate:boolean):{html:string;draft?:SeasonHandoff}=>{
+ return (id:string,target:number,singles:number,rotate:boolean):{html:string;draft?:SeasonHandoff;pairings?:SeasonHandoff['courts']}=>{
   const row=desk.rows.find(r=>r.id===id)
   if(!row)return {html:'<span>Refresh the schedule to check this match.</span>'}
   const day=new Intl.DateTimeFormat('en-US',{weekday:'short',month:'short',day:'numeric',timeZone:'UTC'})
@@ -44,15 +44,16 @@ export function lineupPreview(desk:SeasonDesk,positions:ReadonlyMap<string,Posit
     (positions?.size?'Roster positions and winning pairs first.':'Winning pairs first, then fewer starts.'):''
   ].filter(Boolean).join(' ')
   const eligible=target>0&&available.length>0
-  const draft:SeasonHandoff|undefined=eligible&&schedule&&!schedule.nextMatch&&desk.rows[0]===row?{
-   row,expected:schedule.revision,courts:courts.map(({size,players})=>({
+  const pairings:SeasonHandoff['courts']|undefined=eligible?courts.map(({size,players})=>({
     format:size===1?'singles':'doubles',
     players:Array.from({length:size},(_,i)=>players[i]?.id??'')
-   }))
+   })):undefined
+  const draft:SeasonHandoff|undefined=pairings&&schedule&&!schedule.nextMatch&&desk.rows[0]===row?{
+   row,expected:schedule.revision,courts:pairings
   }:undefined
   const next=!eligible?'':!schedule?'Refresh to check Match Day.':schedule.nextMatch?
    'Finish the current match before starting another.':desk.rows[0]!==row?'Only the earliest match can move to Match Day.':''
-  return {draft,html:`<div class="lineup-plan">
+  return {draft,pairings,html:`<div class="lineup-plan">
    <div class="lineup-summary hub-opponent" tabindex="-1">
     <small>${day.format(new Date(row.match.date+'T12:00:00Z'))}${row.match.side==='home'?' · Home':row.match.side==='away'?' · Away':''}</small>
     <strong>${html(row.match.opponent)}</strong>

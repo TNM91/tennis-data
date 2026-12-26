@@ -339,7 +339,7 @@ export function showTeamRoom(app:HTMLElement,client:SupabaseClient,userId:string
     else app.querySelector<HTMLElement>('.chat-room-options > summary')?.focus({preventScroll:true})
    }else if(trigger.isConnected)trigger.focus({preventScroll:true})
   },()=>current()&&canDraftTeamUpdate(room),{
-   previousMatch,focusSection,reviewDate,seasonPlan,seasonStart,openResults:results?fixtureId=>openResults(room,trigger,fixtureId?{scheduledMatch:fixtureId}:undefined):undefined,
+   previousMatch,focusSection,reviewDate,seasonPlan,seasonStart,scoreDrafts:results?.drafts,openResults:results?fixtureId=>openResults(room,trigger,fixtureId?{scheduledMatch:fixtureId}:undefined):undefined,
   })
  }
  const openResults=(room:NativeTeamRoom,trigger:HTMLButtonElement,entryPoint?:TeamResultsEntryPoint)=>{
@@ -821,6 +821,8 @@ export function showTeamRoom(app:HTMLElement,client:SupabaseClient,userId:string
     else if(teamIcon.isConnected)teamIcon.focus({preventScroll:true})
    })
   }
+  const lineupButton=app.querySelector<HTMLButtonElement>('#chat-lineup')
+  if(lineupButton&&room.canScheduleMatch&&room.manualFixture)lineupButton.onclick=()=>openNextMatch(room,lineupButton,undefined,'lineup')
   app.querySelectorAll<HTMLButtonElement>('#chat-next-match,[data-team-plan="match"]').forEach(button=>{
    button.onclick=()=>openNextMatch(room,button)
   })
