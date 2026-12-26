@@ -81,6 +81,100 @@ beforeEach(() => {
   })
 })
 
+it('restricts paged history to authorized captains and the selected team',async()=>{
+  const history=(extra='')=>room(new Request(root+query+'&op=season-history'+extra))
+  expect((await history('&after=x')).status).toBe(400)
+  expect((await history('&after='+token+'&after='+token)).status).toBe(400)
+  expect((await history()).status).toBe(403)
+  links=[{...member,team_roles:['captain']}]
+  access.mockResolvedValue({canUseCaptainWorkflow:false})
+  expect((await history()).status).toBe(403)
+  expect(from.mock.calls.some(([table])=>table==='native_team_fixture_history')).toBe(false)
+  access.mockResolvedValue({canUseCaptainWorkflow:true})
+  const fallback=from.getMockImplementation()!
+  const match={opponent:'Tigers',facility:'City Park',time:'10:00',timeZone:'America/Chicago',date:'2026-11-01'}
+  const id=(n:number)=>'20000000-0000-4000-8000-'+String(n).padStart(12,'0')
+  const rows=Array.from({length:21},(_,i)=>({fixture_id:id(i),fixture:match,result_revision:token,
+    won:1,lost:0,court_scores:['6-3 6-2'],lineup:{private:true}}))
+  const filter={select:vi.fn().mockReturnThis(),eq:vi.fn().mockReturnThis(),gt:vi.fn().mockReturnThis(),
+    not:vi.fn().mockReturnThis(),order:vi.fn().mockReturnThis(),limit:vi.fn().mockResolvedValue({data:rows,error:null})}
+  from.mockImplementation(table=>table==='native_team_fixture_history'?filter:fallback(table))
+  rpc.mockResolvedValue({data:[{fixture_id:id(0),result_revision:token,court_number:1,profile_id:owner,name:'Casey'}],error:null})
+  const response=await history('&after='+token)
+  expect(response.status).toBe(200)
+  const {results}=await response.json()
+  expect(filter.eq).toHaveBeenCalledWith('room_id',approved.roomId)
+  expect(filter.not).toHaveBeenCalledWith('result_revision','is',null)
+  expect(filter.gt).toHaveBeenCalledWith('fixture_id',token)
+  expect(filter.order).toHaveBeenCalledWith('fixture_id')
+  expect(filter.limit).toHaveBeenCalledWith(21)
+  expect(results.more).toBe(true)
+  expect(results.entries).toHaveLength(20)
+  expect(results.entries[0].score.courtPlayers[0]).toEqual([{id:owner,name:'Casey'}])
+  expect(results.entries[0]).not.toHaveProperty('plannedLineup')
+  expect(rpc).toHaveBeenCalledWith('read_native_team_result_players',{p_room:approved.roomId,p_fixtures:rows.slice(0,20).map(r=>r.fixture_id)})
+})
+
+it('scopes score checks to the authorized captain and excludes private details from Match Day',async()=>{
+  const read=(suffix='')=>room(new Request(root+query+'&op=score-checks'+suffix))
+  const item={kind:'waiting',opponent:'Topspin Club',date:'2026-11-01',name:'Jamie',won:2,lost:1,
+    chatId:fingerprint.inviteId,messageId:fingerprint.creatorId,before:'2026-11-01T22:00:00.000001Z|00000000-0000-0000-0000-000000000000'}
+  expect((await read('&chatRoom='+fingerprint.inviteId)).status).toBe(400)
+  expect((await read()).status).toBe(403)
+  links=[{...member,team_roles:['captain']}]
+  access.mockResolvedValue({canUseCaptainWorkflow:false})
+  expect((await read()).status).toBe(403)
+  expect(rpc.mock.calls.some(([op])=>op==='native_captain_score_check')).toBe(false)
+  access.mockResolvedValue({canUseCaptainWorkflow:true})
+  const mock=(row:object)=>rpc.mockReturnValueOnce({retry:async()=>({data:{code:'ok',items:[row]}})})
+  mock({...item,fixtureId:token,text:'Private note',roster:['Alex']})
+  expect(await (await read()).json()).toEqual({ok:true,releaseScope:'first-party',owner,roomId:approved.roomId,checks:[item]})
+  expect(rpc).toHaveBeenCalledWith('native_captain_score_check',{p_owner:owner,p_action:'dashboard',p_input:{source:approved}})
+  mock({...item,kind:'correction',fixtureId:token,revision:'invalid'})
+  expect((await read()).status).toBe(503)
+})
+
+it('sends a score check only from a posted revision to the captain of a distinct matched team',async()=>{
+  const opponent={...approved,teamName:'Topspin Club',roomId:fingerprint.inviteId}
+  const target=fingerprint.creatorId
+  const revision='12345678-1234-4321-8321-123456789123'
+  const request={...approved,action:'request_score_check',fixtureId:token,revision,target,full:true}
+  const captain={...member,team_roles:['captain']}
+  vi.stubEnv('TIQ_FIRST_PARTY_TEAM_ROOMS',JSON.stringify([approved,opponent]))
+  expect((await write(post(request))).status).toBe(403)
+  links=[captain]
+  expect((await write(post({...request,text:'Forged score'}))).status).toBe(400)
+  expect((await write(post({...request,target:owner}))).status).toBe(400)
+  access.mockResolvedValue({canUseCaptainWorkflow:false})
+  expect((await write(post(request))).status).toBe(403)
+  expect(rpc).not.toHaveBeenCalled()
+  access.mockResolvedValue({canUseCaptainWorkflow:true})
+  const entry={fixtureId:token,match:{date:'2026-11-01',time:'18:00',timeZone:'America/Chicago',facility:'Private club',opponent:'Topspin Club'},
+    score:{revision,won:1,lost:0,courtScores:['6-3, 6-4']}}
+  const readResults={data:{record:{wins:1,losses:0,ties:0},entries:[entry]}}
+  rpc.mockImplementation((op:string)=>{
+    if(op==='read_native_team_results')return readResults
+    if(op==='read_native_team_result_players')return {data:[]}
+    if(op==='native_captain_score_check')return {retry:async()=>({data:{code:'ok',state:'pending',roomId:token,existing:false}})}
+    throw Error(op)
+  })
+  expect((await write(post({...request,revision:token}))).status).toBe(409)
+  expect((await write(post(request))).status).toBe(403)
+  expect(rpc.mock.calls.some(call=>call[0]==='native_captain_score_check')).toBe(false)
+  links.push({...captain,profile_user_id:target,team_name:opponent.teamName,team_roles:['co_captain']})
+  rpc.mockImplementationOnce(()=>{
+    roomId=opponent.roomId
+    return readResults
+  })
+  const result=await write(post(request))
+  expect(result.status).toBe(200)
+  expect(await result.json()).toMatchObject({owner,roomId:approved.roomId,chatId:token,revision,state:'pending'})
+  expect(rpc).toHaveBeenLastCalledWith('native_captain_score_check',{p_owner:owner,p_action:'request',p_input:{
+    source:approved,opponent,fixture:token,revision,target,text:expect.stringContaining('6-3, 6-4'),
+  }})
+  expect(rpc.mock.calls.at(-1)![1].p_input.text).not.toContain('Private club')
+})
+
 it('omits closed or departed teams from the inbox without revoking their roster links', async () => {
   closed=true
   expect(await (await room(new Request(root))).json()).toMatchObject({teams:[]})
@@ -366,6 +460,15 @@ it('restricts one-time alerts to captain publications and builds the assignment 
  expect(rpc).toHaveBeenLastCalledWith('publish_team_lineup_with_alerts',expect.objectContaining({
   p_owner:owner,p_room:approved.roomId,p_href:'/team-room'+query+'&matchReminder='+args.revision,
  }))
+ for(const reviewedReplies of [[],['out'],['maybe',null],'in',null])expect((await write(post({...args,reviewedReplies}))).status).toBe(400)
+ expect((await write(post({...args,publish:false,reviewedReplies:['in']}))).status).toBe(400)
+ expect((await write(post({...args,reviewedReplies:['in']}))).status).toBe(200)
+ expect(rpc).toHaveBeenLastCalledWith('publish_reviewed_team_lineup',expect.objectContaining({p_replies:['in'],p_href:null}))
+ rpc.mockReturnValue({retry:async()=>({data:{status:412}})})
+ expect((await write(post({...args,reviewedReplies:[null],notifyChanges:true}))).status).toBe(412)
+ expect(rpc).toHaveBeenLastCalledWith('publish_reviewed_team_lineup',expect.objectContaining({
+  p_replies:[null],p_href:'/team-room'+query+'&matchReminder='+args.revision
+ }))
 })
 
 it('scopes Match Day to the active first-party team and derives permissions and winners server-side',async()=>{
@@ -442,6 +545,58 @@ it('keeps season connections captain-only and scopes batch replies and calendar 
  access.mockResolvedValue({canUseCaptainWorkflow:true})
  rpc.mockReturnValue({retry:async()=>({data:{contacts:[],members:[],replies:[],rows:[]}})})
  expect(await (await send({kind:'desk'})).json()).toMatchObject({ok:true,desk:{members:[]}})
+})
+
+it('limits shared season drafts to paid team captains and builds the alert link on the server',async()=>{
+ const match={opponent:'Owls',facility:'Club',time:'09:30',date:'2099-04-08',timeZone:'America/Chicago'}
+ const change={kind:'sync-lineup',id:token,match,expected:null,courts:[{format:'doubles',players:[owner,'']}]}
+ const send=(input:unknown)=>write(post({action:'season_hub',...approved,change:input}))
+ expect((await send(change)).status).toBe(403)
+ links=[{...member,team_roles:['co_captain']}]
+ access.mockResolvedValue({canUseCaptainWorkflow:false})
+ expect((await send(change)).status).toBe(403)
+ access.mockResolvedValue({canUseCaptainWorkflow:true})
+ for(const invalid of [{...change,href:'/bad'},{...change,expected:'x'},{...change,courts:[]},
+  {...change,courts:[{format:'doubles',players:[owner,owner]}]},{...change,courts:[{format:'singles',players:['']}]}]){
+  expect((await send(invalid)).status).toBe(400)
+ }
+ expect(rpc).not.toHaveBeenCalled()
+ rpc.mockReturnValue({retry:async()=>({data:409})})
+ expect((await send(change)).status).toBe(409)
+ const plan={id:token,version:token,author:owner,courts:change.courts}
+ rpc.mockReturnValue({retry:async()=>({data:{contacts:[],members:[{id:owner,name:'Captain'}],replies:[],
+  rows:[{id:token,match,choice:null,counts:null}],sharedLineups:[plan],alerted:1}})})
+ expect(await (await send(change)).json()).toMatchObject({ok:true,desk:{sharedLineups:[plan]},alerted:1})
+ expect(rpc).toHaveBeenLastCalledWith('native_season_captain_lineups',expect.objectContaining({
+  p_owner:owner,p_room:approved.roomId,p_change:change,p_href:'/team-room?team=Baseline+Aces&league=City+League&flight=4.0&seasonLineup='+token
+ }))
+ const removed=fingerprint.creatorId
+ rpc.mockReturnValue({retry:async()=>({data:{contacts:[],members:[{id:owner,name:'Captain'}],replies:[],
+  rows:[{id:token,match,choice:null,counts:null}],sharedLineups:[{...plan,courts:[{format:'doubles',players:[owner,removed]}]}]}})})
+ const result=await (await send({kind:'desk'})).json()
+ expect(result).toMatchObject({desk:{sharedLineups:[plan]}})
+ expect(JSON.stringify(result)).not.toContain(removed)
+})
+
+it('accepts only complete approvals of the exact shared version by the signed-in captain',async()=>{
+ const match={opponent:'Owls',facility:'Club',time:'09:30',date:'2099-04-08',timeZone:'America/Chicago'}
+ const courts=[{format:'singles',players:[owner]}]
+ const approval={kind:'approve-lineup',id:token,match,expected:fingerprint.inviteId,courts}
+ const send=(change:unknown)=>write(post({action:'season_hub',...approved,change}))
+ expect((await send(approval)).status).toBe(403)
+ links=[{...member,team_roles:['co_captain']}]
+ access.mockResolvedValue({canUseCaptainWorkflow:true})
+ for(const bad of [{expected:null},{approvedBy:owner},{courts:[{format:'doubles',players:[owner,'']}]}]){
+  expect((await send({...approval,...bad})).status).toBe(400)
+ }
+ expect(rpc).not.toHaveBeenCalled()
+ const plan={id:token,version:approval.expected,author:fingerprint.creatorId,courts,approvedBy:owner}
+ for(const [receipt,status] of [[{...plan,version:token},409],[{...plan,approvedBy:null},409],[plan,200]] as const){
+  rpc.mockReturnValue({retry:async()=>({data:{contacts:[],members:[{id:owner,name:'Alex'},{id:plan.author,name:'Morgan'}],
+   replies:[{memberId:owner,matchId:token,choice:'in'}],rows:[{id:token,match,choice:null,counts:null}],sharedLineups:[receipt],alerted:1}})})
+  expect((await send(approval)).status).toBe(status)
+ }
+ expect(rpc).toHaveBeenLastCalledWith('native_season_captain_lineups',expect.objectContaining({p_owner:owner,p_change:approval}))
 })
 
 it('guards combined roster and season writes, expected dates, team side and notification links',async()=>{

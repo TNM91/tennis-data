@@ -10,6 +10,94 @@ const [owner, contact, guest, stranger, unverified, group, post, groupPost] = Ar
 const contactToken = 'a'.repeat(64)
 const groupToken = 'b'.repeat(64)
 
+async function checkCaptainRequests(db:PGlite,room:string){
+  await db.exec(`create table public.native_team_fixture_history(
+    room_id uuid,fixture_id uuid,fixture jsonb,match_date date,result_revision uuid,won smallint,lost smallint,court_scores jsonb,
+    primary key(room_id,fixture_id));`)
+  await db.exec(await readFile('supabase/migrations/20261226000200_captain_score_checks.sql','utf8'))
+  await db.exec('begin')
+  await db.query('insert into profiles(id,email) values($1,$2) on conflict do nothing',[guest,guest+'@example.test'])
+  const source={roomId:id(960),teamName:'Baseline Aces',leagueName:'City',flight:'East'}
+  const opponent={...source,roomId:id(961),teamName:'Topspin Club'}
+  const fixture=id(962),revision=id(963)
+  const rpc=async(user:string,op:string,params:object)=>(await db.query<{r:{code:string;roomId?:string;states?:Record<string,string>}}>(
+    'select public.native_captain_score_check($1,$2,$3) r',[user,op,JSON.stringify(params)])).rows[0].r
+  expect((await db.query("select has_function_privilege('authenticated','native_captain_score_check(uuid,text,jsonb)','execute') allowed")).rows).toEqual([{allowed:false}])
+  for(const [team,member,role] of [[source,owner,'captain'],[opponent,contact,'co_captain']] as const){
+    await db.query("insert into internal_conversations(id,related_entity_type,status,created_by_user_id) values($1,'team_room','open',$2)",[team.roomId,member])
+    await db.query("insert into internal_conversation_participants(conversation_id,profile_id) values($1,$2)",[team.roomId,member])
+    await db.query("insert into team_profile_links(profile_user_id,team_name,league_name,flight,team_role,source_type,status) values($1,$2,'City','East',$3,'manual_invite','accepted')",[member,team.teamName,role])
+  }
+  await db.query("insert into native_team_fixture_history values($1,$2,$3,'2026-12-01',$4,2,1,'[]')",
+    [source.roomId,fixture,JSON.stringify({opponent:opponent.teamName}),revision])
+  const input={source,opponent,fixture,revision,target:contact,text:'Score check requested\nBaseline Aces vs Topspin Club'}
+  const latest=async()=>(await db.query<{message_id:string}>("select message_id from private.captain_score_checks where state='pending'")).rows[0].message_id
+  const change=async(next:string)=>db.query('update native_team_fixture_history set result_revision=$1 where fixture_id=$2',[next,fixture])
+  expect(await rpc(owner,'request',{...input,target:guest})).toEqual({code:'forbidden'})
+  expect(await rpc(owner,'request',{...input,revision:id(966)})).toEqual({code:'stale'})
+  expect(await rpc(owner,'request',input)).toMatchObject({code:'ok',roomId:room,state:'pending',existing:false})
+  expect(await rpc(owner,'request',input)).toMatchObject({code:'ok',existing:true})
+  const message=await latest()
+  const dashboard=(who:string,team:typeof source)=>rpc(who,'dashboard',{source:team})
+  const sent={kind:'waiting',chatId:room,messageId:message,name:'Cam',opponent:'Topspin Club',date:'2026-12-01',won:2,lost:1,
+    before:expect.stringMatching(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{6}Z\|00000000-0000-0000-0000-000000000000$/)}
+  expect(await dashboard(owner,source)).toEqual({code:'ok',items:[sent]})
+  const anchored=await db.query<{body:string}>(`with cursor_data as (
+    select public.native_captain_score_check($1,'dashboard',$2)#>>'{items,0,before}' cur)
+    select public.native_player_chats_read($1,$3,split_part(cur,'|',1)::timestamptz,split_part(cur,'|',2)::uuid)
+      #>>'{room,messages,-1,body}' body from cursor_data`,[owner,JSON.stringify({source}),room])
+  expect(anchored.rows[0].body).toBe(input.text)
+  expect(await dashboard(contact,opponent)).toEqual({code:'ok',items:[
+    {...sent,kind:'review',opponent:'Baseline Aces',name:'Avery',won:1,lost:2},
+  ]})
+  expect(await dashboard(owner,opponent)).toEqual({code:'forbidden'})
+  expect(await dashboard(guest,source)).toEqual({code:'forbidden'})
+  const confirm={room,id:message,decision:'confirmed'}
+  expect(await rpc(owner,'reply',confirm)).toEqual({code:'forbidden'})
+  expect(await rpc(guest,'reply',confirm)).toEqual({code:'forbidden'})
+  expect(await rpc(contact,'reply',{...confirm,room:id(961)})).toEqual({code:'forbidden'})
+  expect(await rpc(contact,'reply',{...confirm,decision:'questioned',text:' '})).toEqual({code:'invalid'})
+  await db.query('update team_profile_links set archived_at=now() where profile_user_id=$1',[contact])
+  expect(await dashboard(owner,source)).toEqual({code:'ok',items:[]})
+  expect(await rpc(contact,'reply',confirm)).toEqual({code:'forbidden'})
+  await db.query('update team_profile_links set archived_at=null where profile_user_id=$1',[contact])
+  await db.query('update private.native_age_decisions set review_required=true where member=$1',[contact])
+  expect(await rpc(contact,'reply',confirm)).toEqual({code:'forbidden'})
+  await db.query('update private.native_age_decisions set review_required=false where member=$1',[contact])
+  await db.query('insert into team_chat_blocks(owner_user_id,blocked_user_id) values($1,$2)',[owner,contact])
+  expect(await dashboard(owner,source)).toEqual({code:'ok',items:[]})
+  expect(await rpc(contact,'reply',confirm)).toEqual({code:'forbidden'})
+  await db.query('delete from team_chat_blocks where owner_user_id=$1 and blocked_user_id=$2',[owner,contact])
+  expect(await rpc(contact,'reply',confirm)).toEqual({code:'ok'})
+  expect(await rpc(contact,'reply',confirm)).toEqual({code:'ok'})
+  expect(await rpc(contact,'reply',{...confirm,decision:'questioned',text:'Court 2'})).toEqual({code:'stale'})
+  const states=(who:string,mid=message)=>rpc(who,'messages',{room,ids:[mid]})
+  expect((await states(owner)).states).toEqual({[message]:'confirmed'})
+  expect(await dashboard(owner,source)).toEqual({code:'ok',items:[]})
+  expect(await dashboard(contact,opponent)).toEqual({code:'ok',items:[]})
+  expect((await states(guest)).states).toEqual({})
+  expect((await db.query('select count(*)::int total from internal_messages where conversation_id=$1',[room])).rows).toEqual([{total:2}])
+  await change(id(964))
+  expect((await states(contact)).states).toEqual({[message]:'superseded'})
+  expect((await rpc(owner,'request',{...input,revision:id(964)})).code).toBe('ok')
+  const later=await latest()
+  await change(id(965))
+  expect(await rpc(contact,'reply',{...confirm,id:later})).toEqual({code:'stale'})
+  expect((await rpc(owner,'request',{...input,revision:id(965)})).code).toBe('ok')
+  const fresh=await latest()
+  expect(await rpc(contact,'reply',{room,id:fresh,decision:'questioned',text:'Check court 2.'})).toEqual({code:'ok'})
+  expect((await states(owner,fresh)).states).toEqual({[fresh]:'questioned'})
+  const correction=await db.query<{id:string}>("select id from internal_messages where body like 'Correction requested%'")
+  expect(await dashboard(owner,source)).toEqual({code:'ok',items:[
+    {...sent,kind:'correction',messageId:correction.rows[0].id,fixtureId:fixture,revision:id(965)},
+  ]})
+  expect(await dashboard(contact,opponent)).toEqual({code:'ok',items:[]})
+  await change(id(966))
+  expect(await dashboard(owner,source)).toEqual({code:'ok',items:[]})
+  expect((await db.query('select won,lost from native_team_fixture_history')).rows).toEqual([{won:2,lost:1}])
+  await db.exec('rollback')
+}
+
 it('keeps contacts consensual and player chats private while delivering one notice and signal per message', async () => {
   const db = new PGlite()
   try {
@@ -175,6 +263,7 @@ it('keeps contacts consensual and player chats private while delivering one noti
     expect(await read(contact)).toEqual({code:'ok',contacts:[{id:owner,name:'Avery'}],rooms:[]})
     const {roomId} = await action(owner,'direct',{target:contact})
     const direct = String(roomId)
+    await checkCaptainRequests(db,direct)
     await db.exec('begin')
     await db.query('update private.native_age_decisions set review_required=true where member=$1',[contact])
     expect((await connections(contact)).code).toBe('forbidden')

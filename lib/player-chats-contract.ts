@@ -1,4 +1,5 @@
 import { lineupRecord } from './native-captain-lineup-contract'
+import {isScoreCheckState,type ScoreCheckState} from './captain-score-check'
 import { isChatReportReason } from './chat-report-reasons'
 import { readTeamChatCursor, teamChatMessageId } from './team-chat-cursor'
 import { updateTimestamp } from './native-updates-contract'
@@ -52,6 +53,7 @@ const text = (value: unknown, max: number, multiline = false) => {
 }
 
 export type PlayerChatAction =
+  | {action:'score_check_reply';room:string;id:string;decision:'confirmed'|'questioned';text?:string}
   | ExhibitionAction
   | GroupPracticeAction
   | PracticePollAction
@@ -84,6 +86,12 @@ export function playerChatAction(value: unknown): PlayerChatAction {
     if (Object.keys(row).length !== keys.length + 1 || keys.some(key => !Object.hasOwn(row,key))) {
       throw Error('Check the chat details.')
     }
+  }
+  if (action==='score_check_reply') {
+    const decision=row.decision
+    if(decision!=='confirmed'&&decision!=='questioned')throw Error('Choose a score response.')
+    exact('room','id','decision',...(decision==='questioned'?['text']:[]))
+    return {action,id:id(row.id),room:id(row.room),decision,...(decision==='questioned'?{text:text(row.text,200)}:{})}
   }
   if (action==='renew_link') {
     exact('id','token')
@@ -158,7 +166,7 @@ export function readPlayerChatRematch(value: unknown) {
 }
 
 export type PlayerContact = { id: string; name: string }
-export type PlayerChatMessage = { id: string; author: string; name: string; body: string; createdAt: string }
+export type PlayerChatMessage = { id: string; author: string; name: string; body: string; createdAt: string; scoreCheck?:ScoreCheckState }
 export type PlayerChatSummary = { id: string; title: string; group: boolean; unread: boolean; logo?: string; activityAt?: string }
 export type PlayerChatRoom = Omit<PlayerChatSummary,'unread'> & {
   exhibitions?:Exhibition[]
@@ -239,7 +247,8 @@ export function readPlayerChatRoom(value: unknown, room: string): PlayerChatRoom
     } : {}),
     members:list(row.members,31,contact),messages:list(row.messages,40,m=>{
       if (!updateTimestamp(m.createdAt)) throw Error('Chat messages changed.')
-      return { id:id(m.id),author:id(m.author),name:text(m.name,100),body:text(m.body,2400,true),createdAt:m.createdAt }
+      return { id:id(m.id),author:id(m.author),name:text(m.name,100),body:text(m.body,2400,true),createdAt:m.createdAt,
+        ...(!row.group&&isScoreCheckState(m.scoreCheck)?{scoreCheck:m.scoreCheck}:{}) }
     }) }
 }
 export function readPlayerChatInvitation(value: unknown) {
