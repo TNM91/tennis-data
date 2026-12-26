@@ -19,6 +19,11 @@ const unread=(team=3,coach=2,owner='owner')=>({owner,total:team,teams:[],coach:{
 it('opens only an exact hitting plan on the intended push recipient’s account',()=>{
  const room='a68c9c74-570b-4c38-a626-8b7b93f798fe',hit='97cf12e6-2ebe-40c6-b6f3-4ea46b305a7f'
  const href='/chats?room='+room+'&hit='+hit
+ const practice='/chats?room='+room+'&practice='+hit
+ expect(pushHitDestination({recipient:'owner',href:practice},'owner')).toBe('https://www.tenaceiq.com'+practice)
+ expect(pushHitDestination({recipient:'other',href:practice},'owner')).toBeNull()
+ for(const suffix of ['&hit='+hit,'&practice='+hit,'&next=/account','#old'])
+  expect(pushHitDestination({recipient:'owner',href:practice+suffix},'owner')).toBeNull()
  expect(pushHitDestination({recipient:'owner',href},'owner')).toBe('https://www.tenaceiq.com'+href)
  expect(pushHitDestination({recipient:'other',href},'owner')).toBeNull()
  for (const bad of ['/chats?room='+room,href+'&hit='+hit,href+'&next=/account','https://outside.invalid'+href,href+'#old']) {

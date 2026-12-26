@@ -1,6 +1,8 @@
-import type { GroupPractice } from '../../lib/group-practice-contract'
+import {practiceLeads,type GroupPractice,type PracticeLead,type PracticeReminder,type WeeklyPractice} from '../../lib/group-practice-contract'
+import {practiceDatePicker,repeatOptions} from './group-practice-weeks'
 import type { ChatHit } from '../../lib/chat-hit-contract'
 import { listedHittingClub } from '../../lib/hitting-clubs'
+import { hasPracticeEditor,practiceClub,practiceEvent,practiceMinutes,samePracticeSlot,type PracticeCalendarCopy } from './group-practice-calendar'
 import { hittingClubOptions } from './hitting-club-picker'
 import { chatHitWhen, quickHitMarkup } from './chat-hit-times'
 import { hitCalendarMarkup } from './chat-hit-calendar'
@@ -10,14 +12,14 @@ import {meetupAdvice} from './chat-safety-copy'
 import websiteUi from '../generated/website-ui.json'
 
 export type GroupPracticeDraft = {
-  date:string;time:string;court:string;capacity:string;revision?:string;id?:string;startsAt?:string
+  date:string;time:string;court:string;capacity:string;revision?:string;id?:string;startsAt?:string;weeks?:number
   polling?:boolean;poll?:{starts:string[];clubId:string;date:string;time:string}
 }
 export type ChatHitDraft = {date:string;time:string;clubId:string;replaces?:string;options?:{startsAt:string;warning:boolean}[]}
 const pad = (value:number) => String(value).padStart(2,'0')
 export const planHeading=(title:string,id:string,topic:'calendar'|'matchup')=>`<header class="chat-plan-heading"><span class="chat-plan-symbol" aria-hidden="true">${websiteUi.icons[topic]}</span><h3 id="${html(id)}" tabindex="-1">${html(title)}</h3></header>`
-export const practiceMode=(poll:boolean)=>`<div class="practice-mode" role="group" aria-label="Scheduling method">
-  <button class="secondary" type="button" data-practice-mode="single" aria-pressed="${!poll}">One time</button>
+export const practiceMode=(poll:boolean,weekly=false)=>`<div class="practice-mode" role="group" aria-label="Scheduling method">
+  <button class="secondary" type="button" data-practice-mode="single" aria-pressed="${!poll}">${weekly?'Set dates':'One time'}</button>
   <button class="secondary" type="button" data-practice-mode="poll" aria-pressed="${poll}">Poll group</button>
 </div>`
 const planFacts=(startsAt:string,when:string,court:string)=>`<dl class="chat-plan-facts"><div><dt>When</dt><dd><time datetime="${html(startsAt)}">${html(when)}</time></dd></div><div><dt>Where</dt><dd>${html(court)}</dd></div></dl>`
@@ -35,13 +37,80 @@ export function newGroupPracticeDraft(practice?:GroupPractice):GroupPracticeDraf
   }
 }
 
-export function groupPracticeCard(practice:GroupPractice|null,manage:boolean,draft:GroupPracticeDraft|null,native=false,canPoll=false) {
+function practiceEnd(start:string,end:string) {
+  const finish=new Date(end)
+  return new Intl.DateTimeFormat(undefined,{
+    weekday:new Date(start).toDateString()===finish.toDateString()?undefined:'short',
+    hour:'numeric',minute:'2-digit',timeZoneName:'short',
+  }).format(finish)
+}
+
+function practiceTools(practice:GroupPractice,copy?:PracticeCalendarCopy) {
+  const check=practice.mine!=='in'
+  const club=practiceClub(practice.court)
+  const event=practiceEvent(practice)
+  if(!check&&!club&&!event)return ''
+  const apple=event&&hasPracticeEditor()
+  const changed=copy&&!samePracticeSlot(copy,practice)
+  const key=[practice.id,practice.revision,practice.queue?.mine?.until].join('|')
+  return `<div class="practice-tools"${check?` data-practice-check-panel="${html(key)}" data-calendar-at="${new Date(practice.startsAt).toISOString()}"`:''}>
+    ${check?'<button class="secondary" type="button" data-practice-check>Check my calendar</button>':''}
+    ${event&&changed?'<span class="practice-calendar-change" role="status">Practice changed. Update the time or court in your calendar if you saved it.</span>':''}
+    ${event?`<button class="secondary" type="button" data-group-calendar aria-expanded="false" aria-controls="practice-calendar-options">${copy?'Calendar options':'Add to calendar'}${websiteUi.actionIcons.down}</button>`:''}
+    ${club?'<button class="secondary" type="button" data-group-directions>Directions</button>':''}
+    ${event?`<div id="practice-calendar-options" class="practice-calendar-options" role="group" aria-label="Practice calendar options" hidden>
+      <strong>${html(event.title)}</strong>
+      <span class="practice-estimate">${practiceMinutes} min estimated · Ends around <time datetime="${event.end}">${html(practiceEnd(event.start,event.end))}</time></span>
+      ${club||event.location!==practice.court.trim()?`<span>${html(club?.destination??event.location)}</span>`:''}
+      <button class="secondary" type="button" data-group-export="${apple?'apple':'file'}">${apple?'Apple Calendar':'Calendar file (.ics)'}</button>
+      <button class="secondary" type="button" data-group-export="google">Google Calendar</button>
+      <span>Changes won’t sync. Edit any existing event in your calendar.</span>
+    </div>`:''}
+    ${check?`<span aria-live="polite" aria-atomic="true" data-practice-result></span>`:''}
+  </div>`
+}
+
+const reminderTime:Record<PracticeLead,string>={0:'Off',30:'30 min',60:'1 hour',120:'2 hours',1440:'1 day'}
+function reminderOptions(reminder:PracticeReminder,startsAt:string) {
+  const {minutes,muted,phone}=reminder
+  const time=minutes===0?'Off':muted?'Paused':reminderTime[minutes]+' before'
+  const due=Date.parse(startsAt)-minutes*60000
+  const channel=!minutes?'Reminders are off. You’re still signed up.':
+    muted?'Reminders are paused. Check group mute and Schedule alerts in Settings.':
+    phone?'Phone alerts are checked every 15 minutes.':'Updates only. Enable Practice & coaching alerts in Settings for phone reminders.'
+  const when=due<=Date.now()?'Due now in Updates':'In Updates · '+new Intl.DateTimeFormat(undefined,{
+    weekday:'short',hour:'numeric',minute:'2-digit',timeZoneName:'short',
+  }).format(due)
+  return `<details class="practice-reminder">
+    <summary><span aria-hidden="true">${websiteUi.icons.alerts}</span>My reminder<strong>${time}</strong>${websiteUi.actionIcons.down}</summary>
+    <div role="group" aria-label="Remind me before practice">
+      ${practiceLeads.map(value=>`<button type="button" class="secondary" data-practice-lead="${value}" aria-pressed="${minutes===value}">${value?reminderTime[value]:'Turn off reminder'}</button>`).join('')}
+    </div>
+    ${minutes&&!muted?`<p class="practice-reminder-time">${html(when)}</p>`:''}
+    <p>${channel} Only you see this setting.</p>
+  </details>`
+}
+
+function practiceCapacity({capacity,inCount,queue}:GroupPractice) {
+  const held=queue?.held??0
+  const open=capacity-inCount-held
+  return `<span class="practice-spaces" data-practice-availability>
+    ${held?`<span>${held} held</span> · `:''}${open} open</span>
+    <span class="practice-meter" aria-hidden="true" data-practice-availability>${
+      '<i class="filled"></i>'.repeat(inCount)+'<i class="held"></i>'.repeat(held)+'<i></i>'.repeat(open)
+    }</span>`
+}
+
+export function groupPracticeCard(practice:GroupPractice|null,manage:boolean,draft:GroupPracticeDraft|null,
+  {native,canPoll,managed,copy,weekly}:{native:boolean;canPoll:boolean;managed:boolean;copy?:PracticeCalendarCopy;weekly?:WeeklyPractice}) {
   const editing = Boolean(draft?.revision && draft.id===practice?.id)
   if (draft && manage && (editing || !practice && !draft.revision)) return `<section class="group-practice-card${native?' chat-plan-card':''}" aria-labelledby="group-practice-title">
     ${native?planHeading(editing?'Edit practice':'Schedule practice','group-practice-title','calendar'):`<h3 id="group-practice-title">${editing?'Edit practice':'Schedule practice'}</h3>`}
     <form data-group-practice>
-      ${canPoll&&!editing?practiceMode(false):''}
+      ${canPoll&&!editing?practiceMode(false,!!weekly):''}
       ${practiceDateTime(draft)}
+      ${weekly&&!editing?repeatOptions(draft.weeks):''}
+      ${weekly?.later.length&&editing?'<p>Changes apply only to this date.</p>':''}
       <label>Court or club<input type="text" name="court" value="${html(draft.court)}" placeholder="Club name, court 2" maxlength="120" required></label>
       <label>Spots<input type="number" inputmode="numeric" name="capacity" value="${html(draft.capacity)}" min="2" max="32" required></label>
       ${editing?'<p>Time or court changes alert players on the list who have schedule alerts on.</p>':''}
@@ -57,19 +126,26 @@ export function groupPracticeCard(practice:GroupPractice|null,manage:boolean,dra
   const full = practice.inCount+(queue?.held??0)>=practice.capacity
   const response = spot?'':practice.mine==='in'?'You’re on the list.':practice.mine==='out'?'You declined.':full&&!queue?'All spots are taken.':''
   const canWait=queue&&full&&practice.mine!=='in'&&!spot
+  const offerNotice=spot?.notice==='paused'?'Alerts are paused. Check here for a spot.':
+    spot?.notice==='phone'?'Look for a private alert on your phone and in Updates.':
+    spot?.notice==='updates'?'Check Updates for your private offer.':'Check here for your offer.'
   const expires=spot?.until?new Intl.DateTimeFormat(undefined,{hour:'numeric',minute:'2-digit',timeZoneName:'short'}).format(new Date(spot.until)):null
   const waitlist=spot||canWait?`<div class="practice-waitlist" role="status" ${expires?'data-practice-offer':''}>
     <strong>${expires?'Spot held for you':spot?'You’re #'+spot.position+' on the waitlist':queue?.held?'Open spots are reserved':'Practice is full'}</strong>
-    <p>${expires?'Claim by '+html(expires)+'.':spot?'Check here for your offer. You’ll have up to 30 minutes to claim.':
+    <p>${expires?'Claim by '+html(expires)+'.':spot?offerNotice+' You’ll have up to 30 minutes to claim.':
       (queue?.waiting?queue.waiting+' waiting. ':'')+'Join for a private offer when a spot opens.'}</p>
-  </div>`:queue?.waiting?`<p class="practice-queue-count">${queue.waiting} on the waitlist${queue.held?' · '+queue.held+' held':''}</p>`:''
+  </div>`:queue?.waiting?`<p class="practice-queue-count">${queue.waiting} on the waitlist</p>`:''
   const players = practice.players.map(player=>`<li>${html(player.name)}</li>`).join('')
-  return `<section class="group-practice-card${native?' chat-plan-card':''}${queue?' practice-signup':''}" aria-labelledby="group-practice-title">
-    ${native?planHeading('Upcoming practice','group-practice-title','calendar')+planFacts(practice.startsAt,starts,practice.court):`<h3 id="group-practice-title">Upcoming practice</h3><p><time datetime="${html(practice.startsAt)}">${html(starts)}</time></p>
+  return `<section class="group-practice-card${native?' chat-plan-card':''}${queue||managed?' practice-signup':''}" aria-labelledby="group-practice-title">
+    ${native?planHeading('Upcoming practice','group-practice-title','calendar')+practiceDatePicker(practice,weekly)+planFacts(practice.startsAt,starts,practice.court):`<h3 id="group-practice-title">Upcoming practice</h3><p><time datetime="${html(practice.startsAt)}">${html(starts)}</time></p>
     <p>${html(practice.court)}</p>
     `}
-    ${native?`<div class="chat-plan-attendance"><strong>${practice.inCount} of ${practice.capacity} spots filled</strong>${response?`<span class="chat-plan-status" data-plan-state="${practice.mine??'full'}">${response}</span>`:''}</div>`:`<p><strong>${practice.inCount} of ${practice.capacity} spots filled</strong>${response?' · '+response:''}</p>`}
-    ${players?`<details><summary>Who’s in</summary><ul role="list">${players}</ul></details>`:''}
+    ${managed?practiceTools(practice,copy):''}
+    ${managed&&queue?.reminder&&practice.mine==='in'?reminderOptions(queue.reminder,practice.startsAt):''}
+    ${native?`<div class="chat-plan-attendance"><strong>${practice.inCount} of ${practice.capacity} spots filled</strong>
+      ${queue?practiceCapacity(practice):''}
+      ${response?`<span class="chat-plan-status" data-plan-state="${practice.mine??'full'}">${response}</span>`:''}</div>`:`<p><strong>${practice.inCount} of ${practice.capacity} spots filled</strong>${response?' · '+response:''}</p>`}
+    ${players?`<details data-practice-players="${html(practice.id)}"><summary>Who’s in</summary><ul role="list">${players}</ul></details>`:''}
     ${waitlist}
     ${native&&practice.mine!=='in'&&(!full||expires)?meetupAdvice:''}
     <div class="player-chat-actions">

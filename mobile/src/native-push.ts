@@ -14,6 +14,7 @@ import {coachActivityHeader, coachActivityVersion, readCoachActivityPush} from '
 import type {ChatUnread} from './chat-unread'
 import {readAppLink} from './app-links'
 import {androidPushToken} from '../../lib/native-activity-push-token'
+import {groupPracticePushHeader} from '../../lib/group-practice-contract'
 type Installation={id:string;secret:string;owner:string}
 type PushReply={ok:boolean;available?:boolean}
 export function pushTeamDestination(data:unknown,userId:string):TeamChatDestination|null {
@@ -31,10 +32,10 @@ export function pushHitDestination(data:unknown,userId:string):string|null {
  const row=data&&typeof data==='object'?data as Record<string,unknown>:{}
  if(row.recipient!==userId||typeof row.href!=='string'||!row.href.startsWith('/chats?'))return null
  const href='https://www.tenaceiq.com'+row.href,link=readAppLink(href)
- return link?.kind==='player-chat'&&link.hit?href:null
+ return link?.kind==='player-chat'&&(link.hit||link.practice)?href:null
 }
 export async function nativePushRequest(session:Session,data?:unknown,transport=CapacitorHttp,hits=firstPartyBuild,platform=Capacitor.getPlatform()):Promise<PushReply>{
- const options={url:'https://www.tenaceiq.com/api/mobile/'+(hits?platform==='android'?'first-party/android-alerts':'first-party/hit-alerts':'push'),headers:{Authorization:`Bearer ${session.access_token}`,'Content-Type':'application/json',...(hits?{[coachActivityHeader]:coachActivityVersion}:{})},responseType:'json' as const,disableRedirects:true,connectTimeout:12000,readTimeout:12000}
+ const options={url:'https://www.tenaceiq.com/api/mobile/'+(hits?platform==='android'?'first-party/android-alerts':'first-party/hit-alerts':'push'),headers:{Authorization:`Bearer ${session.access_token}`,'Content-Type':'application/json',...(hits?{[coachActivityHeader]:coachActivityVersion,[groupPracticePushHeader]:'1'}:{})},responseType:'json' as const,disableRedirects:true,connectTimeout:12000,readTimeout:12000}
  const response=data===undefined?await transport.get(options):await transport.post({...options,data})
  if(response.status!==200 || response.data?.ok!==true)throw Error('Notification settings could not be saved.')
  return response.data
@@ -84,7 +85,7 @@ export function createNativePush(client:SupabaseClient,onOpen:(scope:TeamChatDes
   if(host.tagName==='DIV'&&!host.hasAttribute('role'))host.setAttribute('role','region')
   host.setAttribute('aria-label',hitAlerts?'Practice & coaching alerts':'Chat notifications')
   const title=document.createElement('h2');title.textContent=hitAlerts?'Practice & coaching alerts':'Chat notifications'
-  const text=document.createElement('p');text.textContent=hitAlerts?'Get reminders for upcoming hitting plans. Choose coaching activity alerts below. '+(android?'Android notification settings control':'iPhone Settings controls')+' banners and sounds.':'Allow chat notifications on this iPhone. iPhone Settings controls banners, sounds and badges. Team and room mute settings still apply. Coach & player alerts are a separate choice below. Message text stays private.'
+  const text=document.createElement('p');text.textContent=hitAlerts?'Get reminders for hitting plans and group practices you join. Choose coaching activity alerts below. '+(android?'Android notification settings control':'iPhone Settings controls')+' banners and sounds.':'Allow chat notifications on this iPhone. iPhone Settings controls banners, sounds and badges. Team and room mute settings still apply. Coach & player alerts are a separate choice below. Message text stays private.'
   const status=document.createElement('p');status.setAttribute('role','status');status.textContent=notice
   const checking=installation?.owner!==user&&!available
   const button=document.createElement('button');button.type='button';button.className='secondary';button.disabled=busy;button.textContent=installation?.owner===user?'Turn off '+alertName:checking?'Check '+alertName:'Enable '+alertName

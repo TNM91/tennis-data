@@ -7,6 +7,14 @@ import {androidAppLinks} from '../android-app-links'
 const root='https://www.tenaceiq.com',id='12345678-1234-4234-8234-123456789012'
 const playerInvite='a'.repeat(64)
 describe('native content links',()=>{
+ it('takes a practice reminder to one specific group and rejects mixed destinations',()=>{
+  const practice='55555555-5555-4555-8555-555555555555'
+  const href=root+'/chats?room='+id+'&practice='+practice
+  expect(readAppLink(href)).toEqual({kind:'player-chat',id,practice})
+  for(const bad of [href+'&hit='+id,href+'&practice='+id,href+'&room='+id,href+'&next=/settings',root+'/chats?practice='+practice]){
+   expect(readAppLink(bad)).toBeNull()
+  }
+ })
  it('opens each destination declared by the Android website association',()=>{
   const rules=androidAppLinks[0].relation_extensions['delegate_permission/common.handle_all_urls'].dynamic_app_link_components
   const paths=[['/coach/invite/*','/coach/invite/test-token'],['/team-room/join','/team-room/join?token='+id],['/team-room','/team-room?team=Baseline+Aces&league=City&flight=4.0'],['/chats/join','/chats/join?invite='+playerInvite],['/chats','/chats?room='+id],['/explore/leagues/tiq/*','/explore/leagues/tiq/'+id],['/tournaments/*','/tournaments/'+id],['/matches/*','/matches/'+id]]

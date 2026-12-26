@@ -18,6 +18,30 @@ async function accessibility(page:Page,info:TestInfo,name:string){
  await writeFile(info.outputPath(name+'.axe.json'),JSON.stringify(result,null,2))
  expect.soft(result.violations.map(v=>v.rule),name+' accessibility').toEqual([])
 }
+// A dialog can fit the page while a child fieldset scrolls sideways inside it.
+async function checkPanelWidths(page:Page,name:string){
+ const issues=await page.evaluate(()=>{
+  const root=[...document.querySelectorAll('dialog[open]')].at(-1)??document.body
+  const problems:string[]=[]
+  for(const el of [root,...root.querySelectorAll('form,fieldset,section,main,nav,article,details[open],div,label,input,select,textarea,button,summary')]){
+   if(!el.clientWidth||!el.clientHeight||el.closest('[hidden],.preview-controls,.sr-only,details:not([open]) > :not(summary)'))continue
+   const rect=el.getBoundingClientRect()
+   const style=getComputedStyle(el)
+   if(style.visibility!=='visible'||rect.width<3||rect.height<3)continue
+   const key=el.tagName.toLowerCase()+' '+(el.className||el.getAttribute('name')||el.getAttribute('aria-label')||'')
+   if(!el.matches('input,textarea,select')&&el.scrollWidth>el.clientWidth+1&&
+      (style.overflowX==='auto'||style.overflowX==='scroll'||el.matches('form,fieldset,button,summary'))){
+    problems.push(key+' overflows by '+(el.scrollWidth-el.clientWidth)+'px')
+   }
+   if(el.matches('select,textarea,input:not([type=checkbox],[type=radio],[type=range],[type=file])')){
+    const area=el.closest('label,form,fieldset')?.getBoundingClientRect()
+    if(area?.width&&(rect.left<area.left-1||rect.right>area.right+1))problems.push(key+' outside its field')
+   }
+  }
+  return problems
+ })
+ expect.soft(issues,name+' nested controls').toEqual([])
+}
 export function registerNativeVisualReview(setFirstPartyProfile:(page:Page)=>Promise<void>,origin:string){
  const prepare=async(page:Page)=>{
   await setFirstPartyProfile(page)
@@ -32,6 +56,7 @@ export function registerNativeVisualReview(setFirstPartyProfile:(page:Page)=>Pro
    await page.evaluate(async()=>{await document.fonts.ready;await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))})
    await page.screenshot({path:info.outputPath(name+'.png'),scale:'css',animations:'disabled'})
    expect.soft(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),name).toBe(true)
+   await checkPanelWidths(page,name)
    await accessibility(page,info,name)
   }
   const inbox=async(params:string)=>{
@@ -59,6 +84,17 @@ export function registerNativeVisualReview(setFirstPartyProfile:(page:Page)=>Pro
   await snapshot('contacts')
   await inbox('private-team-tools=captain&practice-reminder=1&practice-roll=1')
   await page.getByRole('button',{name:/Baseline Aces.*Weekend Tennis/}).click()
+  const emoji=page.locator('.chat-compose-line .chat-emoji-picker > summary')
+  await emoji.click()
+  const choices=page.getByRole('group',{name:'Choose an emoji'})
+  await expect(choices).toBeVisible()
+  for(const width of [320,390]){
+   await page.setViewportSize({width,height:844})
+   await expect(choices.getByRole('button').last()).toBeInViewport({ratio:1})
+   expect(await choices.evaluate(el=>el.scrollWidth<=el.clientWidth&&el.scrollHeight<=el.clientHeight)).toBe(true)
+  }
+  await snapshot('team-emoji')
+  await emoji.click()
   await page.locator('.chat-room-options>summary').click()
   await expect(page.locator('#chat-practices')).toBeVisible()
   await snapshot('team')
@@ -116,6 +152,7 @@ export function registerNativeVisualReview(setFirstPartyProfile:(page:Page)=>Pro
     await writeFile(info.outputPath(name+'.json'),JSON.stringify(bounds,null,2))
     await page.screenshot({path:info.outputPath(name+'.png'),scale:'css',animations:'disabled'})
     expect.soft(bounds.scroll,name+' page width').toBeLessThanOrEqual(bounds.width)
+    await checkPanelWidths(page,name)
     await expect.soft(page.locator('.app-navigation button[aria-current=page]')).toHaveCount(1)
     await accessibility(page,info,name)
    }
@@ -175,6 +212,8 @@ export function registerNativeVisualReview(setFirstPartyProfile:(page:Page)=>Pro
    await page.getByRole('button',{name:'For coaches',exact:true}).click()
    await expect(page.locator('[data-app-destination="coach-workspace"]')).toBeVisible()
    await capture('coach')
+   const title=page.locator('[data-hub="coach"] .app-hub-heading h1')
+   expect(await title.evaluate(el=>el.getBoundingClientRect().height/parseFloat(getComputedStyle(el).lineHeight)),'Coach & training title lines').toBeLessThanOrEqual(2.05)
    expect(errors).toEqual([])
   })
  }

@@ -2909,6 +2909,56 @@ async function chatPlanPhoneLayout(page:Page,info:TestInfo,name:string,width:num
  finally{await larger.evaluate(el=>{el.parentNode?.removeChild(el)});await page.setViewportSize(originalViewport);await content.evaluate((el,value)=>{el.scrollTop=value},scroll)}
 }
 
+test('Plan a hit keeps blank and filled date and time inside their labels on phones',async({page},info)=>{
+ test.setTimeout(90000)
+ await useFirstPartyNavigation(page)
+ await page.setViewportSize({width:390,height:844})
+ await page.clock.setFixedTime(new Date('2026-12-25T22:00:00Z'))
+ await page.goto(origin+'/?player-chat=1&chat-hit=1')
+ const dialog=page.locator('dialog.player-chats-dialog')
+ await page.getByRole('navigation',{name:'Main navigation'}).getByRole('button',{name:/^Chats/}).click()
+ await chooseChatStart(page,'New chat')
+ await dialog.getByRole('radio',{name:'Jamie',exact:true}).check()
+ await dialog.getByRole('button',{name:'Start chat',exact:true}).click()
+ await dialog.getByRole('button',{name:'Plan a hit'}).click()
+ const form=dialog.locator('[data-chat-hit-form]')
+ await expect(form).toBeVisible()
+ await page.evaluate(()=>document.fonts.ready)
+ for(const filled of [false,true]){
+  if(filled){
+   await form.getByLabel('Date',{exact:true}).fill('2026-12-27')
+   await form.getByLabel('Start time (CT)',{exact:true}).fill('18:30')
+   await form.getByRole('combobox',{name:'Club',exact:true}).selectOption('vetta-west')
+   await expect(form.locator('button[type=submit]')).toBeEnabled()
+   await form.getByLabel('Start time (CT)',{exact:true}).blur()
+  }
+  for(const [width,size] of [[390,16],[320,16],[375,16],[430,16],[390,22],[320,22],[320,32],[820,16]]){
+   await page.setViewportSize({width,height:844})
+   await page.evaluate(size=>document.documentElement.style.fontSize=size+'px',size)
+   const label=`${width}-${size}-${filled?'filled':'empty'}`
+   await dialog.locator('.chat-plan-card').evaluate(el=>el.scrollIntoView({block:'start'}))
+   if(width===390&&size===16||width===320&&size===22)await page.screenshot({path:info.outputPath('hit-'+label+'.png'),scale:'css',animations:'disabled'})
+   const issues=await dialog.evaluate((el,size)=>{
+    const errors:string[]=[]
+    if(parseFloat(getComputedStyle(document.documentElement).fontSize)!==size)errors.push('text scale was not applied')
+    for(const parent of [el,...el.querySelectorAll('.player-chat-content,.chat-plan-card,form,.group-practice-fields,.hit-time-picks,label')]){
+     if(parent.clientWidth&&parent.scrollWidth>parent.clientWidth+1)errors.push((parent.className||parent.tagName)+' scrolls by '+(parent.scrollWidth-parent.clientWidth))
+    }
+    const bounds=el.querySelector('[data-chat-hit-form]')!.getBoundingClientRect()
+    for(const field of el.querySelectorAll<HTMLInputElement>('[data-chat-hit-form] :is(input,select)')){
+     const r=field.getBoundingClientRect(),slot=field.closest('label')!.getBoundingClientRect(),css=getComputedStyle(field)
+     if(Math.abs(r.left-slot.left)>1||Math.abs(r.right-slot.right)>1||r.left<bounds.left-1||r.right>bounds.right+1)errors.push(field.name+' leaves its column')
+     if(r.height<44||parseFloat(css.fontSize)<16)errors.push(field.name+' is too small')
+     // Desktop WebKit can fit the native picker even when iOS enforces its intrinsic width.
+     if(field.matches('[type=date],[type=time]')&&(css.appearance!=='none'||css.boxSizing!=='border-box'||css.minWidth!=='0px'))errors.push(field.name+' keeps native sizing')
+    }
+    return errors
+   },size)
+   expect.soft(issues,label).toEqual([])
+  }
+ }
+})
+
 test('a direct hitting proposal and a suggested change update the calendar only after acceptance',async({page},info)=>{
  test.setTimeout(75000)
  await useFirstPartyNavigation(page)
@@ -3689,6 +3739,8 @@ test('group waitlist opens a private hold, claims it and handles an outdated ale
  await useFirstPartyNavigation(page)
  const {open,dialog,button}=await openWaitlistPractice(page,true)
  await expect(dialog.getByText('Spot held for you')).toBeVisible()
+ await expect(dialog.locator('.practice-spaces')).toHaveText('1 held · 0 open')
+ await expect(dialog.locator('.practice-meter .held')).toHaveCount(1)
  await expect(dialog.getByText(/Claim by/)).toContainText(':20')
  await expect(button('Join practice')).toHaveCount(0)
  await dialog.locator('.chat-plan-card').evaluate(el=>el.scrollIntoView({block:'start'}))
@@ -3699,6 +3751,8 @@ test('group waitlist opens a private hold, claims it and handles an outdated ale
  await button('Claim spot').click()
  await expect(dialog.getByText('4 of 4 spots filled')).toBeVisible()
  await expect(dialog.getByText('You’re on the list.',{exact:true})).toBeVisible()
+ await expect(button('Check my calendar')).toHaveCount(0)
+ await expect(button('Directions')).toBeEnabled()
  await expect(button('Claim spot')).toHaveCount(0)
  expect(await page.evaluate(()=>Reflect.get(window,'playerChatFixture').outgoing.length)).toBe(0)
  await button('Close').click()
@@ -3714,7 +3768,14 @@ test('group waitlist supports joining, leaving and passing a spot without postin
  const {dialog,button}=await openWaitlistPractice(page,false)
  await button('Join waitlist').click()
  await expect(dialog.getByText('You’re #2 on the waitlist')).toBeVisible()
+ await expect(dialog.locator('.practice-waitlist')).toContainText('on your phone and in Updates')
  await chatPlanPhoneLayout(page,info,'practice-waiting',320)
+ const refresh=dialog.getByRole('button',{name:/^(Refresh|Check for updates)$/})
+ for(const [notice,copy] of [['paused','Alerts are paused'],['updates','Check Updates for your private offer']]){
+  await page.evaluate(value=>{Reflect.get(window,'playerChatFixture').practice.queue.mine.notice=value},notice)
+  await refresh.click()
+  await expect(dialog.locator('.practice-waitlist')).toContainText(copy)
+ }
  await button('Leave waitlist').click()
  await button('Join waitlist').click()
  await expect(dialog.getByText('You’re #2 on the waitlist')).toBeVisible()
@@ -3723,7 +3784,7 @@ test('group waitlist supports joining, leaving and passing a spot without postin
   practice.inCount=3;practice.queue.held=1;practice.queue.waiting=1
   practice.queue.mine.position=1;practice.queue.mine.until='2026-11-19T00:20:00Z'
  })
- await button('Refresh').click()
+ await refresh.click()
  page.once('dialog',message=>message.accept())
  await button('Pass spot').click()
  await expect(button('Join practice')).toBeVisible()
@@ -3738,6 +3799,7 @@ test('group waitlist refreshes an expired hold without claiming the spot',async(
  await page.clock.setFixedTime(new Date('2026-11-19T00:21:00Z'))
  await open.click()
  await expect(dialog.getByText('This hold ended')).toBeVisible()
+ await expect(dialog.locator('[data-practice-availability],[data-practice-check-panel]')).toHaveCount(0)
  await expect(button('Claim spot')).toHaveCount(0)
  await expect(button('Pass spot')).toHaveCount(0)
  // A draft pauses live refresh so the manual action can be exercised deterministically.
@@ -3883,6 +3945,211 @@ test('group exhibitions fill a fourth spot, preserve drafts and keep scores out 
  await expect(dialog.locator('.exhibition-card time')).toHaveAttribute('datetime','2026-11-28T01:30:00.000Z')
  await expect(button('Rematch')).toHaveCount(0)
  expect(await page.evaluate(()=>Reflect.get(window,'playerChatFixture').outgoing.length)).toBe(0)
+})
+
+test('group practice sign-up privately checks the latest time and routes only to a listed club',async({page},info)=>{
+ test.setTimeout(85000)
+ page.setDefaultTimeout(9000)
+ await useFirstPartyNavigation(page)
+ const {dialog,button}=await openWaitlistPractice(page,false)
+ const refresh=dialog.getByRole('button',{name:/^(Refresh|Check for updates)$/})
+ const card=dialog.locator('.practice-signup')
+ const reads=()=>page.evaluate(()=>Reflect.get(window,'calendarFixture').requests.length)
+ await page.evaluate(()=>{
+  const practice=Reflect.get(window,'playerChatFixture').practice
+  Object.assign(practice,{capacity:6,inCount:3,queue:{waiting:0,held:0,mine:null}})
+  const cal=Reflect.get(window,'calendarFixture'),start=new Date(practice.startsAt)
+  const pad=(n:number)=>String(n).padStart(2,'0')
+  const date=[start.getFullYear(),pad(start.getMonth()+1),pad(start.getDate())].join('-')
+  cal.coach=[{...cal.coach[0],title:'Private lesson details',location:'My home court',date,time:start.toTimeString().slice(0,5)}]
+  cal.competitions=[];cal.personal=[];cal.requests=[];cal.fail=true
+ })
+ await refresh.click()
+ await expect(card.locator('.practice-spaces')).toHaveText('3 open')
+ await expect(card.locator('.practice-meter .filled')).toHaveCount(3)
+ expect(await reads()).toBe(0)
+ await button('Directions').click()
+ const directions=page.getByRole('dialog',{name:'Directions'})
+ await expect(directions).toContainText('1330 Harvestowne Industrial Dr')
+ for(const provider of ['Apple Maps','Google Maps'])await expect(directions.getByRole('button',{name:provider})).toBeEnabled()
+ await directions.getByRole('button',{name:'Close'}).click()
+ await expect(button('Directions')).toBeFocused()
+ expect(await reads()).toBe(0)
+ await button('Check my calendar').click()
+ await expect(card).toContainText('Calendar incomplete')
+ await expect(button('Join practice')).toBeEnabled()
+ await button('Check again').click()
+ await expect(card).toContainText('Same start time · Lesson. Only you see this.')
+ await expect(card).not.toContainText('Private lesson details')
+ await expect(card).not.toContainText('My home court')
+ expect(await reads()).toBe(2)
+ await card.evaluate(el=>el.scrollIntoView({block:'start'}))
+ await page.screenshot({path:info.outputPath('practice-conflict.png'),scale:'css'})
+ await chatPlanPhoneLayout(page,info,'practice-conflict',320)
+ await page.evaluate(()=>{Reflect.get(window,'calendarFixture').defer=true})
+ await button('Check again').click()
+ await expect(card).toContainText('Checking your TenAceIQ calendar')
+ await page.evaluate(()=>{
+  const practice=Reflect.get(window,'playerChatFixture').practice
+  Object.assign(practice,{revision:crypto.randomUUID(),court:'Vetta West Racquet Sports, court 4',startsAt:'2026-11-20T03:00:00Z'})
+ })
+ await refresh.click()
+ await expect(card).toContainText('court 4')
+ await page.evaluate(()=>{Reflect.get(window,'calendarFixture').release()})
+ await expect(button('Directions')).toHaveCount(0)
+ await expect(card.locator('[data-practice-result]')).toBeEmpty()
+ await button('Check my calendar').click()
+ await expect(card).toContainText('No conflicts found on your TenAceIQ calendar')
+ await expect(card).not.toContainText('Lesson')
+ await button('Join practice').click()
+ await expect(card).toContainText('You’re on the list.')
+ await expect(card.locator('[data-practice-result]')).toHaveCount(0)
+ expect(await page.evaluate(()=>Reflect.get(window,'playerChatFixture').outgoing)).toEqual([])
+})
+
+test('group practice reminders let only confirmed players adjust timing without losing a place',async({page},info)=>{
+ test.setTimeout(90000)
+ page.setDefaultTimeout(12000)
+ await useFirstPartyNavigation(page)
+ const {dialog,button}=await openWaitlistPractice(page,true)
+ const panel=dialog.locator('.practice-reminder'),toggle=panel.locator('summary')
+ await expect(panel).toHaveCount(0)
+ await button('Claim spot').click()
+ await expect(toggle).toContainText('2 hours before')
+ await toggle.click()
+ await expect(button('2 hours')).toHaveAttribute('aria-pressed','true')
+ await expect(panel).toContainText('Phone alerts are checked every 15 minutes')
+ await expect(panel).toContainText('Due now in Updates')
+ await dialog.locator('.practice-signup').evaluate(el=>el.scrollIntoView({block:'start'}))
+ await page.screenshot({path:info.outputPath('practice-reminder.png'),scale:'css'})
+ await chatPlanPhoneLayout(page,info,'practice-reminder',320)
+ await button('30 min').click()
+ await expect(toggle).toContainText('30 min before')
+ await toggle.click()
+ await expect(panel).toContainText('In Updates')
+ await button('Turn off reminder').click()
+ await expect(toggle).toContainText('Off')
+ await expect(dialog).toContainText('You’re still signed up')
+ await expect(button('Directions')).toBeEnabled()
+ await button('Directions').click()
+ const maps=page.getByRole('dialog',{name:'Directions'})
+ await expect(maps).toContainText('1330 Harvestowne')
+ await maps.getByRole('button',{name:'Close'}).click()
+ await toggle.click()
+ await page.evaluate(()=>{
+  const reminder=Reflect.get(window,'playerChatFixture').practice.queue.reminder
+  Object.assign(reminder,{minutes:60,version:crypto.randomUUID(),muted:true})
+ })
+ await button('1 day').click()
+ await expect(toggle).toContainText('Paused')
+ await toggle.click()
+ await expect(button('1 hour')).toHaveAttribute('aria-pressed','true')
+ await expect(panel).toContainText('Reminders are paused')
+ const state=await page.evaluate(()=>Reflect.get(window,'playerChatFixture'))
+ expect(state.practice.mine).toBe('in')
+ expect(state.practice.queue.reminder.minutes).toBe(60)
+ expect(state.outgoing).toEqual([])
+})
+
+test('group practice calendar checks the confirmed spot, notices edits and only sends the reviewed event',async({page},info)=>{
+ test.setTimeout(90000)
+ page.setDefaultTimeout(11000)
+ await useFirstPartyNavigation(page)
+ await page.addInitScript(()=>{
+  const practiceEditor={events:[] as Record<string,string>[],save:false,google:[] as string[]}
+  Object.assign(window,{practiceEditor,Capacitor:{
+   PluginHeaders:[{name:'TiqPracticeCalendar',methods:[{name:'present',rtype:'promise'}]}],
+   nativePromise:async(plugin:string,method:string,args:Record<string,string>)=>{
+    if(plugin!=='TiqPracticeCalendar'||method!=='present')throw Error('Unexpected calendar request')
+    practiceEditor.events.push(args)
+    return {saved:practiceEditor.save}
+   },
+  }})
+  window.open=url=>{practiceEditor.google.push(String(url));return null}
+ })
+ const {dialog,button}=await openWaitlistPractice(page,true)
+ const card=dialog.locator('.practice-signup')
+ const editor=()=>page.evaluate(()=>Reflect.get(window,'practiceEditor'))
+ const refresh=dialog.getByRole('button',{name:/^(Refresh|Check for updates)$/})
+ await expect(button('Add to calendar')).toHaveCount(0)
+ await button('Claim spot').click()
+ await expect(dialog.getByText('Spot claimed. You’re on the list.',{exact:true})).toBeVisible()
+ await expect(card).toContainText('You’re on the list.')
+ await button('Add to calendar').click()
+ await expect(button('Add to calendar')).toHaveAttribute('aria-expanded','true')
+ await expect(card).toContainText('90 min estimated')
+ await expect(card.locator('.practice-estimate time')).toHaveAttribute('datetime','2026-11-19T02:30:00.000Z')
+ await expect(card).toContainText('1330 Harvestowne Industrial Dr')
+ await expect(button('Google Calendar')).toBeEnabled()
+ await card.evaluate(el=>el.scrollIntoView({block:'start'}))
+ await page.screenshot({path:info.outputPath('practice-calendar.png'),scale:'css'})
+ await chatPlanPhoneLayout(page,info,'practice-calendar',320)
+ await button('Apple Calendar').click()
+ await expect(dialog).toContainText('Cancelled. No event added.')
+ await expect(button('Add to calendar')).toBeVisible()
+ expect((await editor()).events).toEqual([{
+   title:'Group tennis practice',start:'2026-11-19T01:00:00.000Z',end:'2026-11-19T02:30:00.000Z',
+   location:'Vetta West Racquet Sports, 1330 Harvestowne Industrial Dr, St. Peters, MO 63304',
+   notes:expect.stringContaining('End time estimated'),
+ }])
+ await page.evaluate(()=>{Reflect.get(window,'practiceEditor').save=true})
+ await button('Add to calendar').click()
+ await button('Apple Calendar').click()
+ await expect(dialog).toContainText('Saved to Apple Calendar.')
+ await button('Calendar options').click()
+ await page.evaluate(()=>{
+  const practice=Reflect.get(window,'playerChatFixture').practice
+  Object.assign(practice,{court:'Frontenac Racquet Club',revision:crypto.randomUUID(),startsAt:'2026-11-19T20:30:00-06:00'})
+ })
+ await button('Google Calendar').click()
+ await expect(card).toContainText('Practice changed')
+ await expect(card).toContainText('Frontenac Racquet Club')
+ expect((await editor()).google).toEqual([])
+ await button('Calendar options').click()
+ await button('Google Calendar').click()
+ await expect(dialog).toContainText('Finish saving in Google Calendar.')
+ const result=await editor()
+ expect(result.google).toHaveLength(1)
+ const url=new URL(result.google[0])
+ expect(url.origin+url.pathname).toBe('https://calendar.google.com/calendar/render')
+ expect(url.searchParams.get('dates')).toBe('20261120T023000Z/20261120T040000Z')
+ expect(url.searchParams.get('location')).toContain('10455 German Blvd')
+ expect(decodeURIComponent(url.href)).not.toMatch(/Evening.doubles|Avery|Taylor|Vetta West/)
+ await page.evaluate(()=>{Reflect.get(window,'playerChatFixture').practice.court='Court 7'})
+ await refresh.click()
+ await expect(card).toContainText('Update the time or court')
+ await button('Calendar options').click()
+ await page.evaluate(()=>{
+  const practice=Reflect.get(window,'playerChatFixture').practice
+  practice.mine='out'
+  practice.inCount--
+  practice.players.pop()
+  delete practice.queue.reminder
+ })
+ await button('Apple Calendar').click()
+ await expect(dialog).toContainText('no longer on the list')
+ await expect(card.locator('[data-group-export]')).toHaveCount(0)
+ expect((await editor()).events).toHaveLength(2)
+ expect(await page.evaluate(()=>Reflect.get(window,'playerChatFixture').outgoing)).toEqual([])
+})
+
+test('group practice calendar offers a file without the Apple editor and stops on cancellation',async({page})=>{
+ test.setTimeout(60000)
+ page.setDefaultTimeout(10000)
+ await useFirstPartyNavigation(page)
+ const {dialog,button}=await openWaitlistPractice(page,true)
+ await button('Claim spot').click()
+ await button('Add to calendar').click()
+ await expect(button('Apple Calendar')).toHaveCount(0)
+ const download=page.waitForEvent('download')
+ await button('Calendar file (.ics)').click()
+ expect((await download).suggestedFilename()).toBe('TenAceIQ-practice.ics')
+ await expect(dialog).toContainText('Calendar file prepared')
+ await button('Calendar options').click()
+ await page.evaluate(()=>{Reflect.get(window,'playerChatFixture').practice=null})
+ await button('Calendar file (.ics)').click()
+ await expect(dialog).toContainText('no longer upcoming')
+ await expect(dialog.locator('[data-group-calendar]')).toHaveCount(0)
 })
 
 test('group practice poll ranks availability, handles changed votes and opens a separate signup',async({page},info)=>{
@@ -4038,6 +4305,154 @@ test('group practice poll checks my calendar privately, keeps voting optional an
  await expect(poll).toHaveCount(0)
  await expect(button('Schedule practice')).toBeVisible()
  await expect(dialog.locator('[data-practice-rsvp]')).toHaveCount(0)
+})
+
+test('weekly group practice previews each date and keeps replies, edits and attendance separate',async({page},info)=>{
+ test.setTimeout(90000)
+ await useFirstPartyNavigation(page)
+ await page.clock.setFixedTime(new Date('2026-11-13T19:00:00Z'))
+ await page.setViewportSize({width:390,height:844})
+ await page.goto(origin+'/?player-chat=1&group-practice=1&weekly=1')
+ await page.evaluate(()=>{
+  const f=Reflect.get(window,'playerChatFixture')
+  f.weekly.attendance=[{id:crypto.randomUUID(),startsAt:'2026-11-06T20:00:00Z',court:'Court 3',
+    players:[{id:f.player,name:'Jamie',attended:null}]}]
+ })
+ await page.getByRole('navigation',{name:'Main navigation'}).getByRole('button',{name:/^Chats/}).click()
+ await page.getByRole('button',{name:'Contacts',exact:true}).click()
+ const dialog=page.locator('dialog.player-chats-dialog')
+ const button=(name:string)=>dialog.getByRole('button',{name,exact:true})
+ await button('New group').click()
+ await dialog.getByRole('textbox',{name:'Group name'}).fill('Friday doubles')
+ await button('Create group').click()
+ await button('Schedule practice').click()
+ await dialog.getByLabel('Date',{exact:true}).fill('2026-11-20')
+ await dialog.getByLabel('Start time',{exact:true}).fill('18:00')
+ await dialog.getByLabel('Repeat').selectOption('3')
+ await expect(dialog.locator('[data-week-preview] time')).toHaveCount(3)
+ const court=dialog.getByRole('textbox',{name:'Court or club'})
+ await court.fill('Court 2')
+ await chatPlanPhoneLayout(page,info,'weekly-draft',320)
+ await page.setViewportSize({width:320,height:568})
+ await court.fill('Vetta West Racquet Sports')
+ // Long values may scroll within a single-line input. The field and sheet must fit.
+ expect(await court.evaluate(input=>{
+  const bounds=input.getBoundingClientRect(),label=input.closest('label')!.getBoundingClientRect()
+  return bounds.left>=label.left-1&&bounds.right<=label.right+1&&
+   [input.closest('.chat-plan-card')!,input.closest('.player-chat-content')!].every(el=>el.scrollWidth<=el.clientWidth)
+ })).toBe(true)
+ await page.setViewportSize({width:390,height:844})
+ await button('Post 3 practices').click()
+ const card=dialog.getByRole('region',{name:'Upcoming practice'})
+ const dates=card.getByRole('combobox',{name:'Practice date'})
+ await expect(dates.locator('option')).toHaveCount(3)
+ await expect(card.getByText('0 of 4 spots filled')).toBeVisible()
+ await dates.selectOption({index:1})
+ await button('Join practice').click()
+ await expect(card.getByText('1 of 4 spots filled')).toBeVisible()
+ await expect(dates.locator('option:checked')).toHaveText(/27.*Joined/)
+ await card.locator('.practice-reminder summary').click()
+ await card.locator('[data-practice-lead="30"]').click()
+ await expect(card.locator('.practice-reminder summary')).toContainText('30 min')
+ await button('Edit practice').click()
+ await expect(dialog.getByLabel('Repeat')).toHaveCount(0)
+ await dialog.getByRole('textbox',{name:'Court or club'}).fill('Vetta West · Court 2')
+ await button('Save changes').click()
+ await expect(card.getByText('Vetta West · Court 2')).toBeVisible()
+ await dates.selectOption({index:0})
+ await expect(card.getByText('0 of 4 spots filled')).toBeVisible()
+ await expect(card.getByText('Vetta West Racquet Sports')).toBeVisible()
+ await dates.selectOption({index:1})
+ await expect(card.locator('.practice-reminder summary')).toContainText('30 min')
+ await card.evaluate(el=>el.scrollIntoView({block:'start'}))
+ await page.screenshot({path:info.outputPath('weekly-dates.png'),scale:'css'})
+ await chatPlanPhoneLayout(page,info,'weekly-posted',320)
+ const roll=dialog.locator('.weekly-attendance')
+ await roll.getByText('Practice attendance').click()
+ await roll.getByText(/0 of 1 here/).click()
+ await button('Here').click()
+ await expect(roll.getByText(/1 of 1 here/)).toBeVisible()
+ await expect(button('Here')).toHaveAttribute('aria-pressed','true')
+ await button('Here').click()
+ await expect(button('Here')).toHaveAttribute('aria-pressed','false')
+ await button('Missed').click()
+ await expect(button('Missed')).toHaveAttribute('aria-pressed','true')
+ page.once('dialog',prompt=>prompt.accept())
+ await button('Cancel practice').click()
+ await expect(dates.locator('option')).toHaveCount(2)
+ await expect(dates.locator('option').filter({hasText:'Joined'})).toHaveCount(0)
+ await expect(card.getByText('0 of 4 spots filled')).toBeVisible()
+})
+
+test('weekly group practice player history keeps unmarked sign-ups separate and links to the right date',async({page},info)=>{
+ await useFirstPartyNavigation(page)
+ await page.clock.setFixedTime(new Date('2026-11-13T19:00:00Z'))
+ await page.setViewportSize({width:390,height:844})
+ await page.goto(origin+'/?player-chat=1&group-practice=1&weekly=1')
+ await page.evaluate(()=>{
+  const f=Reflect.get(window,'playerChatFixture')
+  const sam=crypto.randomUUID()
+  f.weekly.attendance=['2026-11-06','2026-10-30','2026-10-23'].map((date,index)=>({
+   id:crypto.randomUUID(),startsAt:date+'T20:00:00Z',court:'Court '+(3-index),
+   players:[{id:f.player,name:'Jamie',attended:index===0?null:index===1},{id:sam,name:'Sam',attended:true}],
+  }))
+ })
+ await page.getByRole('navigation',{name:'Main navigation'}).getByRole('button',{name:/^Chats/}).click()
+ await page.getByRole('button',{name:'Contacts',exact:true}).click()
+ const dialog=page.locator('dialog.player-chats-dialog')
+ const button=(name:string)=>dialog.getByRole('button',{name,exact:true})
+ await button('New group').click()
+ await dialog.getByRole('textbox',{name:'Group name'}).fill('Friday doubles')
+ await button('Create group').click()
+ const attendance=dialog.locator('.weekly-attendance')
+ await attendance.getByText('Practice attendance',{exact:true}).click()
+ const history=attendance.locator('.practice-participation')
+ await history.locator('summary').click()
+ await expect(history.locator('dd')).toHaveText(['4','1','1'])
+ await expect(history.getByRole('region',{name:'Jamie'}).locator('button span')).toHaveText(['Unmarked','Here','Missed'])
+ await history.evaluate(el=>el.scrollIntoView({block:'start'}))
+ await page.screenshot({path:info.outputPath('participation.png'),scale:'css',animations:'disabled'})
+ for(const [width,size] of [[390,16],[320,16],[320,22]]){
+  await page.setViewportSize({width,height:844})
+  await page.evaluate(value=>document.documentElement.style.fontSize=value+'px',size)
+  expect(await attendance.evaluate(root=>[root,root.closest('.player-chat-content')!,...root.querySelectorAll('.practice-participation,button[data-review-practice],dl')]
+    .every(el=>el.scrollWidth<=el.clientWidth+1&&(!el.matches('button')||el.getBoundingClientRect().height>=44)))).toBe(true)
+ }
+ await history.getByRole('button',{name:/Jamie.*Nov 6.*Unmarked/}).click()
+ const date=attendance.locator('details[open]')
+ await expect(date.getByText('Court 3')).toBeVisible()
+ const here=date.getByRole('group',{name:'Jamie'}).getByRole('button',{name:'Here'})
+ await expect(here).toBeFocused()
+ await here.click()
+ await expect(here).toHaveAttribute('aria-pressed','true')
+ await history.locator('summary').click()
+ await expect(history.locator('dd')).toHaveText(['5','1','0'])
+ await expect(history.getByRole('region',{name:'Jamie'}).locator('button span')).toHaveText(['Here','Here','Missed'])
+ expect(await page.evaluate(()=>Reflect.get(window,'playerChatFixture').outgoing.length)).toBe(0)
+})
+
+test('weekly group practice reminder opens the correct later date for a player',async({page})=>{
+ await useFirstPartyNavigation(page)
+ await page.clock.setFixedTime(new Date('2026-11-18T23:50:00Z'))
+ await page.goto(origin+'/?player-chat=1&group-practice=1&weekly=1')
+ await page.evaluate(()=>{
+  const f=Reflect.get(window,'playerChatFixture'),updates=Reflect.get(window,'firstPartyUpdatesFixture')
+  const id=crypto.randomUUID(),owner='11111111-1111-4111-8111-111111111111'
+  f.title='Evening doubles';f.group=true;f.practiceGuest=true
+  f.practice={id:crypto.randomUUID(),revision:crypto.randomUUID(),startsAt:'2026-11-19T01:00:00Z',court:'Court 1',
+   capacity:4,inCount:0,mine:null,players:[]}
+  f.weekly.later=[{...f.practice,id,startsAt:'2026-11-26T01:00:00Z',court:'Court 5'}]
+  updates.matchReminders.push({id:crypto.randomUUID(),recipient_profile_id:owner,notification_type:'schedule',
+   title:'Group practice changed',body:'Evening doubles',href:'/chats?room='+f.room+'&practice='+id,
+   conversation_id:f.room,schedule_event_id:id,read_at:null,created_at:'2026-11-18T23:48:00Z'})
+ })
+ await page.locator('.native-updates-entry').click()
+ await page.getByRole('dialog',{name:'Updates',exact:true}).getByRole('button',{name:'Open practice',exact:true}).click()
+ const dialog=page.locator('dialog.player-chats-dialog')
+ await expect(dialog.getByRole('heading',{name:'Upcoming practice'})).toBeFocused()
+ await expect(dialog.getByText('Court 5',{exact:true})).toBeVisible()
+ await expect(dialog.getByText('Practice attendance')).toHaveCount(0)
+ await expect(dialog.locator('[data-practice-edit]')).toHaveCount(0)
 })
 
 test('a pinned group practice accepts a reply from the chat and shows the sign-up list',async({page},info)=>{

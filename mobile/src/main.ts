@@ -314,7 +314,7 @@ function resumeAppLink(){
   else if(link.kind==='team-invite')launchTeamInvite(link.href)
   else if(link.kind==='player-invite'||link.kind==='player-chat'){
    playerChats=openPlayerChats(client,owner,current,()=>{playerChats=null;if(current())openTeamRoom()},
-    link.kind==='player-invite'?{token:link.token,closeToSource:true}:{room:link.id,hit:link.hit,closeToSource:!!link.hit})
+    link.kind==='player-invite'?{token:link.token,closeToSource:true}:{room:link.id,hit:link.hit,practice:link.practice,closeToSource:!!(link.hit||link.practice)})
   }
   else if(link.kind==='league')competitions=openCompetitions(client,owner,current,'discover',()=>openTeamRoom(),undefined,undefined,link.id)
   else if(link.kind==='tournament')tournaments=openTournaments(client,owner,current,()=>{tournaments=null},undefined,undefined,'Close',link.id)

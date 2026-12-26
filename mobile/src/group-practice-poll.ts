@@ -24,12 +24,12 @@ export function addPollTime(starts:string[],date:string,time:string) {
   return [...starts,iso].sort()
 }
 
-export function pollBuilder(draft:PollDraft,capacity:string,saved:SavedCourts) {
+export function pollBuilder(draft:PollDraft,capacity:string,saved:SavedCourts,weekly=false) {
   const count=draft.starts.length
   return `<section class="group-practice-card chat-plan-card poll-builder" aria-labelledby="group-practice-title">
     ${planHeading('Schedule practice','group-practice-title','calendar')}
     <form data-poll-builder>
-      ${practiceMode(true)}
+      ${practiceMode(true,weekly)}
       <p>Offer two or three times. You’ll choose one after the group votes.</p>
       <div class="poll-location">
         <label>Club<select name="clubId" required><option value="">Choose a club</option>${hittingClubOptions(saved,draft.clubId)}</select></label>

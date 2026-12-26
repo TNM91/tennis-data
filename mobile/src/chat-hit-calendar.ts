@@ -73,7 +73,7 @@ export function hitCalendarForChat(client:SupabaseClient,owner:string,active:()=
     return cache
   }
 
-  // Only compare when asked. Keep hints in this dialog, separate from the shared poll and vote.
+  // Only compare when asked. Keep hints in this dialog, separate from votes and sign-ups.
   type Hint={state:'warning'|'clear'|'missing';text:string}
   type Preview={key:string;until:number;result:Promise<Hint[]>}
   let preview:Preview|undefined
@@ -96,12 +96,13 @@ export function hitCalendarForChat(client:SupabaseClient,owner:string,active:()=
     })
   }
 
-  function bindPoll(panel:HTMLElement) {
-    const choices=Array.from(panel.parentElement!.querySelectorAll<HTMLElement>('[data-poll-slot]'))
-    const starts=choices.map(choice=>choice.dataset.pollSlot!)
-    const key=[panel.dataset.pollCalendar,...starts].join('|')
-    const button=panel.querySelector<HTMLButtonElement>('[data-poll-check]')!
-    const status=panel.querySelector<HTMLElement>('[role=status]')!
+  function bindPreview(panel:HTMLElement) {
+    const practice=panel.dataset.calendarAt
+    const choices=practice?[]:Array.from(panel.parentElement!.querySelectorAll<HTMLElement>('[data-poll-slot]'))
+    const starts=practice?[practice]:choices.map(choice=>choice.dataset.pollSlot!)
+    const key=[practice?'practice':'poll',panel.dataset.practiceCheckPanel??panel.dataset.pollCalendar,...starts].join('|')
+    const button=panel.querySelector<HTMLButtonElement>('[data-poll-check],[data-practice-check]')!
+    const status=panel.querySelector<HTMLElement>('[role=status],[data-practice-result]')!
     const current=()=>active()&&panel.isConnected
     const display=(hints?:Hint[])=>choices.forEach((choice,index)=>{
       const label=choice.querySelector<HTMLElement>('.poll-check-result')!
@@ -112,24 +113,33 @@ export function hitCalendarForChat(client:SupabaseClient,owner:string,active:()=
     const expire=()=>{
       if(!current())return
       display()
+      delete status.dataset.state
       status.textContent='Calendar check expired. Check again for changes.'
     }
     const show=async (request:Preview)=>{
-      button.disabled=true
+      button.setAttribute('aria-disabled','true')
+      delete status.dataset.state
       status.textContent='Checking your TenAceIQ calendar…'
       const hints=await request.result
       if(!current()||request!==preview)return
-      button.disabled=false
+      button.removeAttribute('aria-disabled')
       button.textContent='Check again'
       if(request.until<=Date.now()){expire();return}
-      display(hints)
-      const warnings=hints.filter(h=>h.state==='warning').length
-      status.textContent=hints.some(h=>h.state==='missing')?'Calendar incomplete. You can still vote.':
-        warnings?`Only you see ${warnings} schedule ${warnings===1?'alert':'alerts'}.`:'No conflicts found. Only you see this.'
+      if(practice){
+        const hint=hints[0]
+        status.dataset.state=hint.state
+        status.textContent=hint.state==='missing'?'Calendar incomplete. You can still reply.':
+          hint.state==='clear'?'No conflicts found on your TenAceIQ calendar.':hint.text+'. Only you see this.'
+      }else{
+        display(hints)
+        const warnings=hints.filter(h=>h.state==='warning').length
+        status.textContent=hints.some(h=>h.state==='missing')?'Calendar incomplete. You can still vote.':
+          warnings?`Only you see ${warnings} schedule ${warnings===1?'alert':'alerts'}.`:'No conflicts found. Only you see this.'
+      }
       expiry=setTimeout(expire,request.until-Date.now())
     }
     button.onclick=()=>{
-      if(!current())return
+      if(!current()||button.hasAttribute('aria-disabled'))return
       clearTimeout(expiry)
       display()
       preview={key,until:Date.now()+ttl,result:compare(starts)}
@@ -140,8 +150,9 @@ export function hitCalendarForChat(client:SupabaseClient,owner:string,active:()=
 
   return function bind(dialog:HTMLDialogElement,incoming?:ChatHit|null,replacing?:string,suggest?:(time:string)=>void) {
     clearTimeout(expiry)
-    const poll=dialog.querySelector<HTMLElement>('[data-poll-calendar]')
-    if(poll)bindPoll(poll)
+    const checkPanel=dialog.querySelector<HTMLElement>('[data-poll-calendar],[data-practice-check-panel]')
+    if(checkPanel)bindPreview(checkPanel)
+    else preview=undefined
     const panel=dialog.querySelector<HTMLElement>('[data-hit-calendar]')
     if(!panel)return
     const form=panel.closest('form')

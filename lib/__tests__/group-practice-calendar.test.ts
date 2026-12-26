@@ -1,0 +1,58 @@
+import {describe,expect,it} from 'vitest'
+import {readFileSync} from 'node:fs'
+import type {GroupPractice} from '../group-practice-contract'
+import {practiceEvent,practiceGoogleUrl,practiceIcs,samePracticeSlot} from '../../mobile/src/group-practice-calendar'
+
+const practice:GroupPractice={
+  id:'aaaaaaaa-0000-4000-8000-000000000001',revision:'aaaaaaaa-0000-4000-8000-000000000002',
+  startsAt:'2027-03-14T01:30:00-06:00',court:'Vetta West Racquet Sports',capacity:6,
+  mine:'in',inCount:1,players:[{id:'bbbbbbbb-0000-4000-8000-000000000003',name:'Private Name'}],
+  queue:{held:0,waiting:0,mine:null},
+}
+
+describe('group practice calendar',()=>{
+  it('only prepares an upcoming practice for a confirmed player',()=>{
+    for(const mine of [null,'out'] as const)expect(practiceEvent({...practice,mine},0)).toBeNull()
+    expect(practiceEvent(practice,Date.parse(practice.startsAt))).toBeNull()
+    expect(practiceEvent({...practice,startsAt:'invalid'},0)).toBeNull()
+  })
+
+  it('uses the same 90 elapsed minutes through a DST change across all providers',()=>{
+    const plan=practiceEvent(practice,0)!
+    expect(plan.start).toBe('2027-03-14T07:30:00.000Z')
+    expect(plan.end).toBe('2027-03-14T09:00:00.000Z')
+    const google=new URL(practiceGoogleUrl(plan))
+    expect(google.origin).toBe('https://calendar.google.com')
+    expect(google.searchParams.get('dates')).toBe('20270314T073000Z/20270314T090000Z')
+    expect(google.searchParams.get('location')).toContain('1330 Harvestowne Industrial Dr')
+    const file=practiceIcs(practice.id,plan).replace(/\r\n /g,'')
+    expect(file).toContain('DTSTART:20270314T073000Z\r\nDTEND:20270314T090000Z')
+    expect(file).toContain('LOCATION:'+plan.location.replaceAll(',', '\\,'))
+    expect(file).not.toMatch(/ATTENDEE|ORGANIZER|URL:|Private Name|bbbbbbbb|000000000002/)
+    expect(decodeURIComponent(google.href)).not.toMatch(/Private.Name|aaaaaaaa|bbbbbbbb/)
+  })
+
+  it('keeps manual court text in a single field and a stable file ID across edits',()=>{
+    const moved={...practice,court:'Court 4; east, A & B?add=1',startsAt:'2027-05-02T00:00:00Z'}
+    const plan=practiceEvent(moved,0)!
+    const params=new URL(practiceGoogleUrl(plan)).searchParams
+    expect(params.get('location')).toBe(moved.court)
+    expect(params.has('add')).toBe(false)
+    const before=practiceIcs(practice.id,practiceEvent(practice,0)!)
+    const after=practiceIcs(moved.id,plan)
+    expect(after).toContain('LOCATION:Court 4\\; east\\, A & B?add=1')
+    for(const file of [before,after])expect(file).toContain('UID:group-practice-'+practice.id+'@tenaceiq.com')
+    expect(samePracticeSlot(practice,{...practice,startsAt:'2027-03-14T07:30:00Z'})).toBe(true)
+    expect(samePracticeSlot(practice,{...practice,court:moved.court})).toBe(false)
+    expect(samePracticeSlot(practice,{...practice,id:'different'})).toBe(false)
+    expect(samePracticeSlot(practice,{...practice,startsAt:moved.startsAt})).toBe(false)
+  })
+
+  it('registers the iOS editor only on supported devices without requesting calendar permissions',()=>{
+    const native=readFileSync('mobile/native/TenAceIQPurchases.swift','utf8')
+    expect(native).toMatch(/if #available\(iOS 17\.0, \*\) \{\s*bridge\?\.registerPluginInstance\(TenAceIQPracticeCalendar\(\)\)/)
+    expect(native).toContain('let editor = EKEventEditViewController()')
+    expect(native).toContain('"saved": action == .saved')
+    expect(native).not.toMatch(/requestFullAccessToEvents|requestWriteOnlyAccessToEvents|requestAccess\(to: \.event/)
+  })
+})

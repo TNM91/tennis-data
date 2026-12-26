@@ -4,10 +4,12 @@ import {playerChatTransport} from '../player-chats-transport'
 import {playerChatEndpoint} from '../player-chats-contract'
 import {chatHitChangesHeader} from '../chat-hit-contract'
 import {exhibitionHeader,exhibitionScore,readExhibitions} from '../chat-exhibition'
+import {readWeeklyPractice,weeklyPracticeHeader,weeklyStarts} from '../group-practice-contract'
 import {exhibitionCalendar,exhibitionRematch} from '../../mobile/src/group-exhibition-card'
 
-const {auth,rpc}=vi.hoisted(()=>({auth:vi.fn(),rpc:vi.fn()}))
-vi.mock('@/lib/native-hit-push',()=>({nativeHitPushConfigured:()=>false,sendDueNativeHitPush:vi.fn()}))
+const {auth,rpc,notifyOffers,postResponse}=vi.hoisted(()=>({auth:vi.fn(),rpc:vi.fn(),notifyOffers:vi.fn(),postResponse:vi.fn()}))
+vi.mock('next/server',async original=>({...await original<typeof import('next/server')>(),after:postResponse}))
+vi.mock('@/lib/native-hit-push',()=>({nativeHitPushConfigured:()=>false,sendDueNativeHitPush:vi.fn(),sendDueGroupPracticePush:notifyOffers}))
 vi.mock('@/lib/mobile-account-auth',async original=>({
   ...await original<typeof import('@/lib/mobile-account-auth')>(),
   verifiedAccount:auth,accountClient:()=>({rpc}),
@@ -27,6 +29,106 @@ beforeEach(()=>{
  auth.mockResolvedValue({user:{id:owner}})
 })
 afterEach(()=>{vi.unstubAllEnvs()})
+
+it('checks series and attendance inputs before calling the organizer RPCs',async()=>{
+ const id=crypto.randomUUID(),player=crypto.randomUUID()
+ const date=new Date(Date.now()+3*86400000).toISOString().slice(0,10)
+ const starts=weeklyStarts(date,'16:00',3),zone=Intl.DateTimeFormat().resolvedOptions().timeZone
+ expect(starts.map(start=>new Date(start).getHours())).toEqual([16,16,16])
+ expect(()=>weeklyStarts(date,'16:00',7)).toThrow()
+ const schedule={action:'practice_weeks',id,room:inviteId,court:'Court 3',capacity:6,zone,starts}
+ const mark={action:'practice_attendance',id,room:inviteId,player,previous:null,attended:true}
+ for(const extra of [{owner},{zone:' '},{starts:starts.slice(0,1)},{starts:[...starts,...starts,...starts]},{capacity:33}]){
+  expect((await write({...schedule,...extra})).status).toBe(400)
+ }
+ for(const extra of [{owner},{player:null},{previous:true},{attended:'yes'}]){
+  expect((await write({...mark,...extra})).status).toBe(400)
+ }
+ expect(rpc).not.toHaveBeenCalled()
+ respond({code:'ok'})
+ expect((await write(schedule)).status).toBe(200)
+ expect(rpc).toHaveBeenLastCalledWith('native_group_practice_weeks',{
+  p_owner:owner,p_id:id,p_room:inviteId,p_starts:starts,p_zone:zone,p_capacity:6,p_court:'Court 3',
+ })
+ respond({code:'ok'})
+ expect((await write(mark)).status).toBe(200)
+ expect(rpc).toHaveBeenLastCalledWith('native_group_practice_attendance',{
+  p_owner:owner,p_room:inviteId,p_id:id,p_player:player,p_previous:null,p_attended:true,
+ })
+ for(const input of [schedule,mark]){
+  respond({code:'forbidden'})
+  expect((await write(input)).status).toBe(403)
+  respond({code:'stale'})
+  expect((await write(input)).status).toBe(409)
+ }
+})
+
+it('shows the weekly capability only when deployed and strips attendance for players',async()=>{
+ const first={id:crypto.randomUUID(),revision:crypto.randomUUID(),startsAt:expiresAt,court:'Court 1',capacity:4,
+  mine:null,inCount:0,players:[]}
+ const later={...first,id:crypto.randomUUID(),startsAt:'2030-01-08T00:00:00Z'}
+ const record={id:crypto.randomUUID(),startsAt:'2026-10-10T10:00:00Z',court:'Court 2',
+  players:[{id:owner,name:'Avery',attended:true}]}
+ const weekly={later:[later],attendance:[record]}
+ expect(()=>readWeeklyPractice({...weekly,later:[later,later]},first,true)).toThrow()
+ expect(()=>readWeeklyPractice(weekly,null,true)).toThrow()
+ const room={id:inviteId,title:'Tennis',group:true,manage:true,more:false,messages:[],members:[],practice:first,exhibitions:[]}
+ const get=async()=>GET(new Request(path+'?room='+inviteId,{headers:{[exhibitionHeader]:'1',[weeklyPracticeHeader]:'1'}}))
+ rpc.mockReturnValueOnce({retry:async()=>({error:{code:'PGRST202'}})})
+ respond({code:'ok',room})
+ expect((await (await get()).json()).room.weekly).toBeUndefined()
+ expect(rpc).toHaveBeenLastCalledWith('native_chat_with_exhibitions',expect.anything())
+ for(const manage of [true,false]){
+  respond({code:'ok',room:{...room,manage,weekly}})
+  const data=await (await get()).json()
+  expect(data.room.weekly.attendance).toEqual(manage?[record]:[])
+  expect(data.room.weekly.later).toHaveLength(1)
+  expect(rpc).toHaveBeenLastCalledWith('native_chat_with_practice_dates',{p_owner:owner,p_room:inviteId})
+ }
+})
+
+it('checks only the affected practice after edits, passes or withdrawals succeed',async()=>{
+ const id=crypto.randomUUID(),revision=crypto.randomUUID(),target={room:inviteId,id}
+ for(const change of [
+  {action:'practice_reply',response:'out'},
+  {action:'practice_leave_queue',revision,ticket:crypto.randomUUID()},
+  {action:'practice_edit',startsAt:expiresAt,court:'Court 6',capacity:6,revision,request:crypto.randomUUID()},
+ ]){
+  respond({code:'ok'})
+  expect((await write({...target,...change})).status).toBe(200)
+  expect(postResponse).toHaveBeenCalledTimes(1)
+  expect(notifyOffers).not.toHaveBeenCalled()
+  await postResponse.mock.calls[0][0]()
+  expect(notifyOffers).toHaveBeenCalledExactlyOnceWith({rpc},id)
+  postResponse.mockClear()
+  notifyOffers.mockClear()
+ }
+ respond({code:'ok'})
+ expect((await write({...target,action:'practice_reply',response:'in'})).status).toBe(200)
+ respond({code:'forbidden'})
+ expect((await write({...target,action:'practice_reply',response:'out'})).status).toBe(403)
+ expect(postResponse).not.toHaveBeenCalled()
+})
+
+it('updates only the signed-in practice reminder with supported times and current versions',async()=>{
+ const id=crypto.randomUUID(),revision=crypto.randomUUID(),version=crypto.randomUUID()
+ const choice={action:'practice_reminder',room:inviteId,id,revision,version,minutes:60}
+ for(const edit of [{owner},{revision:null},{version:'stale'},{minutes:'120'},{minutes:90},{minutes:-1}]){
+   expect((await write({...choice,...edit})).status).toBe(400)
+ }
+ expect(rpc).not.toHaveBeenCalled()
+ for(const minutes of [0,30,60,120,1440]){
+   respond({code:'ok'})
+   expect((await write({...choice,minutes})).status).toBe(200)
+   expect(rpc).toHaveBeenLastCalledWith('native_group_practice_reminder',{
+     p_owner:owner,p_room:inviteId,p_id:id,p_revision:revision,p_version:version,p_minutes:minutes,
+   })
+ }
+ respond({code:'stale'})
+ expect((await write(choice)).status).toBe(409)
+ respond({code:'forbidden'})
+ expect((await write(choice)).status).toBe(403)
+})
 
 it('limits practice holds to the signed-in player, current revision and exact waitlist ticket',async()=>{
  const id=crypto.randomUUID(),revision=crypto.randomUUID(),ticket=crypto.randomUUID()

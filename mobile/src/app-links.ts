@@ -26,6 +26,10 @@ export function readAppLink(value:unknown):AppLink|null {
    if(token)return {kind:'player-invite',token}
   }
   const room=u.searchParams.get('room'),hit=u.searchParams.get('hit')
+  const practice=u.searchParams.get('practice')
+  if(u.pathname===playerChatPath&&only(['room','practice'])&&teamChatMessageId(room)&&teamChatMessageId(practice)){
+   return {kind:'player-chat',id:room.toLowerCase(),practice:practice.toLowerCase()}
+  }
   if(u.pathname===playerChatPath&&only(['room','hit'])&&teamChatMessageId(room)&&(hit===null||teamChatMessageId(hit))){
    return {kind:'player-chat',id:room.toLowerCase(),...(hit?{hit:hit.toLowerCase()}:{})}
   }

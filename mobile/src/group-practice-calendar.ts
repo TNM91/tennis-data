@@ -1,0 +1,62 @@
+import {Capacitor,registerPlugin} from '@capacitor/core'
+import type {GroupPractice} from '../../lib/group-practice-contract'
+import {stLouisHittingClubs} from '../../lib/hitting-clubs'
+import {resolveCalendarLocation} from '../../lib/calendar-location'
+import {buildTennisCalendarFeed} from '../../lib/tiq-league-schedule-calendar'
+import {Browser} from './native-browser'
+import {exportCoachFile} from './native-coach-files'
+
+// A posted poll stores the listed name. Don't guess directions from a partial match.
+export function practiceClub(court:string) {
+  return stLouisHittingClubs.find(club=>club.name.toLowerCase()===court.trim().toLowerCase())
+}
+
+export const practiceMinutes=90
+const title='Group tennis practice'
+const notes='End time estimated. Check TenAceIQ for time and court changes.'
+const editor=registerPlugin<{
+  present:(options:{start:string;end:string;location:string;title:string;notes:string})=>Promise<{saved:boolean}>
+}>('TiqPracticeCalendar')
+
+export const hasPracticeEditor=()=>Capacitor.isPluginAvailable('TiqPracticeCalendar')
+export type PracticeCalendarCopy=Pick<GroupPractice,'id'|'startsAt'|'court'>
+export function samePracticeSlot(previous:PracticeCalendarCopy,latest:PracticeCalendarCopy) {
+  return previous.id===latest.id&&Date.parse(previous.startsAt)===Date.parse(latest.startsAt)&&previous.court===latest.court
+}
+
+export function practiceEvent(p:GroupPractice,now=Date.now()) {
+  const start=new Date(p.startsAt)
+  if(p.mine!=='in'||!(start.getTime()>now))return null
+  const club=practiceClub(p.court)
+  const location=club?club.name+', '+club.destination:resolveCalendarLocation(p.court)
+  return {start:start.toISOString(),end:new Date(start.getTime()+practiceMinutes*60000).toISOString(),title,notes,location}
+}
+type PracticeEvent=NonNullable<ReturnType<typeof practiceEvent>>
+
+export function practiceGoogleUrl(event:PracticeEvent) {
+  const utc=(date:string)=>date.replace(/[-:]/g,'').replace(/\.\d{3}/,'')
+  const params=new URLSearchParams({action:'TEMPLATE',text:event.title,dates:utc(event.start)+'/'+utc(event.end),
+    location:event.location,details:event.notes})
+  return 'https://calendar.google.com/calendar/render?'+params
+}
+
+export function practiceIcs(id:string,event:PracticeEvent) {
+  return buildTennisCalendarFeed([{
+    id:'group-practice-'+id, title:event.title, date:event.start.slice(0,10),startsAt:new Date(event.start),
+    durationMinutes:practiceMinutes,location:event.location,description:event.notes,
+  }],{calendarName:'TenAceIQ · Practice',includeEventUrls:false})
+}
+
+export async function openPracticeCalendar(kind:'apple'|'google'|'file',owner:string,current:()=>boolean,id:string,event:PracticeEvent) {
+  if(!current())return
+  if(kind==='apple'){
+    const result=await editor.present(event)
+    return result.saved?{offered:true,message:'Saved to Apple Calendar.'}:{offered:false,message:'Cancelled. No event added.'}
+  }
+  if(kind==='google'){
+    await Browser.open({url:practiceGoogleUrl(event)})
+    return {offered:true,message:'Finish saving in Google Calendar.'}
+  }
+  await exportCoachFile(owner,current,new Blob([practiceIcs(id,event)],{type:'text/calendar'}),'TenAceIQ-practice.ics')
+  return {offered:true,message:'Calendar file prepared. Open it in your calendar to add the practice.'}
+}

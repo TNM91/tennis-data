@@ -52,6 +52,7 @@ import {shiftCalendarDay} from '../../mobile/src/calendar-data'
 import {calendarTeamMatchesHeader} from '../../lib/native-calendar-contract'
 import {chatHitChangesHeader,chatHitsHeader,hitOption,parseChatHitAction,type ChatHit} from '../../lib/chat-hit-contract'
 import {exhibitionHeader,parseExhibitionAction,type Exhibition} from '../../lib/chat-exhibition'
+import {weeklyPracticeHeader,parseGroupPracticeAction,type WeeklyPractice} from '../../lib/group-practice-contract'
 import {hittingPlanStart} from '../../lib/hitting-plan'
 import type {LeagueDraftWrite,SavedLeagueDraft} from '../../lib/native-league-draft-contract'
 import {readReviewedNextMatch} from '../../lib/team-fixtures-contract'
@@ -95,6 +96,7 @@ const playerChatFixture={
  rematchSource:null as ChatHit|null,
  confirmedHit:undefined as ChatHit|undefined,
  practice:null as import('../../lib/group-practice-contract').GroupPractice|null,
+ weekly:new URL(location.href).searchParams.has('weekly')?{later:[],attendance:[]} as WeeklyPractice:undefined,
  practicePoll:null as PracticePoll|null,
  pollVotes:[] as unknown[],
  practiceGuest:false,
@@ -685,29 +687,61 @@ window.fetch=async(input,init)=>{
    if(body.action==='practice_create'&&body.id&&body.startsAt&&body.court&&body.capacity){
     state.practice={id:body.id,revision:crypto.randomUUID(),startsAt:body.startsAt,court:body.court,capacity:body.capacity,mine:null,inCount:0,players:[]}
    }
-   if(body.action==='practice_edit'&&state.practice&&body.request&&body.startsAt&&body.court&&body.capacity){
-    state.practice={...state.practice,revision:body.request,startsAt:body.startsAt,court:body.court,capacity:body.capacity}
+   if(state.weekly&&(body.action==='practice_weeks'||body.action==='practice_attendance')){
+    const input=parseGroupPracticeAction(body)
+    if(input?.action==='practice_weeks'){
+     const [first,...later]=input.starts.map((startsAt,index)=>({
+      id:index?crypto.randomUUID():input.id,revision:crypto.randomUUID(),startsAt,court:input.court,capacity:input.capacity,
+      mine:null,inCount:0,players:[],queue:{waiting:0,held:0,mine:null},
+     }))
+     state.practice=first
+     state.weekly.later=later
+    }else if(input?.action==='practice_attendance'){
+     const player=state.weekly.attendance.find(day=>day.id===input.id)?.players.find(person=>person.id===input.player)
+     if(!player||player.attended!==input.previous)return Response.json({ok:false},{status:409})
+     player.attended=input.attended
+    }
+    return Response.json(base)
+   }
+   const selectedPractice=[state.practice,...state.weekly?.later??[]].find(event=>event?.id===body.id)
+   if(body.action==='practice_edit'&&selectedPractice&&body.request&&body.startsAt&&body.court&&body.capacity){
+    Object.assign(selectedPractice,{revision:body.request,startsAt:body.startsAt,court:body.court,capacity:body.capacity})
+   }
+   if(body.action==='practice_reminder'){
+    const event=selectedPractice,reminder=event?.queue?.reminder
+    const value=body as unknown as {minutes:import('../../lib/group-practice-contract').PracticeLead;version:string}
+    if(!event||event.mine!=='in'||!reminder||reminder.version!==value.version||event.id!==body.id||event.revision!==body.revision)
+     return Response.json({...base,ok:false,message:'Practice changed. Review the latest details.'},{status:409})
+    reminder.minutes=value.minutes
+    reminder.version=crypto.randomUUID()
+    return Response.json(base)
    }
    if(['practice_wait','practice_leave_queue','practice_claim'].includes(body.action)){
-    const event=state.practice,q=event?.queue
+    const event=selectedPractice,q=event?.queue
     if(!q||!event||event.id!==body.id||event.revision!==body.revision)return Response.json({ok:false},{status:409})
     if(body.action==='practice_wait'){
-     q.mine={ticket:crypto.randomUUID(),position:++q.waiting,until:null}
+     q.mine={ticket:crypto.randomUUID(),position:++q.waiting,until:null,notice:'phone'}
     }else{
      if(!q.mine||q.mine.ticket!==body.ticket)return Response.json({ok:false},{status:409})
      if(body.action==='practice_claim'){
       event.mine='in';event.inCount++;event.players.push({id:owner,name:'Avery'})
+      q.reminder={minutes:120,version:crypto.randomUUID(),phone:true,muted:false}
      }
      if(q.mine.until)q.held--
      q.waiting--;q.mine=null
     }
     return Response.json(base)
    }
-   if(body.action==='practice_reply'&&state.practice&&body.response){
+   if(body.action==='practice_reply'&&selectedPractice&&body.response){
     const going=body.response==='in'
-    state.practice={...state.practice,mine:body.response,inCount:Number(going),players:going?[{id:owner,name:'Avery'}]:[]}
+    if(!going&&selectedPractice.queue)delete selectedPractice.queue.reminder
+    if(going&&state.weekly&&selectedPractice.queue)selectedPractice.queue.reminder={minutes:60,version:crypto.randomUUID(),muted:false,phone:true}
+    Object.assign(selectedPractice,{mine:body.response,inCount:Number(going),players:going?[{id:owner,name:'Avery'}]:[]})
    }
-   if(body.action==='practice_cancel')state.practice=null
+   if(body.action==='practice_cancel'&&selectedPractice){
+    if(selectedPractice===state.practice)state.practice=state.weekly?.later.shift()??null
+    else if(state.weekly)state.weekly.later=state.weekly.later.filter(event=>event!==selectedPractice)
+   }
    if(body.action==='send'&&body.id&&body.text){
     state.outgoing.push({id:body.id,name:'Avery',author:owner,body:body.text,createdAt:'2026-11-13T19:00:00Z'})
     return Response.json({...base,messageId:body.id})
@@ -736,6 +770,7 @@ window.fetch=async(input,init)=>{
    id:state.room,title:state.title,group:state.group,manage:state.group&&!state.practiceGuest&&(!state.inviteGroup||!new URL(location.href).searchParams.has('link')),more:false,
    members:state.group?contacts.filter(player=>state.groupMembers.includes(player.id)):[partner??contact],messages:state.outgoing,logo:state.logo,
    ...(state.group&&state.practices?{practice:state.practice,practicePoll:state.practicePoll}:{}),
+   ...(state.group&&state.practices&&new Headers(init?.headers).get(weeklyPracticeHeader)==='1'?{weekly:state.weekly}:{}),
    ...(state.group&&state.practices&&new Headers(init?.headers).get(exhibitionHeader)==='1'?{exhibitions:state.exhibitions}:{}),
    ...(!state.group&&state.hitEnabled&&new Headers(init?.headers).get(chatHitsHeader)==='1'?
     new Headers(init?.headers).get(chatHitChangesHeader)==='1'?{hit:currentHit,confirmedHit,canSuggestHit:true,canOfferTimes:true}:

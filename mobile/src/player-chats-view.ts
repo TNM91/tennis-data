@@ -10,9 +10,11 @@ import { playerChatApiUrl,PlayerChatError,playerChatTransport } from '../../lib/
 import { teamChatCursor,teamChatMessageId } from '../../lib/team-chat-cursor'
 import { html } from './html'
 import { watchTeamChat } from './team-chat-live'
-import { groupPracticeStart } from '../../lib/group-practice-contract'
+import { groupPracticeStart,validPracticeLead,weeklyPracticeHeader,weeklyStarts } from '../../lib/group-practice-contract'
+import {previewWeeks,selectPracticeDate,weeklyAttendance} from './group-practice-weeks'
 import { bindPracticePoll,pollBuilder,practicePollCard,type Ballot } from './group-practice-poll'
 import { chatHitCard,groupPracticeCard,newGroupPracticeDraft,type ChatHitDraft,type GroupPracticeDraft } from './group-practice-card'
+import {openPracticeCalendar,practiceClub,practiceEvent,samePracticeSlot,type PracticeCalendarCopy} from './group-practice-calendar'
 import { listedHittingClub } from '../../lib/hitting-clubs'
 import { chatHitChangesHeader, chatHitsHeader, hitOption } from '../../lib/chat-hit-contract'
 import { hittingPlanStart } from '../../lib/hitting-plan'
@@ -59,7 +61,7 @@ export function playerChatsForAccount(client: SupabaseClient,owner: string,activ
     const headers = {Authorization:'Bearer '+data.session.access_token,'Cache-Control':'no-store',
       ...(browser?{}:chatIconHeaders),
       ...(firstPartyBuild&&!browser&&!query&&!action?{'X-TiQ-Connections':'1'}:{}),
-      ...(firstPartyBuild&&!browser&&query?.has('room')?{[chatHitsHeader]:'1',[chatHitChangesHeader]:'1',[exhibitionHeader]:'1'}:{}),
+      ...(firstPartyBuild&&!browser&&query?.has('room')?{[chatHitsHeader]:'1',[chatHitChangesHeader]:'1',[exhibitionHeader]:'1',[weeklyPracticeHeader]:'1'}:{}),
       ...(action?{'Content-Type':'application/json'}:{})}
     const response = browser
       ? await fetch(path,{method,headers,body:action?JSON.stringify(action):undefined,cache:'no-store',redirect:'error',
@@ -116,6 +118,8 @@ export function openPlayerChats(
   let focusExhibition = false
   let focusPractice = false
   let practiceDeadline:ReturnType<typeof setTimeout>|undefined
+  // Only remember handoffs in this chat session. A file or Google handoff doesn't confirm a save.
+  const practiceCopies=new Map<string,PracticeCalendarCopy>()
   let directions: ReturnType<typeof openCourtDirections> | undefined
   let contactTimer: ReturnType<typeof setTimeout> | undefined
   let contactWatchUntil = 0,contactRequest = 0,lastContactCheck = -Infinity,contactForeground = true
@@ -149,6 +153,7 @@ export function openPlayerChats(
     void resumeHandle?.remove()
     clearTimeout(contactTimer)
     clearTimeout(practiceDeadline)
+    practiceCopies.clear()
     iconEditor?.dispose()
     personalInvite?.dispose()
     management?.dispose();visibilityMenu?.dispose()
@@ -197,6 +202,8 @@ export function openPlayerChats(
     const tools=dialog.querySelectorAll<HTMLButtonElement>('.player-chat-room-actions button,[data-player-back],[data-player-refresh]')
     const prior=room
     const priorNotice=notice
+    // Disabling the fieldset during a live read can blur the control a player just returned to.
+    const focused=automatic?panel.querySelector<HTMLElement>('.practice-tools button:focus'):null
     busy=true
     panel.disabled=true
     tools.forEach(tool=>{tool.disabled=true})
@@ -220,6 +227,7 @@ export function openPlayerChats(
             button.setAttribute('aria-label','Refresh')
           }
           if(!automatic)button.focus({preventScroll:true})
+          else if(focused?.isConnected&&document.activeElement===document.body)focused.focus({preventScroll:true})
         }else render(!automatic)
       }
     }
@@ -244,7 +252,7 @@ export function openPlayerChats(
     live = watchTeamChat(client,owner,id,()=>active() && page === 'room' && room?.id === id,async ()=>{
       const history = dialog.querySelector<HTMLElement>('.player-chat-messages')
       const readingHistory = history && history.scrollHeight - history.clientHeight - history.scrollTop > 24
-      if (busy || iconEditor || directions?.isOpen() || draft || practiceDraft || exhibitionDraft || hitDraft || readingHistory || dialog.querySelector('details[open] > [data-player-report]') || dialog.contains(document.activeElement) && document.activeElement?.matches('input,textarea,select,summary,#chat-hit-title')) {
+      if (busy || iconEditor || directions?.isOpen() || draft || practiceDraft || exhibitionDraft || hitDraft || readingHistory || dialog.querySelector('details[open] > [data-player-report],.practice-reminder[open], [data-group-calendar][aria-expanded=true]') || dialog.contains(document.activeElement) && document.activeElement?.matches('input,textarea,select,summary,#chat-hit-title')) {
         const refresh = dialog.querySelector('[data-player-refresh]')
         if (refresh) {
           if(initial.browser)refresh.textContent='Check for updates'
@@ -255,7 +263,7 @@ export function openPlayerChats(
       await refreshRoom(id,true)
     },()=>undefined)
   }
-  async function loadRoom(id: string,expectedPartner?:string) {
+  async function loadRoom(id: string,expectedPartner?:string,practiceId?:string) {
     let next
     try { next = await transport.room(id) }
     catch (error) {
@@ -268,6 +276,7 @@ export function openPlayerChats(
     if (!active()) return
     if(expectedPartner&&(next.group||!next.members.some(member=>member.id===expectedPartner)))
       throw Error('This connection changed. Reopen Contacts to check the player.')
+    selectPracticeDate(next,practiceId??(room?.id===id?room.practice?.id:undefined))
     const editing=exhibitionDraft
     if (room?.id!==next.id || (editing?.kind==='plan'&&next.exhibitions?.some(g=>g.upcoming)) ||
         (editing?.kind==='score'&&!next.exhibitions?.some(g=>g.id===editing.id))) exhibitionDraft=undefined
@@ -512,6 +521,7 @@ export function openPlayerChats(
           }
           if(error.status===409 && input.action.startsWith('practice_') && input.action!=='practice_edit' && room){
             await loadRoom(room.id).catch(()=>undefined)
+            if(input.action==='practice_weeks'&&(room.practice||room.practicePoll))practiceDraft=null
           }
           if (error.status===409 && input.action==='practice_edit' && room) {
             const attempted = practiceDraft
@@ -632,12 +642,15 @@ export function openPlayerChats(
               room?.confirmedHit?'Confirmed hit kept.':'Proposal declined.'
       }
       if (input.action === 'practice_create') { practiceDraft=null; notice='Practice posted.' }
+      if (input.action === 'practice_weeks') { practiceDraft=null; notice=input.starts.length+' practices posted. Sign-ups are open.' }
+      if (input.action === 'practice_attendance') notice=input.attended===null?'Attendance cleared.':'Attendance saved.'
       if (input.action === 'practice_edit') { practiceDraft=null; notice='Practice updated.' }
       if (input.action === 'practice_reply') notice=input.response==='in'?'You’re on the practice list.':'Your reply is saved.'
       if (input.action === 'practice_cancel') notice='Practice cancelled.'
       if (input.action === 'practice_wait') notice='You’re on the waitlist.'
       if (input.action === 'practice_leave_queue') notice='You’ve left the waitlist.'
       if (input.action === 'practice_claim') notice='Spot claimed. You’re on the list.'
+      if (input.action === 'practice_reminder') notice=input.minutes?'Your reminder is saved.':'Reminder off. You’re still signed up.'
       if (input.action.startsWith('poll_')) {
         practiceDraft=null
         ballot=undefined
@@ -858,12 +871,14 @@ export function openPlayerChats(
     const canPoll=managed&&value.practicePoll===null
     const practice=value.practice===undefined||exhibitionDraft?''
       :managed&&value.practicePoll?practicePollCard(value.practicePoll,value.manage,ballot)
-      :canPoll&&value.manage&&practiceDraft?.polling&&practiceDraft.poll?pollBuilder(practiceDraft.poll,practiceDraft.capacity,readSavedCourts(owner))
-      :groupPracticeCard(value.practice,value.manage,practiceDraft,!initial.browser,canPoll)
+      :canPoll&&value.manage&&practiceDraft?.polling&&practiceDraft.poll?pollBuilder(practiceDraft.poll,practiceDraft.capacity,readSavedCourts(owner),!!value.weekly)
+      :groupPracticeCard(value.practice,value.manage,practiceDraft,{native:!initial.browser,canPoll,managed,weekly:managed?value.weekly:undefined,
+        copy:value.practice?practiceCopies.get(value.practice.id):undefined})
     const plans=matches&&practice&&!value.exhibitions?.length&&!value.practice&&!value.practicePoll&&!exhibitionDraft&&!practiceDraft
       ? '<div class="exhibition-launchers">'+matches+practice+'</div>' : matches+practice
     return `${initial.browser?roomActions(value):''}
       ${plans}
+      ${managed&&value.manage&&value.weekly&&!practiceDraft&&!exhibitionDraft?weeklyAttendance(value.weekly.attendance):''}
       ${value.hit!==undefined?chatHitCard(value.hit,owner,hitDraft,readSavedCourts(owner),value.confirmedHit,value.canSuggestHit===true,!initial.browser,value.canOfferTimes,chosenStart(value)):''}
       ${sharedMarkup()}
       <details class="player-chat-options"${settingsOpen?' open':''}><summary>${value.group?'Group settings':'Player settings'}</summary>
@@ -921,7 +936,8 @@ export function openPlayerChats(
     if (!active()) return
     const roomScroll=!initial.browser&&page==='room'&&room?.id===renderedRoomId?dialog.querySelector<HTMLElement>('.player-chat-content')?.scrollTop??0:0
     const settingsOpen = dialog.querySelector<HTMLDetailsElement>('.player-chat-options')?.open
-    const openPracticeDetails=dialog.querySelector<HTMLDetailsElement>('.group-practice-card details[open]')?.closest('section')?.getAttribute('aria-labelledby')
+    const openPracticeDetails=dialog.querySelector<HTMLDetailsElement>('[data-practice-players][open]')?.dataset.practicePlayers
+    const openRolls=new Set(Array.from(dialog.querySelectorAll<HTMLElement>('[data-week-roll][open]'),item=>item.dataset.weekRoll))
     const openMatches=new Set(Array.from(dialog.querySelectorAll<HTMLElement>('[data-exhibition-open][open]'),d=>d.dataset.exhibitionOpen))
     const inviteTitle=accepted?accepted.kind==='group'?'Group joined':'Player saved':invitation&&!initial.browser?invitation.group?'Group invitation':'Player invitation':'Chat invitation'
     const title = page==='room' ? room?.title ?? 'Conversation' : page==='group' ? 'New group' : page==='new' ? 'New chat' : page==='people' ? 'Add people' : page==='invite' ? inviteTitle : 'Players & groups'
@@ -971,8 +987,11 @@ export function openPlayerChats(
         element.onsubmit=event=>{event.preventDefault();handler(new FormData(element),element)}
       })
     }
-    const practiceList = dialog.querySelector<HTMLDetailsElement>('.group-practice-card details')
-    if (practiceList && openPracticeDetails && practiceList.closest('section')?.getAttribute('aria-labelledby')===openPracticeDetails) practiceList.open = true
+    const practiceList = dialog.querySelector<HTMLDetailsElement>('[data-practice-players]')
+    if (practiceList && openPracticeDetails && practiceList.dataset.practicePlayers===openPracticeDetails) practiceList.open = true
+    if(room?.id===renderedRoomId)dialog.querySelectorAll<HTMLDetailsElement>('[data-week-roll]').forEach(item=>{
+      if(openRolls.has(item.dataset.weekRoll))item.open=true
+    })
     if (room?.id===renderedRoomId) dialog.querySelectorAll<HTMLDetailsElement>('[data-exhibition-open]').forEach(d=>{
       if (openMatches.has(d.dataset.exhibitionOpen)) d.open=true
     })
@@ -1225,8 +1244,85 @@ export function openPlayerChats(
       dialog.querySelector<HTMLElement>('[data-group-practice] input')?.focus()
     })
     click('[data-practice-dismiss]',()=>{practiceDraft=null;render();dialog.querySelector<HTMLElement>('[data-practice-start],[data-practice-edit]')?.focus()})
+    const dates=dialog.querySelector<HTMLSelectElement>('[data-practice-date]')
+    if(dates)dates.onchange=()=>{
+      if(!room||busy||pending)return
+      selectPracticeDate(room,dates.value)
+      notice=''
+      render()
+      dialog.querySelector<HTMLElement>('[data-practice-date]')?.focus({preventScroll:true})
+    }
+    click('[data-review-practice]',button=>{
+      const list=button.closest<HTMLDetailsElement>('[data-week-roll="players"]')
+      const date=Array.from(dialog.querySelectorAll<HTMLDetailsElement>('[data-week-roll]'))
+        .find(day=>day.dataset.weekRoll===button.dataset.reviewPractice)
+      const target=Array.from(date?.querySelectorAll<HTMLButtonElement>('[data-attendance-player]')??[])
+        .find(mark=>mark.dataset.attendancePlayer===button.dataset.reviewPlayer)
+      if(!list||!date||!target)return
+      list.open=false
+      date.open=true
+      target.closest('[role=group]')?.scrollIntoView({block:'center'})
+      target.focus({preventScroll:true})
+    })
+    click('[data-attendance-player]',button=>{
+      const id=button.closest<HTMLElement>('[data-week-roll]')?.dataset.weekRoll
+      const day=room?.weekly?.attendance.find(item=>item.id===id)
+      const player=day?.players.find(person=>person.id===button.dataset.attendancePlayer)
+      if(!day||!room?.manage||!player||busy||pending)return
+      const here=button.dataset.attendanceState==='true'
+      void act({action:'practice_attendance',room:room.id,id:day.id,player:player.id,
+        previous:player.attended,attended:player.attended===here?null:here})
+    })
     click('[data-practice-cancel]',()=>{
-      if (room?.practice && confirm('Cancel this practice for everyone?')) void act({action:'practice_cancel',room:room.id,id:room.practice.id})
+      if(!room?.practice)return
+      const question=room.weekly?.later.length?'Cancel practice on '+new Date(room.practice.startsAt).toLocaleDateString()+' for everyone? Other dates stay scheduled.':'Cancel this practice for everyone?'
+      if(confirm(question))void act({action:'practice_cancel',room:room.id,id:room.practice.id})
+    })
+    click('[data-practice-lead]',button=>{
+      const practice=room?.practice,reminder=practice?.queue?.reminder
+      const minutes=Number(button.dataset.practiceLead)
+      if(!room?.group||practice?.mine!=='in'||!practice.revision||!reminder||!validPracticeLead(minutes))return
+      if(minutes===reminder.minutes){
+        const panel=button.closest('details')
+        if(panel){panel.open=false;panel.querySelector('summary')?.focus()}
+        return
+      }
+      void act({action:'practice_reminder',room:room.id,id:practice.id,revision:practice.revision,version:reminder.version,minutes})
+    })
+    click('[data-group-calendar]',button=>{
+      const options=dialog.querySelector<HTMLElement>('#practice-calendar-options')
+      if(!options)return
+      options.hidden=!options.hidden
+      button.setAttribute('aria-expanded',String(!options.hidden))
+      if(!options.hidden)options.scrollIntoView({block:'nearest'})
+    })
+    click('[data-group-export]',button=>{
+      const kind=button.dataset.groupExport
+      const reviewed=room?.practice
+      if(!room?.group||!reviewed||reviewed.mine!=='in'||busy||pending||
+        (kind!=='apple'&&kind!=='file'&&kind!=='google'))return
+      const id=room.id
+      void run(async()=>{
+        await loadRoom(id)
+        if(!active()||room?.id!==id||!room.group)return
+        const latest=room.practice
+        const event=latest&&practiceEvent(latest)
+        if(!latest||!event||!samePracticeSlot(reviewed,latest)){
+          notice=latest&&event?'Practice changed. Review the time and court before adding it.':
+            'This practice is no longer upcoming or you’re no longer on the list.'
+          return
+        }
+        try{
+          const result=await openPracticeCalendar(kind,owner,active,latest.id,event)
+          if(!active()||!result)return
+          if(result.offered)practiceCopies.set(latest.id,{id:latest.id,startsAt:latest.startsAt,court:latest.court})
+          notice=result.message
+        }catch{notice='Couldn’t open the calendar. Try again or choose another option.'}
+      })
+    })
+    click('[data-group-directions]',button=>{
+      const court=room?.practice&&practiceClub(room.practice.court)
+      if(court&&!directions?.isOpen())directions=openCourtDirections(court,button,active)
     })
     clearTimeout(practiceDeadline)
     const deadline=room?.practice?.queue?.mine?.until
@@ -1238,6 +1334,9 @@ export function openPlayerChats(
         if(title)title.textContent='This hold ended'
         if(message)message.textContent='Refresh to see if another spot is open.'
         offer.removeAttribute('data-practice-offer')
+        const card=offer.closest('.practice-signup')
+        card?.querySelectorAll('[data-practice-availability]').forEach(element=>element.remove())
+        card?.querySelector('[data-practice-check-panel]')?.remove()
         const claim=dialog.querySelector<HTMLButtonElement>('[data-practice-queue="claim"]')
         if(claim){claim.dataset.practiceQueue='refresh';claim.textContent='Refresh practice'}
         dialog.querySelector('[data-practice-queue="leave"]')?.remove()
@@ -1438,12 +1537,18 @@ export function openPlayerChats(
     })
     form('[data-chat-hit-form]',fields=>offerHit(fields,false))
     const practiceFields = (fields:FormData) => ({
+      weeks:Number(fields.get('weeks')??1),
       date:String(fields.get('date')??''),time:String(fields.get('time')??''),
       court:String(fields.get('court')??''),capacity:String(fields.get('capacity')??''),
     })
-    dialog.querySelector<HTMLFormElement>('[data-group-practice]')?.addEventListener('input',event=>{
-      practiceDraft={...practiceDraft,...practiceFields(new FormData(event.currentTarget as HTMLFormElement))}
-    })
+    const practiceForm=dialog.querySelector<HTMLFormElement>('[data-group-practice]')
+    if(practiceForm&&practiceDraft){
+      previewWeeks(practiceForm,practiceDraft)
+      practiceForm.oninput=()=>{
+        practiceDraft={...practiceDraft,...practiceFields(new FormData(practiceForm))}
+        previewWeeks(practiceForm,practiceDraft)
+      }
+    }
     form('[data-group-practice]',fields=>{
       if (!room?.manage) return
       const next=practiceFields(fields)
@@ -1455,6 +1560,9 @@ export function openPlayerChats(
         const change = {room:room.id,startsAt,court:next.court.trim(),capacity:Number(next.capacity)}
         if (practiceDraft?.revision && practiceDraft.id) {
           void act({action:'practice_edit',...change,id:practiceDraft.id,revision:practiceDraft.revision,request:crypto.randomUUID()})
+        } else if(next.weeks>1&&room.weekly) {
+          void act({action:'practice_weeks',room:room.id,id:crypto.randomUUID(),court:change.court,capacity:change.capacity,
+            starts:weeklyStarts(next.date,next.time,next.weeks),zone:Intl.DateTimeFormat().resolvedOptions().timeZone})
         } else void act({action:'practice_create',...change,id:crypto.randomUUID()})
       } catch (error) { notice=message(error);render(true) }
     })
@@ -1519,7 +1627,7 @@ export function openPlayerChats(
     if (!initial.hit) inbox=await readInbox()
     if (initial.hit) await loadHit(initial.room!,initial.hit)
     else {
-      await loadRoom(initial.room!)
+      await loadRoom(initial.room!,undefined,initial.practice)
       if (initial.practice) {
         focusPractice=room?.practice?.id===initial.practice
         if (!focusPractice) notice='This practice is no longer upcoming. Check the group for the latest plan.'

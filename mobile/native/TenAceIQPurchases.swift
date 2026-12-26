@@ -3,6 +3,8 @@ import CoreFoundation
 import CoreLocation
 import Contacts
 import ContactsUI
+import EventKit
+import EventKitUI
 import MessageUI
 import LinkPresentation
 import UIKit
@@ -23,8 +25,65 @@ final class TenAceIQBridgeViewController: CAPBridgeViewController {
         bridge?.registerPluginInstance(TenAceIQBiometricSignIn())
         bridge?.registerPluginInstance(TenAceIQFiles())
         bridge?.registerPluginInstance(TenAceIQTeamContacts())
+        if #available(iOS 17.0, *) {
+            bridge?.registerPluginInstance(TenAceIQPracticeCalendar())
+        }
         if Bundle.main.object(forInfoDictionaryKey: "NSLocationWhenInUseUsageDescription") != nil {
             bridge?.registerPluginInstance(TenAceIQCourtLocation())
+        }
+    }
+}
+
+// iOS 17 presents the editor out of process. The user chooses the calendar
+// and confirms the save. No calendar read or write permission is requested.
+@available(iOS 17.0, *)
+@objc(TenAceIQPracticeCalendar)
+public final class TenAceIQPracticeCalendar: CAPPlugin, CAPBridgedPlugin, EKEventEditViewDelegate {
+    public let identifier = "TenAceIQPracticeCalendar"
+    public let jsName = "TiqPracticeCalendar"
+    public let pluginMethods: [CAPPluginMethod] = [
+        CAPPluginMethod(name: "present", returnType: CAPPluginReturnPromise)
+    ]
+    private var pending: CAPPluginCall?
+
+    @objc func present(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            let iso = ISO8601DateFormatter()
+            iso.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+            guard let host = self.bridge?.viewController, host.presentedViewController == nil,
+                  host.viewIfLoaded?.window != nil, self.pending == nil,
+                  let start = iso.date(from: call.getString("start") ?? ""),
+                  let end = iso.date(from: call.getString("end") ?? ""),
+                  start > Date(), end > start, end.timeIntervalSince(start) <= 86400,
+                  let title = call.getString("title"), !title.isEmpty, title.count <= 100,
+                  let location = call.getString("location"), location.count <= 300,
+                  let notes = call.getString("notes"), notes.count <= 300 else {
+                call.reject("Practice calendar unavailable")
+                return
+            }
+            let store = EKEventStore()
+            let event = EKEvent(eventStore: store)
+            event.title = title
+            event.startDate = start
+            event.endDate = end
+            event.location = location
+            event.notes = notes
+            let editor = EKEventEditViewController()
+            editor.eventStore = store
+            editor.event = event
+            editor.editViewDelegate = self
+            editor.isModalInPresentation = true
+            self.pending = call
+            host.present(editor, animated: true)
+        }
+    }
+
+    public func eventEditViewController(_ controller: EKEventEditViewController,
+                                        didCompleteWith action: EKEventEditViewAction) {
+        let call = pending
+        pending = nil
+        controller.dismiss(animated: true) {
+            call?.resolve(["saved": action == .saved])
         }
     }
 }

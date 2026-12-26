@@ -3,7 +3,7 @@ import { isChatReportReason } from './chat-report-reasons'
 import { readTeamChatCursor, teamChatMessageId } from './team-chat-cursor'
 import { updateTimestamp } from './native-updates-contract'
 import { readChatIcon } from './chat-icon-url'
-import { parseGroupPracticeAction,readGroupPractice,type GroupPractice,type GroupPracticeAction } from './group-practice-contract'
+import { parseGroupPracticeAction,readGroupPractice,readWeeklyPractice,type WeeklyPractice,type GroupPractice,type GroupPracticeAction } from './group-practice-contract'
 import { parsePracticePollAction,readPracticePoll,type PracticePoll,type PracticePollAction } from './group-practice-poll'
 import { parseChatHitAction,readChatHit,type ChatHit,type ChatHitAction } from './chat-hit-contract'
 import { listedHittingClub } from './hitting-clubs'
@@ -162,6 +162,7 @@ export type PlayerChatMessage = { id: string; author: string; name: string; body
 export type PlayerChatSummary = { id: string; title: string; group: boolean; unread: boolean; logo?: string; activityAt?: string }
 export type PlayerChatRoom = Omit<PlayerChatSummary,'unread'> & {
   exhibitions?:Exhibition[]
+  weekly?:WeeklyPractice
   manage: boolean; messages: PlayerChatMessage[]; more: boolean; members: PlayerContact[]; practice?: GroupPractice | null; practicePoll?:PracticePoll|null
   hit?: ChatHit | null; confirmedHit?: ChatHit; canSuggestHit?: boolean; canOfferTimes?:boolean
 }
@@ -224,11 +225,13 @@ export function readPlayerChatRoom(value: unknown, room: string): PlayerChatRoom
   if (confirmedHit && (hit?.status!=='proposed' || confirmedHit.status!=='accepted' || confirmedHit.room!==room || confirmedHit.id===hit.id)) {
     throw Error('Hitting plan changed.')
   }
+  const practice=row.group===true&&Object.hasOwn(row,'practice')?readGroupPractice(row.practice):undefined
   return { id:room,title:text(row.title,100),group:flag(row.group),manage:flag(row.manage),more:flag(row.more),logo:readChatIcon(row.logo),
     ...(hit!==undefined ? {hit} : {}),
     ...(row.canOfferTimes===true&&row.group===false?{canOfferTimes:true}:{}),
     ...(confirmedHit ? {confirmedHit} : {}), ...(row.canSuggestHit===true && row.group===false ? {canSuggestHit:true} : {}),
-    ...(Object.hasOwn(row,'practice') && row.group === true ? {practice:readGroupPractice(row.practice)} : {}),
+    ...(practice!==undefined?{practice}:{}),
+    ...(practice!==undefined&&row.weekly!==undefined?{weekly:readWeeklyPractice(row.weekly,practice,row.manage===true)}:{}),
     ...(row.group===true && row.practice===null && row.practicePoll!==undefined ? {practicePoll:readPracticePoll(row.practicePoll)} : {}),
     ...(row.group===true && Array.isArray(row.exhibitions) ? {
       // A retired venue must not prevent someone from opening their conversation.
