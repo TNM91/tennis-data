@@ -260,11 +260,19 @@ export function showTeamRoom(app:HTMLElement,client:SupabaseClient,userId:string
  const openReplies=(messageId:string)=>{if(!valid()||!snapshot?.room?.canManage||snapshot.room.chatRoom||draft.pending||draft.sending||busy||photoChoosing||matchActions.pending||matchActions.sending||availabilityView?.isOpen())return;closeMessageMenus();gifs.clear();previews.clear();const epoch=reactionEpoch,scope={...currentScope()},current=()=>valid()&&epoch===reactionEpoch&&tab==='Conversation'&&document.visibilityState==='visible';availabilityView=openAvailabilityReplies(client,userId,scope,messageId,current,()=>{if(!current())return;availabilityView=null;const focus=()=>{const card=Array.from(app.querySelectorAll<HTMLElement>('[data-match-card-id]')).find(el=>el.dataset.matchCardId===messageId);card?.querySelector<HTMLElement>('[data-chat-match-replies]')?.focus({preventScroll:true})};if(needsLiveRefresh){needsLiveRefresh=false;void refreshLive().then(()=>{if(current())focus()})}else{previews.attach(app.querySelector<HTMLElement>('.team-conversation'));focus()}})}
  const openPoll=(id='')=>{if(!valid()||!snapshot?.room||draft.pending||draft.sending||busy||photoChoosing)return;closeMessageMenus();gifs.clear();previews.clear();pollView?.dispose();const epoch=reactionEpoch,scope={...currentScope()},roomId=snapshot.room.id;pollView=openTeamPoll(client,userId,scope,roomId,()=>valid()&&epoch===reactionEpoch&&document.visibilityState==='visible',changed=>{if(valid()&&epoch===reactionEpoch){if(changed||needsLiveRefresh){needsLiveRefresh=false;void refreshLive().catch(()=>{})}else previews.attach(app.querySelector<HTMLElement>('.team-conversation'))}},id,snapshot.room.chatRoom?.name||'General')}
  const openChatMatch=()=>{if(!valid()||snapshot?.room?.chatRoom||draft.pending||draft.sending||busy||photoChoosing)return;closeMessageMenus();tab='Match day';render();if(matchDetailsDirty)void load(true);app.querySelector<HTMLElement>('#team-panel h2')?.focus({preventScroll:true})}
- const openPracticePlanner=()=>{
+ const openPracticePlanner=(trigger?:HTMLButtonElement)=>{
   const room=snapshot?.room
   if(!valid()||!room||draft.sending||draft.pending||busy||photoChoosing||
    !(firstPartyBuild?room.canPlanPractice:room.canManage&&!room.chatRoom))return
   closeMessageMenus();gifs.clear();previews.clear();practicesView?.dispose()
+  // Back to chat should return to the conversation, even after scrolling down to Practices.
+  const tools=trigger?.closest<HTMLDetailsElement>('.chat-room-options')
+  if(tools?.open){
+   const panel=tools.querySelector<HTMLElement>('.chat-room-options-panel')
+   if(panel)panel.scrollTop=0
+   tools.open=false
+   tools.querySelector<HTMLElement>('summary')?.focus({preventScroll:true})
+  }
   const epoch=reactionEpoch,{teamName,leagueName,leagueLabel,flight}=room
   const current=()=>valid()&&epoch===reactionEpoch&&document.visibilityState==='visible'
   const scope={teamName,leagueName,leagueLabel,flight,...(room.chatRoom?{chatRoomId:room.chatRoom.id}:{})}
@@ -807,7 +815,7 @@ export function showTeamRoom(app:HTMLElement,client:SupabaseClient,userId:string
   if(tab==='Conversation')app.querySelector('.chat-room-header')!.insertAdjacentHTML('afterend',
    namedTeamPlanHtml(room,Boolean(busy||draft.pending||draft.sending||photoChoosing)))
   app.querySelectorAll<HTMLButtonElement>('#chat-practices,[data-team-plan="practice"]').forEach(button=>{
-   button.onclick=()=>{if(!valid()||!button.isConnected||snapshot?.room?.id!==room.id)return;button.focus({preventScroll:true});if(room.canPlanPractice)openPracticePlanner();else openPractices('','',button)}
+   button.onclick=()=>{if(!valid()||!button.isConnected||snapshot?.room?.id!==room.id)return;button.focus({preventScroll:true});if(room.canPlanPractice)openPracticePlanner(button);else openPractices('','',button)}
   })
   const teamIcon=app.querySelector<HTMLButtonElement>('#chat-team-icon')
   if(teamIcon)teamIcon.onclick=()=>{

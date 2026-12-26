@@ -6029,9 +6029,11 @@ for(const width of [320,390])test(`first-party captain can create and post a pra
  await expect(practices.getByText('Alex',{exact:true})).toBeVisible()
  await expect(practices.getByText('Sam',{exact:true})).toBeVisible()
  await practices.getByRole('button',{name:'Back to chat',exact:true}).click()
+ await expect(teamPanel).toBeHidden()
+ await expect(tools).toBeFocused()
 
  await page.setViewportSize({width:320,height:750})
- if(!await page.locator('.chat-room-options').evaluate(element=>(element as HTMLDetailsElement).open))await tools.click()
+ await tools.click()
  const addIcon=page.getByRole('button',{name:'Add icon',exact:true})
  await expect(page.locator('.chat-team-settings')).toContainText('Baseline Aces')
  await expect(page.locator('.chat-room-links').getByRole('button',{name:'Add icon',exact:true})).toHaveCount(0)
