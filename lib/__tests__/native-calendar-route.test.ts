@@ -1,4 +1,5 @@
 import {privatePracticesHeader,practicesWarning} from '../native-calendar-practices-contract'
+import {groupPracticesHeader,groupPracticesWarning} from '../calendar-group-practices'
 import {nativeCalendarPractices} from '../native-calendar-practices'
 vi.mock('../native-calendar-practices',()=>({nativeCalendarPractices:vi.fn()}))
 import {afterEach,beforeEach,describe,it,expect,vi} from 'vitest'
@@ -118,6 +119,31 @@ it('loads private team dates only for opted-in first-party range reads and keeps
  expect(loadCalendarTeamMatches).toHaveBeenCalledWith(state.client,state.owner,{from:'2026-10-26',to:'2026-11-01'})
  vi.mocked(loadCalendarTeamMatches).mockRejectedValueOnce(Error('private fixture data'))
  expect(await (await scopedGet(new Request(scoped+window,{headers}))).json()).toMatchObject({ok:true,personal:[],warnings:[TEAM_MATCH_DATES_UNAVAILABLE]})
+})
+
+it('returns only confirmed practice details to compatible calendar requests and isolates outages',async()=>{
+ const scoped='https://synthetic.invalid/api/mobile/first-party/calendar'
+ const headers={[groupPracticesHeader]:'1'}
+ const date={id:crypto.randomUUID(),room:crypto.randomUUID(),title:'Doubles',startsAt:'2026-11-01T17:00:00Z',court:'Court 2'}
+ const rpc=vi.fn().mockReturnValue({retry:async()=>({data:[{...date,players:['private']}],error:null})})
+ state.client={rpc}
+ try{
+  vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY','test-service-role')
+  await GET(new Request(base+window,{headers}))
+  await scopedGet(new Request(scoped+window))
+  expect(rpc).not.toHaveBeenCalled()
+  const load=async()=>await (await scopedGet(new Request(scoped+window,{headers}))).json()
+  expect((await load()).groupPractices).toEqual([date])
+  expect(rpc).toHaveBeenCalledWith('native_group_practices_for_calendar',{
+   p_owner:state.owner,p_from:'2026-10-26',p_to:'2026-11-01',
+  })
+  for(const data of [[date,date],[{...date,startsAt:'2026-11-03T00:00:00Z'}],[{...date,room:'bad'}],null]){
+   rpc.mockReturnValueOnce({retry:async()=>({data,error:data?null:Error('internal')})})
+   const partial=await load()
+   expect(partial).toMatchObject({ok:true,personal:[],warnings:[groupPracticesWarning]})
+   expect(partial).not.toHaveProperty('groupPractices')
+  }
+ }finally{state.client={}}
 })
 
 it('adds private invitations only on supported first-party range reads and isolates failures',async()=>{

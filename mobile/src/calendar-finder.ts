@@ -13,7 +13,7 @@ export function createCalendarFinder(calendar:NativeCalendar){
   const competition=entry.source==='competition'?competitions.get(entry.id):undefined,practice=entry.source==='team'?practices.get(entry.id):undefined
   const team=entry.source==='team'?(entry.kind==='match'?teamMatches.get(entry.id)?.scope:practice?.scope):undefined
   const matchDetail=entry.source==='team'&&entry.kind==='match'?entry.detail:''
-  const hittingLabels=entry.hittingPlan||entry.chatHit?[entry.detail,entry.readiness]:[]
+  const hittingLabels=entry.hittingPlan||entry.chatHit||entry.groupPractice?[entry.detail,entry.readiness]:[]
   const sourceName={coach:'Coach',personal:'Personal',competition:'Competition',chat:'Chat',team:entry.kind==='match'?'Team match':'Team practice'}
   return {entry,fields:[entry.title,entry.location,entry.kind,matchDetail,sourceName[entry.source],competition?.competitionName||'',competition?.opponent||'',team?.teamName||'',team?teamLeagueLabel(team):'',team?.flight||'',...hittingLabels].map(normalize)}
  })

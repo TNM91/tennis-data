@@ -53,6 +53,7 @@ import {calendarTeamMatchesHeader} from '../../lib/native-calendar-contract'
 import {chatHitChangesHeader,chatHitsHeader,hitOption,parseChatHitAction,type ChatHit} from '../../lib/chat-hit-contract'
 import {exhibitionHeader,parseExhibitionAction,type Exhibition} from '../../lib/chat-exhibition'
 import {weeklyPracticeHeader,parseGroupPracticeAction,type WeeklyPractice} from '../../lib/group-practice-contract'
+import {groupPracticesHeader} from '../../lib/calendar-group-practices'
 import {hittingPlanStart} from '../../lib/hitting-plan'
 import type {LeagueDraftWrite,SavedLeagueDraft} from '../../lib/native-league-draft-contract'
 import {readReviewedNextMatch} from '../../lib/team-fixtures-contract'
@@ -686,6 +687,21 @@ window.fetch=async(input,init)=>{
    }
    if(body.action==='practice_create'&&body.id&&body.startsAt&&body.court&&body.capacity){
     state.practice={id:body.id,revision:crypto.randomUUID(),startsAt:body.startsAt,court:body.court,capacity:body.capacity,mine:null,inCount:0,players:[]}
+   }
+   if(state.weekly&&body.action==='practice_join_dates'){
+    const input=parseGroupPracticeAction(body)
+    if(input?.action!=='practice_join_dates')return Response.json({ok:false},{status:400})
+    const dates=[state.practice,...state.weekly.later]
+    const picked=input.dates.map(({id,revision})=>dates.find(day=>day?.id===id&&day.revision===revision))
+    if(picked.some(day=>!day||day.mine==='out'||day.queue?.mine||(!day.mine&&day.inCount+(day.queue?.held??0)>=day.capacity)))
+      return Response.json({...base,ok:false,message:'A practice changed. No new dates were added.'},{status:409})
+    for(const day of picked){
+      if(!day||day.mine==='in')continue
+      day.mine='in';day.inCount++
+      day.players.push({id:owner,name:'Avery'})
+      if(day.queue)day.queue.reminder={minutes:120,version:crypto.randomUUID(),muted:false,phone:true}
+    }
+    return Response.json(base)
    }
    if(state.weekly&&(body.action==='practice_weeks'||body.action==='practice_attendance')){
     const input=parseGroupPracticeAction(body)
@@ -1588,6 +1604,14 @@ window.fetch=async(input,init)=>{
   const teamMatches=include&&enabled&&revision&&match?[{roomId:chatRoomId,revision,match,scope:chatTeam}]:undefined
   const response=await calendarPreview(init?.method||'GET',url,init?.body,teamMatches,init?.headers)
   const hit=playerChatFixture.confirmedHit??playerChatFixture.hit,from=url.searchParams.get('from'),to=url.searchParams.get('to')
+  if(response.ok&&from&&to&&playerChatFixture.group&&playerChatFixture.practices&&
+     new Headers(init?.headers).get(groupPracticesHeader)==='1'){
+   const f=playerChatFixture
+   const groupPractices=[f.practice,...f.weekly?.later??[]].flatMap(p=>
+    p?.mine==='in'&&Date.parse(p.startsAt)>Date.now()&&Date.parse(p.startsAt)>=Date.parse(from)-86400000&&
+    Date.parse(p.startsAt)<Date.parse(to)+2*86400000?[{id:p.id,room:f.room,title:f.title,court:p.court,startsAt:p.startsAt}]:[])
+   return Response.json({...await response.json(),groupPractices})
+  }
   if(response.ok&&from&&to&&seasonPreview&&new Headers(init?.headers).get('X-TenAceIQ-Team-Season')==='1'){
    return Response.json({...await response.json(),seasonMatches:seasonTestRows.filter(s=>s.match.date>=from&&s.match.date<=to)
     .map(s=>({roomId:chatRoomId,revision:s.id,match:s.match,choice:s.choice,scope:chatTeam}))})

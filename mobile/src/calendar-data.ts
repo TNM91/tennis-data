@@ -11,11 +11,13 @@ import {resolveCalendarLocation} from '../../lib/calendar-location'
 import {buildPracticeCalendarRange} from '../../lib/captain-practice-rsvp'
 import type {CalendarTeamPractice} from '../../lib/native-calendar-practices-contract'
 import {firstPartyBuild} from './build-scope'
+import {practiceCalendarDetails,practiceMinutes} from './group-practice-calendar'
 import {teamLeagueLabel,privateTeamRoomId} from '../../lib/private-team-contract'
 import {todayDateKey} from '../../lib/team-room-match-flow'
 import {hittingPlanConfirmed,hittingPlanTimeZone,type HittingPlan} from '../../lib/hitting-plan'
 import {hittingPlanCourt} from './explore-court-catalog'
 import {chatHitsHeader,readCalendarChatHits,type CalendarChatHit} from '../../lib/chat-hit-contract'
+import {groupPracticesHeader,groupPracticesWarning,readCalendarGroupPractices,type CalendarGroupPractice} from '../../lib/calendar-group-practices'
 import {listedHittingClub} from '../../lib/hitting-clubs'
 import {coachId} from '../../lib/native-coach-contract'
 import {calendarPracticeFocusHeader,calendarPracticeFocusVersion,type ScorecardPractice} from '../../lib/level-up/scorecard-practice'
@@ -31,7 +33,7 @@ const time=(v:unknown)=>{const s=text(v,20);if(s&&!/^([01]\d|2[0-3]):[0-5]\d(?::
 const unique=<T extends {id:string}>(list:T[])=>{if(new Set(list.map(e=>e.id)).size!==list.length)throw Error('Refresh the calendar.');return list}
 export function readCalendar(value:unknown,owner:string,range:CalendarRange):NativeCalendar{
  const r=obj(value),window=obj(r.range)
- if(r.ok!==true||r.owner!==owner||window.from!==range.from||window.to!==range.to||JSON.stringify(r).length>3000000||!Array.isArray(r.personal)||r.personal.length>500||!Array.isArray(r.competitions)||r.competitions.length>1000||!Array.isArray(r.coach)||r.coach.length>1000||!Array.isArray(r.warnings)||r.warnings.length>5)throw Error('Calendar account or dates changed. Refresh to try again.')
+ if(r.ok!==true||r.owner!==owner||window.from!==range.from||window.to!==range.to||JSON.stringify(r).length>3000000||!Array.isArray(r.personal)||r.personal.length>500||!Array.isArray(r.competitions)||r.competitions.length>1000||!Array.isArray(r.coach)||r.coach.length>1000||!Array.isArray(r.warnings)||r.warnings.length>6)throw Error('Calendar account or dates changed. Refresh to try again.')
  const personal=unique(r.personal.map(p=>{const item=readCalendarItem(p);if(!item)throw Error();return item}))
  const competitions=unique(r.competitions.map((raw):NativeCalendar['competitions'][number]=>{
   const e=obj(raw)
@@ -62,6 +64,11 @@ export function readCalendar(value:unknown,owner:string,range:CalendarRange):Nat
   try{chatHits=readCalendarChatHits(r.chatHits,range.from,range.to)}
   catch{warnings.push(CHAT_HIT_DATES_UNAVAILABLE)}
  }
+ let groupPractices:NativeCalendar['groupPractices']
+ if(firstPartyBuild&&r.groupPractices!==undefined&&!warnings.includes(groupPracticesWarning)){
+  try{groupPractices=readCalendarGroupPractices(r.groupPractices,range)}
+  catch{warnings.push(groupPracticesWarning)}
+ }
  let practices:NativeCalendar['practices']
  if(firstPartyBuild&&r.practices!==undefined&&!warnings.includes(practicesWarning)){
   try{
@@ -70,7 +77,7 @@ export function readCalendar(value:unknown,owner:string,range:CalendarRange):Nat
    practices=parsed
   }catch{warnings.push(practicesWarning)}
  }
- return {owner,range,personal,competitions,coach,warnings,...(practices?{practices}:{}),...(warnings.includes(practicesWarning)?{practicesUnavailable:true}:{}),...(seasonMatches?{seasonMatches}:{}),...(teamMatches?{teamMatches}:{}),...(chatHits?{chatHits}:{})}
+ return {owner,range,personal,competitions,coach,warnings,...(practices?{practices}:{}),...(warnings.includes(practicesWarning)?{practicesUnavailable:true}:{}),...(seasonMatches?{seasonMatches}:{}),...(teamMatches?{teamMatches}:{}),...(chatHits?{chatHits}:{}),...(groupPractices?{groupPractices}:{})}
 }
 export class CalendarRequestFault extends Error{constructor(public status:number,message:string){super(message)}}
 export async function calendarRequest(client:SupabaseClient,owner:string,current:()=>boolean,query:Record<string,string>={},intent?:CalendarIntent,send:(o:HttpOptions)=>Promise<HttpResponse>=o=>intent?CapacitorHttp.post(o):CapacitorHttp.get(o)){
@@ -80,7 +87,7 @@ export async function calendarRequest(client:SupabaseClient,owner:string,current
  const headers:Record<string,string>={Authorization:'Bearer '+session.access_token,'Cache-Control':'no-store',[calendarPracticeFocusHeader]:String(calendarPracticeFocusVersion)}
  if(firstPartyBuild)headers[practiceCompletionHeader]='1'
  if(intent)headers['Content-Type']='application/json'
- else if(firstPartyBuild&&query.from&&query.to){headers[calendarTeamMatchesHeader]='1';headers[seasonHeader]='1';headers[chatHitsHeader]='1';headers[privatePracticesHeader]='1'}
+ else if(firstPartyBuild&&query.from&&query.to){headers[calendarTeamMatchesHeader]='1';headers[seasonHeader]='1';headers[chatHitsHeader]='1';headers[privatePracticesHeader]='1';headers[groupPracticesHeader]='1'}
  const result=await send({url:endpoint+(Object.keys(query).length?'?'+new URLSearchParams(query):''),headers,...(intent?{data:intent}:{}),webFetchExtra:{cache:'no-store'},disableRedirects:true,responseType:'json',connectTimeout:12000,readTimeout:30000})
  await own()
  const r=obj(result.data)
@@ -100,7 +107,7 @@ export function shiftCalendarPeriod(day:string,mode:'week'|'month',direction:num
  const d=new Date(day.slice(0,7)+'-01T12:00:00Z');d.setUTCMonth(d.getUTCMonth()+direction);return d.toISOString().slice(0,10)
 }
 export type CalendarPractice=CalendarWeeklyRep|ScorecardPractice
-export type CalendarOccurrence={scorecardFormat?:'singles'|'doubles';key:string;id:string;source:'personal'|'competition'|'coach'|'team'|'chat';endTime?:string;timeZone?:string;teamStatus?:CalendarTeamPractice['status'];title:string;date:string;time:string;location:string;detail:string;kind:string;recurring:boolean;readiness:string;matchNeedsReply?:boolean;hittingPlan?:HittingPlan;practiceFocus?:ScorecardPractice;practiceCompletion?:PracticeCompletionSummary;chatHit?:CalendarChatHit}
+export type CalendarOccurrence={scorecardFormat?:'singles'|'doubles';key:string;id:string;source:'personal'|'competition'|'coach'|'team'|'chat';endTime?:string;timeZone?:string;teamStatus?:CalendarTeamPractice['status'];title:string;date:string;time:string;location:string;detail:string;kind:string;recurring:boolean;readiness:string;matchNeedsReply?:boolean;hittingPlan?:HittingPlan;practiceFocus?:ScorecardPractice;practiceCompletion?:PracticeCompletionSummary;chatHit?:CalendarChatHit;groupPractice?:CalendarGroupPractice}
 export function calendarCoachAssignmentId(event:Pick<CalendarOccurrence,'id'|'kind'|'source'>){
  if(event.source!=='coach')return
  const prefix=event.kind==='lesson'?'coach-lesson-':event.kind==='reminder'?'coach-assignment-':''
@@ -144,6 +151,12 @@ export function calendarOccurrences(calendar:NativeCalendar):CalendarOccurrence[
   })
  }
  for(const c of calendar.coach)entries.push({...c,key:'coach:'+c.id,source:'coach',recurring:false,readiness:'Shared by your coach'})
+ for(const p of calendar.groupPractices??[]){
+  const start=new Date(p.startsAt),date=localCalendarDate(start)
+  if(date<calendar.range.from||date>calendar.range.to)continue
+  entries.push({key:'group-practice-'+p.id,id:p.id,source:'chat',kind:'practice',groupPractice:p,
+   title:p.title,date,time:start.toTimeString().slice(0,5),location:p.court,detail:'Group practice',recurring:false,readiness:'Confirmed'})
+ }
  for(const hit of calendar.chatHits||[]){
   const club=listedHittingClub(hit.clubId)
   if(!club)continue
@@ -172,6 +185,7 @@ export function isPracticeInProgress(event:CalendarOccurrence,now:Date){
 export function isCurrentCalendarOccurrence(event:CalendarOccurrence,calendar:NativeCalendar,now:Date){
  if(event.practiceCompletion?.state==='completed'||event.source==='team'&&event.kind==='practice'&&event.readiness==='Out')return false
  if(event.source==='competition'&&calendar.competitions.some(match=>match.id===event.id&&match.status==='Completed'))return false
+ if(event.groupPractice)return Date.parse(event.groupPractice.startsAt)>=now.getTime()
  if(event.chatHit)return Date.parse(event.chatHit.startsAt)>=now.getTime()
  if(event.timeZone){
   if(!event.time)return event.date>=todayDateKey(now,event.timeZone)
@@ -195,6 +209,10 @@ export function calendarExport(entries:CalendarOccurrence[],zone:string){
  if(entries.length>10000||!zone||zone.length>80)throw Error('Choose a smaller calendar export.')
  try{new Intl.DateTimeFormat('en-US',{timeZone:zone}).format()}catch{throw Error('Choose a valid time zone.')}
  return buildTennisCalendarFeed(exportableCalendarOccurrences(entries).map(e=>{
+  if(e.groupPractice){
+   const copy=practiceCalendarDetails(e.groupPractice)
+   return {id:e.key,title:copy.title,date:e.date,startsAt:new Date(copy.start),location:copy.location,description:copy.notes,durationMinutes:practiceMinutes}
+  }
   const range=e.source==='team'&&e.kind==='practice'?buildPracticeCalendarRange(e.date,e.time,e.endTime):null
   const startsAt=e.chatHit?new Date(e.chatHit.startsAt):e.time&&e.timeZone?eventCalendarStart(e.date,e.time,e.timeZone):null
   const duration=range?(Number(range.end.slice(9,11))*60+Number(range.end.slice(11,13)))-(Number(range.start.slice(9,11))*60+Number(range.start.slice(11,13))):e.source==='coach'&&e.kind==='lesson'?60:90

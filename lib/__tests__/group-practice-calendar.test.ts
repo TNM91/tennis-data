@@ -1,8 +1,12 @@
 import {describe,expect,it} from 'vitest'
 import {readFileSync} from 'node:fs'
 import type {GroupPractice} from '../group-practice-contract'
+import {calendarOccurrences,calendarExport,isCurrentCalendarOccurrence} from '../../mobile/src/calendar-data'
+import {createCalendarFinder} from '../../mobile/src/calendar-finder'
+import {scheduleSlots,scheduleType} from '../../mobile/src/calendar-planner'
 import {practiceEvent,practiceGoogleUrl,practiceIcs,samePracticeSlot} from '../../mobile/src/group-practice-calendar'
 
+const room='bbbbbbbb-0000-4000-8000-000000000004'
 const practice:GroupPractice={
   id:'aaaaaaaa-0000-4000-8000-000000000001',revision:'aaaaaaaa-0000-4000-8000-000000000002',
   startsAt:'2027-03-14T01:30:00-06:00',court:'Vetta West Racquet Sports',capacity:6,
@@ -11,6 +15,39 @@ const practice:GroupPractice={
 }
 
 describe('group practice calendar',()=>{
+  it('keeps the local day, searchable details and exact start without leaking the adjacent UTC day',()=>{
+    const day='2027-03-14'
+    const startsAt=new Date(2027,2,14,0,30).toISOString()
+    const entry={id:practice.id,room,title:'West doubles crew',court:practice.court,startsAt}
+    const calendar={owner:'owner',range:{from:day,to:day},personal:[],competitions:[],coach:[],warnings:[],groupPractices:[
+      {...entry,id:'before',startsAt:new Date(2027,2,13,23,45).toISOString()},
+      entry,
+      {...entry,id:'after',startsAt:new Date(2027,2,15,0,15).toISOString()},
+    ]}
+    const events=calendarOccurrences(calendar)
+    expect(events).toMatchObject([{date:day,time:'00:30',key:'group-practice-'+entry.id,readiness:'Confirmed'}])
+    const finder=createCalendarFinder(calendar)
+    for(const query of ['group practice','Doubles','Vetta West','confirmed'])expect(finder.find(query)).toEqual(events)
+    expect(scheduleType(events[0])).toBe('group')
+    expect(scheduleSlots(events)[0].start).toBe(Date.parse(startsAt))
+    expect(isCurrentCalendarOccurrence(events[0],calendar,new Date(Date.parse(startsAt)-1))).toBe(true)
+    expect(isCurrentCalendarOccurrence(events[0],calendar,new Date(Date.parse(startsAt)+1))).toBe(false)
+  })
+
+  it('uses the chat calendar ID and venue in a calendar export regardless of the zone selected for other events',()=>{
+    const entry={id:practice.id,room,title:'Private Friday group',court:practice.court,startsAt:practice.startsAt}
+    const calendar={owner:'owner',range:{from:'2027-03-12',to:'2027-03-16'},personal:[],competitions:[],coach:[],warnings:[],groupPractices:[entry]}
+    const file=calendarExport(calendarOccurrences(calendar),'Pacific/Honolulu').replace(/\r\n /g,'')
+    const copy=practiceIcs(practice.id,practiceEvent(practice,0)!).replace(/\r\n /g,'')
+    for(const field of ['UID','LOCATION','DTSTART','DTEND','SUMMARY','DESCRIPTION']){
+      const line=copy.split('\r\n').find(text=>text.startsWith(field+':'))
+      expect(line).toBeTruthy()
+      expect(file.split('\r\n')).toContain(line)
+    }
+    expect(file).not.toContain(entry.title)
+    expect(file).not.toContain(entry.room)
+  })
+
   it('only prepares an upcoming practice for a confirmed player',()=>{
     for(const mine of [null,'out'] as const)expect(practiceEvent({...practice,mine},0)).toBeNull()
     expect(practiceEvent(practice,Date.parse(practice.startsAt))).toBeNull()

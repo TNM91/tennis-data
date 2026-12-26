@@ -11,7 +11,7 @@ import { teamChatCursor,teamChatMessageId } from '../../lib/team-chat-cursor'
 import { html } from './html'
 import { watchTeamChat } from './team-chat-live'
 import { groupPracticeStart,validPracticeLead,weeklyPracticeHeader,weeklyStarts } from '../../lib/group-practice-contract'
-import {previewWeeks,selectPracticeDate,weeklyAttendance} from './group-practice-weeks'
+import {bindPracticeJoin,practiceOverview,previewWeeks,selectPracticeDate,weeklyAttendance} from './group-practice-weeks'
 import { bindPracticePoll,pollBuilder,practicePollCard,type Ballot } from './group-practice-poll'
 import { chatHitCard,groupPracticeCard,newGroupPracticeDraft,type ChatHitDraft,type GroupPracticeDraft } from './group-practice-card'
 import {openPracticeCalendar,practiceClub,practiceEvent,samePracticeSlot,type PracticeCalendarCopy} from './group-practice-calendar'
@@ -252,7 +252,7 @@ export function openPlayerChats(
     live = watchTeamChat(client,owner,id,()=>active() && page === 'room' && room?.id === id,async ()=>{
       const history = dialog.querySelector<HTMLElement>('.player-chat-messages')
       const readingHistory = history && history.scrollHeight - history.clientHeight - history.scrollTop > 24
-      if (busy || iconEditor || directions?.isOpen() || draft || practiceDraft || exhibitionDraft || hitDraft || readingHistory || dialog.querySelector('details[open] > [data-player-report],.practice-reminder[open], [data-group-calendar][aria-expanded=true]') || dialog.contains(document.activeElement) && document.activeElement?.matches('input,textarea,select,summary,#chat-hit-title')) {
+      if (busy || iconEditor || directions?.isOpen() || draft || practiceDraft || exhibitionDraft || hitDraft || readingHistory || dialog.querySelector('details[open] > [data-player-report],.practice-overview[open][data-picking],.practice-reminder[open], [data-group-calendar][aria-expanded=true]') || dialog.contains(document.activeElement) && document.activeElement?.matches('input,textarea,select,summary,#chat-hit-title')) {
         const refresh = dialog.querySelector('[data-player-refresh]')
         if (refresh) {
           if(initial.browser)refresh.textContent='Check for updates'
@@ -643,6 +643,12 @@ export function openPlayerChats(
       }
       if (input.action === 'practice_create') { practiceDraft=null; notice='Practice posted.' }
       if (input.action === 'practice_weeks') { practiceDraft=null; notice=input.starts.length+' practices posted. Sign-ups are open.' }
+      if (input.action === 'practice_join_dates') {
+        notice='You’re signed up for '+input.dates.length+(input.dates.length===1?' practice.':' practices.')
+        try { await loadRoom(input.room) }
+        catch { notice+=' Refresh the chat to see the latest list.' }
+        return
+      }
       if (input.action === 'practice_attendance') notice=input.attended===null?'Attendance cleared.':'Attendance saved.'
       if (input.action === 'practice_edit') { practiceDraft=null; notice='Practice updated.' }
       if (input.action === 'practice_reply') notice=input.response==='in'?'You’re on the practice list.':'Your reply is saved.'
@@ -874,8 +880,10 @@ export function openPlayerChats(
       :canPoll&&value.manage&&practiceDraft?.polling&&practiceDraft.poll?pollBuilder(practiceDraft.poll,practiceDraft.capacity,readSavedCourts(owner),!!value.weekly)
       :groupPracticeCard(value.practice,value.manage,practiceDraft,{native:!initial.browser,canPoll,managed,weekly:managed?value.weekly:undefined,
         copy:value.practice?practiceCopies.get(value.practice.id):undefined})
+    const overview=managed&&value.group&&value.practice&&value.weekly&&!value.practicePoll&&!practiceDraft&&!exhibitionDraft
+      ?practiceOverview(value.practice,value.weekly,value.manage):''
     const plans=matches&&practice&&!value.exhibitions?.length&&!value.practice&&!value.practicePoll&&!exhibitionDraft&&!practiceDraft
-      ? '<div class="exhibition-launchers">'+matches+practice+'</div>' : matches+practice
+      ? '<div class="exhibition-launchers">'+matches+practice+'</div>' : matches+overview+practice
     return `${initial.browser?roomActions(value):''}
       ${plans}
       ${managed&&value.manage&&value.weekly&&!practiceDraft&&!exhibitionDraft?weeklyAttendance(value.weekly.attendance):''}
@@ -938,6 +946,7 @@ export function openPlayerChats(
     const settingsOpen = dialog.querySelector<HTMLDetailsElement>('.player-chat-options')?.open
     const openPracticeDetails=dialog.querySelector<HTMLDetailsElement>('[data-practice-players][open]')?.dataset.practicePlayers
     const openRolls=new Set(Array.from(dialog.querySelectorAll<HTMLElement>('[data-week-roll][open]'),item=>item.dataset.weekRoll))
+    const showPlayers=room?.id===renderedRoomId&&!!dialog.querySelector('.practice-overview[open] [data-overview-players][aria-expanded=true]')
     const openMatches=new Set(Array.from(dialog.querySelectorAll<HTMLElement>('[data-exhibition-open][open]'),d=>d.dataset.exhibitionOpen))
     const inviteTitle=accepted?accepted.kind==='group'?'Group joined':'Player saved':invitation&&!initial.browser?invitation.group?'Group invitation':'Player invitation':'Chat invitation'
     const title = page==='room' ? room?.title ?? 'Conversation' : page==='group' ? 'New group' : page==='new' ? 'New chat' : page==='people' ? 'Add people' : page==='invite' ? inviteTitle : 'Players & groups'
@@ -1244,26 +1253,67 @@ export function openPlayerChats(
       dialog.querySelector<HTMLElement>('[data-group-practice] input')?.focus()
     })
     click('[data-practice-dismiss]',()=>{practiceDraft=null;render();dialog.querySelector<HTMLElement>('[data-practice-start],[data-practice-edit]')?.focus()})
-    const dates=dialog.querySelector<HTMLSelectElement>('[data-practice-date]')
-    if(dates)dates.onchange=()=>{
-      if(!room||busy||pending)return
-      selectPracticeDate(room,dates.value)
-      notice=''
-      render()
-      dialog.querySelector<HTMLElement>('[data-practice-date]')?.focus({preventScroll:true})
+    const overview=dialog.querySelector<HTMLDetailsElement>('.practice-overview')
+    if(overview&&room?.practice&&room.weekly){
+      const id=room.id
+      overview.querySelector('[data-pick-dates]')?.addEventListener('click',()=>{
+        notice=''
+        const feedback=dialog.querySelector('.player-chat-feedback')
+        if(feedback)feedback.textContent=''
+      })
+      bindPracticeJoin(overview,room.practice,room.weekly,dates=>{
+        if(!active()||!overview.isConnected||room?.id!==id||busy||pending||retryVisit)return
+        void act({action:'practice_join_dates',room:id,dates})
+      })
     }
-    click('[data-review-practice]',button=>{
-      const list=button.closest<HTMLDetailsElement>('[data-week-roll="players"]')
-      const date=Array.from(dialog.querySelectorAll<HTMLDetailsElement>('[data-week-roll]'))
-        .find(day=>day.dataset.weekRoll===button.dataset.reviewPractice)
+    const playerToggle=overview?.querySelector<HTMLButtonElement>('[data-overview-players]')
+    if(overview&&playerToggle){
+      const displayPlayers=(visible:boolean)=>{
+        playerToggle.setAttribute('aria-expanded',String(visible))
+        playerToggle.textContent=visible?'Hide players':'Show players'
+        overview.querySelectorAll<HTMLElement>('.practice-agenda-players').forEach(names=>{names.hidden=!visible})
+      }
+      if(showPlayers)displayPlayers(true)
+      playerToggle.onclick=()=>displayPlayers(playerToggle.getAttribute('aria-expanded')!=='true')
+    }
+    const openDate=(id:string,fromOverview:boolean)=>{
+      if(!room?.practice||busy||pending||retryVisit)return
+      if(overview)overview.open=false
+      selectPracticeDate(room,id)
+      notice=''
+      if(fromOverview)focusPractice=true
+      render()
+      if(!fromOverview)dialog.querySelector<HTMLElement>('[data-practice-date]')?.focus({preventScroll:true})
+    }
+    const dates=dialog.querySelector<HTMLSelectElement>('[data-practice-date]')
+    if(dates)dates.onchange=()=>openDate(dates.value,false)
+    click('[data-overview-date]',button=>openDate(button.dataset.overviewDate!,true))
+    const reviewAttendance=(dateId?:string,playerId?:string)=>{
+      if(!room?.manage||busy||pending||retryVisit)return
+      const log=dialog.querySelector<HTMLDetailsElement>('.weekly-attendance')
+      if(!log)return
+      if(overview)overview.open=false
+      log.open=true
+      const list=log.querySelector<HTMLDetailsElement>('[data-week-roll="players"]')
+      const date=Array.from(log.querySelectorAll<HTMLDetailsElement>('[data-week-roll]'))
+        .find(day=>day.dataset.weekRoll===dateId)
       const target=Array.from(date?.querySelectorAll<HTMLButtonElement>('[data-attendance-player]')??[])
-        .find(mark=>mark.dataset.attendancePlayer===button.dataset.reviewPlayer)
-      if(!list||!date||!target)return
+        .find(mark=>mark.dataset.attendancePlayer===playerId)
+      if(!list||!date||!target){
+        log.querySelector('summary')?.focus({preventScroll:true})
+        log.scrollIntoView({block:'start'})
+        return
+      }
       list.open=false
       date.open=true
       target.closest('[role=group]')?.scrollIntoView({block:'center'})
       target.focus({preventScroll:true})
+    }
+    click('[data-overview-attendance]',()=>{
+      const incomplete=room?.weekly?.attendance.find(day=>day.players.some(person=>person.attended===null))
+      reviewAttendance(incomplete?.id,incomplete?.players.find(person=>person.attended===null)?.id)
     })
+    click('[data-review-practice]',button=>reviewAttendance(button.dataset.reviewPractice,button.dataset.reviewPlayer))
     click('[data-attendance-player]',button=>{
       const id=button.closest<HTMLElement>('[data-week-roll]')?.dataset.weekRoll
       const day=room?.weekly?.attendance.find(item=>item.id===id)

@@ -339,7 +339,7 @@ export function createCalendarHighlights(client:SupabaseClient,currentOwner:()=>
    const teamPractice=event.source==='team'&&event.kind==='practice'
    const needsReply=event.matchNeedsReply||teamPractice&&event.readiness.startsWith('No reply yet')
    action.toggleAttribute('data-reply-needed',Boolean(needsReply))
-   if(teamPractice)action.textContent=(needsReply?'RSVP':'View practice')+' · '+event.readiness
+   if(teamPractice||event.groupPractice)action.textContent=(needsReply?'RSVP':'View practice')+' · '+event.readiness
    else if(matchOnly||event.source==='competition'&&calendar?.competitions.some(item=>item.id===event?.id&&item.eventType==='match'))action.textContent=(needsReply?'Review match':'View match')+' · '+event.readiness
    else action.textContent=scheduledPractice?'Open practice drill':event.hittingPlan?'View plan · '+event.readiness:event.source==='team'?'View match':'View event'
    const {when,where}=highlightDateParts(event,now)

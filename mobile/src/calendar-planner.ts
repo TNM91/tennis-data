@@ -2,9 +2,10 @@ import {eventCalendarStart} from '../../lib/calendar-date'
 import type {CalendarOccurrence} from './calendar-data'
 
 export const scheduleTypes={
- personal:'Personal',competition:'League',tournament:'Tournament',coach:'Coaching',team:'Team',hit:'Hitting'
+ personal:'Personal',competition:'League',tournament:'Tournament',coach:'Coaching',team:'Team',hit:'Hitting',group:'Group practice'
 }
 export function scheduleType(e:CalendarOccurrence):keyof typeof scheduleTypes {
+ if(e.groupPractice)return 'group'
  if(e.chatHit||e.hittingPlan||e.source==='chat')return 'hit'
  if(e.source==='competition'&&e.kind==='tournament')return 'tournament'
  return e.source
@@ -28,7 +29,7 @@ export function scheduleSlots(play:CalendarOccurrence[]){
  return play.flatMap(e=>{
   if(!e.time||e.readiness==='Proposed'||e.readiness==='Completed'||e.teamStatus==='completed'||e.matchNeedsReply||e.readiness.startsWith('No reply yet'))return []
   const stamp=(time:string)=>e.timeZone?eventCalendarStart(e.date,time.slice(0,5),e.timeZone)?.getTime():Date.parse(e.date+'T'+time.slice(0,5))
-  const start=stamp(e.time)
+  const start=e.groupPractice?Date.parse(e.groupPractice.startsAt):stamp(e.time)
   if(start==null||!Number.isFinite(start))return []
   const end=e.endTime?stamp(e.endTime):undefined
   return [{key:e.key,event:e,start,finish:end&&end>start?end:null,end:end&&end>start?end:start+1}]
@@ -78,7 +79,8 @@ export function withCalendarAlerts(file:string,minutes:string){
 export function calendarCountdown(event:CalendarOccurrence,now:Date){
  if(!event.time||!playing(event)||event.readiness==='Proposed')return ''
  const time=event.time.slice(0,5)
- const start=event.chatHit?Date.parse(event.chatHit.startsAt):event.timeZone
+ const instant=event.groupPractice??event.chatHit
+ const start=instant?Date.parse(instant.startsAt):event.timeZone
   ?eventCalendarStart(event.date,time,event.timeZone)?.getTime():Date.parse(event.date+'T'+time)
  if(start==null||!Number.isFinite(start))return ''
  const minutes=Math.ceil((start-now.getTime())/60000)

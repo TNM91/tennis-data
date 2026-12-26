@@ -6688,6 +6688,10 @@ body.native-chat-conversation .chat-room-options-panel {
   font-size:.84rem;font-weight:650;line-height:1.35;white-space:normal;overflow-wrap:anywhere;
 }
 .practice-tools [data-practice-result]:empty { display:none; }
+.practice-tools .practice-calendar-linked {
+ flex-basis:100%;color:var(--premium-ice);font-size:.825rem;font-weight:650;line-height:1.4;
+}
+.practice-tools .practice-calendar-linked::before {content:"✓";margin-inline-end:7px;color:var(--premium-lime)}
 .player-chat-room-sheet .practice-tools button[data-group-calendar] {
   display:flex;align-items:center;justify-content:center;gap:5px;
 }
@@ -6723,6 +6727,125 @@ body.native-chat-conversation .chat-room-options-panel {
   border-color:var(--premium-lime);color:var(--premium-lime);background:linear-gradient(125deg,#204459,#102946);
 }
 .player-chat-room-sheet .practice-reminder p { margin:9px 0 0;font-size:.8rem;color:var(--premium-copy);line-height:1.45; }
+.player-chat-room-sheet .practice-overview {
+ box-sizing:border-box;min-inline-size:0;max-inline-size:100%;margin:0 0 12px;padding:0;
+ background:linear-gradient(118deg,#183980,#10264b 58%,#0d203f);border:1px solid #466da0;border-radius:18px;
+ color:var(--premium-white);overflow-wrap:anywhere;container-type:inline-size;
+}
+.player-chat-room-sheet .practice-overview :is(summary,button.secondary) {
+ box-sizing:border-box;display:grid;align-items:center;grid-template-columns:minmax(0,1fr) 12px;
+ width:100%;min-width:0;min-height:48px;text-align:start;gap:10px;white-space:normal;overflow-wrap:anywhere;
+ margin:0;padding:13px 15px;background:transparent;border:0;border-radius:14px;
+ font-size:.94rem;font-weight:500;line-height:1.4;color:var(--premium-white);cursor:pointer;
+}
+.practice-overview summary::-webkit-details-marker {display:none}
+.practice-overview :is(strong,small,.practice-agenda-place,.practice-agenda-count) {display:block}
+.practice-overview strong {font-weight:750;letter-spacing:-.01em}
+.practice-overview small,.practice-overview .practice-agenda-count {
+ margin-top:3px;color:var(--premium-copy);font-size:.8rem;font-weight:500;font-variant-numeric:tabular-nums;
+}
+.practice-overview-arrow {width:8px;height:8px;border:solid var(--premium-ice);border-width:2px 2px 0 0;transform:rotate(45deg)}
+.practice-overview summary .practice-overview-arrow {transform:rotate(135deg);border-color:var(--premium-lime)}
+.practice-overview[open] summary .practice-overview-arrow {transform:rotate(-45deg)}
+.practice-overview .practice-agenda {
+ display:grid;gap:6px;min-inline-size:0;padding:8px;background:#07172e;border-top:1px solid var(--premium-line);
+}
+.practice-overview .practice-agenda:last-child {border-radius:0 0 18px 18px}
+.practice-overview .practice-agenda-tools {
+ display:flex;flex-wrap:wrap;background:#102446;border-top:1px solid #6583b4;
+}
+.player-chat-room-sheet .practice-overview .practice-agenda-tools button {
+ flex:1 1 9rem;display:flex;align-items:center;justify-content:space-between;gap:6px;min-height:44px;
+ padding:8px 12px;border-radius:0;color:var(--premium-ice);font-size:.84rem;font-weight:650;
+}
+.player-chat-room-sheet .practice-agenda-tools button[data-pick-dates] {
+ color:var(--premium-lime);background:linear-gradient(115deg,#1c3d59,#14324a);justify-content:center;
+}
+.practice-overview[data-picking] > :is(.practice-agenda-tools,.practice-agenda,button[data-overview-attendance]) {display:none}
+.practice-overview .practice-join {
+ display:grid;grid-template-columns:minmax(0,1fr);gap:7px;
+ margin:0;padding:10px 12px 14px;border-top:1px solid #54719c;
+ background:linear-gradient(135deg,#0c203f,#07162a);border-radius:0 0 18px 18px;
+}
+.practice-join .practice-join-heading {
+ display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:44px;
+ flex-wrap:wrap;color:var(--premium-white);font-size:.96rem;
+}
+.practice-join [data-picked-count] {color:var(--premium-lime);font-size:.84rem;font-weight:650}
+.player-chat-room-sheet .practice-overview .practice-join button {
+ display:block;width:100%;min-inline-size:0;min-height:46px;margin:0;padding:10px;
+ text-align:center;border-radius:13px;font-size:.9rem;font-weight:700;white-space:normal;line-height:1.35;
+}
+.player-chat-room-sheet .practice-join .practice-join-heading button.secondary {
+ width:auto;padding:6px 8px;color:var(--premium-ice);font-size:.82rem;
+}
+.player-chat-room-sheet .practice-join button[data-join-date] {
+ display:grid;align-items:center;gap:8px;grid-template-columns:22px minmax(0,1fr) auto;
+ background:#102849;border:1px solid #38537b;text-align:left;font-size:.84rem;
+}
+.practice-join button[data-join-date]::before {
+ content:"";box-sizing:border-box;width:21px;height:21px;border-radius:7px;border:1.5px solid #90b5dc;
+}
+.player-chat-room-sheet .practice-join button[aria-pressed=true] {
+ background:linear-gradient(115deg,#193e58,#10284b);border-color:var(--premium-lime);
+}
+.practice-join button[aria-pressed=true]::before {
+ content:"✓";font-weight:850;color:#081c36;background:var(--premium-lime);border-color:transparent;text-align:center;
+ font-size:15px;line-height:18px;
+}
+.practice-join .practice-join-space {color:var(--premium-ice);font-size:.78rem}
+.practice-join .practice-join-time {display:inline-block;max-width:100%;color:var(--premium-ice)}
+.practice-join .practice-join-time::before {content:"· ";color:#92afd4}
+.practice-join ul {list-style:none;padding:0;margin:0;display:grid;gap:5px}
+.practice-join li {
+ padding:10px 12px;border-radius:10px;background:#132f52;border-inline-start:3px solid var(--premium-lime);
+ font-size:.88rem;line-height:1.4;
+}
+.player-chat-room-sheet .practice-join :is([data-confirm-dates],[data-review-dates]) {
+ margin-top:5px;color:#061936;background:linear-gradient(#cef779,var(--premium-lime));border:0;
+}
+.player-chat-room-sheet .practice-join [data-review-dates]:disabled {background:#1e3859;color:#b1c5df;opacity:1}
+@container (max-width:19rem) {
+ .practice-join .practice-join-time {display:block;margin-top:2px}
+ .practice-join .practice-join-time::before {content:none}
+ .player-chat-room-sheet .practice-join button[data-join-date] {grid-template-columns:22px minmax(0,1fr);row-gap:3px}
+ .practice-join .practice-join-space {grid-column:2}
+}
+.practice-overview [data-overview-players]::after {
+ content:"";flex:none;width:34px;height:20px;border-radius:12px;
+ background:radial-gradient(circle at 10px,#fff 6px,transparent 7px),#4c6a93;
+}
+.practice-overview [data-overview-players][aria-expanded=true]::after {
+ background:radial-gradient(circle at 24px,#0b1d38 6px,transparent 7px),var(--premium-lime);
+}
+.practice-overview .practice-agenda-players:not([hidden]) {
+ display:block;margin-top:5px;font-size:.83rem;color:#e4edff;overflow-wrap:anywhere;
+}
+.practice-overview small {text-wrap:balance}
+.player-chat-room-sheet .practice-overview button[data-overview-date] {
+ grid-template-columns:3rem minmax(0,1fr) 10px;align-items:center;padding:12px 10px;
+ border:1px solid transparent;background:#0e2342;font-size:.875rem;
+}
+.player-chat-room-sheet .practice-overview button[aria-current] {
+ border-color:#638ed3;background:linear-gradient(112deg,#1b4078,#10294b);
+}
+.practice-overview time {
+ display:grid;gap:2px;align-self:start;justify-items:center;background:#1b3964;border-radius:12px;
+ padding:8px 2px;font-size:1.3rem;font-weight:750;line-height:1.12;font-variant-numeric:tabular-nums;
+}
+.practice-overview time span {font-size:.7rem;letter-spacing:.05em;color:var(--premium-ice);text-transform:uppercase}
+.practice-overview :is(.practice-agenda-place,.practice-join small) {white-space:normal;overflow-wrap:anywhere}
+.practice-overview .practice-agenda-place {font-size:.85rem;color:#d9e5ff;margin-top:2px}
+.practice-overview .practice-agenda-status {display:block;margin-top:4px;color:#93d4ff;font-size:.8rem;font-weight:700}
+.practice-overview [data-accent],.practice-overview [data-overview-attendance] strong {color:var(--premium-lime)}
+.player-chat-room-sheet .practice-overview :is(button,summary):focus-visible {outline:2px solid var(--premium-ice);outline-offset:-3px}
+.player-chat-room-sheet .practice-overview button:active {background:#1a3e6c}
+@container (max-width:16rem) {
+ .player-chat-room-sheet .practice-overview button[data-overview-date] {grid-template-columns:minmax(0,1fr) 10px;gap:6px}
+ .practice-overview time {display:flex;align-items:center;gap:6px;justify-self:start;font-size:.9rem;padding:5px 8px}
+ .practice-overview .practice-agenda-copy {grid-column:1}
+ .practice-overview button[data-overview-date] .practice-overview-arrow {grid-column:2;grid-row:1/3}
+}
 .player-chat-room-sheet .practice-date-choice {
  display:grid;grid-template-columns:minmax(0,1fr);gap:6px;color:var(--premium-copy);font-size:.875rem;
 }
@@ -7609,6 +7732,15 @@ dialog.native-calendar-screen{background:radial-gradient(ellipse at 100% 0,#1029
 .native-calendar-screen [data-sport=team]{--sport:var(--premium-lime)}
 .native-calendar-screen [data-sport=coach]{--sport:#d4afff}
 .native-calendar-screen [data-sport=hit]{--sport:#fff}
+.native-calendar-screen [data-sport=group]{--sport:#72e0c9}
+.native-calendar-screen .cal-group-practice .cal-event-summary {
+ min-width:0;padding:16px;border:1px solid #456b9e;border-radius:16px;
+ background:linear-gradient(122deg,#1c4077,#0c2342 75%);overflow-wrap:anywhere;
+}
+.native-calendar-screen .cal-group-practice .cal-event-summary :is(h3,dd) {color:var(--premium-white);overflow-wrap:anywhere}
+.native-calendar-screen .cal-group-practice .cal-event-summary dt {color:var(--premium-ice)}
+.native-calendar-screen .cal-group-practice > p {color:var(--premium-copy);font-size:.875rem;line-height:1.45}
+.native-calendar-screen .cal-group-practice button {min-inline-size:0;min-height:46px;white-space:normal;overflow-wrap:anywhere}
 .native-calendar-screen .cal-dots i[data-sport]{background:var(--sport)}
 .native-calendar-screen .cal-dots{flex-wrap:wrap;max-width:100%;justify-content:center}
 .native-calendar-screen .cal-legend{gap:5px 14px;font-size:.74rem}

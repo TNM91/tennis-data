@@ -25,8 +25,12 @@ export function samePracticeSlot(previous:PracticeCalendarCopy,latest:PracticeCa
 }
 
 export function practiceEvent(p:GroupPractice,now=Date.now()) {
+  if(p.mine!=='in'||!(Date.parse(p.startsAt)>now))return null
+  return practiceCalendarDetails(p)
+}
+
+export function practiceCalendarDetails(p:Pick<GroupPractice,'startsAt'|'court'>) {
   const start=new Date(p.startsAt)
-  if(p.mine!=='in'||!(start.getTime()>now))return null
   const club=practiceClub(p.court)
   const location=club?club.name+', '+club.destination:resolveCalendarLocation(p.court)
   return {start:start.toISOString(),end:new Date(start.getTime()+practiceMinutes*60000).toISOString(),title,notes,location}

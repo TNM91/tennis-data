@@ -56,7 +56,8 @@ function practiceTools(practice:GroupPractice,copy?:PracticeCalendarCopy) {
   return `<div class="practice-tools"${check?` data-practice-check-panel="${html(key)}" data-calendar-at="${new Date(practice.startsAt).toISOString()}"`:''}>
     ${check?'<button class="secondary" type="button" data-practice-check>Check my calendar</button>':''}
     ${event&&changed?'<span class="practice-calendar-change" role="status">Practice changed. Update the time or court in your calendar if you saved it.</span>':''}
-    ${event?`<button class="secondary" type="button" data-group-calendar aria-expanded="false" aria-controls="practice-calendar-options">${copy?'Calendar options':'Add to calendar'}${websiteUi.actionIcons.down}</button>`:''}
+    ${event?`<span class="practice-calendar-linked">In your TenAceIQ calendar</span>
+      <button class="secondary" type="button" data-group-calendar aria-expanded="false" aria-controls="practice-calendar-options">Calendar options${websiteUi.actionIcons.down}</button>`:''}
     ${club?'<button class="secondary" type="button" data-group-directions>Directions</button>':''}
     ${event?`<div id="practice-calendar-options" class="practice-calendar-options" role="group" aria-label="Practice calendar options" hidden>
       <strong>${html(event.title)}</strong>
@@ -64,7 +65,7 @@ function practiceTools(practice:GroupPractice,copy?:PracticeCalendarCopy) {
       ${club||event.location!==practice.court.trim()?`<span>${html(club?.destination??event.location)}</span>`:''}
       <button class="secondary" type="button" data-group-export="${apple?'apple':'file'}">${apple?'Apple Calendar':'Calendar file (.ics)'}</button>
       <button class="secondary" type="button" data-group-export="google">Google Calendar</button>
-      <span>Changes won’t sync. Edit any existing event in your calendar.</span>
+      <span>TenAceIQ follows schedule changes automatically. If you save a copy elsewhere, update it there when the practice moves or is cancelled.</span>
     </div>`:''}
     ${check?`<span aria-live="polite" aria-atomic="true" data-practice-result></span>`:''}
   </div>`

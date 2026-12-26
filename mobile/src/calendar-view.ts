@@ -32,6 +32,8 @@ import {calendarScorecardSeed,hittingPlanScorecardSeed,type CalendarScorecardSee
 import {clubBookingPhone,hittingPlanCourt,hittingPlanLocation,hittingPlanTitle,stLouisHittingClubs} from './explore-court-catalog'
 import {openCourtDirections} from './explore-court-directions'
 import {openPlayerChats} from './player-chats-view'
+import {practiceClub} from './group-practice-calendar'
+import {groupPracticesWarning} from '../../lib/calendar-group-practices'
 import {listedHittingClub} from '../../lib/hitting-clubs'
 import {courtCancellationMessage,courtInviteMessage} from './court-invite-message'
 import {hittingClubOptions} from './hitting-club-picker'
@@ -53,7 +55,7 @@ function previousMatchSchedule(before:Pick<CalendarOccurrence,'date'|'time'>&{lo
 const repeatNames:Record<string,string>={'':'Does not repeat','FREQ=DAILY':'Every day','FREQ=WEEKLY':'Every week','FREQ=MONTHLY':'Every month on this day'}
 const practiceTargetError=`Enter a single-line practice target of ${matchTargetLimit} characters or fewer.`
 const calendarSources=Object.keys(scheduleTypes) as (keyof typeof scheduleTypes)[]
-const calendarFilters={all:'All types',personal:'Personal','hitting-plans':'Hitting plans',competition:'Competitions','needs-reply':'Needs reply',coach:'Coach',team:firstPartyBuild?'Team matches':'Team practices',...(firstPartyBuild?{'practice-invites':'Practice invitations'}:{})} as const
+const calendarFilters={all:'All types',personal:'Personal','hitting-plans':'Hitting plans',competition:'Competitions','needs-reply':'Needs reply',coach:'Coach',team:firstPartyBuild?'Team matches':'Team practices',...(firstPartyBuild?{'practice-invites':'Practice invitations','group-practices':'Group practices'}:{})} as const
 const calendarFilterOptions=Object.entries(calendarFilters).map(([value,label])=>`<option value="${value}">${label}</option>`).join('')
 type CalendarFilter=keyof typeof calendarFilters
 const groupByDate=(events:CalendarOccurrence[])=>{
@@ -150,6 +152,7 @@ export function openCalendar(client:SupabaseClient,owner:string,current:()=>bool
    return events.filter(event=>needsMatchReply(event,now))
   }
   if(filter==='practice-invites')return events.filter(e=>e.source==='team'&&e.kind==='practice')
+  if(filter==='group-practices')return events.filter(event=>event.groupPractice)
   if(firstPartyBuild&&filter==='team')return events.filter(e=>e.source==='team'&&e.kind==='match')
   if(filter==='hitting-plans')return events.filter(event=>event.hittingPlan||event.chatHit)
   return filter==='all'?events:events.filter(event=>event.source===filter)
@@ -206,7 +209,7 @@ export function openCalendar(client:SupabaseClient,owner:string,current:()=>bool
   disposed=true
   window.clearInterval(agendaClock)
   schoolDates.dispose()
-  document.removeEventListener('visibilitychange',tickAgenda)
+  document.removeEventListener('visibilitychange',resumeCalendar)
   window.removeEventListener(CALENDAR_WEEKLY_REP_CHANGED,updatePracticeStatus)
   practiceView?.dispose()
   practiceView=null
@@ -320,19 +323,19 @@ export function openCalendar(client:SupabaseClient,owner:string,current:()=>bool
    initialEvent=undefined
    const competitionMatch=target.source==='competition'?calendar.competitions.find(item=>item.id===target.id&&item.eventType==='match'):undefined
    const closedReply=reviewReply&&competitionMatch?.status==='Completed'
-   const events=reviewReply?findEvents(''):visible()
-   const event=events.find(item=>item.key===target.key&&(competitionMatch||!reviewReply&&item.date===target.date))
+   const events=reviewReply||target.groupPractice?findEvents(''):visible()
+   const event=events.find(item=>item.key===target.key&&(competitionMatch||target.groupPractice||!reviewReply&&item.date===target.date))
    if(event&&(closedReply||event.source==='coach'||event.hittingPlan||event.practiceFocus||isCurrentCalendarOccurrence(event,calendar,new Date()))){
     changed=changed||event.date!==target.date||event.title!==target.title||event.time!==target.time||event.endTime!==target.endTime||
      event.location!==target.location||event.readiness!==target.readiness
-    if(reviewReply){
-     if(day)day=event.date
-    }else rememberAgenda({kind:'row',key:event.key})
-    openEvent(event,competitionMatch&&!closedReply?previousMatchSchedule(target,event):'',event.hittingPlan||event.practiceFocus||reviewReply&&!closedReply?message:undefined)
+    if(day&&(reviewReply||target.groupPractice))day=event.date
+    if(!reviewReply)rememberAgenda({kind:'row',key:event.key})
+    const moved=event.groupPractice&&target.groupPractice&&(event.groupPractice.startsAt!==target.groupPractice.startsAt||event.location!==target.location)
+    openEvent(event,competitionMatch&&!closedReply?previousMatchSchedule(target,event):'',moved?'Practice changed. Check the new time and court.':event.hittingPlan||event.practiceFocus||reviewReply&&!closedReply?message:undefined)
     return
    }
    changed=true
-   notice=target.source==='team'&&calendar.practicesUnavailable
+   notice=target.groupPractice&&calendar.warnings.includes(groupPracticesWarning)?groupPracticesWarning:target.source==='team'&&calendar.practicesUnavailable
     ?'This practice couldn’t be checked. Refresh to try again.'
     :notice&&notice!==message?notice:'This event moved or is no longer available. Review your latest dates below.'
   }
@@ -371,6 +374,7 @@ export function openCalendar(client:SupabaseClient,owner:string,current:()=>bool
   void schoolDates.refresh()
   const {message='',reviewReply}=context
   const calendarPracticeSnapshot=calendar?.practices&&calendar.range.from===range().from&&calendar.range.to===range().to?JSON.stringify(calendar.practices):undefined
+  const previousGroups=calendar?.groupPractices&&calendar.range.from===range().from&&calendar.range.to===range().to?calendar.groupPractices:undefined
   busy=true;failedRefresh=null;calendar=null;notice=message||'Loading your tennis dates…';render()
   const expected=range()
   try{
@@ -384,6 +388,15 @@ export function openCalendar(client:SupabaseClient,owner:string,current:()=>bool
     if(!active())return
    }
    if(calendarPracticeSnapshot!==undefined&&calendarPracticeSnapshot!==JSON.stringify(value.practices))changed=true
+   if(previousGroups&&value.groupPractices&&JSON.stringify(previousGroups)!==JSON.stringify(value.groupPractices)){
+    changed=true
+    if(!notice&&context.focusKey?.startsWith('group-practice-')){
+     const current=value.groupPractices.find(p=>'group-practice-'+p.id===context.focusKey)
+     const previous=previousGroups.find(p=>p.id===current?.id)
+     if(!current)notice='This practice is no longer on your calendar for these dates.'
+     else if(previous&&(previous.startsAt!==current.startsAt||previous.court!==current.court))notice='Practice updated. Check the latest time and court.'
+    }
+   }
    calendar=value;shown=100;panel='agenda'
   }
   catch{if(active()){calendar=null;failedRefresh=context;notice=(message?message+' ':'')+'Your calendar couldn’t load. Check your connection and retry.'}}
@@ -577,7 +590,7 @@ export function openCalendar(client:SupabaseClient,owner:string,current:()=>bool
   const club='chatHit' in event&&event.chatHit?listedHittingClub(event.chatHit.clubId):hittingPlanCourt(event)
   return `<div class="cal-event-summary">
    <h3>${html(event.title)}</h3>
-   ${!club&&'detail' in event&&event.detail?`<p>${html(event.detail)}</p>`:''}
+   ${!club&&'detail' in event&&event.detail&&!('groupPractice' in event&&event.groupPractice)?`<p>${html(event.detail)}</p>`:''}
    <dl>
     <div><dt>Date</dt><dd><time datetime="${html(event.date)}">${html(label(event.date))}</time></dd></div>
     <div><dt>Time</dt><dd>${html(time?(club?time+' CT':time):missingTime)}</dd></div>
@@ -602,12 +615,13 @@ export function openCalendar(client:SupabaseClient,owner:string,current:()=>bool
  const competitionDatesUnavailable=()=>(filter==='competition'||filter==='needs-reply')&&calendar?.warnings.includes(COMPETITION_DATES_UNAVAILABLE)
  const agendaCount=(list=visible())=>{
   if(!calendar)return busy?'Loading…':'Unavailable'
+  if(filter==='group-practices'&&calendar.warnings.includes(groupPracticesWarning))return 'Unavailable'
   if(competitionDatesUnavailable()||(firstPartyBuild?filter==='practice-invites':filter==='team')&&calendar.practicesUnavailable)return 'Unavailable'
   if(filter==='needs-reply')return `${list.length} ${list.length===1?'match needs':'matches need'} a reply`
   if(filter==='hitting-plans')return `${list.length} ${list.length===1?'plan':'plans'}`
   return list.length+' '+(query.trim()?'matching ':'')+(list.length===1?'date':'dates')
  }
- const featuredClub=(event:CalendarOccurrence)=>event.chatHit?listedHittingClub(event.chatHit.clubId)
+ const featuredClub=(event:CalendarOccurrence)=>event.groupPractice?practiceClub(event.location):event.chatHit?listedHittingClub(event.chatHit.clubId)
   :event.hittingPlan?hittingPlanConfirmed(event)&&hittingPlanCourt(event)
   :event.practiceFocus||event.teamStatus==='confirmed'&&event.kind==='practice'&&event.readiness.startsWith('In')
    ?practiceCourtFromLocation(event.location)?.club:undefined
@@ -619,11 +633,11 @@ export function openCalendar(client:SupabaseClient,owner:string,current:()=>bool
   if(event)eyebrow=isPracticeInProgress(event,now)?'Scheduled now':event.date===today?'Today':'Next in this view'
   const top=`<div class="cal-hero-top"><small class="stat-eyebrow">${eyebrow}</small><span aria-hidden="true">${websiteUi.icons.leagues}</span></div>`
   if(!event)return top+'<h2>Your tennis calendar</h2><p>Personal plans and shared dates.</p>'
-  const time=event.hittingPlan||event.chatHit?formatCaptainPracticeTimeRange(event.time)+' CT':event.time?event.time.slice(0,5)+(event.endTime?' – '+event.endTime:''):''
+  const time=event.groupPractice?formatCaptainPracticeTimeRange(event.time):event.hittingPlan||event.chatHit?formatCaptainPracticeTimeRange(event.time)+' CT':event.time?event.time.slice(0,5)+(event.endTime?' – '+event.endTime:''):''
   const dateAndTime=[event.date===today?'':label(event.date),time].filter(Boolean).join(' · ')
-  const replyStatus=event.matchNeedsReply||event.hittingPlan||event.chatHit||firstPartyBuild&&event.source==='team'&&event.kind==='practice'?`<p id="cal-highlight-reply"${event.matchNeedsReply?' data-cal-reply-needed':''}>${html(event.readiness)}</p>`:''
+  const replyStatus=event.matchNeedsReply||event.hittingPlan||event.chatHit||event.groupPractice||firstPartyBuild&&event.source==='team'&&event.kind==='practice'?`<p id="cal-highlight-reply"${event.matchNeedsReply?' data-cal-reply-needed':''}>${event.groupPractice?'Group practice · ':''}${html(event.readiness)}</p>`:''
   const invite=firstPartyBuild&&event.source==='team'&&event.kind==='practice'
-  const details=`<button type="button" class="secondary" data-cal-open-event="${html(event.key)}" aria-describedby="cal-highlight-title${replyStatus?' cal-highlight-reply':''}">${invite?'Review RSVP':'Open event'}</button>`
+  const details=`<button type="button" class="secondary" data-cal-open-event="${html(event.key)}" aria-describedby="cal-highlight-title${replyStatus?' cal-highlight-reply':''}">${event.groupPractice?'View practice':invite?'Review RSVP':'Open event'}</button>`
   const scheduled=Boolean(openPractice&&canOpenPractice(event))
   const actions=scheduled?`<div class="cal-featured-practice">${practiceButton(event,'cal-highlight-title')}${details}</div>`:details
   const maps=featuredClub(event)?`<button type="button" class="secondary" data-featured-map="${html(event.key)}" aria-haspopup="dialog">Directions</button>`:''
@@ -637,6 +651,9 @@ export function openCalendar(client:SupabaseClient,owner:string,current:()=>bool
   if(!calendar)return '<p>'+(!busy?'Your dates are unavailable. Retry to check the calendar.':'Loading dates…')+'</p>'
   if(competitionDatesUnavailable())return '<div class="cal-empty"><h3>Competition dates are unavailable.</h3><p>Refresh to check your league and tournament dates.</p></div>'
   if(!list.length&&filter==='needs-reply'&&!query.trim())return '<div class="cal-empty"><h3>No matches need a reply here.</h3><p>Check another date or switch to All types to see more of your calendar.</p></div>'
+  if(!list.length&&filter==='group-practices'&&!query.trim())return calendar.warnings.includes(groupPracticesWarning)
+    ?'<div class="cal-empty"><h3>Group practices unavailable</h3><p>Refresh to check your sign-ups.</p></div>'
+    :'<div class="cal-empty"><h3>No group practices here</h3><p>Join a practice in a group chat to see it on your calendar.</p></div>'
   if(!list.length&&filter==='competition'&&!query.trim())return '<div class="cal-empty"><h3>No competition dates here.</h3><p>Check another week or month for your league and tournament dates.</p></div>'
   if(!list.length&&filter==='hitting-plans'&&!query.trim())return `<div class="cal-empty"><h3>No hitting plans here.</h3><p>Check another date or plan a hit from ${firstPartyBuild?'a direct chat or Tennis clubs in Explore':'Tennis clubs in Explore'}.</p></div>`
   if(!list.length)return (firstPartyBuild?filter==='practice-invites':filter==='team')&&calendar.practicesUnavailable?'<div class="cal-empty"><h3>Team practices are unavailable.</h3><p>Refresh to check your current invitations.</p></div>':query.trim()?'<div class="cal-empty"><h3>No matching dates loaded.</h3><p>Try another name or venue, clear search, or choose another week or month.</p></div>':'<div class="cal-empty"><h3>No dates in this view.</h3><p>Try all dates, another type or add a personal plan.</p></div>'
@@ -647,8 +664,8 @@ export function openCalendar(client:SupabaseClient,owner:string,current:()=>bool
    const heading=e.date!==last?'<h3 class="cal-date">'+html(label(e.date))+'</h3>':''
    last=e.date
    const hit=e.hittingPlan||e.chatHit
-   const time=hit?formatCaptainPracticeTimeRange(e.time):e.time?e.time.slice(0,5):e.source==='team'?'TBD':'All day'
-   const type=hit?'Hitting plan':e.practiceFocus?'Practice':e.source==='competition'?e.kind:e.source==='coach'?'Coach':e.source==='team'?(e.kind==='match'?'Team match':'Team practice · '+(calendar?.practices?.find(p=>p.id===e.id)?.scope.teamName||'')):'Personal'
+   const time=hit||e.groupPractice?formatCaptainPracticeTimeRange(e.time):e.time?e.time.slice(0,5):e.source==='team'?'TBD':'All day'
+   const type=e.groupPractice?'Group practice':hit?'Hitting plan':e.practiceFocus?'Practice':e.source==='competition'?e.kind:e.source==='coach'?'Coach':e.source==='team'?(e.kind==='match'?'Team match':'Team practice · '+(calendar?.practices?.find(p=>p.id===e.id)?.scope.teamName||'')):'Personal'
    const readiness=(e.readiness?`<span${needsMatchReply(e,now)?' data-cal-reply-needed':''}>${html(e.readiness)}</span>`:'')+completionBadge(e)
    const scheduled=canOpenPractice(e)
    const titleId='cal-scheduled-rep-'+html(e.id)
@@ -800,6 +817,18 @@ export function openCalendar(client:SupabaseClient,owner:string,current:()=>bool
    const checkIn=busy?'':practiceArrivalPanel(teamPractice)
    return `<section class="cal-panel cal-event-panel"><h2 tabindex="-1">Team practice</h2>${details(selected,'Time to be confirmed')}<p class="cal-event-readiness">${html(selected.readiness)}</p>${captain}${checkIn||(closed?'<p>See the saved practice details and your reply.</p>':'<p>Open the practice to check the latest details and your place, then review your RSVP.</p>')}<button data-cal-practice ${busy?'disabled':''}>${closed?'View practice':'Open practice & RSVP'}</button><button class="secondary" data-cal-agenda ${busy?'disabled':''}>Back to calendar</button></section>`
   }
+  if(panel==='respond'&&selected?.groupPractice){
+   const club=practiceClub(selected.location)
+   return `<section class="cal-panel cal-event-panel cal-group-practice">
+    <div class="cal-hitting-heading"><h2 tabindex="-1">Group practice</h2>
+     <p class="cal-event-readiness" data-tone="available">Confirmed</p></div>
+    ${details(selected,'Time to be confirmed')}
+    <p>Shown in your local time. Changes to the time or court update here automatically.</p>
+    <button type="button" data-cal-group-practice>Open practice in chat</button>
+    ${club?'<button type="button" class="secondary" data-cal-court-directions aria-haspopup="dialog">Directions</button>':''}
+    <button type="button" class="secondary" data-cal-agenda>Back to calendar</button>
+   </section>`
+  }
   if(panel==='respond'&&selected?.chatHit){
    const scorecard=openScorecard&&hittingPlanScorecardSeed(selected)
    return `<section class="cal-panel cal-event-panel"><div class="cal-hitting-heading"><h2 tabindex="-1">Hitting plan</h2>
@@ -861,6 +890,8 @@ export function openCalendar(client:SupabaseClient,owner:string,current:()=>bool
    const single=panel==='match-export',list=exportEvents(),selectedZone=exportZone()
    const hit=single&&exportableHit()
    const onlyHits=!single&&filter==='hitting-plans'
+   const onlyGroups=!single&&list.length>0&&list.every(event=>event.groupPractice)
+   const includesGroups=list.some(event=>event.groupPractice)
    const includesHits=list.some(event=>event.hittingPlan||event.chatHit)
    const omittedHits=single?0:visible().filter(event=>event.hittingPlan&&!hittingPlanConfirmed(event)).length
    const venueTimeNote=firstPartyBuild
@@ -869,11 +900,11 @@ export function openCalendar(client:SupabaseClient,owner:string,current:()=>bool
    const zones=[...new Set(['America/Chicago',Intl.DateTimeFormat().resolvedOptions().timeZone,'America/New_York','America/Denver','America/Los_Angeles','Pacific/Honolulu','America/Anchorage'])]
    return `<section class="cal-panel${single?' cal-event-panel':''}"><h2 tabindex="-1">${hit?'Export this hit':single?'Export this match':'Export these dates'}</h2>
     ${single&&selected?details(selected,'Time to be confirmed'):`<p>${list.length} ${list.length===1?'date':'dates'} · ${day?html(label(day)):html(label(range().from)+' – '+label(range().to))} · ${calendarFilters[filter]}</p>${query.trim()?'<p>Search: '+html(query)+'</p>':''}`}
-    ${hit||onlyHits?'':`<label${single?' class="cal-type"':''}><span>${single?'Venue time zone':includesHits?'Time zone for other dates':'Times are in'}</span><select data-cal-zone ${busy?'disabled':''}>
+    ${hit||onlyHits||onlyGroups?'':`<label${single?' class="cal-type"':''}><span>${single?'Venue time zone':includesHits||includesGroups?'Time zone for other dates':'Times are in'}</span><select data-cal-zone ${busy?'disabled':''}>
      ${single?'<option value="" disabled>Choose a time zone</option>':''}
      ${zones.map(z=>`<option value="${html(z)}" ${z===selectedZone?'selected':''}>${html(z.replaceAll('_',' '))}</option>`).join('')}
     </select></label>`}
-    ${hit?'<p>The file reserves 90 minutes for this hit. Export it again after a schedule change.</p>':single?'<p>The file reserves 90 minutes for this match. Later schedule changes won’t sync.</p>':onlyHits?'<p>Each confirmed hit exports as a 90-minute event in its club’s time zone. Export again after a schedule change.</p>':`<p>${venueTimeNote} Practices use their recorded end time when available. Other timed events use 90-minute slots; Coach lessons use 60 minutes. Dates without a time export as all day.</p><p>${firstPartyBuild?'':'Cancelled team practices and invalid time ranges are excluded. '}This is a one-time calendar file for the dates, type and search shown. Repeating entries export only occurrences in this view. Later changes won’t sync.</p>`}
+    ${onlyGroups?'<p>Each practice keeps its scheduled start and reserves 90 minutes. The file leaves out group names. Export again after a change.</p>':hit?'<p>The file reserves 90 minutes for this hit. Export it again after a schedule change.</p>':single?'<p>The file reserves 90 minutes for this match. Later schedule changes won’t sync.</p>':onlyHits?'<p>Each confirmed hit exports as a 90-minute event in its club’s time zone. Export again after a schedule change.</p>':`<p>${includesGroups?'Group practices keep their scheduled start and leave out group names. ':''}${venueTimeNote} Practices use their recorded end time when available. Other timed events use 90-minute slots; Coach lessons use 60 minutes. Dates without a time export as all day.</p><p>${firstPartyBuild?'':'Cancelled team practices and invalid time ranges are excluded. '}This is a one-time calendar file for the dates, type and search shown. Repeating entries export only occurrences in this view. Later changes won’t sync.</p>`}
     ${omittedHits?`<p>Confirm ${omittedHits===1?'the proposed hit to include it':`the ${omittedHits} proposed hits to include them`} in a future export.</p>`:''}
     ${!single&&calendar?.warnings.length?'<p class="cal-warning">Some sources are unavailable. This file includes only the dates that loaded.</p>':''}
     ${list.some(e=>e.time)?'<label>Reminder for timed events<select data-cal-alert><option value="">Use calendar defaults</option><option value="15">15 minutes before</option><option value="30">30 minutes before</option><option value="60">1 hour before</option></select></label><p>Your calendar app controls imported alerts. This device remembers your last export choice.</p>':''}
@@ -1197,7 +1228,7 @@ export function openCalendar(client:SupabaseClient,owner:string,current:()=>bool
    })
   })
   on('[data-cal-court-directions]',button=>{
-   const court=selected?.chatHit?listedHittingClub(selected.chatHit.clubId):selected&&hittingPlanCourt(selected)
+   const court=selected?.groupPractice?practiceClub(selected.location):selected?.chatHit?listedHittingClub(selected.chatHit.clubId):selected&&hittingPlanCourt(selected)
    if(court&&!courtDirections?.isOpen())courtDirections=openCourtDirections(court,button,active)
   })
   on('[data-cal-practice-directions]',button=>{
@@ -1205,14 +1236,14 @@ export function openCalendar(client:SupabaseClient,owner:string,current:()=>bool
    const court=item?.practiceFocus&&practiceCourtFromLocation(item.location)?.club
    if(court&&!courtDirections?.isOpen())courtDirections=openCourtDirections(court,button,active)
   })
-  on('[data-cal-hit-chat]',()=>{
-   const hit=selected?.chatHit
-   if(!hit||hitConversation?.isOpen())return
-   const context=focusFromEvent('chat-hit:'+hit.id)
+  on('[data-cal-hit-chat],[data-cal-group-practice]',()=>{
+   const chat=selected?.groupPractice??selected?.chatHit
+   if(!selected||!chat||hitConversation?.isOpen())return
+   const context=focusFromEvent(selected.key)
    hitConversation=openPlayerChats(client,owner,active,()=>{
     hitConversation=undefined
     if(active())void refresh(context)
-   },{room:hit.room,closeToSource:true})
+   },{room:chat.room,practice:selected.groupPractice?.id,closeToSource:true})
   })
   on('[data-cal-hit-share-review]',()=>{
    if(!hitMessage())return
@@ -1427,7 +1458,23 @@ export function openCalendar(client:SupabaseClient,owner:string,current:()=>bool
   if(updated.innerHTML!==card.innerHTML)card.replaceChildren(...Array.from(updated.childNodes))
  }
  const agendaClock=window.setInterval(tickAgenda,30000)
- document.addEventListener('visibilitychange',tickAgenda)
+ let hiddenAt:number|undefined
+ const resumeCalendar=()=>{
+  if(document.hidden){hiddenAt=Date.now();return}
+  const stale=hiddenAt!==undefined&&Date.now()-hiddenAt>=60000
+  hiddenAt=undefined
+  if(!stale||!active()||busy||!calendar?.groupPractices?.length||dirty()||hitConversation?.isOpen()||
+    courtDirections?.isOpen()||dialog.querySelector('.cal-planner[open],input:focus,select:focus')||
+    Array.from(document.querySelectorAll('dialog[open]')).at(-1)!==dialog){tickAgenda();return}
+  if(panel==='respond'&&selected?.groupPractice){
+   // Keep only the lookup target until we have confirmed the court is current.
+   initialEvent=selected
+   selected=null
+   panel='agenda'
+  }else if(panel!=='agenda')return
+  void refresh()
+ }
+ document.addEventListener('visibilitychange',resumeCalendar)
  window.addEventListener(CALENDAR_WEEKLY_REP_CHANGED,updatePracticeStatus)
  dialog.addEventListener('cancel',e=>{e.preventDefault();back()});document.body.append(dialog);dialog.showModal()
  if(practice)setDraft(undefined,'',practice.practiceTitle)
