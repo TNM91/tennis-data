@@ -207,6 +207,18 @@ export async function POST(request: Request) {
       if(data?.code==='stale')return failure('That poll or time is no longer available. Check the latest practice.',409)
       throw Error()
     }
+    if(input.action==='practice_join_dates'){
+      const {data,error}=await service().rpc('native_join_practice_dates',{
+        p_owner:owner,p_room:input.room,p_ids:input.dates.map(date=>date.id),p_revisions:input.dates.map(date=>date.revision),
+      }).retry(false)
+      if(error)throw Error()
+      if(data?.code==='ok')return json({ok:true,owner})
+      if(data?.code==='forbidden')return failure(errors.forbidden[1],403)
+      if(data?.code==='invalid')return failure('Choose up to six different practices.',400)
+      if(data?.code==='full')return failure('A practice filled up. No new dates were added. Check the openings and pick again.',409)
+      if(data?.code==='stale')return failure('A practice or reply changed. No new dates were added. Review the latest dates.',409)
+      throw Error()
+    }
     if(input.action==='practice_weeks'||input.action==='practice_attendance'){
       const target={p_owner:owner,p_room:input.room,p_id:input.id}
       const {data,error}=input.action==='practice_weeks'

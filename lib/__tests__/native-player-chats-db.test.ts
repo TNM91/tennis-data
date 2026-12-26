@@ -666,7 +666,15 @@ it('keeps contacts consensual and player chats private while delivering one noti
     const weeklySql=await readFile('supabase/migrations/20261225000600_group_practice_weeks.sql','utf8')
     await db.exec(weeklySql.replace(/commit;\s*$/,'rollback;'))
     await db.exec(weeklySql)
+    const joinSql=await readFile('supabase/migrations/20261225000700_group_practice_join_dates.sql','utf8')
+    await db.exec(joinSql.replace(/commit;\s*$/,'rollback;'))
+    await db.exec(joinSql)
+    const groupCalendarSql=await readFile('supabase/migrations/20261225000800_group_practice_calendar.sql','utf8')
+    await db.exec(groupCalendarSql.replace(/commit;\s*$/,'rollback;'))
+    await db.exec(groupCalendarSql)
     for(const fn of [
+      'native_group_practices_for_calendar(uuid,date,date)',
+      'native_join_practice_dates(uuid,uuid,uuid[],uuid[])',
       'native_chat_with_practice_dates(uuid,uuid)',
       'native_group_practice_weeks(uuid,uuid,uuid,timestamptz[],text,text,integer)',
       'native_group_practice_attendance(uuid,uuid,uuid,uuid,boolean,boolean)',
@@ -704,7 +712,7 @@ it('keeps contacts consensual and player chats private while delivering one noti
       const create=async(user=owner,dates=slots,key=seriesId,zone='America/Chicago')=>
         (await db.query<{code:string}>("select public.native_group_practice_weeks($1,$2,$3,$4,$5,'Court 6',2)->>'code' as code",
           [user,group,key,dates,zone])).rows[0].code
-      const dates=async(user:string)=>(await db.query<{room:{practice:{id:string;inCount:number};weekly:{
+      const dates=async(user:string)=>(await db.query<{room:{practice:{id:string;inCount:number;revision:string};weekly:{
         later:{id:string;mine:string;revision:string;queue:{waiting:number}}[];attendance:{players:{attended:boolean|null}[]}[]
       }}}>("select public.native_chat_with_practice_dates($1,$2)->'room' as room",[user,group])).rows[0].room
       expect(await create(guest)).toBe('forbidden')
@@ -721,6 +729,39 @@ it('keeps contacts consensual and player chats private while delivering one noti
       expect(plan.weekly.later).toHaveLength(2)
       expect(await practiceRoom(guest)).toMatchObject({room:{practice:{id:seriesId}}})
       const second=plan.weekly.later[0]
+      const third=plan.weekly.later[1]
+      const calendarFor=async(user:string)=>(await db.query<{items:{id:string;room:string;court:string;startsAt:string}[]}>(
+        'select public.native_group_practices_for_calendar($1,$2::timestamptz::date,$3::timestamptz::date) items',
+        [user,slots[0],slots[2]])).rows[0].items
+      expect(await calendarFor(guest)).toEqual([])
+      const joinDates=async(user:string,picks=[plan.practice,third])=>
+        (await db.query<{code:string}>("select public.native_join_practice_dates($1,$2,$3,$4)->>'code' as code",
+          [user,group,picks.map(p=>p.id),picks.map(p=>p.revision)])).rows[0].code
+      expect(await joinDates(stranger)).toBe('forbidden')
+      expect(await joinDates(guest,[second,second])).toBe('invalid')
+      expect(await joinDates(guest,[])).toBe('invalid')
+      expect(await joinDates(guest,[plan.practice,{...third,revision:id(917)}])).toBe('stale')
+      expect((await dates(guest)).practice.inCount).toBe(0)
+      await db.exec('savepoint multi_join')
+      expect(await joinDates(guest)).toBe('ok')
+      const signed=await dates(guest)
+      expect(signed.practice).toMatchObject({mine:'in',inCount:1,queue:{reminder:{minutes:120}}})
+      expect(signed.weekly.later.map(d=>d.mine)).toEqual([null,'in'])
+      expect(signed.weekly.later[1].queue).toMatchObject({reminder:{minutes:120}})
+      expect(await joinDates(guest)).toBe('ok')
+      expect(await dates(guest)).toEqual(signed)
+      const calendar=await calendarFor(guest)
+      expect(calendar.map(day=>day.id)).toEqual([seriesId,third.id])
+      expect(Object.keys(calendar[0]).sort()).toEqual(['court','id','room','startsAt','title'])
+      expect(await calendarFor(owner)).toEqual([])
+      expect(await calendarFor(stranger)).toEqual([])
+      await db.query("select native_group_practice_action($1,$2,$3,'practice_reply',null,null,null,'out')",[guest,group,third.id])
+      expect((await calendarFor(guest)).map(day=>day.id)).toEqual([seriesId])
+      expect(await joinDates(guest,[second,third])).toBe('stale')
+      expect((await dates(guest)).weekly.later.map(d=>d.mine)).toEqual([null,'out'])
+      await db.query("select native_group_practice_action($1,$2,$3,'practice_cancel',null,null,null,null)",[owner,group,seriesId])
+      expect(await calendarFor(guest)).toEqual([])
+      await db.exec('rollback to savepoint multi_join')
       const join=async(user:string)=>(await db.query<{code:string}>(
         "select public.native_group_practice_action($1,$2,$3,'practice_reply',null,null,null,'in')->>'code' as code",
         [user,group,second.id])).rows[0].code
@@ -731,15 +772,36 @@ it('keeps contacts consensual and player chats private while delivering one noti
       expect(updated.weekly.later.map(w=>w.mine)).toEqual(['in',null])
       await addPracticeGuest(fourth)
       expect(await join(fourth)).toBe('full')
+      expect(await joinDates(fourth,[plan.practice,second])).toBe('full')
+      expect((await dates(fourth)).practice.inCount).toBe(0)
       const wait=await db.query("select public.native_group_practice_waitlist($1,$2,$3,'practice_wait',$4,null) as result",
         [fourth,group,second.id,second.revision])
       expect(wait.rows[0]).toMatchObject({result:{code:'ok'}})
       expect((await dates(fourth)).weekly.later.map(date=>date.queue.waiting)).toEqual([1,0])
       expect((await dates(fourth)).weekly.later[0].queue).toMatchObject({mine:{position:1}})
+      expect(await calendarFor(fourth)).toEqual([])
+      expect(await joinDates(fourth,[plan.practice,second])).toBe('stale')
+      await db.exec('savepoint reserved')
+      await addPracticeGuest(fifth)
+      await db.query("select native_group_practice_action($1,$2,$3,'practice_reply',null,null,null,'out')",[owner,group,second.id])
+      expect((await dates(fifth)).weekly.later[0].queue).toMatchObject({held:1})
+      expect(await calendarFor(fourth)).toEqual([])
+      expect(await joinDates(fifth,[plan.practice,second])).toBe('full')
+      expect(await joinDates(fourth,[plan.practice,second])).toBe('stale')
+      expect((await dates(fourth)).practice.inCount).toBe(0)
+      await db.exec('rollback to savepoint reserved')
       expect((await dates(guest)).weekly.later[0].queue).toMatchObject({mine:null,reminder:{minutes:120}})
       expect((await dates(guest)).weekly.later[1].queue).not.toHaveProperty('reminder')
+      const movedStart=new Date(Date.parse(slots[1])+3600000)
       expect((await db.query("select native_edit_group_practice($1,$2,$3,$4,$5,$6,'Court 7',2) as value",
-        [owner,group,second.id,second.revision,id(905),slots[1]])).rows[0]).toMatchObject({value:{code:'ok'}})
+        [owner,group,second.id,second.revision,id(905),movedStart.toISOString()])).rows[0]).toMatchObject({value:{code:'ok'}})
+      const moved=await calendarFor(guest)
+      expect(moved).toMatchObject([{id:second.id,court:'Court 7',room:group}])
+      expect(Date.parse(moved[0].startsAt)).toEqual(movedStart.getTime())
+      await db.exec('savepoint calendar_privacy')
+      await db.query('insert into team_chat_blocks(owner_user_id,blocked_user_id) values($1,$2)',[guest,owner])
+      expect(await calendarFor(guest)).toEqual([])
+      await db.exec('rollback to savepoint calendar_privacy')
       await asUser(guest,async()=>{
         const notices=await db.query("select href,schedule_event_id from public.native_first_party_updates where title='Group practice changed'")
         expect(notices.rows).toContainEqual({href:'/chats?room='+group+'&practice='+second.id,schedule_event_id:second.id})

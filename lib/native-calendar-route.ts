@@ -7,6 +7,7 @@ import { CalendarFault, calendarPersonal, loadNativeCalendar, respondNativeCalen
 import { loadFirstPartyCalendarCompetitions } from './first-party-calendar'
 import { loadCalendarTeamMatches, loadSeasonCalendar } from './first-party-team-schedule'
 import { chatHitsHeader, readCalendarChatHits } from './chat-hit-contract'
+import {groupPracticesHeader,groupPracticesWarning,readCalendarGroupPractices} from './calendar-group-practices'
 import {calendarPracticeFocusHeader,calendarPracticeFocusVersion,scorecardFocusOptions} from './level-up/scorecard-practice'
 import type {PlayerCalendarItem} from './player-calendar-items'
 import {practiceCompletionHeader} from './practice-completion-contract'
@@ -77,7 +78,7 @@ export async function handleNativeCalendar(request: Request, write: boolean, fir
     if (id) return json({ ok: true, owner, item: await calendarPersonal(client, owner, id) })
     if (!firstParty) return json({ ok: true, ...await loadNativeCalendar(client, owner, range!) })
     const withSeason=request.headers.get(seasonHeader)==='1'&&request.headers.get(calendarTeamMatchesHeader)==='1'
-    const [base, legacyMatches, chatHits, practiceDates, shared] = await Promise.all([
+    const [base, legacyMatches, chatHits, practiceDates, shared, groupPractices] = await Promise.all([
       loadNativeCalendar(client, owner, range!, loadFirstPartyCalendarCompetitions),
       !withSeason&&request.headers.get(calendarTeamMatchesHeader) === '1' ? (async () => {
         const key = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim()
@@ -100,6 +101,14 @@ export async function handleNativeCalendar(request: Request, write: boolean, fir
         const key=process.env.SUPABASE_SERVICE_ROLE_KEY?.trim()
         return key?loadSeasonCalendar(accountClient(key),owner,range!):null
       })().catch(()=>null) : undefined,
+      request.headers.get(groupPracticesHeader)==='1' ? (async()=>{
+        const key=process.env.SUPABASE_SERVICE_ROLE_KEY?.trim()
+        if(!key)return null
+        const {data,error}=await accountClient(key).rpc('native_group_practices_for_calendar',{
+          p_owner:owner,p_from:range!.from,p_to:range!.to,
+        }).retry(false)
+        return error?null:readCalendarGroupPractices(data,range!)
+      })().catch(()=>null) : undefined,
     ])
     const result={...base}
     const teamMatches=withSeason?shared?.live??null:legacyMatches
@@ -110,6 +119,8 @@ export async function handleNativeCalendar(request: Request, write: boolean, fir
     if (teamMatches) result.teamMatches = teamMatches
     if (chatHits === null) result.warnings = [...result.warnings, CHAT_HIT_DATES_UNAVAILABLE]
     if (chatHits) result.chatHits = chatHits
+    if(groupPractices===null)result.warnings=[...result.warnings,groupPracticesWarning]
+    if(groupPractices)result.groupPractices=groupPractices
     return json({ ok: true, ...result })
   } catch (error) {
     return json({ ok: false, message: error instanceof CalendarFault ? error.message : 'The calendar result couldn’t be confirmed. Refresh before trying again.' },

@@ -56,6 +56,8 @@ it.each(['LF','CRLF'] as const)('automates only consented exact-owner erasure ac
   await db.exec('alter table public.tiq_leagues alter column native_purchase_environment drop not null')
   expect((await db.query('select account_erasure_catalog_ready() ok')).rows).toEqual([{ok:false}])
   await db.exec('alter table public.tiq_leagues alter column native_purchase_environment set not null')
+  await db.exec(await readSql(new URL('../../supabase/migrations/20261225000900_match_lineup_editors.sql',import.meta.url)))
+  expect(await auditMetadata()).toEqual(originalAuditMetadata)
   expect((await db.query('select account_erasure_catalog_ready() ok')).rows).toEqual([{ok:true}])
   await db.exec(`insert into auth.users values('${a}','a@example.test',now()),('${b}','b@example.test',now());insert into profiles(id,email,role) values('${a}','a@example.test','member'),('${b}','b@example.test','admin');insert into auth.sessions(user_id) values('${a}');insert into internal_conversations(id,created_by_user_id,metadata) values('${room}','${a}','{"teamName":"Aces"}');insert into internal_messages(id,conversation_id,sender_user_id,body) values('${message}','${room}','${b}','Keep my message');insert into internal_messages(conversation_id,sender_user_id,body) values('${room}','${a}','Erase my message');insert into internal_conversations(id,created_by_user_id) values('66666666-6666-4666-8666-666666666666','${a}');insert into team_chat_rooms(conversation_id,parent_conversation_id,created_by) values('66666666-6666-4666-8666-666666666666','${room}','${a}');insert into clubs(id,owner_user_id) values('55555555-5555-4555-8555-555555555555','${b}');insert into club_groups(club_id,created_by_user_id) values('55555555-5555-4555-8555-555555555555','${a}');insert into product_usage_events(user_id) values('${a}');`)
 
@@ -249,6 +251,12 @@ it.each(['LF','CRLF'] as const)('automates only consented exact-owner erasure ac
   await db.query(`insert into native_team_next_fixtures(room_id,revision,fixture,lineup) values
     ($1,$3,'{}',$4::jsonb),($2,$3,'{}',$5::jsonb)`,[roomA,roomB,courtFixture,erasedLineup,retainedLineup])
   await db.exec('update native_team_next_fixtures set published_lineup=lineup')
+  // Delete A in both roles. The other player's match and published courts survive.
+  await db.query(`insert into internal_conversation_participants(conversation_id,profile_id)
+   values ($1,$3),($1,$4),($2,$3),($2,$4)`,[roomA,roomB,a,b])
+  await db.query(`insert into private.native_team_lineup_editors(room_id,revision,grant_id,captain_id,editor_id)
+   values ($1,$3,gen_random_uuid(),$4,$5),($2,$3,gen_random_uuid(),$5,$4)`,[roomA,roomB,courtFixture,a,b])
+  expect((await db.query('select room_id from private.native_team_lineup_editors')).rows).toHaveLength(2)
   await db.query(`insert into native_team_fixture_history(room_id,fixture_id,fixture,match_date,result_revision,won,lost,court_scores,lineup)
     values($1,$2,'{}',current_date,$3,1,0,'["6-4, 6-3"]',$4)`,[roomA,courtFixture,roomA,erasedLineup])
   await db.query(`insert into native_team_result_players(room_id,fixture_id,result_revision,court_number,seat,profile_id)
@@ -316,6 +324,7 @@ it.each(['LF','CRLF'] as const)('automates only consented exact-owner erasure ac
   expect((await db.query('select id from private.tiq_self_assessments')).rows).toEqual([])
   expect((await db.query("select payload from my_lab_goals where player_id='tiq-growth:v1'")).rows).toEqual([])
   expect((await db.query('select assessment_id from private.tiq_self_assessment_shares')).rows).toEqual([])
+  expect((await db.query('select room_id from private.native_team_lineup_editors')).rows).toEqual([])
   expect((await db.query('select lineup from native_team_next_fixtures order by room_id')).rows)
    .toEqual([{lineup:null},{lineup:retainedLineup}])
   expect((await db.query('select published_lineup from native_team_next_fixtures order by room_id')).rows)
