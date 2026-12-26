@@ -22,6 +22,7 @@ export type PracticeQueue = {
 }
 type PracticeFields = { startsAt: string; court: string; capacity: number }
 export type GroupPracticeAction =
+  | {action:'practice_join_dates';room:string;dates:{id:string;revision:string}[]}
   | {action:'practice_weeks';room:string;id:string;starts:string[];zone:string;court:string;capacity:number}
   | {action:'practice_attendance';room:string;id:string;player:string;previous:boolean|null;attended:boolean|null}
   | ({ action: 'practice_create'; room: string; id: string } & PracticeFields)
@@ -45,6 +46,20 @@ export type GroupPractice = {
 
 export function parseGroupPracticeAction(row: Record<string, unknown>): GroupPracticeAction | null {
   const action = row.action
+  if(action==='practice_join_dates'){
+    const invalid=()=>Error('Choose up to six different practices.')
+    if(Object.keys(row).length!==3||!teamChatMessageId(row.room)||!Array.isArray(row.dates)||
+       !row.dates.length||row.dates.length>maxPracticeWeeks)throw invalid()
+    const seen=new Set<string>()
+    const dates=row.dates.map(item=>{
+      if(!item||Object.keys(item).length!==2||!teamChatMessageId(item.id)||!teamChatMessageId(item.revision))throw invalid()
+      const id=item.id.toLowerCase()
+      if(seen.has(id))throw invalid()
+      seen.add(id)
+      return {id,revision:item.revision.toLowerCase()}
+    })
+    return {action,room:row.room.toLowerCase(),dates}
+  }
   if (action !== 'practice_create' && action !== 'practice_edit' && action !== 'practice_reply' && action !== 'practice_cancel'
     && action!=='practice_wait'&&action!=='practice_claim'&&action!=='practice_leave_queue'&&action!=='practice_reminder'
     && action!=='practice_weeks'&&action!=='practice_attendance') return null
