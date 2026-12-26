@@ -7,6 +7,7 @@ import type {CalendarTeamPractice} from './native-calendar-practices-contract'
 import {fixtureId,readReviewedNextMatch,type ReviewedNextMatch} from './team-fixtures-contract'
 import type {TeamRoomScope} from './team-room'
 import type {CalendarChatHit} from './chat-hit-contract'
+import type {CalendarGroupPractice} from './calendar-group-practices'
 
 export type CalendarRange={from:string;to:string}
 export type CalendarSharedDate={id:string;title:string;date:string;time:string;location:string;detail:string;kind:'lesson'|'reminder'}
@@ -14,7 +15,7 @@ export type CalendarCompetitionView={id:string;divisionId?:string}
 export type NativeCalendarCompetition=PlayerCompetitionScheduleEvent&{publishedView?:CalendarCompetitionView;scorecardFormat?:'singles'|'doubles';timeZone?:string}
 export type CalendarTeamMatch={roomId:string;revision:string;match:ReviewedNextMatch;scope:TeamRoomScope&{leagueLabel?:string}}
 export type CalendarSeasonMatch=CalendarTeamMatch&{choice:'in'|'maybe'|'out'|null}
-export type NativeCalendar={seasonMatches?:CalendarSeasonMatch[];owner:string;range:CalendarRange;personal:PlayerCalendarItem[];competitions:NativeCalendarCompetition[];coach:CalendarSharedDate[];practices?:CalendarTeamPractice[];practicesUnavailable?:boolean;teamMatches?:CalendarTeamMatch[];chatHits?:CalendarChatHit[];warnings:string[]}
+export type NativeCalendar={seasonMatches?:CalendarSeasonMatch[];owner:string;range:CalendarRange;personal:PlayerCalendarItem[];competitions:NativeCalendarCompetition[];coach:CalendarSharedDate[];practices?:CalendarTeamPractice[];practicesUnavailable?:boolean;teamMatches?:CalendarTeamMatch[];chatHits?:CalendarChatHit[];groupPractices?:CalendarGroupPractice[];warnings:string[]}
 export const COMPETITION_DATES_UNAVAILABLE='League and tournament dates couldn’t load. Refresh to check them.'
 export const TEAM_MATCH_DATES_UNAVAILABLE='Team match dates couldn’t load. Refresh to check them.'
 export const seasonHeader='X-TenAceIQ-Team-Season'

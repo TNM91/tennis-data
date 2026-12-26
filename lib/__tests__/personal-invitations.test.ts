@@ -29,6 +29,27 @@ beforeEach(()=>{
 })
 afterEach(()=>{vi.unstubAllEnvs()})
 
+it('joins only the signed-in player on distinct, reviewed dates in a single call',async()=>{
+ const dates=Array.from({length:6},()=>({id:crypto.randomUUID(),revision:crypto.randomUUID()}))
+ const join={action:'practice_join_dates',room:inviteId,dates}
+ for(const bad of [[],[...dates,dates[0]],[dates[0],{...dates[0],id:dates[0].id.toUpperCase()}],
+     [{id:dates[0].id}],[null],[{...dates[0],player:owner}]]){
+   expect((await write({...join,dates:bad})).status).toBe(400)
+ }
+ expect((await write({...join,owner:inviteId})).status).toBe(400)
+ expect(rpc).not.toHaveBeenCalled()
+ respond({code:'ok'})
+ expect((await write(join)).status).toBe(200)
+ expect(rpc).toHaveBeenCalledTimes(1)
+ expect(rpc).toHaveBeenCalledWith('native_join_practice_dates',{
+   p_owner:owner,p_room:inviteId,p_ids:dates.map(d=>d.id),p_revisions:dates.map(d=>d.revision),
+ })
+ for(const [code,status] of [['stale',409],['full',409],['forbidden',403],['invalid',400]] as const){
+   respond({code})
+   expect((await write(join)).status).toBe(status)
+ }
+})
+
 it('checks series and attendance inputs before calling the organizer RPCs',async()=>{
  const id=crypto.randomUUID(),player=crypto.randomUUID()
  const date=new Date(Date.now()+3*86400000).toISOString().slice(0,10)
