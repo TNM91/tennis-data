@@ -1166,6 +1166,7 @@ for(const width of [320,390])test(`event day result: recorded-result confirmatio
 })
 
 test('event day result: failed fresh desk reads withhold confirmation and stale result controls cannot restore it',async({page})=>{
+ multiStepJourney(page)
  const {desk,target,filter,search,button,editor}=await openEventDayResult(page);await button.click();await editor.getByLabel('Set scores').fill('6-4, 6-3');await editor.getByRole('button',{name:'Save result',exact:true}).click();await expect(editor).toHaveCount(0)
  const receipt=desk.locator('[data-desk-result-receipt]'),show=desk.getByRole('button',{name:'Show finished match',exact:true});await expect(receipt).toBeVisible();const old=await show.elementHandle()
  await change(page,{offline:true});await desk.getByRole('button',{name:'Refresh',exact:true}).click();await expect(desk.getByRole('alert')).toContainText('Offline');await expect(receipt).toHaveCount(0);await expect(show).toHaveCount(0);const failed=await queueScheduleTraffic(page);await old!.evaluate(el=>(el as HTMLButtonElement).click());expect(await queueScheduleTraffic(page)).toEqual(failed)
