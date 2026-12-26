@@ -1,6 +1,7 @@
 import {accountClient,accountResponse,readAccountJson,verifiedAccount} from '@/lib/mobile-account-auth'
 import {parsePushDevice} from '@/lib/mobile-push-device'
 import {nativeHitPushConfigured} from '@/lib/native-hit-push'
+import {groupPracticePushHeader} from '@/lib/group-practice-contract'
 import {coachActivityHeader,coachActivityVersion} from '@/lib/coach-activity'
 
 export const runtime = 'nodejs'
@@ -18,7 +19,9 @@ export async function POST(request:Request) {
   const key=process.env.SUPABASE_SERVICE_ROLE_KEY?.trim()
   if (!key || device.enabled&&!nativeHitPushConfigured()) return accountResponse({ok:false},503)
   try {
-    const {data,error}=await accountClient(key).rpc('bind_native_hit_push',{
+    const practices=request.headers.get(groupPracticePushHeader)==='1'
+    const {data,error}=await accountClient(key).rpc(practices?'bind_native_practice_push':'bind_native_hit_push',{
+      ...(practices?{p_android:false}:{}),
       p_installation:device.installationId,p_secret_hash:device.secretHash,
       p_profile:account.user.id,p_token:device.token,p_enabled:device.enabled,
       p_coach_activity:request.headers.get(coachActivityHeader)===coachActivityVersion,

@@ -10,8 +10,9 @@ import { chatHitChangesHeader, chatHitsHeader, readChatHit } from '@/lib/chat-hi
 import { hittingPlanStart } from '@/lib/hitting-plan'
 import { listedHittingClub } from '@/lib/hitting-clubs'
 import { exhibitionHeader,exhibitionScore } from '@/lib/chat-exhibition'
+import {weeklyPracticeHeader} from '@/lib/group-practice-contract'
 import { after } from 'next/server'
-import { nativeHitPushConfigured,sendDueNativeHitPush } from '@/lib/native-hit-push'
+import { nativeHitPushConfigured,sendDueNativeHitPush,sendDueGroupPracticePush } from '@/lib/native-hit-push'
 
 export const runtime = 'nodejs'
 export const maxDuration = 30
@@ -37,6 +38,15 @@ const service = () => {
   return accountClient(key)
 }
 
+// One scoped check after a spot can open. Timed handoffs and retries use
+// the existing reminder job, with the same per-device receipts.
+function checkPracticeOffers(practice:string) {
+  after(async()=>{
+    try { await sendDueGroupPracticePush(service(),practice) }
+    catch { console.warn('Practice offer delivery will retry') }
+  })
+}
+
 export async function GET(request: Request) {
   const account = await verifiedAccount(request)
   if (!account) return failure('Sign in and confirm your email to open Chats.',401)
@@ -60,10 +70,15 @@ export async function GET(request: Request) {
       p_owner:owner,p_room:room,p_before_at:before?.createdAt??null,p_before_id:before?.id??null,
     }
     const extended=!room&&request.headers.get('X-TiQ-Connections')==='1'
-    const response=extended
+    let response=extended
       ? await db.rpc('native_player_connections',{p_owner:owner,p_action:'inbox'}).retry(false)
+      : withMatches&&request.headers.get(weeklyPracticeHeader)==='1'
+      ? await db.rpc('native_chat_with_practice_dates',{p_owner:owner,p_room:room}).retry(false)
       : await db.rpc(lookup,args).retry(false)
     // Keep conversations available if the schema cache is behind the client.
+    if(withMatches&&request.headers.get(weeklyPracticeHeader)==='1'&&response.error?.code==='PGRST202'){
+      response=await db.rpc(lookup,args).retry(false)
+    }
     const {data,error}=withMatches&&response.error?.code==='PGRST202'
       ? await db.rpc('native_player_chat_room_with_practice',args).retry(false)
       : extended && response.error?.code==='PGRST202' ? await db.rpc(lookup,args).retry(false) : response
@@ -192,13 +207,41 @@ export async function POST(request: Request) {
       if(data?.code==='stale')return failure('That poll or time is no longer available. Check the latest practice.',409)
       throw Error()
     }
+    if(input.action==='practice_weeks'||input.action==='practice_attendance'){
+      const target={p_owner:owner,p_room:input.room,p_id:input.id}
+      const {data,error}=input.action==='practice_weeks'
+        ?await service().rpc('native_group_practice_weeks',{...target,p_starts:input.starts,p_zone:input.zone,
+          p_court:input.court,p_capacity:input.capacity}).retry(false)
+        :await service().rpc('native_group_practice_attendance',{...target,p_player:input.player,
+          p_previous:input.previous,p_attended:input.attended}).retry(false)
+      if(error)throw Error()
+      if(data?.code==='ok')return json({ok:true,owner})
+      if(data?.code==='forbidden')return failure(errors.forbidden[1],403)
+      if(data?.code==='stale')return failure(input.action==='practice_weeks'?'Another practice or poll is open. Check the latest dates.':'Attendance changed. Check the updated list.',409)
+      if(data?.code==='invalid')return failure('Check the weekly start time, dates and court.',400)
+      throw Error()
+    }
+    if(input.action==='practice_reminder'){
+      const {data,error}=await service().rpc('native_group_practice_reminder',{
+        p_owner:owner,p_room:input.room,p_id:input.id,p_revision:input.revision,p_version:input.version,p_minutes:input.minutes,
+      }).retry(false)
+      if(error)throw Error()
+      if(data?.code==='ok')return json({ok:true,owner})
+      if(data?.code==='forbidden')return failure(errors.forbidden[1],403)
+      if(data?.code==='stale')return failure('Practice or reminder changed. Review the latest details.',409)
+      if(data?.code==='invalid')return failure('Choose a reminder time.',400)
+      throw Error()
+    }
     if(input.action==='practice_wait'||input.action==='practice_claim'||input.action==='practice_leave_queue'){
       const {data,error}=await service().rpc('native_group_practice_waitlist',{
         p_owner:owner,p_room:input.room,p_id:input.id,p_action:input.action,p_revision:input.revision,
         p_ticket:input.action==='practice_wait'?null:input.ticket,
       }).retry(false)
       if(error)throw Error()
-      if(data?.code==='ok')return json({ok:true,owner})
+      if(data?.code==='ok'){
+        if(input.action==='practice_leave_queue')checkPracticeOffers(input.id)
+        return json({ok:true,owner})
+      }
       if(data?.code==='forbidden')return failure(errors.forbidden[1],403)
       if(data?.code==='open')return failure('A spot just opened. You can join practice now.',409)
       if(data?.code==='stale'||data?.code==='full')return failure('Availability changed. Check the latest practice.',409)
@@ -209,8 +252,12 @@ export async function POST(request: Request) {
         p_owner:owner,p_room:input.room,p_id:input.id,p_revision:input.revision,p_request:input.request,
         p_starts_at:input.startsAt,p_court:input.court,p_capacity:input.capacity,
       }).retry(false)
+      if (error?.code==='23505') return failure('A practice is already scheduled at that time. Choose another start.',409)
       if (error) throw Error()
-      if (data?.code === 'ok') return json({ok:true,owner})
+      if (data?.code === 'ok') {
+        checkPracticeOffers(input.id)
+        return json({ok:true,owner})
+      }
       if (typeof data?.code !== 'string' || !Object.hasOwn(errors,data.code)) throw Error()
       const [status,message] = errors[data.code as keyof typeof errors]
       return failure(message,status)
@@ -222,7 +269,10 @@ export async function POST(request: Request) {
         p_capacity:input.action==='practice_create'?input.capacity:null,p_response:input.action==='practice_reply'?input.response:null,
       }).retry(false)
       if (error) throw Error()
-      if (data?.code === 'ok') return json({ok:true,owner})
+      if (data?.code === 'ok') {
+        if(input.action==='practice_reply'&&input.response==='out')checkPracticeOffers(input.id)
+        return json({ok:true,owner})
+      }
       if (data?.code === 'full') return failure('This practice is full. Check back for an opening.',409)
       if (typeof data?.code !== 'string' || !Object.hasOwn(errors,data.code)) throw Error()
       const [status,message] = errors[data.code as keyof typeof errors]
