@@ -1,5 +1,6 @@
 import {accountClient,accountResponse} from '@/lib/mobile-account-auth'
-import {nativeHitPushConfigured,sendDueNativeHitPush} from '@/lib/native-hit-push'
+import {sendDueGroupPracticePush,sendDueNativeHitPush} from '@/lib/native-hit-push'
+import {nativeActivityPushConfiguration} from '@/lib/native-activity-push-server'
 
 export const runtime = 'nodejs'
 export const maxDuration = 30
@@ -16,13 +17,20 @@ export async function GET(request: Request) {
     teamsReady=!error&&Number.isInteger(data?.shortages)&&Number.isInteger(data?.teams)
   } catch { teamsReady=false }
   if(!teamsReady)console.error('Team match reminders unavailable')
-  if (!nativeHitPushConfigured()) return accountResponse({ok:teamsReady,state:'disabled'},teamsReady?200:503)
-  try {
-    const result=await sendDueNativeHitPush(accountClient(key))
-    if (result.failed) console.warn('Hit reminder delivery incomplete',{failed:result.failed})
-    return accountResponse({ok:teamsReady,...result},teamsReady?200:503)
-  } catch {
-    console.error('Hit reminder delivery unavailable')
-    return accountResponse({ok:false},503)
+  if (!nativeActivityPushConfiguration()) return accountResponse({ok:teamsReady,state:'disabled'},teamsReady?200:503)
+  // One extra indexed claim per tick (96/day). No extra scheduled invocations.
+  const db=accountClient(key)
+  const jobs=await Promise.allSettled([sendDueNativeHitPush(db),sendDueGroupPracticePush(db)])
+  let attempted=0,failed=0,ok=teamsReady
+  for(const [index,job] of jobs.entries()){
+    if(job.status==='rejected'){
+      console.error(index?'Practice reminder delivery unavailable':'Hit reminder delivery unavailable')
+      ok=false
+    }else{
+      attempted+=job.value.attempted
+      failed+=job.value.failed
+    }
   }
+  if(failed)console.warn('Reminder delivery incomplete',{failed})
+  return accountResponse({ok,attempted,failed},ok?200:503)
 }
