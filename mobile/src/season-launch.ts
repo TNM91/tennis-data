@@ -20,6 +20,7 @@ import {seasonStats} from './team-season'
 import {lineupPreview} from './season-lineup'
 import {maxTeamLineupCourts} from '../../lib/team-match-lineup-contract'
 import type {SeasonDesk} from '../../lib/team-season-hub'
+import type {ShareSeasonLineup} from '../../lib/team-season-lineups'
 import type {SeasonRow} from '../../lib/team-season-contract'
 import {seasonPlan,suggestCourts,verifyFills,type SetupSnapshot,type ImportRow} from './season-plan'
 
@@ -46,21 +47,21 @@ export function seasonLaunch(client:SupabaseClient,owner:string,active:()=>boole
   kickoffLimit,
   reviewKickoff:(dates:ReturnType<typeof seasonReadiness>['dates'])=>reviewKickoff(dates,list,
    id=>matchReminderData(client,owner,room,id,active,undefined,true),active),
-  async lineupDetails(expected?:SeasonRow){
-   const {desk}=await hubRequest(client,owner,active,room,{kind:'desk'})
+  async lineupDetails(expected?:SeasonRow,share?:ShareSeasonLineup){
+   const {desk,alerted}=await hubRequest(client,owner,active,room,share??{kind:'desk'})
    if(!desk||!active())throw Error('Refresh your team.')
    const dates=expected?summary(desk).dates:[]
    if(expected&&!dates.some(({row})=>row.id===expected.id&&sameFixture(row.match,expected.match)))
     throw Error('Refresh the schedule.')
    const [positions,results,schedule]=await Promise.all([
     desk.contacts.some(c=>c.memberId)?members().then(r=>linkedPositions(desk,r.contacts)).catch(()=>undefined):linkedPositions(desk,[]),
-    captainHistoryLoader(client,owner,room,active)().catch(()=>undefined),
+    captainHistoryLoader(client,owner,room,active,true)().catch(()=>undefined),
     loadedSchedule??teamNextMatchRequest(client,owner,active,room).catch(()=>undefined)
    ])
    if(!active())throw Error('Team changed.')
    const stats=results?seasonStats(results):undefined
-   const history=stats?{starts:stats.starts,pairs:stats.pairs}:undefined
-   return {desk,dates,preview:lineupPreview(desk,positions,history,results?.more,schedule)}
+   const history=stats?{starts:stats.starts,pairs:stats.pairs,rows:stats.rows}:undefined
+   return {desk,dates,alerted,preview:lineupPreview(desk,positions,history,results?.more,schedule)}
   },
   async activatePlan(plan:SeasonHandoff){
    if(!active()||!room.manualFixture||room.scheduleLinked||!room.canScheduleMatch)throw Error('Check captain access.')

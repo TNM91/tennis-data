@@ -121,3 +121,11 @@
 .team-next-match-dialog .lineup-check button{width:100%;min-width:0;min-height:48px;padding:10px 0 4px;border:0;border-top:1px solid #3b5d82;border-radius:0;background:transparent;box-shadow:none;color:#f2f8ff;text-align:left;font-size:.91rem;white-space:normal}
 .lineup-check button small{display:block;color:#9fdcff;margin-bottom:4px}
 .lineup-check button span:last-child{color:#a8dfff;font-size:1.25rem}
+.team-next-match-dialog .lineup-check .final-court-review{
+ display:grid;gap:5px;justify-content:stretch;grid-template-columns:minmax(0,1fr);
+ border-bottom:1px solid #7699c452;padding-bottom:12px;margin-bottom:4px
+}
+.lineup-check .final-court-review small{color:var(--premium-ice);font-weight:800;letter-spacing:.12em;text-transform:uppercase}
+.team-next-match-dialog .lineup-check .final-court-review span{white-space:normal;color:var(--premium-white);font-size:1rem}
+.lineup-check .final-court-review strong{color:var(--premium-lime);font-size:.9rem}
+.lineup-check .final-court-review .check-changed{color:#ffce86}

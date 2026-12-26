@@ -7526,6 +7526,10 @@ test('first-party match readiness links to exact schedule fields, replies and th
  await expect(ready.getByRole('list',{name:'Assigned players to review'})).toContainText('Casey')
  expect(await ready.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true)
  await page.screenshot({path:info.outputPath('captain-match-readiness-large-text.png')})
+ await expect(match.locator('[data-open-lineup-card]')).toHaveCount(0)
+ await ready.locator('[data-prep-court="0"]').click()
+ await expect(match.locator('fieldset:focus').filter({has:page.locator('[data-match-lineup-player="0:1"]')})).toBeVisible()
+ await match.getByRole('button',{name:'Cancel edit',exact:true}).click()
  for(const [action,label] of [['Set the start time','Start time'],['Add the venue','Court or facility']]){
   await ready.getByRole('button',{name:action,exact:true}).click()
   await expect(match.getByLabel(label,{exact:true})).toBeFocused()
@@ -7807,6 +7811,73 @@ async function openCaptainAssignmentFollowups(page:Page,width=390,openMatch=true
  if(openMatch)await open()
  return {match:page.getByRole('dialog',{name:'Next match',exact:true}),open}
 }
+
+test('captain match prep takes a risk straight to its assigned player and keeps changes out of exports',async({page})=>{
+ const {match,open}=await openCaptainAssignmentFollowups(page,390,false)
+ const brief=page.locator('.chat-match-brief')
+ await brief.locator('summary').click()
+ await expect(brief.locator('.prep-overview')).toContainText('Doubles 1 · Player out')
+ await expect(brief.locator('.prep-overview')).toContainText('1 reserve marked In')
+ await brief.locator('summary').click()
+ await open()
+ const priority=match.locator('[data-prep-court]').first()
+ await expect(priority).toContainText('Doubles 1')
+ await priority.click()
+ await expect(match.locator('[data-assignment-player]:focus')).toContainText('Doubles 1')
+ await expect(match.locator('[data-assignment-player]:focus')).toContainText('Casey')
+ await match.locator('[data-open-lineup-card]').click()
+ const review=page.getByRole('dialog',{name:'Team lineup card'})
+ await expect(review.getByRole('status')).toContainText('Review the latest match')
+ await expect(review.locator('canvas')).toHaveCount(0)
+ await expect(review.getByRole('button',{name:'Share image'})).toHaveCount(0)
+})
+
+for(const width of [320,390])test('captain match prep shares only the latest published card and opens live assignments from chat at '+width,async({page},info)=>{
+ const {match,open}=await openCaptainAssignmentFollowups(page,width,false)
+ await page.evaluate(()=>{
+  const f=Reflect.get(window,'manualScheduleFixture')
+  f.caseyChoice='in';f.lineupReplies={}
+  f.savedLineup={version:crypto.randomUUID(),courts:[{format:'singles',players:[f.extraPlayers[1].id]}],names:{[f.extraPlayers[1].id]:'Morgan'}}
+  Object.defineProperty(navigator,'canShare',{value:()=>true,configurable:true})
+  Object.defineProperty(navigator,'share',{value:async({files}:{files:File[]})=>{
+   Reflect.set(window,'prepExports',files.map(file=>({type:file.type,name:file.name,size:file.size})))
+  },configurable:true})
+ })
+ await open()
+ await match.locator('[data-open-lineup-card]').click()
+ const review=page.getByRole('dialog',{name:'Team lineup card'})
+ await expect(review.locator('canvas')).toHaveAccessibleName(/Alex & Casey.*Riley/)
+ await expect(review.locator('canvas')).not.toHaveAccessibleName(/Morgan|confirmed|private|10000000/i)
+ expect(await review.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true)
+ await review.screenshot({path:info.outputPath('prep-preview.png'),scale:'css'})
+ if(width===390){
+  const png=await review.locator('canvas').evaluate((el:HTMLCanvasElement)=>el.toDataURL('image/png').split(',')[1])
+  await (await import('node:fs/promises')).writeFile(info.outputPath('team-lineup.png'),Buffer.from(png,'base64'))
+  await review.locator('[data-prep-export]').click()
+  await expect.poll(()=>page.evaluate(()=>Reflect.get(window,'prepExports'))).toMatchObject([{name:'TenAceIQ-lineup.png',type:'image/png'}])
+ }else{
+  await page.evaluate(()=>{Reflect.get(window,'manualScheduleFixture').publishedLineup.version=crypto.randomUUID()})
+  await review.locator('[data-prep-export]').click()
+  await expect(review.getByRole('status')).toContainText('changed')
+  expect(await page.evaluate(()=>Reflect.get(window,'prepExports'))).toBeUndefined()
+  await expect(review.locator('canvas')).toHaveCount(0)
+ }
+ await review.getByRole('button',{name:'Close',exact:true}).click()
+ if(width===320)return
+ await match.locator('[data-draft-published-lineup]').click()
+ const draft=await page.getByRole('textbox',{name:'Message your team',exact:true}).inputValue()
+ expect(draft).toContain('Alex & Casey')
+ expect(draft).not.toContain('Morgan')
+ expect(await page.evaluate(()=>Reflect.get(window,'firstPartyTeamFixture').posts)).toEqual([])
+ await page.getByRole('button',{name:'Send',exact:true}).click()
+ const card=page.locator('[data-chat-lineup-copy]')
+ await expect(card).toContainText('Doubles 1')
+ expect(await card.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true)
+ await card.screenshot({path:info.outputPath('prep-chat.png'),scale:'css'})
+ await page.evaluate(()=>{Reflect.get(window,'manualScheduleFixture').nextMatch.opponent='Northside Club'})
+ await card.click()
+ await expect(match).toContainText('Northside Club')
+})
 
 type AvailabilityFollowupFixture={
  caseyChoice:'in'|'out'|'maybe'|null;reply:{id:string;choice:'in'|'out'|'maybe'}|null
@@ -10865,27 +10936,193 @@ test('first-party My Lab flags a changed team score outside the loaded match his
  await expect(multiple).toBeHidden()
 })
 
-async function openPlayerCourtSummary(page:Page,width=390,secureDrafts=false){
+async function openCaptainChecks(page:Page,width=390,fail=false){
+ // eslint-disable-next-line react-hooks/rules-of-hooks -- This helper bundles a browser fixture.
+ await useFirstPartyNavigation(page)
+ await page.setViewportSize({width,height:844})
+ await page.clock.setFixedTime(new Date('2026-11-12T18:00:00Z'))
+ await page.goto(origin+'/?manual-team-schedule=1&player-chat=1'+(width===320?'&large=1':''))
+ await page.evaluate(({fail,width})=>{
+  const result=Reflect.get(window,'teamResultFixture'), chat=Reflect.get(window,'playerChatFixture')
+  chat.title='Jamie'
+  result.failChecks=fail
+  result.score={revision:crypto.randomUUID(),won:2,lost:1,courtScores:['6-3 6-4','3-6 4-6','6-1 6-2']}
+  const correction={kind:'correction',name:'Jamie',chatId:chat.room,messageId:crypto.randomUUID(),date:result.match.date,
+   before:'2026-11-01T22:00:00.000001Z|00000000-0000-0000-0000-000000000000',
+   opponent:'Topspin Club',won:2,lost:1,fixtureId:result.fixtureId,revision:result.score.revision}
+  if(width===320){chat.historyCheck=correction.messageId;chat.historyCursor=correction.before}
+  const review={...correction,kind:'review',date:'2026-11-02',won:1,lost:2,messageId:crypto.randomUUID()}
+  result.checks=[correction,review,{...correction,kind:'waiting',date:'2026-11-03',messageId:crypto.randomUUID(),
+   opponent:'Northside Tennis Club & Racquet Academy',name:'Casey Alexander-Smith'}]
+  const sender={name:'Jamie',author:chat.player}
+  chat.outgoing=[
+   {...sender,id:correction.messageId,body:'Correction requested\nPlease recheck Court 2.',createdAt:'2026-11-01T22:00:00Z'},
+   {...sender,id:review.messageId,scoreCheck:'pending',createdAt:'2026-11-02T22:00:00Z',
+    body:'Score check requested\nTopspin Club vs Baseline Aces\nMonday, November 2, 2026\nWon 2–1 on courts\n\nTopspin Club scores are listed first. Please confirm or request a correction.'},
+   {...sender,id:crypto.randomUUID(),body:'Another message',createdAt:'2026-11-03T22:00:00Z'},
+  ]
+ },{fail,width})
+ await page.getByRole('navigation',{name:'Main navigation'}).getByRole('button',{name:/^Chats/}).click()
+ await page.getByRole('button',{name:/^Baseline Aces/}).click()
+ await page.locator('.chat-room-options > summary').click()
+ await page.locator('#chat-next-match').click()
+ const match=page.getByRole('dialog',{name:'Next match',exact:true})
+ return {match,panel:match.locator('[data-score-dashboard]'),results:page.getByRole('dialog',{name:'Team results',exact:true})}
+}
+
+for(const width of [320,390])test('captain score dashboard opens the private request and refreshes on return at '+width+'px',async({page},info)=>{
+ const {match,panel}=await openCaptainChecks(page,width)
+ await expect(panel).toContainText('Score checks · 3')
+ await expect(panel).not.toContainText('Please recheck')
+ await expect(panel.locator('article').first()).toContainText('Correction requested')
+ await panel.screenshot({path:info.outputPath('score-dashboard.png'),scale:'css'})
+ await panel.getByRole('button',{name:'View correction'}).click()
+ const chat=page.locator('dialog.player-chats-dialog')
+ await expect(chat.locator('[data-score-focus]')).toContainText('Please recheck Court 2.')
+ await expect(chat.locator('.score-history-break')).toHaveCount(width===320?1:0)
+ await chat.locator('[data-player-back]').first().click()
+ await expect(chat).toHaveCount(0)
+ await expect(panel).toContainText('Score checks · 3')
+ await panel.locator('summary').click()
+ await expect(panel.locator('[data-check-kind=review]')).toContainText('1–2')
+ await expect(panel.locator('[data-check-kind=waiting]')).toBeVisible()
+ expect(await match.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true)
+ expect(await panel.locator('button').evaluateAll(list=>list.every(el=>el.clientHeight>=42&&el.scrollWidth<=el.clientWidth))).toBe(true)
+ await panel.getByRole('button',{name:'Review score'}).click()
+ const review=page.getByRole('dialog',{name:'Review score',exact:true})
+ await expect(review.locator('.recap-score')).toContainText('2–1')
+ expect(await page.evaluate(()=>Reflect.get(window,'playerChatFixture').checks)).toEqual([])
+ await review.locator('[data-confirm-score]').click()
+ await expect(chat.locator('.score-reply')).toContainText('Score confirmed')
+ await chat.locator('[data-player-back]').first().click()
+ await expect(chat).toHaveCount(0)
+ await expect(panel).toContainText('Score checks · 2')
+ await expect(panel.locator('[data-check-kind=review]')).toHaveCount(0)
+ expect(await page.evaluate(()=>Reflect.get(window,'teamResultFixture').checkReads)).toBe(3)
+})
+
+test('captain score dashboard opens the requested match for editing without posting',async({page})=>{
+ const {panel,results}=await openCaptainChecks(page)
+ await panel.getByRole('button',{name:'Edit score'}).click()
+ await expect(results.locator('[data-result-form]')).toBeVisible()
+ await expect(results.locator('[data-court-score="0"],[data-court-set="0:0:0"]')).toHaveValue(/^6/)
+ expect(await page.evaluate(()=>Reflect.get(window,'teamResultFixture').writes)).toEqual([])
+})
+
+test('captain score dashboard retries independently and prevents editing a replaced score',async({page})=>{
+ const {match,panel,results}=await openCaptainChecks(page,390,true)
+ await expect(match.locator('[data-match-open-results]')).toBeEnabled()
+ await page.evaluate(()=>{Reflect.get(window,'teamResultFixture').failChecks=false})
+ await panel.getByRole('button',{name:'Retry score checks'}).click()
+ await expect(panel).toContainText('Correction requested')
+ await page.evaluate(()=>{Reflect.get(window,'teamResultFixture').score.revision=crypto.randomUUID()})
+ await panel.getByRole('button',{name:'Edit score'}).click()
+ await expect(results.getByRole('status')).toContainText('This score has changed')
+ await expect(results.locator('[data-result-form]')).toHaveCount(0)
+ expect(await page.evaluate(()=>Reflect.get(window,'teamResultFixture').writes)).toEqual([])
+})
+
+async function openPlayerCourtSummary(page:Page,width=390,secureDrafts=false,withChat=false,asCaptain=false){
  // eslint-disable-next-line react-hooks/rules-of-hooks -- This helper bundles a browser fixture; it does not call React hooks.
  await useFirstPartyNavigation(page)
  await page.setViewportSize({width,height:width===390?568:720})
  await page.clock.setFixedTime(new Date('2026-11-12T18:00:00Z'))
- await page.goto(origin+'/?manual-team-schedule=1'+(width===320?'&large=1':'')+(secureDrafts?'&secure-score-drafts=1':''))
- await page.evaluate(()=>{
+ await page.goto(origin+'/?manual-team-schedule=1'+(width===320?'&large=1':'')+(secureDrafts?'&secure-score-drafts=1':'')+(withChat?'&player-chat=1':''))
+ await page.evaluate(captain=>{
   const state=window as unknown as {manualScheduleFixture:{captain:boolean};teamResultFixture:TeamResultEntry}
-  state.manualScheduleFixture.captain=false
+  state.manualScheduleFixture.captain=captain
   state.teamResultFixture.score={revision:'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',won:2,lost:1,
    courtScores:['6-3 6-4','3-6 4-6','6-1 6-2'],courtPlayers:[
     [{id:'10000000-0000-4000-8000-000000000001',name:'Alex'}],
     [{id:'11111111-1111-4111-8111-111111111111',name:'Alex'},{id:'22222222-2222-4222-8222-222222222222',name:'Casey & Taylor <3'}],
     [{id:'10000000-0000-4000-8000-000000000002',name:'Riley'}]]}
- })
+ },asCaptain)
  await page.getByRole('navigation',{name:'Main navigation'}).getByRole('button',{name:/^Chats/}).click()
  await page.getByRole('button',{name:/^Baseline Aces/}).click()
  const results=page.getByRole('dialog',{name:'Team results',exact:true})
  const open=async()=>{await page.locator('.chat-room-options > summary').click();await page.locator('#chat-team-results').click()}
  return {open,results,composer:page.getByRole('textbox',{name:'Message your team',exact:true})}
 }
+
+async function openSeasonPerformance(page:Page,width:number){
+ const {open,results,composer}=await openPlayerCourtSummary(page,width,false,true,true)
+ await page.setViewportSize({width,height:844})
+ await page.evaluate(()=>{
+  const f=Reflect.get(window,'teamResultFixture'),m=Reflect.get(window,'manualScheduleFixture')
+  const alex={id:'10000000-0000-4000-8000-000000000001',name:'Alex'},casey={id:'10000000-0000-4000-8000-000000000002',name:'Casey'}
+  m.revision=crypto.randomUUID()
+  m.nextMatch={...f.match,date:'2026-11-15',opponent:'Northside Club'}
+  m.reply={id:crypto.randomUUID(),choice:'in'}
+  m.caseyChoice='in'
+  f.score={revision:crypto.randomUUID(),won:1,lost:1,courtScores:['6-4 6-2','4-6 2-6'],courtPlayers:[[alex,casey],[]]}
+  f.earlier=Array.from({length:5},(_,i)=>({
+   fixtureId:crypto.randomUUID(),match:{...f.match,date:'2026-10-'+(30-i),opponent:'Team '+i},
+   score:{revision:crypto.randomUUID(),won:1,lost:1,courtScores:i<3?['6-2 6-1','1-6 2-6']:['4-6 3-6',i===4?'W-DEFAULT':'6-2 6-1'],
+    courtPlayers:[[casey,alex],[]]},
+  }))
+ })
+ await open()
+ const perf=results.locator('.season-performance')
+ await perf.locator('summary').click()
+ return {perf,results,composer}
+}
+
+for(const width of [320,390])test('captain season performance builds a private draft from confirmed partners at '+width+'px',async({page},info)=>{
+ const {perf,results,composer}=await openSeasonPerformance(page,width)
+ const fits=async()=>expect(await results.evaluate(el=>[el,...el.querySelectorAll<HTMLElement>('.sp-body,.sp-pick,.sp-toggle,[data-performance-panel]:not([hidden])')]
+  .every(node=>node.scrollWidth<=node.clientWidth+1))).toBe(true)
+ const pair=perf.locator('[data-performance-panel=Pairs]')
+ expect(await perf.locator('[data-performance-tab]').evaluateAll(tabs=>new Set(tabs.map(tab=>tab.getBoundingClientRect().top)).size)).toBe(1)
+ await expect(pair.locator('li')).toContainText('Alex & Casey')
+ await expect(pair.locator('.sp-record')).toHaveText('4W · 2L')
+ await fits()
+ await perf.screenshot({path:info.outputPath('season-performance.png'),scale:'css'})
+ await perf.getByRole('button',{name:'Courts',exact:true}).click()
+ const courts=perf.locator('[data-performance-panel=Courts]')
+ await expect(courts).toContainText('11 courts played')
+ await expect(courts.locator('.sp-trend')).toHaveText('Won 3 of the last 3 · Previously 1 of 3')
+ await expect(courts.locator('.sp-record')).toHaveText(['4W · 2L','1W · 4L'])
+ await fits()
+ await perf.getByRole('button',{name:'Rotation',exact:true}).click()
+ await expect(perf.locator('.md-starts')).toHaveCount(2)
+ await expect(perf.locator('.md-starts b')).toHaveText(['6','6'])
+ await fits()
+ await perf.getByRole('button',{name:'Courts',exact:true}).click()
+ await perf.locator('[data-check-pair]').click()
+ const add=perf.locator('[data-try-pair]')
+ await expect(add).toHaveText('Add Doubles 1 in draft')
+ await expect(perf.locator('[data-suggested-pair]')).toContainText('Northside Club')
+ await fits()
+ await perf.locator('.sp-pick').screenshot({path:info.outputPath('season-pick.png'),scale:'css'})
+ await courts.screenshot({path:info.outputPath('season-courts.png'),scale:'css'})
+ if(width===390){
+  await perf.evaluate(el=>el.scrollIntoView({block:'start'}))
+  await page.screenshot({path:info.outputPath('season-phone.png'),scale:'css'})
+ }
+ await add.click()
+ const field=page.locator('[data-match-lineup-player="0:0"]')
+ await expect(field).toHaveValue('10000000-0000-4000-8000-000000000001')
+ await expect(field).toBeInViewport()
+ await expect(page.locator('[data-match-lineup-player="0:1"]')).toHaveValue('10000000-0000-4000-8000-000000000002')
+ await expect(page.getByText(/Doubles 1 added to your private draft/)).toBeVisible()
+ await expect(composer).toHaveValue('')
+ expect(await page.evaluate(()=>Reflect.get(window,'manualScheduleFixture').lineupWrites)).toEqual([])
+})
+
+test('captain season performance retries a failed check and stops if a player withdraws',async({page})=>{
+ const {perf}=await openSeasonPerformance(page,390)
+ await page.evaluate(()=>{Reflect.get(window,'manualScheduleFixture').failReplies=true})
+ await perf.locator('[data-check-pair]').click()
+ await expect(perf.locator('[data-suggested-pair]')).toContainText('Couldn’t verify')
+ await page.evaluate(()=>{Reflect.get(window,'manualScheduleFixture').failReplies=false})
+ await perf.locator('[data-check-pair]').click()
+ await expect(perf.locator('[data-try-pair]')).toBeVisible()
+ await page.evaluate(()=>{Reflect.get(window,'manualScheduleFixture').caseyChoice='out'})
+ await perf.locator('[data-try-pair]').click()
+ await expect(page.getByText(/The pairing, replies or lineup changed/)).toBeInViewport()
+ await expect(page.locator('[data-match-lineup-player]')).toHaveCount(0)
+ expect(await page.evaluate(()=>Reflect.get(window,'manualScheduleFixture').lineupWrites)).toEqual([])
+})
 
 for(const width of [320,390])test(`player court summary separates their result from the team tally at ${width}px`,async({page},info)=>{
  const {open,results,composer}=await openPlayerCourtSummary(page,width)
@@ -10975,6 +11212,149 @@ test('player court summary keeps future results out of private scorecard actions
  await expect(results.getByRole('group',{name:'Your court',exact:true})).toContainText('Court 2 · Lost')
  await expect(results.getByRole('button',{name:/in My Lab vs/})).toHaveCount(0)
  expect(await page.evaluate(()=>Reflect.get(window,'personalMatchFixture').writtenIds)).toEqual([])
+})
+
+for(const width of [320,390])test('opposing captain score check keeps review in private chat at '+width+'px',async({page},info)=>{
+ const {open,results}=await openPlayerCourtSummary(page,width,false,true)
+ await page.setViewportSize({width,height:width===320?720:844})
+ await page.evaluate(()=>{Reflect.get(window,'manualScheduleFixture').captain=true})
+ await open()
+ await results.getByRole('button',{name:'Share recap vs Topspin Club',exact:true}).click()
+ const sheet=page.locator('.captain-courtside')
+ if(width===320)await sheet.locator('[data-recap=summary]').click()
+ await sheet.locator('.score-request summary').click()
+ await expect(sheet.locator('[data-send-check]')).toBeDisabled()
+ await sheet.locator('select').selectOption({label:'Jamie'})
+ await expect(sheet.locator('[data-send-check]')).toBeEnabled()
+ expect(await sheet.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true)
+ await sheet.locator('[data-send-check]').click()
+ await expect(sheet.locator('[data-check-status]')).toHaveText('Sent · Awaiting confirmation')
+ await sheet.locator('[data-open-check]').click()
+ const chat=page.locator('dialog.player-chats-dialog')
+ await expect(chat.locator('.score-reply')).toContainText('Awaiting confirmation')
+ await expect(chat.locator('[data-review-score]')).toHaveCount(0)
+ expect((await chat.locator('.player-chat-post').innerText()).includes('6-3, 6-4')).toBe(width===390)
+ // The same server-authorized card from the other captain's perspective.
+ await page.evaluate(()=>{
+  const state=Reflect.get(window,'playerChatFixture')
+  Object.assign(state.outgoing[0],{author:state.player,name:'Jamie'})
+ })
+ await chat.locator('[data-player-refresh]').click()
+ await expect(chat.locator('[data-review-score]')).toBeVisible()
+ await chat.locator('#player-chat-message').fill('Unsent draft')
+ await chat.locator('[data-review-score]').click()
+ const review=page.getByRole('dialog',{name:'Review score',exact:true})
+ await expect(review.locator('.recap-score')).toContainText('2–1')
+ await expect(review.locator('.recap-score')).toContainText('Their tally')
+ await expect(review.locator('.recap-ticket li')).toHaveCount(width===320?0:3)
+ await expect(review.locator('[data-confirm-score]')).toBeVisible()
+ expect(await review.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true)
+ if(width===320){
+  await review.locator('[data-question-score]').click()
+  await expect(review.locator('[data-confirm-score]')).toBeHidden()
+  await review.getByLabel('What needs changing?').fill('Court 2 was 6-3, 6-4.')
+  await review.screenshot({path:info.outputPath('score-reply.png'),scale:'css'})
+  await review.getByRole('button',{name:'Send correction'}).click()
+  await expect(chat.locator('.score-reply')).toContainText('Correction requested')
+ }else{
+  await review.screenshot({path:info.outputPath('score-reply.png'),scale:'css'})
+  await review.locator('[data-confirm-score]').click()
+  await expect(chat.locator('.score-reply')).toContainText('Score confirmed')
+ }
+ await expect(chat.locator('#player-chat-message')).toHaveValue('Unsent draft')
+ await expect(chat.locator('[data-review-score]')).toHaveCount(0)
+ expect(await chat.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true)
+ expect(await page.evaluate(()=>Reflect.get(window,'playerChatFixture').checks)).toEqual(width===320?
+  [{decision:'questioned',text:'Court 2 was 6-3, 6-4.'}]:[{decision:'confirmed'}])
+ expect(await page.evaluate(()=>Reflect.get(window,'teamResultFixture').writes.length)).toBe(0)
+})
+
+for(const width of [320,390])test('post-match recap drafts a linked team card and keeps the invitation external at '+width+'px',async({page},info)=>{
+ const {open,results,composer}=await openPlayerCourtSummary(page,width,false,true,true)
+ await page.setViewportSize({width,height:844})
+ await page.evaluate(()=>{
+  Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async (value:string)=>{Reflect.set(window,'recapCopied',value)}}})
+ })
+ await open()
+ await results.getByRole('button',{name:'Share recap vs Topspin Club',exact:true}).click()
+ const sheet=page.getByRole('dialog',{name:'Share match recap'})
+ await expect(sheet.getByRole('button',{name:'Draft in team chat'})).toBeVisible()
+ await sheet.screenshot({path:info.outputPath('match-recap.png'),scale:'css'})
+ await sheet.getByRole('checkbox').check()
+ await sheet.getByRole('button',{name:'Copy recap'}).click()
+ await expect(sheet).toContainText('Recap and app link copied.')
+ const external=await page.evaluate(()=>Reflect.get(window,'recapCopied'))
+ expect(external).toContain('6-3, 6-4')
+ expect(external.match(/https:\/\/www\.tenaceiq\.com\/get-app/g)).toHaveLength(1)
+ expect(external).not.toMatch(/Riley|Alex|Taylor|Chicago|Court 2\nSunday/)
+ if(width===320)await sheet.locator('[data-recap=summary]').click()
+ await sheet.getByRole('button',{name:'Draft in team chat'}).click()
+ await expect(composer).toBeFocused()
+ const draft=await composer.inputValue()
+ expect(draft.includes('6-3, 6-4')).toBe(width===390)
+ expect(draft).not.toMatch(/Riley|Alex|Taylor|get-app|https:|Chicago/)
+ expect(await page.evaluate(()=>Reflect.get(window,'firstPartyTeamFixture').posts)).toEqual([])
+ await page.getByRole('button',{name:'Send',exact:true}).click()
+ const card=page.locator('.team-bubble .md-recap')
+ await expect(card).toContainText('won 2–1')
+ if(width===390){
+  await card.locator('summary').click()
+  await expect(card.locator('ol li')).toHaveCount(3)
+  await expect(card.locator('ol li').nth(1)).toContainText('3-6, 4-6')
+ }else await expect(card.locator('details')).toHaveCount(0)
+ expect(await card.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true)
+ await card.screenshot({path:info.outputPath('chat-recap.png'),scale:'css'})
+ await page.getByRole('button',{name:'View team result',exact:true}).click()
+ await expect(results.locator('[data-result-fixture]').first()).toContainText('Topspin Club')
+ expect(await page.evaluate(()=>Reflect.get(window,'firstPartyTeamFixture').posts)).toEqual([draft])
+})
+
+test('post-match recap keeps a ten-court match compact and includes every score in the draft',async({page},info)=>{
+ const {open,results,composer}=await openPlayerCourtSummary(page,320,false,true,true)
+ await page.evaluate(()=>{
+  const fixture=Reflect.get(window,'teamResultFixture')
+  fixture.match.opponent='Northside Racquet & Tennis Club — Friday Doubles'
+  fixture.score={revision:crypto.randomUUID(),won:6,lost:4,
+   courtScores:[...Array(6).fill('6-4, 4-6, 10-8'),...Array(3).fill('3-6, 4-6'),'L-DEFAULT']}
+ })
+ await open()
+ await results.getByRole('button',{name:/^Share recap vs Northside/}).click()
+ const sheet=page.getByRole('dialog',{name:'Share match recap'})
+ const list=sheet.locator('.recap-lines')
+ await expect(list.locator('summary')).toHaveText('Court scores · 10')
+ await expect(list.locator('ol')).toBeHidden()
+ await list.locator('summary').click()
+ await expect(list.locator('ol li')).toHaveCount(10)
+ await expect(list.locator('ol li').last()).toContainText('Lost by default')
+ expect(await sheet.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true)
+ await list.locator('summary').click()
+ await sheet.screenshot({path:info.outputPath('ten-courts.png'),scale:'css'})
+ await sheet.locator('[data-recap-team]').click()
+ await expect(composer).toHaveValue(/Court 10 · Lost by default$/)
+ expect(await page.evaluate(()=>Reflect.get(window,'firstPartyTeamFixture').posts)).toEqual([])
+})
+
+test('post-match recap preserves existing drafts and rejects stale handoffs from an open preview',async({page})=>{
+ const {open,results,composer}=await openPlayerCourtSummary(page,390,false,true,true)
+ await composer.fill('Already writing')
+ await page.evaluate(()=>{
+  Object.defineProperty(navigator,'share',{configurable:true,value:async()=>{Reflect.set(window,'recapSent',true)}})
+ })
+ await open()
+ await results.getByRole('button',{name:'Share recap vs Topspin Club',exact:true}).click()
+ const sheet=page.getByRole('dialog',{name:'Share match recap'})
+ await sheet.locator('[data-recap-team]').click()
+ await expect(sheet).toContainText('Finish your current chat draft')
+ await page.evaluate(()=>{Reflect.get(window,'teamResultFixture').score.revision=crypto.randomUUID()})
+ await sheet.locator('[data-captain-text]').click()
+ await expect(sheet).toContainText('The score changed')
+ expect(await page.evaluate(()=>Reflect.get(window,'recapSent'))).toBeUndefined()
+ await page.evaluate(()=>{Reflect.get(window,'manualScheduleFixture').captain=false})
+ await sheet.locator('[data-recap-copy]').click()
+ await expect(sheet).toContainText('Captain access is required')
+ await sheet.locator('[data-captain-back]').click()
+ await results.getByRole('button',{name:'Close',exact:true}).click()
+ await expect(composer).toHaveValue('Already writing')
 })
 
 test('captain recap rechecks the posted score and captain access before sharing',async({page})=>{
@@ -12594,6 +12974,313 @@ for(const lead of [true,false])test('shared lineup editing protects '+(lead?'cap
  expect(await page.evaluate(()=>Reflect.get(window,'manualScheduleFixture').savedLineup.courts[0].players)).toEqual(['10000000-0000-4000-8000-000000000002'])
 })
 
+async function seasonOpponentTeam(page:Page,width:number){
+ // eslint-disable-next-line react-hooks/rules-of-hooks -- This installs the mobile browser fixture.
+ await useFirstPartyNavigation(page)
+ await page.setViewportSize({width,height:844})
+ await page.clock.setFixedTime(new Date('2027-03-01T16:00:00Z'))
+ await page.goto(origin+'/?manual-team-schedule=1&season-preview=1&season-reminder=1&player-chat=1'+(width===320?'&large=1':''))
+ await page.evaluate(narrow=>{
+  const f=Reflect.get(window,'teamResultFixture'),m=Reflect.get(window,'manualScheduleFixture')
+  const alex={id:'10000000-0000-4000-8000-000000000001',name:'Alex'},casey={id:'10000000-0000-4000-8000-000000000002',name:'Casey'}
+  const zoe={id:'10000000-0000-4000-8000-000000000003',name:narrow?'Zoe Verylonghyphenated-Lastname':'Zoe'}
+  m.extraPlayers=[{...zoe,choice:'in'}]
+  const entries=Array.from({length:21},(_,i)=>({
+   fixtureId:crypto.randomUUID(),
+   match:{...f.match,date:'2027-02-'+String(21-i).padStart(2,'0'),opponent:i===20?'TOPSPIN CLUB':i===0?'Net Rush':'East Club'},
+   score:{revision:crypto.randomUUID(),won:1,lost:0,courtScores:['6-4 6-2'],
+    courtPlayers:[i===20?[alex,zoe]:i<2?[alex,casey]:[]]},
+  }))
+  Object.assign(f,entries[0],{earlier:entries.slice(1)})
+ },width===320)
+ await page.getByRole('navigation',{name:'Main navigation'}).getByRole('button',{name:/^Chats/}).click()
+ await page.getByRole('button',{name:/^Baseline Aces/}).click()
+ await page.locator('.chat-room-options > summary').click()
+}
+
+for(const width of [320,390])test('season opponent history informs each match and compares rotation without overwriting drafts at '+width,async({page},info)=>{
+ await seasonOpponentTeam(page,width)
+ await page.locator('#chat-season-lineups').click()
+ const sheet=page.locator('.team-match-planning-sheet')
+ const hub=sheet.locator('.season-center')
+ await hub.locator('[data-hub=lineup][data-id]').first().click()
+ await hub.locator('[data-size]').selectOption('2')
+ const head=hub.locator('.season-opponent')
+ const comparison=hub.locator('.season-compare')
+ await expect(head).toContainText('February 1, 2027')
+ await expect(head).toContainText('1W · 0L')
+ await expect(hub.locator('.hub-court')).toContainText('Alex + Zoe')
+ await expect(hub.locator('.hub-court')).toContainText('1W · 0L vs this team')
+ await comparison.locator('summary').click()
+ await expect(comparison).toContainText('Rotate starts')
+ await expect(comparison).toContainText('Casey')
+ await expect(comparison).toContainText('Season starts')
+ await hub.locator('.lineup-summary').evaluate(el=>el.scrollIntoView({block:'start'}))
+ await page.screenshot({path:info.outputPath('opponent-phone.png'),scale:'css'})
+ await hub.locator('.lineup-switch').evaluate(el=>el.scrollIntoView({block:'start'}))
+ await page.screenshot({path:info.outputPath('compare-phone.png'),scale:'css'})
+ expect(await sheet.evaluate(el=>[el,...el.querySelectorAll<HTMLElement>('.season-difference,.lineup-plan,.season-opponent,.season-compare')].every(item=>item.scrollWidth<=item.clientWidth+1))).toBe(true)
+ await hub.locator('[data-strategy=rotate]').click()
+ await expect(hub.locator('.hub-court')).toContainText('Casey')
+ await hub.locator('[data-hub=keep]').click()
+ await comparison.locator('summary').click()
+ await expect(comparison).toContainText('My draft')
+ const first=hub.locator('[data-season-spot="0:0"]')
+ const saved=await first.inputValue()
+ await hub.locator('[data-date]').selectOption({index:1})
+ await expect(head).toContainText('February 21, 2027')
+ await hub.locator('[data-strategy=fit]').click()
+ await expect(hub.locator('.hub-court')).toContainText('Alex + Casey')
+ await hub.locator('[data-date]').selectOption({index:0})
+ await expect(first).toHaveValue(saved)
+ expect(await page.evaluate(()=>Reflect.get(window,'manualScheduleFixture').lineupWrites)).toEqual([])
+})
+
+test('captain history pages expand the stats without changing the score entry list',async({page})=>{
+ await seasonOpponentTeam(page,390)
+ await page.locator('#chat-team-results').click()
+ const sheet=page.locator('.team-results-sheet')
+ const perf=sheet.locator('.season-performance')
+ await perf.locator('summary').click()
+ await expect(perf).toContainText('Loaded results only')
+ await expect(perf.locator('li')).toHaveCount(1)
+ await perf.locator('[data-full-season]').click()
+ await expect(perf).toContainText('21 scorecards')
+ await expect(perf.locator('li')).toHaveCount(2)
+ await expect(perf.locator('li').last()).toContainText('Alex & Zoe')
+ await expect(sheet.locator('[data-result-fixture]')).toHaveCount(20)
+})
+
+test('Season lineups keeps separate court drafts, rechecks replies and carries only the earliest date',async({page},info)=>{
+ await useFirstPartyNavigation(page)
+ await page.setViewportSize({width:320,height:844})
+ await page.clock.setFixedTime(new Date('2027-03-01T16:00:00Z'))
+ await page.goto(origin+'/?manual-team-schedule=1&season-preview=1&season-reminder=1&player-chat=1')
+ const alex='10000000-0000-4000-8000-000000000001',casey='10000000-0000-4000-8000-000000000002',zoe='10000000-0000-4000-8000-000000000003'
+ await page.evaluate(id=>{Reflect.get(window,'manualScheduleFixture').extraPlayers=[{id,name:'Zoe',choice:'in'}]},zoe)
+ const state=()=>page.evaluate(()=>{
+  const f=Reflect.get(window,'manualScheduleFixture')
+  return {next:f.nextMatch?.opponent??null,writes:f.lineupWrites.length,alerts:Reflect.get(window,'teamAssignmentReminderFixture').requests.length}
+ })
+ await page.getByRole('navigation',{name:'Main navigation'}).getByRole('button',{name:/^Chats/}).click()
+ await page.getByRole('button',{name:/^Baseline Aces/}).click()
+ await page.locator('.chat-room-options > summary').click()
+ const match=page.locator('.team-match-planning-sheet')
+ const hub=match.locator('.season-center')
+ const date=hub.locator('select[data-date]')
+ const spot=(i:number)=>hub.locator('[data-season-spot="0:'+i+'"]')
+ const fixture=hub.locator('[data-hub=lineup][data-id]')
+ const open=async()=>{
+  await page.locator('#chat-season-lineups').click()
+  await expect(fixture).toHaveCount(2)
+ }
+ await open()
+ await fixture.first().click()
+ await hub.locator('[data-size]').selectOption('2')
+ await hub.locator('[data-hub=keep]').click()
+ await spot(0).selectOption(casey)
+ await expect(spot(1)).toHaveValue(alex)
+ await spot(1).selectOption(zoe)
+ await date.selectOption({index:1})
+ await hub.locator('[data-size]').selectOption('1')
+ await hub.locator('[data-hub=keep]').click()
+ await spot(0).selectOption(zoe)
+ await expect(hub.locator('[data-hub=carry-lineup]')).toHaveCount(0)
+ await match.locator('[data-match-close]').click()
+ await open()
+ await expect(fixture.first()).toContainText('2/2 filled')
+ await expect(fixture.last()).toContainText('1/1 filled')
+ expect(await match.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true)
+ await page.screenshot({path:info.outputPath('season-plans.png'),scale:'css'})
+ await hub.locator('.season-starts summary').click()
+ await expect(hub.locator('.season-starts li')).toHaveText(['Alex0 of 2','Casey1 of 2','Zoe2 of 2'])
+ await fixture.last().click()
+ await expect(spot(0)).toHaveValue(zoe)
+ await hub.locator('[data-hub=share-preview]').click()
+ const sheet=page.locator('.captain-courtside')
+ await expect(sheet).toContainText('Net Rush')
+ await expect(sheet).toContainText('Singles 1 — Zoe')
+ await expect(sheet).not.toContainText('Casey')
+ await sheet.locator('[data-captain-back]').click()
+ await date.selectOption({index:0})
+ await expect(spot(0)).toHaveValue(casey)
+ await expect(spot(1)).toHaveValue(zoe)
+ await hub.locator('.lineup-summary').evaluate(el=>el.scrollIntoView({block:'start'}))
+ await page.screenshot({path:info.outputPath('season-edit.png'),scale:'css'})
+ expect(await match.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true)
+ await page.evaluate(()=>{Reflect.get(window,'manualScheduleFixture').extraPlayers=[]})
+ await hub.locator('[data-hub=share-preview]').click()
+ await expect(hub).toContainText('Availability changed')
+ await expect(sheet).toHaveCount(0)
+ await expect(spot(0)).toHaveValue(casey)
+ await expect(spot(1)).toHaveValue('')
+ await spot(1).selectOption(alex)
+ await hub.locator('.lineup-handoff summary').click()
+ expect(await state()).toEqual({next:null,writes:0,alerts:0})
+ await hub.locator('[data-hub=carry-lineup]').click()
+ await expect(match.locator('[data-match-lineup-player="0:0"]')).toHaveValue(casey)
+ await expect(match.locator('[data-match-lineup-player="0:1"]')).toHaveValue(alex)
+ expect(await state()).toEqual({next:'Topspin Club',writes:0,alerts:0})
+})
+
+test('Co-captain approval is private and follows only the reviewed courts into Match Day',async({page},info)=>{
+ await useFirstPartyNavigation(page)
+ await page.setViewportSize({width:320,height:844})
+ await page.clock.setFixedTime(new Date('2027-03-01T16:00:00Z'))
+ await page.goto(origin+'/?manual-team-schedule=1&season-preview=1&season-reminder=1&season-sharing=1&season-approval=1&large=1')
+ await page.evaluate(()=>{
+  Reflect.get(window,'manualScheduleFixture').extraPlayers=[{id:'11111111-1111-4111-8111-111111111111',name:'Morgan',choice:'in'}]
+ })
+ const state=()=>page.evaluate(()=>({
+  approvals:Reflect.get(window,'seasonCollaboration').approvals,
+  writes:Reflect.get(window,'manualScheduleFixture').lineupWrites.length
+ }))
+ await page.getByRole('navigation',{name:'Main navigation'}).getByRole('button',{name:/^Chats/}).click()
+ await page.getByRole('button',{name:/^Baseline Aces/}).click()
+ await page.locator('.chat-room-options > summary').click()
+ await page.locator('#chat-season-lineups').click()
+ const hub=page.locator('.season-center'),panel=hub.locator('.season-captain-draft')
+ await hub.locator('[data-hub=lineup][data-id]').first().click()
+ await expect(panel).toContainText('Shared by Casey')
+ await panel.getByRole('button',{name:'Approve draft'}).click()
+ expect(await state()).toEqual({approvals:0,writes:0})
+ await panel.getByRole('button',{name:'Confirm approval'}).click()
+ await expect(panel).toContainText('Approved by Morgan')
+ await expect(panel.locator('[data-hub=approve]')).toHaveCount(0)
+ expect(await panel.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true)
+ await panel.screenshot({path:info.outputPath('approval.png')})
+ await panel.locator('[data-hub=adopt]').click()
+ await hub.locator('.lineup-handoff summary').click()
+ await expect(hub.locator('.lineup-handoff')).toContainText('Matches the approved courts')
+ await hub.locator('[data-hub=carry-lineup]').click()
+ const match=page.locator('.team-next-match-dialog')
+ await match.locator('[data-review-publication]').click()
+ const check=match.getByRole('region',{name:'Publish readiness'})
+ await expect(check).toContainText('Season draft approved by Morgan')
+ await expect(check).toContainText('1 court · 1 player')
+ await expect(check).toContainText('Everyone is marked In')
+ expect(await check.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true)
+ await check.screenshot({path:info.outputPath('final-check.png')})
+ await match.locator('[data-back-publication]').click()
+ await match.locator('[data-match-lineup-player="0:0"]').selectOption('10000000-0000-4000-8000-000000000001')
+ await match.locator('[data-review-publication]').click()
+ await expect(check).toContainText('changed after approval')
+ await expect(check).not.toContainText('Season draft approved')
+ expect(await state()).toEqual({approvals:1,writes:0})
+})
+
+test('Captain draft alert opens the exact match and protects private edits from a concurrent save',async({page},info)=>{
+ await useFirstPartyNavigation(page)
+ await page.setViewportSize({width:320,height:844})
+ await page.clock.setFixedTime(new Date('2027-03-01T16:00:00Z'))
+ await page.goto(origin+'/?manual-team-schedule=1&season-preview=1&season-reminder=1&season-sharing=1&large=1')
+ const alex='10000000-0000-4000-8000-000000000001',casey='10000000-0000-4000-8000-000000000002'
+ await page.getByRole('navigation',{name:'Main navigation'}).getByRole('button',{name:/^Chats/}).click()
+ await page.getByRole('button',{name:/^Baseline Aces/}).click()
+ await page.locator('.chat-room-options > summary').click()
+ await page.locator('#chat-season-lineups').click()
+ const match=page.getByRole('dialog',{name:'Season lineups'})
+ const hub=match.locator('.season-center'),panel=hub.locator('.season-captain-draft')
+ const state=()=>page.evaluate(()=>Reflect.get(window,'seasonCollaboration').writes)
+ await expect(hub.locator('[data-hub=lineup][data-id]').last()).toContainText('Captain draft available')
+ await match.locator('[data-match-close]').click()
+ await page.locator('#all-team-chats').click()
+ await page.getByRole('button',{name:/^Updates/}).click()
+ await page.getByRole('button',{name:'Review captain draft'}).click()
+ await expect(panel).toContainText('Net Rush')
+ await expect(panel).not.toContainText('Topspin Club')
+ await expect(panel).toContainText('Shared by Casey')
+ const pick=hub.locator('[data-season-spot]').first()
+ await panel.locator('[data-hub=adopt]').click()
+ await expect(pick).toHaveValue(casey)
+ await pick.selectOption(alex)
+ expect(await state()).toBe(0)
+ await panel.locator('summary').click()
+ await expect(panel.locator('summary')).toHaveText('1 court changed')
+ await expect(panel.locator('li strong').first()).toHaveText(/Shared\s*Casey/)
+ await expect(panel.locator('li strong').last()).toHaveText(/Mine\s*Alex/)
+ await expect(hub.locator('[data-date] option:checked')).toHaveText('Tue, Mar 9 2027')
+ await panel.evaluate(el=>el.scrollIntoView({block:'center'}))
+ expect(await match.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true)
+ await page.screenshot({path:info.outputPath('compare-captain-drafts.png'),scale:'css'})
+ await panel.screenshot({path:info.outputPath('court-comparison.png')})
+ const sync=panel.locator('[data-hub=sync]')
+ await sync.click()
+ expect(await state()).toBe(0)
+ await page.evaluate(()=>{Reflect.get(window,'seasonCollaboration').plans[0].version=crypto.randomUUID()})
+ await sync.click()
+ await expect(hub).toContainText('Your private edits are safe')
+ expect(await state()).toBe(0)
+ await hub.locator('[data-hub=refresh]').click()
+ await expect(pick).toHaveValue(alex)
+ await panel.locator('summary').click()
+ await sync.click()
+ await sync.click()
+ await expect(hub).toContainText('1 captain alerted in Updates')
+ await expect(panel).toContainText('Matches captain draft')
+ await expect(panel.locator('[data-hub=approve]')).toHaveCount(0)
+ await expect(sync).toHaveCount(0)
+ expect(await state()).toBe(1)
+ // A different court mix should call out the new doubles court without repeating unchanged singles.
+ await page.evaluate(id=>{
+  const plan=Reflect.get(window,'seasonCollaboration').plans[0]
+  plan.version=crypto.randomUUID()
+  plan.courts.push({format:'doubles',players:[id,'']})
+ },casey)
+ await hub.locator('[data-hub=refresh]').click()
+ await expect(panel.locator('summary')).toHaveText('1 court changed')
+ await panel.locator('summary').click()
+ await expect(panel.locator('li')).toHaveCount(1)
+ await expect(panel.locator('li')).toContainText('Doubles 1')
+ await expect(panel.locator('li')).toContainText('Casey + Open')
+ await expect(panel.locator('li')).toContainText('No court')
+ await expect(panel).toContainText('1 court unchanged')
+ await panel.getByRole('button',{name:'Use shared draft'}).click()
+ await expect(hub.locator('[data-season-spot]')).toHaveCount(1)
+ await panel.getByRole('button',{name:'Replace my draft for this date?'}).click()
+ await expect(hub.locator('[data-season-spot]')).toHaveCount(3)
+ await expect(pick).toHaveValue(alex)
+ await expect(hub.locator('[data-season-spot]').nth(1)).toHaveValue(casey)
+ expect(await state()).toBe(1)
+ expect(await page.evaluate(()=>Reflect.get(window,'manualScheduleFixture').nextMatch)).toBeNull()
+})
+
+test('Season lineups handles long player names and resets only the selected draft',async({page},info)=>{
+ await useFirstPartyNavigation(page)
+ await page.setViewportSize({width:390,height:844})
+ await page.clock.setFixedTime(new Date('2027-03-01T16:00:00Z'))
+ await page.goto(origin+'/?manual-team-schedule=1&season-preview=1&season-reminder=1&large=1')
+ const reserve='10000000-0000-4000-8000-000000000003'
+ await page.evaluate(id=>{
+  Reflect.get(window,'manualScheduleFixture').extraPlayers=[{id,name:'Zoe Reynolds-Washington',choice:'in'}]
+ },reserve)
+ await page.getByRole('navigation',{name:'Main navigation'}).getByRole('button',{name:/^Chats/}).click()
+ await page.getByRole('button',{name:/^Baseline Aces/}).click()
+ await page.locator('.chat-room-options > summary').click()
+ await page.locator('#chat-season-lineups').click()
+ const match=page.getByRole('dialog',{name:'Season lineups'})
+ const hub=match.locator('.season-center')
+ await hub.locator('[data-hub=lineup][data-id]').first().click()
+ await hub.locator('[data-size]').selectOption('2')
+ await hub.locator('[data-hub=keep]').click()
+ await hub.locator('[data-season-spot]').first().selectOption(reserve)
+ await match.evaluate(el=>el.scrollTop=0)
+ await page.screenshot({path:info.outputPath('plan-large.png'),scale:'css'})
+ expect(await match.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true)
+ await hub.locator('[data-date]').selectOption({index:1})
+ await hub.locator('[data-hub=keep]').click()
+ const reset=hub.locator('[data-hub=discard]')
+ await reset.click()
+ await expect(reset).toHaveText('Remove this date’s draft?')
+ await reset.click()
+ await expect(hub.locator('[data-hub=keep]')).toBeVisible()
+ await hub.locator('[data-date]').selectOption({index:0})
+ await expect(hub.locator('[data-season-spot]').first()).toHaveValue(reserve)
+ await hub.locator('[data-hub=back]').click()
+ await expect(hub).toContainText('1 private draft')
+ await expect(hub.locator('.season-starts')).toHaveCount(0)
+})
+
 test('captain can share a later lineup preview without replacing the next match',async({page})=>{
  await useFirstPartyNavigation(page)
  await page.setViewportSize({width:320,height:844})
@@ -12669,6 +13356,16 @@ for(const width of [320,390])test('captain courtside handoff keeps private names
  await expect(sheet).toContainText('Won 1–0')
  await expect(sheet).toContainText('6-4, 6-2')
  await expect(sheet).not.toContainText('Mia')
+ expect(await sheet.locator('.recap-score strong').evaluate(el=>el.scrollWidth<=el.clientWidth&&el.clientHeight<parseFloat(getComputedStyle(el).lineHeight)*1.1)).toBe(true)
+ await sheet.locator('.recap-ticket').screenshot({path:info.outputPath('recap-ticket.png'),scale:'css'})
+ await sheet.locator('[data-recap=summary]').click()
+ await expect(sheet.locator('[data-recap=summary]')).toHaveAttribute('aria-pressed','true')
+ await expect(sheet).not.toContainText('6-4')
+ await sheet.locator('[data-captain-text]').click()
+ const brief=await page.evaluate(()=>Reflect.get(window,'testCaptainText'))
+ expect(brief).toContain('Won 1–0')
+ expect(brief).not.toMatch(/6-4|get-app|Mia|Sue/)
+ await sheet.locator('[data-recap=courts]').click()
  await sheet.locator('select').selectOption({label:'Jamie'})
  await sheet.getByRole('checkbox').check()
  await page.screenshot({path:info.outputPath('result-recap.png'),scale:'css'})
@@ -12676,11 +13373,14 @@ for(const width of [320,390])test('captain courtside handoff keeps private names
  await sheet.locator('[data-captain-text]').click()
  const text=await page.evaluate(()=>Reflect.get(window,'testCaptainText'))
  expect(text).toContain('https://www.tenaceiq.com/get-app')
+ expect(text).toContain('6-4, 6-2')
  expect(text).not.toContain('Sue')
+ if(width===320)await sheet.locator('[data-recap=summary]').click()
  await sheet.locator('[data-captain-open]').click()
  const player=page.locator('dialog.player-chats-dialog')
  await expect(player.getByRole('heading',{name:'Jamie',exact:true})).toBeVisible()
  await expect(player.locator('#player-chat-message')).toHaveValue(/Won 1–0/)
+ expect((await player.locator('#player-chat-message').inputValue()).includes('6-4, 6-2')).toBe(width===390)
  await expect(player.locator('#player-chat-message')).not.toHaveValue(/Mia|get-app|Sue/)
  expect(await page.evaluate(()=>Reflect.get(window,'firstPartyTeamFixture').posts)).toEqual([])
  await player.getByRole('button',{name:'Close',exact:true}).first().click()
@@ -12693,6 +13393,74 @@ for(const width of [320,390])test('captain courtside handoff keeps private names
  await scores.getByRole('button',{name:'Correct score vs Topspin Club',exact:true}).click()
  await expect(scores.locator('.captain-note')).toContainText('Mia Morgan')
  expect(await page.evaluate(()=>Reflect.get(window,'teamResultFixture').writes.length)).toBe(1)
+})
+
+test('captain jumps to unfinished courts and records private names in place',async({page},info)=>{
+ await useFirstPartyNavigation(page)
+ await page.setViewportSize({width:320,height:720})
+ await page.goto(origin+'/?manual-team-schedule=1&large=1')
+ await page.getByRole('navigation',{name:'Main navigation'}).getByRole('button',{name:/^Chats/}).click()
+ await page.getByRole('button',{name:/^Baseline Aces/}).click()
+ await page.locator('.chat-room-options > summary').click()
+ await page.locator('#chat-team-results').click()
+ const dialog=page.getByRole('dialog',{name:'Team results',exact:true})
+ await dialog.getByRole('button',{name:'Enter score vs Topspin Club',exact:true}).click()
+ await dialog.getByRole('button',{name:'Add court scores',exact:true}).click()
+ const score=(i:number)=>dialog.locator(`[data-court-score="${i}"]`)
+ const tracker=dialog.locator('.courtside-tracker')
+ await score(0).fill('6-4')
+ await dialog.locator('[data-add-result-court]').click()
+ await score(1).fill('6-4 6-1')
+ for(const [index,name] of ['Sam','Joe'].entries()){
+  const court=1-index
+  await dialog.locator(`[data-name-court="${court}"]`).click()
+  const sheet=page.getByRole('dialog',{name:'Court '+(court+1)+' names'})
+  await expect(sheet.getByLabel('Opponents')).toBeFocused()
+  await expect(sheet.getByLabel('Opponents')).toHaveValue('')
+  await expect(sheet.locator('input')).toHaveCount(2)
+  await expect(sheet.locator('[data-more-names]')).toBeHidden()
+  await sheet.getByLabel('Opponents').fill(name)
+  expect(await sheet.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true)
+  if(court===1)await sheet.screenshot({path:info.outputPath('quick-names.png'),scale:'css'})
+  await sheet.getByRole('button',{name:'Save names'}).click()
+  await sheet.getByRole('button',{name:'Done'}).click()
+  await expect(score(court)).toBeFocused()
+ }
+ await expect(dialog.locator('[data-name-court="0"]')).toContainText('Joe')
+ await expect(dialog.locator('[data-name-court="1"]')).toContainText('Sam')
+ await expect(score(1)).toHaveValue('6-4 6-1')
+ await dialog.locator('[data-add-result-court]').click()
+ await expect(tracker).toContainText('1–0')
+ await expect(tracker).toContainText('2 to finish')
+ expect(await tracker.locator('[data-jump-score]').evaluateAll(buttons=>new Set(buttons.map(button=>button.getBoundingClientRect().top)).size)).toBe(1)
+ await tracker.screenshot({path:info.outputPath('tracker.png'),scale:'css'})
+ await tracker.locator('[data-jump-score="0"] b').click()
+ await expect(score(0)).toBeFocused()
+ await expect(score(0)).toHaveValue('6-4')
+ await dialog.locator('[data-next-score="0"]').click()
+ await expect(score(2)).toBeFocused()
+ await dialog.locator('[data-court-outcome="2"]').selectOption('L-DEFAULT')
+ await expect(tracker).toContainText('1–1')
+ await dialog.locator('[data-next-score="2"]').click()
+ await expect(score(0)).toBeFocused()
+ await dialog.locator('[data-score-entry=sets]').click()
+ await dialog.locator('[data-court-set="0:1:0"]').fill('6')
+ await dialog.locator('[data-court-set="0:1:0"]').press('Enter')
+ await expect(dialog.locator('[data-court-set="0:1:1"]')).toBeFocused()
+ await dialog.locator('[data-court-set="0:1:1"]').fill('3')
+ await dialog.locator('[data-court-set="0:1:1"]').press('Enter')
+ await expect(dialog.locator('[data-court-tally]')).toBeFocused()
+ await expect(dialog.locator('[data-court-tally]')).toHaveText('Team tally 2–1')
+ await expect(tracker).toContainText('All scored')
+ const warning=page.waitForEvent('dialog')
+ const remove=dialog.locator('[data-remove-result-court="0"]').click()
+ const prompt=await warning
+ await prompt.dismiss()
+ await remove
+ expect(prompt.message()).toContain('Private names stay with their original court numbers')
+ await expect(dialog.locator('[data-court-tally]')).toHaveText('Team tally 2–1')
+ expect(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true)
+ expect(await page.evaluate(()=>Reflect.get(window,'teamResultFixture').writes)).toEqual([])
 })
 
 test('first-party captain enters court scores and the team tally follows the court winners',async({page},info)=>{
@@ -12918,7 +13686,10 @@ test('first-party captain drafts a reviewed result that teammates can open from 
  await page.getByRole('button',{name:'Send',exact:true}).click()
  const shortcut=page.getByRole('button',{name:'View team result',exact:true})
  await expect(shortcut).toBeVisible()
- await expect(shortcut.locator('..').locator('.chat-message-text')).toHaveText('Baseline Aces lost 2–3 on courts vs Topspin Club on Sunday, November 1, 2026.')
+ const recap=shortcut.locator('..').locator('.md-recap')
+ await expect(recap.locator('.recap-score')).toHaveText('lost 2–3')
+ await expect(recap.locator('.chat-message-text strong')).toHaveText('Baseline Aces vs Topspin Club')
+ await expect(recap.locator('.chat-message-text span')).toHaveText('Sunday, November 1, 2026')
  expect(await sent()).toEqual([message])
 
  await setScore('cccccccc-cccc-4ccc-8ccc-cccccccccccc',1,1,['6-3, 6-4','3-6, 4-6'])
@@ -18704,6 +19475,23 @@ test('My Lab match day opens a warm-up and the scheduled team match',async({page
  await expect(page.locator('dialog[open]')).toContainText('Topspin Club')
  await expect(page.getByRole('region',{name:'Match readiness',exact:true})).toBeVisible()
  await bounded(page)
+})
+
+for(const late of [false,true])test('Final publish check stops a new reply '+(late?'during save':'before save')+' without discarding the edited court',async({page})=>{
+ const {match}=await openCaptainAssignmentFollowups(page,320)
+ await match.getByRole('button',{name:'Review court for Casey',exact:true}).click()
+ await match.getByRole('button',{name:'Choose Morgan for Doubles 1',exact:true}).click()
+ await match.getByRole('button',{name:'Apply to draft',exact:true}).click()
+ await match.locator('[data-review-publication]').click()
+ await expect(match.locator('[data-publish-lineup]')).toBeVisible()
+ await page.evaluate(late=>{
+  if(late)Reflect.set(window,'latePublishReply',true)
+  else Reflect.get(window,'manualScheduleFixture').extraPlayers[0].choice='maybe'
+ },late)
+ await match.locator('[data-publish-lineup]').click()
+ await expect(match.getByRole('status')).toContainText('Nothing was published')
+ await expect(match.locator('[data-match-lineup-player="0:1"]')).toHaveValue('77777777-7777-4777-8777-777777777777')
+ expect(await page.evaluate(()=>Reflect.get(window,'manualScheduleFixture').lineupWrites)).toEqual([])
 })
 
 test('Publish readiness links to exact spots and keeps uncertain replies visible in review',async({page},info)=>{

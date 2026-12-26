@@ -1,4 +1,6 @@
 import type {SeasonHandoff} from './season-handoff'
+import type {PairPlan} from './season-performance'
+import {chatLineupCard} from './captain-lineup-card'
 import {openCaptainImport} from './captain-import-view'
 import {createCoachChatsInbox} from './coach-chats-inbox'
 import {Capacitor,type PluginListenerHandle} from '@capacitor/core'
@@ -47,6 +49,7 @@ import {openTeamCourtCheckIn} from './team-court-check-in-view'
 import {createTeamMatchBrief} from './team-match-brief'
 import type {TeamMatchSection} from './team-match-readiness'
 import {openTeamResults,sharedTeamResult,readTeamResultQuestion,type TeamResultsEntryPoint,type TeamResultsPosition} from './team-results-view'
+import {chatRecapHtml} from './courtside-score'
 import type {TeamScoreDraftSession} from './team-score-drafts'
 import type {CalendarScorecardSeed} from './personal-match-data'
 import {openPrivateTeam} from './private-team-view'
@@ -83,7 +86,9 @@ export function teamConversationHtml(room:NativeTeamRoom,earlier=false,owner='')
   const reply=byId.get(message.replyToMessageId)
   const sharedResult=firstPartyBuild&&room.manualFixture&&room.chatReady&&!message.deletedAt&&!message.card
    ?sharedTeamResult(message.body,room.teamName):undefined
-  return `<li data-chat-message="${html(message.id)}" class="team-bubble ${message.isMine?'team-bubble-mine':''} ${message.card&&!message.deletedAt?'team-bubble-match':''}">${!message.isMine&&!(message.card&&!message.deletedAt)?`<span class="chat-sender-avatar" aria-hidden="true">${html(message.senderName.trim().split(/\s+/).filter(Boolean).slice(0,2).map(part=>Array.from(part)[0]).join('').toLocaleUpperCase()||'?')}</span>`:''}<div class="team-message-meta"><strong>${html(message.senderName)}</strong><span>${html(messageTime(message.createdAt))}${message.editedAt && !message.deletedAt?' · edited':''}</span></div>${owner&&!message.deletedAt&&message.mentions?.some(tag=>tag.profileId===owner)?'<small class="chat-mention-badge">Mentioned you</small>':''}${message.kind==='announcement'?'<small class="chat-announcement">Captain announcement</small>':''}${message.replyToMessageId&&!message.deletedAt?`<button type="button" class="chat-reply-preview" data-chat-context="${html(message.id)}" aria-label="Open original message"><blockquote>${reply && !reply.deletedAt?`<strong>${html(reply.senderName)}</strong><span>${html(reply.body.slice(0,160))}</span>`:'Earlier or removed message'}</blockquote><span>View original</span></button>`:''}${message.card&&!message.deletedAt?chatMatchCardHtml(room,message,owner):`${sharedResult&&!sharedResult.question?'<div class="md-recap"><small>TenAceIQ · Match recap</small><strong>'+html(sharedResult.summary.slice(room.teamName.length).match(/(won|lost|tied) \d{1,2}–\d{1,2}/)?.[0]??'')+'</strong></div>':''}<p class="chat-message-text">${message.deletedAt?html(message.body):chatBodyHtml(sharedResult?.summary??message.body,firstPartyBuild?room.teamPractices?'private-practice':false:true)}</p>${sharedResult?`<button type="button" class="secondary chat-team-results-link" data-chat-team-results="${html(sharedResult.matchLabel)}"${sharedResult.question?` data-question-court="${sharedResult.question.court}" data-question-score="${html(sharedResult.question.score)}"`:''}>View team result<span aria-hidden="true">→</span></button>`:''}`}${message.hasPhoto && !message.deletedAt?`<button type="button" class="secondary chat-photo-open" data-chat-photo="${html(message.id)}" aria-label="${message.isGif?'Play team GIF':'Open team photo full screen'}"><span data-photo-preview>Loading photo…</span>${message.isGif?'<span data-gif-label>Play team GIF</span>':''}</button>`:message.hasAttachment && !message.deletedAt?'<small>Attachment available on the website.</small>':''}${room.chatReady && !message.deletedAt?`${chatMessageActionsHtml(message)}${chatReactionButtons(message,true)}`:''}</li>`
+  const lineupCard=firstPartyBuild&&room.manualFixture&&room.chatReady&&!message.deletedAt&&!message.card&&!sharedResult?
+   chatLineupCard(message.body):''
+  return `<li data-chat-message="${html(message.id)}" class="team-bubble ${message.isMine?'team-bubble-mine':''} ${message.card&&!message.deletedAt?'team-bubble-match':''}">${!message.isMine&&!(message.card&&!message.deletedAt)?`<span class="chat-sender-avatar" aria-hidden="true">${html(message.senderName.trim().split(/\s+/).filter(Boolean).slice(0,2).map(part=>Array.from(part)[0]).join('').toLocaleUpperCase()||'?')}</span>`:''}<div class="team-message-meta"><strong>${html(message.senderName)}</strong><span>${html(messageTime(message.createdAt))}${message.editedAt && !message.deletedAt?' · edited':''}</span></div>${owner&&!message.deletedAt&&message.mentions?.some(tag=>tag.profileId===owner)?'<small class="chat-mention-badge">Mentioned you</small>':''}${message.kind==='announcement'?'<small class="chat-announcement">Captain announcement</small>':''}${message.replyToMessageId&&!message.deletedAt?`<button type="button" class="chat-reply-preview" data-chat-context="${html(message.id)}" aria-label="Open original message"><blockquote>${reply && !reply.deletedAt?`<strong>${html(reply.senderName)}</strong><span>${html(reply.body.slice(0,160))}</span>`:'Earlier or removed message'}</blockquote><span>View original</span></button>`:''}${message.card&&!message.deletedAt?chatMatchCardHtml(room,message,owner):`${sharedResult?.recap?chatRecapHtml(sharedResult.recap):lineupCard||`<p class="chat-message-text">${message.deletedAt?html(message.body):chatBodyHtml(sharedResult?.summary??message.body,firstPartyBuild?room.teamPractices?'private-practice':false:true)}</p>`}${sharedResult?`<button type="button" class="secondary chat-team-results-link" data-chat-team-results="${html(sharedResult.matchLabel)}"${sharedResult.question?` data-question-court="${sharedResult.question.court}" data-question-score="${html(sharedResult.question.score)}"`:''}>View team result<span aria-hidden="true">→</span></button>`:''}`}${message.hasPhoto && !message.deletedAt?`<button type="button" class="secondary chat-photo-open" data-chat-photo="${html(message.id)}" aria-label="${message.isGif?'Play team GIF':'Open team photo full screen'}"><span data-photo-preview>Loading photo…</span>${message.isGif?'<span data-gif-label>Play team GIF</span>':''}</button>`:message.hasAttachment && !message.deletedAt?'<small>Attachment available on the website.</small>':''}${room.chatReady && !message.deletedAt?`${chatMessageActionsHtml(message)}${chatReactionButtons(message,true)}`:''}</li>`
  }).join('')}</ol>`
 }
 export function teamMatchDayHtml(room:NativeTeamRoom,owner='') {
@@ -325,7 +330,7 @@ export function showTeamRoom(app:HTMLElement,client:SupabaseClient,userId:string
   app.querySelector<HTMLTextAreaElement>('#chat-draft')?.focus({preventScroll:true})
   return true
  }
- const openNextMatch=(room:NativeTeamRoom,trigger:HTMLButtonElement,previousMatch?:ReviewedNextMatch,focusSection?:TeamMatchSection,reviewDate?:string,seasonPlan?:SeasonHandoff,seasonStart?:'schedule'|'answers')=>{
+ const openNextMatch=(room:NativeTeamRoom,trigger:HTMLButtonElement,previousMatch?:ReviewedNextMatch,focusSection?:TeamMatchSection,reviewDate?:string,seasonPlan?:SeasonHandoff|PairPlan,seasonStart?:'schedule'|'answers'|'lineups')=>{
   if(!valid()||teamDialog?.isOpen()||snapshot?.room?.id!==room.id||draft.sending||draft.pending||busy||photoChoosing)return
   const epoch=reactionEpoch
   const current=()=>valid()&&epoch===reactionEpoch&&snapshot?.room?.id===room.id
@@ -347,7 +352,8 @@ export function showTeamRoom(app:HTMLElement,client:SupabaseClient,userId:string
     else app.querySelector<HTMLElement>('.chat-room-options > summary')?.focus({preventScroll:true})
    }else if(trigger.isConnected)trigger.focus({preventScroll:true})
   },()=>current()&&canDraftTeamUpdate(room),{
-   previousMatch,focusSection,reviewDate,seasonPlan,seasonStart,scoreDrafts:results?.drafts,openResults:results?fixtureId=>openResults(room,trigger,fixtureId?{scheduledMatch:fixtureId}:undefined):undefined,
+   previousMatch,focusSection,reviewDate,seasonPlan,seasonStart,scoreDrafts:results?.drafts,
+   openResults:results?(fixtureId,correctionRevision)=>openResults(room,trigger,fixtureId?{scheduledMatch:fixtureId,correctionRevision}:undefined):undefined,
   })
  }
  const openResults=(room:NativeTeamRoom,trigger:HTMLButtonElement,entryPoint?:TeamResultsEntryPoint)=>{
@@ -382,7 +388,7 @@ export function showTeamRoom(app:HTMLElement,client:SupabaseClient,userId:string
      {...currentScope()},room.id,source.id,'message')
     if(fresh.truncated||fresh.body!==source.body)return
     return {id:fresh.id,name:fresh.senderName,body:fresh.body,senderUserId:source.senderUserId}
-   }:undefined)
+   }:undefined,plan=>{if(current())openNextMatch(room,trigger,undefined,undefined,undefined,plan)})
  }
  const bindMessageActions=(room:NativeTeamRoom)=>{
   pressActions?.dispose();pressActions=null
@@ -395,6 +401,9 @@ export function showTeamRoom(app:HTMLElement,client:SupabaseClient,userId:string
      openPractices('',button.dataset.chatPracticeEvent,button)
    }
   })
+  app.querySelectorAll<HTMLButtonElement>('[data-chat-lineup-copy]').forEach(button=>{button.onclick=()=>{
+   if(button.isConnected&&room.manualFixture)openNextMatch(room,button)
+  }})
   app.querySelectorAll<HTMLButtonElement>('[data-chat-team-results]').forEach(button=>{button.onclick=()=>{
    const id=button.closest<HTMLElement>('[data-chat-message]')?.dataset.chatMessage
    const message=room.messages.find(message=>message.id===id&&!message.deletedAt)
@@ -831,6 +840,8 @@ export function showTeamRoom(app:HTMLElement,client:SupabaseClient,userId:string
   }
   const lineupButton=app.querySelector<HTMLButtonElement>('#chat-lineup')
   if(lineupButton&&room.canScheduleMatch&&room.manualFixture)lineupButton.onclick=()=>openNextMatch(room,lineupButton,undefined,'lineup')
+  const seasonButton=app.querySelector<HTMLButtonElement>('#chat-season-lineups')
+  if(seasonButton&&room.canScheduleMatch&&room.manualFixture)seasonButton.onclick=()=>openNextMatch(room,seasonButton,undefined,undefined,undefined,undefined,'lineups')
   app.querySelectorAll<HTMLButtonElement>('#chat-next-match,[data-team-plan="match"]').forEach(button=>{
    button.onclick=()=>openNextMatch(room,button)
   })

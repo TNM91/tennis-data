@@ -3,16 +3,24 @@ import type {MatchLineupCourt} from '../../lib/team-match-lineup-contract'
 import type {TeamLineupPlayer} from '../../lib/team-match-replies-contract'
 import {html} from './html'
 import {courtLabels,lineupNames} from './team-match-lineup'
+import {performancePanel} from './season-performance'
 
 export function seasonStats(data:TeamResults){
  const starts=new Map<string,number>(),pairs=new Map<string,{ids:string[];wins:number;played:number}>()
  const outcomes=new Map<string,boolean[]>(),players=new Map<string,string>()
- const rows=data.entries.filter(e=>e.score).sort((a,b)=>b.match.date.localeCompare(a.match.date))
- for(const {score} of rows)score?.courtPlayers?.forEach((members,i)=>{
-  const result=readTeamCourtScore(score.courtScores?.[i])
-  if(!result||result.defaulted)return
+ const courtForm=new Map<number,boolean[]>(),pairForm=new Map<string,boolean[]>()
+ const rows=data.entries.filter(e=>e.score).sort((a,b)=>b.match.date.localeCompare(a.match.date)||b.match.time.localeCompare(a.match.time))
+ let defaults=0
+ for(const {score} of rows)score?.courtScores?.forEach((value,i)=>{
+  const result=readTeamCourtScore(value)
+  if(!result)return
+  if(result.defaulted){defaults++;return}
+  const line=courtForm.get(i+1)??[]
+  line.push(result.won)
+  courtForm.set(i+1,line)
+  const members=score.courtPlayers?.[i]??[]
   for(const p of members)if(p.id&&!players.has(p.id))players.set(p.id,p.name)
-  const ids=members.flatMap(p=>p.id?[p.id]:[]).sort()
+  const ids=[...new Set(members.flatMap(p=>p.id?[p.id]:[]))].sort()
   for(const id of ids){
    starts.set(id,(starts.get(id)??0)+1)
    const history=outcomes.get(id)??[]
@@ -24,6 +32,9 @@ export function seasonStats(data:TeamResults){
   pair.played++
   if(result.won)pair.wins++
   pairs.set(key,pair)
+  const together=pairForm.get(key)??[]
+  together.push(result.won)
+  pairForm.set(key,together)
  })
  const form=rows.map(({score})=>score!.won>score!.lost?'W':score!.won===score!.lost?'T':'L')
  const streak=form.indexOf('L')===-1&&!form.includes('T')?form.length:form.findIndex(x=>x!=='W')
@@ -34,28 +45,16 @@ export function seasonStats(data:TeamResults){
   return recent>prior?[{id,recent,prior,gain:recent-prior}]:[]
  }).sort((a,b)=>b.gain-a.gain)
  const improved=gains.filter(g=>g.gain===gains[0].gain)
- return {starts,players,improved,pairs:[...pairs.values()].sort((a,b)=>b.wins-a.wins||b.played-a.played),form,streak,sweeps,rows}
+ return {starts,players,improved,pairs:[...pairs.values()].sort((a,b)=>b.wins-a.wins||b.played-a.played),form,streak,sweeps,rows,courtForm,pairForm,defaults}
 }
 
 export function seasonPanel(data:TeamResults){
- const {form,streak,sweeps,pairs,starts,players,improved}=seasonStats(data)
- const names=lineupNames([...players].map(([id,name])=>({id,name})))
- const name=(id:string)=>html(names.get(id)??'Player')
- const leaders=pairs.slice(0,5)
- const rotation=[...starts].sort((a,b)=>a[1]-b[1])
- const peak=rotation.at(-1)?.[1]??1
- const dashboard=data.canEdit&&rotation.length?`<details class="md-stats"><summary>Partnerships &amp; rotation</summary>
-  <p>${data.more?'Loaded results only':'Posted results'} · Named players only. Defaults excluded.</p>
-  ${leaders.length?`<h4>Doubles · most wins</h4><ol>${leaders.map(pair=>`<li><span>${pair.ids.map(name).join(' &amp; ')}</span><b>${pair.wins}W · ${pair.played-pair.wins}L</b></li>`).join('')}</ol>`:'<p>Record both doubles players to track partnerships.</p>'}
-  <h4>Starts · fewest first</h4>
-  ${rotation.map(([id,n])=>`<div class="md-starts"><span>${name(id)}</span><meter min="0" max="${peak}" value="${n}" aria-label="${name(id)} starts"></meter><b>${n}</b></div>`).join('')}
-  <h4>Most improved · court wins</h4>
-  ${improved.map(g=>`<p>${name(g.id)} · ${g.prior} of 3 → ${g.recent} of 3</p>`).join('')}
-  <p>${improved.length?'Last three starts compared with the previous three.':rotation.some(([,n])=>n>=6)?'No increase over the previous three starts.':'Players need six recorded starts for a comparison.'}</p>
- </details>`:''
+ const stats=seasonStats(data)
+ const {form,streak,sweeps}=stats
+ const dashboard=data.canEdit?performancePanel(data,stats):''
 
- if(!form.length)return ''
- return `<section class="md-season"><div class="md-art"><img src="./brand/tennis/results-v1.webp" alt=""><small>${data.more?'Recent form · loaded matches':'Team form'} · latest first</small></div>
+ if(!form.length)return dashboard?`<section class="md-season">${dashboard}</section>`:''
+ return `<section class="md-season"><div class="md-art"><img src="./brand/tennis/pennants-v2.webp" alt=""><small>${data.more?'Recent form · loaded matches':'Team form'} · latest first</small></div>
   <div aria-label="Recent results">${form.slice(0,6).map(r=>`<b data-form="${r}" aria-label="${r==='W'?'Win':r==='L'?'Loss':'Tie'}">${r}</b>`).join('')}</div>
   ${streak>=2?`<strong>${streak}-match winning streak</strong>`:''}
   ${sweeps?`<p>Clean sweep · ${sweeps} ${sweeps===1?'match':'matches'}</p>`:''}

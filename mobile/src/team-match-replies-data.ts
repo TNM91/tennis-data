@@ -28,6 +28,8 @@ async function matchRequest(client:SupabaseClient,owner:string,current:()=>boole
  }catch{throw unavailable()}
  if(!current())throw unavailable()
  if(response.status===409)throw new TeamNextMatchError(conflict,false,409)
+ if(response.status===412&&body?.action==='save_match_lineup'&&body.reviewedReplies)
+  throw new TeamNextMatchError('A reply changed as you published. Check the latest replies. Nothing was published.',false,412)
  if(response.status===401||response.status===403)throw new TeamNextMatchError('Your team access could not be confirmed.',false,403)
  const reply=response.data
  if(response.status!==200||reply?.ok!==true||reply.roomId!==room.id||reply.revision!==revision||

@@ -29,18 +29,46 @@ export function courtPriorities(courts:MatchLineupCourt[],replies:TeamMatchRepli
  const responses=new Map(replies.lineupReplies?.filter(r=>r.version===shared?.version).map(r=>[r.profileId,r.choice]))
  const selected=courts.flatMap(c=>c.players).filter(Boolean)
  const number={singles:0,doubles:0}
- return courts.map(c=>{
+ return courts.map((c,index)=>{
   const players=c.players.filter(Boolean)
   const label=(c.format==='singles'?'Singles ':'Doubles ')+(++number[c.format])
   const gaps=(c.format==='singles'?1:2)-players.length
-  const conflicts=players.some(id=>selected.indexOf(id)!==selected.lastIndexOf(id))
-  const problem=conflicts?'Double booked':players.some(id=>!roster.has(id))?'Check roster':
-   players.some(id=>roster.get(id)==='out')?'Player out':
-   shared&&players.some(id=>responses.get(id)==='needs_change')?'Change requested':
-   gaps>0?gaps+' open':players.some(id=>roster.get(id)!=='in')?'Check availability':
-   shared&&players.some(id=>responses.get(id)!=='confirmed')?'Check confirmations':''
-  return {label,attention:!!problem,detail:problem||(shared?'Confirmed':'Players in')}
- }).sort((a,b)=>Number(b.attention)-Number(a.attention))
+  // Derive the shortcut and its warning together when partners have different issues.
+  const row=(detail:string,priority:number,target=players[0])=>({index,label,target,priority,attention:priority>0,detail})
+  const booked=players.find(id=>selected.indexOf(id)!==selected.lastIndexOf(id))
+  if(booked)return row('Double booked',3,booked)
+  const missing=players.find(id=>!roster.has(id))
+  if(missing)return row('Check roster',3,missing)
+  const out=players.find(id=>roster.get(id)==='out')
+  if(out)return row('Player out',3,out)
+  const change=shared&&players.find(id=>responses.get(id)==='needs_change')
+  if(change)return row('Change requested',3,change)
+  if(gaps>0)return row(gaps+' open',3)
+  const unsure=players.find(id=>roster.get(id)!=='in')
+  if(unsure)return row('Check availability',2,unsure)
+  const waiting=shared&&players.find(id=>responses.get(id)!=='confirmed')
+  return waiting?row('Check confirmations',1,waiting):row(shared?'Confirmed':'Players in',0)
+ }).sort((a,b)=>b.priority-a.priority)
+}
+
+// Keep this private summary free of names, even when it appears above team messages.
+export function captainPrepSummary(replies:TeamMatchReplies){
+ const courts=(replies.sharedLineup??replies.savedLineup)?.courts
+ if(!courts?.length||!replies.lineupRoster||!replies.rosterComplete||
+    replies.sharedLineup&&!replies.lineupReplies)return ''
+ const risks=courtPriorities(courts,replies).filter(c=>c.attention)
+ const picked=new Set(courts.flatMap(c=>c.players))
+ const reserves=replies.lineupRoster.filter(p=>p.choice==='in'&&!picked.has(p.id)).length
+ const trouble=risks.filter(c=>c.priority>1)
+ const title=trouble.length?trouble.length+(trouble.length===1?' court at risk':' courts at risk'):
+  risks.length?'Waiting for confirmations':replies.sharedLineup?'All courts confirmed':'Draft covered'
+ return `<div class="prep-overview" data-risk="${!!trouble.length}">
+  <small>Match prep · ${replies.sharedLineup?'Published':'Private draft'}</small>
+  <strong>${title}</strong>
+  ${risks.slice(0,2).map(c=>`<span>${c.label} · ${c.detail}</span>`).join('')}
+  ${risks.length>2?`<span>+${risks.length-2} more to check</span>`:''}
+  <span>${reserves?reserves+(reserves===1?' reserve':' reserves')+' marked In':'No reserves marked In'}</span>
+ </div>`
 }
 
 export type ReadinessAction = {key: 'time' | 'venue' | 'availability' | 'lineup' | 'publication' | 'reload'; label: string}
@@ -54,7 +82,8 @@ export function teamReadinessHtml(replies: TeamMatchReplies | null, courts: Matc
   ${status?`<p class="team-readiness-status" data-match-readiness-state="${status.state}"><strong>${html(status.label)}</strong></p><p>${html(status.detail)}</p>`:''}
   ${status?actionHtml(actions.slice(0,1),true):''}
   ${priorities.length?`<div class="court-priorities"><small>Captain · ${status?.published?'Published':'Private'} courts</small>
-   ${priorities.map(c=>`<div data-attention="${c.attention}"><span>${c.label}</span><b>${c.detail}</b></div>`).join('')}</div>`:''}
+   ${priorities.map(c=>`<button type="button" class="secondary" data-prep-court="${c.index}" data-attention="${c.attention}">
+     <span>${c.label}</span><b>${c.detail}</b><span aria-hidden="true">›</span></button>`).join('')}</div>`:''}
   <dl><div><dt>${status?status.published?'Published players In':'Private players In':'Assigned players in'}</dt><dd>${selected}</dd></div><div><dt>${status?'Assignment confirmations':'Awaiting replies'}</dt><dd>${status?html(status.confirmations):ready.awaiting ?? 'Not checked'}</dd></div></dl>
   ${status&&ready.awaiting!==0?`<p>Awaiting team availability replies · ${ready.awaiting ?? 'Not checked'}</p>`:''}
   ${ready.complete ? '' : `<p class="team-readiness-caveat">${replies ? 'Availability covers the teammates loaded here.' : 'Reload the match to check availability.'}</p>`}

@@ -52,3 +52,83 @@
 .team-match-planning-sheet .lineup-origin{display:grid;gap:6px;padding-block:14px;margin-block:10px}
 .team-match-planning-sheet .lineup-origin strong{font-size:1rem;color:#baf054}
 .team-match-planning-sheet .lineup-origin span{font-size:.94rem;color:#d9e8fa;line-height:1.4}
+.season-center .season-local-info{display:grid;gap:5px;padding-block:4px}
+.season-center .season-local-info small{color:var(--premium-lime)}
+.season-center .season-local-info .hub-warning{font-weight:700}
+.season-center .lineup-plan .season-edit-court{gap:9px;padding:12px}
+.season-center .lineup-plan .season-edit-court[data-open=true]{border-color:#c99f69}
+.season-center .season-edit-court select{width:100%;max-width:100%;box-sizing:border-box;min-height:46px}
+.season-center .hub-fixture .hub-meter{color:var(--premium-lime);flex-wrap:wrap}
+.season-center .hub-fixture meter{min-width:3rem;max-width:100%;height:.65rem}
+.season-center .hub-fixture .hub-meter b{white-space:nowrap}
+.season-center :is([data-season-spot],[data-hub=lineup]):focus-visible{outline:2px solid var(--premium-ice);outline-offset:2px}
+.team-match-planning-sheet .season-planner-top{display:flex;align-items:center;justify-content:space-between;gap:10px;min-width:0;margin-bottom:12px}
+.team-match-planning-sheet .season-planner-top h2{min-width:0;overflow-wrap:anywhere;font-size:1.2rem;margin:0;letter-spacing:-.025em}
+body .team-match-planning-sheet .season-planner-top [data-match-close]{flex:none;width:auto;min-height:44px;margin:0;padding:8px 16px}
+body .team-match-planning-sheet [data-planner] .season-desk{background:transparent;padding:0;border:0}
+[data-planner] .season-desk:has([data-season-list][hidden])>summary{display:none}
+[data-planner] .season-center .hub-grid{grid-template-columns:minmax(0,1.25fr) minmax(0,1fr)}
+.team-match-planning-sheet .season-center select{contain:inline-size paint}
+.team-match-planning-sheet .season-center .hub-grid{min-width:0}
+.team-match-planning-sheet .season-center .hub-grid button{white-space:normal}
+.season-center .season-starts{border-block:1px solid #365b86;min-width:0}
+.season-center .season-starts summary{padding-block:12px;min-height:44px}
+.season-center .season-starts ul{display:grid;gap:8px;list-style:none;margin:12px 0;padding:0}
+.season-center .season-starts li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:baseline}
+.season-center .season-starts li b{color:var(--premium-lime);font-size:.9rem;font-variant-numeric:tabular-nums}
+.season-center .season-captain-draft{
+ min-width:0;overflow-wrap:anywhere;border:1px solid #4a709e;border-radius:16px;
+ background:linear-gradient(118deg,#173a68,#0c203e 75%);padding-inline:14px
+}
+.season-center .season-captain-draft summary{min-height:48px;line-height:1.3;color:#ebf6ff}
+.season-center .season-captain-draft summary::marker{color:var(--premium-lime)}
+.season-center .season-captain-draft>div,.season-center .season-captain-draft li{
+ display:grid;grid-template-columns:minmax(0,1fr);gap:8px;padding-bottom:14px
+}
+.season-center .season-captain-draft ol{list-style:none;margin:0;padding:0}
+.season-center .season-captain-draft li{border-top:1px solid #749ac64a;padding-block:9px;gap:3px}
+.season-center .season-captain-draft li small{color:var(--premium-ice)}
+.season-center .season-captain-draft li strong:has(b){
+ display:grid;grid-template-columns:3.6em minmax(0,1fr);align-items:baseline;gap:6px
+}
+.season-center .season-captain-draft li b{font-size:.85em;color:var(--premium-ice)}
+.team-match-planning-sheet .season-desk .season-center .season-captain-draft li strong span{color:inherit;font:inherit}
+.season-center .season-captain-draft li strong+strong b{color:var(--premium-lime)}
+.team-match-planning-sheet .season-desk .season-center .season-captain-tag{color:var(--premium-lime);font-weight:700}
+.team-match-planning-sheet .season-desk .season-center .season-captain-draft .hub-warning{color:#ffcd84}
+.season-center .season-draft-match{display:grid;gap:3px;padding-block-start:6px;border-top:1px solid #749ac64a}
+.season-center .season-draft-match small{color:var(--premium-ice)}
+.season-center .season-signoff{display:grid;gap:3px;border-inline-start:3px solid var(--premium-lime);padding-inline-start:10px}
+.team-match-planning-sheet .season-desk .season-center .season-signoff strong{color:var(--premium-lime);font-size:.87rem}
+
+.lineup-plan .season-opponent,.lineup-plan .season-compare {
+ min-width:0;border:1px solid #4978ac;border-radius:16px;padding:0 13px;
+ color:#f2f8ff;background:linear-gradient(117deg,#183960,#0b1c34 80%);
+}
+.lineup-plan .season-opponent {
+ display:grid;grid-template-columns:minmax(0,1fr);gap:6px;padding-block:13px;
+ background:radial-gradient(ellipse at top right,#2e58a363,transparent 80%),#0d223f;
+}
+.lineup-plan :is(.season-opponent,.season-difference) small {
+ color:#9fd9ff;text-transform:uppercase;font-weight:740;letter-spacing:.095em;font-size:.76rem;
+}
+.lineup-plan .season-opponent>strong {
+ color:#c0fa68;font-size:1.28rem;line-height:1.15;letter-spacing:-.02em;font-variant-numeric:tabular-nums;
+}
+.lineup-plan :is(.season-opponent,.season-compare) summary {
+ cursor:pointer;font-size:.95rem;font-weight:700;line-height:1.4;padding:12px 0;min-height:46px;
+}
+.lineup-plan :is(.season-opponent,.season-compare) summary::marker { color:#a9d9ff; }
+.lineup-plan .season-opponent details>span {
+ display:block;padding:8px 0;border-top:1px solid #739fcc55;
+}
+.lineup-plan .season-opponent details { margin-bottom:-8px; }
+.lineup-plan .season-difference,.lineup-plan .season-difference>div {
+ display:grid;grid-template-columns:minmax(0,1fr);min-width:0;gap:4px;
+}
+.lineup-plan .season-difference { border-top:1px solid #8cbdec55;padding:12px 0;gap:10px; }
+.lineup-plan .season-difference>b { color:#c0fa68;font-weight:720; }
+.lineup-plan .season-difference>div { border-inline-start:2px solid #72caff;padding-left:10px; }
+.lineup-plan .season-difference>div+div { border-color:#7893bd; }
+.lineup-plan .season-difference strong { line-height:1.35;font-size:1.02rem; }
+.team-results-sheet [data-history-error]:empty { display:none; }

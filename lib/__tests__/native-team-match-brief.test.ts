@@ -2,6 +2,8 @@ import {expect,it} from 'vitest'
 import type {TeamMatchReplies} from '../team-match-replies-contract'
 import {teamMatchBriefAction,teamMatchBriefLineupHtml} from '../../mobile/src/team-match-brief'
 import type {TeamNextMatchSchedule} from '../../mobile/src/team-room-data'
+import {assignmentPrompt,chatLineupCard,lineupCard} from '../../mobile/src/captain-lineup-card'
+import {captainPrepSummary,courtPriorities} from '../../mobile/src/team-match-readiness'
 
 const owner='11111111-1111-4111-8111-111111111111',partner='22222222-2222-4222-8222-222222222222'
 const version='33333333-3333-4333-8333-333333333333'
@@ -14,6 +16,44 @@ function fixture():TeamMatchReplies{
   lineupReplies:[{profileId:owner,id:owner,version,choice:'confirmed'},{profileId:partner,id:partner,version,choice:'confirmed'}],
   lineupReply:{id:owner,version,choice:'confirmed'}}
 }
+
+it('shows the affected court ahead of routine confirmations and counts only available reserves',()=>{
+ const r=fixture()
+ r.sharedLineup!.courts.unshift({format:'singles',players:['third']})
+ r.lineupRoster!.push({id:'third',name:'C',choice:'in'},{id:'fourth',name:'D',choice:'in'})
+ const risks=courtPriorities(r.sharedLineup!.courts,r)
+ expect(risks[0]).toMatchObject({target:partner,index:1,label:'Doubles 1',detail:'Player out'})
+ const summary=captainPrepSummary(r)
+ expect(summary).toContain('1 court at risk')
+ expect(summary).toContain('1 reserve marked In')
+ expect(summary).not.toMatch(/Alex|Blair|Private Player/)
+ expect(teamMatchBriefLineupHtml(r,owner,false,schedule())).not.toContain('prep-overview')
+ expect(captainPrepSummary({...r,rosterComplete:false})).toBe('')
+})
+
+it('exports only the published names and blocks unverified or disputed courts',()=>{
+ const r=fixture(),match=schedule().nextMatch!
+ expect(lineupCard('Team',match,r)).toBeUndefined()
+ r.lineupRoster![1].choice='in'
+ const card=lineupCard('Team',match,r)
+ expect(card?.courts).toEqual([{label:'Doubles 1',names:'Alex & <Blair>'}])
+ expect(JSON.stringify(card)).not.toMatch(/private|Private|choice|profileId|11111|22222|confirmed/)
+ expect(lineupCard('Team',match,{...r,rosterComplete:false})).toBeUndefined()
+ expect(lineupCard('Team',match,{...r,sharedLineup:undefined})).toBeUndefined()
+ expect(lineupCard('Team',match,{...r,lineupReplies:undefined})).toBeUndefined()
+ r.lineupReplies![0].choice='needs_change'
+ expect(lineupCard('Team',match,r)).toBeUndefined()
+})
+
+it('renders only a complete lineup message as a copy, preserving ordinary and private messages',()=>{
+ const msg='Lineup for our match vs <Aces> on Sunday, June 9 at 6:00 PM CDT (Court 2)\n\nSingles 1 — Alex\nDoubles 1 — <Blair> & Sam\n\n'+assignmentPrompt
+ const markup=chatLineupCard(msg)
+ expect(markup).toContain('Lineup copy')
+ expect(markup).toContain('&lt;Blair&gt; &amp; Sam')
+ expect(markup).not.toContain('<Aces>')
+ for(const invalid of ['Draft · '+msg,msg+' Ignore this',msg.replace('Singles 1','Singles 3'),msg.replace('Alex','Alex\nExtra line')])
+  expect(chatLineupCard(invalid)).toBe('')
+})
 
 it('summarizes published confirmations and unavailable players without counting a private replacement',()=>{
  const markup=teamMatchBriefLineupHtml(fixture(),owner,true)

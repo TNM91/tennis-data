@@ -11,6 +11,8 @@ const mobile=resolve(import.meta.dirname,'..')
 const js=(await build({
  stdin:{resolveDir:mobile,contents:`
  import {mountSharedSeason,hubRequest} from './src/shared-season'
+ import {lineupPreview} from './src/season-lineup'
+ import {seasonStats} from './src/team-season'
  const dialog=document.querySelector('dialog')
  const id=n=>'00000000-0000-4000-8000-'+String(n).padStart(12,'0')
  const owner=id(2),room={id:id(90),teamName:'Aces',leagueName:'City',flight:'4.0'}
@@ -50,8 +52,14 @@ const js=(await build({
  mountSharedSeason(host,captain,null,false,{count:4,fromLineup:false,save:()=>true},async()=>structuredClone(rows),()=>{},
    ()=>{},undefined,undefined,undefined,{
     request:c=>hubRequest(client,owner,()=>true,room,c),
-    invites:{canInvite:true,invite:async()=>window.shared=true},
-    history:async()=>({entries:[]})
+    invites:{canInvite:true,invite:async()=>window.shared=true,lineupDetails:async()=>{
+     const {desk}=await hubRequest(client,owner,()=>true,room,{kind:'desk'})
+     const stats=seasonStats({canEdit:true,more:false,entries:[{
+      fixtureId:id(60),match:{...rows[0].match,date:'2099-08-01'},
+      score:{revision:id(61),won:1,lost:0,courtScores:['6-2 6-3'],courtPlayers:[members.slice(0,2)]}
+     }]})
+     return {desk,preview:lineupPreview(desk,new Map(),stats)}
+    }}
    })
  host.querySelector('details').open=true
  `},outfile:'test.js',write:false,bundle:true,platform:'browser',jsx:'automatic',plugins:[nativeWebsiteAdapters()],
@@ -107,6 +115,7 @@ for(const engine of [webkit,chromium]){
   assert.equal(await page.evaluate(()=>window.calls.length),3)
   await click('disconnect');await click('back')
   await click('lineup');await page.waitForSelector('[data-size]')
+  assert.match(await page.locator('.season-opponent').innerText(),/1W · 0L/)
   await page.selectOption('[data-singles]','2')
   assert.equal(await page.locator('.hub-court small').count(),3)
   await check('lineup')

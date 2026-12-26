@@ -1,12 +1,14 @@
 import { seasonChange, seasonRows, validLineupWatch } from '@/lib/team-season-contract'
 import { isCaptainChange, readHubChange, readSeasonDesk } from '@/lib/team-season-hub'
+import { seasonLineupsHeader } from '@/lib/team-season-lineups'
+import { isScoreCheckState, readCaptainChecks, readScoreRequest, scoreRequestText } from '@/lib/captain-score-check'
 import { createCalendarFeedToken, hashCalendarFeedToken } from '@/lib/calendar-feed-tokens'
 import { readCaptainRoster, rosterChange } from '@/lib/captain-roster-contract'
 import { readSeasonSetup } from '@/lib/captain-season-setup'
 import { accountClient, accountResponse, readAccountJson, verifiedAccount } from '@/lib/mobile-account-auth'
 import { countFirstPartyChats, readFirstPartyChat, reviewedTeamOptions, writeFirstPartyChat } from '@/lib/first-party-team-chat'
 import { loadTeamLineupReplies, loadTeamMatchReplies, saveTeamLineupReply, saveTeamMatchReply } from '@/lib/first-party-team-replies'
-import { loadTeamResultRoster, loadTeamResults, saveTeamResult } from '@/lib/first-party-team-results'
+import { loadCaptainHistoryPage, loadTeamResultRoster, loadTeamResults, saveTeamResult } from '@/lib/first-party-team-results'
 import { findReviewedTeamConversation, loadActiveReviewedTeamRoomActivity, loadCaptainChatSetup, loadReviewedTeamLinks, readReviewedTeamRooms, type ReviewedTeamRoom } from '@/lib/first-party-team-scopes'
 import { loadManualTeamNextMatch, loadReviewedTeamNextMatch, saveManualTeamNextMatch, upcomingTeamMatch } from '@/lib/first-party-team-schedule'
 import { nativeCoachChatUnread } from '@/lib/native-coach-chat-unread'
@@ -54,9 +56,9 @@ export async function GET(request: Request) {
     if (!account) return denied(401)
     const params = new URL(request.url).searchParams
     const op = params.get('op') ?? 'room'
-    const fields = op === 'updates' ? ['before', 'focus'] : op === 'message' ? ['message', 'view']
+    const fields = op === 'season-history' ? ['after'] : op === 'updates' ? ['before', 'focus'] : op === 'message' ? ['message', 'view']
       : op === 'match-replies' ? ['revision', 'arrivals'] : op === 'match-check-in' ? ['revision', 'lineupVersion'] : []
-    const scopedOps = ['updates', 'message', 'next-match', 'match-replies', 'match-check-in', 'team-results', 'result-roster', 'chats']
+    const scopedOps = ['updates', 'message', 'next-match', 'match-replies', 'match-check-in', 'team-results', 'season-history', 'result-roster', 'score-checks', 'chats']
     const arrivalRevision = params.get('revision'), arrivalVersion = params.get('lineupVersion')
     const chatRoomId = params.get('chatRoom')
     const allowed = ['op', ...fields, ...(['room', 'updates', 'message'].includes(op) ? ['chatRoom'] : []),
@@ -66,6 +68,7 @@ export async function GET(request: Request) {
         [...params.keys()].some(key => !allowed.includes(key) || params.getAll(key).length !== 1) ||
         selecting && scopeKeys.some(key => !params.has(key)) ||
         params.has('chatRoom') && !namedChatRoomId(chatRoomId) ||
+        op === 'season-history' && params.has('after') && !fixtureId(params.get('after')) ||
         op === 'match-replies' && (!fixtureId(arrivalRevision) || params.has('arrivals') && params.get('arrivals') !== '1') ||
         op === 'match-check-in' && (arrivalRevision !== null || arrivalVersion !== null) &&
           (!fixtureId(arrivalRevision) || !fixtureId(arrivalVersion))) return denied(400)
@@ -134,11 +137,27 @@ export async function GET(request: Request) {
         (await loadPlayerAccess(accountClient(supabaseKey, account.token), owner)).canUseCaptainWorkflow
       return json({ ...list, owner, canCreate })
     }
-    if (op === 'team-results' || op === 'result-roster') {
+    if (op === 'team-results' || op === 'season-history' || op === 'result-roster' || op === 'score-checks') {
       if (selected.scheduleLeagueId) return denied(403)
       const access = await checkTeamChatAccess(service, owner, selected.roomId, false)
       if (!access.ok) return denied(access.status)
       const canEdit = selected.isCaptain && (await loadPlayerAccess(accountClient(supabaseKey, account.token), owner)).canUseCaptainWorkflow
+      if (op === 'season-history') {
+        if (!canEdit) return denied(403)
+        return json({ ok: true, owner, roomId: selected.roomId,
+          results: await loadCaptainHistoryPage(service, selected, owner, params.get('after')) })
+      }
+      if (op === 'score-checks') {
+        if (!canEdit) return denied(403)
+        const {roomId,teamName,leagueName,flight}=selected
+        const {data,error}=await service.rpc('native_captain_score_check',{
+          p_owner:owner,p_action:'dashboard',p_input:{source:{roomId,teamName,leagueName,flight}},
+        }).retry(false)
+        if (error) return denied(503)
+        if (data?.code==='forbidden') return denied(403)
+        if (data?.code!=='ok') return denied(503)
+        return json({ok:true,owner,roomId,checks:readCaptainChecks(data.items)})
+      }
       if (op === 'result-roster') {
         if (!canEdit) return denied(403)
         return json({ ok: true, owner, roomId: selected.roomId, players: await loadTeamResultRoster(service, selected, owner) })
@@ -269,8 +288,14 @@ export async function POST(request: Request) {
       if (isCaptainChange(change) && (!selected.isCaptain ||
         !(await loadPlayerAccess(accountClient(supabaseKey, account.token), owner)).canUseCaptainWorkflow)) return denied(403)
       const token = change.kind === 'rotate' ? createCalendarFeedToken() : null
-      const {data,error} = await service.rpc('team_season_hub', {
+      const draftAction=change.kind==='sync-lineup'||change.kind==='approve-lineup'
+      const collaboration=draftAction||change.kind==='desk'&&request.headers.get(seasonLineupsHeader)==='1'
+      const href=draftAction?'/team-room?'+new URLSearchParams({
+        team:selected.teamName,league:selected.leagueName,flight:selected.flight,seasonLineup:change.id
+      }):null
+      const {data,error} = await service.rpc(collaboration?'native_season_captain_lineups':'team_season_hub', {
         p_owner:owner,p_room:selected.roomId,p_team:selected.teamName,p_league:selected.leagueName,
+        ...(collaboration?{p_href:href}:{}),
         p_flight:selected.flight,p_change:token ? {...change,hash:hashCalendarFeedToken(token)} : change,
       }).retry(false)
       if (error) return denied(503)
@@ -281,6 +306,13 @@ export async function POST(request: Request) {
         desk.rows = desk.rows.filter(row=>upcomingTeamMatch(row.match))
         const active = new Set(desk.rows.map(row=>row.id))
         desk.replies = desk.replies.filter(reply=>active.has(reply.matchId))
+        if(desk.sharedLineups)desk.sharedLineups=desk.sharedLineups.filter(plan=>active.has(plan.id))
+        if(draftAction){
+          const shared=desk.sharedLineups?.find(plan=>plan.id===change.id)
+          if(!shared||!Number.isSafeInteger(data.alerted)||data.alerted<0)return denied(409)
+          if(change.kind==='approve-lineup'&&(shared.approvedBy!==owner||shared.version!==change.expected))return denied(409)
+          return json({...receipt,desk,alerted:data.alerted})
+        }
         return json({...receipt,desk})
       }
       if (change.kind==='answers') {
@@ -425,7 +457,7 @@ export async function POST(request: Request) {
     if (body.action === 'save_match_lineup') {
       if (selected.scheduleLeagueId || selected.roomId !== body.roomId || !selected.isCaptain) return denied(403)
       const change = readTeamLineupChange(body)
-      if (!change || Object.keys(body).length !== 9 + Number(change.tactics !== undefined) + Number(change.publish !== undefined) + Number(!!change.notifyChanges)) return denied(400)
+      if (!change || Object.keys(body).length !== 9 + Number(change.tactics !== undefined) + Number(change.publish !== undefined) + Number(!!change.notifyChanges) + Number(!!change.reviewedReplies)) return denied(400)
       const access = await loadPlayerAccess(accountClient(supabaseKey, account.token), owner)
       if (!access.canUseCaptainWorkflow) return denied(403)
       let tactics = change.tactics ? await loadSharedTacticsBoard(service, owner, change.tactics) : null
@@ -436,13 +468,16 @@ export async function POST(request: Request) {
             !existing || !sameTacticalBoardReference(existing.reference, change.tactics)) return denied(409)
         tactics = existing
       }
-      const { data, error } = await service.rpc(change.notifyChanges ? 'publish_team_lineup_with_alerts' : 'save_native_team_match_plan', {
+      const publishRpc=change.reviewedReplies?'publish_reviewed_team_lineup':change.notifyChanges?'publish_team_lineup_with_alerts':'save_native_team_match_plan'
+      const { data, error } = await service.rpc(publishRpc, {
+        ...(change.reviewedReplies?{p_replies:change.reviewedReplies,p_href:null}:{}),
         ...(change.notifyChanges ? { p_href: '/team-room?' + matchReminderQuery(selected, change.revision) } : {}),
         p_owner: owner, p_room: selected.roomId, p_team: selected.teamName, p_league: selected.leagueName, p_flight: selected.flight,
         p_revision: change.revision, p_expected: change.expected, p_version: change.version, p_courts: change.courts,
         p_keep_tactics: change.tactics === undefined, p_tactics: tactics,
         p_publish: change.publish ?? null,
       }).retry(false)
+      if (!error && change.reviewedReplies && data?.status===412) return denied(412)
       if (error || ![200, 400, 403, 409].includes(data?.status)) return denied(503)
       if (data.status !== 200) return denied(data.status)
       const lineup = readSavedTeamLineup(data.lineup)
@@ -463,6 +498,34 @@ export async function POST(request: Request) {
       if (status !== 200) return denied(status)
       return json({ ok: true, owner, roomId: selected.roomId, revision: change.revision,
         lineupReply: { id: change.id, version: change.version, choice: change.choice } })
+    }
+    if (body.action === 'request_score_check') {
+      if (selected.scheduleLeagueId || selected.roomId !== body.roomId || !selected.isCaptain) return denied(403)
+      const check = readScoreRequest(body)
+      if (!check || check.target === owner) return denied(400)
+      const access = await checkTeamChatAccess(service, owner, selected.roomId, false)
+      if (!access.ok) return denied(access.status)
+      if (!(await loadPlayerAccess(accountClient(supabaseKey, account.token), owner)).canUseCaptainWorkflow) return denied(403)
+      const {entries} = await loadTeamResults(service, selected, owner, true)
+      const entry = entries.find(row => row.fixtureId === check.fixture)
+      if (!entry?.score || entry.score.revision !== check.revision) return denied(409)
+      // A typed opponent is not an account identifier. Fail closed on ambiguous or inactive links.
+      const teams = await loadReviewedTeamLinks(service, check.target, approvals)
+      const candidates = teams.filter(team => team.isCaptain && team.roomId !== selected.roomId &&
+        team.teamName.trim().toLowerCase() === entry.match.opponent.trim().toLowerCase())
+      if (candidates.length !== 1 || !await findReviewedTeamConversation(service, candidates[0])) return denied(403)
+      const scope = ({roomId,teamName,leagueName,flight}:ReviewedTeamRoom) => ({roomId,teamName,leagueName,flight})
+      const {data,error} = await service.rpc('native_captain_score_check', {
+        p_owner:owner,p_action:'request',p_input:{
+          source:scope(selected),opponent:scope(candidates[0]),fixture:check.fixture,revision:check.revision,
+          target:check.target,text:scoreRequestText(selected.teamName,entry,check.full),
+        },
+      }).retry(false)
+      if (error) return denied(503)
+      if (data?.code === 'forbidden') return denied(403)
+      if (data?.code === 'existing' || data?.code === 'stale') return denied(409)
+      if (data?.code !== 'ok' || !fixtureId(data.roomId) || !isScoreCheckState(data.state) || typeof data.existing !== 'boolean') return denied(503)
+      return json({ok:true,owner,roomId:selected.roomId,chatId:data.roomId,state:data.state,existing:data.existing,revision:check.revision})
     }
     if (body.action === 'save_team_result') {
       if (selected.scheduleLeagueId || selected.roomId !== body.roomId || !selected.isCaptain) return denied(403)

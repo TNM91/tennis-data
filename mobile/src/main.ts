@@ -613,6 +613,7 @@ function launchUpdates(trigger:HTMLElement){
    button.focus({preventScroll:true})
    const room={...action.scope,id:action.roomId,manualFixture:true,canScheduleMatch:false,scheduleLinked:false}
    const view=openTeamNextMatch(client,owner,room,active,()=>button.focus({preventScroll:true}),()=>false,
+    action.seasonLineup?{seasonStart:'lineups',seasonLineupId:action.revision}:
     {focusSection:action.lineupVersion?'publication':'availability',seasonReminder:action.season,shortageId:action.shortage?action.revision:undefined,remindedRevision:action.shortage?undefined:action.revision,
      remindedLineupVersion:action.lineupVersion})
    return {...view,back:view.close}

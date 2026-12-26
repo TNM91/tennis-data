@@ -30,6 +30,32 @@ beforeEach(()=>{
 })
 afterEach(()=>{vi.unstubAllEnvs()})
 
+it('only offers a score reply on server-backed private requests and rejects forged decisions',async()=>{
+ const id='10000000-0000-4000-8000-000000000003'
+ const post={id,author:owner,name:'Jamie',body:'Score check requested\nTeam A vs B',createdAt:expiresAt}
+ const room={id:inviteId,title:'Jamie',manage:false,group:false,more:false,messages:[post],members:[]}
+ const read=async()=> (await (await GET(new Request(path+'?room='+inviteId))).json()).room.messages[0]
+ respond({code:'ok',room})
+ respond({code:'ok',states:{}})
+ expect(await read()).not.toHaveProperty('scoreCheck')
+ respond({code:'ok',room})
+ respond({code:'ok',states:{[id]:'pending'}})
+ expect(await read()).toHaveProperty('scoreCheck','pending')
+ const reply={action:'score_check_reply',room:inviteId,id,decision:'confirmed'}
+ for(const invalid of [{...reply,text:'override'},{...reply,owner},{...reply,decision:'pending'},
+  {...reply,decision:'questioned',text:' '},{...reply,decision:'questioned',text:'x'.repeat(201)}]){
+   expect((await write(invalid)).status).toBe(400)
+ }
+ respond({code:'stale'})
+ expect((await write(reply)).status).toBe(409)
+ respond({code:'forbidden'})
+ expect((await write(reply)).status).toBe(403)
+ respond({code:'ok'})
+ expect((await write({...reply,decision:'questioned',text:' Check court 3. '})).status).toBe(200)
+ expect(rpc).toHaveBeenLastCalledWith('native_captain_score_check',{p_owner:owner,p_action:'reply',
+  p_input:{room:inviteId,id,decision:'questioned',text:'Check court 3.'}})
+})
+
 it('joins only the signed-in player on distinct, reviewed dates in a single call',async()=>{
  const dates=Array.from({length:6},()=>({id:crypto.randomUUID(),revision:crypto.randomUUID()}))
  const join={action:'practice_join_dates',room:inviteId,dates}

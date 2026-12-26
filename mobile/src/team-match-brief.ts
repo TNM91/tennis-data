@@ -5,7 +5,7 @@ import {lineupReplyLabels} from '../../lib/team-match-lineup-contract'
 import {html} from './html'
 import {lineupConfirmationSummary} from './team-lineup-publication'
 import {captainMatchStatus} from './captain-match-status'
-import type {TeamMatchSection} from './team-match-readiness'
+import {captainPrepSummary,type TeamMatchSection} from './team-match-readiness'
 import {teamMatchRepliesRequest} from './team-match-replies-data'
 import {teamNextMatchRequest,type TeamMatchRoom,type TeamNextMatchSchedule} from './team-room-data'
 import websiteUi from '../generated/website-ui.json'
@@ -43,11 +43,12 @@ export function teamMatchBriefLineupHtml(replies:TeamMatchReplies|null,owner:str
   const readiness=schedule?.nextMatch&&schedule.revision?captainMatchStatus(schedule,replies):null
   const state=readiness?`<p class="chat-match-brief-readiness" data-match-brief-readiness="${readiness.state}"><strong>${html(readiness.label)}</strong><span>${html(readiness.detail)}</span></p>`:''
   const privateEdits=replies.savedLineup&&replies.savedLineup.version!==shared?.version&&readiness?.state!=='unpublished'?'<p>Private edits are not published yet.</p>':''
-  if(!shared)return state||`<p>${replies.savedLineup?'Your private lineup is saved. Publish it when ready for your teammates.':'No court assignments published yet.'}</p>`
+  const prep=readiness&&readiness.state!=='unchecked'?captainPrepSummary(replies):''
+  if(!shared)return state?prep+state:`<p>${replies.savedLineup?'Your private lineup is saved. Publish it when ready for your teammates.':'No court assignments published yet.'}</p>`
   if(readiness?.state==='unchecked')return state+privateEdits
   const summary=lineupConfirmationSummary(replies)
-  return `${state}${summary.checked?`<p>${summary.confirmed} of ${summary.rows.length} assignments confirmed.</p>
-   <dl class="chat-match-brief-counts"><div><dt>To confirm</dt><dd>${summary.awaiting}</dd></div><div><dt>Needs review</dt><dd>${summary.review}</dd></div></dl>`:
+  const counts=summary.awaiting||summary.review?`<dl class="chat-match-brief-counts"><div><dt>To confirm</dt><dd>${summary.awaiting}</dd></div><div><dt>Needs review</dt><dd>${summary.review}</dd></div></dl>`:''
+  return `${prep}${state}${summary.checked?`<p>${summary.confirmed} of ${summary.rows.length} assignments confirmed.</p>${counts}`:
    '<p>Assignment confirmations could not be checked.</p>'}
    ${summary.unknown?`<p>${summary.unknown} ${summary.unknown===1?'assignment needs':'assignments need'} rechecking.</p>`:''}
    ${privateEdits}`

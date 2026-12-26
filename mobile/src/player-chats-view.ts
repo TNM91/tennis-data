@@ -9,6 +9,8 @@ import {
 import { playerChatApiUrl,PlayerChatError,playerChatTransport } from '../../lib/player-chats-transport'
 import { teamChatCursor,teamChatMessageId } from '../../lib/team-chat-cursor'
 import { html } from './html'
+import { scoreCheckStates } from '../../lib/captain-score-check'
+import { openScoreReview } from './captain-score-review'
 import { watchTeamChat } from './team-chat-live'
 import { groupPracticeStart,validPracticeLead,weeklyPracticeHeader,weeklyStarts } from '../../lib/group-practice-contract'
 import {bindPracticeJoin,practiceOverview,previewWeeks,selectPracticeDate,weeklyAttendance} from './group-practice-weeks'
@@ -77,6 +79,7 @@ export function openPlayerChats(
   client: SupabaseClient,owner: string,current: () => boolean,onClose: () => void,
   initial: { token?: string; room?: string; hit?: string; exhibition?:string; practice?:string; rematch?: string; browser?: boolean; className?: string; compose?: boolean;
     captainDraft?: { target: string; text: string }
+    scoreCheck?: { messageId:string; before:string; review:boolean }
     preferences?: ReturnType<typeof chatInboxOrder>; closeToSource?: boolean; partnerId?:string;connection?:ConnectionIntent } = {},
 ) {
   const dialog = document.createElement('dialog')
@@ -84,6 +87,8 @@ export function openPlayerChats(
   if (initial.className) dialog.classList.add(initial.className)
   dialog.setAttribute('aria-labelledby','player-chats-title')
   let disposed = false,busy = false,notice = '',draft = '',groupName = ''
+  let targetCheck=initial.scoreCheck
+  let olderCheck:PlayerChatRoom['messages'][number]|undefined
   let previewing = false,previewRevision = 0
   let captainDraft = initial.captainDraft
   let page: 'inbox'|'room'|'invite'|'people'|ComposerPage = initial.token ? 'invite' : initial.room || initial.rematch || initial.connection || captainDraft ? 'room' : initial.compose ? 'new' : 'inbox'
@@ -123,6 +128,7 @@ export function openPlayerChats(
   // Only remember handoffs in this chat session. A file or Google handoff doesn't confirm a save.
   const practiceCopies=new Map<string,PracticeCalendarCopy>()
   let directions: ReturnType<typeof openCourtDirections> | undefined
+  let scoreReview: ReturnType<typeof openScoreReview> | undefined
   let contactTimer: ReturnType<typeof setTimeout> | undefined
   let contactWatchUntil = 0,contactRequest = 0,lastContactCheck = -Infinity,contactForeground = true
   let resumeHandle: Awaited<ReturnType<typeof App.addListener>> | undefined
@@ -160,6 +166,7 @@ export function openPlayerChats(
     personalInvite?.dispose()
     management?.dispose();visibilityMenu?.dispose()
     directions?.dispose()
+    scoreReview?.dispose()
     stopLive()
     room = null; inbox = null; pending = null; shared = null; invitation = null; accepted=null; token = ''; draft = ''
     dialog.remove()
@@ -170,6 +177,7 @@ export function openPlayerChats(
     onClose()
   }
   function back() {
+    if(scoreReview?.isOpen()){scoreReview.close();return true}
     if(personalInvite?.isOpen()){personalInvite.close();return true}
     const cancelName=dialog.querySelector<HTMLButtonElement>('.personal-links[open] [data-name-cancel]')
     if(cancelName){cancelName.click();return true}
@@ -254,7 +262,7 @@ export function openPlayerChats(
     live = watchTeamChat(client,owner,id,()=>active() && page === 'room' && room?.id === id,async ()=>{
       const history = dialog.querySelector<HTMLElement>('.player-chat-messages')
       const readingHistory = history && history.scrollHeight - history.clientHeight - history.scrollTop > 24
-      if (busy || iconEditor || directions?.isOpen() || draft || practiceDraft || exhibitionDraft || hitDraft || readingHistory || dialog.querySelector('details[open] > [data-player-report],.practice-overview[open][data-picking],.practice-reminder[open], [data-group-calendar][aria-expanded=true]') || dialog.contains(document.activeElement) && document.activeElement?.matches('input,textarea,select,summary,#chat-hit-title')) {
+      if (busy || iconEditor || directions?.isOpen() || scoreReview?.isOpen() || draft || practiceDraft || exhibitionDraft || hitDraft || readingHistory || dialog.querySelector('details[open] > [data-player-report],.practice-overview[open][data-picking],.practice-reminder[open], [data-group-calendar][aria-expanded=true]') || dialog.contains(document.activeElement) && document.activeElement?.matches('input,textarea,select,summary,#chat-hit-title')) {
         const refresh = dialog.querySelector('[data-player-refresh]')
         if (refresh) {
           if(initial.browser)refresh.textContent='Check for updates'
@@ -284,6 +292,7 @@ export function openPlayerChats(
         (editing?.kind==='score'&&!next.exhibitions?.some(g=>g.id===editing.id))) exhibitionDraft=undefined
     if(ballot?.id!==next.practicePoll?.id)ballot=undefined
     if(practiceDraft?.polling&&next.practicePoll!==null)practiceDraft=null
+    olderCheck=undefined
     room = next; page = 'room'
     watchRoom(id)
     const newest = next.messages.findLast(post=>post.author!==owner)
@@ -514,7 +523,9 @@ export function openPlayerChats(
       catch (error) {
         if (error instanceof PlayerChatError && error.status >= 400 && error.status < 500) {
           pending=null
-          if (error.status===403 && page==='room' && !hitChange) room=null
+          if(input.action==='score_check_reply' && room && (error.status===403||error.status===409)){
+            await loadRoom(room.id).catch(()=>{room=null})
+          }else if (error.status===403 && page==='room' && !hitChange) room=null
           if (error.status===409&&input.action.startsWith('exhibition_')&&room) {
             await loadRoom(room.id).catch(()=>undefined)
           }
@@ -641,6 +652,7 @@ export function openPlayerChats(
         return
       }
       if (input.action === 'send') draft=''
+      if (input.action === 'score_check_reply') notice=input.decision==='confirmed'?'Score confirmed.':'Correction sent. The captain can review the score.'
       if (hitChange) {
         hitDraft=null
         notice=input.action==='hit_propose'?'Proposal sent.':
@@ -868,9 +880,16 @@ export function openPlayerChats(
     const names = value.members.map(member=>`<li><strong>${html(member.name)}</strong><div class="player-chat-actions">
       ${simpleButton('Block<span class="sr-only"> '+html(member.name)+'</span>','data-player-block',member.id)}
       ${value.manage&&!managed?simpleButton('Remove<span class="sr-only"> '+html(member.name)+'</span>','data-player-remove',member.id):''}</div></li>`).join('')
-    const messages = value.messages.map(post=>`<li class="player-chat-post" data-mine="${post.author===owner}">
+    const earlier=!value.group&&value.id===initial.room&&olderCheck&&!value.messages.some(item=>item.id===olderCheck?.id)?olderCheck:undefined
+    const messages = (earlier?[earlier,...value.messages]:value.messages).map(post=>`<li class="player-chat-post" data-mine="${post.author===owner}"${!value.group&&value.id===initial.room&&targetCheck?.messageId===post.id?' data-score-focus tabindex="-1"':''}>
+      ${post===earlier?'<strong>Earlier score check</strong>':''}
       <div><strong>${post.author===owner?'You':html(post.name)}</strong><time datetime="${html(post.createdAt)}">${html(new Date(post.createdAt).toLocaleString())}</time></div>
       <p>${html(post.body)}</p>
+      ${!value.group&&!initial.browser&&post.scoreCheck?`<section class="score-reply" data-state="${post.scoreCheck}">
+       <strong>${scoreCheckStates[post.scoreCheck]}</strong>
+       ${post.author!==owner&&post.scoreCheck==='pending'?`
+        <button type="button" data-review-score="${html(post.id)}">Review score</button>`:''}
+       </section>`:''}
       ${post.author!==owner?`<details><summary>Report message</summary><form data-player-report="${html(post.id)}">
       ${initial.browser?`<label>Reason<select name="reason"><option value="harassment">Harassment</option><option value="spam">Spam</option>
       <option value="inappropriate">Inappropriate content</option><option value="other">Other</option></select></label>`:
@@ -879,7 +898,7 @@ export function openPlayerChats(
       <p>TenAceIQ receives this message privately for review.</p>
       <label class="player-report-block"><input type="checkbox" name="block">Also block this player</label>
       <p>Blocking stops direct chat and hides their posts. You may still share groups or events.</p>`}
-      <button type="submit" class="secondary">Report</button></form></details>`:''}</li>`).join('')
+      <button type="submit" class="secondary">Report</button></form></details>`:''}</li>${post===earlier?'<li class="score-history-break">Recent messages</li>':''}`).join('')
     const choices = (inbox?.contacts??[]).filter(contact=>!value.members.some(member=>member.id===contact.id))
     const matches=managed&&value.exhibitions&&!practiceDraft?exhibitionMarkup(value.exhibitions,owner,value.manage,exhibitionDraft):''
     const canPoll=managed&&value.practicePoll===null
@@ -1013,6 +1032,17 @@ export function openPlayerChats(
       if (openMatches.has(d.dataset.exhibitionOpen)) d.open=true
     })
     const history = dialog.querySelector<HTMLElement>('.player-chat-messages')
+    history?.querySelectorAll<HTMLButtonElement>('[data-review-score]').forEach(button=>{button.onclick=()=>{
+      if(!active()||busy||pending||!room||room.group||scoreReview?.isOpen())return
+      const source=room.id
+      const post=room.messages.find(item=>item.id===button.dataset.reviewScore)??
+        (room.id===initial.room&&olderCheck?.id===button.dataset.reviewScore?olderCheck:undefined)
+      if(!post||post.author===owner||post.scoreCheck!=='pending')return
+      scoreReview=openScoreReview(post,button,(decision,text)=>{
+        if(!active()||room?.id!==source||busy||pending)return
+        void act({action:'score_check_reply',room:source,id:post.id,decision,...(text?{text}:{})})
+      })
+    }})
     if (history) history.scrollTop = history.scrollHeight - historyAnchor
     if(roomSheet){
       const panel=dialog.querySelector<HTMLElement>('.player-chat-content')!
@@ -1507,7 +1537,8 @@ export function openPlayerChats(
         const older=await transport.room(previous.id,teamChatCursor(first.createdAt,first.id))
         const seen=new Set(previous.messages.map(post=>post.id))
         room={...previous,more:older.more,messages:[...older.messages.filter(post=>!seen.has(post.id)),...previous.messages]}
-      },false).finally(()=>{historyAnchor=0;dialog.querySelector<HTMLElement>('.player-chat-messages')?.focus({preventScroll:true})})
+        checkTargetAvailable()
+      },false).finally(()=>{historyAnchor=0;dialog.querySelector<HTMLElement>('.player-chat-messages')?.focus({preventScroll:true});focusScoreCheck()})
     })
     form('[data-player-join]',fields=>{void preview(playerChatInviteToken(fields.get('invite')))})
     const composer = dialog.querySelector<HTMLFormElement>('[data-player-create],[data-player-add-many]')
@@ -1666,6 +1697,37 @@ export function openPlayerChats(
     }
   }
 
+  function checkTargetAvailable(){
+    const target=targetCheck
+    if(!target||!room||room.group||room.id!==initial.room||olderCheck?.id===target.messageId||room.messages.some(post=>post.id===target.messageId))return
+    if(room.more)notice='Choose Load earlier messages to find this score check.'
+    else {targetCheck=undefined;notice='This score check is no longer available.'}
+  }
+  async function findOlderCheck(){
+    const target=targetCheck,latest=room
+    if(!target||!latest?.more||latest.group||latest.id!==initial.room||latest.messages.some(post=>post.id===target.messageId))return
+    // One bounded lookup via the normal private history endpoint. Keep the newest
+    // page intact so that paging and read receipts still follow the real timeline.
+    try{
+      const history=await transport.room(latest.id,target.before)
+      if(active()&&room===latest&&!history.group&&history.id===latest.id)
+        olderCheck=history.messages.find(post=>post.id===target.messageId)
+    }catch(error){
+      if(error instanceof PlayerChatError&&error.status===403){room=null;stopLive();throw error}
+      // Keep manual history navigation available after a network failure.
+    }
+  }
+  function focusScoreCheck(){
+    if(!targetCheck||!active()||busy||!room||room.group||room.id!==initial.room)return
+    const target=dialog.querySelector<HTMLElement>('[data-score-focus]')
+    if(!target)return
+    const review=targetCheck.review
+    targetCheck=undefined
+    target.focus({preventScroll:true})
+    target.scrollIntoView({block:'center'})
+    // Only a currently pending request from the other captain gets this button.
+    if(review)target.querySelector<HTMLButtonElement>('[data-review-score]')?.click()
+  }
   if (!initial.browser) {
     document.addEventListener('visibilitychange',resumeContactCheck,{signal:listeners.signal})
     window.addEventListener('focus',resumeContactCheck,{signal:listeners.signal})
@@ -1687,6 +1749,8 @@ export function openPlayerChats(
     if (initial.hit) await loadHit(initial.room!,initial.hit)
     else {
       await loadRoom(initial.room!,undefined,initial.practice)
+      if(targetCheck)await findOlderCheck()
+      checkTargetAvailable()
       if (initial.practice) {
         focusPractice=room?.practice?.id===initial.practice
         if (!focusPractice) notice='This practice is no longer upcoming. Check the group for the latest plan.'
@@ -1696,7 +1760,7 @@ export function openPlayerChats(
         if (!focusExhibition) notice='That exhibition is no longer upcoming. Check this chat for the latest plan.'
       }
     }
-  })
+  }).then(focusScoreCheck)
   else if (initial.compose) void refreshContacts(initial.partnerId)
   else void openInbox()
   return {isOpen:active,close:back,back,dispose,keepWhileHidden:true}

@@ -5,16 +5,25 @@ import type {MatchLineupCourt} from '../../lib/team-match-lineup-contract'
 import type {TeamMatchReplies} from '../../lib/team-match-replies-contract'
 import type {TeamNextMatchSchedule} from './team-room-data'
 
-// Session-only. Only the date ID and expected revision go to the activation endpoint.
+// Only carry an approval snapshot into the current Match Day review.
 export type SeasonHandoff={
  row:SeasonRow
  expected:string|null
  courts:MatchLineupCourt[]
+ captainDraft?:{version:string;approvedBy?:string;matches:boolean}
+}
+
+export function sameSeasonCourts(a:MatchLineupCourt[],b:MatchLineupCourt[]){
+ return a.length===b.length&&a.every((c,i)=>c.format===b[i].format&&c.players.length===b[i].players.length&&
+  c.players.every((id,j)=>id===b[i].players[j]))
 }
 
 export function canActivatePlan(plan:SeasonHandoff,desk:SeasonDesk,schedule:TeamNextMatchSchedule){
  const first=desk.rows[0]
  if(schedule.nextMatch||schedule.revision!==plan.expected||first?.id!==plan.row.id||!sameFixture(first.match,plan.row.match))return false
+ const shared=desk.sharedLineups?.find(s=>s.id===first.id)
+ if(shared?.version!==plan.captainDraft?.version||shared?.approvedBy!==plan.captainDraft?.approvedBy||
+  shared&&sameSeasonCourts(shared.courts,plan.courts)!==plan.captainDraft?.matches)return false
  const inside=new Set(desk.replies.filter(r=>r.matchId===first.id&&r.choice==='in').map(r=>r.memberId))
  const selected=plan.courts.flatMap(c=>c.players).filter(Boolean)
  return selected.length>0&&new Set(selected).size===selected.length&&selected.every(id=>inside.has(id))

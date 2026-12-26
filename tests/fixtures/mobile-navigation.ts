@@ -112,7 +112,9 @@ const playerChatFixture={
  title:inboxSearchFixture?'Friday Rally':'',
  group:inboxSearchFixture,
  logo:'',
- outgoing:[] as {id:string;name:string;author:string;body:string;createdAt:string}[],
+ outgoing:[] as {id:string;name:string;author:string;body:string;createdAt:string;scoreCheck?:string}[],
+ checks:[] as {decision:string;text?:string}[],
+ historyCheck:'',historyCursor:'',
  receive(id='45526ebf-561c-477e-a6f7-9546ebf52cf4'){
   this.outgoing.push({id,name:'Jamie',author:this.player,
    body:'I can make Friday.',createdAt:'2026-11-13T20:15:00Z'})
@@ -260,6 +262,9 @@ const privateRsvpPath=practiceRsvpPath('44444444-4444-4444-8444-444444444444')
 let privateLogoUrl=''
 const linkedSchedule=new URL(location.href).searchParams.get('team-schedule')
 const seasonPreview=new URL(location.href).searchParams.has('season-preview')
+const seasonSharing=new URL(location.href).searchParams.has('season-sharing')
+const seasonCollaboration={plans:[] as import('../../lib/team-season-lineups').SharedSeasonLineup[],writes:0,approvals:0}
+if(seasonSharing)Reflect.set(window,'seasonCollaboration',seasonCollaboration)
 let lineupWatch={needed:0,hours:0,stamp:null as string|null}
 let seasonTestRows:{id:string;match:Record<string,string>;choice:string|null;counts:number[]}[]=[]
 if(new URL(location.href).searchParams.has('season-reminder'))seasonTestRows=['Topspin Club','Net Rush'].map((opponent,i)=>({
@@ -287,6 +292,7 @@ const manualArrivals=(owner:string)=>({own:courtCheckInFixture.arrivals[owner]??
 const manualLineupRoster=()=>[{id:'10000000-0000-4000-8000-000000000001',name:'Alex',choice:manualScheduleFixture.reply?.choice??null},
  {id:'10000000-0000-4000-8000-000000000002',name:'Casey',choice:manualScheduleFixture.caseyChoice},...manualScheduleFixture.extraPlayers]
 const teamResultFixture={
+ checks:[] as {messageId:string}[],checkReads:0,failChecks:false,
  fixtureId:'dddddddd-dddd-4ddd-8ddd-dddddddddddd',
  match:{opponent:'Topspin Club',date:'2026-11-01',time:'18:00',facility:'Court 2',timeZone:'America/Chicago'},
  score:null as TeamResultScore|null,
@@ -759,6 +765,15 @@ window.fetch=async(input,init)=>{
     if(selectedPractice===state.practice)state.practice=state.weekly?.later.shift()??null
     else if(state.weekly)state.weekly.later=state.weekly.later.filter(event=>event!==selectedPractice)
    }
+   if(body.action==='score_check_reply'){
+    const post=state.outgoing.find(item=>item.id===body.id)
+    const decision=Reflect.get(body,'decision')
+    if(!post||post.scoreCheck!=='pending'||post.author===owner||state.group)return Response.json({...base,ok:false},{status:409})
+    post.scoreCheck=decision
+    teamResultFixture.checks=teamResultFixture.checks.filter(row=>row.messageId!==post.id)
+    state.checks.push({decision,...(body.text?{text:body.text}:{})})
+    return Response.json(base)
+   }
    if(body.action==='send'&&body.id&&body.text){
     state.outgoing.push({id:body.id,name:'Avery',author:owner,body:body.text,createdAt:'2026-11-13T19:00:00Z'})
     return Response.json({...base,messageId:body.id})
@@ -783,9 +798,11 @@ window.fetch=async(input,init)=>{
    return Response.json({...base,ok:false,message:'Connection interrupted.'},{status:503})
   }
   const partner=state.connectionCards&&!state.wrongPartner?contacts.find(p=>p.id===state.directVisits.at(-1)):undefined
+  const earlier=state.historyCursor&&url.searchParams.get('before')===state.historyCursor
   if(url.searchParams.get('room')===state.room)return Response.json({...base,room:{
-   id:state.room,title:state.title,group:state.group,manage:state.group&&!state.practiceGuest&&(!state.inviteGroup||!new URL(location.href).searchParams.has('link')),more:false,
-   members:state.group?contacts.filter(player=>state.groupMembers.includes(player.id)):[partner??contact],messages:state.outgoing,logo:state.logo,
+   id:state.room,title:state.title,group:state.group,manage:state.group&&!state.practiceGuest&&(!state.inviteGroup||!new URL(location.href).searchParams.has('link')),more:!!state.historyCheck&&!earlier,
+   members:state.group?contacts.filter(player=>state.groupMembers.includes(player.id)):[partner??contact],
+   messages:state.outgoing.filter(post=>earlier?post.id===state.historyCheck:post.id!==state.historyCheck),logo:state.logo,
    ...(state.group&&state.practices?{practice:state.practice,practicePoll:state.practicePoll}:{}),
    ...(state.group&&state.practices&&new Headers(init?.headers).get(weeklyPracticeHeader)==='1'?{weekly:state.weekly}:{}),
    ...(state.group&&state.practices&&new Headers(init?.headers).get(exhibitionHeader)==='1'?{exhibitions:state.exhibitions}:{}),
@@ -1272,6 +1289,11 @@ window.fetch=async(input,init)=>{
     const fixture=manualScheduleFixture
     if(!fixture.captain||owner!==navigationOwner||action.roomId!==chatRoomId)return Response.json({ok:false},{status:403})
     if(!fixture.nextMatch||action.revision!==fixture.revision)return Response.json({ok:false},{status:409})
+    if(action.reviewedReplies&&Reflect.get(window,'latePublishReply')){
+     Reflect.deleteProperty(window,'latePublishReply')
+     fixture.extraPlayers[0].choice='maybe'
+     return Response.json({ok:false},{status:412})
+    }
     fixture.lineupWrites.push(action.version)
     Reflect.set(window,'notifyOnPublish',action.notifyChanges===true)
     if(fixture.holdNextLineupSave){fixture.holdNextLineupSave=false;await new Promise<void>(resolve=>{fixture.releaseNextLineupSave=resolve})}
@@ -1305,6 +1327,19 @@ window.fetch=async(input,init)=>{
     const result={...base,roomId:chatRoomId,revision:fixture.revision,lineupReply:{...fixture.lineupReplies[owner]}},after=fixture.afterConfirmation
     fixture.afterConfirmation=null;after?.()
     return Response.json(result)
+   }
+   if(action.action==='request_score_check'){
+    const state=playerChatFixture
+    if(!state.enabled||!manualScheduleFixture.captain||action.target!==state.player||action.roomId!==chatRoomId)return Response.json({ok:false},{status:403})
+    if(!teamResultFixture.score||teamResultFixture.score.revision!==action.revision||action.fixtureId!==teamResultFixture.fixtureId)
+      return Response.json({ok:false},{status:409})
+    state.title='Jamie'
+    const existing=state.outgoing.some(post=>post.scoreCheck==='pending')
+    if(!existing)state.outgoing.push({id:crypto.randomUUID(),author:owner,name:'Avery',
+     body:'Score check requested\nBaseline Aces vs Topspin Club\nSunday, November 1, 2026\nWon 2–1 on courts'+
+      (action.full?'\nCourt 1 · 6-3, 6-4\nCourt 2 · 3-6, 4-6\nCourt 3 · 6-1, 6-2':'')+'\n\nBaseline Aces scores are listed first. Please confirm or request a correction.',
+     createdAt:'2026-11-13T19:00:00Z',scoreCheck:'pending'})
+    return Response.json({ok:true,owner,releaseScope:'first-party',roomId:chatRoomId,chatId:state.room,state:'pending',existing,revision:action.revision})
    }
    if(action.action==='save_team_result'){
     const fixture=teamResultFixture
@@ -1351,13 +1386,36 @@ window.fetch=async(input,init)=>{
     const contacts=links.map(({id,player,role})=>({id,player,role,email:'private@example.org',phone:''}))
     return Response.json({...base,roomId:chatRoomId,roster:{contacts,joined:[]}})
    }
-   if((seasonPreview||links.length)&&action.action==='season_hub'&&action.change.kind==='desk'){
+   if((seasonPreview||links.length)&&action.action==='season_hub'&&(action.change.kind==='desk'||seasonSharing&&['sync-lineup','approve-lineup'].includes(action.change.kind))){
     if(!manualScheduleFixture.captain||owner!==navigationOwner)return Response.json({ok:false},{status:403})
     manualScheduleFixture.coverReads.desk++
     const contacts=links.map(({id,player,memberId})=>({id,player,memberId,invited:false,hasEmail:true}))
     const members=manualLineupRoster().map(({id,name})=>({id,name}))
     const replies=seasonTestRows.flatMap(row=>members.map(m=>({matchId:row.id,memberId:m.id,choice:'in'})))
-    return Response.json({...base,roomId:chatRoomId,desk:{contacts,members,replies,rows:seasonTestRows}})
+    const plans=seasonCollaboration.plans
+    const write=action.change.kind==='sync-lineup'||action.change.kind==='approve-lineup'
+    if(seasonSharing&&action.change.kind==='approve-lineup'){
+     const plan=plans.find(s=>s.id===action.change.id)
+     if(!plan?.mayApprove||plan.version!==action.change.expected)return Response.json({ok:false},{status:409})
+     plan.approvedBy=owner;plan.mayApprove=false;seasonCollaboration.approvals++
+    }else if(seasonSharing&&write){
+     const change=action.change,prior=plans.find(s=>s.id===change.id)
+     if((prior?.version??null)!==change.expected)return Response.json({ok:false},{status:409})
+     const edit={id:change.id,version:crypto.randomUUID(),author:owner,courts:change.courts,mayApprove:false,approvedBy:undefined}
+     if(prior)Object.assign(prior,edit)
+     else plans.push(edit)
+     seasonCollaboration.writes++
+    }
+    if(seasonSharing&&!plans.length&&seasonTestRows[1]){
+     const id=seasonTestRows[new URL(location.href).searchParams.has('season-approval')?0:1].id
+     plans.push({id,version:crypto.randomUUID(),author:members[1].id,mayApprove:true,courts:[{format:'singles',players:[members[1].id]}]})
+     firstPartyUpdatesFixture.matchReminders.push({
+      id:crypto.randomUUID(),recipient_profile_id:owner,notification_type:'schedule',title:'Captain lineup updated',body:'Review the draft for March 9.',
+      href:'/team-room?'+new URLSearchParams({team:action.teamName,league:action.leagueName,flight:action.flight,seasonLineup:id}),
+      conversation_id:chatRoomId,schedule_event_id:null,read_at:null,created_at:'2027-03-01T15:00:00Z'})
+    }
+    return Response.json({...base,roomId:chatRoomId,...(write?{alerted:1}:{}),desk:{contacts,members,replies,rows:seasonTestRows,
+     ...(seasonSharing?{sharedLineups:plans}:{})}})
    }
    if(seasonPreview&&action.action==='season_hub'&&action.change.kind==='answers'){
     for(const answer of action.change.answers){
@@ -1469,7 +1527,13 @@ window.fetch=async(input,init)=>{
    if(!team||!manualScheduleFixture.enabled||!manualScheduleFixture.captain||owner!==navigationOwner)return Response.json({ok:false},{status:403})
    return Response.json({...base,roomId:chatRoomId,players:manualLineupRoster().map(({id,name})=>({id,name}))})
   }
-  if(op==='team-results'){
+  if(op==='score-checks'){
+   if(!team||!manualScheduleFixture.enabled||!manualScheduleFixture.captain||owner!==navigationOwner)return Response.json({ok:false},{status:403})
+   teamResultFixture.checkReads++
+   if(teamResultFixture.failChecks)return Response.json({ok:false},{status:503})
+   return Response.json({...base,roomId:chatRoomId,checks:teamResultFixture.checks})
+  }
+  if(op==='team-results'||op==='season-history'){
    if(!team||!manualScheduleFixture.enabled)return Response.json({ok:false},{status:403})
    teamResultFixture.reads++
    if(teamResultFixture.holdNextRead){
@@ -1489,7 +1553,13 @@ window.fetch=async(input,init)=>{
     if(score)record[teamResultOutcome(score)]++
     return {fixtureId,match,score,plannedLineup}
    })
-   return Response.json({...base,roomId:chatRoomId,results:{canEdit,entries,more:false,record}})
+   if(op==='season-history'){
+    if(!canEdit)return Response.json({ok:false},{status:403})
+    const after=url.searchParams.get('after')??''
+    const scored=entries.filter(e=>e.score&&e.fixtureId>after).sort((a,b)=>a.fixtureId.localeCompare(b.fixtureId))
+    return Response.json({...base,roomId:chatRoomId,results:{canEdit,entries:scored.slice(0,20).map(e=>({...e,plannedLineup:null})),more:scored.length>20}})
+   }
+   return Response.json({...base,roomId:chatRoomId,results:{canEdit,entries:entries.slice(0,20),more:entries.length>20,record}})
   }
   if(op==='match-check-in'){
    const fixture=manualScheduleFixture,shared=manualPublishedLineup()

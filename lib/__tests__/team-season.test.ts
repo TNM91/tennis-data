@@ -1,6 +1,9 @@
 import {expect,it} from 'vitest'
 import {seasonPanel,seasonStats,weeklyRecap,lineupInsights} from '../../mobile/src/team-season'
 import type {TeamResults} from '../team-results-contract'
+import type {TeamMatchReplies} from '../team-match-replies-contract'
+import {maxTeamLineupCourts} from '../team-match-lineup-contract'
+import {pairPreview,suggestPair,tryPair} from '../../mobile/src/season-performance'
 const duo=[{id:'a',name:'Ace'},{id:'b',name:'Lee'}]
 const data:TeamResults={canEdit:true,more:false,entries:['2026-12-13','2026-12-15','2026-12-14'].map((date,i)=>({
  fixtureId:String(i),match:{date,opponent:'Club '+i,facility:'',time:'',timeZone:'America/Chicago'},
@@ -26,4 +29,56 @@ it('compares two full sets of three starts and keeps individual rankings captain
  expect(seasonStats(data).improved).toEqual([])
  expect(seasonPanel({...data,entries})).toContain('Ace · 0 of 3 → 3 of 3')
  expect(seasonPanel({...data,entries,canEdit:false})).not.toContain('Ace')
+})
+
+it('orders by match date, counts unlinked court scores and combines both partner orders',()=>{
+ const entries=Array.from({length:6},(_,i)=>({
+  ...data.entries[1],match:{...data.entries[1].match,date:'2026-12-1'+i},
+  score:{...data.entries[1].score!,courtScores:[i>=2?'6-1, 6-2':'1-6, 2-6',i===5?'W-DEFAULT':'6-4 6-0'],
+   courtPlayers:[i%2?[...duo].reverse():duo,[]]},
+ }))
+ const sample={...data,entries,more:true}
+ const stats=seasonStats(sample)
+ expect(stats.pairs).toEqual([{ids:['a','b'],wins:4,played:6}])
+ expect(stats.pairForm.get('a/b')).toEqual([true,true,true,true,false,false])
+ expect(stats.courtForm.get(2)).toEqual(Array(5).fill(true))
+ const panel=seasonPanel(sample)
+ expect(panel).toContain('Loaded results only')
+ expect(panel).toContain('11 courts played')
+ expect(panel).toContain('Won 3 of the last 3 · Previously 1 of 3')
+ expect(panel).toContain('1 default excluded')
+ expect(seasonPanel({...sample,canEdit:false})).not.toContain('Season performance')
+ expect(seasonStats({...data,entries:[{...entries[0],score:{...entries[0].score,courtPlayers:[[duo[0],duo[0]],[]]}}]}).pairs).toEqual([])
+})
+
+const roster:TeamMatchReplies={own:null,lineupRoster:[...duo,{id:'c',name:'Kay'}].map(p=>({...p,choice:'in'}))}
+const pairs=seasonStats(data).pairs
+it('suggests only unassigned partners marked In with a winning record and room to play',()=>{
+ expect(suggestPair(pairs,'r',{own:null})).toBeUndefined()
+ for(const choice of [null,'out','maybe'] as const)
+  expect(suggestPair(pairs,'r',{own:null,lineupRoster:[{...duo[0],choice},{...duo[1],choice:'in'}]})).toBeUndefined()
+ expect(suggestPair([{...pairs[0],wins:1}],'r',roster)).toBeUndefined()
+ const saved={version:'v',names:{},courts:[{format:'singles' as const,players:['a']}]}
+ expect(suggestPair(pairs,'r',{...roster,savedLineup:saved})).toBeUndefined()
+ expect(suggestPair(pairs,'r',{...roster,savedLineup:{...saved,courts:Array(maxTeamLineupCourts).fill({format:'singles',players:['']})}})).toBeUndefined()
+ const pick=suggestPair([{ids:['b','c'],wins:1,played:1},...pairs],'r',roster)!
+ expect(pick.ids).toEqual(['a','b'])
+ expect(pairPreview(pick,roster,'<Club>','2026-11-15')).toContain('&lt;Club&gt;')
+ expect(tryPair(pick,pairs,'r',roster)).toEqual([{format:'doubles',players:['a','b']}])
+})
+
+it('rechecks match, replies, results and co-captain version before filling an empty court',()=>{
+ const saved={version:'v',names:{c:'Kay'},courts:[{format:'doubles' as const,players:['c','']},{format:'doubles' as const,players:['','']}]}
+ const replies={...roster,savedLineup:saved}
+ const pick=suggestPair(pairs,'r',replies)!
+ expect(pick.court).toBe(1)
+ expect(tryPair(pick,pairs,'other',replies)).toBeUndefined()
+ expect(tryPair(pick,pairs,'r',{...replies,savedLineup:{...saved,version:'new'}})).toBeUndefined()
+ expect(tryPair(pick,pairs,'r',{...replies,lineupRoster:[]})).toBeUndefined()
+ expect(tryPair(pick,[],'r',replies)).toBeUndefined()
+ expect(tryPair(pick,[{...pairs[0],played:3}],'r',replies)).toBeUndefined()
+ const draft=tryPair(pick,pairs,'r',replies)!
+ expect(draft[0]).toEqual(saved.courts[0])
+ expect(draft[1].players).toEqual(['a','b'])
+ expect(saved.courts[1].players).toEqual(['',''])
 })

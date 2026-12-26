@@ -1,5 +1,6 @@
 import type {SeasonSetup} from '../../lib/captain-season-setup'
 import {isCaptainChange,readSeasonDesk,type HubChange} from '../../lib/team-season-hub'
+import {seasonLineupsHeader} from '../../lib/team-season-lineups'
 import {fixtureId} from '../../lib/team-fixtures-contract'
 import {mountSeasonCenter,type SeasonTools} from './season-center'
 import {readCaptainRoster,type RosterChange} from '../../lib/captain-roster-contract'
@@ -22,7 +23,8 @@ async function postSeason(client:SupabaseClient,owner:string,active:()=>boolean,
  const {teamName,leagueName,flight}=room
  const data={action,roomId:room.id,teamName,leagueName,flight,change}
  if(new TextEncoder().encode(JSON.stringify(data)).length>32768)throw Error('Use a smaller batch. Skip some rows and import the rest separately.')
- const r=await CapacitorHttp.post({url:firstPartyTeamRooms,headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},
+ const r=await CapacitorHttp.post({url:firstPartyTeamRooms,headers:{Authorization:'Bearer '+token,'Content-Type':'application/json',
+  ...(action==='season_hub'&&change&&'kind' in change&&change.kind==='desk'?{[seasonLineupsHeader]:'1'}:{})},
   data,responseType:'json',disableRedirects:true,connectTimeout:12000,readTimeout:15000})
  await own()
  if(action==='captain_roster'){
@@ -38,6 +40,14 @@ async function postSeason(client:SupabaseClient,owner:string,active:()=>boolean,
 }
 export async function hubRequest(client:SupabaseClient,owner:string,active:()=>boolean,room:TeamMatchRoom,change:HubChange){
  const data=await postSeason(client,owner,active,room,'season_hub',change)
+ if(change.kind==='sync-lineup'||change.kind==='approve-lineup'){
+  const desk=readSeasonDesk(data.desk)
+  const shared=desk.sharedLineups?.find(s=>s.id===change.id)
+  if(!shared||!Number.isSafeInteger(data.alerted)||data.alerted<0||JSON.stringify(shared.courts)!==JSON.stringify(change.courts)||
+    change.kind==='approve-lineup'&&(shared.approvedBy!==owner||shared.version!==change.expected))
+   throw Error('Refresh to verify the shared draft.')
+  return {desk,alerted:Number(data.alerted)}
+ }
  if(isCaptainChange(change))return {desk:readSeasonDesk(data.desk)}
  if(change.kind==='answers'){
   if(data.saved!==change.answers.length)throw Error('Check your replies.')
@@ -213,9 +223,10 @@ export function mountSharedSeason(host:HTMLElement,captain:boolean,revision:stri
    if(change.kind==='reply'&&filter&&!rows.some(r=>r.id===change.id&&r.counts&&coverage(r.counts,target).short))filter=false
    render()
    if(tools?.start){
-    const answers=tools.start==='answers'
+    const start=tools.start
     tools.start=undefined
-    if(answers&&rows.length)center?.answers()
+    if(start==='answers'&&rows.length)center?.answers()
+    else if(start==='lineups'&&captain)center?.lineups()
     else desk.querySelector('summary')?.focus({preventScroll:true})
     desk.scrollIntoView({block:'start'})
    }

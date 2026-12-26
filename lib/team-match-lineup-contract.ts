@@ -5,7 +5,7 @@ import {readTacticalBoardReference, type TacticalBoardReference} from './tactica
 export const maxTeamLineupCourts = 30
 export type MatchLineupCourt = { format: 'singles' | 'doubles'; players: string[] }
 export type SavedTeamLineup = { version: string; courts: MatchLineupCourt[]; names: Record<string, string>; tactics?: SharedTacticsBoard }
-export type TeamLineupChange = { revision: string; version: string; expected: string | null; courts: MatchLineupCourt[]; tactics?: TacticalBoardReference | null; publish?: boolean; notifyChanges?: true }
+export type TeamLineupChange = { revision: string; version: string; expected: string | null; courts: MatchLineupCourt[]; tactics?: TacticalBoardReference | null; publish?: boolean; notifyChanges?: true; reviewedReplies?: ('in'|'maybe'|null)[] }
 export const lineupReplyLabels = { confirmed: 'Confirmed', needs_change: 'Needs a change' } as const
 export type LineupReplyChoice = keyof typeof lineupReplyLabels
 export type TeamLineupReply = { id: string; version: string; choice: LineupReplyChoice }
@@ -48,8 +48,12 @@ export function readTeamLineupChange(row: Record<string, unknown>): TeamLineupCh
   if (row.notifyChanges !== undefined && (row.notifyChanges !== true || row.publish !== true)) return null
   if (!fixtureId(revision) || !fixtureId(version) || (expected !== null && !fixtureId(expected)) ||
       version === expected || !courts || row.publish !== undefined && typeof row.publish !== 'boolean') return null
+  const reviewed=row.reviewedReplies
+  if(reviewed!==undefined&&(row.publish!==true||!Array.isArray(reviewed)||
+    reviewed.length!==courts.flatMap(c=>c.players).length||reviewed.some(v=>v!==null&&v!=='in'&&v!=='maybe')))return null
   try {
     return { revision, version, expected, courts,
+      ...(reviewed?{reviewedReplies:[...reviewed]}:{}),
       ...(row.notifyChanges === true ? {notifyChanges:true as const} : {}),
       ...(row.tactics === undefined ? {} : {tactics: row.tactics === null ? null : readTacticalBoardReference(row.tactics)}),
       ...(row.publish === undefined ? {} : {publish: row.publish as boolean}) }

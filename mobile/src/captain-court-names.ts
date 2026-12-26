@@ -4,17 +4,19 @@ import { html } from './match-details'
 import websiteUi from '../generated/website-ui.json'
 
 export function openCourtNames(drafts: TeamScoreDraftSession, key: string, label: string, courtCount: number,
-  current: () => boolean, done: () => void) {
+  current: () => boolean, done: () => void, singleCourt?: number) {
+  const quick = singleCourt !== undefined
+  const title = quick ? 'Court ' + (singleCourt + 1) + ' names' : 'Courtside names'
   const dialog = document.createElement('dialog')
   dialog.className = 'team-invite-dialog captain-courtside'
-  dialog.setAttribute('aria-label', 'Courtside names')
+  dialog.setAttribute('aria-label', title)
   dialog.innerHTML = `
-    <div class="captain-head"><span aria-hidden="true">${websiteUi.icons.teams}</span><small>Captain’s notes</small><h2 tabindex="-1">Courtside names</h2></div>
+    <div class="captain-head"><span aria-hidden="true">${websiteUi.icons.teams}</span><small>Captain’s notes</small><h2 tabindex="-1">${title}</h2></div>
     <strong>${html(label)}</strong>
-    <p>First names are fine. Enter both partners for doubles. Edit names later on this device.</p>
+    <p>First names are fine. ${quick ? 'Edit them later.' : 'Enter both partners for doubles. Edit names later on this device.'}</p>
     <form><div data-names-list></div>
       <button type="button" class="secondary" data-more-names disabled>Add another court</button>
-      <p>These notes clear when you sign out. Link teammates in Team results with Confirm who played.</p>
+      <p>Private to this device. Names clear when you sign out.${quick ? '' : ' Link teammates in Team results with Confirm who played.'}</p>
       <p role="status">Loading names…</p>
       <button type="submit" disabled>Save names</button>
       <button type="button" class="secondary" data-back>Cancel</button>
@@ -34,14 +36,14 @@ export function openCourtNames(drafts: TeamScoreDraftSession, key: string, label
     done()
   }
   const add = (names?: CourtNames) => {
-    const number = list.childElementCount + 1
+    const number = (singleCourt ?? list.childElementCount) + 1
     if (number > maxTeamResultCourts) return
-    list.insertAdjacentHTML('beforeend', `<fieldset><legend>Court ${number}</legend>
-      <label>Our side<input type="text" name="team" maxlength="${courtNameLimit}" autocomplete="off" autocapitalize="words"
-        placeholder="Alex &amp; Sam" value="${html(names?.team ?? '')}"></label>
-      <label>Opponents<input type="text" name="opponent" maxlength="${courtNameLimit}" autocomplete="off" autocapitalize="words"
-        placeholder="Jordan &amp; Lee" value="${html(names?.opponent ?? '')}"></label></fieldset>`)
-    more.hidden = number === maxTeamResultCourts
+    const team = `<label>Our side<input type="text" name="team" maxlength="${courtNameLimit}" autocomplete="off" autocapitalize="words"
+      placeholder="Alex &amp; Sam" value="${html(names?.team ?? '')}"></label>`
+    const opponent = `<label>Opponents<input type="text" name="opponent" maxlength="${courtNameLimit}" autocomplete="off" autocapitalize="words"
+      placeholder="Jordan &amp; Lee" value="${html(names?.opponent ?? '')}"></label>`
+    list.insertAdjacentHTML('beforeend', quick ? opponent + team : `<fieldset><legend>Court ${number}</legend>${team}${opponent}</fieldset>`)
+    more.hidden = quick || number === maxTeamResultCourts
   }
   dialog.oncancel = event => { event.preventDefault(); close() }
   back.onclick = close
@@ -51,7 +53,12 @@ export function openCourtNames(drafts: TeamScoreDraftSession, key: string, label
   void drafts.load().then(() => {
     if (!active()) return
     const names = drafts.names(key)
-    for (let i = 0; i < Math.max(1, names.length, courtCount); i++) add(names[i])
+    if (quick) {
+      add(names[singleCourt])
+      list.querySelector('input')?.focus({preventScroll:true})
+    } else {
+      for (let i = 0; i < Math.max(1, names.length, courtCount); i++) add(names[i])
+    }
     status.textContent = ''
     save.disabled = more.disabled = false
   })
@@ -64,9 +71,11 @@ export function openCourtNames(drafts: TeamScoreDraftSession, key: string, label
     if (!active() || save.disabled || saving) return
     const values = new FormData(form)
     const opponents = values.getAll('opponent')
-    const names = values.getAll('team').map((team, i) => ({
-      team: String(team).trim(), opponent: String(opponents[i]).trim(),
-    }))
+    const names = quick ? drafts.names(key) : []
+    while (names.length < (singleCourt ?? 0)) names.push({team: '', opponent: ''})
+    values.getAll('team').forEach((team, i) => {
+      names[singleCourt ?? i] = {team: String(team).trim(), opponent: String(opponents[i]).trim()}
+    })
     saving = save.disabled = more.disabled = back.disabled = true
     for (const input of list.querySelectorAll('input')) input.readOnly = true
     drafts.setNames(key, names)

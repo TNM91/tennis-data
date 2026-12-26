@@ -3,6 +3,7 @@ import {
   playerChatAction,playerChatReadParams,readPlayerChatInbox,readPlayerChatInvitation,readPlayerChatRematch,readPlayerChatRoom,type PlayerChatAction,
 } from '@/lib/player-chats-contract'
 import { teamChatMessageId } from '@/lib/team-chat-cursor'
+import {isScoreCheckState,scoreCheckPrefix} from '@/lib/captain-score-check'
 import { updateTimestamp } from '@/lib/native-updates-contract'
 import { loadTeamLogoUrls } from '@/lib/team-branding-storage'
 import { chatIconModeHeader, chatIconModePresets } from '@/lib/chat-icon-presets'
@@ -106,6 +107,16 @@ export async function GET(request: Request) {
         const hit = await db.rpc('native_chat_hit_for_room',{p_owner:owner,p_room:room}).retry(false)
         if (!hit.error) selected.hit=hit.data ? readChatHit(hit.data) : null
       }
+      // Message text only narrows the lookup. Only a server-side check can enable a reply.
+      for(const post of selected.messages)delete post.scoreCheck
+      const ids=selected.messages.filter(post=>post.body.startsWith(scoreCheckPrefix)).map(post=>post.id)
+      if(ids.length){
+        const checks=await db.rpc('native_captain_score_check',{p_owner:owner,p_action:'messages',p_input:{room,ids}}).retry(false)
+        if(!checks.error&&checks.data?.code==='ok')for(const post of selected.messages){
+          const state=checks.data.states?.[post.id]
+          if(isScoreCheckState(state))post.scoreCheck=state
+        }
+      }
       return json({ok:true,owner,room:selected})
     }
     const inbox = readPlayerChatInbox(data)
@@ -125,6 +136,17 @@ export async function POST(request: Request) {
   } catch { return failure('Check the chat details.',400) }
   try {
     const owner = account.user.id
+    if(input.action==='score_check_reply'){
+      const {data,error}=await service().rpc('native_captain_score_check',{
+        p_owner:owner,p_action:'reply',p_input:{room:input.room,id:input.id,decision:input.decision,text:input.text??null},
+      }).retry(false)
+      if(error)throw Error()
+      if(data?.code==='ok')return json({ok:true,owner})
+      if(data?.code==='forbidden')return failure('This score check is no longer available to you.',403)
+      if(data?.code==='stale')return failure('This score check has closed. Refresh the chat for the latest result.',409)
+      if(data?.code==='invalid')return failure('Describe what needs correcting in up to 200 characters.',400)
+      throw Error()
+    }
     if (input.action==='report_block' || (input.action==='report' && input.text==='youth_safety')) {
       const {data,error}=await service().rpc('native_player_message_safety',{
         p_owner:owner,p_room:input.room,p_message:input.id,p_reason:input.text,p_block:input.action==='report_block',

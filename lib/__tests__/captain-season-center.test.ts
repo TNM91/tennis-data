@@ -1,4 +1,6 @@
-import {describe,it,expect} from 'vitest'
+import {describe,it,expect,vi,afterEach} from 'vitest'
+import {assignSeasonSpot,seasonLineupBook,reviewCourts} from '../../mobile/src/season-lineup-drafts'
+import type {MatchLineupCourt} from '../team-match-lineup-contract'
 import {readSeasonDesk,type SeasonDesk} from '../team-season-hub'
 import {linkedPositions,locationChange,needsVenue,prepareDate,rosterGroups,seasonReadiness,singlesOptions} from '../../mobile/src/season-prep'
 import {lineupPreview} from '../../mobile/src/season-lineup'
@@ -11,6 +13,86 @@ const desk:SeasonDesk={
  members:['Marie Lee','Mira Lee','María Ríos','Sky Brown','K Morgan','Robin Lane','CJ Hall'].map((name,i)=>({name,id:id(i)})),
  replies:(['in','in','maybe','in','out','in'] as const).map((choice,i)=>({matchId:id(80),memberId:id(i),choice})),
 }
+describe('Private season lineups',()=>{
+ const courts:MatchLineupCourt[]=[{format:'singles',players:[id(0)]},{format:'doubles',players:[id(1),id(3)]}]
+ const row=desk.rows[0]
+ it('requires a fresh review if the shared version or approval changes before Match Day',()=>{
+  const shared={id:row.id,version:id(66),author:id(0),approvedBy:id(1),courts}
+  const snapshot={...desk,sharedLineups:[shared]}
+  const empty={revision:null,nextMatch:null}
+  const review=lineupPreview(snapshot,new Map(),undefined,false,empty)(row.id,3,1,false,{courts,filled:3,size:3,changed:false})
+  expect(review.html).toContain('Matches the approved courts')
+  expect(canActivatePlan(review.draft!,snapshot,empty)).toBe(true)
+  for(const changes of [{version:id(67)},{approvedBy:undefined},{courts:courts.slice(0,1)}]){
+   expect(canActivatePlan(review.draft!,{...desk,sharedLineups:[{...shared,...changes}]},empty)).toBe(false)
+  }
+  expect(canActivatePlan(review.draft!,desk,empty)).toBe(false)
+ })
+ function store(){
+  const memory=new Map<string,string>()
+  vi.stubGlobal('localStorage',{
+   getItem:(key:string)=>memory.get(key)??null,
+   setItem:(key:string,value:string)=>memory.set(key,value),
+   removeItem:(key:string)=>memory.delete(key)
+  })
+  return memory
+ }
+ afterEach(()=>vi.unstubAllGlobals())
+ it('swaps starters across courts, substitutes reserves and never assigns a player twice',()=>{
+  const swap=assignSeasonSpot(courts,0,0,id(3))
+  expect(swap.flatMap(c=>c.players)).toEqual([id(3),id(1),id(0)])
+  const reserve=assignSeasonSpot(swap,1,1,id(5))
+  expect(reserve.flatMap(c=>c.players)).toEqual([id(3),id(1),id(5)])
+  const open=assignSeasonSpot(reserve,0,0,'')
+  expect(assignSeasonSpot(open,0,0,id(1)).flatMap(c=>c.players)).toEqual([id(1),'',id(5)])
+  expect(courts[0].players).toEqual([id(0)])
+ })
+ it('keeps drafts per date, team and owner without saving player names, contacts or replies',()=>{
+  const memory=store()
+  const later={...row,id:id(81),match:{...row.match,date:'2099-05-08'}}
+  const two={...desk,rows:[row,later],replies:[...desk.replies,...desk.replies.map(r=>({...r,matchId:later.id}))]}
+  const book=seasonLineupBook('captain','aces')
+  expect(book.save(two,row.id,courts)).toBe(true)
+  expect(book.save(two,later.id,courts.slice(1))).toBe(true)
+  expect([...memory.values()].join('')).not.toMatch(/Marie|Ríos|choice|hasEmail/)
+  expect(seasonLineupBook('other','aces').load(two).size).toBe(0)
+  expect(seasonLineupBook('captain','other').load(two).size).toBe(0)
+  const reopened=seasonLineupBook('captain','aces')
+  expect(reopened.load(two).get(row.id)?.courts).toEqual(courts)
+  expect(reopened.save(two,later.id,null)).toBe(true)
+  expect(book.save(two,row.id,null)).toBe(false)
+  expect([...book.load(two).keys()]).toEqual([row.id])
+  expect(book.load({...desk,rows:[{...row,match:{...row.match,time:'18:30'}}]}).size).toBe(0)
+  expect(book.load({...desk,rows:[]}).size).toBe(0)
+ })
+ it('keeps open spots when replies change, even during share or activation checks',()=>{
+  const saved=reviewCourts(desk,row.id,courts)
+  const fresh={...desk,replies:desk.replies.map(r=>r.memberId===id(0)?{...r,choice:'maybe' as const}:r)}
+  const result=lineupPreview(fresh,new Map(),undefined,false,{revision:null,nextMatch:null})(row.id,4,0,true,saved)
+  expect(result.pairings?.flatMap(c=>c.players)).toEqual(['',id(1),id(3)])
+  expect(result.draft?.courts).toEqual(result.pairings)
+  expect(result.html).toContain('Availability changed')
+  expect(result.html).toContain('2/3 filled')
+  expect(result.html).not.toContain('data-singles')
+  expect(result.html).not.toContain('data-strategy')
+  const none=lineupPreview({...desk,replies:[]},undefined,undefined,false,{revision:null,nextMatch:null})(row.id,4,0,true,saved)
+  expect(none.pairings).toBeUndefined()
+  expect(none.draft).toBeUndefined()
+ })
+ it('rejects corrupt, duplicate, unavailable and unconfirmed picks and fails safely without storage',()=>{
+  const memory=store(),book=seasonLineupBook('captain','aces')
+  for(const player of [id(0),id(2),id(4),id(6),'bad']){
+   expect(book.save(desk,row.id,[courts[0],{format:'singles',players:[player]}])).toBe(false)
+  }
+  expect(book.save(desk,row.id,[{format:'singles',players:[]}])).toBe(false)
+  expect(book.save(desk,row.id,courts)).toBe(true)
+  memory.set([...memory.keys()][0],'broken')
+  expect(book.load(desk).size).toBe(0)
+  vi.stubGlobal('localStorage',undefined)
+  expect(book.load(desk).size).toBe(0)
+  expect(book.save(desk,row.id,courts)).toBe(false)
+ })
+})
 describe('Captain center',()=>{
  it('counts only eligible players and separates a captain’s own reply from reminders',()=>{
   const now=new Date('2099-05-01T20:30:00Z')

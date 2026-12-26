@@ -23,7 +23,8 @@ export function namedTeamPlanHtml(room:NativeTeamRoom,locked:boolean){
 export function chatRoomHeaderHtml(room:NativeTeamRoom,teams:TeamScope[],tab:string,locked:boolean,switchLocked=locked,backLabel='All team chats'){
  const disabled=locked?'disabled':''
  const lineupTool=firstPartyBuild&&room.manualFixture&&room.canScheduleMatch
-  ?teamMenuButton('chat-lineup','Match lineup','Set courts, share a draft or publish','leagues'):''
+  ?teamMenuButton('chat-lineup','Match lineup','Set courts, share a draft or publish','leagues')+
+   teamMenuButton('chat-season-lineups','Season lineups','Plan courts for upcoming dates','calendar'):''
  const importTool=canImportTeamSeason(room)
   ?teamMenuButton('chat-team-roster','Team roster','Players, invitations & availability','teams')+
     teamMenuButton('chat-team-import','Import roster & schedule','Excel or CSV · Review before saving','imports'):''

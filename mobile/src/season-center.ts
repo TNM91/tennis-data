@@ -7,14 +7,17 @@ import {html} from './html'
 import websiteUi from '../generated/website-ui.json'
 import type {lineupPreview} from './season-lineup'
 import type {SeasonHandoff} from './season-handoff'
+import {assignSeasonSpot,reviewCourts,type DateDraft,type seasonLineupBook} from './season-lineup-drafts'
 import {nextMatchTime} from './team-match-time'
 import {rosterGroups,prepareDate} from './season-prep'
-import {matchLineupMessage} from './team-match-lineup'
+import {courtLabels,lineupNames,matchLineupMessage} from './team-match-lineup'
 import {formatCalendarDay} from '../../lib/calendar-date'
 
 export type SeasonTools={
  sharePreview?:{team:string;open:(text:string,done:()=>void)=>void}
- start?:'schedule'|'answers'
+ start?:'schedule'|'answers'|'lineups'
+ startDate?:string
+ book?:ReturnType<typeof seasonLineupBook>
  openImport?:(done:(published:boolean,reviewDate?:string,start?:'schedule'|'answers')=>void)=>void
  request:(change:HubChange)=>Promise<{desk?:SeasonDesk;saved?:number;stamp?:string|null;url?:string}>
  singles?:number
@@ -41,27 +44,58 @@ const groupLabels={all:'All contacts',unsent:'Not invited',invited:'Invited',joi
 const importButton=`<button type="button" class="secondary hub-import" data-hub="import" aria-haspopup="dialog">
  <span aria-hidden="true">${websiteUi.icons.imports}</span><span>Import roster &amp; schedule<small>Excel or CSV</small></span></button>`
 
-function dashboard(desk:SeasonDesk,target:number,upload:string){
+function plannedStarts(desk:SeasonDesk,drafts:Map<string,DateDraft>){
+ if(drafts.size<2)return ''
+ const names=lineupNames(desk.members)
+ const starts=new Map<string,number>(),available=new Map<string,number>()
+ for(const plan of drafts.values()){
+  for(const id of plan.courts.flatMap(c=>c.players))if(id)starts.set(id,(starts.get(id)??0)+1)
+ }
+ for(const {matchId,memberId,choice} of desk.replies){
+  if(drafts.has(matchId)&&choice==='in')available.set(memberId,(available.get(memberId)??0)+1)
+ }
+ const players=desk.members.filter(m=>available.has(m.id))
+ if(!players.length)return ''
+ players.sort((a,b)=>(starts.get(a.id)??0)-(starts.get(b.id)??0)||a.name.localeCompare(b.name))
+ return `<details class="season-starts"><summary>Planned starts by player</summary>
+ <span>Starts vs. dates marked In across your private drafts.</span>
+ <ul>${players.map(({id})=>`<li><span>${html(names.get(id))}</span><b>${starts.get(id)??0} of ${available.get(id)}</b></li>`).join('')}</ul></details>`
+}
+
+function dashboard(desk:SeasonDesk,target:number,upload:string,drafts:Map<string,DateDraft>,planning:boolean){
  const {contacts,rows,members}=desk
  const {joined,invited,unsent}=rosterGroups(desk)
  const upcoming=rows.map(row=>{
-  const {short,available,awaiting}=prepareDate(desk,row.id,target,target%2)
-  return {row,short,available,awaiting}
+  const plan=drafts.get(row.id)
+  const size=plan?.size??target
+  const {short,available,awaiting}=prepareDate(desk,row.id,size,size%2)
+  return {row,short,available,awaiting,plan}
  })
  const gaps=upcoming.filter(d=>d.short)
- return `${hero('Captain center',plural(members.length,'team member')+' · '+plural(rows.length,'match'))}
- <div class="hub-section">
+ const rosterTools=`<div class="hub-section">
  <strong>Roster connections</strong>
  ${contacts.length?`<div class="hub-meter"><meter min="0" max="${contacts.length}" value="${joined.length}" aria-label="Connected players"></meter>
  <b>${joined.length}/${contacts.length}</b></div><span>${unsent.length} not invited · ${invited.length} invited · ${joined.length} joined</span>`:'<span>Import a roster to connect players already on your team.</span>'}
  ${upload}
- ${btn('roster','Review roster')}</div>
- <div class="hub-section"><strong>${!rows.length?'No upcoming team dates':!target?'Set a lineup size':gaps.length?plural(gaps.length,'date')+' short':'All dates covered'}</strong>
- ${rows.length?`<span>${target?target+' players per match · Only In counts.':'Choose players per match to see shortages.'}</span>${btn('lineup','Prepare lineups')}`:''}</div>
- ${upcoming.map(({row,short,available,awaiting})=>`<button type="button" class="secondary hub-fixture" data-hub="lineup" data-id="${row.id}">
- <small class="${short?'hub-warning':''}">${html(date(row))} · ${short?short+' short':available.length+' in'}</small>
+ ${btn('roster','Review roster')}</div>`
+ const needs=upcoming.filter(({plan})=>plan&&plan.filled<plan.size)
+ const headline=!rows.length?'No upcoming team dates':gaps.length?plural(gaps.length,'date')+' short':
+  needs.length?plural(needs.length,'draft')+' with open spots':drafts.size===rows.length?'All courts filled':
+  !target?'Choose a date to plan':'Enough players for every date'
+ return `${planning?hero('Season lineups',plural(rows.length,'match')+' · '+plural(drafts.size,'private draft')):
+  hero('Captain center',plural(members.length,'team member')+' · '+plural(rows.length,'match'))+rosterTools}
+ <div class="hub-section"><strong>${headline}</strong>
+ ${rows.length?`<span>${drafts.size||planning?'Your edits stay private until you share. Only players marked In can start.':target?target+' players per match · Only In counts.':'Choose players per match to see shortages.'}</span>${planning?'':btn('lineup','Prepare lineups')}`:
+ '<span>Import a schedule or share team dates to start planning.</span>'}</div>
+ ${plannedStarts(desk,drafts)}
+ ${upcoming.map(({row,short,available,awaiting,plan})=>`<button type="button" class="secondary hub-fixture" data-hub="lineup" data-id="${row.id}">
+ <small class="${short||plan&&plan.filled<plan.size?'hub-warning':''}">${html(date(row))} · ${plan?'Draft':short?short+' short':available.length+' in'}</small>
  <strong>${html(row.match.opponent)}</strong><span>${details(row)}</span>
- <span>${available.length} in · ${awaiting.length} awaiting ›</span></button>`).join('')}`
+ ${desk.sharedLineups?.some(s=>s.id===row.id)?`<span class="season-captain-tag">${desk.sharedLineups.find(s=>s.id===row.id)?.approvedBy?'Shared draft approved':'Captain draft available'}</span>`:''}
+ ${plan?`<span class="hub-meter"><meter min="0" max="${plan.size}" value="${plan.filled}" aria-label="Lineup spots filled"></meter>
+ <b>${plan.filled}/${plan.size} filled</b></span>${plan.changed?'<span class="hub-warning">Availability changed</span>':''}`:''}
+ <span>${available.length} in · ${awaiting.length} awaiting${plan&&short?' · '+short+' short':''} ›</span></button>`).join('')}
+ ${planning?rosterTools:''}`
 }
 
 function roster(desk:SeasonDesk,group:Group,filter:string,selected:string,invite:boolean,upload:string){
@@ -94,17 +128,57 @@ function roster(desk:SeasonDesk,group:Group,filter:string,selected:string,invite
  ${groups.available.length?`<details><summary>Already on the team (${groups.available.length})</summary><span>These members have no roster connection yet.</span><p>${names(groups.available)}</p></details>`:''}`
 }
 
-function lineup(desk:SeasonDesk,selected:string,target:number,singles:number,rotate:boolean,preview?:ReturnType<typeof lineupPreview>,canShare=false){
+function captainDraft(desk:SeasonDesk,row:SeasonRow,local?:DateDraft){
+ const shared=desk.sharedLineups?.find(s=>s.id===row.id)
+ if(!desk.sharedLineups||!shared&&!local?.filled)return ''
+ const names=lineupNames(desk.members)
+ const team=shared&&reviewCourts(desk,row.id,shared.courts)
+ const index=({courts}:Pick<DateDraft,'courts'>={courts:[]})=>new Map(courtLabels(courts).map((label,i)=>[label,courts[i].players]))
+ const mine=index(local),theirs=index(team)
+ const labels=[...new Set([...theirs.keys(),...mine.keys()])]
+ const changes=labels.filter(label=>mine.get(label)?.join('|')!==theirs.get(label)?.join('|'))
+ const comparing=Boolean(local&&team&&changes.length)
+ const same=local&&team&&!changes.length
+ const ready=team&&!team.changed&&team.size===team.filled
+ const approved=ready&&shared?.approvedBy?names.get(shared.approvedBy):undefined
+ const canReview=ready&&shared?.mayApprove&&!comparing
+ const picks=(players?:string[])=>players?players.map(id=>id?html(names.get(id)):'<em>Open</em>').join(' + '):'<em>No court</em>'
+ const title=comparing?plural(changes.length,'court')+' changed':approved?'Draft approved':
+  canReview?'Review captain draft':same?'Matches captain draft':shared?'View captain draft':'Share with captains'
+ return `<details class="season-captain-draft" ${shared&&!local?'open':''}>
+  <summary>${title}</summary>
+  <div><div class="season-draft-match"><small>${html(date(row))}</small><strong>${html(row.match.opponent)}</strong></div>
+  ${team&&shared?`<span>Shared by ${html(names.get(shared.author)??'a captain')}</span>
+    ${approved?`<div class="season-signoff"><strong>Approved by ${html(approved)}</strong><span>${comparing?'Shared courts only':'Private until published'}</span></div>`:''}
+    ${team.changed?'<span class="hub-warning">Replies changed. Unavailable players are now open spots.</span>':
+     !ready?'<span class="hub-warning">Fill every spot before approval.</span>':''}`:''}
+  <ol>${(comparing?changes:labels).map(label=>`<li><small>${label}</small>
+   ${comparing?`<strong><b>Shared</b><span>${picks(theirs.get(label))}</span></strong><strong><b>Mine</b><span>${picks(mine.get(label))}</span></strong>`:
+    `<strong>${picks((team?theirs:mine).get(label))}</strong>`}</li>`).join('')}</ol>
+  ${comparing&&labels.length>changes.length?`<span>${plural(labels.length-changes.length,'court')} unchanged</span>`:''}
+  ${canReview?`<span>${team.filled} of ${team.size} marked In. Approval keeps this draft private.</span>
+    ${btn('approve','Approve draft','',true)}`:''}
+  ${team&&!same?btn('adopt',local?'Use shared draft':'Copy to my draft'):''}
+  ${local?.filled&&!same?`<span>${approved?'Updating clears approval. ':shared?'Replace the shared draft with mine. ':''}Only captains can see it. Players won’t be notified.</span>
+    ${btn('sync',shared?'Update shared draft':'Share captain draft','',true)}`:''}
+  </div></details>`
+}
+
+function lineup(desk:SeasonDesk,selected:string,target:number,singles:number,rotate:boolean,preview:ReturnType<typeof lineupPreview>|undefined,canShare:boolean,drafts:Map<string,DateDraft>,canSave:boolean){
  const row=selected?desk.rows.find(r=>r.id===selected):desk.rows[0]
  if(!preview)return '<span>Refresh to check the latest replies.</span>'
  if(!row)return '<span>Match unavailable. Return to Captain center to choose another date.</span>'
- const plan=preview(row.id,target,singles,rotate)
- return `<strong>Lineup preview</strong>
+ const saved=drafts.get(row.id)
+ const plan=preview(row.id,target,singles,rotate,saved)
+ return `<strong>${saved?'My lineup':'Lineup preview'}</strong>
  <label>Match date<select data-date>${desk.rows.map(r=>option(r.id,date(r)+' '+r.match.date.slice(0,4),r===row)).join('')}</select></label>
- <label>Players per match<select data-size>${option('0','Choose',!target)}${Array.from({length:maxTeamLineupCourts*2},(_,i)=>option(String(i+1),String(i+1),target===i+1)).join('')}</select></label>
+ ${canSave?captainDraft(desk,row,saved):''}
+ ${saved?'':`<label>Players per match<select data-size>${option('0','Choose',!target)}${Array.from({length:maxTeamLineupCourts*2},(_,i)=>option(String(i+1),String(i+1),target===i+1)).join('')}</select></label>`}
  ${plan.html}
- ${canShare&&plan.pairings?btn('share-preview','Share with co-captain'):''}
- ${btn('match','Open match & reminders',`data-id="${row.id}"`)}`
+ ${canSave&&plan.suggested?btn('keep','Save & edit courts','',true):''}
+ ${canShare&&plan.pairings?btn('share-preview',desk.sharedLineups?'Send a copy by chat or text':'Share with co-captain'):''}
+ ${btn('match','Open match & reminders',`data-id="${row.id}"`)}
+ ${saved?btn('discard','Reset to suggestions'):''}`
 }
 
 function availability(rows:SeasonRow[],draft:Map<string,TeamMatchChoice>){
@@ -138,6 +212,12 @@ export function mountSeasonCenter(list:HTMLElement,captain:boolean,tools:SeasonT
  let view:View='home',group:Group='all',filter='',selected='',matchId='',target=0,singles=tools.singles??0
  let stamp:string|null=null,url='',busy=false,epoch=0,previewSize=0
  const draft=new Map<string,TeamMatchChoice>()
+ const book=captain?tools.book:undefined
+ let plans=new Map<string,DateDraft>(),planning=false
+ function updateDesk(next?:SeasonDesk){
+  desk=next
+  plans=next&&book?book.load(next):new Map()
+ }
  const q=<T extends HTMLElement=HTMLElement>(selector:string)=>host.querySelector<T>(selector)
  function say(message:string){
   const status=q('[role=status]')
@@ -149,10 +229,11 @@ export function mountSeasonCenter(list:HTMLElement,captain:boolean,tools:SeasonT
    ${upload}
    <div class="hub-grid">${rows.length?btn('answers','My replies'+(rows.some(r=>!r.choice)?' ('+rows.filter(r=>!r.choice).length+')':'')):''}${btn('feed','Sync calendar')}</div>`
   const content=view==='home'?home:view==='feed'?calendar(stamp,url):view==='answers'?availability(rows,draft):
-   !desk?'':view==='dashboard'?dashboard(desk,target,upload):view==='roster'?roster(desk,group,filter,selected,tools.invites.canInvite,upload):
-    lineup(desk,matchId,previewSize,singles,rotate,preview,!!tools.sharePreview)
-  host.innerHTML=`${view==='home'?'':`<div class="hub-grid">${btn('back',view==='roster'||view==='lineup'?'‹ Captain center':'‹ Team season')}${view==='dashboard'||view==='roster'||view==='lineup'?btn('refresh','Refresh'):''}</div>`}
-   <span role="status" aria-live="polite">${html(message)}</span>${content}`
+   !desk?'':view==='dashboard'?dashboard(desk,target,upload,plans,planning):view==='roster'?roster(desk,group,filter,selected,tools.invites.canInvite,upload):
+    lineup(desk,matchId,previewSize,singles,rotate,preview,!!tools.sharePreview,plans,!!book)
+  const back=view==='roster'||view==='lineup'?planning?'‹ All dates':'‹ Captain center':'‹ Team season'
+  host.innerHTML=`${view==='home'?'':`<div class="hub-grid">${btn('back',back)}${view==='dashboard'||view==='roster'||view==='lineup'?btn('refresh','Refresh'):''}</div>`}
+   <span role="status" aria-live="polite" tabindex="-1">${html(message)}</span>${content}`
  }
  function focus(selector:string){
   const el=q(selector)
@@ -189,6 +270,45 @@ export function mountSeasonCenter(list:HTMLElement,captain:boolean,tools:SeasonT
    }
   }
  }
+ function openDashboard(lineups:boolean){
+  if(!captain)return
+  void run(async current=>{
+   if(lineups&&tools.startDate){
+    const dateId=tools.startDate
+    tools.startDate=undefined
+    const result=await tools.invites.lineupDetails()
+    if(!current())return
+    updateDesk(result.desk);planning=true
+    if(!result.desk.sharedLineups?.some(s=>s.id===dateId)){
+     navigate('dashboard');say('That draft is no longer available.');return
+    }
+    preview=result.preview;matchId=dateId;previewSize=target;rotate=false
+    navigate('lineup')
+    showCaptainDraft()
+    return
+   }
+   const result=await tools.request({kind:'desk'})
+   if(!current())return
+   if(!result.desk)throw Error('Check team access.')
+   updateDesk(result.desk);selected='';planning=lineups
+   navigate('dashboard')
+  })
+ }
+ function showCaptainDraft(){
+  const panel=q<HTMLDetailsElement>('.season-captain-draft')
+  if(panel){panel.open=true;focus('.season-captain-draft summary')}
+ }
+ function savePlan(courts:SeasonHandoff['courts']|null,selector:string){
+  if(!desk||!book||!host.isConnected)return
+  const ok=book.save(desk,matchId,courts)
+  updateDesk(desk)
+  if(!ok){
+   paint('Couldn’t save this draft. Refresh and check device storage before editing again.')
+   focus('[data-hub=refresh]');return
+  }
+  paint(courts?'Draft saved on this device.':'Private draft removed.')
+  focus(selector)
+ }
  host.oninput=event=>{
   const input=event.target
   if(!(input instanceof HTMLInputElement)||!input.matches('[data-search]'))return
@@ -200,6 +320,13 @@ export function mountSeasonCenter(list:HTMLElement,captain:boolean,tools:SeasonT
  host.onchange=event=>{
   const el=event.target
   if(!(el instanceof HTMLSelectElement)||busy)return
+  if(el.dataset.seasonSpot&&view==='lineup'&&preview){
+   const plan=plans.get(matchId)
+   if(!plan)return
+   const [court,slot]=el.dataset.seasonSpot.split(':').map(Number)
+   savePlan(assignSeasonSpot(plan.courts,court,slot,el.value),'[data-season-spot="'+court+':'+slot+'"]')
+   return
+  }
   if(el.matches('[data-member]')){
    q<HTMLButtonElement>('[data-hub=connect]')!.disabled=!el.value
    return
@@ -216,19 +343,66 @@ export function mountSeasonCenter(list:HTMLElement,captain:boolean,tools:SeasonT
   const b=event.target instanceof Element?event.target.closest<HTMLButtonElement>('[data-hub]'):null
   if(!b||busy||b.disabled)return
   const action=b.dataset.hub,id=b.dataset.id
+  if((action==='sync'||action==='adopt'||action==='approve')&&book&&view==='lineup'&&preview&&desk?.sharedLineups){
+   const row=desk.rows.find(r=>r.id===matchId)
+   if(!row)return
+   const shared=desk.sharedLineups.find(s=>s.id===matchId)
+   const mine=plans.get(matchId)
+   if(action==='adopt'){
+    if(!shared||mine&&!confirmButton(b,'Replace my draft for this date?'))return
+    savePlan(reviewCourts(desk,matchId,shared.courts).courts,'[data-season-spot]')
+    return
+   }
+   const approve=action==='approve'
+   const change=approve?shared?.mayApprove&&{kind:'approve-lineup' as const,id:matchId,match:row.match,expected:shared.version,courts:shared.courts}:
+    mine?.filled&&{kind:'sync-lineup' as const,id:matchId,match:row.match,expected:shared?.version??null,courts:mine.courts}
+   if(!change||!confirmButton(b,approve?'Confirm approval':shared?'Confirm update & alert captains':'Confirm share & alert captains'))return
+   void run(async current=>{
+    const result=await tools.invites.lineupDetails(row,change).catch(()=>null)
+    if(!current())return
+    if(!result){
+     preview=undefined
+     paint('Couldn’t confirm that update. Refresh to compare the latest draft and replies. Your private edits are safe.')
+     focus('[data-hub=refresh]');return
+    }
+    updateDesk(result.desk);preview=result.preview
+    paint(approve?'Draft approved. '+(result.alerted?'The author was alerted in Updates.':'No new alerts sent.'):
+     result.alerted?'Draft shared · '+plural(result.alerted,'captain')+' alerted in Updates.':'Draft shared. No new alerts sent.')
+    if(approve)showCaptainDraft()
+    focus('[role=status]')
+    q('[role=status]')?.scrollIntoView({block:'center'})
+   })
+   return
+  }
+  if(action==='keep'&&book&&view==='lineup'&&preview&&!plans.has(matchId)){
+   const suggested=preview(matchId,previewSize,singles,rotate).suggested
+   if(suggested)savePlan(suggested,'[data-season-spot]')
+   return
+  }
+  if(action==='discard'&&book&&view==='lineup'&&plans.has(matchId)){
+   if(!confirmButton(b,'Remove this date’s draft?'))return
+   const plan=plans.get(matchId)!
+   previewSize=plan.size;singles=plan.courts.filter(c=>c.format==='singles').length
+   savePlan(null,'[data-size]')
+   return
+  }
   if(action==='share-preview'&&captain&&view==='lineup'&&preview&&tools.sharePreview&&desk){
    const share=tools.sharePreview
    const row=desk.rows.find(r=>r.id===matchId)
-   const picks=preview(matchId,previewSize,singles,rotate).pairings
+   const saved=plans.get(matchId)
+   const picks=preview(matchId,previewSize,singles,rotate,saved).pairings
    if(!row||!picks)return
    const names=(snapshot:SeasonDesk)=>picks.flatMap(c=>c.players.map(id=>snapshot.members.find(m=>m.id===id)?.name))
    const reviewed=names(desk)
    void run(async current=>{
-    const fresh=await tools.invites.lineupDetails(row)
+    const fresh=await tools.invites.lineupDetails(row).catch(()=>null)
     if(!current())return
-    const latest=fresh.preview(matchId,previewSize,singles,rotate).pairings
+    if(!fresh){
+     preview=undefined;paint('Couldn’t verify this match. Refresh before sharing.');focus('[data-hub=refresh]');return
+    }
+    const latest=fresh.preview(matchId,previewSize,singles,rotate,saved).pairings
     if(JSON.stringify(latest)!==JSON.stringify(picks)||names(fresh.desk).some((name,index)=>name!==reviewed[index])){
-     desk=fresh.desk;preview=fresh.preview
+     updateDesk(fresh.desk);preview=fresh.preview
      paint('Availability changed. Review the new lineup before sharing.');focus('[data-date]');return
     }
     const label=share.team+' vs '+row.match.opponent+' on '+formatCalendarDay(row.match.date)+' '+nextMatchTime(row.match)
@@ -242,14 +416,14 @@ export function mountSeasonCenter(list:HTMLElement,captain:boolean,tools:SeasonT
    return
   }
   if(action==='carry-lineup'&&captain&&view==='lineup'&&preview){
-   const plan=preview(matchId,previewSize,singles,rotate).draft
+   const plan=preview(matchId,previewSize,singles,rotate,plans.get(matchId)).draft
    if(!plan)return
    void run(async current=>{
     const moved=await tools.invites.activatePlan(plan).catch(()=>null)
     if(!current())return
     if(moved){tools.editPlan(plan);return}
     preview=undefined
-    paint(moved===false?'Match details or availability changed. Refresh your preview.':
+    paint(moved===false?'The match, replies or captain draft changed. Refresh your preview.':
      'Couldn’t confirm the move. Reload Next match to check the schedule.')
     focus('[data-hub=refresh]')
    })
@@ -280,7 +454,7 @@ export function mountSeasonCenter(list:HTMLElement,captain:boolean,tools:SeasonT
     void run(async current=>{
      const result=await tools.request({kind:'desk'})
      if(!current())return
-     desk=result.desk;selected='';paint()
+     updateDesk(result.desk);selected='';paint()
      focus('[data-hub=import]')
     })
    })
@@ -294,17 +468,18 @@ export function mountSeasonCenter(list:HTMLElement,captain:boolean,tools:SeasonT
     preview=undefined;paint('Couldn’t load the lineup.');focus('[data-hub=refresh]')
     return
    }
-   desk=result.desk;preview=result.preview
+   updateDesk(result.desk);preview=result.preview
    if(action==='lineup'){
-    previewSize=target;matchId=id||desk.rows[0]?.id||'';rotate=false
+    previewSize=target;matchId=id||result.desk.rows[0]?.id||'';rotate=false
    }
    navigate('lineup')
   })
-  else if(action==='dashboard'||action==='refresh')void run(async current=>{
+  else if(action==='dashboard')openDashboard(false)
+  else if(action==='refresh')void run(async current=>{
    const result=await tools.request({kind:'desk'})
    if(!current())return
-   desk=result.desk;selected=''
-   navigate(action==='dashboard'?'dashboard':view)
+   updateDesk(result.desk);selected=''
+   navigate(view)
   })
   if(action==='roster'){filter='';group='all';navigate('roster')}
   if(action==='person'){selected=selected===contactId?'':contactId!;paint();focus(personButton)}
@@ -321,7 +496,7 @@ export function mountSeasonCenter(list:HTMLElement,captain:boolean,tools:SeasonT
      const response=await tools.request(action==='invited'?{kind:'invite-status',contactId,invited:!contact.invited}:
       {kind:action,contactId,memberId:memberId!})
      if(!current())return
-     desk=response.desk;selected=''
+     updateDesk(response.desk);selected=''
      paint(action==='connect'?'Connected to '+contact.player+'.':action==='disconnect'?'Connection removed.':'Invitation status updated.')
      focus(q(personButton)?personButton:'[data-group]')
     })
@@ -373,9 +548,9 @@ export function mountSeasonCenter(list:HTMLElement,captain:boolean,tools:SeasonT
  function reset(){
   epoch++;busy=false;host.removeAttribute('aria-busy')
   host.replaceChildren();list.hidden=false
-  view='home';selected='';desk=undefined;preview=undefined;url='';stamp=null;draft.clear()
+  view='home';selected='';updateDesk();preview=undefined;url='';stamp=null;draft.clear()
  }
- return {reset,answers:()=>navigate('answers'),refresh(next:SeasonRow[],needed:number){
+ return {reset,lineups:()=>openDashboard(true),answers:()=>navigate('answers'),refresh(next:SeasonRow[],needed:number){
   rows=next;target=needed;paint(success);success=''
  }}
 }

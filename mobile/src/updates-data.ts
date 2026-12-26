@@ -7,6 +7,7 @@ import {getMyTournamentEntries} from './tournament-entry-data'
 import {firstPartyBuild} from './build-scope'
 import {exhibitionHeader} from '../../lib/chat-exhibition'
 import {groupPracticeAlertsHeader} from '../../lib/group-practice-contract'
+import {seasonLineupsHeader} from '../../lib/team-season-lineups'
 import {readPracticeReminderDestination} from '../../lib/native-practice-reminder-contract'
 import {matchReminderScope} from '../../lib/native-team-match-reminder-contract'
 import {readCourtCheckInLink,type CourtCheckInTarget} from '../../lib/native-team-court-check-in'
@@ -22,7 +23,7 @@ export type UpdateAction={kind:'link';link:AppLink;label:string}|{kind:'tool';de
   |{kind:'tournament-schedule';parent:string;division:string;matchId:string;receiptId:string;label:string}
   |{kind:'league-entry';leagueId:string;receiptId:string;label:string}
   |{kind:'coach-activity';activity:CoachActivity;label:string}
-  |{kind:'match-reminder';shortage?:boolean;season?:boolean;roomId:string;revision:string;lineupVersion?:string;scope:TeamScope;label:string}
+  |{kind:'match-reminder';shortage?:boolean;season?:boolean;seasonLineup?:boolean;roomId:string;revision:string;lineupVersion?:string;scope:TeamScope;label:string}
   |{kind:'court-check-in';roomId:string;scope:TeamScope;target:CourtCheckInTarget;label:string}
 export type ResolvedUpdateAction=Exclude<UpdateAction,{kind:'conversation'|'tournament-entry'}>|{kind:'tournament-entry';parent:string;division:string;receiptId:string;label:string}
 export type UpdatePage={rows:InternalNotification[];more:boolean;cursor:UpdateCursor|null}
@@ -36,7 +37,7 @@ export async function updateOwner(client:SupabaseClient,owner:string,current:()=
 async function firstPartyUpdatesRequest(client:SupabaseClient,owner:string,current:()=>boolean,token:string,params:Record<string,string>,ids?:readonly string[]){
   const url=new URL('https://www.tenaceiq.com/api/mobile/first-party/updates')
   url.search=new URLSearchParams(params).toString()
-  const options={url:url.href,headers:{Authorization:'Bearer '+token,'Cache-Control':'no-store',[coachActivityHeader]:coachActivityVersion,[exhibitionHeader]:'1',[groupPracticeAlertsHeader]:'1'},responseType:'json' as const,
+  const options={url:url.href,headers:{Authorization:'Bearer '+token,'Cache-Control':'no-store',[coachActivityHeader]:coachActivityVersion,[exhibitionHeader]:'1',[groupPracticeAlertsHeader]:'1',[seasonLineupsHeader]:'1'},responseType:'json' as const,
     disableRedirects:true,connectTimeout:12000,readTimeout:12000,webFetchExtra:{cache:'no-store' as const}}
   const response=ids?await CapacitorHttp.post({...options,headers:{...options.headers,'Content-Type':'application/json'},data:{ids}}):await CapacitorHttp.get(options)
   await updateOwner(client,owner,current)
@@ -121,11 +122,14 @@ export function updateAction(row:InternalNotification):UpdateAction|null{
       const checkIn=firstPartyBuild&&!row.scheduleEventId?readCourtCheckInLink(u):null
       if(checkIn&&checkIn.roomId===row.conversationId)return {kind:'court-check-in',...checkIn,label:checkIn.target.cover?'Review substitution':'Open court check-in'}
       if(firstPartyBuild&&u.pathname==='/team-room'&&!u.hash&&!row.scheduleEventId&&updateId(row.conversationId)&&
-        u.searchParams.getAll('shortage').length===1&&[...u.searchParams].length===4){
+        (u.searchParams.has('shortage')||u.searchParams.has('seasonLineup'))&&[...u.searchParams].length===4){
         const params=new URLSearchParams(u.searchParams)
-        params.set('matchReminder',params.get('shortage')!)
-        params.delete('shortage')
+        const key=params.has('seasonLineup')?'seasonLineup':'shortage'
+        if(params.getAll(key).length!==1)return null
+        params.set('matchReminder',params.get(key)!)
+        params.delete(key)
         const gap=matchReminderScope(params)
+        if(gap&&key==='seasonLineup')return {kind:'match-reminder',roomId:row.conversationId,...gap,seasonLineup:true,label:'Review captain draft'}
         if(gap&&!gap.season&&!gap.lineupVersion)return {kind:'match-reminder',roomId:row.conversationId,...gap,shortage:true,label:'Review lineup gap'}
         return null
       }

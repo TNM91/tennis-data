@@ -50,7 +50,7 @@ export function singlesOptions(target:number){
  return result
 }
 
-export type LineupHistory=Pick<ReturnType<typeof seasonStats>,'pairs'|'starts'>
+export type LineupHistory=Pick<ReturnType<typeof seasonStats>,'pairs'|'starts'>&{rows?:ReturnType<typeof seasonStats>['rows']}
 export type Position='singles'|'doubles'
 type Court={players:SeasonMember[];record?:string;size:1|2}
 
