@@ -8,6 +8,7 @@ import { loadTeamLogoUrls } from '@/lib/team-branding-storage'
 import { chatIconModeHeader, chatIconModePresets } from '@/lib/chat-icon-presets'
 import { chatHitChangesHeader, chatHitsHeader, readChatHit } from '@/lib/chat-hit-contract'
 import { hittingPlanStart } from '@/lib/hitting-plan'
+import { listedHittingClub } from '@/lib/hitting-clubs'
 import { exhibitionHeader,exhibitionScore } from '@/lib/chat-exhibition'
 import { after } from 'next/server'
 import { nativeHitPushConfigured,sendDueNativeHitPush } from '@/lib/native-hit-push'
@@ -83,6 +84,7 @@ export async function GET(request: Request) {
           selected.hit=state.data?.hit ? readChatHit(state.data.hit) : null
           selected.confirmedHit=state.data?.confirmedHit ? readChatHit(state.data.confirmedHit) : undefined
           selected.canSuggestHit=true
+          selected.canOfferTimes=state.data?.canOfferTimes===true
         }
       }
       if (!before && selected.hit===undefined && request.headers.get(chatHitsHeader)==='1') {
@@ -155,7 +157,11 @@ export async function POST(request: Request) {
         p_starts:schedule?hittingPlanStart(schedule)!.toISOString():null,
       }
       const db = service()
-      const {data,error} = input.action==='hit_suggest'
+      const starts=input.action==='hit_propose'?input.offeredStarts:input.action==='hit_reply'&&input.choice?[input.choice]:undefined
+      const {data,error} = starts
+        ? await db.rpc('native_chat_hit_options',{p_owner:owner,p_room:input.room,p_hit:input.id,
+          p_action:input.action,p_club:schedule?.clubId??null,p_starts:starts}).retry(false)
+        : input.action==='hit_suggest'
         ? await db.rpc('native_suggest_chat_hit',{...parameters,p_replaces:input.replaces}).retry(false)
         : await db.rpc('native_write_chat_hit',{
           ...parameters,p_action:input.action,p_response:input.action==='hit_reply'?input.response:null,
@@ -171,6 +177,32 @@ export async function POST(request: Request) {
       if (typeof data?.code!=='string' || !Object.hasOwn(errors,data.code)) throw Error()
       const [status,message] = errors[data.code as keyof typeof errors]
       return failure(message,status)
+    }
+    if (input.action==='poll_create'||input.action==='poll_vote'||input.action==='poll_post'||input.action==='poll_cancel') {
+      const {data,error}=await service().rpc('native_group_practice_poll',{
+        p_owner:owner,p_room:input.room,p_id:input.id,p_action:input.action,
+        p_starts:input.action==='poll_post'?[input.choice]:input.action==='poll_cancel'?[]:input.starts,
+        p_court:input.action==='poll_create'?listedHittingClub(input.clubId)!.name:null,
+        p_capacity:input.action==='poll_create'?input.capacity:null,
+      }).retry(false)
+      if(error)throw Error()
+      if(data?.code==='ok')return json({ok:true,owner})
+      if(data?.code==='forbidden')return failure(errors.forbidden[1],403)
+      if(data?.code==='invalid')return failure('Choose two or three different times in the next year.',400)
+      if(data?.code==='stale')return failure('That poll or time is no longer available. Check the latest practice.',409)
+      throw Error()
+    }
+    if(input.action==='practice_wait'||input.action==='practice_claim'||input.action==='practice_leave_queue'){
+      const {data,error}=await service().rpc('native_group_practice_waitlist',{
+        p_owner:owner,p_room:input.room,p_id:input.id,p_action:input.action,p_revision:input.revision,
+        p_ticket:input.action==='practice_wait'?null:input.ticket,
+      }).retry(false)
+      if(error)throw Error()
+      if(data?.code==='ok')return json({ok:true,owner})
+      if(data?.code==='forbidden')return failure(errors.forbidden[1],403)
+      if(data?.code==='open')return failure('A spot just opened. You can join practice now.',409)
+      if(data?.code==='stale'||data?.code==='full')return failure('Availability changed. Check the latest practice.',409)
+      throw Error()
     }
     if (input.action === 'practice_edit') {
       const {data,error} = await service().rpc('native_edit_group_practice',{
