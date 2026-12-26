@@ -38,6 +38,14 @@ export function readTeamMatchReplyChange(row: Record<string, unknown>): TeamMatc
   return { revision: row.revision, id: row.id, choice: row.choice, expected: row.expected }
 }
 
+export function readLineupRoster(roster: TeamLineupPlayer[]):TeamLineupPlayer[] {
+  if (!Array.isArray(roster) || roster.length > 100 || roster.some(player => !player || !fixtureId(player.id) ||
+      typeof player.name!=='string' || !player.name.trim() || player.name.length>100 ||
+      player.choice !== null && !isTeamMatchChoice(player.choice)) ||
+      new Set(roster.map(player=>player.id)).size!==roster.length) throw Error('Invalid lineup roster')
+  return roster.map(({id,name,choice})=>({id,name,choice}))
+}
+
 export function readTeamMatchReplies(value: unknown, owner?: string): TeamMatchReplies {
   const row = value as Partial<TeamMatchReplies> | null
   if (!row || typeof row !== 'object') throw Error('Invalid availability')
@@ -75,11 +83,8 @@ export function readTeamMatchReplies(value: unknown, owner?: string): TeamMatchR
   let lineupRoster: TeamLineupPlayer[] | undefined
   if (row.lineupRoster !== undefined) {
     const roster = row.lineupRoster
-    if (!Array.isArray(roster) || roster.length !== team.length + row.awaiting.length ||
-        roster.some(player => !player || !fixtureId(player.id) || !validName(player.name) ||
-          player.choice !== null && !isTeamMatchChoice(player.choice)) ||
-        new Set(roster.map(player => player.id)).size !== roster.length) throw Error('Invalid lineup roster')
-    lineupRoster = roster.map(({ id, name, choice }) => ({ id, name, choice }))
+    lineupRoster = readLineupRoster(roster)
+    if (lineupRoster.length !== team.length + row.awaiting.length) throw Error('Invalid lineup roster')
   }
   const savedLineup = readSavedTeamLineup(row.savedLineup)
   const revisedCourts = row.revisedCourts

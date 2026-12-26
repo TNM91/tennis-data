@@ -68,6 +68,13 @@ it('connects first-party invites, Team Rally, and captain fixtures to real team 
   // The complete catalog guard is exercised in account-erasure-db.test.ts.
   const publicationSql = readFileSync('supabase/migrations/20261119000200_native_lineup_publication.sql', 'utf8')
   await sql(publicationSql.slice(0, publicationSql.indexOf('do $catalog$')) + '\ncommit;')
+  await sql('create schema if not exists private')
+  const editorSql = readFileSync('supabase/migrations/20261225000900_match_lineup_editors.sql', 'utf8')
+  await sql(editorSql.slice(0, editorSql.indexOf('do $catalog$')) + '\ncommit;')
+  expect((await db.query(`select has_table_privilege('service_role','private.native_team_lineup_editors','select,insert,update,delete') as direct,
+    has_function_privilege('anon','native_match_lineup_access(uuid,uuid,text,text,text,uuid,jsonb)','execute') as guest`)).rows)
+    .toEqual([{direct:false,guest:false}])
+  expect((await db.query("select has_function_privilege('authenticated','native_match_lineup_access(uuid,uuid,text,text,text,uuid,jsonb)','execute') as ok")).rows).toEqual([{ok:false}])
   await sql(readFileSync('supabase/migrations/20261110000800_native_private_teams.sql', 'utf8'))
   // This fixture exercises runtime permissions. The audited erasure fixture applies the complete migration.
   await sql(readFileSync('supabase/migrations/20261221000100_team_season_schedule.sql', 'utf8'))
@@ -263,6 +270,67 @@ it('connects first-party invites, Team Rally, and captain fixtures to real team 
     expect(await readShared()).toMatchObject({
       ...savedLineup, version: shared.version, tactics: { reference, board: { id: board.id, name: board.name, note: '' } },
     })
+    // Keep this branch of the fixture independent of the older-client publication tests below.
+    const prior=account.access.getMockImplementation()!
+    await sql('begin')
+      try{
+      const deskRead = async (token:string) => {
+        const req=request(lineupRepliesUrl,token)
+        req.headers.set('X-TiQ-Lineup-Access','1')
+        return (await teamRooms(req)).json()
+      }
+      const deskWrite = (token:string, change:object) => publish(token,{...scope,roomId:room,action:'lineup_access',revision:played,change})
+      const allow={kind:'set',editor:owner,stamp:null}
+      await sql('reset role')
+      await db.query("update team_profile_links set team_roles=array['co_captain'] where profile_user_id=$1",[waiting])
+      await sql('set role service_role')
+      const lead=(await deskRead(captainToken)).collaboration.grant
+      expect(lead.mode).toBe('lead')
+      expect(lead.managers).toContain(waiting)
+      expect((await deskWrite(captainToken,{...allow,editor:waiting})).status).toBe(409)
+      expect((await deskWrite(teammateToken,allow)).status).toBe(403)
+      expect((await deskWrite(captainToken,{...allow,editor:removedMember})).status).toBe(403)
+      expect((await deskWrite(captainToken,allow)).status).toBe(200)
+      expect((await deskWrite(captainToken,allow)).status).toBe(409)
+      expect((await deskRead(teammateToken)).collaboration).toBeUndefined()
+      account.access.mockImplementation(async()=>buildProductAccessState('member',{captainSubscriptionActive:true}))
+      const desk=await deskRead(teammateToken)
+      expect(desk.collaboration).toMatchObject({grant:{mode:'editor',editor:owner},draft:{version:shared.version}})
+      expect(desk.collaboration.draft).not.toHaveProperty('tactics')
+      expect(desk.replies).not.toHaveProperty('savedLineup')
+      const stamp=desk.collaboration.grant.stamp
+      const sub={kind:'save',stamp,expected:shared.version,version:crypto.randomUUID(),courts:[{format:'singles',players:[owner]}]}
+      expect((await deskWrite(teammateToken,{...sub,publish:true})).status).toBe(400)
+      expect((await deskWrite(teammateToken,{...sub,courts:[{format:'singles',players:[removedMember]}]})).status).toBe(409)
+      expect((await deskWrite(teammateToken,sub)).status).toBe(200)
+      expect((await deskWrite(teammateToken,sub)).status).toBe(200)
+      expect((await deskWrite(teammateToken,{...sub,version:crypto.randomUUID()})).status).toBe(409)
+      expect((await publish(teammateToken,{...lineup,publish:true,expected:sub.version,version:crypto.randomUUID()})).status).toBe(403)
+      const after=await deskRead(captainToken)
+      expect(after.collaboration.grant).toMatchObject({edited:sub.version,changes:[1]})
+      expect(after.replies.savedLineup).toMatchObject({version:sub.version,tactics:{reference}})
+      expect(after.replies.sharedLineup.version).toBe(shared.version)
+      expect((await deskWrite(captainToken,{kind:'set',stamp,editor:null})).status).toBe(200)
+      expect((await deskRead(teammateToken)).collaboration).toBeUndefined()
+      expect((await deskWrite(teammateToken,{...sub,version:crypto.randomUUID(),expected:sub.version})).status).toBe(403)
+      const renewal=(await deskRead(captainToken)).collaboration.grant
+      expect(renewal.managers).toContain(captain)
+      expect((await deskWrite(captainToken,{...allow,stamp:renewal.stamp})).status).toBe(200)
+      expect((await deskWrite(teammateToken,sub)).status).toBe(403)
+      await db.query('insert into team_room_member_removals(conversation_id,profile_id) values ($1,$2)',[room,owner])
+      await sql('reset role')
+      await db.query('delete from team_room_member_removals where conversation_id=$1 and profile_id=$2',[room,owner])
+      await sql('set role service_role')
+      expect((await deskRead(teammateToken)).collaboration).toBeUndefined()
+      expect((await deskWrite(captainToken,allow)).status).toBe(200)
+      await sql('reset role')
+      await db.query('update native_team_next_fixtures set revision=$1 where room_id=$2',[crypto.randomUUID(),room])
+      expect((await db.query('select room_id from private.native_team_lineup_editors where room_id=$1',[room])).rows).toEqual([])
+      await sql('set role service_role')
+    }finally{
+      await sql('rollback')
+      account.access.mockImplementation(prior)
+    }
     await db.query("update tactical_scenarios set updated_at=updated_at + interval '1 second' where id=$1", [board.id])
     expect((await publish(captainToken, shared)).status).toBe(200)
     expect((await publish(captainToken, { ...shared, tactics: null })).status).toBe(409)
@@ -417,6 +485,7 @@ async function firstPartyFixtureFetch(input: RequestInfo | URL, options?: Reques
       ? ['p_owner', 'p_team', 'p_league', 'p_flight', 'p_action', 'p_id', 'p_room_id']
       : name === 'native_team_invite' ? ['p_owner', 'p_token', 'p_join', 'p_expected']
       : name === 'team_season_action' ? ['p_owner','p_room','p_team','p_league','p_flight','p_captain','p_change']
+      : name === 'native_match_lineup_access' ? ['p_owner','p_room','p_team','p_league','p_flight','p_revision','p_change']
       : name === 'set_native_team_next_fixture' ? ['p_owner', 'p_room', 'p_team', 'p_league', 'p_flight', 'p_expected', 'p_revision', 'p_fixture', 'p_archive']
       : name === 'reply_to_native_team_fixture' ? ['p_owner', 'p_room', 'p_team', 'p_league', 'p_flight', 'p_revision', 'p_expected', 'p_operation', 'p_choice']
       : name === 'save_native_team_lineup' ? ['p_owner', 'p_room', 'p_team', 'p_league', 'p_flight', 'p_revision', 'p_expected', 'p_version', 'p_courts']
