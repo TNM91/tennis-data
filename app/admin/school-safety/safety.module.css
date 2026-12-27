@@ -1,0 +1,75 @@
+.frame {
+ width:min(100%, 820px); margin-inline:auto; padding:16px 0 56px;
+}
+.frame > a { display:inline-flex; align-items:center; min-height:44px; font-weight:700 }
+.safety {
+ --ice:#9cd9ff; --lime:#bcf151; --edge:#335179; --muted:#bdcee5;
+ display:grid; gap:16px; grid-template-columns:minmax(0,1fr);
+ padding:clamp(12px,3.5vw,28px); border-radius:30px; color:#f6faff;
+ background:radial-gradient(ellipse at 94% 0,#102e58,transparent 52%),#061426;
+ overflow-wrap:anywhere; line-height:1.5; color-scheme:dark
+}
+.safety,.safety * { box-sizing:border-box; min-width:0 }
+.safety :is(h1,h2,h3,p,ol,dl,dd) { margin:0; color:inherit }
+.safety :is(h1,h2,h3) { font-weight:740; line-height:1.15; letter-spacing:-.025em; text-wrap:balance }
+.safety h1 { font-size:clamp(1.66rem,5.7vw,2.5rem); margin-top:5px }
+.safety h2 { font-size:1.42rem }
+.safety h2 span { display:inline-block; vertical-align:middle; font-size:.91rem; margin-left:4px; padding:3px 9px; background:#173765; color:var(--ice); border-radius:9px }
+.safety h3 { font-size:1.19rem }
+.safety p { color:var(--muted); font-size:.96rem }
+.safety button {
+ font:inherit; font-size:.96rem; font-weight:700; line-height:1.25;
+ color:inherit; min-height:46px; padding:11px 17px; white-space:normal;
+ background:#112a4b; border:1px solid #50719d; border-radius:14px; cursor:pointer
+}
+.safety button:disabled { opacity:.65; cursor:wait }
+.safety button:focus-visible { outline:3px solid var(--ice); outline-offset:3px }
+.safety button.primary { color:#071b32; background:linear-gradient(#d0fc71,var(--lime)); border-color:var(--lime) }
+.safety button:active:not(:disabled) { box-shadow:inset 0 0 0 2px #fff }
+.hero,.card,.empty {
+ display:grid; grid-template-columns:minmax(0,1fr); gap:9px;
+ padding:clamp(16px,4vw,26px); border-radius:22px; border:1px solid var(--edge);
+ background:linear-gradient(122deg,#102747,#0b1b34)
+}
+.hero {
+ gap:16px; border-color:#4777b9;
+ background:radial-gradient(ellipse at 93% -10%,#1957ba 0,transparent 65%),linear-gradient(128deg,#102e5b,#0a1d38)
+}
+.hero > button { justify-self:start }
+.heading,.actions,.meta,.pages,.counts div {
+ display:flex; align-items:center; flex-wrap:wrap; gap:10px; justify-content:space-between
+}
+.heading { flex-wrap:nowrap }
+.heading > span { flex-shrink:0 }
+.eyebrow { color:var(--ice); text-transform:uppercase; font-size:.77rem; font-weight:800; letter-spacing:.15em }
+.actions { justify-content:start }
+.hero .actions button { background:#071c36a6 }
+.tabs {
+ display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:4px;
+ padding:4px; border:1px solid var(--edge); border-radius:18px; background:#061224
+}
+.tabs button { color:var(--muted); background:none; padding-inline:3px; border:1px solid transparent }
+.tabs button[aria-pressed=true] { border-color:#88bdf6; color:white; background:linear-gradient(140deg,#2254a3,#102c58) }
+.intro { display:grid; gap:7px; padding:7px 3px 1px }
+.meta { color:var(--muted); font-size:.85rem; font-variant-numeric:tabular-nums }
+.meta > span { color:var(--ice); font-weight:740; letter-spacing:.05em }
+.safety .note { border-top:1px solid var(--edge); padding-top:14px; margin-top:6px; font-size:.86rem }
+.contact { border-left:3px solid var(--ice); padding-left:12px; margin-block:6px }
+.safety .status { color:var(--lime) }
+.status:empty { display:none }
+.safety [role=alert] { color:#ffd0aa }
+.counts div { display:grid; grid-template-columns:1fr auto; padding-block:10px; border-bottom:1px solid var(--edge) }
+.counts dd { font-size:1.1rem; font-weight:750; color:var(--ice) }
+.timeline { padding:0 7px; list-style:none }
+.timeline li { position:relative; display:grid; gap:7px; border-left:2px solid var(--edge); padding:0 0 27px 20px }
+.timeline li:last-child { padding-bottom:0; border-color:transparent }
+.timeline li::before { position:absolute; content:""; width:10px; height:10px; border-radius:50%; background:var(--ice); top:6px; left:-6px }
+.timeline li:first-child::before { background:var(--lime) }
+@media (max-width:520px) {
+ .actions button { flex:1 1 90px; padding-inline:8px }
+ .hero > button,.pages .actions { width:100% }
+ .tabs button { font-size:.89rem }
+}
+@media (forced-colors:active) {
+ .tabs button[aria-pressed=true] { border:3px solid Highlight }
+}

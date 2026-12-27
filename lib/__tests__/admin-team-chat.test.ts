@@ -25,16 +25,32 @@ describe('admin team-chat report review',()=>{
   const {service}=database()
   auth.get.mockResolvedValue({ok:true,userId:'admin',service})
   expect((await resolve({id,admin:'spoof'})).status).toBe(400)
-  const item={id,email:'guardian@example.test',school:'West',topic:'link',created_at:'2026-12-27T12:00:00Z'}
-  service.rpc.mockResolvedValueOnce({data:{code:'ok',cases:[{...item,athlete:id}]}})
+  for(const body of [{id},{id,action:'review',extra:'hi'},{id,action:'history'}])expect((await resolve(body)).status).toBe(400)
+  for(const query of ['?view=contact','?view=history&view=open','?offset=1','?view=links&user=spoof'])
+   expect((await schoolQueue(new Request(url+query))).status).toBe(400)
+  expect(service.rpc).not.toHaveBeenCalled()
+  const item={id,school:'West',topic:'link',created_at:'2026-12-27T12:00:00Z'}
+  const email='guardian@example.test'
+  service.rpc.mockResolvedValueOnce({data:{code:'ok',total:1,rows:[{...item,athlete:id,email}]}})
   const queue=await schoolQueue(new Request(url))
   expect(queue.headers.get('Cache-Control')).toContain('no-store')
-  expect(await queue.json()).toEqual({ok:true,cases:[item]})
-  service.rpc.mockResolvedValueOnce({data:{code:'ok',cases:[]}})
-  expect((await resolve({id})).status).toBe(200)
-  expect(service.rpc).toHaveBeenLastCalledWith('native_school_concerns',{p_reviewer:'admin',p_resolve:id})
-  service.rpc.mockResolvedValueOnce({data:{code:'unavailable'}})
-  expect((await resolve({id})).status).toBe(409)
+  expect(await queue.json()).toEqual({ok:true,page:{view:'open',offset:0,total:1,rows:[item]}})
+  const links={school:'West',athlete:1,guardian:2,paused:0,expired:0}
+  const event={id,school:'West',topic:'link',happened:item.created_at,event:'received',mine:false}
+  for(const [view,row] of [['links',links],['history',event]] as const){
+   service.rpc.mockResolvedValueOnce({data:{code:'ok',total:21,rows:[{...row,email,reviewer:'hidden'}]}})
+   const page=await schoolQueue(new Request(url+'?view='+view+'&offset=20'))
+   expect(await page.json()).toEqual({ok:true,page:{view,offset:20,total:21,rows:[row]}})
+  }
+  service.rpc.mockResolvedValueOnce({data:{code:'ok',email,athlete:id}})
+  expect(await (await resolve({id,action:'contact'})).json()).toEqual({ok:true,email})
+  expect(service.rpc).toHaveBeenLastCalledWith('native_school_safety',{p_reviewer:'admin',p_view:'contact',p_report:id,p_offset:0})
+  service.rpc.mockResolvedValueOnce({data:{code:'ok',email}})
+  expect(await (await resolve({id,action:'review'})).json()).toEqual({ok:true})
+  service.rpc.mockResolvedValueOnce({data:{code:'conflict'}})
+  expect((await resolve({id,action:'review'})).status).toBe(409)
+  service.rpc.mockResolvedValueOnce({data:{code:'ok',total:1,rows:[{...item,email,topic:'unknown'}]}})
+  expect((await schoolQueue(new Request(url))).status).toBe(503)
  })
  it('denies both reads and writes before touching private report data',async()=>{
   auth.get.mockResolvedValue({ok:false,response:Response.json({ok:false},{status:403})})

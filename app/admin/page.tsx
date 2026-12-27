@@ -131,6 +131,17 @@ const adminTools: AdminTool[] = [
     statValue: 'Match hygiene',
   },
   {
+    title: 'School safety',
+    href: '/admin/school-safety',
+    description: 'Review guardian reports, check family links and see recent case activity.',
+    badge: 'Private',
+    accent: 'blue',
+    icon: 'accountSecurity',
+    highlights: ['Open reports', 'Family links', 'Review history'],
+    statLabel: 'Best for',
+    statValue: 'School safety review',
+  },
+  {
     title: 'Team Chat Reports',
     href: '/admin/team-chat',
     description: 'Review private reports and remove inappropriate team posts.',
