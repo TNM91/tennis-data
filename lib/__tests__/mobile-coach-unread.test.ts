@@ -1,13 +1,19 @@
 import {expect,it,vi} from 'vitest'
 import type {SupabaseClient} from '@supabase/supabase-js'
 import {parseChatUnread,combinedChatUnread,paintChatsBadge} from '../../mobile/src/chat-unread'
-import {markCoachChatRead} from '../../mobile/src/coach-chats-data'
+import {CoachConversationUnavailable,markCoachChatRead} from '../../mobile/src/coach-chats-data'
 import type {CoachSend} from '../../mobile/src/coach-workspace-data'
 const owner='11111111-1111-4111-8111-111111111111',student='student-one',message='44444444-4444-4444-8444-444444444444'
 const teams=[{teamName:'Aces',leagueName:'City',flight:'4.0',unread:7}],coach={available:true,total:3,connections:[{id:student,unread:2},{id:'student-two',unread:1}]}
 const payload={ok:true,owner,total:7,teams}
 const client=(who=()=>owner)=>({auth:{getSession:async()=>({data:{session:{user:{id:who()},access_token:'synthetic-token'}},error:null})}} as SupabaseClient)
 const reply=()=>({status:200,data:{ok:true,owner,student,through:message},headers:{},url:''})
+
+it.each([401,403,404,503])('distinguishes access loss from a temporary read failure for %i',async status=>{
+ const mark=markCoachChatRead(client(),owner,()=>true,student,message,async()=>({...reply(),status,data:null}))
+ if(status===503)await expect(mark).rejects.not.toBeInstanceOf(CoachConversationUnavailable)
+ else await expect(mark).rejects.toBeInstanceOf(CoachConversationUnavailable)
+})
 
 it('preserves the installed-build team contract while combining optional coach counts in the new client',()=>{
  expect(parseChatUnread(payload,owner)).toEqual({owner,total:7,teams})

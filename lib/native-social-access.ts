@@ -9,6 +9,15 @@ export async function socialAccess(client:SupabaseClient,adultOnly=false) {
   } catch { return false }
 }
 
+// The legacy social permission deliberately allows some unscreened accounts.
+// Private coach invitations and delivery always require the stricter pair check.
+export async function privateCoachingAllowed(service:SupabaseClient,coach:string,player:string){
+ const {data,error}=await service.rpc('native_private_coaching_allowed',{p_coach:coach,p_player:player})
+   .abortSignal(AbortSignal.timeout(4000)).retry(false)
+ if(error||typeof data!=='boolean')throw Error('Coaching permission check unavailable')
+ return data
+}
+
 export function requiresSocialAccess(request:Request) {
   const path=new URL(request.url).pathname.replace(/\/+$/,'')
   if(path.startsWith('/api/mobile/')){

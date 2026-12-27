@@ -33,7 +33,7 @@ vi.mock('@supabase/supabase-js', () => ({
         }
       }
 
-      if (table === 'coach_player_links') {
+      if (table === 'native_active_coach_pairs') {
         return {
           select() {
             return this
@@ -65,6 +65,7 @@ vi.mock('@supabase/supabase-js', () => ({
         }
       }
 
+      if (table !== 'native_coach_calendar_assignments') throw Error('Expected current coach permissions')
       return {
         select() {
           return this

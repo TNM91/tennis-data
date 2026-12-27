@@ -1,18 +1,12 @@
 import type {SupabaseClient} from '@supabase/supabase-js'
 import {canAcceptCoachInviteEmail, isCoachInviteExpired} from './coach-invites'
 import {privateCoachingNotice} from './native-coach-connection-contract'
+import {privateCoachingAllowed} from './native-social-access'
 import {createHash} from 'node:crypto'
 
 export class CoachInviteAcceptanceFault extends Error {constructor(public status: number, message: string) {super(message)}}
 const unavailable = () => new CoachInviteAcceptanceFault(409, 'This invitation or student connection changed. Refresh before trying again.')
 const privateConnectionUnavailable = () => new CoachInviteAcceptanceFault(412, privateCoachingNotice)
-
-async function checkPrivateConnection(service:SupabaseClient,coach:string,player:string){
- const {data,error}=await service.rpc('native_private_coaching_allowed',{p_coach:coach,p_player:player})
-   .abortSignal(AbortSignal.timeout(4000)).retry(false)
- if(error||typeof data!=='boolean')throw Error('Coaching permission check unavailable')
- if(!data)throw privateConnectionUnavailable()
-}
 
 export async function readCoachInvitationForPlayer(service:SupabaseClient,token:string,user:{id:string;email?:string|null},namedStudent=false){
  const {data: invite, error} = await service.from('coach_student_invites').select('id,coach_user_id,student_link_id,invite_email,status,expires_at,updated_at,accepted_by_user_id,message').eq('invite_token', token).abortSignal(AbortSignal.timeout(12000)).maybeSingle()
@@ -26,7 +20,7 @@ export async function readCoachInvitationForPlayer(service:SupabaseClient,token:
  if (invite.coach_user_id === user.id) throw new CoachInviteAcceptanceFault(409, 'Use your student’s account to accept this invitation.')
  // A verified email and legacy messaging access do not establish adult status.
  // Use only the authenticated recipient and stored coach, never request IDs.
- await checkPrivateConnection(service,invite.coach_user_id,user.id)
+ if(!await privateCoachingAllowed(service,invite.coach_user_id,user.id))throw privateConnectionUnavailable()
  const readLink = () => service.from('coach_player_links').select('id,coach_user_id,player_user_id,status,updated_at,player_name,level_label').eq('coach_user_id', invite.coach_user_id).eq('id', invite.student_link_id).abortSignal(AbortSignal.timeout(12000)).maybeSingle()
  const link = invite.student_link_id ? await readLink() : null
  if (link?.error) throw Error('Student read failed')

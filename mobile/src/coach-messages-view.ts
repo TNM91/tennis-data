@@ -6,7 +6,7 @@ import {coachId,coachRecord} from '../../lib/native-coach-contract'
 import {html} from './match-details'
 import {loadCoachWorkspace,type CoachSend} from './coach-workspace-data'
 import {openTiqCoachAlignment} from './tiq-coach-alignment'
-import {readCoachChatConnections,markCoachChatRead,type CoachChatConnection} from './coach-chats-data'
+import {checkCoachConversationAccess,CoachConversationUnavailable,readCoachChatConnections,markCoachChatRead,type CoachChatConnection} from './coach-chats-data'
 import {openLevelUp} from './level-up-view'
 import {firstPartyBuild} from './build-scope'
 import {loadTrainingCoachWork,trainingAssignmentQueue,trainingCoachFeedback} from './training-inbox-data'
@@ -29,7 +29,8 @@ export function openCoachMessages(client:SupabaseClient,owner:string,current:()=
  let searching=false,query='',matchId='',searchReturn:HTMLElement|null=null
  let link:ReturnType<typeof openChatLink>|null=null
  const changes=createCoachMessageChangeTracker()
- const active=()=>!disposed&&current(),focus=()=>dialog.querySelector<HTMLElement>('h1')?.focus({preventScroll:true})
+ let unavailable=false
+ const active=()=>!disposed&&!unavailable&&current(),focus=()=>dialog.querySelector<HTMLElement>('h1')?.focus({preventScroll:true})
  const nearLatest=()=>{
   const last=dialog.querySelector<HTMLElement>('[data-coach-message-id]:last-child');if(!last)return false
   const bounds=last.getBoundingClientRect(),viewport=dialog.getBoundingClientRect(),top=Math.max(0,viewport.top,dialog.querySelector('header')?.getBoundingClientRect().bottom||0)
@@ -45,7 +46,20 @@ export function openCoachMessages(client:SupabaseClient,owner:string,current:()=
  }
  const canAutoLoad=()=>active()&&!training?.isOpen()&&dialog.isConnected&&Boolean(selected)&&!pending&&!leaving&&!searching&&!link?.isOpen()&&nativeActive&&document.visibilityState==='visible'&&summary?.owner===owner&&summary.coach?.available===true&&summary.coach.connections.some(connection=>connection.id===selected)&&nearLatest()
  const autoCatchup=createCoachAutoCatchup(()=>!busy&&canAutoLoad(),()=>run(false,true,true))
- const dispose=()=>{if(disposed)return;disposed=true;training?.dispose();training=null;link?.dispose();link=null;autoCatchup.dispose();stopCounts();summary=null;refreshFocus=null;searchReturn=null;query='';matchId='';readObserver?.disconnect();readObserver=null;document.removeEventListener('visibilitychange',readVisibility);void appHandle?.remove();pending=null;messages=[];connections=[];text='';dialog.close();dialog.remove();if(current()){if(trigger?.isConnected)trigger.focus({preventScroll:true});onClose?.()}}
+ const endConversation=()=>{
+  training?.dispose();training=null;link?.dispose();link=null;autoCatchup.dispose();stopCounts();summary=null;refreshFocus=null;searchReturn=null;query='';matchId='';readObserver?.disconnect();readObserver=null;document.removeEventListener('visibilitychange',readVisibility);void appHandle?.remove();pending=null;messages=[];connections=[];text=''
+  selected=readTried=readNotice=notice='';openingDraft=undefined;leaveAction=null
+  searching=leaving=busy=refreshing=checked=more=false
+ }
+ const dispose=()=>{if(disposed)return;disposed=true;if(!unavailable)endConversation();dialog.close();dialog.remove();if(current()){if(trigger?.isConnected)trigger.focus({preventScroll:true});onClose?.()}}
+ const showUnavailable=()=>{
+  unavailable=true
+  endConversation()
+  dialog.innerHTML='<header class="native-coach-header"><div><small>Private coaching</small><h1 tabindex="-1">Chat unavailable</h1></div><button type="button" class="secondary" data-close>Close</button></header><div class="coach-premium-body"><p role="status">This private conversation is no longer available.</p></div>'
+  dialog.querySelector('[data-close]')?.addEventListener('click',dispose)
+  dialog.scrollTop=0
+  focus()
+ }
  const requestLeave=(next?:()=>void)=>{if(training?.isOpen()){training.back();return}if(busy&&!refreshing)return;if(text||pending){leaving=true;leaveAction=()=>{dispose();next?.()};render();focus()}else{dispose();next?.()}}
  const back=()=>{if(training?.isOpen())training.back();else if(link?.isOpen())link.dispose();else if(leaving){leaving=false;render()}else if(searching)closeSearch();else requestLeave();return true}
  const request=async(write:boolean,automatic=false)=>{
@@ -54,7 +68,7 @@ export function openCoachMessages(client:SupabaseClient,owner:string,current:()=
    if(Capacitor.isNativePlatform()){try{nativeActive=(await App.getState()).isActive}catch{throw new CoachAutoCatchupCancelled()}}
    if(!canAutoLoad())throw new CoachAutoCatchupCancelled()
   }
-  const options={url:'https://www.tenaceiq.com/api/mobile/coach/messages'+(selected?'?'+new URLSearchParams({student:coachId(selected),...(pending?{message:pending.id}:{})}):''),headers:{Authorization:'Bearer '+session.access_token,'Content-Type':'application/json','Cache-Control':'no-store'},disableRedirects:true,responseType:'json' as const,webFetchExtra:{cache:'no-store' as const},connectTimeout:12000,readTimeout:30000,...(write&&pending?{data:pending}:{})};const r=send?await send(write?'POST':'GET',options):write?await CapacitorHttp.post(options):await CapacitorHttp.get(options);await scenarioOwner(client,owner,active);const body=coachRecord(r.data);if(r.status!==200||body.ok!==true||body.owner!==owner||JSON.stringify(body).length>500000)throw Error('Messages could not be confirmed. Refresh before trying again.');return body}
+  const options={url:'https://www.tenaceiq.com/api/mobile/coach/messages'+(selected?'?'+new URLSearchParams({student:coachId(selected),...(pending?{message:pending.id}:{})}):''),headers:{Authorization:'Bearer '+session.access_token,'Content-Type':'application/json','Cache-Control':'no-store'},disableRedirects:true,responseType:'json' as const,webFetchExtra:{cache:'no-store' as const},connectTimeout:12000,readTimeout:30000,...(write&&pending?{data:pending}:{})};const r=send?await send(write?'POST':'GET',options):write?await CapacitorHttp.post(options):await CapacitorHttp.get(options);await scenarioOwner(client,owner,active);checkCoachConversationAccess(r.status);const body=coachRecord(r.data);if(r.status!==200||body.ok!==true||body.owner!==owner||JSON.stringify(body).length>500000)throw Error('Messages could not be confirmed. Refresh before trying again.');return body}
  const run=async(write=false,preserve=false,automatic=false)=>{
   if(!active()||busy||write&&pending&&!checked)return
   if(!write&&!automatic){readTried='';readNotice=''}
@@ -86,7 +100,7 @@ export function openCoachMessages(client:SupabaseClient,owner:string,current:()=
     if(pending&&hit?.id===pending.id&&hit.mine&&hit.body===pending.body){pending=null;text='';notice='Message sent.'}
     else if(pending){checked=true;notice='This message was not found. Retry the same message or discard it.'}else notice=automatic?'Conversation updated.':''
    }
-  }catch(error){if(active()){if(error instanceof CoachAutoCatchupCancelled)notice='';else{checked=false;notice=error instanceof Error?error.message:'Messages are unavailable.'}}}
+  }catch(error){if(active()){if(error instanceof CoachConversationUnavailable)showUnavailable();else if(error instanceof CoachAutoCatchupCancelled)notice='';else{checked=false;notice=error instanceof Error?error.message:'Messages are unavailable.'}}}
   finally{
    if(active()){
     busy=false;refreshing=false
@@ -121,7 +135,12 @@ export function openCoachMessages(client:SupabaseClient,owner:string,current:()=
    if(!active()||selected!==student||document.visibilityState!=='visible')return
    await markCoachChatRead(client,owner,()=>active()&&selected===student&&!link?.isOpen()&&!training?.isOpen(),student,last.id,send)
    if(active()&&selected===student){readNotice='';onRead?.()}
-  }catch{if(active()&&selected===student)readNotice='Couldn’t update your read status. Refresh messages to try again.'}
+  }catch(error){
+   if(active()&&selected===student){
+    if(error instanceof CoachConversationUnavailable)showUnavailable()
+    else readNotice='Couldn’t update your read status. Refresh messages to try again.'
+   }
+  }
   finally{readPending=false;if(active()){paintReadNotice();if(selected+':'+(messages.at(-1)?.id||'')!==readTried)void maybeRead()}}
  }
  const readVisibility=()=>{paintCatchup();if(document.visibilityState==='visible')void maybeRead()}
@@ -297,6 +316,6 @@ export function openCoachMessages(client:SupabaseClient,owner:string,current:()=
   paintCatchup()
  })
  stopCounts=watchCoachMessageCounts(owner,value=>{if(!active())return;summary=value;paintCatchup()})
- document.addEventListener('visibilitychange',readVisibility);dialog.addEventListener('scroll',()=>{paintCatchup();void maybeRead()},true);if(Capacitor.isNativePlatform())void App.addListener('appStateChange',state=>{nativeActive=state.isActive;paintCatchup();if(nativeActive)void maybeRead()}).then(handle=>{if(disposed)void handle.remove();else appHandle=handle}).catch(()=>{});document.body.append(dialog);dialog.showModal();dialog.oncancel=e=>{e.preventDefault();back()};render();void run()
+ document.addEventListener('visibilitychange',readVisibility);dialog.addEventListener('scroll',()=>{paintCatchup();void maybeRead()},true);if(Capacitor.isNativePlatform())void App.addListener('appStateChange',state=>{nativeActive=state.isActive;paintCatchup();if(nativeActive)void maybeRead()}).then(handle=>{if(disposed||unavailable)void handle.remove();else appHandle=handle}).catch(()=>{});document.body.append(dialog);dialog.showModal();dialog.oncancel=e=>{e.preventDefault();back()};render();void run()
  return {dispose,requestLeave,back,isOpen:()=>!disposed}
 }
