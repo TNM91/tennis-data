@@ -75,13 +75,18 @@ it('keeps badge counts and lists consistent with the chat and coaching links a c
     const coach='not.like./coach?student=%',matches='not.like./chats?room=%&exhibition=%'
     const practices='not.like./chats?room=%&practice=%'
     const lineups='not.like./team-room?%&seasonLineup=%'
-    expect(await filters({})).toEqual([coach,matches,practices,lineups])
-    expect(await filters({'x-tiq-coach-activity':'1'})).toEqual([matches,practices,lineups])
-    expect(await filters({'X-TenAceIQ-Exhibitions':'1'})).toEqual([coach,practices,lineups])
+    const backups='not.like./team-room?%&backupPlan=%'
+    const reviews='not.like./team-room?%&captainReview=%'
+    expect(await filters({})).toEqual([coach,matches,practices,lineups,backups,reviews])
+    expect(await filters({'x-tiq-coach-activity':'1'})).toEqual([matches,practices,lineups,backups,reviews])
+    expect(await filters({'X-TenAceIQ-Exhibitions':'1'})).toEqual([coach,practices,lineups,backups,reviews])
     const previous={'x-tiq-coach-activity':'1','X-TenAceIQ-Exhibitions':'1'}
-    expect(await filters(previous)).toEqual([practices,lineups])
+    expect(await filters(previous)).toEqual([practices,lineups,backups,reviews])
     const practiceClient={...previous,'X-TenAceIQ-Group-Practice-Alerts':'1'}
-    expect(await filters(practiceClient)).toEqual([lineups])
-    expect(await filters({...practiceClient,'X-TenAceIQ-Season-Lineups':'1'})).toEqual([])
+    expect(await filters(practiceClient)).toEqual([lineups,backups,reviews])
+    const lineupClient={...practiceClient,'X-TenAceIQ-Season-Lineups':'1'}
+    expect(await filters(lineupClient)).toEqual([backups,reviews])
+    expect(await filters({...lineupClient,'X-TenAceIQ-Backup-Alerts':'1'})).toEqual([reviews])
+    expect(await filters({...lineupClient,'X-TenAceIQ-Backup-Alerts':'2'})).toEqual([])
   }
 })
