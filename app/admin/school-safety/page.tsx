@@ -10,6 +10,7 @@ function SafetyAccount(){
  const {session}=useAuth()
  return <div className={styles.frame}>
   <Link href="/admin">← Admin</Link>
+  <Link style={{float:'right'}} href="/admin/schools">School setup →</Link>
   <SchoolSafety key={session?.user.id||'signed-out'} token={session?.access_token||''}/>
  </div>
 }

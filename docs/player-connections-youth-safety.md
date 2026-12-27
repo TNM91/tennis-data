@@ -43,14 +43,7 @@ Coach priorities filter linked records before counting assignments. Private coac
 
 ## Schools family links
 
-1. Operations checks the school’s authority and the designated official through an independent school channel. Record the evidence and season end in the restricted staff process. Look up the school’s permanent ID before opening a new season. A Pro or coach account cannot self-provision. Bind the confirmed official’s account ID, team label, season end and verified school ID after the identity migrations below.
-
-   ```sql
-   insert into private.native_school_offices(official,school,valid_until,school_id)
-   select $1::uuid, $2, $3::timestamptz, $4
-   where private.native_age_matches($1::uuid,'adult') and $3::timestamptz > now()
-   returning id;
-   ```
+1. Operations verifies the school and designated official using district confirmation or a callback to a published school number. Keep evidence and season dates in the restricted staff process. In **Admin → School setup**, search by the school's permanent ID. After activation, open **Manage coaches → Authorize coach** and confirm the official's existing account email, team and season, end time and approved tools. This grants the ability to request family links. A coach cannot approve their own appointment.
 
 2. The official checks the relationship against school records. In **Account settings → Schools · Family links**, they enter two existing verified account emails and attest to the check. The official, athlete and guardian must be separate accounts. Make sure the request goes to the right family before proceeding.
 3. The teen opens **Schools · Family links** from **Your practice**. They can decline or approve. Only after approval can the guardian see the request in their own account settings. The guardian can decline or confirm. Both parties see masked account hints. These are in-app requests. No text, email or push notification is sent.
@@ -60,15 +53,9 @@ An active link opens the selected program's supervised schedule and updates. It 
 
 ## School dashboard in the local 1.1 candidate
 
-Each verified appointment represents one program and season. Use a new appointment for a new season. Do not recycle an office ID, extend an expired term or reassign an official over an existing audience. There is no staff self-service or delegation. After independent school authorization, an operator with private database access can grant just the approved rights. Scheduling, announcements, coaching and Match Day all start off. Bind the appointment ID, official ID and four approved booleans. Check that exactly one row matches and record the change in the restricted staff process.
+Each appointment is for one program and season. A new season or staff replacement requires a new appointment. Never reuse an office ID or extend an expired term. Only eligible adult admins independent of the school can manage it. Staff have no self-service or delegation. Optional coaching, scheduling, announcements and Match Day permissions start off. Family link requests are included in every appointment.
 
-```sql
-update private.native_school_offices
-set can_schedule=$3::boolean, can_announce=$4::boolean, can_coach=$5::boolean, can_run_matches=$6::boolean
-where id=$1::uuid and official=$2::uuid and not suspended
-  and valid_until>now() and private.native_age_matches(official,'adult')
-returning id,can_schedule,can_announce,can_coach,can_run_matches,valid_until;
-```
+Use **Edit access** to update permissions or shorten an active term after rechecking authorization. Choose **Suspend** immediately if necessary. Suspension blocks the office and linked access. Before using **Restore access**, review prior family links because eligible links may resume. Stale edits fail, so reopen setup and review the latest record before trying again. The receipt prefix identifies an entry in the private setup log, which records the operator, scope, action, selected method and changes without contact emails or free-form evidence. The interface hides records when the tab is hidden. No verification messages are sent.
 
 | View | Permitted actions | Limits |
 | --- | --- | --- |
@@ -121,26 +108,9 @@ Open **Admin → School safety → Open safety dashboard** or use the link in **
 
 Before rollout, define independent coverage, escalation and retention. Verify erasure, access denial, cross-device revocation and existing practice consent with synthetic accounts. Rehearse `20261227000900_school_guardian_activity.sql` and `20261227001000_school_safety_dashboard.sql` after the supervised drills migration. The latter removes access to the pilot list of guardian email addresses.
 
-1. Apply `20261227001100_verified_school_ids.sql` in the rehearsal environment. For each independently verified institution, use one permanent ID (3–16 uppercase letters, digits or hyphens, starting with a letter or digit). Use separate IDs for distinct schools with the same name. Use the same ID for all seasons, team names and spelling variations of one school. Never guess from a label or email domain. Bind the institution ID and display name only for a newly verified school. Then bind the office ID and confirmed institution ID for each existing office. Check that exactly one office was updated for each mapping.
-
-   ```sql
-   insert into private.verified_schools(school_id,name) values($1,$2);
-
-   update private.native_school_offices set school_id=$2
-   where id=$1::uuid and school_id is null returning id,school,school_id;
-
-   select id,school from private.native_school_offices where school_id is null;
-   ```
-
-2. Verify the assignments, including historical offices. A new official requires a new office. `20261227001200_school_safety_escalation.sql` stops if any office has no verified ID. Apply it only after the list of missing IDs is empty. Release the compatible API and dashboard together.
-3. Assign independent adult admins with confirmed email addresses to `primary` and `backup` shifts using restricted operations access. Bind reviewer UUID, duty and a future end time. Confirm two distinct eligible reviewers for each school, including when someone is unavailable. Never test live delivery with a family’s account.
-
-   ```sql
-   insert into private.school_safety_duty(reviewer,duty,valid_until)
-   select p.id,$2,$3::timestamptz from public.profiles p
-   where p.id=$1::uuid and p.role='admin' and private.native_age_matches(p.id,'adult')
-     and $3::timestamptz>now() returning reviewer,duty,valid_until;
-   ```
+1. In rehearsal, apply `20261227001100_verified_school_ids.sql` and `20261227001150_school_setup.sql` in order. Make the matching setup API and dashboard available before activation. In **Admin → School setup**, search for the verified institution first. Register each school once with a permanent ID of 3–16 uppercase letters, digits or hyphens, starting with a letter or digit. Reuse the ID across seasons, programs and spelling variants. Verify separate institutions with identical names independently. Never infer identity from a name or email suffix.
+2. Under the correct school, choose **Match existing teams**. Compare every historical appointment against independent records. Stop if the masked hint and office reference are ambiguous. A match is permanent. Verify all assignments and the zero unmatched count before applying `20261227001200_school_safety_escalation.sql`. It stops if even one office lacks a school ID. Refresh setup after activation to open coach and reviewer controls.
+3. In **Reviewers**, assign two different eligible adult admins with confirmed account emails to primary and backup shifts. End times are local to the operator's device. Duty is global across eligible schools. An admin cannot assign or change their own shift. The registry counts independent reviewers per school, excluding current and past affiliations. Check each school after staff or duty changes and before shift expiry. Assigning duty is separate from granting the admin role or enabling delivery. Never test live delivery with a family’s account.
 
 4. Keep `SCHOOL_SAFETY_ALERTS_ENABLED` off until the duty roster, sender domain, delivery, failure response and manual monitoring are verified. The server needs `CRON_SECRET`, `SUPABASE_SERVICE_ROLE_KEY` and `RESEND_API_KEY`. The sender uses `TENACEIQ_EMAIL_FROM` or the TenAceIQ notifications address. The scheduled route accepts only the cron credential. Give selected reviewers the private dashboard URL and agree how they will handle coverage gaps.
 

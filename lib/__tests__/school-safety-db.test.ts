@@ -90,6 +90,94 @@ it('separates private review from school access, records disclosures and paginat
  }finally{await db.close()}
 },30000)
 
+it('stages historical mapping, limits coach rights, and counts only eligible independent reviewers',async()=>{
+ const db=new PGlite()
+ try{
+  await seedSafety(db)
+  const migrate=async(name:string)=>db.exec(await readFile('supabase/migrations/2026122700'+name+'.sql','utf8'))
+  await migrate('1100_verified_school_ids')
+  await migrate('1150_school_setup')
+  type Row={revision:string;office:string;reviewer:string;label:string;rights:object;coverage:object;restricted:boolean}
+  type Reply={code:string;ready:boolean;items:Row[];unassigned:number;coverage:object}
+  const run=async(input:object,operator=reviewer)=>(await db.query<{v:Reply}>(
+    'select public.native_school_setup($1,$2) v',[operator,JSON.stringify(input)])).rows[0].v
+  const school='MO-11',label='North Ridge High',until=new Date(Date.now()+86400000*60).toISOString()
+  const verified={method:'callback',confirmed:true}
+  const register={action:'register',school,label,...verified}
+  const catalog={action:'catalog'},program={action:'program',school},legacy={action:'legacy'}
+  const read=async()=> (await run(program)).items
+  const rights={coach:true,announce:false,matches:false,schedule:true}
+  const appoint={action:'appoint',school,label:'Varsity',email:other+'@example.test',until,rights,...verified}
+  await db.exec('set role authenticated')
+  await expect(run(register)).rejects.toThrow(/permission denied/)
+  await db.exec('reset role;set role service_role')
+  await expect(db.exec('select * from private.school_setup_log')).rejects.toThrow(/permission denied/)
+  expect((await run(register,athlete)).code).toBe('unavailable')
+  expect((await run({...register,confirmed:false})).code).toBe('invalid')
+  expect((await run(register)).code).toBe('ok')
+  expect((await run(register)).code).toBe('conflict')
+  const duplicate={...register,school:'MO-12'}
+  expect((await run(duplicate)).code).toBe('same_name')
+  expect((await run({...duplicate,distinctSchool:true})).code).toBe('ok')
+  expect(await run({...catalog,search:'mo-12'})).toMatchObject({total:1,items:[{school:'MO-12'}]})
+  expect((await run(appoint)).code).toBe('unavailable')
+  const unmatched=await run(legacy)
+  expect(unmatched).toMatchObject({ready:false,unassigned:1})
+  const map={action:'map',school,office,revision:unmatched.items[0].revision,...verified}
+  expect((await run(map,guardian)).code).toBe('unavailable')
+  expect((await run(map,staff)).code).toBe('unavailable')
+  expect((await run(map)).code).toBe('ok')
+  expect((await run({...map,school:'MO-12'})).code).toBe('conflict')
+  expect((await run(legacy)).unassigned).toBe(0)
+  await db.exec('reset role')
+  await migrate('1200_school_safety_escalation')
+  await db.exec('set role service_role')
+  expect((await run(program,guardian)).code).toBe('unavailable')
+  expect((await run(program,staff)).code).toBe('unavailable')
+  expect((await run(program)).coverage).toEqual({primary:0,backup:0})
+  for(const who of [reviewer,athlete])expect((await run({...appoint,email:who+'@example.test'})).code).toBe('unavailable')
+  expect((await run({...appoint,rights:{coach:true}})).code).toBe('invalid')
+  expect((await run({...appoint,until:'2020-01-01T00:00:00Z'})).code).toBe('invalid')
+  const assign={action:'assign',until,confirmed:true,method:'duty',duty:'primary'}
+  expect((await run({...assign,email:reviewer+'@example.test'})).code).toBe('unavailable')
+  expect((await run({...assign,email:other+'@example.test'})).code).toBe('ok')
+  expect((await run(program)).coverage).toEqual({primary:1,backup:0})
+  expect((await run(appoint)).code).toBe('ok')
+  expect((await run(appoint)).code).toBe('conflict')
+  expect((await run(program)).coverage).toEqual({primary:0,backup:0})
+  const members=await read()
+  const varsity=members.find(row=>row.label==='Varsity')!
+  expect(varsity.rights).toEqual(rights)
+  expect(JSON.stringify(members)).not.toContain(other+'@')
+  const current=async()=>(await read()).find(row=>row.office===varsity.office)!
+  const suspend={action:'suspend',office:varsity.office,school,revision:varsity.revision,confirmed:true}
+  expect((await run(suspend,other)).code).toBe('unavailable')
+  expect((await run(suspend)).code).toBe('ok')
+  expect((await run(suspend)).code).toBe('conflict')
+  const board=async()=>(await db.query<{v:{code:string}}>('select public.native_school_program($1,$2) v',
+    [other,JSON.stringify({action:'school',scope:varsity.office,intent:'overview'})])).rows[0].v
+  expect((await board()).code).toBe('unavailable')
+  const change={...suspend,...verified,action:'change',until,rights:{...rights,announce:true}}
+  expect((await run(change)).code).toBe('conflict')
+  expect((await run({...change,revision:(await current()).revision})).code).toBe('ok')
+  expect((await board()).code).toBe('ok')
+  expect((await current()).rights).toEqual(change.rights)
+  const duties=async()=>(await run({action:'duties'})).items[0]
+  const renew={action:'renew',reviewer:other,revision:(await duties()).revision,confirmed:true,method:'duty',until,duty:'backup'}
+  expect((await run(renew,other)).code).toBe('unavailable')
+  expect((await run(renew)).code).toBe('ok')
+  const end={action:'endDuty',reviewer:other,revision:renew.revision,confirmed:true}
+  expect((await run(end)).code).toBe('conflict')
+  expect((await run({...end,revision:(await duties()).revision})).code).toBe('ok')
+  expect((await run({action:'duties'})).items).toHaveLength(0)
+  await db.exec('reset role')
+  await db.query("update public.profiles set role='player' where id=$1",[reviewer])
+  expect((await run(catalog)).code).toBe('unavailable')
+  const log=(await db.query('select * from private.school_setup_log')).rows
+  expect(log).toHaveLength(9)
+  expect(JSON.stringify(log)).not.toContain('@')
+ }finally{await db.close()}
+},30000)
 it('enforces verified school IDs and escalates outstanding reports only to eligible independent adults',async()=>{
  const db=new PGlite()
  try{

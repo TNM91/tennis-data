@@ -131,6 +131,17 @@ const adminTools: AdminTool[] = [
     statValue: 'Match hygiene',
   },
   {
+    title: 'School setup',
+    href: '/admin/schools',
+    description: 'Register verified schools, authorize coaches and check reviewer coverage.',
+    badge: 'Private',
+    accent: 'blue',
+    icon: 'coachTennis',
+    highlights: ['School registry', 'Staff permissions', 'Reviewers'],
+    statLabel: 'Best for',
+    statValue: 'Staff access',
+  },
+  {
     title: 'School safety',
     href: '/admin/school-safety',
     description: 'Review guardian reports, check family links and see recent case activity.',
