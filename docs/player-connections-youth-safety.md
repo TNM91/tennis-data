@@ -41,6 +41,8 @@ Coach priorities filter linked records before counting assignments. Private coac
 
 **Combined rehearsal from build 478**
 
+Run `supabase/operations/verify-coaching-upgrade-baseline.sql` as a read-only check first. Look for `ready_for_rehearsal = true`. The result checks the migration version, account deletion, school ID mapping, calendar permissions, six tables with row-level security, six server-only functions and eight conditions the upgrade changes. If any check fails, investigate the reported column before continuing. This check never applies migrations.
+
 If the partner practice changes for 479 have not shipped, use `node scripts/rehearse-coaching-upgrade.mjs` from the repository root to generate a rollback-only check for the two 479 migrations and all nine 480 migrations in order. Run the complete generated file in one session after confirming the intended project. It makes no migration history entries. It tests an empty school registry path and stops before any change if an existing school office requires a verified ID. Never remove an office to make this check pass. If the baseline advanced or school records need mapping, prepare a new rehearsal for that state.
 
 Expect `TIQ_480_ROLLED_BACK`, version `20261227000200` and both readiness values true. A successful rehearsal leaves the live service unchanged. Before activating the new permissions, check installed app upgrades for both members of an existing coaching pair. On older clients without an age screen, private coaching will be unavailable for an undeclared member. Test adult, teen and deferred choices separately, including recovery of existing memberships.

@@ -431,6 +431,25 @@ it('rehearses partner practice, coaching and supervised Schools from the 478 bas
   await db.exec(`create schema supabase_migrations;
    create table supabase_migrations.schema_migrations(version text primary key);
    insert into supabase_migrations.schema_migrations values('20261227000200');`)
+  // The audited column snapshot does not carry these existing table policies
+  // and service grants. Reproduce them only inside this disposable database.
+  await db.exec(`alter table public.coach_assignments enable row level security;
+    alter table public.internal_conversations enable row level security;
+    grant select on public.coach_player_links, public.coach_assignments to service_role;`)
+  const baseline=await readFile('supabase/operations/verify-coaching-upgrade-baseline.sql','utf8')
+  const preflight=async()=>(await db.query(baseline)).rows[0]
+  expect(await preflight()).toMatchObject({ready_for_rehearsal:true})
+  for(const change of [
+   'alter table public.coach_assignments disable row level security',
+   'grant execute on function public.native_coach_assessments(uuid,text) to authenticated',
+   'revoke select on public.coach_assignments from service_role',
+   "insert into supabase_migrations.schema_migrations values('20261227000300')",
+  ]){
+   await db.exec('begin')
+   await db.exec(change)
+   expect(await preflight(),change).toMatchObject({ready_for_rehearsal:false})
+   await db.exec('rollback')
+  }
   const check=async(installed:boolean)=>{
    const routines=(await db.query(`select proname,has_function_privilege('service_role',oid,'execute') as server,
      has_function_privilege('anon',oid,'execute') or has_function_privilege('authenticated',oid,'execute') as exposed
@@ -449,6 +468,7 @@ it('rehearses partner practice, coaching and supervised Schools from the 478 bas
   await db.query('insert into auth.users(id,email,email_confirmed_at) values($1,$2,now())',[staff,email(staff)])
   await db.query(`insert into private.native_school_offices(id,official,school,valid_until)
     values($1,$2,'North',now()+interval '6 months')`,[office,staff])
+  expect(await preflight()).toMatchObject({ready_for_rehearsal:false,mapping_needed:true})
   await expect(db.exec(rehearsal)).rejects.toThrow(/school offices need verified IDs/)
   await db.exec('rollback')
   await check(false)
@@ -456,6 +476,7 @@ it('rehearses partner practice, coaching and supervised Schools from the 478 bas
   await db.query('delete from private.native_school_offices where id=$1',[office])
   const result=await db.exec(rehearsal)
   expect(result.at(-1)?.rows).toEqual([{outcome:'TIQ_480_ROLLED_BACK',latest:'20261227000200',erasure_ready:true,queue_ready:'true'}])
+  expect(await preflight()).toMatchObject({ready_for_rehearsal:true})
   await check(false)
   // A standalone install here exists only in this disposable PGlite instance.
   for(const name of upgrades){
@@ -463,6 +484,7 @@ it('rehearses partner practice, coaching and supervised Schools from the 478 bas
    expect(await inventory(),name).toEqual(before)
   }
   await check(true)
+  expect(await preflight()).toMatchObject({ready_for_rehearsal:false,pending:false})
   await expect(db.exec(rehearsal)).rejects.toThrow(/Unexpected starting schema/)
   await db.exec('rollback')
   await check(true)
