@@ -7,6 +7,8 @@ import {groupPracticeAlertsHeader} from '@/lib/group-practice-contract'
 import {seasonLineupsHeader} from '@/lib/team-season-lineups'
 import {backupAlertsHeader} from '@/lib/match-lineup-backups'
 import {boardHeader} from '@/lib/team-match-day'
+import {scoreTitles} from '@/lib/match-score-alerts'
+import {updateId} from '@/lib/native-updates-contract'
 
 export const runtime = 'nodejs'
 export const maxDuration = 30
@@ -23,6 +25,17 @@ export async function GET(request: Request) {
     if (!account) return denied(401)
     const params = new URL(request.url).searchParams
     const op = params.get('op') ?? 'list'
+    if (op === 'score') {
+      const notice = params.get('notice')
+      if (!updateId(notice) || params.size !== 2 || request.headers.get(boardHeader) !== '1') return denied(400)
+      const owner = account.user.id
+      const {data,error} = await accountClient(supabaseKey, account.token).from(source)
+        .select('id,recipient_profile_id,notification_type,title,body,href,conversation_id,schedule_event_id,read_at,created_at')
+        .eq('id',notice).eq('recipient_profile_id',owner).eq('notification_type','schedule')
+        .in('title',Object.values(scoreTitles)).like('href','/team-room?%&live=1').limit(1).retry(false)
+      if (error || !Array.isArray(data) || data.some(r=>r.recipient_profile_id!==owner || r.id!==notice)) return denied(503)
+      return json({ok:true,owner,rows:data})
+    }
     const allowed = op === 'count' ? ['op'] : ['op', 'unread', 'category', 'before', 'id']
     if (!['list', 'count'].includes(op) || [...params.keys()].some(key => !allowed.includes(key) || params.getAll(key).length !== 1)) return denied(400)
 

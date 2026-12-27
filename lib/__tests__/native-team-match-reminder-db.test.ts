@@ -824,6 +824,17 @@ it('runs private substitution, protects court revisions and posts only reviewed 
   await db.exec(readFileSync('supabase/migrations/20261217000100_team_match_day.sql','utf8'))
   await db.exec(readFileSync('supabase/migrations/20261218000300_private_sub_invites.sql','utf8'))
   await db.exec(readFileSync('supabase/migrations/20261227000100_team_match_center.sql','utf8'))
+  await db.exec(`create table private.native_chat_hit_reminders(id uuid primary key,due_at timestamptz);
+    create function private.native_player_chat_account(owner uuid) returns boolean language sql as $$
+      select exists(select 1 from public.profiles where id=owner) $$`)
+  for(const [file,stop] of [['20261114000700_native_chat_hit_push','create function public.claim_native_hit_push'],
+    ['20261119000100_native_coach_activity','-- The notice and the assignment']]){
+    await db.exec(readFileSync('supabase/migrations/'+file+'.sql','utf8').split(stop)[0]+'commit;')
+  }
+  await db.exec(readFileSync('supabase/migrations/20261127000100_android_activity_push.sql','utf8'))
+  const practice=readFileSync('supabase/migrations/20261225000500_group_practice_reminders.sql','utf8')
+  await db.exec(practice.slice(practice.indexOf('alter table private.native_hit_push_devices'),practice.indexOf('create or replace function private.sync_group_practice_alerts')))
+  await db.exec(readFileSync('supabase/migrations/20261227000200_match_day_score_alerts.sql','utf8'))
   const plan={version:lineupVersion,courts:[{format:'singles',players:[captain]},{format:'doubles',players:[awaiting,replied]}],
     names:{[captain]:'Captain',[awaiting]:'Alex',[replied]:'Casey'}}
   await db.query("update native_team_next_fixtures set lineup=$1,published_lineup=$1,revision=$2,fixture=jsonb_build_object('date',((now() at time zone 'Etc/UTC')::date)::text,'time','00:00','timeZone','Etc/UTC','opponent','Topspin Club')",[JSON.stringify(plan),revision])
@@ -838,8 +849,18 @@ it('runs private substitution, protects court revisions and posts only reviewed 
   await db.exec('set role service_role')
   const invite={...drop,kind:'invite',reserve:lateReply,expected:null}
   await db.exec('begin')
-  const center=async(actor:string,change:object={kind:'read'},version=lineupVersion)=>(await db.query<{v:{status:number;day:import('../team-match-day').MatchDay}}>(
-    "select native_team_match_day_v3($1,$2,'Aces','City','4.0',true,$3,$4,$5,$6) v",[actor,room,revision,version,JSON.stringify(change),'/team-room?team=Aces&player='+actor+'&live=1'])).rows[0].v
+  const center=async(actor:string,change:{kind:string;[key:string]:unknown}={kind:'read'},version=lineupVersion)=>{
+    const fn=['report','approve','returnScore'].includes(change.kind)?'native_team_score_action':'native_team_match_day_v3'
+    return (await db.query<{v:{status:number;day:import('../team-match-day').MatchDay;scoreEvent?:string}}>(
+      "select "+fn+"($1,$2,'Aces','City','4.0',true,$3,$4,$5,$6) v",[actor,room,revision,version,JSON.stringify(change),'/team-room?team=Aces&player='+actor+'&live=1'])).rows[0].v
+  }
+  const bind=async(actor:string,index:number,legacy=false)=>db.query('select '+(legacy?'bind_native_practice_push':'bind_native_score_push')+
+    '($1,$2,$3,$4,true,true,false) ok',[id(index),'a'.repeat(64),actor,String(index).padStart(64,'0')])
+  for(const [actor,index] of [[captain,301],[replied,302],[awaiting,303],[captain,304]] as const)
+    expect((await bind(actor,index)).rows).toEqual([{ok:true}])
+  await bind(captain,304,true)
+  const claim=async(actor:string,event?:string)=>(await db.query(
+    'select profile_id,installation_id,kind from claim_match_score_push($1,$2)',[actor,event])).rows
   const alerts=async(actor:string,title:string)=>{
     await db.exec('set role authenticated')
     await db.query("select set_config('request.jwt.claim.sub',$1,false)",[actor])
@@ -879,14 +900,59 @@ it('runs private substitution, protects court revisions and posts only reviewed 
   expect((await center(awaiting,report)).status).toBe(409)
   expect((await center(awaiting)).day.board?.reports).toEqual([])
   expect(await alerts(captain,'Court score to review')).toHaveLength(1)
+  expect(await claim(captain,pending.stamp)).toEqual([])
+  expect(await claim(replied,pending.stamp)).toEqual([{profile_id:captain,installation_id:id(301),kind:'report'}])
+  expect(await claim(replied,pending.stamp)).toEqual([])
   const approve={kind:'approve',court:2,expected:pending.stamp}
   expect((await center(replied,approve)).status).toBe(403)
-  expect((await center(captain,{...approve,kind:'returnScore'})).day.board?.reports[0].returned).toBe(true)
+  const returnRequest={...approve,kind:'returnScore'}
+  expect((await center(captain,{...returnRequest,reason:'free text'})).status).toBe(400)
+  expect((await center(replied,{...returnRequest,reason:'winner'})).status).toBe(403)
+  await db.exec('savepoint legacy_return')
+  expect((await center(captain,returnRequest)).day.board?.reports[0].returned).toBe(true)
+  await db.exec('rollback to legacy_return')
+  expect((await center(captain,{...returnRequest,reason:'winner'})).day.board?.reports[0]).toMatchObject({returned:true,reason:'winner'})
+  expect((await center(awaiting)).day.board?.reports).toEqual([])
   expect(await alerts(replied,'Check your court score')).toHaveLength(1)
   const fix=(await center(replied)).day.board!.reports[0]
+  expect(fix.reason).toBe('winner')
+  expect(await claim(captain,fix.stamp)).toEqual([{profile_id:replied,installation_id:id(302),kind:'returnScore'}])
   const corrected=(await center(replied,{...report,expected:fix.stamp,score:'1-6, 4-6',won:false})).day.board!.reports[0]
+  expect(corrected.reason).toBeUndefined()
   expect((await center(captain,approve)).status).toBe(409)
-  const final=(await center(captain,{...approve,expected:corrected.stamp})).day
+  expect(await alerts(replied,'Check your court score')).toHaveLength(0)
+  const approval=await center(captain,{...approve,expected:corrected.stamp})
+  const final=approval.day
+  expect(await claim(replied,corrected.stamp)).toEqual([])
+  expect(await alerts(replied,'Court score approved')).toEqual([{href:'/team-room?team=Aces&player='+replied+'&live=1'}])
+  expect(await alerts(awaiting,'Court score approved')).toEqual([])
+  await db.exec('savepoint restricted_score')
+  await db.query("select set_config('test.restricted',$1,true)",[replied])
+  expect(await claim(captain,approval.scoreEvent)).toEqual([])
+  await db.exec('rollback to restricted_score')
+  const deliveries=await db.query<{notification_id:string;version:string;profile_id:string;installation_id:string;kind:string}>(
+    'select notification_id,updated_at::text as version,profile_id,installation_id,kind from claim_match_score_push($1,$2)',
+    [captain,approval.scoreEvent])
+  expect(deliveries.rows).toEqual([expect.objectContaining({profile_id:replied,installation_id:id(302),kind:'approve'})])
+  expect(await claim(captain,approval.scoreEvent)).toEqual([])
+  const delivery=deliveries.rows[0]
+  const expire=async(version:string)=>{
+    await db.query('select expire_match_score_device($1,$2,$3,$4)',[approval.scoreEvent,delivery.notification_id,id(302),version])
+    await db.exec('reset role')
+    const enabled=(await db.query('select enabled,scores_enabled from private.native_hit_push_devices where installation_id=$1',[id(302)])).rows[0]
+    await db.exec('set role service_role')
+    return enabled
+  }
+  await db.exec('savepoint device_changed')
+  expect((await bind(awaiting,302)).rows).toEqual([{ok:true}])
+  expect(await expire(delivery.version)).toEqual({enabled:true,scores_enabled:true})
+  await db.exec('rollback to device_changed')
+  expect(await expire('2000-01-01T00:00:00Z')).toEqual({enabled:true,scores_enabled:true})
+  expect(await expire(delivery.version)).toEqual({enabled:false,scores_enabled:false})
+  await db.exec('savepoint corrected_score')
+  await center(captain,{...stage,court:2,expected:final.progress[0].stamp})
+  expect(await alerts(replied,'Court score approved')).toHaveLength(0)
+  await db.exec('rollback to corrected_score')
   expect(final.progress[0]).toMatchObject({court:2,score:'1-6, 4-6',won:false,phase:'finished'})
   expect(final.board).toMatchObject({games:[],reports:[],decisions:[2]})
   expect(await alerts(captain,'Court score to review')).toHaveLength(0)
@@ -896,6 +962,7 @@ it('runs private substitution, protects court revisions and posts only reviewed 
   expect((await db.query('select * from private.team_day_items')).rows).toEqual([])
   expect((await db.query('select * from private.team_day_seen')).rows).toEqual([])
   expect((await db.query("select has_function_privilege('authenticated','native_team_match_day_v3(uuid,uuid,text,text,text,boolean,uuid,uuid,jsonb,text)','execute') ok")).rows).toEqual([{ok:false}])
+  expect((await db.query("select has_function_privilege('authenticated','claim_match_score_push(uuid,uuid)','execute') ok")).rows).toEqual([{ok:false}])
   await db.exec('rollback')
   expect((await check(replied,invite)).status).toBe(403)
   expect((await check(captain,{...invite,reserve:blocked})).status).toBe(409)
