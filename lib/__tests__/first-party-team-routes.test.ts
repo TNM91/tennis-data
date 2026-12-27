@@ -508,6 +508,19 @@ it('scopes Match Day to the active first-party team and derives permissions and 
  rpc.mockReturnValue({retry:async()=>({data:{status:409,scoreEvent:token}})})
  expect((await write(retry)).status).toBe(409)
  expect(scorePush).toHaveBeenCalledTimes(1)
+ const correction=(reason:unknown)=>{
+  const req=post({...args,change:{kind:'returnScore',court:1,expected:token,reason,player:fingerprint.inviteId}})
+  req.headers.set('X-TenAceIQ-Match-Day','1')
+  return write(req)
+ }
+ rpc.mockReturnValue({retry:async()=>({data:{status:200,day:{captain:true},scoreEvent:token}})})
+ expect((await correction('free text')).status).toBe(400)
+ expect(scorePush).toHaveBeenCalledTimes(1)
+ expect((await correction('winner')).status).toBe(200)
+ expect(rpc).toHaveBeenLastCalledWith('native_team_score_action',expect.objectContaining({
+  p_captain:true,p_change:{kind:'returnScore',court:1,expected:token,reason:'winner'},
+ }))
+ expect(scorePush).toHaveBeenLastCalledWith(owner,token,'returnScore')
 })
 
 it('binds season reminder reads and sends to the approved team and rejects mixed targets',async()=>{

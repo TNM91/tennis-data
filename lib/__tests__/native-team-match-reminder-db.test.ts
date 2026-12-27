@@ -905,11 +905,20 @@ it('runs private substitution, protects court revisions and posts only reviewed 
   expect(await claim(replied,pending.stamp)).toEqual([])
   const approve={kind:'approve',court:2,expected:pending.stamp}
   expect((await center(replied,approve)).status).toBe(403)
-  expect((await center(captain,{...approve,kind:'returnScore'})).day.board?.reports[0].returned).toBe(true)
+  const returnRequest={...approve,kind:'returnScore'}
+  expect((await center(captain,{...returnRequest,reason:'free text'})).status).toBe(400)
+  expect((await center(replied,{...returnRequest,reason:'winner'})).status).toBe(403)
+  await db.exec('savepoint legacy_return')
+  expect((await center(captain,returnRequest)).day.board?.reports[0].returned).toBe(true)
+  await db.exec('rollback to legacy_return')
+  expect((await center(captain,{...returnRequest,reason:'winner'})).day.board?.reports[0]).toMatchObject({returned:true,reason:'winner'})
+  expect((await center(awaiting)).day.board?.reports).toEqual([])
   expect(await alerts(replied,'Check your court score')).toHaveLength(1)
   const fix=(await center(replied)).day.board!.reports[0]
+  expect(fix.reason).toBe('winner')
   expect(await claim(captain,fix.stamp)).toEqual([{profile_id:replied,installation_id:id(302),kind:'returnScore'}])
   const corrected=(await center(replied,{...report,expected:fix.stamp,score:'1-6, 4-6',won:false})).day.board!.reports[0]
+  expect(corrected.reason).toBeUndefined()
   expect((await center(captain,approve)).status).toBe(409)
   expect(await alerts(replied,'Check your court score')).toHaveLength(0)
   const approval=await center(captain,{...approve,expected:corrected.stamp})

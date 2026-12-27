@@ -47,9 +47,12 @@ create function public.native_team_score_action(p_owner uuid,p_room uuid,p_team 
 returns jsonb language plpgsql security definer set search_path='' set lock_timeout='3s' as $$
 declare
   act text:=p_change->>'kind'; pos int:=(p_change->>'court')::int;
-  result jsonb; reporter uuid; notice uuid; event_id uuid;
+  result jsonb; reporter uuid; notice uuid; event_id uuid; report_idx integer;
 begin
   if act is null or act not in ('report','returnScore','approve') then return '{"status":400}'; end if;
+  if act='returnScore' and p_change ? 'reason' and
+    (jsonb_typeof(p_change->'reason')<>'string' or p_change->>'reason' not in ('winner','games','sets','tiebreak'))
+    then return '{"status":400}'; end if;
   perform from public.internal_conversations where id=p_room for update;
   if act='approve' then
     select i.author into reporter from private.team_day_items i where i.room_id=p_room
@@ -69,6 +72,16 @@ begin
         values(p_room,pos,'approval',reporter,'{}',p_team,p_league,p_flight,array[notice]) returning stamp into event_id;
     end if;
   else
+    -- Only v3's authorized return can reach here. Keep this hint on the
+    -- report itself so replacing it retires the reason with the old score.
+    if act='returnScore' and p_change ? 'reason' then
+      select (idx-1)::integer into strict report_idx
+        from jsonb_array_elements(result#>'{day,board,reports}') with ordinality as r(item,idx)
+        where (item->>'court')::int=pos and item->>'returned'='true';
+      update private.team_day_items set payload=payload||jsonb_build_object('reason',p_change->>'reason')
+        where room_id=p_room and topic='report' and court=pos and payload->>'returned'='true';
+      result:=jsonb_set(result,array['day','board','reports',report_idx::text,'reason'],p_change->'reason');
+    end if;
     select i.stamp into event_id from private.team_day_items i where i.room_id=p_room and i.court=pos
       and i.topic='report' and cardinality(i.alerts)>0;
   end if;

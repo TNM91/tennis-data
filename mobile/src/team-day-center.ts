@@ -1,4 +1,4 @@
-import {dayAction,dayTotals,disruptions,type DayAction,type DayBoard,type MatchDay} from '../../lib/team-match-day'
+import {dayAction,dayTotals,disruptions,isScoreCorrection,scoreCorrections,type DayAction,type DayBoard,type MatchDay} from '../../lib/team-match-day'
 import type {CourtCheckInSnapshot} from '../../lib/native-team-court-check-in'
 import {html} from './html'
 import {nextMatchTime} from './team-match-time'
@@ -64,6 +64,7 @@ export function boardOverview(day:MatchDay,snap:CourtCheckInSnapshot,owner:strin
 export function courtTools(day:MatchDay,n:number,owner:string,names:Record<string,string>,assigned:boolean,problem:boolean){
  const board=day.board!
  const report=board.reports.find(r=>r.court===n)
+ const reason=report?.returned&&isScoreCorrection(report.reason)?scoreCorrections[report.reason]:undefined
  const progress=day.progress.find(p=>p.court===n)
  const location=board.locations.find(p=>p.court===n)?.number
  const score=board.games.find(p=>p.court===n)?.score
@@ -73,10 +74,16 @@ export function courtTools(day:MatchDay,n:number,owner:string,names:Record<strin
   <button type="submit">${button}</button></form></details>`
  return `${score?`<b class="day-games" data-running-score="${html(score)}">Live · ${html(score)}</b>`:''}
   ${report?`<div class="day-report">
-    <small>${report.returned?'Correction requested':day.captain?'For review':'Awaiting captain approval'}</small>
+    <small>${day.captain?'Reported score':report.returned?'Your score':'Awaiting captain approval'}</small>
     <strong>${report.won?'Won':'Lost'} · ${html(report.score)}</strong>
     ${day.captain?'<span>Reported by '+html(names[report.player]||'Teammate')+'</span>':''}
-    ${day.captain&&!report.returned?`<button type="button" data-day="approve/${n}">Approve score</button><button type="button" class="secondary" data-day="returnScore/${n}">Send back for correction</button>`:''}
+    ${reason?`<span class="day-correction"><b>${reason.label}</b>${report.player===owner?reason.tip:'Waiting for a new score.'}</span>`:''}
+    ${day.captain&&!report.returned?`<button type="button" data-day="approve/${n}">Approve score</button>
+     <details class="day-return"><summary>Send back for correction</summary>
+      <p>Tap a reason to ask ${html(names[report.player]||'the player')} to check this score.</p>
+      <div role="group" aria-label="Send correction request">${Object.entries(scoreCorrections).map(([key,choice])=>
+       `<button type="button" class="secondary" data-day="returnScore/${n}" data-reason="${key}">${choice.label}</button>`).join('')}</div>
+     </details>`:''}
    </div>`:''}
   ${assigned&&!problem&&!day.captain&&(!report||report.returned&&report.player===owner)?
     form('report',report?'Correct score':'Report score','Final score · our team first',report?.score??'','Review score'):''}

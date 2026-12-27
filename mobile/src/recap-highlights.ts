@@ -1,9 +1,47 @@
 import { recapData, recapText, type CaptainRecap } from '../../lib/captain-score-check'
-import type { TeamResultEntry } from '../../lib/team-results-contract'
+import { teamCourtDefaults, type TeamResultEntry } from '../../lib/team-results-contract'
 import { validateTiqTennisMatchScore } from '../../lib/tiq-scoring'
 import { html } from './html'
 
 type Court = CaptainRecap['courts'][number]
+
+// Match tiebreaks replace a set. Neither their points nor a recorded 1–0
+// belong in the games total. A regular 7–6 still counts as thirteen games.
+export function matchFigures(courts: Court[]) {
+  const row = (label: string) => ({label, us: 0, them: 0})
+  const sets = row('Sets'), games = row('Games'), breakers = row('Match tiebreaks'), defaults = row('Defaults')
+  for (const {score, won} of courts) {
+    if (score === teamCourtDefaults[won ? 'W-DEFAULT' : 'L-DEFAULT']) {
+      defaults[won ? 'us' : 'them']++
+      continue
+    }
+    const match = validateTiqTennisMatchScore(score, won ? 'A' : 'B')
+    if (!match.valid) return []
+    for (const set of match.parsedSets) {
+      const winner = set.sideAGames > set.sideBGames ? 'us' : 'them'
+      if (set.kind === 'match_tiebreak') {
+        breakers[winner]++
+        continue
+      }
+      sets[winner]++
+      games.us += set.sideAGames
+      games.them += set.sideBGames
+    }
+  }
+  if (breakers.us + breakers.them) sets.label = 'Full sets'
+  return [sets, games, breakers, defaults].filter(r => r.us + r.them > 0)
+}
+
+export function matchBreakdown(courts: Court[]) {
+  const rows = matchFigures(courts)
+  if (!rows.length) return ''
+  return `<table class="match-figures" aria-label="Match breakdown">
+    <thead><tr><th scope="col">Us</th><th scope="col">Match stats</th><th scope="col">Them</th></tr></thead>
+    <tbody>${rows.map(({label, us, them}) => `<tr>
+      <td>${us}</td><th scope="row">${label}<svg aria-hidden="true" focusable="false" viewBox="0 0 100 4" preserveAspectRatio="none"><rect width="${100 * us / (us + them)}" height="4"/></svg></th><td>${them}</td>
+    </tr>`).join('')}</tbody>
+  </table>`
+}
 
 // Use only completed, played wins. A default is a point in the tally, never a performance.
 function describeWin(court: Court) {
@@ -43,9 +81,11 @@ function highlightRow(highlight: Highlight, players = '') {
 // Only the captain's results screen can supply assigned names. Private courtside notes are never read.
 export function captainStandouts(team: string, entry: TeamResultEntry) {
   if (!entry.score?.courtScores?.length) return ''
-  const highlights = recapHighlights(recapData(team, entry).courts)
-  if (!highlights.length) return ''
-  return `<div class="recap-highlights" role="group" aria-label="Court highlights">${highlights.map(item => {
+  const {courts} = recapData(team, entry)
+  const highlights = recapHighlights(courts)
+  const stats = matchBreakdown(courts)
+  if (!highlights.length) return stats
+  return stats + `<div class="recap-highlights" role="group" aria-label="Court highlights">${highlights.map(item => {
     const players = entry.score?.courtPlayers?.[item.index]?.filter(player => player.id).map(player => player.name)
     return highlightRow(item, players?.join(' & '))
   }).join('')}</div>`
@@ -62,6 +102,7 @@ export function shareRecapText(recap: CaptainRecap, full: boolean) {
   const text = recapText(recap, full)
   if (!full) return text
   const highlights = recapHighlights(recap.courts)
-  if (!highlights.length) return text
-  return text + '\n\n' + highlights.map(h => 'Court ' + (h.index + 1) + ' · ' + h.title).join('\n')
+  const stats = matchFigures(recap.courts).map(r => r.label + ' ' + r.us + '–' + r.them).join(' · ')
+  const moments = highlights.map(h => 'Court ' + (h.index + 1) + ' · ' + h.title).join('\n')
+  return [text,stats,moments].filter(Boolean).join('\n\n')
 }

@@ -1,7 +1,7 @@
 import {describe, expect, it} from 'vitest'
 import {recapData, scoreRequestText} from '../captain-score-check'
 import type {TeamResultEntry} from '../team-results-contract'
-import {captainStandouts, recapHighlights, shareRecapText} from '../../mobile/src/recap-highlights'
+import {captainStandouts, matchFigures, recapHighlights, shareRecapText} from '../../mobile/src/recap-highlights'
 import {chatRecapHtml, readTeamRecap, recapPreview, teamRecapDraft} from '../../mobile/src/courtside-score'
 
 const entry: TeamResultEntry = {
@@ -15,6 +15,29 @@ const recap=recapData('Aces',entry)
 const pick=(score:string,won=true)=>recapHighlights([{label:'Court 1',won,score}])[0]?.title
 
 describe('captain match highlights',()=>{
+  it('keeps defaults and match tiebreaks out of sets and games, including 1–0 shorthand',()=>{
+    expect(matchFigures(recap.courts)).toEqual([
+      {label:'Full sets',us:2,them:4},{label:'Games',us:26,them:28},
+      {label:'Match tiebreaks',us:2,them:0},{label:'Defaults',us:1,them:0},
+    ])
+    const lost=(score:string)=>({score,won:false,label:'Court 1'})
+    expect(matchFigures([lost('7-6(4), 3-6, 8-10')])).toEqual([
+      {label:'Full sets',us:1,them:1},{label:'Games',us:10,them:12},{label:'Match tiebreaks',us:0,them:1},
+    ])
+    expect(matchFigures([lost('Lost by default')])).toEqual([{label:'Defaults',us:0,them:1}])
+    expect(matchFigures([lost('6-3, 6-4')])).toEqual([])
+    expect(matchFigures([lost('2-6, 1-6'),lost('3-')])).toEqual([])
+    expect(matchFigures([])).toEqual([])
+  })
+  it('shows match stats only with the courts and preserves the score-check format',()=>{
+    const parsed=readTeamRecap(teamRecapDraft('Aces',recap,true),'Aces')!
+    for(const view of [chatRecapHtml(parsed),captainStandouts('Aces',entry),recapPreview(recap,true)])
+      expect(view).toContain('aria-label="Match breakdown"')
+    expect(shareRecapText(recap,true)).toContain('Full sets 2–4 · Games 26–28 · Match tiebreaks 2–0 · Defaults 1–0')
+    for(const view of [recapPreview(recap,false),shareRecapText(recap,false),scoreRequestText('Aces',entry,true),
+      chatRecapHtml(readTeamRecap(teamRecapDraft('Aces',recap,false),'Aces')!)])
+      expect(view).not.toMatch(/Match breakdown|Games 26|Sets 2/)
+  })
   it('uses completed sets and distinguishes a comeback from a deciding tiebreak',()=>{
     expect(pick('4-6, 6-3, 7-6(3)')).toBe('Comeback win')
     expect(pick('6-7(4), 6-1, 12-10')).toBe('Comeback win')

@@ -6,14 +6,25 @@ export type Phase=keyof typeof phases
 export const boardHeader='X-TenAceIQ-Match-Day'
 export const disruptions={weather:'Weather delay',postponed:'Match postponed',resume:'Play resumed',venue:'Venue changed',time:'New start time'} as const
 export type DayUpdate={reason:keyof typeof disruptions;venue?:string;time?:string}
+export const scoreCorrections={
+ winner:{label:'Winner',tip:'Check who won. If the scores are reversed, swap sides.'},
+ games:{label:'Set score',tip:'Check the games in each set. Enter our team’s score first.'},
+ sets:{label:'Missing set',tip:'Check for a missing set and enter all sets in order.'},
+ tiebreak:{label:'Tiebreak',tip:'Check the tiebreak score and who won it.'},
+} as const
+export type ScoreCorrection=keyof typeof scoreCorrections
+export function isScoreCorrection(value:unknown):value is ScoreCorrection{
+ return typeof value==='string'&&Object.hasOwn(scoreCorrections,value)
+}
 export type BoardAction=
  |{kind:'report';court:number;expected:string|null;score:string;won?:boolean;prior:string|null}
- |{kind:'approve'|'returnScore'|'ack';court:number;expected:string}
+ |{kind:'approve'|'ack';court:number;expected:string}
+ |{kind:'returnScore';court:number;expected:string;reason?:ScoreCorrection}
  |{kind:'assign';court:number;expected:string|null;number:number|null}
  |{kind:'games';court:number;expected:string|null;score:string;prior:string|null}
  |{kind:'announce';court:0;expected:string|null;update:DayUpdate}
 export type DayBoard={
- reports:{court:number;stamp:string;player:string;score:string;won:boolean;returned:boolean}[]
+ reports:{court:number;stamp:string;player:string;score:string;won:boolean;returned:boolean;reason?:ScoreCorrection}[]
  locations:{court:number;stamp:string;number:number|null}[]
  games:{court:number;stamp:string;score:string}[]
  notice:(DayUpdate & {stamp:string;mine:boolean;seen?:string[];paused?:'weather'|'postponed'})|null
@@ -68,7 +79,13 @@ export function dayAction(input:unknown):DayAction|null{
  }
  if(court===0)return null
  if(kind==='assign')return number===null||typeof number==='number'&&Number.isInteger(number)&&number>=1&&number<=999?{kind,court,expected,number}:null
- if(kind==='approve'||kind==='returnScore')return expected?{kind,court,expected}:null
+ if(kind==='returnScore'){
+  const {reason}=input as Record<string,unknown>
+  if(!expected)return null
+  if(reason===undefined)return {kind,court,expected} // Older captains can still return a score.
+  return isScoreCorrection(reason)?{kind,court,expected,reason}:null
+ }
+ if(kind==='approve')return expected?{kind,court,expected}:null
  if(kind==='report'||kind==='games'){
   if(prior!==null&&!fixtureId(prior))return null
   if(kind==='games'){

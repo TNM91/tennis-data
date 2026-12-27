@@ -7,12 +7,12 @@ import {captainBackupsRequest} from './team-match-replies-data'
 import {CapacitorHttp} from '@capacitor/core'
 import type {SupabaseClient} from '@supabase/supabase-js'
 import type {CourtCheckInSnapshot} from '../../lib/native-team-court-check-in'
-import {boardHeader,clinchingCourt,dayTotals,disruptions,phases,type DayAction,type MatchDay} from '../../lib/team-match-day'
+import {boardHeader,clinchingCourt,dayTotals,disruptions,isScoreCorrection,phases,type DayAction,type MatchDay} from '../../lib/team-match-day'
 import {boardControls,boardOverview,boardUpdate,courtTools,dayReceipt,scoreEntry} from './team-day-center'
 import {mountScorePads} from './match-score-pad'
 import {mountDraftRecovery} from './match-day-recovery'
 import type {TeamScoreDraftSession} from './team-score-drafts'
-import {readTeamCourtScore,teamResultScorecardKey} from '../../lib/team-results-contract'
+import {readTeamCourtScore,readTeamCourtTally,teamCourtDefaults,teamResultScorecardKey} from '../../lib/team-results-contract'
 import {courtLabels} from './team-match-lineup'
 import {firstPartyTeamRooms,matchesTeamReleaseScope} from './first-party-team-transport'
 import type {TeamMatchRoom} from './team-room-data'
@@ -66,6 +66,7 @@ export function mountMatchDay(host:HTMLElement,client:SupabaseClient,owner:strin
  function dismiss(){
   const box=host.querySelector<HTMLElement>('[data-confirm]')!
   box.replaceChildren()
+  box.removeAttribute('tabindex')
   if(reviewing){
    reviewing.closest('details')?.removeEventListener('toggle',onToggle)
    reviewing.hidden=false
@@ -83,10 +84,17 @@ export function mountMatchDay(host:HTMLElement,client:SupabaseClient,owner:strin
    form.hidden=true
    form.after(box)
   }
-  box.innerHTML=`<p>${html(detail)}</p>${btn('confirm',label,true)}${btn('dismiss','Go back')}`
+  const lines=change.kind==='post'?`<ul class="day-post-lines" aria-label="Court results">${change.scores.map((score,index)=>{
+   const result=readTeamCourtScore(score)!
+   return `<li><span>${html(labels[index])}</span><b data-won="${result.won}">${result.won?'Won':'Lost'}</b>
+    <strong>${result.defaulted?teamCourtDefaults[result.score]:html(score)}</strong></li>`
+  }).join('')}</ul>`:''
+  box.innerHTML=`<p>${html(detail)}</p>${lines}${btn('confirm',label,true)}${btn('dismiss','Go back')}`
   const confirm=box.querySelector<HTMLButtonElement>('button')!
   confirm.onclick=()=>{if(active()&&confirm.isConnected)void sync(change)}
-  confirm.focus();box.scrollIntoView({block:'center'})
+  if(change.kind==='post'){
+   box.tabIndex=-1;box.focus({preventScroll:true});box.scrollIntoView({block:'start'})
+  }else{confirm.focus();box.scrollIntoView({block:'center'})}
  }
  function schedule(){
   clearTimeout(timer)
@@ -113,7 +121,9 @@ export function mountMatchDay(host:HTMLElement,client:SupabaseClient,owner:strin
    if(result.posted){
     session?.matchDay.reconcile(key,[])
     void session?.flush()
-    host.innerHTML=`<h3 tabindex="-1">Result posted</h3><p>Players can review their courts in My Lab.</p>${results?btn('results',day?.captain?'Review & share recap':'Review team result',true):''}${btn('back','Back to check-in')}`
+    host.innerHTML=`<div class="md-tally day-post-receipt"><small>${html(formatCalendarDay(match.date))}</small>
+     <h3 tabindex="-1">Result posted</h3><p>${html(room.teamName)} vs ${html(match.opponent)}</p></div>
+     <p>Players can review their courts in My Lab.</p>${results?btn('results',day?.captain?'Review & share recap':'Review team result',true):''}${btn('back','Back to check-in')}`
     day=undefined;host.querySelector('h3')?.focus();return
    }
    if(result.conflict){
@@ -234,7 +244,7 @@ export function mountMatchDay(host:HTMLElement,client:SupabaseClient,owner:strin
    const number=board?.locations.find(loc=>loc.court===n)?.number
    const late=phase!=='finished'&&phase!=='playing'?players.filter(p=>board?.late?.includes(p)):[]
    const report=board?.reports.find(r=>r.court===n)
-   const status=problem?'Cover needed':report?report.returned?'Correction needed':'In review':phase?phases[phase]:'Not started'
+   const status=problem?'Cover needed':report?report.returned?'Correction requested':'In review':phase?phases[phase]:'Not started'
    return {order:problem?0:report&&!report.returned?1:late.length?2:relevant?3:phase==='finished'?5:4,markup:`<article data-line="${n}" data-phase="${phase??'waiting'}" tabindex="-1" ${courtPlayer&&players.includes(courtPlayer)?'data-focus-court':''}>
     <header><strong>${labels[i]}${number?' · Court '+number:''}</strong><span>${status}</span></header>
     <p>${players.filter(id=>!requests.some(r=>r.player===id&&!r.offered)).map(id=>html(id===owner?'You':lineup.names[id])).join(' &amp; ')}</p>
@@ -303,7 +313,12 @@ export function mountMatchDay(host:HTMLElement,client:SupabaseClient,owner:strin
   }
   if(kind==='approve'||kind==='returnScore'){
    const report=day.board?.reports.find(r=>r.court===court)
-   if(report&&day.captain&&!report.returned)void sync({kind,court,expected:report.stamp})
+   if(!report||!day.captain||report.returned)return
+   if(kind==='approve')void sync({kind,court,expected:report.stamp})
+   else{
+    const reason=button.dataset.reason
+    if(isScoreCorrection(reason))void sync({kind,court,expected:report.stamp,reason})
+   }
    return
   }
   if(kind==='ack'&&day.board?.notice){void sync({kind,court:0,expected:day.board.notice.stamp});return}
@@ -314,8 +329,13 @@ export function mountMatchDay(host:HTMLElement,client:SupabaseClient,owner:strin
   const label=labels[court-1],expected=day.progress.find(p=>p.court===court)?.stamp??null
   if(kind==='post'){
    const {won,lost,scores}=dayTotals(day,labels.length)
+   const tally=readTeamCourtTally(scores)
+   if(!tally||won!==tally.won||lost!==tally.lost){
+    host.querySelector<HTMLElement>('[role=status]')!.textContent='Refresh Match Day and check the final scores before posting.'
+    focus();return
+   }
    const warning=session?.matchDay.entries().some(d=>d.key===key)?' Your private drafts won’t be posted and will be discarded.':''
-   ask('Post team result',`${won}–${lost} vs ${match.opponent} · `+scores.map((s,i)=>labels[i]+' '+s).join(' · ')+'. This closes the live match.'+warning,{kind,scores});return
+   ask('Post team result',`${won}–${lost} vs ${match.opponent}. Posting closes the live match.`+warning,{kind,scores});return
   }
   if(kind==='defaultWin'||kind==='defaultLoss'){
    const won=kind==='defaultWin'

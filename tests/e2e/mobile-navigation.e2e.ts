@@ -11402,12 +11402,14 @@ for(const width of [320,390])test('captain shares the standout courts without ex
  await expect(stars).not.toContainText('Casey')
  await expect(stars).toContainText('Comeback win')
  await expect(stars).toContainText('Match tiebreak win')
+ await expect(wrap.getByRole('table',{name:'Match breakdown'})).toContainText('Match tiebreaks')
  await checkNativePanel(page,info,'standouts')
  await page.screenshot({path:info.outputPath('standouts.png'),scale:'css',animations:'disabled'})
  await wrap.getByRole('button',{name:'Share recap'}).click()
  const sheet=page.getByRole('dialog',{name:'Share match recap'})
  const highlights=sheet.getByRole('group',{name:'Court highlights'})
  await expect(highlights).toContainText('Comeback win')
+ await expect(sheet.getByRole('table',{name:'Match breakdown'})).toHaveCount(1)
  await expect(sheet.locator('.recap-ticket')).not.toContainText(/Alex|Casey|Riley/)
  await sheet.locator('.day-recap summary').click()
  const graphic=sheet.locator('[data-recap-art] canvas')
@@ -11425,6 +11427,7 @@ for(const width of [320,390])test('captain shares the standout courts without ex
  expect(await shared()).not.toMatch(/Alex|Casey|Riley|10000000|get-app|Chicago/)
  await sheet.locator('[data-recap=summary]').click()
  await expect(highlights).toHaveCount(0)
+ await expect(sheet.getByRole('table',{name:'Match breakdown'})).toHaveCount(0)
  await sheet.getByRole('button',{name:'Text or share'}).click()
  await expect.poll(shared).not.toMatch(/Comeback|tiebreak|3-6|Court 1/)
  await sheet.locator('[data-recap=courts]').click()
@@ -11436,6 +11439,11 @@ for(const width of [320,390])test('captain shares the standout courts without ex
  const card=page.locator('.team-bubble .md-recap')
  await expect(card).toContainText('Comeback win')
  await expect(card).toContainText('Match tiebreak win')
+ await expect(card.getByRole('table',{name:'Match breakdown'})).toContainText('Games')
+ const bars=card.locator('.match-figures svg')
+ await expect(bars).toHaveCount(3)
+ expect(await bars.evaluateAll(nodes=>nodes.every(node=>node.clientWidth>40&&node.clientHeight>=4&&
+  getComputedStyle(node).backgroundColor!=='rgba(0, 0, 0, 0)'&&node.querySelector('rect')!.getBoundingClientRect().width>0))).toBe(true)
  await expect(card).not.toContainText(/Alex|Casey|Riley/)
  expect(await card.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true)
  await card.screenshot({path:info.outputPath('posted-chat.png'),scale:'css',animations:'disabled'})
@@ -20158,7 +20166,12 @@ for(const width of [320,390])for(const captain of [false,true])test('Match Day 4
   }
   if(width===390){
    await board.locator('[data-day="post"]').click()
+   await expect(board.getByRole('list',{name:'Court results'}).locator('li')).toHaveCount(2)
+   await expect(board.locator('.day-post-lines')).toContainText('6-3, 6-4')
+   await expect(board.locator('.day-post-lines')).not.toContainText(/Alex|Sam|Riley|correction/i)
+   await page.screenshot({path:info.outputPath('post-review.png'),scale:'css',animations:'disabled'})
    await board.getByRole('button',{name:'Post team result'}).click()
+   await expect(board.locator('.day-post-receipt')).toContainText('Result posted')
    await board.getByRole('button',{name:'Review & share recap'}).click()
    const recap=page.getByRole('dialog',{name:'Share match recap'})
    await recap.locator('.day-recap summary').click()
@@ -20264,7 +20277,7 @@ for(const kind of ['report','returnScore','approve'] as const)test('Match Day sc
   Reflect.set(window,'dayData',{captain:cap,draft:false,requests:[],reserves:[],
    progress:kind==='approve'?[{...score,phase:'finished'}]:[],
    board:{locations:[{court:2,number:7,stamp}],late:[],decisions:[],games:[],notice:null,
-    reports:kind==='approve'?[]:[{...score,player,returned:kind==='returnScore'}]}})
+    reports:kind==='approve'?[]:[{...score,player,returned:kind==='returnScore',reason:kind==='returnScore'?'winner':undefined}]}})
  },kind)
  const tap=()=>page.evaluate(()=>Reflect.get(window,'hitAlertsFixture').tap('/mylab?matchScoreNotice=aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaa12'))
  if(kind==='returnScore'){
@@ -20285,6 +20298,7 @@ for(const kind of ['report','returnScore','approve'] as const)test('Match Day sc
  if(kind==='approve')await expect(row.locator('.day-final')).toContainText('Your result')
  if(kind==='returnScore'){
   await expect(row.locator('.score-pad')).toBeVisible()
+  await expect(row.locator('.day-correction')).toContainText('If the scores are reversed, swap sides.')
   await expect(row.locator('[data-board="report"] input')).toHaveValue('6-3, 6-2')
  }else{
   await expect(row).toBeFocused()
@@ -20294,6 +20308,16 @@ for(const kind of ['report','returnScore','approve'] as const)test('Match Day sc
  await checkNativePanel(page,info,'score-alert-'+kind)
  await row.evaluate(el=>el.scrollIntoView({block:'start'}))
  await page.screenshot({path:info.outputPath(kind+'.png'),scale:'css',animations:'disabled'})
+ if(kind==='returnScore'){
+  await row.getByRole('button',{name:'Swap sides'}).click()
+  await expect(row.locator('.score-readout')).toHaveText('Lost · 3-6, 2-6')
+  await row.getByRole('button',{name:'Review score'}).click()
+  await expect(row.locator('[data-confirm]')).toContainText('Lost · 3-6, 2-6')
+  await row.getByRole('button',{name:'Send to captain'}).click()
+  await expect(row).toContainText('Awaiting captain approval')
+  await expect(row.locator('.day-report')).toContainText('Lost · 3-6, 2-6')
+  await expect(row.locator('.day-correction')).toHaveCount(0)
+ }
  await page.locator('[data-close]:visible').last().click()
  const updates=page.getByRole('dialog',{name:'Updates',exact:true})
  await expect(updates).toBeVisible()
@@ -20307,7 +20331,7 @@ for(const kind of ['report','returnScore','approve'] as const)test('Match Day sc
  }
 })
 
-test('Match Day 477 opens a pending score from Updates and returns it to the reporter',async({page})=>{
+test('Match Day 477 opens a pending score from Updates and returns it to the reporter',async({page},info)=>{
  test.setTimeout(60000)
  await openCaptainAssignmentFollowups(page,390,false)
  await page.evaluate(()=>{
@@ -20328,8 +20352,15 @@ test('Match Day 477 opens a pending score from Updates and returns it to the rep
  const row=page.locator('.team-day article[data-line="2"]')
  await expect(row).toBeFocused()
  await expect(row).toContainText('Reported by Riley')
- await row.getByRole('button',{name:'Send back for correction'}).click()
+ await row.getByText('Send back for correction').click()
+ const choices=row.getByRole('group',{name:'Send correction request'})
+ await expect(choices.getByRole('button')).toHaveCount(4)
+ await expect(row).toContainText('Tap a reason to ask Riley')
+ await row.evaluate(el=>el.scrollIntoView({block:'start'}))
+ await page.screenshot({path:info.outputPath('captain-choices.png'),scale:'css',animations:'disabled'})
+ await choices.getByRole('button',{name:'Set score'}).click()
  await expect(row).toContainText('Correction requested')
+ await expect(row.locator('.day-correction')).toHaveText(/Set score.*Waiting for a new score/)
  await expect(row.locator('[data-day^="approve"]')).toHaveCount(0)
 })
 

@@ -9622,6 +9622,25 @@ body dialog.team-invite-dialog.captain-recap .recap-send button { padding-inline
  grid-column:1 / -1;
 }
 .captain-recap .recap-privacy { font-size:.8125rem;line-height:1.45;color:var(--premium-copy); }
+:is(.team-result-completion,.recap-ticket) table.match-figures {
+ display:table;table-layout:fixed;width:calc(100% - 28px);margin:12px 14px;border:0;
+ font-variant-numeric:tabular-nums;border-spacing:0;border-collapse:collapse;color:#edf6ff;
+}
+.team-result-completion table.match-figures {width:100%;margin-inline:0}
+.match-figures :is(th,td) {
+ text-align:center;line-height:1.25;vertical-align:middle;background:transparent;
+ padding:6px 0;white-space:normal;overflow-wrap:anywhere;border:0;
+}
+.match-figures thead th {font-size:.74rem;text-transform:uppercase;letter-spacing:.065em;font-weight:750;color:#c2d8ee}
+.match-figures tbody th {font-size:.88rem;color:#e5effe;font-weight:600}
+.match-figures thead th:first-child,.match-figures thead th:last-child {width:22%}
+.match-figures td {font-size:1.15rem;font-weight:780}
+.match-figures tr>:first-child {color:#c2f568}
+.match-figures tr>:last-child {color:#94d1ff}
+.match-figures th svg {
+ display:block;width:100%;height:4px;margin-top:5px;border-radius:4px;overflow:hidden;
+ background:#80c2ff;fill:#b8eb59;
+}
 :is(.team-result-completion,.recap-ticket) .recap-highlights {
  display:grid;grid-template-columns:minmax(0,1fr);min-inline-size:0;margin-inline:14px;line-height:1.35;
  font-variant-numeric:tabular-nums;overflow-wrap:anywhere;

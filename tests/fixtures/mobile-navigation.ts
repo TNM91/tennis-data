@@ -1267,7 +1267,7 @@ window.fetch=async(input,init)=>{
       return Response.json({...base,roomId:chatRoomId,revision,lineupVersion,posted:true})
      }
      if(change.kind==='report')board.reports=[{player:owner,stamp,court:change.court,score:change.score,won:change.won,returned:false}]
-     if(change.kind==='returnScore')Object.assign(board.reports[0],{returned:true,stamp})
+     if(change.kind==='returnScore')Object.assign(board.reports.find(r=>r.court===change.court)!,{returned:true,reason:change.reason,stamp})
      if(change.kind==='approve'){
       const r=board.reports.shift()!
       day.progress=[...day.progress.filter(p=>p.court!==r.court),{court:r.court,phase:'finished',stamp,won:r.won,score:r.score}]
