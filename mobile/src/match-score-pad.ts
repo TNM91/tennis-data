@@ -2,6 +2,7 @@ import {dayAction} from '../../lib/team-match-day'
 import {readTeamCourtScore} from '../../lib/team-results-contract'
 import {SET_SCORE_LABELS} from '../../lib/player-set-score-grid'
 import {scorePairs,scoreText} from './team-score-sets'
+import {sameDayScore} from './match-day-drafts'
 
 const side=(cell:number)=>cell%2?'Them':'Us'
 const set=(cell:number)=>Math.floor(cell/2)+1
@@ -31,9 +32,11 @@ export function scorePadState(value:string,live:boolean){
  return {valid,message,pairs,third,next}
 }
 
+export const scoreForms='form[data-final],form[data-board="games"],form[data-board="report"]'
+
 // Mount only on expansion. Long lineups can have two score forms per court.
 export function mountScorePads(host:HTMLElement){
- for(const form of host.querySelectorAll<HTMLFormElement>('form[data-final],form[data-board="games"],form[data-board="report"]')){
+ for(const form of host.querySelectorAll<HTMLFormElement>(scoreForms)){
   const section=form.closest('details')!
   let mounted=false
   section.addEventListener('toggle',()=>{
@@ -56,7 +59,7 @@ function mount(form:HTMLFormElement,running?:string){
  const submit=form.querySelector<HTMLButtonElement>('button[type=submit]')!
  const initial=scorePadState(input.value,live)
  let typing=!initial.pairs,active=initial.next
- const carry=!live&&!input.value&&running&&scorePairs(running)?running:''
+ const carry=!live&&!input.defaultValue&&running&&scorePairs(running)?running:''
  const edits:{value:string;active:number}[]=[]
  const control=document.createElement('div')
  control.className='score-pad'
@@ -79,7 +82,7 @@ function mount(form:HTMLFormElement,running?:string){
    <button type="button" data-clear>Clear</button>
   </div>
  </div>`
- form.prepend(control)
+ field.before(control)
  const useLive=control.querySelector<HTMLButtonElement>('[data-carry]')
  if(useLive)useLive.textContent='Use live score · '+carry
  const hint=document.createElement('span')
@@ -94,13 +97,14 @@ function mount(form:HTMLFormElement,running?:string){
  }
  function paint(){
   const {pairs,valid,message,third}=scorePadState(input.value,live)
+  const unchanged=valid&&!!form.querySelector('.day-compare')&&sameDayScore(input.value,input.defaultValue)
   input.setCustomValidity('')
   field.hidden=!typing
   input.required=typing
   taps.hidden=typing
-  submit.disabled=!valid
-  hint.textContent=message
-  hint.dataset.valid=String(valid)
+  submit.disabled=!valid||unchanged
+  hint.textContent=unchanged?'Current score · Edit to correct':message
+  hint.dataset.valid=String(valid&&!unchanged)
   all('[data-mode]').forEach(button=>{
    const text=button.dataset.mode==='text'
    button.setAttribute('aria-pressed',String(text===typing))
@@ -130,9 +134,17 @@ function mount(form:HTMLFormElement,running?:string){
   if(!valid&&pairs[set(active)-1][active%2]===''&&!third)hint.textContent=target+' to enter'
  }
  input.addEventListener('input',()=>{edits.length=0;paint()})
+ form.addEventListener('reset',()=>{
+  input.value=input.defaultValue
+  edits.length=0
+  const state=scorePadState(input.value,live)
+  typing=!state.pairs;active=state.next
+  paint()
+ })
  control.onclick=e=>{
   const button=(e.target as Element).closest('button')
   if(!button||button.disabled)return
+  const previous=input.value
   const {mode,cell,games}=button.dataset
   const state=scorePadState(input.value,live)
   const pairs=state.pairs
@@ -153,7 +165,9 @@ function mount(form:HTMLFormElement,running?:string){
    input.value=prefix+pairs[2].join('-')
    const start=prefix.length+(active===5?pairs[2][0].length+1:0)
    input.setSelectionRange(start,start+pairs[2][active%2].length)
-   paint();return
+   paint()
+   if(previous!==input.value)input.dispatchEvent(new Event('scoretap'))
+   return
   }else{
    remember()
    if(button.hasAttribute('data-carry')){
@@ -171,6 +185,7 @@ function mount(form:HTMLFormElement,running?:string){
    }
   }
   paint()
+  if(previous!==input.value)input.dispatchEvent(new Event('scoretap'))
   if(typing)input.focus()
  }
  paint()

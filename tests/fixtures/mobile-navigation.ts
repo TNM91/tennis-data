@@ -1248,7 +1248,15 @@ window.fetch=async(input,init)=>{
    }
    if(action.action==='match_day'){
     const {revision,lineupVersion,change}=action
-    const f=window as unknown as {dayData:import('../../lib/team-match-day').MatchDay}
+    const f=window as unknown as {dayData:import('../../lib/team-match-day').MatchDay;dayFailure?:'before'|'after'|'conflict';dayWrites?:string[]}
+    if(change.kind!=='read'){
+     f.dayWrites?.push(change.kind)
+     if(f.dayFailure==='before'||f.dayFailure==='conflict'){
+      const status=f.dayFailure==='conflict'?409:503
+      f.dayFailure=undefined
+      return Response.json({ok:false},{status})
+     }
+    }
     const day=f.dayData??{captain:manualScheduleFixture.captain&&owner===navigationOwner,draft:false,progress:[],requests:[],reserves:[]}
     const board=day.board
     if(board){
@@ -1273,6 +1281,10 @@ window.fetch=async(input,init)=>{
     if(change.kind==='invite')day.invitations=[{player:change.player,stamp:crypto.randomUUID(),mine:false,state:'waiting',name:'Morgan'}]
     if((change.kind==='available'||change.kind==='unavailable')&&day.invitations?.[0])day.invitations[0].state=change.kind
     if(change.kind==='stage')day.progress=[...day.progress.filter(p=>p.court!==change.court),{...change,stamp:crypto.randomUUID(),won:change.score?true:null}]
+    if(change.kind!=='read'&&f.dayFailure==='after'){
+     f.dayFailure=undefined
+     return Response.json({ok:false},{status:503})
+    }
     if(change.kind==='offer')Object.assign(day.requests[0],{pending:true,name:'Morgan'})
     if(change.kind==='accept'){
      const plan=manualPublishedLineup()!

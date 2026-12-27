@@ -854,7 +854,7 @@ export function showTeamRoom(app:HTMLElement,client:SupabaseClient,userId:string
    teamDialog=openTeamCourtCheckIn(client,userId,matchRoom,current,()=>{
     teamDialog=null
     if(current()&&checkIn.isConnected)checkIn.focus({preventScroll:true})
-   },undefined,results?fixture=>openResults(room,checkIn,{scheduledMatch:fixture,previewRecap:true}):undefined,room.chatRoom?undefined:(text,ids)=>{
+   },results?.drafts,undefined,results?fixture=>openResults(room,checkIn,{scheduledMatch:fixture,previewRecap:true}):undefined,room.chatRoom?undefined:(text,ids)=>{
     if(!current()||!canDraftScoreQuestion(room)||draft.mentions.length)return false
     const members=distinctMentionMembers(room.members).filter(m=>m.id&&ids.includes(m.id)&&!room.blockedMembers.some(b=>b.id===m.id))
     if(members.length!==ids.length)return false

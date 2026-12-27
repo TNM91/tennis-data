@@ -638,7 +638,7 @@ function launchUpdates(trigger:HTMLElement){
   }
   if(action.kind==='court-check-in'){
    const room={...action.scope,id:action.roomId,manualFixture:true,canScheduleMatch:false,scheduleLinked:false}
-   return openTeamCourtCheckIn(client,owner,room,active,()=>button.focus({preventScroll:true}),action.target)
+   return openTeamCourtCheckIn(client,owner,room,active,()=>button.focus({preventScroll:true}),teamScoreDrafts,action.target)
   }
   if(action.kind==='coach-activity'){
    button.focus({preventScroll:true})
@@ -1180,7 +1180,7 @@ async function lab(entry?:'coach'|'trophies'|PlayerLink|{scorecard:CalendarScore
           if(!stillHere())return
         }
         const done=()=>{labTeamMatch=null;if(active()){button.focus({preventScroll:true});calendarHighlights.refreshPractice(true)}}
-        labTeamMatch=live?openTeamCourtCheckIn(client,current.user.id,room,active,done):
+        labTeamMatch=live?openTeamCourtCheckIn(client,current.user.id,room,active,done,teamScoreDrafts):
          openTeamNextMatch(client,current.user.id,room,active,done,()=>false,room.canScheduleMatch?{}:{focusSection:'availability'})
        }:undefined,
        scorecard:firstPartyBuild&&!scorecard?seed=>guardNavigation(()=>{if(active())void lab({scorecard:seed})}):undefined,

@@ -11,6 +11,7 @@ import type {TeamMatchReplies} from '../../lib/team-match-replies-contract'
 import {courtArrivalLabels,isCourtArrival,type CourtCheckInChange,type CourtCheckInSnapshot,type CourtCheckInTarget} from '../../lib/native-team-court-check-in'
 import {openTeamNextMatch} from './team-next-match-view'
 import {mountMatchDay,requestMatchDay} from './team-live-day'
+import type {TeamScoreDraftSession} from './team-score-drafts'
 import {effectiveFixture,passState} from './team-day-center'
 import {phases,type MatchDay} from '../../lib/team-match-day'
 import {captainHistoryLoader} from './team-results-view'
@@ -22,7 +23,7 @@ import {ownSharedCourtHtml} from './team-match-readiness'
 import {TeamNextMatchError,type TeamMatchRoom} from './team-room-data'
 
 export function openTeamCourtCheckIn(client:SupabaseClient,owner:string,room:TeamMatchRoom,current:()=>boolean,
- onClose:()=>void,target?:CourtCheckInTarget,results?:(fixture:string)=>void,compose?:(text:string,ids:string[])=>boolean){
+ onClose:()=>void,drafts?:TeamScoreDraftSession,target?:CourtCheckInTarget,results?:(fixture:string)=>void,compose?:(text:string,ids:string[])=>boolean){
  let replies:TeamMatchReplies|undefined,changed=false
  const tick=window.setInterval(()=>{
   const label=dialog.querySelector('[data-kickoff]')
@@ -111,7 +112,7 @@ export function openTeamCourtCheckIn(client:SupabaseClient,owner:string,room:Tea
   dialog.scrollTop=0
   live=mountMatchDay(host,client,owner,room,saved,active,()=>{
    live?.dispose();live=undefined;target=undefined;void load()
-  },results?()=>{dispose();onClose();results(saved.revision)}:undefined,loadCover,target?.cover?target.player:undefined,
+  },results?()=>{dispose();onClose();results(saved.revision)}:undefined,loadCover,drafts,target?.cover?target.player:undefined,
    courtPlayer??(target?.live&&target.player===owner?undefined:target?.player),(player,reserve,stamp,withdrawal)=>{
    if(editor||!active())return
    live?.dispose();live=undefined
@@ -122,6 +123,7 @@ export function openTeamCourtCheckIn(client:SupabaseClient,owner:string,room:Tea
  }
  function visibility(){
   if(!active())return
+  if(live&&document.hidden&&drafts?.owner===owner)void drafts.flush()
   if(document.visibilityState!=='visible'){hidden=true;return}
   if(editor||live||conversation||tactics?.isOpen())return
   if(hidden){hidden=false;if(!busy)void load()}

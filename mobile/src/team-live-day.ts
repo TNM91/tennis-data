@@ -10,7 +10,9 @@ import type {CourtCheckInSnapshot} from '../../lib/native-team-court-check-in'
 import {boardHeader,clinchingCourt,dayTotals,disruptions,phases,type DayAction,type MatchDay} from '../../lib/team-match-day'
 import {boardControls,boardOverview,boardUpdate,courtTools,dayReceipt,scoreEntry} from './team-day-center'
 import {mountScorePads} from './match-score-pad'
-import {readTeamCourtScore} from '../../lib/team-results-contract'
+import {mountDraftRecovery} from './match-day-recovery'
+import type {TeamScoreDraftSession} from './team-score-drafts'
+import {readTeamCourtScore,teamResultScorecardKey} from '../../lib/team-results-contract'
 import {courtLabels} from './team-match-lineup'
 import {firstPartyTeamRooms,matchesTeamReleaseScope} from './first-party-team-transport'
 import type {TeamMatchRoom} from './team-room-data'
@@ -39,8 +41,10 @@ export async function requestMatchDay(client:SupabaseClient,owner:string,room:Te
 }
 
 export function mountMatchDay(host:HTMLElement,client:SupabaseClient,owner:string,room:TeamMatchRoom,snap:CourtCheckInSnapshot,
- current:()=>boolean,back:()=>void,results:(()=>void)|undefined,loadCover:LoadCover,target?:string,courtPlayer=target,review?:(player:string,reserve:string,stamp:string,withdrawal?:{sharedStamp:string|null})=>void){
+ current:()=>boolean,back:()=>void,results:(()=>void)|undefined,loadCover:LoadCover,drafts?:TeamScoreDraftSession,target?:string,courtPlayer=target,review?:(player:string,reserve:string,stamp:string,withdrawal?:{sharedStamp:string|null})=>void){
  const {lineup,match}=snap,labels=courtLabels(lineup.courts)
+ const session=drafts?.owner===owner?drafts:undefined
+ const key=teamResultScorecardKey(room.id,snap.revision)
  let details:CoverDetails|undefined
  let backups:Backups|undefined
  let sharedStamp:string|null=null
@@ -48,7 +52,7 @@ export function mountMatchDay(host:HTMLElement,client:SupabaseClient,owner:strin
  const active=()=>!closed&&current()&&host.isConnected
  const sheet=host.closest('dialog')
  sheet?.classList.add('day-expanded')
- const dispose=()=>{closed=true;clearTimeout(timer);sheet?.classList.remove('day-expanded')}
+ const dispose=()=>{closed=true;clearTimeout(timer);sheet?.classList.remove('day-expanded');void session?.flush()}
  const focus=()=>host.querySelector<HTMLElement>('[role=status]')?.focus({preventScroll:true})
  const btn=(action:string,label:string,primary=false)=>`<button type="button" class="${primary?'':'secondary'}" data-day="${html(action)}">${html(label)}</button>`
  let reviewing:HTMLFormElement|undefined
@@ -96,13 +100,18 @@ export function mountMatchDay(host:HTMLElement,client:SupabaseClient,owner:strin
   busy=true;clearTimeout(timer)
   const state=host.querySelector<HTMLElement>('[role=status]')
   if(!quiet&&state)state.textContent=change.kind==='read'?'Loading Match Day…':'Saving…'
-  if(!quiet)host.querySelectorAll<HTMLButtonElement>('button').forEach(b=>b.disabled=true)
+  if(!quiet)host.querySelectorAll<HTMLButtonElement|HTMLInputElement>('button,input').forEach(b=>b.disabled=true)
+  const scoreKind=change.kind==='games'||change.kind==='report'?change.kind:
+   change.kind==='stage'&&change.phase==='finished'&&reviewing?'final':undefined
+  if(scoreKind)void session?.flush()
   try{
-   const result=await requestMatchDay(client,owner,room,snap,change,active)
+   const [result]=await Promise.all([requestMatchDay(client,owner,room,snap,change,active),session?.load()])
    if(!active())return
    if(change.kind!=='read'&&!result.conflict)void Haptics.notification({type:NotificationType.Success}).catch(()=>{})
    if(result.accepted){back();return}
    if(result.posted){
+    session?.matchDay.reconcile(key,[])
+    void session?.flush()
     host.innerHTML=`<h3 tabindex="-1">Result posted</h3><p>Players can review their courts in My Lab.</p>${results?btn('results',day?.captain?'Review & share recap':'Review team result',true):''}${btn('back','Back to check-in')}`
     day=undefined;host.querySelector('h3')?.focus();return
    }
@@ -142,13 +151,25 @@ export function mountMatchDay(host:HTMLElement,client:SupabaseClient,owner:strin
    }
   }catch{
    if(!active())return
-   day=undefined;notice='Couldn’t confirm the latest match. Reload before trying again.'
+   day=undefined
+   notice='Couldn’t confirm the latest match. Refresh to try again.'
+   if(scoreKind&&'court' in change){
+    const saved=session?.matchDay.entries().some(d=>d.key===key&&d.version===lineup.version&&d.court===change.court&&d.kind===scoreKind)
+    if(saved)await session?.flush()
+    const where=!saved?'':session?.canPersist()?' Your draft is on this device.':' Keep the app open to keep your draft.'
+    notice='Couldn’t confirm your score.'+where+' Refresh to check the court before sending again.'
+   }
   }finally{
    busy=false
   }
   if(!active())return
+  if(!day)void session?.flush()
   render()
   if(!quiet){
+   if(change.kind==='read'&&!target&&(!courtPlayer||courtPlayer===owner)){
+    const draft=host.querySelector<HTMLButtonElement>('.day-resume')
+    if(draft){draft.focus({preventScroll:true});if(sheet)sheet.scrollTop=0;draft.scrollIntoView({block:'nearest'});return}
+   }
    const row='court' in change&&change.court?host.querySelector<HTMLElement>('[data-line="'+change.court+'"]'):
     courtPlayer?host.querySelector<HTMLElement>('[data-focus-recovery],[data-focus-court]'):null
    if(row){row.focus();row.scrollIntoView({block:'nearest'})}else {focus();if(sheet)sheet.scrollTop=0}
@@ -230,6 +251,7 @@ export function mountMatchDay(host:HTMLElement,client:SupabaseClient,owner:strin
    ${cap&&day.draft?'<p>Resolve your private lineup draft before posting.</p>':''}
    ${alert?'':recovery}
    ${cap&&!remaining&&!day.draft?btn('post','Review team result',true):''}${rows.map(r=>r.markup).join('')}`)
+  if(session)mountDraftRecovery(host,session,key,lineup.version,day,labels,active)
   mountScorePads(host)
  }
  host.onsubmit=e=>{
@@ -283,7 +305,8 @@ export function mountMatchDay(host:HTMLElement,client:SupabaseClient,owner:strin
   const label=labels[court-1],expected=day.progress.find(p=>p.court===court)?.stamp??null
   if(kind==='post'){
    const {won,lost,scores}=dayTotals(day,labels.length)
-   ask('Post team result',`${won}–${lost} vs ${match.opponent} · `+scores.map((s,i)=>labels[i]+' '+s).join(' · ')+'. This closes the live match.',{kind,scores});return
+   const warning=session?.matchDay.entries().some(d=>d.key===key)?' Your private drafts won’t be posted and will be discarded.':''
+   ask('Post team result',`${won}–${lost} vs ${match.opponent} · `+scores.map((s,i)=>labels[i]+' '+s).join(' · ')+'. This closes the live match.'+warning,{kind,scores});return
   }
   if(kind==='defaultWin'||kind==='defaultLoss'){
    const won=kind==='defaultWin'

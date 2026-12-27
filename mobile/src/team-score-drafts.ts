@@ -1,4 +1,5 @@
 import { getNativeAuthStorage } from '../../lib/native-auth-storage'
+import { createMatchDayDrafts } from './match-day-drafts'
 import { fixtureId } from '../../lib/team-fixtures-contract'
 import { isTeamCourtDefault, isTeamResultScorecardKey, maxTeamResultCourts, readTeamResultChange, readTeamResultPlayers,
   type TeamCourtDefault, type TeamResultChange, type TeamResultPlayer } from '../../lib/team-results-contract'
@@ -56,7 +57,9 @@ export function createTeamScoreDraftSession(owner: string, storage = getNativeAu
   const key = 'team-score-drafts:v1:' + owner
   const drafts = new Map<string, ScoreDraft>()
   const notes = new Map<string, CourtNames[]>()
+  const matchDay = createMatchDayDrafts(changed)
   let loaded = !storage, generation = 0, dirty = false
+  let storeFailed = false
   let reading: Promise<void> | undefined
   let writing = Promise.resolve()
   let timer: ReturnType<typeof setTimeout> | undefined
@@ -70,6 +73,7 @@ export function createTeamScoreDraftSession(owner: string, storage = getNativeAu
       let saved
       try { saved = value ? JSON.parse(value) : null } catch { return }
       if (saved?.owner === owner && Array.isArray(saved.drafts)) {
+        matchDay.restore(saved.matchDay)
         if (Array.isArray(saved.notes)) for (const row of saved.notes) {
           if (!Array.isArray(row) || typeof row[0] !== 'string' || !isTeamResultScorecardKey(row[0])) continue
           const names = readNames(row[1])
@@ -89,13 +93,16 @@ export function createTeamScoreDraftSession(owner: string, storage = getNativeAu
     clearTimeout(timer)
     if (!storage || !loaded || !dirty) return writing
     dirty = false
-    const value = drafts.size || notes.size ? JSON.stringify({ owner, drafts: [...drafts], notes: [...notes] }) : null
+    const scores = matchDay.entries()
+    const value = drafts.size || notes.size || scores.length ?
+      JSON.stringify({ owner, drafts: [...drafts], notes: [...notes], matchDay: scores }) : null
     const version = generation
     writing = writing.then(async () => {
       if (version !== generation) return
       if (value) await storage.setItem(key, value)
       else await storage.removeItem(key)
-    }).catch(() => { if (version === generation) dirty = true })
+      storeFailed = false
+    }).catch(() => { if (version === generation) { dirty = true; storeFailed = true } })
     return writing
   }
 
@@ -107,7 +114,8 @@ export function createTeamScoreDraftSession(owner: string, storage = getNativeAu
   }
 
   return {
-    owner, load, flush,
+    owner, load, flush, matchDay,
+    canPersist: () => Boolean(storage && loaded && !storeFailed),
     namesPersisted: () => Boolean(storage && loaded && !dirty),
     names: (key: string) => structuredClone(notes.get(key) ?? []),
     setNames(key: string, rows: CourtNames[]) {
@@ -122,6 +130,7 @@ export function createTeamScoreDraftSession(owner: string, storage = getNativeAu
     delete(key: string) { if (drafts.delete(key)) changed() },
     clear() {
       generation++
+      matchDay.clear()
       drafts.clear()
       notes.clear()
       loaded = true
