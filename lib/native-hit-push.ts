@@ -22,12 +22,13 @@ function practicePayload(recipient:string,href:string,offer:boolean) {
 
 export const sendDueNativeHitPush=(service:SupabaseClient,hit?:string)=>sendDue(service,'hit',hit)
 export const sendDueGroupPracticePush=(service:SupabaseClient,practice?:string)=>sendDue(service,'practice',practice)
+export const sendDuePartnerPracticePush=(service:SupabaseClient)=>sendDue(service,'partner')
 
-async function sendDue(service:SupabaseClient,kind:'hit'|'practice',eventId?:string) {
+async function sendDue(service:SupabaseClient,kind:'hit'|'practice'|'partner',eventId?:string) {
   const config=nativeActivityPushConfiguration()
   if (!config) return {attempted:0,failed:0}
-  const rpc=kind==='practice'?'group_practice_push':'native_hit_push'
-  const target=kind==='practice'?'practice_id':'hit_id'
+  const rpc=kind==='partner'?'partner_practice_push':kind==='practice'?'group_practice_push':'native_hit_push'
+  const target=kind==='hit'?'hit_id':'practice_id'
   const args=eventId?{[kind==='practice'?'p_practice':'p_hit']:eventId}:{}
   const claim=await service.rpc('claim_'+rpc,args).abortSignal(AbortSignal.timeout(5000)).retry(false)
   if (claim.error || !Array.isArray(claim.data) || claim.data.length>12) throw Error('Reminder claim unavailable')
@@ -48,11 +49,13 @@ async function sendDue(service:SupabaseClient,kind:'hit'|'practice',eventId?:str
   const offers=new Set<string>()
   const requests=rows.filter(row=>allowed.has(row.profile_id)&&eligible.has(row.attempt_id)
     &&Date.parse(row.offer_until??row.starts_at)>Date.now()).map(row=>{
-    const href='/chats?room='+row.room_id+'&'+kind+'='+row[target]
+    const href='/chats?room='+row.room_id+'&'+(kind==='hit'?'hit':'practice')+'='+row[target]
     if(row.offer_until)offers.add(row.profile_id+href)
-    return {device:row,href,collapseId:kind==='practice'?row.practice_id!:row.room_id,expiresAt:0}
+    return {device:row,href,collapseId:kind==='hit'?row.room_id:row.practice_id!,expiresAt:0}
   })
-  const outcomes=await deliverActivityNotifications(requests,config,kind==='practice'
+  const outcomes=await deliverActivityNotifications(requests,config,kind==='partner'
+    ?(recipient,href)=>({aps:{alert:{title:'TenAceIQ',body:'Your practice is coming up.'},sound:'default'},recipient,href})
+    :kind==='practice'
     ?(recipient,href)=>practicePayload(recipient,href,offers.has(recipient+href)):nativeHitPayload)
   const finished=await Promise.allSettled(outcomes.flatMap(({device,result,expired})=>{
     const code=result.status

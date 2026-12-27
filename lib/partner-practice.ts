@@ -10,6 +10,18 @@ export const partnerPracticeHeader='X-TiQ-Partner-Practice'
 type Slot={date:string;time:string}
 export type PracticeShare=Slot&{event:string;updatedAt:string;cardId:string;recipient:string;clubId?:string}
 export type PartnerOffer=Slot&{id:string;by:string;cardId:string;clubId?:string}
+export const practiceArrivals={way:'On my way',here:'I’m here',late:'Running late'} as const
+export type PracticeArrival=keyof typeof practiceArrivals
+export type PartnerLead=0|30|60|120
+export type PartnerSession=Slot&{
+ id:string;revision:string;cardId:string;clubId?:string;phase:'scheduled'|'arriving'|'playing'|'recap'
+ phone:boolean;muted:boolean;minutes:PartnerLead;arrival?:PracticeArrival;partnerArrival?:PracticeArrival
+ shared:boolean;partnerShared:boolean
+}
+export type PartnerUpdate={room:string;id:string;practice:string;revision:string}&(
+ |{action:'partner_reminder';minutes:PartnerLead}
+ |{action:'partner_arrival';arrival:PracticeArrival}
+ |{action:'partner_recap';win:string;next:string})
 export type PracticeReply={action:'partner_reply';room:string;id:string;offer:string}&(
  |{response:'accept'|'decline'|'withdraw'}
  |{response:'suggest'}&Slot)
@@ -48,6 +60,45 @@ export function readPracticeShare(raw:unknown):PracticeShare{
 export function readPartnerOffer(raw:unknown):PartnerOffer{
  const row=record(raw)
  return {...details(row),id:identifier(row.id),by:identifier(row.by)}
+}
+function arrival(value:unknown){
+ if(value!=='way'&&value!=='here'&&value!=='late')throw Error('Choose your arrival status.')
+ return value
+}
+function lead(value:unknown):PartnerLead{
+ if(value!==0&&value!==30&&value!==60&&value!==120)throw Error('Choose your practice reminder.')
+ return value
+}
+export function readPartnerSessions(raw:unknown):PartnerSession[]{
+ if(!Array.isArray(raw)||raw.length>8)throw Error('Check your practices.')
+ const seen=new Set<string>()
+ return raw.map(item=>{
+  const row=record(item),id=identifier(row.id)
+  const {phase,shared,partnerShared,phone,muted}=row
+  if(seen.has(id)||phase!=='scheduled'&&phase!=='arriving'&&phase!=='playing'&&phase!=='recap'||
+   typeof shared!=='boolean'||typeof partnerShared!=='boolean'||typeof phone!=='boolean'||typeof muted!=='boolean')
+   throw Error('Check your practices.')
+  seen.add(id)
+  return {...details(row),id,revision:identifier(row.revision),phase,shared,partnerShared,phone,muted,minutes:lead(row.minutes),
+    ...(row.arrival!==undefined?{arrival:arrival(row.arrival)}:{}),
+    ...(row.partnerArrival!==undefined?{partnerArrival:arrival(row.partnerArrival)}:{})}
+ })
+}
+export function readPartnerUpdate(value:unknown):PartnerUpdate{
+ const row=record(value),{action}=row
+ const common={room:identifier(row.room),practice:identifier(row.practice),id:identifier(row.id),revision:identifier(row.revision)}
+ const size=Object.keys(row).length
+ if(common.id===common.revision||common.id===common.practice)throw Error('Refresh this practice.')
+ if(action==='partner_reminder'&&size===6)return {...common,action,minutes:lead(row.minutes)}
+ if(action==='partner_arrival'&&size===6)return {...common,action,arrival:arrival(row.arrival)}
+ if(action==='partner_recap'&&size===7){
+  const line=(text:unknown)=>{
+   if(typeof text!=='string'||!text.trim()||text.length>160||/\p{Cc}/u.test(text))throw Error('Add a short highlight and a focus for next time.')
+   return text.trim()
+  }
+  return {...common,action,win:line(row.win),next:line(row.next)}
+ }
+ throw Error('Check the practice update.')
 }
 export function readPracticeReply(raw:unknown):PracticeReply{
  const row=record(raw),{response}=row

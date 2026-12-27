@@ -8,7 +8,7 @@ import { parseGroupPracticeAction,readGroupPractice,readWeeklyPractice,type Week
 import { parsePracticePollAction,readPracticePoll,type PracticePoll,type PracticePollAction } from './group-practice-poll'
 import { parseChatHitAction,readChatHit,type ChatHit,type ChatHitAction } from './chat-hit-contract'
 import { listedHittingClub } from './hitting-clubs'
-import {readPracticeShare,readPracticeReply,readPartnerOffer,type PracticeReply,type PracticeShare,type PartnerOffer} from './partner-practice'
+import {readPracticeShare,readPracticeReply,readPartnerOffer,readPartnerSessions,readPartnerUpdate,type PartnerSession,type PartnerUpdate,type PracticeReply,type PracticeShare,type PartnerOffer} from './partner-practice'
 import { parseExhibitionAction,readExhibitions,type Exhibition,type ExhibitionAction } from './chat-exhibition'
 
 export const playerChatInvitePath = '/chats/join'
@@ -54,6 +54,7 @@ const text = (value: unknown, max: number, multiline = false) => {
 }
 
 export type PlayerChatAction =
+  | PartnerUpdate
   | PracticeReply
   | {action:'score_check_reply';room:string;id:string;decision:'confirmed'|'questioned';text?:string}
   | ExhibitionAction
@@ -78,6 +79,7 @@ export type PlayerChatAction =
 export function playerChatAction(value: unknown): PlayerChatAction {
   const row = lineupRecord(value), action = row.action
   if(action==='partner_reply')return readPracticeReply(row)
+  if(action==='partner_reminder'||action==='partner_arrival'||action==='partner_recap')return readPartnerUpdate(row)
   const exhibition = parseExhibitionAction(row)
   if (exhibition) return exhibition
   const practice = parseGroupPracticeAction(row)
@@ -182,6 +184,7 @@ export type PlayerChatRoom = Omit<PlayerChatSummary,'unread'> & {
   manage: boolean; messages: PlayerChatMessage[]; more: boolean; members: PlayerContact[]; practice?: GroupPractice | null; practicePoll?:PracticePoll|null
   hit?: ChatHit | null; confirmedHit?: ChatHit; canSuggestHit?: boolean; canOfferTimes?:boolean
   partnerOffer?:PartnerOffer|null
+  partnerSessions?:PartnerSession[]
 }
 export type PersonalInvite = {id:string;expiresAt:string}
 export type ConnectionCard = {id:string;favorite:boolean;played:number;lastPlayed?:string;shared?:number;tiq?:number}
@@ -246,6 +249,7 @@ export function readPlayerChatRoom(value: unknown, room: string): PlayerChatRoom
   return { id:room,title:text(row.title,100),group:flag(row.group),manage:flag(row.manage),more:flag(row.more),logo:readChatIcon(row.logo),
     ...(hit!==undefined ? {hit} : {}),
     ...(row.group===false&&row.partnerOffer!==undefined?{partnerOffer:row.partnerOffer===null?null:readPartnerOffer(row.partnerOffer)}:{}),
+    ...(row.group===false&&row.partnerSessions!==undefined?{partnerSessions:readPartnerSessions(row.partnerSessions)}:{}),
     ...(row.canOfferTimes===true&&row.group===false?{canOfferTimes:true}:{}),
     ...(confirmedHit ? {confirmedHit} : {}), ...(row.canSuggestHit===true && row.group===false ? {canSuggestHit:true} : {}),
     ...(practice!==undefined?{practice}:{}),

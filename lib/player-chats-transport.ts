@@ -34,7 +34,8 @@ export function playerChatTransport(owner: string, call: ChatCall) {
     preview: async (token: string) => readPlayerChatInvitation((await request({action:{action:'preview',token}})).invite),
     act: async (action: PlayerChatAction) => {
       const row = await request({action})
-      if ((action.action === 'send'||action.action==='partner_reply') && row.messageId !== action.id) throw new PlayerChatError('The send couldn’t be confirmed.',503)
+      if ((action.action === 'send'||action.action==='partner_reply'||action.action==='partner_arrival'||action.action==='partner_recap') && row.messageId !== action.id) throw new PlayerChatError('The send couldn’t be confirmed.',503)
+      if(action.action==='partner_reminder'&&row.revision!==action.id)throw new PlayerChatError('The reminder couldn’t be confirmed.',503)
       if((action.action==='personal_invite'||action.action==='renew_link')&&(!teamChatMessageId(row.inviteId)||!updateTimestamp(row.expiresAt)))throw new PlayerChatError('The invitation couldn’t be confirmed.',503)
       return { roomId:teamChatMessageId(row.roomId)?row.roomId:undefined,
         inviteId:teamChatMessageId(row.inviteId)?row.inviteId:undefined,

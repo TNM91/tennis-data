@@ -272,6 +272,33 @@ it('uses only saved calendar references and public catalog data for partner repl
  expect(data.room.partnerOffer).toEqual(offer)
 })
 
+it('only takes the verified caller and the allowed fields for an accepted session',async()=>{
+ const room={id:inviteId,title:'Jamie',group:false,manage:false,more:false,messages:[],members:[]}
+ const id='10000000-0000-4000-8000-000000000003',practice='10000000-0000-4000-8000-000000000004'
+ const input={action:'partner_reminder',room:inviteId,id,practice,revision:practice,minutes:30}
+ for(const change of [{minutes:5},{player:owner},{action:'partner_arrival',arrival:'here'},{revision:id},{action:'partner_recap',win:'Test',next:'This'}]){
+  expect((await write({...input,...change})).status).toBe(400)
+ }
+ expect(rpc).not.toHaveBeenCalled()
+ respond({code:'ok'})
+ expect(await (await write(input)).json()).toMatchObject({ok:true,revision:id})
+ expect(rpc).toHaveBeenLastCalledWith('native_partner_session',{p_owner:owner,p_room:inviteId,p_id:id,
+  p_input:{action:'partner_reminder',practice,revision:practice,minutes:30}})
+ respond({code:'paused'})
+ expect((await write(input)).status).toBe(409)
+ const recap={action:'partner_recap',room:inviteId,id,practice,revision:practice,win:'Great returns',next:'Work on pace'}
+ expect((await write({...recap,win:'  '})).status).toBe(400)
+ expect((await write({...recap,next:'Retry\nlater'})).status).toBe(400)
+ respond({code:'ok'})
+ expect(await (await write(recap)).json()).toMatchObject({ok:true,messageId:id})
+ const session={id:practice,cardId:'return-depth-lane',date:'2030-01-04',time:'17:30',phase:'playing',revision:id,phone:true,
+  minutes:0,muted:false,shared:false,partnerShared:true,partnerArrival:'here'}
+ respond({code:'ok',room})
+ respond({hit:null,partnerSessions:[{...session,event:'private',partnerMinutes:120,personalNotes:'hidden'}]})
+ const data=await (await GET(new Request(path+'?room='+inviteId,{headers:{[chatHitChangesHeader]:'1','X-TiQ-Partner-Practice':'1'}}))).json()
+ expect(data.room.partnerSessions).toEqual([session])
+})
+
 it('offers times only with database support and shares just the offered starts and club',async()=>{
  const room={id:inviteId,title:'Jamie',group:false,manage:false,more:false,messages:[],members:[]}
  const read=async()=> (await GET(new Request(path+'?room='+inviteId,{headers:{[chatHitChangesHeader]:'1'}}))).json()

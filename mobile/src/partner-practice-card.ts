@@ -4,7 +4,7 @@ import {partnerSkill,readPracticeReply,type PartnerOffer,type PracticeReply,type
 import {html} from './html'
 
 export type TimeSuggestion={offer:string;date:string;time:string}
-function timeLabel(time:string){
+export function timeLabel(time:string){
  if(!time)return 'Flexible time'
  const hour=Number(time.slice(0,2))
  return (hour%12||12)+time.slice(2)+(hour>=12?' PM':' AM')+' CT'

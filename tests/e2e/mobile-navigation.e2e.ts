@@ -1410,6 +1410,113 @@ for(const width of [320,390])test('Practice reply accepts, declines or suggests 
  ])
 })
 
+for(const width of [320,390])test('Partner practice day keeps reminders private and shares check-ins and a reviewed recap at '+width,async({page},info)=>{
+ await useFirstPartyNavigation(page)
+ await page.addInitScript({path:'node_modules/axe-core/axe.min.js'})
+ await page.setViewportSize({width,height:844})
+ await page.clock.setFixedTime(new Date('2026-12-24T21:00:00Z'))
+ await page.goto(origin+'/?player-chat=1&chat-hit=1'+(width===320?'&large=1':''))
+ await page.getByRole('navigation',{name:'Main navigation'}).getByRole('button',{name:/^Chats/}).click()
+ await page.evaluate(()=>{
+  const f=Reflect.get(window,'playerChatFixture')
+  f.partnerOffer={id:crypto.randomUUID(),by:f.player,cardId:'return-depth-lane',date:'2026-12-26',time:'17:30',clubId:'vetta-west'}
+  f.outgoing.push({id:f.partnerOffer.id,name:'Jamie',author:f.player,body:'Want to work on returns this Saturday?',createdAt:'2026-12-24T20:00:00Z'})
+ })
+ const dialog=page.locator('dialog.player-chats-dialog')
+ await chooseChatStart(page,'New chat')
+ await dialog.getByRole('radio',{name:'Jamie',exact:true}).check()
+ await dialog.getByRole('button',{name:'Start chat',exact:true}).click()
+ await dialog.getByRole('button',{name:'Accept',exact:true}).click()
+ const card=dialog.getByRole('region',{name:'Confirmed practice'})
+ const refresh=()=>dialog.locator('[data-player-refresh]').click()
+ const preview=async(name:string)=>{
+  await page.evaluate(()=>{(document.activeElement as HTMLElement)?.blur()})
+  await expect(card).toBeVisible()
+  expect(await dialog.locator('.player-chat-messages').evaluate(el=>el.clientHeight)).toBeGreaterThanOrEqual(170)
+  expect(await dialog.locator('.player-chat-content').evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThan(2)
+  expect(await card.evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThan(2)
+  await page.screenshot({path:info.outputPath(name+'-'+width+'.png'),scale:'css'})
+  await checkNativePanel(page,info,name+'-'+width)
+ }
+ const lead=card.getByLabel('Remind me')
+ await expect(lead).toHaveValue('0')
+ await expect(card.locator('[data-arrival]')).toHaveCount(0)
+ await lead.selectOption('60')
+ await card.getByRole('button',{name:'Save reminder'}).click()
+ await expect(dialog).toContainText('Private reminder saved.')
+ await expect(dialog.locator('.player-chat-messages>li')).toHaveCount(1)
+ await expect(lead).toHaveValue('60')
+ await preview('practice-reminder')
+ await lead.selectOption('0')
+ await card.getByRole('button',{name:'Turn off reminder'}).click()
+ await expect(dialog).toContainText('Reminder turned off.')
+ await page.clock.setFixedTime(new Date('2026-12-26T23:06:00Z'))
+ await page.evaluate(()=>Object.assign(Reflect.get(window,'playerChatFixture').partnerSessions[0],{phase:'arriving',partnerArrival:'here'}))
+ await refresh()
+ await expect(card).toContainText('At the court')
+ await expect(lead).toHaveCount(0)
+ await card.getByRole('button',{name:'On my way'}).click()
+ await expect(card.getByRole('button',{name:'On my way'})).toBeDisabled()
+ await expect(dialog).toContainText('Check-in shared in chat.')
+ await expect(dialog.locator('.player-chat-messages')).toContainText('I’m on my way to practice.')
+ await preview('practice-day')
+ await card.getByRole('button',{name:'I’m here'}).click()
+ await expect(card.getByRole('button',{name:'I’m here'})).toBeDisabled()
+ await page.clock.setFixedTime(new Date('2026-12-27T02:00:00Z'))
+ await page.evaluate(()=>Object.assign(Reflect.get(window,'playerChatFixture').partnerSessions[0],{phase:'recap',partnerShared:true}))
+ await refresh()
+ const win=card.getByLabel('What worked')
+ const share=card.getByRole('button',{name:'Share in chat'})
+ await win.fill('Deep crosscourt returns')
+ await card.getByLabel('Next time').fill('   ')
+ await share.click()
+ await expect(card.getByRole('alert')).toContainText('Add a short highlight')
+ await card.getByLabel('Next time').fill('Start with ten second serves')
+ await expect(card.getByRole('alert')).toBeHidden()
+ await refresh()
+ await expect(dialog.locator('[data-player-refresh]')).toBeEnabled()
+ await expect(win).toHaveValue('Deep crosscourt returns')
+ await preview('practice-recap')
+ await page.evaluate(()=>{Reflect.get(window,'playerChatFixture').partnerSessions[0].revision=crypto.randomUUID()})
+ await share.click()
+ await expect(dialog).toContainText('This practice changed.')
+ await expect(win).toHaveValue('Deep crosscourt returns')
+ await share.click()
+ await expect(card).toContainText('You both shared a recap.')
+ await expect(dialog.locator('.player-chat-messages>li').filter({hasText:'Deep crosscourt returns'})).toHaveCount(1)
+ await expect(dialog.locator('.player-chat-messages')).toContainText('Next time: Start with ten second serves')
+ await expect(share).toHaveCount(0)
+ expect(await page.evaluate(()=>Reflect.get(window,'playerChatFixture').partnerActions)).toMatchObject([
+  {response:'accept'},{action:'partner_reminder',minutes:60},{action:'partner_reminder',minutes:0},
+  {arrival:'way'},{arrival:'here'},{action:'partner_recap',win:'Deep crosscourt returns',next:'Start with ten second serves'}
+ ])
+})
+
+test('Partner practice day reminder opens the matching practice and respects muted alerts',async({page})=>{
+ await useFirstPartyNavigation(page)
+ await page.clock.setFixedTime(new Date('2026-12-24T21:00:00Z'))
+ await page.goto(origin+'/?player-chat=1&chat-hit=1')
+ const id=await page.evaluate(()=>{
+  const f=Reflect.get(window,'playerChatFixture'),updates=Reflect.get(window,'firstPartyUpdatesFixture')
+  const id=crypto.randomUUID(),owner='11111111-1111-4111-8111-111111111111'
+  const slot={id,revision:id,cardId:'return-depth-lane',date:'2026-12-26',time:'17:30',phase:'scheduled',phone:true,muted:true,minutes:0,shared:false,partnerShared:false}
+  f.title='Jamie';f.group=false
+  f.partnerSessions=[{...slot,id:crypto.randomUUID(),date:'2026-12-25'},slot]
+  updates.matchReminders.push({id:crypto.randomUUID(),recipient_profile_id:owner,notification_type:'schedule',
+   title:'Group practice coming up',body:'Practice',href:'/chats?room='+f.room+'&practice='+id,
+   conversation_id:f.room,schedule_event_id:id,read_at:null,created_at:'2026-12-24T20:00:00Z'})
+  return id
+ })
+ await page.locator('.native-updates-entry').click()
+ await page.getByRole('dialog',{name:'Updates',exact:true}).getByRole('button',{name:'Open practice',exact:true}).click()
+ const dialog=page.locator('dialog.player-chats-dialog')
+ const target=dialog.locator('[data-partner-session="'+id+'"]')
+ await expect(target.locator('summary')).toBeFocused()
+ await expect(target.getByText(/Unmute the chat/)).toBeVisible()
+ await expect(target.getByLabel('Remind me')).toHaveCount(0)
+ await expect(dialog.locator('[data-partner-session]>details[open]')).toHaveCount(1)
+})
+
 test('Weekly partner invite checks contacts, the selected room and changed practice times before sending',async({page})=>{
  await useFirstPartyNavigation(page)
  const {invite,chat}=await bookWeeklyPractice(page,390)

@@ -47,6 +47,12 @@ it.each([false,true])('enables practice links only on supported devices (Android
   expect(state.rpc.mock.calls.at(-1)).toEqual(['bind_native_score_push',expect.objectContaining({
     p_android:android,p_profile:'verified-owner',p_enabled:true,p_token:token,p_coach_activity:true,
   })])
+  const partners=post({...device,token})
+  partners.headers.set(groupPracticePushHeader,'1')
+  partners.headers.set('X-TenAceIQ-Score-Alerts','1')
+  partners.headers.set('X-TiQ-Partner-Practice','1')
+  expect((await register(partners)).status).toBe(200)
+  expect(state.rpc.mock.calls.at(-1)).toEqual(['bind_native_partner_push',expect.objectContaining({p_android:android,p_profile:'verified-owner'})])
 })
 it('rejects malformed, oversized and unsupported registration tokens before storage',async()=>{
   state.available=true

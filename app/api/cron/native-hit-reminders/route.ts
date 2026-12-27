@@ -1,5 +1,5 @@
 import {accountClient,accountResponse} from '@/lib/mobile-account-auth'
-import {sendDueGroupPracticePush,sendDueNativeHitPush} from '@/lib/native-hit-push'
+import {sendDueGroupPracticePush,sendDueNativeHitPush,sendDuePartnerPracticePush} from '@/lib/native-hit-push'
 import {nativeActivityPushConfiguration} from '@/lib/native-activity-push-server'
 
 export const runtime = 'nodejs'
@@ -18,13 +18,14 @@ export async function GET(request: Request) {
   } catch { teamsReady=false }
   if(!teamsReady)console.error('Team match reminders unavailable')
   if (!nativeActivityPushConfiguration()) return accountResponse({ok:teamsReady,state:'disabled'},teamsReady?200:503)
-  // One extra indexed claim per tick (96/day). No extra scheduled invocations.
+  // Partner reminders add one indexed claim per existing tick (96/day), capped
+  // at 12 installations. Empty queues require no eligibility or receipt writes.
   const db=accountClient(key)
-  const jobs=await Promise.allSettled([sendDueNativeHitPush(db),sendDueGroupPracticePush(db)])
+  const jobs=await Promise.allSettled([sendDueNativeHitPush(db),sendDueGroupPracticePush(db),sendDuePartnerPracticePush(db)])
   let attempted=0,failed=0,ok=teamsReady
   for(const [index,job] of jobs.entries()){
     if(job.status==='rejected'){
-      console.error(index?'Practice reminder delivery unavailable':'Hit reminder delivery unavailable')
+      console.error(index===2?'Partner reminder delivery unavailable':index?'Practice reminder delivery unavailable':'Hit reminder delivery unavailable')
       ok=false
     }else{
       attempted+=job.value.attempted

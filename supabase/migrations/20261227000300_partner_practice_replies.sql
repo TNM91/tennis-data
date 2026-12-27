@@ -9,6 +9,7 @@ create table private.partner_practices (
  host uuid not null references public.profiles(id) on delete cascade,
  guest uuid not null references public.profiles(id) on delete cascade,
  event text not null references public.player_calendar_items(id) on delete cascade,
+ guest_event text unique references public.player_calendar_items(id) on delete set null,
  source_revision timestamptz not null,
  card text not null, drill text not null, goal text not null,
  club text, shared_location text not null default '',
@@ -152,7 +153,8 @@ begin
     where id=i.event and player_user_id=i.host and (scheduled_date,scheduled_time)<>(i.play_date,i.play_time);
    insert into public.player_calendar_items(id,player_user_id,kind,title,scheduled_date,scheduled_time,location,practice_focus)
     values('player-calendar-'||gen_random_uuid(),i.guest,'practice',i.drill,i.play_date,i.play_time,i.shared_location,
-     jsonb_build_object('cardId',i.card,'target',i.goal));
+     jsonb_build_object('cardId',i.card,'target',i.goal)) returning id into i.guest_event;
+   update private.partner_practices set guest_event=i.guest_event where invite=i.invite;
   end if;
  end if;
  return '{"code":"ok"}';

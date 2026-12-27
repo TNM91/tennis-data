@@ -16,6 +16,7 @@ import {readAppLink} from './app-links'
 import {androidPushToken} from '../../lib/native-activity-push-token'
 import {readScorePush,scorePushHeader} from '../../lib/match-score-alerts'
 import {groupPracticePushHeader} from '../../lib/group-practice-contract'
+import {partnerPracticeHeader} from '../../lib/partner-practice'
 type Installation={id:string;secret:string;owner:string}
 type PushReply={ok:boolean;available?:boolean}
 export function pushTeamDestination(data:unknown,userId:string):TeamChatDestination|null {
@@ -36,7 +37,7 @@ export function pushHitDestination(data:unknown,userId:string):string|null {
  return link?.kind==='player-chat'&&(link.hit||link.practice)?href:null
 }
 export async function nativePushRequest(session:Session,data?:unknown,transport=CapacitorHttp,hits=firstPartyBuild,platform=Capacitor.getPlatform()):Promise<PushReply>{
- const options={url:'https://www.tenaceiq.com/api/mobile/'+(hits?platform==='android'?'first-party/android-alerts':'first-party/hit-alerts':'push'),headers:{Authorization:`Bearer ${session.access_token}`,'Content-Type':'application/json',...(hits?{[coachActivityHeader]:coachActivityVersion,[groupPracticePushHeader]:'1',[scorePushHeader]:'1'}:{})},responseType:'json' as const,disableRedirects:true,connectTimeout:12000,readTimeout:12000}
+ const options={url:'https://www.tenaceiq.com/api/mobile/'+(hits?platform==='android'?'first-party/android-alerts':'first-party/hit-alerts':'push'),headers:{Authorization:`Bearer ${session.access_token}`,'Content-Type':'application/json',...(hits?{[coachActivityHeader]:coachActivityVersion,[groupPracticePushHeader]:'1',[scorePushHeader]:'1',[partnerPracticeHeader]:'1'}:{})},responseType:'json' as const,disableRedirects:true,connectTimeout:12000,readTimeout:12000}
  const response=data===undefined?await transport.get(options):await transport.post({...options,data})
  if(response.status!==200 || response.data?.ok!==true)throw Error('Notification settings could not be saved.')
  return response.data

@@ -10,7 +10,7 @@ import { chatIconModeHeader, chatIconModePresets } from '@/lib/chat-icon-presets
 import { chatHitChangesHeader, chatHitsHeader, readChatHit } from '@/lib/chat-hit-contract'
 import { hittingPlanStart } from '@/lib/hitting-plan'
 import { listedHittingClub } from '@/lib/hitting-clubs'
-import {partnerPracticeHeader,partnerSkill,readPartnerOffer} from '@/lib/partner-practice'
+import {partnerPracticeHeader,partnerSkill,readPartnerOffer,readPartnerSessions} from '@/lib/partner-practice'
 import { exhibitionHeader,exhibitionScore } from '@/lib/chat-exhibition'
 import {weeklyPracticeHeader} from '@/lib/group-practice-contract'
 import { after } from 'next/server'
@@ -98,9 +98,14 @@ export async function GET(request: Request) {
       if (!before && wantsChanges) {
         const withPartner=request.headers.get(partnerPracticeHeader)==='1'
         const params={p_owner:owner,p_room:room}
-        let state = await db.rpc(withPartner?'native_partner_chat_state':'native_chat_hit_state_for_room',params).retry(false)
+        let state = await db.rpc(withPartner?'native_partner_day_state':'native_chat_hit_state_for_room',params).retry(false)
+        if(withPartner&&state.error?.code==='PGRST202')state=await db.rpc('native_partner_chat_state',params).retry(false)
         if(withPartner&&state.error?.code==='PGRST202')state=await db.rpc('native_chat_hit_state_for_room',params).retry(false)
         if (!state.error) {
+          if(withPartner&&state.data?.partnerSessions!==undefined){
+            try{selected.partnerSessions=readPartnerSessions(state.data.partnerSessions)}
+            catch{ /* A retired practice must not break the conversation. */ }
+          }
           if(withPartner&&state.data?.partnerOffer!==undefined){
             try{selected.partnerOffer=state.data.partnerOffer===null?null:readPartnerOffer(state.data.partnerOffer)}
             catch{ /* Keep the conversation readable if a club or drill is retired. */ }
@@ -144,6 +149,17 @@ export async function POST(request: Request) {
   } catch { return failure('Check the chat details.',400) }
   try {
     const owner = account.user.id
+    if(input.action==='partner_arrival'||input.action==='partner_reminder'||input.action==='partner_recap'){
+      const {room,id,...payload}=input
+      const {data,error}=await service().rpc('native_partner_session',{p_owner:owner,p_room:room,p_id:id,p_input:payload}).retry(false)
+      if(error)throw Error()
+      if(data?.code==='ok')return json({ok:true,owner,...(input.action==='partner_reminder'?{revision:id}:{messageId:id})})
+      if(data?.code==='forbidden')return failure('This practice is no longer available.',403)
+      if(data?.code==='paused')return failure('Enable app notifications and unmute this chat to get practice reminders.',409)
+      if(data?.code==='stale')return failure('Practice details changed. Review the latest schedule before trying again.',409)
+      if(data?.code==='invalid')return failure('Check your practice update.',400)
+      throw Error()
+    }
     if(input.action==='partner_reply'||input.action==='send'&&input.practice){
       let payload
       if(input.action==='partner_reply'){

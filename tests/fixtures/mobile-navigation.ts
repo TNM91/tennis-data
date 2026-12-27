@@ -95,6 +95,7 @@ const playerChatFixture={
  hitEnabled:new URL(location.href).searchParams.has('chat-hit'),
  hit:null as ChatHit|null,
  partnerOffer:null as import('../../lib/partner-practice').PartnerOffer|null,
+ partnerSessions:[] as import('../../lib/partner-practice').PartnerSession[],
  partnerActions:[] as Record<string,unknown>[],
  rematchSource:null as ChatHit|null,
  confirmedHit:undefined as ChatHit|undefined,
@@ -788,12 +789,29 @@ window.fetch=async(input,init)=>{
     state.checks.push({decision,...(body.text?{text:body.text}:{})})
     return Response.json(base)
    }
+   if(body.action==='partner_arrival'||body.action==='partner_reminder'||body.action==='partner_recap'){
+    const update=body as unknown as import('../../lib/partner-practice').PartnerUpdate
+    const slot=state.partnerSessions.find(item=>item.id===update.practice)
+    if(!slot||slot.revision!==update.revision)return Response.json({...base,ok:false,message:'This practice changed. Check the latest details.'},{status:409})
+    state.partnerActions.push(body)
+    slot.revision=update.id
+    slot.minutes=update.action==='partner_reminder'?update.minutes:0
+    if(update.action==='partner_arrival')slot.arrival=update.arrival
+    if(update.action==='partner_recap')slot.shared=true
+    if(update.action!=='partner_reminder'){
+     const text=update.action==='partner_recap'?'Practice recap · Return Depth Lane\nWhat worked: '+update.win+'\nNext time: '+update.next
+      :{way:'I’m on my way to practice.',here:'I’m here for practice.',late:'I’m running late for practice.'}[update.arrival]+' · Return Depth Lane'
+     state.outgoing.push({id:update.id,name:'Avery',author:owner,body:text,createdAt:new Date().toISOString()})
+    }
+    return Response.json({...base,revision:update.id,messageId:update.id})
+   }
    if(body.action==='partner_reply'&&body.id){
     const offer=state.partnerOffer
     const reply=body as unknown as import('../../lib/partner-practice').PracticeReply
     if(!offer||offer.id!==reply.offer)return Response.json({...base,ok:false,message:'That invitation changed or expired.'},{status:409})
     state.partnerActions.push(body)
     state.partnerOffer=reply.response==='suggest'?{...offer,id:body.id,by:owner,date:reply.date,time:reply.time}:null
+    if(reply.response==='accept')state.partnerSessions.unshift({...offer,revision:offer.id,phase:'scheduled',phone:true,muted:false,minutes:0,shared:false,partnerShared:false})
     return Response.json({...base,messageId:body.id})
    }
    if(body.action==='send'&&body.id&&body.text){
@@ -830,7 +848,7 @@ window.fetch=async(input,init)=>{
    id:state.room,title:state.title,group:state.group,manage:state.group&&!state.practiceGuest&&(!state.inviteGroup||!new URL(location.href).searchParams.has('link')),more:!!state.historyCheck&&!earlier,
    members:state.group?contacts.filter(player=>state.groupMembers.includes(player.id)):[partner??contact],
    messages:state.outgoing.filter(post=>earlier?post.id===state.historyCheck:post.id!==state.historyCheck),logo:state.logo,
-   ...(!state.group&&new Headers(init?.headers).get('X-TiQ-Partner-Practice')==='1'?{partnerOffer:state.partnerOffer}:{}),
+   ...(!state.group&&new Headers(init?.headers).get('X-TiQ-Partner-Practice')==='1'?{partnerOffer:state.partnerOffer,partnerSessions:state.partnerSessions}:{}),
    ...(state.group&&state.practices?{practice:state.practice,practicePoll:state.practicePoll}:{}),
    ...(state.group&&state.practices&&new Headers(init?.headers).get(weeklyPracticeHeader)==='1'?{weekly:state.weekly}:{}),
    ...(state.group&&state.practices&&new Headers(init?.headers).get(exhibitionHeader)==='1'?{exhibitions:state.exhibitions}:{}),
