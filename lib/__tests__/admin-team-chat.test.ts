@@ -29,12 +29,14 @@ describe('admin team-chat report review',()=>{
   for(const query of ['?view=contact','?view=history&view=open','?offset=1','?view=links&user=spoof'])
    expect((await schoolQueue(new Request(url+query))).status).toBe(400)
   expect(service.rpc).not.toHaveBeenCalled()
-  const item={id,school:'West',topic:'link',created_at:'2026-12-27T12:00:00Z'}
+  const item={id,school:'West · MO-22',topic:'link',created_at:'2026-12-27T12:00:00Z',stage:'escalation',alert:'queued'}
   const email='guardian@example.test'
   service.rpc.mockResolvedValueOnce({data:{code:'ok',total:1,rows:[{...item,athlete:id,email}]}})
   const queue=await schoolQueue(new Request(url))
   expect(queue.headers.get('Cache-Control')).toContain('no-store')
-  expect(await queue.json()).toEqual({ok:true,page:{view:'open',offset:0,total:1,rows:[item]}})
+  expect(await queue.json()).toEqual({ok:true,page:{view:'open',alertsEnabled:expect.any(Boolean),offset:0,total:1,rows:[item]}})
+  service.rpc.mockResolvedValueOnce({data:{code:'ok',total:1,rows:[{...item,alert:'unknown'}]}})
+  expect((await schoolQueue(new Request(url))).status).toBe(503)
   const links={school:'West',athlete:1,guardian:2,paused:0,expired:0}
   const event={id,school:'West',topic:'link',happened:item.created_at,event:'received',mine:false}
   for(const [view,row] of [['links',links],['history',event]] as const){

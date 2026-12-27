@@ -1,4 +1,5 @@
 import {getAdminApiAuth} from '@/lib/admin-api-auth'
+import {schoolAlertsEnabled} from '@/lib/school-safety-alerts'
 import {reviewPageSize,safetyPage,type ReviewAction,type SafetyView} from '@/lib/school-safety'
 import {uuid} from '@/lib/school-practice'
 
@@ -36,7 +37,7 @@ async function review(request:Request,change:boolean){
    if(typeof data.email!=='string'||!data.email.trim())return unavailable(503)
    return Response.json({ok:true,email:data.email},{headers})
   }
-  return Response.json({ok:true,page:safetyPage(view,offset,data)},{headers})
+  return Response.json({ok:true,page:safetyPage(view,offset,data,schoolAlertsEnabled())},{headers})
  }catch{return unavailable(503)}
 }
 export const GET=(request:Request)=>review(request,false)

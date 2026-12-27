@@ -4,9 +4,7 @@ import {expect,it} from 'vitest'
 
 const id=(n:number)=>'11111111-1111-4111-8111-'+String(n).padStart(12,'0')
 const [staff,guardian,athlete,reviewer,other,office,link,report]=Array.from({length:8},(_,i)=>id(i+1))
-it('separates private review from school access, records disclosures and paginates reports',async()=>{
- const db=new PGlite()
- try{
+async function seedSafety(db:PGlite){
   await db.exec(`create schema private; create schema auth; create role anon; create role authenticated; create role service_role;
    create table auth.users(id uuid primary key,email text,email_confirmed_at timestamptz);
    create function auth.uid() returns uuid language sql as $$ select null::uuid $$;
@@ -23,6 +21,11 @@ it('separates private review from school access, records disclosures and paginat
   await db.query("insert into private.native_school_offices(id,official,school,valid_until) values($1,$2,'North',now()+interval '6 months')",[office,staff])
   await db.query('insert into private.native_school_families(id,office,athlete,guardian,athlete_at,guardian_at) values($1,$2,$3,$4,now(),now())',[link,office,athlete,guardian])
   await db.query("insert into private.school_guardian_concerns(id,family,topic) values($1,$2,'link')",[report,link])
+}
+it('separates private review from school access, records disclosures and paginates reports',async()=>{
+ const db=new PGlite()
+ try{
+  await seedSafety(db)
   type Result={code:string;total:number;rows:Record<string,unknown>[]}
   const run=async(who:string,view:string,caseId:string|null=null,offset=0)=>
     (await db.query<{v:Result}>('select public.native_school_safety($1,$2,$3,$4) v',[who,view,offset,caseId])).rows[0].v
@@ -84,5 +87,91 @@ it('separates private review from school access, records disclosures and paginat
   expect(first.rows).toHaveLength(20)
   expect(last.rows).toHaveLength(1)
   expect(new Set([...first.rows,...last.rows].map(r=>r.id)).size).toBe(21)
+ }finally{await db.close()}
+},30000)
+
+it('enforces verified school IDs and escalates outstanding reports only to eligible independent adults',async()=>{
+ const db=new PGlite()
+ try{
+  await seedSafety(db)
+  const secondOffice=id(20),past=id(21),anotherReport=id(22)
+  const migration=async(file:string)=>readFile('supabase/migrations/2026122700'+file+'.sql','utf8')
+  await db.exec(await migration('1100_verified_school_ids'))
+  const activate=await migration('1200_school_safety_escalation')
+  await expect(db.exec(activate)).rejects.toThrow(/null/i)
+  await db.exec('rollback')
+  await db.exec("insert into private.verified_schools(school_id,name) values ('MO-11','North High'),('MO-22','North High')")
+  await db.query("update private.native_school_offices set school_id='MO-11' where id=$1",[office])
+  await db.exec(activate)
+  await expect(db.query("update private.native_school_offices set school_id='MO-22' where id=$1",[office])).rejects.toThrow(/new verified office/)
+  await expect(db.query("update private.native_school_offices set official=$1 where id=$2",[reviewer,office])).rejects.toThrow(/new verified office/)
+  const addOffice=(code:string,owner:string,place:string,label:string)=>
+   db.query("insert into private.native_school_offices(id,official,school,school_id,valid_until) values($1,$2,$3,$4,now()+interval '1 month')",[place,owner,label,code])
+  await expect(addOffice('UNKNOWN',reviewer,id(31),'North')).rejects.toThrow(/foreign key/)
+  await addOffice('MO-22',reviewer,secondOffice,'North')
+  await addOffice('MO-11',other,past,'Totally Different Label')
+  await db.query("update private.native_school_offices set valid_until=now()-interval '1 month' where id=$1",[past])
+  const check=async(who:string,view='open',key:string|null=null)=>
+   (await db.query<{v:{code:string;total:number;rows:Record<string,unknown>[]}}>('select public.native_school_safety($1,$2,0,$3) v',[who,view,key])).rows[0].v
+  const call=async(action:string,token:string|null=null)=>
+   (await db.query<{v:{code:string;token:string;delivery:string;recipient:string;uncovered:boolean}}>('select public.native_school_alerts($1,$2) v',[action,token])).rows[0].v
+  expect((await check(other)).total).toBe(0)
+  expect(await check(other,'contact',report)).toEqual({code:'conflict'})
+  expect((await check(reviewer)).rows[0]).toMatchObject({school:'North High · MO-11',stage:'initial',alert:'uncovered'})
+  await db.exec('set role authenticated')
+  await expect(call('initial')).rejects.toThrow(/permission denied/)
+  await db.exec('reset role;set role service_role')
+  await expect(db.exec("select * from private.verified_schools")).rejects.toThrow(/permission denied/)
+  await expect(db.exec('select * from private.school_safety_duty')).rejects.toThrow(/permission denied/)
+  expect(await call('initial')).toEqual({code:'idle',uncovered:true})
+  await db.exec('reset role')
+  const duty=async(who:string,role:string)=>db.query("insert into private.school_safety_duty values($1,$2,now()+interval '1 day')",[who,role])
+  await duty(other,'primary')
+  await duty(staff,'backup')
+  expect(await call('initial')).toEqual({code:'idle',uncovered:true})
+  await duty(reviewer,'primary')
+  await db.query("insert into private.school_guardian_concerns(id,family,topic) values($1,$2,'contact')",[anotherReport,link])
+  const first=await call('initial')
+  expect(first).toMatchObject({code:'send',recipient:reviewer+'@example.test',uncovered:false})
+  expect(await call('initial')).toEqual({code:'idle',uncovered:false})
+  expect(await call('accepted',id(88))).toEqual({code:'unavailable'})
+  expect(await call('retry',first.token)).toEqual({code:'ok'})
+  expect(await call('initial')).toEqual({code:'idle',uncovered:false})
+  await db.exec("update private.school_safety_alerts set next_at=now()-interval '1 minute'")
+  const retry=await call('initial')
+  expect(retry.delivery).toEqual(first.delivery)
+  expect(retry.token).not.toEqual(first.token)
+  expect(await call('accepted',retry.token)).toEqual({code:'ok'})
+  expect(await call('accepted',retry.token)).toEqual({code:'unavailable'})
+  expect((await check(reviewer)).rows.map(r=>r.alert)).toEqual(['accepted','accepted'])
+  expect((await check(reviewer,'review',anotherReport)).code).toBe('ok')
+  await db.exec("update private.school_guardian_concerns set created_at=now()-interval '23 hours 59 minutes'")
+  expect(await call('escalation')).toEqual({code:'idle',uncovered:false})
+  await db.exec("update private.school_guardian_concerns set created_at=now()-interval '24 hours'")
+  expect(await call('escalation')).toEqual({code:'idle',uncovered:true})
+  const backup=id(33)
+  await db.query("insert into auth.users values($1,'backup@example.test',now())",[backup])
+  await db.query("insert into private.native_age_decisions(member,band) values($1,'adult')",[backup])
+  await duty(backup,'backup')
+  expect((await call('escalation')).uncovered).toBe(true)
+  await db.query("insert into profiles values($1,'admin')",[backup])
+  await db.query("update private.school_safety_duty set valid_until=now() where reviewer=$1",[backup])
+  expect((await call('escalation')).uncovered).toBe(true)
+  await db.query("update private.school_safety_duty set valid_until=now()+interval '1 day' where reviewer=$1",[backup])
+  await db.query('update private.native_age_decisions set review_required=true where member=$1',[backup])
+  expect((await call('escalation')).uncovered).toBe(true)
+  await db.query('update private.native_age_decisions set review_required=false where member=$1',[backup])
+  const urgent=await call('escalation')
+  expect(urgent).toMatchObject({code:'send',recipient:'backup@example.test'})
+  expect(await call('accepted',urgent.token)).toEqual({code:'ok'})
+  expect(await call('escalation')).toEqual({code:'idle',uncovered:false})
+  const log=(await check(reviewer,'history')).rows
+  expect(log.filter(r=>r.event==='alert')).toHaveLength(2)
+  expect(log.filter(r=>r.event==='escalated').map(r=>r.id)).toEqual([report])
+  expect(JSON.stringify(log)).not.toContain('@')
+  expect((await check(reviewer,'review',report)).code).toBe('ok')
+  expect(await call('escalation')).toEqual({code:'idle',uncovered:false})
+  await db.query('delete from private.native_school_families where id=$1',[link])
+  expect((await db.query('select * from private.school_safety_alerts')).rows).toEqual([])
  }finally{await db.close()}
 },30000)

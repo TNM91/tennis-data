@@ -56,6 +56,13 @@
 .safety .note { border-top:1px solid var(--edge); padding-top:14px; margin-top:6px; font-size:.86rem }
 .contact { border-left:3px solid var(--ice); padding-left:12px; margin-block:6px }
 .safety .status { color:var(--lime) }
+.safety .card[data-stage=escalation] { border-color:#bf8d5c; background:linear-gradient(125deg,#1c304c,#101e37) }
+.safety .overdue { color:#ffd196; font-weight:730; font-size:.95rem }
+.safety .delivery { font-size:.89rem; color:var(--ice) }
+.safety .warning {
+ border-inline-start:3px solid #ffbb70; border-radius:0 12px 12px 0; padding:10px 13px;
+ color:#ffe0b9; background:#ffc98312; font-size:.92rem
+}
 .status:empty { display:none }
 .safety [role=alert] { color:#ffd0aa }
 .counts div { display:grid; grid-template-columns:1fr auto; padding-block:10px; border-bottom:1px solid var(--edge) }

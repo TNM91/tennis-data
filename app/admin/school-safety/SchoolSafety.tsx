@@ -11,7 +11,10 @@ const views=[
  {id:'links',label:'Links',title:'Family links',hint:'Schools with pending, paused or recently expired links. Optional sharing choices are excluded.',empty:'No family links need attention in the schools you can review.'},
  {id:'history',label:'History',title:'Review history',hint:'Last 30 days, newest first. Times are local to this device.',empty:'No recent activity available to you.'},
 ] as const
-const events={received:'Report received',contact:'Contact opened',reviewed:'Review completed'}
+const events={
+ received:'Report received',contact:'Contact opened',reviewed:'Review completed',
+ alert:'Alert accepted by email provider',escalated:'Escalation accepted by email provider',
+}
 const when=(value:string)=>new Date(value).toLocaleString(undefined,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})
 const reference=(id:string)=>'#'+id.slice(0,8).toUpperCase()
 type Task={view:SafetyView;offset:number;action?:ReviewAction;id?:string}
@@ -125,11 +128,17 @@ export function SchoolSafety({token}:{token:string}){
    <div className={styles.intro}>
     <h2 tabIndex={-1} ref={heading}>{current.title} <span>{page.total}{page.view==='links'?(page.total===1?' school':' schools'):''}</span></h2>
     <p>{current.hint}</p>
+    {page.view==='open'&&!page.alertsEnabled&&<p className={styles.warning}>Email alerts are off. Check this queue manually.</p>}
    </div>
    {!page.rows.length&&<p className={styles.empty}>{page.offset?'This page has changed. Return to the first page.':current.empty}</p>}
-   {page.view==='open'&&page.rows.map(item=><article key={item.id} className={styles.card}>
+   {page.view==='open'&&page.rows.map(item=><article key={item.id} className={styles.card} data-stage={item.stage}>
     <div className={styles.meta}><span>{reference(item.id)}</span><time dateTime={item.created_at}>{when(item.created_at)}</time></div>
+    {item.stage==='escalation'&&<strong className={styles.overdue}>Open 24h+ · Second review due</strong>}
     <h3>{concerns[item.topic]}</h3><p>{item.school}</p>
+    {item.alert==='uncovered'?
+     <p className={styles.warning}>No independent reviewer on duty for this alert. Arrange coverage now.</p>:
+     item.alert==='accepted'?<p className={styles.delivery}>{item.stage==='escalation'?'Escalation':'Alert'} accepted by email provider</p>:
+     page.alertsEnabled&&<p className={styles.delivery}>{item.alert==='pending'?'Email acceptance pending':'Queued for the next hourly email check'}</p>}
     {contact?.id===item.id?
      <div role="status" className={styles.contact}><strong>{contact.email}</strong><p>Hides after one minute.</p></div>:
      <p className={styles.note}>Viewing the guardian’s email address is logged.</p>}
@@ -156,7 +165,7 @@ export function SchoolSafety({token}:{token:string}){
      <div className={styles.meta}><span>{reference(item.id)}</span><time dateTime={item.happened}>{when(item.happened)}</time></div>
      <h3>{events[item.event]}</h3>
      <p>{item.school} · {concerns[item.topic]}</p>
-     {item.event!=='received'&&<p>{item.mine?'You':'Another reviewer'}</p>}
+     {(item.event==='contact'||item.event==='reviewed')&&<p>{item.mine?'You':'Another reviewer'}</p>}
     </li>)}
    </ol>}
    {(page.offset>0||end<page.total)&&<div className={styles.pages}>

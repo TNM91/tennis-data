@@ -43,11 +43,11 @@ Coach priorities filter linked records before counting assignments. Private coac
 
 ## Schools family links
 
-1. Operations checks the school's authority and the designated official through an independent school channel. Record the authorization and season end in the restricted staff process. A Pro or coach account cannot self-provision. An authorized operator can use this parameterized statement after verification. Bind the confirmed official's account ID, school name and season end.
+1. Operations checks the school’s authority and the designated official through an independent school channel. Record the evidence and season end in the restricted staff process. Look up the school’s permanent ID before opening a new season. A Pro or coach account cannot self-provision. Bind the confirmed official’s account ID, team label, season end and verified school ID after the identity migrations below.
 
    ```sql
-   insert into private.native_school_offices(official,school,valid_until)
-   select $1::uuid, $2, $3::timestamptz
+   insert into private.native_school_offices(official,school,valid_until,school_id)
+   select $1::uuid, $2, $3::timestamptz, $4
    where private.native_age_matches($1::uuid,'adult') and $3::timestamptz > now()
    returning id;
    ```
@@ -111,13 +111,44 @@ Guardians with an active school link can open **Schools → Schedule or Access �
 
 ### Private school safety dashboard · local 480 candidate
 
-Review is manual. Open **Admin → School safety → Open safety dashboard** or follow the school safety link from **Team Chat Reports**. The service checks the current admin role and adult account status on every request. School officials, athletes and guardians are excluded from reviewing their own schools, including prior seasons. This uses the trimmed, case-insensitive school name. Check for name variants before provisioning. The dashboard is for independent reviewers, never school staff handling their own reports.
+Open **Admin → School safety → Open safety dashboard** or use the link in **Team Chat Reports**. The service checks the current admin role and adult account status on every request. School officials, athletes and guardians are excluded from reviewing their own schools across every team and season, including expired offices and ended links. The permanent school ID determines affiliation. The same restrictions apply to automated alerts.
 
 - **Reports** lists open cases, 20 per page, oldest first. The case reference is the first eight characters of the report ID. **View email** records the disclosure in the database before returning that guardian’s address. It hides after a minute. Switching accounts, hiding the tab or selecting **Hide details** clears the view. Follow up privately, then confirm **Mark reviewed**. Closing a report never changes anyone’s permissions. Refresh if another reviewer has already closed it.
 - **Links** counts schools with paused accepted links, requests waiting for the athlete or guardian, or requests that expired within the last 14 days. Requests expire after seven days. Ended links and expired seasons are excluded. These are counts per school, without names, contact details or individual choices about optional sharing. Only the athlete and guardian can approve their link.
-- **History** shows 30 days of report receipts, email disclosures and completed reviews, newest first. The timeline distinguishes your actions from those of another reviewer. The underlying disclosure records store a report ID, reviewer ID and timestamp, with no copy of the address. This display window is not a deletion policy. Ending a link preserves its reports. Deleting a family row cascades to related cases and disclosures.
+- **History** shows 30 days of report receipts, accepted email alerts, disclosures and completed reviews. The timeline distinguishes your actions from those of another reviewer. The disclosure records store a report ID, reviewer ID and timestamp, with no copy of the address. This display window is not a deletion policy. Ending a link preserves reports. Deleting a family row cascades to its cases, disclosures and alerts.
 
-Before rollout, designate independent reviewers and define coverage, escalation and retention. Verify account erasure, denied admin access, cross-device revocation and the existing practice consent path with synthetic accounts. The queue sends no automatic email or push alert and is not an emergency channel. Rehearse `20261227000900_school_guardian_activity.sql` after the supervised drills migration, then `20261227001000_school_safety_dashboard.sql` before the API rollout. The latter revokes the pilot function that listed email addresses. Release the new API and dashboard together.
+### Verified schools and escalation coverage · local 480 candidate
+
+Before rollout, define independent coverage, escalation and retention. Verify erasure, access denial, cross-device revocation and existing practice consent with synthetic accounts. Rehearse `20261227000900_school_guardian_activity.sql` and `20261227001000_school_safety_dashboard.sql` after the supervised drills migration. The latter removes access to the pilot list of guardian email addresses.
+
+1. Apply `20261227001100_verified_school_ids.sql` in the rehearsal environment. For each independently verified institution, use one permanent ID (3–16 uppercase letters, digits or hyphens, starting with a letter or digit). Use separate IDs for distinct schools with the same name. Use the same ID for all seasons, team names and spelling variations of one school. Never guess from a label or email domain. Bind the institution ID and display name only for a newly verified school. Then bind the office ID and confirmed institution ID for each existing office. Check that exactly one office was updated for each mapping.
+
+   ```sql
+   insert into private.verified_schools(school_id,name) values($1,$2);
+
+   update private.native_school_offices set school_id=$2
+   where id=$1::uuid and school_id is null returning id,school,school_id;
+
+   select id,school from private.native_school_offices where school_id is null;
+   ```
+
+2. Verify the assignments, including historical offices. A new official requires a new office. `20261227001200_school_safety_escalation.sql` stops if any office has no verified ID. Apply it only after the list of missing IDs is empty. Release the compatible API and dashboard together.
+3. Assign independent adult admins with confirmed email addresses to `primary` and `backup` shifts using restricted operations access. Bind reviewer UUID, duty and a future end time. Confirm two distinct eligible reviewers for each school, including when someone is unavailable. Never test live delivery with a family’s account.
+
+   ```sql
+   insert into private.school_safety_duty(reviewer,duty,valid_until)
+   select p.id,$2,$3::timestamptz from public.profiles p
+   where p.id=$1::uuid and p.role='admin' and private.native_age_matches(p.id,'adult')
+     and $3::timestamptz>now() returning reviewer,duty,valid_until;
+   ```
+
+4. Keep `SCHOOL_SAFETY_ALERTS_ENABLED` off until the duty roster, sender domain, delivery, failure response and manual monitoring are verified. The server needs `CRON_SECRET`, `SUPABASE_SERVICE_ROLE_KEY` and `RESEND_API_KEY`. The sender uses `TENACEIQ_EMAIL_FROM` or the TenAceIQ notifications address. The scheduled route accepts only the cron credential. Give selected reviewers the private dashboard URL and agree how they will handle coverage gaps.
+
+The proposed schedule runs at minute 7 each hour. It prioritizes reports still open after 24 hours for a different reviewer, preferring a backup. The initial alert prefers a primary. Each stage sends at most one generic email per run covering up to 100 reports for one eligible reviewer. A conflict, expired duty or lost account eligibility excludes that reviewer. No school, family, contact address, category or report reference appears in the message body. Provider acceptance does not establish delivery, reading or completion. A human must follow up privately and close the report.
+
+The dashboard flags overdue cases even with email off. A missing reviewer or failed send returns HTTP 503 with aggregate status only. Monitor these failures and arrange coverage manually. A ten-minute lease limits overlapping claims. Failed delivery uses the same provider key on retries to the same reviewer and waits roughly one, two and then six hourly runs between attempts. Refresh the queue after a coverage change. Keep checking during outages. This is not an emergency service.
+
+At deployment the proposed schedule adds 24 route invocations daily. With alerts disabled it skips database and mail calls. Enabled, it performs 48 claim checks daily and up to 48 acknowledgements and mail requests with a sustained backlog. Idle runs send nothing. Each enabled run has a 60-second limit, with at most six sequential network operations bounded to six seconds each. No new paid service or live schedule is enabled by the local change.
 
 ## School Match Day
 
