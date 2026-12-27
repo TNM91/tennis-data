@@ -22,6 +22,7 @@ import {loadSavedTeamScores,teamScoreDiffers,type CalendarScorecardSeed,type Tea
 import type {CourtDraft,ScoreDraft,TeamScoreDraftSession,CourtNames} from './team-score-drafts'
 import {openCaptainShare} from './captain-match-share'
 import {captainStandouts} from './recap-highlights'
+import {courtRecapHtml} from './court-recap'
 import {courtValue,courtProgress,nextOpenCourt,trackerHtml,readTeamRecap,teamRecapDraft} from './courtside-score'
 import {recapData} from '../../lib/captain-score-check'
 import {openCourtNames} from './captain-court-names'
@@ -177,6 +178,7 @@ function personalCourtHtml(entry:TeamResultEntry,court:NonNullable<ReturnType<ty
   <p class="team-result-own-score"><strong id="personal-court-${entry.fixtureId}">Your court</strong><span id="personal-outcome-${entry.fixtureId}">Court ${court.number} · ${court.outcome}</span></p>
   <p class="team-result-personal-score" id="personal-score-${entry.fixtureId}"><strong>${html(court.score)}</strong><span>Team’s score first</span></p>
   ${names?`<p class="team-result-player-names">${html(names)}</p>`:''}
+  ${courtRecapHtml(court.score,court.outcome)}
  </div>`
 }
 

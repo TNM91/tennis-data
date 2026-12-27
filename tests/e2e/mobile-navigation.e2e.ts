@@ -6446,6 +6446,7 @@ for(const kind of ['league','tournament','match'])test('Victory PNG shares only 
  }
  const canvas=page.locator('[data-honor-card] canvas,[data-win-preview] canvas')
  await expect(canvas).toHaveAccessibleName(kind==='match'?/Match win.*6-4.*6-3/:kind==='league'?/Champion.*City League/:/Champion.*Fall Open/)
+ if(kind==='match')await expect(canvas).toHaveAccessibleName(/Straight-sets win/)
  await expect(canvas).not.toHaveAccessibleName(/Private opponent/)
  await canvas.screenshot({path:info.outputPath(kind+'.png'),scale:'css'})
  const png=await canvas.evaluate(el=>(el as HTMLCanvasElement).toDataURL())
@@ -12396,6 +12397,8 @@ test('first-party teammate reviews a corrected team score before updating a priv
  const comparison=saved.getByRole('region',{name:'Team score',exact:true})
  await expect(saved).toContainText('6–3 6–4')
  await expect(comparison).toContainText('3-6, 4-6 · Lost')
+ await expect(saved.locator('.court-recap,[data-win],[data-tip] [data-open-drill]')).toHaveCount(0)
+ await expect(saved.locator('.match-takeaway')).not.toContainText('You won both sets')
  expect(await comparison.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true)
  await review.click()
  await expect(page.getByRole('heading',{name:'Review team score',exact:true})).toBeFocused()
@@ -12411,6 +12414,7 @@ test('first-party teammate reviews a corrected team score before updating a priv
  await expect(page.getByText('Scorecard saved.',{exact:true})).toBeVisible()
  await expect(review).toHaveCount(0)
  await expect(saved).toContainText('3-6, 4-6')
+ await expect(saved.getByRole('table',{name:'Your match by set'}).locator('tbody tr').first().locator('td')).toHaveText(['3','4'])
  const updated=await rows()
  expect(updated).toHaveLength(1)
  expect(updated[0]).toEqual({...original,revision:updated[0].revision,score:'3-6, 4-6',outcome:'Lost'})
@@ -20431,7 +20435,8 @@ test('Match Day prioritizes cover, confirms a private offer and updates the live
  await expect(check).toHaveCount(0)
 })
 
-test('Match Day verifies a current doubles result once and celebrates a straight-sets win',async({page})=>{
+test('Match Day verifies a current doubles result once and celebrates a straight-sets win',async({page},info)=>{
+ await page.addInitScript({path:'node_modules/axe-core/axe.min.js'})
  await useFirstPartyNavigation(page)
  await page.setViewportSize({width:375,height:812})
  await page.clock.setFixedTime(new Date(2026,10,12,12))
@@ -20452,6 +20457,17 @@ test('Match Day verifies a current doubles result once and celebrates a straight
  await page.getByText('Verify & save doubles',{exact:true}).click()
  const saved=page.getByRole('article',{name:'Saved scorecard',exact:true})
  await expect(saved).toContainText('Straight-sets win')
+ const table=saved.getByRole('table',{name:'Your match by set'})
+ await expect(table.locator('tbody tr').first().locator('td')).toHaveText(['6','6'])
+ await expect(saved.locator('[data-tip]')).toContainText('Wall Rally Rhythm')
+ for(const width of [320,390]){
+  await page.setViewportSize({width,height:844})
+  const insights=saved.locator('.match-takeaway')
+  await insights.evaluate(el=>el.scrollIntoView({block:'start',behavior:'instant'}))
+  expect(await insights.evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThanOrEqual(1)
+  await checkNativePanel(page,info,'player-recap-'+width)
+  await page.screenshot({path:info.outputPath('player-recap-'+width+'.png'),scale:'css'})
+ }
  await saved.getByText('Quick match review',{exact:true}).click()
  const needsWork=saved.getByRole('combobox',{name:'What needs work?',exact:true})
  await expect(needsWork).toHaveCount(1)

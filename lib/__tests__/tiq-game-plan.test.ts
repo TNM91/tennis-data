@@ -16,6 +16,14 @@ function review(c:ReviewCard,work:string,best?:string){
  return c
 }
 const source={owner,today,cards:[] as ReviewCard[],takeaway:()=>null}
+it('keeps a last-match reminder scoped to the right format and avoids guessing between same-day results',()=>{
+ const d=review(card('latest'),'net')
+ const input={...source,cards:[d]}
+ expect(matchDayPlan(input,'doubles').lastLook).toMatchObject({day:d.match_date,skill:'Net play',aim:'Needs work'})
+ expect(matchDayPlan(input,'singles').lastLook).toBeUndefined()
+ expect(matchDayPlan({...input,cards:[d,card('same-day')]},'doubles').lastLook).toBeUndefined()
+ expect(matchDayPlan({...input,cards:[{...d,score:'6-0 6-0'}]},'doubles').lastLook).toBeUndefined()
+})
 beforeEach(()=>{
  store.clear()
  vi.stubGlobal('localStorage',{getItem:(k:string)=>store.get(k)??null,setItem:(k:string,v:string)=>store.set(k,v),removeItem:(k:string)=>store.delete(k)})

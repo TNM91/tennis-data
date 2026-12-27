@@ -3,7 +3,7 @@ import {LEVEL_UP_CARDS} from '../../lib/level-up/level-up-cards'
 import {localCalendarDate,shiftCalendarDay} from './calendar-data'
 import {html} from './html'
 import {tennisDna} from './tiq-dna'
-import {matchInsights,type ReviewCard} from './tiq-match-review'
+import {matchInsights,readReview,type ReviewCard} from './tiq-match-review'
 import {readMatchFocus,saveMatchFocus,type GameFormat} from './tiq-match-focus'
 import {fitsPractice,progressMatches,type CountedPractice} from './tiq-practice-progress'
 import {practiceOutings} from './tiq-practice-impact'
@@ -78,12 +78,18 @@ export function matchDayPlan(source:PlanSource,format:GameFormat,choice?:TiqSkil
  const drillTitle=LEVEL_UP_CARDS.find(c=>c.id===drillId)?.title??skill.drill.title
  // A custom scorecard warm-up may exercise the same skill with a different drill.
  const practice=recent.find(p=>p.skill.drill.id===drillId)
+ const review=latest&&matches[1]?.match_date!==latest.match_date?readReview(owner,latest):undefined
+ const takeawaySkill=review?.work??review?.best
+ const lastLook=latest&&takeawaySkill?{
+  day:latest.match_date,skill:takeawaySkill.skill,aim:review?.work?'Needs work':'Held up',
+  rep:recent.find(p=>p.day>latest.match_date&&p.skill.id===takeawaySkill.id),
+ }:undefined
  const outing=practice&&practiceOutings(owner,matches,[practice],today,format)[0]
  const followUp=outing?.match&&(outing.state==='Held up'||outing.state==='Needs work')
   ?{day:outing.match.match_date,answer:outing.state}:undefined
  const priorities=[{label:'First game',cue:play[format]},format==='doubles'?{label:'With your partner',cue:play.pair}:{label:'Next ball',cue:play.next},
   {label:'Under pressure',cue:play.reset}]
- return {skill,format,drillId,drillTitle,reason,practice,followUp,advantage,priorities,warm:play.warm,saved:saved?.id,original}
+ return {skill,format,drillId,drillTitle,reason,practice,followUp,advantage,lastLook,priorities,warm:play.warm,saved:saved?.id,original}
 }
 export type GamePlan=ReturnType<typeof matchDayPlan>
 
@@ -146,15 +152,18 @@ export function mountGamePlan(host:HTMLElement,active:()=>boolean,options:{
   if(stored!==savedChoice)choice=undefined
   stored=savedChoice
   const plan=matchDayPlan(source,format,choice)
-  const {skill,priorities,reason,practice,saved,followUp,advantage}=plan
+  const {skill,priorities,reason,practice,saved,followUp,advantage,lastLook}=plan
   const pinned=saved===skill.id
-  body.innerHTML=`<div class="tiq-game-heading">${advantageHtml(plan)}
+  body.innerHTML=`${lastLook?`<div class="last-match-brief">
+    <small>Last ${format} · ${shortDay(lastLook.day)}</small><strong>${lastLook.skill} · ${lastLook.aim}</strong>
+    <span>${lastLook.rep?`${shortDay(lastLook.rep.day)} · ${lastLook.rep.skill.drill.title} · ${lastLook.rep.result.clean}/${lastLook.rep.result.attempts}`:'Try it in the warm-up before your first point.'}</span>
+   </div>`:''}<div class="tiq-game-heading">${advantageHtml(plan)}
     <small>${advantage?'Your focus':format+' · Your focus'}</small>
     <label><select aria-label="Match focus">${tiqSkills.map(s=>`<option value="${s.id}" ${s.id===skill.id?'selected':''}>${s.skill}</option>`).join('')}</select></label>
     <p>${html(reason)}</p>
     ${skill.id===plan.original?'':`<button type="button" class="secondary" data-restore-plan>${saved?'Back to saved focus':'Back to suggestion'}</button>`}</div>
    <div class="tiq-game-warm"><strong>On-court warm-up</strong>${plan.warm}
-    ${practice?`<div class="prep-history">${shortDay(practice.day)} drill · ${practice.result.clean}/${practice.result.attempts}
+    ${practice&&(practice!==lastLook?.rep||followUp)?`<div class="prep-history">${shortDay(practice.day)} drill · ${practice.result.clean}/${practice.result.attempts}
      ${followUp?`<br>${shortDay(followUp.day)} match · ${followUp.answer}`:''}</div>`:''}
     ${options.openDrill?`<button class="secondary" type="button" data-game-drill>Open ${html(plan.drillTitle)}</button>`:''}</div>
    <ol aria-label="Three priorities">${priorities.map((p,i)=>`<li><b aria-hidden="true">0${i+1}</b><div><strong>${p.label}</strong>${p.cue}</div></li>`).join('')}</ol>

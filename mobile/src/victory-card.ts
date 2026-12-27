@@ -1,19 +1,21 @@
 import {competitionPlacements,type CompetitionTrophy} from '../../lib/competition-trophies'
 import {shareArtwork} from './player-week-card'
+import {courtStory} from './court-recap'
 import {matchDate} from './recent-results'
 import {exportCoachFile} from './native-coach-files'
 import type {PersonalMatch} from './personal-match-data'
 
 type Win=Pick<PersonalMatch,'score'|'format'|'match_date'>
 
-export async function victoryCard(result:CompetitionTrophy|Win){
+export async function victoryCard(result:CompetitionTrophy|Win,run=0){
  const honor='kind' in result
  const [scene,logo]=await shareArtwork(honor?(result.kind==='league'?'pennants-v2':'results-v1'):'match-v1')
  const title=honor?competitionPlacements[result.placement]:'Match win'
  const category=honor?(result.kind==='league'?'League':'Tournament'):(result.format==='singles'?'Singles':'Doubles')
  const date=matchDate(honor?result.awardedOn:result.match_date)
  const main=honor?result.name:result.score.trim().replace(/[,\s]+/g,'   ')
- const detail=honor?result.division:'My match log'
+ const moment=honor?undefined:courtStory(result.score,'Won')?.title
+ const detail=honor?result.division:[moment,run>=3?run+' straight wins':''].filter(Boolean).join(' · ')||'My match log'
  const canvas=document.createElement('canvas')
  canvas.width=canvas.height=1080
  canvas.setAttribute('role','img')

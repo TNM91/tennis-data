@@ -3,6 +3,7 @@ import {maxTeamLineupCourts,type MatchLineupCourt} from '../../lib/team-match-li
 import type {TeamMatchReplies} from '../../lib/team-match-replies-contract'
 import {readTeamCourtScore,type TeamResults} from '../../lib/team-results-contract'
 import {html} from './html'
+import {courtStory} from './court-recap'
 import {courtLabels,lineupNames} from './team-match-lineup'
 import type {seasonStats} from './team-season'
 import {pairKey,rankedPairs,type OpponentPairs} from './season-history'
@@ -93,6 +94,42 @@ function teamBreakdown(stats:Season,name:PlayerLabel){
    </div>`
 }
 
+// Use the latest five posted fixtures for both the pressure record and the
+// partnership suggestion. A missing scorecard never counts as a played court.
+export function captainTakeaways(stats:Season,name:PlayerLabel){
+ const window=stats.rows.slice(0,5)
+ const pairs=new Map<string,{ids:string[];wins:number;played:number}>()
+ let won=0,deciders=0,played=0,close=0,closeWins=0
+ for(const {score} of window)score?.courtScores?.forEach((value,i)=>{
+  const court=readTeamCourtScore(value)
+  if(!court||court.defaulted)return
+  const story=courtStory(value,court.won?'Won':'Lost')
+  if(!story)return
+  played++
+  if(story.sets.length===3){deciders++;if(court.won)won++}
+  if(story.tight){close++;if(court.won)closeWins++}
+  const ids=[...new Set((score.courtPlayers?.[i]??[]).flatMap(p=>p.id?[p.id]:[]))].sort()
+  if(ids.length!==2)return
+  const key=ids.join('/')
+  const pair=pairs.get(key)??{ids,wins:0,played:0}
+  pair.played++
+  if(court.won)pair.wins++
+  pairs.set(key,pair)
+ })
+ const pair=[...pairs.values()].filter(p=>p.wins>=2&&p.wins*2>p.played)
+  .sort((a,b)=>b.wins-a.wins||a.played-b.played)[0]
+ if(!played||(!close&&!deciders&&!pair))return ''
+ const cue=deciders>=2&&won*2<deciders?'Start the next practice with a match tiebreak.':
+  close>=2&&closeWins*2<close?'Start each practice game at 30–30.':''
+ return `<section class="captain-match-read" aria-label="Match patterns">
+  <small>Last ${window.length===1?'match':window.length+' matches'} · ${played} ${played===1?'court':'courts'} played</small>
+  ${deciders?`<div><strong>${won}–${deciders-won}</strong> In deciders</div>`:''}
+  ${close?`<div><strong>${closeWins}–${close-closeWins}</strong> With a 7–5 set or tiebreak</div>`:''}
+  ${cue?`<p>${cue}</p>`:''}
+  ${pair?`<p><b>Pair again</b> · ${pair.ids.map(id=>name(id)).join(' &amp; ')} · ${pair.wins}–${pair.played-pair.wins}</p>`:''}
+ </section>`
+}
+
 export function performancePanel(data:TeamResults,stats:Season,selected=''){
  if(!data.canEdit||!stats.rows.length&&!(data.more&&data.record&&(data.record.wins||data.record.losses||data.record.ties)))return ''
  const {players,defaults}=stats
@@ -107,6 +144,7 @@ export function performancePanel(data:TeamResults,stats:Season,selected=''){
  return `<details class="md-stats season-performance">
   <summary>Season performance</summary>
   <div class="sp-body">
+   ${focus?'':captainTakeaways(stats,name)}
    <p class="sp-sample">${data.more?'Loaded results only · ':''}${coverage}${defaults?' · '+defaults+' '+(defaults===1?'default':'defaults')+' excluded':''}</p>
    ${data.more?`<button type="button" class="secondary" data-full-season>Include earlier results</button>
     <span data-history-error role="alert"></span>`:''}

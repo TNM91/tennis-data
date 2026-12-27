@@ -1,6 +1,7 @@
 import {tiqSkills} from '../../lib/tiq-assessment-skills'
 import type {PersonalMatch} from './personal-match-data'
 import {matchPatterns} from './player-performance'
+import {courtStory} from './court-recap'
 import {html} from './html'
 import {readMatchFocus} from './tiq-match-focus'
 import {reviewKey as key} from './tiq-progress-keys'
@@ -101,7 +102,7 @@ export type ReviewSchedule=(panel:HTMLElement,skill:Skill)=>void
 const shortDate=(date:string)=>new Date(date+'T12:00:00').toLocaleDateString('en-US',{month:'short',day:'numeric'})
 
 export function bindReview(host:HTMLElement,owner:string,match:ReviewCard,active:()=>boolean,
- options:{practice?:(id:string)=>void;schedule?:ReviewSchedule;history:()=>ReviewCard[];changed:()=>void
+ options:{practice?:(id:string)=>void;schedule?:ReviewSchedule;history:()=>ReviewCard[];changed:()=>void;changedScore?:boolean
   followUp:()=>PracticeFollowUp;review:(card:ReviewCard,trigger:HTMLButtonElement)=>boolean}){
  const saved=readReview(owner,match)
  const gameFocus=()=>readMatchFocus(owner,match.match_date,match.format)
@@ -165,10 +166,14 @@ export function bindReview(host:HTMLElement,owner:string,match:ReviewCard,active
   for(const b of choices)b.setAttribute('aria-pressed',String(b.dataset.feeling===mood))
   status.textContent=best.value||work.value||mood?'Saved on this device · Private':'Private on this device · Optional'
   const strength=skill(best.value),focus=skill(work.value)
-  const next=focus??(mood==='Rushed'?skill('points'):strength)
+  const story=options.changedScore?undefined:courtStory(match.score,match.outcome)
   const previous=options.history().filter(c=>c.match_date<=match.match_date)
   const sample=reviewWindow([match,...previous],match.format)
   const others=reviewsOf(owner,sample.slice(1))
+  const pattern=matchPatterns(sample).suggestion
+  const fallback=story?
+   tiqSkills.find(s=>s.drill.id===pattern?.id)??skill(story.tight||story.sets.length===3?'points':'rally'):undefined
+  const next=focus??(mood==='Rushed'?skill('points'):strength)??fallback
   const repeated=(key:'best'|'work',s:Skill)=>1+others.filter(note=>note[key]===s).length
   const context=(key:'best'|'work',s:Skill)=>{
    const n=repeated(key,s)
@@ -176,7 +181,8 @@ export function bindReview(host:HTMLElement,owner:string,match:ReviewCard,active
   }
   const held=strength?`<p><b>Held up</b> · ${strength.skill}${context('best',strength)}</p>`:''
   const reason=focus?'Work on '+focus.skill.toLowerCase()+context('work',focus):
-   mood==='Rushed'?'Slow down on big points':'Keep it sharp'
+   mood==='Rushed'?'Slow down on big points':strength?'Keep it sharp':pattern?.reason??
+    (story?.sets.length===3?'Practice closing out a deciding set.':story?.tight?'Rehearse the close games from this match.':'Rally warm-up · Change focus in Quick match review.')
   // Preserve the calendar receipt when another answer changes but the drill stays the same.
   if(!next){
    tip.innerHTML=mood?`<p>Big points · ${html(mood)}</p>`:''

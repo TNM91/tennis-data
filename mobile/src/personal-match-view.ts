@@ -1,4 +1,5 @@
 import {bindReview,type ReviewCard,type ReviewSchedule} from './tiq-match-review'
+import {courtRecapHtml,runThrough} from './court-recap'
 import {practiceFollowUp,type CountedPractice} from './tiq-practice-progress'
 import {bindTakeaway,forgetTakeaway,resultInsight} from './daily-focus'
 import type { SupabaseClient } from '@supabase/supabase-js'
@@ -427,13 +428,14 @@ export function mountPersonalMatchLog(host: HTMLElement, client: SupabaseClient,
     }
   }
 
-  function matchReview(match:LogScorecard){
+  function matchReview(match:LogScorecard,changedScore=false){
     const box=editor.querySelector<HTMLElement>('.match-takeaway')!
-    const observation=resultInsight(match)
-    box.innerHTML=`<b>Match insights</b>${observation?'<p>'+html(observation)+'</p>':''}`
+    const observation=changedScore?'Review the updated team score to refresh your recap.':resultInsight(match)
+    const run=runThrough(match,loadedScorecards())
+    box.innerHTML=`<b>Match insights</b>${changedScore?'':courtRecapHtml(match.score,match.outcome,match.format,run)}${observation?'<p>'+html(observation)+'</p>':''}`
     const changed=()=>{const cards=loadedScorecards();onFocusScores?.(cards);onRecentScorecards?.(cards)}
     refreshPractice=bindReview(box,owner,match,active,{
-      practice:openReviewDrill,schedule:scheduleReviewDrill,history:loadedScorecards,changed,review,
+      practice:openReviewDrill,schedule:scheduleReviewDrill,history:loadedScorecards,changed,review,changedScore,
       followUp:()=>practiceFollowUp(owner,loadedScorecards(),practices?.()??[],match,localCalendarDate())
     })
     if(!('scoreOrder' in match))bindTakeaway(box,owner,match,active,changed)
@@ -475,8 +477,6 @@ export function mountPersonalMatchLog(host: HTMLElement, client: SupabaseClient,
       ${match.chat_hit_id ? '<p>From your hitting plan</p>' : ''}
       ${match.calendar_match_id ? `<p>${isTeamResultScorecardKey(match.calendar_match_id)?'From your team result':'From your TenAceIQ calendar'}</p>` : ''}
       ${scorecardResultHtml(match.score, match.outcome, postedScore ? 'Your saved score' : 'Score')}
-      ${teamScore&&!postedScore&&match.outcome==='Won'&&isTeamResultScorecardKey(match.calendar_match_id)&&inferTiqBestOfThreeWinner(match.score)==='A'?
-        '<p class="md-milestone">'+(match.score.trim().split(/[,\s]+/).filter(Boolean).length===2?'Straight-sets win':'Court victory')+'</p>':''}
       ${postedScore ? `<section class="lab-team-score-review" aria-labelledby="lab-team-score-title">
         <h4 id="lab-team-score-title">Team score</h4>
         <p><strong>${html(postedScore.score)}</strong> · ${postedScore.outcome}</p>
@@ -506,7 +506,7 @@ export function mountPersonalMatchLog(host: HTMLElement, client: SupabaseClient,
       <button type="button" class="secondary" data-close-scorecard>Back to match log</button>
     </article>`
     bindScorecardActions(match)
-    matchReview(match)
+    matchReview(match,!!postedScore)
     const win=editor.querySelector<HTMLDetailsElement>('[data-win]')
     if(win){
       const current=()=>active()&&win.isConnected&&win.open
@@ -518,7 +518,7 @@ export function mountPersonalMatchLog(host: HTMLElement, client: SupabaseClient,
         if(!current()||pending||slot.childElementCount)return
         pending=true
         try{
-          const card=await victoryCard(match)
+          const card=await victoryCard(match,runThrough(match,loadedScorecards()))
           if(!current())return
           slot.append(card)
           status.textContent='Only the graphic is shared. Names and location stay private.'

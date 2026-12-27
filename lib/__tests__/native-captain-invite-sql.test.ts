@@ -16,6 +16,7 @@ vi.mock('../mobile-account-auth', async original => ({
 }))
 vi.mock('../player-api-auth', () => ({ loadPlayerAccess: account.access }))
 vi.mock('../native-coach-chat-unread', () => ({ nativeCoachChatUnread: vi.fn() }))
+vi.mock('../native-match-score-push', () => ({ scheduleMatchScorePush: vi.fn() }))
 vi.mock('../native-captain-workspace', () => ({ authorizeNativeCaptainScope: () => { throw Error('Unexpected integrated captain scope') } }))
 
 type Result={ok:boolean;status:number;invite:CaptainInvite;invites:CaptainInvite[]}

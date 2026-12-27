@@ -8387,6 +8387,34 @@ body .daily-focus .match-prep .prep-time select{padding-right:24px;background-im
 .lab-scorecard-view .match-takeaway>b{font-size:.76rem;letter-spacing:.09em;text-transform:uppercase;color:var(--premium-lime)}
 .lab-scorecard-view .match-takeaway>p{margin:0;color:#edf6ff;font-size:1rem;font-weight:600;line-height:1.4}
 .lab-scorecard-view .match-takeaway small{line-height:1.45}
+.court-recap,.last-match-brief,.captain-match-read {
+ display:grid;grid-template-columns:minmax(0,1fr);gap:10px;padding:14px;min-width:0;
+ box-sizing:border-box;max-width:100%;border-radius:17px;border:1px solid #3f668e;
+ background:radial-gradient(ellipse at 95% 0%,#234f934d,transparent 66%),linear-gradient(130deg,#102b4e,#061528);
+ color:#f4f8ff;overflow-wrap:anywhere;line-height:1.35;font-variant-numeric:tabular-nums;
+}
+.team-result-personal-court .court-recap{margin-top:12px}
+.court-recap>div{display:grid;gap:3px}
+.court-recap>div>b,.last-match-brief strong{font-size:1.05rem;letter-spacing:-.02em;color:#f6fbff}
+.match-takeaway .court-recap>div>span,.captain-match-read small,.last-match-brief small {
+ font-size:.78rem;letter-spacing:.04em;font-weight:730;color:#c5f66a;
+}
+.court-recap table{width:100%;table-layout:fixed;border-collapse:collapse;color:#deecff}
+.court-recap :is(th,td){
+ font-size:1rem;vertical-align:middle;line-height:1.2;padding:6px 1px;white-space:normal;
+ text-align:center;border:0;border-top:1px solid #80b0d540;font-weight:630;
+}
+.court-recap thead th{border-top:0;color:#abc9eb;font-size:.77rem;font-weight:660}
+.court-recap th:first-child{text-align:left;width:26%}
+.court-recap tbody td[data-took=true]{color:#c3f55e;font-weight:820}
+.court-recap tbody tr:last-child td[data-took=true]{color:#91d3ff}
+.last-match-brief{margin-block:10px}
+.last-match-brief span,.captain-match-read div,.season-performance .captain-match-read p{font-size:.94rem;color:#cbe2fa;line-height:1.42;margin:0}
+.captain-match-read div{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:12px}
+.captain-match-read div strong{font-size:1.22rem;color:#fff}
+.captain-match-read p{border-top:1px solid #385578;padding-top:10px}
+.captain-match-read b{color:#c5f66a}
+@media(forced-colors:active){.court-recap tbody td[data-took=true]{text-decoration:underline}}
 
 .player-week .week-rating{color:var(--premium-ice);font-weight:650}
 .player-week .week-next{display:grid;gap:8px;min-width:0;margin:12px 0;padding:14px;border-radius:18px;border:1px solid #3e6391;background:radial-gradient(ellipse at top right,#21468466,transparent 70%),linear-gradient(140deg,#122f55,#091d37);overflow-wrap:anywhere}
