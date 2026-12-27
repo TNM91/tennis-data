@@ -5,6 +5,7 @@ import websiteUi from '../generated/website-ui.json'
 import {decorateSchool} from './school-crest'
 import type {WorkspaceChoices} from './workspaces'
 import {practiceHtml,practicePermission,bindPractice} from './school-practice'
+import {guardianShortcut,showGuardianActivity} from './school-guardian'
 import {matchHtml,matchPermission,recentMatches,bindMatch} from './school-match'
 import {bindPlanner} from './school-lineup'
 import {courtAlerts} from './school-courts'
@@ -96,15 +97,23 @@ function composer(b:SchoolBoard,page:Page){
 export function openSchoolDashboard(
  dialog:HTMLDialogElement,scope:string,role:SchoolBoard['role'],athlete:string,
  read:(action:SchoolAction)=>Promise<unknown>,valid:()=>boolean,back:()=>void,close:()=>void,
- switcher:(button:HTMLElement)=>void,prefs:()=>WorkspaceChoices,focusPost?:string,
+ switcher:(button:HTMLElement)=>void,prefs:()=>WorkspaceChoices,saveBadges:(enabled:boolean)=>Promise<void>,focusPost?:string,
 ){
  let page:Page='schedule',serial=0,active=true,expiry:ReturnType<typeof setTimeout>|undefined
  let selected:string|undefined
+ let guardianOpen=false
+ let reviewing:boolean|undefined
  let squadsOpen=false
  let squadView:SquadView|undefined
  let match:string|undefined,followUntil=0,timer:ReturnType<typeof setTimeout>|undefined
  let season:'season'|'week'|undefined,preview:SessionPlan['focus']|undefined,rollHandle:string|undefined
  const goBack=()=>{
+  if(guardianOpen){
+   if(selected)selected=undefined
+   else guardianOpen=false
+   void load()
+   return
+  }
   if(squadsOpen){squadsOpen=false;void load();return}
   if(!selected&&!match&&!season)return back()
   if(!selected&&!match)season=season==='week'?'season':undefined
@@ -114,6 +123,7 @@ export function openSchoolDashboard(
   void load()
  }
  const accessPage=()=>{
+  guardianOpen=false
   season=undefined
   selected=match=preview=rollHandle=undefined
   followUntil=0
@@ -126,7 +136,8 @@ export function openSchoolDashboard(
   ${button('Done','data-close')}</div>`
  const bind=()=>{
   const previous=dialog.querySelector<HTMLButtonElement>('[data-links]')!
-  if(squadsOpen)previous.innerHTML=nativeActionIcon('back')+(match?'Match Day':'Schedule')
+  if(guardianOpen)previous.innerHTML=nativeActionIcon('back')+(selected?'Activity':page==='access'?'Access':'Schedule')
+  else if(squadsOpen)previous.innerHTML=nativeActionIcon('back')+(match?'Match Day':'Schedule')
   else if(selected||match||season){
    const destination=selected||match?season:season==='week'?'season':undefined
    previous.innerHTML=nativeActionIcon('back')+(destination==='week'?'Weekly report':destination?'Season hub':page==='fixtures'?'Match Day':'Schedule')
@@ -144,6 +155,18 @@ export function openSchoolDashboard(
   const focusId='post' in action?action.post:focusPost,recorded=action.intent==='record'
   focusPost=undefined
   const detail=b.coaching.detail
+  if(guardianOpen&&!selected){
+   dialog.innerHTML=`<div class="family-home school-board">${controls}<div data-guardian-view></div>${button('Refresh','data-school-refresh')}</div>`
+   bind()
+   showGuardianActivity(dialog.querySelector<HTMLElement>('[data-guardian-view]')!,b,athlete,!prefs().quiet.includes(scope),message,{
+    submit:change=>void load(change),permissions:accessPage,badges:saveBadges,
+    reviewing,onTab:waiting=>{reviewing=waiting},
+    openPractice:post=>{selected=post;void load()},
+   })
+   dialog.scrollTop=0
+   ;(dialog.querySelector<HTMLElement>('[data-confirmation]')??dialog.querySelector('h1'))?.focus({preventScroll:true})
+   return
+  }
   if(squadsOpen){
    if(!b.roster||b.role!=='staff'||b.matches.detail)throw Error()
    dialog.innerHTML=`<div class="family-home school-board">${controls}
@@ -273,6 +296,7 @@ export function openSchoolDashboard(
    ${focusId&&!b.posts.some(p=>p.id===focusId)?'<p role="status">This event is no longer on your schedule.</p>':''}
    ${message?`<p class="school-confirmed" role="status">${html(message)}</p>`:''}
    ${page==='access'?'':courtAlerts(b)}
+   ${b.role==='guardian'&&(page==='schedule'||page==='access')?guardianShortcut:''}
    ${page==='schedule'?seasonLink(b):''}
    ${page==='schedule'&&b.role==='staff'&&b.matches.enabled?manageSquads:''}
    ${content}
@@ -281,6 +305,8 @@ export function openSchoolDashboard(
    ${button('Refresh','data-school-refresh')}</div>`
   bind()
   decorateSchool(dialog,prefs().crests?.[scope])
+  const family=dialog.querySelector<HTMLButtonElement>('[data-guardian-hub]')
+  if(family)family.onclick=()=>{guardianOpen=true;reviewing=undefined;void load()}
   const hub=dialog.querySelector<HTMLButtonElement>('[data-season]')
   if(hub)hub.onclick=()=>{season='season';void load()}
   dialog.querySelectorAll<HTMLButtonElement>('[data-page]').forEach(tab=>tab.onclick=()=>{
@@ -353,7 +379,7 @@ export function openSchoolDashboard(
   dialog.innerHTML=`<div class="family-home">${controls}<p role="status">Checking school access…</p></div>`
   bind()
  }
- async function load(action:SchoolAction=squadsOpen?{intent:'squadRoster'}:match?{intent:'match',post:match}:selected?{intent:'practice',post:selected}:{intent:season??'overview'},passive=false){
+ async function load(action:SchoolAction=squadsOpen?{intent:'squadRoster'}:match?{intent:'match',post:match}:selected?{intent:'practice',post:selected}:guardianOpen?{intent:'guardianActivity'}:{intent:season??'overview'},passive=false){
   if(!live())return
   if(passive){clearTimeout(timer);serial++}
   else clear()
@@ -373,6 +399,8 @@ export function openSchoolDashboard(
     lockLineup:board.roster?.locked?'Lineup locked.':'Lineup unlocked.',
     week:'',season:'',practice:'',sharing:'Practice sharing updated.',plan:'Team plan saved.',record:'Player update saved.',
     drillReport:'Check-in shared.',drillReply:'Feedback shared.',drillConsent:'Drill permission updated.',
+    guardianActivity:'',guardianDecision:action.intent==='guardianDecision'&&action.enabled?'Your approval is saved.':'Check-in off.',
+    guardianReport:'Report received by TenAceIQ. It will not appear in team updates.',
     match:'',matchConsent:'Match sharing updated.',lineup:'Lineup saved.',game:'Score updated.',removeLine:'Court removed.',
     finish:'Final result added to season records.',reopen:'Match reopened. Finalize again after corrections.'}
    const recorded=action.intent==='record'
@@ -383,12 +411,13 @@ export function openSchoolDashboard(
    followUntil=0
    clearTimeout(timer)
    const detail=error instanceof Error&&error.message==='school_conflict'?
-    ['drillReply','drillReport','drillConsent'].includes(action.intent)?'The drill or its permissions changed. Refresh before trying again.':
+    ['drillReply','drillReport','drillConsent','guardianDecision'].includes(action.intent)?'The drill or its permissions changed. Refresh before trying again.':
     action.intent==='setJersey'?'The roster changed or that number is taken. Refresh and choose an available number.':
     action.intent==='confirmCourt'?'The assignment changed. Refresh to review your latest court.':
     action.intent==='arrival'||action.intent==='substitute'?'The court or check-in changed. Refresh before trying again.':
     squadsOpen?'The roster changed. Refresh before selecting players again.':
     match?'The lineup, eligibility, reply or score changed. Refresh to check the current match.':'Someone already changed this entry. Refresh to see the latest version.':
+    guardianOpen?'Refresh to check access. For a safety concern, contact support@tenaceiq.com.':
     'Refresh to check your access and the latest changes. If the link has ended, contact your school.'
    dialog.innerHTML=`<div class="family-home">${controls}<h1 tabindex="-1">Check school access</h1><p role="alert">${detail}</p>${button('Refresh','data-school-refresh')}</div>`
    bind()

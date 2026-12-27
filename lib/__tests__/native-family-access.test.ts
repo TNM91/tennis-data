@@ -41,6 +41,8 @@ it('keeps school communication structured, scoped to the signed-in user, and out
   {intent:'publish',request:id,topic:'weather',recipient:id},{intent:'publish',request:id,topic:'custom'},
   {intent:'sharing',enabled:1},{intent:'practice',post:id,handle:id},
   {intent:'drillConsent',post:id,revision:1,enabled:true,guardian:id},
+  {intent:'guardianActivity',athlete:id},{intent:'guardianReport',topic:'other'},
+  {intent:'guardianReport',topic:'conduct',message:'hello'},{intent:'guardianDecision',post:id,revision:1,enabled:1},
   {intent:'drillReport',post:id,revision:1,report:'done',handle:id},
   {intent:'drillReport',post:id,revision:1,report:'my phone number'},
   {intent:'drillReply',post:id,revision:1,response:'demo',handle:id,text:'hello'},
@@ -67,12 +69,25 @@ it('keeps school communication structured, scoped to the signed-in user, and out
  expect(data.board).not.toHaveProperty('emails')
  const drill={...base,post:id,revision:1}
  for(const input of [
-  {...base,intent:'practice',post:id},{...drill,intent:'drillConsent',enabled:true},
+  {...base,intent:'practice',post:id},
   {...drill,intent:'drillReport',report:'help'},{...drill,intent:'drillReply',handle:id,response:'demo'},
  ]){
   rpc({code:'unavailable'})
   expect((await post(input)).status).toBe(403)
   expect(api.rpc).toHaveBeenLastCalledWith('native_school_drills',{p_owner:id,p_input:input})
+ }
+ for(const input of [{...drill,intent:'drillConsent',enabled:true},{...drill,intent:'guardianDecision',enabled:false},
+  {...base,intent:'guardianActivity'},{...base,intent:'guardianReport',topic:'conduct'}]){
+  rpc({code:'unavailable'})
+  expect((await post(input)).status).toBe(403)
+  expect(api.rpc).toHaveBeenLastCalledWith('native_guardian_activity',{p_owner:id,p_input:input})
+ }
+ const read={...base,intent:'guardianActivity'}
+ rpc({...response,guardianActivity:{items:[],pending:['link'],reporter:'not for the client'}})
+ expect((await (await post(read)).json()).board.guardianActivity).toEqual({items:[],pending:['link']})
+ for(const patch of [{items:[{}]},{pending:['link','link']},{pending:['private text']}]){
+  rpc({...response,guardianActivity:{items:[],pending:[],...patch}})
+  expect((await post(read)).status).toBe(503)
  }
  const share={...base,intent:'lineupConsent',post:id,revision:1,enabled:true}
  const matches={...response.matches,enabled:true,shared:true,consent:true,personal:{won:0,lost:0},code:'AB123456',

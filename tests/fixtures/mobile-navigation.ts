@@ -415,6 +415,7 @@ const familyFixture={band:new URL(location.href).searchParams.get('age')||'adult
  status:new URL(location.href).searchParams.has('program')?'linked':'guardian',revoked:false,rollChanged:false,conflict:false,permission:false,ack:false,answer:null as string|null}
 Object.assign(window,{familyFixture})
 const trainingFixture={
+ declined:false,pending:[] as string[],
  follow:new URL(location.href).searchParams.has('school-drills'),
  allow:false,report:null as string|null,response:null as string|null,revision:1,
  enabled:new URL(location.href).searchParams.has('school-practice'),shared:testSeason,
@@ -440,7 +441,9 @@ window.fetch=async(input,init)=>{
     if(event.intent==='reply')familyFixture.answer=event.answer
     const role=schoolOffice?'staff':familyFixture.band==='teen'?'athlete':'guardian'
     const t=trainingFixture
-    if(event.intent==='drillConsent'){t.allow=event.enabled;t.revision++}
+    if(event.intent==='guardianDecision'&&familyFixture.conflict)return Response.json({ok:false},{status:409})
+    if(event.intent==='drillConsent'||event.intent==='guardianDecision'){t.allow=event.enabled;t.declined=!event.enabled;t.revision++}
+    if(event.intent==='guardianReport')t.pending.push(event.topic)
     if(event.intent==='drillReport'){t.report=event.report;t.revision++}
     if(event.intent==='drillReply'){t.response=event.response;t.revision++}
     if(event.intent==='sharing')t.shared=event.enabled
@@ -470,6 +473,12 @@ window.fetch=async(input,init)=>{
      totals:schoolOffice?{going:21,maybe:4,out:2,seen:19}:null}
     const matches=schoolMatchFixture(role,event)
     return Response.json({ok:true,owner,board:{
+     ...role==='guardian'&&event.intent.startsWith('guardian')?{guardianActivity:{
+      pending:t.pending,items:shared?[{...t.entry,post:t.last,revision:t.revision,declined:t.declined,followUp:{
+       allowed:t.allow,consent:t.allow,report:t.allow?'help':null,response:t.allow?'demo':null,
+       reportedAt:t.allow?'2028-03-10T23:00:00Z':null,respondedAt:t.allow?'2028-03-11T00:00:00Z':null,
+      }}]:[],
+     }}:{},
      school:event.scope==='ec99138c-f339-49b9-a129-991da1fc55ba'?'West Valley Academy of Arts & Sciences · Girls’ Junior Varsity Tennis':'North Ridge High',role,scope:event.scope,expires:'2030-01-05T00:00:00Z',
      planning:planFixture(role,event),
      roster:squadFixture(schoolOffice,event,!!matches.detail),

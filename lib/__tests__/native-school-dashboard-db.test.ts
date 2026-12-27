@@ -15,6 +15,8 @@ it('schools supervise a season, with one shared reply per athlete and no cross-f
   for(const file of ['00600_native_family_access','01000_native_school_dashboard','01100_native_school_practices','01200_native_school_match_day'])
    await db.exec(await readFile('supabase/migrations/202612240'+file+'.sql','utf8'))
   await db.exec(await readFile('supabase/migrations/20261227000800_supervised_school_drills.sql','utf8'))
+  await db.exec('create table public.profiles(id uuid primary key,role text)')
+  await db.exec(await readFile('supabase/migrations/20261227000900_school_guardian_activity.sql','utf8'))
   for(const user of [staff,child,parent,second,other,otherChild,otherStaff]){
    await db.query('insert into auth.users values($1,$2,now())',[user,user+'@example.test'])
    await db.query('insert into private.native_age_decisions(member,band) values($1,$2)',[user,[child,otherChild].includes(user)?'teen':'adult'])
@@ -126,6 +128,52 @@ it('schools supervise a season, with one shared reply per athlete and no cross-f
    expect(detail.members[0]).toMatchObject({drill:'wall-rally-rhythm',medal:'effort',hint:null,handle:null,revision:1})
   }
   expect((await practice(other,otherLink)).detail?.members[0].medal).toBe('none')
+  const activity=async(who:string,scope:string,action:object={})=>(await db.query<{v:{code:string}}>(
+   'select public.native_guardian_activity($1,$2) v',[who,JSON.stringify({action:'school',scope,intent:'guardianActivity',...action})])).rows[0].v
+  const viewActivity=async(who:string,scope:string,action:object={})=>
+   schoolBoard(await activity(who,scope,action),scope,'guardianActivity').guardianActivity!
+  const queue=async(who:string,resolve:string|null=null)=>(await db.query<{v:{code:string;cases:{id:string;topic:string;email:string}[]}}>(
+   'select public.native_school_concerns($1,$2) v',[who,resolve])).rows[0].v
+  await db.exec('begin')
+  await db.query("insert into profiles values($1,'admin'),($2,'admin'),($3,'admin')",[otherStaff,staff,second])
+  const concern={intent:'guardianReport',topic:'contact'}
+  for(const [who,scope] of [[child,first],[other,first],[staff,program],[otherStaff,first],[parent,sibling]]){
+   expect(await activity(who,scope)).toEqual(deny)
+   expect(await activity(who,scope,concern)).toEqual(deny)
+  }
+  expect(await activity(parent,first,{...concern,text:'free text'})).toEqual(deny)
+  expect((await viewActivity(parent,first)).items).toMatchObject([{post:match,declined:false,followUp:{consent:false}}])
+  expect((await viewActivity(other,otherLink)).items).toEqual([])
+  const choice={intent:'guardianDecision',post:match,revision:1,enabled:false}
+  expect((await viewActivity(parent,first,choice)).items[0].declined).toBe(true)
+  expect((await viewActivity(second,sibling)).items[0].declined).toBe(false)
+  expect(await activity(parent,first,choice)).toEqual({code:'conflict'})
+  expect((await viewActivity(parent,first,{...choice,revision:2,enabled:true})).items[0]).toMatchObject({declined:false,followUp:{consent:true,allowed:false}})
+  await viewActivity(second,sibling,{...choice,revision:3,enabled:true})
+  expect((await viewActivity(parent,first)).items[0].followUp?.allowed).toBe(true)
+  await get(second,sibling,{intent:'sharing',enabled:false})
+  expect((await viewActivity(parent,first)).items).toEqual([])
+  for(let i=0;i<2;i++)expect((await viewActivity(parent,first,concern)).pending).toEqual(['contact'])
+  expect((await viewActivity(second,sibling)).pending).toEqual([])
+  expect((await viewActivity(other,otherLink)).pending).toEqual([])
+  expect(await queue(parent)).toEqual(deny)
+  const cases=(await queue(otherStaff)).cases
+  expect(cases).toMatchObject([{topic:'contact',email:parent+'@example.test'}])
+  expect(JSON.stringify(cases)).not.toContain(child)
+  await db.query("update private.native_school_offices set school=' NORTH ' where id=$1",[away])
+  expect((await queue(otherStaff)).cases).toEqual([])
+  expect(await queue(otherStaff,cases[0].id)).toEqual(deny)
+  await db.query("update private.native_school_offices set school='West' where id=$1",[away])
+  for(const blocked of [staff,second]){
+   expect((await queue(blocked)).cases).toEqual([])
+   expect(await queue(blocked,cases[0].id)).toEqual(deny)
+  }
+  await family(parent,'end',{id:first})
+  expect(await activity(parent,first)).toEqual(deny)
+  expect((await queue(otherStaff)).cases).toHaveLength(1)
+  expect((await queue(otherStaff,cases[0].id)).cases).toEqual([])
+  expect(await queue(otherStaff,cases[0].id)).toEqual(deny)
+  await db.exec('rollback')
   await db.exec('begin')
   const drill=async(who:string,scope:string,action:object={})=>(await db.query<{v:{code:string}}>(
     'select public.native_school_drills($1,$2) v',[who,JSON.stringify({action:'school',scope,...view,...action})])).rows[0].v
@@ -163,12 +211,14 @@ it('schools supervise a season, with one shared reply per athlete and no cross-f
   await db.query('update private.native_age_decisions set review_required=false where member=$1',[second])
   const response=(await detail(staff,program,respond))?.followUp
   expect(response).toMatchObject({report:'help',response:'demo',consent:null,reportedAt:expect.any(String),respondedAt:expect.any(String)})
+  expect((await viewActivity(parent,first)).items[0].followUp).toEqual({...response,consent:true})
   expect(await drill(staff,program,{...respond,revision:5})).toEqual({code:'conflict'})
   for(const [who,scope] of [[child,first],[parent,first],[second,sibling]]){
    expect((await detail(who,scope))?.followUp).toEqual({...response,consent:who===child?null:true})
   }
   expect((await detail(other,otherLink))?.followUp).toBeUndefined()
   await detail(parent,first,{...allow,enabled:false,revision:5})
+  expect((await viewActivity(second,sibling)).items[0].followUp).toMatchObject({allowed:false,report:null,response:null})
   expect((await detail(staff,program))?.followUp).toMatchObject({allowed:false,report:null,response:null})
   await detail(parent,first,{...allow,revision:6})
   await get(second,sibling,{intent:'sharing',enabled:false})
@@ -191,6 +241,8 @@ it('schools supervise a season, with one shared reply per athlete and no cross-f
   await db.exec('rollback')
   await db.exec('set role authenticated')
   await expect(drill(child,first)).rejects.toThrow(/permission denied/)
+  await expect(activity(parent,first)).rejects.toThrow(/permission denied/)
+  await expect(queue(staff)).rejects.toThrow(/permission denied/)
   await expect(db.query('select * from private.native_school_drill_grants')).rejects.toThrow(/permission denied/)
   await db.exec('reset role')
   const correction={...entry,revision:1,attendance:'away',cue:'none',medal:'none'}

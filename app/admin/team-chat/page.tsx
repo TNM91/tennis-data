@@ -2,6 +2,7 @@
 import {useEffect,useRef,useState} from 'react'
 import Link from 'next/link'
 import AdminGate from '@/app/components/admin-gate'
+import {SchoolConcerns} from './SchoolConcerns'
 import SiteShell from '@/app/components/site-shell'
 import {useAuth} from '@/app/components/auth-provider'
 import styles from '@/app/components/team-season-calendar.module.css'
@@ -11,7 +12,8 @@ export default function ChatModerationPage(){
 }
 function ChatReportsAccount(){
  const {session}=useAuth()
- return <ChatReports key={session?.user.id || 'signed-out'} token={session?.access_token || ''}/>
+ const token=session?.access_token||''
+ return <div key={session?.user.id||'signed-out'}><SchoolConcerns token={token}/><ChatReports token={token}/></div>
 }
 function ChatReports({token}:{token:string}){
  const [reports,setReports]=useState<Report[]>([]),[error,setError]=useState(''),[busy,setBusy]=useState(true),[refresh,setRefresh]=useState(0)

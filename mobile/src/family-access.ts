@@ -7,7 +7,7 @@ import {accountLinksHtml,bindAccountLinks} from './account-actions'
 import {LEVEL_UP_CARDS} from '../../lib/level-up/level-up-cards'
 import type {SchoolRequest} from '../../lib/school-dashboard'
 import {openSchoolDashboard} from './school-dashboard'
-import {refreshWorkspaces,watchWorkspaces,workspaceState} from './workspaces'
+import {refreshWorkspaces,saveWorkspaces,watchWorkspaces,workspaceState} from './workspaces'
 import {workspaceMenu} from './workspace-menu'
 import {decorateSchool} from './school-crest'
 
@@ -76,6 +76,11 @@ export function openFamily(client:SupabaseClient,owner:string,current:()=>boolea
    decorateSchool(dialog,prefs.crests?.[scopeId])
    const badge=dialog.querySelector<HTMLElement>('.ws-dock .school-count')
    if(badge)badge.hidden=prefs.quiet.includes(scopeId)
+   const toggle=dialog.querySelector<HTMLButtonElement>('[data-badges]')
+   if(toggle){
+    toggle.setAttribute('aria-pressed',String(!prefs.quiet.includes(scopeId)))
+    toggle.textContent='School badges · '+(prefs.quiet.includes(scopeId)?'Off':'On')
+   }
   }
  })
  const back=()=>{reset();void load()}
@@ -134,7 +139,13 @@ export function openFamily(client:SupabaseClient,owner:string,current:()=>boolea
      const session=(await client.auth.getSession()).data.session
      if(!valid()||session?.user.id!==owner||!board)throw Error()
      return (await familyRequest(session,{action:'school',scope,...action})).board
-    },valid,back,close,switcher,()=>workspaceState(owner).prefs,focusPost)
+    },valid,back,close,switcher,()=>workspaceState(owner).prefs,async enabled=>{
+     if(!valid()||!board||scope!==scopeId)throw Error()
+     const {prefs}=workspaceState(owner)
+     const quiet=prefs.quiet.filter(id=>id!==scope)
+     if(!enabled)quiet.push(scope)
+     await saveWorkspaces(owner,{...prefs,quiet})
+    },focusPost)
     focusPost=undefined
    })
    dialog.querySelectorAll<HTMLElement>('[data-id]').forEach(card=>{

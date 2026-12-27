@@ -525,6 +525,45 @@ button[data-school-shortcut][hidden] { display:none }
 .school-board .school-plan-fields { display:grid; grid-template-columns:1fr 1fr; gap:12px }
 .school-board [data-quick][hidden] { display:none }
 .school-board .school-roll { scroll-margin-top:12px }
+.family-sheet .school-board button.guardian-shortcut {
+ display:grid; grid-template-columns:auto minmax(0,1fr) auto; align-items:center; gap:12px; width:100%;
+ padding:16px; text-align:start; color:#f7fbff; border:1px solid #476d9c; border-radius:20px;
+ background:radial-gradient(ellipse at 12% 0,#17478c,transparent 68%),linear-gradient(130deg,#112d56,#0a1c34)
+}
+.guardian-shortcut svg { display:block; width:28px; height:28px; color:#c1f55b }
+.guardian-shortcut strong { font-size:1.06rem; font-weight:750 }
+.guardian-shortcut span span { display:block; margin-top:5px; color:#c5daf2; font-size:.87rem; font-weight:500; line-height:1.35 }
+.guardian-shortcut>span:last-child { font-size:1.5rem; color:#91d3ff }
+.school-board :is([data-guardian-view],[data-activity-list]) { display:grid; grid-template-columns:minmax(0,1fr); min-width:0; gap:12px }
+.school-board [data-guardian-view] .guardian-mast {
+ background:radial-gradient(ellipse at 96% 0,#1957ac,transparent 67%),linear-gradient(150deg,#132f5c,#081a33);
+ border:1px solid #416596; padding:18px; border-radius:22px
+}
+.school-board .guardian-mast h1 { margin:6px 0 }
+.school-board details.guardian-tools { padding:0 14px; border-radius:16px; background:#0a1c34 }
+.school-board .guardian-tools summary { line-height:1.35; padding:14px 0; min-height:48px; box-sizing:border-box }
+.school-board .guardian-tools[open] { display:grid; grid-template-columns:minmax(0,1fr); gap:10px; padding-bottom:14px }
+.school-board .guardian-tools[open] summary { padding-bottom:0 }
+.school-board .guardian-tools form,.school-board .guardian-tools label { display:grid; grid-template-columns:minmax(0,1fr); gap:9px }
+.school-board [data-guardian-view] :is(select,button) { min-width:0; max-width:100%; box-sizing:border-box; min-height:46px; line-height:1.25 }
+.school-board [data-guardian-view] button { white-space:normal; padding:10px }
+.school-board [data-guardian-view] :is(.guardian-tabs,.guardian-options) {
+ display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:7px; align-items:stretch
+}
+.school-board .guardian-tabs { padding:4px; background:#061529; border-radius:18px; border:1px solid #32587f }
+.school-board .guardian-tabs button.secondary { border:1px solid transparent; background:none; box-shadow:none; color:#bfcee5 }
+.school-board .guardian-tabs button.secondary[aria-pressed=true] { background:linear-gradient(135deg,#224c95,#133461); border-color:#74b9fc; color:#fff; border-radius:14px }
+.school-board article.guardian-entry {
+ grid-template-columns:minmax(0,1fr); border-radius:20px; border:1px solid #395c88; padding:clamp(14px,4vw,19px);
+ background:linear-gradient(130deg,#102c55,#0a1c34); gap:12px; min-width:0
+}
+.guardian-entry h3 { margin:0; font-size:1.2rem; line-height:1.2; letter-spacing:-.025em; color:white }
+.guardian-stamp { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:5px; font-size:.84rem; color:#c1dbfb }
+.guardian-stamp strong,.school-board .guardian-entry .guardian-medal { color:#c5f768 }
+.guardian-step { display:grid; gap:4px; padding-inline-start:12px; border-inline-start:3px solid #bbed46; line-height:1.4 }
+.guardian-step+.guardian-step { border-color:#8dd4ff }
+.guardian-step small { letter-spacing:.04em }
+.school-board .guardian-entry button.guardian-link { background:none; border-color:transparent; color:#b6ddff; box-shadow:none }
 .school-board .school-drill-card {
  display:grid; grid-template-columns:minmax(0,1fr); gap:12px; min-width:0; padding:clamp(14px,4vw,20px);
  border:1px solid #446798; border-radius:20px; scroll-margin-top:14px; overflow-wrap:anywhere;

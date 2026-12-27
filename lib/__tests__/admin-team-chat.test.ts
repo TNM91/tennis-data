@@ -2,6 +2,7 @@ import {beforeEach,describe,it,expect,vi} from 'vitest'
 const auth=vi.hoisted(()=>({get:vi.fn()}))
 vi.mock('../admin-api-auth',()=>({getAdminApiAuth:auth.get}))
 import {GET,POST} from '../../app/api/admin/team-chat/route'
+import {GET as schoolQueue,POST as reviewed} from '../../app/api/admin/team-chat/schools/route'
 const id='1959be10-4557-4a03-87bd-584ba14ff519'
 function database(){
  const calls:{table:string;method:string;args:unknown[]}[]=[]
@@ -15,6 +16,26 @@ function database(){
 }
 beforeEach(()=>auth.get.mockReset())
 describe('admin team-chat report review',()=>{
+ it('separates school concerns, binds reviews to the admin session and projects only approved fields',async()=>{
+  const url='https://app.invalid/api/admin/team-chat/schools'
+  const resolve=(value:unknown)=>reviewed(new Request(url,{method:'POST',body:JSON.stringify(value)}))
+  auth.get.mockResolvedValue({ok:false,response:new Response(null,{status:403})})
+  expect((await schoolQueue(new Request(url))).status).toBe(403)
+  expect((await resolve({id})).status).toBe(403)
+  const {service}=database()
+  auth.get.mockResolvedValue({ok:true,userId:'admin',service})
+  expect((await resolve({id,admin:'spoof'})).status).toBe(400)
+  const item={id,email:'guardian@example.test',school:'West',topic:'link',created_at:'2026-12-27T12:00:00Z'}
+  service.rpc.mockResolvedValueOnce({data:{code:'ok',cases:[{...item,athlete:id}]}})
+  const queue=await schoolQueue(new Request(url))
+  expect(queue.headers.get('Cache-Control')).toContain('no-store')
+  expect(await queue.json()).toEqual({ok:true,cases:[item]})
+  service.rpc.mockResolvedValueOnce({data:{code:'ok',cases:[]}})
+  expect((await resolve({id})).status).toBe(200)
+  expect(service.rpc).toHaveBeenLastCalledWith('native_school_concerns',{p_reviewer:'admin',p_resolve:id})
+  service.rpc.mockResolvedValueOnce({data:{code:'unavailable'}})
+  expect((await resolve({id})).status).toBe(409)
+ })
  it('denies both reads and writes before touching private report data',async()=>{
   auth.get.mockResolvedValue({ok:false,response:Response.json({ok:false},{status:403})})
   expect((await GET(new Request('https://app.invalid/api/admin/team-chat'))).status).toBe(403)

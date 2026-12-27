@@ -17,7 +17,7 @@ export type DrillUpdate={
 }
 export const drillIntent=(intent:string)=>['practice','plan','record','drillConsent','drillReport','drillReply'].includes(intent)
 export type SessionPlan={focus:keyof typeof themes;courts:number;minutes:number;honor:keyof typeof honors;revision:number}
-type Rep={attendance:keyof typeof attendance;cue:keyof typeof cues;drill:keyof typeof drills;medal:keyof typeof medals;revision:number}
+export type Rep={attendance:keyof typeof attendance;cue:keyof typeof cues;drill:keyof typeof drills;medal:keyof typeof medals;revision:number}
 export type Participant=Rep&{handle:string|null;hint:string|null;code:string;followUp?:DrillUpdate}
 type Item={post:string;starts:string}
 export type Practice=Item&{plan:SessionPlan|null;members:Participant[];started:boolean;checkIn:boolean}
@@ -40,7 +40,7 @@ function plan(input:Record<string,unknown>|SessionPlan):SessionPlan|null{
    !key(themes,focus)||!key(honors,honor)||!validRevision(revision))return null
  return {focus,courts,minutes,honor,revision}
 }
-function rep(input:Record<string,unknown>|Rep):Rep|null{
+export function rep(input:Record<string,unknown>|Rep):Rep|null{
  const {attendance:mark,cue,drill,medal,revision}=input
  if(!key(attendance,mark)||!key(cues,cue)||!key(drills,drill)||!key(medals,medal)||!validRevision(revision)||
    (mark!=='present'&&(cue!=='none'||medal!=='none')))return null
@@ -72,7 +72,7 @@ function item(i:Item){
  if(!uuid(i.post)||typeof i.starts!=='string'||!Number.isFinite(Date.parse(i.starts)))throw Error()
  return {post:i.post,starts:i.starts}
 }
-function drillUpdate(update:DrillUpdate,guardian:boolean):DrillUpdate{
+export function drillUpdate(update:DrillUpdate,guardian:boolean):DrillUpdate{
  const {allowed,consent,report,reportedAt,response,respondedAt}=update
  const stamp=(value:unknown)=>typeof value==='string'&&value.length<48&&Number.isFinite(Date.parse(value))
  if(typeof allowed!=='boolean'||(guardian?typeof consent!=='boolean':consent!==null)||(allowed&&consent===false)||

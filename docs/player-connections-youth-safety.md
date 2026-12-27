@@ -100,6 +100,19 @@ The athlete, linked guardians and authorized school coach see the same dated upd
 
 Rehearse `20261227000800_supervised_school_drills.sql` before rolling out the family API. Verify revocation across devices, conflicting edits and the existing practice flows on older apps. Use fictional accounts. The fictional team walkthrough and the authenticated Schools workspace are separate.
 
+### Family activity · local 480 candidate
+
+Guardians with an active school link can open **Schools → Schedule or Access → Family activity**. Choose the athlete’s school workspace first. This requires a signed-in account and is separate from the fictional team walkthrough.
+
+- **Review** lists undecided drill check-ins. **Keep off** moves a drill into **History** without allowing replies. Guardians can change their own decision later. All active guardians must opt in. A replacement drill requires a fresh decision.
+- **History** includes reviewed drills, cues, medals and permitted check-ins and responses from the most recent 20 practices within 14 days. **View practice** opens the session. Revoking record access hides that athlete’s activity. A stale decision requires a refresh.
+- **Communication settings** opens the existing permission controls for athlete RSVPs, practice records and other school access. School badges affect only the Updates count for this workspace on this device. They do not mute messages, send notifications or change permissions.
+- **Report a safety concern** works even when practice records are off. The guardian confirms a category. A second submission for the same link and category does not open another case while one is pending. The reporting guardian can see the pending category. The athlete, other linked guardians and coach do not receive the report.
+
+Private review is manual. Open **Admin → Team chat → Review school reports** to see up to 50 open reports, oldest first. An eligible admin sees the school, sign-in email of the guardian, category, report ID and time. A school official or family member tied to the same school name is excluded even with an admin role. That check uses the trimmed, case-insensitive school name. Confirm consistent school naming before provisioning. Never place case details in school or team updates. Follow up privately with the guardian before marking the report reviewed. Ending a link leaves an existing case available for review. Deleting the underlying family row cascades to its cases.
+
+Before rollout, designate independent reviewers, define coverage, escalation and retention, and verify account erasure and cross-device revocation with synthetic accounts. The queue sends no automatic email or push alert and is not an emergency channel. Rehearse `20261227000900_school_guardian_activity.sql` after the supervised drills migration and before updating the family API. Verify both the queue and the existing practice consent path.
+
 ## School Match Day
 
 - **School controls.** The verified staff appointment needs Match Day permission. Scheduling and coaching grants alone do not grant lineup or scoring access. The server accepts structured match actions only for a team match in the selected program. No opponent names, contact details, free text or private messages are needed.

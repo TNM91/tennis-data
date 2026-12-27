@@ -1,4 +1,5 @@
 import {courtView,type CourtUpdates} from './school-courts'
+import {guardianAction,guardianActivity,guardianIntent,type GuardianAction,type GuardianActivity} from './school-guardian'
 import {arrivalView,type Arrival} from './school-arrivals'
 import {squadAction,rosterIntent,rosterView,type SquadAction,type Roster} from './school-squads'
 import {planAction,planningView,plannerIntent,type PlanAction,type Planning} from './school-lineup'
@@ -17,6 +18,7 @@ export const answers={going:'Going',maybe:'Maybe',out:'Can’t go'} as const
 type Key<T>=keyof T
 export type Answer=Key<typeof answers>
 export type SchoolAction=
+ | GuardianAction
  | SquadAction
  | PlanAction
  | MatchAction
@@ -34,6 +36,7 @@ export type SchoolPost={
  totals:Record<Answer|'seen',number>|null
 }
 export type SchoolBoard=CourtUpdates&{
+ guardianActivity?:GuardianActivity
  arrivals:Arrival[]
  roster:Roster|null
  planning:Planning|null
@@ -53,6 +56,8 @@ export function schoolRequest(input:Record<string,unknown>|null):SchoolRequest|n
  const {intent,scope,enabled,topic,request,starts,post,answer,revision}=input
  const n=Object.keys(input).length
  const action='school' as const
+ const guardian=guardianAction(input)
+ if(guardian)return {action,scope,...guardian}
  const squad=squadAction(input)
  if(squad)return {action,scope,...squad}
  const plan=planAction(input)
@@ -98,6 +103,7 @@ export function schoolBoard(data:unknown,scope:string,intent:SchoolAction['inten
  const report=intent==='season'||intent==='week'?seasonView(b.report!,staff,matches,coaching):null
  const roster=plannerIntent(intent)?rosterView(b.roster,staff,matches,rosterIntent(intent)):null
  return {school,scope,role,expires,schedule,announce,permission,athleteReplies,students,guardians,posts,
+  ...guardianIntent(intent)?{guardianActivity:guardianActivity(b.guardianActivity,role,coaching)}:{},
   roster,...courtView(b,staff,matches,roster,posts),arrivals:arrivalView(b.arrivals,role,matches),
   planning:plannerIntent(intent)?planningView(b.planning,role,matches):null,
   coaching,matches,report,week:intent==='week'?weekView(b.week!,report!,matches.enabled,coaching.enabled):null}
