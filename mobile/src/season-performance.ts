@@ -4,9 +4,11 @@ import type {TeamMatchReplies} from '../../lib/team-match-replies-contract'
 import {readTeamCourtScore,type TeamResults} from '../../lib/team-results-contract'
 import {html} from './html'
 import {courtStory} from './court-recap'
+import {practicePlans} from './team-practice-plans'
 import {courtLabels,lineupNames} from './team-match-lineup'
 import type {seasonStats} from './team-season'
 import {pairKey,rankedPairs,type OpponentPairs} from './season-history'
+export {teamPracticeFocus} from './team-practice-plans'
 
 type Season=ReturnType<typeof seasonStats>
 type Pair=Season['pairs'][number]
@@ -94,28 +96,6 @@ function teamBreakdown(stats:Season,name:PlayerLabel){
    </div>`
 }
 
-// Only these drill instructions can be copied into a team practice. Keep
-// names, private notes, pair records and recent results out of the invite.
-const practicePlans={
- decider:{
-  title:'Match tiebreaks',minutes:15,
-  drill:'Start at 6–6. Play to 10, win by two. Switch ends and repeat.',
- },
- pressure:{
-  title:'30–30 pressure games',minutes:12,
-  drill:'Play four games from 30–30. Alternate servers each game. Call your serve target before each point.',
- },
- pairs:{
-  title:'Serve and first volley',minutes:10,
-  drill:'Call the serve target and net move. Play four points, then swap roles with your partner.',
- },
-}
-export function teamPracticeFocus(key:string){
- if(!Object.hasOwn(practicePlans,key))return
- const plan=practicePlans[key as keyof typeof practicePlans]
- return `${plan.title} · ${plan.minutes} min\n${plan.drill}`
-}
-
 // Use the latest five posted fixtures for both the pressure record and the
 // partnership suggestion. A missing scorecard never counts as a played court.
 export function captainTakeaways(stats:Season,name:PlayerLabel){
@@ -172,11 +152,11 @@ export function performancePanel(data:TeamResults,stats:Season,selected=''){
  return `<details class="md-stats season-performance">
   <summary>Season performance</summary>
   <div class="sp-body">
-   ${focus?'':captainTakeaways(stats,name)}
    ${focus?'':`<div class="season-impact" hidden>
     <button class="secondary" type="button" data-impact-toggle aria-expanded="false">Practice impact</button>
     <div data-impact-body hidden></div>
    </div>`}
+   ${focus?'':captainTakeaways(stats,name)}
    <p class="sp-sample">${data.more?'Loaded results only · ':''}${coverage}${defaults?' · '+defaults+' '+(defaults===1?'default':'defaults')+' excluded':''}</p>
    ${data.more?`<button type="button" class="secondary" data-full-season>Include earlier results</button>
     <span data-history-error role="alert"></span>`:''}

@@ -866,17 +866,18 @@ export function openTeamResults(client:SupabaseClient,owner:string,room:NativeTe
    if(!breakdown||!sample.canEdit)return
    const selected=data
    const valid=()=>active()&&breakdown.isConnected&&!busy&&!!data?.canEdit&&selected===data
+   const planPractice=(trigger:HTMLButtonElement,focus:string)=>{
+    if(valid()&&openPractice&&!practiceSheet?.isOpen())practiceSheet=openPractice(trigger,focus)
+   }
    const impact=breakdown.querySelector<HTMLElement>('.season-impact')
    if(impact&&openPractice)bindPracticeImpact(impact,client,owner,room,sample,valid,(session,current,done)=>{
     if(current()&&!practiceSheet?.isOpen())practiceSheet=openAttendance(client,owner,room,session,current,done)
-   })
+   },planPractice)
    const practice=breakdown.querySelector<HTMLButtonElement>('[data-practice-plan]')
    const plan=teamPracticeFocus(practice?.dataset.practicePlan??'')
    if(practice&&plan&&openPractice){
     practice.hidden=false
-    practice.onclick=()=>{
-     if(valid()&&!practiceSheet?.isOpen())practiceSheet=openPractice(practice,plan)
-    }
+    practice.onclick=()=>planPractice(practice,plan)
    }
    const tabs=breakdown.querySelectorAll<HTMLButtonElement>('[data-performance-tab]')
    tabs.forEach(tab=>{tab.onclick=()=>{

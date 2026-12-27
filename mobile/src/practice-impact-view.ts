@@ -7,6 +7,7 @@ import {loadPractices,type NativePractice} from './captain-practices-data'
 import {html} from './html'
 import {countPracticeAttendance} from './practice-attendance-view'
 import {pastPractices,practiceImpact,practiceMetric,practiceMetrics,type PracticeMetric} from './practice-impact'
+import {practicePlans,teamPracticeFocus} from './team-practice-plans'
 import type {TeamScope} from './team-room-data'
 
 function when(p:NativePractice){
@@ -21,8 +22,7 @@ function record(label:string,result:ReturnType<typeof practiceImpact>['before'])
  </div>`
 }
 
-function comparison(data:TeamResults,p:NativePractice,metric:PracticeMetric){
- const {before,after}=practiceImpact(data.entries,p.date,localCalendarDate(),metric)
+function comparison({before,after,suggestion}:ReturnType<typeof practiceImpact>,metric:PracticeMetric){
  const context=metric==='pairs'?'Counts doubles courts with two linked teammates. ':
   metric==='decider'?'Includes third sets and match tiebreaks. ':
   metric==='pressure'?'Counts courts with a 7–5 set or a tiebreak. ':''
@@ -34,13 +34,14 @@ function comparison(data:TeamResults,p:NativePractice,metric:PracticeMetric){
  return `<div class="impact-chart" role="group" aria-label="Team court wins">
   ${record('Before',before)}${record('After',after)}
  </div>
- <p>${advice}</p>
+ ${suggestion?'':`<p>${advice}</p>`}
  <p class="impact-method">${context}Up to five team matches each way. Excludes defaults and practice day.</p>`
 }
 
 type MarkAttendance=(p:NativePractice,current:()=>boolean,onReturn:()=>void)=>void
+type PlanPractice=(trigger:HTMLButtonElement,focus:string)=>void
 export function bindPracticeImpact(panel:HTMLElement,client:SupabaseClient,owner:string,scope:TeamScope,
- data:TeamResults,valid:()=>boolean,mark:MarkAttendance){
+ data:TeamResults,valid:()=>boolean,mark:MarkAttendance,planPractice:PlanPractice){
  const toggle=panel.querySelector<HTMLButtonElement>('[data-impact-toggle]')!
  const body=panel.querySelector<HTMLElement>('[data-impact-body]')!
  const canMark=Boolean(privateTeamRoomId(scope.leagueName))
@@ -85,12 +86,31 @@ export function bindPracticeImpact(panel:HTMLElement,client:SupabaseClient,owner
      <span><select>${Object.entries(practiceMetrics).map(([key,label])=>
       `<option value="${key}"${initial===key?' selected':''}>${label}</option>`).join('')}</select>
      </span>
-    </label><div class="impact-report" role="status" aria-atomic="true"></div>`
+    </label><div class="impact-report" role="status" aria-atomic="true"></div>
+    <div data-next-drill></div>`
    const picker=output.querySelector('select')!
    const report=output.querySelector<HTMLElement>('.impact-report')!
+   const next=output.querySelector<HTMLElement>('[data-next-drill]')!
    const update=()=>{
-    if(active()&&Object.hasOwn(practiceMetrics,picker.value))
-     report.innerHTML=comparison(data,p,picker.value as PracticeMetric)
+    if(!active()||!Object.hasOwn(practiceMetrics,picker.value))return
+    const metric=picker.value as PracticeMetric
+    const result=practiceImpact(data.entries,p.date,localCalendarDate(),metric,{notes:p.focus,more:data.more})
+    report.innerHTML=comparison(result,metric)
+    next.replaceChildren()
+    const suggestion=result.suggestion
+    if(!suggestion)return
+    const drill=practicePlans[suggestion.key]
+    const instructions=teamPracticeFocus(suggestion.key)
+    if(!instructions)return
+    next.innerHTML=`<div class="impact-next" role="region" aria-label="Next practice">
+     <div><b>${suggestion.label}</b><span>${drill.minutes} min</span></div>
+     <h4>${html(drill.title)}</h4>
+     <p>${html(suggestion.reason)}</p>
+     <p>${html(drill.drill)}</p>
+     <button type="button" aria-haspopup="dialog">Plan next practice</button>
+    </div>`
+    const trigger=next.querySelector('button')!
+    trigger.onclick=()=>{if(active()&&trigger.isConnected)planPractice(trigger,instructions)}
    }
    picker.onchange=update
    update()

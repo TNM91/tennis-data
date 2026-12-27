@@ -8460,6 +8460,25 @@ dialog.team-results-sheet .season-impact button[data-impact-toggle] {
 .impact-record strong{grid-column:2;grid-row:1 / 3;font-size:1.35rem;letter-spacing:-.035em}
 .impact-record svg{grid-column:1 / -1;border-radius:6px;height:6px;width:100%;background:#7796bc47}
 .team-results-sheet .season-impact .impact-method{font-size:.8rem;color:#adc5e6}
+.season-impact [data-next-drill]:empty,
+.season-impact:has(.impact-next) + .captain-match-read .season-practice{display:none}
+.season-impact .impact-next {
+ display:grid;grid-template-columns:minmax(0,1fr);gap:10px;min-inline-size:0;
+ padding:14px 0 0;border-top:1px solid #8fbef440;line-height:1.4;
+}
+.season-impact .impact-next>div {
+ display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px;
+ font-size:.78rem;font-weight:700;color:#a9dcff;
+}
+.season-impact .impact-next b{color:#c5f66a;letter-spacing:.07em;text-transform:uppercase}
+.season-impact .impact-next span{background:#13365c;padding:3px 9px;border-radius:12px;white-space:nowrap}
+.team-results-sheet .sp-body .impact-next h4{font-size:1.17rem;letter-spacing:-.025em;text-wrap:balance}
+.team-results-sheet .sp-body .impact-next h4+p{margin:0}
+.team-results-sheet .sp-body .impact-next p+p{font-size:.94rem;color:#eff6ff}
+.team-results-sheet .impact-next button{
+ min-inline-size:0;inline-size:100%;margin:2px 0 0;padding:12px 8px;min-height:48px;
+ font-size:.94rem;white-space:normal;overflow-wrap:anywhere;
+}
 @container (max-width:230px){
  .season-impact .impact-record strong{grid-row:1;font-size:1rem}
  .season-impact .impact-record b{grid-column:1 / -1}

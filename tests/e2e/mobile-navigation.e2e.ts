@@ -11047,10 +11047,10 @@ async function openPlayerCourtSummary(page:Page,width=390,secureDrafts=false,wit
  return {open,results,composer:page.getByRole('textbox',{name:'Message your team',exact:true})}
 }
 
-async function openSeasonPerformance(page:Page,width:number,longSeason=false,practiceAccess=false,impact=false){
- const {open,results,composer}=await openPlayerCourtSummary(page,width,false,true,true,practiceAccess,impact)
+async function openSeasonPerformance(page:Page,width:number,longSeason=false,practiceAccess=false,impact:boolean|'follow-up'=false){
+ const {open,results,composer}=await openPlayerCourtSummary(page,width,false,true,true,practiceAccess,!!impact)
  await page.setViewportSize({width,height:844})
- await page.evaluate(longSeason=>{
+ await page.evaluate(({longSeason,impact})=>{
   const f=Reflect.get(window,'teamResultFixture'),m=Reflect.get(window,'manualScheduleFixture')
   const alex={id:'10000000-0000-4000-8000-000000000001',name:'Alex'},casey={id:'10000000-0000-4000-8000-000000000002',name:'Casey'}
   m.revision=crypto.randomUUID()
@@ -11068,6 +11068,7 @@ async function openSeasonPerformance(page:Page,width:number,longSeason=false,pra
   }))
   if(location.search.includes('practice-copy=impact')){
    for(const row of f.earlier)row.score.courtScores=['6-4 3-6 10-6','1-6 2-6']
+   if(impact==='follow-up')f.earlier[0].score.courtScores=['6-4 3-6 6-10','6-1 6-2']
   }
   if(longSeason){
    const partners=['Jordan','Sam'].map(name=>({id:crypto.randomUUID(),name}))
@@ -11077,7 +11078,7 @@ async function openSeasonPerformance(page:Page,width:number,longSeason=false,pra
     score:{revision:crypto.randomUUID(),won:1,lost:0,courtScores:['6-0 6-1'],courtPlayers:[partners]},
    })
   }
- },longSeason)
+ },{longSeason,impact})
  await open()
  const perf=results.locator('.season-performance')
  await perf.locator('summary').click()
@@ -11170,6 +11171,7 @@ for(const width of [320,390])test('captain compares practice impact with marked 
  await expect(panel).toContainText('1 marked present')
  await expect(panel.locator('.impact-record b')).toHaveText(['2 of 2 won','2 of 4 won'])
  await expect(panel.locator('.impact-record strong')).toHaveText(['100%','50%'])
+ await expect(panel.locator('.impact-next')).toHaveCount(0)
  await expect(panel).not.toContainText(/\b(Alex|Sam|Casey|Topspin Club)\b/)
  await panel.evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}))
  await panel.screenshot({path:info.outputPath('impact-'+width+'.png'),scale:'css'})
@@ -11185,6 +11187,55 @@ for(const width of [320,390])test('captain compares practice impact with marked 
  expect(await requests()).toEqual(['GET','GET','GET','PATCH','GET'])
  await perf.getByRole('combobox',{name:'Player focus'}).selectOption({label:'Casey'})
  await expect(perf.locator('.season-impact')).toHaveCount(0)
+})
+
+for(const width of [320,390])test('captain plans the next drill from recurring match losses at '+width,async({page},info)=>{
+ await page.addInitScript({path:'node_modules/axe-core/axe.min.js'})
+ const {perf,results}=await openSeasonPerformance(page,width,false,true,'follow-up')
+ const panel=perf.locator('.season-impact')
+ const toggle=panel.getByRole('button',{name:'Practice impact'})
+ await toggle.click()
+ const roll=page.getByRole('dialog',{name:'Practice attendance'})
+ await panel.getByRole('button',{name:'Take attendance'}).click()
+ await expect(panel.locator('.impact-next')).toHaveCount(0)
+ await roll.getByRole('button',{name:'Here'}).first().click()
+ await roll.getByRole('button',{name:'Save attendance'}).click()
+ await expect(roll).toContainText('Attendance saved')
+ await roll.getByRole('button',{name:'Back to results'}).click()
+ const next=panel.getByRole('region',{name:'Next practice'})
+ await expect(next).toContainText('Close out the breaker')
+ await expect(next).toContainText('lost 3 of 4 deciders')
+ await expect(next).toContainText('3 matches since practice')
+ await expect(perf.getByRole('button',{name:'Plan this practice'})).toHaveCount(0)
+ await next.evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}))
+ await next.screenshot({path:info.outputPath('next-drill-'+width+'.png'),scale:'css'})
+ await page.screenshot({path:info.outputPath('smart-'+width+'.png'),scale:'css'})
+ expect(await results.evaluate(el=>[el,...el.querySelectorAll<HTMLElement>('.season-impact,.impact-next,.impact-next button')]
+  .every(node=>node.scrollWidth<=node.clientWidth+1))).toBe(true)
+ await checkNativePanel(page,info,'next-drill-'+width)
+ const metric=panel.getByRole('combobox',{name:'Compare court wins'})
+ await metric.selectOption('pairs')
+ await expect(next).toContainText('Serve and first volley')
+ await expect(next).toContainText('lost 2 of 3 doubles courts')
+ await metric.selectOption('decider')
+ const button=next.getByRole('button',{name:'Plan next practice'})
+ await button.click()
+ const form=page.getByRole('dialog',{name:'Create practice',exact:true})
+ const focus=form.getByLabel('Practice focus')
+ await expect(focus).toHaveValue(/^Close out the breaker · 12 min\nStart at 8–8/)
+ await expect(focus).not.toHaveValue(/Alex|Casey|deciders|lost|marked present|Topspin|2 matches/i)
+ await focus.fill('Custom call and reset')
+ await expect(focus).toHaveValue('Custom call and reset')
+ await form.getByRole('button',{name:'Back to practices'}).click()
+ await form.getByRole('button',{name:'Discard and close'}).click()
+ await page.getByRole('button',{name:'Back to team results'}).click()
+ await expect(button).toBeFocused()
+ await expect(metric).toHaveValue('decider')
+ await toggle.click()
+ await expect(perf.getByRole('button',{name:'Plan this practice'})).toBeVisible()
+ const state=await page.evaluate(()=>Reflect.get(window,'practiceCopyFixture'))
+ expect(state.announcements).toBe(0)
+ expect(state.requests.filter((r:{method:string})=>!['GET','PATCH'].includes(r.method))).toEqual([])
 })
 
 test('captain practice impact recovers from changes and ignores a late roll for another session',async({page})=>{
