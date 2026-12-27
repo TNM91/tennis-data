@@ -507,6 +507,8 @@ function InviteReview({token}: {token: string}) {
       setInvite((current) => (current ? { ...current, status: 'accepted' } : current))
       setMessage('Coach connected. Open My Lab assignments next; if the list is empty, request your first assignment from your coach.')
     } catch (error) {
+      setInvite(null)
+      setStudent(null)
       setMessage(error instanceof Error ? error.message : 'This coach invite could not be accepted.')
     } finally {
       setAccepting(false)

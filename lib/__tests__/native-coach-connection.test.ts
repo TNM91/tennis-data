@@ -8,6 +8,18 @@ let db:ReturnType<typeof coachDb>
 const request=(body:unknown)=>new Request('https://synthetic.invalid/api/mobile/coach/connection',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})
 const preview=()=>POST(request({action:'preview',token:'invite-token'}))
 beforeEach(()=>{auth.allowed=true;vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY','synthetic-key');db=coachDb({coach_student_invites:[{id:'invite',coach_user_id:'coach',student_link_id:'student',invite_token:'invite-token',invite_email:'player@example.test',status:'pending',expires_at:'2030-01-01T00:00:00Z',updated_at:'2026-10-30T12:00:00Z',accepted_by_user_id:null,message:'Bring your return check-in.'}],coach_player_links:[{id:'student',coach_user_id:'coach',player_user_id:null,status:'active',updated_at:'2026-10-30T12:00:00Z',player_name:'Alex Rivera',level_label:'4.0',player_email:'private@example.test'}]});auth.client=db.client})
+beforeEach(()=>{db.hooks.privateCoaching=(coach,player)=>coach==='coach'&&player==='player'})
+it('stops a changed coaching permission before accepting a reviewed invite',async()=>{
+ const before=await (await preview()).json()
+ db.hooks.privateCoaching=()=>false
+ const response=await POST(request({action:'accept',token:'invite-token',revision:before.revision}))
+ expect(response.status).toBe(412)
+ expect(await response.text()).not.toMatch(/Alex Rivera|Bring your|invite-token|player@example|blocked|teen/i)
+ expect((await preview()).status).toBe(412)
+ expect(db.calls.every(c=>c.operation==='read')).toBe(true)
+ expect(db.tables.coach_student_invites[0].status).toBe('pending')
+ expect(db.tables.coach_player_links[0].player_user_id).toBeNull()
+})
 it('accepts only canonical invitation links or tokens and strict reviewed intents',()=>{
  expect(coachInvitationToken(' https://www.tenaceiq.com/coach/invite/invite-token ')).toBe('invite-token')
  for(const input of ['https://evil.test/coach/invite/token','https://www.tenaceiq.com@evil.test/coach/invite/token','http://tenaceiq.com/coach/invite/token','https://tenaceiq.com/coach/invite/token?secret=1','https://tenaceiq.com/coach/invite/%2Fbad','<img src=x>'])expect(()=>coachInvitationToken(input)).toThrow()

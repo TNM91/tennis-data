@@ -58,6 +58,9 @@ let connection:CoachConnection={owner:seed.owner,name:'Alex Rivera',level:'4.0',
 export function coachPreviewConnectionRequest(body?:BodyInit|null):Response{
  const intent=readCoachConnectionIntent(JSON.parse(String(body)))
  if(intent.token==='wrong-email')return Response.json({}, {status:403})
+ if(intent.token==='private-unavailable'||intent.token==='private-changed'&&intent.action==='accept'){
+  return Response.json({message:'Synthetic private detail'}, {status:412})
+ }
  if(intent.action==='accept'){
   writes++;const counter=document.querySelector('[data-coach-writes]');if(counter)counter.textContent='Coach writes: '+writes
   if(intent.revision!==connection.revision)return Response.json({}, {status:409})

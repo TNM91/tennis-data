@@ -27,6 +27,16 @@ Self-declaration is a signal. Never label a self-declared user a verified adult.
 
 The [FTC’s COPPA FAQs, sections D and E](https://www.ftc.gov/business-guidance/resources/complying-coppa-frequently-asked-questions) explain neutral screening and how audience and knowledge affect obligations. Confirm the audience analysis separately for Schools and the general app. Have youth-privacy counsel review age assurance, consent, existing accounts, retention, incident reporting and launch regions before collecting ages. Evaluate [Apple’s age assurance options](https://developer.apple.com/support/age-assurance/) alongside the Android approach.
 
+## Private coach invitations · local 480 candidate
+
+The native app and invitation link both check the signed-in player and the stored coach before returning a personal preview, reserving acceptance or completing a previously interrupted connection. Both need a confirmed email, an adult age selection, no pending account review or deletion, and no block in either direction. The response never identifies which check failed or which member was affected. A school or guardian link does not authorize a private coaching relationship.
+
+An athlete aged 13–17 opening a link sees a private explanation. Family links appear only for an existing or pending school connection. Any open drill stays in place. Changing accounts during the age question discards the invitation. A denied recheck clears the preview.
+
+**Release dependency.** Keep migration `20261227000500_private_coach_connections.sql` and the paired API out of the 479 rollout. An unscreened member who only has build 438 or an older Android client cannot complete this check. Before activation, test the upgrade path on both platforms using synthetic older accounts. Rehearse the database change first. The API needs the new service-only function and fails closed if it is unavailable. Check anonymous and authenticated roles cannot call it. Never backfill an adult decision from an existing account, subscription or roster.
+
+**Scope.** The database rechecks both accounts when accepting, attaching or reactivating. It preserves unlinked roster entries, pauses, revocation, unlinking, existing history and account deletion. It does not retroactively close pre-existing private chats for people who have never seen the age question. Test historical thread access, message delivery and alerts separately before ending legacy access. Keep reporting and blocking available.
+
 ## Schools family links
 
 1. Operations checks the school's authority and the designated official through an independent school channel. Record the authorization and season end in the restricted staff process. A Pro or coach account cannot self-provision. An authorized operator can use this parameterized statement after verification. Bind the confirmed official's account ID, school name and season end.

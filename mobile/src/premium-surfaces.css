@@ -4888,6 +4888,8 @@ body[data-screen] :is(.coach-workspace-dialog,.training-dialog) { background:var
 .coach-workspace-dialog .coach-workspace-header>small { color:var(--premium-ice);font-size:.625rem;font-weight:750;letter-spacing:.13em;text-transform:uppercase; }
 .coach-workspace-dialog .coach-workspace-header h2 { margin-block:8px 0;font-size:1.75rem;font-weight:750;line-height:1.15;letter-spacing:-.04em;overflow-wrap:anywhere; }
 .coach-workspace-dialog .coach-workspace-header button { inset-block-start:14px;inset-inline-end:12px;background:var(--premium-inset); }
+.coach-workspace-dialog.coach-invite-restricted .coach-workspace-header h2 { font-size:clamp(1.35rem,6.5vw,1.75rem);text-wrap:balance; }
+.coach-workspace-dialog.coach-invite-restricted>p[role=status]:not(:empty) { border:0;background:transparent;color:var(--premium-copy);margin:0;padding:0 4px 4px;line-height:1.55; }
 .coach-workspace-dialog .coach-roster-filter { gap:8px;padding-block:4px 16px;margin-block:0 16px;border-block-end:1px solid var(--premium-line); }
 .coach-workspace-dialog .coach-roster-filter label { margin:0;font-size:.8125rem;font-weight:650;line-height:1.4;color:var(--premium-copy); }
 .coach-workspace-dialog .coach-roster-options { grid-template-columns:repeat(auto-fit,minmax(min(100%,8.25rem),1fr));gap:10px; }

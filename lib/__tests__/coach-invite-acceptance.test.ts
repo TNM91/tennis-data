@@ -4,6 +4,7 @@ import {acceptCoachInvitation} from '../coach-invite-acceptance'
 let db: ReturnType<typeof coachDb>
 const user = {id: 'player', email: 'player@example.test'}
 beforeEach(() => {db = coachDb({coach_student_invites: [{id: 'invite', coach_user_id: 'coach', student_link_id: 'student', invite_token: 'token', invite_email: user.email, status: 'pending', expires_at: '2030-01-01T00:00:00Z', updated_at: '2026-10-30T12:00:00Z', accepted_by_user_id: null}], coach_player_links: [{id: 'student', coach_user_id: 'coach', player_user_id: null, status: 'active', updated_at: '2026-10-30T12:00:00Z'}]})})
+beforeEach(()=>{db.hooks.privateCoaching=(coach,player)=>coach==='coach'&&player===user.id})
 const accept = () => acceptCoachInvitation(db.client, 'token', user)
 it('reserves the invitation before linking and supports exact-owner recovery after a lost response', async () => {
  await accept(); expect(db.calls.filter(c => c.operation === 'update').map(c => c.table)).toEqual(['coach_student_invites', 'coach_player_links'])

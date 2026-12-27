@@ -20462,6 +20462,28 @@ test('coach links preview the invitation and require a separate acceptance',asyn
  await page.goto(origin+'/?link='+encodeURIComponent('https://www.tenaceiq.com/coach/invite/fixture-token'))
  const invite=page.getByRole('dialog',{name:'Accept coach invitation',exact:true});await expect(invite.getByRole('heading',{name:'Review invitation',exact:true})).toBeVisible();await expect(invite).toContainText('Alex Rivera');await expect(invite.getByRole('button',{name:'Connect my account',exact:true})).toBeEnabled();await expect(page.locator('[data-coach-writes]')).toContainText('0');await bounded(page)
 })
+for(const token of ['private-unavailable','private-changed']){
+ test('Private coach access clears the link and preview on '+token,async({page},info)=>{
+  await useFirstPartyNavigation(page)
+  await page.setViewportSize({width:320,height:740})
+  await page.goto(origin+'/?link='+encodeURIComponent('https://www.tenaceiq.com/coach/invite/'+token))
+  const invite=page.getByRole('dialog',{name:/^(Accept coach invitation|Invitation unavailable)$/})
+  if(token==='private-changed'){
+   await expect(invite).toContainText('Alex Rivera')
+   await invite.getByRole('button',{name:'Connect my account'}).click()
+  }
+  await expect(invite.getByRole('heading',{name:'Invitation unavailable'})).toBeFocused()
+  await expect(invite).toHaveAccessibleName('Invitation unavailable')
+  await expect(invite.getByRole('status')).toContainText('Both people need to complete the age check')
+  await expect(invite).not.toContainText(/Synthetic private detail|Alex Rivera|Bring your|private-changed|private-unavailable/)
+  await expect(invite.locator('form,textarea,[data-connection-accept]')).toHaveCount(0)
+  await expect(page.locator('[data-coach-writes]')).toContainText('0')
+  await bounded(page)
+  if(token==='private-changed')await page.screenshot({path:info.outputPath('coach-access-320.png'),scale:'css'})
+  await invite.getByRole('button',{name:'Close',exact:true}).click()
+  await expect(invite).toHaveCount(0)
+ })
+}
 test('a rejected coach invitation offers no acceptance action',async({page})=>{
  await page.goto(origin+'/?link='+encodeURIComponent('https://www.tenaceiq.com/coach/invite/wrong-email'))
  const invite=page.getByRole('dialog',{name:'Accept coach invitation',exact:true});await expect(invite.locator('[role=status]')).not.toContainText('Loading invitation');await expect(invite.getByRole('button',{name:'Connect my account',exact:true})).toHaveCount(0);await expect(page.locator('[data-coach-writes]')).toContainText('0')
