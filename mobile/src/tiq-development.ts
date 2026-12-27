@@ -32,30 +32,32 @@ export function developmentWeek(drillId:string,reason:string,practices:CountedPr
   const reps=mode.rounds*mode.reps,previous=fresh?undefined:latest?.result.clean
   const hold=advice?.kind==='hold'||recommended!==original
   const target=previous===undefined?undefined:Math.min(previous+(hold?0:1),reps)
-  const objective=target===undefined?'Record a first score out of '+reps+'. Match or beat it in the final practice.'
+  // The calendar can use this target for a single session as well as a plan.
+  const objective=target===undefined?'Record a first score out of '+reps+'.'
    :target===previous?'Repeat '+target+' of '+reps+' in the same setting.':
     'Aim for '+target+' of '+reps+' in the same setting.'
   const easier=advice?.kind==='simplify'||(advice?.kind==='reset'&&mode.id==='control')
   const block:PracticeBlock={version:1,skill:skill.id,sessions:3,reviewDate:shiftCalendarDay(today,7),
    target:(mode.id==='pressure'?pressurePrefix:'')+book.countLabel+'. '+objective+' '+(easier?'Start with the easier setup.':cue[skill.id])}
-  return {block,mode:mode.label,previous,target,reps,
+  const players=mode.requiresPartner&&book.players===1?2:book.players
+  return {block,mode:mode.label,players,previous,target,reps,
    steps:[
     {day:today,title:easier?'Reset the pattern':'Find your rhythm',copy:easier?book.easier:mode.rounds+' rounds of '+mode.reps+'. '+mode.focus},
     {day:shiftCalendarDay(today,3),title:'Repeat the pattern',copy:cue[skill.id]},
-    {day:shiftCalendarDay(today,6),title:'Check your progress',copy:objective}
+    {day:shiftCalendarDay(today,6),title:'Check your progress',copy:target===undefined?'Match or beat your first score out of '+reps+'.':objective}
    ]}
  })
  const index=recommended==='pressure'?1:0
  return {skill,reason,advice,setting:latest?trainingContextLabel(latest.context):null,
-  metric:book.countLabel,players:book.players,...drafts[index],
+  metric:book.countLabel,...drafts[index],
   alternative:original===recommended?undefined:drafts[1-index],usingOriginal:false}
 }
 export type DevelopmentWeek=NonNullable<ReturnType<typeof developmentWeek>>
 
 export function toggleWeekMode(week:DevelopmentWeek):DevelopmentWeek{
- const {alternative,block,mode,previous,target,reps,steps}=week
+ const {alternative,block,mode,players,previous,target,reps,steps}=week
  if(!alternative)return week
- return {...week,...alternative,usingOriginal:!week.usingOriginal,alternative:{block,mode,previous,target,reps,steps}}
+ return {...week,...alternative,usingOriginal:!week.usingOriginal,alternative:{block,mode,players,previous,target,reps,steps}}
 }
 
 // A new week can switch skills on repeated match feedback or a pattern in

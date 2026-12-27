@@ -22,7 +22,8 @@ export function bindDrillSchedule(client:SupabaseClient,owner:string,host:Schedu
   const {active}=host
   const date=root.dataset.planDate
   const button=root.querySelector<HTMLButtonElement>('[data-recap-book]')!
-  const label=button.textContent!
+  const caption=button.querySelector<HTMLElement>('[data-book-label]')??button
+  const label=caption.textContent!
   const status=root.querySelector<HTMLElement>('[data-week-receipt]')!
   const present=()=>active()&&button.isConnected&&root.contains(button)
   let saved:AssignmentPracticeReceipt|null=null
@@ -45,7 +46,7 @@ export function bindDrillSchedule(client:SupabaseClient,owner:string,host:Schedu
   const show=(message='')=>{
    if(note)note.textContent=''
    if(reminder)reminder.hidden=!(saved&&event?.time&&event.practiceCompletion?.state!=='completed'&&new Date(event.date+'T'+event.time).getTime()>Date.now()+1800000)
-   button.textContent=saved?'Review practice':label
+   caption.textContent=saved?'Review practice':label
    status.textContent=message||(saved?[formatWeekdayDate(saved.date),formatCaptainPracticeTimeRange(saved.time)||'All day',saved.location].filter(Boolean).join(' · '):'')
   }
   const remember=(item:PlayerCalendarItem)=>{

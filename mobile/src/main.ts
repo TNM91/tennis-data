@@ -1269,6 +1269,16 @@ async function lab(entry?:'coach'|'trophies'|PlayerLink|{scorecard:CalendarScore
         })
       }
       const practicePlan=mountGrowthHome(practiceFocus,client,current.user.id,active,(trigger,id)=>openPlan(trigger,id))
+      const bindLabPractice=(panel:HTMLElement,drill:{id:string;title:string},target:string|(()=>string))=>{
+        const button=panel.querySelector<HTMLButtonElement>('[data-recap-book]')!
+        const parent=panel.closest('dialog')
+        const canPresent=()=>!connection?.isSaving()&&!agenda?.isOpen()&&document.querySelector('dialog[open]')===parent
+        let busy=false
+        bindDrillSchedule(client,current.user.id,{
+          active:()=>active()&&button.isConnected&&(!parent||parent.open),blocked:()=>busy||!canPresent(),canPresent,
+          busy:value=>{busy=value},calendar:value=>{agenda=value}
+        },panel,drill.id,drill.title,target,()=>calendarHighlights.refreshPractice(true))
+      }
       const starterAssessment = mountStarterTiq(starterTiq,current.user.id,active,(cardId,trigger,pressure)=>{
         if(!active()||document.querySelector('dialog[open]'))return
         trigger.focus({preventScroll:true})
@@ -1285,7 +1295,10 @@ async function lab(entry?:'coach'|'trophies'|PlayerLink|{scorecard:CalendarScore
         coachWorkspace=openPlayerProgress(client,current.user.id,active,trigger,()=>{
           if(active())starterTiq.querySelector<HTMLButtonElement>('[data-starter-edit]')?.click()
         })
-      },{client,openPlan,focusChanged:dailyFocus?.refreshGamePlan,weekly:{existing:practicePlan.hasPlan,open:(trigger,week)=>openPlan(trigger,undefined,null,week)},
+      },{client,openPlan,focusChanged:dailyFocus?.refreshGamePlan,weekly:{
+          existing:practicePlan.hasPlan,open:(trigger,week)=>openPlan(trigger,undefined,null,week),
+          schedule:(panel,week)=>bindLabPractice(panel,week.skill.drill,week.block.target)
+        },
         ratingChanged:(score,editing)=>{
           if(!ratingJump||!active())return
           const label=editing?'Resume assessment':score===undefined?'Find my TiQ':'TiQ'
@@ -1311,13 +1324,7 @@ async function lab(entry?:'coach'|'trophies'|PlayerLink|{scorecard:CalendarScore
         drillGoal:(id,format)=>recentTraining?.owner===current.user.id&&recentTraining.summary.today===localCalendarDate()
           ?recentTraining.summary.goals.get(format+'/'+id):undefined,
         scheduleReviewDrill(panel,skill,pressure){
-          const button=panel.querySelector<HTMLButtonElement>('[data-recap-book]')!
-          const canPresent=()=>!connection?.isSaving()&&!document.querySelector('dialog[open]')
-          let busy=false
-          bindDrillSchedule(client,current.user.id,{
-            active:()=>active()&&button.isConnected,blocked:()=>busy||!canPresent(),canPresent,
-            busy:value=>{busy=value},calendar:value=>{agenda=value}
-          },panel,skill.drill.id,skill.drill.title,()=>(pressure()?pressurePrefix:'')+skill.target,()=>calendarHighlights.refreshPractice(true))
+          bindLabPractice(panel,skill.drill,()=>(pressure()?pressurePrefix:'')+skill.target)
         },
         openReviewDrill(cardId,goal,button){
           if(!active()||connection?.isSaving()||document.querySelector('dialog[open]'))return

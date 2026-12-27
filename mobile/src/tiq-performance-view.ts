@@ -67,7 +67,11 @@ function practiceResult(practices:CountedPractice[],id:string){
  return `<p>${html(latest.skill.drill.title)} · ${html(latest.result.label)}<br>${prior?'Previous '+prior.result.percent+'% → ':''}Latest ${latest.result.percent}% (${latest.result.clean}/${latest.result.attempts})</p>`
 }
 type OpenReview=(card:ReviewCard,trigger:HTMLButtonElement)=>boolean
-export type WeeklyPlanAction={existing:()=>boolean;open:(trigger:HTMLElement,week?:DevelopmentWeek)=>void}
+export type WeeklyPlanAction={
+ existing:()=>boolean
+ open:(trigger:HTMLElement,week?:DevelopmentWeek)=>void
+ schedule:(panel:HTMLElement,week:DevelopmentWeek)=>void
+}
 export function openPerformance(client:SupabaseClient,owner:string,current:()=>boolean,trigger:HTMLButtonElement,
  survey:Survey|null,cards:readonly ReviewCard[],openDrill:(id:string,trigger:HTMLButtonElement,pressure?:boolean)=>void,review?:OpenReview,weekly?:WeeklyPlanAction,focusChanged?:()=>void,openLog?:()=>void,
  options?:{page:'dna'|'week'|'report';assignment?:(trigger:HTMLButtonElement,id:string)=>void;message?:(trigger:HTMLButtonElement,id:string,name:string,draft:string)=>void}){
@@ -186,7 +190,7 @@ export function openPerformance(client:SupabaseClient,owner:string,current:()=>b
  const weekHost=body.querySelector<HTMLElement>('.tiq-week')!
  const summary=mountWeekReport(weekHost,client,owner,cards,localCalendarDate(now),active,{
   ...actions,drill:(id,pressure)=>leave(()=>openDrill(id,trigger,pressure)),
-  existing:weekly?.existing,plan:weekly?proposal=>leave(()=>weekly.open(trigger,proposal)):undefined,
+  existing:weekly?.existing,schedule:weekly?.schedule,plan:weekly?proposal=>leave(()=>weekly.open(trigger,proposal)):undefined,
   compose:options?.message?(id,name,draft)=>leave(()=>options.message?.(trigger,id,name,draft)):undefined
  })
  function ensureTraining(){

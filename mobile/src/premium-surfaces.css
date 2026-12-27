@@ -8999,8 +8999,15 @@ body dialog.tiq-report .week-score [data-session-count]{font-size:.85rem;text-al
 body dialog.tiq-report .week-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));padding:13px 0 5px;border-top:1px solid #5076a8;margin-top:14px;font-size:.85rem;text-align:center;color:#c3dbf5}
 body dialog.tiq-report .week-stats>div+div{border-left:1px solid #345881}
 body dialog.tiq-report .week-stats b{display:block;line-height:1.2;color:#fff;font-size:1.5rem}
-body dialog.tiq-report .week-focus{background:linear-gradient(130deg,#102d51,#091d37)}
+body dialog.tiq-report .week-focus{
+ background:radial-gradient(ellipse at 100% 0,#1c4d9b99,transparent 62%),linear-gradient(130deg,#102d51,#091d37);
+ box-shadow:inset 0 1px #94caff28
+}
 body dialog.tiq-report .week-focus small,body dialog.tiq-report .week-strength b{color:#c0fa56}
+body dialog.tiq-report .week-focus-heading{
+ display:flex;align-items:baseline;justify-content:space-between;gap:2px 8px;flex-wrap:wrap;
+ font-size:.85rem;font-weight:650;color:#bddeff
+}
 body dialog.tiq-report .tiq-week .week-strength{padding-left:12px;border-left:3px solid #97d4ff;margin:3px 2px}
 body dialog.tiq-report .tiq-week button{width:100%;min-height:46px;white-space:normal;overflow-wrap:anywhere}
 body dialog.tiq-report .tiq-week :is(section,details) button{margin-top:12px}
@@ -9464,7 +9471,22 @@ body dialog.tiq-report .week-openers p{font-size:.84rem;color:#c6dcf7}
 body dialog.tiq-report .tiq-week [data-week-impact]>.week-source{margin:0}
 body dialog.tiq-report .tiq-week [data-week-target]:empty{display:none}
 body dialog.tiq-report .tiq-week [data-week-target]:not(:empty){
- padding:10px 0 0;margin:10px 0 0;border-top:1px solid #426994;font-size:.91rem;color:#b3dcff;font-weight:640
+ display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:2px 10px;
+ padding:12px 0;margin:12px 0 0;border-block:1px solid #426994;color:#f4faff;font-size:.97rem;font-weight:700
+}
+body dialog.tiq-report [data-week-target] span:last-child{color:#b3dcff;font-size:.86rem;font-weight:600;grid-column:1}
+body dialog.tiq-report [data-week-target] strong{
+ grid-area:1/2/3/3;color:#bdf452;letter-spacing:-.02em;font-size:1.1rem;max-width:7em;text-align:right;text-wrap:balance
+}
+body dialog.tiq-report .tiq-week [data-week-booking] button{
+ display:flex;justify-content:center;align-items:center;gap:9px;padding:10px 12px;
+ background:#0a2040;border:1px solid #5c89bb;color:#edf8ff;font-size:1rem
+}
+body dialog.tiq-report [data-week-booking] button>[aria-hidden]{display:flex;flex:none}
+body dialog.tiq-report .tiq-week [data-week-receipt]:empty{display:none}
+body dialog.tiq-report .tiq-week [data-week-receipt]{text-align:center;color:#b3dcff;font-size:.9rem;font-weight:650}
+body dialog.tiq-report .week-focus [data-week-booking]:not([hidden]) + [data-weekly-plan]{
+ background:none;box-shadow:none;color:#b9deff;border:none;font-size:.94rem;margin-top:4px
 }
 body dialog.tiq-report details.impact-history{margin:8px 0 12px;border-block:1px solid #385c84}
 body dialog.tiq-report details.impact-history summary{padding-right:0}

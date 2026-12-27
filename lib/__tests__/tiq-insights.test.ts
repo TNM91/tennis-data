@@ -5,6 +5,7 @@ import {comparePractice,countedPractices,drillComparison,progressMatches,practic
 import {newDrillPractice,drillSessionNote} from '../../mobile/src/drill-playbook'
 import type {TrainingSession} from '../../mobile/src/level-up-data'
 import {LEVEL_UP_CARDS} from '../level-up/level-up-cards'
+import {readScorecardPractice} from '../level-up/scorecard-practice'
 import {tiqSkills} from '../tiq-assessment-skills'
 import {readPracticeBlock} from '../tiq-growth'
 import {developmentWeek,developmentHtml} from '../../mobile/src/tiq-development'
@@ -457,6 +458,26 @@ describe('Practice progress',()=>{
    expect(week.previous).toBeUndefined()
   }
   expect(developmentWeek('unknown','',[],date)).toBeUndefined()
+ })
+ it('can book a single session for every weekly drill with the same goal as the plan and no review details',()=>{
+  for(const {drill:{id:cardId}} of tiqSkills){
+   const card=LEVEL_UP_CARDS.find(item=>item.id===cardId)!
+   for(const mode of ['control','pressure'] as const){
+    const drill=newDrillPractice(card,mode)!
+    drill.results.fill('5')
+    const history=countedPractices(member,[session({cardId,note:drillSessionNote(card,drill,'My private note')})],now)
+    for(const sessions of [[],history]){
+     const week=developmentWeek(cardId,'Private rival',sessions,date)!
+     const {target}=week.block
+     expect(readScorecardPractice({cardId,target})).toEqual({cardId,target})
+     expect(target.startsWith('Add pressure · ')).toBe(mode==='pressure'&&sessions.length>0)
+     if(cardId==='split-step-rhythm')expect(week.players).toBe(mode==='pressure'&&sessions.length?2:1)
+     expect(target).toContain(week.metric)
+     expect(target).toContain('of '+week.reps)
+     expect(target).not.toMatch(/private|final practice/i)
+    }
+   }
+  }
  })
  it('uses recent counted reps, caps the new goal, and keeps the reason private',()=>{
   const {result,...base}=practice()

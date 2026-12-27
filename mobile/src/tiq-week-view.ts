@@ -1,4 +1,5 @@
 import type {SupabaseClient} from '@supabase/supabase-js'
+import websiteUi from '../generated/website-ui.json'
 import type {Format} from '../../lib/tiq-performance'
 import {weekReport,weekPractice,coachHighlights,type WeekReport} from './tiq-week-report'
 import {mountCoachDraft,type CoachDraftAction} from './tiq-coach-draft'
@@ -12,6 +13,7 @@ import {mountImpact} from './tiq-practice-impact-view'
 type Actions={
  review?:(card:ReviewCard,button:HTMLButtonElement)=>void;log?:()=>void;drill:(id:string,pressure?:boolean)=>void
  plan?:(week?:DevelopmentWeek)=>void;existing?:()=>boolean;compose?:CoachDraftAction
+ schedule?:(panel:HTMLElement,week:DevelopmentWeek)=>void
 }
 const record=(part:WeekReport['week'])=>part.wins+'W · '+(part.count-part.wins)+'L'
 const shortDay=(day:string)=>new Date(day+'T12:00:00').toLocaleDateString('en-US',{month:'short',day:'numeric'})
@@ -55,10 +57,21 @@ export function mountWeekReport(host:HTMLElement,client:SupabaseClient,owner:str
    const row=progress?.drills.find(item=>item.latest.practice.skill===priority)
    const need=row?.work
    const hold=row?.held
-   const why=need?`You marked ${priority.skill.toLowerCase()} “Needs work” in ${need} ${need===1?'match':'matches'} after practice.`:
-    hold?`Your ${priority.skill.toLowerCase()} held up in ${hold} ${hold===1?'match':'matches'} after practice.`:''
-   const goal=proposal?.setting?proposal.mode+' · '+(proposal.target===undefined?'Set a new baseline':`Aim for ${proposal.target}/${proposal.reps}`):''
-   target.textContent=[why,goal].filter(Boolean).join(' ')
+   const why=need?`You chose to work on your ${priority.skill.toLowerCase()} after ${need===1?'one match':need+' matches'} this week.`:
+    hold?`Your ${priority.skill.toLowerCase()} held up in ${hold===1?'one match':hold+' matches'} after practice.`:''
+   if(why)body.querySelector<HTMLElement>('[data-week-reason]')!.textContent=why
+   if(proposal){
+    body.querySelector<HTMLElement>('[data-week-players]')!.textContent=
+     proposal.players===1?'Solo':proposal.players===2?'With a partner':proposal.players+' players'
+    const goal=proposal.target===undefined?proposal.reps+' reps':
+     (proposal.target===proposal.previous?'Repeat ':'Aim for ')+proposal.target+'/'+proposal.reps
+    target.innerHTML=`<span>${proposal.mode}</span><strong>${goal}</strong><span>${proposal.metric}</span>`
+    const booking=body.querySelector<HTMLElement>('[data-week-booking]')!
+    if(actions.schedule){
+     booking.hidden=false
+     actions.schedule(booking,proposal)
+    }
+   }
    drill.onclick=()=>{if(active()&&drill.isConnected)actions.drill(priority.drill.id,proposal?.block.target.startsWith(pressurePrefix))}
   }
   const plan=body.querySelector<HTMLButtonElement>('[data-weekly-plan]')
@@ -88,9 +101,15 @@ export function mountWeekReport(host:HTMLElement,client:SupabaseClient,owner:str
    ${missing&&actions.review?`<button type="button" class="secondary" data-week-review>Review ${shortDay(missing.match_date)} match</button>`:
      !week.count&&actions.log?'<button type="button" class="secondary" data-week-log>Open match log</button>':''}
    <div data-week-impact></div>
-   <section class="week-focus"><small>Next 7 days</small>
-    ${priority?`<h3>${priority.skill}</h3><p>${reason} · ${priority.target}</p><p data-week-target></p>
-     <button type="button" data-weekly-drill>Open ${priority.drill.title}</button>`:
+   <section class="week-focus"><div class="week-focus-heading"><small>Next 7 days</small><span data-week-players></span></div>
+    ${priority?`<h3>${priority.skill}</h3><p data-week-reason>${reason} · ${priority.target}</p><div data-week-target></div>
+     <button type="button" data-weekly-drill>Open ${priority.drill.title}</button>
+     <div data-week-booking hidden>
+      <button type="button" class="secondary" data-recap-book aria-haspopup="dialog">
+       <span aria-hidden="true">${websiteUi.icons.calendar}</span><span data-book-label>Schedule practice</span>
+      </button>
+      <p data-week-receipt role="status"></p>
+     </div>`:
      '<p>Mark what held up and what needs work in a match review to get your next drill.</p>'}
     <button type="button" class="secondary" data-weekly-plan hidden></button></section>
    <div data-week-share></div><div data-week-awards></div>
