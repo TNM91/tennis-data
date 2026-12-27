@@ -1251,14 +1251,14 @@ for(const width of [320,390])test('TiQ practice progress compares matched drills
  await expect(panel.getByRole('button',{name:/Review/})).toHaveCount(0)
 })
 
-async function openWeeklyRecommendation(page:Page,width:number){
+async function openWeeklyRecommendation(page:Page,width:number,invite?:'solo'|'partner'){
  await page.addInitScript({path:'node_modules/axe-core/axe.min.js'})
  await page.setViewportSize({width,height:844})
  await page.clock.setFixedTime(new Date(2026,11,24,12))
- await page.goto(origin+'/?unlinked=1&training-inbox-review=1&drill-recommendation=1&return-check=1&weekly-returns=1'+(width===320?'&large=1':''))
+ await page.goto(origin+'/?unlinked=1&training-inbox-review=1&drill-recommendation=1&return-check=1&weekly-returns=1'+(invite?'&player-chat=1':'')+(width===320?'&large=1':''))
  const nav=page.getByRole('navigation',{name:'Main navigation'})
  await nav.getByRole('button',{name:'Explore',exact:true}).click()
- await page.evaluate(owner=>{
+ await page.evaluate(({owner,solo})=>{
   const {personalMatchFixture}=window as unknown as typeof import('../fixtures/mobile-personal-matches')
   personalMatchFixture.rows=[]
   for(const day of [24,20,18]){
@@ -1267,14 +1267,111 @@ async function openWeeklyRecommendation(page:Page,width:number){
    personalMatchFixture.rows.push({id,match_date,format,outcome,score,opponent:'Private weekly rival '+day,
     owner_user_id:owner,calendar_match_id:null,created_at:match_date+'T15:00:00Z',revision:crypto.randomUUID()})
    localStorage.setItem('tiq:match-check:v1:'+owner+':'+id,JSON.stringify({match:[match_date,format,outcome,score].join('|'),
-    best:day===20?'return':'serve',work:day===20?'serve':'return'}))
+    best:solo||day===20?'return':'serve',work:solo||day===20?'serve':'return'}))
   }
- },tiqPlayer)
+ },{owner:tiqPlayer,solo:invite==='solo'})
  await nav.getByRole('button',{name:'My Lab',exact:true}).click()
  await expect(page.getByRole('button',{name:'Open scorecard for Private weekly rival 24',exact:true})).toBeVisible()
  await page.locator('[data-lab-page=week]').click()
  return page.getByRole('region',{name:'Weekly report'})
 }
+
+async function bookWeeklyPractice(page:Page,width:number,mode:'solo'|'partner'='partner'){
+ const week=await openWeeklyRecommendation(page,width,mode)
+ await expect(week.locator('[data-week-players]')).toHaveText(mode==='solo'?'Solo':'With a partner')
+ const invite=week.locator('[data-invite-partner]')
+ await expect(invite).toBeHidden()
+ await week.locator('[data-recap-book]').click()
+ const calendar=page.locator('.native-calendar-screen')
+ await calendar.locator('[name=date]').fill('2026-12-26')
+ await calendar.locator('[name=time]').fill('17:30')
+ await calendar.getByLabel('Location (optional)',{exact:true}).fill('Vetta West Racquet Sports — 1330 Harvestowne Industrial Dr, St. Peters, MO 63304 · Court 9')
+ await calendar.getByRole('button',{name:'Review practice',exact:true}).click()
+ await calendar.getByRole('button',{name:'Save private practice',exact:true}).click()
+ await expect(week.locator('[data-recap-book]')).toHaveAccessibleName('Review practice')
+ if(mode==='partner')await expect(invite).toBeVisible()
+ return {invite,chat:page.locator('dialog.player-chats-dialog')}
+}
+
+test('Weekly partner invite stays hidden after saving a solo drill',async({page})=>{
+ await useFirstPartyNavigation(page)
+ const {invite}=await bookWeeklyPractice(page,390,'solo')
+ await expect(invite).toBeHidden()
+ expect(await page.evaluate(()=>Reflect.get(window,'playerChatFixture').directVisits)).toEqual([])
+})
+
+for(const width of [320,390])test('Weekly partner invite previews one private message and only sends on request at '+width,async({page},info)=>{
+ await useFirstPartyNavigation(page)
+ const {invite,chat}=await bookWeeklyPractice(page,width)
+ const outgoing=()=>page.evaluate(()=>Reflect.get(window,'playerChatFixture').outgoing as {body:string}[])
+ await page.evaluate(()=>{Object.assign(Reflect.get(window,'playerChatFixture'),{connectionCards:true,savedNewContact:true})})
+ await invite.click()
+ const preview=chat.locator('[data-partner-preview]'),review=chat.getByRole('button',{name:'Review in chat'})
+ await expect(preview).toContainText('Return Depth Lane')
+ await expect(preview).toContainText('Sat, Dec 26 at 5:30 PM')
+ await expect(preview).not.toContainText(/Vetta|Court 9|Harvestowne|Private|pressure|Needs work/)
+ await expect(chat.locator('[data-player-mode]')).toHaveCount(0)
+ await expect(review).toBeDisabled()
+ await chat.locator('[data-contact-name=Jamie]').click()
+ await expect(review).toBeEnabled()
+ await chat.getByRole('searchbox').fill('morg')
+ await expect(review).toBeDisabled()
+ await expect(chat.locator('[data-player-selection]')).not.toContainText('Jamie')
+ await chat.locator('[data-contact-name=Morgan]').click()
+ await expect(chat.locator('[data-player-selection]')).toHaveText('To Morgan')
+ if(width===390){
+  await chat.locator('[data-partner-club]').check()
+  await expect(preview).toContainText('Vetta West Racquet Sports')
+  await expect(preview).not.toContainText(/Court 9|Harvestowne/)
+ }
+ const message=await preview.innerText()
+ await page.evaluate(()=>{(document.activeElement as HTMLElement)?.blur()})
+ await checkNativePanel(page,info,'weekly-partner-'+width)
+ expect(await chat.evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThan(2)
+ await page.screenshot({path:info.outputPath('weekly-partner-'+width+'.png'),scale:'css'})
+ await review.click()
+ const body=chat.locator('#player-chat-message')
+ await expect(body).toHaveValue(message)
+ expect(await outgoing()).toEqual([])
+ if(width===390){
+  await body.fill(message+' Does that work for you?')
+  await chat.locator('[data-player-send] button').click()
+  await expect.poll(outgoing).toMatchObject([{body:message+' Does that work for you?'}])
+  await expect(body).toHaveValue('')
+ }
+ await chat.locator('[data-player-back]').click()
+ await expect(invite).toBeFocused()
+ expect(await outgoing()).toHaveLength(width===390?1:0)
+})
+
+test('Weekly partner invite checks contacts, the selected room and changed practice times before sending',async({page})=>{
+ await useFirstPartyNavigation(page)
+ const {invite,chat}=await bookWeeklyPractice(page,390)
+ await page.evaluate(()=>{Reflect.get(window,'playerChatFixture').emptyContacts=true})
+ await invite.click()
+ await expect(chat).toContainText('Save a player in Chats')
+ await page.evaluate(()=>{Object.assign(Reflect.get(window,'playerChatFixture'),{emptyContacts:false,connectionCards:true,savedNewContact:true,wrongPartner:true})})
+ await chat.getByRole('button',{name:'Refresh contacts'}).click()
+ await chat.locator('[data-contact-name=Morgan]').click()
+ const review=chat.getByRole('button',{name:'Review in chat'})
+ await page.evaluate(()=>{(window as unknown as CalendarPreviewWindow).calendarFixture.fail=true})
+ await review.click()
+ await expect(chat).toContainText('Couldn’t check your practice')
+ expect(await page.evaluate(()=>Reflect.get(window,'playerChatFixture').directVisits)).toEqual([])
+ await review.click()
+ await expect(chat).toContainText('This connection changed')
+ await expect(chat.locator('#player-chat-message')).toHaveCount(0)
+ await page.evaluate(()=>{Reflect.get(window,'playerChatFixture').wrongPartner=false})
+ await chat.getByRole('button',{name:'Retry opening chat'}).click()
+ await expect(chat.locator('#player-chat-message')).toHaveValue(/Return Depth Lane/)
+ await page.evaluate(()=>{
+  const cal=(window as unknown as CalendarPreviewWindow).calendarFixture
+  cal.personal.find(item=>item.date==='2026-12-26'&&item.time==='17:30')!.time='18:00'
+ })
+ await chat.locator('[data-player-send] button').click()
+ await expect(chat).toContainText('Practice changed or ended')
+ expect(await page.evaluate(()=>Reflect.get(window,'playerChatFixture').outgoing)).toEqual([])
+})
 
 for(const width of [320,390])test('Weekly practice books privately from the report and reopens the saved drill at '+width,async({page},info)=>{
  await useFirstPartyNavigation(page)

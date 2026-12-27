@@ -9,6 +9,7 @@ import {calendarRequest,localCalendarDate,readCalendar,shiftCalendarDay} from '.
 import {openCalendar} from './calendar-view'
 import {loadTrainingCoachWork} from './training-inbox-data'
 import {weekAssignments} from './weekly-practice-plan'
+import {partnerPractice,practiceInvitation,type PracticeInvitation} from './weekly-practice-invite'
 
 type ScheduleHost = {
  active:()=>boolean
@@ -16,6 +17,7 @@ type ScheduleHost = {
  canPresent?:()=>boolean
  busy:(value:boolean)=>void
  calendar:(value:ReturnType<typeof openCalendar>|null)=>void
+ invitePartner?:(button:HTMLButtonElement,invite:PracticeInvitation)=>void
 }
 export function bindDrillSchedule(client:SupabaseClient,owner:string,host:ScheduleHost,
  root:HTMLElement,id:string,title:string,practiceTarget:string|(()=>string),refreshDates:()=>void,assignmentId?:string){
@@ -30,6 +32,17 @@ export function bindDrillSchedule(client:SupabaseClient,owner:string,host:Schedu
   const reminder=root.querySelector<HTMLButtonElement>('[data-recap-reminder]')
   const note=root.querySelector<HTMLElement>('[data-reminder-message]')
   let event:PlayerCalendarItem|undefined
+  const invite=root.querySelector<HTMLButtonElement>('[data-invite-partner]')
+  if(invite)invite.onclick=()=>{
+   if(!present()||host.blocked()||invite.hidden||!saved||!event||!host.invitePartner)return
+   const invitation=practiceInvitation(client,owner,present,event)
+   if(invitation)host.invitePartner(invite,invitation)
+   else{
+    invite.hidden=true
+    status.textContent='Review your practice to choose a future time.'
+    button.focus()
+   }
+  }
   if(reminder&&note)reminder.onclick=async()=>{
    const item=event
    if(!present()||host.blocked()||!saved||!item||reminder.hidden)return
@@ -45,6 +58,7 @@ export function bindDrillSchedule(client:SupabaseClient,owner:string,host:Schedu
   }
   const show=(message='')=>{
    if(note)note.textContent=''
+   if(invite)invite.hidden=!(host.invitePartner&&saved&&event&&partnerPractice(event))
    if(reminder)reminder.hidden=!(saved&&event?.time&&event.practiceCompletion?.state!=='completed'&&new Date(event.date+'T'+event.time).getTime()>Date.now()+1800000)
    caption.textContent=saved?'Review practice':label
    status.textContent=message||(saved?[formatWeekdayDate(saved.date),formatCaptainPracticeTimeRange(saved.time)||'All day',saved.location].filter(Boolean).join(' · '):'')

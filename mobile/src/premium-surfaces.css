@@ -5763,6 +5763,26 @@ body.native-chat-conversation .chat-room-options-panel {
 /* Native chat setup keeps player choices on the shared, quiet sheet. */
 .player-chats-dialog.player-chat-compose-sheet[open] { display:block;inline-size:min(560px,calc(100% - 24px));margin:auto; }
 .player-chat-compose-sheet .player-chat-compose-intro { margin:0 0 18px;font-size:.8125rem;line-height:1.6; }
+.player-chats-dialog.player-chat-compose-sheet[open]:has(.partner-invite-preview){
+ max-block-size:min(800px,calc(100dvh - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px) - 32px));
+ overflow-y:auto;scroll-padding-block:12px
+}
+.player-chat-compose-sheet .partner-invite-preview{
+ padding:14px 16px;min-inline-size:0;overflow-wrap:anywhere;border-radius:18px;
+ border:1px solid #416b9e;background:linear-gradient(130deg,#153665,#0a213f);box-shadow:inset 0 1px #a6d5ff21
+}
+.player-chat-compose-sheet .partner-invite-preview strong{
+ color:#bcf45c;font-size:.76rem;line-height:1.35;text-transform:uppercase;letter-spacing:.09em
+}
+.player-chat-compose-sheet .partner-invite-preview p{margin:6px 0 0;color:#eef7ff;font-size:.97rem;line-height:1.46}
+.player-chat-compose-sheet .partner-invite-preview label{
+ display:flex;align-items:center;gap:10px;min-height:46px;border-top:1px solid #4771a1;
+ margin:12px 0 -6px;padding-top:5px;font-size:.9rem;color:#d0e7ff
+}
+.player-chat-compose-sheet .partner-invite-preview input[type=checkbox]{
+ flex:none;inline-size:22px;block-size:22px;margin:0;accent-color:#bdf452
+}
+.player-chat-compose-sheet .partner-invite-note{font-size:.85rem;line-height:1.45;color:#c1dbf6;text-align:center;margin:10px 2px 0}
 .player-chat-compose-sheet .player-chat-modes { gap:4px;margin:0 0 18px;padding:4px;border:1px solid #668ab030;border-radius:16px;background:#04102280; }
 .player-chat-compose-sheet .player-chat-modes button.secondary { inline-size:100%;min-block-size:48px;padding:8px!important;border-color:transparent;background:transparent;box-shadow:none;color:var(--premium-copy);font-size:.8125rem!important; }
 .player-chat-compose-sheet .player-chat-modes button[aria-pressed=true] { border-color:#7ea8f85c;background:linear-gradient(160deg,#244774,#152e50);box-shadow:inset 0 1px #e7f2ff1c;color:var(--premium-white); }
@@ -5772,7 +5792,7 @@ body.native-chat-conversation .chat-room-options-panel {
 .player-chat-compose-sheet fieldset.player-chat-contact-picker { margin:18px 0;padding:0;border:0;background:transparent; }
 .player-chat-compose-sheet .player-chat-contact-picker legend { margin-block-end:10px;padding:0;font-size:.875rem;line-height:1.5;color:var(--premium-white); }
 .player-chat-selection { display:flex;align-items:center;justify-content:space-between;gap:8px;min-inline-size:0;min-block-size:44px;margin:8px 0; }
-.player-chat-compose-sheet .player-chat-selection p { min-inline-size:0;margin:0;font-size:.75rem;line-height:1.5; }
+.player-chat-compose-sheet .player-chat-selection p { min-inline-size:0;margin:0;font-size:.75rem;line-height:1.5;overflow-wrap:anywhere; }
 .player-chat-compose-sheet button[data-player-clear-selection] { flex:none;inline-size:auto;margin:0;padding:8px!important;border-color:transparent;background:transparent;box-shadow:none;color:var(--premium-ice);font-size:.75rem!important; }
 .player-chat-compose-sheet .player-chat-contact-list { gap:0;padding:2px 0;border-block:1px solid #8eb5e221; }
 .player-chat-compose-sheet label.player-chat-contact { gap:10px;min-block-size:60px;padding:10px 8px;border:0;border-radius:12px;background:transparent;font-size:.875rem;line-height:1.5; }
@@ -9478,10 +9498,14 @@ body dialog.tiq-report [data-week-target] span:last-child{color:#b3dcff;font-siz
 body dialog.tiq-report [data-week-target] strong{
  grid-area:1/2/3/3;color:#bdf452;letter-spacing:-.02em;font-size:1.1rem;max-width:7em;text-align:right;text-wrap:balance
 }
-body dialog.tiq-report .tiq-week [data-week-booking] button{
+body dialog.tiq-report .tiq-week [data-week-booking] button:not([hidden]){
  display:flex;justify-content:center;align-items:center;gap:9px;padding:10px 12px;
  background:#0a2040;border:1px solid #5c89bb;color:#edf8ff;font-size:1rem
 }
+body dialog.tiq-report .tiq-week [data-week-booking] button[data-invite-partner]:not([hidden]){
+ background:linear-gradient(130deg,#153665,#0c2442);border-color:#789e5c
+}
+body dialog.tiq-report [data-invite-partner] .chat-sheet-button-icon{color:#bcf45c}
 body dialog.tiq-report [data-week-booking] button>[aria-hidden]{display:flex;flex:none}
 body dialog.tiq-report .tiq-week [data-week-receipt]:empty{display:none}
 body dialog.tiq-report .tiq-week [data-week-receipt]{text-align:center;color:#b3dcff;font-size:.9rem;font-weight:650}

@@ -43,6 +43,7 @@ import {canPickPlayers} from './team-contacts'
 import {exhibitionHeader} from '../../lib/chat-exhibition'
 import {exhibitionCalendar,exhibitionFields,exhibitionInvite,exhibitionMarkup,exhibitionRematch,exhibitionRequest,slotsForFourth,type ExhibitionDraft} from './group-exhibition-card'
 import {exportCoachFile} from './native-coach-files'
+import {partnerMessage,type PracticeInvitation} from './weekly-practice-invite'
 
 type ComposerPage = 'new' | 'group'
 const contactSearchKey = (value:string) => value.normalize('NFKD').replace(/\p{M}/gu,'').toLocaleLowerCase().trim()
@@ -79,6 +80,7 @@ export function openPlayerChats(
   client: SupabaseClient,owner: string,current: () => boolean,onClose: () => void,
   initial: { token?: string; room?: string; hit?: string; exhibition?:string; practice?:string; rematch?: string; browser?: boolean; className?: string; compose?: boolean;
     captainDraft?: { target: string; text: string }
+    practiceInvite?: PracticeInvitation
     scoreCheck?: { messageId:string; before:string; review:boolean }
     preferences?: ReturnType<typeof chatInboxOrder>; closeToSource?: boolean; partnerId?:string;connection?:ConnectionIntent } = {},
 ) {
@@ -90,8 +92,10 @@ export function openPlayerChats(
   let targetCheck=initial.scoreCheck
   let olderCheck:PlayerChatRoom['messages'][number]|undefined
   let previewing = false,previewRevision = 0
-  let captainDraft = initial.captainDraft
-  let page: 'inbox'|'room'|'invite'|'people'|ComposerPage = initial.token ? 'invite' : initial.room || initial.rematch || initial.connection || captainDraft ? 'room' : initial.compose ? 'new' : 'inbox'
+  let directDraft = initial.captainDraft
+  const practiceInvite=firstPartyBuild&&!initial.browser&&initial.compose?initial.practiceInvite:undefined
+  let includeClub=false,invitedPlayer=''
+  let page: 'inbox'|'room'|'invite'|'people'|ComposerPage = initial.token ? 'invite' : initial.room || initial.rematch || initial.connection || directDraft ? 'room' : initial.compose ? 'new' : 'inbox'
   let inviteReturn: ComposerPage | null = null
   let contactQuery = ''
   let hubQuery = ''
@@ -483,14 +487,15 @@ export function openPlayerChats(
   async function visitPlayer(visit:DirectVisit){
     const {roomId,target,plan,invite}=visit
     retryVisit=visit
-    const handoff = captainDraft?.target === target ? captainDraft : undefined
+    const handoff = directDraft?.target === target ? directDraft : undefined
     await loadRoom(roomId,invite || handoff ? target : undefined)
     if(!active()||!room)return
     if(handoff && !draft){
       draft=handoff.text
+      if(practiceInvite)invitedPlayer=target
       focusConnectionMessage=true
     }
-    captainDraft=undefined
+    directDraft=undefined
     accepted=null
     if(plan){
       if(room.group||room.hit===undefined){
@@ -516,6 +521,19 @@ export function openPlayerChats(
   function act(input: PlayerChatAction,plan=false) {
     const hitChange = input.action==='hit_propose' || input.action==='hit_suggest' || input.action==='hit_reply' || input.action==='hit_cancel'
     return run(async ()=>{
+      if(practiceInvite&&input.action==='direct'){
+        if(page!=='new'||input.target===owner||!selected.has(input.target)||!inbox?.contacts.some(p=>p.id===input.target))
+          throw Error('Choose a saved player for this practice.')
+        await practiceInvite.verify()
+        if(!active())return
+        directDraft={target:input.target,text:partnerMessage(practiceInvite.details,includeClub)}
+      }
+      if(practiceInvite&&invitedPlayer&&input.action==='send'){
+        if(room?.id!==input.room||room.group||!room.members.some(member=>member.id===invitedPlayer))
+          throw Error('This connection changed. Reopen Contacts to check the player.')
+        await practiceInvite.verify()
+        if(!active())return
+      }
       pending=input
       planOnOpen=plan
       let result
@@ -651,7 +669,10 @@ export function openPlayerChats(
         }
         return
       }
-      if (input.action === 'send') draft=''
+      if (input.action === 'send') {
+        draft=''
+        if(invitedPlayer){invitedPlayer='';notice='Practice invitation sent.'}
+      }
       if (input.action === 'score_check_reply') notice=input.decision==='confirmed'?'Score confirmed.':'Correction sent. The captain can review the score.'
       if (hitChange) {
         hitDraft=null
@@ -780,6 +801,7 @@ export function openPlayerChats(
   }
   function savedPlayers() {
     const contacts = inbox?.contacts ?? []
+    if(practiceInvite)return contacts.filter(person=>person.id!==owner)
     return page==='people' ? contacts.filter(contact=>!room?.members.some(member=>member.id===contact.id)) : contacts
   }
   function contactPicker() {
@@ -814,6 +836,14 @@ export function openPlayerChats(
     if (!empty) return
     const query=contactSearchKey(contactQuery)
     for (const row of rows) row.hidden = !contactSearchKey(row.dataset.contactName??'').includes(query)
+    if(practiceInvite){
+      const hiddenPick=dialog.querySelector<HTMLInputElement>('[data-contact-name][hidden] input:checked')
+      if(hiddenPick){
+        hiddenPick.checked=false
+        selected.clear()
+        updatePlayerSubmit()
+      }
+    }
     empty.hidden = !inbox || rows.some(row=>!row.hidden)
     empty.textContent = rows.length ? 'No saved players match.' : page==='people'
       ? 'No saved players to add. Share an invite link to bring someone in.'
@@ -823,11 +853,27 @@ export function openPlayerChats(
     const submit=dialog.querySelector<HTMLButtonElement>('[data-player-pick] button[type="submit"]')
     if (submit) submit.disabled=!inbox || page!=='group'&&!selected.size
     const summary=dialog.querySelector<HTMLElement>('[data-player-selection]')
-    if(summary)summary.textContent=selected.size?`${selected.size} ${selected.size===1?'player':'players'} selected`:page==='group'?'No players selected. You can invite them later.':'Choose a saved player.'
+    const recipient=practiceInvite&&inbox?.contacts.find(person=>selected.has(person.id))
+    if(summary)summary.textContent=recipient?'To '+recipient.name:selected.size?`${selected.size} ${selected.size===1?'player':'players'} selected`:page==='group'?'No players selected. You can invite them later.':'Choose a saved player.'
     const clear=dialog.querySelector<HTMLButtonElement>('[data-player-clear-selection]')
     if(clear)clear.hidden=!selected.size
   }
   function composerMarkup(group: boolean) {
+    if(practiceInvite&&!group){
+      const {details}=practiceInvite
+      const preview=`<div class="partner-invite-preview">
+        <strong>Private message</strong>
+        <p data-partner-preview>${html(partnerMessage(details,includeClub))}</p>
+        ${details.club?`<label><input type="checkbox" data-partner-club ${includeClub?'checked':''}><span>Include ${html(details.club)}</span></label>`:''}
+      </div>`
+      if(!inbox)return busy?'':simpleButton('Retry contacts','data-player-refresh-contacts')
+      if(!savedPlayers().length)return `<p>Save a player in Chats → Contacts, then return here to invite them.</p>${simpleButton('Refresh contacts','data-player-refresh-contacts')}`
+      return `${preview}<form data-player-create data-player-pick>
+        ${contactPicker()}
+        <button type="submit">Review in chat</button>
+        <p class="partner-invite-note">Edit before sending. Your calendar stays private.</p>
+      </form>`
+    }
     const contacts = inbox?.contacts ?? []
     const name = `<label>Group name<input name="name" maxlength="80" value="${html(groupName)}" placeholder="Friday practice" required></label>`
     if (initial.browser) return `<form data-player-create>${name}
@@ -976,7 +1022,7 @@ export function openPlayerChats(
     const showPlayers=room?.id===renderedRoomId&&!!dialog.querySelector('.practice-overview[open] [data-overview-players][aria-expanded=true]')
     const openMatches=new Set(Array.from(dialog.querySelectorAll<HTMLElement>('[data-exhibition-open][open]'),d=>d.dataset.exhibitionOpen))
     const inviteTitle=accepted?accepted.kind==='group'?'Group joined':'Player saved':invitation&&!initial.browser?invitation.group?'Group invitation':'Player invitation':'Chat invitation'
-    const title = page==='room' ? room?.title ?? 'Conversation' : page==='group' ? 'New group' : page==='new' ? 'New chat' : page==='people' ? 'Add people' : page==='invite' ? inviteTitle : 'Players & groups'
+    const title = page==='room' ? room?.title ?? 'Conversation' : page==='group' ? 'New group' : page==='new' ? (practiceInvite?'Invite a partner':'New chat') : page==='people' ? 'Add people' : page==='invite' ? inviteTitle : 'Players & groups'
     const contents = page==='inbox' ? inboxMarkup() : isComposing() ? composerMarkup(page==='group') : page==='people' ? peopleMarkup() : page==='room' && room ? roomMarkup(room,settingsOpen&&room.id===renderedRoomId) :page==='invite'?invitationMarkup():''
     const sourceExit=initial.closeToSource&&page!=='people'&&!(page==='invite'&&inviteReturn)
     const backLabel = page==='inbox'||sourceExit||initial.compose&&page!=='invite'&&page!=='people'?'Close':'Back'
@@ -1050,6 +1096,11 @@ export function openPlayerChats(
     }
     renderedRoomId=roomSheet?room?.id??null:null
     bindTeamChatAvatars(dialog)
+    const club=dialog.querySelector<HTMLInputElement>('[data-partner-club]')
+    if(club&&practiceInvite)club.onchange=()=>{
+      includeClub=club.checked
+      dialog.querySelector<HTMLElement>('[data-partner-preview]')!.textContent=partnerMessage(practiceInvite.details,includeClub)
+    }
     bindChatIconSupport(dialog,active)
     click('[data-player-back]',()=>{back()})
     if(hubSheet){
@@ -1742,7 +1793,7 @@ export function openPlayerChats(
   openConversations.set(dialog,{owner,refreshHit})
   if (initial.token) void preview(initial.token)
   else if (initial.rematch) void openRematch(initial.rematch)
-  else if (captainDraft) void act({action:'direct',target:captainDraft.target})
+  else if (directDraft) void act({action:'direct',target:directDraft.target})
   else if (initial.connection) void act({action:'direct',target:initial.connection.id},initial.connection.plan)
   else if (initial.room) void run(async ()=>{
     if (!initial.hit) inbox=await readInbox()

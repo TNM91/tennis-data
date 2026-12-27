@@ -1269,14 +1269,22 @@ async function lab(entry?:'coach'|'trophies'|PlayerLink|{scorecard:CalendarScore
         })
       }
       const practicePlan=mountGrowthHome(practiceFocus,client,current.user.id,active,(trigger,id)=>openPlan(trigger,id))
-      const bindLabPractice=(panel:HTMLElement,drill:{id:string;title:string},target:string|(()=>string))=>{
+      const bindLabPractice=(panel:HTMLElement,drill:{id:string;title:string},target:string|(()=>string),partner=false)=>{
         const button=panel.querySelector<HTMLButtonElement>('[data-recap-book]')!
         const parent=panel.closest('dialog')
         const canPresent=()=>!connection?.isSaving()&&!agenda?.isOpen()&&document.querySelector('dialog[open]')===parent
         let busy=false
         bindDrillSchedule(client,current.user.id,{
           active:()=>active()&&button.isConnected&&(!parent||parent.open),blocked:()=>busy||!canPresent(),canPresent,
-          busy:value=>{busy=value},calendar:value=>{agenda=value}
+          busy:value=>{busy=value},calendar:value=>{agenda=value},
+          invitePartner:partner&&firstPartyBuild?(trigger,practiceInvite)=>{
+            const currentView=()=>active()&&trigger.isConnected&&!!parent?.open
+            if(!currentView()||!canPresent()||playerChats?.isOpen())return
+            playerChats=openPlayerChats(client,current.user.id,currentView,()=>{
+              playerChats=null
+              if(currentView())trigger.focus({preventScroll:true})
+            },{compose:true,closeToSource:true,practiceInvite})
+          }:undefined
         },panel,drill.id,drill.title,target,()=>calendarHighlights.refreshPractice(true))
       }
       const starterAssessment = mountStarterTiq(starterTiq,current.user.id,active,(cardId,trigger,pressure)=>{
@@ -1297,7 +1305,7 @@ async function lab(entry?:'coach'|'trophies'|PlayerLink|{scorecard:CalendarScore
         })
       },{client,openPlan,focusChanged:dailyFocus?.refreshGamePlan,weekly:{
           existing:practicePlan.hasPlan,open:(trigger,week)=>openPlan(trigger,undefined,null,week),
-          schedule:(panel,week)=>bindLabPractice(panel,week.skill.drill,week.block.target)
+          schedule:(panel,week)=>bindLabPractice(panel,week.skill.drill,week.block.target,week.players>1)
         },
         ratingChanged:(score,editing)=>{
           if(!ratingJump||!active())return

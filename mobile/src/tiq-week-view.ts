@@ -1,5 +1,6 @@
 import type {SupabaseClient} from '@supabase/supabase-js'
 import websiteUi from '../generated/website-ui.json'
+import {chatSheetButtonIcon} from './chat-sheet-ui'
 import type {Format} from '../../lib/tiq-performance'
 import {weekReport,weekPractice,coachHighlights,type WeekReport} from './tiq-week-report'
 import {mountCoachDraft,type CoachDraftAction} from './tiq-coach-draft'
@@ -109,6 +110,7 @@ export function mountWeekReport(host:HTMLElement,client:SupabaseClient,owner:str
        <span aria-hidden="true">${websiteUi.icons.calendar}</span><span data-book-label>Schedule practice</span>
       </button>
       <p data-week-receipt role="status"></p>
+      <button type="button" class="secondary" data-invite-partner aria-haspopup="dialog" hidden>${chatSheetButtonIcon('members')}Invite a partner</button>
      </div>`:
      '<p>Mark what held up and what needs work in a match review to get your next drill.</p>'}
     <button type="button" class="secondary" data-weekly-plan hidden></button></section>
