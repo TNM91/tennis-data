@@ -8313,6 +8313,26 @@ body[data-screen=lab] .lab-today .daily-focus[hidden]{display:none}
 .daily-focus strong{display:block;color:#fff;font-size:1.12rem;line-height:1.25;margin:5px 0}
 .daily-focus span,.match-takeaway small,.daily-teams span{font-size:.82rem;color:#b4cee9}
 body .lab-today .daily-focus p{margin:5px 0 0;color:#eef6ff;font-size:.93rem;line-height:1.42}
+.daily-copy,.daily-goal{min-width:0}
+@media(max-width:360px){
+ .daily-copy small{letter-spacing:.03em;text-wrap:balance}
+}
+.daily-goal:empty{display:none}
+.daily-goal{display:grid;gap:10px;margin-top:12px;line-height:1.4;font-variant-numeric:tabular-nums}
+.daily-scores{display:flex;flex-wrap:wrap;align-items:baseline;gap:3px 14px}
+.daily-scores span:first-child{flex:1 0 100%;color:var(--premium-ice)}
+.daily-scores span+span{display:inline-flex;align-items:baseline;gap:6px}
+.daily-scores b{font-size:1rem;color:#fff}
+.daily-scores span:last-child b{color:var(--premium-lime)}
+.daily-medal{
+ display:grid;grid-template-columns:38px minmax(0,1fr);align-items:center;gap:7px 12px;
+ padding:11px 12px;border:1px solid #5289bd66;border-radius:15px;
+ background:radial-gradient(ellipse at top left,#23569470,transparent 82%),#05172c80
+}
+.daily-medal .practice-medal{width:38px}
+.daily-medal div span{display:block;font-size:.74rem;color:var(--premium-ice);font-weight:700}
+.daily-medal b{font-size:.96rem;line-height:1.25;color:#fff}
+.daily-medal>span{grid-column:1/-1;color:#d7e9fd;font-size:.86rem}
 .training-streak{display:grid;grid-template-columns:38px minmax(0,1fr);gap:12px;align-items:center;margin-top:12px;padding:10px 0;color:var(--premium-copy);font-size:.8125rem;font-weight:500;line-height:1.4;overflow-wrap:anywhere;text-align:left;grid-column:1/-1}
 .training-streak[data-milestone=true]{background:linear-gradient(115deg,#1b4972aa,transparent);padding:12px;border-radius:14px}
 .training-streak .practice-medal{width:38px}

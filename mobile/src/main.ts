@@ -57,7 +57,6 @@ import {mountGrowthHome} from './tiq-growth-home'
 import {openCoachAssessments} from './coach-assessments-view'
 import {openPlayerProgress} from './player-progress-view'
 import {mountPersonalMatchLog,type PersonalMatchFormSession} from './personal-match-view'
-import {scorecardDrills} from './scorecard-drills'
 import type {CalendarScorecardSeed} from './personal-match-data'
 import {labLevelPathHtml} from './lab-level-path'
 import {loadOlderResults} from './recent-results-history'
@@ -184,7 +183,7 @@ window.addEventListener(CALENDAR_WEEKLY_REP_CHANGED,event=>{
 })
 const coachNextAssignment=createCoachNextAssignment(client,()=>session?.user.id)
 let revision = 0
-let recentTraining:{owner:string;loaded:number;summary:ReturnType<typeof todayTraining>;goals:ReturnType<typeof scorecardDrills>}|undefined
+let recentTraining:{owner:string;loaded:number;summary:ReturnType<typeof todayTraining>}|undefined
 let refreshLabTraining:(()=>void)|undefined
 window.addEventListener('tenaceiq-training-saved',()=>{
  recentTraining=undefined
@@ -1126,7 +1125,7 @@ async function lab(entry?:'coach'|'trophies'|PlayerLink|{scorecard:CalendarScore
       dailyFocus=mountDailyFocus(focus,current.user.id,active,(button,cardId,quick)=>{
         if(!active()||connection?.isSaving()||document.querySelector('dialog[open]'))return
         button.focus({preventScroll:true})
-        training=openLevelUp(client,current.user.id,active,'catalog',{cardId,identitySlug:'',pressure:quick?.pressure,startNow:!!quick})
+        training=openLevelUp(client,current.user.id,active,'catalog',{cardId,identitySlug:'',pressure:quick?.pressure,medalTarget:quick?.medalTarget,startNow:!!quick})
       },button=>{
         if(!active()||connection?.isSaving()||document.querySelector('dialog[open]'))return
         button.focus({preventScroll:true})
@@ -1149,7 +1148,7 @@ async function lab(entry?:'coach'|'trophies'|PlayerLink|{scorecard:CalendarScore
           if(!valid())return
           const now=new Date()
           const summary=todayTraining(owner,rows,now)
-          recentTraining={owner,summary,goals:scorecardDrills(owner,rows,now),loaded:now.getTime()}
+          recentTraining={owner,summary,loaded:now.getTime()}
           dailyFocus?.training(summary)
           personalMatchLog?.refreshPractice()
         }).catch(()=>{if(valid())dailyFocus?.training(undefined)})
@@ -1310,7 +1309,7 @@ async function lab(entry?:'coach'|'trophies'|PlayerLink|{scorecard:CalendarScore
         onRecentScorecards:cards=>{starterAssessment.showRecentMatches(cards);syncMilestones()},onFocusScores:dailyFocus?.scores,
         practices:()=>recentTraining?.owner===current.user.id&&recentTraining.summary.today===localCalendarDate()?recentTraining.summary.practices:[],
         drillGoal:(id,format)=>recentTraining?.owner===current.user.id&&recentTraining.summary.today===localCalendarDate()
-          ?recentTraining.goals.get(format+'/'+id):undefined,
+          ?recentTraining.summary.goals.get(format+'/'+id):undefined,
         scheduleReviewDrill(panel,skill,pressure){
           const button=panel.querySelector<HTMLButtonElement>('[data-recap-book]')!
           const canPresent=()=>!connection?.isSaving()&&!document.querySelector('dialog[open]')

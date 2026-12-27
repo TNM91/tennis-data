@@ -79,10 +79,50 @@ describe('Match insights',()=>{
   answer(cards[1],{pressure:'Rushed'})
   expect(matchInsights(member,cards).pick?.skill.id).toBe('points')
   const today='2026-12-24'
+  // Insights summarizes the whole window. The next drill honors the
+  // player's specific choice on the newest scorecard.
+  expect(dailyFocus(cards,today,false,null,member).cardId).toBe('split-step-rhythm')
+  answer(cards[0],{pressure:'Rushed'})
   expect(dailyFocus(cards,today,false,null,member).cardId).toBe('30-30-pressure-game')
   expect(dailyFocus(cards,today,false,'return-depth-lane',member).cardId).toBe('return-depth-lane')
   expect(dailyFocus(cards,today,true,null,member).label).toBe('First four points')
   expect(dailyFocus(cards,'2027-02-01',false,null,member).label).toBe('Rally rhythm')
+ })
+ it('uses one current scorecard and only earlier reviews in its format for the daily drill',()=>{
+  const latest=card(0,{calendar_match_id:'posted'}),copy=card(1,{calendar_match_id:'posted'})
+  const mixed=[card(2,{format:'doubles'}),card(3,{format:'doubles'})]
+  const earlier=[card(4),card(5)]
+  answer(copy,{work:'return'})
+  for(const match of mixed)answer(match,{work:'movement'})
+  for(const match of earlier)answer(match,{work:'net'})
+  const cards=[latest,copy,...mixed,...earlier]
+  const pick=()=>dailyFocus(cards,'2026-12-24',false,null,member)
+  expect(pick().followUp).toMatchObject({format:'singles',title:'Volley Ready Split',fromReview:true})
+  answer(latest,{best:'serve'})
+  expect(pick().followUp).toMatchObject({title:'Serve Target Call',reason:'Keep it sharp'})
+  answer(latest,{work:'return'})
+  expect(pick().cardId).toBe('return-depth-lane')
+  expect(dailyFocus(cards,'2026-12-24',false,null,'someone-else').followUp?.fromReview).toBe(false)
+  latest.score='6-3 6-2'
+  expect(pick().followUp?.title).toBe('Volley Ready Split')
+ })
+ it('keeps the scorecard window intact for players who compete once a month',()=>{
+  const latest=card(0),earlier=[card(1,{match_date:'2026-11-17'}),card(2,{match_date:'2026-10-19'})]
+  for(const match of earlier)answer(match,{work:'serve'})
+  expect(dailyFocus([latest,...earlier],'2026-12-24',false,null,member).followUp?.title).toBe('Serve Target Call')
+  expect(dailyFocus(earlier,'2026-12-24',false,null,member).followUp).toBeUndefined()
+ })
+ it('leaves space for the weekly drill on tied dates, stale reviews and unplayed matches',()=>{
+  const first=card(0),second=card(1,{match_date:first.match_date})
+  answer(first,{work:'net'})
+  const pick=(cards:ReviewCard[],today='2026-12-24')=>dailyFocus(cards,today,false,null,member).followUp
+  expect(pick([first,second])).toBeUndefined()
+  expect(pick([first],'2026-12-23')).toBeUndefined()
+  expect(pick([first],'2027-01-21')).toBeUndefined()
+  expect(pick([{...first,score:'6-3'}])).toBeUndefined()
+  expect(pick([{...first,score:'6-4 4-6 10-7'}])).toMatchObject({fromReview:false,title:'30–30 Pressure Game'})
+  expect(dailyFocus([first],'2026-12-24',true,null,member).followUp).toBeUndefined()
+  expect(dailyFocus([first],'2026-12-24',false,'serve-target-ladder',member).followUp).toBeUndefined()
  })
  it('offers strength maintenance without inventing a weakness',()=>{
   const cards=[card(0),card(1)]

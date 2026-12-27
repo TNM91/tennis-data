@@ -73,6 +73,34 @@ export function reviewPattern(owner:string,cards:readonly ReviewCard[]){
  return summarize(reviewsOf(owner,reviewWindow(cards))).repeated
 }
 
+// My Lab and the open scorecard must agree about the next drill. A
+// player's own review takes precedence over an inferred score pattern.
+export function scorecardRecommendation(owner:string,match:ReviewCard,history:readonly ReviewCard[],review=readReview(owner,match)){
+ const {best:strength,work:focus,pressure:mood}=review??{}
+ const story=courtStory(match.score,match.outcome)
+ const previous=history.filter(c=>c.match_date<=match.match_date)
+ const sample=reviewWindow([match,...previous],match.format)
+ const others=reviewsOf(owner,sample.slice(1))
+ // Another match on this date might have been played later. Only let
+ // earlier, valid reviews fill in a missing answer on this scorecard.
+ const earlier=sample.slice(1).filter(c=>c.match_date<match.match_date&&courtStory(c.score,c.outcome))
+ const recurring=story&&reviewPattern(owner,earlier)
+ const pattern=matchPatterns(sample).suggestion
+ const fallback=story?
+  tiqSkills.find(s=>s.drill.id===pattern?.id)??skill(story.tight||story.sets.length===3?'points':'rally'):undefined
+ const next=focus??(mood==='Rushed'?skill('points'):strength)??recurring?.skill??fallback
+ const repeated=(key:'best'|'work',s:Skill)=>1+others.filter(note=>note[key]===s).length
+ const context=(key:'best'|'work',s:Skill)=>{
+  const n=repeated(key,s)
+  return n>1?' · '+n+' '+match.format+' reviews':''
+ }
+ const reason=focus?'Work on '+focus.skill.toLowerCase()+context('work',focus):
+  mood==='Rushed'?'Slow down on big points':strength?'Keep it sharp':recurring?.title??pattern?.reason??
+   (story?.sets.length===3?'Practice closing out a deciding set.':story?.tight?'Rehearse the close games from this match.':'Rally warm-up · Change focus in Quick match review.')
+ return {next,reason,strength,heldContext:strength?context('best',strength):'',
+  fromReview:!!(focus||strength||mood==='Rushed'||recurring)}
+}
+
 export function matchInsights(owner:string,cards:readonly ReviewCard[],format?:ReviewCard['format']){
  const matches=reviewWindow(cards,format)
  const reviews=reviewsOf(owner,matches)
@@ -170,28 +198,10 @@ export function bindReview(host:HTMLElement,owner:string,match:ReviewCard,active
  function render(){
   for(const b of choices)b.setAttribute('aria-pressed',String(b.dataset.feeling===mood))
   status.textContent=best.value||work.value||mood?'Saved on this device · Private':'Private on this device · Optional'
-  const strength=skill(best.value),focus=skill(work.value)
-  const story=courtStory(match.score,match.outcome)
-  const previous=options.history().filter(c=>c.match_date<=match.match_date)
-  const sample=reviewWindow([match,...previous],match.format)
-  const others=reviewsOf(owner,sample.slice(1))
-  // Another match on this date might have been played later. Only let
-  // earlier, valid reviews fill in a missing answer on this scorecard.
-  const earlier=sample.slice(1).filter(c=>c.match_date<match.match_date&&courtStory(c.score,c.outcome))
-  const recurring=story&&summarize(reviewsOf(owner,earlier)).repeated
-  const pattern=matchPatterns(sample).suggestion
-  const fallback=story?
-   tiqSkills.find(s=>s.drill.id===pattern?.id)??skill(story.tight||story.sets.length===3?'points':'rally'):undefined
-  const next=focus??(mood==='Rushed'?skill('points'):strength)??recurring?.skill??fallback
-  const repeated=(key:'best'|'work',s:Skill)=>1+others.filter(note=>note[key]===s).length
-  const context=(key:'best'|'work',s:Skill)=>{
-   const n=repeated(key,s)
-   return n>1?' · '+n+' '+match.format+' reviews':''
-  }
-  const held=strength?`<p><b>Held up</b> · ${strength.skill}${context('best',strength)}</p>`:''
-  const reason=focus?'Work on '+focus.skill.toLowerCase()+context('work',focus):
-   mood==='Rushed'?'Slow down on big points':strength?'Keep it sharp':recurring?.title??pattern?.reason??
-    (story?.sets.length===3?'Practice closing out a deciding set.':story?.tight?'Rehearse the close games from this match.':'Rally warm-up · Change focus in Quick match review.')
+  const {next,reason,strength,heldContext}=scorecardRecommendation(owner,match,options.history(),{
+   best:skill(best.value),work:skill(work.value),pressure:mood
+  })
+  const held=strength?`<p><b>Held up</b> · ${strength.skill}${heldContext}</p>`:''
   // Preserve the calendar receipt when another answer changes but the drill stays the same.
   if(!next){
    tip.innerHTML=mood?`<p>Big points · ${html(mood)}</p>`:''
