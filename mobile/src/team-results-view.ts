@@ -1,4 +1,5 @@
 import {Share as RecapShare} from '@capacitor/share'
+import {scorePairs,scoreText} from './team-score-sets'
 import {seasonPanel,seasonStats,weeklyRecap} from './team-season'
 import {pairPreview,performancePanel,suggestPair,unavailablePair,type PairPlan} from './season-performance'
 import {completeSeason} from './season-history'
@@ -91,19 +92,6 @@ function courtScoreList(courts:string[]|undefined,players:TeamResultPlayer[][]|u
     ${names?`<p class="team-result-player-names">${html(names)}</p>`:''}</li>`
   }).join('')}</ol>
  </details>`
-}
-
-function scorePairs(score:string):[string,string][]|null{
- const sets=score.trim().split(/[,\s]+/).filter(Boolean)
- if(sets.length>3)return null
- const pairs:[string,string][]=[]
- for(const set of sets){
-  const pair=/^(\d{0,2})[-–](\d{0,2})$/.exec(set)
-  if(!pair)return null
-  pairs.push([pair[1],pair[2]])
- }
- while(pairs.length<3)pairs.push(['',''])
- return pairs
 }
 
 function courtScoreFields(index:number,score:string,bySet:boolean){
@@ -1148,8 +1136,7 @@ export function openTeamResults(client:SupabaseClient,owner:string,room:NativeTe
    const value=input.value.replace(/[^0-9]/g,'').slice(0,2)
    if(input.value!==value)input.value=value
    pairs[set][side]=value
-   while(pairs.length&&pairs.at(-1)?.every(game=>!game))pairs.pop()
-   updateCourtScore(index,pairs.map(pair=>pair.join('-')).join(', '))
+   updateCourtScore(index,scoreText(pairs))
   }})
   form?.querySelectorAll<HTMLInputElement>('input[name="won"],input[name="lost"]').forEach(input=>{input.oninput=()=>{
    if(input.name==='won')won=input.value

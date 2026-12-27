@@ -71,7 +71,7 @@ export function courtTools(day:MatchDay,n:number,owner:string,names:Record<strin
  const form=(kind:string,title:string,label:string,value:string,button:string)=>`<details class="day-form"><summary>${title}</summary>
   <form data-board="${kind}" data-line="${n}"><label>${label}<input required maxlength="64" placeholder="${kind==='report'?'6-4, 7-5':'6-4, 3-2'}" value="${html(value)}"></label>
   <button type="submit">${button}</button></form></details>`
- return `${score?`<b class="day-games">Live · ${html(score)}</b>`:''}
+ return `${score?`<b class="day-games" data-running-score="${html(score)}">Live · ${html(score)}</b>`:''}
   ${report?`<div class="day-report">
     <small>${report.returned?'Correction requested':day.captain?'For review':'Awaiting captain approval'}</small>
     <strong>${report.won?'Won':'Lost'} · ${html(report.score)}</strong>

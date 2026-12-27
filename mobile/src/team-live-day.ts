@@ -9,6 +9,7 @@ import type {SupabaseClient} from '@supabase/supabase-js'
 import type {CourtCheckInSnapshot} from '../../lib/native-team-court-check-in'
 import {boardHeader,clinchingCourt,dayTotals,disruptions,phases,type DayAction,type MatchDay} from '../../lib/team-match-day'
 import {boardControls,boardOverview,boardUpdate,courtTools,dayReceipt,scoreEntry} from './team-day-center'
+import {mountScorePads} from './match-score-pad'
 import {readTeamCourtScore} from '../../lib/team-results-contract'
 import {courtLabels} from './team-match-lineup'
 import {firstPartyTeamRooms,matchesTeamReleaseScope} from './first-party-team-transport'
@@ -50,9 +51,33 @@ export function mountMatchDay(host:HTMLElement,client:SupabaseClient,owner:strin
  const dispose=()=>{closed=true;clearTimeout(timer);sheet?.classList.remove('day-expanded')}
  const focus=()=>host.querySelector<HTMLElement>('[role=status]')?.focus({preventScroll:true})
  const btn=(action:string,label:string,primary=false)=>`<button type="button" class="${primary?'':'secondary'}" data-day="${html(action)}">${html(label)}</button>`
- const ask=(label:string,detail:string,change:DayAction)=>{
-  clearTimeout(timer)
+ let reviewing:HTMLFormElement|undefined
+ function onToggle(){
+  if(reviewing&&!reviewing.closest('details')?.open){
+   dismiss()
+   schedule()
+  }
+ }
+ function dismiss(){
   const box=host.querySelector<HTMLElement>('[data-confirm]')!
+  box.replaceChildren()
+  if(reviewing){
+   reviewing.closest('details')?.removeEventListener('toggle',onToggle)
+   reviewing.hidden=false
+   host.querySelector('[role=status]')!.after(box)
+   reviewing=undefined
+  }
+ }
+ const ask=(label:string,detail:string,change:DayAction,form?:HTMLFormElement)=>{
+  clearTimeout(timer)
+  dismiss()
+  const box=host.querySelector<HTMLElement>('[data-confirm]')!
+  if(form){
+   reviewing=form
+   form.closest('details')?.addEventListener('toggle',onToggle)
+   form.hidden=true
+   form.after(box)
+  }
   box.innerHTML=`<p>${html(detail)}</p>${btn('confirm',label,true)}${btn('dismiss','Go back')}`
   const confirm=box.querySelector<HTMLButtonElement>('button')!
   confirm.onclick=()=>{if(active()&&confirm.isConnected)void sync(change)}
@@ -130,6 +155,7 @@ export function mountMatchDay(host:HTMLElement,client:SupabaseClient,owner:strin
   }
  }
  function render(){
+  reviewing=undefined
   const summary=`<div class="md-tools">${btn('back','Check-in')}${btn('reload','Refresh')}</div>
    <p role="status" tabindex="-1">${html(notice||(!backups&&day?.captain&&!day.draft&&day.requests.some(r=>!r.pending&&!r.offered)?
     'Couldn’t check saved backups. Refresh to try again.':''))}</p><div data-confirm></div>`
@@ -204,14 +230,16 @@ export function mountMatchDay(host:HTMLElement,client:SupabaseClient,owner:strin
    ${cap&&day.draft?'<p>Resolve your private lineup draft before posting.</p>':''}
    ${alert?'':recovery}
    ${cap&&!remaining&&!day.draft?btn('post','Review team result',true):''}${rows.map(r=>r.markup).join('')}`)
+  mountScorePads(host)
  }
  host.onsubmit=e=>{
   e.preventDefault()
   if(!active()||!day||busy)return
   const form=e.target as HTMLFormElement,court=Number(form.dataset.final),input=form.querySelector('input')!
+  if(form.hidden||form.querySelector('button[type=submit]:disabled'))return
   if(form.hasAttribute('data-board')){
    const command=scoreEntry(form,day,labels)
-   if(command)ask(command.label,command.detail,command.change)
+   if(command)ask(command.label,command.detail,command.change,form)
    return
   }
   const result=readTeamCourtScore(input.value)
@@ -219,7 +247,7 @@ export function mountMatchDay(host:HTMLElement,client:SupabaseClient,owner:strin
   input.oninput=()=>input.setCustomValidity('')
   if(!result){input.reportValidity();return}
   const expected=day.progress.find(p=>p.court===court)?.stamp??null
-  ask('Save final score',labels[court-1]+' · '+(result.won?'Won':'Lost')+' · '+result.score,{kind:'stage',court,expected,phase:'finished',score:result.score})
+  ask('Save final score',labels[court-1]+' · '+(result.won?'Won':'Lost')+' · '+result.score,{kind:'stage',court,expected,phase:'finished',score:result.score},form)
  }
  host.onclick=e=>{
   const button=(e.target as Element).closest<HTMLButtonElement>('[data-day]')
@@ -229,7 +257,15 @@ export function mountMatchDay(host:HTMLElement,client:SupabaseClient,owner:strin
   if(kind==='results'){results?.();return}
   if(kind==='reload'){budget=10;void sync({kind:'read'});return}
   if(!day)return
-  if(kind==='dismiss'){render();schedule();return}
+  if(kind==='dismiss'){
+   const form=reviewing
+   dismiss()
+   if(form){
+    form.querySelector<HTMLButtonElement>('button[type=submit]')?.focus({preventScroll:true})
+    form.scrollIntoView({block:'nearest'})
+   }else focus()
+   schedule();return
+  }
   if(kind==='jump'){
    const row=host.querySelector<HTMLElement>('[data-line="'+court+'"]')
    row?.focus();row?.scrollIntoView({block:'start'});return
