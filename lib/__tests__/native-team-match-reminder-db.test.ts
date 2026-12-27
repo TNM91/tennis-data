@@ -238,6 +238,279 @@ it('confirms unique roster links, saves availability atomically and revokes priv
  }finally{await db.exec('rollback')}
 })
 
+it('versions season drafts, protects other captains’ edits and limits alerts to eligible captains',async()=>{
+ await db.exec(readFileSync('supabase/migrations/20261226000100_season_captain_lineups.sql','utf8'))
+ await db.exec('begin')
+ try{
+  const date=id(870),match={date:'2099-08-28',time:'16:00',timeZone:'America/Chicago',opponent:'Lions',facility:'West'}
+  const link='/team-room?team=Aces&league=City&flight=4.0&seasonLineup='+date
+  const draft={kind:'sync-lineup',id:date,match,expected:null,courts:[{format:'doubles',players:[captain,lateReply]}]}
+  const call=async(user:string,change:unknown={kind:'desk'})=>(await db.query<{result:unknown}>(
+   "select native_season_captain_lineups($1,$2,'Aces','City','4.0',$3,$4) result",[user,room,JSON.stringify(change),link])).rows[0].result
+  const updates=async(user:string)=>{
+   await db.query("select set_config('request.jwt.claim.sub',$1,true)",[user])
+   return (await db.query('select href from native_first_party_updates where href=$1',[link])).rows
+  }
+  await db.query("update team_profile_links set team_roles=array['co_captain'] where profile_user_id=any($1)",[[awaiting,muted,blocked,removed,optedOut]])
+  await db.query('insert into team_season_dates(id,room_id,match_date,fixture) values ($1,$2,$3,$4)',[date,room,match.date,JSON.stringify(match)])
+  for(const player of [captain,lateReply,awaiting])await db.query("insert into team_season_availability values ($1,$2,$3,'in')",[room,date,player])
+  expect(await call(replied)).toBe(403)
+  expect(await call(removed,draft)).toBe(403)
+  expect(await call(captain,{...draft,courts:[{format:'doubles',players:[captain,captain]}]})).toBe(400)
+  expect(await call(captain,{...draft,courts:[{format:'singles',players:[replied]}]})).toBe(409)
+  expect(await call(captain,{...draft,match:{...match,time:'19:00'}})).toBe(409)
+  const first=await call(captain,draft) as {sharedLineups:{version:string}[]}
+  expect(first).toMatchObject({alerted:1,sharedLineups:[{id:date,author:captain,courts:draft.courts}]})
+  expect(await call(captain,draft)).toMatchObject({alerted:0,sharedLineups:first.sharedLineups})
+  expect(await call(awaiting)).toMatchObject({sharedLineups:[{...first.sharedLineups[0],mayApprove:true}]})
+  expect(await call(blocked)).toMatchObject({sharedLineups:[]})
+  expect(await call(blocked,draft)).toBe(409)
+  expect(await updates(awaiting)).toEqual([{href:link}])
+  for(const player of [captain,lateReply,muted,blocked,removed,optedOut])expect(await updates(player)).toEqual([])
+  await db.query("select set_config('test.restricted',$1,true)",[awaiting])
+  expect(await updates(awaiting)).toEqual([])
+  expect(await call(awaiting)).toBe(403)
+  await db.query("select set_config('test.restricted','',true)")
+  const approve={...draft,kind:'approve-lineup',expected:first.sharedLineups[0].version}
+  expect(await call(captain,approve)).toBe(403)
+  expect(await call(replied,approve)).toBe(403)
+  expect(await call(blocked,approve)).toBe(409)
+  expect(await call(awaiting,{...approve,expected:date})).toBe(409)
+  expect(await call(awaiting,{...approve,courts:[{format:'singles',players:[captain]}]})).toBe(409)
+  expect(await call(awaiting,approve)).toMatchObject({alerted:1,sharedLineups:[{approvedBy:awaiting,mayApprove:false}]})
+  expect(await call(awaiting,approve)).toMatchObject({alerted:0})
+  expect(await call(muted,approve)).toBe(409)
+  expect(await call(captain)).toMatchObject({sharedLineups:[{approvedBy:awaiting,mayApprove:false}]})
+  expect(await updates(captain)).toEqual([{href:link}])
+  await db.query("update team_season_availability set choice='out' where match_id=$1 and profile_id=$2",[date,awaiting])
+  expect(await call(captain)).toMatchObject({sharedLineups:[{approvedBy:awaiting}]})
+  await db.query("update team_season_availability set choice='maybe' where match_id=$1 and profile_id=$2",[date,lateReply])
+  expect(await updates(captain)).toEqual([])
+  expect(await call(awaiting,approve)).toBe(409)
+  await db.query("update team_season_availability set choice='in' where match_id=$1",[date])
+  expect(await call(captain)).toMatchObject({sharedLineups:[{approvedBy:null}]})
+  expect(await call(awaiting,approve)).toMatchObject({alerted:1})
+  const edit={...draft,expected:first.sharedLineups[0].version,courts:[{format:'doubles',players:[awaiting,'']}]}
+  expect(await call(awaiting,{...edit,expected:null})).toBe(409)
+  const second=await call(awaiting,edit) as typeof first
+  expect(second).toMatchObject({sharedLineups:[{approvedBy:null}]})
+  expect(await call(captain,{...edit,kind:'approve-lineup',expected:second.sharedLineups[0].version})).toBe(409)
+  expect(await call(awaiting,approve)).toBe(403)
+  expect(second.sharedLineups[0].version).not.toEqual(edit.expected)
+  expect(await call(captain,{...draft,expected:edit.expected})).toBe(409)
+  expect(await updates(awaiting)).toEqual([])
+  expect(await updates(captain)).toEqual([{href:link}])
+  await db.query("update team_season_availability set choice='maybe' where match_id=$1 and profile_id=$2",[date,lateReply])
+  expect(await call(captain,{...draft,expected:second.sharedLineups[0].version})).toBe(409)
+  await db.query("update team_profile_links set team_roles=array['player'] where profile_user_id=$1",[awaiting])
+  expect(await call(captain)).toMatchObject({sharedLineups:[]})
+  expect(await updates(captain)).toEqual([])
+  expect(await call(captain,{...edit,expected:second.sharedLineups[0].version})).toBe(409)
+  expect(await call(captain,{...edit,expected:null})).toMatchObject({alerted:0,sharedLineups:[{author:captain,courts:edit.courts}]})
+  expect((await db.query('select revision from native_team_next_fixtures where room_id=$1',[room])).rows).toEqual([{revision}])
+  await db.query('update team_season_dates set fixture=$1 where id=$2',[JSON.stringify({...match,facility:'East'}),date])
+  expect(await call(captain)).toMatchObject({sharedLineups:[]})
+  expect(await updates(captain)).toEqual([])
+  expect((await db.query("select has_function_privilege('authenticated','native_season_captain_lineups(uuid,uuid,text,text,text,jsonb,text)','execute') ok")).rows).toEqual([{ok:false}])
+ }finally{await db.exec('rollback')}
+})
+
+it('alerts only other eligible captains about changed backup courts and retires stale updates',async()=>{
+ for(const file of ['20261225000900_match_lineup_editors','20261226000300_captain_match_backups','20261226000400_captain_backup_updates']){
+  await db.exec(readFileSync('supabase/migrations/'+file+'.sql','utf8'))
+ }
+ await db.exec('begin')
+ try{
+  const link='/team-room?team=Aces&league=City&flight=4.0&backupPlan='+revision
+  const save=async(user:string,stamp:string|null,pairs:string[][])=>(await db.query<{result:{status:number;plan:{stamp:string}}}>(
+   "select native_match_lineup_backups($1,$2,'Aces','City','4.0',$3,$4) result",
+   [user,room,revision,JSON.stringify({kind:'save',lineup:lineupVersion,stamp,pairs,href:link})])).rows[0].result
+  const updates=async(user:string)=>{
+   await db.query("select set_config('request.jwt.claim.sub',$1,true)",[user])
+   return (await db.query("select id,body,title,href from native_first_party_updates where href like '%&backupPlan=%'")).rows
+  }
+  const raw=async()=>(await db.query("select recipient_profile_id,body from internal_notifications where href like '%&backupPlan=%'")).rows
+  await db.query("update team_profile_links set team_roles=array['co_captain'] where profile_user_id=any($1)",[[awaiting,muted,blocked,removed,optedOut]])
+  await db.query('update native_team_next_fixtures set lineup=$1 where room_id=$2',[JSON.stringify({
+   version:lineupVersion,courts:[{format:'singles',players:[captain]},{format:'doubles',players:[awaiting,muted]}]
+  }),room])
+  await db.query("update native_team_fixture_replies set choice='in' where profile_id=$1",[replied])
+  await db.query("insert into native_team_fixture_replies values ($1,$2,$3,$4,'in')",[room,lateReply,revision,id(985)])
+  const pairs=[[captain,replied],[awaiting,lateReply]]
+  const first=await save(captain,null,pairs)
+  expect(first.status).toBe(200)
+  expect(await raw()).toEqual([{recipient_profile_id:awaiting,body:'Review the backup plan for your match.'}])
+  const initial=await updates(awaiting)
+  expect(initial).toMatchObject([{title:'Backups shared',body:'Player 0 updated backups for Singles 1, Doubles 1 · Aces',
+   href:link+'&planStamp='+first.plan.stamp}])
+  expect(await updates(lateReply)).toEqual([])
+  expect(await updates(captain)).toEqual([])
+  expect(await save(captain,first.plan.stamp,[pairs[1],pairs[0]])).toMatchObject({plan:{stamp:first.plan.stamp}})
+  expect(await raw()).toHaveLength(1)
+  expect(await updates(awaiting)).toEqual(initial)
+  await db.query("select set_config('test.restricted',$1,true)",[awaiting])
+  expect(await updates(awaiting)).toEqual([])
+  await db.query("select set_config('test.restricted','',true)")
+  await db.query('insert into team_chat_blocks values ($1,$2)',[awaiting,captain])
+  expect(await updates(awaiting)).toEqual([])
+  await db.query('delete from team_chat_blocks where owner_user_id=$1',[awaiting])
+  await db.query("update team_profile_links set team_roles=array['player'] where profile_user_id=$1",[awaiting])
+  expect(await updates(awaiting)).toEqual([])
+  await db.query("update team_profile_links set team_roles=array['co_captain'] where profile_user_id=$1",[awaiting])
+  const second=await save(awaiting,first.plan.stamp,[pairs[0]])
+  expect(await updates(awaiting)).toEqual([])
+  expect(await updates(captain)).toMatchObject([{title:'Shared backups updated',body:'Player 1 updated backups for Doubles 1 · Aces'}])
+  expect(await save(captain,first.plan.stamp,[])).toMatchObject({status:409})
+  const cleared=await save(captain,second.plan.stamp,[])
+  expect(await updates(captain)).toEqual([])
+  expect(await updates(awaiting)).toMatchObject([{title:'Shared backups cleared',body:'Player 0 cleared backups for Singles 1 · Aces',
+   href:link+'&planStamp='+cleared.plan.stamp}])
+  await db.query('update native_team_next_fixtures set revision=$1 where room_id=$2',[id(986),room])
+  expect(await updates(awaiting)).toEqual([])
+ }finally{await db.exec('rollback')}
+})
+
+it('sends one captain-only review reminder per pending recipient and current plan',async()=>{
+ await db.exec('begin')
+ try{
+  const link='/team-room?team=Aces&league=City&flight=4.0&captainReview='+revision+'&lineupVersion='+lineupVersion+'&reviewStamp=none'
+  const call=async(user:string,change:object)=>(await db.query<{result:{status:number;plan:{review:{captains:{id:string;reminder?:string}[]}}}}>(
+   "select native_match_lineup_backups($1,$2,'Aces','City','4.0',$3,$4) result",
+   [user,room,revision,JSON.stringify(change)])).rows[0].result
+  const updates=async(user:string)=>{
+   await db.query("select set_config('request.jwt.claim.sub',$1,true)",[user])
+   return (await db.query("select title,body,href from native_first_party_updates where href like '%&captainReview=%'")).rows
+  }
+  const raw=async()=>(await db.query("select recipient_profile_id,body from internal_notifications where href like '%&captainReview=%'")).rows
+  const remind={kind:'remind',lineup:lineupVersion,recipient:awaiting,stamp:null,href:link}
+  await db.query("update team_profile_links set team_roles=array['co_captain'] where profile_user_id=any($1)",[[awaiting,muted,blocked,removed,optedOut]])
+  await db.query('update native_team_next_fixtures set lineup=$1 where room_id=$2',[JSON.stringify({
+   version:lineupVersion,courts:[{format:'singles',players:[captain]}]
+  }),room])
+  const list=(await call(captain,{kind:'status',lineup:lineupVersion})).plan.review.captains
+  expect(list.filter(c=>c.reminder).map(c=>c.id)).toEqual([awaiting])
+  for(const recipient of [muted,optedOut,blocked,removed,replied])expect((await call(captain,{...remind,recipient})).status).toBe(409)
+  expect((await call(captain,{...remind,recipient:captain})).status).toBe(400)
+  expect((await call(captain,{...remind,href:'/wrong'})).status).toBe(400)
+  expect((await call(replied,remind)).status).toBe(403)
+  expect((await call(captain,{...remind,stamp:id(842)})).status).toBe(409)
+  expect(await raw()).toEqual([])
+  const sent=await call(captain,remind)
+  expect(sent.plan.review.captains).toContainEqual(expect.objectContaining({id:awaiting,reminder:'sent'}))
+  expect((await call(captain,remind)).status).toBe(200)
+  expect((await call(muted,remind)).status).toBe(200)
+  expect(await raw()).toEqual([{recipient_profile_id:awaiting,body:'Check the saved lineup and shared backups.'}])
+  expect(await updates(captain)).toEqual([])
+  expect(await updates(replied)).toEqual([])
+  expect(await updates(awaiting)).toEqual([{title:'Captain review requested',body:'Player 0 asked you to review the lineup and shared backups · Aces',href:link}])
+  await db.query("select set_config('test.restricted',$1,true)",[awaiting])
+  expect(await updates(awaiting)).toEqual([])
+  expect((await call(captain,remind)).status).toBe(409)
+  await db.query("select set_config('test.restricted','',true)")
+  await db.query('insert into team_chat_blocks values ($1,$2)',[awaiting,captain])
+  expect(await updates(awaiting)).toEqual([])
+  await db.query('delete from team_chat_blocks where owner_user_id=$1',[awaiting])
+  await db.query("update internal_conversation_participants set muted=true where profile_id=$1",[awaiting])
+  expect(await updates(awaiting)).toEqual([])
+  await db.query("update internal_conversation_participants set muted=false where profile_id=$1",[awaiting])
+  expect(await updates(awaiting)).toHaveLength(1)
+  expect((await call(awaiting,{kind:'review',lineup:lineupVersion,stamp:null})).status).toBe(200)
+  expect(await updates(awaiting)).toEqual([])
+  expect((await call(captain,remind)).plan.review.captains.find(c=>c.id===awaiting)?.reminder).toBeUndefined()
+  expect(await raw()).toHaveLength(1)
+  await db.query("update native_team_fixture_replies set choice='in' where profile_id=$1",[replied])
+  const save=await call(captain,{kind:'save',lineup:lineupVersion,stamp:null,pairs:[[captain,replied]],
+   href:'/team-room?team=Aces&league=City&flight=4.0&backupPlan='+revision})
+  expect(save.status).toBe(200)
+  const stamp=(await db.query<{stamp:string}>('select stamp from private.match_backup_plans where room_id=$1',[room])).rows[0].stamp
+  expect((await call(captain,remind)).status).toBe(409)
+  expect((await call(captain,{...remind,href:link.replace('none',stamp),stamp})).status).toBe(200)
+  expect(await updates(awaiting)).toHaveLength(1)
+  await db.query("update native_team_next_fixtures set lineup=jsonb_set(lineup,'{version}',to_jsonb($1::text)) where room_id=$2",[id(996),room])
+  expect(await updates(awaiting)).toEqual([])
+  expect((await call(captain,remind)).status).toBe(409)
+  await db.query('update native_team_next_fixtures set revision=$1 where room_id=$2',[id(997),room])
+  expect((await db.query('select recipient from private.match_plan_reminders where room_id=$1',[room])).rows).toEqual([])
+  expect((await db.query("select has_table_privilege('authenticated','private.match_plan_reminders','select,insert,update,delete') ok")).rows).toEqual([{ok:false}])
+ }finally{await db.exec('rollback')}
+})
+
+it('binds private captain acknowledgments to both saved versions and never posts to players',async()=>{
+ await db.exec('begin')
+ try{
+  const version=id(991)
+  const call=async(user:string,change:object)=>(await db.query<{result:{status:number;plan:{stamp:string;review:{captains:{id:string;changed:boolean;reviewedAt:string|null}[]}}}}>(
+   "select native_match_lineup_backups($1,$2,'Aces','City','4.0',$3,$4) result",
+   [user,room,revision,JSON.stringify(change)])).rows[0].result
+  const load=async()=> (await call(captain,{kind:'status',lineup:version})).plan.review.captains
+  const review={kind:'review',lineup:version,stamp:null}
+  await db.query("update team_profile_links set team_roles=array['co_captain'] where profile_user_id=any($1)",[[awaiting,muted,blocked,removed]])
+  await db.query('update native_team_next_fixtures set lineup=$1 where room_id=$2',[JSON.stringify({
+   version,courts:[{format:'singles',players:[captain]}]
+  }),room])
+  const before=await db.query('select id from internal_notifications order by id')
+  expect((await load()).map(c=>c.id).sort()).toEqual([captain,awaiting,muted].sort())
+  expect((await call(replied,review)).status).toBe(403)
+  expect((await call(removed,review)).status).toBe(403)
+  expect((await call(awaiting,{kind:'review',lineup:version})).status).toBe(409)
+  expect((await call(awaiting,review)).status).toBe(200)
+  const reviewed=await load()
+  expect(reviewed).toContainEqual({id:awaiting,reviewedAt:expect.any(String),changed:false})
+  expect(reviewed).toContainEqual({id:captain,reviewedAt:null,changed:false})
+  expect((await call(awaiting,review)).status).toBe(200)
+  expect(await load()).toEqual(reviewed)
+  expect((await db.query('select id from internal_notifications order by id')).rows).toEqual(before.rows)
+  await db.query('insert into team_chat_blocks values ($1,$2)',[captain,awaiting])
+  expect((await load()).some(c=>c.id===awaiting)).toBe(false)
+  await db.query('delete from team_chat_blocks where owner_user_id=$1',[captain])
+  await db.query("select set_config('test.restricted',$1,true)",[awaiting])
+  expect((await call(awaiting,review)).status).toBe(403)
+  expect((await load()).some(c=>c.id===awaiting)).toBe(false)
+  await db.query("select set_config('test.restricted','',true)")
+  const newVersion=id(992)
+  await db.query("update native_team_next_fixtures set lineup=jsonb_set(lineup,'{version}',to_jsonb($1::text)) where room_id=$2",[newVersion,room])
+  expect((await call(awaiting,review)).status).toBe(409)
+  const changed=await call(captain,{kind:'status',lineup:newVersion})
+  expect(changed.plan.review.captains).toContainEqual({id:awaiting,changed:true,reviewedAt:null,reminder:'ready'})
+  expect((await call(awaiting,{...review,lineup:newVersion})).status).toBe(200)
+  await db.query('insert into team_room_member_removals values ($1,$2)',[room,awaiting])
+  expect((await db.query('select reviewer from private.match_plan_reviews where room_id=$1',[room])).rows).toEqual([])
+  expect((await call(captain,{...review,lineup:newVersion})).status).toBe(200)
+  await db.query('update native_team_next_fixtures set revision=$1 where room_id=$2',[id(993),room])
+  expect((await db.query('select reviewer from private.match_plan_reviews where room_id=$1',[room])).rows).toEqual([])
+  expect((await db.query("select has_table_privilege('authenticated','private.match_plan_reviews','select,insert,update,delete') ok")).rows).toEqual([{ok:false}])
+ }finally{await db.exec('rollback')}
+})
+
+it('checks the reviewed replies in court order inside the publication lock, including retries',async()=>{
+ await db.exec('begin')
+ try{
+  // Probe which downstream publication path is called without changing Match Day.
+  await db.exec(`create function public.save_native_team_match_plan(uuid,uuid,text,text,text,uuid,uuid,uuid,jsonb,boolean,jsonb,boolean)
+    returns jsonb language sql as $$ select '{"status":200,"alert":false}'::jsonb $$;
+    create function public.publish_team_lineup_with_alerts(uuid,uuid,text,text,text,uuid,uuid,uuid,jsonb,boolean,jsonb,boolean,text)
+    returns jsonb language sql as $$ select '{"status":200,"alert":true}'::jsonb $$`)
+  const op=id(970),picks=[{format:'doubles',players:[replied,awaiting]}]
+  const publish=async(choices:unknown[],notify=false)=>(await db.query<{result:unknown}>(
+   "select publish_reviewed_team_lineup($1,$2,'Aces','City','4.0',$3,null,$4,$5,true,null,true,$6,$7) result",
+   [captain,room,revision,op,JSON.stringify(picks),notify?href:null,JSON.stringify(choices)])).rows[0].result
+  await db.exec('update native_team_next_fixtures set lineup=null')
+  await db.query("delete from native_team_fixture_replies where profile_id=$1",[awaiting])
+  await db.query("update native_team_fixture_replies set choice='maybe' where profile_id=$1",[replied])
+  // The in-memory service_role is an ordinary role. Scope its reads to these two test tables for this transaction.
+  await db.exec(`create policy mock_service_fixture on native_team_next_fixtures for select to service_role using (true);
+   create policy mock_service_replies on native_team_fixture_replies for select to service_role using (true);
+   set local role service_role`)
+  expect(await publish(['in',null])).toEqual({status:412})
+  expect(await publish([null,'maybe'],true)).toEqual({status:412})
+  expect(await publish(['maybe',null])).toEqual({status:200,alert:false})
+  expect(await publish(['maybe',null],true)).toEqual({status:200,alert:true})
+  await db.exec('reset role')
+  await db.query('update native_team_next_fixtures set lineup=$1 where room_id=$2',[JSON.stringify({version:op}),room])
+  expect(await publish(['in',null])).toEqual({status:200,alert:false})
+ }finally{await db.exec('rollback')}
+})
+
 it('privately reminds only outstanding season players and hides the alert after a reply',async()=>{
  if(!(await db.query("select 1 where to_regclass('public.team_season_dates') is not null")).rows.length)
   await db.exec(readFileSync('supabase/migrations/20261221000100_team_season_schedule.sql','utf8'))

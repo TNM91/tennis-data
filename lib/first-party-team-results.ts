@@ -49,6 +49,24 @@ export async function loadTeamResults(service: SupabaseClient, room: ReviewedTea
   return { canEdit, entries: visible, more: entries.length > 20, record }
 }
 
+// UUID order gives each posted fixture one stable place across pages, even when
+// dates are corrected. The client sorts the verified set by match time.
+export async function loadCaptainHistoryPage(service: SupabaseClient, room: ReviewedTeamRoom, owner: string, after: string | null): Promise<TeamResults> {
+  let query = service.from('native_team_fixture_history')
+    .select('fixture_id,fixture,result_revision,won,lost,court_scores')
+    .eq('room_id', room.roomId).not('result_revision', 'is', null)
+  if (after) query = query.gt('fixture_id', after)
+  const { data, error } = await query.order('fixture_id').limit(21)
+  if (error || !Array.isArray(data) || data.length > 21) throw Error('Season history unavailable')
+  const entries = data.slice(0, 20).map(row => readTeamResultEntry({
+    fixtureId: row.fixture_id, match: row.fixture,
+    score: { revision: row.result_revision, won: row.won, lost: row.lost,
+      ...(Array.isArray(row.court_scores) && row.court_scores.length ? { courtScores: row.court_scores } : {}) },
+  }))
+  await attachTeamResultPlayers(service, room, owner, entries, true)
+  return { canEdit: true, entries, more: data.length > 20 }
+}
+
 export async function loadPrivateTeamScorecards(service: SupabaseClient, owner: string, now = new Date()): Promise<TeamCourtScorecard[]> {
   const links = await loadReviewedTeamLinks(service, owner, readReviewedTeamRooms(process.env.TIQ_FIRST_PARTY_TEAM_ROOMS))
   const roomIds = await loadActiveReviewedTeamRoomIds(service, owner, links.filter(room => !room.scheduleLeagueId))

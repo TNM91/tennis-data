@@ -1,15 +1,17 @@
 import {fixtureId,readReviewedNextMatch,type ReviewedNextMatch} from './team-fixtures-contract'
 import {isTeamMatchChoice,type TeamMatchChoice} from './team-match-replies-contract'
 import {seasonRows,type SeasonRow} from './team-season-contract'
+import {readSeasonShare,readSharedLineups,type SharedSeasonLineup,type ShareSeasonLineup} from './team-season-lineups'
 
 export type SeasonAnswer={id:string;expected:ReviewedNextMatch;previous:TeamMatchChoice|null;choice:TeamMatchChoice}
 export type SeasonLink={kind:'connect'|'disconnect';contactId:string;memberId:string}
-export type DeskChange={kind:'desk'}|SeasonLink|{kind:'invite-status';contactId:string;invited:boolean}
+export type DeskChange={kind:'desk'}|SeasonLink|{kind:'invite-status';contactId:string;invited:boolean}|ShareSeasonLineup
 export type FeedChange={kind:'feed'}|{kind:'rotate'|'revoke';stamp:string|null}
 export type HubChange=DeskChange|FeedChange|{kind:'answers';answers:SeasonAnswer[]}
 export type SeasonMember={id:string;name:string}
 export type SeasonContact={id:string;player:string;memberId:string|null;hasEmail:boolean;invited:boolean}
 export type SeasonDesk={
+ sharedLineups?:SharedSeasonLineup[]
  contacts:SeasonContact[]
  members:SeasonMember[]
  replies:{memberId:string;matchId:string;choice:TeamMatchChoice}[]
@@ -22,6 +24,7 @@ export function readHubChange(raw:unknown):HubChange|null{
  if(!object(raw))return null
  const {kind,stamp,contactId,memberId,invited,answers}=raw
  const fields=Object.keys(raw).length
+ if(kind==='sync-lineup'||kind==='approve-lineup')return readSeasonShare(raw)
  if(fields===1&&(kind==='desk'||kind==='feed'))return {kind}
  if(fields===2&&(kind==='rotate'||kind==='revoke')&&(fixtureId(stamp)||kind==='rotate'&&stamp===null))return {kind,stamp}
  if(fields===3&&fixtureId(contactId)){
@@ -41,7 +44,7 @@ export function readHubChange(raw:unknown):HubChange|null{
  return {kind,answers:[...selected.values()]}
 }
 export function isCaptainChange(change:HubChange):change is DeskChange{
- return ['desk','connect','disconnect','invite-status'].includes(change.kind)
+ return ['desk','connect','disconnect','invite-status','sync-lineup','approve-lineup'].includes(change.kind)
 }
 export function readSeasonDesk(data:unknown):SeasonDesk{
  const error=Error('Could not verify this roster.')
@@ -66,5 +69,6 @@ export function readSeasonDesk(data:unknown):SeasonDesk{
   seen.add(r.memberId+r.matchId)
   return {matchId:r.matchId,memberId:r.memberId,choice:r.choice}
  })
- return {contacts,members,replies,rows}
+ const sharedLineups=data.sharedLineups===undefined?undefined:readSharedLineups(data.sharedLineups,matches,ids)
+ return {contacts,members,replies,rows,...(sharedLineups?{sharedLineups}:{})}
 }
