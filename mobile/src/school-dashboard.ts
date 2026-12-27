@@ -229,11 +229,19 @@ export function openSchoolDashboard(
     ${practiceHtml(b,recorded?message:'',focus)}${button('Refresh','data-school-refresh')}</div>`
    bind()
    const target=rollHandle
-   bindPractice(dialog,detail,action=>{rollHandle=undefined;void load(action)},target)
+   bindPractice(dialog,detail,action=>{rollHandle=action.intent==='drillReply'?action.handle:undefined;void load(action)},target)
    if(target)dialog.querySelector('[data-find]')?.addEventListener('input',()=>{rollHandle=undefined},{once:true})
    const access=dialog.querySelector<HTMLButtonElement>('[data-practice-access]')
    if(access)access.onclick=accessPage
    dialog.scrollTop=0
+   if(['drillReport','drillConsent','drillReply'].includes(action.intent)){
+    const card=dialog.querySelector<HTMLElement>('[data-drill-card]')
+    if(card){
+     card.querySelector('h3')?.focus({preventScroll:true})
+     card.scrollIntoView({block:'start'})
+     return
+    }
+   }
    const saved=dialog.querySelector<HTMLElement>(target?'[data-find]':'[data-roll-status]')
    if(saved){
     const heading=saved.closest('.school-roll')!.querySelector('h2')!
@@ -364,6 +372,7 @@ export function openSchoolDashboard(
     arrival:'Check-in updated.',
     lockLineup:board.roster?.locked?'Lineup locked.':'Lineup unlocked.',
     week:'',season:'',practice:'',sharing:'Practice sharing updated.',plan:'Team plan saved.',record:'Player update saved.',
+    drillReport:'Check-in shared.',drillReply:'Feedback shared.',drillConsent:'Drill permission updated.',
     match:'',matchConsent:'Match sharing updated.',lineup:'Lineup saved.',game:'Score updated.',removeLine:'Court removed.',
     finish:'Final result added to season records.',reopen:'Match reopened. Finalize again after corrections.'}
    const recorded=action.intent==='record'
@@ -374,6 +383,7 @@ export function openSchoolDashboard(
    followUntil=0
    clearTimeout(timer)
    const detail=error instanceof Error&&error.message==='school_conflict'?
+    ['drillReply','drillReport','drillConsent'].includes(action.intent)?'The drill or its permissions changed. Refresh before trying again.':
     action.intent==='setJersey'?'The roster changed or that number is taken. Refresh and choose an available number.':
     action.intent==='confirmCourt'?'The assignment changed. Refresh to review your latest court.':
     action.intent==='arrival'||action.intent==='substitute'?'The court or check-in changed. Refresh before trying again.':

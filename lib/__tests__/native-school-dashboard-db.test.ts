@@ -14,6 +14,7 @@ it('schools supervise a season, with one shared reply per athlete and no cross-f
    create table public.account_deletion_requests(account_id uuid,status text);`)
   for(const file of ['00600_native_family_access','01000_native_school_dashboard','01100_native_school_practices','01200_native_school_match_day'])
    await db.exec(await readFile('supabase/migrations/202612240'+file+'.sql','utf8'))
+  await db.exec(await readFile('supabase/migrations/20261227000800_supervised_school_drills.sql','utf8'))
   for(const user of [staff,child,parent,second,other,otherChild,otherStaff]){
    await db.query('insert into auth.users values($1,$2,now())',[user,user+'@example.test'])
    await db.query('insert into private.native_age_decisions(member,band) values($1,$2)',[user,[child,otherChild].includes(user)?'teen':'adult'])
@@ -125,6 +126,73 @@ it('schools supervise a season, with one shared reply per athlete and no cross-f
    expect(detail.members[0]).toMatchObject({drill:'wall-rally-rhythm',medal:'effort',hint:null,handle:null,revision:1})
   }
   expect((await practice(other,otherLink)).detail?.members[0].medal).toBe('none')
+  await db.exec('begin')
+  const drill=async(who:string,scope:string,action:object={})=>(await db.query<{v:{code:string}}>(
+    'select public.native_school_drills($1,$2) v',[who,JSON.stringify({action:'school',scope,...view,...action})])).rows[0].v
+  const detail=async(who:string,scope:string,action:object={})=>{
+   const board=schoolBoard(await drill(who,scope,action),scope)
+   return board.coaching.detail!.members.find(row=>who!==staff||row.handle===first)
+  }
+  const allow={intent:'drillConsent',revision:1,enabled:true}
+  const report={intent:'drillReport',revision:3,report:'help'}
+  const respond={intent:'drillReply',revision:4,handle:first,response:'demo'}
+  expect((await detail(child,first))?.followUp).toMatchObject({allowed:false,consent:null})
+  expect(await drill(child,first,allow)).toEqual(deny)
+  expect(await drill(parent,first,report)).toEqual(deny)
+  expect(await drill(staff,program,report)).toEqual(deny)
+  expect(await drill(otherStaff,away,respond)).toEqual(deny)
+  expect((await detail(parent,first,allow))?.followUp).toMatchObject({allowed:false,consent:true})
+  expect(await drill(child,first,{...report,revision:2})).toEqual(deny)
+  expect(await drill(second,sibling,allow)).toEqual({code:'conflict'})
+  expect((await detail(second,sibling,{...allow,revision:2}))?.followUp).toMatchObject({allowed:true,consent:true})
+  for(const patch of [{text:'hello'},{handle:otherLink},{report:'other'}]){
+   expect(await drill(child,first,{...report,...patch})).toEqual(deny)
+  }
+  expect((await detail(child,first,report))?.followUp?.report).toBe('help')
+  expect(await drill(child,sibling,{...report,revision:4})).toEqual({code:'conflict'})
+  expect(await drill(staff,program,{...respond,response:'credit'})).toEqual(deny)
+  expect(await drill(staff,program,{...respond,handle:otherLink})).toEqual(deny)
+  expect(await drill(child,first,respond)).toEqual(deny)
+  expect(await drill(parent,first,respond)).toEqual(deny)
+  await db.query('update private.native_school_offices set can_coach=false where id=$1',[program])
+  expect(await drill(staff,program,respond)).toEqual(deny)
+  await db.query('update private.native_school_offices set can_coach=true where id=$1',[program])
+  await db.query('update private.native_age_decisions set review_required=true where member=$1',[second])
+  expect(await drill(staff,program,respond)).toEqual(deny)
+  expect((await detail(child,first))?.followUp?.report).toBeNull()
+  await db.query('update private.native_age_decisions set review_required=false where member=$1',[second])
+  const response=(await detail(staff,program,respond))?.followUp
+  expect(response).toMatchObject({report:'help',response:'demo',consent:null,reportedAt:expect.any(String),respondedAt:expect.any(String)})
+  expect(await drill(staff,program,{...respond,revision:5})).toEqual({code:'conflict'})
+  for(const [who,scope] of [[child,first],[parent,first],[second,sibling]]){
+   expect((await detail(who,scope))?.followUp).toEqual({...response,consent:who===child?null:true})
+  }
+  expect((await detail(other,otherLink))?.followUp).toBeUndefined()
+  await detail(parent,first,{...allow,enabled:false,revision:5})
+  expect((await detail(staff,program))?.followUp).toMatchObject({allowed:false,report:null,response:null})
+  await detail(parent,first,{...allow,revision:6})
+  await get(second,sibling,{intent:'sharing',enabled:false})
+  expect(await detail(child,first)).toBeUndefined()
+  await get(second,sibling,sharing)
+  expect((await detail(second,sibling))?.followUp).toMatchObject({allowed:false,consent:false})
+  await detail(second,sibling,{...allow,revision:7})
+  const replacement=await detail(staff,program,{...entry,revision:8,drill:'pressure-basket'})
+  expect(replacement?.followUp).toMatchObject({allowed:false,report:null,response:null})
+  expect(await drill(child,first,report)).toEqual({code:'conflict'})
+  expect((await detail(parent,first))?.followUp?.consent).toBe(false)
+  await detail(parent,first,{...allow,revision:9})
+  await detail(second,sibling,{...allow,revision:10})
+  await detail(child,first,{...report,revision:11,report:'done'})
+  await detail(staff,program,{...respond,revision:12,response:'credit'})
+  expect((await detail(second,sibling))?.followUp).toMatchObject({report:'done',response:'credit'})
+  await db.query('update private.native_school_updates set cancelled=now() where id=$1',[match])
+  expect(await drill(child,first)).toEqual(deny)
+  expect(await drill(parent,first)).toEqual(deny)
+  await db.exec('rollback')
+  await db.exec('set role authenticated')
+  await expect(drill(child,first)).rejects.toThrow(/permission denied/)
+  await expect(db.query('select * from private.native_school_drill_grants')).rejects.toThrow(/permission denied/)
+  await db.exec('reset role')
   const correction={...entry,revision:1,attendance:'away',cue:'none',medal:'none'}
   expect((await practice(staff,program,correction)).detail?.members.find(m=>m.handle===first)).toMatchObject({attendance:'away',revision:2})
   await get(second,sibling,{intent:'sharing',enabled:false})

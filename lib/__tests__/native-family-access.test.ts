@@ -40,6 +40,12 @@ it('keeps school communication structured, scoped to the signed-in user, and out
   {intent:'season',athlete:id},{intent:'permission',enabled:'true'},{intent:'ack',post:id,athlete:id},
   {intent:'publish',request:id,topic:'weather',recipient:id},{intent:'publish',request:id,topic:'custom'},
   {intent:'sharing',enabled:1},{intent:'practice',post:id,handle:id},
+  {intent:'drillConsent',post:id,revision:1,enabled:true,guardian:id},
+  {intent:'drillReport',post:id,revision:1,report:'done',handle:id},
+  {intent:'drillReport',post:id,revision:1,report:'my phone number'},
+  {intent:'drillReply',post:id,revision:1,response:'demo',handle:id,text:'hello'},
+  {intent:'drillReply',post:id,revision:1,response:'constructor',handle:id},
+  {intent:'drillReply',post:id,revision:0,response:'demo',handle:id},
   {intent:'plan',post:id,courts:11,minutes:90,honor:'none',revision:0,focus:'serve'},
   {intent:'record',post:id,handle:id,revision:0,attendance:'present',cue:'text',drill:'none',medal:'none'},
   {intent:'publish',request:id,topic:'practice',starts:'2028-01-01'},{intent:'publish',request:id,topic:'constructor'},
@@ -59,6 +65,15 @@ it('keeps school communication structured, scoped to the signed-in user, and out
  const data=await result.json()
  expect(data.board).toMatchObject({school:response.school,role:'guardian'})
  expect(data.board).not.toHaveProperty('emails')
+ const drill={...base,post:id,revision:1}
+ for(const input of [
+  {...base,intent:'practice',post:id},{...drill,intent:'drillConsent',enabled:true},
+  {...drill,intent:'drillReport',report:'help'},{...drill,intent:'drillReply',handle:id,response:'demo'},
+ ]){
+  rpc({code:'unavailable'})
+  expect((await post(input)).status).toBe(403)
+  expect(api.rpc).toHaveBeenLastCalledWith('native_school_drills',{p_owner:id,p_input:input})
+ }
  const share={...base,intent:'lineupConsent',post:id,revision:1,enabled:true}
  const matches={...response.matches,enabled:true,shared:true,consent:true,personal:{won:0,lost:0},code:'AB123456',
   detail:{post:id,starts:'2028-03-15T01:00:00Z',revision:0,editable:false,started:false,closed:false,members:[],lines:[],totals:[]}}

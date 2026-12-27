@@ -415,6 +415,8 @@ const familyFixture={band:new URL(location.href).searchParams.get('age')||'adult
  status:new URL(location.href).searchParams.has('program')?'linked':'guardian',revoked:false,rollChanged:false,conflict:false,permission:false,ack:false,answer:null as string|null}
 Object.assign(window,{familyFixture})
 const trainingFixture={
+ follow:new URL(location.href).searchParams.has('school-drills'),
+ allow:false,report:null as string|null,response:null as string|null,revision:1,
  enabled:new URL(location.href).searchParams.has('school-practice'),shared:testSeason,
  last:'3e51802b-565e-409a-abf0-2129ac45ddc1',starts:'2028-03-10T21:00:00Z',
  plan:{focus:testSeason?'rally':'net',minutes:90,courts:4,honor:testSeason?'none':'teamwork',revision:1},
@@ -438,18 +440,29 @@ window.fetch=async(input,init)=>{
     if(event.intent==='reply')familyFixture.answer=event.answer
     const role=schoolOffice?'staff':familyFixture.band==='teen'?'athlete':'guardian'
     const t=trainingFixture
+    if(event.intent==='drillConsent'){t.allow=event.enabled;t.revision++}
+    if(event.intent==='drillReport'){t.report=event.report;t.revision++}
+    if(event.intent==='drillReply'){t.response=event.response;t.revision++}
     if(event.intent==='sharing')t.shared=event.enabled
     if(event.intent==='plan')t.plan={...event,revision:event.revision+1}
     if(event.intent==='record')t.marked.set(event.handle,{...event,revision:event.revision+1})
-    const shared=t.enabled&&!schoolOffice&&(t.shared||role==='athlete')
+    const shared=t.enabled&&!schoolOffice&&(t.shared||role==='athlete'||t.follow)
     const recent=event.post===t.last||testWeek&&event.post==='a312a10b-aaaa-4aaa-9aaa-123456789012'
-    const practice=['plan','record','practice'].includes(event.intent)?{
+    const practice=['plan','record','practice','drillReport','drillConsent','drillReply'].includes(event.intent)?{
      post:event.post,starts:recent?t.starts:'2028-03-13T21:00:00Z',plan:t.plan,started:recent,checkIn:recent,
      members:Array.from({length:schoolOffice?125:shared?1:0},(_,i)=>{
       const code=((testWeek?0xb31d02f8:0xa31d02f8)+i).toString(16).toUpperCase()
       const mark=i?{attendance:testWeek&&i===2?'away':'unmarked',medal:'none',cue:'none',drill:'none',revision:0}:t.entry
       // The visible prefix is not a roster identity. Simulate a different link with the same prefix.
       const handle=code.toLowerCase()+(testWeek&&i===2&&familyFixture.rollChanged?'-0123-4123-9123-123456789013':'-0123-4123-9123-123456789012')
+      if(t.follow&&recent&&!i){
+       const allowed=role!=='guardian'||t.allow
+       const report=allowed?(role==='athlete'?t.report:new URL(location.href).searchParams.has('drill-done')?'done':'help'):null
+       const response=allowed?(role==='guardian'?'demo':t.response):null
+       return {...mark,code,handle:schoolOffice?handle:null,hint:schoolOffice?'Al•••':null,revision:t.revision,
+        followUp:{allowed,consent:role==='guardian'?t.allow:null,report,response,
+         reportedAt:report?'2028-03-10T23:00:00Z':null,respondedAt:response?'2028-03-11T00:00:00Z':null}}
+      }
       return {...(t.marked.get(handle)??mark),code,handle:schoolOffice?handle:null,hint:schoolOffice?'Al•••':null}
      }),
     }:null

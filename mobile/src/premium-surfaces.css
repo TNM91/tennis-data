@@ -525,6 +525,28 @@ button[data-school-shortcut][hidden] { display:none }
 .school-board .school-plan-fields { display:grid; grid-template-columns:1fr 1fr; gap:12px }
 .school-board [data-quick][hidden] { display:none }
 .school-board .school-roll { scroll-margin-top:12px }
+.school-board .school-drill-card {
+ display:grid; grid-template-columns:minmax(0,1fr); gap:12px; min-width:0; padding:clamp(14px,4vw,20px);
+ border:1px solid #446798; border-radius:20px; scroll-margin-top:14px; overflow-wrap:anywhere;
+ background:radial-gradient(ellipse at 96% 0%,#16448b,transparent 64%),linear-gradient(145deg,#102d55,#091931);
+}
+.school-board .school-drill-card h3 { margin:-6px 0 0; font-size:1.2rem; line-height:1.2; letter-spacing:-.02em; color:#fff }
+.school-board .school-drill-card details { border:0; border-radius:0; background:transparent; padding:0; box-shadow:none }
+.school-board .school-drill-card details summary { display:list-item; color:#bde3ff; line-height:1.4; min-height:44px; box-sizing:border-box; padding:11px 0 }
+.school-board .school-drill-card .drill-event {
+ display:grid; gap:5px; padding:5px 0 5px 12px; border-inline-start:3px solid #bbed46; color:#fff; line-height:1.4
+}
+.school-board .school-drill-card .drill-event+.drill-event { border-color:#8dd4ff }
+.school-board .school-drill-card[data-help=true] .drill-event { border-color:#ffc672 }
+.school-board .school-drill-card .drill-event small { font-size:.76rem; letter-spacing:.035em; color:#c3d9fa }
+.school-board .school-drill-card .drill-audience { font-size:.88rem; color:#c9dff9; line-height:1.45 }
+.school-board .school-drill-card .drill-options { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,8rem),1fr)); gap:9px }
+.school-board .school-drill-card .drill-preview { color:white; font-weight:600 }
+.school-board .school-drill-card :is(button,select),.school-board .drill-queue { min-height:46px; min-width:0; max-width:100%; width:100%; box-sizing:border-box }
+.school-board .school-drill-card button { white-space:normal; line-height:1.3; padding:10px }
+.school-board .school-drill-card select { background:#091931; border:1px solid #4c6da6; border-radius:13px; color:#fff; padding:8px; text-overflow:ellipsis }
+.school-board .school-drill-card label { color:#def0ff }
+.school-board .school-roll [data-coach]:has(.school-drill-card) { display:grid; grid-template-columns:minmax(0,1fr); gap:18px }
 @media (max-width:355px) {
  .school-board .school-honor:has(h2+small) { background-position:74% center }
 }

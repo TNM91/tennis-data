@@ -2,6 +2,7 @@ import {LEVEL_UP_CARDS} from '../../lib/level-up/level-up-cards'
 import type {SchoolBoard} from '../../lib/school-dashboard'
 import {attendance,cues,drills,durations,honors,medals,themes,type PracticeAction,type Practice,type Participant,type SessionPlan} from '../../lib/school-practice'
 import {schoolRotation,schoolStations} from './school-rotation'
+import {bindDrillCheckIn,drillCheckIn,needsDemo,needsReply} from './school-drill-checkin'
 import {html} from './html'
 
 type Save=(action:PracticeAction)=>void
@@ -28,8 +29,8 @@ export function practicePermission(b:SchoolBoard){
    <button type="button" class="secondary" data-sharing>${c.consent?'Stop sharing practice records':'Allow practice records'}</button>`:''}</section>`
 }
 
-function routine(card:typeof LEVEL_UP_CARDS[number]){
- return `<details><summary>${html(card.title)}</summary><p>${html(card.tennisGoal)}</p>
+function routine(card:typeof LEVEL_UP_CARDS[number],summary=card.title){
+ return `<details><summary>${html(summary)}</summary><p>${html(card.tennisGoal)}</p>
   <ol>${card.routine.map(line=>`<li>${html(line)}</li>`).join('')}</ol>
   ${card.safetyNote?`<p>${html(card.safetyNote)}</p>`:''}</details>`
 }
@@ -42,7 +43,9 @@ function familySummary(d:Practice,b:SchoolBoard){
   <h2>${d.checkIn?'Attendance · '+attendance[m.attendance]:'Ready for practice'}</h2>
   <p>Practice code · ${m.code}</p>
   ${m.cue==='none'?'':`<small>Coach’s cue</small><p>${cues[m.cue]}</p>`}
-  ${drill?`<small>Assigned drill · ${drill.durationMinutes} min</small>${routine(drill)}`:'<p>No assigned drill yet.</p>'}</section>`
+  ${!drill?'<p>No assigned drill yet.</p>':m.followUp?
+   drillCheckIn(m,b.role,routine(drill,`Drill steps · ${drill.durationMinutes} min`)):
+   `<small>Assigned drill · ${drill.durationMinutes} min</small>${routine(drill)}`}</section>`
 }
 function planner(d:Practice,preview?:SessionPlan['focus']){
  const p=d.plan
@@ -60,8 +63,10 @@ function coachRoll(d:Practice,receipt:string){
  if(!d.checkIn)return '<section><h2>Attendance</h2><p>Check-in opens 30 minutes before practice. Refresh when you’re ready to take attendance.</p></section>'
  if(!d.members.length)return '<section><h2>No athletes on the roll yet</h2><p>Athletes appear once all their linked guardians allow practice records in Access.</p></section>'
  const total=d.members.length,here=d.members.filter(m=>m.attendance==='present').length
+ const requests=d.members.filter(needsDemo).length,waiting=d.members.filter(needsReply).length
  return `<section class="school-roll"><small>Attendance · ${here} of ${total} present</small><h2>Practice roll</h2>
   ${receipt?`<p tabindex="-1" role="status" data-roll-status class="school-confirmed">${html(receipt)}</p>`:''}
+  ${waiting?`<button class="secondary drill-queue" type="button" data-drill-queue>${requests?`Help requested · ${requests}`:`Check-ins to review · ${waiting}`}</button>`:''}
   <p>Use the code on the athlete’s practice screen. Only athletes with guardian approval appear.</p>
   <label>Find an athlete<input type="search" data-find autocomplete="off" placeholder="Practice code or account hint"></label>
   <div data-roll></div><div data-coach></div></section>`
@@ -83,7 +88,8 @@ function bindRoll(host:HTMLElement,d:Practice,save:Save,target?:string){
  const list=host.querySelector<HTMLElement>('[data-roll]')!,panel=host.querySelector<HTMLElement>('[data-coach]')!
  const ranked=d.members.slice().sort((a,b)=>Number(a.attendance!=='unmarked')-Number(b.attendance!=='unmarked'))
  function edit(m:Participant){
-  panel.innerHTML=editor(m,d.started)
+  panel.innerHTML=drillCheckIn(m,'staff')+editor(m,d.started)
+  bindDrillCheckIn(panel,m,d.post,save)
   const form=panel.querySelector('form')!
   const mark=form.querySelector<HTMLSelectElement>('[name=attendance]')!
   const earned=form.querySelector<HTMLElement>('[data-earned]')
@@ -122,6 +128,16 @@ function bindRoll(host:HTMLElement,d:Practice,save:Save,target?:string){
   edit(rows[0])
  }
  search.oninput=()=>filter()
+ const queue=host.querySelector<HTMLButtonElement>('[data-drill-queue]')
+ if(queue)queue.onclick=()=>{
+  const next=ranked.find(needsDemo)??ranked.find(needsReply)
+  if(!next)return
+  search.value=next.code
+  filter(next.handle!)
+  const title=panel.querySelector<HTMLElement>('[data-drill-card] h3')
+  title?.focus({preventScroll:true})
+  title?.closest('[data-drill-card]')?.scrollIntoView({block:'start'})
+ }
  if(target)search.value=target.slice(0,8).toUpperCase()
  filter(target)
 }
@@ -151,12 +167,15 @@ export function practiceHtml(b:SchoolBoard,receipt:string,preview?:SessionPlan['
   ${p?`<section><small>${preview?'Saved plan':'Practice plan'} · ${p.minutes} min</small><h2>${p.courts} ${p.courts===1?'court':'courts'} · ${p.minutes-15} min of reps</h2>
   <p>Warm up for 10 minutes, rotate through the stations and cool down for 5 minutes.</p>
   ${staff?roundsHtml(p,d,expected):''}
-  ${schoolStations(p.focus).map(routine).join('')}</section>`:staff?'':'<section><h2>Practice plan pending</h2><p>Check back when your coach has shared the drills.</p></section>'}`
+  ${schoolStations(p.focus).map(card=>routine(card)).join('')}</section>`:staff?'':'<section><h2>Practice plan pending</h2><p>Check back when your coach has shared the drills.</p></section>'}`
 }
 
 export function bindPractice(host:HTMLElement,d:Practice,save:Save,target?:string){
  const form=host.querySelector<HTMLFormElement>('[data-plan]')
- if(!form)return
+ if(!form){
+  if(d.members[0])bindDrillCheckIn(host,d.members[0],d.post,save)
+  return
+ }
  const fields=()=>{
   const data=new FormData(form)
   return {courts:Number(data.get('courts')),minutes:Number(data.get('minutes')),focus:data.get('focus') as SessionPlan['focus'],
@@ -170,7 +189,7 @@ export function bindPractice(host:HTMLElement,d:Practice,save:Save,target?:strin
   form.querySelector('[data-breakdown]')!.textContent=stations?timing:timing+' '+cards.map(c=>c.title).join(' · ')
   if(stations&&stations.dataset.focus!==p.focus){
    stations.dataset.focus=p.focus
-   stations.innerHTML='<small>Proposed drills</small>'+cards.map(routine).join('')
+   stations.innerHTML='<small>Proposed drills</small>'+cards.map(card=>routine(card)).join('')
   }
  }
  form.onchange=preview

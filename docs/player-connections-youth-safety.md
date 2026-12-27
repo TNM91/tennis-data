@@ -90,6 +90,16 @@ A school needs to authorize coaching separately. The dashboard shows a team plan
 - **Recent practices** shows up to 20 sessions from the past 14 days. Cancellation, suspension, loss of access and expired sessions must all reject further operations. Record updates are revision checked. Test conflicts and link changes on separate devices. A coach should refresh after a roster change.
 - Before real use, obtain school authorization, review data handling and retention with counsel, and test role separation with synthetic accounts on a staged backend. The pilot keeps coaching inside the authenticated school program.
 
+### Supervised drill check-ins · local 480 candidate
+
+Open **Schools → Schedule → Recent practices** and choose a session that has started. The school coach assigns a solo drill on the practice roll. Individual records must already be shared. Each linked guardian can allow one check-in for that particular drill. RSVP permission is separate. The athlete can still open the drill steps if check-ins are off.
+
+The athlete can choose **Completed** or **Need help** once. On the practice roll, the coach can jump to the next request for help before other check-ins. The only response to a help request is to review the drill at the next team practice. Completed drills also allow a preset repeat or recognition cue. The coach confirms the practice code before sharing. This does not schedule a session, send a notification or start a personal conversation.
+
+The athlete, linked guardians and authorized school coach see the same dated updates when all permissions are active. Turning off a drill check-in hides the exchange and stops new replies. Restoring all permissions makes it visible again. Stopping individual practice sharing also removes that guardian’s consent. Assigning a different drill clears the prior exchange and permissions for the record. Changing only attendance or awards keeps them. Previously loaded screens reflect changes on refresh.
+
+Rehearse `20261227000800_supervised_school_drills.sql` before rolling out the family API. Verify revocation across devices, conflicting edits and the existing practice flows on older apps. Use fictional accounts. The fictional team walkthrough and the authenticated Schools workspace are separate.
+
 ## School Match Day
 
 - **School controls.** The verified staff appointment needs Match Day permission. Scheduling and coaching grants alone do not grant lineup or scoring access. The server accepts structured match actions only for a team match in the selected program. No opponent names, contact details, free text or private messages are needed.
