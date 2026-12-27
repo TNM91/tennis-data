@@ -6,6 +6,7 @@ import {exhibitionHeader} from '@/lib/chat-exhibition'
 import {groupPracticeAlertsHeader} from '@/lib/group-practice-contract'
 import {seasonLineupsHeader} from '@/lib/team-season-lineups'
 import {backupAlertsHeader} from '@/lib/match-lineup-backups'
+import {boardHeader} from '@/lib/team-match-day'
 
 export const runtime = 'nodejs'
 export const maxDuration = 30
@@ -32,6 +33,7 @@ export async function GET(request: Request) {
     const groupPracticeAlerts = request.headers.get(groupPracticeAlertsHeader)==='1'
     const seasonLineups = request.headers.get(seasonLineupsHeader)==='1'
     const backupVersion = request.headers.get(backupAlertsHeader)
+    const live = request.headers.get(boardHeader)==='1'
     const backupAlerts = backupVersion==='1'||backupVersion==='2'
     if (op === 'count') {
       let query = client.from(source).select('id', { head: true, count: 'exact' })
@@ -41,6 +43,7 @@ export async function GET(request: Request) {
       if (!groupPracticeAlerts) query = query.not('href','like','/chats?room=%&practice=%')
       if (!seasonLineups) query = query.not('href','like','/team-room?%&seasonLineup=%')
       if (!backupAlerts) query = query.not('href','like','/team-room?%&backupPlan=%')
+      if (!live) query = query.not('href','like','/team-room?%&live=1')
       if (backupVersion!=='2') query = query.not('href','like','/team-room?%&captainReview=%')
       const {count, error} = await query
       if (error || typeof count !== 'number' || !Number.isSafeInteger(count) || count < 0) return denied(503)
@@ -63,6 +66,7 @@ export async function GET(request: Request) {
     if (!groupPracticeAlerts) query = query.not('href','like','/chats?room=%&practice=%')
     if (!seasonLineups) query = query.not('href','like','/team-room?%&seasonLineup=%')
     if (!backupAlerts) query = query.not('href','like','/team-room?%&backupPlan=%')
+    if (!live) query = query.not('href','like','/team-room?%&live=1')
     if (backupVersion!=='2') query = query.not('href','like','/team-room?%&captainReview=%')
     if (unread === '1') query = query.is('read_at', null)
     if (category === 'other') query = query.in('notification_type', ['support', 'system'])

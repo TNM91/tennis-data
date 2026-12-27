@@ -823,6 +823,7 @@ it('runs private substitution, protects court revisions and posts only reviewed 
   await db.exec(readFileSync('supabase/migrations/20261110001000_native_team_result_players.sql','utf8').split('do $catalog$')[0]+'commit;')
   await db.exec(readFileSync('supabase/migrations/20261217000100_team_match_day.sql','utf8'))
   await db.exec(readFileSync('supabase/migrations/20261218000300_private_sub_invites.sql','utf8'))
+  await db.exec(readFileSync('supabase/migrations/20261227000100_team_match_center.sql','utf8'))
   const plan={version:lineupVersion,courts:[{format:'singles',players:[captain]},{format:'doubles',players:[awaiting,replied]}],
     names:{[captain]:'Captain',[awaiting]:'Alex',[replied]:'Casey'}}
   await db.query("update native_team_next_fixtures set lineup=$1,published_lineup=$1,revision=$2,fixture=jsonb_build_object('date',((now() at time zone 'Etc/UTC')::date)::text,'time','00:00','timeZone','Etc/UTC','opponent','Topspin Club')",[JSON.stringify(plan),revision])
@@ -836,6 +837,66 @@ it('runs private substitution, protects court revisions and posts only reviewed 
     "select native_team_match_day_v2($1,$2,'Aces','City','4.0',true,$3,$4,$5,'/team-room?test') v",[actor,room,revision,lineupVersion,JSON.stringify(change)])).rows[0].v
   await db.exec('set role service_role')
   const invite={...drop,kind:'invite',reserve:lateReply,expected:null}
+  await db.exec('begin')
+  const center=async(actor:string,change:object={kind:'read'},version=lineupVersion)=>(await db.query<{v:{status:number;day:import('../team-match-day').MatchDay}}>(
+    "select native_team_match_day_v3($1,$2,'Aces','City','4.0',true,$3,$4,$5,$6) v",[actor,room,revision,version,JSON.stringify(change),'/team-room?team=Aces&player='+actor+'&live=1'])).rows[0].v
+  const alerts=async(actor:string,title:string)=>{
+    await db.exec('set role authenticated')
+    await db.query("select set_config('request.jwt.claim.sub',$1,false)",[actor])
+    const rows=(await db.query("select href from native_first_party_updates where title=$1",[title])).rows
+    await db.exec('set role service_role')
+    return rows
+  }
+  const set={kind:'assign',court:2,number:7,expected:null}
+  expect((await center(replied,set)).status).toBe(403)
+  expect((await center(captain,set)).day.board?.locations[0].number).toBe(7)
+  expect((await center(captain,{...set,court:1})).status).toBe(409)
+  expect((await center(captain,set)).status).toBe(409)
+  expect(await alerts(replied,'Court assignment updated')).toEqual([{href:'/team-room?team=Aces&player='+replied+'&live=1'}])
+  const delay={kind:'announce',court:0,update:{reason:'weather'},expected:null}
+  expect((await center(replied,delay)).status).toBe(403)
+  const weather=(await center(captain,delay)).day.board!.notice!
+  expect(await alerts(replied,'Match Day update')).toHaveLength(1)
+  const ack={kind:'ack',court:0,expected:weather.stamp}
+  expect((await center(lateReply,ack)).status).toBe(403)
+  expect((await center(replied,ack)).day.board?.notice).toMatchObject({mine:true,seen:null})
+  expect(await alerts(replied,'Match Day update')).toHaveLength(0)
+  expect((await center(captain)).day.board?.notice?.seen).toContain(replied)
+  const move=(await center(captain,{...delay,expected:weather.stamp,update:{reason:'venue',venue:'Indoor Club'}})).day.board!.notice!
+  expect(move).toMatchObject({paused:'weather',venue:'Indoor Club'})
+  expect((await center(replied)).day.board?.locations[0].number).toBeNull()
+  expect(await alerts(replied,'Court assignment updated')).toHaveLength(0)
+  expect((await center(replied,ack)).status).toBe(409)
+  expect((await center(captain,{...delay,expected:move.stamp,update:{reason:'resume'}})).day.board?.notice).toMatchObject({reason:'resume',venue:'Indoor Club'})
+  const playing=(await center(captain,{kind:'stage',phase:'playing',court:2,expected:null})).day.progress[0]
+  const games={kind:'games',court:2,expected:null,prior:playing.stamp,score:'3-2'}
+  expect((await center(captain,games)).day.board?.games[0].score).toBe('3-2')
+  const report={...games,kind:'report',score:'6-1, 6-4',won:true}
+  expect((await center(replied,{...report,court:1})).status).toBe(403)
+  expect((await center(replied,report,id(234))).status).toBe(409)
+  const pending=(await center(replied,report)).day.board!.reports[0]
+  expect((await center(captain,{...stage,court:2,expected:playing.stamp})).status).toBe(409)
+  expect((await center(awaiting,report)).status).toBe(409)
+  expect((await center(awaiting)).day.board?.reports).toEqual([])
+  expect(await alerts(captain,'Court score to review')).toHaveLength(1)
+  const approve={kind:'approve',court:2,expected:pending.stamp}
+  expect((await center(replied,approve)).status).toBe(403)
+  expect((await center(captain,{...approve,kind:'returnScore'})).day.board?.reports[0].returned).toBe(true)
+  expect(await alerts(replied,'Check your court score')).toHaveLength(1)
+  const fix=(await center(replied)).day.board!.reports[0]
+  const corrected=(await center(replied,{...report,expected:fix.stamp,score:'1-6, 4-6',won:false})).day.board!.reports[0]
+  expect((await center(captain,approve)).status).toBe(409)
+  const final=(await center(captain,{...approve,expected:corrected.stamp})).day
+  expect(final.progress[0]).toMatchObject({court:2,score:'1-6, 4-6',won:false,phase:'finished'})
+  expect(final.board).toMatchObject({games:[],reports:[],decisions:[2]})
+  expect(await alerts(captain,'Court score to review')).toHaveLength(0)
+  expect((await center(replied,report)).status).toBe(409)
+  await db.exec('reset role')
+  await db.query('update native_team_next_fixtures set revision=$1 where room_id=$2',[id(235),room])
+  expect((await db.query('select * from private.team_day_items')).rows).toEqual([])
+  expect((await db.query('select * from private.team_day_seen')).rows).toEqual([])
+  expect((await db.query("select has_function_privilege('authenticated','native_team_match_day_v3(uuid,uuid,text,text,text,boolean,uuid,uuid,jsonb,text)','execute') ok")).rows).toEqual([{ok:false}])
+  await db.exec('rollback')
   expect((await check(replied,invite)).status).toBe(403)
   expect((await check(captain,{...invite,reserve:blocked})).status).toBe(409)
   const sent=await check(captain,invite)

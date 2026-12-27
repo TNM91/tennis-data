@@ -28,7 +28,7 @@ import { checkTeamChatAccess } from '@/lib/team-chat-updates'
 import { loadTeamLogoUrls } from '@/lib/team-branding-storage'
 import { chatIconModeHeader, chatIconModePresets } from '@/lib/chat-icon-presets'
 import { namedChatRoomId, namedTeamChatRooms, type NamedChatRoom } from '@/lib/named-team-chat-rooms'
-import { dayAction } from '@/lib/team-match-day'
+import { boardHeader, dayAction } from '@/lib/team-match-day'
 import { courtCheckInHref, readCourtCheckInChange } from '@/lib/native-team-court-check-in'
 import { teamCourtCheckIn } from '@/lib/first-party-team-court-check-in'
 
@@ -416,8 +416,11 @@ export async function POST(request: Request) {
       const access = await checkTeamChatAccess(service, owner, selected.roomId, false)
       if (!access.ok) return denied(access.status)
       const captain = selected.isCaptain && (await loadPlayerAccess(accountClient(supabaseKey, account.token), owner)).canUseCaptainWorkflow
-      const href = courtCheckInHref(selected, selected.roomId, { revision, lineupVersion, player: 'player' in change ? change.player : owner }) + '&cover=1'
-      const { data, error } = await service.rpc('native_team_match_day_v2', {
+      const board = request.headers.get(boardHeader)==='1'
+      const liveAction = ['report','approve','returnScore','assign','games','announce','ack'].includes(change.kind)
+      if(liveAction&&!board)return denied(400)
+      const href = courtCheckInHref(selected, selected.roomId, { revision, lineupVersion, player: 'player' in change ? change.player : owner }) + (liveAction?'&live=1':'&cover=1')
+      const { data, error } = await service.rpc(board?'native_team_match_day_v3':'native_team_match_day_v2', {
         p_owner: owner, p_room: selected.roomId, p_team: selected.teamName, p_league: selected.leagueName, p_flight: selected.flight,
         p_captain: captain, p_revision: revision, p_version: lineupVersion, p_change: change, p_href: href,
       }).retry(false)
