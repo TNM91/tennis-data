@@ -7,6 +7,8 @@ import {html} from './html'
 import {readMatchFocus} from './tiq-match-focus'
 import {reviewKey as key} from './tiq-progress-keys'
 import type {PracticeFollowUp} from './tiq-practice-progress'
+import type {ScorecardPracticeCheck} from './tiq-practice-impact'
+import {mountPracticeCheck} from './scorecard-practice-check'
 
 export type ReviewCard=Pick<PersonalMatch,'id'|'match_date'|'score'|'format'|'outcome'> & {calendar_match_id?:string|null}
 const pressure=['Composed','Mixed','Rushed']
@@ -133,7 +135,7 @@ const shortDate=(date:string)=>new Date(date+'T12:00:00').toLocaleDateString('en
 
 export function bindReview(host:HTMLElement,owner:string,match:ReviewCard,active:()=>boolean,
  options:{practice?:ReviewDrill;goal?:DrillLookup;schedule?:ReviewSchedule;history:()=>ReviewCard[];changed:()=>void
-  followUp:()=>PracticeFollowUp;review:(card:ReviewCard,trigger:HTMLButtonElement)=>boolean}){
+  followUp:()=>PracticeFollowUp;recap:()=>ScorecardPracticeCheck[];review:(card:ReviewCard,trigger:HTMLButtonElement)=>boolean}){
  const saved=readReview(owner,match)
  const gameFocus=()=>readMatchFocus(owner,match.match_date,match.format)
  const skillOptions='<option value="">Skip</option>'+tiqSkills.map(s=>`<option value="${s.id}">${s.skill}</option>`).join('')
@@ -158,17 +160,26 @@ export function bindReview(host:HTMLElement,owner:string,match:ReviewCard,active
  const practice=options.practice
  const goal=()=>tip.dataset.drill?options.goal?.(tip.dataset.drill,match.format):undefined
  let prompt:Skill|undefined
+ const check=mountPracticeCheck(root,match.format,refresh,(item,field)=>{
+  if(!active()||!root.isConnected||best.value||work.value)return
+  const latest=options.recap().find(c=>c.practice.skill===item.practice.skill)
+  if(!latest||latest.practice.time!==item.practice.time){refresh();return}
+  reflect(item.practice.skill,field)
+ })
  function refresh(){
   if(!active()||!root.isConnected)return
   const milestone=tip.querySelector<HTMLElement>('[data-drill-goal]')
   if(milestone)milestone.innerHTML=drillGoalHtml(goal())
   const {previous,next}=options.followUp()
-  prompt=gameFocus()??previous?.focus
-  const prior=previous?.focus===prompt?previous:undefined
   const rated=!!(best.value||work.value)
+  const plan=gameFocus()
+  const practiced=check(options.recap(),plan??previous?.focus,rated)
+  prompt=plan??practiced??previous?.focus
+  root.toggleAttribute('data-reviewing-drill',!!practiced&&practiced===prompt&&!rated)
+  const prior=previous?.focus===prompt?previous:undefined
   reflection.hidden=!prompt||rated&&!prior
   if(prompt&&!reflection.hidden){
-   reflection.querySelector('small')!.textContent=match.format+(prior?' · After practice':' · Match Day')
+   reflection.querySelector('small')!.textContent=match.format+(prior||practiced===prompt?' · After practice':' · Match Day')
    reflection.querySelector('strong')!.textContent=rated?prompt.skill+' · '+(prior?.answer??'Not rated'):
     'How did your '+prompt.skill.toLowerCase()+' hold up?'
    reflection.querySelector('[data-after-practice]')!.textContent=prior?
@@ -235,6 +246,7 @@ export function bindReview(host:HTMLElement,owner:string,match:ReviewCard,active
    const last=readReview(owner,match)
    best.value=last?.best?.id??'';work.value=last?.work?.id??'';mood=last?.pressure??''
    render()
+   root.open=true
    status.textContent='Couldn’t save on this device.'
    return
   }
@@ -242,18 +254,27 @@ export function bindReview(host:HTMLElement,owner:string,match:ReviewCard,active
   options.changed()
  }
  root.onchange=save
- for(const b of root.querySelectorAll<HTMLButtonElement>('[data-reflect]'))b.onclick=()=>{
-  if(!active()||!root.isConnected||!prompt||best.value||work.value)return
-  const latest=gameFocus()??options.followUp().previous?.focus
+ function reflect(skill:Skill,answer:'best'|'work'){
   const existing=readReview(owner,match)
-  if(latest!==prompt||existing?.best||existing?.work){
+  if(existing?.best||existing?.work||(existing?.pressure??'')!==mood){
+   root.open=true
    reflection.hidden=true
    status.textContent='Your focus changed. Reopen this scorecard to refresh.'
    return
   }
-  const field=b.dataset.reflect==='best'?best:work
-  field.value=prompt.id;save()
-  if(field.value)field.focus({preventScroll:true})
+  const field=answer==='best'?best:work
+  field.value=skill.id;save()
+  if(root.open&&field.value)field.focus({preventScroll:true})
+ }
+ for(const b of root.querySelectorAll<HTMLButtonElement>('[data-reflect]'))b.onclick=()=>{
+  if(!active()||!root.isConnected||!prompt||best.value||work.value)return
+  const expected=prompt
+  refresh()
+  if(expected!==prompt){
+   status.textContent='Your focus changed. Review the updated question.'
+   return
+  }
+  reflect(expected,b.dataset.reflect==='best'?'best':'work')
  }
  for(const b of choices)b.onclick=()=>{mood=mood===b.dataset.feeling?'':b.dataset.feeling!;save()}
  render()

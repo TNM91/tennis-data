@@ -12,7 +12,7 @@ import {tennisDna,dnaDrill} from '../../mobile/src/tiq-dna'
 import {evolution} from '../../mobile/src/tiq-evolution'
 import {coachDraft,coachHighlights,weekActivity,weekReport,weekPractice} from '../../mobile/src/tiq-week-report'
 import {milestones} from '../../mobile/src/tiq-milestones'
-import {practiceOutings,practiceImpact,weekOuting} from '../../mobile/src/tiq-practice-impact'
+import {practiceOutings,practiceImpact,scorecardPractices,weekOuting} from '../../mobile/src/tiq-practice-impact'
 import {clearPracticeAwards} from '../../mobile/src/practice-awards'
 
 const member='member'
@@ -250,6 +250,46 @@ describe('Practice progress',()=>{
   cards.push(card(6,{id:'two'}))
   expect(check()).toMatchObject({state:'Same day',match:undefined})
   expect(practiceOutings(member,cards,[p],date,'doubles')[0].match).toBe(other)
+ })
+ it('links completed drills without a prior review and keeps first-set scores on the player side',()=>{
+  const before=card(10,{score:'6-2 7-5',outcome:'Lost'}),after=card(2,{score:'6-7 6-3 10-8'}),cards=[after,before]
+  const check=()=>scorecardPractices(member,cards,[practice()],after,date)
+  expect(check()).toMatchObject([{before:{opener:'2–6',outcome:'Lost',state:'To review'},after:{opener:'6–7',outcome:'Won',state:'To review'}}])
+  answer(before,{work:'serve'});answer(after,{best:'serve'})
+  expect(check()[0]).toMatchObject({before:{state:'Needs work'},after:{state:'Held up'}})
+  expect(scorecardPractices('elsewhere',cards,[practice()],after,date)[0].after.state).toBe('To review')
+  answer(after,{work:'serve',best:'serve'})
+  expect(check()[0].after.state).toBe('Mixed')
+  answer(after,{work:'return',best:'net'})
+  expect(check()[0].after.state).toBe('Other skills')
+  expect(scorecardPractices(member,cards,[practice()],{...after,score:'6-4 6-3'},date)).toEqual([])
+ })
+ it('uses only the first unambiguous result per format and refuses stale personal copies',()=>{
+  const first=card(6,{outcome:'Lost',score:'3-6 4-6',calendar_match_id:'captain'}),later=card(0)
+  const copy=card(7,{calendar_match_id:'captain'}),other=card(7,{id:'other',format:'doubles'})
+  const rows=[first,copy,other,later]
+  const check=(current:ReviewCard,items=rows)=>scorecardPractices(member,items,[practice()],current,date)
+  expect(check(first)).toHaveLength(1)
+  expect(check(other)).toHaveLength(1)
+  expect(check(copy)).toEqual([])
+  expect(check(later)).toEqual([])
+  expect(check(first,[...rows,{...first,id:'duplicate',calendar_match_id:null}])).toEqual([])
+  expect(check(copy,[{...first,score:'RET'},copy])).toEqual([])
+  expect(check({...first,match_date:'invalid'})).toEqual([])
+  expect(check(first,[card(9),card(9,{id:'tied'}),first])[0].before).toBeUndefined()
+  expect(check(first,[card(8),first])[0].before).toBeUndefined()
+ })
+ it('keeps the newest full attempt in each practiced skill and caps the recap at four weeks',()=>{
+  const p=practice(),first=card(0)
+  const recent={...p,day:'2026-12-17',time:p.time+86400000}
+  const sessions=[p,{...p,skill:tiqSkills[1]},recent,{...p,context:'doubles' as const,skill:tiqSkills[2]}]
+  const list=scorecardPractices(member,[first],sessions,first,date)
+  expect(list.map(row=>row.practice.skill.id)).toEqual(['serve','return'])
+  expect(list[0].practice).toBe(recent)
+  for(const day of ['2026-11-25','2026-12-24','2026-12-25']){
+   expect(scorecardPractices(member,[first],[{...p,day}],first,date)).toEqual([])
+  }
+  expect(scorecardPractices(member,[first],[{...p,day:'2026-11-26'}],first,date)).toHaveLength(1)
  })
  it('keeps a single follow-up per skill and match across repeated sessions without combining formats',()=>{
   const p=practice(),earlier={...p,day:'2026-12-15',time:p.time-86400000},later={...p,day:'2026-12-20',time:p.time+4*86400000}

@@ -125,6 +125,12 @@ if(new URL(location.href).searchParams.has('drill-recommendation')){
    'level-up-11111111-1111-4111-8111-00000000000'+index,new Date(Date.now()-index*86_400_000).toISOString(),identitySlug)
   sessions.push({...saved,playerUserId:navigationOwner,sessionJson:{cardId:card.id}})
  }
+ if(new URL(location.href).searchParams.has('return-check')){
+  const returns=LEVEL_UP_CARDS.find(item=>item.id==='return-depth-lane')!
+  const saved=freezeTrainingSave(returns,4,'Build control · Deep returns: R1 8/10; R2 7/10; R3 8/10. Total 23/30.\n\nPrivate return note','partner','ready',600,
+   'level-up-'+crypto.randomUUID(),new Date(Date.now()-26*3600000).toISOString(),identitySlug)
+  sessions.push({...saved,playerUserId:navigationOwner,sessionJson:{cardId:returns.id}})
+ }
  if(new URL(location.href).searchParams.has('practice-trophy')){
   const saved=freezeTrainingSave(card,4,'Build control · Serves on target: R1 8/10; R2 8/10; R3 6/10. Total 22/30.','alone','ready',600,
    'level-up-11111111-1111-4111-8111-000000000002',new Date(Date.now()-2*86_400_000).toISOString(),identitySlug)

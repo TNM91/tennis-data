@@ -9303,6 +9303,53 @@ body .match-takeaway [data-practice-check] strong{grid-column:3;grid-row:1;line-
 body .match-takeaway [data-tip] [data-practice-check] small{margin:0;letter-spacing:.05em;text-transform:uppercase;font-size:.76rem;color:var(--premium-lime)}
 body .match-takeaway [data-tip] [data-practice-check] button{font-size:.93rem;padding:10px}
 body .match-takeaway{grid-template-columns:minmax(0,1fr)}
+.match-takeaway .drill-check:not([hidden]){
+ display:grid;grid-template-columns:minmax(0,1fr);gap:11px;container-type:inline-size;
+ min-width:0;padding:14px;border-radius:17px;border:1px solid #4874a4;color:#e8f3ff;
+ background:radial-gradient(ellipse at top right,#2253ab63,transparent 68%),linear-gradient(135deg,#102e54,#07192e);
+ box-shadow:inset 0 1px #9accff20;font-size:.9rem;line-height:1.4;overflow-wrap:anywhere;font-variant-numeric:tabular-nums
+}
+body .drill-check-heading small{font-size:.73rem;letter-spacing:.06em;color:#a6dcff;font-weight:800;text-transform:uppercase}
+.drill-check-heading{display:flex;justify-content:space-between;align-items:center;gap:8px}
+body .drill-check-heading strong{font-size:1.32rem;line-height:1.08;letter-spacing:-.025em;white-space:nowrap;color:#c1f563}
+.drill-check-title{position:relative;font-size:1.04rem;letter-spacing:-.02em;color:#fff}
+/* The visible title can wrap at large text sizes. The full hit area still
+   uses the system picker, including its keyboard and VoiceOver controls. */
+.drill-check-title:has(select:not([hidden])){
+ display:grid;grid-template-columns:minmax(0,1fr) 10px;align-items:center;gap:8px;
+ min-height:44px;padding:8px 13px 8px 10px;background:#081c35;border:1px solid #5279a5;border-radius:12px
+}
+.drill-check-title:has(select:not([hidden]))::after{
+ content:"";border:solid #b6ddff;border-width:0 2px 2px 0;width:8px;height:8px;transform:translateY(-2px) rotate(45deg)
+}
+.drill-check-title:focus-within{outline:3px solid #aaddff;outline-offset:2px}
+body .match-takeaway .drill-check select{
+ position:absolute;inset:0;opacity:0;width:100%;height:100%;min-width:0;max-width:100%;margin:0;cursor:pointer;
+ appearance:none;-webkit-appearance:none;box-sizing:border-box;padding:0;border:0;font-size:16px
+}
+.drill-check [data-comparison] span:not(.drill-context){display:block;font-size:.84rem;line-height:1.5;color:#c1dbf9;text-wrap:pretty}
+.drill-context::before{content:' · '}
+.drill-check-results{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;border-block:1px solid #85b8ee52;margin-top:11px;padding-block:10px}
+.drill-check-results div+div{border-left:1px solid #85b8ee52;padding-left:10px}
+.drill-check-results time{white-space:nowrap}
+.drill-check-results b{display:block;font-weight:750;color:white;font-size:1.04rem}
+.drill-check [data-verdict]{font-weight:650;color:#edf6ff}
+.drill-check [data-verdict][data-state="Held up"]{color:#c1f563}
+.drill-check-actions:not([hidden]){display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,6.8rem),1fr));gap:8px}
+body .match-takeaway .drill-check-actions button.secondary{
+ margin:0;width:100%;min-height:44px;padding:8px 6px;font-size:.87rem;white-space:normal;border-radius:13px;
+ border:1px solid #5884b5;background:#112e53;color:#edf6ff
+}
+body .match-takeaway .drill-check-actions button:first-child{color:#c5f765;background:#123147;border-color:#91b94b}
+.drill-check:has(+ .tiq-check[open][data-reviewing-drill]) :is([data-verdict],.drill-check-actions){display:none}
+@container(max-width:15rem){
+ .drill-context{display:block}
+ .drill-context::before{content:none}
+ .drill-check-results{grid-template-columns:minmax(0,1fr)}
+ .drill-check-results>div{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:baseline;gap:2px 6px}
+ .drill-check-results>div+div{border:0;border-top:1px solid #85b8ee52;padding:8px 0 0}
+ .drill-check-results span:first-child{grid-column:1/-1}
+}
 body .match-takeaway .tiq-check{margin:0}
 body .match-takeaway>label{display:grid;grid-template-columns:minmax(0,1fr);position:relative;margin:4px 0 0}
 body .match-takeaway>label select{max-width:100%;min-width:0;appearance:none;background-color:#081a33;padding-right:28px}

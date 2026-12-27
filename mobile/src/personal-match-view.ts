@@ -2,6 +2,7 @@ import {bindReview,type ReviewCard,type ReviewDrill,type ReviewSchedule} from '.
 import type {DrillLookup} from './scorecard-drills'
 import {courtRecapHtml,runThrough} from './court-recap'
 import {practiceFollowUp,type CountedPractice} from './tiq-practice-progress'
+import {scorecardPractices} from './tiq-practice-impact'
 import {bindTakeaway,forgetTakeaway,resultInsight} from './daily-focus'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { Clipboard } from '@capacitor/clipboard'
@@ -442,6 +443,7 @@ export function mountPersonalMatchLog(host: HTMLElement, client: SupabaseClient,
     const changed=()=>{const cards=loadedScorecards();onFocusScores?.(cards);onRecentScorecards?.(cards)}
     refreshPractice=bindReview(box,owner,match,active,{
       practice:openReviewDrill,goal:drillGoal,schedule:scheduleReviewDrill,history:loadedScorecards,changed,review,
+      recap:()=>scorecardPractices(owner,loadedScorecards(),practices?.()??[],match,localCalendarDate()),
       followUp:()=>practiceFollowUp(owner,loadedScorecards(),practices?.()??[],match,localCalendarDate())
     })
     if(!('scoreOrder' in match))bindTakeaway(box,owner,match,active,changed)
