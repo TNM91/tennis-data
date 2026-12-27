@@ -1,4 +1,5 @@
-import {bindReview,type ReviewCard,type ReviewSchedule} from './tiq-match-review'
+import {bindReview,type ReviewCard,type ReviewDrill,type ReviewSchedule} from './tiq-match-review'
+import type {DrillLookup} from './scorecard-drills'
 import {courtRecapHtml,runThrough} from './court-recap'
 import {practiceFollowUp,type CountedPractice} from './tiq-practice-progress'
 import {bindTakeaway,forgetTakeaway,resultInsight} from './daily-focus'
@@ -137,7 +138,8 @@ type PersonalMatchLogOptions = {
   scoreReviewShortcut?: HTMLElement
   onFocusScores?: (cards:LogScorecard[])=>void
   onRecentScorecards?: (scorecards: readonly ReviewCard[]) => void
-  openReviewDrill?: (id:string)=>void
+  openReviewDrill?: ReviewDrill
+  drillGoal?: DrillLookup
   scheduleReviewDrill?: ReviewSchedule
   practices?: ()=>readonly CountedPractice[]
   openPractice: (match: PersonalMatch, current: () => boolean, results: Pick<PersonalMatch,'match_date'|'outcome'>[]) => void
@@ -145,7 +147,7 @@ type PersonalMatchLogOptions = {
 }
 
 export function mountPersonalMatchLog(host: HTMLElement, client: SupabaseClient, owner: string, current: () => boolean,
-  formSession: PersonalMatchFormSession, {seed, backToTeamResults, requestNavigation, scoreReviewShortcut, onRecentScorecards, onFocusScores, openPractice, openReviewDrill, scheduleReviewDrill, practices, openRematchInvite}: PersonalMatchLogOptions) {
+  formSession: PersonalMatchFormSession, {seed, backToTeamResults, requestNavigation, scoreReviewShortcut, onRecentScorecards, onFocusScores, openPractice, openReviewDrill, drillGoal, scheduleReviewDrill, practices, openRematchInvite}: PersonalMatchLogOptions) {
   if (scoreReviewShortcut) {
     scoreReviewShortcut.innerHTML = `<button type="button" class="secondary app-tool" aria-controls="lab-team-scorecards">
       <span class="app-tool-icon" aria-hidden="true">${websiteUi.icons.tournaments}</span>
@@ -439,7 +441,7 @@ export function mountPersonalMatchLog(host: HTMLElement, client: SupabaseClient,
     }
     const changed=()=>{const cards=loadedScorecards();onFocusScores?.(cards);onRecentScorecards?.(cards)}
     refreshPractice=bindReview(box,owner,match,active,{
-      practice:openReviewDrill,schedule:scheduleReviewDrill,history:loadedScorecards,changed,review,
+      practice:openReviewDrill,goal:drillGoal,schedule:scheduleReviewDrill,history:loadedScorecards,changed,review,
       followUp:()=>practiceFollowUp(owner,loadedScorecards(),practices?.()??[],match,localCalendarDate())
     })
     if(!('scoreOrder' in match))bindTakeaway(box,owner,match,active,changed)

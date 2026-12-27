@@ -192,9 +192,8 @@ function recentForm(current:TrainingSession,history:TrainingSession[],card:Level
 }
 
 const qualifyingRounds=(score:DrillCounts)=>score.counts.filter(n=>n!==null&&n>=7).length
-export function drillStep(card:LevelUpCard,latest:DrillCounts,current:TrainingSession,history:TrainingSession[]){
- const cues=targets.get(card.id)
- if(!cues||latest.attempts!==10*latest.recorded)return null
+export function drillDifficulty(card:LevelUpCard,latest:DrillCounts,current:TrainingSession,history:TrainingSession[]){
+ if(latest.attempts!==10*latest.recorded)return null
  const met=qualifyingRounds(latest)
  const form=recentForm(current,history,card,latest)
  const advance=met>=2&&latest.version==='control'&&(!form||form.passes>=2)
@@ -206,12 +205,21 @@ export function drillStep(card:LevelUpCard,latest:DrillCounts,current:TrainingSe
  const earlyReset=!!prior&&prior.percent<50
  const reset=latest.version==='pressure'&&(form?.passes===0||earlyReset)
  const pressure=advance||(latest.version==='pressure'&&!reset)
+ return {met,advance,form,reset,pressure,earlyReset}
+}
+
+export function drillStep(card:LevelUpCard,latest:DrillCounts,current:TrainingSession,history:TrainingSession[]){
+ const cues=targets.get(card.id)
+ if(!cues)return null
+ const difficulty=drillDifficulty(card,latest,current,history)
+ if(!difficulty)return null
+ const {met,advance,form,reset}=difficulty
  const focus=form&&form.weak>=0?'Aim for 7/10 in round '+(form.weak+1)+'. ':''
  const direction=advance?cues[1]:
   reset?'Return to control for one session. '+focus+cues[0]:
   met>=2&&latest.version==='control'?'Hit 7/10 in two rounds again before adding pressure. '+cues[0]:
   met>=2?'Repeat at the same pace and aim to match or beat this total.':focus+cues[0]
- return {met,advance,direction,form,reset,pressure,earlyReset}
+ return {...difficulty,direction}
 }
 
 export function savedDrillChallenge(rows:TrainingSession[],card:LevelUpCard,goal?:GoalChoice){

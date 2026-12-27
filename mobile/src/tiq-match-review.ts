@@ -2,6 +2,7 @@ import {tiqSkills} from '../../lib/tiq-assessment-skills'
 import type {PersonalMatch} from './personal-match-data'
 import {matchPatterns} from './player-performance'
 import {courtStory} from './court-recap'
+import {drillGoalHtml,type DrillLookup,type ScorecardDrill} from './scorecard-drills'
 import {html} from './html'
 import {readMatchFocus} from './tiq-match-focus'
 import {reviewKey as key} from './tiq-progress-keys'
@@ -98,11 +99,12 @@ export function signalsHtml(data:ReturnType<typeof summarize>){
   (mood?signal('Big points',mood.value,mood.count,mood.total):'')
 }
 
-export type ReviewSchedule=(panel:HTMLElement,skill:Skill)=>void
+export type ReviewSchedule=(panel:HTMLElement,skill:Skill,pressure:()=>boolean)=>void
+export type ReviewDrill=(id:string,goal:ScorecardDrill|undefined,trigger:HTMLButtonElement)=>void
 const shortDate=(date:string)=>new Date(date+'T12:00:00').toLocaleDateString('en-US',{month:'short',day:'numeric'})
 
 export function bindReview(host:HTMLElement,owner:string,match:ReviewCard,active:()=>boolean,
- options:{practice?:(id:string)=>void;schedule?:ReviewSchedule;history:()=>ReviewCard[];changed:()=>void
+ options:{practice?:ReviewDrill;goal?:DrillLookup;schedule?:ReviewSchedule;history:()=>ReviewCard[];changed:()=>void
   followUp:()=>PracticeFollowUp;review:(card:ReviewCard,trigger:HTMLButtonElement)=>boolean}){
  const saved=readReview(owner,match)
  const gameFocus=()=>readMatchFocus(owner,match.match_date,match.format)
@@ -126,9 +128,12 @@ export function bindReview(host:HTMLElement,owner:string,match:ReviewCard,active
  const status=root.querySelector<HTMLElement>('[role=status]')!,tip=host.querySelector<HTMLElement>('[data-tip]')!
  const reflection=root.querySelector<HTMLElement>('.tiq-game-reflect')!
  const practice=options.practice
+ const goal=()=>tip.dataset.drill?options.goal?.(tip.dataset.drill,match.format):undefined
  let prompt:Skill|undefined
  function refresh(){
   if(!active()||!root.isConnected)return
+  const milestone=tip.querySelector<HTMLElement>('[data-drill-goal]')
+  if(milestone)milestone.innerHTML=drillGoalHtml(goal())
   const {previous,next}=options.followUp()
   prompt=gameFocus()??previous?.focus
   const prior=previous?.focus===prompt?previous:undefined
@@ -170,10 +175,14 @@ export function bindReview(host:HTMLElement,owner:string,match:ReviewCard,active
   const previous=options.history().filter(c=>c.match_date<=match.match_date)
   const sample=reviewWindow([match,...previous],match.format)
   const others=reviewsOf(owner,sample.slice(1))
+  // Another match on this date might have been played later. Only let
+  // earlier, valid reviews fill in a missing answer on this scorecard.
+  const earlier=sample.slice(1).filter(c=>c.match_date<match.match_date&&courtStory(c.score,c.outcome))
+  const recurring=story&&summarize(reviewsOf(owner,earlier)).repeated
   const pattern=matchPatterns(sample).suggestion
   const fallback=story?
    tiqSkills.find(s=>s.drill.id===pattern?.id)??skill(story.tight||story.sets.length===3?'points':'rally'):undefined
-  const next=focus??(mood==='Rushed'?skill('points'):strength)??fallback
+  const next=focus??(mood==='Rushed'?skill('points'):strength)??recurring?.skill??fallback
   const repeated=(key:'best'|'work',s:Skill)=>1+others.filter(note=>note[key]===s).length
   const context=(key:'best'|'work',s:Skill)=>{
    const n=repeated(key,s)
@@ -181,7 +190,7 @@ export function bindReview(host:HTMLElement,owner:string,match:ReviewCard,active
   }
   const held=strength?`<p><b>Held up</b> · ${strength.skill}${context('best',strength)}</p>`:''
   const reason=focus?'Work on '+focus.skill.toLowerCase()+context('work',focus):
-   mood==='Rushed'?'Slow down on big points':strength?'Keep it sharp':pattern?.reason??
+   mood==='Rushed'?'Slow down on big points':strength?'Keep it sharp':recurring?.title??pattern?.reason??
     (story?.sets.length===3?'Practice closing out a deciding set.':story?.tight?'Rehearse the close games from this match.':'Rally warm-up · Change focus in Quick match review.')
   // Preserve the calendar receipt when another answer changes but the drill stays the same.
   if(!next){
@@ -192,6 +201,7 @@ export function bindReview(host:HTMLElement,owner:string,match:ReviewCard,active
     tip.dataset.drill=next.drill.id
     tip.innerHTML=`<div data-drill-reason></div>
      <strong>${next.drill.title}</strong><p>${html(next.target)}</p>
+     <div data-drill-goal></div>
      <div data-practice-check hidden></div>
      <div data-review-actions>
       ${options.schedule?'<button type="button" class="primary" data-recap-book aria-haspopup="dialog">Schedule practice</button>':''}
@@ -199,8 +209,8 @@ export function bindReview(host:HTMLElement,owner:string,match:ReviewCard,active
      </div>
      <span data-week-receipt></span>`
     const button=tip.querySelector<HTMLButtonElement>('[data-open-drill]')
-    if(button)button.onclick=()=>{if(active()&&button.isConnected)practice?.(next.drill.id)}
-    options.schedule?.(tip,next)
+    if(button)button.onclick=()=>{if(active()&&button.isConnected)practice?.(next.drill.id,goal(),button)}
+    options.schedule?.(tip,next,()=>!!goal()?.pressure)
    }
    tip.querySelector('[data-drill-reason]')!.innerHTML=held+'<small>'+html(reason)+'</small>'
   }

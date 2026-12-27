@@ -9242,6 +9242,26 @@ body .match-takeaway [data-tip]:has([data-review-actions]){
 }
 body .match-takeaway [data-tip]>strong{display:block;font-size:1.12rem;letter-spacing:-.015em;margin-bottom:5px;color:#fff}
 body .match-takeaway [data-tip]>p{color:#d4e4f7;line-height:1.44}
+body .match-takeaway [data-drill-goal]:empty{display:none}
+body .match-takeaway [data-drill-goal]:not(:empty){
+ display:grid;grid-template-columns:minmax(0,1fr);gap:12px;min-inline-size:0;
+ padding:12px 0 2px;margin:12px 0 14px;border-top:1px solid #7ca8de66;
+ color:#c4ddfa;font-size:.9rem;line-height:1.42;overflow-wrap:anywhere;
+}
+.match-takeaway .recap-drill-scores{
+ display:flex;flex-wrap:wrap;gap:5px 16px;align-items:baseline;font-variant-numeric:tabular-nums;
+}
+.match-takeaway .recap-drill-scores>span:first-child{flex-basis:100%;font-size:.83rem;color:#aed9ff}
+.match-takeaway .recap-drill-scores>span:not(:first-child){display:flex;gap:6px;align-items:baseline}
+.match-takeaway .recap-drill-scores strong{font-size:1.08rem;color:#f5f9ff}
+.match-takeaway .recap-drill-scores>span:last-child strong{color:#c5f66a}
+.match-takeaway .recap-drill-medal{
+ display:grid;grid-template-columns:auto minmax(0,1fr);gap:9px 12px;align-items:center;color:#dcecff;
+}
+.match-takeaway .recap-drill-medal .practice-medal{width:40px}
+.match-takeaway .recap-drill-medal>div span{display:block;color:#a6dcff;font-weight:700;font-size:.81rem}
+.match-takeaway .recap-drill-medal strong{font-size:1.05rem;color:white;letter-spacing:-.015em}
+.match-takeaway .recap-drill-medal>span{grid-column:1/-1}
 body .match-takeaway [data-review-actions]{display:flex;gap:8px;flex-wrap:wrap}
 body .match-takeaway [data-tip] [data-review-actions] button{flex:1 1 7rem;padding:10px 8px;font-size:.91rem;line-height:1.25;border-radius:13px;margin:0}
 body .match-takeaway [data-tip] [data-review-actions] [data-recap-book]{flex:1.6 1 9.6rem;background:linear-gradient(#d3fc79,#ade83e);color:#081d31;border:1px solid #c4f461}

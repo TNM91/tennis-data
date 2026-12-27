@@ -57,6 +57,7 @@ import {mountGrowthHome} from './tiq-growth-home'
 import {openCoachAssessments} from './coach-assessments-view'
 import {openPlayerProgress} from './player-progress-view'
 import {mountPersonalMatchLog,type PersonalMatchFormSession} from './personal-match-view'
+import {scorecardDrills} from './scorecard-drills'
 import type {CalendarScorecardSeed} from './personal-match-data'
 import {labLevelPathHtml} from './lab-level-path'
 import {loadOlderResults} from './recent-results-history'
@@ -183,7 +184,7 @@ window.addEventListener(CALENDAR_WEEKLY_REP_CHANGED,event=>{
 })
 const coachNextAssignment=createCoachNextAssignment(client,()=>session?.user.id)
 let revision = 0
-let recentTraining:{owner:string;loaded:number;summary:ReturnType<typeof todayTraining>}|undefined
+let recentTraining:{owner:string;loaded:number;summary:ReturnType<typeof todayTraining>;goals:ReturnType<typeof scorecardDrills>}|undefined
 let refreshLabTraining:(()=>void)|undefined
 window.addEventListener('tenaceiq-training-saved',()=>{
  recentTraining=undefined
@@ -1143,10 +1144,12 @@ async function lab(entry?:'coach'|'trophies'|PlayerLink|{scorecard:CalendarScore
           dailyFocus?.training(recentTraining.summary)
           return
         }
+        personalMatchLog?.refreshPractice()
         void loadTrainingHistory(client,owner,valid).then(rows=>{
           if(!valid())return
-          const summary=todayTraining(owner,rows,new Date())
-          recentTraining={owner,summary,loaded:Date.now()}
+          const now=new Date()
+          const summary=todayTraining(owner,rows,now)
+          recentTraining={owner,summary,goals:scorecardDrills(owner,rows,now),loaded:now.getTime()}
           dailyFocus?.training(summary)
           personalMatchLog?.refreshPractice()
         }).catch(()=>{if(valid())dailyFocus?.training(undefined)})
@@ -1306,17 +1309,21 @@ async function lab(entry?:'coach'|'trophies'|PlayerLink|{scorecard:CalendarScore
         seed:scorecard,backToTeamResults:scorecardEntry?.backToTeamResults,requestNavigation:guardNavigation,scoreReviewShortcut,
         onRecentScorecards:cards=>{starterAssessment.showRecentMatches(cards);syncMilestones()},onFocusScores:dailyFocus?.scores,
         practices:()=>recentTraining?.owner===current.user.id&&recentTraining.summary.today===localCalendarDate()?recentTraining.summary.practices:[],
-        scheduleReviewDrill(panel,skill){
+        drillGoal:(id,format)=>recentTraining?.owner===current.user.id&&recentTraining.summary.today===localCalendarDate()
+          ?recentTraining.goals.get(format+'/'+id):undefined,
+        scheduleReviewDrill(panel,skill,pressure){
           const button=panel.querySelector<HTMLButtonElement>('[data-recap-book]')!
           const canPresent=()=>!connection?.isSaving()&&!document.querySelector('dialog[open]')
           let busy=false
           bindDrillSchedule(client,current.user.id,{
             active:()=>active()&&button.isConnected,blocked:()=>busy||!canPresent(),canPresent,
             busy:value=>{busy=value},calendar:value=>{agenda=value}
-          },panel,skill.drill.id,skill.drill.title,skill.target,()=>calendarHighlights.refreshPractice(true))
+          },panel,skill.drill.id,skill.drill.title,()=>(pressure()?pressurePrefix:'')+skill.target,()=>calendarHighlights.refreshPractice(true))
         },
-        openReviewDrill(cardId){
-          if(active()&&!document.querySelector('dialog[open]'))training=openLevelUp(client,current.user.id,active,'catalog',{cardId,identitySlug:''})
+        openReviewDrill(cardId,goal,button){
+          if(!active()||connection?.isSaving()||document.querySelector('dialog[open]'))return
+          button.focus({preventScroll:true})
+          training=openLevelUp(client,current.user.id,active,'catalog',{cardId,identitySlug:'',pressure:goal?.pressure,medalTarget:goal?.medalTarget})
         },
         openPractice:(match,currentMatch,results)=>openScorecardPractice(current.user.id,currentMatch,match.match_date,match.format==='doubles',match.outcome==='Won'?'won':'lost',results,readTakeaway(current.user.id,match.id)),
         openRematchInvite:(source,trigger,currentMatch)=>openScorecardInvite(current.user.id,source,trigger,currentMatch),

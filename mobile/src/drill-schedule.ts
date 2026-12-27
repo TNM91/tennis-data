@@ -18,7 +18,7 @@ type ScheduleHost = {
  calendar:(value:ReturnType<typeof openCalendar>|null)=>void
 }
 export function bindDrillSchedule(client:SupabaseClient,owner:string,host:ScheduleHost,
- root:HTMLElement,id:string,title:string,target:string,refreshDates:()=>void,assignmentId?:string){
+ root:HTMLElement,id:string,title:string,practiceTarget:string|(()=>string),refreshDates:()=>void,assignmentId?:string){
   const {active}=host
   const date=root.dataset.planDate
   const button=root.querySelector<HTMLButtonElement>('[data-recap-book]')!
@@ -64,6 +64,7 @@ export function bindDrillSchedule(client:SupabaseClient,owner:string,host:Schedu
    host.busy(true)
    button.disabled=true
    try{
+    const target=typeof practiceTarget==='function'?practiceTarget():practiceTarget
     const practiceFocus=readScorecardPractice({cardId:id,target})
     if(!saved){
      status.textContent='Checking your calendar…'

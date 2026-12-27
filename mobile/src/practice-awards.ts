@@ -88,7 +88,7 @@ const awards = [
   { id: 'streak', name: 'Court Streak', goals: [2,3,5], detail: (goal:number) => `Save practice on ${goal} consecutive days.` },
 ] as const
 
-export function practiceAwards(owner: string, sessions: TrainingSession[], now = new Date(), saved: string[] = []) {
+function practiceAwardProgress(owner: string, sessions: TrainingSession[], now: Date, saved: string[]) {
   const days = new Set<number>()
   const pressure = new Map<string, Set<number>>()
   const precision = [0,0,0]
@@ -118,7 +118,7 @@ export function practiceAwards(owner: string, sessions: TrainingSession[], now =
   })
   const best = Math.max(0, ...dates.map(start => dates.filter(d => d >= start && d < start + 7).length))
   const pressureDays = Math.max(0, ...Array.from(pressure.values(), set => set.size))
-  return awards.map(({ id, name, goals, detail }) => {
+  const medals=awards.map(({ id, name, goals, detail }) => {
     const score = (i: number) => ({rhythm:best,pressure:pressureDays,precision:precision[i],record:records,streak})[id]
     // Legacy IDs represent the original (bronze) thresholds.
     const rank = goals.reduce<number>((highest, goal, i) =>
@@ -137,6 +137,11 @@ export function practiceAwards(owner: string, sessions: TrainingSession[], now =
     }[id] : ''
     return { id, name, count, goal, achievement, rank, tier: tiers[rank], next: tiers[rank+1], detail: detail(goal, target) }
   })
+  return {medals,pressure}
+}
+
+export function practiceAwards(owner: string, sessions: TrainingSession[], now = new Date(), saved: string[] = []) {
+  return practiceAwardProgress(owner,sessions,now,saved).medals
 }
 
 export type MedalTarget=NonNullable<ReturnType<typeof nextPracticeMedal>>
@@ -206,9 +211,16 @@ export function clearPracticeAwards(owner: string) {
   try { localStorage.removeItem(courtKey(owner));localStorage.removeItem(key(owner));clearTiqMilestones(owner) } catch { /* Storage may be disabled. */ }
 }
 
+function savedTiers(owner:string){
+  try { return localStorage.getItem(key(owner)) || '' } catch { return '' }
+}
+
+export function readPracticeAwards(owner:string,sessions:TrainingSession[],now:Date){
+  return practiceAwardProgress(owner,sessions,now,savedTiers(owner).split(','))
+}
+
 export function rememberPracticeAwards(owner: string, sessions: TrainingSession[]) {
-  let saved = ''
-  try { saved = localStorage.getItem(key(owner)) || '' } catch { /* History works without storage. */ }
+  const saved = savedTiers(owner)
   const results = practiceAwards(owner, sessions, new Date(), saved.split(','))
   const ids = results.filter(item => item.rank).map(item => item.rank === 1 ? item.id : item.id + ':' + item.rank).join(',')
   try {
