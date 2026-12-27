@@ -181,6 +181,27 @@ export function openFamily(client:SupabaseClient,owner:string,current:()=>boolea
  return close
 }
 
+// Only replace the heading. Leave the athlete's current drill and progress intact.
+export function showPrivateCoachNotice(host:HTMLElement,moveFocus=true){
+ const links=host.querySelector<HTMLElement>('[data-private-links]')
+ const header=host.querySelector<HTMLElement>('.family-home > .family-title')
+ if(!links||!header)return
+ if(!header.hasAttribute('data-coach-notice')){
+  header.insertAdjacentHTML('beforebegin',familyTitle('Your privacy','Coach invitation',''))
+  const notice=header.previousElementSibling as HTMLElement
+  notice.dataset.coachNotice=''
+  header.remove()
+  const dismiss=document.createElement('button')
+  dismiss.type='button';dismiss.className='secondary';dismiss.textContent='Back to practice'
+  dismiss.onclick=()=>{notice.replaceWith(header);focus(host)}
+  notice.append(dismiss)
+ }
+ host.querySelector('[data-coach-notice] p')!.textContent=links.hidden
+  ?'Only adults can accept private coach invitations. Ask a parent or guardian about coaching options.'
+  :'Only adults can accept private coach invitations. For school tennis, review Family links with your guardian.'
+ if(moveFocus)focus(host)
+}
+
 export function privateHome(host:HTMLElement,band:FamilyState['band']|'offline',account:()=>void,retry:()=>void,signOut:()=>void,family:()=>void,identity:()=>Session|null){
  const teen=band==='teen',unknown=band==='unknown'||band==='offline'
  const title=teen?'Your practice':band==='offline'?'Check your connection':band==='unknown'?'Your privacy':'Account help'

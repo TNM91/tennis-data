@@ -411,6 +411,7 @@ Object.assign(window,{chatUnreadFixture,matchDayFixture,calendarTeamFixture,coac
 Object.assign(window,{navigationFixture:fixtureState,calendarFixture,calendarPracticeFixture,calendarPaths,clearSyntheticCoachCache:clearCoachDeviceData,openSyntheticLink,updatesFixture,firstPartyUpdatesFixture,refreshNavigationSession,switchNavigationOwner,labProfileFixture,labDataReads,personalMatchFixture})
 Object.assign(window,{completionFixture,completionSnapshot,restoreCompletionSnapshot})
 const familyFixture={band:new URL(location.href).searchParams.get('age')||'adult',calls:[] as Record<string,unknown>[],
+  coachReads:0,
  status:new URL(location.href).searchParams.has('program')?'linked':'guardian',revoked:false,rollChanged:false,conflict:false,permission:false,ack:false,answer:null as string|null}
 Object.assign(window,{familyFixture})
 const trainingFixture={
@@ -1894,6 +1895,7 @@ window.fetch=async(input,init)=>{
  if(url.pathname==='/api/mobile/coach')return coachPreviewRequest(init?.method||'GET',url,init?.body)
  if(url.pathname==='/api/mobile/coach/invites')return coachPreviewInvitesRequest(init?.method||'GET',url,init?.body)
  if(url.pathname==='/api/mobile/coach/connection'){
+  familyFixture.coachReads++
   const response=coachPreviewConnectionRequest(init?.body)
   if(coachChatFixture.empty&&response.ok&&(await response.clone().json()).state==='connected')coachChatFixture.empty=false
   return response

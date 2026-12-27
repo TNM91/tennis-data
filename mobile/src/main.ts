@@ -1,5 +1,5 @@
 import {openSchoolWorkspace} from './school-workspace'
-import {ageScreen,privateHome,readFamily,openFamily} from './family-access'
+import {ageScreen,privateHome,readFamily,openFamily,showPrivateCoachNotice} from './family-access'
 import {forgetWorkspaces,loadWorkspaces,refreshWorkspaces,watchWorkspaces,workspaceState} from './workspaces'
 import {switchHeader,workspaceMenu} from './workspace-menu'
 import type {AgeChoice,FamilyState} from '../../lib/family-contract'
@@ -231,6 +231,7 @@ function syncWorkspaceEntries(){
  if(privateLinks){
   privateLinks.hidden=!(visible.length||pending)
   privateLinks.innerHTML=privateLinks.hidden?'':'<button type="button" data-family>Schools · Family links</button>'
+  if(app.querySelector('[data-coach-notice]'))showPrivateCoachNotice(app,false)
  }
  const host=app.querySelector<HTMLElement>('[data-space-entry]')
  if(!host)return
@@ -254,6 +255,11 @@ const incoming=document.createElement('aside');incoming.className='app-link-hand
 const appLinks=createAppLinkHandoff((link,cold)=>{
  incoming.hidden=!link||!!privacyOwner
  if(!link){incoming.replaceChildren();return}
+ if(privacyOwner&&app.dataset.state==='private'&&app.querySelector('[data-private-links]')){
+  appLinks.clear()
+  if(link.kind==='coach-invite')showPrivateCoachNotice(app)
+  return
+ }
  incoming.innerHTML='<p role="status"><strong>'+appLinkTitle(link)+'</strong><span>'+(session?'Ready to open in TenAceIQ.':'Sign in to continue to your shared link.')+'</span></p><button type="button" data-link-open>'+(session?'Open link':'Sign in')+'</button><button type="button" class="secondary" data-link-dismiss aria-label="Dismiss shared link">×</button>'
  incoming.querySelector('[data-link-dismiss]')!.addEventListener('click',()=>appLinks.clear())
  incoming.querySelector('[data-link-open]')!.addEventListener('click',()=>{
@@ -1495,11 +1501,13 @@ function checkPrivacy(next:Session,preselection?:'teen'|'adult'){
  }
  const home=(band:FamilyState['band']|'offline')=>{
   if(!current())return
+  const coachInvite=band==='teen'&&appLinks.peek()?.kind==='coach-invite'
   if(band!=='offline')appLinks.clear()
   app.dataset.state='private'
   privateHome(app,band,settings,()=>{if(privacyOwner)checkPrivacy(privacyOwner)},()=>void exit(),family,()=>current()?privacyOwner:null)
   syncWorkspaceEntries()
-  if(band==='teen')openPreferredSpace(owner)
+  if(coachInvite)showPrivateCoachNotice(app)
+  else if(band==='teen')openPreferredSpace(owner)
  }
  const check=async(choice?:AgeChoice)=>{
   if(!current())return
@@ -1563,6 +1571,8 @@ client.auth.onAuthStateChange((event,next)=>{
 })
 
 function enterPrivacyCheck(next:Session,preselection?:'teen'|'adult'){
+ // Bind the handoff before the age check so changing accounts discards it.
+ appLinks.setOwner(next.user.id)
  forgetWorkspaces()
  if(session){session=null;openingOwner=null;setNativeSession(null);guestExploreResume=undefined}
  privacyOwner=next
