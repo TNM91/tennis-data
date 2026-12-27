@@ -176,6 +176,24 @@ School staff open the report from Season hub. One authenticated read checks the 
 - A court is ready when all assigned positions are checked in. Coaches see unavailable players first, then late players and unresolved courts. Review substitutions before the start using the existing shared Going pool. Unlock a locked lineup before changing a player. Once play is scheduled to begin, use Edit or substitute on a court without a score. No automatic player swaps.
 - Rehearse `20261224001800` after the court notices migration. Use different synthetic families for doubles partners. Verify an old save or substitute suggestion fails after a new check-in, revoking match access clears that athlete’s status, a substitute starts fresh and the other player keeps their status. Scoring clears the court’s check-ins. The server rejects check-ins outside the window, after play starts on a court or if the event is cancelled.
 
+## Local safeguarding rehearsal
+
+Run `npm test -- --run lib/__tests__/school-safeguarding.test.ts` from the project root. This creates an in-memory database with fictional accounts and runs the mobile and admin request handlers. It checks two-guardian consent, appointment limits, one supervised check-in and response, revocation, private reporting, suspension, independent review, escalation after 24 hours and closure. Only fixture dates advance. A local stub captures notifications without delivering mail.
+
+For the optional phone walkthrough, use a workstation with Playwright WebKit installed. Run these commands in PowerShell from the project root.
+
+```powershell
+node mobile/scripts/build-bundled.mjs --first-party-preview
+$env:SCHOOLS_WEBKIT = '1'
+try {
+  npm test -- --run lib/__tests__/school-safeguarding.test.ts
+} finally {
+  Remove-Item Env:SCHOOLS_WEBKIT
+}
+```
+
+Each role opens in a separate WebKit session. The walkthrough starts at Family links and uses the mobile screens and a fresh local preview's styles. It checks that a reply already open when permission changes cannot be sent, that the athlete and coach lose access to activity after unlinking, and that the private report remains available to an independent reviewer. The test supplies fictional sessions and routes requests locally. Verify real authentication, app backgrounding, notification delivery and cross-device behavior on staging before a pilot.
+
 ## Rollout checklist
 
 - Coordinate the app, API and database release. Rehearse migrations `20261224000500` through `20261224001800` on an isolated database with the actual roles, grants and policies. Use synthetic accounts. Verify both private account reads and denials through the deployed API, including notification dispatch and legacy calendars.
