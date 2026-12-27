@@ -1,5 +1,6 @@
 import type {SupabaseClient} from '@supabase/supabase-js'
 import type {PlayerCalendarItem} from '../../lib/player-calendar-items'
+import type {PracticeShare} from '../../lib/partner-practice'
 import {tiqSkills} from '../../lib/tiq-assessment-skills'
 import {calendarPracticeFocusVersion} from '../../lib/level-up/scorecard-practice'
 import {calendarRequest,localCalendarDate,readCalendarItem} from './calendar-data'
@@ -8,7 +9,7 @@ import {practiceCourtFromLocation} from './practice-court'
 // Only catalog names can enter a draft. Calendar titles, free-form locations,
 // court labels, goals and match reviews stay in the player's private calendar.
 export function partnerPractice(item:PlayerCalendarItem,now=new Date()){
- if(item.kind!=='practice'||item.recurrenceRule||item.practiceCompletion?.state==='completed'||item.practiceCompletion?.state==='unavailable')return
+ if(item.kind!=='practice'||item.recurrenceRule||item.practiceCompletion)return
  const skill=tiqSkills.find(s=>s.drill.id===item.practiceFocus?.cardId)
  if(!skill||item.date<localCalendarDate(now))return
  const start=new Date(item.date+'T'+(item.time||'12:00'))
@@ -34,7 +35,11 @@ export function samePartnerPractice(saved:PlayerCalendarItem,item:PlayerCalendar
 export function practiceInvitation(client:SupabaseClient,owner:string,current:()=>boolean,saved:PlayerCalendarItem){
  const details=partnerPractice(saved)
  if(!details)return
- return {details,verify:async()=>{
+ return {details,share:(recipient:string,includeClub:boolean):PracticeShare=>{
+  const clubId=includeClub&&practiceCourtFromLocation(saved.location)?.club.id
+  return {recipient,event:saved.id,updatedAt:saved.updatedAt,cardId:saved.practiceFocus!.cardId,
+   date:saved.date,time:saved.time,...(clubId?{clubId}:{})}
+ },verify:async()=>{
   let latest
   try{
    const data=await calendarRequest(client,owner,current,{item:saved.id})

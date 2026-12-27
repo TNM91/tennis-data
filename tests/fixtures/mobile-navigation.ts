@@ -94,6 +94,8 @@ const playerChatFixture={
  exhibitions:[] as Exhibition[],
  hitEnabled:new URL(location.href).searchParams.has('chat-hit'),
  hit:null as ChatHit|null,
+ partnerOffer:null as import('../../lib/partner-practice').PartnerOffer|null,
+ partnerActions:[] as Record<string,unknown>[],
  rematchSource:null as ChatHit|null,
  confirmedHit:undefined as ChatHit|undefined,
  practice:null as import('../../lib/group-practice-contract').GroupPractice|null,
@@ -786,7 +788,20 @@ window.fetch=async(input,init)=>{
     state.checks.push({decision,...(body.text?{text:body.text}:{})})
     return Response.json(base)
    }
+   if(body.action==='partner_reply'&&body.id){
+    const offer=state.partnerOffer
+    const reply=body as unknown as import('../../lib/partner-practice').PracticeReply
+    if(!offer||offer.id!==reply.offer)return Response.json({...base,ok:false,message:'That invitation changed or expired.'},{status:409})
+    state.partnerActions.push(body)
+    state.partnerOffer=reply.response==='suggest'?{...offer,id:body.id,by:owner,date:reply.date,time:reply.time}:null
+    return Response.json({...base,messageId:body.id})
+   }
    if(body.action==='send'&&body.id&&body.text){
+    const share=Reflect.get(body,'practice')
+    if(share){
+     state.partnerActions.push(body)
+     state.partnerOffer={id:body.id,by:owner,date:share.date,time:share.time,cardId:share.cardId,clubId:share.clubId}
+    }
     state.outgoing.push({id:body.id,name:'Avery',author:owner,body:body.text,createdAt:'2026-11-13T19:00:00Z'})
     return Response.json({...base,messageId:body.id})
    }
@@ -815,6 +830,7 @@ window.fetch=async(input,init)=>{
    id:state.room,title:state.title,group:state.group,manage:state.group&&!state.practiceGuest&&(!state.inviteGroup||!new URL(location.href).searchParams.has('link')),more:!!state.historyCheck&&!earlier,
    members:state.group?contacts.filter(player=>state.groupMembers.includes(player.id)):[partner??contact],
    messages:state.outgoing.filter(post=>earlier?post.id===state.historyCheck:post.id!==state.historyCheck),logo:state.logo,
+   ...(!state.group&&new Headers(init?.headers).get('X-TiQ-Partner-Practice')==='1'?{partnerOffer:state.partnerOffer}:{}),
    ...(state.group&&state.practices?{practice:state.practice,practicePoll:state.practicePoll}:{}),
    ...(state.group&&state.practices&&new Headers(init?.headers).get(weeklyPracticeHeader)==='1'?{weekly:state.weekly}:{}),
    ...(state.group&&state.practices&&new Headers(init?.headers).get(exhibitionHeader)==='1'?{exhibitions:state.exhibitions}:{}),

@@ -33,6 +33,7 @@ describe('Weekly practice invitations',()=>{
    {id:'other'},{time:'18:30'},{date:'2026-12-25'},{updatedAt:'other'},{location:'Elsewhere'},
    {practiceFocus:undefined},{practiceFocus:{cardId:'return-depth-lane',target:'Different target'}},
    {kind:'match'},{recurrenceRule:'FREQ=WEEKLY'},{practiceCompletion:{state:'unavailable'}},
+   {practiceCompletion:{state:'changed',sessionId:'session',completedAt:now.toISOString()}},
    {practiceCompletion:{state:'completed',sessionId:'session',completedAt:now.toISOString()}}
   ]
   for(const change of changes)expect(samePartnerPractice(saved,{...saved,...change},now)).toBe(false)

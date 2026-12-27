@@ -5783,6 +5783,44 @@ body.native-chat-conversation .chat-room-options-panel {
  flex:none;inline-size:22px;block-size:22px;margin:0;accent-color:#bdf452
 }
 .player-chat-compose-sheet .partner-invite-note{font-size:.85rem;line-height:1.45;color:#c1dbf6;text-align:center;margin:10px 2px 0}
+.player-chat-room-sheet :is(.partner-practice-card,.partner-attachment){
+ box-sizing:border-box;min-inline-size:0;max-inline-size:100%;padding:16px;margin:8px 0 12px;
+ border-radius:20px;border:1px solid #416eaa;overflow-wrap:anywhere;
+ background:radial-gradient(ellipse at 95% 0,#23589870,transparent 65%),linear-gradient(150deg,#112f57,#091a32);
+ box-shadow:inset 0 1px 0 #bce3ff29;color:#f7fbff
+}
+.player-chat-room-sheet .partner-heading{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:13px}
+.player-chat-room-sheet .partner-heading time{
+ display:grid;gap:3px;align-content:center;text-align:center;min-block-size:60px;min-inline-size:52px;
+ color:#bcf45c;background:#091c39;border:1px solid #5282b5;border-radius:14px;font-size:.78rem;font-weight:800;text-transform:uppercase
+}
+.player-chat-room-sheet .partner-heading b{color:white;font-size:1.5rem;line-height:1.1;font-variant-numeric:tabular-nums}
+.player-chat-room-sheet .partner-heading small{font-size:.72rem;font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:#bcf45c}
+.player-chat-room-sheet .partner-heading h3{font-size:1.12rem;line-height:1.25;margin:3px 0 5px;color:white}
+.player-chat-room-sheet .partner-heading strong{font-size:.9rem;color:#c8e6ff}
+.player-chat-room-sheet .partner-practice-card p{margin:10px 0;font-size:.88rem;color:#d2e3f9;line-height:1.45}
+.player-chat-room-sheet .partner-practice-card p:empty{display:none}
+.player-chat-room-sheet .partner-practice-card p[role=alert]{color:#ffd5a6}
+.player-chat-room-sheet .partner-actions{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,6rem),1fr));gap:8px}
+.player-chat-room-sheet :is(.partner-practice-card,.partner-attachment) button{
+ box-sizing:border-box;margin:0;padding:10px!important;min-block-size:46px;font-size:.92rem!important;min-inline-size:0;inline-size:100%;white-space:normal
+}
+.player-chat-room-sheet .partner-practice-card>button{margin-top:14px}
+.player-chat-room-sheet .partner-practice-card details{background:transparent;padding:0;border:none;margin:8px 0 -8px}
+.player-chat-room-sheet .partner-practice-card summary{box-sizing:border-box;min-block-size:46px;padding:11px 2px;text-align:center;font-size:.92rem;color:#a9dfff;font-weight:700}
+.player-chat-room-sheet .partner-practice-card form{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;padding-block:4px 10px}
+.player-chat-room-sheet .partner-practice-card label{display:grid;grid-template-columns:minmax(0,1fr);gap:6px;color:#d2e3f9;font-size:.92rem}
+.player-chat-room-sheet .partner-practice-card input{
+ box-sizing:border-box;inline-size:100%;max-inline-size:100%;min-inline-size:0;min-block-size:48px;
+ margin:0;padding:8px 12px;background:#07182e;border:1px solid #5686b7;border-radius:12px;color:white;font-size:max(1rem,16px)
+}
+.player-chat-room-sheet .partner-practice-card :is(input,button,summary):focus-visible{outline:3px solid #98dfff;outline-offset:2px}
+.player-chat-room-sheet .partner-attachment{display:grid;gap:6px;font-size:.86rem;padding:12px;margin:4px 0 8px;line-height:1.4}
+.player-chat-room-sheet .partner-attachment span{color:#d2e3f9}
+.player-chat-room-sheet .partner-attachment button{color:#a9dfff;background:transparent;box-shadow:none;border:none;margin-bottom:-8px}
+@media(forced-colors:active){
+ .player-chat-room-sheet :is(.partner-practice-card,.partner-attachment,.partner-heading time){background:Canvas;border-color:CanvasText;box-shadow:none}
+}
 .player-chat-compose-sheet .player-chat-modes { gap:4px;margin:0 0 18px;padding:4px;border:1px solid #668ab030;border-radius:16px;background:#04102280; }
 .player-chat-compose-sheet .player-chat-modes button.secondary { inline-size:100%;min-block-size:48px;padding:8px!important;border-color:transparent;background:transparent;box-shadow:none;color:var(--premium-copy);font-size:.8125rem!important; }
 .player-chat-compose-sheet .player-chat-modes button[aria-pressed=true] { border-color:#7ea8f85c;background:linear-gradient(160deg,#244774,#152e50);box-shadow:inset 0 1px #e7f2ff1c;color:var(--premium-white); }
