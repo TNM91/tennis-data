@@ -910,12 +910,22 @@ const activityHandoff=createCoachActivityHandoff(activityIncoming,client,()=>ses
  if(activity.kind==='checkin')coachWorkspace=openCoachWorkspace(client,owner,current,undefined,undefined,{student:activity.student,assignment:activity.assignment})
  else training=openLevelUp(client,owner,current,{view:'coach',...(activity.kind==='feedback'?{feedbackId:activity.assignment}:{assignmentId:activity.assignment}),onClose:work=>coachNextAssignment.update(owner,work)})
  void updatesCounter.refresh()
-},undefined,undefined,()=>authReady&&app.dataset.state==='ready'&&document.visibilityState==='visible')
+},undefined,undefined,()=>authReady&&app.dataset.state==='ready'&&document.visibilityState==='visible',(action,owner)=>{
+ if(session?.user.id!==owner)return
+ const visit=revision,current=()=>visit===revision&&owner===session?.user.id
+ const room={...action.scope,id:action.roomId,manualFixture:true,canScheduleMatch:false,scheduleLinked:false}
+ labTeamMatch=openTeamCourtCheckIn(client,owner,room,current,()=>{
+  labTeamMatch=null
+  if(current())launchUpdates(updatesEntry)
+ },teamScoreDrafts,action.target)
+ void updatesCounter.refresh()
+})
 const coachAlerts=createCoachAlerts(client,()=>nativePush.isEnabled())
 const chatReceipts=createChatReceiptRefresh(async owner=>{if(session?.user.id===owner)await chatUnread.refresh()})
 const nativePush=createNativePush(client,scope=>openTeamRoom(scope),{
  onCoachOpen:(id,owner)=>coachHandoff.receive(id,owner),
  onCoachActivityOpen:(id,owner)=>activityHandoff.receive(id,owner),
+ onScoreOpen:(id,owner)=>activityHandoff.receive(id,owner,true),
  onHitOpen:(href,owner)=>{if(session?.user.id===owner&&appLinks.receive(href))resumeAppLink()},
  onReceive:owner=>{if(firstPartyBuild){if(session?.user.id===owner)void updatesCounter.refresh()}else chatReceipts.receive(owner)},
  mountCoachAlerts:host=>coachAlerts.mount(host),

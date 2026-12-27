@@ -7,7 +7,7 @@ export type CourtArrival = keyof typeof courtArrivalLabels
 export type CourtCheckIn = { id: string; status: CourtArrival }
 export type CourtCheckInChange = CourtCheckIn & { revision: string; lineupVersion: string; expected: string | null }
 export type CourtCheckIns = { own: CourtCheckIn | null; team?: { player: string; status: CourtArrival }[] }
-export type CourtCheckInTarget = { revision: string; lineupVersion: string; player: string; cover?: boolean; live?:boolean }
+export type CourtCheckInTarget = { revision: string; lineupVersion: string; player: string; cover?: boolean; live?:boolean; scoreAlert?: import('./match-score-alerts').ScoreAlertKind }
 
 export function isCourtArrival(value: unknown): value is CourtArrival {
   return typeof value === 'string' && Object.hasOwn(courtArrivalLabels, value)

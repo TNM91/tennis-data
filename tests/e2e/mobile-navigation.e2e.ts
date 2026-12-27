@@ -7781,11 +7781,11 @@ for(const width of [320,390])test(`first-party lineup publication, confirmations
  await expect(match.getByRole('button',{name:'Confirm my assignment',exact:true})).toHaveCount(0)
 })
 
-async function openCaptainAssignmentFollowups(page:Page,width=390,openMatch=true,secureDrafts=false,practice=false){
+async function openCaptainAssignmentFollowups(page:Page,width=390,openMatch=true,secureDrafts=false,practice=false,scoreAlerts=false){
  // eslint-disable-next-line react-hooks/rules-of-hooks -- This helper bundles a browser fixture; it does not call React hooks.
  await useFirstPartyNavigation(page)
  await page.setViewportSize({width,height:844})
- await page.goto(origin+'/?manual-team-schedule=1'+(width===320?'&large=1':'')+(practice?'&private-team-tools=captain':'')+(secureDrafts?'&secure-score-drafts=1':''))
+ await page.goto(origin+'/?manual-team-schedule=1'+(width===320?'&large=1':'')+(practice?'&private-team-tools=captain':'')+(secureDrafts?'&secure-score-drafts=1':'')+(scoreAlerts?'&hit-alerts&registered-alerts':''))
  await page.evaluate(()=>{
   const alex='10000000-0000-4000-8000-000000000001',casey='10000000-0000-4000-8000-000000000002',riley='22222222-2222-4222-8222-222222222222'
   const version='55555555-5555-4555-8555-555555555555'
@@ -20238,6 +20238,75 @@ for(const width of [320,390])for(const captain of [false,true])test('Match Day 4
  expect(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true)
 })
 
+for(const kind of ['report','returnScore','approve'] as const)test('Match Day score alert opens the correct court for '+kind,async({page},info)=>{
+ test.setTimeout(90000)
+ if(process.env.TIQ_VISUAL_AXE==='1')await page.addInitScript({path:'node_modules/axe-core/axe.min.js'})
+ await openCaptainAssignmentFollowups(page,kind==='report'?320:390,false,true,false,true)
+ await page.evaluate(kind=>{
+  const f=Reflect.get(window,'manualScheduleFixture'),owner='11111111-1111-4111-8111-111111111111'
+  const cap=kind==='report',room='33333333-3333-4333-8333-333333333333'
+  const player=cap?'22222222-2222-4222-8222-222222222222':owner
+  const stamp=crypto.randomUUID(),notice='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaa12'
+  f.captain=cap
+  f.nextMatch.date='2024-12-20'
+  if(!cap){
+   delete f.publishedLineup.names[f.publishedLineup.courts[1].players[0]]
+   f.publishedLineup.courts[1].players=[owner]
+   f.publishedLineup.names[owner]='Sam'
+  }
+  const params=new URLSearchParams({team:'Baseline Aces',league:'City League',flight:'4.0',room,
+   checkIn:f.revision,lineupVersion:f.publishedLineup.version,player,live:'1'})
+  Reflect.get(window,'courtCheckInFixture').enabled=true
+  Reflect.get(window,'firstPartyUpdatesFixture').matchReminders.push({id:notice,recipient_profile_id:owner,
+   notification_type:'schedule',title:{approve:'Court score approved',returnScore:'Check your court score',report:'Court score to review'}[kind],
+   body:'Open Match Day for the latest details.',href:'/team-room?'+params,conversation_id:room,schedule_event_id:null,read_at:null,created_at:'2030-06-09T18:00:00Z'})
+  const score={court:2,stamp,won:true,score:'6-3, 6-2'}
+  Reflect.set(window,'dayData',{captain:cap,draft:false,requests:[],reserves:[],
+   progress:kind==='approve'?[{...score,phase:'finished'}]:[],
+   board:{locations:[{court:2,number:7,stamp}],late:[],decisions:[],games:[],notice:null,
+    reports:kind==='approve'?[]:[{...score,player,returned:kind==='returnScore'}]}})
+ },kind)
+ const tap=()=>page.evaluate(()=>Reflect.get(window,'hitAlertsFixture').tap('/mylab?matchScoreNotice=aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaa12'))
+ if(kind==='returnScore'){
+  const trigger=page.locator('#chat-court-check-in')
+  if(!await trigger.isVisible())await page.locator('.chat-room-options > summary').click()
+  await trigger.click()
+  const dialog=page.getByRole('dialog',{name:'Court check-in',exact:true})
+  await expect(dialog.locator('[data-open-day]')).toBeVisible()
+  await tap()
+  expect(await page.evaluate(()=>Reflect.get(window,'firstPartyUpdatesFixture').calls)).not.toContain('score')
+  await dialog.locator('[data-close]').click()
+  await page.getByRole('button',{name:'Open Match Day score',exact:true}).click({timeout:5000})
+ }else await tap()
+ const row=page.locator('.team-day article[data-line="2"]')
+ await expect(row).toContainText('Singles 1 · Court 7')
+ await expect(row).toContainText('6-3, 6-2')
+ await expect(row).not.toContainText('Not started')
+ if(kind==='approve')await expect(row.locator('.day-final')).toContainText('Your result')
+ if(kind==='returnScore'){
+  await expect(row.locator('.score-pad')).toBeVisible()
+  await expect(row.locator('[data-board="report"] input')).toHaveValue('6-3, 6-2')
+ }else{
+  await expect(row).toBeFocused()
+  await expect(row.getByText('Approve score',{exact:true})).toHaveCount(kind==='report'?1:0)
+ }
+ expect(await page.evaluate(()=>!!Reflect.get(window,'firstPartyUpdatesFixture').matchReminders[0].read_at)).toBe(true)
+ await checkNativePanel(page,info,'score-alert-'+kind)
+ await row.evaluate(el=>el.scrollIntoView({block:'start'}))
+ await page.screenshot({path:info.outputPath(kind+'.png'),scale:'css',animations:'disabled'})
+ await page.locator('[data-close]:visible').last().click()
+ const updates=page.getByRole('dialog',{name:'Updates',exact:true})
+ await expect(updates).toBeVisible()
+ if(kind==='approve'){
+  await page.keyboard.press('Escape')
+  await expect(updates).toHaveCount(0)
+  await page.evaluate(()=>{Reflect.get(window,'firstPartyUpdatesFixture').matchReminders=[]})
+  await tap()
+  await expect(page.getByText(/This score update is no longer active/)).toBeVisible()
+  await expect(row).toHaveCount(0)
+ }
+})
+
 test('Match Day 477 opens a pending score from Updates and returns it to the reporter',async({page})=>{
  test.setTimeout(60000)
  await openCaptainAssignmentFollowups(page,390,false)
@@ -20255,7 +20324,7 @@ test('Match Day 477 opens a pending score from Updates and returns it to the rep
  await page.locator('#all-team-chats').click()
  await page.getByRole('button',{name:/^Updates/}).click()
  const updates=page.getByRole('dialog',{name:'Updates',exact:true})
- await updates.getByRole('button',{name:'Open Match Day',exact:true}).click()
+ await updates.getByRole('button',{name:'Review court score',exact:true}).click()
  const row=page.locator('.team-day article[data-line="2"]')
  await expect(row).toBeFocused()
  await expect(row).toContainText('Reported by Riley')

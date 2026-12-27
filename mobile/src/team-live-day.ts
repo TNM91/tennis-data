@@ -41,7 +41,8 @@ export async function requestMatchDay(client:SupabaseClient,owner:string,room:Te
 }
 
 export function mountMatchDay(host:HTMLElement,client:SupabaseClient,owner:string,room:TeamMatchRoom,snap:CourtCheckInSnapshot,
- current:()=>boolean,back:()=>void,results:(()=>void)|undefined,loadCover:LoadCover,drafts?:TeamScoreDraftSession,target?:string,courtPlayer=target,review?:(player:string,reserve:string,stamp:string,withdrawal?:{sharedStamp:string|null})=>void){
+ current:()=>boolean,back:()=>void,results:(()=>void)|undefined,loadCover:LoadCover,drafts?:TeamScoreDraftSession,target?:string,courtPlayer=target,review?:(player:string,reserve:string,stamp:string,withdrawal?:{sharedStamp:string|null})=>void,
+ scoreAlert?:import('../../lib/match-score-alerts').ScoreAlertKind){
  const {lineup,match}=snap,labels=courtLabels(lineup.courts)
  const session=drafts?.owner===owner?drafts:undefined
  const key=teamResultScorecardKey(room.id,snap.revision)
@@ -166,6 +167,13 @@ export function mountMatchDay(host:HTMLElement,client:SupabaseClient,owner:strin
   if(!day)void session?.flush()
   render()
   if(!quiet){
+   if(change.kind==='read'&&scoreAlert&&day){
+    const row=host.querySelector<HTMLElement>('article[data-focus-court]')
+    const form=row?.querySelector<HTMLFormElement>('[data-board="report"]')
+    if(scoreAlert==='returnScore'&&form&&row?.querySelector('.day-report'))form.closest('details')!.open=true
+    scoreAlert=undefined
+    if(row){row.focus({preventScroll:true});row.scrollIntoView({block:'start'});return}
+   }
    if(change.kind==='read'&&!target&&(!courtPlayer||courtPlayer===owner)){
     const draft=host.querySelector<HTMLButtonElement>('.day-resume')
     if(draft){draft.focus({preventScroll:true});if(sheet)sheet.scrollTop=0;draft.scrollIntoView({block:'nearest'});return}
@@ -226,13 +234,14 @@ export function mountMatchDay(host:HTMLElement,client:SupabaseClient,owner:strin
    const number=board?.locations.find(loc=>loc.court===n)?.number
    const late=phase!=='finished'&&phase!=='playing'?players.filter(p=>board?.late?.includes(p)):[]
    const report=board?.reports.find(r=>r.court===n)
+   const status=problem?'Cover needed':report?report.returned?'Correction needed':'In review':phase?phases[phase]:'Not started'
    return {order:problem?0:report&&!report.returned?1:late.length?2:relevant?3:phase==='finished'?5:4,markup:`<article data-line="${n}" data-phase="${phase??'waiting'}" tabindex="-1" ${courtPlayer&&players.includes(courtPlayer)?'data-focus-court':''}>
-    <header><strong>${labels[i]}${number?' · Court '+number:''}</strong><span>${problem?'Cover needed':phase?phases[phase]:'Not started'}</span></header>
+    <header><strong>${labels[i]}${number?' · Court '+number:''}</strong><span>${status}</span></header>
     <p>${players.filter(id=>!requests.some(r=>r.player===id&&!r.offered)).map(id=>html(id===owner?'You':lineup.names[id])).join(' &amp; ')}</p>
     ${late.length?'<strong class="day-warning">Running late · '+late.map(p=>html(lineup.names[p])).join(' &amp; ')+'</strong>':''}
     ${decision?.court===n?'<small class="day-clinch">'+(decision.ours?'Match winner':'Opponent clinched')+'</small>':''}
     ${board?courtTools(day!,n,owner,lineup.names,canReport&&players.includes(owner),problem):''}
-    ${record?.score?`<b>${record.won?'Won':'Lost'} · ${html(record.score)}</b>`:''}${checks}${controls}
+    ${record?.score?`<div class="day-final" data-mine="${players.includes(owner)}"><small>${players.includes(owner)?'Your result':'Court result'}</small><strong>${record.won?'Won':'Lost'} · ${html(record.score)}</strong></div>`:''}${checks}${controls}
     ${cap&&problem?btn('defaultLoss/'+n,'Default this court'):''}
     ${cap&&!problem&&(!report||report.returned)?`<details><summary>${record?.score?'Correct court':'Update court'}</summary>
       <div class="md-actions">${(['ready','warming','playing'] as const).filter(s=>s!==phase).map(s=>btn(s+'/'+n,phases[s])).join('')}</div>

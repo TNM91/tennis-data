@@ -113,13 +113,13 @@ export function openTeamCourtCheckIn(client:SupabaseClient,owner:string,room:Tea
   live=mountMatchDay(host,client,owner,room,saved,active,()=>{
    live?.dispose();live=undefined;target=undefined;void load()
   },results?()=>{dispose();onClose();results(saved.revision)}:undefined,loadCover,drafts,target?.cover?target.player:undefined,
-   courtPlayer??(target?.live&&target.player===owner?undefined:target?.player),(player,reserve,stamp,withdrawal)=>{
+   courtPlayer??(target?.live&&!target.scoreAlert&&target.player===owner?undefined:target?.player),(player,reserve,stamp,withdrawal)=>{
    if(editor||!active())return
    live?.dispose();live=undefined
    editor=openTeamNextMatch(client,owner,{...room,canScheduleMatch:true},active,()=>{
     editor=undefined;target=undefined;void load()
    },()=>false,{subReview:{revision:saved.revision,version:saved.lineup.version,player,reserve,stamp,withdrawal}})
-  })
+  },target?.scoreAlert)
  }
  function visibility(){
   if(!active())return

@@ -381,6 +381,14 @@ mark[data-chat-highlight] { padding:0;border-radius:2px;background:#bae86a;color
 /* Shared-link continuation and first-visit setup use the same quiet navy system. */
 .app-link-handoff{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:.65rem;margin:.5rem 0 1rem;padding:1rem;border:1px solid var(--premium-line,#365785);border-radius:1.2rem;background:var(--premium-surface,#0d203e);min-width:0}
 .app-link-handoff[hidden]{display:none}
+/* A full-screen chat owns the scroll area. Keep a deferred notification
+   reachable above its fixed header after the active dialog closes. */
+body.native-chat-conversation .app-link-handoff:not([hidden]){
+ position:fixed;z-index:1000;inset:calc(env(safe-area-inset-top,0px) + 12px) 12px auto;
+ max-inline-size:30rem;max-block-size:calc(100dvh - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px) - 24px);
+ margin:0 auto;overflow:auto;box-sizing:border-box;box-shadow:0 12px 40px #01081799;
+ background:linear-gradient(115deg,#163357,#081a33);border-color:#6384a6;color:#f1f7ff
+}
 .app-link-handoff p{grid-column:1/-1;min-width:0;margin:0;font-size:.875rem;line-height:1.4;overflow-wrap:anywhere}
 .app-link-handoff strong,.app-link-handoff span{display:block;overflow-wrap:anywhere}
 .app-link-handoff span{color:#bad0e1;margin-top:.2rem}

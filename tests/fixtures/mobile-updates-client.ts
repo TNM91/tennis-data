@@ -19,6 +19,7 @@ export function firstPartyUpdatesPreview(method:string,url:URL,body:unknown,owne
   const owned=[...firstPartyUpdatesFixture.hitReminders,...firstPartyUpdatesFixture.leagueNotices,
     ...firstPartyUpdatesFixture.practiceReminders,...firstPartyUpdatesFixture.matchReminders,...firstPartyUpdatesFixture.tournamentNotices,...firstPartyUpdatesFixture.coachNotices,...scopedRows].filter(row=>row.recipient_profile_id===owner)
   if(op==='count')return Response.json({...envelope,count:owned.filter(row=>!row.read_at).length})
+  if(op==='score')return Response.json({...envelope,rows:owned.filter(row=>row.id===url.searchParams.get('notice'))})
   if(op==='mark'){
     const ids=(JSON.parse(String(body)) as {ids:string[]}).ids
     const selected=owned.filter(row=>ids.includes(row.id))

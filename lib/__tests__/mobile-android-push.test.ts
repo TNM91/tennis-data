@@ -18,10 +18,26 @@ function fixture(permission='granted') {
   const request=vi.fn(async(_session:Session,data?:unknown)=>data?{ok:true}:{ok:true,available:true})
   const storage={getItem:vi.fn(async()=>saved),setItem:vi.fn(async(_key:string,value:string)=>{saved=value}),removeItem:vi.fn()}
   const client={auth:{getSession:vi.fn(async()=>({data:{session:session()},error:null}))}} as unknown as SupabaseClient
-  const onCoachActivityOpen=vi.fn(),onHitOpen=vi.fn(),onReceive=vi.fn()
-  const controller=createNativePush(client,vi.fn(),{platform:'android',plugin:plugin as unknown as PushNotificationsPlugin,storage,request,onCoachActivityOpen,onHitOpen,onReceive})
-  return {controller,plugin,request,storage,handlers,onCoachActivityOpen,onHitOpen,onReceive,saved:()=>JSON.parse(saved)}
+  const onCoachActivityOpen=vi.fn(),onHitOpen=vi.fn(),onReceive=vi.fn(),onScoreOpen=vi.fn()
+  const controller=createNativePush(client,vi.fn(),{platform:'android',plugin:plugin as unknown as PushNotificationsPlugin,storage,request,onCoachActivityOpen,onHitOpen,onReceive,onScoreOpen})
+  return {controller,plugin,request,storage,handlers,onCoachActivityOpen,onHitOpen,onReceive,onScoreOpen,saved:()=>JSON.parse(saved)}
 }
+it('holds a cold Match Day notification for its account and rejects other users and malformed links',async()=>{
+  const f=fixture(),href='/mylab?matchScoreNotice='+other
+  const tap=(recipient:string,link=href)=>f.handlers.pushNotificationActionPerformed({notification:{data:{recipient,href:link}}} as never)
+  tap(owner)
+  expect(f.onScoreOpen).not.toHaveBeenCalled()
+  f.controller.setSession(session())
+  await vi.waitFor(()=>expect(f.controller.isEnabled()).toBe(true))
+  expect(f.onScoreOpen).toHaveBeenCalledExactlyOnceWith(other,owner)
+  tap(other)
+  tap(owner,href+'&player='+owner)
+  tap(owner,'https://example.org'+href)
+  expect(f.onScoreOpen).toHaveBeenCalledTimes(1)
+  f.handlers.pushNotificationReceived({data:{recipient:owner,href}} as never)
+  expect(f.onReceive).toHaveBeenCalledExactlyOnceWith(owner)
+  f.controller.dispose()
+})
 it('uses a separate Android registration endpoint with the same bounded bearer transport',async()=>{
   const transport={get:vi.fn<(options:unknown)=>Promise<{status:number;data:{ok:boolean;available:boolean}}>>().mockResolvedValue({status:200,data:{ok:true,available:true}})}
   await nativePushRequest(session(),undefined,transport as never,true,'android')

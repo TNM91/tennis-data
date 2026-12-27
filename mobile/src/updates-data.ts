@@ -13,6 +13,7 @@ import {boardHeader} from '../../lib/team-match-day'
 import {readPracticeReminderDestination} from '../../lib/native-practice-reminder-contract'
 import {matchReminderScope} from '../../lib/native-team-match-reminder-contract'
 import {readCourtCheckInLink,type CourtCheckInTarget} from '../../lib/native-team-court-check-in'
+import {scoreAlertKind} from '../../lib/match-score-alerts'
 import {leagueScheduleUpdateLink} from '../../lib/native-league-schedule-contract'
 import {leagueScoreUpdateLink} from '../../lib/native-league-score-contract'
 import {leagueEntryUpdateLink} from '../../lib/native-league-entry-contract'
@@ -115,6 +116,18 @@ export async function markUpdatesRead(client:SupabaseClient,owner:string,current
   if(found.error)throw Error('Read status was not confirmed. Refresh updates before trying again.')
   return confirmUpdatesRead(found.data,owner,ids)
 }
+export async function resolveScoreNotice(client:SupabaseClient,owner:string,current:()=>boolean,notice:string){
+  if(!firstPartyBuild||!updateId(notice))return null
+  const session=await updateOwner(client,owner,current)
+  const response=await firstPartyUpdatesRequest(client,owner,current,session.access_token,{op:'score',notice})
+  const {rows}=parseUpdatePage(response.rows,owner)
+  if(rows.length!==1||rows[0].id!==notice)return null
+  const action=updateAction(rows[0])
+  if(action?.kind!=='court-check-in'||!action.target.scoreAlert)return null
+  if(!rows[0].readAt)await markUpdatesRead(client,owner,current,[notice])
+  return action
+}
+
 export function updateAction(row:InternalNotification):UpdateAction|null{
   const href=row.href
   if(!href||href.length>1800||/[\u0000-\u0020\\]/.test(href))return null
@@ -148,7 +161,15 @@ export function updateAction(row:InternalNotification):UpdateAction|null{
         return target?{kind:'backup-plan',roomId:row.conversationId,scope:target.scope,revision:target.revision,stamp,label:'Review backups'}:null
       }
       const checkIn=firstPartyBuild&&!row.scheduleEventId?readCourtCheckInLink(u):null
-      if(checkIn&&checkIn.roomId===row.conversationId)return {kind:'court-check-in',...checkIn,label:checkIn.target.live?'Open Match Day':checkIn.target.cover?'Review substitution':'Open court check-in'}
+      if(checkIn&&checkIn.roomId===row.conversationId){
+        const scoreAlert=checkIn.target.live?scoreAlertKind(row.title):undefined
+        if(scoreAlert){
+          if(scoreAlert!=='report'&&checkIn.target.player!==row.recipientProfileId)return null
+          const label={report:'Review court score',returnScore:'Correct my score',approve:'View approved score'}[scoreAlert]
+          return {kind:'court-check-in',...checkIn,target:{...checkIn.target,scoreAlert},label}
+        }
+        return {kind:'court-check-in',...checkIn,label:checkIn.target.live?'Open Match Day':checkIn.target.cover?'Review substitution':'Open court check-in'}
+      }
       if(firstPartyBuild&&u.pathname==='/team-room'&&!u.hash&&!row.scheduleEventId&&updateId(row.conversationId)&&
         (u.searchParams.has('shortage')||u.searchParams.has('seasonLineup'))&&[...u.searchParams].length===4){
         const params=new URLSearchParams(u.searchParams)

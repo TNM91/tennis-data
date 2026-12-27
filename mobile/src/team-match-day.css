@@ -179,6 +179,15 @@ dialog.team-invite-dialog.team-match-planning-sheet.day-expanded[open]{
 .day-expanded .team-day article header span{font-size:.8rem;font-weight:720}
 .day-expanded .team-day article p,.day-expanded .team-day .day-controls p{color:#c0d5ef;line-height:1.45;font-size:.93rem}
 .day-expanded .team-day article>b{font-size:1.3rem;font-variant-numeric:tabular-nums}
+.day-expanded .team-day .day-final{display:grid;gap:5px;border-top:1px solid #395878;padding-block-start:10px}
+.day-expanded .team-day .day-final small{font-size:.76rem;font-weight:760;letter-spacing:.1em;text-transform:uppercase;color:#aad5ff}
+.day-expanded .team-day .day-final strong{font-size:1.26rem;font-variant-numeric:tabular-nums;color:#f4f9ff}
+.day-expanded .team-day article:has(.day-final[data-mine=true]){
+ border-color:#4c78a5;background:radial-gradient(ellipse at 100% 0%,#204c86a6,transparent 80%),linear-gradient(135deg,#112d50,#081a31);
+}
+.day-expanded .team-day .day-final[data-mine=true] small{color:#c1f36a}
+.day-expanded .team-day .day-final[data-mine=true] strong{font-size:1.45rem}
+.day-expanded .team-day article:has(.day-report) header span{color:#ffda91}
 .day-expanded .team-day article[data-phase=playing]{border-color:#63bbf9}
 .day-expanded .team-day article:has(.day-clinch){border-color:#b2d976}
 .day-expanded .team-day article:focus:not(:focus-visible){outline:none}
