@@ -65,6 +65,14 @@ async function checkPracticeDay(db:PGlite,room:string){
   expect(await live()).toHaveLength(1)
   // Access and calendar changes can race the worker after it has claimed a device.
   await db.exec('savepoint after_claim')
+  // Recheck both accounts even if only the adult partner opted into a reminder.
+  for(const member of [owner,contact]){
+    await db.query("update private.native_age_decisions set band='teen' where member=$1",[member])
+    expect(await live()).toHaveLength(0)
+    expect(await read(owner)).toEqual([])
+    expect(await read(contact)).toEqual([])
+    await db.exec('rollback to after_claim')
+  }
   await db.query('insert into team_chat_blocks(owner_user_id,blocked_user_id) values($1,$2)',[contact,owner])
   expect(await live()).toHaveLength(0)
   await db.exec('rollback to after_claim')
@@ -127,6 +135,14 @@ async function checkPracticeDay(db:PGlite,room:string){
   expect(await act(owner,3021,id(3008),repeat)).toBe('busy')
   expect(await bookings()).toEqual([])
   await db.exec('savepoint awaiting_partner')
+  // A legacy account can still chat. That exception must never authorize a
+  // repeat practice or write either person's calendar, even with an old offer.
+  for(const member of [owner,contact]){
+    await db.query('delete from private.native_age_decisions where member=$1',[member])
+    expect(await followup(owner,3022,{response:'accept',offer:id(3020)})).toBe('forbidden')
+    expect(await bookings()).toEqual([])
+    await db.exec('rollback to awaiting_partner')
+  }
   await db.query('update internal_messages set deleted_at=now() where id=$1',[id(3011)])
   expect(await followup(owner,3022,{response:'accept',offer:id(3020)})).toBe('stale')
   expect(await bookings()).toEqual([])
@@ -398,7 +414,37 @@ it('keeps contacts consensual and player chats private while delivering one noti
     expect(await family(stranger,'declare',{band:'under13'})).toMatchObject({band:'under13'})
     expect(await family(stranger,'declare',{band:'adult'})).toEqual({code:'unavailable'})
     await db.exec('rollback;begin')
+    // Recreate an older coach thread before the player reaches the age screen.
+    // Email confirmation alone still permits legacy messaging, but not adult-only features.
+    const coachingRoom=id(7010)
+    await asUser(stranger,async()=>{
+      expect((await db.query('select native_social_eligible() social, native_adult_eligible() adult')).rows)
+        .toEqual([{social:true,adult:false}])
+    })
+    await db.query("insert into internal_conversations(id,conversation_type,related_entity_type,status,created_by_user_id) values($1,'direct','coach_student','open',$2)",[coachingRoom,owner])
+    await db.query('insert into internal_conversation_participants(conversation_id,profile_id) values($1,$2),($1,$3)',[coachingRoom,owner,stranger])
+    const coachMessage=(sender:string)=>db.query(
+      "insert into internal_messages(id,conversation_id,sender_user_id,body,message_kind,created_at) values(gen_random_uuid(),$1,$2,'Practice','message',now()) returning id",
+      [coachingRoom,sender])
+    const coachNotice=()=>db.query(
+      "insert into internal_notifications(recipient_profile_id,actor_user_id,notification_type,title,body,href,conversation_id) values($1,$2,'message','Coach','Practice','/chats',$3) returning recipient_profile_id",
+      [stranger,owner,coachingRoom])
+    const checkPrivateCoachingBlocked=async()=>{
+      for(const sender of [owner,stranger]){
+        await db.exec('savepoint coach_send')
+        await expect(coachMessage(sender)).rejects.toMatchObject({code:'42501',message:'Communication restricted'})
+        await db.exec('rollback to coach_send; release coach_send')
+      }
+      expect((await coachNotice()).rows).toHaveLength(0)
+    }
+    expect((await coachMessage(owner)).rows).toHaveLength(1)
+    expect((await coachNotice()).rows).toHaveLength(1)
+    await db.exec('savepoint before_age_screen')
+    expect(await family(stranger,'screen')).toMatchObject({band:'unknown'})
+    await checkPrivateCoachingBlocked()
+    await db.exec('rollback to before_age_screen; release before_age_screen')
     expect(await family(stranger,'declare',{band:'teen'})).toMatchObject({band:'teen'})
+    await checkPrivateCoachingBlocked()
     expect(await family(stranger,'declare',{band:'adult'})).toEqual({code:'unavailable'})
     await asUser(stranger,async()=>{
       expect((await db.query('select native_social_eligible() allowed')).rows).toEqual([{allowed:false}])
@@ -418,6 +464,8 @@ it('keeps contacts consensual and player chats private while delivering one noti
     expect((await family(stranger,'approve',key)).links[0].status).toBe('guardian')
     expect((await family(contact,'approve',key)).links[0].status).toBe('linked')
     expect((await family(stranger)).links[0].status).toBe('linked')
+    // A school link authorizes supervised tools only, never a personal coach DM.
+    await checkPrivateCoachingBlocked()
     expect((await family(guest)).links).toEqual([])
     expect(await action(stranger,'group',{request:group,text:'No access',members:[]})).toEqual({code:'forbidden'})
     await db.exec('update private.native_school_offices set suspended=true')
