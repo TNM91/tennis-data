@@ -77,16 +77,18 @@ it('keeps badge counts and lists consistent with the chat and coaching links a c
     const lineups='not.like./team-room?%&seasonLineup=%'
     const backups='not.like./team-room?%&backupPlan=%'
     const reviews='not.like./team-room?%&captainReview=%'
-    expect(await filters({})).toEqual([coach,matches,practices,lineups,backups,reviews])
-    expect(await filters({'x-tiq-coach-activity':'1'})).toEqual([matches,practices,lineups,backups,reviews])
-    expect(await filters({'X-TenAceIQ-Exhibitions':'1'})).toEqual([coach,practices,lineups,backups,reviews])
+    const live='not.like./team-room?%&live=1'
+    expect(await filters({})).toEqual([coach,matches,practices,lineups,backups,live,reviews])
+    expect(await filters({'x-tiq-coach-activity':'1'})).toEqual([matches,practices,lineups,backups,live,reviews])
+    expect(await filters({'X-TenAceIQ-Exhibitions':'1'})).toEqual([coach,practices,lineups,backups,live,reviews])
     const previous={'x-tiq-coach-activity':'1','X-TenAceIQ-Exhibitions':'1'}
-    expect(await filters(previous)).toEqual([practices,lineups,backups,reviews])
+    expect(await filters(previous)).toEqual([practices,lineups,backups,live,reviews])
     const practiceClient={...previous,'X-TenAceIQ-Group-Practice-Alerts':'1'}
-    expect(await filters(practiceClient)).toEqual([lineups,backups,reviews])
+    expect(await filters(practiceClient)).toEqual([lineups,backups,live,reviews])
     const lineupClient={...practiceClient,'X-TenAceIQ-Season-Lineups':'1'}
-    expect(await filters(lineupClient)).toEqual([backups,reviews])
-    expect(await filters({...lineupClient,'X-TenAceIQ-Backup-Alerts':'1'})).toEqual([reviews])
-    expect(await filters({...lineupClient,'X-TenAceIQ-Backup-Alerts':'2'})).toEqual([])
+    expect(await filters(lineupClient)).toEqual([backups,live,reviews])
+    expect(await filters({...lineupClient,'X-TenAceIQ-Backup-Alerts':'1'})).toEqual([live,reviews])
+    expect(await filters({...lineupClient,'X-TenAceIQ-Backup-Alerts':'2'})).toEqual([live])
+    expect(await filters({...lineupClient,'X-TenAceIQ-Backup-Alerts':'2','X-TenAceIQ-Match-Day':'1'})).toEqual([])
   }
 })

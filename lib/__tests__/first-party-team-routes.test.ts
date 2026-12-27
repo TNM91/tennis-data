@@ -489,6 +489,14 @@ it('scopes Match Day to the active first-party team and derives permissions and 
  expect(response.status).toBe(200)
  expect(await response.json()).toMatchObject({owner,roomId:approved.roomId,day:{captain:true},releaseScope:'first-party'})
  expect(rpc).toHaveBeenLastCalledWith('native_team_match_day_v2',expect.objectContaining({p_captain:true}))
+ const report={...args,change:{kind:'report',court:1,score:'3-6 2-6',won:true,player:fingerprint.inviteId,prior:null,expected:null}}
+ expect((await write(post(report))).status).toBe(400)
+ const request=post(report)
+ request.headers.set('X-TenAceIQ-Match-Day','1')
+ expect((await write(request)).status).toBe(200)
+ expect(rpc).toHaveBeenLastCalledWith('native_team_match_day_v3',expect.objectContaining({
+  p_owner:owner,p_change:{kind:'report',court:1,score:'3-6, 2-6',won:false,expected:null,prior:null},p_href:expect.stringContaining('&player='+owner+'&live=1')
+ }))
 })
 
 it('binds season reminder reads and sends to the approved team and rejects mixed targets',async()=>{
