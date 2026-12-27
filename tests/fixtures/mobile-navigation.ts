@@ -256,6 +256,8 @@ const practiceCopyScenario=new URL(location.href).searchParams.get('practice-cop
 const practiceCopyFixture={roster:privateRoster,loseNextAnnouncement:false,replyOnAnnouncement:false,announcements:0,requests:[] as {path:string;method:string;body:unknown}[]}
 Object.assign(window,{practiceCopyFixture})
 const attendanceFixture=new Map<string,boolean|null>()
+const impactFixture={extra:false,empty:false,conflict:false,hold:false,resume:()=>{}}
+Object.assign(window,{impactFixture})
 let privatePractice:NativePractice|null=null
 let privateReply:PlayerPractice['mine']['response']='unanswered',privateReplyNote=''
 const privateRsvpPath=practiceRsvpPath('44444444-4444-4444-8444-444444444444')
@@ -379,6 +381,10 @@ if(privateTeam&&(new URL(location.href).searchParams.has('posted-practice')||pra
   privatePractice.focus='Practice focus: Backhand returns\nPlease mark In, Out, or Maybe for the original practice.'
   privatePractice.recurrence=practiceCopyScenario==='completed'?'':'weekly'
   if(practiceCopyScenario==='completed')privatePractice.date='2026-12-02'
+  if(practiceCopyScenario==='impact'){
+   privatePractice.date='2026-10-28'
+   privatePractice.focus='Practice focus: Match tiebreaks · 15 min\nStart at 6–6. Play to 10, win by two. Switch ends and repeat.\nPlease mark In, Out, or Maybe.'
+  }
   privatePractice.roster[0]={...privatePractice.roster[0],response:'in',displayStatus:'in',respondedAt:updatedAt,confirmedAt:updatedAt}
  }
  firstPartyTeamMessages.push({
@@ -977,6 +983,9 @@ window.fetch=async(input,init)=>{
    return Response.json({...base,eventId,result:seriesDates.length?{mode:'existing',dates:dashboard,snapshot}:{mode:'preview',revision,snapshot,dates,names:['Sam','Alex']}})
   }
   if(privatePractice&&url.pathname.endsWith('/attendance')){
+   if(practiceCopyScenario==='impact'&&(params.get('eventId')!==privatePractice.id||params.get('stamp')!==privatePractice.updatedAt))return Response.json({ok:false},{status:409})
+   if(practiceCopyScenario==='impact'&&impactFixture.conflict)return Response.json({ok:false},{status:409})
+   if(practiceCopyScenario==='impact'&&impactFixture.hold)await new Promise<void>(resolve=>{impactFixture.resume=resolve})
    if(location.search.includes('practice-rotations=1')&&init?.method==='GET')return Response.json({ok:true,owner,eventId:privatePractice.id,marks:[true,true,false,null,true].map((present,i)=>({arrival:i===3?'late':null,id:'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa'+i,present}))})
    if(init?.method==='PATCH')for(const x of JSON.parse(String(init.body)).changes)attendanceFixture.set(x.id,x.present)
    return Response.json({ok:true,owner,eventId:privatePractice.id,marks:privatePractice.roster.map(p=>({id:p.id,present:attendanceFixture.get(p.id)??null,marked:3,attended:2}))})
@@ -1116,6 +1125,13 @@ window.fetch=async(input,init)=>{
     confirmedAt:null,respondedAt:privatePractice!.updatedAt,updatedAt:privatePractice!.updatedAt
    }))
    return Response.json({...base,practices:[{...privatePractice,capacity:4,roster}]})
+  }
+  if(practiceCopyScenario==='impact'&&privatePractice){
+   if(impactFixture.empty)return Response.json({...base,practices:[]})
+   if(impactFixture.extra)return Response.json({...base,practices:[privatePractice,{
+    ...privatePractice,id:'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',date:'2026-10-27',roster:[],status:'completed',inviteId:null,
+    title:'Earlier team practice with a deliberately long name to test narrow screens',focus:'Returns & recovery',
+   }]})
   }
   return Response.json({...base,practices:privatePractice?[privatePractice]:[]})
  }

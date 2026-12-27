@@ -173,6 +173,10 @@ export function performancePanel(data:TeamResults,stats:Season,selected=''){
   <summary>Season performance</summary>
   <div class="sp-body">
    ${focus?'':captainTakeaways(stats,name)}
+   ${focus?'':`<div class="season-impact" hidden>
+    <button class="secondary" type="button" data-impact-toggle aria-expanded="false">Practice impact</button>
+    <div data-impact-body hidden></div>
+   </div>`}
    <p class="sp-sample">${data.more?'Loaded results only · ':''}${coverage}${defaults?' · '+defaults+' '+(defaults===1?'default':'defaults')+' excluded':''}</p>
    ${data.more?`<button type="button" class="secondary" data-full-season>Include earlier results</button>
     <span data-history-error role="alert"></span>`:''}

@@ -1,6 +1,8 @@
 import {Share as RecapShare} from '@capacitor/share'
 import {scorePairs,scoreText} from './team-score-sets'
 import {seasonPanel,seasonStats,weeklyRecap} from './team-season'
+import {bindPracticeImpact} from './practice-impact-view'
+import {openAttendance} from './practice-attendance-view'
 import {pairPreview,performancePanel,suggestPair,teamPracticeFocus,unavailablePair,type PairPlan} from './season-performance'
 import {completeSeason} from './season-history'
 import {opponentHistory} from './season-matchup'
@@ -864,6 +866,10 @@ export function openTeamResults(client:SupabaseClient,owner:string,room:NativeTe
    if(!breakdown||!sample.canEdit)return
    const selected=data
    const valid=()=>active()&&breakdown.isConnected&&!busy&&!!data?.canEdit&&selected===data
+   const impact=breakdown.querySelector<HTMLElement>('.season-impact')
+   if(impact&&openPractice)bindPracticeImpact(impact,client,owner,room,sample,valid,(session,current,done)=>{
+    if(current()&&!practiceSheet?.isOpen())practiceSheet=openAttendance(client,owner,room,session,current,done)
+   })
    const practice=breakdown.querySelector<HTMLButtonElement>('[data-practice-plan]')
    const plan=teamPracticeFocus(practice?.dataset.practicePlan??'')
    if(practice&&plan&&openPractice){

@@ -11024,13 +11024,13 @@ test('captain score dashboard retries independently and prevents editing a repla
  expect(await page.evaluate(()=>Reflect.get(window,'teamResultFixture').writes)).toEqual([])
 })
 
-async function openPlayerCourtSummary(page:Page,width=390,secureDrafts=false,withChat=false,asCaptain=false,practiceAccess=false){
+async function openPlayerCourtSummary(page:Page,width=390,secureDrafts=false,withChat=false,asCaptain=false,practiceAccess=false,impact=false){
  // eslint-disable-next-line react-hooks/rules-of-hooks -- This helper bundles a browser fixture; it does not call React hooks.
  await useFirstPartyNavigation(page)
  await page.setViewportSize({width,height:width===390?568:720})
  await page.clock.setFixedTime(new Date('2026-11-12T18:00:00Z'))
  await page.goto(origin+'/?manual-team-schedule=1'+(width===320?'&large=1':'')+(secureDrafts?'&secure-score-drafts=1':'')+(withChat?'&player-chat=1':'')+
-  (practiceAccess?'&private-team-tools=captain':''))
+  (practiceAccess?'&private-team-tools=captain':'')+(impact?'&posted-practice=1&practice-copy=impact':''))
  await page.evaluate(captain=>{
   const state=window as unknown as {manualScheduleFixture:{captain:boolean};teamResultFixture:TeamResultEntry}
   state.manualScheduleFixture.captain=captain
@@ -11047,8 +11047,8 @@ async function openPlayerCourtSummary(page:Page,width=390,secureDrafts=false,wit
  return {open,results,composer:page.getByRole('textbox',{name:'Message your team',exact:true})}
 }
 
-async function openSeasonPerformance(page:Page,width:number,longSeason=false,practiceAccess=false){
- const {open,results,composer}=await openPlayerCourtSummary(page,width,false,true,true,practiceAccess)
+async function openSeasonPerformance(page:Page,width:number,longSeason=false,practiceAccess=false,impact=false){
+ const {open,results,composer}=await openPlayerCourtSummary(page,width,false,true,true,practiceAccess,impact)
  await page.setViewportSize({width,height:844})
  await page.evaluate(longSeason=>{
   const f=Reflect.get(window,'teamResultFixture'),m=Reflect.get(window,'manualScheduleFixture')
@@ -11066,6 +11066,9 @@ async function openSeasonPerformance(page:Page,width:number,longSeason=false,pra
    score:{revision:crypto.randomUUID(),won:1,lost:1,courtScores:i<3?['6-2 6-1','1-6 2-6']:['4-6 3-6',i===4?'W-DEFAULT':'6-2 6-1'],
     courtPlayers:[[casey,alex],[]]},
   }))
+  if(location.search.includes('practice-copy=impact')){
+   for(const row of f.earlier)row.score.courtScores=['6-4 3-6 10-6','1-6 2-6']
+  }
   if(longSeason){
    const partners=['Jordan','Sam'].map(name=>({id:crypto.randomUUID(),name}))
    m.extraPlayers=partners.map(p=>({...p,choice:'in'}))
@@ -11146,6 +11149,70 @@ test('captain player focus never substitutes an unrelated pair after a withdrawa
  await expect(page.locator('[data-match-lineup-player]')).toHaveCount(0)
 })
 
+for(const width of [320,390])test('captain compares practice impact with marked attendance at '+width,async({page},info)=>{
+ await page.addInitScript({path:'node_modules/axe-core/axe.min.js'})
+ const {perf,results}=await openSeasonPerformance(page,width,false,true,true)
+ const panel=perf.locator('.season-impact')
+ const requests=()=>page.evaluate(()=>Reflect.get(window,'practiceCopyFixture').requests.map((r:{method:string})=>r.method))
+ expect(await requests()).toEqual([])
+ await panel.getByRole('button',{name:'Practice impact'}).click()
+ await expect(panel).toContainText('No one marked present')
+ await expect(panel.locator('.impact-chart')).toHaveCount(0)
+ expect(await requests()).toEqual(['GET','GET'])
+ await panel.getByRole('button',{name:'Take attendance'}).click()
+ const attendance=page.getByRole('dialog',{name:'Practice attendance'})
+ await attendance.getByRole('button',{name:'Here'}).first().click()
+ await attendance.getByRole('button',{name:'Save attendance'}).click()
+ await expect(attendance).toContainText('Attendance saved')
+ await attendance.getByRole('button',{name:'Back to results'}).click()
+ const metric=panel.getByRole('combobox',{name:'Compare court wins'})
+ await expect(metric).toHaveValue('decider')
+ await expect(panel).toContainText('1 marked present')
+ await expect(panel.locator('.impact-record b')).toHaveText(['2 of 2 won','2 of 4 won'])
+ await expect(panel.locator('.impact-record strong')).toHaveText(['100%','50%'])
+ await expect(panel).not.toContainText(/\b(Alex|Sam|Casey|Topspin Club)\b/)
+ await panel.evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}))
+ await panel.screenshot({path:info.outputPath('impact-'+width+'.png'),scale:'css'})
+ expect(await results.evaluate(el=>[el,...el.querySelectorAll<HTMLElement>('.season-impact,.impact-report,.impact-record,[data-impact-body]')]
+  .filter(node=>node.scrollWidth>node.clientWidth+1).map(node=>[node.className,node.scrollWidth,node.clientWidth,
+   [...node.querySelectorAll('*')].filter(child=>child.getBoundingClientRect().right>node.getBoundingClientRect().right+1)
+    .slice(0,5).map(child=>child.tagName+'.'+child.className)]))).toEqual([])
+ await checkNativePanel(page,info,'practice-impact-'+width)
+ await metric.selectOption('all')
+ await expect(panel.locator('.impact-record b')).toHaveText(['2 of 4 won','2 of 6 won'])
+ await metric.selectOption('pairs')
+ await expect(panel.locator('.impact-record b')).toHaveText(['2 of 2 won','2 of 3 won'])
+ expect(await requests()).toEqual(['GET','GET','GET','PATCH','GET'])
+ await perf.getByRole('combobox',{name:'Player focus'}).selectOption({label:'Casey'})
+ await expect(perf.locator('.season-impact')).toHaveCount(0)
+})
+
+test('captain practice impact recovers from changes and ignores a late roll for another session',async({page})=>{
+ const {perf,results}=await openSeasonPerformance(page,320,false,true,true)
+ const panel=perf.locator('.season-impact')
+ const toggle=panel.getByRole('button',{name:'Practice impact'})
+ await page.evaluate(()=>Object.assign(Reflect.get(window,'impactFixture'),{empty:true}))
+ await toggle.click()
+ await expect(panel).toContainText('No past practices')
+ await toggle.click()
+ await page.evaluate(()=>Object.assign(Reflect.get(window,'impactFixture'),{empty:false,conflict:true,extra:true}))
+ await toggle.click()
+ await expect(panel).toContainText('Couldn’t verify')
+ await expect(panel.locator('.impact-chart')).toHaveCount(0)
+ await page.evaluate(()=>Object.assign(Reflect.get(window,'impactFixture'),{conflict:false,hold:true}))
+ await panel.getByRole('button',{name:'Refresh practices'}).click()
+ await expect.poll(()=>page.evaluate(()=>Reflect.get(window,'practiceCopyFixture').requests.filter((r:{path:string})=>r.path.endsWith('/attendance')).length)).toBe(2)
+ await panel.getByRole('combobox',{name:'Team practice'}).selectOption({index:1})
+ await expect(panel).toContainText('Returns & recovery')
+ await expect(panel).toContainText('Completed practice')
+ await expect(panel.locator('.impact-record b')).toHaveText(['1 of 2 won','3 of 8 won'])
+ await page.evaluate(()=>Reflect.get(window,'impactFixture').resume())
+ await panel.getByRole('combobox',{name:'Compare court wins'}).selectOption('pressure')
+ await expect(panel.locator('.impact-record b')).toHaveText(['1 of 1 won','3 of 5 won'])
+ expect(await results.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true)
+ await expect(panel.getByRole('button',{name:'Take attendance'})).toHaveCount(0)
+})
+
 for(const width of [320,390])test('captain plans a practice from match patterns at '+width,async({page},info)=>{
  await page.addInitScript({path:'node_modules/axe-core/axe.min.js'})
  const {perf,results}=await openSeasonPerformance(page,width,false,true)
@@ -11194,6 +11261,7 @@ for(const width of [320,390])test('captain plans a practice from match patterns 
 for(const width of [320,390])test('captain season performance builds a private draft from confirmed partners at '+width+'px',async({page},info)=>{
  const {perf,results,composer}=await openSeasonPerformance(page,width)
  await expect(perf.getByRole('button',{name:'Plan this practice'})).toHaveCount(0)
+ await expect(perf.getByRole('button',{name:'Practice impact'})).toHaveCount(0)
  const fits=async()=>expect(await results.evaluate(el=>[el,...el.querySelectorAll<HTMLElement>('.sp-body,.sp-pick,.sp-toggle,[data-performance-panel]:not([hidden])')]
   .every(node=>node.scrollWidth<=node.clientWidth+1))).toBe(true)
  const pair=perf.locator('[data-performance-panel=Pairs]')
