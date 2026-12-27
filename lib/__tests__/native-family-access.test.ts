@@ -107,8 +107,16 @@ it('validates family response roles and supports exact verified addresses only',
  expect(()=>familyState({band:'teen',links:[],offices:[{id,school:'North Ridge'}]})).toThrow()
  expect(()=>familyState({band:'unknown',offices:[],links:[{id,school:'North Ridge',role:'guardian',status:'guardian',athlete:'A',guardian:'G',expires:new Date().toISOString()}]})).toThrow()
 })
-it('requires adult status on all communication routes, even on older clients, but preserves account help',async()=>{
+it('uses separate checks for general communication and declared adult access',async()=>{
+ const client={rpc:async(name:string)=>({data:name==='native_social_eligible'})} as unknown as SupabaseClient
+ expect(await socialAccess(client)).toBe(true)
+ expect(await socialAccess(client,true)).toBe(false)
+})
+
+it('requires social eligibility on coaching and communication routes but preserves account help',async()=>{
  const check=(path:string)=>requiresSocialAccess(new Request('https://www.tenaceiq.com/api/'+path))
+ for(const path of ['connection','messages','invites','assessments','activity','alerts','tactics'])
+  expect(check('mobile/coach/'+path)).toBe(true)
  for(const path of ['mobile/coach/messages','mobile/practices','mobile/first-party/calendar','mobile/first-party/team-rooms','mobile/first-party/player-chats?invite=x','mobile/first-party/player-chats/branding','mobile/first-party/team-invites','mobile/captain','team-rooms'])expect(check(path)).toBe(true)
  for(const path of ['mobile/account','mobile/email','mobile/family','mobile/apple-purchases'])expect(check(path)).toBe(false)
  for(const path of ['player/calendar-items','player/coach-assignments'])expect(check(path)).toBe(true)

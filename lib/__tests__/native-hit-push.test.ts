@@ -1,6 +1,6 @@
 import {afterEach,expect,it,vi} from 'vitest'
 import type {SupabaseClient} from '@supabase/supabase-js'
-import {sendDueGroupPracticePush,sendDueNativeHitPush} from '../native-hit-push'
+import {sendDueGroupPracticePush,sendDueNativeHitPush,sendDuePartnerPracticePush} from '../native-hit-push'
 import {deliverActivityNotifications,nativeActivityPushConfiguration} from '../native-activity-push-server'
 
 vi.mock('server-only',()=>({}))
@@ -22,6 +22,24 @@ function mockDatabase(claimed:ReturnType<typeof device>[],eligible:string[]) {
   return {rpc,service:{rpc} as unknown as SupabaseClient}
 }
 afterEach(()=>vi.resetAllMocks())
+
+it('taps through to the confirmed partner practice with no court, person or recap in the push',async()=>{
+ const row={...device(1),practice_id:id(60)}
+ const rpc=vi.fn((name:string,args:{p_members?:string[]})=>{
+  const data=name==='claim_partner_practice_push'?[row]:name==='partner_practice_push_current'?[{attempt_id:row.attempt_id}]:
+   name==='native_eligible_recipients'?args.p_members:null
+  return {abortSignal:()=>({retry:()=>Promise.resolve({data,error:null})})}
+ })
+ vi.mocked(nativeActivityPushConfiguration).mockReturnValue({} as NonNullable<ReturnType<typeof nativeActivityPushConfiguration>>)
+ vi.mocked(deliverActivityNotifications).mockImplementation(async(requests,_config,payload)=>requests.map(({device,href,collapseId})=>{
+  expect(collapseId).toBe(row.practice_id)
+  expect(href).toBe('/chats?room='+row.room_id+'&practice='+row.practice_id)
+  expect(payload(device.profile_id,href).aps.alert.body).toBe('Your practice is coming up.')
+  return {device,result:{status:200},expired:false}
+ }))
+ expect(await sendDuePartnerPracticePush({rpc} as unknown as SupabaseClient)).toEqual({attempted:1,failed:0})
+ expect(rpc.mock.calls.at(-1)?.[0]).toBe('finish_partner_practice_push')
+})
 
 it('sends only current claims, expires them at the provider immediately, and receipts each device independently',async()=>{
   const rows=Array.from({length:4},(_,i)=>device(i+1))

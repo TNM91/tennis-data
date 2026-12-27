@@ -1,13 +1,13 @@
 import {afterEach,beforeEach,expect,it,vi} from 'vitest'
 
 const jobs=vi.hoisted(()=>({
-  teams:vi.fn(),hits:vi.fn(),practices:vi.fn(),configured:vi.fn(),
+  teams:vi.fn(),hits:vi.fn(),practices:vi.fn(),partners:vi.fn(),configured:vi.fn(),
 }))
 vi.mock('../mobile-account-auth',()=>({
   accountClient:()=>({rpc:jobs.teams}),
   accountResponse:(body:unknown,status=200)=>Response.json(body,{status}),
 }))
-vi.mock('../native-hit-push',()=>({sendDueNativeHitPush:jobs.hits,sendDueGroupPracticePush:jobs.practices}))
+vi.mock('../native-hit-push',()=>({sendDueNativeHitPush:jobs.hits,sendDueGroupPracticePush:jobs.practices,sendDuePartnerPracticePush:jobs.partners}))
 vi.mock('../native-activity-push-server',()=>({nativeActivityPushConfiguration:jobs.configured}))
 import {GET} from '../../app/api/cron/native-hit-reminders/route'
 
@@ -19,6 +19,7 @@ beforeEach(()=>{
   jobs.configured.mockReturnValue({android:{},apple:null})
   jobs.hits.mockResolvedValue({attempted:2,failed:0})
   jobs.practices.mockResolvedValue({attempted:1,failed:0})
+  jobs.partners.mockResolvedValue({attempted:0,failed:0})
 })
 afterEach(()=>{
   vi.resetAllMocks()
@@ -28,18 +29,22 @@ afterEach(()=>{
 it('requires scheduler authorization before claiming any reminders',async()=>{
   expect((await tick('wrong')).status).toBe(401)
   expect(jobs.teams).not.toHaveBeenCalled()
+  expect(jobs.partners).not.toHaveBeenCalled()
   expect(jobs.hits).not.toHaveBeenCalled()
   expect(jobs.practices).not.toHaveBeenCalled()
 })
 it('keeps team alerts running when neither phone provider is available',async()=>{
   jobs.configured.mockReturnValue(null)
   expect(await (await tick()).json()).toEqual({ok:true,state:'disabled'})
+  expect(jobs.partners).not.toHaveBeenCalled()
   expect(jobs.teams).toHaveBeenCalledWith('deliver_team_alert_batch')
   expect(jobs.hits).not.toHaveBeenCalled()
   expect(jobs.practices).not.toHaveBeenCalled()
 })
-it('checks both reminder types once on the same tick with Android alone',async()=>{
-  expect(await (await tick()).json()).toEqual({ok:true,attempted:3,failed:0})
+it('checks all reminder types once on the same tick with Android alone',async()=>{
+  jobs.partners.mockResolvedValue({attempted:2,failed:0})
+  expect(await (await tick()).json()).toEqual({ok:true,attempted:5,failed:0})
+  expect(jobs.partners).toHaveBeenCalledTimes(1)
   expect(jobs.hits).toHaveBeenCalledTimes(1)
   expect(jobs.practices).toHaveBeenCalledTimes(1)
 })

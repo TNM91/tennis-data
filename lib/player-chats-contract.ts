@@ -8,6 +8,7 @@ import { parseGroupPracticeAction,readGroupPractice,readWeeklyPractice,type Week
 import { parsePracticePollAction,readPracticePoll,type PracticePoll,type PracticePollAction } from './group-practice-poll'
 import { parseChatHitAction,readChatHit,type ChatHit,type ChatHitAction } from './chat-hit-contract'
 import { listedHittingClub } from './hitting-clubs'
+import {readPracticeShare,readPracticeReply,readPartnerOffer,readPartnerSessions,readPartnerUpdate,type PartnerSession,type PartnerUpdate,type PracticeReply,type PracticeShare,type PartnerOffer} from './partner-practice'
 import { parseExhibitionAction,readExhibitions,type Exhibition,type ExhibitionAction } from './chat-exhibition'
 
 export const playerChatInvitePath = '/chats/join'
@@ -53,6 +54,8 @@ const text = (value: unknown, max: number, multiline = false) => {
 }
 
 export type PlayerChatAction =
+  | PartnerUpdate
+  | PracticeReply
   | {action:'score_check_reply';room:string;id:string;decision:'confirmed'|'questioned';text?:string}
   | ExhibitionAction
   | GroupPracticeAction
@@ -70,10 +73,13 @@ export type PlayerChatAction =
   | { action: 'add'|'remove'|'block'; room: string; target: string }
   | { action: 'read'; room: string; id: string }
   | { action: 'leave'|'revoke_links'; room: string }
-  | { action: 'report'|'report_block'|'send'; room: string; id: string; text: string }
+  | { action: 'report'|'report_block'; room: string; id: string; text: string }
+  | { action: 'send'; room: string; id: string; text: string; practice?:PracticeShare }
 
 export function playerChatAction(value: unknown): PlayerChatAction {
   const row = lineupRecord(value), action = row.action
+  if(action==='partner_reply')return readPracticeReply(row)
+  if(action==='partner_reminder'||action==='partner_arrival'||action==='partner_recap'||action==='partner_again')return readPartnerUpdate(row)
   const exhibition = parseExhibitionAction(row)
   if (exhibition) return exhibition
   const practice = parseGroupPracticeAction(row)
@@ -136,6 +142,10 @@ export function playerChatAction(value: unknown): PlayerChatAction {
     return { action, room: id(row.room), id: id(row.id) }
   }
   if (action === 'send' || action === 'report' || action === 'report_block') {
+    if(action==='send'&&row.practice!==undefined){
+      exact('room','id','text','practice')
+      return {action,id:id(row.id),room:id(row.room),text:text(row.text,2400,true),practice:readPracticeShare(row.practice)}
+    }
     exact('room','id','text')
     const message = text(row.text,action === 'send' ? 2400 : 25,action === 'send')
     if (action !== 'send' && !isChatReportReason(message)) throw Error('Choose why you’re reporting this message.')
@@ -173,6 +183,8 @@ export type PlayerChatRoom = Omit<PlayerChatSummary,'unread'> & {
   weekly?:WeeklyPractice
   manage: boolean; messages: PlayerChatMessage[]; more: boolean; members: PlayerContact[]; practice?: GroupPractice | null; practicePoll?:PracticePoll|null
   hit?: ChatHit | null; confirmedHit?: ChatHit; canSuggestHit?: boolean; canOfferTimes?:boolean
+  partnerOffer?:PartnerOffer|null
+  partnerSessions?:PartnerSession[]
 }
 export type PersonalInvite = {id:string;expiresAt:string}
 export type ConnectionCard = {id:string;favorite:boolean;played:number;lastPlayed?:string;shared?:number;tiq?:number}
@@ -236,6 +248,8 @@ export function readPlayerChatRoom(value: unknown, room: string): PlayerChatRoom
   const practice=row.group===true&&Object.hasOwn(row,'practice')?readGroupPractice(row.practice):undefined
   return { id:room,title:text(row.title,100),group:flag(row.group),manage:flag(row.manage),more:flag(row.more),logo:readChatIcon(row.logo),
     ...(hit!==undefined ? {hit} : {}),
+    ...(row.group===false&&row.partnerOffer!==undefined?{partnerOffer:row.partnerOffer===null?null:readPartnerOffer(row.partnerOffer)}:{}),
+    ...(row.group===false&&row.partnerSessions!==undefined?{partnerSessions:readPartnerSessions(row.partnerSessions)}:{}),
     ...(row.canOfferTimes===true&&row.group===false?{canOfferTimes:true}:{}),
     ...(confirmedHit ? {confirmedHit} : {}), ...(row.canSuggestHit===true && row.group===false ? {canSuggestHit:true} : {}),
     ...(practice!==undefined?{practice}:{}),
