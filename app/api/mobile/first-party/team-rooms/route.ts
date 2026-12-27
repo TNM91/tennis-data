@@ -1,4 +1,5 @@
 import { seasonChange, seasonRows, validLineupWatch } from '@/lib/team-season-contract'
+import { scheduleMatchScorePush } from '@/lib/native-match-score-push'
 import { isCaptainChange, readHubChange, readSeasonDesk } from '@/lib/team-season-hub'
 import { seasonLineupsHeader } from '@/lib/team-season-lineups'
 import { isScoreCheckState, readCaptainChecks, readScoreRequest, scoreRequestText } from '@/lib/captain-score-check'
@@ -420,12 +421,14 @@ export async function POST(request: Request) {
       const liveAction = ['report','approve','returnScore','assign','games','announce','ack'].includes(change.kind)
       if(liveAction&&!board)return denied(400)
       const href = courtCheckInHref(selected, selected.roomId, { revision, lineupVersion, player: 'player' in change ? change.player : owner }) + (liveAction?'&live=1':'&cover=1')
-      const { data, error } = await service.rpc(board?'native_team_match_day_v3':'native_team_match_day_v2', {
+      const scoreKind = change.kind==='report'||change.kind==='approve'||change.kind==='returnScore'?change.kind:null
+      const { data, error } = await service.rpc(scoreKind?'native_team_score_action':board?'native_team_match_day_v3':'native_team_match_day_v2', {
         p_owner: owner, p_room: selected.roomId, p_team: selected.teamName, p_league: selected.leagueName, p_flight: selected.flight,
         p_captain: captain, p_revision: revision, p_version: lineupVersion, p_change: change, p_href: href,
       }).retry(false)
       if (error || ![200, 400, 403, 409].includes(data?.status)) return denied(503)
       if (data.status !== 200) return denied(data.status)
+      if (scoreKind && fixtureId(data.scoreEvent)) scheduleMatchScorePush(owner, data.scoreEvent, scoreKind)
       return json({ ok: true, owner, roomId: selected.roomId, revision, lineupVersion, day: data.day,
         posted: data.posted === true, accepted: data.accepted === true })
     }

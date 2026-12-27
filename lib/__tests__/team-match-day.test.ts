@@ -5,6 +5,15 @@ import {courtCheckInHref,readCourtCheckInLink} from '../native-team-court-check-
 const player='11111111-1111-4111-8111-111111111111'
 const revision='22222222-2222-4222-8222-222222222222'
 const lineupVersion='33333333-3333-4333-8333-333333333333'
+it('limits score feedback to private choices and preserves older return requests',()=>{
+ const correction={kind:'returnScore',court:2,expected:revision}
+ expect(dayAction(correction)).toEqual(correction)
+ for(const reason of ['winner','games','sets','tiebreak'])
+  expect(dayAction({...correction,reason,player})).toEqual({...correction,reason})
+ for(const reason of [null,{},['winner'],'','constructor','private text'])
+  expect(dayAction({...correction,reason})).toBeNull()
+ expect(dayAction({...correction,kind:'approve',reason:'games'})).toEqual({...correction,kind:'approve'})
+})
 it('separates live games from decisions and keeps client overrides out of player reports',()=>{
  const report={kind:'report',expected:null,prior:null,court:1,score:'4-6 4-6'}
  expect(dayAction({...report,won:true,player})).toEqual({...report,score:'4-6, 4-6',won:false})

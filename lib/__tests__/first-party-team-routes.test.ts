@@ -5,6 +5,8 @@ import { GET as room, POST as write } from '../../app/api/mobile/first-party/tea
 import { POST as brand } from '../../app/api/mobile/first-party/team-rooms/branding/route'
 import { POST as brandGroup } from '../../app/api/mobile/first-party/player-chats/branding/route'
 
+const scorePush=vi.hoisted(()=>vi.fn())
+vi.mock('@/lib/native-match-score-push',()=>({scheduleMatchScorePush:scorePush}))
 const { auth, from, rpc, act, read, save, access, manage, schedule, saveLogo, loadLogos } = vi.hoisted(() => ({
   rpc: vi.fn(),
   auth: vi.fn(), from: vi.fn(), act: vi.fn(), read: vi.fn(), save: vi.fn(), access: vi.fn(), manage: vi.fn(), schedule: vi.fn(), saveLogo: vi.fn(), loadLogos: vi.fn(),
@@ -493,10 +495,32 @@ it('scopes Match Day to the active first-party team and derives permissions and 
  expect((await write(post(report))).status).toBe(400)
  const request=post(report)
  request.headers.set('X-TenAceIQ-Match-Day','1')
- expect((await write(request)).status).toBe(200)
- expect(rpc).toHaveBeenLastCalledWith('native_team_match_day_v3',expect.objectContaining({
+ rpc.mockReturnValue({retry:async()=>({data:{status:200,day:{captain:false},scoreEvent:token}})})
+ const saved=await write(request)
+ expect(saved.status).toBe(200)
+ expect(await saved.json()).not.toHaveProperty('scoreEvent')
+ expect(scorePush).toHaveBeenCalledExactlyOnceWith(owner,token,'report')
+ expect(rpc).toHaveBeenLastCalledWith('native_team_score_action',expect.objectContaining({
   p_owner:owner,p_change:{kind:'report',court:1,score:'3-6, 2-6',won:false,expected:null,prior:null},p_href:expect.stringContaining('&player='+owner+'&live=1')
  }))
+ const retry=post(report)
+ retry.headers.set('X-TenAceIQ-Match-Day','1')
+ rpc.mockReturnValue({retry:async()=>({data:{status:409,scoreEvent:token}})})
+ expect((await write(retry)).status).toBe(409)
+ expect(scorePush).toHaveBeenCalledTimes(1)
+ const correction=(reason:unknown)=>{
+  const req=post({...args,change:{kind:'returnScore',court:1,expected:token,reason,player:fingerprint.inviteId}})
+  req.headers.set('X-TenAceIQ-Match-Day','1')
+  return write(req)
+ }
+ rpc.mockReturnValue({retry:async()=>({data:{status:200,day:{captain:true},scoreEvent:token}})})
+ expect((await correction('free text')).status).toBe(400)
+ expect(scorePush).toHaveBeenCalledTimes(1)
+ expect((await correction('winner')).status).toBe(200)
+ expect(rpc).toHaveBeenLastCalledWith('native_team_score_action',expect.objectContaining({
+  p_captain:true,p_change:{kind:'returnScore',court:1,expected:token,reason:'winner'},
+ }))
+ expect(scorePush).toHaveBeenLastCalledWith(owner,token,'returnScore')
 })
 
 it('binds season reminder reads and sends to the approved team and rejects mixed targets',async()=>{

@@ -28,6 +28,22 @@ beforeEach(() => {
   } } }))
 })
 
+it('resolves one current score notification through the signed-in inbox and rejects mixed targets',async()=>{
+  const headers={'X-TenAceIQ-Match-Day':'1'}
+  const url=base+'?op=score&notice='+id
+  expect((await GET(new Request(url))).status).toBe(400)
+  for(const extra of ['&notice='+id,'&op=count','&player='+owner,'&category=schedule'])
+    expect((await GET(new Request(url+extra,{headers}))).status).toBe(400)
+  expect(calls).toEqual([])
+  expect((await GET(new Request(url,{headers}))).status).toBe(200)
+  const query=calls[0].url
+  expect(query.pathname).toMatch(/native_first_party_updates$/)
+  expect(query.searchParams.get('recipient_profile_id')).toBe('eq.'+owner)
+  expect(query.searchParams.get('id')).toBe('eq.'+id)
+  expect(query.searchParams.get('href')).toBe('like./team-room?%&live=1')
+  expect(query.searchParams.get('title')).toContain('Court score approved')
+})
+
 it('requires a verified account and rejects invalid cursors before reading rows', async () => {
   auth.mockResolvedValueOnce(null).mockResolvedValueOnce(null)
   expect((await GET(new Request(base))).status).toBe(401)
