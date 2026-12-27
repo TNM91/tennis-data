@@ -43,7 +43,16 @@ function outingsFromMatches(owner:string,matches:ReviewCard[],practices:readonly
 function recapResult(owner:string,match:ReviewCard,skill:CountedPractice['skill']){
  const opening=courtStory(match.score,match.outcome)?.sets[0]
  if(!opening)return
- return {date:match.match_date,outcome:match.outcome,opener:opening.us+'–'+opening.them,state:signal(owner,match,skill)}
+ return {date:match.match_date,outcome:match.outcome,opener:opening.us+'–'+opening.them,wonOpener:opening.us>opening.them,state:signal(owner,match,skill)}
+}
+
+// Both the scorecard and the weekly report compare the immediately preceding
+// match. Two matches on its date make the order unknowable.
+function previousResult(owner:string,matches:ReviewCard[],index:number,practice:CountedPractice){
+ const prior=matches[index-1]
+ if(!prior||prior.match_date>=practice.day||prior.match_date<shiftCalendarDay(practice.day,-28)||
+  matches[index-2]?.match_date===prior.match_date)return
+ return recapResult(owner,prior,practice.skill)
 }
 
 // Reuse the weekly report's first match rule. For each skill, show the
@@ -56,20 +65,16 @@ export function scorecardPractices(owner:string,cards:readonly ReviewCard[],prac
  const matches=progressMatches(cards,today).filter(m=>m.format===match.format).reverse()
  const index=matches.findIndex(m=>m.id===match.id&&reviewFingerprint(m)===reviewFingerprint(match))
  if(index<0)return []
- const prior=matches[index-1]
  const seen=new Set<string>()
  return outingsFromMatches(owner,matches,recent,today,match.format)
   .sort((a,b)=>b.practice.time-a.practice.time)
   .flatMap(({match:next,practice})=>{
-   const {skill,day}=practice
+   const {skill}=practice
    if(next!==matches[index]||seen.has(skill.id))return []
    const after=recapResult(owner,match,skill)
    if(!after)return []
    seen.add(skill.id)
-   // No score comparison if we can't place the previous match strictly
-   // before the drill or identify a single match on its date.
-   const before=prior&&prior.match_date<day&&prior.match_date>=shiftCalendarDay(day,-28)&&
-    matches[index-2]?.match_date!==prior.match_date?recapResult(owner,prior,skill):undefined
+   const before=previousResult(owner,matches,index,practice)
    return [{practice,before,after}]
   })
 }
@@ -96,3 +101,45 @@ export function weekOuting(outings:readonly Outing[],start:string){
   .sort((a,b)=>b.match!.match_date.localeCompare(a.match!.match_date)||b.practice.time-a.practice.time)[0]
   ??outings.find(o=>o.practice.day>=start&&o.state==='Waiting')
 }
+
+// Each drill can contribute once per match. The report total counts the
+// match once even when several different skills were practiced before it.
+export function weeklyDrillReport(owner:string,cards:readonly ReviewCard[],practices:readonly CountedPractice[],
+ week:{format:Format;start:string;today:string}){
+ const {format,start,today}=week
+ const matches=progressMatches(cards,today).filter(m=>m.format===format).reverse()
+ const outings=outingsFromMatches(owner,matches,practices,today,format)
+ const recent=outings.filter(o=>o.match?o.match.match_date>=start:o.state==='Waiting'&&o.practice.day>=start)
+  .sort((a,b)=>b.practice.time-a.practice.time)
+ const ids=new Set<string>()
+ const skills=new Set(recent.map(o=>o.practice.skill.id))
+ const drills=Array.from(skills).flatMap(id=>{
+  const rows=recent.filter(o=>o.practice.skill.id===id)
+  const latest=weekOuting(rows,start)
+  if(!latest)return []
+  const seen=new Set<string>()
+  const changes=new Map<string,string>()
+  let held=0,work=0,paired=0,beforeWins=0,afterWins=0
+  let pending:ReviewCard|undefined
+  for(const {match,practice,state} of rows){
+   if(!match||seen.has(match.id))continue
+   seen.add(match.id)
+   ids.add(match.id)
+   if(state==='Held up')held++
+   else if(state==='Needs work')work++
+   else if(!pending&&(state==='To review'||state==='Mixed'))pending=match
+   const before=previousResult(owner,matches,matches.indexOf(match),practice)
+   const after=recapResult(owner,match,practice.skill)
+   if(!before||!after)continue
+   paired++
+   if(before.wonOpener)beforeWins++
+   if(after.wonOpener)afterWins++
+   if((before.state==='Needs work'&&state==='Held up')||(before.state==='Held up'&&state==='Needs work')){
+    changes.set(match.id,before.state+' → '+state)
+   }
+  }
+  return [{latest,held,work,unclear:seen.size-held-work,changes,paired,beforeWins,afterWins,pending}]
+ })
+ return {outings,drills,matchCount:ids.size}
+}
+export type WeeklyDrill=ReturnType<typeof weeklyDrillReport>['drills'][number]

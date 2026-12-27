@@ -1269,10 +1269,10 @@ async function lab(entry?:'coach'|'trophies'|PlayerLink|{scorecard:CalendarScore
         })
       }
       const practicePlan=mountGrowthHome(practiceFocus,client,current.user.id,active,(trigger,id)=>openPlan(trigger,id))
-      const starterAssessment = mountStarterTiq(starterTiq,current.user.id,active,(cardId,trigger)=>{
+      const starterAssessment = mountStarterTiq(starterTiq,current.user.id,active,(cardId,trigger,pressure)=>{
         if(!active()||document.querySelector('dialog[open]'))return
         trigger.focus({preventScroll:true})
-        training=openLevelUp(client,current.user.id,active,'catalog',{cardId,identitySlug:''})
+        training=openLevelUp(client,current.user.id,active,'catalog',{cardId,identitySlug:'',pressure})
       },()=>{
         const heading = matchLog.querySelector<HTMLElement>('#personal-matches-title')
         heading?.focus({preventScroll:true})

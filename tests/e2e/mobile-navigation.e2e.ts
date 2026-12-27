@@ -1251,6 +1251,60 @@ for(const width of [320,390])test('TiQ practice progress compares matched drills
  await expect(panel.getByRole('button',{name:/Review/})).toHaveCount(0)
 })
 
+for(const width of [320,390])test('Weekly improvement compares every practiced skill and opens the recommended version at '+width,async({page},info)=>{
+ await page.addInitScript({path:'node_modules/axe-core/axe.min.js'})
+ await useFirstPartyNavigation(page)
+ await page.setViewportSize({width,height:844})
+ await page.clock.setFixedTime(new Date(2026,11,24,12))
+ await page.goto(origin+'/?unlinked=1&training-inbox-review=1&drill-recommendation=1&return-check=1&weekly-returns=1'+(width===320?'&large=1':''))
+ const nav=page.getByRole('navigation',{name:'Main navigation'})
+ await nav.getByRole('button',{name:'Explore',exact:true}).click()
+ await page.evaluate(owner=>{
+  const {personalMatchFixture}=window as unknown as typeof import('../fixtures/mobile-personal-matches')
+  personalMatchFixture.rows=[]
+  for(const day of [24,20,18]){
+   const match_date='2026-12-'+day,format='singles',id=crypto.randomUUID()
+   const outcome=day===24?'Won':'Lost',score=day===24?'6-3 6-4':'3-6 4-6'
+   personalMatchFixture.rows.push({id,match_date,format,outcome,score,opponent:'Private weekly rival '+day,
+    owner_user_id:owner,calendar_match_id:null,created_at:match_date+'T15:00:00Z',revision:crypto.randomUUID()})
+   localStorage.setItem('tiq:match-check:v1:'+owner+':'+id,JSON.stringify({match:[match_date,format,outcome,score].join('|'),
+    best:day===20?'return':'serve',work:day===20?'serve':'return'}))
+  }
+ },tiqPlayer)
+ await nav.getByRole('button',{name:'My Lab',exact:true}).click()
+ await expect(page.getByRole('button',{name:'Open scorecard for Private weekly rival 24',exact:true})).toBeVisible()
+ await page.locator('[data-lab-page=week]').click()
+ const week=page.getByRole('region',{name:'Weekly report'}),report=week.locator('[data-week-impact]')
+ const serve=report.locator('.impact-week').filter({hasText:'Serve Target Call'})
+ const returns=report.locator('.impact-week').filter({hasText:'Return Depth Lane'})
+ await expect(report).toContainText('2 drills · 2 matches')
+ await expect(report).not.toContainText(/Private weekly rival|Private return note/)
+ await expect(serve.locator(':scope > summary')).toContainText('Needs work → Held up')
+ await expect(returns.locator(':scope > summary')).toContainText('Held up → Needs work')
+ await expect(returns.locator(':scope > summary')).toContainText('Held up · 1')
+ await returns.locator(':scope > summary').click()
+ await expect(returns.locator('.week-openers span')).toHaveText(['Before 0/2','After 1/2'])
+ await expect(week.locator('[data-week-target]')).toContainText('Add pressure')
+ await report.evaluate(el=>el.scrollIntoView({block:'start',behavior:'instant'}))
+ await checkNativePanel(page,info,'weekly-improvement-'+width)
+ expect(await report.evaluate(el=>[el,...el.querySelectorAll<HTMLElement>('div,details,summary,button,span')]
+  .filter(node=>node.clientWidth>0&&node.scrollWidth>node.clientWidth+1).map(node=>node.className))).toEqual([])
+ await page.setViewportSize({width,height:width===320?1550:1250})
+ await report.evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}))
+ await report.screenshot({path:info.outputPath('weekly-improvement-'+width+'.png'),scale:'css'})
+ await page.setViewportSize({width,height:844})
+ await week.locator('[data-week-format]').selectOption('doubles')
+ await expect(report).toContainText('2 drills · 0 matches')
+ await expect(report.locator('.week-openers')).toHaveCount(0)
+ await expect(week.locator('[data-weekly-drill]')).toHaveCount(0)
+ await week.locator('[data-week-format]').selectOption('singles')
+ await expect(week.locator('[data-weekly-drill]')).toContainText('Return Depth Lane')
+ await week.locator('[data-weekly-drill]').click()
+ const training=page.getByRole('dialog',{name:'Level Up training'})
+ await expect(training.getByRole('heading',{name:'Return Depth Lane',exact:true})).toBeVisible()
+ await expect(training.locator('[data-drill-version]')).toHaveValue('pressure')
+})
+
 for(const width of [320,390])test('Practice Impact connects weekly drills and distinct next matches to the right reviews at '+width,async({page},info)=>{
  await useFirstPartyNavigation(page)
  await page.setViewportSize({width,height:width===320?740:844})

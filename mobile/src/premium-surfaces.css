@@ -9432,6 +9432,40 @@ body dialog.tiq-report :is(.impact-week,.impact-history)[open]>summary::after{tr
 body dialog.tiq-report .impact-week summary strong{color:white;font-size:1.08rem;letter-spacing:-.02em;margin-top:4px}
 body dialog.tiq-report .impact-week .impact-card{margin:0;padding:12px 0 14px;background:none;border:none;border-top:1px solid #5381ab;border-radius:0;box-shadow:none}
 body dialog.tiq-report .impact-week .impact-card strong{display:none}
+body dialog.tiq-report .tiq-week [data-week-impact]:not(:empty){
+ display:grid;grid-template-columns:minmax(0,1fr);gap:10px;min-width:0
+}
+body dialog.tiq-report .week-impact-heading{
+ display:flex;align-items:baseline;justify-content:space-between;gap:4px 12px;flex-wrap:wrap;padding:5px 2px 0
+}
+body dialog.tiq-report .week-impact-heading h3{margin:0;font-size:1.18rem;letter-spacing:-.02em}
+body dialog.tiq-report .week-impact-heading span{font-size:.85rem;color:#bcdafa;font-weight:650}
+body dialog.tiq-report details.impact-week{
+ background:radial-gradient(ellipse at 100% 0,#265ec766,transparent 69%),linear-gradient(135deg,#133766,#081c37);
+ border-color:#4774a4;box-shadow:inset 0 1px #94caff24
+}
+body dialog.tiq-report .impact-week>summary:focus-visible{outline:2px solid #9ed4ff;outline-offset:2px;border-radius:6px}
+body dialog.tiq-report .week-split{display:block;width:100%;height:4px;margin-top:10px;border-radius:4px}
+body dialog.tiq-report .week-split-labels{display:flex;gap:4px 14px;flex-wrap:wrap;font-size:.85rem;color:#d3eaff;margin-top:7px;font-weight:650}
+body dialog.tiq-report .week-split-labels span{white-space:normal}
+body dialog.tiq-report .impact-week>summary strong{text-wrap:balance}
+body dialog.tiq-report .week-openers{margin-bottom:14px;padding-bottom:12px;border-bottom:1px solid #5680af}
+body dialog.tiq-report .week-openers>b{color:#f4f9ff;font-size:.98rem}
+body dialog.tiq-report .week-openers>div{
+ display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,6rem),1fr));gap:8px;margin-top:8px
+}
+body dialog.tiq-report .week-openers span{
+ display:flex;align-items:baseline;justify-content:space-between;gap:4px 8px;flex-wrap:wrap;
+ padding:8px 10px;border-radius:12px;background:#07182ec9;color:#c4dfff;font-size:.85rem
+}
+body dialog.tiq-report .week-openers span b{font-size:1.1rem;color:white}
+body dialog.tiq-report .week-openers span+span b{color:#addefd}
+body dialog.tiq-report .week-openers p{font-size:.84rem;color:#c6dcf7}
+body dialog.tiq-report .tiq-week [data-week-impact]>.week-source{margin:0}
+body dialog.tiq-report .tiq-week [data-week-target]:empty{display:none}
+body dialog.tiq-report .tiq-week [data-week-target]:not(:empty){
+ padding:10px 0 0;margin:10px 0 0;border-top:1px solid #426994;font-size:.91rem;color:#b3dcff;font-weight:640
+}
 body dialog.tiq-report details.impact-history{margin:8px 0 12px;border-block:1px solid #385c84}
 body dialog.tiq-report details.impact-history summary{padding-right:0}
 body dialog.tiq-report details.impact-history summary>span{display:block;color:#bdd6f0;font-size:.82rem;font-weight:600}

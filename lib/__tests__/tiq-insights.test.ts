@@ -12,7 +12,7 @@ import {tennisDna,dnaDrill} from '../../mobile/src/tiq-dna'
 import {evolution} from '../../mobile/src/tiq-evolution'
 import {coachDraft,coachHighlights,weekActivity,weekReport,weekPractice} from '../../mobile/src/tiq-week-report'
 import {milestones} from '../../mobile/src/tiq-milestones'
-import {practiceOutings,practiceImpact,scorecardPractices,weekOuting} from '../../mobile/src/tiq-practice-impact'
+import {practiceOutings,practiceImpact,scorecardPractices,weekOuting,weeklyDrillReport} from '../../mobile/src/tiq-practice-impact'
 import {clearPracticeAwards} from '../../mobile/src/practice-awards'
 
 const member='member'
@@ -304,6 +304,50 @@ describe('Practice progress',()=>{
   expect(weekOuting(rows,'2026-12-22')).toBeUndefined()
   expect(practiceImpact(rows,rows[3],date)).toMatchObject({held:0,work:0,other:1})
   expect(practiceImpact(rows,rows[1],'2027-04-02').history).toHaveLength(0)
+ })
+ it('counts each match once across weekly drills and separates player feedback from opening sets',()=>{
+  const before=card(10,{score:'6-3 6-2',outcome:'Lost'}),first=card(6,{score:'6-3 4-6 7-10',outcome:'Lost'}),last=card(1)
+  const cards=[last,first,before]
+  answer(before,{work:'serve',best:'return'})
+  answer(first,{best:'serve',work:'return'})
+  answer(last,{work:'serve',best:'return'})
+  const p=practice(),later={...p,day:'2026-12-20',time:p.time+4*86400000}
+  const rows=[p,{...p,time:p.time-60000},{...p,skill:tiqSkills[1]},later,{...later,context:'doubles' as const,skill:tiqSkills[2]}]
+  const week=weekReport(member,cards,date,'singles')
+  const result=weeklyDrillReport(member,cards,rows,week)
+  expect(result.matchCount).toBe(2)
+  expect(result.drills).toHaveLength(2)
+  expect(result.drills[0]).toMatchObject({latest:{match:last,practice:later},held:1,work:1,unclear:0,
+   paired:2,beforeWins:1,afterWins:2})
+  expect(result.drills[0].changes).toEqual(new Map([[first.id,'Needs work → Held up'],[last.id,'Held up → Needs work']]))
+  expect(result.drills[1]).toMatchObject({held:0,work:1,unclear:0,paired:1,beforeWins:0,afterWins:1})
+  expect(result.drills[1].changes.get(first.id)).toBe('Held up → Needs work')
+  expect(weeklyDrillReport('someone-else',cards,rows,week).drills[0]).toMatchObject({held:0,work:0,unclear:2,changes:new Map()})
+ })
+ it('surfaces an earlier unanswered match even after a subsequent review, without counting mixed feedback as progress',()=>{
+  const first=card(6),next=card(1),cards=[next,first],p=practice()
+  const week=weekReport(member,cards,date,'singles')
+  const run=()=>weeklyDrillReport(member,cards,[p,{...p,day:'2026-12-20',time:p.time+4*86400000}],week).drills[0]
+  answer(next,{best:'serve'})
+  expect(run()).toMatchObject({pending:first,latest:{match:next},unclear:1,held:1,changes:new Map()})
+  answer(first,{best:'serve',work:'serve'})
+  expect(run()).toMatchObject({pending:first,unclear:1,held:1,changes:new Map()})
+  answer(first,{best:'movement',work:'net'})
+  expect(run().pending).toBeUndefined()
+  expect(run().changes.size).toBe(0)
+  answer(first,{work:'serve'})
+  expect(run().changes.get(next.id)).toBe('Needs work → Held up')
+ })
+ it('excludes earlier weeks, same-day ambiguity and stale captain copies, retaining unplayed practice',()=>{
+  const p=practice(),posted=card(5,{calendar_match_id:'team'}),copy=card(6,{calendar_match_id:'team'})
+  const check=(cards:ReviewCard[])=>weeklyDrillReport(member,cards,[p],weekReport(member,cards,date,'singles'))
+  expect(check([card(7),card(2)]).drills).toEqual([])
+  expect(check([posted,{...posted,id:'two',calendar_match_id:null}]).drills).toEqual([])
+  expect(check([{...posted,score:'RET'},copy]).drills).toEqual([])
+  expect(check([posted,copy]).drills[0].latest.match).toBe(posted)
+  expect(check([card(9),card(9,{id:'same-day'}),posted]).drills[0].paired).toBe(0)
+  const waiting=weeklyDrillReport(member,[],[{...p,day:date}],weekReport(member,[],date,'singles'))
+  expect(waiting).toMatchObject({matchCount:0,drills:[{held:0,work:0,unclear:0,latest:{state:'Waiting'}}]})
  })
  it('honors the 28-day limit, current captain score and active session when waiting for a result',()=>{
   const p=practice(),last=card(0,{match_date:'2027-01-13',calendar_match_id:'team'})

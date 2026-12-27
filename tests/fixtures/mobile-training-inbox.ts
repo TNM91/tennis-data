@@ -130,6 +130,10 @@ if(new URL(location.href).searchParams.has('drill-recommendation')){
   const saved=freezeTrainingSave(returns,4,'Build control · Deep returns: R1 8/10; R2 7/10; R3 8/10. Total 23/30.\n\nPrivate return note','partner','ready',600,
    'level-up-'+crypto.randomUUID(),new Date(Date.now()-26*3600000).toISOString(),identitySlug)
   sessions.push({...saved,playerUserId:navigationOwner,sessionJson:{cardId:returns.id}})
+  if(new URL(location.href).searchParams.has('weekly-returns')){
+   sessions.push({...saved,playerUserId:navigationOwner,sessionJson:{cardId:returns.id},id:'level-up-'+crypto.randomUUID(),
+    completedAt:new Date(Date.now()-5*86400000).toISOString()})
+  }
  }
  if(new URL(location.href).searchParams.has('practice-trophy')){
   const saved=freezeTrainingSave(card,4,'Build control · Serves on target: R1 8/10; R2 8/10; R3 6/10. Total 22/30.','alone','ready',600,

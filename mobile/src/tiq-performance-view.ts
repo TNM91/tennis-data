@@ -69,7 +69,7 @@ function practiceResult(practices:CountedPractice[],id:string){
 type OpenReview=(card:ReviewCard,trigger:HTMLButtonElement)=>boolean
 export type WeeklyPlanAction={existing:()=>boolean;open:(trigger:HTMLElement,week?:DevelopmentWeek)=>void}
 export function openPerformance(client:SupabaseClient,owner:string,current:()=>boolean,trigger:HTMLButtonElement,
- survey:Survey|null,cards:readonly ReviewCard[],openDrill:(id:string,trigger:HTMLButtonElement)=>void,review?:OpenReview,weekly?:WeeklyPlanAction,focusChanged?:()=>void,openLog?:()=>void,
+ survey:Survey|null,cards:readonly ReviewCard[],openDrill:(id:string,trigger:HTMLButtonElement,pressure?:boolean)=>void,review?:OpenReview,weekly?:WeeklyPlanAction,focusChanged?:()=>void,openLog?:()=>void,
  options?:{page:'dna'|'week'|'report';assignment?:(trigger:HTMLButtonElement,id:string)=>void;message?:(trigger:HTMLButtonElement,id:string,name:string,draft:string)=>void}){
  const dialog=document.createElement('dialog')
  dialog.className='tiq-report'
@@ -185,7 +185,8 @@ export function openPerformance(client:SupabaseClient,owner:string,current:()=>b
  const dna=mountDna(profile,owner,cards,localCalendarDate(now),active,actions)
  const weekHost=body.querySelector<HTMLElement>('.tiq-week')!
  const summary=mountWeekReport(weekHost,client,owner,cards,localCalendarDate(now),active,{
-  ...actions,existing:weekly?.existing,plan:weekly?proposal=>leave(()=>weekly.open(trigger,proposal)):undefined,
+  ...actions,drill:(id,pressure)=>leave(()=>openDrill(id,trigger,pressure)),
+  existing:weekly?.existing,plan:weekly?proposal=>leave(()=>weekly.open(trigger,proposal)):undefined,
   compose:options?.message?(id,name,draft)=>leave(()=>options.message?.(trigger,id,name,draft)):undefined
  })
  function ensureTraining(){

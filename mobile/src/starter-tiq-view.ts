@@ -20,7 +20,7 @@ const formats = ['singles', 'doubles'] as const
 
 export function mountStarterTiq(
   host: HTMLElement, owner: string, current: () => boolean,
-  openDrill: (id: string, trigger: HTMLButtonElement) => void,
+  openDrill: (id: string, trigger: HTMLButtonElement, pressure?:boolean) => void,
   openMatchLog: () => void,
   openAssessments: (trigger: HTMLButtonElement, self?: StarterAnswers) => void,
   openProgress?: (trigger: HTMLButtonElement) => void,
