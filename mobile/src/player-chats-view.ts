@@ -297,7 +297,7 @@ export function openPlayerChats(
     if(expectedPartner&&(next.group||!next.members.some(member=>member.id===expectedPartner)))
       throw Error('This connection changed. Reopen Contacts to check the player.')
     if(next.partnerOffer?.id!==suggestion?.offer)suggestion=undefined
-    practiceDay.sync(next.partnerSessions,practiceId)
+    practiceDay.sync(next.partnerSessions,practiceId,!!next.partnerOffer)
     selectPracticeDate(next,practiceId??(room?.id===id?room.practice?.id:undefined))
     const editing=exhibitionDraft
     if (room?.id!==next.id || (editing?.kind==='plan'&&next.exhibitions?.some(g=>g.upcoming)) ||
@@ -549,7 +549,7 @@ export function openPlayerChats(
       catch (error) {
         if (error instanceof PlayerChatError && error.status >= 400 && error.status < 500) {
           pending=null
-          if(error.status===409&&(input.action==='partner_reply'||input.action==='partner_reminder'||input.action==='partner_arrival'||input.action==='partner_recap'||input.action==='send'&&input.practice)){
+          if(error.status===409&&'room' in input&&input.room&&(input.action.startsWith('partner_')||input.action==='send'&&input.practice)){
             suggestion=undefined
             await loadRoom(input.room).catch(()=>{room=null})
           }
@@ -694,6 +694,7 @@ export function openPlayerChats(
       if(input.action==='partner_reminder')notice=input.minutes?'Private reminder saved.':'Reminder turned off.'
       if(input.action==='partner_arrival')notice='Check-in shared in chat.'
       if(input.action==='partner_recap')notice='Practice recap shared in chat.'
+      if(input.action==='partner_again')notice='Invite sent. Waiting for a reply.'
       if (input.action === 'score_check_reply') notice=input.decision==='confirmed'?'Score confirmed.':'Correction sent. The captain can review the score.'
       if (hitChange) {
         hitDraft=null
@@ -981,7 +982,7 @@ export function openPlayerChats(
     return `${initial.browser?roomActions(value):''}
       ${plans}
       ${managed&&value.partnerOffer?partnerPracticeCard(value.partnerOffer,owner,suggestion):''}
-      ${managed&&value.partnerSessions?.length?practiceDay.cards(value.partnerSessions,!!value.partnerOffer):''}
+      ${managed&&value.partnerSessions?.length?practiceDay.cards(value.partnerSessions,!!value.partnerOffer,value.title):''}
       ${managed&&value.manage&&value.weekly&&!practiceDraft&&!exhibitionDraft?weeklyAttendance(value.weekly.attendance):''}
       ${value.hit!==undefined&&(value.hit||hitDraft||!value.partnerOffer&&!invitedPlayer)?chatHitCard(value.hit,owner,hitDraft,readSavedCourts(owner),value.confirmedHit,value.canSuggestHit===true,!initial.browser,value.canOfferTimes,chosenStart(value)):''}
       ${sharedMarkup()}
@@ -1103,7 +1104,7 @@ export function openPlayerChats(
     })
     const history = dialog.querySelector<HTMLElement>('.player-chat-messages')
     if(room?.partnerOffer)bindPartnerPractice(dialog,room.id,room.partnerOffer,next=>{suggestion=next},input=>void act(input))
-    if(room?.partnerSessions?.length)practiceDay.bind(dialog,room.id,room.partnerSessions,input=>void act(input))
+    if(room?.partnerSessions?.length)practiceDay.bind(dialog,room.id,room.partnerSessions,room.title,input=>void act(input))
     click('[data-partner-detach]',()=>{
       invitedPlayer=''
       render()

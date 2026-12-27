@@ -40,20 +40,6 @@ begin
  return accepted;
 end $$;
 
--- Never infer a link by searching for a similar event. Both exact private
--- bookings, the original contact permissions and any shared club must still match.
-create function private.partner_session_valid(i private.partner_practices) returns boolean
-language sql stable set search_path='' as $$
- select i.decision='accept' and i.guest_event is not null
-  and private.partner_practice_contact(i.room,i.host)=i.guest
-  and exists(select from public.internal_messages where id=i.invite and deleted_at is null)
-  and exists(select from public.internal_messages where id=i.answer and deleted_at is null)
-  and (select count(*) from public.player_calendar_items e
-       where ((e.id=i.event and e.player_user_id=i.host) or (e.id=i.guest_event and e.player_user_id=i.guest))
-       and e.kind='practice' and e.recurrence_rule='' and e.scheduled_date=i.play_date and e.scheduled_time=i.play_time
-       and e.practice_focus->>'cardId'=i.card and (i.shared_location='' or e.location=i.shared_location
-         or starts_with(e.location,i.shared_location||' · ')))=2;
-$$;
 create function private.partner_session_phase(d date,t text) returns text
 language sql stable set search_path='' as $$
  select case when d<today-7 then 'past'
@@ -84,11 +70,17 @@ language sql stable security definer set search_path='' as $$
    'revision',coalesce(me.revision,s.invite),'minutes',coalesce(me.minutes,0),
    'phone',exists(select from private.native_hit_push_devices d where d.profile_id=p_owner and d.enabled and d.partner_enabled and d.expires_at>now()),
    'muted',p.muted or not coalesce(pref.schedule_alerts_enabled,true),
-   'arrival',me.arrival,'partnerArrival',them.arrival,'shared',me.recap is not null,'partnerShared',them.recap is not null
+   'arrival',me.arrival,'partnerArrival',them.arrival,'shared',me.recap is not null,'partnerShared',them.recap is not null,
+   'focus',case when s.previous is not null then s.goal end,
+   -- Only read the sender's own structured, published recap. No calendar notes.
+   'nextFocus',case when mine.id is not null and not exists(
+      select from private.partner_practices f where f.previous=s.invite and f.decision='accept')
+     then nullif(split_part(mine.body,chr(10)||'Next time: ',2),'') end
   )) order by s.pos)
   from ranked s join public.internal_conversation_participants p on p.conversation_id=s.room and p.profile_id=p_owner
   left join public.internal_notification_preferences pref on pref.profile_id=p_owner
   left join private.partner_practice_players me on me.practice=s.invite and me.player=p_owner
+  left join public.internal_messages mine on mine.id=me.recap and mine.sender_user_id=p_owner and mine.deleted_at is null
   left join private.partner_practice_players them on them.practice=s.invite and them.player<>p_owner
   where s.pos<=8),'[]'::jsonb));
 $$;
@@ -103,6 +95,10 @@ declare
  starts timestamptz;
  body text;
  result jsonb;
+ next_day date;
+ next_time text;
+ focus text;
+ other uuid;
 begin
  perform from public.internal_conversations where id=p_room for update;
  select * into s from private.partner_practices where room=p_room and invite=(p_input->>'practice')::uuid
@@ -111,6 +107,43 @@ begin
  perform from public.player_calendar_items where id in (s.event,s.guest_event) order by id for share;
  if private.partner_session_valid(s) is not true then return '{"code":"stale"}'; end if;
  select * into me from private.partner_practice_players where practice=s.invite and player=p_owner for update;
+ if op='partner_again' then
+  if me.recap is null or me.revision is distinct from (p_input->>'revision')::uuid
+    or s.card is distinct from p_input->>'cardId'
+    or not exists(select from public.internal_messages where id=me.recap and sender_user_id=p_owner and deleted_at is null)
+    then return '{"code":"stale"}'; end if;
+  other:=case when p_owner=s.host then s.guest else s.host end;
+  next_day:=(p_input->>'date')::date;
+  next_time:=p_input->>'time';
+  focus:=btrim(p_input->>'focus');
+  body:='Practice again · '||s.drill||' · '||to_char(next_day,'Mon FMDD, YYYY')||
+    case when next_time='' then ' · Flexible time' else ' · '||to_char(next_time::time,'FMHH12:MI AM')||' CT' end||
+    chr(10)||'Focus: '||focus;
+  if exists(select from private.partner_practices f join public.internal_messages m on m.id=f.invite
+    where f.invite=p_id and f.previous=s.invite and f.source_recap=me.recap and f.host=p_owner and f.guest=other
+     and f.club is not distinct from p_input->>'clubId' and m.deleted_at is null)
+    and (select m.body from public.internal_messages m where m.id=p_id)=body
+    then return '{"code":"ok"}'; end if;
+  if phase not in ('playing','recap') or exists(select from public.internal_messages where id=p_id)
+    or exists(select from private.partner_practices f where f.previous=s.invite and f.decision='accept')
+    then return '{"code":"stale"}'; end if;
+  if next_day is null or next_time is null or private.partner_slot_future(next_day,next_time) is not true
+    or (next_time='' and next_day<=(now() at time zone 'America/Chicago')::date)
+    or next_day>(now() at time zone 'America/Chicago')::date+365
+    or coalesce(length(focus),0) not between 1 and 160 or focus ~ '[[:cntrl:]]'
+    then return '{"code":"invalid"}'; end if;
+  update private.partner_practices x set decision='stale' where x.room=p_room and x.decision is null
+    and not private.partner_practice_current(x);
+  if exists(select from private.partner_practices where room=p_room and decision is null)
+    then return '{"code":"busy"}'; end if;
+  result:=public.native_player_chats_action(p_owner,'send',p_room,p_id,null,null,body,null);
+  if result->>'code' is distinct from 'ok' then return result; end if;
+  insert into private.partner_practices(invite,room,host,guest,previous,source_recap,card,drill,goal,
+     club,shared_location,offer,proposer,play_date,play_time)
+   values(p_id,p_room,p_owner,other,s.invite,me.recap,s.card,s.drill,focus,p_input->>'clubId',
+     coalesce(p_input->>'location',''),p_id,p_owner,next_day,next_time);
+  return '{"code":"ok"}';
+ end if;
  if me.revision=p_id then return '{"code":"ok"}'; end if;
  if coalesce(me.revision,s.invite) is distinct from (p_input->>'revision')::uuid then return '{"code":"stale"}'; end if;
  phase:=private.partner_session_phase(s.play_date,s.play_time);

@@ -28,6 +28,7 @@ export function partnerPracticeCard(offer:PartnerOffer,owner:string,suggestion?:
    <strong>${day.toLocaleDateString('en-US',{weekday:'short',timeZone:'UTC'})} · ${timeLabel(offer.time)}</strong></div>
   </div>
   ${club?`<p>${html(club.name)}</p>`:''}
+  ${offer.focus?`<p><strong>Focus</strong> · ${html(offer.focus)}</p>`:''}
   ${mine?`<button type="button" class="secondary" data-partner-response="withdraw">Withdraw invitation</button>`:
   `<p>Accept to save this time on both calendars.</p>
    <div class="partner-actions"><button type="button" data-partner-response="accept">Accept</button>

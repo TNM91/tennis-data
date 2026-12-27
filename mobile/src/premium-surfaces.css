@@ -5851,6 +5851,34 @@ body.native-chat-conversation .chat-room-options-panel {
 .player-chat-room-sheet .partner-session form p{margin:4px 0}
 .player-chat-room-sheet .partner-session form label{margin:0}
 .player-chat-room-sheet .partner-session form{padding-bottom:0}
+.player-chat-room-sheet .partner-session details.practice-again{margin:12px 0 0}
+.player-chat-room-sheet .practice-again summary{
+ list-style:none;display:flex;align-items:center;justify-content:center;gap:12px;
+ border-radius:14px;background:linear-gradient(140deg,#20497d,#102848);border:1px solid #6799d7;
+ color:#f7fcff;font-weight:800;padding:12px
+}
+.player-chat-room-sheet .practice-again summary::-webkit-details-marker{display:none}
+.player-chat-room-sheet .practice-again summary::after{
+ content:"";inline-size:8px;block-size:8px;border:solid #bef158;border-width:0 2px 2px 0;transform:rotate(45deg)
+}
+.player-chat-room-sheet .practice-again[open] summary::after{transform:rotate(225deg)}
+.player-chat-room-sheet .practice-again [data-again-body]{padding-top:10px;container-type:inline-size}
+.player-chat-room-sheet .practice-again .again-slot{
+ display:grid;gap:8px;grid-template-columns:repeat(auto-fit,minmax(min(100%,10rem),1fr))
+}
+.player-chat-room-sheet .practice-again input{appearance:none;-webkit-appearance:none;font-family:inherit}
+@container (min-width: 17.8rem){
+ .player-chat-room-sheet .practice-again .again-slot{grid-template-columns:minmax(0,1.1fr) minmax(0,1fr)}
+ .player-chat-room-sheet .practice-again .again-slot input{padding-inline:6px}
+}
+.player-chat-room-sheet .practice-again select{text-overflow:ellipsis}
+.player-chat-room-sheet .again-review{
+ background:linear-gradient(135deg,#113560,#091933);padding:14px;border:1px solid #345e91;border-radius:15px;line-height:1.35
+}
+.player-chat-room-sheet .again-review strong:first-child{color:#c4f780;font-size:1.1rem}
+.player-chat-room-sheet .again-review p{margin:5px 0}
+.player-chat-room-sheet .again-review strong:nth-of-type(2){display:block;border-top:1px solid #426489;margin-top:12px;padding-top:12px}
+.player-chat-room-sheet .again-actions{display:grid;gap:8px;grid-template-columns:minmax(0,1fr) minmax(0,2fr)}
 .player-chat-room-sheet .partner-attachment{display:grid;gap:6px;font-size:.86rem;padding:12px;margin:4px 0 8px;line-height:1.4}
 .player-chat-room-sheet .partner-attachment span{color:#d2e3f9}
 .player-chat-room-sheet .partner-attachment button{color:#a9dfff;background:transparent;box-shadow:none;border:none;margin-bottom:-8px}

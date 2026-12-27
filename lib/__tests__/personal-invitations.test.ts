@@ -291,6 +291,17 @@ it('only takes the verified caller and the allowed fields for an accepted sessio
  expect((await write({...recap,next:'Retry\nlater'})).status).toBe(400)
  respond({code:'ok'})
  expect(await (await write(recap)).json()).toMatchObject({ok:true,messageId:id})
+ const again={action:'partner_again',room:inviteId,id,practice,revision:practice,cardId:'return-depth-lane',date:'2030-01-04',time:'17:30',focus:' Deep returns ',clubId:'vetta-west'}
+ for(const edit of [{location:'Private court'},{recipient:owner},{focus:'   '},{clubId:'unknown'},{date:'2030-02-30'},{time:'32:45'},{focus:'a'.repeat(161)}]){
+  expect((await write({...again,...edit})).status).toBe(400)
+ }
+ respond({code:'ok'})
+ expect(await (await write(again)).json()).toMatchObject({ok:true,messageId:id})
+ expect(rpc).toHaveBeenLastCalledWith('native_partner_session',{p_owner:owner,p_room:inviteId,p_id:id,
+  p_input:{action:'partner_again',practice,revision:practice,cardId:again.cardId,date:again.date,time:'17:30',
+    focus:'Deep returns',clubId:'vetta-west',location:expect.stringContaining('Vetta West Racquet Sports — ')}})
+ respond({code:'busy'})
+ expect((await write(again)).status).toBe(409)
  const session={id:practice,cardId:'return-depth-lane',date:'2030-01-04',time:'17:30',phase:'playing',revision:id,phone:true,
   minutes:0,muted:false,shared:false,partnerShared:true,partnerArrival:'here'}
  respond({code:'ok',room})

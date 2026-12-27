@@ -8,9 +8,12 @@ create table private.partner_practices (
  room uuid not null references public.internal_conversations(id) on delete cascade,
  host uuid not null references public.profiles(id) on delete cascade,
  guest uuid not null references public.profiles(id) on delete cascade,
- event text not null references public.player_calendar_items(id) on delete cascade,
+ -- A follow-up starts in chat. Its two calendar entries are made on acceptance.
+ previous uuid references private.partner_practices(invite) on delete set null,
+ source_recap uuid references public.internal_messages(id) on delete set null,
+ event text references public.player_calendar_items(id) on delete cascade,
  guest_event text unique references public.player_calendar_items(id) on delete set null,
- source_revision timestamptz not null,
+ source_revision timestamptz,
  card text not null, drill text not null, goal text not null,
  club text, shared_location text not null default '',
  offer uuid not null unique references public.internal_messages(id) on delete cascade,
@@ -18,11 +21,12 @@ create table private.partner_practices (
  play_date date not null, play_time text not null,
  decision text check(decision in ('accept','withdraw','decline','stale')),
  answer uuid unique references public.internal_messages(id) on delete set null,
- check(host<>guest)
+ check(host<>guest),check(decision is distinct from 'accept' or event is not null)
 );
 create unique index partner_practices_open_room on private.partner_practices(room) where decision is null;
 create unique index partner_practices_open_event on private.partner_practices(event) where decision is null;
 create index partner_practices_source on private.partner_practices(event);
+create unique index partner_practices_one_followup on private.partner_practices(previous) where previous is not null and decision='accept';
 alter table private.partner_practices enable row level security;
 revoke all on private.partner_practices from public,anon,authenticated,service_role;
 
@@ -45,13 +49,33 @@ language sql stable set search_path='' as $$
  ((d+t::time) at time zone 'America/Chicago') at time zone 'America/Chicago'=d+t::time end;
 $$;
 
+-- Never infer a link by searching for a similar event. Both exact private
+-- bookings, the original contact permissions and any shared club must still match.
+create function private.partner_session_valid(i private.partner_practices) returns boolean
+language sql stable set search_path='' as $$
+ select i.decision='accept' and i.guest_event is not null
+  and private.partner_practice_contact(i.room,i.host)=i.guest
+  and exists(select from public.internal_messages where id=i.invite and deleted_at is null)
+  and exists(select from public.internal_messages where id=i.answer and deleted_at is null)
+  and (select count(*) from public.player_calendar_items e
+       where ((e.id=i.event and e.player_user_id=i.host) or (e.id=i.guest_event and e.player_user_id=i.guest))
+       and e.kind='practice' and e.recurrence_rule='' and e.scheduled_date=i.play_date and e.scheduled_time=i.play_time
+       and e.practice_focus->>'cardId'=i.card and (i.shared_location='' or e.location=i.shared_location
+         or starts_with(e.location,i.shared_location||' · ')))=2;
+$$;
+revoke all on function private.partner_session_valid(private.partner_practices) from public,anon,authenticated,service_role;
+
 create function private.partner_practice_current(i private.partner_practices) returns boolean
 language sql stable set search_path='' as $$
  select i.decision is null and private.partner_slot_future(i.play_date,i.play_time)
- and exists(select from public.player_calendar_items e where e.id=i.event and e.player_user_id=i.host
+ and (case when i.event is null then
+    exists(select from private.partner_practices prior
+     join public.internal_messages m on m.id=i.source_recap and m.sender_user_id=i.host and m.deleted_at is null
+     where prior.invite=i.previous and prior.room=i.room and private.partner_session_valid(prior))
+   else exists(select from public.player_calendar_items e where e.id=i.event and e.player_user_id=i.host
    and e.updated_at=i.source_revision and e.kind='practice' and e.recurrence_rule=''
    and e.practice_focus->>'cardId'=i.card and private.partner_slot_future(e.scheduled_date,e.scheduled_time))
- and not exists(select from public.my_lab_goals where user_id=i.host and player_id='practice-completion:v1' and goal_id=i.event)
+ and not exists(select from public.my_lab_goals where user_id=i.host and player_id='practice-completion:v1' and goal_id=i.event) end)
  and exists(select from public.internal_messages where id=i.invite and deleted_at is null)
  and exists(select from public.internal_messages where id=i.offer and deleted_at is null);
 $$;
@@ -61,7 +85,7 @@ create function public.native_partner_chat_state(p_owner uuid,p_room uuid) retur
 language sql stable security definer set search_path='' as $$
  select public.native_chat_hit_state_for_room(p_owner,p_room) || jsonb_build_object('partnerOffer',(
    select jsonb_strip_nulls(jsonb_build_object('id',i.offer,'by',i.proposer,'date',i.play_date,
-     'time',i.play_time,'cardId',i.card,'clubId',i.club))
+     'time',i.play_time,'cardId',i.card,'clubId',i.club,'focus',case when i.previous is not null then i.goal end))
    from private.partner_practices i where i.room=p_room and i.decision is null and p_owner in (i.host,i.guest)
    and private.partner_practice_contact(p_room,p_owner)=case when p_owner=i.host then i.guest else i.host end
    and private.partner_practice_current(i)
@@ -119,14 +143,19 @@ begin
     then return '{"code":"ok"}'; end if;
   if i.offer is distinct from (p_input->>'offer')::uuid then return '{"code":"stale"}'; end if;
   if (i.proposer=p_owner)<>(action='withdraw') then return '{"code":"forbidden"}'; end if;
-  select * into source from public.player_calendar_items where id=i.event and player_user_id=i.host for update;
+  if i.event is null then
+   perform from public.player_calendar_items cal join private.partner_practices prior
+     on prior.invite=i.previous and cal.id in (prior.event,prior.guest_event) order by cal.id for share of cal;
+  else
+   select * into source from public.player_calendar_items where id=i.event and player_user_id=i.host for update;
+  end if;
   if not found or private.partner_practice_current(i) is not true then return '{"code":"stale"}'; end if;
   if action='suggest' then
    if slot='' or private.partner_slot_future(starts,slot) is not true or starts>current_date+365
      or (starts,slot)=(i.play_date,i.play_time) then return '{"code":"invalid"}'; end if;
    body:='Suggested '||to_char(starts+slot::time,'Mon FMDD, YYYY at FMHH12:MI AM')||' CT for '||i.drill||'.';
   elsif action='accept' then
-   if exists(select from public.player_calendar_items where player_user_id=i.guest and kind='practice'
+   if exists(select from public.player_calendar_items where (player_user_id=i.guest or (i.event is null and player_user_id=i.host)) and kind='practice'
     and scheduled_date=i.play_date and scheduled_time=i.play_time and practice_focus->>'cardId'=i.card)
     then return '{"code":"duplicate"}'; end if;
    body:='Practice confirmed · '||i.drill||' · '||to_char(i.play_date,'Mon FMDD, YYYY')||
@@ -147,7 +176,12 @@ begin
  elsif action='suggest' then
   update private.partner_practices set offer=p_id,proposer=p_owner,play_date=starts,play_time=slot where invite=i.invite;
  else
-  update private.partner_practices set decision=action,answer=p_id where invite=i.invite;
+  if action='accept' and i.event is null then
+   insert into public.player_calendar_items(id,player_user_id,kind,title,scheduled_date,scheduled_time,location,practice_focus)
+    values('player-calendar-'||gen_random_uuid(),i.host,'practice',i.drill,i.play_date,i.play_time,i.shared_location,
+     jsonb_build_object('cardId',i.card,'target',i.goal)) returning id,updated_at into i.event,i.source_revision;
+  end if;
+  update private.partner_practices set decision=action,answer=p_id,event=i.event,source_revision=i.source_revision where invite=i.invite;
   if action='accept' then
    update public.player_calendar_items set scheduled_date=i.play_date,scheduled_time=i.play_time,updated_at=clock_timestamp()
     where id=i.event and player_user_id=i.host and (scheduled_date,scheduled_time)<>(i.play_date,i.play_time);

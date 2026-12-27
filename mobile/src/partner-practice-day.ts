@@ -3,6 +3,7 @@ import {hittingPlanStart} from '../../lib/hitting-plan'
 import {partnerSkill,practiceArrivals,readPartnerUpdate,type PartnerSession,type PartnerUpdate} from '../../lib/partner-practice'
 import {html} from './html'
 import {timeLabel} from './partner-practice-card'
+import {practiceAgain} from './partner-practice-again'
 
 const phases={scheduled:'Confirmed',arriving:'Check in',playing:'Practice today',recap:'Practice recap'}
 const arrivals={way:'On the way',late:'Running late',here:'At the court'}
@@ -26,6 +27,7 @@ function controls(s:PartnerSession,draft?:Recap){
  if(s.shared)return `<p>${s.partnerShared?'You both shared a recap.':'Your recap is in chat.'}</p>`
  const club=listedHittingClub(s.clubId)
  return `${club?`<p>${html(club.name)}</p>`:''}
+ ${s.focus?`<p><strong>Focus</strong> · ${html(s.focus)}</p>`:''}
  ${s.phase==='scheduled'&&s.time?'<p>Check-in opens 2 hours before practice.</p>':''}
  ${s.phase==='arriving'||s.phase==='playing'?`<div class="partner-arrival">
   <p>Partner · <strong>${s.partnerArrival?arrivals[s.partnerArrival]:'No check-in yet'}</strong></p>
@@ -49,16 +51,18 @@ function controls(s:PartnerSession,draft?:Recap){
 // Keep unsent notes in this room only, including during a refresh or retry.
 export function partnerDay(){
  const drafts=new Map<string,Recap>()
+ const again=practiceAgain()
  let expanded:string|undefined
  return {
-  sync(sessions:PartnerSession[]=[],focus?:string){
+  sync(sessions:PartnerSession[]=[],focus?:string,pending=false){
+   again.sync(sessions,pending)
    for(const id of drafts.keys())if(!sessions.some(s=>s.id===id&&!s.shared))drafts.delete(id)
    if(focus&&sessions.some(s=>s.id===focus))expanded=focus
    else if(!sessions.length||expanded&&!sessions.some(s=>s.id===expanded))expanded=undefined
   },
-  hasDraft:()=>drafts.size>0,
-  cards(sessions:PartnerSession[],pending:boolean){
-   const selected=expanded??(pending?'':sessions.find(s=>!s.shared)?.id)
+  hasDraft:()=>drafts.size>0||again.hasDraft(),
+  cards(sessions:PartnerSession[],pending:boolean,name:string){
+   const selected=expanded??(pending?'':sessions.find(s=>!s.shared||s.nextFocus)?.id)
    return sessions.map(s=>{
     const day=new Date(s.date+'T12:00:00Z')
     return `<section class="partner-practice-card partner-session" data-partner-session="${s.id}" aria-label="Confirmed practice">
@@ -67,11 +71,11 @@ export function partnerDay(){
       <span><small>${s.shared?'Recap shared':phases[s.phase]}</small>
       <span class="partner-title">${html(partnerSkill(s.cardId).drill.title)}</span>
       <strong>${day.toLocaleDateString('en-US',{weekday:'short',timeZone:'UTC'})} · <span>${timeLabel(s.time).replaceAll(' ','\u00a0')}</span></strong></span>
-     </summary>${controls(s,drafts.get(s.id))}</details>
+     </summary>${controls(s,drafts.get(s.id))}${s.nextFocus&&!pending?again.card(s,name):''}</details>
     </section>`
    }).join('')
   },
-  bind(root:HTMLElement,room:string,sessions:PartnerSession[],submit:(input:PartnerUpdate)=>void){
+  bind(root:HTMLElement,room:string,sessions:PartnerSession[],name:string,submit:(input:PartnerUpdate)=>void){
    const cards=root.querySelectorAll<HTMLElement>('[data-partner-session]')
    for(const card of cards){
     const session=sessions.find(s=>s.id===card.dataset.partnerSession)
@@ -95,7 +99,8 @@ export function partnerDay(){
     for(const button of card.querySelectorAll<HTMLButtonElement>('[data-arrival]')){
      button.onclick=()=>send({action:'partner_arrival',arrival:button.dataset.arrival})
     }
-    const select=card.querySelector('select')
+    again.bind(card,session,name,send)
+    const select=card.querySelector<HTMLSelectElement>('[data-personal-reminder] select')
     if(select?.form){
      const save=select.form.querySelector('button')!
      select.onchange=()=>{save.hidden=Number(select.value)===minutes;save.textContent=select.value==='0'?'Turn off reminder':'Save reminder'}

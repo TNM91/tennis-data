@@ -149,13 +149,17 @@ export async function POST(request: Request) {
   } catch { return failure('Check the chat details.',400) }
   try {
     const owner = account.user.id
-    if(input.action==='partner_arrival'||input.action==='partner_reminder'||input.action==='partner_recap'){
+    if(input.action==='partner_arrival'||input.action==='partner_reminder'||input.action==='partner_recap'||input.action==='partner_again'){
       const {room,id,...payload}=input
-      const {data,error}=await service().rpc('native_partner_session',{p_owner:owner,p_room:room,p_id:id,p_input:payload}).retry(false)
+      const club=payload.action==='partner_again'?listedHittingClub(payload.clubId):undefined
+      const {data,error}=await service().rpc('native_partner_session',{p_owner:owner,p_room:room,p_id:id,
+        p_input:club?{...payload,location:club.name+' — '+club.destination}:payload}).retry(false)
       if(error)throw Error()
       if(data?.code==='ok')return json({ok:true,owner,...(input.action==='partner_reminder'?{revision:id}:{messageId:id})})
       if(data?.code==='forbidden')return failure('This practice is no longer available.',403)
       if(data?.code==='paused')return failure('Enable app notifications and unmute this chat to get practice reminders.',409)
+      if(data?.code==='busy')return failure('Review the open invitation before sending another.',409)
+      if(data?.code==='invalid'&&input.action==='partner_again')return failure('Choose a future practice in the next year.',400)
       if(data?.code==='stale')return failure('Practice details changed. Review the latest schedule before trying again.',409)
       if(data?.code==='invalid')return failure('Check your practice update.',400)
       throw Error()

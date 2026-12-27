@@ -79,7 +79,7 @@ export type PlayerChatAction =
 export function playerChatAction(value: unknown): PlayerChatAction {
   const row = lineupRecord(value), action = row.action
   if(action==='partner_reply')return readPracticeReply(row)
-  if(action==='partner_reminder'||action==='partner_arrival'||action==='partner_recap')return readPartnerUpdate(row)
+  if(action==='partner_reminder'||action==='partner_arrival'||action==='partner_recap'||action==='partner_again')return readPartnerUpdate(row)
   const exhibition = parseExhibitionAction(row)
   if (exhibition) return exhibition
   const practice = parseGroupPracticeAction(row)

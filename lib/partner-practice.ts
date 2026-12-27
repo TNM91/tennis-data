@@ -9,18 +9,19 @@ import {tiqSkills} from './tiq-assessment-skills'
 export const partnerPracticeHeader='X-TiQ-Partner-Practice'
 type Slot={date:string;time:string}
 export type PracticeShare=Slot&{event:string;updatedAt:string;cardId:string;recipient:string;clubId?:string}
-export type PartnerOffer=Slot&{id:string;by:string;cardId:string;clubId?:string}
+export type PartnerOffer=Slot&{id:string;by:string;cardId:string;clubId?:string;focus?:string}
 export const practiceArrivals={way:'On my way',here:'I’m here',late:'Running late'} as const
 export type PracticeArrival=keyof typeof practiceArrivals
 export type PartnerLead=0|30|60|120
 export type PartnerSession=Slot&{
  id:string;revision:string;cardId:string;clubId?:string;phase:'scheduled'|'arriving'|'playing'|'recap'
  phone:boolean;muted:boolean;minutes:PartnerLead;arrival?:PracticeArrival;partnerArrival?:PracticeArrival
- shared:boolean;partnerShared:boolean
+ shared:boolean;partnerShared:boolean;nextFocus?:string;focus?:string
 }
 export type PartnerUpdate={room:string;id:string;practice:string;revision:string}&(
  |{action:'partner_reminder';minutes:PartnerLead}
  |{action:'partner_arrival';arrival:PracticeArrival}
+ |{action:'partner_again';cardId:string;clubId?:string;focus:string}&Slot
  |{action:'partner_recap';win:string;next:string})
 export type PracticeReply={action:'partner_reply';room:string;id:string;offer:string}&(
  |{response:'accept'|'decline'|'withdraw'}
@@ -59,7 +60,11 @@ export function readPracticeShare(raw:unknown):PracticeShare{
 }
 export function readPartnerOffer(raw:unknown):PartnerOffer{
  const row=record(raw)
- return {...details(row),id:identifier(row.id),by:identifier(row.by)}
+ return {...details(row),id:identifier(row.id),by:identifier(row.by),...(row.focus!==undefined?{focus:practiceFocus(row.focus)}:{})}
+}
+function practiceFocus(value:unknown){
+ if(typeof value!=='string'||!value.trim()||value.length>160||/\p{Cc}/u.test(value))throw Error('Add a focus for next time in 160 characters or fewer.')
+ return value.trim()
 }
 function arrival(value:unknown){
  if(value!=='way'&&value!=='here'&&value!=='late')throw Error('Choose your arrival status.')
@@ -80,6 +85,8 @@ export function readPartnerSessions(raw:unknown):PartnerSession[]{
    throw Error('Check your practices.')
   seen.add(id)
   return {...details(row),id,revision:identifier(row.revision),phase,shared,partnerShared,phone,muted,minutes:lead(row.minutes),
+    ...(shared&&row.nextFocus!==undefined?{nextFocus:practiceFocus(row.nextFocus)}:{}),
+    ...(row.focus!==undefined?{focus:practiceFocus(row.focus)}:{}),
     ...(row.arrival!==undefined?{arrival:arrival(row.arrival)}:{}),
     ...(row.partnerArrival!==undefined?{partnerArrival:arrival(row.partnerArrival)}:{})}
  })
@@ -91,6 +98,9 @@ export function readPartnerUpdate(value:unknown):PartnerUpdate{
  if(common.id===common.revision||common.id===common.practice)throw Error('Refresh this practice.')
  if(action==='partner_reminder'&&size===6)return {...common,action,minutes:lead(row.minutes)}
  if(action==='partner_arrival'&&size===6)return {...common,action,arrival:arrival(row.arrival)}
+ if(action==='partner_again'&&size===(row.clubId===undefined?9:10)){
+  return {...common,action,...details(row),focus:practiceFocus(row.focus)}
+ }
  if(action==='partner_recap'&&size===7){
   const line=(text:unknown)=>{
    if(typeof text!=='string'||!text.trim()||text.length>160||/\p{Cc}/u.test(text))throw Error('Add a short highlight and a focus for next time.')

@@ -789,15 +789,19 @@ window.fetch=async(input,init)=>{
     state.checks.push({decision,...(body.text?{text:body.text}:{})})
     return Response.json(base)
    }
-   if(body.action==='partner_arrival'||body.action==='partner_reminder'||body.action==='partner_recap'){
+   if(body.action==='partner_arrival'||body.action==='partner_reminder'||body.action==='partner_recap'||body.action==='partner_again'){
     const update=body as unknown as import('../../lib/partner-practice').PartnerUpdate
     const slot=state.partnerSessions.find(item=>item.id===update.practice)
     if(!slot||slot.revision!==update.revision)return Response.json({...base,ok:false,message:'This practice changed. Check the latest details.'},{status:409})
     state.partnerActions.push(body)
+    if(update.action==='partner_again'){
+     state.partnerOffer={id:update.id,by:owner,date:update.date,time:update.time,clubId:update.clubId,cardId:update.cardId,focus:update.focus}
+     return Response.json({...base,messageId:update.id})
+    }
     slot.revision=update.id
     slot.minutes=update.action==='partner_reminder'?update.minutes:0
     if(update.action==='partner_arrival')slot.arrival=update.arrival
-    if(update.action==='partner_recap')slot.shared=true
+    if(update.action==='partner_recap'){slot.shared=true;slot.nextFocus=update.next}
     if(update.action!=='partner_reminder'){
      const text=update.action==='partner_recap'?'Practice recap · Return Depth Lane\nWhat worked: '+update.win+'\nNext time: '+update.next
       :{way:'I’m on my way to practice.',here:'I’m here for practice.',late:'I’m running late for practice.'}[update.arrival]+' · Return Depth Lane'
