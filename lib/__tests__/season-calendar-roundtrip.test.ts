@@ -6,6 +6,12 @@ type Row = Record<string, unknown>
 const state = vi.hoisted(() => ({ tables: new Map<string, Row[]>(), owner: 'owner-one', authorized: true, failure: '' }))
 // In-memory storage only; exercise the real save, link, load, venue and ICS routes.
 const db = vi.hoisted(() => ({
+  rpc(name: string, args: Row) {
+    if (name !== 'native_active_coach_pairs' || args.p_link !== null || !args.p_player) {
+      throw Error('Expected a player-scoped coaching lookup')
+    }
+    return this.from('coach_player_links').eq('player_user_id', args.p_player).eq('status', 'active')
+  },
   from(table: string) {
     const filters: Array<(row: Row) => boolean> = []
     let patch: Row | undefined

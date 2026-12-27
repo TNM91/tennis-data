@@ -16,10 +16,10 @@ export function parseGoogleMembershipContext(value:unknown,owner:string):GoogleM
 }
 type Controller=ReturnType<typeof createGooglePlayPurchases>
 type AppEvents=Pick<typeof App,'addListener'>
-export function createGoogleMembershipService(client:SupabaseClient,options:{fulfillment?:GooglePlayFulfillment;controller?:Controller;app?:AppEvents}={}){
- const fulfillment=options.fulfillment??googlePlayFulfillment(client),controller=options.controller??createGooglePlayPurchases(client,fulfillment,{productIds:[GOOGLE_PLAY_PRODUCTS[0].id]}),events=options.app??App
+export function createGoogleMembershipService(client:SupabaseClient,options:{fulfillment?:GooglePlayFulfillment;controller?:Controller;app?:AppEvents;managementOnly?:boolean}={}){
+ const fulfillment=options.fulfillment??googlePlayFulfillment(client),controller=options.controller??createGooglePlayPurchases(client,fulfillment,{productIds:[GOOGLE_PLAY_PRODUCTS[0].id],managementOnly:options.managementOnly}),events=options.app??App
  let owner:string|null=null,epoch=0,disposed=false,handle:PluginListenerHandle|undefined
- if(controller.available)void events.addListener('appStateChange',({isActive})=>{if(isActive&&owner&&!disposed&&!controller.isBusy())void controller.recover(owner).catch(()=>{})}).then(listener=>{if(disposed)void listener.remove();else handle=listener}).catch(()=>{})
+ if(controller.available&&!options.managementOnly)void events.addListener('appStateChange',({isActive})=>{if(isActive&&owner&&!disposed&&!controller.isBusy())void controller.recover(owner).catch(()=>{})}).then(listener=>{if(disposed)void listener.remove();else handle=listener}).catch(()=>{})
  return {...controller,
   setOwner(next:string|null){if(disposed||next===owner)return;owner=next;epoch++;controller.setOwner(next)},
   async context(expected:string){

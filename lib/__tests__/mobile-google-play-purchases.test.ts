@@ -19,6 +19,33 @@ function setup(){
 }
 
 describe('Google native purchase delivery',()=>{
+ it('allows only explicit management of the current Pro subscription during the privacy check',async()=>{
+  const f=setup()
+  f.service.dispose()
+  const store={...f.store,addListener:vi.fn()}
+  const service=createGooglePlayPurchases(f.client,f.fulfillment,{store,platform:'android',available:true,managementOnly:true,productIds:[pro.id]})
+  try{
+   service.setOwner(a)
+   await Promise.resolve()
+   expect(store.addListener).not.toHaveBeenCalled()
+   expect(f.fulfillment.context).not.toHaveBeenCalled()
+   await expect(service.product(a,pro.id)).rejects.toThrow('google_store_unavailable')
+   await expect(service.purchase(a,pro.id)).rejects.toThrow('google_store_unavailable')
+   expect(store.purchase).not.toHaveBeenCalled()
+   expect(store.pending).not.toHaveBeenCalled()
+   const own=transaction()
+   store.pending.mockResolvedValue({transactions:[own,{...own,accountId:profile,purchaseToken:'synthetic-foreign-purchase'},
+    {...transaction(league.id),purchaseToken:'synthetic-league-purchase'}]})
+   expect(await service.recover(a)).toEqual({restored:1,foreign:1,pending:0})
+   expect(f.fulfillment.reconcile).toHaveBeenCalledExactlyOnceWith(a,own,expect.any(String))
+   await service.manage(a)
+   f.switchOwner(b)
+   await expect(service.manage(a)).rejects.toThrow('owner_changed')
+   await expect(service.recover(a)).rejects.toThrow('owner_changed')
+   expect(store.manage).toHaveBeenCalledTimes(1)
+   expect(store.pending).toHaveBeenCalledTimes(1)
+  }finally{service.dispose()}
+ })
  it('lets a Pro-only controller restore membership while leaving event transactions to their own checkout',async()=>{
   const f=setup();f.service.dispose();const proTx=transaction(),eventTx={...transaction(league.id),purchaseToken:'synthetic-event-token-separate'}
   f.store.pending.mockResolvedValue({transactions:[proTx,eventTx]})

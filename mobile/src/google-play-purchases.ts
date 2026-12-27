@@ -30,7 +30,7 @@ const nativeError=(value:unknown)=>{
 const uuid=(value:unknown):value is string=>typeof value==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value)
 const tokenHash=async(token:string)=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(token))),b=>b.toString(16).padStart(2,'0')).join('')
 
-export function createGooglePlayPurchases(client:SupabaseClient,fulfillment:GooglePlayFulfillment,options:{store?:GooglePlayStore;platform?:string;available?:boolean;autoRecover?:boolean;productIds?:readonly string[]}={}){
+export function createGooglePlayPurchases(client:SupabaseClient,fulfillment:GooglePlayFulfillment,options:{store?:GooglePlayStore;platform?:string;available?:boolean;autoRecover?:boolean;productIds?:readonly string[];managementOnly?:boolean}={}){
  const platform=options.platform??Capacitor.getPlatform(),store=options.store??NativeGooglePlay
  const available=platform==='android'&&(options.available??Capacitor.isPluginAvailable('TiqGooglePurchases'))
  let owner:string|null=null,epoch=0,disposed=false,busy=false,refreshRequested=false,handle:PluginListenerHandle|undefined
@@ -92,17 +92,18 @@ export function createGooglePlayPurchases(client:SupabaseClient,fulfillment:Goog
   const result=await exclusive(expected,visit=>recoverInside(expected,visit))
   return {restored:result.restored,pending:result.pending,foreign:result.foreign}
  }
- if(available)void store.addListener('transactionsChanged',()=>{if(!owner||disposed)return;if(busy){refreshRequested=true;return}void recover(owner).catch(()=>{})}).then(listener=>{if(disposed)void listener.remove();else handle=listener}).catch(()=>{})
+ if(available&&!options.managementOnly)void store.addListener('transactionsChanged',()=>{if(!owner||disposed)return;if(busy){refreshRequested=true;return}void recover(owner).catch(()=>{})}).then(listener=>{if(disposed)void listener.remove();else handle=listener}).catch(()=>{})
  return {available,isBusy:()=>busy,
   setOwner(next:string|null){
    if(owner===next)return;owner=next;epoch++;operations.clear();refreshRequested=false
-   if(next&&available&&!disposed&&options.autoRecover!==false){
+   if(next&&available&&!disposed&&!options.managementOnly&&options.autoRecover!==false){
     if(busy)refreshRequested=true
     else{const visit=epoch;queueMicrotask(()=>{if(!disposed&&epoch===visit)void recover(next).catch(()=>{})})}
    }
   },
   recover,
   async product(expected:string,productId:string){
+   if(options.managementOnly)fail('google_store_unavailable')
    const product=googlePlayProduct(productId);if(!product||options.productIds&&!options.productIds.includes(productId))fail()
    return exclusive(expected,async visit=>{
     const account=await context(expected,visit);if(!account.canPurchase)fail('google_existing_access')
@@ -114,6 +115,7 @@ export function createGooglePlayPurchases(client:SupabaseClient,fulfillment:Goog
    })
   },
   async purchase(expected:string,productId:string,targetId:string|null=null){
+   if(options.managementOnly)fail('google_store_unavailable')
    const product=googlePlayProduct(productId)
    if(!product||options.productIds&&!options.productIds.includes(productId)||(product.kind==='pro'?targetId!==null:!uuid(targetId)))fail()
    return exclusive(expected,async visit=>{

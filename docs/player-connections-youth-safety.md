@@ -39,6 +39,12 @@ Coach priorities filter linked records before counting assignments. Private coac
 
 **Release dependency.** Keep the paired API and these migrations out of the 479 rollout. Apply `20261227000500_private_coach_connections.sql`, `20261227000600_existing_private_coaching.sql` and `20261227000700_private_coach_insights.sql` together. An unscreened member who only has build 438 or an older Android client cannot complete this check. Before activation, test the upgrade path on both platforms using synthetic older accounts. Rehearse all three changes in order before deploying the API. The API needs the new service-only function and fails closed if it is unavailable. Check anonymous and authenticated roles cannot call it. Never backfill an adult decision from an existing account, subscription or roster.
 
+**Local upgrade checks**
+
+- Run `npx vitest run lib/__tests__/native-ios11-rehearsal-db.test.ts lib/__tests__/existing-private-coaching-db.test.ts`. The in-memory rehearsal preserves an existing assignment, upgrades the pair in both orders and checks account deletion readiness after each migration, rollback and reapplication. Keep the coaching view private. Public views also change the audited column list. Calendar feeds use scoped service-only functions.
+- After building the mobile shell, run `node scripts/verify-native-account-upgrade.mjs`. WebKit and Chromium use the iOS and Android membership adapters with fictional sessions and store responses. Check that deferring, a failed age lookup and a youth selection keep the main navigation closed. Restore and management must remain reachable without starting a sale or automatically restoring anything.
+- Before rollout, repeat on installed upgrades with test store accounts. Confirm a purchase belongs to the signed-in member, restore it and verify that membership never overrides age restrictions. These local checks do not exercise signed transactions, a real app update or a hosted calendar feed.
+
 **Scope.** The database rechecks both accounts when accepting, attaching or reactivating. It preserves unlinked roster entries, pauses, revocation, unlinking, existing history and account deletion. It does not retroactively close pre-existing private chats for people who have never seen the age question. Test historical thread access, message delivery and alerts separately before ending legacy access. Keep reporting and blocking available.
 
 ## Schools family links

@@ -116,25 +116,21 @@ export async function GET(
     const personalData = await loadAllPlayerCalendarItems(supabase, userId)
 
     const { data: linkData, error: linkError } = await supabase
-      .from('native_active_coach_pairs')
+      .rpc('native_active_coach_pairs', {p_player: userId, p_link: null})
       .select('id,player_name')
-      .eq('player_user_id', userId)
-      .eq('status', 'active')
       .limit(25)
 
     if (linkError) throw linkError
+    if (!Array.isArray(linkData)) throw Error('Invalid coaching calendar response')
 
-    const coachLinks = (linkData ?? []).map(row => ({id: row.id, playerName: row.player_name}))
+    const coachLinks = linkData.map(row => ({id: row.id, playerName: row.player_name}))
     const linkIds = coachLinks.map((link) => link.id).filter(Boolean)
     let assignmentsByLinkId = new Map<string, CoachAssignmentRow[]>()
 
     if (linkIds.length) {
       const { data: assignmentData, error: assignmentError } = await supabase
-        .from('native_coach_calendar_assignments')
+        .rpc('native_coach_calendar_assignments', {p_player: userId, p_links: linkIds})
         .select(assignmentSelect)
-        .eq('player_user_id', userId)
-        .in('student_link_id', linkIds)
-        .in('status', ['assigned', 'completed'])
         .order('due_date', { ascending: true })
         .order('updated_at', { ascending: false })
         .limit(200)

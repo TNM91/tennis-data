@@ -1,6 +1,6 @@
 import type {SupabaseClient} from '@supabase/supabase-js'
 import {GOOGLE_PLAY_PRODUCTS} from '../../lib/google-play-products'
-import {googleMembershipService,type GoogleMembershipService} from './google-membership-service'
+import {createGoogleMembershipService,googleMembershipService,type GoogleMembershipService} from './google-membership-service'
 import {html} from './match-details'
 import {nativeActionIcon} from './native-action-icons'
 import {accountLinksHtml,bindAccountLinks} from './account-actions'
@@ -17,12 +17,18 @@ const messages:Record<string,string>={
  google_products_unavailable:'Google Play couldn’t load Pro. Check your connection and retry.',
  try_later:'Please wait before restoring again. Google Play keeps your purchase saved.',
 }
-export function mountGoogleMemberships(host:HTMLElement,client:SupabaseClient,owner:string,isCurrent:()=>boolean,changed:()=>void,service:GoogleMembershipService=googleMembershipService(client),managementOnly=false){
+export function mountGoogleMemberships(host:HTMLElement,client:SupabaseClient,owner:string,isCurrent:()=>boolean,changed:()=>void,provided?:GoogleMembershipService,managementOnly=false){
+ // Restricted sessions never bind the app-wide purchase service. Only this
+ // panel can check the signed-in owner's membership and request a restore.
+ const scoped=managementOnly&&!provided?createGoogleMembershipService(client,{managementOnly:true}):null
+ const service=provided??scoped??googleMembershipService(client)
+ scoped?.setOwner(owner)
  let disposed=false,busy=false,loading=false,version=0,pendingApproval=false,needsSync=false,needsReload=false,accessChanged=false,slow:ReturnType<typeof setTimeout>|undefined
  const current=()=>!disposed&&isCurrent()&&host.isConnected
  host.hidden=false;host.classList.add('google-membership-panel');host.setAttribute('aria-label','Pro membership')
- if(!service.available){host.innerHTML='<h2>Pro membership</h2><p role="status">Google Play memberships couldn’t start. Open the latest TenAceIQ Google Play build and try again.</p>';return {dispose(){disposed=true;host.replaceChildren()}}}
- host.innerHTML=`<header class="google-pro-heading"><span class="google-pro-mark">PRO</span><div><h2>Pro membership</h2><p>Captain and Coach tools, together.</p></div></header><ul class="google-pro-includes"><li>${nativeActionIcon('members')}<span><strong>Lead your team</strong><small>Lineups, readiness and match-day tools</small></span></li><li>${nativeActionIcon('profile')}<span><strong>Coach with a plan</strong><small>Assessments, lessons and player progress</small></span></li></ul><p role="status" aria-live="polite" tabindex="-1" data-google-status></p><p role="alert" tabindex="-1" data-google-error></p><div data-google-content></div>`
+ if(!service.available){scoped?.dispose();host.innerHTML='<h2>Pro membership</h2><p role="status">Google Play memberships couldn’t start. Open the latest TenAceIQ Google Play build and try again.</p>';return {dispose(){disposed=true;host.replaceChildren()}}}
+ const heading=managementOnly?'<h2>Manage Pro membership</h2>':`<header class="google-pro-heading"><span class="google-pro-mark">PRO</span><div><h2>Pro membership</h2><p>Captain and Coach tools, together.</p></div></header><ul class="google-pro-includes"><li>${nativeActionIcon('members')}<span><strong>Lead your team</strong><small>Lineups, readiness and match-day tools</small></span></li><li>${nativeActionIcon('profile')}<span><strong>Coach with a plan</strong><small>Assessments, lessons and player progress</small></span></li></ul>`
+ host.innerHTML=heading+`<p role="status" aria-live="polite" tabindex="-1" data-google-status></p><p role="alert" tabindex="-1" data-google-error></p><div data-google-content></div>`
  const status=host.querySelector<HTMLElement>('[data-google-status]')!,error=host.querySelector<HTMLElement>('[data-google-error]')!,content=host.querySelector<HTMLElement>('[data-google-content]')!
  const lock=()=>{for(const button of host.querySelectorAll<HTMLButtonElement>('button'))button.disabled=busy||loading||service.isBusy()||button.hasAttribute('data-google-buy')&&(pendingApproval||needsSync)}
  const clearSlow=()=>{clearTimeout(slow);slow=undefined}
@@ -78,7 +84,7 @@ export function mountGoogleMemberships(host:HTMLElement,client:SupabaseClient,ow
     }
    }else offer='<p>New Google Play subscriptions are temporarily unavailable.</p>'
    if(!current()||visit!==version)return
-   content.innerHTML=(context.environment==='Test'?'<p class="google-pro-test">Google Play test access · use a test payment method</p>':'')+offer+recovery();status.textContent=message;bind()
+   content.innerHTML=(!managementOnly&&context.environment==='Test'?'<p class="google-pro-test">Google Play test access · use a test payment method</p>':'')+offer+recovery();status.textContent=message;bind()
    content.querySelector<HTMLButtonElement>('[data-google-buy]')?.addEventListener('click',()=>{void action(async()=>{
     needsSync=true
     const result=await service.purchase(owner,GOOGLE_PLAY_PRODUCTS[0].id)
@@ -93,5 +99,5 @@ export function mountGoogleMemberships(host:HTMLElement,client:SupabaseClient,ow
  }
  const unsubscribe=service.subscribe(()=>{needsReload=true;accessChanged=true;drain()}),unsubscribeBusy=service.subscribeBusy(()=>{if(current()){lock();if(!service.isBusy())drain()}})
  void load()
- return {dispose(){if(disposed)return;disposed=true;version++;clearSlow();unsubscribe();unsubscribeBusy();host.replaceChildren()}}
+ return {dispose(){if(disposed)return;disposed=true;version++;clearSlow();unsubscribe();unsubscribeBusy();scoped?.dispose();host.replaceChildren()}}
 }

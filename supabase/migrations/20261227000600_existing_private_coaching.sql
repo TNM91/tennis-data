@@ -3,23 +3,38 @@ set local lock_timeout='5s';
 
 -- Only the backend can read the current pairs. Calendar tickets, badge counts
 -- and delivery jobs run as service_role and therefore cannot rely on user RLS.
-create view public.native_active_coach_pairs with (security_invoker=true, security_barrier=true) as
+-- Keep projections out of the audited public account-erasure catalog. Use
+-- scoped reads for calendar feeds, without adding public tables or views.
+create view private.native_active_coach_pairs with (security_invoker=true, security_barrier=true) as
  select l.id,l.coach_user_id,l.player_user_id,l.player_name,l.status from public.coach_player_links l
  where l.status in ('active','needs_assignment','review_notes')
    and l.player_user_id is not null
    and public.native_private_coaching_allowed(l.coach_user_id,l.player_user_id);
-revoke all on public.native_active_coach_pairs from public,anon,authenticated;
-grant select on public.native_active_coach_pairs to service_role;
+revoke all on private.native_active_coach_pairs from public,anon,authenticated;
+grant select on private.native_active_coach_pairs to service_role;
+
+create function public.native_active_coach_pairs(p_player uuid,p_link text)
+returns table(id text,player_user_id uuid,player_name text)
+language sql stable security invoker set search_path='' as $$
+ select l.id,l.player_user_id,l.player_name from private.native_active_coach_pairs l
+ where (p_link is null and l.player_user_id=p_player and l.status='active')
+    or (p_player is null and l.id=p_link);
+$$;
+revoke all on function public.native_active_coach_pairs(uuid,text) from public,anon,authenticated;
+grant execute on function public.native_active_coach_pairs(uuid,text) to service_role;
 
 -- Recheck on the assignment query itself, even if the calendar request already
 -- looked up this link. Never return private roster contacts to the feed.
-create view public.native_coach_calendar_assignments with (security_invoker=true, security_barrier=true) as
- select a.id,a.student_link_id,a.title,a.focus,a.due_date,a.status,a.assignment_json,a.updated_at,l.player_user_id
+create function public.native_coach_calendar_assignments(p_player uuid,p_links text[])
+returns table(id text,student_link_id text,title text,focus text,due_date date,status text,assignment_json jsonb,updated_at timestamptz)
+language sql stable security invoker set search_path='' as $$
+ select a.id,a.student_link_id,a.title,a.focus,a.due_date,a.status,a.assignment_json,a.updated_at
  from public.coach_assignments a
- join public.native_active_coach_pairs l on l.id=a.student_link_id and l.coach_user_id=a.coach_user_id
- where a.status in ('assigned','completed');
-revoke all on public.native_coach_calendar_assignments from public,anon,authenticated;
-grant select on public.native_coach_calendar_assignments to service_role;
+ join private.native_active_coach_pairs l on l.id=a.student_link_id and l.coach_user_id=a.coach_user_id
+ where l.player_user_id=p_player and l.id=any(p_links) and a.status in ('assigned','completed');
+$$;
+revoke all on function public.native_coach_calendar_assignments(uuid,text[]) from public,anon,authenticated;
+grant execute on function public.native_coach_calendar_assignments(uuid,text[]) to service_role;
 
 -- Only test a relationship the caller belongs to. Keep a coach's unlinked
 -- roster intact and let an eligible coach resume a paused relationship.
@@ -72,7 +87,7 @@ create function private.coach_thread_open(p_room uuid,p_member uuid) returns boo
 language sql stable security definer set search_path='' as $$
  select exists(
    select from public.internal_conversations c
-   join public.native_active_coach_pairs l on l.id=c.related_entity_id
+   join private.native_active_coach_pairs l on l.id=c.related_entity_id
    where c.id=p_room and c.related_entity_type='coach_student' and c.conversation_type='direct'
      and c.status in ('open','waiting_on_user','waiting_on_admin')
      and p_member in (l.coach_user_id,l.player_user_id)
@@ -138,7 +153,7 @@ language sql stable security definer set search_path='' as $$
     join public.internal_notifications n on n.id=r.notification_id and n.recipient_profile_id=r.recipient_profile_id
       and n.notification_type='message' and n.conversation_id is null and n.schedule_event_id is null
     join public.coach_assignments a on a.id=r.assignment_id and a.student_link_id=r.student_link_id
-    join public.native_active_coach_pairs l on l.id=r.student_link_id and l.coach_user_id=a.coach_user_id
+    join private.native_active_coach_pairs l on l.id=r.student_link_id and l.coach_user_id=a.coach_user_id
       and l.status in ('active','needs_assignment','review_notes') and l.coach_user_id<>l.player_user_id
     where r.notification_id=p_notice
       and ((r.kind='checkin' and n.recipient_profile_id=l.coach_user_id and n.actor_user_id=l.player_user_id
@@ -162,7 +177,7 @@ language sql stable security definer set search_path='' as $$
       when n.conversation_id is not null then private.coach_thread_visible(n.conversation_id)
       when n.href like '/coach?student=%' then private.native_coach_activity_current(n.id)
       when n.href like '/level-up/my-quest?coachUpdate=%' then
-        exists(select from public.native_active_coach_pairs l
+        exists(select from private.native_active_coach_pairs l
           where l.coach_user_id=n.actor_user_id and l.player_user_id=n.recipient_profile_id)
       else true end
  );
@@ -225,11 +240,11 @@ begin
    select count(*),coalesce(bool_or(id is null or length(id)>120 or id !~ '^[a-zA-Z0-9][a-zA-Z0-9_.:-]*$'
     or coach_user_id is null or status not in ('active','needs_assignment','review_notes')),false)
    into link_count,invalid from (
-    select id,coach_user_id,status from public.native_active_coach_pairs
+    select id,coach_user_id,status from private.native_active_coach_pairs
     where (coach_user_id=target or player_user_id=target) and player_user_id is not null and status<>'paused' limit 101
    ) bounded;
    if link_count>100 or invalid then continue; end if;
-   for link in select id,coach_user_id,player_user_id from public.native_active_coach_pairs
+   for link in select id,coach_user_id,player_user_id from private.native_active_coach_pairs
     where (coach_user_id=target or player_user_id=target) and player_user_id is not null and status<>'paused'
    loop
     if clock_timestamp() >= deadline then return; end if;

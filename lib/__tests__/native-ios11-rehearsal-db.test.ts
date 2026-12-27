@@ -298,3 +298,94 @@ it('rehearses the 1.1 rollout on one database with the existing app schema',asyn
   await db.close()
  }
 },80000)
+
+// Accounts created on the pre-screening clients have no age row. Preserve the
+// old pair and its assignment, but release neither until both people qualify.
+it('upgrades the same legacy coaching pair in either order and keeps undecided and teen accounts private',async()=>{
+ const db=new PGlite()
+ try{
+  await install(db)
+  for(const user of [staff,athlete,other]){
+   await db.query('insert into auth.users(id,email,email_confirmed_at) values($1,$2,now())',[user,email(user)])
+   await db.query('insert into public.profiles(id) values($1)',[user])
+  }
+  // This account-erasure snapshot predates the coach notification table.
+  const migration=(name:string)=>readFile('supabase/migrations/'+name+'.sql','utf8')
+  const activity=await migration('20261119000100_native_coach_activity')
+  await db.exec(activity.slice(activity.indexOf('create table private.native_coach_activity_notices'),
+    activity.indexOf('create function private.record_native_coach_activity')))
+  await db.exec(await migration('20261218000100_coach_player_priorities'))
+  await db.exec(`insert into public.coach_player_links(id,coach_user_id,player_user_id,status)
+    values('legacy','${staff}','${athlete}','active');
+    insert into public.coach_assignments(id,coach_user_id,student_link_id,status)
+    values('legacy-assignment','${staff}','legacy','assigned');
+    grant usage on schema private to service_role;
+    grant select on public.coach_player_links,public.coach_assignments to service_role;`)
+  const changes=await Promise.all(['000500_private_coach_connections','000600_existing_private_coaching','000700_private_coach_insights']
+   .map(suffix=>migration('20261227'+suffix)))
+  const checkAccount=async(step:string)=>{
+   expect((await db.query("select native_account_lifecycle_config()->'queueReady' ok")).rows,step).toEqual([{ok:true}])
+  }
+  await checkAccount('legacy account')
+  await db.exec('begin')
+  for(const [i,change] of changes.entries()){
+   expect(change.match(/^(begin|commit);/gmi)).toEqual(['begin;','commit;'])
+   await db.exec(change.replace(/^begin;/m,'').replace(/^commit;/m,''))
+   await checkAccount('after migration '+(i+5))
+  }
+  const installed=async()=>(await db.query("select to_regclass('private.native_active_coach_pairs') is not null as ready")).rows[0]
+  expect(await installed()).toEqual({ready:true})
+  await db.exec('rollback')
+  expect(await installed()).toEqual({ready:false})
+  await checkAccount('after rollback')
+  for(const change of changes)await db.exec(change)
+  const {call}=connect(db)
+  const screen=(who:string)=>call('family',who,{action:'screen'})
+  const declare=(who:string,band:string,status=200)=>call('family',who,{action:'declare',band},status)
+  const visible=async(open:boolean)=>{
+   await db.exec('set role service_role')
+   try{
+    const count=open?1:0
+    expect((await db.query('select id from public.native_active_coach_pairs($1,null)',[athlete])).rows).toHaveLength(count)
+    expect((await db.query("select id from public.native_active_coach_pairs(null,'legacy')")).rows).toHaveLength(count)
+    expect((await db.query("select id from public.native_coach_calendar_assignments($1,array['legacy'])",[athlete])).rows).toHaveLength(count)
+    expect((await db.query("select id from public.native_coach_calendar_assignments($1,array['legacy'])",[other])).rows).toEqual([])
+   }finally{await db.exec('reset role')}
+  }
+  for(const role of ['anon','authenticated']){
+   await db.exec('set role '+role)
+   await expect(db.query('select native_private_coaching_allowed($1,$2)',[staff,athlete])).rejects.toMatchObject({code:'42501'})
+   await expect(db.query('select * from native_active_coach_pairs($1,null)',[athlete])).rejects.toMatchObject({code:'42501'})
+   await expect(db.query("select * from native_coach_calendar_assignments($1,array['legacy'])",[athlete])).rejects.toMatchObject({code:'42501'})
+   await db.exec('reset role')
+  }
+  await visible(false)
+  for(const [first,last] of [[staff,athlete],[athlete,staff]]){
+   expect(await screen(first)).toMatchObject({band:'unknown'})
+   await visible(false)
+   await declare(first,'adult')
+   await visible(false)
+   expect(await screen(last)).toMatchObject({band:'unknown'})
+   await visible(false)
+   await declare(last,'adult')
+   await visible(true)
+   expect(await screen(first)).toMatchObject({band:'adult'})
+   await visible(true)
+   // Reset just these fictional decisions between the two upgrade orders.
+   await db.query('delete from private.native_age_decisions where member in ($1,$2)',[first,last])
+  }
+  await declare(staff,'adult')
+  await screen(athlete)
+  await declare(athlete,'teen')
+  await declare(athlete,'adult',403)
+  expect(await screen(athlete)).toMatchObject({band:'teen'})
+  await visible(false)
+  expect((await db.query("select id from public.coach_assignments where id='legacy-assignment'")).rows).toHaveLength(1)
+  expect((await db.query('select member from private.native_age_decisions where member=$1',[other])).rows).toEqual([])
+  await checkAccount('after upgrade')
+ }finally{
+  vi.unstubAllGlobals()
+  vi.unstubAllEnvs()
+  await db.close()
+ }
+},80000)

@@ -85,9 +85,8 @@ export async function GET(
     }
 
     const { data: studentData, error: studentError } = await supabase
-      .from('native_active_coach_pairs')
+      .rpc('native_active_coach_pairs', {p_player: null, p_link: studentLinkId})
       .select('id,player_name,player_user_id')
-      .eq('id', studentLinkId)
       .maybeSingle()
 
     if (studentError) throw studentError
@@ -95,11 +94,8 @@ export async function GET(
 
     const student = {id: studentData.id, playerName: studentData.player_name}
     const { data: assignmentData, error: assignmentError } = await supabase
-      .from('native_coach_calendar_assignments')
+      .rpc('native_coach_calendar_assignments', {p_player: studentData.player_user_id, p_links: [studentLinkId]})
       .select(assignmentSelect)
-      .eq('player_user_id', studentData.player_user_id)
-      .eq('student_link_id', studentLinkId)
-      .in('status', ['assigned', 'completed'])
       .order('due_date', { ascending: true })
       .order('updated_at', { ascending: false })
       .limit(100)

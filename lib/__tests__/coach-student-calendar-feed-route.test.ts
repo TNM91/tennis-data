@@ -33,7 +33,11 @@ vi.mock('@supabase/supabase-js', () => ({
         }
       }
 
+      throw Error('Unexpected calendar table')
+    },
+    rpc(table: string, args: unknown) {
       if (table === 'native_active_coach_pairs') {
+        expect(args).toEqual({p_player: null, p_link: 'student-1'})
         return {
           select() {
             return this
@@ -66,6 +70,7 @@ vi.mock('@supabase/supabase-js', () => ({
       }
 
       if (table !== 'native_coach_calendar_assignments') throw Error('Expected current coach permissions')
+      expect(args).toEqual({p_player: 'player-1', p_links: ['student-1']})
       return {
         select() {
           return this

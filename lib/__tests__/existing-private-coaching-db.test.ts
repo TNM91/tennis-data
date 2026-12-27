@@ -31,8 +31,8 @@ it('rechecks historical chats, assignments, inbox, badge and a claimed alert whe
   expect(await rows('select * from internal_messages')).toHaveLength(n)
   await admin()
   await db.exec('set role service_role')
-  expect(await rows('select * from native_active_coach_pairs')).toHaveLength(n)
-  expect(await rows('select * from native_coach_calendar_assignments')).toHaveLength(n)
+  expect(await rows(`select * from native_active_coach_pairs('${player}',null)`)).toHaveLength(n)
+  expect(await rows(`select * from native_coach_calendar_assignments('${player}',array['student-one'])`)).toHaveLength(n)
   expect(await badge()).toEqual([{unread:n}])
   await admin()
  }
@@ -121,7 +121,7 @@ it('rechecks historical chats, assignments, inbox, badge and a claimed alert whe
   }
   await checkVisible(true)
   await asMember(player)
-  await expect(rows('select * from native_active_coach_pairs')).rejects.toMatchObject({code:'42501'})
+  await expect(rows('select * from private.native_active_coach_pairs')).rejects.toMatchObject({code:'42501'})
   await admin()
   await db.exec(`update private.native_age_decisions set band='teen' where member='${player}'`)
   // Prior safety reports stay available without reopening the conversation.
