@@ -2,6 +2,7 @@ import {isTeamCourtDefault,readTeamCourtScore,teamCourtDefaults,maxTeamResultCou
 import type {CaptainRecap} from '../../lib/captain-score-check'
 import type {CourtDraft} from './team-score-drafts'
 import {html} from './html'
+import {sharedHighlights} from './recap-highlights'
 
 // The result selector is the only way to enter a default.
 export function courtValue({outcome,score}:CourtDraft) {
@@ -86,12 +87,15 @@ export function chatRecapHtml(recap:NonNullable<ReturnType<typeof readTeamRecap>
  return `<div class="md-recap recap-ticket">
   <div class="recap-score"><small>${html(outcome)}</small> <strong>${html(tally)}</strong></div>
   <div class="recap-fixture chat-message-text">${updated?'<small>Updated score</small>':''}<strong>${html(title)}</strong><span>${html(date)}</span></div>
+  ${sharedHighlights(courts)}
   ${courts.length?courtDisclosure(courts):''}
  </div>`
 }
 
 export function recapPreview({title,date,outcome,tally,courts}:CaptainRecap,full:boolean){
+ const highlights=full?sharedHighlights(courts):''
+ const details=full&&courts.length&&!(highlights&&courts.length===1)
  return `<div class="recap-score"><small>${html(outcome)}</small> <strong>${html(tally)}</strong></div>
   <div class="recap-fixture"><strong>${html(title)}</strong><span>${html(date)}</span></div>
-  ${full&&courts.length?(courts.length>3?courtDisclosure(courts):courtList(courts)):''}`
+  ${highlights}${details?(highlights||courts.length>3?courtDisclosure(courts):courtList(courts)):''}`
 }

@@ -68,6 +68,33 @@ describe('private team score drafts', () => {
     expect(other.get(scoreKey)).toBeUndefined()
   })
 
+  it('keeps the paused court draft and the separate tally for this captain only', async () => {
+    const storage = memoryStorage()
+    const original = createTeamScoreDraftSession(owner, storage)
+    await original.load()
+    const paused = { ...draft, won: '1', lost: '2', totalsOnly: true, scoreBySet: true } as const
+    original.set(scoreKey, paused)
+    await original.flush()
+    const resumed = createTeamScoreDraftSession(owner, storage)
+    const other = createTeamScoreDraftSession(fixture, storage)
+    await Promise.all([resumed.load(), other.load()])
+    expect(resumed.get(scoreKey)).toEqual(paused)
+    expect(other.get(scoreKey)).toBeUndefined()
+  })
+
+  it('rejects invalid paused courts and player assignment drafts marked as totals', async () => {
+    for (const invalid of [{ totalsOnly: 'true' }, { courts: null }, { courts: [] },
+      { assigningPlayers: true, expected: fixture }]) {
+      const storage = memoryStorage()
+      storage.setItem('team-score-drafts:v1:' + owner, JSON.stringify({
+        owner, drafts: [[scoreKey, { ...draft, totalsOnly: true, ...invalid }]],
+      }))
+      const resumed = createTeamScoreDraftSession(owner, storage)
+      await resumed.load()
+      expect(resumed.get(scoreKey)).toBeUndefined()
+    }
+  })
+
   it('queues removal after a write already in progress', async () => {
     const storage = memoryStorage()
     let finish!: () => void, start!: () => void

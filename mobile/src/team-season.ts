@@ -45,7 +45,7 @@ export function seasonStats(data:TeamResults){
   return recent>prior?[{id,recent,prior,gain:recent-prior}]:[]
  }).sort((a,b)=>b.gain-a.gain)
  const improved=gains.filter(g=>g.gain===gains[0].gain)
- return {starts,players,improved,pairs:[...pairs.values()].sort((a,b)=>b.wins-a.wins||b.played-a.played),form,streak,sweeps,rows,courtForm,pairForm,defaults}
+ return {starts,players,improved,pairs:[...pairs.values()].sort((a,b)=>b.wins-a.wins||b.played-a.played),form,streak,sweeps,rows,courtForm,pairForm,playerForm:outcomes,defaults}
 }
 
 export function seasonPanel(data:TeamResults){
@@ -55,7 +55,7 @@ export function seasonPanel(data:TeamResults){
 
  if(!form.length)return dashboard?`<section class="md-season">${dashboard}</section>`:''
  return `<section class="md-season"><div class="md-art"><img src="./brand/tennis/pennants-v2.webp" alt=""><small>${data.more?'Recent form · loaded matches':'Team form'} · latest first</small></div>
-  <div aria-label="Recent results">${form.slice(0,6).map(r=>`<b data-form="${r}" aria-label="${r==='W'?'Win':r==='L'?'Loss':'Tie'}">${r}</b>`).join('')}</div>
+  <div role="group" aria-label="Recent results">${form.slice(0,6).map(r=>`<b role="img" data-form="${r}" aria-label="${r==='W'?'Win':r==='L'?'Loss':'Tie'}">${r}</b>`).join('')}</div>
   ${streak>=2?`<strong>${streak}-match winning streak</strong>`:''}
   ${sweeps?`<p>Clean sweep · ${sweeps} ${sweeps===1?'match':'matches'}</p>`:''}
   ${data.record?.wins&&data.record.wins>=5?`<p>Team milestone · ${Math.floor(data.record.wins/5)*5} wins</p>`:''}

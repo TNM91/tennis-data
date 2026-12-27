@@ -1,6 +1,6 @@
 import {Share as RecapShare} from '@capacitor/share'
 import {seasonPanel,seasonStats,weeklyRecap} from './team-season'
-import {pairPreview,performancePanel,suggestPair,type PairPlan} from './season-performance'
+import {pairPreview,performancePanel,suggestPair,unavailablePair,type PairPlan} from './season-performance'
 import {completeSeason} from './season-history'
 import {opponentHistory} from './season-matchup'
 import {teamMatchRepliesRequest} from './team-match-replies-data'
@@ -20,9 +20,11 @@ import {plannedLineupHtml} from './team-match-lineup'
 import {loadSavedTeamScores,teamScoreDiffers,type CalendarScorecardSeed,type TeamScore} from './personal-match-data'
 import type {CourtDraft,ScoreDraft,TeamScoreDraftSession,CourtNames} from './team-score-drafts'
 import {openCaptainShare} from './captain-match-share'
+import {captainStandouts} from './recap-highlights'
 import {courtValue,courtProgress,nextOpenCourt,trackerHtml,readTeamRecap,teamRecapDraft} from './courtside-score'
 import {recapData} from '../../lib/captain-score-check'
 import {openCourtNames} from './captain-court-names'
+import {courtDraft,recordedCourts,comparisonHtml,reconcileScoreDraft,bindScorePicks} from './team-score-comparison'
 import {teamNextMatchHtml} from './team-next-match-view'
 import {teamNextMatchRequest,TeamNextMatchError,type NativeTeamRoom} from './team-room-data'
 import websiteUi from '../generated/website-ui.json'
@@ -42,17 +44,7 @@ export function readTeamResultQuestion(court:unknown,score:unknown,message?:unkn
  if(typeof court!=='number'||!Number.isInteger(court)||court<1||court>maxTeamResultCourts||!result||result.defaulted)return
  return {court,score:result.score,...(typeof message==='string'&&message.length<=2400?{message}:{})}
 }
-function courtDraft(score='',players:string[]=[],plannedPlayers?:string[]):CourtDraft{
- return isTeamCourtDefault(score)?{score:'',outcome:score,players:[],plannedPlayers}:{score,outcome:'played',players,plannedPlayers}
-}
-function recordedCourts({score,plannedLineup}:TeamResultEntry){
- const planned=plannedLineup?.courts
- if(!score?.courtScores)return
- const scores=score.courtScores
- return scores.map((value,index)=>courtDraft(value,
-  score.courtPlayers?.[index].flatMap(player=>player.id?[player.id]:[]),
-  planned?.length===scores.length?planned[index].players:undefined))
-}
+
 
 function myPlayedCourt(score:TeamResultScore|null){
  if(!score?.myCourt)return
@@ -213,6 +205,7 @@ function teamResultsListHtml(owner:string,data:TeamResults,filter:ResultFilter,b
  const history=captainView?visible.filter(({entry,draft})=>entry.score&&!draft):visible
  const renderRow=({entry,index,court,draft}:typeof rows[number])=>{
   const {match,score,fixtureId}=entry
+  const compare=draft&&draft.expected!==(score?.revision??null)
   const canLog=canOpenPersonal&&court&&match.date<=today
   const unassigned=data.canEdit&&!mine?unassignedResultCourts(score):0
   return `<li class="team-invite-preview" data-result-fixture="${fixtureId}" tabindex="-1">${teamNextMatchHtml(match)}
@@ -225,7 +218,7 @@ function teamResultsListHtml(owner:string,data:TeamResults,filter:ResultFilter,b
     ${canLog?`<button type="button" class="secondary" data-log-court="${fixtureId}" aria-describedby="personal-court-${fixtureId} personal-outcome-${fixtureId} personal-score-${fixtureId}"><span>${openInLab}</span><span class="sr-only"> vs ${html(match.opponent)}</span></button>`:''}
     ${canAskCaptain&&court&&!data.canEdit?`<button type="button" class="secondary" data-question-result="${index}" aria-describedby="personal-court-${fixtureId} personal-outcome-${fixtureId} personal-score-${fixtureId}">Ask captain to review<span class="sr-only"> vs ${html(match.opponent)}</span></button>`:''}
     ${unassigned&&!draft?`<button type="button" class="secondary" data-result-edit="${index}" data-result-assign>Add players<span class="sr-only"> vs ${html(match.opponent)}</span></button>`:''}
-    ${data.canEdit?`<button type="button" ${score&&!draft?'class="secondary" ':''}data-result-edit="${index}">${draft?(draft.assigningPlayers?'Resume player assignments':'Resume score draft'):score?'Correct score':'Enter score'}<span class="sr-only"> vs ${html(match.opponent)}</span></button>`:''}
+    ${data.canEdit?`<button type="button" ${score&&!draft?'class="secondary" ':''}data-result-edit="${index}">${compare?'Compare scores':draft?(draft.assigningPlayers?'Resume player assignments':'Resume score draft'):score?'Correct score':'Enter score'}<span class="sr-only"> vs ${html(match.opponent)}</span></button>`:''}
     ${data.canEdit&&score?`<button type="button" class="secondary" data-result-draft="${index}">Draft result in chat<span class="sr-only"> vs ${html(match.opponent)}</span></button>`:''}
     ${data.canEdit&&score?`<button type="button" class="secondary" data-result-share="${index}">Share recap<span class="sr-only"> vs ${html(match.opponent)}</span></button>`:''}
     ${data.canEdit&&hasNotes(entry)?`<button type="button" class="secondary" data-result-names="${index}">Courtside names<span class="sr-only"> vs ${html(match.opponent)}</span></button>`:''}
@@ -308,7 +301,9 @@ export function openTeamResults(client:SupabaseClient,owner:string,room:NativeTe
  let returnFixture=position?.fixtureId
  let data:TeamResults|null=null,edit:TeamResultEntry|null=null,pending:TeamResultChange|null=null
  let won='',lost=''
- let courts:CourtDraft[]|null=null
+ let courts:CourtDraft[]|null=null,pausedCourts:CourtDraft[]|null=null
+ // A review is transient. Only an explicit confirmation may create a retryable write.
+ let totalsReview:TeamResultChange|null=null
  let roster:TeamResultPlayer[]|null=null,showPlayers=false,loadingPlayers=false,confirmedPlayers=false
  let assigningPlayers=false,scoreBySet=false
  let restoredPlayers:TeamResultPlayer[]=[],dirty=false
@@ -318,11 +313,12 @@ export function openTeamResults(client:SupabaseClient,owner:string,room:NativeTe
  const active=()=>!disposed&&current()
  const draftKey=(entry:TeamResultEntry)=>teamResultScorecardKey(room.id,entry.fixtureId)
  const hasNotes=(entry:TeamResultEntry)=>drafts.names(draftKey(entry)).length>0
+ const savedDraft=(entry:TeamResultEntry)=>drafts.owner===owner?drafts.get(draftKey(entry)):undefined
  const currentDraft=(entry:TeamResultEntry)=>{
-  const draft=drafts.get(draftKey(entry))
+  const draft=savedDraft(entry)
   return draft?.expected===(entry.score?.revision??null)?draft:undefined
  }
- let captainSheet:ReturnType<typeof openCaptainShare>|undefined
+ let captainSheet:Pick<ReturnType<typeof openCaptainShare>,'close'|'dispose'>|undefined
  const dispose=()=>{if(!disposed){captainSheet?.dispose();remember();void drafts.flush();disposed=true;dialog.remove()}}
  const close=()=>{if(captainSheet){captainSheet.close();return}if(!disposed&&!busy){dispose();onClose()}}
  const focus=(target='h2',scroll=false)=>{
@@ -336,9 +332,12 @@ export function openTeamResults(client:SupabaseClient,owner:string,room:NativeTe
    :`[data-court-outcome="${index}"]`,scroll)
  }
  const editResult=(index:number,assignPlayers=false,preferPlan=false,courtIndex?:number)=>{
-  if(!active()||busy||!data?.canEdit)return
-  edit=data.entries[index]??null
-  if(!edit)return
+  if(!active()||busy||edit||!data?.canEdit||drafts.owner!==owner)return
+  const target=data.entries[index]
+  if(!target)return
+  const saved=savedDraft(target)
+  if(saved&&saved.expected!==(target.score?.revision??null)){compareScores(target,saved);return}
+  edit=target
   postedResult=null
   preferredCourt=courtIndex
   plannedLineupExpanded=false
@@ -360,6 +359,9 @@ export function openTeamResults(client:SupabaseClient,owner:string,room:NativeTe
    if(!pending&&!assigningPlayers)notice='Court plan changed. Your score draft is kept; check who played before posting.'
   }
   if(courts&&!courts.length)courts=null
+  totalsReview=null
+  pausedCourts=draft?.totalsOnly?courts:null
+  if(pausedCourts)courts=null
   if(draft&&courtIndex!==undefined&&!pending&&!assigningPlayers){
    if(!courts)notice='Your saved draft uses totals only. Review it before posting.'
    else if(courtIndex>=courts.length)notice='Your saved draft has fewer courts. Review it before posting.'
@@ -375,9 +377,11 @@ export function openTeamResults(client:SupabaseClient,owner:string,room:NativeTe
   .filter(player=>player.id).map(player=>[player.id,player])).values()]
  function remember(){
   if(!edit||!dirty)return
-  const selected=new Set(courts?.flatMap(court=>court.players))
+  const details=courts??pausedCourts
+  const selected=new Set(details?.flatMap(court=>court.players))
   drafts.set(draftKey(edit),{expected:edit.score?.revision??null,lineupVersion:edit.plannedLineup?.version,won,lost,
-   courts:courts&&structuredClone(courts),assigningPlayers,confirmedPlayers,players:availablePlayers().filter(player=>selected.has(player.id!)),pending,
+   courts:details&&structuredClone(details),...(pausedCourts?{totalsOnly:true}:{}),
+   assigningPlayers,confirmedPlayers,players:availablePlayers().filter(player=>selected.has(player.id!)),pending,
    ...(scoreBySet?{scoreBySet:true}:{})})
  }
  const changed=()=>{dirty=true;remember()}
@@ -417,11 +421,11 @@ export function openTeamResults(client:SupabaseClient,owner:string,room:NativeTe
    const chatMatches=chatMatch?data.entries.filter(({match,score})=>score&&resultChatMatchLabel(match)===chatMatch):[]
    const requestedFixture=chatFixture??(chatMatches.length===1?chatMatches[0].fixtureId:scheduledMatch)
    let changed=false,posted=''
-   if(data.canEdit)for(const entry of data.entries){
+   if(data.canEdit&&drafts.owner===owner)for(const entry of data.entries){
     const key=draftKey(entry),draft=drafts.get(key)
     if(!draft||currentDraft(entry))continue
-    drafts.delete(key)
     if(draft.pending&&draft.pending.revision===entry.score?.revision){
+     drafts.delete(key)
      if(!postedResult||entry.fixtureId===requestedFixture){
       posted=draft.assigningPlayers?'Player assignments saved.':'Your score was posted for the team.'
       postedResult={fixtureId:entry.fixtureId,revision:entry.score.revision,
@@ -430,7 +434,7 @@ export function openTeamResults(client:SupabaseClient,owner:string,room:NativeTe
     }
     else changed=true
    }
-   if(changed){postedResult=null;notice='A team score changed while you were editing. Review the latest result before making changes.'}
+   if(changed){postedResult=null;notice='A result changed. Compare scores to review your saved draft.'}
    else if(posted)notice=fromChat&&postedResult?.fixtureId!==requestedFixture?'An earlier update to another match was confirmed.':posted
    if(changed||posted)void drafts.flush()
    void refreshSavedScores()
@@ -508,8 +512,65 @@ export function openTeamResults(client:SupabaseClient,owner:string,room:NativeTe
    else focus(target)
   }}
  }
+ function compareScores(match:TeamResultEntry,draft:ScoreDraft,message=''){
+  if(!active()||busy||edit||!data?.canEdit||!data.entries.includes(match)||savedDraft(match)!==draft)return
+  postedResult=null
+  const key=draftKey(match)
+  dialog.innerHTML=comparisonHtml(match,draft,message)+'<button type="button" class="secondary" data-result-close>Close</button>'
+  const panel=dialog.querySelector<HTMLElement>('.score-compare')!
+  const status=panel.querySelector<HTMLElement>('[role="status"]')!
+  const valid=()=>active()&&panel.isConnected&&data?.canEdit&&savedDraft(match)===draft
+  const back=(text='')=>{
+   notice=text;render()
+   const index=data?.entries.findIndex(row=>row.fixtureId===match.fixtureId)
+   focus(text?'[role="status"]':`[data-result-edit="${index}"]:not([data-result-assign])`,true)
+  }
+  panel.querySelector<HTMLButtonElement>('[data-back]')!.onclick=()=>{if(valid())back()}
+  dialog.querySelector<HTMLButtonElement>('[data-result-close]')!.onclick=close
+  dialog.scrollTop=0
+  focus('#score-compare-title')
+  let checking=false
+  bindScorePicks(panel,match,draft,async picks=>{
+   if(!valid()||checking)return
+   checking=true
+   const buttons=Array.from(panel.querySelectorAll<HTMLButtonElement>('button:enabled:not([data-back])'))
+   buttons.forEach(button=>{button.disabled=true})
+   status.textContent='Checking the latest result…'
+   let latest:TeamResults
+   try{latest=await loadResults()}
+   catch(cause){
+    if(!valid())return
+    if(cause instanceof TeamNextMatchError&&cause.status===403){
+     data=null;back('Captain access is required to edit a score.');return
+    }
+    checking=false
+    buttons.forEach(button=>{button.disabled=false})
+    status.textContent='Couldn’t check the result. Your draft is kept. Try again.'
+    status.focus()
+    return
+   }
+   if(!valid())return
+   data=latest;roster=null
+   const index=latest.entries.findIndex(row=>row.fixtureId===match.fixtureId)
+   const fresh=latest.entries[index]
+   if(!latest.canEdit){back('Captain access is required to edit a score.');return}
+   if(!fresh){back('The match is no longer listed. Your draft is kept.');return}
+   if(fresh.score?.revision!==match.score?.revision){
+    if(currentDraft(fresh)){back('The result changed again. Review your saved draft.');return}
+    compareScores(fresh,draft,'The result changed again. Check the new score before choosing.');return
+   }
+   if(!picks){
+    drafts.delete(key);void drafts.flush();back('Draft discarded. The team result is unchanged.');return
+   }
+   const updated=reconcileScoreDraft(fresh,draft,picks)
+   if(!updated){compareScores(fresh,draft,'Choose the scores or players to keep.');return}
+   drafts.set(key,updated);void drafts.flush()
+   editResult(index)
+  })
+ }
  const save=async(change:TeamResultChange)=>{
   if(!active()||busy||loadingPlayers||!edit||!data?.canEdit)return
+  let conflict:TeamResultEntry|undefined
   busy=dirty=true;pending=change;remember();notice=assigningPlayers?'Saving player assignments…':'Posting the team score…';render()
   try{
    await drafts.flush()
@@ -543,11 +604,27 @@ export function openTeamResults(client:SupabaseClient,owner:string,room:NativeTe
     pending=null
     remember()
     if(cause.status!==400){edit=null;data=null}
+    if(cause.status===409){
+     try{
+      const latest=await loadResults()
+      if(!active())return
+      data=latest;roster=null
+      const match=latest.entries.find(row=>row.fixtureId===change.fixtureId)
+      if(!latest.canEdit)notice='Captain access is required to edit a score.'
+      else if(match&&(match.score?.revision??null)!==change.expected)conflict=match
+      else notice='The match or roster changed. Check the latest details before trying again.'
+     }catch{notice='Couldn’t check the latest result. Your draft is kept. Reload results to try again.'}
+    }
    }
   }finally{if(active()){
-   busy=false;render()
-   if(postedResult)dialog.scrollTop=0
-   focus('[role="status"]')
+   busy=false
+   const draft=conflict&&savedDraft(conflict)
+   if(conflict&&draft)compareScores(conflict,draft)
+   else{
+    render()
+    if(postedResult)dialog.scrollTop=0
+    focus('[role="status"]')
+   }
   }}
  }
  const reviewPostedResult=async(assignPlayers=false)=>{
@@ -703,9 +780,13 @@ export function openTeamResults(client:SupabaseClient,owner:string,room:NativeTe
  const render=()=>{
   if(!active())return
   const hasPlayedCourt=courts?.some(court=>court.outcome==='played')
+  const progress=pausedCourts&&courtProgress(pausedCourts)
+  const clearsDetails=!courts&&Boolean(edit?.score?.courtScores?.length||
+   pausedCourts?.some(court=>court.score.trim()||court.outcome!=='played'||court.players.some(Boolean)))
   const posted=postedResult&&data?.entries.find(entry=>entry.fixtureId===postedResult!.fixtureId&&entry.score?.revision===postedResult!.revision)
   const wrapUp=posted?.score&&data?.canEdit&&!edit&&!pending&&(!fromChat||posted.fixtureId===chatFixture)?posted:undefined
   const questioned=chatFixture&&data?.entries.find(entry=>entry.fixtureId===chatFixture)
+  const questionDraft=question&&questioned&&data?.canEdit&&savedDraft(questioned)
   const currentCourt=question&&questioned&&readTeamCourtScore(questioned.score?.courtScores?.[question.court-1])
   const questionMessage=question?.message?`<details class="team-result-court-list" data-question-message ${questionMessageExpanded?'open':''}><summary>Message details</summary><p class="chat-message-text">${html(question.message)}</p></details>`:''
   const unassigned=wrapUp?unassignedResultCourts(wrapUp.score):0
@@ -721,8 +802,8 @@ export function openTeamResults(client:SupabaseClient,owner:string,room:NativeTe
     ${currentCourt&&currentCourt.score!==question.score?'<p>The current score differs from the message.</p>':''}
     ${questionMessage}
     ${!edit&&!pending?`<div class="team-result-actions">
-     ${data?.canEdit&&currentCourt?`<button type="button" class="secondary" data-question-correct ${busy?'disabled':''}>${currentDraft(questioned)?'Resume saved draft':`Edit Court ${question.court}`}</button>`:''}
-     ${data?.canEdit&&currentCourt&&!currentCourt.defaulted&&!currentDraft(questioned)?`<button type="button" class="secondary" data-question-players ${busy?'disabled':''}>Edit who played</button>`:''}
+     ${data?.canEdit&&currentCourt?`<button type="button" class="secondary" data-question-correct ${busy?'disabled':''}>${questionDraft?(currentDraft(questioned)?'Resume saved draft':'Compare scores'):`Edit Court ${question.court}`}</button>`:''}
+     ${data?.canEdit&&currentCourt&&!currentCourt.defaulted&&!questionDraft?`<button type="button" class="secondary" data-question-players ${busy?'disabled':''}>Edit who played</button>`:''}
      ${data?.canEdit&&readQuestionReply?`<button type="button" class="secondary" data-question-reply ${busy?'disabled':''}>Reply in chat</button>`:''}
      <button type="button" class="secondary" data-question-result-view ${busy?'disabled':''}>Review team result</button>
     </div>`:''}
@@ -730,6 +811,7 @@ export function openTeamResults(client:SupabaseClient,owner:string,room:NativeTe
    ${wrapUp?`<section class="team-result-completion" aria-labelledby="posted-result-title">
     ${status}<h3 id="posted-result-title">Match wrap-up</h3>
     <p><strong>${wrapUp.score!.won}–${wrapUp.score!.lost} on courts</strong> · ${html(resultChatMatchLabel(wrapUp.match))}</p>
+    ${captainStandouts(room.teamName,wrapUp)}
     ${unassigned?`<p>${unassigned} played ${unassigned===1?'court needs':'courts need'} players.</p>`:''}
     <div class="team-result-actions">
      <button type="button" class="secondary" data-posted-result-review ${busy?'disabled':''}>Review score</button>
@@ -740,8 +822,15 @@ export function openTeamResults(client:SupabaseClient,owner:string,room:NativeTe
      ${postedResult?.scheduleNext?`<button type="button" class="secondary" data-schedule-next-match ${busy?'disabled':''}>Schedule next match</button>`:''}
     </div>${chatFixture===wrapUp.fixtureId?questionMessage:''}</section>`:''}
    ${!pending&&edit?`<div class="team-invite-preview">${teamNextMatchHtml(edit.match)}
-    ${edit.plannedLineup?plannedLineupHtml(edit.plannedLineup,plannedLineupExpanded):''}</div>
-    <form data-result-form>
+    ${edit.plannedLineup?plannedLineupHtml(edit.plannedLineup,plannedLineupExpanded):''}</div>`:''}
+   ${!pending&&edit&&totalsReview?`<section class="team-result-completion" aria-labelledby="review-totals-title">
+     <h3 id="review-totals-title" tabindex="-1">Post ${totalsReview.won}–${totalsReview.lost} as totals only?</h3>
+     <p>${edit.score?.courtScores?.length?'This replaces the posted court scores and player assignments with the team tally.':'This discards your individual court scores and player assignments.'} Private name notes stay on this device.</p>
+     <div class="team-result-actions">
+      <button type="button" class="secondary" data-keep-scores>Keep editing</button>
+      <button type="button" data-confirm-totals>Post totals only</button>
+     </div>
+    </section>`:!pending&&edit?`<form data-result-form>
      <button type="button" class="secondary" data-edit-names ${busy||loadingPlayers?'disabled':''}>Courtside names</button>
      ${courts?`${assigningPlayers?'':`<div class="team-result-filters" role="group" aria-label="Score entry">
       <button type="button" class="secondary" data-score-entry="text" aria-pressed="${!scoreBySet}">Type score</button>
@@ -759,10 +848,11 @@ export function openTeamResults(client:SupabaseClient,owner:string,room:NativeTe
       `<p>Enter the final court tally from your team’s perspective.</p>
      <label>Courts won<input name="won" type="number" min="0" max="99" step="1" required value="${html(won)}"></label>
      <label>Courts lost<input name="lost" type="number" min="0" max="99" step="1" required value="${html(lost)}"></label>
-     ${edit.score?.courtScores?.length?'<p>Posting totals clears the saved court scores.</p>':''}
-     <button type="button" class="secondary" data-result-court-mode>Add court scores</button>`}
-     <button type="submit" ${loadingPlayers||assigningPlayers&&!showPlayers?'disabled':''}>${assigningPlayers?'Save player assignments':'Post team score'}</button><button type="button" class="secondary" data-result-cancel>Discard changes</button>
-    </form>`:!pending&&data?teamResultsListHtml(owner,data,filter,busy,Boolean(openPersonal),currentDraft,Boolean(canDraftQuestion),hasNotes):''}
+     ${clearsDetails?'<p>Posting totals clears individual scores and player assignments.</p>':''}
+     ${progress?`<button type="button" class="secondary captain-note" data-result-court-mode><small>${progress.won}–${progress.lost} · ${progress.remaining?progress.remaining+' to finish':'All scored'}</small>Resume court scores</button>`:
+      '<button type="button" class="secondary" data-result-court-mode>Add court scores</button>'}`}
+     <button type="submit" ${loadingPlayers||assigningPlayers&&!showPlayers?'disabled':''}>${assigningPlayers?'Save player assignments':clearsDetails?'Review totals':'Post team score'}</button><button type="button" class="secondary" data-result-cancel>Discard changes</button>
+    </form>`:!pending&&data?teamResultsListHtml(owner,data,filter,busy,Boolean(openPersonal),savedDraft,Boolean(canDraftQuestion),hasNotes):''}
    ${wrapUp||chatStatus?'':status}
    ${!busy&&pending?`<button type="button" data-result-retry>${assigningPlayers?'Retry player assignments':'Retry same score'}</button>`:''}
    ${!busy&&!edit?'<button type="button" class="secondary" data-result-load>Reload results</button>':''}
@@ -779,6 +869,21 @@ export function openTeamResults(client:SupabaseClient,owner:string,room:NativeTe
     for(const panel of breakdown.querySelectorAll<HTMLElement>('[data-performance-panel]'))
      panel.hidden=panel.dataset.performancePanel!==tab.dataset.performanceTab
    }})
+   const picker=breakdown.querySelector<HTMLSelectElement>('[data-season-player]')
+   // Replacing the breakdown invalidates any in-flight availability check for the old selection.
+   const show=(results:TeamResults)=>{
+    const key=breakdown.querySelector<HTMLElement>('[data-performance-tab][aria-pressed=true]')?.dataset.performanceTab
+    breakdown.outerHTML=performancePanel(results,seasonStats(results),picker?.value)
+    bindPerformance(results)
+    const next=dialog.querySelector<HTMLDetailsElement>('.season-performance')
+    if(!next)return
+    next.open=true
+    if(key)next.querySelector<HTMLButtonElement>(`[data-performance-tab="${key}"]`)?.click()
+    const nextPicker=next.querySelector<HTMLSelectElement>('[data-season-player]')
+    if(nextPicker)nextPicker.focus({preventScroll:true})
+    else next.querySelector('summary')?.focus()
+   }
+   if(picker)picker.onchange=()=>{if(valid())show(sample)}
    const more=breakdown.querySelector<HTMLButtonElement>('[data-full-season]')
    if(more)more.onclick=async()=>{
     if(!valid()||more.disabled)return
@@ -787,15 +892,7 @@ export function openTeamResults(client:SupabaseClient,owner:string,room:NativeTe
     try{
      const all=await loadFullSeason(client,owner,room,valid,sample)
      if(!valid())return
-     const key=breakdown.querySelector<HTMLElement>('[data-performance-tab][aria-pressed=true]')?.dataset.performanceTab
-     breakdown.outerHTML=performancePanel(all,seasonStats(all))
-     bindPerformance(all)
-     const next=dialog.querySelector<HTMLDetailsElement>('.season-performance')
-     if(next){
-      next.open=true
-      next.querySelector<HTMLButtonElement>(`[data-performance-tab="${key}"]`)?.click()
-      next.querySelector('summary')?.focus()
-     }
+     show(all)
     }catch{
      if(valid()){
       more.disabled=false
@@ -821,9 +918,9 @@ export function openTeamResults(client:SupabaseClient,owner:string,room:NativeTe
       if(!valid())return
       if(!replies.lineupRoster){panel.textContent='Captain access is required to check this lineup.';return}
       const stats=seasonStats(sample)
-      const plan=suggestPair(stats.pairs,next.revision,replies,opponentHistory(next.nextMatch,stats)?.together)
+      const plan=suggestPair(stats.pairs,next.revision,replies,opponentHistory(next.nextMatch,stats)?.together,picker?.value)
       if(!plan){
-       panel.textContent='No available winning pair fits this lineup. Only unassigned players marked In qualify.'
+       panel.textContent=unavailablePair(replies,picker?.value)
        return
       }
       panel.innerHTML=pairPreview(plan,replies,next.nextMatch.opponent,next.nextMatch.date)
@@ -890,7 +987,7 @@ export function openTeamResults(client:SupabaseClient,owner:string,room:NativeTe
    const entry=row===undefined?edit:data?.entries[Number(row)]
    if(!active()||busy||loadingPlayers||captainSheet||!entry||!data?.canEdit||drafts.owner!==owner)return
    const single=button.dataset.nameCourt===undefined?undefined:Number(button.dataset.nameCourt)
-   const count=(entry===edit?courts?.length:entry.score?.courtScores?.length)||entry.plannedLineup?.courts.length||1
+   const count=(entry===edit?(courts??pausedCourts)?.length:entry.score?.courtScores?.length)||entry.plannedLineup?.courts.length||1
    captainSheet=openCourtNames(drafts,draftKey(entry),entry.match.opponent+' · '+formatCalendarDay(entry.match.date),
     count,active,()=>{
      captainSheet=undefined
@@ -932,7 +1029,7 @@ export function openTeamResults(client:SupabaseClient,owner:string,room:NativeTe
    focus(selector+(assigningPlayers?'[data-result-assign]':':not([data-result-assign])'))
   })
   dialog.querySelectorAll<HTMLButtonElement>('[data-result-edit]').forEach(button=>{button.onclick=()=>{
-   editResult(Number(button.dataset.resultEdit),button.hasAttribute('data-result-assign'))
+   if(button.isConnected)editResult(Number(button.dataset.resultEdit),button.hasAttribute('data-result-assign'))
   }})
   dialog.querySelectorAll<HTMLButtonElement>('[data-result-draft]').forEach(button=>{button.onclick=()=>{
    const entry=data?.entries[Number(button.dataset.resultDraft)]
@@ -941,19 +1038,32 @@ export function openTeamResults(client:SupabaseClient,owner:string,room:NativeTe
   const form=dialog.querySelector<HTMLFormElement>('[data-result-form]')
   if(form&&courts)paintPlayerCoverage(form,courts)
   dialog.querySelector('[data-result-players]')?.addEventListener('click',()=>{void confirmPlayers()})
+  const reviewed=totalsReview
+  dialog.querySelector('[data-keep-scores]')?.addEventListener('click',()=>{
+   if(!active()||!reviewed||reviewed!==totalsReview)return
+   totalsReview=null;render();focus('[name="won"]',true)
+  })
+  dialog.querySelector('[data-confirm-totals]')?.addEventListener('click',()=>{
+   if(!reviewed||reviewed!==totalsReview||!active()||busy||!edit||!data?.canEdit||courts||reviewed.fixtureId!==edit.fixtureId)return
+   totalsReview=null
+   void save(reviewed)
+  })
   dialog.querySelector('[data-result-court-mode]')?.addEventListener('click',()=>{
-   if(!form||!edit)return
+   if(!active()||!form?.isConnected||!edit||busy||courts)return
    const fields=new FormData(form)
    won=String(fields.get('won')??'');lost=String(fields.get('lost')??'')
-   courts=edit.score?.courtScores?.length?recordedCourts(edit)!:edit.plannedLineup?.courts.map(({players})=>courtDraft('',[],players))??
-    Array.from({length:Math.max(1,drafts.names(draftKey(edit)).length)},()=>courtDraft())
+   courts=pausedCourts??(edit.score?.courtScores?.length?recordedCourts(edit)!:edit.plannedLineup?.courts.map(({players})=>courtDraft('',[],players))??
+    Array.from({length:Math.max(1,drafts.names(draftKey(edit)).length)},()=>courtDraft()))
+   const resume=pausedCourts?nextOpenCourt(courtProgress(courts).labels,-1):0
+   pausedCourts=null
    changed()
-   notice='';render();focusCourt(0,true)
+   notice='';render();focusCourt(Math.max(0,resume),true)
   })
   dialog.querySelector('[data-result-totals-only]')?.addEventListener('click',()=>{
-   const tally=courts&&courtTally(courts)
+   if(!active()||!form?.isConnected||!edit||busy||!courts)return
+   const tally=courtTally(courts)
    if(tally){won=String(tally.won);lost=String(tally.lost)}
-   courts=null;showPlayers=confirmedPlayers=false;restoredPlayers=[];changed();notice='';render();focus('[name="won"]')
+   pausedCourts=courts;courts=null;showPlayers=false;changed();notice='';render();focus('[name="won"]',true)
   })
   dialog.querySelector('[data-add-result-court]')?.addEventListener('click',()=>{
    if(!courts||courts.length>=maxTeamResultCourts)return
@@ -1043,7 +1153,7 @@ export function openTeamResults(client:SupabaseClient,owner:string,room:NativeTe
   }})
   form?.addEventListener('submit',event=>{
    event.preventDefault()
-   if(!edit||busy||loadingPlayers||assigningPlayers&&!showPlayers)return
+   if(!active()||!form.isConnected||!edit||busy||loadingPlayers||assigningPlayers&&!showPlayers)return
    let tally:{won:number;lost:number;courtScores?:string[]}|null
    if(assigningPlayers&&edit.score){
     const {won,lost,courtScores}=edit.score
@@ -1064,6 +1174,9 @@ export function openTeamResults(client:SupabaseClient,owner:string,room:NativeTe
    }
    const change=tally&&readTeamResultChange({fixtureId:edit.fixtureId,revision:crypto.randomUUID(),
     expected:edit.score?.revision??null,...tally,...(courtPlayerIds?{courtPlayerIds}:{})})
+   if(change&&clearsDetails){
+    totalsReview=change;notice='';render();focus('#review-totals-title',true);return
+   }
    if(change){void save(change);return}
    dialog.querySelector('[role="status"]')!.textContent=tally&&courtPlayerIds?duplicatePlayerMessage:
     courts?'Enter a completed best-of-three score or choose a default for each court.':'Enter the final number of courts won and lost.'

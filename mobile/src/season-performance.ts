@@ -1,7 +1,7 @@
 import {formatCalendarDay} from '../../lib/calendar-date'
 import {maxTeamLineupCourts,type MatchLineupCourt} from '../../lib/team-match-lineup-contract'
 import type {TeamMatchReplies} from '../../lib/team-match-replies-contract'
-import type {TeamResults} from '../../lib/team-results-contract'
+import {readTeamCourtScore,type TeamResults} from '../../lib/team-results-contract'
 import {html} from './html'
 import {courtLabels,lineupNames} from './team-match-lineup'
 import type {seasonStats} from './team-season'
@@ -10,7 +10,7 @@ import {pairKey,rankedPairs,type OpponentPairs} from './season-history'
 type Season=ReturnType<typeof seasonStats>
 type Pair=Season['pairs'][number]
 export type PairPlan={
- revision:string;version:string|null;ids:string[];wins:number;played:number;court:number;against?:Pick<Pair,'wins'|'played'>
+ revision:string;version:string|null;ids:string[];wins:number;played:number;court:number;focusId?:string;against?:Pick<Pair,'wins'|'played'>
 }
 
 function recent(history:boolean[]){
@@ -26,39 +26,55 @@ function trend(values:boolean[]){
  return `<span class="sp-trend">Won ${recent} of the last 3 · Previously ${prior} of 3</span>`
 }
 
-export function performancePanel(data:TeamResults,stats:Season){
- if(!data.canEdit||!stats.rows.length&&!(data.more&&data.record&&(data.record.wins||data.record.losses||data.record.ties)))return ''
- const {pairs,players,starts,improved,courtForm,pairForm,defaults}=stats
- const names=lineupNames([...players].map(([id,name])=>({id,name})))
- const name=(id:string)=>html(names.get(id)??'Player')
+type PlayerLabel=(id:string)=>string
+
+function pairRows(pairs:Pair[],form:Season['pairForm'],name:PlayerLabel,focus?:string){
+ return `<ol>${pairs.map(pair=>{
+  const history=form.get(pairKey(pair.ids))!
+  const label=pair.ids.filter(id=>id!==focus).map(name).join(' &amp; ')
+  return `<li><strong>${label}</strong>${record(pair.wins,pair.played)}${recent(history)}${trend(history)}</li>`
+ }).join('')}</ol>`
+}
+
+function playerSummary(stats:Season,id:string,name:PlayerLabel){
+ const history=stats.playerForm.get(id)!
+ const played=history.length
+ const dates:string[]=[]
+ // Only confirmed court assignments from played scorecards contribute to form.
+ for(const {match,score} of stats.rows){
+  if(dates.length===5)break
+  const index=score?.courtPlayers?.findIndex(line=>line.some(player=>player.id===id))??-1
+  if(index<0)continue
+  const court=readTeamCourtScore(score?.courtScores?.[index])
+  if(!court||court.defaulted)continue
+  const partner=score?.courtPlayers?.[index].find(p=>p.id&&p.id!==id)?.id
+  dates.push(`<li><strong>vs ${html(match.opponent)}</strong>
+   <span>${html(formatCalendarDay(match.date,false))} · Court ${index+1}${partner?' · With '+name(partner):''}</span>
+   <span data-outcome="${court.won?'win':'loss'}">${court.won?'Won':'Lost'} · ${html(court.score)}</span></li>`)
+ }
+ return `<section class="sp-player-card" aria-label="Player form">
+  <div class="sp-stat"><h4>${name(id)}</h4>${record(history.filter(Boolean).length,played)}</div>
+  <p>${played} ${played===1?'start':'starts'} · ${played>5?'Last five, newest first':'Latest first'}</p>
+  ${recent(history)}
+  ${trend(history)||'<p>Form comparison after 6 starts.</p>'}
+  <details class="sp-recent"><summary>Recent scores · ${dates.length}</summary><ol>${dates.join('')}</ol></details>
+ </section>`
+}
+
+function teamBreakdown(stats:Season,name:PlayerLabel){
+ const {pairs,starts,improved,courtForm,pairForm}=stats
  const rotation=[...starts].sort((a,b)=>a[1]-b[1])
  const peak=rotation.at(-1)?.[1]??1
  const lines=[...courtForm].sort(([a],[b])=>a-b)
  const count=lines.reduce((sum,[,list])=>sum+list.length,0)
- const scored=stats.rows.filter(row=>row.score?.courtScores?.length).length
- const coverage=scored===stats.rows.length
-  ?scored+(scored===1?' scorecard':' scorecards')
-  :scored+' of '+stats.rows.length+' with court scores'
  const view=pairs.length?'Pairs':'Courts'
  const views=['Pairs','Courts','Rotation']
- return `<details class="md-stats season-performance">
-  <summary>Season performance</summary>
-  <div class="sp-body">
-   <p class="sp-sample">${data.more?'Loaded results only · ':''}${coverage}${defaults?' · '+defaults+' '+(defaults===1?'default':'defaults')+' excluded':''}</p>
-   ${data.more?`<button type="button" class="secondary" data-full-season>Include earlier results</button>
-    <span data-history-error role="alert"></span>`:pairs.some(p=>p.wins*2>p.played)?`<div class="sp-pick">
-    <strong>Next lineup</strong>
-    <p>Find a winning pair available to play.</p>
-    <button type="button" class="secondary" data-check-pair>Check next match</button>
-    <div data-suggested-pair aria-live="polite"></div>
-   </div>`:''}
-   <div role="group" aria-label="Season breakdown" class="sp-toggle">
+ return `<div role="group" aria-label="Season breakdown" class="sp-toggle">
     ${views.map(key=>`<button type="button" data-performance-tab="${key}" aria-pressed="${key===view}">${key}</button>`).join('')}
    </div>
    <div data-performance-panel="Pairs"${view==='Pairs'?'':' hidden'}>
     ${pairs.length?`<h4>Doubles · most wins</h4><p>Last five · latest first</p>
-    <ol>${pairs.map(pair=>`<li><strong>${pair.ids.map(name).join(' &amp; ')}</strong>
-     ${record(pair.wins,pair.played)}${recent(pairForm.get(pair.ids.join('/'))!)}</li>`).join('')}</ol>`:
+    ${pairRows(pairs,pairForm,name)}`:
      '<p>Confirm both doubles players in Team results to see their record together.</p>'}
    </div>
    <div data-performance-panel="Courts"${view==='Courts'?'':' hidden'}>
@@ -74,14 +90,49 @@ export function performancePanel(data:TeamResults,stats:Season){
      ${improved.map(g=>`<p>${name(g.id)} · ${g.prior} of 3 → ${g.recent} of 3</p>`).join('')}
      <p>${improved.length?'Last three starts compared with the previous three.':peak>=6?'No increase over the previous three starts.':'Players need six recorded starts for a comparison.'}</p>`:
      '<p>Confirm who played to start tracking rotations.</p>'}
-   </div>
+   </div>`
+}
+
+export function performancePanel(data:TeamResults,stats:Season,selected=''){
+ if(!data.canEdit||!stats.rows.length&&!(data.more&&data.record&&(data.record.wins||data.record.losses||data.record.ties)))return ''
+ const {players,defaults}=stats
+ const names=lineupNames([...players].map(([id,name])=>({id,name})))
+ const name=(id:string)=>html(names.get(id)??'Player')
+ const focus=names.has(selected)?selected:''
+ const pairs=focus?stats.pairs.filter(pair=>pair.ids.includes(focus)):stats.pairs
+ const scored=stats.rows.filter(row=>row.score?.courtScores?.length).length
+ const coverage=scored===stats.rows.length
+  ?scored+(scored===1?' scorecard':' scorecards')
+  :scored+' of '+stats.rows.length+' with court scores'
+ return `<details class="md-stats season-performance">
+  <summary>Season performance</summary>
+  <div class="sp-body">
+   <p class="sp-sample">${data.more?'Loaded results only · ':''}${coverage}${defaults?' · '+defaults+' '+(defaults===1?'default':'defaults')+' excluded':''}</p>
+   ${data.more?`<button type="button" class="secondary" data-full-season>Include earlier results</button>
+    <span data-history-error role="alert"></span>`:''}
+   ${names.size?`<label class="sp-filter">Player focus
+    <select data-season-player><option value="">Whole team</option>
+     ${[...names].sort((a,b)=>a[1].localeCompare(b[1])).map(([id,label])=>
+      `<option value="${html(id)}"${id===focus?' selected':''}>${html(label)}</option>`).join('')}
+    </select></label>`:''}
+   ${focus?playerSummary(stats,focus,name):''}
+   ${!data.more&&pairs.some(p=>p.wins*2>p.played)?`<div class="sp-pick">
+    <strong>Next lineup</strong>
+    <p>${focus?'Find a winning partner for '+name(focus)+'.':'Find a winning pair available to play.'}</p>
+    <button type="button" class="secondary" data-check-pair>Check next match</button>
+    <div data-suggested-pair aria-live="polite"></div>
+   </div>`:''}
+   ${focus?`<div class="sp-partners"><h4>Doubles partners</h4>
+    ${pairs.length?`<p>Records together · Latest results first</p>${pairRows(pairs,stats.pairForm,name,focus)}
+    ${!data.more&&!pairs.some(p=>p.wins*2>p.played)?'<p>No winning record together yet. Check another player or the whole team.</p>':''}`:
+    '<p>No confirmed doubles partners in these results.</p>'}</div>`:teamBreakdown(stats,name)}
   </div>
  </details>`
 }
 
 // Only offer an unoccupied doubles line. A captain must explicitly choose to
 // add one, and the current assignment list is never reordered.
-export function suggestPair(pairs:Pair[],revision:string,replies:TeamMatchReplies,against?:OpponentPairs):PairPlan|undefined{
+export function suggestPair(pairs:Pair[],revision:string,replies:TeamMatchReplies,against?:OpponentPairs,focusId?:string):PairPlan|undefined{
  if(!replies.lineupRoster)return
  const saved=replies.savedLineup
  const courts=saved?.courts??[]
@@ -90,15 +141,30 @@ export function suggestPair(pairs:Pair[],revision:string,replies:TeamMatchReplie
  const index=courts.findIndex(c=>c.format==='doubles'&&c.players.every(id=>!id))
  const court=index<0?courts.length:index
  if(court>=maxTeamLineupCourts)return
- const pair=rankedPairs(pairs,against).find(p=>p.wins*2>p.played&&p.ids.length===2&&p.ids[0]!==p.ids[1]&&p.ids.every(id=>available.has(id)))
+ const candidates=focusId?pairs.filter(p=>p.ids.includes(focusId)):pairs
+ const pair=rankedPairs(candidates,against).find(p=>p.wins*2>p.played&&p.ids.length===2&&p.ids[0]!==p.ids[1]&&p.ids.every(id=>available.has(id)))
  if(!pair)return
  const prior=against?.get(pairKey(pair.ids))
  return {revision,version:saved?.version??null,court,ids:[...pair.ids],wins:pair.wins,played:pair.played,
-  ...(prior?{against:{wins:prior.wins,played:prior.played}}:{})}
+  ...(focusId?{focusId}:{}),...(prior?{against:{wins:prior.wins,played:prior.played}}:{})}
+}
+
+export function unavailablePair(replies:TeamMatchReplies,focusId?:string){
+ const courts=replies.savedLineup?.courts??[]
+ if(focusId){
+  const player=replies.lineupRoster?.find(p=>p.id===focusId)
+  if(!player)return 'This player isn’t on the next match roster.'
+  const assigned=courts.findIndex(c=>c.players.includes(focusId))
+  if(assigned!==-1)return player.name+' is already on '+courtLabels(courts)[assigned]+'. Your lineup is unchanged.'
+  if(player.choice!=='in')return player.name+' hasn’t marked In for this match.'
+ }
+ if(courts.length>=maxTeamLineupCourts&&!courts.some(c=>c.format==='doubles'&&c.players.every(id=>!id)))return 'No open doubles court. Review the saved lineup.'
+ return focusId?'No winning partner is free. Check who’s marked In and still needs a court.':
+  'No available winning pair fits this lineup. Only unassigned players marked In qualify.'
 }
 
 export function tryPair(plan:PairPlan,pairs:Pair[],revision:string,replies:TeamMatchReplies,against?:OpponentPairs){
- const fresh=suggestPair(pairs,revision,replies,against)
+ const fresh=suggestPair(pairs,revision,replies,against,plan.focusId)
  if(!fresh||plan.revision!==revision||plan.version!==fresh.version||plan.court!==fresh.court||
     plan.against?.wins!==fresh.against?.wins||plan.against?.played!==fresh.against?.played||
     plan.ids.join('/')!==fresh.ids.join('/')||plan.wins!==fresh.wins||plan.played!==fresh.played)return

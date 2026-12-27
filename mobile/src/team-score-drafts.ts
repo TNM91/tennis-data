@@ -22,6 +22,8 @@ export type ScoreDraft = {
   expected: string | null; lineupVersion?: string; won: string; lost: string; courts: CourtDraft[] | null
   assigningPlayers: boolean; confirmedPlayers: boolean; players: TeamResultPlayer[]; pending: TeamResultChange | null
   scoreBySet?: boolean
+  // Keep the validated court draft while the captain edits a separate team tally.
+  totalsOnly?: true
 }
 
 function readDraft(key: string, value: unknown): ScoreDraft | undefined {
@@ -38,12 +40,14 @@ function readDraft(key: string, value: unknown): ScoreDraft | undefined {
       courts.some(court => !court || typeof court.score !== 'string' || court.score.length > 64 ||
         (court.outcome !== 'played' && !isTeamCourtDefault(court.outcome)) || !ids(court.players, true) ||
         (court.plannedPlayers !== undefined && !ids(court.plannedPlayers))))) return
+  if (draft.totalsOnly !== undefined && (draft.totalsOnly !== true || !courts || draft.assigningPlayers)) return
   if (draft.assigningPlayers && (!courts || !draft.expected)) return
   const pending = draft.pending ? readTeamResultChange(draft.pending) : null
   if (draft.pending !== null && (!pending || pending.fixtureId !== key.split(':').at(-1) || pending.expected !== draft.expected)) return
   try {
     return { expected: draft.expected, lineupVersion: draft.lineupVersion, won: draft.won, lost: draft.lost, courts,
       assigningPlayers: draft.assigningPlayers, confirmedPlayers: draft.confirmedPlayers, ...(draft.scoreBySet ? { scoreBySet: true } : {}),
+      ...(draft.totalsOnly ? { totalsOnly: true } : {}),
       players: readTeamResultPlayers(draft.players, true), pending }
   } catch { return }
 }

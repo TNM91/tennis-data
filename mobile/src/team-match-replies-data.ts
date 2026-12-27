@@ -6,6 +6,7 @@ import {sameTacticalBoardReference} from '../../lib/tactical/board-reference'
 import {firstPartyTeamRooms,matchesTeamReleaseScope} from './first-party-team-transport'
 import {firstPartyBuild} from './build-scope'
 import {lineupAccessHeader,readLineupAccess,type LineupAccessChange,type LineupAccess} from '../../lib/match-lineup-access'
+import {readCaptainBackups,type BackupChange} from '../../lib/match-lineup-backups'
 import type {TeamLineupPlayer} from '../../lib/team-match-replies-contract'
 import type {SavedTeamLineup} from '../../lib/team-match-lineup-contract'
 import {TeamNextMatchError,type TeamMatchRoom} from './team-room-data'
@@ -35,6 +36,29 @@ async function matchRequest(client:SupabaseClient,owner:string,current:()=>boole
  if(response.status!==200||reply?.ok!==true||reply.roomId!==room.id||reply.revision!==revision||
     !matchesTeamReleaseScope(reply,owner))throw unavailable()
  return reply
+}
+
+export async function captainBackupsRequest(client:SupabaseClient,owner:string,current:()=>boolean,
+ room:TeamMatchRoom,revision:string,change:BackupChange={kind:'read'}){
+ const unavailable=()=>new TeamNextMatchError('Reopen Backup lineup to check the latest shared plan.',change.kind!=='read'&&change.kind!=='status')
+ const reply=await matchRequest(client,owner,current,room,revision,unavailable,
+  'The shared plan, lineup or replies changed. Reload before trying again.',{action:'lineup_backups',revision,change})
+ const plan=readCaptainBackups(reply.plan)
+ if(change.kind==='review'||change.kind==='status'||change.kind==='remind'){
+  const own=plan.review?.captains.find(c=>c.id===owner)
+  if(!own||plan.review?.lineup!==change.lineup||change.kind==='review'&&
+    (change.stamp!==plan.stamp||!own.reviewedAt))throw unavailable()
+  if(change.kind==='remind'){
+   const target=plan.review.captains.find(c=>c.id===change.recipient)
+   if(!target||target.id===owner||change.stamp!==plan.stamp||!target.reviewedAt&&target.reminder!=='sent')throw unavailable()
+  }
+ }
+ if(change.kind==='save'){
+  const stored=new Map(plan.pairs)
+  if(!plan.stamp||stored.size!==change.pairs.length||
+     change.pairs.some(([player,reserve])=>stored.get(player)!==reserve))throw unavailable()
+ }
+ return plan
 }
 
 export type MatchDesk={grant:LineupAccess;roster:TeamLineupPlayer[];draft?:SavedTeamLineup}

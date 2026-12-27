@@ -8,6 +8,7 @@ import {openCalendar,type CalendarStart} from './calendar-view'
 import {bindDrillSchedule} from './drill-schedule'
 import {openCoachLessons} from './coach-lesson-view'
 import {openUpdates} from './updates-view'
+import {openCaptainPlanReview} from './captain-plan-review'
 import {openLeagueScores} from './league-score-view'
 import {openLeagueEntry} from './league-entry-view'
 import {createUpdatesCounter} from './updates-counter'
@@ -586,7 +587,7 @@ function launchUpdates(trigger:HTMLElement){
  if(!session||updates?.isOpen()||connection?.isSaving()||document.querySelector('dialog[open]'))return
  const owner=session.user.id,visit=revision,current=()=>visit===revision&&owner===session?.user.id
  const leave=()=>{updates?.dispose();updates=null}
- updates=openUpdates(client,owner,current,()=>updatesCounter.refresh(),(action,button,active)=>{
+ updates=openUpdates(client,owner,current,()=>updatesCounter.refresh(),(action,button,active,completeReview)=>{
   if(action.kind==='league-schedule'){
    return openCompetitions(client,owner,active,'discover',undefined,undefined,button,action.leagueId,{matchId:action.matchId,fromUpdates:true})
   }
@@ -608,6 +609,23 @@ function launchUpdates(trigger:HTMLElement){
   if(action.kind==='practice-reminder'){
    button.focus({preventScroll:true})
    return openPlayerPractices(client,owner,action.scope,active,(_restore,replyAttempted)=>{if(replyAttempted&&current())calendarHighlights.refreshPractice(true)},'','Back to updates',action.eventId)
+  }
+  if(action.kind==='captain-review'){
+   button.focus({preventScroll:true})
+   const room={...action.scope,id:action.roomId,manualFixture:true,canScheduleMatch:false,scheduleLinked:false}
+   const view=openCaptainPlanReview({client,owner,room,current:active,revision:action.revision,lineup:action.lineup,
+    fromUpdate:{stamp:action.stamp},finish:(_,reviewed)=>{
+     if(reviewed)completeReview()
+     else button.focus({preventScroll:true})
+    }})
+   return {...view,back:view.close}
+  }
+  if(action.kind==='backup-plan'){
+   button.focus({preventScroll:true})
+   const room={...action.scope,id:action.roomId,manualFixture:true,canScheduleMatch:false,scheduleLinked:false}
+   const view=openTeamNextMatch(client,owner,room,active,()=>button.focus({preventScroll:true}),()=>false,
+    {remindedRevision:action.revision,backupStamp:action.stamp})
+   return {...view,back:view.close}
   }
   if(action.kind==='match-reminder'){
    button.focus({preventScroll:true})

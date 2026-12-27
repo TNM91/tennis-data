@@ -38,7 +38,7 @@ export function matchLineupFields(courts:MatchLineupCourt[],roster:TeamLineupPla
  </fieldset>`).join('')
 }
 
-export function matchLineupMessage(courts:MatchLineupCourt[],roster:TeamLineupPlayer[],match:string,privateDraft=false){
+export function matchLineupMessage(courts:MatchLineupCourt[],roster:TeamLineupPlayer[],match:string,privateDraft:boolean|'game-plan'=false){
  // The team UI disambiguates identical names with an account suffix. Keep that inside the team.
  const names=privateDraft?new Map(roster.map(player=>[player.id,player.name])):lineupNames(roster)
  const eligible=new Set(roster.filter(player=>player.choice!=='out').map(player=>player.id))
@@ -46,7 +46,8 @@ export function matchLineupMessage(courts:MatchLineupCourt[],roster:TeamLineupPl
  if(!selected.length||selected.some(id=>!eligible.has(id)))throw Error('Choose an available teammate for each spot.')
  if(new Set(selected).size!==selected.length)throw Error('Choose each teammate only once.')
  const labels=courtLabels(courts)
- const message=(privateDraft?'Draft · ':'')+`Lineup for ${match}\n\n`+courts.map((court,index)=>`${labels[index]} — ${court.players.map(id=>names.get(id)??'Open spot').join(' & ')}`).join('\n')
+ const heading=privateDraft==='game-plan'?'Draft · Game plan\n':(privateDraft?'Draft · ':'')+'Lineup for '
+ const message=heading+match+'\n\n'+courts.map((court,index)=>`${labels[index]} — ${court.players.map(id=>names.get(id)??'Open spot').join(' & ')}`).join('\n')
  if(message.length>2400)throw Error('This lineup is too long for one chat message.')
  return message
 }

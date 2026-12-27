@@ -39,7 +39,7 @@ import type {TacticalBoardReference} from '../../lib/tactical/board-reference'
 import {TacticsLibrary} from './coach-tactics-data'
 import {openSharedTactics} from './shared-tactics-view'
 import {courtPriorities,ownSharedCourtHtml, teamMatchReadiness, teamReadinessHtml, type ReadinessAction, type TeamMatchSection} from './team-match-readiness'
-import {availableLineupReserves,lineupAvailabilityFollowup,lineupConfirmationReminder,lineupPlayerConfirmationReminder,lineupConfirmationSummary,lineupPublicationHtml,lineupPublishComparison,lineupPublishPreviewHtml,setLineupResponseView,type LineupResponseView} from './team-lineup-publication'
+import {availableLineupReserves,lineupAssignmentFollowups,lineupAvailabilityFollowup,lineupConfirmationReminder,lineupPlayerConfirmationReminder,lineupConfirmationSummary,lineupPublicationHtml,lineupPublishComparison,lineupPublishPreviewHtml,setLineupResponseView,type LineupResponseView} from './team-lineup-publication'
 import {lineupReplacementContext,lineupReplacementHtml,lineupReplacementTarget,replaceLineupPlayer,type LineupReplacementTarget} from './team-lineup-replacement'
 import {lineupSwapContext,lineupSwapReviewHtml,swapLineupPlayers,type LineupSwapReview} from './team-lineup-swap'
 import {lineupCheckHtml} from './lineup-preflight'
@@ -52,8 +52,13 @@ import {firstPartyBuild} from './build-scope'
 import {teamResultScorecardKey} from '../../lib/team-results-contract'
 import type {TeamScoreDraftSession} from './team-score-drafts'
 import {openCaptainShare} from './captain-match-share'
+import {openMatchGamePlan} from './match-game-plan-view'
+import {openMatchBackups} from './match-backups-view'
+import {openCaptainPlanReview} from './captain-plan-review'
+import {openMatchChecklist} from './match-checklist-view'
+import {backupStore,matchDayLineupGuard,withdrawalDraft,type WithdrawalSwap} from './match-backups'
 import {openCourtNames} from './captain-court-names'
-import {matchDeskRequest,type MatchDesk} from './team-match-replies-data'
+import {captainBackupsRequest,matchDeskRequest,type MatchDesk} from './team-match-replies-data'
 import {lineupAccessButton,openLineupEditors} from './team-lineup-editors'
 import {requestMatchDay} from './team-live-day'
 import {courtArrivalLabels,isCourtArrival,type CourtArrival,type CourtCheckInChange} from '../../lib/native-team-court-check-in'
@@ -84,13 +89,14 @@ function matchRepliesHtml(replies:TeamMatchReplies,busy:boolean,pending:boolean,
 
 export function openTeamNextMatch(client:SupabaseClient,owner:string,room:TeamMatchRoom,current:()=>boolean,
  onClose:(changed:boolean,message?:string,kind?:'lineup'|'schedule')=>void,canDraftUpdate:()=>boolean,
- {previousMatch,calendarSchedule,openResults,focusSection,subReview,seasonReminder,shortageId,reviewDate,remindedRevision,remindedLineupVersion,seasonPlan,seasonStart,seasonLineupId,scoreDrafts}:{
+ {previousMatch,calendarSchedule,openResults,focusSection,subReview,seasonReminder,shortageId,reviewDate,remindedRevision,remindedLineupVersion,seasonPlan,seasonStart,seasonLineupId,scoreDrafts,backupStamp}:{
+  backupStamp?:string
   scoreDrafts?:TeamScoreDraftSession
   seasonStart?:'schedule'|'answers'|'lineups'
   seasonLineupId?:string
   seasonPlan?:SeasonHandoff|PairPlan
   previousMatch?:ReviewedNextMatch;calendarSchedule?:TeamNextMatchSchedule;openResults?:(fixtureId?:string,correctionRevision?:string)=>void;focusSection?:TeamMatchSection
-  subReview?:{revision:string;version:string;player:string;reserve:string;stamp:string}
+  subReview?:WithdrawalSwap&{revision:string}
   shortageId?:string;reviewDate?:string;seasonReminder?:boolean;remindedRevision?:string;remindedLineupVersion?:string
  }={}){
  const dialog=document.createElement('dialog')
@@ -105,6 +111,7 @@ export function openTeamNextMatch(client:SupabaseClient,owner:string,room:TeamMa
  let replies:TeamMatchReplies|null=null,pendingReply:TeamMatchReplyChange|null=null
  let matchDesk:MatchDesk|undefined
  let lineup:MatchLineupCourt[]|null=null
+ let withdrawal:WithdrawalSwap|undefined
  let fromSeason:SeasonHandoff|undefined
  let replacementTarget:LineupReplacementTarget|null=null
  let swapReview:LineupSwapReview|null=null
@@ -148,7 +155,7 @@ export function openTeamNextMatch(client:SupabaseClient,owner:string,room:TeamMa
   positions=details.positions??positions
   return {history,positions}
  }
- let captainSheet:ReturnType<typeof openCaptainShare>|undefined
+ let captainSheet:{close:()=>void;dispose:()=>void;invalidate?:()=>void}|undefined
  const scoreChecks=firstPartyBuild&&room.manualFixture&&openResults?createScoreDashboard(client,owner,room,dialog,active,(fixture,revision)=>{
   if(!active()||busy||needsRecheck)return
   close()
@@ -160,6 +167,10 @@ export function openTeamNextMatch(client:SupabaseClient,owner:string,room:TeamMa
   if(document.visibilityState!=='visible'){wasHidden=true;return}
   if(!wasHidden)return
   wasHidden=false;needsRecheck=true
+  captainSheet?.invalidate?.()
+  dialog.querySelector('[data-plan-tools]')?.setAttribute('hidden','')
+  dialog.querySelector('[data-open-plan-review]')?.setAttribute('hidden','')
+  dialog.querySelector('[data-match-checklist]')?.setAttribute('hidden','')
   scoreChecks?.invalidate()
   if(confirmationReceipt){
    confirmationReceipt=null;notice='';render()
@@ -186,6 +197,7 @@ export function openTeamNextMatch(client:SupabaseClient,owner:string,room:TeamMa
  }
  const returnToMatch=async(fallback='h2')=>{
   fromSeason=undefined
+  withdrawal=undefined
   const source=readinessReturn
   const review=assignmentReviewReturn
   const recheck=review&&lineup&&editingDirty&&!needsRecheck&&!lineupConflict&&schedule?.revision===review.revision?schedule:null
@@ -356,10 +368,13 @@ export function openTeamNextMatch(client:SupabaseClient,owner:string,room:TeamMa
  }
  const load=async(plan?:SeasonHandoff|PairPlan)=>{
   let openedPreview=false
+  let openBackups=false
+  let swapReviewReplies:TeamMatchReplies|undefined
   let pairedCourt:number|undefined
   if(busy||!active())return
   scoreChecks?.invalidate()
   fromSeason=undefined
+  withdrawal=undefined
   const recheckAssignments=Boolean(reminderReloadNotice)
   reminderReloadNotice=''
   if(recheckAssignments||remindedLineupVersion)entrySection='publication'
@@ -411,6 +426,21 @@ export function openTeamNextMatch(client:SupabaseClient,owner:string,room:TeamMa
     else draft=blankMatch()
    }
    const repliesError=await refreshReplies(schedule)
+   if(backupStamp){
+    if(!active())return
+    const latest=replies as TeamMatchReplies|null
+    if(repliesError||!latest?.lineupRoster||!latest.savedLineup||needsRecheck){
+     schedule=null
+     notice=repliesError?'Couldn’t check the shared plan. Reload the match.':
+      'The saved lineup or your captain access changed. Check the latest match in team chat.'
+     return
+    }
+    captain=true
+    room.canScheduleMatch=true
+    entrySection='lineup'
+    openBackups=true
+    return
+   }
    if(plan&&'ids' in plan){
     if(!active())return
     if(!captain||!schedule.nextMatch||schedule.revision!==plan.revision||!replies||needsRecheck){
@@ -446,6 +476,19 @@ export function openTeamNextMatch(client:SupabaseClient,owner:string,room:TeamMa
    }
    if(subReview){
     const review=subReview;subReview=undefined
+    if(review.withdrawal){
+     const next=await previewWithdrawal(review,replies).catch(()=>undefined)
+     if(!active())return
+     if(!next||needsRecheck){
+      notice='This withdrawal or backup changed. Check Match Day again before making a swap.'
+      return
+     }
+     withdrawal=review
+     lineup=next.courts;editingDirty=true
+     if(next.ready)swapReviewReplies=next.replies
+     else notice='Backup added to your private draft. Check the other starters before publishing.'
+     return
+    }
     openedPreview=await previewAccepted(review,replies).catch(()=>false)
     if(!openedPreview)notice='Could not verify this replacement. Check Match Day and the latest lineup before editing.'
     return
@@ -481,6 +524,8 @@ export function openTeamNextMatch(client:SupabaseClient,owner:string,room:TeamMa
     }else dialog.querySelector<HTMLElement>(target)?.scrollIntoView({block:'center'})
    }
    if(openedPreview||fromBrief||assignmentUpdate)dialog.querySelector<HTMLElement>(target)?.scrollIntoView({block:'start'})
+   if(swapReviewReplies)void reviewPublication(swapReviewReplies)
+   if(openBackups)dialog.querySelector<HTMLButtonElement>('[data-open-backups]')?.click()
   }}
  }
  const save=async(change:TeamNextMatchChange)=>{
@@ -638,7 +683,20 @@ export function openTeamNextMatch(client:SupabaseClient,owner:string,room:TeamMa
    notice=cause instanceof TeamNextMatchError?cause.message:'Couldn’t check the latest lineup. Try again.'
   }finally{if(active()){busy=false;render();if(!captainSheet)focusFeedback()}}
  }
- const reviewPublication=async()=>{
+ const previewWithdrawal=async(swap:WithdrawalSwap&{revision:string},latest:TeamMatchReplies|null)=>{
+  if(!captain||!latest?.lineupRoster||!active()||needsRecheck||schedule?.revision!==swap.revision||
+     latest.sharedLineup?.version!==swap.version||latest.savedLineup?.version!==swap.version)return
+  const [plan,{day}]=await Promise.all([captainBackupsRequest(client,owner,active,room,swap.revision),
+   requestMatchDay(client,owner,room,{revision:swap.revision,lineup:latest.sharedLineup},{kind:'read'},active)])
+  if(!active()||needsRecheck||!day||(plan.pairs.length?plan.stamp:null)!==swap.withdrawal?.sharedStamp)return
+  const backups=plan.pairs.length?new Map(plan.pairs):await backupStore(owner,room.id,swap.revision).load()
+  if(!active()||needsRecheck)return
+  const courts=withdrawalDraft(swap,latest,day,backups)
+  if(!courts)return
+  const confirmed=new Set(latest.lineupRoster.filter(p=>p.choice==='in').map(p=>p.id))
+  return {courts,replies:latest,ready:courts.every(c=>c.players.every(id=>confirmed.has(id)))}
+ }
+ const reviewPublication=async(verifiedReplies?:TeamMatchReplies)=>{
   if(!active()||!captain||busy||pendingLineup||lineupConflict||!lineup||!schedule?.revision||!replies?.lineupRoster)return
   const change=readTeamLineupChange({revision:schedule.revision,expected:replies.savedLineup?.version??null,
    version:crypto.randomUUID(),courts:structuredClone(lineup),tactics:tacticsChoice,publish:true})
@@ -646,7 +704,7 @@ export function openTeamNextMatch(client:SupabaseClient,owner:string,room:TeamMa
   const previous=new Map(replies.lineupRoster.map(player=>[player.id,player.choice]))
   busy=true;notice='Checking the latest court assignments and availability…';render()
   try{
-   const latest=await teamMatchRepliesRequest(client,owner,active,room,change.revision)
+   const latest=verifiedReplies??await teamMatchRepliesRequest(client,owner,active,room,change.revision)
    if(!active())return
    if((latest.savedLineup?.version??null)!==change.expected){lineupConflict=true;notice='Another captain updated the draft. Reload the match before publishing.';return}
    replies=latest
@@ -839,9 +897,10 @@ export function openTeamNextMatch(client:SupabaseClient,owner:string,room:TeamMa
    notice='Replace unavailable players before saving.';render();focusFeedback();return
   }
   const handoff=!!fromSeason
+  const swap=withdrawal&&change.courts.some(c=>c.players.includes(withdrawal!.reserve))?withdrawal:undefined
   let showReminders=false
   // A retry must replay its original operation, even if that write has already landed.
-  if((handoff||change.publish)&&!pendingLineup){
+  if((handoff||change.publish||swap)&&!pendingLineup){
    busy=true;notice='Rechecking the lineup and replies…';render()
    let verified=false
    try{
@@ -862,6 +921,20 @@ export function openTeamNextMatch(client:SupabaseClient,owner:string,room:TeamMa
     if(picks.some(id=>!current.has(id)||current.get(id)?.choice!==before.get(id)?.choice||current.get(id)?.name!==before.get(id)?.name)){
      publicationReview=null;notice='A player’s reply or roster details changed. Review your courts again. Nothing was published.';return
     }
+    if(swap){
+     if(!await previewWithdrawal({...swap,revision},latest)){
+      publicationReview=null;lineupConflict=true
+      notice='The withdrawal, lineup or backup changed. Reload Match Day to check coverage. Nothing was saved.'
+      return
+     }
+     if(!active())return
+    }else if(firstPartyBuild&&change.publish&&latest.sharedLineup){
+     const live=await requestMatchDay(client,owner,room,{revision,lineup:latest.sharedLineup},{kind:'read'},active)
+     if(!active())return
+     const warning=live.day?.captain&&!needsRecheck?matchDayLineupGuard(live.day):
+      'Couldn’t confirm Match Day status. Reload Next match before publishing.'
+     if(warning){publicationReview=null;notice=warning;return}
+    }
     verified=true
    }catch{
     notice='Couldn’t verify the latest replies. Nothing was saved. Try again.';return
@@ -874,6 +947,7 @@ export function openTeamNextMatch(client:SupabaseClient,owner:string,room:TeamMa
    const result=await saveTeamMatchLineupRequest(client,owner,active,room,change)
    if(!active()||!replies)return
    replies={...replies,...result};changed=true;pendingLineup=null;lineup=null;swapReview=null;publicationReview=null;editingDirty=false;readinessReturn=null;assignmentReviewReturn=null
+   withdrawal=undefined
    fromSeason=undefined
    notice=change.publish?'Lineup published. Assigned players can confirm in Next match.':'Private lineup saved. Your published lineup is unchanged.'
    if(schedule)await refreshReplies(schedule)
@@ -1076,9 +1150,13 @@ export function openTeamNextMatch(client:SupabaseClient,owner:string,room:TeamMa
   const boardChoiceName=boardIndex>=0?boardOptions?.[boardIndex].name:tacticsChoice===undefined?savedTactics?.board.name:undefined
   const reserves=lineup&&replies?.lineupRoster?availableLineupReserves(lineup,replies.lineupRoster):[]
   const savedCourts=replies?.savedLineup?.courts
+  const reviewButton=firstPartyBuild&&room.manualFixture&&captain&&replies?.savedLineup&&!pendingLineup&&!lineupConflict&&!needsRecheck?
+   '<button type="button" class="secondary" data-open-plan-review>Captain review · Saved plan</button>':''
   const readinessCourts=shared?.courts??savedCourts
   const readiness=teamMatchReadiness(readinessCourts,replies)
   const matchStatus=needsRecheck?{...captainMatchStatus(schedule,replies),state:'unchecked' as const,label:'Recheck match readiness',detail:returnNote,next:{key:'reload' as const,label:'Recheck match readiness'}}:captainMatchStatus(schedule,replies)
+  const canCheck=firstPartyBuild&&room.manualFixture&&captain&&schedule?.revision&&!pendingLineup&&!pendingConfirmation&&!needsRecheck
+  if(canCheck&&matchStatus.state==='ready')matchStatus.label='Published players confirmed'
   const deskButton=matchDesk&&replies&&schedule?.revision&&!busy&&!pendingReply&&!pendingLineup&&!removing&&!needsRecheck?
    lineupAccessButton(captain?{...matchDesk,draft:replies.savedLineup}:matchDesk):''
   const namesButton=firstPartyBuild&&captain&&scoreDrafts?.owner===owner&&schedule?.revision&&schedule.nextMatch&&!busy&&!pendingReply&&!removing&&!needsRecheck?
@@ -1144,7 +1222,12 @@ export function openTeamNextMatch(client:SupabaseClient,owner:string,room:TeamMa
       <span>Replies carried over. Only players marked In can start. Adjust your courts before publishing.</span></div>`:
       `<p ${replacementTarget?'hidden':''}>Confirm Maybe and unanswered replies before publishing.</p>`}
      ${!busy&&!pendingLineup&&!replacementTarget&&!lineupConflict&&captain&&replies?.lineupRoster?`<button type="button" data-build-courts>Open lineup board</button>
-      <p class="rating-context">Drag or tap to move players and see suggested doubles pairs.</p>`:''}
+      <p class="rating-context">Drag or tap to move players and see suggested doubles pairs.</p>
+      ${firstPartyBuild&&!swapReview&&!needsRecheck?`<div data-plan-tools>
+       <button type="button" class="secondary" data-opponent-plan>Opponent game plan</button>
+       <button type="button" class="secondary" data-open-backups>Backup lineup</button>
+       ${reviewButton}
+      </div>`:''}`:''}
      <div data-lineup-readiness ${replacementTarget?'hidden':''}>${teamReadinessHtml(replies,lineup,true)}</div>
      ${!busy&&!replacementTarget&&!pendingLineup&&!lineupConflict?`<details class="md-season" data-rotation><summary>Compare lineups &amp; rotation</summary>
        <button type="button" class="secondary" data-compare>Remember this lineup</button>
@@ -1213,10 +1296,14 @@ export function openTeamNextMatch(client:SupabaseClient,owner:string,room:TeamMa
      ${teamNextMatchHtml(schedule.nextMatch)}
      ${previousSlot?`<p class="team-match-previous">Previously · ${html(matchSlot(previousSlot))}</p>`:''}</div>
      ${captain&&!busy&&!pendingReply&&!removing&&!needsRecheck?`<div class="captain-match-strip">
+      ${canCheck?`<button type="button" class="secondary" data-match-checklist aria-haspopup="dialog">
+       <span aria-hidden="true">${websiteUi.icons.matchup}</span>
+       <span>Match checklist<small>Lineup, reviews, confirmations &amp; backups</small></span><span aria-hidden="true">›</span>
+      </button>`:''}
       ${replies?.savedLineup||replies?.lineupRoster?.some(player=>player.choice!=='out')?
        `<button type="button" class="secondary" data-plan-lineup>${replies?.savedLineup?'Edit saved lineup':'Plan lineup'}</button>`:
        '<span>Check the team roster and availability to start a lineup.</span>'}
-      ${namesButton}</div>`:''}
+      ${namesButton}${reviewButton}</div>`:''}
      ${deskButton}
      ${!removing?`<div class="team-match-essentials" role="group" aria-label="Directions and calendar">
       ${mapsUrl?`<button type="button" class="secondary" data-open-match-maps aria-label="Find in Apple Maps" ${busy||pendingReply?'disabled':''}><span class="team-match-essentials-icon" aria-hidden="true">${websiteUi.icons.explore}</span><span>Apple Maps</span></button>`:''}
@@ -1276,6 +1363,108 @@ export function openTeamNextMatch(client:SupabaseClient,owner:string,room:TeamMa
     notice='Private draft updated. Save or review before publishing.'
     render();focus('[data-build-courts]')
    },boardPlans,firstPartyBuild&&privateTeamRoomId(room.leagueName)?()=>loadPracticePairs(client,owner,room,replies!.lineupRoster!.map(p=>p.id),valid):undefined,schedule?.revision??undefined)
+  }
+  const planReview=dialog.querySelector<HTMLButtonElement>('[data-open-plan-review]')
+  const checklist=dialog.querySelector<HTMLButtonElement>('[data-match-checklist]')
+  if(checklist)checklist.onclick=()=>{
+   if(!liveButton(checklist)||captainSheet||!captain||needsRecheck||pendingReply||pendingLineup||
+      pendingConfirmation||!schedule?.revision||!schedule.nextMatch)return
+   const {revision,nextMatch}=schedule
+   const current=()=>liveButton(checklist)&&!!captain&&!needsRecheck&&schedule?.revision===revision
+   captainSheet=openMatchChecklist({
+    client,owner,room,current,revision,match:nextMatch,
+    finish:(target,snapshot,swap)=>{
+     captainSheet=undefined
+     if(!active()||!checklist.isConnected||schedule?.revision!==revision)return
+     if(target==='reload'){void load();return}
+     if(!current())return
+     if(!snapshot){checklist.focus();return}
+     replies=snapshot.replies
+     matchDesk=snapshot.desk
+     if(target==='lineup'||target==='publish'){
+      readinessReturn=null
+      startLineup()
+      if(swap){
+       lineup=swap.courts;editingDirty=true
+       notice=swap.count+(swap.count===1?' swap':' swaps')+' applied to your private draft. Review the lineup before publishing.'
+       render();focusFeedback()
+      }else if(target==='publish')void reviewPublication()
+      return
+     }
+     if(target==='players')responseView=lineupAssignmentFollowups(replies).attention?'attention':'all'
+     if(target==='availability'){rosterExpanded=true;rosterFilter='all'}
+     render()
+     if(target==='time'||target==='venue'){
+      dialog.querySelector<HTMLButtonElement>('[data-readiness-action="'+target+'"]')?.click()
+      return
+     }
+     const selector=target==='published'?'.team-lineup-publication h3':
+      target==='players'?'[data-lineup-followups] h4, .team-lineup-response-views [aria-pressed="true"]':
+      target==='courts'?'.team-court-check-ins h3':target==='availability'?'#team-match-replies-title':'[data-match-checklist]'
+     const next=dialog.querySelector<HTMLElement>(selector)??dialog.querySelector<HTMLElement>('.team-lineup-publication h3')
+     next?.focus({preventScroll:true})
+     next?.scrollIntoView({block:target==='close'?'nearest':'start'})
+    },
+   })
+  }
+  if(planReview)planReview.onclick=()=>{
+   if(!liveButton(planReview)||captainSheet||!captain||!replies?.savedLineup||needsRecheck||
+      pendingLineup||lineupConflict||!schedule?.revision||!schedule.nextMatch)return
+   const {revision,nextMatch}=schedule
+   const current=()=>liveButton(planReview)&&!!captain&&!needsRecheck&&!pendingLineup&&!lineupConflict&&schedule?.revision===revision
+   captainSheet=openCaptainPlanReview({
+    client,owner,room,current,revision,lineup:replies.savedLineup.version,
+    title:nextMatch.opponent+' · '+formatCalendarDay(nextMatch.date),
+    finish:()=>{captainSheet=undefined;if(current())planReview.focus()},
+   })
+  }
+  const backups=dialog.querySelector<HTMLButtonElement>('[data-open-backups]')
+  if(backups)backups.onclick=()=>{
+   if(!liveButton(backups)||captainSheet||!captain||!lineup||!replies?.lineupRoster||needsRecheck||
+      pendingLineup||lineupConflict||!schedule?.revision||!schedule.nextMatch)return
+   const {revision,nextMatch}=schedule
+   const fromUpdate=backupStamp
+   backupStamp=undefined
+   const current=()=>liveButton(backups)&&!!captain&&!needsRecheck&&!pendingLineup&&!lineupConflict&&schedule?.revision===revision
+   captainSheet=openMatchBackups({
+    client,owner,room,current,revision,fromUpdate,initial:lineup,saved:replies.savedLineup?.version,shared:replies.sharedLineup?.version,
+    title:nextMatch.opponent+' · '+formatCalendarDay(nextMatch.date),
+    finish:update=>{
+     captainSheet=undefined
+     if(!current()||!lineup)return
+     if(!update&&fromUpdate){dispose();onClose(changed);return}
+     if(!update){backups.focus();return}
+     lineup=update.courts;replies=update.replies;editingDirty=true;reviewingPrivateCourt=null
+     notice=update.count+(update.count===1?' swap':' swaps')+' applied to your private draft. Review the lineup before publishing.'
+     render();focusFeedback()
+    },
+   })
+  }
+  const prep=dialog.querySelector<HTMLButtonElement>('[data-opponent-plan]')
+  if(prep)prep.onclick=()=>{
+   if(!liveButton(prep)||captainSheet||!captain||!lineup||!replies?.lineupRoster||needsRecheck||
+      pendingLineup||lineupConflict||!schedule?.revision||!schedule.nextMatch)return
+   const revision=schedule.revision
+   const current=()=>liveButton(prep)&&!!captain&&!needsRecheck&&!pendingLineup&&!lineupConflict&&schedule?.revision===revision
+   captainSheet=openMatchGamePlan({
+    client,owner,room,current,revision,match:schedule.nextMatch,initial:lineup,version:replies.savedLineup?.version,
+    loadHistory:valid=>captainHistoryLoader(client,owner,room,valid,true)(),
+    finish:(setup,update)=>{
+     captainSheet=undefined
+     if(!current()||!lineup)return
+     if(update){
+      const before=lineup
+      const first=update.courts.findIndex((court,i)=>court.players.some((id,j)=>id!==before[i].players[j]))
+      const slot=update.courts[first].players.findIndex((id,j)=>id!==before[first].players[j])
+      lineup=update.courts;replies=update.replies;history=update.history
+      editingDirty=true;reviewingPrivateCourt=null
+      notice='Suggestions added to your private draft. Review each court before publishing.'
+      render()
+      dialog.querySelector<HTMLElement>(`[data-match-lineup-player="${first}:${slot}"]`)?.focus()
+     }else if(setup)dialog.querySelector<HTMLElement>('[data-add-lineup-court]')?.focus()
+     else prep.focus()
+    },
+   })
   }
   const rotation=dialog.querySelector<HTMLDetailsElement>('[data-rotation]')
   const paintRotation=()=>{
@@ -1657,6 +1846,7 @@ export function openTeamNextMatch(client:SupabaseClient,owner:string,room:TeamMa
        render();focusFeedback();return
       }
       lineup=structuredClone(latest.replies.savedLineup?.courts??[])
+      withdrawal=undefined
       publicationReview=null;lineupConflict=false;editingDirty=false;tacticsChoice=undefined
       fromSeason=undefined;reviewingPrivateCourt=null;privateReviewExpanded=false;notice='Latest lineup loaded.'
      }

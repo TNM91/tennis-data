@@ -3,7 +3,8 @@ import { Clipboard } from '@capacitor/clipboard'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { CapacitorHttp } from '@capacitor/core'
 import { recapPreview } from './courtside-score'
-import { recapText, scoreCheckStates, isScoreCheckState, type CaptainRecap } from '../../lib/captain-score-check'
+import { shareRecapText } from './recap-highlights'
+import { scoreCheckStates, isScoreCheckState, type CaptainRecap } from '../../lib/captain-score-check'
 import { fixtureId } from '../../lib/team-fixtures-contract'
 import { firstPartyTeamRooms, matchesTeamReleaseScope } from './first-party-team-transport'
 import { html } from './match-details'
@@ -19,13 +20,15 @@ type RecapActions = {
 }
 
 export function openCaptainShare(client: SupabaseClient, owner: string, current: () => boolean,
-  ...args: ['lineup',string,()=>void] | ['result',CaptainRecap,()=>void,ScoreSource,RecapActions]) {
+  ...args: ['lineup',string,()=>void,verifyGamePlan?:(()=>Promise<string>)] | ['result',CaptainRecap,()=>void,ScoreSource,RecapActions]) {
   const [kind,content,onClose,source,actions]=args
   let full=true
-  const message=()=>kind==='result'?(actions.corrected?'Updated result\n':'')+recapText(content,full):content
+  const message=()=>kind==='result'?(actions.corrected?'Updated result\n':'')+shareRecapText(content,full):content
   const dialog = document.createElement('dialog')
   const lineup = kind === 'lineup'
-  const title = lineup ? 'Share with co-captain' : 'Share match recap'
+  const plan = lineup && !!source
+  const verify = lineup ? source : actions.verify
+  const title = plan ? 'Share game plan' : lineup ? 'Share with co-captain' : 'Share match recap'
   const invite = 'Join me on TenAceIQ\nhttps://www.tenaceiq.com/get-app'
   let chat: ReturnType<typeof openPlayerChats> | undefined
   let sharing = false
@@ -42,26 +45,26 @@ export function openCaptainShare(client: SupabaseClient, owner: string, current:
      <div class="recap-ticket" aria-live="polite">${recapPreview(content,true)}</div>
      ${actions.draft?`<button type="button" data-recap-team>Draft in ${html(actions.chatName||'team chat')}</button>`:''}`:
      `<div class="captain-preview">${message().split('\n').map(line => '<span>'+html(line)+'</span>').join('')}</div>`}
-    <p>${lineup ? 'Share a copy with someone you trust. Only publishing changes your team’s courts.' :
-      'Only team names, the date and scores are shared.'}</p>
-    ${lineup?'':`<div class="captain-channel recap-external">
-      <label class="captain-invite"><input type="checkbox" data-captain-invite> Include the app download link</label>
-      <p data-invite-copy></p>
+    ${plan?'<p>Choose your co-captain. This copy includes names and court assignments. Player records and private notes stay here.</p>':
+      lineup?'<p>Share a copy with someone you trust. Only publishing changes your team’s courts.</p>':`<div class="captain-channel recap-external">
       <div class="recap-send"><button type="button" class="secondary" data-captain-text>Text or share</button>
        <button type="button" class="secondary" data-recap-copy>Copy recap</button></div>
+      <p class="recap-privacy">Player names and private notes stay out of the recap.</p>
+      <label class="captain-invite"><input type="checkbox" data-captain-invite> Include the app download link</label>
+      <p data-invite-copy></p>
     </div>`}
     <div class="captain-channel">
       <label>${lineup?'My players':'Private chat · Saved contacts'}<select data-captain-recipient disabled><option>Loading contacts…</option></select></label>
       <button type="button" data-captain-open disabled>Review in private chat</button>
       ${kind==='result'?`<details class="score-request"><summary>Ask the opposing captain</summary>
-        <p>Send the result above for confirmation. Choose a saved captain of ${html(content.opponent)}. No standings change.</p>
+        <p>Choose a saved captain of ${html(content.opponent)} to confirm the score. Highlights and invitations stay out of this request. Standings stay the same.</p>
         <button type="button" class="secondary" data-send-check disabled>Send score check</button>
         <p role="status" data-check-status></p>
         <button type="button" data-open-check hidden>Open score chat</button>
       </details>`:''}
     </div>
     ${lineup?'<div class="captain-channel"><button type="button" class="secondary" data-captain-text>Text or share</button></div>':''}
-    <p role="status" tabindex="-1"></p><button type="button" class="secondary" data-captain-back>Back to ${lineup ? 'lineup' : 'results'}</button>`
+    <p role="status" tabindex="-1"></p><button type="button" class="secondary" data-captain-back>Back to ${plan ? 'game plan' : lineup ? 'lineup' : 'results'}</button>`
   const select = dialog.querySelector('select')!
   const open = dialog.querySelector<HTMLButtonElement>('[data-captain-open]')!
   const share = dialog.querySelector<HTMLButtonElement>('[data-captain-text]')!
@@ -112,16 +115,19 @@ export function openCaptainShare(client: SupabaseClient, owner: string, current:
     channel.after(status)
     status.textContent = ''
     try {
-      if(actions){
-        const reason=await actions.verify().catch(()=>'Couldn’t check the latest score. Try again.')
+      if(verify){
+        if(plan)status.textContent='Checking the lineup and replies…'
+        const reason=await verify().catch(()=>plan?'Couldn’t check the game plan. Try again.':'Couldn’t check the latest score. Try again.')
         if(!active())return
         if(reason){report(reason);return}
+        status.textContent=''
       }
       await send()
     }catch(error){
       if(!/cancel|abort/i.test(String(error)))report(errorText)
     }finally{
-      sharing=button.disabled=false
+      sharing=false
+      button.disabled=plan&&!active()
       button.removeAttribute('aria-busy')
       if(link)link.disabled=false
     }
@@ -151,7 +157,7 @@ export function openCaptainShare(client: SupabaseClient, owner: string, current:
         receipt.textContent=''
       }
     }
-    if(source && ask && view && receipt)ask.onclick=async()=>{
+    if(kind==='result' && ask && view && receipt)ask.onclick=async()=>{
       const target=select.value
       if(!active()||sharing||chat?.isOpen()||!people.some(person=>person.id===target))return
       sharing=ask.disabled=select.disabled=true
@@ -193,14 +199,22 @@ export function openCaptainShare(client: SupabaseClient, owner: string, current:
       const target=select.value
       void handoff(open,()=>{
         if(target!==select.value)return
+        const text=message()
+        if(kind==='result'&&text.length>2400){report('Choose Summary to fit this result in one private message.');return}
         chat = openPlayerChats(client,owner,active,() => {
           chat = undefined
           if (active()) open.focus()
-        },{closeToSource:true,captainDraft:{target,text:message()}})
+        },{closeToSource:true,captainDraft:{target,text}})
       },'Couldn’t open private chat. Try again.')
     }
   }).catch(() => {
     if (active()) select.replaceChildren(new Option('Contacts unavailable', ''))
   })
-  return { close, dispose }
+  function invalidate(){
+    if(!plan)return
+    select.disabled=open.disabled=share.disabled=true
+    status.textContent='Return to Next match and reload before sharing this plan.'
+    dialog.querySelector('.captain-preview')?.replaceChildren()
+  }
+  return { close, dispose, invalidate }
 }

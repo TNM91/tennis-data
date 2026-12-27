@@ -8,6 +8,7 @@ import {firstPartyBuild} from './build-scope'
 import {exhibitionHeader} from '../../lib/chat-exhibition'
 import {groupPracticeAlertsHeader} from '../../lib/group-practice-contract'
 import {seasonLineupsHeader} from '../../lib/team-season-lineups'
+import {backupAlertsHeader} from '../../lib/match-lineup-backups'
 import {readPracticeReminderDestination} from '../../lib/native-practice-reminder-contract'
 import {matchReminderScope} from '../../lib/native-team-match-reminder-contract'
 import {readCourtCheckInLink,type CourtCheckInTarget} from '../../lib/native-team-court-check-in'
@@ -24,6 +25,8 @@ export type UpdateAction={kind:'link';link:AppLink;label:string}|{kind:'tool';de
   |{kind:'league-entry';leagueId:string;receiptId:string;label:string}
   |{kind:'coach-activity';activity:CoachActivity;label:string}
   |{kind:'match-reminder';shortage?:boolean;season?:boolean;seasonLineup?:boolean;roomId:string;revision:string;lineupVersion?:string;scope:TeamScope;label:string}
+  |{kind:'backup-plan';roomId:string;revision:string;stamp:string;scope:TeamScope;label:string}
+  |{kind:'captain-review';roomId:string;revision:string;lineup:string;stamp:string|null;scope:TeamScope;label:string}
   |{kind:'court-check-in';roomId:string;scope:TeamScope;target:CourtCheckInTarget;label:string}
 export type ResolvedUpdateAction=Exclude<UpdateAction,{kind:'conversation'|'tournament-entry'}>|{kind:'tournament-entry';parent:string;division:string;receiptId:string;label:string}
 export type UpdatePage={rows:InternalNotification[];more:boolean;cursor:UpdateCursor|null}
@@ -37,7 +40,8 @@ export async function updateOwner(client:SupabaseClient,owner:string,current:()=
 async function firstPartyUpdatesRequest(client:SupabaseClient,owner:string,current:()=>boolean,token:string,params:Record<string,string>,ids?:readonly string[]){
   const url=new URL('https://www.tenaceiq.com/api/mobile/first-party/updates')
   url.search=new URLSearchParams(params).toString()
-  const options={url:url.href,headers:{Authorization:'Bearer '+token,'Cache-Control':'no-store',[coachActivityHeader]:coachActivityVersion,[exhibitionHeader]:'1',[groupPracticeAlertsHeader]:'1',[seasonLineupsHeader]:'1'},responseType:'json' as const,
+  const options={url:url.href,headers:{Authorization:'Bearer '+token,'Cache-Control':'no-store',[coachActivityHeader]:coachActivityVersion,
+    [exhibitionHeader]:'1',[groupPracticeAlertsHeader]:'1',[seasonLineupsHeader]:'1',[backupAlertsHeader]:'2'},responseType:'json' as const,
     disableRedirects:true,connectTimeout:12000,readTimeout:12000,webFetchExtra:{cache:'no-store' as const}}
   const response=ids?await CapacitorHttp.post({...options,headers:{...options.headers,'Content-Type':'application/json'},data:{ids}}):await CapacitorHttp.get(options)
   await updateOwner(client,owner,current)
@@ -119,6 +123,29 @@ export function updateAction(row:InternalNotification):UpdateAction|null{
     const u=new URL(href,'https://www.tenaceiq.com')
     if(u.protocol!=='https:'||!['www.tenaceiq.com','tenaceiq.com'].includes(u.hostname)||u.username||u.password||u.port)return null
     if(row.notificationType==='schedule'){
+      if(u.searchParams.has('captainReview')||u.searchParams.has('reviewStamp')){
+        const params=new URLSearchParams(u.searchParams),stamp=params.get('reviewStamp')
+        if(!firstPartyBuild||u.pathname!=='/team-room'||u.hash||row.scheduleEventId||!updateId(row.conversationId)||
+           [...params].length!==6||params.getAll('captainReview').length!==1||params.getAll('reviewStamp').length!==1||
+           (stamp!=='none'&&!updateId(stamp))||params.has('matchReminder'))return null
+        params.set('matchReminder',params.get('captainReview')!)
+        params.delete('captainReview')
+        params.delete('reviewStamp')
+        const target=matchReminderScope(params)
+        return target?.lineupVersion?{kind:'captain-review',roomId:row.conversationId,scope:target.scope,
+          revision:target.revision,lineup:target.lineupVersion,stamp:stamp==='none'?null:stamp,label:'Review saved plan'}:null
+      }
+      if(u.searchParams.has('backupPlan')||u.searchParams.has('planStamp')){
+        const params=new URLSearchParams(u.searchParams),stamp=params.get('planStamp')
+        if(!firstPartyBuild||u.pathname!=='/team-room'||u.hash||row.scheduleEventId||!updateId(row.conversationId)||
+           [...params].length!==5||params.getAll('backupPlan').length!==1||params.getAll('planStamp').length!==1||
+           !updateId(stamp)||params.has('matchReminder'))return null
+        params.set('matchReminder',params.get('backupPlan')!)
+        params.delete('backupPlan')
+        params.delete('planStamp')
+        const target=matchReminderScope(params)
+        return target?{kind:'backup-plan',roomId:row.conversationId,scope:target.scope,revision:target.revision,stamp,label:'Review backups'}:null
+      }
       const checkIn=firstPartyBuild&&!row.scheduleEventId?readCourtCheckInLink(u):null
       if(checkIn&&checkIn.roomId===row.conversationId)return {kind:'court-check-in',...checkIn,label:checkIn.target.cover?'Review substitution':'Open court check-in'}
       if(firstPartyBuild&&u.pathname==='/team-room'&&!u.hash&&!row.scheduleEventId&&updateId(row.conversationId)&&

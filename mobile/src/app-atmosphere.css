@@ -550,6 +550,7 @@ dialog.native-calendar-screen[open]{display:flex;flex-direction:column;gap:12px}
 .updates-item h3 { margin:10px 0 6px; font-size:1.04rem; line-height:1.3; letter-spacing:-.015em; }
 .updates-item p { margin:0 0 14px; color:#bfd2df; white-space:pre-wrap; font-size:.9rem; line-height:1.5; }
 .updates-item-actions { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
+.updates-item-actions button { flex:1 1 auto; min-inline-size:0; max-inline-size:100%; min-block-size:44px; white-space:normal; overflow-wrap:anywhere; }
 .updates-item-actions [data-open-update] { background:var(--premium-raised); border:1px solid var(--premium-royal-line); color:var(--premium-white); }
 .updates-item-actions [data-read-update] { background:transparent; border:1px solid var(--premium-line); color:var(--premium-copy); }
 .updates-review,.updates-empty { margin-block:18px; padding:18px; border:1px solid #416786; border-radius:18px; background:#0b2a43; }

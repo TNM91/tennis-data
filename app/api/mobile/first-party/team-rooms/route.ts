@@ -19,6 +19,7 @@ import { fixtureId, readTeamNextMatchChange } from '@/lib/team-fixtures-contract
 import { readSavedTeamLineup, readTeamLineupChange, readTeamLineupReplyChange } from '@/lib/team-match-lineup-contract'
 import { readTeamMatchReplyChange } from '@/lib/team-match-replies-contract'
 import { lineupAccessHeader, readLineupAccess, readLineupAccessChange } from '@/lib/match-lineup-access'
+import { readBackupChange, readCaptainBackups } from '@/lib/match-lineup-backups'
 import { matchReminderQuery } from '@/lib/native-team-match-reminder-contract'
 import { readTeamResultChange } from '@/lib/team-results-contract'
 import { loadSharedTacticsBoard } from '@/lib/shared-tactics'
@@ -434,6 +435,27 @@ export async function POST(request: Request) {
       const captain = selected.isCaptain && (await loadPlayerAccess(accountClient(supabaseKey, account.token), owner)).canUseCaptainWorkflow
       const result = await teamCourtCheckIn(service, owner, selected, captain, change, change)
       return result.ok ? json({ ...result, owner, roomId: selected.roomId }) : denied(result.status)
+    }
+    if (body.action === 'lineup_backups') {
+      if (!selected.isCaptain || selected.scheduleLeagueId || body.roomId!==selected.roomId || body.chatRoomId!==undefined) return denied(403)
+      if (Object.keys(body).length!==7 || !fixtureId(body.revision)) return denied(400)
+      const change=readBackupChange(body.change)
+      if (!change) return denied(400)
+      if (change.kind==='remind'&&change.recipient===owner) return denied(400)
+      const access=await checkTeamChatAccess(service,owner,selected.roomId,false)
+      if (!access.ok) return denied(access.status)
+      if (!(await loadPlayerAccess(accountClient(supabaseKey,account.token),owner)).canUseCaptainWorkflow) return denied(403)
+      const target={team:selected.teamName,league:selected.leagueName,flight:selected.flight}
+      const href='/team-room?'+new URLSearchParams(change.kind==='remind'?
+        {...target,captainReview:body.revision,lineupVersion:change.lineup,reviewStamp:change.stamp??'none'}:
+        {...target,backupPlan:body.revision})
+      const {data,error}=await service.rpc('native_match_lineup_backups',{
+        p_owner:owner,p_room:selected.roomId,p_team:selected.teamName,p_league:selected.leagueName,p_flight:selected.flight,
+        p_revision:body.revision,p_change:change.kind==='save'||change.kind==='remind'?{...change,href}:change,
+      }).retry(false)
+      if(error||![200,400,403,409].includes(data?.status))return denied(503)
+      if(data.status!==200)return denied(data.status)
+      return json({ok:true,owner,roomId:selected.roomId,revision:body.revision,plan:readCaptainBackups(data.plan)})
     }
     if (body.action === 'lineup_access') {
       if (selected.scheduleLeagueId || body.roomId!==selected.roomId || body.chatRoomId!==undefined) return denied(403)

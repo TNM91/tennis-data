@@ -11,13 +11,17 @@ const opponentKey=(value:string)=>value.normalize('NFC').trim().replace(/\s+/g,'
 type Pair=LineupHistory['pairs'][number]
 const record=(pair:Pair)=>pair.wins+'W · '+(pair.played-pair.wins)+'L'
 
+export function playedBefore(prior:ReviewedNextMatch,match:ReviewedNextMatch){
+ return prior.date<match.date||prior.date===match.date&&prior.timeZone===match.timeZone&&
+  !!prior.time&&!!match.time&&prior.time<match.time
+}
+
 export function opponentHistory(match:ReviewedNextMatch,history?:LineupHistory){
  const key=opponentKey(match.opponent)
  if(!history?.rows||!key||/^(?:t\.?b\.?[ad]\.?|unknown|opponent|pending|bye|to be (?:announced|determined))$/.test(key))return
  // Same team room and exact opponent label. Never assume a similarly named
  // team is the same opponent or use a later result to preview an earlier date.
- const rows=history.rows.filter(({match:prior,score})=>score&&opponentKey(prior.opponent)===key&&
-  (prior.date<match.date||prior.date===match.date&&prior.timeZone===match.timeZone&&prior.time&&match.time&&prior.time<match.time))
+ const rows=history.rows.filter(({match:prior,score})=>score&&opponentKey(prior.opponent)===key&&playedBefore(prior,match))
  const stats=seasonStats({canEdit:true,more:false,entries:rows})
  const together=new Map(stats.pairs.map(p=>[pairKey(p.ids),p]))
  // Preserve roster position rules and winning season records. Prior wins
@@ -27,19 +31,26 @@ export function opponentHistory(match:ReviewedNextMatch,history?:LineupHistory){
 }
 
 type Meetings=ReturnType<typeof opponentHistory>
-export function meetingsHtml(meetings:Meetings){
- if(!meetings)return ''
+export function meetingRecord(meetings:Meetings,day:(date:string)=>string=formatCalendarDay){
+ if(!meetings?.rows.length)return
  const rows=meetings.rows
- if(!rows.length)return '<span class="season-unseen">No previous result against this team.</span>'
  const wins=rows.filter(r=>r.score!.won>r.score!.lost).length
  const losses=rows.filter(r=>r.score!.won<r.score!.lost).length
  const ties=rows.length-wins-losses
- const line=(i:number)=>{
-  const {match,score}=rows[i]
+ const results=rows.map(({match,score})=>{
   const result=score!.won>score!.lost?'Won':score!.won===score!.lost?'Tied':'Lost'
-  return `<span>${html(formatCalendarDay(match.date))} · ${result} ${score!.won}–${score!.lost}</span>`
- }
- const headline=`<small>Head to head</small><strong>${wins}W · ${losses}L${ties?' · '+ties+'T':''}</strong>`
+  return {date:day(match.date),tally:`${result} ${score!.won}–${score!.lost}`}
+ })
+ return {record:`${wins}W · ${losses}L${ties?' · '+ties+'T':''}`,results}
+}
+
+export function meetingsHtml(meetings:Meetings){
+ if(!meetings)return ''
+ const summary=meetingRecord(meetings)
+ const rows=meetings.rows
+ if(!summary)return '<span class="season-unseen">No previous result against this team.</span>'
+ const line=(i:number)=>'<span>'+html(summary.results[i].date+' · '+summary.results[i].tally)+'</span>'
+ const headline=`<small>Head to head</small><strong>${summary.record}</strong>`
  return `<div class="season-opponent">${headline}${line(0)}
   ${rows.length>1?`<details><summary>Earlier meetings (${rows.length-1})</summary>
    ${rows.slice(1).map((_,i)=>line(i+1)).join('')}</details>`:''}

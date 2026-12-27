@@ -272,6 +272,11 @@ if(new URL(location.href).searchParams.has('season-reminder'))seasonTestRows=['T
 }))
 const manualScheduleFixture={enabled:new URL(location.href).searchParams.has('manual-team-schedule'),captain:true,
  lineupGrant:null as import('../../lib/match-lineup-access').LineupAccess|null,
+ captainBackups:{stamp:null,pairs:[]} as import('../../lib/match-lineup-backups').CaptainBackups,
+ planReview:null as {lineup:string;stamp:string|null;reviewedAt:string}|null,reviewWrites:0,loseNextReview:false,
+ partnerReview:'reviewed' as 'reviewed'|'waiting'|'off',loseNextReminder:false,
+ reviewReminders:[] as {recipient:string;stamp:string|null;lineup:string}[],
+ backupWrites:0,
  coverLinks:[] as {id:string;player:string;memberId:string|null;role:string}[],coverReads:{desk:0,roster:0},
  matchReads:{schedule:0,replies:0},holdNextMatch:false,releaseNextMatch:null as (()=>void)|null,
  revision:null as string|null,nextMatch:null as Record<string,unknown>|null,loseNextSave:true,writes:[] as string[],
@@ -292,6 +297,7 @@ const manualArrivals=(owner:string)=>({own:courtCheckInFixture.arrivals[owner]??
 const manualLineupRoster=()=>[{id:'10000000-0000-4000-8000-000000000001',name:'Alex',choice:manualScheduleFixture.reply?.choice??null},
  {id:'10000000-0000-4000-8000-000000000002',name:'Casey',choice:manualScheduleFixture.caseyChoice},...manualScheduleFixture.extraPlayers]
 const teamResultFixture={
+ lastScoreWrite:null as Record<string,unknown>|null,
  checks:[] as {messageId:string}[],checkReads:0,failChecks:false,
  fixtureId:'dddddddd-dddd-4ddd-8ddd-dddddddddddd',
  match:{opponent:'Topspin Club',date:'2026-11-01',time:'18:00',facility:'Court 2',timeZone:'America/Chicago'},
@@ -1243,7 +1249,7 @@ window.fetch=async(input,init)=>{
    if(action.action==='match_day'){
     const {revision,lineupVersion,change}=action
     const f=window as unknown as {dayData:import('../../lib/team-match-day').MatchDay}
-    const day=f.dayData
+    const day=f.dayData??{captain:manualScheduleFixture.captain&&owner===navigationOwner,draft:false,progress:[],requests:[],reserves:[]}
     if(change.kind==='invite')day.invitations=[{player:change.player,stamp:crypto.randomUUID(),mine:false,state:'waiting',name:'Morgan'}]
     if((change.kind==='available'||change.kind==='unavailable')&&day.invitations?.[0])day.invitations[0].state=change.kind
     if(change.kind==='stage')day.progress=[...day.progress.filter(p=>p.court!==change.court),{...change,stamp:crypto.randomUUID(),won:change.score?true:null}]
@@ -1268,6 +1274,42 @@ window.fetch=async(input,init)=>{
     if(courtCheckInFixture.loseNextSave){courtCheckInFixture.loseNextSave=false;return Response.json({ok:false},{status:503})}
     return Response.json({...base,roomId:chatRoomId,
      snapshot:{revision:fixture.revision,match:fixture.nextMatch,lineup:shared,arrivals:manualArrivals(owner)}})
+   }
+   if(action.action==='lineup_backups'){
+    const f=manualScheduleFixture
+    const {change}=action
+    if(!f.captain||action.roomId!==chatRoomId||action.revision!==f.revision)return Response.json({ok:false},{status:403})
+    if(change.kind==='status'||change.kind==='review'||change.kind==='remind'){
+     const stamp=f.captainBackups.stamp
+     if(f.savedLineup?.version!==change.lineup||change.kind!=='status'&&change.stamp!==stamp)return Response.json({ok:false},{status:409})
+     const partner='22222222-2222-4222-8222-222222222222'
+     const reminded=()=>f.reviewReminders.some(r=>r.recipient===partner&&r.stamp===stamp&&r.lineup===change.lineup)
+     if(change.kind==='remind'){
+      if(f.partnerReview==='off'||change.recipient!==partner)return Response.json({ok:false},{status:409})
+      if(f.partnerReview==='waiting'&&!reminded()){
+       f.reviewReminders.push({recipient:partner,stamp,lineup:change.lineup})
+       if(f.loseNextReminder){f.loseNextReminder=false;return Response.json({ok:false},{status:503})}
+      }
+     }
+     const current=()=>f.planReview?.lineup===change.lineup&&f.planReview?.stamp===stamp
+     if(change.kind==='review'&&!current()){
+      f.planReview={lineup:change.lineup,stamp,reviewedAt:new Date().toISOString()}
+      f.reviewWrites++
+      if(f.loseNextReview){f.loseNextReview=false;return Response.json({ok:false},{status:503})}
+     }
+     const captains=[
+      {id:owner,reviewedAt:current()?f.planReview?.reviewedAt:null,changed:!!f.planReview&&!current()},
+      {id:partner,reviewedAt:f.partnerReview==='reviewed'?'2030-06-09T19:10:00Z':null,changed:false,
+       reminder:f.partnerReview==='waiting'?(reminded()?'sent':'ready'):undefined},
+     ]
+     return Response.json({...base,roomId:chatRoomId,revision:f.revision,plan:{...f.captainBackups,review:{lineup:change.lineup,captains}}})
+    }
+    if(change.kind==='save'){
+     if(change.stamp!==f.captainBackups.stamp||change.lineup!==f.savedLineup?.version)return Response.json({ok:false},{status:409})
+     f.captainBackups={stamp:crypto.randomUUID(),pairs:change.pairs}
+     f.backupWrites++
+    }
+    return Response.json({...base,roomId:chatRoomId,revision:f.revision,plan:f.captainBackups})
    }
    if(action.action==='lineup_access'){
     const fixture=manualScheduleFixture,grant=fixture.lineupGrant
@@ -1347,6 +1389,7 @@ window.fetch=async(input,init)=>{
        action.teamName!==chatTeam.teamName||action.leagueName!==chatTeam.leagueName||action.flight!==chatTeam.flight)
      return Response.json({ok:false},{status:403})
     if(action.fixtureId!==fixture.fixtureId)return Response.json({ok:false},{status:409})
+    fixture.lastScoreWrite=action
     fixture.writes.push(action.revision)
     if(fixture.failBeforeSave){fixture.failBeforeSave=false;return Response.json({ok:false},{status:503})}
     if(action.revision!==fixture.score?.revision){

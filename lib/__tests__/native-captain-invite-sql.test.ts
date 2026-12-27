@@ -71,6 +71,18 @@ it('connects first-party invites, Team Rally, and captain fixtures to real team 
   await sql('create schema if not exists private')
   const editorSql = readFileSync('supabase/migrations/20261225000900_match_lineup_editors.sql', 'utf8')
   await sql(editorSql.slice(0, editorSql.indexOf('do $catalog$')) + '\ncommit;')
+  const backupSql=readFileSync('supabase/migrations/20261226000300_captain_match_backups.sql','utf8')
+  // This route fixture has no Updates feed. The reminder suite exercises real recipients.
+  await sql(`create table internal_notifications(id uuid primary key default gen_random_uuid(),recipient_profile_id uuid,
+    actor_user_id uuid,notification_type text,title text,body text,href text,conversation_id uuid);
+    create function private.native_communication_allowed(uuid) returns boolean language sql as $$ select true $$;
+    create function private.season_captains(uuid,text,text,text,uuid) returns table(id uuid,alerts boolean)
+     language sql as $$ select distinct profile_user_id,true from public.team_profile_links
+      where team_name=$2 and league_name=$3 and flight=$4 and status='accepted'
+       and coalesce(team_roles,array[team_role]) && array['captain','co_captain'] $$;`)
+  await sql(backupSql.slice(0,backupSql.indexOf('do $catalog$'))+'\ncommit;')
+  expect((await db.query(`select has_function_privilege('authenticated','native_match_lineup_backups(uuid,uuid,text,text,text,uuid,jsonb)','execute') as member,
+   has_table_privilege('service_role','private.match_backup_pairs','select') as direct`)).rows).toEqual([{member:false,direct:false}])
   expect((await db.query(`select has_table_privilege('service_role','private.native_team_lineup_editors','select,insert,update,delete') as direct,
     has_function_privilege('anon','native_match_lineup_access(uuid,uuid,text,text,text,uuid,jsonb)','execute') as guest`)).rows)
     .toEqual([{direct:false,guest:false}])
@@ -298,6 +310,73 @@ it('connects first-party invites, Team Rally, and captain fixtures to real team 
       expect(desk.collaboration).toMatchObject({grant:{mode:'editor',editor:owner},draft:{version:shared.version}})
       expect(desk.collaboration.draft).not.toHaveProperty('tactics')
       expect(desk.replies).not.toHaveProperty('savedLineup')
+      roles['co-captain']=waiting
+      const backups=(token:string,change:object={kind:'read'})=>publish(token,{...scope,roomId:room,action:'lineup_backups',revision:played,change})
+      const saveBackup={kind:'save',stamp:null,lineup:shared.version,pairs:[[owner,captain]]}
+      expect((await backups(teammateToken)).status).toBe(403)
+      expect((await backups(teammateToken,saveBackup)).status).toBe(403)
+      expect((await backups(captainToken,{...saveBackup,pairs:[[owner,captain],[waiting,captain]]})).status).toBe(400)
+      expect((await backups(captainToken,saveBackup)).status).toBe(409) // Reserve hasn't replied
+      expect((await publish(captainToken,{...reply,revision:played,id:crypto.randomUUID(),choice:'in',expected:null})).status).toBe(200)
+      expect((await backups(captainToken,{...saveBackup,pairs:[[owner,waiting]]})).status).toBe(409)
+      expect((await backups(captainToken,{...saveBackup,pairs:[[owner,removedMember]]})).status).toBe(409)
+      const sent=await backups(captainToken,saveBackup)
+      expect(sent.status).toBe(200)
+      const plan=(await sent.json()).plan
+      expect(plan.pairs).toEqual(saveBackup.pairs)
+      expect((await (await backups('co-captain')).json()).plan).toEqual(plan)
+      const acknowledge={kind:'review',lineup:shared.version,stamp:plan.stamp}
+      const requestReview={...acknowledge,kind:'remind',recipient:waiting}
+      expect((await backups(teammateToken,requestReview)).status).toBe(403)
+      expect((await backups(captainToken,{...requestReview,href:'custom'})).status).toBe(400)
+      expect((await backups(captainToken,{...requestReview,recipient:captain})).status).toBe(400)
+      const reminder=await backups(captainToken,requestReview)
+      expect(reminder.status).toBe(200)
+      expect((await reminder.json()).plan.review.captains).toContainEqual(expect.objectContaining({id:waiting,reminder:'sent'}))
+      expect((await backups(teammateToken,acknowledge)).status).toBe(403)
+      expect((await backups('co-captain',{...acknowledge,reviewer:captain})).status).toBe(400)
+      expect((await backups('co-captain',{...acknowledge,stamp:crypto.randomUUID()})).status).toBe(409)
+      expect((await backups('co-captain',acknowledge)).status).toBe(200)
+      const receipt=await (await backups(captainToken,{kind:'status',lineup:shared.version})).json()
+      expect(receipt.plan.review.captains).toEqual(expect.arrayContaining([
+       {id:waiting,reviewedAt:expect.any(String),changed:false},{id:captain,reviewedAt:null,changed:false}]))
+      const swap={...saveBackup,stamp:plan.stamp,pairs:[[waiting,captain]]}
+      const edited=await backups('co-captain',swap)
+      expect(edited.status).toBe(200)
+      const current=(await edited.json()).plan
+      expect(current.pairs).toEqual(swap.pairs)
+      expect((await backups('co-captain',acknowledge)).status).toBe(409)
+      const stale=await (await backups(captainToken,{kind:'status',lineup:shared.version})).json()
+      expect(stale.plan.review.captains).toContainEqual({id:waiting,reviewedAt:null,changed:true,reminder:'ready'})
+      expect((await backups(captainToken,swap)).status).toBe(409)
+      expect((await backups(captainToken,{...swap,stamp:current.stamp,lineup:crypto.randomUUID()})).status).toBe(409)
+      const cleared=await backups(captainToken,{...swap,stamp:current.stamp,pairs:[]})
+      const empty=(await cleared.json()).plan
+      expect(empty.pairs).toEqual([])
+      expect((await backups('co-captain',saveBackup)).status).toBe(409)
+      expect((await backups(captainToken,{...saveBackup,stamp:empty.stamp})).status).toBe(200)
+      const activePlan=(await (await backups(captainToken)).json()).plan
+      const lastReview={...acknowledge,stamp:activePlan.stamp}
+      expect((await backups('co-captain',lastReview)).status).toBe(200)
+      await sql('savepoint participant_exit; reset role')
+      await db.query('delete from internal_conversation_participants where conversation_id=$1 and profile_id=$2',[room,owner])
+      await sql('set role service_role')
+      expect((await backups('co-captain',lastReview)).status).toBe(409)
+      const departure=(await (await backups(captainToken,{kind:'status',lineup:shared.version})).json()).plan
+      expect(departure.pairs).toEqual([])
+      expect(departure.review.captains).toContainEqual({id:waiting,reviewedAt:null,changed:true,reminder:'ready'})
+      await sql('rollback to savepoint participant_exit')
+      await sql('savepoint check_scope; reset role')
+      await db.query("update team_profile_links set team_roles=array['player'] where profile_user_id=$1",[waiting])
+      await sql('set role service_role')
+      expect((await backups('co-captain')).status).toBe(403)
+      await db.query('insert into team_room_member_removals(conversation_id,profile_id) values ($1,$2)',[room,owner])
+      expect((await (await backups(captainToken)).json()).plan.pairs).toEqual([])
+      await sql('rollback to savepoint check_scope; reset role')
+      await db.query('update native_team_next_fixtures set revision=$1 where room_id=$2',[crypto.randomUUID(),room])
+      expect((await db.query('select count(*)::int total from private.match_backup_plans where room_id=$1',[room])).rows).toEqual([{total:0}])
+      await sql('rollback to savepoint check_scope')
+      expect(await readShared()).toMatchObject({version:shared.version,courts:lineup.courts})
       const stamp=desk.collaboration.grant.stamp
       const sub={kind:'save',stamp,expected:shared.version,version:crypto.randomUUID(),courts:[{format:'singles',players:[owner]}]}
       expect((await deskWrite(teammateToken,{...sub,publish:true})).status).toBe(400)
@@ -485,7 +564,7 @@ async function firstPartyFixtureFetch(input: RequestInfo | URL, options?: Reques
       ? ['p_owner', 'p_team', 'p_league', 'p_flight', 'p_action', 'p_id', 'p_room_id']
       : name === 'native_team_invite' ? ['p_owner', 'p_token', 'p_join', 'p_expected']
       : name === 'team_season_action' ? ['p_owner','p_room','p_team','p_league','p_flight','p_captain','p_change']
-      : name === 'native_match_lineup_access' ? ['p_owner','p_room','p_team','p_league','p_flight','p_revision','p_change']
+      : name === 'native_match_lineup_access'||name==='native_match_lineup_backups' ? ['p_owner','p_room','p_team','p_league','p_flight','p_revision','p_change']
       : name === 'set_native_team_next_fixture' ? ['p_owner', 'p_room', 'p_team', 'p_league', 'p_flight', 'p_expected', 'p_revision', 'p_fixture', 'p_archive']
       : name === 'reply_to_native_team_fixture' ? ['p_owner', 'p_room', 'p_team', 'p_league', 'p_flight', 'p_revision', 'p_expected', 'p_operation', 'p_choice']
       : name === 'save_native_team_lineup' ? ['p_owner', 'p_room', 'p_team', 'p_league', 'p_flight', 'p_revision', 'p_expected', 'p_version', 'p_courts']

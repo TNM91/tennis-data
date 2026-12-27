@@ -7,7 +7,7 @@ import {firstPartyBuild} from './build-scope'
 import {loadUpdates,markUpdatesRead,resolveUpdateAction,updateAction,UPDATE_LOADED_LIMIT,type UpdateFilter,type UpdateCursor,type ResolvedUpdateAction} from './updates-data'
 
 export type UpdatesChild={dispose:()=>void;isOpen:()=>boolean;back?:()=>unknown}
-export function openUpdates(client:SupabaseClient,owner:string,current:()=>boolean,refreshCount:()=>Promise<number|null>,open:(action:ResolvedUpdateAction,trigger:HTMLButtonElement,active:()=>boolean)=>UpdatesChild|null,trigger?:HTMLElement){
+export function openUpdates(client:SupabaseClient,owner:string,current:()=>boolean,refreshCount:()=>Promise<number|null>,open:(action:ResolvedUpdateAction,trigger:HTMLButtonElement,active:()=>boolean,completeReview:()=>void)=>UpdatesChild|null,trigger?:HTMLElement){
   const dialog=document.createElement('dialog');dialog.className='native-updates-screen';dialog.setAttribute('aria-label','Updates')
   let disposed=false,busy=false,loaded=false,failed=false,uncertain=false,notice='',total:number|null=null
   let rows:InternalNotification[]=[],cursor:UpdateCursor|null=null,more=false,review:string[]|null=null,child:UpdatesChild|null=null
@@ -74,7 +74,15 @@ export function openUpdates(client:SupabaseClient,owner:string,current:()=>boole
           ||(next?dialog.querySelector<HTMLButtonElement>('[data-update="'+next.id+'"] button'):null)
           ||dialog.querySelector<HTMLButtonElement>('[data-updates-status="'+(filter.unread?'unread':'all')+'"]')!
         opener.scrollIntoView({block:'nearest'})
-        child=open(resolved,opener,active)
+        child=open(resolved,opener,active,()=>{
+          if(!active()||resolved.kind!=='captain-review')return
+          rows=rows.filter(row=>row.id!==action.row.id)
+          notice='Captain review complete.'
+          render()
+          const nextRow=shown()[Math.min(position,shown().length-1)]
+          if(nextRow)restoreFocus('[data-update="'+nextRow.id+'"] button')
+          else focus()
+        })
         if(!active()){child?.dispose();child=null}
         return
       }
@@ -88,8 +96,10 @@ export function openUpdates(client:SupabaseClient,owner:string,current:()=>boole
     return shown().map(row=>{
       const date=new Date(row.createdAt),group=day(date)===day(today)?'Today':day(date)===day(yesterday)?'Yesterday':'Earlier'
       const heading=group!==last?'<h2 class="updates-day">'+group+'</h2>':'';last=group
-      const action=updateAction(row),kind=row.notificationType==='message'?'Message':row.notificationType==='schedule'?'Schedule':row.notificationType==='support'?'Support':'Account'
-      const icon=row.notificationType==='message'?'teams':row.notificationType==='schedule'?'leagues':'alerts'
+      const action=updateAction(row)
+      const captain=action?.kind==='backup-plan'||action?.kind==='captain-review'
+      const kind=captain?'Captains':row.notificationType==='message'?'Message':row.notificationType==='schedule'?'Schedule':row.notificationType==='support'?'Support':'Account'
+      const icon=captain||row.notificationType==='message'?'teams':row.notificationType==='schedule'?'leagues':'alerts'
       return heading+`<article class="updates-item ${row.readAt?'':'is-unread'}" data-update="${row.id}"><div class="updates-item-icon" aria-hidden="true">${websiteUi.icons[icon]}</div><div class="updates-item-copy"><div class="updates-meta"><span>${kind}${row.readAt?'':' · Unread'}</span><time datetime="${html(row.createdAt)}">${html(date.toLocaleString(undefined,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}))}</time></div><h3>${html(row.title||'Tennis update')}</h3>${row.body?'<p>'+html(row.body)+'</p>':''}<div class="updates-item-actions">${action?'<button type="button" data-open-update="'+row.id+'" '+(busy||uncertain?'disabled':'')+'>'+html(action.label)+' <span aria-hidden="true">›</span></button>':''}${!row.readAt?'<button type="button" class="secondary" data-read-update="'+row.id+'" '+(busy||uncertain?'disabled':'')+'>Mark read</button>':''}</div></div></article>`
     }).join('')
   }

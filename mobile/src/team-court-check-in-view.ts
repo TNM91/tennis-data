@@ -101,12 +101,12 @@ export function openTeamCourtCheckIn(client:SupabaseClient,owner:string,room:Tea
   dialog.scrollTop=0
   live=mountMatchDay(host,client,owner,room,saved,active,()=>{
    live?.dispose();live=undefined;target=undefined;void load()
-  },results?()=>{dispose();onClose();results(saved.revision)}:undefined,loadCover,target?.cover?target.player:undefined,courtPlayer??target?.player,(player,reserve,stamp)=>{
+  },results?()=>{dispose();onClose();results(saved.revision)}:undefined,loadCover,target?.cover?target.player:undefined,courtPlayer??target?.player,(player,reserve,stamp,withdrawal)=>{
    if(editor||!active())return
    live?.dispose();live=undefined
    editor=openTeamNextMatch(client,owner,{...room,canScheduleMatch:true},active,()=>{
     editor=undefined;target=undefined;void load()
-   },()=>false,{subReview:{revision:saved.revision,version:saved.lineup.version,player,reserve,stamp}})
+   },()=>false,{subReview:{revision:saved.revision,version:saved.lineup.version,player,reserve,stamp,withdrawal}})
   })
  }
  function visibility(){
@@ -117,8 +117,8 @@ export function openTeamCourtCheckIn(client:SupabaseClient,owner:string,room:Tea
  }
  function render(){
   const match=snapshot?.match
-  dialog.innerHTML=`<div class="team-invite-heading"><h2 tabindex="-1">Court check-in</h2>
-   <button type="button" class="secondary" data-close ${busy?'disabled':''}>${target?'Back to updates':'Close'}</button></div>
+  dialog.innerHTML=`<div class="team-invite-heading court-check-heading"><h2 tabindex="-1">Court check-in</h2>
+   <button type="button" class="secondary" data-close ${busy?'disabled':''} ${target?'aria-label="Back to updates"':''}>${target?'Back<span> to updates</span>':'Close'}</button></div>
    <div data-day-host>
    ${snapshot?matchPass(snapshot,owner,changed):''}
    ${snapshot?.arrivals.team?`<div data-readiness-summary>${readiness(snapshot,replies)}</div>${compose?'<button type="button" class="secondary" data-team-note>Draft team update</button>':''}`:''}
