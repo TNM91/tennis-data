@@ -1,6 +1,7 @@
 import {PGlite} from '@electric-sql/pglite'
 import {readdir,readFile} from 'node:fs/promises'
 import {expect,it,vi} from 'vitest'
+import {coachingRehearsal,upgrades} from '../../scripts/rehearse-coaching-upgrade.mjs'
 import * as family from '../../app/api/mobile/family/route'
 import {POST as emailPost} from '../../app/api/mobile/email/route'
 import * as progress from '../../app/api/mobile/first-party/tiq-progress/route'
@@ -37,7 +38,7 @@ async function install(db:PGlite){
   alter table public.team_chat_blocks add unique(owner_user_id,blocked_user_id);
   alter table public.team_room_member_removals add unique(conversation_id,profile_id);
   alter table public.team_chat_reports add unique(reporter_user_id,message_id);`)
- await apply('20261114000200','20261114000600','20261113001100','20261113001200','20261114000300','20261114000800',
+ await apply('20261114000200','20261114000600','20261113001100','20261113001200','20261114000300','20261114000400','20261114000800',
   '20261114000900','20261114001000','20261117000100','20261118000100','20261119000200','20261120000100','20261120000200','20261128000100')
  expect((await db.query('select account_erasure_catalog_ready() ok')).rows).toEqual([{ok:true}])
  // This snapshot predates the two public team season tables. Exercise the
@@ -389,3 +390,81 @@ it('upgrades the same legacy coaching pair in either order and keeps undecided a
   await db.close()
  }
 },80000)
+
+// Rehearse from the last released API. A school with no permanent ID must
+// block activation; limiting access to the new dashboards is not enough.
+it('rehearses partner practice, coaching and supervised Schools from the 478 baseline without changing account erasure',async()=>{
+ const db=new PGlite()
+ try{
+  await install(db)
+  const dir='supabase/migrations/'
+  const files=(await readdir(dir)).filter(file=>file.endsWith('.sql')).sort()
+  const read=async(id:string)=>{
+   const match=files.filter(file=>file.startsWith(id+'_'))
+   expect(match,id).toHaveLength(1)
+   return (await readFile(dir+match[0],'utf8')).replaceAll('\r\n','\n')
+  }
+  const exec=async(id:string)=>{
+   try{await db.exec(await read(id))}catch(error){throw Error(id+' '+(error as Error).message)}
+  }
+  for(const id of ['20261218000100','20261225000900','20261217000100','20261218000300',
+   '20261226000100','20261226000200','20261226000300','20261226000400','20261227000100'])await exec(id)
+  await db.exec(`grant usage on schema private to service_role;
+   create table if not exists private.native_chat_hit_reminders(id uuid primary key,due_at timestamptz);`)
+  for(const [id,stop] of [['20261114000700','create function public.claim_native_hit_push'],
+   ['20261119000100','create function private.record_native_coach_activity']]){
+   const sql=await read(id)
+   expect(sql).toContain(stop)
+   await db.exec(sql.split(stop)[0]+'commit;')
+  }
+  await exec('20261127000100')
+  const group=await read('20261225000500')
+  await db.exec(group.slice(group.indexOf('alter table private.native_hit_push_devices'),group.indexOf('create or replace function private.sync_group_practice_alerts')))
+  await exec('20261225000200')
+  await exec('20261227000200')
+  const inventory=async()=>(await db.query(`select
+   pg_get_functiondef('public.account_erasure_catalog_ready()'::regprocedure) guard,
+   native_account_lifecycle_config()->'queueReady' ready,
+   account_erasure_catalog_ready() safe`)).rows[0]
+  const before=await inventory()
+  expect(before).toMatchObject({ready:true,safe:true})
+  await db.exec(`create schema supabase_migrations;
+   create table supabase_migrations.schema_migrations(version text primary key);
+   insert into supabase_migrations.schema_migrations values('20261227000200');`)
+  const check=async(installed:boolean)=>{
+   const routines=(await db.query(`select proname,has_function_privilege('service_role',oid,'execute') as server,
+     has_function_privilege('anon',oid,'execute') or has_function_privilege('authenticated',oid,'execute') as exposed
+    from pg_proc where pronamespace='public'::regnamespace and proname=any($1::text[]) order by proname`,
+    [['native_partner_chat_state','native_partner_practice','native_partner_day_state','native_partner_session',
+      'bind_native_partner_push','claim_partner_practice_push','finish_partner_practice_push','partner_practice_push_current',
+      'native_private_coaching_allowed','native_active_coach_pairs','native_coach_calendar_assignments',
+      'native_school_drills','native_guardian_activity','native_school_safety','native_school_setup','native_school_alerts']])).rows
+   expect(routines).toHaveLength(installed?16:0)
+   for(const row of routines)expect(row).toMatchObject({server:true,exposed:false})
+   expect(await inventory()).toEqual(before)
+   if(installed)expect((await db.query("select has_function_privilege('service_role','public.native_school_concerns(uuid,uuid)','execute') old")).rows).toEqual([{old:false}])
+  }
+  await check(false)
+  const rehearsal=coachingRehearsal()
+  await db.query('insert into auth.users(id,email,email_confirmed_at) values($1,$2,now())',[staff,email(staff)])
+  await db.query(`insert into private.native_school_offices(id,official,school,valid_until)
+    values($1,$2,'North',now()+interval '6 months')`,[office,staff])
+  await expect(db.exec(rehearsal)).rejects.toThrow(/school offices need verified IDs/)
+  await db.exec('rollback')
+  await check(false)
+  expect((await db.query('select id from private.native_school_offices')).rows).toEqual([{id:office}])
+  await db.query('delete from private.native_school_offices where id=$1',[office])
+  const result=await db.exec(rehearsal)
+  expect(result.at(-1)?.rows).toEqual([{outcome:'TIQ_480_ROLLED_BACK',latest:'20261227000200',erasure_ready:true,queue_ready:'true'}])
+  await check(false)
+  // A standalone install here exists only in this disposable PGlite instance.
+  for(const name of upgrades){
+   await exec(name.slice(0,14))
+   expect(await inventory(),name).toEqual(before)
+  }
+  await check(true)
+  await expect(db.exec(rehearsal)).rejects.toThrow(/Unexpected starting schema/)
+  await db.exec('rollback')
+  await check(true)
+ }finally{await db.close()}
+},90000)

@@ -39,6 +39,12 @@ Coach priorities filter linked records before counting assignments. Private coac
 
 **Release dependency.** Keep the paired API and these migrations out of the 479 rollout. Apply `20261227000500_private_coach_connections.sql`, `20261227000600_existing_private_coaching.sql` and `20261227000700_private_coach_insights.sql` together. An unscreened member who only has build 438 or an older Android client cannot complete this check. Before activation, test the upgrade path on both platforms using synthetic older accounts. Rehearse all three changes in order before deploying the API. The API needs the new service-only function and fails closed if it is unavailable. Check anonymous and authenticated roles cannot call it. Never backfill an adult decision from an existing account, subscription or roster.
 
+**Combined rehearsal from build 478**
+
+If the partner practice changes for 479 have not shipped, use `node scripts/rehearse-coaching-upgrade.mjs` from the repository root to generate a rollback-only check for the two 479 migrations and all nine 480 migrations in order. Run the complete generated file in one session after confirming the intended project. It makes no migration history entries. It tests an empty school registry path and stops before any change if an existing school office requires a verified ID. Never remove an office to make this check pass. If the baseline advanced or school records need mapping, prepare a new rehearsal for that state.
+
+Expect `TIQ_480_ROLLED_BACK`, version `20261227000200` and both readiness values true. A successful rehearsal leaves the live service unchanged. Before activating the new permissions, check installed app upgrades for both members of an existing coaching pair. On older clients without an age screen, private coaching will be unavailable for an undeclared member. Test adult, teen and deferred choices separately, including recovery of existing memberships.
+
 **Local upgrade checks**
 
 - Run `npx vitest run lib/__tests__/native-ios11-rehearsal-db.test.ts lib/__tests__/existing-private-coaching-db.test.ts`. The in-memory rehearsal preserves an existing assignment, upgrades the pair in both orders and checks account deletion readiness after each migration, rollback and reapplication. Keep the coaching view private. Public views also change the audited column list. Calendar feeds use scoped service-only functions.
