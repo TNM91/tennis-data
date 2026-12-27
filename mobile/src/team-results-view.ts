@@ -38,7 +38,7 @@ type ResultFilter = keyof typeof resultFilters
 export type TeamResultsPosition = { filter:ResultFilter; fixtureId:string }
 export type TeamResultQuestion = {court:number;score:string;message?:string}
 export type TeamResultQuestionReply = {id:string;name:string;body:string;senderUserId:string}
-export type TeamResultsEntryPoint = {position:TeamResultsPosition}|{chatMatch:string;question?:TeamResultQuestion}|{scheduledMatch:string;correctionRevision?:string}
+export type TeamResultsEntryPoint = {position:TeamResultsPosition}|{chatMatch:string;question?:TeamResultQuestion}|{scheduledMatch:string;correctionRevision?:string;previewRecap?:boolean}
 export function readTeamResultQuestion(court:unknown,score:unknown,message?:unknown):TeamResultQuestion|undefined{
  const result=readTeamCourtScore(score)
  if(typeof court!=='number'||!Number.isInteger(court)||court<1||court>maxTeamResultCourts||!result||result.defaulted)return
@@ -487,7 +487,9 @@ export function openTeamResults(client:SupabaseClient,owner:string,room:NativeTe
     row.focus();row.scrollIntoView({block:'nearest'})
    }
    else focus(notice?'[role="status"]':'h2')
+   const preview=scheduledMatch&&entry&&'scheduledMatch' in entry&&entry.previewRecap
    if(data){returnFixture=undefined;chatMatch=undefined;scheduledMatch=undefined}
+   if(preview&&scheduled?.score&&data?.canEdit&&!notice&&!correction)void draftResult(scheduled,false,true)
   }}
  }
  const confirmPlayers=async()=>{
@@ -723,11 +725,14 @@ export function openTeamResults(client:SupabaseClient,owner:string,room:NativeTe
     },{roomId:room.id,teamName:room.teamName,leagueName:room.leagueName,flight:room.flight,fixtureId:result.fixtureId,revision},{
      draft:room.chatReady?draft:undefined,
      chatName:room.chatRoom?.name,
+     record:latest.record,
      corrected,
      verify:async()=>{
       const check=await loadResults()
       if(!check.canEdit)return 'Captain access is required to share a recap.'
       const row=check.entries.find(item=>item.fixtureId===result.fixtureId)
+      if(check.record?.wins!==latest.record?.wins||check.record?.losses!==latest.record?.losses||check.record?.ties!==latest.record?.ties)
+       return 'Team record changed. Reload team results before sharing.'
       return row?.score?.revision===revision&&row.match.opponent===result.match.opponent&&row.match.date===result.match.date
        ?'':'The score changed. Reload team results before sharing.'
      },

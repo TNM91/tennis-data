@@ -11409,6 +11409,12 @@ for(const width of [320,390])test('captain shares the standout courts without ex
  const highlights=sheet.getByRole('group',{name:'Court highlights'})
  await expect(highlights).toContainText('Comeback win')
  await expect(sheet.locator('.recap-ticket')).not.toContainText(/Alex|Casey|Riley/)
+ await sheet.locator('.day-recap summary').click()
+ const graphic=sheet.locator('[data-recap-art] canvas')
+ await expect(graphic).toHaveAttribute('aria-label',/COMEBACK WIN/)
+ await expect(graphic).not.toHaveAttribute('aria-label',/Alex|Casey|Riley/)
+ await graphic.screenshot({path:info.outputPath('match-recap.png'),scale:'css'})
+ await sheet.locator('.day-recap summary').click()
  await checkNativePanel(page,info,'recap')
  await page.screenshot({path:info.outputPath('recap.png'),scale:'css',animations:'disabled'})
  await sheet.getByRole('button',{name:'Text or share'}).click()
@@ -19953,6 +19959,118 @@ test('court backups open the correct live court without sending an offer',async(
  await expect(page.locator('.team-day [data-day^="offer/"]')).toHaveCount(0)
  await expect(page.locator('.team-day [role=status]')).toBeEmpty()
 })
+for(const width of [320,390])for(const captain of [false,true])test('Match Day 477 '+(captain?'captain':'player')+' at '+width+'px',async({page},info)=>{
+ test.setTimeout(90000)
+ if(process.env.TIQ_VISUAL_AXE==='1')await page.addInitScript({path:'node_modules/axe-core/axe.min.js'})
+ await openCaptainAssignmentFollowups(page,width,false)
+ await page.evaluate(cap=>{
+  const f=Reflect.get(window,'manualScheduleFixture')
+  const me='11111111-1111-4111-8111-111111111111',alex='10000000-0000-4000-8000-000000000001'
+  const stamp='aaaaaaaa-5555-4555-8555-555555555555'
+  f.captain=cap
+  f.publishedLineup.courts[0].players=[alex,me]
+  f.publishedLineup.names[me]='Sam'
+  delete f.publishedLineup.names['10000000-0000-4000-8000-000000000002']
+  f.nextMatch.facility='Westwood Tennis Club'
+  f.nextMatch.date='2024-12-20'
+  Reflect.get(window,'courtCheckInFixture').enabled=true
+  Reflect.set(window,'dayData',{captain:cap,draft:false,requests:[],reserves:[],progress:[
+   {court:1,phase:'playing',stamp,won:null,score:null},
+   {court:2,phase:'finished',stamp,won:true,score:'6-4, 6-3'}],
+   board:{locations:[{court:1,number:7,stamp}],late:[],decisions:[2],games:[{court:1,stamp,score:'6-3, 5-4'}],
+   notice:cap?null:{stamp,reason:'venue',venue:'Lakeside Racquet Club',mine:false},
+   reports:cap?[{court:1,player:alex,stamp,won:true,score:'6-3, 6-4',returned:false}]:[]}})
+ },captain)
+ const trigger=page.locator('#chat-court-check-in')
+ if(!await trigger.isVisible())await page.locator('.chat-room-options > summary').click()
+ await trigger.click()
+ const dialog=page.getByRole('dialog',{name:'Court check-in',exact:true})
+ const pass=dialog.locator('.md-pass')
+ await expect(pass).toContainText('Court 7')
+ if(!captain){
+  await expect(pass).toContainText('Lakeside Racquet Club')
+  await pass.getByRole('button',{name:'Got it'}).click()
+  await expect(pass).toContainText('Update acknowledged')
+  await expect(pass).not.toContainText('Westwood')
+  await dialog.evaluate(el=>el.scrollTop=0)
+  await dialog.screenshot({path:info.outputPath('pass.png'),scale:'css',animations:'disabled'})
+ }
+ await dialog.locator('[data-open-day]').click()
+ const board=dialog.locator('.team-day'),court=board.locator('article[data-line="1"]')
+ await expect(court).toContainText('Doubles 1 · Court 7')
+ await expect(board.locator('.md-tally>strong')).toHaveText('1 – 0')
+ await dialog.evaluate(el=>el.scrollTop=0)
+ await checkNativePanel(page,info,'day')
+ await page.screenshot({path:info.outputPath(captain?'center.png':'player.png'),scale:'css',animations:'disabled'})
+ if(captain){
+  await board.getByText('Send match update',{exact:true}).click()
+  await board.getByRole('button',{name:'Weather delay'}).click()
+  await board.getByRole('button',{name:'Send update'}).click()
+  await expect(board.locator('.day-notice')).toContainText('0 of 3 acknowledged')
+  await court.getByText('Change court number').click()
+  await court.getByLabel('Court at venue').fill('12')
+  await court.getByRole('button',{name:'Review assignment'}).click()
+  await board.getByRole('button',{name:'Save & notify players'}).click()
+  await expect(court).toContainText('Court 12')
+  await court.getByRole('button',{name:'Approve score'}).click()
+  await expect(board.locator('.md-tally>strong')).toHaveText('2 – 0')
+  await expect(court).toContainText('Match winner')
+  await expect(board.locator('[data-day="post"]')).toBeVisible()
+  if(width===390){
+   await board.locator('[data-day="post"]').click()
+   await board.getByRole('button',{name:'Post team result'}).click()
+   await board.getByRole('button',{name:'Review & share recap'}).click()
+   const recap=page.getByRole('dialog',{name:'Share match recap'})
+   await recap.locator('.day-recap summary').click()
+   await expect(recap.locator('canvas')).toHaveAttribute('aria-label',/2–0.*Team record · 1W.*6-3, 6-4/)
+   await expect(recap.locator('canvas')).not.toHaveAttribute('aria-label',/Alex|Sam|Riley/)
+   await checkNativePanel(page,info,'posted-graphic')
+   return
+  }
+ }else{
+  await expect(board.getByText('Update court')).toHaveCount(0)
+  await court.getByText('Report score',{exact:true}).click()
+  const input=court.getByLabel('Final score · our team first')
+  await input.fill('6-3')
+  await court.getByRole('button',{name:'Review score'}).click()
+  await expect(board.locator('[data-confirm] button')).toHaveCount(0)
+  await input.fill('6-3 6-4')
+  await court.getByRole('button',{name:'Review score'}).click()
+  await expect(board.locator('[data-confirm]')).toContainText('Won · 6-3, 6-4')
+  await board.getByRole('button',{name:'Send to captain'}).click()
+  await expect(court).toContainText('Awaiting captain approval')
+  await expect(board.locator('.md-tally>strong')).toHaveText('1 – 0')
+  await expect(board.locator('[data-day^="approve"]')).toHaveCount(0)
+ }
+ expect(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true)
+})
+
+test('Match Day 477 opens a pending score from Updates and returns it to the reporter',async({page})=>{
+ test.setTimeout(60000)
+ await openCaptainAssignmentFollowups(page,390,false)
+ await page.evaluate(()=>{
+  const player='22222222-2222-4222-8222-222222222222',room='33333333-3333-4333-8333-333333333333'
+  const params=new URLSearchParams({team:'Baseline Aces',league:'City League',flight:'4.0',room,
+   checkIn:'dddddddd-dddd-4ddd-8ddd-dddddddddddd',lineupVersion:'55555555-5555-4555-8555-555555555555',player,live:'1'})
+  Reflect.get(window,'courtCheckInFixture').enabled=true
+  Reflect.get(window,'firstPartyUpdatesFixture').matchReminders.push({id:'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaa12',recipient_profile_id:'11111111-1111-4111-8111-111111111111',
+   notification_type:'schedule',title:'Court score to review',body:'Open Match Day for the latest details.',href:'/team-room?'+params,
+   conversation_id:room,schedule_event_id:null,read_at:null,created_at:'2030-06-09T18:00:00Z'})
+  Reflect.set(window,'dayData',{captain:true,draft:false,requests:[],reserves:[],progress:[],
+   board:{locations:[],late:[],decisions:[],games:[],notice:null,reports:[{court:2,player,stamp:crypto.randomUUID(),won:false,score:'3-6, 4-6',returned:false}]}})
+ })
+ await page.locator('#all-team-chats').click()
+ await page.getByRole('button',{name:/^Updates/}).click()
+ const updates=page.getByRole('dialog',{name:'Updates',exact:true})
+ await updates.getByRole('button',{name:'Open Match Day',exact:true}).click()
+ const row=page.locator('.team-day article[data-line="2"]')
+ await expect(row).toBeFocused()
+ await expect(row).toContainText('Reported by Riley')
+ await row.getByRole('button',{name:'Send back for correction'}).click()
+ await expect(row).toContainText('Correction requested')
+ await expect(row.locator('[data-day^="approve"]')).toHaveCount(0)
+})
+
 test('Match Day prioritizes cover, confirms a private offer and updates the live tally',async({page},info)=>{
  test.setTimeout(60000)
  await openCaptainAssignmentFollowups(page,320,false)

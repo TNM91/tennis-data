@@ -37,7 +37,7 @@ export function warmupPlan(lineup:CourtCheckInSnapshot['lineup'],owner:string){
   ${tasks.map(task=>`<label><input type="checkbox"><span>${html(task)}</span></label>`).join('')}
   <p>First point · ${partner?'Return crosscourt and close the middle together.':'Aim deep crosscourt and change direction on a short ball.'}</p></div>`
 }
-export function matchPass(snap:CourtCheckInSnapshot,owner:string,changed:boolean){
+export function matchPass(snap:CourtCheckInSnapshot,owner:string,changed:boolean,state='',status=''){
  const {match,lineup}=snap
  const i=lineup.courts.findIndex(c=>c.players.includes(owner))
  const partner=lineup.courts[i]?.players.find(p=>p!==owner)
@@ -49,8 +49,9 @@ export function matchPass(snap:CourtCheckInSnapshot,owner:string,changed:boolean
   assigned.some(id=>!statuses.has(id))?'Find missing check-in':'View courts'
  const start=eventCalendarStart(match.date,match.time,match.timeZone)
  return `<section class="md-pass">
-  <div class="md-art"><img src="./brand/tennis/match-v1.webp" alt=""><small>${i<0?'Team match':'Your match'} · <span data-kickoff>${kickoff(match)}</span></small></div>
+  <div class="md-art"><img src="./brand/tennis/match-v1.webp" alt=""><small>${i<0?'Team match':'Your match'} · ${status?html(status):`<span data-kickoff>${kickoff(match)}</span>`}</small></div>
   <h3>vs ${html(match.opponent)}</h3>
+  ${state}
   ${changed?'<strong class="md-change">Lineup updated · Review the new courts</strong>':''}
   ${i<0?'':`<strong>${courtLabels(lineup.courts)[i]}${partner?' · '+html(lineup.names[partner]):''}</strong>`}
   <p>${html(formatCalendarDay(match.date,match.date.slice(0,4)!==String(new Date().getFullYear())))}${start?' · '+html(start.toLocaleTimeString('en-US',{timeZone:match.timeZone,hour:'numeric',minute:'2-digit',timeZoneName:'short'})):''}</p>

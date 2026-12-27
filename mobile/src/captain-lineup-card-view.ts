@@ -1,9 +1,21 @@
 import {exportCoachFile} from './native-coach-files'
 import type {LineupCard} from './captain-lineup-card'
+import type {CaptainRecap} from '../../lib/captain-score-check'
+import type {TeamRecord} from '../../lib/team-results-contract'
+import {recapHighlights} from './recap-highlights'
 
-async function drawCard(card:LineupCard){
+export function drawResultCard(recap:CaptainRecap,record:TeamRecord|undefined,full:boolean,corrected:boolean){
+ const moments=full?recapHighlights(recap.courts):[]
+ const season=record?'Team record · '+record.wins+'W   '+record.losses+'L'+(record.ties?'   '+record.ties+'T':''):''
+ return drawCard({team:recap.title,opponent:'',day:recap.date,place:season,
+  courts:full?recap.courts.map((c,i)=>({
+   label:c.label+'   /   '+(moments.find(m=>m.index===i)?.title??(c.won?'Won':'Lost')),names:c.score
+  })):[]},{outcome:recap.outcome,tally:recap.tally,corrected})
+}
+
+async function drawCard(card:LineupCard,result?:{outcome:string;tally:string;corrected:boolean}){
  const art=new Image()
- art.src='./brand/tennis/captain-v4.webp'
+ art.src=result?'./brand/tennis/pennants-v2.webp':'./brand/tennis/captain-v4.webp'
  await art.decode()
  await document.fonts.ready
  const canvas=document.createElement('canvas')
@@ -33,11 +45,11 @@ async function drawCard(card:LineupCard){
   }
   if(row)write(row)
  }
- line('MATCH DAY',36,760,lime,480)
- line('Lineup',104,800,white,490)
+ line(result?(result.corrected?'UPDATED':'FINAL')+'  /  '+result.outcome.toUpperCase():'MATCH DAY',36,760,lime,480)
+ line(result?.tally??'Lineup',104,800,white,490)
  y=407
  line(card.team,68,770,white)
- line('vs '+card.opponent,49,650,ice)
+ if(!result)line('vs '+card.opponent,49,650,ice)
  y+=14
  line(card.day,46,630,white)
  line(card.place,46,550,ice)
@@ -51,7 +63,7 @@ async function drawCard(card:LineupCard){
  }
  rules.push(y)
  y+=40
- line('Check Next match in TenAceIQ for updates.',40,600,ice)
+ line(result?'TenAceIQ  /  Team results':'Check Next match in TenAceIQ for updates.',40,600,ice)
  const height=y+45,scale=Math.min(1,8192/height)
  canvas.width=Math.ceil(width*scale)
  canvas.height=Math.ceil(height*scale)

@@ -7,13 +7,14 @@ import {captainBackupsRequest} from './team-match-replies-data'
 import {CapacitorHttp} from '@capacitor/core'
 import type {SupabaseClient} from '@supabase/supabase-js'
 import type {CourtCheckInSnapshot} from '../../lib/native-team-court-check-in'
-import {dayTotals,phases,type DayAction,type MatchDay} from '../../lib/team-match-day'
+import {boardHeader,clinchingCourt,dayTotals,disruptions,phases,type DayAction,type MatchDay} from '../../lib/team-match-day'
+import {boardControls,boardOverview,boardUpdate,courtTools,dayReceipt,scoreEntry} from './team-day-center'
 import {readTeamCourtScore} from '../../lib/team-results-contract'
 import {courtLabels} from './team-match-lineup'
 import {firstPartyTeamRooms,matchesTeamReleaseScope} from './first-party-team-transport'
 import type {TeamMatchRoom} from './team-room-data'
 import {html} from './html'
-import {formatCalendarDay} from '../../lib/calendar-date'
+import {eventCalendarStart,formatCalendarDay} from '../../lib/calendar-date'
 import {nextMatchTime} from './team-match-time'
 import './team-match-day.css'
 
@@ -23,7 +24,7 @@ export async function requestMatchDay(client:SupabaseClient,owner:string,room:Te
  const {teamName,leagueName,flight}=room
  const revision=snapshot.revision,lineupVersion=snapshot.lineup.version
  const response=await CapacitorHttp.post({url:firstPartyTeamRooms,responseType:'json',disableRedirects:true,connectTimeout:12000,readTimeout:15000,
-  headers:{Authorization:'Bearer '+data.session.access_token,'Content-Type':'application/json'},
+  headers:{Authorization:'Bearer '+data.session.access_token,'Content-Type':'application/json',[boardHeader]:'1'},
   data:{action:'match_day',teamName,leagueName,flight,roomId:room.id,revision,lineupVersion,change}})
  if(response.status===409)return {conflict:true} as const
  const row=response.data
@@ -44,7 +45,9 @@ export function mountMatchDay(host:HTMLElement,client:SupabaseClient,owner:strin
  let sharedStamp:string|null=null
  let day:MatchDay|undefined,busy=false,closed=false,notice='',timer=0,budget=10
  const active=()=>!closed&&current()&&host.isConnected
- const dispose=()=>{closed=true;clearTimeout(timer)}
+ const sheet=host.closest('dialog')
+ sheet?.classList.add('day-expanded')
+ const dispose=()=>{closed=true;clearTimeout(timer);sheet?.classList.remove('day-expanded')}
  const focus=()=>host.querySelector<HTMLElement>('[role=status]')?.focus({preventScroll:true})
  const btn=(action:string,label:string,primary=false)=>`<button type="button" class="${primary?'':'secondary'}" data-day="${html(action)}">${html(label)}</button>`
  const ask=(label:string,detail:string,change:DayAction)=>{
@@ -53,7 +56,7 @@ export function mountMatchDay(host:HTMLElement,client:SupabaseClient,owner:strin
   box.innerHTML=`<p>${html(detail)}</p>${btn('confirm',label,true)}${btn('dismiss','Go back')}`
   const confirm=box.querySelector<HTMLButtonElement>('button')!
   confirm.onclick=()=>{if(active()&&confirm.isConnected)void sync(change)}
-  confirm.focus()
+  confirm.focus();box.scrollIntoView({block:'center'})
  }
  function schedule(){
   clearTimeout(timer)
@@ -75,11 +78,11 @@ export function mountMatchDay(host:HTMLElement,client:SupabaseClient,owner:strin
    if(change.kind!=='read'&&!result.conflict)void Haptics.notification({type:NotificationType.Success}).catch(()=>{})
    if(result.accepted){back();return}
    if(result.posted){
-    host.innerHTML=`<h3 tabindex="-1">Result posted</h3><p>Players can review their courts in My Lab.</p>${results?btn('results',day?.captain?'Review & share recap':'Review team result',true):''}${btn('back','Close Match Day')}`
+    host.innerHTML=`<h3 tabindex="-1">Result posted</h3><p>Players can review their courts in My Lab.</p>${results?btn('results',day?.captain?'Review & share recap':'Review team result',true):''}${btn('back','Back to check-in')}`
     day=undefined;host.querySelector('h3')?.focus();return
    }
    if(result.conflict){
-    day=undefined;notice='Details changed or this action is no longer available. Reload the lineup before continuing.'
+    day=undefined;notice=change.kind==='report'?'This court changed, another score was submitted or the match date hasn’t arrived. Refresh before trying again.':'Details changed or this action is no longer available. Reload the lineup before continuing.'
    }else{
     if(quiet&&host.querySelector('details[open], [data-confirm] button')){schedule();return}
     const unchanged=quiet&&JSON.stringify(day)===JSON.stringify(result.day)
@@ -105,11 +108,11 @@ export function mountMatchDay(host:HTMLElement,client:SupabaseClient,owner:strin
      if(time)time.textContent=new Date().toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})
      schedule();return
     }
-    notice=change.kind==='withdraw'?'Marked Out · Your captain can find cover.':change.kind==='return'?'You’re back in the lineup.':change.kind==='offer'?'Private request sent.':
+    notice=dayReceipt(change.kind)||(change.kind==='withdraw'?'Marked Out · Your captain can find cover.':change.kind==='return'?'You’re back in the lineup.':change.kind==='offer'?'Private request sent.':
      change.kind==='decline'?'Request declined.':change.kind==='cancel'?'Request cancelled.':change.kind==='stage'?'Court updated.':
      change.kind==='available'?'Your captain has your reply. Wait for the published lineup.':
      change.kind==='unavailable'?'You declined privately.':change.kind==='retract'?'Invitation closed.':
-     target&&!day.requests.some(r=>r.player===target)&&!day.invitations?.some(r=>r.player===target)?'This request is no longer active.':''
+     target&&!day.requests.some(r=>r.player===target)&&!day.invitations?.some(r=>r.player===target)?'This request is no longer active.':'')
     schedule()
    }
   }catch{
@@ -121,8 +124,9 @@ export function mountMatchDay(host:HTMLElement,client:SupabaseClient,owner:strin
   if(!active())return
   render()
   if(!quiet){
-   const row=courtPlayer?host.querySelector<HTMLElement>('[data-focus-recovery],[data-focus-court]'):null
-   if(row){row.focus();row.scrollIntoView({block:'nearest'})}else focus()
+   const row='court' in change&&change.court?host.querySelector<HTMLElement>('[data-line="'+change.court+'"]'):
+    courtPlayer?host.querySelector<HTMLElement>('[data-focus-recovery],[data-focus-court]'):null
+   if(row){row.focus();row.scrollIntoView({block:'nearest'})}else {focus();if(sheet)sheet.scrollTop=0}
   }
  }
  function render(){
@@ -141,6 +145,8 @@ export function mountMatchDay(host:HTMLElement,client:SupabaseClient,owner:strin
   const recovery=recoveryHtml(gaps,labels,lineup.names,courtPlayer,alert,!!sharedStamp)
   const clinch=won>lost+remaining?'Match clinched':lost>won+remaining?'Opponent clinched':''
   const live=day.progress.filter(p=>p.phase==='playing').length
+  const canReport=(eventCalendarStart(match.date,'00:00',match.timeZone)?.getTime()??Infinity)<=Date.now()
+  const board=day.board,decision=clinchingCourt(day,labels.length)
   const rows=lineup.courts.map(({players},i)=>{
    const n=i+1,record=day!.progress.find(p=>p.court===n),phase=record?.phase
    const requests=day!.requests.filter(r=>players.includes(r.player))
@@ -170,23 +176,31 @@ export function mountMatchDay(host:HTMLElement,client:SupabaseClient,owner:strin
        '<p>No unassigned teammates marked In can receive requests.</p>'):''}
      ${player===owner?btn('return/'+n+'/'+player,'I can play again'):''}</div>`
    }).join('')
-   return {order:problem?0:relevant?1:phase==='finished'?3:2,markup:`<article data-phase="${phase??'waiting'}" tabindex="-1" ${courtPlayer&&players.includes(courtPlayer)?'data-focus-court':''}>
-    <header><strong>${labels[i]}</strong><span>${problem?'Cover needed':phase?phases[phase]:'Not started'}</span></header>
+   const number=board?.locations.find(loc=>loc.court===n)?.number
+   const late=phase!=='finished'&&phase!=='playing'?players.filter(p=>board?.late?.includes(p)):[]
+   const report=board?.reports.find(r=>r.court===n)
+   return {order:problem?0:report&&!report.returned?1:late.length?2:relevant?3:phase==='finished'?5:4,markup:`<article data-line="${n}" data-phase="${phase??'waiting'}" tabindex="-1" ${courtPlayer&&players.includes(courtPlayer)?'data-focus-court':''}>
+    <header><strong>${labels[i]}${number?' · Court '+number:''}</strong><span>${problem?'Cover needed':phase?phases[phase]:'Not started'}</span></header>
     <p>${players.filter(id=>!requests.some(r=>r.player===id&&!r.offered)).map(id=>html(id===owner?'You':lineup.names[id])).join(' &amp; ')}</p>
+    ${late.length?'<strong class="day-warning">Running late · '+late.map(p=>html(lineup.names[p])).join(' &amp; ')+'</strong>':''}
+    ${decision?.court===n?'<small class="day-clinch">'+(decision.ours?'Match winner':'Opponent clinched')+'</small>':''}
+    ${board?courtTools(day!,n,owner,lineup.names,canReport&&players.includes(owner),problem):''}
     ${record?.score?`<b>${record.won?'Won':'Lost'} · ${html(record.score)}</b>`:''}${checks}${controls}
     ${cap&&problem?btn('defaultLoss/'+n,'Default this court'):''}
-    ${cap&&!problem?`<details><summary>${record?.score?'Correct court':'Update court'}</summary>
+    ${cap&&!problem&&(!report||report.returned)?`<details><summary>${record?.score?'Correct court':'Update court'}</summary>
       <div class="md-actions">${(['ready','warming','playing'] as const).filter(s=>s!==phase).map(s=>btn(s+'/'+n,phases[s])).join('')}</div>
       <form data-final="${n}"><label>Final score · our team first<input required maxlength="64" value="${html(record?.score??'')}" placeholder="6-4, 7-5"></label>
       <button type="submit">Finish court</button></form><details><summary>Record a default</summary>${btn('defaultWin/'+n,'Won by default')}${btn('defaultLoss/'+n,'Lost by default')}</details></details>`:''}
     </article>`}
   }).sort((a,b)=>a.order-b.order)
-  host.insertAdjacentHTML('beforeend',`${alert?recovery:''}<section class="md-tally" data-winning="${won>lost+remaining}"><small>${remaining?'MATCH DAY':won>lost?'TEAM VICTORY':won===lost?'MATCH TIED':'ALL COURTS IN'}</small>
-   <h3>${html(room.teamName)} <span>vs ${html(match.opponent)}</span></h3>
+  host.insertAdjacentHTML('beforeend',`${alert?recovery:''}${boardUpdate(day,snap,owner)}<section class="md-tally" data-winning="${won>lost+remaining}"><small>${remaining?'MATCH DAY':won>lost?'TEAM VICTORY':won===lost?'MATCH TIED':'ALL COURTS IN'}</small>
+   <img src="./brand/tennis/leagues-v4.webp" alt=""><h3>${html(room.teamName)} <span>vs ${html(match.opponent)}</span></h3>
    <strong>${won} <span>–</span> ${lost}</strong><p>${remaining} of ${labels.length} courts remaining</p>
    <p class="md-momentum">${remaining?live+' in play'+(clinch?' · '+clinch:''):won===labels.length?'Clean sweep':won>lost?'Victory by '+(won-lost)+(won-lost===1?' court':' courts'):'Final tally'}</p>
    <div aria-hidden="true">${lineup.courts.map((_,i)=>{const p=day!.progress.find(x=>x.court===i+1);return `<i class="${p?.won===true?'win':p?.won===false?'loss':p?.phase==='playing'?'live':''}"></i>`}).join('')}</div>
    </section><small>${budget?'Updated':'Tap Refresh · Last update'} <time>${html(new Date().toLocaleTimeString([],{hour:'numeric',minute:'2-digit'}))}</time></small>
+   ${boardOverview(day,snap,owner,labels)}
+   ${cap&&board?boardControls(board):''}
    ${cap&&day.draft?'<p>Resolve your private lineup draft before posting.</p>':''}
    ${alert?'':recovery}
    ${cap&&!remaining&&!day.draft?btn('post','Review team result',true):''}${rows.map(r=>r.markup).join('')}`)
@@ -195,6 +209,11 @@ export function mountMatchDay(host:HTMLElement,client:SupabaseClient,owner:strin
   e.preventDefault()
   if(!active()||!day||busy)return
   const form=e.target as HTMLFormElement,court=Number(form.dataset.final),input=form.querySelector('input')!
+  if(form.hasAttribute('data-board')){
+   const command=scoreEntry(form,day,labels)
+   if(command)ask(command.label,command.detail,command.change)
+   return
+  }
   const result=readTeamCourtScore(input.value)
   input.setCustomValidity(result?'':'Enter a complete score, like 6-4, 7-5.')
   input.oninput=()=>input.setCustomValidity('')
@@ -211,6 +230,20 @@ export function mountMatchDay(host:HTMLElement,client:SupabaseClient,owner:strin
   if(kind==='reload'){budget=10;void sync({kind:'read'});return}
   if(!day)return
   if(kind==='dismiss'){render();schedule();return}
+  if(kind==='jump'){
+   const row=host.querySelector<HTMLElement>('[data-line="'+court+'"]')
+   row?.focus();row?.scrollIntoView({block:'start'});return
+  }
+  if(kind==='approve'||kind==='returnScore'){
+   const report=day.board?.reports.find(r=>r.court===court)
+   if(report&&day.captain&&!report.returned)void sync({kind,court,expected:report.stamp})
+   return
+  }
+  if(kind==='ack'&&day.board?.notice){void sync({kind,court:0,expected:day.board.notice.stamp});return}
+  if(kind==='weather'||kind==='postponed'||kind==='resume'){
+   ask('Send update',disruptions[kind]+' · Notify the published lineup and request acknowledgments.',{kind:'announce',court:0,expected:day.board?.notice?.stamp??null,update:{reason:kind}})
+   return
+  }
   const label=labels[court-1],expected=day.progress.find(p=>p.court===court)?.stamp??null
   if(kind==='post'){
    const {won,lost,scores}=dayTotals(day,labels.length)

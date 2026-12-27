@@ -4,6 +4,9 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { CapacitorHttp } from '@capacitor/core'
 import { recapPreview } from './courtside-score'
 import { shareRecapText } from './recap-highlights'
+import {drawResultCard} from './captain-lineup-card-view'
+import {exportCoachFile} from './native-coach-files'
+import type {TeamRecord} from '../../lib/team-results-contract'
 import { scoreCheckStates, isScoreCheckState, type CaptainRecap } from '../../lib/captain-score-check'
 import { fixtureId } from '../../lib/team-fixtures-contract'
 import { firstPartyTeamRooms, matchesTeamReleaseScope } from './first-party-team-transport'
@@ -13,6 +16,7 @@ import websiteUi from '../generated/website-ui.json'
 
 type ScoreSource = {roomId:string;teamName:string;leagueName:string;flight:string;fixtureId:string;revision:string}
 type RecapActions = {
+  record?:TeamRecord
   verify:()=>Promise<string>
   draft?: (full:boolean)=>string
   chatName?: string
@@ -43,6 +47,9 @@ export function openCaptainShare(client: SupabaseClient, owner: string, current:
       <button type="button" data-recap="courts" aria-pressed="true">All courts</button>
      </div>`:''}
      <div class="recap-ticket" aria-live="polite">${recapPreview(content,true)}</div>
+     <details class="day-recap"><summary>Match graphic</summary><div data-recap-art></div>
+       <button type="button" class="secondary" data-recap-image disabled>Share image</button>
+     </details>
      ${actions.draft?`<button type="button" data-recap-team>Draft in ${html(actions.chatName||'team chat')}</button>`:''}`:
      `<div class="captain-preview">${message().split('\n').map(line => '<span>'+html(line)+'</span>').join('')}</div>`}
     ${plan?'<p>Choose your co-captain. This copy includes names and court assignments. Player records and private notes stay here.</p>':
@@ -88,12 +95,34 @@ export function openCaptainShare(client: SupabaseClient, owner: string, current:
   dialog.showModal()
   dialog.querySelector('h2')!.focus()
   if(kind==='result'){
+    const preview=dialog.querySelector<HTMLElement>('[data-recap-art]')!
+    const image=dialog.querySelector<HTMLButtonElement>('[data-recap-image]')!
+    let generation=0
+    function prepare(){
+      if(kind!=='result')return
+      const request=++generation
+      image.disabled=true
+      preview.textContent='Preparing graphic…'
+      void drawResultCard(content,actions.record,full,actions.corrected).then(canvas=>{
+        if(request!==generation||!active())return
+        preview.replaceChildren(canvas)
+        image.disabled=false
+        image.onclick=()=>handoff(image,async()=>{
+          if(request!==generation||!active())return
+          const blob=await new Promise<Blob|null>(resolve=>canvas.toBlob(resolve,'image/png'))
+          if(!blob)throw Error()
+          await exportCoachFile(owner,()=>active()&&request===generation,blob,'TenAceIQ-match-result.png')
+        },'Couldn’t share the graphic. Try Text or share.')
+      }).catch(()=>{if(active()&&request===generation)preview.textContent='Graphic unavailable. Use Text or share.'})
+    }
+    prepare()
     const buttons=dialog.querySelectorAll<HTMLButtonElement>('[data-recap]')
     for(const button of buttons)button.onclick=()=>{
       if(!active()||sharing||chat?.isOpen())return
       full=button.dataset.recap==='courts'
       for(const other of buttons)other.setAttribute('aria-pressed',String(button===other))
       dialog.querySelector('.recap-ticket')!.innerHTML=recapPreview(content,full)
+      prepare()
       status.textContent=''
     }
   }

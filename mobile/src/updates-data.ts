@@ -9,6 +9,7 @@ import {exhibitionHeader} from '../../lib/chat-exhibition'
 import {groupPracticeAlertsHeader} from '../../lib/group-practice-contract'
 import {seasonLineupsHeader} from '../../lib/team-season-lineups'
 import {backupAlertsHeader} from '../../lib/match-lineup-backups'
+import {boardHeader} from '../../lib/team-match-day'
 import {readPracticeReminderDestination} from '../../lib/native-practice-reminder-contract'
 import {matchReminderScope} from '../../lib/native-team-match-reminder-contract'
 import {readCourtCheckInLink,type CourtCheckInTarget} from '../../lib/native-team-court-check-in'
@@ -41,7 +42,7 @@ async function firstPartyUpdatesRequest(client:SupabaseClient,owner:string,curre
   const url=new URL('https://www.tenaceiq.com/api/mobile/first-party/updates')
   url.search=new URLSearchParams(params).toString()
   const options={url:url.href,headers:{Authorization:'Bearer '+token,'Cache-Control':'no-store',[coachActivityHeader]:coachActivityVersion,
-    [exhibitionHeader]:'1',[groupPracticeAlertsHeader]:'1',[seasonLineupsHeader]:'1',[backupAlertsHeader]:'2'},responseType:'json' as const,
+    [exhibitionHeader]:'1',[groupPracticeAlertsHeader]:'1',[seasonLineupsHeader]:'1',[backupAlertsHeader]:'2',[boardHeader]:'1'},responseType:'json' as const,
     disableRedirects:true,connectTimeout:12000,readTimeout:12000,webFetchExtra:{cache:'no-store' as const}}
   const response=ids?await CapacitorHttp.post({...options,headers:{...options.headers,'Content-Type':'application/json'},data:{ids}}):await CapacitorHttp.get(options)
   await updateOwner(client,owner,current)
@@ -147,7 +148,7 @@ export function updateAction(row:InternalNotification):UpdateAction|null{
         return target?{kind:'backup-plan',roomId:row.conversationId,scope:target.scope,revision:target.revision,stamp,label:'Review backups'}:null
       }
       const checkIn=firstPartyBuild&&!row.scheduleEventId?readCourtCheckInLink(u):null
-      if(checkIn&&checkIn.roomId===row.conversationId)return {kind:'court-check-in',...checkIn,label:checkIn.target.cover?'Review substitution':'Open court check-in'}
+      if(checkIn&&checkIn.roomId===row.conversationId)return {kind:'court-check-in',...checkIn,label:checkIn.target.live?'Open Match Day':checkIn.target.cover?'Review substitution':'Open court check-in'}
       if(firstPartyBuild&&u.pathname==='/team-room'&&!u.hash&&!row.scheduleEventId&&updateId(row.conversationId)&&
         (u.searchParams.has('shortage')||u.searchParams.has('seasonLineup'))&&[...u.searchParams].length===4){
         const params=new URLSearchParams(u.searchParams)

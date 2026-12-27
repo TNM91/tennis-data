@@ -1250,6 +1250,26 @@ window.fetch=async(input,init)=>{
     const {revision,lineupVersion,change}=action
     const f=window as unknown as {dayData:import('../../lib/team-match-day').MatchDay}
     const day=f.dayData??{captain:manualScheduleFixture.captain&&owner===navigationOwner,draft:false,progress:[],requests:[],reserves:[]}
+    const board=day.board
+    if(board){
+     const stamp=crypto.randomUUID()
+     if(change.kind==='post'){
+      const won=day.progress.filter(p=>p.won).length
+      teamResultFixture.score={revision:stamp,won,lost:change.scores.length-won,courtScores:change.scores}
+      return Response.json({...base,roomId:chatRoomId,revision,lineupVersion,posted:true})
+     }
+     if(change.kind==='report')board.reports=[{player:owner,stamp,court:change.court,score:change.score,won:change.won,returned:false}]
+     if(change.kind==='returnScore')Object.assign(board.reports[0],{returned:true,stamp})
+     if(change.kind==='approve'){
+      const r=board.reports.shift()!
+      day.progress=[...day.progress.filter(p=>p.court!==r.court),{court:r.court,phase:'finished',stamp,won:r.won,score:r.score}]
+      board.decisions.push(r.court)
+     }
+     if(change.kind==='assign')board.locations=[{court:change.court,stamp,number:change.number}]
+     if(change.kind==='games')board.games=[{court:change.court,stamp,score:change.score}]
+     if(change.kind==='announce')board.notice={...change.update,mine:false,seen:[],stamp,paused:change.update.reason==='weather'?'weather':undefined}
+     if(change.kind==='ack'&&board.notice)board.notice.mine=true
+    }
     if(change.kind==='invite')day.invitations=[{player:change.player,stamp:crypto.randomUUID(),mine:false,state:'waiting',name:'Morgan'}]
     if((change.kind==='available'||change.kind==='unavailable')&&day.invitations?.[0])day.invitations[0].state=change.kind
     if(change.kind==='stage')day.progress=[...day.progress.filter(p=>p.court!==change.court),{...change,stamp:crypto.randomUUID(),won:change.score?true:null}]
