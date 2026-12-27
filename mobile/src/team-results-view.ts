@@ -1,7 +1,7 @@
 import {Share as RecapShare} from '@capacitor/share'
 import {scorePairs,scoreText} from './team-score-sets'
 import {seasonPanel,seasonStats,weeklyRecap} from './team-season'
-import {pairPreview,performancePanel,suggestPair,unavailablePair,type PairPlan} from './season-performance'
+import {pairPreview,performancePanel,suggestPair,teamPracticeFocus,unavailablePair,type PairPlan} from './season-performance'
 import {completeSeason} from './season-history'
 import {opponentHistory} from './season-matchup'
 import {teamMatchRepliesRequest} from './team-match-replies-data'
@@ -275,7 +275,8 @@ export async function requestTeamResultResponse(client:SupabaseClient,owner:stri
 export function openTeamResults(client:SupabaseClient,owner:string,room:NativeTeamRoom,current:()=>boolean,drafts:TeamScoreDraftSession,
  onClose:(message?:string,kind?:'score-question',reply?:TeamResultQuestionReply)=>void,canDraft:()=>boolean,onScheduleNext:(previous:ReviewedNextMatch)=>void,
  openPersonal?:(seed:CalendarScorecardSeed,position:TeamResultsPosition)=>void,entry?:TeamResultsEntryPoint,canDraftQuestion?:()=>boolean,
- readQuestionReply?:(active:()=>boolean)=>Promise<TeamResultQuestionReply|undefined>,openPair?:(plan:PairPlan)=>void){
+ readQuestionReply?:(active:()=>boolean)=>Promise<TeamResultQuestionReply|undefined>,openPair?:(plan:PairPlan)=>void,
+ openPractice?:(trigger:HTMLButtonElement,focus:string)=>{isOpen:()=>boolean;back:()=>void;dispose:()=>void}|undefined){
  const dialog=document.createElement('dialog')
  dialog.className='team-invite-dialog team-next-match-dialog team-results-sheet'
  dialog.setAttribute('aria-label','Team results')
@@ -309,8 +310,13 @@ export function openTeamResults(client:SupabaseClient,owner:string,room:NativeTe
   return draft?.expected===(entry.score?.revision??null)?draft:undefined
  }
  let captainSheet:Pick<ReturnType<typeof openCaptainShare>,'close'|'dispose'>|undefined
- const dispose=()=>{if(!disposed){captainSheet?.dispose();remember();void drafts.flush();disposed=true;dialog.remove()}}
- const close=()=>{if(captainSheet){captainSheet.close();return}if(!disposed&&!busy){dispose();onClose()}}
+ let practiceSheet:ReturnType<NonNullable<typeof openPractice>>
+ const dispose=()=>{if(!disposed){practiceSheet?.dispose();captainSheet?.dispose();remember();void drafts.flush();disposed=true;dialog.remove()}}
+ const close=()=>{
+  if(practiceSheet?.isOpen()){practiceSheet.back();return}
+  if(captainSheet){captainSheet.close();return}
+  if(!disposed&&!busy){dispose();onClose()}
+ }
  const focus=(target='h2',scroll=false)=>{
   const field=dialog.querySelector<HTMLElement>(target)
   field?.focus({preventScroll:true})
@@ -858,6 +864,14 @@ export function openTeamResults(client:SupabaseClient,owner:string,room:NativeTe
    if(!breakdown||!sample.canEdit)return
    const selected=data
    const valid=()=>active()&&breakdown.isConnected&&!busy&&!!data?.canEdit&&selected===data
+   const practice=breakdown.querySelector<HTMLButtonElement>('[data-practice-plan]')
+   const plan=teamPracticeFocus(practice?.dataset.practicePlan??'')
+   if(practice&&plan&&openPractice){
+    practice.hidden=false
+    practice.onclick=()=>{
+     if(valid()&&!practiceSheet?.isOpen())practiceSheet=openPractice(practice,plan)
+    }
+   }
    const tabs=breakdown.querySelectorAll<HTMLButtonElement>('[data-performance-tab]')
    tabs.forEach(tab=>{tab.onclick=()=>{
     for(const other of tabs)other.setAttribute('aria-pressed',String(tab===other))

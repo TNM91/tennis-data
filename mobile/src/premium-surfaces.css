@@ -8410,10 +8410,23 @@ body .daily-focus .match-prep .prep-time select{padding-right:24px;background-im
 .court-recap tbody tr:last-child td[data-took=true]{color:#91d3ff}
 .last-match-brief{margin-block:10px}
 .last-match-brief span,.captain-match-read div,.season-performance .captain-match-read p{font-size:.94rem;color:#cbe2fa;line-height:1.42;margin:0}
-.captain-match-read div{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:12px}
-.captain-match-read div strong{font-size:1.22rem;color:#fff}
+.captain-match-read>div:not(.season-practice){display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:12px}
+.captain-match-read>div:not(.season-practice) strong{font-size:1.22rem;color:#fff}
 .captain-match-read p{border-top:1px solid #385578;padding-top:10px}
 .captain-match-read b{color:#c5f66a}
+.captain-match-read .season-practice {
+ display:grid;grid-template-columns:minmax(0,1fr);gap:7px;
+ border-top:1px solid #385578;padding-top:12px;color:#f4f8ff;
+}
+.captain-match-read .season-practice small{color:#93d9ff;letter-spacing:.075em;text-transform:uppercase}
+.captain-match-read .season-practice strong{font-size:1.04rem;color:#f4f8ff}
+.captain-match-read .season-practice span{font-size:.92rem;line-height:1.45;color:#cbe2fa}
+.captain-match-read .season-practice button:not([hidden]){
+ min-height:44px;width:100%;max-width:100%;padding:10px 8px;
+ white-space:normal;overflow-wrap:anywhere;margin:3px 0 0;
+}
+.captain-match-read .season-practice button[hidden]{display:none}
+.practice-create-dialog.from-team-results textarea[name=focus]{min-height:7em;field-sizing:content}
 @media(forced-colors:active){.court-recap tbody td[data-took=true]{text-decoration:underline}}
 
 .player-week .week-rating{color:var(--premium-ice);font-weight:650}

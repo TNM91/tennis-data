@@ -94,12 +94,34 @@ function teamBreakdown(stats:Season,name:PlayerLabel){
    </div>`
 }
 
+// Only these drill instructions can be copied into a team practice. Keep
+// names, private notes, pair records and recent results out of the invite.
+const practicePlans={
+ decider:{
+  title:'Match tiebreaks',minutes:15,
+  drill:'Start at 6–6. Play to 10, win by two. Switch ends and repeat.',
+ },
+ pressure:{
+  title:'30–30 pressure games',minutes:12,
+  drill:'Play four games from 30–30. Alternate servers each game. Call your serve target before each point.',
+ },
+ pairs:{
+  title:'Serve and first volley',minutes:10,
+  drill:'Call the serve target and net move. Play four points, then swap roles with your partner.',
+ },
+}
+export function teamPracticeFocus(key:string){
+ if(!Object.hasOwn(practicePlans,key))return
+ const plan=practicePlans[key as keyof typeof practicePlans]
+ return `${plan.title} · ${plan.minutes} min\n${plan.drill}`
+}
+
 // Use the latest five posted fixtures for both the pressure record and the
 // partnership suggestion. A missing scorecard never counts as a played court.
 export function captainTakeaways(stats:Season,name:PlayerLabel){
  const window=stats.rows.slice(0,5)
  const pairs=new Map<string,{ids:string[];wins:number;played:number}>()
- let won=0,deciders=0,played=0,close=0,closeWins=0
+ let won=0,deciders=0,breakers=0,played=0,close=0,closeWins=0
  for(const {score} of window)score?.courtScores?.forEach((value,i)=>{
   const court=readTeamCourtScore(value)
   if(!court||court.defaulted)return
@@ -107,6 +129,7 @@ export function captainTakeaways(stats:Season,name:PlayerLabel){
   if(!story)return
   played++
   if(story.sets.length===3){deciders++;if(court.won)won++}
+  if(story.sets[2]?.breaker)breakers++
   if(story.tight){close++;if(court.won)closeWins++}
   const ids=[...new Set((score.courtPlayers?.[i]??[]).flatMap(p=>p.id?[p.id]:[]))].sort()
   if(ids.length!==2)return
@@ -119,14 +142,19 @@ export function captainTakeaways(stats:Season,name:PlayerLabel){
  const pair=[...pairs.values()].filter(p=>p.wins>=2&&p.wins*2>p.played)
   .sort((a,b)=>b.wins-a.wins||a.played-b.played)[0]
  if(!played||(!close&&!deciders&&!pair))return ''
- const cue=deciders>=2&&won*2<deciders?'Start the next practice with a match tiebreak.':
-  close>=2&&closeWins*2<close?'Start each practice game at 30–30.':''
+ const key=deciders>=2&&won*2<deciders?'decider':
+  close>=2&&closeWins*2<close?'pressure':pair?'pairs':undefined
+ const plan=key&&practicePlans[key]
  return `<section class="captain-match-read" aria-label="Match patterns">
   <small>Last ${window.length===1?'match':window.length+' matches'} · ${played} ${played===1?'court':'courts'} played</small>
-  ${deciders?`<div><strong>${won}–${deciders-won}</strong> In deciders</div>`:''}
-  ${close?`<div><strong>${closeWins}–${close-closeWins}</strong> With a 7–5 set or tiebreak</div>`:''}
-  ${cue?`<p>${cue}</p>`:''}
+  ${deciders?`<div><strong>${won}–${deciders-won}</strong> in ${deciders===breakers?'match tiebreaks':'deciders'}</div>`:''}
+  ${close>breakers?`<div><strong>${closeWins}–${close-closeWins}</strong> with a 7–5 set or tiebreak</div>`:''}
   ${pair?`<p><b>Pair again</b> · ${pair.ids.map(id=>name(id)).join(' &amp; ')} · ${pair.wins}–${pair.played-pair.wins}</p>`:''}
+  ${plan?`<div class="season-practice" role="group" aria-label="Suggested practice">
+   <small>Practice · ${plan.minutes} min</small><strong>${plan.title}</strong>
+   <span>${plan.drill}</span>
+   <button type="button" class="secondary" hidden data-practice-plan="${key}" aria-haspopup="dialog">Plan this practice</button>
+  </div>`:''}
  </section>`
 }
 

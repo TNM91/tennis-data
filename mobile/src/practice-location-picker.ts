@@ -10,7 +10,7 @@ export function practiceLocationPickerHtml(location:string,owner?:string){
   <label>Club<select data-practice-club aria-label="Club"><option value="">Other location</option>${hittingClubOptions(readSavedCourts(owner),choice?.club.id||'')}</select></label>
   <label data-practice-court-label ${choice?'':'hidden'}>Court (optional)<input data-practice-court maxlength="${practiceCourtLabelLimit}" value="${html(choice?.label||'')}" placeholder="Court 3"></label>
   <p data-practice-club-address class="rating-context" ${choice?'':'hidden'}>${html(choice?.club.destination||'')}${choice?.club.accessNote?' · '+html(choice.club.accessNote):''}</p>
-  <label data-practice-manual-location ${choice?'hidden':''}>Location<input name="facility" maxlength="300" value="${html(location)}" placeholder="Club, school or court address"></label>
+  <label data-practice-manual-location ${choice?'hidden':''}>Location<input name="facility" maxlength="300" value="${html(location)}" placeholder="Venue or address"></label>
  </div>`
 }
 

@@ -1,6 +1,6 @@
 import {expect,it} from 'vitest'
 import {courtStory,courtRecapHtml,runThrough} from '../../mobile/src/court-recap'
-import {captainTakeaways} from '../../mobile/src/season-performance'
+import {captainTakeaways,teamPracticeFocus} from '../../mobile/src/season-performance'
 import {seasonStats} from '../../mobile/src/team-season'
 import type {TeamResults} from '../team-results-contract'
 import type {ReviewCard} from '../../mobile/src/tiq-match-review'
@@ -34,5 +34,24 @@ it('compares only played courts and needs a winning sample before suggesting a p
  expect(read(6)).toContain('Last 5 matches · 10 courts played')
  expect(read(6)).toContain('Pair again')
  expect(read(6)).toContain('0–5')
- expect(read(6)).toContain('Start the next practice')
+ expect(read(6)).toContain('Match tiebreaks')
+ expect(read(1)).not.toContain('data-practice-plan')
+ expect(read(6)).toContain('data-practice-plan="decider"')
+})
+
+it('offers a drill for repeated pressure losses or a winning partnership without copying player records',()=>{
+ const plan=(score:string)=>{
+  const entries=[1,2].map(i=>({match:{date:'2026-12-0'+i,time:'09:00'},score:{
+   courtScores:[score],courtPlayers:[[{name:'Sam',id:'sam'},{name:'Casey',id:'casey'}]]}}))
+  return captainTakeaways(seasonStats({entries} as unknown as TeamResults),id=>id)
+ }
+ expect(plan('5-7 4-6')).toContain('data-practice-plan="pressure"')
+ expect(plan('6-2 6-3')).toContain('data-practice-plan="pairs"')
+ expect(plan('4-6 6-4 6-10')).not.toContain('with a 7–5')
+ expect(plan('W-DEFAULT')).toBe('')
+ for(const key of ['pairs','pressure','decider']){
+  expect(teamPracticeFocus(key)).toMatch(/min\n/)
+  expect(teamPracticeFocus(key)).not.toMatch(/sam|casey|0–2|2–0/i)
+ }
+ expect(teamPracticeFocus('constructor')).toBeUndefined()
 })

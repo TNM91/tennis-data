@@ -265,7 +265,7 @@ export function showTeamRoom(app:HTMLElement,client:SupabaseClient,userId:string
  const openReplies=(messageId:string)=>{if(!valid()||!snapshot?.room?.canManage||snapshot.room.chatRoom||draft.pending||draft.sending||busy||photoChoosing||matchActions.pending||matchActions.sending||availabilityView?.isOpen())return;closeMessageMenus();gifs.clear();previews.clear();const epoch=reactionEpoch,scope={...currentScope()},current=()=>valid()&&epoch===reactionEpoch&&tab==='Conversation'&&document.visibilityState==='visible';availabilityView=openAvailabilityReplies(client,userId,scope,messageId,current,()=>{if(!current())return;availabilityView=null;const focus=()=>{const card=Array.from(app.querySelectorAll<HTMLElement>('[data-match-card-id]')).find(el=>el.dataset.matchCardId===messageId);card?.querySelector<HTMLElement>('[data-chat-match-replies]')?.focus({preventScroll:true})};if(needsLiveRefresh){needsLiveRefresh=false;void refreshLive().then(()=>{if(current())focus()})}else{previews.attach(app.querySelector<HTMLElement>('.team-conversation'));focus()}})}
  const openPoll=(id='')=>{if(!valid()||!snapshot?.room||draft.pending||draft.sending||busy||photoChoosing)return;closeMessageMenus();gifs.clear();previews.clear();pollView?.dispose();const epoch=reactionEpoch,scope={...currentScope()},roomId=snapshot.room.id;pollView=openTeamPoll(client,userId,scope,roomId,()=>valid()&&epoch===reactionEpoch&&document.visibilityState==='visible',changed=>{if(valid()&&epoch===reactionEpoch){if(changed||needsLiveRefresh){needsLiveRefresh=false;void refreshLive().catch(()=>{})}else previews.attach(app.querySelector<HTMLElement>('.team-conversation'))}},id,snapshot.room.chatRoom?.name||'General')}
  const openChatMatch=()=>{if(!valid()||snapshot?.room?.chatRoom||draft.pending||draft.sending||busy||photoChoosing)return;closeMessageMenus();tab='Match day';render();if(matchDetailsDirty)void load(true);app.querySelector<HTMLElement>('#team-panel h2')?.focus({preventScroll:true})}
- const openPracticePlanner=(trigger?:HTMLButtonElement)=>{
+ const openPracticePlanner=(trigger?:HTMLButtonElement,resultFocus?:string)=>{
   const room=snapshot?.room
   if(!valid()||!room||draft.sending||draft.pending||busy||photoChoosing||
    !(firstPartyBuild?room.canPlanPractice:room.canManage&&!room.chatRoom))return
@@ -281,8 +281,11 @@ export function showTeamRoom(app:HTMLElement,client:SupabaseClient,userId:string
   const epoch=reactionEpoch,{teamName,leagueName,leagueLabel,flight}=room
   const current=()=>valid()&&epoch===reactionEpoch&&document.visibilityState==='visible'
   const scope={teamName,leagueName,leagueLabel,flight,...(room.chatRoom?{chatRoomId:room.chatRoom.id}:{})}
-  practicesView=openCaptainPractices(client,userId,scope,current,'Back to chat',room.teamPractices?id=>{
+  const parent=resultFocus?teamDialog:null
+  if(parent)trigger?.focus({preventScroll:true})
+  practicesView=openCaptainPractices(client,userId,scope,current,parent?'Back to team results':'Back to chat',room.teamPractices?id=>{
    if(!current())return
+   if(parent&&teamDialog===parent)parent.close()
    app.querySelector<HTMLDetailsElement>('.chat-room-options')?.removeAttribute('open')
    void load(true,true).then(()=>{
     if(!current())return
@@ -291,7 +294,8 @@ export function showTeamRoom(app:HTMLElement,client:SupabaseClient,userId:string
     card?.scrollIntoView({block:'nearest'})
     card?.focus({preventScroll:true})
    })
-  }:undefined)
+  }:undefined,'',undefined,resultFocus)
+  return practicesView
  }
  const openSchedule=()=>{if(!valid()||!snapshot?.room)return;closeMessageMenus();gifs.clear();previews.clear();fixturesView?.dispose();const epoch=reactionEpoch,scope={...currentScope()};fixturesView=openTeamFixtures(client,userId,scope,()=>valid()&&epoch===reactionEpoch&&document.visibilityState==='visible',restore=>{if(restore&&valid()&&epoch===reactionEpoch&&document.visibilityState==='visible'&&tab==='Conversation'){if(needsLiveRefresh){needsLiveRefresh=false;void refreshLive().catch(()=>{})}else previews.attach(app.querySelector<HTMLElement>('.team-conversation'))}})}
  const updateChatMatchControls=()=>{const locked=Boolean(matchActions.pending||matchActions.sending);app.querySelectorAll<HTMLButtonElement>('[data-chat-match-action],[data-chat-match-replies]').forEach(b=>{b.disabled=locked});app.querySelectorAll<HTMLElement>('[data-chat-match-status]').forEach(p=>{p.textContent=p.closest<HTMLElement>('[data-match-card-id]')?.dataset.matchCardId===chatMatchNoticeId?matchActions.notice:''});app.querySelectorAll<HTMLButtonElement>('[data-chat-match-retry]').forEach(b=>{b.hidden=!matchActions.pending||matchActions.sending||b.closest<HTMLElement>('[data-match-card-id]')?.dataset.matchCardId!==chatMatchNoticeId;b.disabled=matchActions.sending})}
@@ -388,7 +392,11 @@ export function showTeamRoom(app:HTMLElement,client:SupabaseClient,userId:string
      {...currentScope()},room.id,source.id,'message')
     if(fresh.truncated||fresh.body!==source.body)return
     return {id:fresh.id,name:fresh.senderName,body:fresh.body,senderUserId:source.senderUserId}
-   }:undefined,plan=>{if(current())openNextMatch(room,trigger,undefined,undefined,undefined,plan)})
+   }:undefined,plan=>{if(current())openNextMatch(room,trigger,undefined,undefined,undefined,plan)},
+   firstPartyBuild&&room.canPlanPractice&&!room.chatRoom?(button,focus)=>{
+    if(!current()||!snapshot?.room?.canPlanPractice||snapshot.room.chatRoom)return
+    return openPracticePlanner(button,focus)
+   }:undefined)
  }
  const bindMessageActions=(room:NativeTeamRoom)=>{
   pressActions?.dispose();pressActions=null

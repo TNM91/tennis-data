@@ -102,7 +102,7 @@ export type ReviewSchedule=(panel:HTMLElement,skill:Skill)=>void
 const shortDate=(date:string)=>new Date(date+'T12:00:00').toLocaleDateString('en-US',{month:'short',day:'numeric'})
 
 export function bindReview(host:HTMLElement,owner:string,match:ReviewCard,active:()=>boolean,
- options:{practice?:(id:string)=>void;schedule?:ReviewSchedule;history:()=>ReviewCard[];changed:()=>void;changedScore?:boolean
+ options:{practice?:(id:string)=>void;schedule?:ReviewSchedule;history:()=>ReviewCard[];changed:()=>void
   followUp:()=>PracticeFollowUp;review:(card:ReviewCard,trigger:HTMLButtonElement)=>boolean}){
  const saved=readReview(owner,match)
  const gameFocus=()=>readMatchFocus(owner,match.match_date,match.format)
@@ -166,7 +166,7 @@ export function bindReview(host:HTMLElement,owner:string,match:ReviewCard,active
   for(const b of choices)b.setAttribute('aria-pressed',String(b.dataset.feeling===mood))
   status.textContent=best.value||work.value||mood?'Saved on this device · Private':'Private on this device · Optional'
   const strength=skill(best.value),focus=skill(work.value)
-  const story=options.changedScore?undefined:courtStory(match.score,match.outcome)
+  const story=courtStory(match.score,match.outcome)
   const previous=options.history().filter(c=>c.match_date<=match.match_date)
   const sample=reviewWindow([match,...previous],match.format)
   const others=reviewsOf(owner,sample.slice(1))

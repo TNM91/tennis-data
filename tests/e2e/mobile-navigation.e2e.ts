@@ -11024,12 +11024,13 @@ test('captain score dashboard retries independently and prevents editing a repla
  expect(await page.evaluate(()=>Reflect.get(window,'teamResultFixture').writes)).toEqual([])
 })
 
-async function openPlayerCourtSummary(page:Page,width=390,secureDrafts=false,withChat=false,asCaptain=false){
+async function openPlayerCourtSummary(page:Page,width=390,secureDrafts=false,withChat=false,asCaptain=false,practiceAccess=false){
  // eslint-disable-next-line react-hooks/rules-of-hooks -- This helper bundles a browser fixture; it does not call React hooks.
  await useFirstPartyNavigation(page)
  await page.setViewportSize({width,height:width===390?568:720})
  await page.clock.setFixedTime(new Date('2026-11-12T18:00:00Z'))
- await page.goto(origin+'/?manual-team-schedule=1'+(width===320?'&large=1':'')+(secureDrafts?'&secure-score-drafts=1':'')+(withChat?'&player-chat=1':''))
+ await page.goto(origin+'/?manual-team-schedule=1'+(width===320?'&large=1':'')+(secureDrafts?'&secure-score-drafts=1':'')+(withChat?'&player-chat=1':'')+
+  (practiceAccess?'&private-team-tools=captain':''))
  await page.evaluate(captain=>{
   const state=window as unknown as {manualScheduleFixture:{captain:boolean};teamResultFixture:TeamResultEntry}
   state.manualScheduleFixture.captain=captain
@@ -11046,8 +11047,8 @@ async function openPlayerCourtSummary(page:Page,width=390,secureDrafts=false,wit
  return {open,results,composer:page.getByRole('textbox',{name:'Message your team',exact:true})}
 }
 
-async function openSeasonPerformance(page:Page,width:number,longSeason=false){
- const {open,results,composer}=await openPlayerCourtSummary(page,width,false,true,true)
+async function openSeasonPerformance(page:Page,width:number,longSeason=false,practiceAccess=false){
+ const {open,results,composer}=await openPlayerCourtSummary(page,width,false,true,true,practiceAccess)
  await page.setViewportSize({width,height:844})
  await page.evaluate(longSeason=>{
   const f=Reflect.get(window,'teamResultFixture'),m=Reflect.get(window,'manualScheduleFixture')
@@ -11057,6 +11058,9 @@ async function openSeasonPerformance(page:Page,width:number,longSeason=false){
   m.reply={id:crypto.randomUUID(),choice:'in'}
   m.caseyChoice='in'
   f.score={revision:crypto.randomUUID(),won:1,lost:1,courtScores:['6-4 6-2','4-6 2-6'],courtPlayers:[[alex,casey],[]]}
+  if(new URL(location.href).searchParams.has('private-team-tools')){
+   f.score={...f.score,won:0,lost:2,courtScores:['4-6 6-3 7-10','6-3 4-6 6-10']}
+  }
   f.earlier=Array.from({length:5},(_,i)=>({
    fixtureId:crypto.randomUUID(),match:{...f.match,date:'2026-10-'+(30-i),opponent:'Team '+i},
    score:{revision:crypto.randomUUID(),won:1,lost:1,courtScores:i<3?['6-2 6-1','1-6 2-6']:['4-6 3-6',i===4?'W-DEFAULT':'6-2 6-1'],
@@ -11142,8 +11146,54 @@ test('captain player focus never substitutes an unrelated pair after a withdrawa
  await expect(page.locator('[data-match-lineup-player]')).toHaveCount(0)
 })
 
+for(const width of [320,390])test('captain plans a practice from match patterns at '+width,async({page},info)=>{
+ await page.addInitScript({path:'node_modules/axe-core/axe.min.js'})
+ const {perf,results}=await openSeasonPerformance(page,width,false,true)
+ const launch=perf.getByRole('button',{name:'Plan this practice'})
+ await expect(perf.getByRole('region',{name:'Match patterns'})).toContainText('0–2')
+ await launch.scrollIntoViewIfNeeded()
+ await perf.locator('.captain-match-read').screenshot({path:info.outputPath('plan-'+width+'.png'),scale:'css'})
+ await launch.click()
+ const form=page.getByRole('dialog',{name:'Create practice',exact:true})
+ const focus=form.getByLabel('Practice focus')
+ await expect(focus).toHaveValue(/^Match tiebreaks · 15 min\nStart at 6–6/)
+ await expect(focus).not.toHaveValue(/Alex|Casey|0–2|loss/i)
+ await focus.evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}))
+ await page.screenshot({path:info.outputPath('draft-'+width+'.png'),scale:'css'})
+ await checkNativePanel(page,info,'from-results-'+width)
+ if(width===320){
+  await form.getByRole('button',{name:'Back to practices'}).click()
+  await page.getByRole('button',{name:'Back to team results'}).click()
+  await expect(launch).toBeFocused()
+  await expect(results.locator('.season-performance')).toHaveAttribute('open','')
+  await launch.click()
+ }
+ await focus.fill('Tiebreaks in pairs. Switch ends after six points.')
+ await form.getByLabel('Date').fill('2030-06-09')
+ await form.getByLabel('Start time').fill('18:00')
+ await form.getByLabel('Location').fill('Court 3')
+ await form.getByRole('button',{name:'Review practice'}).click()
+ await expect(form).toContainText('Tiebreaks in pairs.')
+ await expect(form).not.toContainText('Start at 6–6')
+ await form.getByRole('button',{name:'Create practice',exact:true}).click()
+ await expect(form.getByRole('heading',{name:'Practice created'})).toBeVisible()
+ await expect(form).toContainText('No push or email notification was sent.')
+ expect(await page.evaluate(()=>Reflect.get(window,'practiceCopyFixture').announcements)).toBe(0)
+ if(width===390){
+  await form.getByRole('button',{name:'Share in team chat',exact:true}).click()
+  const share=page.getByRole('dialog',{name:'Share practice',exact:true})
+  await expect(share.getByRole('heading',{name:'Review practice announcement'})).toBeVisible()
+  await expect(share).not.toContainText(/Pair again|0–2|match patterns/i)
+  await share.getByRole('button',{name:'Post to team chat',exact:true}).click()
+  await share.getByRole('button',{name:'Open team chat',exact:true}).click()
+  await expect(results).toHaveCount(0)
+  await expect(page.getByRole('button',{name:/Team practice invitation.*Court 3/})).toBeFocused()
+ }
+})
+
 for(const width of [320,390])test('captain season performance builds a private draft from confirmed partners at '+width+'px',async({page},info)=>{
  const {perf,results,composer}=await openSeasonPerformance(page,width)
+ await expect(perf.getByRole('button',{name:'Plan this practice'})).toHaveCount(0)
  const fits=async()=>expect(await results.evaluate(el=>[el,...el.querySelectorAll<HTMLElement>('.sp-body,.sp-pick,.sp-toggle,[data-performance-panel]:not([hidden])')]
   .every(node=>node.scrollWidth<=node.clientWidth+1))).toBe(true)
  const pair=perf.locator('[data-performance-panel=Pairs]')
@@ -12388,6 +12438,9 @@ test('first-party teammate reviews a corrected team score before updating a priv
  await open('View saved scorecard in My Lab')
  await expect(saved).toContainText('6–3 6–4')
  await expect(review).toHaveCount(0)
+ await saved.getByText('Quick match review',{exact:true}).click()
+ await saved.locator('[data-work]').selectOption('net')
+ await expect(saved.locator('[data-tip]')).toContainText('Volley Ready Split')
  const [original]=await rows()
  await page.evaluate(()=>{
   const state=window as unknown as {teamResultFixture:{score:{revision:string;won:number;lost:number;courtScores:string[]}}}
@@ -12397,7 +12450,7 @@ test('first-party teammate reviews a corrected team score before updating a priv
  const comparison=saved.getByRole('region',{name:'Team score',exact:true})
  await expect(saved).toContainText('6–3 6–4')
  await expect(comparison).toContainText('3-6, 4-6 · Lost')
- await expect(saved.locator('.court-recap,[data-win],[data-tip] [data-open-drill]')).toHaveCount(0)
+ await expect(saved.locator('.court-recap,[data-win],[data-tip],[data-match-practice]')).toHaveCount(0)
  await expect(saved.locator('.match-takeaway')).not.toContainText('You won both sets')
  expect(await comparison.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true)
  await review.click()
@@ -12415,6 +12468,8 @@ test('first-party teammate reviews a corrected team score before updating a priv
  await expect(review).toHaveCount(0)
  await expect(saved).toContainText('3-6, 4-6')
  await expect(saved.getByRole('table',{name:'Your match by set'}).locator('tbody tr').first().locator('td')).toHaveText(['3','4'])
+ await expect(saved.locator('[data-match-practice]')).toBeVisible()
+ await expect(saved.locator('[data-tip]')).not.toContainText('Volley Ready Split')
  const updated=await rows()
  expect(updated).toHaveLength(1)
  expect(updated[0]).toEqual({...original,revision:updated[0].revision,score:'3-6, 4-6',outcome:'Lost'})

@@ -433,9 +433,13 @@ export function mountPersonalMatchLog(host: HTMLElement, client: SupabaseClient,
     const observation=changedScore?'Review the updated team score to refresh your recap.':resultInsight(match)
     const run=runThrough(match,loadedScorecards())
     box.innerHTML=`<b>Match insights</b>${changedScore?'':courtRecapHtml(match.score,match.outcome,match.format,run)}${observation?'<p>'+html(observation)+'</p>':''}`
+    if(changedScore){
+      refreshPractice=undefined
+      return
+    }
     const changed=()=>{const cards=loadedScorecards();onFocusScores?.(cards);onRecentScorecards?.(cards)}
     refreshPractice=bindReview(box,owner,match,active,{
-      practice:openReviewDrill,schedule:scheduleReviewDrill,history:loadedScorecards,changed,review,changedScore,
+      practice:openReviewDrill,schedule:scheduleReviewDrill,history:loadedScorecards,changed,review,
       followUp:()=>practiceFollowUp(owner,loadedScorecards(),practices?.()??[],match,localCalendarDate())
     })
     if(!('scoreOrder' in match))bindTakeaway(box,owner,match,active,changed)
@@ -486,7 +490,7 @@ export function mountPersonalMatchLog(host: HTMLElement, client: SupabaseClient,
         Review next team score <span aria-hidden="true">›</span>
       </button>` : ''}
       <div class="match-takeaway"></div>
-      ${matchPracticeButtonHtml}
+      ${postedScore?'':matchPracticeButtonHtml}
       ${venue ? `<section class="lab-court-feedback" aria-labelledby="lab-court-feedback-title">
         <h4 id="lab-court-feedback-title">Court ratings</h4>
         ${match.court_feedback ? courtFeedbackList(match.court_feedback) : ''}
@@ -545,8 +549,8 @@ export function mountPersonalMatchLog(host: HTMLElement, client: SupabaseClient,
         finally{pending=false}
       }
     }
-    const practice = editor.querySelector<HTMLButtonElement>('[data-match-practice]')!
-    practice.onclick = () => {
+    const practice = editor.querySelector<HTMLButtonElement>('[data-match-practice]')
+    if(practice)practice.onclick = () => {
       const currentScorecard = () => active() && practice.isConnected
       if (!currentScorecard() || writing) return
       practice.focus({preventScroll:true})
