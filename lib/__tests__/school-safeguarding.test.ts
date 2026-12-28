@@ -3,6 +3,9 @@ import type {SupabaseClient} from '@supabase/supabase-js'
 import {readFile} from 'node:fs/promises'
 import {afterEach,expect,it,vi} from 'vitest'
 import * as family from '../../app/api/mobile/family/route'
+import * as deviceAlerts from '../../app/api/mobile/family/alerts/route'
+import {createHash} from 'node:crypto'
+import {after} from 'next/server'
 import * as setup from '../../app/api/admin/schools/route'
 import * as safety from '../../app/api/admin/team-chat/schools/route'
 import {runSchoolAlerts} from '../school-safety-alerts'
@@ -11,6 +14,7 @@ import {schoolMigrations as migrations} from './fixtures/school-migrations'
 // Only the sign-in boundary, Supabase transport and email provider are simulated.
 // Each request runs the real route, response projection and SQL as service_role.
 const auth=vi.hoisted(()=>({account:vi.fn(),admin:vi.fn(),rpc:vi.fn()}))
+vi.mock('next/server',async actual=>({...await actual<object>(),after:vi.fn()}))
 vi.mock('../mobile-account-auth',async actual=>({...await actual<object>(),
  verifiedAccount:auth.account,accountClient:()=>({rpc:auth.rpc})}))
 vi.mock('../admin-api-auth',()=>({getAdminApiAuth:auth.admin}))
@@ -57,6 +61,7 @@ async function prepare(db:PGlite){
   native_guardian_activity:'p_owner,p_input',native_school_drills:'p_owner,p_input',
   native_lesson_setup:'p_operator,p_input',native_family_center:'p_owner,p_input',
   native_guardian_cancellation:'p_owner,p_input',
+  native_guardian_device:'p_owner,p_installation,p_secret_hash,p_action,p_target',
  }
  auth.rpc.mockImplementation((name:string,params:Record<string,unknown>)=>{
   if(!Object.hasOwn(queries,name))throw Error('Unexpected RPC')
@@ -113,6 +118,94 @@ async function advance(db:PGlite,clock:'practice'|'report'){
 const lesson=()=>({action:'lesson',school:'IC-TOPSPIN',label:'Topspin Tennis',email:email(coach),guardian:email(guardian),
  athlete:email(athlete),method:'verifiedRecords',ages:true,relationship:true,confirmed:true,until})
 const center={intent:'center'}
+
+it('limits phone alerts to current guardian devices, deduplicates changes and revokes old routes',async()=>{
+ const db=new PGlite()
+ try{
+  await prepare(db)
+  const secret='a'.repeat(64),installationId=id(201)
+  await db.exec(`reset role;create table private.native_hit_push_devices(
+    installation_id uuid primary key,secret_hash text,profile_id uuid,device_token text,
+    enabled boolean default true,updated_at timestamptz default now(),expires_at timestamptz default now()+interval '1 day');`)
+  await db.exec(await readFile('supabase/migrations/20261228000100_guardian_device_alerts.sql','utf8'))
+  await db.query('insert into private.native_hit_push_devices(installation_id,secret_hash,profile_id,device_token) values($1,$2,$3,$4)',
+   [installationId,createHash('sha256').update(secret).digest('hex'),guardian,'b'.repeat(64)])
+  expect((await db.query(`select has_function_privilege('authenticated','public.claim_guardian_alert(uuid,jsonb)','execute') allowed`)).rows).toEqual([{allowed:false}])
+  await db.exec('set role service_role')
+  await admin(lesson())
+  const link=(await account(athlete)).links.find((l:{lesson:boolean})=>l.lesson).id
+  const prefs=(action:string,target=link,status=200,who=guardian,extra={})=>call(deviceAlerts.POST,'mobile/family/alerts',who,
+   {action,target,installationId,secret,...extra},status)
+  await prefs('enable',link,403)
+  await account(athlete,{action:'approve',id:link})
+  await account(guardian,{action:'approve',id:link})
+  const office=(await account(coach)).offices.find((o:{lesson:boolean})=>o.lesson).id
+  await prefs('enable',link,403,athlete)
+  await prefs('enable',link,403,guardian,{secret:'d'.repeat(64)})
+  await prefs('enable',link,400,guardian,{recipient:guardian})
+  expect((await prefs('read')).enabled).toBe(false)
+  const claim=async(event:object,actor=coach)=>(await db.query<{routing:string;profile_id:string}>(
+   'select * from public.claim_guardian_alert($1,$2)',[actor,JSON.stringify({scope:office,...event})])).rows
+  const publish=(n:number)=>({intent:'publish',topic:'practice',request:id(n),starts:new Date(Date.now()+n*3600000).toISOString()})
+  const first=publish(41)
+  expect(after).not.toHaveBeenCalled()
+  await board(guardian,link,first,403)
+  expect(after).not.toHaveBeenCalled()
+  await board(coach,office,first)
+  expect(after).toHaveBeenCalledTimes(1)
+  expect(await claim(first)).toEqual([])
+  expect((await prefs('enable')).enabled).toBe(true)
+  const event=publish(42)
+  const post=(await board(coach,office,event)).posts.find((p:{starts:string})=>Date.parse(p.starts)===Date.parse(event.starts)).id
+  expect(await claim(event,other)).toEqual([])
+  const rows=await claim(event)
+  expect(rows).toMatchObject([{profile_id:guardian}])
+  const key=rows[0].routing
+  expect(key).not.toBe(link)
+  expect(await claim(event)).toEqual([])
+  expect(await prefs('open',key)).toEqual({ok:true,enabled:true,scope:link,owner:guardian})
+  await prefs('open',key,403,second)
+  await prefs('open',link,403)
+  const cancel={intent:'withdraw',post}
+  await board(coach,office,cancel)
+  expect(await claim(cancel)).toMatchObject([{routing:key}])
+  expect(await claim(cancel)).toEqual([])
+  await prefs('disable')
+  await prefs('open',key,403)
+  await prefs('enable')
+  await prefs('open',key,403)
+  const practice=(await board(coach,office,publish(43))).posts.find((p:{id:string})=>p.id!==post).id
+  await board(guardian,link,{intent:'sharing',enabled:true})
+  await advance(db,'practice')
+  const handle=(await board(coach,office,{intent:'practice',post:practice})).coaching.detail.members[0].handle
+  const record={intent:'record',post:practice,handle,revision:0,attendance:'present',medal:'effort',cue:'recover',drill:'wall-rally-rhythm'}
+  await board(coach,office,record)
+  expect(await claim({...record,handle:other})).toEqual([])
+  expect(await claim({...record,revision:1})).toEqual([])
+  const feedback=await claim(record)
+  expect(feedback).toMatchObject([{profile_id:guardian}])
+  const count=vi.mocked(after).mock.calls.length
+  await board(guardian,link,{intent:'guardianDecision',enabled:true,post:practice,revision:1})
+  await board(athlete,link,{intent:'drillReport',report:'help',post:practice,revision:2})
+  expect(after).toHaveBeenCalledTimes(count)
+  const reply={intent:'drillReply',response:'demo',post:practice,handle,revision:3}
+  await board(coach,office,reply)
+  expect(await claim(reply)).toMatchObject([{profile_id:guardian}])
+  await db.exec('reset role;update private.native_hit_push_devices set enabled=false;update private.native_hit_push_devices set enabled=true;set role service_role')
+  expect((await prefs('read')).enabled).toBe(false)
+  await prefs('open',feedback[0].routing,403)
+  await prefs('enable')
+  await db.exec(`reset role;update private.native_hit_push_devices set profile_id='${other}';
+    update private.native_hit_push_devices set profile_id='${guardian}';set role service_role`)
+  expect((await prefs('read')).enabled).toBe(false)
+  await prefs('enable')
+  const last=publish(45)
+  await board(coach,office,last)
+  await account(guardian,{action:'end',id:link})
+  expect(await claim(last)).toEqual([])
+  await prefs('enable',link,403)
+ }finally{await db.close()}
+},60000)
 
 it('requires separate age and family checks and limits independent practice to one family',async()=>{
  const db=new PGlite()

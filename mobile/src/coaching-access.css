@@ -48,9 +48,6 @@ dialog .coaching-access [data-age-access] {color:#041831;background:linear-gradi
 .family-home .family-brief .brief-link:last-child {padding-bottom:4px}
 .family-home .family-brief .brief-link small {display:block; font-size:.86rem; color:#bed3ee; font-weight:500; letter-spacing:0; text-transform:none; margin-top:4px; line-height:1.4}
 .family-home .family-brief .brief-link span:last-child {color:#9ed9ff;font-size:1.6rem}
-.family-home .brief-stats {display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); font-size:.88rem; font-weight:620;color:#c2daf3}
-.family-home .brief-stats div+div {border-left:1px solid var(--lane-line);padding-left:18px}
-.family-home .brief-stats b {display:block; font-size:1.65rem;color:white;font-variant-numeric:tabular-nums}
 .family-home .family-directory {display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
 .family-home .family-link[hidden]{display:none}
 .family-home .dir-options { display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px }

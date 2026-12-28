@@ -521,6 +521,11 @@ window.fetch=async(input,init)=>{
   if(schoolOffice&&new URL(location.href).searchParams.has('two-offices')){
    offices.push({id:'ec99138c-f339-49b9-a129-991da1fc55ba',school:'West Valley Academy of Arts & Sciences · Girls’ Junior Varsity Tennis'})
   }
+  if(new URL(location.href).searchParams.has('older-lesson')&&links.length){
+   const older={...links[0],id:'b695be93-cf84-40f8-b81c-36fe59f69fc4',athlete:'Jo•••@example.test',
+    school:'Oak Park Tennis',status:'linked',lesson:true,feedback:1}
+   links.unshift(older)
+  }
   return Response.json({ok:true,owner,band:familyFixture.band,offices,links})
  }
  if(tiqUrl.pathname==='/api/mobile/email'&&new URL(location.href).searchParams.has('launch-audit'))return Response.json({ok:true},{status:202})

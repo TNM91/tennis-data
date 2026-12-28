@@ -1,0 +1,59 @@
+.family-sheet .family-home.family-review-list {gap:14px;grid-template-columns:minmax(0,1fr)}
+.family-home.family-review-list header.family-title {
+ padding:4px 3px 2px;gap:8px 12px;border:0;background:none;box-shadow:none;border-radius:0
+}
+.family-review-list header.family-title h1 {margin-top:4px;letter-spacing:-.035em}
+.family-review-list header.family-title small {font-size:.7rem;letter-spacing:.1em}
+.family-review-list header.family-title p {font-size:.89rem;line-height:1.4}
+.family-review-list article.family-review {
+ background:radial-gradient(ellipse at 105% -15%,#225fc488,transparent 55%),linear-gradient(145deg,#112e54,#091a32 88%);
+ border:1px solid #456997;box-shadow:inset 0 1px #aad7ff1a,0 8px 18px #02091133;
+ padding:clamp(14px,4.25vw,20px);gap:11px;grid-template-columns:minmax(0,1fr)
+}
+.family-review-list .family-phase {display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 12px;justify-content:space-between}
+.family-review-list .family-phase small {color:#c2f56c;letter-spacing:.09em;font-size:.73rem}
+.family-review-list .family-phase>span,.family-review-list p.family-until {color:#b4d1ef;font-size:.84rem;line-height:1.4}
+.family-review-list .family-review h2 {font-size:clamp(1.2rem,5.4vw,1.48rem);letter-spacing:-.03em;line-height:1.17}
+.family-review .family-steps {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));list-style:none;padding:2px 0 0}
+.family-review .family-steps li {
+ position:relative;grid-column:auto;display:flex;flex-direction:column;align-items:center;gap:5px;
+ text-align:center;color:#b1cae7;font-weight:600;font-size:.79rem;line-height:1.35
+}
+.family-review .family-steps li:not(:last-child)::after {
+ content:"";position:absolute;top:.84rem;left:calc(50% + 1.12rem);width:calc(100% - 2.24rem);height:2px;background:#59789d
+}
+.family-review .family-steps li.complete::after {background:#aadf55}
+.family-review .family-steps li>span[aria-hidden] {
+ display:grid;place-items:center;min-width:1.75rem;min-height:1.75rem;box-sizing:border-box;
+ border:1px solid #5479a2;border-radius:50%;background:#0a2140;font-size:.85rem;font-weight:750
+}
+.family-review .family-steps [aria-current] {color:white}
+.family-review .family-steps [aria-current] span[aria-hidden] {border-color:#bef359;color:#cbfb71;box-shadow:0 0 0 3px #c4ec451c}
+.family-review .family-steps li.complete span[aria-hidden] {background:#bbed53;color:#0c2436;border-color:#bbed53;box-shadow:none}
+.family-review .family-accounts {
+ display:grid;gap:7px;padding:10px 0;margin:0;border-block:1px solid #89b9ff40;
+ font-size:.9rem;line-height:1.4
+}
+.family-review .family-accounts div {display:grid;grid-template-columns:4.6em minmax(0,1fr);gap:6px;align-items:baseline}
+.family-review .family-accounts dt {margin:0;font-size:inherit;color:#b4d1ef}
+.family-review .family-accounts dd {margin:0;font-size:inherit;font-weight:630;color:#f6fbff;overflow-wrap:anywhere}
+.family-review-list article.family-review p:not(.family-until) {padding:0;background:none;box-shadow:none;border:0;color:#d9e9fe;font-size:.94rem;line-height:1.45}
+.family-review-list article.family-review button {min-width:0;min-height:46px;margin:0;white-space:normal;font-size:1rem;overflow-wrap:anywhere}
+.family-review-list article.family-review button.family-end {background:none;border-color:transparent;color:#c4d9f4;box-shadow:none;font-size:.91rem}
+@media (max-width:20.5rem){
+ .family-home.family-review-list header.family-title>span {display:none}
+ .family-home.family-review-list header.family-title {grid-template-columns:minmax(0,1fr)}
+ .family-review-list article.family-review {gap:9px}
+ .family-review-list .family-phase small {letter-spacing:.055em}
+}
+@media (max-width:19rem) {
+ .family-review .family-accounts div {grid-template-columns:minmax(0,1fr);gap:2px}
+}
+/* Keep both decisions visible on short phones without shrinking touch targets. */
+@media (max-height:38rem) {
+ .family-sheet .family-home.family-review-list {gap:10px}
+ .family-home.family-review-list header.family-title {gap:5px;padding-block:0}
+ .family-review-list header.family-title small {display:none}
+ .family-review-list header.family-title h1 {margin-top:0}
+ .family-review-list article.family-review {gap:8px}
+}

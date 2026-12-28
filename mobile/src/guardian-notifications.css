@@ -1,0 +1,88 @@
+.school-board [data-guardian-view] .guardian-notifications {
+ min-width:0;border:1px solid #3e678e;padding:0 clamp(12px,4vw,18px);border-radius:18px;
+ background:linear-gradient(127deg,#132f52,#081c38);box-shadow:inset 0 1px #95cbff1c
+}
+.school-board .guardian-notifications summary {
+ display:flex;align-items:center;gap:10px;min-height:48px;padding:11px 0;
+ color:#d7eaff;list-style:none;cursor:pointer;font-weight:630;line-height:1.32
+}
+.school-board .guardian-notifications summary::-webkit-details-marker {display:none}
+.school-board .guardian-notifications>summary {color:white;font-size:1.04rem;font-weight:700;min-height:54px}
+.school-board .guardian-notifications summary>svg,.school-board .guardian-notifications .gn-caret svg {
+ display:block;flex:none;width:22px;height:22px;color:#aacff7
+}
+.school-board .guardian-notifications .gn-bell {display:grid;place-items:center}
+.school-board .guardian-notifications .gn-phone[open] {padding-bottom:14px}
+.school-board .guardian-notifications .gn-phone p {padding:0;margin:0 0 10px;line-height:1.45;overflow-wrap:anywhere}
+.school-board [data-guardian-view] .guardian-notifications .gn-phone button[data-phone-action] {
+ width:100%;margin:0;white-space:normal;min-height:46px;
+ border:1px solid #678eb5;background:#10284a;color:#eaf4ff;box-shadow:none;transition-property:transform
+}
+.school-board [data-guardian-view] .guardian-notifications .gn-phone button[data-phone-action=enable] {
+ background:#b9ed53;color:#081c38;border-color:#c2fa64
+}
+.school-board .guardian-notifications .gn-phone button:focus-visible {outline:3px solid #98d3ff;outline-offset:3px}
+.school-board .guardian-notifications .gn-preview {
+ display:grid;gap:3px;padding:12px 14px;border:1px solid #557a9b;border-radius:15px;
+ color:#e2f0ff;background:linear-gradient(110deg,#163963,#091b32);margin:12px 0;font-size:.95rem;line-height:1.4
+}
+.school-board .guardian-notifications .gn-preview strong {color:#c3f66e}
+.school-board .guardian-notifications [data-phone-state] {color:#bce4ff;font-weight:650}
+.school-board .guardian-notifications .gn-caret {margin-inline-start:auto}
+.guardian-notifications[open]>summary .gn-caret {transform:rotate(180deg)}
+.school-board .guardian-notifications .gn-count:not([hidden]):not(:empty) {
+ display:grid;place-items:center;min-width:24px;min-height:24px;padding:1px 6px;border-radius:14px;
+ color:#102343;background:#bbf25d;font-weight:780;font-size:.87rem;letter-spacing:0
+}
+.school-board .guardian-notifications details {
+ padding:0;background:none;box-shadow:none;border:0;border-radius:0;border-top:1px solid #8cbfea4a
+}
+.school-board .guardian-notifications details summary {font-size:.92rem;color:#b6d9ff}
+.school-board .guardian-notifications .gn-filter summary::after {content:'+';margin-left:auto;font-size:1.25rem}
+.school-board .guardian-notifications .gn-filter[open] summary::after {content:'−'}
+.school-board .guardian-notifications .gn-filter form {display:grid;gap:3px;min-width:0;padding:0 0 12px}
+.school-board .guardian-notifications .gn-filter label {
+ display:flex;flex-direction:row-reverse;align-items:center;justify-content:space-between;
+ min-height:46px;gap:9px;font-size:.97rem;font-weight:580;line-height:1.35
+}
+.school-board .guardian-notifications .gn-filter input[type=checkbox] {
+ flex:none;appearance:none;width:44px;height:26px;min-height:0;border:1px solid #83a6c7;
+ padding:3px;border-radius:14px;margin:0;background:#102747
+}
+.school-board .guardian-notifications .gn-filter input[type=checkbox]::after {
+ content:'';display:block;width:18px;height:18px;background:#d8e8ff;border-radius:50%
+}
+.school-board .guardian-notifications .gn-filter input[type=checkbox]:checked {background:#bcef55;border-color:#cafd78}
+.school-board .guardian-notifications .gn-filter input[type=checkbox]:checked::after {background:#122947;transform:translateX(18px)}
+.school-board .guardian-notifications input:focus-visible {outline:3px solid #98d3ff;outline-offset:3px}
+.school-board .guardian-notifications p {font-size:.89rem;color:#c5dcfc;margin:0;padding:6px 0 12px;line-height:1.4}
+.guardian-notifications [data-filter-status]:empty {display:none}
+.school-board .guardian-notifications h2 {
+ font-size:.78rem;line-height:1.48;color:#aedaff;font-weight:720;
+ text-transform:uppercase;letter-spacing:.09em;margin:0;border-top:1px solid #80b5dc4d;padding:13px 0 3px
+}
+.school-board .guardian-notifications [data-notification-list] {padding-bottom:6px}
+.school-board [data-guardian-view] .guardian-notifications button.gn-reveal:not([hidden]) {
+ display:flex;align-items:center;justify-content:center;width:100%;min-height:44px;
+ margin:4px 0 12px;padding:9px 12px;white-space:normal;overflow-wrap:anywhere;
+ color:#cceaff;background:#10284a;box-shadow:none;border:1px solid #51779a;border-radius:14px;font-size:.92rem
+}
+.school-board .guardian-notifications button.gn-reveal[hidden] {display:none}
+.school-board [data-guardian-view] .guardian-notifications .gn-row {
+ width:100%;padding:13px 0;display:flex;justify-content:space-between;align-items:center;gap:8px;
+ background:none;border:none;box-shadow:none;border-radius:0;margin:0;text-align:left;font-size:1rem;color:white
+}
+.school-board .guardian-notifications .gn-row+.gn-row {border-top:1px solid #6d97c238}
+.school-board .guardian-notifications .gn-row>span:first-child {
+ display:grid;min-width:0;gap:4px;border-inline-start:3px solid #91c6fe;padding-inline-start:12px
+}
+.school-board .guardian-notifications .gn-row[data-topic=approvals]>span:first-child {border-color:#bbf25d}
+.school-board .guardian-notifications .gn-row[data-topic=attendance]>span:first-child {border-color:#f8c878}
+.school-board .guardian-notifications .gn-row>span:last-child {font-size:1.35rem;color:#acd7ff}
+.school-board .guardian-notifications .gn-row strong {font-weight:690}
+.school-board .guardian-notifications .gn-row :is(span span,time) {font-weight:510;font-size:.9rem;line-height:1.35;color:#cae1fa}
+.school-board .guardian-notifications .gn-row time {font-size:.83rem;color:#aec8e6}
+@media(max-width:22rem) {
+ .school-board .guardian-notifications>summary {gap:7px}
+ .school-board .guardian-notifications .gn-bell {display:none}
+}

@@ -3,17 +3,27 @@ import {readFile} from 'node:fs/promises'
 import {webkit,_android,devices as profiles,type AndroidDevice,type Page} from 'playwright'
 import {expect} from 'vitest'
 import {drillReplies} from '../../school-practice'
+import type {Journey} from './guardian-device-journey'
 import * as family from '../../../app/api/mobile/family/route'
 import * as safety from '../../../app/api/admin/team-chat/schools/route'
 import * as setup from '../../../app/api/admin/schools/route'
 
 const familyBundle=`
  import {openFamily,readFamily} from './mobile/src/family-access'
+ import {attachGuardianPhone} from './mobile/src/guardian-phone'
  import {loadWorkspaces,saveWorkspaces,workspaceState,watchWorkspaces} from './mobile/src/workspaces'
  import {switchHeader} from './mobile/src/workspace-menu'
- window.openAccount=async (id,token)=>{
+ window.openAccount=async (id,token,_setup,alertScope)=>{
   const session={user:{id},access_token:token}
   const client={auth:{getSession:async()=>({data:{session}})}}
+  const phones=new Set()
+  attachGuardianPhone(client,async(owner,action,scope)=>{
+   if(window.localPhoneSettings)return window.localPhoneSettings(owner,action,scope)
+   if(owner!==id)throw Error()
+   if(action==='enable')phones.add(scope)
+   if(action==='disable')phones.delete(scope)
+   return {scope,enabled:phones.has(scope)}
+  })
   await loadWorkspaces(id,await readFamily(session))
   const brand=document.createElement('span')
   const brandHost=document.createElement('div')
@@ -26,7 +36,7 @@ const familyBundle=`
    const {visible,prefs}=workspaceState(id)
    return saveWorkspaces(id,{...prefs,quiet:quiet?visible.map(s=>s.id):[]})
   }
-  openFamily(client,id,()=>true,document.querySelector('button'))
+  openFamily(client,id,()=>true,document.querySelector('button'),alertScope,undefined,undefined,!!alertScope)
  }
 `
 const adminBundle=`
@@ -155,8 +165,8 @@ async function fits(page:Page){
  expect(overflow).toEqual([])
 }
 
-type Scenario={beforeReview?:()=>Promise<void>;accessToken?:(who:string)=>string;operator?:string;coach:string;guardian:string;athlete:string;primary:string;backup?:string;email:(member:string)=>string;startPractice:()=>Promise<void>}
-export async function rehearseScreens({coach,guardian,athlete,primary,backup,email,startPractice,operator,accessToken,beforeReview}:Scenario){
+type Scenario={phone?:Journey;beforeReview?:()=>Promise<void>;accessToken?:(who:string)=>string;operator?:string;coach:string;guardian:string;athlete:string;primary:string;backup?:string;email:(member:string)=>string;startPractice:()=>Promise<void>}
+export async function rehearseScreens({coach,guardian,athlete,primary,backup,email,startPractice,operator,accessToken,beforeReview,phone:journey}:Scenario){
  const lesson=!!operator
  const expectedReply=lesson?'Let’s review this drill at your next lesson.':drillReplies.demo
  const capture=async(page:Page,selector:string,label:string)=>{
@@ -189,7 +199,7 @@ export async function rehearseScreens({coach,guardian,athlete,primary,backup,ema
    }))
    return {status:response.status,data:await response.json()}
   }
-  async function device(who:string,width:number,beforeFamilyRead?:()=>Promise<void>){
+  async function device(who:string,width:number,beforeFamilyRead?:()=>Promise<void>,alertScope=''){
    const token=accessToken?accessToken(who):who
    const phone=who===athlete&&android?await android.webView({pkg:'com.tenaceiq.schoolprobe'},{timeout:8000}):null
    const profile=process.env.SCHOOLS_IPHONE==='1'&&width<=390?
@@ -242,15 +252,30 @@ export async function rehearseScreens({coach,guardian,athlete,primary,backup,ema
    const isAdmin=who===primary||who===backup||who===operator
    for(const content of isAdmin?[admin.css!]:[...css,...(mobile.css?[mobile.css]:[])])await page.addStyleTag({content})
    await page.addScriptTag({content:isAdmin?admin.js:mobile.js})
-   await page.evaluate(({id,token,setup})=>(window as unknown as {openAccount:(id:string,token:string,setup:boolean)=>Promise<void>})
-    .openAccount(id,token,setup),{id:who,token,setup:who===operator})
+   if(journey&&who===guardian)await page.exposeFunction('localPhoneSettings',journey.settings)
+   await page.evaluate(({id,token,setup,alertScope})=>(window as unknown as {openAccount:(id:string,token:string,setup:boolean,scope:string)=>Promise<void>})
+    .openAccount(id,token,setup,alertScope),{id:who,token,setup:who===operator,alertScope})
    return page
   }
 
   if(operator){
    const manager=await device(operator,1024)
    await button(manager,'Open school setup').click()
+   // Start entering the ID as soon as the form is mounted, before the next paint.
+   await manager.evaluate(()=>{
+    const observer=new MutationObserver(()=>{
+     const input=document.querySelector<HTMLInputElement>('input[name=school]')
+     if(!input)return
+     observer.disconnect()
+     input.focus()
+    })
+    observer.observe(document.body,{childList:true,subtree:true})
+   })
    await button(manager,'Set up supervised lessons').click()
+   const instructor=manager.locator('input[name=school]')
+   await instructor.waitFor()
+   await manager.evaluate(()=>new Promise<void>(done=>requestAnimationFrame(()=>done())))
+   expect(await instructor.evaluate(field=>document.activeElement===field),'Instructor ID retained focus').toBe(true)
    const values={school:'IC-TOPSPIN',label:'Topspin Tennis',email:email(coach),athlete:email(athlete),guardian:email(guardian),
     until:new Date(Date.now()+90*86400000).toISOString().slice(0,16)}
    for(const [key,value] of Object.entries(values))await manager.locator('input[name='+key+']').fill(value)
@@ -289,11 +314,22 @@ export async function rehearseScreens({coach,guardian,athlete,primary,backup,ema
   await visible(parent,'[data-refresh]')
   expect(await parent.locator('[data-approve]').count()).toBe(0)
   let teen=await device(athlete,320)
+  await capture(teen,'[data-approve]','athlete-review')
   await button(teen,'Approve guardian').click()
   await teen.getByText('Waiting for guardian',{exact:true}).waitFor()
+  await capture(teen,'.family-steps','waiting')
   expect(await teen.locator('[data-school]').count()).toBe(0)
   await click(parent,'[data-refresh]')
+  await capture(parent,'[data-approve]','guardian-review')
+  expect(await parent.locator('[data-review-access]').count()).toBe(0)
   await button(parent,'Confirm guardianship').click()
+  await capture(parent,'[data-review-access]','linked')
+  await click(parent,'[data-review-access]')
+  await visible(parent,'[data-page=access][aria-current=page]')
+  await visible(parent,'[data-sharing]')
+  expect(await parent.locator('[data-sharing]').innerText()).toBe('Allow practice records')
+  await click(parent,'[data-links]')
+  await visible(parent,'[data-school]')
   await click(parent,'[data-school]')
   await visible(parent,'.family-brief')
   expect(await parent.locator('[data-dir-query]').count()).toBe(0)
@@ -387,8 +423,40 @@ export async function rehearseScreens({coach,guardian,athlete,primary,backup,ema
   expect(await teen.locator('[data-report]').count()).toBe(0)
   await click(parent,'[data-center-safety]')
   await visible(parent,'[data-decision=on]')
-  await capture(parent,'.brief-stats','approval')
-  expect(await parent.locator('.brief-stats b').first().textContent()).toBe('1')
+  await capture(parent,'.guardian-week','approval')
+  expect(await parent.locator('.gw-stats dd').allTextContents()).toEqual(['1','0','0'])
+  expect(await parent.locator('[data-review]').textContent()).toContain('Review · 1')
+  await click(parent,'[data-family-notifications] > summary')
+  await visible(parent,'[data-topic=approvals]')
+  await click(parent,'[data-guardian-phone] > summary')
+  const contrast=async(action:string)=>{
+   const style=await parent.locator(`[data-phone-action=${action}]`).evaluate(button=>{
+    const css=getComputedStyle(button)
+    return [css.color,css.backgroundColor]
+   })
+   expect(style).toEqual(action==='enable'?['rgb(8, 28, 56)','rgb(185, 237, 83)']:['rgb(234, 244, 255)','rgb(16, 40, 74)'])
+  }
+  await contrast('enable')
+  await button(parent,'Turn on phone alerts').click()
+  await visible(parent,'[data-phone-state]:has-text("Alerts are on")')
+  await contrast('disable')
+  await parent.locator('[data-guardian-phone]').evaluate(el=>el.scrollIntoView({block:'center'}))
+  await capture(parent,'[data-guardian-phone]','phone-alerts')
+  await click(parent,'[data-guardian-phone] > summary')
+  await click(parent,'[data-guardian-phone] > summary')
+  await button(parent,'Turn off phone alerts').click()
+  await visible(parent,'[data-phone-state]:has-text("Alerts are off")')
+  if(journey){
+   await button(parent,'Turn on phone alerts').click()
+   await visible(parent,'[data-phone-state]:has-text("Alerts are on")')
+  }
+  await click(parent,'[data-guardian-phone] > summary')
+  expect(await parent.locator('[data-topic=attendance]').count()).toBe(0)
+  await click(parent,'[data-family-notifications] > summary')
+  await click(parent,'[data-history]')
+  await click(parent,'[data-week-action=review]')
+  await visible(parent,'[data-entry]:focus')
+  expect(await parent.locator('[data-review]').getAttribute('aria-pressed')).toBe('true')
   await fits(parent)
   await click(parent,'[data-decision=on]')
   await visible(parent,'[data-confirmation]')
@@ -423,6 +491,16 @@ export async function rehearseScreens({coach,guardian,athlete,primary,backup,ema
   await visible(staff,'[data-send-feedback]')
   await click(staff,'[data-send-feedback]')
   await staff.getByText('Feedback shared.',{exact:true}).waitFor()
+  if(journey){
+   const scope=await journey.tap()
+   const opened=await device(guardian,375,undefined,scope)
+   await visible(opened,'[data-family-notifications][open] [data-topic=feedback]')
+   await capture(opened,'[data-family-notifications]','phone-open')
+   await click(opened,'[data-topic=feedback]')
+   await visible(opened,'[data-entry]:focus')
+   await opened.getByText(expectedReply,{exact:true}).waitFor()
+   await opened.close()
+  }
   for(const page of [teen,parent]){
    await click(page,'[data-school-refresh]')
    if(page===parent)await click(page,'[data-history]')
@@ -452,6 +530,14 @@ export async function rehearseScreens({coach,guardian,athlete,primary,backup,ema
   expect(await parent.locator('[data-seen]').count()).toBe(0)
   await click(parent,'[data-guardian-hub]')
   await visible(parent,'[data-decision=off]')
+  await capture(parent,'.guardian-week','week')
+  expect(await parent.locator('[data-week-action=feedback]').textContent()).toContain('Wall Rally Rhythm')
+  await click(parent,'[data-family-notifications] > summary')
+  await visible(parent,'[data-topic=feedback]')
+  expect(await parent.locator('[data-topic=approvals]').count()).toBe(0)
+  await click(parent,'[data-topic=feedback]')
+  await visible(parent,'[data-entry]:focus')
+  expect(await parent.locator('[data-history]').getAttribute('aria-pressed')).toBe('true')
   // Check a continuous foreground session independently of the resume path.
   // Use the Android clock on the emulator and advance WebKit in the browser run.
   await staff.getByText(expectedReply,{exact:true}).waitFor()
@@ -548,6 +634,7 @@ export async function rehearseScreens({coach,guardian,athlete,primary,backup,ema
   await click(parent,'[data-links]')
   await button(parent,'Unlink accounts').click()
   await parent.getByText(/No family links yet/).waitFor()
+  await journey?.revoked()
   await changeVisibility(other,false)
   release()
   await other.getByText(/No family links yet/).waitFor()

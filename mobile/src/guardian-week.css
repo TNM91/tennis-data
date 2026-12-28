@@ -1,0 +1,44 @@
+.school-board [data-guardian-view] .guardian-mast {
+ background:none;border:0;box-shadow:none;padding:4px 2px
+}
+.school-board [data-guardian-view] .guardian-week {
+ display:grid;grid-template-columns:minmax(0,1fr);gap:0;min-width:0;
+ padding:clamp(13px,4.2vw,20px);border:1px solid #426b98;border-radius:21px;
+ background:radial-gradient(ellipse at 100% -12%,#215db296,transparent 62%),linear-gradient(145deg,#102c51,#08182f);
+ box-shadow:inset 0 1px #ffffff13,0 9px 20px #010a182b
+}
+.school-board .guardian-week h2 {
+ display:flex;align-items:baseline;flex-wrap:wrap;justify-content:space-between;gap:4px 12px;
+ margin:0;padding:4px 0 10px;font-size:1.12rem;color:#f4faff;letter-spacing:-.02em
+}
+.school-board .guardian-week h2:not(:first-child) {padding-top:15px;border-top:1px solid #739ad450}
+.school-board .guardian-week h2 span,.school-board .guardian-week p {
+ font-size:.86rem;line-height:1.4;letter-spacing:0;font-weight:530;color:#bad5f7
+}
+.school-board .guardian-week p {margin:0;padding:0 0 9px}
+.school-board [data-guardian-view] .guardian-week .gw-link {
+ display:flex;align-items:center;justify-content:space-between;gap:9px;min-width:0;min-height:48px;
+ border:none;border-radius:0;box-shadow:none;background:none;padding:12px 0;margin:0;font-size:1rem;
+ text-align:left;color:#eef7ff;border-top:1px solid #7bb6fe45;overflow-wrap:anywhere
+}
+.school-board .guardian-week .gw-link:first-child {border-top:0}
+.school-board .guardian-week .gw-link>span:first-child:not(.gw-icon),.school-board .guardian-week .gw-copy {display:grid;min-width:0;gap:4px}
+.school-board .guardian-week .gw-link :is(time,.gw-copy>span) {color:#c0d9fa;font-size:.86rem;font-weight:530;line-height:1.4}
+.school-board .guardian-week .gw-link .gw-copy {flex:1}
+.school-board .guardian-week .gw-icon {display:grid;place-items:center;flex:0 0 32px;color:#c6e5ff}
+.school-board .guardian-week .gw-link strong {font-weight:690}
+.school-board .guardian-week .gw-link:last-child {padding-bottom:4px}
+.school-board .guardian-week .gw-answer {margin-left:auto;color:#cae4ff;font-weight:660;font-size:.88rem}
+.school-board .guardian-week .needs-reply,.school-board .guardian-week [data-week-action=review] strong {color:#c2f764}
+.school-board .guardian-week .gw-arrow {color:#98ccff;font-size:1.4rem}
+.school-board .guardian-week details {padding:0;margin:0;border:0;border-radius:0;background:none;box-shadow:none}
+.school-board .guardian-week details summary {min-height:46px;padding:12px 0;font-weight:620;color:#b1d5fc}
+.school-board .guardian-week .gw-stats {
+ display:flex;flex-wrap:wrap;gap:10px 0;margin:0 0 8px;padding:4px 0;font-variant-numeric:tabular-nums
+}
+.school-board .guardian-week .gw-stats div {display:flex;flex:1 1 4.35rem;flex-direction:column-reverse;align-items:center;gap:4px}
+.school-board .guardian-week .gw-stats div+div {border-inline-start:1px solid #7597c550}
+.school-board .guardian-week .gw-stats dt {margin:0;color:#c1d7ef;font-weight:550;font-size:.83rem}
+.school-board .guardian-week .gw-stats dd {margin:0;color:white;font-size:1.5rem;font-weight:730;line-height:1.1}
+.school-board .guardian-week .gw-stats div:first-child dd {color:#bdf660}
+.school-board .guardian-entry:focus {outline:2px solid #97ccff;outline-offset:2px}

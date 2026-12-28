@@ -82,6 +82,7 @@ import {openLevelUp,type MatchFormRow} from './level-up-view'
 import {createTeamNavigationGuard} from './navigation-warning'
 import {labQuickActions,labIdentityHtml,labActionsHtml,labFirstScorecardHtml,labScoreboardHtml,labTrainingActionsHtml,showLabWarmupReceipt} from './lab-home'
 import {createNativePush} from './native-push'
+import {attachGuardianPhone} from './guardian-phone'
 import {createCoachAlerts} from './coach-alerts'
 import {createCoachAlertHandoff} from './coach-alert-handoff'
 import { showTeamRoom,type TeamResultsReturn } from './team-room-view'
@@ -210,10 +211,10 @@ let privacyOwner:Session|null=null
 let privacyVisit=0
 let closeFamily:(()=>void)|undefined
 const brand=document.querySelector<HTMLElement>('.app-header-brand')
-function enterSpace(owner:string,trigger:HTMLElement,scope=''){
+function enterSpace(owner:string,trigger:HTMLElement,scope='',showAlerts=false){
  const valid=()=>owner===(session??privacyOwner)?.user.id
  if(!valid()||document.querySelector('dialog[open]'))return
- closeFamily=openFamily(client,owner,valid,trigger,scope)
+ closeFamily=openFamily(client,owner,valid,trigger,scope,undefined,undefined,showAlerts)
 }
 function chooseSpace(owner:string,button:HTMLButtonElement){
  if(document.querySelector('dialog[open]')||connection?.isSaving())return
@@ -241,13 +242,14 @@ function syncWorkspaceEntries(){
  if(host.hidden)return
  const button=document.createElement('button')
  button.type='button';button.className='secondary';button.dataset.schoolShortcut=''
- button.innerHTML=updates.length?(updates.some(s=>s.calendarCount)?'Family updates':'Coach feedback')+' <span></span>':lessons?'Family coaching <span></span>':'School tennis <span></span>'
- button.querySelector('span')!.textContent=updates.length?updates.reduce((count,s)=>count+familyAlertCount(s),0)+' new · Review ›':
-  pending?'Review family links ›':visible.length===1?visible[0].school+' ›':'Choose team ›'
+ button.innerHTML=updates.length?(pending||updates.some(s=>s.calendarCount)?'Family updates':'Coach feedback')+' <span></span>':lessons?'Family coaching <span></span>':'School tennis <span></span>'
+ const total=updates.reduce((count,s)=>count+familyAlertCount(s),0)
+ button.querySelector('span')!.textContent=pending?'Review family links'+(total?' · '+total+' new':'')+' ›':
+  total?total+' new · Review ›':visible.length===1?visible[0].school+' ›':'Choose team ›'
  button.onclick=()=>{
-  if(updates.length===1)enterSpace(owner,button,updates[0].id)
+  if(pending)enterSpace(owner,button)
+  else if(updates.length===1)enterSpace(owner,button,updates[0].id)
   else if(updates.length)chooseSpace(owner,button)
-  else if(pending)enterSpace(owner,button)
   else if(visible.length===1)enterSpace(owner,button,visible[0].id)
   else chooseSpace(owner,button)
  }
@@ -933,6 +935,7 @@ const activityHandoff=createCoachActivityHandoff(activityIncoming,client,()=>ses
 const coachAlerts=createCoachAlerts(client,()=>nativePush.isEnabled())
 const chatReceipts=createChatReceiptRefresh(async owner=>{if(session?.user.id===owner)await chatUnread.refresh()})
 const nativePush=createNativePush(client,scope=>openTeamRoom(scope),{
+ onGuardianOpen:(key,owner)=>void openGuardianAlert(key,owner),
  onCoachOpen:(id,owner)=>coachHandoff.receive(id,owner),
  onCoachActivityOpen:(id,owner)=>activityHandoff.receive(id,owner),
  onScoreOpen:(id,owner)=>activityHandoff.receive(id,owner,true),
@@ -940,6 +943,34 @@ const nativePush=createNativePush(client,scope=>openTeamRoom(scope),{
  onReceive:owner=>{if(firstPartyBuild){if(session?.user.id===owner)void updatesCounter.refresh()}else chatReceipts.receive(owner)},
  mountCoachAlerts:host=>coachAlerts.mount(host),
 })
+if(nativePush.guardianDevice)attachGuardianPhone(client,nativePush.guardianDevice)
+let guardianPrompt:HTMLElement|undefined
+let guardianVisit=0
+async function openGuardianAlert(key:string,owner:string):Promise<void>{
+ if(!nativePush.guardianDevice||session?.user.id!==owner)return
+ const turn=++guardianVisit
+ guardianPrompt?.remove()
+ let scope:string|undefined
+ try{scope=(await nativePush.guardianDevice(owner,'open',key))?.scope}catch{}
+ if(session?.user.id!==owner||turn!==guardianVisit)return
+ const linked=scope&&workspaceState(owner).visible.some(s=>s.id===scope&&s.role==='guardian')
+ if(linked&&!appLinks.peek()&&!connection?.isSaving()&&!hasOpenLabEdit()&&!document.querySelector('dialog[open]')){
+  enterSpace(owner,brand?.parentElement??app,scope,true)
+  return
+ }
+ // Keep work in progress intact. Retry resolves the route again before opening.
+ if(appLinks.peek())return
+ const banner=document.createElement('aside')
+ banner.className='app-link-handoff'
+ banner.innerHTML='<p role="status"><strong>TenAceIQ update</strong><span>'+
+  (linked?'Finish your current task to open this update.':'Couldn’t open this update. Check your connection and family links.')+
+  '</span></p><button type="button" data-link-open>'+(linked?'Open':'Retry')+
+  '</button><button type="button" class="secondary" data-link-dismiss aria-label="Dismiss update">×</button>'
+ banner.querySelector('[data-link-open]')!.addEventListener('click',()=>void openGuardianAlert(key,owner))
+ banner.querySelector('[data-link-dismiss]')!.addEventListener('click',()=>banner.remove())
+ guardianPrompt=banner
+ app.before(banner)
+}
 const chatUnread=createChatUnreadCounter(client,value=>{publishCoachMessageCounts(value);nativePush.syncBadge(value);paintChatsBadge(navigation.querySelector<HTMLElement>('[data-screen="teams"]')!,combinedChatUnread(value),value?.coach?.available===false);teamRoom?.refreshUnread()})
 const updatesCounter=createUpdatesCounter(client,count=>{
  updatesEntry.setAttribute('aria-label',count===null?'Updates':'Updates, '+count+' unread')
@@ -1469,6 +1500,9 @@ async function lab(entry?:'coach'|'trophies'|PlayerLink|{scorecard:CalendarScore
 }
 
 function clearAccountEntryViews(){
+ guardianVisit++
+ guardianPrompt?.remove()
+ guardianPrompt=undefined
  closeFamily?.();closeFamily=undefined
  personalMatchLog=undefined
  tiqAssessment=undefined
@@ -1592,7 +1626,7 @@ function enterPrivacyCheck(next:Session,preselection?:'teen'|'adult'){
 function openPreferredSpace(owner:string){
  const {prefs}=workspaceState(owner)
  const trigger=brand?.parentElement??app
- if(prefs.start&&!appLinks.peek()&&!document.querySelector('dialog[open]'))enterSpace(owner,trigger,prefs.start)
+ if(prefs.start&&!nativePush.hasPendingGuardian(owner)&&!appLinks.peek()&&!document.querySelector('dialog[open]'))enterSpace(owner,trigger,prefs.start)
 }
 function applySession(_event:string,next:Session|null){
   const ownerChanged=next?.user.id!==session?.user.id

@@ -1,7 +1,8 @@
 import type {SchoolBoard} from '../../lib/school-dashboard'
-import {guardianBrief,needsChoice} from './guardian-brief'
+import {guardianWeekCard,needsChoice} from './guardian-week'
+import {bindFamilyNotifications,type FamilyNotifications} from './guardian-notifications'
 import {concerns,isConcern,type GuardianAction,type GuardianRecord} from '../../lib/school-guardian'
-import {drills,cues,medals,drillReports} from '../../lib/school-practice'
+import {attendance,drills,cues,medals,drillReports} from '../../lib/school-practice'
 import {repliesFor} from './school-drill-checkin'
 import {html} from './html'
 import {nativeActionIcon} from './native-action-icons'
@@ -14,12 +15,13 @@ const date=(when:string)=>html(new Date(when).toLocaleString(undefined,{month:'s
 const stamp=(when:string)=>`<time datetime="${html(when)}">${date(when)}</time>`
 function activityCard(row:GuardianRecord,starts:string,lesson=false){
  const u=row.followUp,waiting=needsChoice(row)
- const title=row.drill!=='none'?drills[row.drill]:'Practice recap'
+ const title=row.drill!=='none'?drills[row.drill]:lesson?'Lesson recap':'Practice recap'
  const status=waiting?'Your choice':row.declined?'Check-in off':!u?'Practice':!u.allowed?'Waiting for permission':
   u.response?'Coach replied':u.report?drillReports[u.report]:'Check-in on'
- return `<article class="guardian-entry" data-entry="${row.post}">
+ return `<article class="guardian-entry" data-entry="${row.post}" tabindex="-1" aria-labelledby="recap-${row.post}">
   <div class="guardian-stamp">${stamp(starts)}<strong>${status}</strong></div>
-  <h3>${title}</h3>
+  <h3 id="recap-${row.post}">${title}</h3>
+  <p>Attendance · ${attendance[row.attendance]}</p>
   ${row.cue==='none'?'':`<p><b>Coach’s cue</b> · ${cues[row.cue]}</p>`}
   ${row.medal==='none'?'':`<p class="guardian-medal">★ ${medals[row.medal]}</p>`}
   ${u?.report?`<div class="guardian-step"><small>Athlete · ${stamp(u.reportedAt!)}</small><strong>${drillReports[u.report]}</strong></div>`:''}
@@ -32,6 +34,7 @@ function activityCard(row:GuardianRecord,starts:string,lesson=false){
  </article>`
 }
 type Callbacks={
+ alerts:FamilyNotifications
  lesson?:boolean
  reviewing:boolean|undefined
  onTab:(waiting:boolean)=>void
@@ -49,9 +52,10 @@ export function showGuardianActivity(host:HTMLElement,b:SchoolBoard,athlete:stri
  const openTopics=Object.keys(concerns).filter(isConcern).filter(topic=>!pending.includes(topic))
  host.innerHTML=`<header class="school-mast guardian-mast">
    <small>${html(b.school)}</small><h1 tabindex="-1">Family activity</h1>
-   <p>${athlete?'Athlete · '+html(athlete)+'<br>':''}Last 14 days</p></header>
+   ${athlete?' <p>Athlete · '+html(athlete)+'</p>':''}</header>
    ${message?`<p class="school-confirmed" role="status" tabindex="-1" data-confirmation>${html(message)}</p>`:''}
-   ${guardianBrief(b,!!actions.lesson,!badges)}
+   <details class="guardian-notifications" data-family-notifications></details>
+   ${guardianWeekCard(b,!!actions.lesson)}
    <details class="guardian-tools"><summary>Communication settings</summary>
     <p>${b.athleteReplies?'Athlete RSVPs on':'Guardian RSVPs only'} · Practice records ${b.coaching.shared?'on':'off'}</p>
     <button type="button" class="secondary" data-permissions>Manage permissions</button>
@@ -66,7 +70,7 @@ export function showGuardianActivity(host:HTMLElement,b:SchoolBoard,athlete:stri
      <option value="">Choose a category</option>${openTopics.map(topic=>`<option value="${topic}">${concerns[topic]}</option>`).join('')}</select></label>
      <button type="submit" class="secondary">Send private report</button></form>`:''}
    </details>
-   ${b.coaching.shared?`<div class="guardian-tabs" role="group" aria-label="Practice activity">
+   ${b.coaching.shared?`<h2>Last 14 days</h2><div class="guardian-tabs" role="group" aria-label="Practice activity">
     <button type="button" class="secondary" data-review>Review · ${review.length}</button>
     <button type="button" class="secondary" data-history>History · ${history.length}</button>
     </div><div data-activity-list></div>`:
@@ -94,6 +98,17 @@ export function showGuardianActivity(host:HTMLElement,b:SchoolBoard,athlete:stri
     actions.submit({intent:'guardianReport',topic})
  }
  const list=host.querySelector<HTMLElement>('[data-activity-list]')
+ const openEntry=(post:string)=>{
+  if(!list||!host.isConnected||document.hidden)return
+  const item=items.find(row=>row.post===post)
+  if(!item)return
+  draw(needsChoice(item))
+  const target=list.querySelector<HTMLElement>(`[data-entry="${item.post}"]`)
+  target?.focus({preventScroll:true})
+  target?.scrollIntoView({block:'center'})
+ }
+ bindFamilyNotifications(host,b,!!actions.lesson,actions.alerts,openEntry)
+ host.querySelector<HTMLElement>('[data-action-count]')!.hidden=!badges
  if(!list)return
  const reviewButton=host.querySelector<HTMLButtonElement>('[data-review]')!
  const historyButton=host.querySelector<HTMLButtonElement>('[data-history]')!
@@ -118,5 +133,9 @@ export function showGuardianActivity(host:HTMLElement,b:SchoolBoard,athlete:stri
  }
  reviewButton.onclick=()=>draw(true)
  historyButton.onclick=()=>draw(false)
+ host.querySelectorAll<HTMLButtonElement>('[data-week-entry]').forEach(button=>button.onclick=()=>{
+  if(!button.isConnected)return
+  openEntry(button.dataset.weekEntry!)
+ })
  draw(actions.reviewing!==false&&review.length>0)
 }

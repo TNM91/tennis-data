@@ -2,6 +2,7 @@ import {afterEach,expect,it} from 'vitest'
 import {familyState,type FamilyLink,type FamilyState} from '../family-contract'
 import type {SchoolPost} from '../school-dashboard'
 import {supervisedHeading,supervisedLinks} from '../../mobile/src/family-directory'
+import {familyReviewCard,familyReviewOrder} from '../../mobile/src/family-onboarding'
 import {scheduleAttention} from '../../mobile/src/guardian-brief'
 import {familyAlertCount,forgetWorkspaces,loadWorkspaces,updateFamilyFeedback,workspaceState} from '../../mobile/src/workspaces'
 
@@ -12,6 +13,50 @@ const school='Central'
 const link:FamilyLink={id,role:'guardian',status:'linked',school,lesson:false,guardian:'gg•••',athlete:'pp•••',expires:'2090-05-05T00:00:00Z'}
 const state:FamilyState={band:'adult',offices:[{id:office,school}],links:[link]}
 afterEach(()=>forgetWorkspaces())
+
+it('puts the family decision before alerts and keeps the confirmed athlete in view',()=>{
+ const decision:FamilyLink={...link,id:owner,status:'guardian'}
+ const alert={...link,id:office,calendarCount:1}
+ const other:FamilyLink={...link,role:'office'}
+ const rows=[link,alert,other,decision]
+ expect(familyReviewOrder(rows,[])).toEqual([decision,alert,link])
+ expect(familyReviewOrder(rows,[office])).toEqual([decision,link,alert])
+ expect(familyReviewOrder(rows,[],id)).toEqual([link,decision,alert])
+ expect(rows).toEqual([link,alert,other,decision])
+})
+
+it('shows only the current signer a decision and exposes permissions only after linking',()=>{
+ const pending={...link,status:'guardian' as const,school:'A < B',guardian:'M & J',lesson:true}
+ const review=familyReviewCard(pending,false,false)
+ expect(review).toContain('A &lt; B')
+ expect(review).toContain('M &amp; J')
+ expect(review).toContain('Confirm guardianship')
+ expect(review).not.toMatch(/data-school|data-review-access/)
+ const teen={...pending,role:'athlete' as const}
+ expect(familyReviewCard({...teen,status:'athlete'},false,false)).toContain('Approve guardian')
+ const waiting=familyReviewCard(teen,false,true)
+ expect(waiting).toContain('Waiting for guardian')
+ expect(waiting).not.toMatch(/data-approve|data-school|data-review-access/)
+ expect(familyReviewCard({...teen,status:'linked'},false,false)).not.toContain('data-review-access')
+ const done=familyReviewCard({...link,calendarCount:1},false,true)
+ expect(done).toContain('data-review-access')
+ expect(done).toContain('1 to review')
+ expect(familyReviewCard({...link,feedback:1},true,false)).not.toContain('1 to review')
+ expect(familyReviewCard({...link,role:'office'},false,false)).toBe('')
+})
+
+it('distinguishes identical masked labels without using the short reference for access',()=>{
+ const first={...link,status:'guardian' as const}
+ const second={...link,id:owner}
+ const family=[first,second]
+ expect(familyReviewCard(first,false,false)).not.toContain('85290E19')
+ expect(familyReviewCard({...first,athlete:link.guardian},false,false)).toContain('85290E19')
+ expect(familyReviewCard(first,false,false,family)).toContain('85290E19')
+ const linked=familyReviewCard(second,false,false,family)
+ expect(linked).toContain('Link C4FD631B')
+ expect(linked).toContain(`data-school="${owner}"`)
+ expect(linked).not.toContain('85290E19')
+})
 
 it('keeps staff searches scoped to the assigned program and separates personal family links',()=>{
  const staff:FamilyLink={...link,role:'office',officeId:office,athlete:'A & B <C>'}

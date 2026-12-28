@@ -7,10 +7,12 @@ import {accountLinksHtml,bindAccountLinks} from './account-actions'
 import {LEVEL_UP_CARDS} from '../../lib/level-up/level-up-cards'
 import type {SchoolRequest} from '../../lib/school-dashboard'
 import {openSchoolDashboard} from './school-dashboard'
+import {guardianPhone} from './guardian-phone'
 import {refreshWorkspaces,saveWorkspaces,watchWorkspaces,workspaceState,updateFamilyFeedback} from './workspaces'
 import {workspaceMenu} from './workspace-menu'
 import {decorateSchool} from './school-crest'
 import {bindDirectory,directoryControls,supervisedHeading,supervisedLinks} from './family-directory'
+import {familyReference,familyReviewCard,familyReviewOrder} from './family-onboarding'
 
 export async function familyRequest(session:Session,change?:FamilyChange|SafetyRequest|SchoolRequest){
  const options={url:'https://www.tenaceiq.com/api/mobile/family',headers:{Authorization:'Bearer '+session.access_token,'Content-Type':'application/json'},
@@ -54,7 +56,7 @@ export function ageScreen(host:HTMLElement,choose:(band:AgeChoice)=>void,cancel:
 }
 
 // Scope selection only chooses which board to request. The server verifies each read and write.
-export function openFamily(client:SupabaseClient,owner:string,current:()=>boolean,trigger:HTMLElement,direct='',focusPost?:string,staffDirectory?:{closed:()=>void}){
+export function openFamily(client:SupabaseClient,owner:string,current:()=>boolean,trigger:HTMLElement,direct='',focusPost?:string,staffDirectory?:{closed:()=>void},showAlerts=false){
  const dialog=document.createElement('dialog')
  dialog.className='family-sheet'
  dialog.setAttribute('aria-label',workspaceState(owner).lessons?'Family links and supervised coaching':'Schools family links')
@@ -82,6 +84,8 @@ export function openFamily(client:SupabaseClient,owner:string,current:()=>boolea
    decorateSchool(dialog,prefs.crests?.[scopeId])
    const badge=dialog.querySelector<HTMLElement>('.ws-dock .school-count')
    if(badge)badge.hidden=prefs.quiet.includes(scopeId)
+   const count=dialog.querySelector<HTMLElement>('[data-action-count]')
+   if(count)count.hidden=prefs.quiet.includes(scopeId)
    const toggle=dialog.querySelector<HTMLButtonElement>('[data-badges]')
    if(toggle){
     toggle.setAttribute('aria-pressed',String(!prefs.quiet.includes(scopeId)))
@@ -122,34 +126,34 @@ export function openFamily(client:SupabaseClient,owner:string,current:()=>boolea
    const expires=Math.min(...links.map(link=>Date.parse(link.expires)))
    if(Number.isFinite(expires))linkExpiry=setTimeout(()=>{if(valid()&&!board)void load()},Math.min(2147483647,Math.max(1,expires-Date.now()+1)))
    const staffLinks=links.filter(link=>link.role==='office')
-   const renderCard=(link:FamilyState['links'][number])=>{
-    const active=link.status==='linked',canApprove=link.status===link.role
-    const caption=active?'Linked':canApprove?'Your approval':link.status==='athlete'?'Waiting for athlete':'Waiting for guardian'
+   const approved=change?.action==='approve'?change.id:undefined
+   const personal=familyReviewOrder(links,access.prefs.quiet,approved)
+   const renderStaffCard=(link:FamilyState['links'][number])=>{
+    const active=link.status==='linked'
+    const caption=active?'Linked':link.status==='athlete'?'Waiting for athlete':'Waiting for guardian'
     const when=new Date(link.expires).toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'})
-    const count=(link.feedback??0)+(link.calendarCount??0)
-    const feedback=count&&!access.prefs.quiet.includes(link.id)?' · '+count+(link.calendarCount?' to review':' new feedback'):''
-    const staff=link.role==='office'
-    return `<article class="family-link" data-id="${link.id}"${staff?' data-staff-link':''}><small><span>${caption}${feedback}</span>${staff?' · Link '+link.id.slice(0,8).toUpperCase():''}</small>${supervisedHeading(link)}
+    return `<article class="family-link" data-id="${link.id}" data-staff-link><small><span>${caption}</span> · Link ${link.id.slice(0,8).toUpperCase()}</small>${supervisedHeading(link)}
      ${link.lesson?'<p>Supervised lessons · Only this family and instructor have access. No private messages.</p>':''}
-     ${link.role==='office'&&active&&offices.some(o=>o.id===link.officeId)?`<button type="button" data-dir-open="${link.officeId}">Open ${link.lesson?'lesson':'team'} schedule</button>`:''}
-     <p>${active?'Linked through':'Respond by'} ${html(when)}</p>
-     ${access.spaces.some(s=>s.id===link.id)?`<button type="button" data-school="${link.id}">Open dashboard</button>`:''}
-     ${canApprove?`<p>${link.role==='guardian'?'Confirm you’re this athlete’s parent or legal guardian.':'Confirm this is your parent or legal guardian.'} If you’re unsure, decline the request.</p>
-       <button type="button" data-approve>${link.role==='guardian'?'Confirm guardianship':'Approve guardian'}</button>`:''}
-     <button type="button" class="secondary" data-end>${active?'Unlink accounts':canApprove?'Decline':'Cancel request'}</button></article>`
+     ${active&&offices.some(o=>o.id===link.officeId)?`<button type="button" data-dir-open="${link.officeId}">Open ${link.lesson?'lesson':'team'} schedule</button>`:''}
+     <p>${active?'Linked through':'Request expires'} ${html(when)}</p>
+     <button type="button" class="secondary" data-end>${active?'Unlink accounts':'Cancel request'}</button></article>`
    }
-   const cards=links.filter(link=>link.role!=='office').map(renderCard).join('')+
-    (staffLinks.length?directoryControls(staffLinks)+staffLinks.map(renderCard).join(''):'')
+   const familyCards=personal.map(link=>familyReviewCard(link,access.prefs.quiet.includes(link.id),link.id===approved,personal)).join('')
+   const staffCards=staffLinks.length?directoryControls(staffLinks)+staffLinks.map(renderStaffCard).join(''):''
    const schools=offices.filter(o=>!o.lesson)
    const request=schools.length?`<form><h2>Link a family</h2><label>School<select name="office">${schools.map(o=>`<option value="${o.id}">${html(o.school)}</option>`).join('')}</select></label>
     <label>Athlete account<input name="athlete" autocomplete="off" type="email" maxlength="320" required></label>
     <label>Guardian account<input name="guardian" autocomplete="off" type="email" maxlength="320" required></label>
     <label class="age-choice"><input type="checkbox" required>I checked this relationship against school records.</label>
     <button type="submit">Request approvals</button></form>`:''
-   dialog.innerHTML=`<div class="family-home">${familyTitle('Supervised coaching',staffDirectory?'Supervised athletes':'Family links','The athlete approves first, then the guardian confirms. Private messaging stays off.')}
-    ${change?'<p role="status">Family settings updated.</p>':''}
+   const intro=personal.length?'Private chat stays off. Practice sharing is a separate choice.':'The athlete approves first, then the guardian confirms. Private messaging stays off.'
+   dialog.innerHTML=`<div class="family-home family-review-list">${familyTitle('Supervised coaching',staffDirectory?'Supervised athletes':'Family links',intro)}
+    ${change?.action==='request'?'<p role="status">Request saved. Ask the athlete to open Family links in the app. Their guardian can confirm after the athlete approves.</p>':''}
+    ${change?.action==='end'?'<p role="status">Family link removed.</p>':''}
+    ${familyCards}
     ${offices.map(o=>`<button type="button" data-school="${o.id}">Manage ${html(o.school)}</button>`).join('')}
-    ${cards||'<p>No family links yet. Ask your school or contact TenAceIQ support for supervised lessons.</p>'}
+    ${staffCards}
+    ${familyCards||staffCards?'':'<p>No family links yet. Ask your school or contact TenAceIQ support for supervised lessons.</p>'}
     ${request}<button type="button" class="secondary" data-refresh>Refresh links</button>${footer}</div>`
    bindDirectory(dialog,staffLinks)
    dialog.querySelectorAll<HTMLButtonElement>('[data-dir-open]').forEach(btn=>btn.onclick=()=>{
@@ -157,11 +161,11 @@ export function openFamily(client:SupabaseClient,owner:string,current:()=>boolea
     const target=Array.from(dialog.querySelectorAll<HTMLButtonElement>('[data-school]')).find(b=>b.dataset.school===btn.dataset.dirOpen)
     target?.click()
    })
-   dialog.querySelectorAll<HTMLButtonElement>('[data-school]').forEach(btn=>btn.onclick=()=>{
-    if(!valid()||busy||board)return
-    const scope=btn.dataset.school!
+   dialog.querySelectorAll<HTMLButtonElement>('[data-school],[data-review-access]').forEach(btn=>btn.onclick=()=>{
+    if(!btn.isConnected||!valid()||busy||board||document.hidden)return
+    const scope=btn.dataset.school??btn.dataset.reviewAccess!
     const space=workspaceState(owner).spaces.find(s=>s.id===scope)
-    if(!space)return
+    if(!space||btn.dataset.reviewAccess&&space.role!=='guardian')return
     scopeId=scope
     dialog.classList.add('ws-school')
     const switcher=(button:HTMLElement)=>{
@@ -175,21 +179,33 @@ export function openFamily(client:SupabaseClient,owner:string,current:()=>boolea
      const session=(await client.auth.getSession()).data.session
      if(!valid()||session?.user.id!==owner||!board)throw Error()
      return (await familyRequest(session,{action:'school',scope,...action})).board
-    },valid,back,close,switcher,()=>workspaceState(owner).prefs,async enabled=>{
+    },valid,back,close,switcher,()=>workspaceState(owner).prefs,async choice=>{
      if(!valid()||!board||scope!==scopeId)throw Error()
-     const {prefs}=workspaceState(owner)
+     const {prefs,spaces}=workspaceState(owner)
+     if(Array.isArray(choice)){
+      if(!spaces.some(s=>s.id===scope&&s.role==='guardian'))throw Error()
+      await saveWorkspaces(owner,{...prefs,mutedTopics:{...prefs.mutedTopics,[scope]:choice}})
+      return
+     }
      const quiet=prefs.quiet.filter(id=>id!==scope)
-     if(!enabled)quiet.push(scope)
+     if(!choice)quiet.push(scope)
      await saveWorkspaces(owner,{...prefs,quiet})
-    },focusPost,space.lesson,(count,calendar)=>updateFamilyFeedback(owner,scope,count,calendar),space.calendarCount!==undefined)
+    },focusPost,space.lesson,(count,calendar)=>updateFamilyFeedback(owner,scope,count,calendar),
+    {canAcknowledge:space.calendarCount!==undefined,start:btn.dataset.reviewAccess?'access':'schedule',
+     showAlerts,phone:space.role==='guardian'?guardianPhone(client,owner,scope,()=>valid()&&scope===scopeId):undefined})
+    showAlerts=false
     focusPost=undefined
    })
    dialog.querySelectorAll<HTMLElement>('[data-id]').forEach(card=>{
     const id=card.dataset.id!
     const approve=card.querySelector<HTMLButtonElement>('[data-approve]')
-    if(approve)approve.onclick=()=>void load({action:'approve',id})
+    if(approve)approve.onclick=()=>{if(card.isConnected)void load({action:'approve',id})}
     card.querySelector<HTMLButtonElement>('[data-end]')!.onclick=()=>{
-     if(confirm('End this family link or request? A new verified request is needed to reconnect.'))void load({action:'end',id})
+     if(!card.isConnected||busy||board||!valid())return
+     const link=links.find(l=>l.id===id)!
+     const action=link.status==='linked'?'Unlink accounts for':approve?'Decline this request for':'Cancel this request for'
+     const ref=link.role==='office'?id.slice(0,8).toUpperCase():familyReference(link,personal)
+     if(confirm(action+' '+link.school+(ref?' (link '+ref+')':'')+'? A new verified request is needed to reconnect.'))void load({action:'end',id})
     }
    })
    const form=dialog.querySelector('form')
@@ -213,6 +229,7 @@ export function openFamily(client:SupabaseClient,owner:string,current:()=>boolea
    direct=''
    const option=Array.from(dialog.querySelectorAll<HTMLButtonElement>('[data-school]')).find(o=>o.dataset.school===target)
    if(option&&workspaceState(owner).visible.some(s=>s.id===target)){option.click();return}
+   showAlerts=false
    const notice=document.createElement('p')
    notice.setAttribute('role','status')
    notice.textContent='This workspace is no longer available. Check your links or ask your school office.'

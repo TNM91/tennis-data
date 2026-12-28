@@ -6,7 +6,7 @@ import {html} from './html'
 import {nativeActionIcon} from './native-action-icons'
 import websiteUi from '../generated/website-ui.json'
 import {decorateSchool} from './school-crest'
-import type {WorkspaceChoices} from './workspaces'
+import type {GuardianTopic,WorkspaceChoices} from './workspaces'
 import {practiceHtml,practicePermission,bindPractice} from './school-practice'
 import {practiceAccessRead,samePracticeAccess,watchPracticeAccess} from './school-practice-access'
 import {guardianShortcut,showGuardianActivity} from './school-guardian'
@@ -103,13 +103,17 @@ function composer(b:SchoolBoard,page:Page){
 export function openSchoolDashboard(
  dialog:HTMLDialogElement,scope:string,role:SchoolBoard['role'],athlete:string,
  read:(action:SchoolAction)=>Promise<unknown>,valid:()=>boolean,back:()=>void,close:()=>void,
- switcher:(button:HTMLElement)=>void,prefs:()=>WorkspaceChoices,saveBadges:(enabled:boolean)=>Promise<void>,focusPost?:string,
- lesson?:boolean,feedbackCount?:(count:number,calendar:number)=>void,canAcknowledge=false,
+ switcher:(button:HTMLElement)=>void,prefs:()=>WorkspaceChoices,savePreferences:(choice:boolean|GuardianTopic[])=>Promise<void>,focusPost?:string,
+ lesson?:boolean,feedbackCount?:(count:number,calendar:number)=>void,
+ {canAcknowledge=false,start='schedule',showAlerts=false,phone}:{
+  canAcknowledge?:boolean;start?:'access'|'schedule';showAlerts?:boolean;phone?:import('./guardian-phone').PhonePreference
+ }={},
 ){
- let page:Page='schedule',serial=0,active=true,expiry:ReturnType<typeof setTimeout>|undefined
+ let page:Page=start,serial=0,active=true,expiry:ReturnType<typeof setTimeout>|undefined
  let stopAccess:(()=>void)|undefined
  let selected:string|undefined
- let guardianOpen=false
+ let guardianOpen=role==='guardian'&&showAlerts
+ let notificationsOpen=guardianOpen
  let reviewing:boolean|undefined
  let squadsOpen=false
  let squadView:SquadView|undefined
@@ -163,18 +167,21 @@ export function openSchoolDashboard(
   const focusId='post' in action&&action.intent!=='feedbackSeen'?action.post:focusPost,recorded=action.intent==='record'
   focusPost=undefined
   const detail=b.coaching.detail
-  const bindBrief=()=>bindGuardianBrief(dialog,b,accessPage,post=>{
+  const visitPost=(post:SchoolPost)=>{
    if(!live())return
    guardianOpen=false
    page=post.starts?'schedule':'updates'
    focusPost=post.id
    void load()
-  })
+  }
+  const bindBrief=()=>bindGuardianBrief(dialog,b,accessPage,visitPost)
   if(guardianOpen&&!selected){
    dialog.innerHTML=`<div class="family-home school-board">${controls}<div data-guardian-view></div>${button('Refresh','data-school-refresh')}</div>`
    bind()
    showGuardianActivity(dialog.querySelector<HTMLElement>('[data-guardian-view]')!,b,athlete,!prefs().quiet.includes(scope),message,{
-    submit:change=>void load(change),permissions:accessPage,badges:saveBadges,
+    submit:change=>void load(change),permissions:accessPage,badges:savePreferences,
+    alerts:{phone,open:notificationsOpen,muted:prefs().mutedTopics?.[scope]??[],save:savePreferences,
+     expanded:value=>{notificationsOpen=value},visit:visitPost},
     reviewing,lesson,onTab:waiting=>{reviewing=waiting},
     openPractice:post=>{selected=post;void load()},
    })
@@ -303,7 +310,7 @@ export function openSchoolDashboard(
   const content=page==='access'?accessPanel(b):(fixtures?'<h2>Match Day</h2>':composer(b,page))+(page==='schedule'||fixtures?recentMatches(b.matches):'')+recent+
    (page==='schedule'||fixtures?schedule.length?schedule.map(p=>scheduleCard(b,p,p===next,canAcknowledge)).join(''):'':
      news.map(p=>noticeCard(b,p)).join(''))+
-   ((page==='updates'?news:schedule).length?'':`<section><h2>${empty}</h2><p>${lesson?'Upcoming lessons will appear here.':fixtures?'Team matches will appear here when scheduled.':page==='schedule'?'Practices, matches and team meetings will appear here.':'Check back here for the latest from school staff.'}</p></section>`)
+   ((page==='updates'?news:schedule).length||page==='schedule'&&b.role==='guardian'?'':`<section><h2>${empty}</h2><p>${lesson?'Upcoming lessons will appear here.':fixtures?'Team matches will appear here when scheduled.':page==='schedule'?'Practices, matches and team meetings will appear here.':'Check back here for the latest from school staff.'}</p></section>`)
   dialog.innerHTML=`<div class="family-home school-board">${controls}
    <header class="school-mast"><small>${roleLabel}</small><h1 tabindex="-1">${html(b.school)}</h1>
     ${lesson?'<p>Supervised lessons · One family</p>':b.role==='athlete'?'<p>Your team schedule &amp; updates</p>':athlete?`<p>Athlete · ${html(athlete)}</p>`:`<p>${b.students} athletes · ${b.guardians} guardians</p>`}
@@ -324,7 +331,7 @@ export function openSchoolDashboard(
   bind()
   decorateSchool(dialog,prefs().crests?.[scope])
   const family=dialog.querySelector<HTMLButtonElement>('[data-guardian-hub]')
-  const openGuardian=()=>{guardianOpen=true;reviewing=undefined;void load()}
+  const openGuardian=()=>{guardianOpen=true;notificationsOpen=false;reviewing=undefined;void load()}
   if(family)family.onclick=openGuardian
   bindFamilyCenter(dialog,b,action=>void load(action),openGuardian)
   bindBrief()

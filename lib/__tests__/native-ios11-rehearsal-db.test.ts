@@ -603,5 +603,38 @@ it('rehearses partner practice, coaching and supervised Schools from the 478 bas
     has_function_privilege('anon',$1,'execute') as guest,has_function_privilege('authenticated',$1,'execute') as member`,['public.'+routine])
    expect(permissions.rows).toEqual([{backend:true,guest:false,member:false}])
   }
+  // Rehearse the 482 step on top of 481, including removal of the new triggers
+  // on rollback. Keep the existing registration and erasure contracts intact.
+  await exec('20261227001500')
+  const alertCheck=await readFile('supabase/operations/verify-guardian-device-alerts.sql','utf8')
+  const ready=async()=>(await db.query(alertCheck)).rows[0]
+  const beforeAlerts=await ready()
+  expect(beforeAlerts).toMatchObject({guardian_alerts_ready:false})
+  const upgrade=(await read('20261228000100')).trim()
+  expect(upgrade.match(/^(?:begin|commit|rollback);/gim)).toEqual(['begin;','commit;'])
+  expect(upgrade.endsWith('commit;')).toBe(true)
+  try{
+   await db.exec(upgrade.slice(0,-'commit;'.length))
+   expect(await ready()).toMatchObject({guardian_alerts_ready:true})
+   expect(await inventory()).toEqual(before)
+   for(const change of [
+    'grant execute on function public.native_guardian_device(uuid,uuid,text,text,uuid) to authenticated',
+    'grant select(routing) on private.guardian_devices to anon',
+    'alter table private.native_hit_push_devices disable trigger guardian_registration_reset',
+    'alter table private.native_school_families disable trigger guardian_link_reset'
+   ]){
+    await db.exec('savepoint drift')
+    await db.exec(change)
+    expect(await ready(),change).toMatchObject({guardian_alerts_ready:false})
+    await db.exec('rollback to drift; release drift')
+   }
+  }finally{await db.exec('rollback')}
+  expect(await ready()).toEqual(beforeAlerts)
+  expect(await inventory()).toEqual(before)
+  await exec('20261228000100')
+  expect(await ready()).toMatchObject({guardian_alerts_ready:true})
+  expect(await inventory()).toEqual(before)
+  expect(await familyState()).toMatchObject({family_ready:true})
+  await check(true)
  }finally{await db.close()}
 },90000)

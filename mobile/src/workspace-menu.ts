@@ -116,7 +116,7 @@ export function workspaceMenu(owner:string,trigger:HTMLElement,actions:MenuActio
      alert.hidden=false;alert.textContent='Wait for the school crest to finish preparing, then save.'
      return
     }
-    const next={hidden:list('show',false),start:start.value,calendar:list('calendar',true),quiet:list('alerts',false),crests}
+    const next={...prefs,hidden:list('show',false),start:start.value,calendar:list('calendar',true),quiet:list('alerts',false),crests}
     saving=true
     form.inert=true
     try{

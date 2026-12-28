@@ -6,7 +6,9 @@ export type SchoolSpace = {
  lesson?:boolean;feedback?:number;calendarCount?:number
  id:string; school:string; role:'staff'|'guardian'|'athlete'; athlete?:string; expires?:number
 }
-export type WorkspaceChoices = {hidden:string[]; calendar:string[]; quiet:string[]; start:string;crests?:Record<string,Crest>}
+export const guardianTopics=['schedule','approvals','attendance','feedback'] as const
+export type GuardianTopic=typeof guardianTopics[number]
+export type WorkspaceChoices = {hidden:string[]; calendar:string[]; quiet:string[]; start:string;crests?:Record<string,Crest>;mutedTopics?:Record<string,GuardianTopic[]>}
 export const roleTitle={staff:'School staff',guardian:'Guardian',athlete:'Athlete'}
 const defaults=():WorkspaceChoices=>({hidden:[],calendar:[],quiet:[],start:''})
 
@@ -29,6 +31,14 @@ export function choicesFor(raw:Partial<WorkspaceChoices>|null,spaces:SchoolSpace
  const ids=spaces.map(s=>s.id)
  const pick=(keys:unknown)=>Array.isArray(keys)?ids.filter(id=>keys.includes(id)):[]
  const hidden=pick(raw?.hidden)
+ // Persist preferences only. No notification text, attendance or event IDs.
+ const mutedTopics:Record<string,GuardianTopic[]>={}
+ for(const s of spaces){
+  const list=raw?.mutedTopics?.[s.id]
+  if(s.role!=='guardian'||!Array.isArray(list))continue
+  const filtered=guardianTopics.filter(topic=>list.includes(topic))
+  if(filtered.length)mutedTopics[s.id]=filtered
+ }
  const crests:Record<string,Crest>={}
  for(const s of spaces){
   if(s.role!=='staff')continue
@@ -36,6 +46,7 @@ export function choicesFor(raw:Partial<WorkspaceChoices>|null,spaces:SchoolSpace
   if(crest.color!=='royal'||crest.image)crests[s.id]=crest
  }
  return {hidden,calendar:pick(raw?.calendar).filter(id=>!hidden.includes(id)),quiet:pick(raw?.quiet),
+  ...(Object.keys(mutedTopics).length?{mutedTopics}:{}),
   ...(Object.keys(crests).length?{crests}:{}),
   start:raw?.start&&ids.includes(raw.start)&&!hidden.includes(raw.start)?raw.start:''}
 }

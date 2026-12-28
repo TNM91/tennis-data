@@ -47,6 +47,15 @@ describe('Verified school workspaces',()=>{
   expect(choicesFor(forged,memberships({band:'adult',links:[],offices:[office]}).spaces).crests)
     .toEqual({[link.id]:{color:'forest'}})
  })
+ it('keeps notification filters per guardian link and drops unknown categories and revoked scopes',()=>{
+  const {spaces}=memberships(two)
+  const [a,b]=spaces.map(space=>space.id)
+  const prefs=choicesFor({mutedTopics:{[a]:['feedback','feedback','attendance'],[b]:['schedule'],invalid:['approvals']}},spaces)
+  expect(prefs.mutedTopics).toEqual({[a]:['attendance','feedback'],[b]:['schedule']})
+  expect(choicesFor(prefs,[spaces[1]]).mutedTopics).toEqual({[b]:['schedule']})
+  expect(choicesFor(prefs,spaces.map(s=>({...s,role:'athlete'}))).mutedTopics).toBeUndefined()
+  expect(choicesFor(JSON.parse(`{"mutedTopics":{"${a}":["bad",null],"${b}":"schedule"}}`),spaces).mutedTopics).toBeUndefined()
+ })
  it('drops late reads after sign-out, even when the device store is slow',async()=>{
   let release!:(s:string)=>void
   vi.stubGlobal('localStorage',{getItem:()=>new Promise<string>(resolve=>{release=resolve})})

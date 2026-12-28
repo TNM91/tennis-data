@@ -3,6 +3,7 @@ import {readFile} from 'node:fs/promises'
 import {afterEach,expect,it,vi} from 'vitest'
 import {schoolMigrations} from './fixtures/school-migrations'
 import {withSchoolServices,type Database} from './fixtures/isolated-school-services'
+import {guardianJourney,installGuardianDevices,type Delivery} from './fixtures/guardian-device-journey'
 import {accountClient} from '../mobile-account-auth'
 import {supabaseKey} from '../supabase-public-config'
 import * as family from '../../app/api/mobile/family/route'
@@ -10,9 +11,36 @@ import * as setup from '../../app/api/admin/schools/route'
 import * as safety from '../../app/api/admin/team-chat/schools/route'
 
 // Exercise the normal sign-in checks and RPC client. Never use deployed config or a shared role cache.
+// Run after-response work deterministically and capture only at the two provider boundaries.
+type AppleRequest={device:{profile_id:string};href:string}
+const delivery=vi.hoisted(()=>({jobs:[] as Array<()=>Promise<void>>,apple:[] as Delivery[],android:[] as Delivery[]}))
+vi.mock('server-only',()=>({}))
+vi.mock('next/server',async original=>({...await original<object>(),after:(job:()=>Promise<void>)=>delivery.jobs.push(job)}))
+vi.mock('../native-chat-push-server',()=>({
+ nativePushConfiguration:()=>({}),
+ deliverAppleNotifications:async(rows:AppleRequest[],_config:unknown,render:(recipient:string,href:string)=>Delivery)=>
+  rows.map(({device,href})=>{
+   delivery.apple.push(render(device.profile_id,href))
+   return {device,result:{status:200},expired:false}
+  })
+}))
+vi.mock('../android-push-server',()=>({
+ androidPushConfiguration:()=>({}),
+ deliverAndroidNotification:async(_config:unknown,{payload}:{payload:Delivery})=>{
+  delivery.android.push(payload)
+  return {status:200}
+ }
+}))
+async function flush(){
+ for(const job of delivery.jobs.splice(0))await job()
+ return {apple:delivery.apple.splice(0),android:delivery.android.splice(0)}
+}
 vi.mock('../supabase-public-config',()=>({supabaseUrl:'https://family.invalid',supabaseKey:'sb_publishable_local'}))
 vi.mock('../server-account-role-cache',()=>({readCachedServerAccountRole:async()=>null,cacheServerAccountRole:()=>{}}))
-afterEach(()=>{vi.unstubAllGlobals();vi.unstubAllEnvs()})
+afterEach(()=>{
+ delivery.apple.length=delivery.android.length=delivery.jobs.length=0
+ vi.unstubAllGlobals();vi.unstubAllEnvs()
+})
 
 async function prepare(db:Database,key:string,send:typeof fetch){
   vi.stubGlobal('fetch',send)
@@ -39,6 +67,7 @@ const scenarios=['school','lesson',...(process.env.TIQ_SCHOOL_IOS_BUNDLE==='1'?[
 it.runIf(process.env.TIQ_SCHOOL_SERVICE_DIR).each(scenarios)('checks real local sign-ins and supervised %s access',async mode=>{
  await withSchoolServices(async(db,key,send)=>{
   await prepare(db,key,send)
+  if(mode!=='iOS bundle')await installGuardianDevices(db)
   const admin=accountClient(key)
   const sessions=new Map<string,string>()
   const credentials=new Map<Member,{email:string;password:string}>()
@@ -120,7 +149,8 @@ it.runIf(process.env.TIQ_SCHOOL_SERVICE_DIR).each(scenarios)('checks real local 
    const {rehearseScreens}=await import('./fixtures/school-safeguarding-browser')
    const {localReviewerMailbox}=await import('./fixtures/school-reviewer-mailbox')
    const mailbox=localReviewerMailbox(db,send,email('reviewer'),email('backup'))
-   await rehearseScreens({operator:mode==='lesson'?ids.operator:undefined,coach:ids.coach,athlete:ids.teen,
+   const phone=await guardianJourney(admin,ids.guardian,accessToken(ids.guardian),accessToken(ids.other),flush)
+   await rehearseScreens({phone,operator:mode==='lesson'?ids.operator:undefined,coach:ids.coach,athlete:ids.teen,
     guardian:ids.guardian,primary:ids.reviewer,backup:ids.backup,accessToken,beforeReview:mailbox.checkOpenReport,
     email:id=>email(members.find(role=>ids[role]===id)!),
     startPractice:async()=>{

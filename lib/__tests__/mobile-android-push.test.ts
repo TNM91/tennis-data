@@ -3,7 +3,7 @@ import type {Session,SupabaseClient} from '@supabase/supabase-js'
 import type {PushNotificationsPlugin} from '@capacitor/push-notifications'
 vi.mock('../../mobile/src/build-scope',()=>({firstPartyBuild:true}))
 import {createNativePush,nativePushRequest} from '../../mobile/src/native-push'
-import {Capacitor} from '@capacitor/core'
+import {Capacitor,type CapacitorHttp} from '@capacitor/core'
 import {coachAlertRequest} from '../../mobile/src/coach-alerts'
 import {nativePushPlatformHeader} from '../native-activity-push-token'
 const owner='11111111-1111-4111-8111-111111111111',other='22222222-2222-4222-8222-222222222222'
@@ -18,10 +18,37 @@ function fixture(permission='granted') {
   const request=vi.fn(async(_session:Session,data?:unknown)=>data?{ok:true}:{ok:true,available:true})
   const storage={getItem:vi.fn(async()=>saved),setItem:vi.fn(async(_key:string,value:string)=>{saved=value}),removeItem:vi.fn()}
   const client={auth:{getSession:vi.fn(async()=>({data:{session:session()},error:null}))}} as unknown as SupabaseClient
-  const onCoachActivityOpen=vi.fn(),onHitOpen=vi.fn(),onReceive=vi.fn(),onScoreOpen=vi.fn()
-  const controller=createNativePush(client,vi.fn(),{platform:'android',plugin:plugin as unknown as PushNotificationsPlugin,storage,request,onCoachActivityOpen,onHitOpen,onReceive,onScoreOpen})
-  return {controller,plugin,request,storage,handlers,onCoachActivityOpen,onHitOpen,onReceive,onScoreOpen,saved:()=>JSON.parse(saved)}
+  const onCoachActivityOpen=vi.fn(),onHitOpen=vi.fn(),onReceive=vi.fn(),onScoreOpen=vi.fn(),onGuardianOpen=vi.fn()
+  const guardianPost=vi.fn<typeof CapacitorHttp.post>()
+  const controller=createNativePush(client,vi.fn(),{platform:'android',plugin:plugin as unknown as PushNotificationsPlugin,storage,request,onCoachActivityOpen,onHitOpen,onReceive,onScoreOpen,onGuardianOpen,guardianPost})
+  return {controller,plugin,request,storage,handlers,onCoachActivityOpen,onHitOpen,onReceive,onScoreOpen,onGuardianOpen,guardianPost,saved:()=>JSON.parse(saved)}
 }
+it('resolves guardian taps only on the intended active account and sends no provider token to the settings API',async()=>{
+ const f=fixture(),href='/alerts?family='+other
+ const tap=(recipient:string,link=href)=>f.handlers.pushNotificationActionPerformed({notification:{data:{recipient,href:link}}} as never)
+ tap(owner)
+ expect(f.controller.hasPendingGuardian(owner)).toBe(true)
+ expect(f.controller.hasPendingGuardian(other)).toBe(false)
+ f.controller.setSession(session())
+ expect(f.onGuardianOpen).toHaveBeenCalledExactlyOnceWith(other,owner)
+ tap(other)
+ tap(owner,href+'#new')
+ tap(owner,href+'&action=enable')
+ expect(f.onGuardianOpen).toHaveBeenCalledTimes(1)
+ tap(owner)
+ expect(f.onGuardianOpen).toHaveBeenCalledTimes(2)
+ const post=f.guardianPost.mockResolvedValue({status:200,url:'',headers:{},data:{ok:true,owner,scope:other,enabled:true}})
+ try{
+  await expect(f.controller.guardianDevice!(owner,'enable',other)).resolves.toEqual({scope:other,enabled:true})
+  expect(post.mock.calls[0][0].data).toEqual({action:'enable',target:other,installationId:f.saved().id,secret:f.saved().secret})
+  expect(post.mock.calls[0][0].disableRedirects).toBe(true)
+  const pending=f.controller.guardianDevice!(owner,'open',other)
+  f.controller.setSession(null)
+  await expect(pending).rejects.toThrow()
+  tap(owner)
+  expect(f.onGuardianOpen).toHaveBeenCalledTimes(2)
+ }finally{f.controller.dispose()}
+})
 it('holds a cold Match Day notification for its account and rejects other users and malformed links',async()=>{
   const f=fixture(),href='/mylab?matchScoreNotice='+other
   const tap=(recipient:string,link=href)=>f.handlers.pushNotificationActionPerformed({notification:{data:{recipient,href:link}}} as never)
