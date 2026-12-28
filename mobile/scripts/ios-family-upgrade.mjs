@@ -162,7 +162,7 @@ async function verify(){
  const sim=(op,...args)=>execFileSync('xcrun',['simctl',op,device,...args],{encoding:'utf8',timeout:op==='install'?110000:60000}).trim()
  const path=await mkdtemp(join(tmpdir(),'tiq-family-run-')),copy=join(path,'App.app')
  try{
-  await cp('mobile/ios-build/Build/Products/Debug-iphonesimulator/App.app',copy,{recursive:true})
+  execFileSync('ditto',['mobile/ios-build/Build/Products/Debug-iphonesimulator/App.app',copy])
   const plist=join(copy,'Info.plist')
   const read=key=>execFileSync('plutil',['-extract',key,'raw','-o','-',plist],{encoding:'utf8'}).trim()
   assert.equal(read('CFBundleIdentifier'),app)
@@ -173,7 +173,7 @@ async function verify(){
   const identity='TIQSIM4800.'+app
   await writeFile(entitlements,'<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict>'+
    '<key>application-identifier</key><string>'+identity+'</string>'+
-   '<key>keychain-access-groups</key><array><string>'+identity+'</string></array></dict></plist>')
+   '<key>get-task-allow</key><true/></dict></plist>')
   // Start clean after the unsigned StoreKit probe. Keep the container across upgrades.
   sim('uninstall',app)
   for(const phase of ['prior','restored','signed-out']){
@@ -182,18 +182,32 @@ async function verify(){
    const source=phase==='prior'?'tiq-previous/mobile/bundled':'mobile/bundled'
    await cp(source,folder,{recursive:true})
    await installFixture(folder,phase)
-   execFileSync('codesign',['--force','--sign','-','--timestamp=none','--entitlements',entitlements,copy],{timeout:30000})
+   execFileSync('codesign',['--force','--sign','-','--timestamp=none','--generate-entitlement-der','--entitlements',entitlements,copy],{timeout:30000})
+   execFileSync('codesign',['--verify',copy],{timeout:30000})
    sim('install',copy)
    const report=join(sim('get_app_container',app,'data'),'Documents','family-result.txt')
    await rm(report,{force:true})
    // simctl parses launch options before the device identifier.
-   execFileSync('xcrun',['simctl','launch','--terminate-running-process',device,app,'--tiq-family-upgrade'],{timeout:60000})
+   try {
+    sim('launch',app,'--tiq-family-upgrade')
+   }catch(e){
+    // LaunchServices can briefly have no process handle after a fresh installation.
+    if(!String(e.stderr).includes('did not return a process handle'))throw e
+    await pause(4000)
+    sim('launch',app,'--tiq-family-upgrade')
+   }
    let value=''
    for(let i=0;i<55&&!value;i++){await pause(1000);value=await readFile(report,'utf8').catch(()=>'')}
    assert.equal(value,phase,'Simulator '+phase+' returned '+(value||'no report'))
    sim('terminate',app)
    console.log('iOS family upgrade passed',phase)
   }
+ }catch(e){
+  try{
+   const log=sim('spawn','log','show','--style','compact','--last','2m','--predicate','eventMessage CONTAINS "com.tenaceiq.prototype" OR process == "App"')
+   console.error(log.split('\n').filter(line=>/denied|launch|failed|exception|termination|crash|error|keychain/i.test(line)&&!/token|password|cookie|bearer/i.test(line)).slice(-25).map(line=>line.slice(0,240)).join('\n'))
+  }catch{}
+  throw e
  }finally{await rm(path,{recursive:true,force:true})}
 }
 

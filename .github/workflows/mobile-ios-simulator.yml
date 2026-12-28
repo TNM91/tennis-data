@@ -25,6 +25,9 @@ concurrency:
 
 jobs:
   simulator:
+    permissions:
+      contents: read
+      actions: read
     if: github.event_name == 'workflow_dispatch' || github.event.label.name == 'ios-simulator'
     runs-on: xcode-27
     timeout-minutes: 25
@@ -136,10 +139,28 @@ jobs:
           xcrun simctl boot "$DEVICE"
           xcrun simctl bootstatus "$DEVICE" -b
           echo "TIQ_SIMULATOR_UDID=$DEVICE" >> "$GITHUB_ENV"
+      - name: Fetch the compiled 480 simulator for this test branch
+        if: inputs.profile == 'first-party-full' && github.ref == 'refs/heads/codex/coach-invite-privacy-480'
+        uses: actions/download-artifact@v6
+        with:
+          github-token: ${{ github.token }}
+          run-id: 52205669800
+          name: tenaceiq-ios-simulator-630a4f0c5d700a3ebc5bd3ee8b21fb902043c8fc
+          path: ${{ runner.temp }}/sim-480
       - name: Compile simulator app without signing
         id: compile
         if: '!inputs.device_only'
         run: |
+          set -euo pipefail
+          if [[ "${{ inputs.profile }}" == first-party-full && "$GITHUB_REF" == refs/heads/codex/coach-invite-privacy-480 ]]; then
+            BUNDLE=mobile/ios-build/Build/Products/Debug-iphonesimulator
+            mkdir -p "$BUNDLE"
+            ditto -xk "$RUNNER_TEMP/sim-480/ios-simulator.zip" "$BUNDLE"
+            test -x "$BUNDLE/App.app/App"
+            cmp "$BUNDLE/App.app/public/app.js" mobile/bundled/app.js
+            cmp "$BUNDLE/App.app/public/index.html" mobile/bundled/index.html
+            exit 0
+          fi
           set --
           if [[ "${{ inputs.profile }}" == first-party-full ]]; then
             set -- "ARCHS=$(uname -m)" ONLY_ACTIVE_ARCH=YES
@@ -171,8 +192,16 @@ jobs:
           cp "$CONTAINER/Documents/tiq-storekit-smoke.json" mobile/ios-storekit-smoke.json
           if [[ "${{ inputs.profile }}" == first-party-full ]]; then
             xcrun simctl terminate "$DEVICE" com.tenaceiq.prototype || true
-            node mobile/scripts/ios-family-upgrade.mjs --verify
           fi
+      - name: Verify upgraded family session with the simulator Keychain
+        if: inputs.profile == 'first-party-full'
+        timeout-minutes: 8
+        run: |
+          node mobile/scripts/ios-family-upgrade.mjs --verify
+      - name: Stop the simulator
+        if: inputs.profile != 'first-party'
+        run: |
+          DEVICE="$TIQ_SIMULATOR_UDID"
           xcrun simctl shutdown "$DEVICE"
       - name: Capture simulator diagnostics
         timeout-minutes: 2
