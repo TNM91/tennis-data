@@ -2,7 +2,7 @@ export const ageChoices=['under13','teen','adult'] as const
 export type AgeChoice=typeof ageChoices[number]
 export type AgeBand=AgeChoice|'unknown'|'review'
 export type FamilyLink={
- lesson?:boolean;feedback?:number
+ lesson?:boolean;feedback?:number;calendarCount?:number;officeId?:string
  id:string;school:string;role:'office'|'athlete'|'guardian';status:'athlete'|'guardian'|'linked'
  athlete:string;guardian:string;expires:string
 }
@@ -52,6 +52,8 @@ export function familyState(data:unknown):FamilyState {
   state.offices.some(o=>!o||!uuid(o.id)||!text(o.school,96)||(o.lesson!==undefined&&typeof o.lesson!=='boolean'))||
   state.links.some(l=>!l||!uuid(l.id)||!text(l.school,96)||!text(l.athlete)||!text(l.guardian)||
    (l.lesson!==undefined&&typeof l.lesson!=='boolean')||
+   (l.officeId!==undefined&&(l.role!=='office'||!uuid(l.officeId)))||
+   (l.calendarCount!==undefined&&(l.role!=='guardian'||l.status!=='linked'||!Number.isInteger(l.calendarCount)||l.calendarCount<0||l.calendarCount>60))||
    (l.feedback!==undefined&&(!Number.isInteger(l.feedback)||l.feedback<0||l.feedback>20||l.feedback>0&&(l.status!=='linked'||l.role!=='guardian')))||
    !['athlete','guardian','linked'].includes(l.status)||!text(l.expires,48)||!Number.isFinite(Date.parse(l.expires))||
    !(state.band==='teen'?l.role==='athlete':state.band==='adult'&&(l.role==='office'||(l.role==='guardian'&&l.status!=='athlete')))))
