@@ -15,6 +15,7 @@ export function samePracticeAccess(a:SchoolBoard,b:SchoolBoard){
  const snapshot=(board:SchoolBoard)=>JSON.stringify([
   board.expires,board.school,board.coaching.enabled,board.coaching.shared,board.coaching.consent,
   board.coaching.detail?.post,board.coaching.detail?.members,board.guardianActivity,board.center?.feedback,
+  board.role==='guardian'&&(board.guardianActivity||board.center)?[board.athleteReplies,board.posts]:null,
  ])
  return snapshot(a)===snapshot(b)
 }

@@ -1,6 +1,8 @@
 import {coachMedalHtml,coachMedalPicker} from './coach-medals'
 import {challengeFields, challengePicker, isCoachChallenge} from './coach-challenge'
 import {openCoachMessages} from './coach-messages-view'
+import {directoryEntry} from './family-directory'
+import {openFamily} from './family-access'
 import {PLAYER_DEVELOPMENT_IDENTITIES} from '../../lib/player-development'
 import {getCoachAssignmentPackProgress} from '../../lib/coach-storage'
 import type {SupabaseClient} from '@supabase/supabase-js'
@@ -126,6 +128,7 @@ export function openCoachWorkspace(client: SupabaseClient, owner: string, curren
   let rosterFilter = emptyCoachRosterFilter(), rosterDraft = emptyCoachRosterFilter(), initialAssignment = initial?.assignment
   let challengeDraft=false
   let recognition:ReturnType<typeof openCoachMessages>|null=null
+  let families:ReturnType<typeof openFamily>|undefined
   let practiceFilter = emptyCoachPracticeFilter()
   let growthOverview: CoachGrowthOverview | null = null, growthError = ''
   let priorityFilter:PriorityFilter|undefined
@@ -135,7 +138,7 @@ export function openCoachWorkspace(client: SupabaseClient, owner: string, curren
     if (view === 'review' || view==='assign'&&followUpSourceId || view === 'confirm' && draft && (publishingDraft||!('kind' in draft)||draft.kind==='assignment'&&followUpSourceId)) dialog.scrollTop = 0
     dialog.querySelector<HTMLElement>('h2')?.focus({preventScroll: true})
   }
-  const dispose = () => {if (disposed) return; disposed = true; recognition?.dispose(); recognition=null; invitations?.dispose(); invitations = null; assessments?.dispose(); assessments = null; version++; snapshot = null; draft = null; fields = {}; practiceDateError='';practiceFocus='instructions';feedbackPlace=null;rosterFilter = emptyCoachRosterFilter(); rosterDraft = emptyCoachRosterFilter(); practiceFilter = emptyCoachPracticeFilter(); initialAssignment = undefined; followUpSourceId = ''; savedPracticeId=''; publishingDraft=false; followUpReferenceOpen=false;leaveAction = null; document.removeEventListener('visibilitychange', visibility); dialog.close(); dialog.remove(); if (current() && previous?.isConnected) previous.focus({preventScroll: true})}
+  const dispose = () => {if (disposed) return; disposed = true; families?.(); families=undefined; recognition?.dispose(); recognition=null; invitations?.dispose(); invitations = null; assessments?.dispose(); assessments = null; version++; snapshot = null; draft = null; fields = {}; practiceDateError='';practiceFocus='instructions';feedbackPlace=null;rosterFilter = emptyCoachRosterFilter(); rosterDraft = emptyCoachRosterFilter(); practiceFilter = emptyCoachPracticeFilter(); initialAssignment = undefined; followUpSourceId = ''; savedPracticeId=''; publishingDraft=false; followUpReferenceOpen=false;leaveAction = null; document.removeEventListener('visibilitychange', visibility); dialog.close(); dialog.remove(); if (current() && previous?.isConnected) previous.focus({preventScroll: true})}
   const rememberFeedbackField=(input:HTMLTextAreaElement)=>{
     if(!active()||busy||leaving||view!=='review'||draft||attempted||!input.isConnected||!dialog.contains(input)||!['note','nextFocus'].includes(input.name))return
     feedbackPlace={name:input.name as FeedbackField,start:input.selectionStart,end:input.selectionEnd,direction:input.selectionDirection,scrollTop:input.scrollTop}
@@ -146,6 +149,7 @@ export function openCoachWorkspace(client: SupabaseClient, owner: string, curren
   const isEditing = () => ['add', 'assign', 'review', 'confirm','edit-student','edit-assignment'].includes(view)
   const requestLeave = (action?: () => void, retain = false) => {
     if(!active())return
+    if(families){families();return}
     if (recognition?.isOpen()) {recognition.requestLeave(); return}
     if (invitations?.isOpen()) {invitations.back(); return}
     if (assessments?.isOpen()) {assessments.back(); return}
@@ -341,6 +345,7 @@ export function openCoachWorkspace(client: SupabaseClient, owner: string, curren
   }
   const back = () => {
     if(!active())return false
+    if(families){families();return true}
     if (recognition?.isOpen()) return recognition.back()
     if (invitations?.isOpen()) {invitations.back(); return true}
     if (assessments?.isOpen()) {assessments.back(); return true}
@@ -385,17 +390,22 @@ export function openCoachWorkspace(client: SupabaseClient, owner: string, curren
       ${coachFollowUpHtml(followUp ?? (detail!.moreAssignments || s.status === 'paused' ? undefined : suggestedFollowUp(detail!.assignments)), s.status === 'paused')}
       ${s.notes ? `<details><summary>Private coaching notes</summary><p class="coach-written">${html(s.notes)}</p></details>` : ''}<div class="coach-student-actions"><button type="button" class="secondary" data-coach-edit-student>Edit student</button><button type="button" data-coach-assign ${s.status === 'paused' ? 'disabled' : ''}>Assign practice</button></div>${s.status === 'paused' ? '<p>This connection is paused. Use Edit student to resume it before assigning work.</p>' : ''}${s.linked&&s.status!=='paused'?matchFocusPicker()+challengePicker(s.name,detail!.assignments,detail!.moreAssignments):''}<div data-coach-practice-tracker></div>`
     else if (snapshot) content = `<p class="coach-count">${snapshot.students.length}${snapshot.moreStudents ? '+' : ''} player${snapshot.students.length === 1 && !snapshot.moreStudents ? '' : 's'} shown · ${snapshot.students.filter(s => s.linked).length} connected</p><button type="button" data-coach-add>Add a student</button><div class="coach-record-list">${snapshot.students.map((s, i) => `<button type="button" class="secondary coach-record" data-coach-student="${i}"><span class="coach-avatar" aria-hidden="true">${html(s.name.trim().slice(0, 1).toUpperCase())}</span><span><strong>${html(s.name)}</strong><small>${html([s.level, statusLabel(s.status), s.linked ? 'Connected' : 'Roster only'].filter(Boolean).join(' · '))}</small></span><span aria-hidden="true">›</span></button>`).join('') || (rosterFilter.q || rosterFilter.status !== 'all' || rosterFilter.connection !== 'all' ? '<p>No players match these filters. Try another name or clear the filters.</p>' : '<p>No students are saved to your Coach account yet. Add a roster record to start planning.</p>')}</div>${snapshot.moreStudents ? '<p>Showing the first 100 matching players. Search by name or narrow the filters to find another player.</p>' : ''}`
-    if (view === 'students' && !leaving) content = `<form class="coach-roster-filter" data-coach-roster role="search" aria-label="Find a player">
+    if (view === 'students' && !leaving) content = (snapshot?directoryEntry(owner):'')+`<form class="coach-roster-filter" data-coach-roster role="search" aria-label="Find a player">
       <label for="coach-roster-q">Search players</label><input id="coach-roster-q" type="search" name="q" maxlength="100" value="${html(rosterDraft.q)}" placeholder="Player name" ${busy ? 'disabled' : ''}>
       <div class="coach-roster-options"><div><label for="coach-roster-status">Status</label><select id="coach-roster-status" name="status" ${busy ? 'disabled' : ''}>${coachRosterStatuses.map(status => `<option value="${status}" ${rosterDraft.status === status ? 'selected' : ''}>${status === 'all' ? 'All statuses' : html(statusLabel(status))}</option>`).join('')}</select></div>
       <div><label for="coach-roster-connection">Connection</label><select id="coach-roster-connection" name="connection" ${busy ? 'disabled' : ''}>${coachRosterConnections.map(connection => `<option value="${connection}" ${rosterDraft.connection === connection ? 'selected' : ''}>${({all: 'All players', connected: 'Connected', roster: 'Roster only'})[connection]}</option>`).join('')}</select></div></div>
       <div class="coach-roster-actions"><button type="submit" class="secondary" ${busy ? 'disabled' : ''}>Find players</button><button type="button" class="secondary" data-coach-roster-clear ${busy ? 'disabled' : ''}>Clear filters</button></div>
-      <small>Search and filters cover your whole roster.</small></form>` + content
+      <small>Search and filters cover your whole roster. Private connections require two adults. Roster-only players receive no messages.</small></form>` + content
     dialog.innerHTML = `<header class="coach-workspace-header"><small>Coach workspace</small><h2 tabindex="-1">${html(heading)}</h2><button type="button" class="secondary" data-coach-close ${busy ? 'disabled' : ''} aria-label="Close Coach workspace">Close</button></header>${receipt}${content}${receipt||reviewingFeedback||writingAssignment?'':status}${!leaving && !isEditing() ? `<div class="coach-footer"><button type="button" class="secondary" data-coach-refresh ${busy ? 'disabled' : ''}>Refresh records</button>${view !== 'students' || selected ? `<button type="button" class="secondary" data-coach-back ${busy ? 'disabled' : ''}>${view === 'assignment' ? 'Back to student' : 'All students'}</button>` : ''}</div>` : !leaving ? `<button type="button" class="secondary" data-coach-back ${busy ? 'disabled' : ''}>Back</button>` : ''}`
     const bind=(selector:string,action:()=>void)=>{
       const button=dialog.querySelector<HTMLButtonElement>(selector)
       button?.addEventListener('click',()=>{if(active()&&dialog.open&&!busy&&button.isConnected&&dialog.contains(button))action()})
     }
+    bind('[data-coach-families]',()=>{
+      const button=dialog.querySelector<HTMLButtonElement>('[data-coach-families]')
+      if(!button||families||!directoryEntry(owner))return
+      families=openFamily(client,owner,active,button,'',undefined,{closed:()=>{families=undefined}})
+    })
     bind('[data-challenge-list]',()=>{
       if(view!=='student'||!s?.linked||s.status==='paused')return
       practiceFilter={q:'',status:'challenge'}
@@ -432,7 +442,7 @@ export function openCoachWorkspace(client: SupabaseClient, owner: string, curren
     bind('[data-coach-close]',()=>requestLeave())
     if(view==='students'&&!leaving){
       const host=document.createElement('div');host.dataset.growthAttentionHost=''
-      dialog.querySelector('.coach-workspace-header')?.after(host)
+      ;(dialog.querySelector('.coach-lanes')??dialog.querySelector('.coach-workspace-header'))?.after(host)
       paintGrowthOverview()
     }
     bind('[data-coach-back]',()=>{back()})

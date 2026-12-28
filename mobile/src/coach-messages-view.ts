@@ -1,3 +1,4 @@
+import {bindCoachingAccess,coachingAccessCard} from './coaching-access'
 import type {SupabaseClient} from '@supabase/supabase-js'
 import {CapacitorHttp,Capacitor,type PluginListenerHandle} from '@capacitor/core'
 import {App} from '@capacitor/app'
@@ -55,7 +56,8 @@ export function openCoachMessages(client:SupabaseClient,owner:string,current:()=
  const showUnavailable=()=>{
   unavailable=true
   endConversation()
-  dialog.innerHTML='<header class="native-coach-header"><div><small>Private coaching</small><h1 tabindex="-1">Chat unavailable</h1></div><button type="button" class="secondary" data-close>Close</button></header><div class="coach-premium-body"><p role="status">This private conversation is no longer available.</p></div>'
+  dialog.innerHTML=`<header class="native-coach-header"><div><small>Private coaching</small><h1 tabindex="-1">Chat unavailable</h1></div><button type="button" class="secondary" data-close>Close</button></header><div class="coach-premium-body">${coachingAccessCard(false)}</div>`
+  bindCoachingAccess(dialog,()=>!disposed&&current())
   dialog.querySelector('[data-close]')?.addEventListener('click',dispose)
   dialog.scrollTop=0
   focus()

@@ -1,0 +1,64 @@
+dialog .coaching-access, .family-home .family-brief, dialog .coach-lanes {
+ --lane-line:#5175a581;
+ display:grid; grid-template-columns:minmax(0,1fr); gap:12px; min-width:0;
+ color:#f6faff; padding:clamp(14px,4.4vw,22px); border-radius:22px;
+ background:radial-gradient(ellipse at 92% -20%,#2366d17a,transparent 63%),linear-gradient(145deg,#112d54,#081a33 90%);
+ border:1px solid #42638d; box-shadow:inset 0 1px #b0d5ff14,0 8px 20px #02102129;
+ overflow-wrap:anywhere; text-align:left
+}
+dialog .coaching-access .ca-label,.family-home .family-brief .ca-label,dialog .coach-lanes .ca-label{
+ color:#bef25c; display:flex; gap:9px; align-items:center; text-transform:uppercase;
+ font-size:.76rem; font-weight:800; letter-spacing:.105em; line-height:1.45
+}
+.ca-label svg {flex:none; width:22px;height:22px}
+dialog .coach-path {display:grid;gap:.35rem;line-height:1.45;font-size:.93rem;color:#c3d7f3;border-left:3px solid #8fc8ff;padding-left:14px;overflow-wrap:anywhere}
+dialog .coach-path strong{color:#f5faff;letter-spacing:-.02em}
+dialog .coaching-access h3,.family-home .family-brief h2,dialog .coach-lanes h3 {
+ color:#f7fbff; margin:0; font-size:clamp(1.2rem,5.4vw,1.58rem); letter-spacing:-.035em; line-height:1.16
+}
+dialog .coaching-access p,.family-home .family-brief p,dialog .coach-lanes p{
+ font-size:.96rem; color:#ccdcf3; margin:0;line-height:1.49
+}
+dialog .coaching-access .ca-tip {font-size:.87rem;color:#bbd1eb}
+dialog .coaching-access .ca-family {display:grid;gap:5px; border-top:1px solid var(--lane-line); padding-top:15px}
+dialog .coaching-access [role=alert]:empty{display:none}
+dialog.coach-workspace-dialog .coaching-access p[role=status]:not(:empty),
+dialog .coaching-access p[role=status]:not(:empty){
+ background:none;border:0;box-shadow:none;margin:0;padding:0;color:#ccdcf3;font-size:.96rem;line-height:1.49
+}
+dialog .coaching-access button,dialog .coach-lanes button,.family-home .family-brief button {
+ min-height:46px; min-width:0; max-width:100%; margin:0; padding:10px 13px;
+ white-space:normal;overflow-wrap:anywhere; font-size:1rem
+}
+dialog .coaching-access [data-age-access] {color:#041831;background:linear-gradient(#cafa67,#ace835);border:0;border-radius:15px;font-weight:750}
+.family-home .family-title [data-review-family]{grid-column:1/-1}
+.family-home .family-title [data-review-family][hidden]{display:none}
+.family-home [data-coach-notice] ~ [data-private-links]{display:none}
+.coach-workspace-dialog .coach-lanes [data-coach-families]{display:flex;align-items:center;justify-content:space-between;gap:8px;text-align:left}
+.coach-workspace-dialog .coach-lanes [data-coach-families] span{color:#a0d5ff;font-size:1.45rem}
+.family-home.school-board .family-brief { gap:14px;background:radial-gradient(ellipse at 90% -15%,#275bc19c,transparent 63%),linear-gradient(140deg,#123058,#081931 85%) }
+.family-home .family-brief .brief-next { display:grid; gap:5px; padding:3px 0 2px }
+.family-home .family-brief .brief-next small { color:#a9cffa; font-weight:700; font-size:.84rem; letter-spacing:.02em }
+.family-home .family-brief .brief-next time { font-weight:550; font-size:1rem; line-height:1.4; color:#ecf5ff }
+.family-home .family-brief .brief-links { display:grid; grid-template-columns:minmax(0,1fr) }
+.family-home.school-board .family-brief button.brief-link {
+ display:flex; justify-content:space-between; align-items:center; gap:10px; margin:0; padding:13px 2px; border-radius:0;
+ background:none; border:0; border-top:1px solid var(--lane-line); box-shadow:none; font-weight:720; text-align:left; color:white
+}
+.family-home .family-brief .brief-link:last-child {padding-bottom:4px}
+.family-home .family-brief .brief-link small {display:block; font-size:.86rem; color:#bed3ee; font-weight:500; letter-spacing:0; text-transform:none; margin-top:4px; line-height:1.4}
+.family-home .family-brief .brief-link span:last-child {color:#9ed9ff;font-size:1.6rem}
+.family-home .brief-stats {display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); font-size:.88rem; font-weight:620;color:#c2daf3}
+.family-home .brief-stats div+div {border-left:1px solid var(--lane-line);padding-left:18px}
+.family-home .brief-stats b {display:block; font-size:1.65rem;color:white;font-variant-numeric:tabular-nums}
+.family-home .family-directory {display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
+.family-home .family-link[hidden]{display:none}
+.family-home .dir-options { display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px }
+@media (max-width:22rem){.family-home .dir-options {grid-template-columns:minmax(0,1fr)}}
+.family-home .dir-options button {padding:9px 4px; font-size:.85rem; min-width:0; min-height:46px;white-space:normal;overflow-wrap:anywhere}
+.family-home .dir-options button[aria-pressed=true] {background:#173966;color:#cafa67;border-color:#bbec60}
+.family-home .family-link h2 {overflow-wrap:anywhere}
+.family-home .family-directory input {max-width:100%; min-width:0;box-sizing:border-box}
+.family-home .family-directory p {font-size:.87rem; font-weight:630; color:#bad1ef}
+.family-home .family-title:has([data-review-family]) button {grid-column:1/-1}
+:is(.coaching-access,.coach-lanes,.family-brief,.family-directory) :focus-visible{outline:3px solid #baf455;outline-offset:3px}

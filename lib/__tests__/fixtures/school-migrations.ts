@@ -6,4 +6,5 @@ export const schoolMigrations=[
  '27000800_supervised_school_drills','27000900_school_guardian_activity',
  '27001000_school_safety_dashboard','27001100_verified_school_ids','27001150_school_setup','27001200_school_safety_escalation',
  '27001400_supervised_lessons',
+ '27001500_guardian_schedule_notices',
 ]

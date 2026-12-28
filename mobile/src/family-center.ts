@@ -16,7 +16,7 @@ export function familyCenter(b:SchoolBoard,page:string,quiet:boolean){
  if(page==='access'&&guardian){
   return `<section class="fc-center">${heading('Family safety')}<h2>Who can see what?</h2>
    <p>${lesson?'Only your family and this instructor can see lesson updates.':'Team updates go to every linked family. Replies to practice questions are counted without names.'} Private chat stays off.</p>
-   <dl>${[['Practice records',choice(b.coaching.shared)],['Athlete RSVPs',choice(b.athleteReplies)],['Feedback badges',choice(!quiet)]]
+   <dl>${[['Practice records',choice(b.coaching.shared)],['Athlete RSVPs',choice(b.athleteReplies)],['Update badges',choice(!quiet)]]
     .map(([label,value])=>`<div><dt>${label}</dt><dd>${value}</dd></div>`).join('')}</dl>
    ${lesson?'':`<h3>Practice questions</h3><p>${permission&&!canAnswer?'Waiting for all linked guardians.':canAnswer?'Your athlete can answer.':'Only guardians can answer.'} One response per family. Turning this off removes the athlete’s current vote.</p>
     <button type="button" class="secondary" data-team-permission aria-pressed="${permission}">${permission?'Stop athlete voting':'Allow athlete voting'}</button>`}

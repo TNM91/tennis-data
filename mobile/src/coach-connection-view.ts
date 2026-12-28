@@ -2,6 +2,7 @@ import type {SupabaseClient} from '@supabase/supabase-js'
 import {html} from './match-details'
 import type {CoachSend} from './coach-workspace-data'
 import {coachConnectionRequest,CoachConnectionError} from './coach-connection-data'
+import {bindCoachingAccess,coachingAccessCard} from './coaching-access'
 import {coachInvitationToken,type CoachConnection} from '../../lib/native-coach-connection-contract'
 
 export function openCoachConnection(client:SupabaseClient,owner:string,current:()=>boolean,trigger?:HTMLElement,send?:CoachSend,initialLink='',options?:{connectedMessage:string;onClose:(connected:boolean)=>void}){
@@ -40,14 +41,19 @@ export function openCoachConnection(client:SupabaseClient,owner:string,current:(
  const render=()=>{
   if(!active())return
   let content=''
-  if(restricted)content=''
+  if(restricted)content=coachingAccessCard(true)
   else if(leaving)content=`<p>${attempted?'Your invitation may already be accepted. Check this link again before trying another connection.':'The invitation link will be cleared from this screen.'}</p><button type="button" data-connection-stay>Keep reviewing</button><button type="button" class="secondary" data-connection-leave>Leave invitation</button>`
   else if(data)content=`<article class="coach-plan"><small>${data.state==='connected'?'Connected':'Invited student'}</small><h3>${html(data.name)}</h3>${data.level?`<p>${html(data.level)}</p>`:''}${data.message?`<p class="coach-written">${html(data.message)}</p>`:''}${data.expiresAt&&data.state==='ready'?`<p>Accept by ${html(new Date(data.expiresAt).toLocaleDateString())}.</p>`:''}</article>${data.state==='connected'?'<p>Your coach can now share assignments with this account and review the check-ins you send.</p>':`<p>Connect this student record to the TenAceIQ account you’re signed in with. Your coach will see the practice check-ins you send.</p><button type="button" data-connection-accept ${busy||uncertain?'disabled':''}>${data.state==='reserved'?'Finish connection':'Connect my account'}</button>`}${data.state!=='connected'?`<button type="button" class="secondary" data-connection-check ${busy?'disabled':''}>${attempted?'Check connection':'Review invitation again'}</button>`:''}`
   else content=`<p>Paste the invitation link your coach shared. Sign in with the email address they invited.</p><form data-connection-form><label for="coach-connection-link">Invitation link</label><textarea id="coach-connection-link" name="link" maxlength="1024" autocomplete="off" autocapitalize="none" spellcheck="false" required ${busy?'disabled':''}>${html(link)}</textarea><button type="submit" ${busy?'disabled':''}>${attempted?'Check connection':'Review invitation'}</button></form>`
   const title=restricted?'Invitation unavailable':leaving?'Leave invitation?':data?.state==='connected'?'You’re connected':data?'Review invitation':'Accept coach invitation'
+  if(!restricted&&!leaving&&data?.state!=='connected'){
+   content=`<div class="coach-path"><strong>Private coaching · 18+</strong>
+     <span>Both adults complete the age check before connecting. For a teen, use Family links with a guardian.</span></div>`+content
+  }
   dialog.classList.toggle('coach-invite-restricted',restricted)
   if(restricted)dialog.setAttribute('aria-label',title)
-  dialog.innerHTML=`<header class="coach-workspace-header"><small>Coach & training</small><h2 tabindex="-1">${title}</h2><button type="button" class="secondary" data-connection-close ${busy?'disabled':''}>Close</button></header>${content}<p role="status">${html(notice)}</p>`
+  dialog.innerHTML=`<header class="coach-workspace-header"><small>Coach & training</small><h2 tabindex="-1">${title}</h2><button type="button" class="secondary" data-connection-close ${busy?'disabled':''}>Close</button></header>${content}${restricted?'':'<p role="status">'+html(notice)+'</p>'}`
+  if(restricted)bindCoachingAccess(dialog,active)
   dialog.querySelector('[data-connection-close]')?.addEventListener('click',back)
   dialog.querySelector('[data-connection-stay]')?.addEventListener('click',()=>{leaving=false;pendingLeave=null;render();focus()})
   dialog.querySelector('[data-connection-leave]')?.addEventListener('click',exit)

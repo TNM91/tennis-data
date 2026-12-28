@@ -1,6 +1,6 @@
 import {openSchoolWorkspace} from './school-workspace'
 import {ageScreen,privateHome,readFamily,openFamily,showPrivateCoachNotice} from './family-access'
-import {forgetWorkspaces,loadWorkspaces,refreshWorkspaces,watchWorkspaces,workspaceState} from './workspaces'
+import {familyAlertCount,forgetWorkspaces,loadWorkspaces,refreshWorkspaces,watchWorkspaces,workspaceState} from './workspaces'
 import {switchHeader,workspaceMenu} from './workspace-menu'
 import type {AgeChoice,FamilyState} from '../../lib/family-contract'
 import {mountDailyFocus,readTakeaway,todayTraining} from './daily-focus'
@@ -226,7 +226,7 @@ function chooseSpace(owner:string,button:HTMLButtonElement){
 function syncWorkspaceEntries(){
  const owner=(session??privacyOwner)?.user.id??''
  const {visible,pending,lessons,prefs}=workspaceState(owner)
- const updates=visible.filter(s=>s.feedback&&!prefs.quiet.includes(s.id))
+ const updates=visible.filter(s=>familyAlertCount(s)&&!prefs.quiet.includes(s.id))
  if(brand)switchHeader(brand,owner,button=>chooseSpace(owner,button))
  const privateLinks=app.querySelector<HTMLElement>('[data-private-links]')
  if(privateLinks){
@@ -241,8 +241,8 @@ function syncWorkspaceEntries(){
  if(host.hidden)return
  const button=document.createElement('button')
  button.type='button';button.className='secondary';button.dataset.schoolShortcut=''
- button.innerHTML=updates.length?'Coach feedback <span></span>':lessons?'Family coaching <span></span>':'School tennis <span></span>'
- button.querySelector('span')!.textContent=updates.length?updates.reduce((count,s)=>count+(s.feedback??0),0)+' new · Review ›':
+ button.innerHTML=updates.length?(updates.some(s=>s.calendarCount)?'Family updates':'Coach feedback')+' <span></span>':lessons?'Family coaching <span></span>':'School tennis <span></span>'
+ button.querySelector('span')!.textContent=updates.length?updates.reduce((count,s)=>count+familyAlertCount(s),0)+' new · Review ›':
   pending?'Review family links ›':visible.length===1?visible[0].school+' ›':'Choose team ›'
  button.onclick=()=>{
   if(updates.length===1)enterSpace(owner,button,updates[0].id)
@@ -1500,7 +1500,7 @@ function checkPrivacy(next:Session,preselection?:'teen'|'adult'){
    app.querySelector<HTMLElement>('[data-settings]')??undefined,undefined,undefined,undefined,true)
  }
  const family=()=>{
-  const trigger=app.querySelector<HTMLElement>('[data-family]')
+  const trigger=app.querySelector<HTMLElement>('[data-review-family]:not([hidden]),[data-family]')
   if(trigger&&current())closeFamily=openFamily(client,owner,current,trigger)
  }
  const home=(band:FamilyState['band']|'offline')=>{

@@ -156,6 +156,17 @@ Set `TIQ_SCHOOL_SMTP_TLS` to the directory containing the server certificate and
 
 The scheduled job uses its normal payload. A test adapter returns a failure on the first attempt and delivers subsequent messages to a loopback TLS SMTP inbox. Only reviewer and backup accounts under example.test are accepted. The listener parses the received MIME message and verifies the recipient, subject, body and review URL. It cannot relay mail. The URL is checked as text and never opened. Delete the temporary TLS material after testing.
 
+## Family dashboard and coaching access
+
+Run the safeguarding suite with `SCHOOLS_WEBKIT=1` and `SCHOOLS_IPHONE=1` for phone-sized coaching checks. Set `FAMILY_CENTER_CAPTURE` to a local filename prefix to keep screenshots of the directory, guardian dashboard, approvals and feedback from fictional accounts.
+
+- Open a private coach invite with a teen account. A linked teen can review Family links. An unlinked teen can return to practice. Neither path should fetch the private invitation. Changing accounts should close the directory and the coach workspace together.
+- As staff, filter by Pending and Linked. Search by the displayed account, the program or the short link ID. Two masked addresses can look alike. Only a linked entry with a matching staff appointment can open its schedule.
+- As a guardian, open the next lesson, RSVP and review a cancellation. A reply counts for the athlete. Each guardian acknowledges a cancellation separately. Confirm that turning badges off leaves the schedule and feedback available.
+- Withdraw check-in permission with the coach and athlete screens open. Both should clear the protected feedback on recheck. The safety report stays private.
+
+The mobile badges use the existing family reads. They do not send push notifications. For a release, pair `20261227001500_guardian_schedule_notices.sql` with the mobile family API before distributing the client. Older responses omit `calendarCount` and `officeId`. The app then skips cancellation acknowledgments and direct staff links to a specific schedule.
+
 ## Remaining checks
 
 An isolated cloud service, production schema dependencies, external mail delivery and store-signed builds need a separate rehearsal. Keep real athletes out of testing. An authorized adult must verify ages, the guardian relationship and instructor eligibility before enrollment.

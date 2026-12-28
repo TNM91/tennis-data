@@ -1,4 +1,5 @@
 import type {SchoolBoard} from '../../lib/school-dashboard'
+import {guardianBrief,needsChoice} from './guardian-brief'
 import {concerns,isConcern,type GuardianAction,type GuardianRecord} from '../../lib/school-guardian'
 import {drills,cues,medals,drillReports} from '../../lib/school-practice'
 import {repliesFor} from './school-drill-checkin'
@@ -9,7 +10,6 @@ export const guardianShortcut=`<button type="button" class="secondary guardian-s
  <span aria-hidden="true">${nativeActionIcon('members')}</span><span><strong>Family activity</strong>
  <span>Check-ins, permissions &amp; safety</span></span><span aria-hidden="true">›</span></button>`
 
-const needsChoice=(item:GuardianRecord)=>item.followUp?.consent===false&&!item.declined
 const date=(when:string)=>html(new Date(when).toLocaleString(undefined,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}))
 const stamp=(when:string)=>`<time datetime="${html(when)}">${date(when)}</time>`
 function activityCard(row:GuardianRecord,starts:string,lesson=false){
@@ -51,6 +51,7 @@ export function showGuardianActivity(host:HTMLElement,b:SchoolBoard,athlete:stri
    <small>${html(b.school)}</small><h1 tabindex="-1">Family activity</h1>
    <p>${athlete?'Athlete · '+html(athlete)+'<br>':''}Last 14 days</p></header>
    ${message?`<p class="school-confirmed" role="status" tabindex="-1" data-confirmation>${html(message)}</p>`:''}
+   ${guardianBrief(b,!!actions.lesson,!badges)}
    <details class="guardian-tools"><summary>Communication settings</summary>
     <p>${b.athleteReplies?'Athlete RSVPs on':'Guardian RSVPs only'} · Practice records ${b.coaching.shared?'on':'off'}</p>
     <button type="button" class="secondary" data-permissions>Manage permissions</button>

@@ -1,4 +1,5 @@
 import {familyCenter,bindFamilyCenter} from './family-center'
+import {guardianBrief,bindGuardianBrief,scheduleAttention} from './guardian-brief'
 import {centerIntent} from '../../lib/family-center'
 import {answers,events,notices,schoolBoard,type SchoolAction,type SchoolBoard,type SchoolPost} from '../../lib/school-dashboard'
 import {html} from './html'
@@ -37,7 +38,7 @@ const stamp=(s:string,zone=true)=>html(new Date(s).toLocaleString(undefined,{
 const dateLabel=(s:string)=>html(new Date(s).toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'}))
 const button=(name:string,attrs:string,primary=false)=>`<button type="button" ${attrs} class="${primary?'':'secondary'}">${name}</button>`
 
-function scheduleCard(b:SchoolBoard,p:SchoolPost,first:boolean){
+function scheduleCard(b:SchoolBoard,p:SchoolPost,first:boolean,canAcknowledge=false){
  const current=new Date(p.starts!)
  const day=html(current.toLocaleDateString(undefined,{day:'numeric'}))
  const month=html(current.toLocaleDateString(undefined,{month:'short'}))
@@ -54,7 +55,8 @@ function scheduleCard(b:SchoolBoard,p:SchoolPost,first:boolean){
   ${b.coaching.enabled&&!p.cancelled&&p.topic==='practice'?button('Open practice',`data-practice="${p.id}"`):''}
   ${b.matches.enabled&&!p.cancelled&&p.topic==='match'?`${b.role==='guardian'&&p.answer==='going'?
    '<p>Open Match Day to manage sharing this reply for lineup planning.</p>':''}${button('Open Match Day',`data-match="${p.id}"`)}`:''}
-  ${p.cancelled?'<p>Removed from the schedule. Replies are closed.</p>':summary+
+  ${p.cancelled?'<p>Removed from the schedule. Replies are closed.</p>'+(b.role==='guardian'&&canAcknowledge?
+   p.seen?'<p class="school-confirmed">Cancellation seen</p>':button('Acknowledge cancellation','data-cancel-seen'):''):summary+
    (t?b.schedule?button('Cancel event','data-withdraw'):'':canReply?
     `<div role="group" class="school-choices" aria-label="Reply for ${titles[p.topic]} ${stamp(p.starts!)}">${(Object.keys(answers) as (keyof typeof answers)[]).map(k=>
       button(answers[k],`data-answer="${k}" aria-pressed="${p.answer===k}"`)).join('')}</div>`
@@ -102,7 +104,7 @@ export function openSchoolDashboard(
  dialog:HTMLDialogElement,scope:string,role:SchoolBoard['role'],athlete:string,
  read:(action:SchoolAction)=>Promise<unknown>,valid:()=>boolean,back:()=>void,close:()=>void,
  switcher:(button:HTMLElement)=>void,prefs:()=>WorkspaceChoices,saveBadges:(enabled:boolean)=>Promise<void>,focusPost?:string,
- lesson?:boolean,feedbackCount?:(count:number)=>void,
+ lesson?:boolean,feedbackCount?:(count:number,calendar:number)=>void,canAcknowledge=false,
 ){
  let page:Page='schedule',serial=0,active=true,expiry:ReturnType<typeof setTimeout>|undefined
  let stopAccess:(()=>void)|undefined
@@ -161,6 +163,13 @@ export function openSchoolDashboard(
   const focusId='post' in action&&action.intent!=='feedbackSeen'?action.post:focusPost,recorded=action.intent==='record'
   focusPost=undefined
   const detail=b.coaching.detail
+  const bindBrief=()=>bindGuardianBrief(dialog,b,accessPage,post=>{
+   if(!live())return
+   guardianOpen=false
+   page=post.starts?'schedule':'updates'
+   focusPost=post.id
+   void load()
+  })
   if(guardianOpen&&!selected){
    dialog.innerHTML=`<div class="family-home school-board">${controls}<div data-guardian-view></div>${button('Refresh','data-school-refresh')}</div>`
    bind()
@@ -169,6 +178,7 @@ export function openSchoolDashboard(
     reviewing,lesson,onTab:waiting=>{reviewing=waiting},
     openPractice:post=>{selected=post;void load()},
    })
+   bindBrief()
    dialog.scrollTop=0
    ;(dialog.querySelector<HTMLElement>('[data-confirmation]')??dialog.querySelector('h1'))?.focus({preventScroll:true})
    return
@@ -291,7 +301,7 @@ export function openSchoolDashboard(
   const recent=page==='schedule'&&b.coaching.recent.length?`<details class="school-compose school-recent"><summary>Recent practices · ${b.coaching.recent.length}</summary>
     ${b.coaching.recent.map(r=>button(stamp(r.starts,false),`data-practice="${r.post}"`)).join('')}</details>`:''
   const content=page==='access'?accessPanel(b):(fixtures?'<h2>Match Day</h2>':composer(b,page))+(page==='schedule'||fixtures?recentMatches(b.matches):'')+recent+
-   (page==='schedule'||fixtures?schedule.length?schedule.map(p=>scheduleCard(b,p,p===next)).join(''):'':
+   (page==='schedule'||fixtures?schedule.length?schedule.map(p=>scheduleCard(b,p,p===next,canAcknowledge)).join(''):'':
      news.map(p=>noticeCard(b,p)).join(''))+
    ((page==='updates'?news:schedule).length?'':`<section><h2>${empty}</h2><p>${lesson?'Upcoming lessons will appear here.':fixtures?'Team matches will appear here when scheduled.':page==='schedule'?'Practices, matches and team meetings will appear here.':'Check back here for the latest from school staff.'}</p></section>`)
   dialog.innerHTML=`<div class="family-home school-board">${controls}
@@ -302,8 +312,9 @@ export function openSchoolDashboard(
    ${focusId&&!b.posts.some(p=>p.id===focusId)?'<p role="status">This event is no longer on your schedule.</p>':''}
    ${message?`<p class="school-confirmed" role="status">${html(message)}</p>`:''}
    ${page==='access'?'':courtAlerts(b)}
+   ${page==='schedule'?guardianBrief(b,!!lesson,prefs().quiet.includes(scope)):''}
    ${familyCenter(b,page,prefs().quiet.includes(scope))}
-   ${b.role==='guardian'&&(page==='schedule'||(page==='access'&&!b.center))?guardianShortcut:''}
+   ${b.role==='guardian'&&page==='access'&&!b.center?guardianShortcut:''}
    ${page==='schedule'&&!lesson?seasonLink(b):''}
    ${page==='schedule'&&b.role==='staff'&&b.matches.enabled?manageSquads:''}
    ${content}
@@ -316,6 +327,7 @@ export function openSchoolDashboard(
   const openGuardian=()=>{guardianOpen=true;reviewing=undefined;void load()}
   if(family)family.onclick=openGuardian
   bindFamilyCenter(dialog,b,action=>void load(action),openGuardian)
+  bindBrief()
   const hub=dialog.querySelector<HTMLButtonElement>('[data-season]')
   if(hub)hub.onclick=()=>{season='season';void load()}
   dialog.querySelectorAll<HTMLButtonElement>('[data-page]').forEach(tab=>tab.onclick=()=>{
@@ -370,6 +382,8 @@ export function openSchoolDashboard(
     if(answer!==p.answer)void load({intent:'reply',post:p.id,answer,revision:p.revision})
    })
    const ack=card.querySelector<HTMLButtonElement>('[data-ack]')
+   const seen=card.querySelector<HTMLButtonElement>('[data-cancel-seen]')
+   if(seen)seen.onclick=()=>void load({intent:'cancelSeen',post:p.id})
    if(ack)ack.onclick=()=>void load({intent:'ack',post:p.id})
    const cancel=card.querySelector<HTMLButtonElement>('[data-withdraw]')
    if(cancel)cancel.onclick=()=>{
@@ -415,7 +429,7 @@ export function openSchoolDashboard(
    if(previous&&samePracticeAccess(previous,board))return
    stopAccess?.()
    stopAccess=undefined
-   if(board.center&&role==='guardian')feedbackCount?.(board.center.feedback.length)
+   if(board.center&&role==='guardian')feedbackCount?.(board.center.feedback.length,scheduleAttention(board.posts).length)
    clearTimeout(expiry)
    expiry=setTimeout(()=>{if(live()&&n===serial)void load()},Math.min(delay,2147483647))
    const success={reply:'Family reply saved.',ack:'Update acknowledged.',publish:'Shared with linked families.',permission:'Permission updated.',withdraw:'Team updated.',overview:'',
@@ -426,7 +440,7 @@ export function openSchoolDashboard(
     lockLineup:board.roster?.locked?'Lineup locked.':'Lineup unlocked.',
     week:'',season:'',practice:'',sharing:'Practice sharing updated.',plan:lesson?'Lesson plan saved.':'Team plan saved.',record:'Player update saved.',
     drillReport:'Check-in shared.',drillReply:'Feedback shared.',drillConsent:'Drill permission updated.',
-    center:'',feedbackSeen:'Feedback marked as read.',openQuestion:'The team can vote for 72 hours.',closeQuestion:'Voting closed.',
+    center:'',cancelSeen:'Cancellation acknowledged.',feedbackSeen:'Feedback marked as read.',openQuestion:'The team can vote for 72 hours.',closeQuestion:'Voting closed.',
     teamAnswer:'Your family vote is in.',teamPermission:'Practice question settings updated.',
     guardianActivity:'',guardianDecision:action.intent==='guardianDecision'&&action.enabled?'Your approval is saved.':'Check-in off.',
     guardianReport:'Report received by TenAceIQ. It will not appear in shared updates.',

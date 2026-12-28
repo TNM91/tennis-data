@@ -26,6 +26,8 @@ const eslintConfig = defineConfig([
     "mobile/generated/**",
     "mobile/ios/**",
     "mobile/ios-first-party/App/App/public/**",
+    // The supervised coaching simulator copies the same generated native bundle.
+    "mobile/.family-sim-*/App/App/public/app.js",
     "mobile/bundled/app.js",
     "mobile/bundled-first-party/**",
     "tmp/**",

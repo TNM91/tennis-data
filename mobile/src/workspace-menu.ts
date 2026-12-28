@@ -1,7 +1,7 @@
 import {html} from './html'
 import {nativeActionIcon} from './native-action-icons'
 import {bindCrest,crestEditor,crestHtml,readCrest} from './school-crest'
-import {roleTitle,saveWorkspaces,watchWorkspaces,workspaceState,type SchoolSpace} from './workspaces'
+import {familyAlertCount,roleTitle,saveWorkspaces,watchWorkspaces,workspaceState,type SchoolSpace} from './workspaces'
 import websiteUi from '../generated/website-ui.json'
 import './workspace-menu.css'
 
@@ -14,9 +14,10 @@ export function switchHeader(brand:HTMLElement,owner:string,open:(button:HTMLBut
   return
  }
  const button=existing??document.createElement('button')
- const alerts=visible.some(s=>s.feedback&&!prefs.quiet.includes(s.id))
+ const alerts=visible.some(s=>familyAlertCount(s)&&!prefs.quiet.includes(s.id))
+ const schedule=visible.some(s=>s.calendarCount&&!prefs.quiet.includes(s.id))
  button.toggleAttribute('data-family-alert',alerts)
- button.setAttribute('aria-label','Switch workspace · Personal Tennis'+(alerts?' · New coach feedback':''))
+ button.setAttribute('aria-label','Switch workspace · Personal Tennis'+(schedule?' · New family updates':alerts?' · New coach feedback':''))
  if(existing)return
  button.type='button';button.dataset.switchWorkspace=''
  button.setAttribute('aria-haspopup','dialog')
@@ -53,7 +54,7 @@ export function workspaceMenu(owner:string,trigger:HTMLElement,actions:MenuActio
   const crests=Object.fromEntries(staff.map(s=>[s.id,readCrest(prefs.crests?.[s.id])]))
   const row=(s?:SchoolSpace)=>{
    const id=s?.id??'',current=id===(actions.current??'')
-   const alerts=s?.feedback&&!prefs.quiet.includes(id)?' · '+s.feedback+' new feedback':''
+   const alerts=s&&familyAlertCount(s)&&!prefs.quiet.includes(id)?' · '+familyAlertCount(s)+(s.calendarCount?' to review':' new feedback'):''
    return `<button type="button" data-space="${id}" data-palette="${crests[id]?.color??'royal'}" ${current?'aria-current="true"':''}>
     ${s?crestHtml(s.school,crests[id]):'<span class="ws-lab" aria-hidden="true">'+websiteUi.icons.lab+'</span>'}
     <span><strong>${s?html(s.school):'Personal Tennis'}</strong><small>${s?html(detail(s))+alerts:band==='teen'?'Private practice':'Your game, teams & chats'}</small></span>
