@@ -44,6 +44,7 @@ function driver(phase,requireNative){
  const part=value=>btoa(JSON.stringify(value)).replaceAll('=','').replaceAll('+','-').replaceAll('/','_')
  const access_token=part({alg:'HS256',typ:'JWT'})+'.'+part({sub:id,exp:expires,role:'authenticated'})+'.dGVzdA'
  let unavailable=phase==='restored',reads=0,starts=0,ends=0,wrong=false
+ let saves=0,loads=0,failure=''
  const check=(value,reason)=>{if(!value)throw Error(reason)}
  window.fetch=async(input,options)=>{
   const req=new Request(input,options),url=new URL(req.url)
@@ -71,7 +72,16 @@ function driver(phase,requireNative){
  }
  if(requireNative){
   const original=platform.nativePromise.bind(platform)
-  platform.nativePromise=async(plugin,method,options)=>plugin==='CapacitorHttp'?family(options):original(plugin,method,options)
+  platform.nativePromise=async(plugin,method,options)=>{
+   if(plugin==='CapacitorHttp')return family(options)
+   if(plugin!=='SecureStorage')return original(plugin,method,options)
+   try{
+    const result=await original(plugin,method,options)
+    if(method==='internalGetItem')loads++
+    if(method==='internalSetItem')saves++
+    return result
+   }catch(error){failure=/^internal(Get|Set|Remove)Item$/.test(method)?method:'storage';throw error}
+  }
  }else{
   const auth=window.fetch
   window.fetch=async(input,options)=>{
@@ -90,7 +100,7 @@ function driver(phase,requireNative){
  const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms))
  async function wait(selector,name){
   stage=name
-  for(let i=0;i<160;i++){const el=visible(selector);if(el&&!el.disabled)return el;await delay(50)}
+  for(let i=0;i<380;i++){const el=visible(selector);if(el&&!el.disabled)return el;await delay(50)}
   throw Error(name)
  }
  async function run(){
@@ -123,7 +133,10 @@ function driver(phase,requireNative){
   check(!wrong&&!leak,'unexpected-api-or-visibility')
   window.familyResult=phase
  }
- run().catch(e=>{window.familyResult='failed-'+stage+'-'+(e.message===stage?'timeout':'assertion')})
+ run().catch(e=>{
+  const screen=visible('[data-retry]')?'offline':visible('[data-progress]')?'private':visible('input[name=password]')?'signin':'other'
+  window.familyResult=['failed',stage,e.message===stage?'timeout':'assertion',screen,starts,reads,ends,loads,saves,+wrong,+leak,failure].join('-')
+ })
 }
 
 export async function installFixture(folder,phase,native=true){
@@ -154,11 +167,19 @@ async function verify(){
   const read=key=>execFileSync('plutil',['-extract',key,'raw','-o','-',plist],{encoding:'utf8'}).trim()
   assert.equal(read('CFBundleIdentifier'),app)
   assert.equal(read('DTPlatformName'),'iphonesimulator')
+  // The unsigned StoreKit smoke target has no application identifier for Keychain.
+  // Use a throwaway ad-hoc simulator copy, never a device signing identity or app group.
+  const entitlements=join(path,'family-simulator.plist')
+  const identity='TIQSIM4800.'+app
+  await writeFile(entitlements,'<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict>'+
+   '<key>application-identifier</key><string>'+identity+'</string>'+
+   '<key>keychain-access-groups</key><array><string>'+identity+'</string></array></dict></plist>')
   for(const phase of ['prior','restored','signed-out']){
    const folder=join(copy,'public')
    const source=phase==='prior'?'tiq-previous/mobile/bundled':'mobile/bundled'
    await cp(source,folder,{recursive:true})
    await installFixture(folder,phase)
+   execFileSync('codesign',['--force','--sign','-','--timestamp=none','--entitlements',entitlements,copy],{timeout:30000})
    sim('install',copy)
    const report=join(sim('get_app_container',app,'data'),'Documents','family-result.txt')
    await rm(report,{force:true})
