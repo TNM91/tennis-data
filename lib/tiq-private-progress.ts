@@ -5,8 +5,8 @@ import {tiqSkills} from './tiq-assessment-skills'
 // Match tags refer to one version of one scorecard. Only closed choices
 // may leave the device. Never accept identity, scores or free text.
 export type ProgressItems=Record<string,string>
-export type ProgressCopy={revision:string;savedAt:string;items:ProgressItems}
-export type ProgressWrite={kind:'save';expected:string|null;items:ProgressItems}|{kind:'remove';expected:string}
+export type ProgressCopy<T=ProgressItems>={revision:string;savedAt:string;items:T}
+export type ProgressWrite<T=ProgressItems>={kind:'save';expected:string|null;items:T}|{kind:'remove';expected:string}
 export const milestoneIds=['consistency','improvement','performance','record'] as const
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
 const skill=(id:string)=>tiqSkills.some(s=>s.id===id)
@@ -40,15 +40,17 @@ export function readProgressItems(raw:unknown):ProgressItems{
  }
  return items
 }
-export function readProgressCopy(raw:unknown):ProgressCopy|null{
+export function readPrivateCopy<T>(raw:unknown,read:(value:unknown)=>T):ProgressCopy<T>|null{
  if(raw===null)return null
  const {revision:id,savedAt,items,...extra}=object(raw)
  if(Object.keys(extra).length||typeof savedAt!=='string'||savedAt.length>40||!Number.isFinite(Date.parse(savedAt)))invalid()
- return {revision:revision(id),savedAt,items:readProgressItems(items)}
+ return {revision:revision(id),savedAt,items:read(items)}
 }
-export function readProgressWrite(raw:unknown):ProgressWrite{
+export function readPrivateWrite<T>(raw:unknown,read:(value:unknown)=>T):ProgressWrite<T>{
  const {kind,expected,...rest}=object(raw)
  if(kind==='remove'&&!Object.keys(rest).length)return {kind,expected:revision(expected)}
  if(kind!=='save'||Object.keys(rest).length!==1)invalid()
- return {kind,expected:expected===null?null:revision(expected),items:readProgressItems(rest.items)}
+ return {kind,expected:expected===null?null:revision(expected),items:read(rest.items)}
 }
+export const readProgressCopy=(raw:unknown)=>readPrivateCopy(raw,readProgressItems)
+export const readProgressWrite=(raw:unknown)=>readPrivateWrite(raw,readProgressItems)
