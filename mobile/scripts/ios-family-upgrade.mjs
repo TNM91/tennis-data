@@ -162,7 +162,8 @@ async function verify(){
    sim('install',copy)
    const report=join(sim('get_app_container',app,'data'),'Documents','family-result.txt')
    await rm(report,{force:true})
-   sim('launch','--terminate-running-process',app,'--tiq-family-upgrade')
+   // simctl parses launch options before the device identifier.
+   execFileSync('xcrun',['simctl','launch','--terminate-running-process',device,app,'--tiq-family-upgrade'],{timeout:35000})
    let value=''
    for(let i=0;i<55&&!value;i++){await pause(1000);value=await readFile(report,'utf8').catch(()=>'')}
    assert.equal(value,phase,'Simulator '+phase+' returned '+(value||'no report'))
