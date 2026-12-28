@@ -3,9 +3,7 @@ import { hashCalendarFeedToken } from '@/lib/calendar-feed-tokens'
 import { buildCoachStudentCalendarEvents } from '@/lib/coach-calendar'
 import {
   mapCoachAssignmentRow,
-  mapCoachStudentLinkRow,
   type CoachAssignmentRow,
-  type CoachStudentLinkRow,
 } from '@/lib/coach-storage'
 import { buildTennisCalendarFeed } from '@/lib/tiq-league-schedule-calendar'
 import { supabaseUrl } from '@/lib/supabase'
@@ -13,7 +11,6 @@ import { supabaseUrl } from '@/lib/supabase'
 export const dynamic = 'force-dynamic'
 export const runtime = 'nodejs'
 
-const coachStudentSelect = 'id,coach_user_id,player_user_id,player_id,player_name,identity_slug,level_label,player_email,player_phone,contact_preference,setup_status,status,notes,updated_at'
 const assignmentSelect = 'id,student_link_id,title,focus,due_date,status,assignment_json,updated_at'
 
 type CalendarFeedTokenRow = {
@@ -88,20 +85,17 @@ export async function GET(
     }
 
     const { data: studentData, error: studentError } = await supabase
-      .from('coach_player_links')
-      .select(coachStudentSelect)
-      .eq('id', studentLinkId)
+      .rpc('native_active_coach_pairs', {p_player: null, p_link: studentLinkId})
+      .select('id,player_name,player_user_id')
       .maybeSingle()
 
     if (studentError) throw studentError
     if (!studentData) return calendarResponse('Coach/student calendar not found.', 404)
 
-    const student = mapCoachStudentLinkRow(studentData as CoachStudentLinkRow)
+    const student = {id: studentData.id, playerName: studentData.player_name}
     const { data: assignmentData, error: assignmentError } = await supabase
-      .from('coach_assignments')
+      .rpc('native_coach_calendar_assignments', {p_player: studentData.player_user_id, p_links: [studentLinkId]})
       .select(assignmentSelect)
-      .eq('student_link_id', studentLinkId)
-      .in('status', ['assigned', 'completed'])
       .order('due_date', { ascending: true })
       .order('updated_at', { ascending: false })
       .limit(100)

@@ -77,6 +77,61 @@ it('orders roster attention oldest first without duplicating next-plan prompts a
   await db.exec(`update coach_assignments set assignment_json=assignment_json||'{"coachReview":{"note":"Good","nextFocus":"Return","reviewedAt":"2026-11-02T12:00:00Z"}}'::jsonb`)
   expect((await db.query<{v:{counts:{plan:number}}}>('select native_coach_growth_overview($1,$2) v',[coach,day])).rows[0].v.counts.plan).toBe(1)
 })
+it('withdraws coach priorities, shared ratings and observations together while retaining personal history and revocation',async()=>{
+  const migration=(name:string)=>readFile(new URL('../../supabase/migrations/'+name+'.sql',import.meta.url),'utf8')
+  await db.exec(await migration('20261117000100_native_coach_assessments'))
+  await db.exec(`create table private.adults(member uuid primary key);
+    create function private.native_age_matches(member_id uuid,expected text) returns boolean language sql as $$
+      select expected='adult' and exists(select from private.adults where member=member_id)$$;
+    create view team_chat_blocks as select a as owner_user_id,b as blocked_user_id from private.blocks;
+    insert into private.adults values('${coach}'),('${player}');
+    update coach_player_links set updated_at='2026-11-18T12:00:00Z';`)
+  const pair=await migration('20261227000500_private_coach_connections')
+  await db.exec(pair.slice(0,pair.indexOf('-- Recheck at both writes'))+'commit;')
+  await db.exec(await migration('20261227000700_private_coach_insights'))
+  await db.query(`insert into coach_assignments values ('practice',$1,'student-one','Private drill','assigned',$2,now(),current_date-2)`,[coach,JSON.stringify({tiqGrowth:block})])
+  await db.query(`insert into coach_assignments values ('check-in',$1,'student-one','Serve','completed',$2,now(),null)`,
+    [coach,JSON.stringify({playerCheckIn:{completedAt:day+'T00:00:00Z'}})])
+  const linkUpdatedAt='2026-11-18T12:00:00Z'
+  const share=async(kind:string,op:number,expected:string|null)=>(await db.query<{s:number}>('select write_native_tiq_assessment($1,$2) s',
+    [player,JSON.stringify({kind,id:id(1),student:'student-one',linkUpdatedAt,operation:id(op),expected})])).rows[0].s
+  const observe=async(n:number)=>(await db.query<{v:boolean}>('select share_native_coach_assessment($1,$2,$3,$4,$5) v',
+    [coach,'student-one',linkUpdatedAt,id(n),JSON.stringify({note:'Private feedback'})])).rows[0].v
+  const peek=async()=> (await db.query<{summary:{rows:unknown[]};observations:unknown[];feedback:unknown[];shared:{status?:number;items?:unknown[]};own:{items:unknown[];coaches:unknown[];shares:{active:boolean}[]}}>(
+    `select native_coach_growth_overview($1,current_date) summary,native_coach_assessments($2,null) observations,
+      native_coach_assessments($1,'student-one') feedback,native_tiq_assessment_history($1,null,'student-one') shared,
+      native_tiq_assessment_history($2) own`,[coach,player])).rows[0]
+  await db.exec('set role service_role')
+  expect(await share('share',101,null)).toBe(200)
+  expect(await observe(102)).toBe(true)
+  const initial=await peek()
+  expect(initial.shared.items).toHaveLength(1)
+  expect(initial.summary.rows).toHaveLength(1)
+  expect(initial.summary).toMatchObject({priorities:[{kind:'feedback'},{kind:'overdue'}]})
+  expect(initial.observations).toHaveLength(1)
+  expect(initial.feedback).toHaveLength(1)
+  expect(initial.own.shares[0].active).toBe(true)
+  for(const member of [player,coach]){
+    await db.exec(`begin;reset role;delete from private.adults where member='${member}';set role service_role;`)
+    const hidden=await peek()
+    expect(hidden.summary.rows).toEqual([])
+    expect(hidden.summary).toMatchObject({priorities:[],counts:{feedback:0,plan:0,reassess:0}})
+    expect(JSON.stringify(hidden.summary)).not.toMatch(/student-one|Private drill|Alex Player/)
+    expect(hidden.observations).toEqual([])
+    expect(hidden.feedback).toEqual([])
+    expect(hidden.shared.status).toBe(403)
+    expect(hidden.own.coaches).toEqual([])
+    expect(hidden.own.items).toHaveLength(1)
+    expect(hidden.own.shares[0].active).toBe(false)
+    expect(await observe(103)).toBe(false)
+    expect(await write({...create(),sourceAssignment:'practice'})).toBe(403)
+    expect(await share('revoke',104,id(101))).toBe(200)
+    expect(await share('share',105,id(104))).toBe(409)
+    await db.exec('rollback')
+  }
+  expect(await write({...create(),sourceAssignment:'practice'})).toBe(200)
+})
+
 it('groups player priorities, excludes medal recipients and keeps notes and other coaches out',async()=>{
   const load=async()=>readCoachGrowthOverview((await db.query<{v:unknown}>('select native_coach_growth_overview($1,$2) v',[coach,day])).rows[0].v,coach,day)
   await db.query(`insert into coach_assignments values

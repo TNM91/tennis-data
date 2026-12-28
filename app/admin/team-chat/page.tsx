@@ -11,7 +11,11 @@ export default function ChatModerationPage(){
 }
 function ChatReportsAccount(){
  const {session}=useAuth()
- return <ChatReports key={session?.user.id || 'signed-out'} token={session?.access_token || ''}/>
+ const token=session?.access_token||''
+ return <div key={session?.user.id||'signed-out'}>
+  <Link className={styles.secondary} href="/admin/school-safety">School safety and guardian reports →</Link>
+  <ChatReports token={token}/>
+ </div>
 }
 function ChatReports({token}:{token:string}){
  const [reports,setReports]=useState<Report[]>([]),[error,setError]=useState(''),[busy,setBusy]=useState(true),[refresh,setRefresh]=useState(0)

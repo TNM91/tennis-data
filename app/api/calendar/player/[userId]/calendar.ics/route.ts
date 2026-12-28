@@ -3,10 +3,7 @@ import { hashCalendarFeedToken } from '@/lib/calendar-feed-tokens'
 import { buildCoachStudentCalendarEvents } from '@/lib/coach-calendar'
 import {
   mapCoachAssignmentRow,
-  mapCoachStudentLinkRow,
   type CoachAssignmentRow,
-  type CoachStudentLink,
-  type CoachStudentLinkRow,
 } from '@/lib/coach-storage'
 import {
   mapPlayerCalendarItemRow,
@@ -24,7 +21,6 @@ import { loadAllPlayerCalendarItems } from '@/lib/player-calendar-storage'
 export const dynamic = 'force-dynamic'
 export const runtime = 'nodejs'
 
-const coachStudentSelect = 'id,coach_user_id,player_user_id,player_id,player_name,identity_slug,level_label,player_email,player_phone,contact_preference,setup_status,status,notes,updated_at'
 const assignmentSelect = 'id,student_link_id,title,focus,due_date,status,assignment_json,updated_at'
 
 type CalendarFeedTokenRow = {
@@ -120,24 +116,21 @@ export async function GET(
     const personalData = await loadAllPlayerCalendarItems(supabase, userId)
 
     const { data: linkData, error: linkError } = await supabase
-      .from('coach_player_links')
-      .select(coachStudentSelect)
-      .eq('player_user_id', userId)
-      .eq('status', 'active')
+      .rpc('native_active_coach_pairs', {p_player: userId, p_link: null})
+      .select('id,player_name')
       .limit(25)
 
     if (linkError) throw linkError
+    if (!Array.isArray(linkData)) throw Error('Invalid coaching calendar response')
 
-    const coachLinks = ((linkData ?? []) as CoachStudentLinkRow[]).map(mapCoachStudentLinkRow)
+    const coachLinks = linkData.map(row => ({id: row.id, playerName: row.player_name}))
     const linkIds = coachLinks.map((link) => link.id).filter(Boolean)
     let assignmentsByLinkId = new Map<string, CoachAssignmentRow[]>()
 
     if (linkIds.length) {
       const { data: assignmentData, error: assignmentError } = await supabase
-        .from('coach_assignments')
+        .rpc('native_coach_calendar_assignments', {p_player: userId, p_links: linkIds})
         .select(assignmentSelect)
-        .in('student_link_id', linkIds)
-        .in('status', ['assigned', 'completed'])
         .order('due_date', { ascending: true })
         .order('updated_at', { ascending: false })
         .limit(200)
@@ -154,7 +147,7 @@ export async function GET(
       .map(mapPlayerCalendarItemRow)
       .map((item) => buildPlayerItemEvent(item, request))
 
-    const coachEvents = coachLinks.flatMap((link: CoachStudentLink) =>
+    const coachEvents = coachLinks.flatMap(link =>
       absolutizePlayerFeedEvents(
         buildCoachStudentCalendarEvents(
           (assignmentsByLinkId.get(link.id) ?? []).map(mapCoachAssignmentRow),

@@ -2,8 +2,13 @@ import type {SupabaseClient} from '@supabase/supabase-js'
 export type CoachDbRow = Record<string, unknown>
 export function coachDb(tables: Record<string, CoachDbRow[]>) {
  const calls: {table: string; operation: string; filters: [string, unknown, string][]; payload?: CoachDbRow}[] = []
- const hooks = {fail: false, beforeWrite: null as null | ((table: string) => void)}
- const client = {from: (table: string) => {
+ const hooks = {fail: false, beforeWrite: null as null | ((table: string) => void),
+  privateCoaching: null as null | ((coach:string,player:string)=>unknown)}
+ const client = {rpc:(name:string,args:{p_coach:string;p_player:string})=>{
+  if(name!=='native_private_coaching_allowed'||!hooks.privateCoaching)throw Error('Unexpected coach RPC')
+  const data=hooks.privateCoaching(args.p_coach,args.p_player)
+  return {abortSignal:()=>({retry:async()=>({data,error:hooks.fail?{message:'unavailable'}:null})})}
+ },from: (table: string) => {
   const call = {table, operation: 'read', filters: [] as [string, unknown, string][], payload: undefined as CoachDbRow | undefined}; calls.push(call); let limit = Infinity
   const run = (single = false) => {
    if (hooks.fail) return {data: null, error: {message: 'private SQL detail'}}

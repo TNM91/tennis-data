@@ -1,0 +1,43 @@
+.form,.options,.search {
+ display:grid; grid-template-columns:minmax(0,1fr); gap:14px;
+ border:none; margin:0; padding:0; min-inline-size:0
+}
+.search { grid-template-columns:minmax(0,1fr) auto; align-items:end; gap:8px }
+.search:has(button:nth-of-type(2)) { grid-template-columns:minmax(0,1fr) auto auto }
+.toolbar { display:flex; gap:8px; flex-wrap:wrap }
+.toolbar button { flex:1 1 0; padding-inline:6px; background:#061a34a6 }
+.search label,.form label { display:grid; gap:6px; font-size:.95rem; font-weight:650; color:#edf6ff }
+.search input,.form input:not([type=checkbox]),.form select {
+ display:block; box-sizing:border-box; border-radius:14px; width:100%; max-width:100%;
+ min-width:0; min-height:48px; border:1px solid #5174a0; padding:9px 12px;
+ background:#06162e; color:#f6faff; font:inherit; font-size:1rem
+}
+.form input[type=datetime-local] { appearance:none; text-align:left }
+.form input[type=datetime-local]::-webkit-date-and-time-value { text-align:left }
+.search input::placeholder,.form input::placeholder { color:var(--muted); font-weight:450 }
+.options legend { padding:0 0 8px; font-weight:700 }
+.options { grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr)); gap:8px }
+.form label.choice {
+ display:flex; align-items:center; gap:12px; padding:12px;
+ border-radius:14px; border:1px solid var(--edge); cursor:pointer; font-weight:550
+}
+.form label.choice:has(:checked) { border-color:#6eacf6; background:#133969 }
+.form input[type=checkbox] { flex:none; width:20px; height:20px; accent-color:var(--lime); margin:0 }
+.form :is(input,select):focus-visible,.search input:focus-visible { outline:3px solid var(--ice); outline-offset:3px }
+.coverage {
+ display:flex; align-items:center; gap:7px 16px; flex-wrap:wrap; color:var(--muted);
+ padding-block:10px; border-block:1px solid var(--edge); font-size:.93rem
+}
+.coverage span { margin-right:auto }
+button.end { color:#ffd2b5; border-color:#93634a; background:none }
+@media (max-width:520px) {
+ .search:has(button:nth-of-type(2)) { grid-template-columns:1fr 1fr }
+ .search:has(button:nth-of-type(2)) label { grid-column:1/-1 }
+ .toolbar:has(button:nth-child(4)) { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)) }
+ .toolbar button { font-size:.89rem }
+ .coverage span { width:100% }
+}
+@media (max-width:355px) {
+ .toolbar:has(button:nth-child(3):last-child) { display:grid; grid-template-columns:1fr 1fr }
+ .toolbar:has(button:nth-child(3):last-child) button:first-child { grid-column:1/-1 }
+}
