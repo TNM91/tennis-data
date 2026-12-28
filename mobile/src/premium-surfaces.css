@@ -7811,6 +7811,70 @@ body[data-screen] .lab-trophy-case>.lab-next-medal:not([hidden]){display:grid;gr
 .training-dialog .practice-win [data-review] select { display:block;width:100%;text-overflow:ellipsis; }
 
 .practice-medal[data-metal=Monthly] { --edge:#a5ebff;--shine:#f3ffb0;--shade:#2198ba; }
+body .practice-honors [data-skill-medals] .skill-month,
+body .player-progress-dialog .player-progress-body>section.skill-month{
+  min-inline-size:0;overflow-wrap:anywhere;padding:16px;border:1px solid #43638b;border-radius:18px;
+  background:radial-gradient(ellipse 90% 200px at 100% 0%,#224ea255,transparent),var(--premium-card);
+  box-shadow:inset 0 1px #d6ebff1c;color:var(--premium-white);font-variant-numeric:tabular-nums
+}
+.practice-honors [data-skill-medals] .skill-month{margin-block:14px}
+.skill-month .skill-month-heading{
+  color:var(--premium-lime);font-size:.72rem;letter-spacing:.1em;text-transform:uppercase;font-weight:750;margin-bottom:12px
+}
+.skill-month .skill-month-lead{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:12px}
+.skill-month .skill-month-lead small{display:block;color:var(--premium-ice);font-size:.84rem;line-height:1.4;margin:0 0 4px}
+.skill-month .skill-month-lead h3{font-size:1.25rem;letter-spacing:-.024em;line-height:1.18;margin:0}
+.skill-month .skill-month-count{display:flex;align-items:baseline;gap:2px 8px;flex-wrap:wrap;margin-top:16px;color:var(--premium-copy)}
+.skill-month .skill-month-count strong{font-size:1.55rem;color:var(--premium-white);letter-spacing:-.035em}
+body .skill-month progress{
+  display:block;appearance:none;inline-size:100%;height:8px;margin:10px 0;border:0;--fill:var(--premium-lime);
+  background:#284871;accent-color:var(--premium-lime);border-radius:20px;overflow:hidden
+}
+.skill-month progress::-webkit-progress-bar{background:#284871}
+.skill-month progress::-webkit-progress-value{background:var(--premium-lime);border-radius:20px}
+.skill-month .skill-month-tiers{display:flex;flex-wrap:wrap;gap:5px 14px;margin-block:12px;color:#bacfe8;font-size:.8rem;font-weight:650}
+.skill-month .skill-month-tiers [data-earned=true]{color:var(--premium-lime)}
+.skill-month details summary{padding-block:14px;min-height:44px;font-weight:700}
+.skill-month details .skill-month-lead{border-top:1px solid var(--premium-line);padding-block:12px}
+.player-progress-dialog .skill-month label{display:block;min-inline-size:0;color:var(--premium-copy);font-weight:650}
+.player-progress-dialog .skill-month select{display:block;max-width:100%;margin-top:5px;box-sizing:border-box;font-size:1rem}
+.skill-month .skill-month-actions{display:flex;flex-wrap:wrap;gap:0 8px}
+.player-progress-dialog .skill-month button{inline-size:100%;padding-inline:8px;flex:2 1 9rem}
+.player-progress-dialog .skill-month button[data-month-edit]{flex:1 1 6rem}
+.player-progress-dialog .skill-month button[data-month-clear]{background:none;color:#ffc0c0;border:0}
+.player-progress-dialog .skill-month [data-month-notice]{color:var(--premium-ice);margin-bottom:0}
+.skill-month [data-month-notice]:empty{display:none}
+.player-progress-dialog .skill-month :is(.skill-sync,.skill-coach-offers){
+  margin:12px 0 0;padding:0;border:0;border-block-start:1px solid var(--premium-line);
+  background:none;border-radius:0;box-shadow:none;overflow-wrap:anywhere
+}
+.player-progress-dialog .skill-month :is(.skill-sync,.skill-coach-offers)>summary{
+  color:var(--premium-ice);padding:14px 0;cursor:pointer;line-height:1.35;font-size:.95rem
+}
+.skill-month :is(.skill-sync-row,.skill-coach-note,.skill-sync fieldset){
+  display:grid;gap:4px;margin:10px 0;padding:12px;border:1px solid var(--premium-line);
+  background:linear-gradient(122deg,#19386099,#0a1e3999);border-radius:16px;min-inline-size:0
+}
+.skill-month :is(.skill-sync-row,.skill-coach-note) small,.skill-month .skill-sync legend{
+  color:var(--premium-ice);font-size:.86rem;font-weight:650
+}
+.player-progress-dialog .skill-sync [role=status]{line-height:1.45;color:var(--premium-white);font-weight:600}
+.player-progress-dialog .skill-month .skill-sync label{
+  display:flex;gap:10px;align-items:center;min-height:48px;padding-block:8px;margin:0;font-size:.87rem
+}
+.skill-sync label+label{border-block-start:1px solid var(--premium-line)}
+.skill-sync label b{display:block;color:var(--premium-white);font-size:1rem}
+.player-progress-dialog .skill-month .skill-sync input[type=radio]{
+  appearance:auto;accent-color:var(--premium-lime);flex:none;inline-size:20px;block-size:20px;
+  min-height:0;min-width:0;margin:0;padding:0
+}
+.skill-sync label:has(:checked) b{color:var(--premium-lime)}
+.skill-month .skill-sync-row{grid-template-columns:auto minmax(0,1fr);align-items:center;gap:10px}
+.skill-sync-row .practice-medal{width:36px}
+.skill-sync-row b{display:block;margin-block-start:4px}
+.skill-sync fieldset small{font-size:.84rem;line-height:1.4;color:var(--premium-copy)}
+.player-progress-dialog .skill-sync button:last-child{border-color:transparent;background:none;box-shadow:none;color:var(--premium-ice)}
+@media(max-width:350px){.skill-month .skill-sync-row{grid-template-columns:1fr}.skill-sync-row .practice-medal{display:none}}
 .practice-honors [data-monthly-goal]:not(:empty),.monthly-progress {
   min-width:0;overflow-wrap:anywhere;border-radius:18px;border:1px solid #446994;padding:16px;margin:12px 0;
   background:radial-gradient(ellipse at top right,#1b4074,transparent 85%),#0a203e;
@@ -9639,6 +9703,33 @@ body dialog.tiq-report .week-impact-heading{
 }
 body dialog.tiq-report .week-impact-heading h3{margin:0;font-size:1.18rem;letter-spacing:-.02em}
 body dialog.tiq-report .week-impact-heading span{font-size:.85rem;color:#bcdafa;font-weight:650}
+body dialog.tiq-report .tiq-week p.week-takeaway{
+ margin:0 0 4px;padding:0 0 0 12px;border-inline-start:3px solid var(--premium-lime);
+ color:#e1efff;font-size:.94rem;line-height:1.45
+}
+body dialog.tiq-report .drill-rates{
+ display:grid;grid-template-columns:minmax(0,1fr);gap:9px;margin:9px 0 12px;padding-bottom:14px;
+ border-bottom:1px solid #426188;font-variant-numeric:tabular-nums
+}
+body dialog.tiq-report .drill-rate-title{
+ display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;justify-content:space-between;
+ font-size:1.12rem;letter-spacing:-.025em;font-weight:730
+}
+body dialog.tiq-report .drill-rate-title b{
+ background:#0a2140;color:#a7dbff;border:1px solid #3f6692;border-radius:20px;font-size:.84rem;
+ letter-spacing:0;padding:3px 10px
+}
+body dialog.tiq-report .drill-rates[data-gain=true] .drill-rate-title b{color:var(--premium-lime);border-color:#97cb594d}
+body dialog.tiq-report .drill-rate-row{
+ display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 10px;color:#c4dbf4;font-size:.84rem
+}
+body dialog.tiq-report .drill-rate-row>span:first-child{margin-inline-end:auto}
+body dialog.tiq-report .drill-rate-row>b{font-size:1rem;color:white}
+body dialog.tiq-report .drill-rate-row svg{display:block;width:100%;height:5px;border-radius:5px;color:#90afd2}
+body dialog.tiq-report .drill-rate-row:last-child svg{color:var(--premium-ice)}
+body dialog.tiq-report .drill-rates[data-gain=true] .drill-rate-row:last-child svg{color:var(--premium-lime)}
+body dialog.tiq-report .drill-match-label{color:#bcdafa;font-size:.84rem;font-weight:600}
+body dialog.tiq-report .drill-rate-detail{margin-bottom:12px}
 body dialog.tiq-report details.impact-week{
  background:radial-gradient(ellipse at 100% 0,#265ec766,transparent 69%),linear-gradient(135deg,#133766,#081c37);
  border-color:#4774a4;box-shadow:inset 0 1px #94caff24

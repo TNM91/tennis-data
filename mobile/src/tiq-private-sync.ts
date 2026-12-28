@@ -1,7 +1,8 @@
 import {CapacitorHttp} from '@capacitor/core'
 import type {SupabaseClient} from '@supabase/supabase-js'
-import {milestoneIds,readProgressCopy,readProgressItems,readProgressWrite,
+import {milestoneIds,readPrivateCopy,readProgressItems,readPrivateWrite,
  type ProgressCopy,type ProgressItems,type ProgressWrite} from '../../lib/tiq-private-progress'
+import {readSkillBook,type SkillBook} from '../../lib/tiq-skill-goals'
 import {scenarioOwner} from './captain-scenarios-data'
 import type {CoachSend} from './coach-workspace-data'
 import {reviewFingerprint,type ReviewCard} from './tiq-match-review'
@@ -10,23 +11,34 @@ import {reviewKey,takeawayKey,milestoneKey,matchFocusKey,syncKey} from './tiq-pr
 export class ProgressChanged extends Error {}
 export class DeviceProgressError extends Error {}
 const transport:CoachSend=(method,options)=>method==='GET'?CapacitorHttp.get(options):CapacitorHttp.post(options)
-export async function accountProgress(client:SupabaseClient,owner:string,active:()=>boolean,
- change?:ProgressWrite,send=transport){
+async function accountCopy<T>(client:SupabaseClient,owner:string,active:()=>boolean,
+ change:ProgressWrite<T>|undefined,send:CoachSend,collection:''|'skill-goals',
+ read:(value:unknown)=>T,equal:(a:T,b:T)=>boolean){
  const session=await scenarioOwner(client,owner,active)
  const r=await send(change?'POST':'GET',{
-  url:'https://www.tenaceiq.com/api/mobile/first-party/tiq-progress',
+  url:'https://www.tenaceiq.com/api/mobile/first-party/tiq-progress'+(collection?'?collection='+collection:''),
   headers:{Authorization:'Bearer '+session.access_token,'Cache-Control':'no-store','Content-Type':'application/json'},
   webFetchExtra:{cache:'no-store'},disableRedirects:true,responseType:'json',connectTimeout:12000,readTimeout:20000,
-  ...(change?{data:readProgressWrite(change)}:{})
+  ...(change?{data:readPrivateWrite(change,read)}:{})
  })
  await scenarioOwner(client,owner,active)
  if(r.status===409)throw new ProgressChanged()
  const data=r.data
  if(r.status!==200||data?.ok!==true||data.owner!==owner||data.releaseScope!=='first-party')throw Error()
- const copy=readProgressCopy(data.copy)
+ if((data.collection??'')!==collection)throw Error()
+ const copy=readPrivateCopy(data.copy,read)
  if(change?.kind==='remove'&&copy!==null)throw Error()
- if(change?.kind==='save'&&(!copy||copy.revision===change.expected||!sameItems(copy.items,change.items)))throw Error()
+ if(change?.kind==='save'&&(!copy||copy.revision===change.expected||!equal(copy.items,change.items)))throw Error()
  return copy
+}
+export function accountProgress(client:SupabaseClient,owner:string,active:()=>boolean,
+ change?:ProgressWrite,send=transport){
+ return accountCopy(client,owner,active,change,send,'',readProgressItems,sameItems)
+}
+export function accountSkillGoals(client:SupabaseClient,owner:string,active:()=>boolean,
+ change?:ProgressWrite<SkillBook>,send=transport){
+ return accountCopy(client,owner,active,change,send,'skill-goals',readSkillBook,
+  (a,b)=>JSON.stringify(a)===JSON.stringify(readSkillBook(b)))
 }
 const sameItems=(a:ProgressItems,b:ProgressItems)=>Object.keys(a).length===Object.keys(b).length&&Object.keys(a).every(k=>a[k]===b[k])
 async function tag(value:string){

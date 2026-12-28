@@ -1,4 +1,5 @@
 import {clearMatchFocus} from './tiq-match-focus'
+import {clearSkillMonths} from './skill-month'
 import {syncKey,reviewKey,takeawayKey} from './tiq-progress-keys'
 import {localCalendarDate} from './calendar-data'
 import type {TrainingSession} from './level-up-data'
@@ -32,6 +33,7 @@ function save(owner:string,book:RecordBook){
 export function clearMonthlyGoal(owner:string){
  try{
   localStorage.removeItem(key(owner))
+  clearSkillMonths(owner)
   localStorage.removeItem('tiq:monthly-medals:'+owner)
   clearMatchFocus(owner)
   localStorage.removeItem(syncKey(owner))
@@ -118,7 +120,7 @@ export function mountMonthlyGoal(host:HTMLElement,owner:string,rows:TrainingSess
   const canSet=max>count&&!earned
   const editing=canSet&&(!target||edit)
   host.innerHTML=`${goalProgress(state,!editing)}
-   ${!target?`<h4>${monthName(month)} goal</h4>`:''}
+   ${!target?`<h4>Court Champion · ${monthName(month)}</h4>`:''}
    ${editing?`<p>${prior?'Last month you practiced on '+prior+' '+(prior===1?'day':'days')+'. ':''}${count} ${count===1?'day':'days'} logged this month. Reach your goal to earn Court Champion.</p>
    <label>Practice days this month<span data-goal-picker><select data-days>${Array.from({length:max-count},(_,i)=>{
     const n=count+i+1

@@ -39,15 +39,18 @@ it('isolates players, denies direct client RPC access and refuses stale save or 
   await db.exec(`create role anon;create role authenticated;create role service_role;create schema private;
    create schema auth;create table auth.users(id uuid primary key);insert into auth.users values ('${player}'),('${other}');`)
   await db.exec(await readFile('supabase/migrations/20261224002000_native_tiq_private_progress.sql','utf8'))
+  await db.exec(await readFile('supabase/migrations/20261228000300_native_tiq_skill_goals.sql','utf8'))
   for(const role of ['anon','authenticated']){
    await db.exec('set role '+role)
    await expect(db.query("select native_tiq_private_progress($1,'read',null,null)",[player])).rejects.toThrow(/permission denied/)
    await expect(db.query('select * from private.native_tiq_private_progress')).rejects.toThrow(/permission denied/)
+   await expect(db.query("select native_tiq_skill_goals($1,'read',null,null)",[player])).rejects.toThrow(/permission denied/)
+   await expect(db.query('select * from private.native_tiq_skill_goals')).rejects.toThrow(/permission denied/)
   }
   await db.exec('set role service_role')
   rpc.mockImplementation(async(name,{p_owner,p_kind,p_expected,p_items})=>{
-   expect(name).toBe('native_tiq_private_progress')
-   const {rows}=await db.query<{data:unknown}>('select native_tiq_private_progress($1,$2,$3,$4) as data',
+   expect(['native_tiq_private_progress','native_tiq_skill_goals']).toContain(name)
+   const {rows}=await db.query<{data:unknown}>('select '+name+'($1,$2,$3,$4) as data',
     [p_owner,p_kind,p_expected,p_items===null?null:JSON.stringify(p_items)])
    return rows[0]
   })
@@ -72,7 +75,28 @@ it('isolates players, denies direct client RPC access and refuses stale save or 
   expect((await call(player,{kind:'remove',expected:next.revision})).status).toBe(200)
   expect((await (await call(player)).json()).copy).toBeNull()
   expect((await call(player,create)).status).toBe(200)
+  const goals=(id:string,write?:unknown)=>call(id,write,'?collection=skill-goals')
+  const save={kind:'save',expected:null,items:{'2024-02':{skill:'serve',target:3,days:['2024-02-29']}}}
+  expect((await goals('')).status).toBe(401)
+  expect((await call(player,save)).status).toBe(400)
+  expect((await goals(player,create)).status).toBe(400)
+  expect((await goals(player,{...save,items:{'2099-04':{skill:'serve',target:4,days:[]}}})).status).toBe(400)
+  expect((await goals(player,{...save,owner:other})).status).toBe(400)
+  expect((await call(player,save,'?collection=skill-goals&student='+other)).status).toBe(400)
+  const stored=await (await goals(player,save)).json()
+  expect(stored).toMatchObject({owner:player,collection:'skill-goals',copy:{items:save.items}})
+  expect((await (await goals(other)).json()).copy).toBeNull()
+  expect((await goals(player,save)).status).toBe(409)
+  const replace={...save,expected:stored.copy.revision}
+  expect((await goals(other,replace)).status).toBe(409)
+  const revision=(await (await goals(player,replace)).json()).copy.revision
+  expect((await goals(player,{kind:'remove',expected:stored.copy.revision})).status).toBe(409)
+  expect((await goals(player,{kind:'remove',expected:revision})).status).toBe(200)
+  expect((await (await goals(player)).json()).copy).toBeNull()
+  expect((await (await call(player)).json()).copy.items).toEqual(items)
+  expect((await goals(player,save)).status).toBe(200)
   await db.exec(`reset role;delete from auth.users where id='${player}'`)
+  expect((await (await goals(player)).json()).copy).toBeNull()
   expect((await (await call(player)).json()).copy).toBeNull()
  }finally{vi.unstubAllEnvs();await db.close()}
 },45000)

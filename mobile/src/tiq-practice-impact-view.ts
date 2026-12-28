@@ -1,6 +1,7 @@
 import type {Format} from '../../lib/tiq-performance'
 import {practiceImpact,type Outing,type WeeklyDrill} from './tiq-practice-impact'
 import type {ReviewCard} from './tiq-match-review'
+import {html} from './html'
 
 const dateLabel=(day:string,year=false)=>new Date(day+'T12:00:00').toLocaleDateString('en-US',{
  month:'short',day:'numeric',...(year?{year:'numeric'}:{})
@@ -11,12 +12,58 @@ export type ImpactActions={
  log?:()=>void
 }
 
+type Accuracy=NonNullable<WeeklyDrill['accuracy']>
+function scoreLine(label:string,score:Accuracy['recent']){
+ return `<span class="drill-rate-row">
+  <span>${label}</span><span>${score.clean}/${score.attempts}</span><b>${score.percent}%</b>
+  <svg aria-hidden="true" viewBox="0 0 100 5" preserveAspectRatio="none">
+   <rect width="100" height="5" fill="#436487"/>
+   <rect width="${score.percent}" height="5" fill="currentColor"/>
+  </svg></span>`
+}
+
+function practiceRates(data:Accuracy){
+ const {recent,previous,change}=data
+ const label=change===undefined?'Baseline':change===0?'Steady':change>0?'+'+change+' pts':'−'+Math.abs(change)+' pts'
+ return `<span class="drill-rates" data-gain="${(change??0)>0}">
+  <span class="drill-rate-title">On target <b>${label}</b></span>
+  ${previous?scoreLine('Prior 7 days',previous):''}
+  ${scoreLine('Last 7 days',recent)}
+ </span>`
+}
+
+function setupNote(data:Accuracy){
+ const {latest,previous,changedSetup}=data
+ const context=latest.context==='alone'?'Solo':latest.context==='partner'?'Partner':latest.context==='singles'?'Singles':'Doubles'
+ return `<div class="drill-rate-detail">
+  <b>${html(latest.result.label)} · ${context}</b>
+  <p>${previous?'Change is in percentage points.':'Repeat this setup next week to compare your accuracy.'}${changedSetup?' Other setups are excluded.':''}</p>
+ </div>`
+}
+
+export function weeklyTakeaway(drills:readonly WeeklyDrill[]){
+ // Only pair a trend with the next match for this week's comparable practice.
+ // A recent review of last month's practice is still visible in its own card.
+ for(const row of drills){
+  const {accuracy}=row
+  if(!accuracy?.change||!accuracy.followUp?.match)continue
+  const {state,match}=accuracy.followUp
+  if(state!=='Held up'&&state!=='Needs work')continue
+  const skill=accuracy.latest.skill.skill
+  const direction=accuracy.change>0?'rose':'fell'
+  const review=state==='Held up'?'a strength':'a practice focus'
+  return {row,text:`${skill} accuracy ${direction} in practice. You marked it as ${review} after your ${dateLabel(match.match_date)} ${match.format} match.`}
+ }
+}
+
 function weekSummary(row:WeeklyDrill,title:string){
  const {held,work,unclear,latest:{match,practice:{skill}}}=row
  const count=held+work+unclear
  const change=match&&row.changes.get(match.id)
  const tally=[held?'Held up · '+held:'',work?'Needs work · '+work:'',unclear?'Unclear · '+unclear:''].filter(Boolean)
  return `<summary><small>${skill.drill.title}</small>
+  ${row.accuracy?practiceRates(row.accuracy):''}
+  ${match?'<span class="drill-match-label">'+(match.format==='singles'?'Singles':'Doubles')+' · Match review'+(count>1?'s':'')+'</span>':''}
   <strong>${count>1?'Latest · ':''}${change??title}</strong>
   ${count>1?`<svg class="week-split" viewBox="0 0 100 4" preserveAspectRatio="none" aria-hidden="true">
    <rect width="100" height="4" fill="#6080a6"/>
@@ -60,13 +107,14 @@ export function mountImpact(host:HTMLElement,outings:Outing[],selected:Outing,to
  const label=match?`${dateLabel(practice.day)} drill → ${dateLabel(match.match_date)} ${format}`:`${dateLabel(practice.day)} drill · ${format}`
  const onlyThisWeek=weekly&&history.length===weekly.held+weekly.work+weekly.unclear
  const body=`<div class="impact-card" data-signal="${state}">
+   ${weekly?.accuracy?setupNote(weekly.accuracy):''}
    ${weekly?openingSets(weekly):''}
    <small>${label}</small>
    <strong>${skill.skill} · ${title}</strong>
    <p>${copy}</p>
    ${ask?`<button type="button" data-impact-review>Review ${dateLabel(ask.match_date,true)} ${format} match</button>`:
-     state==='Waiting'&&actions.log?'<button type="button" class="secondary" data-impact-log>Open match log</button>':
-     resolved?`<button type="button" class="secondary" data-impact-drill>Repeat ${skill.drill.title}</button>`:''}
+     state==='Waiting'&&actions.log?'<button type="button" class="secondary" data-impact-log>Open match log</button>':''}
+   ${(!ask&&resolved)||weekly?.accuracy?`<button type="button" class="secondary" data-impact-drill>Repeat ${skill.drill.title}</button>`:''}
   </div>
   ${history.length>1?`<details class="impact-history"><summary>
    ${onlyThisWeek?`<span>Review ${history.length} matches</span>`:`<span>${skill.skill} · Last 90 days</span><strong>${history.length} follow-up matches</strong>

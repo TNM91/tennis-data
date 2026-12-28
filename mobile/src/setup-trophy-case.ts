@@ -6,6 +6,8 @@ import type {ReviewCard} from './tiq-match-review'
 import {loadPersonalMatches} from './personal-match-data'
 import {coachMedalsHtml} from './coach-medals'
 import {monthlyMedal,mountMonthlyGoal,type GoalDrill} from './monthly-goal'
+import {skillMonth} from './skill-month'
+import {skillMonthTrophies} from './skill-month-view'
 import {bindSeasonRecap} from './season-recap'
 import {bindPlayerCard} from './player-profile-card'
 import { weeklyMedal, weeklyHonors, weeklyChallenge } from './weekly-challenge'
@@ -101,6 +103,7 @@ export function mountSetupTrophyCase(
       <div data-tiq-honors></div>
       <p role="status" data-practice-status></p>
       <div data-monthly-goal></div>
+      <div data-skill-medals></div>
       <div data-practice-awards></div>
       <button type="button" class="secondary" data-practice-progress>View training progress</button>
     </section>
@@ -245,6 +248,9 @@ export function mountSetupTrophyCase(
       if (!active() || request !== practiceRequest) return
       const medals = rememberPracticeAwards(owner, rows)
       practices=countedPractices(owner,rows,new Date())
+      const skill=skillMonth(owner,practices)
+      skill?.record()
+      host.querySelector<HTMLElement>('[data-skill-medals]')!.innerHTML=skillMonthTrophies(skill)
       syncMilestones()
       const pick=nextPracticeMedal(owner,rows,medals)
       if(pick){

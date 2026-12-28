@@ -102,6 +102,33 @@ export function weekOuting(outings:readonly Outing[],start:string){
   ??outings.find(o=>o.practice.day>=start&&o.state==='Waiting')
 }
 
+// Use the latest setup for each skill, even if another setup would show a
+// bigger gain. Count completed reps, not the average of rounded percentages.
+function weeklyAccuracy(outings:readonly Outing[],latest:CountedPractice,start:string){
+ if(latest.day<start)return
+ const previousStart=shiftCalendarDay(start,-7)
+ const current={clean:0,attempts:0,sessions:0},prior={clean:0,attempts:0,sessions:0}
+ let changedSetup=false
+ let followUp:Outing|undefined
+ for(const outing of outings){
+  const p=outing.practice
+  if(p.day<previousStart||p.skill.drill.id!==latest.skill.drill.id)continue
+  if(p.context!==latest.context||p.result.version!==latest.result.version||p.result.attempts!==latest.result.attempts){
+   changedSetup=true
+   continue
+  }
+  const totals=p.day>=start?current:prior
+  totals.clean+=p.result.clean
+  totals.attempts+=p.result.attempts
+  totals.sessions++
+  if(totals===current&&outing.match&&(!followUp||p.time>followUp.practice.time))followUp=outing
+ }
+ const rate=(row:typeof current)=>({...row,percent:Math.round(100*row.clean/row.attempts)})
+ const recent=rate(current),previous=prior.attempts?rate(prior):undefined
+ return {latest,recent,previous,changedSetup,followUp,
+  change:previous?recent.percent-previous.percent:undefined}
+}
+
 // Each drill can contribute once per match. The report total counts the
 // match once even when several different skills were practiced before it.
 export function weeklyDrillReport(owner:string,cards:readonly ReviewCard[],practices:readonly CountedPractice[],
@@ -109,14 +136,16 @@ export function weeklyDrillReport(owner:string,cards:readonly ReviewCard[],pract
  const {format,start,today}=week
  const matches=progressMatches(cards,today).filter(m=>m.format===format).reverse()
  const outings=outingsFromMatches(owner,matches,practices,today,format)
- const recent=outings.filter(o=>o.match?o.match.match_date>=start:o.state==='Waiting'&&o.practice.day>=start)
+ const recent=outings.filter(o=>o.match?o.match.match_date>=start:o.practice.day>=start)
   .sort((a,b)=>b.practice.time-a.practice.time)
  const ids=new Set<string>()
  const skills=new Set(recent.map(o=>o.practice.skill.id))
  const drills=Array.from(skills).flatMap(id=>{
   const rows=recent.filter(o=>o.practice.skill.id===id)
-  const latest=weekOuting(rows,start)
+  // Even when two matches share a date, the drill still counts toward practice.
+  const latest=weekOuting(rows,start)??rows[0]
   if(!latest)return []
+  const accuracy=weeklyAccuracy(outings,rows[0].practice,start)
   const seen=new Set<string>()
   const changes=new Map<string,string>()
   let held=0,work=0,paired=0,beforeWins=0,afterWins=0
@@ -138,7 +167,7 @@ export function weeklyDrillReport(owner:string,cards:readonly ReviewCard[],pract
     changes.set(match.id,before.state+' → '+state)
    }
   }
-  return [{latest,held,work,unclear:seen.size-held-work,changes,paired,beforeWins,afterWins,pending}]
+  return [{latest,accuracy,held,work,unclear:seen.size-held-work,changes,paired,beforeWins,afterWins,pending}]
  })
  return {outings,drills,matchCount:ids.size}
 }

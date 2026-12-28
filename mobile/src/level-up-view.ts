@@ -5,6 +5,8 @@ import {coachMedals} from '../../lib/coach-medals'
 import {weeklyChallenge,weeklyMedal} from './weekly-challenge'
 import {bindPlayerWeekRecap} from './player-week-recap'
 import {monthlyGoal,monthlyMedal,goalProgress} from './monthly-goal'
+import {skillMonth} from './skill-month'
+import {countedPractices} from './tiq-practice-progress'
 import {practiceCelebration} from './practice-celebration'
 import {medalHtml,rememberPracticeAwards,weeklyMilestoneHtml,type MedalTarget} from './practice-awards'
 import {pressurePrefix} from './tiq-development'
@@ -1642,7 +1644,9 @@ export function openLevelUp(client:SupabaseClient,owner:string,current:()=>boole
    'You reached your weekly target of '+challenge.challenge.target+' hits in two rounds.':'You completed your weekly drill on two different days.'}]:earned
   const month=firstPartyBuild?monthlyGoal(owner,history):null
   const awards=month?.record()?[...unlocked,{...monthlyMedal,achievement:'You reached your monthly goal of '+month.target+' practice '+(month.target===1?'day.':'days.')}]:unlocked
-  win=awards.length?practiceCelebration(awards,client,owner,active):null
+  const skillMedal=firstPartyBuild?skillMonth(owner,countedPractices(owner,history,new Date()))?.record():undefined
+  const medals=skillMedal?[...awards,skillMedal]:awards
+  win=medals.length?practiceCelebration(medals,client,owner,active):null
   if(historyCardId)historyCardId=LEVEL_UP_CARDS.some(card=>card.id===drillHistoryKey(row))?drillHistoryKey(row):''
   const practicedRep=cardFromInbox&&inboxSection==='weeks'
    ?trainingInboxLaunches(plans??[],null).find(launch=>launch.key===inboxReturnCard&&launch.cardId===row.cardId):undefined

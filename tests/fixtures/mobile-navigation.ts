@@ -410,8 +410,18 @@ Object.assign(window,{courtCheckInFixture})
 Object.assign(window,{chatUnreadFixture,matchDayFixture,calendarTeamFixture,coachChatFixture,coachUnreadFixture,coachAlertFixture,nativeCoachAlertFixture})
 Object.assign(window,{navigationFixture:fixtureState,calendarFixture,calendarPracticeFixture,calendarPaths,clearSyntheticCoachCache:clearCoachDeviceData,openSyntheticLink,updatesFixture,firstPartyUpdatesFixture,refreshNavigationSession,switchNavigationOwner,labProfileFixture,labDataReads,personalMatchFixture})
 Object.assign(window,{completionFixture,completionSnapshot,restoreCompletionSnapshot})
+if (new URL(location.href).searchParams.has('practice-plan-review')) {
+  if (new URL(location.href).searchParams.get('practice-plan-review') === 'late') {
+    const ready = new Promise<void>(resolve => window.addEventListener('release-scorecards', () => resolve(), {once: true}))
+    personalMatchFixture.beforeHistory = () => ready
+  }
+  const id = crypto.randomUUID(), match_date = '2026-11-20'
+  personalMatchFixture.rows.push({id, revision: crypto.randomUUID(), owner_user_id: navigationOwner, calendar_match_id: null,
+    match_date, created_at: match_date + 'T12:00:00.000Z', format: 'doubles', outcome: 'Won', score: '6-2 6-4', opponent: 'Practice pair'})
+  localStorage.setItem('tiq:match-check:v1:' + navigationOwner + ':' + id, JSON.stringify({match: match_date + '|doubles|Won|6-2 6-4', work: 'net'}))
+}
 const familyFixture={band:new URL(location.href).searchParams.get('age')||'adult',calls:[] as Record<string,unknown>[],
-  coachReads:0,
+  coachReads:0,lessonAnswer:null as string|null,
  status:new URL(location.href).searchParams.has('program')?'linked':'guardian',revoked:false,rollChanged:false,conflict:false,permission:false,ack:false,answer:null as string|null}
 Object.assign(window,{familyFixture})
 const trainingFixture={
@@ -440,7 +450,10 @@ window.fetch=async(input,init)=>{
     if(event.intent==='reply'&&familyFixture.conflict)return Response.json({ok:false},{status:409})
     if(event.intent==='permission')familyFixture.permission=event.enabled
     if(event.intent==='ack')familyFixture.ack=true
-    if(event.intent==='reply')familyFixture.answer=event.answer
+    const privateLesson=event.scope==='b695be93-cf84-40f8-b81c-36fe59f69fc4'
+    const responseKey=privateLesson?'lessonAnswer':'answer'
+    if(event.intent==='reply')familyFixture[responseKey]=event.answer
+    const answer=familyFixture[responseKey]
     const role=schoolOffice?'staff':familyFixture.band==='teen'?'athlete':'guardian'
     const t=trainingFixture
     if(event.intent==='guardianDecision'&&familyFixture.conflict)return Response.json({ok:false},{status:409})
@@ -475,13 +488,16 @@ window.fetch=async(input,init)=>{
      totals:schoolOffice?{going:21,maybe:4,out:2,seen:19}:null}
     const matches=schoolMatchFixture(role,event)
     return Response.json({ok:true,owner,board:{
+     ...privateLesson&&event.intent==='center'?{center:{
+      lesson:true,permission:false,canAnswer:false,feedback:[],question:null,
+     }}:{},
      ...role==='guardian'&&event.intent.startsWith('guardian')?{guardianActivity:{
       pending:t.pending,items:shared?[{...t.entry,post:t.last,revision:t.revision,declined:t.declined,followUp:{
        allowed:t.allow,consent:t.allow,report:t.allow?'help':null,response:t.allow?'demo':null,
        reportedAt:t.allow?'2028-03-10T23:00:00Z':null,respondedAt:t.allow?'2028-03-11T00:00:00Z':null,
       }}]:[],
      }}:{},
-     school:event.scope==='ec99138c-f339-49b9-a129-991da1fc55ba'?'West Valley Academy of Arts & Sciences · Girls’ Junior Varsity Tennis':'North Ridge High',role,scope:event.scope,expires:'2030-01-05T00:00:00Z',
+     school:privateLesson?'Oak Park Tennis':event.scope==='ec99138c-f339-49b9-a129-991da1fc55ba'?'West Valley Academy of Arts & Sciences · Girls’ Junior Varsity Tennis':'North Ridge High',role,scope:event.scope,expires:'2030-01-05T00:00:00Z',
      planning:planFixture(role,event),
      roster:squadFixture(schoolOffice,event,!!matches.detail),
      ...courtFixture(role,event,!!matches.detail),
@@ -494,11 +510,18 @@ window.fetch=async(input,init)=>{
      announce:schoolOffice&&new URL(location.href).searchParams.has('announcements'),students:schoolOffice?(testSeason||testLineup?125:35):null,guardians:schoolOffice?(testSeason||testLineup?148:44):null,
      permission:role==='guardian'?familyFixture.permission:null,athleteReplies:familyFixture.permission,
      posts:[
+      ...!privateLesson&&new URL(location.href).searchParams.has('family-week')?[
+       {...common,id:'2041cda4-dc09-4295-8c34-61f23414c786',topic:'match',starts:'2028-03-15T21:00:00Z'},
+       {...common,id:'ad1a0f4a-45b5-4642-aa58-b04a84da6518',topic:'meeting',starts:'2028-03-15T17:00:00Z',answer:'going',by:'guardian',revision:1},
+       {...common,id:'ca1af185-9c90-42ee-b9a4-856af6f83e40',topic:'practice',starts:'2028-03-17T22:00:00Z',cancelled:true},
+       {...common,id:'6dce0033-b7cf-4436-be95-227aeb98e3ec',topic:'match',starts:'2028-03-28T20:00:00Z'},
+      ]:[],
       ...testLineup?[{...common,id:lineupPost,topic:'match',starts:lineupStarts,answer:schoolOffice?null:'going',
        revision:schoolOffice?0:1,by:schoolOffice?null:'guardian',totals:schoolOffice?{going:125,maybe:0,out:0,seen:0}:null}]:[],
-      {...common,id:'12e8aaad-5592-42cc-96c0-560d1e78d122',topic:'practice',starts:'2028-03-13T21:00:00Z',
-       answer:familyFixture.answer,by:familyFixture.answer?role:null,revision:familyFixture.answer?1:0},
-      {...common,id:'171b4c71-42c3-45d1-acae-5a529636b215',topic:'weather',starts:null,seen:familyFixture.ack},
+      {...common,id:privateLesson
+       ?'c6eecc8a-a67b-4bdf-8e56-a6d12e78cb41':'12e8aaad-5592-42cc-96c0-560d1e78d122',topic:'practice',starts:'2028-03-13T21:00:00Z',
+       answer,by:answer?role:null,revision:answer?1:0},
+      ...privateLesson?[]:[{...common,id:'171b4c71-42c3-45d1-acae-5a529636b215',topic:'weather',starts:null,seen:familyFixture.ack}],
      ],
     }})
    }
@@ -543,6 +566,12 @@ window.fetch=async(input,init)=>{
   return api?Response.json(await api()):Response.json({ok:false},{status:503})
  }
  if(tiqUrl.pathname==='/api/mobile/first-party/tiq-progress'){
+  if(tiqUrl.search==='?collection=skill-goals'){
+   const service=(window as unknown as {skillGoalServer?:(write:unknown)=>Promise<{status:number;body:unknown}>}).skillGoalServer
+   if(!service)return Response.json({ok:false},{status:503})
+   const result=await service(init?.body?JSON.parse(String(init.body)):null)
+   return Response.json(result.body,{status:result.status})
+  }
   const server=(window as unknown as {privateProgressServer?:(write:unknown)=>Promise<{status:number;body:unknown}>}).privateProgressServer
   if(!server)return Response.json({ok:false},{status:503})
   const r=await server(init?.body?JSON.parse(String(init.body)):null)

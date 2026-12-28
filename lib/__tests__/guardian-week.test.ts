@@ -2,7 +2,8 @@ import {expect,it} from 'vitest'
 import type {SchoolPost} from '../school-dashboard'
 import type {GuardianRecord} from '../school-guardian'
 import {guardianWeek,guardianWeekCard} from '../../mobile/src/guardian-week'
-import {familyRows} from '../../mobile/src/family-roundup'
+import {familyRows,familySlots} from '../../mobile/src/family-roundup'
+import {familyWeeks,weeklyPlanner,plannerChoice} from '../../mobile/src/family-planner'
 import {familyNotifications} from '../../mobile/src/guardian-notifications'
 
 const clock=new Date(2028,2,12,12)
@@ -29,6 +30,64 @@ it('keeps the agenda scoped to a guardian and includes only outstanding cancella
  b.posts.find(p=>p.id==='cancelled')!.seen=true
  expect(familyRows(b,true,clock).filter(r=>r.post).every(r=>r.title.startsWith('Lesson'))).toBe(true)
  expect(familyRows(b,true,clock).some(r=>r.post==='cancelled')).toBe(false)
+})
+
+function slotFor(id:string,post:SchoolPost){
+ const link={id,school:id,role:'guardian' as const,status:'linked' as const,athlete:id,guardian:'G',expires:at(20)}
+ const [row]=familyRows({...view(),posts:[post]},false,clock)
+ return {link,row}
+}
+
+it('compares start instants, keeps every player action and distinguishes a shared practice',()=>{
+ const a=slotFor('A',event(1,'practice'))
+ const b=slotFor('B',event(1,'practice',{answer:'going'}))
+ const c=slotFor('C',event(1,'other',{answer:'maybe'}))
+ const later=slotFor('D',event(1,'later',{starts:new Date(a.row.at+60000).toISOString()}))
+ expect(familySlots([b,a])).toMatchObject([{heading:'Shared event',items:[a,b]}])
+ expect(familySlots([c,b,later,a])).toMatchObject([
+  {heading:'Same start',items:[a,b,c]},{heading:'',items:[later]},
+ ])
+ expect(familySlots([a,c,b,later])).toEqual(familySlots([c,b,later,a]))
+})
+
+it('keeps cancellations first and excludes declined, cancelled and unscheduled rows from same starts',()=>{
+ const a=slotFor('A',event(1,'practice'))
+ const out=slotFor('B',event(1,'declined',{answer:'out'}))
+ const cancelled=slotFor('C',event(1,'cancelled',{cancelled:true}))
+ const update=slotFor('D',event(1,'notice',{topic:'weather',starts:null,posted:at(1)}))
+ const slots=familySlots([a,out,update,cancelled])
+ expect(slots[0].items).toEqual([cancelled])
+ expect(slots.map(s=>s.heading)).toEqual(['','','',''])
+ expect(slots.flatMap(s=>s.items).filter(i=>i.row.rsvp==='pending')).toEqual([a])
+})
+
+it('places verified events on seven local dates, keeps times in order and skips empty weeks',()=>{
+ const day=slotFor('A',event(1,'early',{answer:'going'}))
+ const late=slotFor('A',event(1,'late',{starts:at(1,19)}))
+ const closed=slotFor('A',event(2,'cancelled',{cancelled:true}))
+ const past=slotFor('A',event(-1,'past-cancellation',{cancelled:true}))
+ const update=slotFor('A',event(1,'news',{topic:'weather',starts:null,posted:at(1)}))
+ const first=slotFor('A',event(7,'first',{starts:at(7,0)}))
+ const last=slotFor('A',event(6,'last',{starts:at(6,23)}))
+ const muchLater=slotFor('A',event(22,'later'))
+ const weeks=familyWeeks(familySlots([late,closed,first,past,day,last,update,muchLater]),clock)
+ expect(weeks.map(w=>w.offset)).toEqual([0,7,21])
+ expect(weeks[0].days.map(d=>d.slots.map(s=>s.items[0].row.post))).toEqual([
+  [],['early','late'],['cancelled'],[],[],[],['last'],
+ ])
+ expect(weeks[1].days[0].slots[0].items).toEqual([first])
+ expect(weeks[2].days[1].slots[0].items).toEqual([muchLater])
+})
+
+it('keeps event groups intact across clock changes and never reuses a missing day after refresh',()=>{
+ const groups=familySlots([slotFor('A',event(1,'practice')),slotFor('B',event(1,'lesson'))])
+ const weeks=familyWeeks(groups,new Date(2028,2,11,18))
+ expect(weeks[0].days[2].slots).toEqual(groups)
+ expect(weeks[0].days.map(d=>d.date.getDate())).toEqual([11,12,13,14,15,16,17])
+ const choice={...plannerChoice(),offset:7,day:2}
+ const markup=weeklyPlanner(familyWeeks([],clock),choice,()=>{throw Error('unexpected event')})
+ expect(markup).toContain('No upcoming events')
+ expect(choice).toMatchObject({day:-1,offset:0})
 })
 
 it('uses local calendar boundaries and keeps RSVP answers separate from recorded attendance',()=>{

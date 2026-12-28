@@ -1362,6 +1362,8 @@ async function lab(entry?:'coach'|'trophies'|PlayerLink|{scorecard:CalendarScore
         if(!active()||document.querySelector('dialog[open]'))return
         coachWorkspace=openPlayerProgress(client,current.user.id,active,trigger,()=>{
           if(active())starterTiq.querySelector<HTMLButtonElement>('[data-starter-edit]')?.click()
+        },starterAssessment.matchHistory,()=>{
+          if(active())starterTiq.querySelector<HTMLButtonElement>('[data-lab-page="week"]')?.click()
         })
       },{client,openPlan,focusChanged:dailyFocus?.refreshGamePlan,weekly:{
           existing:practicePlan.hasPlan,open:(trigger,week)=>openPlan(trigger,undefined,null,week),
@@ -1388,7 +1390,11 @@ async function lab(entry?:'coach'|'trophies'|PlayerLink|{scorecard:CalendarScore
       tiqAssessment=starterAssessment
       personalMatchLog=mountPersonalMatchLog(matchLog,client,current.user.id,active,personalMatchForm,{
         seed:scorecard,backToTeamResults:scorecardEntry?.backToTeamResults,requestNavigation:guardNavigation,scoreReviewShortcut,
-        onRecentScorecards:cards=>{starterAssessment.showRecentMatches(cards);syncMilestones()},onFocusScores:dailyFocus?.scores,
+        onRecentScorecards:cards=>{
+          starterAssessment.showRecentMatches(cards)
+          if (active() && coachWorkspace && 'matchesUpdated' in coachWorkspace) coachWorkspace.matchesUpdated()
+          syncMilestones()
+        },onFocusScores:dailyFocus?.scores,
         practices:()=>recentTraining?.owner===current.user.id&&recentTraining.summary.today===localCalendarDate()?recentTraining.summary.practices:[],
         drillGoal:(id,format)=>recentTraining?.owner===current.user.id&&recentTraining.summary.today===localCalendarDate()
           ?recentTraining.summary.goals.get(format+'/'+id):undefined,

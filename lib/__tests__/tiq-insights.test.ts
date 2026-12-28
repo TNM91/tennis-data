@@ -1,5 +1,10 @@
 import {afterEach,beforeEach,describe,expect,it,vi} from 'vitest'
 import {openDayDrill} from '../../mobile/src/tiq-daily-link'
+import {personalPracticePlan} from '../../mobile/src/personal-practice'
+import {skillMonth} from '../../mobile/src/skill-month'
+import {clearMonthlyGoal} from '../../mobile/src/monthly-goal'
+import type {SelfAssessmentHistory} from '../../mobile/src/player-progress-model'
+import type {CoachAssessment} from '../native-coach-assessment-contract'
 import {dailyFocus} from '../../mobile/src/daily-focus'
 import {clearReview,matchInsights,reviewWindow,type ReviewCard} from '../../mobile/src/tiq-match-review'
 import {comparePractice,countedPractices,drillComparison,progressMatches,practiceFollowUp} from '../../mobile/src/tiq-practice-progress'
@@ -30,7 +35,8 @@ function answer(m:ReviewCard,values:{best?:string;work?:string;pressure?:string}
 }
 beforeEach(()=>{
  store.clear()
- vi.stubGlobal('localStorage',{getItem:(key:string)=>store.get(key)??null,removeItem:(key:string)=>store.delete(key)})
+ vi.stubGlobal('localStorage',{getItem:(key:string)=>store.get(key)??null,removeItem:(key:string)=>store.delete(key),
+  setItem:(key:string,value:string)=>store.set(key,value)})
 })
 afterEach(()=>{vi.unstubAllGlobals()})
 
@@ -244,6 +250,54 @@ describe('Practice progress',()=>{
    context:'alone',feeling:'ready',accessMode:'player_plus',sharedWithCoach:false,workType:'court',...changes}
  }
  const practice=()=>countedPractices(member,[session()],now)[0]
+ describe('Personal practice plan',()=>{
+  const self:SelfAssessmentHistory={history:{current:{date,answers:{serve:0,return:1,rally:2,movement:1,net:1,points:1}},previous:null},legacy:undefined}
+  const coach:CoachAssessment={id:'focus',coach:'Sam',createdAt:'2026-12-15T12:00:00Z',
+   observation:{context:'lesson',focus:'serve',skills:{serve:1},note:'Private observation'}}
+  const plan=(cards:ReviewCard[],owner=member)=>personalPracticePlan(owner,cards,null,undefined,[],now).steps
+  it('combines matching sources once and keeps the coach assignment and counted score',()=>{
+   const match=card(0)
+   answer(match,{work:'serve'})
+   const {steps}=personalPracticePlan(member,[match],self,coach,[
+    session({id:'wrong',playerUserId:'other',completedAt:now.toISOString()}),
+    session({id:'partial',note:'practice',completedAt:now.toISOString()}),
+    session({id:'future',completedAt:'2027-01-10T12:00:00Z'}),session()
+   ],now)
+   expect(steps).toHaveLength(1)
+   expect(steps[0].assessment).toBe(coach)
+   expect(steps[0].reasons).toHaveLength(3)
+   expect(steps[0].reasons.join(' ')).not.toContain(coach.observation.note)
+   expect(steps[0].last?.day).toBe('2026-12-16')
+  })
+  it('ranks the coach, latest format and TiQ separately without cross-linking assignments',()=>{
+   const match=card(0,{format:'doubles'}),older=card(1)
+   answer(match,{work:'return'});answer(older,{work:'net'})
+   const {steps}=personalPracticePlan(member,[older,match],self,{...coach,observation:{...coach.observation,focus:'movement'}},[],now)
+   expect(steps.map(row=>row.drill.id)).toEqual(['split-step-rhythm','return-depth-lane','serve-target-call'])
+   expect(steps.map(row=>row.assessment?.id)).toEqual(['focus',undefined,undefined])
+  })
+  it('drops outdated, wrong-player, changed and ambiguous match signals',()=>{
+   const match=card(0)
+   answer(match,{work:'serve'})
+   expect(plan([match],'other')).toEqual([])
+   expect(plan([{...match,score:'6-0 6-1'}])).toEqual([])
+   expect(plan([match,card(1,{match_date:date,format:'doubles'})])).toEqual([])
+   for(const match_date of ['2026-12-25','2026-09-25']){
+    const outside={...match,match_date}
+    answer(outside,{work:'serve'})
+    expect(plan([outside])).toEqual([])
+   }
+  })
+  it('uses two deciding-set losses for pressure practice without counting copies twice',()=>{
+   const first=card(0,{calendar_match_id:'a',outcome:'Lost',score:'6-3 2-6 3-6'})
+   expect(plan([first,{...first,id:'copy'}])).toEqual([])
+   expect(plan([first,{...first,id:'other',calendar_match_id:'b',match_date:'2026-12-23'}])[0].drill.id).toBe('30-30-pressure-game')
+  })
+  it('does not invent a plan for new players or surface a future coach focus',()=>{
+   expect(plan([])).toEqual([])
+   expect(personalPracticePlan(member,[],null,{...coach,createdAt:'2027-01-01T12:00:00Z'},[],now).steps).toEqual([])
+  })
+ })
  it('uses the first later match in that format even when unanswered and separates feedback from wins',()=>{
   const same=card(8),other=card(7,{format:'doubles'}),first=card(6,{outcome:'Lost',score:'3-6 1-6'}),latest=card(0)
   const cards=[same,other,latest,first],p=practice()
@@ -317,6 +371,111 @@ describe('Practice progress',()=>{
   expect(weekOuting(rows,'2026-12-22')).toBeUndefined()
   expect(practiceImpact(rows,rows[3],date)).toMatchObject({held:0,work:0,other:1})
   expect(practiceImpact(rows,rows[1],'2027-04-02').history).toHaveLength(0)
+ })
+ describe('Monthly skill goals',()=>{
+  const drill=(day:number,id=String(day))=>session({id,completedAt:new Date(2026,11,day,10).toISOString()})
+  const current=(rows:TrainingSession[]=[],today=date)=>skillMonth(member,countedPractices(member,rows,now),today)!
+  it('counts one day per completed drill and awards each tier once as the history window moves',()=>{
+   expect(current().set('serve',4)).toBe(true)
+   const rows=[drill(21),drill(21,'repeat'),drill(25),{...drill(11),note:''},
+    {...drill(12),playerUserId:'other'},session({id:'rally',cardId:'wall-rally-rhythm'})]
+   const first=current(rows)
+   expect(first.record()?.tier).toBe('Bronze')
+   expect(first.record()).toBeUndefined()
+   expect(current(rows).record()).toBeUndefined()
+   expect(current().goal?.days).toEqual(['2026-12-21'])
+   expect(current([drill(22)]).record()?.tier).toBe('Silver')
+   expect(current([drill(23)]).record()).toBeUndefined()
+   expect(current([drill(24)]).record()?.tier).toBe('Gold')
+   expect(current().goal).toMatchObject({count:4,tier:'Gold',target:4})
+   expect(current().clear()).toBe(false)
+   expect(current().set('return',2)).toBe(false)
+   const january=current([],'2027-01-01')
+   expect(january.goal).toBeUndefined()
+   expect(january.past).toMatchObject([{month:'2026-12',tier:'Gold',count:4}])
+   expect(january.set('return',3)).toBe(true)
+   expect(skillMonth('other',[],'2027-01-01')?.goal).toBeUndefined()
+   clearMonthlyGoal(member)
+   expect(current([],'2027-01-01')).toMatchObject({goal:undefined,past:[]})
+  })
+  it('uses calendar days left, handles leap years and prevents already achieved or impossible targets',()=>{
+   const item=current([drill(21),drill(24)])
+   expect(item.options.find(row=>row.skill.id==='serve')).toMatchObject({count:2,max:9,suggested:3})
+   expect(item.set('serve',2)).toBe(false)
+   expect(item.set('serve',10)).toBe(false)
+   expect(item.set('serve',3.5)).toBe(false)
+   const last=current([],'2028-02-29')
+   expect(last.options[0]).toMatchObject({max:1,suggested:1})
+   expect(last.set('serve',1)).toBe(true)
+  })
+  it('limits feedback to the selected goal and preserves saved practice on edits and removal',()=>{
+   const stale=current()
+   expect(current().set('serve',4)).toBe(true)
+   expect(stale.set('net',3)).toBe(false)
+   const state=current([drill(21)])
+   const report=weekReport(member,[],date,'singles')
+   const items=coachHighlights(report,undefined,state)
+   expect(coachDraft(report,items,[])).toBe('')
+   const text=coachDraft(report,items,['skill-month'])
+   expect(text).toContain('December 2026 goal · Serve Target Call · 1 of 4 practice days')
+   expect(text).not.toMatch(/2026-12-21|member|private|R1 /)
+   expect(state.set('rally',2)).toBe(true)
+   expect(current().goal?.count).toBe(0)
+   expect(current().clear()).toBe(true)
+   expect(current([drill(21)]).options.find(row=>row.skill.id==='serve')?.count).toBe(1)
+  })
+  it('rejects malformed dates and storage failures without replacing a saved goal',()=>{
+   store.set('tiq:skill-month:v1:'+member,JSON.stringify({'2026-12':{skill:'serve',target:3,
+    days:['2026-12-32','2026-12-25','2026-12-01','2026-12-01','2026-11-30']}}))
+   expect(current().goal?.count).toBe(1)
+   vi.stubGlobal('localStorage',{getItem:()=>null,setItem:()=>{throw Error('full')}})
+   expect(current().set('serve',3)).toBe(false)
+   vi.stubGlobal('localStorage',{getItem:()=>{throw Error('blocked')}})
+   expect(current()).toBeNull()
+  })
+ })
+ describe('Weekly improvement',()=>{
+  const week={format:'singles' as const,start:'2026-12-18',today:date}
+  const include=(day:number,clean:number)=>{
+   const sample=practice()
+   return {...sample,day:'2026-12-'+day,time:new Date(2026,11,day,10).getTime(),
+    result:{...sample.result,clean,attempts:30,percent:Math.round(clean/30*100)}}
+  }
+  it('pools full repetitions across the two seven-day windows and compares the newest setup',()=>{
+   const recent=include(24,24),prior=include(12,21)
+   const rows=[include(10,30),include(25,2),include(18,22),include(11,18),include(17,18),recent,
+    {...prior,context:'partner'}, {...prior,result:{...prior.result,version:'pressure' as const}},
+    {...prior,result:{...prior.result,attempts:40}},{...prior,context:'doubles'}]
+   const result=weeklyDrillReport(member,[],rows,week)
+   expect(result.drills[0].accuracy).toMatchObject({latest:recent,changedSetup:true,change:17,
+    recent:{sessions:2,clean:46,attempts:60,percent:77},previous:{sessions:2,clean:36,attempts:60,percent:60}})
+  })
+  it('shows a baseline after a setup change and no drill trend for an earlier session alone',()=>{
+   const latest=include(21,18),prior={...include(17,27),context:'partner'}
+   const after=card(1)
+   const {drills}=weeklyDrillReport(member,[after],[latest,prior],week)
+   expect(drills[0].accuracy).toMatchObject({recent:{percent:60},previous:undefined,change:undefined,changedSetup:true})
+   expect(weeklyDrillReport(member,[after],[prior],week).drills[0].accuracy).toBeUndefined()
+  })
+  it('treats zero as a score and reports a decline, no change and recovery',()=>{
+   const change=(before:number,after:number)=>weeklyDrillReport(member,[],[include(17,before),include(21,after)],week).drills[0].accuracy?.change
+   expect(change(12,0)).toBe(-40)
+   expect(change(0,0)).toBe(0)
+   expect(change(0,12)).toBe(40)
+  })
+  it('keeps a drill score with ambiguous next matches and never skips to a better review',()=>{
+   const first=card(2),later=card(1),rows=[include(17,18),include(20,24)]
+   answer(later,{best:'serve'})
+   const ambiguous=weeklyDrillReport(member,[first,{...first,id:'second'},later],rows,week)
+   expect(ambiguous.drills[0]).toMatchObject({latest:{state:'Same day'},accuracy:{change:20,followUp:undefined}})
+   expect(ambiguous.matchCount).toBe(0)
+   const unreviewed=weeklyDrillReport(member,[first,later],rows,week)
+   expect(unreviewed.drills[0].accuracy?.followUp).toMatchObject({match:first,state:'To review'})
+   answer(first,{work:'serve'})
+   expect(weeklyDrillReport(member,[first,later],rows,week).drills[0].accuracy?.followUp?.state).toBe('Needs work')
+   expect(weeklyDrillReport('another', [first,later],rows,week).drills[0].accuracy?.followUp?.state).toBe('To review')
+   expect(weeklyDrillReport(member,[first,later],rows,{...week,format:'doubles'}).drills[0].accuracy?.followUp).toBeUndefined()
+  })
  })
  it('counts each match once across weekly drills and separates player feedback from opening sets',()=>{
   const before=card(10,{score:'6-3 6-2',outcome:'Lost'}),first=card(6,{score:'6-3 4-6 7-10',outcome:'Lost'}),last=card(1)

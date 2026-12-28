@@ -32,7 +32,26 @@
 .player-progress-changes li[data-progress-change=higher]{border-inline-start:2px solid var(--premium-lime)}
 .player-progress-changes li[data-progress-change=lower]{border-inline-start:2px solid var(--premium-ice)}
 .player-progress-body .player-progress-coach-note{padding:10px 12px;border-inline-start:2px solid var(--premium-ice);background:var(--premium-inset);white-space:pre-wrap}
-.player-progress-priority .player-progress-eyebrow{display:block;margin-block-end:6px;color:var(--premium-lime)}
+.player-progress-dialog .player-progress-body>section.player-progress-priority{
+  background:radial-gradient(ellipse 96% 280px at 100% 0%,rgba(45,90,187,.23),transparent),var(--premium-card);
+}
+.personal-plan-heading{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px;margin-bottom:14px}
+.personal-plan-heading .player-progress-eyebrow{color:var(--premium-lime)}
+.personal-plan-heading>span{color:var(--premium-copy);font-size:.8125rem;font-weight:650}
+.player-progress-body .personal-steps{list-style:none;display:grid;gap:16px;grid-template-columns:minmax(0,1fr);padding:0;margin:0}
+.personal-steps>li{min-inline-size:0}
+.personal-steps>li+li{border-block-start:1px solid var(--premium-line);padding-block-start:16px}
+.personal-step-title{display:grid;align-items:center;grid-template-columns:auto minmax(0,1fr);gap:10px}
+.personal-step-title>span{background:var(--premium-inset);color:var(--premium-ice);border:1px solid var(--premium-line);border-radius:10px;padding:6px 8px;font-size:.875rem;font-weight:750;font-variant-numeric:tabular-nums}
+.personal-step-reasons{margin-block:10px;border-inline-start:2px solid var(--premium-ice);padding-inline-start:10px}
+.personal-step-reasons p{margin:2px 0;color:var(--premium-ice);font-size:.8125rem;line-height:1.45}
+.player-progress-body .personal-step-score{font-weight:700;color:var(--premium-white);font-variant-numeric:tabular-nums}
+.player-progress-priority button{inline-size:100%}
+.personal-step-actions{display:flex;gap:8px;flex-wrap:wrap}
+.personal-step-actions button{flex:2 1 9rem;padding-inline:8px}
+.personal-step-actions button[data-recap-book]{flex:1 1 6rem}
+.personal-steps [data-week-receipt]:empty{margin:0}
+.player-progress-priority button[data-progress-coach]{background:transparent;border-color:transparent;color:var(--premium-ice)}
 .player-progress-body .player-progress-attribution,.player-progress-body .player-progress-coverage,.player-progress-body .player-progress-rating-note{font-size:.75rem}
 .player-progress-dialog dl.player-progress-totals{grid-template-columns:repeat(3,minmax(0,1fr));margin-block:14px}
 .player-progress-dialog .player-progress-totals dd{font-size:1.25rem;font-weight:750}

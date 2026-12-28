@@ -38,6 +38,10 @@ if(new URL(location.href).searchParams.has('progress-assigned'))assignments.push
  ...overdue,...(new URL(location.href).searchParams.has('week-coach-plan')?{dueDate:shiftCalendarDay(today,1)}:{}),id:'cccccccc-cccc-4ccc-8ccc-000000000003',title:'Serve Target Call',
  assignment:{cardId:'serve-target-call',detail:'Call a target before each second serve.',expectedEvidence:'Count serves in out of ten.'},
 })
+if(new URL(location.href).searchParams.has('coach-month-goal'))assignments.push({
+ ...overdue,dueDate:shiftCalendarDay(today,4),id:'cccccccc-cccc-4ccc-8ccc-000000000004',title:'Volley placement',
+ assignment:{cardId:'volley-ready-split',tiqGrowth:{version:1,skill:'net',sessions:3,reviewDate:shiftCalendarDay(today,4),target:'Split before contact. Aim deep.'}},
+})
 const practiceCoachReview=new URL(location.href).searchParams.has('practice-coach-review')
 if(practiceCoachReview){const assigned=assignments.find(row=>row.assignment.cardId==='serve-target-call');if(assigned)assigned.focus='Choose the wide target before each serve.'}
 export const practiceCoachFixture={assignments,links:[link],reads:0,writes:0,failRead:false}
@@ -133,6 +137,11 @@ if(new URL(location.href).searchParams.has('drill-recommendation')){
   if(new URL(location.href).searchParams.has('weekly-returns')){
    sessions.push({...saved,playerUserId:navigationOwner,sessionJson:{cardId:returns.id},id:'level-up-'+crypto.randomUUID(),
     completedAt:new Date(Date.now()-5*86400000).toISOString()})
+  }
+  if(new URL(location.href).searchParams.has('week-over-week')){
+   const baseline=freezeTrainingSave(returns,4,'Build control · Deep returns: R1 6/10; R2 5/10; R3 7/10. Total 18/30.',
+    'partner','ready',600,'level-up-'+crypto.randomUUID(),new Date(Date.now()-9*86400000).toISOString(),identitySlug)
+   sessions.push({...baseline,playerUserId:navigationOwner,sessionJson:{cardId:returns.id}})
   }
  }
  if(new URL(location.href).searchParams.has('practice-trophy')){

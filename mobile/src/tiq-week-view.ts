@@ -9,7 +9,8 @@ import {milestoneHtml} from './tiq-milestones-view'
 import type {ReviewCard} from './tiq-match-review'
 import type {CountedPractice} from './tiq-practice-progress'
 import {weeklyDrillReport} from './tiq-practice-impact'
-import {mountImpact} from './tiq-practice-impact-view'
+import {mountImpact,weeklyTakeaway} from './tiq-practice-impact-view'
+import {skillMonth} from './skill-month'
 
 type Actions={
  review?:(card:ReviewCard,button:HTMLButtonElement)=>void;log?:()=>void;drill:(id:string,pressure?:boolean)=>void
@@ -36,20 +37,33 @@ export function mountWeekReport(host:HTMLElement,client:SupabaseClient,owner:str
   const progress=practice?.compatible.length?weeklyDrillReport(owner,cards,practice.compatible,data):undefined
   if(progress?.drills.length){
    const {outings,drills,matchCount}=progress
-   impact.innerHTML=`<div class="week-impact-heading"><h3>Practice in matches</h3>
+   impact.innerHTML=`<div class="week-impact-heading"><h3>Weekly improvement</h3>
     <span>${drills.length} ${drills.length===1?'drill':'drills'} · ${matchCount} ${matchCount===1?'match':'matches'}</span></div>`
-   for(const row of drills){
+   const takeaway=weeklyTakeaway(drills)
+   if(takeaway){
+    const insight=document.createElement('p')
+    insight.className='week-takeaway'
+    insight.textContent=takeaway.text
+    impact.append(insight)
+   }
+   const ordered=takeaway?[takeaway.row,...drills.filter(row=>row!==takeaway.row)]:drills
+   for(const row of ordered){
     const item=document.createElement('div')
     impact.append(item)
     mountImpact(item,outings,row.latest,today,data.format,{
-     ...actions,drill:id=>actions.drill(id,row.latest.practice.result.version==='pressure')
+     ...actions,drill:id=>actions.drill(id,(row.accuracy?.latest??row.latest.practice).result.version==='pressure')
     },row)
    }
    const note=document.createElement('p')
    note.className='week-source'
-   note.textContent='First '+data.format+' match within 28 days of each drill. Your reviews describe how the skill felt.'+
+   note.textContent='Accuracy compares the same drill, difficulty and practice setting. Reviews cover the first '+data.format+' match within 28 days of each drill.'+
     (drills.some(row=>row.unclear)?' Unclear means missing, mixed or unrelated feedback.':'')
    impact.append(note)
+  }else if(practice){
+   const tip=document.createElement('p')
+   tip.className='week-source'
+   tip.textContent='Finish all rounds of a drill to set a baseline. Repeat it with the same settings next week to compare.'
+   impact.append(tip)
   }
   const proposal=priority&&practice?developmentWeek(priority.drill.id,reason,practice.compatible,today):undefined
   const drill=body.querySelector<HTMLButtonElement>('[data-weekly-drill]')
@@ -83,8 +97,11 @@ export function mountWeekReport(host:HTMLElement,client:SupabaseClient,owner:str
    plan.onclick=()=>{if(active()&&plan.isConnected)actions.plan?.(actions.existing?.()?undefined:proposal)}
   }
   body.querySelector<HTMLElement>('[data-week-awards]')!.innerHTML=milestoneHtml(owner,cards,today,practices??[])
-  if(actions.compose)mountCoachDraft(body.querySelector<HTMLElement>('[data-week-share]')!,client,owner,
-   ()=>active()&&!host.hidden,data,coachHighlights(data,practice??undefined),actions.compose)
+  if(actions.compose){
+   const month=practices?skillMonth(owner,practices,data.today):null
+   mountCoachDraft(body.querySelector<HTMLElement>('[data-week-share]')!,client,owner,
+    ()=>active()&&!host.hidden,data,coachHighlights(data,practice??undefined,month),actions.compose)
+  }
  }
  function paint(format:Format){
   if(!active())return

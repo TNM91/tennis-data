@@ -131,6 +131,7 @@ function connect(db:PGlite){
   native_prior_chat_safety:['p_owner','p_action','p_message'],
   native_tiq_evidence:['p_owner'],
   native_tiq_private_progress:['p_owner','p_kind','p_expected','p_items'],
+  native_tiq_skill_goals:['p_owner','p_kind','p_expected','p_items'],
   native_social_eligible:[],
   native_adult_eligible:[],
  }
@@ -187,7 +188,7 @@ function connect(db:PGlite){
   }
   expect(deliveries).toEqual([staff,'code',guardian,'code'])
  }
- const call=async(path:'family'|'tiq-performance'|'tiq-progress',user:string,body?:object,status=200)=>{
+ const call=async(path:'family'|'tiq-performance'|'tiq-progress'|'tiq-progress?collection=skill-goals',user:string,body?:object,status=200)=>{
   const url='https://localhost/api/mobile/'+(path==='family'?'':'first-party/')+path
   const headers=new Headers({'content-type':'application/json'})
   if(user)headers.set('authorization','Bearer '+user)
@@ -240,12 +241,16 @@ it('rehearses the 1.1 rollout on one database with the existing app schema',asyn
  const db=new PGlite()
  try{
   await install(db)
+  await db.exec(await readFile('supabase/migrations/20261228000300_native_tiq_skill_goals.sql','utf8'))
   for(const user of [staff,athlete,guardian,other])
    await db.query('insert into auth.users(id,email,email_confirmed_at) values($1,$2,now())',[user,email(user)])
   const {call,signIn}=connect(db)
   await signIn()
   for(const path of ['family','tiq-performance','tiq-progress'] as const)await call(path,'',undefined,401)
   expect(await call('family',staff)).toMatchObject({band:'unknown',links:[]})
+  const goals='tiq-progress?collection=skill-goals'
+  const december={kind:'save',expected:null,items:{'2024-12':{skill:'net',target:2,days:['2024-12-02']}}}
+  await call(goals,staff,december,401)
   await call('tiq-performance',staff,undefined,401)
   const access=async(user:string)=>(await db.query(`select private.native_communication_allowed($1) chat,
     private.native_age_matches($1,'adult') adult`,[user])).rows[0]
@@ -259,6 +264,10 @@ it('rehearses the 1.1 rollout on one database with the existing app schema',asyn
    expect(await call('family',user,{action:'declare',band})).toMatchObject({owner:user,band})
   }
   await call('tiq-progress',athlete,undefined,401)
+  await call(goals,athlete,undefined,401)
+  await call(goals,athlete,december,401)
+  expect((await call(goals,staff,december)).copy.items).toEqual(december.items)
+  expect((await call(goals,guardian)).copy).toBeNull()
   await call('family',athlete,{action:'declare',band:'adult'},403)
   await call('family',athlete,{action:'screen'})
   expect(await access(athlete)).toEqual({chat:false,adult:false})
