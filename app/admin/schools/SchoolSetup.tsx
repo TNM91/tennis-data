@@ -1,5 +1,5 @@
 'use client'
-import {useEffect,useRef,useState} from 'react'
+import {useEffect,useLayoutEffect,useRef,useState} from 'react'
 import TiqFeatureIcon from '@/components/brand/TiqFeatureIcon'
 import {permissions,setupPageSize,type Coverage,type School,type SetupPage} from '@/lib/school-setup'
 import {SetupForm,type Editor} from './SetupForm'
@@ -31,12 +31,16 @@ export function SchoolSetup({token}:{token:string}){
  const page=result?.page
  const current=result?.destination??start
  const site='site' in current?current.site:null
+ // Announce the new view before typing can begin. A next-frame focus can
+ // steal the cursor from the instructor ID or a newly opened search field.
+ useLayoutEffect(()=>{
+  if(!busy&&(result||editor||error))title.current?.focus()
+ },[busy,result,editor,error])
  function edit(next:Editor|null){
   setEditor(next)
   setError('')
   setReceipt('')
   setSameName(false)
-  requestAnimationFrame(()=>title.current?.focus())
  }
  function hide(){
   request.current?.abort()
@@ -121,7 +125,6 @@ export function SchoolSetup({token}:{token:string}){
    if(request.current===controller){
     request.current=null
     setBusy(false)
-    requestAnimationFrame(()=>title.current?.focus())
    }
   }
  }

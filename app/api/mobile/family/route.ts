@@ -5,9 +5,26 @@ import {plannerIntent,dashboardIntent} from '@/lib/school-lineup'
 import {schoolRequest,schoolBoard} from '@/lib/school-dashboard'
 import {drillIntent} from '@/lib/school-practice'
 import {guardianIntent} from '@/lib/school-guardian'
+import {after} from 'next/server'
+import {guardianEventKey} from '@/lib/guardian-alert'
+import type {SchoolRequest} from '@/lib/school-dashboard'
 
 export const runtime='nodejs'
 const unavailable=(status:number)=>accountResponse({ok:false},status)
+
+function scheduleGuardianAlert(actor:string,input:SchoolRequest){
+ const event=guardianEventKey(input)
+ if(!event)return
+ try{
+  after(async()=>{
+   try{
+    const key=process.env.SUPABASE_SERVICE_ROLE_KEY?.trim()
+    const {sendGuardianAlert}=await import('@/lib/guardian-push-server')
+    if(key)await sendGuardianAlert(accountClient(key),actor,event)
+   }catch{console.warn('guardian_delivery_unavailable')}
+  })
+ }catch{console.warn('guardian_scheduling_unavailable')}
+}
 
 async function handle(request:Request,write:boolean){
  if(new URL(request.url).search)return unavailable(400)
@@ -31,7 +48,9 @@ async function handle(request:Request,write:boolean){
    }).retry(false)
    if(error||!data)return unavailable(503)
    if(data.code!=='ok')return unavailable(data.code==='conflict'?409:403)
-   return accountResponse({ok:true,owner:account.user.id,board:schoolBoard(data,intent.scope,intent.intent)})
+   const board=schoolBoard(data,intent.scope,intent.intent)
+   if(board.role==='staff')scheduleGuardianAlert(account.user.id,intent)
+   return accountResponse({ok:true,owner:account.user.id,board})
   }
   if(intent.action==='safety'){
    const {data,error}=await accountClient(key).rpc('native_prior_chat_safety',{
