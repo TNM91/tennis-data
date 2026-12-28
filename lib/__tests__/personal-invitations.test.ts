@@ -242,6 +242,73 @@ it('returns poll totals and my own choices only, with no poll controls on older 
  expect(await get({group:false,practicePoll})).not.toHaveProperty('practicePoll')
 })
 
+it('uses only saved calendar references and public catalog data for partner replies',async()=>{
+ const room={id:inviteId,title:'Jamie',group:false,manage:false,more:false,messages:[],members:[]}
+ const id='10000000-0000-4000-8000-000000000003',recipient='10000000-0000-4000-8000-000000000004'
+ const practice={event:'player-calendar-'+id,recipient,updatedAt:expiresAt,cardId:'return-depth-lane',clubId:'vetta-west',date:'2030-01-04',time:'17:30'}
+ const send={action:'send',id,room:inviteId,text:'Join me?',practice}
+ for(const change of [{event:'team-schedule-test'},{cardId:'unknown'},{clubId:'home'},{date:'2030-02-31'},{time:'27:10'},{location:'Private'},{goal:'Private'}]){
+  expect((await write({...send,practice:{...practice,...change}})).status).toBe(400)
+ }
+ expect(rpc).not.toHaveBeenCalled()
+ respond({code:'ok'})
+ expect(await (await write(send)).json()).toMatchObject({messageId:id})
+ expect(rpc).toHaveBeenLastCalledWith('native_partner_practice',{p_owner:owner,p_room:inviteId,p_id:id,
+  p_input:{...practice,response:'invite',text:'Join me?',drill:'Return Depth Lane',goal:expect.any(String),location:expect.stringMatching(/^Vetta West Racquet Sports — /)}})
+ const reply={action:'partner_reply',id:recipient,room:inviteId,offer:id,response:'accept'}
+ expect((await write({...reply,time:'20:00'})).status).toBe(400)
+ expect((await write({...reply,response:'suggest',date:practice.date,time:''})).status).toBe(400)
+ respond({code:'stale'})
+ expect((await write(reply)).status).toBe(409)
+ respond({code:'ok'})
+ expect((await write({...reply,response:'suggest',date:practice.date,time:'18:00'})).status).toBe(200)
+ expect(rpc).toHaveBeenLastCalledWith('native_partner_practice',{p_owner:owner,p_room:inviteId,p_id:recipient,
+  p_input:{response:'suggest',offer:id,date:practice.date,time:'18:00'}})
+ const offer={id,by:recipient,date:practice.date,time:practice.time,cardId:practice.cardId}
+ respond({code:'ok',room})
+ respond({hit:null,partnerOffer:{...offer,event:practice.event,goal:'private goal'}})
+ const data=await (await GET(new Request(path+'?room='+inviteId,{headers:{[chatHitChangesHeader]:'1','X-TiQ-Partner-Practice':'1'}}))).json()
+ expect(data.room.partnerOffer).toEqual(offer)
+})
+
+it('only takes the verified caller and the allowed fields for an accepted session',async()=>{
+ const room={id:inviteId,title:'Jamie',group:false,manage:false,more:false,messages:[],members:[]}
+ const id='10000000-0000-4000-8000-000000000003',practice='10000000-0000-4000-8000-000000000004'
+ const input={action:'partner_reminder',room:inviteId,id,practice,revision:practice,minutes:30}
+ for(const change of [{minutes:5},{player:owner},{action:'partner_arrival',arrival:'here'},{revision:id},{action:'partner_recap',win:'Test',next:'This'}]){
+  expect((await write({...input,...change})).status).toBe(400)
+ }
+ expect(rpc).not.toHaveBeenCalled()
+ respond({code:'ok'})
+ expect(await (await write(input)).json()).toMatchObject({ok:true,revision:id})
+ expect(rpc).toHaveBeenLastCalledWith('native_partner_session',{p_owner:owner,p_room:inviteId,p_id:id,
+  p_input:{action:'partner_reminder',practice,revision:practice,minutes:30}})
+ respond({code:'paused'})
+ expect((await write(input)).status).toBe(409)
+ const recap={action:'partner_recap',room:inviteId,id,practice,revision:practice,win:'Great returns',next:'Work on pace'}
+ expect((await write({...recap,win:'  '})).status).toBe(400)
+ expect((await write({...recap,next:'Retry\nlater'})).status).toBe(400)
+ respond({code:'ok'})
+ expect(await (await write(recap)).json()).toMatchObject({ok:true,messageId:id})
+ const again={action:'partner_again',room:inviteId,id,practice,revision:practice,cardId:'return-depth-lane',date:'2030-01-04',time:'17:30',focus:' Deep returns ',clubId:'vetta-west'}
+ for(const edit of [{location:'Private court'},{recipient:owner},{focus:'   '},{clubId:'unknown'},{date:'2030-02-30'},{time:'32:45'},{focus:'a'.repeat(161)}]){
+  expect((await write({...again,...edit})).status).toBe(400)
+ }
+ respond({code:'ok'})
+ expect(await (await write(again)).json()).toMatchObject({ok:true,messageId:id})
+ expect(rpc).toHaveBeenLastCalledWith('native_partner_session',{p_owner:owner,p_room:inviteId,p_id:id,
+  p_input:{action:'partner_again',practice,revision:practice,cardId:again.cardId,date:again.date,time:'17:30',
+    focus:'Deep returns',clubId:'vetta-west',location:expect.stringContaining('Vetta West Racquet Sports — ')}})
+ respond({code:'busy'})
+ expect((await write(again)).status).toBe(409)
+ const session={id:practice,cardId:'return-depth-lane',date:'2030-01-04',time:'17:30',phase:'playing',revision:id,phone:true,
+  minutes:0,muted:false,shared:false,partnerShared:true,partnerArrival:'here'}
+ respond({code:'ok',room})
+ respond({hit:null,partnerSessions:[{...session,event:'private',partnerMinutes:120,personalNotes:'hidden'}]})
+ const data=await (await GET(new Request(path+'?room='+inviteId,{headers:{[chatHitChangesHeader]:'1','X-TiQ-Partner-Practice':'1'}}))).json()
+ expect(data.room.partnerSessions).toEqual([session])
+})
+
 it('offers times only with database support and shares just the offered starts and club',async()=>{
  const room={id:inviteId,title:'Jamie',group:false,manage:false,more:false,messages:[],members:[]}
  const read=async()=> (await GET(new Request(path+'?room='+inviteId,{headers:{[chatHitChangesHeader]:'1'}}))).json()

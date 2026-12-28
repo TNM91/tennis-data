@@ -9,17 +9,19 @@ import SiteShell from '@/app/components/site-shell'
 import { useAuth } from '@/app/components/auth-provider'
 import TiqFeatureIcon from '@/components/brand/TiqFeatureIcon'
 import { buildProductAccessState } from '@/lib/access-model'
+import { privateCoachingNotice } from '@/lib/native-coach-connection-contract'
 import type { CoachStudentInvite } from '@/lib/coach-invites'
 
 type InviteStudentPreview = {
-  playerName: string
-  identitySlug: string
-  levelLabel: string
+  playerName: string | null
+  levelLabel: string | null
 }
+
+type InvitePreview = Pick<CoachStudentInvite, 'status' | 'inviteEmail' | 'message'>
 
 type InviteResponse = {
   ok?: boolean
-  invite?: CoachStudentInvite
+  invite?: InvitePreview
   student?: InviteStudentPreview
   message?: string
 }
@@ -406,9 +408,17 @@ function CoachInviteContent() {
     const rawToken = params.token
     return Array.isArray(rawToken) ? rawToken[0] ?? '' : rawToken ?? ''
   }, [params.token])
+  const { authResolved, session, userId } = useAuth()
+  // Replacing the account or the link must discard the old preview immediately.
+  const ready = authResolved && session?.user.id === userId && Boolean(session?.access_token)
+  return <InviteReview key={JSON.stringify([token, ready ? userId : null, ready ? session?.user.email : null])} token={token} />
+}
+
+function InviteReview({token}: {token: string}) {
   const { authResolved, entitlements, role, session, userId } = useAuth()
+  const bearer = authResolved && userId && session?.user.id === userId ? session.access_token : ''
   const access = useMemo(() => buildProductAccessState(userId ? role : 'public', entitlements), [entitlements, role, userId])
-  const [invite, setInvite] = useState<CoachStudentInvite | null>(null)
+  const [invite, setInvite] = useState<InvitePreview | null>(null)
   const [student, setStudent] = useState<InviteStudentPreview | null>(null)
   const [message, setMessage] = useState('')
   const [loading, setLoading] = useState(true)
@@ -419,11 +429,9 @@ function CoachInviteContent() {
     plan: 'player_plus',
     next: nextHref,
   })
-  if (invite?.inviteEmail) signupParams.set('email', invite.inviteEmail)
   const playerHref = `/join?${signupParams.toString()}`
   const loginParams = new URLSearchParams({ next: nextHref })
-  if (invite?.inviteEmail) loginParams.set('email', invite.inviteEmail)
-  if (invite?.inviteEmail) loginParams.set('switchAccount', '1')
+  if (userId) loginParams.set('switchAccount', '1')
   const loginHref = `/login?${loginParams.toString()}`
   const signedInEmail = session?.user?.email ?? ''
   const invitedEmailLabel = invite?.inviteEmail || 'Open invite'
@@ -442,29 +450,37 @@ function CoachInviteContent() {
       : ''
   const acceptButtonDisabled = accepting || Boolean(acceptBlockedMessage)
   const readyToAccept = authResolved && !loading && Boolean(userId) && invite?.status === 'pending' && !acceptBlockedMessage
-  const inviteUnavailable = authResolved && !loading && !invite
+  const inviteUnavailable = authResolved && Boolean(bearer) && !loading && !invite
 
-  const loadInvite = useCallback(async () => {
-    if (!token) return
+  const loadInvite = useCallback(async (signal: AbortSignal) => {
+    if (!bearer || !token) return
     setLoading(true)
     setMessage('')
     try {
-      const response = await fetch(`/api/coach/invites/${encodeURIComponent(token)}`)
+      const response = await fetch(`/api/coach/invites/${encodeURIComponent(token)}`, {
+        headers: { Authorization: `Bearer ${bearer}` }, signal, cache: 'no-store', referrerPolicy: 'no-referrer',
+      })
       const json = (await response.json()) as InviteResponse
+      if (signal.aborted) return
       if (!response.ok || !json.ok || !json.invite) {
         throw new Error(json.message || 'This coach invite could not be loaded.')
       }
       setInvite(json.invite)
       setStudent(json.student ?? null)
     } catch (error) {
+      if (signal.aborted) return
+      setInvite(null)
+      setStudent(null)
       setMessage(error instanceof Error ? error.message : 'This coach invite could not be loaded.')
     } finally {
-      setLoading(false)
+      if (!signal.aborted) setLoading(false)
     }
-  }, [token])
+  }, [bearer, token])
 
   useEffect(() => {
-    void loadInvite()
+    const controller = new AbortController()
+    void loadInvite(controller.signal)
+    return () => controller.abort()
   }, [loadInvite])
 
   const acceptInvite = async () => {
@@ -492,18 +508,40 @@ function CoachInviteContent() {
       setInvite((current) => (current ? { ...current, status: 'accepted' } : current))
       setMessage('Coach connected. Open My Lab assignments next; if the list is empty, request your first assignment from your coach.')
     } catch (error) {
+      setInvite(null)
+      setStudent(null)
       setMessage(error instanceof Error ? error.message : 'This coach invite could not be accepted.')
     } finally {
       setAccepting(false)
     }
   }
 
+  if (!bearer) return (
+    <main style={pageStyles.shell} className="coach-invite-shell">
+      <section style={{...pageStyles.panel, maxWidth: 540, marginTop: 'clamp(16px, 7vh, 80px)'}}>
+        <header style={{...pageStyles.header, justifyContent: 'flex-start', gap: 10}}>
+          <TiqFeatureIcon name="myLab" size="sm" variant="ghost" />
+          <span style={pageStyles.eyebrow}>Coach invitation</span>
+        </header>
+        <div style={{padding: 'clamp(20px, 5vw, 34px)'}}>
+          {authResolved ? <>
+            <h1 style={{...pageStyles.title, fontSize: 'clamp(29px, 7vw, 40px)', lineHeight: 1.08, marginTop: 0}}>Connect with your coach</h1>
+            <p style={pageStyles.copy}>Sign in to review the invitation before you accept. If it came by email, use that address.</p>
+            <div style={{...pageStyles.actions, display: 'grid', textAlign: 'center'}}>
+              <Link href={loginHref} referrerPolicy="no-referrer" prefetch={false} style={pageStyles.primaryButton}>Sign in to review</Link>
+              <Link href={playerHref} referrerPolicy="no-referrer" prefetch={false} style={pageStyles.secondaryButton}>Create account</Link>
+            </div>
+          </> : <p role="status" style={pageStyles.copy}>Checking your account…</p>}
+        </div>
+      </section>
+    </main>
+  )
   const studentName = student?.playerName || 'Player'
   const statusLabel = inviteUnavailable ? 'Unavailable' : getInviteStatusLabel(invite?.status)
   const nextStep = inviteUnavailable
     ? {
-        title: 'Ask your coach for a new invite.',
-        copy: 'This link is invalid, expired, or no longer available. No coach connection can be accepted from it.',
+        title: 'Check your account or link',
+        copy: 'Use the account your coach invited. If the link has expired, ask your coach for a new one.',
       }
     : getInviteNextStep({
         authResolved,
@@ -551,6 +589,9 @@ function CoachInviteContent() {
             {message ? (
               <p style={{ ...pageStyles.note, background: message.includes('connected') || message.includes('Coach connected') ? '#102a21' : '#071226' }}>
                 {message}
+                {message === privateCoachingNotice && (
+                  <Link href="/age-check" referrerPolicy="no-referrer" prefetch={false} style={{ ...pageStyles.secondaryButton, marginTop: 12 }}>Check my account</Link>
+                )}
               </p>
             ) : null}
             {acceptBlockedMessage ? (
@@ -624,20 +665,11 @@ function CoachInviteContent() {
                 <span style={pageStyles.secondaryButton}>Loading invite</span>
               ) : inviteUnavailable ? (
                 <>
-                  <Link href="/player-development" style={pageStyles.primaryButton}>
-                    Open development paths
+                  <Link href={loginHref} style={pageStyles.primaryButton}>
+                    Switch account
                   </Link>
                   <Link href="/contact" style={pageStyles.secondaryButton}>
                     Contact TenAceIQ
-                  </Link>
-                </>
-              ) : !userId ? (
-                <>
-                  <Link href={loginHref} style={pageStyles.primaryButton}>
-                    Sign in to accept
-                  </Link>
-                  <Link href={playerHref} style={pageStyles.secondaryButton}>
-                    Create account
                   </Link>
                 </>
               ) : invite?.status === 'accepted' ? (

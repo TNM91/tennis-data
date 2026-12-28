@@ -1,3 +1,4 @@
+export const privateCoachingNotice='Private coaching is for adults. Both people need to complete the age check in the app or at tenaceiq.com/age-check.'
 export type CoachConnectionIntent={action:'preview';token:string}|{action:'accept';token:string;revision:string}
 export type CoachConnection={owner:string;name:string;level:string;message:string;expiresAt:string|null;state:'ready'|'reserved'|'connected';revision:string}
 const tokenPattern=/^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,119}$/

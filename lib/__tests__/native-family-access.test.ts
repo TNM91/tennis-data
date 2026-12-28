@@ -40,6 +40,14 @@ it('keeps school communication structured, scoped to the signed-in user, and out
   {intent:'season',athlete:id},{intent:'permission',enabled:'true'},{intent:'ack',post:id,athlete:id},
   {intent:'publish',request:id,topic:'weather',recipient:id},{intent:'publish',request:id,topic:'custom'},
   {intent:'sharing',enabled:1},{intent:'practice',post:id,handle:id},
+  {intent:'drillConsent',post:id,revision:1,enabled:true,guardian:id},
+  {intent:'guardianActivity',athlete:id},{intent:'guardianReport',topic:'other'},
+  {intent:'guardianReport',topic:'conduct',message:'hello'},{intent:'guardianDecision',post:id,revision:1,enabled:1},
+  {intent:'drillReport',post:id,revision:1,report:'done',handle:id},
+  {intent:'drillReport',post:id,revision:1,report:'my phone number'},
+  {intent:'drillReply',post:id,revision:1,response:'demo',handle:id,text:'hello'},
+  {intent:'drillReply',post:id,revision:1,response:'constructor',handle:id},
+  {intent:'drillReply',post:id,revision:0,response:'demo',handle:id},
   {intent:'plan',post:id,courts:11,minutes:90,honor:'none',revision:0,focus:'serve'},
   {intent:'record',post:id,handle:id,revision:0,attendance:'present',cue:'text',drill:'none',medal:'none'},
   {intent:'publish',request:id,topic:'practice',starts:'2028-01-01'},{intent:'publish',request:id,topic:'constructor'},
@@ -59,6 +67,28 @@ it('keeps school communication structured, scoped to the signed-in user, and out
  const data=await result.json()
  expect(data.board).toMatchObject({school:response.school,role:'guardian'})
  expect(data.board).not.toHaveProperty('emails')
+ const drill={...base,post:id,revision:1}
+ for(const input of [
+  {...base,intent:'practice',post:id},
+  {...drill,intent:'drillReport',report:'help'},{...drill,intent:'drillReply',handle:id,response:'demo'},
+ ]){
+  rpc({code:'unavailable'})
+  expect((await post(input)).status).toBe(403)
+  expect(api.rpc).toHaveBeenLastCalledWith('native_school_drills',{p_owner:id,p_input:input})
+ }
+ for(const input of [{...drill,intent:'drillConsent',enabled:true},{...drill,intent:'guardianDecision',enabled:false},
+  {...base,intent:'guardianActivity'},{...base,intent:'guardianReport',topic:'conduct'}]){
+  rpc({code:'unavailable'})
+  expect((await post(input)).status).toBe(403)
+  expect(api.rpc).toHaveBeenLastCalledWith('native_guardian_activity',{p_owner:id,p_input:input})
+ }
+ const read={...base,intent:'guardianActivity'}
+ rpc({...response,guardianActivity:{items:[],pending:['link'],reporter:'not for the client'}})
+ expect((await (await post(read)).json()).board.guardianActivity).toEqual({items:[],pending:['link']})
+ for(const patch of [{items:[{}]},{pending:['link','link']},{pending:['private text']}]){
+  rpc({...response,guardianActivity:{items:[],pending:[],...patch}})
+  expect((await post(read)).status).toBe(503)
+ }
  const share={...base,intent:'lineupConsent',post:id,revision:1,enabled:true}
  const matches={...response.matches,enabled:true,shared:true,consent:true,personal:{won:0,lost:0},code:'AB123456',
   detail:{post:id,starts:'2028-03-15T01:00:00Z',revision:0,editable:false,started:false,closed:false,members:[],lines:[],totals:[]}}
@@ -107,8 +137,16 @@ it('validates family response roles and supports exact verified addresses only',
  expect(()=>familyState({band:'teen',links:[],offices:[{id,school:'North Ridge'}]})).toThrow()
  expect(()=>familyState({band:'unknown',offices:[],links:[{id,school:'North Ridge',role:'guardian',status:'guardian',athlete:'A',guardian:'G',expires:new Date().toISOString()}]})).toThrow()
 })
-it('requires adult status on all communication routes, even on older clients, but preserves account help',async()=>{
+it('uses separate checks for general communication and declared adult access',async()=>{
+ const client={rpc:async(name:string)=>({data:name==='native_social_eligible'})} as unknown as SupabaseClient
+ expect(await socialAccess(client)).toBe(true)
+ expect(await socialAccess(client,true)).toBe(false)
+})
+
+it('requires social eligibility on coaching and communication routes but preserves account help',async()=>{
  const check=(path:string)=>requiresSocialAccess(new Request('https://www.tenaceiq.com/api/'+path))
+ for(const path of ['connection','messages','invites','assessments','activity','alerts','tactics'])
+  expect(check('mobile/coach/'+path)).toBe(true)
  for(const path of ['mobile/coach/messages','mobile/practices','mobile/first-party/calendar','mobile/first-party/team-rooms','mobile/first-party/player-chats?invite=x','mobile/first-party/player-chats/branding','mobile/first-party/team-invites','mobile/captain','team-rooms'])expect(check(path)).toBe(true)
  for(const path of ['mobile/account','mobile/email','mobile/family','mobile/apple-purchases'])expect(check(path)).toBe(false)
  for(const path of ['player/calendar-items','player/coach-assignments'])expect(check(path)).toBe(true)

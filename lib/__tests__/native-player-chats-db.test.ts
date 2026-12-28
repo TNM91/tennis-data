@@ -10,6 +10,244 @@ const [owner, contact, guest, stranger, unverified, group, post, groupPost] = Ar
 const contactToken = 'a'.repeat(64)
 const groupToken = 'b'.repeat(64)
 
+async function checkPracticeDay(db:PGlite,room:string){
+  const sql=async(file:string)=>(await readFile('supabase/migrations/'+file+'.sql','utf8')).replace(/^begin;/,'').replace(/commit;\s*$/,'')
+  await db.exec((await sql('20261119000100_native_coach_activity')).split('-- The notice and the assignment')[0])
+  await db.exec(await sql('20261127000100_android_activity_push'))
+  const group=await sql('20261225000500_group_practice_reminders')
+  await db.exec(group.slice(group.indexOf('alter table private.native_hit_push_devices'),group.indexOf('create or replace function private.sync_group_practice_alerts')))
+  await db.exec((await sql('20261227000200_match_day_score_alerts')).split('-- Approval lives')[0])
+  const migration=await sql('20261227000400_partner_practice_day')
+  await db.exec('savepoint rehearsal')
+  await db.exec(migration)
+  await db.exec('rollback to rehearsal')
+  await db.exec(migration)
+  const practice=id(994)
+  const read=async(user:string)=>(await db.query<{s:Array<Record<string,unknown>>}>(
+    "select public.native_partner_day_state($1,$2)->'partnerSessions' s",[user,room])).rows[0].s
+  const act=async(user:string,n:number,revision:string,input:object)=>(await db.query<{code:string}>(
+    "select public.native_partner_session($1,$2,$3,$4)->>'code' code",[user,room,id(n),JSON.stringify({practice,revision,...input})])).rows[0].code
+  const move=async(minutes:number)=>db.query(`with clock as (select (now()+make_interval(mins=>$2)) at time zone 'America/Chicago' t),
+    moved as (update private.partner_practices set play_date=t::date,play_time=to_char(t,'HH24:MI') from clock
+       where invite=$1 returning event,guest_event,play_date,play_time)
+    update player_calendar_items set scheduled_date=m.play_date,scheduled_time=m.play_time from moved m
+      where id in (m.event,m.guest_event)`,[practice,minutes])
+  const alert={action:'partner_reminder',minutes:60}
+  const arrive={action:'partner_arrival',arrival:'here'}
+  const recap={action:'partner_recap',win:'Deep returns',next:'Add pace'}
+  expect((await db.query("select has_function_privilege('authenticated','native_partner_session(uuid,uuid,uuid,jsonb)','execute') ok")).rows[0]).toEqual({ok:false})
+  expect(await read(guest)).toEqual([])
+  expect(await act(guest,3000,practice,alert)).toBe('forbidden')
+  expect(await act(owner,3000,practice,alert)).toBe('paused')
+  expect(await act(owner,3000,practice,arrive)).toBe('stale')
+  expect(await act(owner,3000,practice,recap)).toBe('stale')
+  const install=id(3001),secret='a'.repeat(64),token='4'.repeat(64)
+  const bind=async(legacy=false)=>db.query('select '+(legacy?'bind_native_score_push':'bind_native_partner_push')+
+    '($1,$2,$3,$4,true,true,false)',[install,secret,owner,token])
+  await bind()
+  expect(await act(owner,3002,practice,alert)).toBe('ok')
+  expect(await act(owner,3002,practice,alert)).toBe('ok')
+  expect(await act(owner,3003,practice,alert)).toBe('stale')
+  expect((await read(contact)).find(s=>s.id===practice)).toMatchObject({minutes:0,phone:false,revision:practice})
+  expect((await read(owner)).find(s=>s.id===practice)).toEqual({id:practice,revision:id(3002),phase:'scheduled',
+    date:expect.any(String),time:'14:00',cardId:'return-depth-lane',clubId:'vetta-west',phone:true,minutes:60,
+    muted:false,shared:false,partnerShared:false})
+  const due=async()=>(await db.query<{attempt_id:string;updated_at:string}>('select attempt_id,updated_at::text from claim_partner_practice_push()')).rows
+  expect(await due()).toHaveLength(0)
+  await db.query('update private.partner_practice_players set due_at=now() where practice=$1',[practice])
+  await bind(true)
+  expect(await due()).toHaveLength(0)
+  await bind()
+  const [claim]=await due()
+  expect(claim).toBeDefined()
+  expect(await due()).toHaveLength(0)
+  const live=async()=>(await db.query('select * from partner_practice_push_current($1,$2,$3)',[[id(3002)],[claim.attempt_id],[claim.updated_at]])).rows
+  expect(await live()).toHaveLength(1)
+  // Access and calendar changes can race the worker after it has claimed a device.
+  await db.exec('savepoint after_claim')
+  // Recheck both accounts even if only the adult partner opted into a reminder.
+  for(const member of [owner,contact]){
+    await db.query("update private.native_age_decisions set band='teen' where member=$1",[member])
+    expect(await live()).toHaveLength(0)
+    expect(await read(owner)).toEqual([])
+    expect(await read(contact)).toEqual([])
+    await db.exec('rollback to after_claim')
+  }
+  await db.query('insert into team_chat_blocks(owner_user_id,blocked_user_id) values($1,$2)',[contact,owner])
+  expect(await live()).toHaveLength(0)
+  await db.exec('rollback to after_claim')
+  await db.query("update player_calendar_items set scheduled_time='14:30' where id=(select event from private.partner_practices where invite=$1)",[practice])
+  expect(await live()).toHaveLength(0)
+  await db.exec('rollback to after_claim')
+  await db.query('delete from player_calendar_items where id=(select guest_event from private.partner_practices where invite=$1)',[practice])
+  expect(await live()).toHaveLength(0)
+  await db.exec('rollback to after_claim')
+  const retry=async()=>{
+    await db.query("update private.partner_practice_delivery set retry_at=now()-interval '1 minute' where reminder_id=$1",[id(3002)])
+    return due()
+  }
+  const [second]=await retry()
+  expect(second.attempt_id).not.toBe(claim.attempt_id)
+  expect(await live()).toHaveLength(0)
+  await db.query('select finish_partner_practice_push($1,$2,$3,null)',[id(3002),install,claim.attempt_id])
+  expect(await retry()).toHaveLength(1)
+  expect(await retry()).toHaveLength(0)
+  await db.exec('rollback to after_claim')
+  await db.query('select finish_partner_practice_push($1,$2,$3,null)',[id(3002),install,claim.attempt_id])
+  expect(await live()).toHaveLength(0)
+  expect(await retry()).toHaveLength(0)
+  await db.exec('rollback to after_claim')
+  expect(await live()).toHaveLength(1)
+  await db.query('update internal_conversation_participants set muted=true where conversation_id=$1 and profile_id=$2',[room,owner])
+  expect(await live()).toHaveLength(0)
+  await db.query('update internal_conversation_participants set muted=false where conversation_id=$1 and profile_id=$2',[room,owner])
+  expect(await act(owner,3004,id(3002),{...alert,minutes:0})).toBe('ok')
+  expect(await live()).toHaveLength(0)
+  await move(40)
+  expect(await act(owner,3005,id(3004),alert)).toBe('stale')
+  expect(await act(owner,3006,id(3004),{...arrive,arrival:'way'})).toBe('ok')
+  expect(await act(contact,3007,practice,arrive)).toBe('ok')
+  expect((await read(owner))[0]).toMatchObject({phase:'arriving',arrival:'way',partnerArrival:'here'})
+  await move(-40)
+  expect(await act(owner,3008,id(3006),recap)).toBe('ok')
+  expect(await act(owner,3008,id(3006),recap)).toBe('ok')
+  expect(await act(owner,3009,id(3008),recap)).toBe('stale')
+  expect((await read(contact))[0]).toMatchObject({phase:'playing',partnerShared:true,shared:false})
+  await move(-180)
+  expect(await act(contact,3010,id(3007),arrive)).toBe('stale')
+  expect(await act(contact,3011,id(3007),recap)).toBe('ok')
+  expect((await db.query("select body from internal_messages where conversation_id=$1 and body like 'Practice recap%'",[room])).rows)
+    .toEqual(Array(2).fill({body:expect.stringMatching(/What worked: Deep returns\nNext time: Add pace$/)}))
+  await db.exec('savepoint practice_again')
+  const repeat={action:'partner_again',cardId:'return-depth-lane',focus:'Use a deeper target',
+    date:new Date(Date.now()+7*86400000).toISOString().slice(0,10),time:'15:45',clubId:'vetta-west',location:'Vetta West'}
+  const followup=async(user:string,n:number,input:object)=>(await db.query<{code:string}>(
+    "select public.native_partner_practice($1,$2,$3,$4)->>'code' as code",[user,room,id(n),JSON.stringify(input)])).rows[0].code
+  const bookings=async()=>(await db.query("select location,scheduled_time,practice_focus->>'target' focus from player_calendar_items where scheduled_date=$1 order by player_user_id",[repeat.date])).rows
+  expect((await read(contact)).find(s=>s.id===practice)?.nextFocus).toBe('Add pace')
+  expect(await act(guest,3020,id(3011),repeat)).toBe('forbidden')
+  expect(await act(contact,3020,id(3008),repeat)).toBe('stale')
+  expect(await act(contact,3020,id(3011),{...repeat,date:'2020-01-01'})).toBe('invalid')
+  expect(await act(contact,3020,id(3011),{...repeat,cardId:'other'})).toBe('stale')
+  expect(await act(contact,3020,id(3011),repeat)).toBe('ok')
+  expect(await act(contact,3020,id(3011),repeat)).toBe('ok')
+  expect(await act(contact,3020,id(3011),{...repeat,focus:'Different'})).toBe('stale')
+  expect(await act(owner,3021,id(3008),repeat)).toBe('busy')
+  expect(await bookings()).toEqual([])
+  await db.exec('savepoint awaiting_partner')
+  // A legacy account can still chat. That exception must never authorize a
+  // repeat practice or write either person's calendar, even with an old offer.
+  for(const member of [owner,contact]){
+    await db.query('delete from private.native_age_decisions where member=$1',[member])
+    expect(await followup(owner,3022,{response:'accept',offer:id(3020)})).toBe('forbidden')
+    expect(await bookings()).toEqual([])
+    await db.exec('rollback to awaiting_partner')
+  }
+  await db.query('update internal_messages set deleted_at=now() where id=$1',[id(3011)])
+  expect(await followup(owner,3022,{response:'accept',offer:id(3020)})).toBe('stale')
+  expect(await bookings()).toEqual([])
+  await db.exec('rollback to awaiting_partner')
+  await db.query('insert into team_chat_blocks(owner_user_id,blocked_user_id) values($1,$2)',[contact,owner])
+  expect(await followup(owner,3022,{response:'accept',offer:id(3020)})).toBe('forbidden')
+  expect(await bookings()).toEqual([])
+  await db.exec('rollback to awaiting_partner')
+  expect(await followup(owner,3022,{response:'decline',offer:id(3020)})).toBe('ok')
+  expect(await bookings()).toEqual([])
+  expect(await act(owner,3023,id(3008),repeat)).toBe('ok')
+  expect(await followup(contact,3024,{response:'suggest',offer:id(3023),date:repeat.date,time:'16:30'})).toBe('ok')
+  const offer=await db.query<{o:unknown}>("select public.native_partner_chat_state($1,$2)->'partnerOffer' o",[owner,room])
+  expect(offer.rows[0].o).toEqual({id:id(3024),by:contact,cardId:repeat.cardId,date:repeat.date,time:'16:30',clubId:repeat.clubId,focus:repeat.focus})
+  expect(await bookings()).toEqual([])
+  expect(await followup(owner,3025,{response:'accept',offer:id(3024)})).toBe('ok')
+  expect(await followup(owner,3025,{response:'accept',offer:id(3024)})).toBe('ok')
+  expect(await bookings()).toEqual(Array(2).fill({location:repeat.location,scheduled_time:'16:30',focus:repeat.focus}))
+  expect((await read(owner)).find(s=>s.id===practice)).not.toHaveProperty('nextFocus')
+  expect((await read(contact)).find(s=>s.id===id(3023))).toMatchObject({focus:repeat.focus,shared:false,minutes:0})
+  expect(await act(contact,3026,id(3011),repeat)).toBe('stale')
+  await db.exec('rollback to practice_again')
+  await db.query('update internal_messages set deleted_at=now() where id=$1',[id(3011)])
+  expect((await read(contact)).find(s=>s.id===practice)).not.toHaveProperty('nextFocus')
+  expect(await act(contact,3027,id(3011),repeat)).toBe('stale')
+  await db.exec('rollback to practice_again')
+  await db.query('update private.native_age_decisions set review_required=true where member=$1',[contact])
+  expect(await read(owner)).toEqual([])
+  await db.query('update private.native_age_decisions set review_required=false where member=$1',[contact])
+  await db.query('delete from player_calendar_items where id=(select guest_event from private.partner_practices where invite=$1)',[practice])
+  expect((await read(owner)).some(s=>s.id===practice)).toBe(false)
+}
+
+async function checkPartnerPractices(db:PGlite,room:string){
+  await db.exec('alter table public.player_calendar_items add column practice_focus jsonb')
+  await db.exec(await readFile('supabase/migrations/20261227000300_partner_practice_replies.sql','utf8'))
+  await db.exec('begin')
+  try{
+    const date=new Date(Date.now()+86400000*5).toISOString().slice(0,10)
+    const event='player-calendar-'+id(981),cardId='return-depth-lane',updatedAt='2026-01-01T10:00:00Z'
+    await db.query("insert into player_calendar_items(id,player_user_id,scheduled_date,scheduled_time,kind,title,location,practice_focus,updated_at) values($1,$2,$3,'17:30','practice','Private title','Private address',$4,$5)",
+      [event,owner,date,JSON.stringify({cardId,target:'Private notes'}),updatedAt])
+    const send={response:'invite',event,date,time:'17:30',updatedAt,recipient:contact,cardId,drill:'Return Depth Lane',goal:'Public goal',text:'Join me?'}
+    const rpc=async(user:string,n:number,input:object)=>(await db.query<{code:string}>(
+      "select public.native_partner_practice($1,$2,$3,$4)->>'code' as code",[user,room,id(n),JSON.stringify(input)])).rows[0].code
+    const offer=async(user:string)=>(await db.query<{o:unknown}>("select public.native_partner_chat_state($1,$2)->'partnerOffer' o",[user,room])).rows[0].o
+    const calendar=async()=>(await db.query("select title,location,scheduled_time,practice_focus->>'target' goal from player_calendar_items order by player_user_id")).rows
+    const personal={title:'Private title',location:'Private address',scheduled_time:'17:30',goal:'Private notes'}
+    expect((await db.query("select has_function_privilege('authenticated','native_partner_practice(uuid,uuid,uuid,jsonb)','execute') allowed")).rows).toEqual([{allowed:false}])
+    expect(await rpc(guest,982,send)).toBe('forbidden')
+    expect(await rpc(owner,982,{...send,recipient:guest})).toBe('forbidden')
+    expect(await rpc(owner,982,{...send,location:'Another club'})).toBe('stale')
+    expect(await rpc(owner,982,send)).toBe('ok')
+    expect(await rpc(owner,982,send)).toBe('ok')
+    expect(await rpc(owner,983,send)).toBe('busy')
+    expect(await offer(contact)).toEqual({id:id(982),by:owner,date,time:'17:30',cardId})
+    expect(await offer(guest)).toBeNull()
+    const accept={response:'accept',offer:id(982)}
+    expect(await rpc(owner,983,accept)).toBe('forbidden')
+    await db.query('update private.native_age_decisions set review_required=true where member=$1',[contact])
+    expect(await rpc(contact,983,accept)).toBe('forbidden')
+    expect(await offer(owner)).toBeNull()
+    await db.query('update private.native_age_decisions set review_required=false where member=$1',[contact])
+    await db.query('insert into team_chat_blocks(owner_user_id,blocked_user_id) values($1,$2)',[owner,contact])
+    expect(await rpc(contact,983,accept)).toBe('forbidden')
+    await db.query('delete from team_chat_blocks where owner_user_id=$1 and blocked_user_id=$2',[owner,contact])
+    expect(await rpc(contact,983,{...accept,response:'decline'})).toBe('ok')
+    expect(await rpc(contact,984,accept)).toBe('stale')
+    expect(await calendar()).toEqual([personal])
+    expect(await rpc(owner,985,send)).toBe('ok')
+    expect(await rpc(owner,986,{offer:id(985),response:'withdraw'})).toBe('ok')
+    expect(await rpc(owner,987,send)).toBe('ok')
+    await db.query("update player_calendar_items set updated_at=now() where id=$1",[event])
+    expect(await rpc(contact,988,{offer:id(987),response:'accept'})).toBe('stale')
+    expect(await offer(contact)).toBeNull()
+    await db.query("update player_calendar_items set updated_at=$2 where id=$1",[event,'2026-01-02T10:00:00Z'])
+    expect(await rpc(owner,989,{...send,updatedAt:'2026-01-02T10:00:00Z'})).toBe('ok')
+    const change={offer:id(989),response:'suggest',date,time:'19:00'}
+    expect(await rpc(contact,990,{...change,time:'17:30'})).toBe('invalid')
+    expect(await rpc(contact,990,change)).toBe('ok')
+    expect(await rpc(contact,990,change)).toBe('ok')
+    expect(await offer(owner)).toEqual({id:id(990),by:contact,date,time:'19:00',cardId})
+    expect(await rpc(contact,991,{...accept,offer:id(989)})).toBe('stale')
+    expect(await calendar()).toEqual([personal])
+    const confirm={...accept,offer:id(990)}
+    expect(await rpc(owner,991,confirm)).toBe('ok')
+    expect(await rpc(owner,991,confirm)).toBe('ok')
+    expect(await rpc(owner,992,confirm)).toBe('stale')
+    expect(await offer(owner)).toBeNull()
+    expect(await calendar()).toEqual([{...personal,scheduled_time:'19:00'},
+      {title:send.drill,location:'',scheduled_time:'19:00',goal:send.goal}])
+    const located={...send,event:'player-calendar-'+id(993),time:'14:00',clubId:'vetta-west',location:'Vetta West Racquet Sports — Public address'}
+    await db.query("insert into player_calendar_items(id,player_user_id,scheduled_date,scheduled_time,kind,title,location,practice_focus,updated_at) values($1,$2,$3,'14:00','practice','My other practice',$4,$5,$6)",
+      [located.event,owner,date,located.location+' · Court 9',JSON.stringify({cardId,target:'My other goal'}),updatedAt])
+    expect(await rpc(owner,994,located)).toBe('ok')
+    expect(await offer(contact)).toEqual({id:id(994),by:owner,date,time:'14:00',clubId:'vetta-west',cardId})
+    expect(await rpc(contact,995,{offer:id(994),response:'accept'})).toBe('ok')
+    expect(await rpc(contact,995,{offer:id(994),response:'accept'})).toBe('ok')
+    expect(await rpc(owner,996,located)).toBe('busy')
+    expect((await db.query("select player_user_id,location from player_calendar_items where scheduled_time='14:00' order by player_user_id")).rows)
+      .toEqual([{player_user_id:owner,location:located.location+' · Court 9'},{player_user_id:contact,location:located.location}])
+    await checkPracticeDay(db,room)
+  }finally{await db.exec('rollback')}
+}
+
 async function checkCaptainRequests(db:PGlite,room:string){
   await db.exec(`create table public.native_team_fixture_history(
     room_id uuid,fixture_id uuid,fixture jsonb,match_date date,result_revision uuid,won smallint,lost smallint,court_scores jsonb,
@@ -176,7 +414,37 @@ it('keeps contacts consensual and player chats private while delivering one noti
     expect(await family(stranger,'declare',{band:'under13'})).toMatchObject({band:'under13'})
     expect(await family(stranger,'declare',{band:'adult'})).toEqual({code:'unavailable'})
     await db.exec('rollback;begin')
+    // Recreate an older coach thread before the player reaches the age screen.
+    // Email confirmation alone still permits legacy messaging, but not adult-only features.
+    const coachingRoom=id(7010)
+    await asUser(stranger,async()=>{
+      expect((await db.query('select native_social_eligible() social, native_adult_eligible() adult')).rows)
+        .toEqual([{social:true,adult:false}])
+    })
+    await db.query("insert into internal_conversations(id,conversation_type,related_entity_type,status,created_by_user_id) values($1,'direct','coach_student','open',$2)",[coachingRoom,owner])
+    await db.query('insert into internal_conversation_participants(conversation_id,profile_id) values($1,$2),($1,$3)',[coachingRoom,owner,stranger])
+    const coachMessage=(sender:string)=>db.query(
+      "insert into internal_messages(id,conversation_id,sender_user_id,body,message_kind,created_at) values(gen_random_uuid(),$1,$2,'Practice','message',now()) returning id",
+      [coachingRoom,sender])
+    const coachNotice=()=>db.query(
+      "insert into internal_notifications(recipient_profile_id,actor_user_id,notification_type,title,body,href,conversation_id) values($1,$2,'message','Coach','Practice','/chats',$3) returning recipient_profile_id",
+      [stranger,owner,coachingRoom])
+    const checkPrivateCoachingBlocked=async()=>{
+      for(const sender of [owner,stranger]){
+        await db.exec('savepoint coach_send')
+        await expect(coachMessage(sender)).rejects.toMatchObject({code:'42501',message:'Communication restricted'})
+        await db.exec('rollback to coach_send; release coach_send')
+      }
+      expect((await coachNotice()).rows).toHaveLength(0)
+    }
+    expect((await coachMessage(owner)).rows).toHaveLength(1)
+    expect((await coachNotice()).rows).toHaveLength(1)
+    await db.exec('savepoint before_age_screen')
+    expect(await family(stranger,'screen')).toMatchObject({band:'unknown'})
+    await checkPrivateCoachingBlocked()
+    await db.exec('rollback to before_age_screen; release before_age_screen')
     expect(await family(stranger,'declare',{band:'teen'})).toMatchObject({band:'teen'})
+    await checkPrivateCoachingBlocked()
     expect(await family(stranger,'declare',{band:'adult'})).toEqual({code:'unavailable'})
     await asUser(stranger,async()=>{
       expect((await db.query('select native_social_eligible() allowed')).rows).toEqual([{allowed:false}])
@@ -196,6 +464,8 @@ it('keeps contacts consensual and player chats private while delivering one noti
     expect((await family(stranger,'approve',key)).links[0].status).toBe('guardian')
     expect((await family(contact,'approve',key)).links[0].status).toBe('linked')
     expect((await family(stranger)).links[0].status).toBe('linked')
+    // A school link authorizes supervised tools only, never a personal coach DM.
+    await checkPrivateCoachingBlocked()
     expect((await family(guest)).links).toEqual([])
     expect(await action(stranger,'group',{request:group,text:'No access',members:[]})).toEqual({code:'forbidden'})
     await db.exec('update private.native_school_offices set suspended=true')
@@ -401,6 +671,7 @@ it('keeps contacts consensual and player chats private while delivering one noti
     const contactsReminder = originalReminders.find(row=>row.recipient_profile_id===contact)!.id
     const mark = (ids: string[]) => db.query('select id,read_at from public.native_first_party_mark_updates_read($1)',[ids])
     await db.exec(await readFile('supabase/migrations/20261114000700_native_chat_hit_push.sql','utf8'))
+    await checkPartnerPractices(db,direct)
     const bindPush = async (player:string,installation:string,enabled:boolean,secret='a'.repeat(64))=>(
       await db.query('select public.bind_native_hit_push($1,$2,$3,$4,$5) ok',
         [installation,secret,player,(player===owner?'b':'c').repeat(64),enabled])

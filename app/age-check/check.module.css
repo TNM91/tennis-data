@@ -1,0 +1,20 @@
+.panel { min-width: 0; overflow-wrap: anywhere; line-height: 1.5; }
+.panel button:disabled { opacity: .55; }
+.panel :is(a, button, input):focus-visible { outline: 3px solid #98dbff; outline-offset: 3px; }
+.email { color: #c3d6eb; }
+.choices { min-width: 0; padding: 0; margin: 0 0 1rem; border: 0; }
+.choices legend { font-weight: 700; font-size: 1.125rem; margin-bottom: 4px; }
+.choices label {
+  display: flex;
+  align-items: center;
+  gap: .75rem;
+  min-height: 3.25rem;
+  padding: .65rem .875rem;
+  margin-top: .5rem;
+  border: 1px solid #6080a3;
+  border-radius: 14px;
+  cursor: pointer;
+  background: #091c34;
+}
+.choices label:has(:checked) { border-color: #a9ed44; }
+.choices input { width: 1.2rem; height: 1.2rem; accent-color: #a9ed44; }

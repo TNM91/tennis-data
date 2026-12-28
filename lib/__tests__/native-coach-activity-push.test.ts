@@ -14,7 +14,7 @@ const service=()=>createClient('https://synthetic.invalid','synthetic-key',{auth
   if(name===fail)return Response.json({message:'private failure'},{status:503})
   if(name==='claim_native_coach_activity_push'){if(claimed)return Response.json([]);claimed=true;return Response.json([{notification_id:notice}])}
   if(name==='native_coach_activity_push_devices')return Response.json(devices)
-  if(name==='native_eligible_recipients')return Response.json(body.p_members)
+  if(name==='native_private_coaching_allowed')return Response.json(fail!=='restricted')
   return new Response(null,{status:204})
 }}})
 beforeEach(()=>{calls=[];claimed=false;devices=[device];fail='';st.configured=true;st.after.mockReset();st.deliver.mockReset().mockImplementation(async requests=>requests.map((r:{device:unknown})=>({device:r.device,result:{status:200},expired:false})))})
@@ -35,6 +35,13 @@ it('claims once, sends only to current opted-in devices and never retries a deli
   expect(await sendNativeCoachActivityPush(client,input)).toEqual({attempted:0,failed:0})
   expect(st.deliver).toHaveBeenCalledTimes(1);expect(calls[0].body).toEqual({p_actor:actor,p_assignment:'practice-one',p_kind:'assignment'})
   expect(st.deliver.mock.calls[0][0][0]).toMatchObject({href:coachActivityPushHref(notice),collapseId:notice,expiresAt:0})
+})
+it.each(['checkin','assignment','feedback'] as const)('rechecks both adults after claiming a %s and before sending',async kind=>{
+  fail='restricted'
+  expect(await sendNativeCoachActivityPush(service(),{actor,assignment:'practice-one',kind})).toEqual({attempted:0,failed:0})
+  expect(calls.at(-1)).toEqual({name:'native_private_coaching_allowed',body:kind==='checkin'
+   ?{p_coach:recipient,p_player:actor}:{p_coach:actor,p_player:recipient}})
+  expect(st.deliver).not.toHaveBeenCalled()
 })
 it('does not claim when delivery is disabled, and suppresses revoked connections or invalid devices',async()=>{
   st.configured=false;expect(await sendNativeCoachActivityPush(service(),{actor,assignment:'a',kind:'checkin'})).toEqual({attempted:0,failed:0});expect(calls).toEqual([])
