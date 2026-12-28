@@ -6,6 +6,7 @@ type Shot=keyof typeof shots
 type Topic=keyof typeof prompts
 export type CenterAction=
  | {intent:'center'}
+ | {intent:'cancelSeen';post:string}
  | {intent:'feedbackSeen';post:string;revision:number}
  | {intent:'openQuestion';topic:Topic}
  | {intent:'closeQuestion';ticket:string}
@@ -16,12 +17,13 @@ export type FamilyCenter={
  feedback:{post:string;revision:number;starts:string;reply:boolean}[]
  question:{ticket:string;topic:Topic;closes:string;choice:Shot|null;counts:Record<Shot,number>|null}|null
 }
-export const centerIntent=(intent:string)=>['center','feedbackSeen','teamPermission','openQuestion','closeQuestion','teamAnswer'].includes(intent)
+export const centerIntent=(intent:string)=>['center','cancelSeen','feedbackSeen','teamPermission','openQuestion','closeQuestion','teamAnswer'].includes(intent)
 const key=<T extends object>(obj:T,v:unknown):v is keyof T=>typeof v==='string'&&Object.hasOwn(obj,v)
 const revisionNumber=(n:unknown):n is number=>typeof n==='number'&&Number.isInteger(n)&&n>0&&n<2147483647
 export function centerAction(input:Record<string,unknown>):CenterAction|null{
  const {intent,topic,ticket,choice,enabled,post,revision}=input,n=Object.keys(input).length
  if(intent==='center'&&n===3)return {intent}
+ if(intent==='cancelSeen'&&n===4&&uuid(post))return {intent,post}
  if(intent==='teamPermission'&&n===4&&typeof enabled==='boolean')return {intent,enabled}
  if(intent==='openQuestion'&&n===4&&key(prompts,topic))return {intent,topic}
  if(intent==='closeQuestion'&&n===4&&uuid(ticket))return {intent,ticket}

@@ -23,6 +23,7 @@ const migrations=[
  '27000800_supervised_school_drills','27000900_school_guardian_activity',
  '27001000_school_safety_dashboard','27001100_verified_school_ids','27001150_school_setup','27001200_school_safety_escalation',
  '27001400_supervised_lessons',
+ '27001500_guardian_schedule_notices',
 ]
 const id=(n:number)=>'11111111-1111-4111-8111-'+String(n).padStart(12,'0')
 const [operator,coach,athlete,guardian,second,primary,backup,other,child]=Array.from({length:9},(_,i)=>id(i+1))
@@ -64,6 +65,7 @@ async function prepare(db:PGlite){
   native_school_program:'p_owner,p_input',native_school_lineup:'p_owner,p_input',
   native_guardian_activity:'p_owner,p_input',native_school_drills:'p_owner,p_input',
   native_lesson_setup:'p_operator,p_input',native_family_center:'p_owner,p_input',
+  native_guardian_cancellation:'p_owner,p_input',
  }
  auth.rpc.mockImplementation((name:string,params:Record<string,unknown>)=>{
   if(!Object.hasOwn(queries,name))throw Error('Unexpected RPC')
@@ -264,6 +266,44 @@ it('collects one structured team vote per family only after all guardians allow 
   await board(coach,office,publish)
   await board(guardian,link,submit,409)
   await board(other,link,center,403)
+ }finally{await db.close()}
+},60000)
+
+it('scopes supervised schedule alerts and cancellation receipts to active guardians',async()=>{
+ const db=new PGlite()
+ try{
+  const {office}=await prepare(db)
+  const ids:string[]=[]
+  for(const person of [guardian,second]){
+   const link=(await account(coach,{action:'request',office,checked:true,athlete:email(athlete),guardian:email(person)}))
+    .links.find((row:{id:string})=>!ids.includes(row.id))
+   expect(link.officeId).toBe(office)
+   ids.push(link.id)
+   await account(athlete,{action:'approve',id:link.id})
+   expect((await account(person)).links[0].calendarCount).toBeUndefined()
+   await account(person,{action:'approve',id:link.id})
+  }
+  const [a,b]=ids
+  const count=async(who:string)=>(await account(who)).links[0].calendarCount
+  const future=await board(coach,office,{intent:'publish',topic:'practice',request:id(37),starts:new Date(Date.now()+86400000).toISOString()})
+  const post=future.posts[0].id
+  const receipt={intent:'cancelSeen',post}
+  expect(await count(guardian)).toBe(1)
+  expect(await count(athlete)).toBeUndefined()
+  expect(await count(coach)).toBeUndefined()
+  await board(guardian,a,receipt,403)
+  await board(guardian,a,{intent:'reply',post,answer:'going',revision:0})
+  expect(await count(second)).toBe(0)
+  await board(coach,office,{intent:'withdraw',post})
+  expect(await count(guardian)).toBe(1)
+  for(const caller of [coach,athlete,other,second])await board(caller,a,receipt,403)
+  await board(guardian,a,{...receipt,actor:other},400)
+  await board(guardian,a,{...receipt,post:id(98)},403)
+  for(let i=0;i<2;i++)expect((await board(guardian,a,receipt)).posts[0].seen).toBe(true)
+  expect(await count(guardian)).toBe(0)
+  expect(await count(second)).toBe(1)
+  await account(second,{action:'end',id:b})
+  await board(second,b,receipt,403)
  }finally{await db.close()}
 },60000)
 

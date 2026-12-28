@@ -20,7 +20,8 @@ async function handle(request:Request,write:boolean){
  if(!key)return unavailable(503)
  try{
   if(intent.action==='school'){
-   const rpc=centerIntent(intent.intent)?'native_family_center':
+   const rpc=intent.intent==='cancelSeen'?'native_guardian_cancellation':
+    centerIntent(intent.intent)?'native_family_center':
     guardianIntent(intent.intent)||intent.intent==='drillConsent'?'native_guardian_activity':
     drillIntent(intent.intent)?'native_school_drills':
     plannerIntent(intent.intent)||dashboardIntent(intent.intent)?'native_school_lineup':
