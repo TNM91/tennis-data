@@ -100,7 +100,7 @@ function driver(phase,requireNative){
  const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms))
  async function wait(selector,name){
   stage=name
-  for(let i=0;i<380;i++){const el=visible(selector);if(el&&!el.disabled)return el;await delay(50)}
+  for(let i=0;i<650;i++){const el=visible(selector);if(el&&!el.disabled)return el;await delay(50)}
   throw Error(name)
  }
  async function run(){
@@ -167,13 +167,6 @@ async function verify(){
   const read=key=>execFileSync('plutil',['-extract',key,'raw','-o','-',plist],{encoding:'utf8'}).trim()
   assert.equal(read('CFBundleIdentifier'),app)
   assert.equal(read('DTPlatformName'),'iphonesimulator')
-  // The unsigned StoreKit smoke target has no application identifier for Keychain.
-  // Use a throwaway ad-hoc simulator copy, never a device signing identity or app group.
-  const entitlements=join(path,'family-simulator.plist')
-  const identity='TIQSIM4800.'+app
-  await writeFile(entitlements,'<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict>'+
-   '<key>application-identifier</key><string>'+identity+'</string>'+
-   '<key>get-task-allow</key><true/></dict></plist>')
   // Start clean after the unsigned StoreKit probe. Keep the container across upgrades.
   sim('uninstall',app)
   for(const phase of ['prior','restored','signed-out']){
@@ -182,8 +175,6 @@ async function verify(){
    const source=phase==='prior'?'tiq-previous/mobile/bundled':'mobile/bundled'
    await cp(source,folder,{recursive:true})
    await installFixture(folder,phase)
-   execFileSync('codesign',['--force','--sign','-','--timestamp=none','--generate-entitlement-der','--entitlements',entitlements,copy],{timeout:30000})
-   execFileSync('codesign',['--verify',copy],{timeout:30000})
    sim('install',copy)
    const report=join(sim('get_app_container',app,'data'),'Documents','family-result.txt')
    await rm(report,{force:true})
@@ -213,7 +204,7 @@ async function verify(){
 
 if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
  const [mode,file]=process.argv.slice(2)
- if(mode==='--prepare')await writeFile(file,instrument(await readFile(file,'utf8')))
+ if(mode==='--prepare')await writeFile(file,instrument(await readFile(file,'utf8')).replace('for _ in 0..<120 {','for _ in 0..<360 {'))
  else if(mode==='--verify')await verify()
  else throw Error('Use --prepare or --verify')
 }

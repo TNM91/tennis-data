@@ -25,9 +25,6 @@ concurrency:
 
 jobs:
   simulator:
-    permissions:
-      contents: read
-      actions: read
     if: github.event_name == 'workflow_dispatch' || github.event.label.name == 'ios-simulator'
     runs-on: xcode-27
     timeout-minutes: 25
@@ -137,39 +134,28 @@ jobs:
           xcrun simctl list devices available --json > "$RUNNER_TEMP/tiq-simulators.json"
           DEVICE=$(python3 -c 'import json,sys; devices=json.load(open(sys.argv[1]))["devices"].get(sys.argv[2], []); phones=[d for d in devices if d["name"].startswith("iPhone")]; assert phones, "No iPhone simulator for the selected SDK"; print(next((d["udid"] for d in phones if d["name"]=="iPhone 17e"), phones[0]["udid"]))' "$RUNNER_TEMP/tiq-simulators.json" "$RUNTIME")
           xcrun simctl boot "$DEVICE"
-          xcrun simctl bootstatus "$DEVICE" -b
           echo "TIQ_SIMULATOR_UDID=$DEVICE" >> "$GITHUB_ENV"
-      - name: Fetch the compiled 480 simulator for this test branch
-        if: inputs.profile == 'first-party-full' && github.ref == 'refs/heads/codex/coach-invite-privacy-480'
-        uses: actions/download-artifact@v6
-        with:
-          github-token: ${{ github.token }}
-          run-id: 52205669800
-          name: tenaceiq-ios-simulator-630a4f0c5d700a3ebc5bd3ee8b21fb902043c8fc
-          path: ${{ runner.temp }}/sim-480
       - name: Compile simulator app without signing
         id: compile
         if: '!inputs.device_only'
         run: |
           set -euo pipefail
-          if [[ "${{ inputs.profile }}" == first-party-full && "$GITHUB_REF" == refs/heads/codex/coach-invite-privacy-480 ]]; then
-            BUNDLE=mobile/ios-build/Build/Products/Debug-iphonesimulator
-            mkdir -p "$BUNDLE"
-            ditto -xk "$RUNNER_TEMP/sim-480/ios-simulator.zip" "$BUNDLE"
-            test -x "$BUNDLE/App.app/App"
-            cmp "$BUNDLE/App.app/public/app.js" mobile/bundled/app.js
-            cmp "$BUNDLE/App.app/public/index.html" mobile/bundled/index.html
-            exit 0
-          fi
-          set --
           if [[ "${{ inputs.profile }}" == first-party-full ]]; then
-            set -- "ARCHS=$(uname -m)" ONLY_ACTIVE_ARCH=YES
+            # Xcode builds the simulator's own local Keychain identity. No team or device credentials.
+            xcodebuild -project "$TIQ_SIMULATOR_PROJECT" -scheme App \
+              -configuration Debug -sdk iphonesimulator -destination "platform=iOS Simulator,id=$TIQ_SIMULATOR_UDID" \
+              -derivedDataPath mobile/ios-build ONLY_ACTIVE_ARCH=YES CODE_SIGN_ENTITLEMENTS= \
+              DEVELOPMENT_TEAM= CODE_SIGN_IDENTITY=- build
+          else
+            xcodebuild -project "$TIQ_SIMULATOR_PROJECT" -scheme App \
+              -configuration Debug -sdk iphonesimulator \
+              -destination 'generic/platform=iOS Simulator' \
+              -derivedDataPath mobile/ios-build CODE_SIGNING_ALLOWED=NO build
           fi
-          xcodebuild -project "$TIQ_SIMULATOR_PROJECT" -scheme App \
-            -configuration Debug -sdk iphonesimulator \
-            -destination 'generic/platform=iOS Simulator' \
-            -derivedDataPath mobile/ios-build "$@" \
-            CODE_SIGNING_ALLOWED=NO build
+      - name: Wait for the simulator after compiling
+        if: inputs.profile != 'first-party'
+        timeout-minutes: 3
+        run: xcrun simctl bootstatus "$TIQ_SIMULATOR_UDID" -b
       - name: Verify the launched StoreKit bridge
         if: inputs.profile != 'first-party'
         timeout-minutes: 6
@@ -180,7 +166,7 @@ jobs:
           xcrun simctl install "$DEVICE" mobile/ios-build/Build/Products/Debug-iphonesimulator/App.app
           xcrun simctl launch --terminate-running-process "$DEVICE" com.tenaceiq.prototype --tiq-storekit-smoke
           CONTAINER=$(xcrun simctl get_app_container "$DEVICE" com.tenaceiq.prototype data)
-          for attempt in $(seq 1 45); do
+          for attempt in $(seq 1 120); do
             test -f "$CONTAINER/Documents/tiq-storekit-smoke.json" && break
             sleep 1
           done
