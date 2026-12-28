@@ -188,13 +188,14 @@ jobs:
             test ! -f "$CONTAINER/Documents/tiq-storekit-smoke.json.started" || cat "$CONTAINER/Documents/tiq-storekit-smoke.json.started"
             xcrun simctl spawn "$DEVICE" log show --style compact --last 2m --predicate 'process == "App"' | tail -n 100
           fi
+          node -e 'const r=require(process.argv[1]);console.log("Simulator readiness:",r.ready,r.stage,Object.keys(r).filter(k=>r[k]===false))' "$CONTAINER/Documents/tiq-storekit-smoke.json"
           node mobile/scripts/ios-purchases-runtime-smoke.mjs --verify "$CONTAINER/Documents/tiq-storekit-smoke.json"
           cp "$CONTAINER/Documents/tiq-storekit-smoke.json" mobile/ios-storekit-smoke.json
           if [[ "${{ inputs.profile }}" == first-party-full ]]; then
             xcrun simctl terminate "$DEVICE" com.tenaceiq.prototype || true
           fi
       - name: Verify upgraded family session with the simulator Keychain
-        if: inputs.profile == 'first-party-full'
+        if: "!cancelled() && steps.compile.outcome == 'success' && inputs.profile == 'first-party-full'"
         timeout-minutes: 8
         run: |
           node mobile/scripts/ios-family-upgrade.mjs --verify
