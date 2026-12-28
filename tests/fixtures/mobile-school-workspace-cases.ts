@@ -1,4 +1,5 @@
 import {expect,test,type Page} from '@playwright/test'
+import {checkNativePanel} from './mobile-visual-review'
 
 export function registerSchoolWorkspaceCases(setup:(page:Page)=>Promise<void>,origin:string){
  for(const age of ['adult','teen'])test('School workspace · uninvolved '+age+' sees only personal tools',async({page})=>{
@@ -55,6 +56,74 @@ export function registerSchoolWorkspaceCases(setup:(page:Page)=>Promise<void>,or
   expect(calls).toEqual(['screen','approve','overview','overview'])
   expect(await page.evaluate(()=>Reflect.get(window,'familyFixture').calls.slice(1).map((c:{id?:string;scope?:string})=>c.scope??c.id)))
    .toEqual(Array(3).fill('1fbb42fa-fda8-4199-bf05-5d10c08baf0f'))
+ })
+
+ test('School workspace · private family schedule keeps two athletes separate and rechecks before opening',async({page},info)=>{
+  await setup(page)
+  if(process.env.TIQ_VISUAL_AXE==='1')await page.addInitScript({path:'node_modules/axe-core/axe.min.js'})
+  await page.setViewportSize({width:320,height:680})
+  await page.clock.setFixedTime(new Date('2028-03-12T18:00:00Z'))
+  await page.goto(origin+'/?school-link=1&older-lesson=1')
+  await page.getByRole('button',{name:/Family updates.*Review family links.*1 new/}).click()
+  const sheet=page.locator('dialog.family-sheet')
+  const panel=sheet.locator('[data-roundup]')
+  await expect(panel.locator('details')).toHaveCount(0)
+  await sheet.getByRole('button',{name:'Confirm guardianship'}).click()
+  await panel.locator('summary').first().click()
+  const school=panel.getByRole('button',{name:/North Ridge High.*Practice/})
+  await expect(school).toHaveCount(1)
+  await expect(panel.getByRole('button',{name:/Oak Park Tennis.*Lesson/})).toHaveCount(1)
+  await panel.evaluate(el=>el.scrollIntoView({block:'start'}))
+  expect(await sheet.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true)
+  await page.screenshot({path:info.outputPath('family-agenda.png'),scale:'css'})
+  await checkNativePanel(page,info,'family-agenda')
+  const receive=async(owner:string)=>page.evaluate(owner=>{
+   document.dispatchEvent(new CustomEvent('family-update',{detail:{owner,scope:'1fbb42fa-fda8-4199-bf05-5d10c08baf0f'}}))
+  },owner)
+  const owner='11111111-1111-4111-8111-111111111111'
+  await receive('someone-else')
+  await expect(panel.locator('[data-family-reload]')).toHaveCount(0)
+  await receive(owner)
+  await receive(owner)
+  await expect(panel.locator('[data-family-reload]')).toHaveCount(1)
+  await panel.locator('[data-family-reload]').click()
+  await expect(school).toBeVisible()
+  await page.evaluate(()=>window.dispatchEvent(new Event('offline')))
+  await expect(panel.locator('[data-agenda-index]')).toHaveCount(0)
+  await panel.getByRole('button',{name:'Refresh summary'}).click()
+  await school.click()
+  await expect(sheet.locator('[data-post]:focus')).toContainText('Practice')
+  const calls=await page.evaluate(()=>Reflect.get(window,'familyFixture').calls)
+  expect(calls.at(-1).scope).toBe('1fbb42fa-fda8-4199-bf05-5d10c08baf0f')
+  expect(calls.slice(2).map((c:{intent:string})=>c.intent)).toEqual([
+   'guardianActivity','guardianActivity','guardianActivity','guardianActivity','guardianActivity','guardianActivity','overview'])
+  await receive(owner)
+  await expect(sheet.locator('[data-family-reload]')).toHaveCount(1)
+  await sheet.locator('[data-family-reload]').click()
+  await expect(sheet.locator('h1:focus')).toBeVisible()
+  await receive(owner)
+  await expect.poll(()=>page.evaluate(()=>Reflect.get(window,'familyFixture').calls.length)).toBe(calls.length+2)
+  await expect(sheet.locator('[data-family-reload]')).toHaveCount(0)
+ })
+
+ test('School workspace · family checklist opens the exact check-in with no permission changes',async({page},info)=>{
+  await setup(page)
+  if(process.env.TIQ_VISUAL_AXE==='1')await page.addInitScript({path:'node_modules/axe-core/axe.min.js'})
+  await page.clock.setFixedTime(new Date('2028-03-12T18:00:00Z'))
+  await page.goto(origin+'/?school-link=1&older-lesson=1&school-practice=1&school-drills=1')
+  await page.getByRole('button',{name:/Family updates.*Review family links.*1 new/}).click()
+  const sheet=page.locator('dialog.family-sheet')
+  await sheet.getByRole('button',{name:'Confirm guardianship'}).click()
+  await sheet.locator('[data-roundup] summary').first().click()
+  await sheet.getByRole('button',{name:/North Ridge High.*Review check-in/}).click()
+  await expect(sheet.locator('[data-entry]:focus')).toContainText('Wall Rally Rhythm')
+  await sheet.locator('[data-player-report] > summary').click()
+  await expect(sheet.locator('[data-player-report]')).toContainText('Wall Rally Rhythm')
+  await checkNativePanel(page,info,'player-progress')
+  await sheet.locator('[data-player-report] > summary').click()
+  await expect(sheet.locator('[data-decision=on]')).toBeEnabled()
+  const calls=await page.evaluate(()=>Reflect.get(window,'familyFixture').calls)
+  expect(calls.slice(2).every((c:{intent:string})=>c.intent==='guardianActivity')).toBe(true)
  })
 
  test('School workspace · guardian weekly recap opens the exact drill and RSVP without acting for the family',async({page},info)=>{

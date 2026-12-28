@@ -7,6 +7,7 @@ import {LEVEL_UP_CARDS} from '../../lib/level-up/level-up-cards'
 import {drillHistoryKey,readDrillEvidence,weeklyPracticePick} from './drill-progress'
 import type {TrainingSession} from './level-up-data'
 import {medalHtml,weeklyStreak,weeklyStreakHtml} from './practice-awards'
+import {openDayDrill,type AssessmentFocus} from './tiq-daily-link'
 import {mountMatchPrep} from './match-prep'
 import {countedPractices,progressMatches} from './tiq-practice-progress'
 import type {GamePlan} from './tiq-game-plan'
@@ -139,6 +140,7 @@ function dailyGoalHtml(goal:ScorecardDrill){
 }
 
 export function mountDailyFocus(host:HTMLElement,owner:string,active:()=>boolean,drill:(button:HTMLButtonElement,id:string,quick?:Pick<ScorecardDrill,'pressure'|'medalTarget'>)=>void,plan:(button:HTMLButtonElement)=>void,coach?:CoachLoopOptions){
+ let assessment:AssessmentFocus|undefined
  let training:ReturnType<typeof todayTraining>|undefined
  let openMatch:((button:HTMLButtonElement,event:CalendarOccurrence)=>void)|undefined
  let warnings=new Map<string,ScheduleWarning>()
@@ -257,17 +259,18 @@ export function mountDailyFocus(host:HTMLElement,owner:string,active:()=>boolean
   const suggested=!item&&pick.label!=='Your last takeaway'&&!pick.followUp?.fromReview?stats?.drill:undefined
   const followUp=!item&&!suggested?pick.followUp:undefined
   const target=followUp?stats?.goals.get(followUp.format+'/'+pick.cardId):undefined
-  const headline=match?'Match day':planned?'Planned drill':suggested?"Today's drill":pick.label
-  const cue=planned?planned.target:suggested?.cue??pick.cue
-  const id=planned?planned.cardId:suggested?.id??pick.cardId
+  const personal=!item&&!suggested&&pick.label==='Rally rhythm'?openDayDrill(owner,today,rows,stats?.practices??[],assessment):undefined
+  const headline=match?'Match day':planned?'Planned drill':suggested?"Today's drill":personal?.label??pick.label
+  const cue=planned?planned.target:suggested?.cue??personal?.cue??pick.cue
+  const id=planned?planned.cardId:suggested?.id??personal?.id??pick.cardId
   host.dataset.mode=match?'match':planned?'planned':'training'
   const copy=host.querySelector<HTMLElement>('.daily-copy')!
   copy.querySelector('small')!.textContent=headline
   const title=copy.querySelector('strong')!
-  title.textContent=match?.title||(planned?practice?.title:suggested?.title??followUp?.title)||''
+  title.textContent=match?.title||(planned?practice?.title:suggested?.title??personal?.title??followUp?.title)||''
   title.hidden=!title.textContent
   const context=copy.querySelector('span')!
-  context.textContent=item?highlightDateDetails(item,new Date()):suggested?suggested.reason+' · '+suggested.evidence:followUp?.reason??goal
+  context.textContent=item?highlightDateDetails(item,new Date()):suggested?suggested.reason+' · '+suggested.evidence:followUp?.reason??personal?.reason??goal
   context.hidden=!context.textContent
   copy.querySelector('.daily-goal')!.innerHTML=target?dailyGoalHtml(target):''
   defaultCue=cue
@@ -324,6 +327,7 @@ export function mountDailyFocus(host:HTMLElement,owner:string,active:()=>boolean
   host.hidden=false
  }
  return {
+  assessment:(focus?:AssessmentFocus)=>{assessment=focus;paint()},
   training:(summary:ReturnType<typeof todayTraining>|undefined)=>{training=summary;paint()},
   refreshGamePlan:paint,
   scores:(cards:readonly Card[])=>{rows=cards;paint()},

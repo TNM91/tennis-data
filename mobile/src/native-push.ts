@@ -17,7 +17,7 @@ import {androidPushToken} from '../../lib/native-activity-push-token'
 import {readScorePush,scorePushHeader} from '../../lib/match-score-alerts'
 import {groupPracticePushHeader} from '../../lib/group-practice-contract'
 import {partnerPracticeHeader} from '../../lib/partner-practice'
-import {readGuardianAlert,type GuardianDeviceAction} from '../../lib/guardian-alert'
+import {readGuardianAlert,validPhoneChoices,type PhoneChoices,type GuardianDeviceAction} from '../../lib/guardian-alert'
 import {updateId} from '../../lib/native-updates-contract'
 type Installation={id:string;secret:string;owner:string}
 type PushReply={ok:boolean;available?:boolean}
@@ -44,7 +44,7 @@ export async function nativePushRequest(session:Session,data?:unknown,transport=
  if(response.status!==200 || response.data?.ok!==true)throw Error('Notification settings could not be saved.')
  return response.data
 }
-export function createNativePush(client:SupabaseClient,onOpen:(scope:TeamChatDestination)=>void,deps:{platform?:string;plugin?:PushNotificationsPlugin;storage?:SupportedStorage;clearDelivered?:()=>Promise<void>;setBadge?:(count:number)=>Promise<{applied:boolean}>;request?:(session:Session,data?:unknown)=>Promise<PushReply>;onCoachOpen?:(conversation:string,owner:string)=>void;onCoachActivityOpen?:(notice:string,owner:string)=>void;guardianPost?:typeof CapacitorHttp.post;onGuardianOpen?:(key:string,owner:string)=>void;onScoreOpen?:(notice:string,owner:string)=>void;onHitOpen?:(href:string,owner:string)=>void;onReceive?:(owner:string)=>void;mountCoachAlerts?:(host:HTMLElement)=>{dispose:()=>void}|void}={}) {
+export function createNativePush(client:SupabaseClient,onOpen:(scope:TeamChatDestination)=>void,deps:{platform?:string;plugin?:PushNotificationsPlugin;storage?:SupportedStorage;clearDelivered?:()=>Promise<void>;setBadge?:(count:number)=>Promise<{applied:boolean}>;request?:(session:Session,data?:unknown)=>Promise<PushReply>;onCoachOpen?:(conversation:string,owner:string)=>void;onCoachActivityOpen?:(notice:string,owner:string)=>void;guardianPost?:typeof CapacitorHttp.post;onGuardianReceive?:(key:string,owner:string)=>void;onGuardianOpen?:(key:string,owner:string)=>void;onScoreOpen?:(notice:string,owner:string)=>void;onHitOpen?:(href:string,owner:string)=>void;onReceive?:(owner:string)=>void;mountCoachAlerts?:(host:HTMLElement)=>{dispose:()=>void}|void}={}) {
  const hitAlerts=firstPartyBuild
  const platform=deps.platform || Capacitor.getPlatform(),android=platform==='android'&&hitAlerts,supported=platform==='ios'||android
  const phone=android?'Android phone':'iPhone'
@@ -188,11 +188,11 @@ export function createNativePush(client:SupabaseClient,onOpen:(scope:TeamChatDes
   const scope=pushTeamDestination(data,user);if(scope)onOpen(scope);else{const conversation=pushCoachDestination(data,user);if(conversation)deps.onCoachOpen?.(conversation,user)}
  }
  if(supported)void plugin.addListener('pushNotificationActionPerformed',event=>{if(disposed)return;if(!initialized){const data=event.notification.data;pendingAction={recipient:data?.recipient,href:data?.href};return}const session=current;if(session)openAlert(event.notification.data,session.user.id)}).then(handle=>{if(disposed)void handle.remove();else actionHandle=handle}).catch(()=>{})
- if(supported)void plugin.addListener('pushNotificationReceived',notification=>{const user=current?.user.id;if(disposed||!initialized||!user||installation?.owner!==user)return;if(readCoachActivityPush(notification?.data,user)||(hitAlerts?readScorePush(notification?.data,user)||pushHitDestination(notification?.data,user):pushTeamDestination(notification?.data,user)||pushCoachDestination(notification?.data,user)))deps.onReceive?.(user)}).then(handle=>{if(disposed)void handle.remove();else receiptHandle=handle}).catch(()=>{if(!disposed)console.warn('native_chat_receipt_listener_unavailable')})
+ if(supported)void plugin.addListener('pushNotificationReceived',notification=>{const user=current?.user.id;if(disposed||!initialized||!user||installation?.owner!==user)return;const family=hitAlerts&&readGuardianAlert(notification?.data,user);if(family){deps.onGuardianReceive?.(family,user);return}if(readCoachActivityPush(notification?.data,user)||(hitAlerts?readScorePush(notification?.data,user)||pushHitDestination(notification?.data,user):pushTeamDestination(notification?.data,user)||pushCoachDestination(notification?.data,user)))deps.onReceive?.(user)}).then(handle=>{if(disposed)void handle.remove();else receiptHandle=handle}).catch(()=>{if(!disposed)console.warn('native_chat_receipt_listener_unavailable')})
  if(supported && !deps.platform)void App.addListener('appStateChange',state=>{if(!state.isActive || busy || !current || installation?.owner!==current.user.id || disposed)return;void enqueue(async()=>{busy=true;try{await enable(false)}catch{notice='Couldn’t refresh '+alertName+'. Check your connection and try again.'}finally{busy=false;render()}})}).then(handle=>{if(disposed)void handle.remove();else resumeHandle=handle}).catch(()=>{})
  return {
   hasPendingGuardian(owner:string){return hitAlerts&&!!readGuardianAlert(pendingAction,owner)},
-  guardianDevice:supported&&hitAlerts?(owner:string,action:GuardianDeviceAction,target:string)=>{
+  guardianDevice:supported&&hitAlerts?(owner:string,action:GuardianDeviceAction,target:string,choices?:PhoneChoices)=>{
    const epoch=version
    return enqueue(async()=>{
     if(!valid(owner,epoch)||!updateId(target))throw Error()
@@ -203,13 +203,15 @@ export function createNativePush(client:SupabaseClient,onOpen:(scope:TeamChatDes
     const response=await (deps.guardianPost??CapacitorHttp.post)({url:'https://www.tenaceiq.com/api/mobile/family/alerts',
      headers:{Authorization:'Bearer '+data.session.access_token,'Content-Type':'application/json'},
      responseType:'json',disableRedirects:true,connectTimeout:12000,readTimeout:12000,
-     data:{action,target,secret:device.secret,installationId:device.id}})
+     data:{action,target,...(choices?{choices}:{}),secret:device.secret,installationId:device.id}})
     const result=response.data
+    if(response.status===429&&action==='test')throw Error('test_limited')
     if(!valid(owner,epoch)||response.status!==200||result?.ok!==true||result.owner!==owner||
        !updateId(result.scope)||typeof result.enabled!=='boolean'||
        (action==='open'?!result.enabled:result.scope!==target)||
        (action==='enable'&&!result.enabled)||(action==='disable'&&result.enabled))throw Error()
-    return {scope:result.scope as string,enabled:result.enabled as boolean}
+    if(['settings','save','test'].includes(action)&&!validPhoneChoices(result.choices))throw Error()
+    return {scope:result.scope as string,enabled:result.enabled as boolean,...(validPhoneChoices(result.choices)?{choices:result.choices}:{})}
    })
   }:undefined,
   mount(element:HTMLElement){

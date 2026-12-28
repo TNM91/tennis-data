@@ -17,8 +17,8 @@ const familyBundle=`
   const session={user:{id},access_token:token}
   const client={auth:{getSession:async()=>({data:{session}})}}
   const phones=new Set()
-  attachGuardianPhone(client,async(owner,action,scope)=>{
-   if(window.localPhoneSettings)return window.localPhoneSettings(owner,action,scope)
+  attachGuardianPhone(client,async(owner,action,scope,choices)=>{
+   if(window.localPhoneSettings)return window.localPhoneSettings(owner,action,scope,choices)
    if(owner!==id)throw Error()
    if(action==='enable')phones.add(scope)
    if(action==='disable')phones.delete(scope)
@@ -174,8 +174,8 @@ export async function rehearseScreens({coach,guardian,athlete,primary,backup,ema
   await fits(page)
   const base=process.env.FAMILY_CENTER_CAPTURE
   if(!base)return
-  await page.locator(selector).first().evaluate(node=>node.closest('.fc-center,.family-brief,.family-directory')?.scrollIntoView({block:'start'}))
-  await page.screenshot({path:base+'-'+(lesson?'lesson-':'team-')+label+'.png'})
+  await page.locator(selector).first().evaluate(node=>node.closest('.family-panel,.fc-center,.family-brief,.family-directory')?.scrollIntoView({block:'start'}))
+  await page.screenshot({scale:'css',path:base+'-'+(lesson?'lesson-':'team-')+label+'.png'})
  }
  const mobile=await bundle(familyBundle),admin=await bundle(adminBundle)
  const root='.next/mobile-first-party-preview/'
@@ -424,6 +424,11 @@ export async function rehearseScreens({coach,guardian,athlete,primary,backup,ema
   await click(parent,'[data-center-safety]')
   await visible(parent,'[data-decision=on]')
   await capture(parent,'.guardian-week','approval')
+  await click(parent,'[data-player-report] > summary')
+  await visible(parent,'[data-player-report] dd:has-text("1/1")')
+  expect(await parent.locator('[data-player-report]').innerText()).toContain('Wall Rally Rhythm')
+  await capture(parent,'[data-player-report]','progress')
+  await click(parent,'[data-player-report] > summary')
   expect(await parent.locator('.gw-stats dd').allTextContents()).toEqual(['1','0','0'])
   expect(await parent.locator('[data-review]').textContent()).toContain('Review · 1')
   await click(parent,'[data-family-notifications] > summary')
@@ -442,6 +447,15 @@ export async function rehearseScreens({coach,guardian,athlete,primary,backup,ema
   await contrast('disable')
   await parent.locator('[data-guardian-phone]').evaluate(el=>el.scrollIntoView({block:'center'}))
   await capture(parent,'[data-guardian-phone]','phone-alerts')
+  if(journey){
+   await visible(parent,'[data-phone-form]')
+   await parent.locator('[data-phone-form] [name=quiet]').check()
+   await button(parent,'Save phone settings').click()
+   await visible(parent,'[data-guardian-phone] [role=status]:has-text("Phone settings saved")')
+   await capture(parent,'[data-phone-form]','quiet-hours')
+   await button(parent,'Send test alert').click()
+   await visible(parent,'[data-guardian-phone] [role=status]:has-text("Test accepted")')
+  }
   await click(parent,'[data-guardian-phone] > summary')
   await click(parent,'[data-guardian-phone] > summary')
   await button(parent,'Turn off phone alerts').click()
@@ -468,6 +482,12 @@ export async function rehearseScreens({coach,guardian,athlete,primary,backup,ema
   if(android&&path)await android.screenshot({path})
   await confirmTestChoice(teen,android,'help')
   await teen.getByText('Check-in shared.',{exact:true}).waitFor()
+  await click(staff,'[data-links]')
+  await click(staff,'[data-coach-report] > summary')
+  await visible(staff,'[data-follow-index]:has-text("Demo requested")')
+  await capture(staff,'[data-coach-report]','follow-up')
+  await click(staff,'[data-follow-index]:has-text("Demo requested")')
+  await visible(staff,'[data-send-feedback]')
   await click(staff,'[data-school-refresh]')
   await click(staff,'[data-drill-queue]')
   await visible(staff,'[data-send-feedback]')

@@ -8,6 +8,7 @@ import {LEVEL_UP_CARDS} from '../../lib/level-up/level-up-cards'
 import type {SchoolRequest} from '../../lib/school-dashboard'
 import {openSchoolDashboard} from './school-dashboard'
 import {guardianPhone} from './guardian-phone'
+import {bindRoundup} from './family-roundup'
 import {refreshWorkspaces,saveWorkspaces,watchWorkspaces,workspaceState,updateFamilyFeedback} from './workspaces'
 import {workspaceMenu} from './workspace-menu'
 import {decorateSchool} from './school-crest'
@@ -66,6 +67,8 @@ export function openFamily(client:SupabaseClient,owner:string,current:()=>boolea
  let linkExpiry:ReturnType<typeof setTimeout>|undefined
  const valid=()=>!closed&&current()&&dialog.open
  let board:ReturnType<typeof openSchoolDashboard>|undefined
+ let notifyRoundup:ReturnType<typeof bindRoundup>
+ let entry:string|undefined,news=false
  let scopeId='',menu:(()=>void)|undefined
  const reset=()=>{menu?.();menu=undefined;scopeId='';board?.dispose();board=undefined;dialog.classList.remove('ws-school')}
  const close=()=>{
@@ -74,6 +77,7 @@ export function openFamily(client:SupabaseClient,owner:string,current:()=>boolea
   clearTimeout(linkExpiry)
   unwatch();reset();dialog.close();dialog.remove()
   document.removeEventListener('visibilitychange',refresh)
+  document.removeEventListener('family-update',received)
   staffDirectory?.closed()
   if(current()&&trigger.isConnected)trigger.focus({preventScroll:true})
  }
@@ -150,12 +154,32 @@ export function openFamily(client:SupabaseClient,owner:string,current:()=>boolea
    dialog.innerHTML=`<div class="family-home family-review-list">${familyTitle('Supervised coaching',staffDirectory?'Supervised athletes':'Family links',intro)}
     ${change?.action==='request'?'<p role="status">Request saved. Ask the athlete to open Family links in the app. Their guardian can confirm after the athlete approves.</p>':''}
     ${change?.action==='end'?'<p role="status">Family link removed.</p>':''}
+    <div data-roundup></div>
     ${familyCards}
     ${offices.map(o=>`<button type="button" data-school="${o.id}">Manage ${html(o.school)}</button>`).join('')}
+    ${staffLinks.some(l=>l.status!=='linked')?`<button type="button" class="secondary family-row" data-awaiting-link><span><strong>Review pending invitations</strong><span>Waiting for an athlete or guardian</span></span><span aria-hidden="true">›</span></button>`:''}
     ${staffCards}
     ${familyCards||staffCards?'':'<p>No family links yet. Ask your school or contact TenAceIQ support for supervised lessons.</p>'}
     ${request}<button type="button" class="secondary" data-refresh>Refresh links</button>${footer}</div>`
    bindDirectory(dialog,staffLinks)
+   notifyRoundup=bindRoundup(dialog.querySelector<HTMLElement>('[data-roundup]')!,personal,access.visible.map(s=>s.id),
+    async scope=>{
+     if(!fresh()||board||!workspaceState(owner).visible.some(s=>s.id===scope&&s.role==='guardian'))throw Error()
+     return (await familyRequest(session,{action:'school',intent:'guardianActivity',scope})).board
+    },(id,row)=>{
+     if(!fresh()||board||!workspaceState(owner).visible.some(s=>s.id===id))return
+     focusPost=row.post??row.update;news=!!row.update;entry=row.entry
+     dialog.querySelector<HTMLButtonElement>(`[data-school="${id}"]`)?.click()
+    })
+   const waiting=staffLinks.filter(l=>l.status!=='linked')
+   const jump=dialog.querySelector<HTMLButtonElement>('[data-awaiting-link]')
+   if(jump&&waiting.length)jump.onclick=()=>{
+    const search=dialog.querySelector<HTMLInputElement>('[data-dir-query]')
+    if(search)search.value=''
+    dialog.querySelector<HTMLButtonElement>('[data-dir-filter="pending"]')?.click()
+    const card=dialog.querySelector<HTMLElement>(`[data-id="${waiting[0].id}"]`)
+    if(card){card.tabIndex=-1;card.focus({preventScroll:true});card.scrollIntoView({block:'center'})}
+   }
    dialog.querySelectorAll<HTMLButtonElement>('[data-dir-open]').forEach(btn=>btn.onclick=()=>{
     if(!btn.isConnected||!valid()||busy||board)return
     const target=Array.from(dialog.querySelectorAll<HTMLButtonElement>('[data-school]')).find(b=>b.dataset.school===btn.dataset.dirOpen)
@@ -177,7 +201,7 @@ export function openFamily(client:SupabaseClient,owner:string,current:()=>boolea
     }
     board=openSchoolDashboard(dialog,scope,space.role,space.athlete??'',async action=>{
      const session=(await client.auth.getSession()).data.session
-     if(!valid()||session?.user.id!==owner||!board)throw Error()
+     if(!valid()||session?.user.id!==owner||!board||scope!==scopeId)throw Error()
      return (await familyRequest(session,{action:'school',scope,...action})).board
     },valid,back,close,switcher,()=>workspaceState(owner).prefs,async choice=>{
      if(!valid()||!board||scope!==scopeId)throw Error()
@@ -191,9 +215,9 @@ export function openFamily(client:SupabaseClient,owner:string,current:()=>boolea
      if(!choice)quiet.push(scope)
      await saveWorkspaces(owner,{...prefs,quiet})
     },focusPost,space.lesson,(count,calendar)=>updateFamilyFeedback(owner,scope,count,calendar),
-    {canAcknowledge:space.calendarCount!==undefined,start:btn.dataset.reviewAccess?'access':'schedule',
+    {canAcknowledge:space.calendarCount!==undefined,start:btn.dataset.reviewAccess?'access':news?'updates':'schedule',entry,
      showAlerts,phone:space.role==='guardian'?guardianPhone(client,owner,scope,()=>valid()&&scope===scopeId):undefined})
-    showAlerts=false
+    showAlerts=false;entry=undefined;news=false
     focusPost=undefined
    })
    dialog.querySelectorAll<HTMLElement>('[data-id]').forEach(card=>{
@@ -246,6 +270,26 @@ export function openFamily(client:SupabaseClient,owner:string,current:()=>boolea
   else void load()
  }
  document.addEventListener('visibilitychange',refresh)
+ function received(event:Event){
+  const detail=(event as CustomEvent<{owner:string;scope:string}>).detail
+  if(!valid()||document.hidden||detail?.owner!==owner)return
+  if(!board){notifyRoundup?.(detail.scope);return}
+  if(!scopeId||detail.scope!==scopeId)return
+  const home=dialog.querySelector<HTMLElement>('.school-board')
+  if(!home||home.querySelector('[data-family-reload]'))return
+  // Avoid replacing an active editor or moving a reader back to the top.
+  if(dialog.scrollTop<4&&!dialog.querySelector('details[open],form:focus-within,.school-roll,[data-confirmation]')&&
+   (document.activeElement===dialog||document.activeElement?.tagName==='H1')){
+   board.refresh()
+   return
+  }
+  const notice=document.createElement('button')
+  notice.type='button';notice.dataset.familyReload='';notice.className='family-reload'
+  notice.textContent='New family update · Refresh'
+  notice.onclick=()=>{if(valid()&&notice.isConnected)board?.refresh()}
+  home.prepend(notice)
+ }
+ document.addEventListener('family-update',received)
  dialog.onclose=close
  return close
 }

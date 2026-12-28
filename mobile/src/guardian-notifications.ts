@@ -65,20 +65,20 @@ export function bindFamilyNotifications(host:HTMLElement,b:SchoolBoard,lesson:bo
  root.innerHTML=`<summary><span class="gn-bell" aria-hidden="true">${websiteUi.icons.alerts}</span>Notifications
   <span class="gn-count" data-action-count></span><span class="gn-caret" aria-hidden="true">${nativeActionIcon('down')}</span></summary>
   <details class="gn-filter"><summary>${nativeActionIcon('settings')} Customize list</summary>
-   <form><p>Choose what appears here for this athlete on this device. Weekly recaps and badges stay separate.</p>
+   <form><p>Choose what appears here for this athlete on this device. Phone alerts, weekly recaps and badges stay separate.</p>
    ${guardianTopics.map(topic=>`<label><input type="checkbox" role="switch" name="${topic}" ${muted.includes(topic)?'':'checked'}>${html(labels[topic])}</label>`).join('')}
    <button type="submit" class="secondary">Save choices</button></form></details>
   <p role="status" data-filter-status></p>
   ${options.phone?`<details class="gn-filter gn-phone" data-guardian-phone>
    <summary>${nativeActionIcon('phone')} Phone alerts</summary>
-   <p>Get ${lesson?'lesson updates':'schedule changes, team updates'} and coach feedback for this athlete, even when filtered out of your list.</p>
+   <p>Choose alerts for this athlete independently of your list filters.</p>
    <div class="gn-preview"><strong>TenAceIQ</strong><span>Open the app to review an update.</span></div>
    <p>Names and details stay in the app.</p>
    <p role="status" data-phone-state></p><button type="button" data-phone-action disabled>Checking…</button>
   </details>`:''}
   <button type="button" class="secondary gn-reveal" data-reveal-filtered hidden></button>
   <div data-notification-list></div>`
- if(options.phone)bindGuardianPhone(root.querySelector<HTMLDetailsElement>('[data-guardian-phone]')!,options.phone)
+ if(options.phone)bindGuardianPhone(root.querySelector<HTMLDetailsElement>('[data-guardian-phone]')!,options.phone,lesson)
  const count=root.querySelector<HTMLElement>('[data-action-count]')!
  const list=root.querySelector<HTMLElement>('[data-notification-list]')!
  const status=root.querySelector<HTMLElement>('[data-filter-status]')!

@@ -1,4 +1,5 @@
 import {afterEach,beforeEach,describe,expect,it,vi} from 'vitest'
+import {openDayDrill} from '../../mobile/src/tiq-daily-link'
 import {dailyFocus} from '../../mobile/src/daily-focus'
 import {clearReview,matchInsights,reviewWindow,type ReviewCard} from '../../mobile/src/tiq-match-review'
 import {comparePractice,countedPractices,drillComparison,progressMatches,practiceFollowUp} from '../../mobile/src/tiq-practice-progress'
@@ -135,6 +136,7 @@ describe('Match insights',()=>{
  })
 })
 
+
 describe('Tennis DNA',()=>{
  const today='2026-12-24'
  function rated(n:number,best?:string,work?:string,fields:Partial<ReviewCard>={}){
@@ -143,6 +145,16 @@ describe('Tennis DNA',()=>{
   return match
  }
  const profile=(cards:ReviewCard[])=>tennisDna(member,cards,today,'singles')
+ it('uses a recent TiQ focus on an open day and only prefers a repeated, unambiguous match priority',()=>{
+  const focus={id:'serve-target-call',date:today}
+  const matches=[0,1,2].map(i=>rated(i,'rally','return'))
+  const daily=(rows:ReviewCard[])=>openDayDrill(member,today,rows,[],focus)
+  expect(daily([])?.id).toBe(focus.id)
+  expect(daily(matches)?.id).toBe('return-depth-lane')
+  expect(daily([card(8,{match_date:matches[0].match_date,format:'doubles'}),...matches])?.id).toBe(focus.id)
+  expect(openDayDrill('other',today,matches,[])).toBeUndefined()
+  for(const date of ['2027-01-01','2026-01-01',''])expect(openDayDrill(member,today,[],[],{...focus,date})).toBeUndefined()
+ })
  it('compares consecutive groups in one format without putting a match day on both sides',()=>{
   const cards=Array.from({length:8},(_,i)=>rated(i,i<4?'serve':'return','net',i===4?{match_date:'2026-12-21'}:{}))
   const trend=evolution(member,cards,today,'singles')!

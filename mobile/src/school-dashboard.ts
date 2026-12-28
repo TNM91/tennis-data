@@ -1,4 +1,5 @@
 import {familyCenter,bindFamilyCenter} from './family-center'
+import {bindReport,coachingPanel} from './coaching-report'
 import {guardianBrief,bindGuardianBrief,scheduleAttention} from './guardian-brief'
 import {centerIntent} from '../../lib/family-center'
 import {answers,events,notices,schoolBoard,type SchoolAction,type SchoolBoard,type SchoolPost} from '../../lib/school-dashboard'
@@ -105,15 +106,15 @@ export function openSchoolDashboard(
  read:(action:SchoolAction)=>Promise<unknown>,valid:()=>boolean,back:()=>void,close:()=>void,
  switcher:(button:HTMLElement)=>void,prefs:()=>WorkspaceChoices,savePreferences:(choice:boolean|GuardianTopic[])=>Promise<void>,focusPost?:string,
  lesson?:boolean,feedbackCount?:(count:number,calendar:number)=>void,
- {canAcknowledge=false,start='schedule',showAlerts=false,phone}:{
-  canAcknowledge?:boolean;start?:'access'|'schedule';showAlerts?:boolean;phone?:import('./guardian-phone').PhonePreference
+ {canAcknowledge=false,start='schedule',showAlerts=false,entry,phone}:{
+  canAcknowledge?:boolean;start?:'access'|'schedule'|'updates';entry?:string;showAlerts?:boolean;phone?:import('./guardian-phone').PhonePreference
  }={},
 ){
  let page:Page=start,serial=0,active=true,expiry:ReturnType<typeof setTimeout>|undefined
  let stopAccess:(()=>void)|undefined
  let selected:string|undefined
- let guardianOpen=role==='guardian'&&showAlerts
- let notificationsOpen=guardianOpen
+ let guardianOpen=role==='guardian'&&(showAlerts||!!entry)
+ let notificationsOpen=guardianOpen&&showAlerts
  let reviewing:boolean|undefined
  let squadsOpen=false
  let squadView:SquadView|undefined
@@ -178,16 +179,17 @@ export function openSchoolDashboard(
   if(guardianOpen&&!selected){
    dialog.innerHTML=`<div class="family-home school-board">${controls}<div data-guardian-view></div>${button('Refresh','data-school-refresh')}</div>`
    bind()
-   showGuardianActivity(dialog.querySelector<HTMLElement>('[data-guardian-view]')!,b,athlete,!prefs().quiet.includes(scope),message,{
+   dialog.scrollTop=0
+   const positioned=showGuardianActivity(dialog.querySelector<HTMLElement>('[data-guardian-view]')!,b,athlete,!prefs().quiet.includes(scope),message,{
     submit:change=>void load(change),permissions:accessPage,badges:savePreferences,
     alerts:{phone,open:notificationsOpen,muted:prefs().mutedTopics?.[scope]??[],save:savePreferences,
      expanded:value=>{notificationsOpen=value},visit:visitPost},
-    reviewing,lesson,onTab:waiting=>{reviewing=waiting},
+    reviewing,lesson,entry,onTab:waiting=>{reviewing=waiting},
     openPractice:post=>{selected=post;void load()},
    })
    bindBrief()
-   dialog.scrollTop=0
-   ;(dialog.querySelector<HTMLElement>('[data-confirmation]')??dialog.querySelector('h1'))?.focus({preventScroll:true})
+   entry=undefined
+   if(!positioned)(dialog.querySelector<HTMLElement>('[data-confirmation]')??dialog.querySelector('h1'))?.focus({preventScroll:true})
    return
   }
   if(squadsOpen){
@@ -320,6 +322,7 @@ export function openSchoolDashboard(
    ${message?`<p class="school-confirmed" role="status">${html(message)}</p>`:''}
    ${page==='access'?'':courtAlerts(b)}
    ${page==='schedule'?guardianBrief(b,!!lesson,prefs().quiet.includes(scope)):''}
+   ${page==='schedule'?coachingPanel(b):''}
    ${familyCenter(b,page,prefs().quiet.includes(scope))}
    ${b.role==='guardian'&&page==='access'&&!b.center?guardianShortcut:''}
    ${page==='schedule'&&!lesson?seasonLink(b):''}
@@ -334,6 +337,10 @@ export function openSchoolDashboard(
   const openGuardian=()=>{guardianOpen=true;notificationsOpen=false;reviewing=undefined;void load()}
   if(family)family.onclick=openGuardian
   bindFamilyCenter(dialog,b,action=>void load(action),openGuardian)
+  bindReport(dialog,b,post=>read({intent:'practice',post}),(post,handle)=>{
+   if(!live())return
+   rollHandle=handle;selected=post;void load()
+  })
   bindBrief()
   const hub=dialog.querySelector<HTMLButtonElement>('[data-season]')
   if(hub)hub.onclick=()=>{season='season';void load()}

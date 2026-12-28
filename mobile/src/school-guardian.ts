@@ -1,5 +1,6 @@
 import type {SchoolBoard} from '../../lib/school-dashboard'
 import {guardianWeekCard,needsChoice} from './guardian-week'
+import {guardianProgress} from './coaching-report'
 import {bindFamilyNotifications,type FamilyNotifications} from './guardian-notifications'
 import {concerns,isConcern,type GuardianAction,type GuardianRecord} from '../../lib/school-guardian'
 import {attendance,drills,cues,medals,drillReports} from '../../lib/school-practice'
@@ -35,6 +36,7 @@ function activityCard(row:GuardianRecord,starts:string,lesson=false){
 }
 type Callbacks={
  alerts:FamilyNotifications
+ entry?:string
  lesson?:boolean
  reviewing:boolean|undefined
  onTab:(waiting:boolean)=>void
@@ -56,6 +58,7 @@ export function showGuardianActivity(host:HTMLElement,b:SchoolBoard,athlete:stri
    ${message?`<p class="school-confirmed" role="status" tabindex="-1" data-confirmation>${html(message)}</p>`:''}
    <details class="guardian-notifications" data-family-notifications></details>
    ${guardianWeekCard(b,!!actions.lesson)}
+   ${guardianProgress(b)}
    <details class="guardian-tools"><summary>Communication settings</summary>
     <p>${b.athleteReplies?'Athlete RSVPs on':'Guardian RSVPs only'} · Practice records ${b.coaching.shared?'on':'off'}</p>
     <button type="button" class="secondary" data-permissions>Manage permissions</button>
@@ -101,11 +104,12 @@ export function showGuardianActivity(host:HTMLElement,b:SchoolBoard,athlete:stri
  const openEntry=(post:string)=>{
   if(!list||!host.isConnected||document.hidden)return
   const item=items.find(row=>row.post===post)
-  if(!item)return
+  if(!item)return false
   draw(needsChoice(item))
   const target=list.querySelector<HTMLElement>(`[data-entry="${item.post}"]`)
   target?.focus({preventScroll:true})
   target?.scrollIntoView({block:'center'})
+  return !!target
  }
  bindFamilyNotifications(host,b,!!actions.lesson,actions.alerts,openEntry)
  host.querySelector<HTMLElement>('[data-action-count]')!.hidden=!badges
@@ -137,5 +141,6 @@ export function showGuardianActivity(host:HTMLElement,b:SchoolBoard,athlete:stri
   if(!button.isConnected)return
   openEntry(button.dataset.weekEntry!)
  })
+ if(actions.entry&&openEntry(actions.entry))return true
  draw(actions.reviewing!==false&&review.length>0)
 }

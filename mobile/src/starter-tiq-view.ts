@@ -25,7 +25,7 @@ export function mountStarterTiq(
   openAssessments: (trigger: HTMLButtonElement, self?: StarterAnswers) => void,
   openProgress?: (trigger: HTMLButtonElement) => void,
   account?: {client: SupabaseClient; weekly?:WeeklyPlanAction; focusChanged?:()=>void; review?: (card:Scorecard,trigger:HTMLButtonElement)=>boolean; openPlan?: (trigger: HTMLElement) => void; openHistory: (trigger: HTMLElement, device: DeviceAssessment[], changed: (page: TiqHistory) => void, closed: () => void) => void
-    ratingChanged?:(score:number|undefined,editing:boolean)=>void
+    ratingChanged?:(score:number|undefined,editing:boolean,focus?:{id:string;date:string})=>void
     assignment?:(trigger:HTMLButtonElement,id:string)=>void;message?:(trigger:HTMLButtonElement,id:string,name:string,draft:string)=>void},
 ) {
   const storage = starterStorage(owner)
@@ -189,7 +189,7 @@ export function mountStarterTiq(
     const last = previous && starterResult(previous.answers)
     const previousScore = last?.score
     const viewing = step === null
-    account?.ratingChanged?.(result?.score,!viewing)
+    account?.ratingChanged?.(result?.score,!viewing,result&&history?{id:result.focus.drill.id,date:history.current.date}:undefined)
     const skills=viewing&&result ? `<details class="lab-skill-track"><summary>My six skills</summary>
       ${result.skills.map(({skill,id,value})=>{
         const before=last?.skills.find(row=>row.id===id)?.value

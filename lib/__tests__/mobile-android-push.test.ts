@@ -18,10 +18,10 @@ function fixture(permission='granted') {
   const request=vi.fn(async(_session:Session,data?:unknown)=>data?{ok:true}:{ok:true,available:true})
   const storage={getItem:vi.fn(async()=>saved),setItem:vi.fn(async(_key:string,value:string)=>{saved=value}),removeItem:vi.fn()}
   const client={auth:{getSession:vi.fn(async()=>({data:{session:session()},error:null}))}} as unknown as SupabaseClient
-  const onCoachActivityOpen=vi.fn(),onHitOpen=vi.fn(),onReceive=vi.fn(),onScoreOpen=vi.fn(),onGuardianOpen=vi.fn()
+  const onCoachActivityOpen=vi.fn(),onHitOpen=vi.fn(),onReceive=vi.fn(),onScoreOpen=vi.fn(),onGuardianOpen=vi.fn(),onGuardianReceive=vi.fn()
   const guardianPost=vi.fn<typeof CapacitorHttp.post>()
-  const controller=createNativePush(client,vi.fn(),{platform:'android',plugin:plugin as unknown as PushNotificationsPlugin,storage,request,onCoachActivityOpen,onHitOpen,onReceive,onScoreOpen,onGuardianOpen,guardianPost})
-  return {controller,plugin,request,storage,handlers,onCoachActivityOpen,onHitOpen,onReceive,onScoreOpen,onGuardianOpen,guardianPost,saved:()=>JSON.parse(saved)}
+  const controller=createNativePush(client,vi.fn(),{platform:'android',plugin:plugin as unknown as PushNotificationsPlugin,storage,request,onCoachActivityOpen,onHitOpen,onReceive,onScoreOpen,onGuardianOpen,onGuardianReceive,guardianPost})
+  return {controller,plugin,request,storage,handlers,onCoachActivityOpen,onHitOpen,onReceive,onScoreOpen,onGuardianOpen,onGuardianReceive,guardianPost,saved:()=>JSON.parse(saved)}
 }
 it('resolves guardian taps only on the intended active account and sends no provider token to the settings API',async()=>{
  const f=fixture(),href='/alerts?family='+other
@@ -37,6 +37,13 @@ it('resolves guardian taps only on the intended active account and sends no prov
  expect(f.onGuardianOpen).toHaveBeenCalledTimes(1)
  tap(owner)
  expect(f.onGuardianOpen).toHaveBeenCalledTimes(2)
+ await vi.waitFor(()=>expect(f.controller.isEnabled()).toBe(true))
+ const receive=(recipient:string,link=href)=>f.handlers.pushNotificationReceived({data:{recipient,href:link}} as never)
+ receive(other)
+ receive(owner,href+'&action=disable')
+ receive(owner)
+ expect(f.onGuardianReceive).toHaveBeenCalledExactlyOnceWith(other,owner)
+ expect(f.onReceive).not.toHaveBeenCalled()
  const post=f.guardianPost.mockResolvedValue({status:200,url:'',headers:{},data:{ok:true,owner,scope:other,enabled:true}})
  try{
   await expect(f.controller.guardianDevice!(owner,'enable',other)).resolves.toEqual({scope:other,enabled:true})

@@ -936,6 +936,7 @@ const coachAlerts=createCoachAlerts(client,()=>nativePush.isEnabled())
 const chatReceipts=createChatReceiptRefresh(async owner=>{if(session?.user.id===owner)await chatUnread.refresh()})
 const nativePush=createNativePush(client,scope=>openTeamRoom(scope),{
  onGuardianOpen:(key,owner)=>void openGuardianAlert(key,owner),
+ onGuardianReceive:(key,owner)=>void receiveFamilyUpdate(key,owner),
  onCoachOpen:(id,owner)=>coachHandoff.receive(id,owner),
  onCoachActivityOpen:(id,owner)=>activityHandoff.receive(id,owner),
  onScoreOpen:(id,owner)=>activityHandoff.receive(id,owner,true),
@@ -946,6 +947,24 @@ const nativePush=createNativePush(client,scope=>openTeamRoom(scope),{
 if(nativePush.guardianDevice)attachGuardianPhone(client,nativePush.guardianDevice)
 let guardianPrompt:HTMLElement|undefined
 let guardianVisit=0
+let familyRefresh:ReturnType<typeof setTimeout>|undefined
+function receiveFamilyUpdate(key:string,owner:string){
+ if(session?.user.id!==owner||document.hidden||!nativePush.guardianDevice)return
+ const current=session
+ void nativePush.guardianDevice(owner,'open',key).then(result=>{
+  if(session!==current||!result?.enabled||document.hidden||
+     !workspaceState(owner).visible.some(s=>s.id===result.scope&&s.role==='guardian'))return
+  document.dispatchEvent(new CustomEvent('family-update',{detail:{owner,scope:result.scope}}))
+  clearTimeout(familyRefresh)
+  familyRefresh=setTimeout(async()=>{
+   if(current!==session||document.hidden)return
+   const state=await readFamily(current).catch(()=>null)
+   if(current!==session||!state)return
+   if(state.band==='adult')refreshWorkspaces(owner,state)
+   else enterPrivacyCheck(current)
+  },500)
+ }).catch(()=>{})
+}
 async function openGuardianAlert(key:string,owner:string):Promise<void>{
  if(!nativePush.guardianDevice||session?.user.id!==owner)return
  const turn=++guardianVisit
@@ -1348,7 +1367,8 @@ async function lab(entry?:'coach'|'trophies'|PlayerLink|{scorecard:CalendarScore
           existing:practicePlan.hasPlan,open:(trigger,week)=>openPlan(trigger,undefined,null,week),
           schedule:(panel,week)=>bindLabPractice(panel,week.skill.drill,week.block.target,week.players>1)
         },
-        ratingChanged:(score,editing)=>{
+        ratingChanged:(score,editing,focus)=>{
+          if(active()&&!editing)dailyFocus?.assessment(focus)
           if(!ratingJump||!active())return
           const label=editing?'Resume assessment':score===undefined?'Find my TiQ':'TiQ'
           const value=ratingJump.querySelector<HTMLElement>('[data-lab-rating]')!

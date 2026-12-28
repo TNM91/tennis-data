@@ -2,6 +2,7 @@ import {expect,it} from 'vitest'
 import type {SchoolPost} from '../school-dashboard'
 import type {GuardianRecord} from '../school-guardian'
 import {guardianWeek,guardianWeekCard} from '../../mobile/src/guardian-week'
+import {familyRows} from '../../mobile/src/family-roundup'
 import {familyNotifications} from '../../mobile/src/guardian-notifications'
 
 const clock=new Date(2028,2,12,12)
@@ -18,6 +19,16 @@ const view=():Parameters<typeof guardianWeek>[0]=>({
  guardianActivity:{items:[record('older'),record('start','away'),record('today','unmarked'),record('tomorrow'),record('unknown')],pending:[]},
  posts:[event(7,'later',{starts:at(7,0)}),event(6,'last',{starts:at(6,23)}),event(0,'already'),
   event(2,'cancelled',{cancelled:true}),event(0,'now',{starts:clock.toISOString(),answer:'going',by:'guardian',revision:1})],
+})
+
+it('keeps the agenda scoped to a guardian and includes only outstanding cancellations and future events',()=>{
+ const b=view()
+ const agenda=familyRows(b,false,clock)
+ expect(agenda.filter(row=>row.post).map(row=>row.post)).toEqual(['later','last','cancelled','now'])
+ expect(familyRows({...b,role:'athlete'},false,clock)).toEqual([])
+ b.posts.find(p=>p.id==='cancelled')!.seen=true
+ expect(familyRows(b,true,clock).filter(r=>r.post).every(r=>r.title.startsWith('Lesson'))).toBe(true)
+ expect(familyRows(b,true,clock).some(r=>r.post==='cancelled')).toBe(false)
 })
 
 it('uses local calendar boundaries and keeps RSVP answers separate from recorded attendance',()=>{

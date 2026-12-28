@@ -3,7 +3,7 @@ import {readFile} from 'node:fs/promises'
 import {expect} from 'vitest'
 import type {SupabaseClient} from '@supabase/supabase-js'
 import {POST} from '../../../app/api/mobile/family/alerts/route'
-import {readGuardianAlert,type GuardianDeviceAction} from '../../guardian-alert'
+import {readGuardianAlert,type GuardianDeviceAction,type PhoneChoices} from '../../guardian-alert'
 import type {Database} from './isolated-school-services'
 
 // Load just the production registration and eligibility definitions into the
@@ -25,11 +25,12 @@ export async function installGuardianDevices(db:Database){
  expect(start).toBeGreaterThan(0)
  await db.query(social.split('create or replace function private.native_player_chat_visible')[0]+social.slice(start))
  await db.query(await sql('20261228000100_guardian_device_alerts'))
+ await db.query(await sql('20261228000200_guardian_alert_controls'))
 }
 
 export type Delivery={recipient:string;href:string;aps:{alert:{title:string;body:string};sound:string}}
 export type Journey={
-  settings:(owner:string,action:GuardianDeviceAction,scope:string)=>Promise<{enabled:boolean;scope:string}>
+  settings:(owner:string,action:GuardianDeviceAction,scope:string,choices?:PhoneChoices)=>Promise<{enabled:boolean;scope:string;choices?:PhoneChoices}>
   tap:()=>Promise<string>
   revoked:()=>Promise<void>
 }
@@ -44,10 +45,10 @@ export async function guardianJourney(admin:SupabaseClient,guardian:string,sessi
   }).retry(false)
   expect(error).toBeNull()
   expect(data).toBe(true)
-  return async(action:GuardianDeviceAction,target:string,token=session,status=200)=>{
+  return async(action:GuardianDeviceAction,target:string,token=session,status=200,choices?:PhoneChoices)=>{
    const response=await POST(new Request('https://tennis.invalid/api/mobile/family/alerts',{
     method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},
-    body:JSON.stringify({installationId,secret,action,target})
+    body:JSON.stringify({installationId,secret,action,target,choices})
    }))
    expect(response.status,action).toBe(status)
    expect(response.headers.get('cache-control')).toMatch(/private.*no-store/)
@@ -60,7 +61,7 @@ export async function guardianJourney(admin:SupabaseClient,guardian:string,sessi
  const apple=await register(false),android=await register(true)
  let link='',key=''
  return {
-  async settings(owner,action,scope){
+  async settings(owner,action,scope,choices){
    expect(owner).toBe(guardian)
    if(!link){
     link=scope
@@ -70,12 +71,20 @@ export async function guardianJourney(admin:SupabaseClient,guardian:string,sessi
     expect((await android('read',link)).enabled).toBe(false)
    }
    expect(scope).toBe(link)
-   const state=await apple(action,scope)
+   const state=await apple(action,scope,session,200,choices)
+   if(action==='test'){
+    const sample=await flush()
+    expect(sample.apple).toHaveLength(1)
+    expect(sample.android).toHaveLength(0)
+    expect(sample.apple[0].aps.alert.body).toContain('Test alert')
+    expect(state).not.toHaveProperty('device')
+    await apple(action,scope,session,429)
+   }
    if(action==='disable'){
     expect((await android('read',link)).enabled).toBe(false)
     expect((await android('enable',link)).enabled).toBe(true)
    }
-   return {scope:state.scope,enabled:state.enabled}
+   return {scope:state.scope,enabled:state.enabled,choices:state.choices}
   },
   async tap(){
    const deliveries=await flush()
