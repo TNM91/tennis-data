@@ -18,4 +18,13 @@ export function readGuardianAlert(data:unknown,owner:string){
  const key=row.href.slice(prefix.length)
  return updateId(key)?key:null
 }
-export type GuardianDeviceAction='enable'|'disable'|'read'|'open'
+export type GuardianDeviceAction='enable'|'disable'|'read'|'open'|'settings'|'save'|'test'
+export type PhoneChoices={schedule:boolean;news:boolean;coaching:boolean;quiet:boolean;start:number;end:number;zone:string}
+export function validPhoneChoices(input:unknown):input is PhoneChoices{
+ if(!input||typeof input!=='object'||Object.keys(input).length!==7)return false
+ const p=input as PhoneChoices
+ if(![p.schedule,p.news,p.coaching,p.quiet].every(v=>typeof v==='boolean')||
+    ![p.start,p.end].every(v=>Number.isInteger(v)&&v>=0&&v<1440)||p.quiet&&p.start===p.end||
+    typeof p.zone!=='string'||p.zone.length>80||!/^[a-zA-Z0-9_+\-/]+$/.test(p.zone))return false
+ try{new Intl.DateTimeFormat('en',{timeZone:p.zone});return true}catch{return false}
+}
