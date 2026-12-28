@@ -9,6 +9,7 @@ import SiteShell from '@/app/components/site-shell'
 import { useAuth } from '@/app/components/auth-provider'
 import TiqFeatureIcon from '@/components/brand/TiqFeatureIcon'
 import { buildProductAccessState } from '@/lib/access-model'
+import { privateCoachingNotice } from '@/lib/native-coach-connection-contract'
 import type { CoachStudentInvite } from '@/lib/coach-invites'
 
 type InviteStudentPreview = {
@@ -588,6 +589,9 @@ function InviteReview({token}: {token: string}) {
             {message ? (
               <p style={{ ...pageStyles.note, background: message.includes('connected') || message.includes('Coach connected') ? '#102a21' : '#071226' }}>
                 {message}
+                {message === privateCoachingNotice && (
+                  <Link href="/age-check" referrerPolicy="no-referrer" prefetch={false} style={{ ...pageStyles.secondaryButton, marginTop: 12 }}>Check my account</Link>
+                )}
               </p>
             ) : null}
             {acceptBlockedMessage ? (
