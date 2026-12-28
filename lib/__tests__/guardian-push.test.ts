@@ -16,12 +16,30 @@ const event=guardianEventKey({action:'school',intent:'record',scope,post,handle,
 const device=(n:number)=>({installation_id:id(100+n),profile_id:id(200+n),routing:id(300+n),
  updated_at:'2026-12-28T08:10:00Z',device_token:n%2?'fcm:'+id(400+n):n.toString(16).padStart(64,'a')})
 function backend(devices:ReturnType<typeof device>[],eligible:string[]){
- const rpc=vi.fn((name:string)=>({
-  abortSignal:()=>({retry:async()=>({data:name==='claim_guardian_alert'?devices:eligible,error:null})})
+ const rpc=vi.fn((name:string,args:{p_members?:string[]})=>({
+  abortSignal:()=>({retry:async()=>({data:name==='claim_guardian_alert'?devices:eligible.filter(id=>args.p_members?.includes(id)),error:null})})
  }))
  return {rpc,service:{rpc} as unknown as SupabaseClient}
 }
 beforeEach(()=>provider.mockReset().mockResolvedValue([]))
+it('rechecks only temporary failures once and drops a changed registration',async()=>{
+ const devices=[device(1),device(2),device(3)]
+ const {service,rpc}=backend(devices,[actor,...devices.map(d=>d.profile_id)])
+ const original=devices.slice()
+ provider.mockImplementationOnce(async()=>{
+  devices[2]={...devices[2],updated_at:'2026-12-28T08:10:01Z'}
+  return original.map((device,i)=>({device,result:{status:i===0?200:503},expired:false}))
+ }).mockResolvedValueOnce([{device:devices[1],result:{status:503},expired:false}])
+ const warn=vi.spyOn(console,'warn').mockImplementation(()=>{})
+ try{
+  await sendGuardianAlert(service,actor,event)
+  expect(provider).toHaveBeenCalledTimes(2)
+  expect(provider.mock.calls[1][0].map((r:{device:unknown})=>r.device)).toEqual([original[1]])
+  expect(rpc).toHaveBeenCalledWith('claim_guardian_alert',{p_actor:actor,
+   p_input:{...event,retryRoutes:original.slice(1).map(d=>d.routing)}})
+  expect(warn).toHaveBeenCalledWith('guardian_delivery_incomplete')
+ }finally{warn.mockRestore()}
+})
 
 it('projects only the saved event key and excludes family actions from dispatch',()=>{
  expect(event).toEqual({scope,post,handle,intent:'record',revision:0})

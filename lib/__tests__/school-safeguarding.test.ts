@@ -71,11 +71,12 @@ async function prepare(db:PGlite){
   native_lesson_setup:'p_operator,p_input',native_family_center:'p_owner,p_input',
   native_guardian_cancellation:'p_owner,p_input',
   native_guardian_device:'p_owner,p_installation,p_secret_hash,p_action,p_target',
+  guardian_alert_controls:'p_owner,p_installation,p_secret_hash,p_action,p_target,p_choices',
  }
  auth.rpc.mockImplementation((name:string,params:Record<string,unknown>)=>{
   if(!Object.hasOwn(queries,name))throw Error('Unexpected RPC')
   const keys=queries[name].split(',')
-  const args=keys.map(k=>k==='p_input'?JSON.stringify(params[k]):params[k])
+  const args=keys.map(k=>k==='p_input'||k==='p_choices'&&params[k]?JSON.stringify(params[k]):params[k])
   const data=db.query<{data:unknown}>(`select public.${name}(${keys.map((_,i)=>'$'+(i+1))}) as data`,args)
     .then(r=>r.rows[0])
   return Object.assign(data,{retry:()=>data,abortSignal:()=>data})
@@ -137,6 +138,7 @@ it('limits phone alerts to current guardian devices, deduplicates changes and re
     installation_id uuid primary key,secret_hash text,profile_id uuid,device_token text,
     enabled boolean default true,updated_at timestamptz default now(),expires_at timestamptz default now()+interval '1 day');`)
   await db.exec(await readFile('supabase/migrations/20261228000100_guardian_device_alerts.sql','utf8'))
+  await db.exec(await readFile('supabase/migrations/20261228000200_guardian_alert_controls.sql','utf8'))
   await db.query('insert into private.native_hit_push_devices(installation_id,secret_hash,profile_id,device_token) values($1,$2,$3,$4)',
    [installationId,createHash('sha256').update(secret).digest('hex'),guardian,'b'.repeat(64)])
   expect((await db.query(`select has_function_privilege('authenticated','public.claim_guardian_alert(uuid,jsonb)','execute') allowed`)).rows).toEqual([{allowed:false}])
@@ -164,12 +166,32 @@ it('limits phone alerts to current guardian devices, deduplicates changes and re
   expect(after).toHaveBeenCalledTimes(1)
   expect(await claim(first)).toEqual([])
   expect((await prefs('enable')).enabled).toBe(true)
+  const settings={schedule:false,news:true,coaching:true,quiet:false,start:1260,end:420,zone:'America/Chicago'}
+  await prefs('save',link,400,guardian,{choices:{...settings,zone:'invalid'}})
+  await prefs('settings',link,403,other)
+  expect((await prefs('save',link,200,guardian,{choices:settings})).choices).toEqual(settings)
+  const silent=publish(40)
+  await board(coach,office,silent)
+  expect(await claim(silent)).toEqual([])
+  expect((await prefs('settings')).choices).toEqual(settings)
+  await prefs('save',link,200,guardian,{choices:{...settings,schedule:true}})
   const event=publish(42)
   const post=(await board(coach,office,event)).posts.find((p:{starts:string})=>Date.parse(p.starts)===Date.parse(event.starts)).id
   expect(await claim(event,other)).toEqual([])
   const rows=await claim(event)
   expect(rows).toMatchObject([{profile_id:guardian}])
   const key=rows[0].routing
+  const selfTest=()=>db.query<{code:string}>("select public.guardian_alert_controls($1,$2,$3,'test',$4,null)->>'code' as code",
+   [guardian,installationId,createHash('sha256').update(secret).digest('hex'),link])
+  expect((await selfTest()).rows[0].code).toBe('ok')
+  expect((await selfTest()).rows[0].code).toBe('limited')
+  expect(await claim({...event,retryRoutes:[key]})).toMatchObject([{routing:key}])
+  expect(await claim({...event,retryRoutes:[id(671)]})).toEqual([])
+  const utc=new Date()
+  const minute=utc.getUTCHours()*60+utc.getUTCMinutes()
+  await prefs('save',link,200,guardian,{choices:{...settings,schedule:true,quiet:true,zone:'UTC',start:(minute+1410)%1440,end:(minute+30)%1440}})
+  expect(await claim({...event,retryRoutes:[key]})).toEqual([])
+  await prefs('save',link,200,guardian,{choices:{...settings,schedule:true}})
   expect(key).not.toBe(link)
   expect(await claim(event)).toEqual([])
   expect(await prefs('open',key)).toEqual({ok:true,enabled:true,scope:link,owner:guardian})
