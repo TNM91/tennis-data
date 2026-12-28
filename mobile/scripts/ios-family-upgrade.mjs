@@ -159,7 +159,7 @@ async function verify(){
  const device=process.env.TIQ_SIMULATOR_UDID
  assert.ok(process.platform==='darwin'&&process.env.GITHUB_ACTIONS==='true'&&/^[\da-f-]{36}$/i.test(device??''))
  const app='com.tenaceiq.prototype'
- const sim=(op,...args)=>execFileSync('xcrun',['simctl',op,device,...args],{encoding:'utf8',timeout:35000}).trim()
+ const sim=(op,...args)=>execFileSync('xcrun',['simctl',op,device,...args],{encoding:'utf8',timeout:op==='install'?110000:60000}).trim()
  const path=await mkdtemp(join(tmpdir(),'tiq-family-run-')),copy=join(path,'App.app')
  try{
   await cp('mobile/ios-build/Build/Products/Debug-iphonesimulator/App.app',copy,{recursive:true})
@@ -174,7 +174,10 @@ async function verify(){
   await writeFile(entitlements,'<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict>'+
    '<key>application-identifier</key><string>'+identity+'</string>'+
    '<key>keychain-access-groups</key><array><string>'+identity+'</string></array></dict></plist>')
+  // Start clean after the unsigned StoreKit probe. Keep the container across upgrades.
+  sim('uninstall',app)
   for(const phase of ['prior','restored','signed-out']){
+   console.log('Installing simulator phase',phase)
    const folder=join(copy,'public')
    const source=phase==='prior'?'tiq-previous/mobile/bundled':'mobile/bundled'
    await cp(source,folder,{recursive:true})
@@ -184,7 +187,7 @@ async function verify(){
    const report=join(sim('get_app_container',app,'data'),'Documents','family-result.txt')
    await rm(report,{force:true})
    // simctl parses launch options before the device identifier.
-   execFileSync('xcrun',['simctl','launch','--terminate-running-process',device,app,'--tiq-family-upgrade'],{timeout:35000})
+   execFileSync('xcrun',['simctl','launch','--terminate-running-process',device,app,'--tiq-family-upgrade'],{timeout:60000})
    let value=''
    for(let i=0;i<55&&!value;i++){await pause(1000);value=await readFile(report,'utf8').catch(()=>'')}
    assert.equal(value,phase,'Simulator '+phase+' returned '+(value||'no report'))

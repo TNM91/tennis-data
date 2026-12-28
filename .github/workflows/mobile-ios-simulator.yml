@@ -140,10 +140,14 @@ jobs:
         id: compile
         if: '!inputs.device_only'
         run: |
+          set --
+          if [[ "${{ inputs.profile }}" == first-party-full ]]; then
+            set -- "ARCHS=$(uname -m)" ONLY_ACTIVE_ARCH=YES
+          fi
           xcodebuild -project "$TIQ_SIMULATOR_PROJECT" -scheme App \
             -configuration Debug -sdk iphonesimulator \
             -destination 'generic/platform=iOS Simulator' \
-            -derivedDataPath mobile/ios-build \
+            -derivedDataPath mobile/ios-build "$@" \
             CODE_SIGNING_ALLOWED=NO build
       - name: Verify the launched StoreKit bridge
         if: inputs.profile != 'first-party'
