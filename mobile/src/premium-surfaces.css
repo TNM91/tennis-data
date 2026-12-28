@@ -589,7 +589,12 @@ button[data-school-shortcut][hidden] { display:none }
 @media (max-width:355px) {
  .school-board .school-honor:has(h2+small) { background-position:74% center }
 }
-.school-board .school-roll :is(label,[data-earned]) { display:grid; min-width:0; gap:6px }
+.school-board .school-roll :is(label,[data-earned]) { display:grid; grid-template-columns:minmax(0,1fr); min-width:0; gap:6px }
+.school-board .school-roll [data-rep] select {
+ box-sizing:border-box; width:100%; min-width:0; max-width:100%;
+ /* Keep WebKit's widest option inside the closed control. The picker still lists every full cue. */
+ overflow:hidden; text-overflow:ellipsis;
+}
 .school-board .school-roll :is([data-earned][hidden],[data-coach]:empty) { display:none }
 .school-board .school-roll input[type=search] {
  appearance:none; box-sizing:border-box; margin:4px 0; padding:10px; border-radius:12px;
