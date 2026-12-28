@@ -3,11 +3,12 @@ import {updatesQuery} from './mobile-updates-client'
 import {personalMatchQuery} from './mobile-personal-matches'
 export const navigationOwner=competitionOwner
 export const labDataReads={linkedProfile:0,players:0,matches:0,goalScopes:[] as string[]}
-let user={id:navigationOwner,email:'preview@example.test'},signedIn=!new URL(location.href).searchParams.has('signedOut')
+const upgradeOwner=(window as Window & {pairedTestOwner?:string}).pairedTestOwner
+let user={id:upgradeOwner??navigationOwner,email:'preview@example.test'},signedIn=!new URL(location.href).searchParams.has('signedOut')
 let linked=!new URL(location.href).searchParams.has('unlinked')
 let listener:((event:string,session:unknown)=>void)|null=null
 let verifiedEmail='preview@example.test'
-const session=()=>signedIn?{user,access_token:'synthetic-local-token'}:null
+const session=()=>signedIn?{user,access_token:upgradeOwner??'synthetic-local-token'}:null
 const player={overall_rating:4,overall_dynamic_rating:4.42,singles_dynamic_rating:4.37,doubles_dynamic_rating:4.49,rating_source:'verified'}
 const exploreReturn=new URL(location.href).searchParams.has('explore-return')
 const exploreEmpty=new URL(location.href).searchParams.has('explore-empty')

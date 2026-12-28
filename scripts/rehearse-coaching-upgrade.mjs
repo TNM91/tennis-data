@@ -8,7 +8,7 @@ export const upgrades=[
  '0300_partner_practice_replies','0400_partner_practice_day','0500_private_coach_connections',
  '0600_existing_private_coaching','0700_private_coach_insights','0800_supervised_school_drills',
  '0900_school_guardian_activity','1000_school_safety_dashboard','1100_verified_school_ids',
- '1150_school_setup','1200_school_safety_escalation'
+ '1150_school_setup','1200_school_safety_escalation','1300_prior_coaching_safety'
 ].map(name=>'2026122700'+name)
 
 export function coachingRehearsal(){
@@ -30,6 +30,8 @@ set local statement_timeout='30s';
 do $rehearse480$
 declare
  baseline text:='20261227000200';
+ prior regprocedure:='public.native_prior_chat_safety(uuid,text,uuid)'::regprocedure;
+ prior_before text:=pg_get_functiondef(prior);
  guard_before text:=pg_get_functiondef('public.account_erasure_catalog_ready()'::regprocedure);
  updates_before text:=pg_get_viewdef('public.native_first_party_updates'::regclass);
  services text[]:=array[
@@ -42,6 +44,8 @@ begin
   or public.account_erasure_catalog_ready() is distinct from true
   or public.native_account_lifecycle_config()->>'queueReady' is distinct from 'true'
   or not has_schema_privilege('service_role','private','usage')
+  or not exists(select from private.native_safety_cutoff where singleton and before_at<=now())
+  or exists(select from pg_attribute where attrelid='private.native_safety_cutoff'::regclass and attname='coach_before_at' and not attisdropped)
   or exists(select from pg_proc where pronamespace='public'::regnamespace and proname=any(services))
  then raise exception 'Unexpected starting schema or account readiness. Stop and verify the 478 baseline.'; end if;
  if exists(select from private.native_school_offices)
@@ -53,6 +57,10 @@ ${changes}
      and (not has_function_privilege('service_role',oid,'execute')
        or has_function_privilege('authenticated',oid,'execute') or has_function_privilege('anon',oid,'execute')))
    or has_function_privilege('service_role','public.native_school_concerns(uuid,uuid)','execute')
+   or has_function_privilege('anon',prior,'execute') or has_function_privilege('authenticated',prior,'execute')
+   or not has_function_privilege('service_role',prior,'execute')
+   or not exists(select from private.native_safety_cutoff where singleton and coach_before_at=now())
+   or prior_before is not distinct from pg_get_functiondef(prior)
    or has_table_privilege('authenticated','private.native_active_coach_pairs','select')
    or has_table_privilege('anon','private.native_active_coach_pairs','select')
    or not has_table_privilege('service_role','private.native_active_coach_pairs','select')
@@ -77,6 +85,8 @@ ${changes}
   or to_regclass('private.partner_practices') is not null
   or to_regclass('private.native_active_coach_pairs') is not null
   or to_regclass('private.verified_schools') is not null
+  or prior_before is distinct from pg_get_functiondef(prior)
+  or exists(select from pg_attribute where attrelid='private.native_safety_cutoff'::regclass and attname='coach_before_at' and not attisdropped)
   or guard_before is distinct from pg_get_functiondef('public.account_erasure_catalog_ready()'::regprocedure)
   or updates_before is distinct from pg_get_viewdef('public.native_first_party_updates'::regclass)
   or public.account_erasure_catalog_ready() is distinct from true

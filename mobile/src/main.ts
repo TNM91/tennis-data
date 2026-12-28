@@ -225,12 +225,13 @@ function chooseSpace(owner:string,button:HTMLButtonElement){
 }
 function syncWorkspaceEntries(){
  const owner=(session??privacyOwner)?.user.id??''
- const {visible,pending}=workspaceState(owner)
+ const {visible,pending,lessons,prefs}=workspaceState(owner)
+ const updates=visible.filter(s=>s.feedback&&!prefs.quiet.includes(s.id))
  if(brand)switchHeader(brand,owner,button=>chooseSpace(owner,button))
  const privateLinks=app.querySelector<HTMLElement>('[data-private-links]')
  if(privateLinks){
   privateLinks.hidden=!(visible.length||pending)
-  privateLinks.innerHTML=privateLinks.hidden?'':'<button type="button" data-family>Schools · Family links</button>'
+  privateLinks.innerHTML=privateLinks.hidden?'':'<button type="button" data-family>'+(lessons?'Coaching · Family links':'Schools · Family links')+'</button>'
   if(app.querySelector('[data-coach-notice]'))showPrivateCoachNotice(app,false)
  }
  const host=app.querySelector<HTMLElement>('[data-space-entry]')
@@ -240,10 +241,13 @@ function syncWorkspaceEntries(){
  if(host.hidden)return
  const button=document.createElement('button')
  button.type='button';button.className='secondary';button.dataset.schoolShortcut=''
- button.innerHTML='School tennis <span></span>'
- button.querySelector('span')!.textContent=pending?'Review family links ›':visible.length===1?visible[0].school+' ›':'Choose team ›'
+ button.innerHTML=updates.length?'Coach feedback <span></span>':lessons?'Family coaching <span></span>':'School tennis <span></span>'
+ button.querySelector('span')!.textContent=updates.length?updates.reduce((count,s)=>count+(s.feedback??0),0)+' new · Review ›':
+  pending?'Review family links ›':visible.length===1?visible[0].school+' ›':'Choose team ›'
  button.onclick=()=>{
-  if(pending)enterSpace(owner,button)
+  if(updates.length===1)enterSpace(owner,button,updates[0].id)
+  else if(updates.length)chooseSpace(owner,button)
+  else if(pending)enterSpace(owner,button)
   else if(visible.length===1)enterSpace(owner,button,visible[0].id)
   else chooseSpace(owner,button)
  }

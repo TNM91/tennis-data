@@ -86,7 +86,7 @@ export function SchoolSetup({token}:{token:string}){
     setReceipt(saved)
     setEditor(null)
     setSameName(false)
-    if(change.action==='register'){
+    if(change.action==='register'||change.action==='lesson'){
      destination={view:'catalog',search:String(change.school)}
      offset=0
     }else if(change.action==='map'||change.action==='endDuty'||change.action==='appoint'||change.action==='assign'){
@@ -153,15 +153,16 @@ export function SchoolSetup({token}:{token:string}){
     'All teams matched. Coach access and reviewer shifts will open after safety activation.'}</p>}
    {page.view==='catalog'&&current.view==='catalog'&&<>
     <div className={shared.pages}>
-     <h2>School registry <span>{page.total}</span></h2>
+     <h2>Schools &amp; instructors <span>{page.total}</span></h2>
      <button disabled={busy} className={shared.primary} onClick={()=>edit({action:'register'})}>Register school</button>
+     {page.ready&&<button disabled={busy} onClick={()=>edit({action:'lesson'})}>Set up supervised lessons</button>}
     </div>
     <form className={styles.search} key={current.search} onSubmit={event=>{
      event.preventDefault()
      const search=String(new FormData(event.currentTarget).get('search')??'').trim()
      void open({view:'catalog',search})
     }}>
-     <label>Find a school<input type="search" placeholder="Name or school ID" maxLength={96} name="search" defaultValue={current.search}/></label>
+     <label>Find a school or instructor<input type="search" placeholder="Name or ID" maxLength={96} name="search" defaultValue={current.search}/></label>
      <button disabled={busy}>Search</button>
      {current.search&&<button disabled={busy} type="button" onClick={()=>open(start)}>Clear</button>}
     </form>
@@ -180,7 +181,7 @@ export function SchoolSetup({token}:{token:string}){
     <Reviewers counts={page.coverage}/>
     <div className={shared.pages}>
      <h2>{page.view==='program'?'Coach access':'Unmatched teams'} <span>{page.total}</span></h2>
-     {page.view==='program'&&<button className={shared.primary} disabled={busy} onClick={()=>edit({action:'appoint'})}>Authorize coach</button>}
+     {page.view==='program'&&!site.instructor&&<button className={shared.primary} disabled={busy} onClick={()=>edit({action:'appoint'})}>Authorize coach</button>}
     </div>
     <p>{page.view==='program'?'Use a new appointment for each season. Times are local to this device.':'Choose only teams that belong to this school, including past seasons. Matching is permanent.'}</p>
     {!page.items.length&&<p className={shared.empty}>{page.view==='program'?'No coaches appointed yet.':'No unmatched teams left.'}</p>}
@@ -194,7 +195,7 @@ export function SchoolSetup({token}:{token:string}){
       <p className={shared.note}>{['Family links',...rights.map(key=>permissions[key])].join(' · ')}</p>
       {staff.restricted?<p>Another admin must manage this appointment.</p>:<div className={shared.actions}>
        {page.view==='legacy'?<button disabled={busy} onClick={()=>edit({action:'map',staff})}>Match team</button>:!expired&&<>
-        {staff.eligible&&<button disabled={busy} onClick={()=>edit({action:'change',staff})}>{staff.suspended?'Restore access':'Edit access'}</button>}
+        {staff.eligible&&!site.instructor&&<button disabled={busy} onClick={()=>edit({action:'change',staff})}>{staff.suspended?'Restore access':'Edit access'}</button>}
         {!staff.suspended&&<button className={styles.end} disabled={busy} onClick={()=>{
          if(confirm('Suspend '+staff.hint+' for '+staff.label+' at '+site.name+'? Access for this appointment and its family links will stop.'))
           save({action:'suspend',office:staff.office,revision:staff.revision,school:site.school,confirmed:true})

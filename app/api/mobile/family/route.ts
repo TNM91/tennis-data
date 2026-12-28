@@ -1,3 +1,4 @@
+import {centerIntent} from '@/lib/family-center'
 import {accountClient,accountResponse,readAccountJson,verifiedAccount} from '@/lib/mobile-account-auth'
 import {familyChange,familyState,safetyRequest,safetyItems} from '@/lib/family-contract'
 import {plannerIntent,dashboardIntent} from '@/lib/school-lineup'
@@ -19,7 +20,8 @@ async function handle(request:Request,write:boolean){
  if(!key)return unavailable(503)
  try{
   if(intent.action==='school'){
-   const rpc=guardianIntent(intent.intent)||intent.intent==='drillConsent'?'native_guardian_activity':
+   const rpc=centerIntent(intent.intent)?'native_family_center':
+    guardianIntent(intent.intent)||intent.intent==='drillConsent'?'native_guardian_activity':
     drillIntent(intent.intent)?'native_school_drills':
     plannerIntent(intent.intent)||dashboardIntent(intent.intent)?'native_school_lineup':
     intent.intent==='week'?'native_school_week':intent.intent==='season'?'native_school_season':'native_school_program'

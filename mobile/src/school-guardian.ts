@@ -1,6 +1,7 @@
 import type {SchoolBoard} from '../../lib/school-dashboard'
 import {concerns,isConcern,type GuardianAction,type GuardianRecord} from '../../lib/school-guardian'
-import {drills,cues,medals,drillReplies,drillReports} from '../../lib/school-practice'
+import {drills,cues,medals,drillReports} from '../../lib/school-practice'
+import {repliesFor} from './school-drill-checkin'
 import {html} from './html'
 import {nativeActionIcon} from './native-action-icons'
 
@@ -11,7 +12,7 @@ export const guardianShortcut=`<button type="button" class="secondary guardian-s
 const needsChoice=(item:GuardianRecord)=>item.followUp?.consent===false&&!item.declined
 const date=(when:string)=>html(new Date(when).toLocaleString(undefined,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}))
 const stamp=(when:string)=>`<time datetime="${html(when)}">${date(when)}</time>`
-function activityCard(row:GuardianRecord,starts:string){
+function activityCard(row:GuardianRecord,starts:string,lesson=false){
  const u=row.followUp,waiting=needsChoice(row)
  const title=row.drill!=='none'?drills[row.drill]:'Practice recap'
  const status=waiting?'Your choice':row.declined?'Check-in off':!u?'Practice':!u.allowed?'Waiting for permission':
@@ -22,7 +23,7 @@ function activityCard(row:GuardianRecord,starts:string){
   ${row.cue==='none'?'':`<p><b>Coach’s cue</b> · ${cues[row.cue]}</p>`}
   ${row.medal==='none'?'':`<p class="guardian-medal">★ ${medals[row.medal]}</p>`}
   ${u?.report?`<div class="guardian-step"><small>Athlete · ${stamp(u.reportedAt!)}</small><strong>${drillReports[u.report]}</strong></div>`:''}
-  ${u?.response?`<div class="guardian-step"><small>Coach · ${stamp(u.respondedAt!)}</small><strong>${drillReplies[u.response]}</strong></div>`:''}
+  ${u?.response?`<div class="guardian-step"><small>Coach · ${stamp(u.respondedAt!)}</small><strong>${repliesFor(lesson)[u.response]}</strong></div>`:''}
   ${u?.consent&&!u.allowed?'<p>Waiting for the other linked guardians to approve this check-in.</p>':''}
   ${waiting?`<p>Allow one athlete check-in and one coach reply? The athlete, coach and all linked guardians can see both.</p>
     <div class="guardian-options"><button type="button" data-decision="on">Allow</button><button type="button" class="secondary" data-decision="off">Keep off</button></div>`:
@@ -31,6 +32,7 @@ function activityCard(row:GuardianRecord,starts:string){
  </article>`
 }
 type Callbacks={
+ lesson?:boolean
  reviewing:boolean|undefined
  onTab:(waiting:boolean)=>void
  submit:(change:GuardianAction)=>void
@@ -41,6 +43,8 @@ type Callbacks={
 export function showGuardianActivity(host:HTMLElement,b:SchoolBoard,athlete:string,badges:boolean,message:string,actions:Callbacks){
  if(!b.guardianActivity||b.role!=='guardian')throw Error('Guardian access unavailable')
  const {items,pending}=b.guardianActivity
+ const badgeLabel=actions.lesson?'Lesson badges':'School badges'
+ const provider=actions.lesson?'instructor':'school'
  const review=items.filter(needsChoice),history=items.filter(item=>!needsChoice(item))
  const openTopics=Object.keys(concerns).filter(isConcern).filter(topic=>!pending.includes(topic))
  host.innerHTML=`<header class="school-mast guardian-mast">
@@ -50,11 +54,11 @@ export function showGuardianActivity(host:HTMLElement,b:SchoolBoard,athlete:stri
    <details class="guardian-tools"><summary>Communication settings</summary>
     <p>${b.athleteReplies?'Athlete RSVPs on':'Guardian RSVPs only'} · Practice records ${b.coaching.shared?'on':'off'}</p>
     <button type="button" class="secondary" data-permissions>Manage permissions</button>
-    <button type="button" class="secondary" aria-pressed="${badges}" data-badges>School badges · ${badges?'On':'Off'}</button>
-    <p role="status" data-badge-status>Controls the Updates count for this school on this device.</p>
+    <button type="button" class="secondary" aria-pressed="${badges}" data-badges>${badgeLabel} · ${badges?'On':'Off'}</button>
+    <p role="status" data-badge-status>Controls update counts for this ${provider} on this device.</p>
    </details>
    <details class="guardian-tools"><summary>Report a safety concern</summary>
-    <p>TenAceIQ reviewers receive your sign-in email, school and the category you select. Reports stay out of school and team updates.</p>
+    <p>TenAceIQ reviewers receive your sign-in email, the ${provider} name and the category you select. Reports stay out of shared updates.</p>
     <p>This queue is not monitored for emergencies.</p>
     ${pending.length?`<p>Awaiting review · ${pending.map(topic=>concerns[topic]).join(' · ')}</p>`:''}
     ${openTopics.length?`<form data-concern><label>Concern<select name="topic" required>
@@ -65,7 +69,7 @@ export function showGuardianActivity(host:HTMLElement,b:SchoolBoard,athlete:stri
     <button type="button" class="secondary" data-review>Review · ${review.length}</button>
     <button type="button" class="secondary" data-history>History · ${history.length}</button>
     </div><div data-activity-list></div>`:
-    `<section><h2>Practice records are off</h2><p>School coaching and permission from all linked guardians are required to show individual records.</p>
+    `<section><h2>Practice records are off</h2><p>Coaching access and permission from all linked guardians are required to show individual records.</p>
      <button type="button" class="secondary" data-permissions>Review access</button></section>`}`
  host.querySelectorAll<HTMLButtonElement>('[data-permissions]').forEach(btn=>btn.onclick=actions.permissions)
  const toggle=host.querySelector<HTMLButtonElement>('[data-badges]')!
@@ -76,8 +80,8 @@ export function showGuardianActivity(host:HTMLElement,b:SchoolBoard,athlete:stri
   try{
    await actions.badges(enabled)
    toggle.setAttribute('aria-pressed',String(enabled))
-   toggle.textContent='School badges · '+(enabled?'On':'Off')
-   status.textContent='Saved on this device. Your school updates are still available.'
+   toggle.textContent=badgeLabel+' · '+(enabled?'On':'Off')
+   status.textContent='Saved on this device. Your updates are still available.'
   }catch{status.textContent='Couldn’t save your choice. Refresh and try again.'}
   finally{toggle.disabled=false}
  }
@@ -85,7 +89,7 @@ export function showGuardianActivity(host:HTMLElement,b:SchoolBoard,athlete:stri
  if(form)form.onsubmit=e=>{
   e.preventDefault()
   const topic=new FormData(form).get('topic')
-  if(isConcern(topic)&&confirm(`Send “${concerns[topic]}” to TenAceIQ with your school and sign-in email?`))
+  if(isConcern(topic)&&confirm(`Send “${concerns[topic]}” to TenAceIQ with your ${provider} name and sign-in email?`))
     actions.submit({intent:'guardianReport',topic})
  }
  const list=host.querySelector<HTMLElement>('[data-activity-list]')
@@ -97,7 +101,7 @@ export function showGuardianActivity(host:HTMLElement,b:SchoolBoard,athlete:stri
   reviewButton.setAttribute('aria-pressed',String(waiting))
   historyButton.setAttribute('aria-pressed',String(!waiting))
   const rows=waiting?review:history
-  list.innerHTML=rows.length?rows.map(item=>activityCard(item,b.coaching.recent.find(p=>p.post===item.post)!.starts)).join(''):
+  list.innerHTML=rows.length?rows.map(item=>activityCard(item,b.coaching.recent.find(p=>p.post===item.post)!.starts,actions.lesson)).join(''):
    `<section><h2>${waiting?'All caught up':'No recent activity'}</h2>
    <p>${waiting?'New drill approvals will appear here.':'Coaching cues, awards and reviewed drills will appear here.'}</p></section>`
   list.querySelectorAll<HTMLElement>('[data-entry]').forEach((card,index)=>{

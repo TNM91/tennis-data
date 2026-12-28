@@ -20,11 +20,11 @@ function recognition(d:Practice,staff:boolean){
 export function practicePermission(b:SchoolBoard){
  const c=b.coaching
  if(b.role==='staff')return `<section><small>Coaching</small><h2>Practice tools · ${c.enabled?'Allowed':'Off'}</h2>
-  <p>Your school approves coaching separately. All linked guardians must agree before an athlete appears on the practice roll.</p></section>`
+  <p>${b.center?.lesson?'Your athlete appears on the practice roll once their guardian allows sharing.':'Your school approves coaching separately. All linked guardians must agree before an athlete appears on the practice roll.'}</p></section>`
  if(!c.enabled&&!c.consent)return ''
  return `<section><small>Practice privacy</small><h2>Individual records · ${c.shared?'On':'Off'}</h2>
-  <p>School staff, the athlete and their linked guardians can see that athlete’s attendance, coaching cues, drills and awards for recent practices when all guardians agree.</p>
-  <p>The team plan stays available either way. Turning sharing off hides individual records without deleting them.</p>
+  <p>The coach, athlete and linked guardians can see attendance, coaching cues, drills and awards for recent practices when all guardians agree.</p>
+  <p>The ${b.center?.lesson?'lesson':'team'} plan stays available either way. Turning sharing off hides individual records without deleting them.</p>
   ${b.role==='guardian'?`<p>Your choice · <strong>${c.consent?'Allowed':'Off'}</strong></p>
    <button type="button" class="secondary" data-sharing>${c.consent?'Stop sharing practice records':'Allow practice records'}</button>`:''}</section>`
 }
@@ -34,7 +34,7 @@ function routine(card:typeof LEVEL_UP_CARDS[number],summary=card.title){
   <ol>${card.routine.map(line=>`<li>${html(line)}</li>`).join('')}</ol>
   ${card.safetyNote?`<p>${html(card.safetyNote)}</p>`:''}</details>`
 }
-function familySummary(d:Practice,b:SchoolBoard){
+function familySummary(d:Practice,b:SchoolBoard,lesson:boolean){
  const m=d.members[0]
  if(!m)return `<section><h2>Individual records are off</h2><p>Each linked guardian can review practice sharing in Access.</p>
   <button type="button" class="secondary" data-practice-access>Review access</button></section>`
@@ -44,19 +44,19 @@ function familySummary(d:Practice,b:SchoolBoard){
   <p>Practice code · ${m.code}</p>
   ${m.cue==='none'?'':`<small>Coach’s cue</small><p>${cues[m.cue]}</p>`}
   ${!drill?'<p>No assigned drill yet.</p>':m.followUp?
-   drillCheckIn(m,b.role,routine(drill,`Drill steps · ${drill.durationMinutes} min`)):
+   drillCheckIn(m,b.role,routine(drill,`Drill steps · ${drill.durationMinutes} min`),lesson):
    `<small>Assigned drill · ${drill.durationMinutes} min</small>${routine(drill)}`}</section>`
 }
-function planner(d:Practice,preview?:SessionPlan['focus']){
+function planner(d:Practice,lesson:boolean,preview?:SessionPlan['focus']){
  const p=d.plan
- return `<details class="school-compose" ${p&&!preview?'':'open'}><summary>${preview?'Review practice settings':p?'Edit plan & team award':'Build practice'}</summary>
+ return `<details class="school-compose" ${p&&!preview?'':'open'}><summary>${preview?'Review practice settings':lesson?(p?'Edit lesson plan':'Plan lesson'):p?'Edit plan & team award':'Build practice'}</summary>
   <form data-plan>${preview?`<p class="school-confirmed">${p?'Saved focus · '+html(themes[p.focus])+'. ':''}Only you see this preview until you save.</p>`:''}
   ${select('Practice focus','focus',themes,preview??p?.focus??'rally')}
-  <div class="school-plan-fields">${select('Courts','courts',nums(Array.from({length:10},(_,i)=>i+1)),p?.courts??4)}
-   ${select('Minutes','minutes',nums(durations),p?.minutes??90)}</div>
-  ${d.started?select('Team award','honor',honors,p?.honor??'none'):''}
+  <div class="school-plan-fields">${select('Courts','courts',nums(Array.from({length:10},(_,i)=>i+1)),p?.courts??(lesson?1:4))}
+   ${select('Minutes','minutes',nums(durations),p?.minutes??(lesson?60:90))}</div>
+  ${d.started&&!lesson?select('Team award','honor',honors,p?.honor??'none'):''}
   <p data-breakdown></p>${preview?'<div class="season-stations" data-stations></div>':''}
-  <p>Saving shares this plan with all linked families.</p><button type="submit">Save team plan</button></form></details>`
+  <p>${lesson?'The athlete and guardian will see this plan.':'Saving shares this plan with all linked families.'}</p><button type="submit">${lesson?'Save lesson plan':'Save team plan'}</button></form></details>`
 }
 
 function coachRoll(d:Practice,receipt:string){
@@ -82,14 +82,14 @@ function editor(m:Participant,started:boolean){
   <p>Shared with this athlete and their linked guardians.</p><button type="submit">Save player update</button></form>`
 }
 
-function bindRoll(host:HTMLElement,d:Practice,save:Save,target?:string){
+function bindRoll(host:HTMLElement,d:Practice,save:Save,target?:string,lesson=false){
  const search=host.querySelector<HTMLInputElement>('[data-find]')
  if(!search)return
  const list=host.querySelector<HTMLElement>('[data-roll]')!,panel=host.querySelector<HTMLElement>('[data-coach]')!
  const ranked=d.members.slice().sort((a,b)=>Number(a.attendance!=='unmarked')-Number(b.attendance!=='unmarked'))
  function edit(m:Participant){
-  panel.innerHTML=drillCheckIn(m,'staff')+editor(m,d.started)
-  bindDrillCheckIn(panel,m,d.post,save)
+  panel.innerHTML=drillCheckIn(m,'staff','',lesson)+editor(m,d.started)
+  bindDrillCheckIn(panel,m,d.post,save,lesson)
   const form=panel.querySelector('form')!
   const mark=form.querySelector<HTMLSelectElement>('[name=attendance]')!
   const earned=form.querySelector<HTMLElement>('[data-earned]')
@@ -155,25 +155,25 @@ function roundsHtml(p:SessionPlan,d:Practice,count:number){
   <p>Finish with 5 minutes of cool-down.</p></details>`
 }
 
-export function practiceHtml(b:SchoolBoard,receipt:string,preview?:SessionPlan['focus']){
+export function practiceHtml(b:SchoolBoard,receipt:string,preview?:SessionPlan['focus'],lesson=false){
  const d=b.coaching.detail!,p=d.plan,staff=b.role==='staff'
  const time=new Date(d.starts).toLocaleString(undefined,{weekday:'short',month:'short',day:'numeric',hour:'numeric',minute:'2-digit',timeZoneName:'short'})
  const expected=Math.min(125,Math.max(2,b.posts.find(row=>row.id===d.post)?.totals?.going||b.students||2))
- return `<header class="school-mast school-session"><small>${html(b.school)}</small><h1 tabindex="-1">${preview?'Practice preview':p?html(themes[p.focus]):'Team practice'}</h1>
+ return `<header class="school-mast school-session"><small>${html(b.school)}</small><h1 tabindex="-1">${preview?'Practice preview':p?html(themes[p.focus]):lesson?'Supervised lesson':'Team practice'}</h1>
   <p>${html(time)}</p></header>
   ${recognition(d,staff)}
-  ${staff?planner(d,preview):familySummary(d,b)}
+  ${staff?planner(d,lesson,preview):familySummary(d,b,lesson)}
   ${staff?coachRoll(d,receipt):''}
-  ${p?`<section><small>${preview?'Saved plan':'Practice plan'} · ${p.minutes} min</small><h2>${p.courts} ${p.courts===1?'court':'courts'} · ${p.minutes-15} min of reps</h2>
-  <p>Warm up for 10 minutes, rotate through the stations and cool down for 5 minutes.</p>
-  ${staff?roundsHtml(p,d,expected):''}
+  ${p?`<section><small>${preview?'Saved plan':lesson?'Lesson plan':'Practice plan'} · ${p.minutes} min</small><h2>${p.courts} ${p.courts===1?'court':'courts'} · ${p.minutes-15} min of reps</h2>
+  <p>Warm up for 10 minutes, ${lesson?'work through the drills':'rotate through the stations'} and cool down for 5 minutes.</p>
+  ${staff&&!lesson?roundsHtml(p,d,expected):''}
   ${schoolStations(p.focus).map(card=>routine(card)).join('')}</section>`:staff?'':'<section><h2>Practice plan pending</h2><p>Check back when your coach has shared the drills.</p></section>'}`
 }
 
-export function bindPractice(host:HTMLElement,d:Practice,save:Save,target?:string){
+export function bindPractice(host:HTMLElement,d:Practice,save:Save,target?:string,lesson=false){
  const form=host.querySelector<HTMLFormElement>('[data-plan]')
  if(!form){
-  if(d.members[0])bindDrillCheckIn(host,d.members[0],d.post,save)
+  if(d.members[0])bindDrillCheckIn(host,d.members[0],d.post,save,lesson)
   return
  }
  const fields=()=>{
@@ -198,5 +198,5 @@ export function bindPractice(host:HTMLElement,d:Practice,save:Save,target?:strin
   e.preventDefault()
   save({intent:'plan',post:d.post,revision:d.plan?.revision??0,...fields()})
  }
- bindRoll(host,d,save,target)
+ bindRoll(host,d,save,target,lesson)
 }

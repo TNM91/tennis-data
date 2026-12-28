@@ -13,7 +13,7 @@ export async function POST(request:Request){
  const input=await request.json().catch(()=>null)
  if(new URL(request.url).search||!validSetupInput(input))return unavailable(400,'invalid')
  try{
-  const {data,error}=await auth.service.rpc('native_school_setup',{p_operator:auth.userId,p_input:input})
+  const {data,error}=await auth.service.rpc(input.action==='lesson'?'native_lesson_setup':'native_school_setup',{p_operator:auth.userId,p_input:input})
   if(error||!data)return unavailable(503)
   if(data.code==='same_name'||data.code==='conflict')return unavailable(409,data.code)
   if(data.code==='invalid')return unavailable(400,'invalid')

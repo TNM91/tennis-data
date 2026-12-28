@@ -22,6 +22,11 @@ with policies(relation) as (
  has_schema_privilege('service_role','private','usage') as schema_ok,
  exists(select from private.native_school_offices) as mapping_needed,
  to_regprocedure('public.native_private_coaching_allowed(uuid,uuid)') is null
+ and exists(select from private.native_safety_cutoff where singleton and before_at<=now())
+ and not exists(select from pg_attribute where attrelid='private.native_safety_cutoff'::regclass and attname='coach_before_at' and not attisdropped)
+ and has_function_privilege('service_role','public.native_prior_chat_safety(uuid,text,uuid)','execute')
+ and not has_function_privilege('anon','public.native_prior_chat_safety(uuid,text,uuid)','execute')
+ and not has_function_privilege('authenticated','public.native_prior_chat_safety(uuid,text,uuid)','execute')
  and to_regclass('private.partner_practices') is null
  and to_regclass('private.verified_schools') is null as pending,
  (select count(*) from policies p join pg_class c on c.oid=to_regclass('public.'||relation)

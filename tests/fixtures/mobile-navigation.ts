@@ -427,6 +427,8 @@ const trainingFixture={
 window.fetch=async(input,init)=>{
  const tiqUrl=new URL(typeof input==='string'?input:input instanceof URL?input.href:input.url,location.href)
  if(tiqUrl.pathname==='/api/mobile/family'){
+  const paired=(window as Window & {pairedFamily?:(token:string|null,body?:object)=>Promise<unknown>}).pairedFamily
+  if(paired)return Response.json(await paired(new Headers(init?.headers).get('authorization'),init?.body?JSON.parse(String(init.body)):undefined))
   const owner=currentNavigationOwner()
   if(familyFixture.band==='offline')return Response.json({ok:false},{status:503})
   const schoolOffice=new URL(location.href).searchParams.has('school-office')

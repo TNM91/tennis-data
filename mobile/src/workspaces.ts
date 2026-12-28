@@ -3,6 +3,7 @@ import type {FamilyState} from '../../lib/family-contract'
 import {readCrest,type Crest} from './school-crest'
 
 export type SchoolSpace = {
+ lesson?:boolean;feedback?:number
  id:string; school:string; role:'staff'|'guardian'|'athlete'; athlete?:string; expires?:number
 }
 export type WorkspaceChoices = {hidden:string[]; calendar:string[]; quiet:string[]; start:string;crests?:Record<string,Crest>}
@@ -18,7 +19,8 @@ export function memberships(state:FamilyState,now=Date.now()){
   const expires=Date.parse(link.expires)
   if(!(expires>now)||!(state.band==='adult'&&link.role==='guardian'||state.band==='teen'&&link.role==='athlete'))continue
   if(link.status!=='linked'){pending=true;continue}
-  spaces.push({id:link.id,school:link.school,role:link.role,athlete:link.athlete,expires})
+  spaces.push({id:link.id,school:link.school,role:link.role,athlete:link.athlete,expires,
+   ...(link.lesson===undefined?{}:{lesson:link.lesson,feedback:link.feedback})})
  }
  return {spaces,pending}
 }
@@ -57,11 +59,19 @@ export function workspaceState(owner:string){
  const {spaces,pending}=verified?memberships(verified):{spaces:[],pending:false}
  const prefs=choicesFor(choices,spaces)
  const visible=spaces.filter(s=>!prefs.hidden.includes(s.id))
- return {spaces,visible,pending,prefs,band:verified?.band,available:!!spaces.length||pending}
+ const lessons=visible.some(s=>s.lesson)||!!(pending&&verified?.links.some(l=>l.lesson&&l.status!=='linked'&&Date.parse(l.expires)>Date.now()))
+ return {spaces,visible,pending,lessons,prefs,band:verified?.band,available:!!spaces.length||pending}
 }
 export function forgetWorkspaces(){
  revision++
  state=undefined;activeOwner='';choices=defaults()
+ notify()
+}
+export function updateFamilyFeedback(owner:string,scope:string,count:number){
+ if(owner!==activeOwner||!state)return
+ const link=state.links.find(l=>l.id===scope&&l.role==='guardian'&&l.status==='linked')
+ if(!link||link.feedback===count)return
+ state={...state,links:state.links.map(l=>l===link?{...l,feedback:count}:l)}
  notify()
 }
 // Staff link lists contain masked contact hints. Only the links a person

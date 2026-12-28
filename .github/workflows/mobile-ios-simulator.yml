@@ -108,6 +108,23 @@ jobs:
       - name: Add unsigned Debug runtime probe
         if: inputs.profile != 'first-party'
         run: node mobile/scripts/ios-purchases-runtime-smoke.mjs --prepare mobile/ios/App/App/TenAceIQPurchases.swift
+      - name: Load the last internal client for the upgrade check
+        if: inputs.profile == 'first-party-full'
+        uses: actions/checkout@v7
+        with:
+          ref: efee811b52e6d224f277c916908cf56915522a34
+          path: tiq-previous
+          persist-credentials: false
+      - name: Prepare the offline family upgrade check
+        if: inputs.profile == 'first-party-full'
+        env:
+          TIQ_IOS_DISTRIBUTION: internal
+        run: |
+          set -euo pipefail
+          cmp package-lock.json tiq-previous/package-lock.json
+          cmp mobile/package-lock.json tiq-previous/mobile/package-lock.json
+          (cd tiq-previous && node mobile/scripts/build-bundled.mjs --first-party-full)
+          node mobile/scripts/ios-family-upgrade.mjs --prepare mobile/ios/App/App/TenAceIQPurchases.swift
       - name: Boot iPhone simulator before compiling
         if: inputs.profile != 'first-party'
         timeout-minutes: 4
@@ -148,6 +165,10 @@ jobs:
           fi
           node mobile/scripts/ios-purchases-runtime-smoke.mjs --verify "$CONTAINER/Documents/tiq-storekit-smoke.json"
           cp "$CONTAINER/Documents/tiq-storekit-smoke.json" mobile/ios-storekit-smoke.json
+          if [[ "${{ inputs.profile }}" == first-party-full ]]; then
+            xcrun simctl terminate "$DEVICE" com.tenaceiq.prototype || true
+            node mobile/scripts/ios-family-upgrade.mjs --verify
+          fi
           xcrun simctl shutdown "$DEVICE"
       - name: Capture simulator diagnostics
         timeout-minutes: 2

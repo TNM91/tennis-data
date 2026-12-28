@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
 import {resolve} from 'node:path'
+import {fileURLToPath} from 'node:url'
 import {build} from 'esbuild'
 import {webkit,chromium} from 'playwright'
 import {nativeMembershipAdapter} from '../mobile/scripts/native-membership-adapter.mjs'
@@ -17,9 +18,11 @@ function syntheticStore(android){
   :{applePurchases:1,environment:'Sandbox',webAccess:false,activeProductId:null}
  return `
   const calls=window.storeCalls=[]
+  const account=${JSON.stringify({...status,products,ok:true,enabled:true,canPurchase:true})}
+  if(account.googlePurchases&&window.pairedTestOwner)account.ownerId=window.pairedTestOwner
   export const Capacitor={getPlatform:()=>${JSON.stringify(android?'android':'ios')},isPluginAvailable:()=>true}
   export const CapacitorHttp={get:async()=>{calls.push('context');return {status:200,
-   data:${JSON.stringify({...status,products,ok:true,enabled:true,canPurchase:true})}}}}
+   data:account}}}
   export const registerPlugin=()=>({
    addListener:async()=>({remove:async()=>{}}),
    environment:async()=>({environment:'Sandbox'}),
@@ -45,15 +48,9 @@ async function bundle(android){
   }}]})
  return ext=>result.outputFiles.find(file=>file.path.endsWith(ext)).text
 }
-async function check(android){
+export async function upgradePageLoader(android){
  const asset=await bundle(android)
- const browser=await (android?chromium:webkit).launch()
- const page=await browser.newPage({isMobile:true,hasTouch:true,viewport:{width:360,height:790},serviceWorkers:'block'})
- const errors=[]
- page.on('pageerror',error=>errors.push(error.message))
- page.setDefaultTimeout(4800)
- const store=android?'google':'apple'
- try{
+ return async page=>{
   await page.route('**/*',route=>{
    const url=new URL(route.request().url())
    if(url.origin!==origin)return route.abort()
@@ -63,6 +60,19 @@ async function check(android){
     ...(url.pathname==='/app.css'?{body:asset('.css')}:{path:'mobile/bundled'+url.pathname})})
    return route.abort()
   })
+  return origin
+ }
+}
+async function check(android){
+ const load=await upgradePageLoader(android)
+ const browser=await (android?chromium:webkit).launch()
+ const page=await browser.newPage({isMobile:true,hasTouch:true,viewport:{width:360,height:790},serviceWorkers:'block'})
+ const errors=[]
+ page.on('pageerror',error=>errors.push(error.message))
+ page.setDefaultTimeout(4800)
+ const store=android?'google':'apple'
+ try{
+  await load(page)
   const age=async choice=>{
    await page.goto(origin+'/?age=unknown')
    await page.getByText('What’s your age range?').waitFor()
@@ -113,4 +123,6 @@ async function check(android){
   throw error
  }finally{await browser.close()}
 }
-for(const android of [true,false])await check(android)
+if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
+ for(const android of [true,false])await check(android)
+}

@@ -5,6 +5,11 @@ body[data-screen] .app-header button[data-switch-workspace] {
   background:none; color:#a7d6fd; border:none; box-shadow:none; margin:0;
 }
 .app-header [data-switch-workspace] > span:last-child { display:flex; flex:none }
+.app-header [data-family-alert] > span:last-child { position:relative }
+.app-header [data-family-alert] > span:last-child::after {
+  content:""; position:absolute; inset:-4px -3px auto auto; width:8px; height:8px;
+  background:#bbf04b; border-radius:50%; box-shadow:0 0 0 2px #07172e;
+}
 .app-header [data-switch-workspace] > span:last-child svg { width:18px; height:18px }
 .app-header [data-switch-workspace] .app-header-brand { min-inline-size:0; gap:6px }
 [data-space-entry][hidden],[data-private-links][hidden] { display:none }
@@ -107,7 +112,11 @@ body .ws-school .school-board nav.ws-dock button.secondary {
 body .ws-school nav.ws-dock button.secondary[aria-current] { background:linear-gradient(140deg,#234675,#0b203d); color:white; border-color:#b7ee60 }
 .ws-school .ws-dock .school-count { position:absolute; inset:0 4% auto auto }
 .ws-school .ws-dock button > span:first-child,.ws-school .ws-dock button svg,.ws-school .ws-dock .tiq-feature-icon { display:grid; place-items:center; width:24px; height:24px }
-.ws-school .ws-dock .tiq-feature-icon__glyph { width:21px; height:21px }
+.ws-school .ws-dock .tiq-feature-icon { position:relative }
+.ws-school .ws-dock button svg.tiq-feature-icon__glyph { width:21px; height:21px }
+.ws-school .ws-dock button svg.tiq-feature-icon__badge {
+ position:absolute; right:0; bottom:0; width:8px; height:8px; inline-size:8px; block-size:8px;
+}
 .ws-school .school-board .school-mast { background-position:right center }
 .ws-menu .ws-options button[data-space] > span:nth-child(2) { min-inline-size:0; white-space:normal; overflow-wrap:anywhere }
 .ws-school .school-board .school-mast h1 { overflow-wrap:anywhere }

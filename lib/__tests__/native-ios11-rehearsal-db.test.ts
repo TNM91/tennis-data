@@ -318,11 +318,19 @@ it('upgrades the same legacy coaching pair in either order and keeps undecided a
   await db.exec(await migration('20261218000100_coach_player_priorities'))
   await db.exec(`insert into public.coach_player_links(id,coach_user_id,player_user_id,status)
     values('legacy','${staff}','${athlete}','active');
+    insert into public.internal_conversations(id,created_by_user_id,conversation_type,related_entity_type,related_entity_id,status)
+      values('${id(10)}','${staff}','direct','coach_student','legacy','open'),
+            ('${id(11)}','${staff}','group','team_room','team','open');
+    insert into public.internal_conversation_participants(conversation_id,profile_id)
+      values('${id(10)}','${staff}'),('${id(10)}','${athlete}'),('${id(11)}','${athlete}');
+    insert into public.internal_messages(id,conversation_id,sender_user_id,body,message_kind)
+      values('${id(12)}','${id(10)}','${staff}','Private coaching text','message'),
+            ('${id(13)}','${id(11)}','${staff}','Unrelated team text','message');
     insert into public.coach_assignments(id,coach_user_id,student_link_id,status)
     values('legacy-assignment','${staff}','legacy','assigned');
     grant usage on schema private to service_role;
     grant select on public.coach_player_links,public.coach_assignments to service_role;`)
-  const changes=await Promise.all(['000500_private_coach_connections','000600_existing_private_coaching','000700_private_coach_insights']
+  const changes=await Promise.all(['000500_private_coach_connections','000600_existing_private_coaching','000700_private_coach_insights','001300_prior_coaching_safety']
    .map(suffix=>migration('20261227'+suffix)))
   const checkAccount=async(step:string)=>{
    expect((await db.query("select native_account_lifecycle_config()->'queueReady' ok")).rows,step).toEqual([{ok:true}])
@@ -332,7 +340,7 @@ it('upgrades the same legacy coaching pair in either order and keeps undecided a
   for(const [i,change] of changes.entries()){
    expect(change.match(/^(begin|commit);/gmi)).toEqual(['begin;','commit;'])
    await db.exec(change.replace(/^begin;/m,'').replace(/^commit;/m,''))
-   await checkAccount('after migration '+(i+5))
+   await checkAccount('after coaching change '+(i+1))
   }
   const installed=async()=>(await db.query("select to_regclass('private.native_active_coach_pairs') is not null as ready")).rows[0]
   expect(await installed()).toEqual({ready:true})
@@ -361,6 +369,15 @@ it('upgrades the same legacy coaching pair in either order and keeps undecided a
    await db.exec('reset role')
   }
   await visible(false)
+  expect((await call('family',athlete,{action:'safety',intent:'read'})).items).toEqual([])
+  if(process.env.COACH_PAIR_BROWSERS==='1'){
+   const {verifyPairedSessions}=await import('./fixtures/coach-upgrade-browser')
+   await verifyPairedSessions({
+    coach:staff,player:athlete,visible,
+    family:(owner,body)=>call('family',owner,body),
+    reset:async()=>{await db.query('delete from private.native_age_decisions where member in ($1,$2)',[staff,athlete])},
+   })
+  }
   for(const [first,last] of [[staff,athlete],[athlete,staff]]){
    expect(await screen(first)).toMatchObject({band:'unknown'})
    await visible(false)
@@ -370,6 +387,10 @@ it('upgrades the same legacy coaching pair in either order and keeps undecided a
    await visible(false)
    await declare(last,'adult')
    await visible(true)
+   if(first===staff){
+    await db.query(`insert into public.internal_messages(id,conversation_id,sender_user_id,body,message_kind)
+      values($1,$2,$3,'After both adults upgraded','message')`,[id(14),id(10),staff])
+   }
    expect(await screen(first)).toMatchObject({band:'adult'})
    await visible(true)
    // Reset just these fictional decisions between the two upgrade orders.
@@ -377,9 +398,28 @@ it('upgrades the same legacy coaching pair in either order and keeps undecided a
   }
   await declare(staff,'adult')
   await screen(athlete)
+  expect((await call('family',athlete,{action:'safety',intent:'read'})).items).toMatchObject([{id:id(12)}])
   await declare(athlete,'teen')
   await declare(athlete,'adult',403)
   expect(await screen(athlete)).toMatchObject({band:'teen'})
+  await visible(false)
+  // A coaching message received after the original chat cutoff, while the
+  // old client still permitted it, must remain reportable without a chat.
+  const earlier=async()=>call('family',athlete,{action:'safety',intent:'read'})
+  const history=await earlier()
+  expect(history.items).toMatchObject([{id:id(12),blocked:false,reported:false,canLeave:false}])
+  expect(JSON.stringify(history)).not.toContain('Private coaching text')
+  const report={action:'safety',intent:'report_block',id:id(12)}
+  if(process.env.COACH_PAIR_BROWSERS==='1'){
+   const {verifyPlayerSafety}=await import('./fixtures/coach-upgrade-browser')
+   await verifyPlayerSafety(athlete,(member,body)=>call('family',member,body))
+   expect((await earlier()).items).toMatchObject([{id:id(12),reported:true,blocked:true}])
+  }
+  await call('family',other,report,403)
+  await call('family',athlete,{...report,id:id(13)},403)
+  await call('family',athlete,{...report,id:id(14)},403)
+  await call('family',athlete,report)
+  expect((await earlier()).items).toMatchObject([{id:id(12),reported:true,blocked:true}])
   await visible(false)
   expect((await db.query("select id from public.coach_assignments where id='legacy-assignment'")).rows).toHaveLength(1)
   expect((await db.query('select member from private.native_age_decisions where member=$1',[other])).rows).toEqual([])
@@ -389,7 +429,7 @@ it('upgrades the same legacy coaching pair in either order and keeps undecided a
   vi.unstubAllEnvs()
   await db.close()
  }
-},80000)
+},process.env.COACH_PAIR_BROWSERS==='1'?180000:80000)
 
 // Rehearse from the last released API. A school with no permanent ID must
 // block activation; limiting access to the new dashboards is not enough.
@@ -437,11 +477,16 @@ it('rehearses partner practice, coaching and supervised Schools from the 478 bas
     alter table public.internal_conversations enable row level security;
     grant select on public.coach_player_links, public.coach_assignments to service_role;`)
   const baseline=await readFile('supabase/operations/verify-coaching-upgrade-baseline.sql','utf8')
+  const release=await readFile('supabase/operations/verify-coaching-release.sql','utf8')
+  const releaseState=async()=>(await db.query(release)).rows[0]
+  expect(await releaseState()).toMatchObject({ready_for_devices:false})
   const preflight=async()=>(await db.query(baseline)).rows[0]
   expect(await preflight()).toMatchObject({ready_for_rehearsal:true})
   for(const change of [
    'alter table public.coach_assignments disable row level security',
    'grant execute on function public.native_coach_assessments(uuid,text) to authenticated',
+   'grant execute on function public.native_prior_chat_safety(uuid,text,uuid) to authenticated',
+   'alter table private.native_safety_cutoff add column coach_before_at timestamptz',
    'revoke select on public.coach_assignments from service_role',
    "insert into supabase_migrations.schema_migrations values('20261227000300')",
   ]){
@@ -482,11 +527,81 @@ it('rehearses partner practice, coaching and supervised Schools from the 478 bas
   for(const name of upgrades){
    await exec(name.slice(0,14))
    expect(await inventory(),name).toEqual(before)
+   if(name!==upgrades.at(-1))expect(await releaseState(),name).toMatchObject({ready_for_devices:false})
   }
   await check(true)
+  const installed=await releaseState()
+  expect(installed,JSON.stringify(installed)).toMatchObject({ready_for_devices:true})
+  for(const change of [
+   'alter table public.internal_messages disable trigger private_coach_message_write',
+   'alter table public.coach_assignments disable row level security',
+   'drop policy private_coach_room_access on public.internal_conversations',
+   'grant execute on function public.native_school_setup(uuid,jsonb) to authenticated',
+   'revoke execute on function public.native_partner_day_state(uuid,uuid) from service_role',
+   'grant select on private.native_active_coach_pairs to authenticated',
+   'grant execute on function public.native_school_concerns(uuid,uuid) to service_role',
+   'alter table private.native_safety_cutoff alter column coach_before_at drop not null',
+  ]){
+   await db.exec('begin')
+   try{
+    await db.exec(change)
+    expect(await releaseState(),change).toMatchObject({ready_for_devices:false})
+   }finally{await db.exec('rollback')}
+  }
+  expect(await releaseState()).toEqual(installed)
   expect(await preflight()).toMatchObject({ready_for_rehearsal:false,pending:false})
   await expect(db.exec(rehearsal)).rejects.toThrow(/Unexpected starting schema/)
   await db.exec('rollback')
   await check(true)
+  // Keep the prior 12-migration rehearsal unchanged. Exercise the next step
+  // with its real DDL inside a disposable transaction before installing it.
+  const verifyFamily=await readFile('supabase/operations/verify-supervised-lessons.sql','utf8')
+  const familyState=async()=>(await db.query(verifyFamily)).rows[0]
+  const originals=async()=>(await db.query(`select p.oid::text,pg_get_functiondef(p.oid) definition,p.proacl::text acl
+    from pg_proc p where p.oid in ('public.native_family_access(uuid,text,jsonb)'::regprocedure,
+     'public.native_school_setup(uuid,jsonb)'::regprocedure) order by p.oid`)).rows
+  const initial=await originals()
+  const pending=await familyState()
+  expect(pending).toMatchObject({family_ready:false,erasure_ok:true})
+  const migration=(await read('20261227001400')).trim()
+  expect(migration.match(/^(?:begin|commit|rollback);/gim)).toEqual(['begin;','commit;'])
+  expect(migration.endsWith('commit;')).toBe(true)
+  try{
+   await db.exec(migration.slice(0,-'commit;'.length))
+   const flags=await familyState()
+   expect(flags,JSON.stringify(flags)).toMatchObject({family_ready:true})
+   expect(await releaseState()).toEqual(installed)
+   expect(await inventory()).toEqual(before)
+   for(const drift of [
+    'alter table private.native_school_families disable trigger bind_lesson_consent',
+    'alter table public.team_chat_blocks disable trigger stop_blocked_lessons',
+    'grant execute on function private.native_family_access(uuid,text,jsonb) to service_role',
+    'grant execute on function public.native_lesson_setup(uuid,jsonb) to authenticated',
+    'revoke execute on function public.native_family_center(uuid,jsonb) from service_role',
+    'grant select(choice) on private.team_choices to anon',
+    'grant select on private.family_feedback_receipts to authenticated'
+   ]){
+    await db.exec('savepoint before_change')
+    await db.exec(drift)
+    expect(await familyState(),drift).toMatchObject({family_ready:false})
+    await db.exec('rollback to before_change; release before_change')
+    expect(await familyState()).toEqual(flags)
+   }
+  }finally{await db.exec('rollback')}
+  expect(await originals()).toEqual(initial)
+  expect(await familyState()).toEqual(pending)
+  expect(await inventory()).toEqual(before)
+  expect(await releaseState()).toEqual(installed)
+  expect((await db.query(`select count(*)::int n from pg_class where relnamespace='private'::regnamespace
+   and relname in ('family_feedback_receipts','team_choices','team_questions')`)).rows).toEqual([{n:0}])
+  await exec('20261227001400')
+  expect(await familyState()).toMatchObject({family_ready:true})
+  await check(true)
+  expect(await releaseState()).toMatchObject({ready_for_devices:true})
+  for(const routine of ['native_lesson_setup(uuid,jsonb)','native_family_center(uuid,jsonb)']){
+   const permissions=await db.query(`select has_function_privilege('service_role',$1,'execute') as backend,
+    has_function_privilege('anon',$1,'execute') as guest,has_function_privilege('authenticated',$1,'execute') as member`,['public.'+routine])
+   expect(permissions.rows).toEqual([{backend:true,guest:false,member:false}])
+  }
  }finally{await db.close()}
 },90000)

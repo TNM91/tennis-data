@@ -1,13 +1,14 @@
-import {type FormEvent} from 'react'
+import {useState,type FormEvent} from 'react'
 import {permissions,schoolIdPattern,type Coach,type Duty} from '@/lib/school-setup'
 import shared from '../school-safety/safety.module.css'
 import styles from './setup.module.css'
 
 export type Editor=
- | {action:'register'|'appoint'|'assign'}
+ | {action:'register'|'appoint'|'assign'|'lesson'}
  | {action:'map'|'change';staff:Coach}
  | {action:'renew';reviewer:Duty}
 const titles={
+ lesson:'Set up supervised lessons',
  register:'Register school',appoint:'Authorize coach',change:'Update access',
  map:'Match team',assign:'Assign reviewer',renew:'Update duty',
 }
@@ -27,7 +28,9 @@ type Props={
 }
 
 export function SetupForm({editor,school,sameName,busy,save,cancel}:Props){
+ const [openedAt]=useState(()=>Date.now())
  const {action}=editor
+ const lesson=action==='lesson'
  const coach=action==='appoint'||action==='change'
  const duty=action==='assign'||action==='renew'
  const staff='staff' in editor?editor.staff:undefined
@@ -39,7 +42,9 @@ export function SetupForm({editor,school,sameName,busy,save,cancel}:Props){
   const data=new FormData(event.currentTarget)
   const value=(key:string)=>String(data.get(key)??'').trim()
   const payload:Record<string,unknown>={action,confirmed:data.has('confirmed'),method:duty?'duty':value('method')}
-  if(!duty)payload.school=action==='register'?value('school').toUpperCase():school
+  if(!duty)payload.school=action==='register'||lesson?value('school').toUpperCase():school
+  if(lesson)Object.assign(payload,{label:value('label'),email:value('email'),athlete:value('athlete'),
+   guardian:value('guardian'),ages:data.has('ages'),relationship:data.has('relationship')})
   if(action==='register')payload.distinctSchool=data.has('distinctSchool')
   if(action==='register'||action==='appoint')payload.label=value('label')
   if(action==='appoint'||action==='assign')payload.email=value('email')
@@ -47,7 +52,7 @@ export function SetupForm({editor,school,sameName,busy,save,cancel}:Props){
   if(reviewer)Object.assign(payload,{reviewer:reviewer.reviewer,revision:reviewer.revision})
   if(duty)payload.duty=value('duty')
   if(coach)payload.rights=Object.fromEntries(Object.keys(permissions).map(k=>[k,data.has(k)]))
-  if(coach||duty){
+  if(coach||duty||lesson){
    const time=new Date(value('until'))
    if(!Number.isFinite(time.getTime()))return
    payload.until=time.toISOString()
@@ -63,6 +68,17 @@ export function SetupForm({editor,school,sameName,busy,save,cancel}:Props){
   {action==='map'&&<p className={shared.warning}>This permanently links the team to {school}. Check the school records before matching.</p>}
   {duty&&<p>This shift covers all schools where the reviewer is independent. Only adult admins with confirmed accounts can take a shift.</p>}
   <fieldset className={styles.form} disabled={busy}>
+   {lesson&&<>
+    <p>One instructor and one family per appointment. The athlete approves first, then the guardian confirms. Use the same instructor ID for future families.</p>
+    <label>Instructor ID<input required name="school" autoCapitalize="characters" pattern="IC-[A-Z0-9]{3,12}" placeholder="IC-TOPSPIN" maxLength={15}/></label>
+    <label>Instructor or academy name<input required name="label" minLength={2} maxLength={72}/></label>
+    <label>Instructor account<input required name="email" type="email" maxLength={254}/></label>
+    <label>Athlete account<input required name="athlete" type="email" maxLength={254}/></label>
+    <label>Guardian account<input required name="guardian" type="email" maxLength={254}/></label>
+    <label className={styles.choice}><input required type="checkbox" name="ages"/>I independently checked that the instructor and guardian are adults and the athlete is 13–17.</label>
+    <label className={styles.choice}><input required type="checkbox" name="relationship"/>I verified the guardian’s relationship with the athlete and confirmed all three accounts.</label>
+    <p>Keep dates of birth and identity documents out of TenAceIQ. Two independent safety reviewers must be on duty.</p>
+   </>}
    {action==='register'&&<>
     <label>School name<input name="label" required minLength={2} maxLength={96}/></label>
     <label>Permanent school ID<input name="school" autoCapitalize="characters" required pattern={schoolIdPattern} minLength={3} maxLength={16} aria-describedby="id-guide"/></label>
@@ -82,15 +98,16 @@ export function SetupForm({editor,school,sameName,busy,save,cancel}:Props){
    {duty&&<label>Alert duty<select required name="duty" defaultValue={reviewer?.duty??''}>
     <option value="" disabled>Select a shift</option><option value="primary">Primary</option><option value="backup">Backup</option>
    </select></label>}
-   {(duty||coach)&&<label>{duty?'Shift ends':'Season ends'} (local time)
-    <input name="until" type="datetime-local" required min={localTime(new Date().toISOString())} defaultValue={localTime((staff??reviewer)?.until)}/>
+   {(duty||coach||lesson)&&<label>{duty?'Shift ends':lesson?'Access ends within 180 days':'Season ends'} (local time)
+    <input name="until" type="datetime-local" required min={localTime(new Date(openedAt).toISOString())} max={lesson?localTime(new Date(openedAt+180*86400000).toISOString()):undefined} defaultValue={localTime((staff??reviewer)?.until)}/>
    </label>}
    {!duty&&<label>How did you verify this?<select required name="method" defaultValue="">
     <option value="" disabled>Choose a method</option>
-    <option value="district">District confirmation</option><option value="callback">Call to a published school number</option>
+    {lesson?<><option value="inPerson">In person</option><option value="verifiedRecords">Independently verified records</option></>:
+     <><option value="district">District confirmation</option><option value="callback">Call to a published school number</option></>}
    </select></label>}
    <label className={styles.choice}><input type="checkbox" name="confirmed" required/>
-    {duty?'I confirmed this reviewer and their shift.':coach?'I verified the coach, season and permissions with the school.':'I independently verified the school and its permanent ID.'}
+    {lesson?'I verified the instructor’s credentials, identity and appointment dates.':duty?'I confirmed this reviewer and their shift.':coach?'I verified the coach, season and permissions with the school.':'I independently verified the school and its permanent ID.'}
    </label>
    <div className={shared.actions}>
     <button className={shared.primary} type="submit">{title}</button>

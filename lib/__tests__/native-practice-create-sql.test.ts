@@ -341,6 +341,7 @@ it('keeps player arrival distinct from captain marks and rejects stale, removed 
  expect(await report()).toBeNull()
 })
 
+// Each case provisions a team and exercises the complete cover workflow in PGlite.
 it.each(['accept','decline','expire','return','move'])('handles private temporary practice cover %s',async mode=>{
  const league=await setupPrivateTeam()
  const roster=(await call('preview',{league})).roster
@@ -417,7 +418,7 @@ it.each(['accept','decline','expire','return','move'])('handles private temporar
   return
  }
  expect((await db.query("select * from captain_practice_invitees where response_status='in'")).rows).toHaveLength(2)
-})
+},20000)
 
 it('returns only published player rotations and hides blocked, removed and withdrawn partners',async()=>{
  const league=await setupPrivateTeam()

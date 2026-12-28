@@ -2,7 +2,7 @@ import {uuid} from './school-practice'
 
 export type SetupView='catalog'|'program'|'legacy'|'duties'
 export type Coverage={primary:number;backup:number}
-export type School={school:string;name:string;active:number;restricted:boolean;coverage:Coverage|null}
+export type School={school:string;name:string;active:number;restricted:boolean;coverage:Coverage|null;instructor?:boolean}
 export const permissions={coach:'Practices & feedback',schedule:'Schedule events',announce:'Post announcements',matches:'Lineups & Match Day'} as const
 export type Rights=Record<keyof typeof permissions,boolean>
 type Appointment={hint:string;revision:string;until:string;eligible:boolean;restricted:boolean}
@@ -34,6 +34,11 @@ export function validSetupInput(input:unknown):input is Record<string,unknown>&{
  const assigned=uuid(input.office)&&revision(input.revision)&&schoolId(input.school)
  const paged=count(input.offset)&&input.offset<1000000000&&input.offset%setupPageSize===0
  switch(input.action){
+  case 'lesson':return exact(['school','label','email','athlete','guardian','until','ages','relationship','method','confirmed'])
+   &&input.ages===true&&input.relationship===true&&input.confirmed===true
+   &&(input.method==='inPerson'||input.method==='verifiedRecords')&&typeof input.school==='string'&&/^IC-[A-Z0-9]{3,12}$/.test(input.school)
+   &&text(input.label,72)&&!/[<>@]/.test(input.label)&&deadline(input.until)&&Date.parse(String(input.until))<=Date.now()+180*86400000
+   &&[input.email,input.athlete,input.guardian].every(email)&&new Set([input.email,input.athlete,input.guardian].map(v=>String(v).toLowerCase())).size===3
   case 'catalog':return exact(['offset','search'])&&paged&&typeof input.search==='string'&&input.search.length<=96
   case 'program':return exact(['offset','school'])&&paged&&schoolId(input.school)
   case 'duties':case 'legacy':return exact(['offset'])&&paged
@@ -69,9 +74,10 @@ export function setupPage(data:Record<string,unknown>,view:SetupView,offset:unkn
  if(typeof ready!=='boolean'||!count(unassigned)||!count(total)||!count(offset)||!Array.isArray(items)||
    items.length!==Math.min(setupPageSize,Math.max(0,total-offset)))throw Error('Invalid results')
  const base={ready,unassigned,total,offset}
- if(view==='catalog')return {...base,view,items:items.map(({school,name,active,restricted,coverage:summary})=>{
+ if(view==='catalog')return {...base,view,items:items.map(({school,name,active,restricted,coverage:summary,instructor})=>{
   if(!schoolId(school)||!text(name)||!count(active)||typeof restricted!=='boolean')throw Error('Invalid school')
-  return {school,name,active,restricted,coverage:coverage(summary,ready)}
+  if(instructor!==undefined&&typeof instructor!=='boolean')throw Error('Invalid instructor')
+  return {school,name,active,restricted,coverage:coverage(summary,ready),...(instructor?{instructor:true}:{})}
  })}
  if(view==='duties')return {...base,view,items:items.map(item=>{
   if(!ready||!uuid(item.reviewer)||!['primary','backup'].includes(item.duty))throw Error('Invalid duty')

@@ -5,17 +5,20 @@ import {roleTitle,saveWorkspaces,watchWorkspaces,workspaceState,type SchoolSpace
 import websiteUi from '../generated/website-ui.json'
 import './workspace-menu.css'
 
-const detail=(s:SchoolSpace)=>roleTitle[s.role]+(s.role==='guardian'?' · '+s.athlete:'')
+const detail=(s:SchoolSpace)=>s.lesson&&s.role==='staff'?'Instructor':roleTitle[s.role]+(s.role==='guardian'?' · '+s.athlete:'')
 export function switchHeader(brand:HTMLElement,owner:string,open:(button:HTMLButtonElement)=>void){
  const existing=brand.closest<HTMLButtonElement>('[data-switch-workspace]')
- if(!workspaceState(owner).visible.length){
+ const {visible,prefs}=workspaceState(owner)
+ if(!visible.length){
   existing?.replaceWith(brand)
   return
  }
+ const button=existing??document.createElement('button')
+ const alerts=visible.some(s=>s.feedback&&!prefs.quiet.includes(s.id))
+ button.toggleAttribute('data-family-alert',alerts)
+ button.setAttribute('aria-label','Switch workspace · Personal Tennis'+(alerts?' · New coach feedback':''))
  if(existing)return
- const button=document.createElement('button')
  button.type='button';button.dataset.switchWorkspace=''
- button.setAttribute('aria-label','Switch workspace · Personal Tennis')
  button.setAttribute('aria-haspopup','dialog')
  button.innerHTML='<span aria-hidden="true">'+nativeActionIcon('down')+'</span>'
  brand.replaceWith(button);button.prepend(brand)
@@ -50,9 +53,10 @@ export function workspaceMenu(owner:string,trigger:HTMLElement,actions:MenuActio
   const crests=Object.fromEntries(staff.map(s=>[s.id,readCrest(prefs.crests?.[s.id])]))
   const row=(s?:SchoolSpace)=>{
    const id=s?.id??'',current=id===(actions.current??'')
+   const alerts=s?.feedback&&!prefs.quiet.includes(id)?' · '+s.feedback+' new feedback':''
    return `<button type="button" data-space="${id}" data-palette="${crests[id]?.color??'royal'}" ${current?'aria-current="true"':''}>
     ${s?crestHtml(s.school,crests[id]):'<span class="ws-lab" aria-hidden="true">'+websiteUi.icons.lab+'</span>'}
-    <span><strong>${s?html(s.school):'Personal Tennis'}</strong><small>${s?html(detail(s)):band==='teen'?'Private practice':'Your game, teams & chats'}</small></span>
+    <span><strong>${s?html(s.school):'Personal Tennis'}</strong><small>${s?html(detail(s))+alerts:band==='teen'?'Private practice':'Your game, teams & chats'}</small></span>
     <span aria-hidden="true">${current?'✓':'›'}</span></button>`
   }
   const option=(s:SchoolSpace,key:string,name:string,checked:boolean)=>`<label>
