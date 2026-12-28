@@ -15292,8 +15292,10 @@ test('first-party captain enters court scores and the team tally follows the cou
  await expect(dialog).toContainText('1–1 · Tied')
  await dialog.getByText('Court scores (2)',{exact:true}).click()
  await expect(dialog.getByText('Court 1 · Won',{exact:true})).toBeVisible()
- await expect(dialog.getByText('6-4, 4-6, 10-8',{exact:true})).toBeVisible()
- await expect(dialog.getByText('3-6, 6-7(5)',{exact:true})).toBeVisible()
+ const recentScores=dialog.getByLabel('Recent team matches',{exact:true})
+ await expect(recentScores.getByText('6-4, 4-6, 10-8',{exact:true})).toBeVisible()
+ await expect(recentScores.getByText('3-6, 6-7(5)',{exact:true})).toBeVisible()
+ await expect(dialog.getByLabel('Court highlights',{exact:true}).getByText('6-4, 4-6, 10-8',{exact:true})).toBeVisible()
  await page.evaluate(()=>{
   const fixture=(window as unknown as {manualScheduleFixture:{revision:string;nextMatch:unknown}}).manualScheduleFixture
   fixture.revision='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
