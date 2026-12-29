@@ -3,6 +3,7 @@ import type {SchoolBoard} from '../../lib/school-dashboard'
 import {attendance,cues,drills,durations,honors,medals,themes,type PracticeAction,type Practice,type Participant,type SessionPlan} from '../../lib/school-practice'
 import {schoolRotation,schoolStations} from './school-rotation'
 import {bindDrillCheckIn,drillCheckIn,needsDemo,needsReply} from './school-drill-checkin'
+import {supervisedGuide} from './supervised-guide'
 import {html} from './html'
 
 type Save=(action:PracticeAction)=>void
@@ -45,7 +46,8 @@ function familySummary(d:Practice,b:SchoolBoard,lesson:boolean){
   ${m.cue==='none'?'':`<small>Coach’s cue</small><p>${cues[m.cue]}</p>`}
   ${!drill?'<p>No assigned drill yet.</p>':m.followUp?
    drillCheckIn(m,b.role,routine(drill,`Drill steps · ${drill.durationMinutes} min`),lesson):
-   `<small>Assigned drill · ${drill.durationMinutes} min</small>${routine(drill)}`}</section>`
+   `<small>Assigned drill · ${drill.durationMinutes} min</small>${routine(drill)}`}
+  ${drill?supervisedGuide(m.drill,d.starts,lesson):''}</section>`
 }
 function planner(d:Practice,lesson:boolean,preview?:SessionPlan['focus']){
  const p=d.plan
@@ -78,6 +80,8 @@ function editor(m:Participant,started:boolean){
     <button type="button" data-present>Present</button><button class="secondary" type="button" data-absent>Absent</button></div>`:''}
   ${select('Attendance','attendance',attendance,m.attendance)}
   ${select('Assign a solo drill','drill',drills,m.drill)}
+  <div data-supervised-preview></div>
+  ${started&&m.attendance==='present'&&m.followUp?.report==='done'&&m.medal==='none'?'<button type="button" class="secondary" data-suggest-medal>Choose Practice focus award</button>':''}
   ${started?`<div data-earned>${select('Coach’s cue','cue',cues,m.cue)}${select('Player award','medal',medals,m.medal)}</div>`:''}
   <p>Shared with this athlete and their linked guardians.</p><button type="submit">Save player update</button></form>`
 }
@@ -101,9 +105,25 @@ function bindRoll(host:HTMLElement,d:Practice,save:Save,target?:string,lesson=fa
    quick.querySelector<HTMLButtonElement>('[data-absent]')!.onclick=()=>markOnly('away')
    form.onchange=()=>{quick.hidden=true}
   }
-  const update=()=>{if(earned)earned.hidden=mark.value!=='present'}
+  const drill=form.querySelector<HTMLSelectElement>('[name=drill]')!
+  const recognize=form.querySelector<HTMLButtonElement>('[data-suggest-medal]')
+  const update=()=>{
+   if(earned)earned.hidden=mark.value!=='present'
+   if(recognize)recognize.hidden=mark.value!=='present'||drill.value!==m.drill
+  }
+  const preview=()=>{
+   form.querySelector('[data-supervised-preview]')!.innerHTML=supervisedGuide(drill.value as Participant['drill'],d.starts,lesson)
+   update()
+  }
+  drill.onchange=preview
+  preview()
+  if(recognize)recognize.onclick=()=>{
+   if(!form.isConnected||drill.value!==m.drill||mark.value!=='present')return
+   const award=form.querySelector<HTMLSelectElement>('[name=medal]')!
+   award.value='focus'
+   award.focus()
+  }
   mark.onchange=update
-  update()
   form.onsubmit=e=>{
    e.preventDefault()
    const data=new FormData(form)
@@ -156,7 +176,9 @@ function roundsHtml(p:SessionPlan,d:Practice,count:number){
 }
 
 export function practiceHtml(b:SchoolBoard,receipt:string,preview?:SessionPlan['focus'],lesson=false){
- const d=b.coaching.detail!,p=d.plan,staff=b.role==='staff'
+ const detail=b.coaching.detail!,staff=b.role==='staff'
+ // Keep team plans available, but never render a stale individual record after consent changes.
+ const d=!staff&&(!b.coaching.enabled||!b.coaching.shared)?{...detail,members:[]}:detail,p=d.plan
  const time=new Date(d.starts).toLocaleString(undefined,{weekday:'short',month:'short',day:'numeric',hour:'numeric',minute:'2-digit',timeZoneName:'short'})
  const expected=Math.min(125,Math.max(2,b.posts.find(row=>row.id===d.post)?.totals?.going||b.students||2))
  return `<header class="school-mast school-session"><small>${html(b.school)}</small><h1 tabindex="-1">${preview?'Practice preview':p?html(themes[p.focus]):lesson?'Supervised lesson':'Team practice'}</h1>
@@ -173,7 +195,7 @@ export function practiceHtml(b:SchoolBoard,receipt:string,preview?:SessionPlan['
 export function bindPractice(host:HTMLElement,d:Practice,save:Save,target?:string,lesson=false){
  const form=host.querySelector<HTMLFormElement>('[data-plan]')
  if(!form){
-  if(d.members[0])bindDrillCheckIn(host,d.members[0],d.post,save,lesson)
+  if(d.members[0]&&host.querySelector('[data-drill-card]'))bindDrillCheckIn(host,d.members[0],d.post,save,lesson)
   return
  }
  const fields=()=>{

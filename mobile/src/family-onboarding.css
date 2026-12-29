@@ -5,6 +5,9 @@
 .family-review-list header.family-title h1 {margin-top:4px;letter-spacing:-.035em}
 .family-review-list header.family-title small {font-size:.7rem;letter-spacing:.1em}
 .family-review-list header.family-title p {font-size:.89rem;line-height:1.4}
+.family-home.family-review-list header.family-title [data-close] {
+ width:auto;min-width:44px;min-height:44px;align-self:center;margin:0;padding:8px 12px;font-size:.9rem
+}
 .family-review-list article.family-review {
  background:radial-gradient(ellipse at 105% -15%,#225fc488,transparent 55%),linear-gradient(145deg,#112e54,#091a32 88%);
  border:1px solid #456997;box-shadow:inset 0 1px #aad7ff1a,0 8px 18px #02091133;
@@ -41,8 +44,7 @@
 .family-review-list article.family-review button {min-width:0;min-height:46px;margin:0;white-space:normal;font-size:1rem;overflow-wrap:anywhere}
 .family-review-list article.family-review button.family-end {background:none;border-color:transparent;color:#c4d9f4;box-shadow:none;font-size:.91rem}
 @media (max-width:20.5rem){
- .family-home.family-review-list header.family-title>span {display:none}
- .family-home.family-review-list header.family-title {grid-template-columns:minmax(0,1fr)}
+ .family-home.family-review-list header.family-title {grid-template-columns:minmax(0,1fr) auto}
  .family-review-list article.family-review {gap:9px}
  .family-review-list .family-phase small {letter-spacing:.055em}
 }

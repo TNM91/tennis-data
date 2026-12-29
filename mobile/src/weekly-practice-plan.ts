@@ -22,15 +22,15 @@ export function weekAssignments(work:TrainingCoachWork|null,now:Date,end:string,
 
 
 type Drill={id:string;target:string}
-type Event=Pick<CalendarOccurrence,'date'|'time'|'source'|'kind'|'practiceFocus'|'practiceCompletion'|'teamStatus'|'title'>
+type Event=Pick<CalendarOccurrence,'date'|'time'|'source'|'kind'|'practiceFocus'|'practiceCompletion'|'teamStatus'|'title'>&{id?:string}
 
-export function practicePlan(start:string,today:string,clock:string,goal:number,logged:string[],events:Event[],drills:Drill[],assignments:ReturnType<typeof weekAssignments>=[]){
+export function practicePlan<T extends Drill>(start:string,today:string,clock:string,goal:number,logged:string[],events:Event[],drills:T[],assignments:ReturnType<typeof weekAssignments>=[],matchDays:string[]=[]){
  const end=shiftCalendarDay(start,6)
  const week=events.filter(e=>e.date>=today&&e.date<=end&&e.teamStatus!=='cancelled')
  const booked=week.filter(e=>e.source==='personal'&&e.kind==='practice'&&e.practiceFocus&&
   e.practiceCompletion?.state!=='completed'&&(e.date>today||!e.time||e.time>=clock))
  let left=Math.max(0,goal-logged.length-booked.length)
- const blocked=new Set([...logged,...week.map(e=>e.date)])
+ const blocked=new Set([...logged,...matchDays,...week.map(e=>e.date)])
  const available=Array.from({length:7},(_,i)=>shiftCalendarDay(start,i)).filter(day=>day>=today&&!blocked.has(day))
  const claimed=new Set<number>()
  const coach=assignments.map(a=>{
@@ -38,7 +38,7 @@ export function practicePlan(start:string,today:string,clock:string,goal:number,
   const index=drill?booked.findIndex((item,i)=>!claimed.has(i)&&item.practiceFocus?.cardId===drill.id&&item.practiceFocus.target===drill.target):-1
   if(index>=0)claimed.add(index)
   const booking=booked[index]
-  const day=drill&&!booking&&left>0&&available.length&&(!a.due||available[0]<=a.due)?available.shift():undefined
+  const day=drill&&!booking&&!a.stats&&left>0&&available.length&&(!a.due||available[0]<=a.due)?available.shift():undefined
   if(day)left--
   return {...a,booking,date:day}
  })

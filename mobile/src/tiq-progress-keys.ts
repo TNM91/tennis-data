@@ -4,3 +4,4 @@ export const takeawayKey=(owner:string,id:string)=>'tiq:takeaway:'+owner+':'+id
 export const milestoneKey=(owner:string)=>'tiq:milestones:v1:'+owner
 export const matchFocusKey=(owner:string)=>'tiq:match-focus:v1:'+owner
 export const syncKey=(owner:string)=>'tiq:sync:v1:'+owner
+export const developmentKey=(owner:string)=>'tiq:development:v1:'+owner

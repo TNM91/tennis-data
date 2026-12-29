@@ -4,6 +4,7 @@ import {partnerSkill,practiceArrivals,readPartnerUpdate,type PartnerSession,type
 import {html} from './html'
 import {timeLabel} from './partner-practice-card'
 import {practiceAgain} from './partner-practice-again'
+import {challengeDisclosure} from './partner-challenge'
 
 const phases={scheduled:'Confirmed',arriving:'Check in',playing:'Practice today',recap:'Practice recap'}
 const arrivals={way:'On the way',late:'Running late',here:'At the court'}
@@ -71,7 +72,12 @@ export function partnerDay(){
       <span><small>${s.shared?'Recap shared':phases[s.phase]}</small>
       <span class="partner-title">${html(partnerSkill(s.cardId).drill.title)}</span>
       <strong>${day.toLocaleDateString('en-US',{weekday:'short',timeZone:'UTC'})} · <span>${timeLabel(s.time).replaceAll(' ','\u00a0')}</span></strong></span>
-     </summary>${controls(s,drafts.get(s.id))}${s.nextFocus&&!pending?again.card(s,name):''}</details>
+     </summary>
+     ${s.myEvent?`<div class="partner-my-drill">
+      <button type="button" class="secondary" data-partner-drill aria-haspopup="dialog">${s.phase==='recap'?'My drill &amp; next steps':'Open my drill'}</button>
+      <small role="status">Log your rounds privately. Get your next drill after confirming completion.</small>
+     </div>${challengeDisclosure()}` :''}
+     ${controls(s,drafts.get(s.id))}${s.nextFocus&&!pending?again.card(s,name):''}</details>
     </section>`
    }).join('')
   },
@@ -87,7 +93,12 @@ export function partnerDay(){
      if(details.open){
       expanded=id
       for(const other of cards)if(other!==card)other.querySelector('details')!.open=false
-     }else if(expanded===id)expanded=''
+     }else{
+      if(expanded===id)expanded=''
+      // A hidden challenge must not hold live chat updates or show stale credit on return.
+      const challenge=details.querySelector<HTMLDetailsElement>('[data-partner-week]')
+      if(challenge)challenge.open=false
+     }
     }
     const send=(change:Record<string,unknown>)=>{
      expanded=id

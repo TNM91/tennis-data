@@ -2,7 +2,7 @@ import {build} from 'esbuild'
 import {readFile} from 'node:fs/promises'
 import {webkit,_android,devices as profiles,type AndroidDevice,type Page} from 'playwright'
 import {expect} from 'vitest'
-import {drillReplies} from '../../school-practice'
+import {cues,drillReplies,drillReports,medals} from '../../school-practice'
 import type {Journey} from './guardian-device-journey'
 import * as family from '../../../app/api/mobile/family/route'
 import * as safety from '../../../app/api/admin/team-chat/schools/route'
@@ -122,9 +122,10 @@ async function backgroundAthlete(page:Page,android:AndroidDevice|undefined,devic
   return resumed
  }
 }
-type TestPrompt='help'|'serve'
+type TestPrompt='help'|'done'|'serve'
 const confirmations={
  help:['Need help','coach and linked guardians'],
+ done:['Completed','coach and linked guardians'],
  serve:['Choose Serve for your family?','You can vote once.'],
 }
 async function androidDialog(device:AndroidDevice,prompt:TestPrompt){
@@ -142,7 +143,7 @@ async function androidDialog(device:AndroidDevice,prompt:TestPrompt){
  return {x:Math.floor((left+right)/2),y:Math.floor((top+bottom)/2)}
 }
 async function confirmTestChoice(teen:Page,android:AndroidDevice|undefined,prompt:TestPrompt){
- const selector=prompt==='help'?'[data-report=help]':'[data-vote=serve]'
+ const selector=prompt==='serve'?'[data-vote=serve]':'[data-report='+prompt+']'
  if(!android)return click(teen,selector)
  // The WebView dialog event can precede the Android system sheet. Wait for
  // the verified native button, tap exactly once, then verify dismissal.
@@ -168,7 +169,10 @@ async function fits(page:Page){
 type Scenario={phone?:Journey;beforeReview?:()=>Promise<void>;accessToken?:(who:string)=>string;operator?:string;coach:string;guardian:string;athlete:string;primary:string;backup?:string;email:(member:string)=>string;startPractice:()=>Promise<void>}
 export async function rehearseScreens({coach,guardian,athlete,primary,backup,email,startPractice,operator,accessToken,beforeReview,phone:journey}:Scenario){
  const lesson=!!operator
- const expectedReply=lesson?'Let’s review this drill at your next lesson.':drillReplies.demo
+ const completed=process.env.TIQ_COACH_COMPLETED==='1'
+ const report=completed?'done':'help'
+ const expectedReply=completed?drillReplies.credit:lesson?'Let’s review this drill at your next lesson.':drillReplies.demo
+ const task=completed?'Review check-in':'Demo requested'
  const capture=async(page:Page,selector:string,label:string)=>{
   await visible(page,selector)
   await fits(page)
@@ -219,6 +223,8 @@ export async function rehearseScreens({coach,guardian,athlete,primary,backup,ema
    await page.route('**/*',async route=>{
     const req=route.request(),url=new URL(req.url())
     if(url.origin!=='https://tennis.invalid')return route.abort()
+    if(url.pathname==='/brand/tennis/honors-v2.webp'&&req.method()==='GET')
+     return route.fulfill({contentType:'image/webp',path:'public/brand/tennis/honors-v2.webp'})
     if(url.pathname==='/')return route.fulfill({contentType:'text/html',body:'<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"></head><body><button>Family links</button><main id="review"></main></body></html>'})
     const api=url.pathname==='/api/mobile/family'?family:url.pathname==='/api/admin/team-chat/schools'?safety:
       url.pathname==='/api/admin/schools'?setup:null
@@ -480,19 +486,26 @@ export async function rehearseScreens({coach,guardian,athlete,primary,backup,ema
   const capturePath=process.env.SCHOOLS_TEST_CAPTURE
   const path=capturePath&&(lesson?capturePath+'.lesson.png':capturePath)
   if(android&&path)await android.screenshot({path})
-  await confirmTestChoice(teen,android,'help')
+  await confirmTestChoice(teen,android,report)
   await teen.getByText('Check-in shared.',{exact:true}).waitFor()
+  await teen.locator('[data-drill-card]').getByText(drillReports[report],{exact:true}).waitFor()
+  expect(await teen.locator('[data-report]').count()).toBe(0)
   await click(staff,'[data-links]')
   await click(staff,'[data-coach-report] > summary')
-  await visible(staff,'[data-follow-index]:has-text("Demo requested")')
+  const followUp=staff.locator('[data-follow-index]').filter({hasText:task})
+  await followUp.waitFor()
   await capture(staff,'[data-coach-report]','follow-up')
-  await click(staff,'[data-follow-index]:has-text("Demo requested")')
+  await followUp.click()
   await visible(staff,'[data-send-feedback]')
   await click(staff,'[data-school-refresh]')
   await click(staff,'[data-drill-queue]')
   await visible(staff,'[data-send-feedback]')
-  expect(await staff.locator('[data-feedback]').count()).toBe(0)
-  expect(await staff.locator('[data-response-preview]').innerText()).toBe(expectedReply)
+  const chooseReply=async()=>{
+   if(completed)await staff.locator('[data-feedback]').selectOption('credit')
+   else expect(await staff.locator('[data-feedback]').count()).toBe(0)
+   expect(await staff.locator('[data-response-preview]').innerText()).toBe(expectedReply)
+  }
+  await chooseReply()
   await fits(staff)
   // A different device withdraws permission while the reply is already open.
   await click(parent,'[data-school-refresh]')
@@ -509,8 +522,10 @@ export async function rehearseScreens({coach,guardian,athlete,primary,backup,ema
   await parent.getByText('Your approval is saved.',{exact:true}).waitFor()
   await click(staff,'[data-school-refresh]')
   await visible(staff,'[data-send-feedback]')
+  await chooseReply()
   await click(staff,'[data-send-feedback]')
   await staff.getByText('Feedback shared.',{exact:true}).waitFor()
+  expect(await staff.locator('[data-send-feedback]').count()).toBe(0)
   if(journey){
    const scope=await journey.tap()
    const opened=await device(guardian,375,undefined,scope)
@@ -525,6 +540,31 @@ export async function rehearseScreens({coach,guardian,athlete,primary,backup,ema
    await click(page,'[data-school-refresh]')
    if(page===parent)await click(page,'[data-history]')
    await page.getByText(expectedReply,{exact:true}).waitFor()
+  }
+  if(completed){
+   // Recognize an existing assignment. Saving a cue and award must not
+   // replace the drill or reopen an already answered check-in.
+   await staff.locator('[name=cue]').selectOption('recover')
+   await staff.locator('[name=medal]').selectOption('effort')
+   await button(staff,'Save player update').click()
+   await visible(staff,'[data-roll-status]')
+   await staff.getByText(expectedReply,{exact:true}).waitFor()
+   expect(await staff.locator('[data-send-feedback]').count()).toBe(0)
+   for(const page of [teen,parent]){
+    await click(page,'[data-school-refresh]')
+    if(page===parent)await click(page,'[data-history]')
+    await visible(page,page===teen?'.school-honor':'.guardian-medal')
+    expect(await page.locator(page===teen?'.school-honor':'.guardian-medal').innerText()).toContain(medals.effort)
+    const recap=page.locator(page===teen?'section:has([data-drill-card])':'[data-entry]')
+    await recap.getByText(cues.recover).waitFor()
+    const card=page.locator(page===teen?'[data-drill-card]':'[data-entry]')
+    await card.getByText(expectedReply,{exact:true}).waitFor()
+    await card.getByText(drillReports.done,{exact:true}).waitFor()
+    expect(await page.locator('[data-report],[data-send-feedback]').count()).toBe(0)
+    if(page===parent)await recap.evaluate(el=>el.scrollIntoView({block:'center'}))
+    await capture(page,page===teen?'.school-honor':'.guardian-medal',page===teen?'athlete-award':'guardian-award')
+   }
+   console.info('Completed drill, coach reply, practice cue and award visible to the athlete and guardian.')
   }
   if(android&&path){
    await teen.getByText(expectedReply,{exact:true}).scrollIntoViewIfNeeded()
@@ -624,6 +664,29 @@ export async function rehearseScreens({coach,guardian,athlete,primary,backup,ema
     await visible(staff,'[data-rep]')
    }else await page.getByText('All linked guardians must allow this check-in first.',{exact:true}).waitFor()
    expect(await page.getByText(expectedReply,{exact:true}).count()).toBe(0)
+  }
+
+  if(completed&&!android){
+   // Check-in permission and sharing the athlete's practice record are
+   // independent. Check-in withdrawal should leave the award intact.
+   await visible(teen,'.school-honor')
+   await visible(parent,'.guardian-medal')
+   const settings=await device(guardian,375)
+   await click(settings,'[data-school]')
+   await click(settings,'[data-brief-access]')
+   await button(settings,'Stop sharing practice records').click()
+   await button(settings,'Allow practice records').waitFor()
+   await settings.close()
+   await Promise.all([teen,staff,parent].map(p=>p.clock.fastForward(30_000)))
+   await teen.getByRole('heading',{name:'Individual records are off'}).waitFor()
+   await staff.getByRole('heading',{name:'No athletes on the roll yet'}).waitFor()
+   await parent.locator('.guardian-medal').waitFor({state:'detached'})
+   for(const page of [teen,staff,parent]){
+    expect(await page.locator('[data-rep],[data-drill-card],.guardian-medal,[data-entry]').count()).toBe(0)
+    const contents=await page.locator('dialog.family-sheet').innerText()
+    for(const hidden of [medals.effort,cues.recover,expectedReply,'Attendance · Present'])expect(contents).not.toContain(hidden)
+   }
+   console.info('Stopping practice sharing removed the private award, cue and attendance on all three open screens.')
   }
 
   await parent.getByText('Report a safety concern',{exact:true}).click()

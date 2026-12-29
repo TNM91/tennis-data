@@ -43,10 +43,11 @@ import {canPickPlayers} from './team-contacts'
 import {exhibitionHeader} from '../../lib/chat-exhibition'
 import {exhibitionCalendar,exhibitionFields,exhibitionInvite,exhibitionMarkup,exhibitionRematch,exhibitionRequest,slotsForFourth,type ExhibitionDraft} from './group-exhibition-card'
 import {exportCoachFile} from './native-coach-files'
-import {partnerMessage,type PracticeInvitation} from './weekly-practice-invite'
-import {partnerPracticeHeader} from '../../lib/partner-practice'
+import {loadPartnerDrill,partnerMessage,type PracticeInvitation} from './weekly-practice-invite'
+import {partnerFormatsHeader,partnerPracticeHeader} from '../../lib/partner-practice'
 import {attachedPractice,bindPartnerPractice,partnerPracticeCard,type TimeSuggestion} from './partner-practice-card'
 import {partnerDay} from './partner-practice-day'
+import {bindChallenge} from './partner-challenge'
 import {notifyCalendarWeeklyRepChange} from './calendar-weekly-reps'
 
 type ComposerPage = 'new' | 'group'
@@ -68,7 +69,7 @@ export function playerChatsForAccount(client: SupabaseClient,owner: string,activ
     const headers = {Authorization:'Bearer '+data.session.access_token,'Cache-Control':'no-store',
       ...(browser?{}:chatIconHeaders),
       ...(firstPartyBuild&&!browser&&!query&&!action?{'X-TiQ-Connections':'1'}:{}),
-      ...(firstPartyBuild&&!browser&&query?.has('room')?{[chatHitsHeader]:'1',[chatHitChangesHeader]:'1',[exhibitionHeader]:'1',[weeklyPracticeHeader]:'1',[partnerPracticeHeader]:'1'}:{}),
+      ...(firstPartyBuild&&!browser&&query?.has('room')?{[chatHitsHeader]:'1',[chatHitChangesHeader]:'1',[exhibitionHeader]:'1',[weeklyPracticeHeader]:'1',[partnerPracticeHeader]:'1',[partnerFormatsHeader]:'1'}:{}),
       ...(action?{'Content-Type':'application/json'}:{})}
     const response = browser
       ? await fetch(path,{method,headers,body:action?JSON.stringify(action):undefined,cache:'no-store',redirect:'error',
@@ -85,6 +86,7 @@ export function openPlayerChats(
   initial: { token?: string; room?: string; hit?: string; exhibition?:string; practice?:string; rematch?: string; browser?: boolean; className?: string; compose?: boolean;
     captainDraft?: { target: string; text: string }
     practiceInvite?: PracticeInvitation
+    onPracticeSent?:()=>void
     scoreCheck?: { messageId:string; before:string; review:boolean }
     preferences?: ReturnType<typeof chatInboxOrder>; closeToSource?: boolean; partnerId?:string;connection?:ConnectionIntent } = {},
 ) {
@@ -101,6 +103,8 @@ export function openPlayerChats(
   let includeClub=false,invitedPlayer=''
   let suggestion:TimeSuggestion|undefined
   const practiceDay=partnerDay()
+  let partnerDrill:{dispose:()=>void;isOpen:()=>boolean;back:()=>void}|undefined
+  let checkingPractice=false
   let page: 'inbox'|'room'|'invite'|'people'|ComposerPage = initial.token ? 'invite' : initial.room || initial.rematch || initial.connection || directDraft ? 'room' : initial.compose ? 'new' : 'inbox'
   let inviteReturn: ComposerPage | null = null
   let contactQuery = ''
@@ -177,6 +181,8 @@ export function openPlayerChats(
     management?.dispose();visibilityMenu?.dispose()
     directions?.dispose()
     scoreReview?.dispose()
+    partnerDrill?.dispose()
+    partnerDrill=undefined
     stopLive()
     room = null; inbox = null; pending = null; shared = null; invitation = null; accepted=null; token = ''; draft = ''
     dialog.remove()
@@ -187,6 +193,7 @@ export function openPlayerChats(
     onClose()
   }
   function back() {
+    if(partnerDrill?.isOpen()){partnerDrill.back();return true}
     if(scoreReview?.isOpen()){scoreReview.close();return true}
     if(personalInvite?.isOpen()){personalInvite.close();return true}
     const cancelName=dialog.querySelector<HTMLButtonElement>('.personal-links[open] [data-name-cancel]')
@@ -272,7 +279,7 @@ export function openPlayerChats(
     live = watchTeamChat(client,owner,id,()=>active() && page === 'room' && room?.id === id,async ()=>{
       const history = dialog.querySelector<HTMLElement>('.player-chat-messages')
       const readingHistory = history && history.scrollHeight - history.clientHeight - history.scrollTop > 24
-      if (busy || iconEditor || directions?.isOpen() || scoreReview?.isOpen() || draft || suggestion || practiceDay.hasDraft() || practiceDraft || exhibitionDraft || hitDraft || readingHistory || dialog.querySelector('[data-personal-reminder] button:not([hidden]),details[open] > [data-player-report],.practice-overview[open][data-picking],.practice-reminder[open], [data-group-calendar][aria-expanded=true]') || dialog.contains(document.activeElement) && document.activeElement?.matches('input,textarea,select,summary,#chat-hit-title')) {
+      if (busy || checkingPractice || partnerDrill?.isOpen() || dialog.querySelector('[data-partner-week][open]') || iconEditor || directions?.isOpen() || scoreReview?.isOpen() || draft || suggestion || practiceDay.hasDraft() || practiceDraft || exhibitionDraft || hitDraft || readingHistory || dialog.querySelector('[data-personal-reminder] button:not([hidden]),details[open] > [data-player-report],.practice-overview[open][data-picking],.practice-reminder[open], [data-group-calendar][aria-expanded=true]') || dialog.contains(document.activeElement) && document.activeElement?.matches('input,textarea,select,summary,#chat-hit-title')) {
         const refresh = dialog.querySelector('[data-player-refresh]')
         if (refresh) {
           if(initial.browser)refresh.textContent='Check for updates'
@@ -683,7 +690,7 @@ export function openPlayerChats(
       }
       if (input.action === 'send') {
         draft=''
-        if(invitedPlayer){invitedPlayer='';notice='Practice invitation sent.'}
+        if(invitedPlayer){invitedPlayer='';notice='Practice invitation sent.';initial.onPracticeSent?.()}
       }
       if(input.action==='partner_reply'){
         suggestion=undefined
@@ -893,7 +900,7 @@ export function openPlayerChats(
       return `${preview}<form data-player-create data-player-pick>
         ${contactPicker()}
         <button type="submit">Review in chat</button>
-        <p class="partner-invite-note">Edit before sending. Your calendar stays private.</p>
+        <p class="partner-invite-note">Review before sending. Accepting adds the practice to both calendars. Each player logs results privately.</p>
       </form>`
     }
     const contacts = inbox?.contacts ?? []
@@ -1105,6 +1112,57 @@ export function openPlayerChats(
     const history = dialog.querySelector<HTMLElement>('.player-chat-messages')
     if(room?.partnerOffer)bindPartnerPractice(dialog,room.id,room.partnerOffer,next=>{suggestion=next},input=>void act(input))
     if(room?.partnerSessions?.length)practiceDay.bind(dialog,room.id,room.partnerSessions,room.title,input=>void act(input))
+    dialog.querySelectorAll<HTMLElement>('[data-partner-session]').forEach(card=>{
+      const session=room?.partnerSessions?.find(s=>s.id===card.dataset.partnerSession)
+      if(session?.myEvent)bindChallenge(card,client,owner,active,{practice:session.id,event:session.myEvent})
+    })
+    dialog.querySelectorAll<HTMLButtonElement>('[data-partner-drill]').forEach(button=>{
+      button.onclick=async()=>{
+        if(!firstPartyBuild||initial.browser||busy||checkingPractice||partnerDrill?.isOpen()||!room||room.group)return
+        const id=room.id,practice=button.closest<HTMLElement>('[data-partner-session]')?.dataset.partnerSession
+        const session=room.partnerSessions?.find(s=>s.id===practice)
+        const status=button.parentElement?.querySelector<HTMLElement>('[role=status]')
+        const currentRoom=()=>active()&&page==='room'&&room?.id===id
+        const present=()=>currentRoom()&&button.isConnected&&dialog.contains(button)
+        if(!present()||!session?.myEvent||!status)return
+        const hint=status.textContent
+        checkingPractice=true
+        button.disabled=true
+        status.textContent='Checking Calendar…'
+        try{
+          const practice=await loadPartnerDrill(client,owner,present,session)
+          if(!present())return
+          if(!practice){status.textContent='Practice changed. Check Calendar for the latest details.';return}
+          const peers=room.members.filter(member=>member.id!==owner)
+          let sent=false
+          const fromPartner={session,playerId:peers.length===1?peers[0].id:undefined,onInvited:()=>{sent=true}}
+          const returned=()=>{
+            partnerDrill=undefined
+            if(!present())return
+            const progress=button.closest('[data-partner-session]')?.querySelector<HTMLDetailsElement>('[data-partner-week]')
+            if(progress)progress.open=false
+            button.focus({preventScroll:true})
+            if(sent&&!draft&&!pending&&!practiceDay.hasDraft())void refreshRoom(id,true)
+          }
+          if(practice==='completed'){
+            const {openPracticeCompletion}=await import('./practice-completion-view')
+            if(!present())return
+            status.textContent=hint
+            partnerDrill=openPracticeCompletion(client,owner,currentRoom,session.myEvent,button,returned,'',fromPartner)
+            return
+          }
+          const {openLevelUp}=await import('./level-up-view')
+          if(!present())return
+          status.textContent=hint
+          partnerDrill=openLevelUp(client,owner,currentRoom,{view:'scheduled-focus',...practice,fromPartner,onClose:returned})
+        }catch{
+          if(present())status.textContent='Couldn’t check Calendar. Try again.'
+        }finally{
+          checkingPractice=false
+          button.disabled=false
+        }
+      }
+    })
     click('[data-partner-detach]',()=>{
       invitedPlayer=''
       render()

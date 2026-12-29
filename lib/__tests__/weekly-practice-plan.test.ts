@@ -29,6 +29,19 @@ const assignment={id:'a',title:'Serve',studentLinkId:'coach',focus:'Placement',d
  assignment:{cardId:serve.id,expectedEvidence:serve.target},updatedAt:'2026-12-27T12:00:00Z'}
 const link={id:'coach',identitySlug:'player',status:'active'}
 const now=new Date(2026,11,28,12)
+it('keeps match days clear without counting a match as a training session',()=>{
+ const plan=practicePlan(start,start,'08:00',2,[],[],[serve,other],[],[start,start])
+ expect(plan.suggestions.map(slot=>slot.date)).toEqual(['2026-12-29','2027-01-03'])
+ expect(plan.shortfall).toBe(0)
+})
+it('keeps a completed coach drill available for check-in without claiming another open date',()=>{
+ const work=weekAssignments({links:[link],assignments:[assignment]},now,'2027-01-03')
+ work[0].stats={drillTitle:'Serve',rating:4,elapsedSeconds:300,completedAt:now.toISOString()}
+ const plan=practicePlan(start,start,'12:00',2,[start],[],[serve,other],work)
+ expect(plan.coach[0].date).toBeUndefined()
+ expect(plan.coach[0].stats).toEqual(work[0].stats)
+ expect(plan.suggestions).toEqual([{date:'2026-12-29',drill:other}])
+})
 it('includes only actionable work from active coaches through Sunday',()=>{
  const work=weekAssignments({links:[link,{...link,id:'paused',status:'paused'}],assignments:[assignment,
   {...assignment,id:'paused',studentLinkId:'paused'},{...assignment,id:'done',status:'completed'},

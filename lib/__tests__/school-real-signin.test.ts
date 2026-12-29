@@ -63,6 +63,33 @@ const members=['operator','coach','teen','guardian','reviewer','backup','other',
 type Member=typeof members[number]
 const email=(role:string)=>role+'@example.test'
 
+it.runIf(process.env.TIQ_SCHOOL_SERVICE_DIR&&process.env.TIQ_GOAL_BUNDLE_DIR)(
+ 'syncs private monthly goals across two isolated iOS sessions with real local sign-ins',async()=>{
+  const {checkGoalDevices}=await import('./fixtures/skill-goal-devices')
+  await withSchoolServices(async(db,key,send)=>{
+   await prepare(db,key,send)
+   await db.query(await readFile('supabase/migrations/20261228000300_native_tiq_skill_goals.sql','utf8'))
+   const admin=accountClient(key)
+   async function create(role:string){
+    const login={email:email(role),password:randomBytes(24).toString('hex')}
+    const created=await admin.auth.admin.createUser({...login,email_confirm:true})
+    if(created.error)throw Error('Local player setup failed')
+    const id=created.data.user.id
+    await db.query("insert into public.profiles values($1,'player')",[id])
+    const player=accountClient(supabaseKey)
+    const auth=await player.auth.signInWithPassword(login)
+    if(!auth.data.session)throw Error('Local player sign-in failed')
+    const response=await family.POST(new Request('https://tennis.invalid/api/mobile/family',{
+     method:'POST',headers:{Authorization:'Bearer '+auth.data.session.access_token,'Content-Type':'application/json'},
+     body:JSON.stringify({action:'declare',band:'adult'})}))
+    expect((await response.json()).band).toBe('adult')
+    return {...login,id}
+   }
+   const first=await create('player-one'),second=await create('player-two')
+   await checkGoalDevices(process.env.TIQ_GOAL_BUNDLE_DIR!,send,first,second)
+  })
+ },240000)
+
 const scenarios=['school','lesson',...(process.env.TIQ_SCHOOL_IOS_BUNDLE==='1'?['iOS bundle']:[])]
 it.runIf(process.env.TIQ_SCHOOL_SERVICE_DIR).each(scenarios)('checks real local sign-ins and supervised %s access',async mode=>{
  await withSchoolServices(async(db,key,send)=>{
@@ -166,7 +193,7 @@ it.runIf(process.env.TIQ_SCHOOL_SERVICE_DIR).each(scenarios)('checks real local 
   await call(revoked,'mobile/family',undefined,401)
   expect((await member('guardian')).band).toBe('adult')
  })
-},process.env.TIQ_SCHOOL_IOS_NATIVE==='1'?480000:200000)
+},process.env.TIQ_SCHOOL_IOS_NATIVE==='1'?480000:process.env.TIQ_COACH_COMPLETED==='1'?300000:200000)
 
 it.runIf(process.env.TIQ_SCHOOL_SERVICE_DIR&&(process.env.TIQ_OFFLINE_UPGRADE_DIR||process.env.TIQ_HTTPS_UPGRADE_DIR))(
  'keeps an Android teen private through install, interrupted upgrade, restored access and logout',async()=>{

@@ -6,6 +6,8 @@ import {formatWeekdayDate} from '../../lib/captain-formatters'
 import {calendarPracticeFocusVersion,readScorecardPractice} from '../../lib/level-up/scorecard-practice'
 import {assignmentPracticeReceipt,type AssignmentPracticeReceipt} from './assignment-practice-calendar'
 import {calendarRequest,localCalendarDate,readCalendar,shiftCalendarDay} from './calendar-data'
+import {loadCalendarSources} from './calendar-practices-data'
+import type {PracticeChoices,PracticeDatePicker} from './month-practice'
 import {openCalendar} from './calendar-view'
 import {loadTrainingCoachWork} from './training-inbox-data'
 import {weekAssignments} from './weekly-practice-plan'
@@ -20,12 +22,13 @@ type ScheduleHost = {
  invitePartner?:(button:HTMLButtonElement,invite:PracticeInvitation)=>void
 }
 export function bindDrillSchedule(client:SupabaseClient,owner:string,host:ScheduleHost,
- root:HTMLElement,id:string,title:string,practiceTarget:string|(()=>string),refreshDates:()=>void,assignmentId?:string){
+ root:HTMLElement,id:string,title:string,practiceTarget:string|(()=>string),refreshDates:()=>void,assignmentId?:string,pickDates?:PracticeDatePicker){
   const {active}=host
   const date=root.dataset.planDate
   const button=root.querySelector<HTMLButtonElement>('[data-recap-book]')!
   const caption=button.querySelector<HTMLElement>('[data-book-label]')??button
   const label=caption.textContent!
+  const swapLabel=root.querySelector('.swap-trigger')&&button.getAttribute('aria-label')
   const status=root.querySelector<HTMLElement>('[data-week-receipt]')!
   const present=()=>active()&&button.isConnected&&root.contains(button)
   let saved:AssignmentPracticeReceipt|null=null
@@ -61,6 +64,8 @@ export function bindDrillSchedule(client:SupabaseClient,owner:string,host:Schedu
    if(invite)invite.hidden=!(host.invitePartner&&saved&&event&&partnerPractice(event))
    if(reminder)reminder.hidden=!(saved&&event?.time&&event.practiceCompletion?.state!=='completed'&&new Date(event.date+'T'+event.time).getTime()>Date.now()+1800000)
    caption.textContent=saved?'Review practice':label
+   root.toggleAttribute('data-practice-saved',!!saved)
+   if(swapLabel)button.setAttribute('aria-label',saved?'Review practice for '+title:swapLabel)
    status.textContent=message||(saved?[formatWeekdayDate(saved.date),formatCaptainPracticeTimeRange(saved.time)||'All day',saved.location].filter(Boolean).join(' · '):'')
   }
   const remember=(item:PlayerCalendarItem)=>{
@@ -81,6 +86,7 @@ export function bindDrillSchedule(client:SupabaseClient,owner:string,host:Schedu
    try{
     const target=typeof practiceTarget==='function'?practiceTarget():practiceTarget
     const practiceFocus=readScorecardPractice({cardId:id,target})
+    let choices:PracticeChoices|undefined
     if(!saved){
      status.textContent='Checking your calendar…'
      const from=localCalendarDate(),range={from,to:shiftCalendarDay(from,13)}
@@ -89,7 +95,7 @@ export function bindDrillSchedule(client:SupabaseClient,owner:string,host:Schedu
       status.textContent='Checking your assignment…'
       const fresh=await loadTrainingCoachWork(client,owner,present)
       if(!present())return
-      const item=weekAssignments(fresh,new Date(),date?shiftCalendarDay(from,6):'9999-12-31').find(a=>a.id===assignmentId)
+      const item=weekAssignments(fresh,new Date(),date?range.to:'9999-12-31').find(a=>a.id===assignmentId)
       if(!item||item.title!==title||item.drill?.id!==id||item.drill.target!==target||(date&&item.due&&item.due<date)){
        show('Assignment changed. Open it to review the latest details.');return
       }
@@ -98,10 +104,14 @@ export function bindDrillSchedule(client:SupabaseClient,owner:string,host:Schedu
      const data=await calendarRequest(client,owner,present,range)
      if(!present()||button.getClientRects().length===0||host.canPresent?.()===false)return
      if(data.practiceFocusVersion!==calendarPracticeFocusVersion)throw Error()
-     const existing=readCalendar(data,owner,range).personal
-      .filter(row=>(!date||row.date===date)&&row.date>=from&&row.date<=range.to&&(!row.time||new Date(row.date+'T'+row.time).getTime()>=Date.now())&&!row.recurrenceRule&&row.kind==='practice'&&row.practiceCompletion?.state!=='completed'&&row.practiceFocus?.cardId===id&&row.practiceFocus.target===target)
+     const calendar=pickDates?await loadCalendarSources(client,owner,present,range,async()=>data):readCalendar(data,owner,range)
+     if(!present()||!button.getClientRects().length||host.canPresent?.()===false)return
+     const existing=calendar.personal
+      .filter(row=>(!date||row.date===date)&&row.date>=from&&row.date<=range.to&&(!row.time||new Date(row.date+'T'+row.time).getTime()>=Date.now())&&!row.recurrenceRule&&row.kind==='practice'&&row.practiceCompletion?.state!=='completed'&&row.practiceFocus?.cardId===id&&
+       (row.practiceFocus.target===target||pickDates&&row.title===title))
       .sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time))[0]
      if(existing)remember(existing)
+     else if(pickDates)choices=pickDates(calendar,new Date())
     }
     show()
     if(saved){
@@ -113,7 +123,7 @@ export function bindDrillSchedule(client:SupabaseClient,owner:string,host:Schedu
       }}))
     }else{
      host.calendar(openCalendar(client,owner,active,button,{practiceTitle:title,practiceFocus,onPracticeSaved:remember,
-      ...(date?{practiceSeed:{date,time:'',location:''}}:{}),
+      ...(choices?{practiceChoices:choices,editPracticeTarget:true}:date?{practiceSeed:{date,time:'',location:''}}:{}),
       onClose:changed=>{finish(changed&&!saved?'Practice added to Calendar.':'');if(changed)refreshDates()}}))
     }
    }catch{if(present())show('Could not check Calendar. Try again.')}

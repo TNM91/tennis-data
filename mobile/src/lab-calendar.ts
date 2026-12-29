@@ -248,7 +248,6 @@ export function createCalendarHighlights(client:SupabaseClient,currentOwner:()=>
     state.textContent=incomplete?'Some dates unavailable':day.length?day.length+(day.length===1?' event today':' events today'):'No more events today'
     if(!remaining.length&&!incomplete)state.textContent='Open day · Time for a drill'
     replies.hidden=!next
-    today.querySelector<HTMLElement>('[data-my-week]')!.hidden=Boolean(next)
     replies.textContent=pending.length+(pending.length===1?' reply due':' replies due')
     if(next)replies.setAttribute('aria-label',replies.textContent+' in the next 7 days. Review '+next.title)
     replies.onclick=()=>{if(active()&&next){replies.focus({preventScroll:true});open(replies,next,afterClose)}}

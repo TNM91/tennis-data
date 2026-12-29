@@ -22,7 +22,7 @@ export function drillRestSummaryHtml(card:LevelUpCard,practice:DrillPractice|nul
 }
 export function drillDoseSummaryHtml(card:LevelUpCard,practice:DrillPractice|null,view:'setup'|'session'='setup'){
  const mode=selectedDrillVersion(card,practice)
- return mode?`<p class="${view==='session'?'training-session-dose':'training-playbook-dose'}">${mode.rounds} rounds · ${mode.reps} reps per round${drillRestSummaryHtml(card,practice)}</p>`:''
+ return mode?`<p class="${view==='session'?'training-session-dose':'training-playbook-dose'}">${mode.rounds===1?'1 round · '+mode.reps+' reps':mode.rounds+' rounds · '+mode.reps+' reps per round'}${drillRestSummaryHtml(card,practice)}</p>`:''
 }
 export function drillRoundTotals(card:LevelUpCard,practice:DrillPractice){
  const mode=selectedDrillVersion(card,practice)
@@ -49,7 +49,7 @@ export function drillRoundShortcut(card:LevelUpCard,practice:DrillPractice|null)
 }
 export function drillTally(card:LevelUpCard,practice:DrillPractice){
  const total=drillRoundTotals(card,practice)
- return total.recorded?`${total.recorded} of ${total.mode.rounds} rounds recorded · ${total.clean}/${total.attempts} ${card.playbook!.countLabel.toLowerCase()}`:'No round results entered.'
+ return total.recorded?`${total.mode.rounds===1?'Round recorded':total.recorded+' of '+total.mode.rounds+' rounds recorded'} · ${total.clean}/${total.attempts} ${card.playbook!.countLabel.toLowerCase()}`:'No round results entered.'
 }
 export function drillRoundFeedback(card:LevelUpCard,practice:DrillPractice){
  try{return {text:drillTally(card,practice),field:null}}

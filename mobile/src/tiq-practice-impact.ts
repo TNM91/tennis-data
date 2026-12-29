@@ -40,7 +40,7 @@ function outingsFromMatches(owner:string,matches:ReviewCard[],practices:readonly
  })
 }
 
-function recapResult(owner:string,match:ReviewCard,skill:CountedPractice['skill']){
+export function recapResult(owner:string,match:ReviewCard,skill:CountedPractice['skill']){
  const opening=courtStory(match.score,match.outcome)?.sets[0]
  if(!opening)return
  return {date:match.match_date,outcome:match.outcome,opener:opening.us+'–'+opening.them,wonOpener:opening.us>opening.them,state:signal(owner,match,skill)}

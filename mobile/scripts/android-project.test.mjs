@@ -16,6 +16,12 @@ test('Android and iOS distribution settings stay independent',()=>{
   assert.equal(nativeBundleTarget(['--first-party-full'],{TIQ_IOS_DISTRIBUTION:'internal'}).tournamentPractice,true)
 })
 
+test('Sunday reminders do not add exact alarm permissions to the Android manifest',()=>{
+ assert.match(androidManifest,/xmlns:tools="http:\/\/schemas.android.com\/tools"/)
+ assert.match(androidManifest,/android:name="android\.permission\.SCHEDULE_EXACT_ALARM" tools:node="remove"/)
+ assert.doesNotMatch(androidManifest,/USE_EXACT_ALARM/)
+})
+
 test('Android verifies only the canonical HTTPS host and exact team/chat content pages',()=>{
  const links=androidManifest.match(/<intent-filter android:autoVerify="true">([\s\S]*?)<\/intent-filter>/g)
  assert.equal(links.length,1)

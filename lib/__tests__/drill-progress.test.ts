@@ -1,4 +1,6 @@
 import {todayTraining} from '../../mobile/src/daily-focus'
+import {drillWeek,saveWeeklyGoal,weeklyGoalChoice} from '../../mobile/src/weekly-drill-goal'
+import {sundayRecap} from '../../mobile/src/sunday-recap'
 import {weekTarget} from '../../mobile/src/week-dates'
 import {practiceGoals,recordPracticeGoal} from '../../mobile/src/practice-goal'
 import {monthlyGoal,clearMonthlyGoal,goalDrill} from '../../mobile/src/monthly-goal'
@@ -256,6 +258,70 @@ it('uses local calendar weeks across daylight saving and qualifies capped histor
  expect(limited).toMatchObject({count:2,limited:true,milestone:false})
  expect(weeklyStreakHtml(limited)).toContain('2+ weeks')
 })
+it('sets a steady weekly pace from two completed local weeks, excluding other players and future drills',()=>{
+ const now=new Date(2027,0,6,12)
+ const practice=(day:number,id:number)=>row(String(id),'control',['7','7','6'],{completedAt:new Date(2027,0,day,9).toISOString()})
+ const history=[-10,-6,-4,-3,-2,0,1,3].map(practice)
+ const pace=drillWeek('owner',history,now)
+ expect(pace).toMatchObject({start:'2027-01-04',suggested:4,sessions:[]})
+ expect(pace.reason).toContain('5 sessions last week and 3 the week before')
+ const current=[4,4,5,6].map(practice)
+ const noisy=[...history,...current,practice(7,9),{...practice(3,10),playerUserId:'other'},
+  {...row(),completedAt:'invalid'},{...row(),completedAt:new Date(2027,0,6,13).toISOString()}]
+ expect(drillWeek('owner',noisy,now)).toMatchObject({suggested:4,sessions:current})
+ expect(todayTraining('owner',noisy,now).dates.size).toBe(3)
+ expect(drillWeek('owner',history.slice(-5),now).suggested).toBe(2)
+ expect(drillWeek('owner',Array(8).fill(history).flat(),now).suggested).toBe(7)
+ expect(drillWeek('owner',Array(10).fill(history).flat(),now).suggested).toBe(2)
+ expect(drillWeek('owner',[history[0],history[5]],now).suggested).toBe(1)
+})
+it('previews next Monday’s pace without counting drills dated ahead of Sunday',()=>{
+ const now=new Date(2027,0,3,16)
+ const history=[-10,-7,-5,-3,-2,0,1,3,3,4].map((day,i)=>row(String(i),'control',['7','8','8'],{
+  completedAt:new Date(2027,0,day,i===8?19:9).toISOString()
+ }))
+ const projection=drillWeek('owner',history,now,true)
+ expect(projection).toMatchObject({start:'2027-01-04',sessions:[],suggested:4})
+ expect(projection.reason).toContain('5 sessions this week so far and 3 last week')
+ expect(drillWeek('owner',history.slice(0,8),new Date(2027,0,4)).suggested).toBe(projection.suggested)
+})
+it('keeps the Sunday recap private and excludes Monday, future or unrelated results across the year boundary',()=>{
+ const play=(day:number,result:string,playerUserId='owner')=>row(String(day),'control',[result,result,result],{
+  playerUserId,completedAt:new Date(2027,0,day,11).toISOString()
+ })
+ const history=[play(-4,'8'),play(-3,'5'),play(3,'7'),play(2,'9','other'),play(4,'10')]
+ const sunday=todayTraining('owner',history,new Date(2027,0,3,18)).recap
+ const monday=todayTraining('owner',history,new Date(2027,0,4,18)).recap
+ expect(sunday).toMatchObject({count:2,minutes:10,days:2,gain:{before:15,after:21}})
+ expect(monday).toEqual(sunday)
+ expect(todayTraining('owner',history,new Date(2027,0,5)).recap).toBeUndefined()
+ const win={id:'private-id',format:'singles' as const,score:'6-1 6-1',outcome:'Won' as const,match_date:'2026-12-28'}
+ const markup=sundayRecap('2027-01-04',monday,[win,{...win,match_date:'2027-01-04'},{...win,match_date:'2026-12-27'}])
+ expect(markup).toContain('Dec 28 – Jan 3')
+ expect(markup).toContain('+6 clean reps')
+ expect(markup).toContain('1W · 0L')
+ expect(markup).not.toMatch(/private-id|Keep depth|6-1|10\/10/)
+ expect(sundayRecap('2027-01-03',undefined,[win])).toContain('1 match logged')
+ expect(sundayRecap('2027-01-03',undefined,[])).toBe('')
+ expect(sundayRecap('2027-01-05',sunday,[win])).toBe('')
+})
+it('keeps an existing session goal per player and allows a return to automatic pacing',()=>{
+ const saved=new Map([['tiq:weekly-drills:owner','5'],['tiq:weekly-drills:other','9']])
+ vi.stubGlobal('localStorage',{getItem:(key:string)=>saved.get(key),setItem:(key:string,value:string)=>saved.set(key,value),removeItem:(key:string)=>saved.delete(key)})
+ try{
+  expect(weeklyGoalChoice('owner')).toBe('5')
+  expect(weeklyGoalChoice('other')).toBe('auto')
+  expect(saveWeeklyGoal('owner','0')).toBe(false)
+  expect(saveWeeklyGoal('owner','3')).toBe(true)
+  expect(weeklyGoalChoice('owner')).toBe('3')
+  expect(saveWeeklyGoal('owner','auto')).toBe(true)
+  expect(weeklyGoalChoice('owner')).toBe('auto')
+  expect(saved.size).toBe(1)
+  vi.stubGlobal('localStorage',undefined)
+  expect(saveWeeklyGoal('owner','7')).toBe(false)
+  expect(weeklyGoalChoice('owner')).toBe('auto')
+ }finally{vi.unstubAllGlobals()}
+})
 it('counts distinct practice days for this player and week through now',()=>{
  const now=new Date(2026,10,18,12)
  const practice=(day:number,id:string,playerUserId='owner')=>row(id,'control',['8','8','8'],{playerUserId,completedAt:new Date(2026,10,day,10).toISOString()})
@@ -484,6 +550,30 @@ it('uses comparable prior weeks, keeps a missed target in control and excludes f
  try{
   expect(weeklyPracticePick('owner',rows,now)).toMatchObject({action:'Retry drill',version:'control'})
  }finally{vi.unstubAllGlobals()}
+})
+it('favors a current drill over a stale revisit while keeping explicit retries first',()=>{
+ const now=new Date(2026,10,22,18)
+ const serve=LEVEL_UP_CARDS.find(c=>c.id==='serve-target-call')!
+ const older=row('old','control',[],{cardId:serve.id,focusId:serve.id,drillTitle:serve.title,
+  note:drillSessionNote(serve,{...newDrillPractice(serve,'control')!,results:['6','6','6']},''),
+  completedAt:new Date(2026,10,6,12).toISOString()})
+ const recent=row('today','control',['6','6','6'])
+ expect(weeklyPracticePick('owner',[older],now)?.id).toBe(serve.id)
+ expect(weeklyPracticePick('owner',[older,recent],now)?.id).toBe(card.id)
+ vi.stubGlobal('localStorage',{getItem:()=>JSON.stringify([['old','retry']])})
+ try{
+  expect(weeklyPracticePick('owner',[recent,older],now)).toMatchObject({id:serve.id,action:'Retry drill'})
+ }finally{vi.unstubAllGlobals()}
+})
+it('uses the previous comparable session for daily gains and the previous week for recap evidence',()=>{
+ const now=new Date(2026,10,22,18)
+ const history=[row('now','control',['8','7','6']),row('previous','control',['6','6','6'],{completedAt:new Date(2026,10,19).toISOString()}),
+  row('week','control',['8','7','7'],{completedAt:new Date(2026,10,12).toISOString()}),
+  row('alone','control',['5','6','7'],{completedAt:new Date(2026,10,21).toISOString(),context:'alone'})]
+ expect(weeklyPracticePick('owner',history,now)?.evidence).toBe('22/30 → 21/30')
+ const daily=todayTraining('owner',history,now)
+ expect(daily.drill?.evidence).toBe('18/30 → 21/30')
+ expect(daily.weekly.gain).toMatchObject({before:18,after:21,attempts:30})
 })
 it('revisits older drills, repeats below benchmark, and retires stale or unscored results',()=>{
  const session=row('work','control',['6','5','7'])

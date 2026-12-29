@@ -35,12 +35,17 @@ if(new URL(location.href).searchParams.has('lab-challenge')){
  assignments.push({...assignments[1],id:'challenge-done',title:'Challenge · Return depth'})
 }
 if(new URL(location.href).searchParams.has('progress-assigned'))assignments.push({
- ...overdue,...(new URL(location.href).searchParams.has('week-coach-plan')?{dueDate:shiftCalendarDay(today,1)}:{}),id:'cccccccc-cccc-4ccc-8ccc-000000000003',title:'Serve Target Call',
+ ...overdue,...(new URL(location.href).searchParams.has('week-coach-plan')?{dueDate:shiftCalendarDay(today,1),updatedAt:new Date().toISOString()}:{}),id:'cccccccc-cccc-4ccc-8ccc-000000000003',title:'Serve Target Call',
  assignment:{cardId:'serve-target-call',detail:'Call a target before each second serve.',expectedEvidence:'Count serves in out of ten.'},
 })
 if(new URL(location.href).searchParams.has('coach-month-goal'))assignments.push({
  ...overdue,dueDate:shiftCalendarDay(today,4),id:'cccccccc-cccc-4ccc-8ccc-000000000004',title:'Volley placement',
  assignment:{cardId:'volley-ready-split',tiqGrowth:{version:1,skill:'net',sessions:3,reviewDate:shiftCalendarDay(today,4),target:'Split before contact. Aim deep.'}},
+})
+if(new URL(location.href).searchParams.has('plan-coaching'))assignments.push({
+ ...overdue,dueDate:'2027-01-18',id:'cccccccc-cccc-4ccc-8ccc-000000000006',title:'30-day plan · Serve',
+ updatedAt:'2026-12-20T16:00:00Z',assignment:{cardId:'serve-target-call',detail:'Call wide first.',
+  tiqGrowth:{version:1,skill:'serve',sessions:12,reviewDate:'2027-01-18',target:'Call wide first.'}},
 })
 const practiceCoachReview=new URL(location.href).searchParams.has('practice-coach-review')
 if(practiceCoachReview){const assigned=assignments.find(row=>row.assignment.cardId==='serve-target-call');if(assigned)assigned.focus='Choose the wide target before each serve.'}
@@ -125,8 +130,12 @@ if(new URL(location.href).searchParams.has('drill-recommendation')){
    sessions.push({...past,playerUserId:navigationOwner,sessionJson:{cardId:card.id}})
   }
   const target=new URL(location.href).searchParams.has('weekly-retry')&&index===0?'Practice target: Call the wide target before each serve.\n\n':''
-  const saved=freezeTrainingSave(card,4,target+'Build control · Serves on target: '+note,'alone','ready',600,
-   'level-up-11111111-1111-4111-8111-00000000000'+index,new Date(Date.now()-index*86_400_000).toISOString(),identitySlug)
+  const params=new URL(location.href).searchParams
+  const rounds=index===1&&params.has('qualified-prior')?'R1 7/10; R2 7/10; R3 4/10. Total 18/30.':note
+  // The scheduling scenario starts with an assignment issued after practice.
+  const completed=Date.now()-index*86_400_000-(params.has('week-coach-plan')?3_600_000:0)
+  const saved=freezeTrainingSave(card,4,target+'Build control · Serves on target: '+rounds,'alone','ready',600,
+   'level-up-11111111-1111-4111-8111-00000000000'+index,new Date(completed).toISOString(),identitySlug)
   sessions.push({...saved,playerUserId:navigationOwner,sessionJson:{cardId:card.id}})
  }
  if(new URL(location.href).searchParams.has('return-check')){

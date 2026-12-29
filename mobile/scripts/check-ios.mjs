@@ -85,7 +85,7 @@ if(firstParty){
     for(const file of ['app.js','release-scope.json'])assert.equal(await read('App/public/'+file),await readFile(new URL('bundled/'+file,root),'utf8'))
     for(const route of ['competitions','tournaments','team-rooms','team-invites','calendar','updates','setup'])assert.ok(app.includes('/api/mobile/first-party/'+route),'Missing scoped '+route+' route')
   }else assert.equal(scope,null,'A first-party bundle must use its dedicated signing profile')
-  for (const name of ['AparajitaCapacitorSecureStorage', 'CapacitorApp', 'CapacitorBrowser', 'CapacitorPushNotifications', 'CapacitorCamera', 'CapacitorShare', 'CapacitorClipboard']) assert.ok(spm.includes(name), `Missing ${name}`)
+  for (const name of ['AparajitaCapacitorSecureStorage', 'CapacitorApp', 'CapacitorBrowser', 'CapacitorPushNotifications', 'CapacitorLocalNotifications', 'CapacitorCamera', 'CapacitorShare', 'CapacitorClipboard']) assert.ok(spm.includes(name), `Missing ${name}`)
   assert.match(await read('App/Push.entitlements'), /<key>aps-environment<\/key><string>development<\/string>/)
   assert.match(await read('App/AppDelegate.swift'), /capacitorDidRegisterForRemoteNotifications/)
   assert.equal((project.match(/CODE_SIGN_ENTITLEMENTS = App\/Push.entitlements;/g) || []).length,2)
@@ -101,5 +101,5 @@ if(firstParty){
   assert.match(project,/TenAceIQPurchases.swift in Sources/)
   assert.equal((sceneDelegate.match(/window\?\.rootViewController = TenAceIQBridgeViewController\(\)/g)||[]).length,1,'The launched scene must use the StoreKit bridge controller')
   assert.doesNotMatch(sceneDelegate,/rootViewController = CAPBridgeViewController\(/,'The default scene controller skips local StoreKit registration')
-  console.log('Standard iOS source checks passed: bundled assets, seven SPM plugins, StoreKit bridge, and approved icon.')
+  console.log('Standard iOS source checks passed for bundled assets, required SPM plugins, StoreKit bridge and approved icon.')
 }

@@ -1,17 +1,32 @@
 import {feedbackPractice} from './training-inbox-view'
 import {practicePlan,weekAssignments} from './weekly-practice-plan'
-import {tiqSkills} from '../../lib/tiq-assessment-skills'
-import {weeklyHighlightsHtml,weeklyPracticePick,weeklyResultsHtml,practiceRetryTarget} from './drill-progress'
-import {readTakeaway} from './daily-focus'
+import {mountWeekSwap} from './week-swap-view'
+import {partnerPractice,practiceInvitation,weekPartnerDrill,type PartnerLaunch} from './weekly-practice-invite'
+import {chatSheetButtonIcon} from './chat-sheet-ui'
+import type {DrillSwap,PlanDrill} from './weekly-drill-swap'
+import {adaptiveWeek,weekCalendarTarget} from './adaptive-week'
+import {weeklyHighlightsHtml,weeklyResultsHtml,practiceRetryTarget} from './drill-progress'
+import {weeklyLeaderboardHtml,reopenLeaderboard} from './weekly-leaderboard'
+import {bindMatchFollowups,type WeekMatchSource} from './weekly-match-followup'
 import {LEVEL_UP_CARDS} from '../../lib/level-up/level-up-cards'
+import {initialTrainingContext} from './level-up-model'
 import {medalCelebration,playerMedals} from './player-medals'
 import {Share} from '@capacitor/share'
 import type {SupabaseClient} from '@supabase/supabase-js'
-import {getWeeklyLevelUpPlanWeekStart} from '../../lib/level-up/weekly-plan'
+import {drillWeek,saveWeeklyGoal,weeklyGoalChoice,weeklyGoalOptions} from './weekly-drill-goal'
+import {mountRecapReminder} from './recap-reminder'
+import {practiceDates,type PracticeDatePicker} from './month-practice'
+import {monthlyDrill,monthPerformance,monthPerformanceHtml} from './month-performance'
+import {bindMonthSkills} from './month-skill-results'
+import {monthImpact} from './month-impact'
+import {mountMonthImpact} from './month-impact-view'
+import {bindMonthFeedback,monthCourtReport} from './month-court-report'
+import type {PlanCheckIn} from './development-coach'
+import {mountDevelopmentPlan} from './development-plan-view'
 import {loadCalendarSources} from './calendar-practices-data'
 import {requestPlayerPractices} from './player-practices-data'
 import {practiceRecord,scoredRounds} from './practice-insights'
-import {activeDayChallenge,weeklyDrill,matchPatterns,monthBests,periodTotals} from './player-performance'
+import {activeDayChallenge,monthBests,periodTotals} from './player-performance'
 import {calendarOccurrences,calendarWindow,localCalendarDate,shiftCalendarDay} from './calendar-data'
 import type {TrainingSession} from './level-up-data'
 import {html} from './match-details'
@@ -24,6 +39,9 @@ import {weekArtwork,weekCard,type WeekStat} from './player-week-card'
 import {exportCoachFile} from './native-coach-files'
 
 const label=(date:string)=>new Date(date+'T12:00:00Z').toLocaleDateString('en-US',{month:'short',day:'numeric',timeZone:'UTC'})
+
+export const isMonthlyPick=(key:string)=>key==='week-pick-month'||key==='week-pick-development'||key.startsWith('week-pick-skill-')
+export const isReportPick=(key:string)=>isMonthlyPick(key)||key.startsWith('week-pick-result-')||key.startsWith('week-pick-rank-')
 
 // Keep the player's private practice results outside both sharing paths.
 async function teamWeek(client:SupabaseClient,owner:string,current:()=>boolean,start:string,today:string,calendar:Awaited<ReturnType<typeof loadCalendarSources>>){
@@ -42,21 +60,32 @@ async function teamWeek(client:SupabaseClient,owner:string,current:()=>boolean,s
  return {marked:marked.length,attended:marked.filter(p=>p.mine.attended).length,record,partial:items.length<dates.length}
 }
 
-export function bindPlayerWeekRecap(dialog:HTMLElement,client:SupabaseClient,owner:string,active:()=>boolean,history:TrainingSession[],bindCards:(root:HTMLElement)=>void,bindSchedule:(root:HTMLElement,id:string,title:string,target:string,changed:()=>void,assignmentId?:string)=>void,openAssignment:(id:string,feedback?:{work:TrainingCoachWork;key?:string})=>void,checkIn:(id:string,updatedAt:string,button:HTMLButtonElement)=>void,returnToResult=''){
+export function bindPlayerWeekRecap(dialog:HTMLElement,client:SupabaseClient,owner:string,active:()=>boolean,history:TrainingSession[],bindCards:(root:HTMLElement)=>void,bindSchedule:(root:HTMLElement,id:string,title:string,target:string,changed:()=>void,assignmentId?:string,pickDates?:PracticeDatePicker)=>void,openAssignment:(id:string,feedback?:{work:TrainingCoachWork;key?:string})=>void,checkIn:(id:string,updatedAt:string,button:HTMLButtonElement,review?:PlanCheckIn)=>void,returnToResult='',focusPlan=false,invitePartner?:PartnerLaunch,matchSource?:WeekMatchSource){
  const fold=dialog.querySelector<HTMLDetailsElement>('[data-player-week]')
  const body=fold?.querySelector<HTMLElement>('[data-week-content]')
  if(!fold||!body)return
  const current=()=>active()&&fold.isConnected
  let loading=false,loaded=false
  fold.ontoggle=async()=>{
-  if(!fold.open||loading||loaded||!current())return
+  if(!fold.open){
+   const feedback=body.querySelector<HTMLDetailsElement>('.month-feedback')
+   if(feedback)feedback.open=false
+   return
+  }
+  if(loading||loaded||!current())return
   loading=true
   body.textContent='Checking your week…'
-  const now=new Date(),start=getWeeklyLevelUpPlanWeekStart(now),today=localCalendarDate(now)
+  const now=new Date(),today=localCalendarDate(now)
+  const week=drillWeek(owner,history,now)
+  const {start,sessions}=week
+  const upcoming=now.getDay()===0?drillWeek(owner,history,now,true):undefined
+  let planning=focusPlan&&upcoming?upcoming:week
   const within=(date:string)=>date>=start&&date<=today
-  const sessions=history.filter(row=>row.playerUserId===owner&&Date.parse(row.completedAt)<=now.getTime()&&within(localCalendarDate(new Date(row.completedAt))))
   const minutes=Math.round(sessions.reduce((sum,row)=>sum+row.elapsedSeconds,0)/60)
-  const calendar=loadCalendarSources(client,owner,current,calendarWindow(today,'week')).catch(()=>null)
+  const windowRange=calendarWindow(today,'week')
+  if(upcoming)windowRange.to=shiftCalendarDay(upcoming.start,6)
+  const loadDates=()=>loadCalendarSources(client,owner,current,windowRange).catch(()=>null)
+  const calendar=loadDates()
   const practices=calendar.then(data=>data&&teamWeek(client,owner,current,start,today,data)).catch(()=>null)
   const [log,tiq,work]=await Promise.all([
    loadPersonalMatches(client,owner,current).catch(()=>null),
@@ -89,9 +118,10 @@ export function bindPlayerWeekRecap(dialog:HTMLElement,client:SupabaseClient,own
   const previousStart=shiftCalendarDay(start,-7),previousEnd=shiftCalendarDay(today,-7)
   const prev=periodTotals(dates,log?.matches??[],previousStart,previousEnd)
   const monthStart=today.slice(0,8)+'01'
-  const month=periodTotals(dates,log?.matches??[],monthStart,today)
+  const court=monthCourtReport(dates,log?.matches??null,now,cutoff,trainingCutoff,work)
+  const month=court.totals
   const monthRange=label(monthStart)+' – '+label(today)+', '+today.slice(0,4)
-  const monthLimited=trainingCutoff>=monthStart||cutoff>=monthStart||!log
+  const monthLimited=court.limited
   const best=monthLimited?null:monthBests(dates,log?.matches??[],today)
   const maxDays=new Date(Date.UTC(now.getFullYear(),now.getMonth()+1,0)).getUTCDate()
   const journey=new Map<string,string[]>()
@@ -109,17 +139,14 @@ export function bindPlayerWeekRecap(dialog:HTMLElement,client:SupabaseClient,own
   }
   for(const row of log?.matches??[])milestone(row.match_date,(row.format==='doubles'?'Doubles':'Singles')+' · '+row.outcome)
   const timeline=[...journey].sort(([a],[b])=>b.localeCompare(a))
-  const monthPrior=assessments.find(item=>item.date<monthStart)
-  const monthRating=latest&&latest.date>=monthStart?'Self-rated TiQ · '+(monthPrior?starterResult(monthPrior.answers).score+' → ':'')+starterResult(latest.answers).score+'/10':''
+  const performance=monthPerformance(owner,history,now,tiq)
+  const impact=monthImpact(owner,history,log,now,matchSource?.posted())
+  const scores=performance.trend
+  const monthRating=scores.length?'Self-rated TiQ · '+(scores.length>1?scores[0].score+' → ':'')+scores.at(-1)!.score+'/10':''
   const formStart=shiftCalendarDay(today,-27)
-  const recent=log?.matches.filter(row=>row.match_date>=formStart&&row.match_date<=today)??[]
-  const form=matchPatterns(recent)
-  const suggestion=form.suggestion
-  const source=matches.map(m=>({match:m,choice:readTakeaway(owner,m.id)})).find(row=>row.choice)
+  const {recent,form,suggestion,next,suggestions}=adaptiveWeek(owner,history,now,week,log?.matches??[],cutoff>=formStart,
+   latest&&latest.date>=formStart?latest.answers:undefined)
   const assignments=weekAssignments(work,now,shiftCalendarDay(start,6),{owner,history})
-  const matchPick=weeklyDrill(source?.choice??null,source?.match.format,suggestion,undefined,sessions)
-  const practice=matchPick?undefined:weeklyPracticePick(owner,history,now)
-  const next=matchPick??practice??weeklyDrill(null,undefined,null,latest&&latest.date>=formStart?latest.answers:undefined,sessions)
   const card=next&&!assignments.some(a=>a.ids.includes(next.id))&&LEVEL_UP_CARDS.find(item=>item.id===next.id)
   const diff=minutes-prev.minutes
   const shareable=matches.length||sessions.length||earned||rating
@@ -129,18 +156,23 @@ export function bindPlayerWeekRecap(dialog:HTMLElement,client:SupabaseClient,own
     <button type="button" class="secondary" aria-label="This month" aria-pressed="false">Month</button>
    </div>
    <div data-week-only>
+    <button type="button" class="secondary" data-development-link hidden></button>
    <small class="stat-eyebrow">${range}</small>
    <div class="player-week-stats"><span>Match log<b>${record}</b></span><span>${count}<b>${minutes}&nbsp;min</b></span></div>
    ${weeklyHighlightsHtml(owner,history,now)}
+   ${weeklyLeaderboardHtml(owner,history,now)}
    ${rating?`<p class="week-rating">${rating}</p>`:''}
    ${next&&card?`<section class="week-next" aria-label="Next practice">
     <small>${html(next.reason)}</small>
     <strong>${html(card.title)} · ${card.durationMinutes} min</strong>
-    ${practice?`<span class="pick-evidence">${html(practice.evidence)} · ${html(card.playbook!.countLabel)}</span>`:''}
+    ${next.evidence?`<span class="pick-evidence">${html(card.playbook!.countLabel)}<br>
+     ${next.weekEvidence?'Week to week\u00a0· '+html(next.weekEvidence):''}
+     ${next.weekEvidence===next.evidence?'':(next.weekEvidence?'<br>Recent practices\u00a0· ':'')+html(next.evidence)}</span>`:''}
     ${next.context?`<p>${html(next.context)}</p>`:''}
     <p>${html(next.target)}</p>
     <span>This drill · ${limited&&!next.completed?'No sessions in loaded history':(limited?'At least ':'')+next.completed+' session'+(next.completed===1?'':'s')+' this week'}</span>
-    <button type="button" data-progress-control="week-pick-next" data-card="${html(card.id)}" data-history-version="${practice?.version??'control'}">${practice?practice.action:next.completed?'Repeat drill':'Open drill'}</button>
+    <button type="button" data-progress-control="week-pick-next" data-card="${html(card.id)}" data-history-version="${next.version}"
+     data-repeat-setting="${html(next.setting||initialTrainingContext(card))}" data-skill-cue="${html(next.target)}">${next.action}</button>
     <button type="button" data-recap-book aria-haspopup="dialog">Schedule practice</button>
     <div data-week-receipt role="status"></div>
    </section>`:''}
@@ -152,9 +184,13 @@ export function bindPlayerWeekRecap(dialog:HTMLElement,client:SupabaseClient,own
     <button type="button" class="secondary" data-week-feedback>${replay?'Practice '+html(replay.title):'Open feedback'}</button>
     <div role="status"></div>
    </section>`:''}
-   <div class="lab-week-goal"><strong>Your training plan</strong><label>Weekly drill goal
-    <select aria-label="Weekly drill goal">${Array.from({length:7},(_,i)=>`<option value="${i+1}">${i+1} session${i?'s':''}</option>`).join('')}</select></label>
-    <progress aria-label="Drill sessions completed"></progress><small role="status"></small><div data-drill-plan>Checking dates…</div></div>
+   <div class="lab-week-goal"><strong>Your training plan</strong>
+    ${upcoming?`<div class="plan-period" role="group" aria-label="Training dates">
+     <button type="button" class="secondary">This week</button><button type="button" class="secondary">Next week</button>
+    </div><b data-plan-range></b>`:''}
+    <label>Weekly drill goal<select aria-label="Weekly drill goal"></select></label>
+    <progress aria-label="Drill sessions completed"></progress><small role="status"></small>
+    <small data-auto-goal></small><div data-drill-plan>Checking dates…</div></div>
    ${weeklyResultsHtml(owner,sessions,history)}
    ${trainingCutoff<previousStart&&cutoff<previousStart&&log&&(prev.sessions||prev.matches||sessions.length||matches.length)?
     `<div class="recap-compare"><small>Last week · Same days · ${label(previousStart)} – ${label(previousEnd)}</small>
@@ -167,6 +203,10 @@ export function bindPlayerWeekRecap(dialog:HTMLElement,client:SupabaseClient,own
    </div>
    <div data-month-only hidden>
     <small class="stat-eyebrow">${monthRange}</small>
+    <div data-month-impact></div>
+    ${monthPerformanceHtml(performance,court)}
+    <details data-development></details>
+    ${!tiq?'<small>Self-ratings unavailable. Reopen your recap to try again.</small>':tiq.next?'<small>Trend uses your latest loaded self-ratings.</small>':''}
     ${best?`<div class="lab-week-goal month-goal">
      <label>Monthly goal<select aria-label="Monthly active day goal">${Array.from({length:maxDays},(_,i)=>'<option value="'+(i+1)+'">'+(i+1)+(i?' days':' day')+'</option>').join('')}</select></label>
      <strong>${month.days} active day${month.days===1?'':'s'}</strong>
@@ -176,13 +216,11 @@ export function bindPlayerWeekRecap(dialog:HTMLElement,client:SupabaseClient,own
     ${best&&month.days?`<div class="month-bests"><small>Personal bests · ${now.toLocaleDateString('en-US',{month:'long'})}</small>
      <div>Longest streak<b>${best.streak} day${best.streak===1?'':'s'}</b></div>
      ${best.longestSeconds?`<div>Longest drill<b>${best.longestSeconds<60?'&lt;1':Math.round(best.longestSeconds/60)} min</b></div>`:''}</div>`:''}
-    <div class="player-week-stats"><span>Match log<b>${log?month.record:'Unavailable'}</b></span><span>${month.sessions} drill${month.sessions===1?'':'s'}<b>${month.minutes} min</b></span></div>
-    ${monthRating?`<p>${monthRating}</p>`:''}
     ${timeline.length?`<details class="player-journey"><summary>Progress timeline · ${timeline.length} date${timeline.length===1?'':'s'}</summary>
       <ol>${timeline.map(([day,entries])=>`<li><time datetime="${day}">${label(day)}</time><span>${entries.map(html).join('<br>')}</span></li>`).join('')}</ol></details>`:''}
     ${monthLimited?'<p>Only loaded records are shown. Sharing is off until the full month is available.</p>':!month.days&&!monthRating?'<p>Log a match or save a drill to start your month.</p>':''}
    </div>
-   ${recent.length?`<div class="recap-form"><small>Match form · Last 28 days${cutoff>=formStart?' · Latest entries':''}</small>
+   ${recent.length?`<div class="recap-form" data-week-form><small>Match form · Last 28 days${cutoff>=formStart?' · Latest entries':''}</small>
     ${form.formats.map(row=>`<div><span>${row.format==='singles'?'Singles':'Doubles'}</span><b>${row.record}</b></div>`).join('')}
     ${form.scored?`<div><span>Opening sets won</span><b>${form.starts} / ${form.scored}</b></div>`:''}
     ${form.deciders?`<div><span>Deciders won</span><b>${form.closed} / ${form.deciders}</b></div>`:''}
@@ -190,6 +228,8 @@ export function bindPlayerWeekRecap(dialog:HTMLElement,client:SupabaseClient,own
     ${suggestion?`<div data-form-drill><p>${html(suggestion.reason)}</p><button type="button" data-progress-control="week-pick-form" data-card="${html(suggestion.id)}">Try ${html(suggestion.title)}</button></div>`:''}
    </div>`:''}
    <div data-period-share></div>`
+  bindMonthFeedback(body,court.feedback,current,()=>loadTrainingCoachWork(client,owner,current),
+   (id,fresh)=>openAssignment(id,{work:fresh}))
   const follow=body.querySelector<HTMLButtonElement>('[data-week-feedback]')
   if(follow&&feedback)follow.onclick=async()=>{
    if(!current()||follow.disabled)return
@@ -211,8 +251,14 @@ export function bindPlayerWeekRecap(dialog:HTMLElement,client:SupabaseClient,own
    }catch{if(current())status.textContent='Couldn’t load feedback. Try again.'}
    finally{follow.disabled=false}
   }
+  bindMonthSkills(body,performance.results,returnToResult)
+  bindMatchFollowups(body,owner,history,log,now,current,bindCards,returnToResult,matchSource)
   bindCards(body)
-  if(next&&card)bindSchedule(body.querySelector<HTMLElement>('.week-next')!,card.id,card.title,next.target,refreshDates)
+  const monthSchedule=(host:HTMLElement,id:string,title:string,target:string,through?:string)=>
+   bindSchedule(host,id,title,target,refreshDates,undefined,(calendar,at)=>practiceDates(owner,history,calendar,at,through))
+  const recommendation=monthlyDrill(performance,court)
+  const monthlyHost=body.querySelector<HTMLElement>('.month-priority')
+  if(monthlyHost&&recommendation)monthSchedule(monthlyHost,recommendation.id,recommendation.title,recommendation.target)
   body.querySelectorAll<HTMLElement>('[data-retry-session]').forEach(root=>{
    const session=sessions.find(item=>item.id===root.dataset.retrySession)
    const focus=session&&practiceRetryTarget(session)
@@ -220,24 +266,63 @@ export function bindPlayerWeekRecap(dialog:HTMLElement,client:SupabaseClient,own
    if(focus&&drill)bindSchedule(root,focus.cardId,drill.title,focus.target,refreshDates)
   })
   const goal=body.querySelector<HTMLElement>('.lab-week-goal')!
+  // The Sunday shortcut goes straight to scheduling. Keep the recap and
+  // period selector together underneath it, even when the data loads late.
+  if(focusPlan)body.prepend(goal)
+  mountRecapReminder(goal,owner,current)
   const picker=goal.querySelector('select')!
-  const key='tiq:weekly-drills:'+owner
-  let target=''
-  try{target=localStorage.getItem(key)??''}catch{/* Device storage may be unavailable. */}
-  picker.value=/^[1-7]$/.test(target)?target:'2'
+  const periods=goal.querySelectorAll<HTMLButtonElement>('.plan-period button')
+  const weeklyTarget=()=>picker.value==='auto'?planning.suggested:Number(picker.value)
   const plan=goal.querySelector<HTMLElement>('[data-drill-plan]')!
-  const suggestions=[next,weeklyDrill(null,undefined,null,latest?.answers,sessions),practice??weeklyPracticePick(owner,history,now),
-   ...tiqSkills.map(skill=>({id:skill.drill.id,target:skill.target}))]
-   .flatMap(item=>item?[{id:item.id,target:item.target}]:[])
   const stamp=(date:string)=>new Date(date+'T12:00:00Z').toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric',timeZone:'UTC'})
   let events:ReturnType<typeof calendarOccurrences>|undefined|null=null
+  let personal:NonNullable<Awaited<typeof calendar>>['personal']=[]
+  const partnerButton=(hidden=false)=>`<button type="button" class="secondary week-partner" data-invite-partner aria-haspopup="dialog" ${hidden?'hidden':''}>${chatSheetButtonIcon('members')}Invite a partner</button>`
+  const rotation:PlanDrill[]=suggestions.map(pick=>({id:pick.id,reason:pick.reason,tip:pick.target,target:weekCalendarTarget(pick),
+   pressure:pick.version==='pressure'}))
+  // Swaps are session drafts. Only the Calendar review can create an event.
+  const swaps=new Map<string,DrillSwap>()
+  const bindSuggestion=(root:HTMLElement,drill:PlanDrill,blocked:()=>Set<string>,date='')=>{
+   const original=LEVEL_UP_CARDS.find(c=>c.id===drill.id)!
+   const key=date+'|'+drill.id
+   const draft=swaps.get(key)
+   if(draft&&blocked().has(draft.id))swaps.delete(key)
+   mountWeekSwap(root,drill,original.title,date?stamp(date):'',{
+    current,priorities:rotation,blocked,
+    keep:pick=>{if(pick)swaps.set(key,pick);else swaps.delete(key)},
+    bind:pick=>{
+     bindCards(root)
+     if(!date&&invitePartner&&weekPartnerDrill(pick?.id??original.id,pick?.target??drill.target)){
+      root.querySelector('[data-week-receipt]')!.insertAdjacentHTML('afterend',partnerButton(true))
+     }
+     bindSchedule(root,pick?.id??original.id,pick?.title??original.title,pick?.target??drill.target,()=>{
+      swaps.delete(key)
+      refreshDates()
+     })
+    }
+   },swaps.get(key))
+  }
+  if(next&&card)bindSuggestion(body.querySelector<HTMLElement>('.week-next')!,rotation[0],()=>new Set(assignments.flatMap(a=>a.ids)))
+  let planPick:typeof rotation[number]|null=null
+  let incomplete=false
   const paintPlan=()=>{
    if(events===null)return
    const time=new Date()
    if(localCalendarDate(time)!==today){plan.textContent='Reopen My Week for today’s plan.';return}
-   const {coach,booked,suggestions:dates,shortfall}=practicePlan(start,localCalendarDate(time),time.toTimeString().slice(0,5),events?Number(picker.value):0,
-    sessions.map(row=>localCalendarDate(new Date(row.completedAt))),events??[],suggestions,assignments)
-   plan.innerHTML=(events?'':'<small>Calendar unavailable. Reopen My Week to check dates.</small>')+coach.map((a,i)=>{
+   const ahead=planning===upcoming
+   if(ahead&&(!events||incomplete)){
+    plan.textContent='Some dates are unavailable. Reopen My Week to check next week’s calendar before scheduling.'
+    return
+   }
+   const tasks=ahead?weekAssignments(work,now,shiftCalendarDay(planning.start,6),{owner,history})
+    .filter(a=>!a.stats&&(!a.due||a.due>=planning.start)):assignments
+   const {coach,booked,suggestions:dates,shortfall}=practicePlan(planning.start,ahead?planning.start:today,ahead?'00:00':time.toTimeString().slice(0,5),events&&!incomplete?weeklyTarget():0,
+    planning.sessions.map(row=>localCalendarDate(new Date(row.completedAt))),events??[],planPick&&!ahead?[planPick,...rotation]:rotation,
+    tasks,recent.map(match=>match.match_date))
+   const scheduled=booked.length+coach.filter(task=>task.booking).length
+   const bookedSummary=ahead?`<div class="week-ahead-count" role="status"><strong>${scheduled} scheduled</strong><span>Goal · ${weeklyTarget()} ${weeklyTarget()===1?'session':'sessions'}</span></div>`:''
+   plan.innerHTML=bookedSummary+(!events?'<small>Calendar unavailable. Reopen My Week to check dates.</small>':
+    incomplete?'<small>Some dates are unavailable. Reopen My Week to check your calendar before scheduling.</small>':'')+coach.map((a,i)=>{
     const due=a.due?(a.due===today?'Due today':(a.due<today?'Overdue · ':'Due ')+stamp(a.due).replace(/ (\d+)$/, '\u00a0$1')):'No due date'
     return `<div class="plan-assignment" data-plan-coach="${i}"${a.date?` data-plan-date="${a.date}"`:''}>
      <small>Coach · ${due}</small>
@@ -252,13 +337,23 @@ export function bindPlayerWeekRecap(dialog:HTMLElement,client:SupabaseClient,own
      ${a.date?`<button type="button" class="secondary" data-recap-book aria-haspopup="dialog" aria-label="Schedule ${html(a.title)} on ${stamp(a.date)}">Schedule ${stamp(a.date).split(',')[0]}</button>
       <div data-week-receipt role="status"></div>`:''}
     </div>`
-   }).join('')+booked.map(item=>`<div><small>Scheduled · ${stamp(item.date)}${item.time?' · '+html(item.time.slice(0,5)):''}</small><strong>${html(item.title)}</strong></div>`).join('')+
+   }).join('')+booked.map((item,index)=>{
+    const event=personal.find(row=>row.id===item.id)
+    const partner=!incomplete&&invitePartner&&event?.practiceFocus&&weekPartnerDrill(event.practiceFocus.cardId,event.practiceFocus.target)&&partnerPractice(event,time)
+    return `<div data-week-booked="${index}"><small>Scheduled · ${stamp(item.date)}${item.time?' · '+html(item.time.slice(0,5)):''}</small>
+     <strong>${html(item.title)}</strong>${partner?partnerButton()+'<span role="status"></span>':''}</div>`
+   }).join('')+
+    (dates.length?'<div class="week-open-days"><b>Suggested practices</b><span>Review each date before saving it to Calendar.</span></div>':'')+
     dates.map(({date,drill})=>{
      const card=LEVEL_UP_CARDS.find(c=>c.id===drill.id)!
-     return `<div data-plan-date="${date}"><small>${stamp(date)} · ${card.durationMinutes} min</small><strong>${html(card.title)}</strong>
+     return `<div class="week-slot" data-plan-date="${date}">
+      <small><time datetime="${date}">${stamp(date)}</time> · ${card.durationMinutes} min</small>
+      <strong>${html(card.title)}</strong>
+      <span class="plan-reason">${html(drill.reason)}${drill.pressure&&drill.reason!=='Ready for pressure'?' · Pressure':''}</span>
+      <span class="plan-cue">${html(drill.tip)}</span>
       <button type="button" class="secondary" data-recap-book aria-haspopup="dialog" aria-label="Schedule ${html(card.title)} on ${stamp(date)}">Schedule</button>
       <div data-week-receipt role="status"></div></div>`
-    }).join('')+(shortfall?'<small>No more open days this week. Adjust your goal or choose a date in Calendar.</small>':'')
+    }).join('')+(shortfall?'<small>No more open days '+(ahead?'next':'this')+' week. Adjust your goal or choose a date in Calendar.</small>':'')
    plan.querySelectorAll<HTMLElement>('[data-plan-coach]').forEach((root,i)=>{
     const assignment=coach[i]
     root.querySelector<HTMLButtonElement>('[data-plan-open]')!.onclick=()=>{if(current())openAssignment(assignment.id)}
@@ -266,9 +361,26 @@ export function bindPlayerWeekRecap(dialog:HTMLElement,client:SupabaseClient,own
     if(review)review.onclick=()=>{if(current())checkIn(assignment.id,assignment.updatedAt,review)}
     if(assignment.date&&assignment.drill)bindSchedule(root,assignment.drill.id,assignment.title,assignment.drill.target,refreshDates,assignment.id)
    })
-   plan.querySelectorAll<HTMLElement>('[data-plan-date]:not([data-plan-coach])').forEach((root,i)=>{
-    const drill=dates[i].drill
-    bindSchedule(root,drill.id,LEVEL_UP_CARDS.find(c=>c.id===drill.id)!.title,drill.target,refreshDates)
+   plan.querySelectorAll<HTMLButtonElement>('[data-week-booked] [data-invite-partner]').forEach(trigger=>{
+    const index=Number(trigger.closest<HTMLElement>('[data-week-booked]')!.dataset.weekBooked)
+    const event=personal.find(row=>row.id===booked[index].id)
+    trigger.onclick=()=>{
+     if(!current()||!trigger.isConnected||!event||!invitePartner)return
+     const invite=practiceInvitation(client,owner,current,event)
+     if(invite)invitePartner(trigger,invite)
+     else trigger.nextElementSibling!.textContent='Practice ended or changed. Check Calendar.'
+    }
+   })
+   const reserved=[...tasks.flatMap(a=>a.ids),...booked.map(item=>item.practiceFocus!.cardId)]
+   plan.querySelectorAll<HTMLElement>('.week-slot').forEach((root,i)=>{
+    const {date,drill}=dates[i]
+    // Preserve both a neighbour's original drill for Undo and its current choice.
+    const blocked=()=>new Set([...reserved,...dates.flatMap((other,j)=>{
+     if(i===j)return []
+     const replacement=swaps.get(other.date+'|'+other.drill.id)
+     return replacement?[other.drill.id,replacement.id]:[other.drill.id]
+    })])
+    bindSuggestion(root,drill,blocked,date)
    })
   }
   let revision=0
@@ -277,26 +389,49 @@ export function bindPlayerWeekRecap(dialog:HTMLElement,client:SupabaseClient,own
    const data=await source
    if(!current()||request!==revision||!plan.isConnected)return
    const restore=plan.contains(document.activeElement)
+   incomplete=!!data?.warnings.length||!!data?.practicesUnavailable
+   personal=data?.personal??[]
    events=data?calendarOccurrences(data):undefined
    paintPlan()
    if(restore)picker.focus({preventScroll:true})
   }
   void refreshPlan(calendar)
   function refreshDates(){
-   if(current())void refreshPlan(loadCalendarSources(client,owner,current,calendarWindow(today,'week')).catch(()=>null))
+   if(current())void refreshPlan(loadDates())
   }
   const paintGoal=(saved=true)=>{
-   const aim=Number(picker.value),left=aim-sessions.length
+   const aim=weeklyTarget(),left=aim-planning.sessions.length
+   const hint=goal.querySelector<HTMLElement>('[data-auto-goal]')!
+   hint.hidden=picker.value!=='auto'
+   hint.textContent=planning.reason
    const bar=goal.querySelector('progress')!
-   bar.max=aim;bar.value=Math.min(aim,sessions.length)
+   bar.hidden=planning===upcoming
+   bar.max=aim;bar.value=Math.min(aim,planning.sessions.length)
    paintPlan()
-   goal.querySelector('small')!.textContent=sessions.length+' of '+aim+' completed · '+(left<=0?'Goal reached':left+' more session'+(left===1?'':'s')+' this week')+(saved?'':' · Couldn’t save goal')
+   const status=planning===upcoming?'Your goal applies every week. Review each date before saving.':
+    sessions.length+' of '+aim+' completed · '+(left<=0?'Goal reached':left+' more session'+(left===1?'':'s')+' this week')
+   goal.querySelector('small')!.textContent=status+(saved?'':' · Couldn’t save goal')
   }
   picker.onchange=()=>{
    if(!current())return
-   try{localStorage.setItem(key,picker.value);paintGoal()}catch{paintGoal(false)}
+   const saved=saveWeeklyGoal(owner,picker.value)
+   if(!saved)picker.value=weeklyGoalChoice(owner)
+   paintGoal(saved)
+   if(saved)window.dispatchEvent(new Event('tenaceiq-weekly-goal-changed'))
   }
-  paintGoal()
+  const showPlan=(selected:typeof week)=>{
+   planning=selected
+   periods.forEach((button,i)=>button.setAttribute('aria-pressed',String(i===0?planning===week:planning===upcoming)))
+   const caption=goal.querySelector('[data-plan-range]')
+   if(caption)caption.textContent=label(planning.start)+' – '+label(shiftCalendarDay(planning.start,6))
+   picker.innerHTML=weeklyGoalOptions(planning.suggested)
+   picker.value=weeklyGoalChoice(owner)
+   paintGoal()
+  }
+  if(upcoming)periods.forEach((button,i)=>button.onclick=()=>{
+   if(current()&&button.getAttribute('aria-pressed')!=='true')showPlan(i===0?week:upcoming)
+  })
+  showPlan(planning)
   let checkedMedals=false
   const monthlyGoal=body.querySelector<HTMLElement>('.month-goal')
   if(monthlyGoal){
@@ -357,12 +492,16 @@ export function bindPlayerWeekRecap(dialog:HTMLElement,client:SupabaseClient,own
   })
   const tabs=body.querySelectorAll<HTMLButtonElement>('.recap-period button')
   const period=(monthly:boolean)=>{
-   fold.querySelector('summary')!.textContent=monthly?'My monthly recap':'My weekly recap'
+   fold.querySelector('summary')!.textContent=focusPlan?'Plan & recap':monthly?'My monthly recap':'My weekly recap'
    tabs.forEach((tab,i)=>tab.setAttribute('aria-pressed',String(monthly===(i===1))))
    body.querySelector<HTMLElement>('[data-week-only]')!.hidden=monthly
    body.querySelector<HTMLElement>('[data-month-only]')!.hidden=!monthly
+   const rollingForm=body.querySelector<HTMLElement>('[data-week-form]')
+   if(rollingForm)rollingForm.hidden=monthly
+   const monthlyFeedback=body.querySelector<HTMLDetailsElement>('.month-feedback')
+   if(!monthly&&monthlyFeedback)monthlyFeedback.open=false
    const formDrill=body.querySelector<HTMLElement>('[data-form-drill]')
-   if(formDrill)formDrill.hidden=!monthly&&!!card
+   if(formDrill)formDrill.hidden=!!card
    if(!monthly)body.querySelector('.medal-moment')?.remove()
    if(monthly&&!checkedMedals&&log&&monthlyGoal){
     checkedMedals=true
@@ -390,7 +529,7 @@ export function bindPlayerWeekRecap(dialog:HTMLElement,client:SupabaseClient,own
    </details>`:''
    const preview=body.querySelector<HTMLElement>('[data-preview]')
    if(!preview)return
-   const include=body.querySelector<HTMLInputElement>('input')
+   const include=container.querySelector<HTMLInputElement>('input')
    const button=body.querySelector<HTMLButtonElement>('[data-share-text]')!
    const graphic=body.querySelector<HTMLButtonElement>('[data-share-card]')!
    const slot=body.querySelector<HTMLElement>('[data-week-card]')!
@@ -467,8 +606,27 @@ export function bindPlayerWeekRecap(dialog:HTMLElement,client:SupabaseClient,own
 
   }
   tabs.forEach((tab,i)=>tab.onclick=()=>{if(tab.getAttribute('aria-pressed')!=='true')period(i===1)})
-  period(false)
-  if(returnToResult&&fold.open){
+  const development=mountDevelopmentPlan(body,owner,history,now,performance.focus,week.suggested,{
+   current,work,impact,bindCards,open:()=>period(true),
+   checkIn:(draft,button)=>checkIn(draft.assignment.id,draft.assignment.updatedAt,button,draft),
+   schedule:monthSchedule,
+   changed:pick=>{
+    planPick=pick&&!pick.extra?{id:pick.id,target:pick.target,tip:pick.tip,reason:'Your 30-day plan',pressure:pick.version==='pressure'}:null
+    paintPlan()
+   }
+  })
+  mountMonthImpact(body,impact,matchSource,current,development)
+  const reviewingSkill=returnToResult.startsWith('week-pick-skill-')
+  period(isMonthlyPick(returnToResult))
+  if(returnToResult.startsWith('week-pick-rank-')&&fold.open){
+   reopenLeaderboard(body,returnToResult)
+  }else if(returnToResult==='week-pick-development'&&fold.open){
+   development.reveal(true)
+  }else if((reviewingSkill||returnToResult==='week-pick-month')&&fold.open){
+   const origin=Array.from(body.querySelectorAll<HTMLButtonElement>('[data-progress-control]')).find(button=>button.dataset.progressControl===returnToResult&&button.getClientRects().length)??tabs[1]
+   origin.focus({preventScroll:true})
+   origin.scrollIntoView({block:'center'})
+  }else if(returnToResult&&fold.open){
    const results=body.querySelector<HTMLDetailsElement>('.week-results')
    const origin=Array.from(results?.querySelectorAll<HTMLButtonElement>('button')??[]).find(button=>button.dataset.progressControl===returnToResult)
    if(results&&origin){

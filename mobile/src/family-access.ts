@@ -33,8 +33,8 @@ function focus(host:HTMLElement){
  if(!host.closest('dialog'))window.scrollTo(0,0)
 }
 
-function familyTitle(kicker:string,title:string,copy:string){
- return `<header class="family-title"><div><small>${kicker}</small><h1 tabindex="-1">${title}</h1></div><span aria-hidden="true">${nativeActionIcon('members')}</span><p>${copy}</p></header>`
+function familyTitle(kicker:string,title:string,copy:string,action?:string){
+ return `<header class="family-title"><div><small>${kicker}</small><h1 tabindex="-1">${title}</h1></div>${action??`<span aria-hidden="true">${nativeActionIcon('members')}</span>`}<p>${copy}</p></header>`
 }
 export function ageScreen(host:HTMLElement,choose:(band:AgeChoice)=>void,cancel:()=>void,existing=false){
  host.innerHTML=`<div class="family-home">${familyTitle('Your privacy','What’s your age range?','We use this to set your privacy and communication options. Your answer stays private.')}
@@ -57,7 +57,7 @@ export function ageScreen(host:HTMLElement,choose:(band:AgeChoice)=>void,cancel:
 }
 
 // Scope selection only chooses which board to request. The server verifies each read and write.
-export function openFamily(client:SupabaseClient,owner:string,current:()=>boolean,trigger:HTMLElement,direct='',focusPost?:string,staffDirectory?:{closed:()=>void},showAlerts=false){
+export function openFamily(client:SupabaseClient,owner:string,current:()=>boolean,trigger:HTMLElement,direct:string|{schedule:true}='',focusPost?:string,staffDirectory?:{closed:()=>void},showAlerts=false){
  const dialog=document.createElement('dialog')
  dialog.className='family-sheet'
  dialog.setAttribute('aria-label',workspaceState(owner).lessons?'Family links and supervised coaching':'Schools family links')
@@ -151,7 +151,7 @@ export function openFamily(client:SupabaseClient,owner:string,current:()=>boolea
     <label class="age-choice"><input type="checkbox" required>I checked this relationship against school records.</label>
     <button type="submit">Request approvals</button></form>`:''
    const intro=personal.length?'Private chat stays off. Practice sharing is a separate choice.':'The athlete approves first, then the guardian confirms. Private messaging stays off.'
-   dialog.innerHTML=`<div class="family-home family-review-list">${familyTitle('Supervised coaching',staffDirectory?'Supervised athletes':'Family links',intro)}
+   dialog.innerHTML=`<div class="family-home family-review-list">${familyTitle('Supervised coaching',staffDirectory?'Supervised athletes':'Family links',intro,footer)}
     ${change?.action==='request'?'<p role="status">Request saved. Ask the athlete to open Family links in the app. Their guardian can confirm after the athlete approves.</p>':''}
     ${change?.action==='end'?'<p role="status">Family link removed.</p>':''}
     <div data-roundup></div>
@@ -160,7 +160,7 @@ export function openFamily(client:SupabaseClient,owner:string,current:()=>boolea
     ${staffLinks.some(l=>l.status!=='linked')?`<button type="button" class="secondary family-row" data-awaiting-link><span><strong>Review pending invitations</strong><span>Waiting for an athlete or guardian</span></span><span aria-hidden="true">›</span></button>`:''}
     ${staffCards}
     ${familyCards||staffCards?'':'<p>No family links yet. Ask your school or contact TenAceIQ support for supervised lessons.</p>'}
-    ${request}<button type="button" class="secondary" data-refresh>Refresh links</button>${footer}</div>`
+    ${request}<button type="button" class="secondary" data-refresh>Refresh links</button></div>`
    bindDirectory(dialog,staffLinks)
    notifyRoundup=bindRoundup(dialog.querySelector<HTMLElement>('[data-roundup]')!,personal,access.visible.map(s=>s.id),
     async scope=>{
@@ -248,7 +248,16 @@ export function openFamily(client:SupabaseClient,owner:string,current:()=>boolea
   }
   dialog.querySelector<HTMLButtonElement>('[data-close]')!.onclick=close
   dialog.querySelector<HTMLButtonElement>('[data-refresh]')!.onclick=()=>void load()
-  if(direct){
+  if(typeof direct!=='string'){
+   direct=''
+   const schedule=dialog.querySelector<HTMLDetailsElement>('[data-roundup] details')
+   if(schedule){
+    schedule.open=true
+    dialog.scrollTop=0
+    schedule.querySelector('summary')?.focus({preventScroll:true})
+    return
+   }
+  }else if(direct){
    const target=direct
    direct=''
    const option=Array.from(dialog.querySelectorAll<HTMLButtonElement>('[data-school]')).find(o=>o.dataset.school===target)

@@ -1,4 +1,5 @@
 import { formatCalendarDay } from '../../lib/calendar-date'
+import {nativeActionIcon} from './native-action-icons'
 import type {SupabaseClient} from '@supabase/supabase-js'
 import {readTiqAnswers, type TiqHistory, type TiqWrite} from '../../lib/tiq-self-assessment'
 import { tiqSkillLevels } from '../../lib/tiq-assessment-skills'
@@ -166,11 +167,11 @@ export function mountStarterTiq(
         ${optional && account ? `<p>${editToAccount ? 'Save privately to your account across devices. Sharing with a coach is a separate choice.' : 'This assessment will be saved on this device. You can add it to your account from Rating history.'}</p>` : ''}
       </header>
       ${group.questions.map(question => `<label>${question.prompt}
-        <select name="${question.id}" ${optional ? '' : 'required'}>
+        <span class="starter-tiq-choice"><select name="${question.id}" ${optional ? '' : 'required'}>
           <option value="">${optional ? 'Skip' : 'Choose an answer'}</option>
           ${question.answers.map((answer, index) =>
             `<option value="${index}"${draft[question.id] === index ? ' selected' : ''}>${html(answer)}</option>`).join('')}
-        </select></label>`).join('')}
+        </select><span aria-hidden="true">${nativeActionIcon('down')}</span></span></label>`).join('')}
       <p role="status"></p>
       <div class="starter-tiq-actions">
         ${step > 0 ? '<button type="button" class="secondary" data-starter-back>Back</button>' : ''}
@@ -180,6 +181,8 @@ export function mountStarterTiq(
     </form>`
   }
 
+  let recommendation:{id:string;title:string}|undefined
+  let openWeek:((button:HTMLButtonElement)=>void)|undefined
   function render() {
     const { history, legacy } = saved
     const previousLevel = legacy ? legacyStarterResult(legacy) : null
@@ -189,6 +192,8 @@ export function mountStarterTiq(
     const last = previous && starterResult(previous.answers)
     const previousScore = last?.score
     const viewing = step === null
+    recommendation=viewing?result?.focus.drill:undefined
+    openWeek=undefined
     account?.ratingChanged?.(result?.score,!viewing,result&&history?{id:result.focus.drill.id,date:history.current.date}:undefined)
     const skills=viewing&&result ? `<details class="lab-skill-track"><summary>My six skills</summary>
       ${result.skills.map(({skill,id,value})=>{
@@ -405,10 +410,13 @@ export function mountStarterTiq(
         clear.disabled = false
       }
     }
-    if(account)for(const button of host.querySelectorAll<HTMLButtonElement>('[data-lab-page]'))button.onclick=()=>{
-      const tab=button.dataset.labPage
+    if(account){
+     const openPage=(button:HTMLButtonElement,tab?:string)=>{
       if(active()&&!busy&&!document.querySelector('dialog[open]'))openPerformance(account.client,owner,active,button,result,scoreHistory,openDrill,account.review,account.weekly,account.focusChanged,openMatchLog,
         {page:tab==='dna'||tab==='week'?tab:'report',message:account.message,assignment:account.assignment})
+     }
+     openWeek=button=>openPage(button,'week')
+     for(const button of host.querySelectorAll<HTMLButtonElement>('[data-lab-page]'))button.onclick=()=>openPage(button,button.dataset.labPage)
     }
     paintMatchForm()
   }
@@ -421,6 +429,11 @@ export function mountStarterTiq(
     if (account) void refreshAccount()
   })
   return {
+    recommendedTitle:()=>recommendation?.title,
+    startRecommended(button:HTMLButtonElement){
+      if(active()&&!busy&&recommendation&&!document.querySelector('dialog[open]'))openDrill(recommendation.id,button)
+    },
+    weeklyReport:(button:HTMLButtonElement)=>openWeek?.(button),
     isEditing: () => active() && step !== null && !navigating,
     matchHistory: () => active()?scoreHistory:[],
     requestLeave,

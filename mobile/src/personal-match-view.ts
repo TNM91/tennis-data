@@ -989,5 +989,6 @@ export function mountPersonalMatchLog(host: HTMLElement, client: SupabaseClient,
     })
     return true
   }
-  return {isActive:()=>active()&&!leaving,requestLeave,review,refreshPractice:()=>refreshPractice?.()}
+  return {isActive:()=>active()&&!leaving,requestLeave,review,refreshPractice:()=>refreshPractice?.(),
+    postedForWeek:():readonly ReviewCard[]=>active()&&!leaving?posted:[]}
 }

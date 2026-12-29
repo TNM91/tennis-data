@@ -10,7 +10,7 @@ import { chatIconModeHeader, chatIconModePresets } from '@/lib/chat-icon-presets
 import { chatHitChangesHeader, chatHitsHeader, readChatHit } from '@/lib/chat-hit-contract'
 import { hittingPlanStart } from '@/lib/hitting-plan'
 import { listedHittingClub } from '@/lib/hitting-clubs'
-import {partnerPracticeHeader,partnerSkill,readPartnerOffer,readPartnerSessions} from '@/lib/partner-practice'
+import {partnerPracticeHeader,partnerFormatsHeader,partnerSkill,partnerTarget,readPartnerOffer,readPartnerSessions} from '@/lib/partner-practice'
 import { exhibitionHeader,exhibitionScore } from '@/lib/chat-exhibition'
 import {weeklyPracticeHeader} from '@/lib/group-practice-contract'
 import { after } from 'next/server'
@@ -97,17 +97,22 @@ export async function GET(request: Request) {
       const wantsChanges = request.headers.get(chatHitChangesHeader)==='1'
       if (!before && wantsChanges) {
         const withPartner=request.headers.get(partnerPracticeHeader)==='1'
+        const expanded=request.headers.get(partnerFormatsHeader)==='1'
         const params={p_owner:owner,p_room:room}
         let state = await db.rpc(withPartner?'native_partner_day_state':'native_chat_hit_state_for_room',params).retry(false)
         if(withPartner&&state.error?.code==='PGRST202')state=await db.rpc('native_partner_chat_state',params).retry(false)
         if(withPartner&&state.error?.code==='PGRST202')state=await db.rpc('native_chat_hit_state_for_room',params).retry(false)
         if (!state.error) {
           if(withPartner&&state.data?.partnerSessions!==undefined){
-            try{selected.partnerSessions=readPartnerSessions(state.data.partnerSessions)}
+            try{selected.partnerSessions=readPartnerSessions(state.data.partnerSessions,expanded)
+              .filter(session=>expanded||session.cardId!=='crosscourt-consistency')}
             catch{ /* A retired practice must not break the conversation. */ }
           }
           if(withPartner&&state.data?.partnerOffer!==undefined){
-            try{selected.partnerOffer=state.data.partnerOffer===null?null:readPartnerOffer(state.data.partnerOffer)}
+            try{
+              const offer=state.data.partnerOffer===null?null:readPartnerOffer(state.data.partnerOffer)
+              selected.partnerOffer=!expanded&&offer?.cardId==='crosscourt-consistency'?null:offer
+            }
             catch{ /* Keep the conversation readable if a club or drill is retired. */ }
           }
           selected.hit=state.data?.hit ? readChatHit(state.data.hit) : null
@@ -171,7 +176,7 @@ export async function POST(request: Request) {
       }else{
         const share=input.practice!
         const skill=partnerSkill(share.cardId),club=listedHittingClub(share.clubId)
-        payload={...share,response:'invite',text:input.text,goal:skill.target,drill:skill.drill.title,
+        payload={...share,response:'invite',text:input.text,goal:partnerTarget(share),drill:skill.drill.title,
           ...(club?{location:club.name+' — '+club.destination}:{})}
       }
       const {data,error}=await service().rpc('native_partner_practice',{

@@ -48,6 +48,8 @@ import {openPlayerPractices} from './player-practices-view'
 import {nativeActionIcon} from './native-action-icons'
 import websiteUi from '../generated/website-ui.json'
 import {mountLabRecentForm} from './lab-recent-form'
+import {firstWeek} from './first-week'
+import {mountFirstWeek} from './first-week-view'
 import {mountSetupTrophyCase} from './setup-trophy-case'
 import {mountStarterTiq} from './starter-tiq-view'
 import {openTiqAccountHistory} from './tiq-account-view'
@@ -82,6 +84,7 @@ import {openLevelUp,type MatchFormRow} from './level-up-view'
 import {createTeamNavigationGuard} from './navigation-warning'
 import {labQuickActions,labIdentityHtml,labActionsHtml,labFirstScorecardHtml,labScoreboardHtml,labTrainingActionsHtml,showLabWarmupReceipt} from './lab-home'
 import {createNativePush} from './native-push'
+import {recapReminders,mountRecapReminder} from './recap-reminder'
 import {attachGuardianPhone} from './guardian-phone'
 import {createCoachAlerts} from './coach-alerts'
 import {createCoachAlertHandoff} from './coach-alert-handoff'
@@ -185,8 +188,11 @@ window.addEventListener(CALENDAR_WEEKLY_REP_CHANGED,event=>{
 const coachNextAssignment=createCoachNextAssignment(client,()=>session?.user.id)
 let revision = 0
 let recentTraining:{owner:string;loaded:number;summary:ReturnType<typeof todayTraining>}|undefined
-let refreshLabTraining:(()=>void)|undefined
+let refreshLabTraining:((change?:'goal')=>void)|undefined
+let closeFirstWeek:(()=>void)|undefined
+window.addEventListener('tenaceiq-weekly-goal-changed',()=>refreshLabTraining?.('goal'))
 window.addEventListener('tenaceiq-training-saved',()=>{
+ if(session)firstWeek.reach(session.user.id,'player','practice')
  recentTraining=undefined
  refreshLabTraining?.()
 })
@@ -211,7 +217,7 @@ let privacyOwner:Session|null=null
 let privacyVisit=0
 let closeFamily:(()=>void)|undefined
 const brand=document.querySelector<HTMLElement>('.app-header-brand')
-function enterSpace(owner:string,trigger:HTMLElement,scope='',showAlerts=false){
+function enterSpace(owner:string,trigger:HTMLElement,scope:string|{schedule:true}='',showAlerts=false){
  const valid=()=>owner===(session??privacyOwner)?.user.id
  if(!valid()||document.querySelector('dialog[open]'))return
  closeFamily=openFamily(client,owner,valid,trigger,scope,undefined,undefined,showAlerts)
@@ -227,6 +233,7 @@ function chooseSpace(owner:string,button:HTMLButtonElement){
 function syncWorkspaceEntries(){
  const owner=(session??privacyOwner)?.user.id??''
  const {visible,pending,lessons,prefs}=workspaceState(owner)
+ firstWeek.refresh()
  const updates=visible.filter(s=>familyAlertCount(s)&&!prefs.quiet.includes(s.id))
  if(brand)switchHeader(brand,owner,button=>chooseSpace(owner,button))
  const privateLinks=app.querySelector<HTMLElement>('[data-private-links]')
@@ -499,6 +506,7 @@ function openGuest() {
 }
 
 function selectNavigation(screen:AppScreen,activeTab=currentTab(screen)) {
+  closeFirstWeek?.();closeFirstWeek=undefined
   agenda?.dispose();agenda=null
   courtInvite?.dispose();courtInvite=null
   labTeamMatch?.dispose();labTeamMatch=null
@@ -747,10 +755,11 @@ function openMatchup(){
   })
 }
 
-function openTeamRoom(initialScope?:TeamChatDestination,fromCompete?:CompeteTeamDestination&{browseFirst?:boolean},returnTo?:TeamResultsReturn){
-  if(tiqAssessment?.isEditing()){tiqAssessment.requestLeave(()=>openTeamRoom(initialScope,fromCompete,returnTo));return}
-  if(personalMatchLog?.isActive()){personalMatchLog.requestLeave(()=>openTeamRoom(initialScope,fromCompete,returnTo));return}
-  if(coachWorkspace?.isOpen()){coachWorkspace.requestLeave(()=>{coachWorkspace=null;openTeamRoom(initialScope,fromCompete,returnTo)});return}
+function openTeamRoom(initialScope?:TeamChatDestination,fromCompete?:CompeteTeamDestination&{browseFirst?:boolean},returnTo?:TeamResultsReturn,startAsCaptain=false){
+  const resume=()=>openTeamRoom(initialScope,fromCompete,returnTo,startAsCaptain)
+  if(tiqAssessment?.isEditing()){tiqAssessment.requestLeave(resume);return}
+  if(personalMatchLog?.isActive()){personalMatchLog.requestLeave(resume);return}
+  if(coachWorkspace?.isOpen()){coachWorkspace.requestLeave(()=>{coachWorkspace=null;resume()});return}
   if(comparison?.isNotebookOpen()){comparison.back();return}
   if(goals?.isOpen()){goals.back();return}
   if(!session || connection?.isSaving())return
@@ -772,7 +781,7 @@ function openTeamRoom(initialScope?:TeamChatDestination,fromCompete?:CompeteTeam
     if(!current())return
     void lab({scorecard,backToTeamResults:()=>openTeamRoom(source.scope,fromCompete,source)})
    }),
-  }:undefined)
+  }:undefined,startAsCaptain)
   void chatUnread.refresh()
 }
 
@@ -855,7 +864,7 @@ function openCoachHref(href:string){
  return true
 }
 document.addEventListener('tenaceiq:navigate',event=>{const e=event as CustomEvent<{href?:unknown}>;if(typeof e.detail?.href==='string'&&openCoachHref(e.detail.href))event.preventDefault()})
-function showHub(next:AppHub,{fromLab=false,returnTeam,browseFirst=false}:{fromLab?:boolean;returnTeam?:CompeteTeamDestination;browseFirst?:boolean}={}){
+function showHub(next:AppHub,{fromLab=false,returnTeam,browseFirst=false,role}:{fromLab?:boolean;returnTeam?:CompeteTeamDestination;browseFirst?:boolean;role?:'coach'|'organizer'}={}){
  if(!session)return
  playerChats?.dispose();playerChats=null
  accountSettings?.dispose();accountSettings=null
@@ -863,7 +872,7 @@ function showHub(next:AppHub,{fromLab=false,returnTeam,browseFirst=false}:{fromL
  teamRoom?.dispose();teamRoom=null;comparison?.dispose();comparison=null;following?.dispose();following=null
  explore?.dispose();explore=null;profileOpen=false;connection?.dispose();connection=null
  recovery?.dispose();recovery=null;details?.dispose();details=null
- ++revision;selectNavigation(next,fromLab?'lab':undefined);app.dataset.state='ready';app.innerHTML=appHubHtml(next,{fromLab,browseFirst})
+ ++revision;selectNavigation(next,fromLab?'lab':undefined);app.dataset.state='ready';app.innerHTML=appHubHtml(next,{fromLab,browseFirst,role})
  const back=app.querySelector<HTMLButtonElement>('[data-coach-back]')
  if(back)back.onclick=()=>{void lab('coach')}
  const owner=session.user.id,visit=revision,current=()=>visit===revision&&owner===session?.user.id
@@ -932,6 +941,35 @@ const activityHandoff=createCoachActivityHandoff(activityIncoming,client,()=>ses
  },teamScoreDrafts,action.target)
  void updatesCounter.refresh()
 })
+const recapIncoming=document.createElement('aside')
+recapIncoming.hidden=true
+recapIncoming.className='app-link-handoff'
+recapIncoming.setAttribute('aria-label','Sunday recap reminder')
+app.before(recapIncoming)
+function resumeSunday(){
+ const owner=recapReminders?.pendingOwner()
+ if(!owner||session?.user.id!==owner){recapIncoming.hidden=true;return}
+ if(!authReady||document.hidden)return
+ if(hasOpenLabEdit()||connection?.isSaving()||document.querySelector('dialog[open]')||appLinks.peek()){
+  recapIncoming.hidden=false
+  recapIncoming.innerHTML='<p>Finish what you’re doing, then review your week.</p><button type="button">Open recap</button><button type="button">Dismiss</button>'
+  const [open,dismiss]=recapIncoming.querySelectorAll('button')
+  open.onclick=resumeSunday
+  dismiss.onclick=()=>{recapIncoming.hidden=true;recapReminders?.consume()}
+  return
+ }
+ guardNavigation(()=>{
+  if(recapReminders?.pendingOwner()!==owner||session?.user.id!==owner)return
+  recapIncoming.hidden=true
+  recapReminders.consume()
+  const visit=revision
+  training=openLevelUp(client,owner,()=>session?.user.id===owner&&revision===visit,'week-ahead')
+ })
+}
+if(recapReminders){
+ void recapReminders.listen(resumeSunday).catch(()=>{})
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&recapIncoming.hidden)resumeSunday()})
+}
 const coachAlerts=createCoachAlerts(client,()=>nativePush.isEnabled())
 const chatReceipts=createChatReceiptRefresh(async owner=>{if(session?.user.id===owner)await chatUnread.refresh()})
 const nativePush=createNativePush(client,scope=>openTeamRoom(scope),{
@@ -942,7 +980,13 @@ const nativePush=createNativePush(client,scope=>openTeamRoom(scope),{
  onScoreOpen:(id,owner)=>activityHandoff.receive(id,owner,true),
  onHitOpen:(href,owner)=>{if(session?.user.id===owner&&appLinks.receive(href))resumeAppLink()},
  onReceive:owner=>{if(firstPartyBuild){if(session?.user.id===owner)void updatesCounter.refresh()}else chatReceipts.receive(owner)},
- mountCoachAlerts:host=>coachAlerts.mount(host),
+ mountCoachAlerts:host=>{
+  const coach=document.createElement('div')
+  host.append(coach)
+  const owner=session?.user.id
+  if(owner)mountRecapReminder(host,owner,()=>session?.user.id===owner)
+  return coachAlerts.mount(coach)
+ },
 })
 if(nativePush.guardianDevice)attachGuardianPhone(client,nativePush.guardianDevice)
 let guardianPrompt:HTMLElement|undefined
@@ -1176,7 +1220,9 @@ async function lab(entry?:'coach'|'trophies'|PlayerLink|{scorecard:CalendarScore
       recap.onclick=()=>{
         if(!active()||connection?.isSaving()||document.querySelector('dialog[open]'))return
         recap.focus({preventScroll:true})
-        training=openLevelUp(client,current.user.id,active,'recap')
+        training=openLevelUp(client,current.user.id,active,{view:'recap',
+          posted:()=>personalMatchLog?.postedForWeek()??[],
+          review:card=>personalMatchLog?.review(card,recap)??false})
       }
       const focus=document.createElement('section')
       focus.className='daily-focus'
@@ -1186,17 +1232,18 @@ async function lab(entry?:'coach'|'trophies'|PlayerLink|{scorecard:CalendarScore
         if(!active()||connection?.isSaving()||document.querySelector('dialog[open]'))return
         button.focus({preventScroll:true})
         training=openLevelUp(client,current.user.id,active,'catalog',{cardId,identitySlug:'',pressure:quick?.pressure,medalTarget:quick?.medalTarget,startNow:!!quick})
-      },button=>{
+      },(button,weekAhead)=>{
         if(!active()||connection?.isSaving()||document.querySelector('dialog[open]'))return
         button.focus({preventScroll:true})
-        training=openLevelUp(client,current.user.id,active,'planner')
+        training=openLevelUp(client,current.user.id,active,weekAhead?'week-ahead':'planner')
       },{client,compose:coachDraft,assignment:coachAssignment})
       calendar.before(today)
       today.querySelector('.today-heading')!.after(calendar)
       let generation=0
       const owner=current.user.id
-      refreshLabTraining=()=>{
+      refreshLabTraining=change=>{
         if(!active()||!focus.isConnected)return
+        if(change==='goal'){dailyFocus?.refreshGoal();return}
         const request=++generation
         const valid=()=>active()&&focus.isConnected&&request===generation
         if(recentTraining?.owner===owner&&recentTraining.summary.today===localCalendarDate()&&Date.now()-recentTraining.loaded<120000){
@@ -1370,6 +1417,7 @@ async function lab(entry?:'coach'|'trophies'|PlayerLink|{scorecard:CalendarScore
           schedule:(panel,week)=>bindLabPractice(panel,week.skill.drill,week.block.target,week.players>1)
         },
         ratingChanged:(score,editing,focus)=>{
+          queueMicrotask(()=>{if(active())firstWeek.refresh()})
           if(active()&&!editing)dailyFocus?.assessment(focus)
           if(!ratingJump||!active())return
           const label=editing?'Resume assessment':score===undefined?'Find my TiQ':'TiQ'
@@ -1425,22 +1473,26 @@ async function lab(entry?:'coach'|'trophies'|PlayerLink|{scorecard:CalendarScore
         const owner=current.user.id
         training=openLevelUp(client,owner,active,{view:'coach',feedbackId,onClose:work=>coachNextAssignment.update(owner,work)})
       },starterAssessment.matchHistory,(button,skill)=>openPlan(button,undefined,null,undefined,{skill}))
-      const welcome=document.createElement('details')
-      welcome.className='lab-start'
-      welcome.innerHTML=`<summary>Get started by role</summary><p>Choose what you want to do first. You can use more than one role.</p>
-       <button type="button" class="secondary" data-role="player">Player <span>Find my level</span></button>
-       <button type="button" class="secondary" data-role="teams">Captain <span>Open team chats</span></button>
-       <button type="button" class="secondary" data-role="coach">Coach <span>Plan training</span></button>
-       <button type="button" class="secondary" data-role="compete">Organizer <span>Leagues &amp; tournaments</span></button>`
-      starterTiq.before(welcome)
-      welcome.querySelectorAll<HTMLButtonElement>('[data-role]').forEach(button=>button.onclick=()=>{
-       if(!active()||document.querySelector('dialog[open]'))return
-       const role=button.dataset.role
-       if(role==='player'){
-        const target=starterTiq.querySelector<HTMLButtonElement>('[data-starter-edit]')
-        if(target){target.click();starterTiq.scrollIntoView({block:'start'})}
-        else starterTiq.scrollIntoView({block:'start'})
-       }else if(role==='coach'||role==='teams'||role==='compete')openDestination(role,button)
+      closeFirstWeek=mountFirstWeek(starterTiq,current.user.id,active,()=>!connection?.isSaving(),starterAssessment.recommendedTitle,(action,button)=>{
+        const owner=current.user.id
+        if(action==='assess'){
+          starterTiq.querySelector<HTMLButtonElement>('[data-starter-edit]')?.click()
+          starterTiq.querySelector('section')?.scrollIntoView({block:'start'})
+        }else if(action==='drill'){
+          if(starterAssessment.recommendedTitle())starterAssessment.startRecommended(button)
+          else openDestination('training',button)
+        }else if(action==='report')starterAssessment.weeklyReport(button)
+        else if(action==='studio')guardNavigation(()=>showHub('coach',{role:'coach'}))
+        else if(action==='captain')openTeamRoom(undefined,undefined,undefined,true)
+        else if(action==='chats')openTeamRoom()
+        else if(action==='events')guardNavigation(()=>showHub('compete',{role:'organizer'}))
+        else if(action==='links'||action==='dashboard'){
+          const {visible,pending,band}=workspaceState(owner)
+          const links=visible.filter(s=>s.role==='guardian')
+          if(band!=='adult'||(!pending&&!links.length))return
+          if(action==='links'||pending)enterSpace(owner,button)
+          else enterSpace(owner,button,links.length===1?links[0].id:{schedule:true})
+        }else openDestination(action==='students'?'coach-workspace':action,button)
       })
       const labHeader=app.querySelector('.lab-scoreboard')
       labHeader?.insertAdjacentHTML('beforeend',labQuickActions())
@@ -1638,6 +1690,8 @@ function enterPrivacyCheck(next:Session,preselection?:'teen'|'adult'){
  // Bind the handoff before the age check so changing accounts discards it.
  appLinks.setOwner(next.user.id)
  forgetWorkspaces()
+ if(session&&session.user.id!==next.user.id)void recapReminders?.setOwner(null)
+ recapIncoming.hidden=true
  if(session){session=null;openingOwner=null;setNativeSession(null);guestExploreResume=undefined}
  privacyOwner=next
  authReady=false;incoming.hidden=true
@@ -1650,13 +1704,17 @@ function enterPrivacyCheck(next:Session,preselection?:'teen'|'adult'){
 }
 
 function openPreferredSpace(owner:string){
+ if(recapReminders?.pendingOwner()===owner)return
  const {prefs}=workspaceState(owner)
  const trigger=brand?.parentElement??app
  if(prefs.start&&!nativePush.hasPendingGuardian(owner)&&!appLinks.peek()&&!document.querySelector('dialog[open]'))enterSpace(owner,trigger,prefs.start)
 }
 function applySession(_event:string,next:Session|null){
+ void recapReminders?.setOwner(next?.user.id??null)
   const ownerChanged=next?.user.id!==session?.user.id
+ if(ownerChanged||!next)recapIncoming.hidden=true
   if(ownerChanged){
+    closeFirstWeek?.();closeFirstWeek=undefined;firstWeek.forget()
     calendarHighlights.clear();coachNextAssignment.clear();recentTraining=undefined;refreshLabTraining=undefined;linkedLabOwner=undefined;exploreSearch=undefined
     personalMatchForm={}
     teamScoreDrafts=firstPartyBuild&&next?createTeamScoreDraftSession(next.user.id):undefined
@@ -1682,7 +1740,7 @@ function applySession(_event:string,next:Session|null){
         if(resume&&!appLinks.peek()){openingOwner=session.user.id;openExplore(resume)}
         else if(openingOwner!==session.user.id){
           const owner=session.user.id,current=()=>owner===session?.user.id&&authRevision===revision
-          const destination=appLinks.peek()?'lab':await resolveOpeningScreen(owner,current).catch(()=>null)
+          const destination=appLinks.peek()||recapReminders?.pendingOwner()===owner?'lab':await resolveOpeningScreen(owner,current).catch(()=>null)
           if(!current()||!destination)return
           openingOwner=owner
           if(appLinks.peek()||destination==='lab')await lab()
@@ -1690,7 +1748,7 @@ function applySession(_event:string,next:Session|null){
           if(session?.user.id===owner&&!resume)openPreferredSpace(owner)
         }else await lab()
       }else login()
-      if(next?.user.id===session?.user.id){setNativeSession(session);authReady=true;if(session&&(resume||resumeLink))resumeAppLink();coachHandoff.resume();activityHandoff.resume()}
+      if(next?.user.id===session?.user.id){setNativeSession(session);authReady=true;if(session&&(resume||resumeLink))resumeAppLink();coachHandoff.resume();activityHandoff.resume();resumeSunday()}
     })()
   }, 0)
 }

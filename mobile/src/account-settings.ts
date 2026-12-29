@@ -8,6 +8,7 @@ import {clearPracticeAwards} from './practice-awards'
 import {nativeActionIcon} from './native-action-icons'
 import {clearCoachDeviceData} from './coach-device-cleanup'
 import {mountStoreMemberships,storeMembershipLabel,storeCancellationNotice} from './store-memberships'
+import {firstWeek} from './first-week'
 import {clearTournamentDraft} from './tournament-draft'
 import {clearStarterTiq} from './starter-tiq'
 import {firstPartyBuild} from './build-scope'
@@ -34,7 +35,7 @@ export function openAccountSettings(client:SupabaseClient,owner:string,current:(
  let closeFamily:(()=>void)|undefined
  const valid=()=>!disposed&&current()&&dialog.isConnected
  const clearDeviceData=()=>Promise.allSettled([forgetBiometricSignIn(owner),clearCoachDeviceData(owner),openingPreferences(owner).clear(),clearWorkspaceChoices(owner),clearScoreDrafts?.(),
-  ...(firstPartyBuild?[clearTournamentDraft(owner),clearStarterTiq(owner),clearPracticeAwards(owner),challengeStore(owner).clear(),clearMonthlyGoal(owner),medalReceipts(owner).clear()]:[])])
+  ...(firstPartyBuild?[firstWeek.clear(owner),clearTournamentDraft(owner),clearStarterTiq(owner),clearPracticeAwards(owner),challengeStore(owner).clear(),clearMonthlyGoal(owner),medalReceipts(owner).clear()]:[])])
  const signOut=async()=>{if(!valid()||signingOut)return;signingOut=true;logout.disabled=true;logout.textContent='Logging out…';logoutError.textContent='';host.inert=true;host.setAttribute('aria-busy','true');try{await logOut();dispose()}catch{if(valid()){logoutError.textContent='Couldn’t log out. Check your connection and try again.';logoutError.focus({preventScroll:true})}}finally{if(valid()){signingOut=false;logout.disabled=false;logout.textContent='Log out';host.inert=false;host.removeAttribute('aria-busy')}}}
  logoutError.tabIndex=-1;logout.onclick=()=>{void signOut()}
  let stopWorkspaces:(()=>void)|undefined

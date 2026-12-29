@@ -2,6 +2,7 @@ import {afterEach,beforeEach,describe,expect,it,vi} from 'vitest'
 import {developmentWeek,followupWeek,toggleWeekMode} from '../../mobile/src/tiq-development'
 import {newDrillPractice,drillSessionNote} from '../../mobile/src/drill-playbook'
 import {countedPractices,type CountedPractice} from '../../mobile/src/tiq-practice-progress'
+import {monthCoaching} from '../../mobile/src/month-coaching'
 import type {ReviewCard} from '../../mobile/src/tiq-match-review'
 import {LEVEL_UP_CARDS} from '../level-up/level-up-cards'
 import {tiqSkills,type TiqSkillId} from '../tiq-assessment-skills'
@@ -37,6 +38,10 @@ describe('Weekly coaching',()=>{
    const score=(day:number,count:number)=>played(day,Array(reps).fill(count),skill.id,'control','partner')
    const next=week(score(19,threshold),score(21,threshold))
    expect(next.advice?.kind).toBe('advance')
+   const tip=monthCoaching(score(21,threshold),score(19,threshold),undefined,today)
+   expect(tip.version).toBe('pressure')
+   expect(tip.reason).toContain(threshold+'/10')
+   expect(monthCoaching(score(21,threshold),score(19,threshold-1),undefined,today).version).toBe('control')
    expect(next.previous).toBeUndefined()
    expect(next.block.target).toMatch(/^Add pressure · /)
    expect(next.block.target).not.toContain('Private')
@@ -49,6 +54,9 @@ describe('Weekly coaching',()=>{
   }
  })
  it('does not assign partner cues to a solo split-step session',()=>{
+  const tip=monthCoaching(played(23,[9,8,8],'movement'),played(20,[9,9,9],'movement'),undefined,today)
+  expect(tip.version).toBe('control')
+  expect(tip.reason).toContain('needs a partner')
   const next=week(played(20,[9,9,9],'movement'),played(23,[9,8,8],'movement'))
   expect(next.advice?.kind).toBe('hold')
   expect(next.mode).toBe('Build control')

@@ -1,29 +1,38 @@
 import type {SupabaseClient} from '@supabase/supabase-js'
 import type {PlayerCalendarItem} from '../../lib/player-calendar-items'
-import type {PracticeShare} from '../../lib/partner-practice'
-import {tiqSkills} from '../../lib/tiq-assessment-skills'
+import {partnerSkill,quickPartnerCue,type PartnerSession,type PracticeShare} from '../../lib/partner-practice'
+import {pressurePrefix} from './tiq-development'
 import {calendarPracticeFocusVersion} from '../../lib/level-up/scorecard-practice'
-import {calendarRequest,localCalendarDate,readCalendarItem} from './calendar-data'
+import {calendarRequest,localCalendarDate,personalCalendarOccurrence,readCalendarItem} from './calendar-data'
+import {scheduledPracticeContext} from './scheduled-practice-context'
 import {practiceCourtFromLocation} from './practice-court'
 
 // Only catalog names can enter a draft. Calendar titles, free-form locations,
 // court labels, goals and match reviews stay in the player's private calendar.
 export function partnerPractice(item:PlayerCalendarItem,now=new Date()){
  if(item.kind!=='practice'||item.recurrenceRule||item.practiceCompletion)return
- const skill=tiqSkills.find(s=>s.drill.id===item.practiceFocus?.cardId)
- if(!skill||item.date<localCalendarDate(now))return
+ if(!item.practiceFocus||item.date<localCalendarDate(now))return
+ const {cardId,target}=item.practiceFocus
+ let skill
+ try{skill=partnerSkill(cardId)}catch{return}
  const start=new Date(item.date+'T'+(item.time||'12:00'))
  if(!Number.isFinite(start.getTime())||item.time&&start<=now)return
  const day=start.toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric',
   ...(start.getFullYear()!==now.getFullYear()?{year:'numeric' as const}:{})})
  const when=item.time?day+' at '+start.toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'}):day+' (time flexible)'
- return {title:skill.drill.title,when,club:practiceCourtFromLocation(item.location)?.club.name}
+ return {title:skill.drill.title,when,club:practiceCourtFromLocation(item.location)?.club.name,
+  ...(target===quickPartnerCue(cardId)?{oneRound:true as const}:{})}
+}
+export function weekPartnerDrill(id:string,target:string){
+ return id==='return-depth-lane'||id==='volley-ready-split'||id==='30-30-pressure-game'||id==='crosscourt-consistency'||
+  id==='split-step-rhythm'&&target.startsWith(pressurePrefix)
 }
 export type PartnerPractice=NonNullable<ReturnType<typeof partnerPractice>>
 
 export function partnerMessage(practice:PartnerPractice,includeClub:boolean){
  const where=includeClub&&practice.club?' at '+practice.club:''
- return `Want to join me for ${practice.title}${where} on ${practice.when}?`
+ const zone=practice.when.includes(' at ')?' CT':''
+ return `Want to join me for ${practice.oneRound?'a 5-minute round of ':''}${practice.title}${where} on ${practice.when}${zone}?`
 }
 
 export function samePartnerPractice(saved:PlayerCalendarItem,item:PlayerCalendarItem|null,now=new Date()){
@@ -38,7 +47,7 @@ export function practiceInvitation(client:SupabaseClient,owner:string,current:()
  return {details,share:(recipient:string,includeClub:boolean):PracticeShare=>{
   const clubId=includeClub&&practiceCourtFromLocation(saved.location)?.club.id
   return {recipient,event:saved.id,updatedAt:saved.updatedAt,cardId:saved.practiceFocus!.cardId,
-   date:saved.date,time:saved.time,...(clubId?{clubId}:{})}
+   date:saved.date,time:saved.time,...(details.oneRound?{oneRound:true}:{}),...(clubId?{clubId}:{})}
  },verify:async()=>{
   let latest
   try{
@@ -51,3 +60,19 @@ export function practiceInvitation(client:SupabaseClient,owner:string,current:()
  }}
 }
 export type PracticeInvitation=NonNullable<ReturnType<typeof practiceInvitation>>
+export type PartnerLaunch=(trigger:HTMLButtonElement,invite:PracticeInvitation)=>void
+
+export function myPartnerDrill(session:PartnerSession,item:PlayerCalendarItem|null){
+ if(!session.myEvent||item?.id!==session.myEvent||item.date!==session.date||item.time!==session.time||
+  item.practiceFocus?.cardId!==session.cardId||item.recurrenceRule)return
+ const scheduled=scheduledPracticeContext(personalCalendarOccurrence(item),item.practiceFocus)
+ if(!scheduled)return
+ if(item.practiceCompletion)return item.practiceCompletion.state==='completed'?'completed':undefined
+ return {scheduled,focus:item.practiceFocus}
+}
+
+export async function loadPartnerDrill(client:SupabaseClient,owner:string,current:()=>boolean,session:PartnerSession){
+ if(!current()||!session.myEvent)return
+ const data=await calendarRequest(client,owner,current,{item:session.myEvent})
+ if(current()&&data.practiceFocusVersion===calendarPracticeFocusVersion)return myPartnerDrill(session,readCalendarItem(data.item))
+}

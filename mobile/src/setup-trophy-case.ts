@@ -1,4 +1,6 @@
 import {playerMedals,personalMedalsHtml} from './player-medals'
+import {bindChallenge,challengeDisclosure} from './partner-challenge'
+import {firstPartyBuild} from './build-scope'
 import {milestoneHtml} from './tiq-milestones-view'
 import {localCalendarDate} from './calendar-data'
 import {countedPractices,type CountedPractice} from './tiq-practice-progress'
@@ -81,6 +83,7 @@ export function mountSetupTrophyCase(
     <p role="status" tabindex="-1" data-setup-status></p>
     <div data-player-profile-card></div>
     <section class="personal-medals"><button type="button" class="secondary" aria-expanded="false">Monthly medals</button><div role="status" hidden></div></section>
+    ${firstPartyBuild?challengeDisclosure(true):''}
     <div data-season-recap></div>
     <p role="status" data-medal-status hidden></p>
     <div data-coach-medals></div>
@@ -111,6 +114,7 @@ export function mountSetupTrophyCase(
     <button type="button" class="secondary" data-setup-refresh>Check Trophy Case</button>
   </details>`
   const disclosure = host.querySelector<HTMLDetailsElement>('details')!
+  if(firstPartyBuild)bindChallenge(host,client,owner,()=>active()&&disclosure.open)
   const status = host.querySelector<HTMLElement>('[data-setup-status]')!
   const awards = host.querySelector<HTMLElement>('[data-competition-awards]')!
   const medals = host.querySelector<HTMLElement>('[data-coach-medals]')!
@@ -373,6 +377,8 @@ export function mountSetupTrophyCase(
   }
   refresh.onclick = () => { void load() }
   disclosure.ontoggle = () => {
+    const partner=host.querySelector<HTMLDetailsElement>('[data-partner-week]')
+    if(partner&&!disclosure.open)partner.open=false
     if(!disclosure.open)host.querySelector('[data-season-recap]')?.replaceChildren()
     if(!disclosure.open)host.querySelector('[data-player-profile-card]')?.replaceChildren()
     const reopened = disclosure.open && !isOpen

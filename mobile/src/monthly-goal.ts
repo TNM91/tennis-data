@@ -1,6 +1,6 @@
 import {clearMatchFocus} from './tiq-match-focus'
 import {clearSkillMonths} from './skill-month'
-import {syncKey,reviewKey,takeawayKey} from './tiq-progress-keys'
+import {developmentKey,syncKey,reviewKey,takeawayKey} from './tiq-progress-keys'
 import {localCalendarDate} from './calendar-data'
 import type {TrainingSession} from './level-up-data'
 import {medalHtml} from './practice-awards'
@@ -33,6 +33,7 @@ function save(owner:string,book:RecordBook){
 export function clearMonthlyGoal(owner:string){
  try{
   localStorage.removeItem(key(owner))
+  localStorage.removeItem(developmentKey(owner))
   clearSkillMonths(owner)
   localStorage.removeItem('tiq:monthly-medals:'+owner)
   clearMatchFocus(owner)

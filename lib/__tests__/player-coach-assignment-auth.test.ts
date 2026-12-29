@@ -26,7 +26,8 @@ describe('player coach assignment ownership', () => {
     const board = {...createTacticalTemplate('poach'), note: '', cues: []}
     const reference = {id: board.id, updatedAt: now}
     const rows: Record<string, Record<string, unknown>[]> = {
-      coach_player_links: [{id: 'link', player_user_id: 'player', status: 'active', updated_at: now}],
+      coach_player_links: [{id: 'link', player_user_id: 'player', status: 'active', updated_at: now,
+        notes: 'Private staff memo', player_phone: 'Private phone', player_email: 'Private email'}],
       coach_assignments: [
         {id: 'practice', student_link_id: 'link', status: 'assigned', title: 'Poach', updated_at: now,
           assignment_json: {tactics: reference, tacticsBoard: {reference, board}}},
@@ -49,6 +50,8 @@ describe('player coach assignment ownership', () => {
     const get = (suffix = '') => GET(new Request(base + suffix))
     auth.mockResolvedValue({ok: true, userId: 'player', supabase})
     const list = await (await get()).json()
+    expect(list.coachLinks[0]).toMatchObject({id:'link',status:'active',playerUserId:'player',notes:'',playerPhone:'',playerEmail:''})
+    expect(JSON.stringify(list)).not.toContain('Private')
     expect(list.assignments).toHaveLength(1)
     expect(list.assignments[0].assignment).toEqual({tactics: reference})
     const shared = await get('?board=practice')

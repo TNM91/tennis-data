@@ -110,7 +110,7 @@ export function coachPreviewRequest(method: string, url: URL, body?: BodyInit | 
     if(draft.tactics&&!tacticsBoard)return Response.json({}, {status:409})
     const drill=tiqSkills.find(skill=>skill.id===draft.assessmentDrill)?.drill
     if (!rows.some(a => a.id === draft.id)) rows.unshift({id: draft.id, studentLinkId: selected, title: draft.title, focus: draft.focus, dueDate: draft.dueDate, status: draft.status, assignment: {...(draft.recipe?buildCoachLessonRecipe(draft.recipe).assignment:{}),detail: draft.instructions, expectedEvidence: draft.evidence,
-      ...(tacticsBoard?{tactics:draft.tactics,tacticsBoard}:{}),...(drill?{cardId:drill.id}:{})}, updatedAt: new Date().toISOString()})
+      ...(tacticsBoard?{tactics:draft.tactics,tacticsBoard}:{}),...(drill?{cardId:drill.id}:{}),...(draft.tiqGrowth?{tiqGrowth:draft.tiqGrowth}:{})}, updatedAt: new Date().toISOString()})
     assignments.set(selected, rows)
    }
   } else {

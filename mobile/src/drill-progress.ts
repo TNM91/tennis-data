@@ -21,8 +21,11 @@ export function selectDrillHistory(rows:TrainingSession[],id:string){return id?r
 // Decode only the exact count block written by drillSessionNote. Keep unknown
 // or inconsistent text in the original note rather than guessing its meaning.
 export function readDrillEvidence(card:LevelUpCard,row:TrainingSession){
- if(drillHistoryKey(row)!==card.id||!card.playbook)return null
- const paragraphs=row.note.split('\n\n')
+ return drillHistoryKey(row)===card.id?decodeDrillCounts(card,row.note):null
+}
+export function decodeDrillCounts(card:LevelUpCard,note:string){
+ if(!card.playbook)return null
+ const paragraphs=note.split('\n\n')
  const line=paragraphs[0].startsWith('Practice target: ')?paragraphs[1]:paragraphs[0]
  if(!line)return null
  const mode=card.playbook.versions.find(mode=>line.startsWith(`${mode.label} · ${card.playbook!.countLabel}: `))
@@ -404,6 +407,8 @@ export function breakthroughHtml(current:TrainingSession,history:TrainingSession
 // Use the same Monday boundaries and comparable rounds as the private chart.
 export function weeklyPracticePick(owner:string,history:TrainingSession[],now:Date){
  const monday=new Date(getWeeklyLevelUpPlanWeekStart(now)+'T00:00:00')
+ const lastWeek=new Date(monday)
+ lastWeek.setDate(lastWeek.getDate()-7)
  const start=new Date(monday)
  start.setDate(start.getDate()-21)
  const rows=history.filter(row=>row.playerUserId===owner&&Date.parse(row.completedAt)>=start.getTime()&&Date.parse(row.completedAt)<=now.getTime())
@@ -424,8 +429,18 @@ export function weeklyPracticePick(owner:string,history:TrainingSession[],now:Da
   const retry=goal==='close'||goal==='retry'
   const completed=rows.filter(item=>drillHistoryKey(item)===id&&Date.parse(item.completedAt)>=monday.getTime()).length
   const sessionWeek=new Date(getWeeklyLevelUpPlanWeekStart(new Date(row.completedAt))+'T00:00:00').getTime()
-  const prior=rows.find(item=>Date.parse(item.completedAt)<sessionWeek&&comparableCounts(item,row,card,score))
-  const before=prior&&readDrillEvidence(card,prior)
+  // In descending time order, the last comparable session and the last one
+  // before Monday can be different results. Keep both comparisons explicit.
+  const currentTime=Date.parse(row.completedAt)
+  let recent:DrillCounts|null=null,before:DrillCounts|null=null
+  for(const item of rows){
+   const time=Date.parse(item.completedAt)
+   if(time>=currentTime||(recent&&time>=sessionWeek))continue
+   const previous=comparableCounts(item,row,card,score)
+   if(!previous)continue
+   recent??=previous
+   if(time<sessionWeek){before=previous;break}
+  }
   const revisit=!completed
   const advance=!retry&&!revisit&&step.advance
   const version=retry||step.reset?'control':advance?'pressure':score.version
@@ -443,21 +458,24 @@ export function weeklyPracticePick(owner:string,history:TrainingSession[],now:Da
    'Aim for 7/10 in two rounds.'
   const target=(retry&&practiceRetryTarget(row)?.target)||(revisit||retry?card.cue:step.direction)
   const evidence=before?before.clean+'/'+before.attempts+' → '+total:total
+  const recentEvidence=recent?recent.clean+'/'+recent.attempts+' → '+total:total
   const slipping=before&&score.clean<before.clean&&!advance
-  const priority=retry?0:slipping?1:advance?2:revisit?3:4
+  // Keep deliberate retries first. An older drill is a fallback, even after a dip.
+  const older=currentTime<lastWeek.getTime()
+  const priority=retry?0:older?5:slipping?1:advance?2:revisit?3:4
   const trend=step.form?{
    totals:step.form.totals,attempts:score.attempts,mode:score.label,weak:step.form.weak,
    goal:step.form.weak>=0?'Round '+(step.form.weak+1)+' stayed below 7/10. Aim for seven clean reps.':
     !retry&&!revisit&&version===score.version?'Aim for '+Math.min(score.clean+1,score.attempts)+'/'+score.attempts+' next time.':context
   }:null
-  return [{id,completed,reason,context,target,version,action,evidence,priority,trend}]
+  return [{id,completed,reason,context,target,version,action,evidence,comparesWeeks:!!before,recentEvidence,priority,trend}]
  })
  return picks.sort((a,b)=>a.priority-b.priority)[0]
 }
 
 // Compare complete sessions in the same drill, difficulty and playing setting.
 // Equal timestamps share one baseline so their input order cannot earn a medal.
-export function fullSessionGains(owner:string,history:TrainingSession[],now:Date){
+export function fullSessionScores(owner:string,history:TrainingSession[],now:Date){
  const scored=history.flatMap(row=>{
   const time=Date.parse(row.completedAt)
   if(row.playerUserId!==owner||!Number.isFinite(time)||time>now.getTime())return []
@@ -473,10 +491,17 @@ export function fullSessionGains(owner:string,history:TrainingSession[],now:Date
   const prior=groups.get(key)
   if(prior?.time===time)return []
   groups.set(key,{time,last:result.clean,best:Math.max(result.clean,prior?.best??0)})
-  if(!prior||prior.last>=result.clean)return []
-  return [{day:localCalendarDate(new Date(time)),time,title:card.title,mode:result.label,setting:trainingContextLabel(context),
-   before:prior.last,after:result.clean,attempts:result.attempts,
-   gain:(result.clean-prior.last)/result.attempts,best:result.clean>prior.best}]
+  // Keep personal notes, goals and session IDs out of derived scores.
+  return [{key,day:localCalendarDate(new Date(time)),time,card,version:result.version,mode:result.label,context,
+   before:prior?.last,after:result.clean,attempts:result.attempts,best:!!prior&&result.clean>prior.best}]
+ })
+}
+
+export function fullSessionGains(owner:string,history:TrainingSession[],now:Date){
+ return fullSessionScores(owner,history,now).flatMap(({day,time,card,mode,context,before,after,attempts,best})=>{
+  if(before===undefined||before>=after)return []
+  return [{day,time,title:card.title,mode,setting:trainingContextLabel(context),
+   before,after,attempts,gain:(after-before)/attempts,best}]
  })
 }
 

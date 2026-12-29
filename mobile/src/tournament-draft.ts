@@ -1,3 +1,4 @@
+import {firstWeek} from './first-week'
 import {CapacitorHttp} from '@capacitor/core'
 import type {SupabaseClient} from '@supabase/supabase-js'
 import {formatCalendarDay} from '../../lib/calendar-date'
@@ -278,6 +279,7 @@ export function openTournamentDraft(
       const saved = readSavedTournamentDraft(result.saved)
       if (saved.revision !== write.revision ||
           JSON.stringify(saved.draft) !== JSON.stringify(write.draft)) throw Error('Save not confirmed')
+      firstWeek.reach(owner,'compete','tournament')
       revision = saved.revision
       pending = null
       state = 'saved'

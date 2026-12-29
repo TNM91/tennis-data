@@ -1,3 +1,4 @@
+import {firstWeek} from './first-week'
 import {Clipboard} from '@capacitor/clipboard'
 import type {SupabaseClient} from '@supabase/supabase-js'
 import type {TeamScope} from './team-room-data'
@@ -37,6 +38,7 @@ export function openCaptainInvites(client:SupabaseClient,owner:string,scope:Team
    const result=await captainInvitesRequest(client,owner,current,scope,intent);if(!current())return
    if(!result.invite)throw new CaptainInviteError('The invite receipt could not be confirmed. Retry the same action.',true)
    mergeSelected(result.invite);pending=null
+   if(intent.action==='create'&&inviteState(result.invite)==='active')firstWeek.reach(owner,'teams','team','invite')
    notice=intent.action==='create'?(inviteState(result.invite)==='active'?'Invite ready. Choose Share invite to send it.':'This link is no longer active. Create a new link when ready.'):'Invite revoked. Existing team members keep their access.'
   }catch(cause){if(current()){failed=true;notice=cause instanceof Error?cause.message:'Invite unavailable.';if(!(cause instanceof CaptainInviteError&&cause.uncertain)){pending=null;loaded=false;selectedVerified=false}}}
   finally{if(current()){busy=false;render();focus(pending||!selected?'[data-captain-invite-status]':'#captain-selected-heading')}}

@@ -34,7 +34,8 @@
  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;padding:4px;
  margin:0 0 12px;border:1px solid #40648a;border-radius:16px;background:#061931
 }
-.family-home .family-toggle:has(button:nth-child(3)){grid-template-columns:minmax(44px,.8fr) minmax(58px,1fr) minmax(0,1.65fr)}
+.family-home .family-toggle:has(button:nth-child(3)){display:flex;flex-wrap:wrap}
+.family-home .family-toggle:has(button:nth-child(3)) button{flex:1 0 max-content;width:auto;min-width:44px;max-width:100%}
 .family-home .family-toggle button{
  display:block;min-width:0;min-height:44px;margin:0;padding:5px 4px;color:#c8daf1;
  background:transparent;border:1px solid transparent;border-radius:12px;box-shadow:none;

@@ -12,7 +12,7 @@ export function timeLabel(time:string){
 export function attachedPractice(share:PracticeShare){
  const club=listedHittingClub(share.clubId)
  return `<aside class="partner-attachment"><strong>Practice invite · ${html(partnerSkill(share.cardId).drill.title)}</strong>
- <span>${html(formatCalendarDay(share.date,false))} · ${timeLabel(share.time)}${club?' · '+html(club.name):''}</span>
+ <span>${html(formatCalendarDay(share.date,false))} · ${timeLabel(share.time)}${share.oneRound?' · 5 min':''}${club?' · '+html(club.name):''}</span>
  <button type="button" class="secondary" data-partner-detach>Message only</button></aside>`
 }
 

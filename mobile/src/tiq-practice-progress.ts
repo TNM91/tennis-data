@@ -21,7 +21,7 @@ export function countedPractices(owner:string,rows:TrainingSession[],now:Date){
   const result=card&&readDrillEvidence(card,row)
   if(!result||result.recorded!==result.rounds)return []
   seen.add(row.id)
-  return [{skill,time,day:localCalendarDate(new Date(time)),result,context:row.context}]
+  return [{sessionId:row.id,skill,time,day:localCalendarDate(new Date(time)),result,context:row.context}]
  }).sort((a,b)=>b.time-a.time)
 }
 export type CountedPractice=ReturnType<typeof countedPractices>[number]

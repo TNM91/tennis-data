@@ -431,7 +431,7 @@ const trainingFixture={
  enabled:new URL(location.href).searchParams.has('school-practice'),shared:testSeason,
  last:'3e51802b-565e-409a-abf0-2129ac45ddc1',starts:'2028-03-10T21:00:00Z',
  plan:{focus:testSeason?'rally':'net',minutes:90,courts:4,honor:testSeason?'none':'teamwork',revision:1},
- entry:{attendance:'present',medal:'effort',cue:'recover',drill:'wall-rally-rhythm',revision:1},
+ entry:{attendance:'present',medal:new URL(location.href).searchParams.has('no-practice-medal')?'none':'effort',cue:'recover',drill:'wall-rally-rhythm',revision:1},
  marked:new Map<string,Record<string,unknown>>(),
 }
 window.fetch=async(input,init)=>{
@@ -585,6 +585,24 @@ window.fetch=async(input,init)=>{
  const url=new URL(typeof input==='string'?input:input instanceof URL?input.href:input.url,location.href)
  const completionReply=await completionPreview(currentNavigationOwner(),url,init?.method||'GET',init?.body)
  if(completionReply)return completionReply
+ if(url.pathname==='/api/mobile/first-party/partner-challenge'&&new URL(location.href).searchParams.has('partner-week')){
+  const f=Reflect.get(window,'partnerWeekFixture')
+  const owner=currentNavigationOwner(),base={ok:true,releaseScope:'first-party',owner}
+  if(url.searchParams.has('medals'))return Response.json({...base,best:3})
+  const data=init?.body?JSON.parse(String(init.body)):Object.fromEntries(url.searchParams)
+  const session=playerChatFixture.partnerSessions.find(s=>s.id===data.practice&&s.myEvent===data.event)
+  if(!session)return Response.json({ok:false},{status:403})
+  if(init?.body){
+   f.writes.push(data)
+   if(f.revision!==data.revision)return Response.json({ok:false},{status:409})
+   f.mine=data.action==='count'
+   f.revision=crypto.randomUUID()
+   if(f.lost){f.lost=false;return Response.json({ok:false},{status:503})}
+  }
+  const run=f.mine&&f.partner?3:2
+  return Response.json({...base,practice:data.practice,event:data.event,challenge:{mine:f.mine,partner:f.partner,
+   revision:f.revision,thisWeek:run===3,streak:run,best:run,status:'ready'}})
+ }
  if(url.origin===location.origin)return originalFetch(input,init)
  if(url.pathname==='/api/mobile/first-party/leagues/draft'){
   const owner=currentNavigationOwner()

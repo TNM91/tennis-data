@@ -1,4 +1,5 @@
 import {PRODUCT_MOTTO} from '../../lib/product-story'
+import {firstPartyBuild} from './build-scope'
 import websiteUi from '../generated/website-ui.json'
 import {accountLinksHtml} from './account-actions'
 import {html} from './match-details'
@@ -22,7 +23,7 @@ export function welcomeHtml(storageUnavailable:boolean){
    </button>`:''}
    <button type="button" class="secondary app-tool native-entry-featured" id="browse-public" aria-labelledby="welcome-explore-title" aria-describedby="welcome-explore-detail">
     <span class="app-tool-icon" aria-hidden="true">${websiteUi.icons.explore}</span>
-    <span class="app-tool-copy"><strong id="welcome-explore-title">Explore without signing in</strong><span id="welcome-explore-detail">Players, teams, leagues and TIQ rankings</span></span>
+    <span class="app-tool-copy"><strong id="welcome-explore-title">Explore without signing in</strong><span id="welcome-explore-detail">${firstPartyBuild?'Find courts, clubs and local leagues':'Players, teams, leagues and TIQ rankings'}</span></span>
     <span aria-hidden="true">›</span>
    </button>
    ${storageUnavailable?storageNotice:`<button type="button" class="secondary app-tool" id="welcome-signin" aria-labelledby="welcome-account-title" aria-describedby="welcome-account-detail">

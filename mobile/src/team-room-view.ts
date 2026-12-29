@@ -1,3 +1,4 @@
+import {firstWeek} from './first-week'
 import type {SeasonHandoff} from './season-handoff'
 import type {PairPlan} from './season-performance'
 import {chatLineupCard} from './captain-lineup-card'
@@ -109,7 +110,8 @@ export type TeamResultsReturn = {roomId:string;scope:TeamScope;position:TeamResu
 export function showTeamRoom(app:HTMLElement,client:SupabaseClient,userId:string,isCurrent:()=>boolean,
  initialScope?:TeamChatDestination,alerts?:{unread:()=>ChatUnread|null;refresh:()=>Promise<void>;mountNotifications:(host:HTMLElement)=>void},
  entry?:{view:CompeteTeamAction;back:()=>void},
- results?:{drafts:TeamScoreDraftSession;openScorecard:(seed:CalendarScorecardSeed,source:TeamResultsReturn)=>void;onScheduleChanged:()=>void;returnTo?:TeamResultsReturn}) {
+ results?:{drafts:TeamScoreDraftSession;openScorecard:(seed:CalendarScorecardSeed,source:TeamResultsReturn)=>void;onScheduleChanged:()=>void;returnTo?:TeamResultsReturn},
+ startAsCaptain=false) {
  let returnToResults=results?.returnTo
  let initialMessageId=initialScope?.messageId||'',historyFocusId='',alertFocusId=''
  let joinWelcome:{roomId:string;focus:boolean;nextMatch?:Promise<ReviewedNextMatch|null>}|null=
@@ -621,6 +623,7 @@ export function showTeamRoom(app:HTMLElement,client:SupabaseClient,userId:string
    const result=await loadTeamRoom(client,userId,valid,selected)
    if(!valid() || version!==revision)return
    if(entry&&!result.room)throw new TeamRoomAccessError('Team access is unavailable.')
+   if(result.room?.canManage&&!result.room.chatRoom)firstWeek.reach(userId,'teams','team')
    if(returnToResults&&(result.room?.id!==returnToResults.roomId||!result.room.manualFixture)){
     throw new TeamRoomAccessError('Team results are unavailable.')
    }
@@ -765,6 +768,7 @@ export function showTeamRoom(app:HTMLElement,client:SupabaseClient,userId:string
     teamDialog=openPrivateTeam(client,userId,current,({scope,roomId},action)=>{
      teamDialog=null
      if(!current())return
+     firstWeek.reach(userId,'teams','team')
      freshDraft();inbox=false;selected=scope;tab='Conversation';createdTeam={roomId,action}
      void load()
     },()=>{
@@ -789,6 +793,14 @@ export function showTeamRoom(app:HTMLElement,client:SupabaseClient,userId:string
    const join=app.querySelector<HTMLButtonElement>('#join-team')
    if(join)join.onclick=openInvite
    app.querySelector<HTMLButtonElement>('#refresh-team')!.onclick=()=>{alerts?.refresh();void load()}
+   // Only the first inbox load from the captain shortcut can open setup.
+   if(startAsCaptain){
+    startAsCaptain=false
+    if(firstPartyBuild&&start&&!snapshot.teams.length&&!document.querySelector('dialog[open]')){
+     createTeam(start)
+     return
+    }
+   }
    app.querySelector<HTMLElement>('h1')?.focus({preventScroll:true});return
   }
   const priorFind=app.querySelector<HTMLFormElement>('#chat-quick-find-panel'),findInput=priorFind?.querySelector<HTMLInputElement>('#chat-search'),findCaret=findInput&&document.activeElement===findInput?{start:findInput.selectionStart,end:findInput.selectionEnd}:null

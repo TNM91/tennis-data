@@ -1,3 +1,4 @@
+import {firstWeek} from './first-week'
 import { CapacitorHttp } from '@capacitor/core'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { formatCalendarDay, isValidCalendarDate } from '../../lib/calendar-date'
@@ -126,6 +127,7 @@ export function openLeagueDraft(client: SupabaseClient, owner: string, current: 
         return
       }
       if (result.saved?.revision !== write.revision) throw Error('League draft save not confirmed.')
+      firstWeek.reach(owner,'compete','league')
       draft = result.saved.draft
       revision = result.saved.revision
       pending = null
@@ -169,7 +171,7 @@ export function openLeagueDraft(client: SupabaseClient, owner: string, current: 
     disposeCheckout = undefined
     const title = state === 'saved' ? 'League draft saved' : 'Set up a league'
     dialog.innerHTML = `<header class="competition-header">
-        <button type="button" class="secondary" data-league-draft-close${busy ? ' disabled' : ''}>Back to Compete</button>
+        <button type="button" class="secondary" data-league-draft-close${busy ? ' disabled' : ''}>Back to ${trigger.closest('.lab-first-week')?'My Lab':'Compete'}</button>
       </header>
       <div class="competition-hero entry-hero">
         <h2 tabindex="-1" id="league-draft-title">${title}</h2>
