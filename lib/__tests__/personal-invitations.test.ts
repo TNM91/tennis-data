@@ -271,6 +271,32 @@ it('uses only saved calendar references and public catalog data for partner repl
  expect(data.room.partnerOffer).toEqual(offer)
 })
 
+it('uses the public one-round goal and keeps new drill links compatible with older chat builds',async()=>{
+ const room={id:inviteId,title:'Jamie',group:false,manage:false,more:false,messages:[],members:[]}
+ const id=crypto.randomUUID(),recipient=crypto.randomUUID(),myEvent='player-calendar-'+crypto.randomUUID()
+ const slot={cardId:'crosscourt-consistency',date:'2030-01-04',time:'17:30'}
+ const practice={...slot,event:myEvent,recipient,updatedAt:expiresAt,oneRound:true}
+ respond({code:'ok'})
+ expect((await write({action:'send',id,room:inviteId,text:'Want to practice?',practice})).status).toBe(200)
+ expect(rpc).toHaveBeenLastCalledWith('native_partner_practice',expect.objectContaining({
+  p_input:expect.objectContaining({goal:expect.stringMatching(/^5 min · /),drill:'Crosscourt Consistency'})
+ }))
+ const offer={id,by:recipient,...slot}
+ const session={...slot,id:crypto.randomUUID(),phase:'playing',revision:id,phone:true,minutes:0,muted:false,shared:false,partnerShared:false}
+ const original={...session,id:crypto.randomUUID(),cardId:'return-depth-lane'}
+ const load=async(expanded:boolean)=>{
+  respond({code:'ok',room})
+  respond({hit:null,partnerOffer:offer,partnerSessions:[{...session,myEvent,privateNotes:'private'},{...original,myEvent:'player-calendar-'+id}]})
+  const headers={[chatHitChangesHeader]:'1','X-TiQ-Partner-Practice':'1','X-TiQ-Partner-Formats':expanded?'1':'0'}
+  return (await (await GET(new Request(path+'?room='+inviteId,{headers}))).json()).room
+ }
+ const old=await load(false),modern=await load(true)
+ expect(old.partnerOffer).toBeNull()
+ expect(old.partnerSessions).toEqual([original])
+ expect(modern.partnerOffer).toEqual(offer)
+ expect(modern.partnerSessions).toEqual([{...session,myEvent},{...original,myEvent:'player-calendar-'+id}])
+})
+
 it('only takes the verified caller and the allowed fields for an accepted session',async()=>{
  const room={id:inviteId,title:'Jamie',group:false,manage:false,more:false,messages:[],members:[]}
  const id='10000000-0000-4000-8000-000000000003',practice='10000000-0000-4000-8000-000000000004'

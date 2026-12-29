@@ -62,19 +62,18 @@ export async function POST(request: Request, context: { params: Promise<{ clubId
     .filter((member) => cleanClubText(member.user_id) !== auth.userId)
     .map((member) => buildCoachStudentLinkPayload({
       id: buildClubCoachStudentLinkId(clubId, cleanClubText(member.id)),
-      playerUserId: cleanClubText(member.user_id),
       playerName: cleanClubText(member.display_name) || cleanClubText(member.email) || 'Club player',
       playerEmail: cleanClubText(member.email),
       playerPhone: cleanClubText(member.phone),
       contactPreference: cleanClubText(member.phone) ? 'both' : 'in_app',
-      setupStatus: cleanClubText(member.user_id) ? 'linked' : 'manual',
+      setupStatus: 'manual',
       status: 'needs_assignment',
       notes: `Connected from ${cleanClubText(club?.name) || 'Club'}.`,
     }, auth.userId))
     .filter((payload): payload is NonNullable<typeof payload> => Boolean(payload))
 
   if (!payloads.length) return Response.json({ ok: true, synced: 0 })
-  const { error } = await auth.supabase.from('coach_player_links').upsert(payloads, { onConflict: 'id' })
+  const { error } = await auth.supabase.rpc('save_owned_coach_roster', { p_rows: payloads, p_from_club: true }).select('id')
   if (error) return Response.json({ ok: false, message: 'The roster could not be connected to Coach Hub.' }, { status: 500 })
   return Response.json({ ok: true, synced: payloads.length })
 }
