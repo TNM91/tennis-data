@@ -8,7 +8,10 @@ import {createTacticalTemplate} from '../tactical/templates'
 import {tiqSkills} from '../tiq-assessment-skills'
 type Row = Record<string, unknown>
 let tables: Record<string, Row[]>, calls: {table: string; operation: string; filters: [string, unknown][]; payload?: Row}[], race = false, failure = false
-function client() {return {from: (table: string) => {
+function client() {return {rpc(name:string){
+ expect(name).toBe('coach_owned_roster')
+ return this.from('coach_player_links')
+},from: (table: string) => {
  const call = {table, operation: 'read', filters: [] as [string, unknown][], payload: undefined as Row | undefined}; calls.push(call); let limit = 999
  const run = (single = false) => {
   if (failure) return {data: null, error: {message: 'private database error'}}

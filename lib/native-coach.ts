@@ -13,25 +13,26 @@ const assignmentFields = 'id,coach_user_id,student_link_id,title,focus,due_date,
 export class NativeCoachFault extends Error {
   constructor(public status: number, message: string) {super(message)}
 }
-function student(row: CoachStudentLinkRow, owner: string,details=false): NativeCoachStudent {
+type RosterStudent = Omit<CoachStudentLinkRow, 'player_id' | 'setup_status'>
+function student(row: RosterStudent, owner: string,details=false): NativeCoachStudent {
   if (row.coach_user_id !== owner) throw Error('Coach ownership mismatch')
   return {id: row.id, name: row.player_name, level: row.level_label, identity: row.identity_slug, status: row.status as NativeCoachStudent['status'], linked: Boolean(row.player_user_id),...(details?{email:row.player_email||'',phone:row.player_phone||'',contactPreference:row.contact_preference||'in_app'}:{}), notes: row.notes, updatedAt: row.updated_at}
 }
 async function ownStudent(client: SupabaseClient, owner: string, id: string) {
-  const {data, error} = await client.from('coach_player_links').select(studentFields).eq('coach_user_id', owner).eq('id', id).abortSignal(AbortSignal.timeout(12000)).maybeSingle()
+  const {data, error} = await client.rpc('coach_owned_roster', {}, {get:true}).select(studentFields).eq('coach_user_id', owner).eq('id', id).abortSignal(AbortSignal.timeout(12000)).maybeSingle()
   if (error) throw Error('Student read failed')
   if (!data) throw new NativeCoachFault(404, 'That student is no longer in your Coach workspace.')
-  return student(data as CoachStudentLinkRow, owner,true)
+  return student(data, owner,true)
 }
 export async function loadNativeCoach(client: SupabaseClient, owner: string, selected = '', filter: CoachRosterFilter = emptyCoachRosterFilter()) {
-  let roster = client.from('coach_player_links').select(studentFields).eq('coach_user_id', owner)
+  let roster = client.rpc('coach_owned_roster', {}, {get:true}).select(studentFields).eq('coach_user_id', owner)
   if (filter.q) roster = roster.ilike('player_name', coachRosterPattern(filter.q))
   if (filter.status !== 'all') roster = roster.eq('status', filter.status)
   if (filter.connection === 'connected') roster = roster.not('player_user_id', 'is', null)
   if (filter.connection === 'roster') roster = roster.is('player_user_id', null)
   const {data, error} = await roster.order('updated_at', {ascending: false}).order('id', {ascending: true}).limit(101).abortSignal(AbortSignal.timeout(12000))
-  if (error) throw Error('Coach students unavailable')
-  const students = ((data ?? []) as CoachStudentLinkRow[]).slice(0, 100).map(row => student(row, owner))
+  if (error || !Array.isArray(data)) throw Error('Coach students unavailable')
+  const students = data.slice(0, 100).map(row => student(row, owner))
   let detail = null
   if (selected) {
     const s = await ownStudent(client, owner, selected)
@@ -41,7 +42,7 @@ export async function loadNativeCoach(client: SupabaseClient, owner: string, sel
     if (rows.some(row => row.coach_user_id !== owner)) throw Error('Assignment ownership mismatch')
     detail = {student: s, assignments: rows.slice(0, 100).map(row => omitAssignmentBoard(mapCoachAssignmentRow(row))), moreAssignments: rows.length > 100}
   }
-  return readNativeCoach({ok: true, owner, checkedAt: new Date().toISOString(), students, moreStudents: (data?.length ?? 0) > 100, detail}, owner, selected)
+  return readNativeCoach({ok: true, owner, checkedAt: new Date().toISOString(), students, moreStudents: data.length > 100, detail}, owner, selected)
 }
 export async function createNativeCoach(client: SupabaseClient, owner: string, draft: CoachCreate) {
   if (draft.kind === 'student') {

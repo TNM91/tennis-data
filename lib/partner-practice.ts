@@ -5,15 +5,18 @@ import {firstPartyPersonalCalendarId} from './native-calendar-contract'
 import {updateTimestamp} from './native-updates-contract'
 import {teamChatMessageId} from './team-chat-cursor'
 import {tiqSkills} from './tiq-assessment-skills'
+import {menu,quickTarget} from './level-up/weekly-drill-options'
 
 export const partnerPracticeHeader='X-TiQ-Partner-Practice'
+export const partnerFormatsHeader='X-TiQ-Partner-Formats'
 type Slot={date:string;time:string}
-export type PracticeShare=Slot&{event:string;updatedAt:string;cardId:string;recipient:string;clubId?:string}
+export type PracticeShare=Slot&{event:string;updatedAt:string;cardId:string;recipient:string;clubId?:string;oneRound?:true}
 export type PartnerOffer=Slot&{id:string;by:string;cardId:string;clubId?:string;focus?:string}
 export const practiceArrivals={way:'On my way',here:'I’m here',late:'Running late'} as const
 export type PracticeArrival=keyof typeof practiceArrivals
 export type PartnerLead=0|30|60|120
 export type PartnerSession=Slot&{
+ myEvent?:string
  id:string;revision:string;cardId:string;clubId?:string;phase:'scheduled'|'arriving'|'playing'|'recap'
  phone:boolean;muted:boolean;minutes:PartnerLead;arrival?:PracticeArrival;partnerArrival?:PracticeArrival
  shared:boolean;partnerShared:boolean;nextFocus?:string;focus?:string
@@ -42,9 +45,20 @@ function slot({date,time}:Record<string,unknown>,requireTime=false){
  return {date,time}
 }
 export function partnerSkill(cardId:string){
+ if(cardId==='crosscourt-consistency')return {drill:{id:cardId,title:'Crosscourt Consistency'},target:menu[cardId].cue}
  const skill=tiqSkills.find(s=>s.drill.id===cardId)
  if(!skill)throw Error('This drill is unavailable.')
  return skill
+}
+export function quickPartnerCue(id:string){
+ if(id==='crosscourt-consistency'||id==='return-depth-lane'||id==='volley-ready-split')return quickTarget(menu[id])
+}
+// The guest always receives a catalog target, never the host's entered text.
+export function partnerTarget(share:Pick<PracticeShare,'cardId'|'oneRound'>){
+ if(!share.oneRound)return partnerSkill(share.cardId).target
+ const target=quickPartnerCue(share.cardId)
+ if(!target)throw Error('Choose a supported one-round practice.')
+ return target
 }
 function details(row:Record<string,unknown>){
  const {cardId,clubId}=row
@@ -54,9 +68,10 @@ function details(row:Record<string,unknown>){
 export function readPracticeShare(raw:unknown):PracticeShare{
  const row=record(raw),{event,updatedAt}=row
  if(typeof event!=='string'||!firstPartyPersonalCalendarId(event)||!updateTimestamp(updatedAt)||
-   Object.keys(row).some(k=>!['event','updatedAt','recipient','cardId','clubId','date','time'].includes(k)))
+   row.oneRound!==undefined&&(row.oneRound!==true||typeof row.cardId!=='string'||!quickPartnerCue(row.cardId))||
+   Object.keys(row).some(k=>!['event','updatedAt','recipient','cardId','clubId','date','time','oneRound'].includes(k)))
   throw Error('Review your saved practice.')
- return {...details(row),event,updatedAt,recipient:identifier(row.recipient)}
+ return {...details(row),event,updatedAt,recipient:identifier(row.recipient),...(row.oneRound===true?{oneRound:true as const}:{})}
 }
 export function readPartnerOffer(raw:unknown):PartnerOffer{
  const row=record(raw)
@@ -74,7 +89,7 @@ function lead(value:unknown):PartnerLead{
  if(value!==0&&value!==30&&value!==60&&value!==120)throw Error('Choose your practice reminder.')
  return value
 }
-export function readPartnerSessions(raw:unknown):PartnerSession[]{
+export function readPartnerSessions(raw:unknown,includeMyEvent=true):PartnerSession[]{
  if(!Array.isArray(raw)||raw.length>8)throw Error('Check your practices.')
  const seen=new Set<string>()
  return raw.map(item=>{
@@ -85,6 +100,7 @@ export function readPartnerSessions(raw:unknown):PartnerSession[]{
    throw Error('Check your practices.')
   seen.add(id)
   return {...details(row),id,revision:identifier(row.revision),phase,shared,partnerShared,phone,muted,minutes:lead(row.minutes),
+   ...(includeMyEvent&&typeof row.myEvent==='string'&&firstPartyPersonalCalendarId(row.myEvent)?{myEvent:row.myEvent}:{}),
     ...(shared&&row.nextFocus!==undefined?{nextFocus:practiceFocus(row.nextFocus)}:{}),
     ...(row.focus!==undefined?{focus:practiceFocus(row.focus)}:{}),
     ...(row.arrival!==undefined?{arrival:arrival(row.arrival)}:{}),

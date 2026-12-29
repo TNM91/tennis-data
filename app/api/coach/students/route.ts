@@ -20,8 +20,9 @@ export async function GET(request: Request) {
   if (!auth.ok) return auth.response
 
   const { data, error } = await auth.supabase
-    .from('coach_player_links')
+    .rpc('coach_owned_roster', {}, {get:true})
     .select(studentSelect)
+    .eq('coach_user_id',auth.userId)
     .order('updated_at', { ascending: false })
     .limit(100)
 
@@ -30,7 +31,7 @@ export async function GET(request: Request) {
   }
 
   const students = ((data ?? []) as CoachStudentLinkRow[]).map(mapCoachStudentLinkRow)
-  return Response.json({ ok: true, students })
+  return Response.json({ ok: true, students }, { headers: { 'Cache-Control': 'private, no-store' } })
 }
 
 export async function POST(request: Request) {
@@ -50,8 +51,7 @@ export async function POST(request: Request) {
   }
 
   const { data, error } = await auth.supabase
-    .from('coach_player_links')
-    .upsert(payload, { onConflict: 'id' })
+    .rpc('save_owned_coach_roster', { p_rows: [payload] })
     .select(studentSelect)
     .single()
 
@@ -59,7 +59,7 @@ export async function POST(request: Request) {
     return Response.json({ ok: false, message: buildCoachStudentSaveErrorMessage(error.message) }, { status: 500 })
   }
 
-  return Response.json({ ok: true, student: mapCoachStudentLinkRow(data as CoachStudentLinkRow) })
+  return Response.json({ ok: true, student: mapCoachStudentLinkRow(data as CoachStudentLinkRow) }, { headers: { 'Cache-Control': 'private, no-store' } })
 }
 
 function buildCoachStudentSaveErrorMessage(message: string) {

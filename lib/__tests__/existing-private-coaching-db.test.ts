@@ -21,12 +21,15 @@ it('rechecks historical chats, assignments, inbox, badge and a claimed alert whe
  const checkVisible=async(visible:boolean)=>{
   const n=visible?1:0
   await asMember(player)
-  for(const table of ['coach_player_links','coach_assignments','internal_conversations','internal_messages','native_first_party_updates']){
+  expect(await rows('select id,coach_user_id,player_user_id,player_name,status from coach_player_links')).toHaveLength(n)
+  expect(await rows('select * from coach_owned_roster()')).toHaveLength(0)
+  for(const table of ['coach_assignments','internal_conversations','internal_messages','native_first_party_updates']){
    expect(await rows('select * from '+table),table).toHaveLength(n)
   }
   expect(await rows('select * from internal_notifications')).toHaveLength(2*n)
   expect(await rows('select * from internal_conversation_participants')).toHaveLength(2*n)
   await asMember(coach)
+  expect(await rows("select notes from coach_owned_roster() where status <> 'paused'")).toHaveLength(n)
   expect(await rows('select * from coach_assignments')).toHaveLength(n)
   expect(await rows('select * from internal_messages')).toHaveLength(n)
   await admin()
@@ -40,6 +43,7 @@ it('rechecks historical chats, assignments, inbox, badge and a claimed alert whe
   await db.exec(readFileSync('lib/__tests__/fixtures/account-erasure-audited-schema.sql','utf8'))
   await db.exec(`
    create schema private;
+   create function public.account_erasure_catalog_ready() returns boolean language sql as $$ select true $$;
    create function auth.uid() returns uuid language sql stable as $$
      select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid
    $$;
@@ -84,9 +88,38 @@ it('rechecks historical chats, assignments, inbox, badge and a claimed alert whe
   await db.exec(`insert into coach_assignments(id,coach_user_id,student_link_id,status) values('practice-one','${coach}','student-one','assigned')`)
   await admin()
   await db.exec(sql('20261227000600_existing_private_coaching'))
+  await db.exec(sql('20261228000600_coach_owned_roster'))
+  await db.exec(sql('20261228000700_coach_private_columns'))
   await checkVisible(false)
   await db.exec(`insert into private.native_age_decisions(member,band) values('${player}','adult'),('${coach}','adult')`)
   await checkVisible(true)
+  const rosterRow={id:'student-one',coach_user_id:coach,player_user_id:player,player_name:'Test player',
+   identity_slug:'test',level_label:'Club',contact_preference:'in_app',setup_status:'linked',status:'active',
+   notes:'Staff only',player_email:'player@example.test',player_phone:'555-0100',updated_at:new Date().toISOString()}
+  const save=async(...entries:unknown[])=>(await db.query(
+   'select notes,player_email,player_phone from save_owned_coach_roster($1::jsonb)',[JSON.stringify(entries)])).rows
+  await asMember(coach)
+  await expect(save({...rosterRow,id:'unconfirmed'})).rejects.toMatchObject({code:'42501'})
+  expect(await save(rosterRow)).toEqual([{notes:'Staff only',player_email:'player@example.test',player_phone:'555-0100'}])
+  await db.exec("update coach_player_links set notes='Edited' where id='student-one' returning id")
+  expect(await rows('select notes from coach_owned_roster()')).toEqual([{notes:'Edited'}])
+  const club = {...rosterRow,player_user_id:null,notes:'Imported',status:'needs_assignment',player_phone:'555-0123'}
+  const resync=await db.query('select player_user_id,notes,player_phone,status from save_owned_coach_roster($1::jsonb,true)',[JSON.stringify([club])])
+  expect(resync.rows).toEqual([{player_user_id:player,notes:'Edited',player_phone:'555-0123',status:'active'}])
+  await asMember(player)
+  for(const col of ['notes','player_phone','player_email']){
+   await expect(rows('select '+col+' from coach_player_links')).rejects.toMatchObject({code:'42501'})
+  }
+  expect(await rows("select * from private.coach_roster_details('student-one')")).toEqual([])
+  await expect(save(rosterRow)).rejects.toMatchObject({code:'22023'})
+  await expect(save({...rosterRow,id:'a-first',player_user_id:null,coach_user_id:player},
+    {...rosterRow,coach_user_id:player,player_user_id:null})).rejects.toMatchObject({code:'42501'})
+  expect(await rows('select id from coach_owned_roster()')).toEqual([])
+  await admin()
+  await db.exec('begin')
+  await asMember(coach)
+  expect(await save({...rosterRow,id:'second',player_user_id:null},rosterRow)).toHaveLength(2)
+  await db.exec('rollback')
   await db.exec('begin')
   await asMember(coach)
   await post()

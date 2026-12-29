@@ -599,5 +599,28 @@ it('rehearses partner practice, coaching and supervised Schools from the 478 bas
     has_function_privilege('anon',$1,'execute') as guest,has_function_privilege('authenticated',$1,'execute') as member`,['public.'+routine])
    expect(permissions.rows).toEqual([{backend:true,guest:false,member:false}])
   }
+  // The API must be able to switch roster readers before removing the old
+  // column grants. Rehearse the two phases in one disposable transaction.
+  const staged=['20261228000400','20261228000500','20261228000600','20261228000700']
+  const access=async()=> (await db.query(`select
+   to_regprocedure('public.native_partner_challenge(uuid,jsonb)') is not null as challenge,
+   to_regprocedure('public.coach_owned_roster()') is not null as roster,
+   has_column_privilege('authenticated','public.coach_player_links','notes','select') as old_read,
+   has_column_privilege('authenticated','public.coach_player_links','id','select') as calendar`)).rows[0]
+  const rosterBaseline={challenge:false,roster:false,old_read:true,calendar:true}
+  expect(await access()).toEqual(rosterBaseline)
+  const current=await inventory()
+  await db.exec('begin')
+  for(const id of staged){
+   const file=(await read(id)).trim()
+   expect(file).toMatch(/^begin;[\s\S]*commit;$/)
+   await db.exec(file.slice(6,-7))
+   if(id==='20261228000600')expect(await access()).toEqual({...rosterBaseline,challenge:true,roster:true})
+  }
+  expect(await access()).toEqual({challenge:true,roster:true,old_read:false,calendar:true})
+  expect(await inventory()).toEqual(current)
+  await db.exec('rollback')
+  expect(await access()).toEqual(rosterBaseline)
+  expect(await inventory()).toEqual(current)
  }finally{await db.close()}
 },90000)

@@ -5,6 +5,7 @@ export function coachDb(tables: Record<string, CoachDbRow[]>) {
  const hooks = {fail: false, beforeWrite: null as null | ((table: string) => void),
   privateCoaching: null as null | ((coach:string,player:string)=>unknown)}
  const client = {rpc:(name:string,args:{p_coach:string;p_player:string})=>{
+  if(name==='coach_owned_roster')return client.from('coach_player_links')
   if(name!=='native_private_coaching_allowed'||!hooks.privateCoaching)throw Error('Unexpected coach RPC')
   const data=hooks.privateCoaching(args.p_coach,args.p_player)
   return {abortSignal:()=>({retry:async()=>({data,error:hooks.fail?{message:'unavailable'}:null})})}

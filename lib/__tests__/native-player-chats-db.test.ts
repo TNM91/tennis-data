@@ -10,6 +10,80 @@ const [owner, contact, guest, stranger, unverified, group, post, groupPost] = Ar
 const contactToken = 'a'.repeat(64)
 const groupToken = 'b'.repeat(64)
 
+async function checkPartnerChallenge(db:PGlite){
+  await db.exec('savepoint weekly_choice')
+  const sql='select public.native_partner_challenge($1,$2) result'
+  const call=async(who:string,input:object)=>(await db.query<{result:{code:string;revision:string;best:number;mine:boolean}}>(sql,[who,JSON.stringify(input)])).rows[0].result
+  const medal=()=>call(owner,{action:'medals'})
+  expect((await db.query("select has_function_privilege('authenticated','native_partner_challenge(uuid,jsonb)','execute') ok")).rows).toEqual([{ok:false}])
+  const booked=(await db.query<{invite:string;event:string;guest_event:string;card:string}>(
+    "select invite,event,guest_event,card from private.partner_practices where decision='accept' and host=$1 and guest=$2 order by invite desc",[owner,contact])).rows
+  expect(booked.length).toBeGreaterThanOrEqual(2)
+  const [p,second]=booked
+  const first={practice:p.invite,action:'read',event:p.event}
+  expect(await call(owner,first)).toMatchObject({status:'early',mine:false,partner:false,best:0})
+  expect(await call(guest,first)).toEqual({code:'forbidden'})
+  expect(await call(contact,first)).toEqual({code:'forbidden'})
+  const move=async(invite:string,days:number)=>{
+    await db.query(`with shifted as (
+     update private.partner_practices set play_date=(now() at time zone 'America/Chicago')::date-$2::int, play_time=''
+     where invite=$1 returning play_date,event,guest_event
+    ) update player_calendar_items set scheduled_date=play_date,scheduled_time='',updated_at='2026-01-01T00:00:00Z'
+      from shifted where id in (event,guest_event)`,[invite,days])
+    await db.query(`update level_up_sessions s set completed_at=((now() at time zone 'America/Chicago')-make_interval(days=>$2)) at time zone 'America/Chicago'
+     from my_lab_goals g,private.partner_practices i where i.invite=$1 and g.goal_id in (i.event,i.guest_event)
+     and s.id=g.payload->>'sessionId'`,[invite,days])
+  }
+  const both=async(practice:typeof p,n:number)=>{
+    await move(practice.invite,0)
+    const request=async(who:string,event:string,num:number)=>{
+      const session='level-up-'+id(num)
+      await db.query(`insert into level_up_sessions(id,player_user_id,focus_id,session_json,access_mode,completed_at,note)
+       values($1,$2,$3,jsonb_build_object('cardId',$3::text),'player_plus',now(),'Personal notes')`,[session,who,practice.card])
+      await db.query(`insert into my_lab_goals(user_id,player_id,goal_id,payload) values($1,'practice-completion:v1',$2,$3)`,
+       [who,event,JSON.stringify({sessionId:session,eventId:event,version:1})])
+      return {action:'count',practice:practice.invite,event,session,revision:practice.invite,updatedAt:'2026-01-01T00:00:00Z'}
+    }
+    const a=await request(owner,practice.event,n),b=await request(contact,practice.guest_event,n+1)
+    expect(await call(owner,{...a,session:b.session})).toEqual({code:'stale'})
+    expect(await call(owner,{...a,updatedAt:'2026-01-02T00:00:00Z'})).toEqual({code:'stale'})
+    expect(await call(owner,a)).toMatchObject({mine:true,partner:false})
+    expect(await call(owner,a)).toEqual({code:'stale'})
+    const peer=await call(contact,{...b,action:'read'})
+    expect(peer).toMatchObject({mine:false,partner:true})
+    expect(JSON.stringify(peer)).not.toContain(a.session)
+    expect(JSON.stringify(peer)).not.toContain('Personal notes')
+    expect(await call(contact,b)).toMatchObject({mine:true,partner:true,streak:1,best:1,thisWeek:true})
+    return a
+  }
+  const original=await both(p,8101)
+  await both(second,8103)
+  expect(await medal()).toEqual({code:'ok',best:1})
+  await move(second.invite,7)
+  expect(await call(owner,first)).toMatchObject({streak:2,best:2,thisWeek:true})
+  await move(second.invite,14)
+  const state=await call(owner,first)
+  expect(state).toMatchObject({streak:1,best:1})
+  await db.exec('savepoint challenge_guard')
+  await db.query("update private.native_age_decisions set band='teen' where member=$1",[owner])
+  expect(await call(contact,{...first,event:p.guest_event})).toEqual({code:'forbidden'})
+  expect((await medal()).best).toBe(0)
+  await db.exec('rollback to challenge_guard')
+  await db.query('insert into team_chat_blocks(owner_user_id,blocked_user_id) values($1,$2)',[contact,owner])
+  expect(await call(owner,first)).toEqual({code:'forbidden'})
+  expect((await medal()).best).toBe(0)
+  await db.exec('rollback to challenge_guard')
+  await db.query("update player_calendar_items set updated_at=now() where id=$1",[p.guest_event])
+  expect(await call(owner,first)).toMatchObject({mine:true,partner:false,streak:0})
+  await db.exec('rollback to challenge_guard')
+  await db.query('delete from level_up_sessions where id=$1',[original.session])
+  expect(await call(owner,first)).toMatchObject({mine:false,partner:true,streak:0,status:'finish'})
+  await db.exec('rollback to challenge_guard')
+  expect(await call(owner,{...first,action:'remove',revision:state.revision})).toMatchObject({mine:false,streak:0})
+  expect(await call(owner,original)).toEqual({code:'stale'})
+  await db.exec('rollback to weekly_choice')
+}
+
 async function checkPracticeDay(db:PGlite,room:string){
   const sql=async(file:string)=>(await readFile('supabase/migrations/'+file+'.sql','utf8')).replace(/^begin;/,'').replace(/commit;\s*$/,'')
   await db.exec((await sql('20261119000100_native_coach_activity')).split('-- The notice and the assignment')[0])
@@ -17,11 +91,12 @@ async function checkPracticeDay(db:PGlite,room:string){
   const group=await sql('20261225000500_group_practice_reminders')
   await db.exec(group.slice(group.indexOf('alter table private.native_hit_push_devices'),group.indexOf('create or replace function private.sync_group_practice_alerts')))
   await db.exec((await sql('20261227000200_match_day_score_alerts')).split('-- Approval lives')[0])
-  const migration=await sql('20261227000400_partner_practice_day')
+  const migration=await sql('20261227000400_partner_practice_day')+'\n'+await sql('20261228000400_partner_own_practice')+'\n'+await sql('20261228000500_partner_week_challenge')
   await db.exec('savepoint rehearsal')
   await db.exec(migration)
   await db.exec('rollback to rehearsal')
   await db.exec(migration)
+  await checkPartnerChallenge(db)
   const practice=id(994)
   const read=async(user:string)=>(await db.query<{s:Array<Record<string,unknown>>}>(
     "select public.native_partner_day_state($1,$2)->'partnerSessions' s",[user,room])).rows[0].s
@@ -37,6 +112,13 @@ async function checkPracticeDay(db:PGlite,room:string){
   const recap={action:'partner_recap',win:'Deep returns',next:'Add pace'}
   expect((await db.query("select has_function_privilege('authenticated','native_partner_session(uuid,uuid,uuid,jsonb)','execute') ok")).rows[0]).toEqual({ok:false})
   expect(await read(guest)).toEqual([])
+  const events=(await db.query<{event:string;guest_event:string}>(
+    'select event,guest_event from private.partner_practices where invite=$1',[practice])).rows[0]
+  expect(events.event).not.toEqual(events.guest_event)
+  expect((await read(owner)).find(s=>s.id===practice)?.myEvent).toBe(events.event)
+  expect((await read(contact)).find(s=>s.id===practice)?.myEvent).toBe(events.guest_event)
+  expect(JSON.stringify(await read(owner))).not.toContain(events.guest_event)
+  expect(JSON.stringify(await read(contact))).not.toContain(events.event)
   expect(await act(guest,3000,practice,alert)).toBe('forbidden')
   expect(await act(owner,3000,practice,alert)).toBe('paused')
   expect(await act(owner,3000,practice,arrive)).toBe('stale')
@@ -49,7 +131,7 @@ async function checkPracticeDay(db:PGlite,room:string){
   expect(await act(owner,3002,practice,alert)).toBe('ok')
   expect(await act(owner,3003,practice,alert)).toBe('stale')
   expect((await read(contact)).find(s=>s.id===practice)).toMatchObject({minutes:0,phone:false,revision:practice})
-  expect((await read(owner)).find(s=>s.id===practice)).toEqual({id:practice,revision:id(3002),phase:'scheduled',
+  expect((await read(owner)).find(s=>s.id===practice)).toEqual({id:practice,myEvent:events.event,revision:id(3002),phase:'scheduled',
     date:expect.any(String),time:'14:00',cardId:'return-depth-lane',clubId:'vetta-west',phone:true,minutes:60,
     muted:false,shared:false,partnerShared:false})
   const due=async()=>(await db.query<{attempt_id:string;updated_at:string}>('select attempt_id,updated_at::text from claim_partner_practice_push()')).rows

@@ -16,7 +16,9 @@ import { scheduleCoachActivityPush } from '@/lib/native-coach-activity-push'
 export const runtime = 'nodejs'
 const privateJson = (body: unknown, status = 200) => Response.json(body, {status, headers: {'Cache-Control': 'private, no-store'}})
 
-const coachLinkSelect = 'id,coach_user_id,player_user_id,player_id,player_name,identity_slug,level_label,player_email,player_phone,contact_preference,setup_status,status,notes,updated_at'
+// Player clients need the link for assignments and calendars. Keep the
+// coach's private notes and address book out of both the query and response.
+const coachLinkSelect = 'id,coach_user_id,player_user_id,player_id,player_name,identity_slug,level_label,contact_preference,setup_status,status,updated_at'
 
 export async function GET(request: Request) {
   const auth = await getSignedInPlayerApiAuth(request)
@@ -33,7 +35,8 @@ export async function GET(request: Request) {
     return apiServerError('Could not load player coach connections', linkError, 'Coach assignments are temporarily unavailable.')
   }
 
-  const coachLinks = ((linkData ?? []) as CoachStudentLinkRow[]).map(mapCoachStudentLinkRow)
+  const coachLinks = ((linkData ?? []) as Omit<CoachStudentLinkRow, 'notes'>[]).map(row =>
+    mapCoachStudentLinkRow({...row, notes: '', player_email: null, player_phone: null}))
   const linkIds = coachLinks.map((link) => link.id)
   const boardAssignment = new URL(request.url).searchParams.get('board')
   if (boardAssignment !== null) {
@@ -50,7 +53,7 @@ export async function GET(request: Request) {
   }
 
   if (!linkIds.length) {
-    return Response.json({ ok: true, coachLinks, assignments: [] })
+    return privateJson({ ok: true, coachLinks, assignments: [] })
   }
 
   const { data: assignmentData, error: assignmentError } = await auth.supabase
@@ -105,7 +108,7 @@ export async function PATCH(request: Request) {
 
   const { data: linkData, error: linkError } = await auth.supabase
     .from('coach_player_links')
-    .select('id')
+    .select('id,status')
     .eq('id', existing.studentLinkId)
     .eq('player_user_id', auth.userId)
     .maybeSingle()
@@ -113,6 +116,9 @@ export async function PATCH(request: Request) {
   if (linkError) return apiServerError('Could not verify player coach connection', linkError, 'That coach assignment is temporarily unavailable.')
   if (!linkData) {
     return Response.json({ ok: false, message: 'Assignment was not found for this player.' }, { status: 404 })
+  }
+  if (!['active', 'needs_assignment', 'review_notes'].includes(linkData.status)) {
+    return privateJson({ok: false, code: 'assignment_conflict', message: 'This coach connection is no longer active.'}, 409)
   }
 
   if (guarded && (existingData.updated_at !== body.expectedUpdatedAt || existing.status !== 'assigned' || existing.assignment.playerCheckIn)) return Response.json({ ok: false, code: 'assignment_conflict', message: 'This assignment changed. Refresh before sending your check-in.' }, { status: 409 })
@@ -126,8 +132,6 @@ export async function PATCH(request: Request) {
     recap: body.recap,
     evidence: body.evidence,
   })
-  scheduleCoachActivityPush({actor: auth.userId, assignment: assignmentId, kind: 'checkin'})
-
   let update = service
     .from('coach_assignments')
     .update({
@@ -143,6 +147,7 @@ export async function PATCH(request: Request) {
   if (updateError) return apiServerError('Could not update player coach assignment', updateError, 'The coach assignment could not be updated.')
 
   if (!updatedData) return Response.json({ ok: false, code: 'assignment_conflict', message: 'The assignment changed while saving. Refresh before trying again.' }, { status: 409 })
+  scheduleCoachActivityPush({actor: auth.userId, assignment: assignmentId, kind: 'checkin'})
   return privateJson({ ok: true, assignment: omitAssignmentBoard(mapCoachAssignmentRow(updatedData as CoachAssignmentRow)) })
 }
 
