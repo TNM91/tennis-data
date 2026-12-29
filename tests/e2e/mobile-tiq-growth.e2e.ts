@@ -1613,7 +1613,7 @@ for(const width of [320,390])test('previews the selected skill before finishing 
 test('launch usability: new email signup through the first saved assessment and practice',async({page,server},info)=>{
   await server.db.query('delete from private.tiq_self_assessments where owner_id=$1',[growthPlayer])
   await page.setViewportSize({width:390,height:844});await page.goto(origin+'/?tiq-growth=1&signedOut=1&unlinked=1&launch-audit=1')
-  await page.getByRole('button',{name:'Sign in or join',exact:true}).click();await page.getByRole('button',{name:'Create account or use an email code',exact:true}).click()
+  await page.getByRole('button',{name:'Sign in or join free',exact:true}).click();await page.getByRole('button',{name:'Create account or use an email code',exact:true}).click()
   await page.getByLabel('18 or older',{exact:true}).check()
   await page.getByRole('button',{name:'Continue',exact:true}).click()
   await page.getByLabel('Email',{exact:true}).fill('new-tennis-player@example.test');await page.getByRole('checkbox').check();await page.screenshot({path:info.outputPath('audit-player-01-email-signup.png')});await page.getByRole('button',{name:'Send sign-in code',exact:true}).click();await page.getByLabel('Verification code').fill('123456');await page.getByRole('button',{name:'Verify and continue',exact:true}).click()

@@ -1,3 +1,4 @@
+import { APP_STORY } from '../../lib/product-story'
 import { formatCalendarDay } from '../../lib/calendar-date'
 import {nativeActionIcon} from './native-action-icons'
 import type {SupabaseClient} from '@supabase/supabase-js'
@@ -209,7 +210,7 @@ export function mountStarterTiq(
           <h2 id="starter-tiq-title" tabindex="-1">Your TiQ</h2>
           ${viewing && result && history ? `<p id="starter-tiq-context">Self-assessed · ${accountSource ? 'Saved to your account' : 'Private on this device'}</p>` : viewing && previousLevel ?
             `<p>Saved level · ${previousLevel.level}</p><p>Complete the updated assessment for a 1–10 rating.</p>` :
-            viewing ? '<p>Rate six skills to get your TiQ and a drill picked for you. Singles and doubles are optional.</p>' : ''}
+            viewing ? `<p>${APP_STORY.tiq}</p>` : ''}
         </div>
       </div>
       ${viewing && result && history ? `<div class="starter-tiq-level" tabindex="-1" aria-describedby="starter-tiq-context starter-tiq-date">

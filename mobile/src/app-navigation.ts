@@ -1,6 +1,7 @@
 import websiteUi from '../generated/website-ui.json'
 import {nativeActionIcon} from './native-action-icons'
 import {html} from './match-details'
+import {APP_STORY} from '../../lib/product-story'
 import {firstPartyBuild} from './build-scope'
 
 export type AppScreen='lab'|'explore'|'following'|'matchup'|'teams'|'compete'|'more'|'coach'
@@ -33,12 +34,12 @@ const tools:Record<string,Tool>={
  leagueDraft:{destination:'league-draft',title:'Set up a league',detail:'Choose season dates and save a private draft.',icon:'leagues'},
  imports:{destination:'imports',title:'Uploads & imports',detail:'Review your scorecards, schedules and roster uploads.',icon:'imports'},
  account:{destination:'account',title:'Account',detail:'Membership, Face ID, sign-in and account settings.',icon:'account',keywords:'login log in logout log out subscription billing password'},
- teams:{destination:'teams',title:firstPartyBuild?'Team chats':'Teams & captain tools',detail:firstPartyBuild?'Open your team conversations in Chats.':'Open Chats, then your team’s match-day and captain tools.',icon:'teams'},
+ teams:{destination:'teams',title:firstPartyBuild?'Team chats':'Teams & captain tools',detail:firstPartyBuild?'Check the time and court, then tell your team if you can play.':'Open Chats, then your team’s match-day and captain tools.',icon:'teams'},
  training:{destination:'training',title:'Practice & drills',detail:'Build a focused session for your next step.',icon:'catalog'},
  inbox:{destination:'training-inbox',title:'Your coach & weekly plans',detail:'Open assignments, send a check-in and review saved weeks.',icon:'inbox'},
  connection:{destination:'coach-connection',title:'Accept coach invitation',detail:'Connect your account using the link your coach shared.',icon:'inbox'},
  progress:{destination:'training-progress',title:'Training progress',detail:'Review the sessions and proof you have saved.',icon:'progress'},
- coachDesk:{destination:'coach-workspace',title:'Students & assignments',detail:'Plan practice and review your players’ check-ins.',icon:'coach'},
+ coachDesk:{destination:'coach-workspace',title:'Students & assignments',detail:'Assign drills and review player check-ins between lessons.',icon:'coach'},
  tactics:{destination:'coach-tactics',title:'Tactics',detail:'A full-screen court for patterns, movement and match plans.',icon:'tactics'},
  lessons:{destination:'coach-lessons',title:'Lesson planner',detail:'Session plans, development lessons and practice packs.',icon:'coach'},
  lessonDates:{destination:'coach-dates',title:'Lesson dates',detail:'Shared lessons and follow-up dates.',icon:'calendar'},
@@ -83,7 +84,7 @@ export function appHubHtml(hub:AppHub,{fromLab=false,browseFirst=false,role}:{fr
    :[{title:'Your game',keys:['personalCalendar','following','matchup','coach']},{title:'Your competitions',keys:['leagues','tournaments',...(firstPartyBuild?['leagueDraft','tournamentDesk']:['office']),'teams']},{title:'Your account',keys:['updates','imports','account']}]
  const title=hub==='compete'?'Compete':hub==='coach'?'Coach & training':'More'
  if(typeof TIQ_SCHOOLS_PILOT!=='undefined'&&TIQ_SCHOOLS_PILOT&&hub==='more')groups[0].keys.unshift('schools')
- const note=organizeFirst?'Start a league or run a tournament.':discoveryFirst?'Find a league or tournament to play.':hub==='compete'?'Find events and follow your season.':'Lessons, practice and conversations.'
+ const note=firstPartyBuild&&hub==='compete'?'Enter a league or tournament without Pro. Follow your schedule, standings and draw.':organizeFirst?'Start a league or run a tournament.':discoveryFirst?'Find a league or tournament to play.':hub==='compete'?'Find events and follow your season.':'Take your next lesson onto the court. Follow a plan and check in after practice.'
  if (firstPartyBuild) {
   const unavailable = new Set(['imports','following','matchup','office'])
   for (const group of groups) group.keys = group.keys.filter(key => !unavailable.has(key))
@@ -100,7 +101,7 @@ export function appHubHtml(hub:AppHub,{fromLab=false,browseFirst=false,role}:{fr
   const lane=group.lane?` id="coach-${group.lane}-tools" data-coach-lane${studio===studioFirst?'':' hidden'}`:''
   return `<section class="native-section-group app-hub-group"${lane}${discovery?' data-compete-discovery aria-labelledby="compete-discovery-title"':''}>
    ${group.lane==='player'?'<div class="coach-next-assignment" data-coach-next-assignment hidden></div><div class="coach-latest-feedback" data-coach-latest-feedback hidden></div>':''}
-   <h2${discovery?' id="compete-discovery-title"':''}>${group.title}</h2>${studio?toolHtml(tools.tactics,true):''}
+   <h2${discovery?' id="compete-discovery-title"':''}>${group.title}</h2>${firstPartyBuild&&group.keys.includes('leagueDraft')&&hub==='compete'?`<p class="rating-context">${html(APP_STORY.organizer)}</p>`:''}${studio?toolHtml(tools.tactics,true):''}
    <div class="app-hub-tools">${group.keys.filter(key=>key!=='tactics').map(key=>toolHtml(tools[key])).join('')}</div></section>`
  })
  const toolFinder=hub==='more'?`<div class="app-tool-finder" role="search" aria-label="Tools">

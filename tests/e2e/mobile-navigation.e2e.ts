@@ -20788,7 +20788,7 @@ test('warm links wait for the current modal and clear on account switch',async({
 for(const width of [320,390])test('first player setup stays usable at '+width+'px',async({page},info)=>{
  await page.setViewportSize({width,height:width===320?800:844});await page.goto(origin+`/?signedOut=1&unlinked=1&large=1${width===390?'&legacy-player-link=1':''}`)
  const browse=page.getByRole('button',{name:'Explore without signing in',exact:true})
- const signIn=page.getByRole('button',{name:'Sign in or join',exact:true})
+ const signIn=page.getByRole('button',{name:'Sign in or join free',exact:true})
  await page.locator('.preview-controls').evaluate(el=>{(el as HTMLElement).hidden=true})
  await expect(browse).toBeInViewport()
  await expect(signIn).toBeInViewport()
@@ -27266,6 +27266,8 @@ test('First-party guest welcome describes the public tools before sign-in',async
  await page.goto(origin+'/?signedOut=1')
  const browse=page.getByRole('button',{name:'Explore without signing in'})
  await expect(browse).toHaveAccessibleDescription('Find courts, clubs and local leagues')
+ await expect(page.getByText('Know who’s in, where to play and what to practice next.')).toBeVisible()
+ await expect(page.getByRole('button',{name:'Sign in or join free',exact:true})).toHaveAccessibleDescription('Join your team, reply to practice invites and track your game.')
  await browse.click()
  await expect(page.locator('#browse-public')).toHaveCount(0)
  await expect(page.getByRole('heading',{name:/Play near you|Explore/}).first()).toBeVisible()

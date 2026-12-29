@@ -1,4 +1,4 @@
-import {PRODUCT_MOTTO} from '../../lib/product-story'
+import {APP_STORY,PRODUCT_MOTTO} from '../../lib/product-story'
 import {firstPartyBuild} from './build-scope'
 import websiteUi from '../generated/website-ui.json'
 import {accountLinksHtml} from './account-actions'
@@ -11,9 +11,9 @@ declare global {const TIQ_SCHOOLS_BETA:boolean}
 export function welcomeHtml(storageUnavailable:boolean){
  return `<div class="native-welcome">
   <div class="native-entry-hero tab-hero tab-hero-court">
-   <small class="stat-eyebrow">Tennis intelligence</small>
+   <small class="stat-eyebrow">Your tennis, together</small>
    <h1 tabindex="-1">${html(PRODUCT_MOTTO)}</h1>
-   <p>Track your game. Find your next match.</p>
+   <p>${html(APP_STORY.promise)}</p>
   </div>
   <div class="native-entry-list">
    ${typeof TIQ_SCHOOLS_BETA!=='undefined'&&TIQ_SCHOOLS_BETA?`<button type="button" class="secondary app-tool native-entry-featured" id="welcome-schools" aria-haspopup="dialog">
@@ -28,7 +28,7 @@ export function welcomeHtml(storageUnavailable:boolean){
    </button>
    ${storageUnavailable?storageNotice:`<button type="button" class="secondary app-tool" id="welcome-signin" aria-labelledby="welcome-account-title" aria-describedby="welcome-account-detail">
     <span class="app-tool-icon" aria-hidden="true">${websiteUi.icons.account}</span>
-    <span class="app-tool-copy"><strong id="welcome-account-title">Sign in or join</strong><span id="welcome-account-detail">My Lab, chats and coaching</span></span>
+    <span class="app-tool-copy"><strong id="welcome-account-title">Sign in or join free</strong><span id="welcome-account-detail">${html(APP_STORY.player)}</span></span>
     <span aria-hidden="true">›</span>
    </button>${biometricEntry}`}
   </div>
@@ -41,7 +41,7 @@ export function signInHtml(storageUnavailable:boolean,message:string,email:strin
   <button type="button" class="secondary native-entry-back" id="welcome-back"><span aria-hidden="true">‹</span> Welcome</button>
   <div class="welcome-account">
    <h1 tabindex="-1">Sign in to TenAceIQ</h1>
-   ${storageUnavailable?storageNotice:`<p>Pick up with My Lab and your chats.</p>
+   ${storageUnavailable?storageNotice:`<p>New here? Use an email code to create a free player account. Already play with us? Sign in with a code or password.</p>
     ${biometricEntry}
     <button type="button" class="secondary" id="email-sign-in">Create account or use an email code</button>
     <p class="welcome-password-label">Or sign in with your password</p>

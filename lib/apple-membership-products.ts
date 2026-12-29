@@ -1,5 +1,5 @@
 import {getPricingPlan} from './pricing-plans'
-import {getMembershipTier} from './product-story'
+import {APP_STORY,getMembershipTier} from './product-story'
 
 // Proposed Apple products for the approved first-launch scope. Prices here are
 // setup checks only: customer-facing prices must come from StoreKit products.
@@ -10,7 +10,7 @@ export const APPLE_PRO_PRODUCT = {
  productId:'com.tenaceiq.app.pro.monthly',
  groupLevel:1,
  name:'TenAceIQ Pro',
- description:'Run your team with Captain tools and guide your players with Coach tools.',
+ description:APP_STORY.pro,
  period:'ONE_MONTH',
  currency:'USD',
  expectedUSPriceCents:499,
