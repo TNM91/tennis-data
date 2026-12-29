@@ -11177,10 +11177,14 @@ body[data-screen="teams"] .chats-inbox-toolbar button[data-chat-previews][aria-p
 body[data-screen="teams"] .chats-inbox-toolbar button[data-chat-previews][hidden]{display:none}
 body[data-screen="teams"] #chat-preview-info{margin:0 0 14px;padding-inline:6px;color:#c2d8f3;font-size:.8125rem;line-height:1.45}
 .chat-organized-row .chats-team-copy>.chats-row-meta{
- display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 8px;min-inline-size:0
+ display:flex;flex-wrap:nowrap;align-items:baseline;gap:2px 6px;min-inline-size:0;max-inline-size:100%
 }
 .chat-organized-row .chats-row-meta>span{min-inline-size:0}
-.chat-organized-row .chats-team-copy time{font-variant-numeric:tabular-nums;color:var(--premium-ice);font-size:.75rem}
+.chat-organized-row .chats-team-copy time{flex:none;white-space:nowrap;font-variant-numeric:tabular-nums;color:var(--premium-ice);font-size:.75rem}
+@container chat-inbox-row (width < 18rem){
+ .chat-organized-row .chats-team-copy>.chats-row-meta{flex-wrap:wrap}
+ .chat-organized-row .chats-team-copy time{flex:0 1 auto;white-space:normal}
+}
 .chat-organized-row .chats-team-copy>.chat-last-message{font-size:.875rem;line-height:1.4;color:#deebff;font-weight:500}
 .chat-organized-row:has(.chat-unread-badge:not([hidden])){border-color:#588ae1;box-shadow:inset 3px 0 0 #81caff}
 @media(max-width:360px){

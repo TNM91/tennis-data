@@ -79,6 +79,7 @@ export function createTeamMatchBrief(client:SupabaseClient,owner:string,current:
  let state:'idle'|'loading'|'ready'|'error'='idle',notice='',opened=false,locked=false,disposed=false
  let pinned=''
  let openMatch:((trigger:HTMLButtonElement,section?:TeamMatchSection)=>void)|null=null
+ let liveAction:HTMLButtonElement|null=null
  const action=()=>teamMatchBriefAction(schedule,replies,owner,Boolean(room?.manualFixture&&room.canScheduleMatch))
  const active=()=>!disposed&&current()
  const paint=()=>{
@@ -96,13 +97,11 @@ export function createTeamMatchBrief(client:SupabaseClient,owner:string,current:
   const opener=root.querySelector<HTMLButtonElement>('[data-match-brief-open]')!
   opener.hidden=state!=='ready'||(!match&&next.section!=='add')
   opener.disabled=locked||opener.hidden;opener.textContent=next.label
-  const live=root.querySelector<HTMLButtonElement>('[data-brief-live]')
-  if(live){
-   live.hidden=phase!=='today'
-   live.disabled=locked||live.hidden
+  if(liveAction&&phase==='today'){
+   liveAction.disabled=locked
    // Keep the primary action first for keyboard and screen reader navigation.
-   if(!live.hidden&&live.previousElementSibling===opener)opener.before(live)
-  }
+   if(liveAction.nextElementSibling!==opener)opener.before(liveAction)
+  }else liveAction?.remove()
   const recheck=root.querySelector<HTMLButtonElement>('[data-match-brief-recheck]')!
   recheck.disabled=state==='loading'||locked
   recheck.textContent=state==='loading'?'Checking…':state==='error'?'Retry match brief':'Recheck'
@@ -131,9 +130,18 @@ export function createTeamMatchBrief(client:SupabaseClient,owner:string,current:
    state='error';notice='Couldn’t check the match brief. Recheck to see the latest details.'
   }finally{if(valid())paint()}
  }
- const invalidate=()=>{
+ const invalidate=(returnTo?:HTMLButtonElement)=>{
+  const summary=returnTo&&root?.open&&root.contains(returnTo)?root.querySelector('summary'):null
   epoch++;schedule=null;replies=null;checkedAt=null;state='idle';notice='';paint()
-  if(opened)void load()
+  if(!opened)return
+  // The match action is unavailable during refresh. Keep focus in the brief
+  // unless the player has already moved on by the time the request finishes.
+  summary?.focus({preventScroll:true})
+  void load().then(()=>{
+   if(!summary||!returnTo||!active()||!root?.open||!root.contains(returnTo)||document.activeElement!==summary)return
+   const target=returnTo.hidden?root.querySelector<HTMLButtonElement>('[data-match-brief-recheck]'):returnTo
+   target?.focus({preventScroll:true})
+  })
  }
  const onVisibility=()=>{
   if(document.visibilityState==='visible')return
@@ -154,9 +162,10 @@ export function createTeamMatchBrief(client:SupabaseClient,owner:string,current:
      ${onLive?'<button type="button" class="secondary" data-brief-live>Check-in &amp; live scores</button>':''}
      <div class="chat-match-brief-footer"><p class="chat-match-brief-checked" data-match-brief-checked></p><button type="button" class="secondary" data-match-brief-recheck>Recheck</button></div></div></div></details>`
    const details=host.querySelector<HTMLDetailsElement>('details')!
+   liveAction=details.querySelector<HTMLButtonElement>('[data-brief-live]')
    root=details;details.open=opened;paint()
    const liveButton=(button:EventTarget|null)=>active()&&!locked&&root===details&&details.isConnected&&button instanceof HTMLButtonElement&&button.isConnected&&details.contains(button)&&!button.disabled
-   const live=details.querySelector<HTMLButtonElement>('[data-brief-live]')
+   const live=liveAction
    if(live)live.onclick=()=>{if(liveButton(live)&&briefDay(schedule,replies)==='today')onLive?.();else invalidate()}
    details.ontoggle=()=>{
     if(!active()||root!==details||!details.isConnected)return
@@ -172,6 +181,6 @@ export function createTeamMatchBrief(client:SupabaseClient,owner:string,current:
   revokeScheduling(teamId:string){
    if(room?.id===teamId){room.canScheduleMatch=false;paint()}
   },
-  dispose(){disposed=true;epoch++;schedule=null;replies=null;room=null;root=null;openMatch=null;document.removeEventListener('visibilitychange',onVisibility)},
+  dispose(){disposed=true;epoch++;schedule=null;replies=null;room=null;root=null;openMatch=null;liveAction=null;document.removeEventListener('visibilitychange',onVisibility)},
  }
 }

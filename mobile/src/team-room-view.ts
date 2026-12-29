@@ -346,7 +346,7 @@ export function showTeamRoom(app:HTMLElement,client:SupabaseClient,userId:string
   teamDialog=openTeamNextMatch(client,userId,matchRoom,current,(changed,message,kind)=>{
    teamDialog=null
    if(!current())return
-   matchBrief.invalidate()
+   matchBrief.invalidate(trigger)
    if(changed)results?.onScheduleChanged()
    if(changed&&joinWelcome?.roomId===room.id)joinWelcome.nextMatch=undefined
    if(message&&composeTeamUpdate(room,message,kind==='lineup'?'Review your lineup, then tap Send.':
