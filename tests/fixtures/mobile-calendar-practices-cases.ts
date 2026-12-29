@@ -1,11 +1,12 @@
 import {test,expect,type Page} from '@playwright/test'
 const origin='http://127.0.0.1:4283',event='44444444-4444-4444-8444-444444444444'
+const practiceHours='6:00 PM–8:15 PM'
 type Preview=Window&{calendarTeamFixture:{enabled:boolean;fail:boolean;deny:boolean;defer:boolean;release:()=>void;loseWrite:boolean;notes:Record<string,string>;requests:{method:string;query:string;body:Record<string,unknown>|null}[]};chatUnreadFixture:{detailed:boolean};switchNavigationOwner:()=>void}
 async function calendar(page:Page,width=390){
  await page.setViewportSize({width,height:844});await page.goto(origin+'/?large=1');await page.evaluate(()=>(window as unknown as Preview).calendarTeamFixture.enabled=true)
  await page.getByRole('button',{name:'More',exact:true}).click();await page.locator('[data-app-destination="calendar"]').click();const d=page.getByRole('dialog',{name:'Your calendar',exact:true});await expect(d.locator('.cal-event.team')).toHaveCount(2);return d
 }
-async function openRsvp(page:Page,d:ReturnType<Page['getByRole']>){await expect(d.locator('.cal-event-summary')).toContainText('6:00 PM–8:15 PM');await d.getByRole('button',{name:'Open practice & RSVP',exact:true}).click();const child=page.getByRole('dialog',{name:'Team practices',exact:true});await expect(child).toContainText('Your RSVP · Jordan Lee');return child}
+async function openRsvp(page:Page,d:ReturnType<Page['getByRole']>){await expect(d.locator('.cal-event-summary')).toContainText(practiceHours);await d.getByRole('button',{name:'Open practice & RSVP',exact:true}).click();const child=page.getByRole('dialog',{name:'Team practices',exact:true});await expect(child).toContainText('Your RSVP · Jordan Lee');return child}
 async function practice(page:Page,d:ReturnType<Page['getByRole']>){await d.locator('[data-cal-event="team-practice:'+event+'"]').click();return openRsvp(page,d)}
 test('My Lab Up Next links to the exact team practice and its RSVP',async({page},info)=>{
  const now=new Date()
@@ -37,7 +38,10 @@ for(const width of [320,390])test('Calendar team practices: readable dates, exac
  await d.getByRole('searchbox',{name:'Find a date',exact:true}).fill('Baseline');await expect(d.locator('.cal-event')).toHaveCount(2)
  expect(await d.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true);expect(await d.locator('.cal-body').evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true)
  const highlight=d.locator('[data-cal-highlight]'),openEvent=highlight.getByRole('button',{name:'Open event',exact:true})
- await expect(highlight.locator('.stat-eyebrow')).toHaveText('Today');await expect(highlight).toContainText('18:00 – 20:15');await expect(highlight).toContainText('Northside Tennis Center');await expect(highlight.locator('img')).toHaveCount(0)
+ await expect(highlight.locator('.stat-eyebrow')).toHaveText('Today')
+ await expect(highlight).toContainText(practiceHours)
+ await expect(d.locator('[data-cal-event="team-practice:'+event+'"] .cal-event-time')).toHaveText('6:00 PM')
+ await expect(highlight).toContainText('Northside Tennis Center');await expect(highlight.locator('img')).toHaveCount(0)
  await expect(openEvent).toHaveAccessibleDescription('Team practice: Return + first ball <img src=x>')
  await highlight.scrollIntoViewIfNeeded();await page.screenshot({path:info.outputPath('calendar-highlight-'+width+'.png')})
  await d.locator('[data-cal-event="team-practice:'+event+'"]').scrollIntoViewIfNeeded()
@@ -48,7 +52,7 @@ for(const width of [320,390])test('Calendar team practices: readable dates, exac
  const child=await openRsvp(page,d)
  expect(await child.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true);await expect(child.getByRole('button',{name:'Back to practices',exact:true})).toHaveCount(0)
  const brief=child.locator('.player-practice-brief'),rsvp=child.getByRole('group',{name:'Your practice response'})
- await expect(brief).toContainText('6:00 PM–8:15 PM');await expect(brief).toContainText('Northside Tennis Center');await expect(brief.locator('img')).toHaveCount(0)
+ await expect(brief).toContainText(practiceHours);await expect(brief).toContainText('Northside Tennis Center');await expect(brief.locator('img')).toHaveCount(0)
  await expect(child.locator('.player-practice-reply-status')).toHaveText('Waitlist')
  await expect(rsvp.getByRole('button')).toHaveText(['In','Out','Maybe'])
  await expect(rsvp).toBeInViewport({ratio:1})

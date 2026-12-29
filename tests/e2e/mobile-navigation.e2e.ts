@@ -8901,9 +8901,10 @@ for(const width of [320,390])test('captain match prep shares only the latest pub
  await review.getByRole('button',{name:'Close',exact:true}).click()
  if(width===320)return
  await match.locator('[data-draft-published-lineup]').click()
- const draft=await page.getByRole('textbox',{name:'Message your team',exact:true}).inputValue()
- expect(draft).toContain('Alex & Casey')
- expect(draft).not.toContain('Morgan')
+ // The composer is mounted behind the match while the published version is rechecked.
+ const draft=page.getByRole('textbox',{name:'Message your team',exact:true})
+ await expect(draft).toHaveValue(/Alex & Casey/)
+ await expect(draft).not.toHaveValue(/Morgan/)
  expect(await page.evaluate(()=>Reflect.get(window,'firstPartyTeamFixture').posts)).toEqual([])
  await page.getByRole('button',{name:'Send',exact:true}).click()
  const card=page.locator('[data-chat-lineup-copy]')
