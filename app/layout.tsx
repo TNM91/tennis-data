@@ -5,11 +5,11 @@ import JsonLd from '@/app/components/json-ld'
 import NavigationScrollManager from '@/app/components/navigation-scroll-manager'
 import SeasonPrivacyBoundary from '@/app/components/season-privacy-boundary'
 import { ThemeProvider } from '@/app/components/theme-provider'
-import { PLATFORM_POSITIONING, PRODUCT_MOTTO } from '@/lib/product-story'
+import { APP_STORY, PRODUCT_MOTTO } from '@/lib/product-story'
 import { buildOrganizationJsonLd, buildWebSiteJsonLd } from '@/lib/structured-data'
 import './globals.css'
 
-const SITE_DESCRIPTION = `${PRODUCT_MOTTO} ${PLATFORM_POSITIONING}`
+const SITE_DESCRIPTION = `${PRODUCT_MOTTO} ${APP_STORY.promise}`
 const SOCIAL_BRAND_IMAGE = '/brand/social/invites/app-v1.jpg'
 const BRAND_ICON_VERSION = '20261222-b2-v3'
 const VERCEL_OBSERVABILITY_ENABLED = process.env.VERCEL === '1'

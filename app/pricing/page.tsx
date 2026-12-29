@@ -1,6 +1,7 @@
 'use client'
 
 import Link from 'next/link'
+import { AppPlanNote } from '@/app/components/app-plan-note'
 import { useMemo, type CSSProperties } from 'react'
 import JsonLd from '@/app/components/json-ld'
 import SiteShell from '@/app/components/site-shell'
@@ -262,8 +263,9 @@ function PricingContent() {
 
   return (
     <main style={pageWrapStyle}>
+      <AppPlanNote />
       <section style={isMobile ? compactHeroStyle : heroStyle}>
-        <div style={eyebrowStyle}>Pricing</div>
+        <div style={eyebrowStyle}>Website plans</div>
         <h1 style={isMobile ? compactHeroTitleStyle : heroTitleStyle}>Choose the tools you need.</h1>
         <p style={isMobile ? compactHeroTextStyle : heroTextStyle}>
           {isMobile
@@ -276,15 +278,15 @@ function PricingContent() {
           <div role="status" style={checkoutPauseStyle}>{PAID_CHECKOUT_PAUSED_MESSAGE}</div>
         ) : null}
         <div style={heroActionRowStyle}>
-          <Link href={getPlanSignupHref('free')} style={primaryButtonStyle}>Start Free</Link>
-          <Link href="#choose" style={secondaryButtonStyle}>See plans</Link>
+          <Link href={getPlanSignupHref('free')} style={primaryButtonStyle}>Start free on the web</Link>
+          <Link href="#choose" style={secondaryButtonStyle}>See website plans</Link>
         </div>
       </section>
 
       <section id="choose" style={sectionStyle} aria-labelledby="choose-title">
         <SectionHeader
           eyebrow="Plans"
-          title="Plans and prices."
+          title="Website plans and prices."
           body="Choose a role to see what it includes."
         />
         {isMobile ? (

@@ -1,7 +1,6 @@
 import type { Metadata } from 'next'
 import TennisGuideLinks from '@/app/components/tennis-guide-links'
 import {
-  CommandHero,
   GuestTierPreview,
   PublicPageShell,
   pageWrapStyle,
@@ -9,10 +8,14 @@ import {
 import ActiveTeamChallengeCard from '@/app/components/active-team-challenge-card'
 import ClubCommunicationAttentionCard from '@/app/components/club-communication-attention-card'
 import { ProductTourHomeSpotlight } from '@/app/components/product-tour-video'
-import { HOME_HERO_STORY, PRODUCT_MOTTO } from '@/lib/product-story'
+import { APP_STORY, PRODUCT_MOTTO } from '@/lib/product-story'
+import { AppShowcase } from '@/app/components/app-showcase'
+import UniversalSearch from '@/app/components/universal-search'
+import TrackedProductLink from '@/app/components/tracked-product-link'
+import styles from '@/app/components/app-showcase.module.css'
 
 const homeDescription =
-  'TenAceIQ helps the tennis community improve, compete, and manage the game with less friction.'
+  `${APP_STORY.promise} Start free in the TenAceIQ app or explore tennis on the web.`
 const socialBrandImage = '/brand/social/invites/app-v1.jpg'
 
 export const metadata: Metadata = {
@@ -48,16 +51,24 @@ export default function HomePage() {
       <main style={pageWrapStyle}>
         <ClubCommunicationAttentionCard />
         <ActiveTeamChallengeCard />
-        <CommandHero
-          title={`${HOME_HERO_STORY.headlineTop} ${HOME_HERO_STORY.headlineBottom}`}
-          body="Search players, teams, leagues, rankings, and tournaments for free. Add the right tools when you want help with your game, team, players, competition, or club."
-          primary={{ href: '/explore', label: 'Start Exploring' }}
-          secondary={{ href: '/pricing', label: 'See Plans' }}
-          searchPlaceholder="Search players, teams, leagues, tournaments, or coaches"
-          searchCompact
-          showSearchResults={false}
-          showBoard={false}
-        />
+        <AppShowcase compact />
+        <section className={styles.search} aria-labelledby="web-search-title">
+          <div>
+            <h2 id="web-search-title">Explore on the web</h2>
+            <TrackedProductLink
+              href="/explore"
+              event={{ eventName: 'search_category_selected', surface: 'public_site', metadata: { label: 'Start Exploring', href: '/explore', context: 'home-search' } }}
+            >
+              Start Exploring
+            </TrackedProductLink>
+          </div>
+          <UniversalSearch
+            compact
+            stackOnMobile
+            showResults={false}
+            placeholder="Search players, teams or leagues"
+          />
+        </section>
         <ProductTourHomeSpotlight />
         <TennisGuideLinks />
         <GuestTierPreview />

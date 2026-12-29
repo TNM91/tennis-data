@@ -5,6 +5,14 @@ export const PRODUCT_NORTH_STAR =
 
 export const PRODUCT_MOTTO = 'More Tennis. One App.'
 
+export const APP_STORY = {
+  promise: 'Know who’s in, where to play and what to practice next.',
+  player: 'Join your team, reply to practice invites and track your game.',
+  tiq: 'Rate six skills to get your TiQ, a private estimate of your game, and a drill to try next.',
+  pro: 'TenAceIQ Pro includes captain and coaching tools. Check availability, set lineups, assign drills and review player check-ins.',
+  organizer: 'Save a draft for free. Publishing each tournament or league season is a separate purchase, even with Pro.',
+} as const
+
 export const PLATFORM_POSITIONING =
   'The tennis platform that gives players, captains, coaches, clubs, leagues, and tournaments the context and tools to play, improve, and run tennis with less friction.'
 

@@ -3,6 +3,7 @@
 import Link from 'next/link'
 import BrandWordmark from '@/app/components/brand-wordmark'
 import { FOOTER_NAV_SECTIONS } from '@/lib/site-navigation'
+import { PRODUCT_MOTTO } from '@/lib/product-story'
 import { useViewportBreakpoints } from '@/lib/use-viewport-breakpoints'
 
 type SiteFooterProps = {
@@ -11,6 +12,7 @@ type SiteFooterProps = {
 }
 
 const META_LINKS = [
+  { href: '/app', label: 'Get the app' },
   { href: '/about', label: 'About' },
   { href: '/faq', label: 'FAQ' },
   { href: '/contact', label: 'Support' },
@@ -26,7 +28,7 @@ export default function SiteFooter({ railLayout = false, railWidth = 0 }: SiteFo
   const footerYear = new Date().getFullYear()
   const footerCopy = useRailFooter
     ? `\u00A9 ${footerYear} TenAceIQ.`
-    : `\u00A9 ${footerYear} TenAceIQ. Data. Insight. Competitive advantage.`
+    : `\u00A9 ${footerYear} TenAceIQ. ${PRODUCT_MOTTO}`
 
   function scrollShellToTop() {
     const portalScroller = document.querySelector('[data-portal-content-scroll="true"]')

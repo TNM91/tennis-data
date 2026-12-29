@@ -178,11 +178,11 @@ describe('public SEO metadata', () => {
   })
 
   it('keeps root metadata aligned to public workspace names', () => {
-    for (const phrase of ['PLATFORM_POSITIONING', 'tennis platform', 'tennis resource hub', 'tennis management platform']) {
+    for (const phrase of ['APP_STORY', 'tennis platform', 'tennis resource hub', 'tennis management platform']) {
       expect(rootLayout).toContain(phrase)
     }
 
-    expect(rootLayout).toContain('const SITE_DESCRIPTION = `${PRODUCT_MOTTO} ${PLATFORM_POSITIONING}`')
+    expect(rootLayout).toContain('const SITE_DESCRIPTION = `${PRODUCT_MOTTO} ${APP_STORY.promise}`')
     expect(rootLayout).toContain('SITE_DESCRIPTION')
     expect(rootLayout).not.toContain('captain workspace')
     expect(rootLayout).not.toContain('Captain decisions')
