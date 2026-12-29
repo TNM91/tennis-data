@@ -108,7 +108,11 @@ for(const width of [320,390])for(const [batch,skills] of [tiqSkills.slice(0,2),t
  await calendar.getByRole('button',{name:new RegExp(firstTitle)}).first().click()
  await calendar.getByRole('button',{name:'Open practice drill',exact:true}).click()
  await expect(training.getByRole('heading',{name:firstTitle,exact:true})).toBeVisible()
- await expect(training.getByLabel('Practice target',{exact:true})).toHaveValue(skills[0].target)
+ // A prefilled textarea contributes its value to the wrapping label's text.
+ // Locate it by its accessible name and check the saved value separately.
+ const target=training.getByRole('textbox',{name:'Practice target',exact:true})
+ await expect(target).toBeEditable()
+ await expect(target).toHaveValue(skills[0].target)
 })
 
 async function scheduledTiqPractice(page:Page,server:Server,large=false){
