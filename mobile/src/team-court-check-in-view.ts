@@ -33,6 +33,7 @@ export function openTeamCourtCheckIn(client:SupabaseClient,owner:string,room:Tea
  let editor:ReturnType<typeof openTeamNextMatch>|undefined
  let live:ReturnType<typeof mountMatchDay>|undefined
  let pass:MatchDay|undefined
+ let postedRevision:string|undefined
  let conversation:ReturnType<typeof openPlayerChats>|undefined
  const dialog=document.createElement('dialog')
  dialog.className='team-invite-dialog team-next-match-dialog team-match-planning-sheet'
@@ -52,7 +53,7 @@ export function openTeamCourtCheckIn(client:SupabaseClient,owner:string,room:Tea
  }
  async function load(){
   if(!active()||busy)return
-  snapshot=null;pending=null;pass=undefined;busy=true;notice='Loading court check-in…';render()
+  snapshot=null;pending=null;pass=undefined;postedRevision=undefined;busy=true;notice='Loading court check-in…';render()
   loadCover=coverLoader()
   try{
    const result=await courtCheckInRequest(client,owner,active,room,target)
@@ -82,7 +83,12 @@ export function openTeamCourtCheckIn(client:SupabaseClient,owner:string,room:Tea
    if(result&&!target?.cover&&!target?.live){
     try{
      const response=await requestMatchDay(client,owner,room,result,{kind:'read'},active)
-     if(response.conflict||response.posted){snapshot=null;notice='The match changed. Reload check-ins.';return}
+     if(!active())return
+     if(response.posted){
+      postedRevision=result.revision;snapshot=null;notice='Result posted. Check-in is closed.'
+      return
+     }
+     if(response.conflict){snapshot=null;notice='The match changed. Reload check-ins.';return}
      pass=response.day
     }catch{notice='Live updates unavailable. Check with your captain before traveling.'}
    }
@@ -145,7 +151,13 @@ export function openTeamCourtCheckIn(client:SupabaseClient,owner:string,room:Tea
    ${snapshot?ownSharedCourtHtml(snapshot.lineup,owner,courtCheckInControlsHtml(snapshot.arrivals.own,busy,Boolean(pending))):''}
    ${compose&&snapshot?.arrivals.own?.status==='running_late'?'<details class="md-eta"><summary>Share ETA in team chat</summary><div class="md-pair"><button type="button" class="secondary" data-eta="5">5 min</button><button type="button" class="secondary" data-eta="10">10 min</button><button type="button" class="secondary" data-eta="15">15 min</button><button type="button" class="secondary" data-eta="30">30 min</button></div></details>':''}
    <p role="status" tabindex="-1">${html(notice)}</p>
+   ${postedRevision&&results?'<button type="button" data-posted-result>View result &amp; recap</button>':''}
    <button type="button" class="secondary" data-reload ${busy?'disabled':''}>Reload check-ins</button></div>`
+  dialog.querySelector('[data-posted-result]')?.addEventListener('click',()=>{
+   if(!active()||busy||!postedRevision||!results)return
+   const revision=postedRevision
+   dispose();onClose();results(revision)
+  })
   const jump=(selector:string)=>{
    const heading=dialog.querySelector<HTMLElement>(selector)
    if(!heading)return

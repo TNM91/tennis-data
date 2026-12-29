@@ -3,6 +3,8 @@ import type {ReviewedNextMatch} from '../../lib/team-fixtures-contract'
 import {teamReplyLabels,type TeamMatchReplies} from '../../lib/team-match-replies-contract'
 import {lineupReplyLabels} from '../../lib/team-match-lineup-contract'
 import {html} from './html'
+import {todayDateKey} from '../../lib/team-room-match-flow'
+import {nextMatchTime} from './team-match-time'
 import {lineupConfirmationSummary} from './team-lineup-publication'
 import {captainMatchStatus} from './captain-match-status'
 import {captainPrepSummary,type TeamMatchSection} from './team-match-readiness'
@@ -12,7 +14,7 @@ import websiteUi from '../generated/website-ui.json'
 import './team-match-brief.css'
 
 export function teamMatchBriefAction(schedule:TeamNextMatchSchedule|null,replies:TeamMatchReplies|null,owner:string,captain:boolean):{label:string;section?:TeamMatchSection}{
- if(!schedule?.nextMatch)return {label:'Open match'}
+ if(!schedule?.nextMatch)return schedule&&captain?{label:'Add match',section:'add'}:{label:'Open match'}
  if(captain&&schedule.revision){
   if(!replies?.lineupRoster)return {label:'Open match'}
   if(!schedule.nextMatch.time)return {label:'Set start time',section:'time'}
@@ -65,6 +67,12 @@ export function teamMatchBriefLineupHtml(replies:TeamMatchReplies|null,owner:str
   `<span>Partner · ${own.court.players.filter(id=>id!==owner).map(id=>html(shared.names[id])).join(' &amp; ')}</span>`:''}</p><p>${status}</p>`
 }
 
+export function briefDay(schedule:TeamNextMatchSchedule|null,replies:TeamMatchReplies|null,now=new Date()){
+ const match=schedule?.nextMatch
+ if(!match)return schedule?'empty':'unknown'
+ return schedule.revision&&replies?.sharedLineup&&match.date===todayDateKey(now,match.timeZone)?'today':'upcoming'
+}
+
 export function createTeamMatchBrief(client:SupabaseClient,owner:string,current:()=>boolean,matchHtml:(match:ReviewedNextMatch)=>string){
  let epoch=0,key='',room:TeamMatchRoom|null=null,root:HTMLDetailsElement|null=null
  let schedule:TeamNextMatchSchedule|null=null,replies:TeamMatchReplies|null=null,checkedAt:Date|null=null
@@ -77,12 +85,24 @@ export function createTeamMatchBrief(client:SupabaseClient,owner:string,current:
   if(!active()||!root?.isConnected)return
   const body=root.querySelector<HTMLElement>('[data-match-brief-body]')!
   const detail=root.querySelector<HTMLElement>('summary small')!
-  detail.textContent=schedule?.nextMatch?'vs '+schedule.nextMatch.opponent:pinned||'Time, court & lineup'
+  const phase=briefDay(schedule,replies),next=action(),match=schedule?.nextMatch
+  root.dataset.briefPhase=phase
+  detail.textContent=match?['vs '+match.opponent,phase==='today'?'Today':'',nextMatchTime(match)].filter(Boolean).join(' · '):
+   phase==='empty'?next.section==='add'?'No match scheduled · Add match':'No match scheduled':
+   state==='error'?'Schedule unavailable':pinned||'Time, court & lineup'
   body.innerHTML=state==='loading'?'<p role="status">Checking your next match…</p>':state==='error'?`<p role="status">${html(notice)}</p>`:
    state==='ready'?schedule?.nextMatch?`<div class="chat-match-brief-logistics">${matchHtml(schedule.nextMatch)}</div>${teamMatchBriefLineupHtml(replies,owner,Boolean(room?.canScheduleMatch),schedule)}`:
-    '<p>No upcoming match is scheduled.</p>':'<p>Check your next match and court assignments.</p>'
+    '<p role="status">No upcoming match is scheduled.</p>':'<p>Check your next match and court assignments.</p>'
   const opener=root.querySelector<HTMLButtonElement>('[data-match-brief-open]')!
-  opener.disabled=locked;opener.textContent=action().label
+  opener.hidden=state!=='ready'||(!match&&next.section!=='add')
+  opener.disabled=locked||opener.hidden;opener.textContent=next.label
+  const live=root.querySelector<HTMLButtonElement>('[data-brief-live]')
+  if(live){
+   live.hidden=phase!=='today'
+   live.disabled=locked||live.hidden
+   // Keep the primary action first for keyboard and screen reader navigation.
+   if(!live.hidden&&live.previousElementSibling===opener)opener.before(live)
+  }
   const recheck=root.querySelector<HTMLButtonElement>('[data-match-brief-recheck]')!
   recheck.disabled=state==='loading'||locked
   recheck.textContent=state==='loading'?'Checking…':state==='error'?'Retry match brief':'Recheck'
@@ -108,7 +128,7 @@ export function createTeamMatchBrief(client:SupabaseClient,owner:string,current:
    schedule=latest;replies=response;checkedAt=new Date();state='ready'
   }catch{
    if(!valid())return
-   state='error';notice='Couldn’t check the match brief. Retry or open Next match.'
+   state='error';notice='Couldn’t check the match brief. Recheck to see the latest details.'
   }finally{if(valid())paint()}
  }
  const invalidate=()=>{
@@ -137,7 +157,7 @@ export function createTeamMatchBrief(client:SupabaseClient,owner:string,current:
    root=details;details.open=opened;paint()
    const liveButton=(button:EventTarget|null)=>active()&&!locked&&root===details&&details.isConnected&&button instanceof HTMLButtonElement&&button.isConnected&&details.contains(button)&&!button.disabled
    const live=details.querySelector<HTMLButtonElement>('[data-brief-live]')
-   if(live){live.disabled=locked;live.onclick=()=>{if(liveButton(live))onLive?.()}}
+   if(live)live.onclick=()=>{if(liveButton(live)&&briefDay(schedule,replies)==='today')onLive?.();else invalidate()}
    details.ontoggle=()=>{
     if(!active()||root!==details||!details.isConnected)return
     opened=details.open
@@ -149,6 +169,9 @@ export function createTeamMatchBrief(client:SupabaseClient,owner:string,current:
    details.querySelector<HTMLButtonElement>('[data-match-brief-recheck]')!.onclick=event=>{if(liveButton(event.currentTarget))void load()}
   },
   reset,invalidate,
+  revokeScheduling(teamId:string){
+   if(room?.id===teamId){room.canScheduleMatch=false;paint()}
+  },
   dispose(){disposed=true;epoch++;schedule=null;replies=null;room=null;root=null;openMatch=null;document.removeEventListener('visibilitychange',onVisibility)},
  }
 }

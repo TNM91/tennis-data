@@ -1383,6 +1383,8 @@ window.fetch=async(input,init)=>{
    }
    if(action.action==='match_day'){
     const {revision,lineupVersion,change}=action
+    if(change.kind==='read'&&Reflect.get(window,'matchAlreadyPosted')&&teamResultFixture.score&&revision===teamResultFixture.fixtureId)
+     return Response.json({...base,roomId:chatRoomId,revision,lineupVersion,posted:true})
     const f=window as unknown as {dayData:import('../../lib/team-match-day').MatchDay;dayFailure?:'before'|'after'|'conflict';dayWrites?:string[]}
     if(change.kind!=='read'){
      f.dayWrites?.push(change.kind)

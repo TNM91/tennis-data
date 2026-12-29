@@ -21,10 +21,24 @@
 .team-day .md-tally h3 span{display:block;color:#c3dcfa;font-size:.9em;font-weight:500}
 .team-day .md-tally>strong{font-size:clamp(2.4rem,12vw,4.3rem);line-height:1.15;font-variant-numeric:tabular-nums;letter-spacing:-.04em}
 .team-day .md-tally>strong span{color:#7eade0}
-.team-day .md-tally div{display:flex;gap:3px;margin-top:1rem}
-.team-day .md-tally i{flex:1;background:#4e6685;height:5px;border-radius:5px}
-.team-day .md-tally i.win{background:#bcf052}
-.team-day .md-tally i.loss{background:#72b8ff}
+.team-day .md-tally .md-jump{
+ display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,4.7rem),1fr));
+ gap:6px;margin-top:.85rem;border-top:1px solid #b2d6ff40;padding-top:.85rem
+}
+.day-expanded .team-day .md-jump button.secondary{
+ display:grid;justify-items:center;align-content:center;gap:3px;min-inline-size:0;
+ min-block-size:54px;margin:0;padding:7px 3px;border-radius:13px;color:#f3f8ff;
+ background:#06182ccc;border:1px solid #42618a;box-shadow:none;overflow-wrap:anywhere
+}
+.team-day .md-jump b{font-weight:750;font-size:1rem;line-height:1.15;font-variant-numeric:tabular-nums}
+.team-day .md-jump span{font-size:.75rem;line-height:1.25;color:#bfd4ee}
+.team-day .md-jump [data-state="Won"] span{color:var(--premium-lime)}
+.team-day .md-jump [data-state="Playing"] span{color:#85deff}
+.team-day .md-jump [data-state="Lost"] span{color:#ffc8ab}
+.team-day .md-jump :is([data-state="Cover needed"],[data-state="Late"],[data-state="Correction"]) span,
+.day-expanded .team-day .md-tally:has([data-state="Cover needed"]) .md-momentum{color:#ffd298}
+.team-day article[data-line]{scroll-margin-block-start:5rem}
+.team-day article[data-line]:focus{outline:2px solid var(--premium-ice);outline-offset:-2px}
 .team-day article header{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.35rem;color:#f4f9ff}
 .team-day article header span,.team-day>small{font-size:.84rem;color:#aaccf1;font-weight:650}
 .team-day article[data-phase=warming] header span,.team-day .md-cover>strong{color:#ffd18a}
@@ -73,7 +87,6 @@
 .team-court-check-in-row[data-readiness=ready]{border-inline-start-color:#b9ed56}
 .team-court-check-in-row[data-readiness=late]{border-inline-start-color:#ff8588}
 .team-day .md-tally[data-winning=true]{border-color:#abd650;background:radial-gradient(ellipse at bottom,#1e588f,transparent 78%),linear-gradient(130deg,#153649,#061530)}
-.team-day .md-tally i.live{background:#5ad0ff}
 .team-day .md-momentum{margin-top:.6rem}
 .team-day article[data-phase=playing]{border-color:#62caff}
 .team-day .md-cover small{display:block;color:#c3dcfa;margin-bottom:.45rem}

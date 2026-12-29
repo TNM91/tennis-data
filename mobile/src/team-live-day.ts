@@ -260,7 +260,9 @@ export function mountMatchDay(host:HTMLElement,client:SupabaseClient,owner:strin
    const late=phase!=='finished'&&phase!=='playing'?players.filter(p=>board?.late?.includes(p)):[]
    const report=board?.reports.find(r=>r.court===n)
    const status=problem?'Cover needed':report?report.returned?'Correction requested':'In review':phase?phases[phase]:'Not started'
-   return {order:problem?0:report&&!report.returned?1:late.length?2:relevant?3:phase==='finished'?5:4,markup:`<article data-line="${n}" data-phase="${phase??'waiting'}" tabindex="-1" ${courtPlayer&&players.includes(courtPlayer)?'data-focus-court':''}>
+   const shortcut=problem?'Cover needed':report?report.returned?'Correction':'In review':late.length?'Late':
+    record?.won===true?'Won':record?.won===false?'Lost':phase?phases[phase]:'Waiting'
+   return {shortcut,order:problem?0:report&&!report.returned?1:late.length?2:relevant?3:phase==='finished'?5:4,markup:`<article data-line="${n}" data-phase="${phase??'waiting'}" tabindex="-1" ${courtPlayer&&players.includes(courtPlayer)?'data-focus-court':''}>
     <header><strong>${labels[i]}${number?' · Court '+number:''}</strong><span>${status}</span></header>
     <p>${players.filter(id=>!requests.some(r=>r.player===id&&!r.offered)).map(id=>html(id===owner?'You':lineup.names[id])).join(' &amp; ')}</p>
     ${late.length?'<strong class="day-warning">Running late · '+late.map(p=>html(lineup.names[p])).join(' &amp; ')+'</strong>':''}
@@ -273,12 +275,19 @@ export function mountMatchDay(host:HTMLElement,client:SupabaseClient,owner:strin
       <form data-final="${n}"><label>Final score · our team first<input required maxlength="64" value="${html(record?.score??'')}" placeholder="6-4, 7-5"></label>
       <button type="submit">Finish court</button></form><details><summary>Record a default</summary>${btn('defaultWin/'+n,'Won by default')}${btn('defaultLoss/'+n,'Lost by default')}</details></details>`:''}
     </article>`}
-  }).sort((a,b)=>a.order-b.order)
+  })
+  const shortcuts=rows.map(row=>row.shortcut)
+  rows.sort((a,b)=>a.order-b.order)
+  const coverage=shortcuts.filter(state=>state==='Cover needed').length
   host.insertAdjacentHTML('beforeend',`${alert?recovery:''}${boardUpdate(day,snap,owner)}<section class="md-tally" data-winning="${won>lost+remaining}"><small>${remaining?'MATCH DAY':won>lost?'TEAM VICTORY':won===lost?'MATCH TIED':'ALL COURTS IN'}</small>
-   <img src="./brand/tennis/leagues-v4.webp" alt=""><h3>${html(room.teamName)} <span>vs ${html(match.opponent)}</span></h3>
-   <strong>${won} <span>–</span> ${lost}</strong><p>${remaining} of ${labels.length} courts remaining</p>
-   <p class="md-momentum">${remaining?live+' in play'+(clinch?' · '+clinch:''):won===labels.length?'Clean sweep':won>lost?'Victory by '+(won-lost)+(won-lost===1?' court':' courts'):'Final tally'}</p>
-   <div aria-hidden="true">${lineup.courts.map((_,i)=>{const p=day!.progress.find(x=>x.court===i+1);return `<i class="${p?.won===true?'win':p?.won===false?'loss':p?.phase==='playing'?'live':''}"></i>`}).join('')}</div>
+   <img src="./brand/tennis/match-v1.webp" alt="" decoding="async"><h3>${html(room.teamName)} <span>vs ${html(match.opponent)}</span></h3>
+   <strong role="img" aria-label="${html(room.teamName)} ${won}, ${html(match.opponent)} ${lost}">${won} <span>–</span> ${lost}</strong><p>${remaining} of ${labels.length} courts remaining</p>
+   <p class="md-momentum">${remaining?(coverage?coverage+(coverage===1?' court needs cover':' courts need cover'):live+' in play')+(clinch?' · '+clinch:''):won===labels.length?'Clean sweep':won>lost?'Victory by '+(won-lost)+(won-lost===1?' court':' courts'):'Final tally'}</p>
+   <nav class="md-jump" aria-label="Jump to a court">${lineup.courts.map((court,i)=>{
+    const state=shortcuts[i]
+    return `<button type="button" class="secondary" data-day="jump/${i+1}" data-state="${state}" aria-label="Go to ${html(labels[i])} · ${state}">
+     <b>${court.format==='singles'?'S':'D'}${labels[i].split(' ').at(-1)}</b><span>${state}</span></button>`
+   }).join('')}</nav>
    </section><small>${budget?'Updated':'Tap Refresh · Last update'} <time>${html(new Date().toLocaleTimeString([],{hour:'numeric',minute:'2-digit'}))}</time></small>
    ${boardOverview(day,snap,owner,labels)}
    ${cap&&board?boardControls(board):''}
@@ -324,7 +333,7 @@ export function mountMatchDay(host:HTMLElement,client:SupabaseClient,owner:strin
   }
   if(kind==='jump'){
    const row=host.querySelector<HTMLElement>('[data-line="'+court+'"]')
-   row?.focus();row?.scrollIntoView({block:'start'});return
+   row?.focus({preventScroll:true});row?.scrollIntoView({block:'start'});return
   }
   if(kind==='approve'||kind==='returnScore'){
    const report=day.board?.reports.find(r=>r.court===court)

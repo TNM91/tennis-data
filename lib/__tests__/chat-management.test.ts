@@ -9,6 +9,33 @@ const owner='11111111-1111-4111-8111-111111111111',room='22222222-2222-4222-8222
 const details:ChatManagement={room,title:'Friday hits',kind:'group',canDelete:true,canLeave:false,canInvite:true,members:[{id:target,name:'Alex <Serve>',removed:false,canRemove:true,canRestore:false}]}
 const url='https://example.test/api/mobile/first-party/chat-management'
 const post=(body:object)=>new Request(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})
+
+it('keeps player previews opt-in, in memory, and tied to the exact activity timestamp',()=>{
+ const chats=chatInboxOrder(owner),key='chat:'+room
+ const createdAt='2026-11-14T12:04:00.123456Z'
+ const message={createdAt,body:'Friday?\nCourt 2'}
+ chats.remember(key,message)
+ expect(chats.preview(key,createdAt)).toBe('')
+ chats.setPreviews(true)
+ chats.remember(key,message)
+ expect(chats.preview(key,createdAt)).toBe('Friday? Court 2')
+ expect(chats.preview(key,'2026-11-14T12:04:00.123457Z')).toBe('')
+ expect(chats.preview(key)).toBe('')
+ expect(chatInboxOrder(owner).preview(key,createdAt)).toBe('')
+ expect(chatInboxOrder(target).preview(key,createdAt)).toBe('')
+ chats.remember('coach:'+room,message)
+ expect(chats.preview('coach:'+room,createdAt)).toBe('')
+ for(const body of ['https://tenaceiq.com/invite/private','player@example.test','555 555 5555']){
+  chats.remember(key,{createdAt,body})
+  expect(chats.preview(key,createdAt)).toBe('')
+ }
+ chats.remember(key,message)
+ chats.hide(key);chats.restore(key)
+ expect(chats.preview(key,createdAt)).toBe('')
+ chats.remember(key,message)
+ chats.setPreviews(false);chats.setPreviews(true)
+ expect(chats.preview(key,createdAt)).toBe('')
+})
 beforeEach(()=>{vi.resetAllMocks();vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY','synthetic-test-only');auth.mockResolvedValue({user:{id:owner}});rpc.mockReturnValue({retry:vi.fn().mockResolvedValue({data:{code:'ok',details},error:null})})})
 afterEach(()=>{vi.unstubAllEnvs();vi.unstubAllGlobals()})
 

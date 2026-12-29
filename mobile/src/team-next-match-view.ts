@@ -19,7 +19,7 @@ import type {SupabaseClient} from '@supabase/supabase-js'
 import {loadPracticePairs} from './lineup-practice'
 import {privateTeamRoomId,teamLeagueLabel} from '../../lib/private-team-contract'
 import {formatCalendarDay} from '../../lib/calendar-date'
-import {nextMatchTime} from './team-match-time'
+import {nextMatchTime,venueZoneName} from './team-match-time'
 export {nextMatchTime} from './team-match-time'
 import {readTeamNextMatchChange,type ReviewedNextMatch,type TeamNextMatchChange} from '../../lib/team-fixtures-contract'
 import {maxTeamLineupCourts,readTeamLineupChange,type MatchLineupCourt,type TeamLineupChange,type TeamLineupReplyChange,type LineupReplyChoice} from '../../lib/team-match-lineup-contract'
@@ -327,6 +327,11 @@ export function openTeamNextMatch(client:SupabaseClient,owner:string,room:TeamMa
  }
  const enterFromBrief=()=>{
   const section=entrySection;entrySection=undefined
+  if(section==='add'&&schedule&&captain&&room.manualFixture){
+   if(schedule.nextMatch){notice='A match has already been scheduled. Review the latest details.';return '[role="status"]'}
+   draft=blankMatch()
+   return '[name="opponent"]'
+  }
   if(!schedule?.nextMatch)return 'h2'
   if(section==='time'||section==='venue'||section==='lineup'){
    if(!captain||!replies?.lineupRoster){notice='Captain access could not be confirmed. Review the match before editing.';return '[role="status"]'}
@@ -417,7 +422,7 @@ export function openTeamNextMatch(client:SupabaseClient,owner:string,room:TeamMa
    if(access!==undefined){
     room.canScheduleMatch=captain=access
     season=captain&&firstPartyBuild?seasonDrafts(owner,room.id):null
-    if(!captain)entrySection='availability'
+    if(!captain)entrySection=entrySection==='add'?undefined:'availability'
     verifyCaptain=undefined
    }
    schedule=latest;notice=''
@@ -1293,7 +1298,7 @@ export function openTeamNextMatch(client:SupabaseClient,owner:string,room:TeamMa
     </div>
     <label>Start time<input name="time" type="time" value="${html(draft.time)}"></label>
     ${reusableTime?'<button type="button" class="secondary" data-reuse-match-time>Use last start time</button>':''}
-    <label>Venue time zone<select name="timeZone">${zones.map(zone=>`<option value="${html(zone)}" ${zone===draft?.timeZone?'selected':''}>${html(zone.replaceAll('_',' '))}</option>`).join('')}</select></label>
+    <label>Venue time zone<select name="timeZone">${zones.map(zone=>`<option value="${html(zone)}" ${zone===draft?.timeZone?'selected':''}>${html(venueZoneName(zone))}</option>`).join('')}</select></label>
     </fieldset>
     <fieldset class="team-match-editor-section"><legend>Where</legend>
     <label>Court or facility<input name="facility" type="text" maxlength="160" value="${html(draft.facility)}"></label>

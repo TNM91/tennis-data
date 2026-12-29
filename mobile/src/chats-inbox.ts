@@ -73,8 +73,10 @@ export function chatsInboxHtml(data:NativeTeamData){
  <button type="button" class="secondary" data-inbox-unread aria-pressed="false">Unread</button>
  </div>
  <div class="chats-inbox-toolbar">
+ <button type="button" class="secondary" data-chat-previews aria-pressed="false" aria-describedby="chat-preview-info">Previews</button>
  <button type="button" class="secondary" data-chat-inbox-hidden aria-pressed="false">Hidden chats</button><div class="chat-inbox-order"><label class="sr-only" for="chat-inbox-sort">View</label><select id="chat-inbox-sort" data-chat-inbox-order><option value="sections">By section</option><option value="recent">Recent</option></select>${nativeActionIcon('down')}</div>
  </div>
+ <p id="chat-preview-info" role="status" hidden>Shows the last message from player chats you open during this visit. Previews clear when you leave Chats.</p>
  <section class="native-section-group chat-inbox-organized" data-chats-find aria-labelledby="chat-inbox-results" hidden>
  <div class="chats-section-heading"><h2 id="chat-inbox-results">Search results</h2>
  <button type="button" class="secondary" data-inbox-clear>Clear filters</button></div>

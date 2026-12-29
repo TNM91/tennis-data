@@ -10,6 +10,8 @@ import { coachChatInitials } from './coach-chats-data'
 import websiteUi from '../generated/website-ui.json'
 import { nativeActionIcon } from './native-action-icons'
 import { chatTimestamp } from '../../lib/chat-timestamp'
+import {Capacitor} from '@capacitor/core'
+import {Haptics,ImpactStyle} from '@capacitor/haptics'
 
 type Entry = {
   key: string; title: string; subtitle: string; icon?: string; activity?: string
@@ -25,6 +27,7 @@ const searchWords = (value:string) => value.normalize('NFKD').replace(/\p{M}/gu,
 const activityTime = new Intl.DateTimeFormat(undefined,{hour:'numeric',minute:'2-digit'})
 const activityDay = new Intl.DateTimeFormat(undefined,{month:'short',day:'numeric'})
 const activityPastYear = new Intl.DateTimeFormat(undefined,{year:'numeric',month:'short',day:'numeric'})
+const activityExact = new Intl.DateTimeFormat(undefined,{dateStyle:'medium',timeStyle:'short'})
 
 function recentActivityTime(value:string|undefined,today:Date,yesterday:Date){
   if(!value)return ''
@@ -34,7 +37,7 @@ function recentActivityTime(value:string|undefined,today:Date,yesterday:Date){
   if(date.toDateString()===today.toDateString())label=activityTime.format(date)
   else if(date.toDateString()===yesterday.toDateString())label='Yesterday'
   else label=(date.getFullYear()===today.getFullYear()?activityDay:activityPastYear).format(date)
-  const exact=date.toLocaleString(undefined,{dateStyle:'medium',timeStyle:'short'})
+  const exact=activityExact.format(date)
   return `<time datetime="${html(value)}" title="${html(exact)}"><span class="sr-only">Last message: </span>${html(label)}</time>`
 }
 
@@ -47,6 +50,9 @@ export const coachInboxKey = (id: string) => 'coach:'+id
 export function chatInboxOrder(owner: string) {
   const key = 'tenaceiq:chat-inbox-order:v1:'+owner
   let current: Preferences = {sort:'sections',pinned:[]}
+  // The enabled flag and snippets live only in this instance of Chats.
+  const snippets=new Map<string,{at:bigint;body:string}>()
+  let previews=false
   try {
     const saved = JSON.parse(localStorage.getItem(key)??'null')
     if (saved?.sort==='sections'||saved?.sort==='recent') {
@@ -61,12 +67,31 @@ export function chatInboxOrder(owner: string) {
   }
   return {
     read:()=>current,
+    previews:()=>previews,
+    setPreviews(on:boolean){previews=on;snippets.clear()},
+    remember(id:string,last?:{body:string;createdAt:string}){
+      snippets.delete(id)
+      if(!previews||!id.startsWith('chat:')||!last)return
+      const at=chatTimestamp(last.createdAt)
+      const body=last.body.replace(/\s+/g,' ').trim()
+      if(at===null||!body||/@|:\/\/|www\.|tenaceiq\.|(?:\d[ ().+-]*){7}/i.test(body))return
+      if(snippets.size>=30)snippets.delete(snippets.keys().next().value!)
+      const chars=Array.from(body)
+      snippets.set(id,{at,body:chars.length>72?chars.slice(0,71).join('')+'…':body})
+    },
+    preview(id:string,activity?:string){
+      const last=snippets.get(id)
+      if(!last||!activity||last.at!==chatTimestamp(activity))return ''
+      return last.body
+    },
     sort(value:Preferences['sort']) { current={...current,sort:value}; save() },
     toggle(id:string) {
       current={...current,pinned:current.pinned.includes(id)?current.pinned.filter(item=>item!==id):[id,...current.pinned].slice(0,30)}
       save()
+      if(Capacitor.isNativePlatform()&&!window.matchMedia('(prefers-reduced-motion: reduce)').matches)
+        void Haptics.impact({style:ImpactStyle.Light}).catch(()=>{})
     },
-    hide(id:string){if(!id||id.length>640)return;current={...current,hidden:[...new Set([...(current.hidden??[]),id])].slice(-1000)};save()},
+    hide(id:string){if(!id||id.length>640)return;snippets.delete(id);current={...current,hidden:[...new Set([...(current.hidden??[]),id])].slice(-1000)};save()},
     restore(id:string){const hidden=(current.hidden??[]).filter(key=>key!==id);current={sort:current.sort,pinned:current.pinned,...(hidden.length?{hidden}:{})};save()},
   }
 }
@@ -109,12 +134,14 @@ export function mountChatInboxOrder(
   const sort = host.querySelector<HTMLSelectElement>('[data-chat-inbox-order]')!
   const toolbar = sort.closest<HTMLElement>('.chats-inbox-toolbar')!
   const hiddenToggle=host.querySelector<HTMLButtonElement>('[data-chat-inbox-hidden]')
+  const previewToggle=host.querySelector<HTMLButtonElement>('[data-chat-previews]')!
+  const previewInfo=host.querySelector<HTMLElement>('#chat-preview-info')!
   let showHidden=false,visibilityMenu:ReturnType<typeof openChatVisibilityMenu>|null=null
   const signal = new AbortController()
   const alive = () => sort.isConnected && !signal.signal.aborted
   const teamRows = Array.from(teamsSection.querySelectorAll<HTMLElement>('[data-chat-team-row]'))
   const teamEntries = teamOptions.map((team):Entry=>({
-    key:teamInboxKey(team),visibilityKey:teamChatVisibilityKey(team),title:team.teamName,
+    key:teamInboxKey(team),visibilityKey:teamChatVisibilityKey(team),title:team.teamName,activity:team.activityAt,
     subtitle:[teamLeagueLabel(team),team.flight].filter(Boolean).join(' · '),searchText:'General',
     searchSubtitle:['General',teamLeagueLabel(team),team.flight].filter(Boolean).join(' · '),icon:team.teamLogoUrl,
     open:()=>openTeam(team),
@@ -153,8 +180,10 @@ export function mountChatInboxOrder(
       let avatar=teamChatAvatarHtml(entry.title,entry.icon)
       if(entry.initials)avatar=`<span class="chats-team-avatar" aria-hidden="true">${html(entry.initials)}</span>`
       else if(nested&&!entry.icon)avatar=`<span class="chats-team-avatar chat-team-channel-icon" aria-hidden="true">${websiteUi.icons.teams}</span>`
-      const timestamp=list===recentList?recentActivityTime(entry.activity,today,yesterday):''
-      const subtitle=nested?'':`<span class="chats-row-meta"><span>${html(entry.subtitle)}</span>${timestamp}</span>`
+      const timestamp=recentActivityTime(entry.activity,today,yesterday)
+      const snippet=!showHidden&&!entry.unread&&playerStatus==='ready'?preferences.preview(entry.key,entry.activity):''
+      const subtitle=nested?timestamp:`<span class="chats-row-meta"><span>${html(entry.subtitle)}</span>${timestamp}</span>`
+        +(snippet?`<span class="chat-last-message">${html(snippet)}</span>`:'')
       return `<li class="chat-organized-row"><button type="button" class="secondary chats-team-card" data-organized-open>
         ${avatar}<span class="chats-team-copy"><strong>${html(entry.title)}</strong>${subtitle}</span>
         <span class="chat-unread-badge" data-organized-unread hidden></span><span aria-hidden="true">›</span>
@@ -239,9 +268,16 @@ export function mountChatInboxOrder(
     coachSection.hidden=finding||!grouped&&coachSnapshot.connections.length>0
     results.hidden=!finding
     toolbar.hidden=finding&&!showHidden
-    if(hiddenToggle){hiddenToggle.textContent=showHidden?'Back to chats':'Hidden chats';hiddenToggle.setAttribute('aria-pressed',String(showHidden))}
+    if(hiddenToggle){
+      hiddenToggle.textContent=showHidden?'Back to chats':'Hidden'
+      hiddenToggle.setAttribute('aria-label',showHidden?'Back to chats':'Hidden chats')
+      hiddenToggle.setAttribute('aria-pressed',String(showHidden))
+    }
     unreadOnly.setAttribute('aria-pressed',String(filters.unreadOnly))
     sort.parentElement!.hidden=showHidden
+    previewToggle.hidden=showHidden
+    previewToggle.setAttribute('aria-pressed',String(preferences.previews()))
+    previewInfo.hidden=finding||!preferences.previews()
     sort.value=order.sort
     section(pinned,finding?[]:favorite)
     recent.hidden=finding||grouped
@@ -270,8 +306,17 @@ export function mountChatInboxOrder(
       retry.hidden=!incomplete||loading
       fillList(results.querySelector('ul')!,matched)
     }
+    const today=new Date(),yesterday=new Date(today)
+    yesterday.setDate(today.getDate()-1)
     teamRows.forEach((row,index)=>{
       const entry=teamEntries[index], pin=row.querySelector<HTMLButtonElement>('[data-chat-pin-team]')!
+      const meta=row.querySelector<HTMLElement>('.chats-team-copy>span')!
+      const details='<span>'+html(entry.subtitle)+'</span>'+recentActivityTime(entry.activity,today,yesterday)
+      if(renderedLists.get(meta)!==details){
+        meta.className='chats-row-meta'
+        meta.innerHTML=details
+        renderedLists.set(meta,details)
+      }
       row.toggleAttribute('data-chat-hidden',isHidden(entry))
       let options=row.querySelector<HTMLButtonElement>('[data-team-hide]')
       if(!options){options=document.createElement('button');options.type='button';options.className='secondary chat-pin chat-more-options';options.setAttribute('data-team-hide','');options.textContent='⋯';pin.parentElement!.append(options)}
@@ -343,6 +388,7 @@ export function mountChatInboxOrder(
    return playerRequest
   }
   sort.addEventListener('change',()=>{preferences.sort(sort.value==='recent'?'recent':'sections');paint()}, {signal:signal.signal})
+  previewToggle.addEventListener('click',()=>{preferences.setPreviews(!preferences.previews());paint()},{signal:signal.signal})
   hiddenToggle?.addEventListener('click',()=>{showHidden=!showHidden;paint();heading.focus({preventScroll:true})},{signal:signal.signal})
   search.addEventListener('input',()=>{filters.query=search.value.slice(0,160);paint()},{signal:signal.signal})
   search.addEventListener('keydown',event=>{if(event.key==='Enter'&&!event.isComposing)search.blur()},{signal:signal.signal})

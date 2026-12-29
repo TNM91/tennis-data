@@ -1,6 +1,6 @@
 import {expect,it} from 'vitest'
 import type {TeamMatchReplies} from '../team-match-replies-contract'
-import {teamMatchBriefAction,teamMatchBriefLineupHtml} from '../../mobile/src/team-match-brief'
+import {briefDay,teamMatchBriefAction,teamMatchBriefLineupHtml} from '../../mobile/src/team-match-brief'
 import type {TeamNextMatchSchedule} from '../../mobile/src/team-room-data'
 import {assignmentPrompt,chatLineupCard,lineupCard} from '../../mobile/src/captain-lineup-card'
 import {captainPrepSummary,courtPriorities} from '../../mobile/src/team-match-readiness'
@@ -167,5 +167,17 @@ it('opens a player’s assignment only after they have replied In and have a pub
  expect(teamMatchBriefAction(schedule(),replies,owner,false)).toEqual({label:'Review your assignment',section:'publication'})
  expect(teamMatchBriefAction(schedule(),replies,'unassigned',false)).toEqual({label:'Open match'})
  expect(teamMatchBriefAction(null,replies,owner,true)).toEqual({label:'Open match'})
- expect(teamMatchBriefAction({revision:null,nextMatch:null},replies,owner,true)).toEqual({label:'Open match'})
+})
+
+it('only offers scheduling for a verified empty captain calendar and uses the venue day for check-in',()=>{
+ const replies=fixture()
+ expect(teamMatchBriefAction({revision:null,nextMatch:null},replies,owner,true)).toEqual({label:'Add match',section:'add'})
+ expect(teamMatchBriefAction({revision:null,nextMatch:null},replies,owner,false).section).toBeUndefined()
+ const slot=schedule()
+ Object.assign(slot.nextMatch!,{date:'2026-09-08',timeZone:'America/Chicago'})
+ expect(briefDay(null,null)).toBe('unknown')
+ expect(briefDay({nextMatch:null,revision:null},null)).toBe('empty')
+ expect(briefDay(slot,replies,new Date('2026-09-08T02:00:00Z'))).toBe('upcoming')
+ expect(briefDay(slot,replies,new Date('2026-09-09T02:00:00Z'))).toBe('today')
+ expect(briefDay(slot,null,new Date('2026-09-09T02:00:00Z'))).toBe('upcoming')
 })

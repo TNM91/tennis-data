@@ -2185,6 +2185,42 @@ for(const width of [320,390])test(`New chat menu keeps choices clear and returns
  await start.click();await menu.getByRole('button',{name:'Close',exact:true}).click();await expect(start).toBeFocused()
 })
 
+test('Chats previews only show an opened current player message for this visit',async({page},info)=>{
+ await useFirstPartyNavigation(page)
+ await page.setViewportSize({width:320,height:800})
+ await page.goto(origin+'/?player-chat=1')
+ await page.evaluate(()=>{
+  const player=Reflect.get(window,'playerChatFixture')
+  player.title='Jamie'
+  player.receive()
+  Reflect.get(window,'inboxActivityFixture').player=player.outgoing.at(-1).createdAt
+ })
+ const nav=page.getByRole('navigation',{name:'Main navigation'})
+ await nav.getByRole('button',{name:/^Chats/}).click()
+ const toggle=page.locator('[data-chat-previews]')
+ const row=page.locator('[data-organized-open]').filter({hasText:'Jamie'})
+ const preview=page.locator('.chat-last-message')
+ await expect(toggle).toHaveAttribute('aria-pressed','false')
+ await expect(row.locator('time')).toBeVisible()
+ await toggle.click()
+ await expect(preview).toHaveCount(0)
+ await row.click()
+ const dialog=page.locator('dialog.player-chats-dialog')
+ await expect(dialog.getByText('I can make Friday.',{exact:true})).toBeVisible()
+ await dialog.getByRole('button',{name:'Close',exact:true}).click()
+ await expect(preview).toHaveText('I can make Friday.')
+ await bounded(page)
+ await page.screenshot({path:info.outputPath('previews.png'),scale:'css'})
+ expect(await page.evaluate(()=>JSON.stringify(localStorage))).not.toContain('I can make Friday.')
+ await toggle.click()
+ await expect(preview).toHaveCount(0)
+ await toggle.click()
+ await nav.getByRole('button',{name:/^Explore/}).click()
+ await nav.getByRole('button',{name:/^Chats/}).click()
+ await expect(toggle).toHaveAttribute('aria-pressed','false')
+ await expect(preview).toHaveCount(0)
+})
+
 test('New chat starts and pins a direct message from saved contacts',async({page},info)=>{
  await useFirstPartyNavigation(page)
  await page.setViewportSize({width:320,height:844})
@@ -3959,7 +3995,6 @@ test('a direct hitting proposal and a suggested change update the calendar only 
  await dialog.getByRole('button',{name:'Accept',exact:true}).click()
  await expect(dialog).toContainText('Confirmed · On both calendars')
  await chatPlanPhoneLayout(page,info,'hit-confirmed',390)
- await dialog.getByRole('button',{name:'Back to players & groups'}).click()
  await dialog.getByRole('button',{name:'Close',exact:true}).click()
  await openCalendar()
  await calendar.locator('[data-cal-event^="chat-hit:"]').filter({hasText:'Hit with Jamie'}).click()
@@ -4553,7 +4588,6 @@ test('search chats finds named rooms, groups, and coach conversations and combin
  await unread.getByRole('button',{name:/^Friday Rally/}).click()
  const group=page.locator('dialog.player-chats-dialog')
  await expect(group.getByRole('heading',{name:'Friday Rally'})).toBeVisible()
- await group.getByRole('button',{name:'Back to players & groups'}).click()
  await group.getByRole('button',{name:'Close',exact:true}).click()
  await expect(unread.getByRole('button',{name:/^Friday Rally/})).toBeFocused()
  await bounded(page)
@@ -10654,6 +10688,8 @@ test('team match brief drops stale counts on failure and a late response cannot 
  await page.evaluate(()=>{(window as unknown as {manualScheduleFixture:{failReplies:boolean}}).manualScheduleFixture.failReplies=true})
  await brief.getByRole('button',{name:'Recheck',exact:true}).click()
  await expect(brief.getByRole('status')).toContainText('Couldn’t check the match brief')
+ await expect(brief.locator('[data-brief-live]')).toBeHidden()
+ await expect(brief.locator('[data-match-brief-open]')).toBeHidden()
  await expect(brief).not.toContainText('0 of 3')
  await expect(brief.locator('[data-match-brief-readiness]')).toHaveCount(0)
  await page.evaluate(()=>{
@@ -10834,6 +10870,34 @@ test('an empty team match brief avoids lineup reads and a backgrounded brief can
  await summary.click()
  await expect(brief).toContainText('No upcoming match is scheduled')
  expect(await page.evaluate(()=>(window as unknown as {manualScheduleFixture:{matchReads:object}}).manualScheduleFixture.matchReads)).toEqual({schedule:2,replies:0})
+ await expect(brief.locator('[data-brief-live]')).toBeHidden()
+ await brief.getByRole('button',{name:'Add match',exact:true}).click()
+ await expect(page.locator('[data-match-form] [name="opponent"]')).toBeFocused()
+ await expect(page.locator('[data-match-form] [name="opponent"]')).toHaveValue('')
+})
+
+for(const change of ['lost role','another captain scheduled'] as const)test('empty match brief rechecks before editing · '+change,async({page})=>{
+ const {match}=await openCaptainAssignmentFollowups(page,390,false)
+ const saved=await page.evaluate(()=>{
+  const f=(window as unknown as {manualScheduleFixture:{nextMatch:unknown;revision:unknown}}).manualScheduleFixture
+  const before={nextMatch:f.nextMatch,revision:f.revision}
+  f.nextMatch=null;f.revision=null
+  return before
+ })
+ const brief=page.locator('.chat-match-brief')
+ await brief.locator('summary').click()
+ const add=brief.getByRole('button',{name:'Add match',exact:true})
+ await expect(add).toBeVisible()
+ await page.evaluate(({change,saved})=>{
+  const f=(window as unknown as {manualScheduleFixture:{captain:boolean}}).manualScheduleFixture
+  if(change==='lost role')f.captain=false
+  else Object.assign(f,saved)
+ },{change,saved})
+ await add.click()
+ await expect(match).toBeVisible()
+ await expect(match).toContainText(change==='lost role'?'No upcoming match':'already been scheduled')
+ await expect(match.locator('[data-match-form]')).toHaveCount(0)
+ if(change==='lost role')await expect(match.locator('[data-match-edit]')).toHaveCount(0)
 })
 
 type PlayerConfirmationFollowupFixture=AvailabilityFollowupFixture&{
@@ -21829,6 +21893,31 @@ test('Match Day 477 opens a pending score from Updates and returns it to the rep
  await expect(row.locator('[data-day^="approve"]')).toHaveCount(0)
 })
 
+test('Match Day brief opens live actions on the venue date and follows a posted result to its recap',async({page})=>{
+ await page.clock.setFixedTime(new Date('2030-06-10T01:30:00Z'))
+ await openCaptainAssignmentFollowups(page,390,false)
+ await page.evaluate(()=>{
+  Reflect.get(window,'courtCheckInFixture').enabled=true
+  const result=Reflect.get(window,'teamResultFixture')
+  result.match=Reflect.get(window,'manualScheduleFixture').nextMatch
+  result.score={revision:'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',won:2,lost:0,courtScores:['6-3, 6-4','6-4, 7-5']}
+  Reflect.set(window,'matchAlreadyPosted',true)
+ })
+ const brief=page.locator('.chat-match-brief')
+ await brief.locator('summary').click()
+ await expect(brief).toHaveAttribute('data-brief-phase','today')
+ await brief.getByRole('button',{name:'Check-in & live scores'}).click()
+ const check=page.getByRole('dialog',{name:'Court check-in',exact:true})
+ await expect(check).toContainText('Result posted')
+ await expect(check.locator('[data-my-arrival]')).toHaveCount(0)
+ await check.getByRole('button',{name:'View result & recap'}).click()
+ await expect(check).toHaveCount(0)
+ const recap=page.getByRole('dialog',{name:'Share match recap'})
+ await expect(recap).toContainText('Topspin Club')
+ await expect(recap).toContainText('6-3, 6-4')
+ expect(await page.evaluate(()=>Reflect.get(window,'teamResultFixture').writes)).toEqual([])
+})
+
 test('Match Day prioritizes cover, confirms a private offer and updates the live tally',async({page},info)=>{
  test.setTimeout(60000)
  await openCaptainAssignmentFollowups(page,320,false)
@@ -21889,7 +21978,14 @@ test('Match Day prioritizes cover, confirms a private offer and updates the live
  await day.getByText('Save final score').click()
  await expect(day.locator('.md-tally')).toContainText('1 of 2 courts remaining')
  expect(await day.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true)
- await day.screenshot({path:info.outputPath('match-day.png')})
+ await day.locator('.md-tally').evaluate(el=>el.scrollIntoView({block:'start'}))
+ await page.screenshot({path:info.outputPath('match-day.png'),scale:'css'})
+ const jumps=day.getByRole('navigation',{name:'Jump to a court'})
+ await expect(jumps.getByRole('button')).toHaveCount(2)
+ await expect(jumps.locator('[data-day="jump/1"]')).toContainText('Won')
+ await expect(jumps.locator('[data-day="jump/2"]')).toContainText('Cover needed')
+ await jumps.locator('[data-day="jump/2"]').click()
+ await expect(day.locator('article[data-line="2"]')).toBeFocused()
  await day.getByRole('button',{name:'Check-in',exact:true}).click()
  await check.locator('[data-team-note]').click()
  await expect(page.locator('#chat-draft')).toHaveValue(/Topspin Club/)
@@ -27034,7 +27130,28 @@ for(const width of [320,430])test('first-party main tab layout at '+width+'px',a
  await page.clock.setFixedTime(new Date(2026,11,18,12))
  const inspect=async(name:string)=>{
   await page.evaluate(async()=>{await document.fonts.ready;await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))})
-  await page.screenshot({path:info.outputPath(name+'-'+width+'.png'),animations:'disabled'})
+  // Check the actual packaged scenes and controls, including touch targets
+  // that are too small or clipped even when the page itself doesn't overflow.
+  const problems=await page.evaluate(async()=>{
+   const issues:string[]=[]
+   const visible=(el:Element)=>el.getClientRects().length>0&&el.getBoundingClientRect().bottom>0&&el.getBoundingClientRect().top<innerHeight
+   const controls=document.querySelectorAll<HTMLElement>('nav[aria-label="Main navigation"] button,.chats-inbox-toolbar :is(button,select),[data-today-replies],[data-my-week],.chat-organized-row button')
+   for(const el of controls){
+    if(!visible(el))continue
+    const box=el.getBoundingClientRect()
+    const label=el.getAttribute('aria-label')||(el instanceof HTMLSelectElement?el.labels?.[0]?.textContent:'')||el.textContent?.trim()
+    if(!label)issues.push('Missing label on '+el.tagName)
+    if(box.width<43.9||box.height<43.9||box.x<-.5||box.right>innerWidth+.5)issues.push(label+' size or bounds '+Math.round(box.width)+'x'+Math.round(box.height))
+   }
+   const images=Array.from(document.images).filter(img=>visible(img)&&img.src.includes('/brand/'))
+   await Promise.all(images.map(async img=>{
+    try{await img.decode()}catch{issues.push('Failed to decode '+img.src)}
+    if(!img.naturalWidth||!img.naturalHeight||!img.hasAttribute('alt'))issues.push('Invalid artwork '+img.src)
+   }))
+   return issues
+  })
+  expect(problems,name).toEqual([])
+  await page.screenshot({path:info.outputPath(name+'-'+width+'.png'),animations:'disabled',scale:'css'})
   await bounded(page)
  }
  await page.goto(origin+'/?unlinked=1&empty-calendar=1')
@@ -27092,12 +27209,15 @@ for(const width of [320,430])test('first-party main tab layout at '+width+'px',a
  await expect(shortcut).toBeVisible()
  const nav=page.getByRole('navigation',{name:'Main navigation'})
  for(const title of ['Explore','Chats','Compete','More']){
-  await nav.getByRole('button',{name:new RegExp('^'+title)}).click()
-  await expect(nav.getByRole('button',{name:new RegExp('^'+title)})).toHaveAttribute('aria-current','page')
+  const tab=nav.getByRole('button',{name:new RegExp('^'+title)})
+  await tab.click()
+  await expect(tab).toHaveAttribute('aria-current','page',{timeout:4000})
   if(title==='Chats'){
    const hidden=page.locator('[data-chat-inbox-hidden]')
    const order=page.locator('[data-chat-inbox-order]')
+   const previews=page.locator('[data-chat-previews]')
    expect(Math.abs((await hidden.boundingBox())!.y-(await order.boundingBox())!.y)).toBeLessThan(6)
+   expect(Math.abs((await hidden.boundingBox())!.y-(await previews.boundingBox())!.y)).toBeLessThan(6)
    await hidden.click()
    await expect(order).toBeHidden()
    await hidden.click()
@@ -27116,6 +27236,7 @@ test('My Lab daily agenda opens the pending reply and weekly recap directly',asy
  const daily=page.getByRole('region',{name:'Your tennis today'})
  const reply=daily.getByRole('button',{name:/1 reply due.*Return/})
  await expect(reply).toBeVisible()
+ await expect(reply).toContainText('Return + first ball')
  const event=daily.locator('[data-calendar-state=event]')
  await expect(event.locator('.match-day-stamp b')).toHaveText('18')
  await expect(event).toBeInViewport({ratio:1})

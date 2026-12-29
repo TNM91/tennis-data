@@ -3,7 +3,7 @@ import type {TeamMatchReplies} from '../../lib/team-match-replies-contract'
 import {html} from './html'
 import type {CaptainMatchStatus} from './captain-match-status'
 
-export type TeamMatchSection='publication'|'availability'|'lineup'|'time'|'venue'
+export type TeamMatchSection='publication'|'availability'|'lineup'|'time'|'venue'|'add'
 
 export function teamMatchReadiness(courts: MatchLineupCourt[] | undefined, replies: TeamMatchReplies | null) {
  const roster = replies?.lineupRoster

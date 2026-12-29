@@ -341,7 +341,7 @@ export function showTeamRoom(app:HTMLElement,client:SupabaseClient,userId:string
   if(!valid()||teamDialog?.isOpen()||snapshot?.room?.id!==room.id||draft.sending||draft.pending||busy||photoChoosing)return
   const epoch=reactionEpoch
   const current=()=>valid()&&epoch===reactionEpoch&&snapshot?.room?.id===room.id
-  const matchRoom=room.chatRoom?{...room,id:room.chatRoom.parentId}:room
+  const matchRoom={...room,id:room.chatRoom?.parentId??room.id}
   trigger.focus({preventScroll:true})
   teamDialog=openTeamNextMatch(client,userId,matchRoom,current,(changed,message,kind)=>{
    teamDialog=null
@@ -360,6 +360,16 @@ export function showTeamRoom(app:HTMLElement,client:SupabaseClient,userId:string
    }else if(trigger.isConnected)trigger.focus({preventScroll:true})
   },()=>current()&&canDraftTeamUpdate(room),{
    previousMatch,focusSection,reviewDate,seasonPlan,seasonStart,scoreDrafts:results?.drafts,
+   verifyCaptain:focusSection==='add'?async stillHere=>{
+    const {teamName,leagueName,flight}=matchRoom
+    const verified=(await loadTeamRoom(client,userId,stillHere,{teamName,leagueName,flight})).room
+    const allowed=verified?.id===matchRoom.id&&verified.manualFixture===true&&verified.canScheduleMatch===true
+    if(!allowed&&stillHere()){
+     room.canScheduleMatch=false
+     matchBrief.revokeScheduling(matchRoom.id)
+    }
+    return allowed
+   }:undefined,
    openResults:results?(fixtureId,correctionRevision)=>openResults(room,trigger,fixtureId?{scheduledMatch:fixtureId,correctionRevision}:undefined):undefined,
   })
  }
@@ -752,7 +762,7 @@ export function showTeamRoom(app:HTMLElement,client:SupabaseClient,userId:string
      teamDialog=null
      if(trigger.isConnected)trigger.focus({preventScroll:true})
      if(!inboxNeedsRefresh||!refreshInbox())organizedInbox?.refreshAfterConversation()
-    },{room:id,compose,connection,closeToSource:!!connection,preferences:inboxOrder??undefined})
+    },{room:id,compose,connection,closeToSource:!!(id||connection),preferences:inboxOrder??undefined})
    }
    const players=app.querySelector<HTMLButtonElement>('[data-player-chats]')
    if(players)players.onclick=()=>openPlayer(undefined,players)

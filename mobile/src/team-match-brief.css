@@ -29,7 +29,19 @@ body[data-screen="teams"] .chat-match-brief-logistics>p:first-of-type{margin-blo
 .chat-match-brief-counts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:8px 0 0}
 .chat-match-brief-counts dt{color:var(--premium-copy);font-size:.75rem}
 .chat-match-brief-counts dd{color:var(--premium-white);margin:4px 0 0;font-size:1.125rem;font-weight:750;font-variant-numeric:tabular-nums}
-.chat-match-brief-actions{display:grid;gap:2px;margin-block-start:12px;min-inline-size:0}
+.chat-match-brief-actions{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;margin-block-start:10px;min-inline-size:0}
+body[data-screen="teams"] .chat-match-brief-actions button[hidden]{display:none!important}
+body[data-screen="teams"] .chat-match-brief[data-brief-phase="empty"] button[data-match-brief-open],
+body[data-screen="teams"] .chat-match-brief[data-brief-phase="today"] button[data-brief-live]{
+ color:#06182d;background:var(--premium-lime);border-color:transparent;font-weight:750
+}
+.chat-match-brief[data-brief-phase="today"] .chat-match-brief-icon{color:var(--premium-lime)}
+.team-match-planning-sheet button[data-match-edit]{margin-block:10px}
+@media(prefers-reduced-motion:no-preference){
+ .chat-match-brief-chevron{transition:rotate .16s ease}
+ .team-day .md-jump button,.chat-match-brief-actions button{transition:transform .14s ease}
+ .team-day .md-jump button:active,.chat-match-brief-actions button:active{transform:scale(.98)}
+}
 body[data-screen="teams"] .chat-match-brief-actions button.secondary{min-inline-size:0;min-block-size:44px;max-inline-size:100%;margin:0;padding:8px 10px;line-height:1.4;white-space:normal;overflow-wrap:anywhere}
 body[data-screen="teams"] .chat-match-brief-actions [data-match-brief-open]{inline-size:100%;min-block-size:48px;background:var(--premium-review-surface);border-color:var(--premium-royal-line);color:var(--premium-white);font-size:1rem;font-weight:700}
 .chat-match-brief-footer{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:0 8px;min-inline-size:0}

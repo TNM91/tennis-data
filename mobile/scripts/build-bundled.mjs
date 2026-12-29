@@ -3,7 +3,8 @@ import {inlineSchoolBrand,inlineSchoolScenes} from './school-brand.mjs'
 import {scopeNativeStyles} from './style-scope.mjs'
 import {nativeWebsiteAdapters} from './native-website-adapters.mjs'
 import {createHash} from 'node:crypto'
-import { build } from 'esbuild'
+import { build,transform } from 'esbuild'
+import {nativeUiTemplates} from './native-ui-templates.mjs'
 import { mkdir, copyFile, writeFile, readFile, rm } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import {nativeBundleTarget} from './native-bundle-target.mjs'
@@ -25,7 +26,7 @@ const result = await build({
   define:{TIQ_SCHOOLS_PILOT:String(schoolsPilot||schoolsBeta),TIQ_SCHOOLS_DEMO:String(schoolsDemo),TIQ_SCHOOLS_BETA:String(schoolsBeta),TIQ_FIRST_PARTY_BUILD:String(firstParty),TIQ_TOURNAMENT_PRACTICE:String(tournamentPractice)},
   metafile:firstParty,
   write:!firstParty,
-  plugins:[nativeMembershipAdapter(android),nativeCompetitionPublishAdapter(android),nativeWebsiteAdapters(),offlineTennisGifs],
+  plugins:[nativeMembershipAdapter(android),nativeCompetitionPublishAdapter(android),nativeWebsiteAdapters(),offlineTennisGifs,nativeUiTemplates],
 })
 if (firstParty) {
   const inputs = Object.values(result.metafile.outputs).flatMap(file => Object.entries(file.inputs))
@@ -86,6 +87,18 @@ await writeFile(new URL('premium-surfaces.css',output),'\n'+shellCss.replace(/\r
 // The roster reader uses a shadow root, so include the same lineup styles in both sheets.
 const lineupCss='\n'+(await readFile(new URL('src/season-lineup.css',root),'utf8')).replace(/\r\n/g,'\n')
 for(const file of ['team-reader.css','premium-surfaces.css'])await writeFile(new URL(file,output),lineupCss,{flag:'a'})
+const theme=new URL('premium-surfaces.css',output)
+const compactTheme=await transform(await readFile(theme,'utf8'),{loader:'css',minifyWhitespace:true,legalComments:'inline'})
+if(compactTheme.warnings.length)throw Error(compactTheme.warnings[0].text)
+// Offline entry size is deterministic, unlike a CI runner's wall time.
+// Leave room for small features but catch a return to the expanded 488 payload.
+if(fullApp&&!android&&distribution==='internal'){
+ for(const [file,data,budget] of [['app.js',entry,5_100_000],['premium-surfaces.css',compactTheme.code,1_015_000]]){
+  const bytes=Buffer.byteLength(data)
+  if(bytes>budget)throw Error(`${file} is ${bytes} bytes. Check duplicated templates and startup assets before raising the ${budget} byte limit.`)
+ }
+}
+await writeFile(theme,compactTheme.code)
 await copyFile(new URL('generated/website-ui.css', root), new URL('website-ui.css', output))
 await mkdir(new URL('brand/tennis/',output),{recursive:true})
 // Invitations are shipped inside the app. No preview server or remote image requests.

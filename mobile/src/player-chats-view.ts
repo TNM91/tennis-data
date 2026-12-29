@@ -295,6 +295,7 @@ export function openPlayerChats(
     try { next = await transport.room(id) }
     catch (error) {
       if (error instanceof PlayerChatError && error.status === 403) {
+        preferences.remember(playerInboxKey(id))
         room = null
         stopLive()
       }
@@ -313,6 +314,8 @@ export function openPlayerChats(
     if(practiceDraft?.polling&&next.practicePoll!==null)practiceDraft=null
     olderCheck=undefined
     room = next; page = 'room'
+    const last=next.messages.at(-1)
+    preferences.remember(playerInboxKey(next.id),last?.scoreCheck?undefined:last)
     watchRoom(id)
     const newest = next.messages.findLast(post=>post.author!==owner)
     if (newest && lastRead.get(id)!==newest.id) {
@@ -678,6 +681,7 @@ export function openPlayerChats(
       }
       if (input.action === 'report') { notice='Message reported.'; return }
       if (input.action==='report_block' || input.action==='block') {
+        preferences.setPreviews(false)
         const confirmation=input.action==='report_block'?'Message reported. Player blocked.':'Player blocked.'
         const group=room?.group
         stopLive()
@@ -1228,7 +1232,7 @@ export function openPlayerChats(
         hide:()=>preferences.hide(playerInboxKey(target.id)),invite:target.manage?openPeople:undefined,
         closed:result=>{
           management=null;if(!active())return
-          if(['deleted','left','hidden','access'].includes(result)){stopLive();room=null;shared=null;page='inbox';void openInbox()}
+          if(['deleted','left','hidden','access'].includes(result)){preferences.remember(playerInboxKey(target.id));stopLive();room=null;shared=null;page='inbox';void openInbox()}
           else if(result==='members')void run(()=>loadRoom(target.id)).then(()=>{
             if(!initial.browser&&active()&&page==='room'&&room?.id===target.id&&Array.from(document.querySelectorAll('dialog[open]')).at(-1)===dialog)dialog.querySelector<HTMLButtonElement>('[data-player-management]')?.focus({preventScroll:true})
           })
