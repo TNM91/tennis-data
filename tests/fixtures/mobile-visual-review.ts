@@ -49,7 +49,6 @@ export async function checkNativePanel(page:Page,info:TestInfo,name:string){
 export function registerNativeVisualReview(setFirstPartyProfile:(page:Page)=>Promise<void>,origin:string){
  const prepare=async(page:Page)=>{
   await setFirstPartyProfile(page)
-  if(process.env.TIQ_VISUAL_AXE==='1')await page.addInitScript({path:'node_modules/axe-core/axe.min.js'})
  }
  test('Native role review at 390',async({page},info)=>{
   test.setTimeout(120000)
@@ -162,6 +161,9 @@ export function registerNativeVisualReview(setFirstPartyProfile:(page:Page)=>Pro
    }
    await start('empty-calendar=1')
    await expect(page.locator('.lab-today')).toContainText('Open day')
+   const drill=page.locator('.daily-actions button:visible').last()
+   await expect(drill).toBeVisible()
+   await expect.poll(()=>drill.evaluate(el=>el.getBoundingClientRect().bottom<=document.querySelector('.app-navigation')!.getBoundingClientRect().top)).toBe(true)
    await capture('lab')
    await page.locator('[data-lab-fast=matches]').click()
    await expect(page.locator('#personal-matches-title')).toBeInViewport()

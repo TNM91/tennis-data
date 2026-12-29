@@ -53,7 +53,7 @@ export function monthImpact(owner:string,history:TrainingSession[],log:Log|null,
    const milestone=!limited&&days(held)>=2&&held.length===rated
    const priority=!limited&&days(work)>=2&&work.length>held.length
    return [{skill,format,held:held.length,work:work.length,mixed,rated,total:list.length,
-    latest:list[0].match.match_date,next,priority,milestone,limited}]
+    latest:list[0].match.match_date,latestReview:list[0].state,next,priority,milestone,limited}]
   }).sort((a,b)=>Number(b.priority)-Number(a.priority)||b.work-a.work||b.rated-a.rated||b.latest.localeCompare(a.latest))
   if(!skills.length&&!dna.current?.reviewed&&!dna.previous?.reviewed)return []
   return [{format,dna,skills,limited}]

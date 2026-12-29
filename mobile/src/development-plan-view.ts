@@ -50,16 +50,19 @@ function coachProgress(plan:DevelopmentPlan,progress:Progress,work:TrainingCoach
  const {assignment,block,review,sent}=connection
  const draft=planCheckIn(plan,progress,work)
  const choices=impact.filter(r=>impactProof(impact,plan.skill,r.format))
- const check=sent?review?`<b>Coach feedback</b>${coachMedalHtml(review.medal)}
-  ${review.note?`<span>${html(review.note)}</span>`:''}
-  ${review.nextFocus?`<small>Next focus</small><b>${html(review.nextFocus)}</b>`:''}`:
+ const check=sent?review?`<div class="path-feedback" role="group" aria-label="Coach feedback">
+  <b>Coach feedback</b>${coachMedalHtml(review.medal)}
+  ${review.note?`<span class="path-note">${html(review.note)}</span>`:''}
+  ${review.nextFocus?`<small>Next focus</small><b>${html(review.nextFocus)}</b>`:''}
+  ${!progress.next?`<button type="button" data-card="${html(progress.skill.drill.id)}" data-progress-control="week-pick-development">Practice ${html(progress.skill.drill.title)}</button>`:''}
+  </div>`:
   '<span>Check-in sent. Your next practices stay private.</span>':
   draft?`<span>One check-in completes this assignment. Only the recap and proof you confirm will be sent.</span>
    ${choices.length?`<label>Match reviews<select data-impact-share><option value="">Keep private</option>
     ${choices.map(r=>`<option value="${r.format}">${r.format==='singles'?'Singles':'Doubles'} totals</option>`).join('')}</select></label>
     <span data-impact-proof aria-live="polite"></span>`:''}
    <label class="path-request"><input type="checkbox" data-plan-request>Ask my coach to adjust the drill or pace</label>
-   <button type="button" class="secondary" data-development-check aria-haspopup="dialog">Review check-in</button>
+   <button type="button" data-development-check aria-haspopup="dialog">Review check-in</button>
    <div data-plan-status role="status"></div>`:
   '<span>Open your assignment to check in, or save a full drill to review progress here.</span>'
  return `<div class="path-coach"><small>Coach assignment · Review ${label(block.reviewDate)}</small>
@@ -76,35 +79,37 @@ function planHtml(progress:Progress,pace:number,coach:string){
  const evidence=current?latest:first??finalRun
  const unmatched=finalRun&&!retest
  return `<div class="path-track" aria-hidden="true">${stages.map((_,i)=>'<i class="'+(weeks[i]?.met||i===4&&retest?'met':stage===i?'now':'')+'"></i>').join('')}</div>
-  <b>${stageTitle}</b><span>${status}</span>
-  ${progress.rhythm[stage]?.dates.length?`<span class="path-dates">Suggested · ${progress.rhythm[stage].dates.map(label).join(' · ')}</span>`:''}
-  ${truncated?'<small>Only recent sessions are loaded. Earlier practice days may be missing.</small>':''}
-  ${comparison!==undefined&&first&&retest?`<div class="path-result"><small>First run → Retest · ${html(first.result.label)}</small>
-   <span>${label(first.date)} → ${label(retest.date)}</span>
-   <b>${first.result.clean}/${first.result.attempts} → ${retest.result.clean}/${retest.result.attempts}</b>
-   <span>${comparison===0?'Same score':Math.abs(comparison)+(comparison>0?' more':' fewer')+' clean rep'+(Math.abs(comparison)===1?'':'s')} · ${html(trainingContextLabel(first.row.context))}</span></div>`:
-   evidence?`<small>${evidence===first?'Baseline':'Last run'} · ${evidence.result.clean}/${evidence.result.attempts} · ${html(evidence.result.label)} · ${html(trainingContextLabel(evidence.row.context))}</small>`:''}
-  ${unmatched?`<span>${first?'Your final run used a different mode or setup. The scores can’t be compared.':'No earlier baseline was available for comparison.'}</span>`:''}
+  <span class="path-week">${status}</span>
   ${next?`<div class="path-pick">
-   <small>${next.extra?'Optional drill':next.version==='pressure'?'Add pressure':'Build control'}</small>
+   <small>${next.extra?'Optional drill':next.version==='pressure'?'Add pressure':stageTitle}</small>
    <b>${html(next.title)}</b>
+   <button type="button" data-card="${next.id}" data-history-version="${next.version}" data-progress-control="week-pick-development">Open drill</button>
    <span>${html(next.reason)}</span>
    <span>${html(!next.extra&&stage>=1&&stage<4?phaseTips[skill.id][stage-1]:next.tip)}</span>
-   <button type="button" data-card="${next.id}" data-history-version="${next.version}" data-progress-control="week-pick-development">Open drill</button>
+   ${progress.rhythm[stage]?.dates.length?`<span class="path-dates">Suggested · ${progress.rhythm[stage].dates.map(label).join(' · ')}</span>`:''}
    <button type="button" class="secondary" data-recap-book aria-haspopup="dialog">Schedule practice</button>
    <div data-week-receipt role="status"></div>
   </div>`:''}
+  ${next?'':'<b>'+stageTitle+'</b>'}
+  ${truncated?'<small>Only recent sessions are loaded. Earlier practice days may be missing.</small>':''}
+  ${comparison!==undefined&&first&&retest?`<div class="path-result"><small>First run → Retest · ${html(first.result.label)}</small>
+   <span>${label(first.date)} → ${label(retest.date)}</span>
+   <b class="path-delta">${first.result.clean}/${first.result.attempts} → ${retest.result.clean}/${retest.result.attempts}</b>
+   <span>${comparison===0?'Same score':Math.abs(comparison)+(comparison>0?' more':' fewer')+' clean rep'+(Math.abs(comparison)===1?'':'s')} · ${html(trainingContextLabel(first.row.context))}</span></div>`:
+   evidence?`<small>${evidence===first?'Baseline':'Last run'} · ${evidence.result.clean}/${evidence.result.attempts} · ${html(evidence.result.label)} · ${html(trainingContextLabel(evidence.row.context))}</small>`:''}
+  ${unmatched?`<span>${first?'Your final run used a different mode or setup. The scores can’t be compared.':'No earlier baseline was available for comparison.'}</span>`:''}
   ${coach}
   <details><summary>View all 30 days</summary>
    <span>Save every round of ${html(skill.drill.title)}. Each date counts once. The last two days are for a retest.</span>
    ${roadmap(stages[0].from,skill,pace,progress)}
   </details>
+  <details class="path-settings"${day>30?' open':''}><summary>Plan settings</summary>
   <button type="button" class="secondary" data-end-plan>${day>30?'Start another plan':'End plan'}</button>
   <div data-confirm-end hidden>
    <span>Clear this plan on this device? Saved drills and calendar events stay in place.</span>
    <button type="button" class="secondary" data-keep-plan>Keep plan</button>
    <button type="button" class="secondary" data-clear-plan>Clear plan</button>
-  </div>`
+  </div></details>`
 }
 
 export function mountDevelopmentPlan(body:HTMLElement,owner:string,history:TrainingSession[],now:Date,focus:Skill|undefined,pace:number,host:Host){
@@ -217,8 +222,8 @@ export function mountDevelopmentPlan(body:HTMLElement,owner:string,history:Train
     if(preview)host.checkIn(preview,check)
    }
    const next=progress.next
+   if(panel.querySelector('[data-card]'))host.bindCards(panel)
    if(next){
-    host.bindCards(panel)
     host.schedule(panel.querySelector('.path-pick')!,next.id,next.title,next.target,progress.end)
    }
   }

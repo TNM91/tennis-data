@@ -77,6 +77,17 @@ body[data-screen=lab] .lab-today .daily-focus[data-mode=training] {
  border-color:var(--shell-edge);background:var(--shell-tile);padding:16px;gap:12px;
 }
 body[data-screen=lab] .daily-copy small {color:var(--shell-sky)}
+body[data-screen=lab] .lab-today .daily-focus .daily-copy .daily-actions{margin-block:10px}
+body[data-screen=lab] .daily-copy .daily-actions button:last-child{grid-column:1/-1}
+body .training-catalog-screen button[data-catalog-detail].secondary{
+ width:auto;min-height:44px;padding:7px 12px;margin:0;font-size:.87rem;color:#cce9ff;
+ background:#0d2543;border:1px solid #456d9b;border-radius:13px
+}
+body .training-catalog-screen button[data-catalog-detail][aria-pressed=true]{border-color:var(--premium-lime);color:var(--premium-lime)}
+.training-catalog-screen [data-compact=true] :is(.training-catalog-tracked,.training-catalog-intensity,.training-catalog-goal){display:none}
+.training-catalog-screen [data-compact=true] .training-catalog-arrow{grid-row:1/3}
+.training-catalog-screen [data-compact=true] .training-catalog-card-facts{font-size:.82rem}
+body .training-catalog-screen [data-compact=true] button.training-catalog-card.secondary{padding:12px 14px;gap:7px;background:linear-gradient(115deg,#112d50,#0b1f39);border-color:#315478}
 body[data-screen=lab] .lab-today .daily-actions button.secondary:last-child {
  background:var(--premium-lime);color:#07182e;border-color:transparent;box-shadow:inset 0 1px #fff4;
 }

@@ -1,12 +1,12 @@
-import library from './chat-gif-library.json'
+import type catalog from './chat-gif-library.json'
 import {chooseChatGif,gifFileData} from './chat-gifs'
 import {html} from './match-details'
 import type {ChatPhoto} from './chat-photos'
-export {library as tennisGifLibrary}
+type Library=typeof catalog
 export const tennisGifCategories=['All','Hype','Match day','Respect'] as const
 export type TennisGifCategory=typeof tennisGifCategories[number]
 const searchText=(value:string)=>value.normalize('NFKD').replace(/[\u0300-\u036f]/g,'').toLowerCase()
-export function filterTennisGifs(query:string,category:TennisGifCategory='All'){
+export function filterTennisGifs(library:Library,query:string,category:TennisGifCategory='All'){
  const words=searchText(query.slice(0,80)).trim().split(/\s+/).filter(Boolean)
  return library.filter(item=>(category==='All'||item.category===category)&&words.every(word=>searchText(item.label+' '+item.tags+' '+item.category).includes(word)))
 }
@@ -17,7 +17,8 @@ export function chooseTeamGif(signal:AbortSignal):Promise<ChatPhoto>{
   dialog.className='chat-post-dialog chat-gif-library';dialog.setAttribute('aria-labelledby','chat-gif-library-title')
   dialog.innerHTML=`<div class="chat-gif-heading"><h1 id="chat-gif-library-title" tabindex="-1">Tennis GIFs</h1><button type="button" class="secondary" data-gif-cancel aria-label="Close GIFs">Close</button></div><p data-gif-intro>Find your team's courtside energy.</p><div data-gif-content></div><div class="chat-gif-footer"><button type="button" class="secondary" data-gif-file>Choose a saved GIF</button></div><p class="rating-context">Choose an original GIF from Photos or Files. A screenshot is a still photo. You can also paste a copied GIF into your message when your keyboard provides the file.</p><p role="status" data-gif-status></p>`
   const fileAbort=new AbortController(),content=dialog.querySelector<HTMLElement>('[data-gif-content]')!,status=dialog.querySelector<HTMLElement>('[data-gif-status]')!
-  let done=false,busy=false,query='',category:TennisGifCategory='All',selected:typeof library[number]|null=null,playing=false,browseScroll=0
+  let library:Library=[]
+  let done=false,busy=false,query='',category:TennisGifCategory='All',selected:Library[number]|null=null,playing=false,browseScroll=0
   const stop=()=>{playing=false;const image=content.querySelector<HTMLImageElement>('[data-gif-preview]');if(image&&selected)image.src=selected.preview;const button=content.querySelector<HTMLButtonElement>('[data-gif-play]');if(button){button.textContent='Play preview';button.setAttribute('aria-pressed','false')}}
   const finish=(value?:ChatPhoto)=>{if(done)return;done=true;stop();fileAbort.abort();signal.removeEventListener('abort',cancel);document.removeEventListener('visibilitychange',visibility);dialog.remove();if(origin?.isConnected)origin.focus({preventScroll:true});if(value)resolve(value);else reject(Error('No GIF added.'))}
   const cancel=()=>finish()
@@ -31,7 +32,7 @@ export function chooseTeamGif(signal:AbortSignal):Promise<ChatPhoto>{
    try{const photo=await task();if(!done&&!signal.aborted)finish(photo)}catch(error){if(!done&&!signal.aborted){busy=false;disable(false);status.textContent=error instanceof Error?error.message:'GIF unavailable. Choose another.';content.querySelector<HTMLElement>('[data-gif-add]')?.focus()}}
   }
   const renderResults=()=>{
-   const results=filterTennisGifs(query,category),grid=content.querySelector<HTMLElement>('[data-gif-results]')!
+   const results=filterTennisGifs(library,query,category),grid=content.querySelector<HTMLElement>('[data-gif-results]')!
    grid.innerHTML=results.length?`<div class="chat-gif-library-grid">${results.map(item=>`<button type="button" class="secondary" data-tennis-gif="${html(item.id)}" aria-label="Preview ${html(item.label)}"><img src="${item.preview}" alt="" width="280" height="180"><span>${html(item.label)}</span></button>`).join('')}</div>`:'<p>No GIFs match. Try a different word or clear your filters.</p><button type="button" class="secondary" data-gif-clear>Clear filters</button>'
    status.textContent=`${results.length} ${results.length===1?'GIF':'GIFs'} · Pick one to preview.`
    content.querySelectorAll<HTMLButtonElement>('[data-tennis-gif]').forEach(button=>{button.onclick=()=>{if(busy||done)return;const item=library.find(item=>item.id===button.dataset.tennisGif);if(!item)return;browseScroll=dialog.scrollTop;selected=item;renderPreview()}})
@@ -54,6 +55,17 @@ export function chooseTeamGif(signal:AbortSignal):Promise<ChatPhoto>{
    dialog.scrollTop=0;content.querySelector<HTMLElement>('h2')!.focus({preventScroll:true})
   }
   dialog.querySelector('[data-gif-file]')!.addEventListener('click',()=>{void select(()=>chooseChatGif(fileAbort.signal))})
-  document.body.append(dialog);renderBrowse();dialog.showModal();dialog.querySelector<HTMLElement>('h1')!.focus()
+  document.body.append(dialog);dialog.showModal();dialog.querySelector<HTMLElement>('h1')!.focus()
+  status.textContent='Opening tennis GIFs…'
+  // Only the picker needs these large image strings. Keep the file chooser
+  // and cancellation available even if the installed catalog cannot load.
+  void import('./chat-gif-library.json').then(module=>{
+   if(done||signal.aborted)return
+   library=module.default
+   renderBrowse()
+   if(busy){disable(true);status.textContent='Preparing your GIF…'}
+  }).catch(()=>{
+   if(!done&&!busy)status.textContent='Tennis GIFs unavailable. Choose a saved GIF instead.'
+  })
  })
 }

@@ -15,7 +15,7 @@ assert.match(manifest,/android:allowBackup="false"/);assert.match(manifest,/andr
 assert.match(gradle,/applicationId "com\.tenaceiq\.app"/);assert.match(gradle,/release \{\s+debuggable false/);assert.match(gradle,/applicationIdSuffix "\.dev"/)
 assert.match(await read('variables.gradle'),/targetSdkVersion = 36/)
 assert.deepEqual(JSON.parse(await read('app/src/main/assets/public/release-scope.json')),{profile:'first-party-full',version:1})
-for(const name of ['app.js','premium-surfaces.css'])assert.deepEqual(await readFile(resolve(mobile,'bundled',name)),await readFile(resolve(project,'app/src/main/assets/public',name)))
+for(const name of ['app.js','tennis-gifs.js','premium-surfaces.css'])assert.deepEqual(await readFile(resolve(mobile,'bundled',name)),await readFile(resolve(project,'app/src/main/assets/public',name)))
 assert.equal(hash(await readFile(new URL('../../public/brand/approved/TiQ_AppIcon_Approved.png',import.meta.url))),hash(await readFile(resolve(project,'app/src/main/res/drawable-nodpi/tenaceiq_app_icon.png'))))
 assert.match(await read('app/src/main/java/com/tenaceiq/app/MainActivity.java'),/setWebContentsDebuggingEnabled\(BuildConfig\.DEBUG\)/)
 assert.ok(gradle.includes(`implementation "com.android.billingclient:billing:${googleBillingVersion}"`))

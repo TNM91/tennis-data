@@ -1,7 +1,9 @@
 import {describe,it,expect} from 'vitest'
-import {filterTennisGifs,tennisGifCategories,tennisGifLibrary,chooseTeamGif} from '../../mobile/src/chat-gif-library-picker'
+import {filterTennisGifs as filter,tennisGifCategories,chooseTeamGif} from '../../mobile/src/chat-gif-library-picker'
+import tennisGifLibrary from '../../mobile/src/chat-gif-library.json'
 import {inspectChatGif} from '../chat-gif'
 import {chatEmojiChoices,insertChatEmoji} from '../../mobile/src/chat-emoji'
+const filterTennisGifs=filter.bind(null,tennisGifLibrary)
 describe('bundled tennis expression library',()=>{
  it('finds tennis moments by label, category and conjunctive aliases without modifying the catalog',()=>{
   const before=JSON.stringify(tennisGifLibrary)

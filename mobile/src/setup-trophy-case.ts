@@ -259,8 +259,14 @@ export function mountSetupTrophyCase(
       const pick=nextPracticeMedal(owner,rows,medals)
       if(pick){
         const {medal,title,cue}=pick
+        const best=medal.id==='precision'?'Best session':medal.id==='streak'?'Best streak':medal.id==='rhythm'?'Best week':'Best progress'
+        const progress=`${best} · ${medal.count} of ${medal.goal} ${medal.id==='precision'?'rounds':medal.goal===1?'day':'days'}`
         next.innerHTML=`${medalHtml({id:medal.id,tier:medal.next})}
           <div><small>Next medal · ${medal.next}</small><h4>${medal.name}</h4></div>
+          <div class="medal-progress">
+           <span>${progress}</span>
+           <progress value="${medal.count}" max="${medal.goal}" aria-label="${medal.name} · ${progress}"></progress>
+          </div>
           <p>${html(cue)}</p>
           <button type="button" class="secondary">Open ${html(title)}${pick.pressure?' · Pressure':''}</button>`
         const button=next.querySelector('button')!

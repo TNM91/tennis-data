@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url'
 import {nativeBundleTarget} from './native-bundle-target.mjs'
 import {nativeMembershipAdapter} from './native-membership-adapter.mjs'
 import {nativeCompetitionPublishAdapter} from './native-competition-publish-adapter.mjs'
+import {offlineTennisGifs} from './native-gif-catalog.mjs'
 
 const root = new URL('../', import.meta.url)
 const {preview,fullApp,firstParty,tournamentPractice,android,distribution,schoolsBeta,capacitorConfig} = nativeBundleTarget(process.argv.slice(2))
@@ -24,7 +25,7 @@ const result = await build({
   define:{TIQ_SCHOOLS_PILOT:String(schoolsPilot||schoolsBeta),TIQ_SCHOOLS_DEMO:String(schoolsDemo),TIQ_SCHOOLS_BETA:String(schoolsBeta),TIQ_FIRST_PARTY_BUILD:String(firstParty),TIQ_TOURNAMENT_PRACTICE:String(tournamentPractice)},
   metafile:firstParty,
   write:!firstParty,
-  plugins:[nativeMembershipAdapter(android),nativeCompetitionPublishAdapter(android),nativeWebsiteAdapters()],
+  plugins:[nativeMembershipAdapter(android),nativeCompetitionPublishAdapter(android),nativeWebsiteAdapters(),offlineTennisGifs],
 })
 if (firstParty) {
   const inputs = Object.values(result.metafile.outputs).flatMap(file => Object.entries(file.inputs))
@@ -43,6 +44,11 @@ if (firstParty) {
   await mkdir(output,{recursive:true})
   for(const file of result.outputFiles)await writeFile(file.path,file.contents)
 }
+// An installed ES module works offline with the existing script-src 'self' policy.
+const gifs=JSON.parse(await readFile(new URL('src/chat-gif-library.json',root),'utf8'))
+const entry=await readFile(new URL('app.js',output),'utf8')
+if(!entry.includes('import("./tennis-gifs.js")')||gifs.some(gif=>entry.includes(gif.base64)))throw Error('Expected an on-demand GIF catalog outside the startup script.')
+await writeFile(new URL('tennis-gifs.js',output),'const tennisGifs='+JSON.stringify(gifs)+';\nexport default tennisGifs;\n')
 await copyFile(new URL('src/index.html', root), new URL('index.html', output))
 for(const ext of ['html','js','css'])await rm(new URL('schools.'+ext,output),{force:true})
 if(schoolsDemo){

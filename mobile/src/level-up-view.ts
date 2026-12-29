@@ -138,7 +138,7 @@ const catalogCardsHtml=(cards:LevelUpCard[],limit:number)=>cards.length?`
     <span class="training-catalog-time">${card.durationMinutes} min</span>
     <span class="training-catalog-setup">${html(trainingSetupLabel(card))}</span>
     ${card.playbook?'<span class="training-catalog-tracked">Round tracking</span>':''}
-    <span>${html(card.intensity)} intensity · ${html(card.pack)}</span>
+    <span class="training-catalog-intensity">${html(card.intensity)} intensity · ${html(card.pack)}</span>
    </span>
    <span class="training-catalog-goal" id="catalog-goal-${html(card.id)}">${html(card.tennisGoal)}</span>
    <span class="training-catalog-arrow" aria-hidden="true">›</span>
@@ -238,7 +238,7 @@ export function openLevelUp(client:SupabaseClient,owner:string,current:()=>boole
  let weekPracticeRep:TrainingWeekRep|null=null
  let disposed=false,version=0,historyVersion=0,phase:'match-focus'|'inbox'|'plan'|'catalog'|'modules'|'module'|'card'|'session'|'warmup'|'progress'=scorecardStart?'match-focus':typeof initial==='object'?'inbox':initial,practiceModule:LevelUpModule|null=null,selected:LevelUpCard|null=null,allowed:boolean|null=null,accessError=false,history:TrainingSession[]|null=null,historyError=false,historyComplete=false,historyBusy=false,accessBusy=false,saving=false,checking=false,confirming=false,notice='',instructionsOpen=false,sessionScroll=0,rating='',note='',context='alone',feeling='ready',payload:Readonly<TrainingSave>|null=null
  let query='',setting='',maxMinutes=Infinity,catalogLimit=catalogPageSize,catalogReturnCard=''
- let catalogFormat:TrainingFormat='',catalogTracked=false,filtersExpanded=false
+ let catalogFormat:TrainingFormat='',catalogTracked=false,filtersExpanded=false,catalogDetails=false
  let choices=(()=>{try{return loadTrainingChoices(owner,window.localStorage)}catch{return emptyTrainingChoices()}})(),choiceStored=true,cardFromPlan=false,cardFromProgress=false
  if(initial==='catalog'&&choices.active)phase='plan'
  let weekDates:WeekDates|undefined,weekDateNotice='',weekDateBusy=false
@@ -477,8 +477,10 @@ export function openLevelUp(client:SupabaseClient,owner:string,current:()=>boole
  <details class="training-inbox-fold" data-inbox-fold="catalog-tools"><summary>More training tools</summary>
   ${trainingViews()}<button type="button" class="secondary" data-inbox>Weekly plans and coach work</button>
  </details>
- <div class="training-catalog-results-bar"><p role="status" tabindex="-1" data-catalog-count></p><button type="button" class="secondary" data-catalog-clear hidden>Clear filters</button></div>
- <div data-cards></div>`
+ <div class="training-catalog-results-bar"><p role="status" tabindex="-1" data-catalog-count></p>
+  <button type="button" class="secondary" data-catalog-detail aria-controls="training-drills" aria-pressed="${catalogDetails}">Details</button>
+  <button type="button" class="secondary" data-catalog-clear hidden>Clear filters</button></div>
+ <div data-cards id="training-drills" data-compact="${!catalogDetails}"></div>`
  const latestPractice=()=>{
   if(recapId||!historyComplete||historyError||historyBusy||!history)return
   const row=selectDrillHistory(history,historyCardId)[0]
@@ -1471,6 +1473,13 @@ export function openLevelUp(client:SupabaseClient,owner:string,current:()=>boole
    const formatButtons=Array.from(dialog.querySelectorAll<HTMLButtonElement>('[data-training-format]'))
    const trackedButton=dialog.querySelector<HTMLButtonElement>('[data-catalog-tracked]')!
    const catalogActive=()=>active()&&phase==='catalog'&&catalogResults.isConnected&&dialog.contains(catalogResults)
+   const details=dialog.querySelector<HTMLButtonElement>('[data-catalog-detail]')!
+   details.onclick=()=>{
+    if(!catalogActive())return
+    catalogDetails=!catalogDetails
+    details.setAttribute('aria-pressed',String(catalogDetails))
+    catalogResults.dataset.compact=String(!catalogDetails)
+   }
    const filters=dialog.querySelector<HTMLDetailsElement>('.training-filters')!
    const filterSummary=filters.querySelector<HTMLElement>('[data-filter-summary]')!
    filters.ontoggle=()=>{if(catalogActive()&&filters.isConnected)filtersExpanded=filters.open}

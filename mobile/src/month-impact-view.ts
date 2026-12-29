@@ -20,16 +20,18 @@ function dnaHtml({current,previous}:Profile){
 }
 
 function impactCard(row:ImpactSkill,active:boolean,review:boolean){
- const {skill,held,mixed,work,rated,total,priority,milestone,next}=row
+ const {skill,held,mixed,work,rated,total,priority,milestone,next,latest,latestReview}=row
  const marks=[[held,'Held up','held'],[mixed,'Mixed','mixed'],[work,'Needs work','work']] as const
  const title=milestone?'Consistent across match days':priority?'Focus for your next practice':rated?'Your match reviews':'Awaiting a skill review'
  return `<article class="impact-card" aria-label="${html(skill.skill)} after practice">
    <span class="impact-kicker">${title}</span>
-   <h3>${html(skill.drill.title)}</h3>
-   ${rated?`<div class="impact-meter" aria-hidden="true">${marks.map(([count,,key])=>count?`<span class="impact-${key}">${'<i></i>'.repeat(count)}</span>`:'').join('')}</div>
-    <div class="impact-counts">${marks.map(([count,text,key])=>`<span><b class="impact-${key}">${count}</b>${text}</span>`).join('')}</div>`:''}
+   <h3>${html(skill.skill)} after practice</h3>
+   <div class="impact-latest">Latest · ${label(latest)} <b>${html(latestReview)}</b></div>
+   ${rated?`<dl class="impact-counts">${marks.map(([count,text,key])=>`<div>
+     <dt>${text}</dt><dd class="impact-${key}"><progress aria-hidden="true" max="${rated}" value="${count}"></progress><b>${count}</b></dd>
+    </div>`).join('')}</dl>`:''}
    <p>${rated} of ${total} ${row.format} ${total===1?'match':'matches'} rated for this skill. ${row.limited?'Recent records only.':''}</p>
-   <p class="impact-tip">${html(skill.target)}</p>
+   <p class="impact-tip"><strong>${html(skill.drill.title)}</strong>${html(skill.target)}</p>
    ${review&&next?`<button type="button" data-impact-score>Review ${label(next.match_date)} match</button>`:''}
    <button type="button" data-impact-plan>${active?'Open my 30-day plan':'Preview 30-day plan'}</button>
    <div role="status"></div>

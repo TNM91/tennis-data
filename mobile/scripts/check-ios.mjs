@@ -82,7 +82,7 @@ if(firstParty){
     }
     assert.equal(!!school,beta||distribution==='internal','Unexpected Schools resources')
     if(school)assert.equal(school,await readFile(new URL('bundled/schools.html',root),'utf8'))
-    for(const file of ['app.js','release-scope.json'])assert.equal(await read('App/public/'+file),await readFile(new URL('bundled/'+file,root),'utf8'))
+    for(const file of ['app.js','tennis-gifs.js','release-scope.json'])assert.equal(await read('App/public/'+file),await readFile(new URL('bundled/'+file,root),'utf8'))
     for(const route of ['competitions','tournaments','team-rooms','team-invites','calendar','updates','setup'])assert.ok(app.includes('/api/mobile/first-party/'+route),'Missing scoped '+route+' route')
   }else assert.equal(scope,null,'A first-party bundle must use its dedicated signing profile')
   for (const name of ['AparajitaCapacitorSecureStorage', 'CapacitorApp', 'CapacitorBrowser', 'CapacitorPushNotifications', 'CapacitorLocalNotifications', 'CapacitorCamera', 'CapacitorShare', 'CapacitorClipboard']) assert.ok(spm.includes(name), `Missing ${name}`)

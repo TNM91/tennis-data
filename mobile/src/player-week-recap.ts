@@ -64,17 +64,23 @@ export function bindPlayerWeekRecap(dialog:HTMLElement,client:SupabaseClient,own
  const fold=dialog.querySelector<HTMLDetailsElement>('[data-player-week]')
  const body=fold?.querySelector<HTMLElement>('[data-week-content]')
  if(!fold||!body)return
- const current=()=>active()&&fold.isConnected
- let loading=false,loaded=false
- fold.ontoggle=async()=>{
+ let loading=false,loaded=false,generation=0
+ fold.ontoggle=()=>{
   if(!fold.open){
    const feedback=body.querySelector<HTMLDetailsElement>('.month-feedback')
    if(feedback)feedback.open=false
    return
   }
-  if(loading||loaded||!current())return
+  if(!loading&&!loaded)void load()
+ }
+ const load=async(retryMonthly?:boolean)=>{
+  if(!active()||!fold.isConnected||!fold.open)return
+  const run=++generation
+  const current=()=>run===generation&&active()&&fold.isConnected
   loading=true
-  body.textContent='Checking your week…'
+  loaded=false
+  body.innerHTML='<p role="status" tabindex="-1">Checking your week…</p>'
+  if(retryMonthly!==undefined)body.querySelector<HTMLElement>('[role=status]')!.focus({preventScroll:true})
   const now=new Date(),today=localCalendarDate(now)
   const week=drillWeek(owner,history,now)
   const {start,sessions}=week
@@ -155,6 +161,9 @@ export function bindPlayerWeekRecap(dialog:HTMLElement,client:SupabaseClient,own
     <button type="button" class="secondary" aria-label="This week" aria-pressed="true">Week</button>
     <button type="button" class="secondary" aria-label="This month" aria-pressed="false">Month</button>
    </div>
+   <div class="recap-retry" data-recap-retry hidden>
+    <span role="status"></span><button type="button" class="secondary">Try again</button>
+   </div>
    <div data-week-only>
     <button type="button" class="secondary" data-development-link hidden></button>
    <small class="stat-eyebrow">${range}</small>
@@ -199,14 +208,13 @@ export function bindPlayerWeekRecap(dialog:HTMLElement,client:SupabaseClient,own
    <div class="week-team" role="status">Checking team practices…</div>
    ${limited||partial?'<p>Only the latest loaded records are counted.</p>':''}
    ${earned?'<strong>Court Star earned</strong>':''}
-   ${unavailable.length?`<p>Unavailable · ${unavailable.join(', ')}. Reopen to retry.</p>`:''}
    </div>
    <div data-month-only hidden>
     <small class="stat-eyebrow">${monthRange}</small>
     <div data-month-impact></div>
     ${monthPerformanceHtml(performance,court)}
     <details data-development></details>
-    ${!tiq?'<small>Self-ratings unavailable. Reopen your recap to try again.</small>':tiq.next?'<small>Trend uses your latest loaded self-ratings.</small>':''}
+    ${tiq?.next?'<small>Trend uses your latest loaded self-ratings.</small>':''}
     ${best?`<div class="lab-week-goal month-goal">
      <label>Monthly goal<select aria-label="Monthly active day goal">${Array.from({length:maxDays},(_,i)=>'<option value="'+(i+1)+'">'+(i+1)+(i?' days':' day')+'</option>').join('')}</select></label>
      <strong>${month.days} active day${month.days===1?'':'s'}</strong>
@@ -321,8 +329,9 @@ export function bindPlayerWeekRecap(dialog:HTMLElement,client:SupabaseClient,own
     tasks,recent.map(match=>match.match_date))
    const scheduled=booked.length+coach.filter(task=>task.booking).length
    const bookedSummary=ahead?`<div class="week-ahead-count" role="status"><strong>${scheduled} scheduled</strong><span>Goal · ${weeklyTarget()} ${weeklyTarget()===1?'session':'sessions'}</span></div>`:''
-   plan.innerHTML=bookedSummary+(!events?'<small>Calendar unavailable. Reopen My Week to check dates.</small>':
-    incomplete?'<small>Some dates are unavailable. Reopen My Week to check your calendar before scheduling.</small>':'')+coach.map((a,i)=>{
+   plan.innerHTML=bookedSummary+(!events||incomplete?`<div class="recap-retry">
+    <small role="status">${!events?'Calendar unavailable.':'Some dates are unavailable.'} Check dates before scheduling.</small>
+    <button type="button" class="secondary" data-calendar-retry>Retry calendar</button></div>`:'')+coach.map((a,i)=>{
     const due=a.due?(a.due===today?'Due today':(a.due<today?'Overdue · ':'Due ')+stamp(a.due).replace(/ (\d+)$/, '\u00a0$1')):'No due date'
     return `<div class="plan-assignment" data-plan-coach="${i}"${a.date?` data-plan-date="${a.date}"`:''}>
      <small>Coach · ${due}</small>
@@ -354,6 +363,13 @@ export function bindPlayerWeekRecap(dialog:HTMLElement,client:SupabaseClient,own
       <button type="button" class="secondary" data-recap-book aria-haspopup="dialog" aria-label="Schedule ${html(card.title)} on ${stamp(date)}">Schedule</button>
       <div data-week-receipt role="status"></div></div>`
     }).join('')+(shortfall?'<small>No more open days '+(ahead?'next':'this')+' week. Adjust your goal or choose a date in Calendar.</small>':'')
+   const calendarRetry=plan.querySelector<HTMLButtonElement>('[data-calendar-retry]')
+   if(calendarRetry)calendarRetry.onclick=()=>{
+    if(!current()||!calendarRetry.isConnected||calendarRetry.disabled)return
+    calendarRetry.disabled=true
+    calendarRetry.textContent='Checking dates…'
+    refreshDates()
+   }
    plan.querySelectorAll<HTMLElement>('[data-plan-coach]').forEach((root,i)=>{
     const assignment=coach[i]
     root.querySelector<HTMLButtonElement>('[data-plan-open]')!.onclick=()=>{if(current())openAssignment(assignment.id)}
@@ -474,11 +490,21 @@ export function bindPlayerWeekRecap(dialog:HTMLElement,client:SupabaseClient,own
    paintMonth()
   }
   const team=body.querySelector<HTMLElement>('.week-team')!
+  const recovery=body.querySelector<HTMLElement>('[data-recap-retry]')!
+  const retry=recovery.querySelector<HTMLButtonElement>('button')!
+  const showRecovery=()=>{
+   recovery.hidden=!unavailable.length
+   recovery.querySelector('span')!.textContent=unavailable.length?'Couldn’t load '+unavailable.join(', ')+'.':''
+  }
+  showRecovery()
+  retry.onclick=()=>{
+   if(current()&&retry.isConnected)void load(!body.querySelector<HTMLElement>('[data-month-only]')!.hidden)
+  }
   void practices.then(result=>{
    if(!current()||!team.isConnected)return
    loaded=Boolean(log&&tiq&&work&&result)
    loading=false
-   if(!result){team.textContent='Team practice unavailable. Reopen to retry.';return}
+   if(!result){team.remove();unavailable.push('Team practice');showRecovery();return}
    const {marked,attended,record,partial}=result
    if(!marked&&!record.total&&!partial){
     if(!cue&&!shareable&&loaded)team.textContent='Log a match or save a drill to start your recap.'
@@ -617,7 +643,15 @@ export function bindPlayerWeekRecap(dialog:HTMLElement,client:SupabaseClient,own
   })
   mountMonthImpact(body,impact,matchSource,current,development)
   const reviewingSkill=returnToResult.startsWith('week-pick-skill-')
-  period(isMonthlyPick(returnToResult))
+  period(retryMonthly??isMonthlyPick(returnToResult))
+  if(retryMonthly!==undefined){
+   if(fold.open){
+    const target=unavailable.length?retry:tabs[retryMonthly?1:0]
+    target.focus({preventScroll:true})
+    target.scrollIntoView({block:'nearest'})
+   }
+   return
+  }
   if(returnToResult.startsWith('week-pick-rank-')&&fold.open){
    reopenLeaderboard(body,returnToResult)
   }else if(returnToResult==='week-pick-development'&&fold.open){

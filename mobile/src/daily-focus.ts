@@ -327,6 +327,11 @@ export function mountDailyFocus(host:HTMLElement,owner:string,active:()=>boolean
   const title=copy.querySelector('strong')!
   title.textContent=match?.title||(planned?practice?.title:suggested?.title??personal?.title??followUp?.title)||''
   title.hidden=!title.textContent
+  // Keep the next drill above long coaching cues without separating match
+  // actions from the date and venue. Don't move a focused control on refresh.
+  const actions=button.parentElement!
+  const anchor=!item&&!title.hidden?title:copy
+  if(anchor.nextElementSibling!==actions&&!actions.contains(document.activeElement))anchor.after(actions)
   const context=copy.querySelector('span')!
   context.textContent=item?highlightDateDetails(item,new Date()):suggested?suggested.reason+' · '+suggested.evidence:followUp?.reason??personal?.reason??goal
   context.hidden=!context.textContent

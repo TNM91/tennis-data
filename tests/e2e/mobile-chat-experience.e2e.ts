@@ -3,6 +3,7 @@ import {build} from 'esbuild'
 import {readFile} from 'node:fs/promises'
 import path from 'node:path'
 import {practiceRsvpPath} from '../../lib/captain-practice-rsvp'
+import {offlineTennisGifs} from '../../mobile/scripts/native-gif-catalog.mjs'
 import type {ChatAction} from '../../mobile/src/team-chat-send'
 test.describe.configure({retries:0,timeout:15000})
 const origin='http://127.0.0.1:4261',prefix='/__chat-experience/'
@@ -22,7 +23,7 @@ test.beforeAll(async()=>{
  const selected=new URL(location.href).searchParams.has('named')?{...scope,chatRoomId:${JSON.stringify(roomId)}}:scope;
  const view=showTeamRoom(document.querySelector('#app')!,client as never,owner,()=>active,selected);
  Object.assign((window as any).fixture,{dispose:()=>{view.dispose();active=false},invalidate:()=>{active=false},back:()=>view.back()});
- `},bundle:true,platform:'browser',format:'esm',outfile:'chat-experience-fixture.js',write:false,jsx:'automatic',loader:{'.module.css':'local-css'},alias:{'next/image':path.resolve('mobile/src/native-website-image.tsx'),'next/link':path.resolve('mobile/src/native-website-link.tsx')},plugins:[{name:'synthetic-live-signals',setup(builder){
+ `},bundle:true,platform:'browser',format:'esm',outfile:'chat-experience-fixture.js',write:false,jsx:'automatic',loader:{'.module.css':'local-css'},alias:{'next/image':path.resolve('mobile/src/native-website-image.tsx'),'next/link':path.resolve('mobile/src/native-website-link.tsx')},plugins:[offlineTennisGifs,{name:'synthetic-live-signals',setup(builder){
  // Replace only the live transport. The real room parser, actions, auth checks and rendering remain in use.
  builder.onResolve({filter:/^\.\/team-chat-live$/},()=>({path:'synthetic-live',namespace:'fixture'}))
  builder.onLoad({filter:/.*/,namespace:'fixture'},()=>({loader:'ts',contents:`export function watchTeamChat(_client,_owner,_room,_current,refresh,status){window.fixture.refresh=refresh;status('live');return {isForeground:()=>true,retry:()=>{},dispose:()=>{}}}` }))
@@ -63,12 +64,48 @@ test.beforeEach(async({page})=>{
    throw Error('Unexpected chat mutation: '+action.action)
   }
   if(url.origin!==origin||!url.pathname.startsWith(prefix))return route.abort()
+  if(url.pathname.endsWith('/tennis-gifs.js'))return route.fulfill({contentType:'text/javascript',body:await readFile('mobile/bundled/tennis-gifs.js')})
   if(url.pathname.endsWith('app.js'))return route.fulfill({contentType:'text/javascript',body:javascript})
   if(url.pathname.endsWith('style.css'))return route.fulfill({contentType:'text/css',body:stylesheet})
   return route.fulfill({contentType:'text/html',body:'<!doctype html><html lang="en"><head><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><link rel="stylesheet" href="./style.css"></head><body data-screen="teams"><header class="app-header">TenAceIQ</header><main id="app"></main><nav class="app-navigation" aria-label="Main navigation"></nav><script type="module" src="./app.js"></script></body></html>'})
  })
 })
 const post=(page:Page,id=messageId)=>page.locator(`[data-chat-message="${id}"]`)
+test('Offline tennis GIFs load only on demand, reuse the installed catalog and stay in drafts',async({page})=>{
+ const requests:string[]=[]
+ page.on('request',request=>{if(request.url().endsWith('/tennis-gifs.js'))requests.push(request.url())})
+ await page.goto(origin+prefix)
+ const open=async()=>{
+  await page.locator('summary[aria-label="Add to message"]').click()
+  await page.locator('#chat-choose-gif').click()
+  await expect(page.locator('[data-tennis-gif]')).toHaveCount(12)
+ }
+ await expect(post(page)).toBeVisible()
+ expect(requests).toEqual([])
+ await open()
+ await page.locator('[data-gif-cancel]').click()
+ await open()
+ expect(requests).toEqual([origin+prefix+'tennis-gifs.js'])
+ await page.getByRole('searchbox',{name:'Search GIFs'}).fill('ace')
+ await page.locator('[data-tennis-gif="ace"]').click()
+ await page.locator('[data-gif-play]').click()
+ await expect(page.locator('[data-gif-play]')).toHaveText('Pause preview')
+ await page.locator('[data-gif-add]').click()
+ await expect(page.locator('.chat-gif-library')).toHaveCount(0)
+ await expect(page.getByText('Add a caption or send your GIF.',{exact:true})).toBeVisible()
+ expect(actions.filter(action=>action.action!=='mark_chat_read')).toEqual([])
+})
+test('Offline tennis GIFs keep the file picker accessible after a missing catalog',async({page})=>{
+ await page.route('**/tennis-gifs.js',route=>route.abort())
+ await page.goto(origin+prefix)
+ await page.locator('summary[aria-label="Add to message"]').click()
+ await page.locator('#chat-choose-gif').click()
+ await expect(page.locator('[data-gif-status]')).toContainText('Tennis GIFs unavailable')
+ await expect(page.locator('[data-gif-file]')).toBeEnabled()
+ await page.locator('[data-gif-cancel]').click()
+ await expect(page.locator('.chat-gif-library')).toHaveCount(0)
+ expect(actions.filter(action=>action.action!=='mark_chat_read')).toEqual([])
+})
 async function hold(target:Locator){
  await target.scrollIntoViewIfNeeded()
  await target.evaluate(()=>new Promise<void>(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))))
