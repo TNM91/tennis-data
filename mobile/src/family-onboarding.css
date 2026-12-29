@@ -53,9 +53,21 @@
 }
 /* Keep both decisions visible on short phones without shrinking touch targets. */
 @media (max-height:38rem) {
+ .family-sheet[open]:has(.family-review-list) {padding:12px}
  .family-sheet .family-home.family-review-list {gap:10px}
  .family-home.family-review-list header.family-title {gap:5px;padding-block:0}
  .family-review-list header.family-title small {display:none}
  .family-review-list header.family-title h1 {margin-top:0}
  .family-review-list article.family-review {gap:8px}
+ .family-review-list article.family-review:has(>[data-approve]) {
+  grid-template-columns:minmax(0,1fr) auto;gap:6px 8px;padding:12px
+ }
+ .family-review:has(>[data-approve]) > :not(button) {grid-column:1/-1}
+ .family-review:has(>[data-approve]) .family-accounts {padding-block:6px;gap:4px}
+ .family-review-list article.family-review:has(>[data-approve]) > button {
+  grid-column:auto;width:auto;min-height:48px;padding:7px 8px;line-height:1.2
+ }
+ .family-review-list article.family-review:has(>[data-approve]) > button.family-end {
+  border-color:#5376a2;background:#0d213e;color:#eef6ff
+ }
 }

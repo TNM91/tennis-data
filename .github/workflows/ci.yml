@@ -418,7 +418,8 @@ jobs:
     runs-on: ubuntu-24.04
     # Leave time for WebKit and artifact cleanup on the longer navigation and assessment lanes.
     # Event Day groups share the three already-installed WebKit runners below.
-    timeout-minutes: ${{ matrix.shard == '4/7' && 45 || (matrix.tournament_player_results == true || matrix.navigation_group == 'coach-practice' || matrix.shard == '3/7' || matrix.tournament_event_day == true) && 40 || (matrix.shard == '2/3' || matrix.navigation_group == 'all' || matrix.shard == '7/7') && 30 || 25 }}
+    # All 1,468 Chromium navigation cases still run together. Allow time to finish on two workers.
+    timeout-minutes: ${{ matrix.shard == '4/7' && 45 || (matrix.tournament_player_results == true || matrix.navigation_group == 'coach-practice' || matrix.shard == '3/7' || matrix.tournament_event_day == true || matrix.navigation_group == 'all') && 40 || (matrix.shard == '2/3' || matrix.shard == '7/7') && 30 || 25 }}
     strategy:
       fail-fast: false
       matrix:

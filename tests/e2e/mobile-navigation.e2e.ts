@@ -2289,7 +2289,7 @@ test('Teen coach links during practice preserve progress and cannot follow a swi
  await page.evaluate(()=>{Reflect.get(window,'familyFixture').band='adult';Reflect.get(window,'switchNavigationOwner')()})
  await expect(page.locator('.app-navigation')).toBeVisible()
  await expect(page.getByRole('dialog',{name:'Accept coach invitation'})).toHaveCount(0)
- await expect(page.locator('.app-link-handoff')).toBeHidden()
+ await expect(page.getByLabel('Shared link',{exact:true})).toBeHidden()
  expect(await page.evaluate(()=>Reflect.get(window,'familyFixture').coachReads)).toBe(0)
 })
 
@@ -2298,10 +2298,10 @@ test('Teen coach invitation awaiting an age decision is dropped on account chang
  await page.goto(origin+'/?age=unknown')
  await expect(page.getByText('What’s your age range?')).toBeVisible()
  await incomingLink(page,'https://www.tenaceiq.com/coach/invite/fixture-token')
- await expect(page.locator('.app-link-handoff')).toBeHidden()
+ await expect(page.getByLabel('Shared link',{exact:true})).toBeHidden()
  await page.evaluate(()=>{Reflect.get(window,'familyFixture').band='adult';Reflect.get(window,'switchNavigationOwner')()})
  await expect(page.locator('.app-navigation')).toBeVisible()
- await expect(page.locator('.app-link-handoff')).toBeEmpty()
+ await expect(page.getByLabel('Shared link',{exact:true})).toBeEmpty()
  await expect(page.getByRole('dialog',{name:'Accept coach invitation'})).toHaveCount(0)
  expect(await page.evaluate(()=>Reflect.get(window,'familyFixture').coachReads)).toBe(0)
 })
@@ -2353,7 +2353,9 @@ for(const role of ['guardian','athlete','staff'] as const)test('School dashboard
   await page.getByRole('button',{name:'Schools · Family links'}).click()
   await click(role==='staff'?'Manage North Ridge High':'Open dashboard')
  }
- await expect(sheet.getByRole('heading',{name:'Practice'})).toBeVisible()
+ const practiceHeading={name:'Practice',exact:true}
+ await expect(sheet.locator('article[data-post]').getByRole('heading',practiceHeading)).toBeVisible()
+ if(role==='guardian')await expect(sheet.getByRole('region',{name:'Guardian dashboard'}).getByRole('heading',practiceHeading)).toBeVisible()
  await fits()
  await page.screenshot({path:info.outputPath(role+'.png'),scale:'css'})
  if(role==='guardian'){
@@ -3810,7 +3812,7 @@ test('a group link survives sign-in and opens the exact group for the guest',asy
  await useFirstPartyNavigation(page)
  const link='https://www.tenaceiq.com/chats/join?invite='+'b'.repeat(64)
  await page.goto(origin+'/?signedOut=1&player-chat=1&group-invite=1&link='+encodeURIComponent(link))
- await expect(page.locator('.app-link-handoff')).toContainText('Sign in to continue')
+ await expect(page.getByLabel('Shared link',{exact:true})).toContainText('Sign in to continue')
  await page.locator('[data-link-open]').click()
  await page.locator('.welcome-account form input[name=email]').fill('preview@example.test')
  await page.locator('.welcome-account form input[name=password]').fill('synthetic-password')
@@ -20443,11 +20445,11 @@ const sharedLeague='https://www.tenaceiq.com/explore/leagues/tiq/league-one'
 async function incomingLink(page:Page,url:string){await page.evaluate(value=>(window as unknown as {openSyntheticLink:(value:string)=>void}).openSyntheticLink(value),url)}
 test('cold shared league continues through sign-in and opens the same season',async({page})=>{
  await page.goto(origin+'/?signedOut=1&link='+encodeURIComponent(sharedLeague))
- await expect(page.locator('.app-link-handoff')).toContainText('Sign in to continue')
+ await expect(page.getByLabel('Shared link',{exact:true})).toContainText('Sign in to continue')
  await page.locator('[data-link-open]').click()
  await expect(page.getByRole('heading',{name:'Sign in to TenAceIQ',exact:true})).toBeFocused()
  await page.locator('.welcome-account form input[name=email]').fill('preview@example.test');await page.locator('.welcome-account form input[name=password]').fill('synthetic-password');await page.locator('.welcome-account form button').click()
- const league=page.getByRole('dialog',{name:'Competitions',exact:true});await expect(league).toContainText('Northside Night League');await expect(league).toContainText('Coming up');await expect(page.locator('.app-link-handoff')).toBeHidden()
+ const league=page.getByRole('dialog',{name:'Competitions',exact:true});await expect(league).toContainText('Northside Night League');await expect(league).toContainText('Coming up');await expect(page.getByLabel('Shared link',{exact:true})).toBeHidden()
  await page.evaluate(()=>document.querySelector<HTMLButtonElement>('[data-preview-refresh]')!.click());await expect(league).toContainText('Coming up');await bounded(page)
 })
 test('warm links wait for the current modal and clear on account switch',async({page})=>{
@@ -20457,7 +20459,7 @@ test('warm links wait for the current modal and clear on account switch',async({
  await page.getByRole('dialog',{name:'Tournaments',exact:true}).getByRole('button',{name:'Close',exact:true}).click();await page.locator('[data-link-open]').click()
  await expect(page.getByRole('dialog',{name:'Competitions',exact:true})).toContainText('Coming up')
  await incomingLink(page,'https://www.tenaceiq.com/coach/invite/secret-fixture-token');await page.evaluate(()=>document.querySelector<HTMLButtonElement>('[data-preview-owner]')!.click())
- await expect(page.getByRole('dialog')).toHaveCount(0);await expect(page.locator('.app-link-handoff')).toBeHidden();await expect(page.locator('.lab-scoreboard')).toContainText('4.42')
+ await expect(page.getByRole('dialog')).toHaveCount(0);await expect(page.getByLabel('Shared link',{exact:true})).toBeHidden();await expect(page.locator('.lab-scoreboard')).toContainText('4.42')
  expect(await page.evaluate(()=>Object.keys(localStorage).some(key=>String(localStorage.getItem(key)).includes('secret-fixture-token')))).toBe(false)
 })
 for(const width of [320,390])test('first player setup stays usable at '+width+'px',async({page},info)=>{
@@ -20654,7 +20656,7 @@ test('My Lab player search offers a retry and team invite when no record matches
 })
 
 test('unsupported and sign-in callback URLs never become content navigation',async({page})=>{
- await page.goto(origin);await expect(page.locator('.lab-scoreboard')).toContainText('4.42');await incomingLink(page,'https://evil.test/tournaments/a');await incomingLink(page,'https://www.tenaceiq.com/auth/callback?code=secret');await expect(page.locator('.app-link-handoff')).toBeHidden();await expect(page.locator('.lab-scoreboard')).toContainText('4.42')
+ await page.goto(origin);await expect(page.locator('.lab-scoreboard')).toContainText('4.42');await incomingLink(page,'https://evil.test/tournaments/a');await incomingLink(page,'https://www.tenaceiq.com/auth/callback?code=secret');await expect(page.getByLabel('Shared link',{exact:true})).toBeHidden();await expect(page.locator('.lab-scoreboard')).toContainText('4.42')
 })
 
 test('Team invite shows the exact team before the player joins',async({page},info)=>{
@@ -23577,7 +23579,8 @@ for(const width of [320,390])test('Match Impact Report · review evidence, DNA a
 
 async function matchFollowupWeek(page:Page,width:number,reviewed:boolean,lost=false){
  await page.setViewportSize({width,height:844})
- await page.clock.setFixedTime(new Date('2026-12-24T21:00:00Z'))
+ // The pending fixture starts at 19:30 in the browser's local time.
+ await page.clock.setFixedTime(await page.evaluate(()=>new Date(2026,11,24,15).getTime()))
  await page.goto(origin+'/?unlinked=1&training-inbox-review=1&drill-recommendation=1&return-check=1&week-over-week=1'+(width===320?'&large=1':'')+(lost?'&training-session-lost-response=1':''))
  const nav=page.getByRole('navigation',{name:'Main navigation'})
  await nav.getByRole('button',{name:'Explore',exact:true}).click()
@@ -23856,7 +23859,9 @@ for(const width of [320,390])test('Personal weekly recap previews only selected 
  await expect(highlights.locator('li[data-active=true]')).toHaveCount(2)
  await highlights.screenshot({path:info.outputPath('weekly-'+width+'.png'),scale:'css'})
  if(width===320){
-  await expect(recap).toContainText('Team practice unavailable')
+  const retry=recap.locator('[data-recap-retry]')
+  await expect(retry.getByRole('status')).toContainText(/Couldn’t load .*Team practice/)
+  await expect(retry.getByRole('button',{name:'Try again',exact:true})).toBeEnabled()
   await expect(recap).toContainText('1W · 1L')
   await recap.locator('summary').first().click()
   await expect(recap).not.toHaveAttribute('open','')
@@ -24268,7 +24273,7 @@ test('Sunday reminder is optional, opens the next week and can be turned off',as
  await tap()
  await expect(recap).toBeVisible()
  await page.getByRole('button',{name:'Close Level Up'}).click()
- await page.locator('.app-link-handoff').getByRole('button',{name:'Open recap'}).click()
+ await page.getByRole('complementary',{name:'Sunday recap reminder'}).getByRole('button',{name:'Open recap'}).click()
  await expect(recap.getByRole('button',{name:'Next week',exact:true})).toHaveAttribute('aria-pressed','true')
  await expect(panel.locator('summary')).toContainText('9 AM')
  await panel.locator('summary').click()

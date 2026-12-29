@@ -23,8 +23,9 @@ export function createCoachAlerts(client:SupabaseClient,registered:()=>boolean,s
   if(!host.isConnected){hosts.delete(host);continue}
   if(!owner||disposed){host.replaceChildren();continue}
   const user=owner,version=epoch
-  host.replaceChildren();host.setAttribute('aria-label','Coach message notifications');host.dataset.coachAlerts=''
+  host.replaceChildren();host.dataset.coachAlerts=''
   const title=document.createElement('h3');title.textContent='Coach & player alerts'
+  host.setAttribute('role','group');host.setAttribute('aria-label',title.textContent)
   const description=document.createElement('p');description.textContent=firstPartyBuild?'Choose '+(android?'Android':'iPhone')+' alerts for assignments, player check-ins and coach feedback. Enable app notifications on this '+phone+' first. Practice details stay private on your lock screen.':'Choose iPhone alerts for private Coach conversations. This account choice applies to iPhones where chat notifications are on. Message text stays private.'
   const status=document.createElement('p');status.setAttribute('role','status');status.textContent=notice||(value?value.enabled?'Coach alerts are on for your account.':'Coach alerts are off.':'Checking Coach alerts…')
   const checking=uncertain||!value||!value.enabled&&!value.available
